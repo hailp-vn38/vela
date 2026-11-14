@@ -108,6 +108,7 @@ static REGISTRATIONS: &[ProviderAdapterRegistration] = &[
     super::tts::edge_tts::descriptor::REGISTRATION,
     super::tts::vieneu::descriptor::REGISTRATION,
     super::tts::kokoro_vi::descriptor::REGISTRATION,
+    super::tts::kokoro_vi_lite::descriptor::REGISTRATION,
     super::tts::vifasttts::descriptor::REGISTRATION,
 ];
 

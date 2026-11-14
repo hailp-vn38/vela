@@ -46,6 +46,11 @@ async fn provider_adapter_descriptors_and_bootstrap_discovery_are_public_read_on
             "display_name": "Kokoro Vietnamese ONNX"
         },
         {
+            "adapter": "kokoro_vi_lite_onnx",
+            "type": "tts",
+            "display_name": "Kokoro Vietnamese Lite ONNX"
+        },
+        {
             "adapter": "vifasttts_onnx",
             "type": "tts",
             "display_name": "ViFastTts Ngọc Huyền ONNX"

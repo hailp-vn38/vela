@@ -183,6 +183,21 @@ const ADAPTER_CATALOG_META: Record<string, AdapterPresentation> = {
       speed_percent: '100',
     },
   },
+  kokoro_vi_lite_onnx: {
+    name: 'Kokoro Vietnamese Lite ONNX',
+    detail: 'Lightweight offline Vietnamese TTS · 9 MB',
+    mode: 'Local',
+    cap: ['Offline', 'Voice'],
+    defaults: {
+      voice: 'diem_trinh',
+      language: 'vi-VN',
+      speed_percent: 100,
+    },
+    placeholders: {
+      voice: 'diem_trinh hoặc duc_duy',
+      speed_percent: '100',
+    },
+  },
   vifasttts_onnx: {
     name: 'ViFastTts Ngọc Huyền ONNX',
     detail: 'Pure-Rust Vietnamese TTS · CPU FP32',

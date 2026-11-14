@@ -474,6 +474,17 @@ fn tts_binding(snapshot: &DesiredProvider) -> Option<crate::providers::TtsBindin
             language: configuration.language,
         });
     }
+    if snapshot.adapter == "kokoro_vi_lite_onnx" {
+        let configuration: crate::config::KokoroViLiteOnnxConfig =
+            serde_json::from_str(&snapshot.config_json).ok()?;
+        if !configuration.valid_selection() {
+            return None;
+        }
+        return Some(crate::providers::TtsBinding {
+            voice: configuration.voice,
+            language: configuration.language,
+        });
+    }
     if snapshot.adapter == "vifasttts_onnx" {
         let configuration: crate::config::VifastttsOnnxConfig =
             serde_json::from_str(&snapshot.config_json).ok()?;

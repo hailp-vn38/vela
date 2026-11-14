@@ -8,7 +8,6 @@ pub(crate) mod config;
 pub(crate) mod descriptor;
 mod g2p;
 mod runtime;
-mod tokenizer;
 mod voicepack;
 
 use std::{
@@ -22,11 +21,11 @@ use crate::{
     config::{KokoroViOnnxConfig, RuntimeConfig},
     providers::tts::{
         TtsBinding, TtsDiagnosticRequest, TtsError, TtsProvider, TtsSynthesisRequest, TtsWorker,
+        kokoro_common::Tokenizer,
     },
 };
 
 use runtime::KokoroViWorker;
-use tokenizer::Tokenizer;
 use voicepack::Voicepack;
 
 pub(crate) struct KokoroViArtifacts<'a> {

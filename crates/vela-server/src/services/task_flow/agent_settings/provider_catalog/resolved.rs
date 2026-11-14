@@ -39,6 +39,7 @@ impl ResolvedLlmProvider {
                 | "edge_tts"
                 | "vieneu"
                 | "kokoro_vi_onnx"
+                | "kokoro_vi_lite_onnx"
                 | "vifasttts_onnx"
                 | "qualification_tts"
         ) || self.provider_ref.starts_with("config:tts:")

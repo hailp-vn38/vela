@@ -2,9 +2,9 @@
 
 use crate::{
     config::{
-        GipformerSherpaOfflineConfig, KokoroViOnnxConfig, SenseVoiceSherpaOfflineConfig,
-        SileroOnnxConfig, VieneuNativeConfig, VifastttsOnnxConfig, ZeroTtsOnnxConfig,
-        ZipformerSherpaConfig,
+        GipformerSherpaOfflineConfig, KokoroViLiteOnnxConfig, KokoroViOnnxConfig,
+        SenseVoiceSherpaOfflineConfig, SileroOnnxConfig, VieneuNativeConfig, VifastttsOnnxConfig,
+        ZeroTtsOnnxConfig, ZipformerSherpaConfig,
     },
     providers::ProviderLoadError,
     services::provider_runtime::LocalRuntimePlan,
@@ -38,6 +38,7 @@ struct GipformerSherpaOfflinePlanner;
 struct SenseVoiceSherpaOfflinePlanner;
 struct ZeroTtsOnnxPlanner;
 struct KokoroViOnnxPlanner;
+struct KokoroViLiteOnnxPlanner;
 struct VifastttsOnnxPlanner;
 struct VieneuNativePlanner;
 
@@ -242,6 +243,33 @@ impl LocalRuntimeAdapter for KokoroViOnnxPlanner {
     }
 }
 
+impl LocalRuntimeAdapter for KokoroViLiteOnnxPlanner {
+    fn adapter_id(&self) -> &'static str {
+        "kokoro_vi_lite_onnx"
+    }
+
+    fn physical_plan(
+        &self,
+        effective_config: serde_json::Value,
+    ) -> Result<LocalRuntimePlan, ProviderLoadError> {
+        let mut config: KokoroViLiteOnnxConfig =
+            serde_json::from_value(effective_config).map_err(|_| {
+                ProviderLoadError::Configuration("invalid Kokoro Lite local runtime config".into())
+            })?;
+        if !config.valid_selection() {
+            return Err(ProviderLoadError::Configuration(
+                "invalid Kokoro Lite local runtime config".into(),
+            ));
+        }
+        config.preload = false;
+        let model = config.model.clone();
+        let spec = serde_json::to_value(config).map_err(|_| {
+            ProviderLoadError::Configuration("invalid Kokoro Lite physical spec".into())
+        })?;
+        Ok(LocalRuntimePlan::onnx(self.adapter_id(), model, spec))
+    }
+}
+
 impl LocalRuntimeAdapter for VifastttsOnnxPlanner {
     fn adapter_id(&self) -> &'static str {
         "vifasttts_onnx"
@@ -312,9 +340,10 @@ static SENSEVOICE_SHERPA_OFFLINE_PLANNER: SenseVoiceSherpaOfflinePlanner =
     SenseVoiceSherpaOfflinePlanner;
 static ZEROTTS_ONNX_PLANNER: ZeroTtsOnnxPlanner = ZeroTtsOnnxPlanner;
 static KOKORO_VI_ONNX_PLANNER: KokoroViOnnxPlanner = KokoroViOnnxPlanner;
+static KOKORO_VI_LITE_ONNX_PLANNER: KokoroViLiteOnnxPlanner = KokoroViLiteOnnxPlanner;
 static VIFASTTTS_ONNX_PLANNER: VifastttsOnnxPlanner = VifastttsOnnxPlanner;
 static VIENEU_NATIVE_PLANNER: VieneuNativePlanner = VieneuNativePlanner;
-static LOCAL_RUNTIME_ADAPTERS: [&dyn LocalRuntimeAdapter; 9] = [
+static LOCAL_RUNTIME_ADAPTERS: [&dyn LocalRuntimeAdapter; 10] = [
     &CAMPPLUS_PLANNER,
     &SILERO_ONNX_PLANNER,
     &ZIPFORMER_SHERPA_PLANNER,
@@ -322,6 +351,7 @@ static LOCAL_RUNTIME_ADAPTERS: [&dyn LocalRuntimeAdapter; 9] = [
     &SENSEVOICE_SHERPA_OFFLINE_PLANNER,
     &ZEROTTS_ONNX_PLANNER,
     &KOKORO_VI_ONNX_PLANNER,
+    &KOKORO_VI_LITE_ONNX_PLANNER,
     &VIFASTTTS_ONNX_PLANNER,
     &VIENEU_NATIVE_PLANNER,
 ];

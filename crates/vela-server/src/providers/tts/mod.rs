@@ -11,7 +11,9 @@ use thiserror::Error;
 pub(crate) mod chillaudio;
 pub mod edge_tts;
 mod file_delivery;
+mod kokoro_common;
 pub mod kokoro_vi;
+pub mod kokoro_vi_lite;
 #[cfg(feature = "qualification-providers")]
 pub mod qualification;
 pub mod vieneu;

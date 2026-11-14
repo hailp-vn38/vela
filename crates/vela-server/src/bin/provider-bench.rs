@@ -102,6 +102,10 @@ fn run(args: Args) -> Result<TtsBenchmarkResult, BenchmarkErrorCategory> {
             voice: configuration.voice.clone(),
             language: configuration.language.clone(),
         },
+        vela_server::config::TtsInstanceConfig::KokoroViLiteOnnx(configuration) => TtsBinding {
+            voice: configuration.voice.clone(),
+            language: configuration.language.clone(),
+        },
         vela_server::config::TtsInstanceConfig::VifastttsOnnx(configuration) => TtsBinding {
             voice: configuration.voice.clone(),
             language: configuration.language.clone(),

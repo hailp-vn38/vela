@@ -53,6 +53,13 @@ fn registry_exposes_only_adapters_compiled_into_the_binary() {
         "kokoro_vi_onnx"
     );
     assert_eq!(
+        registry
+            .tts_factory("kokoro_vi_lite_onnx")
+            .unwrap()
+            .adapter(),
+        "kokoro_vi_lite_onnx"
+    );
+    assert_eq!(
         registry.tts_factory("vifasttts_onnx").unwrap().adapter(),
         "vifasttts_onnx"
     );
@@ -105,6 +112,7 @@ fn admin_adapter_descriptors_are_bounded_unique_and_cover_the_active_tts_adapter
     assert!(adapters.contains("chillaudio_ws"));
     assert!(adapters.contains("edge_tts"));
     assert!(adapters.contains("kokoro_vi_onnx"));
+    assert!(adapters.contains("kokoro_vi_lite_onnx"));
     assert!(adapters.contains("vifasttts_onnx"));
     let factory_adapters: HashSet<_> = compiled_provider_registry()
         .admin_adapters()
@@ -184,6 +192,7 @@ fn descriptors_expose_only_user_configuration_and_typed_decoding_choices() {
             "silero_onnx"
                 | "zerotts_onnx"
                 | "kokoro_vi_onnx"
+                | "kokoro_vi_lite_onnx"
                 | "vifasttts_onnx"
                 | "zipformer_sherpa"
                 | "gipformer_sherpa_offline"
@@ -242,6 +251,13 @@ fn every_advertised_local_voice_is_an_installed_voice_asset() {
                 .collect::<Vec<_>>(),
         ),
         (
+            "kokoro_vi_lite_onnx",
+            vela_server::providers::tts::kokoro_vi_lite::assets::VOICES
+                .iter()
+                .map(|voice| voice.id)
+                .collect::<Vec<_>>(),
+        ),
+        (
             "vifasttts_onnx",
             vela_server::providers::tts::vifasttts::assets::VOICES
                 .iter()
@@ -292,6 +308,7 @@ fn every_local_adapter_pins_an_immutable_upstream_revision() {
         "sensevoice_sherpa_offline",
         "zerotts_onnx",
         "kokoro_vi_onnx",
+        "kokoro_vi_lite_onnx",
         "vifasttts_onnx",
     ] {
         let revision = compiled_provider_adapter_registry()

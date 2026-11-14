@@ -15,6 +15,7 @@ pub use crate::providers::{
         chillaudio::config::ChillAudioWsConfig,
         edge_tts::config::EdgeTtsConfig,
         kokoro_vi::config::KokoroViOnnxConfig,
+        kokoro_vi_lite::config::KokoroViLiteOnnxConfig,
         vieneu::config::VieneuNativeConfig,
         vifasttts::config::VifastttsOnnxConfig,
         zerotts::config::{ZeroTtsDeliveryMode, ZeroTtsOnnxConfig},
@@ -195,6 +196,8 @@ pub enum TtsInstanceConfig {
     Vieneu(VieneuNativeConfig),
     #[serde(rename = "kokoro_vi_onnx")]
     KokoroViOnnx(KokoroViOnnxConfig),
+    #[serde(rename = "kokoro_vi_lite_onnx")]
+    KokoroViLiteOnnx(KokoroViLiteOnnxConfig),
     #[serde(rename = "vifasttts_onnx")]
     VifastttsOnnx(VifastttsOnnxConfig),
     #[cfg(feature = "qualification-providers")]
@@ -209,6 +212,7 @@ impl TtsInstanceConfig {
             Self::EdgeTts(_) => "edge_tts",
             Self::Vieneu(_) => "vieneu",
             Self::KokoroViOnnx(_) => "kokoro_vi_onnx",
+            Self::KokoroViLiteOnnx(_) => "kokoro_vi_lite_onnx",
             Self::VifastttsOnnx(_) => "vifasttts_onnx",
             #[cfg(feature = "qualification-providers")]
             Self::QualificationTts(_) => "qualification_tts",
@@ -221,6 +225,7 @@ impl TtsInstanceConfig {
             Self::EdgeTts(config) => config.preload,
             Self::Vieneu(config) => config.preload,
             Self::KokoroViOnnx(config) => config.preload,
+            Self::KokoroViLiteOnnx(config) => config.preload,
             Self::VifastttsOnnx(config) => config.preload,
             #[cfg(feature = "qualification-providers")]
             Self::QualificationTts(_) => false,

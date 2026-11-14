@@ -1,6 +1,5 @@
 use std::{
     collections::BTreeMap,
-    path::Path,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -11,17 +10,16 @@ use ort::{session::Session, value::Tensor};
 
 use crate::{
     audio::PcmF32Mono,
-    providers::{
-        tts::{TtsError, TtsSynthesisRequest, TtsWorker},
-        vad::initialize_ort,
+    providers::tts::{
+        TtsError, TtsSynthesisRequest, TtsWorker,
+        kokoro_common::{KOKORO_SAMPLE_RATE_HZ, Tokenizer, build_session, emit_pcm_chunks},
     },
 };
 
-use super::{ConfiguredKokoroVi, g2p::G2pSidecar, tokenizer::Tokenizer, voicepack::Voicepack};
+use super::{ConfiguredKokoroVi, g2p::G2pSidecar, voicepack::Voicepack};
 
-const KOKORO_SAMPLE_RATE_HZ: u32 = 24_000;
-const PCM_CHUNK_DURATION_MS: usize = 60;
-const PCM_CHUNK_SAMPLES: usize = KOKORO_SAMPLE_RATE_HZ as usize * PCM_CHUNK_DURATION_MS / 1_000;
+#[cfg(test)]
+use crate::providers::tts::kokoro_common::PCM_CHUNK_SAMPLES;
 
 pub(super) struct KokoroViWorker {
     session: Session,
@@ -50,25 +48,6 @@ impl KokoroViWorker {
             speed: config.speed,
         })
     }
-}
-
-fn build_session(
-    model: &Path,
-    runtime_library: &Path,
-    num_threads: i32,
-) -> Result<Session, TtsError> {
-    // The application initializes exactly one deployment-selected ONNX Runtime.
-    initialize_ort(runtime_library).map_err(|error| {
-        TtsError::IncompatibleContract(format!(
-            "Kokoro ONNX Runtime initialization failed: {error}"
-        ))
-    })?;
-    crate::providers::vad::silero::onnx_session_builder()
-        .map_err(|error| TtsError::IncompatibleContract(error.to_string()))?
-        .with_intra_threads(num_threads.try_into().map_err(|_| TtsError::Failed)?)
-        .map_err(|error| TtsError::IncompatibleContract(error.to_string()))?
-        .commit_from_file(model)
-        .map_err(|error| TtsError::IncompatibleContract(error.to_string()))
 }
 
 impl TtsWorker for KokoroViWorker {
@@ -118,25 +97,6 @@ impl TtsWorker for KokoroViWorker {
     fn reset(&mut self) -> Result<(), TtsError> {
         Ok(())
     }
-}
-
-/// The exported graph returns one complete waveform. Emit bounded PCM only after inference so
-/// `SpeechOutput` can preserve its audio high-water mark without claiming model-level streaming.
-fn emit_pcm_chunks(
-    samples: &[f32],
-    cancelled: &AtomicBool,
-    on_pcm: &mut dyn FnMut(PcmF32Mono) -> Result<(), TtsError>,
-) -> Result<(), TtsError> {
-    if samples.is_empty() || samples.iter().any(|sample| !sample.is_finite()) {
-        return Err(TtsError::Failed);
-    }
-    for chunk in samples.chunks(PCM_CHUNK_SAMPLES) {
-        if cancelled.load(Ordering::Acquire) {
-            return Err(TtsError::Failed);
-        }
-        on_pcm(PcmF32Mono::new(chunk.to_vec(), KOKORO_SAMPLE_RATE_HZ))?;
-    }
-    Ok(())
 }
 
 #[cfg(test)]

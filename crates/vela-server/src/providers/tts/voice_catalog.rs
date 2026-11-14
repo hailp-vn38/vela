@@ -1,5 +1,5 @@
 //! Nguồn chân lý duy nhất (`Locality`) cho danh mục giọng đọc Nam/Nữ của toàn bộ các TTS Adapter
-//! (`vieneu` v3 Turbo & v3 Nano, `zerotts_onnx`, `edge_tts`, `kokoro_vi_onnx`, `chillaudio_ws`,
+//! (`vieneu` v3 Turbo & v3 Nano, `zerotts_onnx`, `edge_tts`, `kokoro_vi_onnx`, `kokoro_vi_lite_onnx`, `chillaudio_ws`,
 //! `vifasttts_onnx`, `openai`) và bộ phân giải giọng đọc theo ngữ nghĩa giới tính (`resolve_tts_voice`).
 
 use super::vieneu::config::VieneuModel;
@@ -108,6 +108,9 @@ pub const KOKORO_MALE_VOICES: &[&str] = &[
 pub const CHILLAUDIO_FEMALE_VOICES: &[&str] =
     &["BV421_vivn_streaming", "vi_female_huong", "BV074_streaming"];
 pub const CHILLAUDIO_MALE_VOICES: &[&str] = &["BV075_streaming"];
+
+pub const KOKORO_LITE_FEMALE_VOICES: &[&str] = &["diem_trinh"];
+pub const KOKORO_LITE_MALE_VOICES: &[&str] = &["duc_duy"];
 
 pub const VIFASTTTS_FEMALE_VOICES: &[&str] = &["ngoc_huyen"];
 pub const VIFASTTTS_MALE_VOICES: &[&str] = &[];
@@ -293,6 +296,15 @@ fn match_adapter_voice(
             }
             None
         }
+        "kokoro_vi_lite_onnx" => {
+            if let Some(v) = match_canonical(candidate, KOKORO_LITE_FEMALE_VOICES) {
+                return Some((v.to_owned(), VoiceGender::Female));
+            }
+            if let Some(v) = match_canonical(candidate, KOKORO_LITE_MALE_VOICES) {
+                return Some((v.to_owned(), VoiceGender::Male));
+            }
+            None
+        }
         "vifasttts_onnx" => match_canonical(candidate, VIFASTTTS_FEMALE_VOICES)
             .map(|v| (v.to_owned(), VoiceGender::Female)),
         _ => {
@@ -357,6 +369,12 @@ pub fn catalog_for_adapter(
                 CHILLAUDIO_MALE_VOICES,
                 "For a female voice on ChillAudio, choose 'BV421_vivn_streaming', 'vi_female_huong', or 'BV074_streaming'. For a male voice, choose 'BV075_streaming'.",
             ),
+            "kokoro_vi_lite_onnx" => (
+                "diem_trinh",
+                KOKORO_LITE_FEMALE_VOICES,
+                KOKORO_LITE_MALE_VOICES,
+                "For a female voice on Kokoro Vietnamese Lite, choose 'diem_trinh'. For a male voice, choose 'duc_duy'.",
+            ),
             "vifasttts_onnx" => (
                 "ngoc_huyen",
                 VIFASTTTS_FEMALE_VOICES,
@@ -394,6 +412,7 @@ fn is_local_tts_adapter(adapter: &str) -> bool {
             | "edge_tts"
             | "kokoro_vi_onnx"
             | "chillaudio_ws"
+            | "kokoro_vi_lite_onnx"
             | "vifasttts_onnx"
             | "qualification_tts"
     )

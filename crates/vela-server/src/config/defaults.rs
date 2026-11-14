@@ -179,6 +179,15 @@ pub(crate) fn default_kokoro_vi_speed_percent() -> u16 {
 pub(super) fn default_kokoro_vi_g2p_executable() -> PathBuf {
     PathBuf::from("runtime/kokoro-vi/kokoro_vi_g2p")
 }
+pub(crate) fn default_kokoro_vi_lite_model() -> String {
+    "kokoro_vi_lite".into()
+}
+pub(crate) fn default_kokoro_vi_lite_voice() -> String {
+    "diem_trinh".into()
+}
+pub(crate) fn default_kokoro_vi_lite_speed_percent() -> u16 {
+    100
+}
 pub(crate) fn default_vifasttts_model() -> String {
     "vifasttts_ngochuyen_small".into()
 }
