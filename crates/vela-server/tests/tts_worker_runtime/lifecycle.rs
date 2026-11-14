@@ -9,9 +9,6 @@ impl TtsProvider for FailingNativeWorker {
     fn open_worker(&self) -> Result<Box<dyn TtsWorker>, TtsError> {
         Err(TtsError::Failed)
     }
-    fn synthesize(&self, _: &str) -> Result<PcmF32Mono, TtsError> {
-        panic!("native init failure must never select the compatibility wrapper")
-    }
 }
 
 #[test]

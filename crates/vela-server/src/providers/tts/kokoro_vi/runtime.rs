@@ -64,12 +64,11 @@ impl TtsWorker for KokoroViWorker {
         if cancelled.load(Ordering::Acquire) {
             return Err(TtsError::Failed);
         }
-        let voice_id =
-            if request.selection.voice.is_empty() || request.selection.voice == "__readiness__" {
-                self.default_voice.as_str()
-            } else {
-                request.selection.voice.as_str()
-            };
+        let voice_id = request
+            .selection
+            .voice()
+            .filter(|voice| !voice.is_empty())
+            .unwrap_or(&self.default_voice);
         let voicepack = self
             .voicepacks
             .get(voice_id)

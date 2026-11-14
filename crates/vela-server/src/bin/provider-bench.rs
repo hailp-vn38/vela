@@ -3,7 +3,7 @@ use std::{env, fs, io::Write, path::PathBuf, process::ExitCode, time::Instant};
 use vela_server::{
     benchmark::{BenchmarkErrorCategory, TtsBenchmarkMode, TtsBenchmarkResult, run_tts_benchmark},
     config::{AppConfig, BenchmarkTarget},
-    providers::{TtsBinding, compiled_provider_registry},
+    providers::{TtsSelection, compiled_provider_registry},
 };
 
 #[derive(Clone, Debug)]
@@ -94,23 +94,27 @@ fn run(args: Args) -> Result<TtsBenchmarkResult, BenchmarkErrorCategory> {
     let registry = compiled_provider_registry();
     let instance = &config.providers.tts.instances[&config.provider_defaults.tts];
     let binding = match instance {
-        vela_server::config::TtsInstanceConfig::ZeroTtsOnnx(configuration) => TtsBinding {
+        vela_server::config::TtsInstanceConfig::ZeroTtsOnnx(configuration) => TtsSelection::Voice {
             voice: configuration.voice.clone(),
             language: configuration.language.clone(),
         },
-        vela_server::config::TtsInstanceConfig::Vieneu(configuration) => TtsBinding {
+        vela_server::config::TtsInstanceConfig::Vieneu(configuration) => TtsSelection::Voice {
             voice: configuration.voice.clone(),
             language: configuration.language.clone(),
         },
-        vela_server::config::TtsInstanceConfig::KokoroViLiteOnnx(configuration) => TtsBinding {
-            voice: configuration.voice.clone(),
-            language: configuration.language.clone(),
-        },
-        vela_server::config::TtsInstanceConfig::VifastttsOnnx(configuration) => TtsBinding {
-            voice: configuration.voice.clone(),
-            language: configuration.language.clone(),
-        },
-        _ => TtsBinding::readiness(),
+        vela_server::config::TtsInstanceConfig::KokoroViLiteOnnx(configuration) => {
+            TtsSelection::Voice {
+                voice: configuration.voice.clone(),
+                language: configuration.language.clone(),
+            }
+        }
+        vela_server::config::TtsInstanceConfig::VifastttsOnnx(configuration) => {
+            TtsSelection::Voice {
+                voice: configuration.voice.clone(),
+                language: configuration.language.clone(),
+            }
+        }
+        _ => TtsSelection::Default,
     };
     let factory = registry
         .tts_factory(instance.adapter())

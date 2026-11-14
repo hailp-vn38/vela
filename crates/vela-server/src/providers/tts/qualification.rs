@@ -5,7 +5,7 @@ use crate::providers::{
 };
 use crate::{
     audio::PcmF32Mono,
-    providers::{TtsError, TtsProvider},
+    providers::{TtsError, TtsProvider, TtsSynthesisRequest, TtsWorker},
 };
 pub static DESCRIPTOR: ProviderDescriptor = ProviderDescriptor {
     adapter: "qualification_tts",
@@ -39,7 +39,25 @@ impl TtsProvider for QualificationTts {
     fn adapter(&self) -> &'static str {
         "qualification_tts"
     }
-    fn synthesize(&self, _: &str) -> Result<PcmF32Mono, TtsError> {
-        Ok(PcmF32Mono::new(vec![0.0; 240], 24_000))
+    fn open_worker(&self) -> Result<Box<dyn TtsWorker>, TtsError> {
+        Ok(Box::new(QualificationWorker))
+    }
+}
+
+struct QualificationWorker;
+impl TtsWorker for QualificationWorker {
+    fn synthesize(
+        &mut self,
+        _: &TtsSynthesisRequest,
+        cancelled: &std::sync::atomic::AtomicBool,
+        on_pcm: &mut dyn FnMut(PcmF32Mono) -> Result<(), TtsError>,
+    ) -> Result<(), TtsError> {
+        if cancelled.load(std::sync::atomic::Ordering::Acquire) {
+            return Err(TtsError::Failed);
+        }
+        on_pcm(PcmF32Mono::new(vec![0.0; 240], 24_000))
+    }
+    fn reset(&mut self) -> Result<(), TtsError> {
+        Ok(())
     }
 }

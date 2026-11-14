@@ -60,9 +60,12 @@ impl ServerMediaRuntimeBridge {
         let Some(runtime) = self.resident_tts_runtime(provider_ref) else {
             return (None, None);
         };
-        let voice = runtime.binding().voice.trim();
-        let default_voice =
-            (!voice.is_empty() && voice != "__readiness__").then(|| voice.to_owned());
+        let default_voice = runtime
+            .binding()
+            .voice()
+            .map(str::trim)
+            .filter(|voice| !voice.is_empty())
+            .map(str::to_owned);
         (
             runtime.provider().model_id().map(str::to_owned),
             default_voice,

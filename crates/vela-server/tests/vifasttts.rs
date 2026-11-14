@@ -6,7 +6,7 @@ use vela_server::{
         compiled_local_runtime_adapter_registry, compiled_provider_adapter_registry,
         compiled_provider_registry,
         tts::{
-            TtsBinding, TtsDiagnosticRequest, TtsError, TtsProvider,
+            TtsDiagnosticRequest, TtsError, TtsProvider, TtsSelection, TtsSynthesisRequest,
             vifasttts::{
                 ConfiguredVifasttts,
                 assets::VifastttsAssets,
@@ -305,16 +305,16 @@ fn vifasttts_provider_validates_diagnostic_requests_and_emits_60ms_chunks() {
         Err(TtsError::UnsupportedLanguage(lang)) if lang == "en-US"
     ));
 
-    assert!(validate_selection(&TtsBinding::readiness()).is_ok());
+    assert!(validate_selection(&TtsSelection::Default).is_ok());
     assert!(
-        validate_selection(&TtsBinding {
+        validate_selection(&TtsSelection::Voice {
             voice: "ngoc_huyen".into(),
             language: "vi-VN".into(),
         })
         .is_ok()
     );
     assert!(matches!(
-        validate_selection(&TtsBinding {
+        validate_selection(&TtsSelection::Voice {
             voice: "unknown".into(),
             language: "vi-VN".into(),
         }),
@@ -377,8 +377,14 @@ fn vifasttts_loads_local_onnx_models_and_synthesizes_24khz_pcm() {
 
     let mut chunks = Vec::new();
     provider
-        .synthesize_stream(
-            "Xin chào bạn, hôm nay thời tiết rất đẹp.",
+        .open_worker()
+        .unwrap()
+        .synthesize(
+            &TtsSynthesisRequest {
+                text: "Xin chào bạn, hôm nay thời tiết rất đẹp.".into(),
+                selection: TtsSelection::Default,
+            },
+            &std::sync::atomic::AtomicBool::new(false),
             &mut |pcm| {
                 chunks.push(pcm);
                 Ok(())

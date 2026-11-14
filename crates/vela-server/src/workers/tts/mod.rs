@@ -39,7 +39,7 @@ use super::{
 };
 use crate::{
     audio::PcmF32Mono,
-    providers::{TtsBinding, TtsDiagnosticRequest, TtsProvider, TtsSynthesisRequest},
+    providers::{TtsDiagnosticRequest, TtsProvider, TtsSelection, TtsSynthesisRequest},
 };
 
 mod diagnostic;
@@ -142,7 +142,7 @@ struct State {
 
 struct StreamRecord {
     worker: Option<usize>,
-    binding: TtsBinding,
+    binding: TtsSelection,
 }
 
 /// Fixed native pool: a thread (and native sessions supplied by `TtsWorker`) is created once per
@@ -155,7 +155,7 @@ pub struct TtsWorkerRuntime {
     config: WorkerRuntimeConfig,
     state: Arc<Mutex<State>>,
     admission: ProviderRuntimeAdmission,
-    binding: TtsBinding,
+    binding: TtsSelection,
 }
 
 /// Provider-boundary WAV returned by a TTS diagnostic. It deliberately never enters Voice
@@ -172,7 +172,7 @@ pub struct TtsDiagnosticOperation {
 }
 
 impl TtsWorkerRuntime {
-    pub fn binding(&self) -> &TtsBinding {
+    pub fn binding(&self) -> &TtsSelection {
         &self.binding
     }
 
@@ -216,13 +216,13 @@ impl TtsWorkerRuntime {
     }
 
     pub fn new(provider: Arc<dyn TtsProvider>, config: WorkerRuntimeConfig) -> Self {
-        Self::new_with_binding(provider, config, TtsBinding::readiness())
+        Self::new_with_binding(provider, config, TtsSelection::Default)
     }
 
     pub fn new_with_binding(
         provider: Arc<dyn TtsProvider>,
         config: WorkerRuntimeConfig,
-        binding: TtsBinding,
+        binding: TtsSelection,
     ) -> Self {
         Self::try_new_with_binding(provider, config, binding)
             .expect("cannot initialize TTS runtime")
@@ -237,13 +237,13 @@ impl TtsWorkerRuntime {
         config
             .validate()
             .map_err(|_| TtsWorkerError::InvalidConfig)?;
-        Self::try_new_with_binding(provider, config, TtsBinding::readiness())
+        Self::try_new_with_binding(provider, config, TtsSelection::Default)
     }
 
     pub fn try_new_with_binding(
         provider: Arc<dyn TtsProvider>,
         config: WorkerRuntimeConfig,
-        binding: TtsBinding,
+        binding: TtsSelection,
     ) -> Result<Self, TtsWorkerError> {
         let admission =
             ProviderRuntimeAdmission::new(config.max_workers, config.voice_reserved_capacity);
@@ -254,7 +254,7 @@ impl TtsWorkerRuntime {
         provider: Arc<dyn TtsProvider>,
         config: WorkerRuntimeConfig,
         admission: ProviderRuntimeAdmission,
-        binding: TtsBinding,
+        binding: TtsSelection,
     ) -> Result<Self, TtsWorkerError> {
         config
             .validate()
@@ -345,7 +345,7 @@ impl TtsWorkerRuntime {
     pub(crate) fn logical_view(
         &self,
         quota: ProviderRuntimeAdmission,
-        binding: TtsBinding,
+        binding: TtsSelection,
     ) -> Self {
         let mut view = self.clone();
         view.admission = quota.composed(&self.admission);
@@ -354,7 +354,7 @@ impl TtsWorkerRuntime {
     }
 
     #[doc(hidden)]
-    pub fn logical_view_for_test(&self, binding: TtsBinding) -> Self {
+    pub fn logical_view_for_test(&self, binding: TtsSelection) -> Self {
         self.logical_view(self.admission.clone(), binding)
     }
     pub fn shutdown_acknowledged(&self) -> bool {

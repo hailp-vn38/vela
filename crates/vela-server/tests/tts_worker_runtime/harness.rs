@@ -1,3 +1,14 @@
+mod tts_test_support {
+    use vela_server::{
+        audio::PcmF32Mono,
+        providers::{TtsDiagnosticRequest, TtsError, TtsSynthesisRequest, TtsWorker},
+    };
+    include!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/support/tts_worker.rs"
+    ));
+}
+
 pub use std::{
     sync::{
         Arc,
@@ -9,12 +20,12 @@ pub use std::{
 
 pub use vela_server::{
     audio::PcmF32Mono,
-    providers::{TtsBinding, TtsError, TtsProvider, TtsStream, TtsSynthesisRequest, TtsWorker},
+    providers::{TtsError, TtsProvider, TtsSelection, TtsSynthesisRequest, TtsWorker},
     workers::{TtsLease, TtsWorkerEvent, TtsWorkerRuntime, WorkerRuntimeConfig},
 };
 
-pub fn binding(voice: &str) -> TtsBinding {
-    TtsBinding {
+pub fn binding(voice: &str) -> TtsSelection {
+    TtsSelection::Voice {
         voice: voice.into(),
         language: "vi-VN".into(),
     }
@@ -22,17 +33,26 @@ pub fn binding(voice: &str) -> TtsBinding {
 
 pub struct BlockingTts {
     pub entered: mpsc::Sender<()>,
-    pub release: std::sync::Mutex<mpsc::Receiver<()>>,
+    pub release: Arc<std::sync::Mutex<mpsc::Receiver<()>>>,
 }
 
 impl TtsProvider for BlockingTts {
     fn adapter(&self) -> &'static str {
         "blocking"
     }
-    fn synthesize(&self, _: &str) -> Result<PcmF32Mono, TtsError> {
-        self.entered.send(()).unwrap();
-        self.release.lock().unwrap().recv().unwrap();
-        Ok(PcmF32Mono::new(vec![0.25; 96], 48_000))
+    fn open_worker(
+        &self,
+    ) -> Result<Box<dyn vela_server::providers::TtsWorker>, vela_server::providers::TtsError> {
+        let captured_entered = self.entered.clone();
+        let captured_release = self.release.clone();
+
+        Ok(tts_test_support::worker(
+            move |_request, _original, _cancelled, on_pcm| {
+                captured_entered.send(()).unwrap();
+                captured_release.lock().unwrap().recv().unwrap();
+                on_pcm(PcmF32Mono::new(vec![0.25; 96], 48_000))
+            },
+        ))
     }
 }
 
@@ -43,13 +63,15 @@ impl TtsProvider for StreamingTts {
         "streaming"
     }
 
-    fn synthesize_stream(
+    fn open_worker(
         &self,
-        _: &str,
-        on_pcm: &mut dyn FnMut(PcmF32Mono) -> Result<(), TtsError>,
-    ) -> Result<(), TtsError> {
-        on_pcm(PcmF32Mono::new(vec![0.1; 96], 48_000))?;
-        on_pcm(PcmF32Mono::new(vec![0.2; 96], 48_000))
+    ) -> Result<Box<dyn vela_server::providers::TtsWorker>, vela_server::providers::TtsError> {
+        Ok(tts_test_support::worker(
+            move |_request, _original, _cancelled, on_pcm| {
+                on_pcm(PcmF32Mono::new(vec![0.1; 96], 48_000))?;
+                on_pcm(PcmF32Mono::new(vec![0.2; 96], 48_000))
+            },
+        ))
     }
 }
 
@@ -60,23 +82,28 @@ impl TtsProvider for StatefulTts {
         "stateful"
     }
 
-    fn open_stream(&self) -> Option<Box<dyn TtsStream>> {
-        Some(Box::new(StatefulStream { segments: 0 }))
+    fn open_worker(&self) -> Result<Box<dyn TtsWorker>, TtsError> {
+        Ok(Box::new(StatefulWorker { segments: 0 }))
     }
 }
 
-pub struct StatefulStream {
+pub struct StatefulWorker {
     pub segments: usize,
 }
 
-impl TtsStream for StatefulStream {
+impl TtsWorker for StatefulWorker {
     fn synthesize(
         &mut self,
-        _: &str,
+        _: &TtsSynthesisRequest,
+        _: &std::sync::atomic::AtomicBool,
         on_pcm: &mut dyn FnMut(PcmF32Mono) -> Result<(), TtsError>,
     ) -> Result<(), TtsError> {
         self.segments += 1;
         on_pcm(PcmF32Mono::new(vec![self.segments as f32; 96], 48_000))
+    }
+    fn reset(&mut self) -> Result<(), TtsError> {
+        self.segments = 0;
+        Ok(())
     }
 }
 
@@ -129,7 +156,10 @@ impl TtsWorker for BindingRecordingWorker {
         _: &std::sync::atomic::AtomicBool,
         on_pcm: &mut dyn FnMut(PcmF32Mono) -> Result<(), TtsError>,
     ) -> Result<(), TtsError> {
-        self.0.lock().unwrap().push(request.selection.voice.clone());
+        self.0
+            .lock()
+            .unwrap()
+            .push(request.selection.voice().unwrap_or_default().to_owned());
         on_pcm(PcmF32Mono::new(vec![0.1; 96], 48_000))
     }
 

@@ -435,7 +435,7 @@ impl RuntimeResource for OwnedRuntimeResource {
 
 fn zerotts_binding(
     configuration: &crate::config::ZeroTtsOnnxConfig,
-) -> Result<crate::providers::TtsBinding, RuntimeError> {
+) -> Result<crate::providers::TtsSelection, RuntimeError> {
     let voice = configuration.voice.trim();
     let language = configuration.language.trim();
     let supported = crate::providers::tts::zerotts::descriptor::DESCRIPTOR
@@ -445,20 +445,20 @@ fn zerotts_binding(
     if voice.is_empty() || language != "vi-VN" || !supported {
         return Err(RuntimeError::Configuration);
     }
-    Ok(crate::providers::TtsBinding {
+    Ok(crate::providers::TtsSelection::Voice {
         voice: voice.into(),
         language: language.into(),
     })
 }
 
-fn tts_binding(snapshot: &DesiredProvider) -> Option<crate::providers::TtsBinding> {
+fn tts_binding(snapshot: &DesiredProvider) -> Option<crate::providers::TtsSelection> {
     if snapshot.adapter == "vieneu" {
         let configuration: crate::config::VieneuNativeConfig =
             serde_json::from_str(&snapshot.config_json).ok()?;
         if !configuration.valid_selection() {
             return None;
         }
-        return Some(crate::providers::TtsBinding {
+        return Some(crate::providers::TtsSelection::Voice {
             voice: configuration.voice,
             language: configuration.language,
         });
@@ -469,7 +469,7 @@ fn tts_binding(snapshot: &DesiredProvider) -> Option<crate::providers::TtsBindin
         if !configuration.valid_selection() {
             return None;
         }
-        return Some(crate::providers::TtsBinding {
+        return Some(crate::providers::TtsSelection::Voice {
             voice: configuration.voice,
             language: configuration.language,
         });
@@ -480,7 +480,7 @@ fn tts_binding(snapshot: &DesiredProvider) -> Option<crate::providers::TtsBindin
         if !configuration.valid_selection() {
             return None;
         }
-        return Some(crate::providers::TtsBinding {
+        return Some(crate::providers::TtsSelection::Voice {
             voice: configuration.voice,
             language: configuration.language,
         });
@@ -491,13 +491,13 @@ fn tts_binding(snapshot: &DesiredProvider) -> Option<crate::providers::TtsBindin
         if !configuration.valid_selection() {
             return None;
         }
-        return Some(crate::providers::TtsBinding {
+        return Some(crate::providers::TtsSelection::Voice {
             voice: configuration.voice,
             language: configuration.language,
         });
     }
     if snapshot.adapter != "zerotts_onnx" {
-        return Some(crate::providers::TtsBinding::readiness());
+        return Some(crate::providers::TtsSelection::Default);
     }
     let configuration = serde_json::from_str(&snapshot.config_json).ok()?;
     zerotts_binding(&configuration).ok()

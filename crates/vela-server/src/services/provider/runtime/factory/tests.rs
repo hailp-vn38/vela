@@ -83,9 +83,9 @@ fn a_shared_zerotts_runtime_rebinds_voice_without_changing_physical_state() {
 
     let maichi = tts_binding(&snapshot("maichi")).expect("maichi is a pinned ZeroTTS voice");
     let hamy = tts_binding(&snapshot("hamy")).expect("hamy is a pinned ZeroTTS voice");
-    assert_eq!(maichi.voice, "maichi");
-    assert_eq!(hamy.voice, "hamy");
-    assert_eq!(maichi.language, "vi-VN");
+    assert_eq!(maichi.voice().unwrap(), "maichi");
+    assert_eq!(hamy.voice().unwrap(), "hamy");
+    assert_eq!(maichi.language().unwrap(), "vi-VN");
 
     let unsupported = snapshot("not-a-zerotts-voice");
     assert!(

@@ -1,3 +1,14 @@
+mod tts_test_support {
+    use vela_server::{
+        audio::PcmF32Mono,
+        providers::{TtsDiagnosticRequest, TtsError, TtsSynthesisRequest, TtsWorker},
+    };
+    include!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/support/tts_worker.rs"
+    ));
+}
+
 pub use std::{
     sync::{
         Arc, Mutex,
@@ -271,8 +282,14 @@ impl TtsProvider for FakeTts {
     fn adapter(&self) -> &'static str {
         "fake_tts"
     }
-    fn synthesize(&self, _: &str) -> Result<PcmF32Mono, vela_server::providers::TtsError> {
-        Ok(PcmF32Mono::new(vec![0.1; 2_880], 48_000))
+    fn open_worker(
+        &self,
+    ) -> Result<Box<dyn vela_server::providers::TtsWorker>, vela_server::providers::TtsError> {
+        Ok(tts_test_support::worker(
+            move |_request, _original, _cancelled, on_pcm| {
+                on_pcm((|| Ok(PcmF32Mono::new(vec![0.1; 2_880], 48_000)))()?)
+            },
+        ))
     }
 }
 
@@ -281,9 +298,19 @@ impl TtsProvider for RecordingTts {
     fn adapter(&self) -> &'static str {
         "recording_tts"
     }
-    fn synthesize(&self, text: &str) -> Result<PcmF32Mono, vela_server::providers::TtsError> {
-        self.0.lock().unwrap().push(text.to_owned());
-        Ok(PcmF32Mono::new(vec![0.1; 2_880], 48_000))
+    fn open_worker(
+        &self,
+    ) -> Result<Box<dyn vela_server::providers::TtsWorker>, vela_server::providers::TtsError> {
+        let captured_0 = self.0.clone();
+
+        Ok(tts_test_support::worker(
+            move |request, _original, _cancelled, on_pcm| {
+                let text = request.text.as_str();
+
+                captured_0.lock().unwrap().push(text.to_owned());
+                on_pcm(PcmF32Mono::new(vec![0.1; 2_880], 48_000))
+            },
+        ))
     }
 }
 
@@ -292,9 +319,15 @@ impl TtsProvider for LongTts {
     fn adapter(&self) -> &'static str {
         "long_tts"
     }
-    fn synthesize(&self, _: &str) -> Result<PcmF32Mono, vela_server::providers::TtsError> {
-        // 48 kHz -> 24 kHz produces three canonical 60 ms downlink frames.
-        Ok(PcmF32Mono::new(vec![0.1; 8_640], 48_000))
+    fn open_worker(
+        &self,
+    ) -> Result<Box<dyn vela_server::providers::TtsWorker>, vela_server::providers::TtsError> {
+        Ok(tts_test_support::worker(
+            move |_request, _original, _cancelled, on_pcm| {
+                // 48 kHz -> 24 kHz produces three canonical 60 ms downlink frames.
+                on_pcm(PcmF32Mono::new(vec![0.1; 8_640], 48_000))
+            },
+        ))
     }
 }
 
@@ -420,7 +453,7 @@ pub async fn connect_router_features(
 
 pub struct ControlledFailureTts {
     pub calls: Arc<AtomicUsize>,
-    pub after_audio: Option<Mutex<std::sync::mpsc::Receiver<()>>>,
+    pub after_audio: Option<Arc<Mutex<std::sync::mpsc::Receiver<()>>>>,
 }
 
 impl TtsProvider for ControlledFailureTts {
@@ -428,18 +461,23 @@ impl TtsProvider for ControlledFailureTts {
         "controlled_failure"
     }
 
-    fn synthesize_stream(
+    fn open_worker(
         &self,
-        _: &str,
-        on_pcm: &mut dyn FnMut(PcmF32Mono) -> Result<(), vela_server::providers::TtsError>,
-    ) -> Result<(), vela_server::providers::TtsError> {
-        self.calls.fetch_add(1, Ordering::SeqCst);
-        if let Some(release) = &self.after_audio {
-            // Fill the public streaming high-water mark so playback starts before failure.
-            on_pcm(PcmF32Mono::new(vec![0.1; 48_000 * 2], 48_000))?;
-            let _ = release.lock().unwrap().recv_timeout(Duration::from_secs(5));
-        }
-        Err(vela_server::providers::TtsError::Failed)
+    ) -> Result<Box<dyn vela_server::providers::TtsWorker>, vela_server::providers::TtsError> {
+        let captured_after_audio = self.after_audio.clone();
+        let captured_calls = self.calls.clone();
+
+        Ok(tts_test_support::worker(
+            move |_request, _original, _cancelled, on_pcm| {
+                captured_calls.fetch_add(1, Ordering::SeqCst);
+                if let Some(release) = &captured_after_audio {
+                    // Fill the public streaming high-water mark so playback starts before failure.
+                    on_pcm(PcmF32Mono::new(vec![0.1; 48_000 * 2], 48_000))?;
+                    let _ = release.lock().unwrap().recv_timeout(Duration::from_secs(5));
+                }
+                Err(vela_server::providers::TtsError::Failed)
+            },
+        ))
     }
 }
 

@@ -12,9 +12,7 @@ use symphonia::core::{
 };
 use tokio_tungstenite::{connect_async, tungstenite::Message};
 
-use super::super::{
-    TtsBinding, TtsDiagnosticRequest, TtsError, TtsProvider, TtsSynthesisRequest, TtsWorker,
-};
+use super::super::{TtsDiagnosticRequest, TtsError, TtsProvider, TtsSynthesisRequest, TtsWorker};
 use crate::{audio::PcmF32Mono, config::ChillAudioWsConfig};
 
 pub(crate) struct ChillAudioWsProvider {
@@ -40,32 +38,7 @@ impl TtsProvider for ChillAudioWsProvider {
         }
         Ok(())
     }
-    fn synthesize_diagnostic(
-        &self,
-        request: &TtsDiagnosticRequest,
-        cancelled: &AtomicBool,
-        on_pcm: &mut dyn FnMut(PcmF32Mono) -> Result<(), TtsError>,
-    ) -> Result<(), TtsError> {
-        self.validate_diagnostic(request)?;
-        let mut worker = self.open_worker()?;
-        worker.synthesize(
-            &TtsSynthesisRequest {
-                text: request.text.clone(),
-                selection: TtsBinding {
-                    voice: request
-                        .voice
-                        .clone()
-                        .unwrap_or_else(|| self.config.voice.clone()),
-                    language: request
-                        .language
-                        .clone()
-                        .unwrap_or_else(|| self.config.language.clone()),
-                },
-            },
-            cancelled,
-            on_pcm,
-        )
-    }
+
     fn open_worker(&self) -> Result<Box<dyn TtsWorker>, TtsError> {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_io()
@@ -93,14 +66,11 @@ impl TtsWorker for ChillAudioWsWorker {
             return Err(TtsError::Failed);
         }
         let mut effective = self.config.clone();
-        if !request.selection.voice.is_empty() && request.selection.voice != "__readiness__" {
-            if !super::descriptor::VOICES
-                .iter()
-                .any(|v| v.id == request.selection.voice)
-            {
-                return Err(TtsError::UnsupportedVoice(request.selection.voice.clone()));
+        if let Some(voice) = request.selection.voice().filter(|voice| !voice.is_empty()) {
+            if !super::descriptor::VOICES.iter().any(|v| v.id == voice) {
+                return Err(TtsError::UnsupportedVoice(voice.to_owned()));
             }
-            effective.voice = request.selection.voice.clone();
+            effective.voice = voice.to_owned();
         }
         let audio = self
             .runtime

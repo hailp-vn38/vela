@@ -58,10 +58,30 @@ impl SpeechOutput {
             delivery = "direct",
             "TTS synthesis input"
         );
-        let pcm = self
+        let mut worker = self
             .tts
-            .synthesize(&text)
+            .open_worker()
             .map_err(|_| SpeechOutputError::Synthesis)?;
+        let mut samples = Vec::new();
+        let mut sample_rate = None;
+        worker
+            .synthesize(
+                &crate::providers::TtsSynthesisRequest {
+                    text,
+                    selection: crate::providers::TtsSelection::Default,
+                },
+                &std::sync::atomic::AtomicBool::new(false),
+                &mut |pcm| {
+                    if sample_rate.is_some_and(|rate| rate != pcm.sample_rate_hz()) {
+                        return Err(crate::providers::TtsError::Failed);
+                    }
+                    sample_rate = Some(pcm.sample_rate_hz());
+                    samples.extend_from_slice(pcm.samples());
+                    Ok(())
+                },
+            )
+            .map_err(|_| SpeechOutputError::Synthesis)?;
+        let pcm = PcmF32Mono::new(samples, sample_rate.ok_or(SpeechOutputError::Synthesis)?);
         self.push_provider_pcm(pcm)?;
         self.finish_segment();
         Ok(())

@@ -41,7 +41,7 @@ fn delivery_excludes_warmup_and_reports_canonical_packets() {
     };
     let report = run_tts_benchmark(
         &mut worker,
-        &crate::providers::TtsBinding::readiness(),
+        &crate::providers::TtsSelection::Default,
         TtsBenchmarkMode::Delivery,
         1,
         2,
@@ -79,7 +79,7 @@ fn invalid_pcm_is_rejected() {
     assert!(
         run_tts_benchmark(
             &mut worker,
-            &crate::providers::TtsBinding::readiness(),
+            &crate::providers::TtsSelection::Default,
             TtsBenchmarkMode::Provider,
             0,
             1,
@@ -222,7 +222,7 @@ fn kokoro_24khz_delivery_measures_real_duration_and_canonical_packets() {
     }
     let report = run_tts_benchmark(
         &mut KokoroWorker,
-        &crate::providers::TtsBinding::readiness(),
+        &crate::providers::TtsSelection::Default,
         TtsBenchmarkMode::Delivery,
         1,
         2,

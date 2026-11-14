@@ -7,12 +7,12 @@
 ```rust
 pub struct TtsSynthesisRequest {
     pub text: String,
-    pub selection: TtsBinding,
+    pub selection: TtsSelection,
 }
 
-pub struct TtsBinding {
-    pub voice: String,
-    pub language: String,
+pub enum TtsSelection {
+    Default,
+    Voice { voice: String, language: String },
 }
 ```
 
@@ -20,15 +20,16 @@ Các adapter hiện có gồm `zerotts_onnx`, `kokoro_vi_onnx` và `chillaudio_w
 
 `TtsWorkerRuntime` application-owned chạy worker bounded, không infer trên Tokio executor. Nó sở hữu state mutable của adapter, command queue, timeout, cancel/cleanup acknowledgement và quarantine. `SpeechOutput` giữ semantic lifecycle; khi inference không preempt được, cancel có hiệu lực tại safe point kế tiếp nhưng output stale vẫn bị GenerationGate drop và slot chỉ reusable sau cleanup acknowledgement.
 
-`TtsBinding` được pin vào logical runtime và đi cùng mọi work request. Worker giữ stream state private cho một `SpeechOutput` delivery; adapter stateless dùng compatibility stream. Warmup/reset là trách nhiệm adapter/runtime, không đưa PCM warmup vào output của user.
+`TtsSelection` được pin vào logical runtime và đi cùng mọi work request. `Default` dùng voice/language mặc định của adapter; `Voice` mang selection tường minh. `TtsProvider` có 5 method: `adapter`, `model_id`, `segment_prebuffer_limit`, `validate_diagnostic` và `open_worker` bắt buộc. Mọi tổng hợp PCM đi qua `TtsWorker`; không có compatibility stream hay nhánh tổng hợp dự phòng trên provider. Worker giữ stream state private cho một `SpeechOutput` delivery. Warmup/reset là trách nhiệm adapter/runtime, không đưa PCM warmup vào output của user.
 
 ## 2. Flow
 
 ```mermaid
 flowchart LR
     SEG[Text segment] --> SO[SpeechOutput]
-    SO --> TTS[TTS Provider]
-    TTS --> PCM[PCM từ file tạm hoặc codec stream]
+    SO --> TTS[TtsWorkerRuntime]
+    TTS --> WORKER[TtsWorker]
+    WORKER --> PCM[PCM từ file tạm hoặc codec stream]
     PCM --> RS[Normalize/Resample]
     RS --> ENC[Opus encoder 60 ms]
     ENC --> Q[bounded audio queue]
@@ -97,7 +98,7 @@ Worker warmup là bounded adapter-level validation; native worker phải reset s
 
 Khi abort:
 
-1. cancel TTS provider stream.
+1. cancel đúng TTS worker lease của operation hiện tại.
 2. cancel producer và đánh dấu generation cũ stale; không clear shared channel.
 3. pacer kiểm tra generation trước send.
 4. actor cập nhật `GenerationGate` rồi gửi `tts:stop` session control.

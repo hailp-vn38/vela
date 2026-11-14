@@ -1,3 +1,14 @@
+mod tts_test_support {
+    use vela_server::{
+        audio::PcmF32Mono,
+        providers::{TtsDiagnosticRequest, TtsError, TtsSynthesisRequest, TtsWorker},
+    };
+    include!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/support/tts_worker.rs"
+    ));
+}
+
 mod support;
 
 use std::{
@@ -126,9 +137,13 @@ impl TtsProvider for LongTts {
         "long-tts"
     }
 
-    fn synthesize(&self, _: &str) -> Result<PcmF32Mono, TtsError> {
-        // Keep A speaking long enough for B to cross the public WebSocket boundary.
-        Ok(PcmF32Mono::new(vec![0.1; 28_800], 48_000))
+    fn open_worker(&self) -> Result<Box<dyn vela_server::providers::TtsWorker>, TtsError> {
+        Ok(tts_test_support::worker(
+            move |_request, _original, _cancelled, on_pcm| {
+                // Keep A speaking long enough for B to cross the public WebSocket boundary.
+                on_pcm(PcmF32Mono::new(vec![0.1; 28_800], 48_000))
+            },
+        ))
     }
 }
 

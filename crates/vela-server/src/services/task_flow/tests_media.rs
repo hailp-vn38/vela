@@ -170,14 +170,14 @@ async fn catalog_media_backend_and_reasoning_tag_wire_provider_capabilities() {
         fn adapter(&self) -> &'static str {
             "vieneu"
         }
-        fn synthesize_stream(
+        fn open_worker(
             &self,
-            _text: &str,
-            on_pcm: &mut dyn FnMut(
-                crate::audio::PcmF32Mono,
-            ) -> Result<(), crate::providers::TtsError>,
-        ) -> Result<(), crate::providers::TtsError> {
-            on_pcm(crate::audio::PcmF32Mono::new(vec![0.15; 2_400], 24_000))
+        ) -> Result<Box<dyn crate::providers::TtsWorker>, crate::providers::TtsError> {
+            Ok(crate::providers::tts::test_support::worker(
+                move |_request, _original, _cancelled, on_pcm| {
+                    on_pcm(crate::audio::PcmF32Mono::new(vec![0.15; 2_400], 24_000))
+                },
+            ))
         }
     }
 
@@ -695,15 +695,16 @@ async fn server_tts_runtime_synthesizes_with_female_voice_override_when_bound_to
                 crate::audio::PcmF32Mono,
             ) -> Result<(), crate::providers::TtsError>,
         ) -> Result<(), crate::providers::TtsError> {
-            if request.selection.voice != "__readiness__" && request.selection.language == "und" {
+            if matches!(&request.selection, crate::providers::TtsSelection::Voice { language, .. } if language != "vi-VN")
+            {
                 return Err(crate::providers::TtsError::UnsupportedLanguage(
-                    request.selection.language.clone(),
+                    request.selection.language().unwrap_or_default().to_owned(),
                 ));
             }
             self.seen_voices
                 .lock()
                 .unwrap()
-                .push(request.selection.voice.clone());
+                .push(request.selection.voice().unwrap_or_default().to_owned());
             on_pcm(crate::audio::PcmF32Mono::new(vec![0.1; 2_400], 24_000))
         }
         fn reset(&mut self) -> Result<(), crate::providers::TtsError> {
@@ -752,7 +753,7 @@ async fn server_tts_runtime_synthesizes_with_female_voice_override_when_bound_to
             seen_voices: turbo_seen.clone(),
         }),
         worker_cfg.clone(),
-        crate::providers::TtsBinding {
+        crate::providers::TtsSelection::Voice {
             voice: "hai_dang".into(),
             language: "vi-VN".into(),
         },
@@ -825,7 +826,7 @@ async fn server_tts_runtime_synthesizes_with_female_voice_override_when_bound_to
             seen_voices: nano_seen.clone(),
         }),
         worker_cfg.clone(),
-        crate::providers::TtsBinding {
+        crate::providers::TtsSelection::Voice {
             voice: "adam".into(),
             language: "vi-VN".into(),
         },
@@ -879,7 +880,7 @@ async fn server_tts_runtime_synthesizes_with_female_voice_override_when_bound_to
     );
     let _ = nano_runtime.shutdown_acknowledged();
 
-    // C. Readiness-bound runtime (`__readiness__` / `language = "und"`) with `:mai_anh` suffix in `ResolvedLlmProvider.model`
+    // C. Default-bound runtime with `:mai_anh` suffix in `ResolvedLlmProvider.model`
     let readiness_seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let readiness_runtime = std::sync::Arc::new(crate::workers::TtsWorkerRuntime::new(
         std::sync::Arc::new(RecordingVieneuTts {
@@ -971,24 +972,36 @@ fn chillaudio_validate_and_synthesize_diagnostic_accept_supported_voices() {
         Err(crate::providers::TtsError::UnsupportedVoice(_))
     ));
     let cancelled = std::sync::atomic::AtomicBool::new(true);
-    let bad_synth = provider.synthesize_diagnostic(
-        &crate::providers::TtsDiagnosticRequest {
+    let bad_synth = provider
+        .validate_diagnostic(&crate::providers::TtsDiagnosticRequest {
             text: "Xin chào".into(),
             voice: Some("unknown_voice".into()),
             language: Some("vi".into()),
-        },
-        &cancelled,
-        &mut |_| Ok(()),
-    );
+        })
+        .and_then(|_| {
+            provider.open_worker()?.synthesize(
+                &crate::providers::TtsSynthesisRequest {
+                    text: "Xin chào".into(),
+                    selection: crate::providers::TtsSelection::Voice {
+                        voice: "unknown_voice".into(),
+                        language: "vi".into(),
+                    },
+                },
+                &cancelled,
+                &mut |_| Ok(()),
+            )
+        });
     assert!(matches!(
         bad_synth,
         Err(crate::providers::TtsError::UnsupportedVoice(_))
     ));
-    let cancelled_synth = provider.synthesize_diagnostic(
-        &crate::providers::TtsDiagnosticRequest {
+    let cancelled_synth = provider.open_worker().unwrap().synthesize(
+        &crate::providers::TtsSynthesisRequest {
             text: "Xin chào".into(),
-            voice: Some("BV421_vivn_streaming".into()),
-            language: Some("vi".into()),
+            selection: crate::providers::TtsSelection::Voice {
+                voice: "BV421_vivn_streaming".into(),
+                language: "vi".into(),
+            },
         },
         &cancelled,
         &mut |_| Ok(()),

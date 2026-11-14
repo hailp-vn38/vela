@@ -48,8 +48,12 @@ pub async fn resolve_llm_provider_catalog(state: &AppState) -> Vec<ResolvedLlmPr
                     return (k.clone(), adapter.to_owned());
                 }
                 let model_base = prov.model_id().unwrap_or(adapter);
-                let voice = r.binding().voice.trim();
-                let model_spec = if !voice.is_empty() && voice != "__readiness__" {
+                let voice = r
+                    .binding()
+                    .voice()
+                    .map(str::trim)
+                    .filter(|voice| !voice.is_empty());
+                let model_spec = if let Some(voice) = voice {
                     format!("{model_base}:{voice}")
                 } else {
                     model_base.to_owned()

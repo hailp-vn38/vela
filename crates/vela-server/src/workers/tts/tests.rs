@@ -3,23 +3,28 @@ use crate::providers::{TtsError, TtsProvider};
 use std::time::Duration;
 
 struct ControlledTts {
-    chunks: Mutex<mpsc::Receiver<usize>>,
+    chunks: Arc<Mutex<mpsc::Receiver<usize>>>,
     emitted: mpsc::Sender<()>,
 }
 impl TtsProvider for ControlledTts {
     fn adapter(&self) -> &'static str {
         "controlled"
     }
-    fn synthesize_stream(
+    fn open_worker(
         &self,
-        _: &str,
-        on_pcm: &mut dyn FnMut(PcmF32Mono) -> Result<(), TtsError>,
-    ) -> Result<(), TtsError> {
-        while let Ok(samples) = self.chunks.lock().unwrap().recv() {
-            on_pcm(PcmF32Mono::new(vec![0.1; samples], 48_000))?;
-            self.emitted.send(()).unwrap();
-        }
-        Ok(())
+    ) -> Result<Box<dyn crate::providers::TtsWorker>, crate::providers::TtsError> {
+        let captured_chunks = self.chunks.clone();
+        let captured_emitted = self.emitted.clone();
+
+        Ok(crate::providers::tts::test_support::worker(
+            move |_request, _original, _cancelled, on_pcm| {
+                while let Ok(samples) = captured_chunks.lock().unwrap().recv() {
+                    on_pcm(PcmF32Mono::new(vec![0.1; samples], 48_000))?;
+                    captured_emitted.send(()).unwrap();
+                }
+                Ok(())
+            },
+        ))
     }
 }
 fn fixture() -> (TtsWorkerRuntime, mpsc::Sender<usize>, mpsc::Receiver<()>) {
@@ -27,7 +32,7 @@ fn fixture() -> (TtsWorkerRuntime, mpsc::Sender<usize>, mpsc::Receiver<()>) {
     let (emitted_tx, emitted_rx) = mpsc::channel();
     let runtime = TtsWorkerRuntime::new(
         Arc::new(ControlledTts {
-            chunks: Mutex::new(chunks_rx),
+            chunks: Arc::new(Mutex::new(chunks_rx)),
             emitted: emitted_tx,
         }),
         WorkerRuntimeConfig {
@@ -154,12 +159,14 @@ impl TtsProvider for ShortTts {
     fn adapter(&self) -> &'static str {
         "short"
     }
-    fn synthesize_stream(
+    fn open_worker(
         &self,
-        _: &str,
-        on_pcm: &mut dyn FnMut(PcmF32Mono) -> Result<(), TtsError>,
-    ) -> Result<(), TtsError> {
-        on_pcm(PcmF32Mono::new(vec![0.25; 96], 48_000))
+    ) -> Result<Box<dyn crate::providers::TtsWorker>, crate::providers::TtsError> {
+        Ok(crate::providers::tts::test_support::worker(
+            move |_request, _original, _cancelled, on_pcm| {
+                on_pcm(PcmF32Mono::new(vec![0.25; 96], 48_000))
+            },
+        ))
     }
 }
 
@@ -203,4 +210,71 @@ fn background_reset_receipt_tracks_its_worker_not_the_entire_pool() {
         assert!(!runtime.has_lease(lease));
         assert_eq!(runtime.active_leases(), 0);
     }
+}
+
+#[tokio::test]
+async fn tts_default_selection_and_pinned_voice_reach_the_same_worker_interface() {
+    use crate::{
+        providers::{TtsSelection, TtsWorker, tts::test_support},
+        services::provider_diagnostic::ProviderDiagnosticOperation,
+    };
+
+    struct RecordingSelection(Arc<Mutex<Vec<TtsSelection>>>);
+    impl TtsProvider for RecordingSelection {
+        fn adapter(&self) -> &'static str {
+            "selection-recorder"
+        }
+        fn open_worker(&self) -> Result<Box<dyn TtsWorker>, TtsError> {
+            let seen = self.0.clone();
+            Ok(test_support::worker(move |request, _, _, on_pcm| {
+                seen.lock().unwrap().push(request.selection.clone());
+                on_pcm(PcmF32Mono::new(vec![0.1; 96], 48_000))
+            }))
+        }
+    }
+
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let runtime = Arc::new(TtsWorkerRuntime::new(
+        Arc::new(RecordingSelection(seen.clone())),
+        WorkerRuntimeConfig::default(),
+    ));
+    let lease = runtime.start("Voice session".into()).unwrap();
+    loop {
+        match runtime.poll(lease).unwrap() {
+            Some(TtsWorkerEvent::Finished) => break,
+            Some(TtsWorkerEvent::Pcm(_)) | None => tokio::task::yield_now().await,
+            event => panic!("unexpected worker event: {event:?}"),
+        }
+    }
+    while runtime.reset_pending() {
+        tokio::task::yield_now().await;
+    }
+    let request = TtsDiagnosticRequest {
+        text: "Diagnostic".into(),
+        voice: None,
+        language: None,
+    };
+    let mut diagnostic = runtime.diagnostic(request.clone());
+    diagnostic
+        .execute(tokio_util::sync::CancellationToken::new())
+        .await
+        .unwrap();
+    assert!(diagnostic.await_terminal_acknowledgement().await);
+
+    let pinned = TtsSelection::Voice {
+        voice: "maichi".into(),
+        language: "vi-VN".into(),
+    };
+    let view = Arc::new(runtime.logical_view_for_test(pinned.clone()));
+    let mut diagnostic = view.diagnostic(request);
+    diagnostic
+        .execute(tokio_util::sync::CancellationToken::new())
+        .await
+        .unwrap();
+    assert!(diagnostic.await_terminal_acknowledgement().await);
+    assert_eq!(
+        *seen.lock().unwrap(),
+        vec![TtsSelection::Default, TtsSelection::Default, pinned]
+    );
+    assert!(runtime.shutdown_acknowledged());
 }

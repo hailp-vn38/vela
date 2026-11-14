@@ -152,7 +152,7 @@ fn extract_speech_model_and_url(kind: &str, adapter: &str, parsed: &Value) -> (S
             .get("voice")
             .and_then(Value::as_str)
             .map(str::trim)
-            .filter(|s| !s.is_empty() && *s != "__readiness__");
+            .filter(|s| !s.is_empty());
         match (raw_model, raw_voice) {
             (Some(m), Some(v)) if !m.eq_ignore_ascii_case(v) => format!("{m}:{v}"),
             (Some(m), _) => m.to_owned(),

@@ -73,12 +73,11 @@ impl TtsWorker for KokoroViLiteWorker {
         cancelled: &AtomicBool,
         on_pcm: &mut dyn FnMut(PcmF32Mono) -> Result<(), TtsError>,
     ) -> Result<(), TtsError> {
-        let voice_id =
-            if request.selection.voice.is_empty() || request.selection.voice == "__readiness__" {
-                self.default_voice.as_str()
-            } else {
-                request.selection.voice.as_str()
-            };
+        let voice_id = request
+            .selection
+            .voice()
+            .filter(|voice| !voice.is_empty())
+            .unwrap_or(&self.default_voice);
         let voice =
             voice_index(voice_id).ok_or_else(|| TtsError::UnsupportedVoice(voice_id.to_owned()))?;
         // One inference per chunk: the graph accepts at most 512 tokens.

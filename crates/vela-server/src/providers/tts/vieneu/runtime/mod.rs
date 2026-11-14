@@ -23,7 +23,7 @@ use super::{
 use crate::{
     audio::PcmF32Mono,
     providers::tts::{
-        TtsBinding, TtsError, TtsSynthesisRequest, TtsWorker, warmup_retained_worker,
+        TtsError, TtsSelection, TtsSynthesisRequest, TtsWorker, warmup_retained_worker,
         zerotts::runtime::codec::ZeroTtsCodecReplica as MossCodec,
     },
 };
@@ -66,13 +66,6 @@ impl NativeState {
                 Ok(Self::Turbo(Arc::new(TurboNativeState::load(turbo)?)))
             }
             VieneuModelAssets::Nano(nano) => Ok(Self::Nano(Arc::new(NanoNativeState::load(nano)?))),
-        }
-    }
-
-    pub const fn sample_rate_hz(&self) -> u32 {
-        match self {
-            Self::Turbo(_) => 48_000,
-            Self::Nano(_) => 24_000,
         }
     }
 
@@ -262,18 +255,14 @@ impl TurboWorker {
         on_pcm: &mut dyn FnMut(PcmF32Mono) -> Result<(), TtsError>,
     ) -> Result<(), TtsError> {
         check_cancelled(cancelled)?;
-        let selection = if request.selection == TtsBinding::readiness() {
-            TtsBinding {
-                voice: self.options.voice.clone(),
-                language: self.options.language.clone(),
-            }
-        } else {
-            request.selection.clone()
+        let (voice, language) = match &request.selection {
+            TtsSelection::Default => (&self.options.voice, &self.options.language),
+            TtsSelection::Voice { voice, language } => (voice, language),
         };
-        if selection.language != "vi-VN" {
-            return Err(TtsError::UnsupportedLanguage(selection.language));
+        if language != "vi-VN" {
+            return Err(TtsError::UnsupportedLanguage(language.clone()));
         }
-        let voice = self.state.contract.voices.get(&selection.voice)?;
+        let voice = self.state.contract.voices.get(voice)?;
         let phonemes = self.state.frontend.phonemize(&request.text)?;
         let config = &self.state.contract.config;
         let encoding = self

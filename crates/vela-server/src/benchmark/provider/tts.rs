@@ -6,13 +6,13 @@ use super::super::{
 };
 use crate::{
     audio::{CanonicalDownlinkPipeline, MAX_DOWNLINK_OPUS_PACKET_BYTES, PcmF32Mono},
-    providers::{TtsBinding, TtsError, TtsSynthesisRequest, TtsWorker},
+    providers::{TtsError, TtsSelection, TtsSynthesisRequest, TtsWorker},
 };
 use std::{sync::atomic::AtomicBool, time::Instant};
 
 pub fn run_tts_benchmark(
     worker: &mut dyn TtsWorker,
-    binding: &TtsBinding,
+    binding: &TtsSelection,
     mode: TtsBenchmarkMode,
     warmup_runs: usize,
     runs: usize,
@@ -69,7 +69,7 @@ pub fn run_tts_benchmark(
 }
 fn run_once(
     worker: &mut dyn TtsWorker,
-    binding: &TtsBinding,
+    binding: &TtsSelection,
     mode: TtsBenchmarkMode,
 ) -> Result<TtsRunMetrics, BenchmarkErrorCategory> {
     let started = Instant::now();

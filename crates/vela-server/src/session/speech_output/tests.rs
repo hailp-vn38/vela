@@ -220,7 +220,7 @@ async fn slow_native_segments_finish_before_playback_without_losing_progress() {
     };
     struct ControlledTts {
         emitted: mpsc::Sender<()>,
-        release: Mutex<mpsc::Receiver<usize>>,
+        release: Arc<Mutex<mpsc::Receiver<usize>>>,
     }
     impl TtsProvider for ControlledTts {
         fn adapter(&self) -> &'static str {
@@ -229,31 +229,34 @@ async fn slow_native_segments_finish_before_playback_without_losing_progress() {
         fn segment_prebuffer_limit(&self) -> Option<Duration> {
             Some(Duration::from_secs(21))
         }
-        fn synthesize_stream(
+        fn open_worker(
             &self,
-            _: &str,
-            on_pcm: &mut dyn FnMut(PcmF32Mono) -> Result<(), TtsError>,
-        ) -> Result<(), TtsError> {
-            loop {
-                let frames = self
-                    .release
-                    .lock()
-                    .unwrap()
-                    .recv()
-                    .map_err(|_| TtsError::Failed)?;
-                if frames == 0 {
-                    return Ok(());
-                }
-                on_pcm(PcmF32Mono::new(vec![0.1; 2_880 * frames], 48_000))?;
-                self.emitted.send(()).map_err(|_| TtsError::Failed)?;
-            }
+        ) -> Result<Box<dyn crate::providers::TtsWorker>, crate::providers::TtsError> {
+            let captured_emitted = self.emitted.clone();
+            let captured_release = self.release.clone();
+            Ok(crate::providers::tts::test_support::worker(
+                move |_request, _original, _cancelled, on_pcm| {
+                    loop {
+                        let frames = captured_release
+                            .lock()
+                            .unwrap()
+                            .recv()
+                            .map_err(|_| TtsError::Failed)?;
+                        if frames == 0 {
+                            return Ok(());
+                        }
+                        on_pcm(PcmF32Mono::new(vec![0.1; 2_880 * frames], 48_000))?;
+                        captured_emitted.send(()).map_err(|_| TtsError::Failed)?;
+                    }
+                },
+            ))
         }
     }
     let (emitted_tx, emitted_rx) = mpsc::channel();
     let (release_tx, release_rx) = mpsc::channel();
     let provider: Arc<dyn TtsProvider> = Arc::new(ControlledTts {
         emitted: emitted_tx,
-        release: Mutex::new(release_rx),
+        release: Arc::new(Mutex::new(release_rx)),
     });
     let runtime = Arc::new(TtsWorkerRuntime::new(
         Arc::clone(&provider),
@@ -304,6 +307,13 @@ fn staged_audio_is_bounded_and_cancellation_discards_it() {
     use std::{sync::Arc, time::Duration};
     struct BufferedTts;
     impl TtsProvider for BufferedTts {
+        fn open_worker(
+            &self,
+        ) -> Result<Box<dyn crate::providers::TtsWorker>, crate::providers::TtsError> {
+            Ok(crate::providers::tts::test_support::worker(|_, _, _, _| {
+                Err(crate::providers::TtsError::Failed)
+            }))
+        }
         fn adapter(&self) -> &'static str {
             "buffered"
         }
@@ -331,10 +341,7 @@ fn staged_audio_is_bounded_and_cancellation_discards_it() {
 #[test]
 fn first_five_packets_are_sent_before_realtime_pacing() {
     use super::{SpeechOutput, SpeechOutputEvent};
-    use crate::{
-        audio::PcmF32Mono,
-        providers::{TtsError, TtsProvider},
-    };
+    use crate::{audio::PcmF32Mono, providers::TtsProvider};
     use std::sync::Arc;
 
     struct TenFrames;
@@ -342,8 +349,14 @@ fn first_five_packets_are_sent_before_realtime_pacing() {
         fn adapter(&self) -> &'static str {
             "ten-frames"
         }
-        fn synthesize(&self, _: &str) -> Result<PcmF32Mono, TtsError> {
-            Ok(PcmF32Mono::new(vec![0.1; 2_880 * 10], 48_000))
+        fn open_worker(
+            &self,
+        ) -> Result<Box<dyn crate::providers::TtsWorker>, crate::providers::TtsError> {
+            Ok(crate::providers::tts::test_support::worker(
+                move |_request, _original, _cancelled, on_pcm| {
+                    on_pcm((|| Ok(PcmF32Mono::new(vec![0.1; 2_880 * 10], 48_000)))()?)
+                },
+            ))
         }
     }
     let mut output =
@@ -480,10 +493,7 @@ fn terminal_partial_frame_fades_to_zero_before_padding() {
 #[test]
 fn next_segment_starts_while_previous_audio_is_queued() {
     use super::{SpeechOutput, SpeechOutputEvent};
-    use crate::{
-        audio::PcmF32Mono,
-        providers::{TtsError, TtsProvider},
-    };
+    use crate::{audio::PcmF32Mono, providers::TtsProvider};
     use std::sync::{Arc, Mutex};
 
     struct RecordingTts(Arc<Mutex<Vec<String>>>);
@@ -491,9 +501,19 @@ fn next_segment_starts_while_previous_audio_is_queued() {
         fn adapter(&self) -> &'static str {
             "recording"
         }
-        fn synthesize(&self, text: &str) -> Result<PcmF32Mono, TtsError> {
-            self.0.lock().unwrap().push(text.into());
-            Ok(PcmF32Mono::new(vec![0.1; 2_880 * 10], 48_000))
+        fn open_worker(
+            &self,
+        ) -> Result<Box<dyn crate::providers::TtsWorker>, crate::providers::TtsError> {
+            let captured_0 = self.0.clone();
+
+            Ok(crate::providers::tts::test_support::worker(
+                move |request, _original, _cancelled, on_pcm| {
+                    let text = request.text.as_str();
+
+                    captured_0.lock().unwrap().push(text.into());
+                    on_pcm(PcmF32Mono::new(vec![0.1; 2_880 * 10], 48_000))
+                },
+            ))
         }
     }
     let calls = Arc::new(Mutex::new(Vec::new()));
@@ -534,10 +554,7 @@ fn next_segment_starts_while_previous_audio_is_queued() {
 #[test]
 fn prebuffered_audio_does_not_drain_before_nominal_playback_ends() {
     use super::{SpeechOutput, SpeechOutputEvent};
-    use crate::{
-        audio::PcmF32Mono,
-        providers::{TtsError, TtsProvider},
-    };
+    use crate::{audio::PcmF32Mono, providers::TtsProvider};
     use std::{
         sync::Arc,
         time::{Duration, Instant},
@@ -548,8 +565,14 @@ fn prebuffered_audio_does_not_drain_before_nominal_playback_ends() {
         fn adapter(&self) -> &'static str {
             "short"
         }
-        fn synthesize(&self, _: &str) -> Result<PcmF32Mono, TtsError> {
-            Ok(PcmF32Mono::new(vec![0.1; 2_880 * 2], 48_000))
+        fn open_worker(
+            &self,
+        ) -> Result<Box<dyn crate::providers::TtsWorker>, crate::providers::TtsError> {
+            Ok(crate::providers::tts::test_support::worker(
+                move |_request, _original, _cancelled, on_pcm| {
+                    on_pcm((|| Ok(PcmF32Mono::new(vec![0.1; 2_880 * 2], 48_000)))()?)
+                },
+            ))
         }
     }
     let mut output =
@@ -793,10 +816,7 @@ fn json_filter_handles_escaped_braces_and_keeps_non_json_braces() {
 #[test]
 fn segment_ready_keeps_display_text_while_tts_receives_sanitized_text() {
     use super::{SpeechOutput, SpeechOutputEvent};
-    use crate::{
-        audio::PcmF32Mono,
-        providers::{TtsError, TtsProvider},
-    };
+    use crate::{audio::PcmF32Mono, providers::TtsProvider};
     use std::sync::{Arc, Mutex};
 
     struct RecordingTts(Arc<Mutex<Vec<String>>>);
@@ -804,9 +824,19 @@ fn segment_ready_keeps_display_text_while_tts_receives_sanitized_text() {
         fn adapter(&self) -> &'static str {
             "recording_tts"
         }
-        fn synthesize(&self, text: &str) -> Result<PcmF32Mono, TtsError> {
-            self.0.lock().unwrap().push(text.to_owned());
-            Ok(PcmF32Mono::new(vec![0.1; 2_880], 48_000))
+        fn open_worker(
+            &self,
+        ) -> Result<Box<dyn crate::providers::TtsWorker>, crate::providers::TtsError> {
+            let captured_0 = self.0.clone();
+
+            Ok(crate::providers::tts::test_support::worker(
+                move |request, _original, _cancelled, on_pcm| {
+                    let text = request.text.as_str();
+
+                    captured_0.lock().unwrap().push(text.to_owned());
+                    on_pcm(PcmF32Mono::new(vec![0.1; 2_880], 48_000))
+                },
+            ))
         }
     }
 
@@ -880,7 +910,7 @@ async fn progressing_tts_does_not_cut_playback_at_total_timeout() {
     use super::{MAX_BUFFERED_PACKETS, SpeechOutput, SpeechOutputEvent};
     use crate::{
         audio::PcmF32Mono,
-        providers::{TtsError, TtsProvider},
+        providers::TtsProvider,
         workers::{TtsWorkerRuntime, WorkerRuntimeConfig},
     };
     use std::{
@@ -889,32 +919,37 @@ async fn progressing_tts_does_not_cut_playback_at_total_timeout() {
     };
 
     struct ControlledTts {
-        release: Mutex<mpsc::Receiver<usize>>,
+        release: Arc<Mutex<mpsc::Receiver<usize>>>,
         emitted: mpsc::Sender<()>,
     }
     impl TtsProvider for ControlledTts {
         fn adapter(&self) -> &'static str {
             "controlled-stream"
         }
-        fn synthesize_stream(
+        fn open_worker(
             &self,
-            _: &str,
-            on_pcm: &mut dyn FnMut(PcmF32Mono) -> Result<(), TtsError>,
-        ) -> Result<(), TtsError> {
-            while let Ok(frames) = self.release.lock().unwrap().recv() {
-                if frames == 0 {
-                    break;
-                }
-                on_pcm(PcmF32Mono::new(vec![0.1; 2_880 * frames], 48_000))?;
-                self.emitted.send(()).unwrap();
-            }
-            Ok(())
+        ) -> Result<Box<dyn crate::providers::TtsWorker>, crate::providers::TtsError> {
+            let captured_emitted = self.emitted.clone();
+            let captured_release = self.release.clone();
+
+            Ok(crate::providers::tts::test_support::worker(
+                move |_request, _original, _cancelled, on_pcm| {
+                    while let Ok(frames) = captured_release.lock().unwrap().recv() {
+                        if frames == 0 {
+                            break;
+                        }
+                        on_pcm(PcmF32Mono::new(vec![0.1; 2_880 * frames], 48_000))?;
+                        captured_emitted.send(()).unwrap();
+                    }
+                    Ok(())
+                },
+            ))
         }
     }
     let (release_tx, release_rx) = mpsc::channel();
     let (emitted_tx, emitted_rx) = mpsc::channel();
     let provider: Arc<dyn TtsProvider> = Arc::new(ControlledTts {
-        release: Mutex::new(release_rx),
+        release: Arc::new(Mutex::new(release_rx)),
         emitted: emitted_tx,
     });
     let runtime = Arc::new(TtsWorkerRuntime::new(

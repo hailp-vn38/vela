@@ -1,11 +1,7 @@
 //! TTS provider boundary.
 
 use crate::{audio::PcmF32Mono, config::ZeroTtsDeliveryMode};
-use std::{
-    collections::BTreeMap,
-    path::PathBuf,
-    sync::atomic::{AtomicBool, Ordering},
-};
+use std::{collections::BTreeMap, path::PathBuf, sync::atomic::AtomicBool};
 use thiserror::Error;
 
 pub(crate) mod chillaudio;
@@ -72,41 +68,6 @@ pub trait TtsProvider: Send + Sync {
     fn segment_prebuffer_limit(&self) -> Option<std::time::Duration> {
         None
     }
-    fn synthesize(&self, _: &str) -> Result<PcmF32Mono, TtsError> {
-        Err(TtsError::Failed)
-    }
-
-    /// Delivers provider-boundary PCM while synthesis is still in progress.  The default keeps
-    /// older adapters source-compatible, but production adapters should override it rather than
-    /// buffering a complete utterance before delivery.
-    fn synthesize_stream(
-        &self,
-        text: &str,
-        on_pcm: &mut dyn FnMut(PcmF32Mono) -> Result<(), TtsError>,
-    ) -> Result<(), TtsError> {
-        on_pcm(self.synthesize(text)?)
-    }
-
-    /// Runs a bounded, provider-boundary diagnostic without changing the loaded runtime.
-    /// Adapters must opt in to voice or language overrides explicitly; the compatibility default
-    /// only accepts the already-materialized selection.
-    fn synthesize_diagnostic(
-        &self,
-        request: &TtsDiagnosticRequest,
-        cancelled: &AtomicBool,
-        on_pcm: &mut dyn FnMut(PcmF32Mono) -> Result<(), TtsError>,
-    ) -> Result<(), TtsError> {
-        if request.voice.is_some() || request.language.is_some() {
-            return Err(TtsError::DiagnosticOverrideUnsupported);
-        }
-        self.synthesize_stream(&request.text, &mut |pcm| {
-            if cancelled.load(Ordering::Acquire) {
-                return Err(TtsError::Failed);
-            }
-            on_pcm(pcm)
-        })
-    }
-
     fn validate_diagnostic(&self, request: &TtsDiagnosticRequest) -> Result<(), TtsError> {
         if request.voice.is_some() || request.language.is_some() {
             Err(TtsError::DiagnosticOverrideUnsupported)
@@ -115,24 +76,8 @@ pub trait TtsProvider: Send + Sync {
         }
     }
 
-    /// Opens state that is private to one SpeechOutput delivery. Providers that have no
-    /// cross-segment state use the runtime's stateless compatibility stream instead.
-    fn open_stream(&self) -> Option<Box<dyn TtsStream>> {
-        None
-    }
-
-    /// Production providers override this to build native sessions once per runtime worker.
-    fn open_worker(&self) -> Result<Box<dyn TtsWorker>, TtsError> {
-        Err(TtsError::WorkerUnsupported)
-    }
-}
-
-pub trait TtsStream: Send {
-    fn synthesize(
-        &mut self,
-        text: &str,
-        on_pcm: &mut dyn FnMut(PcmF32Mono) -> Result<(), TtsError>,
-    ) -> Result<(), TtsError>;
+    /// Opens mutable state retained by one runtime worker thread.
+    fn open_worker(&self) -> Result<Box<dyn TtsWorker>, TtsError>;
 }
 
 /// Mutable native state owned by one long-lived worker thread.
@@ -172,7 +117,7 @@ pub(crate) fn warmup_retained_worker(
     let cancelled = AtomicBool::new(false);
     let request = TtsSynthesisRequest {
         text: text.into(),
-        selection: TtsBinding::readiness(),
+        selection: TtsSelection::Default,
     };
     let mut samples = 0usize;
     worker.synthesize(&request, &cancelled, &mut |pcm| {
@@ -195,19 +140,29 @@ pub(crate) fn warmup_retained_worker(
     worker.reset()
 }
 
-/// Selection pinned to a logical TTS provider view and carried by every queued operation.
+/// Voice/language selection pinned to a logical provider view and every queued operation.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct TtsBinding {
-    pub voice: String,
-    pub language: String,
+pub enum TtsSelection {
+    /// Use the adapter's default voice and language.
+    Default,
+    Voice {
+        voice: String,
+        language: String,
+    },
 }
 
-impl TtsBinding {
-    /// Compatibility selection for adapters whose worker does not use a voice embedding.
-    pub fn readiness() -> Self {
-        Self {
-            voice: "__readiness__".into(),
-            language: "und".into(),
+impl TtsSelection {
+    pub fn voice(&self) -> Option<&str> {
+        match self {
+            Self::Default => None,
+            Self::Voice { voice, .. } => Some(voice),
+        }
+    }
+
+    pub fn language(&self) -> Option<&str> {
+        match self {
+            Self::Default => None,
+            Self::Voice { language, .. } => Some(language),
         }
     }
 }
@@ -216,7 +171,7 @@ impl TtsBinding {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TtsSynthesisRequest {
     pub text: String,
-    pub selection: TtsBinding,
+    pub selection: TtsSelection,
 }
 
 /// A typed, temporary TTS selection. It never represents desired configuration.
@@ -229,8 +184,6 @@ pub struct TtsDiagnosticRequest {
 
 #[derive(Debug, Error)]
 pub enum TtsError {
-    #[error("adapter uses the explicit compatibility worker")]
-    WorkerUnsupported,
     #[error("TTS synthesis failed")]
     Failed,
     #[error("ZeroTTS warmup must produce finite, non-empty 48 kHz mono PCM")]
@@ -264,6 +217,23 @@ pub struct UnavailableTts;
 impl TtsProvider for UnavailableTts {
     fn adapter(&self) -> &'static str {
         "unavailable"
+    }
+    fn open_worker(&self) -> Result<Box<dyn TtsWorker>, TtsError> {
+        Ok(Box::new(UnavailableTts))
+    }
+}
+
+impl TtsWorker for UnavailableTts {
+    fn synthesize(
+        &mut self,
+        _: &TtsSynthesisRequest,
+        _: &AtomicBool,
+        _: &mut dyn FnMut(PcmF32Mono) -> Result<(), TtsError>,
+    ) -> Result<(), TtsError> {
+        Err(TtsError::Failed)
+    }
+    fn reset(&mut self) -> Result<(), TtsError> {
+        Ok(())
     }
 }
 
@@ -330,54 +300,6 @@ impl TtsProvider for ConfiguredZeroTts {
             .then_some(std::time::Duration::from_secs(21))
     }
 
-    fn synthesize(&self, _: &str) -> Result<PcmF32Mono, TtsError> {
-        // This object is a physical resource. Only its `TtsWorkerRuntime` logical views own a
-        // configured voice binding, so a direct fallback must never pick a registry default.
-        Err(TtsError::WorkerUnsupported)
-    }
-
-    fn synthesize_stream(
-        &self,
-        _: &str,
-        _: &mut dyn FnMut(PcmF32Mono) -> Result<(), TtsError>,
-    ) -> Result<(), TtsError> {
-        Err(TtsError::WorkerUnsupported)
-    }
-
-    fn synthesize_diagnostic(
-        &self,
-        request: &TtsDiagnosticRequest,
-        cancelled: &AtomicBool,
-        on_pcm: &mut dyn FnMut(PcmF32Mono) -> Result<(), TtsError>,
-    ) -> Result<(), TtsError> {
-        let voice = request
-            .voice
-            .as_deref()
-            .ok_or(TtsError::InvalidDiagnosticResponse)?;
-        let language = request
-            .language
-            .as_deref()
-            .ok_or(TtsError::InvalidDiagnosticResponse)?;
-        if language != "vi-VN" {
-            return Err(TtsError::UnsupportedLanguage(language.into()));
-        }
-        let voice = self.contract.voice(voice)?;
-        match self.delivery_mode {
-            ZeroTtsDeliveryMode::Stream => zerotts_onnx::ZeroTtsPcmStream::new(&self.contract)?
-                .synthesize_with_voice(&request.text, 256, &voice, &mut |pcm| {
-                    if cancelled.load(Ordering::Acquire) {
-                        return Err(TtsError::Failed);
-                    }
-                    on_pcm(pcm)
-                }),
-            ZeroTtsDeliveryMode::File => {
-                let pcm = zerotts_onnx::ZeroTtsFullPcm::new(&self.contract)?
-                    .synthesize_with_voice(&request.text, 256, cancelled, &voice)?;
-                file_delivery::deliver_via_temporary_wav(pcm, cancelled, on_pcm)
-            }
-        }
-    }
-
     fn validate_diagnostic(&self, request: &TtsDiagnosticRequest) -> Result<(), TtsError> {
         let voice = request
             .voice
@@ -393,15 +315,6 @@ impl TtsProvider for ConfiguredZeroTts {
         self.contract.voice(voice).map(|_| ())
     }
 
-    fn open_stream(&self) -> Option<Box<dyn TtsStream>> {
-        if self.delivery_mode == ZeroTtsDeliveryMode::File {
-            return None;
-        }
-        zerotts_onnx::ZeroTtsPcmStream::new(&self.contract)
-            .ok()
-            .map(|stream| Box::new(ZeroTtsStream { stream }) as Box<dyn TtsStream>)
-    }
-
     fn open_worker(&self) -> Result<Box<dyn TtsWorker>, TtsError> {
         let delivery = match self.delivery_mode {
             ZeroTtsDeliveryMode::Stream => ZeroTtsNativeDelivery::Stream(Box::new(
@@ -415,20 +328,6 @@ impl TtsProvider for ConfiguredZeroTts {
             contract: self.contract.clone(),
             delivery,
         }))
-    }
-}
-
-struct ZeroTtsStream {
-    stream: zerotts_onnx::ZeroTtsPcmStream,
-}
-
-impl TtsStream for ZeroTtsStream {
-    fn synthesize(
-        &mut self,
-        text: &str,
-        on_pcm: &mut dyn FnMut(PcmF32Mono) -> Result<(), TtsError>,
-    ) -> Result<(), TtsError> {
-        self.stream.synthesize(text, 256, on_pcm)
     }
 }
 
@@ -471,12 +370,15 @@ impl TtsWorker for ZeroTtsNativeWorker {
         if cancelled.load(std::sync::atomic::Ordering::Acquire) {
             return Err(TtsError::Failed);
         }
-        if request.selection.language != "vi-VN" {
-            return Err(TtsError::UnsupportedLanguage(
-                request.selection.language.clone(),
-            ));
-        }
-        let voice = self.contract.voice(&request.selection.voice)?;
+        let voice = match &request.selection {
+            TtsSelection::Default => self.contract.readiness_voice()?,
+            TtsSelection::Voice { voice, language } => {
+                if language != "vi-VN" {
+                    return Err(TtsError::UnsupportedLanguage(language.clone()));
+                }
+                self.contract.voice(voice)?
+            }
+        };
         match &mut self.delivery {
             ZeroTtsNativeDelivery::Stream(stream) => {
                 stream.synthesize_with_voice(&request.text, 256, &voice, &mut |pcm| {
@@ -502,4 +404,13 @@ impl TtsWorker for ZeroTtsNativeWorker {
             }
         }
     }
+}
+
+#[cfg(test)]
+pub(crate) mod test_support {
+    use super::*;
+    include!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/support/tts_worker.rs"
+    ));
 }

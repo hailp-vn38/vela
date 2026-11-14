@@ -13,7 +13,7 @@ use super::{TtsError, check_cancelled, failure, graphs::tensor};
 use crate::{
     audio::PcmF32Mono,
     providers::tts::{
-        TtsBinding, TtsSynthesisRequest,
+        TtsSelection, TtsSynthesisRequest,
         vieneu::{
             assets::VieneuNanoAssets,
             config::VieneuNativeConfig,
@@ -464,18 +464,14 @@ impl NanoWorker {
         on_pcm: &mut dyn FnMut(PcmF32Mono) -> Result<(), TtsError>,
     ) -> Result<(), TtsError> {
         check_cancelled(cancelled)?;
-        let selection = if request.selection == TtsBinding::readiness() {
-            TtsBinding {
-                voice: self.options.voice.clone(),
-                language: self.options.language.clone(),
-            }
-        } else {
-            request.selection.clone()
+        let (voice, language) = match &request.selection {
+            TtsSelection::Default => (&self.options.voice, &self.options.language),
+            TtsSelection::Voice { voice, language } => (voice, language),
         };
-        if selection.language != "vi-VN" {
-            return Err(TtsError::UnsupportedLanguage(selection.language));
+        if language != "vi-VN" {
+            return Err(TtsError::UnsupportedLanguage(language.clone()));
         }
-        let voice = self.state.contract.voices.get(&selection.voice)?.clone();
+        let voice = self.state.contract.voices.get(voice)?.clone();
         let chunks = split_text_into_chunks(&request.text, NANO_MAX_CHUNK_CHARS);
         if chunks.is_empty() {
             return Err(TtsError::Failed);

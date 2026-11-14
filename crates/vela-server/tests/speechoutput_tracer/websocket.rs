@@ -268,7 +268,7 @@ async fn public_tts_failure_after_first_packet_stops_once_and_fences_late_audio(
         Arc::new(FakeLlm),
         Arc::new(ControlledFailureTts {
             calls: Arc::new(AtomicUsize::new(0)),
-            after_audio: Some(Mutex::new(held)),
+            after_audio: Some(Arc::new(Mutex::new(held))),
         }),
     ));
     let (base, task) = start_router_with(providers).await;

@@ -93,11 +93,15 @@ impl TtsWorker for EdgeTtsWorker {
             return Err(TtsError::Failed);
         }
         let mut effective = self.config.clone();
-        if !request.selection.voice.is_empty() && request.selection.voice != "__readiness__" {
-            effective.voice = request.selection.voice.clone();
+        if let Some(voice) = request.selection.voice().filter(|voice| !voice.is_empty()) {
+            effective.voice = voice.to_owned();
         }
-        if !request.selection.language.is_empty() && request.selection.language != "und" {
-            effective.language = request.selection.language.clone();
+        if let Some(language) = request
+            .selection
+            .language()
+            .filter(|language| !language.is_empty() && *language != "und")
+        {
+            effective.language = language.to_owned();
         }
         if !is_valid_voice_and_language(&effective.voice, &effective.language) {
             if let Some(locale) = voice_locale(&effective.voice) {

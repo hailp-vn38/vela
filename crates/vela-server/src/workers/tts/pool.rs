@@ -9,7 +9,7 @@ use std::{
 
 use crate::{
     audio::PcmF32Mono,
-    providers::{TtsError, TtsProvider, TtsStream, TtsSynthesisRequest, TtsWorker},
+    providers::{TtsError, TtsProvider},
 };
 
 use super::*;
@@ -65,7 +65,6 @@ pub(super) fn worker_loop(
     let started = Instant::now();
     let mut worker = match provider.open_worker() {
         Ok(worker) => worker,
-        Err(TtsError::WorkerUnsupported) => Box::new(ProviderWorker::new(provider)),
         Err(_) => {
             let _ = ready.send(None);
             return;
@@ -175,45 +174,5 @@ fn send_pcm_until_cancelled(
             }
             Err(mpsc::TrySendError::Disconnected(_)) => return Err(TtsError::Failed),
         }
-    }
-}
-struct ProviderWorker {
-    provider: Arc<dyn TtsProvider>,
-    stream: Option<Box<dyn TtsStream>>,
-}
-impl ProviderWorker {
-    fn new(provider: Arc<dyn TtsProvider>) -> Self {
-        let stream = provider.open_stream();
-        Self { provider, stream }
-    }
-}
-impl TtsWorker for ProviderWorker {
-    fn synthesize(
-        &mut self,
-        request: &TtsSynthesisRequest,
-        cancelled: &AtomicBool,
-        on_pcm: &mut dyn FnMut(PcmF32Mono) -> Result<(), TtsError>,
-    ) -> Result<(), TtsError> {
-        if cancelled.load(Ordering::Acquire) {
-            return Err(TtsError::Failed);
-        }
-        match &mut self.stream {
-            Some(stream) => stream.synthesize(&request.text, on_pcm),
-            None => self.provider.synthesize_stream(&request.text, on_pcm),
-        }
-    }
-    fn reset(&mut self) -> Result<(), TtsError> {
-        Ok(())
-    }
-
-    fn synthesize_diagnostic(
-        &mut self,
-        _request: &TtsSynthesisRequest,
-        original: &TtsDiagnosticRequest,
-        cancelled: &AtomicBool,
-        on_pcm: &mut dyn FnMut(PcmF32Mono) -> Result<(), TtsError>,
-    ) -> Result<(), TtsError> {
-        self.provider
-            .synthesize_diagnostic(original, cancelled, on_pcm)
     }
 }

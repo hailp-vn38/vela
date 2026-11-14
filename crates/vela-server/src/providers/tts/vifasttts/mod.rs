@@ -7,18 +7,15 @@ pub mod dsp;
 pub mod frontend;
 pub mod runtime;
 
-use std::{path::PathBuf, sync::atomic::AtomicBool};
+use std::path::PathBuf;
 
 use crate::{
-    audio::PcmF32Mono,
     config::{RuntimeConfig, VifastttsOnnxConfig},
-    providers::tts::{
-        TtsBinding, TtsDiagnosticRequest, TtsError, TtsProvider, TtsSynthesisRequest, TtsWorker,
-    },
+    providers::tts::{TtsDiagnosticRequest, TtsError, TtsProvider, TtsWorker},
 };
 
 use assets::{VOICES, VifastttsAssets};
-use runtime::{VIFASTTTS_SAMPLE_RATE_HZ, VifastttsWorker};
+use runtime::VifastttsWorker;
 
 pub struct ConfiguredVifasttts {
     assets: VifastttsAssets,
@@ -67,37 +64,6 @@ impl TtsProvider for ConfiguredVifasttts {
         )?))
     }
 
-    fn synthesize(&self, text: &str) -> Result<PcmF32Mono, TtsError> {
-        let mut samples = Vec::new();
-        self.synthesize_stream(text, &mut |pcm| {
-            if pcm.sample_rate_hz() != VIFASTTTS_SAMPLE_RATE_HZ {
-                return Err(TtsError::Failed);
-            }
-            samples.extend_from_slice(pcm.samples());
-            Ok(())
-        })?;
-        if samples.is_empty() {
-            return Err(TtsError::Failed);
-        }
-        Ok(PcmF32Mono::new(samples, VIFASTTTS_SAMPLE_RATE_HZ))
-    }
-
-    fn synthesize_stream(
-        &self,
-        text: &str,
-        on_pcm: &mut dyn FnMut(PcmF32Mono) -> Result<(), TtsError>,
-    ) -> Result<(), TtsError> {
-        self.synthesize_diagnostic(
-            &TtsDiagnosticRequest {
-                text: text.into(),
-                voice: None,
-                language: None,
-            },
-            &AtomicBool::new(false),
-            on_pcm,
-        )
-    }
-
     fn validate_diagnostic(&self, request: &TtsDiagnosticRequest) -> Result<(), TtsError> {
         let voice = request.voice.as_deref().unwrap_or(&self.options.voice);
         let language = request
@@ -111,31 +77,5 @@ impl TtsProvider for ConfiguredVifasttts {
             return Err(TtsError::UnsupportedVoice(voice.into()));
         }
         Ok(())
-    }
-
-    fn synthesize_diagnostic(
-        &self,
-        request: &TtsDiagnosticRequest,
-        cancelled: &AtomicBool,
-        on_pcm: &mut dyn FnMut(PcmF32Mono) -> Result<(), TtsError>,
-    ) -> Result<(), TtsError> {
-        self.validate_diagnostic(request)?;
-        self.open_worker()?.synthesize(
-            &TtsSynthesisRequest {
-                text: request.text.clone(),
-                selection: TtsBinding {
-                    voice: request
-                        .voice
-                        .clone()
-                        .unwrap_or_else(|| self.options.voice.clone()),
-                    language: request
-                        .language
-                        .clone()
-                        .unwrap_or_else(|| self.options.language.clone()),
-                },
-            },
-            cancelled,
-            on_pcm,
-        )
     }
 }

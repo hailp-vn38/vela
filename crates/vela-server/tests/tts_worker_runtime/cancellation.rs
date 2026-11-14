@@ -36,7 +36,7 @@ fn detached_cancel_quarantines_a_worker_that_misses_cleanup_grace() {
     let runtime = TtsWorkerRuntime::new(
         Arc::new(BlockingTts {
             entered: entered_tx,
-            release: std::sync::Mutex::new(release_rx),
+            release: Arc::new(std::sync::Mutex::new(release_rx)),
         }),
         WorkerRuntimeConfig {
             max_workers: 1,
@@ -65,7 +65,7 @@ fn timeout_starts_cleanup_from_worker_acceptance_and_quarantines_without_later_p
     let runtime = TtsWorkerRuntime::new(
         Arc::new(BlockingTts {
             entered: entered_tx,
-            release: std::sync::Mutex::new(release_rx),
+            release: Arc::new(std::sync::Mutex::new(release_rx)),
         }),
         WorkerRuntimeConfig {
             max_workers: 1,

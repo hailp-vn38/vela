@@ -6,7 +6,7 @@ use vela_server::{
         compiled_local_runtime_adapter_registry, compiled_provider_adapter_registry,
         compiled_provider_registry,
         tts::{
-            TtsDiagnosticRequest, TtsError, TtsProvider,
+            TtsDiagnosticRequest, TtsError, TtsProvider, TtsSelection, TtsSynthesisRequest,
             kokoro_vi_lite::{
                 ConfiguredKokoroViLite,
                 assets::{KokoroViLiteAssets, resolve_assets_from},
@@ -178,11 +178,15 @@ fn kokoro_vi_lite_loads_local_model_and_synthesizes_both_voices_at_24khz() {
     for voice in ["diem_trinh", "duc_duy"] {
         let mut samples = Vec::new();
         provider
-            .synthesize_diagnostic(
-                &TtsDiagnosticRequest {
+            .open_worker()
+            .unwrap()
+            .synthesize(
+                &TtsSynthesisRequest {
                     text: text.into(),
-                    voice: Some(voice.into()),
-                    language: None,
+                    selection: TtsSelection::Voice {
+                        voice: voice.into(),
+                        language: "vi-VN".into(),
+                    },
                 },
                 &std::sync::atomic::AtomicBool::new(false),
                 &mut |pcm| {

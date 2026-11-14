@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use crate::{
     audio::PcmF32Mono,
-    providers::{TtsBinding, TtsDiagnosticRequest, TtsError, TtsSynthesisRequest},
+    providers::{TtsDiagnosticRequest, TtsError, TtsSelection, TtsSynthesisRequest},
     services::provider_diagnostic::{
         ProviderDiagnosticOperation, ProviderDiagnosticOperationError,
     },
@@ -61,27 +61,32 @@ impl TtsWorkerRuntime {
         let voice = request
             .voice
             .clone()
-            .unwrap_or_else(|| self.binding.voice.clone());
-        let fallback_lang = if self.binding.language.is_empty() || self.binding.language == "und" {
-            "vi-VN"
-        } else {
-            self.binding.language.as_str()
-        };
+            .or_else(|| self.binding.voice().map(str::to_owned));
+        let fallback_lang = self
+            .binding
+            .language()
+            .filter(|language| !language.is_empty())
+            .unwrap_or("vi-VN");
         let language = match &request.language {
             Some(lang) => lang.clone(),
             None if self.provider.adapter() == "edge_tts" && request.voice.is_some() => {
-                crate::providers::tts::edge_tts::voices::voice_locale(&voice)
-                    .unwrap_or(fallback_lang)
-                    .to_string()
+                crate::providers::tts::edge_tts::voices::voice_locale(
+                    voice.as_deref().unwrap_or_default(),
+                )
+                .unwrap_or(fallback_lang)
+                .to_owned()
             }
             None => fallback_lang.to_owned(),
         };
-        let selection = TtsBinding { voice, language };
+        let selection = match voice {
+            Some(voice) => TtsSelection::Voice { voice, language },
+            None => TtsSelection::Default,
+        };
         if self.provider.adapter() == "zerotts_onnx" {
             self.provider.validate_diagnostic(&TtsDiagnosticRequest {
                 text: request.text.clone(),
-                voice: Some(selection.voice.clone()),
-                language: Some(selection.language.clone()),
+                voice: selection.voice().map(str::to_owned),
+                language: selection.language().map(str::to_owned),
             })?;
         } else {
             self.provider.validate_diagnostic(&request)?;
@@ -106,9 +111,7 @@ impl TtsWorkerRuntime {
     /// Resolves a requested voice ID or gender alias (`"female"`, `"vi-female"`, `"male"`, ...)
     /// into a concrete voice supported by this runtime's TTS adapter/model.
     pub fn resolve_background_voice(&self, voice: Option<&str>) -> String {
-        let default_binding_voice = (!self.binding.voice.is_empty()
-            && self.binding.voice != "__readiness__")
-            .then_some(self.binding.voice.as_str());
+        let default_binding_voice = self.binding.voice().filter(|voice| !voice.is_empty());
         crate::providers::tts::voice_catalog::resolve_tts_voice(
             self.provider.adapter(),
             self.provider.model_id(),
@@ -119,14 +122,16 @@ impl TtsWorkerRuntime {
 
     /// Synthesizes one background TTS clip into a WAV payload (`ProviderWorkloadClass::Background`),
     /// honouring an optional voice override when supported by the provider and falling back to
-    /// the runtime's configured [`TtsBinding`].
+    /// the runtime's configured [`TtsSelection`].
     pub async fn synthesize_background_wav(
         &self,
         text: &str,
         voice: Option<&str>,
     ) -> Result<Vec<u8>, TtsWorkerError> {
         let resolved_voice = self.resolve_background_voice(voice);
-        let synth_req = if !resolved_voice.is_empty() && resolved_voice != self.binding.voice {
+        let synth_req = if !resolved_voice.is_empty()
+            && Some(resolved_voice.as_str()) != self.binding.voice()
+        {
             self.effective_diagnostic_request(TtsDiagnosticRequest {
                 text: text.to_owned(),
                 voice: Some(resolved_voice),

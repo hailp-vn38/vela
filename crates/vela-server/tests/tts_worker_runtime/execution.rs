@@ -32,7 +32,7 @@ fn native_slot_stays_occupied_until_runtime_consumes_terminal_acknowledgement() 
     let runtime = TtsWorkerRuntime::new(
         Arc::new(BlockingTts {
             entered: entered_tx,
-            release: std::sync::Mutex::new(release_rx),
+            release: Arc::new(std::sync::Mutex::new(release_rx)),
         }),
         WorkerRuntimeConfig {
             max_workers: 1,

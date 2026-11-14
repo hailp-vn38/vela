@@ -57,8 +57,7 @@ pub use runtime_catalog::{
 };
 pub use set::ProviderSet;
 pub use tts::{
-    TtsBinding, TtsDiagnosticRequest, TtsError, TtsProvider, TtsStream, TtsSynthesisRequest,
-    TtsWorker,
+    TtsDiagnosticRequest, TtsError, TtsProvider, TtsSelection, TtsSynthesisRequest, TtsWorker,
 };
 pub use vad::{VadInput, VadProbability, VadProvider, VadSession};
 

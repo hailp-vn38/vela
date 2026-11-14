@@ -323,7 +323,7 @@ impl TtsWorkerRuntime {
 }
 
 impl TtsWorkRequest {
-    fn selection(&self) -> &TtsBinding {
+    fn selection(&self) -> &TtsSelection {
         match self {
             Self::Voice(request) | Self::Diagnostic { request, .. } => &request.selection,
         }

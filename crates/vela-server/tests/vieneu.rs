@@ -5,7 +5,7 @@ use vela_server::{
     config::{AppConfig, TtsInstanceConfig, VieneuNativeConfig},
     database::provider_config,
     providers::{
-        TtsBinding, TtsDiagnosticRequest, TtsError, TtsSynthesisRequest,
+        TtsDiagnosticRequest, TtsError, TtsSelection, TtsSynthesisRequest,
         compiled_local_runtime_adapter_registry, compiled_provider_adapter_registry,
         compiled_provider_registry,
     },
@@ -192,7 +192,7 @@ fn native_background_pool_runs_successive_jobs() {
             final_timeout: Duration::from_secs(60),
             ..Default::default()
         },
-        TtsBinding {
+        TtsSelection::Voice {
             voice: "hai_dang".into(),
             language: "vi-VN".into(),
         },
@@ -262,7 +262,7 @@ fn retained_native_worker_streams_switches_voice_and_recovers_after_cancellation
     worker.warmup().unwrap();
     let request = |voice: &str| TtsSynthesisRequest {
         text: "Xin chào, tôi là trợ lý giọng nói tiếng Việt.".into(),
-        selection: TtsBinding {
+        selection: TtsSelection::Voice {
             voice: voice.into(),
             language: "vi-VN".into(),
         },
@@ -381,7 +381,7 @@ fn retained_nano_worker_synthesizes_24khz_switches_voice_and_recovers_after_canc
     worker.warmup().unwrap();
     let request = |voice: &str| TtsSynthesisRequest {
         text: "Xin chào, tôi là trợ lý giọng nói tiếng Việt.".into(),
-        selection: TtsBinding {
+        selection: TtsSelection::Voice {
             voice: voice.into(),
             language: "vi-VN".into(),
         },

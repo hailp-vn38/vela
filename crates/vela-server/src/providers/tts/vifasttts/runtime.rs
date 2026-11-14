@@ -10,7 +10,7 @@ use ort::{session::Session, value::Tensor};
 use crate::{
     audio::PcmF32Mono,
     providers::{
-        tts::{TtsBinding, TtsError, TtsSynthesisRequest, TtsWorker},
+        tts::{TtsError, TtsSelection, TtsSynthesisRequest, TtsWorker},
         vad::initialize_ort,
     },
 };
@@ -201,15 +201,15 @@ impl TtsWorker for VifastttsWorker {
     }
 }
 
-pub fn validate_selection(selection: &TtsBinding) -> Result<(), TtsError> {
-    if *selection == TtsBinding::readiness() {
+pub fn validate_selection(selection: &TtsSelection) -> Result<(), TtsError> {
+    let TtsSelection::Voice { voice, language } = selection else {
         return Ok(());
+    };
+    if !language.is_empty() && language != "vi-VN" {
+        return Err(TtsError::UnsupportedLanguage(language.clone()));
     }
-    if !selection.language.is_empty() && selection.language != "vi-VN" {
-        return Err(TtsError::UnsupportedLanguage(selection.language.clone()));
-    }
-    if !selection.voice.is_empty() && !VOICES.iter().any(|v| v.id == selection.voice) {
-        return Err(TtsError::UnsupportedVoice(selection.voice.clone()));
+    if !voice.is_empty() && !VOICES.iter().any(|v| v.id == voice.as_str()) {
+        return Err(TtsError::UnsupportedVoice(voice.clone()));
     }
     Ok(())
 }

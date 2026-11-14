@@ -31,6 +31,11 @@ impl LlmProvider for FakeLlm {
 struct FakeTts;
 
 impl TtsProvider for FakeTts {
+    fn open_worker(
+        &self,
+    ) -> Result<Box<dyn vela_server::providers::TtsWorker>, vela_server::providers::TtsError> {
+        Ok(Box::new(FakeTtsWorker))
+    }
     fn adapter(&self) -> &'static str {
         "fake_tts"
     }
@@ -518,4 +523,21 @@ async fn application_rejects_missing_local_model_artifacts_before_binding() {
             .display()
     );
     assert!(vela_server::app::application(config).await.is_err());
+}
+
+struct FakeTtsWorker;
+impl vela_server::providers::TtsWorker for FakeTtsWorker {
+    fn synthesize(
+        &mut self,
+        _: &vela_server::providers::TtsSynthesisRequest,
+        _: &std::sync::atomic::AtomicBool,
+        _: &mut dyn FnMut(
+            vela_server::audio::PcmF32Mono,
+        ) -> Result<(), vela_server::providers::TtsError>,
+    ) -> Result<(), vela_server::providers::TtsError> {
+        Err(vela_server::providers::TtsError::Failed)
+    }
+    fn reset(&mut self) -> Result<(), vela_server::providers::TtsError> {
+        Ok(())
+    }
 }

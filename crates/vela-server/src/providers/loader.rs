@@ -4,7 +4,7 @@ use crate::{
     audio::VadSegmenterConfig,
     config::{AppConfig, VadInstanceConfig},
     providers::{
-        LoadedVad, ProviderCatalog, ProviderLoadError, RuntimeCatalog, TtsBinding,
+        LoadedVad, ProviderCatalog, ProviderLoadError, RuntimeCatalog, TtsSelection,
         compiled_provider_registry,
     },
     workers::{
@@ -271,29 +271,29 @@ pub(crate) fn load_local(config: &AppConfig) -> Result<LoadedProviders, Provider
     })
 }
 
-fn tts_binding(instance: &crate::config::TtsInstanceConfig) -> TtsBinding {
+fn tts_binding(instance: &crate::config::TtsInstanceConfig) -> TtsSelection {
     match instance {
-        crate::config::TtsInstanceConfig::ZeroTtsOnnx(config) => TtsBinding {
+        crate::config::TtsInstanceConfig::ZeroTtsOnnx(config) => TtsSelection::Voice {
             voice: config.voice.clone(),
             language: config.language.clone(),
         },
-        crate::config::TtsInstanceConfig::Vieneu(config) => TtsBinding {
+        crate::config::TtsInstanceConfig::Vieneu(config) => TtsSelection::Voice {
             voice: config.voice.clone(),
             language: config.language.clone(),
         },
-        crate::config::TtsInstanceConfig::EdgeTts(config) => TtsBinding {
+        crate::config::TtsInstanceConfig::EdgeTts(config) => TtsSelection::Voice {
             voice: config.voice.clone(),
             language: config.language.clone(),
         },
-        crate::config::TtsInstanceConfig::KokoroViLiteOnnx(config) => TtsBinding {
+        crate::config::TtsInstanceConfig::KokoroViLiteOnnx(config) => TtsSelection::Voice {
             voice: config.voice.clone(),
             language: config.language.clone(),
         },
-        crate::config::TtsInstanceConfig::VifastttsOnnx(config) => TtsBinding {
+        crate::config::TtsInstanceConfig::VifastttsOnnx(config) => TtsSelection::Voice {
             voice: config.voice.clone(),
             language: config.language.clone(),
         },
-        _ => TtsBinding::readiness(),
+        _ => TtsSelection::Default,
     }
 }
 

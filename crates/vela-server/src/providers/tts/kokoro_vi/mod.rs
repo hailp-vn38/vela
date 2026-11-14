@@ -13,15 +13,13 @@ mod voicepack;
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
-    sync::{Arc, atomic::AtomicBool},
+    sync::Arc,
 };
 
 use crate::{
-    audio::PcmF32Mono,
     config::{KokoroViOnnxConfig, RuntimeConfig},
     providers::tts::{
-        TtsBinding, TtsDiagnosticRequest, TtsError, TtsProvider, TtsSynthesisRequest, TtsWorker,
-        kokoro_common::Tokenizer,
+        TtsDiagnosticRequest, TtsError, TtsProvider, TtsWorker, kokoro_common::Tokenizer,
     },
 };
 
@@ -92,47 +90,6 @@ impl TtsProvider for ConfiguredKokoroVi {
         "kokoro_vi_onnx"
     }
 
-    fn synthesize(&self, text: &str) -> Result<PcmF32Mono, TtsError> {
-        let mut worker = self.open_worker()?;
-        let cancelled = AtomicBool::new(false);
-        let mut samples = Vec::new();
-        worker.synthesize(
-            &TtsSynthesisRequest {
-                text: text.into(),
-                selection: TtsBinding::readiness(),
-            },
-            &cancelled,
-            &mut |pcm| {
-                if pcm.sample_rate_hz() != 24_000 {
-                    return Err(TtsError::Failed);
-                }
-                samples.extend_from_slice(pcm.samples());
-                Ok(())
-            },
-        )?;
-        if samples.is_empty() {
-            return Err(TtsError::Failed);
-        }
-        Ok(PcmF32Mono::new(samples, 24_000))
-    }
-
-    fn synthesize_stream(
-        &self,
-        text: &str,
-        on_pcm: &mut dyn FnMut(PcmF32Mono) -> Result<(), TtsError>,
-    ) -> Result<(), TtsError> {
-        let mut worker = self.open_worker()?;
-        let cancelled = AtomicBool::new(false);
-        worker.synthesize(
-            &TtsSynthesisRequest {
-                text: text.into(),
-                selection: TtsBinding::readiness(),
-            },
-            &cancelled,
-            on_pcm,
-        )
-    }
-
     fn validate_diagnostic(&self, request: &TtsDiagnosticRequest) -> Result<(), TtsError> {
         let voice = request.voice.as_deref().unwrap_or(&self.default_voice);
         let language = request.language.as_deref().unwrap_or(&self.language);
@@ -143,33 +100,6 @@ impl TtsProvider for ConfiguredKokoroVi {
             return Err(TtsError::UnsupportedVoice(voice.into()));
         }
         Ok(())
-    }
-
-    fn synthesize_diagnostic(
-        &self,
-        request: &TtsDiagnosticRequest,
-        cancelled: &AtomicBool,
-        on_pcm: &mut dyn FnMut(PcmF32Mono) -> Result<(), TtsError>,
-    ) -> Result<(), TtsError> {
-        self.validate_diagnostic(request)?;
-        let mut worker = self.open_worker()?;
-        worker.synthesize(
-            &TtsSynthesisRequest {
-                text: request.text.clone(),
-                selection: TtsBinding {
-                    voice: request
-                        .voice
-                        .clone()
-                        .unwrap_or_else(|| self.default_voice.clone()),
-                    language: request
-                        .language
-                        .clone()
-                        .unwrap_or_else(|| self.language.clone()),
-                },
-            },
-            cancelled,
-            on_pcm,
-        )
     }
 
     fn open_worker(&self) -> Result<Box<dyn TtsWorker>, TtsError> {
@@ -223,10 +153,19 @@ mod real_model_tests {
 
         let mut chunks = Vec::new();
         provider
-            .synthesize_stream("Tường nhà khách.", &mut |pcm| {
-                chunks.push(pcm);
-                Ok(())
-            })
+            .open_worker()
+            .unwrap()
+            .synthesize(
+                &crate::providers::TtsSynthesisRequest {
+                    text: "Tường nhà khách.".into(),
+                    selection: crate::providers::TtsSelection::Default,
+                },
+                &std::sync::atomic::AtomicBool::new(false),
+                &mut |pcm| {
+                    chunks.push(pcm);
+                    Ok(())
+                },
+            )
             .expect("synthesize a Vietnamese smoke utterance");
         assert!(chunks.len() > 1);
         assert!(chunks.iter().all(|pcm| pcm.sample_rate_hz() == 24_000));

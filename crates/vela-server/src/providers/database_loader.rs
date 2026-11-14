@@ -14,7 +14,7 @@ use crate::{
         secrets::{SecretRef, SecretResolver},
     },
     providers::{
-        LoadedVad, ProviderCatalog, RuntimeCatalog, TtsBinding, compiled_provider_registry,
+        LoadedVad, ProviderCatalog, RuntimeCatalog, TtsSelection, compiled_provider_registry,
         loader::LoadedProviders, loader::vad_timing,
     },
     workers::{
@@ -493,29 +493,29 @@ fn materialize_one_from_source(
     Ok(())
 }
 
-fn tts_binding(instance: &TtsInstanceConfig) -> TtsBinding {
+fn tts_binding(instance: &TtsInstanceConfig) -> TtsSelection {
     match instance {
-        TtsInstanceConfig::ZeroTtsOnnx(config) => TtsBinding {
+        TtsInstanceConfig::ZeroTtsOnnx(config) => TtsSelection::Voice {
             voice: config.voice.clone(),
             language: config.language.clone(),
         },
-        TtsInstanceConfig::Vieneu(config) => TtsBinding {
+        TtsInstanceConfig::Vieneu(config) => TtsSelection::Voice {
             voice: config.voice.clone(),
             language: config.language.clone(),
         },
-        TtsInstanceConfig::EdgeTts(config) => TtsBinding {
+        TtsInstanceConfig::EdgeTts(config) => TtsSelection::Voice {
             voice: config.voice.clone(),
             language: config.language.clone(),
         },
-        TtsInstanceConfig::KokoroViLiteOnnx(config) => TtsBinding {
+        TtsInstanceConfig::KokoroViLiteOnnx(config) => TtsSelection::Voice {
             voice: config.voice.clone(),
             language: config.language.clone(),
         },
-        TtsInstanceConfig::VifastttsOnnx(config) => TtsBinding {
+        TtsInstanceConfig::VifastttsOnnx(config) => TtsSelection::Voice {
             voice: config.voice.clone(),
             language: config.language.clone(),
         },
-        _ => TtsBinding::readiness(),
+        _ => TtsSelection::Default,
     }
 }
 

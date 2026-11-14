@@ -1,3 +1,14 @@
+mod tts_test_support {
+    use vela_server::{
+        audio::PcmF32Mono,
+        providers::{TtsDiagnosticRequest, TtsError, TtsSynthesisRequest, TtsWorker},
+    };
+    include!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/support/tts_worker.rs"
+    ));
+}
+
 #[path = "support/admin_auth.rs"]
 mod admin_auth;
 use admin_auth::admin_web_token;
@@ -347,8 +358,12 @@ impl TtsProvider for VoiceTts {
     fn adapter(&self) -> &'static str {
         "test-tts"
     }
-    fn synthesize(&self, _: &str) -> Result<PcmF32Mono, TtsError> {
-        Ok(PcmF32Mono::new(vec![0.1; 5760], 48000))
+    fn open_worker(&self) -> Result<Box<dyn vela_server::providers::TtsWorker>, TtsError> {
+        Ok(tts_test_support::worker(
+            move |_request, _original, _cancelled, on_pcm| {
+                on_pcm((|| Ok(PcmF32Mono::new(vec![0.1; 5760], 48000)))()?)
+            },
+        ))
     }
 }
 

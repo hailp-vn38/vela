@@ -1,3 +1,14 @@
+mod tts_test_support {
+    use vela_server::{
+        audio::PcmF32Mono,
+        providers::{TtsDiagnosticRequest, TtsError, TtsSynthesisRequest, TtsWorker},
+    };
+    include!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/support/tts_worker.rs"
+    ));
+}
+
 pub use std::{
     fs,
     sync::{Arc, Mutex},
@@ -104,14 +115,19 @@ impl TtsProvider for DiagnosticTts {
         Ok(())
     }
 
-    fn synthesize_diagnostic(
+    fn open_worker(
         &self,
-        request: &TtsDiagnosticRequest,
-        _: &std::sync::atomic::AtomicBool,
-        on_pcm: &mut dyn FnMut(PcmF32Mono) -> Result<(), TtsError>,
-    ) -> Result<(), TtsError> {
-        self.requests.lock().unwrap().push(request.clone());
-        on_pcm(PcmF32Mono::new(vec![0.0, 0.5, -0.5], 48_000))
+    ) -> Result<Box<dyn vela_server::providers::TtsWorker>, vela_server::providers::TtsError> {
+        let captured_requests = self.requests.clone();
+
+        Ok(tts_test_support::worker(
+            move |_request, original, _cancelled, on_pcm| {
+                let request = original.expect("diagnostic request");
+
+                captured_requests.lock().unwrap().push(request.clone());
+                on_pcm(PcmF32Mono::new(vec![0.0, 0.5, -0.5], 48_000))
+            },
+        ))
     }
 }
 
