@@ -39,14 +39,22 @@ function isSectionActive(to: string) {
           <p class="truncate text-xs text-muted-foreground">{{ t('app.subtitle') }}</p>
         </div>
       </template>
-      <button v-if="collapsible" type="button"
-        class="flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-        :aria-label="collapsed ? 'Expand sidebar' : 'Collapse sidebar'"
-        :title="collapsed ? 'Expand sidebar' : 'Collapse sidebar'"
-        :aria-expanded="!collapsed"
+      <button v-if="collapsible && collapsed" type="button"
+        class="group studio-logo flex size-10 shrink-0 items-center justify-center rounded-xl"
+        aria-label="Expand sidebar"
+        title="Expand sidebar"
+        :aria-expanded="false"
         @click="$emit('toggle')">
-        <PanelLeftOpen v-if="collapsed" class="size-4" />
-        <PanelLeftClose v-else class="size-4" />
+        <AudioWaveform class="size-5 group-hover:hidden group-focus-visible:hidden" aria-hidden="true" />
+        <PanelLeftOpen class="hidden size-5 group-hover:block group-focus-visible:block" aria-hidden="true" />
+      </button>
+      <button v-else-if="collapsible" type="button"
+        class="flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+        aria-label="Collapse sidebar"
+        title="Collapse sidebar"
+        :aria-expanded="true"
+        @click="$emit('toggle')">
+        <PanelLeftClose class="size-4" />
       </button>
     </div>
 
