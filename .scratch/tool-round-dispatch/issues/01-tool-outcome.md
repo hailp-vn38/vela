@@ -1,7 +1,7 @@
 # ToolOutcome và một complete_tool_call
 
 Type: task
-Status: ready-for-agent
+Status: resolved
 Blocked by:
 
 ## Scope
@@ -29,3 +29,9 @@ Ngoài hai điểm trên, chuỗi ToolResult của mọi nguồn phải giữ ng
 - Chỉ còn một hàm hoàn tất call trong `session/actor/tools/`.
 - Test mới: kết quả System chứa action RESPONSE không tạo direct response; kết quả Device cùng nội dung vẫn tạo; mọi nguồn lỗi sinh cùng hình dạng JSON.
 - Xanh: `targeted actor::tools vela-server`, `targeted actor::mcp vela-server`, `targeted tools::round vela-server`, `targeted tool_round_executor vela-server`, `targeted external_mcp vela-server`, `targeted exit_intent vela-server`.
+
+## Comments
+
+- 2026-11-15 — Merged as `f36a826e` from `feat/tool-round-dispatch-01-tool-outcome`. Added `ToolOutcome` and the shared ToolResult serializer, kept Device response interpretation in `device_outcome`, unified External failures, and retained Task Suite raw JSON in its adapter-specific recording path pending ticket 05.
+- Wrapper gates passed: `tools::round` (8), `actor::mcp` (9), `actor::tools` (66, 1 ignored), `tool_round_executor` (12), `external_mcp` (10 unit + 2 integration), and the exact exit integration test (1). The `exit_intent` filter itself selected 0 tests.
+- A whole-repo format check reported existing formatting differences in `services/memory/tests/permissions.rs`, `services/memory/types.rs`, and an import in `session/actor/tools/memory.rs`; these unrelated files were left unchanged.
