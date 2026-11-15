@@ -17,11 +17,11 @@ impl SessionActor {
     }
     pub(in super::super) fn execute_task_suite(&mut self, call: ToolCall) {
         if !self.llm_runtime.supports_tools() {
-            self.complete_tool_call(call, Ok(rejection("llm_tool_calls_unavailable")));
+            self.record_task_suite_result(call, rejection("llm_tool_calls_unavailable"));
             return;
         }
         let Some(handle) = self.job_submit.clone() else {
-            self.complete_tool_call(call, Ok(rejection("runtime_unavailable")));
+            self.record_task_suite_result(call, rejection("runtime_unavailable"));
             return;
         };
         let Some(mailbox) = self
@@ -29,11 +29,11 @@ impl SessionActor {
             .as_ref()
             .and_then(mpsc::WeakSender::upgrade)
         else {
-            self.complete_tool_call(call, Ok(rejection("runtime_unavailable")));
+            self.record_task_suite_result(call, rejection("runtime_unavailable"));
             return;
         };
         let Some(turn) = self.turn.as_ref() else {
-            self.complete_tool_call(call, Ok(rejection("no_active_turn")));
+            self.record_task_suite_result(call, rejection("no_active_turn"));
             return;
         };
         let (turn_id, generation) = (turn.turn_id, turn.generation);
@@ -43,7 +43,7 @@ impl SessionActor {
             .unwrap_or(Duration::ZERO)
             .min(Duration::from_secs(5));
         if budget.is_zero() {
-            self.complete_tool_call(call, Ok(rejection("submission_outcome_unknown")));
+            self.record_task_suite_result(call, rejection("submission_outcome_unknown"));
             return;
         }
         let session_id = self.session_id.clone();
@@ -51,7 +51,7 @@ impl SessionActor {
         let tool_name = call.name.clone();
         let arguments = call.arguments.clone();
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
-            self.complete_tool_call(call, Ok(rejection("runtime_unavailable")));
+            self.record_task_suite_result(call, rejection("runtime_unavailable"));
             return;
         };
         runtime.spawn(async move {
@@ -126,7 +126,7 @@ impl SessionActor {
         if let Some(batch) = self.tool_batch.as_mut() {
             batch.in_flight = None;
         }
-        self.complete_tool_call(pending.call, Ok(outcome));
+        self.record_task_suite_result(pending.call, outcome);
     }
     pub(in super::super) fn expire_job_submit(&mut self) {
         if self
@@ -143,8 +143,20 @@ impl SessionActor {
             if pending.generation == self.generation
                 && self.current_turn_id() == Some(pending.turn_id)
             {
-                self.complete_tool_call(pending.call, Ok(rejection("submission_outcome_unknown")));
+                self.record_task_suite_result(
+                    pending.call,
+                    rejection("submission_outcome_unknown"),
+                );
             }
         }
+    }
+
+    fn record_task_suite_result(&mut self, call: ToolCall, outcome: serde_json::Value) {
+        // This adapter-specific recording path is not another shared ToolOutcome completion.
+        // Task Suite owns durable receipts and raw JSON results through job_mailbox; ADR 0148 leaves
+        // that exception in place until the Task Suite research ticket makes a decision.
+        let succeeded = outcome.get("isError").and_then(serde_json::Value::as_bool) != Some(true);
+        self.record_tool_call(call, outcome.to_string(), succeeded);
+        self.dispatch_next_tool();
     }
 }

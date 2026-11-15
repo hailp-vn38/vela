@@ -5,7 +5,7 @@ use super::*;
 use crate::{
     config::McpResultDelivery,
     providers::llm::{ChatMessage, ToolCall},
-    tools::round::ToolRoundFailure,
+    tools::round::{ToolOutcome, ToolRoundFailure},
 };
 
 impl SessionActor {
@@ -129,7 +129,7 @@ impl SessionActor {
             return;
         };
         let Some(target) = self.resolve_tool(&call.name) else {
-            self.complete_tool_call(call, Err("unknown_tool"));
+            self.complete_tool_call(call, ToolOutcome::failed("unknown_tool"));
             return;
         };
         self.emit_tool_status(&call.name, "started");
@@ -153,76 +153,15 @@ impl SessionActor {
         self.terminalize_turn_failure(TurnFailure::Tool(failure));
     }
 
-    pub(in super::super) fn complete_tool_call(
-        &mut self,
-        call: ToolCall,
-        result: Result<serde_json::Value, &str>,
-    ) {
-        let succeeded = result.as_ref().is_ok_and(|value| {
-            value.get("isError").and_then(serde_json::Value::as_bool) != Some(true)
-        });
-        if crate::tools::builtin::is_task_suite_tool_name(&call.name)
-            && !crate::tools::builtin::is_legacy_reminder_tool_name(&call.name)
-        {
-            let value = result.unwrap_or_else(crate::services::task_flow::voice_rejection);
-            self.record_tool_call(call, value.to_string(), succeeded);
-            self.dispatch_next_tool();
-            return;
-        }
-        let content = match result {
-            Ok(value) => {
-                crate::session::actor::mcp::log_action_envelope_shape(&value, &call.name);
-                if let Some(response) =
-                    crate::session::actor::mcp::parse_device_direct_response(&value)
-                {
-                    let content = crate::session::actor::mcp::normalize_tool_result(
-                        serde_json::json!({"content":[{"text":response}]}),
-                        self.max_tool_result_chars,
-                    );
-                    let direct_response = serde_json::from_str::<serde_json::Value>(&content)
-                        .ok()
-                        .and_then(|normalized| normalized["content"].as_str().map(str::to_owned))
-                        .filter(|text| !text.trim().is_empty());
-                    tracing::info!(
-                        event = "mcp_action_response_detected",
-                        tool = %call.name,
-                        response_chars = response.chars().count(),
-                        "MCP action response detected"
-                    );
-                    self.record_tool_call(call, content, succeeded);
-                    if let (Some(batch), Some(response)) =
-                        (self.tool_batch.as_mut(), direct_response)
-                    {
-                        batch.direct_response.get_or_insert(response);
-                    }
-                    self.dispatch_next_tool();
-                    return;
-                }
-                tracing::info!(
-                    event = "mcp_action_response_not_detected",
-                    tool = %call.name,
-                    "MCP result remains on generic tool-result path"
-                );
-                crate::session::actor::mcp::normalize_tool_result(
-                    crate::session::actor::mcp::redact_photo_data_from_tool_result(value),
-                    self.max_tool_result_chars,
-                )
-            }
-            Err(code) => tool_error_content(code),
-        };
-        self.record_tool_call(call, content, succeeded);
-        self.dispatch_next_tool();
-    }
-
-    pub(in super::super) fn complete_builtin_tool_call(
-        &mut self,
-        call: ToolCall,
-        content: String,
-        response: String,
-    ) {
-        self.record_tool_call(call, content, true);
+    pub(in super::super) fn complete_tool_call(&mut self, call: ToolCall, outcome: ToolOutcome) {
         if let Some(batch) = self.tool_batch.as_mut() {
-            batch.direct_response.get_or_insert(response);
+            batch.in_flight = None;
+        }
+        self.record_tool_call(call, outcome.to_tool_result(), outcome.ok);
+        if let Some(response) = outcome.speak {
+            if let Some(batch) = self.tool_batch.as_mut() {
+                batch.direct_response.get_or_insert(response);
+            }
         }
         self.dispatch_next_tool();
     }
@@ -331,14 +270,4 @@ impl SessionActor {
         }
         self.llm_round = None;
     }
-}
-
-fn tool_error_content(code: &str) -> String {
-    serde_json::json!({
-        "ok": false,
-        "code": code,
-        "content": "",
-        "truncated": false,
-    })
-    .to_string()
 }

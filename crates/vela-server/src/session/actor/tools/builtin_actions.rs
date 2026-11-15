@@ -5,6 +5,7 @@ use super::*;
 use crate::{
     providers::ResolvedAgentRuntimes,
     tools::builtin::{BuiltinTool, EXIT_TOOL_NAME, parse_exit_args, parse_switch_template_args},
+    tools::round::ToolOutcome,
 };
 
 impl SessionActor {
@@ -12,11 +13,11 @@ impl SessionActor {
         match tool {
             BuiltinTool::EndConversation => {
                 let Ok(args) = parse_exit_args(&call.arguments) else {
-                    self.complete_tool_call(call, Err("invalid_arguments"));
+                    self.complete_tool_call(call, ToolOutcome::failed("invalid_arguments"));
                     return;
                 };
                 let Some(turn_id) = self.current_turn_id() else {
-                    self.complete_tool_call(call, Err("no_active_turn"));
+                    self.complete_tool_call(call, ToolOutcome::failed("no_active_turn"));
                     return;
                 };
                 tracing::info!(
@@ -31,16 +32,15 @@ impl SessionActor {
                     turn_id = turn_id.get(),
                     "Session will close after normal turn completion"
                 );
-                self.complete_builtin_tool_call(
+                self.complete_tool_call(
                     call,
-                    serde_json::json!({
-                        "ok": true,
-                        "code": null,
-                        "content": "conversation_exit_requested",
-                        "truncated": false,
-                    })
-                    .to_string(),
-                    args.say_goodbye,
+                    ToolOutcome {
+                        ok: true,
+                        code: None,
+                        content: "conversation_exit_requested".to_owned(),
+                        truncated: false,
+                        speak: Some(args.say_goodbye),
+                    },
                 );
             }
             BuiltinTool::SwitchTemplate => self.execute_template_switch(call),
@@ -61,7 +61,7 @@ impl SessionActor {
                 reason = "reminders_disabled",
                 "voice reminder tool call rejected because reminders_enabled is false for agent"
             );
-            self.complete_tool_call(call, Err("reminders_disabled"));
+            self.complete_tool_call(call, ToolOutcome::failed("reminders_disabled"));
             return;
         };
         let Some(turn) = self.turn.as_ref() else {
@@ -73,7 +73,7 @@ impl SessionActor {
                 reason = "no_active_turn",
                 "voice reminder tool call rejected because there is no active turn"
             );
-            self.complete_tool_call(call, Err("no_active_turn"));
+            self.complete_tool_call(call, ToolOutcome::failed("no_active_turn"));
             return;
         };
         let (turn_id, generation) = (turn.turn_id, turn.generation);
@@ -87,7 +87,10 @@ impl SessionActor {
                 reason = "device_notifications_unavailable",
                 "voice reminder tool call rejected because tokio runtime is unavailable"
             );
-            self.complete_tool_call(call, Err("device_notifications_unavailable"));
+            self.complete_tool_call(
+                call,
+                ToolOutcome::failed("device_notifications_unavailable"),
+            );
             return;
         };
         tracing::info!(
@@ -127,11 +130,11 @@ impl SessionActor {
 
     pub(in super::super) fn execute_template_switch(&mut self, call: ToolCall) {
         let Ok(args) = parse_switch_template_args(&call.arguments) else {
-            self.complete_tool_call(call, Err("invalid_arguments"));
+            self.complete_tool_call(call, ToolOutcome::failed("invalid_arguments"));
             return;
         };
         let Some(turn_id) = self.current_turn_id() else {
-            self.complete_tool_call(call, Err("no_active_turn"));
+            self.complete_tool_call(call, ToolOutcome::failed("no_active_turn"));
             return;
         };
         if let Some(configuration) = self
@@ -142,15 +145,15 @@ impl SessionActor {
             .cloned()
         {
             let Some(manager) = self.switch_catalog.manager.clone() else {
-                self.complete_tool_call(call, Err("template_switch_unavailable"));
+                self.complete_tool_call(call, ToolOutcome::failed("template_switch_unavailable"));
                 return;
             };
             if self.template_prepare.is_some() || self.managed_switch_boundary.is_some() {
-                self.complete_tool_call(call, Err("provider_runtime_busy"));
+                self.complete_tool_call(call, ToolOutcome::failed("provider_runtime_busy"));
                 return;
             }
             let Ok(runtime) = tokio::runtime::Handle::try_current() else {
-                self.complete_tool_call(call, Err("template_switch_unavailable"));
+                self.complete_tool_call(call, ToolOutcome::failed("template_switch_unavailable"));
                 return;
             };
             let cancellation = self
@@ -187,7 +190,7 @@ impl SessionActor {
                 reason = "candidate_not_admitted",
                 "A template switch named a candidate this session never admitted"
             );
-            self.complete_tool_call(call, Err("template_switch_unavailable"));
+            self.complete_tool_call(call, ToolOutcome::failed("template_switch_unavailable"));
             return;
         }
         tracing::info!(
@@ -204,12 +207,13 @@ impl SessionActor {
         });
         self.complete_tool_call(
             call,
-            Ok(serde_json::json!({
-                "ok": true,
-                "code": null,
-                "content": "template_switch_scheduled",
-                "truncated": false,
-            })),
+            ToolOutcome {
+                ok: true,
+                code: None,
+                content: "template_switch_scheduled".to_owned(),
+                truncated: false,
+                speak: None,
+            },
         );
     }
 
@@ -248,11 +252,20 @@ impl SessionActor {
                     template_key: prepared.configuration.template_key().to_owned(),
                     prepared: Some(prepared),
                 });
-                self.complete_tool_call(pending.call, Ok(serde_json::json!({"ok":true,"code":null,"content":"template_switch_scheduled","truncated":false})));
+                self.complete_tool_call(
+                    pending.call,
+                    ToolOutcome {
+                        ok: true,
+                        code: None,
+                        content: "template_switch_scheduled".to_owned(),
+                        truncated: false,
+                        speak: None,
+                    },
+                );
             }
             Err(error) => self.complete_tool_call(
                 pending.call,
-                Err(match error {
+                ToolOutcome::failed(match error {
                     crate::services::provider_runtime::RuntimeError::Busy => {
                         "provider_runtime_busy"
                     }
