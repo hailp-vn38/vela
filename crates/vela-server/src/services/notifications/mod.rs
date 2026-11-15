@@ -440,6 +440,9 @@ pub enum SessionReminderTarget {
         device_row_id: i64,
         device_id: String,
     },
+    /// The Studio Assistant (Floating Chat). Reminders go to the physical Device bound for this
+    /// session when one is bound, otherwise to the Web Assistant Device itself, whose open
+    /// browser tabs receive the Wake Signal over the Device Push Channel.
     WebAssistant {
         assistant_device_id: String,
         bound_target: Arc<std::sync::Mutex<Option<BoundReminderTarget>>>,
@@ -481,10 +484,14 @@ impl SessionReminderTools {
             SessionReminderTarget::WebAssistant {
                 assistant_device_id,
                 bound_target,
+                ..
             } => (
                 assistant_device_id.clone(),
                 "web_assistant".to_owned(),
-                Self::active_bound_target(bound_target).map(|t| t.device_id),
+                Some(
+                    Self::active_bound_target(bound_target)
+                        .map_or_else(|| assistant_device_id.clone(), |t| t.device_id),
+                ),
             ),
         };
         crate::session::prompt::ReminderTurnContext {
@@ -599,9 +606,20 @@ impl SessionReminderTools {
                     crate::database::notifications::ReminderSource::Voice,
                 ))
             }
-            SessionReminderTarget::WebAssistant { bound_target, .. } => {
+            SessionReminderTarget::WebAssistant {
+                assistant_device_id,
+                bound_target,
+            } => {
                 let Some(bound) = Self::active_bound_target(bound_target) else {
-                    return Err("target_selection_required");
+                    if let Some(arg_dev) = obj.get("device_id").and_then(Value::as_str)
+                        && arg_dev != assistant_device_id
+                    {
+                        return Err("unauthorized_target");
+                    }
+                    return Ok((
+                        assistant_device_id.clone(),
+                        crate::database::notifications::ReminderSource::WebAssistant,
+                    ));
                 };
                 if let Some(arg_dev) = obj.get("device_id").and_then(Value::as_str)
                     && arg_dev != bound.device_id

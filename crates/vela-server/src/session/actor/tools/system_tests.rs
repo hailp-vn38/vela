@@ -306,7 +306,7 @@ async fn reminder_builtin_tools_enforce_live_grant_and_target_scope() {
 }
 
 #[tokio::test]
-async fn web_assistant_reminder_tools_require_bound_physical_target() {
+async fn web_assistant_reminders_target_itself_until_a_physical_device_is_bound() {
     let (_core, _context, db) = fixture(true, 4096).await;
     let agent_id = crate::database::agents::get_agent_by(&db, "studio")
         .await
@@ -320,6 +320,16 @@ async fn web_assistant_reminder_tools_require_bound_physical_target() {
     .execute(db.pool())
     .await
     .unwrap();
+    sqlx::query("UPDATE devices SET agent_id = ?, enabled = 1 WHERE kind = 'web_assistant'")
+        .bind(agent_id)
+        .execute(db.pool())
+        .await
+        .unwrap();
+    let web_device: String =
+        sqlx::query_scalar("SELECT device_id FROM devices WHERE kind = 'web_assistant'")
+            .fetch_one(db.pool())
+            .await
+            .unwrap();
     let notifications = crate::database::notifications::DeviceNotifications::with_clock(
         (*db).clone(),
         Arc::new(|| 1_800_000_000_000),
@@ -341,11 +351,11 @@ async fn web_assistant_reminder_tools_require_bound_physical_target() {
         agent_key: "studio".into(),
         default_timezone: "UTC".into(),
         target: crate::services::notifications::SessionReminderTarget::WebAssistant {
-            assistant_device_id: "__system_default_device__".into(),
+            assistant_device_id: web_device.clone(),
             bound_target: Arc::clone(&bound_target),
         },
     };
-    let err = handle
+    let own = handle
         .execute(
             "web-sess-1",
             "call-1",
@@ -353,8 +363,19 @@ async fn web_assistant_reminder_tools_require_bound_physical_target() {
             serde_json::json!({"message": "Test", "delay_seconds": 60}),
         )
         .await
+        .unwrap();
+    assert_eq!(own["status"], "saved");
+    assert_eq!(own["device_id"], web_device.as_str());
+    let err = handle
+        .execute(
+            "web-sess-1",
+            "call-1b",
+            "server_create_reminder",
+            serde_json::json!({"message": "Test", "delay_seconds": 60, "device_id": "test-device"}),
+        )
+        .await
         .unwrap_err();
-    assert_eq!(err, "target_selection_required");
+    assert_eq!(err, "unauthorized_target");
 
     let device_row_id = db.device_row_id("test-device").await.unwrap().unwrap();
     *bound_target.lock().unwrap() = Some(crate::services::notifications::BoundReminderTarget {
