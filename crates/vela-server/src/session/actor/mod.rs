@@ -403,6 +403,7 @@ enum PendingMcpKind {
 struct ToolBatchState {
     generation: u64,
     calls: Vec<ToolCall>,
+    targets: Vec<Option<tools::ToolTarget>>,
     completed_calls: Vec<ToolCall>,
     next: usize,
     results: Vec<ChatMessage>,
