@@ -1,7 +1,7 @@
 # Khảo sát Task Suite
 
 Type: research
-Status: ready-for-agent
+Status: resolved
 Blocked by: 02
 
 ## Question
@@ -28,3 +28,7 @@ Một câu trả lời dưới `## Answer`: chuyển (kèm ticket task mới) ho
 - Chuyển sang seam chung sẽ phải giữ nguyên các bất biến: không retry submit khi outcome chưa rõ; không gắn completion muộn vào round/turn khác; chỉ trả receipt cho đúng call của đúng session/generation; giữ nguyên requester `TaskScope` server xác lập; không diễn giải timeout hoặc turn cancellation thành Task thất bại/hủy. Đặc biệt, receipt xác nhận việc tạo Task, không xác nhận Task đã hoàn thành.
 
 Vì vậy giai đoạn 5 giữ đường Task Suite riêng. Chuyển nó sang seam chung không tạo thêm leverage, còn buộc phải nhân đôi contract raw receipt và lifecycle của durable Task.
+
+## Comments
+
+- 2026-11-15 — Merged as `16ef4569`. Ticket answered “keep separate”; stage 5 now says Task Suite retains `job_mailbox`, and ADR 0148 no longer treats this as pending the research conclusion. No code or tests were changed for this research ticket.
