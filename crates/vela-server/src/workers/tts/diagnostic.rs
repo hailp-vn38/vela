@@ -4,7 +4,8 @@ use crate::{
     audio::PcmF32Mono,
     providers::{TtsDiagnosticRequest, TtsError, TtsSelection, TtsSynthesisRequest},
     services::provider_diagnostic::{
-        ProviderDiagnosticOperation, ProviderDiagnosticOperationError,
+        ProviderDiagnosticFailureCause, ProviderDiagnosticOperation,
+        ProviderDiagnosticOperationError,
     },
 };
 use tokio_util::sync::CancellationToken;
@@ -172,7 +173,7 @@ impl TtsWorkerRuntime {
                     }
                     return wav(sample_rate, samples).map_err(|_| TtsWorkerError::InvalidConfig);
                 }
-                Some(TtsWorkerEvent::Failed)
+                Some(TtsWorkerEvent::Failed(_))
                 | Some(TtsWorkerEvent::Cancelled)
                 | Some(TtsWorkerEvent::CleanupTimedOut) => {
                     return Err(TtsWorkerError::Initialization);
@@ -194,6 +195,12 @@ impl ProviderDiagnosticOperation for TtsDiagnosticOperation {
         &mut self,
         _: CancellationToken,
     ) -> Result<Self::Output, ProviderDiagnosticOperationError> {
+        self.runtime
+            .validate_diagnostic(&self.request)
+            .map_err(|error| {
+                self.terminal = true;
+                ProviderDiagnosticOperationError::Failed((&error).into())
+            })?;
         let lease = self
             .runtime
             .start_diagnostic(self.request.clone())
@@ -202,11 +209,9 @@ impl ProviderDiagnosticOperation for TtsDiagnosticOperation {
         let mut sample_rate = None;
         let mut samples = Vec::new();
         loop {
-            match self
-                .runtime
-                .poll(lease)
-                .map_err(|_| ProviderDiagnosticOperationError::Failed)?
-            {
+            match self.runtime.poll(lease).map_err(|_| {
+                ProviderDiagnosticOperationError::Failed(ProviderDiagnosticFailureCause::Unknown)
+            })? {
                 Some(TtsWorkerEvent::Pcm(pcm)) => append_pcm(&mut sample_rate, &mut samples, pcm)?,
                 Some(TtsWorkerEvent::Finished) => {
                     self.terminal = true;
@@ -215,9 +220,15 @@ impl ProviderDiagnosticOperation for TtsDiagnosticOperation {
                     }
                     return wav(sample_rate, samples).map(|wav| TtsDiagnosticOutput { wav });
                 }
-                Some(TtsWorkerEvent::Failed) | Some(TtsWorkerEvent::Cancelled) => {
+                Some(TtsWorkerEvent::Failed(error)) => {
                     self.terminal = true;
-                    return Err(ProviderDiagnosticOperationError::Failed);
+                    return Err(ProviderDiagnosticOperationError::Failed((&error).into()));
+                }
+                Some(TtsWorkerEvent::Cancelled) => {
+                    self.terminal = true;
+                    return Err(ProviderDiagnosticOperationError::Failed(
+                        ProviderDiagnosticFailureCause::Unknown,
+                    ));
                 }
                 Some(TtsWorkerEvent::CleanupTimedOut) => {
                     return Err(ProviderDiagnosticOperationError::Unavailable);

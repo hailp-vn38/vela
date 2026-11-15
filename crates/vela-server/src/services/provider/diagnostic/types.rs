@@ -32,7 +32,48 @@ pub enum ProviderDiagnosticError {
     #[error("provider returned an invalid diagnostic response")]
     InvalidResponse,
     #[error("provider diagnostic failed")]
-    Failed,
+    Failed(ProviderDiagnosticFailureCause),
+}
+
+/// Public failure vocabulary: no upstream strings, endpoints, paths or credentials.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderDiagnosticFailureCause {
+    Auth,
+    RateLimited,
+    Upstream,
+    Timeout,
+    Rejected,
+    UnsupportedVoice,
+    UnsupportedLanguage,
+    Unknown,
+}
+
+impl From<&crate::providers::llm::LlmError> for ProviderDiagnosticFailureCause {
+    fn from(error: &crate::providers::llm::LlmError) -> Self {
+        use crate::providers::llm::LlmError;
+        match error {
+            LlmError::Unauthorized => Self::Auth,
+            LlmError::RateLimited { .. } => Self::RateLimited,
+            LlmError::Transient => Self::Upstream,
+            LlmError::Timeout => Self::Timeout,
+            LlmError::Rejected | LlmError::UnsupportedCapability(_) => Self::Rejected,
+            LlmError::Failed | LlmError::ToolOutcomeUnknown => Self::Unknown,
+        }
+    }
+}
+
+impl From<&crate::providers::TtsError> for ProviderDiagnosticFailureCause {
+    fn from(error: &crate::providers::TtsError) -> Self {
+        use crate::providers::TtsError;
+        match error {
+            TtsError::RemoteConnection | TtsError::RemoteTask => Self::Upstream,
+            TtsError::RemoteTimeout => Self::Timeout,
+            TtsError::UnsupportedVoice(_) => Self::UnsupportedVoice,
+            TtsError::UnsupportedLanguage(_) => Self::UnsupportedLanguage,
+            _ => Self::Unknown,
+        }
+    }
 }
 
 /// Coarse, privacy-safe result for a public Admin provider diagnostic request.
@@ -106,7 +147,7 @@ pub struct ProviderPrepareResult {
 pub enum ProviderDiagnosticOperationError {
     Unavailable,
     InvalidResponse,
-    Failed,
+    Failed(ProviderDiagnosticFailureCause),
 }
 
 /// Provider-specific diagnostic operation bound to one exact runtime operation or native slot.

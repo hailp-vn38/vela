@@ -1,6 +1,9 @@
+export type ProviderDiagnosticFailureCause = 'auth' | 'rate_limited' | 'upstream' | 'timeout' | 'rejected' | 'unsupported_voice' | 'unsupported_language' | 'unknown'
+
 export interface ApiErrorBody {
   error: {
     code: string
+    cause?: ProviderDiagnosticFailureCause
     message?: string
     request_id?: string
     validation_path?: string

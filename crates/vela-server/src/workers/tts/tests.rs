@@ -2,6 +2,82 @@ use super::*;
 use crate::providers::{TtsError, TtsProvider};
 use std::time::Duration;
 
+struct FailingTts(fn() -> TtsError, bool);
+impl TtsProvider for FailingTts {
+    fn adapter(&self) -> &'static str {
+        "failing"
+    }
+    fn open_worker(&self) -> Result<Box<dyn crate::providers::TtsWorker>, TtsError> {
+        Ok(Box::new(Self(self.0, self.1)))
+    }
+    fn validate_diagnostic(&self, _: &TtsDiagnosticRequest) -> Result<(), TtsError> {
+        if self.1 { Err((self.0)()) } else { Ok(()) }
+    }
+}
+impl crate::providers::TtsWorker for FailingTts {
+    fn synthesize(
+        &mut self,
+        _: &TtsSynthesisRequest,
+        _: &AtomicBool,
+        _: &mut dyn FnMut(PcmF32Mono) -> Result<(), TtsError>,
+    ) -> Result<(), TtsError> {
+        Err((self.0)())
+    }
+    fn reset(&mut self) -> Result<(), TtsError> {
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn tts_diagnostic_preserves_worker_and_validation_failure_causes() {
+    use crate::services::provider_diagnostic::{
+        ProviderDiagnosticFailureCause as Cause, ProviderDiagnosticOperation,
+        ProviderDiagnosticOperationError,
+    };
+    let cases: [(fn() -> TtsError, Cause); 6] = [
+        (
+            || TtsError::UnsupportedVoice("private-voice".into()),
+            Cause::UnsupportedVoice,
+        ),
+        (
+            || TtsError::UnsupportedLanguage("private-language".into()),
+            Cause::UnsupportedLanguage,
+        ),
+        (|| TtsError::RemoteConnection, Cause::Upstream),
+        (|| TtsError::RemoteTask, Cause::Upstream),
+        (|| TtsError::RemoteTimeout, Cause::Timeout),
+        (
+            || TtsError::TemporaryAudio("/private/path/secret".into()),
+            Cause::Unknown,
+        ),
+    ];
+    for (error, cause) in cases {
+        for validation in [false, true] {
+            let runtime = Arc::new(TtsWorkerRuntime::new(
+                Arc::new(FailingTts(error, validation)),
+                WorkerRuntimeConfig::default(),
+            ));
+            for _ in 0..2 {
+                let mut operation = runtime.diagnostic(TtsDiagnosticRequest {
+                    text: "hello".into(),
+                    voice: None,
+                    language: None,
+                });
+                assert_eq!(
+                    operation
+                        .execute(tokio_util::sync::CancellationToken::new())
+                        .await
+                        .err(),
+                    Some(ProviderDiagnosticOperationError::Failed(cause))
+                );
+                operation.cancel_exact();
+                assert!(operation.await_terminal_acknowledgement().await);
+                assert_eq!(runtime.active_leases(), 0);
+            }
+        }
+    }
+}
+
 struct ControlledTts {
     chunks: Arc<Mutex<mpsc::Receiver<usize>>>,
     emitted: mpsc::Sender<()>,
@@ -193,7 +269,7 @@ fn background_reset_receipt_tracks_its_worker_not_the_entire_pool() {
                     break;
                 }
                 Some(
-                    TtsWorkerEvent::Failed
+                    TtsWorkerEvent::Failed(_)
                     | TtsWorkerEvent::Cancelled
                     | TtsWorkerEvent::CleanupTimedOut,
                 ) => {

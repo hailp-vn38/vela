@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { providersApi } from '@/api/providers'
 import { providerAdaptersApi } from '@/api/provider-adapters'
-import { formatApiError } from '@/api/errors'
+import { formatApiError, isApiError } from '@/api/errors'
 import type { ProviderDiagnosticMedia, ProviderTestDraft } from '@/api/types/providers'
 import type { ProviderType } from '@/domain/admin'
 import { Button } from '@/components/ui/button'
@@ -133,7 +133,14 @@ async function run() {
     }
     status.value = 'success'
   } catch (cause) {
-    if (!pending.signal.aborted) { error.value = formatApiError(cause); status.value = 'failed' }
+    if (!pending.signal.aborted) {
+      error.value = isApiError(cause) && cause.code === 'provider_test_failed'
+        ? t(`diagnostics.failure.${cause.diagnosticCause ?? 'unknown'}`)
+        : isApiError(cause) && cause.code === 'provider_test_timeout'
+          ? t('diagnostics.failure.timeout')
+          : formatApiError(cause)
+      status.value = 'failed'
+    }
   } finally { if (controller === pending) busy.value = false }
 }
 </script>

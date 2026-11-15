@@ -84,7 +84,7 @@ impl SpeechOutput {
                 }
                 Some(
                     TtsWorkerEvent::Cancelled
-                    | TtsWorkerEvent::Failed
+                    | TtsWorkerEvent::Failed(_)
                     | TtsWorkerEvent::CleanupTimedOut,
                 ) => {
                     self.active_worker = None;

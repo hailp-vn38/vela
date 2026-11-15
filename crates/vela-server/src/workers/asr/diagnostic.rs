@@ -12,7 +12,8 @@ use crate::{
     audio::PcmF32Mono,
     providers::AsrProvider,
     services::provider_diagnostic::{
-        ProviderDiagnosticOperation, ProviderDiagnosticOperationError,
+        ProviderDiagnosticFailureCause, ProviderDiagnosticOperation,
+        ProviderDiagnosticOperationError,
     },
 };
 
@@ -61,7 +62,7 @@ impl ProviderDiagnosticOperation for AsrDiagnosticOperation {
         self.commands = Some(commands_tx);
         self.events = Some(events_rx);
         let event = tokio::select! {
-            _ = cancellation.cancelled() => return Err(ProviderDiagnosticOperationError::Failed),
+            _ = cancellation.cancelled() => return Err(ProviderDiagnosticOperationError::Failed(ProviderDiagnosticFailureCause::Unknown)),
             event = self.events.as_mut().expect("ASR diagnostic events initialized").recv() => event,
         };
         match event {
@@ -71,7 +72,9 @@ impl ProviderDiagnosticOperation for AsrDiagnosticOperation {
             }
             Some(AsrDiagnosticEvent::Failed) | Some(AsrDiagnosticEvent::Cancelled) | None => {
                 self.terminal = true;
-                Err(ProviderDiagnosticOperationError::Failed)
+                Err(ProviderDiagnosticOperationError::Failed(
+                    ProviderDiagnosticFailureCause::Unknown,
+                ))
             }
         }
     }

@@ -91,16 +91,7 @@ pub(crate) async fn execute_openai_vision_completion(
         .send()
         .await
         .map_err(|_| LlmError::Failed)?;
-    let status = response.status();
-    if !status.is_success() {
-        return Err(
-            if matches!(status.as_u16(), 401 | 403 | 429) || status.is_client_error() {
-                LlmError::Rejected
-            } else {
-                LlmError::Failed
-            },
-        );
-    }
+    let response = ConfiguredOpenAiLlm::check_response(response).await?;
     let value: serde_json::Value = response.json().await.map_err(|_| LlmError::Rejected)?;
     let text = value
         .pointer("/choices/0/message/content")

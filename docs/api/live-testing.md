@@ -2,6 +2,10 @@
 
 All routes use `/api/admin`, require the Admin bearer token and return the existing bounded error envelope `{error:{code,request_id}}`. Draft tests never save configuration, encrypt credentials, approve tools or change Voice Session catalogs. Results are point-in-time observations held only by the open browser panel.
 
+Provider execution failures (saved `/providers/{key}/test/*` and draft `/provider-tests/*`) return HTTP 502 with `{error:{code:"provider_test_failed",cause,request_id}}`. `cause` is one of `auth`, `rate_limited`, `upstream`, `timeout`, `rejected`, `unsupported_voice`, `unsupported_language`, or `unknown`. It never contains upstream error text, endpoints, file paths, model/voice values, or credentials. Unsupported TTS voice/language selections use this envelope even when rejected before synthesis. Malformed input still returns `invalid_test_input`; admission and runtime availability errors retain their existing codes. The diagnostic service deadline retains HTTP 504 / `provider_test_timeout`.
+
+LLM causes reflect typed adapter errors. OpenAI-compatible non-streaming HTTP operations classify 401/403 as `auth`, 429 as `rate_limited`, 408/504 as `timeout`, other 5xx as `upstream`, and remaining 4xx as `rejected`. Streaming through `llm` 1.3.8 preserves `AuthError` as `auth`, but the dependency erases HTTP status into string-bearing errors (`ResponseFormatError`, `HttpError`, `ProviderError`). Those cannot reliably distinguish a wrong API key, quota, or upstream failure; they remain `rejected`/`unknown`, without guessing from error strings. The Admin panel displays localized safe messages and treats absent or unfamiliar causes as `unknown`.
+
 | Route (POST) | Request | Result |
 |---|---|---|
 | `/provider-tests/llm` | `{provider:{type,adapter,config_json,api_key?|saved_credential?},input:{text}}` | `test_source:"draft"`, `result.text`, `metrics.elapsed_ms` |

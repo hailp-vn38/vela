@@ -58,14 +58,14 @@ pub struct TtsStreamId(u64);
 pub enum TtsWorkerEvent {
     Pcm(PcmF32Mono),
     Finished,
-    Failed,
+    Failed(crate::providers::TtsError),
     Cancelled,
     TimedOut,
     CleanupTimedOut,
 }
 impl TtsWorkerEvent {
     fn is_terminal(&self) -> bool {
-        matches!(self, Self::Finished | Self::Failed | Self::Cancelled)
+        matches!(self, Self::Finished | Self::Failed(_) | Self::Cancelled)
     }
 }
 #[derive(Debug, thiserror::Error)]

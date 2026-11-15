@@ -18,7 +18,8 @@ use crate::{
         llm::{ChatMessage, LlmRequest, ToolCall},
     },
     services::provider_diagnostic::{
-        ProviderDiagnosticOperation, ProviderDiagnosticOperationError,
+        ProviderDiagnosticFailureCause, ProviderDiagnosticOperation,
+        ProviderDiagnosticOperationError,
     },
     workers::{
         ProviderAdmissionError, ProviderCapacityPermit, ProviderRuntimeAdmission,
@@ -377,13 +378,16 @@ impl ProviderDiagnosticOperation for LlmDiagnosticOperation {
                 .unwrap_or_else(|| "diagnostic".to_owned());
             let operation = LlmOperation::diagnostic_for(tag, prompt);
             let output = tokio::select! {
-                _ = cancellation.cancelled() => return Err(ProviderDiagnosticOperationError::Failed),
+                _ = cancellation.cancelled() => return Err(ProviderDiagnosticOperationError::Failed(ProviderDiagnosticFailureCause::Unknown)),
                 res = self.provider.invoke(operation) => res.map_err(|error| {
+                    // Typed upstream rejections are terminal responses. Timeout/unknown
+                    // failures still need cancellation acknowledgement or quarantine.
                     self.terminal_acknowledged = matches!(
                         error,
                         LlmError::Rejected | LlmError::UnsupportedCapability(_)
+                        | LlmError::Unauthorized | LlmError::RateLimited { .. } | LlmError::Transient
                     );
-                    ProviderDiagnosticOperationError::Failed
+                    ProviderDiagnosticOperationError::Failed((&error).into())
                 })?,
             };
             self.terminal_acknowledged = true;
@@ -404,14 +408,18 @@ impl ProviderDiagnosticOperation for LlmDiagnosticOperation {
             .map_err(|error| {
                 self.terminal_acknowledged = matches!(
                     error,
-                    LlmError::Rejected | LlmError::UnsupportedCapability(_)
+                    LlmError::Rejected
+                        | LlmError::UnsupportedCapability(_)
+                        | LlmError::Unauthorized
+                        | LlmError::RateLimited { .. }
+                        | LlmError::Transient
                 );
-                ProviderDiagnosticOperationError::Failed
+                ProviderDiagnosticOperationError::Failed((&error).into())
             })?;
         let mut text = String::new();
         loop {
             tokio::select! {
-                _ = cancellation.cancelled() => return Err(ProviderDiagnosticOperationError::Failed),
+                _ = cancellation.cancelled() => return Err(ProviderDiagnosticOperationError::Failed(ProviderDiagnosticFailureCause::Unknown)),
                 item = stream.next() => match item {
                     Some(Ok(LlmEvent::Activity)) => {}
                     Some(Ok(LlmEvent::TextDelta(delta))) => {
@@ -431,8 +439,9 @@ impl ProviderDiagnosticOperation for LlmDiagnosticOperation {
                         self.terminal_acknowledged = matches!(
                             error,
                             LlmError::Rejected | LlmError::UnsupportedCapability(_)
+                        | LlmError::Unauthorized | LlmError::RateLimited { .. } | LlmError::Transient
                         );
-                        return Err(ProviderDiagnosticOperationError::Failed);
+                        return Err(ProviderDiagnosticOperationError::Failed((&error).into()));
                     }
                 },
             }

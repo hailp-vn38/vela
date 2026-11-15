@@ -32,7 +32,7 @@ impl ProviderDiagnosticService {
             }
             let outcome = tokio::select! {
                 _ = cancellation.cancelled() => None,
-                result = std::panic::AssertUnwindSafe(tokio::time::timeout(execution_timeout, operation.execute(cancellation.clone()))).catch_unwind() => Some(result.unwrap_or(Ok(Err(ProviderDiagnosticOperationError::Failed)))),
+                result = std::panic::AssertUnwindSafe(tokio::time::timeout(execution_timeout, operation.execute(cancellation.clone()))).catch_unwind() => Some(result.unwrap_or(Ok(Err(ProviderDiagnosticOperationError::Failed(ProviderDiagnosticFailureCause::Unknown))))),
             };
             match outcome {
                 Some(Ok(Ok(output))) => {
@@ -78,9 +78,9 @@ impl ProviderDiagnosticService {
                 }
             }
         });
-        attempt
-            .await
-            .unwrap_or(Err(ProviderDiagnosticError::Failed))
+        attempt.await.unwrap_or(Err(ProviderDiagnosticError::Failed(
+            ProviderDiagnosticFailureCause::Unknown,
+        )))
     }
 
     /// Starts only if the desired row says a runtime was loaded at process bootstrap. The caller
@@ -222,6 +222,6 @@ fn map_operation_error(error: ProviderDiagnosticOperationError) -> ProviderDiagn
         ProviderDiagnosticOperationError::InvalidResponse => {
             ProviderDiagnosticError::InvalidResponse
         }
-        ProviderDiagnosticOperationError::Failed => ProviderDiagnosticError::Failed,
+        ProviderDiagnosticOperationError::Failed(cause) => ProviderDiagnosticError::Failed(cause),
     }
 }

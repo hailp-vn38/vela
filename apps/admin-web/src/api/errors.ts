@@ -1,4 +1,4 @@
-import type { ApiErrorBody } from './types/common'
+import type { ApiErrorBody, ProviderDiagnosticFailureCause } from './types/common'
 
 export class ApiError extends Error {
   constructor(
@@ -9,6 +9,7 @@ export class ApiError extends Error {
     readonly affectedLinks?: Array<{ source_id: string; source_path: string; source_line: number; raw_target: string }>,
     readonly detail?: string,
     readonly validationPath?: string,
+    readonly diagnosticCause?: ProviderDiagnosticFailureCause,
   ) {
     super(message)
     this.name = 'ApiError'
@@ -17,6 +18,14 @@ export class ApiError extends Error {
 
 export function isApiError(error: unknown): error is ApiError {
   return error instanceof ApiError
+}
+
+function diagnosticCause(value: unknown): ProviderDiagnosticFailureCause | undefined {
+  switch (value) {
+    case 'auth': case 'rate_limited': case 'upstream': case 'timeout': case 'rejected':
+    case 'unsupported_voice': case 'unsupported_language': case 'unknown': return value
+    default: return undefined
+  }
 }
 
 export async function toApiError(response: Response): Promise<ApiError> {
@@ -35,6 +44,7 @@ export async function toApiError(response: Response): Promise<ApiError> {
     body?.error?.affected_links,
     body?.error?.message,
     body?.error?.validation_path,
+    diagnosticCause(body?.error?.cause),
   )
 }
 

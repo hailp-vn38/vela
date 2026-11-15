@@ -12,7 +12,8 @@ use crate::{
     audio::PcmF32Mono,
     providers::VadProbability,
     services::provider_diagnostic::{
-        ProviderDiagnosticOperation, ProviderDiagnosticOperationError,
+        ProviderDiagnosticFailureCause, ProviderDiagnosticOperation,
+        ProviderDiagnosticOperationError,
     },
 };
 
@@ -105,7 +106,7 @@ impl ProviderDiagnosticOperation for VadDiagnosticOperation {
         }
         let probability = loop {
             let event = tokio::select! {
-                _ = cancellation.cancelled() => return Err(ProviderDiagnosticOperationError::Failed),
+                _ = cancellation.cancelled() => return Err(ProviderDiagnosticOperationError::Failed(ProviderDiagnosticFailureCause::Unknown)),
                 event = self.next_event() => event,
             };
             match event {
@@ -123,9 +124,15 @@ impl ProviderDiagnosticOperation for VadDiagnosticOperation {
                     if self.terminal {
                         self.unregister();
                     }
-                    return Err(ProviderDiagnosticOperationError::Failed);
+                    return Err(ProviderDiagnosticOperationError::Failed(
+                        ProviderDiagnosticFailureCause::Unknown,
+                    ));
                 }
-                None => return Err(ProviderDiagnosticOperationError::Failed),
+                None => {
+                    return Err(ProviderDiagnosticOperationError::Failed(
+                        ProviderDiagnosticFailureCause::Unknown,
+                    ));
+                }
             }
         };
         self.close_exact();
@@ -140,9 +147,13 @@ impl ProviderDiagnosticOperation for VadDiagnosticOperation {
                 if self.terminal {
                     self.unregister();
                 }
-                Err(ProviderDiagnosticOperationError::Failed)
+                Err(ProviderDiagnosticOperationError::Failed(
+                    ProviderDiagnosticFailureCause::Unknown,
+                ))
             }
-            None => Err(ProviderDiagnosticOperationError::Failed),
+            None => Err(ProviderDiagnosticOperationError::Failed(
+                ProviderDiagnosticFailureCause::Unknown,
+            )),
         }
     }
 

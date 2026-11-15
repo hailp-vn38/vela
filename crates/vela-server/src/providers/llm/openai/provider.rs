@@ -119,7 +119,7 @@ impl ConfiguredOpenAiLlm {
 
     pub(super) fn ensure_api_key(&self) -> Result<&str, LlmError> {
         if self.api_key.trim().is_empty() {
-            Err(LlmError::Failed)
+            Err(LlmError::Unauthorized)
         } else {
             Ok(&self.api_key)
         }
@@ -132,11 +132,7 @@ impl ConfiguredOpenAiLlm {
         if status.is_success() {
             return Ok(response);
         }
-        if matches!(status.as_u16(), 408 | 504) {
-            Err(LlmError::Failed)
-        } else {
-            Err(LlmError::Rejected)
-        }
+        Err(super::errors::classify_status(status, response.headers()))
     }
 }
 

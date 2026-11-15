@@ -1,3 +1,4 @@
+use crate::services::provider_diagnostic::ProviderDiagnosticFailureCause;
 use std::{collections::BTreeMap, sync::Arc};
 
 use axum::{
@@ -958,7 +959,9 @@ async fn llm_gateway_rejection_does_not_leave_provider_test_busy() {
                 .execute(target.clone(), operation, Duration::from_millis(500))
                 .await
                 .err(),
-            Some(ProviderDiagnosticError::Failed)
+            Some(ProviderDiagnosticError::Failed(
+                ProviderDiagnosticFailureCause::Rejected
+            ))
         );
     }
     server.abort();

@@ -732,6 +732,7 @@ pub enum LlmError {
     UnsupportedCapability(&'static str),
     #[error("LLM provider rate limited (retry_after_secs={retry_after_secs:?})")]
     RateLimited { retry_after_secs: Option<u64> },
+    /// A terminal temporary upstream failure; ambiguous outcomes use Failed/Timeout instead.
     #[error("LLM provider transient upstream error")]
     Transient,
     /// The provider did not finish before its deadline; the work may still complete upstream.
@@ -802,18 +803,25 @@ pub(crate) async fn stream_openai_request(
                 adapter,
                 "OpenAI-compatible LLM stream could not be opened"
             );
-            match error {
-                llm::error::LLMError::ResponseFormatError { .. }
-                | llm::error::LLMError::AuthError(_)
-                | llm::error::LLMError::InvalidRequest(_)
-                | llm::error::LLMError::ProviderError(_)
-                | llm::error::LLMError::JsonError(_) => LlmError::Rejected,
-                _ => LlmError::Failed,
-            }
+            classify_openai_stream_error(error)
         })?;
     Ok(Box::pin(stream.filter_map(|chunk| async move {
         adapt_stream_chunk(chunk)
     })))
+}
+
+fn classify_openai_stream_error(error: llm::error::LLMError) -> LlmError {
+    // llm 1.3.8 OpenAI ensure_success_response erases HTTP status into
+    // ResponseFormatError (including 401/403/429/5xx); other paths use
+    // HttpError/ProviderError strings. Do not infer status from those strings.
+    match error {
+        llm::error::LLMError::AuthError(_) => LlmError::Unauthorized,
+        llm::error::LLMError::ResponseFormatError { .. }
+        | llm::error::LLMError::InvalidRequest(_)
+        | llm::error::LLMError::ProviderError(_)
+        | llm::error::LLMError::JsonError(_) => LlmError::Rejected,
+        _ => LlmError::Failed,
+    }
 }
 
 /// Maps provider transport chunks to the small domain vocabulary used by the actor.

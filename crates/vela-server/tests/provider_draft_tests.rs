@@ -58,6 +58,8 @@ jwt_secret = "draft-test-signing-secret-0123456789"
             ("qualification_llm".into(), 1),
             ("qualification_tts".into(), 1),
             ("qualification_asr".into(), 1),
+            ("openai".into(), 1),
+            ("edge_tts".into(), 1),
         ]),
         state.worker_supervisor.clone(),
     )
@@ -67,9 +69,9 @@ jwt_secret = "draft-test-signing-secret-0123456789"
             max_parallel_loads: 1,
             max_pending_loads: 2,
             max_waiters: 8,
-            max_resident_bytes: 10,
-            max_resources: 8,
-            max_version_entries: 16,
+            max_resident_bytes: 64,
+            max_resources: 32,
+            max_version_entries: 64,
             admission_timeout_ms: 5000,
             failure_cooldown_ms: 1,
             idle_ttl_ms: 1,
@@ -138,6 +140,83 @@ jwt_secret = "draft-test-signing-secret-0123456789"
     let result: serde_json::Value = asr.json().await.unwrap();
     assert_eq!(result["result"]["text"], "qualification transcript");
     assert_eq!(result["metrics"]["audio_duration_ms"], 100);
+    assert_eq!(manager.accounting().active_leases, 0);
+    let mut quarantined = 0;
+    // Exercise real HTTP adapter failures through the draft runtime and public envelope.
+    let upstream_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let upstream_addr = upstream_listener.local_addr().unwrap();
+    let upstream = tokio::spawn(async move {
+        axum::serve(
+            upstream_listener,
+            axum::Router::new().fallback(|uri: axum::http::Uri| async move {
+                let status: u16 = uri.path().split('/').nth(1).unwrap().parse().unwrap();
+                (
+                    axum::http::StatusCode::from_u16(status).unwrap(),
+                    "private upstream credential endpoint body",
+                )
+            }),
+        )
+        .await
+        .unwrap();
+    });
+    for (input, cause) in [
+        (
+            serde_json::json!({"text": "hello", "voice": "private-missing-voice"}),
+            "unsupported_voice",
+        ),
+        (
+            serde_json::json!({"text": "hello", "language": "private-missing-language"}),
+            "unsupported_language",
+        ),
+    ] {
+        let response = client.post(format!("{base}/provider-tests/tts")).bearer_auth(&admin).json(&serde_json::json!({
+            "provider": {"type": "tts", "adapter": "edge_tts", "config_json": {}}, "input": input,
+        })).send().await.unwrap();
+        let response_status = response.status();
+        let body: serde_json::Value = response.json().await.unwrap();
+        assert_eq!(response_status, 502, "draft failure response: {body}");
+        assert_eq!(body["error"]["code"], "provider_test_failed");
+        assert_eq!(body["error"]["cause"], cause);
+        assert_eq!(body["error"].as_object().unwrap().len(), 3);
+        assert!(!body.to_string().contains("private"));
+    }
+    // Timeout must be last: its uncertain outcome deliberately quarantines shared capacity.
+    // Both 408 and 504 mappings are covered at the HTTP adapter boundary.
+    for (status, cause) in [
+        (401, "auth"),
+        (403, "auth"),
+        (429, "rate_limited"),
+        (503, "upstream"),
+        (422, "rejected"),
+        (408, "timeout"),
+    ] {
+        let response = client.post(format!("{base}/provider-tests/llm")).bearer_auth(&admin).json(&serde_json::json!({
+            "provider": {"type": "llm", "adapter": "openai", "api_key": "sk-private-test", "config_json": {
+                "base_url": format!("http://{upstream_addr}/{status}/v1/"), "model": "private-model", "tags": ["embedding"]
+            }}, "input": {"text": "hello"}
+        })).send().await.unwrap();
+        let response_status = response.status();
+        let body: serde_json::Value = response.json().await.unwrap();
+        assert_eq!(
+            response_status, 502,
+            "upstream {status}: draft failure response: {body}"
+        );
+        assert_eq!(body["error"]["code"], "provider_test_failed");
+        assert_eq!(body["error"]["cause"], cause);
+        let error = body["error"].as_object().unwrap();
+        assert_eq!(
+            error.len(),
+            3,
+            "only code, cause, request_id are public: {body}"
+        );
+        assert!(error["request_id"].is_string());
+        assert!(!body.to_string().contains("private"));
+        if cause == "timeout" {
+            quarantined += 1;
+        }
+        assert_eq!(manager.accounting().active_leases, quarantined);
+    }
+    upstream.abort();
     let providers: serde_json::Value = client
         .get(format!("{base}/providers"))
         .bearer_auth(&admin)
@@ -156,6 +235,6 @@ jwt_secret = "draft-test-signing-secret-0123456789"
             .all(|item| item["source"] == "config" && item["key"] == "config:vad:test"),
         "{providers}"
     );
-    assert_eq!(manager.accounting().active_leases, 0);
+    assert_eq!(manager.accounting().active_leases, quarantined);
     task.abort();
 }

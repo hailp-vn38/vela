@@ -229,7 +229,9 @@ impl TtsWorkerRuntime {
                 }
                 return Ok(None);
             }
-            Err(mpsc::TryRecvError::Disconnected) => TtsWorkerEvent::Failed,
+            Err(mpsc::TryRecvError::Disconnected) => {
+                TtsWorkerEvent::Failed(crate::providers::TtsError::Failed)
+            }
         };
         // Voice synthesis is streaming: a long utterance must not be cancelled while
         // it is making progress. Refresh on consumption so bounded-channel/pacing

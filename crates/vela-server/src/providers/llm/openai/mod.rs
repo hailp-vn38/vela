@@ -3,6 +3,7 @@ mod chat;
 pub(crate) mod config;
 pub mod descriptor;
 mod embedding;
+mod errors;
 mod media;
 pub(crate) mod provider;
 #[cfg(test)]

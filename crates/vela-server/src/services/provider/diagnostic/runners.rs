@@ -96,8 +96,8 @@ impl ProviderDiagnosticService {
                         ProviderDiagnosticError::RuntimeNotLoaded,
                     )
                 }
-                TtsDiagnosticValidationError::InvalidInput => {
-                    ProviderDiagnosticRequestError::InvalidInput
+                TtsDiagnosticValidationError::InvalidInput(error) => {
+                    ProviderDiagnosticError::Failed((&error).into()).into()
                 }
             })?;
         let operation = self

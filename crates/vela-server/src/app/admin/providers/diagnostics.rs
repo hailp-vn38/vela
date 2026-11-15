@@ -340,7 +340,11 @@ fn diagnostic_error_response(request: &Request, error_value: ProviderDiagnosticE
         ProviderDiagnosticError::InvalidResponse => {
             (StatusCode::BAD_GATEWAY, "provider_invalid_response")
         }
-        ProviderDiagnosticError::Failed => (StatusCode::BAD_GATEWAY, "provider_test_failed"),
+        ProviderDiagnosticError::Failed(cause) => {
+            return (StatusCode::BAD_GATEWAY, Json(serde_json::json!({
+                "error": {"code": "provider_test_failed", "cause": cause, "request_id": super::super::id(request)}
+            }))).into_response();
+        }
     };
     error(request, status, code)
 }

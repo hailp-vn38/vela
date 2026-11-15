@@ -21,6 +21,114 @@ use crate::{
 };
 
 #[tokio::test]
+async fn openai_non_streaming_operations_preserve_upstream_failure_classification() {
+    for (status, expected) in [
+        (401, LlmError::Unauthorized),
+        (403, LlmError::Unauthorized),
+        (
+            429,
+            LlmError::RateLimited {
+                retry_after_secs: Some(7),
+            },
+        ),
+        (408, LlmError::Timeout),
+        (504, LlmError::Timeout),
+        (500, LlmError::Transient),
+        (502, LlmError::Transient),
+        (503, LlmError::Transient),
+        (599, LlmError::Transient),
+        (422, LlmError::Rejected),
+    ] {
+        let app = Router::new().fallback(move || async move {
+            (
+                StatusCode::from_u16(status).unwrap(),
+                [(header::RETRY_AFTER, "7")],
+                "private upstream error",
+            )
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let config = OpenAiConfig {
+            api_key: SecretString::new("sk-test"),
+            base_url: Url::parse(&format!("http://{}/v1", listener.local_addr().unwrap())).unwrap(),
+            model: "test".into(),
+            tags: Some(
+                LLM_CAPABILITY_TAGS
+                    .iter()
+                    .map(|tag| (*tag).to_owned())
+                    .collect(),
+            ),
+            ..OpenAiConfig::default()
+        };
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let provider = ConfiguredOpenAiLlm::from_config(&config).unwrap();
+        for operation in [
+            LlmOperation::Vision {
+                prompt: "describe".into(),
+                image_bytes: vec![1],
+                mime_type: "image/png".into(),
+            },
+            LlmOperation::ImageGeneration {
+                prompt: "cat".into(),
+                width: 256,
+                height: 256,
+                reference_images: vec![],
+                transparent_background: false,
+            },
+            LlmOperation::VideoGeneration {
+                prompt: "cat".into(),
+                width: 256,
+                height: 256,
+                duration_secs: 1,
+                first_frame: None,
+                continuation_key: None,
+            },
+            LlmOperation::AudioSpeech {
+                text: "hello".into(),
+                voice: None,
+                speed: None,
+            },
+            LlmOperation::AudioTranscription {
+                wav_bytes: vec![1],
+                language: None,
+            },
+            LlmOperation::Embedding {
+                inputs: vec!["hello".into()],
+            },
+        ] {
+            assert_eq!(
+                provider.invoke(operation).await.unwrap_err(),
+                expected,
+                "status {status}"
+            );
+        }
+        server.abort();
+    }
+}
+
+#[test]
+fn openai_stream_classification_uses_only_structured_error_variants() {
+    use super::super::classify_openai_stream_error;
+    use llm::error::LLMError;
+    assert_eq!(
+        classify_openai_stream_error(LLMError::AuthError("secret".into())),
+        LlmError::Unauthorized
+    );
+    for error in [
+        LLMError::HttpError("429".into()),
+        LLMError::ProviderError("503".into()),
+        LLMError::ResponseFormatError {
+            message: "401".into(),
+            raw_response: "secret".into(),
+        },
+    ] {
+        assert!(matches!(
+            classify_openai_stream_error(error),
+            LlmError::Failed | LlmError::Rejected
+        ));
+    }
+}
+
+#[tokio::test]
 async fn capability_guard_rejects_untagged_operations_before_network() {
     let config = OpenAiConfig {
         api_key: SecretString::new("sk-test"),

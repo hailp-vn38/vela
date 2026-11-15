@@ -13,6 +13,94 @@ use crate::{
 
 struct TestLlm;
 
+struct FailureLlm {
+    error: LlmError,
+    mode: u8,
+}
+
+#[async_trait::async_trait]
+impl LlmProvider for FailureLlm {
+    fn adapter(&self) -> &'static str {
+        "failure"
+    }
+    fn capability_tags(&self) -> &[crate::providers::LlmCapabilityTag] {
+        use crate::providers::LlmCapabilityTag;
+        if self.mode == 2 {
+            &[LlmCapabilityTag::Embedding]
+        } else {
+            &[LlmCapabilityTag::Chat]
+        }
+    }
+    async fn stream(&self, _: LlmRequest) -> Result<LlmEventStream, LlmError> {
+        if self.mode == 0 {
+            Err(self.error.clone())
+        } else {
+            Ok(Box::pin(futures_util::stream::iter([Err(self
+                .error
+                .clone())])))
+        }
+    }
+    async fn execute_operation(
+        &self,
+        _: crate::providers::llm::LlmOperation,
+    ) -> Result<crate::providers::llm::LlmOutput, LlmError> {
+        Err(self.error.clone())
+    }
+}
+
+#[tokio::test]
+async fn llm_diagnostic_retains_safe_failure_cause_for_open_stream_chunk_and_invoke() {
+    use ProviderDiagnosticFailureCause as Cause;
+    for (error, cause) in [
+        (LlmError::Unauthorized, Cause::Auth),
+        (
+            LlmError::RateLimited {
+                retry_after_secs: Some(12),
+            },
+            Cause::RateLimited,
+        ),
+        (LlmError::Timeout, Cause::Timeout),
+        (LlmError::Transient, Cause::Upstream),
+        (LlmError::Rejected, Cause::Rejected),
+        (
+            LlmError::UnsupportedCapability("private-value"),
+            Cause::Rejected,
+        ),
+        (LlmError::Failed, Cause::Unknown),
+        (LlmError::ToolOutcomeUnknown, Cause::Unknown),
+    ] {
+        for mode in 0..3 {
+            let mut service = service(7);
+            service.registry = Arc::new(RuntimeCatalog {
+                llm: HashMap::from([(
+                    "llm-a".into(),
+                    Arc::new(LlmRuntime::new(
+                        Arc::new(FailureLlm {
+                            error: error.clone(),
+                            mode,
+                        }),
+                        2,
+                        Duration::from_secs(1),
+                    )),
+                )]),
+                ..RuntimeCatalog::default()
+            });
+            let operation = service
+                .registry
+                .llm_diagnostic("llm-a", LlmRequest::from("hello"), 1024)
+                .unwrap();
+            assert_eq!(
+                service
+                    .execute(target(7), operation, Duration::from_millis(10))
+                    .await
+                    .err(),
+                Some(ProviderDiagnosticError::Failed(cause)),
+                "mode {mode}, error {error:?}"
+            );
+        }
+    }
+}
+
 #[async_trait::async_trait]
 impl LlmProvider for TestLlm {
     fn adapter(&self) -> &'static str {
@@ -285,7 +373,9 @@ async fn llm_rejection_does_not_leave_provider_test_busy() {
                 .execute(target(7), operation, Duration::from_millis(100))
                 .await
                 .err(),
-            Some(ProviderDiagnosticError::Failed)
+            Some(ProviderDiagnosticError::Failed(
+                ProviderDiagnosticFailureCause::Rejected
+            ))
         );
     }
     server.abort();

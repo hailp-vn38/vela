@@ -3,6 +3,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import ProviderTestPanel from './ProviderTestPanel.vue'
 import * as microphone from '@/composables/useMicrophoneRecorder'
 import { ref } from 'vue'
+import { toApiError } from '@/api/errors'
+import { setLocale } from '@/composables/useI18n'
 const api = vi.hoisted(() => ({ testDraftLlm: vi.fn(), testLlm: vi.fn(), testTtsAudio: vi.fn(), testAsr: vi.fn(), testDraftAsr: vi.fn() }))
 vi.mock('@/api/providers', () => ({ providersApi: api }))
 it('tests draft inference without saving and clears the result after an edit', async () => {
@@ -210,4 +212,50 @@ it('filters and deduplicates voices by draft or saved model selection without me
     'adam',
   ])
   savedWithoutExplicitModel.unmount()
+})
+
+const failureMessages = [
+  ['auth', 'Xác thực provider thất bại', 'Provider authentication failed'],
+  ['rate_limited', 'hết hạn mức', 'quota or rate limit'],
+  ['upstream', 'lỗi tạm thời', 'temporarily unavailable'],
+  ['timeout', 'phản hồi quá lâu', 'too long to respond'],
+  ['rejected', 'kiểm tra model', 'Check the model'],
+  ['unsupported_voice', 'không hỗ trợ giọng đọc', 'does not support the selected voice'],
+  ['unsupported_language', 'không hỗ trợ ngôn ngữ', 'does not support the selected language'],
+  ['unknown', 'chưa xác định được nguyên nhân', 'without an identifiable cause'],
+] as const
+
+it.each(failureMessages)('shows safe %s failure messages in both languages for saved and draft tests', async (cause, viMessage, enMessage) => {
+  const error = await toApiError(new Response(JSON.stringify({ error: {
+    code: 'provider_test_failed', cause, request_id: 'request-1', message: 'private-upstream-secret',
+  } }), { status: 502 }))
+  api.testLlm.mockRejectedValue(error)
+  api.testDraftLlm.mockRejectedValue(error)
+  api.testTtsAudio.mockRejectedValue(error)
+  for (const [locale, message] of [['vi', viMessage], ['en', enMessage]] as const) {
+    setLocale(locale)
+    const testCases: Array<InstanceType<typeof ProviderTestPanel>['$props']> = [
+      { type: 'llm' as const, savedKey: 'saved' },
+      { type: 'tts' as const, savedKey: 'saved' },
+      { type: 'llm' as const, draft: { type: 'llm' as const, adapter: 'openai', config_json: {} } },
+    ]
+    for (const props of testCases) {
+      const wrapper = mount(ProviderTestPanel, { props })
+      await wrapper.get('[data-run-test]').trigger('click'); await flushPromises()
+      expect(wrapper.text()).toContain(message)
+      expect(wrapper.text()).not.toContain('private-upstream-secret')
+      wrapper.unmount()
+    }
+  }
+  setLocale('vi')
+})
+
+it.each([undefined, 'unknown_future_cause', 'https://private-endpoint/secret'])('falls back safely for cause %s', async (cause) => {
+  setLocale('vi')
+  api.testLlm.mockRejectedValue(await toApiError(new Response(JSON.stringify({ error: { code: 'provider_test_failed', cause } }), { status: 502 })))
+  const wrapper = mount(ProviderTestPanel, { props: { type: 'llm', savedKey: 'saved' } })
+  await wrapper.get('[data-run-test]').trigger('click'); await flushPromises()
+  expect(wrapper.text()).toContain('chưa xác định được nguyên nhân')
+  expect(wrapper.text()).not.toContain('https://private-endpoint/secret')
+  wrapper.unmount()
 })

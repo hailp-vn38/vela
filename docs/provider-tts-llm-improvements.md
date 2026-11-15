@@ -1,10 +1,10 @@
 # Cải tiến provider TTS/LLM và luồng test provider
 
-Ngày lập: 2026-11-14. Trạng thái: đã triển khai mã cho mục 3; mục 1–2 và 4–5 còn là đề xuất.
+Ngày lập: 2026-11-14. Trạng thái: đã triển khai mã cho mục 1–3; mục 4–5 còn là đề xuất.
 
 Tài liệu mô tả 5 hạng mục cải tiến cho phần provider TTS, provider LLM và tính năng test provider trong Admin. Mỗi hạng mục nêu hiện trạng kèm vị trí code, vấn đề, thay đổi đề xuất, cách kiểm chứng và điều kiện hoàn thành.
 
-Các phần “Hiện trạng” dưới đây ghi nhận mã trước triển khai; ghi chú triển khai ở mục 3 mô tả kết quả và giới hạn hiện tại.
+Các phần “Hiện trạng” dưới đây ghi nhận mã trước triển khai; ghi chú triển khai ở mục 1–3 mô tả kết quả và giới hạn hiện tại.
 
 Đường dẫn trong tài liệu tính từ `crates/vela-server/src/` trừ khi ghi khác. Số dòng đúng tại thời điểm lập tài liệu.
 
@@ -94,6 +94,12 @@ Adapter `openai` trả đúng biến thể cho 401, 403, 429, 5xx trên mọi op
 
 ---
 
+### Ghi chú triển khai
+
+- Dùng chung `openai/errors.rs` cho mọi operation HTTP không streaming, gồm Vision. 408/504 trả `Timeout`, phù hợp phân loại `GatewayError::Timeout` hiện có; không thay đổi chính sách retry của Voice Session.
+- `Retry-After` chỉ nhận số giây nguyên không âm, trong giới hạn `u64`; ngày HTTP, số âm, số thập phân và giá trị sai/thiếu trả `None`.
+- Đã đọc source `llm` 1.3.8: `OpenAI::ensure_success_response` và `OpenAICompatibleProvider::chat_stream_with_tools` đưa status không thành công vào `ResponseFormatError`; các đường khác còn có `HttpError(String)` và `ProviderError(String)`. Streaming ánh xạ được `AuthError` sang `Unauthorized`, nhưng **không bảo đảm nhận diện sai API key từ HTTP 401/403 trong streaming** vì dependency đã làm mất status. Không dò chuỗi upstream để đoán lỗi.
+
 ## 2. Test provider trả về nguyên nhân thất bại
 
 ### Hiện trạng
@@ -145,6 +151,16 @@ Ràng buộc theo ADR 0047 và ADR 0062: không trả chuỗi lỗi thô của u
 Test một provider LLM sai API key hiển thị lỗi xác thực trong Admin; test một provider TTS với voice không tồn tại hiển thị lỗi voice; không có chuỗi lỗi upstream nào lọt ra response.
 
 ---
+
+### Ghi chú triển khai
+
+- `ProviderDiagnosticFailureCause` đi xuyên cả lỗi operation và lỗi diagnostic, rồi xuất thành `error.cause` dạng `snake_case` cho route saved và draft. Giữ HTTP 502 và `provider_test_failed`; deadline ngoài của diagnostic vẫn giữ HTTP 504 / `provider_test_timeout`.
+- LLM coi lỗi `Unauthorized`, `RateLimited`, `Transient` là phản hồi kết thúc, giống `Rejected`, để việc phân loại mới không giữ capacity nhầm sau lỗi upstream đã xác định. `Timeout`, `Failed`, `ToolOutcomeUnknown` vẫn cần ACK hoặc quarantine; engine admission/timeout/cancel không đổi.
+- TTS giữ `TtsError` trong sự kiện worker; lỗi voice/language ở bước validate cũng giữ nguyên nguyên nhân. Log outcome của worker chỉ ghi nhãn, không in payload lỗi chứa đường dẫn hoặc tên voice.
+- Admin nhận các mã đã biết và hiển thị thông báo tiếng Việt/Anh; mã thiếu hoặc chưa biết dùng thông báo `unknown`. Không hiển thị chuỗi upstream trong nhánh lỗi test provider.
+- Giới hạn streaming ở mục 1 vẫn áp dụng cho Test LLM dùng Chat: phản hồi HTTP sai API key chưa chắc hiển thị `auth`; operation HTTP không streaming và provider phát ra `LlmError::Unauthorized` có `cause = auth`.
+- Hợp đồng response được cập nhật tại [API manual testing](api/live-testing.md).
+- Kiểm chứng mục 1–2: nhóm OpenAI và Vision đạt; 21 test diagnostic, 8 test worker TTS, 694 test Admin Web và typecheck đạt. Sau tích hợp mục 3 (2026-11-15), `scripts/agent-test.sh run -- cargo test --quiet -p vela-server --features qualification-providers --test provider_draft_tests` đạt: route Draft dùng HTTP giả trả đúng `cause`, không lộ nội dung upstream hay giá trị voice/language, và giữ accounting/quarantine đúng thiết kế. Ca timeout chạy cuối để không chiếm capacity của các ca khác. Kiểm tra toàn gói `scripts/agent-test.sh package vela-server` trên trạng thái tích hợp cũng đạt. Provider thật và UI trình duyệt chưa được kiểm chứng trực tiếp.
 
 ## 3. Thu gọn interface `TtsProvider`
 

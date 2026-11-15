@@ -53,7 +53,7 @@ pub enum TtsDiagnosticValidationError {
     #[error("provider runtime is not loaded")]
     NotLoaded,
     #[error("TTS diagnostic input is not supported by the loaded runtime")]
-    InvalidInput,
+    InvalidInput(crate::providers::TtsError),
 }
 
 /// One loaded VAD instance. Segmentation timing belongs to the provider that produced it, so a
@@ -260,7 +260,7 @@ impl RuntimeCatalog {
             .get(key)
             .ok_or(TtsDiagnosticValidationError::NotLoaded)?
             .validate_diagnostic(request)
-            .map_err(|_| TtsDiagnosticValidationError::InvalidInput)
+            .map_err(TtsDiagnosticValidationError::InvalidInput)
     }
     pub fn llm(&self, id: &str) -> Result<Arc<LlmRuntime>, RuntimeResolveError> {
         self.llm

@@ -134,17 +134,24 @@ pub(super) fn worker_loop(
                 };
                 let event = if cancelled.load(Ordering::Acquire) {
                     TtsWorkerEvent::Cancelled
-                } else if result.is_ok() {
-                    TtsWorkerEvent::Finished
                 } else {
-                    TtsWorkerEvent::Failed
+                    match result {
+                        Ok(()) => TtsWorkerEvent::Finished,
+                        Err(error) => TtsWorkerEvent::Failed(error),
+                    }
                 };
                 if !diagnostic {
                     let elapsed_ms = started.elapsed().as_millis() as u64;
+                    // Failure payloads can contain private voice names or native file paths.
+                    let outcome = match &event {
+                        TtsWorkerEvent::Finished => "Finished",
+                        TtsWorkerEvent::Cancelled => "Cancelled",
+                        _ => "Failed",
+                    };
                     tracing::info!(
                         subsystem = "voice.tts",
                         event = "tts_synthesis_completed",
-                        outcome = ?event,
+                        outcome,
                         elapsed_ms,
                         "TTS synthesis ended"
                     );
