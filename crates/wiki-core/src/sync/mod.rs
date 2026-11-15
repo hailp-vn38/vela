@@ -402,9 +402,15 @@ impl VaultSync {
 
     fn prepare_repository(&self) -> Result<(), SyncError> {
         let root = self.vault_root();
+        // The vault must own its repository: a vault nested inside another work tree
+        // (for example the project checkout) would otherwise sync that parent repository.
         let initialized = self
-            .git(&["rev-parse", "--is-inside-work-tree"], false)
-            .is_ok();
+            .git(&["rev-parse", "--show-toplevel"], false)
+            .ok()
+            .and_then(|output| output.stdout_string().ok())
+            .and_then(|toplevel| std::fs::canonicalize(toplevel.trim()).ok())
+            .zip(std::fs::canonicalize(&root).ok())
+            .is_some_and(|(toplevel, vault)| toplevel == vault);
         if !initialized {
             self.git_at(&root, &["init", "-b", &self.config.branch], false)?;
         }

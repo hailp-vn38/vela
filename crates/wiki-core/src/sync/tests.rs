@@ -549,6 +549,31 @@ fn initial_sync_uses_and_pushes_the_selected_custom_branch() {
 }
 
 #[test]
+fn vault_nested_in_another_repository_gets_its_own_repository() {
+    if skip_without_git() {
+        return;
+    }
+    let temp = tempfile::tempdir().unwrap();
+    let remote = new_bare_remote(temp.path());
+    let parent = temp.path().join("project");
+    std::fs::create_dir_all(&parent).unwrap();
+    assert!(git(&parent, &["init", "-b", "main"]).status.success());
+    let root = parent.join("data").join("vault");
+    let vault = Arc::new(Vault::open(crate::VaultConfig::new(&root)).unwrap());
+    VaultSync::configure(
+        Arc::clone(&vault),
+        config(remote.to_string_lossy().into_owned()),
+    )
+    .unwrap();
+
+    assert!(root.join(".git").exists());
+    assert!(
+        git(&parent, &["remote"]).stdout.is_empty(),
+        "the parent repository must not receive the vault remote"
+    );
+}
+
+#[test]
 fn refresh_status_recovers_when_a_reader_acquires_the_write_lock() {
     if skip_without_git() {
         return;

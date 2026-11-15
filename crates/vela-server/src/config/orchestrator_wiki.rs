@@ -223,8 +223,12 @@ impl WikiSyncConfig {
                 email: self.author_email.clone(),
             }),
             auth: wiki_core::GitAuth::SshKey {
-                key: self.ssh_key_path.clone(),
-                known_hosts: self.known_hosts_path.clone(),
+                // Git runs inside the vault directory, so relative paths must be resolved
+                // against the server's working directory before they reach `ssh -i`.
+                key: std::path::absolute(&self.ssh_key_path)
+                    .unwrap_or_else(|_| self.ssh_key_path.clone()),
+                known_hosts: std::path::absolute(&self.known_hosts_path)
+                    .unwrap_or_else(|_| self.known_hosts_path.clone()),
             },
             max_file_bytes: self.max_file_mb.saturating_mul(1024 * 1024),
             command_timeout: std::time::Duration::from_secs(60),
