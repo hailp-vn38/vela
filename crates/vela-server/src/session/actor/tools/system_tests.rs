@@ -126,8 +126,11 @@ async fn abort_discards_system_completion_and_cancels_waiting_read() {
             turn_id,
             generation,
             call_id: "late".into(),
-            server_key: String::new(),
-            outcome: AsyncToolOutcome::System(Ok(serde_json::json!({"late":true}))),
+            source: super::async_call::ToolSource::System,
+            outcome: crate::tools::round::ToolOutcome::from_server_json(
+                serde_json::json!({"late":true}),
+                4_096,
+            ),
         })
         .unwrap_or_else(|_| panic!("bounded mailbox available"));
     actor.drain_async_call_completions();

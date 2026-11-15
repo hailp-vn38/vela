@@ -1,3 +1,4 @@
+use self::tools::async_call::AsyncCallCompletion;
 use crate::session::{
     ActiveTemplateProfile, ActiveTurnLimiter, GenerationGate, ObserveDiagnostic, ProfileSource,
     SessionPhase, SpeakerObserve, SpeechOrigin, TemplateSwitchCatalog, TurnId,
@@ -20,7 +21,7 @@ use crate::{
     },
     tools::{
         device_mcp::{DiscoveredTool, LlmVisibleTool, McpRequestId, VisionCapability},
-        external_mcp::{ExternalMcpError, ExternalToolOutcome, SessionExternalMcp},
+        external_mcp::SessionExternalMcp,
         round::{ToolRoundFailure, ToolRoundLimits},
     },
     workers::{
@@ -426,27 +427,6 @@ struct InFlightAsyncCall {
     call: ToolCall,
     turn_id: TurnId,
     generation: u64,
-}
-
-/// What one asynchronous Tool Call left behind.
-///
-/// Identity rides along instead of being looked up: recognising a completion as late is the whole
-/// purpose of this type, and a lookup could not tell a late response from a fresh one.
-struct AsyncCallCompletion {
-    turn_id: TurnId,
-    generation: u64,
-    /// The `tool_call_id` this completion answers, matched against the in-flight call.
-    call_id: String,
-    /// External server key for telemetry; empty for System MCP completions.
-    server_key: String,
-    outcome: AsyncToolOutcome,
-}
-
-enum AsyncToolOutcome {
-    External(Result<ExternalToolOutcome, ExternalMcpError>),
-    System(Result<serde_json::Value, crate::tools::system_mcp::SystemToolError>),
-    /// A server-side builtin: Reminder or Memory. The error is the tool result's code.
-    Server(Result<serde_json::Value, &'static str>),
 }
 
 #[derive(Default)]

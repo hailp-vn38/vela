@@ -4,9 +4,7 @@
 use super::*;
 
 use crate::{
-    services::memory::{
-        FactId, MemoryActor, MemoryChange, MemoryContext, RecallQuery,
-    },
+    services::memory::{FactId, MemoryActor, MemoryChange, MemoryContext, RecallQuery},
     session::SessionMemory,
     tools::builtin::{
         BuiltinToolError, MAX_MEMORY_RECALL_LIMIT, MEMORY_CORRECT_TOOL_NAME,
@@ -14,7 +12,9 @@ use crate::{
         is_memory_write_tool_name, memory_tool_definitions, parse_memory_correct_args,
         parse_memory_forget_args, parse_memory_recall_args, parse_memory_remember_args,
     },
+    tools::round::ToolOutcome,
 };
+use tokio_util::sync::CancellationToken;
 use unicode_normalization::UnicodeNormalization;
 
 const RECALL_BODY_MAX_CHARS: usize = 500;
@@ -27,59 +27,47 @@ const FORGET_LIMITS: [&str; 3] = [
 const CLAIM_PHRASES: [&str; 3] = ["đã nhớ", "đã quên", "đã lưu"];
 
 impl SessionActor {
-    pub(in super::super) fn execute_memory_tool(&mut self, call: ToolCall) {
+    pub(in super::super) fn execute_memory_tool(&mut self, call: ToolCall, budget: Duration) {
         let Some(memory) = self.session_memory.clone() else {
             self.reject_memory_tool(call, "memory_disabled");
             return;
         };
-        let Some(turn) = self.turn.as_ref() else {
-            self.reject_memory_tool(call, "no_active_turn");
-            return;
-        };
-        let (turn_id, generation) = (turn.turn_id, turn.generation);
-        let cancellation = turn.cancellation.clone();
-        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
-            self.reject_memory_tool(call, "memory_unavailable");
-            return;
-        };
-        self.memory_call_turn = Some(turn_id);
-        tracing::info!(
-            subsystem = "voice.llm",
-            event = "voice_memory_tool_called",
-            session_id = %self.session_id,
-            turn_id = turn_id.get(),
-            tool = %call.name,
-            call_id = %call.id,
-            "Memory tool called"
-        );
-        let completions = self.async_calls_tx.clone();
+        let turn = self.turn.as_ref();
+        let turn_id = turn.map(|turn| turn.turn_id);
+        let cancellation = turn.map(|turn| turn.cancellation.clone());
+        if let Some(turn_id) = turn_id {
+            self.memory_call_turn = Some(turn_id);
+            tracing::info!(
+                subsystem = "voice.llm",
+                event = "voice_memory_tool_called",
+                session_id = %self.session_id,
+                turn_id = turn_id.get(),
+                tool = %call.name,
+                call_id = %call.id,
+                "Memory tool called"
+            );
+        }
+        let max_chars = self.max_tool_result_chars;
         let session_id = self.session_id.clone();
         let dispatched = call.clone();
-        runtime.spawn(async move {
-            let started = std::time::Instant::now();
-            // A barge-in drops this future, not the write: `apply` runs in a task of its own.
-            let outcome = tokio::select! {
-                biased;
-                () = cancellation.cancelled() => {
-                    tracing::info!(
-                        subsystem = "voice.llm",
-                        event = "voice_memory_tool_cancelled",
-                        session_id = %session_id,
-                        turn_id = turn_id.get(),
-                        tool = %dispatched.name,
-                        call_id = %dispatched.id,
-                        "Memory tool cancelled with its turn"
-                    );
-                    return;
-                }
-                outcome = run_memory_tool(&memory, &dispatched) => outcome,
+        let call_turn_id = turn_id;
+        let work = async move {
+            let _cancelled = MemoryCancellationLog {
+                cancellation,
+                session_id: session_id.clone(),
+                turn_id: call_turn_id,
+                tool: dispatched.name.clone(),
+                call_id: dispatched.id.clone(),
             };
+            let started = std::time::Instant::now();
+            // `apply` runs in its own task, so dropping this future only ends the wait for its receipt.
+            let outcome = run_memory_tool(&memory, &dispatched).await;
             let (recalled_items, recalled_hidden) = recall_counts(&outcome);
             tracing::info!(
                 subsystem = "voice.llm",
                 event = "voice_memory_tool_completed",
                 session_id = %session_id,
-                turn_id = turn_id.get(),
+                turn_id = call_turn_id.map(TurnId::get),
                 tool = %dispatched.name,
                 call_id = %dispatched.id,
                 code = outcome.as_ref().err().copied().unwrap_or("ok"),
@@ -88,32 +76,21 @@ impl SessionActor {
                 duration_ms = started.elapsed().as_millis() as u64,
                 "Memory tool completed"
             );
-            let delivered = completions.try_send(AsyncCallCompletion {
-                turn_id,
-                generation,
-                call_id: dispatched.id.clone(),
-                server_key: String::new(),
-                outcome: AsyncToolOutcome::Server(outcome),
-            });
-            if delivered.is_err() {
-                tracing::warn!(
-                    subsystem = "voice.llm",
-                    event = "voice_memory_tool_result_undelivered",
-                    session_id = %session_id,
-                    turn_id = turn_id.get(),
-                    tool = %dispatched.name,
-                    call_id = %dispatched.id,
-                    "Memory tool result did not reach the session"
-                );
+            match outcome {
+                Ok(value) => ToolOutcome::from_server_json(value, max_chars),
+                Err(code) => ToolOutcome::failed(code),
             }
-        });
-        if let Some(batch) = self.tool_batch.as_mut() {
-            batch.in_flight = Some(InFlightAsyncCall {
-                call,
-                turn_id,
-                generation,
-            });
-        }
+        };
+        self.spawn_tool_call(
+            call,
+            AsyncCallSpec {
+                budget,
+                source: ToolSource::Builtin(crate::tools::builtin::BuiltinTool::Memory),
+                unavailable: "memory_unavailable",
+                timed_out: "memory_outcome_unknown",
+            },
+            work,
+        );
     }
 
     fn reject_memory_tool(&mut self, call: ToolCall, code: &'static str) {
@@ -188,6 +165,34 @@ impl SessionActor {
                 session_id = %self.session_id,
                 turn_id = turn_id.get(),
                 "Answer claims a Memory write without a receipt"
+            );
+        }
+    }
+}
+
+struct MemoryCancellationLog {
+    cancellation: Option<CancellationToken>,
+    session_id: String,
+    turn_id: Option<TurnId>,
+    tool: String,
+    call_id: String,
+}
+
+impl Drop for MemoryCancellationLog {
+    fn drop(&mut self) {
+        if self
+            .cancellation
+            .as_ref()
+            .is_some_and(CancellationToken::is_cancelled)
+        {
+            tracing::info!(
+                subsystem = "voice.llm",
+                event = "voice_memory_tool_cancelled",
+                session_id = %self.session_id,
+                turn_id = self.turn_id.map(TurnId::get),
+                tool = %self.tool,
+                call_id = %self.call_id,
+                "Memory tool cancelled with its turn"
             );
         }
     }

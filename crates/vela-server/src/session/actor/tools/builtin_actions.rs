@@ -9,7 +9,12 @@ use crate::{
 };
 
 impl SessionActor {
-    pub(in super::super) fn execute_builtin_tool(&mut self, call: ToolCall, tool: BuiltinTool) {
+    pub(in super::super) fn execute_builtin_tool(
+        &mut self,
+        call: ToolCall,
+        tool: BuiltinTool,
+        budget: Duration,
+    ) {
         match tool {
             BuiltinTool::EndConversation => {
                 let Ok(args) = parse_exit_args(&call.arguments) else {
@@ -45,13 +50,13 @@ impl SessionActor {
             }
             BuiltinTool::SwitchTemplate => self.execute_template_switch(call),
             BuiltinTool::TaskSuite => self.execute_task_suite(call),
-            BuiltinTool::Reminder => self.execute_reminder_tool(call),
-            BuiltinTool::Memory => self.execute_memory_tool(call),
-            BuiltinTool::Wiki => self.execute_wiki_tool(call),
+            BuiltinTool::Reminder => self.execute_reminder_tool(call, budget),
+            BuiltinTool::Memory => self.execute_memory_tool(call, budget),
+            BuiltinTool::Wiki => self.execute_wiki_tool(call, budget),
         }
     }
 
-    pub(in super::super) fn execute_reminder_tool(&mut self, call: ToolCall) {
+    pub(in super::super) fn execute_reminder_tool(&mut self, call: ToolCall, budget: Duration) {
         let Some(handle) = self.reminder_tools.clone() else {
             tracing::warn!(
                 event = "voice_reminder_tool_rejected",
@@ -64,68 +69,44 @@ impl SessionActor {
             self.complete_tool_call(call, ToolOutcome::failed("reminders_disabled"));
             return;
         };
-        let Some(turn) = self.turn.as_ref() else {
-            tracing::warn!(
-                event = "voice_reminder_tool_rejected",
+        if let Some(turn_id) = self.current_turn_id() {
+            tracing::info!(
+                event = "voice_reminder_tool_called",
                 session_id = %self.session_id,
+                turn_id = turn_id.get(),
                 tool = %call.name,
                 call_id = %call.id,
-                reason = "no_active_turn",
-                "voice reminder tool call rejected because there is no active turn"
+                arguments = %call.arguments,
+                "voice session invoked reminder builtin tool"
             );
-            self.complete_tool_call(call, ToolOutcome::failed("no_active_turn"));
-            return;
-        };
-        let (turn_id, generation) = (turn.turn_id, turn.generation);
-        let cancellation = turn.cancellation.clone();
-        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
-            tracing::warn!(
-                event = "voice_reminder_tool_rejected",
-                session_id = %self.session_id,
-                tool = %call.name,
-                call_id = %call.id,
-                reason = "device_notifications_unavailable",
-                "voice reminder tool call rejected because tokio runtime is unavailable"
-            );
-            self.complete_tool_call(
-                call,
-                ToolOutcome::failed("device_notifications_unavailable"),
-            );
-            return;
-        };
-        tracing::info!(
-            event = "voice_reminder_tool_called",
-            session_id = %self.session_id,
-            turn_id = turn_id.get(),
-            tool = %call.name,
-            call_id = %call.id,
-            arguments = %call.arguments,
-            "voice session invoked reminder builtin tool"
-        );
-        let completions = self.async_calls_tx.clone();
+        }
+        let max_chars = self.max_tool_result_chars;
         let session_id = self.session_id.clone();
         let dispatched = call.clone();
-        runtime.spawn(async move {
-            let outcome = tokio::select! {
-                biased;
-                () = cancellation.cancelled() => return,
-                outcome = handle.execute(&session_id, &dispatched.id, &dispatched.name, dispatched.arguments) => outcome,
-            };
-            let _ = completions.try_send(AsyncCallCompletion {
-                turn_id,
-                generation,
-                call_id: dispatched.id,
-                server_key: String::new(),
-                outcome: AsyncToolOutcome::Server(outcome),
-            });
-        });
-        if let Some(batch) = self.tool_batch.as_mut() {
-            batch.in_flight = Some(InFlightAsyncCall {
-                call,
-                turn_id,
-                generation,
-            });
-        }
+        let work = async move {
+            match handle
+                .execute(
+                    &session_id,
+                    &dispatched.id,
+                    &dispatched.name,
+                    dispatched.arguments,
+                )
+                .await
+            {
+                Ok(value) => ToolOutcome::from_server_json(value, max_chars),
+                Err(code) => ToolOutcome::failed(code),
+            }
+        };
+        self.spawn_tool_call(
+            call,
+            AsyncCallSpec {
+                budget,
+                source: ToolSource::Builtin(BuiltinTool::Reminder),
+                unavailable: "device_notifications_unavailable",
+                timed_out: "reminder_outcome_unknown",
+            },
+            work,
+        );
     }
 
     pub(in super::super) fn execute_template_switch(&mut self, call: ToolCall) {

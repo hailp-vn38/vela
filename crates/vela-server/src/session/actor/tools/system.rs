@@ -1,6 +1,7 @@
-//! System MCP shares the sequential executor's bounded completion mailbox.
+//! System MCP's adapter for the shared asynchronous Tool Call seam.
+
 use super::*;
-use crate::tools::system_mcp::SessionSystemMcp;
+use crate::tools::{round::ToolOutcome, system_mcp::SessionSystemMcp};
 
 impl SessionActor {
     pub(crate) fn with_system_mcp(mut self, system: Option<SessionSystemMcp>) -> Self {
@@ -14,47 +15,31 @@ impl SessionActor {
         mut system: SessionSystemMcp,
         budget: std::time::Duration,
     ) {
-        let Some(turn) = &self.turn else {
-            self.complete_tool_call(
-                call,
-                crate::tools::round::ToolOutcome::failed("system_tool_unavailable"),
-            );
-            return;
-        };
-        let (turn_id, generation) = (turn.turn_id, turn.generation);
-        system.context.cancellation = turn.cancellation.clone();
+        if let Some(turn) = &self.turn {
+            system.context.cancellation = turn.cancellation.clone();
+        }
         system.context.deadline = tokio::time::Instant::now() + budget;
-        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
-            self.complete_tool_call(
-                call,
-                crate::tools::round::ToolOutcome::failed("system_tool_unavailable"),
-            );
-            return;
-        };
-        let completions = self.async_calls_tx.clone();
         let dispatched = call.clone();
-        runtime.spawn(async move {
-            let outcome = system
+        let max_chars = self.max_tool_result_chars;
+        let work = async move {
+            match system
                 .core
                 .call_tool(&system.context, &dispatched.name, dispatched.arguments)
-                .await;
-            if system.context.cancellation.is_cancelled() {
-                return;
+                .await
+            {
+                Ok(value) => ToolOutcome::from_server_json(value, max_chars),
+                Err(error) => ToolOutcome::failed(error.to_string()),
             }
-            let _ = completions.try_send(AsyncCallCompletion {
-                turn_id,
-                generation,
-                call_id: dispatched.id,
-                server_key: String::new(),
-                outcome: AsyncToolOutcome::System(outcome),
-            });
-        });
-        if let Some(batch) = &mut self.tool_batch {
-            batch.in_flight = Some(InFlightAsyncCall {
-                call,
-                turn_id,
-                generation,
-            });
-        }
+        };
+        self.spawn_tool_call(
+            call,
+            AsyncCallSpec {
+                budget,
+                source: ToolSource::System,
+                unavailable: "system_tool_unavailable",
+                timed_out: "system_tool_timeout",
+            },
+            work,
+        );
     }
 }
