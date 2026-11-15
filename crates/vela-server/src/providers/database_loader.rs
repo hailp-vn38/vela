@@ -558,15 +558,13 @@ fn typed_tts_instance(
     adapter: &str,
     secret: Option<&crate::database::secrets::SecretValue>,
 ) -> Result<TtsInstanceConfig, ()> {
-    if adapter != "chillaudio_ws" {
-        return reject_secret_value(secret).and_then(|()| typed_instance(value, adapter, None));
-    }
-    let object = value.as_object_mut().ok_or(())?;
-    object.insert("adapter".into(), Value::String(adapter.into()));
+    let mut instance: TtsInstanceConfig = typed_instance(value, adapter, None)?;
     if let Some(secret) = secret {
-        object.insert("token".into(), Value::String(secret.expose().into()));
+        if !instance.apply_credential(secret.expose()) {
+            return Err(());
+        }
     }
-    serde_json::from_value(value.clone()).map_err(|_| ())
+    Ok(instance)
 }
 
 fn reject_secret(
@@ -578,10 +576,6 @@ fn reject_secret(
     } else {
         Ok(())
     }
-}
-
-fn reject_secret_value(secret: Option<&crate::database::secrets::SecretValue>) -> Result<(), ()> {
-    if secret.is_some() { Err(()) } else { Ok(()) }
 }
 
 fn vad_worker_config(config: &AppConfig, physical: Option<usize>) -> WorkerRuntimeConfig {

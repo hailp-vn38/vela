@@ -269,7 +269,7 @@ static REGISTRATIONS: &[ProviderAdapterRegistration] = &[
     #[cfg(feature = "qualification-providers")]
     super::llm::qualification::REGISTRATION,
     #[cfg(feature = "qualification-providers")]
-    super::tts::qualification::REGISTRATION,
+    super::tts::qualification_tts::REGISTRATION,
     super::vad::silero::descriptor::REGISTRATION,
     super::asr::zipformer::descriptor::REGISTRATION,
     super::asr::gipformer::descriptor::REGISTRATION,

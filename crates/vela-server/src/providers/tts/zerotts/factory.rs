@@ -6,7 +6,10 @@ use crate::{
         ProviderLoadError, TtsProvider,
         factory::TtsFactory,
         factory_support::{local_model_identity, resolve, validate_threads},
-        tts::{ConfiguredZeroTts, ZeroTtsArtifacts, zerotts::assets as zerotts_assets},
+        tts::zerotts::{
+            assets as zerotts_assets,
+            native::{ConfiguredZeroTts, ZeroTtsArtifacts},
+        },
     },
 };
 

@@ -233,79 +233,35 @@ pub enum TtsSelection {
 
 ## 4. Gộp đăng ký adapter về một chỗ
 
-### Hiện trạng
+### Triển khai (2026-11-15)
 
-Thêm adapter `kokoro_vi_onnx` phải sửa khoảng 14 file ngoài thư mục adapter:
+Ba registry compile-time đã được gộp về `ProviderAdapterRegistry` trong `providers/registry.rs`. Mỗi adapter production khai báo factory, descriptor, config validator, credential support, cấu hình deployment, local runtime khi cần và quy tắc TTS khi cần trong một registration thuộc `REGISTRATIONS`. `ProviderRegistry` và `LocalRuntimeAdapterRegistry` đã được bỏ; runtime tra cứu factory, config và capability theo registration.
 
-- `config/mod.rs`, `config/defaults.rs`, `config/validation.rs`, `config/providers.rs`
-- `database/providers/config.rs`
-- `providers/registry.rs`, `providers/factory_registry.rs`, `providers/local_runtime.rs`, `providers/loader.rs`
-- `providers/tts/mod.rs`, `providers/tts/voice_catalog.rs`
-- `services/provider/runtime/plan.rs`, `services/provider/runtime/factory/mod.rs`
-- `services/task_flow/agent_settings/provider_catalog/resolved.rs`
+Logic riêng của TTS như binding, voice catalog và diagnostic nằm trong thư mục adapter. `kokoro_vi_onnx` bind voice/language đã cấu hình khi selection hợp lệ. `qualification_tts` cũng nằm dưới `providers/tts/qualification_tts/`, cùng ranh giới sở hữu như các adapter khác.
 
-Nguyên nhân:
+`tests/provider_registry.rs` có guard lấy adapter TTS từ registry đã compile, quét các file Rust trong `src/` và báo `file:dòng` khi chuỗi adapter xuất hiện ngoài thư mục module sở hữu, `providers/registry.rs`, `config/providers.rs`, file `tests*.rs`, thư mục `tests/` hoặc khối `#[cfg(test)]`. Các thư mục sở hữu ánh xạ rõ id đăng ký sang module thực tế, ví dụ `zerotts_onnx` → `providers/tts/zerotts/`; guard không cho phép toàn bộ `providers/tts/`.
 
-- Có hai registry. `ProviderAdapterRegistration` (`providers/registry.rs:10`) giữ descriptor, inspector và asset manager. `ProviderRegistry` (`providers/factory_registry.rs:85`) giữ factory. Cả hai cùng tra theo tên adapter.
-- Logic riêng của từng adapter nằm ngoài adapter dưới dạng rẽ nhánh theo tên:
+Adapter-authoring workflow có ba bước:
 
-| Vị trí | Nội dung |
-|---|---|
-| `services/provider/runtime/factory/mod.rs:454` `tts_binding` | Chuỗi `if adapter == "vieneu"`, `"edge_tts"`, `"vifasttts_onnx"`, `"zerotts_onnx"`; adapter còn lại nhận `readiness()` |
-| `providers/tts/voice_catalog.rs` | 4 khối `match` theo tên adapter (dòng 255, 322, 392, 433) |
-| `workers/tts/diagnostic.rs:72`, `:80` | Nhánh riêng cho `edge_tts` và `zerotts_onnx` |
-| `database/providers/config.rs:31-60` | `match` theo tên adapter để validate config |
-| `providers/factory_registry.rs:964-1000` | `local_model_identity` và `effective_local_config` rẽ nhánh theo tên |
-| `database/security/secrets.rs:60` | `matches!(adapter, "openai" \| "chillaudio_ws")` để biết adapter có credential |
+1. Thêm thư mục adapter và đặt factory, descriptor, config validation, runtime/assets cùng quy tắc riêng của adapter tại đó.
+2. Thêm đúng một registration vào `REGISTRATIONS` trong `providers/registry.rs`.
+3. Thêm một biến thể vào enum typed configuration tương ứng trong `config/providers.rs`.
 
-### Vấn đề
+Adapter vẫn được chọn lúc build/startup theo ADR 0043; không có plugin hay nạp code runtime. Xem [ADR 0147](adr/0147-single-provider-adapter-registration.md) về quyết định và contract registration.
 
-Kiến thức về một adapter bị rải ra. Quên một chỗ không gây lỗi biên dịch: ví dụ `tts_binding` không có nhánh cho `kokoro_vi_onnx`, nên adapter này lặng lẽ nhận selection mặc định. Lỗi kiểu này chỉ lộ khi chạy.
+### Giới hạn
 
-### Thay đổi đề xuất
-
-Mở rộng `ProviderAdapterRegistration` để một bản đăng ký chứa mọi thứ hệ thống cần biết về adapter:
-
-```rust
-pub struct ProviderAdapterRegistration {
-    pub descriptor: &'static ProviderDescriptor,
-    pub bootstrap_inspector: Option<&'static dyn BootstrapCapabilityInspector>,
-    pub assets: Option<&'static dyn ProviderAssetManager>,
-    pub factory: AdapterFactory,                 // enum theo ProviderType
-    pub validate_config: fn(&Value) -> Result<String, ConfigError>,
-    pub supports_credential: bool,
-    pub tts: Option<&'static dyn TtsAdapterTraits>,
-}
-
-pub trait TtsAdapterTraits: Sync {
-    fn binding(&self, config_json: &str) -> Option<TtsSelection>;
-    fn resolve_voice(&self, model: Option<&str>, requested: Option<&str>) -> Option<String>;
-    fn diagnostic_language(&self, voice: &str) -> Option<&'static str>;
-}
-```
-
-Sau đó:
-
-- `ProviderRegistry` trong `factory_registry.rs` thành lớp tra cứu mỏng trên registry chung, rồi bỏ hẳn. Mỗi factory chuyển về thư mục adapter của nó.
-- `tts_binding`, các khối `match` trong `voice_catalog.rs`, hai nhánh trong `workers/tts/diagnostic.rs` và `match` trong `database/providers/config.rs` thay bằng lời gọi qua registration.
-
-Làm theo từng bước, mỗi bước một commit và test qua trước khi sang bước sau: `supports_credential`, rồi `validate_config`, rồi `tts.binding`, rồi voice catalog, cuối cùng là factory.
-
-Phần `config/providers.rs` (enum typed config cho `config.toml`) nằm ngoài phạm vi. Typed Provider Configuration là quyết định của ADR 0043 và ADR 0062, và enum đó cho lỗi biên dịch khi thiếu nhánh.
-
-### Quan hệ với ADR
-
-Không mâu thuẫn ADR 0043: adapter vẫn được chọn lúc biên dịch, không có plugin runtime. Thay đổi chỉ gộp hai registry compile-time thành một. Nên viết một ADR mới ghi nhận việc gộp và tham chiếu ADR 0043.
+- Speaker (`campplus_sherpa`, `qualification_speaker`) vẫn dùng registration và factory riêng; ticket này không đưa Speaker vào `REGISTRATIONS`.
+- Ủy quyền credential qua LLM Gateway vẫn là quy tắc liên adapter ở lớp điều phối và nằm ngoài guard chỉ áp cho tên adapter TTS.
+- Enum typed configuration tiếp tục là biên compile-time riêng. Tích hợp biến thể, giá trị mặc định và validation của nó vẫn cần cập nhật cùng adapter.
 
 ### Kiểm chứng
 
-- `tests/provider_registry.rs`: thêm test duyệt mọi registration loại TTS và khẳng định có `factory`, `validate_config` và `tts`. Test này thay cho việc phải nhớ sửa nhiều file.
-- `tests/admin_api/provider_descriptors.rs`, `tests/provider_materializer/`, `tests/provider_runtime_manager/` phải qua không đổi.
-- Chạy `scripts/agent-test.sh targeted provider vela-server` sau mỗi bước, `full` ở bước cuối.
-
-### Hoàn thành khi
-
-Thêm một adapter TTS mới chỉ cần: thư mục adapter, một dòng trong `REGISTRATIONS`, và một nhánh trong enum typed config. Không còn so sánh tên adapter bằng chuỗi ngoài thư mục adapter, trừ `config/providers.rs`.
+- `scripts/agent-test.sh targeted tts_adapter_names_are_confined_to_adapter_owned_sources vela-server`: PASS, 1 test.
+- `scripts/agent-test.sh targeted tts_adapter_source_allowlist_matches_the_owning_module vela-server`: PASS, 1 test; kiểm tra thư mục `zerotts/` nhận đúng `zerotts_onnx` và từ chối `edge_tts`.
+- Guard cũng PASS khi chạy với feature `qualification-providers`.
+- Phép thử âm tính tạm thêm `if adapter == "edge_tts"` vào `providers/database_loader.rs`; guard thất bại tại `providers/database_loader.rs:561`, sau đó dòng thử được gỡ.
+- `scripts/agent-test.sh full`: PASS (2026-11-15, 908 giây). Sau đó giới hạn owner-directory của guard được siết theo từng adapter và hai test targeted trên đều PASS lại.
 
 ---
 

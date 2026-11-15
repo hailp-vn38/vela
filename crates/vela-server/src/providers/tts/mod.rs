@@ -3,8 +3,8 @@
 mod rules;
 pub use rules::TtsAdapterRules;
 
-use crate::{audio::PcmF32Mono, config::ZeroTtsDeliveryMode};
-use std::{collections::BTreeMap, path::PathBuf, sync::atomic::AtomicBool};
+use crate::audio::PcmF32Mono;
+use std::sync::atomic::AtomicBool;
 use thiserror::Error;
 
 pub(crate) mod chillaudio;
@@ -14,7 +14,7 @@ mod kokoro_common;
 pub mod kokoro_vi;
 pub mod kokoro_vi_lite;
 #[cfg(feature = "qualification-providers")]
-pub mod qualification;
+pub mod qualification_tts;
 pub mod vieneu;
 pub mod vifasttts;
 pub mod voice_catalog;
@@ -237,175 +237,6 @@ impl TtsWorker for UnavailableTts {
     }
     fn reset(&mut self) -> Result<(), TtsError> {
         Ok(())
-    }
-}
-
-pub(crate) struct ConfiguredZeroTts {
-    #[allow(dead_code)]
-    contract: zerotts_onnx::ZeroTtsContract,
-    delivery_mode: ZeroTtsDeliveryMode,
-}
-
-pub(crate) struct ZeroTtsArtifacts<'a> {
-    pub(crate) config: &'a std::path::Path,
-    pub(crate) tokenizer: &'a std::path::Path,
-    pub(crate) voices_index: &'a std::path::Path,
-    pub(crate) voices: BTreeMap<String, PathBuf>,
-    pub(crate) text_encoder: &'a std::path::Path,
-    pub(crate) prefix_step: &'a std::path::Path,
-    pub(crate) local_frame_decode: &'a std::path::Path,
-    pub(crate) codec_decode_full: &'a std::path::Path,
-    pub(crate) codec_decode_step: &'a std::path::Path,
-    pub(crate) codec_shared_data: &'a std::path::Path,
-    pub(crate) codec_metadata: &'a std::path::Path,
-    pub(crate) silence_frame: &'a std::path::Path,
-}
-
-impl ConfiguredZeroTts {
-    pub(crate) fn load(
-        artifacts: ZeroTtsArtifacts<'_>,
-        runtime_library: &std::path::Path,
-        num_threads: i32,
-        delivery_mode: ZeroTtsDeliveryMode,
-    ) -> Result<Self, TtsError> {
-        let contract = zerotts_onnx::ZeroTtsContract::load_engine_with_voices(
-            artifacts.config,
-            artifacts.tokenizer,
-            artifacts.voices_index,
-            artifacts.voices,
-            artifacts.text_encoder,
-            artifacts.prefix_step,
-            artifacts.local_frame_decode,
-            artifacts.codec_decode_full,
-            artifacts.codec_decode_step,
-            artifacts.codec_shared_data,
-            artifacts.codec_metadata,
-            artifacts.silence_frame,
-            runtime_library,
-            num_threads,
-        )?;
-        // Readiness executes on each retained worker, avoiding temporary native engines.
-        Ok(Self {
-            contract,
-            delivery_mode,
-        })
-    }
-}
-
-impl TtsProvider for ConfiguredZeroTts {
-    fn adapter(&self) -> &'static str {
-        "zerotts_onnx"
-    }
-
-    fn segment_prebuffer_limit(&self) -> Option<std::time::Duration> {
-        // The worker caps speech at 256 × 80 ms, plus the 320 ms inter-segment gap.
-        (self.delivery_mode == ZeroTtsDeliveryMode::Stream)
-            .then_some(std::time::Duration::from_secs(21))
-    }
-
-    fn validate_diagnostic(&self, request: &TtsDiagnosticRequest) -> Result<(), TtsError> {
-        let voice = request
-            .voice
-            .as_deref()
-            .ok_or(TtsError::InvalidDiagnosticResponse)?;
-        let language = request
-            .language
-            .as_deref()
-            .ok_or(TtsError::InvalidDiagnosticResponse)?;
-        if language != "vi-VN" {
-            return Err(TtsError::UnsupportedLanguage(language.into()));
-        }
-        self.contract.voice(voice).map(|_| ())
-    }
-
-    fn open_worker(&self) -> Result<Box<dyn TtsWorker>, TtsError> {
-        let delivery = match self.delivery_mode {
-            ZeroTtsDeliveryMode::Stream => ZeroTtsNativeDelivery::Stream(Box::new(
-                zerotts_onnx::ZeroTtsPcmStream::new(&self.contract)?,
-            )),
-            ZeroTtsDeliveryMode::File => ZeroTtsNativeDelivery::File(Box::new(
-                zerotts_onnx::ZeroTtsFullPcm::new(&self.contract)?,
-            )),
-        };
-        Ok(Box::new(ZeroTtsNativeWorker {
-            contract: self.contract.clone(),
-            delivery,
-        }))
-    }
-}
-
-struct ZeroTtsNativeWorker {
-    contract: zerotts_onnx::ZeroTtsContract,
-    delivery: ZeroTtsNativeDelivery,
-}
-
-enum ZeroTtsNativeDelivery {
-    Stream(Box<zerotts_onnx::ZeroTtsPcmStream>),
-    File(Box<zerotts_onnx::ZeroTtsFullPcm>),
-}
-
-impl TtsWorker for ZeroTtsNativeWorker {
-    fn warmup(&mut self) -> Result<(), TtsError> {
-        // Readiness only needs every hot-path graph to have executed once: sessions loaded, ORT
-        // allocator warm, the codec able to emit finite PCM. Decoding a whole utterance per runtime
-        // materialization is a qualification gate, not a startup cost. The readiness voice comes
-        // from the shared registry, so warming never depends on any one provider's binding.
-        let voice = self.contract.readiness_voice()?;
-        let report = match &mut self.delivery {
-            ZeroTtsNativeDelivery::Stream(stream) => stream.warmup(&voice)?,
-            ZeroTtsNativeDelivery::File(full) => full.warmup(&voice)?,
-        };
-        tracing::debug!(
-            autoregressive_frames = report.autoregressive_frames,
-            codec_decodes = report.codec_decodes,
-            pcm_samples = report.pcm_samples,
-            "ZeroTTS bounded warmup completed"
-        );
-        self.reset()
-    }
-
-    fn synthesize(
-        &mut self,
-        request: &TtsSynthesisRequest,
-        cancelled: &std::sync::atomic::AtomicBool,
-        on_pcm: &mut dyn FnMut(PcmF32Mono) -> Result<(), TtsError>,
-    ) -> Result<(), TtsError> {
-        if cancelled.load(std::sync::atomic::Ordering::Acquire) {
-            return Err(TtsError::Failed);
-        }
-        let voice = match &request.selection {
-            TtsSelection::Default => self.contract.readiness_voice()?,
-            TtsSelection::Voice { voice, language } => {
-                if language != "vi-VN" {
-                    return Err(TtsError::UnsupportedLanguage(language.clone()));
-                }
-                self.contract.voice(voice)?
-            }
-        };
-        match &mut self.delivery {
-            ZeroTtsNativeDelivery::Stream(stream) => {
-                stream.synthesize_with_voice(&request.text, 256, &voice, &mut |pcm| {
-                    if cancelled.load(std::sync::atomic::Ordering::Acquire) {
-                        return Err(TtsError::Failed);
-                    }
-                    on_pcm(pcm)
-                })
-            }
-            ZeroTtsNativeDelivery::File(full) => {
-                let pcm = full.synthesize_with_voice(&request.text, 256, cancelled, &voice)?;
-                file_delivery::deliver_via_temporary_wav(pcm, cancelled, on_pcm)
-            }
-        }
-    }
-
-    fn reset(&mut self) -> Result<(), TtsError> {
-        match &mut self.delivery {
-            ZeroTtsNativeDelivery::Stream(stream) => stream.reset(),
-            ZeroTtsNativeDelivery::File(full) => {
-                full.reset();
-                Ok(())
-            }
-        }
     }
 }
 

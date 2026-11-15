@@ -3,7 +3,7 @@ use std::{sync::Arc, time::Instant};
 use vela_server::{
     config::AppConfig,
     database::secrets::EnvSecretResolver,
-    providers::deployment_provider_snapshot,
+    providers::{compiled_provider_adapter_registry, deployment_provider_snapshot},
     services::provider_runtime::{FactoryMaterializer, RuntimeMaterializer},
     workers::WorkerSupervisor,
 };
@@ -52,7 +52,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         AppConfig::parse_and_resolve(positional[0]).map_err(|_| "invalid qualification config")?;
     let snapshot = deployment_provider_snapshot(&config, positional[1], positional[2])
         .map_err(|_| "invalid qualification provider")?;
-    if !client_only && matches!(snapshot.adapter.as_str(), "openai" | "chillaudio_ws") {
+    if !client_only
+        && compiled_provider_adapter_registry()
+            .registration(&snapshot.adapter)
+            .is_some_and(|registration| registration.supports_credential)
+    {
         return Err("native offline providers only".into());
     }
     let supervisor = Arc::new(WorkerSupervisor::start_many(vec![], vec![]));

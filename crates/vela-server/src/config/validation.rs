@@ -151,9 +151,7 @@ impl AppConfig {
             }
         }
         for (id, instance) in &mut self.providers.tts.instances {
-            if let crate::config::TtsInstanceConfig::ChillAudioWs(tts) = instance {
-                apply_provider_env_secret(id, "chillaudio_ws", &mut tts.token);
-            }
+            instance.apply_provider_env_secret(id);
         }
         Ok(())
     }

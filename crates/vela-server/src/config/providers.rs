@@ -231,6 +231,27 @@ impl TtsInstanceConfig {
             Self::QualificationTts(_) => false,
         }
     }
+
+    pub(crate) fn apply_provider_env_secret(&mut self, id: &str) {
+        let adapter = self.adapter();
+        let Self::ChillAudioWs(config) = self else {
+            return;
+        };
+        if let Some(env_name) = crate::database::secrets::provider_secret_env(id, adapter)
+            && let Ok(value) = std::env::var(env_name)
+            && !value.trim().is_empty()
+        {
+            config.token = SecretString::new(value);
+        }
+    }
+
+    pub(crate) fn apply_credential(&mut self, credential: &str) -> bool {
+        let Self::ChillAudioWs(config) = self else {
+            return false;
+        };
+        config.token = SecretString::new(credential);
+        true
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

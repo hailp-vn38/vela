@@ -133,7 +133,7 @@ impl TtsFactory for QualificationTtsFactory {
     ) -> Result<Arc<dyn TtsProvider>, ProviderLoadError> {
         match config {
             TtsInstanceConfig::QualificationTts(_) => Ok(Arc::new(
-                crate::providers::tts::qualification::QualificationTts,
+                crate::providers::tts::qualification_tts::QualificationTts,
             )),
             _ => Err(ProviderLoadError::Configuration(
                 "qualification TTS received another config".into(),

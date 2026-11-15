@@ -1,4 +1,8 @@
-use std::collections::HashSet;
+use std::{
+    collections::HashSet,
+    fs,
+    path::{Path, PathBuf},
+};
 
 use vela_server::{
     config::{AppConfig, RuntimeConfig},
@@ -259,6 +263,168 @@ fn every_registration_factory_matches_its_provider_kind_and_adapter() {
             kind: "TTS",
             adapter
         }) if adapter == "missing_adapter"
+    ));
+}
+
+#[test]
+fn tts_adapter_names_are_confined_to_adapter_owned_sources() {
+    let tts_adapters: HashSet<_> = compiled_provider_adapter_registry()
+        .list(None)
+        .filter(|descriptor| descriptor.provider_type == ProviderType::Tts)
+        .map(|descriptor| descriptor.adapter)
+        .collect();
+    let source_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut sources = Vec::new();
+    collect_rust_sources(&source_root, &mut sources);
+    sources.sort();
+
+    let mut violations = Vec::new();
+    for path in sources {
+        let relative_path = path
+            .strip_prefix(&source_root)
+            .expect("source path must be under the server src directory");
+        let source = fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("failed to read {}: {error}", path.display()));
+        let test_only_lines = test_only_module_lines(&source);
+        for (index, line) in source.lines().enumerate() {
+            if test_only_lines.contains(&(index + 1)) {
+                continue;
+            }
+            for adapter in &tts_adapters {
+                if line.contains(&format!("\"{adapter}\""))
+                    && !is_allowed_tts_source(relative_path, adapter)
+                {
+                    violations.push(format!("{}:{}", relative_path.display(), index + 1));
+                }
+            }
+        }
+    }
+
+    assert!(
+        violations.is_empty(),
+        "TTS adapter names must stay in their adapter module, providers/registry.rs, config/providers.rs, or test-only code; found:\n{}",
+        violations.join("\n")
+    );
+}
+
+fn collect_rust_sources(directory: &Path, sources: &mut Vec<PathBuf>) {
+    let entries = fs::read_dir(directory)
+        .unwrap_or_else(|error| panic!("failed to read {}: {error}", directory.display()));
+    for entry in entries {
+        let entry = entry.expect("directory entry should be readable");
+        let path = entry.path();
+        if path.is_dir() {
+            collect_rust_sources(&path, sources);
+        } else if path.extension().is_some_and(|extension| extension == "rs") {
+            sources.push(path);
+        }
+    }
+}
+
+fn is_allowed_tts_source(relative_path: &Path, adapter: &str) -> bool {
+    let path_text = relative_path.to_string_lossy();
+    if path_text == "providers/registry.rs" || path_text == "config/providers.rs" {
+        return true;
+    }
+
+    let components: Vec<_> = relative_path
+        .components()
+        .filter_map(|component| component.as_os_str().to_str())
+        .collect();
+    if components.iter().any(|component| *component == "tests")
+        || components
+            .last()
+            .is_some_and(|file| *file == "tests.rs" || file.starts_with("tests"))
+    {
+        return true;
+    }
+
+    components.len() >= 4
+        && components[0..2] == ["providers", "tts"]
+        && tts_adapter_owner(adapter) == Some(components[2])
+}
+
+fn tts_adapter_owner(adapter: &str) -> Option<&'static str> {
+    match adapter {
+        "zerotts_onnx" => Some("zerotts"),
+        "chillaudio_ws" => Some("chillaudio"),
+        "edge_tts" => Some("edge_tts"),
+        "vieneu" => Some("vieneu"),
+        "kokoro_vi_onnx" => Some("kokoro_vi"),
+        "kokoro_vi_lite_onnx" => Some("kokoro_vi_lite"),
+        "vifasttts_onnx" => Some("vifasttts"),
+        "qualification_tts" => Some("qualification_tts"),
+        _ => None,
+    }
+}
+
+fn test_only_module_lines(source: &str) -> HashSet<usize> {
+    let lines: Vec<_> = source.lines().collect();
+    let mut test_only_lines = HashSet::new();
+
+    for (index, line) in lines.iter().enumerate() {
+        if !line.contains("#[cfg(test)]") {
+            continue;
+        }
+        test_only_lines.insert(index + 1);
+
+        let module_line = if line.contains("mod ") && line.contains('{') {
+            Some(index)
+        } else {
+            lines.iter().enumerate().skip(index + 1).take(4).find_map(
+                |(module_index, candidate)| {
+                    let candidate = candidate.trim();
+                    (candidate.contains("mod ") && !candidate.starts_with("//"))
+                        .then_some(module_index)
+                },
+            )
+        };
+        let Some(module_line) = module_line else {
+            continue;
+        };
+        let module_end = module_line + 4.min(lines.len() - module_line - 1);
+        if !lines[module_line..=module_end]
+            .iter()
+            .any(|candidate| candidate.contains('{'))
+        {
+            continue;
+        }
+
+        let mut depth = 0isize;
+        let mut opened = false;
+        for (line_index, module_source_line) in lines.iter().enumerate().skip(module_line) {
+            depth += module_source_line.matches('{').count() as isize;
+            depth -= module_source_line.matches('}').count() as isize;
+            opened |= module_source_line.contains('{');
+            if opened {
+                test_only_lines.insert(line_index + 1);
+            }
+            if opened && depth == 0 {
+                break;
+            }
+        }
+    }
+
+    test_only_lines
+}
+
+#[test]
+fn tts_adapter_source_allowlist_matches_the_owning_module() {
+    assert!(is_allowed_tts_source(
+        Path::new("providers/tts/zerotts/factory.rs"),
+        "zerotts_onnx"
+    ));
+    assert!(!is_allowed_tts_source(
+        Path::new("providers/tts/zerotts/factory.rs"),
+        "edge_tts"
+    ));
+    assert!(is_allowed_tts_source(
+        Path::new("providers/registry.rs"),
+        "edge_tts"
+    ));
+    assert!(is_allowed_tts_source(
+        Path::new("services/task_flow/tests_media.rs"),
+        "edge_tts"
     ));
 }
 
