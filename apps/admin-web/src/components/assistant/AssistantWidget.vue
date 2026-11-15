@@ -122,8 +122,10 @@ onMounted(() => {
   document.addEventListener('pointerdown', outside)
   document.addEventListener('visibilitychange', visibility)
   window.addEventListener('keydown', keydown)
+  assistant.startPush()
 })
 onBeforeUnmount(() => {
+  assistant.stopPush()
   assistant.disconnect()
   document.removeEventListener('pointerdown', outside)
   document.removeEventListener('visibilitychange', visibility)

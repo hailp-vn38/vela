@@ -37,6 +37,15 @@ async fn start_with_system_mcp(
     token: &str,
     enabled: bool,
 ) -> (String, tokio::task::JoinHandle<()>) {
+    let (base, task, _) = start_with_database(providers, token, enabled).await;
+    (base, task)
+}
+/// Like [`start_with_system_mcp`], also returning the SQLite URL so a test can seed rows.
+async fn start_with_database(
+    providers: Arc<ProviderSet>,
+    token: &str,
+    enabled: bool,
+) -> (String, tokio::task::JoinHandle<()>, String) {
     let path = std::env::temp_dir().join(format!("assistant-{}.toml", uuid::Uuid::new_v4()));
     let database = std::env::temp_dir().join(format!("assistant-{}.db", uuid::Uuid::new_v4()));
     fs::write(
@@ -77,7 +86,11 @@ jwt_secret="web-assistant-test-jwt-signing-secret-0123456789"
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let task = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
-    (format!("http://{address}"), task)
+    (
+        format!("http://{address}"),
+        task,
+        format!("sqlite://{}", database.display()),
+    )
 }
 
 #[tokio::test]
@@ -574,6 +587,8 @@ impl vela_server::providers::VadProvider for VoiceVad {
 
 #[path = "web_assistant/system_mcp.rs"]
 mod system_mcp;
+#[path = "web_assistant/reminder.rs"]
+mod reminder;
 
 /// A capacity refusal is not a use of the ticket: the same one-time ticket admits the connection
 /// once a slot frees, while every other refusal still burns it.

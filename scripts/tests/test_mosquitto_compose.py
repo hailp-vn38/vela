@@ -98,13 +98,13 @@ class MosquittoConfigTests(unittest.TestCase):
         self.assertEqual(auth["auth_opt_http_params_mode"], "json")
         self.assertEqual(auth["auth_opt_http_response_mode"], "status")
 
-    def test_test_config_has_one_plain_listener(self):
+    def test_test_config_has_a_plain_and_a_websocket_listener(self):
         listeners = [v for k, v in settings(MOSQUITTO / "mosquitto.test.conf") if k == "listener"]
-        self.assertEqual(listeners, ["1883"])
+        self.assertEqual(listeners, ["1883", "9001"])
 
     def test_prod_config_has_a_tls_listener_and_an_internal_one(self):
         prod = settings(MOSQUITTO / "mosquitto.prod.conf")
-        self.assertEqual([v for k, v in prod if k == "listener"], ["8883", "1883"])
+        self.assertEqual([v for k, v in prod if k == "listener"], ["8883", "1883", "9001"])
         keys = [k for k, _ in prod]
         self.assertIn("certfile", keys)
         self.assertIn("keyfile", keys)

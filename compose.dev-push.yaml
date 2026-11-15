@@ -1,0 +1,15 @@
+# Local development broker for the Device Push Channel (ADR 0145), with the server and web app
+# running on the host (cargo run / vite):
+#
+#   docker compose -f compose.yaml -f compose.dev-push.yaml --profile push up -d mosquitto
+#
+# Mosquitto asks the host server for every auth decision (`server` resolves to the host gateway),
+# so the server must listen on a port the container can reach, as 127.0.0.1:8000 does on Docker
+# Desktop. Ports bind to loopback only; the Vite dev server proxies /mqtt-ws to 9001.
+services:
+  mosquitto:
+    extra_hosts:
+      - "server:host-gateway"
+    ports:
+      - "127.0.0.1:1883:1883"
+      - "127.0.0.1:9001:9001"

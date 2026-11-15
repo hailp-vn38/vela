@@ -404,10 +404,13 @@ async fn event_driven_scheduler_delivers_on_wakeup_and_defers_when_busy_without_
     let busy = Arc::new(AtomicBool::new(true));
     let busy_flag = Arc::clone(&busy);
     let (delivered_tx, mut delivered_rx) = mpsc::channel(4);
+    let rejected = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let rejected_count = Arc::clone(&rejected);
     let actor_sim = tokio::spawn(async move {
         while let Some(event) = rx.recv().await {
             if let SessionEvent::DirectSpeech { request, reply } = event {
                 if busy_flag.load(Ordering::SeqCst) {
+                    rejected_count.fetch_add(1, Ordering::SeqCst);
                     let _ = reply.send(Err(DirectSpeechError::SessionBusy));
                 } else {
                     let _ = reply.send(Ok(()));
@@ -450,6 +453,13 @@ async fn event_driven_scheduler_delivers_on_wakeup_and_defers_when_busy_without_
     tokio::time::sleep(std::time::Duration::from_millis(80)).await;
     let list_while_busy = coordinator.list("esp32-sched", None, 1, 10).await.unwrap();
     assert_eq!(list_while_busy["items"][0]["attempts_used"], 0);
+    // Releasing a rejected claim must not wake the scheduler into an immediate retry: a busy
+    // session is retried on the busy interval, not in a spin.
+    assert!(
+        rejected.load(Ordering::SeqCst) <= 2,
+        "scheduler spun against a busy session: {} dispatches in 80 ms",
+        rejected.load(Ordering::SeqCst)
+    );
 
     // Turn finishes -> session returns to idle and notifies scheduler_wakeup
     busy.store(false, Ordering::SeqCst);

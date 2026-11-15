@@ -182,8 +182,13 @@ pub(super) async fn handle_socket(
     };
     // The Device's reminder protocol is the notification service's business; this task only
     // carries its events in and its replies back through the actor's mailbox.
+    // A Web Assistant session takes part only when it opted in: the Floating Chat does so for the
+    // session it opens on a Wake Signal, and plain chat sessions of other tabs stay out of the
+    // registry so they never replace each other.
+    let reminder_session = hello.features.reminders;
+    let registered = physical_connection || reminder_session;
     let (reminder_event_tx, reminder_worker) = match &database {
-        Some(database) if physical_connection && hello.features.reminders => {
+        Some(database) if reminder_session => {
             let (tx, mut rx) = mpsc::channel::<crate::protocol::ReminderEvent>(8);
             let coordinator = crate::services::notifications::ReminderCoordinator::from_database(
                 (**database).clone(),
@@ -229,8 +234,7 @@ pub(super) async fn handle_socket(
         )
         .with_admission_gate(runtimes.admission_gate)
         .with_reminder_turn_wakeup(
-            (physical_connection && hello.features.reminders)
-                .then(|| Arc::clone(active_device_sessions.scheduler_wakeup())),
+            reminder_session.then(|| Arc::clone(active_device_sessions.scheduler_wakeup())),
         )
         .with_reminder_events(reminder_event_tx.clone())
         .with_writer_outcome_probe_opt(writer_probe.clone())
@@ -288,7 +292,7 @@ pub(super) async fn handle_socket(
         .instrument(tracing::Span::current()),
     );
 
-    if physical_connection {
+    if registered {
         active_device_sessions.register(
             device_db_id,
             session_id.clone(),
@@ -424,7 +428,7 @@ pub(super) async fn handle_socket(
             }
         }
     }
-    if physical_connection {
+    if registered {
         active_device_sessions.unregister(device_db_id, &session_id);
     }
     drop(ingress_tx);
@@ -433,8 +437,7 @@ pub(super) async fn handle_socket(
     if let Some(worker) = reminder_worker {
         let _ = worker.await;
     }
-    if physical_connection
-        && hello.features.reminders
+    if reminder_session
         && let Some(database) = &database
     {
         let coordinator = crate::services::notifications::ReminderCoordinator::from_database(

@@ -69,7 +69,7 @@ impl SessionActor {
             );
             return;
         };
-        let mut cancellation_telemetry = CancellationTelemetry {
+        let cancellation_telemetry = CancellationTelemetry {
             cancellation,
             server_key: server_key.clone(),
             telemetry: Arc::clone(client.telemetry()),

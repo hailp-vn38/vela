@@ -91,6 +91,28 @@ Firmware chọn TLS theo cổng (8883 là TLS, cổng khác là kết nối thu�
 - Không đặt `MQTT_PLAIN_BIND=0.0.0.0` trên máy có địa chỉ công khai: cổng 1883 sẽ ra Internet không mã hoá.
 - Hai chế độ có thể chạy song song, nhưng mỗi Device chỉ nhận một `endpoint` từ OTA, nên cả hệ thống hiện dùng một chế độ tại một thời điểm.
 
+## 4b. Floating Chat (web) nhận Wake Signal
+
+Floating Chat là Virtual Device (`kind=web_assistant`) nên có cùng Device Push Channel như firmware ESP32: giữ kết nối MQTT, subscribe topic `signal` của Device, nhận Wake Signal thì mở Voice Session để server phát Reminder.
+
+```
+Browser ──WSS /mqtt-ws──> nginx ──ws──> Mosquitto :9001 ──HTTP──> server /mqtt/auth/*
+Browser ──POST /api/admin/assistant/push-credentials──> server (Admin bearer, Origin tin cậy)
+```
+
+- **Listener WebSocket nội bộ.** Cả hai file broker có `listener 9001` + `protocol websockets`. Cổng này không publish ra host; chỉ nginx trong mạng compose tới được. Xác thực và ACL dùng chung backend HTTP.
+- **nginx** ([docker/nginx.conf](../docker/nginx.conf)) proxy `/mqtt-ws` tới `mosquitto:9001`. Upstream được phân giải theo từng request nên web vẫn khởi động khi không bật profile `push`. Trình duyệt dùng cùng origin và chứng chỉ của trang web, nên không phải mở thêm cổng hay xin thêm chứng chỉ.
+- **Thông tin đăng nhập** lấy từ `POST /api/admin/assistant/push-credentials` (cùng điều kiện với `ws-ticket`: Admin bearer, Origin tin cậy, Virtual Device đã cấu hình và bật). Kết quả giống khối `push` của OTA, nhưng `endpoint` là `/mqtt-ws` và `client_id` riêng cho từng tab (`vela-web-<id>`) để hai tab không đá nhau khỏi broker. Username, mật khẩu và topic là của Virtual Device. Lỗi `409 device_push_disabled` nghĩa là tính năng tắt; web ngừng thử.
+- **Hành vi giống firmware** ([pushChannel.ts](../apps/admin-web/src/lib/assistant/pushChannel.ts)):
+  - nối lại với backoff 2 s đến 60 s;
+  - bỏ qua tín hiệu sai định dạng, thiếu `id`/`at`, hoặc đã hết hạn;
+  - bỏ qua tín hiệu đã xử lý theo cặp (`id`, `at`), lưu trong `localStorage` để các tab dùng chung;
+  - rời broker khi có Voice Session và nối lại khi phiên đóng.
+- **Nhiều tab:** một Web Lock chọn một tab dẫn đầu giữ kết nối MQTT; tab khác ở trạng thái chờ và tiếp quản khi tab dẫn đầu đóng.
+- **Khi nhận Wake Signal:** widget mở ra, tạo Voice Session không bật mic, server phát Reminder bằng Direct Speech. Phiên do tín hiệu mở tự đóng sau khi nói xong và im lặng 3 s, trừ khi người dùng đã gõ hoặc bật mic.
+- **Giới hạn:** trình duyệt chỉ cho phát âm thanh sau một thao tác của người dùng. Nếu loa còn tắt hoặc chưa được mở khoá, Reminder hiện dưới dạng chữ trong widget thay vì phát tiếng. Floating Chat chỉ nhận tín hiệu khi có tab Admin đang mở.
+- **Chế độ LAN không TLS:** không ảnh hưởng, vì trình duyệt đi qua nginx (ws hoặc wss theo origin trang), không dùng cổng 1883/8883.
+
 ## 5. Mô hình xác thực và phân quyền
 
 - **Xác thực:** username là Device ID, password là HMAC hex. Server kiểm bằng so sánh thời gian hằng (`ring::hmac::verify`).

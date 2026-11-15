@@ -31,6 +31,10 @@ export class WebAssistantClient {
   private turnActivity = 0
   private continuousMicrophone = false
   private playbackDraining = false
+  // Opt into reminder delivery for this connection (the session a Wake Signal opened).
+  private reminders = false
+  // The Reminder being spoken; `played` is owed once its audio has drained.
+  private reminder?: { reminder_id: string; attempt_id: string }
   readonly audio: AssistantAudio
   constructor(private readonly callbacks: Callbacks) {
     this.audio = new AssistantAudio(code => {
@@ -52,10 +56,11 @@ export class WebAssistantClient {
     clearTimeout(waiter.timer)
     if (error) waiter.reject(error); else waiter.resolve()
   }
-  connect(): Promise<void> {
+  connect(options: { reminders?: boolean } = {}): Promise<void> {
     if (this.connecting) return this.connecting
     if (this.session && this.socket?.readyState === WebSocket.OPEN) return Promise.resolve()
     this.cleanup()
+    this.reminders = options.reminders ?? false
     const generation = this.generation
     const controller = new AbortController()
     this.request = controller
@@ -91,7 +96,7 @@ export class WebAssistantClient {
       socket.onopen = () => {
         if (generation !== this.generation) return
         this.setState('handshaking')
-        socket.send(JSON.stringify(clientHello))
+        socket.send(JSON.stringify(this.reminders ? { ...clientHello, features: { ...clientHello.features, reminders: true } } : clientHello))
       }
       socket.onmessage = (event: MessageEvent) => {
         if (generation !== this.generation) return
@@ -146,7 +151,7 @@ export class WebAssistantClient {
         this.setState(active && !ended ? 'uncertain' : 'disconnected')
         if (event.code !== 1008 && !ended && this.retries < 3) {
           const delay = 1000 * 2 ** this.retries++
-          this.retry = setTimeout(() => { this.setState('reconnecting'); void this.connect().catch(() => {}) }, delay)
+          this.retry = setTimeout(() => { this.setState('reconnecting'); void this.connect({ reminders: this.reminders }).catch(() => {}) }, delay)
         }
       }
       await handshake
@@ -194,10 +199,43 @@ export class WebAssistantClient {
       }
     } else if (event.type === 'tts') {
       if (this.state === 'aborting') return
-      if (event.state === 'start') { this.playbackDraining = false; this.audio.beginPlayback(); this.setState('speaking') }
+      if (event.state === 'start') {
+        this.playbackDraining = false
+        this.audio.beginPlayback()
+        this.setState('speaking')
+        if (event.source === 'reminder' && event.reminder_id && event.attempt_id) {
+          // With the speaker muted or blocked the Reminder is still delivered: the chat shows its
+          // text. Reporting a failure instead would make the server retry into the same silence.
+          this.reminder = { reminder_id: event.reminder_id, attempt_id: event.attempt_id }
+        }
+      } else if (event.state === 'result') {
+        this.callbacks.event(event)
+        this.directSpeechEnded(event.outcome === 'completed')
+        return
+      }
       // Writer completion starts the final playback drain before releasing the next turn.
     }
     this.callbacks.event(event)
+  }
+  /** Direct Speech has no turn_status: its `result` ends the turn, and a played Reminder is acknowledged only after the speaker drained. */
+  private directSpeechEnded(completed: boolean) {
+    if (this.state !== 'speaking') { this.reminder = undefined; return }
+    const idle = () => this.setState(this.continuousMicrophone ? 'listening' : 'ready')
+    if (!completed) { this.reminder = undefined; this.audio.cancelPlayback(); idle(); return }
+    const generation = this.generation
+    this.playbackDraining = true
+    this.audio.finishPlayback(() => {
+      if (generation !== this.generation || !this.playbackDraining) return
+      this.playbackDraining = false
+      this.reminderEvent('played')
+      idle()
+    })
+  }
+  private reminderEvent(event: 'played') {
+    const reminder = this.reminder
+    this.reminder = undefined
+    if (!reminder) return
+    try { this.send({ type: 'reminder', event, ...reminder }) } catch { /* The server times the attempt out. */ }
   }
   private send(command: Record<string, unknown>) {
     if (!this.socket || this.socket.readyState !== WebSocket.OPEN || !this.session) throw new Error('not_connected')
@@ -312,6 +350,7 @@ export class WebAssistantClient {
   private cleanup(keepPlayback = false) {
     ++this.generation
     this.playbackDraining = false
+    this.reminder = undefined
     this.continuousMicrophone = false
     this.callbacks.microphone?.(false)
     this.request?.abort()

@@ -140,6 +140,46 @@ pub(in crate::app::admin) async fn ticket(
     }
 }
 
+/// Device Push Channel credentials for one browser tab of the Web Assistant Device, so the
+/// Floating Chat can receive Wake Signals like a physical Device does after OTA.
+pub(in crate::app::admin) async fn push_credentials(
+    State(state): State<AppState>,
+    request: Request,
+) -> Response {
+    if !state.admission_gate().is_open() {
+        return error(&request, StatusCode::SERVICE_UNAVAILABLE, "shutting_down");
+    }
+    if trusted_origin(&state, request.headers()).is_none() {
+        return error(&request, StatusCode::FORBIDDEN, "untrusted_origin");
+    }
+    let Some(push) = state.device_push.as_ref() else {
+        return error(&request, StatusCode::CONFLICT, "device_push_disabled");
+    };
+    let db = match database(&state) {
+        Ok(db) => db,
+        Err(_) => {
+            return error(
+                &request,
+                StatusCode::SERVICE_UNAVAILABLE,
+                "database_unavailable",
+            );
+        }
+    };
+    let device = match db.assistant_device().await {
+        Ok(Some(d)) if d.enabled == 1 => d,
+        Ok(Some(_)) => return error(&request, StatusCode::CONFLICT, "assistant_disabled"),
+        Ok(None) => return error(&request, StatusCode::CONFLICT, "assistant_not_configured"),
+        Err(e) => return sql_error(&request, &e),
+    };
+    let tab_id = uuid::Uuid::new_v4().simple().to_string();
+    match push.web_credentials(&device.device_id, &tab_id) {
+        Some(credentials) => {
+            ([(header::CACHE_CONTROL, "no-store")], Json(credentials)).into_response()
+        }
+        None => error(&request, StatusCode::CONFLICT, "assistant_not_configured"),
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ReminderTargetInput {

@@ -14,7 +14,8 @@ export type ToolStatusEvent = {
 export type ServerEvent =
   | { type: 'hello'; session_id: string }
   | { type: 'stt' | 'llm'; session_id: string; text: string }
-  | { type: 'tts'; session_id: string; state: 'start' | 'stop' | 'sentence_start'; text?: string }
+  // `source`/ids mark Direct Speech (a Reminder); `result` is its terminal message with an `outcome`.
+  | { type: 'tts'; session_id: string; state: 'start' | 'stop' | 'sentence_start' | 'result'; text?: string; source?: string; reminder_id?: string; attempt_id?: string; outcome?: string }
   | { type: 'turn_status'; session_id: string; state: TurnState; turn_id?: number; reason?: string }
   | ToolStatusEvent
 
@@ -35,8 +36,10 @@ export function parseServerEvent(raw: string, session?: string): ServerEvent | n
       if (typeof v.text !== 'string') throw new Error('invalid_frame')
       return { type: v.type, session_id: v.session_id, text: v.text }
     case 'tts':
-      if (!['start', 'stop', 'sentence_start'].includes(String(v.state))) throw new Error('invalid_frame')
-      if (v.text !== undefined && typeof v.text !== 'string') throw new Error('invalid_frame')
+      if (!['start', 'stop', 'sentence_start', 'result'].includes(String(v.state))) throw new Error('invalid_frame')
+      for (const key of ['text', 'source', 'reminder_id', 'attempt_id', 'outcome']) {
+        if (v[key] !== undefined && typeof v[key] !== 'string') throw new Error('invalid_frame')
+      }
       return v as ServerEvent
     case 'tool':
       if (!Number.isSafeInteger(v.turn_id) || Number(v.turn_id) < 1

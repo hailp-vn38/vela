@@ -18,9 +18,20 @@ export interface AssistantTicket {
   ticket: string
   expires_in_seconds: number
 }
+/** Device Push Channel login for one browser tab, same shape as the OTA `push` block. */
+export interface AssistantPushCredentials {
+  /** Same-origin path of the web proxy to the broker's WebSocket listener. */
+  endpoint: string
+  client_id: string
+  username: string
+  password: string
+  keepalive: number
+  topic: string
+}
 export const assistantApi = {
   settings: (signal?: AbortSignal) => requestJson<AssistantSettings>('/api/admin/system/assistant-device', {}, { signal }),
   save: (input: { enabled: boolean; agent_key: string; template_key: string | null; memory_mode?: MemoryMode }, revision?: number) =>
     requestJson<AssistantSettings>('/api/admin/system/assistant-device', jsonRequest('PUT', input), { revision }),
   ticket: (signal?: AbortSignal) => requestJson<AssistantTicket>('/api/admin/assistant/ws-ticket', jsonRequest('POST', {}), { signal }),
+  pushCredentials: (signal?: AbortSignal) => requestJson<AssistantPushCredentials>('/api/admin/assistant/push-credentials', jsonRequest('POST', {}), { signal }),
 }

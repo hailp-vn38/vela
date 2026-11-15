@@ -63,6 +63,45 @@ describe('shared Voice WebSocket client', () => {
     expect(states.at(-1)).toBe('ready')
   })
 
+  it('opts into reminders on request and acknowledges a Reminder only after its audio drained', async () => {
+    const connected = client.connect({ reminders: true })
+    await vi.waitFor(() => expect(Socket.sockets).toHaveLength(1))
+    const socket = Socket.sockets[0]!
+    socket.onopen?.()
+    expect(JSON.parse(socket.sent[0]!).features.reminders).toBe(true)
+    socket.event(hello)
+    await connected
+    client.audio.muted = false
+    socket.event({ type: 'tts', state: 'start', source: 'reminder', request_id: 'a1', reminder_id: 'r1', attempt_id: 'a1' })
+    expect(states.at(-1)).toBe('speaking')
+    socket.event({ type: 'tts', state: 'stop', source: 'reminder', reminder_id: 'r1', attempt_id: 'a1' })
+    let drained!: () => void
+    vi.spyOn(client.audio, 'finishPlayback').mockImplementation(done => { drained = done })
+    socket.event({ type: 'tts', state: 'result', source: 'reminder', reminder_id: 'r1', attempt_id: 'a1', outcome: 'completed' })
+    expect(states.at(-1)).toBe('speaking')
+    expect(socket.sent).toHaveLength(1)
+    drained()
+    expect(JSON.parse(socket.sent[1]!)).toEqual({ type: 'reminder', event: 'played', reminder_id: 'r1', attempt_id: 'a1', session_id: 'session-1' })
+    expect(states.at(-1)).toBe('ready')
+    socket.event({ type: 'reminder', event: 'delivery_result', reminder_id: 'r1', attempt_id: 'a1', outcome: 'completed' })
+    expect(errors).toEqual([])
+  })
+  it('acknowledges a Reminder shown with the speaker muted instead of making the server retry', async () => {
+    const socket = await open()
+    expect(JSON.parse(socket.sent[0]!).features.reminders).toBeUndefined()
+    socket.event({ type: 'tts', state: 'start', source: 'reminder', reminder_id: 'r1', attempt_id: 'a1' })
+    expect(socket.sent).toHaveLength(1)
+    socket.event({ type: 'tts', state: 'result', source: 'reminder', reminder_id: 'r1', attempt_id: 'a1', outcome: 'completed' })
+    expect(JSON.parse(socket.sent[1]!)).toMatchObject({ type: 'reminder', event: 'played', reminder_id: 'r1', attempt_id: 'a1' })
+    expect(states.at(-1)).toBe('ready')
+  })
+  it('does not acknowledge a Reminder whose speech was aborted', async () => {
+    const socket = await open()
+    socket.event({ type: 'tts', state: 'start', source: 'reminder', reminder_id: 'r1', attempt_id: 'a1' })
+    socket.event({ type: 'tts', state: 'result', source: 'reminder', reminder_id: 'r1', attempt_id: 'a1', outcome: 'cancelled' })
+    expect(socket.sent).toHaveLength(1)
+    expect(states.at(-1)).toBe('ready')
+  })
   it('can stop local playback after server completion without waiting for an abort acknowledgement', async () => {
     const socket = await open()
     const sending = client.sendText('Xin chào')

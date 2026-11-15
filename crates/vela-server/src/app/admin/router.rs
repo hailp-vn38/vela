@@ -409,6 +409,10 @@ fn system_routes() -> Router<AppState> {
             "/assistant/ws-ticket",
             axum::routing::post(devices::assistant::ticket),
         )
+        .route(
+            "/assistant/push-credentials",
+            axum::routing::post(devices::assistant::push_credentials),
+        )
 }
 
 fn admin_stream_routes(state: AppState) -> Router<AppState> {

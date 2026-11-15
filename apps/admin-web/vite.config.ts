@@ -24,6 +24,11 @@ export default defineConfig(({ mode }) => {
         '/health': proxyTarget,
         '/ready': proxyTarget,
         '/mcp/vision/': proxyTarget,
+        // Device Push Channel: MQTT over WebSocket to the local Mosquitto (compose.dev-push.yaml).
+        '/mqtt-ws': {
+          target: env.VITE_DEV_MQTT_WS_TARGET || 'http://127.0.0.1:9001',
+          ws: true,
+        },
         '/voice': {
           target: proxyTarget,
           ws: true,

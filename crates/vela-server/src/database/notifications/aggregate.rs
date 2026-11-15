@@ -23,7 +23,7 @@ fn filter<'a>(
     input: &'a AgentReminderQuery,
     with_status: bool,
 ) {
-    query.push(" FROM device_reminders r JOIN devices d ON d.id=r.device_row_id JOIN agents a ON a.id=d.agent_id WHERE a.key=").push_bind(key).push(" AND d.kind='physical'");
+    query.push(" FROM device_reminders r JOIN devices d ON d.id=r.device_row_id JOIN agents a ON a.id=d.agent_id WHERE a.key=").push_bind(key).push(" AND d.kind IN ('physical','web_assistant')");
     if let Some(device) = &input.device_id {
         query.push(" AND d.device_id=").push_bind(device);
     }
@@ -64,7 +64,7 @@ impl DeviceNotifications {
             .await?
             .ok_or(NotificationError::NotFound)?;
         if let Some(device) = &input.device_id {
-            sqlx::query_scalar::<_,i64>("SELECT d.id FROM devices d JOIN agents a ON a.id=d.agent_id WHERE a.key=? AND d.device_id=? AND d.kind='physical'").bind(key).bind(device).fetch_optional(&mut *tx).await?.ok_or(NotificationError::NotFound)?;
+            sqlx::query_scalar::<_,i64>("SELECT d.id FROM devices d JOIN agents a ON a.id=d.agent_id WHERE a.key=? AND d.device_id=? AND d.kind IN ('physical','web_assistant')").bind(key).bind(device).fetch_optional(&mut *tx).await?.ok_or(NotificationError::NotFound)?;
         }
         let mut query = QueryBuilder::<Sqlite>::new(
             "SELECT r.id,d.device_id,r.message,r.due_at_ms,r.timezone,r.status,r.row_revision,r.schedule_revision,r.attempts_used,r.created_at_ms,r.updated_at_ms",

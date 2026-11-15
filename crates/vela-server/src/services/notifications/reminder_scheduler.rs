@@ -195,6 +195,15 @@ pub fn start_with_wake(
                 None => sleep_duration,
             };
 
+            if any_transient_rejection {
+                // Releasing the rejected claim wakes this scheduler itself. Waiting on that wakeup
+                // would spin against a session that stays busy, so only the retry interval counts.
+                tokio::select! {
+                    _ = stopping.cancelled() => return,
+                    _ = tokio::time::sleep(sleep_duration) => {}
+                }
+                continue;
+            }
             tokio::select! {
                 _ = stopping.cancelled() => return,
                 _ = &mut notified => {}
