@@ -13,6 +13,7 @@ interface Callbacks {
   level?: (value: number) => void
   microphone?: (enabled: boolean) => void
 }
+const TURN_STALL_MILLISECONDS = 120000
 interface Waiter { resolve: () => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }
 
 export class WebAssistantClient {
@@ -27,6 +28,7 @@ export class WebAssistantClient {
   private retry?: ReturnType<typeof setTimeout>
   private retries = 0
   private turnTimeout?: ReturnType<typeof setTimeout>
+  private turnActivity = 0
   private continuousMicrophone = false
   private playbackDraining = false
   readonly audio: AssistantAudio
@@ -93,6 +95,7 @@ export class WebAssistantClient {
       }
       socket.onmessage = (event: MessageEvent) => {
         if (generation !== this.generation) return
+        this.turnActivity = Date.now()
         try {
           if (event.data instanceof ArrayBuffer) {
             if (!this.session || !['speaking', 'aborting'].includes(this.state)) throw new Error('unexpected_audio')
@@ -122,10 +125,26 @@ export class WebAssistantClient {
       socket.onclose = event => {
         if (generation !== this.generation) return
         const active = !['ready', 'connecting', 'handshaking'].includes(this.state)
-        this.callbacks.error(event.code === 1008 ? 'configuration_changed' : active ? 'delivery_unknown' : 'connection_closed')
+        // 1000 is the server ending the session on request, after its last TTS frame.
+        const ended = event.code === 1000
+        // The server may end a session on request (normal, going-away or status-less close);
+        // only an abnormal drop or a policy close is reported as an error.
+        if (event.code === 1008) this.callbacks.error('configuration_changed')
+        else if (![1000, 1001, 1005].includes(event.code)) this.callbacks.error(active ? 'delivery_unknown' : 'connection_closed')
+        if (ended && this.state === 'speaking') {
+          // The farewell is still buffered locally: let it play out before going offline.
+          this.cleanup(true)
+          const drained = this.generation
+          this.audio.finishPlayback(() => {
+            if (drained !== this.generation) return
+            this.audio.disconnect()
+            this.setState('disconnected')
+          })
+          return
+        }
         this.cleanup()
-        this.setState(active ? 'uncertain' : 'disconnected')
-        if (event.code !== 1008 && this.retries < 3) {
+        this.setState(active && !ended ? 'uncertain' : 'disconnected')
+        if (event.code !== 1008 && !ended && this.retries < 3) {
           const delay = 1000 * 2 ** this.retries++
           this.retry = setTimeout(() => { this.setState('reconnecting'); void this.connect().catch(() => {}) }, delay)
         }
@@ -203,7 +222,19 @@ export class WebAssistantClient {
   private processing() {
     clearTimeout(this.turnTimeout)
     this.setState('processing')
-    this.turnTimeout = setTimeout(() => { this.callbacks.error('delivery_unknown'); this.cleanup(); this.setState('uncertain') }, 120000)
+    this.turnActivity = Date.now()
+    this.watchTurn(TURN_STALL_MILLISECONDS)
+  }
+  // A paced spoken response can outlast any fixed turn deadline, so the turn is
+  // abandoned only after the server has been silent for the whole stall limit.
+  private watchTurn(milliseconds: number) {
+    this.turnTimeout = setTimeout(() => {
+      const remaining = TURN_STALL_MILLISECONDS - (Date.now() - this.turnActivity)
+      if (remaining > 0) { this.watchTurn(remaining); return }
+      this.callbacks.error('delivery_unknown')
+      this.cleanup()
+      this.setState('uncertain')
+    }, milliseconds)
   }
   async sendText(text: string) {
     if (!text.trim() || [...text.trim()].length > 4096) throw new Error('invalid_text')
@@ -258,6 +289,8 @@ export class WebAssistantClient {
     }
   }
   interrupt() {
+    // Stopping a farewell that outlived its closed session just ends local playback.
+    if (!this.session && this.state === 'speaking') { this.disconnect(); return }
     if (!this.session || !['listening', 'processing', 'speaking'].includes(this.state)) return
     if (!this.continuousMicrophone) this.audio.cancelMicrophone()
     this.audio.cancelPlayback()
@@ -276,7 +309,7 @@ export class WebAssistantClient {
     this.cleanup()
     this.setState(active ? 'uncertain' : 'error')
   }
-  private cleanup() {
+  private cleanup(keepPlayback = false) {
     ++this.generation
     this.playbackDraining = false
     this.continuousMicrophone = false
@@ -286,7 +319,7 @@ export class WebAssistantClient {
     clearTimeout(this.retry)
     clearTimeout(this.turnTimeout)
     this.settle(new Error('connection_closed'))
-    this.audio.disconnect()
+    if (keepPlayback) this.audio.cancelMicrophone(); else this.audio.disconnect()
     if (this.socket) {
       this.socket.onopen = this.socket.onmessage = this.socket.onerror = this.socket.onclose = null
       this.socket.close()

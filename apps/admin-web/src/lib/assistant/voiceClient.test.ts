@@ -177,6 +177,62 @@ describe('shared Voice WebSocket client', () => {
     expect(states.at(-1)).toBe('ready')
     expect(errors).toHaveLength(0)
   })
+  it('keeps a long spoken response connected while the server is still delivering it', async () => {
+    const socket = await open()
+    vi.useFakeTimers()
+    try {
+      const sending = client.sendText('kể một câu chuyện dài')
+      socket.event({ type: 'turn_status', state: 'listening_ready' })
+      await sending
+      socket.event({ type: 'tts', state: 'start' })
+      // Paced TTS audio keeps arriving for longer than the stall limit.
+      for (let elapsed = 0; elapsed < 300000; elapsed += 10000) {
+        vi.advanceTimersByTime(10000)
+        socket.onmessage?.({ data: new Uint8Array([24, 0]).buffer })
+      }
+      expect(states.at(-1)).toBe('speaking')
+      expect(socket.readyState).toBe(Socket.OPEN)
+      expect(errors).toHaveLength(0)
+      // A turn that goes silent is still abandoned.
+      vi.advanceTimersByTime(120000)
+      expect(states.at(-1)).toBe('uncertain')
+      expect(errors).toEqual(['delivery_unknown'])
+    } finally { vi.useRealTimers() }
+  })
+  it('reports an abnormal drop but stays quiet when the server ends the session itself', async () => {
+    const socket = await open()
+    socket.onclose?.({ code: 1001 })
+    expect(errors).toHaveLength(0)
+    expect(states.at(-1)).toBe('disconnected')
+    client.disconnect()
+    Socket.sockets = []
+    const dropped = await open()
+    dropped.onclose?.({ code: 1006 })
+    expect(errors).toEqual(['connection_closed'])
+  })
+  it('plays the buffered farewell to the end when the server closes the session on request', async () => {
+    const socket = await open()
+    const sending = client.sendText('tạm biệt')
+    socket.event({ type: 'turn_status', state: 'listening_ready' })
+    await sending
+    socket.event({ type: 'tts', state: 'start' })
+    let drained!: () => void
+    vi.spyOn(client.audio, 'finishPlayback').mockImplementation(done => { drained = done })
+    const stopAudio = vi.spyOn(client.audio, 'disconnect')
+    vi.useFakeTimers()
+    try {
+      socket.onclose?.({ code: 1000 })
+      expect(stopAudio).not.toHaveBeenCalled()
+      expect(states.at(-1)).toBe('speaking')
+      drained()
+      expect(stopAudio).toHaveBeenCalledOnce()
+      expect(states.at(-1)).toBe('disconnected')
+      expect(errors).toHaveLength(0)
+      // A session the server ended on request is not reopened behind the user's back.
+      vi.advanceTimersByTime(10000)
+      expect(Socket.sockets).toHaveLength(1)
+    } finally { vi.useRealTimers() }
+  })
   it('a cancelled Auto microphone permission request cannot abort the next text turn', async () => {
     const socket = await open()
     let rejectCapture!: (error: Error) => void

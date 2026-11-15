@@ -61,22 +61,32 @@ describe('compact Studio Assistant', () => {
     expect(assistant.messages).toHaveLength(0)
   })
 
-  it('shows only the latest user/LLM turn and offers history on demand', async () => {
+  it('shows the heard sentence and the streamed reply without role labels or history', async () => {
     const store = useAssistantStore()
     store.messages.push(
-      { id: 1, role: 'user', text: 'older question', status: 'completed' },
-      { id: 2, role: 'assistant', text: 'older answer', status: 'completed' },
       { id: 3, role: 'user', text: 'current ASR result', status: 'accepted' },
       { id: 4, role: 'assistant', text: 'current LLM answer', status: 'pending' },
     )
     await nextTick()
-    expect(widget.text()).toContain('current ASR result')
-    expect(widget.text()).toContain('current LLM answer')
+    expect(widget.get('.assistant-heard').text()).toBe('current ASR result')
+    expect(widget.get('.assistant-caption-text').text()).toBe('current LLM answer')
+    expect(widget.findAll('.assistant-word')).toHaveLength(3)
+    const stage = widget.get('[role="log"]').text()
+    for (const label of ['History', 'Live conversation', 'You', 'Assistant']) expect(stage).not.toContain(label)
+    expect(widget.text()).not.toContain('History')
+  })
+
+  it('does not show a stale reply under a newly heard sentence', async () => {
+    const store = useAssistantStore()
+    store.messages.push(
+      { id: 2, role: 'assistant', text: 'older answer', status: 'completed' },
+      { id: 3, role: 'user', text: 'next question', status: 'accepted' },
+    )
+    store.state = 'processing'
+    await nextTick()
+    expect(widget.text()).toContain('next question')
     expect(widget.text()).not.toContain('older answer')
-    const history = widget.get('button[aria-pressed="false"]')
-    await history.trigger('click')
-    expect(widget.text()).toContain('older question')
-    expect(widget.text()).toContain('older answer')
+    expect(widget.find('.assistant-waiting').exists()).toBe(true)
   })
 
   it('collapses on outside click without disconnecting or clearing a speaking turn', async () => {

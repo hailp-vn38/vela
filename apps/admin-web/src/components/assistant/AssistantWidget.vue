@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { History, Keyboard, LoaderCircle, Mic, Send, Square, Volume2, VolumeX, X } from '@lucide/vue'
+import { Keyboard, Mic, Send, Square, Volume2, VolumeX, X } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import VelaAssistantMark from '@/components/icons/VelaAssistantMark.vue'
 import { Button } from '@/components/ui/button'
@@ -14,11 +14,13 @@ const auth = useAuthStore()
 const { t } = useI18n()
 const draft = ref('')
 const textMode = ref(false)
-const historyOpen = ref(false)
 const launcher = ref<HTMLElement>()
 const panel = ref<HTMLElement>()
 const input = ref<HTMLTextAreaElement>()
-const transcript = ref<HTMLElement>()
+const userRow = ref<HTMLElement>()
+const userText = ref<HTMLElement>()
+const caption = ref<HTMLElement>()
+const marquee = ref<{ distance: string; duration: string }>()
 const micSupported = AssistantAudio.microphoneSupported()
 const bars = Array.from({ length: 39 }, (_, index) => index)
 const active = computed(() => ['listening', 'processing', 'speaking', 'aborting'].includes(assistant.state))
@@ -31,15 +33,21 @@ const voiceMode = computed(() => {
   if (['processing', 'aborting'].includes(assistant.state)) return 'thinking'
   return 'idle'
 })
-const latestMessages = computed(() => {
+// The stage shows one turn: what was heard, then what is being said back.
+const userMessage = computed(() => [...assistant.messages].reverse().find(message => message.role === 'user'))
+const responseMessage = computed(() => {
   const all = assistant.messages
-  // One ASR/user message and its LLM response form the compact live turn.
-  for (let index = all.length - 1; index >= 0; index--) {
-    if (all[index]?.role === 'user') return all.slice(index)
-  }
-  return all.slice(-1)
+  const last = all.at(-1)
+  return last?.role === 'assistant' ? last : undefined
 })
-const displayedMessages = computed(() => historyOpen.value ? assistant.messages : latestMessages.value)
+const CAPTION_WORDS = 400
+const responseWords = computed(() => {
+  // Keys are absolute word positions, so only newly streamed words animate in.
+  const words = responseMessage.value?.text.match(/\S+\s*/g) ?? []
+  const start = Math.max(0, words.length - CAPTION_WORDS)
+  return words.slice(start).map((text, index) => ({ key: start + index, text }))
+})
+const waiting = computed(() => assistant.state === 'processing' && !responseMessage.value?.text)
 const canReconnect = computed(() => ['unconfigured', 'disabled', 'error', 'uncertain', 'disconnected', 'auth_error'].includes(assistant.state))
 
 function barHeight(index: number) {
@@ -54,7 +62,6 @@ function collapse(focusLauncher = true) {
   // Microphone capture is stopped for privacy whenever the panel is hidden.
   if (assistant.micEnabled) void assistant.stopMicrophone()
   assistant.visible = false
-  historyOpen.value = false
   if (focusLauncher) launcher.value?.focus()
 }
 function closeSession() {
@@ -98,10 +105,18 @@ watch(() => assistant.visible, async open => {
     panel.value?.focus()
   }
 })
-watch(() => [assistant.messages.map(message => message.text).join(''), historyOpen.value, assistant.visible], async () => {
+watch(() => [userMessage.value?.text, assistant.visible], async () => {
+  marquee.value = undefined
   if (!assistant.visible) return
   await nextTick()
-  if (transcript.value) transcript.value.scrollTop = transcript.value.scrollHeight
+  // A heard sentence wider than its row glides right-to-left instead of wrapping.
+  const overflow = (userText.value?.offsetWidth ?? 0) - (userRow.value?.clientWidth ?? 0)
+  if (overflow > 0) marquee.value = { distance: -(overflow + 28) + 'px', duration: Math.max(6, 3 + overflow / 45) + 's' }
+})
+watch(() => [responseMessage.value?.text, assistant.visible], async () => {
+  if (!assistant.visible) return
+  await nextTick()
+  if (caption.value) caption.value.scrollTop = caption.value.scrollHeight
 })
 onMounted(() => {
   document.addEventListener('pointerdown', outside)
@@ -165,30 +180,23 @@ onBeforeUnmount(() => {
             </p>
           </div>
 
-          <div class="mx-3 mb-2 flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border bg-muted/35">
-            <div class="flex h-9 shrink-0 items-center justify-between border-b px-3">
-              <span class="text-xs font-semibold text-muted-foreground">{{ historyOpen ? t('assistant.history') : t('assistant.liveConversation') }}</span>
-              <button type="button" class="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-medium text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-ring"
-                :aria-pressed="historyOpen" @click="historyOpen = !historyOpen">
-                <History class="size-3.5" aria-hidden="true" />
-                {{ historyOpen ? t('assistant.latest') : t('assistant.history') }}
-              </button>
-            </div>
-            <div ref="transcript" class="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3" role="log" aria-live="polite" :aria-label="t('assistant.conversation')">
-              <p v-if="!displayedMessages.length" class="py-6 text-center text-xs text-muted-foreground">{{ t('assistant.emptyVoice') }}</p>
-              <article v-for="message in displayedMessages" :key="message.id" class="flex flex-col gap-1" :class="message.role === 'user' ? 'items-end' : 'items-start'">
-                <span class="px-1 text-[10px] text-muted-foreground">{{ message.role === 'user' ? t('assistant.you') : t('assistant.agentLabel') }}</span>
-                <div class="assistant-message max-w-[95%] rounded-xl px-3 py-2 text-[13px] leading-relaxed" :class="message.role === 'user' ? 'rounded-br-sm bg-primary/12' : 'rounded-bl-sm border bg-card'">
-                  <p class="whitespace-pre-wrap break-words" :class="{ 'line-clamp-4': !historyOpen && message.role === 'assistant', 'line-clamp-2': !historyOpen && message.role === 'user' }">{{ message.text }}</p>
-                  <span v-if="message.role === 'assistant' && assistant.state === 'speaking' && !assistant.muted && message.id === latestMessages.at(-1)?.id" class="mt-2 inline-flex items-center gap-1 text-[10px] text-primary">
-                    <Volume2 class="size-3" aria-hidden="true" />{{ t('assistant.playing') }}
-                  </span>
-                </div>
-              </article>
-              <div v-if="assistant.state === 'processing' && (!latestMessages.length || latestMessages.at(-1)?.role !== 'assistant')" class="flex items-center gap-2 text-xs text-muted-foreground">
-                <LoaderCircle class="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />{{ t('assistant.processingHint') }}
+          <div class="assistant-stage mx-4 mb-2 flex min-h-0 flex-1 flex-col" role="log" aria-live="polite" :aria-label="t('assistant.conversation')">
+            <p v-if="!userMessage && !responseMessage && !waiting" class="m-auto text-center text-xs text-muted-foreground">{{ t('assistant.emptyVoice') }}</p>
+            <template v-else>
+              <div
+                v-if="userMessage" ref="userRow" class="assistant-heard shrink-0" :class="{ 'is-marquee': marquee }"
+                :style="marquee ? { '--assistant-marquee-distance': marquee.distance, '--assistant-marquee-duration': marquee.duration } : undefined"
+              >
+                <span ref="userText" :key="userMessage.id" class="assistant-heard-text">{{ userMessage.text }}</span>
               </div>
-            </div>
+              <div v-if="userMessage" class="assistant-stage-rule shrink-0" aria-hidden="true" />
+              <div ref="caption" class="assistant-caption min-h-0 flex-1 overflow-y-auto">
+                <div v-if="waiting" class="assistant-waiting" aria-hidden="true"><span /><span /><span /></div>
+                <p v-else-if="responseMessage" :key="responseMessage.id" class="assistant-caption-text whitespace-pre-wrap break-words">
+                  <span v-for="word in responseWords" :key="word.key" class="assistant-word">{{ word.text }}</span><span v-if="responseMessage.status === 'pending'" class="assistant-caret" aria-hidden="true" />
+                </p>
+              </div>
+            </template>
           </div>
 
           <footer class="shrink-0 space-y-2 border-t px-3 py-3">
@@ -262,6 +270,25 @@ onBeforeUnmount(() => {
 .assistant-voice.is-thinking .assistant-wave-bar { animation: assistant-thinking 1.6s ease-in-out infinite alternate; transform-origin: center; opacity: .65; }
 .assistant-voice.is-idle .assistant-wave-bar { opacity: .5; }
 .assistant-microphone.is-listening { background: var(--danger); color: white; box-shadow: 0 0 0 5px color-mix(in oklch, var(--danger) 18%, transparent); }
+.assistant-heard { overflow: hidden; height: 26px; line-height: 26px; text-align: center; white-space: nowrap; color: var(--muted-foreground); font-size: 12px; font-style: italic; }
+.assistant-heard-text { display: inline-block; padding-inline: 2px; animation: assistant-heard-in 320ms ease-out both; }
+.assistant-heard.is-marquee { text-align: left; padding-inline: 14px; mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent); }
+.assistant-heard.is-marquee .assistant-heard-text { animation: assistant-marquee var(--assistant-marquee-duration, 8s) linear infinite; }
+.assistant-stage-rule { height: 1px; margin: 6px auto 10px; width: 44%; background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--studio-violet, var(--primary)) 55%, transparent), color-mix(in oklab, var(--studio-cyan, var(--primary)) 55%, transparent), transparent); }
+.assistant-caption { scrollbar-width: none; mask-image: linear-gradient(180deg, transparent, #000 14px, #000 calc(100% - 10px), transparent); padding-block: 10px; }
+.assistant-caption::-webkit-scrollbar { display: none; }
+.assistant-caption-text { font-size: 15px; font-weight: 500; line-height: 1.6; letter-spacing: -.005em; }
+.assistant-word { animation: assistant-word-in 520ms ease-out both; }
+.assistant-caret { display: inline-block; width: 7px; height: 7px; margin-left: 3px; border-radius: 50%; background: linear-gradient(140deg, var(--studio-violet, var(--primary)), var(--studio-cyan, var(--primary))); animation: assistant-caret 1s ease-in-out infinite alternate; }
+.assistant-waiting { display: flex; gap: 6px; padding-top: 8px; }
+.assistant-waiting span { width: 7px; height: 7px; border-radius: 50%; background: linear-gradient(140deg, var(--studio-violet, var(--primary)), var(--studio-cyan, var(--primary))); animation: assistant-waiting 1.1s ease-in-out infinite; }
+.assistant-waiting span:nth-child(2) { animation-delay: .16s; }
+.assistant-waiting span:nth-child(3) { animation-delay: .32s; }
+@keyframes assistant-heard-in { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes assistant-marquee { 0%, 14% { transform: translateX(0); } 86%, 100% { transform: translateX(var(--assistant-marquee-distance, 0)); } }
+@keyframes assistant-word-in { from { opacity: 0; color: var(--studio-cyan, var(--primary)); } 55% { opacity: 1; color: var(--studio-violet, var(--primary)); } to { opacity: 1; } }
+@keyframes assistant-caret { from { opacity: .35; transform: scale(.7); } to { opacity: 1; transform: scale(1); } }
+@keyframes assistant-waiting { 0%, 100% { opacity: .3; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-4px); } }
 @keyframes assistant-speaking { from { transform: scaleY(.36); opacity: .55; } to { transform: scaleY(1); opacity: 1; } }
 @keyframes assistant-thinking { from { transform: scaleY(.65); } to { transform: scaleY(1.2); } }
 @media (max-width: 639px) {
@@ -271,5 +298,7 @@ onBeforeUnmount(() => {
 @media (prefers-reduced-motion: reduce) {
   .assistant-launcher, .assistant-launcher-label, .assistant-panel-enter-active, .assistant-panel-leave-active { transition: none; }
   .assistant-wave-bar { animation: none !important; transition: none !important; }
+  .assistant-heard-text, .assistant-word, .assistant-caret, .assistant-waiting span { animation: none !important; }
+  .assistant-heard.is-marquee { overflow-x: auto; mask-image: none; }
 }
 </style>
