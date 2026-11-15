@@ -359,7 +359,8 @@ fn tts_adapter_owner(adapter: &str) -> Option<&'static str> {
 }
 
 fn test_only_module_lines(source: &str) -> HashSet<usize> {
-    let lines: Vec<_> = source.lines().collect();
+    let code = mask_rust_comments_and_literals(source);
+    let lines: Vec<_> = code.lines().collect();
     let mut test_only_lines = HashSet::new();
 
     for (index, line) in lines.iter().enumerate() {
@@ -408,6 +409,161 @@ fn test_only_module_lines(source: &str) -> HashSet<usize> {
     test_only_lines
 }
 
+fn mask_rust_comments_and_literals(source: &str) -> String {
+    let bytes = source.as_bytes();
+    let mut masked = bytes.to_vec();
+    let mut cursor = 0;
+
+    while cursor < bytes.len() {
+        let end = if bytes[cursor..].starts_with(b"//") {
+            let mut end = cursor + 2;
+            while end < bytes.len() && bytes[end] != b'\n' {
+                end += 1;
+            }
+            Some(end)
+        } else if bytes[cursor..].starts_with(b"/*") {
+            Some(block_comment_end(bytes, cursor))
+        } else if let Some(end) = raw_string_end(bytes, cursor) {
+            Some(end)
+        } else if let Some(end) = quoted_string_end(bytes, cursor) {
+            Some(end)
+        } else if let Some(end) = character_literal_end(bytes, cursor) {
+            Some(end)
+        } else {
+            None
+        };
+
+        if let Some(end) = end {
+            for byte in &mut masked[cursor..end] {
+                if !matches!(*byte, b'\n' | b'\r') {
+                    *byte = b' ';
+                }
+            }
+            cursor = end;
+        } else {
+            cursor += utf8_char_width(bytes[cursor]);
+        }
+    }
+
+    String::from_utf8(masked).expect("masking preserves valid UTF-8")
+}
+
+fn block_comment_end(source: &[u8], start: usize) -> usize {
+    let mut depth = 1usize;
+    let mut cursor = start + 2;
+    while cursor < source.len() && depth > 0 {
+        if source[cursor..].starts_with(b"/*") {
+            depth += 1;
+            cursor += 2;
+        } else if source[cursor..].starts_with(b"*/") {
+            depth -= 1;
+            cursor += 2;
+        } else {
+            cursor += utf8_char_width(source[cursor]);
+        }
+    }
+    cursor
+}
+
+fn raw_string_end(source: &[u8], start: usize) -> Option<usize> {
+    let raw_start = if source.get(start) == Some(&b'r') {
+        start
+    } else if matches!(source.get(start), Some(b'b' | b'c')) && source.get(start + 1) == Some(&b'r')
+    {
+        start + 1
+    } else {
+        return None;
+    };
+
+    let mut quote = raw_start + 1;
+    while source.get(quote) == Some(&b'#') {
+        quote += 1;
+    }
+    if source.get(quote) != Some(&b'"') {
+        return None;
+    }
+    let hashes = quote - raw_start - 1;
+    let mut cursor = quote + 1;
+    while cursor < source.len() {
+        if source[cursor] == b'"'
+            && source
+                .get(cursor + 1..cursor + 1 + hashes)
+                .is_some_and(|suffix| suffix.iter().all(|byte| *byte == b'#'))
+        {
+            return Some(cursor + 1 + hashes);
+        }
+        cursor += utf8_char_width(source[cursor]);
+    }
+    Some(source.len())
+}
+
+fn quoted_string_end(source: &[u8], start: usize) -> Option<usize> {
+    let quote = if source.get(start) == Some(&b'"') {
+        start
+    } else if matches!(source.get(start), Some(b'b' | b'c')) && source.get(start + 1) == Some(&b'"')
+    {
+        start + 1
+    } else {
+        return None;
+    };
+
+    let mut cursor = quote + 1;
+    while cursor < source.len() {
+        match source[cursor] {
+            b'\\' => cursor = (cursor + 2).min(source.len()),
+            b'"' => return Some(cursor + 1),
+            _ => cursor += utf8_char_width(source[cursor]),
+        }
+    }
+    Some(source.len())
+}
+
+fn character_literal_end(source: &[u8], start: usize) -> Option<usize> {
+    let quote = if source.get(start) == Some(&b'\'') {
+        start
+    } else if source.get(start) == Some(&b'b') && source.get(start + 1) == Some(&b'\'') {
+        start + 1
+    } else {
+        return None;
+    };
+
+    let mut cursor = quote + 1;
+    match source.get(cursor).copied()? {
+        b'\\' => cursor = escaped_character_end(source, cursor)?,
+        b'\n' | b'\r' | b'\'' => return None,
+        byte => cursor += utf8_char_width(byte),
+    }
+    (source.get(cursor) == Some(&b'\'')).then_some(cursor + 1)
+}
+
+fn escaped_character_end(source: &[u8], escape: usize) -> Option<usize> {
+    let kind = *source.get(escape + 1)?;
+    match kind {
+        b'n' | b'r' | b't' | b'0' | b'\\' | b'\'' | b'"' => Some(escape + 2),
+        b'x' if source
+            .get(escape + 2..escape + 4)
+            .is_some_and(|digits| digits.iter().all(u8::is_ascii_hexdigit)) =>
+        {
+            Some(escape + 4)
+        }
+        b'u' if source.get(escape + 2) == Some(&b'{') => {
+            let closing = source[escape + 3..].iter().position(|byte| *byte == b'}')? + escape + 3;
+            Some(closing + 1)
+        }
+        _ => None,
+    }
+}
+
+fn utf8_char_width(first_byte: u8) -> usize {
+    match first_byte {
+        0x00..=0x7f => 1,
+        0xc0..=0xdf => 2,
+        0xe0..=0xef => 3,
+        0xf0..=0xf7 => 4,
+        _ => 1,
+    }
+}
+
 #[test]
 fn tts_adapter_source_allowlist_matches_the_owning_module() {
     assert!(is_allowed_tts_source(
@@ -426,6 +582,52 @@ fn tts_adapter_source_allowlist_matches_the_owning_module() {
         Path::new("services/task_flow/tests_media.rs"),
         "edge_tts"
     ));
+}
+
+#[test]
+fn test_only_module_lines_ignore_braces_in_literals_and_comments() {
+    let source = r###"#[cfg(test)]
+mod tests {
+    const OPEN_BRACE: &str = "{";
+    const RAW_BRACE: &str = r#"{"#;
+    const CHAR_BRACE: char = '{';
+    // A line-comment brace must not change the module depth: {
+    /* Nor may nested block-comment braces: { /* } */ { */
+}
+fn production() {
+    let adapter = "edge_tts";
+}
+"###;
+    let production_adapter_line = source
+        .lines()
+        .position(|line| line.contains("let adapter = \"edge_tts\""))
+        .expect("production adapter line should exist")
+        + 1;
+
+    let test_only_lines = test_only_module_lines(source);
+
+    assert!(test_only_lines.contains(&3));
+    assert!(test_only_lines.contains(&4));
+    assert!(test_only_lines.contains(&5));
+    assert!(!test_only_lines.contains(&production_adapter_line));
+}
+
+#[test]
+fn silero_factory_resolves_logical_vad_timing_from_its_config() {
+    let factory = compiled_provider_adapter_registry()
+        .vad_factory("silero_onnx")
+        .expect("Silero VAD factory is registered");
+    let (segmenter, pre_roll_samples) = factory
+        .logical_timing(
+            r#"{"speech_threshold":0.7,"exit_threshold":0.4,"min_speech_ms":250,"end_silence_ms":800,"pre_roll_ms":100}"#,
+        )
+        .expect("Silero owns logical timing for its configured VAD");
+
+    assert_eq!(segmenter.speech_threshold, 0.7);
+    assert_eq!(segmenter.exit_threshold, 0.4);
+    assert_eq!(segmenter.min_speech_samples, 4_000);
+    assert_eq!(segmenter.end_silence_samples, 12_800);
+    assert_eq!(pre_roll_samples, 1_600);
 }
 
 #[test]

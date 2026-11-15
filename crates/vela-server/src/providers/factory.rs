@@ -11,6 +11,13 @@ use crate::{
 
 pub trait VadFactory: Send + Sync {
     fn adapter(&self) -> &'static str;
+    /// Resolves adapter-owned logical segmentation settings from a desired provider snapshot.
+    fn logical_timing(
+        &self,
+        _config_json: &str,
+    ) -> Option<(crate::audio::VadSegmenterConfig, u64)> {
+        None
+    }
     fn model_identity<'a>(
         &self,
         config: &'a VadInstanceConfig,

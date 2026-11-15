@@ -444,14 +444,10 @@ fn tts_binding(snapshot: &DesiredProvider) -> Option<crate::providers::TtsSelect
 }
 
 fn vad_timing(snapshot: &DesiredProvider) -> Option<(crate::audio::VadSegmenterConfig, u64)> {
-    if snapshot.adapter != "silero_onnx" {
-        return None;
-    }
-    let configuration =
-        serde_json::from_str::<crate::config::SileroOnnxConfig>(&snapshot.config_json).ok()?;
-    Some(crate::providers::vad_timing(
-        &crate::config::VadInstanceConfig::SileroOnnx(configuration),
-    ))
+    crate::providers::compiled_provider_adapter_registry()
+        .vad_factory(&snapshot.adapter)
+        .ok()?
+        .logical_timing(&snapshot.config_json)
 }
 
 impl FactoryMaterializer {

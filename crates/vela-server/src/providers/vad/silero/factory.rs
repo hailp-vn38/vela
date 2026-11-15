@@ -17,6 +17,14 @@ impl VadFactory for SileroOnnxFactory {
         "silero_onnx"
     }
 
+    fn logical_timing(&self, config_json: &str) -> Option<(crate::audio::VadSegmenterConfig, u64)> {
+        let configuration =
+            serde_json::from_str::<crate::config::SileroOnnxConfig>(config_json).ok()?;
+        Some(crate::providers::vad_timing(
+            &VadInstanceConfig::SileroOnnx(configuration),
+        ))
+    }
+
     fn model_identity<'a>(
         &self,
         config: &'a VadInstanceConfig,
