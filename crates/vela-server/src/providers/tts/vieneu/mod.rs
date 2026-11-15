@@ -5,6 +5,7 @@ pub mod contract;
 pub mod descriptor;
 mod runtime;
 pub mod text;
+mod voice_catalog;
 
 use std::path::Path;
 

@@ -8,6 +8,7 @@ pub(crate) mod config;
 pub(crate) mod descriptor;
 mod g2p;
 mod runtime;
+mod voice_catalog;
 mod voicepack;
 
 use std::{
