@@ -7,10 +7,9 @@ use crate::{
     providers::llm::ToolDefinition,
     tools::{
         builtin::{
-            BuiltinTool, EXIT_TOOL_NAME, SWITCH_TEMPLATE_TOOL_NAME, exit_tool_definition,
-            is_legacy_reminder_tool_name, is_memory_tool_name, is_reminder_tool_name,
-            is_task_suite_tool_name, is_wiki_tool_name, memory_tool_definitions,
-            reminder_tool_definitions, switch_template_tool_definition, wiki_tool_definitions,
+            BuiltinTool, exit_tool_definition, is_legacy_reminder_tool_name,
+            memory_tool_definitions, reminder_tool_definitions, switch_template_tool_definition,
+            wiki_tool_definitions,
         },
         device_mcp::LlmVisibleTool,
         external_mcp::{ResolvedExternalMcp, ResolvedExternalTool},
@@ -20,12 +19,7 @@ use crate::{
 /// A builtin tool must not be shadowed by, or shadow, a Device MCP tool. Sanitized MCP names can
 /// never contain a dot, so the dotted server action is unambiguous while the exit tool is filtered.
 pub(super) fn is_builtin_tool_name(name: &str) -> bool {
-    name == EXIT_TOOL_NAME
-        || name == SWITCH_TEMPLATE_TOOL_NAME
-        || is_task_suite_tool_name(name)
-        || is_reminder_tool_name(name)
-        || is_memory_tool_name(name)
-        || is_wiki_tool_name(name)
+    BuiltinTool::from_name(name).is_some()
 }
 
 /// Where one ToolCall goes, decided from the name the model used and nothing else.
@@ -38,6 +32,45 @@ pub(in super::super) enum ToolTarget {
     SystemMcp(crate::tools::system_mcp::SessionSystemMcp),
     DeviceMcp(LlmVisibleTool),
     ExternalMcp(ResolvedExternalMcp, ResolvedExternalTool),
+}
+
+impl ToolTarget {
+    /// Selects the result delivery for this admitted target.
+    pub(in super::super) fn delivery(
+        &self,
+        device: &super::super::DeviceMcpState,
+    ) -> McpResultDelivery {
+        match self {
+            Self::Builtin(
+                BuiltinTool::TaskSuite
+                | BuiltinTool::Reminder
+                | BuiltinTool::Memory
+                | BuiltinTool::Wiki,
+            ) => McpResultDelivery::LlmThenTts,
+            Self::Builtin(BuiltinTool::EndConversation | BuiltinTool::SwitchTemplate) => {
+                device.result_delivery
+            }
+            Self::DeviceMcp(tool) => device
+                .tool_delivery
+                .get(&tool.original_name)
+                .copied()
+                .unwrap_or(device.result_delivery),
+            Self::SystemMcp(_) | Self::ExternalMcp(_, _) => McpResultDelivery::LlmThenTts,
+        }
+    }
+
+    /// Whether this family must return to the LLM even when another call requested direct speech.
+    pub(in super::super) fn requires_llm_continuation(&self) -> bool {
+        matches!(
+            self,
+            Self::Builtin(
+                BuiltinTool::TaskSuite
+                    | BuiltinTool::Reminder
+                    | BuiltinTool::Memory
+                    | BuiltinTool::Wiki
+            )
+        )
+    }
 }
 
 impl SessionActor {
@@ -68,37 +101,28 @@ impl SessionActor {
                 &self.switch_catalog.template_keys(),
             ));
         }
+        let device_tools = self.mcp.visible.iter().map(|tool| ToolDefinition {
+            name: tool.llm_name.clone(),
+            description: tool.description.clone(),
+            parameters: tool.input_schema.clone(),
+        });
+        let external_tools = self.external_mcp.servers().iter().flat_map(|server| {
+            server.tools.iter().map(|tool| ToolDefinition {
+                name: tool.llm_name.clone(),
+                description: tool.description.clone(),
+                parameters: tool.input_schema.clone(),
+            })
+        });
+        let system_tools = self
+            .system_mcp
+            .iter()
+            .flat_map(|system| system.tools.iter().cloned());
         tools.extend(
-            self.mcp
-                .visible
-                .iter()
-                .filter(|tool| !is_builtin_tool_name(&tool.llm_name))
-                .map(|tool| ToolDefinition {
-                    name: tool.llm_name.clone(),
-                    description: tool.description.clone(),
-                    parameters: tool.input_schema.clone(),
-                }),
+            device_tools
+                .chain(external_tools)
+                .chain(system_tools)
+                .filter(|tool| !is_builtin_tool_name(&tool.name)),
         );
-        tools.extend(self.external_mcp.servers().iter().flat_map(|server| {
-            server
-                .tools
-                .iter()
-                .filter(|tool| !is_builtin_tool_name(&tool.llm_name))
-                .map(|tool| ToolDefinition {
-                    name: tool.llm_name.clone(),
-                    description: tool.description.clone(),
-                    parameters: tool.input_schema.clone(),
-                })
-        }));
-        if let Some(system) = &self.system_mcp {
-            tools.extend(
-                system
-                    .tools
-                    .iter()
-                    .filter(|tool| !is_builtin_tool_name(&tool.name))
-                    .cloned(),
-            );
-        }
         tools
     }
 
@@ -117,28 +141,15 @@ impl SessionActor {
     }
 
     pub(in super::super) fn resolve_tool(&self, name: &str) -> Option<ToolTarget> {
-        if is_reminder_tool_name(name) || is_legacy_reminder_tool_name(name) {
-            return Some(ToolTarget::Builtin(BuiltinTool::Reminder));
-        }
-        // Resolved even without Memory, so a Device on `off` gets `memory_disabled`, never an MCP
-        // tool that happens to share the name.
-        if is_memory_tool_name(name) {
-            return Some(ToolTarget::Builtin(BuiltinTool::Memory));
-        }
-        if is_wiki_tool_name(name) {
-            return Some(ToolTarget::Builtin(BuiltinTool::Wiki));
-        }
-        if is_task_suite_tool_name(name) {
-            return self
-                .job_submit
-                .as_ref()
-                .map(|_| ToolTarget::Builtin(BuiltinTool::TaskSuite));
-        }
-        if name == EXIT_TOOL_NAME {
-            return Some(ToolTarget::Builtin(BuiltinTool::EndConversation));
-        }
-        if name == SWITCH_TEMPLATE_TOOL_NAME {
-            return Some(ToolTarget::Builtin(BuiltinTool::SwitchTemplate));
+        if let Some(builtin) = BuiltinTool::from_name(name) {
+            if builtin == BuiltinTool::TaskSuite {
+                return self
+                    .job_submit
+                    .as_ref()
+                    .map(|_| ToolTarget::Builtin(builtin));
+            }
+            // Memory still resolves while disabled, allowing the adapter to return `memory_disabled`.
+            return Some(ToolTarget::Builtin(builtin));
         }
         if let Some(tool) = self
             .mcp
@@ -160,32 +171,17 @@ impl SessionActor {
     }
 
     /// Resolves how this round's results are delivered once all calls terminalize.
-    pub(in super::super) fn round_result_delivery(&self, calls: &[ToolCall]) -> McpResultDelivery {
-        calls
+    pub(in super::super) fn round_result_delivery(
+        &self,
+        targets: &[Option<ToolTarget>],
+    ) -> McpResultDelivery {
+        targets
             .iter()
-            .fold(McpResultDelivery::Silent, |selected, call| {
-                if is_task_suite_tool_name(&call.name)
-                    || is_reminder_tool_name(&call.name)
-                    || is_memory_tool_name(&call.name)
-                    || is_wiki_tool_name(&call.name)
-                {
-                    return McpResultDelivery::LlmThenTts;
-                }
-                let delivery = self
-                    .mcp
-                    .visible
-                    .iter()
-                    .find(|tool| tool.llm_name == call.name)
-                    .and_then(|tool| self.mcp.tool_delivery.get(&tool.original_name))
-                    .copied()
+            .fold(McpResultDelivery::Silent, |selected, target| {
+                let delivery = target
+                    .as_ref()
+                    .map(|target| target.delivery(&self.mcp))
                     .unwrap_or(self.mcp.result_delivery);
-                if self.external_mcp.find(&call.name).is_some()
-                    || self.system_mcp.as_ref().is_some_and(|system| {
-                        system.tools.iter().any(|tool| tool.name == call.name)
-                    })
-                {
-                    return McpResultDelivery::LlmThenTts;
-                }
                 match (selected, delivery) {
                     (McpResultDelivery::LlmThenTts, _) | (_, McpResultDelivery::LlmThenTts) => {
                         McpResultDelivery::LlmThenTts

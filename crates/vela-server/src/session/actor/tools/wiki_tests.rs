@@ -251,10 +251,12 @@ async fn invalid_arguments_and_a_disabled_wiki_are_refused() {
 async fn wiki_results_always_go_back_through_the_model() {
     let vault = Vault::open();
     let actor = actor_with(Some(Arc::clone(&vault.wiki)));
-    let delivery = actor.round_result_delivery(&[ToolCall {
+    let call = ToolCall {
         id: "wiki-call".into(),
         name: WIKI_SEARCH_TOOL_NAME.into(),
         arguments: serde_json::json!({"query": "trading"}),
-    }]);
+    };
+    let target = actor.resolve_tool(&call.name);
+    let delivery = actor.round_result_delivery(&[target]);
     assert_eq!(delivery, McpResultDelivery::LlmThenTts);
 }

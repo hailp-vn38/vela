@@ -57,8 +57,10 @@ fn job_builtin_is_advertised_without_mcp_and_forces_llm_receipt_delivery() {
                     .count(),
                 1
             );
+            let call = call();
+            let target = actor.resolve_tool(&call.name);
             assert_eq!(
-                actor.round_result_delivery(&[call()]),
+                actor.round_result_delivery(&[target]),
                 McpResultDelivery::LlmThenTts
             );
             assert!(actor.offers_answer_changing_tools());

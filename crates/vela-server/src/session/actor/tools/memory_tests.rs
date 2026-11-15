@@ -314,15 +314,16 @@ async fn no_memory_tool_falls_through_to_silent_delivery() {
     let actor = actor_with(memory);
     for name in MEMORY_TOOL_NAMES {
         let call = tool_call("call", name, serde_json::json!({}));
+        let target = actor.resolve_tool(&call.name);
         assert_eq!(
-            actor.round_result_delivery(std::slice::from_ref(&call)),
+            actor.round_result_delivery(&[target.clone()]),
             McpResultDelivery::LlmThenTts,
             "{name}"
         );
         assert!(is_builtin_tool_name(name), "{name}");
         assert!(
             matches!(
-                actor.resolve_tool(name),
+                target,
                 Some(ToolTarget::Builtin(
                     crate::tools::builtin::BuiltinTool::Memory
                 ))
