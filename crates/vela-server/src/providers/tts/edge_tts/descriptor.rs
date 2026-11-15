@@ -106,6 +106,10 @@ impl TtsAdapterRules for TtsRules {
             language: configuration.language,
         })
     }
+
+    fn diagnostic_language(&self, voice: &str) -> Option<&'static str> {
+        super::voices::voice_locale(voice)
+    }
 }
 
 pub static REGISTRATION: ProviderAdapterRegistration =

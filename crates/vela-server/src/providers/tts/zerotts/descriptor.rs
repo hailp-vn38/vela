@@ -155,6 +155,10 @@ impl TtsAdapterRules for TtsRules {
             language: language.into(),
         })
     }
+
+    fn validates_effective_selection(&self) -> bool {
+        true
+    }
 }
 
 pub static REGISTRATION: ProviderAdapterRegistration =
