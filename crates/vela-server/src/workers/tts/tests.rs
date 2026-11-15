@@ -354,3 +354,193 @@ async fn tts_default_selection_and_pinned_voice_reach_the_same_worker_interface(
     );
     assert!(runtime.shutdown_acknowledged());
 }
+
+struct DiagnosticSelectionTts {
+    adapter: &'static str,
+    seen: Arc<Mutex<Vec<TtsDiagnosticRequest>>>,
+}
+
+#[test]
+fn adapter_registration_diagnostic_rules_declare_exceptions() {
+    let registry = crate::providers::compiled_provider_adapter_registry();
+
+    assert_eq!(
+        registry
+            .tts("edge_tts")
+            .expect("Edge TTS has diagnostic rules")
+            .diagnostic_language("en-US-AriaNeural"),
+        Some("en-US")
+    );
+    assert!(
+        registry
+            .tts("zerotts_onnx")
+            .expect("ZeroTTS has diagnostic rules")
+            .validates_effective_selection()
+    );
+    assert!(
+        !registry
+            .tts("chillaudio_ws")
+            .expect("ChillAudio has diagnostic rules")
+            .validates_effective_selection()
+    );
+}
+
+impl TtsProvider for DiagnosticSelectionTts {
+    fn adapter(&self) -> &'static str {
+        self.adapter
+    }
+
+    fn open_worker(&self) -> Result<Box<dyn crate::providers::TtsWorker>, TtsError> {
+        Ok(crate::providers::tts::test_support::worker(
+            |_request, _original, _cancelled, _on_pcm| Ok(()),
+        ))
+    }
+
+    fn validate_diagnostic(&self, request: &TtsDiagnosticRequest) -> Result<(), TtsError> {
+        self.seen.lock().unwrap().push(request.clone());
+        Ok(())
+    }
+}
+
+fn diagnostic_selection_runtime(
+    adapter: &'static str,
+    binding: TtsSelection,
+) -> (TtsWorkerRuntime, Arc<Mutex<Vec<TtsDiagnosticRequest>>>) {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let runtime = TtsWorkerRuntime::new_with_binding(
+        Arc::new(DiagnosticSelectionTts {
+            adapter,
+            seen: Arc::clone(&seen),
+        }),
+        WorkerRuntimeConfig::default(),
+        binding,
+    );
+    (runtime, seen)
+}
+
+#[test]
+fn adapter_registration_diagnostic_edge_infers_language_from_voice_when_omitted() {
+    let (runtime, seen) = diagnostic_selection_runtime("edge_tts", TtsSelection::Default);
+    let request = TtsDiagnosticRequest {
+        text: "hello".into(),
+        voice: Some("en-US-AriaNeural".into()),
+        language: None,
+    };
+
+    let effective = runtime
+        .effective_diagnostic_request(request.clone())
+        .unwrap();
+
+    assert_eq!(
+        effective.selection,
+        TtsSelection::Voice {
+            voice: "en-US-AriaNeural".into(),
+            language: "en-US".into(),
+        }
+    );
+    assert_eq!(*seen.lock().unwrap(), vec![request]);
+    assert!(runtime.shutdown_acknowledged());
+}
+
+#[test]
+fn adapter_registration_diagnostic_edge_preserves_explicit_language() {
+    let (runtime, seen) = diagnostic_selection_runtime("edge_tts", TtsSelection::Default);
+    let request = TtsDiagnosticRequest {
+        text: "hello".into(),
+        voice: Some("vi-VN-HoaiMyNeural".into()),
+        language: Some("en-US".into()),
+    };
+
+    let effective = runtime
+        .effective_diagnostic_request(request.clone())
+        .unwrap();
+
+    assert_eq!(
+        effective.selection,
+        TtsSelection::Voice {
+            voice: "vi-VN-HoaiMyNeural".into(),
+            language: "en-US".into(),
+        }
+    );
+    assert_eq!(*seen.lock().unwrap(), vec![request]);
+    assert!(runtime.shutdown_acknowledged());
+}
+
+#[test]
+fn adapter_registration_diagnostic_zerotts_validates_effective_bound_selection() {
+    let binding = TtsSelection::Voice {
+        voice: "maichi".into(),
+        language: "vi-VN".into(),
+    };
+    let (runtime, seen) = diagnostic_selection_runtime("zerotts_onnx", binding.clone());
+    let request = TtsDiagnosticRequest {
+        text: "hello".into(),
+        voice: None,
+        language: None,
+    };
+
+    let effective = runtime.effective_diagnostic_request(request).unwrap();
+
+    assert_eq!(effective.selection, binding);
+    assert_eq!(
+        *seen.lock().unwrap(),
+        vec![TtsDiagnosticRequest {
+            text: "hello".into(),
+            voice: Some("maichi".into()),
+            language: Some("vi-VN".into()),
+        }]
+    );
+    assert!(runtime.shutdown_acknowledged());
+}
+
+#[test]
+fn adapter_registration_diagnostic_other_registered_tts_adapters_validate_raw_request() {
+    let binding = TtsSelection::Voice {
+        voice: "hoai_my".into(),
+        language: "vi-VN".into(),
+    };
+    let (runtime, seen) = diagnostic_selection_runtime("chillaudio_ws", binding.clone());
+    let request = TtsDiagnosticRequest {
+        text: "hello".into(),
+        voice: None,
+        language: None,
+    };
+
+    let effective = runtime
+        .effective_diagnostic_request(request.clone())
+        .unwrap();
+
+    assert_eq!(effective.selection, binding);
+    assert_eq!(*seen.lock().unwrap(), vec![request]);
+    assert!(runtime.shutdown_acknowledged());
+}
+
+#[test]
+fn adapter_registration_diagnostic_without_rules_uses_raw_request_validation() {
+    let (runtime, seen) = diagnostic_selection_runtime(
+        "test_only_unknown_tts",
+        TtsSelection::Voice {
+            voice: "configured".into(),
+            language: "en-US".into(),
+        },
+    );
+    let request = TtsDiagnosticRequest {
+        text: "hello".into(),
+        voice: None,
+        language: None,
+    };
+
+    let effective = runtime
+        .effective_diagnostic_request(request.clone())
+        .unwrap();
+
+    assert_eq!(
+        effective.selection,
+        TtsSelection::Voice {
+            voice: "configured".into(),
+            language: "en-US".into(),
+        }
+    );
+    assert_eq!(*seen.lock().unwrap(), vec![request]);
+    assert!(runtime.shutdown_acknowledged());
+}

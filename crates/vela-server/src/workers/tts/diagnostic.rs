@@ -67,6 +67,8 @@ impl TtsWorkerRuntime {
         &self,
         request: TtsDiagnosticRequest,
     ) -> Result<TtsSynthesisRequest, TtsError> {
+        let rules =
+            crate::providers::compiled_provider_adapter_registry().tts(self.provider.adapter());
         let voice = request
             .voice
             .clone()
@@ -78,28 +80,28 @@ impl TtsWorkerRuntime {
             .unwrap_or("vi-VN");
         let language = match &request.language {
             Some(lang) => lang.clone(),
-            None if self.provider.adapter() == "edge_tts" && request.voice.is_some() => {
-                crate::providers::tts::edge_tts::voices::voice_locale(
-                    voice.as_deref().unwrap_or_default(),
-                )
+            None if request.voice.is_some() => rules
+                .and_then(|rules| rules.diagnostic_language(voice.as_deref().unwrap_or_default()))
                 .unwrap_or(fallback_lang)
-                .to_owned()
-            }
+                .to_owned(),
             None => fallback_lang.to_owned(),
         };
         let selection = match voice {
             Some(voice) => TtsSelection::Voice { voice, language },
             None => TtsSelection::Default,
         };
-        if self.provider.adapter() == "zerotts_onnx" {
-            self.provider.validate_diagnostic(&TtsDiagnosticRequest {
+        let effective_request = if rules.is_some_and(|rules| rules.validates_effective_selection())
+        {
+            Some(TtsDiagnosticRequest {
                 text: request.text.clone(),
                 voice: selection.voice().map(str::to_owned),
                 language: selection.language().map(str::to_owned),
-            })?;
+            })
         } else {
-            self.provider.validate_diagnostic(&request)?;
-        }
+            None
+        };
+        self.provider
+            .validate_diagnostic(effective_request.as_ref().unwrap_or(&request))?;
         Ok(TtsSynthesisRequest {
             text: request.text,
             selection,

@@ -10,4 +10,15 @@ pub trait TtsAdapterRules: Sync {
     fn runtime_capabilities(&self, _config_json: &str) -> Option<Value> {
         None
     }
+
+    /// Language inferred from a voice when a diagnostic request omits it.
+    fn diagnostic_language(&self, _voice: &str) -> Option<&'static str> {
+        None
+    }
+
+    /// Whether diagnostics validate the logical runtime's effective selection instead of the raw
+    /// request. Most adapters validate exactly what the caller supplied.
+    fn validates_effective_selection(&self) -> bool {
+        false
+    }
 }
