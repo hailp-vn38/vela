@@ -5,7 +5,7 @@ use crate::{
     config::{AppConfig, VadInstanceConfig},
     providers::{
         LoadedVad, ProviderCatalog, ProviderLoadError, RuntimeCatalog, TtsSelection,
-        compiled_provider_registry,
+        compiled_provider_adapter_registry,
     },
     workers::{
         AsrWorkerRuntime, LlmRuntime, TtsWorkerRuntime, VadWorkerRuntime, WorkerRuntimeConfig,
@@ -109,7 +109,7 @@ pub(crate) fn load_local(config: &AppConfig) -> Result<LoadedProviders, Provider
     config
         .validate()
         .map_err(|error| ProviderLoadError::Configuration(error.to_string()))?;
-    let registry = compiled_provider_registry();
+    let registry = compiled_provider_adapter_registry();
     let defaults = &config.provider_defaults;
 
     // Each local provider installs the files it is missing before anything is built. Remote

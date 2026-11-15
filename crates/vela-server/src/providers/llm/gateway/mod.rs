@@ -13,5 +13,4 @@ mod tests;
 pub use config::{
     CustomLimits, LlmGatewayConfig, TIMEOUT_PROFILES, TimeoutProfile, resolve, valid_timeout_bounds,
 };
-pub(crate) use provider::LlmGatewayFactory;
 pub use provider::LlmGatewayProvider;

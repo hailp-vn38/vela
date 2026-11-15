@@ -1,8 +1,36 @@
 use crate::providers::{
     capabilities::{CapabilityDiscoveryMode, DiscoverySource, ProviderCapabilities},
     descriptor::{ConfigFieldType, ProviderConfigSchema, ProviderDescriptor, ProviderType, field},
-    registry::ProviderAdapterRegistration,
+    registry::LocalAdapterRegistration,
 };
+
+/// Speaker adapters use a separate registration surface because their lifecycle and factory
+/// contract do not belong to the primary VAD/ASR/LLM/TTS adapter registry.
+#[derive(Clone, Copy)]
+pub struct SpeakerAdapterRegistration {
+    pub descriptor: &'static ProviderDescriptor,
+    pub local: Option<LocalAdapterRegistration>,
+}
+
+impl SpeakerAdapterRegistration {
+    pub const fn local(
+        descriptor: &'static ProviderDescriptor,
+        local: LocalAdapterRegistration,
+    ) -> Self {
+        Self {
+            descriptor,
+            local: Some(local),
+        }
+    }
+
+    pub const fn remote(descriptor: &'static ProviderDescriptor) -> Self {
+        Self {
+            descriptor,
+            local: None,
+        }
+    }
+}
+
 pub static DESCRIPTOR: ProviderDescriptor = ProviderDescriptor {
     adapter: "campplus_sherpa",
     provider_type: ProviderType::Speaker,
@@ -61,12 +89,12 @@ pub static DESCRIPTOR: ProviderDescriptor = ProviderDescriptor {
         languages: DiscoverySource::Unsupported,
     },
 };
-pub static REGISTRATION: ProviderAdapterRegistration =
-    ProviderAdapterRegistration::local(&DESCRIPTOR, None, super::local::LOCAL_REGISTRATION);
+pub static REGISTRATION: SpeakerAdapterRegistration =
+    SpeakerAdapterRegistration::local(&DESCRIPTOR, super::local::LOCAL_REGISTRATION);
 
 /// Deterministic, model-free speaker adapter compiled only into the qualification
 /// build (ADR 0068). It is remote: there are no assets for the runtime manager to
-/// prepare, and it is intentionally absent from the local runtime adapter registry.
+/// prepare, and it is intentionally absent from the primary provider adapter registry.
 #[cfg(feature = "qualification-providers")]
 pub static QUALIFICATION_DESCRIPTOR: ProviderDescriptor = ProviderDescriptor {
     adapter: "qualification_speaker",
@@ -94,8 +122,8 @@ pub static QUALIFICATION_DESCRIPTOR: ProviderDescriptor = ProviderDescriptor {
     },
 };
 #[cfg(feature = "qualification-providers")]
-pub static QUALIFICATION_REGISTRATION: ProviderAdapterRegistration =
-    ProviderAdapterRegistration::remote(&QUALIFICATION_DESCRIPTOR, None);
+pub static QUALIFICATION_REGISTRATION: SpeakerAdapterRegistration =
+    SpeakerAdapterRegistration::remote(&QUALIFICATION_DESCRIPTOR);
 
 #[cfg(test)]
 mod tests {

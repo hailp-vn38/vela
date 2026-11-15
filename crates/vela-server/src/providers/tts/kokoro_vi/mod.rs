@@ -6,6 +6,7 @@
 pub mod assets;
 pub(crate) mod config;
 pub(crate) mod descriptor;
+pub(crate) mod factory;
 mod g2p;
 mod local;
 mod runtime;

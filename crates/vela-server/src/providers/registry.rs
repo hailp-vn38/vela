@@ -6,14 +6,26 @@ use super::{
     LocalRuntimeAdapter,
     assets::ProviderAssetManager,
     descriptor::{ProviderDescriptor, ProviderType},
+    error::ProviderLoadError,
+    factory::{AsrFactory, LlmFactory, TtsFactory, VadFactory},
     inspector::{BootstrapCapabilityInspector, DiscoveredCapabilities, ProviderInspectError},
     tts::TtsAdapterRules,
 };
 
 #[derive(Clone, Copy)]
+pub enum AdapterFactory {
+    Vad(&'static dyn VadFactory),
+    Asr(&'static dyn AsrFactory),
+    Llm(&'static dyn LlmFactory),
+    Tts(&'static dyn TtsFactory),
+}
+
+#[derive(Clone, Copy)]
 pub struct ProviderAdapterRegistration {
     pub descriptor: &'static ProviderDescriptor,
     pub bootstrap_inspector: Option<&'static dyn BootstrapCapabilityInspector>,
+    /// Factory linked into this compile-time registration.
+    pub factory: AdapterFactory,
     /// Whether the adapter accepts a persisted or environment-backed credential.
     pub supports_credential: bool,
     /// Present only for adapters that load model files from this host and plan native state.
@@ -79,17 +91,20 @@ impl ProviderAdapterRegistration {
         descriptor: &'static ProviderDescriptor,
         bootstrap_inspector: Option<&'static dyn BootstrapCapabilityInspector>,
         local: LocalAdapterRegistration,
+        factory: AdapterFactory,
     ) -> Self {
-        Self::remote(descriptor, bootstrap_inspector).with_local(local)
+        Self::remote(descriptor, bootstrap_inspector, factory).with_local(local)
     }
 
     pub const fn remote(
         descriptor: &'static ProviderDescriptor,
         bootstrap_inspector: Option<&'static dyn BootstrapCapabilityInspector>,
+        factory: AdapterFactory,
     ) -> Self {
         Self {
             descriptor,
             bootstrap_inspector,
+            factory,
             supports_credential: false,
             local: None,
             validate_config: reject_config,
@@ -137,6 +152,11 @@ pub struct ProviderAdapterRegistry {
 }
 
 impl ProviderAdapterRegistry {
+    pub fn admin_adapters(&self) -> impl Iterator<Item = (ProviderType, &'static str)> + '_ {
+        self.list(None)
+            .map(|descriptor| (descriptor.provider_type, descriptor.adapter))
+    }
+
     pub fn list(
         &self,
         provider_type: Option<ProviderType>,
@@ -180,6 +200,48 @@ impl ProviderAdapterRegistry {
     /// TTS binding and capability rules declared by an adapter.
     pub fn tts(&self, adapter: &str) -> Option<&'static dyn TtsAdapterRules> {
         self.registration(adapter).and_then(|item| item.tts)
+    }
+
+    pub fn vad_factory(&self, adapter: &str) -> Result<&'static dyn VadFactory, ProviderLoadError> {
+        self.factory(adapter, "VAD", |factory| match factory {
+            AdapterFactory::Vad(factory) => Some(*factory),
+            _ => None,
+        })
+    }
+
+    pub fn asr_factory(&self, adapter: &str) -> Result<&'static dyn AsrFactory, ProviderLoadError> {
+        self.factory(adapter, "ASR", |factory| match factory {
+            AdapterFactory::Asr(factory) => Some(*factory),
+            _ => None,
+        })
+    }
+
+    pub fn llm_factory(&self, adapter: &str) -> Result<&'static dyn LlmFactory, ProviderLoadError> {
+        self.factory(adapter, "LLM", |factory| match factory {
+            AdapterFactory::Llm(factory) => Some(*factory),
+            _ => None,
+        })
+    }
+
+    pub fn tts_factory(&self, adapter: &str) -> Result<&'static dyn TtsFactory, ProviderLoadError> {
+        self.factory(adapter, "TTS", |factory| match factory {
+            AdapterFactory::Tts(factory) => Some(*factory),
+            _ => None,
+        })
+    }
+
+    fn factory<T: ?Sized>(
+        &self,
+        adapter: &str,
+        kind: &'static str,
+        select: impl FnOnce(&AdapterFactory) -> Option<&'static T>,
+    ) -> Result<&'static T, ProviderLoadError> {
+        self.registration(adapter)
+            .and_then(|registration| select(&registration.factory))
+            .ok_or_else(|| ProviderLoadError::UnsupportedAdapter {
+                kind,
+                adapter: adapter.into(),
+            })
     }
 
     pub fn supports(&self, adapter: &str, provider_type: &str) -> bool {

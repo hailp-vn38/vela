@@ -3,14 +3,14 @@ use std::collections::HashSet;
 use vela_server::{
     config::{AppConfig, RuntimeConfig},
     providers::{
-        ProviderType, compiled_provider_adapter_registry, compiled_provider_registry,
+        AdapterFactory, ProviderLoadError, ProviderType, compiled_provider_adapter_registry,
         configured_physical_replicas, local_model_identity,
     },
 };
 
 #[test]
 fn registry_exposes_only_adapters_compiled_into_the_binary() {
-    let registry = compiled_provider_registry();
+    let registry = compiled_provider_adapter_registry();
     assert_eq!(
         registry.vad_factory("silero_onnx").unwrap().adapter(),
         "silero_onnx"
@@ -117,7 +117,7 @@ fn admin_adapter_descriptors_are_bounded_unique_and_cover_the_active_tts_adapter
     assert!(adapters.contains("kokoro_vi_onnx"));
     assert!(adapters.contains("kokoro_vi_lite_onnx"));
     assert!(adapters.contains("vifasttts_onnx"));
-    let factory_adapters: HashSet<_> = compiled_provider_registry()
+    let factory_adapters: HashSet<_> = compiled_provider_adapter_registry()
         .admin_adapters()
         .map(|(_, adapter)| adapter)
         .collect();
@@ -169,15 +169,97 @@ fn admin_adapter_descriptors_are_bounded_unique_and_cover_the_active_tts_adapter
                     .all(|language| languages.iter().any(|item| item.id == *language))
             );
         }
-        let registry = compiled_provider_registry();
+        let registry = compiled_provider_adapter_registry();
         match descriptor.provider_type {
             ProviderType::Vad => assert!(registry.vad_factory(descriptor.adapter).is_ok()),
             ProviderType::Asr => assert!(registry.asr_factory(descriptor.adapter).is_ok()),
             ProviderType::Llm => assert!(registry.llm_factory(descriptor.adapter).is_ok()),
             ProviderType::Tts => assert!(registry.tts_factory(descriptor.adapter).is_ok()),
-            ProviderType::Speaker => assert!(registry.speaker_factory(descriptor.adapter).is_ok()),
+            ProviderType::Speaker => panic!("Speaker adapters stay outside the primary registry"),
         }
     }
+}
+
+#[test]
+fn every_registration_factory_matches_its_provider_kind_and_adapter() {
+    let registry = compiled_provider_adapter_registry();
+    assert!(registry.get("campplus_sherpa").is_none());
+    #[cfg(feature = "qualification-providers")]
+    assert!(registry.get("qualification_speaker").is_none());
+
+    for descriptor in registry.list(None) {
+        let registration = registry
+            .registration(descriptor.adapter)
+            .expect("listed descriptor must have a registration");
+        let registered_adapter = match (descriptor.provider_type, registration.factory) {
+            (ProviderType::Vad, AdapterFactory::Vad(factory)) => {
+                assert_eq!(
+                    registry.vad_factory(descriptor.adapter).unwrap().adapter(),
+                    descriptor.adapter
+                );
+                factory.adapter()
+            }
+            (ProviderType::Asr, AdapterFactory::Asr(factory)) => {
+                assert_eq!(
+                    registry.asr_factory(descriptor.adapter).unwrap().adapter(),
+                    descriptor.adapter
+                );
+                factory.adapter()
+            }
+            (ProviderType::Llm, AdapterFactory::Llm(factory)) => {
+                assert_eq!(
+                    registry.llm_factory(descriptor.adapter).unwrap().adapter(),
+                    descriptor.adapter
+                );
+                factory.adapter()
+            }
+            (ProviderType::Tts, AdapterFactory::Tts(factory)) => {
+                assert_eq!(
+                    registry.tts_factory(descriptor.adapter).unwrap().adapter(),
+                    descriptor.adapter
+                );
+                factory.adapter()
+            }
+            (kind, _) => panic!(
+                "registration factory for {} does not match {kind:?}",
+                descriptor.adapter
+            ),
+        };
+        assert_eq!(
+            registered_adapter, descriptor.adapter,
+            "factory adapter does not match descriptor for {}",
+            descriptor.adapter
+        );
+    }
+
+    assert!(matches!(
+        registry.vad_factory("openai"),
+        Err(ProviderLoadError::UnsupportedAdapter {
+            kind: "VAD",
+            adapter
+        }) if adapter == "openai"
+    ));
+    assert!(matches!(
+        registry.asr_factory("missing_adapter"),
+        Err(ProviderLoadError::UnsupportedAdapter {
+            kind: "ASR",
+            adapter
+        }) if adapter == "missing_adapter"
+    ));
+    assert!(matches!(
+        registry.llm_factory("missing_adapter"),
+        Err(ProviderLoadError::UnsupportedAdapter {
+            kind: "LLM",
+            adapter
+        }) if adapter == "missing_adapter"
+    ));
+    assert!(matches!(
+        registry.tts_factory("missing_adapter"),
+        Err(ProviderLoadError::UnsupportedAdapter {
+            kind: "TTS",
+            adapter
+        }) if adapter == "missing_adapter"
+    ));
 }
 
 #[test]
@@ -581,7 +663,9 @@ fn native_transducers_accept_every_advertised_decoding_method() {
             .values()
             .find(|instance| instance.adapter() == adapter)
             .expect("configured adapter");
-        let factory = compiled_provider_registry().asr_factory(adapter).unwrap();
+        let factory = compiled_provider_adapter_registry()
+            .asr_factory(adapter)
+            .unwrap();
         for method in [
             TransducerDecodingMethod::GreedySearch,
             TransducerDecodingMethod::ModifiedBeamSearch,

@@ -224,7 +224,7 @@ async fn openai_adapter_with_gateway_binding_delegates_to_llm_gateway_provider_a
         tags: Some(vec!["chat".to_owned()]),
     };
     let instance = crate::config::LlmInstanceConfig::Openai(openai_cfg);
-    let factory = crate::providers::compiled_provider_registry()
+    let factory = crate::providers::compiled_provider_adapter_registry()
         .llm_factory("openai")
         .expect("openai factory");
     let provider = factory

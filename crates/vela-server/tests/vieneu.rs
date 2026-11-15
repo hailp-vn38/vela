@@ -6,7 +6,7 @@ use vela_server::{
     database::provider_config,
     providers::{
         TtsDiagnosticRequest, TtsError, TtsSelection, TtsSynthesisRequest,
-        compiled_provider_adapter_registry, compiled_provider_registry,
+        compiled_provider_adapter_registry,
     },
 };
 
@@ -44,7 +44,7 @@ preload = true
     assert_eq!(instance.adapter(), "vieneu");
     assert!(instance.preload());
     assert!(
-        compiled_provider_registry()
+        compiled_provider_adapter_registry()
             .tts_factory(instance.adapter())
             .is_ok()
     );
@@ -65,7 +65,7 @@ preload = true
     assert_eq!(nano_value["model"], "vieneu_v3_nano_fp32");
     assert_eq!(nano_value["voice"], "minh_quan");
     assert_eq!(nano_value["language"], "vi-VN");
-    let factory = compiled_provider_registry()
+    let factory = compiled_provider_adapter_registry()
         .tts_factory(instance.adapter())
         .unwrap();
     assert_eq!(
@@ -176,7 +176,7 @@ fn native_background_pool_runs_successive_jobs() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     std::env::set_current_dir(&root).unwrap();
     let config = AppConfig::parse_and_resolve(root.join("config.toml")).unwrap();
-    let provider = compiled_provider_registry()
+    let provider = compiled_provider_adapter_registry()
         .tts_factory("vieneu")
         .unwrap()
         .build(
@@ -246,7 +246,7 @@ fn retained_native_worker_streams_switches_voice_and_recovers_after_cancellation
     let mut config = AppConfig::parse_and_resolve(root.join("config.toml")).unwrap();
     config.runtime.onnx.library = root.join("runtime/onnxruntime/libonnxruntime.so");
     let instance = TtsInstanceConfig::Vieneu(VieneuNativeConfig::default());
-    let provider = compiled_provider_registry()
+    let provider = compiled_provider_adapter_registry()
         .tts_factory(instance.adapter())
         .unwrap()
         .build(&instance, &config.runtime)
@@ -356,7 +356,7 @@ fn retained_nano_worker_synthesizes_24khz_switches_voice_and_recovers_after_canc
         voice: "minh_quan".into(),
         ..Default::default()
     });
-    let provider = compiled_provider_registry()
+    let provider = compiled_provider_adapter_registry()
         .tts_factory(instance.adapter())
         .unwrap()
         .build(&instance, &config.runtime)

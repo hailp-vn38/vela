@@ -31,8 +31,12 @@ pub static DESCRIPTOR: ProviderDescriptor = ProviderDescriptor {
         languages: DiscoverySource::Unsupported,
     },
 };
-pub static REGISTRATION: ProviderAdapterRegistration =
-    ProviderAdapterRegistration::remote(&DESCRIPTOR, None).with_config_validator(validate_config);
+pub static REGISTRATION: ProviderAdapterRegistration = ProviderAdapterRegistration::remote(
+    &DESCRIPTOR,
+    None,
+    crate::providers::registry::AdapterFactory::Llm(&FACTORY),
+)
+.with_config_validator(validate_config);
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -55,3 +59,31 @@ impl LlmProvider for QualificationLlm {
         Ok("qualification response".into())
     }
 }
+
+use std::sync::Arc;
+
+use crate::{
+    config::LlmInstanceConfig,
+    providers::{ProviderLoadError, factory::LlmFactory},
+};
+
+#[cfg(feature = "qualification-providers")]
+struct QualificationLlmFactory;
+
+impl LlmFactory for QualificationLlmFactory {
+    fn adapter(&self) -> &'static str {
+        "qualification_llm"
+    }
+    fn build(&self, config: &LlmInstanceConfig) -> Result<Arc<dyn LlmProvider>, ProviderLoadError> {
+        match config {
+            LlmInstanceConfig::QualificationLlm(_) => Ok(Arc::new(
+                crate::providers::llm::qualification::QualificationLlm,
+            )),
+            _ => Err(ProviderLoadError::Configuration(
+                "qualification LLM received another config".into(),
+            )),
+        }
+    }
+}
+#[cfg(feature = "qualification-providers")]
+static FACTORY: QualificationLlmFactory = QualificationLlmFactory;

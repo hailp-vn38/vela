@@ -4,6 +4,7 @@ pub mod assets;
 pub mod config;
 pub mod descriptor;
 pub mod dsp;
+pub(crate) mod factory;
 pub mod frontend;
 mod local;
 pub mod runtime;

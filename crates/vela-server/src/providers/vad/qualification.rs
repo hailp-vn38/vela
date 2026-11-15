@@ -31,8 +31,12 @@ pub static DESCRIPTOR: ProviderDescriptor = ProviderDescriptor {
         languages: DiscoverySource::Unsupported,
     },
 };
-pub static REGISTRATION: ProviderAdapterRegistration =
-    ProviderAdapterRegistration::remote(&DESCRIPTOR, None).with_config_validator(validate_config);
+pub static REGISTRATION: ProviderAdapterRegistration = ProviderAdapterRegistration::remote(
+    &DESCRIPTOR,
+    None,
+    crate::providers::registry::AdapterFactory::Vad(&FACTORY),
+)
+.with_config_validator(validate_config);
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -75,3 +79,41 @@ impl VadSession for Session {
         Ok(())
     }
 }
+
+use std::sync::Arc;
+
+use crate::{
+    config::{RuntimeConfig, VadInstanceConfig},
+    providers::{ProviderLoadError, factory::VadFactory},
+};
+
+#[cfg(feature = "qualification-providers")]
+struct QualificationVadFactory;
+
+#[cfg(feature = "qualification-providers")]
+impl VadFactory for QualificationVadFactory {
+    fn adapter(&self) -> &'static str {
+        "qualification_vad"
+    }
+    fn model_identity<'a>(&self, _: &'a VadInstanceConfig) -> Result<&'a str, ProviderLoadError> {
+        Err(ProviderLoadError::Configuration(
+            "qualification VAD has no model".into(),
+        ))
+    }
+    fn build(
+        &self,
+        config: &VadInstanceConfig,
+        _: &RuntimeConfig,
+    ) -> Result<Arc<dyn VadProvider>, ProviderLoadError> {
+        match config {
+            VadInstanceConfig::QualificationVad(_) => Ok(Arc::new(
+                crate::providers::vad::qualification::QualificationVad,
+            )),
+            _ => Err(ProviderLoadError::Configuration(
+                "qualification VAD received another config".into(),
+            )),
+        }
+    }
+}
+#[cfg(feature = "qualification-providers")]
+static FACTORY: QualificationVadFactory = QualificationVadFactory;

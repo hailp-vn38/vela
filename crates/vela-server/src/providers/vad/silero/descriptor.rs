@@ -44,5 +44,6 @@ pub static REGISTRATION: ProviderAdapterRegistration = ProviderAdapterRegistrati
         super::local::MODEL_ID,
         super::local::DEFAULT_THREADS,
     ),
+    crate::providers::registry::AdapterFactory::Vad(&super::factory::FACTORY),
 )
 .with_config_validator(super::validate_config);

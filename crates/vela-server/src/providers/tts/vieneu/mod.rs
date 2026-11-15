@@ -3,6 +3,7 @@ pub mod assets;
 pub mod config;
 pub mod contract;
 pub mod descriptor;
+pub(crate) mod factory;
 mod local;
 mod runtime;
 pub mod text;

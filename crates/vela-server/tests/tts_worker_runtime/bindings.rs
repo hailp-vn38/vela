@@ -6,13 +6,13 @@ fn zerotts_background_pool_runs_successive_jobs() {
     use std::time::Instant;
     use vela_server::{
         config::{AppConfig, TtsInstanceConfig},
-        providers::compiled_provider_registry,
+        providers::compiled_provider_adapter_registry,
     };
 
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     std::env::set_current_dir(&root).unwrap();
     let config = AppConfig::parse_and_resolve(root.join("config.toml")).unwrap();
-    let provider = compiled_provider_registry()
+    let provider = compiled_provider_adapter_registry()
         .tts_factory("zerotts_onnx")
         .unwrap()
         .build(

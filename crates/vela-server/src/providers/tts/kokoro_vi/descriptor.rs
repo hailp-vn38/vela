@@ -176,6 +176,7 @@ pub static REGISTRATION: ProviderAdapterRegistration = ProviderAdapterRegistrati
         super::local::DEFAULT_THREADS,
     )
     .with_extra_executables(super::local::extra_executables),
+    crate::providers::registry::AdapterFactory::Tts(&super::factory::FACTORY),
 )
 .with_config_validator(super::config::validate_config)
 .with_tts(&TTS_RULES);

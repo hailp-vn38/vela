@@ -1,3 +1,4 @@
+pub(crate) mod factory;
 pub(crate) mod gipformer;
 mod offline_session;
 #[cfg(feature = "qualification-providers")]

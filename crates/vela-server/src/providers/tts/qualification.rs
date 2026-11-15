@@ -61,10 +61,13 @@ impl TtsAdapterRules for TtsRules {
     }
 }
 
-pub static REGISTRATION: ProviderAdapterRegistration =
-    ProviderAdapterRegistration::remote(&DESCRIPTOR, None)
-        .with_config_validator(validate_config)
-        .with_tts(&TTS_RULES);
+pub static REGISTRATION: ProviderAdapterRegistration = ProviderAdapterRegistration::remote(
+    &DESCRIPTOR,
+    None,
+    crate::providers::registry::AdapterFactory::Tts(&FACTORY),
+)
+.with_config_validator(validate_config)
+.with_tts(&TTS_RULES);
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -102,3 +105,42 @@ impl TtsWorker for QualificationWorker {
         Ok(())
     }
 }
+
+use std::sync::Arc;
+
+use crate::{
+    config::{RuntimeConfig, TtsInstanceConfig},
+    providers::{ProviderLoadError, factory::TtsFactory},
+};
+
+#[cfg(feature = "qualification-providers")]
+struct QualificationTtsFactory;
+
+impl TtsFactory for QualificationTtsFactory {
+    fn adapter(&self) -> &'static str {
+        "qualification_tts"
+    }
+    fn model_identity<'a>(
+        &self,
+        _: &'a TtsInstanceConfig,
+    ) -> Result<Option<&'a str>, ProviderLoadError> {
+        Ok(None)
+    }
+    fn build(
+        &self,
+        config: &TtsInstanceConfig,
+        _: &RuntimeConfig,
+    ) -> Result<Arc<dyn TtsProvider>, ProviderLoadError> {
+        match config {
+            TtsInstanceConfig::QualificationTts(_) => Ok(Arc::new(
+                crate::providers::tts::qualification::QualificationTts,
+            )),
+            _ => Err(ProviderLoadError::Configuration(
+                "qualification TTS received another config".into(),
+            )),
+        }
+    }
+}
+
+#[cfg(feature = "qualification-providers")]
+static FACTORY: QualificationTtsFactory = QualificationTtsFactory;

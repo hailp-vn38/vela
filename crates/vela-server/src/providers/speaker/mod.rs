@@ -1,6 +1,7 @@
 //! CAM++ extraction only; matching and authorization belong to domain services.
 pub mod assets;
 pub mod descriptor;
+pub(crate) mod factory;
 pub(super) mod local;
 mod validation;
 

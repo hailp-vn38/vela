@@ -20,7 +20,7 @@ use vela_server::{
     },
     providers::{
         AsrError, AsrEvent, AsrProvider, AsrResult, AsrSession, LlmEvent, LlmProvider, ProviderSet,
-        TtsProvider, VadError, VadProvider, VadSession, compiled_provider_registry,
+        TtsProvider, VadError, VadProvider, VadSession, compiled_provider_adapter_registry,
     },
 };
 
@@ -100,7 +100,7 @@ fn real_tts() -> Arc<dyn TtsProvider> {
         vela_server::providers::tts::zerotts::assets::model_dir().display()
     );
     std::env::set_current_dir(&workspace).expect("enter the workspace root");
-    compiled_provider_registry()
+    compiled_provider_adapter_registry()
         .tts_factory("zerotts_onnx")
         .unwrap()
         .build(

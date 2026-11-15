@@ -63,7 +63,7 @@ pub fn configured_physical_replicas(
     instance_config: serde_json::Value,
     runtime: &crate::config::RuntimeConfig,
 ) -> Option<usize> {
-    let effective = crate::providers::factory_registry::effective_local_config(
+    let effective = crate::providers::factory_support::effective_local_config(
         adapter,
         instance_config,
         runtime,

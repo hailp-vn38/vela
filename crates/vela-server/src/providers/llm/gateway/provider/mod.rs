@@ -408,3 +408,5 @@ impl LlmFactory for LlmGatewayFactory {
             })
     }
 }
+
+pub(super) static FACTORY: LlmGatewayFactory = LlmGatewayFactory;

@@ -2,7 +2,7 @@ use serde_json::json;
 
 use crate::config::RuntimeConfig;
 
-use super::effective_local_config;
+use crate::providers::factory_support::effective_local_config;
 
 #[test]
 fn deployment_owned_runtime_settings_are_applied_without_overwriting_vieneu_model() {

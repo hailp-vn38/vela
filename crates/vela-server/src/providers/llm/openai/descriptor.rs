@@ -141,7 +141,10 @@ pub static DESCRIPTOR: ProviderDescriptor = ProviderDescriptor {
         languages: DiscoverySource::Unsupported,
     },
 };
-pub static REGISTRATION: ProviderAdapterRegistration =
-    ProviderAdapterRegistration::remote(&DESCRIPTOR, None)
-        .with_credential()
-        .with_config_validator(super::config::validate_config);
+pub static REGISTRATION: ProviderAdapterRegistration = ProviderAdapterRegistration::remote(
+    &DESCRIPTOR,
+    None,
+    crate::providers::registry::AdapterFactory::Llm(&super::factory::FACTORY),
+)
+.with_credential()
+.with_config_validator(super::config::validate_config);

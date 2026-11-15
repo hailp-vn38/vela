@@ -34,8 +34,12 @@ pub static DESCRIPTOR: ProviderDescriptor = ProviderDescriptor {
         languages: DiscoverySource::Unsupported,
     },
 };
-pub static REGISTRATION: ProviderAdapterRegistration =
-    ProviderAdapterRegistration::remote(&DESCRIPTOR, None).with_config_validator(validate_config);
+pub static REGISTRATION: ProviderAdapterRegistration = ProviderAdapterRegistration::remote(
+    &DESCRIPTOR,
+    None,
+    crate::providers::registry::AdapterFactory::Asr(&FACTORY),
+)
+.with_config_validator(validate_config);
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -77,3 +81,41 @@ impl AsrSession for Session {
         Ok(())
     }
 }
+
+use std::sync::Arc;
+
+use crate::{
+    config::{AsrInstanceConfig, RuntimeConfig},
+    providers::{ProviderLoadError, factory::AsrFactory},
+};
+
+#[cfg(feature = "qualification-providers")]
+struct QualificationAsrFactory;
+#[cfg(feature = "qualification-providers")]
+impl AsrFactory for QualificationAsrFactory {
+    fn adapter(&self) -> &'static str {
+        "qualification_asr"
+    }
+    fn model_identity<'a>(&self, _: &'a AsrInstanceConfig) -> Result<&'a str, ProviderLoadError> {
+        Err(ProviderLoadError::Configuration(
+            "qualification ASR has no model".into(),
+        ))
+    }
+    fn build(
+        &self,
+        config: &AsrInstanceConfig,
+        _: &RuntimeConfig,
+        _: usize,
+    ) -> Result<Arc<dyn AsrProvider>, ProviderLoadError> {
+        match config {
+            AsrInstanceConfig::QualificationAsr(_) => Ok(Arc::new(
+                crate::providers::asr::qualification::QualificationAsr,
+            )),
+            _ => Err(ProviderLoadError::Configuration(
+                "qualification ASR received another config".into(),
+            )),
+        }
+    }
+}
+#[cfg(feature = "qualification-providers")]
+static FACTORY: QualificationAsrFactory = QualificationAsrFactory;

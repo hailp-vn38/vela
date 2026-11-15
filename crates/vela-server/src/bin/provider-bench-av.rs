@@ -11,7 +11,7 @@ use vela_server::{
     },
     config::{AppConfig, BenchmarkTarget},
     providers::{
-        compiled_provider_registry,
+        compiled_provider_adapter_registry,
         llm::{ChatMessage, LlmRequest},
     },
 };
@@ -40,7 +40,7 @@ struct Args {
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let args = parse_args()?;
-    let registry = compiled_provider_registry();
+    let registry = compiled_provider_adapter_registry();
     match args.target.as_str() {
         "asr" => {
             let workload = load_workload(&args.workload)?;
@@ -76,7 +76,7 @@ struct LlmWorkloadMessage {
 
 async fn run_llm(
     args: Args,
-    registry: &vela_server::providers::ProviderRegistry,
+    registry: &vela_server::providers::ProviderAdapterRegistry,
 ) -> anyhow::Result<()> {
     let workload: LlmWorkload = serde_json::from_slice(&fs::read(&args.workload)?)?;
     if workload.schema_version != 1
@@ -163,7 +163,7 @@ fn run_asr(
     args: Args,
     workload: Workload,
     audio: Vec<(String, Vec<f32>)>,
-    registry: &vela_server::providers::ProviderRegistry,
+    registry: &vela_server::providers::ProviderAdapterRegistry,
 ) -> anyhow::Result<()> {
     let config = AppConfig::load_for_benchmark(&args.config, BenchmarkTarget::AsrProvider)?;
     let instance = &config.providers.asr.instances[&config.provider_defaults.asr];
@@ -218,7 +218,7 @@ fn run_vad(
     args: Args,
     workload: Workload,
     audio: Vec<(String, Vec<f32>)>,
-    registry: &vela_server::providers::ProviderRegistry,
+    registry: &vela_server::providers::ProviderAdapterRegistry,
 ) -> anyhow::Result<()> {
     let config = AppConfig::load_for_benchmark(&args.config, BenchmarkTarget::VadProvider)?;
     let instance = &config.providers.vad.instances[&config.provider_defaults.vad];

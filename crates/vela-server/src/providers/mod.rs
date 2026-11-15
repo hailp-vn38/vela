@@ -7,7 +7,8 @@ pub(crate) mod config_catalog;
 mod database_loader;
 mod descriptor;
 mod error;
-mod factory_registry;
+mod factory;
+mod factory_support;
 pub mod inspector;
 mod loader;
 mod local_runtime;
@@ -32,23 +33,22 @@ pub use database_loader::{
 pub use descriptor::{AdapterSummary, ProviderDescriptor, ProviderType};
 pub use inspector::{DiscoveredCapabilities, ProviderInspectError};
 pub use registry::{
-    LocalAdapterRegistration, ProviderAdapterRegistry, compiled_provider_adapter_registry,
+    AdapterFactory, LocalAdapterRegistration, ProviderAdapterRegistry,
+    compiled_provider_adapter_registry,
 };
 
 pub fn admin_provider_adapter_matches_kind(kind: &str, adapter: &str) -> bool {
     compiled_provider_adapter_registry().supports(adapter, kind)
 }
 pub use error::{AsrError, ProviderLoadError, VadError};
+pub use factory::{AsrFactory, LlmFactory, TtsFactory, VadFactory};
 pub use llm::{
     DurableMediaProvider, LlmCapabilityTag, LlmError, LlmEvent, LlmOperation, LlmOutput,
     LlmProvider, MAX_REFERENCE_IMAGES, MediaPart, OperationJournal, OperationState, ReferenceImage,
 };
 pub(crate) use loader::{LoadedProviders, load_local, vad_timing};
 
-pub use factory_registry::{
-    AsrFactory, LlmFactory, ProviderRegistry, TtsFactory, VadFactory, compiled_provider_registry,
-    local_model_identity,
-};
+pub use factory_support::local_model_identity;
 pub use local_runtime::{LocalRuntimeAdapter, configured_physical_replicas};
 pub(crate) use local_runtime::{
     local_asset_manager, local_default_thread_map, local_default_threads, local_runtime_adapter,
@@ -68,4 +68,4 @@ pub use deployment_snapshot::deployment_provider_snapshot;
 
 pub(crate) use database_loader::{ProviderSource, materialize_provider_from_artifacts};
 
-pub(crate) use factory_registry::effective_local_config;
+pub(crate) use factory_support::effective_local_config;

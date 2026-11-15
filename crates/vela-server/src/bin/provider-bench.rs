@@ -3,7 +3,7 @@ use std::{env, fs, io::Write, path::PathBuf, process::ExitCode, time::Instant};
 use vela_server::{
     benchmark::{BenchmarkErrorCategory, TtsBenchmarkMode, TtsBenchmarkResult, run_tts_benchmark},
     config::{AppConfig, BenchmarkTarget},
-    providers::{TtsSelection, compiled_provider_registry},
+    providers::{TtsSelection, compiled_provider_adapter_registry},
 };
 
 #[derive(Clone, Debug)]
@@ -91,7 +91,7 @@ fn run(args: Args) -> Result<TtsBenchmarkResult, BenchmarkErrorCategory> {
     };
     let config = AppConfig::load_for_benchmark(&config_path, target)
         .map_err(|_| BenchmarkErrorCategory::Config)?;
-    let registry = compiled_provider_registry();
+    let registry = compiled_provider_adapter_registry();
     let instance = &config.providers.tts.instances[&config.provider_defaults.tts];
     let binding = match instance {
         vela_server::config::TtsInstanceConfig::ZeroTtsOnnx(configuration) => TtsSelection::Voice {

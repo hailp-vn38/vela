@@ -1,7 +1,7 @@
 use axum::{Json, Router, routing::post};
 use vela_server::{
     config::{LlmInstanceConfig, OpenAiConfig, SecretString},
-    providers::{LlmOperation, LlmOutput, compiled_provider_registry},
+    providers::{LlmOperation, LlmOutput, compiled_provider_adapter_registry},
 };
 
 async fn upstream(Json(payload): Json<serde_json::Value>) -> Json<serde_json::Value> {
@@ -26,7 +26,7 @@ async fn openai_llm_with_vision_tag_sends_multimodal_payload_over_http() {
         .await
         .unwrap();
     });
-    let provider = compiled_provider_registry()
+    let provider = compiled_provider_adapter_registry()
         .llm_factory("openai")
         .unwrap()
         .build(&LlmInstanceConfig::Openai(OpenAiConfig {

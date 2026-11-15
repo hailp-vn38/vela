@@ -14,8 +14,8 @@ use crate::{
         secrets::{SecretRef, SecretResolver},
     },
     providers::{
-        LoadedVad, ProviderCatalog, RuntimeCatalog, TtsSelection, compiled_provider_registry,
-        loader::LoadedProviders, loader::vad_timing,
+        LoadedVad, ProviderCatalog, RuntimeCatalog, TtsSelection,
+        compiled_provider_adapter_registry, loader::LoadedProviders, loader::vad_timing,
     },
     workers::{
         AsrWorkerRuntime, LlmRuntime, ProviderRuntimeAdmission, TtsWorkerRuntime, VadWorkerRuntime,
@@ -307,7 +307,7 @@ fn materialize_one_from_source(
     physical: Option<usize>,
     source: ProviderSource,
 ) -> Result<(), DatabaseRuntimeFailure> {
-    let mut value = super::factory_registry::effective_local_config(
+    let mut value = super::factory_support::effective_local_config(
         &row.adapter,
         desired_value(row, source)?,
         &config.runtime,
@@ -333,7 +333,7 @@ fn materialize_one_from_source(
                 .map_err(|_| DatabaseRuntimeFailure::Secret)?,
         ),
     };
-    let registry = compiled_provider_registry();
+    let registry = compiled_provider_adapter_registry();
     match row.kind.as_str() {
         "speaker" => {
             reject_secret(row, secret.as_ref())?;
@@ -343,8 +343,7 @@ fn materialize_one_from_source(
             if !speaker_config.valid() {
                 return Err(DatabaseRuntimeFailure::Configuration);
             }
-            let provider = registry
-                .speaker_factory(&row.adapter)
+            let provider = super::speaker::factory::factory(&row.adapter)
                 .and_then(|factory| factory.build(&config.runtime))
                 .map_err(|_| DatabaseRuntimeFailure::Runtime)?;
             let runtime = super::speaker::SpeakerRuntime::new(

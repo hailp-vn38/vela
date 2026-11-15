@@ -3,7 +3,7 @@ use vela_server::{
     config::{KokoroViLiteOnnxConfig, TtsInstanceConfig},
     database::provider_config,
     providers::{
-        compiled_provider_adapter_registry, compiled_provider_registry,
+        compiled_provider_adapter_registry,
         tts::{
             TtsDiagnosticRequest, TtsError, TtsProvider, TtsSelection, TtsSynthesisRequest,
             kokoro_vi_lite::{
@@ -29,7 +29,7 @@ preload = true
     assert_eq!(instance.adapter(), "kokoro_vi_lite_onnx");
     assert!(instance.preload());
     assert!(
-        compiled_provider_registry()
+        compiled_provider_adapter_registry()
             .tts_factory(instance.adapter())
             .is_ok()
     );

@@ -658,7 +658,7 @@ fn validate_workers(config: &AppConfig) -> Result<(), ConfigError> {
 
 fn validate_providers(config: &AppConfig) -> Result<(), ConfigError> {
     use crate::config::{LlmInstanceConfig, TtsInstanceConfig};
-    let registry = crate::providers::compiled_provider_registry();
+    let registry = crate::providers::compiled_provider_adapter_registry();
     for (id, instance) in &config.providers.vad.instances {
         validate_instance_id(id)?;
         registry.vad_factory(instance.adapter()).map_err(|_| {

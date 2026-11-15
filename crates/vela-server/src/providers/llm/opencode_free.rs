@@ -359,8 +359,41 @@ pub static DESCRIPTOR: ProviderDescriptor = ProviderDescriptor {
     },
 };
 
-pub static REGISTRATION: ProviderAdapterRegistration =
-    ProviderAdapterRegistration::remote(&DESCRIPTOR, None).with_config_validator(validate_config);
+pub static REGISTRATION: ProviderAdapterRegistration = ProviderAdapterRegistration::remote(
+    &DESCRIPTOR,
+    None,
+    crate::providers::registry::AdapterFactory::Llm(&FACTORY),
+)
+.with_config_validator(validate_config);
 
 #[cfg(test)]
 mod tests;
+
+use crate::{
+    config::LlmInstanceConfig,
+    providers::{ProviderLoadError, factory::LlmFactory},
+};
+use std::sync::Arc;
+
+struct OpenCodeFreeFactory;
+
+impl LlmFactory for OpenCodeFreeFactory {
+    fn adapter(&self) -> &'static str {
+        "opencode_free"
+    }
+
+    fn build(&self, config: &LlmInstanceConfig) -> Result<Arc<dyn LlmProvider>, ProviderLoadError> {
+        let LlmInstanceConfig::OpenCodeFree(options) = config else {
+            return Err(ProviderLoadError::Configuration(
+                "OpenCode Free factory received another adapter config".into(),
+            ));
+        };
+        OpenCodeFreeProvider::build(options)
+            .map(|provider| Arc::new(provider) as Arc<dyn LlmProvider>)
+            .map_err(|_| {
+                ProviderLoadError::Configuration("invalid OpenCode Free model or timeout".into())
+            })
+    }
+}
+
+static FACTORY: OpenCodeFreeFactory = OpenCodeFreeFactory;
