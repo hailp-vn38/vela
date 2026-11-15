@@ -178,6 +178,83 @@ fn admin_adapter_descriptors_are_bounded_unique_and_cover_the_active_tts_adapter
 }
 
 #[test]
+fn registered_adapters_expose_credentials_only_for_authenticated_remote_providers() {
+    let registry = compiled_provider_adapter_registry();
+    let descriptors: Vec<_> = registry.list(None).collect();
+    let expected_credential_adapters = HashSet::from(["openai", "chillaudio_ws"]);
+
+    for descriptor in descriptors {
+        let expected = expected_credential_adapters.contains(descriptor.adapter);
+        let resolved = vela_server::services::task_flow::agent_settings::ResolvedLlmProvider {
+            provider_ref: format!("registered:{}", descriptor.adapter),
+            name: descriptor.display_name.to_owned(),
+            source: "test",
+            adapter: descriptor.adapter.to_owned(),
+            model: String::new(),
+            base_url: String::new(),
+            api_key: None,
+            gateway_binding: None,
+            timeout_ms: 1_000,
+            timeout_profile: None,
+            first_byte_ms: None,
+            idle_ms: None,
+            max_total_ms: None,
+            max_tokens: 1,
+            context_limit_tokens: 1,
+            reasoning_effort: None,
+            temperature_percent: None,
+            tags: Vec::new(),
+            muse_options: None,
+        };
+        assert_eq!(
+            registry
+                .registration(descriptor.adapter)
+                .expect("listed adapter must have a registration")
+                .supports_credential,
+            expected,
+            "unexpected registration credential support for {}",
+            descriptor.adapter
+        );
+        assert_eq!(
+            resolved.is_tts_adapter(),
+            descriptor.provider_type == ProviderType::Tts,
+            "unexpected TTS classification for {}",
+            descriptor.adapter
+        );
+        assert_eq!(
+            resolved.is_asr_adapter(),
+            descriptor.provider_type == ProviderType::Asr,
+            "unexpected ASR classification for {}",
+            descriptor.adapter
+        );
+        if matches!(
+            descriptor.provider_type,
+            ProviderType::Tts | ProviderType::Asr
+        ) {
+            assert_eq!(
+                resolved.requires_api_key(),
+                descriptor.provider_type == ProviderType::Tts && expected,
+                "unexpected API key requirement for {}",
+                descriptor.adapter
+            );
+        }
+        assert_eq!(
+            vela_server::database::secrets::adapter_supports_credential(descriptor.adapter),
+            expected,
+            "unexpected credential support for {}",
+            descriptor.adapter
+        );
+        assert_eq!(
+            vela_server::database::secrets::provider_secret_env("adapter_test", descriptor.adapter)
+                .as_deref(),
+            expected.then_some("VOICE_PROVIDER_ADAPTER_TEST_API_KEY"),
+            "unexpected environment credential for {}",
+            descriptor.adapter
+        );
+    }
+}
+
+#[test]
 fn descriptors_expose_only_user_configuration_and_typed_decoding_choices() {
     let registry = compiled_provider_adapter_registry();
     for descriptor in registry.list(None) {

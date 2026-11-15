@@ -10,6 +10,8 @@ use super::{
 pub struct ProviderAdapterRegistration {
     pub descriptor: &'static ProviderDescriptor,
     pub bootstrap_inspector: Option<&'static dyn BootstrapCapabilityInspector>,
+    /// Whether the adapter accepts a persisted or environment-backed credential.
+    pub supports_credential: bool,
     /// Present only for adapters that load model files from this host. Remote adapters leave it
     /// `None`, which is how the runtime manager knows a provider has nothing to prepare.
     pub assets: Option<&'static dyn ProviderAssetManager>,
@@ -24,8 +26,15 @@ impl ProviderAdapterRegistration {
         Self {
             descriptor,
             bootstrap_inspector,
+            supports_credential: false,
             assets,
         }
+    }
+
+    /// Marks an adapter as accepting a persisted or environment-backed credential.
+    pub const fn with_credential(mut self) -> Self {
+        self.supports_credential = true;
+        self
     }
 
     pub const fn remote(

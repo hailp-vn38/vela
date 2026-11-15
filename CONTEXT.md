@@ -335,7 +335,7 @@ A compile-time factory that builds a Provider Adapter from typed provider config
 _Avoid_: provider downloader, runtime plugin factory
 
 **Provider Registry**:
-The set of Provider Factories compiled into the binary, looked up at startup through typed adapter selection and changed only by a build/restart; it neither discovers nor loads code at runtime.
+The set of Provider Adapter Registrations compiled into the binary. Each registration declares the adapter's Provider Factory and applicable descriptor, credential, configuration, local runtime, and TTS rules. Typed adapter selection looks it up at startup; changing the set requires a build and restart, and it neither discovers nor loads code at runtime.
 _Avoid_: dynamic plugin registry, service locator
 
 **Logical Model Identity**:

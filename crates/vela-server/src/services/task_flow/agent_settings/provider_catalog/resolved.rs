@@ -2,6 +2,7 @@ use orchestrator_agent_rs::{LlmBackend, LlmProviderConfig, ProviderAuth};
 use serde_json::{Value, json};
 
 use crate::config::SecretString;
+use crate::providers::ProviderType;
 
 use super::super::gateway_executor::GatewayOrchestratorExecutor;
 use super::MuseCatalogOptions;
@@ -32,27 +33,17 @@ pub struct ResolvedLlmProvider {
 
 impl ResolvedLlmProvider {
     pub fn is_tts_adapter(&self) -> bool {
-        matches!(
-            self.adapter.as_str(),
-            "zerotts_onnx"
-                | "chillaudio_ws"
-                | "edge_tts"
-                | "vieneu"
-                | "kokoro_vi_onnx"
-                | "kokoro_vi_lite_onnx"
-                | "vifasttts_onnx"
-                | "qualification_tts"
-        ) || self.provider_ref.starts_with("config:tts:")
+        crate::providers::compiled_provider_adapter_registry()
+            .get(&self.adapter)
+            .is_some_and(|descriptor| descriptor.provider_type == ProviderType::Tts)
+            || self.provider_ref.starts_with("config:tts:")
     }
 
     pub fn is_asr_adapter(&self) -> bool {
-        matches!(
-            self.adapter.as_str(),
-            "zipformer_sherpa"
-                | "gipformer_sherpa_offline"
-                | "sensevoice_sherpa_offline"
-                | "qualification_asr"
-        ) || self.provider_ref.starts_with("config:asr:")
+        crate::providers::compiled_provider_adapter_registry()
+            .get(&self.adapter)
+            .is_some_and(|descriptor| descriptor.provider_type == ProviderType::Asr)
+            || self.provider_ref.starts_with("config:asr:")
     }
 
     pub fn requires_api_key(&self) -> bool {
@@ -62,7 +53,8 @@ impl ResolvedLlmProvider {
         {
             return false;
         }
-        !self.is_tts_adapter() || self.adapter == "chillaudio_ws"
+        !self.is_tts_adapter()
+            || crate::database::secrets::adapter_supports_credential(&self.adapter)
     }
 
     pub fn gateway_binding(&self) -> Option<crate::services::llm_gateway::GatewayBinding> {

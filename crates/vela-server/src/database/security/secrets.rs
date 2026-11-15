@@ -57,7 +57,9 @@ fn env_key(key: &str) -> Option<String> {
 
 /// Whether a provider adapter accepts a persisted or environment-backed credential.
 pub fn adapter_supports_credential(adapter: &str) -> bool {
-    matches!(adapter, "openai" | "chillaudio_ws")
+    crate::providers::compiled_provider_adapter_registry()
+        .registration(adapter)
+        .is_some_and(|registration| registration.supports_credential)
 }
 
 /// Fallback environment credential for remote provider adapters.
