@@ -2,6 +2,7 @@ use super::*;
 use crate::tools::device_mcp::{
     LlmVisibleTool, McpIncoming, McpOutgoing, parse_tools_page, visible_tools,
 };
+use crate::tools::round::ToolOutcome;
 
 impl SessionActor {
     pub(super) fn begin_mcp_discovery(&mut self) {
@@ -61,7 +62,29 @@ impl SessionActor {
                     event = "mcp_tool_result_received",
                     "Device MCP tool result received"
                 );
-                self.complete_tool_call(call, response)
+                let outcome = match response {
+                    Ok(value) => {
+                        log_action_envelope_shape(&value, &call.name);
+                        let outcome = device_outcome(value, self.max_tool_result_chars);
+                        if let Some(speak) = &outcome.speak {
+                            tracing::info!(
+                                event = "mcp_action_response_detected",
+                                tool = %call.name,
+                                response_chars = speak.chars().count(),
+                                "MCP action response detected"
+                            );
+                        } else {
+                            tracing::info!(
+                                event = "mcp_action_response_not_detected",
+                                tool = %call.name,
+                                "MCP result remains on generic tool-result path"
+                            );
+                        }
+                        outcome
+                    }
+                    Err(code) => ToolOutcome::failed(code),
+                };
+                self.complete_tool_call(call, outcome)
             }
         }
     }
@@ -127,15 +150,15 @@ impl SessionActor {
         budget: std::time::Duration,
     ) {
         if !self.mcp.ready {
-            self.complete_tool_call(call, Err("mcp_unavailable"));
+            self.complete_tool_call(call, ToolOutcome::failed("mcp_unavailable"));
             return;
         }
         let Some(arguments) = call.arguments.as_object().cloned() else {
-            self.complete_tool_call(call, Err("invalid_arguments"));
+            self.complete_tool_call(call, ToolOutcome::failed("invalid_arguments"));
             return;
         };
         let Some(id) = self.next_mcp_request_id() else {
-            self.complete_tool_call(call, Err("request_id_exhausted"));
+            self.complete_tool_call(call, ToolOutcome::failed("request_id_exhausted"));
             return;
         };
         self.send_mcp(
@@ -213,7 +236,9 @@ impl SessionActor {
                 PendingMcpKind::Initialize | PendingMcpKind::ToolsList => {
                     self.mcp_discovery_failed()
                 }
-                PendingMcpKind::ToolCall { call } => self.complete_tool_call(call, Err("timeout")),
+                PendingMcpKind::ToolCall { call } => {
+                    self.complete_tool_call(call, ToolOutcome::failed("timeout"))
+                }
             }
         }
     }
@@ -227,7 +252,7 @@ impl SessionActor {
     }
 }
 
-pub(super) fn normalize_tool_result(result: serde_json::Value, max_chars: usize) -> String {
+fn normalized_device_outcome(result: serde_json::Value, max_chars: usize) -> ToolOutcome {
     let is_error = result
         .get("isError")
         .and_then(serde_json::Value::as_bool)
@@ -255,13 +280,13 @@ pub(super) fn normalize_tool_result(result: serde_json::Value, max_chars: usize)
     let mut chars = sanitized.chars();
     let content: String = chars.by_ref().take(max_chars).collect();
     let truncated = chars.next().is_some();
-    serde_json::json!({
-        "ok": !is_error,
-        "code": is_error.then_some("device_tool_error"),
-        "content": content,
-        "truncated": truncated,
-    })
-    .to_string()
+    ToolOutcome {
+        ok: !is_error,
+        code: is_error.then(|| "device_tool_error".into()),
+        content,
+        truncated,
+        speak: None,
+    }
 }
 
 fn parse_json_value(raw: &str) -> Option<serde_json::Value> {
@@ -302,7 +327,7 @@ fn extract_device_action_response(value: &serde_json::Value) -> Option<String> {
     })
 }
 
-pub(super) fn parse_device_direct_response(result: &serde_json::Value) -> Option<String> {
+fn parse_device_direct_response(result: &serde_json::Value) -> Option<String> {
     if result.get("isError").and_then(serde_json::Value::as_bool) == Some(true) {
         return None;
     }
@@ -319,9 +344,7 @@ pub(super) fn parse_device_direct_response(result: &serde_json::Value) -> Option
 ///
 /// This deliberately follows only the explicit top-level wrapper contract rather than scanning
 /// arbitrary client-provided JSON recursively.
-pub(super) fn redact_photo_data_from_tool_result(
-    mut result: serde_json::Value,
-) -> serde_json::Value {
+fn redact_photo_data_from_tool_result(mut result: serde_json::Value) -> serde_json::Value {
     let Some(content) = result
         .get_mut("content")
         .and_then(serde_json::Value::as_array_mut)
@@ -344,6 +367,21 @@ pub(super) fn redact_photo_data_from_tool_result(
         }
     }
     result
+}
+
+/// Converts one Device MCP response into the shared outcome while keeping Device-specific
+/// response classification, image redaction and text normalization inside the Device adapter.
+pub(super) fn device_outcome(result: serde_json::Value, max_chars: usize) -> ToolOutcome {
+    if let Some(response) = parse_device_direct_response(&result) {
+        let mut outcome = normalized_device_outcome(
+            serde_json::json!({"content":[{"text":response}]}),
+            max_chars,
+        );
+        outcome.speak = (!outcome.content.trim().is_empty()).then(|| outcome.content.clone());
+        outcome
+    } else {
+        normalized_device_outcome(redact_photo_data_from_tool_result(result), max_chars)
+    }
 }
 
 pub(super) fn log_action_envelope_shape(result: &serde_json::Value, tool: &str) {
@@ -413,9 +451,7 @@ pub(super) fn log_action_envelope_shape(result: &serde_json::Value, tool: &str) 
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        normalize_tool_result, parse_device_direct_response, redact_photo_data_from_tool_result,
-    };
+    use super::device_outcome;
 
     #[test]
     fn normalizer_joins_nfc_sanitizes_and_caps_after_sanitization() {
@@ -427,7 +463,7 @@ mod tests {
             ]
         });
         let normalized: serde_json::Value =
-            serde_json::from_str(&normalize_tool_result(result, 4)).unwrap();
+            serde_json::from_str(&device_outcome(result, 4).to_tool_result()).unwrap();
         assert_eq!(normalized["content"], "éx\n\t");
         assert_eq!(normalized["truncated"], true);
     }
@@ -436,7 +472,7 @@ mod tests {
     fn normalizer_does_not_mark_exact_cap_as_truncated() {
         let result = serde_json::json!({"content": [{"text": "abcd"}]});
         let normalized: serde_json::Value =
-            serde_json::from_str(&normalize_tool_result(result, 4)).unwrap();
+            serde_json::from_str(&device_outcome(result, 4).to_tool_result()).unwrap();
         assert_eq!(normalized["content"], "abcd");
         assert_eq!(normalized["truncated"], false);
     }
@@ -445,9 +481,25 @@ mod tests {
     fn device_response_action_is_classified_before_generic_normalization() {
         let result = serde_json::json!({"isError":false,"content":[{"type":"text","text":"{\"success\":true,\"action\":\"RESPONSE\",\"response\":\"Có một chiếc cốc đỏ.\"}"}]});
         assert_eq!(
-            parse_device_direct_response(&result).as_deref(),
+            device_outcome(result, 4_096).speak.as_deref(),
             Some("Có một chiếc cốc đỏ.")
         );
+    }
+
+    #[test]
+    fn only_device_action_responses_request_direct_speech() {
+        let action = serde_json::json!({"action":"RESPONSE","response":"x"});
+        let system = crate::tools::round::ToolOutcome::from_server_json(action.clone(), 4_096);
+        let device = device_outcome(
+            serde_json::json!({
+                "isError": false,
+                "content": [{"type":"text", "text":action.to_string()}]
+            }),
+            4_096,
+        );
+
+        assert!(system.speak.is_none());
+        assert_eq!(device.speak.as_deref(), Some("x"));
     }
 
     #[test]
@@ -472,7 +524,7 @@ mod tests {
         });
 
         assert_eq!(
-            parse_device_direct_response(&result).as_deref(),
+            device_outcome(result, 4_096).speak.as_deref(),
             Some("Trên bàn có một chiếc cốc màu đỏ.")
         );
     }
@@ -491,7 +543,7 @@ mod tests {
         });
 
         assert_eq!(
-            parse_device_direct_response(&result).as_deref(),
+            device_outcome(result, 4_096).speak.as_deref(),
             Some("Đã nhận diện hình ảnh.")
         );
     }
@@ -509,7 +561,7 @@ mod tests {
             }).to_string()}]
         });
 
-        assert!(parse_device_direct_response(&result).is_none());
+        assert!(device_outcome(result, 4_096).speak.is_none());
     }
 
     #[test]
@@ -522,11 +574,8 @@ mod tests {
             }).to_string()}]
         });
 
-        let normalized: serde_json::Value = serde_json::from_str(&normalize_tool_result(
-            redact_photo_data_from_tool_result(result),
-            4_096,
-        ))
-        .unwrap();
+        let normalized: serde_json::Value =
+            serde_json::from_str(&device_outcome(result, 4_096).to_tool_result()).unwrap();
         assert!(!normalized["content"].as_str().unwrap().contains("AAAA"));
         assert!(
             normalized["content"]
@@ -544,7 +593,7 @@ mod tests {
             serde_json::json!({"content":[{"type":"text","text":"{\"success\":false,\"action\":\"RESPONSE\",\"response\":\"x\"}"}]}),
             serde_json::json!({"content":[{"type":"text","text":"{\"unexpected\":{\"action\":\"RESPONSE\",\"response\":\"x\"}}"}]}),
         ] {
-            assert!(parse_device_direct_response(&result).is_none());
+            assert!(device_outcome(result, 4_096).speak.is_none());
         }
     }
 }

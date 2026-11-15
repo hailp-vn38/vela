@@ -99,7 +99,7 @@ impl SessionActor {
             call_id = %call.id,
             code,
         );
-        self.complete_tool_call(call, Err(code));
+        self.complete_tool_call(call, crate::tools::round::ToolOutcome::failed(code));
     }
 }
 

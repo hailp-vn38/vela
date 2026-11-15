@@ -38,10 +38,11 @@ async fn a_refused_external_call_is_typed_and_does_not_stop_the_round() {
         .expect("the observation mailbox is not poisoned");
     let pairs = completed_pairs(&observed.requests[1]);
     assert_eq!(pair_ids(&pairs), vec!["call-1", "call-2"]);
-    assert_eq!(
-        pairs[0].1, r#"{"error":"external_tool_auth_failed"}"#,
-        "the result names the bounded class and nothing about what the server said"
-    );
+    let failure: serde_json::Value = serde_json::from_str(&pairs[0].1).expect("valid JSON");
+    assert_eq!(failure["ok"], false);
+    assert_eq!(failure["code"], "external_tool_auth_failed");
+    assert_eq!(failure["content"], "");
+    assert_eq!(failure["truncated"], false);
     assert!(pairs[1].1.contains("device:self.lamp.on"), "{}", pairs[1].1);
     assert_eq!(
         external.script().calls(),

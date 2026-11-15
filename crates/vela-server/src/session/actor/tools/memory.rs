@@ -126,7 +126,7 @@ impl SessionActor {
             code,
             "Memory tool rejected"
         );
-        self.complete_tool_call(call, Err(code));
+        self.complete_tool_call(call, crate::tools::round::ToolOutcome::failed(code));
     }
 
     /// Only a write's success is a Memory Receipt; a recall proves nothing was saved.

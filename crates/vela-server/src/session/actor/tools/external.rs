@@ -7,7 +7,7 @@ use crate::{
     providers::llm::ToolCall,
     tools::{
         external_mcp::{ExternalMcpError, ResolvedExternalMcp, ResolvedExternalTool},
-        round::external_tool_result,
+        round::ToolOutcome,
     },
 };
 
@@ -24,13 +24,19 @@ impl SessionActor {
         budget: std::time::Duration,
     ) {
         let Some(turn) = self.turn.as_ref() else {
-            self.complete_external_tool_call(call, Err(&ExternalMcpError::ToolUnavailable));
+            self.complete_tool_call(
+                call,
+                ToolOutcome::from(Err(ExternalMcpError::ToolUnavailable)),
+            );
             return;
         };
         let (turn_id, generation) = (turn.turn_id, turn.generation);
         let cancellation = turn.cancellation.clone();
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
-            self.complete_external_tool_call(call, Err(&ExternalMcpError::ToolUnavailable));
+            self.complete_tool_call(
+                call,
+                ToolOutcome::from(Err(ExternalMcpError::ToolUnavailable)),
+            );
             return;
         };
         let arguments = call.arguments.clone();
@@ -48,7 +54,10 @@ impl SessionActor {
             "External MCP tool call sent"
         );
         let Some(guard) = self.external_mcp.guard.clone() else {
-            self.complete_external_tool_call(call, Err(&ExternalMcpError::ToolUnavailable));
+            self.complete_tool_call(
+                call,
+                ToolOutcome::from(Err(ExternalMcpError::ToolUnavailable)),
+            );
             return;
         };
         runtime.spawn(async move {
@@ -80,27 +89,6 @@ impl SessionActor {
         }
     }
 
-    fn complete_external_tool_call(
-        &mut self,
-        call: ToolCall,
-        outcome: Result<&crate::tools::external_mcp::ExternalToolOutcome, &ExternalMcpError>,
-    ) {
-        if let Some(batch) = self.tool_batch.as_mut() {
-            batch.in_flight = None;
-        }
-        let succeeded = outcome.as_ref().is_ok_and(|result| !result.is_error);
-        let content = external_tool_result(outcome.map_err(|error| *error));
-        tracing::info!(
-            event = "external_tool_result_received",
-            generation = self.generation,
-            turn_id = self.current_turn_id().map(TurnId::get),
-            ok = outcome.is_ok(),
-            "External MCP tool result received"
-        );
-        self.record_tool_call(call, content, succeeded);
-        self.dispatch_next_tool();
-    }
-
     /// Drops completions which no longer match the one External call in flight.
     pub(in super::super) fn drain_async_call_completions(&mut self) {
         while let Ok(completion) = self.async_calls.try_recv() {
@@ -126,38 +114,36 @@ impl SessionActor {
             };
             match completion.outcome {
                 AsyncToolOutcome::External(outcome) => {
-                    self.complete_external_tool_call(in_flight, outcome.as_ref())
+                    let outcome = outcome.as_ref().map_err(|error| *error);
+                    tracing::info!(
+                        event = "external_tool_result_received",
+                        generation = self.generation,
+                        turn_id = self.current_turn_id().map(TurnId::get),
+                        ok = outcome.is_ok_and(|result| !result.is_error),
+                        "External MCP tool result received"
+                    );
+                    self.complete_tool_call(in_flight, ToolOutcome::from(outcome));
                 }
                 AsyncToolOutcome::System(outcome) => {
-                    if let Some(batch) = self.tool_batch.as_mut() {
-                        batch.in_flight = None;
-                    }
-                    match outcome {
-                        Ok(value) => self.complete_tool_call(
-                            in_flight,
-                            Ok(serde_json::json!({
-                                "content": [{"type":"text", "text":value.to_string()}]
-                            })),
-                        ),
-                        Err(error) => self.complete_tool_call(in_flight, Err(&error.to_string())),
-                    }
+                    let outcome = match outcome {
+                        Ok(value) => {
+                            ToolOutcome::from_server_json(value, self.max_tool_result_chars)
+                        }
+                        Err(error) => ToolOutcome::failed(error.to_string()),
+                    };
+                    self.complete_tool_call(in_flight, outcome);
                 }
                 AsyncToolOutcome::Server(outcome) => {
-                    if let Some(batch) = self.tool_batch.as_mut() {
-                        batch.in_flight = None;
-                    }
                     if outcome.is_ok() {
                         self.note_memory_receipt(&in_flight.name, completion.turn_id);
                     }
-                    match outcome {
-                        Ok(value) => self.complete_tool_call(
-                            in_flight,
-                            Ok(serde_json::json!({
-                                "content": [{"type":"text", "text":value.to_string()}]
-                            })),
-                        ),
-                        Err(code) => self.complete_tool_call(in_flight, Err(code)),
-                    }
+                    let outcome = match outcome {
+                        Ok(value) => {
+                            ToolOutcome::from_server_json(value, self.max_tool_result_chars)
+                        }
+                        Err(code) => ToolOutcome::failed(code),
+                    };
+                    self.complete_tool_call(in_flight, outcome);
                 }
             }
         }

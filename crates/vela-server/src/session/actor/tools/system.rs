@@ -15,14 +15,20 @@ impl SessionActor {
         budget: std::time::Duration,
     ) {
         let Some(turn) = &self.turn else {
-            self.complete_tool_call(call, Err("system_tool_unavailable"));
+            self.complete_tool_call(
+                call,
+                crate::tools::round::ToolOutcome::failed("system_tool_unavailable"),
+            );
             return;
         };
         let (turn_id, generation) = (turn.turn_id, turn.generation);
         system.context.cancellation = turn.cancellation.clone();
         system.context.deadline = tokio::time::Instant::now() + budget;
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
-            self.complete_tool_call(call, Err("system_tool_unavailable"));
+            self.complete_tool_call(
+                call,
+                crate::tools::round::ToolOutcome::failed("system_tool_unavailable"),
+            );
             return;
         };
         let completions = self.async_calls_tx.clone();

@@ -12,10 +12,11 @@
 //!   as [`ToolRoundFailure`] and terminalize the turn, because none of them is the outcome of a
 //!   completed ToolCall and none may become a synthetic ToolResult standing in for one.
 //! - A call that did complete always produces exactly one ToolResult, at the index of the call it
-//!   belongs to, whether it succeeded or failed.  [`external_tool_result`] is the only place an
-//!   External Tool Call's outcome becomes content, and it can carry no remote body, URL, argument,
-//!   credential or internal diagnostic.
+//!   belongs to, whether it succeeded or failed. [`ToolOutcome::to_tool_result`] is the only place
+//!   any source's outcome becomes content, and External failures carry no remote body, URL,
+//!   argument, credential or internal diagnostic.
 
+use std::borrow::Cow;
 use std::time::Duration;
 
 use super::external_mcp::{ExternalMcpError, ExternalToolOutcome};
@@ -87,33 +88,72 @@ impl ToolRoundFailure {
     }
 }
 
-/// The outcome of one External Tool Call, as it becomes ToolResult content.
+/// One completed call's result, before it is paired with its ToolCall in history.
 ///
-/// A success keeps the same `ok`/`code`/`content`/`truncated` envelope a Device MCP result is
-/// normalized into, so one turn's continuation reads one shape whichever transport produced it.  A
-/// failure carries the bounded class and nothing else: no remote body, exception, URL, arguments,
-/// secret or internal diagnostic ever reaches the model.
-pub fn external_tool_result(outcome: Result<&ExternalToolOutcome, ExternalMcpError>) -> String {
-    let (ok, code, content) = match outcome {
-        Ok(success) => (
-            !success.is_error,
-            success.is_error.then_some("external_tool_error"),
-            success.content.as_str(),
-        ),
-        Err(error) => return external_tool_error_result(error),
-    };
-    serde_json::json!({
-        "ok": ok,
-        "code": code,
-        "content": content,
-        "truncated": false,
-    })
-    .to_string()
+/// `speak` is reserved for a source that owns direct speech, currently Device MCP and the
+/// session's exit action. Server outcomes carry serialized JSON as content and never request
+/// direct speech.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ToolOutcome {
+    pub ok: bool,
+    pub code: Option<Cow<'static, str>>,
+    pub content: String,
+    pub truncated: bool,
+    pub speak: Option<String>,
 }
 
-/// A failure's ToolResult: the bounded class alone, generated here and nowhere else.
-pub fn external_tool_error_result(error: ExternalMcpError) -> String {
-    serde_json::json!({ "error": external_tool_error_class(error) }).to_string()
+impl ToolOutcome {
+    pub fn failed(code: impl Into<Cow<'static, str>>) -> Self {
+        Self {
+            ok: false,
+            code: Some(code.into()),
+            content: String::new(),
+            truncated: false,
+            speak: None,
+        }
+    }
+
+    /// Serializes a server-owned JSON outcome as content, clipping only the serialized content.
+    pub fn from_server_json(value: serde_json::Value, max_chars: usize) -> Self {
+        let serialized = value.to_string();
+        let mut chars = serialized.chars();
+        let content = chars.by_ref().take(max_chars).collect();
+        Self {
+            ok: true,
+            code: None,
+            content,
+            truncated: chars.next().is_some(),
+            speak: None,
+        }
+    }
+
+    /// The only place a completed call's outcome is serialized for the model.
+    pub fn to_tool_result(&self) -> String {
+        serde_json::json!({
+            "ok": self.ok,
+            "code": self.code.as_deref(),
+            "content": self.content,
+            "truncated": self.truncated,
+        })
+        .to_string()
+    }
+}
+
+impl From<Result<&ExternalToolOutcome, ExternalMcpError>> for ToolOutcome {
+    fn from(outcome: Result<&ExternalToolOutcome, ExternalMcpError>) -> Self {
+        match outcome {
+            Ok(success) => Self {
+                ok: !success.is_error,
+                code: success
+                    .is_error
+                    .then(|| Cow::Borrowed("external_tool_error")),
+                content: success.content.clone(),
+                truncated: false,
+                speak: None,
+            },
+            Err(error) => Self::failed(external_tool_error_class(error)),
+        }
+    }
 }
 
 /// The bounded class one External Tool Call failure is reported and counted as.
@@ -166,12 +206,41 @@ mod tests {
         );
     }
 
+    #[test]
+    fn external_and_server_failures_share_one_tool_result_shape() {
+        let external = ToolOutcome::from(Err(ExternalMcpError::ToolAuthFailed)).to_tool_result();
+        let server = ToolOutcome::failed("external_tool_auth_failed").to_tool_result();
+
+        assert_eq!(external, server);
+        let parsed: serde_json::Value = serde_json::from_str(&external).expect("valid JSON");
+        assert_eq!(parsed["ok"], false);
+        assert_eq!(parsed["code"], "external_tool_auth_failed");
+        assert_eq!(parsed["content"], "");
+        assert_eq!(parsed["truncated"], false);
+    }
+
+    #[test]
+    fn server_json_is_bounded_and_does_not_request_direct_speech() {
+        let outcome = ToolOutcome::from_server_json(
+            serde_json::json!({"action":"RESPONSE","response":"x"}),
+            11,
+        );
+
+        assert_eq!(outcome.speak, None);
+        assert_eq!(outcome.content, r#"{"action":""#);
+        assert!(outcome.truncated);
+    }
+
     /// A remote authentication refusal is a fact about one call.  It must not become a secret
     /// refresh, a catalog mutation or a session close, and the result says only the class.
     #[test]
     fn a_remote_refusal_carries_its_class_and_nothing_else() {
-        let content = external_tool_result(Err(ExternalMcpError::ToolAuthFailed));
-        assert_eq!(content, r#"{"error":"external_tool_auth_failed"}"#);
+        let content = ToolOutcome::from(Err(ExternalMcpError::ToolAuthFailed)).to_tool_result();
+        let parsed: serde_json::Value = serde_json::from_str(&content).expect("valid JSON");
+        assert_eq!(parsed["ok"], false);
+        assert_eq!(parsed["code"], "external_tool_auth_failed");
+        assert_eq!(parsed["content"], "");
+        assert_eq!(parsed["truncated"], false);
         for forbidden in [
             "401",
             "403",
@@ -192,7 +261,7 @@ mod tests {
     /// both origins still reads one shape at the continuation.
     #[test]
     fn a_success_shares_the_device_result_envelope() {
-        let content = external_tool_result(Ok(&success("21 degrees", false)));
+        let content = ToolOutcome::from(Ok(&success("21 degrees", false))).to_tool_result();
         let parsed: serde_json::Value = serde_json::from_str(&content).expect("valid JSON");
         assert_eq!(parsed["ok"], true);
         assert_eq!(parsed["code"], serde_json::Value::Null);
@@ -204,7 +273,7 @@ mod tests {
     /// successful path: a paired AssistantToolCall/ToolResult, not a synthetic error envelope.
     #[test]
     fn a_remote_is_error_stays_a_paired_result() {
-        let content = external_tool_result(Ok(&success("no such room", true)));
+        let content = ToolOutcome::from(Ok(&success("no such room", true))).to_tool_result();
         let parsed: serde_json::Value = serde_json::from_str(&content).expect("valid JSON");
         assert_eq!(parsed["ok"], false);
         assert_eq!(parsed["code"], "external_tool_error");
