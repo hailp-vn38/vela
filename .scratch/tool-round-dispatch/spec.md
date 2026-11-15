@@ -65,7 +65,7 @@ Phải giữ nguyên qua mọi ticket (mục 1 của thiết kế):
 
 - Ticket 01 đến 05 ở trạng thái `resolved`.
 - `complete_tool_call` là đường hoàn tất chung duy nhất cho các `ToolOutcome`. Task Suite tiếp tục ghi durable receipt JSON thô theo nguồn qua `job_mailbox` trong `job.rs`; ticket 05 đã chốt ngoại lệ này, như ADR 0148 ghi nhận.
-- Trong `session/actor/tools/` chỉ còn một chỗ spawn call async.
+- Trong `session/actor/tools/` chỉ còn một chỗ spawn Tool Call async (`async_call.rs`); ngoại lệ ghi trong ADR 0148: Task Suite (`job.rs`) và chuẩn bị template switch (`builtin_actions.rs`).
 - Chuỗi `is_task_suite || is_reminder || is_memory || is_wiki` không còn trong `catalog.rs` và `round.rs`.
 - `scripts/agent-test.sh full` xanh.
 

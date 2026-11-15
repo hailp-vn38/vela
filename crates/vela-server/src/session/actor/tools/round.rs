@@ -183,8 +183,10 @@ impl SessionActor {
             return;
         };
         let has_target = batch
-            .targets
-            .get(batch.completed_calls.len())
+            .calls
+            .iter()
+            .position(|candidate| candidate.id == call.id)
+            .and_then(|index| batch.targets.get(index))
             .is_some_and(Option::is_some);
         batch.completed_calls.push(call.clone());
         batch.results.push(ChatMessage::ToolResult {

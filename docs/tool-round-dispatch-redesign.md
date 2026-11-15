@@ -1,6 +1,6 @@
 # Thiết kế lại tầng dispatch của tool round
 
-Trạng thái: đã chấp nhận ([ADR 0148](adr/0148-uniform-tool-result-and-bounded-async-tool-calls.md)), chưa triển khai. Ngày: 2026-11-15. Ticket: `.scratch/tool-round-dispatch/`.
+Trạng thái: đã chấp nhận ([ADR 0148](adr/0148-uniform-tool-result-and-bounded-async-tool-calls.md)), đã triển khai (ticket 01–05 resolved). Ngày: 2026-11-15. Ticket: `.scratch/tool-round-dispatch/`.
 
 Phạm vi: phần ghép nối tool trong `SessionActor` (`crates/vela-server/src/session/actor/tools/` và `session/actor/mcp.rs`). Các module `tools/external_mcp`, `tools/system_mcp`, `tools/knowledge_mcp` và crate `wiki-mcp` không đổi interface.
 

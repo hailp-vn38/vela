@@ -220,7 +220,7 @@ async fn reminder_timeout_is_unknown_and_round_continues() {
         AsyncCallSpec {
             budget: Duration::from_millis(5),
             source: ToolSource::Builtin(BuiltinTool::Reminder),
-            unavailable: "device_notifications_unavailable",
+            unavailable: "reminder_unavailable",
             timed_out: "reminder_outcome_unknown",
         },
         async {

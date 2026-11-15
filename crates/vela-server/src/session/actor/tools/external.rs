@@ -13,16 +13,29 @@ struct CancellationTelemetry {
     cancellation: Option<CancellationToken>,
     server_key: String,
     telemetry: Arc<dyn crate::telemetry::Telemetry>,
+    started: std::time::Instant,
+    finished: bool,
 }
 
 impl Drop for CancellationTelemetry {
     fn drop(&mut self) {
+        if self.finished {
+            return;
+        }
         if self
             .cancellation
             .as_ref()
             .is_some_and(CancellationToken::is_cancelled)
         {
             self.telemetry.call_cancelled(&self.server_key);
+        } else {
+            // The shared deadline dropped this future before the client could report its own
+            // timeout, so the call is counted here exactly once.
+            self.telemetry.call_finished(
+                &self.server_key,
+                crate::telemetry::CallOutcome::Timeout,
+                self.started.elapsed(),
+            );
         }
     }
 }
@@ -56,14 +69,16 @@ impl SessionActor {
             );
             return;
         };
-        let cancellation_telemetry = CancellationTelemetry {
+        let mut cancellation_telemetry = CancellationTelemetry {
             cancellation,
             server_key: server_key.clone(),
             telemetry: Arc::clone(client.telemetry()),
+            started: std::time::Instant::now(),
+            finished: false,
         };
         let server_key_for_log = server_key.clone();
         let work = async move {
-            let _cancellation_telemetry = cancellation_telemetry;
+            let mut _cancellation_telemetry = cancellation_telemetry;
             if let Some((generation, turn_id)) = turn_for_log {
                 tracing::info!(
                     event = "external_tool_call_sent",
@@ -76,6 +91,7 @@ impl SessionActor {
             let outcome = client
                 .call_tool_guarded(&limiter, &tool, &arguments, budget, &guard)
                 .await;
+            _cancellation_telemetry.finished = true;
             ToolOutcome::from(outcome.as_ref().map_err(|error| *error))
         };
         self.spawn_tool_call(

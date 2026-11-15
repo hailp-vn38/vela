@@ -65,7 +65,17 @@ impl SessionActor {
                 () = cancellation.cancelled() => return,
                 result = timeout(budget, work) => match result {
                     Ok(outcome) => outcome,
-                    Err(_) => ToolOutcome::failed(timed_out),
+                    Err(_) => {
+                        tracing::warn!(
+                            event = "async_tool_deadline_exceeded",
+                            turn_id = turn_id.get(),
+                            generation,
+                            source = ?source,
+                            code = timed_out,
+                            "Asynchronous Tool Call exceeded its round budget"
+                        );
+                        ToolOutcome::failed(timed_out)
+                    }
                 },
             };
             let completion = AsyncCallCompletion {

@@ -24,7 +24,7 @@ Thiết kế chi tiết: `docs/tool-round-dispatch-redesign.md`.
 
 4. **Hết deadline ở một thao tác ghi nghĩa là không rõ kết quả, không phải thất bại.** Thao tác ghi phía server có thể vẫn hoàn thành sau deadline và không bị retry. Code trả về là `memory_outcome_unknown`, `reminder_outcome_unknown` (cùng ý với `submission_outcome_unknown` sẵn có của Task Suite). Kết quả này không bao giờ là Memory Receipt, và Agent không được nói thao tác đã có hiệu lực hay đã thất bại.
 
-5. **Một chủ sở hữu cho call bất đồng bộ.** Việc spawn, huỷ theo turn, deadline, mailbox hoàn tất và nhận biết completion đến muộn nằm trong một module của executor. Adapter nguồn chỉ cung cấp kiểm tra capability và phần thực thi. Device MCP không spawn task nên không dùng module này, nhưng dùng chung hình dạng kết quả và đường hoàn tất.
+5. **Một chủ sở hữu cho call bất đồng bộ.** Việc spawn, huỷ theo turn, deadline, mailbox hoàn tất và nhận biết completion đến muộn nằm trong một module của executor. Adapter nguồn chỉ cung cấp kiểm tra capability và phần thực thi. Device MCP không spawn task nên không dùng module này, nhưng dùng chung hình dạng kết quả và đường hoàn tất. Hai ngoại lệ có chủ đích tự spawn và không đi qua `spawn_tool_call`: Task Suite (`job_mailbox`, ticket 05) và chuẩn bị template switch (`execute_template_switch`, deadline `admission_deadline` riêng của provider runtime, không phải Tool Call ra ngoài).
 
 6. **Định danh đặt theo vai trò.** Hàm, kiểu, test và event log không mang tên firmware hay nhà cung cấp thiết bị; dùng `device_*`, `direct_response`, `action_response`. Chuỗi trên wire không thuộc phạm vi quy tắc này.
 
@@ -33,6 +33,8 @@ Thiết kế chi tiết: `docs/tool-round-dispatch-redesign.md`.
 - LLM thấy lỗi External dưới hình dạng mới. Không có client nào ngoài server đọc khoá `error` cũ.
 - Memory và Reminder có thể trả `*_outcome_unknown` ở nơi trước đây round treo cho tới khi turn bị huỷ. Prompt cần hướng dẫn Agent nói thật là chưa chắc thao tác đã xong.
 - Định nghĩa **Tool Execution Budget** trong `CONTEXT.md` ("limiting the start of subsequent calls") phải được sửa khi ticket 03 hoàn thành: budget còn là trần deadline của mỗi call bất đồng bộ.
+- Kết quả System MCP và builtin phía server không còn được chuẩn hoá NFC hay lọc ký tự điều khiển như bộ chuẩn hoá của Device; chúng chỉ bị cắt theo giới hạn ký tự.
+- Tên Task Suite khi session không có `job_submit` trả `unknown_tool` theo hình dạng chung thay cho JSON `voice_rejection`.
 - Thêm một nguồn tool mới chỉ cần một adapter và một nhánh `ToolTarget`; không cần sửa đường hoàn tất hay mailbox.
 - Các bất biến của ADR 0029 và ADR 0060 không đổi: tuần tự theo thứ tự model, tối đa một call in-flight, không retry, completion muộn bị bỏ, cap và hết budget terminalize turn.
 - ADR 0024 không đổi: module chung không log tham số hay nội dung kết quả.

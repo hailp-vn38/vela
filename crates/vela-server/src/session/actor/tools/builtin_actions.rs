@@ -112,7 +112,7 @@ impl SessionActor {
             AsyncCallSpec {
                 budget,
                 source: ToolSource::Builtin(BuiltinTool::Reminder),
-                unavailable: "device_notifications_unavailable",
+                unavailable: "reminder_unavailable",
                 timed_out: "reminder_outcome_unknown",
             },
             work,

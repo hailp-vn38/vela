@@ -1,0 +1,8 @@
+{
+  "env": {
+    "CARGO_TARGET_DIR": "/Users/lamphuchai/.cache/ai-agent-voice-target"
+  },
+  "permissions": {
+    "additionalDirectories": ["/Users/lamphuchai/Desktop/project_rust/libs"]
+  }
+}

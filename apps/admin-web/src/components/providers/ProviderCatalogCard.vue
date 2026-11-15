@@ -98,7 +98,7 @@ const statusDotClass = computed(() => {
         </div>
 
         <ArrowRight
-          class="size-3.5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary"
+          class="provider-card-arrow size-3.5 shrink-0 text-muted-foreground group-hover:text-primary group-focus-visible:text-primary"
           aria-hidden="true"
         />
       </div>
@@ -167,3 +167,20 @@ const statusDotClass = computed(() => {
     </div>
   </article>
 </template>
+
+<style scoped>
+.group:is(:hover, :focus-visible) .provider-card-arrow {
+  animation: provider-card-arrow-run 650ms ease-in-out infinite;
+}
+
+@keyframes provider-card-arrow-run {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(4px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .group:is(:hover, :focus-visible) .provider-card-arrow {
+    animation: none;
+  }
+}
+</style>
