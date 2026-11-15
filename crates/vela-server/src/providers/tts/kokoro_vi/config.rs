@@ -3,6 +3,7 @@ use crate::config::defaults::{
     default_kokoro_vi_voice, default_vietnamese_language,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -44,6 +45,31 @@ impl KokoroViOnnxConfig {
             && (50..=200).contains(&self.speed_percent)
             && KOKORO_VI_VOICES.contains(&self.voice.as_str())
     }
+}
+
+pub(crate) fn validate_config(
+    value: &Value,
+) -> Result<String, crate::database::provider_config::ProviderConfigError> {
+    crate::database::provider_config::canonical::<DesiredKokoroViConfig, _>(value, |config| {
+        super::descriptor::DESCRIPTOR
+            .capabilities
+            .voices
+            .is_some_and(|voices| voices.iter().any(|voice| voice.id == config.voice))
+            && config.language == "vi-VN"
+            && (50..=200).contains(&config.speed_percent)
+    })
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct DesiredKokoroViConfig {
+    voice: String,
+    #[serde(default = "default_vietnamese_language")]
+    language: String,
+    #[serde(default = "default_kokoro_vi_speed_percent")]
+    speed_percent: u16,
+    #[serde(default)]
+    preload: bool,
 }
 
 const KOKORO_VI_VOICES: &[&str] = &[

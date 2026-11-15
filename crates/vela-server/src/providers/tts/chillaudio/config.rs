@@ -6,6 +6,7 @@ use crate::config::{
     },
 };
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use url::Url;
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -32,6 +33,28 @@ pub struct ChillAudioWsConfig {
 
 fn default_language() -> String {
     "vi".into()
+}
+
+pub(crate) fn validate_config(
+    value: &Value,
+) -> Result<String, crate::database::provider_config::ProviderConfigError> {
+    crate::database::provider_config::canonical::<DesiredChillAudioConfig, _>(value, |config| {
+        super::descriptor::DESCRIPTOR
+            .capabilities
+            .voices
+            .is_some_and(|voices| voices.iter().any(|voice| voice.id == config.voice))
+            && config.language == "vi"
+    })
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct DesiredChillAudioConfig {
+    voice: String,
+    #[serde(default = "default_language")]
+    language: String,
+    #[serde(default)]
+    preload: bool,
 }
 
 impl std::fmt::Debug for ChillAudioWsConfig {

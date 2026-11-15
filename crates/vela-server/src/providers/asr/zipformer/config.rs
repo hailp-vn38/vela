@@ -1,6 +1,7 @@
 use crate::config::TransducerDecodingMethod;
 use crate::config::defaults::{default_asr_model, default_asr_threads, default_decoding_method};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ZipformerSherpaConfig {
@@ -21,4 +22,21 @@ impl Default for ZipformerSherpaConfig {
             decoding_method: default_decoding_method(),
         }
     }
+}
+
+pub(crate) fn validate_config(
+    value: &Value,
+) -> Result<String, crate::database::provider_config::ProviderConfigError> {
+    crate::database::provider_config::canonical::<DesiredZipformerConfig, _>(value, |_| true)
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct DesiredZipformerConfig {
+    #[serde(default = "default_desired_decoding_method")]
+    decoding_method: TransducerDecodingMethod,
+}
+
+fn default_desired_decoding_method() -> TransducerDecodingMethod {
+    TransducerDecodingMethod::ModifiedBeamSearch
 }

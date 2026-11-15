@@ -3,6 +3,7 @@ use crate::config::defaults::{
     default_sensevoice_threads,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 pub const SUPPORTED_LANGUAGES: &[&str] = &["auto", "en", "zh", "ja", "ko", "yue"];
 
@@ -32,4 +33,21 @@ impl Default for SenseVoiceSherpaOfflineConfig {
             num_threads: default_sensevoice_threads(),
         }
     }
+}
+
+pub(crate) fn validate_config(
+    value: &Value,
+) -> Result<String, crate::database::provider_config::ProviderConfigError> {
+    crate::database::provider_config::canonical::<DesiredSenseVoiceConfig, _>(value, |config| {
+        valid_language(&config.language)
+    })
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct DesiredSenseVoiceConfig {
+    #[serde(default = "default_sensevoice_language")]
+    language: String,
+    #[serde(default = "default_sensevoice_itn")]
+    use_itn: bool,
 }

@@ -46,4 +46,5 @@ pub static DESCRIPTOR: ProviderDescriptor = ProviderDescriptor {
     },
 };
 pub static REGISTRATION: ProviderAdapterRegistration =
-    ProviderAdapterRegistration::local(&DESCRIPTOR, None, Some(super::assets::ASSETS));
+    ProviderAdapterRegistration::local(&DESCRIPTOR, None, Some(super::assets::ASSETS))
+        .with_config_validator(super::config::validate_config);

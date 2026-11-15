@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use url::Url;
 
 use crate::config::defaults::{
@@ -88,6 +89,58 @@ impl From<RawEdgeTtsConfig> for EdgeTtsConfig {
             trusted_client_token: raw.trusted_client_token,
             sec_ms_gec_version: raw.sec_ms_gec_version,
             timeout_ms: raw.timeout_ms,
+            voice: raw.voice,
+            language,
+            rate_percent: raw.rate_percent,
+            pitch_hz: raw.pitch_hz,
+            preload: raw.preload,
+        }
+    }
+}
+
+pub(crate) fn validate_config(
+    value: &Value,
+) -> Result<String, crate::database::provider_config::ProviderConfigError> {
+    crate::database::provider_config::canonical::<DesiredEdgeTtsConfig, _>(value, |config| {
+        super::voices::is_valid_voice_and_language(&config.voice, &config.language)
+            && (MIN_RATE_PERCENT..=MAX_RATE_PERCENT).contains(&config.rate_percent)
+            && (MIN_PITCH_HZ..=MAX_PITCH_HZ).contains(&config.pitch_hz)
+    })
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(from = "RawDesiredEdgeTtsConfig")]
+struct DesiredEdgeTtsConfig {
+    voice: String,
+    language: String,
+    rate_percent: i16,
+    pitch_hz: i16,
+    preload: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawDesiredEdgeTtsConfig {
+    #[serde(default = "default_edge_tts_voice")]
+    voice: String,
+    #[serde(default)]
+    language: Option<String>,
+    #[serde(default)]
+    rate_percent: i16,
+    #[serde(default)]
+    pitch_hz: i16,
+    #[serde(default)]
+    preload: bool,
+}
+
+impl From<RawDesiredEdgeTtsConfig> for DesiredEdgeTtsConfig {
+    fn from(raw: RawDesiredEdgeTtsConfig) -> Self {
+        let language = raw.language.unwrap_or_else(|| {
+            super::voices::voice_locale(&raw.voice)
+                .unwrap_or("vi-VN")
+                .to_owned()
+        });
+        Self {
             voice: raw.voice,
             language,
             rate_percent: raw.rate_percent,

@@ -7,6 +7,8 @@ use crate::{
     audio::PcmF32Mono,
     providers::{TtsError, TtsProvider, TtsSynthesisRequest, TtsWorker},
 };
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 pub static DESCRIPTOR: ProviderDescriptor = ProviderDescriptor {
     adapter: "qualification_tts",
     provider_type: ProviderType::Tts,
@@ -33,7 +35,17 @@ pub static DESCRIPTOR: ProviderDescriptor = ProviderDescriptor {
     },
 };
 pub static REGISTRATION: ProviderAdapterRegistration =
-    ProviderAdapterRegistration::remote(&DESCRIPTOR, None);
+    ProviderAdapterRegistration::remote(&DESCRIPTOR, None).with_config_validator(validate_config);
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct DesiredQualificationTtsConfig {}
+
+fn validate_config(
+    value: &Value,
+) -> Result<String, crate::database::provider_config::ProviderConfigError> {
+    crate::database::provider_config::canonical::<DesiredQualificationTtsConfig, _>(value, |_| true)
+}
 pub struct QualificationTts;
 impl TtsProvider for QualificationTts {
     fn adapter(&self) -> &'static str {

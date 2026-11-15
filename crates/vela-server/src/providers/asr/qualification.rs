@@ -7,6 +7,8 @@ use crate::{
     audio::PcmF32Mono,
     providers::{AsrError, AsrEvent, AsrProvider, AsrResult, AsrSession},
 };
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 pub static DESCRIPTOR: ProviderDescriptor = ProviderDescriptor {
     adapter: "qualification_asr",
     provider_type: ProviderType::Asr,
@@ -33,7 +35,17 @@ pub static DESCRIPTOR: ProviderDescriptor = ProviderDescriptor {
     },
 };
 pub static REGISTRATION: ProviderAdapterRegistration =
-    ProviderAdapterRegistration::remote(&DESCRIPTOR, None);
+    ProviderAdapterRegistration::remote(&DESCRIPTOR, None).with_config_validator(validate_config);
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct DesiredQualificationAsrConfig {}
+
+fn validate_config(
+    value: &Value,
+) -> Result<String, crate::database::provider_config::ProviderConfigError> {
+    crate::database::provider_config::canonical::<DesiredQualificationAsrConfig, _>(value, |_| true)
+}
 pub struct QualificationAsr;
 impl AsrProvider for QualificationAsr {
     fn open(&self) -> Result<Box<dyn AsrSession>, AsrError> {

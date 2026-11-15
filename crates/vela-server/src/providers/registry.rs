@@ -1,5 +1,7 @@
 use serde_json::Value;
 
+use crate::database::provider_config::ProviderConfigError;
+
 use super::{
     assets::ProviderAssetManager,
     descriptor::{ProviderDescriptor, ProviderType},
@@ -15,6 +17,12 @@ pub struct ProviderAdapterRegistration {
     /// Present only for adapters that load model files from this host. Remote adapters leave it
     /// `None`, which is how the runtime manager knows a provider has nothing to prepare.
     pub assets: Option<&'static dyn ProviderAssetManager>,
+    /// Canonicalizes one adapter's desired configuration after common shape and secret checks.
+    pub validate_config: fn(&Value) -> Result<String, ProviderConfigError>,
+}
+
+fn reject_config(_: &Value) -> Result<String, ProviderConfigError> {
+    Err(ProviderConfigError::Invalid)
 }
 
 impl ProviderAdapterRegistration {
@@ -28,12 +36,21 @@ impl ProviderAdapterRegistration {
             bootstrap_inspector,
             supports_credential: false,
             assets,
+            validate_config: reject_config,
         }
     }
 
     /// Marks an adapter as accepting a persisted or environment-backed credential.
     pub const fn with_credential(mut self) -> Self {
         self.supports_credential = true;
+        self
+    }
+
+    pub const fn with_config_validator(
+        mut self,
+        validate_config: fn(&Value) -> Result<String, ProviderConfigError>,
+    ) -> Self {
+        self.validate_config = validate_config;
         self
     }
 
@@ -77,6 +94,16 @@ impl ProviderAdapterRegistry {
     /// The asset manager an adapter registered, if it loads local model files.
     pub fn assets(&self, adapter: &str) -> Option<&'static dyn ProviderAssetManager> {
         self.registration(adapter).and_then(|item| item.assets)
+    }
+
+    pub fn validate_config(
+        &self,
+        adapter: &str,
+        value: &Value,
+    ) -> Result<String, ProviderConfigError> {
+        self.registration(adapter)
+            .map(|registration| (registration.validate_config)(value))
+            .unwrap_or(Err(ProviderConfigError::Invalid))
     }
 
     pub fn supports(&self, adapter: &str, provider_type: &str) -> bool {

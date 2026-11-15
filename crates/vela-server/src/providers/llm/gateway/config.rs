@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use orchestrator_agent_rs::RequestLimits;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use url::Url;
 
 use crate::{
@@ -213,6 +214,14 @@ impl LlmGatewayConfig {
     pub fn effective_headless(&self) -> bool {
         self.headless.unwrap_or(true)
     }
+}
+
+pub(crate) fn validate_config(
+    value: &Value,
+) -> Result<String, crate::database::provider_config::ProviderConfigError> {
+    crate::database::provider_config::canonical::<LlmGatewayConfig, _>(value, |config| {
+        config.valid()
+    })
 }
 
 #[cfg(test)]

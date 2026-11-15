@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use super::assets::{DEFAULT_VOICE, NANO_DEFAULT_VOICE, voices_for_model};
 
@@ -160,6 +161,17 @@ impl VieneuNativeConfig {
                 .iter()
                 .any(|voice| voice.id == self.voice)
     }
+}
+
+pub(crate) fn validate_config(
+    value: &Value,
+) -> Result<String, crate::database::provider_config::ProviderConfigError> {
+    if value.get("num_threads").is_some() {
+        return Err(crate::database::provider_config::ProviderConfigError::Invalid);
+    }
+    crate::database::provider_config::canonical::<VieneuNativeConfig, _>(value, |config| {
+        config.valid_selection()
+    })
 }
 
 #[cfg(test)]

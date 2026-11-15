@@ -213,7 +213,8 @@ impl BootstrapCapabilityInspector for Inspector {
 }
 static INSPECTOR: Inspector = Inspector;
 pub static REGISTRATION: ProviderAdapterRegistration =
-    ProviderAdapterRegistration::local(&DESCRIPTOR, Some(&INSPECTOR), Some(assets::ASSETS));
+    ProviderAdapterRegistration::local(&DESCRIPTOR, Some(&INSPECTOR), Some(assets::ASSETS))
+        .with_config_validator(super::config::validate_config);
 
 /// Scopes runtime capabilities to the configured VieNeu model so a materialized Turbo or Nano
 /// instance only advertises the voices and output sample rate of its active model.

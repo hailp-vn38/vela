@@ -142,4 +142,6 @@ pub static DESCRIPTOR: ProviderDescriptor = ProviderDescriptor {
     },
 };
 pub static REGISTRATION: ProviderAdapterRegistration =
-    ProviderAdapterRegistration::remote(&DESCRIPTOR, None).with_credential();
+    ProviderAdapterRegistration::remote(&DESCRIPTOR, None)
+        .with_credential()
+        .with_config_validator(super::config::validate_config);

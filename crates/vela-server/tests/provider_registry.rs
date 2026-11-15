@@ -517,3 +517,112 @@ fn sensevoice_descriptor_and_desired_config_validation_cover_multilingual_option
     );
     assert!(validate_raw("sensevoice_sherpa_offline", r#"{"num_threads":4}"#).is_err());
 }
+
+#[test]
+fn every_registration_validates_valid_and_rejects_invalid_configuration() {
+    use serde_json::{Value, json};
+    use vela_server::database::provider_config::validate;
+
+    let registry = compiled_provider_adapter_registry();
+    let voice_for = |adapter: &str| {
+        registry
+            .get(adapter)
+            .and_then(|descriptor| descriptor.capabilities.voices)
+            .and_then(|voices| voices.first())
+            .unwrap_or_else(|| panic!("{adapter} must publish its default voice"))
+            .id
+    };
+    let mut cases: Vec<(&str, Value, Value)> = vec![
+        ("openai", json!({"model":"gpt-4o"}), json!({"model": 7})),
+        (
+            "opencode_free",
+            json!({"model":"nemotron-3-ultra-free"}),
+            json!({"model":"claude-opus-4-5"}),
+        ),
+        (
+            "llm_gateway",
+            json!({"gateway_binding":"pool:anthropic"}),
+            json!({"gateway_binding":"pool:unknown"}),
+        ),
+        ("silero_onnx", json!({}), json!({"unknown":true})),
+        ("zipformer_sherpa", json!({}), json!({"unknown":true})),
+        (
+            "gipformer_sherpa_offline",
+            json!({}),
+            json!({"language":"en"}),
+        ),
+        (
+            "sensevoice_sherpa_offline",
+            json!({}),
+            json!({"language":"fr"}),
+        ),
+        (
+            "zerotts_onnx",
+            json!({"voice":voice_for("zerotts_onnx")}),
+            json!({"unknown":true}),
+        ),
+        ("vieneu", json!({}), json!({"num_threads":4})),
+        (
+            "kokoro_vi_onnx",
+            json!({"voice":voice_for("kokoro_vi_onnx")}),
+            json!({"unknown":true}),
+        ),
+        (
+            "kokoro_vi_lite_onnx",
+            json!({"voice":voice_for("kokoro_vi_lite_onnx")}),
+            json!({"unknown":true}),
+        ),
+        (
+            "vifasttts_onnx",
+            json!({"voice":voice_for("vifasttts_onnx")}),
+            json!({"unknown":true}),
+        ),
+        (
+            "chillaudio_ws",
+            json!({"voice":voice_for("chillaudio_ws")}),
+            json!({"unknown":true}),
+        ),
+        ("edge_tts", json!({}), json!({"unknown":true})),
+    ];
+    #[cfg(feature = "qualification-providers")]
+    cases.extend([
+        ("qualification_vad", json!({}), json!({"unknown":true})),
+        ("qualification_asr", json!({}), json!({"unknown":true})),
+        ("qualification_llm", json!({}), json!({"unknown":true})),
+        ("qualification_tts", json!({}), json!({"unknown":true})),
+    ]);
+
+    let configured_adapters: HashSet<_> = cases.iter().map(|(adapter, _, _)| *adapter).collect();
+    let registered_adapters: HashSet<_> = registry
+        .list(None)
+        .map(|descriptor| descriptor.adapter)
+        .collect();
+    assert_eq!(registered_adapters, configured_adapters);
+
+    for (adapter, valid, invalid) in cases {
+        let registration = registry
+            .registration(adapter)
+            .expect("compiled adapter has a registration");
+        (registration.validate_config)(&valid)
+            .unwrap_or_else(|_| panic!("{adapter} must validate its default configuration"));
+        assert!(
+            (registration.validate_config)(&invalid).is_err(),
+            "{adapter} must reject invalid configuration"
+        );
+        validate(adapter, &valid)
+            .unwrap_or_else(|_| panic!("{adapter} must validate through the public boundary"));
+        assert!(
+            validate(adapter, &invalid).is_err(),
+            "{adapter} invalid configuration must be rejected through the public boundary"
+        );
+    }
+
+    // Speaker adapters deliberately remain outside the shared provider registry.
+    assert!(validate("campplus_sherpa", &json!({})).is_ok());
+    assert!(validate("campplus_sherpa", &json!({"min_speech_ms":7_000})).is_err());
+    #[cfg(feature = "qualification-providers")]
+    {
+        assert!(validate("qualification_speaker", &json!({})).is_ok());
+        assert!(validate("qualification_speaker", &json!({"min_speech_ms":7_000})).is_err());
+    }
+}

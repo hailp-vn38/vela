@@ -4,6 +4,8 @@ use crate::providers::{
     descriptor::{ProviderConfigSchema, ProviderDescriptor, ProviderType},
     registry::ProviderAdapterRegistration,
 };
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 pub static DESCRIPTOR: ProviderDescriptor = ProviderDescriptor {
     adapter: "qualification_llm",
     provider_type: ProviderType::Llm,
@@ -30,7 +32,17 @@ pub static DESCRIPTOR: ProviderDescriptor = ProviderDescriptor {
     },
 };
 pub static REGISTRATION: ProviderAdapterRegistration =
-    ProviderAdapterRegistration::remote(&DESCRIPTOR, None);
+    ProviderAdapterRegistration::remote(&DESCRIPTOR, None).with_config_validator(validate_config);
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct DesiredQualificationLlmConfig {}
+
+fn validate_config(
+    value: &Value,
+) -> Result<String, crate::database::provider_config::ProviderConfigError> {
+    crate::database::provider_config::canonical::<DesiredQualificationLlmConfig, _>(value, |_| true)
+}
 pub struct QualificationLlm;
 impl LlmProvider for QualificationLlm {
     fn supports_tools(&self) -> bool {

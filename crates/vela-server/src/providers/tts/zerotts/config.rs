@@ -2,6 +2,7 @@ use crate::config::defaults::{
     default_asr_threads, default_tts_model, default_tts_voice, default_vietnamese_language,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ZeroTtsDeliveryMode {
@@ -38,4 +39,28 @@ impl Default for ZeroTtsOnnxConfig {
             preload: false,
         }
     }
+}
+
+pub(crate) fn validate_config(
+    value: &Value,
+) -> Result<String, crate::database::provider_config::ProviderConfigError> {
+    crate::database::provider_config::canonical::<DesiredZeroTtsConfig, _>(value, |config| {
+        super::descriptor::DESCRIPTOR
+            .capabilities
+            .voices
+            .is_some_and(|voices| voices.iter().any(|voice| voice.id == config.voice))
+            && config.language == "vi-VN"
+    })
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct DesiredZeroTtsConfig {
+    voice: String,
+    #[serde(default = "default_vietnamese_language")]
+    language: String,
+    #[serde(default)]
+    preload: bool,
+    #[serde(default)]
+    delivery_mode: crate::config::ZeroTtsDeliveryMode,
 }

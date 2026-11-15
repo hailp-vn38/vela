@@ -3,6 +3,7 @@
 //! Model IDs are entered directly; upstream availability can change at any time.
 use llm::providers::openai_compatible::{OpenAICompatibleProvider, OpenAIProviderConfig};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::providers::{
@@ -70,6 +71,44 @@ impl OpenCodeFreeConfig {
             )
             && super::valid_llm_tags(self.tags.as_deref())
     }
+}
+
+pub(crate) fn validate_config(
+    value: &Value,
+) -> Result<String, crate::database::provider_config::ProviderConfigError> {
+    crate::database::provider_config::canonical::<DesiredOpenCodeFreeConfig, _>(value, |config| {
+        valid_free_model_id(&config.model)
+            && (1_000..=600_000).contains(&config.timeout_ms)
+            && super::valid_generation_bounds(
+                config.max_tokens,
+                config.context_limit_tokens,
+                config.reasoning_effort.as_deref(),
+                config.temperature_percent,
+            )
+            && super::valid_llm_tags(config.tags.as_deref())
+    })
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct DesiredOpenCodeFreeConfig {
+    model: String,
+    #[serde(default = "desired_timeout_ms")]
+    timeout_ms: u64,
+    #[serde(default)]
+    max_tokens: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    context_limit_tokens: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reasoning_effort: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    temperature_percent: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tags: Option<Vec<String>>,
+}
+
+fn desired_timeout_ms() -> u64 {
+    30_000
 }
 
 pub(crate) struct OpenCodeFreeProvider {
@@ -321,7 +360,7 @@ pub static DESCRIPTOR: ProviderDescriptor = ProviderDescriptor {
 };
 
 pub static REGISTRATION: ProviderAdapterRegistration =
-    ProviderAdapterRegistration::remote(&DESCRIPTOR, None);
+    ProviderAdapterRegistration::remote(&DESCRIPTOR, None).with_config_validator(validate_config);
 
 #[cfg(test)]
 mod tests;
