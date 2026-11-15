@@ -31,7 +31,9 @@ pub use database_loader::{
 };
 pub use descriptor::{AdapterSummary, ProviderDescriptor, ProviderType};
 pub use inspector::{DiscoveredCapabilities, ProviderInspectError};
-pub use registry::{ProviderAdapterRegistry, compiled_provider_adapter_registry};
+pub use registry::{
+    LocalAdapterRegistration, ProviderAdapterRegistry, compiled_provider_adapter_registry,
+};
 
 pub fn admin_provider_adapter_matches_kind(kind: &str, adapter: &str) -> bool {
     compiled_provider_adapter_registry().supports(adapter, kind)
@@ -47,9 +49,9 @@ pub use factory_registry::{
     AsrFactory, LlmFactory, ProviderRegistry, TtsFactory, VadFactory, compiled_provider_registry,
     local_model_identity,
 };
-pub use local_runtime::{
-    LocalRuntimeAdapter, LocalRuntimeAdapterRegistry, compiled_local_runtime_adapter_registry,
-    configured_physical_replicas,
+pub use local_runtime::{LocalRuntimeAdapter, configured_physical_replicas};
+pub(crate) use local_runtime::{
+    local_asset_manager, local_default_thread_map, local_default_threads, local_runtime_adapter,
 };
 pub use runtime_catalog::{
     DiagnosticRuntimeError, DiagnosticRuntimeKind, LoadedVad, ResolvedAgentRuntimes,

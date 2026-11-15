@@ -34,7 +34,7 @@ pub struct FactoryMaterializer {
     estimates: HashMap<String, u64>,
     supervisor: Arc<WorkerSupervisor>,
     onnx_fingerprint: Option<[u8; 32]>,
-    kokoro_g2p_fingerprint: Option<[u8; 32]>,
+    extra_executable_fingerprints: HashMap<String, [u8; 32]>,
     builds: AtomicU64,
     asset_ensures: AtomicU64,
 }
@@ -58,25 +58,32 @@ impl FactoryMaterializer {
         {
             return Err(RuntimeError::Configuration);
         }
-        let native = estimates.keys().any(|adapter| {
-            crate::providers::compiled_provider_adapter_registry()
-                .assets(adapter)
-                .is_some()
-        });
-        let kokoro = estimates.contains_key("kokoro_vi_onnx");
+        let registry = crate::providers::compiled_provider_adapter_registry();
+        let native = estimates
+            .keys()
+            .any(|adapter| crate::providers::local_model_identity(adapter).is_some());
         let onnx_fingerprint = native
             .then(|| execution_file_fingerprint(&config.runtime.onnx.library, 512 * 1024 * 1024))
             .transpose()?;
-        let kokoro_g2p_fingerprint = kokoro
-            .then(|| kokoro_g2p_fingerprint(&config.runtime.kokoro_vi.g2p_executable))
-            .transpose()?;
+        let extra_executable_fingerprints = estimates
+            .keys()
+            .filter_map(|adapter| {
+                registry
+                    .local(adapter)
+                    .and_then(|local| local.extra_executables)
+                    .map(|files| (adapter.clone(), files(&config.runtime)))
+            })
+            .map(|(adapter, files)| {
+                fingerprint_extra_executables(&files).map(|fingerprint| (adapter, fingerprint))
+            })
+            .collect::<Result<HashMap<_, _>, _>>()?;
         Ok(Self {
             config,
             secrets,
             estimates,
             supervisor,
             onnx_fingerprint,
-            kokoro_g2p_fingerprint,
+            extra_executable_fingerprints,
             builds: AtomicU64::new(0),
             asset_ensures: AtomicU64::new(0),
         })
@@ -108,9 +115,7 @@ impl RuntimeMaterializer for FactoryMaterializer {
         if self.local_runtime_plan(snapshot)?.is_none() {
             return Ok(Some(PreparedRuntime::Remote));
         }
-        let Some(assets) =
-            crate::providers::compiled_provider_adapter_registry().assets(&snapshot.adapter)
-        else {
+        let Some(assets) = crate::providers::local_asset_manager(&snapshot.adapter) else {
             return Err(RuntimeError::Configuration);
         };
         tracing::info!(
@@ -454,8 +459,7 @@ impl FactoryMaterializer {
         &self,
         snapshot: &DesiredProvider,
     ) -> Result<Option<super::LocalRuntimePlan>, RuntimeError> {
-        let registry = crate::providers::compiled_local_runtime_adapter_registry();
-        let Some(adapter) = registry.get(&snapshot.adapter) else {
+        let Some(adapter) = crate::providers::local_runtime_adapter(&snapshot.adapter) else {
             return Ok(None);
         };
         let effective = self.effective_config(snapshot)?;
@@ -495,18 +499,23 @@ impl FactoryMaterializer {
         let Some(plan) = self.local_runtime_plan(snapshot)? else {
             return Ok(None);
         };
-        let revision = crate::providers::compiled_provider_adapter_registry()
-            .assets(&snapshot.adapter)
+        let revision = crate::providers::local_asset_manager(&snapshot.adapter)
             .ok_or(RuntimeError::Configuration)?
             .revision();
         // Execution binaries are immutable for the lifetime of this process, so their identities
         // were captured once at construction. Re-hashing them per build would read the same
         // unchanged bytes again; replacing a runtime binary requires a server restart.
         let onnx = self.onnx_fingerprint.ok_or(RuntimeError::Configuration)?;
-        let g2p = plan
-            .requires_kokoro_g2p()
-            .then_some(self.kokoro_g2p_fingerprint)
-            .flatten();
+        let g2p = if plan.requires_kokoro_g2p() {
+            Some(
+                *self
+                    .extra_executable_fingerprints
+                    .get(&snapshot.adapter)
+                    .ok_or(RuntimeError::Configuration)?,
+            )
+        } else {
+            None
+        };
         let threads = usize::try_from(self.config.runtime.onnx.threads_for(&snapshot.adapter))
             .map_err(|_| RuntimeError::Configuration)?;
         let capacity = self.logical_capacity(snapshot)?;
@@ -541,17 +550,15 @@ fn execution_file_fingerprint(
     Ok(digest.finalize().into())
 }
 
-fn kokoro_g2p_fingerprint(path: &std::path::Path) -> Result<[u8; 32], RuntimeError> {
+fn fingerprint_extra_executables(paths: &[std::path::PathBuf]) -> Result<[u8; 32], RuntimeError> {
     use sha2::{Digest, Sha256};
-    let executable = execution_file_fingerprint(path, 2 * 1024 * 1024)?;
-    let worker = path
-        .parent()
-        .ok_or(RuntimeError::Configuration)?
-        .join("kokoro_vi_g2p_worker.py");
-    let worker = execution_file_fingerprint(&worker, 2 * 1024 * 1024)?;
+    if paths.is_empty() {
+        return Err(RuntimeError::Configuration);
+    }
     let mut digest = Sha256::new();
-    digest.update(executable);
-    digest.update(worker);
+    for path in paths {
+        digest.update(execution_file_fingerprint(path, 2 * 1024 * 1024)?);
+    }
     Ok(digest.finalize().into())
 }
 

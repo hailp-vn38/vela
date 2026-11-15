@@ -3,6 +3,7 @@ pub mod assets;
 pub mod config;
 pub mod contract;
 pub mod descriptor;
+mod local;
 mod runtime;
 pub mod text;
 mod voice_catalog;

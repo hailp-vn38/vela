@@ -7,6 +7,7 @@ pub mod assets;
 pub(crate) mod config;
 pub(crate) mod descriptor;
 mod g2p;
+mod local;
 mod runtime;
 mod voice_catalog;
 mod voicepack;

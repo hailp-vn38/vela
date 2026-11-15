@@ -3,8 +3,7 @@ use vela_server::{
     config::{KokoroViLiteOnnxConfig, TtsInstanceConfig},
     database::provider_config,
     providers::{
-        compiled_local_runtime_adapter_registry, compiled_provider_adapter_registry,
-        compiled_provider_registry,
+        compiled_provider_adapter_registry, compiled_provider_registry,
         tts::{
             TtsDiagnosticRequest, TtsError, TtsProvider, TtsSelection, TtsSynthesisRequest,
             kokoro_vi_lite::{
@@ -37,7 +36,7 @@ preload = true
     let registration = compiled_provider_adapter_registry()
         .registration(instance.adapter())
         .unwrap();
-    assert!(registration.assets.is_some());
+    assert!(registration.local.is_some());
     assert_eq!(registration.descriptor.capabilities.streaming, Some(false));
     assert_eq!(
         registration
@@ -71,9 +70,10 @@ preload = true
 
 #[test]
 fn kokoro_vi_lite_runtime_plan_excludes_preload_and_separates_speeds() {
-    let planner = compiled_local_runtime_adapter_registry()
-        .get("kokoro_vi_lite_onnx")
+    let planner = compiled_provider_adapter_registry()
+        .local("kokoro_vi_lite_onnx")
         .expect("compiled Kokoro Lite planner");
+    let planner = planner.planner;
     let plan = |speed_percent: u16, preload: bool| {
         planner
             .physical_plan(json!({

@@ -47,6 +47,14 @@ pub(crate) fn validate_config(
     })
 }
 
+pub(crate) fn apply_deployment_config(
+    object: &mut serde_json::Map<String, Value>,
+    runtime: &crate::config::RuntimeConfig,
+) {
+    object.insert("ws_url".into(), runtime.chillaudio.ws_url.as_str().into());
+    object.insert("timeout_ms".into(), runtime.chillaudio.timeout_ms.into());
+}
+
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct DesiredChillAudioConfig {

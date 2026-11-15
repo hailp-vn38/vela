@@ -12,7 +12,7 @@ use crate::providers::{
 };
 use serde_json::Value;
 const MODELS: &[ModelOption] = &[ModelOption {
-    id: "gipformer15_vi_int8",
+    id: super::local::MODEL_ID,
     name: "Gipformer 1.5 Vietnamese INT8",
     description: None,
 }];
@@ -84,6 +84,14 @@ impl BootstrapCapabilityInspector for Inspector {
     }
 }
 static INSPECTOR: Inspector = Inspector;
-pub static REGISTRATION: ProviderAdapterRegistration =
-    ProviderAdapterRegistration::local(&DESCRIPTOR, Some(&INSPECTOR), Some(super::assets::ASSETS))
-        .with_config_validator(super::config::validate_config);
+pub static REGISTRATION: ProviderAdapterRegistration = ProviderAdapterRegistration::local(
+    &DESCRIPTOR,
+    Some(&INSPECTOR),
+    crate::providers::registry::LocalAdapterRegistration::new(
+        super::assets::ASSETS,
+        super::local::LOCAL_RUNTIME,
+        super::local::MODEL_ID,
+        super::local::DEFAULT_THREADS,
+    ),
+)
+.with_config_validator(super::config::validate_config);

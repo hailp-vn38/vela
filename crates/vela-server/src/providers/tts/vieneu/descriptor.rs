@@ -261,10 +261,19 @@ impl TtsAdapterRules for TtsRules {
     }
 }
 
-pub static REGISTRATION: ProviderAdapterRegistration =
-    ProviderAdapterRegistration::local(&DESCRIPTOR, Some(&INSPECTOR), Some(assets::ASSETS))
-        .with_config_validator(super::config::validate_config)
-        .with_tts(&TTS_RULES);
+pub static REGISTRATION: ProviderAdapterRegistration = ProviderAdapterRegistration::local(
+    &DESCRIPTOR,
+    Some(&INSPECTOR),
+    crate::providers::registry::LocalAdapterRegistration::new(
+        assets::ASSETS,
+        super::local::LOCAL_RUNTIME,
+        super::local::MODEL_ID,
+        super::local::DEFAULT_THREADS,
+    )
+    .preserving_model_selection(),
+)
+.with_config_validator(super::config::validate_config)
+.with_tts(&TTS_RULES);
 
 /// Scopes runtime capabilities to the configured VieNeu model so a materialized Turbo or Nano
 /// instance only advertises the voices and output sample rate of its active model.

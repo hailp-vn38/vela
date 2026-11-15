@@ -1010,19 +1010,10 @@ fn resolve<T>(assets: Result<T, AssetError>) -> Result<T, ProviderLoadError> {
 
 /// Logical requirements come from the compiled adapter contract, never DB internal fields.
 pub fn local_model_identity(adapter: &str) -> Option<&'static str> {
-    match adapter {
-        "campplus_sherpa" => Some("campplus_zh_en_advanced"),
-        "silero_onnx" => Some("silero_vad_v5"),
-        "zipformer_sherpa" => Some("zipformer_vi_streaming"),
-        "gipformer_sherpa_offline" => Some("gipformer15_vi_int8"),
-        "sensevoice_sherpa_offline" => Some("sensevoice_small_int8"),
-        "zerotts_onnx" => Some("zerotts_default"),
-        "vieneu" => Some(super::tts::vieneu::config::MODEL_ID),
-        "kokoro_vi_onnx" => Some("kokoro_vi_contextbox"),
-        "kokoro_vi_lite_onnx" => Some(super::tts::kokoro_vi_lite::config::MODEL_ID),
-        "vifasttts_onnx" => Some(super::tts::vifasttts::config::MODEL_ID),
-        _ => None,
-    }
+    super::registry::compiled_provider_adapter_registry()
+        .local(adapter)
+        .map(|local| local.model_identity)
+        .or_else(|| super::speaker::local::registration(adapter).map(|local| local.model_identity))
 }
 /// Internal effective configuration is distinct from canonical Admin desired configuration.
 pub(crate) fn effective_local_config(
@@ -1033,8 +1024,10 @@ pub(crate) fn effective_local_config(
     let object = value.as_object_mut().ok_or_else(|| {
         ProviderLoadError::Configuration("provider config must be an object".into())
     })?;
-    if let Some(model) = local_model_identity(adapter) {
-        if adapter != "vieneu" || !object.contains_key("model") {
+    let registration = super::registry::compiled_provider_adapter_registry().registration(adapter);
+    if let Some(local) = registration.and_then(|item| item.local.as_ref()) {
+        if !local.preserve_model_selection || !object.contains_key("model") {
+            let model = local.model_identity;
             object.insert("model".into(), model.into());
         }
         object.insert(
@@ -1042,21 +1035,8 @@ pub(crate) fn effective_local_config(
             runtime.onnx.threads_for(adapter).into(),
         );
     }
-    if adapter == "chillaudio_ws" {
-        object.insert("ws_url".into(), runtime.chillaudio.ws_url.as_str().into());
-        object.insert("timeout_ms".into(), runtime.chillaudio.timeout_ms.into());
-    }
-    if adapter == "edge_tts" {
-        object.insert("ws_url".into(), runtime.edge_tts.ws_url.as_str().into());
-        object.insert(
-            "trusted_client_token".into(),
-            runtime.edge_tts.trusted_client_token.as_str().into(),
-        );
-        object.insert(
-            "sec_ms_gec_version".into(),
-            runtime.edge_tts.sec_ms_gec_version.as_str().into(),
-        );
-        object.insert("timeout_ms".into(), runtime.edge_tts.timeout_ms.into());
+    if let Some(apply_deployment_config) = registration.and_then(|item| item.deployment_config) {
+        apply_deployment_config(object, runtime);
     }
     Ok(value)
 }
@@ -1103,3 +1083,6 @@ impl SpeakerFactory for QualificationSpeakerFactory {
             .map_err(|_| ProviderLoadError::Initialize("Qualification Speaker"))
     }
 }
+
+#[cfg(test)]
+mod tests;

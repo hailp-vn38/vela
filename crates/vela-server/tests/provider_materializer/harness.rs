@@ -18,9 +18,8 @@ pub use vela_server::{
     },
     lifecycle::AdmissionGate,
     providers::{
-        DatabaseRuntimeFailure, DiagnosticRuntimeKind, compiled_local_runtime_adapter_registry,
-        compiled_provider_adapter_registry, configured_physical_replicas,
-        deployment_provider_snapshot, materialize_provider,
+        DatabaseRuntimeFailure, DiagnosticRuntimeKind, compiled_provider_adapter_registry,
+        configured_physical_replicas, deployment_provider_snapshot, materialize_provider,
     },
     services::{
         provider_diagnostic::ProviderDiagnosticOperation,

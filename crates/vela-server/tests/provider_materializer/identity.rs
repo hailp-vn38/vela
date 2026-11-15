@@ -241,9 +241,10 @@ fn local_runtime_identity_uses_adapter_owned_physical_specs() {
 
 #[test]
 fn kokoro_runtime_plan_excludes_preload_but_keeps_native_selection_and_g2p_identity() {
-    let planner = compiled_local_runtime_adapter_registry()
-        .get("kokoro_vi_onnx")
+    let planner = compiled_provider_adapter_registry()
+        .local("kokoro_vi_onnx")
         .expect("compiled Kokoro planner");
+    let planner = planner.planner;
     let plan = |voice: &str, speed_percent: u16, preload: bool| {
         planner
             .physical_plan(serde_json::json!({

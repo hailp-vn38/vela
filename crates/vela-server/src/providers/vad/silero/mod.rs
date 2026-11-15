@@ -2,6 +2,7 @@
 
 pub mod assets;
 pub mod descriptor;
+mod local;
 pub(crate) mod provider;
 mod validation;
 

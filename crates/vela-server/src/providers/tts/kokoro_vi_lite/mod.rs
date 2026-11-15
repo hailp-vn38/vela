@@ -8,6 +8,7 @@ pub mod assets;
 pub mod config;
 pub(crate) mod descriptor;
 mod frontend;
+mod local;
 mod runtime;
 mod voice_catalog;
 

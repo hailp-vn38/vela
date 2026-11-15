@@ -21,10 +21,10 @@ fn one_materialization_ensures_its_provider_assets() {
     // Preparation delegates to whichever asset manager the adapter registered; it never names an
     // adapter itself.
     let assets = compiled_provider_adapter_registry()
-        .assets(&row.adapter)
+        .local(&row.adapter)
         .expect("ZeroTTS owns model assets");
     assert_eq!(
-        assets.revision(),
+        assets.assets.revision(),
         vela_server::providers::tts::zerotts::assets::MODEL_REVISION
     );
 

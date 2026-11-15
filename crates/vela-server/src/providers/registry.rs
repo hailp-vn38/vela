@@ -1,8 +1,9 @@
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use crate::database::provider_config::ProviderConfigError;
 
 use super::{
+    LocalRuntimeAdapter,
     assets::ProviderAssetManager,
     descriptor::{ProviderDescriptor, ProviderType},
     inspector::{BootstrapCapabilityInspector, DiscoveredCapabilities, ProviderInspectError},
@@ -15,13 +16,58 @@ pub struct ProviderAdapterRegistration {
     pub bootstrap_inspector: Option<&'static dyn BootstrapCapabilityInspector>,
     /// Whether the adapter accepts a persisted or environment-backed credential.
     pub supports_credential: bool,
-    /// Present only for adapters that load model files from this host. Remote adapters leave it
-    /// `None`, which is how the runtime manager knows a provider has nothing to prepare.
-    pub assets: Option<&'static dyn ProviderAssetManager>,
+    /// Present only for adapters that load model files from this host and plan native state.
+    pub local: Option<LocalAdapterRegistration>,
     /// Canonicalizes one adapter's desired configuration after common shape and secret checks.
     pub validate_config: fn(&Value) -> Result<String, ProviderConfigError>,
+    /// Applies deployment-owned values to internal runtime configuration.
+    pub deployment_config: Option<fn(&mut Map<String, Value>, &crate::config::RuntimeConfig)>,
     /// Rules for binding and describing a TTS adapter.
     pub tts: Option<&'static dyn TtsAdapterRules>,
+}
+
+/// Model assets, native planning and local execution defaults owned by one adapter.
+#[derive(Clone, Copy)]
+pub struct LocalAdapterRegistration {
+    pub assets: &'static dyn ProviderAssetManager,
+    pub planner: &'static dyn LocalRuntimeAdapter,
+    pub model_identity: &'static str,
+    pub default_threads: i32,
+    /// Whether an explicit model selection is retained when materializing effective config.
+    pub preserve_model_selection: bool,
+    /// Extra deployment executables that contribute to the physical resource identity.
+    pub extra_executables: Option<fn(&crate::config::RuntimeConfig) -> Vec<std::path::PathBuf>>,
+}
+
+impl LocalAdapterRegistration {
+    pub const fn new(
+        assets: &'static dyn ProviderAssetManager,
+        planner: &'static dyn LocalRuntimeAdapter,
+        model_identity: &'static str,
+        default_threads: i32,
+    ) -> Self {
+        Self {
+            assets,
+            planner,
+            model_identity,
+            default_threads,
+            preserve_model_selection: false,
+            extra_executables: None,
+        }
+    }
+
+    pub const fn preserving_model_selection(mut self) -> Self {
+        self.preserve_model_selection = true;
+        self
+    }
+
+    pub const fn with_extra_executables(
+        mut self,
+        executables: fn(&crate::config::RuntimeConfig) -> Vec<std::path::PathBuf>,
+    ) -> Self {
+        self.extra_executables = Some(executables);
+        self
+    }
 }
 
 fn reject_config(_: &Value) -> Result<String, ProviderConfigError> {
@@ -32,14 +78,22 @@ impl ProviderAdapterRegistration {
     pub const fn local(
         descriptor: &'static ProviderDescriptor,
         bootstrap_inspector: Option<&'static dyn BootstrapCapabilityInspector>,
-        assets: Option<&'static dyn ProviderAssetManager>,
+        local: LocalAdapterRegistration,
+    ) -> Self {
+        Self::remote(descriptor, bootstrap_inspector).with_local(local)
+    }
+
+    pub const fn remote(
+        descriptor: &'static ProviderDescriptor,
+        bootstrap_inspector: Option<&'static dyn BootstrapCapabilityInspector>,
     ) -> Self {
         Self {
             descriptor,
             bootstrap_inspector,
             supports_credential: false,
-            assets,
+            local: None,
             validate_config: reject_config,
+            deployment_config: None,
             tts: None,
         }
     }
@@ -58,17 +112,23 @@ impl ProviderAdapterRegistration {
         self
     }
 
+    pub const fn with_deployment_config(
+        mut self,
+        apply: fn(&mut Map<String, Value>, &crate::config::RuntimeConfig),
+    ) -> Self {
+        self.deployment_config = Some(apply);
+        self
+    }
+
+    pub const fn with_local(mut self, local: LocalAdapterRegistration) -> Self {
+        self.local = Some(local);
+        self
+    }
+
     /// Attaches the selection and capability rules owned by a TTS adapter.
     pub const fn with_tts(mut self, rules: &'static dyn TtsAdapterRules) -> Self {
         self.tts = Some(rules);
         self
-    }
-
-    pub const fn remote(
-        descriptor: &'static ProviderDescriptor,
-        bootstrap_inspector: Option<&'static dyn BootstrapCapabilityInspector>,
-    ) -> Self {
-        Self::local(descriptor, bootstrap_inspector, None)
     }
 }
 
@@ -101,9 +161,10 @@ impl ProviderAdapterRegistry {
             .find(|item| item.descriptor.adapter == adapter)
     }
 
-    /// The asset manager an adapter registered, if it loads local model files.
-    pub fn assets(&self, adapter: &str) -> Option<&'static dyn ProviderAssetManager> {
-        self.registration(adapter).and_then(|item| item.assets)
+    /// Local model preparation and native planning declared by an adapter.
+    pub fn local(&self, adapter: &str) -> Option<&'static LocalAdapterRegistration> {
+        self.registration(adapter)
+            .and_then(|item| item.local.as_ref())
     }
 
     pub fn validate_config(

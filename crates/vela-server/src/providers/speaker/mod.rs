@@ -1,6 +1,7 @@
 //! CAM++ extraction only; matching and authorization belong to domain services.
 pub mod assets;
 pub mod descriptor;
+pub(super) mod local;
 mod validation;
 
 pub(crate) use validation::validate_config;

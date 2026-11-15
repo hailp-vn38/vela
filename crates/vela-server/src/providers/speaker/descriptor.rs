@@ -62,7 +62,7 @@ pub static DESCRIPTOR: ProviderDescriptor = ProviderDescriptor {
     },
 };
 pub static REGISTRATION: ProviderAdapterRegistration =
-    ProviderAdapterRegistration::local(&DESCRIPTOR, None, Some(&super::assets::ASSETS));
+    ProviderAdapterRegistration::local(&DESCRIPTOR, None, super::local::LOCAL_REGISTRATION);
 
 /// Deterministic, model-free speaker adapter compiled only into the qualification
 /// build (ADR 0068). It is remote: there are no assets for the runtime manager to

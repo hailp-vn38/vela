@@ -126,8 +126,9 @@ fn run(args: Args) -> Result<TtsBenchmarkResult, BenchmarkErrorCategory> {
     // nothing to install, so a benchmark of one never reaches the network through this path.
     let preparation_started = Instant::now();
     if model_identity.is_some()
-        && let Some(assets) =
-            vela_server::providers::compiled_provider_adapter_registry().assets(factory.adapter())
+        && let Some(assets) = vela_server::providers::compiled_provider_adapter_registry()
+            .local(factory.adapter())
+            .map(|local| local.assets)
     {
         assets
             .ensure_assets()

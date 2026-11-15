@@ -166,7 +166,15 @@ impl TtsAdapterRules for TtsRules {
     }
 }
 
-pub static REGISTRATION: ProviderAdapterRegistration =
-    ProviderAdapterRegistration::local(&DESCRIPTOR, Some(&INSPECTOR), Some(super::assets::ASSETS))
-        .with_config_validator(super::config::validate_config)
-        .with_tts(&TTS_RULES);
+pub static REGISTRATION: ProviderAdapterRegistration = ProviderAdapterRegistration::local(
+    &DESCRIPTOR,
+    Some(&INSPECTOR),
+    crate::providers::registry::LocalAdapterRegistration::new(
+        super::assets::ASSETS,
+        super::local::LOCAL_RUNTIME,
+        super::local::MODEL_ID,
+        super::local::DEFAULT_THREADS,
+    ),
+)
+.with_config_validator(super::config::validate_config)
+.with_tts(&TTS_RULES);

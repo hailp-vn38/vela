@@ -115,9 +115,8 @@ pub(crate) fn load_local(config: &AppConfig) -> Result<LoadedProviders, Provider
     // Each local provider installs the files it is missing before anything is built. Remote
     // adapters have no asset manager and are skipped.
     fn ensure_assets(adapter: &str) -> Result<(), ProviderLoadError> {
-        if let Some(assets) = super::registry::compiled_provider_adapter_registry().assets(adapter)
-        {
-            assets.ensure_assets()?;
+        if let Some(local) = super::registry::compiled_provider_adapter_registry().local(adapter) {
+            local.assets.ensure_assets()?;
         }
         Ok(())
     }

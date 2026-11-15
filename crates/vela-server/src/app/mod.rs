@@ -402,7 +402,7 @@ fn ensure_declared_assets(config: &AppConfig) -> Result<(), crate::providers::Pr
         if !ensured.insert(adapter) {
             continue;
         }
-        let Some(assets) = registry.assets(adapter) else {
+        let Some(local) = registry.local(adapter) else {
             continue;
         };
         tracing::info!(
@@ -411,7 +411,7 @@ fn ensure_declared_assets(config: &AppConfig) -> Result<(), crate::providers::Pr
             provider = adapter,
             "ensuring provider model files"
         );
-        if let Err(error) = assets.ensure_assets() {
+        if let Err(error) = local.assets.ensure_assets() {
             tracing::error!(
                 subsystem = "system",
                 event = "provider_assets_failed",

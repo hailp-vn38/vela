@@ -5,6 +5,7 @@ pub mod config;
 pub mod descriptor;
 pub mod dsp;
 pub mod frontend;
+mod local;
 pub mod runtime;
 mod voice_catalog;
 

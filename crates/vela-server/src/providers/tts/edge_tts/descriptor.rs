@@ -132,4 +132,5 @@ impl TtsAdapterRules for TtsRules {
 pub static REGISTRATION: ProviderAdapterRegistration =
     ProviderAdapterRegistration::remote(&DESCRIPTOR, None)
         .with_config_validator(super::config::validate_config)
+        .with_deployment_config(super::config::apply_deployment_config)
         .with_tts(&TTS_RULES);

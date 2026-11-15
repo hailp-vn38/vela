@@ -5,7 +5,7 @@ use crate::providers::{
 };
 
 const MODELS: &[ModelOption] = &[ModelOption {
-    id: "silero_vad_v5",
+    id: super::local::MODEL_ID,
     name: "Silero VAD v5",
     description: None,
 }];
@@ -35,6 +35,14 @@ pub static DESCRIPTOR: ProviderDescriptor = ProviderDescriptor {
         languages: DiscoverySource::Unsupported,
     },
 };
-pub static REGISTRATION: ProviderAdapterRegistration =
-    ProviderAdapterRegistration::local(&DESCRIPTOR, None, Some(super::assets::ASSETS))
-        .with_config_validator(super::validate_config);
+pub static REGISTRATION: ProviderAdapterRegistration = ProviderAdapterRegistration::local(
+    &DESCRIPTOR,
+    None,
+    crate::providers::registry::LocalAdapterRegistration::new(
+        super::assets::ASSETS,
+        super::local::LOCAL_RUNTIME,
+        super::local::MODEL_ID,
+        super::local::DEFAULT_THREADS,
+    ),
+)
+.with_config_validator(super::validate_config);

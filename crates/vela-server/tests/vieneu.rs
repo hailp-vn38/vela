@@ -6,8 +6,7 @@ use vela_server::{
     database::provider_config,
     providers::{
         TtsDiagnosticRequest, TtsError, TtsSelection, TtsSynthesisRequest,
-        compiled_local_runtime_adapter_registry, compiled_provider_adapter_registry,
-        compiled_provider_registry,
+        compiled_provider_adapter_registry, compiled_provider_registry,
     },
 };
 
@@ -52,7 +51,7 @@ preload = true
     let registration = compiled_provider_adapter_registry()
         .registration(instance.adapter())
         .unwrap();
-    assert!(registration.assets.is_some());
+    assert!(registration.local.is_some());
     assert_eq!(registration.descriptor.capabilities.streaming, Some(true));
     let canonical =
         provider_config::validate(instance.adapter(), &json!({"voice":"hai_dang"})).unwrap();
@@ -108,9 +107,10 @@ preload = true
 
 #[test]
 fn native_voice_changes_share_configured_worker_pool() {
-    let planner = compiled_local_runtime_adapter_registry()
-        .get("vieneu")
-        .unwrap();
+    let planner = compiled_provider_adapter_registry()
+        .local("vieneu")
+        .unwrap()
+        .planner;
     let plan = |model, voice, preload| {
         planner
             .physical_plan(json!({"model":model,"voice":voice,"preload":preload}))

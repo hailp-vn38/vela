@@ -1,8 +1,11 @@
 use std::collections::HashSet;
 
 use vela_server::{
-    config::AppConfig,
-    providers::{ProviderType, compiled_provider_adapter_registry, compiled_provider_registry},
+    config::{AppConfig, RuntimeConfig},
+    providers::{
+        ProviderType, compiled_provider_adapter_registry, compiled_provider_registry,
+        configured_physical_replicas, local_model_identity,
+    },
 };
 
 #[test]
@@ -267,6 +270,147 @@ fn every_tts_adapter_registration_has_binding_rules() {
 }
 
 #[test]
+fn native_adapters_register_their_model_threads_and_physical_plan() {
+    let expected = [
+        (
+            "silero_onnx",
+            "silero_vad_v5",
+            1,
+            serde_json::json!({"model":"silero_vad_v5"}),
+        ),
+        (
+            "zipformer_sherpa",
+            "zipformer_vi_streaming",
+            2,
+            serde_json::json!({"model":"zipformer_vi_streaming"}),
+        ),
+        (
+            "gipformer_sherpa_offline",
+            "gipformer15_vi_int8",
+            4,
+            serde_json::json!({"model":"gipformer15_vi_int8"}),
+        ),
+        (
+            "sensevoice_sherpa_offline",
+            "sensevoice_small_int8",
+            4,
+            serde_json::json!({"model":"sensevoice_small_int8"}),
+        ),
+        (
+            "zerotts_onnx",
+            "zerotts_default",
+            2,
+            serde_json::json!({
+                "model":"zerotts_default",
+                "voice":"maichi",
+                "language":"vi-VN",
+                "delivery_mode":"stream"
+            }),
+        ),
+        (
+            "kokoro_vi_onnx",
+            "kokoro_vi_contextbox",
+            2,
+            serde_json::json!({
+                "model":"kokoro_vi_contextbox",
+                "voice":"mai_linh",
+                "language":"vi-VN"
+            }),
+        ),
+        (
+            "kokoro_vi_lite_onnx",
+            "kokoro_vi_lite",
+            2,
+            serde_json::json!({
+                "model":"kokoro_vi_lite",
+                "voice":"diem_trinh",
+                "language":"vi-VN"
+            }),
+        ),
+        (
+            "vifasttts_onnx",
+            "vifasttts_ngochuyen_small",
+            2,
+            serde_json::json!({
+                "model":"vifasttts_ngochuyen_small",
+                "voice":"ngoc_huyen",
+                "language":"vi-VN"
+            }),
+        ),
+        (
+            "vieneu",
+            "vieneu_v3_turbo_fp32",
+            2,
+            serde_json::json!({
+                "model":"vieneu_v3_turbo_fp32",
+                "voice":"hai_dang",
+                "language":"vi-VN"
+            }),
+        ),
+    ];
+    let registry = compiled_provider_adapter_registry();
+    let mut runtime = RuntimeConfig::default();
+    runtime.onnx.threads.clear();
+
+    for (adapter, model_identity, default_threads, effective_config) in expected {
+        let registration = registry
+            .registration(adapter)
+            .unwrap_or_else(|| panic!("{adapter} must have a registration"));
+        let local = registry
+            .local(adapter)
+            .unwrap_or_else(|| panic!("{adapter} must register its local runtime"));
+        assert_eq!(local.model_identity, model_identity, "{adapter}");
+        assert_eq!(local.default_threads, default_threads, "{adapter}");
+        assert_eq!(
+            runtime.onnx.threads_for(adapter),
+            default_threads,
+            "deployment default threads for {adapter}"
+        );
+        assert!(
+            !local.assets.revision().is_empty(),
+            "{adapter} must declare a pinned model revision"
+        );
+        assert_eq!(
+            local_model_identity(adapter),
+            Some(model_identity),
+            "{adapter}"
+        );
+
+        let descriptor = registration.descriptor;
+        assert!(
+            descriptor
+                .capabilities
+                .models
+                .is_some_and(|models| models.iter().any(|model| model.id == model_identity)),
+            "{adapter} must advertise its registered model identity"
+        );
+        let plan = local
+            .planner
+            .physical_plan(effective_config)
+            .unwrap_or_else(|error| panic!("{adapter} rejected its effective config: {error}"));
+        assert_eq!(plan.model_identity(), model_identity, "{adapter}");
+    }
+
+    for remote_adapter in ["openai", "chillaudio_ws", "edge_tts"] {
+        assert!(
+            registry.local(remote_adapter).is_none(),
+            "remote adapter {remote_adapter} must not prepare local runtime assets"
+        );
+    }
+
+    assert!(registry.registration("campplus_sherpa").is_none());
+    assert_eq!(
+        local_model_identity("campplus_sherpa"),
+        Some("campplus_zh_en_advanced")
+    );
+    assert_eq!(runtime.onnx.threads_for("campplus_sherpa"), 1);
+    assert_eq!(
+        configured_physical_replicas("campplus_sherpa", serde_json::json!({}), &runtime),
+        Some(1)
+    );
+}
+
+#[test]
 fn descriptors_expose_only_user_configuration_and_typed_decoding_choices() {
     let registry = compiled_provider_adapter_registry();
     for descriptor in registry.list(None) {
@@ -374,7 +518,7 @@ fn asset_ownership_follows_whether_a_provider_loads_local_files() {
         .map(|descriptor| descriptor.adapter)
     {
         let owns_assets = compiled_provider_adapter_registry()
-            .assets(adapter)
+            .local(adapter)
             .is_some();
         assert_eq!(
             owns_assets,
@@ -401,8 +545,9 @@ fn every_local_adapter_pins_an_immutable_upstream_revision() {
         "vifasttts_onnx",
     ] {
         let revision = compiled_provider_adapter_registry()
-            .assets(adapter)
+            .local(adapter)
             .unwrap_or_else(|| panic!("{adapter} owns model files"))
+            .assets
             .revision();
         assert!(!revision.is_empty(), "{adapter}");
         assert!(

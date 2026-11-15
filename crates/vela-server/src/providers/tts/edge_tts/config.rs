@@ -108,6 +108,22 @@ pub(crate) fn validate_config(
     })
 }
 
+pub(crate) fn apply_deployment_config(
+    object: &mut serde_json::Map<String, Value>,
+    runtime: &crate::config::RuntimeConfig,
+) {
+    object.insert("ws_url".into(), runtime.edge_tts.ws_url.as_str().into());
+    object.insert(
+        "trusted_client_token".into(),
+        runtime.edge_tts.trusted_client_token.as_str().into(),
+    );
+    object.insert(
+        "sec_ms_gec_version".into(),
+        runtime.edge_tts.sec_ms_gec_version.as_str().into(),
+    );
+    object.insert("timeout_ms".into(), runtime.edge_tts.timeout_ms.into());
+}
+
 #[derive(Deserialize, Serialize)]
 #[serde(from = "RawDesiredEdgeTtsConfig")]
 struct DesiredEdgeTtsConfig {

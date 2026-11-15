@@ -6,7 +6,7 @@ use crate::providers::{
     registry::ProviderAdapterRegistration,
 };
 const MODELS: &[ModelOption] = &[ModelOption {
-    id: "zipformer_vi_streaming",
+    id: super::local::MODEL_ID,
     name: "Zipformer Vietnamese Streaming",
     description: None,
 }];
@@ -45,6 +45,14 @@ pub static DESCRIPTOR: ProviderDescriptor = ProviderDescriptor {
         languages: DiscoverySource::Static,
     },
 };
-pub static REGISTRATION: ProviderAdapterRegistration =
-    ProviderAdapterRegistration::local(&DESCRIPTOR, None, Some(super::assets::ASSETS))
-        .with_config_validator(super::config::validate_config);
+pub static REGISTRATION: ProviderAdapterRegistration = ProviderAdapterRegistration::local(
+    &DESCRIPTOR,
+    None,
+    crate::providers::registry::LocalAdapterRegistration::new(
+        super::assets::ASSETS,
+        super::local::LOCAL_RUNTIME,
+        super::local::MODEL_ID,
+        super::local::DEFAULT_THREADS,
+    ),
+)
+.with_config_validator(super::config::validate_config);
