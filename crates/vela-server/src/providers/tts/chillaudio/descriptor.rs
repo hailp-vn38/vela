@@ -8,6 +8,7 @@ use crate::providers::{
         ProviderType, field,
     },
     registry::ProviderAdapterRegistration,
+    tts::{TtsAdapterRules, TtsSelection},
 };
 pub(crate) const VOICES: &[VoiceOption] = &[
     VoiceOption {
@@ -96,7 +97,17 @@ pub static DESCRIPTOR: ProviderDescriptor = ProviderDescriptor {
         languages: DiscoverySource::Static,
     },
 };
+struct TtsRules;
+static TTS_RULES: TtsRules = TtsRules;
+
+impl TtsAdapterRules for TtsRules {
+    fn binding(&self, _config_json: &str) -> Option<TtsSelection> {
+        Some(TtsSelection::Default)
+    }
+}
+
 pub static REGISTRATION: ProviderAdapterRegistration =
     ProviderAdapterRegistration::remote(&DESCRIPTOR, None)
         .with_credential()
-        .with_config_validator(super::config::validate_config);
+        .with_config_validator(super::config::validate_config)
+        .with_tts(&TTS_RULES);

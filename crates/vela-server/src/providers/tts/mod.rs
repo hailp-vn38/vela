@@ -1,5 +1,8 @@
 //! TTS provider boundary.
 
+mod rules;
+pub use rules::TtsAdapterRules;
+
 use crate::{audio::PcmF32Mono, config::ZeroTtsDeliveryMode};
 use std::{collections::BTreeMap, path::PathBuf, sync::atomic::AtomicBool};
 use thiserror::Error;

@@ -7,6 +7,7 @@ use crate::providers::{
         ProviderType, field,
     },
     registry::ProviderAdapterRegistration,
+    tts::{TtsAdapterRules, TtsSelection},
 };
 
 use super::config::{MAX_PITCH_HZ, MAX_RATE_PERCENT, MIN_PITCH_HZ, MIN_RATE_PERCENT};
@@ -91,6 +92,23 @@ pub static DESCRIPTOR: ProviderDescriptor = ProviderDescriptor {
     },
 };
 
+struct TtsRules;
+static TTS_RULES: TtsRules = TtsRules;
+
+impl TtsAdapterRules for TtsRules {
+    fn binding(&self, config_json: &str) -> Option<TtsSelection> {
+        let configuration: super::config::EdgeTtsConfig = serde_json::from_str(config_json).ok()?;
+        if !configuration.valid_selection() {
+            return None;
+        }
+        Some(TtsSelection::Voice {
+            voice: configuration.voice,
+            language: configuration.language,
+        })
+    }
+}
+
 pub static REGISTRATION: ProviderAdapterRegistration =
     ProviderAdapterRegistration::remote(&DESCRIPTOR, None)
-        .with_config_validator(super::config::validate_config);
+        .with_config_validator(super::config::validate_config)
+        .with_tts(&TTS_RULES);

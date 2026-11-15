@@ -13,6 +13,7 @@ use crate::providers::{
         validate_model_selection,
     },
     registry::ProviderAdapterRegistration,
+    tts::{TtsAdapterRules, TtsSelection},
 };
 use serde_json::Value;
 const MODEL_ID: &str = "zerotts_default";
@@ -133,6 +134,30 @@ impl BootstrapCapabilityInspector for Inspector {
     }
 }
 static INSPECTOR: Inspector = Inspector;
+struct TtsRules;
+static TTS_RULES: TtsRules = TtsRules;
+
+impl TtsAdapterRules for TtsRules {
+    fn binding(&self, config_json: &str) -> Option<TtsSelection> {
+        let configuration: crate::config::ZeroTtsOnnxConfig =
+            serde_json::from_str(config_json).ok()?;
+        let voice = configuration.voice.trim();
+        let language = configuration.language.trim();
+        let supported = DESCRIPTOR
+            .capabilities
+            .voices
+            .is_some_and(|voices| voices.iter().any(|candidate| candidate.id == voice));
+        if voice.is_empty() || language != "vi-VN" || !supported {
+            return None;
+        }
+        Some(TtsSelection::Voice {
+            voice: voice.into(),
+            language: language.into(),
+        })
+    }
+}
+
 pub static REGISTRATION: ProviderAdapterRegistration =
     ProviderAdapterRegistration::local(&DESCRIPTOR, Some(&INSPECTOR), Some(assets::ASSETS))
-        .with_config_validator(super::config::validate_config);
+        .with_config_validator(super::config::validate_config)
+        .with_tts(&TTS_RULES);

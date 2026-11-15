@@ -299,16 +299,15 @@ impl FactoryMaterializer {
         for runtime in catalog.vad.values() {
             self.supervisor.observe_vad(Arc::clone(&runtime.runtime));
         }
-        let capabilities = if snapshot.adapter == "vieneu" {
-            crate::providers::tts::vieneu::descriptor::runtime_capabilities(&snapshot.config_json)
-        } else {
-            None
-        }
-        .or_else(|| {
-            crate::providers::compiled_provider_adapter_registry()
-                .get(&snapshot.adapter)
-                .and_then(|descriptor| serde_json::to_value(&descriptor.capabilities).ok())
-        });
+        let registry = crate::providers::compiled_provider_adapter_registry();
+        let capabilities = registry
+            .tts(&snapshot.adapter)
+            .and_then(|rules| rules.runtime_capabilities(&snapshot.config_json))
+            .or_else(|| {
+                registry
+                    .get(&snapshot.adapter)
+                    .and_then(|descriptor| serde_json::to_value(&descriptor.capabilities).ok())
+            });
         let mut readiness = crate::workers::NativeReadiness::default();
         for runtime in catalog.asr.values() {
             readiness.add(runtime.readiness());
@@ -433,74 +432,10 @@ impl RuntimeResource for OwnedRuntimeResource {
     }
 }
 
-fn zerotts_binding(
-    configuration: &crate::config::ZeroTtsOnnxConfig,
-) -> Result<crate::providers::TtsSelection, RuntimeError> {
-    let voice = configuration.voice.trim();
-    let language = configuration.language.trim();
-    let supported = crate::providers::tts::zerotts::descriptor::DESCRIPTOR
-        .capabilities
-        .voices
-        .is_some_and(|voices| voices.iter().any(|candidate| candidate.id == voice));
-    if voice.is_empty() || language != "vi-VN" || !supported {
-        return Err(RuntimeError::Configuration);
-    }
-    Ok(crate::providers::TtsSelection::Voice {
-        voice: voice.into(),
-        language: language.into(),
-    })
-}
-
 fn tts_binding(snapshot: &DesiredProvider) -> Option<crate::providers::TtsSelection> {
-    if snapshot.adapter == "vieneu" {
-        let configuration: crate::config::VieneuNativeConfig =
-            serde_json::from_str(&snapshot.config_json).ok()?;
-        if !configuration.valid_selection() {
-            return None;
-        }
-        return Some(crate::providers::TtsSelection::Voice {
-            voice: configuration.voice,
-            language: configuration.language,
-        });
-    }
-    if snapshot.adapter == "edge_tts" {
-        let configuration: crate::config::EdgeTtsConfig =
-            serde_json::from_str(&snapshot.config_json).ok()?;
-        if !configuration.valid_selection() {
-            return None;
-        }
-        return Some(crate::providers::TtsSelection::Voice {
-            voice: configuration.voice,
-            language: configuration.language,
-        });
-    }
-    if snapshot.adapter == "kokoro_vi_lite_onnx" {
-        let configuration: crate::config::KokoroViLiteOnnxConfig =
-            serde_json::from_str(&snapshot.config_json).ok()?;
-        if !configuration.valid_selection() {
-            return None;
-        }
-        return Some(crate::providers::TtsSelection::Voice {
-            voice: configuration.voice,
-            language: configuration.language,
-        });
-    }
-    if snapshot.adapter == "vifasttts_onnx" {
-        let configuration: crate::config::VifastttsOnnxConfig =
-            serde_json::from_str(&snapshot.config_json).ok()?;
-        if !configuration.valid_selection() {
-            return None;
-        }
-        return Some(crate::providers::TtsSelection::Voice {
-            voice: configuration.voice,
-            language: configuration.language,
-        });
-    }
-    if snapshot.adapter != "zerotts_onnx" {
-        return Some(crate::providers::TtsSelection::Default);
-    }
-    let configuration = serde_json::from_str(&snapshot.config_json).ok()?;
-    zerotts_binding(&configuration).ok()
+    crate::providers::compiled_provider_adapter_registry()
+        .tts(&snapshot.adapter)?
+        .binding(&snapshot.config_json)
 }
 
 fn vad_timing(snapshot: &DesiredProvider) -> Option<(crate::audio::VadSegmenterConfig, u64)> {

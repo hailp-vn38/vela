@@ -2,6 +2,7 @@ use crate::providers::{
     capabilities::{CapabilityDiscoveryMode, DiscoverySource, ProviderCapabilities},
     descriptor::{ProviderConfigSchema, ProviderDescriptor, ProviderType},
     registry::ProviderAdapterRegistration,
+    tts::{TtsAdapterRules, TtsSelection},
 };
 use crate::{
     audio::PcmF32Mono,
@@ -34,8 +35,19 @@ pub static DESCRIPTOR: ProviderDescriptor = ProviderDescriptor {
         languages: DiscoverySource::Unsupported,
     },
 };
+struct TtsRules;
+static TTS_RULES: TtsRules = TtsRules;
+
+impl TtsAdapterRules for TtsRules {
+    fn binding(&self, _config_json: &str) -> Option<TtsSelection> {
+        Some(TtsSelection::Default)
+    }
+}
+
 pub static REGISTRATION: ProviderAdapterRegistration =
-    ProviderAdapterRegistration::remote(&DESCRIPTOR, None).with_config_validator(validate_config);
+    ProviderAdapterRegistration::remote(&DESCRIPTOR, None)
+        .with_config_validator(validate_config)
+        .with_tts(&TTS_RULES);
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]

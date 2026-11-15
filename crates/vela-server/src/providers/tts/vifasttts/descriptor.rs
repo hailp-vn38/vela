@@ -13,6 +13,7 @@ use crate::providers::{
         validate_model_selection,
     },
     registry::ProviderAdapterRegistration,
+    tts::{TtsAdapterRules, TtsSelection},
 };
 use serde_json::Value;
 
@@ -131,6 +132,24 @@ impl BootstrapCapabilityInspector for Inspector {
 }
 
 static INSPECTOR: Inspector = Inspector;
+struct TtsRules;
+static TTS_RULES: TtsRules = TtsRules;
+
+impl TtsAdapterRules for TtsRules {
+    fn binding(&self, config_json: &str) -> Option<TtsSelection> {
+        let configuration: super::config::VifastttsOnnxConfig =
+            serde_json::from_str(config_json).ok()?;
+        if !configuration.valid_selection() {
+            return None;
+        }
+        Some(TtsSelection::Voice {
+            voice: configuration.voice,
+            language: configuration.language,
+        })
+    }
+}
+
 pub static REGISTRATION: ProviderAdapterRegistration =
     ProviderAdapterRegistration::local(&DESCRIPTOR, Some(&INSPECTOR), Some(super::assets::ASSETS))
-        .with_config_validator(super::config::validate_config);
+        .with_config_validator(super::config::validate_config)
+        .with_tts(&TTS_RULES);

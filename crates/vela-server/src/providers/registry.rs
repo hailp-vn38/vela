@@ -6,6 +6,7 @@ use super::{
     assets::ProviderAssetManager,
     descriptor::{ProviderDescriptor, ProviderType},
     inspector::{BootstrapCapabilityInspector, DiscoveredCapabilities, ProviderInspectError},
+    tts::TtsAdapterRules,
 };
 
 #[derive(Clone, Copy)]
@@ -19,6 +20,8 @@ pub struct ProviderAdapterRegistration {
     pub assets: Option<&'static dyn ProviderAssetManager>,
     /// Canonicalizes one adapter's desired configuration after common shape and secret checks.
     pub validate_config: fn(&Value) -> Result<String, ProviderConfigError>,
+    /// Rules for binding and describing a TTS adapter.
+    pub tts: Option<&'static dyn TtsAdapterRules>,
 }
 
 fn reject_config(_: &Value) -> Result<String, ProviderConfigError> {
@@ -37,6 +40,7 @@ impl ProviderAdapterRegistration {
             supports_credential: false,
             assets,
             validate_config: reject_config,
+            tts: None,
         }
     }
 
@@ -51,6 +55,12 @@ impl ProviderAdapterRegistration {
         validate_config: fn(&Value) -> Result<String, ProviderConfigError>,
     ) -> Self {
         self.validate_config = validate_config;
+        self
+    }
+
+    /// Attaches the selection and capability rules owned by a TTS adapter.
+    pub const fn with_tts(mut self, rules: &'static dyn TtsAdapterRules) -> Self {
+        self.tts = Some(rules);
         self
     }
 
@@ -104,6 +114,11 @@ impl ProviderAdapterRegistry {
         self.registration(adapter)
             .map(|registration| (registration.validate_config)(value))
             .unwrap_or(Err(ProviderConfigError::Invalid))
+    }
+
+    /// TTS binding and capability rules declared by an adapter.
+    pub fn tts(&self, adapter: &str) -> Option<&'static dyn TtsAdapterRules> {
+        self.registration(adapter).and_then(|item| item.tts)
     }
 
     pub fn supports(&self, adapter: &str, provider_type: &str) -> bool {

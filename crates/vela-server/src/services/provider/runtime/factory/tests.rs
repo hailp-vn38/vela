@@ -93,3 +93,154 @@ fn a_shared_zerotts_runtime_rebinds_voice_without_changing_physical_state() {
         "a logical view must never fall back to a registry default voice"
     );
 }
+
+#[test]
+fn configured_kokoro_vi_voice_is_bound_to_the_logical_runtime() {
+    let snapshot = DesiredProvider {
+        id: 1,
+        key: "kokoro-provider".into(),
+        kind: "tts".into(),
+        adapter: "kokoro_vi_onnx".into(),
+        revision: 1,
+        config_json: r#"{"voice":"mai_linh","language":"vi-VN"}"#.into(),
+        secret_ref: None,
+    };
+
+    assert_eq!(
+        tts_binding(&snapshot),
+        Some(crate::providers::TtsSelection::Voice {
+            voice: "mai_linh".into(),
+            language: "vi-VN".into(),
+        })
+    );
+}
+
+#[test]
+fn tts_bindings_retain_each_adapters_configured_selection_behavior() {
+    use crate::providers::TtsSelection;
+
+    let cases: Vec<(
+        &str,
+        &str,
+        TtsSelection,
+        &str,
+        Option<TtsSelection>,
+        Option<TtsSelection>,
+    )> = vec![
+        (
+            "vieneu",
+            r#"{"voice":"hai_dang","language":"vi-VN"}"#,
+            TtsSelection::Voice {
+                voice: "hai_dang".into(),
+                language: "vi-VN".into(),
+            },
+            r#"{"voice":"unknown"}"#,
+            None,
+            None,
+        ),
+        (
+            "edge_tts",
+            r#"{"voice":"vi-VN-HoaiMyNeural","language":"vi-VN"}"#,
+            TtsSelection::Voice {
+                voice: "vi-VN-HoaiMyNeural".into(),
+                language: "vi-VN".into(),
+            },
+            r#"{"voice":"unknown","language":"vi-VN"}"#,
+            None,
+            None,
+        ),
+        (
+            "kokoro_vi_onnx",
+            r#"{"voice":"diem_trinh","language":"vi-VN"}"#,
+            TtsSelection::Voice {
+                voice: "diem_trinh".into(),
+                language: "vi-VN".into(),
+            },
+            r#"{"voice":"unknown"}"#,
+            None,
+            None,
+        ),
+        (
+            "kokoro_vi_lite_onnx",
+            r#"{"voice":"diem_trinh","language":"vi-VN"}"#,
+            TtsSelection::Voice {
+                voice: "diem_trinh".into(),
+                language: "vi-VN".into(),
+            },
+            r#"{"voice":"unknown"}"#,
+            None,
+            None,
+        ),
+        (
+            "vifasttts_onnx",
+            r#"{"voice":"ngoc_huyen","language":"vi-VN"}"#,
+            TtsSelection::Voice {
+                voice: "ngoc_huyen".into(),
+                language: "vi-VN".into(),
+            },
+            r#"{"voice":"unknown"}"#,
+            None,
+            None,
+        ),
+        (
+            "zerotts_onnx",
+            r#"{"voice":"maichi","language":"vi-VN"}"#,
+            TtsSelection::Voice {
+                voice: "maichi".into(),
+                language: "vi-VN".into(),
+            },
+            r#"{"voice":"unknown","language":"vi-VN"}"#,
+            None,
+            None,
+        ),
+        (
+            "chillaudio_ws",
+            r#"{"voice":"BV421_vivn_streaming","language":"vi"}"#,
+            TtsSelection::Default,
+            r#"{"voice":"unknown"}"#,
+            Some(TtsSelection::Default),
+            Some(TtsSelection::Default),
+        ),
+    ];
+    #[cfg(feature = "qualification-providers")]
+    let cases = {
+        let mut cases = cases;
+        cases.push((
+            "qualification_tts",
+            "{}",
+            TtsSelection::Default,
+            r#"{"voice":"unknown"}"#,
+            Some(TtsSelection::Default),
+            Some(TtsSelection::Default),
+        ));
+        cases
+    };
+
+    for (adapter, valid, expected, invalid, invalid_result, malformed_result) in cases {
+        let snapshot = |config_json: &str| DesiredProvider {
+            id: 1,
+            key: format!("tts-{adapter}"),
+            kind: "tts".into(),
+            adapter: adapter.into(),
+            revision: 1,
+            config_json: config_json.into(),
+            secret_ref: None,
+        };
+
+        assert_eq!(
+            tts_binding(&snapshot(valid)),
+            Some(expected),
+            "valid binding for {adapter}"
+        );
+        assert_eq!(
+            tts_binding(&snapshot(invalid)),
+            invalid_result,
+            "invalid selection for {adapter}"
+        );
+        assert_eq!(
+            tts_binding(&snapshot("{")),
+            malformed_result,
+            "malformed config for {adapter}"
+        );
+    }
+}

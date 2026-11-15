@@ -17,6 +17,7 @@ use crate::providers::{
         BootstrapCapabilityInspector, DiscoveredCapabilities, ModelSelection, ProviderInspectError,
     },
     registry::ProviderAdapterRegistration,
+    tts::{TtsAdapterRules, TtsSelection},
 };
 use serde_json::Value;
 
@@ -212,9 +213,31 @@ impl BootstrapCapabilityInspector for Inspector {
     }
 }
 static INSPECTOR: Inspector = Inspector;
+struct TtsRules;
+static TTS_RULES: TtsRules = TtsRules;
+
+impl TtsAdapterRules for TtsRules {
+    fn binding(&self, config_json: &str) -> Option<TtsSelection> {
+        let configuration: super::config::VieneuNativeConfig =
+            serde_json::from_str(config_json).ok()?;
+        if !configuration.valid_selection() {
+            return None;
+        }
+        Some(TtsSelection::Voice {
+            voice: configuration.voice,
+            language: configuration.language,
+        })
+    }
+
+    fn runtime_capabilities(&self, config_json: &str) -> Option<Value> {
+        runtime_capabilities(config_json)
+    }
+}
+
 pub static REGISTRATION: ProviderAdapterRegistration =
     ProviderAdapterRegistration::local(&DESCRIPTOR, Some(&INSPECTOR), Some(assets::ASSETS))
-        .with_config_validator(super::config::validate_config);
+        .with_config_validator(super::config::validate_config)
+        .with_tts(&TTS_RULES);
 
 /// Scopes runtime capabilities to the configured VieNeu model so a materialized Turbo or Nano
 /// instance only advertises the voices and output sample rate of its active model.

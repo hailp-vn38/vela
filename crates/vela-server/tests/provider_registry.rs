@@ -255,6 +255,18 @@ fn registered_adapters_expose_credentials_only_for_authenticated_remote_provider
 }
 
 #[test]
+fn every_tts_adapter_registration_has_binding_rules() {
+    let registry = compiled_provider_adapter_registry();
+    for descriptor in registry.list(Some(ProviderType::Tts)) {
+        assert!(
+            registry.tts(descriptor.adapter).is_some(),
+            "TTS adapter {} is missing binding rules",
+            descriptor.adapter
+        );
+    }
+}
+
+#[test]
 fn descriptors_expose_only_user_configuration_and_typed_decoding_choices() {
     let registry = compiled_provider_adapter_registry();
     for descriptor in registry.list(None) {
