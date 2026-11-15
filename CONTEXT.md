@@ -589,7 +589,7 @@ The shared owner executing ToolCalls in the exact model order and pairing each t
 _Avoid_: origin-specific scheduler, parallel tool batch, reordered tool result
 
 **Tool Execution Budget**:
-A Conversational Turn's session-local time budget for Tool-round Executor, starting at the first ToolCall and limiting the start of subsequent calls.
+A Conversational Turn's session-local time limit for the Tool-round Executor, starting at its first ToolCall and bounding both whether another call can start and how long an asynchronous call may wait.
 _Avoid_: per-call timeout only, unbounded tool loop, audio pipeline budget
 
 **Session Tool Catalog**:

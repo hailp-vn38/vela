@@ -15,7 +15,7 @@ impl SessionActor {
         self.job_mailbox = Some(mailbox.downgrade());
         self
     }
-    pub(in super::super) fn execute_task_suite(&mut self, call: ToolCall) {
+    pub(in super::super) fn execute_task_suite(&mut self, call: ToolCall, budget: Duration) {
         if !self.llm_runtime.supports_tools() {
             self.record_task_suite_result(call, rejection("llm_tool_calls_unavailable"));
             return;
@@ -37,11 +37,7 @@ impl SessionActor {
             return;
         };
         let (turn_id, generation) = (turn.turn_id, turn.generation);
-        let budget = self
-            .tool_rounds
-            .remaining()
-            .unwrap_or(Duration::ZERO)
-            .min(Duration::from_secs(5));
+        let budget = budget.min(Duration::from_secs(5));
         if budget.is_zero() {
             self.record_task_suite_result(call, rejection("submission_outcome_unknown"));
             return;

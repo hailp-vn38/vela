@@ -49,7 +49,7 @@ impl SessionActor {
                 );
             }
             BuiltinTool::SwitchTemplate => self.execute_template_switch(call),
-            BuiltinTool::TaskSuite => self.execute_task_suite(call),
+            BuiltinTool::TaskSuite => self.execute_task_suite(call, budget),
             BuiltinTool::Reminder => self.execute_reminder_tool(call, budget),
             BuiltinTool::Memory => self.execute_memory_tool(call, budget),
             BuiltinTool::Wiki => self.execute_wiki_tool(call, budget),
