@@ -46,10 +46,10 @@ Phải giữ nguyên qua mọi ticket (mục 1 của thiết kế):
 - Các quyết định trên được ghi thành [ADR 0148](../../docs/adr/0148-uniform-tool-result-and-bounded-async-tool-calls.md), mở rộng ADR 0060 (user giao agent quyết định 2026-11-15).
 - Không đặt định danh theo tên firmware hay nhà cung cấp thiết bị; dùng `device_*`, `direct_response`, `action_response` (user quyết định 2026-11-15, đã áp dụng cho `mcp.rs`).
 
-## Open Questions
+## Resolved Questions
 
-- Memory và Reminder đã có timeout bên trong service chưa? Trả lời trong ticket 03.
-- Task Suite có chuyển sang seam chung không? Ticket 05.
+- Memory và Reminder nhận budget ở round; timeout ghi `memory_outcome_unknown` và `reminder_outcome_unknown` (ticket 03).
+- Task Suite giữ luồng durable receipt JSON thô qua `job_mailbox`, tách khỏi đường hoàn tất chung `ToolOutcome` (ticket 05, ADR 0148).
 
 ## Tickets
 
@@ -63,8 +63,9 @@ Phải giữ nguyên qua mọi ticket (mục 1 của thiết kế):
 
 ## Definition of Done
 
-- Ticket 01 đến 04 ở trạng thái `resolved`.
-- Trong `session/actor/tools/` chỉ còn một hàm hoàn tất call và một chỗ spawn call async.
+- Ticket 01 đến 05 ở trạng thái `resolved`.
+- `complete_tool_call` là đường hoàn tất chung duy nhất cho các `ToolOutcome`. Task Suite tiếp tục ghi durable receipt JSON thô theo nguồn qua `job_mailbox` trong `job.rs`; ticket 05 đã chốt ngoại lệ này, như ADR 0148 ghi nhận.
+- Trong `session/actor/tools/` chỉ còn một chỗ spawn call async.
 - Chuỗi `is_task_suite || is_reminder || is_memory || is_wiki` không còn trong `catalog.rs` và `round.rs`.
 - `scripts/agent-test.sh full` xanh.
 

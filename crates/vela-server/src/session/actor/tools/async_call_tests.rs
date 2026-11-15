@@ -1,11 +1,14 @@
 use super::*;
 use crate::{
-    config::McpResultDelivery,
+    config::{McpResultDelivery, MemorySectionConfig},
     providers::llm::ChatMessage,
+    services::memory::{DeviceKind, MemoryCore, MemoryMode, MemoryScope, RecallQuery},
+    session::SessionMemory,
     tools::{builtin::BuiltinTool, round::ToolOutcome},
 };
 use std::{
     future::pending,
+    path::PathBuf,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -101,32 +104,45 @@ async fn budget_timeout_returns_the_spec_code_and_round_dispatches_its_next_call
 #[tokio::test]
 async fn memory_write_timeout_is_unknown_without_a_receipt_and_round_continues() {
     let mut actor = tests::session_with_external_mcp(Default::default());
+    let vault_dir =
+        std::env::temp_dir().join(format!("voice-memory-timeout-{}", uuid::Uuid::new_v4()));
+    let _vault = TempMemoryVault(vault_dir.clone());
+    let core = Arc::new(
+        MemoryCore::open(&MemorySectionConfig {
+            enabled: true,
+            vault_dir,
+            ..MemorySectionConfig::default()
+        })
+        .expect("the Memory vault opens"),
+    );
+    let scope = MemoryScope::for_device("memory-timeout-device", DeviceKind::Physical);
+    let handle = core.context(&scope).await;
+    actor.session_memory = Some(SessionMemory {
+        core: core.clone(),
+        scope: scope.clone(),
+        mode: MemoryMode::ReadWrite,
+        device_db_id: 1,
+        handle,
+    });
+    core.stall_next_commit_for_test(Duration::from_millis(250));
+
     actor.begin_active_turn().expect("active turn admitted");
     actor
         .commit_user_text("remember this while the write stalls".to_owned())
         .expect("text belongs to the turn");
+    let mut memory_call = call("memory", "server_memory_remember");
+    memory_call.arguments = serde_json::json!({
+        "title": "Violet comet",
+        "hook": "A note about a violet comet",
+        "body": "The violet comet returns in autumn.",
+        "kind": "user"
+    });
     actor.tool_batch = Some(batch(
         &actor,
-        vec![
-            call("memory", "server_memory_remember"),
-            call("sibling", "missing.tool"),
-        ],
+        vec![memory_call.clone(), call("sibling", "missing.tool")],
         1,
     ));
-
-    actor.spawn_tool_call(
-        call("memory", "server_memory_remember"),
-        AsyncCallSpec {
-            budget: Duration::from_millis(5),
-            source: ToolSource::Builtin(BuiltinTool::Memory),
-            unavailable: "memory_unavailable",
-            timed_out: "memory_outcome_unknown",
-        },
-        async {
-            tokio::time::sleep(Duration::from_secs(1)).await;
-            ToolOutcome::from_server_json(serde_json::json!({"receipt": "remember"}), 512)
-        },
-    );
+    actor.execute_memory_tool(memory_call, Duration::from_millis(10));
 
     tokio::time::timeout(Duration::from_secs(2), async {
         while actor.tool_batch.is_some() {
@@ -140,9 +156,47 @@ async fn memory_write_timeout_is_unknown_without_a_receipt_and_round_continues()
     let completed = results(&actor);
     assert_eq!(completed.len(), 2);
     assert_eq!(completed[0].1["code"], "memory_outcome_unknown");
-    assert!(actor.memory_receipt_turn.is_none());
     assert_eq!(completed[1].0, "sibling");
     assert_eq!(completed[1].1["code"], "unknown_tool");
+
+    tokio::time::timeout(Duration::from_secs(1), async {
+        while !core.commit_stall_active_for_test() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the detached write reaches the actual MemoryCore commit stall");
+    assert!(actor.memory_receipt_turn.is_none());
+
+    let recalled = tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            if let Ok(result) = core
+                .recall(
+                    &scope,
+                    RecallQuery {
+                        text: "violet comet".to_owned(),
+                        limit: 5,
+                    },
+                )
+                .await
+                && !result.items.is_empty()
+            {
+                break result;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the detached MemoryCore write completes after the tool timeout");
+    assert_eq!(recalled.items[0].title, "Violet comet");
+}
+
+struct TempMemoryVault(PathBuf);
+
+impl Drop for TempMemoryVault {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }
 
 #[tokio::test]

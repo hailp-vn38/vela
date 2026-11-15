@@ -18,15 +18,18 @@ mod vault;
 mod tests;
 
 pub use types::{
-    DeviceKind, FactId, FactKind, FactOrigin, FactStatus, InspectFilter,
-    MemoryActor, MemoryChange, MemoryContext, MemoryContextHandle, MemoryError, MemoryFact,
-    MemoryMode, MemoryOverview, MemoryProfile, MemoryReceipt, MemoryScope, Provenance, RecallQuery,
-    RecallResult, ReceiptAction, ReconcileAllReport, ReconcileReport,
+    DeviceKind, FactId, FactKind, FactOrigin, FactStatus, InspectFilter, MemoryActor, MemoryChange,
+    MemoryContext, MemoryContextHandle, MemoryError, MemoryFact, MemoryMode, MemoryOverview,
+    MemoryProfile, MemoryReceipt, MemoryScope, Provenance, RecallQuery, RecallResult,
+    ReceiptAction, ReconcileAllReport, ReconcileReport,
 };
 
 use crate::config::MemorySectionConfig;
 use std::{
-    sync::{Arc, atomic::Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 use types::ScopeTarget;
@@ -42,6 +45,8 @@ struct Inner {
     registry: scopes::Registry,
     #[cfg(test)]
     fail_point: std::sync::Mutex<Option<(apply::FailPoint, apply::FailAction)>>,
+    #[cfg(test)]
+    commit_stall_active: AtomicBool,
 }
 
 #[derive(Clone)]
@@ -50,6 +55,24 @@ pub struct MemoryCore {
 }
 
 impl MemoryCore {
+    #[cfg(test)]
+    pub(crate) fn stall_next_commit_for_test(&self, duration: Duration) {
+        self.inner
+            .commit_stall_active
+            .store(false, Ordering::Release);
+        *self
+            .inner
+            .fail_point
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) =
+            Some((apply::FailPoint::Commit, apply::FailAction::Stall(duration)));
+    }
+
+    #[cfg(test)]
+    pub(crate) fn commit_stall_active_for_test(&self) -> bool {
+        self.inner.commit_stall_active.load(Ordering::Acquire)
+    }
+
     /// Opens the vault and creates the tombstone key on first use. A disabled configuration is
     /// refused, so `[memory].enabled = false` never touches the disk.
     pub fn open(cfg: &MemorySectionConfig) -> Result<Self, MemoryError> {
@@ -71,6 +94,8 @@ impl MemoryCore {
                 registry: scopes::Registry::default(),
                 #[cfg(test)]
                 fail_point: std::sync::Mutex::new(None),
+                #[cfg(test)]
+                commit_stall_active: AtomicBool::new(false),
             }),
         })
     }

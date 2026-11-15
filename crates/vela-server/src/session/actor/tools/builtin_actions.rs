@@ -8,6 +8,16 @@ use crate::{
     tools::round::ToolOutcome,
 };
 
+fn template_switch_scheduled_outcome() -> ToolOutcome {
+    ToolOutcome {
+        ok: true,
+        code: None,
+        content: "template_switch_scheduled".to_owned(),
+        truncated: false,
+        speak: None,
+    }
+}
+
 impl SessionActor {
     pub(in super::super) fn execute_builtin_tool(
         &mut self,
@@ -186,16 +196,7 @@ impl SessionActor {
             template_key: args.template.clone(),
             prepared: None,
         });
-        self.complete_tool_call(
-            call,
-            ToolOutcome {
-                ok: true,
-                code: None,
-                content: "template_switch_scheduled".to_owned(),
-                truncated: false,
-                speak: None,
-            },
-        );
+        self.complete_tool_call(call, template_switch_scheduled_outcome());
     }
 
     pub(in super::super) fn drain_template_preparation(&mut self) {
@@ -233,16 +234,7 @@ impl SessionActor {
                     template_key: prepared.configuration.template_key().to_owned(),
                     prepared: Some(prepared),
                 });
-                self.complete_tool_call(
-                    pending.call,
-                    ToolOutcome {
-                        ok: true,
-                        code: None,
-                        content: "template_switch_scheduled".to_owned(),
-                        truncated: false,
-                        speak: None,
-                    },
-                );
+                self.complete_tool_call(pending.call, template_switch_scheduled_outcome());
             }
             Err(error) => self.complete_tool_call(
                 pending.call,

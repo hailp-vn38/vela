@@ -148,9 +148,8 @@ impl SessionActor {
     }
 
     fn record_task_suite_result(&mut self, call: ToolCall, outcome: serde_json::Value) {
-        // This adapter-specific recording path is not another shared ToolOutcome completion.
-        // Task Suite owns durable receipts and raw JSON results through job_mailbox; ADR 0148 leaves
-        // that exception in place until the Task Suite research ticket makes a decision.
+        // Task Suite's durable receipt remains a source-specific raw JSON path through job_mailbox.
+        // Ticket 05 resolved that exception to shared ToolOutcome completion, as recorded in ADR 0148.
         let succeeded = outcome.get("isError").and_then(serde_json::Value::as_bool) != Some(true);
         self.record_tool_call(call, outcome.to_string(), succeeded);
         self.dispatch_next_tool();

@@ -34,6 +34,24 @@ pub(in super::super) enum ToolTarget {
     ExternalMcp(ResolvedExternalMcp, ResolvedExternalTool),
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum BuiltinResultPolicy {
+    LlmThenTts,
+    DeviceDefault,
+}
+
+fn builtin_result_policy(tool: BuiltinTool) -> BuiltinResultPolicy {
+    match tool {
+        BuiltinTool::TaskSuite
+        | BuiltinTool::Reminder
+        | BuiltinTool::Memory
+        | BuiltinTool::Wiki => BuiltinResultPolicy::LlmThenTts,
+        BuiltinTool::EndConversation | BuiltinTool::SwitchTemplate => {
+            BuiltinResultPolicy::DeviceDefault
+        }
+    }
+}
+
 impl ToolTarget {
     /// Selects the result delivery for this admitted target.
     pub(in super::super) fn delivery(
@@ -41,15 +59,10 @@ impl ToolTarget {
         device: &super::super::DeviceMcpState,
     ) -> McpResultDelivery {
         match self {
-            Self::Builtin(
-                BuiltinTool::TaskSuite
-                | BuiltinTool::Reminder
-                | BuiltinTool::Memory
-                | BuiltinTool::Wiki,
-            ) => McpResultDelivery::LlmThenTts,
-            Self::Builtin(BuiltinTool::EndConversation | BuiltinTool::SwitchTemplate) => {
-                device.result_delivery
-            }
+            Self::Builtin(tool) => match builtin_result_policy(*tool) {
+                BuiltinResultPolicy::LlmThenTts => McpResultDelivery::LlmThenTts,
+                BuiltinResultPolicy::DeviceDefault => device.result_delivery,
+            },
             Self::DeviceMcp(tool) => device
                 .tool_delivery
                 .get(&tool.original_name)
@@ -61,15 +74,7 @@ impl ToolTarget {
 
     /// Whether this family must return to the LLM even when another call requested direct speech.
     pub(in super::super) fn requires_llm_continuation(&self) -> bool {
-        matches!(
-            self,
-            Self::Builtin(
-                BuiltinTool::TaskSuite
-                    | BuiltinTool::Reminder
-                    | BuiltinTool::Memory
-                    | BuiltinTool::Wiki
-            )
-        )
+        matches!(self, Self::Builtin(tool) if builtin_result_policy(*tool) == BuiltinResultPolicy::LlmThenTts)
     }
 }
 

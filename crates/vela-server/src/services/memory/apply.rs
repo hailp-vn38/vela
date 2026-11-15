@@ -65,7 +65,17 @@ async fn checkpoint(inner: &Inner, point: FailPoint) -> Result<bool, MemoryError
         Some(FailAction::Crash) => Err(MemoryError::Unavailable),
         Some(FailAction::Error) => Ok(false),
         Some(FailAction::Stall(duration)) => {
+            if point == FailPoint::Commit {
+                inner
+                    .commit_stall_active
+                    .store(true, std::sync::atomic::Ordering::Release);
+            }
             tokio::time::sleep(duration).await;
+            if point == FailPoint::Commit {
+                inner
+                    .commit_stall_active
+                    .store(false, std::sync::atomic::Ordering::Release);
+            }
             Ok(true)
         }
     }
