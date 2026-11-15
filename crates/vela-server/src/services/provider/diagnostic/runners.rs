@@ -96,8 +96,12 @@ impl ProviderDiagnosticService {
                         ProviderDiagnosticError::RuntimeNotLoaded,
                     )
                 }
-                TtsDiagnosticValidationError::InvalidInput(error) => {
-                    ProviderDiagnosticError::Failed((&error).into()).into()
+                TtsDiagnosticValidationError::InvalidInput(
+                    error @ (crate::providers::TtsError::UnsupportedVoice(_)
+                    | crate::providers::TtsError::UnsupportedLanguage(_)),
+                ) => ProviderDiagnosticError::Failed((&error).into()).into(),
+                TtsDiagnosticValidationError::InvalidInput(_) => {
+                    ProviderDiagnosticRequestError::InvalidInput
                 }
             })?;
         let operation = self

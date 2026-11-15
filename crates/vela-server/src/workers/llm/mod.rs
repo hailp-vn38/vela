@@ -382,11 +382,7 @@ impl ProviderDiagnosticOperation for LlmDiagnosticOperation {
                 res = self.provider.invoke(operation) => res.map_err(|error| {
                     // Typed upstream rejections are terminal responses. Timeout/unknown
                     // failures still need cancellation acknowledgement or quarantine.
-                    self.terminal_acknowledged = matches!(
-                        error,
-                        LlmError::Rejected | LlmError::UnsupportedCapability(_)
-                        | LlmError::Unauthorized | LlmError::RateLimited { .. } | LlmError::Transient
-                    );
+                    self.terminal_acknowledged = error.is_terminal_response();
                     ProviderDiagnosticOperationError::Failed((&error).into())
                 })?,
             };
@@ -406,14 +402,7 @@ impl ProviderDiagnosticOperation for LlmDiagnosticOperation {
             .stream(self.request.clone())
             .await
             .map_err(|error| {
-                self.terminal_acknowledged = matches!(
-                    error,
-                    LlmError::Rejected
-                        | LlmError::UnsupportedCapability(_)
-                        | LlmError::Unauthorized
-                        | LlmError::RateLimited { .. }
-                        | LlmError::Transient
-                );
+                self.terminal_acknowledged = error.is_terminal_response();
                 ProviderDiagnosticOperationError::Failed((&error).into())
             })?;
         let mut text = String::new();
@@ -436,11 +425,7 @@ impl ProviderDiagnosticOperation for LlmDiagnosticOperation {
                     }
                     Some(Ok(LlmEvent::Finished)) | None => return Ok(text),
                     Some(Err(error)) => {
-                        self.terminal_acknowledged = matches!(
-                            error,
-                            LlmError::Rejected | LlmError::UnsupportedCapability(_)
-                        | LlmError::Unauthorized | LlmError::RateLimited { .. } | LlmError::Transient
-                        );
+                        self.terminal_acknowledged = error.is_terminal_response();
                         return Err(ProviderDiagnosticOperationError::Failed((&error).into()));
                     }
                 },

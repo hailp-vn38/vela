@@ -99,7 +99,7 @@ impl TtsWorker for EdgeTtsWorker {
         if let Some(language) = request
             .selection
             .language()
-            .filter(|language| !language.is_empty() && *language != "und")
+            .filter(|language| !language.is_empty())
         {
             effective.language = language.to_owned();
         }

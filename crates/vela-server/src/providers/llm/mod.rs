@@ -742,6 +742,20 @@ pub enum LlmError {
     Unauthorized,
 }
 
+impl LlmError {
+    /// True when the upstream definitively answered, so no cancellation ACK is pending.
+    pub(crate) fn is_terminal_response(&self) -> bool {
+        matches!(
+            self,
+            Self::Rejected
+                | Self::UnsupportedCapability(_)
+                | Self::Unauthorized
+                | Self::RateLimited { .. }
+                | Self::Transient
+        )
+    }
+}
+
 pub struct UnavailableLlm;
 
 impl LlmProvider for UnavailableLlm {

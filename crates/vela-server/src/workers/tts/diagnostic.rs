@@ -44,10 +44,18 @@ impl TtsWorkerRuntime {
         &self,
         request: TtsDiagnosticRequest,
     ) -> Result<TtsLease, TtsWorkerError> {
-        let original = request.clone();
-        let request = self
-            .effective_diagnostic_request(request)
+        let effective = self
+            .effective_diagnostic_request(request.clone())
             .map_err(|_| TtsWorkerError::InvalidConfig)?;
+        self.start_diagnostic_with(request, effective)
+    }
+
+    /// Starts a diagnostic whose effective request was already validated once.
+    fn start_diagnostic_with(
+        &self,
+        original: TtsDiagnosticRequest,
+        request: TtsSynthesisRequest,
+    ) -> Result<TtsLease, TtsWorkerError> {
         self.start_internal(
             None,
             TtsWorkRequest::Diagnostic { request, original },
@@ -55,7 +63,7 @@ impl TtsWorkerRuntime {
         )
     }
 
-    fn effective_diagnostic_request(
+    pub(super) fn effective_diagnostic_request(
         &self,
         request: TtsDiagnosticRequest,
     ) -> Result<TtsSynthesisRequest, TtsError> {
@@ -195,15 +203,16 @@ impl ProviderDiagnosticOperation for TtsDiagnosticOperation {
         &mut self,
         _: CancellationToken,
     ) -> Result<Self::Output, ProviderDiagnosticOperationError> {
-        self.runtime
-            .validate_diagnostic(&self.request)
+        let effective = self
+            .runtime
+            .effective_diagnostic_request(self.request.clone())
             .map_err(|error| {
                 self.terminal = true;
                 ProviderDiagnosticOperationError::Failed((&error).into())
             })?;
         let lease = self
             .runtime
-            .start_diagnostic(self.request.clone())
+            .start_diagnostic_with(self.request.clone(), effective)
             .map_err(|_| ProviderDiagnosticOperationError::Unavailable)?;
         self.lease = Some(lease);
         let mut sample_rate = None;

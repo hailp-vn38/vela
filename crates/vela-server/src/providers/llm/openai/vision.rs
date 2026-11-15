@@ -90,7 +90,13 @@ pub(crate) async fn execute_openai_vision_completion(
         .json(&payload)
         .send()
         .await
-        .map_err(|_| LlmError::Failed)?;
+        .map_err(|error| {
+            if error.is_timeout() {
+                LlmError::Timeout
+            } else {
+                LlmError::Failed
+            }
+        })?;
     let response = ConfiguredOpenAiLlm::check_response(response).await?;
     let value: serde_json::Value = response.json().await.map_err(|_| LlmError::Rejected)?;
     let text = value
