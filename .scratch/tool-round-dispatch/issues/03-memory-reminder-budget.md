@@ -10,6 +10,12 @@ Giai đoạn 3 của [spec](../spec.md), mục 3.2 trong [thiết kế](../../..
 
 Bước đầu, trước khi sửa code: đọc `services/memory` và reminder handle (`services/task_flow`) để xác định chúng đã có timeout riêng chưa. Ghi kết quả dưới `## Answer`. Nếu đã có thì deadline ở tầng round là `min` của hai giá trị.
 
+## Answer
+
+- `MemoryContext::apply` không có deadline riêng cho từng lần gọi. Lệnh ghi chạy trong task Tokio riêng, nên hết budget của round có thể dừng chờ trong khi lệnh ghi vẫn tiếp tục; vì vậy phải trả `memory_outcome_unknown` và không tạo Memory Receipt. Deadline 150 ms của lần nạp context đầu tiên chỉ áp dụng cho việc nạp context, không phải thao tác của tool.
+- `SessionReminderTools::execute` không có timeout riêng cho từng lần gọi; hàm chờ trực tiếp các thao tác reminder. Do đó, Tool Execution Budget của round là deadline duy nhất cho lời gọi tool.
+- `TaskToolSuite::execute` đã nhận budget và áp dụng timeout cho thao tác gửi yêu cầu. Caller cần truyền `min(budget của round, 5s)` thay vì đọc đồng hồ của round bên trong `job.rs`.
+
 - `execute_builtin_tool` nhận `budget` từ `dispatch_next_tool` và truyền cho Memory, Reminder, Wiki, Task Suite.
 - Wiki dùng `budget.min(WIKI_CALL_BUDGET)`, Task Suite dùng `budget.min(5s)`, thay cho việc tự đọc `tool_rounds.remaining()`.
 - Memory hết budget trả `memory_outcome_unknown`. Lệnh ghi chạy trong task riêng của `apply` nên không bị huỷ; kết quả này không được tính là Memory Receipt.

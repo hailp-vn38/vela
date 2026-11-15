@@ -98,6 +98,99 @@ async fn budget_timeout_returns_the_spec_code_and_round_dispatches_its_next_call
     assert_eq!(completed[1].1["code"], "unknown_tool");
 }
 
+#[tokio::test]
+async fn memory_write_timeout_is_unknown_without_a_receipt_and_round_continues() {
+    let mut actor = tests::session_with_external_mcp(Default::default());
+    actor.begin_active_turn().expect("active turn admitted");
+    actor
+        .commit_user_text("remember this while the write stalls".to_owned())
+        .expect("text belongs to the turn");
+    actor.tool_batch = Some(batch(
+        &actor,
+        vec![
+            call("memory", "server_memory_remember"),
+            call("sibling", "missing.tool"),
+        ],
+        1,
+    ));
+
+    actor.spawn_tool_call(
+        call("memory", "server_memory_remember"),
+        AsyncCallSpec {
+            budget: Duration::from_millis(5),
+            source: ToolSource::Builtin(BuiltinTool::Memory),
+            unavailable: "memory_unavailable",
+            timed_out: "memory_outcome_unknown",
+        },
+        async {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            ToolOutcome::from_server_json(serde_json::json!({"receipt": "remember"}), 512)
+        },
+    );
+
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while actor.tool_batch.is_some() {
+            actor.drain_async_call_completions();
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("memory timeout completes and the round continues");
+
+    let completed = results(&actor);
+    assert_eq!(completed.len(), 2);
+    assert_eq!(completed[0].1["code"], "memory_outcome_unknown");
+    assert!(actor.memory_receipt_turn.is_none());
+    assert_eq!(completed[1].0, "sibling");
+    assert_eq!(completed[1].1["code"], "unknown_tool");
+}
+
+#[tokio::test]
+async fn reminder_timeout_is_unknown_and_round_continues() {
+    let mut actor = tests::session_with_external_mcp(Default::default());
+    actor.begin_active_turn().expect("active turn admitted");
+    actor
+        .commit_user_text("set a reminder while the call stalls".to_owned())
+        .expect("text belongs to the turn");
+    actor.tool_batch = Some(batch(
+        &actor,
+        vec![
+            call("reminder", "server_create_reminder"),
+            call("sibling", "missing.tool"),
+        ],
+        1,
+    ));
+
+    actor.spawn_tool_call(
+        call("reminder", "server_create_reminder"),
+        AsyncCallSpec {
+            budget: Duration::from_millis(5),
+            source: ToolSource::Builtin(BuiltinTool::Reminder),
+            unavailable: "device_notifications_unavailable",
+            timed_out: "reminder_outcome_unknown",
+        },
+        async {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            ToolOutcome::from_server_json(serde_json::json!({"created": true}), 512)
+        },
+    );
+
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while actor.tool_batch.is_some() {
+            actor.drain_async_call_completions();
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("reminder timeout completes and the round continues");
+
+    let completed = results(&actor);
+    assert_eq!(completed.len(), 2);
+    assert_eq!(completed[0].1["code"], "reminder_outcome_unknown");
+    assert_eq!(completed[1].0, "sibling");
+    assert_eq!(completed[1].1["code"], "unknown_tool");
+}
+
 struct DropSignal(Option<oneshot::Sender<()>>);
 
 impl Drop for DropSignal {
