@@ -269,7 +269,7 @@ Mỗi giai đoạn tự đứng được, không đổi hành vi trừ chỗ ghi
 | 2 | `spawn_tool_call` + chuyển drain sang `async_call.rs`; chuyển System, External, Wiki trước | Không |
 | 3 | Chuyển Memory, Reminder sang `spawn_tool_call` với budget | Memory và Reminder có deadline ở tầng round |
 | 4 | `BuiltinTool::from_name`, phương thức trên `ToolTarget`, `targets` trong batch | Không |
-| 5 | Task Suite sang seam chung (tuỳ chọn, sau khi khảo sát `job.rs`) | Chưa xác định |
+| 5 | Giữ Task Suite trên `job_mailbox` để trả durable submission receipt về đúng Voice ToolCall; TaskFlow tiếp tục sở hữu lifecycle của Task | Không |
 
 Giai đoạn 1 đi trước vì giai đoạn 2 cần mailbox chở một kiểu kết quả duy nhất.
 

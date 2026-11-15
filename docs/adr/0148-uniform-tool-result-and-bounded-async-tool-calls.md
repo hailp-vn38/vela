@@ -16,7 +16,7 @@ Thiết kế chi tiết: `docs/tool-round-dispatch-redesign.md`.
 
 ## Decision
 
-1. **Một hình dạng ToolResult cho mọi nguồn.** Mọi ToolResult do Tool-round Executor ghi vào lịch sử là `{"ok":bool,"code":string|null,"content":string,"truncated":bool}`, sinh ở đúng một nơi. Lỗi External dùng hình dạng này; năm class lỗi của External Tool Call giữ nguyên tên và ý nghĩa. Ngoại lệ duy nhất là Task Suite, tiếp tục ghi JSON của Agent Job theo ADR 0113 cho tới khi ticket 05 có kết luận.
+1. **Một hình dạng ToolResult cho mọi nguồn trong executor chung.** Mọi ToolResult do Tool-round Executor ghi vào lịch sử là `{"ok":bool,"code":string|null,"content":string,"truncated":bool}`, sinh ở đúng một nơi. Lỗi External dùng hình dạng này; năm class lỗi của External Tool Call giữ nguyên tên và ý nghĩa. Task Suite giữ raw JSON của durable submission receipt qua `job_mailbox` theo runtime hiện tại ở ADR 0127; ticket 05 xác nhận đây là luồng riêng, không chuyển sang seam chung.
 
 2. **Diễn giải nội dung kết quả là việc của adapter nguồn.** Nhận diện direct response, redact ảnh và chuẩn hoá text chỉ áp dụng cho kết quả từ Device MCP. Kết quả từ System MCP và builtin phía server chỉ bị cắt theo giới hạn ký tự; nội dung của chúng không bao giờ được đọc thẳng ra TTS.
 
