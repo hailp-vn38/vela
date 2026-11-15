@@ -26,12 +26,11 @@ pub use types::{
 
 use crate::config::MemorySectionConfig;
 use std::{
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::{Arc, atomic::Ordering},
     time::Duration,
 };
+#[cfg(test)]
+use std::sync::atomic::AtomicBool;
 use types::ScopeTarget;
 
 const CONTEXT_FIRST_LOAD_DEADLINE: Duration = Duration::from_millis(150);
