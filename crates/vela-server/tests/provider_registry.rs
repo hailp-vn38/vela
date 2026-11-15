@@ -349,7 +349,7 @@ fn is_allowed_tts_source(relative_path: &Path, adapter: &str) -> bool {
         .components()
         .filter_map(|component| component.as_os_str().to_str())
         .collect();
-    if components.iter().any(|component| *component == "tests")
+    if components.contains(&"tests")
         || components
             .last()
             .is_some_and(|file| *file == "tests.rs" || file.starts_with("tests"))
@@ -445,10 +445,8 @@ fn mask_rust_comments_and_literals(source: &str) -> String {
             Some(end)
         } else if let Some(end) = quoted_string_end(bytes, cursor) {
             Some(end)
-        } else if let Some(end) = character_literal_end(bytes, cursor) {
-            Some(end)
         } else {
-            None
+            character_literal_end(bytes, cursor)
         };
 
         if let Some(end) = end {

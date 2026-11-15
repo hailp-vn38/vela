@@ -228,7 +228,7 @@ impl TtsProvider for ShortTts {
     fn open_worker(&self) -> Result<Box<dyn vela_server::providers::TtsWorker>, TtsError> {
         Ok(tts_test_support::worker(
             move |_request, _original, _cancelled, on_pcm| {
-                on_pcm((|| Ok(PcmF32Mono::new(vec![0.1; 2_400], 48_000)))()?)
+                on_pcm(PcmF32Mono::new(vec![0.1; 2_400], 48_000))
             },
         ))
     }

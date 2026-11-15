@@ -40,6 +40,7 @@ impl TtsWorkerRuntime {
             .map(|_| ())
     }
 
+    #[cfg(test)]
     pub(super) fn start_diagnostic(
         &self,
         request: TtsDiagnosticRequest,

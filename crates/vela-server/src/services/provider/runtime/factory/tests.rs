@@ -119,14 +119,7 @@ fn configured_kokoro_vi_voice_is_bound_to_the_logical_runtime() {
 fn tts_bindings_retain_each_adapters_configured_selection_behavior() {
     use crate::providers::TtsSelection;
 
-    let cases: Vec<(
-        &str,
-        &str,
-        TtsSelection,
-        &str,
-        Option<TtsSelection>,
-        Option<TtsSelection>,
-    )> = vec![
+    let cases = vec![
         (
             "vieneu",
             r#"{"voice":"hai_dang","language":"vi-VN"}"#,

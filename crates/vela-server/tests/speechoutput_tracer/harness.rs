@@ -287,7 +287,7 @@ impl TtsProvider for FakeTts {
     ) -> Result<Box<dyn vela_server::providers::TtsWorker>, vela_server::providers::TtsError> {
         Ok(tts_test_support::worker(
             move |_request, _original, _cancelled, on_pcm| {
-                on_pcm((|| Ok(PcmF32Mono::new(vec![0.1; 2_880], 48_000)))()?)
+                on_pcm(PcmF32Mono::new(vec![0.1; 2_880], 48_000))
             },
         ))
     }

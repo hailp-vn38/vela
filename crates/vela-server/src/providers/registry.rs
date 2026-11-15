@@ -20,6 +20,9 @@ pub enum AdapterFactory {
     Tts(&'static dyn TtsFactory),
 }
 
+/// Applies deployment-owned values to an adapter's runtime configuration.
+pub type DeploymentConfig = fn(&mut Map<String, Value>, &RuntimeConfig);
+
 #[derive(Clone, Copy)]
 pub struct ProviderAdapterRegistration {
     pub descriptor: &'static ProviderDescriptor,
@@ -33,7 +36,7 @@ pub struct ProviderAdapterRegistration {
     /// Canonicalizes one adapter's desired configuration after common shape and secret checks.
     pub validate_config: fn(&Value) -> Result<String, ProviderConfigError>,
     /// Applies deployment-owned values to internal runtime configuration.
-    pub deployment_config: Option<fn(&mut Map<String, Value>, &RuntimeConfig)>,
+    pub deployment_config: Option<DeploymentConfig>,
     /// Rules for binding and describing a TTS adapter.
     pub tts: Option<&'static dyn TtsAdapterRules>,
 }
@@ -127,10 +130,7 @@ impl ProviderAdapterRegistration {
         self
     }
 
-    pub const fn with_deployment_config(
-        mut self,
-        apply: fn(&mut Map<String, Value>, &RuntimeConfig),
-    ) -> Self {
+    pub const fn with_deployment_config(mut self, apply: DeploymentConfig) -> Self {
         self.deployment_config = Some(apply);
         self
     }

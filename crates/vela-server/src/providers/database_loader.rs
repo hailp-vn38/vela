@@ -555,10 +555,10 @@ fn typed_tts_instance(
     secret: Option<&crate::database::secrets::SecretValue>,
 ) -> Result<TtsInstanceConfig, ()> {
     let mut instance: TtsInstanceConfig = typed_instance(value, adapter, None)?;
-    if let Some(secret) = secret {
-        if !instance.apply_credential(secret.expose()) {
-            return Err(());
-        }
+    if let Some(secret) = secret
+        && !instance.apply_credential(secret.expose())
+    {
+        return Err(());
     }
     Ok(instance)
 }

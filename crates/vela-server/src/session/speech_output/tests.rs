@@ -354,7 +354,7 @@ fn first_five_packets_are_sent_before_realtime_pacing() {
         ) -> Result<Box<dyn crate::providers::TtsWorker>, crate::providers::TtsError> {
             Ok(crate::providers::tts::test_support::worker(
                 move |_request, _original, _cancelled, on_pcm| {
-                    on_pcm((|| Ok(PcmF32Mono::new(vec![0.1; 2_880 * 10], 48_000)))()?)
+                    on_pcm(PcmF32Mono::new(vec![0.1; 2_880 * 10], 48_000))
                 },
             ))
         }
@@ -570,7 +570,7 @@ fn prebuffered_audio_does_not_drain_before_nominal_playback_ends() {
         ) -> Result<Box<dyn crate::providers::TtsWorker>, crate::providers::TtsError> {
             Ok(crate::providers::tts::test_support::worker(
                 move |_request, _original, _cancelled, on_pcm| {
-                    on_pcm((|| Ok(PcmF32Mono::new(vec![0.1; 2_880 * 2], 48_000)))()?)
+                    on_pcm(PcmF32Mono::new(vec![0.1; 2_880 * 2], 48_000))
                 },
             ))
         }
