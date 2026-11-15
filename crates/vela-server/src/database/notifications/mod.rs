@@ -256,6 +256,7 @@ impl DeviceNotifications {
         let now = (self.clock)();
         prune_keys(&mut tx, now).await?;
         let (message, due_at_ms, timezone) = validate_input(&input, now)?;
+        check_due_window(due_at_ms, now)?;
         let count: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM device_reminders WHERE device_row_id=? AND status='pending'",
         )
@@ -443,6 +444,21 @@ async fn prune_keys(
     sqlx::query("DELETE FROM reminder_mutation_keys WHERE rowid IN (SELECT rowid FROM reminder_mutation_keys WHERE created_at_ms < ? ORDER BY created_at_ms LIMIT 500)").bind(now.saturating_sub(7*24*60*60*1000)).execute(&mut **tx).await?;
     Ok(())
 }
+/// Longest lead time a reminder may be scheduled ahead, matching the `delay_seconds` ceiling.
+pub(crate) const MAX_REMINDER_LEAD_MS: i64 = 31_536_000 * 1000;
+
+/// A new schedule must fall strictly in the future and no more than a year ahead, so a
+/// misheard "8 a.m." that already passed is refused instead of firing at once.
+pub(crate) fn check_due_window(due_at_ms: i64, now: i64) -> Result<(), NotificationError> {
+    if due_at_ms <= now {
+        return Err(NotificationError::Invalid("scheduled_in_past"));
+    }
+    if due_at_ms - now > MAX_REMINDER_LEAD_MS {
+        return Err(NotificationError::Invalid("scheduled_too_far"));
+    }
+    Ok(())
+}
+
 fn validate_input(
     input: &CreateReminder,
     now: i64,
@@ -478,4 +494,37 @@ fn validate_input(
         return Err(NotificationError::Invalid("validation_failed"));
     }
     Ok((message.into(), due_at_ms, timezone))
+}
+
+#[cfg(test)]
+mod due_window_tests {
+    use super::*;
+
+    const NOW: i64 = 1_800_000_000_000;
+
+    #[test]
+    fn due_window_rejects_past_and_now() {
+        assert!(matches!(
+            check_due_window(NOW - 1, NOW),
+            Err(NotificationError::Invalid("scheduled_in_past"))
+        ));
+        assert!(matches!(
+            check_due_window(NOW, NOW),
+            Err(NotificationError::Invalid("scheduled_in_past"))
+        ));
+    }
+
+    #[test]
+    fn due_window_rejects_more_than_a_year_ahead() {
+        assert!(check_due_window(NOW + MAX_REMINDER_LEAD_MS, NOW).is_ok());
+        assert!(matches!(
+            check_due_window(NOW + MAX_REMINDER_LEAD_MS + 1, NOW),
+            Err(NotificationError::Invalid("scheduled_too_far"))
+        ));
+    }
+
+    #[test]
+    fn due_window_accepts_near_future() {
+        assert!(check_due_window(NOW + 1, NOW).is_ok());
+    }
 }

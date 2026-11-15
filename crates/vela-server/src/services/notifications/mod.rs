@@ -563,14 +563,16 @@ impl SessionReminderTools {
         match tool_name {
             crate::tools::builtin::CREATE_REMINDER_TOOL_NAME
             | crate::tools::builtin::LEGACY_CREATE_REMINDER_TOOL_NAME => {
-                Self::execute_create(&scoped, &target_device_id, &ctx, obj).await
+                Self::execute_create(&scoped, &target_device_id, &ctx, obj, &self.default_timezone)
+                    .await
             }
             crate::tools::builtin::LIST_REMINDERS_TOOL_NAME
             | crate::tools::builtin::LEGACY_LIST_REMINDERS_TOOL_NAME => {
                 Self::execute_list(&scoped, &target_device_id, obj).await
             }
             crate::tools::builtin::UPDATE_REMINDER_TOOL_NAME => {
-                Self::execute_update(&scoped, &target_device_id, &ctx, obj).await
+                Self::execute_update(&scoped, &target_device_id, &ctx, obj, &self.default_timezone)
+                    .await
             }
             crate::tools::builtin::CANCEL_REMINDER_TOOL_NAME
             | crate::tools::builtin::LEGACY_DELETE_REMINDER_TOOL_NAME
@@ -632,6 +634,7 @@ impl SessionReminderTools {
         target_device_id: &str,
         ctx: &MutationContext<'_>,
         obj: &serde_json::Map<String, Value>,
+        default_timezone: &str,
     ) -> Result<Value, &'static str> {
         for key in obj.keys() {
             if !matches!(
@@ -655,6 +658,11 @@ impl SessionReminderTools {
         let timezone = match obj.get("timezone") {
             None | Some(Value::Null) => None,
             Some(v) => Some(v.as_str().ok_or("invalid_arguments")?.to_owned()),
+        };
+        // A relative delay carries no offset, so record the session's timezone rather than UTC.
+        let timezone = match (timezone, delay_seconds) {
+            (None, Some(_)) if !default_timezone.is_empty() => Some(default_timezone.to_owned()),
+            (timezone, _) => timezone,
         };
         let reminder = scoped
             .create(
@@ -714,6 +722,7 @@ impl SessionReminderTools {
         target_device_id: &str,
         ctx: &MutationContext<'_>,
         obj: &serde_json::Map<String, Value>,
+        default_timezone: &str,
     ) -> Result<Value, &'static str> {
         for key in obj.keys() {
             if !matches!(
@@ -758,6 +767,11 @@ impl SessionReminderTools {
         let timezone = match obj.get("timezone") {
             None | Some(Value::Null) => None,
             Some(v) => Some(v.as_str().ok_or("invalid_arguments")?.to_owned()),
+        };
+        // A relative delay carries no offset, so record the session's timezone rather than UTC.
+        let timezone = match (timezone, delay_seconds) {
+            (None, Some(_)) if !default_timezone.is_empty() => Some(default_timezone.to_owned()),
+            (timezone, _) => timezone,
         };
         let reminder = scoped
             .update(

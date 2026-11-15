@@ -122,6 +122,9 @@ impl DeviceNotifications {
                 }),
             };
             let (message, due, timezone) = validate_input(&data, now)?;
+            if time_changed {
+                check_due_window(due, now)?;
+            }
             reminder.message = message;
             reminder.due_at_ms = due;
             reminder.timezone = timezone;

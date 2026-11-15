@@ -1,5 +1,10 @@
 use super::harness::*;
 
+/// An absolute time inside the one-year scheduling window, relative to the real clock.
+fn future_rfc3339() -> String {
+    (chrono::Utc::now() + chrono::Duration::days(30)).to_rfc3339()
+}
+
 #[tokio::test]
 async fn reminders_create_replay_and_restart_are_saved_not_played() {
     let uri = database_url();
@@ -627,7 +632,7 @@ async fn reminder_edit_and_cancel_are_scoped_revisioned_and_replayed_after_resta
             .status(),
         StatusCode::UNAUTHORIZED
     );
-    let update = serde_json::json!({"message":"After","scheduled_at":"2030-01-02T07:00:00+07:00"});
+    let update = serde_json::json!({"message":"After","scheduled_at":future_rfc3339()});
     let changed: serde_json::Value = client
         .patch(&url)
         .bearer_auth(&web_token)
@@ -963,13 +968,19 @@ async fn agent_reminders_join_current_assignment_and_scope_mutations() {
         client.get(&url).send().await.unwrap().status(),
         StatusCode::UNAUTHORIZED
     );
+    let due = chrono::DateTime::<chrono::Utc>::from_timestamp(
+        (chrono::Utc::now() + chrono::Duration::days(30)).timestamp(),
+        0,
+    )
+    .unwrap();
+    let due_ms = due.timestamp_millis();
     let mut ids = Vec::new();
     for (i, device) in ["agg-one", "agg-two", "agg-other"].into_iter().enumerate() {
         let v: serde_json::Value = client
             .post(format!("{base}/api/admin/devices/{device}/reminders"))
             .bearer_auth(&web_token)
             .header("idempotency-key", format!("agg-{i}"))
-            .json(&serde_json::json!({"message":device,"scheduled_at":"2030-01-02T00:00:00Z"}))
+            .json(&serde_json::json!({"message":device,"scheduled_at":due.to_rfc3339()}))
             .send()
             .await
             .unwrap()
@@ -998,7 +1009,7 @@ async fn agent_reminders_join_current_assignment_and_scope_mutations() {
     assert_eq!(page["devices"].as_array().unwrap().len(), 2);
     let filtered: serde_json::Value = client
         .get(format!(
-            "{url}?device_id=agg-two&due_from_ms=1893542400000&due_to_ms=1893542400000"
+            "{url}?device_id=agg-two&due_from_ms={due_ms}&due_to_ms={due_ms}"
         ))
         .bearer_auth(&web_token)
         .send()
