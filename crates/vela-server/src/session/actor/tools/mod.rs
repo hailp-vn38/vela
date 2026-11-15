@@ -9,7 +9,7 @@ mod wiki;
 
 use super::*;
 use async_call::{AsyncCallSpec, ToolSource};
-use catalog::ToolTarget;
+pub(super) use catalog::ToolTarget;
 
 pub(super) fn is_builtin_tool_name(name: &str) -> bool {
     catalog::is_builtin_tool_name(name)

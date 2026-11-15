@@ -66,6 +66,27 @@ pub enum BuiltinTool {
     Wiki,
 }
 
+impl BuiltinTool {
+    /// The single classifier for server-side tools; legacy reminder names still resolve as Reminder.
+    pub fn from_name(name: &str) -> Option<Self> {
+        if name == EXIT_TOOL_NAME {
+            Some(Self::EndConversation)
+        } else if name == SWITCH_TEMPLATE_TOOL_NAME {
+            Some(Self::SwitchTemplate)
+        } else if is_reminder_tool_name(name) || is_legacy_reminder_tool_name(name) {
+            Some(Self::Reminder)
+        } else if is_memory_tool_name(name) {
+            Some(Self::Memory)
+        } else if is_wiki_tool_name(name) {
+            Some(Self::Wiki)
+        } else if is_task_suite_tool_name(name) {
+            Some(Self::TaskSuite)
+        } else {
+            None
+        }
+    }
+}
+
 pub fn is_reminder_tool_name(name: &str) -> bool {
     REMINDER_TOOL_NAMES.contains(&name)
 }
@@ -607,4 +628,42 @@ pub fn parse_switch_template_args(
     Ok(SwitchTemplateArgs {
         template: template.to_owned(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn builtin_tool_from_name_classifies_each_family_and_legacy_reminders() {
+        assert_eq!(
+            BuiltinTool::from_name(EXIT_TOOL_NAME),
+            Some(BuiltinTool::EndConversation)
+        );
+        assert_eq!(
+            BuiltinTool::from_name(SWITCH_TEMPLATE_TOOL_NAME),
+            Some(BuiltinTool::SwitchTemplate)
+        );
+        for name in REMINDER_TOOL_NAMES {
+            assert_eq!(BuiltinTool::from_name(name), Some(BuiltinTool::Reminder));
+        }
+        for name in LEGACY_REMINDER_TOOL_NAMES {
+            assert_eq!(BuiltinTool::from_name(name), Some(BuiltinTool::Reminder));
+        }
+        for name in MEMORY_TOOL_NAMES {
+            assert_eq!(BuiltinTool::from_name(name), Some(BuiltinTool::Memory));
+        }
+        for name in WIKI_TOOL_NAMES {
+            assert_eq!(BuiltinTool::from_name(name), Some(BuiltinTool::Wiki));
+        }
+        for name in TASK_SUITE_TOOL_NAMES {
+            let expected = if LEGACY_REMINDER_TOOL_NAMES.contains(name) {
+                BuiltinTool::Reminder
+            } else {
+                BuiltinTool::TaskSuite
+            };
+            assert_eq!(BuiltinTool::from_name(name), Some(expected), "{name}");
+        }
+        assert_eq!(BuiltinTool::from_name("external.server.custom"), None);
+    }
 }

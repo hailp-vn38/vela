@@ -744,3 +744,79 @@ mod managed_switch;
 mod profile_switch;
 mod tool_rounds;
 mod tool_status;
+
+#[tokio::test]
+async fn tool_target_delivery_and_continuation_match_each_source_family() {
+    use crate::{
+        config::McpResultDelivery::{DirectTts, LlmThenTts, Silent},
+        session::actor::DeviceMcpState,
+        tools::{
+            builtin::BuiltinTool,
+            device_mcp::LlmVisibleTool,
+            system_mcp::{SessionSystemMcp, tests::fixture},
+        },
+    };
+
+    let mut device = DeviceMcpState::default();
+    device.result_delivery = Silent;
+    device
+        .tool_delivery
+        .insert("Light/Turn-On".to_owned(), DirectTts);
+    let device_target = ToolTarget::DeviceMcp(LlmVisibleTool {
+        llm_name: "light_turn_on".to_owned(),
+        original_name: "Light/Turn-On".to_owned(),
+        description: "turn on a light".to_owned(),
+        input_schema: serde_json::json!({"type":"object"}),
+    });
+    let default_device_target = ToolTarget::DeviceMcp(LlmVisibleTool {
+        llm_name: "light_status".to_owned(),
+        original_name: "Light/Status".to_owned(),
+        description: "read light status".to_owned(),
+        input_schema: serde_json::json!({"type":"object"}),
+    });
+
+    let (core, context, _database) = fixture(true, 4_096).await;
+    let tools = core.list_tools(&context);
+    let system_target = ToolTarget::SystemMcp(SessionSystemMcp {
+        core,
+        context,
+        tools,
+    });
+    let external_catalog = admitted_external_mcp();
+    let external_server = external_catalog.servers()[0].clone();
+    let external_tool = external_server.tools[0].clone();
+    let external_target = ToolTarget::ExternalMcp(external_server, external_tool);
+
+    let cases = [
+        (
+            ToolTarget::Builtin(BuiltinTool::TaskSuite),
+            LlmThenTts,
+            true,
+        ),
+        (ToolTarget::Builtin(BuiltinTool::Reminder), LlmThenTts, true),
+        (ToolTarget::Builtin(BuiltinTool::Memory), LlmThenTts, true),
+        (ToolTarget::Builtin(BuiltinTool::Wiki), LlmThenTts, true),
+        (
+            ToolTarget::Builtin(BuiltinTool::EndConversation),
+            Silent,
+            false,
+        ),
+        (
+            ToolTarget::Builtin(BuiltinTool::SwitchTemplate),
+            Silent,
+            false,
+        ),
+        (device_target, DirectTts, false),
+        (default_device_target, Silent, false),
+        (system_target, LlmThenTts, false),
+        (external_target, LlmThenTts, false),
+    ];
+
+    for (target, expected_delivery, requires_llm_continuation) in cases {
+        assert_eq!(target.delivery(&device), expected_delivery);
+        assert_eq!(
+            target.requires_llm_continuation(),
+            requires_llm_continuation
+        );
+    }
+}

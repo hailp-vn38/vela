@@ -1,7 +1,7 @@
 # ToolTarget và BuiltinTool::from_name
 
 Type: task
-Status: ready-for-agent
+Status: resolved
 Blocked by: 01
 
 ## Scope
@@ -24,3 +24,8 @@ Giữ nguyên: Task Suite chỉ resolve khi có `job_submit`; tên Memory resolv
 - `resolve_tool` được gọi một lần cho mỗi call trong một round.
 - Test bảng mới cho `delivery` và `requires_llm_continuation`, một dòng mỗi họ, và cho `BuiltinTool::from_name` gồm tên reminder cũ.
 - Xanh: `targeted actor::tools vela-server`, `targeted tool_round_executor vela-server`, `targeted exit_intent vela-server`, rồi `full`.
+
+## Comments
+
+- 2026-11-15 — Merged as `e273a479` from `feat/tool-round-dispatch-04-tool-target`. The design table matched the prior code for all target families. Added `BuiltinTool::from_name`, cached resolved targets per batch, and moved delivery/continuation decisions onto `ToolTarget`.
+- Wrapper gates passed: `BuiltinTool::from_name` (1), target matrix (1), `actor::tools` (67, 1 ignored), `tool_round_executor` (12), exact exit integration test (1), and `full` (exit 0, 789s). The `exit_intent` filter itself selected 0 tests.

@@ -80,10 +80,15 @@ impl SessionActor {
             tool_round = self.tool_rounds.rounds + 1,
             "Tool round started"
         );
-        let delivery = self.round_result_delivery(&calls);
+        let targets = calls
+            .iter()
+            .map(|call| self.resolve_tool(&call.name))
+            .collect::<Vec<_>>();
+        let delivery = self.round_result_delivery(&targets);
         self.tool_batch = Some(ToolBatchState {
             generation: self.generation,
             calls,
+            targets,
             completed_calls: Vec::new(),
             next: 0,
             results: Vec::new(),
@@ -117,10 +122,12 @@ impl SessionActor {
             self.terminalize_tool_round(ToolRoundFailure::ShuttingDown);
             return;
         }
-        let Some(call) = batch.calls.get(batch.next).cloned() else {
+        let next = batch.next;
+        let Some(call) = batch.calls.get(next).cloned() else {
             self.finish_tool_batch();
             return;
         };
+        let target = batch.targets.get(next).cloned().flatten();
         if let Some(batch) = self.tool_batch.as_mut() {
             batch.next += 1;
         }
@@ -128,7 +135,7 @@ impl SessionActor {
             self.terminalize_tool_round(ToolRoundFailure::ExecutionBudgetExceeded);
             return;
         };
-        let Some(target) = self.resolve_tool(&call.name) else {
+        let Some(target) = target else {
             self.complete_tool_call(call, ToolOutcome::failed("unknown_tool"));
             return;
         };
@@ -172,17 +179,20 @@ impl SessionActor {
         content: String,
         succeeded: bool,
     ) {
-        let name = call.name.clone();
         let Some(batch) = self.tool_batch.as_mut() else {
             return;
         };
+        let has_target = batch
+            .targets
+            .get(batch.completed_calls.len())
+            .is_some_and(Option::is_some);
         batch.completed_calls.push(call.clone());
         batch.results.push(ChatMessage::ToolResult {
             tool_call_id: call.id,
             content,
         });
-        if self.resolve_tool(&name).is_some() {
-            self.emit_tool_status(&name, if succeeded { "completed" } else { "failed" });
+        if has_target {
+            self.emit_tool_status(&call.name, if succeeded { "completed" } else { "failed" });
         }
     }
 
@@ -191,13 +201,12 @@ impl SessionActor {
             return;
         };
         self.commit_tool_exchange(&batch);
-        let requires_job_receipt = batch.calls.iter().any(|call| {
-            crate::tools::builtin::is_task_suite_tool_name(&call.name)
-                || crate::tools::builtin::is_reminder_tool_name(&call.name)
-                || crate::tools::builtin::is_memory_tool_name(&call.name)
-                || crate::tools::builtin::is_wiki_tool_name(&call.name)
-        });
-        if !requires_job_receipt && let Some(goodbye) = batch.direct_response.take() {
+        let requires_llm_continuation = batch
+            .targets
+            .iter()
+            .flatten()
+            .any(ToolTarget::requires_llm_continuation);
+        if !requires_llm_continuation && let Some(goodbye) = batch.direct_response.take() {
             self.begin_direct_tool_speech(goodbye);
             return;
         }

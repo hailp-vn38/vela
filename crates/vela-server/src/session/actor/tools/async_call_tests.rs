@@ -23,9 +23,11 @@ fn call(id: &str, name: &str) -> ToolCall {
 }
 
 fn batch(actor: &SessionActor, calls: Vec<ToolCall>, next: usize) -> ToolBatchState {
+    let targets = vec![None; calls.len()];
     ToolBatchState {
         generation: actor.generation,
         calls,
+        targets,
         completed_calls: Vec::new(),
         next,
         results: Vec::new(),
