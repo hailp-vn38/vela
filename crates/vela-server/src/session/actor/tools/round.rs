@@ -173,7 +173,7 @@ impl SessionActor {
             Ok(value) => {
                 crate::session::actor::mcp::log_action_envelope_shape(&value, &call.name);
                 if let Some(response) =
-                    crate::session::actor::mcp::parse_xiaozhi_direct_response(&value)
+                    crate::session::actor::mcp::parse_device_direct_response(&value)
                 {
                     let content = crate::session::actor::mcp::normalize_tool_result(
                         serde_json::json!({"content":[{"text":response}]}),

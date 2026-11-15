@@ -291,7 +291,7 @@ fn action_response_from_object(value: &serde_json::Value) -> Option<String> {
         .map(str::to_owned)
 }
 
-fn extract_xiaozhi_action_response(value: &serde_json::Value) -> Option<String> {
+fn extract_device_action_response(value: &serde_json::Value) -> Option<String> {
     if value.get("success").and_then(serde_json::Value::as_bool) == Some(false) {
         return None;
     }
@@ -302,7 +302,7 @@ fn extract_xiaozhi_action_response(value: &serde_json::Value) -> Option<String> 
     })
 }
 
-pub(super) fn parse_xiaozhi_direct_response(result: &serde_json::Value) -> Option<String> {
+pub(super) fn parse_device_direct_response(result: &serde_json::Value) -> Option<String> {
     if result.get("isError").and_then(serde_json::Value::as_bool) == Some(true) {
         return None;
     }
@@ -311,7 +311,7 @@ pub(super) fn parse_xiaozhi_direct_response(result: &serde_json::Value) -> Optio
             return None;
         }
         let value = parse_json_value(item.get("text")?.as_str()?)?;
-        extract_xiaozhi_action_response(&value)
+        extract_device_action_response(&value)
     })
 }
 
@@ -414,7 +414,7 @@ pub(super) fn log_action_envelope_shape(result: &serde_json::Value, tool: &str) 
 #[cfg(test)]
 mod tests {
     use super::{
-        normalize_tool_result, parse_xiaozhi_direct_response, redact_photo_data_from_tool_result,
+        normalize_tool_result, parse_device_direct_response, redact_photo_data_from_tool_result,
     };
 
     #[test]
@@ -442,10 +442,10 @@ mod tests {
     }
 
     #[test]
-    fn xiaozhi_response_action_is_classified_before_generic_normalization() {
+    fn device_response_action_is_classified_before_generic_normalization() {
         let result = serde_json::json!({"isError":false,"content":[{"type":"text","text":"{\"success\":true,\"action\":\"RESPONSE\",\"response\":\"Có một chiếc cốc đỏ.\"}"}]});
         assert_eq!(
-            parse_xiaozhi_direct_response(&result).as_deref(),
+            parse_device_direct_response(&result).as_deref(),
             Some("Có một chiếc cốc đỏ.")
         );
     }
@@ -472,13 +472,13 @@ mod tests {
         });
 
         assert_eq!(
-            parse_xiaozhi_direct_response(&result).as_deref(),
+            parse_device_direct_response(&result).as_deref(),
             Some("Trên bàn có một chiếc cốc màu đỏ.")
         );
     }
 
     #[test]
-    fn double_encoded_xiaozhi_response_is_classified() {
+    fn double_encoded_device_response_is_classified() {
         let wrapped = serde_json::json!({
             "vision_analysis": {
                 "success": true,
@@ -491,7 +491,7 @@ mod tests {
         });
 
         assert_eq!(
-            parse_xiaozhi_direct_response(&result).as_deref(),
+            parse_device_direct_response(&result).as_deref(),
             Some("Đã nhận diện hình ảnh.")
         );
     }
@@ -509,7 +509,7 @@ mod tests {
             }).to_string()}]
         });
 
-        assert!(parse_xiaozhi_direct_response(&result).is_none());
+        assert!(parse_device_direct_response(&result).is_none());
     }
 
     #[test]
@@ -544,7 +544,7 @@ mod tests {
             serde_json::json!({"content":[{"type":"text","text":"{\"success\":false,\"action\":\"RESPONSE\",\"response\":\"x\"}"}]}),
             serde_json::json!({"content":[{"type":"text","text":"{\"unexpected\":{\"action\":\"RESPONSE\",\"response\":\"x\"}}"}]}),
         ] {
-            assert!(parse_xiaozhi_direct_response(&result).is_none());
+            assert!(parse_device_direct_response(&result).is_none());
         }
     }
 }
