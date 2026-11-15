@@ -12,6 +12,7 @@ use crate::tools::{
         KnowledgeMcp, KnowledgeMcpAccess, KnowledgeToolContext, KnowledgeToolError,
         bound_result_chars,
     },
+    round::ToolOutcome,
 };
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -22,51 +23,36 @@ const WIKI_RESULT_MAX_CHARS: usize = 6_000;
 const WIKI_READ_MAX_LINES: usize = 80;
 
 impl SessionActor {
-    pub(in super::super) fn execute_wiki_tool(&mut self, call: ToolCall) {
+    pub(in super::super) fn execute_wiki_tool(&mut self, call: ToolCall, budget: Duration) {
         let Some(wiki) = self.session_wiki.clone() else {
             self.reject_wiki_tool(call, "wiki_disabled");
             return;
         };
-        let Some(turn) = self.turn.as_ref() else {
-            self.reject_wiki_tool(call, "no_active_turn");
-            return;
-        };
-        let (turn_id, generation) = (turn.turn_id, turn.generation);
-        let cancellation = turn.cancellation.clone();
-        let budget = self
-            .tool_rounds
-            .remaining()
-            .unwrap_or(Duration::ZERO)
-            .min(WIKI_CALL_BUDGET);
-        if budget.is_zero() {
-            self.reject_wiki_tool(call, "wiki_timeout");
-            return;
+        let turn_id = self.current_turn_id();
+        if let Some(turn_id) = turn_id {
+            tracing::info!(
+                event = "voice_wiki_tool_called",
+                session_id = %self.session_id,
+                turn_id = turn_id.get(),
+                tool = %call.name,
+                call_id = %call.id,
+            );
         }
-        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
-            self.reject_wiki_tool(call, "wiki_unavailable");
-            return;
-        };
-        tracing::info!(
-            event = "voice_wiki_tool_called",
-            session_id = %self.session_id,
-            turn_id = turn_id.get(),
-            tool = %call.name,
-            call_id = %call.id,
-        );
+        let bounded_budget = budget.min(WIKI_CALL_BUDGET);
         let context = KnowledgeToolContext {
             access: KnowledgeMcpAccess::ReadOnly,
-            cancellation,
-            deadline: tokio::time::Instant::now() + budget,
+            cancellation: self
+                .turn
+                .as_ref()
+                .map(|turn| turn.cancellation.clone())
+                .unwrap_or_default(),
+            deadline: tokio::time::Instant::now() + bounded_budget,
         };
-        let completions = self.async_calls_tx.clone();
+        let max_chars = self.max_tool_result_chars;
         let session_id = self.session_id.clone();
         let dispatched = call.clone();
-        runtime.spawn(async move {
+        let work = async move {
             let outcome = run_wiki_tool(&wiki, &context, &dispatched).await;
-            // A barge-in owns the turn now, and nothing was written that needs a result.
-            if context.cancellation.is_cancelled() {
-                return;
-            }
             tracing::info!(
                 event = "voice_wiki_tool_completed",
                 session_id = %session_id,
@@ -74,21 +60,21 @@ impl SessionActor {
                 call_id = %dispatched.id,
                 code = outcome.as_ref().err().copied().unwrap_or("ok"),
             );
-            let _ = completions.try_send(AsyncCallCompletion {
-                turn_id,
-                generation,
-                call_id: dispatched.id,
-                server_key: String::new(),
-                outcome: AsyncToolOutcome::Server(outcome),
-            });
-        });
-        if let Some(batch) = self.tool_batch.as_mut() {
-            batch.in_flight = Some(InFlightAsyncCall {
-                call,
-                turn_id,
-                generation,
-            });
-        }
+            match outcome {
+                Ok(value) => ToolOutcome::from_server_json(value, max_chars),
+                Err(code) => ToolOutcome::failed(code),
+            }
+        };
+        self.spawn_tool_call(
+            call,
+            AsyncCallSpec {
+                budget: bounded_budget,
+                source: ToolSource::Builtin(crate::tools::builtin::BuiltinTool::Wiki),
+                unavailable: "wiki_unavailable",
+                timed_out: "wiki_timeout",
+            },
+            work,
+        );
     }
 
     fn reject_wiki_tool(&mut self, call: ToolCall, code: &'static str) {

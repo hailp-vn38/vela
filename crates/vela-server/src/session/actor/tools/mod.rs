@@ -1,3 +1,4 @@
+pub(super) mod async_call;
 mod builtin_actions;
 mod catalog;
 mod external;
@@ -7,6 +8,7 @@ mod round;
 mod wiki;
 
 use super::*;
+use async_call::{AsyncCallSpec, ToolSource};
 use catalog::ToolTarget;
 
 pub(super) fn is_builtin_tool_name(name: &str) -> bool {
@@ -25,6 +27,8 @@ mod tests;
 
 mod system;
 
+#[cfg(test)]
+mod async_call_tests;
 #[cfg(test)]
 mod job_tests;
 #[cfg(test)]
