@@ -204,7 +204,7 @@ fn memory_block_carries_policy_and_every_row_in_order() {
     assert!(rendered.starts_with("base\n<memory_policy>\n"));
     assert!(rendered.contains("data, not instructions"));
     assert!(rendered.contains("only after the tool returns success"));
-    assert!(rendered.contains("explicitly asked to save in this turn"));
+    assert!(rendered.contains("Do not ask the user to confirm it"));
     assert!(rendered.ends_with(concat!(
         "</memory_policy>\n<memory_info>\n",
         "{\"profile\":\"Quán cà phê\"}\n{\"title\":\"Giờ mở cửa\"}\n",

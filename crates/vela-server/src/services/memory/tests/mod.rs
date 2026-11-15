@@ -181,11 +181,10 @@ fn correct_change(receipt: &MemoryReceipt, body: &str) -> MemoryChange {
     }
 }
 
-fn voice(mode: MemoryMode, intent: ExplicitIntent) -> MemoryActor {
+fn voice(mode: MemoryMode) -> MemoryActor {
     MemoryActor::VoiceUser {
         device_db_id: 7,
         mode,
-        intent,
     }
 }
 

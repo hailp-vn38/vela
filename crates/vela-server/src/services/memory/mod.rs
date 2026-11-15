@@ -6,7 +6,6 @@ mod fact_file;
 mod fit_summary;
 mod guard;
 mod index;
-mod intent;
 mod normalize;
 mod read;
 mod reconcile;
@@ -18,9 +17,8 @@ mod vault;
 #[cfg(test)]
 mod tests;
 
-pub use intent::classify_intent;
 pub use types::{
-    DeviceKind, ExplicitIntent, FactId, FactKind, FactOrigin, FactStatus, InspectFilter,
+    DeviceKind, FactId, FactKind, FactOrigin, FactStatus, InspectFilter,
     MemoryActor, MemoryChange, MemoryContext, MemoryContextHandle, MemoryError, MemoryFact,
     MemoryMode, MemoryOverview, MemoryProfile, MemoryReceipt, MemoryScope, Provenance, RecallQuery,
     RecallResult, ReceiptAction, ReconcileAllReport, ReconcileReport,

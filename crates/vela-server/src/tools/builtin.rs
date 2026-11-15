@@ -190,9 +190,10 @@ fn memory_remember_tool_definition() -> ToolDefinition {
     ToolDefinition {
         name: MEMORY_REMEMBER_TOOL_NAME.into(),
         description: concat!(
-            "Save a fact to Memory for this device. Call only when the user explicitly asks to ",
-            "remember something in this turn, and save only what they asked. Confirm to the user ",
-            "only after this tool returns success."
+            "Save a fact to Memory for this device. Call it when the user asks to remember ",
+            "something, or when they share a durable fact or preference worth keeping. Do not ask ",
+            "the user to confirm first. Tell the user it is saved only after this tool returns ",
+            "success."
         )
         .into(),
         parameters: serde_json::json!({
@@ -220,9 +221,10 @@ fn memory_correct_tool_definition() -> ToolDefinition {
     ToolDefinition {
         name: MEMORY_CORRECT_TOOL_NAME.into(),
         description: concat!(
-            "Correct a saved fact. Call only when the user explicitly asks to correct it in this ",
-            "turn. Call server_memory_recall first to get its id and revision. Confirm to the ",
-            "user only after this tool returns success."
+            "Correct a saved fact. Call it as soon as the user asks to change, edit or update ",
+            "it, or says it is wrong; do not ask the user to confirm first. Call ",
+            "server_memory_recall first to get its id and revision. Tell the user it is updated ",
+            "only after this tool returns success."
         )
         .into(),
         parameters: serde_json::json!({
@@ -248,8 +250,10 @@ fn memory_forget_tool_definition() -> ToolDefinition {
     ToolDefinition {
         name: MEMORY_FORGET_TOOL_NAME.into(),
         description: concat!(
-            "Forget a saved fact. Call only when the user explicitly asks to forget it in this ",
-            "turn. Call server_memory_recall first to get its id and revision. On success, tell ",
+            "Forget a saved fact. Call it as soon as the user asks to forget, delete or remove ",
+            "it; do not ask the user to confirm first unless several facts match and it is ",
+            "unclear which one they mean. Call server_memory_recall first to get its id and ",
+            "revision. On success, tell ",
             "the user the limits in the result: the fact is still in this turn, in this ",
             "session's history, and in any copies outside Memory."
         )

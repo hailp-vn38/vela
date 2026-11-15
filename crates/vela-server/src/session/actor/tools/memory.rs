@@ -5,8 +5,7 @@ use super::*;
 
 use crate::{
     services::memory::{
-        ExplicitIntent, FactId, MemoryActor, MemoryChange, MemoryContext, RecallQuery,
-        classify_intent,
+        FactId, MemoryActor, MemoryChange, MemoryContext, RecallQuery,
     },
     session::SessionMemory,
     tools::builtin::{
@@ -53,7 +52,6 @@ impl SessionActor {
             call_id = %call.id,
             "Memory tool called"
         );
-        let intent = self.turn_intent();
         let completions = self.async_calls_tx.clone();
         let session_id = self.session_id.clone();
         let dispatched = call.clone();
@@ -74,7 +72,7 @@ impl SessionActor {
                     );
                     return;
                 }
-                outcome = run_memory_tool(&memory, intent, &dispatched) => outcome,
+                outcome = run_memory_tool(&memory, &dispatched) => outcome,
             };
             let (recalled_items, recalled_hidden) = recall_counts(&outcome);
             tracing::info!(
@@ -129,19 +127,6 @@ impl SessionActor {
             "Memory tool rejected"
         );
         self.complete_tool_call(call, Err(code));
-    }
-
-    /// Read from the last `ChatMessage::User`, the text the server committed for this turn. Tool
-    /// results have their own variant, so nothing a tool returns can open the gate.
-    fn turn_intent(&self) -> ExplicitIntent {
-        self.llm_messages
-            .iter()
-            .rev()
-            .find_map(|message| match message {
-                ChatMessage::User { content } => Some(classify_intent(content)),
-                _ => None,
-            })
-            .unwrap_or_default()
     }
 
     /// Only a write's success is a Memory Receipt; a recall proves nothing was saved.
@@ -231,13 +216,11 @@ fn claims_a_memory_write(answer: &str) -> bool {
 /// One arm per Memory builtin. The error is the tool result's code.
 async fn run_memory_tool(
     memory: &SessionMemory,
-    intent: ExplicitIntent,
     call: &ToolCall,
 ) -> Result<serde_json::Value, &'static str> {
     let actor = MemoryActor::VoiceUser {
         device_db_id: memory.device_db_id,
         mode: memory.mode,
-        intent,
     };
     match call.name.as_str() {
         MEMORY_RECALL_TOOL_NAME => recall(memory, &call.arguments).await,
@@ -257,7 +240,7 @@ fn fact_id(id: &str) -> Result<FactId, &'static str> {
     FactId::parse(id).ok_or("memory_not_found")
 }
 
-/// Permissions, the intent gate and every limit are `apply`'s to enforce.
+/// Permissions and every limit are `apply`'s to enforce.
 async fn write(
     memory: &SessionMemory,
     actor: MemoryActor,

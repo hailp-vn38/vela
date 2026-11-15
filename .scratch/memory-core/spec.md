@@ -290,6 +290,8 @@ Hệ quả phải giữ: Memory đứng trước `<reminders_info>` để giữ 
 
 ### Cổng ý định
 
+> **Đã gỡ ngày 2026-11-15** (xem D3 của ADR 0135). Device `read_write` cho model tự quyết Nhớ, Sửa, Quên; phần dưới chỉ còn là lịch sử.
+
 - `classify_intent` là hàm thuần trên `ChatMessage::User` cuối cùng, tức văn bản do server giữ. Tool result có biến thể riêng nên không thể bị nhầm là User.
 - Khớp trên NFC cộng chữ thường, **giữ dấu** với cụm có dấu. Dạng không dấu chỉ dùng cho cụm đủ dài, vì gấp dấu toàn bộ sẽ làm `quên` thành `quen`.
 

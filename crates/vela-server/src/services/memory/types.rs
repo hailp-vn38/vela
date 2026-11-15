@@ -194,19 +194,7 @@ pub enum MemoryActor {
     Admin,
     /// `mode` is the `devices.memory_mode` admission fixed for the session, which is what keeps
     /// `apply` the single place permissions are checked without giving `MemoryCore` a database.
-    VoiceUser {
-        device_db_id: i64,
-        mode: MemoryMode,
-        intent: ExplicitIntent,
-    },
-}
-
-/// One flag per action: a "nhớ giúp X" turn must not unlock Forget or Correct.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct ExplicitIntent {
-    pub remember: bool,
-    pub correct: bool,
-    pub forget: bool,
+    VoiceUser { device_db_id: i64, mode: MemoryMode },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -314,8 +302,6 @@ pub enum MemoryError {
     Disabled,
     #[error("Memory is read-only on this Device")]
     ReadOnly,
-    #[error("the user did not explicitly request this Memory change in this turn")]
-    RequiresExplicitRequest,
     #[error("the fact changed since its revision was read")]
     RevisionConflict,
     #[error("no such fact")]
@@ -338,7 +324,6 @@ impl MemoryError {
         match self {
             Self::Disabled => "memory_disabled",
             Self::ReadOnly => "memory_read_only",
-            Self::RequiresExplicitRequest => "memory_requires_explicit_request",
             Self::RevisionConflict => "memory_revision_conflict",
             Self::NotFound => "memory_not_found",
             Self::LimitReached => "memory_limit_reached",
@@ -353,9 +338,7 @@ impl MemoryError {
         use http::StatusCode;
         match self {
             Self::Disabled | Self::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
-            Self::ReadOnly | Self::RequiresExplicitRequest | Self::ScopeDenied => {
-                StatusCode::FORBIDDEN
-            }
+            Self::ReadOnly | Self::ScopeDenied => StatusCode::FORBIDDEN,
             Self::RevisionConflict | Self::LimitReached => StatusCode::CONFLICT,
             Self::NotFound => StatusCode::NOT_FOUND,
             Self::TooLarge | Self::RejectedSensitive => StatusCode::BAD_REQUEST,

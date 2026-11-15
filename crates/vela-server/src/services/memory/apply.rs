@@ -125,26 +125,24 @@ fn authorize(
     if matches!(scope.0, ScopeTarget::Deployment) != is_profile {
         return Err(MemoryError::ScopeDenied);
     }
-    let MemoryActor::VoiceUser { mode, intent, .. } = actor else {
+    let MemoryActor::VoiceUser { mode, .. } = actor else {
         return Ok(());
     };
     if *mode == MemoryMode::Off {
         return Err(MemoryError::Disabled);
     }
-    let requested = match change {
-        MemoryChange::Remember { .. } => intent.remember,
-        MemoryChange::Correct { .. } => intent.correct,
-        MemoryChange::Forget { .. } => intent.forget,
+    // A read-write Device trusts the model's judgement on when to remember, correct or forget.
+    match change {
+        MemoryChange::Remember { .. }
+        | MemoryChange::Correct { .. }
+        | MemoryChange::Forget { .. } => {}
         MemoryChange::Discard { .. }
         | MemoryChange::SetPinned { .. }
         | MemoryChange::SetProfile { .. }
         | MemoryChange::PurgeScope => return Err(MemoryError::ScopeDenied),
-    };
+    }
     if *mode == MemoryMode::Read {
         return Err(MemoryError::ReadOnly);
-    }
-    if !requested {
-        return Err(MemoryError::RequiresExplicitRequest);
     }
     Ok(())
 }

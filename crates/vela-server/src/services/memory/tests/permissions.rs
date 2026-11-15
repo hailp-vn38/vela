@@ -2,12 +2,6 @@
 
 use super::*;
 
-const ALL_INTENTS: ExplicitIntent = ExplicitIntent {
-    remember: true,
-    correct: true,
-    forget: true,
-};
-
 fn admin_only_changes(id: &FactId) -> [MemoryChange; 3] {
     [
         MemoryChange::Discard {
@@ -26,7 +20,7 @@ fn admin_only_changes(id: &FactId) -> [MemoryChange; 3] {
 async fn a_voice_user_can_never_discard_pin_set_profile_or_purge() {
     let f = fixture();
     let fact = f.remember("Mã cổng", "Mã cổng bảy bảy").await;
-    let actor = voice(MemoryMode::ReadWrite, ALL_INTENTS);
+    let actor = voice(MemoryMode::ReadWrite);
     for change in admin_only_changes(&fact.fact_id.clone().unwrap()) {
         let error = f
             .core
@@ -52,69 +46,28 @@ async fn a_voice_user_can_never_discard_pin_set_profile_or_purge() {
 }
 
 #[tokio::test]
-async fn each_voice_write_needs_its_own_intent_flag() {
+async fn a_read_write_voice_user_remembers_corrects_and_forgets_freely() {
     let f = fixture();
-    let fact = f.remember("Mã cổng", "Mã cổng bảy bảy").await;
-    let id = fact.fact_id.clone().unwrap();
-    let remember_only = ExplicitIntent {
-        remember: true,
-        ..ExplicitIntent::default()
-    };
-    let correct_only = ExplicitIntent {
-        correct: true,
-        ..ExplicitIntent::default()
-    };
-    let forget_only = ExplicitIntent {
-        forget: true,
-        ..ExplicitIntent::default()
-    };
-    let forget = || MemoryChange::Forget {
-        id: id.clone(),
-        expected_revision: 1,
-    };
-    let refused = [
-        (remember_only, forget()),
-        (remember_only, correct_change(&fact, "Sửa")),
-        (correct_only, forget()),
-        (correct_only, remember_change("T", "Thân mới")),
-        (forget_only, correct_change(&fact, "Sửa")),
-        (forget_only, remember_change("T", "Thân mới")),
-        (ExplicitIntent::default(), remember_change("T", "Thân mới")),
-    ];
-    for (intent, change) in refused {
-        let error = f
-            .core
-            .apply(&f.scope, voice(MemoryMode::ReadWrite, intent), change)
-            .await
-            .expect_err("wrong flag");
-        assert_eq!(error.code(), "memory_requires_explicit_request");
-    }
-    assert_eq!(f.only_fact().await.revision, 1);
-
+    let actor = voice(MemoryMode::ReadWrite);
     let remembered = f
         .core
-        .apply(
-            &f.scope,
-            voice(MemoryMode::ReadWrite, remember_only),
-            remember_change("Mới", "Thân mới"),
-        )
+        .apply(&f.scope, actor, remember_change("Mã cổng", "Mã cổng bảy bảy"))
         .await
         .unwrap();
     let corrected = f
         .core
-        .apply(
-            &f.scope,
-            voice(MemoryMode::ReadWrite, correct_only),
-            correct_change(&remembered, "Thân đã sửa"),
-        )
+        .apply(&f.scope, actor, correct_change(&remembered, "Mã cổng tám tám"))
         .await
         .unwrap();
     assert_eq!(corrected.revision, Some(2));
     f.core
         .apply(
             &f.scope,
-            voice(MemoryMode::ReadWrite, forget_only),
-            forget(),
+            actor,
+            MemoryChange::Forget {
+                id: remembered.fact_id.clone().unwrap(),
+                expected_revision: 2,
+            },
         )
         .await
         .unwrap();
@@ -124,14 +77,10 @@ async fn each_voice_write_needs_its_own_intent_flag() {
 #[tokio::test]
 async fn a_voice_write_records_where_it_came_from() {
     let f = fixture();
-    let intent = ExplicitIntent {
-        remember: true,
-        ..ExplicitIntent::default()
-    };
     f.core
         .apply(
             &f.scope,
-            voice(MemoryMode::ReadWrite, intent),
+            voice(MemoryMode::ReadWrite),
             remember_change("T", "Thân"),
         )
         .await
@@ -152,7 +101,7 @@ async fn device_memory_mode_gates_voice_writes_but_never_admin() {
             .core
             .apply(
                 &f.scope,
-                voice(mode, ALL_INTENTS),
+                voice(mode),
                 remember_change("T", "Thân"),
             )
             .await
@@ -267,11 +216,6 @@ fn error_codes_and_statuses_match_the_contract_table() {
     for (error, code, status) in [
         (MemoryError::Disabled, "memory_disabled", 503),
         (MemoryError::ReadOnly, "memory_read_only", 403),
-        (
-            MemoryError::RequiresExplicitRequest,
-            "memory_requires_explicit_request",
-            403,
-        ),
         (
             MemoryError::RevisionConflict,
             "memory_revision_conflict",
