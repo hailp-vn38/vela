@@ -19,6 +19,8 @@ export const useAssistantStore = defineStore('assistant', () => {
   let response: AssistantMessage | undefined
   let manuallyMuted = false
   function add(role: AssistantMessage['role'], text: string, status: AssistantMessage['status']) {
+    // Replace the previous message of the same role so only the latest user/agent bubble remains.
+    messages.value = messages.value.filter(item => item.role !== role)
     const message: AssistantMessage = { id: ++id, role, text, status }
     messages.value.push(message)
     if (messages.value.length > 200) messages.value.shift()
