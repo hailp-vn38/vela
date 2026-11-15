@@ -1,7 +1,7 @@
 # Budget cho Memory và Reminder
 
 Type: task
-Status: ready-for-agent
+Status: resolved
 Blocked by: 02
 
 ## Scope
@@ -35,3 +35,9 @@ Memory và Reminder có deadline ở tầng round; trước đây một call tre
 - Prompt hướng dẫn Agent nói thật khi nhận `*_outcome_unknown`.
 - Prompt hoặc tài liệu nào liệt kê code lỗi của Memory/Reminder được cập nhật.
 - Xanh: `targeted memory vela-server`, `targeted reminder vela-server`, `targeted wiki vela-server`, `targeted actor::tools vela-server`.
+
+## Comments
+
+- 2026-11-15 — Merged as `0ed239d9`. Task Suite now receives the dispatcher budget and caps it at 5 seconds; `CONTEXT.md` and the Memory/Reminder prompt policies describe unknown outcomes without claiming success/failure or retrying automatically. The service review found no per-call timeout in Memory writes or `SessionReminderTools::execute`; a Memory write may continue after the caller stops waiting and must not create a receipt.
+- Exact wrapper tests passed: Memory timeout/no receipt, Reminder timeout/round continuation, prompt uncertainty, and Wiki result continuation (1 each). `targeted reminder` passed (3); `targeted actor::tools` passed (74, 1 ignored). `targeted memory` and `targeted wiki` filters exited 0 but selected 0 tests, so they are not counted as coverage.
+- The prompt test initially used an empty Memory context, which omits the policy block. The fixture was corrected to include a Memory row; the exact prompt test and `actor::tools` rerun passed.
