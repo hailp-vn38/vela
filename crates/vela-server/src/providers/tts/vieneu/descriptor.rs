@@ -232,6 +232,33 @@ impl TtsAdapterRules for TtsRules {
     fn runtime_capabilities(&self, config_json: &str) -> Option<Value> {
         runtime_capabilities(config_json)
     }
+
+    fn voice_catalog(
+        &self,
+        model_or_voice_spec: Option<&str>,
+        runtime_default_voice: Option<&str>,
+    ) -> crate::providers::tts::voice_catalog::VoiceCatalog {
+        super::voice_catalog::catalog(model_or_voice_spec, runtime_default_voice)
+    }
+
+    fn match_voice(
+        &self,
+        model_or_voice_spec: Option<&str>,
+        runtime_default_voice: Option<&str>,
+        candidate: &str,
+    ) -> Option<(String, crate::providers::tts::voice_catalog::VoiceGender)> {
+        super::voice_catalog::match_voice(
+            super::voice_catalog::resolve_vieneu_model(model_or_voice_spec, runtime_default_voice),
+            candidate,
+        )
+    }
+
+    fn family_gender(
+        &self,
+        candidate: &str,
+    ) -> Option<crate::providers::tts::voice_catalog::VoiceGender> {
+        super::voice_catalog::vieneu_family_gender(candidate)
+    }
 }
 
 pub static REGISTRATION: ProviderAdapterRegistration =

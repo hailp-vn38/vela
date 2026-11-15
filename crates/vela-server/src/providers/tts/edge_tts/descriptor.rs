@@ -110,6 +110,23 @@ impl TtsAdapterRules for TtsRules {
     fn diagnostic_language(&self, voice: &str) -> Option<&'static str> {
         super::voices::voice_locale(voice)
     }
+
+    fn voice_catalog(
+        &self,
+        model_or_voice_spec: Option<&str>,
+        runtime_default_voice: Option<&str>,
+    ) -> crate::providers::tts::voice_catalog::VoiceCatalog {
+        super::voice_catalog::catalog(model_or_voice_spec, runtime_default_voice)
+    }
+
+    fn match_voice(
+        &self,
+        _model_or_voice_spec: Option<&str>,
+        _runtime_default_voice: Option<&str>,
+        candidate: &str,
+    ) -> Option<(String, crate::providers::tts::voice_catalog::VoiceGender)> {
+        super::voice_catalog::match_edge_voice(candidate)
+    }
 }
 
 pub static REGISTRATION: ProviderAdapterRegistration =

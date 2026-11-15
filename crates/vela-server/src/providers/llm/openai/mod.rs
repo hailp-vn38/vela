@@ -9,3 +9,4 @@ pub(crate) mod provider;
 #[cfg(test)]
 mod tests;
 mod vision;
+pub(crate) mod voice_catalog;

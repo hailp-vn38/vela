@@ -9,6 +9,7 @@ pub mod config;
 pub(crate) mod descriptor;
 mod frontend;
 mod runtime;
+mod voice_catalog;
 
 use std::path::PathBuf;
 

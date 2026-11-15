@@ -6,6 +6,7 @@ pub mod descriptor;
 pub mod dsp;
 pub mod frontend;
 pub mod runtime;
+mod voice_catalog;
 
 use std::path::PathBuf;
 
