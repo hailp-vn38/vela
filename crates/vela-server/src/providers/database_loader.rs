@@ -313,12 +313,8 @@ fn materialize_one_from_source(
         &config.runtime,
     )
     .map_err(|_| DatabaseRuntimeFailure::Configuration)?;
-    let uses_gateway_binding = row.adapter == "llm_gateway"
-        || (row.adapter == "openai"
-            && value
-                .get("gateway_binding")
-                .and_then(Value::as_str)
-                .is_some());
+    let uses_gateway_binding =
+        super::llm::gateway::delegates_credentials_to_gateway(&row.adapter, &value);
     if row.adapter == "llm_gateway" && row.secret_ref.is_some() {
         return Err(DatabaseRuntimeFailure::Configuration);
     }

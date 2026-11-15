@@ -11,6 +11,7 @@ mod wire_openai;
 mod tests;
 
 pub use config::{
-    CustomLimits, LlmGatewayConfig, TIMEOUT_PROFILES, TimeoutProfile, resolve, valid_timeout_bounds,
+    CustomLimits, LlmGatewayConfig, TIMEOUT_PROFILES, TimeoutProfile,
+    delegates_credentials_to_gateway, resolve, valid_timeout_bounds,
 };
 pub use provider::LlmGatewayProvider;

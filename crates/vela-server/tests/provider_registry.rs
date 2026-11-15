@@ -185,6 +185,24 @@ fn admin_adapter_descriptors_are_bounded_unique_and_cover_the_active_tts_adapter
 }
 
 #[test]
+fn every_registered_tts_adapter_has_a_typed_instance_config_variant() {
+    // The adapter name lives in three places: the descriptor, the serde rename on
+    // `TtsInstanceConfig`, and its `adapter()` match arm. This pins the registry to the serde
+    // side so a registered adapter cannot silently miss its typed configuration variant.
+    for descriptor in compiled_provider_adapter_registry().list(Some(ProviderType::Tts)) {
+        let raw = serde_json::json!({ "adapter": descriptor.adapter });
+        if let Err(error) = serde_json::from_value::<vela_server::config::TtsInstanceConfig>(raw) {
+            let message = error.to_string();
+            assert!(
+                !message.contains("unknown variant"),
+                "TTS adapter `{}` has no TtsInstanceConfig variant: {message}",
+                descriptor.adapter
+            );
+        }
+    }
+}
+
+#[test]
 fn every_registration_factory_matches_its_provider_kind_and_adapter() {
     let registry = compiled_provider_adapter_registry();
     assert!(registry.get("campplus_sherpa").is_none());

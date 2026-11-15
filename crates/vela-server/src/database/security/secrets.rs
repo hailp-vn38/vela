@@ -77,16 +77,9 @@ pub fn provider_secret_env_for_config(
     adapter: &str,
     config_json: &str,
 ) -> Option<String> {
-    if adapter == "openai"
-        && serde_json::from_str::<serde_json::Value>(config_json)
-            .ok()
-            .and_then(|v| {
-                v.get("gateway_binding")
-                    .and_then(serde_json::Value::as_str)
-                    .map(|s| !s.trim().is_empty())
-            })
-            == Some(true)
-    {
+    if serde_json::from_str::<serde_json::Value>(config_json).is_ok_and(|v| {
+        crate::providers::llm::gateway::delegates_credentials_to_gateway(adapter, &v)
+    }) {
         return None;
     }
     provider_secret_env(key, adapter)

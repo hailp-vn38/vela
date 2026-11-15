@@ -12,6 +12,19 @@ use crate::{
 };
 
 pub const ADAPTER_NAME: &str = "llm_gateway";
+
+/// True when a provider row delegates credentials to the LLM Gateway instead of holding its own
+/// secret: the `llm_gateway` adapter always does, and an `openai` row does when its config carries
+/// a non-blank `gateway_binding`. Every call site must share this rule so a row cannot delegate in
+/// one layer while another layer still demands a secret.
+pub fn delegates_credentials_to_gateway(adapter: &str, config: &Value) -> bool {
+    adapter == ADAPTER_NAME
+        || (adapter == "openai"
+            && config
+                .get("gateway_binding")
+                .and_then(Value::as_str)
+                .is_some_and(|binding| !binding.trim().is_empty()))
+}
 pub const TIMEOUT_PROFILES: &[&str] = &["interactive", "standard", "agentic", "custom"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]

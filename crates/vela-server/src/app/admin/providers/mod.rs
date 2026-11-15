@@ -65,12 +65,10 @@ pub(super) async fn create_provider(State(state): State<AppState>, request: Requ
         Err(_) => return error(&request, StatusCode::BAD_REQUEST, "provider_config_invalid"),
     };
     let provider_key = generate_provider_key(&body.kind);
-    let has_gateway_binding = body.adapter == "llm_gateway"
-        || body
-            .config_json
-            .get("gateway_binding")
-            .and_then(Value::as_str)
-            .is_some_and(|s| !s.trim().is_empty());
+    let has_gateway_binding = crate::providers::llm::gateway::delegates_credentials_to_gateway(
+        &body.adapter,
+        &body.config_json,
+    );
     let credential = if has_gateway_binding {
         if body.api_key.is_some() {
             return error(&request, StatusCode::BAD_REQUEST, "credential_invalid");
@@ -361,11 +359,8 @@ pub(super) async fn patch_provider(
         Ok(v) => v,
         Err(_) => return error(&request, StatusCode::BAD_REQUEST, "provider_config_invalid"),
     };
-    let has_gateway_binding = adapter == "llm_gateway"
-        || config_value
-            .get("gateway_binding")
-            .and_then(Value::as_str)
-            .is_some_and(|s| !s.trim().is_empty());
+    let has_gateway_binding =
+        crate::providers::llm::gateway::delegates_credentials_to_gateway(&adapter, &config_value);
     let credential = if has_gateway_binding {
         match body.api_key.value() {
             None | Some(None) => None,

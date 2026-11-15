@@ -1,6 +1,6 @@
 use serde_json::{Map, Value};
 
-use crate::database::provider_config::ProviderConfigError;
+use crate::{config::RuntimeConfig, database::provider_config::ProviderConfigError};
 
 use super::{
     LocalRuntimeAdapter,
@@ -33,7 +33,7 @@ pub struct ProviderAdapterRegistration {
     /// Canonicalizes one adapter's desired configuration after common shape and secret checks.
     pub validate_config: fn(&Value) -> Result<String, ProviderConfigError>,
     /// Applies deployment-owned values to internal runtime configuration.
-    pub deployment_config: Option<fn(&mut Map<String, Value>, &crate::config::RuntimeConfig)>,
+    pub deployment_config: Option<fn(&mut Map<String, Value>, &RuntimeConfig)>,
     /// Rules for binding and describing a TTS adapter.
     pub tts: Option<&'static dyn TtsAdapterRules>,
 }
@@ -48,7 +48,7 @@ pub struct LocalAdapterRegistration {
     /// Whether an explicit model selection is retained when materializing effective config.
     pub preserve_model_selection: bool,
     /// Extra deployment executables that contribute to the physical resource identity.
-    pub extra_executables: Option<fn(&crate::config::RuntimeConfig) -> Vec<std::path::PathBuf>>,
+    pub extra_executables: Option<fn(&RuntimeConfig) -> Vec<std::path::PathBuf>>,
 }
 
 impl LocalAdapterRegistration {
@@ -75,7 +75,7 @@ impl LocalAdapterRegistration {
 
     pub const fn with_extra_executables(
         mut self,
-        executables: fn(&crate::config::RuntimeConfig) -> Vec<std::path::PathBuf>,
+        executables: fn(&RuntimeConfig) -> Vec<std::path::PathBuf>,
     ) -> Self {
         self.extra_executables = Some(executables);
         self
@@ -129,7 +129,7 @@ impl ProviderAdapterRegistration {
 
     pub const fn with_deployment_config(
         mut self,
-        apply: fn(&mut Map<String, Value>, &crate::config::RuntimeConfig),
+        apply: fn(&mut Map<String, Value>, &RuntimeConfig),
     ) -> Self {
         self.deployment_config = Some(apply);
         self
@@ -149,6 +149,19 @@ impl ProviderAdapterRegistration {
 
 pub struct ProviderAdapterRegistry {
     registrations: &'static [ProviderAdapterRegistration],
+}
+
+/// One typed accessor over [`AdapterFactory`] per provider type; the literal names the
+/// requested kind in [`ProviderLoadError::UnsupportedAdapter`].
+macro_rules! typed_factory {
+    ($name:ident, $variant:ident, $factory:ident, $kind:literal) => {
+        pub fn $name(&self, adapter: &str) -> Result<&'static dyn $factory, ProviderLoadError> {
+            self.factory(adapter, $kind, |factory| match factory {
+                AdapterFactory::$variant(factory) => Some(*factory),
+                _ => None,
+            })
+        }
+    };
 }
 
 impl ProviderAdapterRegistry {
@@ -202,33 +215,10 @@ impl ProviderAdapterRegistry {
         self.registration(adapter).and_then(|item| item.tts)
     }
 
-    pub fn vad_factory(&self, adapter: &str) -> Result<&'static dyn VadFactory, ProviderLoadError> {
-        self.factory(adapter, "VAD", |factory| match factory {
-            AdapterFactory::Vad(factory) => Some(*factory),
-            _ => None,
-        })
-    }
-
-    pub fn asr_factory(&self, adapter: &str) -> Result<&'static dyn AsrFactory, ProviderLoadError> {
-        self.factory(adapter, "ASR", |factory| match factory {
-            AdapterFactory::Asr(factory) => Some(*factory),
-            _ => None,
-        })
-    }
-
-    pub fn llm_factory(&self, adapter: &str) -> Result<&'static dyn LlmFactory, ProviderLoadError> {
-        self.factory(adapter, "LLM", |factory| match factory {
-            AdapterFactory::Llm(factory) => Some(*factory),
-            _ => None,
-        })
-    }
-
-    pub fn tts_factory(&self, adapter: &str) -> Result<&'static dyn TtsFactory, ProviderLoadError> {
-        self.factory(adapter, "TTS", |factory| match factory {
-            AdapterFactory::Tts(factory) => Some(*factory),
-            _ => None,
-        })
-    }
+    typed_factory!(vad_factory, Vad, VadFactory, "VAD");
+    typed_factory!(asr_factory, Asr, AsrFactory, "ASR");
+    typed_factory!(llm_factory, Llm, LlmFactory, "LLM");
+    typed_factory!(tts_factory, Tts, TtsFactory, "TTS");
 
     fn factory<T: ?Sized>(
         &self,
