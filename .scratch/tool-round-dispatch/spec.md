@@ -1,6 +1,6 @@
 # Tool round dispatch
 
-Status: ready-for-agent
+Status: resolved
 
 Thiết kế đầy đủ nằm ở [docs/tool-round-dispatch-redesign.md](../../docs/tool-round-dispatch-redesign.md). File này chỉ ghi phạm vi, bất biến và tiêu chí hoàn thành; khi hai bên lệch nhau thì tài liệu thiết kế là nguồn đúng.
 
@@ -72,3 +72,5 @@ Phải giữ nguyên qua mọi ticket (mục 1 của thiết kế):
 ## Testing
 
 Chỉ chạy qua `scripts/agent-test.sh`, test hẹp trước (`targeted <filter> vela-server`), sau đó `package vela-server`, cuối cùng `full`. Danh sách test ở mục 6 của thiết kế.
+
+Xác nhận trên nhánh `feat/tool-round-dispatch`, commit `48ce03c6`: `scripts/agent-test.sh full` — PASS (641s, 2026-11-15).
