@@ -38,7 +38,7 @@ max_file_mb = 50
 # Set the secret via VOICE_DEVICE_PUSH_SECRET in docker/secrets.env.
 [device_push]
 enabled = false
-# endpoint = "push.example.com:8883"
+# endpoint = "push.example.com:8883"   # TLS; in a trusted LAN use "<lan-ip>:1883" with MQTT_PLAIN_BIND
 # broker_url = "mqtt://mosquitto:1883"
 
 [shutdown]

@@ -74,9 +74,11 @@ class MosquittoProfileTests(unittest.TestCase):
         broker = self.model("test", "push")["services"]["mosquitto"]
         self.assertFalse(broker.get("ports"))
 
-    def test_prod_publishes_only_the_tls_listener(self):
+    def test_prod_publishes_tls_and_a_loopback_only_plain_listener(self):
         ports = self.model("prod", "push")["services"]["mosquitto"]["ports"]
-        self.assertEqual([port["target"] for port in ports], [8883])
+        self.assertEqual([port["target"] for port in ports], [8883, 1883])
+        # Plain MQTT stays on loopback until the operator sets MQTT_PLAIN_BIND for the LAN.
+        self.assertEqual(ports[1]["host_ip"], "127.0.0.1")
 
 
 class MosquittoConfigTests(unittest.TestCase):

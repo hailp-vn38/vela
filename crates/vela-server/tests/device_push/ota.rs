@@ -19,7 +19,7 @@ async fn registered_device_receives_push_block_when_enabled() {
     assert_eq!(push["topic"], format!("vela/v1/devices/{key}/signal"));
     assert_eq!(push["keepalive"], 45);
     let expected = ring::hmac::sign(
-        &ring::hmac::Key::new(ring::hmac::HMAC_SHA256, b"push-secret-0123456789"),
+        &ring::hmac::Key::new(ring::hmac::HMAC_SHA256, b"push-secret-0123456789-abcdefghij"),
         b"v1:device-1",
     );
     assert_eq!(push["password"], hex(expected.as_ref()));

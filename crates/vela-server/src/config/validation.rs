@@ -359,6 +359,11 @@ fn validate_device_push(config: &AppConfig) -> Result<(), ConfigError> {
             "device_push.enabled requires endpoint, broker_url and secret".into(),
         ));
     }
+    if push.secret.expose().chars().count() < 32 {
+        return Err(ConfigError::Validation(
+            "device_push.secret must be at least 32 characters".into(),
+        ));
+    }
     if !(10..=3_600).contains(&push.keepalive_seconds) {
         return Err(ConfigError::Validation(
             "device_push.keepalive_seconds must be within 10..=3600".into(),
@@ -1048,9 +1053,16 @@ url = "sqlite://data/vela.db"
         assert!(missing("endpoint = \"h:8883\"\nbroker_url = \"mqtt://b:1883\"").is_err());
         assert!(missing("endpoint = \"h:8883\"\nsecret = \"s\"").is_err());
         assert!(missing("broker_url = \"mqtt://b:1883\"\nsecret = \"s\"").is_err());
+        let long = "s".repeat(32);
         assert!(
-            missing("endpoint = \"h:8883\"\nbroker_url = \"mqtt://b:1883\"\nsecret = \"s\"")
-                .is_ok()
+            missing(&format!(
+                "endpoint = \"h:8883\"\nbroker_url = \"mqtt://b:1883\"\nsecret = \"{long}\""
+            ))
+            .is_ok()
+        );
+        assert!(
+            missing("endpoint = \"h:8883\"\nbroker_url = \"mqtt://b:1883\"\nsecret = \"short\"")
+                .is_err()
         );
     }
 

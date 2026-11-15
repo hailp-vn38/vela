@@ -31,7 +31,7 @@ async fn check_acl(base: &str, username: &str, topic: &str, acc: u8) -> u16 {
 }
 
 fn service_password() -> String {
-    let root = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, b"push-secret-0123456789");
+    let root = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, b"push-secret-0123456789-abcdefghij");
     let service_key = ring::hmac::Key::new(
         ring::hmac::HMAC_SHA256,
         ring::hmac::sign(&root, b"vela-device-push/service-key").as_ref(),

@@ -80,7 +80,7 @@ pub fn push_config() -> vela_server::config::DevicePushConfig {
         enabled: true,
         endpoint: "push.example.test:8883".into(),
         broker_url: "mqtt://broker:1883".into(),
-        secret: vela_server::config::SecretString::new("push-secret-0123456789"),
+        secret: vela_server::config::SecretString::new("push-secret-0123456789-abcdefghij"),
         keepalive_seconds: 45,
     }
 }

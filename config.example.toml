@@ -75,7 +75,8 @@ max_concurrent_root_runs = 4
 # Override the secret with VOICE_DEVICE_PUSH_SECRET; changing it invalidates every Device password.
 [device_push]
 enabled = false
-# endpoint = "push.example.com:8883"    # public host:port handed to Devices
+# endpoint = "push.example.com:8883"    # public host:port handed to Devices (TLS on 8883);
+#                                       # in a trusted LAN use "<lan-ip>:1883" for plain MQTT
 # broker_url = "mqtt://mosquitto:1883"  # broker address as seen by the server
 # secret = ""
 keepalive_seconds = 60

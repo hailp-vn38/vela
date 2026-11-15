@@ -52,9 +52,13 @@ services:
 
   # Device Push Channel broker (ADR 0145); enable with COMPOSE_PROFILES=push or --profile push.
   # Certificate paths come from the deployment (.env); the key must be readable by root.
+  # Credentials are still required on both listeners; only the transport differs.
   mosquitto:
     ports:
       - "${MQTT_BIND:-0.0.0.0}:${MQTT_PORT:-8883}:8883"
+      # Plain MQTT for a trusted LAN only (no TLS). Loopback unless MQTT_PLAIN_BIND is set to the
+      # server's LAN address; a Device uses it when its OTA endpoint is `<lan-ip>:1883`.
+      - "${MQTT_PLAIN_BIND:-127.0.0.1}:${MQTT_PLAIN_PORT:-1883}:1883"
     volumes:
       - type: bind
         source: ./docker/mosquitto/mosquitto.prod.conf
