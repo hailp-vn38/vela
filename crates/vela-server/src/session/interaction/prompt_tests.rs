@@ -214,7 +214,7 @@ fn memory_block_carries_policy_and_every_row_in_order() {
 
 #[test]
 fn memory_and_reminder_unknown_outcomes_are_reported_as_uncertain() {
-    let memory = memory_context(&[]);
+    let memory = memory_context(&[r#"{"title":"Giờ mở cửa"}"#]);
     let rendered = compose_with_memory("base", &memory, Some(&reminder_context())).unwrap();
 
     assert!(rendered.contains("memory_outcome_unknown"));
