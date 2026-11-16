@@ -1,6 +1,7 @@
 use super::{
     Change, DocPath, Origin, RawFile, Revision, Scope, TextEdit, Vault, VaultConfig, VaultEvent,
 };
+use crate::test_support::wait_for_writer_lock;
 use llm_wiki::{CollectionScope, WikiEngine};
 use std::fs;
 use tempfile::tempdir;
@@ -402,7 +403,7 @@ fn a_second_vault_is_read_only_until_the_current_writer_releases_the_lock() {
         Err(super::VaultError::ReadOnly)
     ));
     drop(first);
-    assert!(second.try_acquire_write().unwrap());
+    assert!(wait_for_writer_lock(&second).unwrap());
     assert!(second.is_writable());
     assert!(matches!(
         events.try_recv().unwrap(),
@@ -460,7 +461,7 @@ fn a_reader_vault_leaves_the_shared_index_and_scaffold_untouched() {
         .collect();
     assert_eq!(before, after);
     drop(writer);
-    assert!(reader.try_acquire_write().unwrap());
+    assert!(wait_for_writer_lock(&reader).unwrap());
     reader
         .apply(Change::Write {
             path: DocPath::parse(Scope::Wiki, "concepts/after-handoff.md").unwrap(),
@@ -553,7 +554,7 @@ fn a_separate_process_holding_the_lock_forces_read_only_mode() {
     assert!(!vault.is_writable());
     fs::write(temp.path().join("child-release"), "release").unwrap();
     assert!(child.wait().unwrap().success());
-    assert!(vault.try_acquire_write().unwrap());
+    assert!(wait_for_writer_lock(&vault).unwrap());
     assert!(vault.is_writable());
 }
 

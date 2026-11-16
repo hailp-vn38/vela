@@ -1,5 +1,6 @@
 use super::git::{ssh_command, ssh_environment};
 use super::*;
+use crate::test_support::wait_for_writer_lock;
 use crate::{Change, Origin, ReadWindow};
 use std::io::Write;
 use std::{
@@ -601,7 +602,7 @@ fn refresh_status_recovers_when_a_reader_acquires_the_write_lock() {
     ));
 
     drop(writer);
-    assert!(reader.try_acquire_write().unwrap());
+    assert!(wait_for_writer_lock(&reader).unwrap());
     assert!(matches!(
         sync.refresh_status().unwrap(),
         SyncStatus::Idle { .. }
