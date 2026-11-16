@@ -611,6 +611,8 @@ async fn run_ask(
             let provider_request = provider.stream(LlmRequest {
                 messages: messages.clone(),
                 tools: tool_definitions.clone(),
+
+                usage_source: crate::providers::llm::UsageSource::WikiChat,
             });
             let mut provider_stream = tokio::select! {
                 biased;

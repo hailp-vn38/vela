@@ -313,6 +313,7 @@ impl TaskFlow {
                 core: core.clone(),
                 database: Some(database.clone()),
             },
+            None,
         )
         .await
         .unwrap();

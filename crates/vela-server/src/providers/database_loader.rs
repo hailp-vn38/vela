@@ -15,7 +15,11 @@ use crate::{
     },
     providers::{
         LoadedVad, ProviderCatalog, RuntimeCatalog, TtsSelection,
-        compiled_provider_adapter_registry, loader::LoadedProviders, loader::vad_timing,
+        compiled_provider_adapter_registry,
+        config_catalog::ProviderRef,
+        llm::metered::{MeteringDeps, meter_llm},
+        loader::LoadedProviders,
+        loader::vad_timing,
     },
     workers::{
         AsrWorkerRuntime, LlmRuntime, ProviderRuntimeAdmission, TtsWorkerRuntime, VadWorkerRuntime,
@@ -128,11 +132,21 @@ pub fn materialize_database_providers(
     plan: &ProviderLoadPlan,
     secrets: &dyn SecretResolver,
 ) -> Result<DatabaseMaterialization, RequiredProviderUnavailable> {
+    materialize_database_providers_with_metering(config, rows, plan, secrets, None)
+}
+
+pub(crate) fn materialize_database_providers_with_metering(
+    config: &AppConfig,
+    rows: Vec<DesiredProvider>,
+    plan: &ProviderLoadPlan,
+    secrets: &dyn SecretResolver,
+    metering: Option<&MeteringDeps>,
+) -> Result<DatabaseMaterialization, RequiredProviderUnavailable> {
     let mut loaded = empty_loaded();
     let mut states = HashMap::with_capacity(rows.len());
     for row in rows {
         let requirement = plan.requirement(&row.key);
-        let state = load_one(config, &row, requirement, secrets, &mut loaded);
+        let state = load_one(config, &row, requirement, secrets, &mut loaded, metering);
         if requirement == ProviderLoadRequirement::Required
             && let Some(failure) = state.failure
         {
@@ -152,6 +166,7 @@ fn load_one(
     requirement: ProviderLoadRequirement,
     secrets: &dyn SecretResolver,
     loaded: &mut LoadedProviders,
+    metering: Option<&MeteringDeps>,
 ) -> DatabaseRuntimeState {
     // An unbound provider is still configuration-validated, so Admin inspection is honest, but it
     // must not cost a secret resolution or a model build for a session that cannot use it.
@@ -162,7 +177,7 @@ fn load_one(
         ),
         ProviderLoadRequirement::Required | ProviderLoadRequirement::Optional => (
             DatabaseRuntimeStatus::Loaded,
-            materialize_one(config, row, secrets, loaded, None, None),
+            materialize_one(config, row, secrets, loaded, None, None, metering),
         ),
     };
     match outcome {
@@ -250,7 +265,7 @@ pub fn materialize_provider_with_admission(
             .map_err(|_| DatabaseRuntimeFailure::Configuration)?;
     }
     let mut loaded = empty_loaded();
-    materialize_one(config, row, secrets, &mut loaded, Some(quota), None)?;
+    materialize_one(config, row, secrets, &mut loaded, Some(quota), None, None)?;
     Ok(loaded.runtimes)
 }
 
@@ -268,6 +283,7 @@ pub(crate) fn materialize_provider_from_artifacts(
     quota: ProviderRuntimeAdmission,
     physical_capacity: usize,
     source: ProviderSource,
+    metering: Option<&MeteringDeps>,
 ) -> Result<RuntimeCatalog, DatabaseRuntimeFailure> {
     let mut loaded = empty_loaded();
     materialize_one_from_source(
@@ -278,6 +294,7 @@ pub(crate) fn materialize_provider_from_artifacts(
         Some(quota),
         Some(physical_capacity),
         source,
+        metering,
     )?;
     Ok(loaded.runtimes)
 }
@@ -289,13 +306,16 @@ fn materialize_one(
     loaded: &mut LoadedProviders,
     quota: Option<ProviderRuntimeAdmission>,
     physical: Option<usize>,
+    metering: Option<&MeteringDeps>,
 ) -> Result<(), DatabaseRuntimeFailure> {
     let source = if row.id == 0 {
         ProviderSource::Deployment
     } else {
         ProviderSource::Database
     };
-    materialize_one_from_source(config, row, secrets, loaded, quota, physical, source)
+    materialize_one_from_source(
+        config, row, secrets, loaded, quota, physical, source, metering,
+    )
 }
 
 fn materialize_one_from_source(
@@ -306,6 +326,7 @@ fn materialize_one_from_source(
     quota: Option<ProviderRuntimeAdmission>,
     physical: Option<usize>,
     source: ProviderSource,
+    metering: Option<&MeteringDeps>,
 ) -> Result<(), DatabaseRuntimeFailure> {
     let mut value = super::factory_support::effective_local_config(
         &row.adapter,
@@ -435,6 +456,26 @@ fn materialize_one_from_source(
                 .map_err(|_| ())?
                 .build(&instance)
                 .map_err(|_| ())?;
+            let provider = match metering {
+                Some(deps) => {
+                    let ref_key = if source == ProviderSource::Deployment {
+                        format!("config:llm:{}", row.key)
+                    } else {
+                        row.key.clone()
+                    };
+                    let provider_ref = ProviderRef::parse(&ref_key, Some("llm"))
+                        .map_err(|_| DatabaseRuntimeFailure::Configuration)?;
+                    let provider_id = (source == ProviderSource::Database).then_some(row.id);
+                    meter_llm(
+                        provider,
+                        provider_ref,
+                        provider_id,
+                        llm_instance_model(&instance),
+                        deps,
+                    )
+                }
+                None => provider,
+            };
             loaded.runtimes.llm.insert(
                 row.key.clone(),
                 Arc::new(LlmRuntime::new_with_admission(
@@ -511,6 +552,16 @@ fn tts_binding(instance: &TtsInstanceConfig) -> TtsSelection {
             language: config.language.clone(),
         },
         _ => TtsSelection::Default,
+    }
+}
+
+fn llm_instance_model(instance: &LlmInstanceConfig) -> &str {
+    match instance {
+        LlmInstanceConfig::Openai(config) => &config.model,
+        LlmInstanceConfig::OpenCodeFree(config) => &config.model,
+        LlmInstanceConfig::LlmGateway(config) => &config.model,
+        #[cfg(feature = "qualification-providers")]
+        LlmInstanceConfig::QualificationLlm(_) => "qualification",
     }
 }
 

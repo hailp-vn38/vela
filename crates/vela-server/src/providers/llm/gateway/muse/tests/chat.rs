@@ -55,6 +55,8 @@ async fn chat_stream_emits_realtime_deltas_and_reuses_session_id_on_followup() {
             },
         ],
         tools: Vec::new(),
+
+        usage_source: crate::providers::llm::UsageSource::Other,
     };
     let reply2 = provider
         .invoke(LlmOperation::Chat {
@@ -283,6 +285,8 @@ async fn chat_stream_waits_for_in_progress_assistant_and_reconciles_full_history
             },
         ],
         tools: Vec::new(),
+
+        usage_source: crate::providers::llm::UsageSource::Other,
     };
     let mut stream = provider.stream(req1).await.expect("open turn 1 stream");
     let mut deltas = Vec::new();
@@ -311,6 +315,8 @@ async fn chat_stream_waits_for_in_progress_assistant_and_reconciles_full_history
             },
         ],
         tools: Vec::new(),
+
+        usage_source: crate::providers::llm::UsageSource::Other,
     };
     let reply2 = provider
         .invoke(LlmOperation::Chat {

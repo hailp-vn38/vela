@@ -30,6 +30,8 @@ pub struct GatewayOrchestratorExecutor {
     fingerprint: String,
     base_config: LlmGatewayConfig,
     provider: LlmGatewayProvider,
+    usage_ledger: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,
+    provider_key: String,
     last_error_detail: Mutex<Option<String>>,
 }
 
@@ -52,6 +54,14 @@ impl GatewayOrchestratorExecutor {
     pub fn with_hub(
         resolved: &ResolvedLlmProvider,
         hub: Arc<LlmGatewayHub>,
+    ) -> Result<Self, LlmError> {
+        Self::with_hub_and_usage(resolved, hub, None)
+    }
+
+    pub fn with_hub_and_usage(
+        resolved: &ResolvedLlmProvider,
+        hub: Arc<LlmGatewayHub>,
+        usage_ledger: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,
     ) -> Result<Self, LlmError> {
         let Some(gateway_binding) = resolved.gateway_binding() else {
             return Err(LlmError::Failed);
@@ -98,8 +108,22 @@ impl GatewayOrchestratorExecutor {
             fingerprint,
             base_config,
             provider,
+            usage_ledger,
+            provider_key: resolved.provider_ref.clone(),
             last_error_detail: Mutex::new(None),
         })
+    }
+
+    fn record_usage(&self, model: &str, outcome: crate::services::llm_usage::UsageOutcome) {
+        if let Some(ledger) = &self.usage_ledger {
+            ledger.record(crate::services::llm_usage::UsageEntry {
+                provider_key: self.provider_key.clone(),
+                provider_id: None,
+                model: model.to_owned(),
+                source: crate::providers::llm::UsageSource::Job,
+                outcome,
+            });
+        }
     }
 }
 
@@ -217,7 +241,11 @@ impl CustomModelExecutor for GatewayOrchestratorExecutor {
             })
             .collect();
 
-        let llm_request = LlmRequest { messages, tools };
+        let llm_request = LlmRequest {
+            messages,
+            tools,
+            usage_source: crate::providers::llm::UsageSource::Job,
+        };
 
         let mut stream = tokio::select! {
             () = cancel.cancelled() => return Err(GatewayError::Cancelled),
@@ -245,6 +273,7 @@ impl CustomModelExecutor for GatewayOrchestratorExecutor {
                         ),
                     };
                     self.set_error_detail(wire_detail.unwrap_or(fallback));
+                    self.record_usage(&model_label, crate::services::llm_usage::UsageOutcome::Failed);
                     map_wire_error_to_gateway(err)
                 })?
             }
@@ -266,6 +295,10 @@ impl CustomModelExecutor for GatewayOrchestratorExecutor {
             let event = match item {
                 Ok(ev) => ev,
                 Err(llm_err) => {
+                    self.record_usage(
+                        &model_label,
+                        crate::services::llm_usage::UsageOutcome::Failed,
+                    );
                     let detail = self.provider.take_last_error_detail().unwrap_or_else(|| {
                         format!(
                             "SSE stream failed mid-response after {} chars and {} tool calls (binding='{binding_label}', model='{model_label}', error={llm_err:?})",
@@ -312,6 +345,10 @@ impl CustomModelExecutor for GatewayOrchestratorExecutor {
         }
 
         if !finished {
+            self.record_usage(
+                &model_label,
+                crate::services::llm_usage::UsageOutcome::Failed,
+            );
             let detail = self.provider.take_last_error_detail().unwrap_or_else(|| {
                 format!(
                     "SSE stream closed before completion signal after {} chars and {} tool calls (binding='{binding_label}', model='{model_label}')",
@@ -324,6 +361,10 @@ impl CustomModelExecutor for GatewayOrchestratorExecutor {
         }
         let clean_text = strip_thinking_blocks(&raw_text);
         if clean_text.trim().is_empty() && tool_calls.is_empty() {
+            self.record_usage(
+                &model_label,
+                crate::services::llm_usage::UsageOutcome::Failed,
+            );
             let detail = self.provider.take_last_error_detail().unwrap_or_else(|| {
                 if !raw_text.trim().is_empty() {
                     format!(
@@ -344,6 +385,16 @@ impl CustomModelExecutor for GatewayOrchestratorExecutor {
         } else {
             "tool_calls".to_owned()
         };
+        let token_usage = usage.map(|usage| crate::providers::llm::TokenUsage {
+            input_tokens: usage.input_tokens.unwrap_or_default(),
+            output_tokens: usage.output_tokens.unwrap_or_default(),
+            cached_input_tokens: None,
+            reasoning_tokens: None,
+        });
+        self.record_usage(
+            &model_label,
+            crate::services::llm_usage::UsageOutcome::Success(token_usage),
+        );
         Ok(ModelResponse {
             text: clean_text,
             finish_reason,

@@ -166,6 +166,8 @@ fn request_bound_uses_utf8_content_and_fixed_overhead() {
             content: "é".into(),
         }],
         tools: Vec::new(),
+
+        usage_source: crate::providers::llm::UsageSource::Other,
     };
     assert_eq!(llm_request_size_bytes(&request), Ok(32 + 32 + 2));
     let oversized = LlmRequest {
@@ -173,6 +175,8 @@ fn request_bound_uses_utf8_content_and_fixed_overhead() {
             content: "x".repeat(LLM_REQUEST_HARD_LIMIT_BYTES),
         }],
         tools: Vec::new(),
+
+        usage_source: crate::providers::llm::UsageSource::Other,
     };
     assert_eq!(
         llm_request_size_bytes(&oversized),

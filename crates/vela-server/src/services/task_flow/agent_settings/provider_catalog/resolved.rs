@@ -367,8 +367,16 @@ impl ResolvedLlmProvider {
         &self,
         hub: std::sync::Arc<crate::services::llm_gateway::LlmGatewayHub>,
     ) -> LlmProviderConfig {
+        self.to_orchestrator_provider_with_usage(hub, None)
+    }
+
+    pub fn to_orchestrator_provider_with_usage(
+        &self,
+        hub: std::sync::Arc<crate::services::llm_gateway::LlmGatewayHub>,
+        usage_ledger: Option<std::sync::Arc<crate::services::llm_usage::LlmUsageLedger>>,
+    ) -> LlmProviderConfig {
         let auth = if self.gateway_binding().is_some() {
-            match GatewayOrchestratorExecutor::with_hub(self, hub) {
+            match GatewayOrchestratorExecutor::with_hub_and_usage(self, hub, usage_ledger) {
                 Ok(exec) => ProviderAuth::CustomExecutor(std::sync::Arc::new(exec)),
                 Err(_) => ProviderAuth::None,
             }

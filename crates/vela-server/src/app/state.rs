@@ -843,6 +843,26 @@ impl AppState {
         secret_resolver: Arc<dyn SecretResolver>,
         lifecycle: Arc<RuntimeLifecycle>,
     ) -> Self {
+        Self::new_with_database_runtime_snapshot_resolver_shutdown_and_usage(
+            config,
+            loaded,
+            database,
+            database_runtime_snapshot,
+            secret_resolver,
+            lifecycle,
+            None,
+        )
+    }
+
+    pub(crate) fn new_with_database_runtime_snapshot_resolver_shutdown_and_usage(
+        config: AppConfig,
+        loaded: LoadedProviders,
+        database: Option<Database>,
+        database_runtime_snapshot: Option<DatabaseRuntimeSnapshot>,
+        secret_resolver: Arc<dyn SecretResolver>,
+        lifecycle: Arc<RuntimeLifecycle>,
+        usage_ledger: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,
+    ) -> Self {
         let supervisor = Arc::new(WorkerSupervisor::start_many(
             loaded.runtimes.asr.values().cloned().collect(),
             loaded
@@ -864,10 +884,12 @@ impl AppState {
                 lifecycle.stopping().clone(),
             ))
         });
-        let llm_usage = database.as_ref().map(|database| {
-            Arc::new(crate::services::llm_usage::LlmUsageLedger::new(
-                database.clone(),
-            ))
+        let llm_usage = usage_ledger.or_else(|| {
+            database.as_ref().map(|database| {
+                Arc::new(crate::services::llm_usage::LlmUsageLedger::new(
+                    database.clone(),
+                ))
+            })
         });
         let llm_usage_flush_worker = llm_usage
             .as_ref()
