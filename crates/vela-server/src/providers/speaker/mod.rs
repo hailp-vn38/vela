@@ -2,7 +2,7 @@
 pub mod assets;
 pub mod descriptor;
 pub(crate) mod factory;
-pub(super) mod local;
+pub(crate) mod local;
 mod validation;
 
 pub(crate) use validation::validate_config;

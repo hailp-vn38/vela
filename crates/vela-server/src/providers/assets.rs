@@ -78,14 +78,6 @@ pub trait ProviderAssetManager: Send + Sync {
     /// Downloads every missing file this provider needs under `root`.
     fn ensure_into(&self, acquirer: &dyn AssetAcquirer, root: &Path) -> Result<(), AssetError>;
 
-    /// Downloads every missing file this provider needs. Safe to call concurrently and repeatedly.
-    fn ensure_assets(&self) -> Result<(), AssetError> {
-        self.ensure_into(
-            http_acquirer(),
-            &Path::new(MODELS_ROOT).join(self.directory()),
-        )
-    }
-
     /// The pinned upstream revision these files come from. Two deployments on different revisions
     /// must not share one physical runtime, so this participates in resource identity.
     fn revision(&self) -> &'static str;

@@ -3,7 +3,7 @@ use crate::{
     services::provider_runtime::LocalRuntimePlan,
 };
 
-pub(in crate::providers) const ADAPTER_ID: &str = "campplus_sherpa";
+pub(crate) const ADAPTER_ID: &str = "campplus_sherpa";
 pub(in crate::providers) const MODEL_ID: &str = "campplus_zh_en_advanced";
 pub(in crate::providers) const DEFAULT_THREADS: i32 = 1;
 

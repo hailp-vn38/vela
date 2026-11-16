@@ -122,18 +122,10 @@ fn run(args: Args) -> Result<TtsBenchmarkResult, BenchmarkErrorCategory> {
     let model_identity = factory
         .model_identity(instance)
         .map_err(|_| BenchmarkErrorCategory::Config)?;
-    // A local provider installs its own files before it can be built. Remote providers have
-    // nothing to install, so a benchmark of one never reaches the network through this path.
+    // Model-free adapters are a no-op; local providers install declared files before they build.
     let preparation_started = Instant::now();
-    if model_identity.is_some()
-        && let Some(assets) = vela_server::providers::compiled_provider_adapter_registry()
-            .local(factory.adapter())
-            .map(|local| local.assets)
-    {
-        assets
-            .ensure_assets()
-            .map_err(|_| BenchmarkErrorCategory::ModelPreparation)?;
-    }
+    vela_server::providers::assets::prepare_models(factory.adapter())
+        .map_err(|_| BenchmarkErrorCategory::ModelPreparation)?;
     let model_preparation_ms = elapsed_ms(preparation_started);
     let build_started = Instant::now();
     let provider = factory
