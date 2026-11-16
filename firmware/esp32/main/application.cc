@@ -833,6 +833,17 @@ void Application::UpdatePushChannel() {
     }
 }
 
+void Application::RequestVoiceSessionStart(std::function<void()>&& callback) {
+    auto schedule_callback = [this, callback = std::move(callback)]() mutable {
+        Schedule(std::move(callback));
+    };
+    if (push_channel_) {
+        push_channel_->StopForVoiceSession(std::move(schedule_callback));
+    } else {
+        schedule_callback();
+    }
+}
+
 int64_t Application::NowMs() {
     return esp_timer_get_time() / 1000;
 }
@@ -877,9 +888,8 @@ void Application::TryOpenWakeSession() {
         return;
     }
     ESP_LOGI(TAG, "Opening reminder session on wake signal");
-    SetDeviceState(kDeviceStateConnecting);
-    Schedule([this]() {
-        if (GetDeviceState() != kDeviceStateConnecting) {
+    RequestVoiceSessionStart([this]() {
+        if (GetDeviceState() != kDeviceStateConnecting || !protocol_) {
             return;
         }
         Board::GetInstance().SetPowerSaveLevel(PowerSaveLevel::PERFORMANCE);
@@ -896,6 +906,7 @@ void Application::TryOpenWakeSession() {
         }
         UpdatePushChannel();
     });
+    SetDeviceState(kDeviceStateConnecting);
 }
 
 void Application::ShowActivationCode(const std::string& code, const std::string& message) {
@@ -979,9 +990,8 @@ void Application::HandleToggleChatEvent() {
     if (state == kDeviceStateIdle) {
         ListeningMode mode = GetDefaultListeningMode();
         if (!protocol_->IsAudioChannelOpened()) {
+            RequestVoiceSessionStart([this, mode]() { ContinueOpenAudioChannel(mode); });
             SetDeviceState(kDeviceStateConnecting);
-            // Schedule to let the state change be processed first (UI update)
-            Schedule([this, mode]() { ContinueOpenAudioChannel(mode); });
             return;
         }
         SetListeningMode(mode);
@@ -1038,9 +1048,9 @@ void Application::HandleStartListeningEvent() {
 
     if (state == kDeviceStateIdle) {
         if (!protocol_->IsAudioChannelOpened()) {
+            RequestVoiceSessionStart(
+                [this]() { ContinueOpenAudioChannel(kListeningModeManualStop); });
             SetDeviceState(kDeviceStateConnecting);
-            // Schedule to let the state change be processed first (UI update)
-            Schedule([this]() { ContinueOpenAudioChannel(kListeningModeManualStop); });
             return;
         }
         SetListeningMode(kListeningModeManualStop);
@@ -1117,15 +1127,7 @@ void Application::BeginWakeWordInvoke(const std::string& wake_word) {
         audio_service_.EnableWakeWordDetection(true);
         return;
     }
-
-    if (!protocol_->IsAudioChannelOpened()) {
-        // Schedule to let the state change be processed first (UI update),
-        // then continue with OpenAudioChannel which may block for ~1 second
-        Schedule([this, wake_word]() { ContinueWakeWordInvoke(wake_word); });
-        return;
-    }
-    // Channel already opened, continue directly
-    ContinueWakeWordInvoke(wake_word);
+    RequestVoiceSessionStart([this, wake_word]() { ContinueWakeWordInvoke(wake_word); });
 }
 
 void Application::ContinueWakeWordInvoke(const std::string& wake_word) {

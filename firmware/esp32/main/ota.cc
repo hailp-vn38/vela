@@ -216,6 +216,25 @@ NetworkResult<> Ota::CheckVersion() {
                 }
             }
         }
+        cJSON *presence = cJSON_GetObjectItem(push, "presence");
+        cJSON *presence_topic =
+            cJSON_IsObject(presence) ? cJSON_GetObjectItem(presence, "topic") : nullptr;
+        cJSON *presence_interval =
+            cJSON_IsObject(presence) ? cJSON_GetObjectItem(presence, "interval") : nullptr;
+        const bool valid_presence =
+            cJSON_IsString(presence_topic) && presence_topic->valuestring != nullptr &&
+            presence_topic->valuestring[0] != '\0' && cJSON_IsNumber(presence_interval) &&
+            presence_interval->valueint > 0 &&
+            presence_interval->valuedouble == static_cast<double>(presence_interval->valueint);
+        if (valid_presence) {
+            settings.SetString("presence_topic", presence_topic->valuestring);
+            settings.SetInt("p_interval", presence_interval->valueint);
+        } else {
+            // A missing or invalid nested grant must clear stale Presence Beat settings while
+            // retaining the flat Device Push credentials used for Wake Signal.
+            settings.EraseKey("presence_topic");
+            settings.EraseKey("p_interval");
+        }
         has_push_config_ = true;
     } else {
         Settings settings("push", true);
