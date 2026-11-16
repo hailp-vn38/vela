@@ -7,8 +7,7 @@ use std::path::{Path, PathBuf};
 
 use super::config::VieneuModel;
 use crate::providers::assets::{
-    Asset, AssetAcquirer, AssetError, ProviderAssetManager, ensure_asset, http_acquirer,
-    model_path, required,
+    Asset, AssetAcquirer, AssetError, ProviderAssetManager, ensure_asset, model_path, required,
 };
 
 pub const MODEL_REVISION: &str = "8b7e9cffb4b41918cb638b9f62f0a751184d14a6";
@@ -223,8 +222,10 @@ pub const fn voices_for_model(model: VieneuModel) -> &'static [PresetVoice] {
     }
 }
 
+pub const DIRECTORY: &str = "TTS/vieneu";
+
 pub fn model_dir() -> PathBuf {
-    model_path("TTS", "vieneu")
+    model_path(DIRECTORY)
 }
 
 /// A resolved, already-prepared Turbo artifact set. No download occurs during construction.
@@ -265,8 +266,12 @@ pub struct VieneuNativeAssetManager;
 pub static ASSETS: &VieneuNativeAssetManager = &VieneuNativeAssetManager;
 
 impl ProviderAssetManager for VieneuNativeAssetManager {
-    fn ensure_assets(&self) -> Result<(), AssetError> {
-        ensure_assets_into(http_acquirer(), &model_dir())
+    fn directory(&self) -> &'static str {
+        DIRECTORY
+    }
+
+    fn ensure_into(&self, acquirer: &dyn AssetAcquirer, root: &Path) -> Result<(), AssetError> {
+        ensure_assets_into(acquirer, root)
     }
     fn revision(&self) -> &'static str {
         ASSET_REVISION

@@ -10,8 +10,8 @@ use std::{
 };
 
 use crate::providers::assets::{
-    Asset, AssetAcquirer, AssetError, ProviderAssetManager, VoiceAsset, ensure_asset,
-    http_acquirer, model_path, required,
+    Asset, AssetAcquirer, AssetError, ProviderAssetManager, VoiceAsset, ensure_asset, model_path,
+    required,
 };
 
 /// Pinned upstream revision. Embedding it in every URL is what makes a download immutable.
@@ -51,8 +51,10 @@ macro_rules! voice {
 }
 
 /// Directory holding this provider's files inside the shared model root.
+pub const DIRECTORY: &str = "TTS/zerotts";
+
 pub fn model_dir() -> PathBuf {
-    model_path("TTS", "zerotts")
+    model_path(DIRECTORY)
 }
 
 /// The model graphs, tokenizer, voice index and bundled codec licence. All of these must exist
@@ -114,8 +116,12 @@ impl ZeroTtsAssets {
 pub struct ZeroTtsAssetManager;
 
 impl ProviderAssetManager for ZeroTtsAssetManager {
-    fn ensure_assets(&self) -> Result<(), AssetError> {
-        ensure_assets_into(http_acquirer(), &model_dir())
+    fn directory(&self) -> &'static str {
+        DIRECTORY
+    }
+
+    fn ensure_into(&self, acquirer: &dyn AssetAcquirer, root: &Path) -> Result<(), AssetError> {
+        ensure_assets_into(acquirer, root)
     }
 
     fn revision(&self) -> &'static str {

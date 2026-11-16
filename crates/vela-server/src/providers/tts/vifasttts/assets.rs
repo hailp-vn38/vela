@@ -3,8 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::providers::assets::{
-    Asset, AssetAcquirer, AssetError, ProviderAssetManager, ensure_asset, http_acquirer,
-    model_path, required,
+    Asset, AssetAcquirer, AssetError, ProviderAssetManager, ensure_asset, model_path, required,
 };
 
 /// Pinned upstream revision from `dvchd/vifasttts-ngochuyen-small` with `onset_has_q=true`.
@@ -50,15 +49,21 @@ pub struct VifastttsAssets {
     pub license: PathBuf,
 }
 
+pub const DIRECTORY: &str = "TTS/vifasttts";
+
 pub fn model_dir() -> PathBuf {
-    model_path("TTS", "vifasttts")
+    model_path(DIRECTORY)
 }
 
 pub struct VifastttsAssetManager;
 
 impl ProviderAssetManager for VifastttsAssetManager {
-    fn ensure_assets(&self) -> Result<(), AssetError> {
-        ensure_assets_into(http_acquirer(), &model_dir())
+    fn directory(&self) -> &'static str {
+        DIRECTORY
+    }
+
+    fn ensure_into(&self, acquirer: &dyn AssetAcquirer, root: &Path) -> Result<(), AssetError> {
+        ensure_assets_into(acquirer, root)
     }
 
     fn revision(&self) -> &'static str {

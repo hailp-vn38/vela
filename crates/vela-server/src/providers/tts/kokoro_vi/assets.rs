@@ -11,8 +11,8 @@ use std::{
 };
 
 use crate::providers::assets::{
-    Asset, AssetAcquirer, AssetError, ProviderAssetManager, ensure_asset, http_acquirer,
-    install_bytes, is_ready, model_path, required,
+    Asset, AssetAcquirer, AssetError, ProviderAssetManager, ensure_asset, install_bytes, is_ready,
+    model_path, required,
 };
 
 mod voicepack_source;
@@ -83,15 +83,21 @@ impl KokoroViAssets {
     }
 }
 
+pub const DIRECTORY: &str = "TTS/kokoro_vi";
+
 pub fn model_dir() -> PathBuf {
-    model_path("TTS", "kokoro_vi")
+    model_path(DIRECTORY)
 }
 
 pub struct KokoroViAssetManager;
 
 impl ProviderAssetManager for KokoroViAssetManager {
-    fn ensure_assets(&self) -> Result<(), AssetError> {
-        ensure_assets_into(http_acquirer(), &model_dir())
+    fn directory(&self) -> &'static str {
+        DIRECTORY
+    }
+
+    fn ensure_into(&self, acquirer: &dyn AssetAcquirer, root: &Path) -> Result<(), AssetError> {
+        ensure_assets_into(acquirer, root)
     }
 
     fn revision(&self) -> &'static str {

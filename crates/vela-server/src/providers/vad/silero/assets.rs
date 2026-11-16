@@ -3,8 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::providers::assets::{
-    Asset, AssetAcquirer, AssetError, ProviderAssetManager, ensure_asset, http_acquirer,
-    model_path, required,
+    Asset, AssetAcquirer, AssetError, ProviderAssetManager, ensure_asset, model_path, required,
 };
 
 /// Pinned upstream commit. Silero publishes the graph straight from its repository, so the commit
@@ -25,15 +24,21 @@ pub struct SileroAssets {
     pub model: PathBuf,
 }
 
+pub const DIRECTORY: &str = "VAD/silero";
+
 pub fn model_dir() -> PathBuf {
-    model_path("VAD", "silero")
+    model_path(DIRECTORY)
 }
 
 pub struct SileroAssetManager;
 
 impl ProviderAssetManager for SileroAssetManager {
-    fn ensure_assets(&self) -> Result<(), AssetError> {
-        ensure_assets_into(http_acquirer(), &model_dir())
+    fn directory(&self) -> &'static str {
+        DIRECTORY
+    }
+
+    fn ensure_into(&self, acquirer: &dyn AssetAcquirer, root: &Path) -> Result<(), AssetError> {
+        ensure_assets_into(acquirer, root)
     }
 
     fn revision(&self) -> &'static str {

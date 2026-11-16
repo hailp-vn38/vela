@@ -17,7 +17,7 @@ pub trait LocalRuntimeAdapter: Send + Sync {
     ) -> Result<LocalRuntimePlan, ProviderLoadError>;
 }
 
-fn local_registration(
+pub(super) fn local_registration(
     adapter: &str,
 ) -> Option<&'static crate::providers::registry::LocalAdapterRegistration> {
     compiled_provider_adapter_registry()

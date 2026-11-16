@@ -11,15 +11,16 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::{Mutex, MutexGuard, OnceLock},
+    time::{Duration, Instant},
 };
 
 /// Model root, relative to the process working directory. Deliberately not configurable: where
 /// models live is an implementation detail, not deployment policy.
 pub const MODELS_ROOT: &str = "models";
 
-/// Directory a provider's assets live in, e.g. `model_path("TTS", "zerotts")`.
-pub fn model_path(kind: &str, provider: &str) -> PathBuf {
-    Path::new(MODELS_ROOT).join(kind).join(provider)
+/// Directory a provider's assets live in, relative to the shared model root.
+pub fn model_path(directory: &str) -> PathBuf {
+    Path::new(MODELS_ROOT).join(directory)
 }
 
 /// One file a provider needs before it can build a runtime.
@@ -71,13 +72,100 @@ pub trait AssetAcquirer: Send + Sync {
 }
 
 pub trait ProviderAssetManager: Send + Sync {
+    /// Directory relative to the shared model root where this provider stores its assets.
+    fn directory(&self) -> &'static str;
+
+    /// Downloads every missing file this provider needs under `root`.
+    fn ensure_into(&self, acquirer: &dyn AssetAcquirer, root: &Path) -> Result<(), AssetError>;
+
     /// Downloads every missing file this provider needs. Safe to call concurrently and repeatedly.
-    fn ensure_assets(&self) -> Result<(), AssetError>;
+    fn ensure_assets(&self) -> Result<(), AssetError> {
+        self.ensure_into(
+            http_acquirer(),
+            &Path::new(MODELS_ROOT).join(self.directory()),
+        )
+    }
 
     /// The pinned upstream revision these files come from. Two deployments on different revisions
     /// must not share one physical runtime, so this participates in resource identity.
     fn revision(&self) -> &'static str;
 }
+
+/// Result of preparing all model files declared by an adapter.
+#[derive(Debug, PartialEq, Eq)]
+pub enum ModelPreparation {
+    /// The adapter does not declare local model files.
+    NotRequired,
+    /// Every declared file is ready on disk.
+    Ready { duration: Duration },
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("provider {adapter} model preparation failed: {source}")]
+pub struct ModelPreparationError {
+    pub adapter: String,
+    #[source]
+    pub source: AssetError,
+}
+
+/// Ensures the declared model files for `adapter` exist under the deployment model root.
+/// Blocking: callers must use a blocking or dedicated native thread.
+pub fn prepare_models(adapter: &str) -> Result<ModelPreparation, ModelPreparationError> {
+    prepare_models_in(http_acquirer(), Path::new(MODELS_ROOT), adapter)
+}
+
+pub(crate) fn prepare_models_in(
+    acquirer: &dyn AssetAcquirer,
+    models_root: &Path,
+    adapter: &str,
+) -> Result<ModelPreparation, ModelPreparationError> {
+    let Some(local) = crate::providers::local_runtime::local_registration(adapter) else {
+        return Ok(ModelPreparation::NotRequired);
+    };
+
+    tracing::info!(
+        subsystem = "system",
+        event = "provider_assets_ensuring",
+        provider = adapter,
+        "ensuring declared provider model assets"
+    );
+    let started = Instant::now();
+    match local
+        .assets
+        .ensure_into(acquirer, &models_root.join(local.assets.directory()))
+    {
+        Ok(()) => {
+            let duration = started.elapsed();
+            tracing::info!(
+                subsystem = "system",
+                event = "provider_assets_ready",
+                outcome = "success",
+                provider = adapter,
+                duration_ms = duration.as_millis() as u64,
+                "provider model assets are ready"
+            );
+            Ok(ModelPreparation::Ready { duration })
+        }
+        Err(source) => {
+            tracing::error!(
+                subsystem = "system",
+                event = "provider_assets_failed",
+                outcome = "failure",
+                provider = adapter,
+                reason = %source,
+                "provider model asset preparation failed"
+            );
+            Err(ModelPreparationError {
+                adapter: adapter.to_owned(),
+                source,
+            })
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "assets_tests.rs"]
+mod tests;
 
 /// Ensures one asset exists, returning its resolved path.
 ///
