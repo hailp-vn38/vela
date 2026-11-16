@@ -50,6 +50,7 @@ export interface SystemLiveSnapshot {
     refresh_interval_ms: number
     summary: SystemStatus | null
   }
+  provider_health?: import('./providers').ProviderHealthSnapshot | null
 }
 
 export type BackupFormat = 'json' | 'sqlite'

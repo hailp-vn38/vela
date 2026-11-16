@@ -3,6 +3,7 @@
  * compile error rather than a blank string at runtime.
  */
 import { knowledgeMessages } from '@vela/knowledge-ui'
+import { providerSelectMessages } from './provider-select'
 import { systemHubMessages } from './system-hub'
 import { systemPageMessages } from './system-pages'
 
@@ -15,6 +16,7 @@ export type MessageValue = string | PluralMessage
 
 export const en = {
   ...knowledgeMessages.en,
+  ...providerSelectMessages.en,
   ...systemHubMessages.en,
   ...systemPageMessages.en,
 
@@ -2616,6 +2618,7 @@ export type MessageKey = keyof typeof en
 
 export const vi: Record<MessageKey, MessageValue> = {
   ...knowledgeMessages.vi,
+  ...providerSelectMessages.vi,
   ...systemHubMessages.vi,
   ...systemPageMessages.vi,
 

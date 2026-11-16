@@ -17,6 +17,42 @@ export interface CredentialMetadata {
   status: 'active'
 }
 
+export type HealthStatus = 'up' | 'degraded' | 'down' | 'unknown'
+export type HealthReason =
+  | 'ok'
+  | 'disabled'
+  | 'unauthorized'
+  | 'rate_limited'
+  | 'unreachable'
+  | 'timeout'
+  | 'upstream_error'
+  | 'runtime_failed'
+  | 'runtime_not_loaded'
+  | 'probe_unsupported'
+export type HealthSource = 'probe' | 'traffic' | 'manual'
+
+export interface ProviderRef {
+  origin: 'database' | 'config'
+  kind: TemplateProviderType
+  key: string
+}
+
+export interface HealthEntry {
+  provider: ProviderRef
+  status: HealthStatus
+  reason: HealthReason
+  checked_at: number | null
+  latency_ms: number | null
+  consecutive_failures: number
+  source: HealthSource
+  detail: string | null
+}
+
+export interface ProviderHealthSnapshot {
+  entries: Record<string, HealthEntry>
+  generated_at: number
+}
+
 export interface AdminProvider {
   source?: 'database' | 'config'
   credential?: CredentialMetadata | null
@@ -37,6 +73,7 @@ export interface AdminProvider {
   runtime_matches_desired: boolean
   requires_restart: boolean
   runtime?: ProviderRuntime
+  health?: HealthEntry | null
 }
 
 export interface ProviderListQuery extends PageQuery {
@@ -44,6 +81,7 @@ export interface ProviderListQuery extends PageQuery {
   q?: string
   type?: TemplateProviderType
   sort?: 'key' | '-key' | 'name' | '-name'
+  health?: string
 }
 
 export interface ProviderPage extends Page<AdminProvider> {
