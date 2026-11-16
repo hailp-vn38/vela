@@ -60,9 +60,9 @@ function isSectionActive(to: string) {
 
     <nav class="flex-1 space-y-5 overflow-x-hidden overflow-y-auto py-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden transition-[padding] duration-300 motion-reduce:transition-none"
       :class="collapsed ? 'px-2' : 'px-3'" :aria-label="t('nav.open')">
-      <section v-for="(group, groupIndex) in navigationGroups" :key="group.label"
+      <section v-for="(group, groupIndex) in navigationGroups" :key="group.items[0].to"
         class="space-y-1" :class="collapsed && groupIndex > 0 ? 'border-t border-border/60 pt-4' : ''">
-        <h2 v-if="!collapsed" class="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+        <h2 v-if="!collapsed && group.label" class="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
           {{ t(group.label) }}
         </h2>
         <RouterLink v-for="item in group.items" :key="item.to" :to="item.to"

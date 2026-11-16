@@ -4,22 +4,31 @@ import type { MessageKey } from '@/i18n/messages'
 
 export const navigationGroups = [
   {
-    label: 'nav.group.workspace',
+    // Overview is the landing page; it stands alone without a group heading.
+    label: null,
+    items: [{ label: 'nav.overview', to: '/overview', icon: LayoutDashboard }],
+  },
+  {
+    label: 'nav.group.agent',
     items: [
-      { label: 'nav.overview', to: '/overview', icon: LayoutDashboard },
       { label: 'nav.agents', to: '/agents', icon: Bot },
-      { label: 'nav.jobs', to: '/jobs', icon: ClipboardList },
-      { label: 'nav.artifacts', to: '/artifacts', icon: FolderOpen },
       { label: 'nav.templates', to: '/templates', icon: LayoutTemplate },
       { label: 'nav.knowledge', to: '/knowledge', icon: BookOpen },
       { label: 'nav.memory', to: '/memory', icon: Brain },
     ],
   },
   {
+    label: 'nav.group.activity',
+    items: [
+      { label: 'nav.jobs', to: '/jobs', icon: ClipboardList },
+      { label: 'nav.artifacts', to: '/artifacts', icon: FolderOpen },
+    ],
+  },
+  {
     label: 'nav.group.voice',
     items: [
-      { label: 'nav.speakers', to: '/speakers', icon: Mic },
       { label: 'nav.devices', to: '/devices', icon: Cpu },
+      { label: 'nav.speakers', to: '/speakers', icon: Mic },
     ],
   },
   {
@@ -32,7 +41,7 @@ export const navigationGroups = [
     ],
   },
 ] as const satisfies readonly {
-  label: MessageKey
+  label: MessageKey | null
   items: readonly { label: MessageKey; to: string; icon: unknown }[]
 }[]
 

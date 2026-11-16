@@ -56,3 +56,16 @@ it('keeps the mobile drawer fully expanded without a desktop collapse control', 
     expect(wrapper.find('button[aria-label="Expand sidebar"]').exists()).toBe(false)
   } finally { wrapper.unmount() }
 })
+
+it('orders navigation by workflow with an unlabelled overview entry first', () => {
+  const wrapper = mountSidebar(false)
+  try {
+    expect(wrapper.findAll('nav h2').map(heading => heading.text())).toEqual(
+      ['nav.group.agent', 'nav.group.activity', 'nav.group.voice', 'nav.group.infrastructure'].map(key => translate(key as never)),
+    )
+    expect(wrapper.findAll('nav a').map(link => link.attributes('href'))).toEqual([
+      '/overview', '/agents', '/templates', '/knowledge', '/memory', '/jobs', '/artifacts',
+      '/devices', '/speakers', '/providers', '/llm-gateway', '/mcp', '/system',
+    ])
+  } finally { wrapper.unmount() }
+})

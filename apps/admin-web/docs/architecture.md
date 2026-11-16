@@ -34,7 +34,7 @@ Admin write tools hay runtime riêng. Transcript server vẫn theo profile hiệ
 | `src/App.vue` | Connect token, load cache ban đầu, error banner, RouterView gate |
 | `src/router/index.ts` | History router, lazy import trang, redirects, document title |
 | `src/layouts/AdminShell.vue` | Shell/sidebar responsive và AssistantWidget toàn cục |
-| `src/config/navigation.ts` | Nhóm Workspace, Voice, Infrastructure |
+| `src/config/navigation.ts` | Overview và các nhóm Agent, Activity, Voice, Infrastructure |
 | `src/views/` | Overview, Agents, Providers, Devices, Speakers, MCP catalog, System |
 | `src/pages/` | Detail pages và Templates catalog |
 | `src/components/` | Form, cards, pipeline, enrollment, diagnostics, UI primitives |
