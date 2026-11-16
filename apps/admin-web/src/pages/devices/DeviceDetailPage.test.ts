@@ -44,12 +44,16 @@ function sample(id: string): AdminDevice {
 }
 
 describe('DeviceDetailPage', () => {
-  it('shows live presence and labels admitted direct speech as awaiting playback', async () => {
-    vi.mocked(devicesApi.get).mockResolvedValue({ ...sample('device-a'), ws_online: true, direct_tts_supported: true })
+  it('shows session presence and labels admitted direct speech as awaiting playback', async () => {
+    vi.mocked(devicesApi.get).mockResolvedValue({
+      ...sample('device-a'),
+      presence: { state: 'in_session', last_seen_at: null },
+      direct_tts_supported: true,
+    })
     vi.mocked(devicesApi.speak).mockResolvedValue({ request_id: 'test', status: 'accepted' })
     const wrapper = shallowMount(DeviceDetailPage, { global: { stubs: { RouterLink: true } } })
     await flushPromises()
-    expect(wrapper.text()).toContain('WS online')
+    expect(wrapper.text()).toContain('In session')
     await wrapper.get('#direct-speech-text').setValue('hello from admin')
     await wrapper.get('form[data-direct-speech]').trigger('submit')
     await flushPromises()
@@ -130,7 +134,7 @@ describe('DeviceDetailPage', () => {
       global: { stubs: { RouterLink: true } },
     })
     await flushPromises()
-    expect(wrapper.text()).toContain('Live presence is not available')
+    expect(wrapper.get('[data-device-presence]').text()).toContain('Unknown')
     await wrapper.get('[data-device-admission-switch]').trigger('click')
     await flushPromises()
     expect(devicesApi.update).toHaveBeenCalledWith('device-a', { enabled: false }, 5)
@@ -139,18 +143,30 @@ describe('DeviceDetailPage', () => {
   })
 
   it.each([
-    { ws_online: true, state: 'online', label: 'WS online' },
-    { ws_online: false, state: 'offline', label: 'WS offline' },
-    { ws_online: undefined, state: 'unknown', label: 'Live presence is not available' },
-  ])('shows $state presence independently of enabled admission', async ({ ws_online, state, label }) => {
-    vi.mocked(devicesApi.get).mockResolvedValue({ ...sample('device-a'), ws_online })
+    { presenceState: 'in_session', supported: true, enabled: true, label: 'In session' },
+    { presenceState: 'in_session', supported: false, enabled: false, label: 'In session' },
+    { presenceState: 'reachable', supported: true, enabled: false, label: 'Ready' },
+    { presenceState: 'offline', supported: true, enabled: false, label: 'Disconnected' },
+    { presenceState: 'unknown', supported: true, enabled: false, label: 'Unknown' },
+    { presenceState: 'new_state', supported: true, enabled: false, label: 'Unknown' },
+    { presenceState: undefined, supported: true, enabled: false, label: 'Unknown' },
+  ])('shows $presenceState presence independently of enabled admission and direct speech', async ({ presenceState, supported, enabled, label }) => {
+    vi.mocked(devicesApi.get).mockResolvedValue({
+      ...sample('device-a'),
+      presence: presenceState === undefined ? undefined : { state: presenceState, last_seen_at: null },
+      direct_tts_supported: supported,
+    })
     const wrapper = shallowMount(DeviceDetailPage, { global: { stubs: { RouterLink: true } } })
     try {
       await flushPromises()
       const presence = wrapper.get('[data-device-presence]')
-      expect(presence.attributes('data-presence')).toBe(state)
+      expect(presence.attributes('data-presence')).toBe(presenceState === 'in_session' || presenceState === 'reachable' || presenceState === 'offline' ? presenceState : 'unknown')
       expect(presence.text()).toContain(label)
       expect(wrapper.get('.device-admission-label').text()).toBe('Connection permitted')
+      expect(wrapper.get('[data-device-last-seen]').text()).toBe('Unknown')
+      await wrapper.get('#direct-speech-text').setValue('hello')
+      await flushPromises()
+      expect(wrapper.get('[data-direct-speech-submit]').attributes('disabled')).toBe(enabled ? 'false' : 'true')
     } finally { wrapper.unmount() }
   })
 

@@ -1,8 +1,9 @@
 /* Device Detail body. The hero is DetailHero. */
 .device-workspace { --device-accent: var(--studio-cyan); display: grid; gap: 20px; min-width: 0; }
-.device-presence-dot { width: 9px; height: 9px; flex-shrink: 0; border-radius: 50%; background: rgb(255 255 255 / 0.5); }
-[data-presence="online"] .device-presence-dot { background: #6ee7b7; box-shadow: 0 0 0 4px rgb(110 231 183 / 0.25); }
-[data-presence="offline"] .device-presence-dot { background: #fcd34d; }
+.device-presence-dot { width: 9px; height: 9px; flex-shrink: 0; border-radius: 50%; background: var(--muted-foreground); }
+[data-presence="in_session"] .device-presence-dot { background: var(--success); box-shadow: 0 0 0 4px color-mix(in oklab, var(--success) 22%, transparent); }
+[data-presence="reachable"] .device-presence-dot { background: var(--studio-cyan); box-shadow: 0 0 0 4px color-mix(in oklab, var(--studio-cyan) 20%, transparent); }
+[data-presence="offline"] .device-presence-dot { background: var(--warning); }
 .device-control-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(300px, 0.85fr); align-items: start; gap: 20px; }
 .device-control-primary, .device-control-side { display: grid; min-width: 0; gap: 20px; }
 .device-workspace .device-section { min-width: 0; padding: 22px; border-radius: 20px; }

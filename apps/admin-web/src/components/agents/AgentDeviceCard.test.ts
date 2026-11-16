@@ -11,8 +11,9 @@ const device: Device = {
   name: 'Voice node',
   deviceId: '67:28:43:1D:95:90',
   description: 'ESP32 voice device',
-  status: 'online',
-  lastSeen: '',
+  admission: 'enabled',
+  presence: { state: 'reachable', last_seen_at: null },
+  lastSeen: null,
 }
 
 const template: AgentTemplate = {
@@ -42,6 +43,8 @@ describe('AgentDeviceCard', () => {
   it('displays admission instead of mislabeling enabled as live online status', () => {
     const wrapper = render()
     expect(wrapper.get('[data-device-admission]').text()).toBe('Connection permitted')
+    expect(wrapper.get('[data-device-presence]').text()).toContain('Ready')
+    expect(wrapper.get('[data-device-last-seen]').text()).toBe('Last seen: Unknown')
     expect(wrapper.text()).not.toContain('Online')
     expect(wrapper.text()).toContain('Default Voice')
     expect(wrapper.text()).toContain('Default')
@@ -49,7 +52,7 @@ describe('AgentDeviceCard', () => {
   })
 
   it('labels disabled admission and template overrides correctly', () => {
-    const wrapper = render({ ...device, status: 'offline', templateId: 'test' })
+    const wrapper = render({ ...device, admission: 'blocked', templateId: 'test' })
     expect(wrapper.get('[data-device-admission]').text()).toBe('Connection disabled')
     expect(wrapper.text()).toContain('Override')
   })

@@ -213,7 +213,7 @@ async function saveDevice(payload: {
   name: string
   deviceId: string
   description: string
-  status: Device['status']
+  admission: Device['admission']
   templateId?: string
 }) {
   if (!agent.value || !editingDevice.value) return

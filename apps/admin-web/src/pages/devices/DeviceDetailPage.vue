@@ -12,6 +12,7 @@ import DetailHero from '@/components/admin/DetailHero.vue'
 import BaseModal from '@/components/admin/BaseModal.vue'
 import VoiceDeviceIcon from '@/components/icons/VoiceDeviceIcon.vue'
 import { displayDeviceDate } from '@/components/devices/presentation'
+import { presentDevicePresence } from '@/components/devices/devicePresence'
 import { ActionMenu, MenuItem } from '@/components/ui/action-menu'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/composables/useI18n'
@@ -21,7 +22,7 @@ import { useAdminStore } from '@/stores/admin'
 const route = useRoute()
 const router = useRouter()
 const store = useAdminStore()
-const { t, formatDateTime } = useI18n()
+const { locale, t, formatDateTime } = useI18n()
 
 const deviceId = computed(() => typeof route.params.deviceId === 'string' ? route.params.deviceId : '')
 const device = ref<AdminDevice>()
@@ -46,11 +47,9 @@ const effectiveTemplate = computed(() => {
     ? store.getTemplate(device.value.template_key)
     : store.getDefaultTemplate(device.value.agent_key)
 })
-const presenceLabel = computed(() => device.value?.ws_online === undefined
-  ? t('deviceDetail.notAvailable')
-  : t(device.value.ws_online ? 'directSpeech.online' : 'directSpeech.offline'),
-)
-const presenceState = computed(() => device.value?.ws_online === undefined ? 'unknown' : device.value.ws_online ? 'online' : 'offline')
+const presence = computed(() => presentDevicePresence(device.value?.presence, locale.value))
+const presenceLabel = computed(() => presence.value.label)
+const presenceState = computed(() => presence.value.state)
 
 const linkedTemplates = computed(() => store.getTemplatesForAgent(form.value.agentKey))
 const memoryChoiceName = useId()
@@ -224,7 +223,8 @@ onBeforeUnmount(() => activeRequest?.abort())
           <span v-if="device.kind !== 'web_assistant'" class="hero-menu"><ActionMenu :label="t('common.actions')" panel-width="12rem" :disabled="saving"><MenuItem variant="danger" @select="deleteOpen = true"><Trash2 class="size-4" aria-hidden="true" />{{ t('agentDevices.delete') }}</MenuItem></ActionMenu></span>
         </template>
         <template #facts>
-          <div class="hero-fact"><span>{{ t('deviceDetail.connection') }}</span><strong :data-presence="presenceState" data-device-presence><i class="device-presence-dot" aria-hidden="true" />{{ presenceLabel }}</strong></div>
+          <div class="hero-fact"><span>{{ t('deviceDetail.connection') }}</span><strong :data-presence="presenceState" :data-tone="presence.tone" data-device-presence><i class="device-presence-dot" aria-hidden="true" />{{ presenceLabel }}</strong></div>
+          <div class="hero-fact"><span>{{ t('deviceDetail.lastSeen') }}</span><strong data-device-last-seen>{{ presence.lastSeen }}</strong></div>
           <div class="hero-fact"><span>{{ t('devices.admission') }}</span><strong class="device-admission-label" :data-enabled="device.enabled !== 0"><ShieldCheck v-if="device.enabled !== 0" :size="16" aria-hidden="true" /><ShieldOff v-else :size="16" aria-hidden="true" />{{ device.enabled !== 0 ? t('deviceCard.allowed') : t('deviceCard.blocked') }}</strong></div>
           <div class="hero-fact"><span>{{ t('memoryV3.mode') }}</span><strong><BookOpen :size="16" aria-hidden="true" />{{ t(`memoryV3.mode.${device.memory_mode}`) }}</strong></div>
         </template>
@@ -234,11 +234,11 @@ onBeforeUnmount(() => activeRequest?.abort())
         <div class="device-section-eyebrow"><span>{{ t('directoryUi.voiceStation') }}</span><Volume2 :size="18" aria-hidden="true" /></div>
         <h2 class="font-semibold">{{ t('directSpeech.title') }}</h2>
         <p class="mt-2 text-sm">{{ presenceLabel }}</p>
-        <p v-if="device.ws_online && !device.direct_tts_supported" class="mt-2 text-sm text-muted-foreground">{{ t('directSpeech.unsupported') }}</p>
+        <p v-if="presenceState === 'in_session' && !device.direct_tts_supported" class="mt-2 text-sm text-muted-foreground">{{ t('directSpeech.unsupported') }}</p>
         <form data-direct-speech class="mt-4 space-y-3" @submit.prevent="speak">
           <label for="direct-speech-text" class="block text-sm">{{ t('directSpeech.text') }}</label>
           <textarea id="direct-speech-text" v-model="speechText" maxlength="1024" rows="3" class="w-full rounded-lg border bg-background p-3" :disabled="speaking" required />
-          <Button type="submit" :disabled="speaking || !device.ws_online || !device.direct_tts_supported || !speechText.trim()">
+          <Button type="submit" data-direct-speech-submit :disabled="speaking || presenceState !== 'in_session' || !device.direct_tts_supported || !speechText.trim()">
             {{ speaking ? t('common.loading') : t('directSpeech.send') }}
           </Button>
           <p v-if="speechStatus" role="status" class="text-sm">{{ speechStatus }}</p>

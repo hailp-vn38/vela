@@ -136,7 +136,7 @@ const waveBars = Array.from({ length: 48 }, (_, index) => {
 
 /* ---------- Stat cards ---------- */
 
-const enabledDevices = computed(() => admin.devices.filter((device) => device.status === 'online').length)
+const enabledDevices = computed(() => admin.devices.filter((device) => device.admission === 'enabled').length)
 const providerBreakdown = computed(() => {
   const counts = { ready: 0, disabled: 0, error: 0 }
   for (const provider of admin.providers) counts[provider.status] += 1
@@ -348,7 +348,7 @@ const roster = computed(() =>
       hue: [...agent.id].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) % 360, 7),
       template: admin.getDefaultTemplate(agent.id)?.name ?? null,
       devices: devices.length,
-      enabled: devices.filter((device) => device.status === 'online').length,
+      enabled: devices.filter((device) => device.admission === 'enabled').length,
     }
   }),
 )

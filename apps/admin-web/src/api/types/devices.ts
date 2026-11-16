@@ -14,6 +14,7 @@ export interface AdminDevice {
   memory_mode: MemoryMode
   ws_online?: boolean
   direct_tts_supported?: boolean
+  presence?: { state: string; last_seen_at: number | null }
   enabled: number
   revision: number
   created_at?: number

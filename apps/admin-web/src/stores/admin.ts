@@ -64,7 +64,7 @@ export interface DeviceInput {
   name: string
   deviceId: string
   description: string
-  status: Device['status']
+  admission: Device['admission']
   templateId?: string
 }
 
@@ -167,9 +167,10 @@ function toDevice(device: AdminDevice): Device {
     deviceId: device.device_id,
     kind: device.kind,
     description: device.description ?? '',
-    status: device.enabled ? 'online' : 'offline',
+    admission: device.enabled ? 'enabled' : 'blocked',
+    presence: device.presence,
     templateId: device.template_key ?? undefined,
-    lastSeen: '',
+    lastSeen: device.presence?.last_seen_at ?? null,
   }
 }
 
@@ -859,8 +860,8 @@ export const useAdminStore = defineStore('admin', () => {
         name: input.name,
         description: input.description,
       })
-      // The create endpoint always enables the device, so an offline draft needs a follow-up.
-      const device = input.status === 'offline'
+      // The create endpoint always enables the device, so a blocked draft needs a follow-up.
+      const device = input.admission === 'blocked'
         ? await devicesApi.update(created.device_id, { enabled: false }, created.revision)
         : created
       upsertDevice(device)
@@ -869,7 +870,10 @@ export const useAdminStore = defineStore('admin', () => {
     })
   }
 
-  async function updateDevice(deviceId: string, patch: Partial<Omit<Device, 'id' | 'agentId'>>) {
+  async function updateDevice(
+    deviceId: string,
+    patch: Partial<Omit<Device, 'id' | 'agentId' | 'presence' | 'lastSeen'>>,
+  ) {
     return run(async () => {
       const current = getDeviceById(deviceId)
       const revision = revisions.value.devices[deviceId]
@@ -880,7 +884,7 @@ export const useAdminStore = defineStore('admin', () => {
         {
           name: patch.name ?? current.name,
           description: patch.description ?? current.description,
-          enabled: patch.status === undefined ? undefined : patch.status === 'online',
+          enabled: patch.admission === undefined ? undefined : patch.admission === 'enabled',
           template_key:
             patch.templateId === undefined
               ? undefined

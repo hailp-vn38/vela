@@ -10,9 +10,10 @@ export function asDevice(device: AdminDevice): Device {
     deviceId: device.device_id,
     kind: device.kind,
     description: device.description ?? '',
-    status: device.enabled !== 0 ? 'online' : 'offline',
+    admission: device.enabled !== 0 ? 'enabled' : 'blocked',
+    presence: device.presence,
     templateId: device.template_key ?? undefined,
-    lastSeen: '',
+    lastSeen: device.presence?.last_seen_at ?? null,
   }
 }
 

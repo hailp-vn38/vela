@@ -16,6 +16,7 @@ vi.mock('@/api/providers', () => ({ providersApi }))
 vi.mock('@/api/devices', () => ({ devicesApi }))
 
 import { ApiError } from '@/api/errors'
+import type { AdminDevice } from '@/api/types/devices'
 import { useAuthStore } from '@/stores/auth'
 import { useAdminStore } from './admin'
 
@@ -174,6 +175,33 @@ describe('admin store', () => {
 
     expect(auth.adminWebToken).toBeNull()
     expect(store.error).toBe('Admin token không hợp lệ hoặc đã hết hạn. (request_id: req-401)')
+  })
+
+  it('maps Device Presence timestamps and admission from the Admin API', async () => {
+    const apiDevice: AdminDevice = {
+      id: 7,
+      device_id: 'device-7',
+      agent_key: 'agent',
+      template_key: null,
+      name: 'Kitchen',
+      description: null,
+      metadata_json: null,
+      memory_mode: 'off',
+      enabled: 0,
+      revision: 3,
+      presence: { state: 'offline', last_seen_at: 1_760_000_050_123 },
+    }
+    devicesApi.list.mockResolvedValue({ items: [apiDevice] })
+
+    const store = useAdminStore()
+    await store.loadAll()
+
+    expect(store.devices).toContainEqual(expect.objectContaining({
+      id: '7',
+      admission: 'blocked',
+      presence: apiDevice.presence,
+      lastSeen: 1_760_000_050_123,
+    }))
   })
 })
 
