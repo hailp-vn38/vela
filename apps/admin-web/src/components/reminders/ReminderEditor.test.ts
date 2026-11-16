@@ -2,7 +2,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ApiError } from '@/api/errors'
 import type { Reminder } from '@/api/reminders'
-import AgentReminderEditor from './AgentReminderEditor.vue'
+import ReminderEditor from './ReminderEditor.vue'
 
 const api = vi.hoisted(() => ({ listAgent: vi.fn(), create: vi.fn(), update: vi.fn() }))
 vi.mock('@/api/reminders', () => ({ remindersApi: api }))
@@ -10,7 +10,7 @@ const devices = [{ device_id: 'kitchen', name: 'Kitchen', enabled: true }, { dev
 const reminder: Reminder = { id: 'r1', device_id: 'kitchen', message: 'Take a break', due_at_ms: Date.parse('2030-01-02T08:00:37.123Z'), timezone: 'Asia/Ho_Chi_Minh', row_revision: 7, schedule_revision: 9, sync_status: 'acked', status: 'pending' }
 const wrappers: VueWrapper[] = []
 function mountEditor(item?: Reminder, initialDevice = '') {
-  const wrapper = mount(AgentReminderEditor, { props: { modelValue: true, agentId: 'agent', initialDevice, knownDevices: devices, reminder: item }, global: { stubs: { teleport: true } } })
+  const wrapper = mount(ReminderEditor, { props: { modelValue: true, agentId: 'agent', initialDevice, knownDevices: devices, reminder: item }, global: { stubs: { teleport: true } } })
   wrappers.push(wrapper)
   return wrapper
 }

@@ -430,7 +430,7 @@ onBeforeUnmount(() => activeRequest?.abort())
 
     <ConfirmDialog v-model="deleteOpen" :title="t('agentDevices.deleteTitle', { name: device?.name || device?.device_id || '' })"
       :description="`${t('agentDevices.deleteDescription')} ${t('memoryV3.deleteWarning')}`" :confirm-label="t('agentDevices.delete')" tone="danger" @confirm="deleteDevice" />
-    <DeviceReminders class="device-workspace-reminders" v-if="device?.kind === 'physical'" :device-id="device.device_id" />
+    <DeviceReminders class="device-workspace-reminders" v-if="device" :key="device.device_id" :device-id="device.device_id" :device-name="device.name || device.device_id" :device-enabled="device.enabled === 1" :device-kind="device.kind" />
   </section>
 </template>
 

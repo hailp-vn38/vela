@@ -1,0 +1,21 @@
+.device-reminders { --rb-accent: var(--device-accent, var(--primary)); display: grid; min-width: 0; gap: 18px; padding: 22px; border: 1px solid var(--border); border-radius: 20px; background: var(--card); }
+.dr-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.dr-heading { display: flex; align-items: center; gap: 10px; }
+.dr-heading h2 { font-size: 16px; font-weight: 600; letter-spacing: -.02em; }
+.dr-heading p { margin-top: 4px; color: var(--muted-foreground); font-size: 12px; line-height: 1.6; }
+.dr-icon { display: grid; place-items: center; width: 36px; height: 36px; flex-shrink: 0; border-radius: 11px; background: color-mix(in oklab, var(--rb-accent) 8%, transparent); color: var(--rb-accent); }
+.dr-target { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; padding: 11px 13px; border: 1px solid var(--border); border-radius: 10px; background: var(--background); color: var(--muted-foreground); font-size: 11px; }
+.dr-target svg { flex-shrink: 0; color: var(--rb-accent); }
+.dr-target strong { color: var(--foreground); font-weight: 550; overflow-wrap: anywhere; }
+.dr-disabled { margin-left: auto; padding: 2px 6px; border-radius: 5px; background: var(--muted); }
+.dr-statuses { display: flex; flex-wrap: wrap; gap: 6px; }
+.dr-statuses button { justify-content: center; gap: 6px; padding: 8px 12px; border-radius: 8px; font-size: 11px; }
+.dr-statuses button strong { margin-left: 2px; font-size: 12px; }
+.dr-statuses button:last-child { padding: 8px 12px; }
+.dr-statuses button:last-child strong { margin-left: 2px; font-size: 12px; }
+.dr-warning, .dr-error { padding: 12px 14px; border: 1px solid color-mix(in oklab, var(--danger) 30%, var(--border)); border-radius: 10px; color: var(--danger); background: color-mix(in oklab, var(--danger) 5%, var(--background)); font-size: 12px; line-height: 1.65; }
+.dr-empty { display: flex; align-items: center; flex-direction: column; text-align: center; border: 1px dashed var(--border); border-radius: 12px; }
+.dr-empty h3 { font-size: 13px; font-weight: 550; }
+.dr-empty p { color: var(--muted-foreground); font-size: 12px; line-height: 1.65; }
+.dr-sync-help { padding-top: 12px; border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: 11px; line-height: 1.7; }
+@media (max-width: 640px) { .device-reminders { padding: 18px; gap: 16px; } .dr-header > .rb-actions { margin-left: auto; } .dr-statuses button { flex: 1 0 auto; padding: 8px 10px; } }

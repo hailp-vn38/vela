@@ -12,7 +12,7 @@ function fixture(overrides: Partial<AgentReminderPage> = {}): AgentReminderPage 
   return { items: [reminder], total: 1, page: 1, page_size: 50, has_more: false, kpi: { pending: 3, completed: 2, cancelled: 1, expired: 0 }, devices: [{ device_id: 'physical', name: 'Kitchen', enabled: true }], device_page: 1, device_has_more: false, ...overrides }
 }
 function mountPanel(agentId = 'agent') {
-  return mount(AgentReminders, { props: { agentId }, global: { stubs: { RouterLink: { template: '<a><slot /></a>' }, AgentReminderEditor: true, teleport: true } } })
+  return mount(AgentReminders, { props: { agentId }, global: { stubs: { RouterLink: { template: '<a><slot /></a>' }, ReminderEditor: true, teleport: true } } })
 }
 beforeEach(() => { vi.resetAllMocks(); api.listAgent.mockResolvedValue(fixture()) })
 
@@ -24,7 +24,7 @@ it('puts edit and delete on each pending reminder with its device name and real 
   expect(wrapper.get('[data-reminder="r1"]').text()).toContain('Kitchen')
   expect(wrapper.text()).not.toContain('Online')
   await wrapper.get('[data-action="edit"]').trigger('click')
-  expect(wrapper.getComponent({ name: 'AgentReminderEditor' }).props('reminder')).toEqual(reminder)
+  expect(wrapper.getComponent({ name: 'ReminderEditor' }).props('reminder')).toEqual(reminder)
   expect(wrapper.find('device-reminders-stub').exists()).toBe(false)
 })
 
@@ -103,7 +103,7 @@ it('keeps Assistant reminders visible and selectable with the same direct action
   await flushPromises()
   expect(api.listAgent.mock.calls.at(-1)?.[1].device_id).toBe('studio')
   await wrapper.get('[data-action="edit"]').trigger('click')
-  expect(wrapper.getComponent({ name: 'AgentReminderEditor' }).props('reminder').device_id).toBe('studio')
+  expect(wrapper.getComponent({ name: 'ReminderEditor' }).props('reminder').device_id).toBe('studio')
 })
 
 it('applies an inclusive local date range without asking for RFC3339 input', async () => {

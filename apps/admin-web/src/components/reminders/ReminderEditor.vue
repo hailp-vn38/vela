@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue'
 import { Clock, CalendarClock, Speaker } from '@lucide/vue'
 import { remindersApi, type AgentReminderPage, type Reminder, type ReminderInput } from '@/api/reminders'
 import { formatApiError, isApiError } from '@/api/errors'
@@ -8,7 +8,14 @@ import { Button } from '@/components/ui/button'
 import { useI18n } from '@/composables/useI18n'
 
 type Device = AgentReminderPage['devices'][number]
-const props = defineProps<{ agentId: string; reminder?: Reminder; initialDevice: string; knownDevices: Device[] }>()
+const props = withDefaults(defineProps<{
+  agentId?: string
+  reminder?: Reminder
+  initialDevice?: string
+  knownDevices?: Device[]
+  fixedDevice?: Device
+}>(), { initialDevice: '', knownDevices: () => [] })
+const formId = useId()
 const open = defineModel<boolean>({ required: true })
 const emit = defineEmits<{ saved: [deviceId: string]; conflict: [] }>()
 const { t } = useI18n()
@@ -25,8 +32,8 @@ const mode = ref(props.reminder ? 'absolute' : 'relative')
 const duration = ref(15)
 const unit = ref(60)
 const at = ref(initialTime)
-const target = ref(props.reminder?.device_id ?? props.initialDevice)
-const devices = ref<Device[]>([...props.knownDevices])
+const target = ref(props.fixedDevice?.device_id ?? props.reminder?.device_id ?? props.initialDevice)
+const devices = ref<Device[]>(props.fixedDevice ? [props.fixedDevice] : [...props.knownDevices])
 const devicePage = ref(1)
 const deviceHasMore = ref(false)
 const loading = ref(false)
@@ -47,6 +54,7 @@ function validTime() {
 }
 const valid = computed(() => validMessage.value && validTime() && !!target.value && (!!props.reminder || selected.value?.enabled === true))
 async function loadDevices(nextPage = devicePage.value) {
+  if (!props.agentId || props.fixedDevice) return
   active?.abort()
   const controller = new AbortController()
   active = controller
@@ -107,7 +115,7 @@ async function save() {
 onMounted(() => {
   restoreFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
   messageInput.value?.focus()
-  if (!props.reminder) void loadDevices()
+  if (!props.reminder && !props.fixedDevice) void loadDevices()
 })
 onBeforeUnmount(() => {
   alive = false
@@ -118,9 +126,9 @@ onBeforeUnmount(() => {
 
 <template>
   <BaseModal v-model="open" :title="t(reminder ? 'reminders.editTitle' : 'reminders.create')" :description="t('reminders.editorHelp')" width-class="max-w-lg" :close-disabled="saving">
-    <form id="agent-reminder-form" class="space-y-5" @submit.prevent="save">
+    <form :id="formId" class="space-y-5" @submit.prevent="save">
       <fieldset class="space-y-5" :disabled="saving || conflicted">
-        <label v-if="!reminder" class="block space-y-2 text-sm font-medium">
+        <label v-if="!reminder && !fixedDevice" class="block space-y-2 text-sm font-medium">
           <span class="flex items-center gap-2"><Speaker :size="15" aria-hidden="true" />{{ t('reminders.playOn') }}</span>
           <select v-model="target" data-field="device" class="admin-input w-full" required :disabled="loading">
             <option value="">{{ t('reminders.chooseDevice') }}</option>
@@ -129,20 +137,20 @@ onBeforeUnmount(() => {
         </label>
         <div v-else class="flex items-center gap-2 rounded-lg border bg-muted/30 p-3 text-sm"><Speaker :size="16" aria-hidden="true" /><span class="text-muted-foreground">{{ t('reminders.playOn') }}</span><strong class="min-w-0 break-words">{{ label }}</strong></div>
         <p v-if="loading" role="status" class="text-xs text-muted-foreground">{{ t('common.loading') }}</p>
-        <p v-if="!reminder && !loading && !devices.some(item => item.enabled) && !deviceHasMore && !pickerError" class="text-sm text-muted-foreground">{{ t('reminders.noDevices') }}</p>
-        <div v-if="!reminder && deviceHasMore" class="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+        <p v-if="!reminder && !fixedDevice && !loading && !devices.some(item => item.enabled) && !deviceHasMore && !pickerError" class="text-sm text-muted-foreground">{{ t('reminders.noDevices') }}</p>
+        <div v-if="!reminder && !fixedDevice && deviceHasMore" class="flex items-center justify-between gap-2 text-xs text-muted-foreground">
           <span>{{ t('reminders.moreDevicesHelp') }}</span><Button data-action="more-devices" size="sm" variant="outline" :disabled="loading" @click="loadDevices(devicePage + 1)">{{ t('reminders.loadMoreDevices') }}</Button>
         </div>
         <label class="block space-y-2 text-sm font-medium"><span>{{ t('reminders.message') }}</span><textarea ref="messageInput" v-model="message" data-field="message" class="admin-input w-full resize-y" rows="3" required maxlength="1024" :placeholder="t('reminders.messagePlaceholder')" /></label>
         <p v-if="message.trim() && !validMessage" class="text-xs text-danger">{{ t('reminders.messageError') }}</p>
         <div class="space-y-3">
           <div class="grid grid-cols-2 gap-1 rounded-lg border bg-muted/40 p-1" role="group" :aria-label="t('reminders.timeMode')">
-            <Button data-mode="relative" size="sm" :variant="mode === 'relative' ? 'outline' : 'ghost'" :aria-pressed="mode === 'relative'" @click="mode = 'relative'"><Clock :size="14" />{{ t('reminders.afterLabel') }}</Button>
-            <Button data-mode="absolute" size="sm" :variant="mode === 'absolute' ? 'outline' : 'ghost'" :aria-pressed="mode === 'absolute'" @click="mode = 'absolute'"><CalendarClock :size="14" />{{ t('reminders.atLabel') }}</Button>
+            <Button data-mode="relative" class="reminder-choice" size="sm" :variant="mode === 'relative' ? 'outline' : 'ghost'" :aria-pressed="mode === 'relative'" @click="mode = 'relative'"><Clock :size="14" />{{ t('reminders.afterLabel') }}</Button>
+            <Button data-mode="absolute" class="reminder-choice" size="sm" :variant="mode === 'absolute' ? 'outline' : 'ghost'" :aria-pressed="mode === 'absolute'" @click="mode = 'absolute'"><CalendarClock :size="14" />{{ t('reminders.atLabel') }}</Button>
           </div>
           <template v-if="mode === 'relative'">
             <div class="grid grid-cols-4 gap-2">
-              <Button v-for="minutes in [5, 15, 30, 60]" :key="minutes" :data-minutes="minutes" size="sm" :variant="duration * unit === minutes * 60 ? 'secondary' : 'outline'" :aria-pressed="duration * unit === minutes * 60" @click="quick(minutes)">{{ t('reminders.minutePreset', { count: minutes }) }}</Button>
+              <Button v-for="minutes in [5, 15, 30, 60]" :key="minutes" :data-minutes="minutes" class="reminder-choice" size="sm" :variant="duration * unit === minutes * 60 ? 'secondary' : 'outline'" :aria-pressed="duration * unit === minutes * 60" @click="quick(minutes)">{{ t('reminders.minutePreset', { count: minutes }) }}</Button>
             </div>
             <div class="grid grid-cols-2 gap-3">
               <label class="space-y-2 text-sm"><span>{{ t('reminders.remindAfter') }}</span><input v-model.number="duration" data-field="duration" class="admin-input w-full" type="number" min="1" step="1" required /></label>
@@ -161,8 +169,16 @@ onBeforeUnmount(() => {
     <template #footer>
       <div class="flex justify-end gap-2">
         <Button variant="outline" :disabled="saving" @click="open = false">{{ t(conflicted ? 'common.close' : 'common.cancel') }}</Button>
-        <Button data-action="save" type="submit" form="agent-reminder-form" :disabled="saving || conflicted || !valid || loading">{{ t(saving ? 'reminders.saving' : 'common.save') }}</Button>
+        <Button data-action="save" type="submit" :form="formId" :disabled="saving || conflicted || !valid || loading">{{ t(saving ? 'reminders.saving' : 'common.save') }}</Button>
       </div>
     </template>
   </BaseModal>
 </template>
+
+<style scoped>
+.reminder-choice[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+</style>

@@ -18,5 +18,5 @@
 .device-access-section { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .device-workspace :deep(.device-workspace-reminders) { padding: 22px; border-radius: 20px; }
 @media (max-width: 1000px) { .device-control-grid { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 640px) { .device-workspace .device-section { padding: 18px; } }
+@media (max-width: 640px) { .device-workspace .device-section { padding: 18px; } .device-workspace :deep(.device-workspace-reminders) { padding: 18px; } }
 @media (prefers-reduced-motion: reduce) { .device-workspace * { transition: none !important; } }

@@ -68,6 +68,16 @@ describe('DeviceDetailPage', () => {
     vi.mocked(devicesApi.update).mockImplementation(async (id) => sample(id))
   })
 
+  it.each(['physical', 'web_assistant'] as const)('binds the reminder panel to the %s device name and admission', async (kind) => {
+    vi.mocked(devicesApi.get).mockResolvedValue({ ...sample('device-a'), name: kind === 'web_assistant' ? 'Assistant' : 'Kitchen', kind, enabled: 0 })
+    const wrapper = shallowMount(DeviceDetailPage, { global: { stubs: { RouterLink: true } } })
+    await flushPromises()
+    expect(wrapper.getComponent({ name: 'DeviceReminders' }).props()).toMatchObject({
+      deviceId: 'device-a', deviceName: kind === 'web_assistant' ? 'Assistant' : 'Kitchen', deviceEnabled: false, deviceKind: kind,
+    })
+    wrapper.unmount()
+  })
+
   it('loads a deep link, re-fetches when navigating between hardware IDs', async () => {
     const wrapper = shallowMount(DeviceDetailPage, {
       global: { stubs: { RouterLink: true } },

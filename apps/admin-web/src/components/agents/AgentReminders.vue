@@ -3,7 +3,8 @@ import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import { Bell, CalendarClock, CheckCircle2, Clock, Hourglass, XCircle, Plus, Pencil, Trash2, RefreshCw, SlidersHorizontal, Speaker, Bot } from '@lucide/vue'
 import { remindersApi, type AgentReminderPage, type Reminder } from '@/api/reminders'
 import { formatApiError, isApiError } from '@/api/errors'
-import AgentReminderEditor from './AgentReminderEditor.vue'
+import ReminderEditor from '@/components/reminders/ReminderEditor.vue'
+import { useReminderAgenda } from '@/components/reminders/useReminderAgenda'
 import ConfirmDialog from '@/components/admin/ConfirmDialog.vue'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/composables/useI18n'
@@ -11,7 +12,7 @@ import { syncLabelKey } from '@/components/devices/syncStatus'
 
 type Device = AgentReminderPage['devices'][number]
 const props = defineProps<{ agentId: string }>()
-const { t, locale, formatDateTime } = useI18n()
+const { t, formatDateTime } = useI18n()
 const data = ref<AgentReminderPage>()
 const devices = ref<Device[]>([])
 const error = ref('')
@@ -38,28 +39,7 @@ const reminderStates = [
 const totalCount = computed(() => data.value ? Object.values(data.value.kpi).reduce((a, b) => a + b, 0) : 0)
 const isAssistant = (id: string) => devices.value.some(item => item.device_id === id && item.kind === 'web_assistant')
 const deviceName = (id: string) => devices.value.find(item => item.device_id === id)?.name || id
-const localDay = (date: Date) => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`
-const groups = computed(() => {
-  const result: { key: string; label: string; items: Reminder[] }[] = []
-  const today = new Date()
-  const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)
-  for (const item of data.value?.items ?? []) {
-    const date = new Date(item.due_at_ms)
-    const key = localDay(date)
-    let group = result.find(entry => entry.key === key)
-    if (!group) {
-      const label = key === localDay(today) ? t('reminders.today') : key === localDay(tomorrow) ? t('reminders.tomorrow')
-        : date.toLocaleDateString(locale.value === 'vi' ? 'vi-VN' : 'en-US', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
-      group = { key, label, items: [] }
-      result.push(group)
-    }
-    group.items.push(item)
-  }
-  return result
-})
-function clock(ms: number) {
-  return new Date(ms).toLocaleTimeString(locale.value === 'vi' ? 'vi-VN' : 'en-GB', { hour: '2-digit', minute: '2-digit' })
-}
+const { groups, clock } = useReminderAgenda(() => data.value?.items ?? [])
 async function load() {
   active?.abort()
   const controller = new AbortController()
@@ -232,7 +212,7 @@ onBeforeUnmount(() => { scope++; active?.abort() })
       <span>{{ t('reminders.pageSummary', { page, total: data.total }) }}</span>
       <div class="rb-actions"><Button size="sm" variant="outline" :disabled="page === 1 || loading" @click="page--; load()">{{ t('reminders.previous') }}</Button><Button size="sm" variant="outline" :disabled="!data.has_more || loading" @click="page++; load()">{{ t('reminders.next') }}</Button></div>
     </footer>
-    <AgentReminderEditor v-if="editorOpen" :key="agentId" v-model="editorOpen" :agent-id="agentId" :reminder="editing" :initial-device="device" :known-devices="devices" @saved="saved" @conflict="load" />
+    <ReminderEditor v-if="editorOpen" :key="agentId" v-model="editorOpen" :agent-id="agentId" :reminder="editing" :initial-device="device" :known-devices="devices" @saved="saved" @conflict="load" />
     <ConfirmDialog v-model="deleteOpen" :title="t('reminders.deleteTitle')" :description="t('reminders.deleteHelp')" :confirm-label="t('reminders.delete')" tone="danger" @confirm="remove">
       <p class="break-words font-medium text-foreground">{{ removing?.message }}</p>
       <p v-if="removing">{{ deviceName(removing.device_id) }} · {{ formatDateTime(new Date(removing.due_at_ms)) }}</p>
@@ -240,4 +220,4 @@ onBeforeUnmount(() => { scope++; active?.abort() })
   </section>
 </template>
 
-<style scoped src="./agent-reminders.css"></style>
+<style scoped src="../reminders/reminder-board.css"></style>
