@@ -188,6 +188,85 @@ async fn memory_mode_import_overwrites_an_existing_device() {
     cleanup_db_file(&dst_path);
 }
 
+#[tokio::test]
+async fn device_presence_timestamps_survive_backup_import_and_legacy_omission() {
+    let (src, src_path) = open_temp_db("presence-src").await;
+    let (dst, dst_path) = open_temp_db("presence-dst").await;
+    seed_memory_modes(&src).await;
+    seed_memory_modes(&dst).await;
+    sqlx::query(
+        "UPDATE devices SET last_seen_at = 20000, last_beat_at = 15000 WHERE device_id = 'device-off'",
+    )
+    .execute(src.pool())
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE devices SET last_seen_at = 1000, last_beat_at = 500 WHERE device_id = 'device-off'",
+    )
+    .execute(dst.pool())
+    .await
+    .unwrap();
+
+    let current = export_full(&src, BackupFormat::Json).await;
+    inspect_merge(&dst, &current)
+        .await
+        .expect("inspect current backup");
+    import_merge(&dst, &current)
+        .await
+        .expect("import current backup");
+    let current_timestamps: (Option<i64>, Option<i64>) = sqlx::query_as(
+        "SELECT last_seen_at, last_beat_at FROM devices WHERE device_id = 'device-off'",
+    )
+    .fetch_one(dst.pool())
+    .await
+    .unwrap();
+    assert_eq!(current_timestamps, (Some(20_000), Some(15_000)));
+
+    sqlx::query("UPDATE devices SET last_beat_at = 9_000 WHERE device_id = 'device-off'")
+        .execute(dst.pool())
+        .await
+        .unwrap();
+    let legacy = legacy_json_without_last_beat(&current);
+    inspect_merge(&dst, &legacy)
+        .await
+        .expect("inspect legacy bundle");
+    import_merge(&dst, &legacy)
+        .await
+        .expect("import legacy bundle");
+    let legacy_timestamps: (Option<i64>, Option<i64>) = sqlx::query_as(
+        "SELECT last_seen_at, last_beat_at FROM devices WHERE device_id = 'device-off'",
+    )
+    .fetch_one(dst.pool())
+    .await
+    .unwrap();
+    assert_eq!(legacy_timestamps, (Some(20_000), Some(9_000)));
+
+    cleanup_db_file(&src_path);
+    cleanup_db_file(&dst_path);
+}
+
+fn legacy_json_without_last_beat(payload: &[u8]) -> Vec<u8> {
+    use sha2::{Digest, Sha256};
+
+    let mut bundle: bundle::DatabaseBackupBundle = serde_json::from_slice(payload).unwrap();
+    bundle.checksum_sha256 = None;
+    for device in &mut bundle.devices {
+        device.last_beat_at = None;
+    }
+    let canonical = serde_json::to_string(&bundle).unwrap();
+    let checksum: String = Sha256::digest(canonical.as_bytes())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    canonical
+        .replacen(
+            "\"scope\":\"full\",",
+            &format!("\"scope\":\"full\",\"checksum_sha256\":\"{checksum}\","),
+            1,
+        )
+        .into_bytes()
+}
+
 /// Rewrites a current export into what the exporter wrote before `memory_mode` existed: the
 /// field is absent and the checksum covers the bytes without it.
 fn legacy_json_without_memory_mode(payload: &[u8]) -> Vec<u8> {
@@ -235,7 +314,7 @@ async fn memory_mode_legacy_sqlite_snapshot_imports_as_off() {
     let (src, src_path) = open_temp_db("mm-src").await;
     let (dst, dst_path) = open_temp_db("mm-dst").await;
     seed_memory_modes(&src).await;
-    sqlx::query("ALTER TABLE devices DROP COLUMN memory_mode")
+    sqlx::raw_sql("ALTER TABLE devices DROP COLUMN memory_mode; ALTER TABLE devices DROP COLUMN last_beat_at;")
         .execute(src.pool())
         .await
         .unwrap();
@@ -245,6 +324,12 @@ async fn memory_mode_legacy_sqlite_snapshot_imports_as_off() {
     import_merge(&dst, &legacy).await.expect("import legacy");
 
     assert_eq!(device_mode(&dst, "device-read").await, MemoryMode::Off);
+    let last_beat: Option<i64> =
+        sqlx::query_scalar("SELECT last_beat_at FROM devices WHERE device_id = 'device-read'")
+            .fetch_one(dst.pool())
+            .await
+            .unwrap();
+    assert_eq!(last_beat, None);
 
     cleanup_db_file(&src_path);
     cleanup_db_file(&dst_path);

@@ -82,13 +82,16 @@ impl ActiveDeviceSessions {
         }
     }
 
-    pub fn unregister(&self, device: i64, session_id: &str) {
+    pub fn unregister(&self, device: i64, session_id: &str) -> bool {
         let mut entries = self.entries.lock().unwrap();
         if entries
             .get(&device)
             .is_some_and(|s| s.session_id == session_id)
         {
             entries.remove(&device);
+            true
+        } else {
+            false
         }
     }
 

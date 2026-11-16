@@ -239,15 +239,25 @@ pub(super) async fn fetch_devices(pool: &SqlitePool) -> Result<Vec<BackupDeviceR
     )
     .fetch_one(pool)
     .await?;
+    let has_last_beat_at: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('devices') WHERE name = 'last_beat_at')",
+    )
+    .fetch_one(pool)
+    .await?;
     let memory_mode = if has_memory_mode {
         "COALESCE(CAST(d.memory_mode AS TEXT), '')"
     } else {
         "'off'"
     };
+    let last_beat_at = if has_last_beat_at {
+        "d.last_beat_at"
+    } else {
+        "NULL"
+    };
     let sql = format!(
         "SELECT d.device_id, d.kind, a.key AS agent_key, t.key AS template_key,
                 d.name, d.description, d.enabled, d.metadata_json,
-                {memory_mode} AS memory_mode, d.last_seen_at,
+                {memory_mode} AS memory_mode, d.last_seen_at, {last_beat_at} AS last_beat_at,
                 d.created_at, d.updated_at
          FROM devices d
          JOIN agents a ON a.id = d.agent_id
@@ -268,6 +278,7 @@ pub(super) async fn fetch_devices(pool: &SqlitePool) -> Result<Vec<BackupDeviceR
             metadata_json: r.get("metadata_json"),
             memory_mode: r.get("memory_mode"),
             last_seen_at: r.get("last_seen_at"),
+            last_beat_at: r.get("last_beat_at"),
             created_at: r.get("created_at"),
             updated_at: r.get("updated_at"),
         })

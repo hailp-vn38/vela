@@ -80,6 +80,14 @@ _Avoid_: Notification, Reminder, `sync_required`, push notification
 Định danh dẫn xuất từ Device ID, an toàn để đặt trong tên topic và client ID của Device Push Channel.
 _Avoid_: Device ID, Client ID, serial number
 
+**Device Presence**:
+Trạng thái kết nối do server suy ra từ Voice Session và tín hiệu Presence Beat: `in_session`, `reachable`, `offline` hoặc `unknown`, kèm thời điểm server thấy Device gần nhất.
+_Avoid_: Device Admission, trạng thái suy từ `enabled`, online presence
+
+**Presence Beat**:
+Bản tin Device→server tối giản trên Device Push Channel báo Device còn kết nối; không mang nội dung riêng tư và không phải Wake Signal.
+_Avoid_: Last Will, Wake Signal, transport ping/pong
+
 ## Background Tasks, Reminders, and Wiki Auto-Flow
 
 **Background Task**:

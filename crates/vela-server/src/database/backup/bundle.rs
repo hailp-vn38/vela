@@ -185,6 +185,9 @@ pub(crate) struct BackupDeviceRow {
     )]
     pub memory_mode: String,
     pub last_seen_at: Option<i64>,
+    /// Omitted when absent so checksums from bundles created before Device Presence stay valid.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_beat_at: Option<i64>,
     pub created_at: i64,
     pub updated_at: i64,
 }

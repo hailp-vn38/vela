@@ -43,14 +43,17 @@ pub(crate) async fn handler(State(state): State<AppState>, request: Request) -> 
     };
     let now = unix_seconds();
     match database.device_registration(&identity.device_id).await {
-        Ok(DeviceRegistration::Registered) => ota_response(
-            &state,
-            &headers,
-            None,
-            OtaGrant::Registered {
-                device_id: &identity.device_id,
-            },
-        ),
+        Ok(DeviceRegistration::Registered) => {
+            record_device_ota_seen(&state, database, &identity.device_id).await;
+            ota_response(
+                &state,
+                &headers,
+                None,
+                OtaGrant::Registered {
+                    device_id: &identity.device_id,
+                },
+            )
+        }
         Ok(DeviceRegistration::Blocked) => ota_error(StatusCode::FORBIDDEN, "device_not_admitted"),
         Ok(DeviceRegistration::Unknown) => {
             if !state.config.database.devices.enrollment.enabled {
@@ -93,14 +96,17 @@ pub(crate) async fn handler(State(state): State<AppState>, request: Request) -> 
                         OtaGrant::Unregistered,
                     )
                 }
-                Ok(EnrollmentClaim::Registered) => ota_response(
-                    &state,
-                    &headers,
-                    None,
-                    OtaGrant::Registered {
-                        device_id: &identity.device_id,
-                    },
-                ),
+                Ok(EnrollmentClaim::Registered) => {
+                    record_device_ota_seen(&state, database, &identity.device_id).await;
+                    ota_response(
+                        &state,
+                        &headers,
+                        None,
+                        OtaGrant::Registered {
+                            device_id: &identity.device_id,
+                        },
+                    )
+                }
                 Ok(EnrollmentClaim::Blocked) => {
                     ota_error(StatusCode::FORBIDDEN, "device_not_admitted")
                 }
@@ -118,6 +124,29 @@ pub(crate) async fn handler(State(state): State<AppState>, request: Request) -> 
             }
         }
         Err(_) => ota_error(StatusCode::SERVICE_UNAVAILABLE, "database_unavailable"),
+    }
+}
+
+async fn record_device_ota_seen(state: &AppState, database: &crate::database::Database, id: &str) {
+    match database.device_row_id(id).await {
+        Ok(Some(device_row_id)) => {
+            state
+                .device_presence
+                .record(
+                    device_row_id,
+                    crate::services::device::presence::DevicePresenceSignal::DeviceOta,
+                )
+                .await;
+        }
+        Ok(None) => tracing::warn!(
+            event = "device_presence_ota_device_missing",
+            "registered Device row was missing while recording OTA"
+        ),
+        Err(error) => tracing::warn!(
+            event = "device_presence_ota_lookup_failed",
+            %error,
+            "could not resolve Device row while recording OTA"
+        ),
     }
 }
 

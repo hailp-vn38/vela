@@ -93,6 +93,7 @@ pub struct AppState {
     /// Monotonic process-local start marker used only by the safe Admin system summary.
     pub started_at: Instant,
     pub active_device_sessions: Arc<crate::services::active_device_sessions::ActiveDeviceSessions>,
+    pub device_presence: Arc<crate::services::device::presence::DevicePresence>,
     /// Router construction may be repeated in tests; only one reminder scanner belongs to state.
     pub reminder_scheduler_started: Arc<std::sync::atomic::AtomicBool>,
     pub llm_gateway_hub: Arc<crate::services::llm_gateway::LlmGatewayHub>,
@@ -893,6 +894,20 @@ impl AppState {
             Arc::clone(&secret_resolver),
         ));
         let admin_auth = Arc::new(super::admin::auth::AdminAuthState::from_config(&config));
+        let presence_store: Arc<dyn crate::services::device::presence::PresenceStore> =
+            match database.as_ref() {
+                Some(database) => Arc::new(
+                    crate::services::device::presence::SqlitePresenceStore::new(database.clone()),
+                ),
+                None => {
+                    Arc::new(crate::services::device::presence::InMemoryPresenceStore::default())
+                }
+            };
+        let device_presence = Arc::new(crate::services::device::presence::DevicePresence::new(
+            presence_store,
+            Arc::new(crate::services::device::presence::SystemPresenceClock),
+            Duration::from_secs(60),
+        ));
         let state = Self {
             wiki_engine: None,
             wiki_vault: Arc::new(std::sync::OnceLock::new()),
@@ -908,6 +923,7 @@ impl AppState {
             skill_write_lock: Arc::new(tokio::sync::Mutex::new(())),
             started_at: Instant::now(),
             active_device_sessions: Arc::new(Default::default()),
+            device_presence,
             reminder_scheduler_started: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             llm_gateway_hub,
             llm_gateway_refresh_started: Arc::new(std::sync::atomic::AtomicBool::new(false)),

@@ -554,7 +554,8 @@ _Avoid_: anonymous Voice Session, temporary Agent, provider fallback
 
 **Enrollment Claim**:
 An Admin transaction that creates an enabled Device, consumes exactly one Device Enrollment, and records minimal audit data; it neither loads providers/runtimes nor confirms that the device is online.
-_Avoid_: WebSocket admission, runtime warmup, online presence
+_Avoid_: WebSocket admission, runtime warmup
+Enrollment Claim does not establish connection state; use **Device Presence** for that observation.
 
 **External MCP Network Policy**:
 Policy governing External MCP HTTP/HTTPS URLs and an optional hostname allowlist; all hosts are accepted by default.
@@ -771,7 +772,7 @@ For Wiki Page, Source, Knowledge Revision, Memory Fact, Memory Summary, Memory V
 
 For Notification, Notification Inbox, Notification Channel, Notification Channel Policy, and Channel Delivery Attempt, use the definitions in [GLOSSARY.md](GLOSSARY.md#multi-channel-notifications).
 
-For Device Push Channel, Wake Signal, and Device Key, use the definitions in [GLOSSARY.md](GLOSSARY.md#reminders-and-direct-speech). See [ADR 0145](docs/adr/0145-device-push-channel-mqtt-wake-signal.md); server, infrastructure and firmware are implemented, hardware acceptance is pending.
+For Device Push Channel, Wake Signal, Device Key, Device Presence, and Presence Beat, use the definitions in [GLOSSARY.md](GLOSSARY.md#reminders-and-direct-speech). See [ADR 0145](docs/adr/0145-device-push-channel-mqtt-wake-signal.md), [ADR 0150](docs/adr/0150-device-presence-through-device-push-channel.md), and `.scratch/device-presence/`.
 
 ## System Observability & Structured Logs
 

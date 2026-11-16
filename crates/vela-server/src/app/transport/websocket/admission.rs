@@ -368,6 +368,7 @@ pub(super) async fn admit(
             .then(|| state.knowledge_mcp.get().cloned())
             .flatten(),
         active_device_sessions: state.active_device_sessions.clone(),
+        device_presence: Arc::clone(&state.device_presence),
         database: state.database.clone(),
     })))
 }

@@ -42,14 +42,14 @@ async fn registry_replacement_fences_old_cleanup_and_pending_admission() {
         CancellationToken::new(),
     );
     assert!(old_close.is_cancelled());
-    registry.unregister(1, "old");
+    assert!(!registry.unregister(1, "old"));
     assert_eq!(registry.current(1).unwrap().session_id, "new");
     reply.send(Ok(())).unwrap();
     assert_eq!(
         pending.await.unwrap(),
         Err(DirectSpeechError::InvalidSession)
     );
-    registry.unregister(1, "new");
+    assert!(registry.unregister(1, "new"));
     assert!(registry.current(1).is_none());
 }
 

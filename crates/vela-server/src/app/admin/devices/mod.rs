@@ -135,9 +135,17 @@ pub(super) async fn get_device(
     };
     match get_device_by(database, &device_id).await {
         Ok(v) => {
+            let presence = state.device_presence.get_many(&[v.id]).await;
+            let presence = presence
+                .get(&v.id)
+                .cloned()
+                .unwrap_or_else(unknown_presence);
             let session = state.active_device_sessions.current(v.id);
+            let ws_online =
+                presence.state == crate::services::device::presence::DevicePresenceState::InSession;
             let mut value = serde_json::to_value(v).expect("device is serializable");
-            value["ws_online"] = serde_json::json!(session.is_some());
+            value["presence"] = serde_json::to_value(presence).expect("presence is serializable");
+            value["ws_online"] = serde_json::json!(ws_online);
             value["direct_tts_supported"] =
                 serde_json::json!(session.is_some_and(|s| s.features.direct_tts));
             Json(value).into_response()
@@ -177,14 +185,38 @@ pub(super) async fn list_devices(
         .list_devices(query.enabled, query.sort.as_deref(), page, page_size)
         .await;
     match rows {
-        Ok(items) => Json(serde_json::json!({
-            "items": items,
-            "page": page,
-            "page_size": page_size,
-            "max_page_size": PAGE_MAX
-        }))
-        .into_response(),
+        Ok(items) => {
+            let ids = items.iter().map(|item| item.id).collect::<Vec<_>>();
+            let presence = state.device_presence.get_many(&ids).await;
+            let items = items
+                .into_iter()
+                .map(|item| {
+                    let presence = presence
+                        .get(&item.id)
+                        .cloned()
+                        .unwrap_or_else(unknown_presence);
+                    let mut value = serde_json::to_value(item).expect("device is serializable");
+                    value["presence"] =
+                        serde_json::to_value(presence).expect("presence is serializable");
+                    value
+                })
+                .collect::<Vec<_>>();
+            Json(serde_json::json!({
+                "items": items,
+                "page": page,
+                "page_size": page_size,
+                "max_page_size": PAGE_MAX
+            }))
+            .into_response()
+        }
         Err(error_value) => sql_error(&request, &error_value),
+    }
+}
+
+fn unknown_presence() -> crate::services::device::presence::DevicePresenceSnapshot {
+    crate::services::device::presence::DevicePresenceSnapshot {
+        state: crate::services::device::presence::DevicePresenceState::Unknown,
+        last_seen_at: None,
     }
 }
 
