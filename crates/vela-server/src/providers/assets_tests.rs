@@ -4,7 +4,10 @@ use std::{
     sync::atomic::{AtomicUsize, Ordering},
 };
 
-use super::{AssetAcquirer, AssetError, MODELS_ROOT, ModelPreparation, prepare_models_in};
+use super::{
+    AssetAcquirer, AssetError, MODELS_ROOT, ModelPreparation, ProviderAssetManager,
+    prepare_models_in,
+};
 
 static NEXT_TEMP_DIR: AtomicUsize = AtomicUsize::new(0);
 
@@ -145,35 +148,71 @@ fn preparation_finds_builtin_speaker_through_local_registration_fallback() {
 fn every_local_registration_uses_the_same_directory_as_its_model_paths() {
     let root = Path::new(MODELS_ROOT);
     let registry = crate::providers::compiled_provider_adapter_registry();
+    let expected_paths: [(&dyn ProviderAssetManager, fn() -> std::path::PathBuf); 9] = [
+        (
+            crate::providers::asr::gipformer::assets::ASSETS,
+            crate::providers::asr::gipformer::assets::model_dir,
+        ),
+        (
+            crate::providers::asr::sensevoice::assets::ASSETS,
+            crate::providers::asr::sensevoice::assets::model_dir,
+        ),
+        (
+            crate::providers::asr::zipformer::assets::ASSETS,
+            crate::providers::asr::zipformer::assets::model_dir,
+        ),
+        (
+            crate::providers::vad::silero::assets::ASSETS,
+            crate::providers::vad::silero::assets::model_dir,
+        ),
+        (
+            crate::providers::tts::kokoro_vi::assets::ASSETS,
+            crate::providers::tts::kokoro_vi::assets::model_dir,
+        ),
+        (
+            crate::providers::tts::kokoro_vi_lite::assets::ASSETS,
+            crate::providers::tts::kokoro_vi_lite::assets::model_dir,
+        ),
+        (
+            crate::providers::tts::vieneu::assets::ASSETS,
+            crate::providers::tts::vieneu::assets::model_dir,
+        ),
+        (
+            crate::providers::tts::vifasttts::assets::ASSETS,
+            crate::providers::tts::vifasttts::assets::model_dir,
+        ),
+        (
+            crate::providers::tts::zerotts::assets::ASSETS,
+            crate::providers::tts::zerotts::assets::model_dir,
+        ),
+    ];
+    let mut checked = vec![false; expected_paths.len()];
 
     for descriptor in registry.list(None) {
         if let Some(local) = registry.local(descriptor.adapter) {
+            let (index, (_, model_dir)) = expected_paths
+                .iter()
+                .enumerate()
+                .find(|(_, (assets, _))| std::ptr::eq(*assets, local.assets))
+                .unwrap_or_else(|| panic!("unhandled local asset manager: {}", descriptor.adapter));
             assert_eq!(
                 root.join(local.assets.directory()),
-                model_dir_for(descriptor.adapter),
+                model_dir(),
                 "{}",
                 descriptor.adapter,
             );
+            checked[index] = true;
         }
     }
 
+    assert!(checked.into_iter().all(|was_checked| was_checked));
+
+    let speaker = crate::providers::local_runtime::local_registration(
+        crate::providers::speaker::local::ADAPTER_ID,
+    )
+    .expect("Speaker must be available through the local registration fallback");
     assert_eq!(
-        root.join(crate::providers::speaker::assets::DIRECTORY),
+        root.join(speaker.assets.directory()),
         crate::providers::speaker::assets::model_dir()
     );
-}
-
-fn model_dir_for(adapter: &str) -> std::path::PathBuf {
-    match adapter {
-        "gipformer_sherpa_offline" => crate::providers::asr::gipformer::assets::model_dir(),
-        "sensevoice_sherpa_offline" => crate::providers::asr::sensevoice::assets::model_dir(),
-        "zipformer_sherpa" => crate::providers::asr::zipformer::assets::model_dir(),
-        "silero_onnx" => crate::providers::vad::silero::assets::model_dir(),
-        "kokoro_vi_onnx" => crate::providers::tts::kokoro_vi::assets::model_dir(),
-        "kokoro_vi_lite_onnx" => crate::providers::tts::kokoro_vi_lite::assets::model_dir(),
-        "vieneu" => crate::providers::tts::vieneu::assets::model_dir(),
-        "vifasttts_onnx" => crate::providers::tts::vifasttts::assets::model_dir(),
-        "zerotts_onnx" => crate::providers::tts::zerotts::assets::model_dir(),
-        other => panic!("unhandled local registration: {other}"),
-    }
 }
