@@ -642,6 +642,33 @@ fn apply_session_runs_to_events_reports_every_attempt_on_finished_agents() {
 }
 
 #[test]
+fn task_flow_agent_run_finished_projects_usage_from_a_measured_gateway_response() {
+    // ModelResponse::usage from the gateway executor is carried into RunSummary; keep the
+    // persistence/projection seam explicit so reported provider counts survive into job events.
+    let gateway_usage = orchestrator_agent_rs::ModelUsage::new(73, 19);
+    let run = resumed_job_attempt(
+        "root",
+        0,
+        (
+            1,
+            gateway_usage.input_tokens.expect("measured input tokens"),
+            gateway_usage.output_tokens.expect("measured output tokens"),
+        ),
+        (1_000, Some(1_700)),
+    );
+    let runs = SessionRuns::from([("root".to_owned(), vec![run])]);
+    let mut events = vec![serde_json::json!({
+        "event_type": "agent_run_finished",
+        "payload": {"agent_run_id": "root", "steps": 1, "input_tokens": 0, "output_tokens": 0}
+    })];
+
+    apply_session_runs_to_events(&mut events, &runs);
+
+    assert_eq!(events[0]["payload"]["input_tokens"], 73);
+    assert_eq!(events[0]["payload"]["output_tokens"], 19);
+}
+
+#[test]
 fn project_task_to_admin_job_and_events_include_agent_messages_for_tool_calls() {
     use orchestrator_flow_rs::{
         TaskAgentMessageView, TaskAgentRunView, TaskAgentSessionView, TaskDetailView,

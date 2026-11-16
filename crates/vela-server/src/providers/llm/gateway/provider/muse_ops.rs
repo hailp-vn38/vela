@@ -99,6 +99,7 @@ impl LlmGatewayProvider {
         )
     }
 
+    /// Muse's agent workflow does not expose token counts, so this stream emits no `Usage` event.
     pub(super) fn spawn_muse_chat_stream(
         &self,
         effective_cfg: &LlmGatewayConfig,

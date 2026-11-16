@@ -7,8 +7,8 @@ use tokio::sync::mpsc;
 
 use crate::{
     providers::llm::{
-        ChatMessage, LlmError, LlmEvent, LlmEventStream, LlmOutput, LlmRequest, ToolCall,
-        collect_chat_stream,
+        ChatMessage, LlmError, LlmEvent, LlmEventStream, LlmOutput, LlmRequest, TokenUsage,
+        ToolCall, collect_chat_stream,
     },
     services::llm_gateway::GatewayLease,
 };
@@ -74,6 +74,22 @@ fn normalize_tool_parameters(params: &Value) -> Value {
     json!({
         "type": "object",
         "properties": {},
+    })
+}
+
+fn parse_usage(response: &Value) -> Option<TokenUsage> {
+    let usage = response.get("usage")?;
+    Some(TokenUsage {
+        input_tokens: usage.get("input_tokens")?.as_u64()?,
+        output_tokens: usage.get("output_tokens")?.as_u64()?,
+        cached_input_tokens: usage
+            .get("input_tokens_details")
+            .and_then(|details| details.get("cached_tokens"))
+            .and_then(Value::as_u64),
+        reasoning_tokens: usage
+            .get("output_tokens_details")
+            .and_then(|details| details.get("reasoning_tokens"))
+            .and_then(Value::as_u64),
     })
 }
 
@@ -682,6 +698,9 @@ async fn open_sse_stream_internal(
                                 &account_key,
                                 &err_slot,
                             ) {
+                                if let Some(usage) = resp_obj.and_then(parse_usage) {
+                                    let _ = tx.send(Ok(LlmEvent::Usage(usage)));
+                                }
                                 let _ = tx.send(Ok(LlmEvent::Finished));
                             }
                             return;

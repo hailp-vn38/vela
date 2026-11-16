@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use futures_util::StreamExt;
 use orchestrator_agent_rs::{
     CustomModelExecutor, GatewayError, ModelRequest, ModelResponse, ModelRole, ModelToolCall,
-    ReasoningEffort, StreamEvent, StreamSink, strip_thinking_blocks,
+    ModelUsage, ReasoningEffort, StreamEvent, StreamSink, strip_thinking_blocks,
 };
 use tokio_util::sync::CancellationToken;
 
@@ -252,6 +252,7 @@ impl CustomModelExecutor for GatewayOrchestratorExecutor {
 
         let mut raw_text = String::new();
         let mut tool_calls = Vec::new();
+        let mut usage = None;
         let mut finished = false;
 
         loop {
@@ -297,7 +298,12 @@ impl CustomModelExecutor for GatewayOrchestratorExecutor {
                         arguments: tc.arguments,
                     });
                 }
-                LlmEvent::Usage(_) => {}
+                LlmEvent::Usage(token_usage) => {
+                    usage = Some(ModelUsage::new(
+                        token_usage.input_tokens,
+                        token_usage.output_tokens,
+                    ));
+                }
                 LlmEvent::Finished => {
                     finished = true;
                     break;
@@ -342,7 +348,7 @@ impl CustomModelExecutor for GatewayOrchestratorExecutor {
             text: clean_text,
             finish_reason,
             tool_calls,
-            usage: None,
+            usage,
         })
     }
 }
