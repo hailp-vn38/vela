@@ -15,6 +15,7 @@ const input: AdminDevice = {
   revision: 3,
   created_at: 1_760_000_000,
   updated_at: 1_760_000_100,
+  presence: { state: 'reachable', last_seen_at: 1_760_000_050_123 },
 }
 
 describe('Device presentation', () => {
@@ -26,10 +27,19 @@ describe('Device presentation', () => {
     expect(result.templateId).toBeUndefined()
   })
 
-  it('maps the legacy status as admission permission only', () => {
-    expect(asDevice(input).status).toBe('online')
-    expect(asDevice({ ...input, enabled: 0, template_key: 'override' }).status).toBe('offline')
-    expect(asDevice({ ...input, enabled: 0, template_key: 'override' }).templateId).toBe('override')
+  it('maps enabled state as admission and retains presence timestamps in milliseconds', () => {
+    expect(asDevice(input).admission).toBe('enabled')
+    expect(asDevice(input).lastSeen).toBe(1_760_000_050_123)
+    expect(asDevice(input).presence).toEqual(input.presence)
+    const blocked = asDevice({ ...input, enabled: 0, template_key: 'override' })
+    expect(blocked.admission).toBe('blocked')
+    expect(blocked.templateId).toBe('override')
+  })
+
+  it('handles servers that do not include a presence block', () => {
+    const device = asDevice({ ...input, presence: undefined })
+    expect(device.presence).toBeUndefined()
+    expect(device.lastSeen).toBeNull()
   })
 
   it('converts API seconds to a Date and handles missing timestamps', () => {

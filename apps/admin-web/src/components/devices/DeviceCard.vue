@@ -5,6 +5,7 @@ import { computed, ref } from 'vue'
 import VoiceDeviceIcon from '@/components/icons/VoiceDeviceIcon.vue'
 import { ActionMenu, MenuItem } from '@/components/ui/action-menu'
 import { useI18n } from '@/composables/useI18n'
+import { presentDevicePresence } from '@/components/devices/devicePresence'
 import type { AgentTemplate, Device } from '@/domain/admin'
 
 const props = withDefaults(defineProps<{
@@ -20,12 +21,15 @@ const emit = defineEmits<{
   delete: [device: Device]
 }>()
 
-const { t } = useI18n()
+const { locale, t } = useI18n()
 const copied = ref(false)
 const copyFailed = ref(false)
 
-// The legacy DeviceStatus field is an admission setting, not WebSocket presence.
-const admissionEnabled = computed(() => props.device.status === 'online')
+const admissionEnabled = computed(() => props.device.admission === 'enabled')
+const presence = computed(() => presentDevicePresence(
+  { state: props.device.presence?.state ?? 'unknown', last_seen_at: props.device.lastSeen },
+  locale.value,
+))
 const isOverride = computed(() => Boolean(props.device.templateId))
 
 async function copyDeviceId() {
@@ -69,9 +73,13 @@ async function copyDeviceId() {
         <CheckCircle2 v-if="admissionEnabled" :size="13" aria-hidden="true" /><ShieldOff v-else :size="13" aria-hidden="true" />
         {{ admissionEnabled ? t('deviceCard.allowed') : t('deviceCard.blocked') }}
       </span>
+      <span class="dir-pill device-presence-pill" :data-tone="presence.tone" :data-presence="presence.state" data-device-presence>
+        <i aria-hidden="true" />{{ presence.label }}
+      </span>
       <span class="dir-tag">{{ t(device.kind === 'web_assistant' ? 'directoryUi.virtualDevice' : 'directoryUi.physicalDevice') }}</span>
       <RouterLink v-if="device.kind === 'web_assistant'" to="/system" class="device-managed dir-card-raise"><Settings2 :size="12" aria-hidden="true" />{{ t('nav.system') }}</RouterLink>
     </div>
+    <p class="device-last-seen" data-device-last-seen>{{ t('devicePresence.lastSeen', { when: presence.lastSeen }) }}</p>
 
     <div class="device-id">
       <Fingerprint :size="14" aria-hidden="true" />

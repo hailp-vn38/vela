@@ -61,7 +61,7 @@ const filtered = computed(() => {
   return devices.value.filter((device) =>
     (!agentFilter.value || device.agentId === agentFilter.value) &&
     (admissionFilter.value === 'all' ||
-      (device.status === 'online') === (admissionFilter.value === 'enabled')) &&
+      (device.admission === 'enabled') === (admissionFilter.value === 'enabled')) &&
     (!needle || [device.name, device.deviceId, device.agentId, device.description]
       .some((part) => part.toLocaleLowerCase().includes(needle))),
   )

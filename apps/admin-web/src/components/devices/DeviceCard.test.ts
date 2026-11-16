@@ -7,7 +7,8 @@ import DeviceCard from './DeviceCard.vue'
 
 const device: Device = {
   id: '5', agentId: 'home', name: 'test', deviceId: '67:28:43:1D:95:90',
-  description: 'Living room', status: 'online', lastSeen: '',
+  description: 'Living room', admission: 'enabled',
+  presence: { state: 'in_session', last_seen_at: null }, lastSeen: null,
 }
 const template: AgentTemplate = {
   id: 'default', name: 'Default voice', language: 'vi-VN', description: '', prompt: '',
@@ -43,6 +44,8 @@ describe('shared DeviceCard', () => {
     expect(wrapper.text()).toContain('home')
     expect(wrapper.text()).toContain('Default voice')
     expect(wrapper.text()).toContain('Connection permitted')
+    expect(wrapper.get('[data-device-presence]').text()).toContain('In session')
+    expect(wrapper.get('[data-device-last-seen]').text()).toBe('Last seen: Unknown')
     expect(wrapper.text()).not.toContain('Online')
   })
 

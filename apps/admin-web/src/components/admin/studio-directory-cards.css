@@ -54,6 +54,10 @@
 .device-managed { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; padding: 2px 8px; border-radius: 6px; color: var(--muted-foreground); font-size: 12px; font-weight: 500; }
 .device-managed:hover { background: var(--muted); color: var(--foreground); }
 .device-status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.device-presence-pill[data-tone="success"] { background: color-mix(in oklab, var(--success) 14%, transparent); color: var(--success-foreground); }
+.device-presence-pill[data-tone="info"] { background: color-mix(in oklab, var(--primary) 14%, transparent); color: var(--primary); }
+.device-presence-pill[data-tone="warning"] { background: color-mix(in oklab, var(--warning) 18%, transparent); color: var(--warning-foreground); }
+.device-last-seen { margin-top: -8px; color: var(--muted-foreground); font-size: 11px; }
 .device-id { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; border: 1px dashed var(--border); border-radius: 12px; background: color-mix(in oklab, var(--muted) 40%, transparent); }
 .device-id > svg { flex-shrink: 0; color: var(--muted-foreground); }
 .device-id > code { flex: 1; min-width: 0; font-size: 12.5px; overflow-wrap: anywhere; }

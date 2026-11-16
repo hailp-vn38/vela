@@ -7,7 +7,7 @@ import {
   type MessageValue,
   type PluralMessage,
 } from '@/i18n/messages'
-import type { DeviceStatus, ProviderStatus, ProviderType } from '@/domain/admin'
+import type { DeviceAdmission, ProviderStatus, ProviderType } from '@/domain/admin'
 import { formatRelativeTime } from '@/lib/formatRelativeTime'
 
 const STORAGE_KEY = 'voice-agent-admin-locale'
@@ -33,11 +33,6 @@ const providerStatusKeys: Record<ProviderStatus, MessageKey> = {
   ready: 'status.provider.ready',
   disabled: 'status.provider.disabled',
   error: 'status.provider.error',
-}
-
-const deviceStatusKeys: Record<DeviceStatus, MessageKey> = {
-  online: 'status.device.online',
-  offline: 'status.device.offline',
 }
 
 function isLocale(value: unknown): value is Locale {
@@ -93,7 +88,9 @@ export function useI18n() {
     setLocale,
     providerTypeLabel: (type: ProviderType) => translate(providerTypeKeys[type]),
     providerStatusLabel: (status: ProviderStatus) => translate(providerStatusKeys[status]),
-    deviceStatusLabel: (status: DeviceStatus) => translate(deviceStatusKeys[status]),
+    deviceAdmissionLabel: (admission: DeviceAdmission) => translate(
+      admission === 'enabled' ? 'devices.enabled' : 'devices.disabled',
+    ),
     formatDateTime: (value: string | Date) =>
       new Date(value).toLocaleString(locale.value === 'vi' ? 'vi-VN' : 'en-US'),
     formatRelative: (value: string) => formatRelativeTime(value, locale.value),

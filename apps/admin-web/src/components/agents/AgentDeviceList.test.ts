@@ -6,7 +6,7 @@ import AgentDeviceList from './AgentDeviceList.vue'
 
 const device: Device = {
   id: '1', agentId: 'home', name: 'Voice node', deviceId: 'voice-1',
-  description: '', status: 'online', lastSeen: '',
+  description: '', admission: 'enabled', presence: { state: 'unknown', last_seen_at: null }, lastSeen: null,
 }
 const template: AgentTemplate = {
   id: 'test', name: 'Default Voice', description: '', language: 'vi-VN', prompt: '',

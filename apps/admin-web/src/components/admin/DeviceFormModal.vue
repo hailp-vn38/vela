@@ -4,7 +4,7 @@ import { computed, reactive, watch } from 'vue'
 import BaseModal from '@/components/admin/BaseModal.vue'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/composables/useI18n'
-import type { Agent, AgentTemplate, Device, DeviceStatus } from '@/domain/admin'
+import type { Agent, AgentTemplate, Device, DeviceAdmission } from '@/domain/admin'
 
 const props = defineProps<{
   device?: Device
@@ -19,7 +19,7 @@ const emit = defineEmits<{
     name: string
     deviceId: string
     description: string
-    status: DeviceStatus
+    admission: DeviceAdmission
     templateId?: string
   }]
 }>()
@@ -32,7 +32,7 @@ const form = reactive({
   name: '',
   deviceId: '',
   description: '',
-  status: 'offline' as DeviceStatus,
+  admission: 'blocked' as DeviceAdmission,
   templateMode: 'default' as TemplateMode,
   templateId: '',
 })
@@ -48,7 +48,7 @@ watch(
     form.name = props.device?.name ?? ''
     form.deviceId = props.device?.deviceId ?? ''
     form.description = props.device?.description ?? ''
-    form.status = props.device?.status ?? 'offline'
+    form.admission = props.device?.admission ?? 'blocked'
     form.templateMode = props.device?.templateId ? 'override' : 'default'
     form.templateId = props.device?.templateId ?? props.templates[0]?.id ?? ''
   },
@@ -61,7 +61,7 @@ function submit() {
     name: form.name.trim(),
     deviceId: form.deviceId.trim(),
     description: form.description.trim(),
-    status: form.status,
+    admission: form.admission,
     templateId: form.templateMode === 'override' && form.templateId ? form.templateId : undefined,
   })
   open.value = false
@@ -85,9 +85,9 @@ function submit() {
       </label>
       <label class="block space-y-1.5">
         <span class="text-sm font-medium">{{ t('devices.admission') }}</span>
-        <select v-model="form.status" class="admin-input">
-          <option value="online">{{ t('devices.enabled') }}</option>
-          <option value="offline">{{ t('devices.disabled') }}</option>
+        <select v-model="form.admission" class="admin-input">
+          <option value="enabled">{{ t('devices.enabled') }}</option>
+          <option value="blocked">{{ t('devices.disabled') }}</option>
         </select>
       </label>
 

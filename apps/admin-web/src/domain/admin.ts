@@ -13,7 +13,7 @@ export const llmCapabilityTags = [
 export type LlmCapabilityTag = (typeof llmCapabilityTags)[number]
 
 export type ProviderStatus = 'ready' | 'disabled' | 'error'
-export type DeviceStatus = 'online' | 'offline'
+export type DeviceAdmission = 'enabled' | 'blocked'
 
 /** A provider instance in the global catalog. Templates bind to these by id. */
 export interface ProviderInstance {
@@ -151,10 +151,11 @@ export interface Device {
   deviceId: string
   kind?: 'physical' | 'web_assistant'
   description: string
-  status: DeviceStatus
+  admission: DeviceAdmission
+  presence?: { state: string; last_seen_at: number | null }
   /** `undefined` means the device follows the agent default template. */
   templateId?: string
-  lastSeen: string
+  lastSeen: number | null
 }
 
 export interface AdminDatabase {
