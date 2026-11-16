@@ -7,7 +7,8 @@ use tokio::sync::mpsc;
 
 use crate::{
     providers::llm::{
-        ChatMessage, LlmError, LlmEvent, LlmEventStream, LlmOutput, LlmRequest, ToolCall,
+        ChatMessage, LlmError, LlmEvent, LlmEventStream, LlmOutput, LlmRequest, TokenUsage,
+        ToolCall,
     },
     services::llm_gateway::GatewayLease,
 };
@@ -42,6 +43,27 @@ fn flush_pending_tools(
         }
     }
     true
+}
+
+fn parse_usage(value: &Value) -> Option<TokenUsage> {
+    Some(TokenUsage {
+        input_tokens: value.get("prompt_tokens")?.as_u64()?,
+        output_tokens: value.get("completion_tokens")?.as_u64()?,
+        cached_input_tokens: value
+            .get("prompt_tokens_details")
+            .and_then(|details| details.get("cached_tokens"))
+            .and_then(Value::as_u64),
+        reasoning_tokens: value
+            .get("completion_tokens_details")
+            .and_then(|details| details.get("reasoning_tokens"))
+            .and_then(Value::as_u64),
+    })
+}
+
+fn emit_usage(usage: Option<TokenUsage>, tx: &mpsc::UnboundedSender<Result<LlmEvent, LlmError>>) {
+    if let Some(usage) = usage {
+        let _ = tx.send(Ok(LlmEvent::Usage(usage)));
+    }
 }
 
 pub(crate) async fn open_sse_stream(
@@ -103,6 +125,7 @@ pub(crate) async fn open_sse_stream(
         "model": config.model,
         "messages": messages,
         "stream": true,
+        "stream_options": { "include_usage": true },
     });
     if let Some(max_tokens) = config.max_tokens {
         body["max_tokens"] = json!(max_tokens);
@@ -144,6 +167,7 @@ pub(crate) async fn open_sse_stream(
     tokio::spawn(async move {
         let mut raw_buf: Vec<u8> = Vec::new();
         let mut pending_tools: BTreeMap<u64, (String, String, String)> = BTreeMap::new();
+        let mut usage = None;
         let mut activity = super::provider::ActivityThrottle::new();
 
         loop {
@@ -175,6 +199,7 @@ pub(crate) async fn open_sse_stream(
                 };
                 let payload = data.trim();
                 if payload == "[DONE]" {
+                    emit_usage(usage.take(), &tx);
                     if flush_pending_tools(std::mem::take(&mut pending_tools), &tx) {
                         let _ = tx.send(Ok(LlmEvent::Finished));
                     }
@@ -183,6 +208,9 @@ pub(crate) async fn open_sse_stream(
                 let Ok(val) = serde_json::from_str::<Value>(payload) else {
                     continue;
                 };
+                if let Some(parsed_usage) = val.get("usage").and_then(parse_usage) {
+                    usage = Some(parsed_usage);
+                }
                 let Some(choices) = val.get("choices").and_then(Value::as_array) else {
                     continue;
                 };
@@ -224,6 +252,7 @@ pub(crate) async fn open_sse_stream(
             }
         }
 
+        emit_usage(usage, &tx);
         if flush_pending_tools(pending_tools, &tx) {
             let _ = tx.send(Ok(LlmEvent::Finished));
         }

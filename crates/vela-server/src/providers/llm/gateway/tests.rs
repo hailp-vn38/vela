@@ -45,6 +45,128 @@ async fn create_test_hub() -> Arc<LlmGatewayHub> {
 }
 
 #[tokio::test]
+async fn llm_gateway_openai_llm_stream_usage_is_reported_once_and_missing_usage_stays_unknown() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let db = Database::connect(&DatabaseConfig {
+        url: "sqlite::memory:".into(),
+        max_connections: 1,
+        ..Default::default()
+    })
+    .await
+    .expect("sqlite memory");
+    let cipher = Arc::new(CredentialCipher::new(1, &[0x42; 32]).expect("cipher"));
+    let mut drivers: BTreeMap<GatewayVendor, Arc<dyn OAuthVendorDriver>> = BTreeMap::new();
+    let mut copilot_fake = None;
+    for vendor in GatewayVendor::ALL {
+        let driver = Arc::new(FakeOAuthVendorDriver::new(vendor));
+        if vendor == GatewayVendor::GithubCopilot {
+            copilot_fake = Some(Arc::clone(&driver));
+        }
+        drivers.insert(vendor, driver);
+    }
+    let copilot_fake = copilot_fake.expect("copilot fake driver");
+    copilot_fake.set_device_ready(true);
+    let hub = Arc::new(LlmGatewayHub::with_drivers(
+        Some(db.pool().clone()),
+        cipher,
+        drivers,
+    ));
+    let challenge = hub
+        .start_oauth_login(StartOAuthLoginRequest {
+            vendor: GatewayVendor::GithubCopilot,
+            label: "Copilot usage fixture".to_owned(),
+            redirect_uri: None,
+        })
+        .await
+        .expect("start Copilot device login");
+    hub.poll_oauth_login(&challenge.session_id)
+        .await
+        .expect("complete Copilot device login");
+
+    let calls = Arc::new(AtomicUsize::new(0));
+    let route_calls = Arc::clone(&calls);
+    let app = Router::new()
+        .route(
+            "/v1/chat/completions",
+            post(move |State(calls): State<Arc<AtomicUsize>>, body: axum::body::Bytes| async move {
+                let request: serde_json::Value = serde_json::from_slice(&body).expect("request JSON");
+                assert_eq!(request["stream_options"]["include_usage"], true);
+                let call = calls.fetch_add(1, Ordering::SeqCst);
+                let sse = if call == 0 {
+                    concat!(
+                        "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":24,\"completion_tokens\":6,\"prompt_tokens_details\":{\"cached_tokens\":8},\"completion_tokens_details\":{\"reasoning_tokens\":2}}}\n\n",
+                        "data: [DONE]\n\n"
+                    )
+                } else {
+                    concat!(
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\n",
+                        "data: [DONE]\n\n"
+                    )
+                };
+                (StatusCode::OK, [("content-type", "text/event-stream")], sse)
+            }),
+        )
+        .with_state(route_calls);
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    let config = LlmGatewayConfig {
+        gateway_binding: GatewayBinding::Pool(GatewayVendor::GithubCopilot),
+        model: "gpt-4o".to_owned(),
+        base_url: Some(Url::parse(&format!("http://{addr}/v1")).expect("url")),
+        timeout_ms: 5_000,
+        timeout_profile: None,
+        first_byte_ms: None,
+        idle_ms: None,
+        max_total_ms: None,
+        max_tokens: Some(256),
+        context_limit_tokens: None,
+        reasoning_effort: None,
+        temperature_percent: None,
+        tags: Some(vec!["chat".to_owned()]),
+        account_concurrency: None,
+        cdp_port: None,
+        headless: None,
+    };
+    let provider = LlmGatewayProvider::with_hub(&config, Arc::clone(&hub)).expect("provider");
+
+    let mut measured = provider
+        .stream(LlmRequest::text_turn("measured request".to_owned()))
+        .await
+        .expect("open measured stream");
+    let mut usages = Vec::new();
+    while let Some(event) = measured.next().await {
+        match event.expect("measured stream event") {
+            LlmEvent::Usage(usage) => usages.push(usage),
+            LlmEvent::Finished => break,
+            _ => {}
+        }
+    }
+    assert_eq!(usages.len(), 1);
+    assert_eq!(usages[0].input_tokens, 24);
+    assert_eq!(usages[0].output_tokens, 6);
+    assert_eq!(usages[0].cached_input_tokens, Some(8));
+    assert_eq!(usages[0].reasoning_tokens, Some(2));
+
+    let mut unknown = provider
+        .stream(LlmRequest::text_turn("unknown request".to_owned()))
+        .await
+        .expect("open stream without usage");
+    let mut unknown_usage_count = 0;
+    while let Some(event) = unknown.next().await {
+        if matches!(event.expect("unknown stream event"), LlmEvent::Usage(_)) {
+            unknown_usage_count += 1;
+        }
+    }
+    assert_eq!(unknown_usage_count, 0);
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
 async fn llm_gateway_provider_streams_anthropic_and_rotates_on_429_without_retry() {
     let hub = create_test_hub().await;
 
@@ -121,10 +243,14 @@ async fn llm_gateway_provider_streams_anthropic_and_rotates_on_429_without_retry
                             .into_response();
                     }
                     let sse = concat!(
+                        "event: message_start\n",
+                        "data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":31,\"cache_read_input_tokens\":12}}}\n\n",
                         "event: content_block_delta\n",
                         "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Xin chào \"}}\n\n",
                         "event: content_block_delta\n",
                         "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"từ Claude!\"}}\n\n",
+                        "event: message_delta\n",
+                        "data: {\"type\":\"message_delta\",\"usage\":{\"output_tokens\":7}}\n\n",
                         "event: message_stop\n",
                         "data: {\"type\":\"message_stop\"}\n\n"
                     );
@@ -171,14 +297,26 @@ async fn llm_gateway_provider_streams_anthropic_and_rotates_on_429_without_retry
         .await
         .expect("first call automatically fails over from acc1 (429) to acc2");
     let mut collected = String::new();
+    let mut usage_events = Vec::new();
+    let mut finished = false;
     while let Some(ev) = stream.next().await {
         match ev.expect("event") {
             LlmEvent::TextDelta(delta) => collected.push_str(&delta),
-            LlmEvent::Finished => break,
+            LlmEvent::Usage(usage) => usage_events.push(usage),
+            LlmEvent::Finished => {
+                finished = true;
+                break;
+            }
             _ => {}
         }
     }
     assert_eq!(collected, "Xin chào từ Claude!");
+    assert!(finished, "usage must precede Finished");
+    assert_eq!(usage_events.len(), 1);
+    assert_eq!(usage_events[0].input_tokens, 31);
+    assert_eq!(usage_events[0].output_tokens, 7);
+    assert_eq!(usage_events[0].cached_input_tokens, Some(12));
+    assert_eq!(usage_events[0].reasoning_tokens, None);
 
     let views = hub
         .list_accounts(Some(GatewayVendor::Anthropic))
@@ -378,7 +516,7 @@ async fn llm_gateway_provider_diagnostic_and_orchestrator_custom_executor() {
                     "event: response.output_text.delta\n",
                     "data: {\"type\":\"response.output_text.delta\",\"delta\":\"& orchestrator OK\"}\n\n",
                     "event: response.completed\n",
-                    "data: {\"type\":\"response.completed\",\"sequence_number\":3}\n\n"
+                    "data: {\"type\":\"response.completed\",\"sequence_number\":3,\"response\":{\"status\":\"completed\",\"usage\":{\"input_tokens\":45,\"output_tokens\":9,\"input_tokens_details\":{\"cached_tokens\":18},\"output_tokens_details\":{\"reasoning_tokens\":4}}}}\n\n"
                 );
                 (
                     StatusCode::OK,
@@ -626,6 +764,10 @@ jwt_secret = "gw-draft-test-jwt-signing-secret-0123456789"
         .await
         .expect("codex custom executor complete");
     assert_eq!(codex_resp.text, "Codex diagnostic & orchestrator OK");
+    assert_eq!(
+        codex_resp.usage,
+        Some(orchestrator_agent_rs::ModelUsage::new(45, 9))
+    );
 
     let claude_events = std::sync::Mutex::new(Vec::new());
     let sink = |ev: StreamEvent| claude_events.lock().unwrap().push(ev);
@@ -649,6 +791,7 @@ jwt_secret = "gw-draft-test-jwt-signing-secret-0123456789"
         .await
         .expect("claude custom executor complete");
     assert_eq!(claude_resp.text, "Đang tra cứu Wiki...");
+    assert_eq!(claude_resp.usage, None, "missing usage remains unknown");
     assert_eq!(claude_resp.tool_calls.len(), 1);
     assert_eq!(claude_resp.tool_calls[0].id, "toolu_01");
     assert_eq!(claude_resp.tool_calls[0].name, "wiki_search");
@@ -1068,11 +1211,19 @@ async fn llm_gateway_gemini_antigravity_streams_tools_vision_and_auto_refreshes_
                     assert!(req_obj.get("systemInstruction").is_some());
                     assert!(req_obj.get("tools").is_some());
 
-                    let sse = concat!(
+                    let sse_with_usage = concat!(
                         "data: {\"response\":{\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"internal thinking...\",\"thought\":true}]}}]}}\n\n",
                         "data: {\"response\":{\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"Xin chào từ \"}]}}]}}\n\n",
-                        "data: {\"response\":{\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"Gemini 3.8 Flash!\"},{\"functionCall\":{\"id\":\"call_order_1\",\"name\":\"lookup_order\",\"args\":{\"order_id\":\"ORD-99\"}}}]}}]}}\n\n"
+                        "data: {\"response\":{\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"Gemini 3.8 Flash!\"},{\"functionCall\":{\"id\":\"call_order_1\",\"name\":\"lookup_order\",\"args\":{\"order_id\":\"ORD-99\"}}}]}}],\"usageMetadata\":{\"promptTokenCount\":52,\"candidatesTokenCount\":11,\"cachedContentTokenCount\":20,\"thoughtsTokenCount\":3}}}\n\n"
                     );
+                    let sse_without_usage = concat!(
+                        "data: {\"response\":{\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"Xin chào từ Gemini 3.8 Flash!\"}]}}]}}\n\n"
+                    );
+                    let sse = if call_no == 2 {
+                        sse_with_usage
+                    } else {
+                        sse_without_usage
+                    };
                     (
                         StatusCode::OK,
                         [("content-type", "text/event-stream")],
@@ -1163,12 +1314,13 @@ async fn llm_gateway_gemini_antigravity_streams_tools_vision_and_auto_refreshes_
 
     let mut text = String::new();
     let mut tool_calls = Vec::new();
+    let mut usage_events = Vec::new();
     while let Some(ev) = stream.next().await {
         match ev.expect("stream event") {
             LlmEvent::Activity => {}
             LlmEvent::TextDelta(delta) => text.push_str(&delta),
             LlmEvent::ToolCall(tc) => tool_calls.push(tc),
-            LlmEvent::Usage(_) => {}
+            LlmEvent::Usage(usage) => usage_events.push(usage),
             LlmEvent::Finished => break,
         }
     }
@@ -1177,7 +1329,39 @@ async fn llm_gateway_gemini_antigravity_streams_tools_vision_and_auto_refreshes_
     assert_eq!(tool_calls[0].id, "call_order_1");
     assert_eq!(tool_calls[0].name, "lookup_order");
     assert_eq!(tool_calls[0].arguments, json!({"order_id": "ORD-99"}));
+    assert_eq!(usage_events.len(), 1);
+    assert_eq!(usage_events[0].input_tokens, 52);
+    assert_eq!(usage_events[0].output_tokens, 11);
+    assert_eq!(usage_events[0].cached_input_tokens, Some(20));
+    assert_eq!(usage_events[0].reasoning_tokens, Some(3));
     assert_eq!(stream_calls.load(Ordering::SeqCst), 2);
+
+    let mut stream_without_usage = provider
+        .stream(LlmRequest {
+            messages: vec![
+                ChatMessage::System {
+                    content: "Bạn là trợ lý AI.".to_owned(),
+                },
+                ChatMessage::User {
+                    content: "no metadata".to_owned(),
+                },
+            ],
+            tools: vec![ToolDefinition {
+                name: "lookup_order".to_owned(),
+                description: "Tra cứu đơn hàng".to_owned(),
+                parameters: json!({"type": "object"}),
+            }],
+        })
+        .await
+        .expect("second Gemini stream");
+    let mut second_usage_count = 0;
+    while let Some(event) = stream_without_usage.next().await {
+        if matches!(event.expect("event"), LlmEvent::Usage(_)) {
+            second_usage_count += 1;
+        }
+    }
+    assert_eq!(second_usage_count, 0, "absent metadata remains unknown");
+    assert_eq!(stream_calls.load(Ordering::SeqCst), 3);
 
     // Account must remain Active (not ReauthRequired) after reactive token refresh succeeded
     let views = hub
@@ -1407,7 +1591,7 @@ async fn llm_gateway_gemini_403_does_not_mark_upstream_unauthorized_and_pool_fai
 }
 
 #[tokio::test]
-async fn codex_reasoning_activity() {
+async fn llm_gateway_codex_reasoning_activity() {
     let hub = create_test_hub().await;
     let ch = hub
         .start_oauth_login(StartOAuthLoginRequest {
@@ -1488,4 +1672,10 @@ async fn codex_reasoning_activity() {
         "reasoning SSE event must emit LlmEvent::Activity"
     );
     assert!(events.contains(&LlmEvent::TextDelta("Ket qua".to_owned())));
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, LlmEvent::Usage(_))),
+        "Codex streams without response usage must leave usage unknown"
+    );
 }
