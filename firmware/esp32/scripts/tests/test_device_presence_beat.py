@@ -38,7 +38,7 @@ class PresenceBeatDecisionTest(unittest.TestCase):
             '''
         )
 
-    def test_only_voice_session_stop_sends_a_qos_one_paused_message(self):
+    def test_voice_session_open_sends_a_qos_one_paused_message(self):
         self.run_driver(
             r'''
             using namespace presence_beat;
@@ -46,8 +46,6 @@ class PresenceBeatDecisionTest(unittest.TestCase):
             assert(session.message == Message::kPaused && session.qos == 1);
             assert(Payload(session.message) == "{\"v\":1,\"type\":\"paused\"}");
             assert(kPausedTimeoutMs == 500);
-            auto other = Decide(true, Event::kOtherStop);
-            assert(other.message == Message::kNone && other.qos == 0);
             '''
         )
 
@@ -62,7 +60,6 @@ class PresenceBeatDecisionTest(unittest.TestCase):
             assert(Decide(false, Event::kSubscribed).message == Message::kNone);
             assert(Decide(false, Event::kIntervalElapsed).message == Message::kNone);
             assert(Decide(false, Event::kOpenVoiceSession).message == Message::kNone);
-            assert(Decide(false, Event::kOtherStop).message == Message::kNone);
             assert(Payload(Message::kNone).empty());
             '''
         )

@@ -5,7 +5,7 @@ use super::{
     publisher::{BrokerEvent, BrokerEventSink, WakePublishError, WakePublisher},
 };
 use async_trait::async_trait;
-use rumqttc::{Event, Outgoing, Packet};
+use rumqttc::{Event, Outgoing, Packet, SubscribeReasonCode};
 use std::{
     collections::{HashMap, VecDeque},
     sync::{Arc, Mutex},
@@ -91,13 +91,26 @@ impl MqttPublisher {
                 match event {
                     Ok(Event::Incoming(Packet::ConnAck(_))) => {
                         shared.lock().unwrap().connected = true;
-                        if subscribe_presence
-                            && let Err(err) = event_client
-                                .try_subscribe(PRESENCE_TOPIC_FILTER, rumqttc::QoS::AtMostOnce)
+                        if !subscribe_presence {
+                            let _ = event_sink.send(BrokerEvent::Connected);
+                        } else if let Err(err) = event_client
+                            .try_subscribe(PRESENCE_TOPIC_FILTER, rumqttc::QoS::AtMostOnce)
                         {
+                            // Without the subscription the beat source is not active, so the
+                            // presence module must keep reading `unknown` rather than `offline`.
                             tracing::warn!(error = %err, "could not subscribe to Device Presence topics");
                         }
-                        let _ = event_sink.send(BrokerEvent::Connected);
+                    }
+                    Ok(Event::Incoming(Packet::SubAck(ack))) => {
+                        if ack
+                            .return_codes
+                            .iter()
+                            .all(|code| matches!(code, SubscribeReasonCode::Success(_)))
+                        {
+                            let _ = event_sink.send(BrokerEvent::Connected);
+                        } else {
+                            tracing::warn!("broker rejected the Device Presence subscription");
+                        }
                     }
                     Ok(Event::Incoming(Packet::Publish(publish))) => {
                         let _ = event_sink.send(BrokerEvent::Publish {

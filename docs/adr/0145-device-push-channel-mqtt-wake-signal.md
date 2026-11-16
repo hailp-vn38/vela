@@ -2,6 +2,7 @@
 
 Status: Accepted, 2026-11-13 — đã triển khai: mã server, hạ tầng và firmware đã merge; nghiệm thu trên phần cứng còn chờ ticket 08.
 Amends: [ADR 0089](0089-reminder-snapshot-sync-and-device-wake.md).
+Amended by: [ADR 0150](0150-device-presence-through-device-push-channel.md) — a Device may now also publish its own Presence Beat topic.
 Extends: [ADR 0088](0088-shared-session-direct-speech.md), [ADR 0090](0090-reminder-playback-ack-and-bounded-attempts.md), [ADR 0073](0073-required-database-and-device-admission.md).
 
 Reminder đến hạn chỉ phát được khi Device đang có Voice Session: `reminder_scheduler` chỉ claim cho phiên sẵn sàng, còn Device rảnh (thức, giữ wake word, không có WebSocket) thì server không có đường nào gọi tới. ADR 0089 giải bài này bằng cache lịch trên firmware và một wake timer, nhưng phần firmware đó chưa được viết. Spec: [device-push-wake](../../.scratch/device-push-wake/spec.md).
@@ -17,7 +18,7 @@ Quyết định: thêm **Device Push Channel**, một kết nối MQTT thường
 - **Topic dùng Device Key**, dạng băm hex của Device ID, vì Device ID hợp lệ hiện có thể chứa `/`, `+`, `#`.
 - **Phản hồi OTA mang khối `push`, không dùng khoá `mqtt`.** Firmware coi `mqtt` là cấu hình giao thức thoại MQTT+UDP và sẽ bỏ WebSocket nếu thấy khoá đó. Khối `push` chỉ trả cho Device đã đăng ký và khi tính năng bật; firmware cũ bỏ qua khoá lạ.
 - **Thông tin đăng nhập theo từng Device, không lưu trạng thái.** Mật khẩu là HMAC của Device ID với một secret của deployment. Không có bảng hay cột mới.
-- **Broker hỏi server về quyền kết nối và quyền topic.** Mosquitto gọi HTTP về server; server kiểm HMAC rồi tra Device Admission trong SQLite. Device bị chặn mất quyền ở lần kết nối kế tiếp mà không phải đồng bộ danh sách sang broker. Device chỉ được đọc topic của chính nó; chỉ tài khoản dịch vụ của server được publish.
+- **Broker hỏi server về quyền kết nối và quyền topic.** Mosquitto gọi HTTP về server; server kiểm HMAC rồi tra Device Admission trong SQLite. Device bị chặn mất quyền ở lần kết nối kế tiếp mà không phải đồng bộ danh sách sang broker. Device chỉ được đọc topic `signal` của chính nó; chỉ tài khoản dịch vụ của server được publish `signal`. (ADR 0150 bổ sung: Device vật lý được publish riêng topic `presence` của chính nó.)
 - **Một module sâu `device_push` sở hữu toàn bộ quy ước**: tên topic, Device Key, cách sinh mật khẩu, định dạng payload và kết nối broker. Interface gồm ba việc: cấp thông tin kết nối cho OTA, phát tín hiệu cho scheduler, trả lời câu hỏi phân quyền của broker. Bên trong có một seam publisher với hai adapter (client MQTT thật và bản ghi nhận cho test).
 - **Tính năng tắt mặc định.** Khi tắt, phản hồi OTA, scheduler và trạng thái đồng bộ giữ nguyên hành vi hiện tại.
 - **Firmware ngắt Device Push Channel trong lúc có Voice Session** và nối lại khi phiên đóng, để không giữ hai phiên TLS cùng lúc. Trong phiên, scheduler đã phát trực tiếp.

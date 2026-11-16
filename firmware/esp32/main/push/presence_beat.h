@@ -6,7 +6,7 @@
 
 namespace presence_beat {
 
-enum class Event { kSubscribed, kIntervalElapsed, kOpenVoiceSession, kOtherStop };
+enum class Event { kSubscribed, kIntervalElapsed, kOpenVoiceSession };
 enum class Message { kNone, kBeat, kPaused };
 
 struct Decision {
@@ -30,8 +30,6 @@ inline Decision Decide(bool configured, Event event) {
             return {Message::kBeat, 0};
         case Event::kOpenVoiceSession:
             return {Message::kPaused, 1};
-        case Event::kOtherStop:
-            return {};
     }
     return {};
 }

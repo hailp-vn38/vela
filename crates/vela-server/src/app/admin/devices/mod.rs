@@ -136,10 +136,7 @@ pub(super) async fn get_device(
     match get_device_by(database, &device_id).await {
         Ok(v) => {
             let presence = state.device_presence.get_many(&[v.id]).await;
-            let presence = presence
-                .get(&v.id)
-                .cloned()
-                .unwrap_or_else(unknown_presence);
+            let presence = presence_of(&presence, v.id);
             let session = state.active_device_sessions.current(v.id);
             let ws_online =
                 presence.state == crate::services::device::presence::DevicePresenceState::InSession;
@@ -191,10 +188,7 @@ pub(super) async fn list_devices(
             let items = items
                 .into_iter()
                 .map(|item| {
-                    let presence = presence
-                        .get(&item.id)
-                        .cloned()
-                        .unwrap_or_else(unknown_presence);
+                    let presence = presence_of(&presence, item.id);
                     let mut value = serde_json::to_value(item).expect("device is serializable");
                     value["presence"] =
                         serde_json::to_value(presence).expect("presence is serializable");
@@ -211,6 +205,17 @@ pub(super) async fn list_devices(
         }
         Err(error_value) => sql_error(&request, &error_value),
     }
+}
+
+/// Presence of one Device from a batch read, `unknown` when the batch has no entry for it.
+fn presence_of(
+    batch: &std::collections::HashMap<
+        i64,
+        crate::services::device::presence::DevicePresenceSnapshot,
+    >,
+    id: i64,
+) -> crate::services::device::presence::DevicePresenceSnapshot {
+    batch.get(&id).cloned().unwrap_or_else(unknown_presence)
 }
 
 fn unknown_presence() -> crate::services::device::presence::DevicePresenceSnapshot {

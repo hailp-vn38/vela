@@ -44,17 +44,7 @@ pub(crate) async fn handler(State(state): State<AppState>, request: Request) -> 
     let now = unix_seconds();
     match database.device_registration(&identity.device_id).await {
         Ok(DeviceRegistration::Registered) => {
-            let supports_presence =
-                record_device_ota_seen(&state, database, &identity.device_id).await;
-            ota_response(
-                &state,
-                &headers,
-                None,
-                OtaGrant::Registered {
-                    device_id: &identity.device_id,
-                    supports_presence,
-                },
-            )
+            registered_ota_response(&state, &headers, database, &identity.device_id).await
         }
         Ok(DeviceRegistration::Blocked) => ota_error(StatusCode::FORBIDDEN, "device_not_admitted"),
         Ok(DeviceRegistration::Unknown) => {
@@ -99,17 +89,7 @@ pub(crate) async fn handler(State(state): State<AppState>, request: Request) -> 
                     )
                 }
                 Ok(EnrollmentClaim::Registered) => {
-                    let supports_presence =
-                        record_device_ota_seen(&state, database, &identity.device_id).await;
-                    ota_response(
-                        &state,
-                        &headers,
-                        None,
-                        OtaGrant::Registered {
-                            device_id: &identity.device_id,
-                            supports_presence,
-                        },
-                    )
+                    registered_ota_response(&state, &headers, database, &identity.device_id).await
                 }
                 Ok(EnrollmentClaim::Blocked) => {
                     ota_error(StatusCode::FORBIDDEN, "device_not_admitted")
@@ -145,7 +125,8 @@ async fn record_device_ota_seen(
                     crate::services::device::presence::DevicePresenceSignal::DeviceOta,
                 )
                 .await;
-            kind == "physical"
+            crate::services::memory::DeviceKind::from_stored(&kind)
+                == crate::services::memory::DeviceKind::Physical
         }
         Ok(None) => {
             tracing::warn!(
@@ -230,6 +211,25 @@ enum OtaGrant<'a> {
         device_id: &'a str,
         supports_presence: bool,
     },
+}
+
+/// The grant for a registered Device: records the OTA call as a presence signal first.
+async fn registered_ota_response(
+    state: &AppState,
+    headers: &HeaderMap,
+    database: &crate::database::Database,
+    device_id: &str,
+) -> Response {
+    let supports_presence = record_device_ota_seen(state, database, device_id).await;
+    ota_response(
+        state,
+        headers,
+        None,
+        OtaGrant::Registered {
+            device_id,
+            supports_presence,
+        },
+    )
 }
 
 fn ota_response(

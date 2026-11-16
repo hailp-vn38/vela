@@ -85,6 +85,9 @@ struct DevicePushChannel::Run {
     EventGroupHandle_t events = xEventGroupCreate();
     std::atomic<bool> stopping{false};
     std::atomic<StopReason> stop_reason{StopReason::kNone};
+    // Set by the task while it has presence credentials, so only then does a voice-session open
+    // wait for the `paused` beat; without them the open path never waits.
+    std::atomic<bool> presence_configured{false};
     WakeHandler on_wake;
     SessionActiveFn session_active;
     UtcNowFn utc_now_ms;
@@ -180,6 +183,13 @@ void DevicePushChannel::StopForVoiceSession(std::function<void()> on_stopped) {
     run->stopping = true;
     xEventGroupSetBits(run->events, kStopBit);
 
+    if (!run->presence_configured.load()) {
+        // No `paused` beat to publish: stop in the background and never delay the session.
+        run_.reset();
+        if (on_stopped) on_stopped();
+        return;
+    }
+
     auto* waiter = new StopWaiterArgs{run, std::move(on_stopped)};
     if (xTaskCreate(&DevicePushChannel::StopWaiter, "push_stop_wait", 3072, waiter, 3,
                     nullptr) != pdPASS) {
@@ -237,16 +247,21 @@ void DevicePushChannel::TaskMain(void* arg) {
         bool connected = false;
         auto network = Board::GetInstance().GetNetwork();
         std::unique_ptr<Mqtt> mqtt = network ? network->CreateMqtt(2) : nullptr;
+        run->presence_configured = presence_configured;
+        // Decides whether `event` produces a beat and publishes it; false only when a beat was
+        // due and the publish failed.
+        auto publish_presence = [&](presence_beat::Event event) {
+            auto decision = presence_beat::Decide(presence_configured, event);
+            return decision.message == presence_beat::Message::kNone ||
+                   mqtt->Publish(presence_topic,
+                                 std::string(presence_beat::Payload(decision.message)),
+                                 decision.qos);
+        };
         auto publish_paused = [&]() {
             if (run->stop_reason.load() != StopReason::kOpeningVoiceSession) {
                 return;
             }
-            auto decision =
-                presence_beat::Decide(presence_configured, presence_beat::Event::kOpenVoiceSession);
-            if (decision.message != presence_beat::Message::kNone &&
-                !mqtt->Publish(presence_topic,
-                               std::string(presence_beat::Payload(decision.message)),
-                               decision.qos)) {
+            if (!publish_presence(presence_beat::Event::kOpenVoiceSession)) {
                 ESP_LOGW(TAG, "Presence paused publish failed; closing push channel");
             }
         };
@@ -273,12 +288,7 @@ void DevicePushChannel::TaskMain(void* arg) {
                     connected = true;
                     backoff_ms = kBackoffInitialMs;
                     ESP_LOGI(TAG, "Push channel connected, subscribed to %s", topic.c_str());
-                    auto decision = presence_beat::Decide(
-                        presence_configured, presence_beat::Event::kSubscribed);
-                    if (decision.message != presence_beat::Message::kNone &&
-                        !mqtt->Publish(presence_topic,
-                                       std::string(presence_beat::Payload(decision.message)),
-                                       decision.qos)) {
+                    if (!publish_presence(presence_beat::Event::kSubscribed)) {
                         ESP_LOGW(TAG, "Initial presence beat publish failed");
                     }
                 } else if (run->stopping) {
@@ -314,12 +324,7 @@ void DevicePushChannel::TaskMain(void* arg) {
                     // Without the OTA sub-block, retain the old signal-only wait behavior.
                     continue;
                 }
-                auto decision = presence_beat::Decide(
-                    true, presence_beat::Event::kIntervalElapsed);
-                if (decision.message != presence_beat::Message::kNone &&
-                    !mqtt->Publish(presence_topic,
-                                   std::string(presence_beat::Payload(decision.message)),
-                                   decision.qos)) {
+                if (!publish_presence(presence_beat::Event::kIntervalElapsed)) {
                     // A missed beat must not tear down an otherwise live signal subscription.
                     ESP_LOGW(TAG, "Periodic presence beat publish failed");
                 }

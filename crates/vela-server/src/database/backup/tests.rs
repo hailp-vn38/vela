@@ -267,6 +267,21 @@ async fn device_presence_timestamps_survive_backup_import_and_legacy_omission() 
     .unwrap();
     assert_eq!(legacy_timestamps, (Some(30_000), Some(9_000)));
 
+    // An older bundle must never move a Device's newer local `last_seen_at` backwards.
+    sqlx::query("UPDATE devices SET last_seen_at = 90000 WHERE device_id = 'device-off'")
+        .execute(dst.pool())
+        .await
+        .unwrap();
+    import_merge(&dst, &explicit_null)
+        .await
+        .expect("import older bundle");
+    let kept: (Option<i64>,) =
+        sqlx::query_as("SELECT last_seen_at FROM devices WHERE device_id = 'device-off'")
+            .fetch_one(dst.pool())
+            .await
+            .unwrap();
+    assert_eq!(kept.0, Some(90_000));
+
     cleanup_db_file(&src_path);
     cleanup_db_file(&dst_path);
 }

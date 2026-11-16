@@ -1,4 +1,4 @@
-use crate::database::Database;
+use crate::{database::Database, services::memory::DeviceKind};
 use sqlx::{FromRow, QueryBuilder, Sqlite};
 use std::{
     collections::{HashMap, HashSet},
@@ -167,36 +167,6 @@ impl PresenceStore for SqlitePresenceStore {
 #[derive(Default)]
 pub struct InMemoryPresenceStore {
     rows: Mutex<HashMap<i64, StoredDevicePresence>>,
-    #[cfg(test)]
-    write_count: std::sync::atomic::AtomicUsize,
-    #[cfg(test)]
-    write_attempt_count: std::sync::atomic::AtomicUsize,
-    #[cfg(test)]
-    fail_next_write: std::sync::atomic::AtomicBool,
-}
-
-impl InMemoryPresenceStore {
-    #[cfg(test)]
-    fn seed(&self, device_id: i64, row: StoredDevicePresence) {
-        self.rows.lock().unwrap().insert(device_id, row);
-    }
-
-    #[cfg(test)]
-    fn write_count(&self) -> usize {
-        self.write_count.load(std::sync::atomic::Ordering::SeqCst)
-    }
-
-    #[cfg(test)]
-    fn write_attempt_count(&self) -> usize {
-        self.write_attempt_count
-            .load(std::sync::atomic::Ordering::SeqCst)
-    }
-
-    #[cfg(test)]
-    fn fail_next_write(&self) {
-        self.fail_next_write
-            .store(true, std::sync::atomic::Ordering::SeqCst);
-    }
 }
 
 #[async_trait::async_trait]
@@ -218,15 +188,6 @@ impl PresenceStore for InMemoryPresenceStore {
         last_seen_at: i64,
         last_beat_at: Option<i64>,
     ) -> Result<(), PresenceStoreError> {
-        #[cfg(test)]
-        use std::sync::atomic::Ordering;
-
-        #[cfg(test)]
-        self.write_attempt_count.fetch_add(1, Ordering::SeqCst);
-        #[cfg(test)]
-        if self.fail_next_write.swap(false, Ordering::SeqCst) {
-            return Err(PresenceStoreError);
-        }
         let mut rows = self.rows.lock().unwrap();
         let row = rows.entry(device_id).or_default();
         if row.kind.is_empty() {
@@ -236,8 +197,6 @@ impl PresenceStore for InMemoryPresenceStore {
         if let Some(last_beat_at) = last_beat_at {
             row.last_beat_at = Some(last_beat_at);
         }
-        #[cfg(test)]
-        self.write_count.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }
 }
@@ -443,9 +402,9 @@ impl DevicePresence {
             };
             let state = if device.session_id.is_some() {
                 DevicePresenceState::InSession
-            } else if device.kind == "web_assistant" {
+            } else if DeviceKind::from_stored(&device.kind) == DeviceKind::Virtual {
                 DevicePresenceState::Unknown
-            } else if source_ready && device.alive_until.is_some_and(|until| now < until) {
+            } else if device.alive_until.is_some_and(|until| now < until) {
                 DevicePresenceState::Reachable
             } else if source_ready && device.last_beat_at.is_some() {
                 DevicePresenceState::Offline
@@ -488,4 +447,4 @@ fn max_timestamp(left: Option<i64>, right: Option<i64>) -> Option<i64> {
 
 #[cfg(test)]
 #[path = "presence_tests.rs"]
-mod tests;
+pub(crate) mod tests;

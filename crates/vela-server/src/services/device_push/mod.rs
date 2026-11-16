@@ -127,7 +127,7 @@ impl DevicePush {
         }
         let (event_sink, receiver) = publisher::BrokerEventSink::channel();
         let ingest = Arc::new(
-            presence::PresenceIngest::load(database, presence, self.presence_interval != 0).await,
+            presence::PresenceIngest::load(database, presence, self.presence_enabled()).await,
         );
         tokio::spawn(ingest.run(receiver, stopping.clone()));
         if let Some(publisher) = self.publisher.get() {
@@ -143,7 +143,7 @@ impl DevicePush {
             },
             stopping,
             event_sink,
-            self.presence_interval != 0,
+            self.presence_enabled(),
         )?;
         let _ = self.publisher.set(Arc::new(client));
         Ok(())
@@ -191,11 +191,9 @@ impl DevicePush {
             password: self.device_password(device_id),
             keepalive: self.keepalive,
             topic: Self::signal_topic(device_id),
-            presence: (supports_presence && self.presence_interval != 0).then(|| {
-                PresenceCredentials {
-                    topic: Self::presence_topic(device_id),
-                    interval: self.presence_interval,
-                }
+            presence: (supports_presence && self.presence_enabled()).then(|| PresenceCredentials {
+                topic: Self::presence_topic(device_id),
+                interval: self.presence_interval,
             }),
         })
     }
@@ -236,6 +234,19 @@ impl DevicePush {
             .then_some(client)
     }
 
+    /// Whether Presence Beats are configured (a zero interval turns the feature off).
+    pub fn presence_enabled(&self) -> bool {
+        self.presence_interval != 0
+    }
+
+    /// Whether this ACL question asks a Device to publish its own Presence Beat topic. Only
+    /// physical Devices emit beats, so the caller checks the Device kind for these.
+    pub fn is_presence_publish(&self, username: &str, topic: &str, access_code: i64) -> bool {
+        TopicAccess::from_code(access_code) == Some(TopicAccess::Write)
+            && username != SERVICE_USERNAME
+            && topic == Self::presence_topic(username)
+    }
+
     /// Broker question "may this client use this topic?" (`access_code` is mosquitto's `acc`).
     /// Devices may read/subscribe their own `signal` topic and publish only to their own
     /// `presence` topic; the service account may publish `signal` and read Presence Beat topics.
@@ -249,17 +260,15 @@ impl DevicePush {
         if username == SERVICE_USERNAME {
             let allowed = match access {
                 TopicAccess::Write => is_signal_topic(topic),
-                TopicAccess::Read => self.presence_interval != 0 && is_presence_topic(topic),
-                TopicAccess::Subscribe => {
-                    self.presence_interval != 0 && topic == PRESENCE_TOPIC_FILTER
-                }
+                TopicAccess::Read => self.presence_enabled() && is_presence_topic(topic),
+                TopicAccess::Subscribe => self.presence_enabled() && topic == PRESENCE_TOPIC_FILTER,
                 TopicAccess::ReadWrite => false,
             };
             return allowed.then_some(BrokerClient::Service);
         }
         let allowed = match access {
             TopicAccess::Write => {
-                self.presence_interval != 0 && topic == Self::presence_topic(username)
+                self.presence_enabled() && topic == Self::presence_topic(username)
             }
             TopicAccess::Read | TopicAccess::Subscribe => topic == Self::signal_topic(username),
             TopicAccess::ReadWrite => false,

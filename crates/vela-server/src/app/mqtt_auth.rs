@@ -14,6 +14,7 @@ use serde::Deserialize;
 
 use crate::{
     app::state::AppState, database::DeviceRegistration, services::device_push::BrokerClient,
+    services::memory::DeviceKind,
 };
 
 #[derive(Deserialize)]
@@ -57,6 +58,17 @@ async fn allowed(state: &AppState, client: Option<BrokerClient<'_>>) -> bool {
     }
 }
 
+/// Web Assistant Devices never emit Presence Beats, so only physical Devices may publish them.
+async fn is_physical_device(state: &AppState, device_id: &str) -> bool {
+    let Some(database) = state.database.as_ref() else {
+        return false;
+    };
+    matches!(
+        database.device_row_identity(device_id).await,
+        Ok(Some((_, kind))) if DeviceKind::from_stored(&kind) == DeviceKind::Physical
+    )
+}
+
 pub(crate) async fn user(
     State(state): State<AppState>,
     body: Result<Json<UserCheck>, JsonRejection>,
@@ -80,5 +92,10 @@ pub(crate) async fn acl(
         return verdict(false);
     };
     let client = push.authorize_topic(&check.username, &check.topic, check.acc);
+    if client.is_some() && push.is_presence_publish(&check.username, &check.topic, check.acc) {
+        return verdict(
+            is_physical_device(&state, &check.username).await && allowed(&state, client).await,
+        );
+    }
     verdict(allowed(&state, client).await)
 }

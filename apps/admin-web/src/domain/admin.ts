@@ -15,6 +15,12 @@ export type LlmCapabilityTag = (typeof llmCapabilityTags)[number]
 export type ProviderStatus = 'ready' | 'disabled' | 'error'
 export type DeviceAdmission = 'enabled' | 'blocked'
 
+/** Server-computed Device Presence as sent by the Admin API. */
+export interface DevicePresencePayload {
+  state: string
+  last_seen_at: number | null
+}
+
 /** A provider instance in the global catalog. Templates bind to these by id. */
 export interface ProviderInstance {
   source?: import('@/api/types/providers').AdminProvider['source']
@@ -152,7 +158,7 @@ export interface Device {
   kind?: 'physical' | 'web_assistant'
   description: string
   admission: DeviceAdmission
-  presence?: { state: string; last_seen_at: number | null }
+  presence?: DevicePresencePayload
   /** `undefined` means the device follows the agent default template. */
   templateId?: string
   lastSeen: number | null

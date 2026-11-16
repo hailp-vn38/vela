@@ -1,3 +1,4 @@
+import type { DevicePresencePayload } from '@/domain/admin'
 import type { Locale } from '@/composables/useI18n'
 import { translate } from '@/composables/useI18n'
 import type { MessageKey } from '@/i18n/messages'
@@ -11,11 +12,6 @@ export interface DevicePresencePresentation {
   label: string
   tone: DevicePresenceTone
   lastSeen: string
-}
-
-export interface DevicePresencePayload {
-  state: string
-  last_seen_at: number | null
 }
 
 const labels: Record<DevicePresenceState, MessageKey> = {

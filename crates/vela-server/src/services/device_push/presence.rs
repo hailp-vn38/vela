@@ -32,11 +32,8 @@ impl PresenceIngest {
     ) -> Self {
         let index = if enabled {
             match database.as_ref() {
-                Some(database) => match database.device_presence_identities().await {
-                    Ok(rows) => rows
-                        .into_iter()
-                        .map(|(row_id, device_id)| (device_key(&device_id), row_id))
-                        .collect(),
+                Some(database) => match load_device_rows(database).await {
+                    Ok(rows) => rows,
                     Err(error) => {
                         tracing::warn!(
                             event = "device_presence_index_load_failed",
@@ -149,12 +146,9 @@ impl PresenceIngest {
         let Some(database) = self.database.as_ref() else {
             return None;
         };
-        match database.device_presence_identities().await {
+        match load_device_rows(database).await {
             Ok(rows) => {
-                *self.device_rows.write().unwrap() = rows
-                    .into_iter()
-                    .map(|(row_id, device_id)| (device_key(&device_id), row_id))
-                    .collect();
+                *self.device_rows.write().unwrap() = rows;
             }
             Err(error) => tracing::debug!(
                 event = "device_presence_index_refresh_failed",
@@ -182,6 +176,18 @@ enum PresenceBeatKind {
     Paused,
 }
 
+/// Maps each Device Key to its Device row, the only way a topic is tied to a Device.
+async fn load_device_rows(database: &Database) -> Result<HashMap<String, i64>, sqlx::Error> {
+    Ok(database
+        .device_presence_identities()
+        .await?
+        .into_iter()
+        .map(|(row_id, device_id)| (device_key(&device_id), row_id))
+        .collect())
+}
+
+/// The ACL accepts any hex case, but Device Keys are minted lowercase, so only lowercase beats
+/// can match a Device.
 fn device_key_from_presence_topic(topic: &str) -> Option<&str> {
     let key = device_key_from_topic(topic, "/presence")?;
     key.bytes()

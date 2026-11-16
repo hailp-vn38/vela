@@ -3,42 +3,19 @@ use crate::{
     config::AppConfig,
     database::Database,
     providers::ProviderSet,
-    services::device::presence::{DevicePresence, PresenceClock, SqlitePresenceStore},
+    services::device::presence::{DevicePresence, SqlitePresenceStore},
     services::device_push::{BrokerEvent, DevicePush, RecordingPublisher},
 };
 use futures_util::{SinkExt, StreamExt};
 use reqwest::StatusCode;
 use serde_json::{Value, json};
-use std::{
-    sync::{
-        Arc,
-        atomic::{AtomicI64, Ordering},
-    },
-    time::Duration,
-};
+use std::{sync::Arc, time::Duration};
 use tokio_tungstenite::{
     connect_async,
     tungstenite::{Message, client::IntoClientRequest},
 };
 
-struct ManualClock(AtomicI64);
-
-impl ManualClock {
-    fn new(now_ms: i64) -> Self {
-        Self(AtomicI64::new(now_ms))
-    }
-
-    fn advance(&self, duration: Duration) {
-        self.0
-            .fetch_add(duration.as_millis() as i64, Ordering::SeqCst);
-    }
-}
-
-impl PresenceClock for ManualClock {
-    fn now_ms(&self) -> i64 {
-        self.0.load(Ordering::SeqCst)
-    }
-}
+use crate::services::device::presence::tests::ManualClock;
 
 async fn presence_server() -> (
     String,

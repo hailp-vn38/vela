@@ -85,6 +85,22 @@ async fn credentials_from_ota_pass_user_and_topic_checks_then_block_denies() {
 }
 
 #[tokio::test]
+async fn web_assistant_may_not_publish_presence_but_keeps_its_signal_topic() {
+    let (base, db, task) = start(push_config(), false).await;
+    insert_device(&db, "web-assistant", true).await;
+    let pool = sqlx::SqlitePool::connect(&db).await.unwrap();
+    sqlx::query("UPDATE devices SET kind = 'web_assistant' WHERE device_id = 'web-assistant'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let signal = vela_server::services::device_push::DevicePush::signal_topic("web-assistant");
+    let presence = format!("{}/presence", signal.trim_end_matches("/signal"));
+    assert_eq!(check_acl(&base, "web-assistant", &signal, 4).await, 200);
+    assert_eq!(check_acl(&base, "web-assistant", &presence, 2).await, 403);
+    task.abort();
+}
+
+#[tokio::test]
 async fn wrong_password_unknown_device_are_denied() {
     let (base, db, task) = start(push_config(), false).await;
     insert_device(&db, "device-1", true).await;

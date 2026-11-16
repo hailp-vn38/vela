@@ -511,7 +511,7 @@ async fn upsert_device_row(
             "UPDATE devices
              SET kind = ?, agent_id = ?, template_id = ?, name = ?, description = ?,
                  enabled = ?, metadata_json = ?, memory_mode = ?,
-                 last_seen_at = ?,
+                 last_seen_at = (SELECT MAX(seen) FROM (SELECT last_seen_at AS seen UNION ALL SELECT ?)),
                  last_beat_at = CASE WHEN ? THEN ? ELSE last_beat_at END,
                  revision = ?, updated_at = ?
              WHERE id = ?",

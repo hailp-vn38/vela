@@ -168,7 +168,8 @@ async fn admin_presence_matches_list_and_detail_and_last_seen_survives_restart()
         tokio::time::sleep(Duration::from_millis(25)).await;
         closed_detail = device_detail(&client, &base, &token).await;
     }
-    assert_eq!(closed_detail["presence"]["state"], "unknown");
+    // Closing a session extends the liveness window, so the Device still reads as reachable.
+    assert_eq!(closed_detail["presence"]["state"], "reachable");
     assert_eq!(closed_detail["ws_online"], false);
     assert_eq!(closed_detail["revision"], 1);
     assert_eq!(

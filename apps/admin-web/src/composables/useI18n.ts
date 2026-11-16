@@ -88,9 +88,6 @@ export function useI18n() {
     setLocale,
     providerTypeLabel: (type: ProviderType) => translate(providerTypeKeys[type]),
     providerStatusLabel: (status: ProviderStatus) => translate(providerStatusKeys[status]),
-    deviceAdmissionLabel: (admission: DeviceAdmission) => translate(
-      admission === 'enabled' ? 'devices.enabled' : 'devices.disabled',
-    ),
     formatDateTime: (value: string | Date) =>
       new Date(value).toLocaleString(locale.value === 'vi' ? 'vi-VN' : 'en-US'),
     formatRelative: (value: string) => formatRelativeTime(value, locale.value),

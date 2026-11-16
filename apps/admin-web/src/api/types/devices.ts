@@ -1,3 +1,4 @@
+import type { DevicePresencePayload } from '@/domain/admin'
 import type { Page, PageQuery } from './common'
 
 export type MemoryMode = 'off' | 'read' | 'read_write'
@@ -14,7 +15,7 @@ export interface AdminDevice {
   memory_mode: MemoryMode
   ws_online?: boolean
   direct_tts_supported?: boolean
-  presence?: { state: string; last_seen_at: number | null }
+  presence?: DevicePresencePayload
   enabled: number
   revision: number
   created_at?: number
