@@ -22,6 +22,7 @@ fn live(fail: bool) -> (Arc<SystemLive>, Arc<CountedSummary>) {
     let live = Arc::new(SystemLive::new(
         Arc::new(SystemMetrics::new()),
         source.clone(),
+        crate::services::provider::health::ProviderHealth::unavailable(),
     ));
     (live, source)
 }
@@ -33,7 +34,11 @@ async fn resource_samples_replace_the_snapshot_and_none_clears_resources() {
         calls: AtomicUsize::new(0),
         fail: false,
     });
-    let live = Arc::new(SystemLive::new(metrics.clone(), source));
+    let live = Arc::new(SystemLive::new(
+        metrics.clone(),
+        source,
+        crate::services::provider::health::ProviderHealth::unavailable(),
+    ));
     let snapshot = live.subscribe();
     let stop = CancellationToken::new();
     let task = live.clone().start(stop.clone());

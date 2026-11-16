@@ -3,6 +3,7 @@
 pub(super) mod adapters;
 pub(super) mod diagnostics;
 pub(super) mod draft_tests;
+mod health_usage;
 mod response;
 
 pub(super) use adapters::{
@@ -12,6 +13,7 @@ pub(super) use adapters::{
 pub(super) use diagnostics::{
     prepare_provider, test_asr_provider, test_llm_provider, test_tts_provider, test_vad_provider,
 };
+pub(super) use health_usage::{check_health, get_health, provider_usage, usage_summary};
 
 use self::response::{adapter_matches_kind, generate_provider_key, managed_provider_response};
 use super::*;
@@ -119,6 +121,7 @@ pub(super) async fn create_provider(State(state): State<AppState>, request: Requ
     {
         return write_error(&request, cause);
     }
+    state.sync_provider_health_catalog().await;
     if body.kind == "llm" {
         let _ = crate::services::task_flow::sync_orchestrator_from_state(&state).await;
     }
@@ -184,16 +187,108 @@ pub(super) async fn list_providers(
         Ok(value) => value,
         Err(()) => return error(&request, StatusCode::BAD_REQUEST, "invalid_query"),
     };
+    let health_filter = match parse_health_filter(query.health.as_deref()) {
+        Ok(value) => value,
+        Err(()) => return error(&request, StatusCode::BAD_REQUEST, "invalid_query"),
+    };
     let config_items: Vec<_> =
         crate::providers::config_catalog::deployment_snapshots(&state.config)
             .iter()
             .map(crate::providers::config_catalog::public_provider)
             .collect();
     let config_json = serde_json::to_string(&config_items).expect("public catalog is serializable");
-    match database.list_providers(&filters, query.sort.as_deref(), page, size, &config_json).await {
-        Ok(result) => Json(serde_json::json!({"items":result.items.into_iter().map(|item| managed_provider_response(item, &state)).collect::<Vec<_>>(),"page":page,"page_size":size,"max_page_size":PAGE_MAX,"total":result.total,"total_pages":provider_total_pages(result.total, size),"facets":result.facets})).into_response(),
-        Err(value) => sql_error(&request, &value),
+
+    let Some(health_filter) = health_filter else {
+        return match database
+            .list_providers(&filters, query.sort.as_deref(), page, size, &config_json)
+            .await
+        {
+            Ok(result) => Json(serde_json::json!({"items":result.items.into_iter().map(|item| managed_provider_response(item, &state)).collect::<Vec<_>>(),"page":page,"page_size":size,"max_page_size":PAGE_MAX,"total":result.total,"total_pages":provider_total_pages(result.total, size),"facets":result.facets})).into_response(),
+            Err(value) => sql_error(&request, &value),
+        };
+    };
+
+    // Health is process-local, so apply it after the database and deployment catalogs have been
+    // combined. Read each bounded database page until the filtered total can be computed exactly.
+    let mut all_items = Vec::new();
+    let mut current_page = 1;
+    let mut facets = serde_json::Value::Null;
+    loop {
+        let result = match database
+            .list_providers(
+                &filters,
+                query.sort.as_deref(),
+                current_page,
+                PAGE_MAX,
+                &config_json,
+            )
+            .await
+        {
+            Ok(result) => result,
+            Err(value) => return sql_error(&request, &value),
+        };
+        if current_page == 1 {
+            facets = result.facets.clone();
+        }
+        let total = result.total;
+        let count = result.items.len();
+        all_items.extend(result.items);
+        if count == 0 || all_items.len() as i64 >= total {
+            break;
+        }
+        current_page += 1;
     }
+    let health = state.provider_health.snapshot();
+    let health = health.borrow().clone();
+    all_items.retain(|provider| {
+        health
+            .entries
+            .get(&provider.key)
+            .is_some_and(|entry| health_filter.contains(&entry.status))
+    });
+    let total = all_items.len() as i64;
+    let start = (page.saturating_sub(1) as usize).saturating_mul(size as usize);
+    let items = all_items
+        .into_iter()
+        .skip(start)
+        .take(size as usize)
+        .map(|item| managed_provider_response(item, &state))
+        .collect::<Vec<_>>();
+    Json(serde_json::json!({
+        "items": items,
+        "page": page,
+        "page_size": size,
+        "max_page_size": PAGE_MAX,
+        "total": total,
+        "total_pages": provider_total_pages(total, size),
+        "facets": facets,
+    }))
+    .into_response()
+}
+
+fn parse_health_filter(
+    value: Option<&str>,
+) -> Result<Option<Vec<crate::services::provider::health::HealthStatus>>, ()> {
+    let Some(value) = value else {
+        return Ok(None);
+    };
+    let mut statuses = Vec::new();
+    for value in value.split(',') {
+        let status = match value {
+            "up" => crate::services::provider::health::HealthStatus::Up,
+            "degraded" => crate::services::provider::health::HealthStatus::Degraded,
+            "down" => crate::services::provider::health::HealthStatus::Down,
+            "unknown" => crate::services::provider::health::HealthStatus::Unknown,
+            _ => return Err(()),
+        };
+        if !statuses.contains(&status) {
+            statuses.push(status);
+        }
+    }
+    if statuses.is_empty() {
+        return Err(());
+    }
+    Ok(Some(statuses))
 }
 
 #[derive(Deserialize)]
@@ -210,6 +305,8 @@ pub(super) struct ProviderListQuery {
     kind: Option<String>,
     #[serde(default)]
     sort: Option<String>,
+    #[serde(default)]
+    health: Option<String>,
 }
 
 fn provider_total_pages(total: i64, page_size: u32) -> i64 {
@@ -415,6 +512,7 @@ pub(super) async fn patch_provider(
     {
         return write_error(&request, cause);
     }
+    state.sync_provider_health_catalog().await;
     if let Some(prewarm) = &state.provider_prewarm {
         prewarm.provider(provider_id, expected + 1).await;
     }

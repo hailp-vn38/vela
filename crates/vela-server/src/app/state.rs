@@ -205,7 +205,10 @@ impl AppState {
         )
         .await
         {
-            tracing::warn!(event = "provider_health_catalog_refresh_failed", "Provider Health catalog refresh failed");
+            tracing::warn!(
+                event = "provider_health_catalog_refresh_failed",
+                "Provider Health catalog refresh failed"
+            );
         }
     }
 
@@ -343,6 +346,7 @@ impl AppState {
                 Arc::new(crate::services::system::live::SystemStatusAdapter(
                     self.system_status(),
                 )),
+                self.provider_health.clone(),
             ))
         }))
     }
@@ -428,6 +432,19 @@ impl AppState {
         desired_revision: i64,
     ) -> Self {
         let instance_id = instance_id.into();
+        let provider = match (
+            self.llm_usage.as_ref(),
+            crate::providers::config_catalog::ProviderRef::parse(&instance_id, Some("llm")),
+        ) {
+            (Some(ledger), Ok(provider_ref)) => crate::providers::llm::metered::meter_llm(
+                provider,
+                provider_ref,
+                None,
+                "test",
+                &crate::providers::llm::metered::MeteringDeps::new(Arc::clone(ledger)),
+            ),
+            _ => provider,
+        };
         Arc::make_mut(&mut self.runtimes).llm.insert(
             instance_id.clone(),
             Arc::new(LlmRuntime::new(provider, concurrency, timeout)),

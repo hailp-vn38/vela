@@ -496,12 +496,19 @@ fn provider_and_gateway_routes() -> Router<AppState> {
             "/providers",
             get(providers::list_providers).post(providers::create_provider),
         )
+        .route("/providers/health", get(providers::get_health))
+        .route("/llm-usage", get(providers::usage_summary))
         .route(
             "/providers/{key}",
             get(providers::get_provider)
                 .patch(providers::patch_provider)
                 .delete(deletion::delete_provider),
         )
+        .route(
+            "/providers/{key}/health/check",
+            axum::routing::post(providers::check_health),
+        )
+        .route("/providers/{key}/usage", get(providers::provider_usage))
         .route(
             "/providers/{key}/templates",
             get(providers::list_provider_templates),

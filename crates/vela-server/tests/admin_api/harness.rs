@@ -264,7 +264,7 @@ pub async fn server_with_device_push() -> (String, tokio::task::JoinHandle<()>) 
     .await
 }
 
-async fn server_with_extra_config(
+pub async fn server_with_extra_config(
     api_enabled: bool,
     database_uri: &str,
     resolver: Arc<dyn vela_server::database::secrets::SecretResolver>,

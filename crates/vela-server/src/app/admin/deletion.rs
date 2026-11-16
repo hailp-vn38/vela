@@ -41,7 +41,11 @@ pub(super) async fn delete_provider(
     if key.starts_with("config:") {
         return error(&request, StatusCode::CONFLICT, "config_provider_readonly");
     }
-    delete_by_key(&state, &key, request, DeleteResource::Provider).await
+    let response = delete_by_key(&state, &key, request, DeleteResource::Provider).await;
+    if response.status() == StatusCode::NO_CONTENT {
+        state.sync_provider_health_catalog().await;
+    }
+    response
 }
 
 pub(super) async fn delete_mcp_server(
