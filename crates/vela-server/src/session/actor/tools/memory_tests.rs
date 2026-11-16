@@ -316,7 +316,7 @@ async fn no_memory_tool_falls_through_to_silent_delivery() {
         let call = tool_call("call", name, serde_json::json!({}));
         let target = actor.resolve_tool(&call.name);
         assert_eq!(
-            actor.round_result_delivery(&[target.clone()]),
+            actor.round_result_delivery(std::slice::from_ref(&target)),
             McpResultDelivery::LlmThenTts,
             "{name}"
         );

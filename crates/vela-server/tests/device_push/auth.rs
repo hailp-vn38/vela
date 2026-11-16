@@ -156,7 +156,7 @@ async fn service_account_publishes_signal_and_reads_presence_topics_only() {
         200
     );
     assert_eq!(
-        check_acl(&base, "vela-server", &presence_wildcard, 1).await,
+        check_acl(&base, "vela-server", presence_wildcard, 1).await,
         403
     );
     assert_eq!(
@@ -204,7 +204,7 @@ async fn zero_presence_interval_denies_all_presence_acl_but_keeps_wake_signal_ac
     let presence_topic = format!("{}/presence", signal_topic.trim_end_matches("/signal"));
     assert!(body["push"].get("presence").is_none());
 
-    assert_eq!(check_acl(&base, "device-1", &signal_topic, 4).await, 200);
+    assert_eq!(check_acl(&base, "device-1", signal_topic, 4).await, 200);
     assert_eq!(check_acl(&base, "device-1", &presence_topic, 2).await, 403);
     assert_eq!(
         check_acl(&base, "vela-server", "vela/v1/devices/+/presence", 4).await,
@@ -214,7 +214,7 @@ async fn zero_presence_interval_denies_all_presence_acl_but_keeps_wake_signal_ac
         check_acl(&base, "vela-server", &presence_topic, 1).await,
         403
     );
-    assert_eq!(check_acl(&base, "vela-server", &signal_topic, 2).await, 200);
+    assert_eq!(check_acl(&base, "vela-server", signal_topic, 2).await, 200);
     task.abort();
 }
 

@@ -165,10 +165,8 @@ impl SessionActor {
             batch.in_flight = None;
         }
         self.record_tool_call(call, outcome.to_tool_result(), outcome.ok);
-        if let Some(response) = outcome.speak {
-            if let Some(batch) = self.tool_batch.as_mut() {
-                batch.direct_response.get_or_insert(response);
-            }
+        if let (Some(response), Some(batch)) = (outcome.speak, self.tool_batch.as_mut()) {
+            batch.direct_response.get_or_insert(response);
         }
         self.dispatch_next_tool();
     }

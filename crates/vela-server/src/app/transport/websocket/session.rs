@@ -437,17 +437,15 @@ pub(super) async fn handle_socket(
             }
         }
     }
-    if registered {
-        if active_device_sessions.unregister(device_db_id, &session_id) {
-            device_presence
-                .record(
-                    device_db_id,
-                    crate::services::device::presence::DevicePresenceSignal::SessionClosed {
-                        session_id: session_id.clone(),
-                    },
-                )
-                .await;
-        }
+    if registered && active_device_sessions.unregister(device_db_id, &session_id) {
+        device_presence
+            .record(
+                device_db_id,
+                crate::services::device::presence::DevicePresenceSignal::SessionClosed {
+                    session_id: session_id.clone(),
+                },
+            )
+            .await;
     }
     drop(ingress_tx);
     let _ = session.await;

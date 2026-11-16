@@ -282,10 +282,10 @@ impl DevicePresence {
         let mut runtime = self.runtime.lock().await;
         if !runtime.devices.contains_key(&device_id) {
             let stored = self.load_many(&[device_id]).await.remove(&device_id);
-            runtime.devices.insert(
-                device_id,
-                stored.map(PresenceRuntime::from_stored).unwrap_or_default(),
-            );
+            runtime
+                .devices
+                .entry(device_id)
+                .or_insert_with(|| stored.map(PresenceRuntime::from_stored).unwrap_or_default());
         }
         let entry = runtime.devices.get_mut(&device_id).expect("inserted above");
         let mut force_write = false;

@@ -757,8 +757,10 @@ async fn tool_target_delivery_and_continuation_match_each_source_family() {
         },
     };
 
-    let mut device = DeviceMcpState::default();
-    device.result_delivery = Silent;
+    let mut device = DeviceMcpState {
+        result_delivery: Silent,
+        ..Default::default()
+    };
     device
         .tool_delivery
         .insert("Light/Turn-On".to_owned(), DirectTts);

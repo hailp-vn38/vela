@@ -143,9 +143,7 @@ impl PresenceIngest {
         if !should_refresh {
             return None;
         }
-        let Some(database) = self.database.as_ref() else {
-            return None;
-        };
+        let database = self.database.as_ref()?;
         match load_device_rows(database).await {
             Ok(rows) => {
                 *self.device_rows.write().unwrap() = rows;
