@@ -1,0 +1,303 @@
+use super::*;
+
+/// A configuration that parses, so a test can be about the database section and nothing else.
+fn config(extra: &str) -> AppConfig {
+    toml::from_str(&format!(
+        r#"
+[server]
+bind = "127.0.0.1:0"
+public_ws_url = "ws://127.0.0.1:0/voice/v1/"
+
+[provider_defaults]
+vad = "vad"
+asr = "asr"
+llm = "llm"
+tts = "tts"
+
+[database]
+url = "sqlite://data/vela.db"
+{extra}
+"#
+    ))
+    .expect("the minimal configuration parses")
+}
+
+#[test]
+fn device_push_is_off_by_default_and_rejects_enabling_without_required_fields() {
+    assert!(validate_device_push(&config("")).is_ok());
+    let missing = |fields: &str| {
+        validate_device_push(&config(&format!("[device_push]\nenabled = true\n{fields}")))
+    };
+    assert!(missing("").is_err());
+    assert!(missing("endpoint = \"h:8883\"\nbroker_url = \"mqtt://b:1883\"").is_err());
+    assert!(missing("endpoint = \"h:8883\"\nsecret = \"s\"").is_err());
+    assert!(missing("broker_url = \"mqtt://b:1883\"\nsecret = \"s\"").is_err());
+    let long = "s".repeat(32);
+    assert!(
+        missing(&format!(
+            "endpoint = \"h:8883\"\nbroker_url = \"mqtt://b:1883\"\nsecret = \"{long}\""
+        ))
+        .is_ok()
+    );
+    assert!(
+        missing("endpoint = \"h:8883\"\nbroker_url = \"mqtt://b:1883\"\nsecret = \"short\"")
+            .is_err()
+    );
+}
+
+#[test]
+fn device_push_presence_interval_defaults_to_sixty_and_allows_zero_or_at_least_fifteen() {
+    assert_eq!(config("").device_push.presence_interval_seconds, 60);
+    let secret = "s".repeat(32);
+    let with_interval = |interval: u32| {
+        config(&format!(
+            "[device_push]\nenabled = true\nendpoint = \"h:8883\"\nbroker_url = \"mqtt://b:1883\"\nsecret = \"{secret}\"\npresence_interval_seconds = {interval}"
+        ))
+    };
+    assert!(validate_device_push(&with_interval(0)).is_ok());
+    assert!(validate_device_push(&with_interval(15)).is_ok());
+    assert!(validate_device_push(&with_interval(60)).is_ok());
+    for interval in 1..15 {
+        assert!(validate_device_push(&with_interval(interval)).is_err());
+    }
+}
+
+#[test]
+fn memory_section_defaults_to_off_with_the_specified_limits() {
+    let memory = config("").memory;
+    assert!(!memory.enabled);
+    assert_eq!(memory.vault_dir, std::path::Path::new("data/memory-vault"));
+    assert_eq!(memory.voice_summary_max_bytes, 4_000);
+    assert_eq!(memory.max_facts_per_scope, 500);
+    assert_eq!(memory.max_fact_body_chars, 2_000);
+}
+
+#[test]
+fn wiki_sync_defaults_off_for_existing_configs_without_the_section() {
+    let wiki = config("").wiki;
+    assert!(!wiki.sync.enabled);
+    assert_eq!(wiki.sync.interval_min, 5);
+    assert_eq!(wiki.sync.debounce_sec, 30);
+}
+
+#[test]
+fn wiki_sync_rejects_credentials_and_missing_or_permissive_ssh_keys() {
+    let missing_key = config(
+        r#"
+[wiki.sync]
+enabled = true
+remote_url = "git@github.com:owner/repo.git"
+"#,
+    );
+    assert!(!missing_key.wiki.sync.valid());
+
+    let credential_remote = config(
+        r#"
+[wiki.sync]
+enabled = true
+remote_url = "https://user:token@example.com/repo.git"
+ssh_key_path = "/tmp/key"
+known_hosts_path = "/tmp/known_hosts"
+"#,
+    );
+    assert!(!credential_remote.wiki.sync.valid());
+
+    let dir = std::env::temp_dir().join(format!("wiki-sync-config-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let key = dir.join("deploy-key");
+    let known_hosts = dir.join("known_hosts");
+    std::fs::write(&key, "private key fixture").unwrap();
+    std::fs::write(&known_hosts, "github.com ssh-ed25519 fixture").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o644)).unwrap();
+    }
+    let permissive_key = config(&format!(
+        "[wiki.sync]\nenabled = true\nremote_url = \"git@github.com:owner/repo.git\"\nssh_key_path = {:?}\nknown_hosts_path = {:?}\n",
+        key, known_hosts
+    ));
+    #[cfg(unix)]
+    assert!(!permissive_key.wiki.sync.valid());
+    #[cfg(not(unix))]
+    assert!(permissive_key.wiki.sync.valid());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    let private_key = config(&format!(
+        "[wiki.sync]\nenabled = true\nremote_url = \"git@github.com:owner/repo.git\"\nssh_key_path = {:?}\nknown_hosts_path = {:?}\n",
+        key, known_hosts
+    ));
+    assert!(private_key.wiki.sync.valid());
+    let mapped = private_key.wiki.sync.to_core_config();
+    assert_eq!(mapped.max_file_bytes, 50 * 1024 * 1024);
+    assert_eq!(mapped.branch, "main");
+    assert!(matches!(mapped.auth, wiki_core::GitAuth::SshKey { .. }));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn memory_section_rejects_zero_limits_even_while_disabled() {
+    for field in [
+        "voice_summary_max_bytes",
+        "max_facts_per_scope",
+        "max_fact_body_chars",
+    ] {
+        let error = config(&format!("[memory]\n{field} = 0"))
+            .validate()
+            .expect_err(field);
+        assert!(error.to_string().contains("Memory"), "{field}: {error}");
+    }
+}
+
+#[test]
+fn capture_and_retention_bounds_are_checked_before_a_listener_binds() {
+    assert!(validate_database(&config("")).is_ok());
+
+    assert!(
+        validate_database(&config(
+            r#"
+[database.history]
+enabled = true
+"#
+        ))
+        .is_ok(),
+        "the opt-in is accepted with the documented defaults"
+    );
+    assert!(
+        validate_database(&config(
+            r#"
+[database.history]
+retention_days = 0
+"#
+        ))
+        .is_err(),
+        "an archive with no retention window is not a retention policy"
+    );
+    assert!(
+        validate_database(&config(
+            r#"
+[database.history]
+retention_days = 366
+"#
+        ))
+        .is_err()
+    );
+    assert!(
+        validate_database(&config(
+            r#"
+[database.history]
+queue_capacity = 0
+"#
+        ))
+        .is_err(),
+        "a zero-capacity hand-off could only ever drop every record"
+    );
+}
+
+#[test]
+fn retention_is_bounded_whether_or_not_capture_is_on() {
+    let mut capture_off = config(
+        r#"
+[database.history]
+enabled = false
+retention_days = 0
+"#,
+    );
+    assert!(
+        validate_database(&capture_off).is_err(),
+        "turning capture off must not make retention unbounded either"
+    );
+    capture_off.database.history.retention_days = 30;
+    assert!(validate_database(&capture_off).is_ok());
+}
+
+#[test]
+fn speaker_recognition_bounds_are_enforced() {
+    assert!(validate_speaker_recognition(&config("")).is_ok());
+    assert!(
+        validate_speaker_recognition(&config(
+            r#"
+[speaker_recognition]
+max_speakers = 0
+"#
+        ))
+        .is_err()
+    );
+    assert!(
+        validate_speaker_recognition(&config(
+            r#"
+[speaker_recognition.enrollment]
+min_samples = 5
+max_samples = 3
+"#
+        ))
+        .is_err()
+    );
+    assert!(
+        validate_speaker_recognition(&config(
+            r#"
+[speaker_recognition.enrollment]
+min_clip_ms = 10_000
+max_clip_ms = 5_000
+"#
+        ))
+        .is_err()
+    );
+    assert!(
+        validate_speaker_recognition(&config(
+            r#"
+[speaker_recognition.enrollment]
+ttl_ms = 1_000
+"#
+        ))
+        .is_err()
+    );
+    assert!(
+        validate_speaker_recognition(&config(
+            r#"
+[speaker_recognition.observe]
+min_clip_ms = 500
+"#
+        ))
+        .is_err()
+    );
+    assert!(
+        validate_speaker_recognition(&config(
+            r#"
+[speaker_recognition.observe]
+join_timeout_ms = 0
+"#
+        ))
+        .is_err()
+    );
+}
+
+#[test]
+fn onnx_runtime_library_adapts_to_host_os_when_sibling_exists() {
+    let dir = std::env::temp_dir().join(format!("voice-onnx-resolve-{}", uuid::Uuid::new_v4()));
+    let ort_dir = dir.join("runtime/onnxruntime");
+    fs::create_dir_all(&ort_dir).unwrap();
+    let (foreign, native) = if cfg!(target_os = "macos") {
+        ("libonnxruntime.so", "libonnxruntime.dylib")
+    } else {
+        ("libonnxruntime.dylib", "libonnxruntime.so")
+    };
+    fs::write(ort_dir.join(native), b"stub").unwrap();
+    let mut parsed = config(&format!(
+        r#"
+[runtime.onnx]
+library = "runtime/onnxruntime/{foreign}"
+"#
+    ));
+    parsed
+        .resolve_environment(&dir.join("config.toml"))
+        .unwrap();
+    assert_eq!(
+        parsed.runtime.onnx.library,
+        std::path::PathBuf::from(format!("runtime/onnxruntime/{native}"))
+    );
+    let _ = fs::remove_dir_all(dir);
+}

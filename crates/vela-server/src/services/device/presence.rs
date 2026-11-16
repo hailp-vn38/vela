@@ -168,6 +168,8 @@ impl PresenceStore for SqlitePresenceStore {
 pub struct InMemoryPresenceStore {
     rows: Mutex<HashMap<i64, StoredDevicePresence>>,
     write_count: std::sync::atomic::AtomicUsize,
+    write_attempt_count: std::sync::atomic::AtomicUsize,
+    fail_next_write: std::sync::atomic::AtomicBool,
 }
 
 impl InMemoryPresenceStore {
@@ -177,6 +179,16 @@ impl InMemoryPresenceStore {
 
     pub fn write_count(&self) -> usize {
         self.write_count.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    pub fn write_attempt_count(&self) -> usize {
+        self.write_attempt_count
+            .load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    pub fn fail_next_write(&self) {
+        self.fail_next_write
+            .store(true, std::sync::atomic::Ordering::SeqCst);
     }
 }
 
@@ -201,6 +213,10 @@ impl PresenceStore for InMemoryPresenceStore {
     ) -> Result<(), PresenceStoreError> {
         use std::sync::atomic::Ordering;
 
+        self.write_attempt_count.fetch_add(1, Ordering::SeqCst);
+        if self.fail_next_write.swap(false, Ordering::SeqCst) {
+            return Err(PresenceStoreError);
+        }
         let mut rows = self.rows.lock().unwrap();
         let row = rows.entry(device_id).or_default();
         if row.kind.is_empty() {
@@ -221,6 +237,8 @@ struct PresenceRuntime {
     last_seen_at: Option<i64>,
     last_beat_at: Option<i64>,
     last_persisted_at: Option<i64>,
+    last_persisted_beat_at: Option<i64>,
+    beat_persistence_failed: bool,
     alive_until: Option<i64>,
     session_id: Option<String>,
 }
@@ -232,6 +250,7 @@ impl PresenceRuntime {
             last_seen_at: row.last_seen_at,
             last_beat_at: row.last_beat_at,
             last_persisted_at: row.last_seen_at,
+            last_persisted_beat_at: row.last_beat_at,
             ..Self::default()
         }
     }
@@ -243,6 +262,10 @@ impl PresenceRuntime {
         self.last_seen_at = max_timestamp(self.last_seen_at, row.last_seen_at);
         self.last_beat_at = max_timestamp(self.last_beat_at, row.last_beat_at);
         self.last_persisted_at = max_timestamp(self.last_persisted_at, row.last_seen_at);
+        self.last_persisted_beat_at = max_timestamp(self.last_persisted_beat_at, row.last_beat_at);
+        if self.last_persisted_beat_at == self.last_beat_at {
+            self.beat_persistence_failed = false;
+        }
     }
 }
 
@@ -325,24 +348,38 @@ impl DevicePresence {
             return;
         }
         entry.last_seen_at = Some(entry.last_seen_at.unwrap_or(i64::MIN).max(now));
+        let beat_needs_first_write =
+            entry.last_beat_at.is_some() && entry.last_persisted_beat_at.is_none();
         let should_write = force_write
+            || beat_needs_first_write
+            || entry.beat_persistence_failed
             || entry
                 .last_persisted_at
                 .is_none_or(|last| now.saturating_sub(last) >= WRITE_INTERVAL.as_millis() as i64);
         if should_write {
             let persisted_seen_at = entry.last_seen_at.unwrap_or(now);
+            let persisted_beat_at = entry.last_beat_at;
             match self
                 .store
-                .store_seen(device_id, persisted_seen_at, entry.last_beat_at)
+                .store_seen(device_id, persisted_seen_at, persisted_beat_at)
                 .await
             {
-                Ok(()) => entry.last_persisted_at = Some(persisted_seen_at),
-                Err(error) => tracing::warn!(
-                    event = "device_presence_store_write_failed",
-                    device_row_id = device_id,
-                    %error,
-                    "Device Presence timestamp could not be persisted"
-                ),
+                Ok(()) => {
+                    entry.last_persisted_at = Some(persisted_seen_at);
+                    entry.last_persisted_beat_at = persisted_beat_at;
+                    entry.beat_persistence_failed = false;
+                }
+                Err(error) => {
+                    if persisted_beat_at.is_some() {
+                        entry.beat_persistence_failed = true;
+                    }
+                    tracing::warn!(
+                        event = "device_presence_store_write_failed",
+                        device_row_id = device_id,
+                        %error,
+                        "Device Presence timestamp could not be persisted"
+                    );
+                }
             }
         }
     }

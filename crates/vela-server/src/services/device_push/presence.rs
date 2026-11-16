@@ -1,4 +1,4 @@
-use super::{TOPIC_PREFIX, device_key};
+use super::{device_key, device_key_from_topic};
 use crate::{
     database::Database,
     services::{device::presence::DevicePresence, device::presence::DevicePresenceSignal},
@@ -183,40 +183,12 @@ enum PresenceBeatKind {
 }
 
 fn device_key_from_presence_topic(topic: &str) -> Option<&str> {
-    let key = topic
-        .strip_prefix(TOPIC_PREFIX)?
-        .strip_prefix('/')?
-        .strip_suffix("/presence")?;
-    (key.len() == 32
-        && key
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)))
-    .then_some(key)
+    let key = device_key_from_topic(topic, "/presence")?;
+    key.bytes()
+        .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        .then_some(key)
 }
 
 #[cfg(test)]
-mod tests {
-    use super::device_key_from_presence_topic;
-
-    #[test]
-    fn presence_topic_requires_exact_lowercase_device_key_shape() {
-        assert_eq!(
-            device_key_from_presence_topic(
-                "vela/v1/devices/0123456789abcdef0123456789abcdef/presence"
-            ),
-            Some("0123456789abcdef0123456789abcdef")
-        );
-        assert!(
-            device_key_from_presence_topic(
-                "vela/v1/devices/0123456789ABCDEF0123456789ABCDEF/presence"
-            )
-            .is_none()
-        );
-        assert!(
-            device_key_from_presence_topic(
-                "vela/v1/devices/0123456789abcdef0123456789abcdef/extra/presence"
-            )
-            .is_none()
-        );
-    }
-}
+#[path = "presence_tests.rs"]
+mod tests;

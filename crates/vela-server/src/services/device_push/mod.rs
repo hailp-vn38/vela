@@ -354,11 +354,15 @@ fn is_presence_topic(topic: &str) -> bool {
 }
 
 fn is_device_topic(topic: &str, suffix: &str) -> bool {
-    topic
-        .strip_prefix(TOPIC_PREFIX)
-        .and_then(|rest| rest.strip_prefix('/'))
-        .and_then(|rest| rest.strip_suffix(suffix))
-        .is_some_and(|key| key.len() == 32 && key.bytes().all(|b| b.is_ascii_hexdigit()))
+    device_key_from_topic(topic, suffix).is_some()
+}
+
+pub(super) fn device_key_from_topic<'a>(topic: &'a str, suffix: &str) -> Option<&'a str> {
+    let key = topic
+        .strip_prefix(TOPIC_PREFIX)?
+        .strip_prefix('/')?
+        .strip_suffix(suffix)?;
+    (key.len() == 32 && key.bytes().all(|byte| byte.is_ascii_hexdigit())).then_some(key)
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -376,40 +380,5 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn push() -> DevicePush {
-        let config: DevicePushConfig = toml::from_str(
-            "enabled = true\nendpoint = \"h:8883\"\nbroker_url = \"mqtt://b:1883\"\n\
-             secret = \"unit-test-secret-0123456789-abcdefghij\"",
-        )
-        .expect("config parses");
-        DevicePush::from_config(&config).expect("enabled")
-    }
-
-    #[test]
-    fn web_credentials_share_the_device_login_but_get_their_own_client_id() {
-        let push = push();
-        let device = push
-            .credentials_for_ota("web_assistant_1", false)
-            .expect("device");
-        let tab_a = push
-            .web_credentials("web_assistant_1", "aaa")
-            .expect("tab a");
-        let tab_b = push
-            .web_credentials("web_assistant_1", "bbb")
-            .expect("tab b");
-        assert_eq!(tab_a.username, device.username);
-        assert_eq!(tab_a.password, device.password);
-        assert_eq!(tab_a.topic, device.topic);
-        assert!(device.presence.is_none());
-        assert_ne!(tab_a.client_id, tab_b.client_id);
-        assert_eq!(tab_a.endpoint, "/mqtt-ws");
-        assert!(
-            push.authenticate(&tab_a.username, &tab_a.password)
-                .is_some()
-        );
-        assert!(push.web_credentials("vela-server", "aaa").is_none());
-    }
-}
+#[path = "tests.rs"]
+mod tests;

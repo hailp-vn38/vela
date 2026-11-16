@@ -248,7 +248,7 @@ async fn latest_seen_survives_restart_and_heartbeat_writes_are_throttled() {
 
     clock.advance(Duration::from_secs(4 * 60));
     presence.record(12, DevicePresenceSignal::Beat).await;
-    assert_eq!(store.write_count(), 1);
+    assert_eq!(store.write_count(), 2);
     assert_eq!(
         presence.get_many(&[12]).await[&12].last_seen_at,
         Some(245_000)
@@ -261,7 +261,66 @@ async fn latest_seen_survives_restart_and_heartbeat_writes_are_throttled() {
     let restarted = DevicePresence::new(store, clock, Duration::from_secs(60));
     let snapshot = &restarted.get_many(&[12]).await[&12];
     assert_eq!(snapshot.state, DevicePresenceState::Unknown);
-    assert_eq!(snapshot.last_seen_at, Some(305_000));
+    assert_eq!(snapshot.last_seen_at, Some(245_000));
+}
+
+#[tokio::test]
+async fn first_beat_persists_even_when_recent_ota_is_within_write_window() {
+    let clock = Arc::new(ManualClock::new(500_000));
+    let store = Arc::new(InMemoryPresenceStore::default());
+    store.seed(
+        12,
+        StoredDevicePresence {
+            kind: "physical".to_owned(),
+            last_seen_at: Some(400_000),
+            last_beat_at: None,
+        },
+    );
+    let presence = DevicePresence::new(store.clone(), clock.clone(), Duration::from_secs(60));
+    presence.source_connected(true).await;
+
+    presence.record(12, DevicePresenceSignal::Beat).await;
+    assert_eq!(store.write_count(), 1);
+
+    clock.advance(Duration::from_secs(4 * 60));
+    presence.record(12, DevicePresenceSignal::Beat).await;
+    assert_eq!(store.write_count(), 1);
+
+    clock.advance(Duration::from_secs(60));
+    presence.record(12, DevicePresenceSignal::Beat).await;
+    assert_eq!(store.write_count(), 2);
+
+    let restarted = DevicePresence::new(store, clock.clone(), Duration::from_secs(60));
+    restarted.source_connected(true).await;
+    clock.advance(Duration::from_secs(151));
+    assert_eq!(
+        restarted.get_many(&[12]).await[&12].state,
+        DevicePresenceState::Offline
+    );
+}
+
+#[tokio::test]
+async fn failed_first_beat_write_is_retried_on_the_next_beat() {
+    let clock = Arc::new(ManualClock::new(500_000));
+    let store = Arc::new(InMemoryPresenceStore::default());
+    store.seed(
+        12,
+        StoredDevicePresence {
+            kind: "physical".to_owned(),
+            last_seen_at: Some(400_000),
+            last_beat_at: None,
+        },
+    );
+    store.fail_next_write();
+    let presence = DevicePresence::new(store.clone(), clock, Duration::from_secs(60));
+
+    presence.record(12, DevicePresenceSignal::Beat).await;
+    assert_eq!(store.write_attempt_count(), 1);
+    assert_eq!(store.write_count(), 0);
+
+    presence.record(12, DevicePresenceSignal::Beat).await;
+    assert_eq!(store.write_attempt_count(), 2);
+    assert_eq!(store.write_count(), 1);
 }
 
 #[tokio::test]
