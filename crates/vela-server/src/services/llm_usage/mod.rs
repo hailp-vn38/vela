@@ -5,7 +5,7 @@ use crate::{
     providers::llm::{TokenUsage, UsageSource},
 };
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, HashMap},
     fmt,
     sync::{Arc, Mutex, MutexGuard},
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -74,13 +74,6 @@ pub struct UsageReport {
     pub series: Vec<UsageSeriesPoint>,
     pub by_model: Vec<UsageModelBreakdown>,
     pub by_source: Vec<UsageSourceBreakdown>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
-pub struct ProviderUsageTotals {
-    pub provider_key: String,
-    pub provider_id: Option<i64>,
-    pub counts: db::UsageCounts,
 }
 
 /// Small clock seam keeps UTC bucket boundaries deterministic in tests.
@@ -376,60 +369,6 @@ impl LlmUsageLedger {
                 })
                 .collect(),
         })
-    }
-
-    /// Returns per-provider totals from SQLite plus the in-memory tail for one time range.
-    pub async fn totals_by_provider(
-        &self,
-        since: i64,
-        until: i64,
-    ) -> Result<Vec<ProviderUsageTotals>, DatabaseError> {
-        let _flush_guard = self.inner.flush_lock.lock().await;
-        let mut totals = db::usage_totals_by_provider(&self.inner.database, since, until)
-            .await?
-            .into_iter()
-            .map(|row| {
-                (
-                    row.provider_key.clone(),
-                    ProviderUsageTotals {
-                        provider_key: row.provider_key,
-                        provider_id: row.provider_id,
-                        counts: row.counts,
-                    },
-                )
-            })
-            .collect::<BTreeMap<_, _>>();
-
-        for row in lock(&self.inner.pending).values().filter(|row| {
-            row.hour_start >= since && row.hour_start < until
-        }) {
-            let provider = totals
-                .entry(row.provider_key.clone())
-                .or_insert_with(|| ProviderUsageTotals {
-                    provider_key: row.provider_key.clone(),
-                    provider_id: row.provider_id,
-                    counts: db::UsageCounts::default(),
-                });
-            if provider.provider_id.is_none() {
-                provider.provider_id = row.provider_id;
-            }
-            provider.counts.add_assign(&row.counts);
-        }
-
-        Ok(totals.into_values().collect())
-    }
-
-    /// Provider keys with recorded calls since an hour cutoff, including the RAM tail.
-    pub async fn provider_keys_since(
-        &self,
-        since: i64,
-    ) -> Result<HashSet<String>, DatabaseError> {
-        Ok(self
-            .totals_by_provider(since, i64::MAX)
-            .await?
-            .into_iter()
-            .map(|row| row.provider_key)
-            .collect())
     }
 }
 
