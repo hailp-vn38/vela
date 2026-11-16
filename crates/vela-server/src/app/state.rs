@@ -97,6 +97,8 @@ pub struct AppState {
     /// Router construction may be repeated in tests; only one reminder scanner belongs to state.
     pub reminder_scheduler_started: Arc<std::sync::atomic::AtomicBool>,
     pub llm_gateway_hub: Arc<crate::services::llm_gateway::LlmGatewayHub>,
+    /// Process-local provider health observations shared by Admin and provider traffic.
+    pub(crate) provider_health: crate::services::provider::health::ProviderHealth,
     pub llm_gateway_refresh_started: Arc<std::sync::atomic::AtomicBool>,
     pub notification_hub: Option<Arc<crate::services::notification_hub::NotificationHub>>,
     /// Present only when `[device_push]` is enabled.
@@ -928,6 +930,7 @@ impl AppState {
             device_presence,
             reminder_scheduler_started: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             llm_gateway_hub,
+            provider_health: crate::services::provider::health::ProviderHealth::unavailable(),
             llm_gateway_refresh_started: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             notification_hub,
             device_push: crate::services::device_push::DevicePush::from_config(&config.device_push)

@@ -3,13 +3,15 @@ use crate::{
     config::AppConfig,
     database::{DesiredProvider, providers::Provider},
 };
+use serde::Serialize;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum ProviderOrigin {
     Database,
     Config,
 }
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub(crate) struct ProviderRef {
     pub origin: ProviderOrigin,
     pub kind: String,
