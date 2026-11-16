@@ -4,10 +4,7 @@ use std::{
     sync::atomic::{AtomicUsize, Ordering},
 };
 
-use super::{
-    AssetAcquirer, AssetError, MODELS_ROOT, ModelPreparation, ProviderAssetManager,
-    prepare_models_in,
-};
+use super::{AssetAcquirer, AssetError, MODELS_ROOT, ModelPreparation, prepare_models_in};
 
 static NEXT_TEMP_DIR: AtomicUsize = AtomicUsize::new(0);
 
@@ -148,41 +145,41 @@ fn preparation_finds_builtin_speaker_through_local_registration_fallback() {
 fn every_local_registration_uses_the_same_directory_as_its_model_paths() {
     let root = Path::new(MODELS_ROOT);
     let registry = crate::providers::compiled_provider_adapter_registry();
-    let expected_paths: [(&dyn ProviderAssetManager, fn() -> std::path::PathBuf); 9] = [
+    let expected_paths: [(&str, fn() -> std::path::PathBuf); 9] = [
         (
-            crate::providers::asr::gipformer::assets::ASSETS,
+            crate::providers::asr::gipformer::assets::DIRECTORY,
             crate::providers::asr::gipformer::assets::model_dir,
         ),
         (
-            crate::providers::asr::sensevoice::assets::ASSETS,
+            crate::providers::asr::sensevoice::assets::DIRECTORY,
             crate::providers::asr::sensevoice::assets::model_dir,
         ),
         (
-            crate::providers::asr::zipformer::assets::ASSETS,
+            crate::providers::asr::zipformer::assets::DIRECTORY,
             crate::providers::asr::zipformer::assets::model_dir,
         ),
         (
-            crate::providers::vad::silero::assets::ASSETS,
+            crate::providers::vad::silero::assets::DIRECTORY,
             crate::providers::vad::silero::assets::model_dir,
         ),
         (
-            crate::providers::tts::kokoro_vi::assets::ASSETS,
+            crate::providers::tts::kokoro_vi::assets::DIRECTORY,
             crate::providers::tts::kokoro_vi::assets::model_dir,
         ),
         (
-            crate::providers::tts::kokoro_vi_lite::assets::ASSETS,
+            crate::providers::tts::kokoro_vi_lite::assets::DIRECTORY,
             crate::providers::tts::kokoro_vi_lite::assets::model_dir,
         ),
         (
-            crate::providers::tts::vieneu::assets::ASSETS,
+            crate::providers::tts::vieneu::assets::DIRECTORY,
             crate::providers::tts::vieneu::assets::model_dir,
         ),
         (
-            crate::providers::tts::vifasttts::assets::ASSETS,
+            crate::providers::tts::vifasttts::assets::DIRECTORY,
             crate::providers::tts::vifasttts::assets::model_dir,
         ),
         (
-            crate::providers::tts::zerotts::assets::ASSETS,
+            crate::providers::tts::zerotts::assets::DIRECTORY,
             crate::providers::tts::zerotts::assets::model_dir,
         ),
     ];
@@ -190,17 +187,13 @@ fn every_local_registration_uses_the_same_directory_as_its_model_paths() {
 
     for descriptor in registry.list(None) {
         if let Some(local) = registry.local(descriptor.adapter) {
-            let (index, (_, model_dir)) = expected_paths
+            let (index, (directory, model_dir)) = expected_paths
                 .iter()
                 .enumerate()
-                .find(|(_, (assets, _))| std::ptr::eq(*assets, local.assets))
+                .find(|(_, (directory, _))| *directory == local.assets.directory())
                 .unwrap_or_else(|| panic!("unhandled local asset manager: {}", descriptor.adapter));
-            assert_eq!(
-                root.join(local.assets.directory()),
-                model_dir(),
-                "{}",
-                descriptor.adapter,
-            );
+            assert_eq!(root.join(directory), model_dir(), "{}", descriptor.adapter,);
+            assert!(!checked[index], "duplicate asset directory: {directory}");
             checked[index] = true;
         }
     }
