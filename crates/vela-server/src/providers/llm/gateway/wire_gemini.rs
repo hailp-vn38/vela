@@ -8,7 +8,8 @@ use tokio::sync::mpsc;
 use crate::{
     database::unix_seconds,
     providers::llm::{
-        ChatMessage, LlmError, LlmEvent, LlmEventStream, LlmOutput, LlmRequest, ToolCall,
+        ChatMessage, LlmError, LlmEvent, LlmEventStream, LlmOutput, LlmRequest, TokenUsage,
+        ToolCall,
     },
     services::llm_gateway::{GatewayLease, vendors::gemini::ANTIGRAVITY_USER_AGENT},
 };
@@ -500,6 +501,22 @@ fn emit_gemini_response_parts(
     });
 }
 
+fn parse_usage(value: &Value) -> Option<TokenUsage> {
+    let metadata = value.get("usageMetadata").or_else(|| {
+        value
+            .get("response")
+            .and_then(|response| response.get("usageMetadata"))
+    })?;
+    Some(TokenUsage {
+        input_tokens: metadata.get("promptTokenCount")?.as_u64()?,
+        output_tokens: metadata.get("candidatesTokenCount")?.as_u64()?,
+        cached_input_tokens: metadata
+            .get("cachedContentTokenCount")
+            .and_then(Value::as_u64),
+        reasoning_tokens: metadata.get("thoughtsTokenCount").and_then(Value::as_u64),
+    })
+}
+
 pub(crate) async fn open_sse_stream(
     http: &reqwest::Client,
     endpoint_base: &str,
@@ -524,6 +541,7 @@ pub(crate) async fn open_sse_stream(
     tokio::spawn(async move {
         let mut raw_buf: Vec<u8> = Vec::new();
         let mut tool_seq = 0u64;
+        let mut usage = None;
         let mut activity = super::provider::ActivityThrottle::new();
 
         loop {
@@ -553,10 +571,16 @@ pub(crate) async fn open_sse_stream(
                 };
                 let payload = data.trim();
                 if payload == "[DONE]" {
+                    if let Some(usage) = usage.take() {
+                        let _ = tx.send(Ok(LlmEvent::Usage(usage)));
+                    }
                     let _ = tx.send(Ok(LlmEvent::Finished));
                     return;
                 }
                 if let Ok(val) = serde_json::from_str::<Value>(payload) {
+                    if let Some(parsed_usage) = parse_usage(&val) {
+                        usage = Some(parsed_usage);
+                    }
                     emit_gemini_response_parts(&val, &mut tool_seq, &tx);
                 }
             }
@@ -572,14 +596,23 @@ pub(crate) async fn open_sse_stream(
             if payload != "[DONE]"
                 && let Ok(val) = serde_json::from_str::<Value>(payload)
             {
+                if let Some(parsed_usage) = parse_usage(&val) {
+                    usage = Some(parsed_usage);
+                }
                 emit_gemini_response_parts(&val, &mut tool_seq, &tx);
             }
         } else if trailing.starts_with('{')
             && let Ok(val) = serde_json::from_str::<Value>(trailing)
         {
+            if let Some(parsed_usage) = parse_usage(&val) {
+                usage = Some(parsed_usage);
+            }
             emit_gemini_response_parts(&val, &mut tool_seq, &tx);
         }
 
+        if let Some(usage) = usage {
+            let _ = tx.send(Ok(LlmEvent::Usage(usage)));
+        }
         let _ = tx.send(Ok(LlmEvent::Finished));
     });
 
