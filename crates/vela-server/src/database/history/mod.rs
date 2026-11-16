@@ -426,6 +426,17 @@ impl RetentionCleaner {
                                  scheduled run still happens"
                             );
                         }
+                        let cutoff = crate::database::unix_seconds()
+                            .unwrap_or_default()
+                            .saturating_sub(crate::database::llm_usage::RETENTION_DAYS * 86_400);
+                        if let Err(error) = database.delete_usage_before(cutoff).await {
+                            tracing::warn!(
+                                event = "llm_usage_retention_skipped",
+                                retention_days = crate::database::llm_usage::RETENTION_DAYS,
+                                reason = %error,
+                                "An LLM usage retention run was abandoned; the next daily run still happens"
+                            );
+                        }
                     }
                 }
             }
