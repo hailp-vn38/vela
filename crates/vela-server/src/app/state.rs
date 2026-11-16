@@ -99,6 +99,10 @@ pub struct AppState {
     pub llm_gateway_hub: Arc<crate::services::llm_gateway::LlmGatewayHub>,
     /// Process-local provider health observations shared by Admin and provider traffic.
     pub(crate) provider_health: crate::services::provider::health::ProviderHealth,
+    /// Metadata-only token counters, shared by all materialized LLM adapters.
+    pub(crate) llm_usage: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,
+    /// The periodic flush worker is held with application state and cancelled by lifecycle.
+    pub(crate) _llm_usage_flush_worker: Option<Arc<crate::services::llm_usage::UsageFlushWorker>>,
     pub llm_gateway_refresh_started: Arc<std::sync::atomic::AtomicBool>,
     pub notification_hub: Option<Arc<crate::services::notification_hub::NotificationHub>>,
     /// Present only when `[device_push]` is enabled.
@@ -860,6 +864,17 @@ impl AppState {
                 lifecycle.stopping().clone(),
             ))
         });
+        let llm_usage = database.as_ref().map(|database| {
+            Arc::new(crate::services::llm_usage::LlmUsageLedger::new(
+                database.clone(),
+            ))
+        });
+        let llm_usage_flush_worker = llm_usage
+            .as_ref()
+            .map(|ledger| Arc::new(ledger.start_flush_worker(lifecycle.stopping().clone())));
+        if let Some(ledger) = &llm_usage {
+            lifecycle.observe_llm_usage(ledger);
+        }
         let enrollment_cleaner = database.as_ref().and_then(|database| {
             config.database.devices.enrollment.enabled.then(|| {
                 Arc::new(EnrollmentCleaner::start(
@@ -931,6 +946,8 @@ impl AppState {
             reminder_scheduler_started: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             llm_gateway_hub,
             provider_health: crate::services::provider::health::ProviderHealth::unavailable(),
+            llm_usage,
+            _llm_usage_flush_worker: llm_usage_flush_worker,
             llm_gateway_refresh_started: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             notification_hub,
             device_push: crate::services::device_push::DevicePush::from_config(&config.device_push)

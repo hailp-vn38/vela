@@ -221,6 +221,46 @@ pub struct TokenUsage {
     pub reasoning_tokens: Option<u64>,
 }
 
+/// Call-site category used to attribute token telemetry without retaining request content.
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum UsageSource {
+    Voice,
+    Job,
+    WikiChat,
+    Memory,
+    Diagnostic,
+    #[default]
+    Other,
+}
+
+impl UsageSource {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Voice => "voice",
+            Self::Job => "job",
+            Self::WikiChat => "wiki_chat",
+            Self::Memory => "memory",
+            Self::Diagnostic => "diagnostic",
+            Self::Other => "other",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "voice" => Some(Self::Voice),
+            "job" => Some(Self::Job),
+            "wiki_chat" => Some(Self::WikiChat),
+            "memory" => Some(Self::Memory),
+            "diagnostic" => Some(Self::Diagnostic),
+            "other" => Some(Self::Other),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum ChatMessage {
     System {
