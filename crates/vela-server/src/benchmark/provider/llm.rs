@@ -36,6 +36,7 @@ pub async fn run_llm_provider(
                 }
             }
             LlmEvent::ToolCall(_) => tool_call_count += 1,
+            LlmEvent::Usage(_) => {}
             LlmEvent::Finished => {
                 finished = true;
                 break;
