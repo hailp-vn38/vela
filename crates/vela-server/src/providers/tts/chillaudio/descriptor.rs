@@ -129,6 +129,9 @@ pub static REGISTRATION: ProviderAdapterRegistration = ProviderAdapterRegistrati
     crate::providers::registry::AdapterFactory::Tts(&super::factory::FACTORY),
 )
 .with_credential()
+.with_health_probe(crate::providers::registry::HealthProbe::Remote(
+    crate::providers::health_probes::chillaudio_health,
+))
 .with_config_validator(super::config::validate_config)
 .with_deployment_config(super::config::apply_deployment_config)
 .with_tts(&TTS_RULES);

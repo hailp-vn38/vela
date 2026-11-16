@@ -99,6 +99,7 @@ pub struct AppState {
     pub llm_gateway_hub: Arc<crate::services::llm_gateway::LlmGatewayHub>,
     /// Process-local provider health observations shared by Admin and provider traffic.
     pub(crate) provider_health: crate::services::provider::health::ProviderHealth,
+    pub(crate) provider_health_scheduler_started: Arc<std::sync::atomic::AtomicBool>,
     /// Metadata-only token counters, shared by all materialized LLM adapters.
     pub(crate) llm_usage: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,
     /// The periodic flush worker is held with application state and cancelled by lifecycle.
@@ -193,6 +194,19 @@ impl AppState {
         ));
         let _ = self.knowledge_mcp.set(Arc::clone(&built));
         self.knowledge_mcp.get().cloned().or(Some(built))
+    }
+
+    /// Refreshes the in-memory provider health catalog after provider mutations.
+    pub(crate) async fn sync_provider_health_catalog(&self) {
+        if let Err(()) = crate::services::provider::health::sync_catalog_now(
+            &self.provider_health,
+            &self.config,
+            self.database.as_deref(),
+        )
+        .await
+        {
+            tracing::warn!(event = "provider_health_catalog_refresh_failed", "Provider Health catalog refresh failed");
+        }
     }
 
     pub(crate) fn get_or_init_wiki_vault(
@@ -791,6 +805,15 @@ impl AppState {
         self.deployment_snapshots =
             crate::providers::config_catalog::deployment_snapshots(&self.config);
         self.provider_runtime_manager = Some(manager);
+        self.provider_health = crate::services::provider::health::ProviderHealth::new(Arc::new(
+            crate::services::provider::health::ProductionProber::new(
+                Arc::clone(&self.config),
+                self.database.clone(),
+                Arc::clone(&self.secret_resolver),
+                Arc::clone(&self.llm_gateway_hub),
+                self.provider_runtime_manager.clone(),
+            ),
+        ));
         self
     }
 
@@ -932,6 +955,15 @@ impl AppState {
             database.as_ref().map(|db| db.pool().clone()),
             Arc::clone(&secret_resolver),
         ));
+        let provider_health = crate::services::provider::health::ProviderHealth::new(Arc::new(
+            crate::services::provider::health::ProductionProber::new(
+                Arc::clone(&config),
+                database.clone().map(Arc::new),
+                Arc::clone(&secret_resolver),
+                Arc::clone(&llm_gateway_hub),
+                None,
+            ),
+        ));
         let admin_auth = Arc::new(super::admin::auth::AdminAuthState::from_config(&config));
         let presence_store: Arc<dyn crate::services::device::presence::PresenceStore> =
             match database.as_ref() {
@@ -967,7 +999,8 @@ impl AppState {
             device_presence,
             reminder_scheduler_started: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             llm_gateway_hub,
-            provider_health: crate::services::provider::health::ProviderHealth::unavailable(),
+            provider_health,
+            provider_health_scheduler_started: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             llm_usage,
             _llm_usage_flush_worker: llm_usage_flush_worker,
             llm_gateway_refresh_started: Arc::new(std::sync::atomic::AtomicBool::new(false)),

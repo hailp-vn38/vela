@@ -155,6 +155,41 @@ async fn metered_llm_records_stream_failure_once() {
 }
 
 #[tokio::test]
+async fn provider_health_metered_llm_reports_success_and_classified_provider_failure() {
+    let database = Database::connect(&DatabaseConfig {
+        url: "sqlite::memory:".into(),
+        max_connections: 1,
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let ledger = Arc::new(LlmUsageLedger::new(database));
+    let observed = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let observed_by_callback = Arc::clone(&observed);
+    let observer: Arc<dyn LlmOutcomeObserver> = Arc::new(move |provider: &ProviderRef, signal: HealthSignal| {
+        observed_by_callback
+            .lock()
+            .unwrap()
+            .push((provider.public_key(), signal.kind));
+    });
+    let deps = MeteringDeps::with_observer(ledger, observer);
+
+    let success = metered(Arc::new(fake(vec![Ok(LlmEvent::Finished)])), &deps);
+    let _: Vec<_> = success.stream(request(UsageSource::Voice)).await.unwrap().collect().await;
+    let failure = metered(Arc::new(fake(vec![Err(LlmError::Unauthorized)])), &deps);
+    let mut stream = failure.stream(request(UsageSource::Voice)).await.unwrap();
+    assert_eq!(stream.next().await, Some(Err(LlmError::Unauthorized)));
+
+    assert_eq!(
+        *observed.lock().unwrap(),
+        vec![
+            ("config:llm:metered_test".into(), HealthSignalKind::Success),
+            ("config:llm:metered_test".into(), HealthSignalKind::Unauthorized),
+        ]
+    );
+}
+
+#[tokio::test]
 async fn metered_llm_drop_before_terminal_event_does_not_record_cancelled_stream() {
     let (ledger, deps) = setup().await;
     let provider = FakeProvider {

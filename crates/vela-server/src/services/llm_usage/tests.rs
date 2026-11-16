@@ -71,6 +71,51 @@ async fn llm_usage_query_includes_the_unflushed_tail() {
 }
 
 #[tokio::test]
+async fn llm_usage_totals_by_provider_include_flushed_and_unflushed_rows() {
+    let database = database().await;
+    let ledger =
+        LlmUsageLedger::with_clock(database, Arc::new(FakeClock(AtomicI64::new(1_700_000_123))));
+    ledger.record(entry(Some(TokenUsage {
+        input_tokens: 10,
+        output_tokens: 3,
+        cached_input_tokens: None,
+        reasoning_tokens: None,
+    })));
+    ledger.flush().await.expect("persist first provider row");
+
+    let mut second_provider = entry(Some(TokenUsage {
+        input_tokens: 5,
+        output_tokens: 2,
+        cached_input_tokens: None,
+        reasoning_tokens: None,
+    }));
+    second_provider.provider_key = "config:llm:backup".into();
+    second_provider.provider_id = None;
+    ledger.record(second_provider);
+
+    let totals = ledger
+        .totals_by_provider(1_699_999_200, 1_700_010_000)
+        .await
+        .expect("query provider totals");
+    assert_eq!(totals.len(), 2);
+    assert_eq!(totals[0].provider_key, "config:llm:backup");
+    assert_eq!(totals[0].counts.requests, 1);
+    assert_eq!(totals[0].counts.input_tokens, 5);
+    assert_eq!(totals[1].provider_key, "openai_demo");
+    assert_eq!(totals[1].counts.requests, 1);
+    assert_eq!(totals[1].counts.input_tokens, 10);
+    assert_eq!(
+        ledger
+            .provider_keys_since(1_699_999_200)
+            .await
+            .expect("query active provider keys"),
+        ["config:llm:backup".to_owned(), "openai_demo".to_owned()]
+            .into_iter()
+            .collect()
+    );
+}
+
+#[tokio::test]
 async fn llm_usage_repeated_flushes_accumulate_in_the_same_hourly_bucket() {
     let database = database().await;
     let ledger =

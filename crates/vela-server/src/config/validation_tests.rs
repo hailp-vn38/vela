@@ -63,6 +63,23 @@ fn device_push_presence_interval_defaults_to_sixty_and_allows_zero_or_at_least_f
 }
 
 #[test]
+fn provider_health_schedule_defaults_and_rejects_invalid_or_inconsistent_durations() {
+    let defaults = config("");
+    assert!(validate_provider_health(&defaults.provider_health).is_ok());
+    assert_eq!(defaults.provider_health.used_interval().unwrap().as_secs(), 300);
+    assert_eq!(defaults.provider_health.stale_after().unwrap().as_secs(), 900);
+    assert_eq!(defaults.provider_health.usage_window().unwrap().as_secs(), 86_400);
+
+    let invalid = config("[provider_health]\nused_interval = \"soon\"");
+    assert!(validate_provider_health(&invalid.provider_health).is_err());
+
+    let inconsistent = config(
+        "[provider_health]\nused_interval = \"10m\"\nstale_after = \"5m\"",
+    );
+    assert!(validate_provider_health(&inconsistent.provider_health).is_err());
+}
+
+#[test]
 fn memory_section_defaults_to_off_with_the_specified_limits() {
     let memory = config("").memory;
     assert!(!memory.enabled);

@@ -9,6 +9,7 @@ mod descriptor;
 mod error;
 mod factory;
 mod factory_support;
+pub(crate) mod health_probes;
 pub mod inspector;
 mod loader;
 mod local_runtime;
