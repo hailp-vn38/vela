@@ -38,6 +38,8 @@ use uuid::Uuid;
 
 pub(crate) mod admin;
 mod assistant;
+#[cfg(test)]
+mod device_presence_ingest_tests;
 mod enrollment;
 mod knowledge_write_gate;
 pub(crate) mod mcp_server;
@@ -107,7 +109,7 @@ pub async fn bootstrap_with_providers_and_secret_resolver(
     prepare_memory(&mut state);
     prepare_background(&mut state).await?;
     prepare_enrollment(&mut state).await?;
-    prepare_device_push(&state)?;
+    prepare_device_push(&state).await?;
     admin::auth::prepare(&state)
         .await
         .map_err(|_| DatabaseError::Unavailable)?;
@@ -375,7 +377,7 @@ pub async fn startup_with_lifecycle_and_secret_resolver(
     prepare_memory(&mut state);
     prepare_background(&mut state).await?;
     prepare_enrollment(&mut state).await?;
-    prepare_device_push(&state)?;
+    prepare_device_push(&state).await?;
     admin::auth::prepare(&state)
         .await
         .map_err(|_| DatabaseError::Unavailable)?;
@@ -556,7 +558,7 @@ async fn managed_startup(
     prepare_memory(&mut state);
     prepare_background(&mut state).await?;
     prepare_enrollment(&mut state).await?;
-    prepare_device_push(&state)?;
+    prepare_device_push(&state).await?;
     admin::auth::prepare(&state)
         .await
         .map_err(|_| DatabaseError::Unavailable)?;
@@ -696,12 +698,20 @@ async fn prepare_enrollment(state: &mut AppState) -> Result<(), BootstrapError> 
 
 /// With `[device_push]` enabled the broker client is mandatory: refuse to start rather than
 /// run with the channel silently off.
-fn prepare_device_push(state: &AppState) -> Result<(), BootstrapError> {
+async fn prepare_device_push(state: &AppState) -> Result<(), BootstrapError> {
     let Some(push) = state.device_push.as_ref() else {
         return Ok(());
     };
-    push.connect_broker(state.lifecycle.stopping().clone())
-        .map_err(|err| BootstrapError::DevicePush(err.to_string()))
+    push.connect_broker(
+        state.lifecycle.stopping().clone(),
+        state
+            .database
+            .as_ref()
+            .map(|database| database.as_ref().clone()),
+        Arc::clone(&state.device_presence),
+    )
+    .await
+    .map_err(|err| BootstrapError::DevicePush(err.to_string()))
 }
 
 /// Load one CAM++ extractor outside the Tokio reactor. Speaker identification is optional:

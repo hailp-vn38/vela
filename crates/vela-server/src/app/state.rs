@@ -906,7 +906,9 @@ impl AppState {
         let device_presence = Arc::new(crate::services::device::presence::DevicePresence::new(
             presence_store,
             Arc::new(crate::services::device::presence::SystemPresenceClock),
-            Duration::from_secs(60),
+            Duration::from_millis(
+                u64::from(config.device_push.presence_interval_seconds).saturating_mul(1_000),
+            ),
         ));
         let state = Self {
             wiki_engine: None,

@@ -264,6 +264,16 @@ impl Database {
 }
 
 impl Database {
+    /// Every registered Device's row id and external identity, unpaged, for the in-memory
+    /// Device Key lookup used by MQTT Presence Beats.
+    pub(crate) async fn device_presence_identities(
+        &self,
+    ) -> Result<Vec<(i64, String)>, sqlx::Error> {
+        sqlx::query_as("SELECT id, device_id FROM devices")
+            .fetch_all(self.pool())
+            .await
+    }
+
     /// Every Device as `(device_id, kind)`, unpaged: startup convergence needs them all to tell a
     /// vault that has a Device from an orphan.
     pub(crate) async fn memory_device_identities(

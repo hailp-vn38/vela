@@ -10,15 +10,22 @@
 //! module exists only when `[device_push]` is enabled.
 
 mod mqtt;
+mod presence;
 mod publisher;
 
-pub use publisher::{RecordingPublisher, WakePublishError, WakePublisher};
+pub use publisher::{
+    BrokerEvent, BrokerEventSink, RecordingPublisher, WakePublishError, WakePublisher,
+};
 
 use crate::config::DevicePushConfig;
+use crate::{database::Database, services::device::presence::DevicePresence};
 use ring::hmac;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use std::sync::{Arc, OnceLock};
+use std::sync::{
+    Arc, OnceLock,
+    atomic::{AtomicBool, Ordering},
+};
 use tokio_util::sync::CancellationToken;
 
 const TOPIC_PREFIX: &str = "vela/v1/devices";
@@ -71,6 +78,7 @@ pub struct DevicePush {
     key: hmac::Key,
     service_key: hmac::Key,
     publisher: OnceLock<Arc<dyn WakePublisher>>,
+    presence_ingest_started: AtomicBool,
 }
 
 impl DevicePush {
@@ -90,6 +98,7 @@ impl DevicePush {
                 key,
                 service_key,
                 publisher: OnceLock::new(),
+                presence_ingest_started: AtomicBool::new(false),
             }
         })
     }
@@ -104,11 +113,25 @@ impl DevicePush {
         Some(push)
     }
 
-    /// Starts the server's own broker client with the service account. It reconnects on its own
-    /// until `stopping` is cancelled. Fails when the broker address is unusable so startup can
-    /// refuse to run half-enabled; an unreachable broker is not a failure.
-    pub fn connect_broker(&self, stopping: CancellationToken) -> Result<(), WakePublishError> {
-        if self.publisher.get().is_some() {
+    /// Starts the server's broker client and Presence Beat consumer. The consumer builds a
+    /// Device Key index before it accepts events, reconnects with the client, and stops when
+    /// `stopping` is cancelled. An unreachable broker is not a startup failure.
+    pub async fn connect_broker(
+        &self,
+        stopping: CancellationToken,
+        database: Option<Database>,
+        presence: Arc<DevicePresence>,
+    ) -> Result<(), WakePublishError> {
+        if self.presence_ingest_started.swap(true, Ordering::SeqCst) {
+            return Ok(());
+        }
+        let (event_sink, receiver) = publisher::BrokerEventSink::channel();
+        let ingest = Arc::new(
+            presence::PresenceIngest::load(database, presence, self.presence_interval != 0).await,
+        );
+        tokio::spawn(ingest.run(receiver, stopping.clone()));
+        if let Some(publisher) = self.publisher.get() {
+            publisher.set_event_sink(event_sink);
             return Ok(());
         }
         let client = mqtt::MqttPublisher::start(
@@ -119,6 +142,8 @@ impl DevicePush {
                 keepalive_seconds: self.keepalive,
             },
             stopping,
+            event_sink,
+            self.presence_interval != 0,
         )?;
         let _ = self.publisher.set(Arc::new(client));
         Ok(())

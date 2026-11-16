@@ -1,6 +1,9 @@
 //! Real MQTT adapter for [`WakePublisher`]: the server's own broker client.
 
-use super::publisher::{WakePublishError, WakePublisher};
+use super::{
+    PRESENCE_TOPIC_FILTER,
+    publisher::{BrokerEvent, BrokerEventSink, WakePublishError, WakePublisher},
+};
 use async_trait::async_trait;
 use rumqttc::{Event, Outgoing, Packet};
 use std::{
@@ -60,6 +63,8 @@ impl MqttPublisher {
     pub(super) fn start(
         login: BrokerLogin<'_>,
         stopping: CancellationToken,
+        event_sink: BrokerEventSink,
+        subscribe_presence: bool,
     ) -> Result<Self, WakePublishError> {
         let trimmed = login
             .url
@@ -72,9 +77,11 @@ impl MqttPublisher {
         let mut options = rumqttc::MqttOptions::new(login.username, host, port);
         options.set_credentials(login.username, login.password);
         options.set_keep_alive(Duration::from_secs(login.keepalive_seconds.into()));
+        options.set_clean_session(true);
         let (client, mut eventloop) = rumqttc::AsyncClient::new(options, 64);
         let acks = Arc::new(Mutex::new(Acks::default()));
         let shared = Arc::clone(&acks);
+        let event_client = client.clone();
         tokio::spawn(async move {
             loop {
                 let event = tokio::select! {
@@ -84,6 +91,19 @@ impl MqttPublisher {
                 match event {
                     Ok(Event::Incoming(Packet::ConnAck(_))) => {
                         shared.lock().unwrap().connected = true;
+                        if subscribe_presence
+                            && let Err(err) = event_client
+                                .try_subscribe(PRESENCE_TOPIC_FILTER, rumqttc::QoS::AtMostOnce)
+                        {
+                            tracing::warn!(error = %err, "could not subscribe to Device Presence topics");
+                        }
+                        let _ = event_sink.send(BrokerEvent::Connected);
+                    }
+                    Ok(Event::Incoming(Packet::Publish(publish))) => {
+                        let _ = event_sink.send(BrokerEvent::Publish {
+                            topic: publish.topic,
+                            payload: publish.payload.to_vec(),
+                        });
                     }
                     Ok(Event::Outgoing(Outgoing::Publish(packet_id))) => {
                         let mut acks = shared.lock().unwrap();
@@ -104,6 +124,7 @@ impl MqttPublisher {
                             std::mem::replace(&mut acks.connected, false)
                         };
                         if was_connected {
+                            let _ = event_sink.send(BrokerEvent::Disconnected);
                             tracing::warn!(error = %err, "device push broker connection lost; reconnecting");
                         }
                         tokio::select! {
