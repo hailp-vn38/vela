@@ -278,7 +278,7 @@ pub(super) async fn fetch_devices(pool: &SqlitePool) -> Result<Vec<BackupDeviceR
             metadata_json: r.get("metadata_json"),
             memory_mode: r.get("memory_mode"),
             last_seen_at: r.get("last_seen_at"),
-            last_beat_at: r.get("last_beat_at"),
+            last_beat_at: BackupNullableTimestamp::from_option(r.get("last_beat_at")),
             created_at: r.get("created_at"),
             updated_at: r.get("updated_at"),
         })

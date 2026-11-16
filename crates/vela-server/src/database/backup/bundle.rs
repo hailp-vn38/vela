@@ -1,5 +1,5 @@
 use super::{BackupCompanionSettings, BackupScope};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct DatabaseBackupBundle {
@@ -185,11 +185,73 @@ pub(crate) struct BackupDeviceRow {
     )]
     pub memory_mode: String,
     pub last_seen_at: Option<i64>,
-    /// Omitted when absent so checksums from bundles created before Device Presence stay valid.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_beat_at: Option<i64>,
+    /// Missing means a legacy bundle omitted this field; Null is an explicit current-format null.
+    #[serde(
+        default,
+        serialize_with = "serialize_nullable_timestamp",
+        deserialize_with = "deserialize_nullable_timestamp",
+        skip_serializing_if = "BackupNullableTimestamp::is_missing"
+    )]
+    pub last_beat_at: BackupNullableTimestamp,
     pub created_at: i64,
     pub updated_at: i64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) enum BackupNullableTimestamp {
+    #[default]
+    Missing,
+    Null,
+    Value(i64),
+}
+
+impl BackupNullableTimestamp {
+    pub(crate) fn from_option(value: Option<i64>) -> Self {
+        value.map_or(Self::Null, Self::Value)
+    }
+
+    pub(crate) fn is_missing(&self) -> bool {
+        matches!(self, Self::Missing)
+    }
+
+    pub(crate) fn import_values(&self) -> (bool, Option<i64>) {
+        match self {
+            Self::Missing => (false, None),
+            Self::Null => (true, None),
+            Self::Value(value) => (true, Some(*value)),
+        }
+    }
+
+    pub(crate) fn value(&self) -> Option<i64> {
+        match self {
+            Self::Value(value) => Some(*value),
+            Self::Missing | Self::Null => None,
+        }
+    }
+}
+
+fn serialize_nullable_timestamp<S>(
+    value: &BackupNullableTimestamp,
+    serializer: S,
+) -> Result<S::Ok, S::Error>
+where
+    S: Serializer,
+{
+    match value {
+        BackupNullableTimestamp::Value(value) => serializer.serialize_i64(*value),
+        BackupNullableTimestamp::Missing | BackupNullableTimestamp::Null => {
+            serializer.serialize_none()
+        }
+    }
+}
+
+fn deserialize_nullable_timestamp<'de, D>(
+    deserializer: D,
+) -> Result<BackupNullableTimestamp, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    Option::<i64>::deserialize(deserializer).map(BackupNullableTimestamp::from_option)
 }
 
 fn default_memory_mode() -> String {

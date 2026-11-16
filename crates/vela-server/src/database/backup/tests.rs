@@ -222,11 +222,37 @@ async fn device_presence_timestamps_survive_backup_import_and_legacy_omission() 
     .unwrap();
     assert_eq!(current_timestamps, (Some(20_000), Some(15_000)));
 
-    sqlx::query("UPDATE devices SET last_beat_at = 9_000 WHERE device_id = 'device-off'")
+    sqlx::query(
+        "UPDATE devices SET last_seen_at = 30000, last_beat_at = NULL WHERE device_id = 'device-off'",
+    )
+    .execute(src.pool())
+    .await
+    .unwrap();
+    let explicit_null = export_full(&src, BackupFormat::Json).await;
+    sqlx::query(
+        "UPDATE devices SET last_seen_at = 1000, last_beat_at = 9000 WHERE device_id = 'device-off'",
+    )
+    .execute(dst.pool())
+    .await
+    .unwrap();
+    import_merge(&dst, &explicit_null)
+        .await
+        .expect("import explicit null");
+    let explicit_null_timestamps: (Option<i64>, Option<i64>) = sqlx::query_as(
+        "SELECT last_seen_at, last_beat_at FROM devices WHERE device_id = 'device-off'",
+    )
+    .fetch_one(dst.pool())
+    .await
+    .unwrap();
+    assert_eq!(explicit_null_timestamps, (Some(30_000), None));
+
+    sqlx::query(
+        "UPDATE devices SET last_seen_at = 1000, last_beat_at = 9000 WHERE device_id = 'device-off'",
+    )
         .execute(dst.pool())
         .await
         .unwrap();
-    let legacy = legacy_json_without_last_beat(&current);
+    let legacy = legacy_json_without_last_beat(&explicit_null);
     inspect_merge(&dst, &legacy)
         .await
         .expect("inspect legacy bundle");
@@ -239,7 +265,7 @@ async fn device_presence_timestamps_survive_backup_import_and_legacy_omission() 
     .fetch_one(dst.pool())
     .await
     .unwrap();
-    assert_eq!(legacy_timestamps, (Some(20_000), Some(9_000)));
+    assert_eq!(legacy_timestamps, (Some(30_000), Some(9_000)));
 
     cleanup_db_file(&src_path);
     cleanup_db_file(&dst_path);
@@ -251,7 +277,7 @@ fn legacy_json_without_last_beat(payload: &[u8]) -> Vec<u8> {
     let mut bundle: bundle::DatabaseBackupBundle = serde_json::from_slice(payload).unwrap();
     bundle.checksum_sha256 = None;
     for device in &mut bundle.devices {
-        device.last_beat_at = None;
+        device.last_beat_at = bundle::BackupNullableTimestamp::Missing;
     }
     let canonical = serde_json::to_string(&bundle).unwrap();
     let checksum: String = Sha256::digest(canonical.as_bytes())

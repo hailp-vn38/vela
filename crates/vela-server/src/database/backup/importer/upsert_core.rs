@@ -506,12 +506,13 @@ async fn upsert_device_row(
     };
 
     if let Some((id, rev)) = existing {
+        let (has_last_beat_at, last_beat_at) = d.last_beat_at.import_values();
         sqlx::query(
             "UPDATE devices
              SET kind = ?, agent_id = ?, template_id = ?, name = ?, description = ?,
                  enabled = ?, metadata_json = ?, memory_mode = ?,
-                 last_seen_at = COALESCE(?, last_seen_at),
-                 last_beat_at = COALESCE(?, last_beat_at),
+                 last_seen_at = ?,
+                 last_beat_at = CASE WHEN ? THEN ? ELSE last_beat_at END,
                  revision = ?, updated_at = ?
              WHERE id = ?",
         )
@@ -524,7 +525,8 @@ async fn upsert_device_row(
         .bind(&d.metadata_json)
         .bind(&d.memory_mode)
         .bind(d.last_seen_at)
-        .bind(d.last_beat_at)
+        .bind(has_last_beat_at)
+        .bind(last_beat_at)
         .bind(rev + 1)
         .bind(now)
         .bind(id)
@@ -546,7 +548,7 @@ async fn upsert_device_row(
         .bind(&d.metadata_json)
         .bind(&d.memory_mode)
         .bind(d.last_seen_at)
-        .bind(d.last_beat_at)
+        .bind(d.last_beat_at.value())
         .bind(d.created_at.max(1))
         .bind(now)
         .execute(&mut **tx)
