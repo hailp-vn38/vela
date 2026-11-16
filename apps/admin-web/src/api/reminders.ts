@@ -6,7 +6,7 @@ const path = (id: string, agent?: string) => agent ? `/api/admin/agents/${encode
 const policyPath = (id: string) => `/api/admin/agents/${encodeURIComponent(id)}/reminder-policy`
 export interface ReminderPolicy { reminders_enabled: boolean; revision: number }
 export interface AgentReminderQuery { device_id?: string; status?: string; due_from_ms?: number; due_to_ms?: number; page?: number; device_page?: number }
-export interface AgentReminderPage extends Omit<ReminderPage,'schedule_summary'> { kpi: Record<'pending'|'completed'|'cancelled'|'expired',number>; devices: {device_id:string;name:string|null;enabled:boolean}[]; device_page:number;device_has_more:boolean }
+export interface AgentReminderPage extends Omit<ReminderPage,'schedule_summary'> { kpi: Record<'pending'|'completed'|'cancelled'|'expired',number>; devices: {device_id:string;name:string|null;enabled:boolean;kind?:'physical'|'web_assistant'}[]; device_page:number;device_has_more:boolean }
 export const remindersApi = {
  listAgent(key:string,query:AgentReminderQuery,signal?:AbortSignal) {return requestJson<AgentReminderPage>(withQuery(`/api/admin/agents/${encodeURIComponent(key)}/reminders`, {...query,page_size:50}),{}, {signal})},
  list(id: string, status = 'pending', page = 1, signal?: AbortSignal, agent?: string) { return requestJson<ReminderPage>(withQuery(path(id,agent), { status: status || undefined, page, page_size: 50 }), {}, { signal }) },

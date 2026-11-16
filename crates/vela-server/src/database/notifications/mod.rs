@@ -240,9 +240,13 @@ impl DeviceNotifications {
                 .fetch_optional(&mut *tx)
                 .await?
                 .ok_or(NotificationError::NotFound)?;
-        // The Web Assistant Device holds its own reminders, but only its own session may write them.
-        let own_assistant = kind == "web_assistant" && ctx.source == ReminderSource::WebAssistant;
-        if kind != "physical" && !own_assistant {
+        // Admin CRUD may manage Assistant reminders; voice tools remain bound to their session target.
+        let allowed_assistant = kind == "web_assistant"
+            && matches!(
+                ctx.source,
+                ReminderSource::Web | ReminderSource::WebAssistant
+            );
+        if kind != "physical" && !allowed_assistant {
             return Err(NotificationError::Invalid("unauthorized_target"));
         }
         if let Some((stored_hash, response)) = sqlx::query_as::<_, (String, String)>("SELECT payload_hash,response_json FROM reminder_mutation_keys WHERE caller_namespace=? AND request_id=? AND operation='create' AND device_row_id=?").bind(ctx.caller).bind(ctx.request_id).bind(device_row_id).fetch_optional(&mut *tx).await? {

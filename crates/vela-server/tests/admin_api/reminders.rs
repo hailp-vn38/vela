@@ -493,12 +493,12 @@ async fn reminder_concurrent_retry_and_reassignment_preserve_device_ownership() 
             ))
             .bearer_auth(&web_token)
             .header("idempotency-key", "virtual")
-            .json(&serde_json::json!({"message":"no wake","delay_seconds":600}))
+            .json(&serde_json::json!({"message":"Assistant schedule","delay_seconds":600}))
             .send()
             .await
             .unwrap()
             .status(),
-        StatusCode::FORBIDDEN
+        StatusCode::CREATED
     );
     let url = format!("{base}/api/admin/devices/owned-device/reminders");
     let payload = serde_json::json!({"message":"Persistent owner","delay_seconds":600});
@@ -1006,7 +1006,14 @@ async fn agent_reminders_join_current_assignment_and_scope_mutations() {
     assert_eq!(page["total"], 2);
     assert_eq!(page["has_more"], true);
     assert_eq!(page["kpi"]["pending"], 2);
-    assert_eq!(page["devices"].as_array().unwrap().len(), 2);
+    assert_eq!(page["devices"].as_array().unwrap().len(), 3);
+    assert!(
+        page["devices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|device| device["kind"] == "web_assistant")
+    );
     let filtered: serde_json::Value = client
         .get(format!(
             "{url}?device_id=agg-two&due_from_ms={due_ms}&due_to_ms={due_ms}"
@@ -1215,5 +1222,207 @@ async fn wake_on_due_replaces_pending_sync_status_when_device_push_enabled() {
         .await
         .unwrap();
     assert_eq!(by_agent["items"][0]["sync_status"], "wake_on_due");
+    task.abort();
+}
+
+#[tokio::test]
+async fn admin_manages_assistant_reminders_in_agent_detail_without_hiding_the_device() {
+    let uri = database_url();
+    let (base, task) = server_with_database(true, &uri).await;
+    let client = Client::new();
+    let token = admin_web_token(&client, &base).await;
+    for key in ["assistant_reminders", "other_reminders"] {
+        client
+            .post(format!("{base}/api/admin/agents"))
+            .bearer_auth(&token)
+            .json(&serde_json::json!({"key":key,"name":key}))
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap();
+    }
+    let settings: serde_json::Value = client
+        .put(format!("{base}/api/admin/system/assistant-device"))
+        .bearer_auth(&token)
+        .json(&serde_json::json!({"agent_key":"assistant_reminders","enabled":true}))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let device = settings["device_id"].as_str().unwrap();
+    let url = format!("{base}/api/admin/agents/assistant_reminders/devices/{device}/reminders");
+    let payload = serde_json::json!({"message":"Assistant reminder","delay_seconds":600});
+    assert_eq!(
+        client
+            .post(&url)
+            .header("Idempotency-Key", "no-auth")
+            .json(&payload)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::UNAUTHORIZED
+    );
+    let created = client
+        .post(&url)
+        .bearer_auth(&token)
+        .header("Idempotency-Key", "assistant-create")
+        .json(&payload)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(created.status(), StatusCode::CREATED);
+    let reminder: serde_json::Value = created.json().await.unwrap();
+    let id = reminder["id"].as_str().unwrap();
+    // Allowing Admin CRUD must not let physical voice sessions write the virtual Device.
+    use vela_server::database::notifications::{
+        CreateReminder, DeviceNotifications, MutationContext, NotificationError, ReminderSource,
+        UpdateReminder,
+    };
+    let db = Database::connect(&vela_server::config::DatabaseConfig {
+        url: uri,
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let repo = DeviceNotifications::new(db);
+    let voice = MutationContext {
+        caller: "voice-guard",
+        request_id: "voice-guard",
+        audit_request_id: "voice-guard",
+        source: ReminderSource::Voice,
+        agent_scope: Some("assistant_reminders"),
+    };
+    assert!(matches!(
+        repo.create_with_context(
+            device,
+            &voice,
+            CreateReminder {
+                message: "Forbidden".into(),
+                delay_seconds: Some(600),
+                scheduled_at: None,
+                timezone: None,
+            }
+        )
+        .await,
+        Err(NotificationError::Invalid("unauthorized_target"))
+    ));
+    assert!(matches!(
+        repo.update_with_context(
+            device,
+            id,
+            1,
+            &voice,
+            UpdateReminder {
+                message: Some("Forbidden".into()),
+                delay_seconds: None,
+                scheduled_at: None,
+                timezone: None,
+            }
+        )
+        .await,
+        Err(NotificationError::Invalid("unauthorized_target"))
+    ));
+    assert!(matches!(
+        repo.cancel_with_context(device, id, 1, &voice).await,
+        Err(NotificationError::Invalid("unauthorized_target"))
+    ));
+    let list_url = format!("{base}/api/admin/agents/assistant_reminders/reminders");
+    let page: serde_json::Value = client
+        .get(&list_url)
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(page["total"], 1);
+    assert_eq!(page["items"][0]["device_id"], device);
+    assert!(
+        page["devices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["device_id"] == device && item["kind"] == "web_assistant")
+    );
+    let filtered: serde_json::Value = client
+        .get(format!("{list_url}?device_id={device}"))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(filtered["total"], 1);
+    let wrong_scope =
+        format!("{base}/api/admin/agents/other_reminders/devices/{device}/reminders/{id}");
+    assert_eq!(
+        client
+            .patch(&wrong_scope)
+            .bearer_auth(&token)
+            .header("If-Match", "\"1\"")
+            .header("Idempotency-Key", "wrong-agent")
+            .json(&serde_json::json!({"message":"Wrong agent"}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::NOT_FOUND
+    );
+    let edited: serde_json::Value = client
+        .patch(format!("{url}/{id}"))
+        .bearer_auth(&token)
+        .header("If-Match", "\"1\"")
+        .header("Idempotency-Key", "assistant-edit")
+        .json(&serde_json::json!({"message":"Edited Assistant reminder"}))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(edited["message"], "Edited Assistant reminder");
+    assert_eq!(edited["row_revision"], 2);
+    let cancelled: serde_json::Value = client
+        .post(format!("{url}/{id}/cancel"))
+        .bearer_auth(&token)
+        .header("If-Match", "\"2\"")
+        .header("Idempotency-Key", "assistant-delete")
+        .json(&serde_json::json!({}))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(cancelled["status"], "cancelled");
+    let pending: serde_json::Value = client
+        .get(format!("{list_url}?status=pending"))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(pending["total"], 0);
+    assert_eq!(pending["kpi"]["cancelled"], 1);
     task.abort();
 }

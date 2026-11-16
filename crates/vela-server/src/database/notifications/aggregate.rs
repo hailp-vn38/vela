@@ -16,6 +16,7 @@ struct PickerDevice {
     device_id: String,
     name: Option<String>,
     enabled: bool,
+    kind: String,
 }
 fn filter<'a>(
     query: &mut QueryBuilder<'a, Sqlite>,
@@ -101,7 +102,7 @@ impl DeviceNotifications {
         for (status, n) in rows {
             kpi[status] = n.into();
         }
-        let devices:Vec<PickerDevice>=sqlx::query_as("SELECT d.device_id,d.name,d.enabled FROM devices d JOIN agents a ON a.id=d.agent_id WHERE a.key=? AND d.kind='physical' ORDER BY d.device_id LIMIT 201 OFFSET ?").bind(key).bind(i64::from(device_page-1)*200).fetch_all(&mut *tx).await?;
+        let devices:Vec<PickerDevice>=sqlx::query_as("SELECT d.device_id,d.name,d.enabled,d.kind FROM devices d JOIN agents a ON a.id=d.agent_id WHERE a.key=? AND d.kind IN ('physical','web_assistant') ORDER BY d.device_id LIMIT 201 OFFSET ?").bind(key).bind(i64::from(device_page-1)*200).fetch_all(&mut *tx).await?;
         let device_has_more = devices.len() > 200;
         tx.commit().await?;
         Ok(

@@ -89,3 +89,51 @@ it('ignores stale agent responses and shows loading and auth errors', async () =
   expect(wrapper.get('[role="alert"]').text()).toContain('unauthorized')
   expect(wrapper.find('[data-reminder="r1"]').exists()).toBe(false)
 })
+
+it('keeps Assistant reminders visible and selectable with the same direct actions', async () => {
+  api.listAgent.mockResolvedValue(fixture({
+    items: [{ ...reminder, id: 'assistant-r1', device_id: 'studio', message: 'Assistant task' }],
+    devices: [{ device_id: 'studio', name: 'Assistant', enabled: true }],
+  }))
+  const wrapper = mountPanel()
+  await flushPromises()
+  expect(wrapper.get('[data-reminder="assistant-r1"]').text()).toContain('Assistant')
+  expect(wrapper.get('option[value="studio"]').text()).toBe('Assistant')
+  await wrapper.get('[data-filter="device"]').setValue('studio')
+  await flushPromises()
+  expect(api.listAgent.mock.calls.at(-1)?.[1].device_id).toBe('studio')
+  await wrapper.get('[data-action="edit"]').trigger('click')
+  expect(wrapper.getComponent({ name: 'AgentReminderEditor' }).props('reminder').device_id).toBe('studio')
+})
+
+it('applies an inclusive local date range without asking for RFC3339 input', async () => {
+  const wrapper = mountPanel()
+  await flushPromises()
+  await wrapper.get('[data-filter="from"]').setValue('2030-01-01')
+  await wrapper.get('[data-filter="to"]').setValue('2030-01-03')
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(api.listAgent.mock.calls.at(-1)?.[1]).toMatchObject({ due_from_ms: new Date('2030-01-01T00:00:00').getTime(), due_to_ms: new Date('2030-01-03T23:59:59.999').getTime() })
+  const calls = api.listAgent.mock.calls.length
+  await wrapper.get('[data-filter="from"]').setValue('2030-01-04')
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(api.listAgent).toHaveBeenCalledTimes(calls)
+  expect(wrapper.get('[role="alert"]').text()).toContain('date range')
+})
+
+it('returns to the previous page when deleting its last pending item', async () => {
+  api.listAgent.mockResolvedValueOnce(fixture({ total: 51, has_more: true }))
+  const wrapper = mountPanel()
+  await flushPromises()
+  api.listAgent.mockResolvedValueOnce(fixture({ total: 51, page: 2 }))
+  await wrapper.findAll('button').find(button => button.text() === 'Next')!.trigger('click')
+  await flushPromises()
+  api.cancel.mockResolvedValueOnce({ ...reminder, status: 'cancelled' })
+  api.listAgent.mockResolvedValueOnce(fixture({ items: [], total: 50, page: 2 })).mockResolvedValueOnce(fixture({ total: 50 }))
+  await wrapper.get('[data-action="delete"]').trigger('click')
+  wrapper.getComponent(ConfirmDialog).vm.$emit('confirm')
+  await flushPromises()
+  expect(api.listAgent.mock.calls.at(-1)?.[1].page).toBe(1)
+  expect(wrapper.find('[data-reminder="r1"]').exists()).toBe(true)
+})
