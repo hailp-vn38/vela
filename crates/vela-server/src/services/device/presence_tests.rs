@@ -129,6 +129,34 @@ async fn beat_is_reachable_for_one_liveness_window_then_offline() {
 }
 
 #[tokio::test]
+async fn disconnecting_the_source_immediately_makes_a_recently_seen_device_unknown() {
+    let clock = Arc::new(ManualClock::new(10_000));
+    let store = Arc::new(InMemoryPresenceStore::default());
+    store.seed(
+        12,
+        StoredDevicePresence {
+            kind: "physical".to_owned(),
+            last_seen_at: Some(9_000),
+            last_beat_at: Some(9_000),
+        },
+    );
+    let presence = DevicePresence::new(store, clock.clone(), Duration::from_secs(60));
+    presence.source_connected(true).await;
+    clock.advance(Duration::from_secs(150));
+    presence.record(12, DevicePresenceSignal::Beat).await;
+    assert_eq!(
+        presence.get_many(&[12]).await[&12].state,
+        DevicePresenceState::Reachable
+    );
+
+    presence.source_connected(false).await;
+    assert_eq!(
+        presence.get_many(&[12]).await[&12].state,
+        DevicePresenceState::Unknown
+    );
+}
+
+#[tokio::test]
 async fn broker_recovery_grace_keeps_a_previously_seen_device_unknown() {
     let clock = Arc::new(ManualClock::new(50_000));
     let store = Arc::new(InMemoryPresenceStore::default());
@@ -182,7 +210,7 @@ async fn paused_extends_reachability_but_does_not_create_offline_history() {
 }
 
 #[tokio::test]
-async fn paused_followed_by_voice_session_reports_in_session() {
+async fn paused_then_session_opened_transitions_to_in_session() {
     let clock = Arc::new(ManualClock::new(20_000));
     let presence = DevicePresence::new(
         Arc::new(InMemoryPresenceStore::default()),
@@ -192,6 +220,10 @@ async fn paused_followed_by_voice_session_reports_in_session() {
     presence.source_connected(true).await;
     clock.advance(Duration::from_secs(150));
     presence.record(12, DevicePresenceSignal::Paused).await;
+    assert_eq!(
+        presence.get_many(&[12]).await[&12].state,
+        DevicePresenceState::Reachable
+    );
     presence
         .record(
             12,
