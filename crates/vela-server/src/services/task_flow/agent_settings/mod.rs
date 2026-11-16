@@ -36,6 +36,7 @@ pub use resolution::{
     build_agent_definitions_with_skills, build_agent_definitions_with_skills_and_usage,
     project_agents_json_with_skills,
 };
+pub(crate) use resolution::build_agent_definitions_with_skills_and_observers;
 pub use specs::{
     AGENT_SPECS, AgentSpec, CUSTOM_DAILY_SUBAGENT_TOOLS, CUSTOM_WIKI_SUBAGENT_TOOLS,
     DEFAULT_USER_ROOT_AGENT_ID, WIKI_AUTOFLOW_ROOT_AGENT_ID, custom_subagent_flow_policy,

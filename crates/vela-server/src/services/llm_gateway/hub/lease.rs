@@ -1,6 +1,66 @@
 use super::*;
 
 impl LlmGatewayHub {
+    /// Checks in-memory account availability without acquiring a lease or advancing pool cursors.
+    pub fn health_probe(&self, binding: &GatewayBinding) -> Result<(), GatewayError> {
+        let now = Instant::now();
+        let guard = self.snapshot.read().unwrap_or_else(|p| p.into_inner());
+        match binding {
+            GatewayBinding::Account(account_key) => {
+                let account = guard
+                    .accounts
+                    .get(account_key)
+                    .ok_or(GatewayError::AccountNotFound)?;
+                if !account.enabled || account.status == GatewayAccountStatus::Disabled {
+                    return Err(GatewayError::AccountDisabled);
+                }
+                if account.status == GatewayAccountStatus::ReauthRequired
+                    || account.bundle.is_none()
+                {
+                    return Err(GatewayError::AccountReauthRequired);
+                }
+                if account.cooldown_remaining_secs(now) > 0 {
+                    return Err(GatewayError::AccountCoolingDown);
+                }
+                Ok(())
+            }
+            GatewayBinding::Pool(vendor) => {
+                let keys = guard
+                    .ordered_keys_by_vendor
+                    .get(vendor)
+                    .ok_or(GatewayError::PoolExhausted)?;
+                if keys
+                    .iter()
+                    .filter_map(|key| guard.accounts.get(key))
+                    .any(|account| account.is_ready_for_lease(now))
+                {
+                    return Ok(());
+                }
+                let accounts: Vec<_> = keys
+                    .iter()
+                    .filter_map(|key| guard.accounts.get(key))
+                    .filter(|account| {
+                        account.enabled && account.status != GatewayAccountStatus::Disabled
+                    })
+                    .collect();
+                if accounts.iter().any(|account| {
+                    account.status == GatewayAccountStatus::Active
+                        && account.bundle.is_some()
+                        && account.cooldown_remaining_secs(now) > 0
+                }) {
+                    return Err(GatewayError::AccountCoolingDown);
+                }
+                if accounts.iter().any(|account| {
+                    account.status == GatewayAccountStatus::ReauthRequired
+                        || account.bundle.is_none()
+                }) {
+                    return Err(GatewayError::AccountReauthRequired);
+                }
+                Err(GatewayError::PoolExhausted)
+            }
+        }
+    }
+
     /// Resolves the canonical default upstream base URL for a `GatewayBinding` by inspecting
     /// the account's `GatewayVendor` in the in-RAM snapshot rather than guessing from string prefixes.
     pub fn default_base_url_for_binding(&self, binding: &GatewayBinding) -> &'static str {
@@ -173,5 +233,24 @@ impl LlmGatewayHub {
                 acc.last_error = Some("upstream_unauthorized".to_owned());
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod health_probe_tests {
+    use super::*;
+
+    #[test]
+    fn provider_health_pool_probe_reads_only_the_snapshot_and_does_not_advance_cursors() {
+        let hub = LlmGatewayHub::new(
+            None,
+            Arc::new(crate::database::secrets::EnvSecretResolver),
+        );
+        let vendor = GatewayVendor::OpenaiCodex;
+        assert_eq!(
+            hub.health_probe(&GatewayBinding::Pool(vendor)),
+            Err(GatewayError::PoolExhausted)
+        );
+        assert_eq!(hub.pool_cursors.get(&vendor).unwrap().load(Ordering::Relaxed), 0);
     }
 }

@@ -25,14 +25,23 @@ use super::provider_catalog::ResolvedLlmProvider;
 /// into [`CustomModelExecutor`] so every Root Orchestrator or Sub-Agent turn acquires a fresh 0ms
 /// lease from [`LlmGatewayHub`]'s in-RAM snapshot, attaches vendor-specific `extra_headers`,
 /// speaks either OpenAI or Anthropic SSE, and reports 429/401 outcomes back to the pool.
-#[derive(Debug)]
 pub struct GatewayOrchestratorExecutor {
     fingerprint: String,
     base_config: LlmGatewayConfig,
     provider: LlmGatewayProvider,
     usage_ledger: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,
+    health_observer: Option<Arc<dyn crate::providers::llm::metered::LlmOutcomeObserver>>,
     provider_key: String,
     last_error_detail: Mutex<Option<String>>,
+}
+
+impl std::fmt::Debug for GatewayOrchestratorExecutor {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GatewayOrchestratorExecutor")
+            .field("fingerprint", &self.fingerprint)
+            .field("provider_key", &self.provider_key)
+            .finish_non_exhaustive()
+    }
 }
 
 impl GatewayOrchestratorExecutor {
@@ -62,6 +71,15 @@ impl GatewayOrchestratorExecutor {
         resolved: &ResolvedLlmProvider,
         hub: Arc<LlmGatewayHub>,
         usage_ledger: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,
+    ) -> Result<Self, LlmError> {
+        Self::with_hub_and_observers(resolved, hub, usage_ledger, None)
+    }
+
+    pub(crate) fn with_hub_and_observers(
+        resolved: &ResolvedLlmProvider,
+        hub: Arc<LlmGatewayHub>,
+        usage_ledger: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,
+        health_observer: Option<Arc<dyn crate::providers::llm::metered::LlmOutcomeObserver>>,
     ) -> Result<Self, LlmError> {
         let Some(gateway_binding) = resolved.gateway_binding() else {
             return Err(LlmError::Failed);
@@ -109,6 +127,7 @@ impl GatewayOrchestratorExecutor {
             base_config,
             provider,
             usage_ledger,
+            health_observer,
             provider_key: resolved.provider_ref.clone(),
             last_error_detail: Mutex::new(None),
         })
@@ -123,6 +142,15 @@ impl GatewayOrchestratorExecutor {
                 source: crate::providers::llm::UsageSource::Job,
                 outcome,
             });
+        }
+    }
+
+    fn observe_health(&self, signal: crate::services::provider::health::HealthSignal) {
+        if let (Some(observer), Ok(provider)) = (
+            &self.health_observer,
+            crate::providers::config_catalog::ProviderRef::parse(&self.provider_key, None),
+        ) {
+            observer.observe(&provider, signal);
         }
     }
 }
@@ -274,6 +302,21 @@ impl CustomModelExecutor for GatewayOrchestratorExecutor {
                     };
                     self.set_error_detail(wire_detail.unwrap_or(fallback));
                     self.record_usage(&model_label, crate::services::llm_usage::UsageOutcome::Failed);
+                    let health_kind = match &err {
+                        WireError::Unauthorized | WireError::NoLease(NoLeaseKind::NeedsReauth) => {
+                            Some(crate::services::provider::health::HealthSignalKind::Unauthorized)
+                        }
+                        WireError::RateLimited { .. } | WireError::NoLease(NoLeaseKind::CoolingDown) => {
+                            Some(crate::services::provider::health::HealthSignalKind::RateLimited)
+                        }
+                        WireError::HttpUnavailable | WireError::Other | WireError::NoLease(NoLeaseKind::Unavailable) => {
+                            Some(crate::services::provider::health::HealthSignalKind::UpstreamError)
+                        }
+                        WireError::HttpRejected => None,
+                    };
+                    if let Some(kind) = health_kind {
+                        self.observe_health(crate::services::provider::health::HealthSignal::failure(kind, None));
+                    }
                     map_wire_error_to_gateway(err)
                 })?
             }
@@ -307,6 +350,9 @@ impl CustomModelExecutor for GatewayOrchestratorExecutor {
                         )
                     });
                     self.set_error_detail(detail);
+                    if let Some(kind) = crate::providers::llm::metered::classify(&llm_err) {
+                        self.observe_health(crate::services::provider::health::HealthSignal::failure(kind, None));
+                    }
                     return Err(map_stream_llm_error_to_gateway(llm_err));
                 }
             };
@@ -395,6 +441,7 @@ impl CustomModelExecutor for GatewayOrchestratorExecutor {
             &model_label,
             crate::services::llm_usage::UsageOutcome::Success(token_usage),
         );
+        self.observe_health(crate::services::provider::health::HealthSignal::success(None));
         Ok(ModelResponse {
             text: clean_text,
             finish_reason,

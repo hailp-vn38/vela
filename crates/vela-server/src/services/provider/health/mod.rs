@@ -4,10 +4,16 @@ use std::{
     collections::{BTreeMap, HashMap},
     future::Future,
     pin::Pin,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, atomic::{AtomicUsize, Ordering}},
     time::{Duration, SystemTime},
 };
 use tokio::sync::{Mutex as AsyncMutex, watch};
+
+mod production;
+mod scheduler;
+
+pub(crate) use production::ProductionProber;
+pub(crate) use scheduler::{ProviderHealthScheduler, sync_catalog_now};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -73,6 +79,8 @@ pub(crate) enum HealthSignalKind {
     UnsupportedCapability,
     ToolOutcomeUnknown,
     Cancelled,
+    RuntimeFailed,
+    RuntimeNotLoaded,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -150,6 +158,8 @@ struct HealthInner {
     timeout: Duration,
     state: Mutex<HealthSnapshot>,
     updates: watch::Sender<Arc<HealthSnapshot>>,
+    viewers: AtomicUsize,
+    viewer_updates: watch::Sender<u64>,
     in_flight: AsyncMutex<HashMap<String, watch::Receiver<Option<HealthEntry>>>>,
 }
 
@@ -175,6 +185,7 @@ impl ProviderHealth {
             generated_at: clock.now(),
         });
         let (updates, _) = watch::channel(initial);
+        let (viewer_updates, _) = watch::channel(0);
         Self(Arc::new(HealthInner {
             prober,
             clock,
@@ -184,6 +195,8 @@ impl ProviderHealth {
                 generated_at: SystemTime::UNIX_EPOCH,
             }),
             updates,
+            viewers: AtomicUsize::new(0),
+            viewer_updates,
             in_flight: AsyncMutex::new(HashMap::new()),
         }))
     }
@@ -192,7 +205,37 @@ impl ProviderHealth {
         self.0.updates.subscribe()
     }
 
+    /// Reports how many System Live observers are currently watching provider health.
+    /// The scheduler uses this to decide whether an unused provider may be probed lazily.
+    pub(crate) fn set_viewers(&self, count: usize) {
+        self.0.viewers.store(count, Ordering::Release);
+        self.0.viewer_updates.send_modify(|revision| *revision = revision.wrapping_add(1));
+    }
+
+    pub(crate) fn viewers(&self) -> usize {
+        self.0.viewers.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn subscribe_viewers(&self) -> watch::Receiver<u64> {
+        self.0.viewer_updates.subscribe()
+    }
+
     pub(crate) async fn check_now(&self, provider: &ProviderRef) -> HealthEntry {
+        self.check_with_source(provider, HealthSource::Manual, self.0.timeout)
+            .await
+    }
+
+    pub(crate) async fn probe(&self, provider: &ProviderRef, timeout: Duration) -> HealthEntry {
+        self.check_with_source(provider, HealthSource::Probe, timeout)
+            .await
+    }
+
+    async fn check_with_source(
+        &self,
+        provider: &ProviderRef,
+        source: HealthSource,
+        timeout: Duration,
+    ) -> HealthEntry {
         let key = provider.public_key();
         if let Some(entry) = self.current_entry(&key)
             && entry.reason == HealthReason::Disabled
@@ -212,7 +255,7 @@ impl ProviderHealth {
                 let task_key = key.clone();
                 tokio::spawn(async move {
                     let outcome = match tokio::time::timeout(
-                        health.0.timeout,
+                        timeout,
                         health.0.prober.probe(&provider),
                     )
                     .await
@@ -224,7 +267,7 @@ impl ProviderHealth {
                             detail: None,
                         },
                     };
-                    let entry = health.apply_probe(&provider, outcome);
+                    let entry = health.apply_probe(&provider, outcome, source);
                     let _ = sender.send(Some(entry));
                     health.0.in_flight.lock().await.remove(&task_key);
                 });
@@ -282,7 +325,12 @@ impl ProviderHealth {
         self.publish_locked(&state);
     }
 
-    fn apply_probe(&self, provider: &ProviderRef, outcome: ProbeOutcome) -> HealthEntry {
+    fn apply_probe(
+        &self,
+        provider: &ProviderRef,
+        outcome: ProbeOutcome,
+        source: HealthSource,
+    ) -> HealthEntry {
         match outcome {
             ProbeOutcome::Success { latency_ms, detail } => self.apply_signal(
                 provider,
@@ -291,7 +339,7 @@ impl ProviderHealth {
                     latency_ms,
                     detail,
                 },
-                HealthSource::Manual,
+                source,
             ),
             ProbeOutcome::Failure {
                 kind,
@@ -304,7 +352,7 @@ impl ProviderHealth {
                     latency_ms,
                     detail,
                 },
-                HealthSource::Manual,
+                source,
             ),
             ProbeOutcome::Unsupported { detail } => {
                 let now = self.0.clock.now();
@@ -319,7 +367,7 @@ impl ProviderHealth {
                 entry.reason = HealthReason::ProbeUnsupported;
                 entry.checked_at = Some(now);
                 entry.latency_ms = None;
-                entry.source = HealthSource::Manual;
+                entry.source = source;
                 entry.detail = sanitize_detail(detail);
                 state.entries.insert(key, entry.clone());
                 state.generated_at = now;
@@ -389,6 +437,16 @@ impl ProviderHealth {
                     HealthSignalKind::Timeout => HealthReason::Timeout,
                     _ => HealthReason::UpstreamError,
                 };
+            }
+            HealthSignalKind::RuntimeFailed => {
+                entry.status = HealthStatus::Down;
+                entry.reason = HealthReason::RuntimeFailed;
+                entry.consecutive_failures = entry.consecutive_failures.saturating_add(1);
+            }
+            HealthSignalKind::RuntimeNotLoaded => {
+                entry.status = HealthStatus::Unknown;
+                entry.reason = HealthReason::RuntimeNotLoaded;
+                entry.consecutive_failures = 0;
             }
             _ => unreachable!("ignored signal kinds returned above"),
         }

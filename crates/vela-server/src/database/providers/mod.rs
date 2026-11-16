@@ -30,6 +30,59 @@ pub(crate) struct Provider {
 pub(crate) async fn provider_by(database: &Database, key: &str) -> Result<Provider, sqlx::Error> {
     sqlx::query_as("SELECT id,key,name,type AS kind,adapter,config_json,enabled,revision,created_at,updated_at,credential_json FROM providers WHERE key=?").bind(key).fetch_one(&database.pool).await
 }
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct HealthProviderRow {
+    pub key: String,
+    pub kind: String,
+    pub enabled: bool,
+    pub bound: bool,
+}
+
+impl Database {
+    /// One bounded catalog read also answers whether an enabled Agent/Template or Background
+    /// default currently binds each database provider.
+    pub(crate) async fn provider_health_catalog(
+        &self,
+    ) -> Result<Vec<HealthProviderRow>, DatabaseError> {
+        let rows = sqlx::query_as::<_, (String, String, i64, i64)>(
+            "WITH used_keys(provider_key) AS (
+                 SELECT DISTINCT CASE
+                     WHEN b.provider_source = 'config' THEN 'config:' || b.provider_type || ':' || b.config_provider_key
+                     ELSE p.key
+                 END
+                 FROM template_provider_bindings b
+                 JOIN agent_templates t ON t.id = b.template_id AND t.enabled = 1
+                 JOIN agent_template_assignments assignment ON assignment.template_id = t.id AND assignment.enabled = 1
+                 JOIN agents a ON a.id = assignment.agent_id AND a.enabled = 1
+                 LEFT JOIN providers p ON b.provider_source = 'database' AND p.id = b.provider_id
+                 WHERE (b.provider_source = 'config' AND b.config_provider_key IS NOT NULL)
+                    OR (b.provider_source = 'database' AND p.enabled = 1)
+                 UNION
+                 SELECT orchestrator_llm_provider FROM background_settings
+                 WHERE singleton = 1 AND enabled = 1 AND orchestrator_llm_provider IS NOT NULL
+                 UNION
+                 SELECT worker_llm_provider FROM background_settings
+                 WHERE singleton = 1 AND enabled = 1 AND worker_llm_provider IS NOT NULL
+             )
+             SELECT p.key, p.type, p.enabled,
+                    EXISTS(SELECT 1 FROM used_keys u WHERE u.provider_key = p.key)
+             FROM providers p ORDER BY p.key",
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(map_sqlx_error)?;
+        Ok(rows
+            .into_iter()
+            .map(|(key, kind, enabled, bound)| HealthProviderRow {
+                key,
+                kind,
+                enabled: enabled == 1,
+                bound: bound == 1,
+            })
+            .collect())
+    }
+}
 pub(crate) struct ProviderFilters {
     enabled: Option<bool>,
     q: Option<String>,

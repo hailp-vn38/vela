@@ -46,6 +46,16 @@ impl MeteringDeps {
             observer: None,
         }
     }
+
+    pub(crate) fn with_observer(
+        ledger: Arc<LlmUsageLedger>,
+        observer: Arc<dyn LlmOutcomeObserver>,
+    ) -> Self {
+        Self {
+            ledger,
+            observer: Some(observer),
+        }
+    }
 }
 
 /// Decorates one materialized LLM so call sites share the same usage and outcome boundary.

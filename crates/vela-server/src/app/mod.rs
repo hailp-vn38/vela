@@ -36,6 +36,35 @@ use tower_http::trace::TraceLayer;
 use tracing::{debug, info, warn};
 use uuid::Uuid;
 
+type ProviderHealthTarget = Arc<
+    std::sync::Mutex<Option<crate::services::provider::health::ProviderHealth>>,
+>;
+
+fn provider_health_observer_bridge() -> (
+    ProviderHealthTarget,
+    Arc<dyn crate::providers::llm::metered::LlmOutcomeObserver>,
+) {
+    let target: ProviderHealthTarget = Arc::new(std::sync::Mutex::new(None));
+    let observer_target = Arc::clone(&target);
+    let observer: Arc<dyn crate::providers::llm::metered::LlmOutcomeObserver> = Arc::new(
+        move |provider: &crate::providers::config_catalog::ProviderRef,
+              signal: crate::services::provider::health::HealthSignal| {
+            if let Ok(guard) = observer_target.lock()
+                && let Some(health) = guard.as_ref()
+            {
+                health.observe(provider, signal);
+            }
+        },
+    );
+    (target, observer)
+}
+
+fn bind_provider_health_observer(target: ProviderHealthTarget, state: &AppState) {
+    if let Ok(mut guard) = target.lock() {
+        *guard = Some(state.provider_health.clone());
+    }
+}
+
 pub(crate) mod admin;
 mod assistant;
 #[cfg(test)]
@@ -94,7 +123,11 @@ pub async fn bootstrap_with_providers_and_secret_resolver(
     let usage_ledger = Arc::new(crate::services::llm_usage::LlmUsageLedger::new(
         database.clone(),
     ));
-    let metering = crate::providers::llm::metered::MeteringDeps::new(Arc::clone(&usage_ledger));
+    let (health_target, health_observer) = provider_health_observer_bridge();
+    let metering = crate::providers::llm::metered::MeteringDeps::with_observer(
+        Arc::clone(&usage_ledger),
+        health_observer,
+    );
     recover_wiki_conversations(&database).await?;
     let (plan, rows) = read_load_plan(&config, &database).await?;
     let (config, loaded) = state::loaded_from_provider_set(config, &providers);
@@ -117,6 +150,7 @@ pub async fn bootstrap_with_providers_and_secret_resolver(
         lifecycle,
         Some(usage_ledger),
     );
+    bind_provider_health_observer(health_target, &state);
     crate::services::llm_gateway::SharedGatewayHub::set_global(Arc::clone(&state.llm_gateway_hub));
     let _ = state.llm_gateway_hub.reload_snapshot().await;
     prepare_memory(&mut state);
@@ -159,6 +193,39 @@ pub fn router_with_state(mut state: AppState) -> Router {
     state
         .system_live()
         .start(state.lifecycle.stopping().clone());
+    if !state
+        .provider_health_scheduler_started
+        .swap(true, std::sync::atomic::Ordering::AcqRel)
+    {
+        let control = Arc::clone(&state.admin_task_control);
+        let background_default_enabled = state.config.orchestrator.enabled;
+        let extra_active_refs: Arc<dyn Fn() -> Vec<String> + Send + Sync> = Arc::new(move || {
+            let Ok(control) = control.lock() else { return Vec::new() };
+            let settings = &control.background_settings;
+            let background_enabled = control
+                .background_enabled_override
+                .or(settings.enabled)
+                .unwrap_or(background_default_enabled);
+            if !background_enabled {
+                return Vec::new();
+            }
+            let mut refs = vec![
+                settings.orchestrator_llm_provider.clone(),
+                settings.worker_llm_provider.clone(),
+            ];
+            refs.extend(settings.wiki_chat_llm_provider.iter().cloned());
+            refs.extend(settings.agents.values().filter(|agent| agent.enabled).filter_map(|agent| agent.provider_ref.clone()));
+            refs
+        });
+        crate::services::provider::health::ProviderHealthScheduler::start(
+            state.provider_health.clone(),
+            Arc::clone(&state.config),
+            state.database.clone(),
+            state.llm_usage.clone(),
+            extra_active_refs,
+            state.lifecycle.stopping().clone(),
+        );
+    }
     if let Some(ref hub) = state.notification_hub {
         hub.start_workers(state.lifecycle.stopping().clone());
     }
@@ -360,7 +427,11 @@ pub async fn startup_with_lifecycle_and_secret_resolver(
     let usage_ledger = Arc::new(crate::services::llm_usage::LlmUsageLedger::new(
         database.clone(),
     ));
-    let metering = crate::providers::llm::metered::MeteringDeps::new(Arc::clone(&usage_ledger));
+    let (health_target, health_observer) = provider_health_observer_bridge();
+    let metering = crate::providers::llm::metered::MeteringDeps::with_observer(
+        Arc::clone(&usage_ledger),
+        health_observer,
+    );
     let (plan, rows) = read_load_plan(&config, &database).await?;
     // Provider runtimes are built here; their model files are already on disk from the pass above.
     let startup_config = config.clone();
@@ -391,6 +462,7 @@ pub async fn startup_with_lifecycle_and_secret_resolver(
         lifecycle,
         Some(usage_ledger),
     );
+    bind_provider_health_observer(health_target, &state);
     crate::services::llm_gateway::SharedGatewayHub::set_global(Arc::clone(&state.llm_gateway_hub));
     let _ = state.llm_gateway_hub.reload_snapshot().await;
     prepare_builtin_speaker(&mut state).await;
@@ -524,6 +596,7 @@ async fn managed_startup(
     );
     crate::services::llm_gateway::SharedGatewayHub::set_global(Arc::clone(&state.llm_gateway_hub));
     let _ = state.llm_gateway_hub.reload_snapshot().await;
+    let (health_target, health_observer) = provider_health_observer_bridge();
     let builder = FactoryMaterializer::new(
         Arc::new(config.clone()),
         secret_resolver,
@@ -531,13 +604,14 @@ async fn managed_startup(
         state.worker_supervisor.clone(),
     )
     .map(|builder| {
-        builder.with_llm_metering(crate::providers::llm::metered::MeteringDeps::new(
+        builder.with_llm_metering(crate::providers::llm::metered::MeteringDeps::with_observer(
             Arc::clone(
                 state
                     .llm_usage
                     .as_ref()
                     .expect("database-backed usage ledger"),
             ),
+            Arc::clone(&health_observer),
         ))
     })
     .map_err(|_| BootstrapError::Provider)?;
@@ -548,6 +622,7 @@ async fn managed_startup(
     )
     .map_err(|_| BootstrapError::Provider)?;
     state = state.with_runtime_manager(manager.clone());
+    bind_provider_health_observer(health_target, &state);
     let startup_deadline =
         tokio::time::Instant::now() + Duration::from_millis(runtime_config.startup_timeout_ms);
     for (kind, key) in startup_providers(&config) {
@@ -650,11 +725,19 @@ async fn prepare_background(state: &mut AppState) -> Result<(), BootstrapError> 
         core: state.memory_core.clone(),
         database: state.database.clone(),
     };
-    let runtime = crate::services::task_flow::init_from_app_config_with_catalog_and_usage(
+    let provider_health = state.provider_health.clone();
+    let health_observer: Arc<dyn crate::providers::llm::metered::LlmOutcomeObserver> = Arc::new(
+        move |provider: &crate::providers::config_catalog::ProviderRef,
+              signal: crate::services::provider::health::HealthSignal| {
+            provider_health.observe(provider, signal);
+        },
+    );
+    let runtime = crate::services::task_flow::init_from_app_config_with_catalog_and_observers(
         &state.config,
         &catalog,
         memory,
         state.llm_usage.clone(),
+        Some(health_observer),
     )
     .await
     .map_err(BootstrapError::TaskFlow)?;

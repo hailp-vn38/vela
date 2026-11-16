@@ -177,4 +177,5 @@ pub static REGISTRATION: ProviderAdapterRegistration = ProviderAdapterRegistrati
     None,
     crate::providers::registry::AdapterFactory::Llm(&super::provider::FACTORY),
 )
+.with_health_probe(crate::providers::registry::HealthProbe::LlmGatewayPool)
 .with_config_validator(super::config::validate_config);

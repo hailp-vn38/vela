@@ -147,4 +147,7 @@ pub static REGISTRATION: ProviderAdapterRegistration = ProviderAdapterRegistrati
     crate::providers::registry::AdapterFactory::Llm(&super::factory::FACTORY),
 )
 .with_credential()
+.with_health_probe(crate::providers::registry::HealthProbe::Remote(
+    crate::providers::health_probes::openai_models,
+))
 .with_config_validator(super::config::validate_config);

@@ -44,6 +44,8 @@ pub struct AppConfig {
     #[serde(default)]
     pub provider_runtime: Option<ProviderRuntimeConfig>,
     #[serde(default)]
+    pub provider_health: ProviderHealthConfig,
+    #[serde(default)]
     pub llm: LlmConfig,
     #[serde(default)]
     pub tts: TtsConfig,
@@ -1350,6 +1352,56 @@ pub struct ProviderRuntimeConfig {
     pub estimated_peak_bytes: std::collections::HashMap<String, u64>,
     #[serde(default = "default_provider_startup_timeout_ms")]
     pub startup_timeout_ms: u64,
+}
+
+/// Probe scheduling policy for Provider Health. Durations use compact strings such as `5m`.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ProviderHealthConfig {
+    pub enabled: bool,
+    pub used_interval: String,
+    pub stale_after: String,
+    pub usage_window: String,
+}
+
+impl Default for ProviderHealthConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            used_interval: "5m".into(),
+            stale_after: "15m".into(),
+            usage_window: "24h".into(),
+        }
+    }
+}
+
+impl ProviderHealthConfig {
+    pub fn used_interval(&self) -> Option<std::time::Duration> {
+        parse_provider_health_duration(&self.used_interval)
+    }
+
+    pub fn stale_after(&self) -> Option<std::time::Duration> {
+        parse_provider_health_duration(&self.stale_after)
+    }
+
+    pub fn usage_window(&self) -> Option<std::time::Duration> {
+        parse_provider_health_duration(&self.usage_window)
+    }
+}
+
+fn parse_provider_health_duration(value: &str) -> Option<std::time::Duration> {
+    let value = value.trim();
+    let split = value.find(|character: char| !character.is_ascii_digit())?;
+    let amount = value[..split].parse::<u64>().ok()?;
+    let unit = &value[split..];
+    let seconds = match unit {
+        "s" => amount,
+        "m" => amount.checked_mul(60)?,
+        "h" => amount.checked_mul(60 * 60)?,
+        "d" => amount.checked_mul(24 * 60 * 60)?,
+        _ => return None,
+    };
+    (seconds > 0).then(|| std::time::Duration::from_secs(seconds))
 }
 
 fn default_provider_startup_timeout_ms() -> u64 {
