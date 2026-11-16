@@ -44,6 +44,8 @@ mod enrollment;
 mod knowledge_write_gate;
 pub(crate) mod mcp_server;
 mod mqtt_auth;
+#[cfg(test)]
+mod provider_model_preparation_tests;
 mod state;
 mod transport;
 mod wiki_sync;
@@ -340,8 +342,7 @@ pub async fn startup_with_lifecycle_and_secret_resolver(
     let declared = config.clone();
     tokio::task::spawn_blocking(move || ensure_declared_assets(&declared))
         .await
-        .map_err(|_| BootstrapError::Provider)?
-        .map_err(|_| BootstrapError::Provider)?;
+        .map_err(|_| BootstrapError::Provider)??;
     if config.provider_runtime.is_some() {
         return managed_startup(config, database, secret_resolver, lifecycle).await;
     }
@@ -396,43 +397,41 @@ pub async fn startup_with_lifecycle_and_secret_resolver(
 ///
 /// A declared provider whose files cannot be installed is a startup failure. The operator asked
 /// for that model by configuring it, so finding out at boot beats discovering it on a request.
-fn ensure_declared_assets(config: &AppConfig) -> Result<(), crate::providers::ProviderLoadError> {
-    let registry = crate::providers::compiled_provider_adapter_registry();
+fn ensure_declared_assets(
+    config: &AppConfig,
+) -> Result<(), crate::providers::assets::ModelPreparationError> {
+    ensure_declared_assets_with(config, crate::providers::assets::prepare_models)
+}
+
+fn ensure_declared_assets_with(
+    config: &AppConfig,
+    mut prepare: impl FnMut(
+        &str,
+    ) -> Result<
+        crate::providers::assets::ModelPreparation,
+        crate::providers::assets::ModelPreparationError,
+    >,
+) -> Result<(), crate::providers::assets::ModelPreparationError> {
     let mut ensured: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
     for adapter in configured_local_adapters(config) {
         // Several instances may share one adapter; one ensure covers them all.
         if !ensured.insert(adapter) {
             continue;
         }
-        let Some(local) = registry.local(adapter) else {
-            continue;
-        };
-        tracing::info!(
-            subsystem = "system",
-            event = "provider_assets_ensuring",
-            provider = adapter,
-            "ensuring provider model files"
-        );
-        if let Err(error) = local.assets.ensure_assets() {
-            tracing::error!(
-                subsystem = "system",
-                event = "provider_assets_failed",
-                outcome = "failure",
-                provider = adapter,
-                reason = %error,
-                "provider model files preparation failed"
-            );
-            return Err(error.into());
-        }
-        tracing::info!(
-            subsystem = "system",
-            event = "provider_assets_ready",
-            outcome = "success",
-            provider = adapter,
-            "provider model files ready"
-        );
+        prepare(adapter)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+fn ensure_declared_assets_in(
+    acquirer: &dyn crate::providers::assets::AssetAcquirer,
+    models_root: &std::path::Path,
+    config: &AppConfig,
+) -> Result<(), crate::providers::assets::ModelPreparationError> {
+    ensure_declared_assets_with(config, |adapter| {
+        crate::providers::assets::prepare_models_in(acquirer, models_root, adapter)
+    })
 }
 
 /// Adapters of every provider instance the deployment configures, deduplicated by adapter.
@@ -852,6 +851,8 @@ pub enum BootstrapError {
     Database(#[from] DatabaseError),
     #[error("provider_startup_failed")]
     Provider,
+    #[error("provider_models_startup_failed: {0}")]
+    ProviderModels(#[from] crate::providers::assets::ModelPreparationError),
     #[error("enrollment_prompt_startup_failed: prepare 24kHz mono PCM16 WAV assets")]
     Enrollment,
     #[error("device_push_startup_failed: {0}")]
