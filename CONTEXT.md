@@ -239,8 +239,12 @@ The `assets.rs` module beside a local provider declares the authoritative pinned
 _Avoid_: model manifest, artifact registry, database asset row
 
 **Provider Asset Manager**:
-The part of Provider Adapter Registration responsible for ensuring that the provider's model files exist. Provider Runtime Manager calls `ensure_assets()` when materializing a provider; Provider Factory then resolves paths and builds without further downloads.
+The part of Provider Adapter Registration that declares the provider's model directory and ensures its files through `directory()` and `ensure_into(acquirer, root)`. Boot, Provider Runtime Manager, built-in Speaker preparation, and provider-bench all use `prepare_models(adapter)` as the single entry point; Provider Factory then resolves paths and builds without downloading.
 _Avoid_: provider download, startup model scan, asset framework
+
+**Provider Model Preparation**:
+The blocking operation `prepare_models(adapter)` that looks up the adapter's local Provider Asset Manager, including built-in Speaker, and ensures its declared files using the shared model root and acquisition policy. It returns `NotRequired` when no local assets are declared, `Ready` with the elapsed duration when the files are ready, or an error that retains the adapter name and underlying asset failure. It is safe to call repeatedly; already-ready files are reused.
+_Avoid_: model loader, asset service
 
 **Provider Asset**:
 A model file required by a provider and declared in its Provider Asset Declaration. It is ready when it is a regular file with a size greater than 0 — no checksum, fingerprint, or ONNX parsing. Runtime initialization confirms whether the model can be loaded.

@@ -10,9 +10,11 @@ URL upstream đã pin, relative install path, revision và — khi upstream form
 chuyển đổi — phép chuyển đổi đó. Không có manifest, không có model root cấu hình
 được, không có network quyết định từ config.
 
-Provider Asset Manager được đăng ký cùng Provider Adapter Registration. Khi Provider
-Runtime Manager materialize một provider, nó gọi `ensure_assets()`; factory sau đó
-resolve path và build runtime. `build()` không tải file.
+Provider Asset Manager được đăng ký cùng Provider Adapter Registration, khai báo
+`directory()` và `ensure_into(acquirer, root)`. Mọi nơi cần chuẩn bị model gọi
+`prepare_models(adapter)`; hàm này tra registration (kể cả Speaker), chọn model root,
+gọi Asset Manager, đo thời gian và phát event. Provider Factory sau đó resolve path và
+build runtime. `build()` không tải file.
 
 ### Integrity model
 
@@ -29,8 +31,9 @@ trước download hỏng, không bảo vệ trước thay đổi trên đĩa. Do
 
 Download ghi vào `<target>.part`, kiểm kích thước, rồi rename nguyên tử. File final
 không bao giờ tồn tại ở trạng thái dở dang. Mỗi asset có một striped lock nên hai
-request materializing cùng provider không tải trùng file. Một lần `ensure_assets()`
-thất bại thì lần sau thử lại được: không có final file và không có `.part` sót lại.
+request materializing cùng provider không tải trùng file. Một lần chuẩn bị qua
+`prepare_models()` thất bại thì lần sau thử lại được: không có final file và không có
+`.part` sót lại.
 
 Server là một process homelab, nên không cần distributed lock.
 
@@ -63,8 +66,9 @@ nguồn `.pt`/`.bpe.model` chỉ tải khi file đích còn thiếu.
 
 ### Voice ownership
 
-ZeroTTS có một physical engine phục vụ mọi logical voice, nên `ensure_assets()` đảm bảo
-**toàn bộ** voice được hỗ trợ chứ không chỉ voice đang cấu hình. Voice catalog của
+ZeroTTS có một physical engine phục vụ mọi logical voice, nên Asset Manager của nó đảm bảo
+**toàn bộ** voice được hỗ trợ chứ không chỉ voice đang cấu hình khi `prepare_models()` chạy.
+Voice catalog của
 descriptor được project từ asset catalog lúc compile, nên voice mà Admin API quảng bá
 chính là voice mà provider nạp được. Cùng một luận đó áp dụng cho Kokoro voicepack.
 
@@ -72,8 +76,13 @@ chính là voice mà provider nạp được. Cùng một luận đó áp dụng
 
 Generic startup không scan và không verify model, nhưng nó **có** cài model của mọi provider
 local mà deployment khai báo trước khi bind: duyệt các instance VAD/ASR/TTS trong TOML, rồi
-gọi `ensure_assets()` của từng adapter. File có sẵn thì reuse, file thiếu thì tải, adapter
-không khai báo file nào (mọi provider remote) thì bỏ qua.
+gọi `prepare_models(adapter)` cho từng adapter đã dedupe. Provider Runtime Manager, Speaker
+và provider-bench cũng dùng hàm này; đây là lối vào duy nhất để chuẩn bị model. File có sẵn
+thì reuse, file thiếu thì tải, adapter không khai báo file nào (mọi provider remote) thì bỏ qua.
+
+Lỗi chuẩn bị model lúc boot giữ tên adapter và lý do gốc để operator chẩn đoán. `load_local`
+chỉ dựng provider sau lượt chuẩn bị này; nếu file bị thiếu thì Provider Factory trả
+`ProviderLoadError::MissingArtifact` thay vì tự tải.
 
 Việc này tách hai khái niệm vốn bị gộp:
 
