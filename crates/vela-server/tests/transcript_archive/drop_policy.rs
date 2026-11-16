@@ -34,6 +34,7 @@ async fn a_full_archive_queue_drops_one_record_and_never_the_turn() {
     let pool = seed(&harness.url).await;
     let metrics = harness.metrics.clone().expect("a database owns an archive");
     let mut socket = admit(&harness.base).await;
+    wait_for_session_reader(&mut socket).await;
     let mut write_lock = lock_writes(&pool).await;
 
     // The writer is stuck on its first record, so the single queue slot is all the room the

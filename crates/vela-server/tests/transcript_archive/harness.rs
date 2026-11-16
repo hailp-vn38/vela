@@ -531,6 +531,28 @@ pub async fn admit(base: &str) -> Socket {
     socket
 }
 
+/// ServerHello is queued before session registration and presence initialization finish. Wait for
+/// the transport receive loop before taking a database lock that can stall those startup steps.
+pub async fn wait_for_session_reader(socket: &mut Socket) {
+    let payload = b"transcript-archive-ready";
+    socket
+        .send(Message::Ping(payload.to_vec().into()))
+        .await
+        .unwrap();
+    loop {
+        let frame = timeout(Duration::from_secs(5), socket.next())
+            .await
+            .expect("session reader did not answer the WebSocket readiness ping")
+            .expect("session closed before answering the WebSocket readiness ping")
+            .unwrap();
+        if let Message::Pong(received) = frame
+            && received.as_ref() == payload
+        {
+            return;
+        }
+    }
+}
+
 /// What one manual turn actually delivered, so a dropped record cannot be confused with a turn
 /// that never ran.
 pub struct TurnOutcome {
