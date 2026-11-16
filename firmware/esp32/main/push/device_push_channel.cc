@@ -1,6 +1,7 @@
 #include "device_push_channel.h"
 
 #include "board.h"
+#include "presence_beat.h"
 #include "settings.h"
 
 #include <cJSON.h>
@@ -22,6 +23,7 @@
 namespace {
 constexpr EventBits_t kStopBit = 1 << 0;
 constexpr EventBits_t kDisconnectedBit = 1 << 1;
+constexpr EventBits_t kStoppedBit = 1 << 2;
 constexpr int kBackoffInitialMs = 5000;
 constexpr int kBackoffMaxMs = 300000;
 constexpr int kDefaultKeepaliveS = 240;
@@ -82,6 +84,7 @@ struct DevicePushChannel::HandledSignal {
 struct DevicePushChannel::Run {
     EventGroupHandle_t events = xEventGroupCreate();
     std::atomic<bool> stopping{false};
+    std::atomic<StopReason> stop_reason{StopReason::kNone};
     WakeHandler on_wake;
     SessionActiveFn session_active;
     UtcNowFn utc_now_ms;
@@ -112,6 +115,11 @@ struct DevicePushChannel::Run {
         ESP_LOGI(TAG, "Wake signal accepted (id=%s)", identity.id.c_str());
         on_wake(wake_signal::Accepted{identity, *fields->expires_at_ms - utc_now});
     }
+};
+
+struct DevicePushChannel::StopWaiterArgs {
+    std::shared_ptr<Run> run;
+    std::function<void()> on_stopped;
 };
 
 DevicePushChannel::DevicePushChannel(WakeHandler on_wake, SessionActiveFn session_active,
@@ -157,12 +165,54 @@ void DevicePushChannel::Start() {
 }
 
 void DevicePushChannel::Stop() {
+    Stop(StopReason::kOther);
+}
+
+void DevicePushChannel::StopForVoiceSession(std::function<void()> on_stopped) {
+    if (run_ == nullptr) {
+        if (on_stopped) on_stopped();
+        return;
+    }
+
+    auto run = run_;
+    StopReason expected = StopReason::kNone;
+    run->stop_reason.compare_exchange_strong(expected, StopReason::kOpeningVoiceSession);
+    run->stopping = true;
+    xEventGroupSetBits(run->events, kStopBit);
+
+    auto* waiter = new StopWaiterArgs{run, std::move(on_stopped)};
+    if (xTaskCreate(&DevicePushChannel::StopWaiter, "push_stop_wait", 3072, waiter, 3,
+                    nullptr) != pdPASS) {
+        ESP_LOGW(TAG, "Could not create voice-session stop waiter; continuing session open");
+        if (waiter->on_stopped) waiter->on_stopped();
+        delete waiter;
+    }
+    run_.reset();
+}
+
+void DevicePushChannel::Stop(StopReason reason) {
     if (run_ == nullptr) {
         return;
     }
-    run_->stopping = true;
-    xEventGroupSetBits(run_->events, kStopBit);
+    auto run = run_;
+    StopReason expected = StopReason::kNone;
+    run->stop_reason.compare_exchange_strong(expected, reason);
+    run->stopping = true;
+    xEventGroupSetBits(run->events, kStopBit);
     run_.reset();  // task finishes on its own and frees its Run
+}
+
+void DevicePushChannel::StopWaiter(void* arg) {
+    auto* waiter = static_cast<StopWaiterArgs*>(arg);
+    auto bits = xEventGroupWaitBits(waiter->run->events, kStoppedBit, pdFALSE, pdFALSE,
+                                    pdMS_TO_TICKS(presence_beat::kPausedTimeoutMs));
+    if ((bits & kStoppedBit) == 0) {
+        ESP_LOGW(TAG, "Presence pause/disconnect exceeded %d ms; continuing session open",
+                 presence_beat::kPausedTimeoutMs);
+    }
+    if (waiter->on_stopped) waiter->on_stopped();
+    delete waiter;
+    vTaskDelete(nullptr);
 }
 
 void DevicePushChannel::TaskMain(void* arg) {
@@ -179,10 +229,27 @@ void DevicePushChannel::TaskMain(void* arg) {
         auto password = settings.GetString("password");
         auto topic = settings.GetString("topic");
         int keepalive = settings.GetInt("keepalive", kDefaultKeepaliveS);
+        auto presence_topic = settings.GetString("presence_topic");
+        int presence_interval_seconds = settings.GetInt("p_interval");
+        const bool presence_configured =
+            presence_beat::Configured(presence_topic, presence_interval_seconds);
 
         bool connected = false;
         auto network = Board::GetInstance().GetNetwork();
         std::unique_ptr<Mqtt> mqtt = network ? network->CreateMqtt(2) : nullptr;
+        auto publish_paused = [&]() {
+            if (run->stop_reason.load() != StopReason::kOpeningVoiceSession) {
+                return;
+            }
+            auto decision =
+                presence_beat::Decide(presence_configured, presence_beat::Event::kOpenVoiceSession);
+            if (decision.message != presence_beat::Message::kNone &&
+                !mqtt->Publish(presence_topic,
+                               std::string(presence_beat::Payload(decision.message)),
+                               decision.qos)) {
+                ESP_LOGW(TAG, "Presence paused publish failed; closing push channel");
+            }
+        };
         if (mqtt != nullptr && !endpoint.host.empty() && !topic.empty()) {
             mqtt->SetKeepAlive(keepalive);
             auto* self = run.get();
@@ -200,11 +267,23 @@ void DevicePushChannel::TaskMain(void* arg) {
             if (auto result =
                     mqtt->Connect(endpoint.host, endpoint.port, client_id, username, password);
                 result) {
-                if (!run->stopping && mqtt->Subscribe(topic, 1)) {
+                if (run->stopping) {
+                    publish_paused();
+                } else if (mqtt->Subscribe(topic, 1)) {
                     connected = true;
                     backoff_ms = kBackoffInitialMs;
                     ESP_LOGI(TAG, "Push channel connected, subscribed to %s", topic.c_str());
-                } else if (!run->stopping) {
+                    auto decision = presence_beat::Decide(
+                        presence_configured, presence_beat::Event::kSubscribed);
+                    if (decision.message != presence_beat::Message::kNone &&
+                        !mqtt->Publish(presence_topic,
+                                       std::string(presence_beat::Payload(decision.message)),
+                                       decision.qos)) {
+                        ESP_LOGW(TAG, "Initial presence beat publish failed");
+                    }
+                } else if (run->stopping) {
+                    publish_paused();
+                } else {
                     ESP_LOGW(TAG, "Push subscribe failed");
                 }
             } else {
@@ -213,8 +292,38 @@ void DevicePushChannel::TaskMain(void* arg) {
         }
 
         if (connected) {
-            xEventGroupWaitBits(run->events, kStopBit | kDisconnectedBit, pdFALSE, pdFALSE,
-                                portMAX_DELAY);
+            TickType_t wait_ticks = portMAX_DELAY;
+            if (presence_configured) {
+                uint64_t interval_ticks = static_cast<uint64_t>(presence_interval_seconds) *
+                                          static_cast<uint64_t>(configTICK_RATE_HZ);
+                interval_ticks = std::max<uint64_t>(interval_ticks, 1);
+                interval_ticks = std::min<uint64_t>(interval_ticks, portMAX_DELAY - 1);
+                wait_ticks = static_cast<TickType_t>(interval_ticks);
+            }
+            while (true) {
+                auto bits = xEventGroupWaitBits(run->events, kStopBit | kDisconnectedBit, pdFALSE,
+                                                pdFALSE, wait_ticks);
+                if ((bits & kStopBit) != 0) {
+                    publish_paused();
+                    break;
+                }
+                if ((bits & kDisconnectedBit) != 0) {
+                    break;
+                }
+                if (!presence_configured) {
+                    // Without the OTA sub-block, retain the old signal-only wait behavior.
+                    continue;
+                }
+                auto decision = presence_beat::Decide(
+                    true, presence_beat::Event::kIntervalElapsed);
+                if (decision.message != presence_beat::Message::kNone &&
+                    !mqtt->Publish(presence_topic,
+                                   std::string(presence_beat::Payload(decision.message)),
+                                   decision.qos)) {
+                    // A missed beat must not tear down an otherwise live signal subscription.
+                    ESP_LOGW(TAG, "Periodic presence beat publish failed");
+                }
+            }
         }
         mqtt.reset();  // disconnects and releases the TLS session
         if (run->stopping) {
@@ -227,6 +336,7 @@ void DevicePushChannel::TaskMain(void* arg) {
         backoff_ms = std::min(backoff_ms * 2, kBackoffMaxMs);
     }
     ESP_LOGI(TAG, "Push channel stopped");
+    xEventGroupSetBits(run->events, kStoppedBit);
     run.reset();
     vTaskDelete(nullptr);
 }

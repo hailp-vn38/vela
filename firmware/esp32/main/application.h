@@ -189,6 +189,7 @@ private:
     void InitializeProtocol();
     void InitializePushChannel();
     void UpdatePushChannel();
+    void RequestVoiceSessionStart(std::function<void()>&& callback);
     static int64_t NowMs();
     void CheckReminderDrained();
     void FailReminderPlayback(const char* reason);

@@ -31,12 +31,19 @@ public:
 
     void Start();  // idempotent
     void Stop();   // idempotent, non-blocking
+    // Stop asynchronously before opening a Voice Session. Completion runs after disconnect or
+    // after the bounded 500 ms wait; if no waiter can start, it runs immediately. The callback
+    // may run on a worker task.
+    void StopForVoiceSession(std::function<void()> on_stopped);
 
     // The server had its chance to act on this signal: its retained copy is ignored from now
     // on (within this boot). Thread-safe.
     void MarkHandled(const wake_signal::Identity& signal);
 
 private:
+    enum class StopReason : uint8_t { kNone, kOther, kOpeningVoiceSession };
+    struct StopWaiterArgs;
+
     struct Run;            // one connect/subscribe/backoff loop, owned jointly with its task
     struct HandledSignal;  // last handled signal, shared across reconnects within this boot
     WakeHandler on_wake_;
@@ -45,7 +52,10 @@ private:
     std::shared_ptr<Run> run_;
     std::shared_ptr<HandledSignal> handled_;
 
+    void Stop(StopReason reason);
+
     static void TaskMain(void* arg);
+    static void StopWaiter(void* arg);
 };
 
 #endif  // DEVICE_PUSH_CHANNEL_H
