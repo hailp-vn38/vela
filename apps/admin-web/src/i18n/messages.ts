@@ -6,6 +6,7 @@ import { knowledgeMessages } from '@vela/knowledge-ui'
 import { providerSelectMessages } from './provider-select'
 import { systemHubMessages } from './system-hub'
 import { systemPageMessages } from './system-pages'
+import { providerUsageMessages } from './provider-usage'
 
 export interface PluralMessage {
   one: string
@@ -19,6 +20,7 @@ export const en = {
   ...providerSelectMessages.en,
   ...systemHubMessages.en,
   ...systemPageMessages.en,
+  ...providerUsageMessages.en,
 
 
 
@@ -2236,7 +2238,6 @@ export const en = {
   'providers.usageEmpty': 'No template binds this provider yet.',
   'providers.usageToggleLabel': 'Show templates using {name}',
   'providers.modelMissing': 'No model set',
-
   'providers.emptyTitle': 'No providers yet',
   'providers.emptyDescription': 'Create a provider instance to use it in templates.',
   'providers.emptyTypeTitle': 'No {type} providers',
@@ -2621,6 +2622,7 @@ export const vi: Record<MessageKey, MessageValue> = {
   ...providerSelectMessages.vi,
   ...systemHubMessages.vi,
   ...systemPageMessages.vi,
+  ...providerUsageMessages.vi,
 
 
 
@@ -4838,7 +4840,6 @@ export const vi: Record<MessageKey, MessageValue> = {
   'providers.usageEmpty': 'Chưa template nào gắn provider này.',
   'providers.usageToggleLabel': 'Hiện template đang dùng {name}',
   'providers.modelMissing': 'Chưa đặt model',
-
   'providers.emptyTitle': 'Chưa có provider',
   'providers.emptyDescription': 'Tạo một provider instance để dùng trong template.',
   'providers.emptyTypeTitle': 'Chưa có provider {type}',

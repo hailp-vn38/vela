@@ -29,6 +29,10 @@ const api = vi.hoisted(() => ({
 }))
 vi.mock('@/api/providers', () => ({ providersApi: api }))
 const adapters = vi.hoisted(() => ({ get: vi.fn() }))
+const usageApi = vi.hoisted(() => ({
+  providerUsage: vi.fn(async () => ({ totals: { requests: 2, failed_requests: 0, usage_unknown: 1, input_tokens: 123, output_tokens: 45, cached_input_tokens: 0, reasoning_tokens: 0 }, series: [], by_model: [{ model: 'gpt-test', counts: { requests: 2, failed_requests: 0, usage_unknown: 1, input_tokens: 123, output_tokens: 45, cached_input_tokens: 0, reasoning_tokens: 0 } }], by_source: [] })),
+}))
+vi.mock('@/api/llm-usage', () => ({ llmUsageApi: usageApi }))
 vi.mock('@/api/provider-adapters', () => ({ providerAdaptersApi: adapters }))
 const refreshAll = vi.hoisted(() => vi.fn())
 vi.mock('@/stores/admin', () => ({
@@ -212,11 +216,11 @@ it('displays multi_select capability tags in configuration details when present'
   wrapper.unmount()
 })
 
-it('switches between the 5 detail tabs (Overview, Configuration, Runtime, Diagnostics, Templates)', async () => {
+it('switches between the LLM detail tabs including Usage', async () => {
   const wrapper = render()
   await flushPromises()
   const navButtons = wrapper.findAll('nav[aria-label="Provider detail sections"] button')
-  expect(navButtons).toHaveLength(5)
+  expect(navButtons).toHaveLength(6)
 
   for (const button of navButtons) {
     await button.trigger('click')
@@ -224,4 +228,25 @@ it('switches between the 5 detail tabs (Overview, Configuration, Runtime, Diagno
     expect(button.classes()).toContain('border-primary/40')
   }
   wrapper.unmount()
+})
+
+
+it('renders Usage KPIs for LLM providers and hides the tab for non-LLM providers', async () => {
+  const wrapper = render()
+  await flushPromises()
+  const usageTab = wrapper.get('[data-usage-tab]')
+  await usageTab.trigger('click')
+  await flushPromises()
+  expect(usageApi.providerUsage).toHaveBeenCalledWith('llm_primary', '24h', 'hour', expect.any(AbortSignal))
+  expect(wrapper.get('[data-provider-usage]').text()).toContain('123')
+  expect(wrapper.get('[data-provider-usage]').text()).toContain('45')
+  expect(wrapper.get('[data-provider-usage]').text()).toContain('50%')
+  wrapper.unmount()
+
+  api.get.mockResolvedValue({ ...fixture, type: 'tts' })
+  const nonLlm = render()
+  await flushPromises()
+  expect(nonLlm.find('[data-usage-tab]').exists()).toBe(false)
+  expect(nonLlm.find('[data-provider-usage]').exists()).toBe(false)
+  nonLlm.unmount()
 })
