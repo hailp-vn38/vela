@@ -348,6 +348,11 @@ fn validate_speaker_recognition(config: &AppConfig) -> Result<(), ConfigError> {
 
 fn validate_device_push(config: &AppConfig) -> Result<(), ConfigError> {
     let push = &config.device_push;
+    if push.presence_interval_seconds != 0 && push.presence_interval_seconds < 15 {
+        return Err(ConfigError::Validation(
+            "device_push.presence_interval_seconds must be 0 or at least 15".into(),
+        ));
+    }
     if !push.enabled {
         return Ok(());
     }
@@ -1064,6 +1069,23 @@ url = "sqlite://data/vela.db"
             missing("endpoint = \"h:8883\"\nbroker_url = \"mqtt://b:1883\"\nsecret = \"short\"")
                 .is_err()
         );
+    }
+
+    #[test]
+    fn device_push_presence_interval_defaults_to_sixty_and_allows_zero_or_at_least_fifteen() {
+        assert_eq!(config("").device_push.presence_interval_seconds, 60);
+        let secret = "s".repeat(32);
+        let with_interval = |interval: u32| {
+            config(&format!(
+                "[device_push]\nenabled = true\nendpoint = \"h:8883\"\nbroker_url = \"mqtt://b:1883\"\nsecret = \"{secret}\"\npresence_interval_seconds = {interval}"
+            ))
+        };
+        assert!(validate_device_push(&with_interval(0)).is_ok());
+        assert!(validate_device_push(&with_interval(15)).is_ok());
+        assert!(validate_device_push(&with_interval(60)).is_ok());
+        for interval in 1..15 {
+            assert!(validate_device_push(&with_interval(interval)).is_err());
+        }
     }
 
     #[test]

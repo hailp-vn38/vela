@@ -82,6 +82,7 @@ pub fn push_config() -> vela_server::config::DevicePushConfig {
         broker_url: "mqtt://broker:1883".into(),
         secret: vela_server::config::SecretString::new("push-secret-0123456789-abcdefghij"),
         keepalive_seconds: 45,
+        presence_interval_seconds: 60,
     }
 }
 

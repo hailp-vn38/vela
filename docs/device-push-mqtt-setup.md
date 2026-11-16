@@ -6,7 +6,7 @@ Tài liệu vận hành cho [ADR 0145](adr/0145-device-push-channel-mqtt-wake-si
 
 ```
 Device ──(OTA: endpoint, username, password, topic)──> server
-Device ──MQTT──────────────> Mosquitto (8883 TLS hoặc 1883 thuần) ──HTTP──> server /mqtt/auth/*
+Device ──MQTT: Presence Beat──> Mosquitto (8883 TLS hoặc 1883 thuần) ──HTTP──> server /mqtt/auth/*
 server ──MQTT (mqtt://mosquitto:1883, mạng compose)──> Mosquitto
 ```
 
@@ -26,6 +26,7 @@ endpoint = "push.example.com:8883"    # host:port công khai mà Device kết n�
 broker_url = "mqtt://mosquitto:1883"  # địa chỉ broker nhìn từ server
 # secret: đặt bằng biến môi trường, xem dưới
 keepalive_seconds = 60                # hợp lệ trong 10..=3600
+presence_interval_seconds = 60        # 0 tắt Presence Beat; nếu bật phải >= 15
 ```
 
 | Khoá | Ý nghĩa |
@@ -35,6 +36,9 @@ keepalive_seconds = 60                # hợp lệ trong 10..=3600
 | `broker_url` | Địa chỉ server dùng để nối broker; nhận `host:port` hoặc `mqtt://host:port`. Server nối không TLS qua mạng compose. |
 | `secret` | Khoá gốc sinh mọi mật khẩu. Đặt qua `VOICE_DEVICE_PUSH_SECRET` trong `docker/secrets.env`, không ghi vào file config. |
 | `keepalive_seconds` | Keepalive MQTT cho cả server và Device. |
+| `presence_interval_seconds` | Chu kỳ Presence Beat (giây), mặc định 60. Đặt `0` để tắt Presence Beat mà vẫn giữ Wake Signal; giá trị `1..=14` bị từ chối khi server khởi động. |
+
+Khi Device Push và Presence Beat cùng bật, OTA thêm `push.presence` gồm `topic` dạng `vela/v1/devices/<device_key>/presence` và `interval`. Chỉ Device vật lý đã đăng ký nhận khối này; Web Assistant, Device chưa đăng ký hoặc bị chặn, và chu kỳ `0` không nhận. Presence Beat chỉ mang `v` và `type` (`beat` hoặc `paused`), không retained và không chứa nội dung riêng tư.
 
 **Về secret:**
 
@@ -118,9 +122,10 @@ Browser ──POST /api/admin/assistant/push-credentials──> server (Admin be
 - **Xác thực:** username là Device ID, password là HMAC hex. Server kiểm bằng so sánh thời gian hằng (`ring::hmac::verify`).
 - **Device phải đang đăng ký:** ngoài HMAC, server tra Device Admission ở mỗi câu hỏi. Chặn Device trong Admin có hiệu lực ở lần kết nối hoặc kiểm tra topic kế tiếp, không cần đồng bộ sang broker.
 - **ACL:**
-  - Device: chỉ đọc hoặc subscribe đúng topic `vela/v1/devices/<device_key>/signal` của mình; không bao giờ publish.
-  - `vela-server`: chỉ publish lên topic `signal` đúng định dạng (`device_key` là 32 ký tự hex).
+  - Device: chỉ đọc hoặc subscribe đúng topic `vela/v1/devices/<device_key>/signal` của mình; chỉ được publish lên topic Presence Beat của chính nó khi `presence_interval_seconds` khác `0`.
+  - `vela-server`: chỉ publish lên topic `signal` đúng định dạng (`device_key` là 32 ký tự hex); được subscribe `vela/v1/devices/+/presence` và đọc các topic Presence Beat hợp lệ khi Presence Beat được bật.
   - Superuser: luôn từ chối, nên không ai bỏ qua ACL.
+- Topic Presence Beat là Device→server, không retained. Device không thể đọc hoặc subscribe topic Presence Beat, publish lên `signal`, hay ghi lên topic của Device khác. Khi chu kỳ bằng `0`, mọi quyền Presence Beat đều bị từ chối còn quyền Wake Signal giữ nguyên.
 - **Device Key** là 32 ký tự hex đầu của SHA-256(Device ID), vì Device ID có thể chứa `/`, `+`, `#`.
 - Mọi lỗi (body sai, lỗi DB, tính năng tắt) đều trả 403 với body rỗng.
 
@@ -139,7 +144,8 @@ Browser ──POST /api/admin/assistant/push-credentials──> server (Admin be
 | `broker not connected` khi publish | Server chưa nối được broker: sai `broker_url`, hoặc chưa bật profile `push`. |
 | Device bị từ chối kết nối | Sai secret (đã đổi sau khi Device lấy OTA), Device chưa đăng ký hoặc bị chặn, hoặc Device ID là `vela-server`. |
 | Device kết nối TLS thất bại | Chứng chỉ không khớp host trong `endpoint`, hoặc dùng IP với chứng chỉ cấp cho domain. Dùng chế độ LAN hoặc domain nội bộ. |
-| Kết nối được nhưng không nhận tín hiệu | Topic không khớp `signal_topic(device_id)`, hoặc Device chưa có Reminder đến hạn. |
+| Kết nối được nhưng không nhận Wake Signal | Topic không khớp `signal_topic(device_id)`, hoặc Device chưa có Reminder đến hạn. |
+| Không thấy Device Presence | Kiểm tra `presence_interval_seconds` có khác `0` và Device đang dùng firmware gửi Presence Beat; firmware cũ vẫn nhận Wake Signal nhưng trạng thái khi rảnh là `unknown`. |
 
 ## 8. Lưu ý bảo mật
 

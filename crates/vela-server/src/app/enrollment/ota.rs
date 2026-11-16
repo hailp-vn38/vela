@@ -44,13 +44,15 @@ pub(crate) async fn handler(State(state): State<AppState>, request: Request) -> 
     let now = unix_seconds();
     match database.device_registration(&identity.device_id).await {
         Ok(DeviceRegistration::Registered) => {
-            record_device_ota_seen(&state, database, &identity.device_id).await;
+            let supports_presence =
+                record_device_ota_seen(&state, database, &identity.device_id).await;
             ota_response(
                 &state,
                 &headers,
                 None,
                 OtaGrant::Registered {
                     device_id: &identity.device_id,
+                    supports_presence,
                 },
             )
         }
@@ -97,13 +99,15 @@ pub(crate) async fn handler(State(state): State<AppState>, request: Request) -> 
                     )
                 }
                 Ok(EnrollmentClaim::Registered) => {
-                    record_device_ota_seen(&state, database, &identity.device_id).await;
+                    let supports_presence =
+                        record_device_ota_seen(&state, database, &identity.device_id).await;
                     ota_response(
                         &state,
                         &headers,
                         None,
                         OtaGrant::Registered {
                             device_id: &identity.device_id,
+                            supports_presence,
                         },
                     )
                 }
@@ -127,9 +131,13 @@ pub(crate) async fn handler(State(state): State<AppState>, request: Request) -> 
     }
 }
 
-async fn record_device_ota_seen(state: &AppState, database: &crate::database::Database, id: &str) {
-    match database.device_row_id(id).await {
-        Ok(Some(device_row_id)) => {
+async fn record_device_ota_seen(
+    state: &AppState,
+    database: &crate::database::Database,
+    id: &str,
+) -> bool {
+    match database.device_row_identity(id).await {
+        Ok(Some((device_row_id, kind))) => {
             state
                 .device_presence
                 .record(
@@ -137,16 +145,23 @@ async fn record_device_ota_seen(state: &AppState, database: &crate::database::Da
                     crate::services::device::presence::DevicePresenceSignal::DeviceOta,
                 )
                 .await;
+            kind == "physical"
         }
-        Ok(None) => tracing::warn!(
-            event = "device_presence_ota_device_missing",
-            "registered Device row was missing while recording OTA"
-        ),
-        Err(error) => tracing::warn!(
-            event = "device_presence_ota_lookup_failed",
-            %error,
-            "could not resolve Device row while recording OTA"
-        ),
+        Ok(None) => {
+            tracing::warn!(
+                event = "device_presence_ota_device_missing",
+                "registered Device row was missing while recording OTA"
+            );
+            false
+        }
+        Err(error) => {
+            tracing::warn!(
+                event = "device_presence_ota_lookup_failed",
+                %error,
+                "could not resolve Device row while recording OTA"
+            );
+            false
+        }
     }
 }
 
@@ -211,7 +226,10 @@ enum OtaGrant<'a> {
     /// Voice endpoint only (enrollment continues over WebSocket).
     VoiceOnly,
     /// Registered Device: voice endpoint, plus the `push` block when the feature is on.
-    Registered { device_id: &'a str },
+    Registered {
+        device_id: &'a str,
+        supports_presence: bool,
+    },
 }
 
 fn ota_response(
@@ -223,7 +241,10 @@ fn ota_response(
     let (registered, push_device_id) = match grant {
         OtaGrant::Unregistered => (false, None),
         OtaGrant::VoiceOnly => (true, None),
-        OtaGrant::Registered { device_id } => (true, Some(device_id)),
+        OtaGrant::Registered {
+            device_id,
+            supports_presence,
+        } => (true, Some((device_id, supports_presence))),
     };
     let mut response = axum::Json(OtaResponse {
         server_time: ServerTime {
@@ -239,9 +260,11 @@ fn ota_response(
             token: state.config.auth.token.clone(),
         }),
         activation,
-        push: push_device_id
-            .zip(state.device_push.as_ref())
-            .and_then(|(device_id, push)| push.credentials(device_id)),
+        push: push_device_id.zip(state.device_push.as_ref()).and_then(
+            |((device_id, supports_presence), push)| {
+                push.credentials_for_ota(device_id, supports_presence)
+            },
+        ),
     })
     .into_response();
     response

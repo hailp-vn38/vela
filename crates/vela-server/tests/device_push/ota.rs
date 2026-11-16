@@ -18,8 +18,16 @@ async fn registered_device_receives_push_block_when_enabled() {
     assert_eq!(push["client_id"], format!("vela-{key}"));
     assert_eq!(push["topic"], format!("vela/v1/devices/{key}/signal"));
     assert_eq!(push["keepalive"], 45);
+    assert_eq!(
+        push["presence"]["topic"],
+        format!("vela/v1/devices/{key}/presence")
+    );
+    assert_eq!(push["presence"]["interval"], 60);
     let expected = ring::hmac::sign(
-        &ring::hmac::Key::new(ring::hmac::HMAC_SHA256, b"push-secret-0123456789-abcdefghij"),
+        &ring::hmac::Key::new(
+            ring::hmac::HMAC_SHA256,
+            b"push-secret-0123456789-abcdefghij",
+        ),
         b"v1:device-1",
     );
     assert_eq!(push["password"], hex(expected.as_ref()));
@@ -61,6 +69,38 @@ async fn no_push_block_for_pending_or_blocked_devices() {
     let (status, blocked) = ota(&base, "blocked-device").await;
     assert_eq!(status, 403);
     assert!(blocked.get("push").is_none());
+    task.abort();
+}
+
+#[tokio::test]
+async fn web_assistant_does_not_receive_firmware_presence_credentials() {
+    let (base, db, task) = start(push_config(), false).await;
+    insert_device(&db, "device-1", true).await;
+    let pool = sqlx::SqlitePool::connect(&db).await.unwrap();
+    sqlx::query("UPDATE devices SET kind='web_assistant' WHERE device_id='device-1'")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let (status, body) = ota(&base, "device-1").await;
+    assert_eq!(status, 200);
+    assert!(body["push"].is_object());
+    assert!(body["push"].get("presence").is_none());
+    task.abort();
+}
+
+#[tokio::test]
+async fn presence_credentials_are_omitted_when_interval_is_zero() {
+    let mut config = push_config();
+    config.presence_interval_seconds = 0;
+    let (base, db, task) = start(config, false).await;
+    insert_device(&db, "device-1", true).await;
+
+    let (status, body) = ota(&base, "device-1").await;
+    assert_eq!(status, 200);
+    assert!(body["push"].is_object());
+    assert!(body["push"].get("presence").is_none());
+    assert!(body["push"]["topic"].as_str().unwrap().ends_with("/signal"));
     task.abort();
 }
 

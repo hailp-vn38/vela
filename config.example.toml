@@ -80,6 +80,7 @@ enabled = false
 # broker_url = "mqtt://mosquitto:1883"  # broker address as seen by the server
 # secret = ""
 keepalive_seconds = 60
+presence_interval_seconds = 60 # 0 disables Presence Beat; otherwise minimum 15 seconds
 
 [shutdown]
 grace_ms = 15000

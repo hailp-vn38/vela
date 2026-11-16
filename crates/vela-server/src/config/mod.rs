@@ -1121,9 +1121,17 @@ pub struct DevicePushConfig {
     pub secret: SecretString,
     #[serde(default = "default_device_push_keepalive_seconds")]
     pub keepalive_seconds: u32,
+    /// How often a Device reports that it still holds the Device Push Channel; zero disables
+    /// Presence Beat while keeping Wake Signal enabled.
+    #[serde(default = "default_device_push_presence_interval_seconds")]
+    pub presence_interval_seconds: u32,
 }
 
 fn default_device_push_keepalive_seconds() -> u32 {
+    60
+}
+
+fn default_device_push_presence_interval_seconds() -> u32 {
     60
 }
 
@@ -1135,6 +1143,7 @@ impl Default for DevicePushConfig {
             broker_url: String::new(),
             secret: SecretString::default(),
             keepalive_seconds: default_device_push_keepalive_seconds(),
+            presence_interval_seconds: default_device_push_presence_interval_seconds(),
         }
     }
 }

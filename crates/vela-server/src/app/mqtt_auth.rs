@@ -13,9 +13,7 @@ use axum::{
 use serde::Deserialize;
 
 use crate::{
-    app::state::AppState,
-    database::DeviceRegistration,
-    services::device_push::{BrokerClient, DevicePush},
+    app::state::AppState, database::DeviceRegistration, services::device_push::BrokerClient,
 };
 
 #[derive(Deserialize)]
@@ -78,9 +76,9 @@ pub(crate) async fn acl(
     State(state): State<AppState>,
     body: Result<Json<AclCheck>, JsonRejection>,
 ) -> Response {
-    let (Some(_), Ok(Json(check))) = (state.device_push.as_ref(), body) else {
+    let (Some(push), Ok(Json(check))) = (state.device_push.as_ref(), body) else {
         return verdict(false);
     };
-    let client = DevicePush::authorize_topic(&check.username, &check.topic, check.acc);
+    let client = push.authorize_topic(&check.username, &check.topic, check.acc);
     verdict(allowed(&state, client).await)
 }

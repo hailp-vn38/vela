@@ -1,3 +1,4 @@
+use sha2::Digest;
 use sqlx::SqlitePool;
 
 use crate::harness::{hex, insert_device, ota, push_config, start};
@@ -31,7 +32,10 @@ async fn check_acl(base: &str, username: &str, topic: &str, acc: u8) -> u16 {
 }
 
 fn service_password() -> String {
-    let root = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, b"push-secret-0123456789-abcdefghij");
+    let root = ring::hmac::Key::new(
+        ring::hmac::HMAC_SHA256,
+        b"push-secret-0123456789-abcdefghij",
+    );
     let service_key = ring::hmac::Key::new(
         ring::hmac::HMAC_SHA256,
         ring::hmac::sign(&root, b"vela-device-push/service-key").as_ref(),
@@ -53,6 +57,22 @@ async fn credentials_from_ota_pass_user_and_topic_checks_then_block_denies() {
     assert_eq!(check_user(&base, user, pass).await, 200);
     assert_eq!(check_acl(&base, user, topic, 4).await, 200);
     assert_eq!(check_acl(&base, user, topic, 1).await, 200);
+    let presence_topic = push["presence"]["topic"].as_str().unwrap();
+    assert_eq!(check_acl(&base, user, presence_topic, 2).await, 200);
+    assert_eq!(check_acl(&base, user, presence_topic, 1).await, 403);
+    assert_eq!(check_acl(&base, user, presence_topic, 4).await, 403);
+    let other_key = hex(&sha2::Sha256::digest(b"device-2"))[..32].to_owned();
+    assert_eq!(
+        check_acl(
+            &base,
+            user,
+            &format!("vela/v1/devices/{other_key}/presence"),
+            2
+        )
+        .await,
+        403
+    );
+    assert_eq!(check_acl(&base, user, topic, 2).await, 403);
     let pool = SqlitePool::connect(&db).await.unwrap();
     sqlx::query("UPDATE devices SET enabled=0 WHERE device_id='device-1'")
         .execute(&pool)
@@ -60,6 +80,7 @@ async fn credentials_from_ota_pass_user_and_topic_checks_then_block_denies() {
         .unwrap();
     assert_eq!(check_user(&base, user, pass).await, 403);
     assert_eq!(check_acl(&base, user, topic, 4).await, 403);
+    assert_eq!(check_acl(&base, user, presence_topic, 2).await, 403);
     task.abort();
 }
 
@@ -87,13 +108,22 @@ async fn device_acl_is_read_only_on_own_topic() {
     assert_eq!(check_acl(&base, "device-1", &own, 3).await, 403);
     assert_eq!(check_acl(&base, "device-1", &other, 4).await, 403);
     assert_eq!(check_acl(&base, "device-1", "#", 4).await, 403);
+    let presence = format!("{}/presence", own.trim_end_matches("/signal"));
+    let other_presence = format!("{}/presence", other.trim_end_matches("/signal"));
+    assert_eq!(check_acl(&base, "device-1", &presence, 2).await, 200);
+    assert_eq!(check_acl(&base, "device-1", &presence, 1).await, 403);
+    assert_eq!(check_acl(&base, "device-1", &presence, 4).await, 403);
+    assert_eq!(check_acl(&base, "device-1", &other_presence, 2).await, 403);
+    assert_eq!(check_acl(&base, "device-1", &own, 2).await, 403);
     task.abort();
 }
 
 #[tokio::test]
-async fn service_account_publishes_signal_topics_only() {
+async fn service_account_publishes_signal_and_reads_presence_topics_only() {
     let (base, _db, task) = start(push_config(), false).await;
     let topic = vela_server::services::device_push::DevicePush::signal_topic("device-9");
+    let presence_topic = format!("{}/presence", topic.trim_end_matches("/signal"));
+    let presence_wildcard = "vela/v1/devices/+/presence";
     assert_eq!(
         check_user(&base, "vela-server", &service_password()).await,
         200
@@ -101,6 +131,26 @@ async fn service_account_publishes_signal_topics_only() {
     assert_eq!(check_user(&base, "vela-server", "bad").await, 403);
     assert_eq!(check_acl(&base, "vela-server", &topic, 2).await, 200);
     assert_eq!(check_acl(&base, "vela-server", &topic, 4).await, 403);
+    assert_eq!(
+        check_acl(&base, "vela-server", presence_wildcard, 4).await,
+        200
+    );
+    assert_eq!(
+        check_acl(&base, "vela-server", &presence_topic, 1).await,
+        200
+    );
+    assert_eq!(
+        check_acl(&base, "vela-server", &presence_wildcard, 1).await,
+        403
+    );
+    assert_eq!(
+        check_acl(&base, "vela-server", &presence_topic, 4).await,
+        403
+    );
+    assert_eq!(
+        check_acl(&base, "vela-server", &presence_topic, 2).await,
+        403
+    );
     assert_eq!(
         check_acl(&base, "vela-server", "vela/v1/devices/x/other", 2).await,
         403
@@ -124,6 +174,31 @@ async fn service_account_publishes_signal_topics_only() {
         .await,
         403
     );
+    task.abort();
+}
+
+#[tokio::test]
+async fn zero_presence_interval_denies_all_presence_acl_but_keeps_wake_signal_access() {
+    let mut config = push_config();
+    config.presence_interval_seconds = 0;
+    let (base, db, task) = start(config, false).await;
+    insert_device(&db, "device-1", true).await;
+    let (_, body) = ota(&base, "device-1").await;
+    let signal_topic = body["push"]["topic"].as_str().unwrap();
+    let presence_topic = format!("{}/presence", signal_topic.trim_end_matches("/signal"));
+    assert!(body["push"].get("presence").is_none());
+
+    assert_eq!(check_acl(&base, "device-1", &signal_topic, 4).await, 200);
+    assert_eq!(check_acl(&base, "device-1", &presence_topic, 2).await, 403);
+    assert_eq!(
+        check_acl(&base, "vela-server", "vela/v1/devices/+/presence", 4).await,
+        403
+    );
+    assert_eq!(
+        check_acl(&base, "vela-server", &presence_topic, 1).await,
+        403
+    );
+    assert_eq!(check_acl(&base, "vela-server", &signal_topic, 2).await, 200);
     task.abort();
 }
 

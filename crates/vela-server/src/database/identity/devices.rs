@@ -281,6 +281,17 @@ impl Database {
             .fetch_optional(self.pool())
             .await
     }
+
+    /// Resolve the persistent row and kind for a registered Device's OTA response.
+    pub(crate) async fn device_row_identity(
+        &self,
+        device_id: &str,
+    ) -> Result<Option<(i64, String)>, sqlx::Error> {
+        sqlx::query_as("SELECT id,kind FROM devices WHERE device_id=?")
+            .bind(device_id)
+            .fetch_optional(self.pool())
+            .await
+    }
 }
 
 #[cfg(test)]
