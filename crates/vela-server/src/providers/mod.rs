@@ -15,6 +15,8 @@ mod local_runtime;
 pub mod registry;
 mod runtime_catalog;
 mod set;
+#[cfg(test)]
+pub(crate) mod test_support;
 
 pub mod asr;
 pub mod llm;

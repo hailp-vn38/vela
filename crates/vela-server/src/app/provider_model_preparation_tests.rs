@@ -7,7 +7,10 @@ use super::BootstrapError;
 
 use crate::{
     config::AppConfig,
-    providers::assets::{AssetAcquirer, AssetError},
+    providers::{
+        assets::{AssetAcquirer, AssetError, prepare_models_in},
+        test_support::TempDir,
+    },
 };
 
 struct FailingAcquirer(AtomicUsize);
@@ -38,15 +41,14 @@ adapter = "silero_onnx"
 "#,
     )
     .unwrap();
-    let root =
-        std::env::temp_dir().join(format!("provider-boot-preparation-{}", std::process::id()));
-    std::fs::create_dir_all(&root).unwrap();
+    let root = TempDir::new();
     let acquirer = FailingAcquirer(AtomicUsize::new(0));
 
-    let error = super::ensure_declared_assets_in(&acquirer, &root, &config)
-        .map_err(BootstrapError::from)
-        .unwrap_err();
-    let _ = std::fs::remove_dir_all(&root);
+    let error = super::ensure_declared_assets_with(&config, |adapter| {
+        prepare_models_in(&acquirer, root.path(), adapter)
+    })
+    .map_err(BootstrapError::from)
+    .unwrap_err();
 
     assert!(matches!(
         &error,

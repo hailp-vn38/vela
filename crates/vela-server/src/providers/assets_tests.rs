@@ -5,32 +5,9 @@ use std::{
 };
 
 use super::{AssetAcquirer, AssetError, MODELS_ROOT, ModelPreparation, prepare_models_in};
+use crate::providers::test_support::TempDir;
 
-static NEXT_TEMP_DIR: AtomicUsize = AtomicUsize::new(0);
-
-struct TempDir(std::path::PathBuf);
-
-impl TempDir {
-    fn new() -> Self {
-        let path = std::env::temp_dir().join(format!(
-            "provider-model-preparation-{}-{}",
-            std::process::id(),
-            NEXT_TEMP_DIR.fetch_add(1, Ordering::SeqCst)
-        ));
-        fs::create_dir(&path).unwrap();
-        Self(path)
-    }
-
-    fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
+type ModelDirFn = fn() -> std::path::PathBuf;
 
 struct FixtureAcquirer {
     calls: AtomicUsize,
@@ -99,11 +76,21 @@ fn local_adapter_prepares_assets_once_into_its_declared_directory() {
         assert!(model_dir.join(asset.path).is_file());
     }
 
+    let first_run_calls = acquirer.calls();
+    assert_eq!(
+        first_run_calls,
+        crate::providers::asr::gipformer::assets::CORE_ASSETS.len()
+    );
+
     assert!(matches!(
         prepare_models_in(&acquirer, root.path(), "gipformer_sherpa_offline").unwrap(),
         ModelPreparation::Ready { .. }
     ));
-    assert_eq!(acquirer.calls(), 4);
+    assert_eq!(
+        acquirer.calls(),
+        first_run_calls,
+        "second run must not acquire"
+    );
 }
 
 #[test]
@@ -117,12 +104,10 @@ fn failed_preparation_keeps_adapter_and_original_error_and_cleans_partial_file()
     assert!(
         matches!(error.source, AssetError::Download(ref reason) if reason == "fixture failure")
     );
-    assert!(
-        !root
-            .path()
-            .join("ASR/gipformer/encoder.int8.onnx.part")
-            .exists()
-    );
+    let model_dir = root.path().join("ASR/gipformer");
+    let first_asset = crate::providers::asr::gipformer::assets::CORE_ASSETS[0].path;
+    assert!(!model_dir.join(format!("{first_asset}.part")).exists());
+    assert!(!model_dir.join(first_asset).exists());
 }
 
 #[test]
@@ -145,7 +130,7 @@ fn preparation_finds_builtin_speaker_through_local_registration_fallback() {
 fn every_local_registration_uses_the_same_directory_as_its_model_paths() {
     let root = Path::new(MODELS_ROOT);
     let registry = crate::providers::compiled_provider_adapter_registry();
-    let expected_paths: [(&str, fn() -> std::path::PathBuf); 9] = [
+    let expected_paths: [(&str, ModelDirFn); 9] = [
         (
             crate::providers::asr::gipformer::assets::DIRECTORY,
             crate::providers::asr::gipformer::assets::model_dir,
@@ -200,10 +185,9 @@ fn every_local_registration_uses_the_same_directory_as_its_model_paths() {
 
     assert!(checked.into_iter().all(|was_checked| was_checked));
 
-    let speaker = crate::providers::local_runtime::local_registration(
-        crate::providers::speaker::local::ADAPTER_ID,
-    )
-    .expect("Speaker must be available through the local registration fallback");
+    let speaker =
+        crate::providers::local_runtime::local_registration(crate::providers::speaker::ADAPTER_ID)
+            .expect("Speaker must be available through the local registration fallback");
     assert_eq!(
         root.join(speaker.assets.directory()),
         crate::providers::speaker::assets::model_dir()

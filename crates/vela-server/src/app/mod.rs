@@ -423,17 +423,6 @@ fn ensure_declared_assets_with(
     Ok(())
 }
 
-#[cfg(test)]
-fn ensure_declared_assets_in(
-    acquirer: &dyn crate::providers::assets::AssetAcquirer,
-    models_root: &std::path::Path,
-    config: &AppConfig,
-) -> Result<(), crate::providers::assets::ModelPreparationError> {
-    ensure_declared_assets_with(config, |adapter| {
-        crate::providers::assets::prepare_models_in(acquirer, models_root, adapter)
-    })
-}
-
 /// Adapters of every provider instance the deployment configures, deduplicated by adapter.
 fn configured_local_adapters(config: &AppConfig) -> Vec<&'static str> {
     let mut adapters: Vec<&'static str> = config
@@ -718,7 +707,7 @@ async fn prepare_device_push(state: &AppState) -> Result<(), BootstrapError> {
 async fn prepare_builtin_speaker(state: &mut AppState) {
     let threads = state.config.runtime.onnx.threads_for("campplus_sherpa");
     let built = tokio::task::spawn_blocking(move || {
-        crate::providers::assets::prepare_models(crate::providers::speaker::local::ADAPTER_ID)
+        crate::providers::assets::prepare_models(crate::providers::speaker::ADAPTER_ID)
             .map_err(|_| crate::providers::speaker::SpeakerError::Unavailable)?;
         let extractor = crate::providers::speaker::build(threads)?;
         crate::workers::SpeakerRuntime::new(

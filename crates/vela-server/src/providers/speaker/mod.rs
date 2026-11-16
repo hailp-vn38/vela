@@ -2,9 +2,10 @@
 pub mod assets;
 pub mod descriptor;
 pub(crate) mod factory;
-pub(crate) mod local;
+pub(super) mod local;
 mod validation;
 
+pub(crate) use local::ADAPTER_ID;
 pub(crate) use validation::validate_config;
 #[cfg(feature = "qualification-providers")]
 pub mod qualification;
