@@ -167,26 +167,33 @@ impl PresenceStore for SqlitePresenceStore {
 #[derive(Default)]
 pub struct InMemoryPresenceStore {
     rows: Mutex<HashMap<i64, StoredDevicePresence>>,
+    #[cfg(test)]
     write_count: std::sync::atomic::AtomicUsize,
+    #[cfg(test)]
     write_attempt_count: std::sync::atomic::AtomicUsize,
+    #[cfg(test)]
     fail_next_write: std::sync::atomic::AtomicBool,
 }
 
 impl InMemoryPresenceStore {
-    pub fn seed(&self, device_id: i64, row: StoredDevicePresence) {
+    #[cfg(test)]
+    fn seed(&self, device_id: i64, row: StoredDevicePresence) {
         self.rows.lock().unwrap().insert(device_id, row);
     }
 
-    pub fn write_count(&self) -> usize {
+    #[cfg(test)]
+    fn write_count(&self) -> usize {
         self.write_count.load(std::sync::atomic::Ordering::SeqCst)
     }
 
-    pub fn write_attempt_count(&self) -> usize {
+    #[cfg(test)]
+    fn write_attempt_count(&self) -> usize {
         self.write_attempt_count
             .load(std::sync::atomic::Ordering::SeqCst)
     }
 
-    pub fn fail_next_write(&self) {
+    #[cfg(test)]
+    fn fail_next_write(&self) {
         self.fail_next_write
             .store(true, std::sync::atomic::Ordering::SeqCst);
     }
@@ -211,9 +218,12 @@ impl PresenceStore for InMemoryPresenceStore {
         last_seen_at: i64,
         last_beat_at: Option<i64>,
     ) -> Result<(), PresenceStoreError> {
+        #[cfg(test)]
         use std::sync::atomic::Ordering;
 
+        #[cfg(test)]
         self.write_attempt_count.fetch_add(1, Ordering::SeqCst);
+        #[cfg(test)]
         if self.fail_next_write.swap(false, Ordering::SeqCst) {
             return Err(PresenceStoreError);
         }
@@ -226,6 +236,7 @@ impl PresenceStore for InMemoryPresenceStore {
         if let Some(last_beat_at) = last_beat_at {
             row.last_beat_at = Some(last_beat_at);
         }
+        #[cfg(test)]
         self.write_count.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }

@@ -37,7 +37,7 @@ Mở `http://localhost:5173`, nhập token vào form Connect. Vite listen trên 
 
 `/` và `/dashboard` chuyển đến `/overview`. Route không tồn tại cũng chuyển về Overview. Chi tiết hành vi và giới hạn ở [luồng sử dụng](docs/workflows.md).
 
-Template API chỉ có bốn slot **VAD / ASR / LLM / TTS**. Speaker là nhận dạng advisory với policy `off`/`observe`, không phải slot của Template. Vision có mặt trong một số kiểu/component UI nhưng chưa có Template binding tương ứng. Chưa có Playground, Reports hay trang History. Admin Web hiển thị trạng thái kết nối Device trên danh sách và trang chi tiết.
+Template API chỉ có bốn slot **VAD / ASR / LLM / TTS**. Speaker là nhận dạng advisory với policy `off`/`observe`, không phải slot của Template. Vision có mặt trong một số kiểu/component UI nhưng chưa có Template binding tương ứng. Chưa có Playground, Reports hay trang History. Device Presence xuất hiện trên danh sách và trang chi tiết; giao diện đọc trạng thái khi tải hoặc làm mới, chưa cập nhật trực tiếp qua SSE.
 
 ## Kiểm tra và build
 
