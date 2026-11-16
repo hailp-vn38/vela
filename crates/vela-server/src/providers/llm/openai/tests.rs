@@ -1,3 +1,4 @@
+use std::future::IntoFuture;
 use std::sync::{Arc, Mutex};
 
 use axum::{
@@ -8,17 +9,142 @@ use axum::{
     routing::{get, post},
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
+use futures_util::StreamExt;
 use serde_json::Value;
 use url::Url;
 
 use crate::{
     config::SecretString,
     providers::llm::{
-        LLM_CAPABILITY_TAGS, LlmCapabilityTag, LlmError, LlmOperation, LlmOutput, LlmProvider,
-        LlmRequest,
+        LLM_CAPABILITY_TAGS, LlmCapabilityTag, LlmError, LlmEvent, LlmOperation, LlmOutput,
+        LlmProvider, LlmRequest, TokenUsage, ToolCall,
         openai::{config::OpenAiConfig, provider::ConfiguredOpenAiLlm},
     },
 };
+
+async fn openai_stream_fixture(sse: &'static str) -> (Vec<LlmEvent>, Value) {
+    let captured: Arc<Mutex<Option<Value>>> = Arc::new(Mutex::new(None));
+    let captured_state = Arc::clone(&captured);
+    let app =
+        Router::new()
+            .route(
+                "/v1/responses",
+                post(
+                    move |State(state): State<Arc<Mutex<Option<Value>>>>,
+                          Json(body): Json<Value>| async move {
+                        *state.lock().unwrap() = Some(body);
+                        (
+                            StatusCode::OK,
+                            [(header::CONTENT_TYPE, "text/event-stream")],
+                            sse,
+                        )
+                    },
+                ),
+            )
+            .with_state(captured_state);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base_url = format!("http://{}/v1", listener.local_addr().unwrap());
+    let server =
+        tokio::spawn(async move { axum::serve(listener, app).into_future().await.unwrap() });
+    let config = OpenAiConfig {
+        api_key: SecretString::new("sk-test"),
+        base_url: Url::parse(&base_url).unwrap(),
+        model: "test-model".into(),
+        ..OpenAiConfig::default()
+    };
+    let provider = ConfiguredOpenAiLlm::from_config(&config).unwrap();
+    let mut stream = provider
+        .stream(LlmRequest {
+            messages: vec![crate::providers::llm::ChatMessage::User {
+                content: "weather in Paris".into(),
+            }],
+            tools: vec![crate::providers::llm::ToolDefinition {
+                name: "get_weather".into(),
+                description: "Fetch weather".into(),
+                parameters: serde_json::json!({
+                    "type": "object",
+                    "properties": { "city": { "type": "string" } },
+                    "required": ["city"]
+                }),
+            }],
+        })
+        .await
+        .unwrap();
+    let mut events = Vec::new();
+    while let Some(event) = stream.next().await {
+        events.push(event.unwrap());
+    }
+    let body = captured
+        .lock()
+        .unwrap()
+        .clone()
+        .expect("request body captured");
+    server.abort();
+    (events, body)
+}
+
+#[tokio::test]
+async fn openai_llm_stream_emits_reported_usage_once_before_finished_without_changing_content() {
+    let fixture = concat!(
+        "data: {\"type\":\"response.output_text.delta\",\"delta\":\"Weather: sunny\"}\n\n",
+        "data: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"id\":\"fc_1\",\"type\":\"function_call\",\"call_id\":\"call_1\",\"name\":\"get_weather\",\"arguments\":\"\"}}\n\n",
+        "data: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc_1\",\"output_index\":0,\"delta\":\"{\\\"city\\\":\\\"Paris\\\"}\"}\n\n",
+        "data: {\"type\":\"response.function_call_arguments.done\",\"item_id\":\"fc_1\",\"output_index\":0,\"arguments\":\"{\\\"city\\\":\\\"Paris\\\"}\"}\n\n",
+        "data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":23,\"output_tokens\":8,\"total_tokens\":31,\"input_tokens_details\":{\"cached_tokens\":5},\"output_tokens_details\":{\"reasoning_tokens\":2}}}}\n\n"
+    );
+    let (events, body) = openai_stream_fixture(fixture).await;
+
+    let usage_events: Vec<_> = events
+        .iter()
+        .enumerate()
+        .filter_map(|(index, event)| matches!(event, LlmEvent::Usage(_)).then_some(index))
+        .collect();
+    assert_eq!(usage_events.len(), 1);
+    let usage_index = usage_events[0];
+    let finished_index = events
+        .iter()
+        .position(|event| matches!(event, LlmEvent::Finished))
+        .unwrap();
+    assert!(usage_index < finished_index);
+    assert_eq!(
+        events[usage_index],
+        LlmEvent::Usage(TokenUsage {
+            input_tokens: 23,
+            output_tokens: 8,
+            cached_input_tokens: Some(5),
+            reasoning_tokens: Some(2),
+        })
+    );
+    assert!(events.contains(&LlmEvent::TextDelta("Weather: sunny".into())));
+    assert!(events.contains(&LlmEvent::ToolCall(ToolCall {
+        id: "call_1".into(),
+        name: "get_weather".into(),
+        arguments: serde_json::json!({ "city": "Paris" }),
+    })));
+    assert_eq!(body["tools"][0]["name"], "get_weather");
+}
+
+#[tokio::test]
+async fn openai_llm_stream_without_usage_keeps_usage_unknown() {
+    let fixture = "data: {\"type\":\"response.output_text.delta\",\"delta\":\"Hello\"}\n\n";
+    let (events, _) = openai_stream_fixture(fixture).await;
+
+    assert!(
+        events
+            .iter()
+            .any(|event| matches!(event, LlmEvent::TextDelta(text) if text == "Hello"))
+    );
+    assert!(
+        events
+            .iter()
+            .any(|event| matches!(event, LlmEvent::Finished))
+    );
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, LlmEvent::Usage(_)))
+    );
+}
 
 #[tokio::test]
 async fn openai_non_streaming_operations_preserve_upstream_failure_classification() {

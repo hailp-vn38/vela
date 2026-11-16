@@ -1168,6 +1168,7 @@ async fn llm_gateway_gemini_antigravity_streams_tools_vision_and_auto_refreshes_
             LlmEvent::Activity => {}
             LlmEvent::TextDelta(delta) => text.push_str(&delta),
             LlmEvent::ToolCall(tc) => tool_calls.push(tc),
+            LlmEvent::Usage(_) => {}
             LlmEvent::Finished => break,
         }
     }

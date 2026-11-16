@@ -645,6 +645,7 @@ async fn run_ask(
                     }
                     Some(Ok(LlmEvent::ToolCall(call))) => calls.push(call),
                     Some(Ok(LlmEvent::Activity)) => {}
+                    Some(Ok(LlmEvent::Usage(_))) => {}
                     Some(Ok(LlmEvent::Finished)) | None => break,
                     Some(Err(_)) => {
                         failed!("provider_failed");
