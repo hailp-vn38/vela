@@ -6,6 +6,8 @@ use crate::{
     providers::{
         LoadedVad, ProviderCatalog, ProviderLoadError, RuntimeCatalog, TtsSelection,
         compiled_provider_adapter_registry,
+        config_catalog::ProviderRef,
+        llm::metered::{MeteringDeps, meter_llm},
     },
     workers::{
         AsrWorkerRuntime, LlmRuntime, TtsWorkerRuntime, VadWorkerRuntime, WorkerRuntimeConfig,
@@ -107,7 +109,10 @@ impl LoadedProviders {
 /// configured but unloaded until a later lazy-loading phase is introduced. Models for all declared
 /// local adapters must already have been prepared by startup; if an artifact is missing, the
 /// Provider Factory reports `ProviderLoadError::MissingArtifact` instead of downloading it here.
-pub(crate) fn load_local(config: &AppConfig) -> Result<LoadedProviders, ProviderLoadError> {
+pub(crate) fn load_local_with_metering(
+    config: &AppConfig,
+    metering: Option<&MeteringDeps>,
+) -> Result<LoadedProviders, ProviderLoadError> {
     config
         .validate()
         .map_err(|error| ProviderLoadError::Configuration(error.to_string()))?;
@@ -199,6 +204,22 @@ pub(crate) fn load_local(config: &AppConfig) -> Result<LoadedProviders, Provider
             continue;
         }
         let provider = registry.llm_factory(instance.adapter())?.build(instance)?;
+        let provider = match metering {
+            Some(deps) => {
+                let provider_ref = ProviderRef::parse(&format!("config:llm:{id}"), Some("llm"))
+                    .map_err(|_| {
+                        ProviderLoadError::Configuration("invalid LLM provider key".into())
+                    })?;
+                meter_llm(
+                    provider,
+                    provider_ref,
+                    None,
+                    llm_instance_model(instance),
+                    deps,
+                )
+            }
+            None => provider,
+        };
         llm_runtimes.insert(
             id.clone(),
             Arc::new(LlmRuntime::new(
@@ -260,6 +281,17 @@ pub(crate) fn load_local(config: &AppConfig) -> Result<LoadedProviders, Provider
     })
 }
 
+fn llm_instance_model(instance: &crate::config::LlmInstanceConfig) -> &str {
+    use crate::config::LlmInstanceConfig;
+    match instance {
+        LlmInstanceConfig::Openai(config) => &config.model,
+        LlmInstanceConfig::OpenCodeFree(config) => &config.model,
+        LlmInstanceConfig::LlmGateway(config) => &config.model,
+        #[cfg(feature = "qualification-providers")]
+        LlmInstanceConfig::QualificationLlm(_) => "qualification",
+    }
+}
+
 fn tts_binding(instance: &crate::config::TtsInstanceConfig) -> TtsSelection {
     match instance {
         crate::config::TtsInstanceConfig::ZeroTtsOnnx(config) => TtsSelection::Voice {
@@ -310,15 +342,52 @@ fn deployment_tts_replicas(
 #[cfg(all(test, feature = "qualification-providers"))]
 mod tests {
     use super::*;
+    use crate::{
+        config::DatabaseConfig,
+        database::Database,
+        providers::llm::{LlmRequest, UsageSource},
+        services::llm_usage::{LlmUsageLedger, UsageBucket, UsageFilter},
+    };
+    use futures_util::StreamExt;
 
     #[tokio::test]
     async fn qualification_defaults_load_without_openai_configuration() {
         let config: AppConfig =
             toml::from_str(include_str!("../../../../docker/config.test.toml")).unwrap();
-        let loaded = tokio::task::spawn_blocking(move || load_local(&config))
-            .await
-            .unwrap()
-            .unwrap();
+        let database = Database::connect(&DatabaseConfig {
+            url: "sqlite::memory:".into(),
+            max_connections: 1,
+            ..Default::default()
+        })
+        .await
+        .expect("open ledger database");
+        let ledger = Arc::new(LlmUsageLedger::new(database));
+        let deps = MeteringDeps::new(Arc::clone(&ledger));
+        let loaded =
+            tokio::task::spawn_blocking(move || load_local_with_metering(&config, Some(&deps)))
+                .await
+                .unwrap()
+                .unwrap();
         assert!(loaded.runtimes.llm.contains_key("test_llm"));
+        let provider = loaded.runtimes.llm["test_llm"].provider();
+        let mut stream = provider
+            .stream(LlmRequest::text_turn("metered loader".into()))
+            .await
+            .expect("open qualification LLM stream");
+        while let Some(event) = stream.next().await {
+            event.expect("qualification LLM event");
+        }
+        let report = ledger
+            .query(UsageFilter {
+                since: 0,
+                until: i64::MAX,
+                bucket: UsageBucket::Hour,
+                provider_key: Some("config:llm:test_llm".into()),
+            })
+            .await
+            .expect("read loader usage");
+        assert_eq!(report.totals.requests, 1);
+        assert_eq!(report.totals.usage_unknown, 1);
+        assert_eq!(report.by_source[0].source, UsageSource::Other);
     }
 }

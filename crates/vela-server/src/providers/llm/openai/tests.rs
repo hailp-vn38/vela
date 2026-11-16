@@ -67,6 +67,8 @@ async fn openai_stream_fixture(sse: &'static str) -> (Vec<LlmEvent>, Value) {
                     "required": ["city"]
                 }),
             }],
+
+            usage_source: crate::providers::llm::UsageSource::Other,
         })
         .await
         .unwrap();

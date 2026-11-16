@@ -27,6 +27,7 @@ pub mod vad;
 pub use asr::{AsrEvent, AsrProvider, AsrResult, AsrSession, AsrTimedSegment};
 pub use assets::{Asset, AssetError, VoiceAsset};
 pub use catalog::{ProviderCatalog, ProviderLookupError};
+pub(crate) use database_loader::materialize_database_providers_with_metering;
 pub use database_loader::{
     DatabaseMaterialization, DatabaseRuntimeFailure, DatabaseRuntimeSnapshot, DatabaseRuntimeState,
     DatabaseRuntimeStatus, RequiredProviderUnavailable, materialize_database_providers,
@@ -48,7 +49,7 @@ pub use llm::{
     DurableMediaProvider, LlmCapabilityTag, LlmError, LlmEvent, LlmOperation, LlmOutput,
     LlmProvider, MAX_REFERENCE_IMAGES, MediaPart, OperationJournal, OperationState, ReferenceImage,
 };
-pub(crate) use loader::{LoadedProviders, load_local, vad_timing};
+pub(crate) use loader::{LoadedProviders, load_local_with_metering, vad_timing};
 
 pub use factory_support::local_model_identity;
 pub use local_runtime::{LocalRuntimeAdapter, configured_physical_replicas};

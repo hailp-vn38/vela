@@ -717,7 +717,16 @@ jwt_secret = "gw-draft-test-jwt-signing-secret-0123456789"
         tags: vec!["chat".to_owned()],
         muse_options: None,
     };
-    let orch_codex = resolved_codex.to_orchestrator_provider();
+    let usage_db = Database::connect(&DatabaseConfig {
+        url: "sqlite::memory:".into(),
+        max_connections: 1,
+        ..Default::default()
+    })
+    .await
+    .expect("usage ledger sqlite");
+    let usage_ledger = Arc::new(crate::services::llm_usage::LlmUsageLedger::new(usage_db));
+    let orch_codex = resolved_codex
+        .to_orchestrator_provider_with_usage(Arc::clone(&hub), Some(Arc::clone(&usage_ledger)));
     let ProviderAuth::CustomExecutor(codex_exec) = &orch_codex.auth else {
         panic!(
             "expected ProviderAuth::CustomExecutor, got {:?}",
@@ -767,6 +776,22 @@ jwt_secret = "gw-draft-test-jwt-signing-secret-0123456789"
     assert_eq!(
         codex_resp.usage,
         Some(orchestrator_agent_rs::ModelUsage::new(45, 9))
+    );
+    let usage_report = usage_ledger
+        .query(crate::services::llm_usage::UsageFilter {
+            since: 0,
+            until: i64::MAX,
+            bucket: crate::services::llm_usage::UsageBucket::Hour,
+            provider_key: Some("gw_codex".into()),
+        })
+        .await
+        .expect("gateway usage report");
+    assert_eq!(usage_report.totals.requests, 1);
+    assert_eq!(usage_report.totals.input_tokens, 45);
+    assert_eq!(usage_report.totals.output_tokens, 9);
+    assert_eq!(
+        usage_report.by_source[0].source,
+        crate::providers::llm::UsageSource::Job
     );
 
     let claude_events = std::sync::Mutex::new(Vec::new());
@@ -1308,6 +1333,8 @@ async fn llm_gateway_gemini_antigravity_streams_tools_vision_and_auto_refreshes_
                 description: "Tra cứu đơn hàng".to_owned(),
                 parameters: json!({"type": "object"}),
             }],
+
+            usage_source: crate::providers::llm::UsageSource::Other,
         })
         .await
         .expect("stream succeeds after reactive 401 token refresh");
@@ -1351,6 +1378,8 @@ async fn llm_gateway_gemini_antigravity_streams_tools_vision_and_auto_refreshes_
                 description: "Tra cứu đơn hàng".to_owned(),
                 parameters: json!({"type": "object"}),
             }],
+
+            usage_source: crate::providers::llm::UsageSource::Other,
         })
         .await
         .expect("second Gemini stream");

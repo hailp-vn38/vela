@@ -7,7 +7,7 @@ use crate::{
     protocol::{ClientMessage, ServerHello, parse_client_message},
     providers::{
         DatabaseMaterialization, LoadedProviders, ProviderSet, RequiredProviderUnavailable,
-        materialize_database_providers,
+        materialize_database_providers_with_metering,
     },
     session::{
         ActiveTurnLimiter, OutboundMessage, SessionActor, SessionEvent, SessionRuntimes,
@@ -91,20 +91,31 @@ pub async fn bootstrap_with_providers_and_secret_resolver(
     secret_resolver: Arc<dyn crate::database::secrets::SecretResolver>,
 ) -> Result<Router, BootstrapError> {
     let database = Database::connect(&config.database).await?;
+    let usage_ledger = Arc::new(crate::services::llm_usage::LlmUsageLedger::new(
+        database.clone(),
+    ));
+    let metering = crate::providers::llm::metered::MeteringDeps::new(Arc::clone(&usage_ledger));
     recover_wiki_conversations(&database).await?;
     let (plan, rows) = read_load_plan(&config, &database).await?;
     let (config, loaded) = state::loaded_from_provider_set(config, &providers);
-    let (loaded, materialization) =
-        apply_load_plan(&config, loaded, rows, &plan, secret_resolver.as_ref())
-            .map_err(map_load_plan_failure)?;
+    let (loaded, materialization) = apply_load_plan_with_metering(
+        &config,
+        loaded,
+        rows,
+        &plan,
+        secret_resolver.as_ref(),
+        Some(&metering),
+    )
+    .map_err(map_load_plan_failure)?;
     let lifecycle = new_lifecycle(&config);
-    let mut state = AppState::new_with_database_runtime_snapshot_resolver_and_shutdown(
+    let mut state = AppState::new_with_database_runtime_snapshot_resolver_shutdown_and_usage(
         config,
         loaded,
         Some(database),
         Some(materialization.snapshot()),
         secret_resolver,
         lifecycle,
+        Some(usage_ledger),
     );
     crate::services::llm_gateway::SharedGatewayHub::set_global(Arc::clone(&state.llm_gateway_hub));
     let _ = state.llm_gateway_hub.reload_snapshot().await;
@@ -346,31 +357,39 @@ pub async fn startup_with_lifecycle_and_secret_resolver(
     if config.provider_runtime.is_some() {
         return managed_startup(config, database, secret_resolver, lifecycle).await;
     }
+    let usage_ledger = Arc::new(crate::services::llm_usage::LlmUsageLedger::new(
+        database.clone(),
+    ));
+    let metering = crate::providers::llm::metered::MeteringDeps::new(Arc::clone(&usage_ledger));
     let (plan, rows) = read_load_plan(&config, &database).await?;
     // Provider runtimes are built here; their model files are already on disk from the pass above.
     let startup_config = config.clone();
     let startup_secret_resolver = Arc::clone(&secret_resolver);
+    let startup_metering = metering.clone();
     let (loaded, materialization) = tokio::task::spawn_blocking(move || {
         let local =
-            crate::providers::load_local(&startup_config).map_err(|_| BootstrapError::Provider)?;
-        apply_load_plan(
+            crate::providers::load_local_with_metering(&startup_config, Some(&startup_metering))
+                .map_err(|_| BootstrapError::Provider)?;
+        apply_load_plan_with_metering(
             &startup_config,
             local,
             rows,
             &plan,
             startup_secret_resolver.as_ref(),
+            Some(&startup_metering),
         )
         .map_err(map_load_plan_failure)
     })
     .await
     .map_err(|_| BootstrapError::Provider)??;
-    let mut state = AppState::new_with_database_runtime_snapshot_resolver_and_shutdown(
+    let mut state = AppState::new_with_database_runtime_snapshot_resolver_shutdown_and_usage(
         config,
         loaded,
         Some(database),
         Some(materialization.snapshot()),
         secret_resolver,
         lifecycle,
+        Some(usage_ledger),
     );
     crate::services::llm_gateway::SharedGatewayHub::set_global(Arc::clone(&state.llm_gateway_hub));
     let _ = state.llm_gateway_hub.reload_snapshot().await;
@@ -511,6 +530,16 @@ async fn managed_startup(
         runtime_config.estimated_peak_bytes.clone(),
         state.worker_supervisor.clone(),
     )
+    .map(|builder| {
+        builder.with_llm_metering(crate::providers::llm::metered::MeteringDeps::new(
+            Arc::clone(
+                state
+                    .llm_usage
+                    .as_ref()
+                    .expect("database-backed usage ledger"),
+            ),
+        ))
+    })
     .map_err(|_| BootstrapError::Provider)?;
     let manager = ProviderRuntimeManager::new(
         runtime_config.limits.clone(),
@@ -621,10 +650,11 @@ async fn prepare_background(state: &mut AppState) -> Result<(), BootstrapError> 
         core: state.memory_core.clone(),
         database: state.database.clone(),
     };
-    let runtime = crate::services::task_flow::init_from_app_config_with_catalog(
+    let runtime = crate::services::task_flow::init_from_app_config_with_catalog_and_usage(
         &state.config,
         &catalog,
         memory,
+        state.llm_usage.clone(),
     )
     .await
     .map_err(BootstrapError::TaskFlow)?;
@@ -761,12 +791,13 @@ async fn read_load_plan(
 /// unambiguously, so it is rejected before any credential is resolved or any model is prepared.
 /// An optional collision is just an optional failure: the database instance stays unavailable and
 /// its dependent non-default candidate is excluded, while boot continues.
-fn apply_load_plan(
+fn apply_load_plan_with_metering(
     config: &AppConfig,
     mut loaded: LoadedProviders,
     rows: Vec<DesiredProvider>,
     plan: &ProviderLoadPlan,
     secrets: &dyn crate::database::secrets::SecretResolver,
+    metering: Option<&crate::providers::llm::metered::MeteringDeps>,
 ) -> Result<(LoadedProviders, DatabaseMaterialization), RequiredProviderUnavailable> {
     if let Some(row) = rows
         .iter()
@@ -777,7 +808,8 @@ fn apply_load_plan(
             failure: crate::providers::DatabaseRuntimeFailure::Runtime,
         });
     }
-    let mut materialization = materialize_database_providers(config, rows, plan, secrets)?;
+    let mut materialization =
+        materialize_database_providers_with_metering(config, rows, plan, secrets, metering)?;
     for collision in loaded.extend_database_without_collisions(materialization.take_loaded()) {
         materialization.mark_unavailable(
             &collision,

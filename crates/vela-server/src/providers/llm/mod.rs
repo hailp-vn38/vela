@@ -8,6 +8,7 @@ use thiserror::Error;
 
 mod agent_task_files;
 pub(crate) mod gateway;
+pub(crate) mod metered;
 pub(crate) mod openai;
 pub(crate) mod opencode_free;
 #[cfg(feature = "qualification-providers")]
@@ -299,6 +300,8 @@ pub struct ToolCall {
 pub struct LlmRequest {
     pub messages: Vec<ChatMessage>,
     pub tools: Vec<ToolDefinition>,
+    /// Source attribution for metadata-only usage telemetry.
+    pub usage_source: UsageSource,
 }
 
 impl LlmRequest {
@@ -306,7 +309,13 @@ impl LlmRequest {
         Self {
             messages: vec![ChatMessage::User { content: text }],
             tools: Vec::new(),
+            usage_source: UsageSource::Other,
         }
+    }
+
+    pub fn with_usage_source(mut self, source: UsageSource) -> Self {
+        self.usage_source = source;
+        self
     }
 }
 
