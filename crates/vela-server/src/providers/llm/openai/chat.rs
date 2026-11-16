@@ -1,6 +1,6 @@
 use crate::providers::llm::{
     ChatMessage, LlmError, LlmEventStream, LlmOutput, LlmProvider, LlmRequest, collect_chat_stream,
-    stream_openai_request,
+    stream_openai_structured_request,
 };
 
 use super::provider::ConfiguredOpenAiLlm;
@@ -33,8 +33,15 @@ impl ConfiguredOpenAiLlm {
         if let Some(effort) = self.resolved_reasoning_effort(force_reasoning) {
             builder = builder.reasoning(true).reasoning_effort(effort);
         }
+        for tool in &request.tools {
+            builder = builder.function(
+                llm::builder::FunctionBuilder::new(tool.name.clone())
+                    .description(tool.description.clone())
+                    .json_schema(tool.parameters.clone()),
+            );
+        }
         let client = builder.build().map_err(|_| LlmError::Failed)?;
-        stream_openai_request(client.as_ref(), request, self.adapter()).await
+        stream_openai_structured_request(client.as_ref(), request, self.adapter()).await
     }
 
     pub(super) async fn complete_chat(

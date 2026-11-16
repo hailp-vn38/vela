@@ -207,7 +207,18 @@ pub enum LlmEvent {
     Activity,
     TextDelta(String),
     ToolCall(ToolCall),
+    /// Token counts reported by the upstream, emitted at most once before `Finished`.
+    /// If this event is absent, usage is unknown; it must not be interpreted as zero.
+    Usage(TokenUsage),
     Finished,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TokenUsage {
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+    pub cached_input_tokens: Option<u64>,
+    pub reasoning_tokens: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -774,6 +785,7 @@ pub(crate) async fn collect_chat_stream(mut stream: LlmEventStream) -> Result<Ll
             LlmEvent::Activity => {}
             LlmEvent::TextDelta(delta) => text.push_str(&delta),
             LlmEvent::ToolCall(_) => return Err(LlmError::Rejected),
+            LlmEvent::Usage(_) => {}
             LlmEvent::Finished => break,
         }
     }
@@ -781,6 +793,101 @@ pub(crate) async fn collect_chat_stream(mut stream: LlmEventStream) -> Result<Ll
         return Err(LlmError::Rejected);
     }
     Ok(LlmOutput::Text(text))
+}
+
+/// Maps the OpenAI Responses stream used by the `openai` adapter, retaining usage
+/// metadata that the `llm` crate's tool-stream adapter drops.
+pub(crate) async fn stream_openai_structured_request(
+    client: &dyn llm::chat::ChatProvider,
+    request: LlmRequest,
+    adapter: &'static str,
+) -> Result<LlmEventStream, LlmError> {
+    use futures_util::{StreamExt, stream};
+    use std::collections::VecDeque;
+
+    let messages = request
+        .messages
+        .iter()
+        .filter(|message| !matches!(message, ChatMessage::System { .. }))
+        .map(to_llm_message)
+        .collect::<Vec<_>>();
+    let source = client
+        .chat_stream_struct(&messages)
+        .await
+        .map_err(|error| {
+            tracing::warn!(
+                event = "llm_provider_open_stream_failed",
+                adapter,
+                "OpenAI-compatible LLM stream could not be opened"
+            );
+            classify_openai_stream_error(error)
+        })?;
+
+    let events = stream::unfold(
+        (source, VecDeque::new(), false),
+        |(mut source, mut pending, mut finished)| async move {
+            loop {
+                if let Some(event) = pending.pop_front() {
+                    return Some((event, (source, pending, finished)));
+                }
+                if finished {
+                    return None;
+                }
+                match source.next().await {
+                    Some(Ok(response)) => {
+                        for choice in response.choices {
+                            if let Some(text) = choice.delta.content {
+                                if !text.is_empty() {
+                                    pending.push_back(Ok(LlmEvent::TextDelta(text)));
+                                }
+                            }
+                            if let Some(calls) = choice.delta.tool_calls {
+                                for call in calls {
+                                    let parsed = serde_json::from_str(&call.function.arguments)
+                                        .map(|arguments| {
+                                            LlmEvent::ToolCall(ToolCall {
+                                                id: call.id,
+                                                name: call.function.name,
+                                                arguments,
+                                            })
+                                        })
+                                        .map_err(|_| LlmError::Failed);
+                                    pending.push_back(parsed);
+                                }
+                            }
+                        }
+                        if let Some(usage) = response.usage {
+                            pending.push_back(Ok(LlmEvent::Usage(TokenUsage {
+                                input_tokens: u64::from(usage.prompt_tokens),
+                                output_tokens: u64::from(usage.completion_tokens),
+                                cached_input_tokens: usage
+                                    .prompt_tokens_details
+                                    .and_then(|details| details.cached_tokens)
+                                    .map(u64::from),
+                                reasoning_tokens: usage
+                                    .completion_tokens_details
+                                    .and_then(|details| details.reasoning_tokens)
+                                    .map(u64::from),
+                            })));
+                        }
+                    }
+                    Some(Err(_)) => {
+                        tracing::warn!(
+                            event = "llm_provider_stream_chunk_failed",
+                            "OpenAI-compatible LLM stream chunk failed"
+                        );
+                        pending.push_back(Err(LlmError::Failed));
+                        finished = true;
+                    }
+                    None => {
+                        pending.push_back(Ok(LlmEvent::Finished));
+                        finished = true;
+                    }
+                }
+            }
+        },
+    );
+    Ok(Box::pin(events))
 }
 
 pub(crate) async fn stream_openai_request(

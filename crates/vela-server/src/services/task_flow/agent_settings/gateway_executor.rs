@@ -297,6 +297,7 @@ impl CustomModelExecutor for GatewayOrchestratorExecutor {
                         arguments: tc.arguments,
                     });
                 }
+                LlmEvent::Usage(_) => {}
                 LlmEvent::Finished => {
                     finished = true;
                     break;
