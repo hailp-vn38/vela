@@ -1,11 +1,10 @@
 # Chạy production native (macOS và Linux)
 
-Mỗi GitHub Release có bốn gói, mỗi gói chạy được ngay trong thư mục giải nén: config, secrets, dữ liệu, model và log đều nằm cạnh `vela.sh`. Không cần Docker, không cần cài Rust hay Node.
+Mỗi GitHub Release có ba gói, mỗi gói chạy được ngay trong thư mục giải nén: config, secrets, dữ liệu, model và log đều nằm cạnh `vela.sh`. Không cần Docker, không cần cài Rust hay Node.
 
 | Gói | Máy |
 |---|---|
 | `vela-<tag>-macos-arm64.tar.gz` | Mac Apple Silicon |
-| `vela-<tag>-macos-x86_64.tar.gz` | Mac Intel |
 | `vela-<tag>-linux-x86_64.tar.gz` | Linux x86_64 (glibc 2.35 trở lên: Ubuntu 22.04+, Debian 12+) |
 | `vela-<tag>-linux-aarch64.tar.gz` | Linux ARM64 (cùng yêu cầu glibc) |
 
@@ -112,8 +111,8 @@ cd vela-v0.2.0-macos-arm64 && ./vela.sh import-from ../vela-v0.1.0-macos-arm64
 
 `.github/workflows/release.yml` chạy khi push tag `v*`:
 - Image Docker server và web, build trên runner cùng kiến trúc rồi gộp thành manifest đa kiến trúc.
-- Bốn gói native, mỗi gói build trên runner đúng nền tảng bằng `scripts/package-release.sh`. Trước khi upload, CI giải nén gói, chạy `init`, `check`, `run` và gọi `/health`.
-- GitHub Release đính kèm bốn gói, các file `.sha256` và `SHA256SUMS`.
+- Ba gói native (macOS arm64, Linux x86_64 và aarch64), mỗi gói build trên runner đúng nền tảng bằng `scripts/package-release.sh`. Trước khi upload, CI giải nén gói, chạy `init`, `check`, `run` và gọi `/health`.
+- GitHub Release đính kèm các gói, các file `.sha256` và `SHA256SUMS`.
 
 Chạy tay (không tạo Release): vào Actions → release → Run workflow, nhập nhãn phiên bản.
 
