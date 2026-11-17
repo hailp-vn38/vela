@@ -252,7 +252,6 @@ impl LlmProvider for MeteredLlm {
                         state
                             .this
                             .success(state.source, state.usage.take(), state.started);
-                        state.terminal = true;
                         None
                     }
                 }

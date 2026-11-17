@@ -129,24 +129,20 @@ async fn health_observations_follow_the_transition_table_and_ignore_request_erro
     assert_eq!(upstream_failure.reason, HealthReason::UpstreamError);
 
     let checked_at = upstream_failure.checked_at;
-    for ignored in [
-        HealthSignalKind::Rejected,
-        HealthSignalKind::UnsupportedCapability,
-        HealthSignalKind::ToolOutcomeUnknown,
-        HealthSignalKind::Cancelled,
-    ] {
-        service.observe(
-            &provider,
-            HealthSignal::failure(ignored, Some("ignored request outcome".into())),
-        );
-        assert_eq!(
-            service
-                .current_entry(&provider.public_key())
-                .unwrap()
-                .checked_at,
-            checked_at
-        );
-    }
+    service.observe(
+        &provider,
+        HealthSignal::failure(
+            HealthSignalKind::Rejected,
+            Some("ignored request outcome".into()),
+        ),
+    );
+    assert_eq!(
+        service
+            .current_entry(&provider.public_key())
+            .unwrap()
+            .checked_at,
+        checked_at
+    );
 }
 
 #[tokio::test]

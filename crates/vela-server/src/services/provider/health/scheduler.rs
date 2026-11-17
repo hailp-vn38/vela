@@ -11,7 +11,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{
     config::AppConfig,
-    database::{Database, providers::HealthProviderRow},
+    database::Database,
     providers::{
         config_catalog::{ProviderOrigin, ProviderRef},
         deployment_provider_snapshot,

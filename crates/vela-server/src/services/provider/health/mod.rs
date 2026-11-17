@@ -79,9 +79,6 @@ pub(crate) enum HealthSignalKind {
     Timeout,
     UpstreamError,
     Rejected,
-    UnsupportedCapability,
-    ToolOutcomeUnknown,
-    Cancelled,
     RuntimeFailed,
     RuntimeNotLoaded,
 }
@@ -145,7 +142,9 @@ impl Clock for SystemClock {
     }
 }
 
+#[cfg(test)]
 struct UnsupportedProber;
+#[cfg(test)]
 impl Prober for UnsupportedProber {
     fn probe<'a>(
         &'a self,
@@ -174,6 +173,7 @@ impl ProviderHealth {
         Self::with_clock_and_timeout(prober, Arc::new(SystemClock), Duration::from_secs(10))
     }
 
+    #[cfg(test)]
     pub(crate) fn unavailable() -> Self {
         Self::new(Arc::new(UnsupportedProber))
     }
@@ -403,13 +403,7 @@ impl ProviderHealth {
         signal: HealthSignal,
         source: HealthSource,
     ) -> HealthEntry {
-        if matches!(
-            signal.kind,
-            HealthSignalKind::Rejected
-                | HealthSignalKind::UnsupportedCapability
-                | HealthSignalKind::ToolOutcomeUnknown
-                | HealthSignalKind::Cancelled
-        ) {
+        if signal.kind == HealthSignalKind::Rejected {
             return self
                 .current_entry(&provider.public_key())
                 .unwrap_or_else(|| self.unknown_entry(provider));
