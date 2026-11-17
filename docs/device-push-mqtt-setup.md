@@ -73,6 +73,8 @@ Nâng cấp từ cấu hình cũ:
 
 ## HiveMQ Cloud
 
+HiveMQ có hướng dẫn chính thức về [tạo broker và credentials](https://docs.hivemq.com/hivemq-cloud/quick-start-guide.html) và [Access Management, roles và permissions](https://docs.hivemq.com/hivemq-cloud/authn-authz.html). Các tuỳ chọn phân quyền phụ thuộc plan; tạo custom permission theo topic nếu plan hỗ trợ.
+
 1. Tạo cluster HiveMQ Cloud và tạo **hai** user/password độc lập: một cho server và một cho client.
 2. Cấu hình quyền theo các topic MQTT dưới đây. Dùng topic filter wildcard `+`; không cấp quyền `#` nếu broker cho phép giới hạn hẹp hơn.
 3. Lấy hostname cluster từ console. HiveMQ Cloud nhận MQTT/TLS trên `8883` và WebSocket/TLS trên `8884` với path `/mqtt`.
@@ -84,7 +86,7 @@ Nâng cấp từ cấu hình cũ:
 | `broker_username` (`vela-server`) | Publish/write `vela/v1/devices/+/signal`; subscribe/read `vela/v1/devices/+/presence`. |
 | `client_username` (`vela-device`) | Subscribe/read `vela/v1/devices/+/signal`; publish/write `vela/v1/devices/+/presence`. |
 
-Topic bao gồm `device_key` dạng băm SHA-256, không Device ID dạng rõ. ACL wildcard cho phép client chung publish Presence Beat của topic khác; Vela server còn lọc beat theo admission và loại Device. Shared client login cũng có thể đọc Wake Signal của Device khác hoặc chiếm `client_id` của client khác. Wake Signal chỉ chứa định danh Reminder và mốc thời gian, không có nội dung Reminder. Hãy giới hạn ACL trong khả năng broker, bảo vệ client password và xoay `VOICE_DEVICE_PUSH_CLIENT_PASSWORD` nếu nghi bị lộ.
+Topic bao gồm `device_key` dạng băm SHA-256, không Device ID dạng rõ. ACL wildcard cho phép client chung giả Presence Beat cho Device đã đăng ký, đọc Wake Signal của Device khác hoặc chiếm `client_id` của client khác. Vela server lọc beat theo admission và loại Device, nhưng không thể xác minh client nào đã gửi beat của một Device hợp lệ. Wake Signal chỉ chứa định danh Reminder và mốc thời gian, không có nội dung Reminder. Hãy giới hạn ACL trong khả năng broker, bảo vệ client password và xoay `VOICE_DEVICE_PUSH_CLIENT_PASSWORD` nếu nghi bị lộ.
 
 Để Floating Chat kết nối trực tiếp HiveMQ Cloud, đặt `web_endpoint` thành `wss://<cluster-host>:8884/mqtt`. Nếu Web Assistant dùng proxy same-origin của deployment, để `web_endpoint = "/mqtt-ws"` thay vào đó.
 
