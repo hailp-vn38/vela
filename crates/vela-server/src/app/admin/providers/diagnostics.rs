@@ -3,13 +3,50 @@
 use std::{io::Cursor, time::Instant};
 
 use super::*;
-use crate::services::provider_diagnostic::{
-    ProviderDiagnosticError, ProviderDiagnosticRequestError,
+use crate::services::{
+    provider::health::{HealthSignal, HealthSignalKind},
+    provider_diagnostic::{ProviderDiagnosticError, ProviderDiagnosticFailureCause, ProviderDiagnosticRequestError},
 };
 
 const MAX_LLM_INPUT_BYTES: usize = 8 * 1024;
 const MAX_TTS_INPUT_BYTES: usize = 4 * 1024;
 const MAX_ASR_DURATION_SECONDS: u32 = 30;
+
+/// Feeds a manual test outcome into Provider Health. Successes mark the provider Up; upstream
+/// failures use the same escalation as traffic. Request-shape and local-runtime errors do not
+/// change health, matching ADR 0151.
+async fn record_manual_test<T>(
+    state: &AppState,
+    key: &str,
+    started: Instant,
+    result: &Result<T, ProviderDiagnosticRequestError>,
+) {
+    let signal = match result {
+        Ok(_) => HealthSignal::success(Some(started.elapsed().as_millis().min(u32::MAX as u128) as u32)),
+        Err(ProviderDiagnosticRequestError::Diagnostic(error)) => match manual_failure_kind(error) {
+            Some(kind) => HealthSignal::failure(kind, None),
+            None => return,
+        },
+        Err(_) => return,
+    };
+    if let Ok((_, provider_ref)) = super::health_usage::resolve_provider(state, key).await {
+        state.provider_health.observe_manual(&provider_ref, signal);
+    }
+}
+
+fn manual_failure_kind(error: &ProviderDiagnosticError) -> Option<HealthSignalKind> {
+    match error {
+        ProviderDiagnosticError::Timeout => Some(HealthSignalKind::Timeout),
+        ProviderDiagnosticError::Failed(cause) => match cause {
+            ProviderDiagnosticFailureCause::Auth => Some(HealthSignalKind::Unauthorized),
+            ProviderDiagnosticFailureCause::RateLimited => Some(HealthSignalKind::RateLimited),
+            ProviderDiagnosticFailureCause::Upstream => Some(HealthSignalKind::UpstreamError),
+            ProviderDiagnosticFailureCause::Timeout => Some(HealthSignalKind::Timeout),
+            _ => None,
+        },
+        _ => None,
+    }
+}
 
 pub(in crate::app::admin) async fn test_vad_provider(
     State(state): State<AppState>,
@@ -23,7 +60,9 @@ pub(in crate::app::admin) async fn test_vad_provider(
         _ => return error(&request, StatusCode::BAD_REQUEST, "invalid_test_input"),
     }
     let started = Instant::now();
-    let diagnostic = match state.provider_diagnostics.execute_vad(&key).await {
+    let result = state.provider_diagnostics.execute_vad(&key).await;
+    record_manual_test(&state, &key, started, &result).await;
+    let diagnostic = match result {
         Ok(value) => value,
         Err(value) => return request_error_response(&request, value),
     };
@@ -65,11 +104,12 @@ pub(in crate::app::admin) async fn test_llm_provider(
         return error(&request, StatusCode::BAD_REQUEST, "invalid_test_input");
     }
     let started = Instant::now();
-    let diagnostic = match state
+    let result = state
         .provider_diagnostics
         .execute_llm(&key, body.input)
-        .await
-    {
+        .await;
+    record_manual_test(&state, &key, started, &result).await;
+    let diagnostic = match result {
         Ok(value) => value,
         Err(diagnostic_error) => return request_error_response(&request, diagnostic_error),
     };
@@ -116,7 +156,7 @@ pub(in crate::app::admin) async fn test_tts_provider(
         return error(&request, StatusCode::BAD_REQUEST, "invalid_test_input");
     }
     let started = Instant::now();
-    let diagnostic = match state
+    let result = state
         .provider_diagnostics
         .execute_tts(
             &key,
@@ -126,8 +166,9 @@ pub(in crate::app::admin) async fn test_tts_provider(
                 language: body.language,
             },
         )
-        .await
-    {
+        .await;
+    record_manual_test(&state, &key, started, &result).await;
+    let diagnostic = match result {
         Ok(value) => value,
         Err(error_value) => return request_error_response(&request, error_value),
     };
@@ -206,7 +247,9 @@ pub(in crate::app::admin) async fn test_asr_provider(
         None => return error(&request, StatusCode::BAD_REQUEST, "invalid_test_input"),
     };
     let started = Instant::now();
-    let diagnostic = match state.provider_diagnostics.execute_asr(&key, pcm).await {
+    let result = state.provider_diagnostics.execute_asr(&key, pcm).await;
+    record_manual_test(&state, &key, started, &result).await;
+    let diagnostic = match result {
         Ok(value) => value,
         Err(error_value) => return request_error_response(&request, error_value),
     };

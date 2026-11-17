@@ -299,6 +299,11 @@ impl ProviderHealth {
         self.apply_signal(provider, signal, source);
     }
 
+    /// Records the outcome of an Admin manual test so the Ping status reflects it.
+    pub(crate) fn observe_manual(&self, provider: &ProviderRef, signal: HealthSignal) {
+        self.apply_signal(provider, signal, HealthSource::Manual);
+    }
+
     pub(crate) fn sync_catalog(&self, providers: Vec<(ProviderRef, bool)>) {
         let now = self.0.clock.now();
         let mut state = self.0.state.lock().expect("provider health mutex poisoned");
