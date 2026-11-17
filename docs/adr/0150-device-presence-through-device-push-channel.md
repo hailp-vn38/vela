@@ -2,6 +2,7 @@
 
 Status: Accepted, 2026-11-16.
 Amends: [ADR 0145](0145-device-push-channel-mqtt-wake-signal.md), specifically its decision that a Device cannot publish to any topic and its exclusion of MQTT device-to-server messages.
+Amended by: [ADR 0151](0151-device-push-static-broker-credentials.md), which partially supersedes its broker ACL decision for Presence Beat topics.
 Extends: [ADR 0020](0020-transport-idle-activity.md).
 Spec: [device-presence](../../.scratch/device-presence/spec.md).
 
