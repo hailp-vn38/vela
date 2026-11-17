@@ -20,7 +20,7 @@ pub(crate) fn openai_models(request: HealthProbeRequest<'_>) -> HealthProbeFutur
                 detail: Some("invalid_probe_configuration".into()),
             };
         };
-        let Ok(url) = base_url.join("models") else {
+        let Ok(url) = append_path_segment(base_url, "models") else {
             return ProbeOutcome::Unsupported {
                 detail: Some("invalid_probe_configuration".into()),
             };
@@ -38,6 +38,13 @@ pub(crate) fn openai_models(request: HealthProbeRequest<'_>) -> HealthProbeFutur
         }
         probe_models(builder, request.model).await
     })
+}
+
+fn append_path_segment(mut url: Url, segment: &str) -> Result<Url, ()> {
+    let mut path_segments = url.path_segments_mut().map_err(|_| ())?;
+    path_segments.pop_if_empty().push(segment);
+    drop(path_segments);
+    Ok(url)
 }
 
 pub(crate) fn opencode_free_models(request: HealthProbeRequest<'_>) -> HealthProbeFuture<'_> {

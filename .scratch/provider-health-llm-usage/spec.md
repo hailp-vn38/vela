@@ -1,6 +1,6 @@
 # Provider Health và LLM Usage Ledger
 
-Status: ready-for-agent
+Status: resolved
 
 Nguồn: thiết kế [docs/provider-health-and-llm-usage-design.md](../../docs/provider-health-and-llm-usage-design.md) (2026-11-17). Spec này chốt phạm vi, interface và ranh giới ticket; thiết kế chi tiết (bảng probe, migration, hành vi `ProviderSelect`) nằm trong tài liệu đó.
 

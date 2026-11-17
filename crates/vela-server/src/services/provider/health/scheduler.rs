@@ -285,11 +285,6 @@ fn unix_seconds(now: SystemTime) -> i64 {
         .unwrap_or_default()
 }
 
-#[allow(dead_code)]
-fn _all_rows_have_enabled_flag(rows: &[HealthProviderRow]) -> bool {
-    rows.iter().all(|row| row.enabled || !row.bound)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

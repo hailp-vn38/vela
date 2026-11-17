@@ -83,7 +83,7 @@ impl ProductionProber {
             HealthProbe::LocalRuntime => self.probe_local_runtime(provider, &desired),
             HealthProbe::LlmGatewayPool => self.probe_gateway(&config),
             HealthProbe::Remote(probe) => {
-                let credential = match self.resolve_credential(provider, &desired, &config) {
+                let credential = match self.resolve_credential(provider, &desired) {
                     Ok(credential) => credential,
                     Err(()) => {
                         return ProbeOutcome::Unsupported {
@@ -142,7 +142,6 @@ impl ProductionProber {
         &self,
         provider: &ProviderRef,
         desired: &DesiredProvider,
-        config: &Value,
     ) -> Result<Option<SecretValue>, ()> {
         if let Some(reference) = desired.secret_ref.as_deref() {
             let reference = SecretRef::parse(reference.to_owned()).map_err(|_| ())?;
@@ -166,7 +165,6 @@ impl ProductionProber {
                 instance.api_key.expose().to_owned(),
             )));
         }
-        let _ = config;
         Ok(None)
     }
 

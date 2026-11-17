@@ -102,7 +102,13 @@ function sourceLabel(source: LlmUsageSourceBreakdown['source']) {
       </label>
     </div>
 
-    <p v-if="loading" role="status" class="studio-panel p-4 text-sm text-muted-foreground">{{ t('providerDetail.usage.loading') }}</p>
+    <div v-if="loading" role="status" aria-busy="true" class="space-y-3" :aria-label="t('providerDetail.usage.loading')">
+      <span class="sr-only">{{ t('providerDetail.usage.loading') }}</span>
+      <div class="card-shimmer studio-panel space-y-3 p-4" aria-hidden="true">
+        <div class="h-4 w-1/3 rounded bg-muted/60" />
+        <div class="h-3 w-2/3 rounded bg-muted/40" />
+      </div>
+    </div>
     <p v-else-if="error" role="alert" class="rounded-lg border border-danger/30 bg-danger/10 p-3 text-sm text-danger">{{ t('providerDetail.usage.failed') }}</p>
     <p v-else-if="!counts || counts.requests === 0" data-usage-empty class="studio-panel p-8 text-center text-sm text-muted-foreground">{{ t('providerDetail.usage.empty') }}</p>
     <template v-else>
