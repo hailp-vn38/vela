@@ -4,8 +4,9 @@ use super::{
     PRESENCE_TOPIC_FILTER,
     publisher::{BrokerEvent, BrokerEventSink, WakePublishError, WakePublisher},
 };
+use crate::config::parse_device_push_broker_url;
 use async_trait::async_trait;
-use rumqttc::{Event, Outgoing, Packet, SubscribeReasonCode};
+use rumqttc::{Event, MqttOptions, Outgoing, Packet, SubscribeReasonCode, Transport};
 use std::{
     collections::{HashMap, VecDeque},
     sync::{Arc, Mutex},
@@ -20,7 +21,7 @@ const ACK_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// How the server's own client reaches and logs in to the broker.
 pub(super) struct BrokerLogin<'a> {
-    /// `host:port` or `mqtt://host:port`.
+    /// `mqtt://host:port`, `mqtts://host:port`, or `host:port`.
     pub url: &'a str,
     pub username: &'a str,
     pub password: &'a str,
@@ -66,23 +67,13 @@ impl MqttPublisher {
         event_sink: BrokerEventSink,
         subscribe_presence: bool,
     ) -> Result<Self, WakePublishError> {
-        let trimmed = login
-            .url
-            .trim_start_matches("mqtt://")
-            .trim_end_matches('/');
-        let (host, port) = trimmed
-            .rsplit_once(':')
-            .and_then(|(host, port)| Some((host, port.parse::<u16>().ok()?)))
-            .ok_or_else(|| WakePublishError(format!("invalid broker_url `{}`", login.url)))?;
-        let mut options = rumqttc::MqttOptions::new(login.username, host, port);
-        options.set_credentials(login.username, login.password);
-        options.set_keep_alive(Duration::from_secs(login.keepalive_seconds.into()));
-        options.set_clean_session(true);
+        let options = mqtt_options(&login)?;
         let (client, mut eventloop) = rumqttc::AsyncClient::new(options, 64);
         let acks = Arc::new(Mutex::new(Acks::default()));
         let shared = Arc::clone(&acks);
         let event_client = client.clone();
         tokio::spawn(async move {
+            let mut initial_failure_logged = false;
             loop {
                 let event = tokio::select! {
                     _ = stopping.cancelled() => return,
@@ -90,6 +81,7 @@ impl MqttPublisher {
                 };
                 match event {
                     Ok(Event::Incoming(Packet::ConnAck(_))) => {
+                        initial_failure_logged = false;
                         shared.lock().unwrap().connected = true;
                         if !subscribe_presence {
                             let _ = event_sink.send(BrokerEvent::Connected);
@@ -138,7 +130,12 @@ impl MqttPublisher {
                         };
                         if was_connected {
                             let _ = event_sink.send(BrokerEvent::Disconnected);
-                            tracing::warn!(error = %err, "device push broker connection lost; reconnecting");
+                        }
+                        if was_connected || !initial_failure_logged {
+                            tracing::warn!(error = %err, "device push broker connection failed; reconnecting");
+                            initial_failure_logged = true;
+                        } else {
+                            tracing::debug!(error = %err, "device push broker connection retry failed");
                         }
                         tokio::select! {
                             _ = stopping.cancelled() => return,
@@ -150,6 +147,21 @@ impl MqttPublisher {
         });
         Ok(Self { client, acks })
     }
+}
+
+fn mqtt_options(login: &BrokerLogin<'_>) -> Result<MqttOptions, WakePublishError> {
+    let broker = parse_device_push_broker_url(login.url)
+        .map_err(|reason| WakePublishError(format!("invalid broker_url: {reason}")))?;
+    let mut options = MqttOptions::new(login.username, broker.host, broker.port);
+    options.set_credentials(login.username, login.password);
+    options.set_keep_alive(Duration::from_secs(login.keepalive_seconds.into()));
+    options.set_clean_session(true);
+    if broker.tls {
+        // rumqttc's default Rustls config uses the platform root store and verifies the
+        // certificate name against the broker host used when establishing the connection.
+        options.set_transport(Transport::tls_with_default_config());
+    }
+    Ok(options)
 }
 
 #[async_trait]
@@ -174,5 +186,47 @@ impl WakePublisher for MqttPublisher {
                 "broker did not acknowledge in time".into(),
             )),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn login(url: &str) -> BrokerLogin<'_> {
+        BrokerLogin {
+            url,
+            username: "vela-server",
+            password: "broker-password",
+            keepalive_seconds: 60,
+        }
+    }
+
+    #[test]
+    fn mqtt_uses_plain_tcp_and_mqtts_uses_verified_rustls() {
+        let _ = rumqttc::tokio_rustls::rustls::crypto::ring::default_provider().install_default();
+        let plain = mqtt_options(&login("mqtt://broker.example.test:1883")).unwrap();
+        assert_eq!(
+            plain.broker_address(),
+            ("broker.example.test".to_owned(), 1883)
+        );
+        assert!(matches!(plain.transport(), Transport::Tcp));
+
+        let secure = mqtt_options(&login("mqtts://broker.example.test:8883")).unwrap();
+        assert_eq!(
+            secure.broker_address(),
+            ("broker.example.test".to_owned(), 8883)
+        );
+        assert!(matches!(secure.transport(), Transport::Tls(_)));
+    }
+
+    #[test]
+    fn mqtt_options_accept_host_and_port_without_a_scheme() {
+        let options = mqtt_options(&login("broker.example.test:1883")).unwrap();
+        assert_eq!(
+            options.broker_address(),
+            ("broker.example.test".to_owned(), 1883)
+        );
+        assert!(matches!(options.transport(), Transport::Tcp));
     }
 }
