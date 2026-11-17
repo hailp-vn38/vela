@@ -104,4 +104,5 @@ async function copyDeviceId() {
   </li>
 </template>
 
-<style scoped src="../admin/studio-directory-cards.css"></style>
+<style scoped src="../../styles/shared/directory-card.css"></style>
+<style scoped src="./device-card.css"></style>

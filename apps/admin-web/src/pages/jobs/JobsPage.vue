@@ -869,7 +869,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-@reference "../../style.css";
+@reference "../../styles/index.css";
 
 .jobs-hero {
   background:

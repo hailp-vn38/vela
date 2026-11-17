@@ -104,4 +104,4 @@ watch(
   </BaseModal>
 </template>
 
-<style scoped src="./provider-instance-modal.css"></style>
+<style scoped src="./provider-detail-modal.css"></style>

@@ -144,4 +144,4 @@ function createAgent(payload: { agent: { name: string; description: string }; te
   </section>
 </template>
 
-<style scoped src="./studio-directory.css"></style>
+<style scoped src="../styles/shared/studio-directory.css"></style>

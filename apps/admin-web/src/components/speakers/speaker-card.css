@@ -1,0 +1,9 @@
+.speaker-card[data-enabled="false"] .speaker-voiceprint > i { background: var(--border); }
+.speaker-card .dir-avatar { border-radius: 50%; }
+.speaker-card .dir-card-title > .dir-pill { margin-top: 5px; }
+.speaker-voiceprint { display: flex; align-items: center; gap: 3px; height: 44px; padding: 0 2px; }
+.speaker-voiceprint > i { flex: 1; min-width: 2px; border-radius: 99px; background: linear-gradient(180deg, oklch(0.66 0.16 var(--hue)), oklch(0.56 0.18 calc(var(--hue) + 50))); opacity: 0.75; transform-origin: center; transition: transform 240ms, opacity 240ms; }
+.speaker-card[data-enabled="true"]:hover .speaker-voiceprint > i { opacity: 1; transform: scaleY(1.12); }
+.speaker-voiceprint > i:nth-child(odd) { transition-delay: 40ms; }
+
+@media (prefers-reduced-motion: reduce) { .speaker-voiceprint > i { transition: none; transform: none !important; } }

@@ -125,4 +125,4 @@ onBeforeUnmount(() => { controller.abort() })
   </section>
 </template>
 
-<style src="./system-transport.css"></style>
+<style scoped src="./system-transport.css"></style>

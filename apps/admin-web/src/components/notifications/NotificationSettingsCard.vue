@@ -225,4 +225,4 @@ onMounted(() => {
   </section>
 </template>
 
-<style src="./notification-settings.css"></style>
+<style src="../../styles/shared/notification-settings.css"></style>

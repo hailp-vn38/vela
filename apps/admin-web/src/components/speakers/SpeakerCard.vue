@@ -46,4 +46,5 @@ const { t, formatDateTime } = useI18n()
   </article>
 </template>
 
-<style scoped src="../admin/studio-directory-cards.css"></style>
+<style scoped src="../../styles/shared/directory-card.css"></style>
+<style scoped src="./speaker-card.css"></style>

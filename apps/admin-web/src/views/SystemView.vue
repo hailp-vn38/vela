@@ -363,4 +363,4 @@ onBeforeUnmount(() => {
   </section>
 </template>
 
-<style scoped src="./system-hub.css"></style>
+<style scoped src="./system-view.css"></style>

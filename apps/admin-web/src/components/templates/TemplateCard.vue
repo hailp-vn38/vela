@@ -68,5 +68,5 @@ const used = computed(() => props.agentCount > 0)
   </article>
 </template>
 
-<style scoped src="../admin/studio-directory-cards.css"></style>
+<style scoped src="../../styles/shared/directory-card.css"></style>
 <style scoped src="./template-card.css"></style>

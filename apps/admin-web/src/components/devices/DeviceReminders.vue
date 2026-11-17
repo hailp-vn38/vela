@@ -152,5 +152,5 @@ onBeforeUnmount(() => { scope++; active?.abort() })
   </section>
 </template>
 
-<style scoped src="../reminders/reminder-board.css"></style>
+<style scoped src="../../styles/shared/reminder-board.css"></style>
 <style scoped src="./device-reminders.css"></style>

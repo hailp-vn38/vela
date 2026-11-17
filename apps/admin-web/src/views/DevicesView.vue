@@ -240,4 +240,4 @@ onBeforeUnmount(() => activeRequest?.abort())
   </section>
 </template>
 
-<style scoped src="./studio-directory.css"></style>
+<style scoped src="../styles/shared/studio-directory.css"></style>

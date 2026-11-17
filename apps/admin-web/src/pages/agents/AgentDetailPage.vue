@@ -662,4 +662,4 @@ async function confirmDeleteDevice() {
   </section>
 </template>
 
-<style src="./agent-tab-body.css"></style>
+<style src="../../styles/shared/agent-tab-body.css"></style>

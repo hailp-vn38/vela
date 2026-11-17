@@ -1,0 +1,9 @@
+.agent-template { display: grid; gap: 8px; padding: 12px 14px; border-radius: 14px; background: color-mix(in oklab, var(--muted) 55%, transparent); }
+.agent-template-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted-foreground); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.agent-template-head > span { display: inline-flex; align-items: center; gap: 6px; }
+.agent-template > strong { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.agent-template > strong[data-empty="true"] { color: var(--muted-foreground); font-weight: 500; }
+.agent-providers { display: flex; flex-wrap: wrap; gap: 6px; }
+.agent-providers > li { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; padding: 3px 9px; border-radius: 999px; background: var(--card); border: 1px solid color-mix(in oklab, var(--border) 70%, transparent); color: var(--muted-foreground); font-size: 12px; }
+.agent-providers svg { flex-shrink: 0; color: var(--ink); }
+.agent-providers span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

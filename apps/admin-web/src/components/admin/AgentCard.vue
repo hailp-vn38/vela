@@ -55,4 +55,5 @@ const { t } = useI18n()
   </article>
 </template>
 
-<style scoped src="./studio-directory-cards.css"></style>
+<style scoped src="../../styles/shared/directory-card.css"></style>
+<style scoped src="./agent-card.css"></style>

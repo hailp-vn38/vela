@@ -31,4 +31,4 @@ const { t } = useI18n()
   </header>
 </template>
 
-<style src="./system-detail.css"></style>
+<style src="../../styles/shared/system-detail.css"></style>

@@ -60,7 +60,7 @@ import { useTheme } from '@/composables/useTheme'
 import { renderMarkdown } from '@/lib/markdown'
 import { renderMermaidBlocks } from '@vela/knowledge-ui/components/mermaidRenderer'
 import { renderTradingChartBlocks } from '@vela/knowledge-ui/components/tradingChartRenderer'
-import '@/pages/knowledge/knowledge-reader.css'
+import '@/styles/shared/knowledge-reader.css'
 
 const { t } = useI18n()
 const { dark } = useTheme()

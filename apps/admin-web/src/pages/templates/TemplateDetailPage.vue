@@ -263,4 +263,4 @@ function isDefaultForAgent(agentId: string) {
   </section>
 </template>
 
-<style scoped src="./templates-pages.css"></style>
+<style scoped src="./template-detail-page.css"></style>

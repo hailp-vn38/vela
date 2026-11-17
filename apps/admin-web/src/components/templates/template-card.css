@@ -1,4 +1,4 @@
-/* Template-specific parts; the card shell lives in admin/studio-directory-cards.css. */
+/* Template-specific parts; the card shell lives in styles/shared/directory-card.css. */
 .template-icon { display: grid; place-items: center; flex-shrink: 0; width: 48px; height: 48px; border-radius: 15px; background: color-mix(in oklab, var(--ink) 13%, transparent); color: var(--ink); }
 .template-heading button { text-align: left; cursor: pointer; }
 .template-heading button::after { content: ''; position: absolute; inset: 0; z-index: 1; border-radius: 20px; }

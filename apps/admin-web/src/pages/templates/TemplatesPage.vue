@@ -230,4 +230,4 @@ function agentNamesFor(templateId: string) {
   </section>
 </template>
 
-<style scoped src="../../views/studio-directory.css"></style>
+<style scoped src="../../styles/shared/studio-directory.css"></style>

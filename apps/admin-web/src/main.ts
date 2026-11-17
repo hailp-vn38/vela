@@ -3,7 +3,7 @@ import { createApp } from 'vue'
 
 import App from './App.vue'
 import { router } from './router'
-import './style.css'
+import './styles/index.css'
 import { KNOWLEDGE_BACKEND_KEY, HttpKnowledgeBackend } from './pages/knowledge/knowledgeBackend'
 import { KNOWLEDGE_TRANSLATOR_KEY, KNOWLEDGE_DARK_MODE_KEY, KNOWLEDGE_CHART_FETCHER_KEY } from '@vela/knowledge-ui'
 import { translate } from './composables/useI18n'

@@ -708,7 +708,7 @@ const quickActions: { to: string; label: MessageKey; hint: MessageKey; icon: Com
 </template>
 
 <style scoped>
-@reference "../style.css";
+@reference "../styles/index.css";
 
 .overview-hero {
   position: relative; isolation: isolate; overflow: hidden; padding: 18px 22px; border-radius: 22px; color: #fff;
