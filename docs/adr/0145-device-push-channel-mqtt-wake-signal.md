@@ -2,7 +2,7 @@
 
 Status: Accepted, 2026-11-13 — đã triển khai: mã server, hạ tầng và firmware đã merge; nghiệm thu trên phần cứng còn chờ ticket 08.
 Amends: [ADR 0089](0089-reminder-snapshot-sync-and-device-wake.md).
-Amended by: [ADR 0150](0150-device-presence-through-device-push-channel.md) — a Device may now also publish its own Presence Beat topic.
+Amended by: [ADR 0150](0150-device-presence-through-device-push-channel.md) — a Device may now also publish its own Presence Beat topic. [ADR 0151](0151-device-push-static-broker-credentials.md) partially supersedes the broker authentication and topic ACL decisions with static broker credentials.
 Extends: [ADR 0088](0088-shared-session-direct-speech.md), [ADR 0090](0090-reminder-playback-ack-and-bounded-attempts.md), [ADR 0073](0073-required-database-and-device-admission.md).
 
 Reminder đến hạn chỉ phát được khi Device đang có Voice Session: `reminder_scheduler` chỉ claim cho phiên sẵn sàng, còn Device rảnh (thức, giữ wake word, không có WebSocket) thì server không có đường nào gọi tới. ADR 0089 giải bài này bằng cache lịch trên firmware và một wake timer, nhưng phần firmware đó chưa được viết. Spec: [device-push-wake](../../.scratch/device-push-wake/spec.md).

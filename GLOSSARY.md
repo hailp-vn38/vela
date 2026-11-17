@@ -69,8 +69,16 @@ Lần phát nội dung đã có bằng giọng tổng hợp, không nhận dạn
 _Avoid_: generated assistant response, Reminder (khi nói về khả năng phát dùng chung)
 
 **Device Push Channel**:
-Kết nối MQTT thường trực từ Device tới broker của deployment, chỉ dùng để server gửi Wake Signal khi Device không có Voice Session.
+Kết nối MQTT thường trực từ Device tới broker của deployment, dùng để server gửi Wake Signal khi Device không có Voice Session và nhận Presence Beat. Server dùng **Broker Service Login**; các client dùng chung **Push Client Login**.
 _Avoid_: Notification Channel, notification WS, giao thức thoại MQTT+UDP
+
+**Broker Service Login**:
+Tài khoản broker cấu hình riêng cho server để publish Wake Signal và subscribe Presence Beat; thông tin đăng nhập không được gửi cho Device hoặc Web Assistant.
+_Avoid_: service Device, tài khoản HMAC dẫn xuất
+
+**Push Client Login**:
+Tài khoản broker cấu hình dùng chung cho các Device và Web Assistant để subscribe Wake Signal và publish Presence Beat.
+_Avoid_: Device credential riêng, tài khoản dịch vụ của server
 
 **Wake Signal**:
 Tín hiệu không mang nội dung, gửi qua Device Push Channel để yêu cầu Device mở Voice Session vì có Reminder đến hạn. Một Wake Signal được nhận diện bằng Reminder và mốc đến hạn hoặc thử lại mà nó đại diện.
