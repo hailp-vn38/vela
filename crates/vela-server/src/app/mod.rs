@@ -72,7 +72,6 @@ mod device_presence_ingest_tests;
 mod enrollment;
 mod knowledge_write_gate;
 pub(crate) mod mcp_server;
-mod mqtt_auth;
 #[cfg(test)]
 mod provider_model_preparation_tests;
 mod state;
@@ -322,17 +321,6 @@ pub fn router_with_state(mut state: AppState) -> Router {
                     .options(enrollment::ota::options)
                     .layer(middleware::from_fn(enrollment::ota::cors_response)),
             )
-    } else {
-        router
-    };
-    let router = if state.device_push.is_some() {
-        router
-            .route("/mqtt/auth/user", axum::routing::post(mqtt_auth::user))
-            .route(
-                "/mqtt/auth/superuser",
-                axum::routing::post(mqtt_auth::superuser),
-            )
-            .route("/mqtt/auth/acl", axum::routing::post(mqtt_auth::acl))
     } else {
         router
     };

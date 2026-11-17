@@ -3,17 +3,19 @@ use super::*;
 fn push() -> DevicePush {
     let config: DevicePushConfig = toml::from_str(
         "enabled = true\nendpoint = \"h:8883\"\nbroker_url = \"mqtt://b:1883\"\n\
-             secret = \"unit-test-secret-0123456789-abcdefghij\"",
+             broker_username = \"vela-server\"\nbroker_password = \"broker-password\"\n\
+             client_username = \"vela-device\"\nclient_password = \"client-password\"\n\
+             web_endpoint = \"wss://broker.example.test:8884/mqtt\"",
     )
     .expect("config parses");
     DevicePush::from_config(&config).expect("enabled")
 }
 
 #[test]
-fn web_credentials_share_the_device_login_but_get_their_own_client_id() {
+fn ota_and_web_credentials_use_configured_client_login_and_endpoints() {
     let push = push();
     let device = push
-        .credentials_for_ota("web_assistant_1", false)
+        .credentials_for_ota("web_assistant_1", true)
         .expect("device");
     let tab_a = push
         .web_credentials("web_assistant_1", "aaa")
@@ -21,28 +23,27 @@ fn web_credentials_share_the_device_login_but_get_their_own_client_id() {
     let tab_b = push
         .web_credentials("web_assistant_1", "bbb")
         .expect("tab b");
-    assert_eq!(tab_a.username, device.username);
-    assert_eq!(tab_a.password, device.password);
+
+    assert_eq!(device.username, "vela-device");
+    assert_eq!(device.password, "client-password");
+    assert_eq!(device.endpoint, "h:8883");
+    assert_eq!(tab_a.username, "vela-device");
+    assert_eq!(tab_a.password, "client-password");
+    assert_eq!(tab_a.endpoint, "wss://broker.example.test:8884/mqtt");
     assert_eq!(tab_a.topic, device.topic);
-    assert!(device.presence.is_none());
-    assert_ne!(tab_a.client_id, tab_b.client_id);
-    assert_eq!(tab_a.endpoint, "/mqtt-ws");
-    assert!(
-        push.authenticate(&tab_a.username, &tab_a.password)
-            .is_some()
+    assert_eq!(tab_a.client_id, "vela-web-aaa");
+    assert_eq!(
+        device.client_id,
+        format!(
+            "vela-{}",
+            &hex(&sha2::Sha256::digest(b"web_assistant_1"))[..32]
+        )
     );
-    assert!(push.web_credentials("vela-server", "aaa").is_none());
+    assert!(device.presence.is_some());
+    assert!(tab_a.presence.is_none());
+    assert_ne!(tab_a.client_id, tab_b.client_id);
 }
 
-#[test]
-fn service_presence_acl_accepts_uppercase_hex_keys() {
-    let push = push();
-    assert_eq!(
-        push.authorize_topic(
-            "vela-server",
-            "vela/v1/devices/0123456789ABCDEF0123456789ABCDEF/presence",
-            1,
-        ),
-        Some(BrokerClient::Service)
-    );
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }

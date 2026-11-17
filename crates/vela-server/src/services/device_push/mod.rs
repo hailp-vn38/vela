@@ -1,13 +1,11 @@
-//! Device Push Channel: every convention of the channel and the three things callers may ask.
+//! Device Push Channel: topic conventions, connection credentials, wake publishing and presence ingest.
 //!
-//! - OTA asks for a registered Device's connection details ([`DevicePush::credentials`]).
+//! - OTA and Web Assistant ask for broker connection credentials.
 //! - The reminder scheduler asks to wake a Device ([`DevicePush::send_wake_signal`]).
-//! - The broker asks who may connect and touch a topic ([`DevicePush::authenticate`],
-//!   [`DevicePush::authorize_topic`]).
+//! - Presence ingest receives Device Presence Beats from the broker.
 //!
-//! Topic names, the Device Key, password derivation, the Wake Signal payload, the service
-//! account and the broker connection stay inside so those callers cannot drift apart. The
-//! module exists only when `[device_push]` is enabled.
+//! Topic names, the Device Key, Wake Signal payload and broker connection stay inside so callers
+//! cannot drift apart. The module exists only when `[device_push]` is enabled.
 
 mod mqtt;
 mod presence;
@@ -19,7 +17,6 @@ pub use publisher::{
 
 use crate::config::DevicePushConfig;
 use crate::{database::Database, services::device::presence::DevicePresence};
-use ring::hmac;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::sync::{
@@ -31,15 +28,7 @@ use tokio_util::sync::CancellationToken;
 const TOPIC_PREFIX: &str = "vela/v1/devices";
 const PRESENCE_TOPIC_FILTER: &str = "vela/v1/devices/+/presence";
 const CLIENT_ID_PREFIX: &str = "vela-";
-const PASSWORD_VERSION: &str = "v1";
 const WAKE_SIGNAL_VERSION: u32 = 1;
-const SERVICE_USERNAME: &str = "vela-server";
-/// Same-origin path of the web proxy in front of the broker's WebSocket listener.
-const WEB_ENDPOINT: &str = "/mqtt-ws";
-/// Domain-separation label for the service account's derived key. The service password is
-/// HMAC(HMAC(secret, label), "v1:vela-server"), so it can never collide with a Device password,
-/// which is HMAC(secret, "v1:<device id>").
-const SERVICE_KEY_LABEL: &str = "vela-device-push/service-key";
 
 /// Connection details a registered Device needs to reach the broker (the OTA `push` block).
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -61,22 +50,16 @@ pub struct PresenceCredentials {
     pub interval: u32,
 }
 
-/// Who a broker question is about, once the channel's own rules are satisfied.
-#[derive(Debug, PartialEq, Eq)]
-pub enum BrokerClient<'a> {
-    /// The server's own account: allowed as is.
-    Service,
-    /// A Device, by Device ID: allowed only while Device Admission still reports it registered.
-    Device(&'a str),
-}
-
 pub struct DevicePush {
     endpoint: String,
     broker_url: String,
+    broker_username: String,
+    broker_password: String,
+    client_username: String,
+    client_password: String,
+    web_endpoint: String,
     keepalive: u32,
     presence_interval: u32,
-    key: hmac::Key,
-    service_key: hmac::Key,
     publisher: OnceLock<Arc<dyn WakePublisher>>,
     presence_ingest_started: AtomicBool,
 }
@@ -84,22 +67,18 @@ pub struct DevicePush {
 impl DevicePush {
     /// `None` when the feature is disabled; callers then behave as if the module did not exist.
     pub fn from_config(config: &DevicePushConfig) -> Option<Self> {
-        config.enabled.then(|| {
-            let key = hmac::Key::new(hmac::HMAC_SHA256, config.secret.expose().as_bytes());
-            let service_key = hmac::Key::new(
-                hmac::HMAC_SHA256,
-                hmac::sign(&key, SERVICE_KEY_LABEL.as_bytes()).as_ref(),
-            );
-            Self {
-                endpoint: config.endpoint.clone(),
-                broker_url: config.broker_url.clone(),
-                keepalive: config.keepalive_seconds,
-                presence_interval: config.presence_interval_seconds,
-                key,
-                service_key,
-                publisher: OnceLock::new(),
-                presence_ingest_started: AtomicBool::new(false),
-            }
+        config.enabled.then(|| Self {
+            endpoint: config.endpoint.clone(),
+            broker_url: config.broker_url.clone(),
+            broker_username: config.broker_username.clone(),
+            broker_password: config.broker_password.expose().to_owned(),
+            client_username: config.client_username.clone(),
+            client_password: config.client_password.expose().to_owned(),
+            web_endpoint: config.web_endpoint.clone(),
+            keepalive: config.keepalive_seconds,
+            presence_interval: config.presence_interval_seconds,
+            publisher: OnceLock::new(),
+            presence_ingest_started: AtomicBool::new(false),
         })
     }
 
@@ -137,8 +116,8 @@ impl DevicePush {
         let client = mqtt::MqttPublisher::start(
             mqtt::BrokerLogin {
                 url: &self.broker_url,
-                username: SERVICE_USERNAME,
-                password: &self.service_password(),
+                username: &self.broker_username,
+                password: &self.broker_password,
                 keepalive_seconds: self.keepalive,
             },
             stopping,
@@ -165,14 +144,12 @@ impl DevicePush {
     }
 
     /// Connection details for a browser tab of the Web Assistant Device. Each tab gets its own
-    /// client id so two tabs never take each other's connection over; the broker checks the
-    /// Device's username, password and topic, not the client id. `endpoint` is the same-origin
-    /// path the web proxy forwards to the broker's WebSocket listener.
+    /// client id so two tabs never take each other's connection over.
     pub fn web_credentials(&self, device_id: &str, tab_id: &str) -> Option<PushCredentials> {
         self.credentials_with_client_id(
             device_id,
             format!("{CLIENT_ID_PREFIX}web-{tab_id}"),
-            WEB_ENDPOINT.to_owned(),
+            self.web_endpoint.clone(),
             false,
         )
     }
@@ -184,11 +161,11 @@ impl DevicePush {
         endpoint: String,
         supports_presence: bool,
     ) -> Option<PushCredentials> {
-        (device_id != SERVICE_USERNAME).then(|| PushCredentials {
+        Some(PushCredentials {
             endpoint,
             client_id,
-            username: device_id.to_owned(),
-            password: self.device_password(device_id),
+            username: self.client_username.clone(),
+            password: self.client_password.clone(),
             keepalive: self.keepalive,
             topic: Self::signal_topic(device_id),
             presence: (supports_presence && self.presence_enabled()).then(|| PresenceCredentials {
@@ -221,59 +198,9 @@ impl DevicePush {
             .await
     }
 
-    /// Broker question "may this client connect?". The password is checked in constant time.
-    pub fn authenticate<'a>(&self, username: &'a str, password: &str) -> Option<BrokerClient<'a>> {
-        let (key, client) = if username == SERVICE_USERNAME {
-            (&self.service_key, BrokerClient::Service)
-        } else {
-            (&self.key, BrokerClient::Device(username))
-        };
-        let presented = unhex(password)?;
-        hmac::verify(key, password_message(username).as_bytes(), &presented)
-            .is_ok()
-            .then_some(client)
-    }
-
     /// Whether Presence Beats are configured (a zero interval turns the feature off).
     pub fn presence_enabled(&self) -> bool {
         self.presence_interval != 0
-    }
-
-    /// Whether this ACL question asks a Device to publish its own Presence Beat topic. Only
-    /// physical Devices emit beats, so the caller checks the Device kind for these.
-    pub fn is_presence_publish(&self, username: &str, topic: &str, access_code: i64) -> bool {
-        TopicAccess::from_code(access_code) == Some(TopicAccess::Write)
-            && username != SERVICE_USERNAME
-            && topic == Self::presence_topic(username)
-    }
-
-    /// Broker question "may this client use this topic?" (`access_code` is mosquitto's `acc`).
-    /// Devices may read/subscribe their own `signal` topic and publish only to their own
-    /// `presence` topic; the service account may publish `signal` and read Presence Beat topics.
-    pub fn authorize_topic<'a>(
-        &self,
-        username: &'a str,
-        topic: &str,
-        access_code: i64,
-    ) -> Option<BrokerClient<'a>> {
-        let access = TopicAccess::from_code(access_code)?;
-        if username == SERVICE_USERNAME {
-            let allowed = match access {
-                TopicAccess::Write => is_signal_topic(topic),
-                TopicAccess::Read => self.presence_enabled() && is_presence_topic(topic),
-                TopicAccess::Subscribe => self.presence_enabled() && topic == PRESENCE_TOPIC_FILTER,
-                TopicAccess::ReadWrite => false,
-            };
-            return allowed.then_some(BrokerClient::Service);
-        }
-        let allowed = match access {
-            TopicAccess::Write => {
-                self.presence_enabled() && topic == Self::presence_topic(username)
-            }
-            TopicAccess::Read | TopicAccess::Subscribe => topic == Self::signal_topic(username),
-            TopicAccess::ReadWrite => false,
-        };
-        allowed.then_some(BrokerClient::Device(username))
     }
 
     /// The one server→Device topic of a Device.
@@ -285,23 +212,6 @@ impl DevicePush {
     pub fn presence_topic(device_id: &str) -> String {
         format!("{TOPIC_PREFIX}/{}/presence", device_key(device_id))
     }
-
-    fn device_password(&self, device_id: &str) -> String {
-        hex(hmac::sign(&self.key, password_message(device_id).as_bytes()).as_ref())
-    }
-
-    fn service_password(&self) -> String {
-        hex(hmac::sign(
-            &self.service_key,
-            password_message(SERVICE_USERNAME).as_bytes(),
-        )
-        .as_ref())
-    }
-}
-
-/// What a broker password signs: a version prefix and the username.
-fn password_message(username: &str) -> String {
-    format!("{PASSWORD_VERSION}:{username}")
 }
 
 /// What one Wake Signal is about.
@@ -327,43 +237,10 @@ struct WakeSignal<'a> {
     expires_at: i64,
 }
 
-/// What the broker is asking to do with a topic (mosquitto ACL `acc` values).
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum TopicAccess {
-    Read,
-    Write,
-    ReadWrite,
-    Subscribe,
-}
-
-impl TopicAccess {
-    fn from_code(code: i64) -> Option<Self> {
-        match code {
-            1 => Some(Self::Read),
-            2 => Some(Self::Write),
-            3 => Some(Self::ReadWrite),
-            4 => Some(Self::Subscribe),
-            _ => None,
-        }
-    }
-}
-
 /// Device Key: first 32 hex characters of SHA-256(device_id), a topic-safe stand-in for any
 /// Device ID.
 fn device_key(device_id: &str) -> String {
     hex(&Sha256::digest(device_id.as_bytes()))[..32].to_owned()
-}
-
-fn is_signal_topic(topic: &str) -> bool {
-    is_device_topic(topic, "/signal")
-}
-
-fn is_presence_topic(topic: &str) -> bool {
-    is_device_topic(topic, "/presence")
-}
-
-fn is_device_topic(topic: &str, suffix: &str) -> bool {
-    device_key_from_topic(topic, suffix).is_some()
 }
 
 pub(super) fn device_key_from_topic<'a>(topic: &'a str, suffix: &str) -> Option<&'a str> {
@@ -376,16 +253,6 @@ pub(super) fn device_key_from_topic<'a>(topic: &'a str, suffix: &str) -> Option<
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
-}
-
-fn unhex(text: &str) -> Option<Vec<u8>> {
-    if !text.is_ascii() || !text.len().is_multiple_of(2) {
-        return None;
-    }
-    (0..text.len())
-        .step_by(2)
-        .map(|at| u8::from_str_radix(&text[at..at + 2], 16).ok())
-        .collect()
 }
 
 #[cfg(test)]

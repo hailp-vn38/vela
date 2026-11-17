@@ -259,7 +259,7 @@ pub async fn server_with_device_push() -> (String, tokio::task::JoinHandle<()>) 
         true,
         &database_url(),
         Arc::new(vela_server::database::secrets::EnvSecretResolver),
-        "[device_push]\nenabled = true\nendpoint = \"mqtt.example.test:1883\"\nbroker_url = \"mqtt://127.0.0.1:1883\"\nsecret = \"push-secret-0123456789-abcdefghij\"\n",
+        "[device_push]\nenabled = true\nendpoint = \"mqtt.example.test:1883\"\nbroker_url = \"mqtt://127.0.0.1:1883\"\nbroker_username = \"vela-server\"\nbroker_password = \"broker-password\"\nclient_username = \"vela-device\"\nclient_password = \"client-password\"\n",
     )
     .await
 }

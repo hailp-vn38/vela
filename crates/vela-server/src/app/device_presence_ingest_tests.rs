@@ -47,7 +47,10 @@ jwt_secret = "device-presence-test-jwt-signing-secret-0123456789"
 enabled = true
 endpoint = "broker.example.test:8883"
 broker_url = "mqtt://broker.example.test:1883"
-secret = "device-presence-test-secret-0123456789-abcdefgh"
+broker_username = "vela-server"
+broker_password = "device-presence-broker-password"
+client_username = "vela-device"
+client_password = "device-presence-client-password"
 keepalive_seconds = 45
 presence_interval_seconds = 60
 "#,
