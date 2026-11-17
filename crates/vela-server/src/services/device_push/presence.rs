@@ -14,13 +14,16 @@ use tokio_util::sync::CancellationToken;
 
 use super::publisher::{BrokerEvent, BrokerEventMessage};
 
-const UNKNOWN_KEY_REFRESH_INTERVAL: Duration = Duration::from_secs(30);
+/// Admission and Device kind changes become visible to MQTT ingest within this interval.
+const DEVICE_KEY_INDEX_REFRESH_INTERVAL: Duration = Duration::from_secs(30);
+const IGNORED_PACKET_LOG_INTERVAL: Duration = Duration::from_secs(30);
 
 pub(super) struct PresenceIngest {
     database: Option<Database>,
     presence: Arc<DevicePresence>,
     device_rows: RwLock<HashMap<String, i64>>,
-    last_unknown_refresh: Mutex<Option<Instant>>,
+    last_index_refresh: Mutex<Option<Instant>>,
+    last_ignored_logs: Mutex<HashMap<&'static str, Instant>>,
     enabled: bool,
 }
 
@@ -53,7 +56,8 @@ impl PresenceIngest {
             database,
             presence,
             device_rows: RwLock::new(index),
-            last_unknown_refresh: Mutex::new(None),
+            last_index_refresh: Mutex::new(None),
+            last_ignored_logs: Mutex::new(HashMap::new()),
             enabled,
         }
     }
@@ -93,31 +97,22 @@ impl PresenceIngest {
 
     async fn handle_publish(&self, topic: &str, payload: &[u8]) {
         let Some(key) = device_key_from_presence_topic(topic) else {
-            tracing::debug!(reason = "invalid_topic", "ignoring Device Presence packet");
+            self.debug_ignored("invalid_topic");
             return;
         };
         let decoded: PresencePayload = match serde_json::from_slice(payload) {
             Ok(decoded) => decoded,
             Err(_) => {
-                tracing::debug!(
-                    reason = "invalid_payload",
-                    "ignoring Device Presence packet"
-                );
+                self.debug_ignored("invalid_payload");
                 return;
             }
         };
         if decoded.version != 1 {
-            tracing::debug!(
-                reason = "unsupported_version",
-                "ignoring Device Presence packet"
-            );
+            self.debug_ignored("unsupported_version");
             return;
         }
         let Some(device_row_id) = self.device_row_id(key).await else {
-            tracing::debug!(
-                reason = "unknown_device_key",
-                "ignoring Device Presence packet"
-            );
+            self.debug_ignored("unregistered_or_ineligible_device_key");
             return;
         };
         let signal = match decoded.kind {
@@ -128,33 +123,39 @@ impl PresenceIngest {
     }
 
     async fn device_row_id(&self, key: &str) -> Option<i64> {
-        if let Some(row_id) = self.device_rows.read().unwrap().get(key).copied() {
-            return Some(row_id);
-        }
         let should_refresh = {
-            let mut last = self.last_unknown_refresh.lock().unwrap();
-            if last.is_none_or(|at| at.elapsed() >= UNKNOWN_KEY_REFRESH_INTERVAL) {
+            let mut last = self.last_index_refresh.lock().unwrap();
+            if last.is_none_or(|at| at.elapsed() >= DEVICE_KEY_INDEX_REFRESH_INTERVAL) {
                 *last = Some(Instant::now());
                 true
             } else {
                 false
             }
         };
-        if !should_refresh {
-            return None;
-        }
-        let database = self.database.as_ref()?;
-        match load_device_rows(database).await {
-            Ok(rows) => {
-                *self.device_rows.write().unwrap() = rows;
+        if should_refresh && let Some(database) = self.database.as_ref() {
+            match load_device_rows(database).await {
+                Ok(rows) => {
+                    *self.device_rows.write().unwrap() = rows;
+                }
+                Err(error) => tracing::debug!(
+                    event = "device_presence_index_refresh_failed",
+                    %error,
+                    "Device Key index refresh failed"
+                ),
             }
-            Err(error) => tracing::debug!(
-                event = "device_presence_index_refresh_failed",
-                %error,
-                "Device Key index refresh failed"
-            ),
         }
         self.device_rows.read().unwrap().get(key).copied()
+    }
+
+    fn debug_ignored(&self, reason: &'static str) {
+        let mut last_logs = self.last_ignored_logs.lock().unwrap();
+        if last_logs
+            .get(reason)
+            .is_none_or(|at| at.elapsed() >= IGNORED_PACKET_LOG_INTERVAL)
+        {
+            last_logs.insert(reason, Instant::now());
+            tracing::debug!(reason = reason, "ignoring Device Presence packet");
+        }
     }
 }
 
@@ -174,7 +175,8 @@ enum PresenceBeatKind {
     Paused,
 }
 
-/// Maps each Device Key to its Device row, the only way a topic is tied to a Device.
+/// Maps each eligible physical Device Key to its Device row, the only way a topic is tied to a
+/// registered, admitted physical Device.
 async fn load_device_rows(database: &Database) -> Result<HashMap<String, i64>, sqlx::Error> {
     Ok(database
         .device_presence_identities()
@@ -184,8 +186,7 @@ async fn load_device_rows(database: &Database) -> Result<HashMap<String, i64>, s
         .collect())
 }
 
-/// The ACL accepts any hex case, but Device Keys are minted lowercase, so only lowercase beats
-/// can match a Device.
+/// Device Keys are minted lowercase, so only lowercase Presence Beat topics can match a Device.
 fn device_key_from_presence_topic(topic: &str) -> Option<&str> {
     let key = device_key_from_topic(topic, "/presence")?;
     key.bytes()
