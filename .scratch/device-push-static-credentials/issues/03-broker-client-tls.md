@@ -17,3 +17,4 @@ Spec: [device-push-static-credentials](../spec.md) (mục "Client broker của s
 - [ ] Chạy qua `scripts/agent-test.sh`, test mục tiêu trước, rồi `scripts/agent-test.sh check vela-server`.
 
 ## Comments
+- Chọn `rumqttc` `use-rustls` với `rustls-native-certs`: `Transport::tls_with_default_config()` nạp CA gốc từ trust store của hệ điều hành, phù hợp broker công khai như HiveMQ Cloud và native server trên macOS. `rumqttc` đưa hostname broker làm Rustls `ServerName`, nên SNI và xác thực tên chứng chỉ được giữ nguyên; không có đường bỏ xác thực. Không thêm crate OpenSSL.
