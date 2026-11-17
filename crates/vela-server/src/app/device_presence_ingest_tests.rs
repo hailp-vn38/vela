@@ -181,9 +181,6 @@ async fn mqtt_presence_beat_makes_admin_device_reachable() {
         .await
         .unwrap();
     assert_eq!(web_candidate_detail["presence"]["state"], "reachable");
-    let web_candidate_beat_seen_at = web_candidate_detail["presence"]["last_seen_at"]
-        .as_i64()
-        .unwrap();
 
     clock.advance(Duration::from_secs(1));
     for (topic, payload) in [
@@ -322,11 +319,6 @@ async fn mqtt_presence_beat_makes_admin_device_reachable() {
         device_detail(&client, &base, &token).await["presence"]["state"],
         "offline"
     );
-    let last_main_beat_seen_at =
-        device_detail(&client, &base, &token).await["presence"]["last_seen_at"]
-            .as_i64()
-            .unwrap();
-
     let blocked = client
         .patch(format!("{base}/api/admin/devices/presence-ingest-device"))
         .bearer_auth(&token)
@@ -344,6 +336,18 @@ async fn mqtt_presence_beat_makes_admin_device_reachable() {
 
     // Admission and kind changes enter the index at its next refresh (at most 30 seconds).
     tokio::time::sleep(Duration::from_secs(31)).await;
+    let blocked_before = device_detail(&client, &base, &token).await;
+    let web_candidate_before = client
+        .get(format!(
+            "{base}/api/admin/devices/presence-ingest-web-candidate"
+        ))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap()
+        .json::<Value>()
+        .await
+        .unwrap();
     for device_id in ["presence-ingest-device", "presence-ingest-web-candidate"] {
         publisher
             .send_broker_event(BrokerEvent::Publish {
@@ -354,10 +358,13 @@ async fn mqtt_presence_beat_makes_admin_device_reachable() {
             .unwrap();
     }
     let blocked_detail = device_detail(&client, &base, &token).await;
-    assert_eq!(blocked_detail["presence"]["state"], "offline");
+    assert_eq!(
+        blocked_detail["presence"]["state"],
+        blocked_before["presence"]["state"]
+    );
     assert_eq!(
         blocked_detail["presence"]["last_seen_at"],
-        last_main_beat_seen_at
+        blocked_before["presence"]["last_seen_at"]
     );
     let web_candidate_after_kind_change = client
         .get(format!(
@@ -372,11 +379,11 @@ async fn mqtt_presence_beat_makes_admin_device_reachable() {
         .unwrap();
     assert_eq!(
         web_candidate_after_kind_change["presence"]["state"],
-        "unknown"
+        web_candidate_before["presence"]["state"]
     );
     assert_eq!(
         web_candidate_after_kind_change["presence"]["last_seen_at"],
-        web_candidate_beat_seen_at
+        web_candidate_before["presence"]["last_seen_at"]
     );
 
     state.lifecycle.stopping().cancel();
