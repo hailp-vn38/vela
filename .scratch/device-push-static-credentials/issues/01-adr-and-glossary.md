@@ -4,7 +4,7 @@
 
 **Blocked by:** —
 
-Status: ready-for-agent
+Status: resolved
 
 Spec: [device-push-static-credentials](../spec.md) · [ADR 0145](../../../docs/adr/0145-device-push-channel-mqtt-wake-signal.md) · [ADR 0150](../../../docs/adr/0150-device-presence-through-device-push-channel.md)
 
@@ -16,3 +16,5 @@ Spec: [device-push-static-credentials](../spec.md) · [ADR 0145](../../../docs/a
 - [ ] `CONTEXT.md:775`: thêm ADR 0151 và `.scratch/device-push-static-credentials/`.
 
 ## Comments
+
+- 2026-11-17 — Hoàn tất trong integration branch `feat/device-push-static-credentials`; commit da0a724f. ADR 0151, ADR 0145/0150, glossary và CONTEXT được cập nhật; kiểm tra diff/whitespace đạt.

@@ -17,3 +17,12 @@ Spec: [device-push-static-credentials](../spec.md)
 - [ ] Ghi kết quả từng bước vào Comments, đánh dấu `NOT_RUN` cho bước không làm được.
 
 ## Comments
+
+- 2026-11-17 — Tất cả các bước nghiệm thu end-to-end đều `NOT_RUN`; phiên này không có quyền truy cập cluster HiveMQ hoặc thiết bị ESP32 thật:
+  - `NOT_RUN` — Server native kết nối TLS 8883 và subscribe Presence.
+  - `NOT_RUN` — ESP32 nhận OTA, kết nối TLS 8883 và gửi Presence Beat.
+  - `NOT_RUN` — Presence chuyển `reachable`/`offline` theo chu kỳ.
+  - `NOT_RUN` — Reminder phát Wake Signal, mở Voice Session và phát lời nhắc.
+  - `NOT_RUN` — Floating Chat nhận Wake Signal qua WebSocket TLS 8884.
+  - `NOT_RUN` — Block Device, xác nhận OTA không còn `push` và Presence Beat bị bỏ qua.
+- Ticket giữ `ready-for-human` để thực hiện các bước này trên cluster và phần cứng thật.

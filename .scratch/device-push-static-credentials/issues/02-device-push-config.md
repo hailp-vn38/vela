@@ -4,7 +4,7 @@
 
 **Blocked by:** 01: ADR 0151 và cập nhật thuật ngữ.
 
-Status: ready-for-agent
+Status: resolved
 
 Spec: [device-push-static-credentials](../spec.md) (mục "Cấu hình `[device_push]`")
 
@@ -18,3 +18,5 @@ Spec: [device-push-static-credentials](../spec.md) (mục "Cấu hình `[device_
 - [ ] Chạy qua `scripts/agent-test.sh`, test mục tiêu trước.
 
 ## Comments
+
+- 2026-11-17 — Hoàn tất trong integration branch `feat/device-push-static-credentials`; commit 045ff59e, 96733fd8. Config/env/validation/parser đã triển khai. `scripts/agent-test.sh targeted device_push` đạt 16/16; parser regression đạt 1/1; scoped rustfmt và diff-check đạt.

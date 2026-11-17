@@ -1,6 +1,6 @@
 # Device Push Channel: thông tin kết nối broker lấy từ cấu hình
 
-Status: needs-triage
+Status: ready-for-human
 
 Liên quan: [ADR 0145](../../docs/adr/0145-device-push-channel-mqtt-wake-signal.md) (Device Push Channel), [ADR 0150](../../docs/adr/0150-device-presence-through-device-push-channel.md) (Device Presence), spec [device-push-wake](../device-push-wake/spec.md), spec [device-presence](../device-presence/spec.md), [hướng dẫn cài đặt MQTT](../../docs/device-push-mqtt-setup.md). Quyết định của thay đổi này được ghi thành ADR 0151 trong ticket 01.
 
@@ -145,3 +145,5 @@ Rủi ro còn lại (chấp nhận, ghi trong ADR 0151): client có credential d
 - Thứ tự ticket: 01 trước; 02 sau 01; 03 và 04 sau 02, chạy song song được; 05 sau 04; 06 độc lập; 07 sau 04; 08 sau 02 và 07; 09 sau cùng.
 
 ## Comments
+
+- 2026-11-17 — Implementation tickets 01–08 đã hoàn tất trên integration branch `feat/device-push-static-credentials`; review hai trục đã xử lý. Ticket 09 còn `ready-for-human`, nghiệm thu HiveMQ/ESP32 là `NOT_RUN`.

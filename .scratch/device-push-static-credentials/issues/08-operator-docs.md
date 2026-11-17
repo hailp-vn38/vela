@@ -4,7 +4,7 @@
 
 **Blocked by:** 02: Cấu hình `[device_push]` mới và validation; 07: Mosquitto trong Docker dùng file mật khẩu và ACL tĩnh.
 
-Status: ready-for-agent
+Status: resolved
 
 Spec: [device-push-static-credentials](../spec.md)
 
@@ -16,3 +16,5 @@ Spec: [device-push-static-credentials](../spec.md)
 - [ ] Kiểm mọi đường dẫn và tên khoá khớp code sau ticket 02–07.
 
 ## Comments
+
+- 2026-11-17 — Hoàn tất trong integration branch `feat/device-push-static-credentials`; commit 25586e04, 2cff9059, beabadb8. Hướng dẫn HiveMQ/Mosquitto/native đã cập nhật, có link docs HiveMQ chính thức và các bước xoay password Docker. Link check và diff-check đạt.

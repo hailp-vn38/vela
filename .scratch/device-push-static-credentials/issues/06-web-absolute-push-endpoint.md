@@ -4,7 +4,7 @@
 
 **Blocked by:** —
 
-Status: ready-for-agent
+Status: resolved
 
 Spec: [device-push-static-credentials](../spec.md) (mục "Web Assistant")
 
@@ -14,3 +14,5 @@ Spec: [device-push-static-credentials](../spec.md) (mục "Web Assistant")
 - [ ] Chạy `npm test` và `npm run typecheck` trong `apps/admin-web`, chỉ báo kết quả tóm tắt.
 
 ## Comments
+
+- 2026-11-17 — Hoàn tất trong integration branch `feat/device-push-static-credentials`; commit c936cb01. Endpoint `ws://`/`wss://` tuyệt đối giữ nguyên; same-origin giữ hành vi cũ. Targeted 18/18, web suite 776/776 trên 123 file, typecheck và diff-check đạt.

@@ -4,7 +4,7 @@
 
 **Blocked by:** 02: Cấu hình `[device_push]` mới và validation.
 
-Status: ready-for-agent
+Status: resolved
 
 Spec: [device-push-static-credentials](../spec.md) (mục "Module `DevicePush`" và "Bỏ endpoint xác thực của broker")
 
@@ -17,3 +17,5 @@ Spec: [device-push-static-credentials](../spec.md) (mục "Module `DevicePush`" 
 - [ ] Chạy qua `scripts/agent-test.sh`, test mục tiêu trước.
 
 ## Comments
+
+- 2026-11-17 — Hoàn tất trong integration branch `feat/device-push-static-credentials`; commit e09c5896. Static OTA/web credentials và xoá `/mqtt/auth/*` đã triển khai. Device Push đạt 16/16; credential unit, route 404 và Presence ingest mỗi test đạt 1/1; diff-check đạt.

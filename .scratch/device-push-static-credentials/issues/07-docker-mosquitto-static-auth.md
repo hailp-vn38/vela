@@ -4,7 +4,7 @@
 
 **Blocked by:** 04: OTA và API web trả credential từ cấu hình; bỏ `/mqtt/auth/*`.
 
-Status: ready-for-agent
+Status: resolved
 
 Spec: [device-push-static-credentials](../spec.md) (mục "Mosquitto trong Docker")
 
@@ -18,3 +18,5 @@ Spec: [device-push-static-credentials](../spec.md) (mục "Mosquitto trong Docke
 - [ ] Chạy smoke broker và test Python qua `scripts/agent-test.sh`, báo kết quả tóm tắt.
 
 ## Comments
+
+- 2026-11-17 — Hoàn tất trong integration branch `feat/device-push-static-credentials`; commit b31ed0ed. Mosquitto 2.0.22, password_file và ACL tĩnh đã triển khai. Python/Compose đạt 14 test; broker smoke đạt; `bash -n` và diff-check đạt.

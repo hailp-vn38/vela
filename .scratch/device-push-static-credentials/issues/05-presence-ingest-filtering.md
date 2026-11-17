@@ -4,7 +4,7 @@
 
 **Blocked by:** 04: OTA và API web trả credential từ cấu hình; bỏ `/mqtt/auth/*`.
 
-Status: ready-for-agent
+Status: resolved
 
 Spec: [device-push-static-credentials](../spec.md) (mục "Presence Beat khi broker không còn ACL theo Device")
 
@@ -17,3 +17,6 @@ Spec: [device-push-static-credentials](../spec.md) (mục "Presence Beat khi bro
 ## Comments
 
 - The in-memory index contains only enabled physical Devices. A valid Presence Beat triggers a full refresh on the first packet and then no more often than every 30 seconds; a cached Device may remain eligible until the next refresh. A successful refresh removes blocked and non-physical Devices without restarting the server.
+
+
+- 2026-11-17 — Hoàn tất trong integration branch `feat/device-push-static-credentials`; commit b56af4f8, 28af5167. Beat chỉ nhận từ Device vật lý đang enabled; chỉ mục refresh tối đa mỗi 30 giây khi có beat; log bỏ qua được giới hạn tần suất và không ghi Device ID. Targeted Presence ingest đạt 1/1; scoped rustfmt/diff-check đạt.
