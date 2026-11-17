@@ -25,14 +25,17 @@ usage() {
 Usage: ./vela.sh <command>
 
   init                  Create config.toml, secrets.env, credential-keys.json, data/ (never overwrites)
-  run                   Run the server in the foreground (Ctrl-C to stop)
+  run                   Run the server and the web UI in the foreground (Ctrl-C to stop)
+                        Web UI: http://127.0.0.1:\${VELA_WEB_PORT:-8080}; set VELA_WEB_BIND=0.0.0.0 to
+                        reach it from other machines, or VELA_WEB=0 to run the server alone
+                        (these can go in secrets.env)
   service-install [--daemon]
                         Run in the background and start at login (macOS launchd / Linux systemd);
                         --daemon starts at boot as a system service and needs sudo
   service-uninstall     Remove the service; files stay
   start | stop | restart | status | logs
   check                 Check the folder before starting
-  web-config            Print an nginx server block for the web UI on port \${VELA_WEB_PORT:-8080}
+  web-config            Print an nginx server block (an alternative to the built-in web UI, e.g. for TLS)
   import-from <folder>  Copy config, secrets, keys, data/ and models/ from an older extracted version
 
 Folder: $HOME_DIR  (version $(cat VERSION 2>/dev/null || echo unknown))
@@ -121,9 +124,62 @@ load_env() {
   export VELA_CONFIG="$HOME_DIR/config.toml"
 }
 
+lan_ip() {
+  if [[ $OS == darwin ]]; then ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true
+  else hostname -I 2>/dev/null | awk '{print $1}' || true; fi
+}
+
+web_bind() { echo "${VELA_WEB_BIND:-127.0.0.1}"; }
+web_port() { echo "${VELA_WEB_PORT:-8080}"; }
+
+print_addresses() {
+  local sp wp host ws_url
+  sp=$(server_port); wp=$(web_port)
+  host=$(web_bind); [[ $host == 0.0.0.0 ]] && host=127.0.0.1
+  ws_url=$(sed -n 's/^public_ws_url = "\(.*\)"$/\1/p' config.toml | head -1)
+  say "Vela $(cat VERSION 2>/dev/null || echo unknown)"
+  if [[ $WEB_ON == 1 ]]; then
+    say "  Web UI     http://$host:$wp"
+    if [[ $(web_bind) == 0.0.0.0 ]] && [[ -n $(lan_ip) ]]; then say "             http://$(lan_ip):$wp  (LAN)"; fi
+  fi
+  say "  Server     http://127.0.0.1:$sp  (API, health and ready; opens after provider models are ready)"
+  [[ -n $ws_url ]] && say "  Voice WS   $ws_url  (public_ws_url in config.toml, used by devices)"
+  say ""
+}
+
 cmd_run() {
   load_env
-  exec ./bin/vela-server "$@"
+  WEB_ON=0
+  local web_pid="" watcher="" srv=""
+  if [[ ${VELA_WEB:-1} != 0 ]]; then
+    if command -v python3 >/dev/null; then WEB_ON=1; else say "warning  python3 not found; the web UI is off"; fi
+  fi
+  print_addresses
+  cleanup() {
+    [[ -n $watcher ]] && kill "$watcher" 2>/dev/null || true
+    [[ -n $web_pid ]] && kill "$web_pid" 2>/dev/null || true
+  }
+  trap cleanup EXIT
+  if [[ $WEB_ON == 1 ]]; then
+    VELA_WEB_ROOT="$HOME_DIR/web" VELA_WEB_BIND=$(web_bind) VELA_WEB_PORT=$(web_port) VELA_SERVER_PORT=$(server_port) \
+      python3 "$HOME_DIR/share/web-proxy.py" &
+    web_pid=$!
+    sleep 1
+    kill -0 "$web_pid" 2>/dev/null || { say "warning  the web UI did not start (is port $(web_port) in use? set VELA_WEB_PORT)"; web_pid=""; }
+  fi
+  ./bin/vela-server "$@" &
+  srv=$!
+  # The server drains its sessions on SIGTERM; forward both signals to it and wait for it to finish.
+  trap 'kill -TERM "$srv" 2>/dev/null || true' INT TERM
+  (
+    until curl --silent --fail --max-time 2 "http://127.0.0.1:$(server_port)/health" >/dev/null 2>&1; do sleep 2; done
+    say "Server is up: http://127.0.0.1:$(server_port)"
+  ) &
+  watcher=$!
+  local rc=0
+  wait "$srv" || rc=$?
+  while kill -0 "$srv" 2>/dev/null; do wait "$srv" || rc=$?; done
+  exit "$rc"
 }
 
 # ---------- service: launchd (macOS) ----------
@@ -290,6 +346,9 @@ cmd_status() {
   port=$(server_port)
   printf 'health   %s\n' "$(curl --silent --max-time 2 "http://127.0.0.1:$port/health" || echo unreachable)"
   printf 'ready    %s\n' "$(curl --silent --max-time 2 "http://127.0.0.1:$port/ready" || echo unreachable)"
+  local wp
+  wp=$(set -a; . ./secrets.env 2>/dev/null; echo "${VELA_WEB_PORT:-8080}")
+  if curl --silent --max-time 2 -o /dev/null "http://127.0.0.1:$wp/"; then printf 'web      http://127.0.0.1:%s\n' "$wp"; else printf 'web      not reachable on port %s\n' "$wp"; fi
 }
 
 cmd_logs() { tail -n 100 -F logs/server.log logs/server.err.log; }

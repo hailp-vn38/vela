@@ -32,7 +32,7 @@ tar -xzf vela-v0.1.0-macos-arm64.tar.gz && cd vela-v0.1.0-macos-arm64
 
 3. Sửa `config.toml` (khóa provider, `server.public_ws_url`) và `secrets.env`. Model được provider tự tải vào `models/` khi chưa có.
 
-4. Chạy thử ở foreground (Ctrl-C để dừng):
+4. Chạy thử ở foreground, chạy luôn cả web UI và in địa chỉ web và server (Ctrl-C để dừng):
 
 ```bash
 ./vela.sh run
@@ -58,7 +58,27 @@ Backup `config.toml`, `secrets.env`, `credential-keys.json` và `data/`. Mất `
 
 ## Web UI
 
-Server chỉ nghe trên `127.0.0.1:8000`. Web UI và proxy chạy bằng nginx.
+`./vela.sh run` (và service do `service-install` tạo) chạy luôn cả giao diện web, không cần cài gì thêm. Lúc khởi động, lệnh in địa chỉ:
+
+```text
+Vela v0.1.1
+  Web UI     http://127.0.0.1:8080
+  Server     http://127.0.0.1:8000  (API, health and ready; opens after provider models are ready)
+  Voice WS   ws://127.0.0.1:8080/voice/v1/  (public_ws_url in config.toml, used by devices)
+```
+
+- **Web UI** (cổng 8080): phục vụ giao diện và chuyển tiếp `/api`, `/voice`, `/mcp`, `/health`, `/ready` sang server. Thiết bị kết nối voice qua địa chỉ này, nên `server.public_ws_url` trong `config.toml` phải trỏ vào đây.
+- **Server** (cổng 8000): chỉ nghe trên `127.0.0.1`, mở sau khi mọi model đã tải xong. Trong lúc đó web vẫn mở, nhưng API trả `502` kèm giải thích. Khi server sẵn sàng, `run` in thêm dòng `Server is up`.
+
+Chỉnh bằng biến môi trường (đặt trong `secrets.env` để service cũng dùng):
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `VELA_WEB_PORT` | `8080` | Cổng web |
+| `VELA_WEB_BIND` | `127.0.0.1` | Đặt `0.0.0.0` để máy khác trong mạng truy cập (thiết bị voice cần như vậy); khi đó `run` in thêm địa chỉ LAN |
+| `VELA_WEB` | `1` | Đặt `0` để chỉ chạy server |
+
+Web UI dùng Python 3 có sẵn trong gói (`share/web-proxy.py`), chưa hỗ trợ HTTPS. Nếu cần TLS hoặc tải cao, chạy nginx thay thế: đặt `VELA_WEB=0` rồi dùng `./vela.sh web-config`.
 
 macOS:
 
@@ -80,14 +100,14 @@ sudo apt-get install -y nginx
 ./vela.sh web-config | sudo tee /etc/nginx/conf.d/vela.conf >/dev/null && sudo nginx -t && sudo systemctl reload nginx
 ```
 
-Trên Linux, nginx chạy bằng user `www-data` nên phải đọc được thư mục `web/`: đặt gói ở nơi như `/opt/vela` thay vì thư mục home, hoặc cấp quyền `x` cho các thư mục cha. Mặc định web chạy ở cổng 8080; đổi bằng `VELA_WEB_PORT=... ./vela.sh web-config`. Device Push dùng broker ngoài (HiveMQ Cloud) hoặc Mosquitto cài tại máy, xem [device-push-mqtt-setup.md](device-push-mqtt-setup.md).
+Trên Linux, nginx chạy bằng user `www-data` nên phải đọc được thư mục `web/`: đặt gói ở nơi như `/opt/vela` thay vì thư mục home. Device Push dùng broker ngoài (HiveMQ Cloud) hoặc Mosquitto cài tại máy (proxy chuyển `/mqtt-ws` tới `127.0.0.1:9001`, đổi bằng `VELA_MQTT_WS_PORT`), xem [device-push-mqtt-setup.md](device-push-mqtt-setup.md).
 
 ## Vận hành
 
 | Việc | Lệnh |
 |---|---|
 | Sửa `config.toml` hoặc `secrets.env` | sửa file, rồi `./vela.sh restart` |
-| Trạng thái, health, ready | `./vela.sh status` |
+| Trạng thái, health, ready, web | `./vela.sh status` |
 | Log | `./vela.sh logs` (file trong `logs/`) |
 | Kiểm tra thư mục | `./vela.sh check` |
 | Dừng / chạy lại service | `./vela.sh stop` / `./vela.sh start` |
