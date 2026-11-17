@@ -125,7 +125,7 @@ impl RangeQuery {
     }
 }
 
-async fn resolve_provider(
+pub(super) async fn resolve_provider(
     state: &AppState,
     key: &str,
 ) -> Result<(Provider, ProviderRef), ResolveProviderError> {
@@ -152,7 +152,7 @@ async fn resolve_provider(
     Ok((provider, provider_ref))
 }
 
-enum ResolveProviderError {
+pub(super) enum ResolveProviderError {
     NotFound,
     DatabaseUnavailable,
     Database(sqlx::Error),
