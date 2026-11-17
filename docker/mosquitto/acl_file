@@ -1,0 +1,9 @@
+# Broker Service Login: publish Wake Signal and read Device Presence.
+user vela-server
+topic write vela/v1/devices/+/signal
+topic read vela/v1/devices/+/presence
+
+# Push Client Login: receive Wake Signal and publish Device Presence.
+user vela-device
+topic read vela/v1/devices/+/signal
+topic write vela/v1/devices/+/presence

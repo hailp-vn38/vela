@@ -13,8 +13,8 @@ Usage: ./scripts/prod-init.sh [--registry NAMESPACE] [--tag TAG]
   --tag TAG             Image tag for --registry (default: latest)
 
 Creates when missing: docker/config.prod.toml (random tokens), docker/secrets.env,
-docker/credential-keys.json (random AES-256 key), runtime/kokoro-vi, and the
-data/models directories from VOICE_PROD_DATA_DIR / VOICE_PROD_MODELS_DIR.
+docker/mosquitto/password_file, docker/credential-keys.json (random AES-256 key),
+runtime/kokoro-vi, and the data/models directories from VOICE_PROD_DATA_DIR / VOICE_PROD_MODELS_DIR.
 EOF
 }
 
@@ -53,6 +53,56 @@ if [[ -e docker/secrets.env ]]; then
 else
   cp docker/secrets.env.example docker/secrets.env
   created docker/secrets.env
+fi
+
+# Fill in the two broker passwords once; preserve non-empty operator-managed values.
+python3 - docker/secrets.env <<'EOF'
+from pathlib import Path
+import secrets
+import sys
+
+path = Path(sys.argv[1])
+lines = path.read_text().splitlines()
+for name in ("VOICE_DEVICE_PUSH_BROKER_PASSWORD", "VOICE_DEVICE_PUSH_CLIENT_PASSWORD"):
+    active = next((i for i, line in enumerate(lines) if line.startswith(name + "=")), None)
+    if active is not None and lines[active].partition("=")[2]:
+        continue
+    value = secrets.token_urlsafe(32)
+    if active is not None:
+        lines[active] = f"{name}={value}"
+        continue
+    commented = next((i for i, line in enumerate(lines)
+                      if line.lstrip().removeprefix("# ").startswith(name + "=")), None)
+    if commented is not None:
+        lines[commented] = f"{name}={value}"
+    else:
+        lines.append(f"{name}={value}")
+path.write_text("\n".join(lines) + "\n")
+EOF
+
+# Create Mosquitto's hashed password database once. Passwords are piped to mosquitto_passwd so
+# they do not appear in the command line; only password hashes remain in the mounted file.
+password_file=docker/mosquitto/password_file
+if [[ -e $password_file ]]; then
+  kept "$password_file"
+else
+  temp_password_file="$password_file.tmp.$$"
+  trap 'rm -f "$temp_password_file"' EXIT
+  broker_password=$(sed -n 's/^VOICE_DEVICE_PUSH_BROKER_PASSWORD=//p' docker/secrets.env | head -n 1)
+  client_password=$(sed -n 's/^VOICE_DEVICE_PUSH_CLIENT_PASSWORD=//p' docker/secrets.env | head -n 1)
+  mosquitto_image=${VELA_MOSQUITTO_IMAGE:-eclipse-mosquitto:2.0.22}
+  printf '%s\n%s\n' "$broker_password" "$broker_password" \
+    | docker run --rm -i --user 0:0 --entrypoint mosquitto_passwd \
+        -v "$PWD/docker/mosquitto:/mosquitto/config" "$mosquitto_image" \
+        -c "/mosquitto/config/$(basename "$temp_password_file")" vela-server
+  printf '%s\n%s\n' "$client_password" "$client_password" \
+    | docker run --rm -i --user 0:0 --entrypoint mosquitto_passwd \
+        -v "$PWD/docker/mosquitto:/mosquitto/config" "$mosquitto_image" \
+        "/mosquitto/config/$(basename "$temp_password_file")" vela-device
+  chmod 644 "$temp_password_file"
+  mv "$temp_password_file" "$password_file"
+  trap - EXIT
+  created "$password_file (hashed broker credentials)"
 fi
 
 keys=docker/credential-keys.json

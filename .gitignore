@@ -5,6 +5,9 @@
 /.env
 /docker/config.prod.toml
 /docker/secrets.env
+/docker/mosquitto/password_file
+/docker/mosquitto/password_file.tmp.*
+/docker/mosquitto/.smoke.*/
 /docker/credential-keys.json
 /docker/wiki-deploy-key
 /docker/github-known-hosts

@@ -32,7 +32,7 @@ services:
 
   mosquitto:
     profiles: [push]
-    image: ${VELA_MOSQUITTO_IMAGE:-iegomez/mosquitto-go-auth:3.0.0-mosquitto_2.0.18}
+    image: ${VELA_MOSQUITTO_IMAGE:-eclipse-mosquitto:2.0.22}
     command: [mosquitto, -c, /mosquitto/config/mosquitto.conf]
     volumes:
       - type: bind
@@ -40,9 +40,17 @@ services:
         target: /mosquitto/config/mosquitto.conf
         read_only: true
       - type: bind
-        source: ./docker/mosquitto/auth.d
-        target: /mosquitto/config/auth.d
+        source: ./docker/mosquitto/password_file
+        target: /mosquitto/config/password_file
         read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./docker/mosquitto/acl_file
+        target: /mosquitto/config/acl_file
+        read_only: true
+        bind:
+          create_host_path: false
     depends_on:
       server:
         condition: service_healthy

@@ -1,91 +1,128 @@
 #!/usr/bin/env bash
-# Smoke test of the Mosquitto broker config against a real broker (Docker required).
-# Not part of the default test suite: ./scripts/docker/mqtt-broker-smoke.sh
-#
-# Starts the broker with docker/mosquitto/mosquitto.test.conf and a stub of the server's
-# /mqtt/auth/* endpoints (scripts/docker/mqtt_auth_stub.py), then checks:
-#   - anonymous and wrong-password clients are refused
-#   - a Device subscribes to its own topic and is refused another Device's topic
-#   - a Device cannot publish
-#   - the service account publishes a retained Wake Signal and a reconnecting Device receives it
+# Smoke test the static-password and ACL Mosquitto configuration against a real broker.
+# Not part of the default test suite: scripts/agent-test.sh run -- scripts/docker/mqtt-broker-smoke.sh
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-broker_image=${VELA_MOSQUITTO_IMAGE:-iegomez/mosquitto-go-auth:3.0.0-mosquitto_2.0.18}
-stub_image=${SMOKE_STUB_IMAGE:-python:3.12-alpine}
+broker_image=${VELA_MOSQUITTO_IMAGE:-eclipse-mosquitto:2.0.22}
 suffix=$$
 network=vela-mqtt-smoke-$suffix
 broker=vela-mqtt-smoke-broker-$suffix
-stub=vela-mqtt-smoke-stub-$suffix
-secret=smoke-secret-$suffix
+smoke_dir=$(mktemp -d "$PWD/docker/mosquitto/.smoke.XXXXXX")
+service_password="smoke-service-$suffix"
+client_password="smoke-client-$suffix"
+client_topic=vela/v1/devices/0123456789abcdef0123456789abcdef/signal
+other_topic=vela/v1/devices/abcdef0123456789abcdef0123456789/signal
+forbidden_signal_topic=vela/v1/devices/fedcba9876543210fedcba9876543210/signal
+presence_topic=vela/v1/devices/0123456789abcdef0123456789abcdef/presence
+other_presence_topic=vela/v1/devices/abcdef0123456789abcdef0123456789/presence
+payload='{"v":1,"type":"wake","id":"smoke","at":4102358400000,"expires_at":4102444800000}'
 failures=0
 
-cleanup() { docker rm -f "$broker" "$stub" >/dev/null 2>&1 || true; docker network rm "$network" >/dev/null 2>&1 || true; }
+cleanup() {
+  docker rm -f "$broker" >/dev/null 2>&1 || true
+  docker network rm "$network" >/dev/null 2>&1 || true
+  rm -rf "$smoke_dir"
+}
 trap cleanup EXIT
 
-mac() { python3 -c 'import hashlib,hmac,sys; print(hmac.new(sys.argv[1].encode(), sys.argv[2].encode(), hashlib.sha256).hexdigest())' "$secret" "$1"; }
-topic() { python3 -c 'import hashlib,sys; print("vela/v1/devices/%s/signal" % hashlib.sha256(sys.argv[1].encode()).hexdigest()[:32])' "$1"; }
 check() { # check <description> <expected 0|1 = condition result>
   if [[ $2 == 0 ]]; then echo "PASS  $1"; else echo "FAIL  $1"; failures=$((failures + 1)); fi
 }
 client() { docker exec "$broker" "$@"; }
 
-service_password=$(python3 -c 'import hashlib,hmac,sys; k=hmac.new(sys.argv[1].encode(), b"vela-device-push/service-key", hashlib.sha256).digest(); print(hmac.new(k, b"v1:vela-server", hashlib.sha256).hexdigest())' "$secret")
-password_a=$(mac v1:device-a)
-topic_a=$(topic device-a)
-topic_b=$(topic device-b)
-payload='{"v":1,"type":"wake","id":"smoke","at":4102358400000,"expires_at":4102444800000}'
+cp docker/mosquitto/acl_file "$smoke_dir/acl_file"
+cp docker/mosquitto/mosquitto.test.conf "$smoke_dir/mosquitto.conf"
+
+# Use the bundled mosquitto_passwd utility; only the generated password hashes are stored.
+printf '%s\n%s\n' "$service_password" "$service_password" \
+  | docker run --rm -i --user 0:0 --entrypoint mosquitto_passwd \
+      -v "$smoke_dir:/mosquitto/config" "$broker_image" \
+      -c /mosquitto/config/password_file vela-server
+printf '%s\n%s\n' "$client_password" "$client_password" \
+  | docker run --rm -i --user 0:0 --entrypoint mosquitto_passwd \
+      -v "$smoke_dir:/mosquitto/config" "$broker_image" \
+      /mosquitto/config/password_file vela-device
+chmod 644 "$smoke_dir/password_file"
 
 docker network create "$network" >/dev/null
-docker run -d --name "$stub" --network "$network" --network-alias server -e SMOKE_SECRET="$secret" \
-  -v "$PWD/scripts/docker/mqtt_auth_stub.py:/stub.py:ro" "$stub_image" python /stub.py >/dev/null
 docker run -d --name "$broker" --network "$network" \
-  -v "$PWD/docker/mosquitto/mosquitto.test.conf:/mosquitto/config/mosquitto.conf:ro" \
-  -v "$PWD/docker/mosquitto/auth.d:/mosquitto/config/auth.d:ro" \
+  -v "$smoke_dir:/mosquitto/config:ro" \
   "$broker_image" mosquitto -c /mosquitto/config/mosquitto.conf >/dev/null
 
 ready=1
 for _ in $(seq 1 30); do
-  if client mosquitto_pub -u vela-server -P "$service_password" -t "$topic_b" -m ready -q 1 >/dev/null 2>&1; then ready=0; break; fi
+  if client mosquitto_pub -u vela-server -P "$service_password" -t "$client_topic" -m ready -q 1 >/dev/null 2>&1; then
+    ready=0
+    break
+  fi
   sleep 1
 done
-check "broker accepts the service account" "$ready"
+check "broker accepts the configured service login" "$ready"
 [[ $ready == 0 ]] || { docker logs "$broker" 2>&1 | tail -20; exit 1; }
 
-# Authentication
-client mosquitto_pub -t "$topic_a" -m x -q 1 >/dev/null 2>&1 && rc=1 || rc=0
+# Anonymous clients and invalid passwords must be refused.
+client mosquitto_pub -t "$client_topic" -m x -q 1 >/dev/null 2>&1 && rc=1 || rc=0
 check "anonymous client is refused" "$rc"
-client mosquitto_sub -u device-a -P wrong -t "$topic_a" -W 3 -C 1 >/dev/null 2>&1 && rc=1 || rc=0
+client mosquitto_sub -u vela-device -P wrong -t "$client_topic" -W 3 -C 1 >/dev/null 2>&1 && rc=1 || rc=0
 check "wrong password is refused" "$rc"
 
-# Retained Wake Signal reaches a Device, including after it reconnects
-client mosquitto_pub -u vela-server -P "$service_password" -t "$topic_a" -m "$payload" -q 1 -r >/dev/null 2>&1 && rc=0 || rc=1
-check "service account publishes a retained signal" "$rc"
+# Broker Service Login can publish Wake Signals, while Push Client Login receives them.
+client mosquitto_pub -u vela-server -P "$service_password" -t "$client_topic" -m "$payload" -q 1 -r >/dev/null 2>&1 && rc=0 || rc=1
+check "service login publishes a retained Wake Signal" "$rc"
 for attempt in first reconnect; do
-  received=$(client mosquitto_sub -u device-a -P "$password_a" -i vela-device-a -t "$topic_a" -q 1 -W 5 -C 1 2>/dev/null || true)
+  received=$(client mosquitto_sub -u vela-device -P "$client_password" -i vela-device-test \
+    -t "$client_topic" -q 1 -W 5 -C 1 2>/dev/null || true)
   [[ $received == "$payload" ]] && rc=0 || rc=1
-  check "Device receives the retained signal ($attempt connection)" "$rc"
+  check "client login receives the retained signal ($attempt connection)" "$rc"
 done
 
-# Topic isolation: another Device's topic carries a retained message the Device must not see
-client mosquitto_pub -u vela-server -P "$service_password" -t "$topic_b" -m "$payload" -q 1 -r >/dev/null 2>&1 || true
-received=$(client mosquitto_sub -u device-a -P "$password_a" -t "$topic_b" -W 3 -C 1 2>/dev/null || true)
-[[ -z $received ]] && rc=0 || rc=1
-check "Device cannot read another Device's topic" "$rc"
-
-# A Device cannot publish: listen on its own topic and look for a forged message
-client sh -c "mosquitto_sub -u device-a -P '$password_a' -t '$topic_a' -W 4 > /tmp/forged.txt 2>/dev/null" &
-listener=$!
+# Mosquitto may acknowledge a denied QoS 1 publish, so check that a subscriber never receives it.
+client mosquitto_sub -u vela-device -P "$client_password" -t "$forbidden_signal_topic" -q 1 -W 4 -C 1 \
+  >"$smoke_dir/forged-signal.txt" 2>/dev/null &
+signal_listener=$!
 sleep 1
-client mosquitto_pub -u device-a -P "$password_a" -t "$topic_a" -m forged -q 1 >/dev/null 2>&1 || true
-wait "$listener" || true
-if client grep -q forged /tmp/forged.txt; then rc=1; else rc=0; fi
-check "Device cannot publish" "$rc"
+client mosquitto_pub -u vela-device -P "$client_password" -t "$forbidden_signal_topic" -m forged -q 1 >/dev/null 2>&1 || true
+wait "$signal_listener" || true
+grep -q forged "$smoke_dir/forged-signal.txt" && rc=1 || rc=0
+check "client login cannot publish Wake Signals" "$rc"
 
-# Service account cannot subscribe
-received=$(client mosquitto_sub -u vela-server -P "$service_password" -t "$topic_a" -W 3 -C 1 2>/dev/null || true)
-[[ -z $received ]] && rc=0 || rc=1
-check "service account cannot subscribe" "$rc"
+client mosquitto_pub -u vela-server -P "$service_password" -t "$other_topic" -m "$payload" -q 1 -r >/dev/null 2>&1 || true
+received=$(client mosquitto_sub -u vela-device -P "$client_password" -t "$other_topic" -q 1 -W 5 -C 1 2>/dev/null || true)
+[[ $received == "$payload" ]] && rc=0 || rc=1
+check "client login can read another Device's Wake Signal under the wildcard ACL" "$rc"
+
+# ACLs are role-based wildcards: clients can read signals and write any Presence Beat topic;
+# the service can read beats but cannot read signals or write beats.
+client mosquitto_sub -u vela-server -P "$service_password" -t "$presence_topic" -q 0 -W 5 -C 1 \
+  >"$smoke_dir/presence.txt" 2>/dev/null &
+presence_listener=$!
+sleep 1
+client mosquitto_pub -u vela-device -P "$client_password" -t "$presence_topic" -m beat -q 0 >/dev/null 2>&1 || true
+wait "$presence_listener" || true
+grep -qx beat "$smoke_dir/presence.txt" && rc=0 || rc=1
+check "client login publishes a Presence Beat" "$rc"
+client mosquitto_sub -u vela-server -P "$service_password" -t "$other_presence_topic" -q 0 -W 5 -C 1 \
+  >"$smoke_dir/other-presence.txt" 2>/dev/null &
+other_presence_listener=$!
+sleep 1
+client mosquitto_pub -u vela-device -P "$client_password" -t "$other_presence_topic" -m other-beat -q 0 >/dev/null 2>&1 || true
+wait "$other_presence_listener" || true
+grep -qx other-beat "$smoke_dir/other-presence.txt" && rc=0 || rc=1
+check "client login can publish another Device's Presence topic under the wildcard ACL" "$rc"
+
+client mosquitto_sub -u vela-device -P "$client_password" -t "$presence_topic" -W 3 -C 1 >/dev/null 2>&1 && rc=1 || rc=0
+check "client login cannot read Presence Beat topics" "$rc"
+client mosquitto_sub -u vela-server -P "$service_password" -t "$client_topic" -W 3 -C 1 >/dev/null 2>&1 && rc=1 || rc=0
+check "service login cannot subscribe to Wake Signal topics" "$rc"
+client mosquitto_sub -u vela-server -P "$service_password" -t "$other_presence_topic" -q 0 -W 4 -C 1 \
+  >"$smoke_dir/forged-presence.txt" 2>/dev/null &
+service_presence_listener=$!
+sleep 1
+client mosquitto_pub -u vela-server -P "$service_password" -t "$other_presence_topic" -m forged -q 0 >/dev/null 2>&1 || true
+wait "$service_presence_listener" || true
+grep -q forged "$smoke_dir/forged-presence.txt" && rc=1 || rc=0
+check "service login cannot publish Presence Beats" "$rc"
 
 if (( failures )); then echo "$failures check(s) failed"; docker logs "$broker" 2>&1 | tail -20; exit 1; fi
 echo "mqtt broker smoke: all checks passed"
