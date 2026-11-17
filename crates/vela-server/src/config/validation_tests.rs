@@ -25,33 +25,35 @@ url = "sqlite://data/vela.db"
 #[test]
 fn device_push_is_off_by_default_and_rejects_enabling_without_required_fields() {
     assert!(validate_device_push(&config("")).is_ok());
-    let missing = |fields: &str| {
-        validate_device_push(&config(&format!("[device_push]\nenabled = true\n{fields}")))
-    };
-    assert!(missing("").is_err());
-    assert!(missing("endpoint = \"h:8883\"\nbroker_url = \"mqtt://b:1883\"").is_err());
-    assert!(missing("endpoint = \"h:8883\"\nsecret = \"s\"").is_err());
-    assert!(missing("broker_url = \"mqtt://b:1883\"\nsecret = \"s\"").is_err());
-    let long = "s".repeat(32);
-    assert!(
-        missing(&format!(
-            "endpoint = \"h:8883\"\nbroker_url = \"mqtt://b:1883\"\nsecret = \"{long}\""
-        ))
-        .is_ok()
-    );
-    assert!(
-        missing("endpoint = \"h:8883\"\nbroker_url = \"mqtt://b:1883\"\nsecret = \"short\"")
-            .is_err()
-    );
+    let complete = "[device_push]\nenabled = true\nendpoint = \"device.example:8883\"\nbroker_url = \"mqtts://broker.example:8883\"\nbroker_username = \"vela-server\"\nbroker_password = \"service-pass\"\nclient_username = \"vela-device\"\nclient_password = \"client-pass\"\n";
+    assert!(validate_device_push(&config(complete)).is_ok());
+
+    for key in [
+        "endpoint",
+        "broker_url",
+        "broker_username",
+        "broker_password",
+        "client_username",
+        "client_password",
+    ] {
+        let source = complete
+            .lines()
+            .filter(|line| !line.starts_with(&format!("{key} =")))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            validate_device_push(&config(&source)).is_err(),
+            "{key} must be required"
+        );
+    }
 }
 
 #[test]
 fn device_push_presence_interval_defaults_to_sixty_and_allows_zero_or_at_least_fifteen() {
     assert_eq!(config("").device_push.presence_interval_seconds, 60);
-    let secret = "s".repeat(32);
     let with_interval = |interval: u32| {
         config(&format!(
-            "[device_push]\nenabled = true\nendpoint = \"h:8883\"\nbroker_url = \"mqtt://b:1883\"\nsecret = \"{secret}\"\npresence_interval_seconds = {interval}"
+            "[device_push]\nenabled = true\nendpoint = \"device.example:8883\"\nbroker_url = \"mqtt://broker.example:1883\"\nbroker_username = \"vela-server\"\nbroker_password = \"service-pass\"\nclient_username = \"vela-device\"\nclient_password = \"client-pass\"\npresence_interval_seconds = {interval}"
         ))
     };
     assert!(validate_device_push(&with_interval(0)).is_ok());
@@ -63,19 +65,107 @@ fn device_push_presence_interval_defaults_to_sixty_and_allows_zero_or_at_least_f
 }
 
 #[test]
+fn device_push_broker_url_accepts_supported_schemes_and_requires_a_port() {
+    for (input, host, port, tls) in [
+        ("mqtt://broker.example:1883", "broker.example", 1883, false),
+        ("mqtts://broker.example:8883", "broker.example", 8883, true),
+        ("broker.example:1883", "broker.example", 1883, false),
+    ] {
+        let parsed = crate::config::parse_device_push_broker_url(input).unwrap();
+        assert_eq!(parsed.host, host);
+        assert_eq!(parsed.port, port);
+        assert_eq!(parsed.tls, tls);
+    }
+
+    for input in [
+        "http://broker.example:1883",
+        "broker.example",
+        "mqtt://broker.example",
+    ] {
+        assert!(
+            crate::config::parse_device_push_broker_url(input).is_err(),
+            "{input}"
+        );
+    }
+}
+
+#[test]
+fn device_push_password_environment_values_override_toml_only_when_nonempty() {
+    let mut parsed = config(
+        "[device_push]\nbroker_password = \"toml-broker\"\nclient_password = \"toml-client\"",
+    );
+    apply_device_push_password_overrides(
+        &mut parsed.device_push,
+        Some("env-broker".to_owned()),
+        Some("   ".to_owned()),
+    );
+    assert_eq!(parsed.device_push.broker_password.expose(), "env-broker");
+    assert_eq!(parsed.device_push.client_password.expose(), "toml-client");
+}
+
+#[test]
+fn device_push_rejects_the_removed_hmac_secret_key() {
+    let result: Result<crate::config::DevicePushConfig, _> =
+        toml::from_str("secret = \"legacy-secret\"");
+    assert!(result.is_err());
+}
+
+#[test]
+fn device_push_rejects_duplicate_logins_and_invalid_web_endpoints() {
+    let valid = "[device_push]\nenabled = true\nendpoint = \"device.example:8883\"\nbroker_url = \"mqtt://broker.example:1883\"\nbroker_username = \"vela-server\"\nbroker_password = \"service-pass\"\nclient_username = \"vela-device\"\nclient_password = \"client-pass\"\n";
+    assert!(
+        validate_device_push(&config(&format!("{valid}web_endpoint = \"/mqtt-ws\"\n"))).is_ok()
+    );
+    assert!(
+        validate_device_push(&config(&valid.replace(
+            "client_username = \"vela-device\"",
+            "client_username = \"vela-server\"",
+        )))
+        .is_err()
+    );
+    for endpoint in [
+        "/mqtt-ws",
+        "ws://broker.example:9001/mqtt",
+        "wss://broker.example:8884/mqtt",
+    ] {
+        assert!(
+            validate_device_push(&config(&format!("{valid}web_endpoint = \"{endpoint}\"\n")))
+                .is_ok()
+        );
+    }
+    for endpoint in [
+        "mqtt://broker.example:1883",
+        "https://broker.example/mqtt",
+        "relative",
+    ] {
+        assert!(
+            validate_device_push(&config(&format!("{valid}web_endpoint = \"{endpoint}\"\n")))
+                .is_err()
+        );
+    }
+}
+
+#[test]
 fn provider_health_schedule_defaults_and_rejects_invalid_or_inconsistent_durations() {
     let defaults = config("");
     assert!(validate_provider_health(&defaults.provider_health).is_ok());
-    assert_eq!(defaults.provider_health.used_interval().unwrap().as_secs(), 300);
-    assert_eq!(defaults.provider_health.stale_after().unwrap().as_secs(), 900);
-    assert_eq!(defaults.provider_health.usage_window().unwrap().as_secs(), 86_400);
+    assert_eq!(
+        defaults.provider_health.used_interval().unwrap().as_secs(),
+        300
+    );
+    assert_eq!(
+        defaults.provider_health.stale_after().unwrap().as_secs(),
+        900
+    );
+    assert_eq!(
+        defaults.provider_health.usage_window().unwrap().as_secs(),
+        86_400
+    );
 
     let invalid = config("[provider_health]\nused_interval = \"soon\"");
     assert!(validate_provider_health(&invalid.provider_health).is_err());
 
-    let inconsistent = config(
-        "[provider_health]\nused_interval = \"10m\"\nstale_after = \"5m\"",
-    );
+    let inconsistent = config("[provider_health]\nused_interval = \"10m\"\nstale_after = \"5m\"");
     assert!(validate_provider_health(&inconsistent.provider_health).is_err());
 }
 

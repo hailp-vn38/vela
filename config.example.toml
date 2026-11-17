@@ -70,15 +70,18 @@ max_output_tokens = 16000
 request_timeout_ms = 120000
 max_concurrent_root_runs = 4
 
-# Device Push Channel (ADR 0145): registered Devices receive MQTT broker credentials in the OTA
-# `push` block. Off by default. Enabling requires endpoint, broker_url and secret.
-# Override the secret with VOICE_DEVICE_PUSH_SECRET; changing it invalidates every Device password.
+# Device Push Channel (ADR 0151): registered Devices receive broker credentials in OTA.
+# Off by default. When enabled, set all six connection fields below. Store passwords in env.
 [device_push]
 enabled = false
 # endpoint = "push.example.com:8883"    # public host:port handed to Devices (TLS on 8883);
 #                                       # in a trusted LAN use "<lan-ip>:1883" for plain MQTT
-# broker_url = "mqtt://mosquitto:1883"  # broker address as seen by the server
-# secret = ""
+# broker_url = "mqtts://broker.example.com:8883" # or mqtt://host:port; scheme may be omitted for mqtt
+# broker_username = "vela-server"       # service login used by this server
+# broker_password = ""                  # VOICE_DEVICE_PUSH_BROKER_PASSWORD
+# client_username = "vela-device"       # shared login sent to Device and Web Assistant
+# client_password = ""                  # VOICE_DEVICE_PUSH_CLIENT_PASSWORD
+# web_endpoint = "/mqtt-ws"              # same-origin proxy path or an absolute ws:// / wss:// URL
 keepalive_seconds = 60
 presence_interval_seconds = 60 # 0 disables Presence Beat; otherwise minimum 15 seconds
 

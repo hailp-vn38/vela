@@ -1115,18 +1115,76 @@ pub struct DevicePushConfig {
     /// Public `host:port` handed to Devices in the OTA `push` block.
     #[serde(default)]
     pub endpoint: String,
-    /// Broker address the server itself connects to (internal network).
+    /// Broker address the server itself connects to (`mqtt://` or `mqtts://`).
     #[serde(default)]
     pub broker_url: String,
-    /// Derives every Device password; override with VOICE_DEVICE_PUSH_SECRET.
     #[serde(default)]
-    pub secret: SecretString,
+    pub broker_username: String,
+    #[serde(default)]
+    pub broker_password: SecretString,
+    #[serde(default)]
+    pub client_username: String,
+    #[serde(default)]
+    pub client_password: SecretString,
+    /// Browser endpoint: same-origin path by default, or an absolute ws/wss URL.
+    #[serde(default = "default_device_push_web_endpoint")]
+    pub web_endpoint: String,
     #[serde(default = "default_device_push_keepalive_seconds")]
     pub keepalive_seconds: u32,
     /// How often a Device reports that it still holds the Device Push Channel; zero disables
     /// Presence Beat while keeping Wake Signal enabled.
     #[serde(default = "default_device_push_presence_interval_seconds")]
     pub presence_interval_seconds: u32,
+}
+
+/// Parsed server-to-broker address shared by configuration validation and the MQTT client.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DevicePushBrokerUrl {
+    pub host: String,
+    pub port: u16,
+    pub tls: bool,
+}
+
+/// Parses `mqtt://host:port`, `mqtts://host:port`, or legacy-shaped `host:port` (plain MQTT).
+pub fn parse_device_push_broker_url(value: &str) -> Result<DevicePushBrokerUrl, &'static str> {
+    let value = value.trim();
+    let absolute = if value.contains("://") {
+        value.to_owned()
+    } else {
+        format!("mqtt://{value}")
+    };
+    let url =
+        Url::parse(&absolute).map_err(|_| "must be a valid mqtt:// or mqtts:// URL with a port")?;
+    let tls = match url.scheme() {
+        "mqtt" => false,
+        "mqtts" => true,
+        _ => return Err("scheme must be mqtt or mqtts"),
+    };
+    let host = url
+        .host_str()
+        .filter(|host| !host.is_empty())
+        .ok_or("must include a host")?;
+    let port = url
+        .port()
+        .filter(|port| *port != 0)
+        .ok_or("must include a valid port")?;
+    if !url.username().is_empty()
+        || url.password().is_some()
+        || url.path() != "/"
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return Err("must contain only a host and port, without credentials or a path");
+    }
+    Ok(DevicePushBrokerUrl {
+        host: host.to_owned(),
+        port,
+        tls,
+    })
+}
+
+fn default_device_push_web_endpoint() -> String {
+    "/mqtt-ws".to_owned()
 }
 
 fn default_device_push_keepalive_seconds() -> u32 {
@@ -1143,7 +1201,11 @@ impl Default for DevicePushConfig {
             enabled: false,
             endpoint: String::new(),
             broker_url: String::new(),
-            secret: SecretString::default(),
+            broker_username: String::new(),
+            broker_password: SecretString::default(),
+            client_username: String::new(),
+            client_password: SecretString::default(),
+            web_endpoint: default_device_push_web_endpoint(),
             keepalive_seconds: default_device_push_keepalive_seconds(),
             presence_interval_seconds: default_device_push_presence_interval_seconds(),
         }

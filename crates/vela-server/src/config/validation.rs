@@ -107,10 +107,18 @@ impl AppConfig {
         {
             self.api.jwt_secret = crate::config::SecretString::new(secret);
         }
-        if let Ok(secret) = std::env::var("VOICE_DEVICE_PUSH_SECRET")
-            && !secret.is_empty()
-        {
-            self.device_push.secret = crate::config::SecretString::new(secret);
+        apply_device_push_password_overrides(
+            &mut self.device_push,
+            nonempty_environment_value("VOICE_DEVICE_PUSH_BROKER_PASSWORD"),
+            nonempty_environment_value("VOICE_DEVICE_PUSH_CLIENT_PASSWORD"),
+        );
+        if std::env::var_os("VOICE_DEVICE_PUSH_SECRET").is_some() {
+            tracing::warn!(
+                deprecated_env = "VOICE_DEVICE_PUSH_SECRET",
+                replacement_env =
+                    "VOICE_DEVICE_PUSH_BROKER_PASSWORD, VOICE_DEVICE_PUSH_CLIENT_PASSWORD",
+                "VOICE_DEVICE_PUSH_SECRET is no longer used; configure broker and client passwords separately"
+            );
         }
         if let Ok(db_url) = std::env::var("VOICE_DATABASE_URL")
             && !db_url.trim().is_empty()
@@ -244,6 +252,25 @@ fn apply_provider_env_secret(id: &str, adapter: &str, target: &mut crate::config
     }
 }
 
+fn nonempty_environment_value(name: &str) -> Option<String> {
+    std::env::var(name)
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+}
+
+fn apply_device_push_password_overrides(
+    config: &mut crate::config::DevicePushConfig,
+    broker_password: Option<String>,
+    client_password: Option<String>,
+) {
+    if let Some(password) = broker_password.filter(|value| !value.trim().is_empty()) {
+        config.broker_password = crate::config::SecretString::new(password);
+    }
+    if let Some(password) = client_password.filter(|value| !value.trim().is_empty()) {
+        config.client_password = crate::config::SecretString::new(password);
+    }
+}
+
 /// The static Admin bearer setting was removed; a config that still carries it must be fixed by
 /// hand, and its value is never carried over to the signing secret.
 fn reject_removed_admin_key(text: &str) -> Result<(), ConfigError> {
@@ -359,16 +386,37 @@ fn validate_device_push(config: &AppConfig) -> Result<(), ConfigError> {
     }
     if push.endpoint.trim().is_empty()
         || push.broker_url.trim().is_empty()
-        || push.secret.expose().is_empty()
+        || push.broker_username.trim().is_empty()
+        || push.broker_password.expose().trim().is_empty()
+        || push.client_username.trim().is_empty()
+        || push.client_password.expose().trim().is_empty()
     {
         return Err(ConfigError::Validation(
-            "device_push.enabled requires endpoint, broker_url and secret".into(),
+            "device_push.enabled requires endpoint, broker_url, broker_username, broker_password, client_username and client_password".into(),
         ));
     }
-    if push.secret.expose().chars().count() < 32 {
+    crate::config::parse_device_push_broker_url(&push.broker_url).map_err(|reason| {
+        ConfigError::Validation(format!("invalid device_push.broker_url: {reason}"))
+    })?;
+    if push.client_username == push.broker_username {
         return Err(ConfigError::Validation(
-            "device_push.secret must be at least 32 characters".into(),
+            "device_push.client_username must differ from broker_username".into(),
         ));
+    }
+    let web_endpoint = push.web_endpoint.trim();
+    if !(web_endpoint.starts_with('/') && !web_endpoint.starts_with("//")) {
+        let parsed = url::Url::parse(web_endpoint).ok();
+        if !parsed.as_ref().is_some_and(|url| {
+            matches!(url.scheme(), "ws" | "wss")
+                && url.host_str().is_some_and(|host| !host.is_empty())
+                && url.username().is_empty()
+                && url.password().is_none()
+                && url.fragment().is_none()
+        }) {
+            return Err(ConfigError::Validation(
+                "device_push.web_endpoint must be a same-origin path or absolute ws:// or wss:// URL".into(),
+            ));
+        }
     }
     if !(10..=3_600).contains(&push.keepalive_seconds) {
         return Err(ConfigError::Validation(
