@@ -10,7 +10,7 @@ use std::{
     },
     time::{Duration, SystemTime},
 };
-use tokio::sync::{Mutex as AsyncMutex, watch};
+use tokio::sync::watch;
 
 mod production;
 mod scheduler;
@@ -163,7 +163,7 @@ struct HealthInner {
     updates: watch::Sender<Arc<HealthSnapshot>>,
     viewers: AtomicUsize,
     viewer_updates: watch::Sender<u64>,
-    in_flight: AsyncMutex<HashMap<String, watch::Receiver<Option<HealthEntry>>>>,
+    in_flight: Mutex<HashMap<String, watch::Receiver<Option<HealthEntry>>>>,
 }
 
 #[derive(Clone)]
@@ -200,7 +200,7 @@ impl ProviderHealth {
             updates,
             viewers: AtomicUsize::new(0),
             viewer_updates,
-            in_flight: AsyncMutex::new(HashMap::new()),
+            in_flight: Mutex::new(HashMap::new()),
         }))
     }
 
@@ -249,7 +249,7 @@ impl ProviderHealth {
         }
 
         let (receiver, leader) = {
-            let mut in_flight = self.0.in_flight.lock().await;
+            let mut in_flight = self.0.in_flight.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             if let Some(receiver) = in_flight.get(&key) {
                 (receiver.clone(), false)
             } else {
@@ -259,6 +259,11 @@ impl ProviderHealth {
                 let provider = provider.clone();
                 let task_key = key.clone();
                 tokio::spawn(async move {
+                    // Removes the single-flight slot even if the probe task panics or is aborted.
+                    let _slot = InFlightSlot {
+                        health: health.clone(),
+                        key: task_key,
+                    };
                     let outcome =
                         match tokio::time::timeout(timeout, health.0.prober.probe(&provider)).await
                         {
@@ -271,7 +276,6 @@ impl ProviderHealth {
                         };
                     let entry = health.apply_probe(&provider, outcome, source);
                     let _ = sender.send(Some(entry));
-                    health.0.in_flight.lock().await.remove(&task_key);
                 });
                 (receiver, true)
             }
@@ -372,6 +376,13 @@ impl ProviderHealth {
                     .get(&key)
                     .cloned()
                     .unwrap_or_else(|| self.unknown_entry(provider));
+                if entry.source == HealthSource::Traffic
+                    && entry.checked_at.is_some()
+                    && entry.reason != HealthReason::Disabled
+                {
+                    // A provider without a probe is only ever updated by real traffic.
+                    return entry;
+                }
                 entry.status = HealthStatus::Unknown;
                 entry.reason = HealthReason::ProbeUnsupported;
                 entry.checked_at = Some(now);
@@ -411,6 +422,9 @@ impl ProviderHealth {
             .get(&key)
             .cloned()
             .unwrap_or_else(|| self.unknown_entry(provider));
+        if entry.reason == HealthReason::Disabled {
+            return entry;
+        }
         entry.provider = provider.clone();
         entry.checked_at = Some(now);
         entry.source = source;
@@ -430,7 +444,7 @@ impl ProviderHealth {
             HealthSignalKind::RateLimited => {
                 entry.status = HealthStatus::Degraded;
                 entry.reason = HealthReason::RateLimited;
-                entry.consecutive_failures = entry.consecutive_failures.saturating_add(1);
+                // Throttling is not an outage: it never advances the Down escalation chain.
             }
             HealthSignalKind::Unreachable
             | HealthSignalKind::Timeout
@@ -487,16 +501,33 @@ impl ProviderHealth {
     }
 }
 
+struct InFlightSlot {
+    health: ProviderHealth,
+    key: String,
+}
+
+impl Drop for InFlightSlot {
+    fn drop(&mut self) {
+        self.health
+            .0
+            .in_flight
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(&self.key);
+    }
+}
+
 fn sanitize_detail(detail: Option<String>) -> Option<String> {
     let mut text = detail?.split_whitespace().collect::<Vec<_>>().join(" ");
-    let lower = text.to_ascii_lowercase();
-    if let Some(index) = lower.find("bearer ") {
-        let start = index + "bearer ".len();
+    let mut search_from = 0;
+    while let Some(relative) = text[search_from..].to_ascii_lowercase().find("bearer ") {
+        let start = search_from + relative + "bearer ".len();
         let end = text[start..]
             .find(char::is_whitespace)
             .map(|n| start + n)
             .unwrap_or(text.len());
         text.replace_range(start..end, "[redacted]");
+        search_from = start + "[redacted]".len();
     }
     for scheme in ["http://", "https://"] {
         while let Some(index) = text.to_ascii_lowercase().find(scheme) {

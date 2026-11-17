@@ -271,3 +271,64 @@ fn serialized_health_redacts_secrets_and_bounds_detail() {
             <= 200
     );
 }
+
+#[tokio::test]
+async fn unsupported_probe_keeps_traffic_derived_status() {
+    let service = health(Arc::new(FakeProber::new(ProbeOutcome::Unsupported {
+        detail: None,
+    })));
+    let provider = provider("primary");
+    service.observe(&provider, HealthSignal::success(Some(5)));
+    let entry = service.probe(&provider, Duration::from_secs(1)).await;
+    assert_eq!(entry.status, HealthStatus::Up);
+    assert_eq!(entry.source, HealthSource::Traffic);
+}
+
+#[tokio::test]
+async fn rate_limiting_does_not_escalate_a_following_timeout_to_down() {
+    let service = health(Arc::new(FakeProber::new(ProbeOutcome::Unsupported {
+        detail: None,
+    })));
+    let provider = provider("primary");
+    service.observe(&provider, HealthSignal::failure(HealthSignalKind::RateLimited, None));
+    service.observe(&provider, HealthSignal::failure(HealthSignalKind::Timeout, None));
+    let entry = service.current_entry(&provider.public_key()).unwrap();
+    assert_eq!(entry.status, HealthStatus::Degraded);
+}
+
+#[tokio::test]
+async fn traffic_does_not_overwrite_disabled() {
+    let service = health(Arc::new(FakeProber::new(ProbeOutcome::Unsupported {
+        detail: None,
+    })));
+    let provider = provider("primary");
+    service.sync_catalog(vec![(provider.clone(), false)]);
+    service.observe(&provider, HealthSignal::success(None));
+    let entry = service.current_entry(&provider.public_key()).unwrap();
+    assert_eq!(entry.reason, HealthReason::Disabled);
+}
+
+struct PanickingProber;
+impl Prober for PanickingProber {
+    fn probe<'a>(
+        &'a self,
+        _provider: &'a ProviderRef,
+    ) -> Pin<Box<dyn Future<Output = ProbeOutcome> + Send + 'a>> {
+        Box::pin(async { panic!("probe panic") })
+    }
+}
+
+#[tokio::test]
+async fn panicking_probe_releases_the_single_flight_slot() {
+    let service = health(Arc::new(PanickingProber));
+    let provider = provider("primary");
+    let _ = service.check_now(&provider).await;
+    tokio::task::yield_now().await;
+    assert!(service.0.in_flight.lock().unwrap().is_empty());
+}
+
+#[test]
+fn sanitize_detail_redacts_every_bearer_token() {
+    let text = sanitize_detail(Some("Bearer aaa failed then bearer bbb".into())).unwrap();
+    assert!(!text.contains("aaa") && !text.contains("bbb"));
+}

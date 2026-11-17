@@ -145,6 +145,10 @@ impl ProviderHealthScheduler {
                     }
                 }
 
+                let probed = due
+                    .iter()
+                    .map(|provider| provider.public_key())
+                    .collect::<Vec<_>>();
                 let mut tasks = JoinSet::new();
                 for provider in due {
                     let health = health.clone();
@@ -156,7 +160,39 @@ impl ProviderHealthScheduler {
                         health.probe(&provider, PROBE_TIMEOUT).await;
                     });
                 }
-                while tasks.join_next().await.is_some() {}
+                let mut shutting_down = false;
+                loop {
+                    tokio::select! {
+                        _ = stopping.cancelled() => {
+                            shutting_down = true;
+                            tasks.abort_all();
+                            break;
+                        }
+                        joined = tasks.join_next() => {
+                            if joined.is_none() {
+                                break;
+                            }
+                        }
+                    }
+                }
+                if shutting_down {
+                    break;
+                }
+
+                // Reschedule from the fresh result so a provider that just went Down is
+                // retried on the Down backoff instead of waiting out its previous interval.
+                let fresh: Arc<HealthSnapshot> = Arc::clone(&health.snapshot().borrow());
+                let after = Instant::now();
+                let after_system = SystemTime::now();
+                for key in probed {
+                    let Some(entry) = fresh.entries.get(&key) else {
+                        continue;
+                    };
+                    if active.contains(&key) {
+                        let interval = probe_interval(Some(entry), used_interval);
+                        due_at.insert(key, after + jitter(interval, &entry.provider, after_system));
+                    }
+                }
             }
         })
     }

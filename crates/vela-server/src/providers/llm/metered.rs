@@ -110,6 +110,12 @@ impl MeteredLlm {
         self.observe(HealthSignal::success(Some(elapsed_millis(started))));
     }
 
+    /// Non-streaming calls have no usage channel, so only the request is counted.
+    fn success_unmetered(&self, source: crate::providers::llm::UsageSource, started: Instant) {
+        self.record(source, UsageOutcome::Unmetered);
+        self.observe(HealthSignal::success(Some(elapsed_millis(started))));
+    }
+
     fn failure(&self, source: crate::providers::llm::UsageSource, error: &LlmError) {
         self.record(source, UsageOutcome::Failed);
         if let Some(kind) = classify(error) {
@@ -187,7 +193,7 @@ impl LlmProvider for MeteredLlm {
         let started = Instant::now();
         match self.inner.complete(request) {
             Ok(output) => {
-                self.success(request.usage_source, None, started);
+                self.success_unmetered(request.usage_source, started);
                 Ok(output)
             }
             Err(error) => {
@@ -246,6 +252,7 @@ impl LlmProvider for MeteredLlm {
                         state
                             .this
                             .success(state.source, state.usage.take(), state.started);
+                        state.terminal = true;
                         None
                     }
                 }
@@ -262,7 +269,7 @@ impl LlmProvider for MeteredLlm {
         let started = Instant::now();
         match self.inner.invoke(operation).await {
             Ok(output) => {
-                self.success(source, None, started);
+                self.success_unmetered(source, started);
                 Ok(output)
             }
             Err(error) => {
@@ -286,6 +293,21 @@ impl MeteredLlm {
             model: Arc::clone(&self.model),
             deps: self.deps.clone(),
         }
+    }
+}
+
+impl Drop for MeteredStreamState {
+    /// A consumer that abandons the stream (barge-in, cancellation) still counts the request
+    /// and any usage already received. Cancellation says nothing about provider health.
+    fn drop(&mut self) {
+        if self.terminal {
+            return;
+        }
+        let outcome = match self.usage.take() {
+            Some(usage) => UsageOutcome::Success(Some(usage)),
+            None => UsageOutcome::Unmetered,
+        };
+        self.this.record(self.source, outcome);
     }
 }
 

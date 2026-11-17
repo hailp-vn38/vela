@@ -190,7 +190,7 @@ async fn provider_health_metered_llm_reports_success_and_classified_provider_fai
 }
 
 #[tokio::test]
-async fn metered_llm_drop_before_terminal_event_does_not_record_cancelled_stream() {
+async fn metered_llm_drop_before_terminal_event_counts_request_without_health_signal() {
     let (ledger, deps) = setup().await;
     let provider = FakeProvider {
         events: Vec::new(),
@@ -203,11 +203,14 @@ async fn metered_llm_drop_before_terminal_event_does_not_record_cancelled_stream
     assert_eq!(stream.next().await, Some(Ok(LlmEvent::Activity)));
     drop(stream);
 
-    assert_eq!(totals(&ledger).await.requests, 0);
+    let totals = totals(&ledger).await;
+    assert_eq!(totals.requests, 1);
+    assert_eq!(totals.usage_unknown, 0);
+    assert_eq!(totals.failed_requests, 0);
 }
 
 #[tokio::test]
-async fn metered_llm_invoke_counts_success_without_upstream_usage() {
+async fn metered_llm_invoke_counts_request_without_marking_usage_unknown() {
     let (ledger, deps) = setup().await;
     let metered = metered(Arc::new(fake(Vec::new())), &deps);
     let output = metered
@@ -220,7 +223,7 @@ async fn metered_llm_invoke_counts_success_without_upstream_usage() {
     assert_eq!(output, LlmOutput::Text("complete".into()));
     let totals = totals(&ledger).await;
     assert_eq!(totals.requests, 1);
-    assert_eq!(totals.usage_unknown, 1);
+    assert_eq!(totals.usage_unknown, 0, "non-streaming has no usage channel");
 }
 
 #[tokio::test]

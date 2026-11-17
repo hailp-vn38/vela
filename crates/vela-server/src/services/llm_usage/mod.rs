@@ -22,6 +22,8 @@ const SECONDS_PER_DAY: i64 = 24 * SECONDS_PER_HOUR;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UsageOutcome {
     Success(Option<TokenUsage>),
+    /// The call succeeded through a path that cannot report usage; only the request is counted.
+    Unmetered,
     Failed,
 }
 
@@ -262,6 +264,7 @@ impl LlmUsageLedger {
                     usage.reasoning_tokens.map(to_db_count).unwrap_or_default();
             }
             UsageOutcome::Success(None) => counts.usage_unknown = 1,
+            UsageOutcome::Unmetered => {}
             UsageOutcome::Failed => counts.failed_requests = 1,
         }
 
