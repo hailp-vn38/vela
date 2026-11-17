@@ -1,9 +1,9 @@
 # Provider Health và LLM Usage Ledger: thiết kế
 
-Status: Draft, 2026-11-17. Chưa có ADR. Đề xuất ADR 0151 (Provider Health) và ADR 0152 (LLM Usage Ledger) khi chốt.
+Status: Implemented, 2026-11-17. Quyết định được ghi tại [ADR 0151](adr/0151-in-memory-provider-health-and-usage-based-probe-schedule.md) và [ADR 0152](adr/0152-llm-usage-ledger-hourly-aggregates.md).
 Spec và tickets: [.scratch/provider-health-llm-usage/spec.md](../.scratch/provider-health-llm-usage/spec.md).
 
-## 1. Vấn đề
+## 1. Vấn đề trước triển khai
 
 - Admin không biết một Provider Instance còn dùng được hay không. Chỉ có các Provider Diagnostic thủ công (`POST /api/admin/providers/{key}/test/{llm,tts,asr,vad}` trong `app/admin/providers/diagnostics.rs`). `RuntimeState` (`services/provider/runtime/status.rs`) chỉ cho biết runtime local đã nạp hay chưa, không cho biết upstream LLM còn trả lời không (sai key, hết quota, endpoint chết, OAuth account cần đăng nhập lại).
 - Các ô chọn provider trên Admin Web (Template binding, Subagent, Background defaults, Background agent) liệt kê mọi provider, kể cả provider đã chết.
@@ -23,7 +23,7 @@ Spec và tickets: [.scratch/provider-health-llm-usage/spec.md](../.scratch/provi
 Web có thêm hai module: composable `useProviderHealth()` và component `ProviderSelect.vue`.
 
 ```
- Voice / Job / Wiki chat / Diagnostic          (call sites: KHÔNG sửa)
+ Voice / Job / Wiki chat / Diagnostic          (metered at materialization)
                 │  Arc<dyn LlmProvider>
                 ▼
         ┌──────────────┐  observe(ref, Ok|Err)   ┌─────────────────┐
@@ -38,7 +38,7 @@ Web có thêm hai module: composable `useProviderHealth()` và component `Provid
                                          useProviderHealth() → ProviderSelect.vue
 ```
 
-Điểm chính: **chỉ có một seam ở nơi materialize LLM** (Provider Catalog / Provider Runtime Manager bọc `Arc<dyn LlmProvider>` bằng `MeteredLlm`). Mọi call site (voice session, task flow, wiki chat, memory, diagnostic) có health thụ động và usage mà không phải sửa code. Thử xoá `MeteredLlm`: việc ghi usage và báo lỗi sẽ phải lặp lại ở 5+ call site. Vậy module này có giá trị thật.
+Điểm chính: **chỉ có một seam ở nơi materialize LLM** (Provider Catalog / Provider Runtime Manager bọc `Arc<dyn LlmProvider>` bằng `MeteredLlm`). Voice session, wiki chat, memory và diagnostic nhận metering tại seam đó; các call site chính gán `UsageSource` để phân tích nguồn gọi. Task-flow gateway executor là ngoại lệ vì dùng kiểu `LlmGatewayProvider` cụ thể, nên tự ghi usage cho Orchestrator Job. Thử bỏ `MeteredLlm`: ghi usage và báo health sẽ phải lặp lại ở các call site dùng `dyn LlmProvider`.
 
 ## 3. Provider Health
 
@@ -172,7 +172,8 @@ Trường hợp không có `Usage` nghĩa là **không biết**, không phải 0
 
 | Wire | Nguồn usage |
 |---|---|
-| OpenAI-compatible / `wire_openai` | gửi `stream_options: {include_usage: true}`. Chunk cuối có `usage.prompt_tokens/completion_tokens`. Server không hỗ trợ trường này thì bỏ qua (unknown). |
+| OpenAI-compatible adapter | Dùng OpenAI Responses API; đọc `response.completed.response.usage`, gồm input/output và cached/reasoning details nếu có. |
+| Gateway `wire_openai` | Gửi `stream_options: {include_usage: true}`. Chunk cuối có `usage.prompt_tokens/completion_tokens`. Server không hỗ trợ trường này thì bỏ qua (unknown). |
 | `wire_anthropic` | `message_start.message.usage.input_tokens` + `message_delta.usage.output_tokens` (+ `cache_read_input_tokens`) |
 | `wire_gemini` | `usageMetadata.promptTokenCount/candidatesTokenCount` ở chunk cuối |
 | `wire_codex` | `response.completed.response.usage` |
@@ -185,19 +186,19 @@ Các consumer hiện có phải bỏ qua `LlmEvent::Usage`: `collect_chat_stream
 pub(crate) struct MeteredLlm {
     inner: Arc<dyn LlmProvider>,
     provider: ProviderRef,
+    provider_id: Option<i64>,
     model: Arc<str>,
-    health: ProviderHealth,
-    ledger: LlmUsageLedger,
+    deps: MeteringDeps, // Ledger + observer Health tuỳ lifecycle
 }
 // impl LlmProvider: ủy quyền mọi method; stream()/invoke() bọc stream để
 // - gặp LlmEvent::Usage → ledger.record(...)
-// - kết thúc Ok           → health.observe(Success{latency})
-// - Err(e)                → health.observe(Failure(classify(e))), ledger.record_failed(...)
+// - kết thúc Ok           → ledger.record(Success) + observer.observe(Success)
+// - Err(e)                → ledger.record(Failed) + observer.observe(classify(e)) nếu có
 ```
 
 - Bọc **một lần** ở nơi Provider Catalog hoặc Provider Runtime Manager trả ra LLM runtime. Diagnostic cũng đi qua đây. Nhờ vậy nút "Test LLM" đồng thời cập nhật health (`source: Manual`).
 - `agent_task()` và `durable_media()` được ủy quyền nguyên vẹn. Usage của Muse agent session nằm ngoài phạm vi v1, sẽ đo nếu upstream có báo.
-- `gateway_executor.rs` đọc `LlmEvent::Usage` để điền `ModelResponse.usage`. Projections của task flow sẽ có số thật mà không phải sửa thêm.
+- `gateway_executor.rs` đọc `LlmEvent::Usage` để điền `ModelResponse.usage` và tự ghi Ledger vì executor gọi `LlmGatewayProvider` cụ thể. Executor này chỉ phục vụ Orchestrator Job. WikiChat Admin Ask chạy qua `LlmRuntime` đã bọc `MeteredLlm` và gán `UsageSource::WikiChat`.
 
 **Nguồn sử dụng (source attribution).** Decorator không biết ai đang gọi. Vì vậy thêm một field vào `LlmRequest`:
 
@@ -269,7 +270,7 @@ Có thể chọn SSE riêng cho health. Thiết kế này tái dùng System Live
 
 **`ProviderSelect.vue`** thay các `<select class="admin-input">` đang nằm rải rác:
 
-- `components/templates/TemplateFormDialog.vue:227` (+ `TemplateConfigurationPanel.vue`, `pages/templates/TemplateDetailPage.vue`)
+- `components/templates/TemplateFormDialog.vue:227`. `TemplateConfigurationPanel.vue` và `pages/templates/TemplateDetailPage.vue` hiện không chứa select provider.
 - `pages/background/SubagentCreateModal.vue:292`
 - `pages/background/BackgroundProvidersPage.vue:211,278,312`
 - `pages/background/BackgroundAgentDetailPage.vue:794,1113`
@@ -291,7 +292,7 @@ Hành vi do component này quản lý, caller không cần biết:
 4. Có công tắc "Hiện cả provider không hoạt động" cho trường hợp cần cấu hình trước.
 5. Có tooltip hiện `reason`, `checked_at` và `latency_ms`.
 
-Gom về một component cho locality: quy tắc lọc sửa một chỗ thì đúng ở 8 chỗ.
+Gom về một component cho locality: quy tắc lọc sửa một chỗ thì đúng ở cả bảy select provider thực tế trong các trang được chỉ ra.
 
 **Trang Providers** (`views/ProvidersView.vue`, `ProviderCatalogCard.vue`):
 
@@ -322,19 +323,28 @@ Gom về một component cho locality: quy tắc lọc sửa một chỗ thì đ
 4. `MeteredLlm` bọc tại seam materialize. Thêm `UsageSource` vào `LlmRequest` và gán ở các call site chính.
 5. `ProviderHealth`: state machine, probe registration, vòng lặp nền, `observe` từ `MeteredLlm`.
 6. Admin API: field `health`, health routes, usage routes, phần `provider_health` trong System Live.
-7. Web: `useProviderHealth`, `ProviderSelect` thay 8 select, badge và Ping, tab Usage.
+7. Web: `useProviderHealth`, `ProviderSelect` thay các select provider thực tế, badge và Ping, tab Usage.
 
 Bước 1–4 (usage) và bước 5 (health) độc lập với nhau cho tới bước 6.
 
-## 8. Câu hỏi còn mở
+## 8. Quyết định cho các câu hỏi mở
 
-- Provider OpenAI-compatible không có `/models` (một số self-host): đánh dấu `ProbeUnsupported` và chỉ dựa vào traffic, hay cho phép bật probe chat 1 token?
-- Server có nên chặn **lưu** binding tới provider `Down` (HTTP 409 kèm cờ `force`), hay chỉ cảnh báo ở UI? Đề xuất: chỉ cảnh báo.
-- Có cần ước tính chi phí ($) theo bảng giá model không? Đề xuất: để v2, vì bảng giá thay đổi và phụ thuộc vendor.
-- Usage cho gateway có cần tách theo account OAuth trong pool không? Nếu cần thì thêm `account_label` vào `BucketKey`.
+- OpenAI-compatible provider không có `/models` nhận `ProbeUnsupported` và được cập nhật từ traffic; không gửi chat completion một token làm probe.
+- Lưu binding tới provider `Down` chỉ hiện cảnh báo ở UI. Server không trả 409 vì health.
+- Ước tính chi phí để ngoài v1; bảng giá thay đổi theo vendor/model.
+- Usage gateway không tách theo OAuth account trong v1; bucket giữ Provider, model và source.
 
 ## 9. Thuật ngữ cần thêm vào CONTEXT.md
 
 - **Provider Health**: trạng thái quan sát gần nhất (Up/Degraded/Down/Unknown) của một Provider Instance, chỉ nằm trong RAM. Nó không phải quyền admission. _Avoid_: provider status, readiness.
 - **Health Probe**: phép kiểm rẻ, không sinh token, do Provider Adapter Registration khai, chạy định kỳ. _Avoid_: ping chat, smoke test.
 - **LLM Usage Ledger**: bảng tổng hợp token theo giờ × provider × model × source. Usage vắng mặt nghĩa là không biết, không phải 0. _Avoid_: billing, cost log.
+
+## 10. Kết quả triển khai và các khác biệt
+
+- OpenAI-compatible adapter trong checkout dùng OpenAI Responses API. Adapter đọc `response.completed.response.usage` và không gửi `stream_options.include_usage`, vì option đó thuộc Chat Completions; gateway `wire_openai` vẫn gửi option này.
+- Danh sách ban đầu có nêu `TemplateConfigurationPanel.vue` và `TemplateDetailPage.vue`, nhưng hai view này không sở hữu provider select. Thay bảy select có thật tại Template form, Subagent modal, Background providers và Background agent detail.
+- Gateway custom executor chỉ tạo Orchestrator Job nên ghi `UsageSource::Job`. WikiChat Admin Ask đi qua `MeteredLlm` và gán `UsageSource::WikiChat`.
+- Admin API bổ sung health/usage và ghép `provider_health` vào System Live `v:1`. Usage aggregate endpoint có provider totals kể cả phần ledger chưa flush.
+- OpenCode Free và ChillAudio dùng HTTP probe implementation chung. Gate cục bộ bao gồm fake HTTP/local runtime/gateway pool; không gọi live upstream OpenCode/ChillAudio, không dùng credential thật và không chạy browser/manual acceptance.
+- Các gate đã chạy theo từng ticket gồm wire/ledger/health/API/web focused tests, web typecheck và full web suite. `scripts/agent-test.sh full` đã PASS (workspace, 1207s) với `CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_INCREMENTAL=0`. Qualification-provider suite cũng PASS qua wrapper (1280s) sau khi serialize build bằng `CARGO_BUILD_JOBS=1`; library target báo 934 passed, 10 ignored, 0 failed. Các lần chạy trước đó gặp lỗi artifact/ENOSPC, không phải test failure; chi tiết nằm trong ticket 10. Live upstream OpenCode/ChillAudio và browser/manual acceptance chưa chạy.

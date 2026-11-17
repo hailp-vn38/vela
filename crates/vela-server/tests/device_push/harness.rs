@@ -55,6 +55,7 @@ pub fn config(address: std::net::SocketAddr, database_url: String) -> AppConfig 
         deployment: DeploymentConfig::default(),
         runtime: RuntimeConfig::default(),
         provider_runtime: None,
+        provider_health: Default::default(),
         llm: LlmConfig::default(),
         tts: TtsConfig::default(),
         speech_output: SpeechOutputConfig::default(),

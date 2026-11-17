@@ -4,7 +4,10 @@ use std::{
     collections::{BTreeMap, HashMap},
     future::Future,
     pin::Pin,
-    sync::{Arc, Mutex, atomic::{AtomicUsize, Ordering}},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::{Duration, SystemTime},
 };
 use tokio::sync::{Mutex as AsyncMutex, watch};
@@ -209,7 +212,9 @@ impl ProviderHealth {
     /// The scheduler uses this to decide whether an unused provider may be probed lazily.
     pub(crate) fn set_viewers(&self, count: usize) {
         self.0.viewers.store(count, Ordering::Release);
-        self.0.viewer_updates.send_modify(|revision| *revision = revision.wrapping_add(1));
+        self.0
+            .viewer_updates
+            .send_modify(|revision| *revision = revision.wrapping_add(1));
     }
 
     pub(crate) fn viewers(&self) -> usize {
@@ -254,19 +259,16 @@ impl ProviderHealth {
                 let provider = provider.clone();
                 let task_key = key.clone();
                 tokio::spawn(async move {
-                    let outcome = match tokio::time::timeout(
-                        timeout,
-                        health.0.prober.probe(&provider),
-                    )
-                    .await
-                    {
-                        Ok(outcome) => outcome,
-                        Err(_) => ProbeOutcome::Failure {
-                            kind: HealthSignalKind::Timeout,
-                            latency_ms: None,
-                            detail: None,
-                        },
-                    };
+                    let outcome =
+                        match tokio::time::timeout(timeout, health.0.prober.probe(&provider)).await
+                        {
+                            Ok(outcome) => outcome,
+                            Err(_) => ProbeOutcome::Failure {
+                                kind: HealthSignalKind::Timeout,
+                                latency_ms: None,
+                                detail: None,
+                            },
+                        };
                     let entry = health.apply_probe(&provider, outcome, source);
                     let _ = sender.send(Some(entry));
                     health.0.in_flight.lock().await.remove(&task_key);
@@ -306,9 +308,13 @@ impl ProviderHealth {
                 .unwrap_or_else(|| self.unknown_entry(&provider));
             entry.provider = provider;
             if !enabled {
+                let already_disabled =
+                    entry.status == HealthStatus::Unknown && entry.reason == HealthReason::Disabled;
                 entry.status = HealthStatus::Unknown;
                 entry.reason = HealthReason::Disabled;
-                entry.checked_at = Some(now);
+                if !already_disabled {
+                    entry.checked_at = Some(now);
+                }
                 entry.latency_ms = None;
                 entry.consecutive_failures = 0;
                 entry.detail = None;
@@ -319,6 +325,9 @@ impl ProviderHealth {
                 entry.consecutive_failures = 0;
             }
             entries.insert(key, entry);
+        }
+        if entries == state.entries {
+            return;
         }
         state.entries = entries;
         state.generated_at = now;

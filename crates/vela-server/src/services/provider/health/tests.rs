@@ -174,6 +174,22 @@ async fn health_catalog_sync_adds_unknown_removes_missing_and_marks_disabled() {
 }
 
 #[tokio::test]
+async fn provider_health_sync_catalog_noop_does_not_publish_a_new_snapshot() {
+    let service = health(Arc::new(FakeProber::new(ProbeOutcome::Unsupported {
+        detail: None,
+    })));
+    let mut subscriber = service.snapshot();
+
+    service.sync_catalog(Vec::new());
+
+    assert!(
+        tokio::time::timeout(Duration::from_millis(20), subscriber.changed())
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
 async fn health_concurrent_manual_checks_share_one_probe_and_publish_the_latest_snapshot() {
     let prober = Arc::new(FakeProber::gated());
     let service = health(prober.clone());
