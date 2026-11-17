@@ -542,6 +542,7 @@ pub fn config_with_external(
         deployment: DeploymentConfig::default(),
         runtime: RuntimeConfig::default(),
         provider_runtime: None,
+        provider_health: Default::default(),
         llm: LlmConfig {
             tools,
             ..LlmConfig::default()

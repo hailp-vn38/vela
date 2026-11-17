@@ -89,6 +89,7 @@ async fn start() -> Server {
         deployment: Default::default(),
         runtime: Default::default(),
         provider_runtime: None,
+        provider_health: Default::default(),
         llm: Default::default(),
         tts: Default::default(),
         speech_output: Default::default(),

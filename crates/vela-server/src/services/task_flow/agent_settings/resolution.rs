@@ -1,6 +1,6 @@
 //! Effective agent resolution, `Orchestrator` `AgentDefinition` construction, and Admin JSON projection.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use orchestrator_agent_rs::{AgentDefinition, AgentMode, LlmProviderConfig, ReasoningEffort};
 use serde_json::{Value, json};
@@ -370,6 +370,27 @@ pub fn build_agent_definitions_with_skills(
     catalog: &[ResolvedLlmProvider],
     skills: &SkillCatalogSnapshot,
 ) -> (Vec<LlmProviderConfig>, Vec<AgentDefinition>) {
+    build_agent_definitions_with_skills_and_usage(cfg, settings, catalog, skills, None)
+}
+
+pub fn build_agent_definitions_with_skills_and_usage(
+    cfg: &OrchestratorSectionConfig,
+    settings: &PersistedBackgroundSettings,
+    catalog: &[ResolvedLlmProvider],
+    skills: &SkillCatalogSnapshot,
+    usage_ledger: Option<std::sync::Arc<crate::services::llm_usage::LlmUsageLedger>>,
+) -> (Vec<LlmProviderConfig>, Vec<AgentDefinition>) {
+    build_agent_definitions_with_skills_and_observers(cfg, settings, catalog, skills, usage_ledger, None)
+}
+
+pub(crate) fn build_agent_definitions_with_skills_and_observers(
+    cfg: &OrchestratorSectionConfig,
+    settings: &PersistedBackgroundSettings,
+    catalog: &[ResolvedLlmProvider],
+    skills: &SkillCatalogSnapshot,
+    usage_ledger: Option<std::sync::Arc<crate::services::llm_usage::LlmUsageLedger>>,
+    health_observer: Option<Arc<dyn crate::providers::llm::metered::LlmOutcomeObserver>>,
+) -> (Vec<LlmProviderConfig>, Vec<AgentDefinition>) {
     let providers: Vec<LlmProviderConfig> = catalog
         .iter()
         .filter(|p| {
@@ -377,7 +398,13 @@ pub fn build_agent_definitions_with_skills(
                 && !p.is_asr_adapter()
                 && (p.base_url.starts_with("http://") || p.base_url.starts_with("https://"))
         })
-        .map(ResolvedLlmProvider::to_orchestrator_provider)
+        .map(|provider| {
+            provider.to_orchestrator_provider_with_observers(
+                crate::services::llm_gateway::SharedGatewayHub::global(),
+                usage_ledger.clone(),
+                health_observer.clone(),
+            )
+        })
         .collect();
 
     let defs = resolve_effective_agents(cfg, settings, catalog, skills)

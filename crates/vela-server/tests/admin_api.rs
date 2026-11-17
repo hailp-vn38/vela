@@ -30,3 +30,6 @@ mod reminders;
 
 #[path = "admin_api/device_presence.rs"]
 mod device_presence;
+
+#[path = "admin_api/provider_health_usage.rs"]
+mod provider_health_usage;

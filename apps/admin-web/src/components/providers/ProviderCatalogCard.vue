@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { ArrowRight } from '@lucide/vue'
+import { ArrowRight, RefreshCw } from '@lucide/vue'
 import { computed, ref } from 'vue'
 
+import type { HealthEntry } from '@/api/types/providers'
+import type { LlmUsageCounts } from '@/api/llm-usage'
 import ProviderActionsMenu from '@/components/providers/ProviderActionsMenu.vue'
+import ProviderHealthBadge from '@/components/providers/ProviderHealthBadge.vue'
 import ProviderUsageList from '@/components/providers/ProviderUsageList.vue'
 import { Badge } from '@/components/ui/badge'
 import { useI18n } from '@/composables/useI18n'
@@ -13,6 +16,9 @@ const props = defineProps<{
   provider: ProviderInstance
   /** Derived from the template bindings on every render, never persisted. */
   usage: ProviderUsageEntry[]
+  health?: HealthEntry | null
+  checking?: boolean
+  usageSummary?: Pick<LlmUsageCounts, 'requests' | 'input_tokens' | 'output_tokens'> | null
 }>()
 
 const emit = defineEmits<{
@@ -21,15 +27,25 @@ const emit = defineEmits<{
   link: []
   duplicate: []
   delete: []
+  ping: []
 }>()
 
-const { t, providerStatusLabel } = useI18n()
+const { t, providerStatusLabel, locale } = useI18n()
 
 const usageOpen = ref(false)
 
 const typeIcon = computed(() => providerTypeIcons[props.provider.type])
 const llmTags = computed(() => effectiveLlmTags(props.provider))
 const usageCount = computed(() => props.usage.length)
+const usage24h = computed(() => {
+  if (!props.usageSummary) return undefined
+  const tokens = (props.usageSummary.input_tokens ?? 0) + (props.usageSummary.output_tokens ?? 0)
+  const number = new Intl.NumberFormat(locale.value === 'vi' ? 'vi-VN' : 'en-US')
+  return t('providers.usage24h', {
+    tokens: number.format(tokens),
+    requests: number.format(props.usageSummary.requests),
+  })
+})
 
 const typeIconBoxClass = computed(() => {
   switch (props.provider.type) {
@@ -112,13 +128,16 @@ const statusDotClass = computed(() => {
           {{ provider.model || t('providers.modelMissing') }}
         </p>
 
-        <span
-          class="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium"
-          :class="statusChipClass"
-        >
-          <span class="size-1.5 rounded-full" :class="statusDotClass" aria-hidden="true" />
-          {{ providerStatusLabel(provider.status) }}
-        </span>
+        <div class="flex shrink-0 items-center gap-1.5">
+          <ProviderHealthBadge :health="health" />
+          <span
+            class="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium"
+            :class="statusChipClass"
+          >
+            <span class="size-1.5 rounded-full" :class="statusDotClass" aria-hidden="true" />
+            {{ providerStatusLabel(provider.status) }}
+          </span>
+        </div>
       </div>
 
       <!-- Optional LLM capability tags -->
@@ -142,6 +161,18 @@ const statusDotClass = computed(() => {
         <div class="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
+            data-provider-ping
+            class="inline-flex items-center gap-1 rounded px-1 py-0.5 text-[11px] font-medium text-primary transition-colors hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-50"
+            :aria-label="t('providers.pingProvider', { name: provider.name })"
+            :title="t('providers.ping')"
+            :disabled="checking || provider.status === 'disabled'"
+            @click.stop="emit('ping')"
+          >
+            <RefreshCw class="size-3" :class="checking ? 'animate-spin' : ''" aria-hidden="true" />
+            {{ checking ? t('providers.pinging') : t('providers.ping') }}
+          </button>
+          <button
+            type="button"
             class="rounded px-1 py-0.5 text-[11px] transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             :class="usageCount ? 'text-muted-foreground' : 'text-muted-foreground/70'"
             :aria-expanded="usageOpen"
@@ -157,6 +188,10 @@ const statusDotClass = computed(() => {
           </Badge>
         </div>
       </div>
+
+      <p v-if="provider.type === 'llm'" class="text-[11px] tabular-nums text-muted-foreground">
+        {{ usage24h ?? t('providers.usage24h', { tokens: '—', requests: '—' }) }}
+      </p>
 
       <ProviderUsageList
         v-if="usageOpen"

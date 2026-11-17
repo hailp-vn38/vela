@@ -611,6 +611,8 @@ async fn run_ask(
             let provider_request = provider.stream(LlmRequest {
                 messages: messages.clone(),
                 tools: tool_definitions.clone(),
+
+                usage_source: crate::providers::llm::UsageSource::WikiChat,
             });
             let mut provider_stream = tokio::select! {
                 biased;
@@ -645,6 +647,7 @@ async fn run_ask(
                     }
                     Some(Ok(LlmEvent::ToolCall(call))) => calls.push(call),
                     Some(Ok(LlmEvent::Activity)) => {}
+                    Some(Ok(LlmEvent::Usage(_))) => {}
                     Some(Ok(LlmEvent::Finished)) | None => break,
                     Some(Err(_)) => {
                         failed!("provider_failed");

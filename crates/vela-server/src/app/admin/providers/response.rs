@@ -51,6 +51,7 @@ pub(super) fn provider_response(
 }
 
 pub(super) fn managed_provider_response(provider: Provider, state: &AppState) -> Value {
+    let provider_key = provider.key.clone();
     if provider.id == 0 {
         let reference = crate::providers::config_catalog::ProviderRef::parse(&provider.key, None)
             .expect("catalog reference");
@@ -82,10 +83,14 @@ pub(super) fn managed_provider_response(provider: Provider, state: &AppState) ->
         if let Some(runtime) = runtime {
             response["runtime"] = serde_json::to_value(runtime).expect("runtime is serializable");
         }
-        return response;
+        return with_health(response, &provider_key, state);
     }
     let Some(manager) = &state.provider_runtime_manager else {
-        return provider_response(provider, state.database_runtime_snapshot.as_deref());
+        return with_health(
+            provider_response(provider, state.database_runtime_snapshot.as_deref()),
+            &provider_key,
+            state,
+        );
     };
     let mut runtime = manager.inspect(provider.id, provider.revision);
     runtime.can_prepare &= provider.enabled != 0;
@@ -111,6 +116,15 @@ pub(super) fn managed_provider_response(provider: Provider, state: &AppState) ->
     response["requires_restart"] = Value::Bool(false);
     response["runtime"] =
         serde_json::to_value(runtime).expect("runtime inspection is serializable");
+    with_health(response, &provider_key, state)
+}
+
+fn with_health(mut response: Value, provider_key: &str, state: &AppState) -> Value {
+    let snapshot = state.provider_health.snapshot();
+    let health = snapshot.borrow().entries.get(provider_key).cloned();
+    response["health"] = health
+        .map(|entry| serde_json::to_value(entry).expect("provider health is serializable"))
+        .unwrap_or(Value::Null);
     response
 }
 

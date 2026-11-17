@@ -199,6 +199,7 @@ impl AppConfig {
         validate_speech_output(self)?;
         validate_deployment(self)?;
         validate_database(self)?;
+        validate_provider_health(&self.provider_health)?;
         validate_admin_api(self)?;
         validate_device_push(self)?;
         validate_speaker_recognition(self)?;
@@ -448,6 +449,24 @@ fn validate_shutdown(config: &AppConfig) -> Result<(), ConfigError> {
     if !(1_000..=60_000).contains(&config.shutdown.grace_ms) {
         return Err(ConfigError::Validation(
             "shutdown.grace_ms must be 1000..=60000".into(),
+        ));
+    }
+    Ok(())
+}
+
+fn validate_provider_health(
+    config: &crate::config::ProviderHealthConfig,
+) -> Result<(), ConfigError> {
+    let used = config.used_interval();
+    let stale = config.stale_after();
+    let usage = config.usage_window();
+    let valid = used.is_some_and(|value| (30..=3_600).contains(&value.as_secs()))
+        && stale.is_some_and(|value| (60..=86_400).contains(&value.as_secs()))
+        && usage.is_some_and(|value| (3_600..=31_536_000).contains(&value.as_secs()))
+        && used.zip(stale).is_some_and(|(used, stale)| stale >= used);
+    if !valid {
+        return Err(ConfigError::Validation(
+            "provider_health durations must be valid (used_interval 30s..=1h, stale_after 1m..=24h and not shorter than used_interval, usage_window 1h..=365d)".into(),
         ));
     }
     Ok(())

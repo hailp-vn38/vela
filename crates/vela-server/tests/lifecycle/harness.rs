@@ -34,6 +34,7 @@ pub fn database_url() -> String {
 pub fn config(url: String) -> AppConfig {
     let address: std::net::SocketAddr = ([127, 0, 0, 1], 0).into();
     AppConfig {
+        provider_health: Default::default(),
         orchestrator: Default::default(),
         wiki: Default::default(),
         memory: Default::default(),

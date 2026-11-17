@@ -278,6 +278,10 @@ _Avoid_: display text, formatted text, provider-normalized text
 A streaming request scoped to a specific Voice Session and generation, holding a global LLM permit from runtime acceptance until the terminal event; it is not a persistent provider session.
 _Avoid_: LLM worker session, global chat, provider connection
 
+**LLM Usage Ledger**:
+The process-owned aggregation of reported LLM token usage by Provider Reference, model, source, and UTC hour. An absent upstream usage report is unknown rather than zero; the ledger stores metadata, not prompts, outputs, secrets, or billing amounts.
+_Avoid_: billing, cost log, per-request transcript
+
 **Speech Output Backpressure**:
 The state in which reading LLM deltas pauses when the pending Speech Segment queue reaches its hard capacity bound; the actor retains at most one partially processed delta and resumes after TTS consumes segments. An unfinished sentence buffer exceeding the emergency threshold remains a terminal failure; segments must not be dropped or overwritten.
 _Avoid_: skipped sentence, best-effort speech queue
@@ -305,6 +309,14 @@ _Avoid_: database copy, ready-only provider
 **Provider Diagnostic**:
 A bounded test of one Provider Instance using diagnostic input independently of Template binding. It observes provider behavior without editing its declared configuration.
 _Avoid_: configuration edit, Template test
+
+**Provider Health**:
+The most recent observed Up, Degraded, Down, or Unknown condition of a Provider Instance. It is process-local observation and does not grant or deny admission to a Voice Session or Job.
+_Avoid_: provider readiness, admission state
+
+**Health Probe**:
+A low-cost check declared by a Provider Adapter Registration that observes remote availability or local runtime state without generating LLM tokens or materializing a local model.
+_Avoid_: chat ping, smoke test
 
 **Provider Reference**:
 An unambiguous reference to a Provider Instance that retains its origin and provider kind. A Template binding names one instance independently of whether its runtime is resident.

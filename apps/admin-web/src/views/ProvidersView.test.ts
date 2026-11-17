@@ -1,4 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
+import type { LlmUsageSummary } from '@/api/llm-usage'
 import { defineComponent } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { expect, it, vi } from 'vitest'
@@ -15,6 +16,23 @@ const providers = [
   { id: 'llm_primary', name: 'LLM Primary', type: 'llm', status: 'ready', adapter: 'test', model: '', description: '', tags: ['chat', 'vision'] },
   { id: 'llm_video', name: 'LLM Video', type: 'llm', status: 'ready', adapter: 'test', model: '', description: '', tags: ['video', 'image'] },
 ]
+const providersApiMock = vi.hoisted(() => ({
+  listAll: vi.fn(async (): Promise<{ items: { key: string }[] }> => ({ items: [] })),
+  get: vi.fn(async (key: string) => ({
+    key, name: 'TTS Primary', type: 'tts', adapter: 'test', config_json: '{}', enabled: 1,
+  })),
+  templates: vi.fn(async () => ({ items: [], total: 0 })),
+}))
+const providerHealth = vi.hoisted(() => ({
+  checkNow: vi.fn(async () => undefined),
+  entries: {} as Record<string, unknown>,
+}))
+const usageApi = vi.hoisted(() => ({
+  summary: vi.fn(async (): Promise<LlmUsageSummary> => ({
+    range: '24h', since: 0, until: 1, items: [],
+  })),
+  providerUsage: vi.fn(),
+}))
 vi.mock('@/stores/admin', () => ({
   useAdminStore: () => ({
     providers, templates: [],
@@ -24,12 +42,14 @@ vi.mock('@/stores/admin', () => ({
   }),
 }))
 vi.mock('@/api/providers', () => ({
-  providersApi: {
-    get: vi.fn(async (key: string) => ({
-      key, name: 'TTS Primary', type: 'tts', adapter: 'test', config_json: '{}', enabled: 1,
-    })),
-    templates: vi.fn(async () => ({ items: [], total: 0 })),
-  },
+  providersApi: providersApiMock,
+}))
+vi.mock('@/api/llm-usage', () => ({ llmUsageApi: usageApi }))
+vi.mock('@/composables/useProviderHealth', () => ({
+  useProviderHealth: () => ({
+    healthOf: (key: string) => providerHealth.entries[key] ?? null,
+    checkNow: providerHealth.checkNow,
+  }),
 }))
 vi.mock('@/api/provider-adapters', () => ({
   providerAdaptersApi: { list: vi.fn(async () => []), get: vi.fn(async () => ({ config_schema: { fields: [] } })) },
@@ -145,6 +165,56 @@ it('navigates to provider detail when clicking a compact card directly', async (
     await firstCard.trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/providers/llm_primary')
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it('sends the selected health filter to the server and shows the health badge', async () => {
+  providersApiMock.listAll.mockResolvedValueOnce({ items: [{ key: 'llm_video' }] })
+  providerHealth.entries.llm_video = {
+    provider: { origin: 'database', kind: 'llm', key: 'llm_video' },
+    status: 'down', reason: 'unauthorized', checked_at: null, latency_ms: null,
+    consecutive_failures: 0, source: 'manual', detail: null,
+  }
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/providers', component: ProvidersView }] })
+  await router.push('/providers')
+  await router.isReady()
+  const wrapper = mount(ProvidersView, {
+    global: { plugins: [router], stubs: { ProviderCreateDrawer: true, ProviderFormModal: true, LinkProviderTemplateDialog: true, ConfirmDialog: true } },
+  })
+  try {
+    await wrapper.get('[data-health-filter]').setValue('down')
+    await flushPromises()
+    expect(providersApiMock.listAll).toHaveBeenCalledWith({ health: 'down' }, expect.any(AbortSignal))
+    expect(wrapper.findAllComponents(ProviderCatalogCard).map((card) => card.props('provider').id)).toEqual(['llm_video'])
+    expect(wrapper.get('[data-health-status="down"]').text()).toBe('Down')
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it('pings a provider and requests one page-wide 24-hour summary', async () => {
+  usageApi.summary.mockResolvedValueOnce({
+    range: '24h', since: 0, until: 1,
+    items: [{ provider_key: 'llm_primary', provider_id: 1, counts: {
+      requests: 3, failed_requests: 0, usage_unknown: 0, input_tokens: 120,
+      output_tokens: 30, cached_input_tokens: 0, reasoning_tokens: 0,
+    } }],
+  })
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/providers', component: ProvidersView }] })
+  await router.push('/providers')
+  await router.isReady()
+  const wrapper = mount(ProvidersView, {
+    global: { plugins: [router], stubs: { ProviderCreateDrawer: true, ProviderFormModal: true, LinkProviderTemplateDialog: true, ConfirmDialog: true } },
+  })
+  try {
+    await flushPromises()
+    expect(usageApi.summary).toHaveBeenCalledExactlyOnceWith('24h', expect.any(AbortSignal))
+    const card = wrapper.findAllComponents(ProviderCatalogCard).find((item) => item.props('provider').id === 'llm_primary')!
+    expect(card.text()).toContain('24h: 150 tokens · 3 req')
+    await card.get('[data-provider-ping]').trigger('click')
+    expect(providerHealth.checkNow).toHaveBeenCalledWith('llm_primary')
   } finally {
     wrapper.unmount()
   }

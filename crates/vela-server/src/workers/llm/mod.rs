@@ -411,6 +411,7 @@ impl ProviderDiagnosticOperation for LlmDiagnosticOperation {
                 _ = cancellation.cancelled() => return Err(ProviderDiagnosticOperationError::Failed(ProviderDiagnosticFailureCause::Unknown)),
                 item = stream.next() => match item {
                     Some(Ok(LlmEvent::Activity)) => {}
+                    Some(Ok(LlmEvent::Usage(_))) => {}
                     Some(Ok(LlmEvent::TextDelta(delta))) => {
                         let Some(next_length) = text.len().checked_add(delta.len()) else {
                             return Err(ProviderDiagnosticOperationError::InvalidResponse);
@@ -481,6 +482,7 @@ async fn run_operation(
             _ = cancellation.cancelled() => return LlmRuntimeEvent::Cancelled { identity },
             item = stream.next() => match item {
                 Some(Ok(LlmEvent::Activity)) => {}
+                Some(Ok(LlmEvent::Usage(_))) => {}
                 Some(Ok(LlmEvent::TextDelta(text))) => {
                     if ttft_ms.is_none() {
                         ttft_ms = Some(started_at.elapsed().as_millis() as u64);

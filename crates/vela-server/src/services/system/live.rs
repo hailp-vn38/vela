@@ -22,10 +22,11 @@ const STATUS_INTERVAL: Duration = Duration::from_secs(15);
 const RESOURCE_CHECK_INTERVAL: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Serialize)]
-pub struct SystemLiveSnapshot {
+pub(crate) struct SystemLiveSnapshot {
     pub v: u8,
     pub resources: Option<ResourceSnapshot>,
     pub status: SystemLiveStatus,
+    pub provider_health: crate::services::provider::health::HealthSnapshot,
 }
 
 #[derive(Clone, Serialize)]
@@ -53,16 +54,23 @@ impl StatusSummarySource for SystemStatusAdapter {
 pub(crate) struct SystemLive {
     metrics: Arc<SystemMetrics>,
     source: Arc<dyn StatusSummarySource>,
+    provider_health: crate::services::provider::health::ProviderHealth,
     snapshot: watch::Sender<Arc<SystemLiveSnapshot>>,
     subscriber_changed: Notify,
     started: AtomicBool,
 }
 
 impl SystemLive {
-    pub(crate) fn new(metrics: Arc<SystemMetrics>, source: Arc<dyn StatusSummarySource>) -> Self {
+    pub(crate) fn new(
+        metrics: Arc<SystemMetrics>,
+        source: Arc<dyn StatusSummarySource>,
+        provider_health: crate::services::provider::health::ProviderHealth,
+    ) -> Self {
+        let provider_health_snapshot = provider_health.snapshot();
         let initial = Arc::new(SystemLiveSnapshot {
             v: 1,
             resources: metrics.latest(),
+            provider_health: provider_health_snapshot.borrow().as_ref().clone(),
             status: SystemLiveStatus {
                 checked_at: None,
                 refresh_interval_ms: STATUS_INTERVAL.as_millis() as u64,
@@ -73,6 +81,7 @@ impl SystemLive {
         Self {
             metrics,
             source,
+            provider_health,
             snapshot,
             subscriber_changed: Notify::new(),
             started: AtomicBool::new(false),
@@ -82,6 +91,8 @@ impl SystemLive {
     /// Returns the current snapshot immediately and signals the owner to refresh status.
     pub(crate) fn subscribe(&self) -> watch::Receiver<Arc<SystemLiveSnapshot>> {
         let receiver = self.snapshot.subscribe();
+        self.provider_health
+            .set_viewers(self.snapshot.receiver_count());
         self.subscriber_changed.notify_one();
         receiver
     }
@@ -96,6 +107,8 @@ impl SystemLive {
 
     async fn run(self: Arc<Self>, stop: CancellationToken) {
         let mut resource_samples = self.metrics.subscribe();
+        let mut health_samples = self.provider_health.snapshot();
+        let mut health = health_samples.borrow().as_ref().clone();
         let mut resource_check = tokio::time::interval(RESOURCE_CHECK_INTERVAL);
         resource_check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         resource_check.tick().await;
@@ -122,16 +135,26 @@ impl SystemLive {
                         break;
                     }
                     resources = self.metrics.latest();
-                    self.publish(resources.clone(), status.clone());
+                    self.publish(resources.clone(), status.clone(), health.clone());
+                }
+                changed = health_samples.changed() => {
+                    if changed.is_err() {
+                        break;
+                    }
+                    health = health_samples.borrow().as_ref().clone();
+                    self.publish(resources.clone(), status.clone(), health.clone());
                 }
                 _ = resource_check.tick() => {
                     let current = self.metrics.latest();
                     if resources.is_some() && current.is_none() {
                         resources = current;
-                        self.publish(resources.clone(), status.clone());
+                        self.publish(resources.clone(), status.clone(), health.clone());
                     }
                 }
             }
+
+            self.provider_health
+                .set_viewers(self.snapshot.receiver_count());
 
             if self.snapshot.receiver_count() == 0 {
                 // Unobserved status is not current. Forget it once it is due so the next observer's
@@ -142,7 +165,7 @@ impl SystemLive {
                     last_status_refresh = None;
                     status.checked_at = None;
                     status.summary = None;
-                    self.publish(resources.clone(), status.clone());
+                    self.publish(resources.clone(), status.clone(), health.clone());
                 }
                 continue;
             }
@@ -156,16 +179,22 @@ impl SystemLive {
                     _ = stop.cancelled() => break,
                     result = self.source.summary() => result,
                 };
-                self.publish(resources.clone(), status.clone());
+                self.publish(resources.clone(), status.clone(), health.clone());
             }
         }
     }
 
-    fn publish(&self, resources: Option<ResourceSnapshot>, status: SystemLiveStatus) {
+    fn publish(
+        &self,
+        resources: Option<ResourceSnapshot>,
+        status: SystemLiveStatus,
+        provider_health: crate::services::provider::health::HealthSnapshot,
+    ) {
         self.snapshot.send_replace(Arc::new(SystemLiveSnapshot {
             v: 1,
             resources,
             status,
+            provider_health,
         }));
     }
 }

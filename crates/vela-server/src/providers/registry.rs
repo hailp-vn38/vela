@@ -1,6 +1,34 @@
+use std::{future::Future, pin::Pin};
+
 use serde_json::{Map, Value};
 
-use crate::{config::RuntimeConfig, database::provider_config::ProviderConfigError};
+use crate::{
+    config::RuntimeConfig,
+    database::{provider_config::ProviderConfigError, secrets::SecretValue},
+    services::provider::health::ProbeOutcome,
+};
+
+pub(crate) type HealthProbeFuture<'a> = Pin<Box<dyn Future<Output = ProbeOutcome> + Send + 'a>>;
+
+/// Inputs are an immutable desired configuration snapshot plus an already-resolved credential.
+/// Probe functions must not materialize provider runtimes or retain the credential.
+pub(crate) struct HealthProbeRequest<'a> {
+    pub config: &'a Value,
+    pub credential: Option<&'a SecretValue>,
+    pub client: &'a reqwest::Client,
+    pub model: Option<&'a str>,
+}
+
+pub(crate) type RemoteHealthProbe = for<'a> fn(HealthProbeRequest<'a>) -> HealthProbeFuture<'a>;
+
+#[derive(Clone, Copy)]
+pub(crate) enum HealthProbe {
+    Remote(RemoteHealthProbe),
+    /// Checks whether the in-memory OAuth gateway can issue a lease without network I/O.
+    LlmGatewayPool,
+    LocalRuntime,
+    None,
+}
 
 use super::{
     LocalRuntimeAdapter,
@@ -39,6 +67,8 @@ pub struct ProviderAdapterRegistration {
     pub deployment_config: Option<DeploymentConfig>,
     /// Rules for binding and describing a TTS adapter.
     pub tts: Option<&'static dyn TtsAdapterRules>,
+    /// Non-token health probe strategy owned by this adapter registration.
+    pub(crate) health_probe: HealthProbe,
 }
 
 /// Model assets, native planning and local execution defaults owned by one adapter.
@@ -96,7 +126,9 @@ impl ProviderAdapterRegistration {
         local: LocalAdapterRegistration,
         factory: AdapterFactory,
     ) -> Self {
-        Self::remote(descriptor, bootstrap_inspector, factory).with_local(local)
+        Self::remote(descriptor, bootstrap_inspector, factory)
+            .with_local(local)
+            .with_health_probe(HealthProbe::LocalRuntime)
     }
 
     pub const fn remote(
@@ -113,6 +145,7 @@ impl ProviderAdapterRegistration {
             validate_config: reject_config,
             deployment_config: None,
             tts: None,
+            health_probe: HealthProbe::None,
         }
     }
 
@@ -143,6 +176,11 @@ impl ProviderAdapterRegistration {
     /// Attaches the selection and capability rules owned by a TTS adapter.
     pub const fn with_tts(mut self, rules: &'static dyn TtsAdapterRules) -> Self {
         self.tts = Some(rules);
+        self
+    }
+
+    pub(crate) const fn with_health_probe(mut self, probe: HealthProbe) -> Self {
+        self.health_probe = probe;
         self
     }
 }

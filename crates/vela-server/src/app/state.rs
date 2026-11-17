@@ -97,6 +97,13 @@ pub struct AppState {
     /// Router construction may be repeated in tests; only one reminder scanner belongs to state.
     pub reminder_scheduler_started: Arc<std::sync::atomic::AtomicBool>,
     pub llm_gateway_hub: Arc<crate::services::llm_gateway::LlmGatewayHub>,
+    /// Process-local provider health observations shared by Admin and provider traffic.
+    pub(crate) provider_health: crate::services::provider::health::ProviderHealth,
+    pub(crate) provider_health_scheduler_started: Arc<std::sync::atomic::AtomicBool>,
+    /// Metadata-only token counters, shared by all materialized LLM adapters.
+    pub(crate) llm_usage: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,
+    /// The periodic flush worker is held with application state and cancelled by lifecycle.
+    pub(crate) _llm_usage_flush_worker: Option<Arc<crate::services::llm_usage::UsageFlushWorker>>,
     pub llm_gateway_refresh_started: Arc<std::sync::atomic::AtomicBool>,
     pub notification_hub: Option<Arc<crate::services::notification_hub::NotificationHub>>,
     /// Present only when `[device_push]` is enabled.
@@ -187,6 +194,22 @@ impl AppState {
         ));
         let _ = self.knowledge_mcp.set(Arc::clone(&built));
         self.knowledge_mcp.get().cloned().or(Some(built))
+    }
+
+    /// Refreshes the in-memory provider health catalog after provider mutations.
+    pub(crate) async fn sync_provider_health_catalog(&self) {
+        if let Err(()) = crate::services::provider::health::sync_catalog_now(
+            &self.provider_health,
+            &self.config,
+            self.database.as_deref(),
+        )
+        .await
+        {
+            tracing::warn!(
+                event = "provider_health_catalog_refresh_failed",
+                "Provider Health catalog refresh failed"
+            );
+        }
     }
 
     pub(crate) fn get_or_init_wiki_vault(
@@ -323,6 +346,7 @@ impl AppState {
                 Arc::new(crate::services::system::live::SystemStatusAdapter(
                     self.system_status(),
                 )),
+                self.provider_health.clone(),
             ))
         }))
     }
@@ -408,6 +432,19 @@ impl AppState {
         desired_revision: i64,
     ) -> Self {
         let instance_id = instance_id.into();
+        let provider = match (
+            self.llm_usage.as_ref(),
+            crate::providers::config_catalog::ProviderRef::parse(&instance_id, Some("llm")),
+        ) {
+            (Some(ledger), Ok(provider_ref)) => crate::providers::llm::metered::meter_llm(
+                provider,
+                provider_ref,
+                None,
+                "test",
+                &crate::providers::llm::metered::MeteringDeps::new(Arc::clone(ledger)),
+            ),
+            _ => provider,
+        };
         Arc::make_mut(&mut self.runtimes).llm.insert(
             instance_id.clone(),
             Arc::new(LlmRuntime::new(provider, concurrency, timeout)),
@@ -785,6 +822,15 @@ impl AppState {
         self.deployment_snapshots =
             crate::providers::config_catalog::deployment_snapshots(&self.config);
         self.provider_runtime_manager = Some(manager);
+        self.provider_health = crate::services::provider::health::ProviderHealth::new(Arc::new(
+            crate::services::provider::health::ProductionProber::new(
+                Arc::clone(&self.config),
+                self.database.clone(),
+                Arc::clone(&self.secret_resolver),
+                Arc::clone(&self.llm_gateway_hub),
+                self.provider_runtime_manager.clone(),
+            ),
+        ));
         self
     }
 
@@ -837,6 +883,26 @@ impl AppState {
         secret_resolver: Arc<dyn SecretResolver>,
         lifecycle: Arc<RuntimeLifecycle>,
     ) -> Self {
+        Self::new_with_database_runtime_snapshot_resolver_shutdown_and_usage(
+            config,
+            loaded,
+            database,
+            database_runtime_snapshot,
+            secret_resolver,
+            lifecycle,
+            None,
+        )
+    }
+
+    pub(crate) fn new_with_database_runtime_snapshot_resolver_shutdown_and_usage(
+        config: AppConfig,
+        loaded: LoadedProviders,
+        database: Option<Database>,
+        database_runtime_snapshot: Option<DatabaseRuntimeSnapshot>,
+        secret_resolver: Arc<dyn SecretResolver>,
+        lifecycle: Arc<RuntimeLifecycle>,
+        usage_ledger: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,
+    ) -> Self {
         let supervisor = Arc::new(WorkerSupervisor::start_many(
             loaded.runtimes.asr.values().cloned().collect(),
             loaded
@@ -858,6 +924,19 @@ impl AppState {
                 lifecycle.stopping().clone(),
             ))
         });
+        let llm_usage = usage_ledger.or_else(|| {
+            database.as_ref().map(|database| {
+                Arc::new(crate::services::llm_usage::LlmUsageLedger::new(
+                    database.clone(),
+                ))
+            })
+        });
+        let llm_usage_flush_worker = llm_usage
+            .as_ref()
+            .map(|ledger| Arc::new(ledger.start_flush_worker(lifecycle.stopping().clone())));
+        if let Some(ledger) = &llm_usage {
+            lifecycle.observe_llm_usage(ledger);
+        }
         let enrollment_cleaner = database.as_ref().and_then(|database| {
             config.database.devices.enrollment.enabled.then(|| {
                 Arc::new(EnrollmentCleaner::start(
@@ -892,6 +971,15 @@ impl AppState {
         let llm_gateway_hub = Arc::new(crate::services::llm_gateway::LlmGatewayHub::new(
             database.as_ref().map(|db| db.pool().clone()),
             Arc::clone(&secret_resolver),
+        ));
+        let provider_health = crate::services::provider::health::ProviderHealth::new(Arc::new(
+            crate::services::provider::health::ProductionProber::new(
+                Arc::clone(&config),
+                database.clone().map(Arc::new),
+                Arc::clone(&secret_resolver),
+                Arc::clone(&llm_gateway_hub),
+                None,
+            ),
         ));
         let admin_auth = Arc::new(super::admin::auth::AdminAuthState::from_config(&config));
         let presence_store: Arc<dyn crate::services::device::presence::PresenceStore> =
@@ -928,6 +1016,10 @@ impl AppState {
             device_presence,
             reminder_scheduler_started: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             llm_gateway_hub,
+            provider_health,
+            provider_health_scheduler_started: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            llm_usage,
+            _llm_usage_flush_worker: llm_usage_flush_worker,
             llm_gateway_refresh_started: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             notification_hub,
             device_push: crate::services::device_push::DevicePush::from_config(&config.device_push)

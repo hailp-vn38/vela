@@ -18,7 +18,6 @@ use super::persistence::{
 use super::provider_catalog::{
     ResolvedLlmProvider, agent_supports_provider, resolve_llm_provider_catalog,
 };
-use super::resolution::build_agent_definitions_with_skills;
 use super::specs::{custom_subagent_flow_policy, find_agent_spec, valid_custom_subagent_id};
 
 #[cfg(test)]
@@ -421,11 +420,12 @@ async fn reconfigure_orchestrator_with_settings(
     let skills =
         super::super::skills::catalog_snapshot(state.config.orchestrator.skills_dir.as_deref())
             .await;
-    let (providers, defs) = build_agent_definitions_with_skills(
+    let (providers, defs) = super::resolution::build_agent_definitions_with_skills_and_usage(
         &state.config.orchestrator,
         settings,
         &catalog,
         &skills,
+        state.llm_usage.clone(),
     );
     orch.reconfigure(providers, defs)
         .await

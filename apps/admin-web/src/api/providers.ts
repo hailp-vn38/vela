@@ -9,6 +9,8 @@ import type {
   ProviderListQuery,
   ProviderPage,
   ProviderPrepareResult,
+  ProviderHealthSnapshot,
+  HealthEntry,
   ProviderTemplatePage,
   TtsDiagnosticInput,
   UpdateProviderInput,
@@ -22,11 +24,11 @@ function providerPath(key: string) {
 }
 
 export const providersApi = {
-  async listAll(signal?: AbortSignal): Promise<ProviderPage> {
-    const first = await providersApi.list({ pageSize: 100, sort: 'name' }, signal)
+  async listAll(query: ProviderListQuery = {}, signal?: AbortSignal): Promise<ProviderPage> {
+    const first = await providersApi.list({ ...query, page: 1, pageSize: 100, sort: query.sort ?? 'name' }, signal)
     const items = [...first.items]
     for (let page = 2; page <= (first.total_pages ?? 1); page++) {
-      items.push(...(await providersApi.list({ page, pageSize: 100, sort: 'name' }, signal)).items)
+      items.push(...(await providersApi.list({ ...query, page, pageSize: 100, sort: query.sort ?? 'name' }, signal)).items)
     }
     return { ...first, items }
   },
@@ -53,7 +55,14 @@ export const providersApi = {
       q: query.q,
       type: query.type,
       sort: query.sort,
+      health: query.health,
     }), {}, { signal })
+  },
+  health(signal?: AbortSignal) {
+    return requestJson<ProviderHealthSnapshot>(`${providersPath}/health`, {}, { signal })
+  },
+  checkHealth(key: string, signal?: AbortSignal) {
+    return requestJson<HealthEntry>(`${providerPath(key)}/health/check`, jsonRequest('POST', {}), { signal })
   },
   get(key: string, signal?: AbortSignal) {
     return requestJson<AdminProvider>(providerPath(key), {}, { signal })

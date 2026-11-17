@@ -216,6 +216,8 @@ fn flatten_messages_and_media_prompts_preserve_structure() {
             },
         ],
         tools: Vec::new(),
+
+        usage_source: crate::providers::llm::UsageSource::Other,
     };
     let flat = flatten_messages(&req);
     assert!(flat.contains("[System]\nBe concise."));
@@ -231,7 +233,8 @@ fn flatten_messages_and_media_prompts_preserve_structure() {
             },
         ],
         tools: Vec::new(),
-    };
+
+        usage_source: crate::providers::llm::UsageSource::Other,};
     let orch_flat = flatten_messages(&orch_req);
     assert!(
         !orch_flat.contains("Orchestrator base instructions"),

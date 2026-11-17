@@ -35,6 +35,7 @@ pub struct FactoryMaterializer {
     supervisor: Arc<WorkerSupervisor>,
     onnx_fingerprint: Option<[u8; 32]>,
     extra_executable_fingerprints: HashMap<String, [u8; 32]>,
+    llm_metering: Option<crate::providers::llm::metered::MeteringDeps>,
     builds: AtomicU64,
     asset_ensures: AtomicU64,
 }
@@ -84,9 +85,18 @@ impl FactoryMaterializer {
             supervisor,
             onnx_fingerprint,
             extra_executable_fingerprints,
+            llm_metering: None,
             builds: AtomicU64::new(0),
             asset_ensures: AtomicU64::new(0),
         })
+    }
+
+    pub(crate) fn with_llm_metering(
+        mut self,
+        metering: crate::providers::llm::metered::MeteringDeps,
+    ) -> Self {
+        self.llm_metering = Some(metering);
+        self
     }
 
     /// Cumulative materialization counters for this instance. Labels are fixed-cardinality.
@@ -265,6 +275,7 @@ impl FactoryMaterializer {
             quota.clone(),
             physical_capacity,
             source,
+            self.llm_metering.as_ref(),
         )
         .map_err(|failure| match failure {
             DatabaseRuntimeFailure::Configuration => RuntimeError::Configuration,

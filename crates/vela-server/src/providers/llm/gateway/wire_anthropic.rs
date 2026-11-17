@@ -7,7 +7,8 @@ use tokio::sync::mpsc;
 
 use crate::{
     providers::llm::{
-        ChatMessage, LlmError, LlmEvent, LlmEventStream, LlmOutput, LlmRequest, ToolCall,
+        ChatMessage, LlmError, LlmEvent, LlmEventStream, LlmOutput, LlmRequest, TokenUsage,
+        ToolCall,
     },
     services::llm_gateway::GatewayLease,
 };
@@ -44,6 +45,22 @@ fn emit_anthropic_tool_call(
         arguments,
     })));
     true
+}
+
+fn emit_usage(
+    input_tokens: Option<u64>,
+    output_tokens: Option<u64>,
+    cached_input_tokens: Option<u64>,
+    tx: &mpsc::UnboundedSender<Result<LlmEvent, LlmError>>,
+) {
+    if let (Some(input_tokens), Some(output_tokens)) = (input_tokens, output_tokens) {
+        let _ = tx.send(Ok(LlmEvent::Usage(TokenUsage {
+            input_tokens,
+            output_tokens,
+            cached_input_tokens,
+            reasoning_tokens: None,
+        })));
+    }
 }
 
 pub(crate) async fn open_sse_stream(
@@ -181,6 +198,9 @@ pub(crate) async fn open_sse_stream(
     tokio::spawn(async move {
         let mut raw_buf: Vec<u8> = Vec::new();
         let mut active_tools: BTreeMap<u64, (String, String, String)> = BTreeMap::new();
+        let mut input_tokens = None;
+        let mut output_tokens = None;
+        let mut cached_input_tokens = None;
         let mut activity = super::provider::ActivityThrottle::new();
 
         loop {
@@ -218,6 +238,22 @@ pub(crate) async fn open_sse_stream(
                     continue;
                 };
                 match event_type {
+                    "message_start" => {
+                        let usage = val.get("message").and_then(|message| message.get("usage"));
+                        input_tokens = usage
+                            .and_then(|usage| usage.get("input_tokens"))
+                            .and_then(Value::as_u64);
+                        cached_input_tokens = usage
+                            .and_then(|usage| usage.get("cache_read_input_tokens"))
+                            .and_then(Value::as_u64);
+                    }
+                    "message_delta" => {
+                        output_tokens = val
+                            .get("usage")
+                            .and_then(|usage| usage.get("output_tokens"))
+                            .and_then(Value::as_u64)
+                            .or(output_tokens);
+                    }
                     "content_block_start" => {
                         let idx = val.get("index").and_then(Value::as_u64).unwrap_or(0);
                         if let Some(block) = val.get("content_block")
@@ -279,6 +315,7 @@ pub(crate) async fn open_sse_stream(
                                 return;
                             }
                         }
+                        emit_usage(input_tokens, output_tokens, cached_input_tokens, &tx);
                         let _ = tx.send(Ok(LlmEvent::Finished));
                         return;
                     }
@@ -299,6 +336,7 @@ pub(crate) async fn open_sse_stream(
                 return;
             }
         }
+        emit_usage(input_tokens, output_tokens, cached_input_tokens, &tx);
         let _ = tx.send(Ok(LlmEvent::Finished));
     });
 

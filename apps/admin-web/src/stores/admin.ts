@@ -338,7 +338,7 @@ export const useAdminStore = defineStore('admin', () => {
       const [agentPage, templatePage, providerPage, devicePage] = await Promise.all([
         agentsApi.list(signal),
         templatesApi.list({ pageSize: PAGE_SIZE, sort: 'name' }, signal),
-        providersApi.listAll(signal),
+        providersApi.listAll({}, signal),
         devicesApi.list({ pageSize: PAGE_SIZE }, signal),
       ])
 

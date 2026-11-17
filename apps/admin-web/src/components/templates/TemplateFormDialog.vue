@@ -4,6 +4,7 @@ import { computed, reactive, ref, useId, watch } from 'vue'
 
 import { formatApiError } from '@/api/errors'
 import BaseModal from '@/components/admin/BaseModal.vue'
+import ProviderSelect from '@/components/providers/ProviderSelect.vue'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/composables/useI18n'
 import {
@@ -224,10 +225,15 @@ async function submit() {
             <div class="template-binding-list">
               <label v-for="type in bindableTypes" :key="type" class="template-binding" :data-bound="Boolean(form.providerBindings[type])">
                 <span class="binding-label"><component :is="providerTypeIcons[type]" :size="13" aria-hidden="true" />{{ providerTypeLabel(type) }}</span>
-                <select v-model="form.providerBindings[type]" class="admin-input" :aria-label="providerTypeLabel(type)">
-                  <option value="">{{ t('templateForm.noProvider') }}</option>
-                  <option v-for="provider in candidatesFor(type)" :key="provider.id" :value="provider.id">{{ provider.name }} · {{ provider.adapter }}</option>
-                </select>
+                <ProviderSelect
+                  v-model="form.providerBindings[type]"
+                  :kind="type"
+                  :options="candidatesFor(type)"
+                  value-key="id"
+                  :placeholder="t('templateForm.noProvider')"
+                  placeholder-value=""
+                  :aria-label="providerTypeLabel(type)"
+                />
               </label>
             </div>
           </fieldset>

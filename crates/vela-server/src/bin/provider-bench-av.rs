@@ -149,6 +149,8 @@ fn request_from_item(item: &LlmWorkloadItem) -> anyhow::Result<LlmRequest> {
     Ok(LlmRequest {
         messages,
         tools: Vec::new(),
+
+        usage_source: vela_server::providers::llm::UsageSource::Other,
     })
 }
 

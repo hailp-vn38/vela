@@ -10,6 +10,7 @@ use thiserror::Error;
 pub mod backup;
 pub mod history;
 mod identity;
+pub mod llm_usage;
 mod mcp;
 pub(crate) mod memory_index;
 mod mutations;

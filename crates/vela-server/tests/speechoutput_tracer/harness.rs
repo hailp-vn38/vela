@@ -385,6 +385,7 @@ pub async fn start_router_with_limits(
         deployment: DeploymentConfig::default(),
         runtime: RuntimeConfig::default(),
         provider_runtime: None,
+        provider_health: Default::default(),
         llm: LlmConfig::default(),
         tts: TtsConfig::default(),
         speech_output: SpeechOutputConfig::default(),

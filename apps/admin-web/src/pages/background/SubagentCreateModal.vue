@@ -10,6 +10,7 @@ import type {
   CreateSubagentInput,
   JobSkillSummary,
 } from '@/api/types/agent-jobs'
+import ProviderSelect from '@/components/providers/ProviderSelect.vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/composables/useI18n'
@@ -17,7 +18,6 @@ import { renderMarkdown } from '@/lib/markdown'
 import {
   chatProviderOptions,
   domainToolsForCustomFlow,
-  formatProviderOptionLabel,
   normalizeTools,
 } from './backgroundAgentUtils'
 
@@ -289,17 +289,16 @@ async function submit() {
         <div class="grid gap-4 sm:grid-cols-2">
           <label class="block space-y-1.5">
             <span class="text-xs font-medium">{{ t('jobUi.providers') }}</span>
-            <select
+            <ProviderSelect
               v-model="form.provider_ref"
+              kind="llm"
+              :options="availableProviders"
+              value-key="ref"
+              :placeholder="t('jobUi.inheritProvider')"
               class="admin-input text-xs"
               :disabled="saving"
               data-subagent-provider-select
-            >
-              <option :value="null">{{ t('jobUi.inheritProvider') }}</option>
-              <option v-for="option in availableProviders" :key="option.ref" :value="option.ref">
-                {{ formatProviderOptionLabel(option) }}
-              </option>
-            </select>
+            />
           </label>
 
           <label class="block space-y-1.5">

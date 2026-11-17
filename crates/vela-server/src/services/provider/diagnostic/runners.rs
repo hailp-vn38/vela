@@ -51,7 +51,12 @@ impl ProviderDiagnosticService {
         let revision = snapshot.revision;
         let operation = self
             .registry
-            .llm_diagnostic(&provider_key, LlmRequest::text_turn(input), 32 * 1024)
+            .llm_diagnostic(
+                &provider_key,
+                LlmRequest::text_turn(input)
+                    .with_usage_source(crate::providers::llm::UsageSource::Diagnostic),
+                32 * 1024,
+            )
             .map_err(|_| ProviderDiagnosticError::RuntimeNotLoaded)?;
         let media_slot = operation.media_slot();
         let (text, runtime) = self

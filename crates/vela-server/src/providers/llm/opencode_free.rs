@@ -364,6 +364,9 @@ pub static REGISTRATION: ProviderAdapterRegistration = ProviderAdapterRegistrati
     None,
     crate::providers::registry::AdapterFactory::Llm(&FACTORY),
 )
+.with_health_probe(crate::providers::registry::HealthProbe::Remote(
+    crate::providers::health_probes::opencode_free_models,
+))
 .with_config_validator(validate_config);
 
 #[cfg(test)]

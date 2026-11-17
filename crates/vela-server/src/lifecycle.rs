@@ -255,6 +255,8 @@ pub struct ShutdownReport {
     pub controlled_closes: usize,
     /// Whether the archival writer held no record when the shared deadline passed.
     pub history_flushed: bool,
+    /// Whether pending LLM usage telemetry was committed before the shared deadline.
+    pub llm_usage_flushed: bool,
 }
 
 /// Everything shutdown coordinates, owned by the application rather than by any one task.
@@ -267,6 +269,7 @@ pub struct RuntimeLifecycle {
     provider_runtime: std::sync::OnceLock<
         std::sync::Weak<crate::services::provider_runtime::ProviderRuntimeManager>,
     >,
+    llm_usage: std::sync::OnceLock<std::sync::Weak<crate::services::llm_usage::LlmUsageLedger>>,
     gate: Arc<AdmissionGate>,
     drain: Arc<DrainRegistry>,
     /// Stops the listener from accepting new connections.
@@ -284,6 +287,7 @@ impl RuntimeLifecycle {
     pub fn new(grace: Duration) -> Arc<Self> {
         Arc::new(Self {
             provider_runtime: std::sync::OnceLock::new(),
+            llm_usage: std::sync::OnceLock::new(),
             gate: AdmissionGate::open(),
             drain: DrainRegistry::new(),
             listening: CancellationToken::new(),
@@ -338,6 +342,11 @@ impl RuntimeLifecycle {
         let _ = self.provider_runtime.set(Arc::downgrade(manager));
     }
 
+    /// Registers the telemetry ledger so ordered shutdown can persist its RAM tail.
+    pub fn observe_llm_usage(&self, ledger: &Arc<crate::services::llm_usage::LlmUsageLedger>) {
+        let _ = self.llm_usage.set(Arc::downgrade(ledger));
+    }
+
     /// The one transition every ordered shutdown starts from: no new work, no new connections.
     ///
     /// Returns whether this call closed the gate.  It is safe to call more than once, so a signal
@@ -388,6 +397,7 @@ impl RuntimeLifecycle {
         // issued rather than beside the drain, because a session that is still draining is still
         // enqueueing records and a writer measured against a moving target settles by accident.
         let history_flushed = self.flush_until(deadline).await;
+        let llm_usage_flushed = self.flush_llm_usage_until(deadline).await;
         let provider_resources_drained = match self
             .provider_runtime
             .get()
@@ -402,6 +412,28 @@ impl RuntimeLifecycle {
             outcome,
             controlled_closes,
             history_flushed,
+            llm_usage_flushed,
+        }
+    }
+
+    async fn flush_llm_usage_until(&self, deadline: Instant) -> bool {
+        let Some(ledger) = self.llm_usage.get().and_then(std::sync::Weak::upgrade) else {
+            return true;
+        };
+        match tokio::time::timeout_at(deadline, ledger.flush()).await {
+            Ok(Ok(())) => true,
+            Ok(Err(error)) => {
+                tracing::warn!(event = "llm_usage_shutdown_flush_failed", reason = %error,
+                    "Pending LLM usage telemetry was retained in memory after shutdown flush failed");
+                false
+            }
+            Err(_) => {
+                tracing::warn!(
+                    event = "llm_usage_shutdown_flush_timed_out",
+                    "The shared shutdown deadline arrived before pending LLM usage could be committed"
+                );
+                false
+            }
         }
     }
 

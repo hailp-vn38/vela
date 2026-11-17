@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import { Activity, Check, Layers, Link2, Plus, Search, X } from '@lucide/vue'
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import { formatApiError } from '@/api/errors'
+import { providersApi } from '@/api/providers'
+import { llmUsageApi, type LlmUsageSummary } from '@/api/llm-usage'
+import type { HealthStatus } from '@/api/types/providers'
 import type { TemplateProviderType } from '@/api/types/templates'
 import CardListSkeleton from '@/components/admin/CardListSkeleton.vue'
 import ConfirmDialog from '@/components/admin/ConfirmDialog.vue'
@@ -13,6 +17,7 @@ import ProviderCatalogCard from '@/components/providers/ProviderCatalogCard.vue'
 import ProviderTypeTabs from '@/components/providers/ProviderTypeTabs.vue'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/composables/useI18n'
+import { useProviderHealth } from '@/composables/useProviderHealth'
 import {
   llmCapabilityTags,
   providerSupportsLlmTag,
@@ -30,6 +35,21 @@ const store = useAdminStore()
 const router = useRouter()
 const route = useRoute()
 const { t, providerTypeLabel } = useI18n()
+const { healthOf, checkNow } = useProviderHealth()
+const healthFilter = ref<HealthStatus | 'all'>('all')
+const healthFilteredKeys = ref<Set<string> | null>(null)
+const healthLoading = ref(false)
+const healthError = ref('')
+const pinging = ref<Record<string, boolean>>({})
+const usageSummary = ref<LlmUsageSummary | null>(null)
+const usageError = ref('')
+let healthController: AbortController | undefined
+let usageController: AbortController | undefined
+onBeforeUnmount(() => {
+  healthController?.abort()
+  usageController?.abort()
+})
+onMounted(() => { void loadUsageSummary() })
 
 const ALL = 'all'
 
@@ -111,8 +131,11 @@ const deleteUsage = computed(() => (deleteTarget.value ? usageFor(deleteTarget.v
 /** Search and status narrow the catalog first, so the type counts stay truthful. */
 const filteredProviders = computed(() => {
   const byStatus = store.searchProviders(searchQuery.value)
-  if (statusFilter.value === ALL) return byStatus
-  return byStatus.filter((provider) => provider.status === (statusFilter.value as ProviderStatus))
+  const byProviderStatus = statusFilter.value === ALL
+    ? byStatus
+    : byStatus.filter((provider) => provider.status === (statusFilter.value as ProviderStatus))
+  if (healthFilter.value === ALL || !healthFilteredKeys.value) return byProviderStatus
+  return byProviderStatus.filter((provider) => healthFilteredKeys.value?.has(provider.id))
 })
 
 const typeCounts = computed(() => {
@@ -158,6 +181,7 @@ const hasFilters = computed(
   () =>
     activeType.value !== ALL ||
     statusFilter.value !== ALL ||
+    healthFilter.value !== ALL ||
     tagFilter.value !== ALL ||
     Boolean(searchQuery.value.trim()),
 )
@@ -186,6 +210,9 @@ function typeGroupBadgeClass(type: ProviderType) {
 function clearFilters() {
   searchQuery.value = ''
   statusFilter.value = ALL
+  healthFilter.value = ALL
+  healthFilteredKeys.value = null
+  healthError.value = ''
   tagFilter.value = ALL
   activeType.value = ALL
 }
@@ -233,6 +260,50 @@ function saveProvider(payload: {
 function linkProvider(templateId: string) {
   if (!selectedProvider.value) return
   store.linkProviderToTemplate(templateId, selectedProvider.value.type, selectedProvider.value.id)
+}
+
+async function loadUsageSummary() {
+  usageController?.abort()
+  const controller = new AbortController()
+  usageController = controller
+  try {
+    usageSummary.value = await llmUsageApi.summary('24h', controller.signal)
+  } catch (cause) {
+    if (!controller.signal.aborted) usageError.value = formatApiError(cause)
+  }
+}
+
+async function setHealthFilter(value: HealthStatus | 'all') {
+  healthFilter.value = value
+  healthError.value = ''
+  healthController?.abort()
+  healthFilteredKeys.value = null
+  if (value === ALL) { healthLoading.value = false; return }
+  const controller = new AbortController()
+  healthController = controller
+  healthLoading.value = true
+  try {
+    const providers = await providersApi.listAll({ health: value }, controller.signal)
+    if (!controller.signal.aborted) {
+      healthFilteredKeys.value = new Set(providers.items.map((provider) => provider.key))
+    }
+  } catch (cause) {
+    if (!controller.signal.aborted) healthError.value = formatApiError(cause)
+  } finally {
+    if (!controller.signal.aborted) healthLoading.value = false
+  }
+}
+
+async function pingProvider(key: string) {
+  if (pinging.value[key]) return
+  pinging.value = { ...pinging.value, [key]: true }
+  try {
+    await checkNow(key)
+  } catch {
+    healthError.value = t('providers.pingFailed')
+  } finally {
+    pinging.value = { ...pinging.value, [key]: false }
+  }
 }
 
 function confirmDelete() {
@@ -330,6 +401,21 @@ const heroStats = computed(() => [
           </option>
         </select>
 
+        <select
+          class="admin-input sm:w-48"
+          data-health-filter
+          :value="healthFilter"
+          :aria-label="t('providers.healthFilter')"
+          :disabled="healthLoading"
+          @change="setHealthFilter(($event.target as HTMLSelectElement).value as HealthStatus | 'all')"
+        >
+          <option value="all">{{ t('providers.allHealth') }}</option>
+          <option value="up">{{ t('providerHealth.status.up') }}</option>
+          <option value="degraded">{{ t('providerHealth.status.degraded') }}</option>
+          <option value="down">{{ t('providerHealth.status.down') }}</option>
+          <option value="unknown">{{ t('providerHealth.status.unknown') }}</option>
+        </select>
+
         <span class="inline-flex items-center self-start rounded-full border border-border/70 bg-muted/30 px-2.5 py-1 text-xs font-medium text-muted-foreground sm:self-auto">
           {{ t('providers.resultCount', { count: visibleProviders.length }) }}
         </span>
@@ -347,7 +433,9 @@ const heroStats = computed(() => [
       </div>
     </div>
 
-    <CardListSkeleton v-if="store.loading" class="gap-3 sm:grid-cols-2 xl:grid-cols-3" />
+    <p v-if="healthError" role="alert" class="rounded-lg border border-danger/30 bg-danger/10 p-3 text-sm text-danger">{{ healthError }}</p>
+    <p v-if="usageError" aria-live="polite" class="text-xs text-muted-foreground">{{ usageError }}</p>
+    <CardListSkeleton v-if="store.loading || healthLoading" class="gap-3 sm:grid-cols-2 xl:grid-cols-3" />
 
     <!-- Grouped Compact 3-Column Grid -->
     <div v-else-if="displayGroups.length" class="space-y-4">
@@ -378,6 +466,10 @@ const heroStats = computed(() => [
             @link="openLink(provider)"
             @duplicate="store.duplicateProvider(provider.id)"
             @delete="deleteTarget = provider"
+            :health="healthOf(provider.id)"
+            :checking="Boolean(pinging[provider.id])"
+            :usage-summary="provider.type === 'llm' ? usageSummary?.items.find((item) => item.provider_key === provider.id)?.counts : undefined"
+            @ping="pingProvider(provider.id)"
           />
         </div>
       </section>
@@ -409,7 +501,7 @@ const heroStats = computed(() => [
     </div>
 
     <div
-      v-else-if="statusFilter !== ALL"
+      v-else-if="statusFilter !== ALL || healthFilter !== ALL"
       class="rounded-xl border border-dashed border-border/80 px-4 py-12 text-center"
     >
       <p class="text-sm font-medium">{{ t('providers.filterEmptyTitle') }}</p>

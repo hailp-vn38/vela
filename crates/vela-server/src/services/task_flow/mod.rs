@@ -30,7 +30,9 @@ mod tests_providers;
 #[cfg(test)]
 mod tests_recipe_start;
 
-pub(crate) use agent_settings::install_server_media_runtime;
+pub(crate) use agent_settings::{
+    build_agent_definitions_with_skills_and_observers, install_server_media_runtime,
+};
 #[cfg(test)]
 pub(crate) use agent_settings::validate_agent_overrides;
 pub use agent_settings::{
@@ -39,7 +41,9 @@ pub use agent_settings::{
     CatalogMediaBackend, CatalogTtsSynthesizerBackend, CatalogVideoGeneratorBackend,
     CreateCustomSubagentInput, DEFAULT_ORCHESTRATOR_PROVIDER_REF, DEFAULT_USER_ROOT_AGENT_ID,
     PersistedBackgroundSettings, ResolvedLlmProvider, SubagentMutationError,
-    WIKI_AUTOFLOW_ROOT_AGENT_ID, build_agent_definitions_with_skills, create_custom_subagent,
+    WIKI_AUTOFLOW_ROOT_AGENT_ID, build_agent_definitions_with_skills,
+    build_agent_definitions_with_skills_and_usage,
+    create_custom_subagent,
     custom_subagent_flow_policy, default_orchestrator_provider, delete_custom_subagent,
     find_agent_spec, find_tool_owner_spec, is_user_routable_root_agent, load_persisted_settings,
     normalize_user_target_agent, project_agents_json_with_skills, required_job_skills,
@@ -285,6 +289,25 @@ pub async fn init_from_app_config_with_catalog(
     catalog: &[ResolvedLlmProvider],
     memory: TaskMemoryAccess,
 ) -> Result<TaskFlowRuntime, TaskFlowError> {
+    init_from_app_config_with_catalog_and_usage(config, catalog, memory, None).await
+}
+
+pub async fn init_from_app_config_with_catalog_and_usage(
+    config: &AppConfig,
+    catalog: &[ResolvedLlmProvider],
+    memory: TaskMemoryAccess,
+    usage_ledger: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,
+) -> Result<TaskFlowRuntime, TaskFlowError> {
+    init_from_app_config_with_catalog_and_observers(config, catalog, memory, usage_ledger, None).await
+}
+
+pub(crate) async fn init_from_app_config_with_catalog_and_observers(
+    config: &AppConfig,
+    catalog: &[ResolvedLlmProvider],
+    memory: TaskMemoryAccess,
+    usage_ledger: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,
+    health_observer: Option<Arc<dyn crate::providers::llm::metered::LlmOutcomeObserver>>,
+) -> Result<TaskFlowRuntime, TaskFlowError> {
     let autoflow_notify = Arc::new(Notify::new());
     let mut wiki_engine = init_wiki_engine(&config.wiki)?;
 
@@ -316,6 +339,8 @@ pub async fn init_from_app_config_with_catalog(
         autoflow_notify.clone(),
         catalog,
         memory,
+        usage_ledger,
+        health_observer,
     )
     .await?;
 
@@ -334,6 +359,8 @@ async fn init_orchestrator_and_task_manager(
     autoflow_notify: Arc<Notify>,
     catalog: &[ResolvedLlmProvider],
     memory: TaskMemoryAccess,
+    usage_ledger: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,
+    health_observer: Option<Arc<dyn crate::providers::llm::metered::LlmOutcomeObserver>>,
 ) -> Result<(Arc<Orchestrator>, Arc<TaskManager>), TaskFlowError> {
     std::fs::create_dir_all(&cfg.store_dir)?;
     std::fs::create_dir_all(&cfg.tasks_store_dir)?;
@@ -386,8 +413,14 @@ async fn init_orchestrator_and_task_manager(
         cfg.skills_dir.as_deref(),
     );
     let skills = skills::catalog_snapshot(cfg.skills_dir.as_deref()).await;
-    let (providers, mut agents) =
-        build_agent_definitions_with_skills(cfg, &persisted, catalog, &skills);
+    let (providers, mut agents) = build_agent_definitions_with_skills_and_observers(
+        cfg,
+        &persisted,
+        catalog,
+        &skills,
+        usage_ledger,
+        health_observer,
+    );
     let recipe_start_manager = Arc::new(OnceLock::new());
     agents.extend(recipe_agents::playlist_recipe_agents(
         &cfg.prompts_dir,

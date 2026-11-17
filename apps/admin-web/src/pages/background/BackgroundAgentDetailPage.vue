@@ -35,6 +35,7 @@ import type {
 import DetailHeader from '@/components/admin/DetailHeader.vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import ProviderSelect from '@/components/providers/ProviderSelect.vue'
 import { useI18n } from '@/composables/useI18n'
 import { useErrorToast, useSuccessToast } from '@/composables/useNotify'
 import { renderMarkdown } from '@/lib/markdown'
@@ -791,23 +792,16 @@ onBeforeUnmount(() => controller?.abort())
             <div class="grid gap-3.5 sm:grid-cols-2">
               <label class="block space-y-1.5">
                 <span class="block text-xs font-semibold">{{ t('jobUi.providers') }}</span>
-                <select
+                <ProviderSelect
                   v-model="form.provider_ref"
+                  kind="llm"
+                  :options="agentProviderOptions"
+                  value-key="ref"
+                  :placeholder="`${t('jobUi.inheritProvider')} (${fallbackProviderRef ?? t('jobUi.unavailable')})`"
                   class="admin-input h-9 text-xs"
                   data-agent-provider
                   :disabled="saving"
-                >
-                  <option :value="null">
-                    {{ t('jobUi.inheritProvider') }} ({{ fallbackProviderRef }})
-                  </option>
-                  <option
-                    v-for="option in agentProviderOptions"
-                    :key="option.ref"
-                    :value="option.ref"
-                  >
-                    {{ formatProviderOptionLabel(option) }}
-                  </option>
-                </select>
+                />
               </label>
 
               <div class="space-y-1.5">
@@ -1110,23 +1104,17 @@ onBeforeUnmount(() => controller?.abort())
                         </strong>
                       </span>
                     </div>
-                    <select
+                    <ProviderSelect
                       v-model="form.tool_providers[toolName]"
+                      kind="llm"
+                      :options="providerOptionsForTag(providerOptions, requiredTag)"
+                      value-key="ref"
+                      :placeholder="`${t('jobUi.autoToolProvider')} (${requiredTag})`"
+                      placeholder-value=""
                       :data-tool-provider="toolName"
                       class="admin-input h-8 text-xs"
                       :disabled="saving"
-                    >
-                      <option value="">
-                        {{ t('jobUi.autoToolProvider') }} ({{ requiredTag }})
-                      </option>
-                      <option
-                        v-for="option in providerOptionsForTag(providerOptions, requiredTag)"
-                        :key="option.ref"
-                        :value="option.ref"
-                      >
-                        {{ formatProviderOptionLabel(option) }}
-                      </option>
-                    </select>
+                    />
                   </div>
                 </div>
               </div>

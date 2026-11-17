@@ -11,6 +11,7 @@ import type {
   BackgroundSettingsUpdate,
 } from '@/api/types/agent-jobs'
 import DetailHeader from '@/components/admin/DetailHeader.vue'
+import ProviderSelect from '@/components/providers/ProviderSelect.vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/composables/useI18n'
@@ -18,7 +19,6 @@ import { useErrorToast, useSuccessToast } from '@/composables/useNotify'
 import {
   chatProviderOptions as filterChatProviderOptions,
   findProvider as findCatalogProvider,
-  formatProviderOptionLabel,
 } from './backgroundAgentUtils'
 
 const router = useRouter()
@@ -208,27 +208,17 @@ onBeforeUnmount(() => controller?.abort())
 
         <label class="block space-y-1.5">
           <span class="block text-xs font-semibold">{{ t('jobUi.providersDefaultLabel') }}</span>
-          <select
+          <ProviderSelect
             v-model="draft.orchestrator_llm_provider"
+            kind="llm"
+            :options="chatProviderOptions"
+            value-key="ref"
+            :placeholder="t('jobUi.chooseProvider')"
             class="admin-input h-9 text-xs"
             data-input="primary"
             data-orchestrator-provider
             :disabled="saving"
-          >
-            <option :value="null">{{ t('jobUi.chooseProvider') }}</option>
-            <option v-for="option in chatProviderOptions" :key="option.ref" :value="option.ref">
-              {{ formatProviderOptionLabel(option) }}
-            </option>
-            <option
-              v-if="
-                draft.orchestrator_llm_provider &&
-                !chatProviderOptions.some(p => p.ref === draft.orchestrator_llm_provider)
-              "
-              :value="draft.orchestrator_llm_provider"
-            >
-              {{ draft.orchestrator_llm_provider }} ({{ t('jobUi.unavailable') }})
-            </option>
-          </select>
+          />
         </label>
 
         <div class="flex flex-wrap items-center gap-1.5 text-xs">
@@ -275,23 +265,16 @@ onBeforeUnmount(() => controller?.abort())
         </div>
         <label class="block space-y-1.5">
           <span class="block text-xs font-semibold">{{ t('jobUi.providersDefaultLabel') }}</span>
-          <select
+          <ProviderSelect
             v-model="draft.wiki_chat_llm_provider"
+            kind="llm"
+            :options="chatProviderOptions"
+            value-key="ref"
+            :placeholder="t('jobUi.chooseProvider')"
             class="admin-input h-9 text-xs"
             data-wiki-chat-provider
             :disabled="saving"
-          >
-            <option :value="null">{{ t('jobUi.chooseProvider') }}</option>
-            <option v-for="option in chatProviderOptions" :key="option.ref" :value="option.ref">
-              {{ formatProviderOptionLabel(option) }}
-            </option>
-            <option
-              v-if="draft.wiki_chat_llm_provider && !chatProviderOptions.some(p => p.ref === draft.wiki_chat_llm_provider)"
-              :value="draft.wiki_chat_llm_provider"
-            >
-              {{ draft.wiki_chat_llm_provider }} ({{ t('jobUi.unavailable') }})
-            </option>
-          </select>
+          />
         </label>
       </section>
 
@@ -309,27 +292,17 @@ onBeforeUnmount(() => controller?.abort())
 
         <label class="block space-y-1.5">
           <span class="block text-xs font-semibold">{{ t('jobUi.providersDefaultLabel') }}</span>
-          <select
+          <ProviderSelect
             v-model="draft.worker_llm_provider"
+            kind="llm"
+            :options="chatProviderOptions"
+            value-key="ref"
+            :placeholder="t('jobUi.chooseProvider')"
             class="admin-input h-9 text-xs"
             data-input="worker"
             data-worker-provider
             :disabled="saving"
-          >
-            <option :value="null">{{ t('jobUi.chooseProvider') }}</option>
-            <option v-for="option in chatProviderOptions" :key="option.ref" :value="option.ref">
-              {{ formatProviderOptionLabel(option) }}
-            </option>
-            <option
-              v-if="
-                draft.worker_llm_provider &&
-                !chatProviderOptions.some(p => p.ref === draft.worker_llm_provider)
-              "
-              :value="draft.worker_llm_provider"
-            >
-              {{ draft.worker_llm_provider }} ({{ t('jobUi.unavailable') }})
-            </option>
-          </select>
+          />
         </label>
 
         <div class="flex flex-wrap items-center gap-1.5 text-xs">

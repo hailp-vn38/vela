@@ -25,6 +25,7 @@ import DetailHero from '@/components/admin/DetailHero.vue'
 import { Badge } from '@/components/ui/badge'
 import ProviderFormModal from '@/components/admin/ProviderFormModal.vue'
 import ProviderTestPanel from '@/components/providers/ProviderTestPanel.vue'
+import ProviderUsagePanel from '@/components/providers/ProviderUsagePanel.vue'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/composables/useI18n'
 import { useErrorToast } from '@/composables/useNotify'
@@ -38,7 +39,7 @@ import { redactEndpoint } from '@/lib/providerEndpoint'
 import { providerTypeIcons } from '@/lib/providerTypeIcons'
 import { useAdminStore } from '@/stores/admin'
 
-type DetailTab = 'overview' | 'config' | 'runtime' | 'test' | 'bindings'
+type DetailTab = 'overview' | 'config' | 'runtime' | 'test' | 'bindings' | 'usage'
 
 const route = useRoute()
 const router = useRouter()
@@ -504,7 +505,27 @@ onBeforeUnmount(() => {
             {{ bindingTotal }}
           </span>
         </button>
+        <button
+          v-if="provider.type === 'llm'"
+          type="button"
+          data-usage-tab
+          class="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors"
+          :class="
+            activeTab === 'usage'
+              ? 'border-primary/40 bg-primary/12 text-foreground'
+              : 'border-transparent text-muted-foreground hover:bg-muted/40 hover:text-foreground'
+          "
+          @click="activeTab = 'usage'"
+        >
+          <Activity class="size-3.5" aria-hidden="true" />
+          {{ t('providerDetail.tab.usage') }}
+        </button>
       </nav>
+
+      <ProviderUsagePanel
+        v-if="provider.type === 'llm' && activeTab === 'usage'"
+        :provider-key="provider.key"
+      />
 
       <!-- TAB 1: OVERVIEW -->
       <div v-show="activeTab === 'overview'" class="space-y-4">
