@@ -1170,7 +1170,7 @@ pub fn parse_device_push_broker_url(value: &str) -> Result<DevicePushBrokerUrl, 
         .ok_or("must include a valid port")?;
     if !url.username().is_empty()
         || url.password().is_some()
-        || url.path() != "/"
+        || !(url.path().is_empty() || url.path() == "/")
         || url.query().is_some()
         || url.fragment().is_some()
     {

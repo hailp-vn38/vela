@@ -70,6 +70,7 @@ fn device_push_broker_url_accepts_supported_schemes_and_requires_a_port() {
         ("mqtt://broker.example:1883", "broker.example", 1883, false),
         ("mqtts://broker.example:8883", "broker.example", 8883, true),
         ("broker.example:1883", "broker.example", 1883, false),
+        ("mqtt://broker.example:1883/", "broker.example", 1883, false),
     ] {
         let parsed = crate::config::parse_device_push_broker_url(input).unwrap();
         assert_eq!(parsed.host, host);
