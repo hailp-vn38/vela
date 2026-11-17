@@ -1,6 +1,6 @@
 name: release
 
-# Builds Docker images and a self-contained macOS package; users download and run it (docs/macos-native.md).
+# Builds Docker images and self-contained macOS and Linux packages; users download and run them (docs/native-install.md).
 on:
   push:
     tags: ['v*']
@@ -88,29 +88,38 @@ jobs:
           if [[ $GITHUB_EVENT_NAME == push ]]; then tags+=(-t "$image:latest"); fi
           docker buildx imagetools create "${tags[@]}" $(printf "$image@sha256:%s " *)
 
-  macos:
+  native:
+    name: native (${{ matrix.os }}-${{ matrix.arch }})
     strategy:
+      fail-fast: false
       matrix:
         include:
-          - runner: macos-14   # Apple Silicon
-            arch: arm64
+          - { runner: macos-15,        os: macos, arch: arm64 }
+          - { runner: macos-15-intel,  os: macos, arch: x86_64 }
+          # Oldest LTS image so the binary runs on older glibc (Debian 12, Ubuntu 22.04+).
+          - { runner: ubuntu-22.04,     os: linux, arch: x86_64 }
+          - { runner: ubuntu-22.04-arm, os: linux, arch: aarch64 }
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
+      - name: Linux build tools
+        if: matrix.os == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake pkg-config
       - uses: dtolnay/rust-toolchain@1.98.1
       - uses: Swatinem/rust-cache@v2
         with:
-          key: release-macos-${{ matrix.arch }}
+          key: release-${{ matrix.os }}-${{ matrix.arch }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
       - name: Package
-        run: scripts/package-macos.sh --version "$VERSION" --out dist
+        run: scripts/package-release.sh --version "$VERSION" --out dist
       - name: Smoke test extracted package
         run: |
-          tar -xzf "dist/vela-$VERSION-macos-${{ matrix.arch }}.tar.gz" -C "$RUNNER_TEMP"
-          folder="$RUNNER_TEMP/vela-$VERSION-macos-${{ matrix.arch }}"
+          name="vela-$VERSION-${{ matrix.os }}-${{ matrix.arch }}"
+          tar -xzf "dist/$name.tar.gz" -C "$RUNNER_TEMP"
+          folder="$RUNNER_TEMP/$name"
           "$folder/vela.sh" init
           "$folder/vela.sh" check
           "$folder/vela.sh" run > "$RUNNER_TEMP/server.log" 2>&1 &
@@ -123,17 +132,17 @@ jobs:
           if [[ -z ${ok:-} ]]; then tail -n 40 "$RUNNER_TEMP/server.log"; exit 1; fi
       - uses: actions/upload-artifact@v4
         with:
-          name: macos-${{ matrix.arch }}
+          name: native-${{ matrix.os }}-${{ matrix.arch }}
           path: dist/*
 
   publish:
     if: github.event_name == 'push'
-    needs: [docker-manifest, macos]
+    needs: [docker-manifest, native]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: macos-*
+          pattern: native-*
           path: dist
           merge-multiple: true
       - name: Create GitHub Release

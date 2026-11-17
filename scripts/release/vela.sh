@@ -1,11 +1,18 @@
 #!/usr/bin/env bash
-# Control script shipped inside the macOS release package. Run it from the extracted folder:
-# everything (config, secrets, data, models, logs) lives next to it. Guide: docs/macos-native.md
+# Control script shipped inside the macOS and Linux release packages. Run it from the extracted
+# folder: everything (config, secrets, data, models, logs) lives next to it.
+# Guide: docs/native-install.md
 set -euo pipefail
 
 HOME_DIR=$(cd "$(dirname "$0")" && pwd)
 cd "$HOME_DIR"
-LABEL=${VELA_LABEL:-com.vela.server}
+case $(uname -s) in
+  Darwin) OS=darwin; ORT_LIB=libonnxruntime.dylib ;;
+  Linux) OS=linux; ORT_LIB=libonnxruntime.so ;;
+  *) echo "error: unsupported OS $(uname -s)" >&2; exit 1 ;;
+esac
+LABEL=${VELA_LABEL:-com.vela.server}   # launchd label (macOS)
+UNIT=${VELA_UNIT:-vela-server}         # systemd unit name (Linux)
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
@@ -20,8 +27,9 @@ Usage: ./vela.sh <command>
   init                  Create config.toml, secrets.env, credential-keys.json, data/ (never overwrites)
   run                   Run the server in the foreground (Ctrl-C to stop)
   service-install [--daemon]
-                        Run under launchd and start at login (--daemon: at boot, needs sudo)
-  service-uninstall     Remove the launchd service; files stay
+                        Run in the background and start at login (macOS launchd / Linux systemd);
+                        --daemon starts at boot as a system service and needs sudo
+  service-uninstall     Remove the service; files stay
   start | stop | restart | status | logs
   check                 Check the folder before starting
   web-config            Print an nginx server block for the web UI on port \${VELA_WEB_PORT:-8080}
@@ -42,7 +50,7 @@ cmd_init() {
   if [[ -e config.toml ]]; then
     kept config.toml
   else
-    VOICE_TOKEN=$(random_token) JWT_SECRET=$(random_token) \
+    VOICE_TOKEN=$(random_token) JWT_SECRET=$(random_token) ORT_LIB=$ORT_LIB \
       python3 - share/config.prod.example.toml config.toml <<'EOF'
 import os, re, sys
 text = open(sys.argv[1]).read()
@@ -50,7 +58,7 @@ text = text.replace("REPLACE_WITH_VOICE_TOKEN", os.environ["VOICE_TOKEN"])
 text = text.replace("REPLACE_WITH_RANDOM_JWT_SECRET_OF_32_CHARS_OR_MORE", os.environ["JWT_SECRET"])
 # The web proxy is the public listener; the server stays on loopback.
 text = re.sub(r'(?m)^bind = ".*"$', 'bind = "127.0.0.1:8000"', text, count=1)
-text = text.replace("/app/runtime/onnxruntime/libonnxruntime.so", "runtime/onnxruntime/libonnxruntime.dylib")
+text = text.replace("/app/runtime/onnxruntime/libonnxruntime.so", "runtime/onnxruntime/" + os.environ["ORT_LIB"])
 text = text.replace("/app/data/", "data/")
 text = text.replace("/app/docker/", "")
 if "credential_keys_file" not in text:
@@ -80,7 +88,7 @@ EOF
   for dir in data models logs runtime/kokoro-vi; do
     if [[ -d $dir ]]; then kept "$dir/"; else mkdir -p "$dir"; created "$dir/"; fi
   done
-  xattr -dr com.apple.quarantine "$HOME_DIR" 2>/dev/null || true
+  if [[ $OS == darwin ]]; then xattr -dr com.apple.quarantine "$HOME_DIR" 2>/dev/null || true; fi
   say ""
   say "Next: edit config.toml and secrets.env, then ./vela.sh run (or ./vela.sh service-install)"
 }
@@ -118,22 +126,21 @@ cmd_run() {
   exec ./bin/vela-server "$@"
 }
 
-# ---------- launchd ----------
+# ---------- service: launchd (macOS) ----------
 
-daemon_mode() { [[ -f /Library/LaunchDaemons/$LABEL.plist ]]; }
-plist_path() { if daemon_mode; then echo "/Library/LaunchDaemons/$LABEL.plist"; else echo "$HOME/Library/LaunchAgents/$LABEL.plist"; fi; }
-domain() { if daemon_mode; then echo system; else echo "gui/$(id -u)"; fi; }
-as_domain() { if daemon_mode; then sudo "$@"; else "$@"; fi; }
-loaded() { launchctl print "$(domain)/$LABEL" >/dev/null 2>&1; }
-require_service() { [[ -f $(plist_path) ]] || die "service not installed; run ./vela.sh service-install"; }
+darwin_daemon() { [[ -f /Library/LaunchDaemons/$LABEL.plist ]]; }
+darwin_plist() { if darwin_daemon; then echo "/Library/LaunchDaemons/$LABEL.plist"; else echo "$HOME/Library/LaunchAgents/$LABEL.plist"; fi; }
+darwin_domain() { if darwin_daemon; then echo system; else echo "gui/$(id -u)"; fi; }
+darwin_ctl() { if darwin_daemon; then sudo launchctl "$@"; else launchctl "$@"; fi; }
+darwin_loaded() { launchctl print "$(darwin_domain)/$LABEL" >/dev/null 2>&1; }
+darwin_installed() { [[ -f $(darwin_plist) ]]; }
 
-cmd_service_install() {
+darwin_service_install() {
   local daemon=false path user_key=""
   [[ ${1:-} == --daemon ]] && daemon=true
-  [[ -f config.toml ]] || die "run ./vela.sh init first"
-  if [[ -f $(plist_path) ]]; then
+  if darwin_installed; then
     local existing
-    existing=$(plutil -extract WorkingDirectory raw "$(plist_path)" 2>/dev/null || true)
+    existing=$(plutil -extract WorkingDirectory raw "$(darwin_plist)" 2>/dev/null || true)
     [[ $existing == "$HOME_DIR" ]] || die "$LABEL already points to $existing; run service-uninstall there first"
   fi
   if $daemon; then
@@ -143,7 +150,6 @@ cmd_service_install() {
     path="$HOME/Library/LaunchAgents/$LABEL.plist"
     mkdir -p "$(dirname "$path")"
   fi
-  mkdir -p logs
   local tmp
   tmp=$(mktemp)
   cat > "$tmp" <<EOF
@@ -168,48 +174,118 @@ cmd_service_install() {
 </plist>
 EOF
   plutil -lint "$tmp" >/dev/null
-  if $daemon; then
-    sudo install -m 644 -o root -g wheel "$tmp" "$path"
-  else
-    install -m 644 "$tmp" "$path"
-  fi
+  if $daemon; then sudo install -m 644 -o root -g wheel "$tmp" "$path"; else install -m 644 "$tmp" "$path"; fi
   rm -f "$tmp"
-  loaded && as_domain launchctl bootout "$(domain)/$LABEL" 2>/dev/null || true
-  as_domain launchctl bootstrap "$(domain)" "$path"
+  darwin_loaded && darwin_ctl bootout "$(darwin_domain)/$LABEL" 2>/dev/null || true
+  darwin_ctl bootstrap "$(darwin_domain)" "$path"
   say "installed $path; the server starts now and at every $($daemon && echo boot || echo login)"
 }
 
-cmd_service_uninstall() {
-  require_service
+darwin_service_uninstall() {
   local path
-  path=$(plist_path)
-  as_domain launchctl bootout "$(domain)/$LABEL" 2>/dev/null || true
-  as_domain rm -f "$path"
+  path=$(darwin_plist)
+  darwin_ctl bootout "$(darwin_domain)/$LABEL" 2>/dev/null || true
+  if darwin_daemon; then sudo rm -f "$path"; else rm -f "$path"; fi
   say "removed $path (files stay in $HOME_DIR)"
 }
 
-cmd_start() {
-  require_service
-  if loaded; then as_domain launchctl kickstart "$(domain)/$LABEL"; else as_domain launchctl bootstrap "$(domain)" "$(plist_path)"; fi
-}
-cmd_stop() {
-  require_service
-  # bootout stops it despite KeepAlive; start loads it again.
-  as_domain launchctl bootout "$(domain)/$LABEL" 2>/dev/null || true
-  say "stopped"
-}
-cmd_restart() {
-  require_service
-  if loaded; then as_domain launchctl kickstart -k "$(domain)/$LABEL"; else cmd_start; fi
-}
-
-cmd_status() {
-  printf 'folder   %s\nversion  %s\n' "$HOME_DIR" "$(cat VERSION 2>/dev/null || echo unknown)"
-  if [[ -f $(plist_path) ]] && loaded; then
-    launchctl print "$(domain)/$LABEL" | grep -E '^\s+(state|pid|last exit code) =' | sed 's/^[[:space:]]*/service  /'
+darwin_start() { if darwin_loaded; then darwin_ctl kickstart "$(darwin_domain)/$LABEL"; else darwin_ctl bootstrap "$(darwin_domain)" "$(darwin_plist)"; fi; }
+# bootout stops it despite KeepAlive; start loads it again.
+darwin_stop() { darwin_ctl bootout "$(darwin_domain)/$LABEL" 2>/dev/null || true; }
+darwin_restart() { if darwin_loaded; then darwin_ctl kickstart -k "$(darwin_domain)/$LABEL"; else darwin_start; fi; }
+darwin_status() {
+  if darwin_installed && darwin_loaded; then
+    launchctl print "$(darwin_domain)/$LABEL" | grep -E '^\s+(state|pid|last exit code) =' | sed 's/^[[:space:]]*/service  /'
   else
     say "service  not loaded"
   fi
+}
+
+# ---------- service: systemd (Linux) ----------
+
+linux_system_unit() { echo "/etc/systemd/system/$UNIT.service"; }
+linux_user_unit() { echo "$HOME/.config/systemd/user/$UNIT.service"; }
+linux_daemon() { [[ -f $(linux_system_unit) ]]; }
+linux_unit_path() { if linux_daemon; then linux_system_unit; else linux_user_unit; fi; }
+linux_ctl() { if linux_daemon; then sudo systemctl "$@"; else systemctl --user "$@"; fi; }
+linux_installed() { [[ -f $(linux_unit_path) ]]; }
+
+linux_service_install() {
+  command -v systemctl >/dev/null || die "systemd is required for service-install; use ./vela.sh run instead"
+  local daemon=false path wanted
+  [[ ${1:-} == --daemon ]] && daemon=true
+  if linux_installed; then
+    local existing
+    existing=$(sed -n 's/^WorkingDirectory=//p' "$(linux_unit_path)" | head -1)
+    [[ $existing == "$HOME_DIR" ]] || die "$UNIT already points to $existing; run service-uninstall there first"
+  fi
+  if $daemon; then path=$(linux_system_unit); wanted=multi-user.target; else path=$(linux_user_unit); wanted=default.target; mkdir -p "$(dirname "$path")"; fi
+  local tmp
+  tmp=$(mktemp)
+  cat > "$tmp" <<EOF
+[Unit]
+Description=Vela Voice Agent server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+$($daemon && echo "User=$(id -un)")
+WorkingDirectory=$HOME_DIR
+ExecStart=$HOME_DIR/vela.sh run
+Restart=always
+RestartSec=10
+TimeoutStopSec=30
+Environment=PATH=$HOME_DIR/data/bin:/usr/local/bin:/usr/bin:/bin
+StandardOutput=append:$HOME_DIR/logs/server.log
+StandardError=append:$HOME_DIR/logs/server.err.log
+
+[Install]
+WantedBy=$wanted
+EOF
+  if $daemon; then sudo install -m 644 -o root -g root "$tmp" "$path"; else install -m 644 "$tmp" "$path"; fi
+  rm -f "$tmp"
+  linux_ctl daemon-reload
+  linux_ctl enable --now "$UNIT.service"
+  if ! $daemon; then
+    # A user service stops at logout unless lingering is on; lingering also starts it at boot.
+    loginctl enable-linger "$(id -un)" 2>/dev/null || say "note: could not enable lingering; run: sudo loginctl enable-linger $(id -un)"
+  fi
+  say "installed $path; the server starts now and at every $($daemon && echo boot || echo login)"
+}
+
+linux_service_uninstall() {
+  local path
+  path=$(linux_unit_path)
+  linux_ctl disable --now "$UNIT.service" 2>/dev/null || true
+  if linux_daemon; then sudo rm -f "$path"; else rm -f "$path"; fi
+  linux_ctl daemon-reload 2>/dev/null || true
+  say "removed $path (files stay in $HOME_DIR)"
+}
+
+linux_start() { linux_ctl start "$UNIT.service"; }
+linux_stop() { linux_ctl stop "$UNIT.service"; }
+linux_restart() { linux_ctl restart "$UNIT.service"; }
+linux_status() {
+  if linux_installed; then
+    linux_ctl show "$UNIT.service" -p ActiveState -p SubState -p MainPID | sed 's/^/service  /'
+  else
+    say "service  not installed"
+  fi
+}
+
+# ---------- service commands ----------
+
+require_service() { "${OS}_installed" || die "service not installed; run ./vela.sh service-install"; }
+cmd_service_install() { [[ -f config.toml ]] || die "run ./vela.sh init first"; mkdir -p logs; "${OS}_service_install" "$@"; }
+cmd_service_uninstall() { require_service; "${OS}_service_uninstall"; }
+cmd_start() { require_service; "${OS}_start"; }
+cmd_stop() { require_service; "${OS}_stop"; say "stopped"; }
+cmd_restart() { require_service; "${OS}_restart"; }
+
+cmd_status() {
+  printf 'folder   %s\nversion  %s\n' "$HOME_DIR" "$(cat VERSION 2>/dev/null || echo unknown)"
+  "${OS}_status"
   local port
   port=$(server_port)
   printf 'health   %s\n' "$(curl --silent --max-time 2 "http://127.0.0.1:$port/health" || echo unreachable)"
@@ -219,13 +295,14 @@ cmd_status() {
 cmd_logs() { tail -n 100 -F logs/server.log logs/server.err.log; }
 
 cmd_check() {
-  local f
+  local f mode
   for f in config.toml secrets.env credential-keys.json; do
     [[ -e $f ]] || die "missing $f; run ./vela.sh init"
-    [[ $(stat -f %Lp "$f") == 600 ]] || say "warning  $f is not mode 600"
+    if [[ $OS == darwin ]]; then mode=$(stat -f %Lp "$f"); else mode=$(stat -c %a "$f"); fi
+    [[ $mode == 600 ]] || say "warning  $f is not mode 600"
   done
   [[ -x bin/vela-server ]] || die "bin/vela-server missing"
-  [[ -f runtime/onnxruntime/libonnxruntime.dylib ]] || die "ONNX Runtime missing"
+  [[ -f runtime/onnxruntime/$ORT_LIB ]] || die "ONNX Runtime missing"
   if grep -nE '^[^#]*REPLACE_WITH' config.toml >/dev/null; then
     say "warning  config.toml still has REPLACE_WITH placeholders:"
     grep -nE '^[^#]*REPLACE_WITH' config.toml | cut -d= -f1 | sed 's/^/           /'
