@@ -264,12 +264,12 @@ impl Database {
 }
 
 impl Database {
-    /// Every registered Device's row id and external identity, unpaged, for the in-memory
+    /// Eligible physical Devices' row id and external identity, unpaged, for the in-memory
     /// Device Key lookup used by MQTT Presence Beats.
     pub(crate) async fn device_presence_identities(
         &self,
     ) -> Result<Vec<(i64, String)>, sqlx::Error> {
-        sqlx::query_as("SELECT id, device_id FROM devices")
+        sqlx::query_as("SELECT id, device_id FROM devices WHERE kind='physical' AND enabled=1")
             .fetch_all(self.pool())
             .await
     }

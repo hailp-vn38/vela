@@ -123,6 +123,17 @@ async fn mqtt_presence_beat_makes_admin_device_reachable() {
         .await
         .unwrap();
     assert_eq!(device.status(), StatusCode::CREATED);
+    let web_assistant_candidate = client
+        .post(format!("{base}/api/admin/devices"))
+        .bearer_auth(&token)
+        .json(&json!({
+            "device_id":"presence-ingest-web-candidate",
+            "agent_key":"presence_ingest_agent"
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(web_assistant_candidate.status(), StatusCode::CREATED);
 
     let ota = client
         .get(format!("{base}/voice/ota/"))
@@ -147,10 +158,32 @@ async fn mqtt_presence_beat_makes_admin_device_reachable() {
         })
         .await
         .unwrap();
+    publisher
+        .send_broker_event(BrokerEvent::Publish {
+            topic: DevicePush::presence_topic("presence-ingest-web-candidate"),
+            payload: br#"{"v":1,"type":"beat"}"#.to_vec(),
+        })
+        .await
+        .unwrap();
 
     let detail = device_detail(&client, &base, &token).await;
     assert_eq!(detail["presence"]["state"], "reachable");
     let beat_seen_at = detail["presence"]["last_seen_at"].as_i64().unwrap();
+    let web_candidate_detail = client
+        .get(format!(
+            "{base}/api/admin/devices/presence-ingest-web-candidate"
+        ))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap()
+        .json::<Value>()
+        .await
+        .unwrap();
+    assert_eq!(web_candidate_detail["presence"]["state"], "reachable");
+    let web_candidate_beat_seen_at = web_candidate_detail["presence"]["last_seen_at"]
+        .as_i64()
+        .unwrap();
 
     clock.advance(Duration::from_secs(1));
     for (topic, payload) in [
@@ -288,6 +321,62 @@ async fn mqtt_presence_beat_makes_admin_device_reachable() {
     assert_eq!(
         device_detail(&client, &base, &token).await["presence"]["state"],
         "offline"
+    );
+    let last_main_beat_seen_at =
+        device_detail(&client, &base, &token).await["presence"]["last_seen_at"]
+            .as_i64()
+            .unwrap();
+
+    let blocked = client
+        .patch(format!("{base}/api/admin/devices/presence-ingest-device"))
+        .bearer_auth(&token)
+        .header("if-match", "\"1\"")
+        .json(&json!({"enabled":false}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(blocked.status(), StatusCode::OK);
+    sqlx::query("UPDATE devices SET kind='web_assistant' WHERE device_id=?")
+        .bind("presence-ingest-web-candidate")
+        .execute(state.database.as_ref().unwrap().pool())
+        .await
+        .unwrap();
+
+    // Admission and kind changes enter the index at its next refresh (at most 30 seconds).
+    tokio::time::sleep(Duration::from_secs(31)).await;
+    for device_id in ["presence-ingest-device", "presence-ingest-web-candidate"] {
+        publisher
+            .send_broker_event(BrokerEvent::Publish {
+                topic: DevicePush::presence_topic(device_id),
+                payload: br#"{"v":1,"type":"beat"}"#.to_vec(),
+            })
+            .await
+            .unwrap();
+    }
+    let blocked_detail = device_detail(&client, &base, &token).await;
+    assert_eq!(blocked_detail["presence"]["state"], "offline");
+    assert_eq!(
+        blocked_detail["presence"]["last_seen_at"],
+        last_main_beat_seen_at
+    );
+    let web_candidate_after_kind_change = client
+        .get(format!(
+            "{base}/api/admin/devices/presence-ingest-web-candidate"
+        ))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap()
+        .json::<Value>()
+        .await
+        .unwrap();
+    assert_eq!(
+        web_candidate_after_kind_change["presence"]["state"],
+        "unknown"
+    );
+    assert_eq!(
+        web_candidate_after_kind_change["presence"]["last_seen_at"],
+        web_candidate_beat_seen_at
     );
 
     state.lifecycle.stopping().cancel();

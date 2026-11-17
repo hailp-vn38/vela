@@ -15,3 +15,5 @@ Spec: [device-push-static-credentials](../spec.md) (mục "Presence Beat khi bro
 - [ ] Chạy qua `scripts/agent-test.sh`, test mục tiêu trước.
 
 ## Comments
+
+- The in-memory index contains only enabled physical Devices. A valid Presence Beat triggers a full refresh on the first packet and then no more often than every 30 seconds; a cached Device may remain eligible until the next refresh. A successful refresh removes blocked and non-physical Devices without restarting the server.
