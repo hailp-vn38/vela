@@ -1,0 +1,146 @@
+name: release
+
+# Builds Docker images and a self-contained macOS package; users download and run it (docs/macos-native.md).
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version label for a manual run (no GitHub Release is created)'
+        required: true
+        default: 'manual'
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  VERSION: ${{ github.event_name == 'push' && github.ref_name || inputs.version }}
+  REGISTRY: ghcr.io/${{ github.repository_owner }}
+
+jobs:
+  docker:
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [server, web]
+        platform: [linux/amd64, linux/arm64]
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-latest
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push by digest
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/${{ matrix.image }}.Dockerfile
+          target: production
+          platforms: ${{ matrix.platform }}
+          outputs: type=image,name=${{ env.REGISTRY }}/vela-${{ matrix.image }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=${{ matrix.image }}-${{ matrix.runner }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}-${{ matrix.runner }}
+      - name: Record digest
+        run: |
+          mkdir -p digests
+          digest='${{ steps.build.outputs.digest }}'
+          touch "digests/${digest#sha256:}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digest-${{ matrix.image }}-${{ matrix.runner }}
+          path: digests/*
+          retention-days: 1
+
+  docker-manifest:
+    needs: docker
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        image: [server, web]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: digest-${{ matrix.image }}-*
+          path: digests
+          merge-multiple: true
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Tag multi-arch image
+        working-directory: digests
+        run: |
+          image="${REGISTRY,,}/vela-${{ matrix.image }}"
+          tags=(-t "$image:$VERSION")
+          if [[ $GITHUB_EVENT_NAME == push ]]; then tags+=(-t "$image:latest"); fi
+          docker buildx imagetools create "${tags[@]}" $(printf "$image@sha256:%s " *)
+
+  macos:
+    strategy:
+      matrix:
+        include:
+          - runner: macos-14   # Apple Silicon
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.98.1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-macos-${{ matrix.arch }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Package
+        run: scripts/package-macos.sh --version "$VERSION" --out dist
+      - name: Smoke test extracted package
+        run: |
+          tar -xzf "dist/vela-$VERSION-macos-${{ matrix.arch }}.tar.gz" -C "$RUNNER_TEMP"
+          folder="$RUNNER_TEMP/vela-$VERSION-macos-${{ matrix.arch }}"
+          "$folder/vela.sh" init
+          "$folder/vela.sh" check
+          "$folder/vela.sh" run > "$RUNNER_TEMP/server.log" 2>&1 &
+          pid=$!
+          for i in $(seq 1 180); do
+            if curl --silent --fail http://127.0.0.1:8000/health; then ok=1; break; fi
+            sleep 1
+          done
+          kill "$pid" || true
+          if [[ -z ${ok:-} ]]; then tail -n 40 "$RUNNER_TEMP/server.log"; exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-${{ matrix.arch }}
+          path: dist/*
+
+  publish:
+    if: github.event_name == 'push'
+    needs: [docker-manifest, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: macos-*
+          path: dist
+          merge-multiple: true
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd dist
+          cat *.sha256 > SHA256SUMS
+          gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --generate-notes \
+            --title "$VERSION" ./*.tar.gz ./*.sha256 SHA256SUMS
