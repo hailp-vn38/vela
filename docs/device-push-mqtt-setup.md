@@ -1,154 +1,127 @@
-# Cài đặt MQTT cho Device Push Channel
+# Cấu hình MQTT cho Device Push Channel
 
-Tài liệu vận hành cho [ADR 0145](adr/0145-device-push-channel-mqtt-wake-signal.md). MQTT chỉ mang Wake Signal; nội dung Reminder vẫn đi qua Voice Session. Tính năng tắt mặc định.
+Device Push Channel chỉ chuyển **Wake Signal** không mang nội dung; server vẫn phát Reminder qua Voice Session. Xem quyết định và rủi ro trong [ADR 0151](adr/0151-device-push-static-broker-credentials.md), cùng các giao thức trong [ADR 0145](adr/0145-device-push-channel-mqtt-wake-signal.md) và [ADR 0150](adr/0150-device-presence-through-device-push-channel.md).
 
-## 1. Các thành phần và đường kết nối
+## Kết nối
 
+```text
+Firmware ──OTA: push credentials──> Vela server
+Firmware ──MQTT: Wake Signal / Presence Beat──> Broker
+Web Assistant ──HTTP: push credentials──> Vela server
+Web Assistant ──WebSocket MQTT──> Broker
+Vela server ──MQTT: publish Wake Signal, subscribe Presence Beat──> Broker
 ```
-Device ──(OTA: endpoint, username, password, topic)──> server
-Device ──MQTT: Presence Beat──> Mosquitto (8883 TLS hoặc 1883 thuần) ──HTTP──> server /mqtt/auth/*
-server ──MQTT (mqtt://mosquitto:1883, mạng compose)──> Mosquitto
-```
 
-- **Mosquitto** (image `iegomez/mosquitto-go-auth`, đổi bằng `VELA_MOSQUITTO_IMAGE`) nằm trong profile compose `push`. Không bật profile thì không chạy broker.
-- **Broker không giữ danh sách người dùng.** Mỗi lần kết nối hay truy cập topic, broker gọi HTTP về server (`/mqtt/auth/user`, `/mqtt/auth/superuser`, `/mqtt/auth/acl`). Trả 200 là cho phép, còn lại là từ chối. Cấu hình ở [auth.conf](../docker/mosquitto/auth.d/auth.conf); cache tắt để Device bị chặn mất quyền ở lần kiểm tra kế tiếp.
-- **Server có hai vai:** trả lời câu hỏi xác thực của broker, và là client MQTT riêng (tài khoản `vela-server`) để publish Wake Signal.
-- **Device** nhận thông tin kết nối từ khối `push` trong phản hồi OTA (chỉ Device đã đăng ký mới nhận được).
+Broker xác thực hai tài khoản tĩnh do người vận hành quản lý. Broker không gọi ngược về server; server native trên macOS có thể dùng broker bên ngoài mà không cần Docker hoặc mở cổng inbound. Trong Docker profile `push`, Mosquitto dùng image Eclipse chính thức cùng `password_file` và `acl_file`.
 
-## 2. Cấu hình server
+## Cấu hình server
 
-Trong `config.toml` (production: `docker/config.prod.toml`):
+Trong `config.toml` khi chạy server native, hoặc `docker/config.prod.toml` khi chạy production bằng Compose:
 
 ```toml
 [device_push]
 enabled = true
-endpoint = "push.example.com:8883"    # host:port công khai mà Device kết nối tới
-broker_url = "mqtt://mosquitto:1883"  # địa chỉ broker nhìn từ server
-# secret: đặt bằng biến môi trường, xem dưới
-keepalive_seconds = 60                # hợp lệ trong 10..=3600
-presence_interval_seconds = 60        # 0 tắt Presence Beat; nếu bật phải >= 15
+keepalive_seconds = 60
+presence_interval_seconds = 60
+
+# Login server dùng để publish Wake Signal và subscribe Presence Beat.
+broker_url = "mqtts://cluster.example.hivemq.cloud:8883"
+broker_username = "vela-server"
+# Đặt broker_password bằng VOICE_DEVICE_PUSH_BROKER_PASSWORD.
+
+# Login chung được gửi trong OTA và API credential của Web Assistant.
+endpoint = "cluster.example.hivemq.cloud:8883"
+client_username = "vela-device"
+# Đặt client_password bằng VOICE_DEVICE_PUSH_CLIENT_PASSWORD.
+web_endpoint = "wss://cluster.example.hivemq.cloud:8884/mqtt"
 ```
 
-| Khoá | Ý nghĩa |
-| --- | --- |
-| `enabled` | Bật tính năng. Khi `true`, bắt buộc có `endpoint`, `broker_url` và `secret` từ 32 ký tự (thiếu hoặc quá ngắn thì server từ chối khởi động). |
-| `endpoint` | Chuỗi `host:port` đưa cho Device trong OTA. Không có tiền tố `mqtt://`. |
-| `broker_url` | Địa chỉ server dùng để nối broker; nhận `host:port` hoặc `mqtt://host:port`. Server nối không TLS qua mạng compose. |
-| `secret` | Khoá gốc sinh mọi mật khẩu. Đặt qua `VOICE_DEVICE_PUSH_SECRET` trong `docker/secrets.env`, không ghi vào file config. |
-| `keepalive_seconds` | Keepalive MQTT cho cả server và Device. |
-| `presence_interval_seconds` | Chu kỳ Presence Beat (giây), mặc định 60. Đặt `0` để tắt Presence Beat mà vẫn giữ Wake Signal; giá trị `1..=14` bị từ chối khi server khởi động. |
-
-Khi Device Push và Presence Beat cùng bật, OTA thêm `push.presence` gồm `topic` dạng `vela/v1/devices/<device_key>/presence` và `interval`. Chỉ Device vật lý đã đăng ký nhận khối này; Web Assistant, Device chưa đăng ký hoặc bị chặn, và chu kỳ `0` không nhận. Presence Beat chỉ mang `v` và `type` (`beat` hoặc `paused`), không retained và không chứa nội dung riêng tư.
-
-**Về secret:**
-
-- Mật khẩu Device là `HMAC-SHA256(secret, "v1:<device_id>")`. Mật khẩu của tài khoản `vela-server` dùng một khoá dẫn xuất riêng nên không thể trùng với mật khẩu Device.
-- Đổi secret làm mất hiệu lực mọi mật khẩu Device cũ; Device nhận mật khẩu mới ở lần OTA kế tiếp.
-- Secret phải dài ít nhất 32 ký tự (server từ chối khởi động nếu ngắn hơn). Sinh bằng `openssl rand -hex 32`.
-- Device ID `vela-server` bị từ chối cấp thông tin kết nối để không trùng tài khoản dịch vụ.
-
-## 3. Cấu hình broker và compose
-
-| Môi trường | File | Listener |
+| Khoá | Bắt buộc khi bật | Ý nghĩa |
 | --- | --- | --- |
-| Dev/test | [mosquitto.test.conf](../docker/mosquitto/mosquitto.test.conf) | `1883` thuần, chỉ trong mạng compose, không publish cổng |
-| Production | [mosquitto.prod.conf](../docker/mosquitto/mosquitto.prod.conf) | `8883` TLS (TLS 1.2+) và `1883` thuần |
+| `enabled` | Có | Bật Device Push Channel; mặc định tắt. |
+| `broker_url` | Có | URL server kết nối broker: `mqtt://host:port`, `mqtts://host:port`, hoặc `host:port` (mặc định MQTT thuần). URL phải có cổng và chỉ chứa host/cổng. |
+| `broker_username` | Có | Login riêng cho MQTT client của server. |
+| `broker_password` | Có | Mật khẩu của `broker_username`; nên đặt qua biến môi trường. |
+| `endpoint` | Có | `host:port` broker đưa cho firmware qua OTA; không có scheme. Firmware bật TLS khi cổng là `8883`. |
+| `client_username` | Có | Login dùng chung cho firmware và Web Assistant; phải khác `broker_username`. |
+| `client_password` | Có | Mật khẩu client; nên đặt qua biến môi trường. |
+| `web_endpoint` | Không | Đường dẫn same-origin như `/mqtt-ws`, hoặc URL tuyệt đối `ws://`/`wss://`. Mặc định `/mqtt-ws`. |
+| `keepalive_seconds` | Không | Keepalive MQTT, mặc định `60`, hợp lệ trong `10..=3600`. |
+| `presence_interval_seconds` | Không | Chu kỳ Presence Beat, mặc định `60`; `0` tắt Presence Beat, nếu bật phải từ `15` giây trở lên. |
 
-Cả hai đều `allow_anonymous false` và dùng chung `auth.d/`.
+Khi `enabled = true`, thiếu một trong sáu khoá bắt buộc hoặc để trống mật khẩu sẽ làm validation thất bại khi server khởi động. `broker_url` phải dùng scheme `mqtt` hoặc `mqtts` nếu có scheme; TLS luôn xác thực chứng chỉ theo hostname, không có tuỳ chọn bỏ qua kiểm tra.
 
-Biến trong `.env` của production ([compose.prod.yaml](../compose.prod.yaml)):
+### Đặt mật khẩu
 
-| Biến | Mặc định | Tác dụng |
-| --- | --- | --- |
-| `COMPOSE_PROFILES` | (trống) | Đặt `push` để chạy broker (hoặc dùng `--profile push`). |
-| `MQTT_BIND` | `0.0.0.0` | Địa chỉ host bind cho cổng TLS. |
-| `MQTT_PORT` | `8883` | Cổng host cho TLS. |
-| `MQTT_TLS_CERT` | `./docker/mosquitto/tls/fullchain.pem` | Chứng chỉ (fullchain). |
-| `MQTT_TLS_KEY` | `./docker/mosquitto/tls/privkey.pem` | Khoá riêng; phải đọc được bởi root. |
-| `MQTT_PLAIN_BIND` | `127.0.0.1` | Địa chỉ host bind cho cổng không TLS. Chỉ đổi khi dùng trong LAN tin cậy. |
-| `MQTT_PLAIN_PORT` | `1883` | Cổng host cho cổng không TLS. |
+Đặt hai biến môi trường cho tiến trình server; mật khẩu từ môi trường ghi đè giá trị TOML khi khác rỗng:
 
-## 4. Hai chế độ kết nối của Device
-
-### 4.1. Công khai, có TLS (khuyến nghị)
-
-1. Có domain trỏ về máy chủ và chứng chỉ hợp lệ cho domain đó.
-2. `.env`: `COMPOSE_PROFILES=push`, `MQTT_TLS_CERT`, `MQTT_TLS_KEY`.
-3. Config: `endpoint = "push.example.com:8883"`.
-4. Mở cổng `8883` trên firewall.
-
-### 4.2. Trong LAN, không TLS
-
-Dùng khi Device và máy chủ cùng mạng LAN tin cậy và không muốn quản lý chứng chỉ.
-
-1. `.env`: `COMPOSE_PROFILES=push` và `MQTT_PLAIN_BIND=<IP LAN của máy chủ>`, ví dụ `192.168.1.10`.
-2. Config: `endpoint = "192.168.1.10:1883"`.
-3. Cho phép cổng `1883` trong firewall nội bộ (chỉ từ dải LAN).
-4. Khởi động lại: `docker compose -f compose.yaml -f compose.prod.yaml --profile push up -d`.
-
-Firmware chọn TLS theo cổng (8883 là TLS, cổng khác là kết nối thuần), nên không cần đổi firmware. Hành vi này suy ra từ comment trong [device_push_channel.cc](../firmware/esp32/main/push/device_push_channel.cc); cần xác nhận trên thiết bị thật trước khi dựa vào.
-
-**Giới hạn của chế độ LAN:**
-
-- Mật khẩu Device đi dưới dạng văn bản thuần trong LAN. Ai bắt được gói tin sẽ lấy được mật khẩu và đọc được topic `signal` của Device đó (chỉ gồm định danh Reminder và mốc thời gian, không có nội dung).
-- Mật khẩu chỉ cho phép subscribe đúng topic của chính Device; không thể publish hay đọc topic của Device khác.
-- Không đặt `MQTT_PLAIN_BIND=0.0.0.0` trên máy có địa chỉ công khai: cổng 1883 sẽ ra Internet không mã hoá.
-- Hai chế độ có thể chạy song song, nhưng mỗi Device chỉ nhận một `endpoint` từ OTA, nên cả hệ thống hiện dùng một chế độ tại một thời điểm.
-
-## 4b. Floating Chat (web) nhận Wake Signal
-
-Floating Chat là Virtual Device (`kind=web_assistant`) nên có cùng Device Push Channel như firmware ESP32: giữ kết nối MQTT, subscribe topic `signal` của Device, nhận Wake Signal thì mở Voice Session để server phát Reminder.
-
-```
-Browser ──WSS /mqtt-ws──> nginx ──ws──> Mosquitto :9001 ──HTTP──> server /mqtt/auth/*
-Browser ──POST /api/admin/assistant/push-credentials──> server (Admin bearer, Origin tin cậy)
+```sh
+export VOICE_DEVICE_PUSH_BROKER_PASSWORD='...'
+export VOICE_DEVICE_PUSH_CLIENT_PASSWORD='...'
 ```
 
-- **Listener WebSocket nội bộ.** Cả hai file broker có `listener 9001` + `protocol websockets`. Cổng này không publish ra host; chỉ nginx trong mạng compose tới được. Xác thực và ACL dùng chung backend HTTP.
-- **nginx** ([docker/nginx.conf](../docker/nginx.conf)) proxy `/mqtt-ws` tới `mosquitto:9001`. Upstream được phân giải theo từng request nên web vẫn khởi động khi không bật profile `push`. Trình duyệt dùng cùng origin và chứng chỉ của trang web, nên không phải mở thêm cổng hay xin thêm chứng chỉ.
-- **Thông tin đăng nhập** lấy từ `POST /api/admin/assistant/push-credentials` (cùng điều kiện với `ws-ticket`: Admin bearer, Origin tin cậy, Virtual Device đã cấu hình và bật). Kết quả giống khối `push` của OTA, nhưng `endpoint` là `/mqtt-ws` và `client_id` riêng cho từng tab (`vela-web-<id>`) để hai tab không đá nhau khỏi broker. Username, mật khẩu và topic là của Virtual Device. Lỗi `409 device_push_disabled` nghĩa là tính năng tắt; web ngừng thử.
-- **Hành vi giống firmware** ([pushChannel.ts](../apps/admin-web/src/lib/assistant/pushChannel.ts)):
-  - nối lại với backoff 2 s đến 60 s;
-  - bỏ qua tín hiệu sai định dạng, thiếu `id`/`at`, hoặc đã hết hạn;
-  - bỏ qua tín hiệu đã xử lý theo cặp (`id`, `at`), lưu trong `localStorage` để các tab dùng chung;
-  - rời broker khi có Voice Session và nối lại khi phiên đóng.
-- **Nhiều tab:** một Web Lock chọn một tab dẫn đầu giữ kết nối MQTT; tab khác ở trạng thái chờ và tiếp quản khi tab dẫn đầu đóng.
-- **Khi nhận Wake Signal:** widget mở ra, tạo Voice Session không bật mic, server phát Reminder bằng Direct Speech. Phiên do tín hiệu mở tự đóng sau khi nói xong và im lặng 3 s, trừ khi người dùng đã gõ hoặc bật mic.
-- **Giới hạn:** trình duyệt chỉ cho phát âm thanh sau một thao tác của người dùng. Nếu loa còn tắt hoặc chưa được mở khoá, Reminder hiện dưới dạng chữ trong widget thay vì phát tiếng. Floating Chat chỉ nhận tín hiệu khi có tab Admin đang mở.
-- **Chế độ LAN không TLS:** không ảnh hưởng, vì trình duyệt đi qua nginx (ws hoặc wss theo origin trang), không dùng cổng 1883/8883.
+Trong production Compose, hai biến nằm trong `docker/secrets.env`, file được `compose.prod.yaml` nạp vào server và bị loại khỏi Git. `./scripts/prod-init.sh` sinh hai giá trị ngẫu nhiên khi chưa có và tạo `docker/mosquitto/password_file` chứa hash bằng `mosquitto_passwd`; chạy lại script không thay mật khẩu hay password file đã có.
 
-## 5. Mô hình xác thực và phân quyền
+Nâng cấp từ cấu hình cũ:
 
-- **Xác thực:** username là Device ID, password là HMAC hex. Server kiểm bằng so sánh thời gian hằng (`ring::hmac::verify`).
-- **Device phải đang đăng ký:** ngoài HMAC, server tra Device Admission ở mỗi câu hỏi. Chặn Device trong Admin có hiệu lực ở lần kết nối hoặc kiểm tra topic kế tiếp, không cần đồng bộ sang broker.
-- **ACL:**
-  - Device: chỉ đọc hoặc subscribe đúng topic `vela/v1/devices/<device_key>/signal` của mình; chỉ được publish lên topic Presence Beat của chính nó khi `presence_interval_seconds` khác `0`.
-  - `vela-server`: chỉ publish lên topic `signal` đúng định dạng (`device_key` là 32 ký tự hex); được subscribe `vela/v1/devices/+/presence` và đọc các topic Presence Beat hợp lệ khi Presence Beat được bật.
-  - Superuser: luôn từ chối, nên không ai bỏ qua ACL.
-- Topic Presence Beat là Device→server, không retained. Device không thể đọc hoặc subscribe topic Presence Beat, publish lên `signal`, hay ghi lên topic của Device khác. Khi chu kỳ bằng `0`, mọi quyền Presence Beat đều bị từ chối còn quyền Wake Signal giữ nguyên.
-- **Device Key** là 32 ký tự hex đầu của SHA-256(Device ID), vì Device ID có thể chứa `/`, `+`, `#`.
-- Mọi lỗi (body sai, lỗi DB, tính năng tắt) đều trả 403 với body rỗng.
+1. Xoá `secret = ...` khỏi `[device_push]`; `DevicePushConfig` từ chối khoá này.
+2. Bỏ `VOICE_DEVICE_PUSH_SECRET`. Nếu biến cũ vẫn còn, server chỉ ghi cảnh báo; biến đó không cấp credential.
+3. Tạo tài khoản broker riêng cho server và client, đặt `broker_username`/`client_username` cùng hai mật khẩu mới.
+4. Cập nhật ACL ở broker để khớp hai tài khoản. Client password mới được cấp ở lần OTA/API credential tiếp theo.
 
-## 6. Kiểm tra
+`presence_interval_seconds` giữ nguyên quy tắc cũ. Chỉ Device vật lý đã đăng ký và đang được cho phép mới được server tính Presence Beat; beat từ Device bị chặn, chưa đăng ký hoặc Web Assistant bị bỏ qua sau lần làm mới chỉ mục kế tiếp (tối đa 30 giây khi có beat).
 
-- Test cấu hình compose và broker: `scripts/agent-test.sh run -- python3 -m unittest scripts/tests/test_mosquitto_compose.py`.
-- Smoke test với broker thật (cần Docker): `scripts/docker/mqtt-broker-smoke.sh`. Script dùng [mqtt_auth_stub.py](../scripts/docker/mqtt_auth_stub.py) thay cho server.
-- Test Rust của xác thực nằm ở `crates/vela-server/tests/device_push/auth.rs`.
-- Thủ công: xem log Mosquitto và log server; Device thành công in `Push channel connected, subscribed to ...` trong log firmware.
+## HiveMQ Cloud
 
-## 7. Xử lý sự cố
+1. Tạo cluster HiveMQ Cloud và tạo **hai** user/password độc lập: một cho server và một cho client.
+2. Cấu hình quyền theo các topic MQTT dưới đây. Dùng topic filter wildcard `+`; không cấp quyền `#` nếu broker cho phép giới hạn hẹp hơn.
+3. Lấy hostname cluster từ console. HiveMQ Cloud nhận MQTT/TLS trên `8883` và WebSocket/TLS trên `8884` với path `/mqtt`.
+4. Đặt sáu giá trị kết nối trong `[device_push]` như ví dụ ở trên, và đặt password vào hai biến môi trường.
+5. Khởi động server bình thường. Có thể chạy native bằng lệnh hiện có, ví dụ `VELA_CONFIG=config.toml cargo run --locked -p vela-server --bin vela-server`; broker không cần địa chỉ hay cổng của server.
 
-| Triệu chứng | Nguyên nhân thường gặp |
+| Tài khoản | Quyền cần cấp |
 | --- | --- |
-| Server không khởi động, báo `device_push.enabled requires ...` hoặc `device_push.secret must be at least 32 characters` | Thiếu giá trị hoặc secret quá ngắn; kiểm tra `VOICE_DEVICE_PUSH_SECRET` trong `docker/secrets.env`. |
-| `broker not connected` khi publish | Server chưa nối được broker: sai `broker_url`, hoặc chưa bật profile `push`. |
-| Device bị từ chối kết nối | Sai secret (đã đổi sau khi Device lấy OTA), Device chưa đăng ký hoặc bị chặn, hoặc Device ID là `vela-server`. |
-| Device kết nối TLS thất bại | Chứng chỉ không khớp host trong `endpoint`, hoặc dùng IP với chứng chỉ cấp cho domain. Dùng chế độ LAN hoặc domain nội bộ. |
-| Kết nối được nhưng không nhận Wake Signal | Topic không khớp `signal_topic(device_id)`, hoặc Device chưa có Reminder đến hạn. |
-| Không thấy Device Presence | Kiểm tra `presence_interval_seconds` có khác `0` và Device đang dùng firmware gửi Presence Beat; firmware cũ vẫn nhận Wake Signal nhưng trạng thái khi rảnh là `unknown`. |
+| `broker_username` (`vela-server`) | Publish/write `vela/v1/devices/+/signal`; subscribe/read `vela/v1/devices/+/presence`. |
+| `client_username` (`vela-device`) | Subscribe/read `vela/v1/devices/+/signal`; publish/write `vela/v1/devices/+/presence`. |
 
-## 8. Lưu ý bảo mật
+Topic bao gồm `device_key` dạng băm SHA-256, không Device ID dạng rõ. ACL wildcard cho phép client chung publish Presence Beat của topic khác; Vela server còn lọc beat theo admission và loại Device. Shared client login cũng có thể đọc Wake Signal của Device khác hoặc chiếm `client_id` của client khác. Wake Signal chỉ chứa định danh Reminder và mốc thời gian, không có nội dung Reminder. Hãy giới hạn ACL trong khả năng broker, bảo vệ client password và xoay `VOICE_DEVICE_PUSH_CLIENT_PASSWORD` nếu nghi bị lộ.
 
-- Các route `/mqtt/auth/*` không có xác thực riêng; chúng dựa vào việc chỉ broker trong mạng compose gọi tới. `docker/nginx.conf` trả 404 cho mọi đường dẫn `/mqtt/`, nên các route này không đi qua web proxy; nếu thêm reverse proxy khác phía trước cổng 8000 của server, cũng phải chặn chúng.
-- Listener `1883` bên trong compose không TLS; mật khẩu dịch vụ của server đi trên mạng compose dưới dạng thuần.
-- Mật khẩu Device xác định theo Device ID và secret, nên không hết hạn; thu hồi bằng cách chặn Device, hoặc đổi secret để thu hồi tất cả.
+Để Floating Chat kết nối trực tiếp HiveMQ Cloud, đặt `web_endpoint` thành `wss://<cluster-host>:8884/mqtt`. Nếu Web Assistant dùng proxy same-origin của deployment, để `web_endpoint = "/mqtt-ws"` thay vào đó.
+
+## Mosquitto trong Docker
+
+Profile `push` dùng `eclipse-mosquitto:2.0.22`, hai file cấu hình [test](../docker/mosquitto/mosquitto.test.conf) và [production](../docker/mosquitto/mosquitto.prod.conf), [ACL tĩnh](../docker/mosquitto/acl_file) và password file được sinh cục bộ. Không còn `mosquitto-go-auth`, `auth.d/` hay HTTP auth routes.
+
+### Development với server native
+
+```sh
+./scripts/prod-init.sh
+docker compose -f compose.yaml -f compose.dev-push.yaml --profile push up -d mosquitto
+```
+
+Compose development bind `1883` và WebSocket `9001` vào loopback. Dùng `broker_url = "mqtt://127.0.0.1:1883"` cho server native. Listener này chỉ dành cho máy phát triển; firmware ngoài máy không thể truy cập broker qua loopback. Đặt hai biến mật khẩu trong môi trường server trùng với hai giá trị trong `docker/secrets.env` được script tạo.
+
+### Production bằng Compose
+
+1. Chạy `./scripts/prod-init.sh` để tạo file cấu hình/secrets còn thiếu, hai mật khẩu và password file đã hash.
+2. Điền provider credentials và các giá trị triển khai trong `docker/config.prod.toml`; đặt hostname công khai trong `endpoint` và ACL user/password phù hợp trong broker.
+3. Nếu dùng listener TLS công khai, chuẩn bị cert/key theo [`compose.prod.yaml`](../compose.prod.yaml), rồi bật profile:
+
+   ```sh
+   COMPOSE_PROFILES=push ./scripts/compose.sh prod up
+   ```
+
+   `COMPOSE_PROFILES=push` có thể lưu trong `.env`. Mosquitto lắng nghe TLS `8883`; server trong cùng Compose dùng `mqtt://mosquitto:1883` trên mạng nội bộ. Listener `1883` bind loopback theo mặc định; chỉ bind vào IP LAN tin cậy nếu cần client trong LAN kết nối không TLS. WebSocket `9001` không publish ra host.
+
+Trong config Compose, `broker_url = "mqtt://mosquitto:1883"`, `broker_username = "vela-server"`, `endpoint = "<public-host>:8883"`, `client_username = "vela-device"`, `web_endpoint = "/mqtt-ws"`. Các password tương ứng phải khớp với `docker/secrets.env` và `docker/mosquitto/password_file`. ACL mẫu cấp quyền wildcard theo bảng HiveMQ ở trên.
+
+`docker/nginx.conf` giữ `location = /mqtt-ws` để proxy WebSocket same-origin tới broker. Các path `/mqtt/` khác trả 404; server không còn broker-auth API.
+
+## Kiểm tra và xử lý sự cố
+
+- Cấu hình broker/profile: `scripts/agent-test.sh run -- python3 -m unittest scripts/tests/test_mosquitto_compose.py`.
+- Kiểm tra broker thật: `scripts/agent-test.sh run -- scripts/docker/mqtt-broker-smoke.sh` (cần Docker daemon đang chạy). Smoke kiểm tra login, publish/subscribe và ranh giới ACL.
+- Khi broker không tới được, server không dừng khởi động; Presence sẽ là `unknown` cho tới khi nguồn broker khả dụng. Kiểm tra `broker_url`, username/password server, listener và profile.
+- Khi client bị từ chối, kiểm tra `endpoint`/cổng TLS, username/password client, ACL và password file. Cổng `8883` là TLS cho firmware; URL trình duyệt trực tiếp cần `wss://<host>:8884/mqtt`.
+- Nếu OTA không có `push`, kiểm tra `enabled`, cấu hình đủ sáu giá trị, Device đã đăng ký và chưa bị chặn.
+- Nếu `VOICE_DEVICE_PUSH_SECRET` vẫn tồn tại, server sẽ cảnh báo và bỏ qua nó. Xoá biến cũ cùng khoá `secret` trong TOML.
