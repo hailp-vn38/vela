@@ -1,6 +1,6 @@
 # Cấu hình MQTT cho Device Push Channel
 
-Device Push Channel chỉ chuyển **Wake Signal** không mang nội dung; server vẫn phát Reminder qua Voice Session. Xem quyết định và rủi ro trong [ADR 0151](adr/0151-device-push-static-broker-credentials.md), cùng các giao thức trong [ADR 0145](adr/0145-device-push-channel-mqtt-wake-signal.md) và [ADR 0150](adr/0150-device-presence-through-device-push-channel.md).
+Device Push Channel chỉ chuyển **Wake Signal** không mang nội dung; server vẫn phát Reminder qua Voice Session. Xem quyết định và rủi ro trong [ADR 0153](adr/0153-device-push-static-broker-credentials.md), cùng các giao thức trong [ADR 0145](adr/0145-device-push-channel-mqtt-wake-signal.md) và [ADR 0150](adr/0150-device-presence-through-device-push-channel.md).
 
 ## Kết nối
 
@@ -126,7 +126,7 @@ Compose development bind `1883` và WebSocket `9001` vào loopback. Dùng `broke
 
    `COMPOSE_PROFILES=push` có thể lưu trong `.env`. Mosquitto lắng nghe TLS `8883`; server trong cùng Compose dùng `mqtt://mosquitto:1883` trên mạng nội bộ. Listener `1883` bind loopback theo mặc định; chỉ bind vào IP LAN tin cậy nếu cần client trong LAN kết nối không TLS. WebSocket `9001` không publish ra host.
 
-Trong config Compose, `broker_url = "mqtt://mosquitto:1883"`, `broker_username = "vela-server"`, `endpoint = "<public-host>:8883"`, `client_username = "vela-device"`, `web_endpoint = "/mqtt-ws"`. Các password tương ứng phải khớp với `docker/secrets.env` và `docker/mosquitto/password_file`. ACL mẫu cấp quyền wildcard theo bảng HiveMQ ở trên.
+Trong config Compose, `broker_url = "mqtt://mosquitto:1883"`, `broker_username = "vela-server"`, `endpoint = "<public-host>:8883"`, `client_username = "vela-device"`, `web_endpoint = "/mqtt-ws"`. Các password tương ứng phải khớp với `docker/secrets.env` và `docker/mosquitto/password_file`. ACL mẫu cấp quyền wildcard theo bảng HiveMQ ở trên. `prod-init.sh` và `docker/mosquitto/acl_file` dùng cố định hai username `vela-server` và `vela-device`; nếu đổi username trong config, phải sửa cả hai file này, nếu không broker sẽ từ chối kết nối.
 
 `docker/nginx.conf` giữ `location = /mqtt-ws` để proxy WebSocket same-origin tới broker. Các path `/mqtt/` khác trả 404; server không còn broker-auth API.
 

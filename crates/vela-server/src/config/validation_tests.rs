@@ -124,6 +124,13 @@ fn device_push_rejects_duplicate_logins_and_invalid_web_endpoints() {
         )))
         .is_err()
     );
+    assert!(
+        validate_device_push(&config(&valid.replace(
+            "client_username = \"vela-device\"",
+            "client_username = \" vela-server \"",
+        )))
+        .is_err()
+    );
     for endpoint in [
         "/mqtt-ws",
         "ws://broker.example:9001/mqtt",

@@ -5135,6 +5135,7 @@ dependencies = [
  "rmcp",
  "rumqttc",
  "rustls",
+ "rustls-native-certs",
  "sea-g2p-rs",
  "serde",
  "serde_json",

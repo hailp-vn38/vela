@@ -2,7 +2,7 @@
 
 **What to build:** Server đọc thông tin kết nối broker và thông tin gửi cho client từ `[device_push]`, mật khẩu từ biến môi trường, và từ chối khởi động khi cấu hình thiếu hoặc còn khoá cũ.
 
-**Blocked by:** 01: ADR 0151 và cập nhật thuật ngữ.
+**Blocked by:** 01: ADR 0153 và cập nhật thuật ngữ.
 
 Status: resolved
 

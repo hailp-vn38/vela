@@ -6,7 +6,10 @@ use super::{
 };
 use crate::config::parse_device_push_broker_url;
 use async_trait::async_trait;
-use rumqttc::{Event, MqttOptions, Outgoing, Packet, SubscribeReasonCode, Transport};
+use rumqttc::{
+    Event, MqttOptions, Outgoing, Packet, SubscribeReasonCode, Transport,
+    tokio_rustls::rustls,
+};
 use std::{
     collections::{HashMap, VecDeque},
     sync::{Arc, Mutex},
@@ -157,11 +160,30 @@ fn mqtt_options(login: &BrokerLogin<'_>) -> Result<MqttOptions, WakePublishError
     options.set_keep_alive(Duration::from_secs(login.keepalive_seconds.into()));
     options.set_clean_session(true);
     if broker.tls {
-        // rumqttc's default Rustls config uses the platform root store and verifies the
-        // certificate name against the broker host used when establishing the connection.
-        options.set_transport(Transport::tls_with_default_config());
+        options.set_transport(Transport::tls_with_config(tls_config()?.into()));
     }
     Ok(options)
+}
+
+/// Rustls config that trusts the platform root store and checks the certificate name
+/// against the broker host. Unlike rumqttc's default config, an unreadable root store
+/// becomes an error here instead of a panic.
+fn tls_config() -> Result<rustls::ClientConfig, WakePublishError> {
+    let loaded = rustls_native_certs::load_native_certs();
+    let mut roots = rustls::RootCertStore::empty();
+    let (added, _) = roots.add_parsable_certificates(loaded.certs);
+    if added == 0 {
+        let reason = loaded
+            .errors
+            .first()
+            .map_or_else(|| "store is empty".to_owned(), ToString::to_string);
+        return Err(WakePublishError(format!(
+            "no usable platform root certificates: {reason}"
+        )));
+    }
+    Ok(rustls::ClientConfig::builder()
+        .with_root_certificates(roots)
+        .with_no_client_auth())
 }
 
 #[async_trait]

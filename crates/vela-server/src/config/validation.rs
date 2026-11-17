@@ -398,7 +398,7 @@ fn validate_device_push(config: &AppConfig) -> Result<(), ConfigError> {
     crate::config::parse_device_push_broker_url(&push.broker_url).map_err(|reason| {
         ConfigError::Validation(format!("invalid device_push.broker_url: {reason}"))
     })?;
-    if push.client_username == push.broker_username {
+    if push.client_username.trim() == push.broker_username.trim() {
         return Err(ConfigError::Validation(
             "device_push.client_username must differ from broker_username".into(),
         ));

@@ -1,4 +1,4 @@
-# ADR 0151 — Device Push dùng thông tin đăng nhập broker tĩnh
+# ADR 0153 — Device Push dùng thông tin đăng nhập broker tĩnh
 
 Status: Accepted, 2026-11-17.
 Amends: [ADR 0145](0145-device-push-channel-mqtt-wake-signal.md), specifically its HMAC-derived credentials and broker HTTP authentication/ACL decisions; [ADR 0150](0150-device-presence-through-device-push-channel.md), specifically its per-Device Presence Beat ACL decision.

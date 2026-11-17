@@ -2,7 +2,7 @@
 
 Status: ready-for-human
 
-Liên quan: [ADR 0145](../../docs/adr/0145-device-push-channel-mqtt-wake-signal.md) (Device Push Channel), [ADR 0150](../../docs/adr/0150-device-presence-through-device-push-channel.md) (Device Presence), spec [device-push-wake](../device-push-wake/spec.md), spec [device-presence](../device-presence/spec.md), [hướng dẫn cài đặt MQTT](../../docs/device-push-mqtt-setup.md). Quyết định của thay đổi này được ghi thành ADR 0151 trong ticket 01.
+Liên quan: [ADR 0145](../../docs/adr/0145-device-push-channel-mqtt-wake-signal.md) (Device Push Channel), [ADR 0150](../../docs/adr/0150-device-presence-through-device-push-channel.md) (Device Presence), spec [device-push-wake](../device-push-wake/spec.md), spec [device-presence](../device-presence/spec.md), [hướng dẫn cài đặt MQTT](../../docs/device-push-mqtt-setup.md). Quyết định của thay đổi này được ghi thành ADR 0153 trong ticket 01.
 
 ## Problem Statement
 
@@ -102,7 +102,7 @@ Broker giờ chỉ phân quyền theo wildcard, nên bất kỳ client nào có 
 - Chỉ nhận Presence Beat từ Device Key của Device **đã đăng ký** (không bị chặn) và **là Device vật lý**. Các trường hợp khác bị bỏ qua, ghi log ở mức debug và có giới hạn tần suất.
 - Chỉ mục Device Key dùng cho việc nhận beat phải phản ánh trạng thái chặn và loại Device. Chặn một Device thì beat của nó bị bỏ qua ngay sau lần làm mới chỉ mục kế tiếp, không cần khởi động lại.
 
-Rủi ro còn lại (chấp nhận, ghi trong ADR 0151): client có credential dùng chung vẫn có thể giả Presence Beat cho một Device đã đăng ký, đọc Wake Signal của Device khác, hoặc chiếm `client_id` của Device khác. Wake Signal không mang nội dung Reminder. Người vận hành giảm rủi ro bằng phân quyền topic trên broker (mẫu trong tài liệu) và bằng cách đổi `client_password` khi nghi lộ.
+Rủi ro còn lại (chấp nhận, ghi trong ADR 0153): client có credential dùng chung vẫn có thể giả Presence Beat cho một Device đã đăng ký, đọc Wake Signal của Device khác, hoặc chiếm `client_id` của Device khác. Wake Signal không mang nội dung Reminder. Người vận hành giảm rủi ro bằng phân quyền topic trên broker (mẫu trong tài liệu) và bằng cách đổi `client_password` khi nghi lộ.
 
 ### Web Assistant
 

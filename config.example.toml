@@ -70,7 +70,7 @@ max_output_tokens = 16000
 request_timeout_ms = 120000
 max_concurrent_root_runs = 4
 
-# Device Push Channel (ADR 0151): registered Devices receive broker credentials in OTA.
+# Device Push Channel (ADR 0153): registered Devices receive broker credentials in OTA.
 # Off by default. When enabled, set all six connection fields below. Store passwords in env.
 [device_push]
 enabled = false
