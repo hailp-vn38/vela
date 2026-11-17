@@ -69,6 +69,17 @@ Nâng cấp từ cấu hình cũ:
 3. Tạo tài khoản broker riêng cho server và client, đặt `broker_username`/`client_username` cùng hai mật khẩu mới.
 4. Cập nhật ACL ở broker để khớp hai tài khoản. Client password mới được cấp ở lần OTA/API credential tiếp theo.
 
+#### Xoay client password của Mosquitto Docker
+
+`prod-init.sh` giữ nguyên `password_file` đã có, nên chỉ sửa `VOICE_DEVICE_PUSH_CLIENT_PASSWORD` trong `docker/secrets.env` sẽ làm credentials server và broker lệch nhau. Để xoay password an toàn:
+
+1. Dừng server và Mosquitto để không nhận kết nối trong lúc cập nhật.
+2. Đổi `VOICE_DEVICE_PUSH_CLIENT_PASSWORD` trong `docker/secrets.env`; giữ nguyên `VOICE_DEVICE_PUSH_BROKER_PASSWORD` nếu không cần xoay login server.
+3. Xoá `docker/mosquitto/password_file`, rồi chạy `./scripts/prod-init.sh`. Script tạo lại hash cho cả hai tài khoản từ các giá trị hiện có trong `docker/secrets.env`.
+4. Khởi động lại server và Mosquitto. Với production Compose: `COMPOSE_PROFILES=push ./scripts/compose.sh prod up`.
+
+Lần OTA hoặc API credential kế tiếp sẽ gửi password mới cho client. Với HiveMQ Cloud, thay `client_password` ở Access Management và cấu hình server; không có `password_file` để cập nhật.
+
 `presence_interval_seconds` giữ nguyên quy tắc cũ. Chỉ Device vật lý đã đăng ký và đang được cho phép mới được server tính Presence Beat; beat từ Device bị chặn, chưa đăng ký hoặc Web Assistant bị bỏ qua sau lần làm mới chỉ mục kế tiếp (tối đa 30 giây khi có beat).
 
 ## HiveMQ Cloud
