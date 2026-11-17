@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { HandledSignals, parseWakeSignal } from './pushChannel'
 
 const signal = { v: 1, type: 'wake', id: 'rem-1', at: 1000, expires_at: 5000 }
@@ -54,9 +54,11 @@ describe('HandledSignals', () => {
 
 describe('PushChannel', () => {
   const credentials = { endpoint: '/mqtt-ws', client_id: 'vela-web-t1', username: 'dev', password: 'pw', keepalive: 60, topic: 'vela/v1/devices/k/signal' }
-  async function setup(extra: { now?: number } = {}) {
+  afterEach(() => vi.unstubAllGlobals())
+  async function setup(extra: { now?: number; endpoint?: string; origin?: string } = {}) {
     vi.resetModules()
-    vi.doMock('@/api/assistant', () => ({ assistantApi: { pushCredentials: vi.fn().mockResolvedValue(credentials) } }))
+    vi.stubGlobal('window', { location: { origin: extra.origin ?? 'https://assistant.example' } })
+    vi.doMock('@/api/assistant', () => ({ assistantApi: { pushCredentials: vi.fn().mockResolvedValue({ ...credentials, endpoint: extra.endpoint ?? credentials.endpoint }) } }))
     const { PushChannel, HandledSignals } = await import('./pushChannel')
     const handlers = new Map<string, (...args: any[]) => void>()
     const client = {
@@ -88,6 +90,30 @@ describe('PushChannel', () => {
     message(handlers, wake)
     message(handlers, { ...wake, id: 'r2', expires_at: 500 })
     expect(woken).toEqual([{ id: 'r1', at: 1500, expires_at: 9000 }])
+    channel.stop()
+  })
+
+  it.each([
+    ['http:', 'ws://broker.example:8083/mqtt'],
+    ['https:', 'wss://broker.example:8884/mqtt'],
+  ])('uses an absolute broker endpoint unchanged from a %s page', async (pageProtocol, endpoint) => {
+    const origin = `${pageProtocol}//assistant.example`
+    const { channel, connect } = await setup({ endpoint, origin })
+    channel.start()
+    await vi.waitFor(() => expect(connect).toHaveBeenCalled())
+    expect(connect.mock.calls[0]![0]).toBe(endpoint)
+    channel.stop()
+  })
+
+  it.each([
+    ['http:', 'ws://assistant.example/mqtt-ws'],
+    ['https:', 'wss://assistant.example/mqtt-ws'],
+  ])('keeps the same-origin proxy for a %s page', async (pageProtocol, expected) => {
+    const origin = `${pageProtocol}//assistant.example`
+    const { channel, connect } = await setup({ origin })
+    channel.start()
+    await vi.waitFor(() => expect(connect).toHaveBeenCalled())
+    expect(connect.mock.calls[0]![0]).toBe(expected)
     channel.stop()
   })
 
