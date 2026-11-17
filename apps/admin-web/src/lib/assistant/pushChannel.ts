@@ -164,10 +164,16 @@ export class PushChannel {
       return
     }
     if (controller.signal.aborted || !this.running || this.paused) return
-    const url = new URL(apiUrl(credentials.endpoint), window.location.origin)
-    if (!['http:', 'https:'].includes(url.protocol)) { this.setState('unavailable'); return }
-    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
-    const client = this.connectBroker(url.toString(), {
+    let brokerUrl: string
+    if (/^wss?:\/\//i.test(credentials.endpoint)) {
+      brokerUrl = credentials.endpoint
+    } else {
+      const url = new URL(apiUrl(credentials.endpoint), window.location.origin)
+      if (!['http:', 'https:'].includes(url.protocol)) { this.setState('unavailable'); return }
+      url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+      brokerUrl = url.toString()
+    }
+    const client = this.connectBroker(brokerUrl, {
       clientId: credentials.client_id,
       username: credentials.username,
       password: credentials.password,
