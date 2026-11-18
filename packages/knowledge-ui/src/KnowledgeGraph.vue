@@ -16,6 +16,7 @@ import { formatApiError, isApiError } from './lib/errors'
 import { useI18n } from './integration'
 import { useTheme } from './integration'
 import './styles/knowledge-reader.css'
+import { nodeDegrees, nodeSizes } from './lib/graphNodeSize'
 import { docPath, useKnowledgeBackend, useOptionalAdminKnowledgeBackend, type VaultGraph } from './knowledgeBackend'
 
 type GraphNode = {
@@ -254,6 +255,20 @@ const visibleGraph = computed<{ nodes: GraphNode[]; edges: GraphEdge[] }>(() => 
 
 const visibleNodes = computed(() => visibleGraph.value.nodes)
 const visibleEdges = computed(() => visibleGraph.value.edges)
+const visibleDegrees = computed(() => nodeDegrees(visibleNodes.value.map(n => n.id), visibleEdges.value))
+
+/** Rendered diameter per node: busier notes draw bigger, as in Obsidian. */
+const visibleNodeSizes = computed(() => {
+  const isLocal = scope.value === 'local'
+  const base = nodeSizes(visibleDegrees.value, isLocal ? { min: 12, max: 40 } : { min: 8, max: 48 })
+  const scale = nodeSizeScale.value
+  const sizes = new Map<string, number>()
+  for (const n of visibleNodes.value) {
+    const tierMultiplier = n.tier === 'cited' ? 1.5 : n.tier === 'read' ? 1.3 : n.tier === 'retrieved' ? 1.15 : 1
+    sizes.set(n.id, Math.max(6, Math.round((base.get(n.id) ?? 8) * tierMultiplier * scale)))
+  }
+  return sizes
+})
 
 const effectiveSelectedId = computed(() => activeId.value ?? selectedId.value)
 const current = computed(() => visibleNodes.value.find(node => node.id === effectiveSelectedId.value) ?? null)
@@ -580,12 +595,17 @@ function computeObsidianPositions(
   }
 
   // Anisotropic label-box collision resolution tailored to viewport aspect ratio.
-  const minX = scope.value === 'local' ? 116 : 98
-  const minY = scope.value === 'local' ? 64 : 60
+  // Bigger (busier) nodes claim extra room beyond the base label box.
+  const baseMinX = scope.value === 'local' ? 116 : 98
+  const baseMinY = scope.value === 'local' ? 64 : 60
+  const sizes = visibleNodeSizes.value
+  const extra = nodes.map(node => Math.max(0, (sizes.get(node.id) ?? 0) - 16) / 2)
   for (let pass = 0; pass < 55; pass++) {
     let moved = false
     for (let i = 0; i < n; i++) {
       for (let j = i + 1; j < n; j++) {
+        const minX = baseMinX + extra[i]! + extra[j]!
+        const minY = baseMinY + extra[i]! + extra[j]!
         const dx = x[j]! - x[i]!
         const dy = y[j]! - y[i]!
         const nx = dx / minX
@@ -803,6 +823,164 @@ function applyFocusClasses(hoveredId: string | null) {
   }
 }
 
+/** Cytoscape stylesheet for the current theme, scope and font size. */
+function buildGraphStyle(): cytoscape.StylesheetStyle[] {
+  const palette = getPalette()
+  const isLocal = scope.value === 'local'
+  const fontScale = fontSizePercent.value / 100
+  const baseFontSize = Number(((isLocal ? 11.5 : 12.5) * fontScale).toFixed(1))
+  const labelMaxWidth = `${Math.round((isLocal ? 136 : 128) * fontScale)}px`
+  const selectedMaxWidth = `${Math.round(172 * fontScale)}px`
+  return [
+    {
+      selector: 'node',
+      style: {
+        'label': 'data(shortLabel)',
+        'font-size': baseFontSize,
+        'font-weight': 560,
+        'text-wrap': 'wrap',
+        'text-max-width': labelMaxWidth,
+        'text-valign': 'bottom',
+        'text-margin-y': 6,
+        'color': palette.text,
+        'text-outline-width': 3.2,
+        'text-outline-color': palette.canvasBg,
+        'text-outline-opacity': 0.94,
+        'background-color': palette.concept,
+        'width': 'data(size)',
+        'height': 'data(size)',
+        'border-width': 2.2,
+        'border-color': palette.canvasBg,
+        'border-opacity': 0.95,
+        'transition-property': 'opacity, width, height, border-width, border-color',
+        'transition-duration': 140,
+      },
+    },
+    {
+      selector: 'node[minor = "yes"]',
+      style: {
+        'text-opacity': 0,
+      },
+    },
+    {
+      selector: 'node.is-show-label',
+      style: {
+        'text-opacity': 1,
+      },
+    },
+    { selector: 'node[group = "concept"]', style: { 'background-color': palette.concept } },
+    { selector: 'node[group = "entity"]', style: { 'background-color': palette.entity } },
+    { selector: 'node[group = "synthesis"]', style: { 'background-color': palette.synthesis } },
+    { selector: 'node[group = "source"]', style: { 'background-color': palette.source } },
+    { selector: 'node[group = "system"]', style: { 'background-color': palette.system } },
+    { selector: 'node[status = "draft"]', style: { 'background-color': palette.draft } },
+    { selector: 'node[tier = "cited"]', style: { 'border-width': 4, 'border-opacity': 1 } },
+    { selector: 'node[tier = "read"]', style: { 'border-width': 3.4, 'border-opacity': 0.95 } },
+    { selector: 'node[tier = "retrieved"]', style: { 'border-width': 2.8, 'border-opacity': 0.9 } },
+    { selector: 'node[tier = "context"]', style: { 'border-width': 1.6, 'border-opacity': 0.62 } },
+    {
+      selector: 'node:selected',
+      style: {
+        'label': 'data(selectedLabel)',
+        'text-opacity': 1,
+        'text-max-width': selectedMaxWidth,
+        'border-width': 3.5,
+        'border-color': palette.selectedRing,
+        'border-opacity': 1,
+        'font-weight': 700,
+        'z-index': 20,
+      },
+    },
+    {
+      selector: 'edge',
+      style: {
+        'width': isLocal ? 1.25 : 1.05,
+        'line-color': palette.edge,
+        'target-arrow-color': palette.edge,
+        'target-arrow-shape': isLocal ? 'vee' : 'none',
+        'arrow-scale': 0.65,
+        'curve-style': 'straight',
+        'opacity': isLocal ? 0.38 : 0.22,
+        'transition-property': 'opacity, width, line-color, target-arrow-color',
+        'transition-duration': 140,
+      },
+    },
+    {
+      selector: 'edge.is-active-edge',
+      style: {
+        'width': 1.85,
+        'line-color': palette.edgeActive,
+        'target-arrow-color': palette.edgeActive,
+        'target-arrow-shape': 'vee',
+        'arrow-scale': 0.72,
+        'opacity': 0.86,
+        'z-index': 12,
+      },
+    },
+    {
+      selector: 'edge:selected',
+      style: {
+        'width': 2.2,
+        'line-color': palette.edgeActive,
+        'target-arrow-color': palette.edgeActive,
+        'target-arrow-shape': 'vee',
+        'opacity': 0.96,
+        'z-index': 15,
+      },
+    },
+    {
+      selector: 'node.is-dimmed',
+      style: {
+        'opacity': 0.12,
+      },
+    },
+    {
+      selector: 'edge.is-dimmed',
+      style: {
+        'opacity': 0.035,
+      },
+    },
+    {
+      selector: 'node.is-highlighted',
+      style: {
+        'opacity': 1,
+        'text-opacity': 1,
+        'z-index': 18,
+      },
+    },
+    {
+      selector: 'edge.is-highlighted',
+      style: {
+        'opacity': 0.88,
+        'width': 1.85,
+        'line-color': palette.edgeActive,
+        'target-arrow-color': palette.edgeActive,
+        'target-arrow-shape': 'vee',
+        'z-index': 14,
+      },
+    },
+  ]
+}
+
+/**
+ * Apply theme, font and node-size changes to the live graph, keeping node
+ * positions, zoom and pan. Falls back to a full draw when there is no graph.
+ */
+function restyle() {
+  if (!graph.value) return
+  if (!cy || typeof cy.style !== 'function') {
+    draw()
+    return
+  }
+  const live = cy
+  const sizes = visibleNodeSizes.value
+  live.batch(() => {
+    live.nodes().forEach(node => { node.data('size', sizes.get(node.id()) ?? 8) })
+  })
+  live.style(buildGraphStyle())
+  requestAnimationFrame(placePanel)
+}
+
 function draw() {
   lastFitWidth = canvas.value?.clientWidth ?? 0
   stopSmoothZoom()
@@ -812,27 +990,15 @@ function draw() {
   const nodes = visibleNodes.value
   const edges = visibleEdges.value
 
-  const degreeById = new Map<string, number>()
-  for (const n of nodes) degreeById.set(n.id, 0)
-  for (const e of edges) {
-    degreeById.set(e.source_id, (degreeById.get(e.source_id) ?? 0) + 1)
-    degreeById.set(e.target_id, (degreeById.get(e.target_id) ?? 0) + 1)
-  }
+  const degreeById = visibleDegrees.value
+  const sizeById = visibleNodeSizes.value
 
-  const palette = getPalette()
   const isLocal = scope.value === 'local'
-  const fontScale = fontSizePercent.value / 100
-  const baseFontSize = Number(((isLocal ? 11.5 : 12.5) * fontScale).toFixed(1))
-  const labelMaxWidth = `${Math.round((isLocal ? 136 : 128) * fontScale)}px`
-  const selectedMaxWidth = `${Math.round(172 * fontScale)}px`
-  const scale = nodeSizeScale.value
 
   const elements = [
     ...nodes.map(n => {
       const deg = degreeById.get(n.id) ?? 0
-      const baseSize = Math.min(26, (isLocal ? 13 : 11) + Math.round(Math.sqrt(deg) * 3.2))
-      const tierMultiplier = n.tier === 'cited' ? 1.75 : n.tier === 'read' ? 1.5 : n.tier === 'retrieved' ? 1.25 : 1
-      const size = Math.max(8, Math.round(baseSize * tierMultiplier * scale))
+      const size = sizeById.get(n.id) ?? 8
       const group = classifyNodeGroup(n)
       const isMinor = !isLocal && nodes.length > 14 && deg <= 1 ? 'yes' : 'no'
       return {
@@ -863,135 +1029,7 @@ function draw() {
     userZoomingEnabled: false,
     userPanningEnabled: true,
     boxSelectionEnabled: false,
-    style: [
-      {
-        selector: 'node',
-        style: {
-          'label': 'data(shortLabel)',
-          'font-size': baseFontSize,
-          'font-weight': 560,
-          'text-wrap': 'wrap',
-          'text-max-width': labelMaxWidth,
-          'text-valign': 'bottom',
-          'text-margin-y': 6,
-          'color': palette.text,
-          'text-outline-width': 3.2,
-          'text-outline-color': palette.canvasBg,
-          'text-outline-opacity': 0.94,
-          'background-color': palette.concept,
-          'width': 'data(size)',
-          'height': 'data(size)',
-          'border-width': 2.2,
-          'border-color': palette.canvasBg,
-          'border-opacity': 0.95,
-          'transition-property': 'opacity, width, height, border-width, border-color',
-          'transition-duration': 140,
-        },
-      },
-      {
-        selector: 'node[minor = "yes"]',
-        style: {
-          'text-opacity': 0,
-        },
-      },
-      {
-        selector: 'node.is-show-label',
-        style: {
-          'text-opacity': 1,
-        },
-      },
-      { selector: 'node[group = "concept"]', style: { 'background-color': palette.concept } },
-      { selector: 'node[group = "entity"]', style: { 'background-color': palette.entity } },
-      { selector: 'node[group = "synthesis"]', style: { 'background-color': palette.synthesis } },
-      { selector: 'node[group = "source"]', style: { 'background-color': palette.source } },
-      { selector: 'node[group = "system"]', style: { 'background-color': palette.system } },
-      { selector: 'node[status = "draft"]', style: { 'background-color': palette.draft } },
-      { selector: 'node[tier = "cited"]', style: { 'border-width': 4, 'border-opacity': 1 } },
-      { selector: 'node[tier = "read"]', style: { 'border-width': 3.4, 'border-opacity': 0.95 } },
-      { selector: 'node[tier = "retrieved"]', style: { 'border-width': 2.8, 'border-opacity': 0.9 } },
-      { selector: 'node[tier = "context"]', style: { 'border-width': 1.6, 'border-opacity': 0.62 } },
-      {
-        selector: 'node:selected',
-        style: {
-          'label': 'data(selectedLabel)',
-          'text-opacity': 1,
-          'text-max-width': selectedMaxWidth,
-          'border-width': 3.5,
-          'border-color': palette.selectedRing,
-          'border-opacity': 1,
-          'font-weight': 700,
-          'z-index': 20,
-        },
-      },
-      {
-        selector: 'edge',
-        style: {
-          'width': isLocal ? 1.25 : 1.05,
-          'line-color': palette.edge,
-          'target-arrow-color': palette.edge,
-          'target-arrow-shape': isLocal ? 'vee' : 'none',
-          'arrow-scale': 0.65,
-          'curve-style': 'straight',
-          'opacity': isLocal ? 0.38 : 0.22,
-          'transition-property': 'opacity, width, line-color, target-arrow-color',
-          'transition-duration': 140,
-        },
-      },
-      {
-        selector: 'edge.is-active-edge',
-        style: {
-          'width': 1.85,
-          'line-color': palette.edgeActive,
-          'target-arrow-color': palette.edgeActive,
-          'target-arrow-shape': 'vee',
-          'arrow-scale': 0.72,
-          'opacity': 0.86,
-          'z-index': 12,
-        },
-      },
-      {
-        selector: 'edge:selected',
-        style: {
-          'width': 2.2,
-          'line-color': palette.edgeActive,
-          'target-arrow-color': palette.edgeActive,
-          'target-arrow-shape': 'vee',
-          'opacity': 0.96,
-          'z-index': 15,
-        },
-      },
-      {
-        selector: 'node.is-dimmed',
-        style: {
-          'opacity': 0.12,
-        },
-      },
-      {
-        selector: 'edge.is-dimmed',
-        style: {
-          'opacity': 0.035,
-        },
-      },
-      {
-        selector: 'node.is-highlighted',
-        style: {
-          'opacity': 1,
-          'text-opacity': 1,
-          'z-index': 18,
-        },
-      },
-      {
-        selector: 'edge.is-highlighted',
-        style: {
-          'opacity': 0.88,
-          'width': 1.85,
-          'line-color': palette.edgeActive,
-          'target-arrow-color': palette.edgeActive,
-          'target-arrow-shape': 'vee',
-          'z-index': 14,
-        },
-      },
-    ],
+    style: buildGraphStyle(),
   })
 
   clampViewportZoom()
@@ -1148,9 +1186,9 @@ watch(() => props.answerGraph, answerGraph => {
     scope.value = 'global'
   }
 })
-watch(dark, () => { if (graph.value) draw() })
+watch(dark, restyle)
 watch([showAllLabels, focusNeighbors], () => { applyFocusClasses(null) })
-watch([nodeSizePercent, fontSizePercent], () => { if (graph.value) draw() })
+watch([nodeSizePercent, fontSizePercent], restyle)
 
 onMounted(() => {
   if (props.answerGraph) renderAnswerGraph(props.answerGraph)

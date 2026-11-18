@@ -5,7 +5,8 @@ import { setLocale, translate } from '@/composables/useI18n'
 import KnowledgeGraph from '@vela/knowledge-ui/components/KnowledgeGraph.vue'
 import { KNOWLEDGE_BACKEND_KEY, MemoryKnowledgeBackend, type KnowledgeGraph as KnowledgeGraphData } from './knowledgeBackend'
 
-const { events, drawMock, fitMock, centerMock } = vi.hoisted(() => ({
+const { events, drawMock, fitMock, centerMock, styleMock } = vi.hoisted(() => ({
+  styleMock: vi.fn(),
   events: {} as Record<string, (event: { target: { id: () => string }; originalEvent?: { metaKey?: boolean } }) => void>,
   drawMock: vi.fn(),
   fitMock: vi.fn(),
@@ -23,6 +24,9 @@ vi.mock('cytoscape', () => ({
       center: centerMock,
       layout: () => ({ run: vi.fn() }),
       getElementById: () => ({ select: vi.fn() }),
+      style: styleMock,
+      batch: (fn: () => void) => fn(),
+      nodes: () => ({ forEach: vi.fn() }),
     }
   },
 }))
@@ -296,21 +300,20 @@ it('opens the note directly without showing the graph node info card when a node
     }
     const initialFontSize = initialOptions.style.find(s => s.selector === 'node')?.style['font-size'] as number
 
+    // Font changes restyle the live graph instead of rebuilding it, so the view is kept.
+    type Sheet = Array<{ selector: string; style: Record<string, unknown> }>
+    const nodeFontSize = () =>
+      (styleMock.mock.calls.at(-1)?.[0] as Sheet).find(s => s.selector === 'node')?.style['font-size'] as number
+    const drawsBefore = drawMock.mock.calls.length
+
     await wrapper.get('button[aria-label="Increase font size"]').trigger('click')
     await flushPromises()
-    const increasedOptions = drawMock.mock.calls.at(-1)?.[0] as {
-      style: Array<{ selector: string; style: Record<string, unknown> }>
-    }
-    const increasedFontSize = increasedOptions.style.find(s => s.selector === 'node')?.style['font-size'] as number
-    expect(increasedFontSize).toBeGreaterThan(initialFontSize)
+    expect(nodeFontSize()).toBeGreaterThan(initialFontSize)
 
     await wrapper.get('button[aria-label="Decrease font size"]').trigger('click')
     await flushPromises()
-    const restoredOptions = drawMock.mock.calls.at(-1)?.[0] as {
-      style: Array<{ selector: string; style: Record<string, unknown> }>
-    }
-    const restoredFontSize = restoredOptions.style.find(s => s.selector === 'node')?.style['font-size'] as number
-    expect(restoredFontSize).toBe(initialFontSize)
+    expect(nodeFontSize()).toBe(initialFontSize)
+    expect(drawMock.mock.calls.length).toBe(drawsBefore)
   } finally {
     wrapper.unmount()
   }
