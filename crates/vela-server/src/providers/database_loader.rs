@@ -701,6 +701,18 @@ mod tests {
         }
     }
 
+    fn gateway_row(config_json: &str) -> DesiredProvider {
+        DesiredProvider {
+            id: 8,
+            key: "db-gateway".into(),
+            kind: "llm".into(),
+            adapter: "llm_gateway".into(),
+            config_json: config_json.into(),
+            secret_ref: None,
+            revision: 1,
+        }
+    }
+
     fn plan(requirement: ProviderLoadRequirement) -> ProviderLoadPlan {
         let key = "db-llm".to_owned();
         match requirement {
@@ -805,6 +817,36 @@ mod tests {
         assert_eq!(
             materialization.runtime_state("db-llm", 3).failure,
             Some(DatabaseRuntimeFailure::Configuration)
+        );
+    }
+
+    #[test]
+    fn database_loader_normalizes_persisted_legacy_gateway_endpoint_to_vendor_default() {
+        let row = gateway_row(
+            r#"{"gateway_binding":"pool:openai_codex","model":"gpt-5.3-codex","base_url":"https://api.openai.com/v1"}"#,
+        );
+        let materialization = materialize_database_providers(
+            &config(),
+            vec![row.clone()],
+            &ProviderLoadPlan::new([row.key.clone()], []),
+            &EnvSecretResolver,
+        )
+        .expect("a persisted legacy gateway endpoint remains loadable");
+        assert_eq!(
+            materialization.runtime_state(&row.key, row.revision).status,
+            DatabaseRuntimeStatus::Loaded
+        );
+
+        // The loader's canonical database path clears the old OpenAI endpoint, so calls resolve
+        // the selected lease vendor's current default endpoint.
+        let normalized = desired_value(&row, ProviderSource::Database)
+            .expect("stored config passes through gateway normalization");
+        let gateway: crate::providers::llm::LlmGatewayConfig =
+            serde_json::from_value(normalized).expect("normalized Gateway config");
+        assert_eq!(gateway.base_url, None);
+        assert_eq!(
+            gateway.endpoint_for(crate::services::llm_gateway::GatewayVendor::OpenaiCodex),
+            crate::services::llm_gateway::GatewayVendor::OpenaiCodex.default_base_url()
         );
     }
 }

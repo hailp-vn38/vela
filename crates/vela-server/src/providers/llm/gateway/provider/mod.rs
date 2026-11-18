@@ -18,9 +18,7 @@ use crate::{
             collect_chat_stream, effective_capability_tags,
         },
     },
-    services::llm_gateway::{
-        GatewayBinding, GatewayLease, GatewayLeases, GatewayVendor, global_gateway_leases,
-    },
+    services::llm_gateway::{GatewayBinding, GatewayLeases, GatewayVendor, global_gateway_leases},
 };
 
 use super::{
@@ -146,6 +144,8 @@ impl LlmGatewayProvider {
         if !config.valid() {
             return Err(LlmError::Failed);
         }
+        let mut config = config.clone();
+        config.normalize_endpoint();
         let limits = config.resolved_limits();
         let read_timeout = limits.first_byte.max(limits.idle) + Duration::from_secs(30);
         let http = reqwest::Client::builder()
@@ -153,14 +153,15 @@ impl LlmGatewayProvider {
             .read_timeout(read_timeout)
             .build()
             .map_err(|_| LlmError::Failed)?;
+        let tags = default_tags_for_config(&config);
         Ok(Self {
             adapter_name,
-            config: config.clone(),
+            config,
             leases,
             #[cfg(test)]
             hub: crate::services::llm_gateway::SharedGatewayHub::global(),
             http,
-            tags: default_tags_for_config(config),
+            tags,
             muse_transport,
         })
     }
@@ -171,12 +172,10 @@ impl LlmGatewayProvider {
         let Some(ref binding) = config.gateway_binding else {
             return Err(LlmError::Failed);
         };
-        let default_openai = crate::config::defaults::default_openai_base_url();
-        let base_url = (config.base_url != default_openai).then(|| config.base_url.clone());
         let gw_cfg = LlmGatewayConfig {
             gateway_binding: binding.clone(),
             model: config.model.clone(),
-            base_url,
+            base_url: Some(config.base_url.clone()),
             timeout_ms: config.timeout_ms,
             timeout_profile: config.timeout_profile,
             first_byte_ms: config.first_byte_ms,
@@ -192,35 +191,6 @@ impl LlmGatewayProvider {
             headless: None,
         };
         Self::with_leases_and_adapter(&gw_cfg, global_gateway_leases(), "openai", None)
-    }
-
-    pub(super) fn resolve_endpoint_for<'a>(
-        cfg: &'a LlmGatewayConfig,
-        lease: &'a GatewayLease,
-    ) -> &'a str {
-        if let Some(ref custom) = cfg.base_url {
-            let trimmed = custom.as_str().trim_end_matches('/');
-            let is_legacy_codex_openai_url = lease.vendor == GatewayVendor::OpenaiCodex
-                && matches!(
-                    trimmed,
-                    "https://api.openai.com/v1" | "https://api.openai.com"
-                );
-            let is_legacy_gemini_url = lease.vendor == GatewayVendor::Gemini
-                && matches!(
-                    trimmed,
-                    "https://generativelanguage.googleapis.com/v1beta/openai"
-                        | "https://generativelanguage.googleapis.com/v1beta"
-                        | "https://api.openai.com/v1"
-                        | "https://api.openai.com"
-                );
-            let is_other_vendor_default = GatewayVendor::ALL.iter().any(|v| {
-                *v != lease.vendor && v.default_base_url().trim_end_matches('/') == trimmed
-            });
-            if !is_legacy_codex_openai_url && !is_legacy_gemini_url && !is_other_vendor_default {
-                return trimmed;
-            }
-        }
-        lease.base_url.trim_end_matches('/')
     }
 }
 
