@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use futures_util::StreamExt;
 use serde_json::{Value, json};
+use tokio::sync::{Mutex, Notify};
 
 use super::harness::{
     FakeMuseVmTransport, FakeStreamTurn, FakeVmAccount, SECOND_COOKIE, SINGLE_COOKIE,
@@ -10,6 +11,9 @@ use super::harness::{
 };
 use crate::providers::llm::{
     ChatMessage, LlmEvent, LlmOperation, LlmOutput, LlmProvider, LlmRequest,
+};
+use crate::services::llm_gateway::{
+    AttemptFailure, FailureKind, GatewayBinding, GatewayCallErrorKind, GatewayError, GatewayVendor,
 };
 
 #[tokio::test]
@@ -106,6 +110,110 @@ async fn pool_rotates_to_second_account_on_quota_or_auth_failure() {
     assert_eq!(
         reply,
         LlmOutput::Text("Phản hồi từ tài khoản #2".to_string())
+    );
+}
+
+#[tokio::test]
+async fn muse_gateway_call_never_retries_the_account_after_round_robin_moves() {
+    let transport =
+        FakeMuseVmTransport::new(vec![FakeVmAccount::new(vec![]), FakeVmAccount::new(vec![])]);
+    let provider = build_gateway_muse_provider(&[SINGLE_COOKIE, SECOND_COOKIE], transport).await;
+    let hub = Arc::clone(&provider.hub);
+    let binding = GatewayBinding::Pool(GatewayVendor::Muse);
+    let attempted = Arc::new(Mutex::new(Vec::new()));
+    let entered = Arc::new(Notify::new());
+    let release = Arc::new(Notify::new());
+
+    let run = tokio::spawn({
+        let hub = Arc::clone(&hub);
+        let binding = binding.clone();
+        let attempted = Arc::clone(&attempted);
+        let entered = Arc::clone(&entered);
+        let release = Arc::clone(&release);
+        async move {
+            hub.run(&binding, |lease| {
+                let attempted = Arc::clone(&attempted);
+                let entered = Arc::clone(&entered);
+                let release = Arc::clone(&release);
+                async move {
+                    let account_key = lease.account_key;
+                    let mut tried = attempted.lock().await;
+                    let first = tried.is_empty();
+                    tried.push(account_key.clone());
+                    drop(tried);
+                    if first {
+                        entered.notify_one();
+                        release.notified().await;
+                        Err(AttemptFailure {
+                            kind: FailureKind::Transient,
+                            committed: false,
+                            detail: None,
+                        })
+                    } else {
+                        Ok(account_key)
+                    }
+                }
+            })
+            .await
+        }
+    });
+
+    entered.notified().await;
+    // Advance the shared round-robin cursor while the first Gateway Attempt is in flight.
+    // A plain acquire would then circle back to that same account on the next attempt.
+    for _ in 0..3 {
+        hub.acquire_lease(&binding).expect("pool lease");
+    }
+    release.notify_one();
+
+    let result = run
+        .await
+        .expect("gateway task joins")
+        .expect("second account succeeds");
+    let attempted = attempted.lock().await;
+    assert_eq!(attempted.len(), 2);
+    assert_ne!(attempted[0], attempted[1]);
+    assert_eq!(result.account_key, attempted[1]);
+}
+
+#[tokio::test]
+async fn muse_transient_failure_applies_30s_gateway_cooldown() {
+    let provider = build_gateway_muse_provider(
+        &[SINGLE_COOKIE],
+        FakeMuseVmTransport::new(vec![FakeVmAccount::new(vec![])]),
+    )
+    .await;
+    let binding = GatewayBinding::Pool(GatewayVendor::Muse);
+    let lease = provider
+        .hub
+        .acquire_lease(&binding)
+        .expect("Muse account lease");
+
+    let error = provider
+        .hub
+        .run(&binding, |_| async {
+            Err::<(), _>(AttemptFailure {
+                kind: FailureKind::RateLimited {
+                    retry_after_secs: Some(30),
+                },
+                committed: false,
+                detail: None,
+            })
+        })
+        .await
+        .expect_err("rate limit is surfaced after the only account fails");
+
+    assert_eq!(
+        error.kind,
+        GatewayCallErrorKind::Attempt(FailureKind::RateLimited {
+            retry_after_secs: Some(30)
+        })
+    );
+    assert_eq!(
+        provider
+            .hub
+            .health_probe(&GatewayBinding::Account(lease.account_key)),
+        Err(GatewayError::AccountCoolingDown)
     );
 }
 

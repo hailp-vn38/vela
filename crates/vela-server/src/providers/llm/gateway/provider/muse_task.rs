@@ -8,10 +8,20 @@ use super::LlmGatewayProvider;
 use crate::providers::llm::{
     AgentTaskError, AgentTaskProvider, AgentTurnOutput, AgentTurnRequest, OperationJournal,
 };
-use crate::services::llm_gateway::{GatewayCallOutcome, GatewayVendor};
+use crate::services::llm_gateway::{GatewayCallOutcome, GatewayError, GatewayVendor};
 
 static SLOTS: LazyLock<Mutex<HashMap<String, Arc<Semaphore>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn map_gateway_error(error: GatewayError) -> AgentTaskError {
+    match error {
+        GatewayError::AccountReauthRequired => AgentTaskError::NeedsReauth,
+        GatewayError::AccountCoolingDown => {
+            AgentTaskError::RetryLater("Muse account is cooling down".into())
+        }
+        _ => AgentTaskError::Rejected("Muse account unavailable".into()),
+    }
+}
 
 #[async_trait::async_trait]
 impl AgentTaskProvider for LlmGatewayProvider {
@@ -30,16 +40,11 @@ impl AgentTaskProvider for LlmGatewayProvider {
         let lease = if let Some(key) = pinned {
             self.hub
                 .acquire_account_for_polling(&key)
-                .map_err(|error| match error {
-                    crate::services::llm_gateway::GatewayError::AccountReauthRequired => {
-                        AgentTaskError::NeedsReauth
-                    }
-                    _ => AgentTaskError::RetryLater("pinned Muse account unavailable".into()),
-                })?
+                .map_err(map_gateway_error)?
         } else {
             self.hub
                 .acquire_lease(&self.config.gateway_binding)
-                .map_err(|_| AgentTaskError::Rejected("Muse account unavailable".into()))?
+                .map_err(map_gateway_error)?
         };
         if lease.vendor != GatewayVendor::Muse {
             return Err(AgentTaskError::Rejected("provider is not Muse".into()));

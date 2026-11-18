@@ -3,15 +3,15 @@ use std::sync::Arc;
 use crate::{
     providers::llm::{LlmError, LlmEventStream, LlmRequest},
     services::llm_gateway::{
-        AttemptFailure, FailureKind, GatewayBinding, GatewayCallError, GatewayCallErrorKind,
-        GatewayLease, GatewayVendor, NoLease,
+        AttemptFailure, FailureKind, GatewayCallError, GatewayCallErrorKind, GatewayLease,
+        GatewayVendor, NoLease,
     },
 };
 
 use super::super::{
     config::LlmGatewayConfig, wire_anthropic, wire_codex, wire_gemini, wire_openai,
 };
-use super::{LlmGatewayProvider, MAX_POOL_FAILOVER_ATTEMPTS, WireError, record_wire_detail};
+use super::{LlmGatewayProvider, WireError, record_wire_detail};
 
 impl LlmGatewayProvider {
     async fn dispatch_chat_wire(
@@ -90,39 +90,7 @@ impl LlmGatewayProvider {
     ) -> Result<LlmEventStream, GatewayCallError> {
         self.clear_last_error_detail();
         if self.hub.vendor_of(&effective_cfg.gateway_binding) == Some(GatewayVendor::Muse) {
-            let lease = self
-                .hub
-                .acquire_lease(&effective_cfg.gateway_binding)
-                .map_err(|err| GatewayCallError {
-                    kind: GatewayCallErrorKind::NoLease(match err {
-                        crate::services::llm_gateway::GatewayError::AccountCoolingDown => {
-                            NoLease::CoolingDown
-                        }
-                        crate::services::llm_gateway::GatewayError::AccountReauthRequired => {
-                            NoLease::NeedsReauth
-                        }
-                        _ => NoLease::Unavailable,
-                    }),
-                    account_key: None,
-                    detail: Some(format!(
-                        "no active OAuth account lease available for gateway binding '{}' ({})",
-                        effective_cfg.gateway_binding.as_config_string(),
-                        err.code()
-                    )),
-                })?;
-            let is_pool = matches!(effective_cfg.gateway_binding, GatewayBinding::Pool(_));
-            let max_attempts = if is_pool {
-                MAX_POOL_FAILOVER_ATTEMPTS
-            } else {
-                1
-            };
-            return Ok(self.spawn_muse_chat_stream(
-                effective_cfg,
-                request,
-                lease,
-                is_pool,
-                max_attempts,
-            ));
+            return Ok(self.spawn_muse_chat_stream(effective_cfg, request));
         }
 
         self.hub

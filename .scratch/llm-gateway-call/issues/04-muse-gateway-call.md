@@ -24,3 +24,8 @@ Mục 3 (commit theo loại caller) và mục 10.2, 10.3 của tài liệu thi�
 - [ ] `provider/muse_ops.rs` không còn vòng `for attempt`.
 
 ## Comments
+
+- 2026-11-19: `scripts/agent-test.sh targeted providers::llm::gateway::muse::tests vela-server` lần đầu NOT_PASS: suite chạy 94/95 test; test Muse 503 fake transport mới bị chờ quá 60 giây. Đã dừng wrapper sau khi xác định test bị treo và thay bằng test Gateway Call xác định, không cần chờ VM/transport.
+- Test round-robin Muse, task reauth, cooldown 30 giây và giữ lỗi `Transient`: PASS, từng test 1/1. Suite `providers::llm::gateway::muse::tests`: PASS, 94 passed, 1 ignored.
+- `targeted providers::llm::gateway vela-server`: PASS, 117 passed, 2 ignored. `check vela-server`, fmt check, clippy `-D warnings`, staged diff check: PASS.
+- `package vela-server` và `full`: NOT_RUN.

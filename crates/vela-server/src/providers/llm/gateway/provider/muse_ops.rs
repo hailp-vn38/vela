@@ -1,6 +1,6 @@
 use std::{
     sync::{
-        Arc,
+        Arc, Mutex as StdMutex,
         atomic::{AtomicBool, Ordering},
     },
     time::Duration,
@@ -14,8 +14,8 @@ use crate::{
         LlmOutput, LlmProvider, LlmRequest, OperationJournal, OperationState, ReferenceImage,
     },
     services::llm_gateway::{
-        GatewayBinding, GatewayCallOutcome, GatewayError, GatewayLease, GatewayVendor,
-        LlmGatewayHub,
+        AttemptFailure, FailureKind, GatewayBinding, GatewayCallError, GatewayCallErrorKind,
+        GatewayCallOutcome, GatewayError, GatewayLease, GatewayVendor,
     },
 };
 
@@ -29,7 +29,7 @@ use super::super::{
         },
     },
 };
-use super::{LlmGatewayProvider, MAX_POOL_FAILOVER_ATTEMPTS, record_wire_detail};
+use super::{LlmGatewayProvider, record_wire_detail};
 
 fn operation_deadline(
     op: &orchestrator_agent_rs::ToolOperation,
@@ -41,48 +41,45 @@ fn operation_deadline(
     Ok(tokio::time::Instant::now() + remaining)
 }
 
-pub(super) fn is_retryable_muse_failure(failure: &WorkflowFailure) -> bool {
-    matches!(
-        failure,
-        WorkflowFailure::Upstream(
-            UpstreamFailureKind::QuotaExceeded
-                | UpstreamFailureKind::AuthInvalid
-                | UpstreamFailureKind::Transient,
-            _
-        )
-    )
-}
-
-pub(super) fn report_muse_failure_to_hub(
-    hub: &LlmGatewayHub,
-    account_key: &str,
-    failure: WorkflowFailure,
-) -> LlmError {
-    match &failure {
-        WorkflowFailure::Upstream(UpstreamFailureKind::AuthInvalid, _) => {
-            hub.report_outcome(account_key, GatewayCallOutcome::Unauthorized);
-        }
+fn classify_muse_failure(failure: WorkflowFailure, committed: bool) -> AttemptFailure {
+    let detail = Some(format!("{failure:?}"));
+    let kind = match failure {
         WorkflowFailure::Upstream(UpstreamFailureKind::QuotaExceeded, _) => {
-            hub.report_outcome(
-                account_key,
-                GatewayCallOutcome::RateLimited {
-                    retry_after_secs: Some(3600),
-                },
-            );
+            FailureKind::RateLimited {
+                retry_after_secs: Some(3600),
+            }
         }
-        WorkflowFailure::Upstream(UpstreamFailureKind::Transient, _) => {
-            hub.report_outcome(
-                account_key,
-                GatewayCallOutcome::RateLimited {
-                    retry_after_secs: Some(30),
-                },
-            );
-        }
+        WorkflowFailure::Upstream(UpstreamFailureKind::AuthInvalid, _) => FailureKind::Unauthorized,
+        // Muse historically cooled transient upstream failures for 30s. The original
+        // WorkflowFailure is retained per call so the caller still receives Transient.
+        WorkflowFailure::Upstream(UpstreamFailureKind::Transient, _) => FailureKind::RateLimited {
+            retry_after_secs: Some(30),
+        },
         WorkflowFailure::Rejected(_)
         | WorkflowFailure::Timeout(_)
-        | WorkflowFailure::OutcomeUnknown(_) => {}
+        | WorkflowFailure::OutcomeUnknown(_) => FailureKind::Fatal,
+    };
+    AttemptFailure {
+        kind,
+        committed,
+        detail,
     }
-    failure.into_llm_error()
+}
+
+fn call_error_into_llm_error(
+    error: GatewayCallError,
+    slot: &super::ErrorDetailSlot,
+    workflow_failure: Option<WorkflowFailure>,
+) -> LlmError {
+    if let (Some(account_key), Some(detail)) = (&error.account_key, &error.detail) {
+        record_wire_detail(
+            slot,
+            format!("Muse workflow failure on account '{account_key}': {detail}"),
+        );
+    } else if let GatewayCallErrorKind::NoLease(kind) = error.kind {
+        record_wire_detail(slot, format!("Muse gateway lease unavailable: {kind:?}"));
+    }
+    workflow_failure.map_or_else(|| error.into_llm_error(), WorkflowFailure::into_llm_error)
 }
 
 impl LlmGatewayProvider {
@@ -104,102 +101,80 @@ impl LlmGatewayProvider {
         &self,
         effective_cfg: &LlmGatewayConfig,
         request: &LlmRequest,
-        lease: GatewayLease,
-        is_pool: bool,
-        max_attempts: usize,
     ) -> LlmEventStream {
         let timeout = effective_cfg.resolved_limits().max_total + Duration::from_secs(30);
         let req_clone = request.clone();
         let hub = Arc::clone(&self.hub);
         let http = self.http.clone();
-        let cfg_clone = effective_cfg.clone();
+        let binding = effective_cfg.gateway_binding.clone();
         let muse_transport = self.muse_transport.clone();
         let err_slot = Arc::clone(&self.last_error_detail);
+        let last_failure = Arc::new(StdMutex::new(None));
         let (tx, mut rx) = mpsc::unbounded_channel::<Result<LlmEvent, LlmError>>();
 
-        let join_handle = tokio::spawn(async move {
-            let mut current_lease = lease;
-            for attempt in 0..max_attempts {
-                let mut refreshed_in_attempt = false;
-                loop {
-                    let pool = SharedMusePool::for_gateway_lease(
-                        &http,
-                        &current_lease.account_key,
-                        current_lease.access_token.expose(),
-                        muse_transport.clone(),
-                    );
-                    let emitted_delta = Arc::new(AtomicBool::new(false));
-                    let emitted_flag = Arc::clone(&emitted_delta);
-                    let tx_delta = tx.clone();
-                    let mut activity = super::ActivityThrottle::new();
-                    let res = run_chat_turn_once(&pool, &req_clone, &[], timeout, move |signal| {
-                        match signal {
-                            ChatSignal::Delta(delta) => {
-                                emitted_flag.store(true, Ordering::Relaxed);
-                                let _ = tx_delta.send(Ok(LlmEvent::TextDelta(delta)));
-                            }
-                            ChatSignal::Activity => {
-                                activity.maybe_emit(&tx_delta);
+        let join_handle =
+            tokio::spawn(async move {
+                let failure_slot = Arc::clone(&last_failure);
+                let result = hub
+                    .run(&binding, |lease| {
+                        let http = http.clone();
+                        let req = req_clone.clone();
+                        let muse_transport = muse_transport.clone();
+                        let tx = tx.clone();
+                        let failure_slot = Arc::clone(&failure_slot);
+                        async move {
+                            let pool = SharedMusePool::for_gateway_lease(
+                                &http,
+                                &lease.account_key,
+                                lease.access_token.expose(),
+                                muse_transport.clone(),
+                            );
+                            let emitted_delta = Arc::new(AtomicBool::new(false));
+                            let emitted_flag = Arc::clone(&emitted_delta);
+                            let tx_delta = tx.clone();
+                            let mut activity = super::ActivityThrottle::new();
+                            let res =
+                                run_chat_turn_once(&pool, &req, &[], timeout, move |signal| {
+                                    match signal {
+                                        ChatSignal::Delta(delta) => {
+                                            emitted_flag.store(true, Ordering::Relaxed);
+                                            let _ = tx_delta.send(Ok(LlmEvent::TextDelta(delta)));
+                                        }
+                                        ChatSignal::Activity => {
+                                            activity.maybe_emit(&tx_delta);
+                                        }
+                                    }
+                                })
+                                .await;
+
+                            match res {
+                                Ok(_) => Ok(()),
+                                Err(failure) => {
+                                    *failure_slot.lock().unwrap_or_else(|p| p.into_inner()) =
+                                        Some(failure.clone());
+                                    Err(classify_muse_failure(
+                                        failure,
+                                        emitted_delta.load(Ordering::Relaxed),
+                                    ))
+                                }
                             }
                         }
                     })
                     .await;
 
-                    match res {
-                        Ok(_) => {
-                            hub.report_outcome(
-                                &current_lease.account_key,
-                                GatewayCallOutcome::Success,
-                            );
-                            let _ = tx.send(Ok(LlmEvent::Finished));
-                            return;
-                        }
-                        Err(failure) => {
-                            if !refreshed_in_attempt
-                                && !emitted_delta.load(Ordering::Relaxed)
-                                && matches!(
-                                    failure,
-                                    WorkflowFailure::Upstream(UpstreamFailureKind::AuthInvalid, _)
-                                )
-                                && let Some(refreshed_lease) = hub
-                                    .try_refresh_on_unauthorized(
-                                        &current_lease.account_key,
-                                        current_lease.access_token.expose(),
-                                    )
-                                    .await
-                            {
-                                refreshed_in_attempt = true;
-                                current_lease = refreshed_lease;
-                                continue;
-                            }
-                            let failure_summary = format!(
-                                "Muse workflow failure on account '{}': {:?}",
-                                current_lease.account_key, failure
-                            );
-                            let can_failover = is_pool
-                                && !emitted_delta.load(Ordering::Relaxed)
-                                && is_retryable_muse_failure(&failure)
-                                && attempt + 1 < max_attempts;
-                            let err = report_muse_failure_to_hub(
-                                &hub,
-                                &current_lease.account_key,
-                                failure,
-                            );
-                            if can_failover
-                                && let Ok(next_lease) =
-                                    hub.acquire_lease(&cfg_clone.gateway_binding)
-                            {
-                                current_lease = next_lease;
-                                break;
-                            }
-                            record_wire_detail(&err_slot, failure_summary);
-                            let _ = tx.send(Err(err));
-                            return;
-                        }
+                match result {
+                    Ok(_) => {
+                        let _ = tx.send(Ok(LlmEvent::Finished));
+                    }
+                    Err(error) => {
+                        let failure = last_failure
+                            .lock()
+                            .unwrap_or_else(|p| p.into_inner())
+                            .take();
+                        let _ = tx.send(Err(call_error_into_llm_error(error, &err_slot, failure)));
                     }
                 }
-            }
-        });
+            });
         let abort_guard = tokio_util::task::AbortOnDropHandle::new(join_handle);
 
         let stream = futures_util::stream::poll_fn(move |cx| {
@@ -209,78 +184,47 @@ impl LlmGatewayProvider {
         Box::pin(stream)
     }
 
-    pub(super) async fn execute_muse_with_auth_refresh_and_failover<T, F, Fut>(
+    pub(super) async fn run_muse_operation<T, F, Fut>(
         &self,
-        initial_lease: GatewayLease,
-        is_pool: bool,
-        max_attempts: usize,
-        started_running: &AtomicBool,
+        binding: &GatewayBinding,
+        started_running: Arc<AtomicBool>,
         mut op: F,
     ) -> Result<T, LlmError>
     where
         F: FnMut(Arc<SharedMusePool>) -> Fut,
         Fut: std::future::Future<Output = Result<T, WorkflowFailure>>,
     {
-        let mut current_lease = initial_lease;
-        for attempt in 0..max_attempts {
-            let mut refreshed_in_attempt = false;
-            loop {
-                let pool = self.muse_pool_for_lease(&self.config, &current_lease);
-                match op(pool).await {
-                    Ok(output) => {
-                        self.hub.report_outcome(
-                            &current_lease.account_key,
-                            GatewayCallOutcome::Success,
-                        );
-                        return Ok(output);
-                    }
-                    Err(failure) => {
-                        let already_running = started_running.load(Ordering::Relaxed);
-                        if !refreshed_in_attempt
-                            && !already_running
-                            && matches!(
+        let last_failure = Arc::new(StdMutex::new(None));
+        let failure_slot = Arc::clone(&last_failure);
+        self.hub
+            .run(binding, |lease| {
+                let pool = self.muse_pool_for_lease(&self.config, &lease);
+                let started_running = Arc::clone(&started_running);
+                let failure_slot = Arc::clone(&failure_slot);
+                let future = op(pool);
+                async move {
+                    match future.await {
+                        Ok(value) => Ok(value),
+                        Err(failure) => {
+                            *failure_slot.lock().unwrap_or_else(|p| p.into_inner()) =
+                                Some(failure.clone());
+                            Err(classify_muse_failure(
                                 failure,
-                                WorkflowFailure::Upstream(UpstreamFailureKind::AuthInvalid, _)
-                            )
-                            && let Some(refreshed_lease) = self
-                                .hub
-                                .try_refresh_on_unauthorized(
-                                    &current_lease.account_key,
-                                    current_lease.access_token.expose(),
-                                )
-                                .await
-                        {
-                            refreshed_in_attempt = true;
-                            current_lease = refreshed_lease;
-                            continue;
+                                started_running.load(Ordering::Relaxed),
+                            ))
                         }
-                        let failure_summary = format!(
-                            "Muse workflow failure on account '{}': {:?}",
-                            current_lease.account_key, failure
-                        );
-                        let can_failover = is_pool
-                            && !already_running
-                            && is_retryable_muse_failure(&failure)
-                            && attempt + 1 < max_attempts;
-                        let err = report_muse_failure_to_hub(
-                            &self.hub,
-                            &current_lease.account_key,
-                            failure,
-                        );
-                        if can_failover
-                            && let Ok(next_lease) =
-                                self.hub.acquire_lease(&self.config.gateway_binding)
-                        {
-                            current_lease = next_lease;
-                            break;
-                        }
-                        record_wire_detail(&self.last_error_detail, failure_summary);
-                        return Err(err);
                     }
                 }
-            }
-        }
-        Err(LlmError::Failed)
+            })
+            .await
+            .map(|result| result.value)
+            .map_err(|error| {
+                let failure = last_failure
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .take();
+                call_error_into_llm_error(error, &self.last_error_detail, failure)
+            })
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -303,34 +247,18 @@ impl LlmGatewayProvider {
         let pinned_account = existing_op
             .and_then(|op| op.account_key.clone())
             .or_else(|| job.as_ref().and_then(|entry| entry.account_hint()));
-        let (lease, is_pool) = match pinned_account {
-            Some(account_key) => {
-                let lease = self
-                    .hub
-                    .acquire_lease(&GatewayBinding::Account(account_key))
-                    .map_err(|err| match err {
-                        GatewayError::AccountReauthRequired => LlmError::Unauthorized,
-                        _ => LlmError::Transient,
-                    })?;
-                (lease, false)
-            }
-            None => {
-                let lease = self
-                    .hub
-                    .acquire_lease(&self.config.gateway_binding)
-                    .map_err(|_| LlmError::Rejected)?;
-                let is_pool = matches!(self.config.gateway_binding, GatewayBinding::Pool(_));
-                (lease, is_pool)
-            }
-        };
-        if lease.vendor != GatewayVendor::Muse {
+        // An account binding keeps the Gateway Call pinned: run may refresh that account,
+        // but cannot move an existing Muse session to another account.
+        let binding = pinned_account
+            .map(GatewayBinding::Account)
+            .unwrap_or_else(|| self.config.gateway_binding.clone());
+        if self
+            .hub
+            .vendor_of(&binding)
+            .is_some_and(|vendor| vendor != GatewayVendor::Muse)
+        {
             return Err(LlmError::UnsupportedCapability(required_tag));
         }
-        let max_attempts = if is_pool {
-            MAX_POOL_FAILOVER_ATTEMPTS
-        } else {
-            1
-        };
         // 15 minutes for the first batch plus ~13 for each further batch of a long video.
         let extra_batches = batches.len().saturating_sub(1) as u64;
         let min_timeout_ms = match kind {
@@ -344,33 +272,27 @@ impl LlmGatewayProvider {
         };
         let started_running = Arc::new(AtomicBool::new(false));
         let started_flag = Arc::clone(&started_running);
-        self.execute_muse_with_auth_refresh_and_failover(
-            lease,
-            is_pool,
-            max_attempts,
-            &started_running,
-            |pool| {
-                let job = job.clone();
-                let request_sig = request_sig.clone();
-                let started_flag = Arc::clone(&started_flag);
-                async move {
-                    run_media_turn_once(
-                        &pool,
-                        kind,
-                        batches,
-                        images,
-                        transparent_background,
-                        job,
-                        request_sig,
-                        deadline,
-                        &started_flag,
-                        existing_op,
-                        journal,
-                    )
-                    .await
-                }
-            },
-        )
+        self.run_muse_operation(&binding, Arc::clone(&started_running), |pool| {
+            let job = job.clone();
+            let request_sig = request_sig.clone();
+            let started_flag = Arc::clone(&started_flag);
+            async move {
+                run_media_turn_once(
+                    &pool,
+                    kind,
+                    batches,
+                    images,
+                    transparent_background,
+                    job,
+                    request_sig,
+                    deadline,
+                    &started_flag,
+                    existing_op,
+                    journal,
+                )
+                .await
+            }
+        })
         .await
     }
 }
@@ -512,14 +434,56 @@ impl DurableMediaProvider for LlmGatewayProvider {
                 Ok(output)
             }
             Err(failure) => {
-                let failure_summary = format!(
-                    "Muse workflow resume failure on account '{}': {:?}",
-                    lease.account_key, failure
+                let attempt = classify_muse_failure(failure.clone(), true);
+                match attempt.kind {
+                    FailureKind::RateLimited { retry_after_secs } => self.hub.report_outcome(
+                        &lease.account_key,
+                        GatewayCallOutcome::RateLimited { retry_after_secs },
+                    ),
+                    FailureKind::Unauthorized => self
+                        .hub
+                        .report_outcome(&lease.account_key, GatewayCallOutcome::Unauthorized),
+                    FailureKind::Transient | FailureKind::Rejected | FailureKind::Fatal => {}
+                }
+                record_wire_detail(
+                    &self.last_error_detail,
+                    format!(
+                        "Muse workflow resume failure on account '{}': {:?}",
+                        lease.account_key, attempt.detail
+                    ),
                 );
-                let err = report_muse_failure_to_hub(&self.hub, &lease.account_key, failure);
-                record_wire_detail(&self.last_error_detail, failure_summary);
-                Err(err)
+                Err(failure.into_llm_error())
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn transient_workflow_failure_uses_cooldown_but_keeps_transient_error() {
+        let failure = WorkflowFailure::Upstream(
+            UpstreamFailureKind::Transient,
+            "temporary Muse upstream failure".into(),
+        );
+        let attempt = classify_muse_failure(failure.clone(), false);
+
+        assert_eq!(
+            attempt.kind,
+            FailureKind::RateLimited {
+                retry_after_secs: Some(30)
+            }
+        );
+        let error = GatewayCallError {
+            kind: GatewayCallErrorKind::Attempt(attempt.kind),
+            account_key: Some("muse-account".into()),
+            detail: attempt.detail,
+        };
+        assert!(matches!(
+            call_error_into_llm_error(error, &super::super::new_error_detail_slot(), Some(failure),),
+            LlmError::Transient
+        ));
     }
 }

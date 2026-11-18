@@ -1,4 +1,31 @@
 use super::*;
+use crate::services::llm_gateway::{GatewayBinding, GatewayCallOutcome, GatewayVendor};
+
+#[tokio::test]
+async fn agent_task_gateway_maps_pool_reauth_to_needs_reauth() {
+    let provider = build_gateway_muse_provider(
+        &[SINGLE_COOKIE],
+        FakeMuseVmTransport::new(vec![FakeVmAccount::new(vec![])]),
+    )
+    .await;
+    let lease = provider
+        .hub
+        .acquire_lease(&GatewayBinding::Pool(GatewayVendor::Muse))
+        .expect("initial Muse lease");
+    provider
+        .hub
+        .report_outcome(&lease.account_key, GatewayCallOutcome::Unauthorized);
+
+    let req = request(&format!("muse_task:{}", uuid::Uuid::new_v4()));
+    assert_eq!(
+        provider
+            .agent_task()
+            .unwrap()
+            .run_turn(&req, &Journal::default(), &|_| {})
+            .await,
+        Err(crate::providers::llm::AgentTaskError::NeedsReauth)
+    );
+}
 
 #[tokio::test]
 async fn agent_task_gateway_reconnects_same_session_without_posting_again() {
