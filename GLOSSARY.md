@@ -418,6 +418,26 @@ _Avoid_: Provider Runtime Pool, unbounded retry loop, AccountPool
 Tham chiếu phi bí mật trên cấu hình của một Provider Instance liên kết nó với một Gateway Account cụ thể hoặc một Gateway Account Pool thay vì sử dụng khóa API tĩnh.
 _Avoid_: Secret Reference, inline credential, OAuth token
 
+**Gateway Lease**:
+Quyền dùng credential hiện tại của đúng một Gateway Account cho một Gateway Attempt. Lease không giữ chỗ và không giới hạn số người dùng đồng thời.
+_Avoid_: Provider Capacity permit, token, session
+
+**Gateway Call**:
+Một lượt gọi logic tới nhà cung cấp qua một Gateway Binding, gồm một hoặc vài Gateway Attempt có giới hạn, và kết thúc bằng đúng một kết quả cho caller.
+_Avoid_: retry loop, request, LLM Operation
+
+**Gateway Attempt**:
+Một lần gửi yêu cầu tới nhà cung cấp trên đúng một Gateway Account trong một Gateway Call. Lần gửi lại trên cùng tài khoản ngay sau khi làm mới phiên xác thực vẫn thuộc cùng Gateway Attempt.
+_Avoid_: retry, try
+
+**Committed Attempt**:
+Gateway Attempt đã phát dữ liệu cho caller, hoặc đã khởi động công việc từ xa không thể huỷ. Từ đó Gateway Call không được làm mới phiên rồi gửi lại, cũng không được chuyển sang tài khoản khác.
+_Avoid_: started stream, emitted
+
+**Account Health**:
+Tình trạng của một Gateway Account do gateway quan sát được từ các Gateway Attempt (đang tạm nghỉ do giới hạn tốc độ, hoặc đã bị nhà cung cấp từ chối xác thực), tách biệt với trạng thái do Admin đặt.
+_Avoid_: Gateway Account status, Provider Health
+
 **OAuth Login Session**:
 Phiên đăng nhập tạm thời được khởi tạo khi Admin bắt đầu luồng ủy quyền OAuth trên trình duyệt (qua mã PKCE hoặc mã thiết bị), tồn tại cho đến khi đổi thành công thành một Gateway Account hoặc hết hạn.
 _Avoid_: Admin Session, Voice Session, Gateway Account

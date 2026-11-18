@@ -1,0 +1,26 @@
+# 04 — Các luồng Muse dùng Gateway Call
+
+Status: ready-for-agent
+Type: task
+Blocked by: 02
+
+## Bối cảnh
+
+Mục 3 (commit theo loại caller) và mục 10.2, 10.3 của tài liệu thiết kế. Hai vòng lặp trong `provider/muse_ops.rs` failover mà không kiểm tra account mới khác account cũ. `provider/muse_task.rs` map mọi lỗi lease sang `Rejected`.
+
+## Việc cần làm
+
+1. `spawn_muse_chat_stream`: gọi `hub.run` bên trong task đã spawn; `committed = emitted_delta`. Phân loại `WorkflowFailure` sang `FailureKind` bằng một hàm duy nhất, thay cho `is_retryable_muse_failure` và `report_muse_failure_to_hub`. Hai hàm này bị xoá.
+2. `execute_muse_with_auth_refresh_and_failover`: thay bằng `hub.run`; `committed = started_running`. Xoá hàm cũ.
+3. `run_muse_media`: dùng `hub.run` cho binding chưa ghim; nhánh đã ghim account dùng `pin`.
+4. `muse_task.rs::run_turn`: lỗi lease map `NeedsReauth` → `AgentTaskError::NeedsReauth`, `CoolingDown` → `RetryLater`, còn lại → `Rejected`.
+5. `muse/pool/job_sessions.rs` và các điểm `reconcile_submitting`/`resume` giữ dùng `pin` (hiện là `acquire_account_for_polling` và `acquire_lease(Account)`), không đổi hành vi.
+
+## Acceptance
+
+- [ ] Test mới: pool Muse có a, b; a trả lỗi retryable và `acquire` lại trả a → không thử a lần hai.
+- [ ] Test mới: `run_turn` khi account cần xác thực lại trả `AgentTaskError::NeedsReauth`.
+- [ ] Toàn bộ `providers/llm/gateway/muse/tests/` PASS, đặc biệt `chat.rs`, `media.rs`, `durability.rs`, `closer.rs`.
+- [ ] `provider/muse_ops.rs` không còn vòng `for attempt`.
+
+## Comments

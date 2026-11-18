@@ -828,7 +828,9 @@ For Structured Log Entry, Correlation Context, Log Ring Buffer, Live Log Stream,
 
 ## Internal LLM Gateway & OAuth Accounts
 
-See [ADR 0130](docs/adr/0130-internal-llm-gateway-oauth-account-pools.md). For Gateway Account, Gateway Account Pool, Gateway Binding, and OAuth Login Session, use the definitions in [GLOSSARY.md](GLOSSARY.md#internal-llm-gateway--oauth-accounts). The runtime hub lives in `services::llm_gateway`, the LLM adapter in `providers::llm::gateway`, and the Admin HTTP surface in `app::admin::llm_gateway` (`/api/admin/llm-gateway/*`).
+See [ADR 0130](docs/adr/0130-internal-llm-gateway-oauth-account-pools.md). For Gateway Account, Gateway Account Pool, Gateway Binding, Gateway Lease, Gateway Call, Gateway Attempt, Committed Attempt, Account Health, and OAuth Login Session, use the definitions in [GLOSSARY.md](GLOSSARY.md#internal-llm-gateway--oauth-accounts). The runtime hub lives in `services::llm_gateway`, the LLM adapter in `providers::llm::gateway`, and the Admin HTTP surface in `app::admin::llm_gateway` (`/api/admin/llm-gateway/*`).
+
+Proposed restructuring: [ADR 0156](docs/adr/0156-gateway-call-owns-refresh-and-failover.md) makes the Gateway Call the only owner of refresh-on-`401`, outcome reporting, and pool failover, splits a data-plane `GatewayLeases` from the control-plane hub, gives each HTTP vendor a `WireAdapter`, and separates Muse into its own provider. Design: [docs/llm-gateway-call-redesign.md](docs/llm-gateway-call-redesign.md); spec: `.scratch/llm-gateway-call/`.
 
 ## Database Backup & Transactional Restore
 
