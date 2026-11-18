@@ -396,6 +396,7 @@ impl VadWorkerRuntime {
             })
             .min()
     }
+    #[allow(dead_code)]
     pub(in crate::workers) fn try_recv(&self) -> Option<VadWorkerEvent> {
         let event = self
             .events_rx
@@ -406,6 +407,7 @@ impl VadWorkerRuntime {
         self.observe(&event);
         Some(event)
     }
+    #[allow(dead_code)]
     pub(in crate::workers) fn recv_timeout(
         &self,
         timeout: std::time::Duration,

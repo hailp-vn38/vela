@@ -370,6 +370,7 @@ impl AsrWorkerRuntime {
             .min()
     }
 
+    #[allow(dead_code)]
     pub(in crate::workers) fn recv_timeout(
         &self,
         timeout: std::time::Duration,
