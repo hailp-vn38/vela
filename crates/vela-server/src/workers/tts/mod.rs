@@ -59,7 +59,7 @@ pub struct TtsStreamId(u64);
 /// Nonblocking result when a stream requests its first Voice segment with a bounded wait.
 pub enum TtsStreamStart {
     Started(TtsLease),
-    Waiting(TtsStreamStartWait),
+    Waiting(Box<TtsStreamStartWait>),
     Refused,
 }
 
@@ -237,6 +237,7 @@ pub struct TtsDiagnosticOperation {
 }
 
 impl TtsWorkerRuntime {
+    #[allow(dead_code)] // Used by integration-test assertions, which compile the library without cfg(test).
     pub(crate) fn active_work(&self) -> usize {
         self.admission.view_usage()
     }

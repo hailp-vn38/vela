@@ -128,12 +128,14 @@ impl TtsWorkerRuntime {
                     Err(_) => TtsStreamStart::Refused,
                 }
             }
-            VoiceAdmission::Waiting(admission) => TtsStreamStart::Waiting(TtsStreamStartWait {
-                runtime: self.clone(),
-                stream,
-                text: Some(text),
-                admission,
-            }),
+            VoiceAdmission::Waiting(admission) => {
+                TtsStreamStart::Waiting(Box::new(TtsStreamStartWait {
+                    runtime: self.clone(),
+                    stream,
+                    text: Some(text),
+                    admission,
+                }))
+            }
         }
     }
     pub(super) fn start_internal(

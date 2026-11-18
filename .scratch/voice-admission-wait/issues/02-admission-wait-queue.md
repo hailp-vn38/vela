@@ -1,6 +1,6 @@
 # 02 — Hàng đợi Voice trong `ProviderRuntimeAdmission`
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: 01
 
@@ -27,9 +27,9 @@ Mục 4.2 và 4.3 của tài liệu thiết kế; quyết định 2, 3, 5 của 
 
 ## Acceptance
 
-- [ ] Toàn bộ test ticket 01 PASS, không sửa assertion.
-- [ ] Test hiện có của admission, `targeted workers vela-server`, `package vela-server` PASS.
-- [ ] Chỉ đổi file trong `src/workers/admission/`, cùng chỗ nối việc đóng admission vào shutdown.
+- [x] Toàn bộ test ticket 01 PASS, không sửa assertion.
+- [x] Test hiện có của admission, `targeted workers vela-server`, `package vela-server` PASS.
+- [x] Chỉ đổi file trong `src/workers/admission/`, cùng chỗ nối việc đóng admission vào shutdown.
 
 ## Comments
 
@@ -39,4 +39,11 @@ Mục 4.2 và 4.3 của tài liệu thiết kế; quyết định 2, 3, 5 của 
 - `scripts/agent-test.sh targeted workers vela-server`: PASS (172s; wrapper selected two targets, each reported 0 tests and 15/11 filtered).
 - `scripts/agent-test.sh targeted llm_shutdown_closes vela-server`: PASS (1 passed, 996 filtered); `tts_shutdown_closes`: PASS (1 passed, 996 filtered); `shutdown_closes_admission_before`: PASS (1 passed, 996 filtered).
 - `git diff --check`: PASS.
-- NOT_RUN: `package vela-server`, `check vela-server`, rustfmt check through `scripts/agent-test.sh run -- ...`, and clippy through `scripts/agent-test.sh run -- ...`. Keep this ticket `ready-for-agent` until the integration gates pass.
+- At ticket 02 commit time, package and common gates were NOT_RUN pending the serialized integration slot; the integration gates are recorded below.
+
+2026-11-18 — integration gates:
+
+- `targeted workers::admission vela-server`: PASS (16 passed, 0 failed). Shutdown filters `llm_shutdown_closes`, `tts_shutdown_closes`, and `shutdown_closes_admission_before`: PASS (1 each).
+- `targeted workers vela-server`: PASS; wrapper selected two targets but both reported 0 matching tests.
+- Final `package vela-server`: PASS (589s); workspace `full`: PASS (628s).
+- `check vela-server`, `cargo fmt --all -- --check`, and clippy via `scripts/agent-test.sh`: PASS.

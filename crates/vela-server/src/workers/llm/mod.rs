@@ -39,7 +39,7 @@ pub enum LlmStartError {
 /// Nonblocking result when a Voice Session starts an LLM operation with a bounded wait.
 pub enum LlmStartOrWait {
     Started,
-    Waiting(LlmStartWait),
+    Waiting(Box<LlmStartWait>),
     Refused,
 }
 
@@ -175,6 +175,7 @@ impl LlmDiagnosticOperation {
 }
 
 impl LlmRuntime {
+    #[allow(dead_code)] // Used by integration-test assertions, which compile the library without cfg(test).
     pub(crate) fn active_work(&self) -> usize {
         self.admission.view_usage()
     }
@@ -294,13 +295,13 @@ impl LlmRuntime {
                     Err(_) => LlmStartOrWait::Refused,
                 }
             }
-            VoiceAdmission::Waiting(admission) => LlmStartOrWait::Waiting(LlmStartWait {
+            VoiceAdmission::Waiting(admission) => LlmStartOrWait::Waiting(Box::new(LlmStartWait {
                 runtime: self.clone(),
                 identity: Some(identity),
                 request: Some(request),
                 cancellation: Some(cancellation),
                 admission,
-            }),
+            })),
         }
     }
 

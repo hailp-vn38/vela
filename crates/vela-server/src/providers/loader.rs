@@ -11,9 +11,7 @@ use crate::{
         llm::metered::{MeteringDeps, meter_llm},
     },
     services::provider_runtime::PhysicalCapacity,
-    workers::{
-        AsrWorkerRuntime, LlmRuntime, TtsWorkerRuntime, VadWorkerRuntime,
-    },
+    workers::{AsrWorkerRuntime, LlmRuntime, TtsWorkerRuntime, VadWorkerRuntime},
 };
 
 /// One millisecond of VAD timing is exactly 16 samples at the 16 kHz capture rate, so the
@@ -239,8 +237,10 @@ pub(crate) fn load_local_with_metering(
                         Some(capacity.physical(
                             CapacityKind::Tts,
                             instance.adapter(),
-                            deployment_tts_replicas(instance, &config.runtime)
-                                .map_or(PhysicalCapacity::FollowsLogicalCapacity, PhysicalCapacity::Replicas),
+                            deployment_tts_replicas(instance, &config.runtime).map_or(
+                                PhysicalCapacity::FollowsLogicalCapacity,
+                                PhysicalCapacity::Replicas,
+                            ),
                         )),
                     ),
                     tts_binding(instance),

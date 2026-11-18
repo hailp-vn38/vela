@@ -1,6 +1,6 @@
 # 05 — SessionActor dùng Admission Wait cho LLM và TTS
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: 02, 03, 04
 
@@ -39,7 +39,7 @@ SessionActor chạy `tokio::select!` với `worker_tick` 1 ms (`session/actor/in
 - [x] Test S6: segment thứ hai không chờ khi session khác đang chờ.
 - [x] Test S7: wait bằng `None` (cấu hình 0) giữ fail-fast cũ cho cả LLM và TTS.
 - [x] Test LLM: capacity được nhả trước hạn thì start; hết hạn thì refusal.
-- [ ] `targeted speech_output vela-server`, `targeted manual_stt vela-server`, `targeted tts_worker_runtime vela-server`, `package vela-server`, `full` PASS.
+- [x] `targeted speech_output vela-server`, `targeted manual_stt vela-server`, `targeted tts_worker_runtime vela-server`, `package vela-server`, `full` PASS.
 
 ## Comments
 
@@ -49,4 +49,10 @@ SessionActor chạy `tokio::select!` với `worker_tick` 1 ms (`session/actor/in
 - `scripts/agent-test.sh targeted wait vela-server`: PASS, exit 0, 211s. The wait-filtered unit tests ran with no failures. The wrapper printed only its last two successful target summaries: `0 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out` and `1 passed; 0 failed; 0 ignored; 0 measured; 14 filtered out`.
 - `scripts/agent-test.sh targeted manual_stt vela-server`: PASS, 15 passed, 0 failed, 0 ignored, 0 filtered.
 - `scripts/agent-test.sh targeted tts_worker_runtime vela-server`: PASS, 15 passed, 0 failed, 1 ignored, 0 filtered.
-- `package vela-server` and `full` remain NOT_RUN pending integration coordination.
+- At ticket 05 commit time, package and workspace `full` were NOT_RUN pending integration coordination; final results are recorded below.
+
+2026-11-18 — integration gates:
+
+- `targeted speech_output`: PASS; wrapper summary showed 0 tests and filtered matches (compile coverage only). `targeted manual_stt`: PASS (15 passed). `targeted tts_worker_runtime`: PASS (15 passed, 1 ignored). `targeted voice_admission`: PASS (6 passed).
+- Final `package vela-server`: PASS (589s); workspace `full`: PASS (628s).
+- `check vela-server`, `cargo fmt --all -- --check`, and clippy via `scripts/agent-test.sh`: PASS.

@@ -46,6 +46,7 @@ impl SpeechOutput {
         )
     }
 
+    #[allow(dead_code)] // Public polling seam is used by integration tests and external session drivers.
     pub fn poll(&mut self) -> Result<Option<SpeechOutputEvent>, SpeechOutputError> {
         self.poll_at(Instant::now())
     }
@@ -66,8 +67,8 @@ impl SpeechOutput {
                         .start_wait_started_at
                         .take()
                         .expect("TTS admission wait has a start time");
-                    let waited_ms =
-                        u64::try_from(now.duration_since(started_at).as_millis()).unwrap_or(u64::MAX);
+                    let waited_ms = u64::try_from(now.duration_since(started_at).as_millis())
+                        .unwrap_or(u64::MAX);
                     self.admission_telemetry
                         .push_back(VoiceAdmissionTelemetry::Refused { waited_ms });
                     return Err(SpeechOutputError::Synthesis);
@@ -77,8 +78,8 @@ impl SpeechOutput {
                         .start_wait_started_at
                         .take()
                         .expect("TTS admission wait has a start time");
-                    let waited_ms =
-                        u64::try_from(now.duration_since(started_at).as_millis()).unwrap_or(u64::MAX);
+                    let waited_ms = u64::try_from(now.duration_since(started_at).as_millis())
+                        .unwrap_or(u64::MAX);
                     self.admission_telemetry
                         .push_back(VoiceAdmissionTelemetry::Granted { waited_ms });
                     self.pending.pop_front();

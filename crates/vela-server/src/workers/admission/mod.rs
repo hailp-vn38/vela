@@ -164,7 +164,9 @@ impl ProviderRuntimeAdmission {
         if states.iter().any(|state| state.closed) {
             return VoiceAdmission::Refused;
         }
-        let available = states.iter().all(|state| state.voice + state.diagnostic < state.total);
+        let available = states
+            .iter()
+            .all(|state| state.voice + state.diagnostic < state.total);
         let queue_is_empty = states.iter().all(|state| state.waiting_voice.is_empty());
         if available && queue_is_empty {
             for state in &mut states {

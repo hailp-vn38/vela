@@ -1,6 +1,6 @@
 # Voice Admission Wait
 
-Status: ready-for-agent. Ticket 04 làm trước tiên.
+Status: resolved. All six tickets implemented and accepted.
 
 Thiết kế: [docs/voice-admission-wait.md](../../docs/voice-admission-wait.md). ADR: [ADR-0155](../../docs/adr/0155-bounded-admission-wait-for-voice.md) (Accepted, sửa một phần ADR-0009). Thuật ngữ: `CONTEXT.md` (Provider Capacity, Workload Class, Reserved Voice Capacity, Admission Wait, Capacity Refusal).
 
@@ -28,14 +28,14 @@ Khi Provider Capacity hết, việc bắt đầu một LLM Operation và việc 
 
 ## Tickets
 
-| # | Ticket | Phụ thuộc | Triage |
+| # | Ticket | Phụ thuộc | Status |
 |---|---|---|---|
-| 04 | [TTS giữ permit cho cả stream](issues/04-tts-stream-permit.md) | — | ready-for-agent |
-| 01 | [Test đặc tả hàng đợi admission](issues/01-admission-wait-characterization.md) | — | ready-for-agent |
-| 02 | [Hàng đợi Voice trong `ProviderRuntimeAdmission`](issues/02-admission-wait-queue.md) | 01 | ready-for-agent |
-| 03 | [Config `limits.voice_admission_wait_ms`](issues/03-voice-admission-wait-config.md) | — | ready-for-agent |
-| 05 | [SessionActor dùng Admission Wait cho LLM và TTS](issues/05-session-admission-wait.md) | 02, 03, 04 | ready-for-agent |
-| 06 | [Log và histogram `waited_ms`](issues/06-admission-wait-observability.md) | 05 | ready-for-agent |
+| 04 | [TTS giữ permit cho cả stream](issues/04-tts-stream-permit.md) | — | resolved |
+| 01 | [Test đặc tả hàng đợi admission](issues/01-admission-wait-characterization.md) | — | resolved |
+| 02 | [Hàng đợi Voice trong `ProviderRuntimeAdmission`](issues/02-admission-wait-queue.md) | 01 | resolved |
+| 03 | [Config `limits.voice_admission_wait_ms`](issues/03-voice-admission-wait-config.md) | — | resolved |
+| 05 | [SessionActor dùng Admission Wait cho LLM và TTS](issues/05-session-admission-wait.md) | 02, 03, 04 | resolved |
+| 06 | [Log và histogram `waited_ms`](issues/06-admission-wait-observability.md) | 05 | resolved |
 
 Số ticket giữ đúng bảng ở mục 6 của tài liệu thiết kế. Ticket 04 là bản sửa lỗi độc lập: nó đúng cả khi không có Admission Wait, nên được làm và merge trước. Ticket 01 và 03 làm song song được.
 

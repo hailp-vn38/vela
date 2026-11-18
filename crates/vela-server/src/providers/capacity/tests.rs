@@ -69,7 +69,10 @@ fn voice_admission_wait_defaults_to_one_second() {
         "[limits]\nllm_concurrency = 2\ntts_concurrency = 2\n",
     ));
 
-    assert_eq!(plan.voice_admission_wait(), Some(Duration::from_millis(1_000)));
+    assert_eq!(
+        plan.voice_admission_wait(),
+        Some(Duration::from_millis(1_000))
+    );
 }
 
 #[test]
@@ -81,9 +84,7 @@ fn zero_voice_admission_wait_disables_waiting() {
 
 #[test]
 fn voice_admission_wait_has_a_ten_second_upper_bound() {
-    let plan = CapacityPlan::new(&config(
-        "[limits]\nvoice_admission_wait_ms = 10_001\n",
-    ));
+    let plan = CapacityPlan::new(&config("[limits]\nvoice_admission_wait_ms = 10_001\n"));
 
     assert_eq!(plan.validate(), Err(CapacityError::VoiceAdmissionWait));
 }
@@ -104,11 +105,19 @@ fn physical_width_follows_logical_capacity_unless_the_adapter_fixes_replicas() {
         3
     );
     assert_eq!(
-        plan.physical(CapacityKind::Tts, "zerotts_onnx", PhysicalCapacity::Replicas(1)),
+        plan.physical(
+            CapacityKind::Tts,
+            "zerotts_onnx",
+            PhysicalCapacity::Replicas(1)
+        ),
         1
     );
     assert_eq!(
-        plan.physical(CapacityKind::Tts, "zerotts_onnx", PhysicalCapacity::Replicas(0)),
+        plan.physical(
+            CapacityKind::Tts,
+            "zerotts_onnx",
+            PhysicalCapacity::Replicas(0)
+        ),
         1
     );
 }
@@ -191,8 +200,10 @@ fn a_tts_pool_wider_than_the_process_quota_is_reported() {
 
 #[test]
 fn host_budget_policy_narrows_only_local_tts_pools_to_what_the_cores_can_run() {
-    let budget = format!("{LOCAL_PROVIDERS}\n[limits]\ntts_concurrency = 4\n")
-        .replace("[workers.tts]\nmax_workers = 2", "[workers.tts]\nmax_workers = 4\nreplicas = \"host_budget\"");
+    let budget = format!("{LOCAL_PROVIDERS}\n[limits]\ntts_concurrency = 4\n").replace(
+        "[workers.tts]\nmax_workers = 2",
+        "[workers.tts]\nmax_workers = 4\nreplicas = \"host_budget\"",
+    );
     let config = config(&budget);
     let plan = CapacityPlan::for_host(&config, HostBudget { cores: 7 });
     let follows = PhysicalCapacity::FollowsLogicalCapacity;
@@ -202,11 +213,18 @@ fn host_budget_policy_narrows_only_local_tts_pools_to_what_the_cores_can_run() {
     // Remote TTS and fixed replicas keep their width.
     assert_eq!(plan.physical(CapacityKind::Tts, "edge_tts", follows), 4);
     assert_eq!(
-        plan.physical(CapacityKind::Tts, "zerotts_onnx", PhysicalCapacity::Replicas(3)),
+        plan.physical(
+            CapacityKind::Tts,
+            "zerotts_onnx",
+            PhysicalCapacity::Replicas(3)
+        ),
         3
     );
     // Pinned VAD and ASR pools never shrink.
-    assert_eq!(plan.physical(CapacityKind::Asr, "zipformer_sherpa", follows), 2);
+    assert_eq!(
+        plan.physical(CapacityKind::Asr, "zipformer_sherpa", follows),
+        2
+    );
     // At least one session survives on a host smaller than one session.
     let tiny = CapacityPlan::for_host(&config, HostBudget { cores: 2 });
     assert_eq!(tiny.physical(CapacityKind::Tts, "zerotts_onnx", follows), 1);
@@ -247,7 +265,10 @@ fn a_shared_onnx_runtime_pool_caps_the_demand_of_its_adapters_only() {
     assert!(plan.validate().is_ok());
     assert_eq!(
         plan.warnings(),
-        vec![CapacityWarning::ThreadOversubscription { demand: 7, cores: 6 }]
+        vec![CapacityWarning::ThreadOversubscription {
+            demand: 7,
+            cores: 6
+        }]
     );
 }
 

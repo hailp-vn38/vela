@@ -331,8 +331,7 @@ impl CapacityPlan {
                     WorkerPool::Asr => CapacityKind::Asr,
                     WorkerPool::Tts => CapacityKind::Tts,
                 };
-                let width =
-                    self.physical(kind, adapter, PhysicalCapacity::FollowsLogicalCapacity);
+                let width = self.physical(kind, adapter, PhysicalCapacity::FollowsLogicalCapacity);
                 Some((
                     crate::providers::local_uses_onnx_runtime(adapter),
                     width.saturating_mul(threads),

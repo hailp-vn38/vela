@@ -6,6 +6,7 @@ use crate::{
         secrets::{EnvSecretResolver, SecretResolver},
     },
     lifecycle::{AdmissionGate, Readiness, RuntimeLifecycle},
+    providers::capacity::WorkerPool,
     providers::{
         DatabaseRuntimeSnapshot, LoadedProviders, LoadedVad, ProviderCatalog, ProviderSet,
         RuntimeCatalog,
@@ -16,7 +17,6 @@ use crate::{
         resolve_effective_session_profile_with_override,
     },
     telemetry::TracingTelemetry,
-    providers::capacity::WorkerPool,
     tools::external_mcp::{ExternalMcpManager, ExternalMcpSnapshot, SessionExternalMcp},
     workers::{
         AsrWorkerRuntime, LlmRuntime, TtsWorkerRuntime, VadWorkerRuntime, WorkerRuntimeConfig,

@@ -126,7 +126,9 @@ async fn llm_wait_grant_emits_structured_events_and_updates_exported_histogram()
     ));
     let (mut actor, _) = actor_with_llm(Arc::clone(&runtime));
     let metrics = Arc::new(crate::services::provider_runtime::RuntimeMetrics::default());
-    let hub = Arc::new(crate::services::system_logs::SystemLogHub::with_capacity(32, 16));
+    let hub = Arc::new(crate::services::system_logs::SystemLogHub::with_capacity(
+        32, 16,
+    ));
     actor = actor
         .with_runtime_metrics(Some(Arc::clone(&metrics)))
         .with_voice_admission_wait(Some(Duration::from_secs(1)));
@@ -169,28 +171,49 @@ async fn llm_wait_grant_emits_structured_events_and_updates_exported_histogram()
         || actor.poll_llm_start_wait(started_at + Duration::from_millis(200)),
     );
 
-    let logs = hub.query(&crate::services::system_logs::LogFilter::default()).unwrap();
+    let logs = hub
+        .query(&crate::services::system_logs::LogFilter::default())
+        .unwrap();
     let admission_events: Vec<_> = logs
         .items
         .iter()
         .filter(|entry| {
             matches!(
                 entry.event.as_deref(),
-                Some("voice_admission_waiting" | "voice_admission_granted" | "voice_admission_refused")
+                Some(
+                    "voice_admission_waiting"
+                        | "voice_admission_granted"
+                        | "voice_admission_refused"
+                )
             )
         })
         .collect();
     assert_eq!(admission_events.len(), 2);
-    assert_eq!(admission_events[0].event.as_deref(), Some("voice_admission_waiting"));
-    assert_eq!(admission_events[1].event.as_deref(), Some("voice_admission_granted"));
+    assert_eq!(
+        admission_events[0].event.as_deref(),
+        Some("voice_admission_waiting")
+    );
+    assert_eq!(
+        admission_events[1].event.as_deref(),
+        Some("voice_admission_granted")
+    );
     for event in &admission_events {
         assert_eq!(event.subsystem, "voice.llm");
-        assert_eq!(event.fields.get("workload"), Some(&serde_json::json!("llm")));
+        assert_eq!(
+            event.fields.get("workload"),
+            Some(&serde_json::json!("llm"))
+        );
         assert_eq!(event.correlation.turn_id, Some(1));
         assert_eq!(event.correlation.generation, Some(0));
     }
-    assert_eq!(admission_events[1].fields.get("waited_ms"), Some(&serde_json::json!(200)));
-    assert_eq!(metrics.snapshot()["voice_admission_wait_ms"]["workloads"]["llm"]["granted"]["count"], 1);
+    assert_eq!(
+        admission_events[1].fields.get("waited_ms"),
+        Some(&serde_json::json!(200))
+    );
+    assert_eq!(
+        metrics.snapshot()["voice_admission_wait_ms"]["workloads"]["llm"]["granted"]["count"],
+        1
+    );
 
     actor.cancel_llm();
     assert!(matches!(
@@ -227,7 +250,10 @@ fn tts_wait_grant_records_s1_sample_after_capacity_is_released() {
         .expect("holder occupies TTS capacity");
     let finish_deadline = std::time::Instant::now() + Duration::from_secs(2);
     loop {
-        assert!(std::time::Instant::now() < finish_deadline, "holder worker did not fail");
+        assert!(
+            std::time::Instant::now() < finish_deadline,
+            "holder worker did not fail"
+        );
         if matches!(
             tts.poll(held_lease),
             Ok(Some(crate::workers::TtsWorkerEvent::Failed(_)))
@@ -238,12 +264,17 @@ fn tts_wait_grant_records_s1_sample_after_capacity_is_released() {
     }
     let (mut actor, _control) = actor_with_runtimes(llm, Arc::clone(&tts));
     let metrics = Arc::new(crate::services::provider_runtime::RuntimeMetrics::default());
-    let hub = Arc::new(crate::services::system_logs::SystemLogHub::with_capacity(32, 16));
+    let hub = Arc::new(crate::services::system_logs::SystemLogHub::with_capacity(
+        32, 16,
+    ));
     actor = actor
         .with_runtime_metrics(Some(Arc::clone(&metrics)))
         .with_voice_admission_wait(Some(Duration::from_secs(1)));
     actor.begin_active_turn().expect("turn admitted");
-    actor.speech_output.push_delta("A response sentence.").unwrap();
+    actor
+        .speech_output
+        .push_delta("A response sentence.")
+        .unwrap();
     actor.speech_output.finish_input().unwrap();
     let now = std::time::Instant::now();
 
@@ -261,14 +292,20 @@ fn tts_wait_grant_records_s1_sample_after_capacity_is_released() {
         || actor.drain_speech_output_at(now + Duration::from_millis(200)),
     );
 
-    let logs = hub.query(&crate::services::system_logs::LogFilter::default()).unwrap();
+    let logs = hub
+        .query(&crate::services::system_logs::LogFilter::default())
+        .unwrap();
     let events: Vec<_> = logs
         .items
         .iter()
         .filter(|entry| {
             matches!(
                 entry.event.as_deref(),
-                Some("voice_admission_waiting" | "voice_admission_granted" | "voice_admission_refused")
+                Some(
+                    "voice_admission_waiting"
+                        | "voice_admission_granted"
+                        | "voice_admission_refused"
+                )
             )
         })
         .collect();
@@ -276,11 +313,20 @@ fn tts_wait_grant_records_s1_sample_after_capacity_is_released() {
     assert_eq!(events[0].event.as_deref(), Some("voice_admission_waiting"));
     assert_eq!(events[1].event.as_deref(), Some("voice_admission_granted"));
     assert_eq!(events[0].subsystem, "voice.tts");
-    assert_eq!(events[1].fields.get("waited_ms"), Some(&serde_json::json!(200)));
-    assert_eq!(events[1].fields.get("workload"), Some(&serde_json::json!("tts")));
+    assert_eq!(
+        events[1].fields.get("waited_ms"),
+        Some(&serde_json::json!(200))
+    );
+    assert_eq!(
+        events[1].fields.get("workload"),
+        Some(&serde_json::json!("tts"))
+    );
     assert_eq!(events[1].correlation.turn_id, Some(1));
     assert_eq!(events[1].correlation.generation, Some(0));
-    assert_eq!(metrics.snapshot()["voice_admission_wait_ms"]["workloads"]["tts"]["granted"]["count"], 1);
+    assert_eq!(
+        metrics.snapshot()["voice_admission_wait_ms"]["workloads"]["tts"]["granted"]["count"],
+        1
+    );
     actor.speech_output.release();
 }
 
@@ -415,7 +461,9 @@ fn actor_refuses_expired_tts_wait_without_starting_playback() {
     }
     let (mut actor, mut control) = actor_with_runtimes(llm, Arc::clone(&tts));
     let metrics = Arc::new(crate::services::provider_runtime::RuntimeMetrics::default());
-    let hub = Arc::new(crate::services::system_logs::SystemLogHub::with_capacity(32, 16));
+    let hub = Arc::new(crate::services::system_logs::SystemLogHub::with_capacity(
+        32, 16,
+    ));
     actor = actor.with_runtime_metrics(Some(Arc::clone(&metrics)));
     actor = actor.with_voice_admission_wait(Some(Duration::from_millis(10)));
     actor.begin_active_turn().expect("turn admitted");
@@ -449,29 +497,47 @@ fn actor_refuses_expired_tts_wait_without_starting_playback() {
     tts.close_stream(held_stream);
     assert_eq!(tts.active_work(), 0);
 
-    let logs = hub.query(&crate::services::system_logs::LogFilter::default()).unwrap();
+    let logs = hub
+        .query(&crate::services::system_logs::LogFilter::default())
+        .unwrap();
     let events: Vec<_> = logs
         .items
         .iter()
         .filter(|entry| {
             matches!(
                 entry.event.as_deref(),
-                Some("voice_admission_waiting" | "voice_admission_granted" | "voice_admission_refused")
+                Some(
+                    "voice_admission_waiting"
+                        | "voice_admission_granted"
+                        | "voice_admission_refused"
+                )
             )
         })
         .collect();
     assert_eq!(events.len(), 2);
     assert_eq!(events[0].event.as_deref(), Some("voice_admission_waiting"));
     assert_eq!(events[0].subsystem, "voice.tts");
-    assert_eq!(events[0].fields.get("workload"), Some(&serde_json::json!("tts")));
+    assert_eq!(
+        events[0].fields.get("workload"),
+        Some(&serde_json::json!("tts"))
+    );
     assert_eq!(events[0].correlation.turn_id, Some(1));
     assert_eq!(events[0].correlation.generation, Some(0));
     assert_eq!(events[1].event.as_deref(), Some("voice_admission_refused"));
-    assert_eq!(events[1].fields.get("waited_ms"), Some(&serde_json::json!(11)));
-    assert_eq!(events[1].fields.get("workload"), Some(&serde_json::json!("tts")));
+    assert_eq!(
+        events[1].fields.get("waited_ms"),
+        Some(&serde_json::json!(11))
+    );
+    assert_eq!(
+        events[1].fields.get("workload"),
+        Some(&serde_json::json!("tts"))
+    );
     assert_eq!(events[1].correlation.turn_id, Some(1));
     assert_eq!(events[1].correlation.generation, Some(0));
-    assert_eq!(metrics.snapshot()["voice_admission_wait_ms"]["workloads"]["tts"]["refused"]["count"], 1);
+    assert_eq!(
+        metrics.snapshot()["voice_admission_wait_ms"]["workloads"]["tts"]["refused"]["count"],
+        1
+    );
 }
 
 #[test]

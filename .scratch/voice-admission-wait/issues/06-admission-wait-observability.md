@@ -1,6 +1,6 @@
 # 06 — Log và histogram `waited_ms`
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: 05
 
@@ -36,6 +36,7 @@ Mục 4.8 của tài liệu thiết kế. `waited_ms` và `voice_admission_refus
 - Extended the exported Provider Runtime Manager `RuntimeMetrics` snapshot with `voice_admission_wait_ms`, fixed to workload (`llm`/`tts`) and outcome (`granted`/`refused`) summaries.
 - Added tracing-capture coverage for LLM/TTS grant-after-wait and TTS refusal, plus snapshot bucket assertions. The tests assert fields, correlation ids, waited durations and the LLM/TTS granted/refused histogram summaries.
 - `targeted voice_admission vela-server`: PASS (6 passed). `targeted tts_wait_grant vela-server`: PASS (1 passed).
-- First `package vela-server` attempt exposed that the TTS grant test had dropped its control receiver; retaining it fixed the test, and the targeted retry passed. A package retry then hit disk exhaustion during lifecycle tests. The repository wrapper pruned 25.4 GiB of stale target artifacts; final `package vela-server`: PASS (591s).
-- `cargo fmt --all -- --check`: **FAIL**; formatting differences include this ticket and previously integrated files. Formatting fix is deferred to the serialized integration gate.
-- `check vela-server`, clippy, and workspace `full`: **NOT_RUN** (reserved for integration gates).
+- First `package vela-server` attempt exposed that the TTS grant test had dropped its control receiver; retaining it fixed the test, and the targeted retry passed. A package retry then hit disk exhaustion during lifecycle tests. The repository wrapper pruned stale target artifacts; package passed on the ticket commit (591s) and again after final integration fixes (589s).
+- Initial `cargo fmt --all -- --check` identified formatting differences in this ticket and previously integrated files; `cargo fmt --all` fixed them. Final fmt-check: PASS.
+- Initial clippy exposed oversized wait-result enums, test-only helper dead-code warnings and a test module placed before production items. Wait states are now boxed, the integration-test seams are documented, and the test module is after production items. Final `check vela-server`: PASS (36s); clippy: PASS (48s); workspace `full`: PASS (628s).
+- Final code review found one stale method comment on `with_voice_admission_wait`; it was corrected. The spec review had no findings.

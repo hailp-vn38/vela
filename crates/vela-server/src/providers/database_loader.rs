@@ -498,9 +498,7 @@ fn materialize_one_from_source(
                 row.key.clone(),
                 Arc::new(LlmRuntime::new_with_admission(
                     Arc::clone(&provider),
-                    quota.unwrap_or_else(|| {
-                        CapacityPlan::new(config).admission(CapacityKind::Llm)
-                    }),
+                    quota.unwrap_or_else(|| CapacityPlan::new(config).admission(CapacityKind::Llm)),
                     timeout,
                 )),
             );

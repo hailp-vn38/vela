@@ -1,6 +1,6 @@
 # 03 — Config `limits.voice_admission_wait_ms`
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: —
 
@@ -18,12 +18,18 @@ Mục 4.4 của tài liệu thiết kế; quyết định 1 của ADR-0155; inva
 ## Acceptance
 
 - [x] Unit test của `CapacityPlan`: mặc định là `Some(1000ms)`; `0` cho `None`; vượt giới hạn trên thì `validate` lỗi.
-- [ ] `targeted providers::capacity vela-server`, `targeted config_audio vela-server`, `package vela-server` PASS.
+- [x] `targeted providers::capacity vela-server`, `targeted config_audio vela-server`, `package vela-server` PASS.
 - [x] Config cũ không có trường này vẫn parse được.
 
 ## Comments
 
 - Red: `targeted providers::capacity vela-server` failed because `voice_admission_wait()` and `CapacityError::VoiceAdmissionWait` were not implemented yet.
 - Green: `targeted providers::capacity vela-server` PASS (14 passed); `targeted config_audio vela-server` PASS (18 passed). The default test parses the legacy `[limits]` table without `voice_admission_wait_ms`.
-- `package vela-server`: NOT_RUN (serialized gate slot instruction; awaiting integration gate).
+- At ticket 03 commit time, `package vela-server` was NOT_RUN pending the serialized integration slot; final result is recorded below.
 - `git diff --check`: PASS.
+
+2026-11-18 — integration gates:
+
+- `targeted providers::capacity vela-server`: PASS (14 passed); `targeted config_audio vela-server`: PASS (18 passed).
+- Final `package vela-server`: PASS (589s); workspace `full`: PASS (628s).
+- `check vela-server`, `cargo fmt --all -- --check`, and clippy via `scripts/agent-test.sh`: PASS.

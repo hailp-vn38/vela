@@ -4,7 +4,9 @@ use std::path::PathBuf;
 
 use vela_server::{
     config::{OnnxRuntimeConfig, RuntimeConfig, VadInstanceConfig},
-    providers::{VadInput, compiled_provider_adapter_registry, vad::silero::configure_onnx_threading},
+    providers::{
+        VadInput, compiled_provider_adapter_registry, vad::silero::configure_onnx_threading,
+    },
 };
 
 #[test]

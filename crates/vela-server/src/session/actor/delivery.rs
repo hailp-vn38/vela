@@ -106,12 +106,7 @@ impl SessionActor {
             let turn_id = self.current_turn_id().map(|id| id.get());
             match event {
                 crate::session::speech_output::VoiceAdmissionTelemetry::Waiting => {
-                    self.log_voice_admission_waiting(
-                        "voice.tts",
-                        "tts",
-                        turn_id,
-                        self.generation,
-                    );
+                    self.log_voice_admission_waiting("voice.tts", "tts", turn_id, self.generation);
                 }
                 crate::session::speech_output::VoiceAdmissionTelemetry::Granted { waited_ms } => {
                     self.log_voice_admission_outcome(
@@ -402,8 +397,13 @@ impl SessionActor {
         let (start, started_at) = if let Some(wait) = self.voice_admission_wait {
             let now = Instant::now();
             (
-                self.llm_runtime
-                    .start_or_wait(identity.clone(), request, cancellation, now, now + wait),
+                self.llm_runtime.start_or_wait(
+                    identity.clone(),
+                    request,
+                    cancellation,
+                    now,
+                    now + wait,
+                ),
                 now,
             )
         } else {
@@ -434,7 +434,7 @@ impl SessionActor {
                     identity.generation(),
                 );
                 self.pending_llm_start = Some(PendingLlmStart {
-                    wait,
+                    wait: *wait,
                     started_at,
                     identity,
                     turn_id,

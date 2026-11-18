@@ -1,6 +1,6 @@
 # 01 — Test đặc tả hàng đợi admission
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: —
 
@@ -42,11 +42,17 @@ Thời gian do test truyền vào; không `sleep`.
 
 ## Acceptance
 
-- [ ] Mọi test trong bảng có mặt, đặt tên theo mã kịch bản.
-- [ ] Sau ticket 02: `targeted workers::admission vela-server` PASS.
+- [x] Mọi test trong bảng có mặt, đặt tên theo mã kịch bản.
+- [x] Sau ticket 02: `targeted workers::admission vela-server` PASS.
 
 ## Comments
 
 - Added deterministic characterization cases for S1, S2, S4, S4b, S5, S8, S8b, W4, S10 and immediate admission at the agreed `ProviderRuntimeAdmission` seam. Tests use supplied `Instant` values and do not sleep.
 - `scripts/agent-test.sh targeted workers::admission vela-server`: FAIL (exit 101, 229s), because the base branch does not yet define `admit_voice`, `VoiceAdmission`, `WaitPoll`, or the admission-close API. This is the explicit dependency on ticket 02; the test assertions remain in place for that ticket to implement and run.
-- `package vela-server`, wrapped fmt/check/clippy, and full: NOT_RUN (the new tests cannot compile before ticket 02).
+- At ticket 01 commit time, package and common gates were NOT_RUN because the new tests could not compile before ticket 02; the integration gates are recorded below.
+
+2026-11-18 — integration gates:
+
+- `targeted workers::admission vela-server`: PASS (16 passed, 0 failed); the FIFO characterization assertions remain unchanged.
+- Final `package vela-server`: PASS (589s); workspace `full`: PASS (628s).
+- `check vela-server`, `cargo fmt --all -- --check`, and clippy via `scripts/agent-test.sh`: PASS.

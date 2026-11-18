@@ -500,7 +500,7 @@ impl SessionActor {
         .allows(self.client_aec_asserted, self.listening_mode.clone())
     }
 
-    /// Completes construction with the injected delivery providers at the application seam.
+    /// Configures the bounded Provider Capacity wait for Voice LLM starts and the first TTS segment.
     pub(crate) fn with_voice_admission_wait(mut self, wait: Option<std::time::Duration>) -> Self {
         self.voice_admission_wait = wait;
         self.speech_output.set_voice_admission_wait(wait);

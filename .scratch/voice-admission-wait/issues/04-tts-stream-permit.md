@@ -1,6 +1,6 @@
 # 04 — TTS giữ permit Voice cho cả stream
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: —
 
@@ -35,14 +35,20 @@ Hiện tại `start_in_stream` → `start_internal(.., true)` xin một permit V
 
 ## Acceptance
 
-- [ ] Test hồi quy tái hiện chuỗi 1–3 ở trên với pool 1 worker, quota 1: segment 2 của A được start thành công. Test này FAIL trên code trước ticket.
-- [ ] Test: hai segment liên tiếp của một stream dùng đúng một permit (`active_work()` bằng 1 suốt stream, về 0 sau `close_stream`).
-- [ ] Test: `close_stream` khi segment còn chạy chỉ nhả permit sau khi segment kết thúc.
-- [ ] `targeted workers::tts vela-server`, `targeted tts_worker_runtime vela-server`, `targeted provider_worker_unload vela-server`, `package vela-server` PASS.
-- [ ] Chỉ đổi file trong `src/workers/tts/`.
+- [x] Test hồi quy tái hiện chuỗi 1–3 ở trên với pool 1 worker, quota 1: segment 2 của A được start thành công. Test này FAIL trên code trước ticket.
+- [x] Test: hai segment liên tiếp của một stream dùng đúng một permit (`active_work()` bằng 1 suốt stream, về 0 sau `close_stream`).
+- [x] Test: `close_stream` khi segment còn chạy chỉ nhả permit sau khi segment kết thúc.
+- [x] `targeted workers::tts vela-server`, `targeted tts_worker_runtime vela-server`, `targeted provider_worker_unload vela-server`, `package vela-server` PASS.
+- [x] Chỉ đổi file trong `src/workers/tts/`.
 
 ## Comments
 
 - Implemented stream-scoped Voice permit ownership and regression coverage for permit retention across segments, a competing stream, and closing while a segment is active.
 - `scripts/agent-test.sh targeted tts_stream vela-server`: PASS (96s; 2 unit tests and 1 associated integration target).
-- NOT_RUN: `targeted workers::tts vela-server`, `targeted tts_worker_runtime vela-server`, `targeted provider_worker_unload vela-server`, `package vela-server`, `check vela-server`, `cargo fmt --all -- --check` via wrapper, and `cargo clippy -p vela-server --all-targets -- -D warnings` via wrapper. These remain required before resolving the ticket.
+- At ticket 04 commit time, the remaining targeted filters and common gates were NOT_RUN; final results are recorded below.
+
+2026-11-18 — integration gates:
+
+- `targeted tts_stream vela-server`: PASS (2 unit tests and 1 associated integration test). `targeted workers::tts`: PASS (23 passed); `targeted tts_worker_runtime`: PASS (15 passed, 1 ignored); `targeted provider_worker_unload`: PASS (4 passed).
+- Final `package vela-server`: PASS (589s); workspace `full`: PASS (628s).
+- `check vela-server`, `cargo fmt --all -- --check`, and clippy via `scripts/agent-test.sh`: PASS.
