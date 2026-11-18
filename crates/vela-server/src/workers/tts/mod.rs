@@ -234,7 +234,8 @@ impl TtsWorkerRuntime {
     }
 
     /// Creates the fixed retained worker pool. Every native worker is initialized before this
-    /// returns; `readiness()` reports that startup work separately from warmup work.
+    /// returns; `readiness()` reports that startup work separately from warmup work. Stream
+    /// terminal events remain pull-based and are observed only when the caller invokes `poll`.
     pub fn retained(
         provider: Arc<dyn TtsProvider>,
         config: WorkerRuntimeConfig,
@@ -242,7 +243,8 @@ impl TtsWorkerRuntime {
         Self::retained_with_binding(provider, config, TtsSelection::Default)
     }
 
-    /// Creates the fixed retained worker pool for a specific logical TTS binding.
+    /// Creates the fixed retained worker pool for a specific logical TTS binding. Stream
+    /// terminal events remain pull-based and are observed only when the caller invokes `poll`.
     pub fn retained_with_binding(
         provider: Arc<dyn TtsProvider>,
         config: WorkerRuntimeConfig,
@@ -258,7 +260,8 @@ impl TtsWorkerRuntime {
 
     /// Blocking construction seam for provider materialization with shared admission accounting.
     /// The returned `readiness` records retained worker initialization and warmup durations.
-    /// Retained construction variant using catalog-owned admission accounting.
+    /// Retained construction variant using catalog-owned admission accounting. Stream terminal
+    /// events remain pull-based and are observed only when the caller invokes `poll`.
     pub(crate) fn retained_with_admission_and_binding(
         provider: Arc<dyn TtsProvider>,
         config: WorkerRuntimeConfig,

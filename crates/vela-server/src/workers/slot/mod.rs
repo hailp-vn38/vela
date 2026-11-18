@@ -324,18 +324,12 @@ impl<K: WorkerKind> SlotRuntime<K> {
                         if !emit(K::opened(identity.clone())) {
                             Termination::Silent
                         } else {
-                            let termination =
-                                K::run(&mut *session, &identity, &command_rx, &mut emit);
-                            if deferred_by_pool {
-                                termination
-                            } else {
-                                match termination {
-                                    Termination::Immediate(event) => {
-                                        let _ = events.send(event);
-                                        Termination::Silent
-                                    }
-                                    termination => termination,
+                            match K::run(&mut *session, &identity, &command_rx, &mut emit) {
+                                Termination::Immediate(event) => {
+                                    let _ = events.send(event);
+                                    Termination::Silent
                                 }
+                                termination => termination,
                             }
                         }
                     }
