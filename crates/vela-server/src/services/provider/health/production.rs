@@ -5,8 +5,7 @@ use serde_json::Value;
 use crate::{
     config::AppConfig,
     database::{
-        Database, DesiredProvider,
-        credentials,
+        Database, DesiredProvider, credentials,
         providers::provider_by,
         secrets::{SecretRef, SecretResolver, SecretValue},
     },
@@ -16,7 +15,9 @@ use crate::{
     },
     services::{
         llm_gateway::{GatewayBinding, LlmGatewayHub},
-        provider_runtime::{ProviderIdentity, ProviderRuntimeManager, ProviderVersion, RuntimeState},
+        provider_runtime::{
+            ProviderIdentity, ProviderRuntimeManager, ProviderVersion, RuntimeState,
+        },
     },
 };
 
@@ -69,8 +70,8 @@ impl ProductionProber {
                 detail: Some("invalid_probe_configuration".into()),
             };
         };
-        let Some(registration) = crate::providers::compiled_provider_adapter_registry()
-            .registration(&desired.adapter)
+        let Some(registration) =
+            crate::providers::compiled_provider_adapter_registry().registration(&desired.adapter)
         else {
             return ProbeOutcome::Unsupported {
                 detail: Some("probe_unsupported".into()),
@@ -153,22 +154,20 @@ impl ProductionProber {
         }
         if provider.origin == ProviderOrigin::Config
             && desired.adapter == "openai"
-            && let Some(crate::config::LlmInstanceConfig::Openai(instance)) = self
-                .config
-                .providers
-                .llm
-                .instances
-                .get(&provider.key)
+            && let Some(crate::config::LlmInstanceConfig::Openai(instance)) =
+                self.config.providers.llm.instances.get(&provider.key)
             && !instance.api_key.expose().is_empty()
         {
-            return Ok(Some(SecretValue::new(
-                instance.api_key.expose().to_owned(),
-            )));
+            return Ok(Some(SecretValue::new(instance.api_key.expose().to_owned())));
         }
         Ok(None)
     }
 
-    fn probe_local_runtime(&self, provider: &ProviderRef, desired: &DesiredProvider) -> ProbeOutcome {
+    fn probe_local_runtime(
+        &self,
+        provider: &ProviderRef,
+        desired: &DesiredProvider,
+    ) -> ProbeOutcome {
         let Some(manager) = &self.runtime_manager else {
             return ProbeOutcome::Failure {
                 kind: HealthSignalKind::RuntimeNotLoaded,
@@ -215,30 +214,35 @@ impl ProductionProber {
 
 fn runtime_state_outcome(state: RuntimeState) -> ProbeOutcome {
     match state {
-            RuntimeState::Ready => ProbeOutcome::Success {
-                latency_ms: None,
-                detail: None,
-            },
-            RuntimeState::Failed | RuntimeState::Quarantined => ProbeOutcome::Failure {
-                kind: HealthSignalKind::RuntimeFailed,
-                latency_ms: None,
-                detail: None,
-            },
-            RuntimeState::Cold | RuntimeState::Queued | RuntimeState::Loading | RuntimeState::Draining => {
-                ProbeOutcome::Failure {
-                    kind: HealthSignalKind::RuntimeNotLoaded,
-                    latency_ms: None,
-                    detail: None,
-                }
-            }
+        RuntimeState::Ready => ProbeOutcome::Success {
+            latency_ms: None,
+            detail: None,
+        },
+        RuntimeState::Failed | RuntimeState::Quarantined => ProbeOutcome::Failure {
+            kind: HealthSignalKind::RuntimeFailed,
+            latency_ms: None,
+            detail: None,
+        },
+        RuntimeState::Cold
+        | RuntimeState::Queued
+        | RuntimeState::Loading
+        | RuntimeState::Draining => ProbeOutcome::Failure {
+            kind: HealthSignalKind::RuntimeNotLoaded,
+            latency_ms: None,
+            detail: None,
+        },
     }
 }
 
 fn gateway_failure_kind(error: &crate::services::llm_gateway::GatewayError) -> HealthSignalKind {
     match error {
         crate::services::llm_gateway::GatewayError::AccountReauthRequired
-        | crate::services::llm_gateway::GatewayError::CredentialInvalid => HealthSignalKind::Unauthorized,
-        crate::services::llm_gateway::GatewayError::AccountCoolingDown => HealthSignalKind::RateLimited,
+        | crate::services::llm_gateway::GatewayError::CredentialInvalid => {
+            HealthSignalKind::Unauthorized
+        }
+        crate::services::llm_gateway::GatewayError::AccountCoolingDown => {
+            HealthSignalKind::RateLimited
+        }
         _ => HealthSignalKind::UpstreamError,
     }
 }

@@ -570,16 +570,28 @@ impl SessionReminderTools {
         match tool_name {
             crate::tools::builtin::CREATE_REMINDER_TOOL_NAME
             | crate::tools::builtin::LEGACY_CREATE_REMINDER_TOOL_NAME => {
-                Self::execute_create(&scoped, &target_device_id, &ctx, obj, &self.default_timezone)
-                    .await
+                Self::execute_create(
+                    &scoped,
+                    &target_device_id,
+                    &ctx,
+                    obj,
+                    &self.default_timezone,
+                )
+                .await
             }
             crate::tools::builtin::LIST_REMINDERS_TOOL_NAME
             | crate::tools::builtin::LEGACY_LIST_REMINDERS_TOOL_NAME => {
                 Self::execute_list(&scoped, &target_device_id, obj).await
             }
             crate::tools::builtin::UPDATE_REMINDER_TOOL_NAME => {
-                Self::execute_update(&scoped, &target_device_id, &ctx, obj, &self.default_timezone)
-                    .await
+                Self::execute_update(
+                    &scoped,
+                    &target_device_id,
+                    &ctx,
+                    obj,
+                    &self.default_timezone,
+                )
+                .await
             }
             crate::tools::builtin::CANCEL_REMINDER_TOOL_NAME
             | crate::tools::builtin::LEGACY_DELETE_REMINDER_TOOL_NAME

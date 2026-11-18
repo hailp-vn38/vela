@@ -22,12 +22,15 @@ async fn provider_health_remote_probe_maps_auth_rate_limit_and_upstream_statuses
             let (mut stream, _) = listener.accept().await.unwrap();
             let mut request = [0_u8; 1024];
             let _ = tokio::io::AsyncReadExt::read(&mut stream, &mut request).await;
-            let response = format!("HTTP/1.1 {status} Test\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            let response =
+                format!("HTTP/1.1 {status} Test\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
             stream.write_all(response.as_bytes()).await.unwrap();
         });
         let client = reqwest::Client::new();
         let outcome = probe_models(client.get(format!("http://{address}/models")), None).await;
-        assert!(matches!(outcome, ProbeOutcome::Failure { kind, detail: None, .. } if kind == expected));
+        assert!(
+            matches!(outcome, ProbeOutcome::Failure { kind, detail: None, .. } if kind == expected)
+        );
         server.await.unwrap();
     }
 }
@@ -43,7 +46,8 @@ async fn provider_health_remote_probe_checks_configured_model_when_catalog_is_av
         let body = json!({"data": [{"id": "configured-model"}]}).to_string();
         let response = format!(
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-            body.len(), body
+            body.len(),
+            body
         );
         stream.write_all(response.as_bytes()).await.unwrap();
     });
@@ -64,7 +68,9 @@ async fn provider_health_openai_probe_sends_resolved_bearer_credential() {
     let server = tokio::spawn(async move {
         let (mut stream, _) = listener.accept().await.unwrap();
         let mut request = [0_u8; 2048];
-        let count = tokio::io::AsyncReadExt::read(&mut stream, &mut request).await.unwrap();
+        let count = tokio::io::AsyncReadExt::read(&mut stream, &mut request)
+            .await
+            .unwrap();
         let request = String::from_utf8_lossy(&request[..count]).to_ascii_lowercase();
         assert!(request.contains("authorization: bearer resolved-secret"));
         let response = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";

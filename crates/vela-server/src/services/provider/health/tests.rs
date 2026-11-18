@@ -286,8 +286,14 @@ async fn rate_limiting_does_not_escalate_a_following_timeout_to_down() {
         detail: None,
     })));
     let provider = provider("primary");
-    service.observe(&provider, HealthSignal::failure(HealthSignalKind::RateLimited, None));
-    service.observe(&provider, HealthSignal::failure(HealthSignalKind::Timeout, None));
+    service.observe(
+        &provider,
+        HealthSignal::failure(HealthSignalKind::RateLimited, None),
+    );
+    service.observe(
+        &provider,
+        HealthSignal::failure(HealthSignalKind::Timeout, None),
+    );
     let entry = service.current_entry(&provider.public_key()).unwrap();
     assert_eq!(entry.status, HealthStatus::Degraded);
 }

@@ -351,7 +351,9 @@ impl CustomModelExecutor for GatewayOrchestratorExecutor {
                     });
                     self.set_error_detail(detail);
                     if let Some(kind) = crate::providers::llm::metered::classify(&llm_err) {
-                        self.observe_health(crate::services::provider::health::HealthSignal::failure(kind, None));
+                        self.observe_health(
+                            crate::services::provider::health::HealthSignal::failure(kind, None),
+                        );
                     }
                     return Err(map_stream_llm_error_to_gateway(llm_err));
                 }
@@ -441,7 +443,9 @@ impl CustomModelExecutor for GatewayOrchestratorExecutor {
             &model_label,
             crate::services::llm_usage::UsageOutcome::Success(token_usage),
         );
-        self.observe_health(crate::services::provider::health::HealthSignal::success(None));
+        self.observe_health(crate::services::provider::health::HealthSignal::success(
+            None,
+        ));
         Ok(ModelResponse {
             text: clean_text,
             finish_reason,

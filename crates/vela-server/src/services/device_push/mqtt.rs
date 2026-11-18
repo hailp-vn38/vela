@@ -7,8 +7,7 @@ use super::{
 use crate::config::parse_device_push_broker_url;
 use async_trait::async_trait;
 use rumqttc::{
-    Event, MqttOptions, Outgoing, Packet, SubscribeReasonCode, Transport,
-    tokio_rustls::rustls,
+    Event, MqttOptions, Outgoing, Packet, SubscribeReasonCode, Transport, tokio_rustls::rustls,
 };
 use std::{
     collections::{HashMap, VecDeque},

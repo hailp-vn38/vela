@@ -242,15 +242,18 @@ mod health_probe_tests {
 
     #[test]
     fn provider_health_pool_probe_reads_only_the_snapshot_and_does_not_advance_cursors() {
-        let hub = LlmGatewayHub::new(
-            None,
-            Arc::new(crate::database::secrets::EnvSecretResolver),
-        );
+        let hub = LlmGatewayHub::new(None, Arc::new(crate::database::secrets::EnvSecretResolver));
         let vendor = GatewayVendor::OpenaiCodex;
         assert_eq!(
             hub.health_probe(&GatewayBinding::Pool(vendor)),
             Err(GatewayError::PoolExhausted)
         );
-        assert_eq!(hub.pool_cursors.get(&vendor).unwrap().load(Ordering::Relaxed), 0);
+        assert_eq!(
+            hub.pool_cursors
+                .get(&vendor)
+                .unwrap()
+                .load(Ordering::Relaxed),
+            0
+        );
     }
 }

@@ -51,12 +51,20 @@ async fn a_read_write_voice_user_remembers_corrects_and_forgets_freely() {
     let actor = voice(MemoryMode::ReadWrite);
     let remembered = f
         .core
-        .apply(&f.scope, actor, remember_change("Mã cổng", "Mã cổng bảy bảy"))
+        .apply(
+            &f.scope,
+            actor,
+            remember_change("Mã cổng", "Mã cổng bảy bảy"),
+        )
         .await
         .unwrap();
     let corrected = f
         .core
-        .apply(&f.scope, actor, correct_change(&remembered, "Mã cổng tám tám"))
+        .apply(
+            &f.scope,
+            actor,
+            correct_change(&remembered, "Mã cổng tám tám"),
+        )
         .await
         .unwrap();
     assert_eq!(corrected.revision, Some(2));
@@ -99,11 +107,7 @@ async fn device_memory_mode_gates_voice_writes_but_never_admin() {
     ] {
         let error = f
             .core
-            .apply(
-                &f.scope,
-                voice(mode),
-                remember_change("T", "Thân"),
-            )
+            .apply(&f.scope, voice(mode), remember_change("T", "Thân"))
             .await
             .expect_err(code);
         assert_eq!(error.code(), code);

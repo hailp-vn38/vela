@@ -30,9 +30,6 @@ mod tests_providers;
 #[cfg(test)]
 mod tests_recipe_start;
 
-pub(crate) use agent_settings::{
-    build_agent_definitions_with_skills_and_observers, install_server_media_runtime,
-};
 #[cfg(test)]
 pub(crate) use agent_settings::validate_agent_overrides;
 pub use agent_settings::{
@@ -42,8 +39,7 @@ pub use agent_settings::{
     CreateCustomSubagentInput, DEFAULT_ORCHESTRATOR_PROVIDER_REF, DEFAULT_USER_ROOT_AGENT_ID,
     PersistedBackgroundSettings, ResolvedLlmProvider, SubagentMutationError,
     WIKI_AUTOFLOW_ROOT_AGENT_ID, build_agent_definitions_with_skills,
-    build_agent_definitions_with_skills_and_usage,
-    create_custom_subagent,
+    build_agent_definitions_with_skills_and_usage, create_custom_subagent,
     custom_subagent_flow_policy, default_orchestrator_provider, delete_custom_subagent,
     find_agent_spec, find_tool_owner_spec, is_user_routable_root_agent, load_persisted_settings,
     normalize_user_target_agent, project_agents_json_with_skills, required_job_skills,
@@ -53,6 +49,9 @@ pub use agent_settings::{
 };
 #[cfg(test)]
 pub(crate) use agent_settings::{build_agent_definitions, project_agents_json};
+pub(crate) use agent_settings::{
+    build_agent_definitions_with_skills_and_observers, install_server_media_runtime,
+};
 pub use charts::{ChartDocument, ChartError, chart_host_tools, read_chart_json_for_admin};
 pub use memory_tools::TaskMemoryAccess;
 pub use projections::{
@@ -298,7 +297,8 @@ pub async fn init_from_app_config_with_catalog_and_usage(
     memory: TaskMemoryAccess,
     usage_ledger: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,
 ) -> Result<TaskFlowRuntime, TaskFlowError> {
-    init_from_app_config_with_catalog_and_observers(config, catalog, memory, usage_ledger, None).await
+    init_from_app_config_with_catalog_and_observers(config, catalog, memory, usage_ledger, None)
+        .await
 }
 
 pub(crate) async fn init_from_app_config_with_catalog_and_observers(

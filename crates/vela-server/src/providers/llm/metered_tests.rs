@@ -166,16 +166,22 @@ async fn provider_health_metered_llm_reports_success_and_classified_provider_fai
     let ledger = Arc::new(LlmUsageLedger::new(database));
     let observed = Arc::new(std::sync::Mutex::new(Vec::new()));
     let observed_by_callback = Arc::clone(&observed);
-    let observer: Arc<dyn LlmOutcomeObserver> = Arc::new(move |provider: &ProviderRef, signal: HealthSignal| {
-        observed_by_callback
-            .lock()
-            .unwrap()
-            .push((provider.public_key(), signal.kind));
-    });
+    let observer: Arc<dyn LlmOutcomeObserver> =
+        Arc::new(move |provider: &ProviderRef, signal: HealthSignal| {
+            observed_by_callback
+                .lock()
+                .unwrap()
+                .push((provider.public_key(), signal.kind));
+        });
     let deps = MeteringDeps::with_observer(ledger, observer);
 
     let success = metered(Arc::new(fake(vec![Ok(LlmEvent::Finished)])), &deps);
-    let _: Vec<_> = success.stream(request(UsageSource::Voice)).await.unwrap().collect().await;
+    let _: Vec<_> = success
+        .stream(request(UsageSource::Voice))
+        .await
+        .unwrap()
+        .collect()
+        .await;
     let failure = metered(Arc::new(fake(vec![Err(LlmError::Unauthorized)])), &deps);
     let mut stream = failure.stream(request(UsageSource::Voice)).await.unwrap();
     assert_eq!(stream.next().await, Some(Err(LlmError::Unauthorized)));
@@ -184,7 +190,10 @@ async fn provider_health_metered_llm_reports_success_and_classified_provider_fai
         *observed.lock().unwrap(),
         vec![
             ("config:llm:metered_test".into(), HealthSignalKind::Success),
-            ("config:llm:metered_test".into(), HealthSignalKind::Unauthorized),
+            (
+                "config:llm:metered_test".into(),
+                HealthSignalKind::Unauthorized
+            ),
         ]
     );
 }
@@ -223,7 +232,10 @@ async fn metered_llm_invoke_counts_request_without_marking_usage_unknown() {
     assert_eq!(output, LlmOutput::Text("complete".into()));
     let totals = totals(&ledger).await;
     assert_eq!(totals.requests, 1);
-    assert_eq!(totals.usage_unknown, 0, "non-streaming has no usage channel");
+    assert_eq!(
+        totals.usage_unknown, 0,
+        "non-streaming has no usage channel"
+    );
 }
 
 #[tokio::test]

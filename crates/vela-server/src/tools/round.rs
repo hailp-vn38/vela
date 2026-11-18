@@ -144,7 +144,9 @@ impl From<Result<&ExternalToolOutcome, ExternalMcpError>> for ToolOutcome {
         match outcome {
             Ok(success) => Self {
                 ok: !success.is_error,
-                code: success.is_error.then_some(Cow::Borrowed("external_tool_error")),
+                code: success
+                    .is_error
+                    .then_some(Cow::Borrowed("external_tool_error")),
                 content: success.content.clone(),
                 truncated: false,
                 speak: None,

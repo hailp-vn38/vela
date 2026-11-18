@@ -585,10 +585,10 @@ impl vela_server::providers::VadProvider for VoiceVad {
     }
 }
 
-#[path = "web_assistant/system_mcp.rs"]
-mod system_mcp;
 #[path = "web_assistant/reminder.rs"]
 mod reminder;
+#[path = "web_assistant/system_mcp.rs"]
+mod system_mcp;
 
 /// A capacity refusal is not a use of the ticket: the same one-time ticket admits the connection
 /// once a slot frees, while every other refusal still burns it.

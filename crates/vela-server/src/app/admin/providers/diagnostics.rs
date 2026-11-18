@@ -5,7 +5,9 @@ use std::{io::Cursor, time::Instant};
 use super::*;
 use crate::services::{
     provider::health::{HealthSignal, HealthSignalKind},
-    provider_diagnostic::{ProviderDiagnosticError, ProviderDiagnosticFailureCause, ProviderDiagnosticRequestError},
+    provider_diagnostic::{
+        ProviderDiagnosticError, ProviderDiagnosticFailureCause, ProviderDiagnosticRequestError,
+    },
 };
 
 const MAX_LLM_INPUT_BYTES: usize = 8 * 1024;
@@ -22,11 +24,15 @@ async fn record_manual_test<T>(
     result: &Result<T, ProviderDiagnosticRequestError>,
 ) {
     let signal = match result {
-        Ok(_) => HealthSignal::success(Some(started.elapsed().as_millis().min(u32::MAX as u128) as u32)),
-        Err(ProviderDiagnosticRequestError::Diagnostic(error)) => match manual_failure_kind(error) {
-            Some(kind) => HealthSignal::failure(kind, None),
-            None => return,
-        },
+        Ok(_) => HealthSignal::success(Some(
+            started.elapsed().as_millis().min(u32::MAX as u128) as u32
+        )),
+        Err(ProviderDiagnosticRequestError::Diagnostic(error)) => {
+            match manual_failure_kind(error) {
+                Some(kind) => HealthSignal::failure(kind, None),
+                None => return,
+            }
+        }
         Err(_) => return,
     };
     if let Ok((_, provider_ref)) = super::health_usage::resolve_provider(state, key).await {

@@ -194,7 +194,10 @@ pub enum MemoryActor {
     Admin,
     /// `mode` is the `devices.memory_mode` admission fixed for the session, which is what keeps
     /// `apply` the single place permissions are checked without giving `MemoryCore` a database.
-    VoiceUser { device_db_id: i64, mode: MemoryMode },
+    VoiceUser {
+        device_db_id: i64,
+        mode: MemoryMode,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]

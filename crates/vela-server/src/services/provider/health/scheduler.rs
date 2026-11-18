@@ -16,7 +16,10 @@ use crate::{
         config_catalog::{ProviderOrigin, ProviderRef},
         deployment_provider_snapshot,
     },
-    services::{llm_usage::LlmUsageLedger, provider::health::{HealthSnapshot, HealthSource, HealthStatus, ProviderHealth}},
+    services::{
+        llm_usage::LlmUsageLedger,
+        provider::health::{HealthSnapshot, HealthSource, HealthStatus, ProviderHealth},
+    },
 };
 
 const SCHEDULER_TICK: Duration = Duration::from_secs(30);
@@ -69,7 +72,10 @@ impl ProviderHealthScheduler {
                 {
                     Ok(snapshot) => snapshot,
                     Err(()) => {
-                        tracing::warn!(event = "provider_health_catalog_refresh_failed", "Provider Health catalog refresh failed");
+                        tracing::warn!(
+                            event = "provider_health_catalog_refresh_failed",
+                            "Provider Health catalog refresh failed"
+                        );
                         continue;
                     }
                 };
@@ -108,7 +114,10 @@ impl ProviderHealthScheduler {
                         if checked_at > *last_seen {
                             *last_seen = checked_at;
                             traffic_changed = true;
-                            due_at.insert(key.clone(), now + jitter(used_interval, &provider, now_system));
+                            due_at.insert(
+                                key.clone(),
+                                now + jitter(used_interval, &provider, now_system),
+                            );
                         }
                     }
 
@@ -244,8 +253,16 @@ async fn catalog_snapshot(
         catalog.push((provider, true));
     }
     if let Some(ledger) = ledger {
-        let since = unix_seconds(SystemTime::now())
-            .saturating_sub(i64::try_from(config.provider_health.usage_window().unwrap_or(Duration::from_secs(86_400)).as_secs()).unwrap_or(i64::MAX));
+        let since = unix_seconds(SystemTime::now()).saturating_sub(
+            i64::try_from(
+                config
+                    .provider_health
+                    .usage_window()
+                    .unwrap_or(Duration::from_secs(86_400))
+                    .as_secs(),
+            )
+            .unwrap_or(i64::MAX),
+        );
         active.extend(ledger.provider_keys_since(since).await.map_err(|_| ())?);
     }
     Ok((catalog, active))
@@ -253,7 +270,10 @@ async fn catalog_snapshot(
 
 fn is_config_default(config: &AppConfig, kind: &str, key: &str) -> bool {
     let configured = match kind {
-        "llm" => config.provider_defaults.llm == key || config.provider_defaults.vision.as_deref() == Some(key),
+        "llm" => {
+            config.provider_defaults.llm == key
+                || config.provider_defaults.vision.as_deref() == Some(key)
+        }
         "vad" => config.provider_defaults.vad == key,
         "asr" => config.provider_defaults.asr == key,
         "tts" => config.provider_defaults.tts == key,
@@ -304,10 +324,9 @@ fn probe_interval(
 
 fn jitter(base: Duration, provider: &ProviderRef, now: SystemTime) -> Duration {
     let epoch_bucket = unix_seconds(now).div_euclid(30);
-    let key_hash = provider
-        .public_key()
-        .bytes()
-        .fold(0_u64, |hash, byte| hash.wrapping_mul(33).wrapping_add(u64::from(byte)));
+    let key_hash = provider.public_key().bytes().fold(0_u64, |hash, byte| {
+        hash.wrapping_mul(33).wrapping_add(u64::from(byte))
+    });
     let sample = key_hash.wrapping_add(epoch_bucket as u64) % 401;
     let signed_permille = i64::try_from(sample).unwrap_or(0) - 200;
     let millis = i128::try_from(base.as_millis()).unwrap_or(i128::MAX);
@@ -329,7 +348,12 @@ mod tests {
         services::provider::health::{HealthEntry, HealthReason},
     };
 
-    fn entry(source: HealthSource, status: HealthStatus, failures: u8, checked_at: SystemTime) -> HealthEntry {
+    fn entry(
+        source: HealthSource,
+        status: HealthStatus,
+        failures: u8,
+        checked_at: SystemTime,
+    ) -> HealthEntry {
         HealthEntry {
             provider: ProviderRef {
                 origin: ProviderOrigin::Config,
@@ -353,27 +377,94 @@ mod tests {
             kind: "llm".into(),
             key: "primary".into(),
         };
-        let interval = jitter(Duration::from_secs(300), &provider, UNIX_EPOCH + Duration::from_secs(900));
+        let interval = jitter(
+            Duration::from_secs(300),
+            &provider,
+            UNIX_EPOCH + Duration::from_secs(900),
+        );
         assert!((240..=360).contains(&interval.as_secs()));
     }
 
     #[test]
     fn provider_health_unused_probes_are_lazy_viewer_gated_and_stale_only() {
         let now = UNIX_EPOCH + Duration::from_secs(10_000);
-        let stale = entry(HealthSource::Probe, HealthStatus::Unknown, 0, now - Duration::from_secs(900));
-        let fresh = entry(HealthSource::Probe, HealthStatus::Up, 0, now - Duration::from_secs(10));
-        assert!(!probe_eligible(true, false, false, 0, Some(&stale), now, Duration::from_secs(900)));
-        assert!(probe_eligible(true, false, false, 1, Some(&stale), now, Duration::from_secs(900)));
-        assert!(!probe_eligible(true, false, false, 1, Some(&fresh), now, Duration::from_secs(900)));
+        let stale = entry(
+            HealthSource::Probe,
+            HealthStatus::Unknown,
+            0,
+            now - Duration::from_secs(900),
+        );
+        let fresh = entry(
+            HealthSource::Probe,
+            HealthStatus::Up,
+            0,
+            now - Duration::from_secs(10),
+        );
+        assert!(!probe_eligible(
+            true,
+            false,
+            false,
+            0,
+            Some(&stale),
+            now,
+            Duration::from_secs(900)
+        ));
+        assert!(probe_eligible(
+            true,
+            false,
+            false,
+            1,
+            Some(&stale),
+            now,
+            Duration::from_secs(900)
+        ));
+        assert!(!probe_eligible(
+            true,
+            false,
+            false,
+            1,
+            Some(&fresh),
+            now,
+            Duration::from_secs(900)
+        ));
     }
 
     #[test]
     fn provider_health_disabled_and_recent_traffic_are_never_probe_candidates() {
         let now = UNIX_EPOCH + Duration::from_secs(10_000);
-        let stale = entry(HealthSource::Traffic, HealthStatus::Up, 0, now - Duration::from_secs(900));
-        assert!(!probe_eligible(false, true, false, 1, Some(&stale), now, Duration::from_secs(60)));
-        assert!(!probe_eligible(true, true, true, 1, Some(&stale), now, Duration::from_secs(60)));
-        assert!(probe_eligible(true, true, false, 0, Some(&stale), now, Duration::from_secs(60)));
+        let stale = entry(
+            HealthSource::Traffic,
+            HealthStatus::Up,
+            0,
+            now - Duration::from_secs(900),
+        );
+        assert!(!probe_eligible(
+            false,
+            true,
+            false,
+            1,
+            Some(&stale),
+            now,
+            Duration::from_secs(60)
+        ));
+        assert!(!probe_eligible(
+            true,
+            true,
+            true,
+            1,
+            Some(&stale),
+            now,
+            Duration::from_secs(60)
+        ));
+        assert!(probe_eligible(
+            true,
+            true,
+            false,
+            0,
+            Some(&stale),
+            now,
+            Duration::from_secs(60)
+        ));
     }
 
     #[test]
@@ -381,8 +472,14 @@ mod tests {
         let now = SystemTime::now();
         let first = entry(HealthSource::Probe, HealthStatus::Down, 2, now);
         let capped = entry(HealthSource::Probe, HealthStatus::Down, 8, now);
-        assert_eq!(probe_interval(Some(&first), Duration::from_secs(300)), Duration::from_secs(60));
-        assert_eq!(probe_interval(Some(&capped), Duration::from_secs(300)), Duration::from_secs(300));
+        assert_eq!(
+            probe_interval(Some(&first), Duration::from_secs(300)),
+            Duration::from_secs(60)
+        );
+        assert_eq!(
+            probe_interval(Some(&capped), Duration::from_secs(300)),
+            Duration::from_secs(300)
+        );
     }
 
     #[test]

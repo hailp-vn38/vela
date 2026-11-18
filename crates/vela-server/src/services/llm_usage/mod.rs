@@ -403,16 +403,18 @@ impl LlmUsageLedger {
             })
             .collect::<BTreeMap<_, _>>();
 
-        for row in lock(&self.inner.pending).values().filter(|row| {
-            row.hour_start >= since && row.hour_start < until
-        }) {
-            let provider = totals
-                .entry(row.provider_key.clone())
-                .or_insert_with(|| ProviderUsageTotals {
-                    provider_key: row.provider_key.clone(),
-                    provider_id: row.provider_id,
-                    counts: db::UsageCounts::default(),
-                });
+        for row in lock(&self.inner.pending)
+            .values()
+            .filter(|row| row.hour_start >= since && row.hour_start < until)
+        {
+            let provider =
+                totals
+                    .entry(row.provider_key.clone())
+                    .or_insert_with(|| ProviderUsageTotals {
+                        provider_key: row.provider_key.clone(),
+                        provider_id: row.provider_id,
+                        counts: db::UsageCounts::default(),
+                    });
             if provider.provider_id.is_none() {
                 provider.provider_id = row.provider_id;
             }
@@ -423,10 +425,7 @@ impl LlmUsageLedger {
     }
 
     /// Provider keys with recorded calls since an hour cutoff, including the RAM tail.
-    pub async fn provider_keys_since(
-        &self,
-        since: i64,
-    ) -> Result<HashSet<String>, DatabaseError> {
+    pub async fn provider_keys_since(&self, since: i64) -> Result<HashSet<String>, DatabaseError> {
         Ok(self
             .totals_by_provider(since, i64::MAX)
             .await?

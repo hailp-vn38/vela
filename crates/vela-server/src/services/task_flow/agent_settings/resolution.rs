@@ -380,7 +380,14 @@ pub fn build_agent_definitions_with_skills_and_usage(
     skills: &SkillCatalogSnapshot,
     usage_ledger: Option<std::sync::Arc<crate::services::llm_usage::LlmUsageLedger>>,
 ) -> (Vec<LlmProviderConfig>, Vec<AgentDefinition>) {
-    build_agent_definitions_with_skills_and_observers(cfg, settings, catalog, skills, usage_ledger, None)
+    build_agent_definitions_with_skills_and_observers(
+        cfg,
+        settings,
+        catalog,
+        skills,
+        usage_ledger,
+        None,
+    )
 }
 
 pub(crate) fn build_agent_definitions_with_skills_and_observers(

@@ -131,19 +131,13 @@ async fn probe_models(
     let latency_ms = Some(elapsed_ms(started));
     if status.is_success() {
         let model_available = if expected_model.is_some() {
-            response
-                .json::<Value>()
-                .await
-                .ok()
-                .and_then(|body| {
-                    body.get("data")
-                        .and_then(Value::as_array)
-                        .map(|models| {
-                            models.iter().any(|model| {
-                                model.get("id").and_then(Value::as_str) == expected_model
-                            })
-                        })
+            response.json::<Value>().await.ok().and_then(|body| {
+                body.get("data").and_then(Value::as_array).map(|models| {
+                    models
+                        .iter()
+                        .any(|model| model.get("id").and_then(Value::as_str) == expected_model)
                 })
+            })
         } else {
             None
         };

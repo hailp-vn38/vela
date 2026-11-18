@@ -249,7 +249,11 @@ impl ProviderHealth {
         }
 
         let (receiver, leader) = {
-            let mut in_flight = self.0.in_flight.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut in_flight = self
+                .0
+                .in_flight
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             if let Some(receiver) = in_flight.get(&key) {
                 (receiver.clone(), false)
             } else {
