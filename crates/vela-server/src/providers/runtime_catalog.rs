@@ -105,6 +105,34 @@ impl RuntimeCatalog {
             .any(|candidate| Arc::ptr_eq(candidate, runtime))
     }
 
+    /// Iterates over the concrete provider runtimes through their shared lifecycle surface.
+    /// The order is stable by kind for diagnostics and shutdown: speaker, VAD, ASR, LLM, TTS.
+    pub(crate) fn residents(&self) -> impl Iterator<Item = &dyn crate::workers::ResidentRuntime> {
+        self.speaker
+            .values()
+            .map(|runtime| runtime.as_ref() as &dyn crate::workers::ResidentRuntime)
+            .chain(
+                self.vad
+                    .values()
+                    .map(|loaded| loaded.runtime.as_ref() as &dyn crate::workers::ResidentRuntime),
+            )
+            .chain(
+                self.asr
+                    .values()
+                    .map(|runtime| runtime.as_ref() as &dyn crate::workers::ResidentRuntime),
+            )
+            .chain(
+                self.llm
+                    .values()
+                    .map(|runtime| runtime.as_ref() as &dyn crate::workers::ResidentRuntime),
+            )
+            .chain(
+                self.tts
+                    .values()
+                    .map(|runtime| runtime.as_ref() as &dyn crate::workers::ResidentRuntime),
+            )
+    }
+
     /// Publishes one materializer-owned slot under its immutable provider key.
     /// The caller must retain the resource lease alongside every resolved handle.
     pub fn single_provider(
@@ -139,23 +167,7 @@ impl RuntimeCatalog {
     /// Called outside the manager lock after lease admission has closed. Every worker
     /// owns its native exit acknowledgement; no Arc reference-count heuristic is used.
     pub(crate) fn shutdown_acknowledged(&self) -> bool {
-        let mut acknowledged = true;
-        for runtime in self.speaker.values() {
-            acknowledged &= runtime.shutdown_acknowledged();
-        }
-        for runtime in self.vad.values() {
-            acknowledged &= runtime.runtime.shutdown_acknowledged();
-        }
-        for runtime in self.asr.values() {
-            acknowledged &= runtime.shutdown_acknowledged();
-        }
-        for runtime in self.llm.values() {
-            acknowledged &= runtime.shutdown_acknowledged();
-        }
-        for runtime in self.tts.values() {
-            acknowledged &= runtime.shutdown_acknowledged();
-        }
-        acknowledged
+        shutdown_residents(self.residents())
     }
     /// Atomically admits diagnostic work at the runtime materialized during startup.
     pub fn admit_diagnostic(
@@ -322,6 +334,15 @@ impl RuntimeCatalog {
     }
 }
 
+fn shutdown_residents<'a>(
+    residents: impl Iterator<Item = &'a dyn crate::workers::ResidentRuntime>,
+) -> bool {
+    residents.fold(true, |acknowledged, runtime| {
+        let current = runtime.shutdown_acknowledged();
+        acknowledged & current
+    })
+}
+
 fn map_admission_error(_: ProviderAdmissionError) -> DiagnosticRuntimeError {
     DiagnosticRuntimeError::Capacity
 }
@@ -411,5 +432,50 @@ mod tests {
             error,
             RuntimeResolveError::Unknown { kind: "VAD", .. }
         ));
+    }
+
+    #[test]
+    fn shutdown_does_not_short_circuit_after_a_resident_rejects_acknowledgement() {
+        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+        struct Resident {
+            acknowledged: bool,
+            calls: AtomicUsize,
+            admission_open: AtomicBool,
+        }
+
+        impl crate::workers::ResidentRuntime for Resident {
+            fn health_flags(&self) -> Vec<Arc<std::sync::atomic::AtomicBool>> {
+                Vec::new()
+            }
+
+            fn work_pending(&self) -> bool {
+                false
+            }
+
+            fn shutdown_acknowledged(&self) -> bool {
+                self.calls.fetch_add(1, Ordering::SeqCst);
+                self.admission_open.store(false, Ordering::SeqCst);
+                self.acknowledged
+            }
+        }
+
+        let first = Resident {
+            acknowledged: false,
+            calls: AtomicUsize::new(0),
+            admission_open: AtomicBool::new(true),
+        };
+        let later = Resident {
+            acknowledged: true,
+            calls: AtomicUsize::new(0),
+            admission_open: AtomicBool::new(true),
+        };
+        let residents: [&dyn crate::workers::ResidentRuntime; 2] = [&first, &later];
+
+        assert!(!shutdown_residents(residents.into_iter()));
+        assert_eq!(first.calls.load(Ordering::SeqCst), 1);
+        assert_eq!(later.calls.load(Ordering::SeqCst), 1);
+        assert!(!first.admission_open.load(Ordering::SeqCst));
+        assert!(!later.admission_open.load(Ordering::SeqCst));
     }
 }

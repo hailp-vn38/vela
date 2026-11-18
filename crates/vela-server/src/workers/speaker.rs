@@ -35,6 +35,20 @@ pub struct SpeakerRuntime {
     dimension: usize,
     embedding_space_id: Arc<str>,
 }
+
+impl super::ResidentRuntime for SpeakerRuntime {
+    fn health_flags(&self) -> Vec<Arc<AtomicBool>> {
+        SpeakerRuntime::health_flags(self)
+    }
+
+    fn work_pending(&self) -> bool {
+        self.native_pending()
+    }
+
+    fn shutdown_acknowledged(&self) -> bool {
+        SpeakerRuntime::shutdown_acknowledged(self)
+    }
+}
 impl SpeakerRuntime {
     pub fn new(
         mut provider: Box<dyn SpeakerProvider>,

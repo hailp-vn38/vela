@@ -47,6 +47,16 @@ pub(in crate::workers) trait Supervised: Send + Sync {
     fn next_timeout_deadline(&self) -> Option<std::time::Instant>;
 }
 
+/// Common lifecycle surface for runtimes resident in a provider catalog.
+pub(crate) trait ResidentRuntime: Send + Sync {
+    fn readiness(&self) -> NativeReadiness {
+        NativeReadiness::default()
+    }
+    fn health_flags(&self) -> Vec<Arc<std::sync::atomic::AtomicBool>>;
+    fn work_pending(&self) -> bool;
+    fn shutdown_acknowledged(&self) -> bool;
+}
+
 impl NativeReadiness {
     pub(crate) fn add(&mut self, other: Self) {
         self.initialization += other.initialization;
