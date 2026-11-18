@@ -711,24 +711,9 @@ fn validate_external_mcp(external: &crate::config::ExternalMcpConfig) -> Result<
 }
 
 fn validate_workers(config: &AppConfig) -> Result<(), ConfigError> {
-    let workers = &config.workers;
-    if workers.asr.max_workers == 0
-        || workers.asr.command_queue_capacity == 0
-        || workers.asr.final_timeout_ms == 0
-        || workers.asr.cleanup_grace_ms == 0
-        || workers.vad.max_workers == 0
-        || workers.vad.command_queue_capacity == 0
-        || workers.vad.reset_timeout_ms == 0
-        || workers.vad.cleanup_grace_ms == 0
-        || workers.tts.max_workers == 0
-        || workers.tts.command_queue_capacity == 0
-        || workers.tts.cleanup_grace_ms == 0
-    {
-        return Err(ConfigError::Validation(
-            "VAD/ASR/TTS worker capacities and timeouts must be positive".into(),
-        ));
-    }
-    Ok(())
+    crate::providers::capacity::CapacityPlan::new(config)
+        .validate()
+        .map_err(|error| ConfigError::Validation(error.to_string()))
 }
 
 fn validate_providers(config: &AppConfig) -> Result<(), ConfigError> {

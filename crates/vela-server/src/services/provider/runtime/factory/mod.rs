@@ -4,7 +4,10 @@ use super::{
 use crate::{
     config::AppConfig,
     database::{DesiredProvider, secrets::SecretResolver},
-    providers::{DatabaseRuntimeFailure, RuntimeCatalog},
+    providers::{
+        DatabaseRuntimeFailure, RuntimeCatalog,
+        capacity::{CapacityKind, CapacityPlan},
+    },
     workers::{ProviderRuntimeAdmission, WorkerSupervisor},
 };
 use std::{
@@ -179,14 +182,7 @@ impl RuntimeMaterializer for FactoryMaterializer {
             .ok_or(RuntimeError::Configuration)
     }
     fn logical_capacity(&self, snapshot: &DesiredProvider) -> Result<usize, RuntimeError> {
-        let capacity = match snapshot.kind.as_str() {
-            "speaker" => 1,
-            "vad" => self.config.workers.vad.max_workers,
-            "asr" => self.config.workers.asr.max_workers,
-            "llm" => self.config.limits.llm_concurrency,
-            "tts" => self.config.workers.tts.max_workers,
-            _ => return Err(RuntimeError::Configuration),
-        };
+        let capacity = CapacityPlan::new(&self.config).logical(capacity_kind(snapshot)?);
         if capacity == 0 {
             return Err(RuntimeError::Configuration);
         }
@@ -196,19 +192,17 @@ impl RuntimeMaterializer for FactoryMaterializer {
         let Some(plan) = self.local_runtime_plan(snapshot)? else {
             return self.logical_capacity(snapshot);
         };
-        let logical = self.logical_capacity(snapshot)?;
-        Ok(plan.physical_capacity().resolve(logical))
+        self.logical_capacity(snapshot)?;
+        Ok(CapacityPlan::new(&self.config).physical(
+            capacity_kind(snapshot)?,
+            &snapshot.adapter,
+            plan.physical_capacity(),
+        ))
     }
     fn global_capacity(&self, snapshot: &DesiredProvider) -> Result<Option<usize>, RuntimeError> {
-        let capacity = match snapshot.kind.as_str() {
-            "speaker" => 1,
-            "vad" => self.config.workers.vad.max_workers,
-            "asr" => self.config.workers.asr.max_workers,
-            "llm" => self.config.limits.llm_concurrency,
-            "tts" => self.config.limits.tts_concurrency,
-            _ => return Err(RuntimeError::Configuration),
-        };
-        Ok(Some(capacity))
+        Ok(Some(
+            CapacityPlan::new(&self.config).global(capacity_kind(snapshot)?),
+        ))
     }
     fn build(
         &self,
@@ -496,6 +490,10 @@ impl FactoryMaterializer {
             .map(Some)
             .map_err(|_| RuntimeError::Configuration)
     }
+}
+
+fn capacity_kind(snapshot: &DesiredProvider) -> Result<CapacityKind, RuntimeError> {
+    CapacityKind::parse(&snapshot.kind).ok_or(RuntimeError::Configuration)
 }
 
 fn execution_file_fingerprint(

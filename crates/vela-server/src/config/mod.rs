@@ -621,22 +621,38 @@ pub struct WorkersConfig {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TtsWorkerConfig {
-    #[serde(default = "default_asr_worker_count")]
+    #[serde(default = "default_tts_worker_count")]
     pub max_workers: usize,
     #[serde(default = "default_worker_queue_capacity")]
     pub command_queue_capacity: usize,
     #[serde(default = "default_cleanup_grace_ms")]
     pub cleanup_grace_ms: u64,
+    /// How many resident native sessions a local TTS provider keeps.
+    #[serde(default)]
+    pub replicas: TtsReplicaPolicy,
 }
 
 impl Default for TtsWorkerConfig {
     fn default() -> Self {
         Self {
-            max_workers: default_asr_worker_count(),
+            max_workers: default_tts_worker_count(),
             command_queue_capacity: default_worker_queue_capacity(),
             cleanup_grace_ms: default_cleanup_grace_ms(),
+            replicas: TtsReplicaPolicy::default(),
         }
     }
+}
+
+/// Resident native session count of a local TTS provider.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum TtsReplicaPolicy {
+    /// One session per `max_workers`.
+    #[default]
+    Logical,
+    /// At most `cores / runtime.onnx.threads.<adapter>` sessions, never more than `max_workers`.
+    /// Work beyond that width is refused like any other exhausted capacity.
+    HostBudget,
 }
 
 #[derive(Clone, Debug, Deserialize)]

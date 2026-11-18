@@ -5,12 +5,14 @@ use crate::{
     config::{AppConfig, VadInstanceConfig},
     providers::{
         LoadedVad, ProviderCatalog, ProviderLoadError, RuntimeCatalog, TtsSelection,
+        capacity::{CapacityKind, CapacityPlan, WorkerPool},
         compiled_provider_adapter_registry,
         config_catalog::ProviderRef,
         llm::metered::{MeteringDeps, meter_llm},
     },
+    services::provider_runtime::PhysicalCapacity,
     workers::{
-        AsrWorkerRuntime, LlmRuntime, TtsWorkerRuntime, VadWorkerRuntime, WorkerRuntimeConfig,
+        AsrWorkerRuntime, LlmRuntime, TtsWorkerRuntime, VadWorkerRuntime,
     },
 };
 
@@ -118,6 +120,7 @@ pub(crate) fn load_local_with_metering(
         .map_err(|error| ProviderLoadError::Configuration(error.to_string()))?;
     let registry = compiled_provider_adapter_registry();
     let defaults = &config.provider_defaults;
+    let capacity = CapacityPlan::new(config);
 
     let mut vad_providers = HashMap::new();
     let mut vad_runtimes = HashMap::new();
@@ -134,17 +137,7 @@ pub(crate) fn load_local_with_metering(
                 runtime: Arc::new(
                     VadWorkerRuntime::retained(
                         Arc::clone(&provider),
-                        WorkerRuntimeConfig {
-                            max_workers: config.workers.vad.max_workers,
-                            voice_reserved_capacity: 1,
-                            command_capacity: config.workers.vad.command_queue_capacity,
-                            final_timeout: Duration::from_millis(
-                                config.workers.vad.reset_timeout_ms,
-                            ),
-                            cleanup_grace: Duration::from_millis(
-                                config.workers.vad.cleanup_grace_ms,
-                            ),
-                        },
+                        capacity.worker(WorkerPool::Vad, None),
                     )
                     .map_err(|_| ProviderLoadError::Initialize("VAD"))?,
                 ),
@@ -177,13 +170,7 @@ pub(crate) fn load_local_with_metering(
             Arc::new(
                 AsrWorkerRuntime::retained(
                     Arc::clone(&provider),
-                    WorkerRuntimeConfig {
-                        max_workers: config.workers.asr.max_workers,
-                        voice_reserved_capacity: 1,
-                        command_capacity: config.workers.asr.command_queue_capacity,
-                        final_timeout: Duration::from_millis(config.workers.asr.final_timeout_ms),
-                        cleanup_grace: Duration::from_millis(config.workers.asr.cleanup_grace_ms),
-                    },
+                    capacity.worker(WorkerPool::Asr, None),
                 )
                 .map_err(|_| ProviderLoadError::Initialize("ASR"))?,
             ),
@@ -224,7 +211,7 @@ pub(crate) fn load_local_with_metering(
             id.clone(),
             Arc::new(LlmRuntime::new(
                 Arc::clone(&provider),
-                config.limits.llm_concurrency,
+                capacity.logical(CapacityKind::Llm),
                 Duration::from_millis(instance.timeout_ms()),
             )),
         );
@@ -245,16 +232,17 @@ pub(crate) fn load_local_with_metering(
             Arc::new(
                 TtsWorkerRuntime::retained_with_binding(
                     Arc::clone(&provider),
-                    WorkerRuntimeConfig {
-                        // Deployment startup must honour the adapter's resident native width so it
-                        // cannot load more ONNX sessions than the manager would.
-                        max_workers: deployment_tts_replicas(instance, &config.runtime)
-                            .unwrap_or(config.workers.tts.max_workers),
-                        voice_reserved_capacity: 1,
-                        command_capacity: config.workers.tts.command_queue_capacity,
-                        final_timeout: Duration::from_millis(config.tts.timeout_ms),
-                        cleanup_grace: Duration::from_millis(config.workers.tts.cleanup_grace_ms),
-                    },
+                    // Deployment startup must honour the adapter's resident native width so it
+                    // cannot load more ONNX sessions than the manager would.
+                    capacity.worker(
+                        WorkerPool::Tts,
+                        Some(capacity.physical(
+                            CapacityKind::Tts,
+                            instance.adapter(),
+                            deployment_tts_replicas(instance, &config.runtime)
+                                .map_or(PhysicalCapacity::FollowsLogicalCapacity, PhysicalCapacity::Replicas),
+                        )),
+                    ),
                     tts_binding(instance),
                 )
                 .map_err(|_| ProviderLoadError::Initialize("TTS"))?,

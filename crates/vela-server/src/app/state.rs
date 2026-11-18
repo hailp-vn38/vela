@@ -16,6 +16,7 @@ use crate::{
         resolve_effective_session_profile_with_override,
     },
     telemetry::TracingTelemetry,
+    providers::capacity::WorkerPool,
     tools::external_mcp::{ExternalMcpManager, ExternalMcpSnapshot, SessionExternalMcp},
     workers::{
         AsrWorkerRuntime, LlmRuntime, TtsWorkerRuntime, VadWorkerRuntime, WorkerRuntimeConfig,
@@ -1265,40 +1266,23 @@ pub(super) fn loaded_from_provider_set(
     let asr = providers.asr_provider();
     let llm = providers.llm_provider();
     let tts = providers.tts_provider();
+    let capacity = crate::providers::capacity::CapacityPlan::new(&config);
     let vad_runtime = Arc::new(VadWorkerRuntime::on_demand(
         Arc::clone(&vad),
-        WorkerRuntimeConfig {
-            max_workers: config.workers.vad.max_workers,
-            voice_reserved_capacity: 1,
-            command_capacity: config.workers.vad.command_queue_capacity,
-            final_timeout: Duration::from_millis(config.workers.vad.reset_timeout_ms),
-            cleanup_grace: Duration::from_millis(config.workers.vad.cleanup_grace_ms),
-        },
+        capacity.worker(WorkerPool::Vad, None),
     )?);
     let asr_runtime = Arc::new(AsrWorkerRuntime::on_demand(
         Arc::clone(&asr),
-        WorkerRuntimeConfig {
-            max_workers: config.workers.asr.max_workers,
-            voice_reserved_capacity: 1,
-            command_capacity: config.workers.asr.command_queue_capacity,
-            final_timeout: Duration::from_millis(config.workers.asr.final_timeout_ms),
-            cleanup_grace: Duration::from_millis(config.workers.asr.cleanup_grace_ms),
-        },
+        capacity.worker(WorkerPool::Asr, None),
     )?);
     let llm_runtime = Arc::new(LlmRuntime::new(
         Arc::clone(&llm),
-        config.limits.llm_concurrency,
+        capacity.logical(crate::providers::capacity::CapacityKind::Llm),
         Duration::from_millis(60_000),
     ));
     let tts_runtime = Arc::new(TtsWorkerRuntime::retained(
         Arc::clone(&tts),
-        WorkerRuntimeConfig {
-            max_workers: config.workers.tts.max_workers,
-            voice_reserved_capacity: 1,
-            command_capacity: config.workers.tts.command_queue_capacity,
-            final_timeout: Duration::from_millis(config.tts.timeout_ms),
-            cleanup_grace: Duration::from_millis(config.workers.tts.cleanup_grace_ms),
-        },
+        capacity.worker(WorkerPool::Tts, None),
     )?);
     let (segmenter, pre_roll) = crate::providers::vad_timing(&config.providers.vad.instances[&id]);
     Ok((

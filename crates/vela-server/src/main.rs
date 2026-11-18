@@ -29,6 +29,7 @@ async fn main() -> anyhow::Result<()> {
         return Ok(());
     }
     let config = AppConfig::load(&path).with_context(|| format!("load {path}"))?;
+    vela_server::providers::capacity::CapacityPlan::new(&config).log_warnings();
     // Fixed before startup loads any provider: ONNX Runtime builds its environment only once.
     vela_server::providers::vad::silero::configure_onnx_threading(
         config.runtime.onnx.shared_pool_threads,

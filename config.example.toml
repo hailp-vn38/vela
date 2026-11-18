@@ -262,6 +262,10 @@ cleanup_grace_ms = 5000
 max_workers = 2
 command_queue_capacity = 32
 cleanup_grace_ms = 5000
+# "logical" keeps one native session per max_workers. "host_budget" keeps at most
+# cores / runtime.onnx.threads.<adapter> sessions for local TTS (at least 1), saving memory;
+# TTS work beyond that width is refused like any exhausted capacity.
+# replicas = "logical"
 
 # CAM++ is one built-in runtime; not a Provider/Template binding.
 # Similarity is advisory for personalized conversation, never authentication.

@@ -37,6 +37,11 @@ pub(crate) fn local_default_threads(adapter: &str) -> Option<i32> {
     local_registration(adapter).map(|local| local.default_threads)
 }
 
+/// Whether `adapter` runs its sessions on the process ONNX Runtime environment.
+pub(crate) fn local_uses_onnx_runtime(adapter: &str) -> bool {
+    local_registration(adapter).is_some_and(|local| local.onnx_runtime_sessions)
+}
+
 pub(crate) fn local_default_thread_map() -> std::collections::BTreeMap<String, i32> {
     let registry = compiled_provider_adapter_registry();
     let mut threads = registry

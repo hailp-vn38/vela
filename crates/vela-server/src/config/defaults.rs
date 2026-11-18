@@ -252,6 +252,9 @@ pub(super) fn default_vad_worker_count() -> usize {
 pub(super) fn default_asr_worker_count() -> usize {
     2
 }
+pub(super) fn default_tts_worker_count() -> usize {
+    2
+}
 pub(crate) fn default_asr_threads() -> i32 {
     2
 }

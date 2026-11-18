@@ -15,6 +15,7 @@ use crate::{
     },
     providers::{
         LoadedVad, ProviderCatalog, RuntimeCatalog, TtsSelection,
+        capacity::{CapacityKind, CapacityPlan, WorkerPool},
         compiled_provider_adapter_registry,
         config_catalog::ProviderRef,
         llm::metered::{MeteringDeps, meter_llm},
@@ -238,22 +239,16 @@ pub fn materialize_provider(
     row: &DesiredProvider,
     secrets: &dyn SecretResolver,
 ) -> Result<RuntimeCatalog, DatabaseRuntimeFailure> {
-    let capacity = match row.kind.as_str() {
-        "vad" => config.workers.vad.max_workers,
-        "asr" => config.workers.asr.max_workers,
-        "llm" => config.limits.llm_concurrency,
-        "tts" => config.workers.tts.max_workers,
-        _ => return Err(DatabaseRuntimeFailure::Configuration),
+    // Speaker runtimes are built only through the runtime manager.
+    let kind = match CapacityKind::parse(&row.kind) {
+        Some(CapacityKind::Speaker) | None => return Err(DatabaseRuntimeFailure::Configuration),
+        Some(kind) => kind,
     };
-    if capacity == 0 {
+    let plan = CapacityPlan::new(config);
+    if plan.logical(kind) == 0 {
         return Err(DatabaseRuntimeFailure::Configuration);
     }
-    materialize_provider_with_admission(
-        config,
-        row,
-        secrets,
-        ProviderRuntimeAdmission::new(capacity, 1),
-    )
+    materialize_provider_with_admission(config, row, secrets, plan.admission(kind))
 }
 
 pub fn materialize_provider_with_admission(
@@ -388,7 +383,7 @@ fn materialize_one_from_source(
                 .map_err(|_| DatabaseRuntimeFailure::Runtime)?;
             let runtime = super::speaker::SpeakerRuntime::new(
                 provider,
-                quota.unwrap_or_else(|| ProviderRuntimeAdmission::new(1, 1)),
+                quota.unwrap_or_else(|| CapacityPlan::new(config).admission(CapacityKind::Speaker)),
             )
             .map_err(|_| DatabaseRuntimeFailure::Runtime)?;
             loaded
@@ -420,7 +415,7 @@ fn materialize_one_from_source(
                             Arc::clone(&provider),
                             vad_worker_config(config, physical),
                             quota.unwrap_or_else(|| {
-                                ProviderRuntimeAdmission::new(config.workers.vad.max_workers, 1)
+                                CapacityPlan::new(config).admission(CapacityKind::Vad)
                             }),
                         )
                         .map_err(|_| DatabaseRuntimeFailure::Runtime)?,
@@ -449,7 +444,7 @@ fn materialize_one_from_source(
                         Arc::clone(&provider),
                         asr_worker_config(config, physical),
                         quota.unwrap_or_else(|| {
-                            ProviderRuntimeAdmission::new(config.workers.asr.max_workers, 1)
+                            CapacityPlan::new(config).admission(CapacityKind::Asr)
                         }),
                     )
                     .map_err(|_| ())?,
@@ -504,7 +499,7 @@ fn materialize_one_from_source(
                 Arc::new(LlmRuntime::new_with_admission(
                     Arc::clone(&provider),
                     quota.unwrap_or_else(|| {
-                        ProviderRuntimeAdmission::new(config.limits.llm_concurrency, 1)
+                        CapacityPlan::new(config).admission(CapacityKind::Llm)
                     }),
                     timeout,
                 )),
@@ -532,7 +527,7 @@ fn materialize_one_from_source(
                         Arc::clone(&provider),
                         tts_worker_config(config, physical),
                         quota.unwrap_or_else(|| {
-                            ProviderRuntimeAdmission::new(config.workers.tts.max_workers, 1)
+                            CapacityPlan::new(config).admission(CapacityKind::Tts)
                         }),
                         tts_binding(&instance),
                     )
@@ -649,33 +644,15 @@ fn reject_secret(
 }
 
 fn vad_worker_config(config: &AppConfig, physical: Option<usize>) -> WorkerRuntimeConfig {
-    WorkerRuntimeConfig {
-        max_workers: physical.unwrap_or(config.workers.vad.max_workers),
-        voice_reserved_capacity: 1,
-        command_capacity: config.workers.vad.command_queue_capacity,
-        final_timeout: Duration::from_millis(config.workers.vad.reset_timeout_ms),
-        cleanup_grace: Duration::from_millis(config.workers.vad.cleanup_grace_ms),
-    }
+    CapacityPlan::new(config).worker(WorkerPool::Vad, physical)
 }
 fn asr_worker_config(config: &AppConfig, physical: Option<usize>) -> WorkerRuntimeConfig {
-    WorkerRuntimeConfig {
-        max_workers: physical.unwrap_or(config.workers.asr.max_workers),
-        voice_reserved_capacity: 1,
-        command_capacity: config.workers.asr.command_queue_capacity,
-        final_timeout: Duration::from_millis(config.workers.asr.final_timeout_ms),
-        cleanup_grace: Duration::from_millis(config.workers.asr.cleanup_grace_ms),
-    }
+    CapacityPlan::new(config).worker(WorkerPool::Asr, physical)
 }
 /// Pool width for one physical TTS runtime. A resolved physical width keeps one ONNX session set per
 /// replica; generic TTS concurrency still bounds work through admission, not through session count.
 fn tts_worker_config(config: &AppConfig, physical: Option<usize>) -> WorkerRuntimeConfig {
-    WorkerRuntimeConfig {
-        max_workers: physical.unwrap_or(config.workers.tts.max_workers),
-        voice_reserved_capacity: 1,
-        command_capacity: config.workers.tts.command_queue_capacity,
-        final_timeout: Duration::from_millis(config.tts.timeout_ms),
-        cleanup_grace: Duration::from_millis(config.workers.tts.cleanup_grace_ms),
-    }
+    CapacityPlan::new(config).worker(WorkerPool::Tts, physical)
 }
 
 #[cfg(test)]
