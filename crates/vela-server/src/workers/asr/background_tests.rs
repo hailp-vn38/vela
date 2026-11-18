@@ -254,6 +254,65 @@ fn asr_background_retained_worker_acknowledges_only_after_its_reset() {
     assert!(runtime.open_background().is_ok());
 }
 
+#[test]
+fn asr_background_slot_does_not_emit_supervised_timeout_events() {
+    let finish = Arc::new(Gate::default());
+    let reset = Arc::new(Gate::default());
+    let runtime = AsrWorkerRuntime::new(
+        Arc::new(Provider {
+            pushes: Arc::new(AtomicUsize::new(0)),
+            finish: finish.clone(),
+            reset,
+        }),
+        WorkerRuntimeConfig {
+            max_workers: 1,
+            voice_reserved_capacity: 1,
+            final_timeout: Duration::from_millis(20),
+            cleanup_grace: Duration::from_millis(20),
+            ..Default::default()
+        },
+    );
+    let operation = runtime.open_background().unwrap();
+    let open_deadline = Instant::now() + Duration::from_secs(1);
+    loop {
+        if let Some(event) = operation.poll() {
+            assert!(matches!(event, AsrWorkerEvent::Opened { .. }));
+            break;
+        }
+        assert!(
+            Instant::now() < open_deadline,
+            "background ASR did not open"
+        );
+        thread::yield_now();
+    }
+    operation.send(AsrCommand::Finish).unwrap();
+    finish.wait();
+    let timeout_elapsed = Instant::now() + Duration::from_millis(50);
+    while Instant::now() < timeout_elapsed {
+        while let Some(event) = operation.poll() {
+            assert!(!matches!(
+                event,
+                AsrWorkerEvent::FinalTimedOut { .. } | AsrWorkerEvent::CleanupTimedOut { .. }
+            ));
+        }
+        thread::yield_now();
+    }
+    finish.release();
+    let deadline = Instant::now() + Duration::from_secs(1);
+    loop {
+        if let Some(event) = operation.poll() {
+            if matches!(event, AsrWorkerEvent::Final { .. }) {
+                break;
+            }
+        }
+        assert!(
+            Instant::now() < deadline,
+            "background ASR did not finish after release"
+        );
+        thread::yield_now();
+    }
+}
+
 #[tokio::test]
 async fn transcribe_background_pcm_chunks_frames_handles_backpressure_and_cleans_up() {
     let (runtime, finish, reset, pushes) = fixture();
