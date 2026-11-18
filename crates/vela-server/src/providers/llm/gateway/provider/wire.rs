@@ -11,7 +11,7 @@ use crate::{
     services::llm_gateway::GatewayLease,
 };
 
-pub(crate) type ErrorDetailSlot = Arc<Mutex<Option<String>>>;
+pub(crate) type CallDetailSink = Arc<Mutex<Option<String>>>;
 
 pub(crate) struct ActivityThrottle {
     last_emitted: Option<Instant>,
@@ -35,16 +35,20 @@ impl ActivityThrottle {
     }
 }
 
-pub(crate) fn new_error_detail_slot() -> ErrorDetailSlot {
+pub(crate) fn new_call_detail_sink() -> CallDetailSink {
     Arc::new(Mutex::new(None))
 }
 
-pub(crate) fn record_wire_detail(slot: &ErrorDetailSlot, detail: impl Into<String>) {
+pub(crate) fn record_call_detail(slot: &CallDetailSink, detail: impl Into<String>) {
     let text = detail.into();
     let trimmed = text.trim();
     if !trimmed.is_empty() {
         *slot.lock().unwrap_or_else(|p| p.into_inner()) = Some(trimmed.to_owned());
     }
+}
+
+pub(crate) fn take_call_detail(slot: &CallDetailSink) -> Option<String> {
+    slot.lock().unwrap_or_else(|p| p.into_inner()).take()
 }
 
 /// Drains a single `\n`-terminated SSE line from a raw byte buffer and decodes it as UTF-8.
@@ -116,15 +120,7 @@ pub(crate) fn extract_sse_error_detail(val: &Value) -> Option<String> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum NoLeaseKind {
-    CoolingDown,
-    NeedsReauth,
-    Unavailable,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum WireError {
-    NoLease(NoLeaseKind),
     RateLimited { retry_after_secs: Option<u64> },
     Unauthorized,
     HttpRejected,

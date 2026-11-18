@@ -1560,6 +1560,97 @@ async fn llm_gateway_vision_account_reauth_maps_to_unauthorized() {
 }
 
 #[tokio::test]
+async fn concurrent_gateway_calls_keep_their_own_error_details() {
+    use tokio::sync::Barrier;
+
+    let hub = create_test_hub().await;
+    let challenge = hub
+        .start_oauth_login(StartOAuthLoginRequest {
+            vendor: GatewayVendor::OpenaiCodex,
+            label: "Parallel detail account".to_owned(),
+            redirect_uri: None,
+        })
+        .await
+        .expect("start Codex login");
+    let account = hub
+        .complete_oauth_login(
+            &challenge.session_id,
+            OAuthCallbackSubmission {
+                callback_url_or_code: "parallel_detail_code".to_owned(),
+                state: None,
+            },
+        )
+        .await
+        .expect("complete Codex login");
+
+    let barrier = Arc::new(Barrier::new(2));
+    let route_barrier = Arc::clone(&barrier);
+    let app = Router::new()
+        .route(
+            "/backend-api/codex/responses",
+            post(
+                move |State(barrier): State<Arc<Barrier>>, body: axum::body::Bytes| async move {
+                    let request: serde_json::Value =
+                        serde_json::from_slice(&body).expect("request JSON");
+                    let detail = request["input"][0]["content"][0]["text"]
+                        .as_str()
+                        .expect("user input")
+                        .to_owned();
+                    barrier.wait().await;
+                    let body = serde_json::json!({
+                        "error": {"code": "request_rejected", "message": format!("detail {detail}")}
+                    });
+                    (StatusCode::BAD_REQUEST, body.to_string())
+                },
+            ),
+        )
+        .with_state(route_barrier);
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+
+    let config = LlmGatewayConfig {
+        gateway_binding: GatewayBinding::Account(account.account_key.clone()),
+        model: "gpt-5.6-terra".to_owned(),
+        base_url: Some(Url::parse(&format!("http://{addr}/backend-api/codex")).expect("url")),
+        timeout_ms: 5_000,
+        timeout_profile: None,
+        first_byte_ms: None,
+        idle_ms: None,
+        max_total_ms: None,
+        max_tokens: Some(256),
+        context_limit_tokens: None,
+        reasoning_effort: None,
+        temperature_percent: None,
+        tags: Some(vec!["chat".to_owned()]),
+        account_concurrency: None,
+        cdp_port: None,
+        headless: None,
+    };
+    let provider = LlmGatewayProvider::with_hub(&config, Arc::clone(&hub)).expect("provider");
+
+    let first_request = LlmRequest::text_turn("A".to_owned());
+    let second_request = LlmRequest::text_turn("B".to_owned());
+    let (first, second) = tokio::join!(
+        provider.open_chat_stream_call(&config, &first_request),
+        provider.open_chat_stream_call(&config, &second_request),
+    );
+    let first_detail = first
+        .expect_err("first call is rejected")
+        .detail
+        .expect("first call detail");
+    let second_detail = second
+        .expect_err("second call is rejected")
+        .detail
+        .expect("second call detail");
+
+    assert!(first_detail.contains("detail A"), "{first_detail}");
+    assert!(second_detail.contains("detail B"), "{second_detail}");
+}
+
+#[tokio::test]
 async fn llm_gateway_gemini_403_does_not_mark_upstream_unauthorized_and_pool_fails_over() {
     use crate::services::llm_gateway::{
         GatewayAccountStatus, GatewayCallOutcome, UpdateGatewayAccountPatch,

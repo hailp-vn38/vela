@@ -16,7 +16,10 @@ use crate::{
 use super::super::{
     muse::workflow::run_chat_turn_once, wire_anthropic, wire_codex, wire_gemini, wire_openai,
 };
-use super::{LlmGatewayProvider, WireError};
+use super::{
+    LlmGatewayProvider, WireError, gateway_call_error_from_llm, log_gateway_call_error,
+    new_call_detail_sink, take_call_detail,
+};
 
 impl LlmGatewayProvider {
     async fn dispatch_vision_wire(
@@ -26,6 +29,7 @@ impl LlmGatewayProvider {
         prompt: &str,
         image_bytes: &[u8],
         mime_type: &str,
+        detail_sink: &super::CallDetailSink,
     ) -> Result<LlmOutput, WireError> {
         match lease.vendor {
             GatewayVendor::Anthropic => {
@@ -61,7 +65,7 @@ impl LlmGatewayProvider {
                     prompt,
                     image_bytes,
                     mime_type,
-                    &self.last_error_detail,
+                    detail_sink,
                 )
                 .await
             }
@@ -81,12 +85,12 @@ impl LlmGatewayProvider {
         }
     }
 
-    pub(super) async fn run_vision(
+    pub(crate) async fn run_vision_call(
         &self,
         prompt: &str,
         image_bytes: &[u8],
         mime_type: &str,
-    ) -> Result<LlmOutput, LlmError> {
+    ) -> Result<LlmOutput, GatewayCallError> {
         if self.hub.vendor_of(&self.config.gateway_binding) == Some(GatewayVendor::Muse) {
             let timeout = Duration::from_millis(self.config.timeout_ms.max(1_000));
             let ref_img = ReferenceImage {
@@ -114,33 +118,55 @@ impl LlmGatewayProvider {
                         .await
                     }
                 })
-                .await?;
+                .await
+                .map_err(gateway_call_error_from_llm)?;
             return Ok(LlmOutput::Text(text));
         }
 
         self.hub
             .run(&self.config.gateway_binding, |lease| {
                 let endpoint = Self::resolve_endpoint_for(&self.config, &lease).to_owned();
+                let detail_sink = new_call_detail_sink();
                 async move {
-                    self.dispatch_vision_wire(&endpoint, &lease, prompt, image_bytes, mime_type)
-                        .await
-                        .map_err(|error| AttemptFailure {
-                            kind: match error {
-                                WireError::RateLimited { retry_after_secs } => {
-                                    FailureKind::RateLimited { retry_after_secs }
-                                }
-                                WireError::Unauthorized => FailureKind::Unauthorized,
-                                WireError::HttpUnavailable => FailureKind::Transient,
-                                WireError::HttpRejected => FailureKind::Rejected,
-                                WireError::NoLease(_) | WireError::Other => FailureKind::Fatal,
-                            },
-                            committed: false,
-                            detail: None,
-                        })
+                    self.dispatch_vision_wire(
+                        &endpoint,
+                        &lease,
+                        prompt,
+                        image_bytes,
+                        mime_type,
+                        &detail_sink,
+                    )
+                    .await
+                    .map_err(|error| AttemptFailure {
+                        kind: match error {
+                            WireError::RateLimited { retry_after_secs } => {
+                                FailureKind::RateLimited { retry_after_secs }
+                            }
+                            WireError::Unauthorized => FailureKind::Unauthorized,
+                            WireError::HttpUnavailable => FailureKind::Transient,
+                            WireError::HttpRejected => FailureKind::Rejected,
+                            WireError::Other => FailureKind::Fatal,
+                        },
+                        committed: false,
+                        detail: take_call_detail(&detail_sink),
+                    })
                 }
             })
             .await
             .map(|outcome| outcome.value)
-            .map_err(GatewayCallError::into_llm_error)
+    }
+
+    pub(super) async fn run_vision(
+        &self,
+        prompt: &str,
+        image_bytes: &[u8],
+        mime_type: &str,
+    ) -> Result<LlmOutput, LlmError> {
+        self.run_vision_call(prompt, image_bytes, mime_type)
+            .await
+            .map_err(|error| {
+                log_gateway_call_error(&error);
+                GatewayCallError::into_llm_error(error)
+            })
     }
 }

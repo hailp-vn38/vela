@@ -222,7 +222,10 @@ impl LlmGatewayHub {
     }
 
     /// Hot-path synchronous lease acquisition from the in-memory records. It performs no SQL or decryption.
-    pub fn acquire_lease(&self, binding: &GatewayBinding) -> Result<GatewayLease, GatewayError> {
+    pub(crate) fn acquire_lease(
+        &self,
+        binding: &GatewayBinding,
+    ) -> Result<GatewayLease, GatewayError> {
         self.acquire_lease_excluding(binding, &HashSet::new())
     }
 
@@ -293,7 +296,7 @@ impl LlmGatewayHub {
     }
 
     /// Reports runtime health separately from the database-backed account records.
-    pub fn report_outcome(&self, account_key: &str, outcome: GatewayCallOutcome) {
+    pub(crate) fn report_outcome(&self, account_key: &str, outcome: GatewayCallOutcome) {
         let now = Instant::now();
         let records = self.snapshot.read().unwrap_or_else(|p| p.into_inner());
         let Some(account) = records.accounts.get(account_key) else {

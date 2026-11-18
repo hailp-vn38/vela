@@ -17,7 +17,7 @@ use crate::{
 use super::{
     config::LlmGatewayConfig,
     provider::{
-        ErrorDetailSlot, WireError, apply_lease_headers, drain_next_sse_line, record_wire_detail,
+        CallDetailSink, WireError, apply_lease_headers, drain_next_sse_line, record_call_detail,
         summarize_error_body,
     },
 };
@@ -362,7 +362,7 @@ async fn send_gemini_request(
     sse: bool,
     lease: &GatewayLease,
     body: &Value,
-    err_slot: &ErrorDetailSlot,
+    err_slot: &CallDetailSink,
 ) -> Result<reqwest::Response, WireError> {
     let bases = candidate_endpoint_bases(endpoint_base);
     let model = body.get("model").and_then(Value::as_str).unwrap_or("");
@@ -383,7 +383,7 @@ async fn send_gemini_request(
         let resp = match req_builder.json(body).send().await {
             Ok(r) => r,
             Err(e) => {
-                record_wire_detail(
+                record_call_detail(
                     err_slot,
                     format!(
                         "Gemini HTTP request failed on account '{}' (model '{}', timeout={}, connect={})",
@@ -421,7 +421,7 @@ async fn send_gemini_request(
         } else {
             "; account has no Code Assist project, so it may be unverified or ineligible for Antigravity"
         };
-        record_wire_detail(
+        record_call_detail(
             err_slot,
             format!(
                 "Gemini HTTP {code} on account '{}' (model '{}'): {summary}{project_hint}",
@@ -523,7 +523,7 @@ pub(crate) async fn open_sse_stream(
     lease: &GatewayLease,
     config: &LlmGatewayConfig,
     request: &LlmRequest,
-    err_slot: &ErrorDetailSlot,
+    err_slot: &CallDetailSink,
 ) -> Result<LlmEventStream, WireError> {
     let body = build_gemini_envelope(lease, config, request, None);
     let mut resp = send_gemini_request(
@@ -628,7 +628,7 @@ pub(crate) async fn execute_vision(
     prompt: &str,
     image_bytes: &[u8],
     mime_type: &str,
-    err_slot: &ErrorDetailSlot,
+    err_slot: &CallDetailSink,
 ) -> Result<LlmOutput, WireError> {
     let vision_contents = vec![json!({
         "role": "user",

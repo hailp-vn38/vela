@@ -31,9 +31,9 @@ use super::{
 };
 
 pub(crate) use wire::{
-    ActivityThrottle, ErrorDetailSlot, NoLeaseKind, WireError, apply_lease_headers,
-    check_wire_status, drain_next_sse_line, extract_sse_error_detail, new_error_detail_slot,
-    parse_tool_arguments, record_wire_detail, summarize_error_body,
+    ActivityThrottle, CallDetailSink, WireError, apply_lease_headers, check_wire_status,
+    drain_next_sse_line, extract_sse_error_detail, new_call_detail_sink, parse_tool_arguments,
+    record_call_detail, summarize_error_body, take_call_detail,
 };
 
 fn default_tags_for_config(config: &LlmGatewayConfig) -> Vec<LlmCapabilityTag> {
@@ -64,7 +64,50 @@ pub struct LlmGatewayProvider {
     pub(super) http: reqwest::Client,
     pub(super) tags: Vec<LlmCapabilityTag>,
     pub(super) muse_transport: Option<Arc<dyn MuseVmTransport>>,
-    pub(crate) last_error_detail: ErrorDetailSlot,
+}
+
+pub(crate) struct GatewayCallStream {
+    pub(crate) events: crate::providers::llm::LlmEventStream,
+    pub(crate) account_key: Option<String>,
+    pub(crate) detail_sink: CallDetailSink,
+}
+
+pub(crate) fn log_gateway_call_error(error: &crate::services::llm_gateway::GatewayCallError) {
+    if error.detail.is_some() {
+        tracing::warn!(
+            event = "llm_gateway_call_failed",
+            account_key = error.account_key.as_deref().unwrap_or("unknown"),
+            detail = error.detail.as_deref().unwrap_or_default(),
+            "LLM Gateway call failed"
+        );
+    }
+}
+
+pub(crate) fn gateway_call_error_from_llm(
+    error: LlmError,
+) -> crate::services::llm_gateway::GatewayCallError {
+    use crate::services::llm_gateway::{FailureKind, GatewayCallError, GatewayCallErrorKind};
+
+    let kind = match error {
+        LlmError::RateLimited { retry_after_secs } => FailureKind::RateLimited { retry_after_secs },
+        LlmError::Unauthorized => FailureKind::Unauthorized,
+        LlmError::Transient => FailureKind::Transient,
+        LlmError::Rejected | LlmError::UnsupportedCapability(_) => FailureKind::Rejected,
+        LlmError::ToolOutcomeUnknown | LlmError::Failed | LlmError::Timeout => FailureKind::Fatal,
+    };
+    GatewayCallError {
+        kind: GatewayCallErrorKind::Attempt(kind),
+        account_key: None,
+        detail: None,
+    }
+}
+
+impl std::fmt::Debug for GatewayCallStream {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GatewayCallStream")
+            .field("account_key", &self.account_key)
+            .finish_non_exhaustive()
+    }
 }
 
 impl std::fmt::Debug for LlmGatewayProvider {
@@ -117,22 +160,7 @@ impl LlmGatewayProvider {
             http,
             tags: default_tags_for_config(config),
             muse_transport,
-            last_error_detail: new_error_detail_slot(),
         })
-    }
-
-    pub(crate) fn clear_last_error_detail(&self) {
-        *self
-            .last_error_detail
-            .lock()
-            .unwrap_or_else(|p| p.into_inner()) = None;
-    }
-
-    pub(crate) fn take_last_error_detail(&self) -> Option<String> {
-        self.last_error_detail
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .take()
     }
 
     /// Constructs a `LlmGatewayProvider` from an `OpenAiConfig` that specifies `gateway_binding`,

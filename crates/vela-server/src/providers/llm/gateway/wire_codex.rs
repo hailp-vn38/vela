@@ -16,8 +16,8 @@ use crate::{
 use super::{
     config::LlmGatewayConfig,
     provider::{
-        ErrorDetailSlot, WireError, apply_lease_headers, drain_next_sse_line,
-        extract_sse_error_detail, new_error_detail_slot, parse_tool_arguments, record_wire_detail,
+        CallDetailSink, WireError, apply_lease_headers, drain_next_sse_line,
+        extract_sse_error_detail, new_call_detail_sink, parse_tool_arguments, record_call_detail,
         summarize_error_body,
     },
 };
@@ -227,7 +227,7 @@ async fn check_codex_response_status(
     resp: reqwest::Response,
     account_key: &str,
     model: &str,
-    err_slot: &ErrorDetailSlot,
+    err_slot: &CallDetailSink,
 ) -> Result<reqwest::Response, WireError> {
     let status = resp.status();
     if status.is_success() {
@@ -240,7 +240,7 @@ async fn check_codex_response_status(
         .and_then(|s| s.trim().parse::<u64>().ok());
     let body_text = resp.text().await.unwrap_or_default();
     let summary = summarize_error_body(&body_text);
-    record_wire_detail(
+    record_call_detail(
         err_slot,
         format!(
             "Codex HTTP {} on account '{}' (model '{}'): {}",
@@ -272,7 +272,7 @@ async fn send_codex_responses_request(
     url: &str,
     lease: &GatewayLease,
     mut body: Value,
-    err_slot: &ErrorDetailSlot,
+    err_slot: &CallDetailSink,
 ) -> Result<reqwest::Response, WireError> {
     let has_originator = lease
         .extra_headers
@@ -294,7 +294,7 @@ async fn send_codex_responses_request(
         .unwrap_or("")
         .to_owned();
     let resp = build_req(&body).send().await.map_err(|e| {
-        record_wire_detail(
+        record_call_detail(
             err_slot,
             format!(
                 "Codex HTTP request failed on account '{}' (model '{}', timeout={}, connect={})",
@@ -314,7 +314,7 @@ async fn send_codex_responses_request(
         {
             body["model"] = json!(DEFAULT_CODEX_FALLBACK_MODEL);
             let retry_resp = build_req(&body).send().await.map_err(|e| {
-                record_wire_detail(
+                record_call_detail(
                     err_slot,
                     format!(
                         "Codex fallback HTTP request failed on account '{}' (model '{}', timeout={}, connect={})",
@@ -334,7 +334,7 @@ async fn send_codex_responses_request(
             )
             .await;
         }
-        record_wire_detail(
+        record_call_detail(
             err_slot,
             format!(
                 "Codex HTTP {} on account '{}' (model '{}'): {}",
@@ -353,12 +353,12 @@ fn flush_pending_tools(
     pending_tools: BTreeMap<u64, (String, String, String)>,
     tx: &mpsc::UnboundedSender<Result<LlmEvent, LlmError>>,
     account_key: &str,
-    err_slot: &ErrorDetailSlot,
+    err_slot: &CallDetailSink,
 ) -> bool {
     for (_idx, (id, name, args)) in pending_tools {
         if !name.is_empty() {
             let Ok(arguments) = parse_tool_arguments(&args) else {
-                record_wire_detail(
+                record_call_detail(
                     err_slot,
                     format!(
                         "Codex tool '{name}' returned malformed JSON arguments on account '{account_key}'"
@@ -405,7 +405,7 @@ pub(crate) async fn open_sse_stream_with_detail(
     lease: &GatewayLease,
     config: &LlmGatewayConfig,
     request: &LlmRequest,
-    err_slot: ErrorDetailSlot,
+    err_slot: CallDetailSink,
 ) -> Result<LlmEventStream, WireError> {
     open_sse_stream_internal(http, endpoint_base, lease, config, request, None, err_slot).await
 }
@@ -417,7 +417,7 @@ async fn open_sse_stream_internal(
     config: &LlmGatewayConfig,
     request: &LlmRequest,
     override_input: Option<Vec<Value>>,
-    err_slot: ErrorDetailSlot,
+    err_slot: CallDetailSink,
 ) -> Result<LlmEventStream, WireError> {
     let url = responses_url(endpoint_base);
     let (model, model_effort) = normalize_codex_model(&config.model);
@@ -446,7 +446,7 @@ async fn open_sse_stream_internal(
                 Ok(Some(c)) => Some(c),
                 Ok(None) => None,
                 Err(e) => {
-                    record_wire_detail(
+                    record_call_detail(
                         &err_slot,
                         format!(
                             "Codex SSE stream read failed on account '{}' (model '{}', timeout={}, events_seen={:?})",
@@ -481,7 +481,7 @@ async fn open_sse_stream_internal(
                 let payload = data.trim();
                 if payload == "[DONE]" {
                     if !emitted_text && pending_tools.is_empty() {
-                        record_wire_detail(
+                        record_call_detail(
                             &err_slot,
                             format!(
                                 "Codex SSE finished at [DONE] with empty output on account '{}' (model '{}', events_seen={:?})",
@@ -630,7 +630,7 @@ async fn open_sse_stream_internal(
                             {
                                 let detail = extract_sse_error_detail(&val)
                                     .unwrap_or_else(|| format!("response status='{resp_status}'"));
-                                record_wire_detail(
+                                record_call_detail(
                                     &err_slot,
                                     format!(
                                         "Codex {event_type} reported failure on account '{}' (model '{}'): {}",
@@ -684,7 +684,7 @@ async fn open_sse_stream_internal(
                             }
                             if !emitted_text && pending_tools.is_empty() {
                                 let inc = extract_sse_error_detail(&val);
-                                record_wire_detail(
+                                record_call_detail(
                                     &err_slot,
                                     format!(
                                         "Codex {event_type} produced no text or tool_calls on account '{}' (model '{}', status='{}', output_items={:?}, detail={:?})",
@@ -708,7 +708,7 @@ async fn open_sse_stream_internal(
                         "response.incomplete" => {
                             let detail = extract_sse_error_detail(&val)
                                 .unwrap_or_else(|| "response.incomplete".to_owned());
-                            record_wire_detail(
+                            record_call_detail(
                                 &err_slot,
                                 format!(
                                     "Codex response.incomplete on account '{}' (model '{}'): {}",
@@ -732,7 +732,7 @@ async fn open_sse_stream_internal(
                         "error" | "response.failed" => {
                             let detail = extract_sse_error_detail(&val)
                                 .unwrap_or_else(|| summarize_error_body(payload));
-                            record_wire_detail(
+                            record_call_detail(
                                 &err_slot,
                                 format!(
                                     "Codex SSE {event_type} on account '{}' (model '{}'): {}",
@@ -750,7 +750,7 @@ async fn open_sse_stream_internal(
                 if val.get("error").is_some_and(|e| !e.is_null()) {
                     let detail = extract_sse_error_detail(&val)
                         .unwrap_or_else(|| summarize_error_body(payload));
-                    record_wire_detail(
+                    record_call_detail(
                         &err_slot,
                         format!(
                             "Codex SSE error payload on account '{}' (model '{}'): {}",
@@ -781,7 +781,7 @@ async fn open_sse_stream_internal(
         }
 
         if !emitted_text && pending_tools.is_empty() {
-            record_wire_detail(
+            record_call_detail(
                 &err_slot,
                 format!(
                     "Codex SSE stream closed without response.completed or output on account '{}' (model '{}', events_seen={:?})",
@@ -826,7 +826,7 @@ pub(crate) async fn execute_vision(
         config,
         &dummy_req,
         Some(vision_input),
-        new_error_detail_slot(),
+        new_call_detail_sink(),
     )
     .await?;
     let out = collect_chat_stream(stream)

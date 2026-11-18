@@ -4,14 +4,17 @@ use crate::{
     providers::llm::{LlmError, LlmEventStream, LlmRequest},
     services::llm_gateway::{
         AttemptFailure, FailureKind, GatewayCallError, GatewayCallErrorKind, GatewayLease,
-        GatewayVendor, NoLease,
+        GatewayVendor,
     },
 };
 
 use super::super::{
     config::LlmGatewayConfig, wire_anthropic, wire_codex, wire_gemini, wire_openai,
 };
-use super::{LlmGatewayProvider, WireError, record_wire_detail};
+use super::{
+    CallDetailSink, GatewayCallStream, LlmGatewayProvider, WireError, log_gateway_call_error,
+    new_call_detail_sink, take_call_detail,
+};
 
 impl LlmGatewayProvider {
     async fn dispatch_chat_wire(
@@ -20,6 +23,7 @@ impl LlmGatewayProvider {
         lease: &GatewayLease,
         effective_cfg: &LlmGatewayConfig,
         request: &LlmRequest,
+        detail_sink: &CallDetailSink,
     ) -> Result<LlmEventStream, WireError> {
         match lease.vendor {
             GatewayVendor::Anthropic => {
@@ -33,7 +37,7 @@ impl LlmGatewayProvider {
                     lease,
                     effective_cfg,
                     request,
-                    Arc::clone(&self.last_error_detail),
+                    Arc::clone(detail_sink),
                 )
                 .await
             }
@@ -44,7 +48,7 @@ impl LlmGatewayProvider {
                     lease,
                     effective_cfg,
                     request,
-                    &self.last_error_detail,
+                    detail_sink,
                 )
                 .await
             }
@@ -56,73 +60,59 @@ impl LlmGatewayProvider {
         }
     }
 
-    pub(crate) async fn open_chat_stream_with_config(
+    pub(crate) async fn open_chat_stream_call(
         &self,
         effective_cfg: &LlmGatewayConfig,
         request: &LlmRequest,
-    ) -> Result<LlmEventStream, WireError> {
-        self.open_chat_stream_call(effective_cfg, request)
-            .await
-            .map_err(|error| match error.kind {
-                GatewayCallErrorKind::NoLease(NoLease::CoolingDown) => {
-                    WireError::NoLease(super::NoLeaseKind::CoolingDown)
-                }
-                GatewayCallErrorKind::NoLease(NoLease::NeedsReauth)
-                | GatewayCallErrorKind::Attempt(FailureKind::Unauthorized) => {
-                    WireError::NoLease(super::NoLeaseKind::NeedsReauth)
-                }
-                GatewayCallErrorKind::NoLease(NoLease::Unavailable)
-                | GatewayCallErrorKind::Attempt(FailureKind::Rejected) => {
-                    WireError::NoLease(super::NoLeaseKind::Unavailable)
-                }
-                GatewayCallErrorKind::Attempt(FailureKind::RateLimited { retry_after_secs }) => {
-                    WireError::RateLimited { retry_after_secs }
-                }
-                GatewayCallErrorKind::Attempt(FailureKind::Transient) => WireError::HttpUnavailable,
-                GatewayCallErrorKind::Attempt(FailureKind::Fatal) => WireError::Other,
-            })
-    }
-
-    async fn open_chat_stream_call(
-        &self,
-        effective_cfg: &LlmGatewayConfig,
-        request: &LlmRequest,
-    ) -> Result<LlmEventStream, GatewayCallError> {
-        self.clear_last_error_detail();
+    ) -> Result<GatewayCallStream, GatewayCallError> {
         if self.hub.vendor_of(&effective_cfg.gateway_binding) == Some(GatewayVendor::Muse) {
-            return Ok(self.spawn_muse_chat_stream(effective_cfg, request));
+            let detail_sink = new_call_detail_sink();
+            let events = self.spawn_muse_chat_stream(effective_cfg, request);
+            return Ok(GatewayCallStream {
+                events,
+                account_key: None,
+                detail_sink,
+            });
         }
 
         self.hub
             .run(&effective_cfg.gateway_binding, |lease| {
                 let endpoint = Self::resolve_endpoint_for(effective_cfg, &lease).to_owned();
+                let detail_sink = new_call_detail_sink();
                 async move {
-                    self.dispatch_chat_wire(&endpoint, &lease, effective_cfg, request)
+                    self.dispatch_chat_wire(&endpoint, &lease, effective_cfg, request, &detail_sink)
                         .await
-                        .map_err(|error| AttemptFailure {
-                            kind: match error {
-                                WireError::RateLimited { retry_after_secs } => {
-                                    FailureKind::RateLimited { retry_after_secs }
-                                }
-                                WireError::Unauthorized => FailureKind::Unauthorized,
-                                WireError::HttpUnavailable => FailureKind::Transient,
-                                WireError::HttpRejected => FailureKind::Rejected,
-                                WireError::NoLease(_) | WireError::Other => FailureKind::Fatal,
-                            },
-                            committed: false,
-                            detail: None,
+                        .map(|stream| (stream, detail_sink.clone()))
+                        .map_err(|error| {
+                            let detail = take_call_detail(&detail_sink);
+                            AttemptFailure {
+                                kind: match error {
+                                    WireError::RateLimited { retry_after_secs } => {
+                                        FailureKind::RateLimited { retry_after_secs }
+                                    }
+                                    WireError::Unauthorized => FailureKind::Unauthorized,
+                                    WireError::HttpUnavailable => FailureKind::Transient,
+                                    WireError::HttpRejected => FailureKind::Rejected,
+                                    WireError::Other => FailureKind::Fatal,
+                                },
+                                committed: false,
+                                detail,
+                            }
                         })
                 }
             })
             .await
-            .map(|outcome| outcome.value)
+            .map(|outcome| GatewayCallStream {
+                events: outcome.value.0,
+                account_key: Some(outcome.account_key),
+                detail_sink: outcome.value.1,
+            })
             .map_err(|mut error| {
                 if let GatewayCallErrorKind::NoLease(kind) = error.kind {
                     let detail = format!(
                         "no active OAuth account lease available for gateway binding '{}' ({kind:?})",
                         effective_cfg.gateway_binding.as_config_string()
                     );
-                    record_wire_detail(&self.last_error_detail, detail.clone());
                     error.detail = Some(detail);
                 }
                 error
@@ -140,6 +130,10 @@ impl LlmGatewayProvider {
         }
         self.open_chat_stream_call(&effective_cfg, &request)
             .await
-            .map_err(GatewayCallError::into_llm_error)
+            .map(|stream| stream.events)
+            .map_err(|error| {
+                log_gateway_call_error(&error);
+                GatewayCallError::into_llm_error(error)
+            })
     }
 }

@@ -29,7 +29,7 @@ use super::super::{
         },
     },
 };
-use super::{LlmGatewayProvider, record_wire_detail};
+use super::LlmGatewayProvider;
 
 fn operation_deadline(
     op: &orchestrator_agent_rs::ToolOperation,
@@ -68,16 +68,21 @@ fn classify_muse_failure(failure: WorkflowFailure, committed: bool) -> AttemptFa
 
 fn call_error_into_llm_error(
     error: GatewayCallError,
-    slot: &super::ErrorDetailSlot,
     workflow_failure: Option<WorkflowFailure>,
 ) -> LlmError {
     if let (Some(account_key), Some(detail)) = (&error.account_key, &error.detail) {
-        record_wire_detail(
-            slot,
-            format!("Muse workflow failure on account '{account_key}': {detail}"),
+        tracing::warn!(
+            event = "muse_gateway_call_failed",
+            account_key,
+            detail,
+            "Muse workflow failed"
         );
     } else if let GatewayCallErrorKind::NoLease(kind) = error.kind {
-        record_wire_detail(slot, format!("Muse gateway lease unavailable: {kind:?}"));
+        tracing::warn!(
+            event = "muse_gateway_call_no_lease",
+            kind = ?kind,
+            "Muse gateway lease unavailable"
+        );
     }
     workflow_failure.map_or_else(|| error.into_llm_error(), WorkflowFailure::into_llm_error)
 }
@@ -108,7 +113,6 @@ impl LlmGatewayProvider {
         let http = self.http.clone();
         let binding = effective_cfg.gateway_binding.clone();
         let muse_transport = self.muse_transport.clone();
-        let err_slot = Arc::clone(&self.last_error_detail);
         let last_failure = Arc::new(StdMutex::new(None));
         let (tx, mut rx) = mpsc::unbounded_channel::<Result<LlmEvent, LlmError>>();
 
@@ -171,7 +175,7 @@ impl LlmGatewayProvider {
                             .lock()
                             .unwrap_or_else(|p| p.into_inner())
                             .take();
-                        let _ = tx.send(Err(call_error_into_llm_error(error, &err_slot, failure)));
+                        let _ = tx.send(Err(call_error_into_llm_error(error, failure)));
                     }
                 }
             });
@@ -223,7 +227,7 @@ impl LlmGatewayProvider {
                     .lock()
                     .unwrap_or_else(|p| p.into_inner())
                     .take();
-                call_error_into_llm_error(error, &self.last_error_detail, failure)
+                call_error_into_llm_error(error, failure)
             })
     }
 
@@ -445,12 +449,11 @@ impl DurableMediaProvider for LlmGatewayProvider {
                         .report_outcome(&lease.account_key, GatewayCallOutcome::Unauthorized),
                     FailureKind::Transient | FailureKind::Rejected | FailureKind::Fatal => {}
                 }
-                record_wire_detail(
-                    &self.last_error_detail,
-                    format!(
-                        "Muse workflow resume failure on account '{}': {:?}",
-                        lease.account_key, attempt.detail
-                    ),
+                tracing::warn!(
+                    event = "muse_gateway_call_failed",
+                    account_key = %lease.account_key,
+                    detail = ?attempt.detail,
+                    "Muse workflow resume failed"
                 );
                 Err(failure.into_llm_error())
             }
@@ -482,7 +485,7 @@ mod tests {
             detail: attempt.detail,
         };
         assert!(matches!(
-            call_error_into_llm_error(error, &super::super::new_error_detail_slot(), Some(failure),),
+            call_error_into_llm_error(error, Some(failure)),
             LlmError::Transient
         ));
     }
