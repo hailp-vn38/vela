@@ -64,6 +64,31 @@ fn every_kind_resolves_logical_and_global_capacity_from_one_place() {
 }
 
 #[test]
+fn voice_admission_wait_defaults_to_one_second() {
+    let plan = CapacityPlan::new(&config(
+        "[limits]\nllm_concurrency = 2\ntts_concurrency = 2\n",
+    ));
+
+    assert_eq!(plan.voice_admission_wait(), Some(Duration::from_millis(1_000)));
+}
+
+#[test]
+fn zero_voice_admission_wait_disables_waiting() {
+    let plan = CapacityPlan::new(&config("[limits]\nvoice_admission_wait_ms = 0\n"));
+
+    assert_eq!(plan.voice_admission_wait(), None);
+}
+
+#[test]
+fn voice_admission_wait_has_a_ten_second_upper_bound() {
+    let plan = CapacityPlan::new(&config(
+        "[limits]\nvoice_admission_wait_ms = 10_001\n",
+    ));
+
+    assert_eq!(plan.validate(), Err(CapacityError::VoiceAdmissionWait));
+}
+
+#[test]
 fn physical_width_follows_logical_capacity_unless_the_adapter_fixes_replicas() {
     let plan = CapacityPlan::for_host(
         &config("[workers.tts]\nmax_workers = 3\n"),

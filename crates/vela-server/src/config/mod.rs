@@ -1384,6 +1384,8 @@ pub struct LimitsConfig {
     pub llm_concurrency: usize,
     #[serde(default = "default_tts_concurrency")]
     pub tts_concurrency: usize,
+    #[serde(default = "default_voice_admission_wait_ms")]
+    pub voice_admission_wait_ms: u64,
 }
 
 impl Default for LimitsConfig {
@@ -1396,6 +1398,7 @@ impl Default for LimitsConfig {
             max_active_turns: default_max_active_turns(),
             llm_concurrency: default_llm_concurrency(),
             tts_concurrency: default_tts_concurrency(),
+            voice_admission_wait_ms: default_voice_admission_wait_ms(),
         }
     }
 }

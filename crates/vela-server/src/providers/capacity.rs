@@ -95,6 +95,7 @@ impl fmt::Display for CapacityWarning {
 
 /// Largest shared ONNX Runtime pool, matching the per-adapter thread bound.
 const MAX_SHARED_POOL_THREADS: usize = 128;
+const MAX_VOICE_ADMISSION_WAIT_MS: u64 = 10_000;
 
 /// A configuration in which some pool cannot run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -103,6 +104,8 @@ pub enum CapacityError {
     Workers,
     #[error("runtime.onnx.shared_pool_threads must be in 1..=128")]
     SharedPoolThreads,
+    #[error("limits.voice_admission_wait_ms must be at most 10000")]
+    VoiceAdmissionWait,
 }
 
 /// Capacity sizing resolved from one configuration on one host.
@@ -113,6 +116,7 @@ pub struct CapacityPlan {
     tts: WorkerRuntimeConfig,
     llm_concurrency: usize,
     tts_concurrency: usize,
+    voice_admission_wait_ms: u64,
     tts_replicas: TtsReplicaPolicy,
     onnx: OnnxRuntimeConfig,
     host: HostBudget,
@@ -178,6 +182,7 @@ impl CapacityPlan {
             tts,
             llm_concurrency: config.limits.llm_concurrency,
             tts_concurrency: config.limits.tts_concurrency,
+            voice_admission_wait_ms: config.limits.voice_admission_wait_ms,
             tts_replicas: workers.tts.replicas,
             onnx: config.runtime.onnx.clone(),
             host,
@@ -208,7 +213,16 @@ impl CapacityPlan {
         {
             return Err(CapacityError::SharedPoolThreads);
         }
+        if self.voice_admission_wait_ms > MAX_VOICE_ADMISSION_WAIT_MS {
+            return Err(CapacityError::VoiceAdmissionWait);
+        }
         Ok(())
+    }
+
+    /// Maximum time Voice operations may wait for provider capacity; `None` preserves fail-fast.
+    pub fn voice_admission_wait(&self) -> Option<Duration> {
+        (self.voice_admission_wait_ms > 0)
+            .then(|| Duration::from_millis(self.voice_admission_wait_ms))
     }
 
     /// Concurrent work one provider of `kind` admits.
