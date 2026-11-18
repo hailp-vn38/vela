@@ -16,8 +16,8 @@ use crate::{
 use super::{
     config::LlmGatewayConfig,
     provider::{
-        WireError, apply_lease_headers, check_wire_status, drain_next_sse_line,
-        parse_tool_arguments,
+        CallDetailSink, FailureKind, apply_lease_headers, check_wire_status, drain_next_sse_line,
+        parse_tool_arguments, record_call_detail,
     },
 };
 
@@ -69,7 +69,8 @@ pub(crate) async fn open_sse_stream(
     lease: &GatewayLease,
     config: &LlmGatewayConfig,
     request: &LlmRequest,
-) -> Result<LlmEventStream, WireError> {
+    detail_sink: &CallDetailSink,
+) -> Result<LlmEventStream, FailureKind> {
     let url = format!("{}/messages", endpoint_base.trim_end_matches('/'));
     let mut system_prompts: Vec<&str> = Vec::new();
     let mut messages: Vec<Value> = Vec::new();
@@ -187,12 +188,11 @@ pub(crate) async fn open_sse_stream(
 
     let req_builder =
         apply_lease_headers(http.post(&url).header("Accept", "text/event-stream"), lease);
-    let resp = req_builder
-        .json(&body)
-        .send()
-        .await
-        .map_err(|_| WireError::Other)?;
-    let mut resp = check_wire_status(resp)?;
+    let resp = req_builder.json(&body).send().await.map_err(|_| {
+        record_call_detail(detail_sink, "HTTP request failed");
+        FailureKind::Fatal
+    })?;
+    let mut resp = check_wire_status(resp, detail_sink, "Anthropic", lease, &config.model).await?;
 
     let (tx, mut rx) = mpsc::unbounded_channel::<Result<LlmEvent, LlmError>>();
     tokio::spawn(async move {
@@ -344,14 +344,16 @@ pub(crate) async fn open_sse_stream(
 }
 
 pub(crate) async fn execute_vision(
-    http: &reqwest::Client,
-    endpoint_base: &str,
-    lease: &GatewayLease,
-    config: &LlmGatewayConfig,
+    ctx: &super::wire::WireCtx<'_>,
     prompt: &str,
     image_bytes: &[u8],
     mime_type: &str,
-) -> Result<LlmOutput, WireError> {
+) -> Result<LlmOutput, FailureKind> {
+    let http = ctx.http;
+    let endpoint_base = ctx.endpoint;
+    let lease = ctx.lease;
+    let config = ctx.cfg;
+    let detail_sink = ctx.detail_sink;
     let url = format!("{}/messages", endpoint_base.trim_end_matches('/'));
     let body = json!({
         "model": config.model,
@@ -379,13 +381,12 @@ pub(crate) async fn execute_vision(
     });
 
     let req_builder = apply_lease_headers(http.post(&url), lease);
-    let resp = req_builder
-        .json(&body)
-        .send()
-        .await
-        .map_err(|_| WireError::Other)?;
-    let resp = check_wire_status(resp)?;
-    let val: Value = resp.json().await.map_err(|_| WireError::Other)?;
+    let resp = req_builder.json(&body).send().await.map_err(|_| {
+        record_call_detail(detail_sink, "HTTP request failed");
+        FailureKind::Fatal
+    })?;
+    let resp = check_wire_status(resp, detail_sink, "Anthropic", lease, &config.model).await?;
+    let val: Value = resp.json().await.map_err(|_| FailureKind::Fatal)?;
     let text = val
         .get("content")
         .and_then(Value::as_array)
@@ -400,7 +401,7 @@ pub(crate) async fn execute_vision(
         .trim()
         .to_owned();
     if text.is_empty() {
-        return Err(WireError::Other);
+        return Err(FailureKind::Fatal);
     }
     Ok(LlmOutput::Text(text))
 }

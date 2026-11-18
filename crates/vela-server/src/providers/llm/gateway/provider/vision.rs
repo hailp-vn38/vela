@@ -8,83 +8,18 @@ use std::{
 
 use crate::{
     providers::llm::{LlmError, LlmOutput, LlmRequest, ReferenceImage},
-    services::llm_gateway::{
-        AttemptFailure, FailureKind, GatewayCallError, GatewayLease, GatewayVendor,
-    },
+    services::llm_gateway::{AttemptFailure, FailureKind, GatewayCallError, GatewayVendor},
 };
 
 use super::super::{
-    muse::workflow::run_chat_turn_once, wire_anthropic, wire_codex, wire_gemini, wire_openai,
+    muse::workflow::run_chat_turn_once,
+    wire::{WireCtx, adapter_for},
 };
 use super::{
-    LlmGatewayProvider, WireError, gateway_call_error_from_llm, log_gateway_call_error,
-    new_call_detail_sink, take_call_detail,
+    LlmGatewayProvider, gateway_call_error_from_llm, log_gateway_call_error, new_call_detail_sink,
 };
 
 impl LlmGatewayProvider {
-    async fn dispatch_vision_wire(
-        &self,
-        endpoint: &str,
-        lease: &GatewayLease,
-        prompt: &str,
-        image_bytes: &[u8],
-        mime_type: &str,
-        detail_sink: &super::CallDetailSink,
-    ) -> Result<LlmOutput, WireError> {
-        match lease.vendor {
-            GatewayVendor::Anthropic => {
-                wire_anthropic::execute_vision(
-                    &self.http,
-                    endpoint,
-                    lease,
-                    &self.config,
-                    prompt,
-                    image_bytes,
-                    mime_type,
-                )
-                .await
-            }
-            GatewayVendor::OpenaiCodex => {
-                wire_codex::execute_vision(
-                    &self.http,
-                    endpoint,
-                    lease,
-                    &self.config,
-                    prompt,
-                    image_bytes,
-                    mime_type,
-                )
-                .await
-            }
-            GatewayVendor::Gemini => {
-                wire_gemini::execute_vision(
-                    &self.http,
-                    endpoint,
-                    lease,
-                    &self.config,
-                    prompt,
-                    image_bytes,
-                    mime_type,
-                    detail_sink,
-                )
-                .await
-            }
-            GatewayVendor::GithubCopilot => {
-                wire_openai::execute_vision(
-                    &self.http,
-                    endpoint,
-                    lease,
-                    &self.config,
-                    prompt,
-                    image_bytes,
-                    mime_type,
-                )
-                .await
-            }
-            GatewayVendor::Muse => unreachable!("handled above"),
-        }
-    }
-
     pub(crate) async fn run_vision_call(
         &self,
         prompt: &str,
@@ -128,32 +63,30 @@ impl LlmGatewayProvider {
                 let endpoint = Self::resolve_endpoint_for(&self.config, &lease).to_owned();
                 let detail_sink = new_call_detail_sink();
                 async move {
-                    self.dispatch_vision_wire(
-                        &endpoint,
-                        &lease,
-                        prompt,
-                        image_bytes,
-                        mime_type,
-                        &detail_sink,
-                    )
-                    .await
-                    .map_err(|error| AttemptFailure {
-                        kind: match error {
-                            WireError::RateLimited { retry_after_secs } => {
-                                FailureKind::RateLimited { retry_after_secs }
-                            }
-                            WireError::Unauthorized => FailureKind::Unauthorized,
-                            WireError::HttpUnavailable => FailureKind::Transient,
-                            WireError::HttpRejected => FailureKind::Rejected,
-                            WireError::Other => FailureKind::Fatal,
-                        },
-                        committed: false,
-                        detail: take_call_detail(&detail_sink),
-                    })
+                    let Some(adapter) = adapter_for(lease.vendor) else {
+                        return Err(AttemptFailure {
+                            kind: FailureKind::Fatal,
+                            committed: false,
+                            detail: Some(
+                                "no HTTP wire adapter for selected gateway vendor".to_owned(),
+                            ),
+                        });
+                    };
+                    let ctx = WireCtx {
+                        http: &self.http,
+                        endpoint: &endpoint,
+                        lease: &lease,
+                        cfg: &self.config,
+                        detail_sink: &detail_sink,
+                    };
+                    adapter
+                        .vision(&ctx, prompt, image_bytes, mime_type)
+                        .await
+                        .map(|output| (output, detail_sink.clone()))
                 }
             })
             .await
-            .map(|outcome| outcome.value)
+            .map(|outcome| outcome.value.0)
     }
 
     pub(super) async fn run_vision(

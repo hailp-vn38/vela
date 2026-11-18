@@ -8,7 +8,7 @@ use tokio::{sync::mpsc, time::Instant};
 
 use crate::{
     providers::llm::{LlmError, LlmEvent},
-    services::llm_gateway::GatewayLease,
+    services::llm_gateway::{FailureKind, GatewayLease},
 };
 
 pub(crate) type CallDetailSink = Arc<Mutex<Option<String>>>;
@@ -119,15 +119,6 @@ pub(crate) fn extract_sse_error_detail(val: &Value) -> Option<String> {
     None
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum WireError {
-    RateLimited { retry_after_secs: Option<u64> },
-    Unauthorized,
-    HttpRejected,
-    HttpUnavailable,
-    Other,
-}
-
 pub(crate) fn apply_lease_headers(
     mut builder: reqwest::RequestBuilder,
     lease: &GatewayLease,
@@ -139,31 +130,36 @@ pub(crate) fn apply_lease_headers(
     builder
 }
 
-pub(crate) fn check_wire_status(resp: reqwest::Response) -> Result<reqwest::Response, WireError> {
+pub(crate) async fn check_wire_status(
+    resp: reqwest::Response,
+    detail_sink: &CallDetailSink,
+    vendor: &str,
+    lease: &GatewayLease,
+    model: &str,
+) -> Result<reqwest::Response, FailureKind> {
     let status = resp.status();
-    if status.as_u16() == 429 {
-        let retry_after = resp
-            .headers()
-            .get("retry-after")
-            .and_then(|h| h.to_str().ok())
-            .and_then(|s| s.trim().parse::<u64>().ok());
-        return Err(WireError::RateLimited {
-            retry_after_secs: retry_after,
-        });
+    if status.is_success() {
+        return Ok(resp);
     }
-    if matches!(status.as_u16(), 401 | 403) {
-        return Err(WireError::Unauthorized);
-    }
-    if status.as_u16() == 408 {
-        return Err(WireError::Other);
-    }
-    if status.is_server_error() {
-        return Err(WireError::HttpUnavailable);
-    }
-    if !status.is_success() {
-        return Err(WireError::HttpRejected);
-    }
-    Ok(resp)
+    let retry_after = resp
+        .headers()
+        .get("retry-after")
+        .and_then(|h| h.to_str().ok())
+        .and_then(|s| s.trim().parse::<u64>().ok());
+    let summary = summarize_error_body(&resp.text().await.unwrap_or_default());
+    record_call_detail(
+        detail_sink,
+        format!(
+            "{vendor} HTTP {} on account '{}' (model '{}'): {summary}",
+            status.as_u16(),
+            lease.account_key,
+            model
+        ),
+    );
+    Err(super::super::wire::classify_default_status(
+        status.as_u16(),
+        retry_after,
+    ))
 }
 
 pub(crate) fn parse_tool_arguments(raw: &str) -> Result<Value, LlmError> {

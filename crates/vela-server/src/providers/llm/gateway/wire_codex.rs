@@ -16,9 +16,8 @@ use crate::{
 use super::{
     config::LlmGatewayConfig,
     provider::{
-        CallDetailSink, WireError, apply_lease_headers, drain_next_sse_line,
-        extract_sse_error_detail, new_call_detail_sink, parse_tool_arguments, record_call_detail,
-        summarize_error_body,
+        CallDetailSink, FailureKind, apply_lease_headers, drain_next_sse_line,
+        extract_sse_error_detail, parse_tool_arguments, record_call_detail, summarize_error_body,
     },
 };
 
@@ -228,7 +227,7 @@ async fn check_codex_response_status(
     account_key: &str,
     model: &str,
     err_slot: &CallDetailSink,
-) -> Result<reqwest::Response, WireError> {
+) -> Result<reqwest::Response, FailureKind> {
     let status = resp.status();
     if status.is_success() {
         return Ok(resp);
@@ -250,21 +249,10 @@ async fn check_codex_response_status(
             summary
         ),
     );
-    if status.as_u16() == 429 {
-        return Err(WireError::RateLimited {
-            retry_after_secs: retry_after,
-        });
-    }
-    if matches!(status.as_u16(), 401 | 403) {
-        return Err(WireError::Unauthorized);
-    }
-    if status.as_u16() == 408 {
-        return Err(WireError::Other);
-    }
-    if status.is_server_error() {
-        return Err(WireError::HttpUnavailable);
-    }
-    Err(WireError::HttpRejected)
+    Err(super::wire::classify_codex_status(
+        status.as_u16(),
+        retry_after,
+    ))
 }
 
 async fn send_codex_responses_request(
@@ -273,7 +261,7 @@ async fn send_codex_responses_request(
     lease: &GatewayLease,
     mut body: Value,
     err_slot: &CallDetailSink,
-) -> Result<reqwest::Response, WireError> {
+) -> Result<reqwest::Response, FailureKind> {
     let has_originator = lease
         .extra_headers
         .iter()
@@ -304,7 +292,7 @@ async fn send_codex_responses_request(
                 e.is_connect()
             ),
         );
-        WireError::Other
+        FailureKind::Fatal
     })?;
     let status = resp.status();
     if matches!(status.as_u16(), 400 | 404) {
@@ -324,7 +312,7 @@ async fn send_codex_responses_request(
                         e.is_connect()
                     ),
                 );
-                WireError::Other
+                FailureKind::Fatal
             })?;
             return check_codex_response_status(
                 retry_resp,
@@ -344,7 +332,7 @@ async fn send_codex_responses_request(
                 summarize_error_body(&err_text)
             ),
         );
-        return Err(WireError::HttpRejected);
+        return Err(FailureKind::Rejected);
     }
     check_codex_response_status(resp, &lease.account_key, &current_model, err_slot).await
 }
@@ -399,14 +387,14 @@ fn extract_message_item_text(item: &Value) -> String {
     out
 }
 
-pub(crate) async fn open_sse_stream_with_detail(
+pub(crate) async fn open_sse_stream(
     http: &reqwest::Client,
     endpoint_base: &str,
     lease: &GatewayLease,
     config: &LlmGatewayConfig,
     request: &LlmRequest,
     err_slot: CallDetailSink,
-) -> Result<LlmEventStream, WireError> {
+) -> Result<LlmEventStream, FailureKind> {
     open_sse_stream_internal(http, endpoint_base, lease, config, request, None, err_slot).await
 }
 
@@ -418,7 +406,7 @@ async fn open_sse_stream_internal(
     request: &LlmRequest,
     override_input: Option<Vec<Value>>,
     err_slot: CallDetailSink,
-) -> Result<LlmEventStream, WireError> {
+) -> Result<LlmEventStream, FailureKind> {
     let url = responses_url(endpoint_base);
     let (model, model_effort) = normalize_codex_model(&config.model);
     let body = build_responses_body(
@@ -798,14 +786,16 @@ async fn open_sse_stream_internal(
 }
 
 pub(crate) async fn execute_vision(
-    http: &reqwest::Client,
-    endpoint_base: &str,
-    lease: &GatewayLease,
-    config: &LlmGatewayConfig,
+    ctx: &super::wire::WireCtx<'_>,
     prompt: &str,
     image_bytes: &[u8],
     mime_type: &str,
-) -> Result<LlmOutput, WireError> {
+) -> Result<LlmOutput, FailureKind> {
+    let http = ctx.http;
+    let endpoint_base = ctx.endpoint;
+    let lease = ctx.lease;
+    let config = ctx.cfg;
+    let err_slot = ctx.detail_sink;
     let data_url = format!(
         "data:{mime_type};base64,{}",
         BASE64_STANDARD.encode(image_bytes)
@@ -826,16 +816,16 @@ pub(crate) async fn execute_vision(
         config,
         &dummy_req,
         Some(vision_input),
-        new_call_detail_sink(),
+        err_slot.clone(),
     )
     .await?;
     let out = collect_chat_stream(stream)
         .await
-        .map_err(|_| WireError::Other)?;
+        .map_err(|_| FailureKind::Fatal)?;
     if let LlmOutput::Text(ref t) = out
         && t.trim().is_empty()
     {
-        return Err(WireError::Other);
+        return Err(FailureKind::Fatal);
     }
     Ok(out)
 }

@@ -30,10 +30,12 @@ use super::{
     },
 };
 
+pub(crate) use crate::services::llm_gateway::FailureKind;
+
 pub(crate) use wire::{
-    ActivityThrottle, CallDetailSink, WireError, apply_lease_headers, check_wire_status,
-    drain_next_sse_line, extract_sse_error_detail, new_call_detail_sink, parse_tool_arguments,
-    record_call_detail, summarize_error_body, take_call_detail,
+    ActivityThrottle, CallDetailSink, apply_lease_headers, check_wire_status, drain_next_sse_line,
+    extract_sse_error_detail, new_call_detail_sink, parse_tool_arguments, record_call_detail,
+    summarize_error_body, take_call_detail,
 };
 
 fn default_tags_for_config(config: &LlmGatewayConfig) -> Vec<LlmCapabilityTag> {
