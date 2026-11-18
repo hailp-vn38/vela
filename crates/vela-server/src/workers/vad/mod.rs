@@ -96,7 +96,7 @@ pub enum VadWorkerError {
 
 #[derive(Clone)]
 pub struct VadWorkerRuntime {
-    core: SlotRuntime<VadKind>,
+    core: Arc<SlotRuntime<VadKind>>,
 }
 
 impl VadWorkerRuntime {
@@ -123,7 +123,7 @@ impl VadWorkerRuntime {
     ) -> Self {
         config.validate().expect("invalid worker runtime config");
         Self {
-            core: SlotRuntime::new_on_demand(provider, config, admission),
+            core: Arc::new(SlotRuntime::new_on_demand(provider, config, admission)),
         }
     }
 
@@ -146,7 +146,9 @@ impl VadWorkerRuntime {
     ) -> Result<Self, VadWorkerError> {
         let core = SlotRuntime::new_retained(provider, config, admission)
             .map_err(|_| VadWorkerError::Initialization)?;
-        Ok(Self { core })
+        Ok(Self {
+            core: Arc::new(core),
+        })
     }
 
     /// Closes admission. A terminal event alone cannot acknowledge native destruction.
@@ -164,8 +166,13 @@ impl VadWorkerRuntime {
 
     pub(crate) fn logical_view(&self, quota: ProviderRuntimeAdmission) -> Self {
         Self {
-            core: self.core.logical_view(quota),
+            core: Arc::new(self.core.logical_view(quota)),
         }
+    }
+
+    pub(in crate::workers) fn supervised_core(&self) -> Arc<dyn super::Supervised> {
+        let core: Arc<dyn super::Supervised> = self.core.clone();
+        core
     }
 
     pub fn runtime_config(&self) -> WorkerRuntimeConfig {
@@ -241,17 +248,6 @@ impl VadWorkerRuntime {
         self.core
             .send(SlotLease(lease.0), command)
             .map_err(map_slot_error)
-    }
-
-    pub(in crate::workers) fn attach_supervisor(
-        &self,
-        waker: &Arc<super::supervision::SupervisorWaker>,
-    ) {
-        self.core.attach_supervisor(waker);
-    }
-
-    pub(in crate::workers) fn next_timeout_deadline(&self) -> Option<std::time::Instant> {
-        self.core.next_timeout_deadline()
     }
 
     #[allow(dead_code)]

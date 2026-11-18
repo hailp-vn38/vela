@@ -9,10 +9,11 @@ use std::{
 };
 
 mod native_threads;
+#[cfg(test)]
+mod tests;
 
+use crate::workers::{AsrWorkerRuntime, Supervised, VadWorkerRuntime};
 pub(in crate::workers) use native_threads::NativeThreads;
-
-use super::{AsrWorkerRuntime, VadWorkerRuntime};
 
 #[derive(Clone)]
 pub(in crate::workers) struct EventSender<T> {
@@ -106,8 +107,7 @@ impl RuntimeWaker {
 pub struct WorkerSupervisor {
     stopping: Arc<AtomicBool>,
     waker: Arc<SupervisorWaker>,
-    asr: Arc<Mutex<Vec<Weak<AsrWorkerRuntime>>>>,
-    vad: Arc<Mutex<Vec<Weak<VadWorkerRuntime>>>>,
+    runtimes: Arc<Mutex<Vec<Weak<dyn Supervised>>>>,
     thread: Option<thread::JoinHandle<()>>,
 }
 
@@ -117,33 +117,33 @@ impl WorkerSupervisor {
     }
 
     pub fn start_many(asr: Vec<Arc<AsrWorkerRuntime>>, vad: Vec<Arc<VadWorkerRuntime>>) -> Self {
+        let runtimes = asr
+            .into_iter()
+            .map(|runtime| runtime.supervised_core())
+            .chain(vad.into_iter().map(|runtime| runtime.supervised_core()))
+            .collect();
+        Self::start_supervised(runtimes)
+    }
+
+    fn start_supervised(runtimes: Vec<Arc<dyn Supervised>>) -> Self {
         let stopping = Arc::new(AtomicBool::new(false));
         let waker = Arc::new(SupervisorWaker::default());
-        for runtime in &asr {
-            runtime.attach_supervisor(&waker);
-        }
-        for runtime in &vad {
+        for runtime in &runtimes {
             runtime.attach_supervisor(&waker);
         }
         waker.wake();
         let thread_stopping = Arc::clone(&stopping);
         let thread_waker = Arc::clone(&waker);
-        let asr = Arc::new(Mutex::new(asr.iter().map(Arc::downgrade).collect()));
-        let vad = Arc::new(Mutex::new(vad.iter().map(Arc::downgrade).collect()));
-        let thread_asr = Arc::clone(&asr);
-        let thread_vad = Arc::clone(&vad);
+        let runtimes = Arc::new(Mutex::new(runtimes.iter().map(Arc::downgrade).collect()));
+        let thread_runtimes = Arc::clone(&runtimes);
         let thread = thread::spawn(move || {
             while !thread_stopping.load(Ordering::Acquire) {
-                let mut next_deadline: Option<Instant> = None;
-                for runtime in live(&thread_asr) {
+                let live_runtimes = live(&thread_runtimes);
+                for runtime in &live_runtimes {
                     runtime.supervise_pending();
-                    if let Some(deadline) = runtime.next_timeout_deadline() {
-                        next_deadline =
-                            Some(next_deadline.map_or(deadline, |current| current.min(deadline)));
-                    }
                 }
-                for runtime in live(&thread_vad) {
-                    runtime.supervise_pending();
+                let mut next_deadline: Option<Instant> = None;
+                for runtime in &live_runtimes {
                     if let Some(deadline) = runtime.next_timeout_deadline() {
                         next_deadline =
                             Some(next_deadline.map_or(deadline, |current| current.min(deadline)));
@@ -160,25 +160,26 @@ impl WorkerSupervisor {
         Self {
             stopping,
             waker,
-            asr,
-            vad,
+            runtimes,
             thread: Some(thread),
         }
     }
 
     pub fn observe_asr(&self, runtime: Arc<AsrWorkerRuntime>) {
-        runtime.attach_supervisor(&self.waker);
-        observe(&self.asr, &runtime);
-        self.waker.wake();
+        self.observe(runtime.supervised_core());
     }
     pub fn observe_vad(&self, runtime: Arc<VadWorkerRuntime>) {
+        self.observe(runtime.supervised_core());
+    }
+
+    pub(in crate::workers) fn observe(&self, runtime: Arc<dyn Supervised>) {
         runtime.attach_supervisor(&self.waker);
-        observe(&self.vad, &runtime);
+        observe(&self.runtimes, &runtime);
         self.waker.wake();
     }
 }
 
-fn observe<T>(runtimes: &Mutex<Vec<Weak<T>>>, runtime: &Arc<T>) {
+fn observe(runtimes: &Mutex<Vec<Weak<dyn Supervised>>>, runtime: &Arc<dyn Supervised>) {
     let mut runtimes = runtimes.lock().expect("worker supervisor poisoned");
     runtimes.retain(|entry| entry.strong_count() > 0);
     let weak = Arc::downgrade(runtime);
@@ -187,7 +188,7 @@ fn observe<T>(runtimes: &Mutex<Vec<Weak<T>>>, runtime: &Arc<T>) {
     }
 }
 
-fn live<T>(runtimes: &Mutex<Vec<Weak<T>>>) -> Vec<Arc<T>> {
+fn live(runtimes: &Mutex<Vec<Weak<dyn Supervised>>>) -> Vec<Arc<dyn Supervised>> {
     let mut runtimes = runtimes.lock().expect("worker supervisor poisoned");
     let mut live = Vec::with_capacity(runtimes.len());
     runtimes.retain(|entry| match entry.upgrade() {

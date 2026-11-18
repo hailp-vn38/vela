@@ -31,7 +31,7 @@ pub use vad::{
     VadCaptureCycleId, VadCommand, VadWorkerError, VadWorkerEvent, VadWorkerLease, VadWorkerRuntime,
 };
 
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 /// Durations for the retained workers only; constructor verification is not warmup.
 #[derive(Clone, Copy, Default)]
@@ -39,6 +39,14 @@ pub struct NativeReadiness {
     pub initialization: Duration,
     pub warmup: Duration,
 }
+
+/// Common supervision seam for runtimes that route worker events and own deadlines.
+pub(in crate::workers) trait Supervised: Send + Sync {
+    fn attach_supervisor(&self, waker: &Arc<supervision::SupervisorWaker>);
+    fn supervise_pending(&self);
+    fn next_timeout_deadline(&self) -> Option<std::time::Instant>;
+}
+
 impl NativeReadiness {
     pub(crate) fn add(&mut self, other: Self) {
         self.initialization += other.initialization;
