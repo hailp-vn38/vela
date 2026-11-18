@@ -1,3 +1,6 @@
+#[path = "common/worker_runtime_harness.rs"]
+mod worker_runtime_harness;
+
 use std::{sync::Arc, time::Duration};
 
 use vela_server::{
@@ -8,6 +11,7 @@ use vela_server::{
         WorkerRuntimeConfig,
     },
 };
+use worker_runtime_harness::next_vad;
 
 fn probability(value: f32, start_sample: u64) -> VadProbability {
     VadProbability {
@@ -107,8 +111,9 @@ fn worker_fails_when_provider_mutates_the_canonical_sample_range() {
             cleanup_grace: Duration::from_secs(1),
         },
     );
+    let mut events = runtime.register_session("session");
     let lease = runtime.open(WorkerIdentity::new("session", 1, 1)).unwrap();
-    let _ = runtime.recv_timeout(Duration::from_secs(1));
+    let _ = next_vad(&runtime, &mut events);
     runtime
         .send(
             lease,
@@ -120,7 +125,7 @@ fn worker_fails_when_provider_mutates_the_canonical_sample_range() {
         .unwrap();
 
     assert!(matches!(
-        runtime.recv_timeout(Duration::from_secs(1)),
-        Some(VadWorkerEvent::Failed { .. })
+        next_vad(&runtime, &mut events),
+        VadWorkerEvent::Failed { .. }
     ));
 }

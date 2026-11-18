@@ -396,7 +396,7 @@ impl VadWorkerRuntime {
             })
             .min()
     }
-    pub fn try_recv(&self) -> Option<VadWorkerEvent> {
+    pub(in crate::workers) fn try_recv(&self) -> Option<VadWorkerEvent> {
         let event = self
             .events_rx
             .lock()
@@ -406,7 +406,10 @@ impl VadWorkerRuntime {
         self.observe(&event);
         Some(event)
     }
-    pub fn recv_timeout(&self, timeout: std::time::Duration) -> Option<VadWorkerEvent> {
+    pub(in crate::workers) fn recv_timeout(
+        &self,
+        timeout: std::time::Duration,
+    ) -> Option<VadWorkerEvent> {
         let event = self
             .events_rx
             .lock()
@@ -416,7 +419,9 @@ impl VadWorkerRuntime {
         self.observe(&event);
         Some(event)
     }
-    /// Drives routing and timeout quarantine once. Production uses `WorkerSupervisor`.
+    /// Deterministic test driver that routes events through the session mailbox.
+    /// It is safe alongside `WorkerSupervisor` and is the only supported way to
+    /// drive this runtime outside the production supervisor.
     pub fn supervise_pending(&self) {
         while let Ok(event) = self
             .events_rx
@@ -430,7 +435,7 @@ impl VadWorkerRuntime {
             self.dispatch(event);
         }
     }
-    pub fn reap_timeouts(&self) -> Option<VadWorkerEvent> {
+    pub(in crate::workers) fn reap_timeouts(&self) -> Option<VadWorkerEvent> {
         let mut state = self.state.lock().expect("VAD worker state poisoned");
         let now = Instant::now();
         for slot in state.slots.values_mut() {
