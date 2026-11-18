@@ -484,7 +484,10 @@ impl AppState {
         let instance_id = instance_id.into();
         Arc::make_mut(&mut self.runtimes).tts.insert(
             instance_id.clone(),
-            Arc::new(TtsWorkerRuntime::new(provider, worker_config)),
+            Arc::new(
+                TtsWorkerRuntime::retained(provider, worker_config)
+                    .expect("valid test worker runtime configuration"),
+            ),
         );
         self.database_runtime_snapshot = Some(Arc::new(DatabaseRuntimeSnapshot::from_states([(
             instance_id,
@@ -521,7 +524,10 @@ impl AppState {
         let instance_id = instance_id.into();
         Arc::make_mut(&mut self.runtimes).asr.insert(
             instance_id.clone(),
-            Arc::new(AsrWorkerRuntime::new(provider, worker_config)),
+            Arc::new(
+                AsrWorkerRuntime::on_demand(provider, worker_config)
+                    .expect("valid test worker runtime configuration"),
+            ),
         );
         self.database_runtime_snapshot = Some(Arc::new(DatabaseRuntimeSnapshot::from_states([(
             instance_id,
@@ -556,10 +562,10 @@ impl AppState {
         desired_revision: i64,
     ) -> Self {
         let instance_id = instance_id.into();
-        let runtime = Arc::new(crate::workers::VadWorkerRuntime::new(
-            provider,
-            worker_config,
-        ));
+        let runtime = Arc::new(
+            crate::workers::VadWorkerRuntime::on_demand(provider, worker_config)
+                .expect("valid test worker runtime configuration"),
+        );
         self.worker_supervisor.observe_vad(Arc::clone(&runtime));
         Arc::make_mut(&mut self.runtimes).vad.insert(
             instance_id.clone(),
@@ -1167,7 +1173,8 @@ impl AppState {
         secret_resolver: Arc<dyn SecretResolver>,
         lifecycle: Arc<RuntimeLifecycle>,
     ) -> Self {
-        let (config, loaded) = loaded_from_provider_set(config, &providers);
+        let (config, loaded) = loaded_from_provider_set(config, &providers)
+            .expect("test provider set must use a valid worker runtime configuration");
         Self::new_with_database_runtime_snapshot_resolver_and_shutdown(
             config,
             loaded,
@@ -1237,7 +1244,7 @@ fn shared_external_mcp(
 pub(super) fn loaded_from_provider_set(
     mut config: AppConfig,
     providers: &ProviderSet,
-) -> (AppConfig, LoadedProviders) {
+) -> Result<(AppConfig, LoadedProviders), WorkerRuntimeConstructionError> {
     let id = "test".to_owned();
     config.provider_defaults.vad = id.clone();
     config.provider_defaults.asr = id.clone();
@@ -1253,7 +1260,7 @@ pub(super) fn loaded_from_provider_set(
     let asr = providers.asr_provider();
     let llm = providers.llm_provider();
     let tts = providers.tts_provider();
-    let vad_runtime = Arc::new(VadWorkerRuntime::new(
+    let vad_runtime = Arc::new(VadWorkerRuntime::on_demand(
         Arc::clone(&vad),
         WorkerRuntimeConfig {
             max_workers: config.workers.vad.max_workers,
@@ -1262,8 +1269,8 @@ pub(super) fn loaded_from_provider_set(
             final_timeout: Duration::from_millis(config.workers.vad.reset_timeout_ms),
             cleanup_grace: Duration::from_millis(config.workers.vad.cleanup_grace_ms),
         },
-    ));
-    let asr_runtime = Arc::new(AsrWorkerRuntime::new(
+    )?);
+    let asr_runtime = Arc::new(AsrWorkerRuntime::on_demand(
         Arc::clone(&asr),
         WorkerRuntimeConfig {
             max_workers: config.workers.asr.max_workers,
@@ -1272,13 +1279,13 @@ pub(super) fn loaded_from_provider_set(
             final_timeout: Duration::from_millis(config.workers.asr.final_timeout_ms),
             cleanup_grace: Duration::from_millis(config.workers.asr.cleanup_grace_ms),
         },
-    ));
+    )?);
     let llm_runtime = Arc::new(LlmRuntime::new(
         Arc::clone(&llm),
         config.limits.llm_concurrency,
         Duration::from_millis(60_000),
     ));
-    let tts_runtime = Arc::new(TtsWorkerRuntime::new(
+    let tts_runtime = Arc::new(TtsWorkerRuntime::retained(
         Arc::clone(&tts),
         WorkerRuntimeConfig {
             max_workers: config.workers.tts.max_workers,
@@ -1287,9 +1294,9 @@ pub(super) fn loaded_from_provider_set(
             final_timeout: Duration::from_millis(config.tts.timeout_ms),
             cleanup_grace: Duration::from_millis(config.workers.tts.cleanup_grace_ms),
         },
-    ));
+    )?);
     let (segmenter, pre_roll) = crate::providers::vad_timing(&config.providers.vad.instances[&id]);
-    (
+    Ok((
         config,
         LoadedProviders {
             providers: ProviderCatalog {
@@ -1313,5 +1320,15 @@ pub(super) fn loaded_from_provider_set(
                 tts: HashMap::from([(id, tts_runtime)]),
             },
         },
-    )
+    ))
+}
+
+#[derive(Debug, thiserror::Error)]
+pub(super) enum WorkerRuntimeConstructionError {
+    #[error(transparent)]
+    Asr(#[from] crate::workers::AsrWorkerError),
+    #[error(transparent)]
+    Vad(#[from] crate::workers::VadWorkerError),
+    #[error(transparent)]
+    Tts(#[from] crate::workers::TtsWorkerError),
 }

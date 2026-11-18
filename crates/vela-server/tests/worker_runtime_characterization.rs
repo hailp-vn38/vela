@@ -17,9 +17,9 @@ use vela_server::{
         VadProvider, VadSession,
     },
     workers::{
-        AsrCommand, AsrWorkerError, AsrWorkerEvent, AsrWorkerRuntime, VadCaptureCycleId,
-        VadCommand, VadWorkerError, VadWorkerEvent, VadWorkerRuntime, WorkerIdentity,
-        WorkerRuntimeConfig,
+        AsrCommand, AsrWorkerError, AsrWorkerEvent, AsrWorkerRuntime, SessionSourcing,
+        TtsWorkerError, TtsWorkerRuntime, VadCaptureCycleId, VadCommand, VadWorkerError,
+        VadWorkerEvent, VadWorkerRuntime, WorkerIdentity, WorkerRuntimeConfig,
     },
 };
 
@@ -35,6 +35,101 @@ fn config() -> WorkerRuntimeConfig {
         final_timeout: Duration::from_millis(35),
         cleanup_grace: Duration::from_millis(35),
     }
+}
+
+#[test]
+fn explicit_runtime_constructors_report_invalid_configuration() {
+    let mut invalid = config();
+    invalid.max_workers = 0;
+
+    assert!(matches!(
+        AsrWorkerRuntime::on_demand(
+            Arc::new(ScriptedAsr {
+                behavior: AsrBehavior::Normal,
+                gate: None,
+            }),
+            invalid.clone()
+        ),
+        Err(AsrWorkerError::InvalidConfig(_))
+    ));
+    assert!(matches!(
+        AsrWorkerRuntime::retained(
+            Arc::new(ScriptedAsr {
+                behavior: AsrBehavior::Normal,
+                gate: None,
+            }),
+            invalid.clone(),
+        ),
+        Err(AsrWorkerError::InvalidConfig(_))
+    ));
+    assert!(matches!(
+        VadWorkerRuntime::on_demand(
+            Arc::new(ScriptedVad {
+                behavior: VadBehavior::Normal,
+                gate: None,
+            }),
+            invalid.clone()
+        ),
+        Err(VadWorkerError::InvalidConfig(_))
+    ));
+    assert!(matches!(
+        VadWorkerRuntime::retained(
+            Arc::new(ScriptedVad {
+                behavior: VadBehavior::Normal,
+                gate: None,
+            }),
+            invalid.clone(),
+        ),
+        Err(VadWorkerError::InvalidConfig(_))
+    ));
+    assert!(matches!(
+        TtsWorkerRuntime::retained(
+            Arc::new(vela_server::providers::tts::UnavailableTts),
+            invalid,
+        ),
+        Err(TtsWorkerError::InvalidConfig)
+    ));
+}
+
+#[test]
+fn explicit_sourcing_reports_the_terminal_event_mode() {
+    let on_demand_asr = AsrWorkerRuntime::on_demand(
+        Arc::new(ScriptedAsr {
+            behavior: AsrBehavior::Normal,
+            gate: None,
+        }),
+        config(),
+    )
+    .expect("valid on-demand ASR config");
+    let retained_asr = AsrWorkerRuntime::retained(
+        Arc::new(ScriptedAsr {
+            behavior: AsrBehavior::Normal,
+            gate: None,
+        }),
+        config(),
+    )
+    .expect("valid retained ASR config");
+    let on_demand_vad = VadWorkerRuntime::on_demand(
+        Arc::new(ScriptedVad {
+            behavior: VadBehavior::Normal,
+            gate: None,
+        }),
+        config(),
+    )
+    .expect("valid on-demand VAD config");
+    let retained_vad = VadWorkerRuntime::retained(
+        Arc::new(ScriptedVad {
+            behavior: VadBehavior::Normal,
+            gate: None,
+        }),
+        config(),
+    )
+    .expect("valid retained VAD config");
+
+    assert_eq!(on_demand_asr.session_sourcing(), SessionSourcing::OnDemand);
+    assert_eq!(retained_asr.session_sourcing(), SessionSourcing::Retained);
+    assert_eq!(on_demand_vad.session_sourcing(), SessionSourcing::OnDemand);
+    assert_eq!(retained_vad.session_sourcing(), SessionSourcing::Retained);
 }
 
 #[derive(Clone)]
@@ -189,18 +284,20 @@ impl VadSession for ScriptedVadSession {
 fn asr(behavior: AsrBehavior, gate: Option<Gate>, retained: bool) -> AsrWorkerRuntime {
     let provider = Arc::new(ScriptedAsr { behavior, gate });
     if retained {
-        AsrWorkerRuntime::try_new(provider, config()).unwrap()
+        AsrWorkerRuntime::retained(provider, config()).unwrap()
     } else {
-        AsrWorkerRuntime::new(provider, config())
+        AsrWorkerRuntime::on_demand(provider, config())
+            .expect("valid test worker runtime configuration")
     }
 }
 
 fn vad(behavior: VadBehavior, gate: Option<Gate>, retained: bool) -> VadWorkerRuntime {
     let provider = Arc::new(ScriptedVad { behavior, gate });
     if retained {
-        VadWorkerRuntime::try_new(provider, config()).unwrap()
+        VadWorkerRuntime::retained(provider, config()).unwrap()
     } else {
-        VadWorkerRuntime::new(provider, config())
+        VadWorkerRuntime::on_demand(provider, config())
+            .expect("valid test worker runtime configuration")
     }
 }
 
@@ -484,13 +581,14 @@ fn invalid_phase_pushes_are_rejected_and_queue_full_does_not_arm_finish_or_reset
     let (asr_gate, asr_entered, asr_release) = Gate::new();
     let mut runtime_config = config();
     runtime_config.command_capacity = 1;
-    let asr_runtime = AsrWorkerRuntime::new(
+    let asr_runtime = AsrWorkerRuntime::on_demand(
         Arc::new(ScriptedAsr {
             behavior: AsrBehavior::BlockPush,
             gate: Some(asr_gate),
         }),
         runtime_config,
-    );
+    )
+    .expect("valid test worker runtime configuration");
     let mut asr_events = asr_runtime.register_session("phase-asr");
     let lease = asr_runtime.open(identity("phase-asr", 1)).unwrap();
     assert!(matches!(
@@ -622,13 +720,14 @@ fn vad_queue_full_does_not_arm_reset_or_change_the_active_phase() {
     let (gate, entered, release) = Gate::new();
     let mut runtime_config = config();
     runtime_config.command_capacity = 1;
-    let runtime = VadWorkerRuntime::new(
+    let runtime = VadWorkerRuntime::on_demand(
         Arc::new(ScriptedVad {
             behavior: VadBehavior::BlockPush,
             gate: Some(gate),
         }),
         runtime_config,
-    );
+    )
+    .expect("valid test worker runtime configuration");
     let mut events = runtime.register_session("phase-vad-full");
     let lease = runtime.open(identity("phase-vad-full", 1)).unwrap();
     assert!(matches!(

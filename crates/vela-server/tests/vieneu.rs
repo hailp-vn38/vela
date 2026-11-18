@@ -184,7 +184,7 @@ fn native_background_pool_runs_successive_jobs() {
             &config.runtime,
         )
         .unwrap();
-    let runtime = TtsWorkerRuntime::new_with_binding(
+    let runtime = TtsWorkerRuntime::retained_with_binding(
         Arc::clone(&provider),
         WorkerRuntimeConfig {
             max_workers: 2,
@@ -196,7 +196,8 @@ fn native_background_pool_runs_successive_jobs() {
             voice: "hai_dang".into(),
             language: "vi-VN".into(),
         },
-    );
+    )
+    .expect("valid test worker runtime configuration");
     assert!(runtime.has_background_capacity());
     for _ in 0..2 {
         let lease = runtime

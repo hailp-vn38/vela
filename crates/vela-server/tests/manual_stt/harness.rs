@@ -23,10 +23,10 @@ pub struct FakeAsr {
 }
 
 pub fn unavailable_tts_runtime() -> Arc<TtsWorkerRuntime> {
-    Arc::new(TtsWorkerRuntime::new(
-        Arc::new(UnavailableTts),
-        WorkerRuntimeConfig::default(),
-    ))
+    Arc::new(
+        TtsWorkerRuntime::retained(Arc::new(UnavailableTts), WorkerRuntimeConfig::default())
+            .expect("valid test worker runtime configuration"),
+    )
 }
 
 pub struct FakeVad;
@@ -342,12 +342,15 @@ pub fn auto_actor_with_counting_vad(vad: Arc<VadWorkerRuntime>) -> SessionActor 
         20,
         SessionRuntimes {
             job_submit: None,
-            asr: Arc::new(AsrWorkerRuntime::new(
-                Arc::new(FakeAsr {
-                    final_text: "unused".into(),
-                }),
-                WorkerRuntimeConfig::default(),
-            )),
+            asr: Arc::new(
+                AsrWorkerRuntime::on_demand(
+                    Arc::new(FakeAsr {
+                        final_text: "unused".into(),
+                    }),
+                    WorkerRuntimeConfig::default(),
+                )
+                .expect("valid test worker runtime configuration"),
+            ),
             vad,
             llm: Arc::new(LlmRuntime::new(
                 Arc::new(UnavailableLlm),
@@ -384,8 +387,14 @@ pub fn auto_actor_for_duplicate_start(
         20,
         SessionRuntimes {
             job_submit: None,
-            asr: Arc::new(AsrWorkerRuntime::new(asr, config.clone())),
-            vad: Arc::new(VadWorkerRuntime::new(vad, config)),
+            asr: Arc::new(
+                AsrWorkerRuntime::on_demand(asr, config.clone())
+                    .expect("valid test worker runtime configuration"),
+            ),
+            vad: Arc::new(
+                VadWorkerRuntime::on_demand(vad, config)
+                    .expect("valid test worker runtime configuration"),
+            ),
             llm: Arc::new(LlmRuntime::new(
                 Arc::new(UnavailableLlm),
                 1,

@@ -26,14 +26,14 @@ impl SessionActor {
         providers: std::sync::Arc<ProviderSet>,
         max_history_messages: usize,
     ) -> Result<Self, crate::audio::AudioError> {
-        let asr_runtime = std::sync::Arc::new(AsrWorkerRuntime::new(
-            providers.asr_provider(),
-            WorkerRuntimeConfig::default(),
-        ));
-        let vad_runtime = std::sync::Arc::new(VadWorkerRuntime::new(
-            providers.vad_provider(),
-            WorkerRuntimeConfig::default(),
-        ));
+        let asr_runtime = std::sync::Arc::new(
+            AsrWorkerRuntime::on_demand(providers.asr_provider(), WorkerRuntimeConfig::default())
+                .expect("valid test worker runtime configuration"),
+        );
+        let vad_runtime = std::sync::Arc::new(
+            VadWorkerRuntime::on_demand(providers.vad_provider(), WorkerRuntimeConfig::default())
+                .expect("valid test worker runtime configuration"),
+        );
         let llm_runtime = std::sync::Arc::new(LlmRuntime::new(
             providers.llm_provider(),
             1,
@@ -50,10 +50,13 @@ impl SessionActor {
                 asr: asr_runtime,
                 vad: vad_runtime,
                 llm: llm_runtime,
-                tts: std::sync::Arc::new(TtsWorkerRuntime::new(
-                    providers.tts_provider(),
-                    WorkerRuntimeConfig::default(),
-                )),
+                tts: std::sync::Arc::new(
+                    TtsWorkerRuntime::retained(
+                        providers.tts_provider(),
+                        WorkerRuntimeConfig::default(),
+                    )
+                    .expect("valid test worker runtime configuration"),
+                ),
                 active_turn_limiter: std::sync::Arc::new(ActiveTurnLimiter::new(8)),
                 vad_segmenter_config: VadSegmenterConfig::default(),
                 pre_roll_samples: 4_800,
@@ -72,10 +75,13 @@ impl SessionActor {
         asr_runtime: std::sync::Arc<AsrWorkerRuntime>,
     ) -> Result<Self, crate::audio::AudioError> {
         // Kept for the Manual-only public seam used by earlier phases.
-        let vad_runtime = std::sync::Arc::new(VadWorkerRuntime::new(
-            std::sync::Arc::new(crate::providers::vad::UnavailableVad),
-            WorkerRuntimeConfig::default(),
-        ));
+        let vad_runtime = std::sync::Arc::new(
+            VadWorkerRuntime::on_demand(
+                std::sync::Arc::new(crate::providers::vad::UnavailableVad),
+                WorkerRuntimeConfig::default(),
+            )
+            .expect("valid test worker runtime configuration"),
+        );
         Self::new_with_runtimes(
             session_id,
             control_tx,
@@ -112,10 +118,13 @@ impl SessionActor {
                     1,
                     std::time::Duration::from_secs(60),
                 )),
-                tts: std::sync::Arc::new(TtsWorkerRuntime::new(
-                    std::sync::Arc::new(UnavailableTts),
-                    WorkerRuntimeConfig::default(),
-                )),
+                tts: std::sync::Arc::new(
+                    TtsWorkerRuntime::retained(
+                        std::sync::Arc::new(UnavailableTts),
+                        WorkerRuntimeConfig::default(),
+                    )
+                    .expect("valid test worker runtime configuration"),
+                ),
                 active_turn_limiter: std::sync::Arc::new(ActiveTurnLimiter::new(8)),
                 vad_segmenter_config: VadSegmenterConfig::default(),
                 pre_roll_samples: 4_800,

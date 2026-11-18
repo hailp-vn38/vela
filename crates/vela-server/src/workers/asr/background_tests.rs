@@ -72,7 +72,7 @@ fn fixture() -> (AsrWorkerRuntime, Arc<Gate>, Arc<Gate>, Arc<AtomicUsize>) {
     let finish = Arc::new(Gate::default());
     let reset = Arc::new(Gate::default());
     let pushes = Arc::new(AtomicUsize::new(0));
-    let runtime = AsrWorkerRuntime::new(
+    let runtime = AsrWorkerRuntime::on_demand(
         Arc::new(Provider {
             pushes: pushes.clone(),
             finish: finish.clone(),
@@ -85,7 +85,8 @@ fn fixture() -> (AsrWorkerRuntime, Arc<Gate>, Arc<Gate>, Arc<AtomicUsize>) {
             cleanup_grace: Duration::from_millis(30),
             ..Default::default()
         },
-    );
+    )
+    .expect("valid test worker runtime configuration");
     (runtime, finish, reset, pushes)
 }
 #[test]
@@ -185,11 +186,12 @@ fn asr_background_drop_waits_for_exact_cleanup_acknowledgement() {
 #[test]
 fn asr_background_rejects_provider_with_all_capacity_reserved_for_voice() {
     let (runtime, _, _, _) = fixture();
-    let runtime = AsrWorkerRuntime::new_with_admission(
+    let runtime = AsrWorkerRuntime::on_demand_with_admission(
         Arc::clone(runtime.provider()),
         runtime.runtime_config(),
         ProviderRuntimeAdmission::new(1, 1),
-    );
+    )
+    .expect("valid test worker runtime configuration");
     assert!(!runtime.has_background_capacity());
     assert!(matches!(
         runtime.open_background(),
@@ -229,7 +231,7 @@ fn asr_background_retained_worker_acknowledges_only_after_its_reset() {
         }
     }
     let reset = Arc::new(Gate::default());
-    let runtime = AsrWorkerRuntime::try_new(
+    let runtime = AsrWorkerRuntime::retained(
         Arc::new(RetainedProvider(reset.clone())),
         WorkerRuntimeConfig {
             max_workers: 2,
@@ -262,7 +264,7 @@ fn asr_background_retained_worker_acknowledges_only_after_its_reset() {
 fn asr_background_slot_does_not_emit_supervised_timeout_events() {
     let finish = Arc::new(Gate::default());
     let reset = Arc::new(Gate::default());
-    let runtime = AsrWorkerRuntime::new(
+    let runtime = AsrWorkerRuntime::on_demand(
         Arc::new(Provider {
             pushes: Arc::new(AtomicUsize::new(0)),
             finish: finish.clone(),
@@ -275,7 +277,8 @@ fn asr_background_slot_does_not_emit_supervised_timeout_events() {
             cleanup_grace: Duration::from_millis(20),
             ..Default::default()
         },
-    );
+    )
+    .expect("valid test worker runtime configuration");
     let operation = runtime.open_background().unwrap();
     let open_deadline = Instant::now() + Duration::from_secs(1);
     loop {
@@ -304,10 +307,10 @@ fn asr_background_slot_does_not_emit_supervised_timeout_events() {
     finish.release();
     let deadline = Instant::now() + Duration::from_secs(1);
     loop {
-        if let Some(event) = operation.poll() {
-            if matches!(event, AsrWorkerEvent::Final { .. }) {
-                break;
-            }
+        if let Some(event) = operation.poll()
+            && matches!(event, AsrWorkerEvent::Final { .. })
+        {
+            break;
         }
         assert!(
             Instant::now() < deadline,

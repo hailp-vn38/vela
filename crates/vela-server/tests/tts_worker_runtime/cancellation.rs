@@ -3,7 +3,7 @@ use super::harness::*;
 #[test]
 fn detached_cancel_drains_queued_pcm_and_releases_full_event_channel() {
     let (first_sent, first_received) = mpsc::channel();
-    let runtime = TtsWorkerRuntime::new(
+    let runtime = TtsWorkerRuntime::retained(
         Arc::new(BurstingWorkerProvider(first_sent)),
         WorkerRuntimeConfig {
             max_workers: 1,
@@ -12,7 +12,8 @@ fn detached_cancel_drains_queued_pcm_and_releases_full_event_channel() {
             final_timeout: Duration::from_secs(1),
             cleanup_grace: Duration::from_secs(1),
         },
-    );
+    )
+    .expect("valid test worker runtime configuration");
     let lease = runtime.start("file replay".into()).unwrap();
     first_received.recv_timeout(Duration::from_secs(1)).unwrap();
     runtime.cancel_and_detach(lease).unwrap();
@@ -33,7 +34,7 @@ fn detached_cancel_drains_queued_pcm_and_releases_full_event_channel() {
 fn detached_cancel_quarantines_a_worker_that_misses_cleanup_grace() {
     let (entered_tx, entered_rx) = mpsc::channel();
     let (release_tx, release_rx) = mpsc::channel();
-    let runtime = TtsWorkerRuntime::new(
+    let runtime = TtsWorkerRuntime::retained(
         Arc::new(BlockingTts {
             entered: entered_tx,
             release: Arc::new(std::sync::Mutex::new(release_rx)),
@@ -45,7 +46,8 @@ fn detached_cancel_quarantines_a_worker_that_misses_cleanup_grace() {
             final_timeout: Duration::from_secs(1),
             cleanup_grace: Duration::from_millis(10),
         },
-    );
+    )
+    .expect("valid test worker runtime configuration");
     let lease = runtime.start("non-user fixture".into()).unwrap();
     entered_rx.recv_timeout(Duration::from_secs(1)).unwrap();
     runtime.cancel_and_detach(lease).unwrap();
@@ -62,7 +64,7 @@ fn detached_cancel_quarantines_a_worker_that_misses_cleanup_grace() {
 fn timeout_starts_cleanup_from_worker_acceptance_and_quarantines_without_later_polling() {
     let (entered_tx, entered_rx) = mpsc::channel();
     let (release_tx, release_rx) = mpsc::channel();
-    let runtime = TtsWorkerRuntime::new(
+    let runtime = TtsWorkerRuntime::retained(
         Arc::new(BlockingTts {
             entered: entered_tx,
             release: Arc::new(std::sync::Mutex::new(release_rx)),
@@ -74,7 +76,8 @@ fn timeout_starts_cleanup_from_worker_acceptance_and_quarantines_without_later_p
             final_timeout: Duration::from_millis(10),
             cleanup_grace: Duration::from_millis(10),
         },
-    );
+    )
+    .expect("valid test worker runtime configuration");
     let lease = runtime.start("non-user fixture".into()).unwrap();
     entered_rx.recv_timeout(Duration::from_secs(1)).unwrap();
     std::thread::sleep(Duration::from_millis(15));

@@ -85,14 +85,23 @@ impl RuntimeMaterializer for Builder {
             cleanup_grace: std::time::Duration::from_secs(1),
         };
         let runtimes = ResolvedAgentRuntimes {
-            vad: Arc::new(VadWorkerRuntime::new(Arc::new(FixtureVad), worker.clone())),
-            asr: Arc::new(AsrWorkerRuntime::new(Arc::new(FixtureAsr), worker.clone())),
+            vad: Arc::new(
+                VadWorkerRuntime::on_demand(Arc::new(FixtureVad), worker.clone())
+                    .expect("valid test worker runtime configuration"),
+            ),
+            asr: Arc::new(
+                AsrWorkerRuntime::on_demand(Arc::new(FixtureAsr), worker.clone())
+                    .expect("valid test worker runtime configuration"),
+            ),
             llm: Arc::new(LlmRuntime::new(
                 Arc::new(FixtureLlm(snapshot.key.clone(), self.2)),
                 1,
                 std::time::Duration::from_secs(1),
             )),
-            tts: Arc::new(TtsWorkerRuntime::new(Arc::new(FixtureTts), worker)),
+            tts: Arc::new(
+                TtsWorkerRuntime::retained(Arc::new(FixtureTts), worker)
+                    .expect("valid test worker runtime configuration"),
+            ),
             speaker: None,
             vad_segmenter: Default::default(),
             vad_pre_roll_samples: 0,

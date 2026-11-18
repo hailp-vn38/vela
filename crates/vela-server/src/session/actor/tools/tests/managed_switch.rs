@@ -53,13 +53,16 @@ async fn managed_switch_keeps_old_profile_until_exact_vad_cleanup_acknowledgemen
     let (mut actor, _) = managed_switch_actor();
     let (entered_tx, entered_rx) = std::sync::mpsc::channel();
     let (release_tx, release_rx) = std::sync::mpsc::channel();
-    actor.vad_runtime = Arc::new(VadWorkerRuntime::new(
-        Arc::new(CloseGateVad {
-            entered: entered_tx,
-            release: Arc::new(std::sync::Mutex::new(release_rx)),
-        }),
-        worker(),
-    ));
+    actor.vad_runtime = Arc::new(
+        VadWorkerRuntime::on_demand(
+            Arc::new(CloseGateVad {
+                entered: entered_tx,
+                release: Arc::new(std::sync::Mutex::new(release_rx)),
+            }),
+            worker(),
+        )
+        .expect("valid test worker runtime configuration"),
+    );
     actor.vad_events = actor.vad_runtime.register_session(&actor.session_id);
     let identity = WorkerIdentity::new(actor.session_id.clone(), actor.generation, 1);
     let lease = actor.vad_runtime.open(identity.clone()).unwrap();

@@ -27,10 +27,10 @@ fn shared_silero_resource_materializes_snapshot_endpoint_policy() {
     catalog.vad.insert(
         "owner".into(),
         LoadedVad {
-            runtime: Arc::new(VadWorkerRuntime::new(
-                Arc::new(TestVad),
-                WorkerRuntimeConfig::default(),
-            )),
+            runtime: Arc::new(
+                VadWorkerRuntime::on_demand(Arc::new(TestVad), WorkerRuntimeConfig::default())
+                    .expect("valid test worker runtime configuration"),
+            ),
             segmenter: Default::default(),
             pre_roll_samples: 0,
         },

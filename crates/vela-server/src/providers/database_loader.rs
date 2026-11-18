@@ -393,7 +393,7 @@ fn materialize_one_from_source(
                 row.key.clone(),
                 LoadedVad {
                     runtime: Arc::new(
-                        VadWorkerRuntime::try_new_with_admission(
+                        VadWorkerRuntime::retained_with_admission(
                             Arc::clone(&provider),
                             vad_worker_config(config, physical),
                             quota.unwrap_or_else(|| {
@@ -422,7 +422,7 @@ fn materialize_one_from_source(
             loaded.runtimes.asr.insert(
                 row.key.clone(),
                 Arc::new(
-                    AsrWorkerRuntime::try_new_with_admission(
+                    AsrWorkerRuntime::retained_with_admission(
                         Arc::clone(&provider),
                         asr_worker_config(config, physical),
                         quota.unwrap_or_else(|| {
@@ -505,7 +505,7 @@ fn materialize_one_from_source(
             loaded.runtimes.tts.insert(
                 row.key.clone(),
                 Arc::new(
-                    TtsWorkerRuntime::try_new_with_admission_and_binding(
+                    TtsWorkerRuntime::retained_with_admission_and_binding(
                         Arc::clone(&provider),
                         tts_worker_config(config, physical),
                         quota.unwrap_or_else(|| {

@@ -17,13 +17,19 @@ fn auto_cycle_opens_asr_after_speech_start_and_rearms_only_after_reset_done() {
         final_timeout: Duration::from_secs(1),
         cleanup_grace: Duration::from_secs(1),
     };
-    let asr = Arc::new(AsrWorkerRuntime::new(
-        Arc::new(FakeAsr {
-            final_text: "auto final".into(),
-        }),
-        config.clone(),
-    ));
-    let vad = Arc::new(VadWorkerRuntime::new(Arc::new(BoundaryVad), config));
+    let asr = Arc::new(
+        AsrWorkerRuntime::on_demand(
+            Arc::new(FakeAsr {
+                final_text: "auto final".into(),
+            }),
+            config.clone(),
+        )
+        .expect("valid test worker runtime configuration"),
+    );
+    let vad = Arc::new(
+        VadWorkerRuntime::on_demand(Arc::new(BoundaryVad), config)
+            .expect("valid test worker runtime configuration"),
+    );
     let mut actor = SessionActor::new_with_runtimes_and_limiter(
         "auto".into(),
         control,
@@ -107,13 +113,19 @@ fn auto_retains_pre_roll_and_all_pcm_arrived_while_vad_events_lag() {
         20,
         SessionRuntimes {
             job_submit: None,
-            asr: Arc::new(AsrWorkerRuntime::new(
-                Arc::new(RecordingAsr {
-                    pushed_samples: Arc::clone(&pushed_samples),
-                }),
-                config.clone(),
-            )),
-            vad: Arc::new(VadWorkerRuntime::new(Arc::new(DelayedOnsetVad), config)),
+            asr: Arc::new(
+                AsrWorkerRuntime::on_demand(
+                    Arc::new(RecordingAsr {
+                        pushed_samples: Arc::clone(&pushed_samples),
+                    }),
+                    config.clone(),
+                )
+                .expect("valid test worker runtime configuration"),
+            ),
+            vad: Arc::new(
+                VadWorkerRuntime::on_demand(Arc::new(DelayedOnsetVad), config)
+                    .expect("valid test worker runtime configuration"),
+            ),
             llm: Arc::new(LlmRuntime::new(
                 Arc::new(UnavailableLlm),
                 1,
@@ -174,13 +186,19 @@ fn stale_vad_probability_before_reset_does_not_open_asr_for_the_new_cycle() {
         20,
         SessionRuntimes {
             job_submit: None,
-            asr: Arc::new(AsrWorkerRuntime::new(
-                Arc::new(RecordingAsr {
-                    pushed_samples: Arc::clone(&pushed_samples),
-                }),
-                config.clone(),
-            )),
-            vad: Arc::new(VadWorkerRuntime::new(Arc::new(DelayedOnsetVad), config)),
+            asr: Arc::new(
+                AsrWorkerRuntime::on_demand(
+                    Arc::new(RecordingAsr {
+                        pushed_samples: Arc::clone(&pushed_samples),
+                    }),
+                    config.clone(),
+                )
+                .expect("valid test worker runtime configuration"),
+            ),
+            vad: Arc::new(
+                VadWorkerRuntime::on_demand(Arc::new(DelayedOnsetVad), config)
+                    .expect("valid test worker runtime configuration"),
+            ),
             llm: Arc::new(LlmRuntime::new(
                 Arc::new(UnavailableLlm),
                 1,

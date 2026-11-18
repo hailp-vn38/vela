@@ -31,6 +31,17 @@ pub use vad::{
     VadCaptureCycleId, VadCommand, VadWorkerError, VadWorkerEvent, VadWorkerLease, VadWorkerRuntime,
 };
 
+/// How a pinned native session is supplied to a worker runtime.
+///
+/// `OnDemand` opens a native session for each lease and emits its terminal event from the worker
+/// thread. `Retained` warms a fixed pool at construction and emits terminal events after the
+/// native worker has released its permit and busy guard.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SessionSourcing {
+    OnDemand,
+    Retained,
+}
+
 use std::{sync::Arc, time::Duration};
 
 /// Durations for the retained workers only; constructor verification is not warmup.

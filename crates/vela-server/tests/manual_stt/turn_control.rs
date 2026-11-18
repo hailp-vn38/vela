@@ -5,20 +5,23 @@ use super::harness::*;
 
 #[test]
 fn active_turn_capacity_denial_finishes_without_stt_or_history() {
-    let runtime = Arc::new(AsrWorkerRuntime::new(
-        Arc::new(SlowAsr),
-        WorkerRuntimeConfig {
-            max_workers: 2,
-            voice_reserved_capacity: 1,
-            command_capacity: 8,
-            final_timeout: Duration::from_secs(1),
-            cleanup_grace: Duration::from_secs(1),
-        },
-    ));
-    let vad = Arc::new(VadWorkerRuntime::new(
-        Arc::new(FakeVad),
-        WorkerRuntimeConfig::default(),
-    ));
+    let runtime = Arc::new(
+        AsrWorkerRuntime::on_demand(
+            Arc::new(SlowAsr),
+            WorkerRuntimeConfig {
+                max_workers: 2,
+                voice_reserved_capacity: 1,
+                command_capacity: 8,
+                final_timeout: Duration::from_secs(1),
+                cleanup_grace: Duration::from_secs(1),
+            },
+        )
+        .expect("valid test worker runtime configuration"),
+    );
+    let vad = Arc::new(
+        VadWorkerRuntime::on_demand(Arc::new(FakeVad), WorkerRuntimeConfig::default())
+            .expect("valid test worker runtime configuration"),
+    );
     let limiter = Arc::new(ActiveTurnLimiter::new(1));
     let (first_control, _) = mpsc::channel(1);
     let (first_audio, _) = mpsc::channel(1);
@@ -93,20 +96,23 @@ fn active_turn_capacity_denial_finishes_without_stt_or_history() {
 
 #[test]
 fn replacement_invalidates_a_late_final_without_emitting_stale_stt() {
-    let runtime = Arc::new(AsrWorkerRuntime::new(
-        Arc::new(SlowAsr),
-        WorkerRuntimeConfig {
-            max_workers: 2,
-            voice_reserved_capacity: 1,
-            command_capacity: 8,
-            final_timeout: Duration::from_secs(1),
-            cleanup_grace: Duration::from_secs(1),
-        },
-    ));
-    let vad = Arc::new(VadWorkerRuntime::new(
-        Arc::new(FakeVad),
-        WorkerRuntimeConfig::default(),
-    ));
+    let runtime = Arc::new(
+        AsrWorkerRuntime::on_demand(
+            Arc::new(SlowAsr),
+            WorkerRuntimeConfig {
+                max_workers: 2,
+                voice_reserved_capacity: 1,
+                command_capacity: 8,
+                final_timeout: Duration::from_secs(1),
+                cleanup_grace: Duration::from_secs(1),
+            },
+        )
+        .expect("valid test worker runtime configuration"),
+    );
+    let vad = Arc::new(
+        VadWorkerRuntime::on_demand(Arc::new(FakeVad), WorkerRuntimeConfig::default())
+            .expect("valid test worker runtime configuration"),
+    );
     let (control, mut messages) = mpsc::channel(2);
     let (audio, _) = mpsc::channel(1);
     let mut actor =

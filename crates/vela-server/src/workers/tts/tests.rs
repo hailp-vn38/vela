@@ -53,10 +53,13 @@ async fn tts_diagnostic_preserves_worker_and_validation_failure_causes() {
     ];
     for (error, cause) in cases {
         for validation in [false, true] {
-            let runtime = Arc::new(TtsWorkerRuntime::new(
-                Arc::new(FailingTts(error, validation)),
-                WorkerRuntimeConfig::default(),
-            ));
+            let runtime = Arc::new(
+                TtsWorkerRuntime::retained(
+                    Arc::new(FailingTts(error, validation)),
+                    WorkerRuntimeConfig::default(),
+                )
+                .expect("valid test worker runtime configuration"),
+            );
             for _ in 0..2 {
                 let mut operation = runtime.diagnostic(TtsDiagnosticRequest {
                     text: "hello".into(),
@@ -106,7 +109,7 @@ impl TtsProvider for ControlledTts {
 fn fixture() -> (TtsWorkerRuntime, mpsc::Sender<usize>, mpsc::Receiver<()>) {
     let (chunks_tx, chunks_rx) = mpsc::channel();
     let (emitted_tx, emitted_rx) = mpsc::channel();
-    let runtime = TtsWorkerRuntime::new(
+    let runtime = TtsWorkerRuntime::retained(
         Arc::new(ControlledTts {
             chunks: Arc::new(Mutex::new(chunks_rx)),
             emitted: emitted_tx,
@@ -117,7 +120,8 @@ fn fixture() -> (TtsWorkerRuntime, mpsc::Sender<usize>, mpsc::Receiver<()>) {
             cleanup_grace: Duration::from_secs(5),
             ..WorkerRuntimeConfig::default()
         },
-    );
+    )
+    .expect("valid test worker runtime configuration");
     (runtime, chunks_tx, emitted_rx)
 }
 fn emit(chunks: &mpsc::Sender<usize>, emitted: &mpsc::Receiver<()>, samples: usize) {
@@ -248,14 +252,15 @@ impl TtsProvider for ShortTts {
 
 #[test]
 fn background_reset_receipt_tracks_its_worker_not_the_entire_pool() {
-    let runtime = TtsWorkerRuntime::new(
+    let runtime = TtsWorkerRuntime::retained(
         Arc::new(ShortTts),
         WorkerRuntimeConfig {
             max_workers: 2,
             voice_reserved_capacity: 1,
             ..WorkerRuntimeConfig::default()
         },
-    );
+    )
+    .expect("valid test worker runtime configuration");
     assert!(runtime.has_background_capacity());
     for _ in 0..2 {
         let lease = runtime.start_background("one shot".into()).unwrap();
@@ -310,10 +315,13 @@ async fn tts_default_selection_and_pinned_voice_reach_the_same_worker_interface(
     }
 
     let seen = Arc::new(Mutex::new(Vec::new()));
-    let runtime = Arc::new(TtsWorkerRuntime::new(
-        Arc::new(RecordingSelection(seen.clone())),
-        WorkerRuntimeConfig::default(),
-    ));
+    let runtime = Arc::new(
+        TtsWorkerRuntime::retained(
+            Arc::new(RecordingSelection(seen.clone())),
+            WorkerRuntimeConfig::default(),
+        )
+        .expect("valid test worker runtime configuration"),
+    );
     let lease = runtime.start("Voice session".into()).unwrap();
     loop {
         match runtime.poll(lease).unwrap() {
@@ -407,14 +415,15 @@ fn diagnostic_selection_runtime(
     binding: TtsSelection,
 ) -> (TtsWorkerRuntime, Arc<Mutex<Vec<TtsDiagnosticRequest>>>) {
     let seen = Arc::new(Mutex::new(Vec::new()));
-    let runtime = TtsWorkerRuntime::new_with_binding(
+    let runtime = TtsWorkerRuntime::retained_with_binding(
         Arc::new(DiagnosticSelectionTts {
             adapter,
             seen: Arc::clone(&seen),
         }),
         WorkerRuntimeConfig::default(),
         binding,
-    );
+    )
+    .expect("valid test worker runtime configuration");
     (runtime, seen)
 }
 

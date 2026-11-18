@@ -673,20 +673,20 @@ mod tests {
             vad: HashMap::from([(
                 "vad".to_owned(),
                 LoadedVad {
-                    runtime: Arc::new(VadWorkerRuntime::new(
-                        Arc::new(UnavailableVad),
-                        worker.clone(),
-                    )),
+                    runtime: Arc::new(
+                        VadWorkerRuntime::on_demand(Arc::new(UnavailableVad), worker.clone())
+                            .expect("valid test worker runtime configuration"),
+                    ),
                     segmenter: VadSegmenterConfig::default(),
                     pre_roll_samples: 4_800,
                 },
             )]),
             asr: HashMap::from([(
                 "asr".to_owned(),
-                Arc::new(AsrWorkerRuntime::new(
-                    Arc::new(UnavailableAsr),
-                    worker.clone(),
-                )),
+                Arc::new(
+                    AsrWorkerRuntime::on_demand(Arc::new(UnavailableAsr), worker.clone())
+                        .expect("valid test worker runtime configuration"),
+                ),
             )]),
             // Two distinct LLM instances so a switch between already-loaded runtimes is provable
             // by runtime identity rather than by binding name alone.
@@ -710,7 +710,10 @@ mod tests {
             ]),
             tts: HashMap::from([(
                 "tts".to_owned(),
-                Arc::new(TtsWorkerRuntime::new(Arc::new(UnavailableTts), worker)),
+                Arc::new(
+                    TtsWorkerRuntime::retained(Arc::new(UnavailableTts), worker)
+                        .expect("valid test worker runtime configuration"),
+                ),
             )]),
         }
     }

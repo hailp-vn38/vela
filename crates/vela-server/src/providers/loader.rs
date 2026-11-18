@@ -132,7 +132,7 @@ pub(crate) fn load_local_with_metering(
             id.clone(),
             LoadedVad {
                 runtime: Arc::new(
-                    VadWorkerRuntime::try_new(
+                    VadWorkerRuntime::retained(
                         Arc::clone(&provider),
                         WorkerRuntimeConfig {
                             max_workers: config.workers.vad.max_workers,
@@ -175,7 +175,7 @@ pub(crate) fn load_local_with_metering(
         asr_runtimes.insert(
             id.clone(),
             Arc::new(
-                AsrWorkerRuntime::try_new(
+                AsrWorkerRuntime::retained(
                     Arc::clone(&provider),
                     WorkerRuntimeConfig {
                         max_workers: config.workers.asr.max_workers,
@@ -243,7 +243,7 @@ pub(crate) fn load_local_with_metering(
         tts_runtimes.insert(
             id.clone(),
             Arc::new(
-                TtsWorkerRuntime::try_new_with_binding(
+                TtsWorkerRuntime::retained_with_binding(
                     Arc::clone(&provider),
                     WorkerRuntimeConfig {
                         // Deployment startup must honour the adapter's resident native width so it

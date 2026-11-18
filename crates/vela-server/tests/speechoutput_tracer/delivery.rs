@@ -140,23 +140,32 @@ async fn explicit_abort_admits_urgent_stop_and_invalidates_queued_turn_payload_u
     ));
     let runtimes = vela_server::session::SessionRuntimes {
         job_submit: None,
-        asr: Arc::new(vela_server::workers::AsrWorkerRuntime::new(
-            asr,
-            vela_server::workers::WorkerRuntimeConfig::default(),
-        )),
-        vad: Arc::new(vela_server::workers::VadWorkerRuntime::new(
-            vad,
-            vela_server::workers::WorkerRuntimeConfig::default(),
-        )),
+        asr: Arc::new(
+            vela_server::workers::AsrWorkerRuntime::on_demand(
+                asr,
+                vela_server::workers::WorkerRuntimeConfig::default(),
+            )
+            .expect("valid test worker runtime configuration"),
+        ),
+        vad: Arc::new(
+            vela_server::workers::VadWorkerRuntime::on_demand(
+                vad,
+                vela_server::workers::WorkerRuntimeConfig::default(),
+            )
+            .expect("valid test worker runtime configuration"),
+        ),
         llm: Arc::new(vela_server::workers::LlmRuntime::new(
             llm,
             1,
             Duration::from_secs(60),
         )),
-        tts: Arc::new(vela_server::workers::TtsWorkerRuntime::new(
-            tts,
-            vela_server::workers::WorkerRuntimeConfig::default(),
-        )),
+        tts: Arc::new(
+            vela_server::workers::TtsWorkerRuntime::retained(
+                tts,
+                vela_server::workers::WorkerRuntimeConfig::default(),
+            )
+            .expect("valid test worker runtime configuration"),
+        ),
         active_turn_limiter: Arc::new(vela_server::session::ActiveTurnLimiter::new(1)),
         vad_segmenter_config: vela_server::audio::VadSegmenterConfig::default(),
         pre_roll_samples: 4_800,
