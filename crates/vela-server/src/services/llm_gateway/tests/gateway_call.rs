@@ -137,6 +137,12 @@ async fn gateway_call_c4_committed_unauthorized_is_not_refreshed() {
         GatewayCallErrorKind::Attempt(FailureKind::Unauthorized)
     );
     assert_eq!(fake.refresh_call_count(), 0);
+    assert_eq!(
+        hub.health_probe(&GatewayBinding::Account(
+            error.account_key.expect("attempt account key"),
+        )),
+        Err(GatewayError::AccountReauthRequired)
+    );
 }
 
 #[tokio::test]

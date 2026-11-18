@@ -46,6 +46,7 @@ async fn test_hub_with_fakes() -> (
     (hub, fake_map, db)
 }
 
+mod account_health;
 mod account_lifecycle;
 mod gateway_call;
 mod muse_runtime;

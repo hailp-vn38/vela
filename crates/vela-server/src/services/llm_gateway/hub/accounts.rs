@@ -8,6 +8,7 @@ impl LlmGatewayHub {
         let bound_map = self.load_bound_providers().await;
         let now = Instant::now();
         let guard = self.snapshot.read().unwrap_or_else(|p| p.into_inner());
+        let health = self.health.read().unwrap_or_else(|p| p.into_inner());
         let quotas_guard = self.quotas.read().unwrap_or_else(|p| p.into_inner());
         let mut list: Vec<&LoadedGatewayAccount> = guard
             .accounts
@@ -25,7 +26,13 @@ impl LlmGatewayHub {
             .into_iter()
             .map(|acc| {
                 let cached_quota = quotas_guard.get(&acc.account_key).cloned();
-                Self::to_account_view(acc, now, &bound_map, cached_quota)
+                Self::to_account_view(
+                    acc,
+                    health.get(&acc.account_key),
+                    now,
+                    &bound_map,
+                    cached_quota,
+                )
             })
             .collect())
     }
@@ -37,17 +44,25 @@ impl LlmGatewayHub {
         let bound_map = self.load_bound_providers().await;
         let now = Instant::now();
         let guard = self.snapshot.read().unwrap_or_else(|p| p.into_inner());
+        let health = self.health.read().unwrap_or_else(|p| p.into_inner());
         let quotas_guard = self.quotas.read().unwrap_or_else(|p| p.into_inner());
         let acc = guard
             .accounts
             .get(account_key)
             .ok_or(GatewayError::AccountNotFound)?;
         let cached_quota = quotas_guard.get(account_key).cloned();
-        Ok(Self::to_account_view(acc, now, &bound_map, cached_quota))
+        Ok(Self::to_account_view(
+            acc,
+            health.get(account_key),
+            now,
+            &bound_map,
+            cached_quota,
+        ))
     }
 
     pub(super) fn to_account_view(
         acc: &LoadedGatewayAccount,
+        health: Option<&AccountHealth>,
         now: Instant,
         bound_map: &HashMap<String, Vec<GatewayBoundProviderRef>>,
         quota: Option<GatewayAccountQuota>,
@@ -59,6 +74,7 @@ impl LlmGatewayHub {
         if let Some(pool_bound) = bound_map.get(&format!("pool:{}", acc.vendor.as_str())) {
             bound.extend(pool_bound.iter().cloned());
         }
+        let observed_unauthorized = health.is_some_and(|state| state.needs_reauth(acc));
         GatewayAccountView {
             account_key: acc.account_key.clone(),
             vendor: acc.vendor,
@@ -67,12 +83,22 @@ impl LlmGatewayHub {
             credential_metadata: credentials::metadata(Some(&acc.credential_json)),
             enabled: acc.enabled,
             priority: acc.priority,
-            status: acc.status,
-            cooldown_remaining_secs: acc.cooldown_remaining_secs(now),
+            status: if observed_unauthorized {
+                GatewayAccountStatus::ReauthRequired
+            } else {
+                acc.status
+            },
+            cooldown_remaining_secs: health
+                .map(|state| state.cooldown_remaining_secs(now))
+                .unwrap_or_default(),
             expires_at: acc.expires_at,
             last_refreshed_at: acc.last_refreshed_at,
-            last_used_at: acc.last_used_at,
-            last_error: acc.last_error.clone(),
+            last_used_at: health
+                .and_then(|state| state.last_used_at)
+                .or(acc.last_used_at),
+            last_error: health
+                .and_then(|state| state.last_error.clone())
+                .or_else(|| acc.last_error.clone()),
             bound_providers: bound,
             quota,
         }
@@ -205,10 +231,20 @@ impl LlmGatewayHub {
                 acc.status = next_status;
                 if toggled_enabled {
                     acc.last_error = None;
-                    acc.cooldown_until = None;
                 }
             }
             guard.rebuild_vendor_index();
+        }
+        if toggled_enabled
+            && let Some(health) = self
+                .health
+                .write()
+                .unwrap_or_else(|p| p.into_inner())
+                .get_mut(account_key)
+        {
+            health.cooldown_until = None;
+            health.observed_unauthorized = None;
+            health.last_error = None;
         }
 
         self.get_account_view(account_key).await
@@ -245,6 +281,10 @@ impl LlmGatewayHub {
             guard.rebuild_vendor_index();
         }
         self.quotas
+            .write()
+            .unwrap_or_else(|p| p.into_inner())
+            .remove(account_key);
+        self.health
             .write()
             .unwrap_or_else(|p| p.into_inner())
             .remove(account_key);

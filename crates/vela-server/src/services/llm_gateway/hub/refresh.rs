@@ -13,15 +13,25 @@ impl LlmGatewayHub {
         let default_margin = margin_secs.max(0);
         let due_keys: Vec<(String, Option<i64>)> = {
             let guard = self.snapshot.read().unwrap_or_else(|p| p.into_inner());
+            let health = self.health.read().unwrap_or_else(|p| p.into_inner());
             guard
                 .accounts
                 .values()
                 .filter_map(|acc| {
-                    if !acc.enabled || acc.cooldown_remaining_secs(now) > 0 {
+                    let account_health = health.get(&acc.account_key);
+                    if !acc.enabled
+                        || account_health
+                            .is_some_and(|state| state.cooldown_remaining_secs(now) > 0)
+                    {
                         return None;
                     }
                     let drv = self.drivers.get(&acc.vendor);
-                    if acc.status == GatewayAccountStatus::Active {
+                    let observed_unauthorized =
+                        account_health.is_some_and(|state| state.needs_reauth(acc));
+                    let observed_error = account_health
+                        .and_then(|state| state.last_error.as_deref())
+                        .or(acc.last_error.as_deref());
+                    if acc.status == GatewayAccountStatus::Active && !observed_unauthorized {
                         let eff_margin = drv
                             .map(|d| d.proactive_refresh_margin_secs(default_margin))
                             .unwrap_or(default_margin);
@@ -29,9 +39,10 @@ impl LlmGatewayHub {
                         if acc.expires_at.is_some_and(|exp| exp <= eff_threshold) {
                             return Some((acc.account_key.clone(), Some(eff_threshold)));
                         }
-                    } else if acc.status == GatewayAccountStatus::ReauthRequired
+                    } else if (acc.status == GatewayAccountStatus::ReauthRequired
+                        || observed_unauthorized)
                         && let (Some(d), Some(b)) = (drv, acc.bundle.as_ref())
-                        && d.can_self_heal_reauth(b, acc.last_error.as_deref())
+                        && d.can_self_heal_reauth(b, observed_error)
                     {
                         return Some((acc.account_key.clone(), None));
                     }
@@ -172,7 +183,7 @@ impl LlmGatewayHub {
         }
 
         let mut guard = self.snapshot.write().unwrap_or_else(|p| p.into_inner());
-        if let Some(acc) = guard.accounts.get_mut(account_key) {
+        let updated = if let Some(acc) = guard.accounts.get_mut(account_key) {
             acc.credential_json = credential_json;
             acc.bundle = Some(exchanged.bundle);
             acc.extra_headers = extra_headers;
@@ -187,7 +198,17 @@ impl LlmGatewayHub {
             };
             acc.last_error = None;
             acc.last_refreshed_at = Some(now_epoch);
-            acc.cooldown_until = None;
+            true
+        } else {
+            false
+        };
+        drop(guard);
+        if updated {
+            let mut health = self.health.write().unwrap_or_else(|p| p.into_inner());
+            let state = health.entry(account_key.to_owned()).or_default();
+            state.cooldown_until = None;
+            state.observed_unauthorized = None;
+            state.last_error = None;
         }
         Ok(())
     }
@@ -198,11 +219,19 @@ impl LlmGatewayHub {
         err_code: &str,
     ) {
         let now = Instant::now();
-        let mut guard = self.snapshot.write().unwrap_or_else(|p| p.into_inner());
-        if let Some(acc) = guard.accounts.get_mut(account_key) {
-            acc.cooldown_until = Some(now + Duration::from_secs(DEFAULT_COOLDOWN_SECS));
-            acc.last_error = Some(err_code.to_owned());
+        if !self
+            .snapshot
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .accounts
+            .contains_key(account_key)
+        {
+            return;
         }
+        let mut health = self.health.write().unwrap_or_else(|p| p.into_inner());
+        let state = health.entry(account_key.to_owned()).or_default();
+        state.cooldown_until = Some(now + Duration::from_secs(DEFAULT_COOLDOWN_SECS));
+        state.last_error = Some(err_code.to_owned());
     }
 
     pub(super) async fn mark_account_reauth_required(&self, account_key: &str, err_code: &str) {

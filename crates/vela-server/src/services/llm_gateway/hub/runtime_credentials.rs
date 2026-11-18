@@ -112,51 +112,19 @@ impl LlmGatewayHub {
         account_key: &str,
     ) -> Result<GatewayAccountView, GatewayError> {
         {
-            let mut guard = self.snapshot.write().unwrap_or_else(|p| p.into_inner());
-            let acc = guard
+            let guard = self.snapshot.read().unwrap_or_else(|p| p.into_inner());
+            guard
                 .accounts
-                .get_mut(account_key)
+                .get(account_key)
                 .ok_or(GatewayError::AccountNotFound)?;
-            acc.cooldown_until = None;
-            acc.last_error = None;
+        }
+        {
+            let mut health = self.health.write().unwrap_or_else(|p| p.into_inner());
+            let state = health.entry(account_key.to_owned()).or_default();
+            state.cooldown_until = None;
+            state.observed_unauthorized = None;
+            state.last_error = None;
         }
         self.get_account_view(account_key).await
-    }
-
-    pub(super) async fn clear_stale_unauthorized_on_valid_token(&self, account_key: &str) {
-        let should_update_db = {
-            let mut guard = self.snapshot.write().unwrap_or_else(|p| p.into_inner());
-            let Some(acc) = guard.accounts.get_mut(account_key) else {
-                return;
-            };
-            let had_unauthorized = acc.last_error.as_deref() == Some("upstream_unauthorized")
-                || acc.status == GatewayAccountStatus::ReauthRequired;
-            if !had_unauthorized {
-                return;
-            }
-            if acc.last_error.as_deref() == Some("upstream_unauthorized") {
-                acc.last_error = None;
-            }
-            if acc.status == GatewayAccountStatus::ReauthRequired && acc.bundle.is_some() {
-                acc.status = if acc.enabled {
-                    GatewayAccountStatus::Active
-                } else {
-                    GatewayAccountStatus::Disabled
-                };
-            }
-            true
-        };
-
-        if should_update_db && let Some(pool) = &self.pool {
-            let _ = sqlx::query(
-                "UPDATE llm_gateway_accounts \
-                 SET status = CASE WHEN enabled = 0 THEN 'disabled' ELSE 'active' END, \
-                     last_error = NULL \
-                 WHERE account_key = ? AND (status = 'reauth_required' OR last_error = 'upstream_unauthorized')",
-            )
-            .bind(account_key)
-            .execute(pool)
-            .await;
-        }
     }
 }

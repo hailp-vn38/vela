@@ -26,3 +26,5 @@ Mục 6 của tài liệu thiết kế; G6, G8, G9. `reload_snapshot` phải t�
 ## Comments
 
 - 2026-11-19: Q2 chốt, giữ G8 như mô tả.
+- 2026-11-19: Hành vi có chủ đích theo Q2: đọc quota thành công không xoá quan sát 401; chỉ thay credential, refresh thành công hoặc thao tác Admin mới xoá. Sửa regression Gemini để khoá hành vi này; xác nhận bật lại account và `clear_cooldown` xoá Account Health.
+- Evidence: `scripts/agent-test.sh targeted services::llm_gateway::tests vela-server` PASS (31/31); `targeted account_health` PASS (3/3); `targeted gateway_call_c` PASS (12/12); `targeted provider_health_pool_probe_reads_only_the_snapshot_and_does_not_advance_cursors vela-server` PASS (1/1); `check vela-server`, `run -- cargo fmt --all -- --check`, và `run -- cargo clippy -p vela-server --all-targets -- -D warnings` PASS. `targeted llm_gateway vela-server` trả PASS nhưng chọn 0 test, nên không tính evidence. `package vela-server` và `full`: NOT_RUN, để chạy ở gate cuối trước resolve.

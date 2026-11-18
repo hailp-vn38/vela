@@ -77,11 +77,6 @@ impl LlmGatewayHub {
             }
         };
 
-        // A successful quota fetch proves the OAuth token is accepted by upstream (not 401),
-        // so clear any stale `upstream_unauthorized` error or false `ReauthRequired` status.
-        self.clear_stale_unauthorized_on_valid_token(account_key)
-            .await;
-
         if let Some(ref discovered_ctx) = vendor_snapshot.discovered_account_context_id
             && bundle.account_context_id.is_none()
         {

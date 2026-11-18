@@ -467,7 +467,6 @@ impl LlmGatewayHub {
                     last_error: None,
                     last_refreshed_at: Some(now_epoch),
                     last_used_at: None,
-                    cooldown_until: None,
                 },
             );
             guard.rebuild_vendor_index();

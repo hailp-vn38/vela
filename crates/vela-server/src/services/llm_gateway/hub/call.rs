@@ -122,18 +122,15 @@ impl LlmGatewayHub {
                     });
                 }
                 Err(failure) => {
-                    if !failure.committed {
-                        match failure.kind {
-                            FailureKind::RateLimited { retry_after_secs } => self.report_outcome(
-                                &account_key,
-                                GatewayCallOutcome::RateLimited { retry_after_secs },
-                            ),
-                            FailureKind::Unauthorized => {
-                                self.report_outcome(&account_key, GatewayCallOutcome::Unauthorized)
-                            }
-                            FailureKind::Transient | FailureKind::Rejected | FailureKind::Fatal => {
-                            }
+                    match failure.kind {
+                        FailureKind::RateLimited { retry_after_secs } => self.report_outcome(
+                            &account_key,
+                            GatewayCallOutcome::RateLimited { retry_after_secs },
+                        ),
+                        FailureKind::Unauthorized => {
+                            self.report_outcome(&account_key, GatewayCallOutcome::Unauthorized)
                         }
+                        FailureKind::Transient | FailureKind::Rejected | FailureKind::Fatal => {}
                     }
 
                     let should_fail_over = pool

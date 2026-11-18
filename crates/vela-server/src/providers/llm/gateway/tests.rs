@@ -1727,7 +1727,7 @@ async fn llm_gateway_gemini_403_does_not_mark_upstream_unauthorized_and_pool_fai
     }
     assert_eq!(out, "Phản hồi từ tài khoản thứ hai");
 
-    // 3. Verify that if an account had `upstream_unauthorized`, toggling enabled or fetching quota clears `last_error`
+    // 3. Account Health remains reauth-required until a credential change or explicit Admin action.
     hub.report_outcome(&acc1.account_key, GatewayCallOutcome::Unauthorized);
     let disabled_view = hub
         .update_account(
@@ -1742,6 +1742,19 @@ async fn llm_gateway_gemini_403_does_not_mark_upstream_unauthorized_and_pool_fai
         .expect("disable acc1");
     assert_eq!(disabled_view.status, GatewayAccountStatus::Disabled);
     assert_eq!(disabled_view.last_error, None);
+    let enabled_view = hub
+        .update_account(
+            &acc1.account_key,
+            UpdateGatewayAccountPatch {
+                label: None,
+                enabled: Some(true),
+                priority: None,
+            },
+        )
+        .await
+        .expect("enable acc1 clears observed unauthorized");
+    assert_eq!(enabled_view.status, GatewayAccountStatus::Active);
+    assert_eq!(enabled_view.last_error, None);
 
     hub.report_outcome(&acc2.account_key, GatewayCallOutcome::Unauthorized);
     let _quota = hub
@@ -1756,8 +1769,18 @@ async fn llm_gateway_gemini_403_does_not_mark_upstream_unauthorized_and_pool_fai
         .iter()
         .find(|a| a.account_key == acc2.account_key)
         .expect("v2");
-    assert_eq!(v2_after.status, GatewayAccountStatus::Active);
-    assert_eq!(v2_after.last_error, None);
+    assert_eq!(v2_after.status, GatewayAccountStatus::ReauthRequired);
+    assert_eq!(
+        v2_after.last_error.as_deref(),
+        Some("upstream_unauthorized")
+    );
+
+    let cleared_view = hub
+        .clear_cooldown(&acc2.account_key)
+        .await
+        .expect("explicit Admin clear resets Account Health");
+    assert_eq!(cleared_view.status, GatewayAccountStatus::Active);
+    assert_eq!(cleared_view.last_error, None);
 }
 
 #[tokio::test]

@@ -4,6 +4,7 @@ impl LlmGatewayHub {
     pub fn list_vendors(&self) -> Vec<GatewayVendorInfo> {
         let now = Instant::now();
         let guard = self.snapshot.read().unwrap_or_else(|p| p.into_inner());
+        let health = self.health.read().unwrap_or_else(|p| p.into_inner());
         GatewayVendor::ALL
             .into_iter()
             .map(|vendor| {
@@ -15,11 +16,22 @@ impl LlmGatewayHub {
                 let total_accounts = vendor_accounts.len();
                 let cooling_down_accounts = vendor_accounts
                     .iter()
-                    .filter(|a| a.cooldown_remaining_secs(now) > 0)
+                    .filter(|a| {
+                        health
+                            .get(&a.account_key)
+                            .is_some_and(|state| state.cooldown_remaining_secs(now) > 0)
+                    })
                     .count();
                 let active_accounts = vendor_accounts
                     .iter()
-                    .filter(|a| a.is_ready_for_lease(now))
+                    .filter(|a| {
+                        a.enabled
+                            && a.status == GatewayAccountStatus::Active
+                            && a.bundle.is_some()
+                            && health.get(&a.account_key).is_none_or(|state| {
+                                !state.needs_reauth(a) && state.cooldown_remaining_secs(now) == 0
+                            })
+                    })
                     .count();
                 GatewayVendorInfo {
                     vendor,

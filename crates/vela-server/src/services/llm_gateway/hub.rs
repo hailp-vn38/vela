@@ -8,6 +8,7 @@ use std::{
 };
 
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
 use tokio_util::sync::CancellationToken;
 
@@ -60,10 +61,53 @@ pub(crate) struct LoadedGatewayAccount {
     pub last_error: Option<String>,
     pub last_refreshed_at: Option<i64>,
     pub last_used_at: Option<i64>,
-    pub cooldown_until: Option<Instant>,
 }
 
 impl LoadedGatewayAccount {
+    pub fn credential_fingerprint(&self) -> CredentialFingerprint {
+        let bundle = self.bundle.as_ref();
+        let refresh_token = bundle.and_then(|bundle| bundle.refresh_token.as_deref());
+        let upstream_token = bundle.and_then(|bundle| bundle.upstream_oauth_token.as_deref());
+        let account_context_id = bundle.and_then(|bundle| bundle.account_context_id.as_deref());
+        let access_token = bundle.map(|bundle| bundle.access_token.as_str());
+        let input = serde_json::to_vec(&(
+            access_token,
+            refresh_token,
+            upstream_token,
+            account_context_id,
+        ))
+        .expect("OAuth credential tuple serializes");
+        CredentialFingerprint(Sha256::digest(input).into())
+    }
+
+    pub fn lease(&self) -> Result<GatewayLease, GatewayError> {
+        let bundle = self
+            .bundle
+            .as_ref()
+            .ok_or(GatewayError::AccountReauthRequired)?;
+        Ok(GatewayLease {
+            account_key: self.account_key.clone(),
+            vendor: self.vendor,
+            access_token: SecretString::new(bundle.access_token.clone()),
+            base_url: self.vendor.default_base_url().to_owned(),
+            extra_headers: self.extra_headers.clone(),
+            account_context_id: bundle.account_context_id.clone(),
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct CredentialFingerprint([u8; 32]);
+
+#[derive(Debug, Clone, Default)]
+pub(crate) struct AccountHealth {
+    pub cooldown_until: Option<Instant>,
+    pub observed_unauthorized: Option<CredentialFingerprint>,
+    pub last_error: Option<String>,
+    pub last_used_at: Option<i64>,
+}
+
+impl AccountHealth {
     pub fn cooldown_remaining_secs(&self, now: Instant) -> u64 {
         self.cooldown_until
             .and_then(|until| until.checked_duration_since(now))
@@ -71,21 +115,19 @@ impl LoadedGatewayAccount {
             .unwrap_or(0)
     }
 
-    pub fn is_ready_for_lease(&self, now: Instant) -> bool {
-        self.enabled
-            && self.status == GatewayAccountStatus::Active
-            && self.bundle.is_some()
-            && self.cooldown_remaining_secs(now) == 0
+    pub fn needs_reauth(&self, account: &LoadedGatewayAccount) -> bool {
+        self.observed_unauthorized
+            .is_some_and(|fingerprint| fingerprint == account.credential_fingerprint())
     }
 }
 
 #[derive(Debug, Default, Clone)]
-pub(crate) struct GatewayRuntimeSnapshot {
+pub(crate) struct GatewayRecords {
     pub accounts: BTreeMap<String, LoadedGatewayAccount>,
     pub ordered_keys_by_vendor: BTreeMap<GatewayVendor, Vec<String>>,
 }
 
-impl GatewayRuntimeSnapshot {
+impl GatewayRecords {
     fn rebuild_vendor_index(&mut self) {
         self.ordered_keys_by_vendor.clear();
         for vendor in GatewayVendor::ALL {
@@ -111,7 +153,8 @@ pub struct LlmGatewayHub {
     pool: Option<SqlitePool>,
     secret_resolver: Arc<dyn SecretResolver>,
     drivers: BTreeMap<GatewayVendor, Arc<dyn OAuthVendorDriver>>,
-    snapshot: RwLock<GatewayRuntimeSnapshot>,
+    snapshot: RwLock<GatewayRecords>,
+    health: RwLock<HashMap<String, AccountHealth>>,
     quotas: RwLock<HashMap<String, GatewayAccountQuota>>,
     sessions: Mutex<HashMap<String, OAuthLoginSession>>,
     refresh_locks: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
@@ -144,7 +187,8 @@ impl LlmGatewayHub {
             pool,
             secret_resolver,
             drivers,
-            snapshot: RwLock::new(GatewayRuntimeSnapshot::default()),
+            snapshot: RwLock::new(GatewayRecords::default()),
+            health: RwLock::new(HashMap::new()),
             quotas: RwLock::new(HashMap::new()),
             sessions: Mutex::new(HashMap::new()),
             refresh_locks: Mutex::new(HashMap::new()),
@@ -201,16 +245,7 @@ impl LlmGatewayHub {
         .await
         .map_err(|_| GatewayError::DatabaseUnavailable)?;
 
-        let existing_cooldowns: HashMap<String, Option<Instant>> = {
-            let guard = self.snapshot.read().unwrap_or_else(|p| p.into_inner());
-            guard
-                .accounts
-                .iter()
-                .map(|(k, v)| (k.clone(), v.cooldown_until))
-                .collect()
-        };
-
-        let mut next_snapshot = GatewayRuntimeSnapshot::default();
+        let mut next_snapshot = GatewayRecords::default();
         for (
             account_key,
             vendor_str,
@@ -243,7 +278,6 @@ impl LlmGatewayHub {
             if bundle.is_none() && status == GatewayAccountStatus::Active {
                 status = GatewayAccountStatus::ReauthRequired;
             }
-            let cooldown_until = existing_cooldowns.get(&account_key).copied().flatten();
             next_snapshot.accounts.insert(
                 account_key.clone(),
                 LoadedGatewayAccount {
@@ -261,14 +295,29 @@ impl LlmGatewayHub {
                     last_error,
                     last_refreshed_at,
                     last_used_at,
-                    cooldown_until,
                 },
             );
         }
         next_snapshot.rebuild_vendor_index();
 
-        let mut guard = self.snapshot.write().unwrap_or_else(|p| p.into_inner());
-        *guard = next_snapshot;
+        let mut records = self.snapshot.write().unwrap_or_else(|p| p.into_inner());
+        let mut health = self.health.write().unwrap_or_else(|p| p.into_inner());
+        health.retain(|key, state| {
+            let Some(record) = next_snapshot.accounts.get(key) else {
+                return false;
+            };
+            if state
+                .observed_unauthorized
+                .is_some_and(|fingerprint| fingerprint != record.credential_fingerprint())
+            {
+                state.observed_unauthorized = None;
+                if state.last_error.as_deref() == Some("upstream_unauthorized") {
+                    state.last_error = None;
+                }
+            }
+            true
+        });
+        *records = next_snapshot;
         Ok(())
     }
 }
