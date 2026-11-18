@@ -6,7 +6,7 @@ mod wire;
 
 use std::{sync::Arc, time::Duration};
 
-pub(super) const MAX_POOL_FAILOVER_ATTEMPTS: usize = 4;
+use super::MAX_POOL_FAILOVER_ATTEMPTS;
 
 use crate::{
     config::{LlmInstanceConfig, OpenAiConfig},

@@ -304,9 +304,14 @@ impl SharedGatewayHub {
 }
 
 mod accounts;
+mod call;
 mod lease;
 mod oauth;
 mod pools;
 mod quotas;
 mod refresh;
 mod runtime_credentials;
+
+pub use call::{
+    AttemptFailure, FailureKind, GatewayCallError, GatewayCallErrorKind, GatewayCallOk, NoLease,
+};

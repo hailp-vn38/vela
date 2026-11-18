@@ -9,7 +9,10 @@ pub mod vendors;
 #[cfg(test)]
 mod tests;
 
-pub use hub::{LlmGatewayHub, SharedGatewayHub};
+pub use hub::{
+    AttemptFailure, FailureKind, GatewayCallError, GatewayCallErrorKind, GatewayCallOk,
+    LlmGatewayHub, NoLease, SharedGatewayHub,
+};
 pub use types::{
     CreatePoolModelRequest, GatewayAccountQuota, GatewayAccountStatus, GatewayAccountView,
     GatewayBinding, GatewayBoundProviderRef, GatewayCallOutcome, GatewayError, GatewayLease,

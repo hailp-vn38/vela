@@ -1,6 +1,20 @@
 use super::*;
 
 impl LlmGatewayHub {
+    /// Returns a binding's vendor from the in-memory snapshot without acquiring a lease.
+    pub fn vendor_of(&self, binding: &GatewayBinding) -> Option<GatewayVendor> {
+        match binding {
+            GatewayBinding::Pool(vendor) => Some(*vendor),
+            GatewayBinding::Account(account_key) => self
+                .snapshot
+                .read()
+                .unwrap_or_else(|p| p.into_inner())
+                .accounts
+                .get(account_key)
+                .map(|account| account.vendor),
+        }
+    }
+
     /// Checks in-memory account availability without acquiring a lease or advancing pool cursors.
     pub fn health_probe(&self, binding: &GatewayBinding) -> Result<(), GatewayError> {
         let now = Instant::now();
@@ -173,6 +187,73 @@ impl LlmGatewayHub {
                 })
             }
         }
+    }
+
+    /// Acquires the next ready pool lease without selecting an account already tried by the
+    /// current Gateway Call. Pool selection remains round-robin and uses the same RAM snapshot.
+    pub(crate) fn acquire_lease_excluding(
+        &self,
+        binding: &GatewayBinding,
+        excluded: &std::collections::HashSet<String>,
+    ) -> Result<GatewayLease, GatewayError> {
+        let GatewayBinding::Pool(vendor) = binding else {
+            let lease = self.acquire_lease(binding)?;
+            return if excluded.contains(&lease.account_key) {
+                Err(GatewayError::PoolExhausted)
+            } else {
+                Ok(lease)
+            };
+        };
+
+        let now = Instant::now();
+        let guard = self.snapshot.read().unwrap_or_else(|p| p.into_inner());
+        let keys = guard
+            .ordered_keys_by_vendor
+            .get(vendor)
+            .ok_or(GatewayError::PoolExhausted)?;
+        let ready: Vec<&LoadedGatewayAccount> = keys
+            .iter()
+            .filter(|key| !excluded.contains(*key))
+            .filter_map(|key| guard.accounts.get(key))
+            .filter(|account| account.is_ready_for_lease(now))
+            .collect();
+        if ready.is_empty() {
+            return Err(GatewayError::PoolExhausted);
+        }
+
+        let quotas_guard = self.quotas.read().unwrap_or_else(|p| p.into_inner());
+        let quota_available: Vec<&LoadedGatewayAccount> = ready
+            .iter()
+            .copied()
+            .filter(|account| {
+                quotas_guard
+                    .get(&account.account_key)
+                    .is_none_or(|quota| !quota.limit_reached)
+            })
+            .collect();
+        let candidates = if quota_available.is_empty() {
+            &ready
+        } else {
+            &quota_available
+        };
+        let cursor = self
+            .pool_cursors
+            .get(vendor)
+            .map(|cursor| cursor.fetch_add(1, Ordering::Relaxed))
+            .unwrap_or(0);
+        let chosen = candidates[cursor % candidates.len()];
+        let bundle = chosen
+            .bundle
+            .as_ref()
+            .ok_or(GatewayError::AccountReauthRequired)?;
+        Ok(GatewayLease {
+            account_key: chosen.account_key.clone(),
+            vendor: chosen.vendor,
+            access_token: SecretString::new(bundle.access_token.clone()),
+            base_url: chosen.vendor.default_base_url().to_owned(),
+            extra_headers: chosen.extra_headers.clone(),
+            account_context_id: bundle.account_context_id.clone(),
+        })
     }
 
     /// Acquires the credential for `account_key` even when the account is in quota/rate-limit

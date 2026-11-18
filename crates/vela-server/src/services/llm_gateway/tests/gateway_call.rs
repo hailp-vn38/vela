@@ -39,7 +39,7 @@ async fn login_account(hub: &LlmGatewayHub, vendor: GatewayVendor, label: &str) 
 }
 
 #[tokio::test]
-async fn c1_account_success_returns_lease_account_and_healthy_state() {
+async fn gateway_call_c1_account_success_returns_lease_account_and_healthy_state() {
     let (hub, _, _) = test_hub_with_fakes().await;
     let account_key = login_account(&hub, GatewayVendor::OpenaiCodex, "c1").await;
 
@@ -52,11 +52,14 @@ async fn c1_account_success_returns_lease_account_and_healthy_state() {
 
     assert_eq!(result.value, "ok");
     assert_eq!(result.account_key, account_key);
-    assert_eq!(hub.probe(&GatewayBinding::Account(account_key)), Ok(()));
+    assert_eq!(
+        hub.health_probe(&GatewayBinding::Account(account_key)),
+        Ok(())
+    );
 }
 
 #[tokio::test]
-async fn c2_unauthorized_refreshes_once_and_retries_with_new_token() {
+async fn gateway_call_c2_unauthorized_refreshes_once_and_retries_with_new_token() {
     let (hub, fakes, _) = test_hub_with_fakes().await;
     let fake = fakes.get(&GatewayVendor::OpenaiCodex).expect("codex");
     let account_key = login_account(&hub, GatewayVendor::OpenaiCodex, "c2").await;
@@ -90,7 +93,7 @@ async fn c2_unauthorized_refreshes_once_and_retries_with_new_token() {
 }
 
 #[tokio::test]
-async fn c3_second_unauthorized_requires_reauth_without_second_refresh() {
+async fn gateway_call_c3_second_unauthorized_requires_reauth_without_second_refresh() {
     let (hub, fakes, _) = test_hub_with_fakes().await;
     let fake = fakes.get(&GatewayVendor::OpenaiCodex).expect("codex");
     let account_key = login_account(&hub, GatewayVendor::OpenaiCodex, "c3").await;
@@ -109,13 +112,13 @@ async fn c3_second_unauthorized_requires_reauth_without_second_refresh() {
     assert_eq!(error.account_key.as_deref(), Some(account_key.as_str()));
     assert_eq!(fake.refresh_call_count(), 1);
     assert_eq!(
-        hub.probe(&GatewayBinding::Account(account_key)),
-        Err(NoLease::NeedsReauth)
+        hub.health_probe(&GatewayBinding::Account(account_key)),
+        Err(GatewayError::AccountReauthRequired)
     );
 }
 
 #[tokio::test]
-async fn c4_committed_unauthorized_is_not_refreshed() {
+async fn gateway_call_c4_committed_unauthorized_is_not_refreshed() {
     let (hub, fakes, _) = test_hub_with_fakes().await;
     let fake = fakes.get(&GatewayVendor::OpenaiCodex).expect("codex");
     let account_key = login_account(&hub, GatewayVendor::OpenaiCodex, "c4").await;
@@ -137,7 +140,7 @@ async fn c4_committed_unauthorized_is_not_refreshed() {
 }
 
 #[tokio::test]
-async fn c5_rate_limited_account_cools_down_and_pool_fails_over_to_another() {
+async fn gateway_call_c5_rate_limited_account_cools_down_and_pool_fails_over_to_another() {
     let (hub, _, _) = test_hub_with_fakes().await;
     login_account(&hub, GatewayVendor::OpenaiCodex, "c5-a").await;
     login_account(&hub, GatewayVendor::OpenaiCodex, "c5-b").await;
@@ -173,13 +176,13 @@ async fn c5_rate_limited_account_cools_down_and_pool_fails_over_to_another() {
     assert_eq!(result.account_key, attempted[1]);
     assert_eq!(result.value, attempted[1]);
     assert_eq!(
-        hub.probe(&GatewayBinding::Account(attempted[0].clone())),
-        Err(NoLease::CoolingDown)
+        hub.health_probe(&GatewayBinding::Account(attempted[0].clone())),
+        Err(GatewayError::AccountCoolingDown)
     );
 }
 
 #[tokio::test]
-async fn c6_pool_with_no_other_ready_account_returns_last_transient_failure() {
+async fn gateway_call_c6_pool_with_no_other_ready_account_returns_last_transient_failure() {
     let (hub, _, _) = test_hub_with_fakes().await;
     login_account(&hub, GatewayVendor::OpenaiCodex, "c6-a").await;
     let attempts = AtomicUsize::new(0);
@@ -203,7 +206,7 @@ async fn c6_pool_with_no_other_ready_account_returns_last_transient_failure() {
 }
 
 #[tokio::test]
-async fn c7_pool_attempts_are_bounded_by_max_failover_attempts() {
+async fn gateway_call_c7_pool_attempts_are_bounded_by_max_failover_attempts() {
     let (hub, _, _) = test_hub_with_fakes().await;
     for n in 0..5 {
         login_account(&hub, GatewayVendor::OpenaiCodex, &format!("c7-{n}")).await;
@@ -215,7 +218,7 @@ async fn c7_pool_attempts_are_bounded_by_max_failover_attempts() {
             let attempted = Arc::clone(&attempted);
             async move {
                 attempted.lock().await.push(lease.account_key);
-                Err(failure(FailureKind::Transient))
+                Err::<(), _>(failure(FailureKind::Transient))
             }
         })
         .await
@@ -237,7 +240,7 @@ async fn c7_pool_attempts_are_bounded_by_max_failover_attempts() {
 }
 
 #[tokio::test]
-async fn c8_committed_transient_failure_does_not_fail_over() {
+async fn gateway_call_c8_committed_transient_failure_does_not_fail_over() {
     let (hub, _, _) = test_hub_with_fakes().await;
     login_account(&hub, GatewayVendor::OpenaiCodex, "c8-a").await;
     login_account(&hub, GatewayVendor::OpenaiCodex, "c8-b").await;
@@ -262,7 +265,7 @@ async fn c8_committed_transient_failure_does_not_fail_over() {
 }
 
 #[tokio::test]
-async fn c9_fatal_failure_does_not_fail_over() {
+async fn gateway_call_c9_fatal_failure_does_not_fail_over() {
     let (hub, _, _) = test_hub_with_fakes().await;
     login_account(&hub, GatewayVendor::OpenaiCodex, "c9-a").await;
     login_account(&hub, GatewayVendor::OpenaiCodex, "c9-b").await;
@@ -287,7 +290,7 @@ async fn c9_fatal_failure_does_not_fail_over() {
 }
 
 #[tokio::test]
-async fn c10_empty_ready_pool_returns_cooling_down_without_calling_attempt() {
+async fn gateway_call_c10_empty_ready_pool_returns_cooling_down_without_calling_attempt() {
     let (hub, _, _) = test_hub_with_fakes().await;
     let account_key = login_account(&hub, GatewayVendor::OpenaiCodex, "c10").await;
     hub.run(&GatewayBinding::Account(account_key), |_| async {
@@ -322,7 +325,7 @@ async fn c10_empty_ready_pool_returns_cooling_down_without_calling_attempt() {
 }
 
 #[tokio::test]
-async fn c11_concurrent_unauthorized_calls_share_one_refresh() {
+async fn gateway_call_c11_concurrent_unauthorized_calls_share_one_refresh() {
     let (hub, fakes, _) = test_hub_with_fakes().await;
     let fake = fakes.get(&GatewayVendor::OpenaiCodex).expect("codex");
     let account_key = login_account(&hub, GatewayVendor::OpenaiCodex, "c11").await;
@@ -361,7 +364,7 @@ async fn c11_concurrent_unauthorized_calls_share_one_refresh() {
 }
 
 #[tokio::test]
-async fn c12_final_attempt_error_keeps_detail_and_account_key() {
+async fn gateway_call_c12_final_attempt_error_keeps_detail_and_account_key() {
     let (hub, _, _) = test_hub_with_fakes().await;
     login_account(&hub, GatewayVendor::OpenaiCodex, "c12-a").await;
     login_account(&hub, GatewayVendor::OpenaiCodex, "c12-b").await;
@@ -372,7 +375,7 @@ async fn c12_final_attempt_error_keeps_detail_and_account_key() {
             let last = Arc::clone(&last);
             async move {
                 *last.lock().await = Some(lease.account_key);
-                Err(AttemptFailure {
+                Err::<(), _>(AttemptFailure {
                     kind: FailureKind::Rejected,
                     committed: false,
                     detail: Some("x".to_owned()),

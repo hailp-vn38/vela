@@ -7,6 +7,8 @@ mod wire_codex;
 mod wire_gemini;
 mod wire_openai;
 
+pub(crate) const MAX_POOL_FAILOVER_ATTEMPTS: usize = 4;
+
 #[cfg(test)]
 mod tests;
 
