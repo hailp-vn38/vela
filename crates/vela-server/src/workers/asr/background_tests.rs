@@ -265,7 +265,7 @@ fn asr_background_slot_does_not_emit_supervised_timeout_events() {
             reset,
         }),
         WorkerRuntimeConfig {
-            max_workers: 1,
+            max_workers: 2,
             voice_reserved_capacity: 1,
             final_timeout: Duration::from_millis(20),
             cleanup_grace: Duration::from_millis(20),

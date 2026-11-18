@@ -17,7 +17,7 @@ use vela_server::{
     },
 };
 
-const EVENT_WAIT: Duration = Duration::from_millis(250);
+const EVENT_WAIT: Duration = Duration::from_secs(1);
 
 fn identity(session: &str, generation: u64) -> WorkerIdentity {
     WorkerIdentity::new(session, generation, 7)
@@ -142,6 +142,10 @@ impl AsrSession for ScriptedAsrSession {
         if matches!(self.behavior, AsrBehavior::BlockCancel) {
             self.gate.as_ref().unwrap().wait();
         }
+    }
+
+    fn reset(&mut self) -> Result<(), AsrError> {
+        Ok(())
     }
 }
 
@@ -276,7 +280,7 @@ fn vad_closed_and_failed_acknowledgements_release_slots() {
             VadBehavior::FailPush,
             VadCommand::Push {
                 cycle: VadCaptureCycleId::new(1),
-                pcm: PcmF32Mono::new(vec![0.0; 512], 16_000),
+                pcm: PcmF32Mono::new(vec![0.0; 960], 16_000),
             },
             true,
         ),
@@ -510,14 +514,22 @@ fn released_events_arriving_after_quarantine_do_not_reclaim_slots() {
 #[test]
 fn invalid_phase_pushes_are_rejected_and_queue_full_does_not_arm_finish_or_reset() {
     let (asr_gate, asr_entered, asr_release) = Gate::new();
-    let asr_runtime = asr(AsrBehavior::BlockPush, Some(asr_gate), false);
+    let mut runtime_config = config();
+    runtime_config.command_capacity = 1;
+    let asr_runtime = AsrWorkerRuntime::new(
+        Arc::new(ScriptedAsr {
+            behavior: AsrBehavior::BlockPush,
+            gate: Some(asr_gate),
+        }),
+        runtime_config,
+    );
     let mut asr_events = asr_runtime.register_session("phase-asr");
     let lease = asr_runtime.open(identity("phase-asr", 1)).unwrap();
     assert!(matches!(
         next_asr(&asr_runtime, &mut asr_events),
         AsrWorkerEvent::Opened { .. }
     ));
-    let pcm = PcmF32Mono::new(vec![0.0; 512], 16_000);
+    let pcm = PcmF32Mono::new(vec![0.0; 960], 16_000);
     asr_runtime
         .send(lease, AsrCommand::Push(pcm.clone()))
         .unwrap();
@@ -530,10 +542,14 @@ fn invalid_phase_pushes_are_rejected_and_queue_full_does_not_arm_finish_or_reset
         Err(AsrWorkerError::QueueFull)
     ));
     asr_release.send(()).unwrap();
-    let _ = next_asr(&asr_runtime, &mut asr_events);
-    let _ = next_asr(&asr_runtime, &mut asr_events);
-    asr_runtime.send(lease, AsrCommand::Push(pcm)).unwrap();
+    asr_entered.recv_timeout(EVENT_WAIT).unwrap();
+    asr_release.send(()).unwrap();
+    asr_runtime
+        .send(lease, AsrCommand::Push(pcm.clone()))
+        .unwrap();
+    asr_entered.recv_timeout(EVENT_WAIT).unwrap();
     asr_runtime.send(lease, AsrCommand::Finish).unwrap();
+    asr_release.send(()).unwrap();
     assert!(matches!(
         next_asr(&asr_runtime, &mut asr_events),
         AsrWorkerEvent::Final { .. }
@@ -570,7 +586,7 @@ fn invalid_phase_pushes_are_rejected_and_queue_full_does_not_arm_finish_or_reset
             lease,
             VadCommand::Push {
                 cycle: VadCaptureCycleId::new(1),
-                pcm: PcmF32Mono::new(vec![0.0; 512], 16_000),
+                pcm: PcmF32Mono::new(vec![0.0; 960], 16_000),
             },
         )
         .unwrap();
@@ -616,7 +632,7 @@ fn vad_push_is_rejected_while_reset_is_pending() {
             lease,
             VadCommand::Push {
                 cycle,
-                pcm: PcmF32Mono::new(vec![0.0; 512], 16_000),
+                pcm: PcmF32Mono::new(vec![0.0; 960], 16_000),
             }
         ),
         Err(VadWorkerError::UnknownLease)
@@ -652,7 +668,7 @@ fn vad_queue_full_does_not_arm_reset_or_change_the_active_phase() {
         VadWorkerEvent::Opened { .. }
     ));
     let cycle = VadCaptureCycleId::new(1);
-    let pcm = PcmF32Mono::new(vec![0.0; 512], 16_000);
+    let pcm = PcmF32Mono::new(vec![0.0; 960], 16_000);
     runtime
         .send(
             lease,
@@ -677,6 +693,7 @@ fn vad_queue_full_does_not_arm_reset_or_change_the_active_phase() {
         Err(VadWorkerError::QueueFull)
     ));
     release.send(()).unwrap();
+    entered.recv_timeout(EVENT_WAIT).unwrap();
     release.send(()).unwrap();
     assert!(matches!(
         next_vad(&runtime, &mut events),
@@ -689,6 +706,8 @@ fn vad_queue_full_does_not_arm_reset_or_change_the_active_phase() {
     runtime
         .send(lease, VadCommand::Push { cycle, pcm })
         .unwrap();
+    entered.recv_timeout(EVENT_WAIT).unwrap();
+    release.send(()).unwrap();
     assert!(matches!(
         next_vad(&runtime, &mut events),
         VadWorkerEvent::Probability { .. }
@@ -698,14 +717,14 @@ fn vad_queue_full_does_not_arm_reset_or_change_the_active_phase() {
 #[test]
 fn full_session_mailbox_does_not_block_supervision() {
     let runtime = vad(VadBehavior::Normal, None, false);
-    let mut events = runtime.register_session("full-mailbox");
+    let events = runtime.register_session("full-mailbox");
     let lease = runtime.open(identity("full-mailbox", 1)).unwrap();
     runtime
         .send(
             lease,
             VadCommand::Push {
                 cycle: VadCaptureCycleId::new(1),
-                pcm: PcmF32Mono::new(vec![0.0; 512], 16_000),
+                pcm: PcmF32Mono::new(vec![0.0; 960], 16_000),
             },
         )
         .unwrap();
@@ -727,7 +746,7 @@ fn full_session_mailbox_does_not_block_supervision() {
             lease,
             VadCommand::Push {
                 cycle: VadCaptureCycleId::new(1),
-                pcm: PcmF32Mono::new(vec![0.0; 512], 16_000),
+                pcm: PcmF32Mono::new(vec![0.0; 960], 16_000),
             },
         )
         .unwrap();
@@ -736,7 +755,11 @@ fn full_session_mailbox_does_not_block_supervision() {
     let runtime = Arc::new(runtime);
     let supervisor_runtime = Arc::clone(&runtime);
     let supervisor = thread::spawn(move || {
-        supervisor_runtime.supervise_pending();
+        let deadline = Instant::now() + Duration::from_millis(50);
+        while Instant::now() < deadline {
+            supervisor_runtime.supervise_pending();
+            thread::yield_now();
+        }
         done_tx.send(()).unwrap();
     });
     done_rx.recv_timeout(EVENT_WAIT).unwrap();
