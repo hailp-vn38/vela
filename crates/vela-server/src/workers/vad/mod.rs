@@ -1,55 +1,22 @@
-use std::{
-    collections::HashMap,
-    sync::{Arc, Mutex, mpsc},
-    time::Instant,
-};
-use tokio::sync::mpsc as session_mpsc;
+use std::sync::Arc;
 
 use crate::{
-    audio::PcmF32Mono,
-    providers::{VadError, VadInput, VadProbability, VadProvider, VadSession},
-};
-
-use super::{
-    ProviderAdmissionError, ProviderCapacityPermit, ProviderRuntimeAdmission,
-    ProviderWorkloadClass, WorkerIdentity, WorkerRuntimeConfig,
+    providers::{VadError, VadProbability, VadProvider},
+    workers::{
+        ProviderAdmissionError, ProviderCapacityPermit, ProviderRuntimeAdmission, WorkerIdentity,
+        WorkerRuntimeConfig,
+        slot::{DeadlinePurpose, SlotError, SlotLease, SlotOptions, SlotRuntime},
+    },
 };
 
 mod diagnostic;
+mod kind;
+use kind::VadKind;
 #[cfg(test)]
 mod tests;
 
 pub use diagnostic::VadDiagnosticOperation;
-
-use super::retained::{ResettableSession, Retained, RetainedPool};
-
-type VadSessionPool = RetainedPool<dyn VadSession>;
-
-impl ResettableSession for dyn VadSession {
-    type Error = VadError;
-
-    fn reset_retained(&mut self) -> Result<(), Self::Error> {
-        self.reset()
-    }
-}
-
-impl VadSession for Retained<dyn VadSession> {
-    fn push(&mut self, input: VadInput) -> Result<VadProbability, VadError> {
-        self.mark_in_use();
-        let result = self.session_mut().push(input);
-        self.track(result)
-    }
-
-    fn reset(&mut self) -> Result<(), VadError> {
-        self.reset_session()
-    }
-
-    fn close(&mut self) -> Result<(), VadError> {
-        let result = self.session_mut().close();
-        self.track(result)?;
-        self.reset_session()
-    }
-}
+pub(super) use kind::VadRechunker;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct VadWorkerLease(u64);
@@ -68,7 +35,7 @@ impl VadCaptureCycleId {
 pub enum VadCommand {
     Push {
         cycle: VadCaptureCycleId,
-        pcm: PcmF32Mono,
+        pcm: crate::audio::PcmF32Mono,
     },
     Reset {
         cycle: VadCaptureCycleId,
@@ -84,7 +51,7 @@ pub enum VadWorkerEvent {
     Probability {
         identity: WorkerIdentity,
         cycle: VadCaptureCycleId,
-        probability: crate::providers::VadProbability,
+        probability: VadProbability,
     },
     SpeechStart {
         identity: WorkerIdentity,
@@ -126,47 +93,19 @@ pub enum VadWorkerError {
     QueueFull,
 }
 
-use super::supervision::EventSender;
-
 #[derive(Clone)]
 pub struct VadWorkerRuntime {
-    pool: Option<Arc<VadSessionPool>>,
-    unload: Arc<Mutex<()>>,
-    provider: Arc<dyn VadProvider>,
-    config: WorkerRuntimeConfig,
-    state: Arc<Mutex<State>>,
-    events_rx: Arc<Mutex<mpsc::Receiver<VadWorkerEvent>>>,
-    events_tx: EventSender<VadWorkerEvent>,
-    waker: super::supervision::RuntimeWaker,
-    routes: Arc<Mutex<HashMap<String, session_mpsc::Sender<VadWorkerEvent>>>>,
-    admission: ProviderRuntimeAdmission,
-}
-struct State {
-    threads: super::supervision::NativeThreads,
-    next_lease: u64,
-    slots: HashMap<VadWorkerLease, Slot>,
-}
-struct Slot {
-    identity: WorkerIdentity,
-    command_tx: mpsc::SyncSender<VadCommand>,
-    state: SlotState,
-    _permit: Option<Arc<ProviderCapacityPermit>>,
-}
-enum SlotState {
-    Active,
-    Resetting { deadline: Instant },
-    Cleaning { deadline: Instant },
-    Quarantined,
+    core: SlotRuntime<VadKind>,
 }
 
 impl VadWorkerRuntime {
     /// Physical work remains occupied until terminal acknowledgement, including quarantine.
     pub(crate) fn pilot_work_pending(&self) -> bool {
-        self.admission.view_usage() != 0
+        self.core.work_pending()
     }
 
     pub(crate) async fn wait_pilot_work_idle(&self) {
-        self.admission.wait_until_idle().await;
+        self.core.wait_idle().await;
     }
 
     pub fn new(provider: Arc<dyn VadProvider>, config: WorkerRuntimeConfig) -> Self {
@@ -181,26 +120,9 @@ impl VadWorkerRuntime {
         config: WorkerRuntimeConfig,
         admission: ProviderRuntimeAdmission,
     ) -> Self {
-        let (events_tx, events_rx) = mpsc::channel();
-        let waker = super::supervision::RuntimeWaker::default();
+        config.validate().expect("invalid worker runtime config");
         Self {
-            pool: None,
-            unload: Arc::new(Mutex::new(())),
-            provider,
-            config,
-            state: Arc::new(Mutex::new(State {
-                next_lease: 1,
-                threads: Default::default(),
-                slots: HashMap::new(),
-            })),
-            events_rx: Arc::new(Mutex::new(events_rx)),
-            events_tx: EventSender {
-                tx: events_tx,
-                waker: waker.clone(),
-            },
-            waker,
-            routes: Arc::new(Mutex::new(HashMap::new())),
-            admission,
+            core: SlotRuntime::new_on_demand(provider, config, admission),
         }
     }
 
@@ -215,95 +137,62 @@ impl VadWorkerRuntime {
             ProviderRuntimeAdmission::new(config.max_workers, config.voice_reserved_capacity);
         Self::try_new_with_admission(provider, config, admission)
     }
+
     pub(crate) fn try_new_with_admission(
         provider: Arc<dyn VadProvider>,
         config: WorkerRuntimeConfig,
         admission: ProviderRuntimeAdmission,
     ) -> Result<Self, VadWorkerError> {
-        config
-            .validate()
+        let core = SlotRuntime::new_retained(provider, config, admission)
             .map_err(|_| VadWorkerError::Initialization)?;
-        let pool = RetainedPool::initialize(
-            config.max_workers,
-            || provider.open(),
-            |session| {
-                let probability = session.push(VadInput {
-                    pcm: vec![0.0; 512],
-                    start_sample: 0,
-                })?;
-                if probability.start_sample != 0
-                    || probability.end_sample != 512
-                    || !probability.probability.is_finite()
-                    || !(0.0..=1.0).contains(&probability.probability)
-                {
-                    return Err(VadError::Failed("invalid VAD readiness response".into()));
-                }
-                Ok(())
-            },
-            "voice.vad",
-            "vad_session_pool_degraded",
-        )
-        .map_err(|_| VadWorkerError::Initialization)?;
-        let mut runtime = Self::new_with_admission(provider, config, admission);
-        runtime.pool = Some(pool);
-        Ok(runtime)
+        Ok(Self { core })
     }
 
     /// Closes admission. A terminal event alone cannot acknowledge native destruction.
     pub fn shutdown_acknowledged(&self) -> bool {
-        let _unload = self.unload.lock().expect("VAD unload poisoned");
-        let acknowledged = {
-            let mut state = self.state.lock().expect("VAD worker state poisoned");
-            state.threads.close() && state.slots.is_empty() && self.admission.active_work() == 0
-        };
-        if acknowledged && let Some(pool) = &self.pool {
-            pool.shutdown();
-        }
-        acknowledged
+        self.core.shutdown_acknowledged()
     }
 
     pub(crate) fn readiness(&self) -> super::NativeReadiness {
-        self.pool
-            .as_ref()
-            .map(|pool| pool.readiness())
-            .unwrap_or_default()
+        self.core.readiness()
     }
+
     pub(crate) fn health_flags(&self) -> Vec<Arc<std::sync::atomic::AtomicBool>> {
-        self.pool.iter().map(|pool| pool.health_flag()).collect()
+        self.core.health_flags()
     }
 
     pub(crate) fn logical_view(&self, quota: ProviderRuntimeAdmission) -> Self {
-        let mut view = self.clone();
-        view.admission = quota.composed(&self.admission);
-        view
+        Self {
+            core: self.core.logical_view(quota),
+        }
     }
+
     pub fn runtime_config(&self) -> WorkerRuntimeConfig {
-        self.config.clone()
+        self.core.runtime_config()
     }
 
     /// Registers one actor mailbox for a complete Auto cycle. Worker events are routed by
     /// session identity by the application-owned supervisor, never consumed by actors globally.
-    pub fn register_session(&self, session: &str) -> session_mpsc::Receiver<VadWorkerEvent> {
-        let (sender, receiver) = session_mpsc::channel(self.config.command_capacity);
-        self.routes
-            .lock()
-            .expect("VAD worker routes poisoned")
-            .insert(session.to_owned(), sender);
-        receiver
+    pub fn register_session(&self, session: &str) -> tokio::sync::mpsc::Receiver<VadWorkerEvent> {
+        self.core.register_session(session)
     }
 
     pub fn unregister_session(&self, session: &str) {
-        self.routes
-            .lock()
-            .expect("VAD worker routes poisoned")
-            .remove(session);
+        self.core.unregister_session(session);
     }
+
     pub fn open(&self, identity: WorkerIdentity) -> Result<VadWorkerLease, VadWorkerError> {
         let permit = self
-            .admission
-            .try_admit(ProviderWorkloadClass::Voice)
+            .core
+            .admit_voice()
             .map_err(|_| VadWorkerError::Capacity)?;
-        self.open_with_permit(identity, Some(permit))
+        self.open_with_options(
+            identity,
+            SlotOptions {
+                permit: Some(permit),
+                ..SlotOptions::default()
+            },
+        )
     }
 
     /// Opens the worker side of an Admin diagnostic after `ProviderDiagnosticService` has
@@ -312,60 +201,29 @@ impl VadWorkerRuntime {
         &self,
         identity: WorkerIdentity,
     ) -> Result<VadWorkerLease, VadWorkerError> {
-        self.open_with_permit(identity, None)
+        self.open_with_options(
+            identity,
+            SlotOptions {
+                permit: None,
+                ..SlotOptions::default()
+            },
+        )
     }
 
-    fn open_with_permit(
+    fn open_with_options(
         &self,
         identity: WorkerIdentity,
-        permit: Option<ProviderCapacityPermit>,
+        options: SlotOptions,
     ) -> Result<VadWorkerLease, VadWorkerError> {
-        let mut state = self.state.lock().expect("VAD worker state poisoned");
-        if state.slots.len() >= self.config.max_workers || !state.threads.can_spawn() {
-            return Err(VadWorkerError::Capacity);
-        }
-        let retained: Option<Box<dyn VadSession>> = match &self.pool {
-            Some(pool) => Some(Box::new(pool.take().ok_or(VadWorkerError::Capacity)?)),
-            None => None,
-        };
-        let permit = permit.map(Arc::new);
-        let thread_permit = permit.clone();
-        let lease = VadWorkerLease(state.next_lease);
-        state.next_lease += 1;
-        let (command_tx, command_rx) = mpsc::sync_channel(self.config.command_capacity);
-        state.slots.insert(
-            lease,
-            Slot {
-                identity: identity.clone(),
-                command_tx,
-                state: SlotState::Active,
-                _permit: permit,
-            },
-        );
-        let provider = Arc::clone(&self.provider);
-        let events = self.events_tx.clone();
-        let spawned = state.threads.execute("vad-native", move |busy_guard| {
-            let terminal = run_worker(provider, retained, identity, command_rx, events.clone());
-            drop(thread_permit);
-            busy_guard.finish();
-            if let Some(event) = terminal {
-                let _ = events.send(event);
-            }
-        });
-        if !spawned {
-            state.slots.remove(&lease);
-            return Err(VadWorkerError::Capacity);
-        }
-        Ok(lease)
+        self.core
+            .open_with(identity, options)
+            .map(|lease| VadWorkerLease(lease.0))
+            .map_err(map_slot_error)
     }
 
     /// Acquires only capacity not reserved for Voice work.
     pub fn admit_diagnostic(&self) -> Result<ProviderCapacityPermit, ProviderAdmissionError> {
-        let state = self.state.lock().expect("VAD worker state poisoned");
-        if state.threads.is_closed() {
-            return Err(ProviderAdmissionError::Capacity);
-        }
-        self.admission.try_admit(ProviderWorkloadClass::Diagnostic)
+        self.core.admit_diagnostic()
     }
 
     /// Builds a standalone diagnostic against this already-materialized VAD provider. Admission
@@ -375,345 +233,55 @@ impl VadWorkerRuntime {
     }
 
     pub(super) fn quarantine_diagnostic(&self, lease: VadWorkerLease) {
-        if let Some(slot) = self
-            .state
-            .lock()
-            .expect("VAD worker state poisoned")
-            .slots
-            .get_mut(&lease)
-        {
-            slot.state = SlotState::Quarantined;
-        }
+        self.core.quarantine(SlotLease(lease.0));
     }
+
     pub fn send(&self, lease: VadWorkerLease, command: VadCommand) -> Result<(), VadWorkerError> {
-        let mut state = self.state.lock().expect("VAD worker state poisoned");
-        let slot = state
-            .slots
-            .get_mut(&lease)
-            .ok_or(VadWorkerError::UnknownLease)?;
-        let next_state = match &command {
-            VadCommand::Reset { .. } if !matches!(slot.state, SlotState::Active) => {
-                return Err(VadWorkerError::UnknownLease);
-            }
-            VadCommand::Reset { .. } => Some(SlotState::Resetting {
-                deadline: Instant::now() + self.config.final_timeout,
-            }),
-            VadCommand::Close => Some(SlotState::Cleaning {
-                deadline: Instant::now() + self.config.cleanup_grace,
-            }),
-            VadCommand::Push { .. } if !matches!(slot.state, SlotState::Active) => {
-                return Err(VadWorkerError::UnknownLease);
-            }
-            VadCommand::Push { .. } => None,
-        };
-        slot.command_tx
-            .try_send(command)
-            .map_err(|error| match error {
-                mpsc::TrySendError::Full(_) => VadWorkerError::QueueFull,
-                mpsc::TrySendError::Disconnected(_) => VadWorkerError::UnknownLease,
-            })?;
-        if let Some(next_state) = next_state {
-            slot.state = next_state;
-            drop(state);
-            self.waker.wake();
-        }
-        Ok(())
+        self.core
+            .send(SlotLease(lease.0), command)
+            .map_err(map_slot_error)
     }
 
     pub(in crate::workers) fn attach_supervisor(
         &self,
         waker: &Arc<super::supervision::SupervisorWaker>,
     ) {
-        self.waker.register(waker);
+        self.core.attach_supervisor(waker);
     }
 
-    pub(in crate::workers) fn next_timeout_deadline(&self) -> Option<Instant> {
-        let mut state = self.state.lock().expect("VAD worker state poisoned");
-        if state.slots.is_empty() {
-            state.threads.reap();
-            return None;
-        }
-        state
-            .slots
-            .values()
-            .filter_map(|slot| match slot.state {
-                SlotState::Resetting { deadline } | SlotState::Cleaning { deadline } => {
-                    Some(deadline)
-                }
-                SlotState::Active | SlotState::Quarantined => None,
-            })
-            .min()
+    pub(in crate::workers) fn next_timeout_deadline(&self) -> Option<std::time::Instant> {
+        self.core.next_timeout_deadline()
     }
+
     #[allow(dead_code)]
     pub(in crate::workers) fn try_recv(&self) -> Option<VadWorkerEvent> {
-        let event = self
-            .events_rx
-            .lock()
-            .expect("VAD worker events poisoned")
-            .try_recv()
-            .ok()?;
-        self.observe(&event);
-        Some(event)
+        self.core.try_recv()
     }
+
     #[allow(dead_code)]
     pub(in crate::workers) fn recv_timeout(
         &self,
         timeout: std::time::Duration,
     ) -> Option<VadWorkerEvent> {
-        let event = self
-            .events_rx
-            .lock()
-            .expect("VAD worker events poisoned")
-            .recv_timeout(timeout)
-            .ok()?;
-        self.observe(&event);
-        Some(event)
+        self.core.recv_timeout(timeout)
     }
+
     /// Deterministic test driver that routes events through the session mailbox.
-    /// It is safe alongside `WorkerSupervisor` and is the only supported way to
-    /// drive this runtime outside the production supervisor.
+    /// It is safe alongside `WorkerSupervisor` and is the supported driver outside production.
     pub fn supervise_pending(&self) {
-        while let Ok(event) = self
-            .events_rx
-            .lock()
-            .expect("VAD worker events poisoned")
-            .try_recv()
-        {
-            self.dispatch(event);
-        }
-        while let Some(event) = self.reap_timeouts() {
-            self.dispatch(event);
-        }
+        self.core.supervise_pending();
     }
+
     pub(in crate::workers) fn reap_timeouts(&self) -> Option<VadWorkerEvent> {
-        let mut state = self.state.lock().expect("VAD worker state poisoned");
-        let now = Instant::now();
-        for slot in state.slots.values_mut() {
-            let event = match &slot.state {
-                SlotState::Resetting { deadline } if *deadline <= now => {
-                    Some(VadWorkerEvent::ResetTimedOut {
-                        identity: slot.identity.clone(),
-                    })
-                }
-                SlotState::Cleaning { deadline } if *deadline <= now => {
-                    Some(VadWorkerEvent::CleanupTimedOut {
-                        identity: slot.identity.clone(),
-                    })
-                }
-                _ => None,
-            };
-            if let Some(event) = event {
-                slot.state = SlotState::Quarantined;
-                return Some(event);
-            }
-        }
-        None
-    }
-    fn observe(&self, event: &VadWorkerEvent) {
-        let mut state = self.state.lock().expect("VAD worker state poisoned");
-        match event {
-            VadWorkerEvent::ResetDone { identity, .. } => {
-                if let Some(slot) = state
-                    .slots
-                    .values_mut()
-                    .find(|slot| slot.identity == *identity)
-                    && matches!(slot.state, SlotState::Resetting { .. })
-                {
-                    slot.state = SlotState::Active;
-                }
-            }
-            VadWorkerEvent::Closed { identity } | VadWorkerEvent::Failed { identity } => {
-                let lease = state
-                    .slots
-                    .iter()
-                    .find_map(|(lease, slot)| (slot.identity == *identity).then_some(*lease));
-                if let Some(lease) = lease
-                    && !matches!(
-                        state.slots.get(&lease).map(|slot| &slot.state),
-                        Some(SlotState::Quarantined)
-                    )
-                {
-                    state.slots.remove(&lease);
-                    if state.slots.is_empty() {
-                        state.threads.reap();
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-
-    fn dispatch(&self, event: VadWorkerEvent) {
-        self.observe(&event);
-        let session = match &event {
-            VadWorkerEvent::Opened { identity }
-            | VadWorkerEvent::Probability { identity, .. }
-            | VadWorkerEvent::SpeechStart { identity, .. }
-            | VadWorkerEvent::SpeechEnd { identity, .. }
-            | VadWorkerEvent::ResetDone { identity, .. }
-            | VadWorkerEvent::Closed { identity }
-            | VadWorkerEvent::Failed { identity }
-            | VadWorkerEvent::ResetTimedOut { identity }
-            | VadWorkerEvent::CleanupTimedOut { identity } => identity.session(),
-        };
-        let route = self
-            .routes
-            .lock()
-            .expect("VAD worker routes poisoned")
-            .get(session)
-            .cloned();
-        if let Some(route) = route {
-            let _ = route.try_send(event);
-        }
+        self.core.reap_timeouts()
     }
 }
 
-fn run_worker(
-    provider: Arc<dyn VadProvider>,
-    retained: Option<Box<dyn VadSession>>,
-    identity: WorkerIdentity,
-    commands: mpsc::Receiver<VadCommand>,
-    events: EventSender<VadWorkerEvent>,
-) -> Option<VadWorkerEvent> {
-    let retained_worker = retained.is_some();
-    let Ok(mut session) = retained.map(Ok).unwrap_or_else(|| provider.open()) else {
-        return publish_terminal(
-            &events,
-            VadWorkerEvent::Failed { identity },
-            retained_worker,
-        );
-    };
-    if events
-        .send(VadWorkerEvent::Opened {
-            identity: identity.clone(),
-        })
-        .is_err()
-    {
-        return None;
-    }
-    let mut rechunker = VadRechunker::default();
-    while let Ok(command) = commands.recv() {
-        match command {
-            VadCommand::Push { cycle, pcm } => {
-                let inputs = match rechunker.push(pcm) {
-                    Ok(inputs) => inputs,
-                    Err(()) => {
-                        return publish_terminal(
-                            &events,
-                            VadWorkerEvent::Failed { identity },
-                            retained_worker,
-                        );
-                    }
-                };
-                for input in inputs {
-                    let start_sample = input.start_sample;
-                    let probability = match session.push(input) {
-                        Ok(probability) => probability,
-                        Err(_) => {
-                            return publish_terminal(
-                                &events,
-                                VadWorkerEvent::Failed { identity },
-                                retained_worker,
-                            );
-                        }
-                    };
-                    if probability.start_sample != start_sample
-                        || probability.end_sample != start_sample + 512
-                    {
-                        return publish_terminal(
-                            &events,
-                            VadWorkerEvent::Failed { identity },
-                            retained_worker,
-                        );
-                    }
-                    if events
-                        .send(VadWorkerEvent::Probability {
-                            identity: identity.clone(),
-                            cycle,
-                            probability,
-                        })
-                        .is_err()
-                    {
-                        return None;
-                    }
-                }
-            }
-            VadCommand::Reset { cycle } => match session.reset() {
-                Ok(()) => {
-                    rechunker.reset();
-                    let _ = events.send(VadWorkerEvent::ResetDone {
-                        identity: identity.clone(),
-                        cycle,
-                    });
-                }
-                Err(_) => {
-                    return publish_terminal(
-                        &events,
-                        VadWorkerEvent::Failed { identity },
-                        retained_worker,
-                    );
-                }
-            },
-            VadCommand::Close => match session.close() {
-                Ok(()) => {
-                    return publish_terminal(
-                        &events,
-                        VadWorkerEvent::Closed { identity },
-                        retained_worker,
-                    );
-                }
-                Err(_) => {
-                    return publish_terminal(
-                        &events,
-                        VadWorkerEvent::Failed { identity },
-                        retained_worker,
-                    );
-                }
-            },
-        }
-    }
-    None
-}
-
-fn publish_terminal(
-    events: &EventSender<VadWorkerEvent>,
-    event: VadWorkerEvent,
-    retained: bool,
-) -> Option<VadWorkerEvent> {
-    if retained {
-        Some(event)
-    } else {
-        let _ = events.send(event);
-        None
-    }
-}
-
-/// Keeps the 960-sample transport timeline separate from Silero's 512-sample contract.
-#[derive(Default)]
-struct VadRechunker {
-    pending: Vec<f32>,
-    next_sample: u64,
-}
-
-impl VadRechunker {
-    fn push(&mut self, pcm: PcmF32Mono) -> Result<Vec<VadInput>, ()> {
-        if pcm.sample_rate_hz() != 16_000 || pcm.samples().len() != 960 {
-            return Err(());
-        }
-        self.pending.extend_from_slice(pcm.samples());
-        let mut frames = Vec::new();
-        while self.pending.len() >= 512 {
-            let samples = self.pending.drain(..512).collect();
-            frames.push(VadInput {
-                pcm: samples,
-                start_sample: self.next_sample,
-            });
-            self.next_sample += 512;
-        }
-        Ok(frames)
-    }
-    fn reset(&mut self) {
-        self.pending.clear();
-        self.next_sample = 0;
+fn map_slot_error(error: SlotError) -> VadWorkerError {
+    match error {
+        SlotError::Initialization => VadWorkerError::Initialization,
+        SlotError::Capacity => VadWorkerError::Capacity,
+        SlotError::UnknownLease => VadWorkerError::UnknownLease,
+        SlotError::QueueFull => VadWorkerError::QueueFull,
     }
 }
