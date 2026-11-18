@@ -2,6 +2,11 @@
 
 use std::sync::{Arc, Mutex};
 
+/// Workload class for provider capacity admission.
+///
+/// `Diagnostic` and `Background` share the `diagnostic` counter and the capacity
+/// outside the Voice reservation. When `total == 1`, only `Diagnostic` may share
+/// the idle slot with Voice; `Background` always respects the reservation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProviderWorkloadClass {
     Voice,
@@ -39,6 +44,8 @@ impl ProviderRuntimeAdmission {
         })
     }
     /// Work owned by this view. Composed global counters may include other views.
+    /// For a composed view, the minimum is its effective logical quota usage;
+    /// summing would count the same admitted work once per underlying quota.
     pub(crate) fn view_usage(&self) -> usize {
         self.0
             .iter()
@@ -49,6 +56,8 @@ impl ProviderRuntimeAdmission {
             .min()
             .unwrap_or(0)
     }
+    /// Physical work across all composed quotas. Each underlying quota contributes
+    /// its own admitted work, so summing reflects total physical capacity in use.
     pub(crate) fn active_work(&self) -> usize {
         self.0
             .iter()
