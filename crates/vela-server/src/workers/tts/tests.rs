@@ -553,3 +553,89 @@ fn adapter_registration_diagnostic_without_rules_uses_raw_request_validation() {
     assert_eq!(*seen.lock().unwrap(), vec![request]);
     assert!(runtime.shutdown_acknowledged());
 }
+
+/// Opens a worker only once every other worker of the pool is opening too, so a pool that
+/// opened workers one after another fails instead of hanging.
+struct RendezvousTts {
+    pool: usize,
+    opened: Arc<std::sync::atomic::AtomicUsize>,
+    dropped: Arc<std::sync::atomic::AtomicUsize>,
+    fail_index: Option<usize>,
+}
+struct RendezvousWorker(Arc<std::sync::atomic::AtomicUsize>);
+impl Drop for RendezvousWorker {
+    fn drop(&mut self) {
+        self.0.fetch_add(1, Ordering::AcqRel);
+    }
+}
+impl TtsProvider for RendezvousTts {
+    fn adapter(&self) -> &'static str {
+        "rendezvous"
+    }
+    fn open_worker(&self) -> Result<Box<dyn crate::providers::TtsWorker>, TtsError> {
+        let index = self.opened.fetch_add(1, Ordering::AcqRel);
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while self.opened.load(Ordering::Acquire) < self.pool {
+            if std::time::Instant::now() > deadline {
+                return Err(TtsError::Failed);
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        if self.fail_index == Some(index) {
+            return Err(TtsError::Failed);
+        }
+        Ok(Box::new(RendezvousWorker(Arc::clone(&self.dropped))))
+    }
+}
+impl crate::providers::TtsWorker for RendezvousWorker {
+    fn synthesize(
+        &mut self,
+        _: &TtsSynthesisRequest,
+        _: &AtomicBool,
+        _: &mut dyn FnMut(PcmF32Mono) -> Result<(), TtsError>,
+    ) -> Result<(), TtsError> {
+        Ok(())
+    }
+    fn reset(&mut self) -> Result<(), TtsError> {
+        Ok(())
+    }
+}
+
+fn rendezvous_pool(
+    fail_index: Option<usize>,
+) -> (
+    Result<TtsWorkerRuntime, TtsWorkerError>,
+    Arc<std::sync::atomic::AtomicUsize>,
+) {
+    let dropped = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let provider = RendezvousTts {
+        pool: 4,
+        opened: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+        dropped: Arc::clone(&dropped),
+        fail_index,
+    };
+    let runtime = TtsWorkerRuntime::retained(
+        Arc::new(provider),
+        WorkerRuntimeConfig {
+            max_workers: 4,
+            ..WorkerRuntimeConfig::default()
+        },
+    );
+    (runtime, dropped)
+}
+
+#[test]
+fn retained_pool_opens_every_worker_at_the_same_time() {
+    let (runtime, _) = rendezvous_pool(None);
+
+    assert!(runtime.is_ok());
+}
+
+#[test]
+fn one_failed_worker_fails_the_pool_and_joins_every_other_worker() {
+    let (runtime, dropped) = rendezvous_pool(Some(1));
+
+    assert!(matches!(runtime, Err(TtsWorkerError::Initialization)));
+    // The three healthy workers released their native state before construction returned.
+    assert_eq!(dropped.load(Ordering::Acquire), 3);
+}

@@ -272,7 +272,11 @@ impl TtsWorkerRuntime {
             .validate()
             .map_err(|_| TtsWorkerError::InvalidConfig)?;
         let mut readiness = super::NativeReadiness::default();
+        // Every worker opens and warms its native session at the same time, so pool startup
+        // costs about one worker's warmup instead of one per worker. Records are kept before
+        // readiness is known so a failure can stop and join every thread already started.
         let mut workers: Vec<WorkerRecord> = Vec::with_capacity(config.max_workers);
+        let mut pending_ready = Vec::with_capacity(config.max_workers);
         for index in 0..config.max_workers {
             let (command_tx, command_rx) = mpsc::sync_channel(config.command_capacity);
             let (ready_tx, ready_rx) = mpsc::sync_channel(1);
@@ -282,37 +286,39 @@ impl TtsWorkerRuntime {
             let spawn = thread::Builder::new()
                 .name(format!("tts-native-{index}"))
                 .spawn(move || worker_loop(worker_provider, command_rx, ready_tx, worker_healthy));
-            let thread = match spawn {
-                Ok(thread) => thread,
-                Err(_) => {
-                    return Err(if stop_and_join(&mut workers) {
-                        TtsWorkerError::Initialization
-                    } else {
-                        TtsWorkerError::Quarantined
-                    });
-                }
-            };
-            if let Ok(Some(worker_readiness)) = ready_rx.recv() {
-                readiness.add(worker_readiness);
-                workers.push(WorkerRecord {
-                    command_tx,
-                    busy: false,
-                    stream: None,
-                    quarantined: false,
-                    healthy,
-                    reset_pending: Arc::new(AtomicBool::new(false)),
-                    reset_notify: Arc::new(tokio::sync::Notify::new()),
-                    thread: Some(thread),
-                });
-            } else {
-                let exited = thread.join().is_ok();
-                let pool_exited = stop_and_join(&mut workers);
-                return Err(if exited && pool_exited {
+            let Ok(thread) = spawn else {
+                return Err(if stop_and_join(&mut workers) {
                     TtsWorkerError::Initialization
                 } else {
                     TtsWorkerError::Quarantined
                 });
+            };
+            workers.push(WorkerRecord {
+                command_tx,
+                busy: false,
+                stream: None,
+                quarantined: false,
+                healthy,
+                reset_pending: Arc::new(AtomicBool::new(false)),
+                reset_notify: Arc::new(tokio::sync::Notify::new()),
+                thread: Some(thread),
+            });
+            pending_ready.push(ready_rx);
+        }
+        let mut all_ready = true;
+        for ready_rx in pending_ready {
+            match ready_rx.recv() {
+                Ok(Some(worker_readiness)) => readiness.add(worker_readiness),
+                _ => all_ready = false,
             }
+        }
+        if !all_ready {
+            // A failed worker has already exited; the others leave on Shutdown after warmup.
+            return Err(if stop_and_join(&mut workers) {
+                TtsWorkerError::Initialization
+            } else {
+                TtsWorkerError::Quarantined
+            });
         }
         let state = Arc::new(Mutex::new(State {
             closed: false,
