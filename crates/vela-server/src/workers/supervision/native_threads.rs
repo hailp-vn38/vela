@@ -33,7 +33,7 @@ pub(in crate::workers) struct NativeThreads {
     workers: Vec<PooledWorker>,
 }
 impl NativeThreads {
-    pub fn can_spawn(&mut self, _capacity: usize) -> bool {
+    pub fn can_spawn(&mut self) -> bool {
         self.reap();
         // Logical admission and retained pools cap native ownership. A worker may remain busy
         // for a few instructions after it returned native state and sent its terminal event.

@@ -4,6 +4,10 @@ use super::*;
 fn single_worker_allows_one_diagnostic_when_idle() {
     let gate = ProviderRuntimeAdmission::new(1, 1);
     let diagnostic = gate.try_admit(ProviderWorkloadClass::Diagnostic).unwrap();
+    assert!(matches!(
+        gate.try_admit(ProviderWorkloadClass::Background),
+        Err(ProviderAdmissionError::Capacity)
+    ));
     assert!(gate.try_admit(ProviderWorkloadClass::Diagnostic).is_err());
     assert!(gate.try_admit(ProviderWorkloadClass::Voice).is_err());
     drop(diagnostic);
