@@ -1,69 +1,23 @@
-use crate::{
-    audio::PcmF32Mono,
-    providers::{AsrError, AsrEvent, AsrProvider, AsrResult, AsrSession},
-};
-use std::{
-    collections::HashMap,
-    sync::{Arc, Mutex, mpsc},
-    thread,
-    time::Instant,
-};
+use std::sync::Arc;
+
 use tokio::sync::mpsc as session_mpsc;
 
-use super::{
-    ProviderAdmissionError, ProviderCapacityPermit, ProviderRuntimeAdmission,
-    ProviderWorkloadClass, WorkerIdentity, WorkerRuntimeConfig,
+use crate::{
+    audio::PcmF32Mono,
+    providers::AsrProvider,
+    workers::{
+        ProviderAdmissionError, ProviderCapacityPermit, ProviderRuntimeAdmission, WorkerIdentity,
+        WorkerRuntimeConfig,
+        slot::{SlotError, SlotLease, SlotOptions, SlotRuntime},
+    },
 };
 
 mod background;
 mod diagnostic;
+mod kind;
 pub use background::AsrBackgroundOperation;
-
 pub use diagnostic::AsrDiagnosticOperation;
-
-use super::retained::{ResettableSession, Retained, RetainedPool};
-
-type AsrSessionPool = RetainedPool<dyn AsrSession>;
-
-impl ResettableSession for dyn AsrSession {
-    type Error = AsrError;
-
-    fn reset_retained(&mut self) -> Result<(), Self::Error> {
-        self.reset()
-    }
-}
-
-impl AsrSession for Retained<dyn AsrSession> {
-    fn push_pcm(&mut self, pcm: &PcmF32Mono) -> Result<Vec<AsrEvent>, AsrError> {
-        self.mark_in_use();
-        let result = self.session_mut().push_pcm(pcm);
-        self.track(result)
-    }
-
-    fn finish(&mut self) -> Result<AsrResult, AsrError> {
-        let result = self.session_mut().finish();
-        let result = self.track(result)?;
-        self.reset_session()?;
-        Ok(result)
-    }
-
-    fn cancel(&mut self) {
-        self.mark_in_use();
-        self.session_mut().cancel();
-    }
-
-    fn reset(&mut self) -> Result<(), AsrError> {
-        self.reset_session()
-    }
-}
-
-impl AsrProvider for Arc<AsrSessionPool> {
-    fn open(&self) -> Result<Box<dyn AsrSession>, AsrError> {
-        self.take()
-            .map(|session| Box::new(session) as Box<dyn AsrSession>)
-            .ok_or_else(|| AsrError::Failed("retained ASR capacity unavailable".into()))
-    }
-}
+use kind::AsrKind;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct AsrStreamLease(u64);
@@ -113,51 +67,19 @@ pub enum AsrWorkerError {
     QueueFull,
 }
 
-use super::supervision::EventSender;
-
 #[derive(Clone)]
 pub struct AsrWorkerRuntime {
-    provider: Arc<dyn AsrProvider>,
-    config: WorkerRuntimeConfig,
-    state: Arc<Mutex<State>>,
-    events_rx: Arc<Mutex<mpsc::Receiver<AsrWorkerEvent>>>,
-    events_tx: EventSender<AsrWorkerEvent>,
-    waker: super::supervision::RuntimeWaker,
-    routes: Arc<Mutex<HashMap<String, session_mpsc::Sender<AsrWorkerEvent>>>>,
-    admission: ProviderRuntimeAdmission,
-    pool: Option<Arc<AsrSessionPool>>,
-    unload: Arc<Mutex<()>>,
-}
-
-struct State {
-    threads: super::supervision::NativeThreads,
-    next_lease: u64,
-    slots: HashMap<AsrStreamLease, Slot>,
-}
-
-struct Slot {
-    identity: WorkerIdentity,
-    command_tx: mpsc::SyncSender<AsrCommand>,
-    state: SlotState,
-    _permit: Arc<ProviderCapacityPermit>,
-    background: bool,
-}
-
-enum SlotState {
-    Active,
-    Finishing { deadline: Instant },
-    Cleaning { deadline: Instant },
-    Quarantined,
+    core: SlotRuntime<AsrKind>,
 }
 
 impl AsrWorkerRuntime {
     /// Physical work remains occupied until terminal acknowledgement, including quarantine.
     pub(crate) fn pilot_work_pending(&self) -> bool {
-        self.admission.view_usage() != 0
+        self.core.work_pending()
     }
 
     pub(crate) async fn wait_pilot_work_idle(&self) {
-        self.admission.wait_until_idle().await;
+        self.core.wait_idle().await;
     }
 
     pub fn new(provider: Arc<dyn AsrProvider>, config: WorkerRuntimeConfig) -> Self {
@@ -172,26 +94,8 @@ impl AsrWorkerRuntime {
         config: WorkerRuntimeConfig,
         admission: ProviderRuntimeAdmission,
     ) -> Self {
-        let (events_tx, events_rx) = mpsc::channel();
-        let waker = super::supervision::RuntimeWaker::default();
         Self {
-            provider,
-            config,
-            state: Arc::new(Mutex::new(State {
-                next_lease: 1,
-                threads: Default::default(),
-                slots: HashMap::new(),
-            })),
-            events_rx: Arc::new(Mutex::new(events_rx)),
-            events_tx: EventSender {
-                tx: events_tx,
-                waker: waker.clone(),
-            },
-            waker,
-            routes: Arc::new(Mutex::new(HashMap::new())),
-            admission,
-            pool: None,
-            unload: Arc::new(Mutex::new(())),
+            core: SlotRuntime::new_on_demand(provider, config, admission),
         }
     }
 
@@ -206,432 +110,158 @@ impl AsrWorkerRuntime {
             ProviderRuntimeAdmission::new(config.max_workers, config.voice_reserved_capacity);
         Self::try_new_with_admission(provider, config, admission)
     }
+
     pub(crate) fn try_new_with_admission(
         provider: Arc<dyn AsrProvider>,
         config: WorkerRuntimeConfig,
         admission: ProviderRuntimeAdmission,
     ) -> Result<Self, AsrWorkerError> {
-        config
-            .validate()
+        let core = SlotRuntime::new_retained(provider, config, admission)
             .map_err(|_| AsrWorkerError::Initialization)?;
-        let pool = RetainedPool::initialize(
-            config.max_workers,
-            || provider.open(),
-            |session| {
-                session.push_pcm(&PcmF32Mono::new(vec![0.0; 16_000], 16_000))?;
-                if session.finish()?.text().len() > 32_768 {
-                    return Err(AsrError::Failed("invalid ASR readiness response".into()));
-                }
-                Ok(())
-            },
-            "voice.asr",
-            "asr_session_pool_degraded",
-        )
-        .map_err(|_| AsrWorkerError::Initialization)?;
-        let mut runtime = Self::new_with_admission(provider, config, admission);
-        runtime.pool = Some(pool);
-        Ok(runtime)
+        Ok(Self { core })
     }
+
     /// Closes admission. A terminal event alone cannot acknowledge native destruction.
     pub fn shutdown_acknowledged(&self) -> bool {
-        let _unload = self.unload.lock().expect("ASR unload poisoned");
-        let acknowledged = {
-            let mut state = self.state.lock().expect("ASR worker state poisoned");
-            state.threads.close() && state.slots.is_empty() && self.admission.active_work() == 0
-        };
-        if acknowledged && let Some(pool) = &self.pool {
-            pool.shutdown();
-        }
-        acknowledged
+        self.core.shutdown_acknowledged()
     }
 
     pub(crate) fn readiness(&self) -> super::NativeReadiness {
-        self.pool
-            .as_ref()
-            .map(|pool| pool.readiness())
-            .unwrap_or_default()
+        self.core.readiness()
     }
+
     pub(crate) fn health_flags(&self) -> Vec<Arc<std::sync::atomic::AtomicBool>> {
-        self.pool.iter().map(|pool| pool.health_flag()).collect()
+        self.core.health_flags()
     }
 
     pub(crate) fn logical_view(&self, quota: ProviderRuntimeAdmission) -> Self {
-        let mut view = self.clone();
-        view.admission = quota.composed(&self.admission);
-        view
+        Self {
+            core: self.core.logical_view(quota),
+        }
     }
+
     pub fn runtime_config(&self) -> WorkerRuntimeConfig {
-        self.config.clone()
+        self.core.runtime_config()
     }
 
     pub fn provider(&self) -> &Arc<dyn AsrProvider> {
-        &self.provider
+        self.core.provider()
     }
 
     pub fn adapter(&self) -> &'static str {
-        self.provider.adapter()
+        self.provider().adapter()
     }
 
     /// Registers exactly one actor mailbox for this Voice Session. The runtime is the sole
     /// consumer of worker events and routes them by immutable session identity.
     pub fn register_session(&self, session: &str) -> session_mpsc::Receiver<AsrWorkerEvent> {
-        let (sender, receiver) = session_mpsc::channel(self.config.command_capacity);
-        self.routes
-            .lock()
-            .expect("ASR worker routes poisoned")
-            .insert(session.to_owned(), sender);
-        receiver
+        self.core.register_session(session)
     }
 
     pub fn unregister_session(&self, session: &str) {
-        self.routes
-            .lock()
-            .expect("ASR worker routes poisoned")
-            .remove(session);
+        self.core.unregister_session(session);
     }
 
     pub fn open(&self, identity: WorkerIdentity) -> Result<AsrStreamLease, AsrWorkerError> {
-        self.open_class(identity, ProviderWorkloadClass::Voice, None)
+        let permit = self
+            .core
+            .admit_voice()
+            .map_err(|_| AsrWorkerError::Capacity)?;
+        self.open_with_options(
+            identity,
+            SlotOptions {
+                permit: Some(permit),
+                ..SlotOptions::default()
+            },
+        )
     }
 
-    fn open_class(
+    fn open_with_options(
         &self,
         identity: WorkerIdentity,
-        class: ProviderWorkloadClass,
-        completed: Option<Arc<std::sync::atomic::AtomicBool>>,
+        options: SlotOptions,
     ) -> Result<AsrStreamLease, AsrWorkerError> {
-        let permit = self
-            .admission
-            .try_admit(class)
-            .map_err(|_| AsrWorkerError::Capacity)?;
-        let mut state = self.state.lock().expect("ASR worker state poisoned");
-        if state.slots.len() >= self.config.max_workers || !state.threads.can_spawn() {
-            return Err(AsrWorkerError::Capacity);
-        }
-        let retained: Option<Box<dyn AsrSession>> = match &self.pool {
-            Some(pool) => Some(Box::new(pool.take().ok_or(AsrWorkerError::Capacity)?)),
-            None => None,
+        self.core
+            .open_with(identity, options)
+            .map(|lease| AsrStreamLease(lease.0))
+            .map_err(map_slot_error)
+    }
+
+    pub fn has_background_capacity(&self) -> bool {
+        self.core.has_background_capacity()
+    }
+
+    pub fn open_background(&self) -> Result<AsrBackgroundOperation, AsrWorkerError> {
+        let runtime = Self {
+            core: self.core.isolated_ingress(),
         };
-        let permit = Arc::new(permit);
-        let thread_permit = Arc::clone(&permit);
-        let lease = AsrStreamLease(state.next_lease);
-        state.next_lease += 1;
-        let (command_tx, command_rx) = mpsc::sync_channel(self.config.command_capacity);
-        state.slots.insert(
-            lease,
-            Slot {
-                identity: identity.clone(),
-                command_tx,
-                state: SlotState::Active,
-                _permit: permit,
-                background: class == ProviderWorkloadClass::Background,
+        let permit = runtime
+            .core
+            .admit_background()
+            .map_err(|_| AsrWorkerError::Capacity)?;
+        let completed = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let identity =
+            WorkerIdentity::new(format!("background-asr:{}", uuid::Uuid::new_v4()), 0, 0);
+        let lease = runtime.open_with_options(
+            identity,
+            SlotOptions {
+                supervised_deadlines: false,
+                completed: Some(Arc::clone(&completed)),
+                permit: Some(permit),
             },
-        );
-        let provider = Arc::clone(&self.provider);
-        let events_tx = self.events_tx.clone();
-        let spawned = state.threads.execute("asr-native", move |busy_guard| {
-            let terminal = run_worker(provider, retained, identity, command_rx, events_tx.clone());
-            // Deferred acknowledgements are published only once the native worker has
-            // released its admission; `Cancel` may immediately be followed by `open`.
-            drop(thread_permit);
-            busy_guard.finish();
-            if let Some(event) = terminal {
-                let _ = events_tx.send(event);
-            }
-            if let Some(completed) = completed {
-                completed.store(true, std::sync::atomic::Ordering::Release);
-            }
-        });
-        if !spawned {
-            state.slots.remove(&lease);
-            return Err(AsrWorkerError::Capacity);
-        }
-        Ok(lease)
+        )?;
+        Ok(AsrBackgroundOperation::new(runtime, lease, completed))
     }
 
     /// Acquires capacity for a bounded diagnostic operation.
     pub fn admit_diagnostic(&self) -> Result<ProviderCapacityPermit, ProviderAdmissionError> {
-        let state = self.state.lock().expect("ASR worker state poisoned");
-        if state.threads.is_closed() {
-            return Err(ProviderAdmissionError::Capacity);
-        }
-        self.admission.try_admit(ProviderWorkloadClass::Diagnostic)
+        self.core.admit_diagnostic()
     }
 
     /// Builds a standalone diagnostic operation without loading or reconfiguring the provider.
     /// Admission remains owned by `ProviderDiagnosticService`.
     pub fn diagnostic(&self, pcm: PcmF32Mono) -> AsrDiagnosticOperation {
-        let provider: Arc<dyn AsrProvider> = match &self.pool {
+        let provider: Arc<dyn AsrProvider> = match self.core.pool() {
             Some(pool) => Arc::new(Arc::clone(pool)),
-            None => Arc::clone(&self.provider),
+            None => Arc::clone(self.core.provider()),
         };
         AsrDiagnosticOperation::new(provider, pcm)
     }
 
     pub fn send(&self, lease: AsrStreamLease, command: AsrCommand) -> Result<(), AsrWorkerError> {
-        let mut state = self.state.lock().expect("ASR worker state poisoned");
-        let slot = state
-            .slots
-            .get_mut(&lease)
-            .ok_or(AsrWorkerError::UnknownLease)?;
-        let next_state = match &command {
-            AsrCommand::Finish => Some(SlotState::Finishing {
-                deadline: Instant::now() + self.config.final_timeout,
-            }),
-            AsrCommand::Cancel => Some(SlotState::Cleaning {
-                deadline: Instant::now() + self.config.cleanup_grace,
-            }),
-            AsrCommand::Push(_) => {
-                if !matches!(slot.state, SlotState::Active) {
-                    return Err(AsrWorkerError::UnknownLease);
-                }
-                None
-            }
-        };
-        slot.command_tx
-            .try_send(command)
-            .map_err(|error| match error {
-                mpsc::TrySendError::Full(_) => AsrWorkerError::QueueFull,
-                mpsc::TrySendError::Disconnected(_) => AsrWorkerError::UnknownLease,
-            })?;
-        if let Some(next) = next_state {
-            slot.state = next;
-            drop(state);
-            self.waker.wake();
-        }
-        Ok(())
+        self.core
+            .send(SlotLease(lease.0), command)
+            .map_err(map_slot_error)
     }
 
     pub(in crate::workers) fn attach_supervisor(
         &self,
         waker: &Arc<super::supervision::SupervisorWaker>,
     ) {
-        self.waker.register(waker);
+        self.core.attach_supervisor(waker);
     }
 
-    pub(in crate::workers) fn next_timeout_deadline(&self) -> Option<Instant> {
-        let mut state = self.state.lock().expect("ASR worker state poisoned");
-        if state.slots.is_empty() {
-            state.threads.reap();
-            return None;
-        }
-        state
-            .slots
-            .values()
-            .filter(|slot| !slot.background)
-            .filter_map(|slot| match slot.state {
-                SlotState::Finishing { deadline } | SlotState::Cleaning { deadline } => {
-                    Some(deadline)
-                }
-                SlotState::Active | SlotState::Quarantined => None,
-            })
-            .min()
-    }
-
-    #[allow(dead_code)]
-    pub(in crate::workers) fn recv_timeout(
-        &self,
-        timeout: std::time::Duration,
-    ) -> Option<AsrWorkerEvent> {
-        let event = self
-            .events_rx
-            .lock()
-            .expect("ASR worker events poisoned")
-            .recv_timeout(timeout)
-            .ok()?;
-        self.observe(&event);
-        Some(event)
+    pub(in crate::workers) fn next_timeout_deadline(&self) -> Option<std::time::Instant> {
+        self.core.next_timeout_deadline()
     }
 
     pub(in crate::workers) fn try_recv(&self) -> Option<AsrWorkerEvent> {
-        let event = self
-            .events_rx
-            .lock()
-            .expect("ASR worker events poisoned")
-            .try_recv()
-            .ok()?;
-        self.observe(&event);
-        Some(event)
+        self.core.try_recv()
     }
 
     /// Deterministic test driver that routes events through the session mailbox.
     /// It is safe alongside `WorkerSupervisor` and is the only supported way to
     /// drive this runtime outside the production supervisor.
     pub fn supervise_pending(&self) {
-        while let Ok(event) = self
-            .events_rx
-            .lock()
-            .expect("ASR worker events poisoned")
-            .try_recv()
-        {
-            self.dispatch(event);
-        }
-        while let Some(event) = self.reap_timeouts() {
-            self.dispatch(event);
-        }
-    }
-
-    pub(in crate::workers) fn reap_timeouts(&self) -> Option<AsrWorkerEvent> {
-        let mut state = self.state.lock().expect("ASR worker state poisoned");
-        let now = Instant::now();
-        for slot in state.slots.values_mut() {
-            if slot.background {
-                continue;
-            }
-            let event = match &slot.state {
-                SlotState::Finishing { deadline } if *deadline <= now => {
-                    Some(AsrWorkerEvent::FinalTimedOut {
-                        identity: slot.identity.clone(),
-                    })
-                }
-                SlotState::Cleaning { deadline } if *deadline <= now => {
-                    Some(AsrWorkerEvent::CleanupTimedOut {
-                        identity: slot.identity.clone(),
-                    })
-                }
-                _ => None,
-            };
-            if let Some(event) = event {
-                slot.state = SlotState::Quarantined;
-                return Some(event);
-            }
-        }
-        None
-    }
-
-    fn observe(&self, event: &AsrWorkerEvent) {
-        let terminal = matches!(
-            event,
-            AsrWorkerEvent::Final { .. }
-                | AsrWorkerEvent::Failed { .. }
-                | AsrWorkerEvent::Cancelled { .. }
-        );
-        if !terminal {
-            return;
-        }
-        let identity = match event {
-            AsrWorkerEvent::Final { identity, .. }
-            | AsrWorkerEvent::Failed { identity }
-            | AsrWorkerEvent::Cancelled { identity } => identity,
-            _ => return,
-        };
-        let mut state = self.state.lock().expect("ASR worker state poisoned");
-        let lease = state
-            .slots
-            .iter()
-            .find_map(|(lease, slot)| (slot.identity == *identity).then_some(*lease));
-        if let Some(lease) = lease {
-            if matches!(
-                state.slots.get(&lease).map(|slot| &slot.state),
-                Some(SlotState::Quarantined)
-            ) {
-                return;
-            }
-            state.slots.remove(&lease);
-            if state.slots.is_empty() {
-                state.threads.reap();
-            }
-        }
-    }
-
-    fn dispatch(&self, event: AsrWorkerEvent) {
-        self.observe(&event);
-        let session = match &event {
-            AsrWorkerEvent::Opened { identity }
-            | AsrWorkerEvent::Final { identity, .. }
-            | AsrWorkerEvent::Failed { identity }
-            | AsrWorkerEvent::Cancelled { identity }
-            | AsrWorkerEvent::FinalTimedOut { identity }
-            | AsrWorkerEvent::CleanupTimedOut { identity } => identity.session(),
-        };
-        let route = self
-            .routes
-            .lock()
-            .expect("ASR worker routes poisoned")
-            .get(session)
-            .cloned();
-        if let Some(route) = route {
-            let _ = route.try_send(event);
-        }
+        self.core.supervise_pending();
     }
 }
 
-fn run_worker(
-    provider: Arc<dyn AsrProvider>,
-    retained: Option<Box<dyn crate::providers::AsrSession>>,
-    identity: WorkerIdentity,
-    commands: mpsc::Receiver<AsrCommand>,
-    events: EventSender<AsrWorkerEvent>,
-) -> Option<AsrWorkerEvent> {
-    let retained_worker = retained.is_some();
-    let Ok(mut session) = retained.map(Ok).unwrap_or_else(|| provider.open()) else {
-        return publish_terminal(
-            &events,
-            AsrWorkerEvent::Failed { identity },
-            retained_worker,
-        );
-    };
-    if events
-        .send(AsrWorkerEvent::Opened {
-            identity: identity.clone(),
-        })
-        .is_err()
-    {
-        return None;
-    }
-    while let Ok(command) = commands.recv() {
-        match command {
-            AsrCommand::Push(pcm) => match session.push_pcm(&pcm) {
-                Ok(events_from_provider) => {
-                    let _ = events_from_provider;
-                }
-                Err(_) => {
-                    return publish_terminal(
-                        &events,
-                        AsrWorkerEvent::Failed { identity },
-                        retained_worker,
-                    );
-                }
-            },
-            AsrCommand::Finish => match session.finish() {
-                Ok(result) => {
-                    let (text, segments) = result.into_parts();
-                    return publish_terminal(
-                        &events,
-                        AsrWorkerEvent::Final {
-                            identity,
-                            text,
-                            segments,
-                        },
-                        retained_worker,
-                    );
-                }
-                Err(_) => {
-                    return publish_terminal(
-                        &events,
-                        AsrWorkerEvent::Failed { identity },
-                        retained_worker,
-                    );
-                }
-            },
-            AsrCommand::Cancel => {
-                session.cancel();
-                return Some(AsrWorkerEvent::Cancelled { identity });
-            }
-        }
-    }
-    None
-}
-
-fn publish_terminal(
-    events: &EventSender<AsrWorkerEvent>,
-    event: AsrWorkerEvent,
-    retained: bool,
-) -> Option<AsrWorkerEvent> {
-    if retained {
-        Some(event)
-    } else {
-        let _ = events.send(event);
-        None
+fn map_slot_error(error: SlotError) -> AsrWorkerError {
+    match error {
+        SlotError::Initialization => AsrWorkerError::Initialization,
+        SlotError::Capacity => AsrWorkerError::Capacity,
+        SlotError::UnknownLease => AsrWorkerError::UnknownLease,
+        SlotError::QueueFull => AsrWorkerError::QueueFull,
     }
 }

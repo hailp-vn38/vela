@@ -145,7 +145,7 @@ struct Slot<C> {
     identity: WorkerIdentity,
     command_tx: mpsc::SyncSender<C>,
     phase: SlotPhase,
-    permit: Option<Arc<ProviderCapacityPermit>>,
+    _permit: Option<Arc<ProviderCapacityPermit>>,
     supervised_deadlines: bool,
 }
 
@@ -223,6 +223,34 @@ impl<K: WorkerKind> SlotRuntime<K> {
         }
     }
 
+    /// Creates a view with an independent worker-event ingress while sharing lifecycle state.
+    /// Background operations poll this ingress directly and must remain invisible to the main
+    /// supervisor's event consumer.
+    pub(in crate::workers) fn isolated_ingress(&self) -> Self {
+        let mut isolated = self.clone();
+        let (events_tx, events_rx) = mpsc::channel();
+        let waker = RuntimeWaker::default();
+        isolated.events_tx = EventSender {
+            tx: events_tx,
+            waker: waker.clone(),
+        };
+        isolated.events_rx = Arc::new(Mutex::new(events_rx));
+        isolated.waker = waker;
+        isolated
+    }
+
+    pub(in crate::workers) fn provider(&self) -> &Arc<K::Provider> {
+        &self.provider
+    }
+
+    pub(in crate::workers) fn pool(&self) -> Option<&Arc<RetainedPool<K::Session>>> {
+        self.pool.as_ref()
+    }
+
+    pub(in crate::workers) fn has_background_capacity(&self) -> bool {
+        self.admission.has_background_capacity()
+    }
+
     pub(in crate::workers) fn runtime_config(&self) -> WorkerRuntimeConfig {
         self.config.clone()
     }
@@ -271,7 +299,7 @@ impl<K: WorkerKind> SlotRuntime<K> {
                 identity: identity.clone(),
                 command_tx,
                 phase: SlotPhase::Active,
-                permit,
+                _permit: permit,
                 supervised_deadlines: options.supervised_deadlines,
             },
         );
@@ -296,7 +324,19 @@ impl<K: WorkerKind> SlotRuntime<K> {
                         if !emit(K::opened(identity.clone())) {
                             Termination::Silent
                         } else {
-                            K::run(&mut *session, &identity, &command_rx, &mut emit)
+                            let termination =
+                                K::run(&mut *session, &identity, &command_rx, &mut emit);
+                            if deferred_by_pool {
+                                termination
+                            } else {
+                                match termination {
+                                    Termination::Immediate(event) => {
+                                        let _ = events.send(event);
+                                        Termination::Silent
+                                    }
+                                    termination => termination,
+                                }
+                            }
                         }
                     }
                     Err(_) => Termination::Immediate(K::failed(identity.clone())),
@@ -349,6 +389,16 @@ impl<K: WorkerKind> SlotRuntime<K> {
             return Err(ProviderAdmissionError::Capacity);
         }
         self.admission.try_admit(ProviderWorkloadClass::Voice)
+    }
+
+    pub(in crate::workers) fn admit_background(
+        &self,
+    ) -> Result<ProviderCapacityPermit, ProviderAdmissionError> {
+        let state = self.state.lock().expect("worker runtime state poisoned");
+        if state.threads.is_closed() {
+            return Err(ProviderAdmissionError::Capacity);
+        }
+        self.admission.try_admit(ProviderWorkloadClass::Background)
     }
 
     pub(in crate::workers) fn send(
