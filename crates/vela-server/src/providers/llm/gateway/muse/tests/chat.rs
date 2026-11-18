@@ -118,7 +118,7 @@ async fn muse_gateway_call_never_retries_the_account_after_round_robin_moves() {
     let transport =
         FakeMuseVmTransport::new(vec![FakeVmAccount::new(vec![]), FakeVmAccount::new(vec![])]);
     let provider = build_gateway_muse_provider(&[SINGLE_COOKIE, SECOND_COOKIE], transport).await;
-    let hub = Arc::clone(&provider.hub);
+    let hub = Arc::clone(provider.test_hub());
     let binding = GatewayBinding::Pool(GatewayVendor::Muse);
     let attempted = Arc::new(Mutex::new(Vec::new()));
     let entered = Arc::new(Notify::new());
@@ -185,12 +185,12 @@ async fn muse_transient_failure_applies_30s_gateway_cooldown() {
     .await;
     let binding = GatewayBinding::Pool(GatewayVendor::Muse);
     let lease = provider
-        .hub
+        .test_hub()
         .acquire_lease(&binding)
         .expect("Muse account lease");
 
     let error = provider
-        .hub
+        .test_hub()
         .run(&binding, |_| async {
             Err::<(), _>(AttemptFailure {
                 kind: FailureKind::RateLimited {
@@ -211,7 +211,7 @@ async fn muse_transient_failure_applies_30s_gateway_cooldown() {
     );
     assert_eq!(
         provider
-            .hub
+            .test_hub()
             .health_probe(&GatewayBinding::Account(lease.account_key)),
         Err(GatewayError::AccountCoolingDown)
     );

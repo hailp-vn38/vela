@@ -1,32 +1,27 @@
 use crate::{
     providers::llm::{LlmError, LlmEventStream, LlmRequest},
-    services::llm_gateway::{
-        AttemptFailure, FailureKind, GatewayCallError, GatewayCallErrorKind, GatewayVendor,
-    },
+    services::llm_gateway::{AttemptFailure, FailureKind, GatewayCallError, GatewayCallErrorKind},
 };
 
 use super::super::{
     config::LlmGatewayConfig,
     wire::{WireCtx, adapter_for},
 };
-use super::{GatewayCallStream, LlmGatewayProvider, log_gateway_call_error, new_call_detail_sink};
+use super::{GatewayCallStream, GatewayHttpProvider, log_gateway_call_error, new_call_detail_sink};
 
-impl LlmGatewayProvider {
+impl GatewayHttpProvider {
     pub(crate) async fn open_chat_stream_call(
         &self,
         effective_cfg: &LlmGatewayConfig,
         request: &LlmRequest,
     ) -> Result<GatewayCallStream, GatewayCallError> {
-        if self.leases.vendor_of(&effective_cfg.gateway_binding) == Some(GatewayVendor::Muse) {
-            let detail_sink = new_call_detail_sink();
-            let events = self.spawn_muse_chat_stream(effective_cfg, request);
-            return Ok(GatewayCallStream {
-                events,
-                account_key: None,
-                detail_sink,
-            });
-        }
-
+        self.ensure_bound_vendor().map_err(|_| GatewayCallError {
+            kind: crate::services::llm_gateway::GatewayCallErrorKind::Attempt(
+                FailureKind::Rejected,
+            ),
+            account_key: None,
+            detail: None,
+        })?;
         self.leases
             .run(&effective_cfg.gateway_binding, |lease| {
                 let endpoint = effective_cfg.endpoint_for(lease.vendor).to_owned();

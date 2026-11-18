@@ -9,11 +9,11 @@ async fn agent_task_gateway_maps_pool_reauth_to_needs_reauth() {
     )
     .await;
     let lease = provider
-        .hub
+        .test_hub()
         .acquire_lease(&GatewayBinding::Pool(GatewayVendor::Muse))
         .expect("initial Muse lease");
     provider
-        .hub
+        .test_hub()
         .report_outcome(&lease.account_key, GatewayCallOutcome::Unauthorized);
 
     let req = request(&format!("muse_task:{}", uuid::Uuid::new_v4()));
@@ -106,7 +106,7 @@ async fn agent_task_gateway_pinned_auth_failure_never_selects_another_account() 
         .unwrap();
     let mut saved = req.clone();
     replay(&mut saved, &journal);
-    provider.hub.report_outcome(
+    provider.test_hub().report_outcome(
         saved.operation.account_key.as_deref().unwrap(),
         crate::services::llm_gateway::GatewayCallOutcome::Unauthorized,
     );
@@ -185,7 +185,7 @@ async fn agent_task_gateway_quota_cooldown_collects_on_pinned_account() {
         .await
         .unwrap();
     replay(&mut req, &journal);
-    provider.hub.report_outcome(
+    provider.test_hub().report_outcome(
         req.operation.account_key.as_deref().unwrap(),
         crate::services::llm_gateway::GatewayCallOutcome::RateLimited {
             retry_after_secs: Some(3600),

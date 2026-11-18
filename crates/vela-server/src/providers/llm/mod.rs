@@ -15,7 +15,10 @@ pub(crate) mod opencode_free;
 pub mod qualification;
 
 pub(crate) use agent_task_files::supported_agent_task_file;
-pub use gateway::{LlmGatewayConfig, LlmGatewayProvider};
+pub use gateway::{
+    GatewayHttpProvider, GatewayProvider, LateBoundGatewayProvider, LlmGatewayConfig,
+    LlmGatewayProvider, MuseProvider,
+};
 
 pub(crate) const REASONING_EFFORTS: &[&str] = &["low", "medium", "high"];
 pub const LLM_CAPABILITY_TAGS: &[&str] = &[

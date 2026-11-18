@@ -633,7 +633,7 @@ async fn short_video_is_repaired_in_the_same_session_until_target_duration_is_me
 }
 
 async fn invoke_video(
-    provider: &crate::providers::llm::gateway::LlmGatewayProvider,
+    provider: &crate::providers::llm::gateway::MuseProvider,
     key: Option<&str>,
 ) -> Result<LlmOutput, crate::providers::llm::LlmError> {
     provider
@@ -963,7 +963,7 @@ async fn restart_restores_job_session() {
     let provider = build_gateway_muse_provider(&[SINGLE_COOKIE], transport).await;
 
     let account_key = provider
-        .hub
+        .test_hub()
         .acquire_lease(&crate::services::llm_gateway::GatewayBinding::Pool(
             crate::services::llm_gateway::GatewayVendor::Muse,
         ))

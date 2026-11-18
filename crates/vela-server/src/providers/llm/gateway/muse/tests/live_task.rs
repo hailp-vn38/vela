@@ -12,7 +12,7 @@ use crate::providers::llm::gateway::muse::pool::{SharedMusePool, release_recorde
 use crate::providers::llm::gateway::muse::proto::SERVICE_DAEMON;
 use crate::providers::llm::{
     AgentOutputKind, AgentTaskError, AgentTurnAction, AgentTurnRequest, LlmError, LlmGatewayConfig,
-    LlmGatewayProvider, LlmProvider, OperationJournal,
+    LlmProvider, MuseProvider, OperationJournal,
 };
 use crate::services::llm_gateway::LlmGatewayHub;
 
@@ -128,7 +128,7 @@ async fn muse_task_live_stage0_probe() {
         "timeout_ms":600000, "timeout_profile":"agentic"
     }))
     .unwrap();
-    let provider = LlmGatewayProvider::with_hub(&config, hub.clone()).unwrap();
+    let provider = MuseProvider::with_hub(&config, hub.clone()).unwrap();
     let port = provider.agent_task().expect("Muse agent_task adapter");
     let key = format!("muse_task:stage0-{}", uuid::Uuid::new_v4());
     let mut reports = Vec::new();

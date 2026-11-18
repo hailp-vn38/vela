@@ -104,7 +104,7 @@ impl Lifecycle {
         let transport = FakeMuseVmTransport::new(vec![vm.clone()]);
         let gateway = build_gateway_muse_provider(&[SINGLE_COOKIE], transport.clone()).await;
         let lease = gateway
-            .hub
+            .test_hub()
             .acquire_lease(&GatewayBinding::Pool(GatewayVendor::Muse))
             .unwrap();
         let pool = SharedMusePool::for_gateway_lease(
@@ -516,7 +516,7 @@ async fn muse_task_closer_requires_ack_from_every_account_for_the_same_remote_id
     let transport2 = FakeMuseVmTransport::new(vec![vm2.clone()]);
     let gateway2 = build_gateway_muse_provider(&[SINGLE_COOKIE], transport2.clone()).await;
     let lease2 = gateway2
-        .hub
+        .test_hub()
         .acquire_lease(&GatewayBinding::Pool(GatewayVendor::Muse))
         .unwrap();
     let _pool2 = SharedMusePool::for_gateway_lease(

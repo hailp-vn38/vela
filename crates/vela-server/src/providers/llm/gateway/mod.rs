@@ -17,4 +17,7 @@ pub use config::{
     CustomLimits, LlmGatewayConfig, TIMEOUT_PROFILES, TimeoutProfile,
     delegates_credentials_to_gateway, resolve, valid_timeout_bounds,
 };
-pub use provider::LlmGatewayProvider;
+pub use provider::{
+    GatewayHttpProvider, GatewayProvider, LateBoundGatewayProvider, LlmGatewayProvider,
+    MuseProvider,
+};

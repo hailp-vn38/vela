@@ -22,7 +22,10 @@ use crate::{
     },
 };
 
-use super::{LlmGatewayConfig, LlmGatewayProvider};
+use super::{
+    GatewayHttpProvider, GatewayProvider, LlmGatewayConfig, LlmGatewayProvider, MuseProvider,
+    muse::tests::{FakeMuseVmTransport, FakeStreamTurn, FakeVmAccount, SINGLE_COOKIE},
+};
 
 async fn create_test_hub() -> Arc<LlmGatewayHub> {
     let db = Database::connect(&DatabaseConfig {
@@ -939,9 +942,8 @@ async fn llm_gateway_provider_executes_muse_chat_vision_image_video_and_rotates_
         cdp_port: Some(19222),
         headless: Some(true),
     };
-    let provider =
-        LlmGatewayProvider::with_hub_and_muse_transport(&cfg, Arc::clone(&hub), transport)
-            .expect("provider");
+    let provider = MuseProvider::with_hub_and_muse_transport(&cfg, Arc::clone(&hub), transport)
+        .expect("provider");
 
     assert!(provider.supports_tag(LlmCapabilityTag::Chat));
     assert!(provider.supports_tag(LlmCapabilityTag::Vision));
@@ -1962,4 +1964,162 @@ async fn llm_gateway_codex_reasoning_activity() {
             .any(|event| matches!(event, LlmEvent::Usage(_))),
         "Codex streams without response usage must leave usage unknown"
     );
+}
+
+fn late_bound_account_config(account_key: impl Into<String>) -> LlmGatewayConfig {
+    LlmGatewayConfig {
+        gateway_binding: GatewayBinding::Account(account_key.into()),
+        model: "chat-model".to_owned(),
+        base_url: None,
+        timeout_ms: 5_000,
+        timeout_profile: None,
+        first_byte_ms: None,
+        idle_ms: None,
+        max_total_ms: None,
+        max_tokens: None,
+        context_limit_tokens: None,
+        reasoning_effort: None,
+        temperature_percent: None,
+        tags: None,
+        account_concurrency: None,
+        cdp_port: None,
+        headless: None,
+    }
+}
+
+#[tokio::test]
+async fn gateway_factory_selects_muse_for_known_account_binding() {
+    let hub = create_test_hub().await;
+    let account = hub
+        .import_cookie_account(ImportCookieAccountRequest {
+            vendor: GatewayVendor::Muse,
+            label: "Muse factory selection".to_owned(),
+            cookies: SINGLE_COOKIE.to_owned(),
+        })
+        .await
+        .expect("import Muse account");
+    let gateway_config = late_bound_account_config(account.account_key.clone());
+    let provider = GatewayProvider::with_hub(&gateway_config, Arc::clone(&hub))
+        .expect("factory builds a provider for known Muse account");
+    assert!(matches!(provider, GatewayProvider::Muse(_)));
+    assert!(!provider.supports_tools());
+    assert!(provider.agent_task().is_some());
+
+    let openai_config = crate::config::OpenAiConfig {
+        gateway_binding: Some(GatewayBinding::Account(account.account_key)),
+        ..Default::default()
+    };
+    let openai_provider =
+        GatewayProvider::from_openai_config_with_leases(&openai_config, hub.leases())
+            .expect("OpenAI gateway factory uses the same vendor selection");
+    assert!(matches!(openai_provider, GatewayProvider::Muse(_)));
+}
+
+#[tokio::test]
+async fn unknown_account_binding_builds_and_rejects_calls_until_records_exist() {
+    let hub = create_test_hub().await;
+    let provider = GatewayProvider::with_hub(&late_bound_account_config("account:a"), hub)
+        .expect("unknown account binding must not block provider construction");
+
+    assert!(provider.supports_tools());
+    assert!(provider.agent_task().is_none());
+    assert!(provider.durable_media().is_none());
+    let result = provider
+        .stream(LlmRequest::text_turn("hello".to_owned()))
+        .await;
+    assert!(matches!(result, Err(LlmError::Rejected)));
+}
+
+#[tokio::test]
+async fn late_bound_account_reloads_into_muse_provider_and_calls_it() {
+    let hub = create_test_hub().await;
+    let account = hub
+        .import_cookie_account(ImportCookieAccountRequest {
+            vendor: GatewayVendor::Muse,
+            label: "Muse late-bound test".to_owned(),
+            cookies: SINGLE_COOKIE.to_owned(),
+        })
+        .await
+        .expect("import Muse account");
+    let leases = hub.leases();
+    leases.replace_records(crate::services::llm_gateway::leases::GatewayRecords::default());
+
+    let fake_account = FakeVmAccount::new(vec![FakeStreamTurn::chat_reply(
+        vec!["Muse response"],
+        "Muse response",
+    )]);
+    let transport = FakeMuseVmTransport::new(vec![fake_account]);
+    let provider = GatewayProvider::with_hub_and_muse_transport(
+        &late_bound_account_config(account.account_key),
+        Arc::clone(&hub),
+        transport,
+    )
+    .expect("late-bound provider");
+
+    assert!(matches!(
+        provider
+            .stream(LlmRequest::text_turn("before reload".to_owned()))
+            .await,
+        Err(LlmError::Rejected)
+    ));
+    hub.reload_snapshot().await.expect("reload account records");
+    assert!(!provider.supports_tools());
+    assert!(provider.agent_task().is_some());
+
+    let mut stream = provider
+        .stream(LlmRequest::text_turn("after reload".to_owned()))
+        .await
+        .expect("route through Muse provider after reload");
+    let mut output = String::new();
+    while let Some(event) = stream.next().await {
+        if let LlmEvent::TextDelta(delta) = event.expect("stream event") {
+            output.push_str(&delta);
+        }
+    }
+    assert_eq!(output, "Muse response");
+}
+
+#[tokio::test]
+async fn account_binding_rejects_a_replacement_account_with_another_vendor() {
+    let hub = create_test_hub().await;
+    let account = hub
+        .import_cookie_account(ImportCookieAccountRequest {
+            vendor: GatewayVendor::Muse,
+            label: "HTTP binding replacement test".to_owned(),
+            cookies: SINGLE_COOKIE.to_owned(),
+        })
+        .await
+        .expect("import test account");
+    let leases = hub.leases();
+    let mut records = leases.records.read().unwrap().clone();
+    let mut recreated = records.accounts.remove(&account.account_key).unwrap();
+    recreated.vendor = GatewayVendor::Anthropic;
+    records
+        .accounts
+        .insert(account.account_key.clone(), recreated.clone());
+    records.rebuild_vendor_index();
+    leases.replace_records(records);
+
+    let provider = GatewayHttpProvider::with_hub(
+        &late_bound_account_config(account.account_key.clone()),
+        Arc::clone(&hub),
+    )
+    .expect("known HTTP vendor binds the HTTP provider");
+
+    let mut records = leases.records.read().unwrap().clone();
+    records.accounts.remove(&account.account_key);
+    records.rebuild_vendor_index();
+    leases.replace_records(records);
+    recreated.vendor = GatewayVendor::Gemini;
+    let mut records = crate::services::llm_gateway::leases::GatewayRecords::default();
+    records.accounts.insert(account.account_key, recreated);
+    records.rebuild_vendor_index();
+    leases.replace_records(records);
+
+    assert!(matches!(
+        provider
+            .stream(LlmRequest::text_turn("wrong vendor".to_owned()))
+            .await,
+        Err(LlmError::Rejected)
+    ));
 }

@@ -29,13 +29,13 @@ impl LlmFactory for OpenAiFactory {
             ));
         }
         if options.gateway_binding.is_some() {
-            return Ok(Arc::new(
-                LlmGatewayProvider::from_openai_config(options).map_err(|_| {
+            return LlmGatewayProvider::from_openai_config(options)
+                .map(|provider| Arc::new(provider) as Arc<dyn LlmProvider>)
+                .map_err(|_| {
                     ProviderLoadError::Provider(
                         "OpenAI gateway provider initialization failed".into(),
                     )
-                })?,
-            ));
+                });
         }
         Ok(Arc::new(
             ConfiguredOpenAiLlm::from_config(options).map_err(|_| {

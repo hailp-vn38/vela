@@ -6,7 +6,7 @@ use super::harness::{
     mp4_with_duration,
 };
 use super::media::{full_video_turn, single_video_history};
-use crate::providers::llm::gateway::LlmGatewayProvider;
+use crate::providers::llm::gateway::MuseProvider;
 use crate::providers::llm::{
     DurableMediaProvider, LlmError, LlmOperation, OperationJournal, OperationState,
 };
@@ -23,9 +23,9 @@ impl OperationJournal for Journal {
     }
 }
 
-fn operation(provider: &LlmGatewayProvider, batch_index: u32) -> ToolOperation {
+fn operation(provider: &MuseProvider, batch_index: u32) -> ToolOperation {
     let account_key = provider
-        .hub
+        .test_hub()
         .acquire_lease(&GatewayBinding::Pool(GatewayVendor::Muse))
         .unwrap()
         .account_key;
@@ -146,7 +146,7 @@ async fn restored_session_cleanup_reconnects_without_generating_media() {
     let mut op = operation(&provider, 0);
     op.continuation_key = Some("restored-cleanup-only".into());
     let lease = provider
-        .hub
+        .test_hub()
         .acquire_account_for_polling(op.account_key.as_deref().unwrap())
         .unwrap();
     let _pool = SharedMusePool::for_gateway_lease(
@@ -425,7 +425,7 @@ async fn cleanup_deletes_all_remote_sessions_of_one_job() {
     let mut new = old.clone();
     new.remote_session_id = Some("newer-session".into());
     let lease = provider
-        .hub
+        .test_hub()
         .acquire_account_for_polling(old.account_key.as_deref().unwrap())
         .unwrap();
     let _pool = SharedMusePool::for_gateway_lease(
@@ -464,7 +464,7 @@ async fn spike_probe_reads_history_and_file_without_the_original_stream() {
     let transport = FakeMuseVmTransport::new(vec![acc.clone()]);
     let provider = build_gateway_muse_provider(&[SINGLE_COOKIE], transport.clone()).await;
     let lease = provider
-        .hub
+        .test_hub()
         .acquire_lease(&GatewayBinding::Pool(GatewayVendor::Muse))
         .unwrap();
     let pool = SharedMusePool::for_gateway_lease(
@@ -592,7 +592,7 @@ async fn terminal_release_waits_for_the_active_run_then_deletes_the_session_once
     let transport = FakeMuseVmTransport::new(vec![acc.clone()]);
     let provider = build_gateway_muse_provider(&[SINGLE_COOKIE], transport.clone()).await;
     let lease = provider
-        .hub
+        .test_hub()
         .acquire_lease(&GatewayBinding::Pool(GatewayVendor::Muse))
         .unwrap();
     let _pool = SharedMusePool::for_gateway_lease(
@@ -814,7 +814,7 @@ async fn assert_running_failure_keeps_job_session(
     let transport = FakeMuseVmTransport::new(vec![acc.clone()]);
     let provider = build_gateway_muse_provider(&[SINGLE_COOKIE], transport.clone()).await;
     let lease = provider
-        .hub
+        .test_hub()
         .acquire_lease(&GatewayBinding::Pool(GatewayVendor::Muse))
         .unwrap();
     let _pool = SharedMusePool::for_gateway_lease(

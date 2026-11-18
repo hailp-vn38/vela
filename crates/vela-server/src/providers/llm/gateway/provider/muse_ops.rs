@@ -29,7 +29,7 @@ use super::super::{
         },
     },
 };
-use super::LlmGatewayProvider;
+use super::muse_provider::MuseProvider;
 
 fn operation_deadline(
     op: &orchestrator_agent_rs::ToolOperation,
@@ -87,7 +87,7 @@ fn call_error_into_llm_error(
     workflow_failure.map_or_else(|| error.into_llm_error(), WorkflowFailure::into_llm_error)
 }
 
-impl LlmGatewayProvider {
+impl MuseProvider {
     pub(super) fn muse_pool_for_lease(
         &self,
         _cfg: &LlmGatewayConfig,
@@ -198,6 +198,7 @@ impl LlmGatewayProvider {
         F: FnMut(Arc<SharedMusePool>) -> Fut,
         Fut: std::future::Future<Output = Result<T, WorkflowFailure>>,
     {
+        self.ensure_muse_vendor(binding)?;
         let last_failure = Arc::new(StdMutex::new(None));
         let failure_slot = Arc::clone(&last_failure);
         self.leases
@@ -242,7 +243,6 @@ impl LlmGatewayProvider {
         request_sig: Option<VideoRequestSignature>,
         existing_op: Option<&orchestrator_agent_rs::ToolOperation>,
         journal: Option<&dyn OperationJournal>,
-        required_tag: &'static str,
     ) -> Result<LlmOutput, LlmError> {
         let job = continuation_key.as_deref().map(job_entry);
         // Keep a job on the account that already holds its Muse session. If that account is
@@ -256,13 +256,7 @@ impl LlmGatewayProvider {
         let binding = pinned_account
             .map(GatewayBinding::Account)
             .unwrap_or_else(|| self.config.gateway_binding.clone());
-        if self
-            .leases
-            .vendor_of(&binding)
-            .is_some_and(|vendor| vendor != GatewayVendor::Muse)
-        {
-            return Err(LlmError::UnsupportedCapability(required_tag));
-        }
+        self.ensure_muse_vendor(&binding)?;
         // 15 minutes for the first batch plus ~13 for each further batch of a long video.
         let extra_batches = batches.len().saturating_sub(1) as u64;
         let min_timeout_ms = match kind {
@@ -302,7 +296,7 @@ impl LlmGatewayProvider {
 }
 
 #[async_trait::async_trait]
-impl DurableMediaProvider for LlmGatewayProvider {
+impl DurableMediaProvider for MuseProvider {
     async fn submit(
         &self,
         op: &LlmOperation,
@@ -337,7 +331,6 @@ impl DurableMediaProvider for LlmGatewayProvider {
                     request_sig,
                     existing,
                     Some(io),
-                    LlmCapabilityTag::Video.as_str(),
                 )
                 .await
             }

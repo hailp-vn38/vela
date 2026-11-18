@@ -4,7 +4,7 @@ use std::time::Duration;
 use tokio::sync::Semaphore;
 
 use super::super::muse::{pool::job_entry, workflow::agent_task};
-use super::LlmGatewayProvider;
+use super::muse_provider::MuseProvider;
 use crate::providers::llm::{
     AgentTaskError, AgentTaskProvider, AgentTurnOutput, AgentTurnRequest, OperationJournal,
 };
@@ -22,7 +22,7 @@ fn map_gateway_error(error: NoLease) -> AgentTaskError {
 }
 
 #[async_trait::async_trait]
-impl AgentTaskProvider for LlmGatewayProvider {
+impl AgentTaskProvider for MuseProvider {
     async fn run_turn(
         &self,
         request: &AgentTurnRequest,
@@ -35,6 +35,15 @@ impl AgentTaskProvider for LlmGatewayProvider {
             .account_key
             .clone()
             .or_else(|| job.account_hint());
+        if let Some(key) = pinned.as_ref() {
+            self.ensure_muse_vendor(&crate::services::llm_gateway::GatewayBinding::Account(
+                key.clone(),
+            ))
+            .map_err(|_| AgentTaskError::Rejected("Muse account vendor changed".into()))?;
+        } else {
+            self.ensure_muse_vendor(&self.config.gateway_binding)
+                .map_err(|_| AgentTaskError::Rejected("Muse account vendor changed".into()))?;
+        }
         let lease = if let Some(key) = pinned {
             self.leases.pin(&key).map_err(map_gateway_error)?
         } else {
