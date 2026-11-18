@@ -132,21 +132,6 @@ pub(crate) enum WireError {
     Other,
 }
 
-impl WireError {
-    pub(crate) fn into_llm_error(self) -> LlmError {
-        match self {
-            Self::RateLimited { retry_after_secs } => LlmError::RateLimited { retry_after_secs },
-            Self::NoLease(NoLeaseKind::CoolingDown) => LlmError::RateLimited {
-                retry_after_secs: None,
-            },
-            Self::NoLease(NoLeaseKind::NeedsReauth) | Self::Unauthorized => LlmError::Unauthorized,
-            Self::NoLease(NoLeaseKind::Unavailable) | Self::HttpRejected => LlmError::Rejected,
-            Self::HttpUnavailable => LlmError::Transient,
-            Self::Other => LlmError::Failed,
-        }
-    }
-}
-
 pub(crate) fn apply_lease_headers(
     mut builder: reqwest::RequestBuilder,
     lease: &GatewayLease,

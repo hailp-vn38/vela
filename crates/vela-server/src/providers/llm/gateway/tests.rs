@@ -15,7 +15,7 @@ use url::Url;
 use crate::{
     config::DatabaseConfig,
     database::{Database, credentials::CredentialCipher},
-    providers::llm::{LlmEvent, LlmProvider, LlmRequest},
+    providers::llm::{LlmError, LlmEvent, LlmOperation, LlmProvider, LlmRequest},
     services::llm_gateway::{
         FakeOAuthVendorDriver, GatewayBinding, GatewayVendor, ImportCookieAccountRequest,
         LlmGatewayHub, OAuthCallbackSubmission, OAuthVendorDriver, StartOAuthLoginRequest,
@@ -1414,6 +1414,149 @@ async fn llm_gateway_gemini_antigravity_streams_tools_vision_and_auto_refreshes_
         vision_out,
         LlmOutput::Text("Ảnh hợp lệ từ Gemini Vision".to_owned())
     );
+}
+
+#[tokio::test]
+async fn llm_gateway_vision_pool_preserves_rate_limited_after_all_accounts() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let hub = create_test_hub().await;
+    for (label, code) in [
+        ("Vision pool #1", "vision_pool_1"),
+        ("Vision pool #2", "vision_pool_2"),
+    ] {
+        let challenge = hub
+            .start_oauth_login(StartOAuthLoginRequest {
+                vendor: GatewayVendor::Anthropic,
+                label: label.to_owned(),
+                redirect_uri: None,
+            })
+            .await
+            .expect("start Anthropic login");
+        hub.complete_oauth_login(
+            &challenge.session_id,
+            OAuthCallbackSubmission {
+                callback_url_or_code: code.to_owned(),
+                state: None,
+            },
+        )
+        .await
+        .expect("complete Anthropic login");
+    }
+
+    let calls = Arc::new(AtomicUsize::new(0));
+    let route_calls = Arc::clone(&calls);
+    let app = Router::new()
+        .route(
+            "/v1/messages",
+            post(move |State(calls): State<Arc<AtomicUsize>>| async move {
+                calls.fetch_add(1, Ordering::SeqCst);
+                (
+                    StatusCode::TOO_MANY_REQUESTS,
+                    [("retry-after", "30")],
+                    "rate limited",
+                )
+            }),
+        )
+        .with_state(route_calls);
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+
+    let config = LlmGatewayConfig {
+        gateway_binding: GatewayBinding::Pool(GatewayVendor::Anthropic),
+        model: "claude-sonnet-4-20250514".to_owned(),
+        base_url: Some(Url::parse(&format!("http://{addr}/v1")).expect("url")),
+        timeout_ms: 5_000,
+        timeout_profile: None,
+        first_byte_ms: None,
+        idle_ms: None,
+        max_total_ms: None,
+        max_tokens: Some(256),
+        context_limit_tokens: None,
+        reasoning_effort: None,
+        temperature_percent: None,
+        tags: Some(vec!["vision".to_owned()]),
+        account_concurrency: None,
+        cdp_port: None,
+        headless: None,
+    };
+    let provider = LlmGatewayProvider::with_hub(&config, Arc::clone(&hub)).expect("provider");
+
+    let error = provider
+        .execute_operation(LlmOperation::Vision {
+            prompt: "describe this".to_owned(),
+            image_bytes: vec![1, 2, 3],
+            mime_type: "image/png".to_owned(),
+        })
+        .await
+        .expect_err("both accounts are rate limited");
+    assert!(matches!(
+        error,
+        LlmError::RateLimited {
+            retry_after_secs: Some(30)
+        }
+    ));
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn llm_gateway_vision_account_reauth_maps_to_unauthorized() {
+    let hub = create_test_hub().await;
+    let challenge = hub
+        .start_oauth_login(StartOAuthLoginRequest {
+            vendor: GatewayVendor::Anthropic,
+            label: "Vision reauth account".to_owned(),
+            redirect_uri: None,
+        })
+        .await
+        .expect("start Anthropic login");
+    let account = hub
+        .complete_oauth_login(
+            &challenge.session_id,
+            OAuthCallbackSubmission {
+                callback_url_or_code: "vision_reauth_code".to_owned(),
+                state: None,
+            },
+        )
+        .await
+        .expect("complete Anthropic login");
+    hub.report_outcome(
+        &account.account_key,
+        crate::services::llm_gateway::GatewayCallOutcome::Unauthorized,
+    );
+
+    let config = LlmGatewayConfig {
+        gateway_binding: GatewayBinding::Account(account.account_key),
+        model: "claude-sonnet-4-20250514".to_owned(),
+        base_url: None,
+        timeout_ms: 5_000,
+        timeout_profile: None,
+        first_byte_ms: None,
+        idle_ms: None,
+        max_total_ms: None,
+        max_tokens: Some(256),
+        context_limit_tokens: None,
+        reasoning_effort: None,
+        temperature_percent: None,
+        tags: Some(vec!["vision".to_owned()]),
+        account_concurrency: None,
+        cdp_port: None,
+        headless: None,
+    };
+    let provider = LlmGatewayProvider::with_hub(&config, Arc::clone(&hub)).expect("provider");
+
+    let error = provider
+        .execute_operation(LlmOperation::Vision {
+            prompt: "describe this".to_owned(),
+            image_bytes: vec![1, 2, 3],
+            mime_type: "image/png".to_owned(),
+        })
+        .await
+        .expect_err("account requires reauthentication");
+    assert!(matches!(error, LlmError::Unauthorized));
 }
 
 #[tokio::test]

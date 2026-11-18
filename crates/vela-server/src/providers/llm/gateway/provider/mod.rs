@@ -19,8 +19,7 @@ use crate::{
         },
     },
     services::llm_gateway::{
-        GatewayBinding, GatewayCallOutcome, GatewayLease, GatewayVendor, LlmGatewayHub,
-        SharedGatewayHub,
+        GatewayBinding, GatewayLease, GatewayVendor, LlmGatewayHub, SharedGatewayHub,
     },
 };
 
@@ -194,37 +193,6 @@ impl LlmGatewayProvider {
             }
         }
         lease.base_url.trim_end_matches('/')
-    }
-
-    pub(super) fn finalize_wire_result<T>(
-        &self,
-        account_key: &str,
-        result: Result<T, WireError>,
-    ) -> Result<T, WireError> {
-        match &result {
-            Ok(_) => self
-                .hub
-                .report_outcome(account_key, GatewayCallOutcome::Success),
-            Err(WireError::RateLimited { retry_after_secs }) => {
-                self.hub.report_outcome(
-                    account_key,
-                    GatewayCallOutcome::RateLimited {
-                        retry_after_secs: *retry_after_secs,
-                    },
-                );
-            }
-            Err(WireError::Unauthorized) => {
-                self.hub
-                    .report_outcome(account_key, GatewayCallOutcome::Unauthorized);
-            }
-            Err(
-                WireError::NoLease(_)
-                | WireError::HttpRejected
-                | WireError::HttpUnavailable
-                | WireError::Other,
-            ) => {}
-        }
-        result
     }
 }
 
