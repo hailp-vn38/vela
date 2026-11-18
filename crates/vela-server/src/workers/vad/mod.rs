@@ -7,7 +7,7 @@ use tokio::sync::mpsc as session_mpsc;
 
 use crate::{
     audio::PcmF32Mono,
-    providers::{VadInput, VadProvider, VadSession},
+    providers::{VadError, VadInput, VadProbability, VadProvider, VadSession},
 };
 
 use super::{
@@ -16,11 +16,40 @@ use super::{
 };
 
 mod diagnostic;
-mod pool;
 #[cfg(test)]
 mod tests;
 
 pub use diagnostic::VadDiagnosticOperation;
+
+use super::retained::{ResettableSession, Retained, RetainedPool};
+
+type VadSessionPool = RetainedPool<dyn VadSession>;
+
+impl ResettableSession for dyn VadSession {
+    type Error = VadError;
+
+    fn reset_retained(&mut self) -> Result<(), Self::Error> {
+        self.reset()
+    }
+}
+
+impl VadSession for Retained<dyn VadSession> {
+    fn push(&mut self, input: VadInput) -> Result<VadProbability, VadError> {
+        self.mark_in_use();
+        let result = self.session_mut().push(input);
+        self.track(result)
+    }
+
+    fn reset(&mut self) -> Result<(), VadError> {
+        self.reset_session()
+    }
+
+    fn close(&mut self) -> Result<(), VadError> {
+        let result = self.session_mut().close();
+        self.track(result)?;
+        self.reset_session()
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct VadWorkerLease(u64);
@@ -101,7 +130,7 @@ use super::supervision::EventSender;
 
 #[derive(Clone)]
 pub struct VadWorkerRuntime {
-    pool: Option<Arc<pool::VadSessionPool>>,
+    pool: Option<Arc<VadSessionPool>>,
     unload: Arc<Mutex<()>>,
     provider: Arc<dyn VadProvider>,
     config: WorkerRuntimeConfig,
@@ -194,8 +223,27 @@ impl VadWorkerRuntime {
         config
             .validate()
             .map_err(|_| VadWorkerError::Initialization)?;
-        let pool = pool::VadSessionPool::initialize(provider.as_ref(), config.max_workers)
-            .map_err(|_| VadWorkerError::Initialization)?;
+        let pool = RetainedPool::initialize(
+            config.max_workers,
+            || provider.open(),
+            |session| {
+                let probability = session.push(VadInput {
+                    pcm: vec![0.0; 512],
+                    start_sample: 0,
+                })?;
+                if probability.start_sample != 0
+                    || probability.end_sample != 512
+                    || !probability.probability.is_finite()
+                    || !(0.0..=1.0).contains(&probability.probability)
+                {
+                    return Err(VadError::Failed("invalid VAD readiness response".into()));
+                }
+                Ok(())
+            },
+            "voice.vad",
+            "vad_session_pool_degraded",
+        )
+        .map_err(|_| VadWorkerError::Initialization)?;
         let mut runtime = Self::new_with_admission(provider, config, admission);
         runtime.pool = Some(pool);
         Ok(runtime)
@@ -276,8 +324,8 @@ impl VadWorkerRuntime {
         if state.slots.len() >= self.config.max_workers || !state.threads.can_spawn() {
             return Err(VadWorkerError::Capacity);
         }
-        let retained = match &self.pool {
-            Some(pool) => Some(pool.take().ok_or(VadWorkerError::Capacity)?),
+        let retained: Option<Box<dyn VadSession>> = match &self.pool {
+            Some(pool) => Some(Box::new(pool.take().ok_or(VadWorkerError::Capacity)?)),
             None => None,
         };
         let permit = permit.map(Arc::new);

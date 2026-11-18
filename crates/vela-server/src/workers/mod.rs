@@ -4,6 +4,7 @@
 mod admission;
 mod asr;
 mod llm;
+mod retained;
 mod supervision;
 mod tts;
 mod vad;
