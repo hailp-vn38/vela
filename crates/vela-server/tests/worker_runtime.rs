@@ -1,3 +1,6 @@
+#[path = "common/worker_runtime_harness.rs"]
+mod worker_runtime_harness;
+
 use std::{sync::Arc, time::Duration};
 
 use vela_server::{
@@ -11,6 +14,7 @@ use vela_server::{
         VadWorkerEvent, VadWorkerRuntime, WorkerIdentity, WorkerRuntimeConfig,
     },
 };
+use worker_runtime_harness::{next_asr, next_vad};
 
 struct FakeAsr;
 
@@ -76,14 +80,15 @@ fn stale_cancel_acknowledgement_releases_its_pinned_stream_without_exposing_a_lo
             cleanup_grace: Duration::from_secs(1),
         },
     );
+    let mut events = runtime.register_session("session");
     let lease = runtime.open(identity(1)).unwrap();
     assert!(matches!(
-        runtime.recv_timeout(Duration::from_secs(1)),
-        Some(AsrWorkerEvent::Opened { .. })
+        next_asr(&runtime, &mut events),
+        AsrWorkerEvent::Opened { .. }
     ));
 
     runtime.send(lease, AsrCommand::Cancel).unwrap();
-    let acknowledgement = runtime.recv_timeout(Duration::from_secs(1)).unwrap();
+    let acknowledgement = next_asr(&runtime, &mut events);
     assert!(
         matches!(acknowledgement, AsrWorkerEvent::Cancelled { ref identity } if identity.generation() == 1)
     );
@@ -102,12 +107,11 @@ fn cleanup_timeout_quarantines_the_exact_worker_instead_of_reusing_it() {
             cleanup_grace: Duration::from_millis(1),
         },
     );
+    let mut events = runtime.register_session("session");
     let lease = runtime.open(identity(3)).unwrap();
-    let _ = runtime.recv_timeout(Duration::from_secs(1));
+    let _ = next_asr(&runtime, &mut events);
     runtime.send(lease, AsrCommand::Cancel).unwrap();
-    std::thread::sleep(Duration::from_millis(2));
-
-    let timeout = runtime.reap_timeouts().unwrap();
+    let timeout = next_asr(&runtime, &mut events);
     assert!(
         matches!(timeout, AsrWorkerEvent::CleanupTimedOut { ref identity } if identity.generation() == 3)
     );
@@ -117,10 +121,11 @@ fn cleanup_timeout_quarantines_the_exact_worker_instead_of_reusing_it() {
 #[test]
 fn vad_reset_and_close_are_acknowledgement_barriers_before_a_slot_is_reused() {
     let runtime = VadWorkerRuntime::new(Arc::new(FakeVad), WorkerRuntimeConfig::default());
+    let mut events = runtime.register_session("session");
     let lease = runtime.open(identity(5)).unwrap();
     assert!(matches!(
-        runtime.recv_timeout(Duration::from_secs(1)),
-        Some(VadWorkerEvent::Opened { .. })
+        next_vad(&runtime, &mut events),
+        VadWorkerEvent::Opened { .. }
     ));
     runtime
         .send(
@@ -131,21 +136,22 @@ fn vad_reset_and_close_are_acknowledgement_barriers_before_a_slot_is_reused() {
         )
         .unwrap();
     assert!(matches!(
-        runtime.recv_timeout(Duration::from_secs(1)),
-        Some(VadWorkerEvent::ResetDone { .. })
+        next_vad(&runtime, &mut events),
+        VadWorkerEvent::ResetDone { .. }
     ));
     runtime.send(lease, VadCommand::Close).unwrap();
     assert!(matches!(
-        runtime.recv_timeout(Duration::from_secs(1)),
-        Some(VadWorkerEvent::Closed { .. })
+        next_vad(&runtime, &mut events),
+        VadWorkerEvent::Closed { .. }
     ));
 }
 
 #[test]
 fn vad_probability_and_reset_acknowledgement_keep_the_capture_cycle_identity() {
     let runtime = VadWorkerRuntime::new(Arc::new(FakeVad), WorkerRuntimeConfig::default());
+    let mut events = runtime.register_session("session");
     let lease = runtime.open(identity(6)).unwrap();
-    let _ = runtime.recv_timeout(Duration::from_secs(1));
+    let _ = next_vad(&runtime, &mut events);
     let cycle = VadCaptureCycleId::new(42);
 
     runtime
@@ -158,14 +164,14 @@ fn vad_probability_and_reset_acknowledgement_keep_the_capture_cycle_identity() {
         )
         .unwrap();
     assert!(matches!(
-        runtime.recv_timeout(Duration::from_secs(1)),
-        Some(VadWorkerEvent::Probability { cycle: event_cycle, .. }) if event_cycle == cycle
+        next_vad(&runtime, &mut events),
+        VadWorkerEvent::Probability { cycle: event_cycle, .. } if event_cycle == cycle
     ));
 
     runtime.send(lease, VadCommand::Reset { cycle }).unwrap();
     assert!(matches!(
-        runtime.recv_timeout(Duration::from_secs(1)),
-        Some(VadWorkerEvent::ResetDone { cycle: event_cycle, .. }) if event_cycle == cycle
+        next_vad(&runtime, &mut events),
+        VadWorkerEvent::ResetDone { cycle: event_cycle, .. } if event_cycle == cycle
     ));
 }
 
@@ -233,17 +239,18 @@ fn sequential_asr_and_vad_sessions_reuse_pooled_native_threads() {
         },
     )
     .unwrap();
+    let mut asr_events = asr_runtime.register_session("session");
     asr_threads.lock().unwrap().clear();
     for generation in 1..=3 {
         let lease = asr_runtime.open(identity(generation)).unwrap();
         assert!(matches!(
-            asr_runtime.recv_timeout(Duration::from_secs(1)),
-            Some(AsrWorkerEvent::Opened { .. })
+            next_asr(&asr_runtime, &mut asr_events),
+            AsrWorkerEvent::Opened { .. }
         ));
         asr_runtime.send(lease, AsrCommand::Finish).unwrap();
         assert!(matches!(
-            asr_runtime.recv_timeout(Duration::from_secs(1)),
-            Some(AsrWorkerEvent::Final { .. })
+            next_asr(&asr_runtime, &mut asr_events),
+            AsrWorkerEvent::Final { .. }
         ));
     }
     let recorded_asr = asr_threads.lock().unwrap();
@@ -262,16 +269,17 @@ fn sequential_asr_and_vad_sessions_reuse_pooled_native_threads() {
         },
     )
     .unwrap();
+    let mut vad_events = vad_runtime.register_session("session");
     for generation in 1..=3 {
         let lease = vad_runtime.open(identity(generation)).unwrap();
         assert!(matches!(
-            vad_runtime.recv_timeout(Duration::from_secs(1)),
-            Some(VadWorkerEvent::Opened { .. })
+            next_vad(&vad_runtime, &mut vad_events),
+            VadWorkerEvent::Opened { .. }
         ));
         vad_runtime.send(lease, VadCommand::Close).unwrap();
         assert!(matches!(
-            vad_runtime.recv_timeout(Duration::from_secs(1)),
-            Some(VadWorkerEvent::Closed { .. })
+            next_vad(&vad_runtime, &mut vad_events),
+            VadWorkerEvent::Closed { .. }
         ));
     }
     let recorded_vad = vad_threads.lock().unwrap();
