@@ -1,8 +1,14 @@
+#[path = "common/worker_runtime_harness.rs"]
+mod worker_runtime_harness;
+
 use std::{
     sync::{Arc, Mutex, mpsc},
     thread,
     time::{Duration, Instant},
 };
+use worker_runtime_harness::{next_asr, next_vad};
+
+const EVENT_WAIT: Duration = Duration::from_secs(1);
 
 use vela_server::{
     audio::PcmF32Mono,
@@ -17,8 +23,6 @@ use vela_server::{
     },
 };
 
-const EVENT_WAIT: Duration = Duration::from_secs(1);
-
 fn identity(session: &str, generation: u64) -> WorkerIdentity {
     WorkerIdentity::new(session, generation, 7)
 }
@@ -30,42 +34,6 @@ fn config() -> WorkerRuntimeConfig {
         command_capacity: 2,
         final_timeout: Duration::from_millis(35),
         cleanup_grace: Duration::from_millis(35),
-    }
-}
-
-fn next_asr(
-    runtime: &AsrWorkerRuntime,
-    events: &mut tokio::sync::mpsc::Receiver<AsrWorkerEvent>,
-) -> AsrWorkerEvent {
-    let deadline = Instant::now() + EVENT_WAIT;
-    loop {
-        runtime.supervise_pending();
-        if let Ok(event) = events.try_recv() {
-            return event;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "ASR event did not reach its session mailbox"
-        );
-        thread::yield_now();
-    }
-}
-
-fn next_vad(
-    runtime: &VadWorkerRuntime,
-    events: &mut tokio::sync::mpsc::Receiver<VadWorkerEvent>,
-) -> VadWorkerEvent {
-    let deadline = Instant::now() + EVENT_WAIT;
-    loop {
-        runtime.supervise_pending();
-        if let Ok(event) = events.try_recv() {
-            return event;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "VAD event did not reach its session mailbox"
-        );
-        thread::yield_now();
     }
 }
 

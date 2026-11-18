@@ -428,7 +428,10 @@ impl AsrWorkerRuntime {
             .min()
     }
 
-    pub fn recv_timeout(&self, timeout: std::time::Duration) -> Option<AsrWorkerEvent> {
+    pub(in crate::workers) fn recv_timeout(
+        &self,
+        timeout: std::time::Duration,
+    ) -> Option<AsrWorkerEvent> {
         let event = self
             .events_rx
             .lock()
@@ -439,7 +442,7 @@ impl AsrWorkerRuntime {
         Some(event)
     }
 
-    pub fn try_recv(&self) -> Option<AsrWorkerEvent> {
+    pub(in crate::workers) fn try_recv(&self) -> Option<AsrWorkerEvent> {
         let event = self
             .events_rx
             .lock()
@@ -450,8 +453,9 @@ impl AsrWorkerRuntime {
         Some(event)
     }
 
-    /// Drives the application-owned event router once. Production calls this from
-    /// `WorkerSupervisor`; direct actor tests may call it through `pump_workers`.
+    /// Deterministic test driver that routes events through the session mailbox.
+    /// It is safe alongside `WorkerSupervisor` and is the only supported way to
+    /// drive this runtime outside the production supervisor.
     pub fn supervise_pending(&self) {
         while let Ok(event) = self
             .events_rx
@@ -466,7 +470,7 @@ impl AsrWorkerRuntime {
         }
     }
 
-    pub fn reap_timeouts(&self) -> Option<AsrWorkerEvent> {
+    pub(in crate::workers) fn reap_timeouts(&self) -> Option<AsrWorkerEvent> {
         let mut state = self.state.lock().expect("ASR worker state poisoned");
         let now = Instant::now();
         for slot in state.slots.values_mut() {

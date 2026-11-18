@@ -1,3 +1,6 @@
+#[path = "common/worker_runtime_harness.rs"]
+mod worker_runtime_harness;
+
 use std::{
     sync::{Arc, Mutex, mpsc},
     time::Duration,
@@ -7,6 +10,7 @@ use vela_server::{
     providers::{AsrError, AsrEvent, AsrProvider, AsrResult, AsrSession},
     workers::{AsrCommand, AsrWorkerEvent, AsrWorkerRuntime, WorkerIdentity, WorkerRuntimeConfig},
 };
+use worker_runtime_harness::{next_asr, next_vad};
 
 struct BarrierProvider {
     entered: mpsc::Sender<()>,
@@ -56,15 +60,16 @@ fn asr_final_event_does_not_acknowledge_native_exit_or_release_capacity() {
             cleanup_grace: Duration::from_secs(1),
         },
     );
+    let mut events = runtime.register_session("session");
     let lease = runtime.open(WorkerIdentity::new("session", 1, 1)).unwrap();
     assert!(matches!(
-        runtime.recv_timeout(Duration::from_secs(1)),
-        Some(AsrWorkerEvent::Opened { .. })
+        next_asr(&runtime, &mut events),
+        AsrWorkerEvent::Opened { .. }
     ));
     runtime.send(lease, AsrCommand::Finish).unwrap();
     assert!(matches!(
-        runtime.recv_timeout(Duration::from_secs(1)),
-        Some(AsrWorkerEvent::Final { .. })
+        next_asr(&runtime, &mut events),
+        AsrWorkerEvent::Final { .. }
     ));
     entered_rx.recv_timeout(Duration::from_secs(1)).unwrap();
     assert!(runtime.open(WorkerIdentity::new("session", 1, 2)).is_err());
@@ -143,6 +148,7 @@ fn ready_vad_retains_warmed_workers_and_resets_between_session_owners() {
     .unwrap();
     assert_eq!(opens.load(std::sync::atomic::Ordering::SeqCst), 1);
     for session in ["first", "second"] {
+        let mut events = runtime.register_session(session);
         let deadline = std::time::Instant::now() + Duration::from_secs(1);
         let lease = loop {
             if let Ok(lease) = runtime.open(WorkerIdentity::new(session, 1, 1)) {
@@ -152,8 +158,8 @@ fn ready_vad_retains_warmed_workers_and_resets_between_session_owners() {
             std::thread::yield_now();
         };
         assert!(matches!(
-            runtime.recv_timeout(Duration::from_secs(1)),
-            Some(VadWorkerEvent::Opened { .. })
+            next_vad(&runtime, &mut events),
+            VadWorkerEvent::Opened { .. }
         ));
         runtime
             .send(
@@ -164,8 +170,7 @@ fn ready_vad_retains_warmed_workers_and_resets_between_session_owners() {
                 },
             )
             .unwrap();
-        let Some(VadWorkerEvent::Probability { probability, .. }) =
-            runtime.recv_timeout(Duration::from_secs(1))
+        let VadWorkerEvent::Probability { probability, .. } = next_vad(&runtime, &mut events)
         else {
             panic!("probability missing");
         };
@@ -175,8 +180,8 @@ fn ready_vad_retains_warmed_workers_and_resets_between_session_owners() {
         );
         runtime.send(lease, VadCommand::Close).unwrap();
         assert!(matches!(
-            runtime.recv_timeout(Duration::from_secs(1)),
-            Some(VadWorkerEvent::Closed { .. })
+            next_vad(&runtime, &mut events),
+            VadWorkerEvent::Closed { .. }
         ));
     }
     let deadline = std::time::Instant::now() + Duration::from_secs(1);
@@ -240,6 +245,7 @@ fn ready_asr_retains_warmed_workers_without_carrying_audio_between_sessions() {
     )
     .unwrap();
     for session in ["first", "second"] {
+        let mut events = runtime.register_session(session);
         let deadline = std::time::Instant::now() + Duration::from_secs(1);
         let lease = loop {
             if let Ok(lease) = runtime.open(WorkerIdentity::new(session, 1, 1)) {
@@ -249,8 +255,8 @@ fn ready_asr_retains_warmed_workers_without_carrying_audio_between_sessions() {
             std::thread::yield_now();
         };
         assert!(matches!(
-            runtime.recv_timeout(Duration::from_secs(1)),
-            Some(AsrWorkerEvent::Opened { .. })
+            next_asr(&runtime, &mut events),
+            AsrWorkerEvent::Opened { .. }
         ));
         runtime
             .send(
@@ -259,8 +265,7 @@ fn ready_asr_retains_warmed_workers_without_carrying_audio_between_sessions() {
             )
             .unwrap();
         runtime.send(lease, AsrCommand::Finish).unwrap();
-        let Some(AsrWorkerEvent::Final { text, .. }) = runtime.recv_timeout(Duration::from_secs(1))
-        else {
+        let AsrWorkerEvent::Final { text, .. } = next_asr(&runtime, &mut events) else {
             panic!("final missing");
         };
         assert_eq!(
