@@ -69,7 +69,7 @@ pub enum AsrWorkerError {
 
 #[derive(Clone)]
 pub struct AsrWorkerRuntime {
-    core: SlotRuntime<AsrKind>,
+    core: Arc<SlotRuntime<AsrKind>>,
 }
 
 impl AsrWorkerRuntime {
@@ -95,7 +95,7 @@ impl AsrWorkerRuntime {
         admission: ProviderRuntimeAdmission,
     ) -> Self {
         Self {
-            core: SlotRuntime::new_on_demand(provider, config, admission),
+            core: Arc::new(SlotRuntime::new_on_demand(provider, config, admission)),
         }
     }
 
@@ -118,7 +118,9 @@ impl AsrWorkerRuntime {
     ) -> Result<Self, AsrWorkerError> {
         let core = SlotRuntime::new_retained(provider, config, admission)
             .map_err(|_| AsrWorkerError::Initialization)?;
-        Ok(Self { core })
+        Ok(Self {
+            core: Arc::new(core),
+        })
     }
 
     /// Closes admission. A terminal event alone cannot acknowledge native destruction.
@@ -136,8 +138,13 @@ impl AsrWorkerRuntime {
 
     pub(crate) fn logical_view(&self, quota: ProviderRuntimeAdmission) -> Self {
         Self {
-            core: self.core.logical_view(quota),
+            core: Arc::new(self.core.logical_view(quota)),
         }
+    }
+
+    pub(in crate::workers) fn supervised_core(&self) -> Arc<dyn super::Supervised> {
+        let core: Arc<dyn super::Supervised> = self.core.clone();
+        core
     }
 
     pub fn runtime_config(&self) -> WorkerRuntimeConfig {
@@ -193,7 +200,7 @@ impl AsrWorkerRuntime {
 
     pub fn open_background(&self) -> Result<AsrBackgroundOperation, AsrWorkerError> {
         let runtime = Self {
-            core: self.core.isolated_ingress(),
+            core: Arc::new(self.core.isolated_ingress()),
         };
         let permit = runtime
             .core
@@ -232,17 +239,6 @@ impl AsrWorkerRuntime {
         self.core
             .send(SlotLease(lease.0), command)
             .map_err(map_slot_error)
-    }
-
-    pub(in crate::workers) fn attach_supervisor(
-        &self,
-        waker: &Arc<super::supervision::SupervisorWaker>,
-    ) {
-        self.core.attach_supervisor(waker);
-    }
-
-    pub(in crate::workers) fn next_timeout_deadline(&self) -> Option<std::time::Instant> {
-        self.core.next_timeout_deadline()
     }
 
     pub(in crate::workers) fn try_recv(&self) -> Option<AsrWorkerEvent> {

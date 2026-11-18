@@ -15,7 +15,7 @@ use tokio::sync::mpsc as session_mpsc;
 
 use crate::workers::{
     NativeReadiness, ProviderAdmissionError, ProviderCapacityPermit, ProviderRuntimeAdmission,
-    ProviderWorkloadClass, WorkerIdentity, WorkerRuntimeConfig,
+    ProviderWorkloadClass, Supervised, WorkerIdentity, WorkerRuntimeConfig,
     retained::{ResettableSession, Retained, RetainedPool},
     supervision::{EventSender, RuntimeWaker, SupervisorWaker},
 };
@@ -612,5 +612,19 @@ impl<K: WorkerKind> SlotRuntime<K> {
 
     pub(in crate::workers) async fn wait_idle(&self) {
         self.admission.wait_until_idle().await;
+    }
+}
+
+impl<K: WorkerKind> Supervised for SlotRuntime<K> {
+    fn attach_supervisor(&self, waker: &Arc<SupervisorWaker>) {
+        SlotRuntime::<K>::attach_supervisor(self, waker);
+    }
+
+    fn supervise_pending(&self) {
+        SlotRuntime::<K>::supervise_pending(self);
+    }
+
+    fn next_timeout_deadline(&self) -> Option<Instant> {
+        SlotRuntime::<K>::next_timeout_deadline(self)
     }
 }
