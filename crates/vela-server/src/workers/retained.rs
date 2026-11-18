@@ -158,6 +158,7 @@ impl<S: ?Sized + ResettableSession> Drop for Retained<S> {
 #[cfg(test)]
 mod tests {
     use std::sync::atomic::Ordering;
+    use std::time::Duration;
 
     use crate::{
         audio::PcmF32Mono,
@@ -168,6 +169,30 @@ mod tests {
     };
 
     use super::RetainedPool;
+
+    #[test]
+    fn readiness_separates_session_open_from_warmup_and_reset() {
+        let pool = RetainedPool::<dyn AsrSession>::initialize(
+            1,
+            || {
+                std::thread::sleep(Duration::from_millis(2));
+                Ok(Box::new(AsrSessionFixture(0)) as Box<dyn AsrSession>)
+            },
+            |session| {
+                std::thread::sleep(Duration::from_millis(20));
+                session.finish()?;
+                Ok(())
+            },
+            "voice.asr",
+            "asr_session_pool_degraded",
+        )
+        .unwrap();
+
+        let readiness = pool.readiness();
+        assert!(readiness.initialization >= Duration::from_millis(1));
+        assert!(readiness.warmup >= Duration::from_millis(15));
+        assert!(readiness.warmup > readiness.initialization);
+    }
 
     struct AsrSessionFixture(usize);
 
