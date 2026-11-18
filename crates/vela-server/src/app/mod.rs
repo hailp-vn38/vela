@@ -36,9 +36,8 @@ use tower_http::trace::TraceLayer;
 use tracing::{debug, info, warn};
 use uuid::Uuid;
 
-type ProviderHealthTarget = Arc<
-    std::sync::Mutex<Option<crate::services::provider::health::ProviderHealth>>,
->;
+type ProviderHealthTarget =
+    Arc<std::sync::Mutex<Option<crate::services::provider::health::ProviderHealth>>>;
 
 fn provider_health_observer_bridge() -> (
     ProviderHealthTarget,
@@ -129,7 +128,8 @@ pub async fn bootstrap_with_providers_and_secret_resolver(
     );
     recover_wiki_conversations(&database).await?;
     let (plan, rows) = read_load_plan(&config, &database).await?;
-    let (config, loaded) = state::loaded_from_provider_set(config, &providers);
+    let (config, loaded) = state::loaded_from_provider_set(config, &providers)
+        .map_err(|error| BootstrapError::WorkerRuntime(error.to_string()))?;
     let (loaded, materialization) = apply_load_plan_with_metering(
         &config,
         loaded,
@@ -199,7 +199,9 @@ pub fn router_with_state(mut state: AppState) -> Router {
         let control = Arc::clone(&state.admin_task_control);
         let background_default_enabled = state.config.orchestrator.enabled;
         let extra_active_refs: Arc<dyn Fn() -> Vec<String> + Send + Sync> = Arc::new(move || {
-            let Ok(control) = control.lock() else { return Vec::new() };
+            let Ok(control) = control.lock() else {
+                return Vec::new();
+            };
             let settings = &control.background_settings;
             let background_enabled = control
                 .background_enabled_override
@@ -213,7 +215,13 @@ pub fn router_with_state(mut state: AppState) -> Router {
                 settings.worker_llm_provider.clone(),
             ];
             refs.extend(settings.wiki_chat_llm_provider.iter().cloned());
-            refs.extend(settings.agents.values().filter(|agent| agent.enabled).filter_map(|agent| agent.provider_ref.clone()));
+            refs.extend(
+                settings
+                    .agents
+                    .values()
+                    .filter(|agent| agent.enabled)
+                    .filter_map(|agent| agent.provider_ref.clone()),
+            );
             refs
         });
         crate::services::provider::health::ProviderHealthScheduler::start(
@@ -941,6 +949,8 @@ pub enum BootstrapError {
     Database(#[from] DatabaseError),
     #[error("provider_startup_failed")]
     Provider,
+    #[error("worker_runtime_startup_failed: {0}")]
+    WorkerRuntime(String),
     #[error("provider_models_startup_failed: {0}")]
     ProviderModels(#[from] crate::providers::assets::ModelPreparationError),
     #[error("enrollment_prompt_startup_failed: prepare 24kHz mono PCM16 WAV assets")]

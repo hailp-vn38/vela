@@ -47,7 +47,7 @@ impl Drop for BarrierSession {
 fn asr_final_event_does_not_acknowledge_native_exit_or_release_capacity() {
     let (entered_tx, entered_rx) = mpsc::channel();
     let (release_tx, release_rx) = mpsc::channel();
-    let runtime = AsrWorkerRuntime::new(
+    let runtime = AsrWorkerRuntime::on_demand(
         Arc::new(BarrierProvider {
             entered: entered_tx,
             release: Arc::new(Mutex::new(release_rx)),
@@ -59,7 +59,8 @@ fn asr_final_event_does_not_acknowledge_native_exit_or_release_capacity() {
             final_timeout: Duration::from_secs(1),
             cleanup_grace: Duration::from_secs(1),
         },
-    );
+    )
+    .expect("valid test worker runtime configuration");
     let mut events = runtime.register_session("session");
     let lease = runtime.open(WorkerIdentity::new("session", 1, 1)).unwrap();
     assert!(matches!(
@@ -132,7 +133,7 @@ fn ready_vad_retains_warmed_workers_and_resets_between_session_owners() {
     use vela_server::workers::{VadCaptureCycleId, VadCommand, VadWorkerEvent, VadWorkerRuntime};
     let opens = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let drops = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let runtime = VadWorkerRuntime::try_new(
+    let runtime = VadWorkerRuntime::retained(
         Arc::new(CountedVad {
             opens: opens.clone(),
             drops: drops.clone(),
@@ -231,7 +232,7 @@ impl AsrSession for CountedAsrSession {
 #[test]
 fn ready_asr_retains_warmed_workers_without_carrying_audio_between_sessions() {
     let opens = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let runtime = AsrWorkerRuntime::try_new(
+    let runtime = AsrWorkerRuntime::retained(
         Arc::new(CountedAsr {
             opens: opens.clone(),
         }),
@@ -280,7 +281,7 @@ fn ready_asr_retains_warmed_workers_without_carrying_audio_between_sessions() {
 async fn asr_diagnostics_reuse_retained_sessions_and_acknowledge_reset_before_next_request() {
     use vela_server::services::provider_diagnostic::ProviderDiagnosticOperation;
     let opens = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let runtime = AsrWorkerRuntime::try_new(
+    let runtime = AsrWorkerRuntime::retained(
         Arc::new(CountedAsr {
             opens: opens.clone(),
         }),

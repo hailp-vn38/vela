@@ -3,7 +3,7 @@ use super::harness::*;
 #[test]
 fn native_workers_are_created_once_per_pool_slot_not_per_synthesis() {
     let created = Arc::new(AtomicUsize::new(0));
-    let runtime = TtsWorkerRuntime::new(
+    let runtime = TtsWorkerRuntime::retained(
         Arc::new(CountedWorkerProvider(Arc::clone(&created))),
         WorkerRuntimeConfig {
             max_workers: 2,
@@ -12,7 +12,8 @@ fn native_workers_are_created_once_per_pool_slot_not_per_synthesis() {
             final_timeout: Duration::from_secs(1),
             cleanup_grace: Duration::from_millis(10),
         },
-    );
+    )
+    .expect("valid test worker runtime configuration");
     for _ in 0..8 {
         let lease = runtime.start("fixture".into()).unwrap();
         loop {
@@ -29,7 +30,7 @@ fn native_workers_are_created_once_per_pool_slot_not_per_synthesis() {
 fn native_slot_stays_occupied_until_runtime_consumes_terminal_acknowledgement() {
     let (entered_tx, entered_rx) = mpsc::channel();
     let (release_tx, release_rx) = mpsc::channel();
-    let runtime = TtsWorkerRuntime::new(
+    let runtime = TtsWorkerRuntime::retained(
         Arc::new(BlockingTts {
             entered: entered_tx,
             release: Arc::new(std::sync::Mutex::new(release_rx)),
@@ -41,7 +42,8 @@ fn native_slot_stays_occupied_until_runtime_consumes_terminal_acknowledgement() 
             final_timeout: Duration::from_secs(1),
             cleanup_grace: Duration::from_millis(10),
         },
-    );
+    )
+    .expect("valid test worker runtime configuration");
     let lease = runtime.start("non-user fixture".into()).unwrap();
     entered_rx.recv_timeout(Duration::from_secs(1)).unwrap();
     assert!(runtime.start("must not reuse active slot".into()).is_err());
@@ -67,7 +69,7 @@ fn native_slot_stays_occupied_until_runtime_consumes_terminal_acknowledgement() 
 
 #[test]
 fn streaming_provider_delivers_each_pcm_chunk_before_terminal_acknowledgement() {
-    let runtime = TtsWorkerRuntime::new(
+    let runtime = TtsWorkerRuntime::retained(
         Arc::new(StreamingTts),
         WorkerRuntimeConfig {
             max_workers: 1,
@@ -76,7 +78,8 @@ fn streaming_provider_delivers_each_pcm_chunk_before_terminal_acknowledgement() 
             final_timeout: Duration::from_secs(1),
             cleanup_grace: Duration::from_millis(10),
         },
-    );
+    )
+    .expect("valid test worker runtime configuration");
     let lease = runtime.start("non-user fixture".into()).unwrap();
     let next_event = || {
         for _ in 0..100 {
@@ -97,7 +100,7 @@ fn streaming_provider_delivers_each_pcm_chunk_before_terminal_acknowledgement() 
 
 #[test]
 fn completed_synthesis_is_not_timed_out_while_pcm_waits_for_pacing() {
-    let runtime = TtsWorkerRuntime::new(
+    let runtime = TtsWorkerRuntime::retained(
         Arc::new(StreamingTts),
         WorkerRuntimeConfig {
             max_workers: 1,
@@ -106,7 +109,8 @@ fn completed_synthesis_is_not_timed_out_while_pcm_waits_for_pacing() {
             final_timeout: Duration::from_millis(10),
             cleanup_grace: Duration::from_millis(10),
         },
-    );
+    )
+    .expect("valid test worker runtime configuration");
     let lease = runtime.start("a sentence with queued PCM".into()).unwrap();
     std::thread::sleep(Duration::from_millis(30));
 

@@ -101,7 +101,7 @@ impl VadSession for InvalidRangeSession {
 
 #[test]
 fn worker_fails_when_provider_mutates_the_canonical_sample_range() {
-    let runtime = VadWorkerRuntime::new(
+    let runtime = VadWorkerRuntime::on_demand(
         Arc::new(InvalidRangeVad),
         WorkerRuntimeConfig {
             max_workers: 1,
@@ -110,7 +110,8 @@ fn worker_fails_when_provider_mutates_the_canonical_sample_range() {
             final_timeout: Duration::from_secs(1),
             cleanup_grace: Duration::from_secs(1),
         },
-    );
+    )
+    .expect("valid test worker runtime configuration");
     let mut events = runtime.register_session("session");
     let lease = runtime.open(WorkerIdentity::new("session", 1, 1)).unwrap();
     let _ = next_vad(&runtime, &mut events);

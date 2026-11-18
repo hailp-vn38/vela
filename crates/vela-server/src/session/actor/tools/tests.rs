@@ -52,7 +52,10 @@ pub(super) fn catalog() -> RuntimeCatalog {
             (
                 "vad".to_owned(),
                 crate::providers::LoadedVad {
-                    runtime: Arc::new(VadWorkerRuntime::new(Arc::new(UnavailableVad), worker())),
+                    runtime: Arc::new(
+                        VadWorkerRuntime::on_demand(Arc::new(UnavailableVad), worker())
+                            .expect("valid test worker runtime configuration"),
+                    ),
                     segmenter,
                     pre_roll_samples: 4_800,
                 },
@@ -60,7 +63,10 @@ pub(super) fn catalog() -> RuntimeCatalog {
             (
                 "alternate-vad".to_owned(),
                 crate::providers::LoadedVad {
-                    runtime: Arc::new(VadWorkerRuntime::new(Arc::new(UnavailableVad), worker())),
+                    runtime: Arc::new(
+                        VadWorkerRuntime::on_demand(Arc::new(UnavailableVad), worker())
+                            .expect("valid test worker runtime configuration"),
+                    ),
                     segmenter,
                     pre_roll_samples: 9_600,
                 },
@@ -68,7 +74,10 @@ pub(super) fn catalog() -> RuntimeCatalog {
         ]),
         asr: HashMap::from([(
             "asr".to_owned(),
-            Arc::new(AsrWorkerRuntime::new(Arc::new(UnavailableAsr), worker())),
+            Arc::new(
+                AsrWorkerRuntime::on_demand(Arc::new(UnavailableAsr), worker())
+                    .expect("valid test worker runtime configuration"),
+            ),
         )]),
         llm: HashMap::from([
             (
@@ -90,7 +99,10 @@ pub(super) fn catalog() -> RuntimeCatalog {
         ]),
         tts: HashMap::from([(
             "tts".to_owned(),
-            Arc::new(TtsWorkerRuntime::new(Arc::new(UnavailableTts), worker())),
+            Arc::new(
+                TtsWorkerRuntime::retained(Arc::new(UnavailableTts), worker())
+                    .expect("valid test worker runtime configuration"),
+            ),
         )]),
     }
 }

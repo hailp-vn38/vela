@@ -6,8 +6,8 @@ use crate::{
     audio::PcmF32Mono,
     providers::AsrProvider,
     workers::{
-        ProviderAdmissionError, ProviderCapacityPermit, ProviderRuntimeAdmission, WorkerIdentity,
-        WorkerRuntimeConfig,
+        ProviderAdmissionError, ProviderCapacityPermit, ProviderRuntimeAdmission, SessionSourcing,
+        WorkerIdentity, WorkerRuntimeConfig,
         slot::{SlotError, SlotLease, SlotOptions, SlotRuntime},
     },
 };
@@ -70,6 +70,7 @@ pub enum AsrWorkerError {
 #[derive(Clone)]
 pub struct AsrWorkerRuntime {
     core: Arc<SlotRuntime<AsrKind>>,
+    sourcing: SessionSourcing,
 }
 
 impl super::ResidentRuntime for AsrWorkerRuntime {
@@ -100,45 +101,60 @@ impl AsrWorkerRuntime {
         self.core.wait_idle().await;
     }
 
-    pub fn new(provider: Arc<dyn AsrProvider>, config: WorkerRuntimeConfig) -> Self {
-        config.validate().expect("invalid worker runtime config");
+    /// Creates an on-demand runtime. Each lease opens a session, and terminal events are emitted
+    /// from that worker before its session is dropped.
+    pub fn on_demand(
+        provider: Arc<dyn AsrProvider>,
+        config: WorkerRuntimeConfig,
+    ) -> Result<Self, AsrWorkerError> {
+        config.validate().map_err(AsrWorkerError::InvalidConfig)?;
         let admission =
             ProviderRuntimeAdmission::new(config.max_workers, config.voice_reserved_capacity);
-        Self::new_with_admission(provider, config, admission)
+        Self::on_demand_with_admission(provider, config, admission)
     }
 
-    pub(crate) fn new_with_admission(
+    /// On-demand construction variant using an admission view owned by the provider catalog.
+    pub(crate) fn on_demand_with_admission(
         provider: Arc<dyn AsrProvider>,
         config: WorkerRuntimeConfig,
         admission: ProviderRuntimeAdmission,
-    ) -> Self {
-        Self {
+    ) -> Result<Self, AsrWorkerError> {
+        config.validate().map_err(AsrWorkerError::InvalidConfig)?;
+        Ok(Self {
             core: Arc::new(SlotRuntime::new_on_demand(provider, config, admission)),
-        }
+            sourcing: SessionSourcing::OnDemand,
+        })
     }
 
-    pub fn try_new(
+    /// Creates a runtime backed by warm retained sessions. Terminal events are emitted only
+    /// after the session reset, worker permit release, and busy-guard release have completed.
+    pub fn retained(
         provider: Arc<dyn AsrProvider>,
         config: WorkerRuntimeConfig,
     ) -> Result<Self, AsrWorkerError> {
-        config
-            .validate()
-            .map_err(|_| AsrWorkerError::Initialization)?;
+        config.validate().map_err(AsrWorkerError::InvalidConfig)?;
         let admission =
             ProviderRuntimeAdmission::new(config.max_workers, config.voice_reserved_capacity);
-        Self::try_new_with_admission(provider, config, admission)
+        Self::retained_with_admission(provider, config, admission)
     }
 
-    pub(crate) fn try_new_with_admission(
+    /// Retained construction variant using catalog-owned admission accounting.
+    pub(crate) fn retained_with_admission(
         provider: Arc<dyn AsrProvider>,
         config: WorkerRuntimeConfig,
         admission: ProviderRuntimeAdmission,
     ) -> Result<Self, AsrWorkerError> {
+        config.validate().map_err(AsrWorkerError::InvalidConfig)?;
         let core = SlotRuntime::new_retained(provider, config, admission)
             .map_err(|_| AsrWorkerError::Initialization)?;
         Ok(Self {
             core: Arc::new(core),
+            sourcing: SessionSourcing::Retained,
         })
+    }
+
+    pub fn session_sourcing(&self) -> SessionSourcing {
+        self.sourcing
     }
 
     /// Closes admission. A terminal event alone cannot acknowledge native destruction.
@@ -157,6 +173,7 @@ impl AsrWorkerRuntime {
     pub(crate) fn logical_view(&self, quota: ProviderRuntimeAdmission) -> Self {
         Self {
             core: Arc::new(self.core.logical_view(quota)),
+            sourcing: self.sourcing,
         }
     }
 
@@ -219,6 +236,7 @@ impl AsrWorkerRuntime {
     pub fn open_background(&self) -> Result<AsrBackgroundOperation, AsrWorkerError> {
         let runtime = Self {
             core: Arc::new(self.core.isolated_ingress()),
+            sourcing: self.sourcing,
         };
         let permit = runtime
             .core

@@ -58,16 +58,19 @@ fn short_streaming_segment_waits_for_completion_before_starting_playback() {
         emitted: emitted_tx,
         release: Arc::new(Mutex::new(release_rx)),
     });
-    let runtime = Arc::new(TtsWorkerRuntime::new(
-        Arc::clone(&provider),
-        WorkerRuntimeConfig {
-            max_workers: 1,
-            voice_reserved_capacity: 1,
-            command_capacity: 4,
-            final_timeout: Duration::from_secs(2),
-            cleanup_grace: Duration::from_secs(1),
-        },
-    ));
+    let runtime = Arc::new(
+        TtsWorkerRuntime::retained(
+            Arc::clone(&provider),
+            WorkerRuntimeConfig {
+                max_workers: 1,
+                voice_reserved_capacity: 1,
+                command_capacity: 4,
+                final_timeout: Duration::from_secs(2),
+                cleanup_grace: Duration::from_secs(1),
+            },
+        )
+        .expect("valid test worker runtime configuration"),
+    );
     let mut output =
         SpeechOutput::with_worker(provider, runtime, SpeechOutputConfig::default()).unwrap();
     output
@@ -170,16 +173,19 @@ fn long_streaming_segment_starts_at_bounded_initial_buffer() {
     let (release_tx, release_rx) = mpsc::channel();
     let provider: Arc<dyn TtsProvider> =
         Arc::new(LargeChunkProvider(Arc::new(Mutex::new(release_rx))));
-    let runtime = Arc::new(TtsWorkerRuntime::new(
-        Arc::clone(&provider),
-        WorkerRuntimeConfig {
-            max_workers: 1,
-            voice_reserved_capacity: 1,
-            command_capacity: 4,
-            final_timeout: Duration::from_secs(2),
-            cleanup_grace: Duration::from_secs(1),
-        },
-    ));
+    let runtime = Arc::new(
+        TtsWorkerRuntime::retained(
+            Arc::clone(&provider),
+            WorkerRuntimeConfig {
+                max_workers: 1,
+                voice_reserved_capacity: 1,
+                command_capacity: 4,
+                final_timeout: Duration::from_secs(2),
+                cleanup_grace: Duration::from_secs(1),
+            },
+        )
+        .expect("valid test worker runtime configuration"),
+    );
     let mut output =
         SpeechOutput::with_worker(provider, runtime, SpeechOutputConfig::default()).unwrap();
     output
@@ -258,13 +264,16 @@ async fn slow_native_segments_finish_before_playback_without_losing_progress() {
         emitted: emitted_tx,
         release: Arc::new(Mutex::new(release_rx)),
     });
-    let runtime = Arc::new(TtsWorkerRuntime::new(
-        Arc::clone(&provider),
-        WorkerRuntimeConfig {
-            final_timeout: Duration::from_secs(15),
-            ..WorkerRuntimeConfig::default()
-        },
-    ));
+    let runtime = Arc::new(
+        TtsWorkerRuntime::retained(
+            Arc::clone(&provider),
+            WorkerRuntimeConfig {
+                final_timeout: Duration::from_secs(15),
+                ..WorkerRuntimeConfig::default()
+            },
+        )
+        .expect("valid test worker runtime configuration"),
+    );
     let mut output =
         SpeechOutput::with_worker(provider, runtime, SpeechOutputConfig::default()).unwrap();
     output
@@ -952,13 +961,16 @@ async fn progressing_tts_does_not_cut_playback_at_total_timeout() {
         release: Arc::new(Mutex::new(release_rx)),
         emitted: emitted_tx,
     });
-    let runtime = Arc::new(TtsWorkerRuntime::new(
-        Arc::clone(&provider),
-        WorkerRuntimeConfig {
-            final_timeout: Duration::from_secs(15),
-            ..WorkerRuntimeConfig::default()
-        },
-    ));
+    let runtime = Arc::new(
+        TtsWorkerRuntime::retained(
+            Arc::clone(&provider),
+            WorkerRuntimeConfig {
+                final_timeout: Duration::from_secs(15),
+                ..WorkerRuntimeConfig::default()
+            },
+        )
+        .expect("valid test worker runtime configuration"),
+    );
     let mut output =
         SpeechOutput::with_worker(provider, runtime, SpeechOutputConfig::default()).unwrap();
     output.push_delta("Một câu đang được phát đầy đủ.").unwrap();

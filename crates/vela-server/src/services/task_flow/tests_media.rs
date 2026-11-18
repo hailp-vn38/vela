@@ -181,15 +181,18 @@ async fn catalog_media_backend_and_reasoning_tag_wire_provider_capabilities() {
         }
     }
 
-    let tts_runtime = std::sync::Arc::new(crate::workers::TtsWorkerRuntime::new(
-        std::sync::Arc::new(TestServerTts),
-        crate::workers::WorkerRuntimeConfig {
-            max_workers: 1,
-            final_timeout: std::time::Duration::from_secs(10),
-            cleanup_grace: std::time::Duration::from_secs(5),
-            ..crate::workers::WorkerRuntimeConfig::default()
-        },
-    ));
+    let tts_runtime = std::sync::Arc::new(
+        crate::workers::TtsWorkerRuntime::retained(
+            std::sync::Arc::new(TestServerTts),
+            crate::workers::WorkerRuntimeConfig {
+                max_workers: 1,
+                final_timeout: std::time::Duration::from_secs(10),
+                cleanup_grace: std::time::Duration::from_secs(5),
+                ..crate::workers::WorkerRuntimeConfig::default()
+            },
+        )
+        .expect("valid test worker runtime configuration"),
+    );
     let server_tts_provider = ResolvedLlmProvider {
         provider_ref: "tts_vieneu_local".into(),
         name: "VieNeu Local TTS".into(),
@@ -479,16 +482,19 @@ async fn asr_provider_catalog_validation_and_server_asr_transcribe_backend() {
         fn cancel(&mut self) {}
     }
 
-    let asr_runtime = std::sync::Arc::new(crate::workers::AsrWorkerRuntime::new(
-        std::sync::Arc::new(TestServerAsr),
-        crate::workers::WorkerRuntimeConfig {
-            max_workers: 2,
-            voice_reserved_capacity: 1,
-            final_timeout: std::time::Duration::from_secs(10),
-            cleanup_grace: std::time::Duration::from_secs(5),
-            ..crate::workers::WorkerRuntimeConfig::default()
-        },
-    ));
+    let asr_runtime = std::sync::Arc::new(
+        crate::workers::AsrWorkerRuntime::on_demand(
+            std::sync::Arc::new(TestServerAsr),
+            crate::workers::WorkerRuntimeConfig {
+                max_workers: 2,
+                voice_reserved_capacity: 1,
+                final_timeout: std::time::Duration::from_secs(10),
+                cleanup_grace: std::time::Duration::from_secs(5),
+                ..crate::workers::WorkerRuntimeConfig::default()
+            },
+        )
+        .expect("valid test worker runtime configuration"),
+    );
 
     let backend = CatalogMediaBackend::from_catalog(catalog)
         .with_settings(settings)
@@ -746,18 +752,21 @@ async fn server_tts_runtime_synthesizes_with_female_voice_override_when_bound_to
 
     // A. VieNeu v3 Turbo runtime bound to male default `hai_dang`
     let turbo_seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-    let turbo_runtime = std::sync::Arc::new(crate::workers::TtsWorkerRuntime::new_with_binding(
-        std::sync::Arc::new(RecordingVieneuTts {
-            model: "vieneu_v3_turbo_fp32",
-            supported: &["hai_dang", "ngoc_huyen", "mai_anh"],
-            seen_voices: turbo_seen.clone(),
-        }),
-        worker_cfg.clone(),
-        crate::providers::TtsSelection::Voice {
-            voice: "hai_dang".into(),
-            language: "vi-VN".into(),
-        },
-    ));
+    let turbo_runtime = std::sync::Arc::new(
+        crate::workers::TtsWorkerRuntime::retained_with_binding(
+            std::sync::Arc::new(RecordingVieneuTts {
+                model: "vieneu_v3_turbo_fp32",
+                supported: &["hai_dang", "ngoc_huyen", "mai_anh"],
+                seen_voices: turbo_seen.clone(),
+            }),
+            worker_cfg.clone(),
+            crate::providers::TtsSelection::Voice {
+                voice: "hai_dang".into(),
+                language: "vi-VN".into(),
+            },
+        )
+        .expect("valid test worker runtime configuration"),
+    );
 
     let turbo_prov = ResolvedLlmProvider {
         provider_ref: "tts_vieneu_turbo".into(),
@@ -819,18 +828,21 @@ async fn server_tts_runtime_synthesizes_with_female_voice_override_when_bound_to
 
     // B. VieNeu v3 Nano runtime bound to overlapping male voice `adam`
     let nano_seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-    let nano_runtime = std::sync::Arc::new(crate::workers::TtsWorkerRuntime::new_with_binding(
-        std::sync::Arc::new(RecordingVieneuTts {
-            model: "vieneu_v3_nano_fp32",
-            supported: &["adam", "minh_quan", "my_duyen", "mai_anh", "ai_han"],
-            seen_voices: nano_seen.clone(),
-        }),
-        worker_cfg.clone(),
-        crate::providers::TtsSelection::Voice {
-            voice: "adam".into(),
-            language: "vi-VN".into(),
-        },
-    ));
+    let nano_runtime = std::sync::Arc::new(
+        crate::workers::TtsWorkerRuntime::retained_with_binding(
+            std::sync::Arc::new(RecordingVieneuTts {
+                model: "vieneu_v3_nano_fp32",
+                supported: &["adam", "minh_quan", "my_duyen", "mai_anh", "ai_han"],
+                seen_voices: nano_seen.clone(),
+            }),
+            worker_cfg.clone(),
+            crate::providers::TtsSelection::Voice {
+                voice: "adam".into(),
+                language: "vi-VN".into(),
+            },
+        )
+        .expect("valid test worker runtime configuration"),
+    );
 
     let nano_prov = ResolvedLlmProvider {
         provider_ref: "tts_vieneu_nano".into(),
@@ -882,14 +894,17 @@ async fn server_tts_runtime_synthesizes_with_female_voice_override_when_bound_to
 
     // C. Default-bound runtime with `:mai_anh` suffix in `ResolvedLlmProvider.model`
     let readiness_seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-    let readiness_runtime = std::sync::Arc::new(crate::workers::TtsWorkerRuntime::new(
-        std::sync::Arc::new(RecordingVieneuTts {
-            model: "vieneu_v3_turbo_fp32",
-            supported: &["hai_dang", "ngoc_huyen", "mai_anh"],
-            seen_voices: readiness_seen.clone(),
-        }),
-        worker_cfg,
-    ));
+    let readiness_runtime = std::sync::Arc::new(
+        crate::workers::TtsWorkerRuntime::retained(
+            std::sync::Arc::new(RecordingVieneuTts {
+                model: "vieneu_v3_turbo_fp32",
+                supported: &["hai_dang", "ngoc_huyen", "mai_anh"],
+                seen_voices: readiness_seen.clone(),
+            }),
+            worker_cfg,
+        )
+        .expect("valid test worker runtime configuration"),
+    );
     let readiness_prov = ResolvedLlmProvider {
         provider_ref: "tts_vieneu_readiness".into(),
         name: "VieNeu Readiness".into(),

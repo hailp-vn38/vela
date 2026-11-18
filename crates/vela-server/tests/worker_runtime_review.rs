@@ -162,16 +162,19 @@ fn start(actor: &mut SessionActor) {
 
 #[test]
 fn worker_event_is_routed_only_to_its_own_voice_session() {
-    let runtime = Arc::new(AsrWorkerRuntime::new(
-        Arc::new(FinalAsr),
-        WorkerRuntimeConfig {
-            max_workers: 2,
-            voice_reserved_capacity: 1,
-            command_capacity: 8,
-            final_timeout: Duration::from_secs(1),
-            cleanup_grace: Duration::from_secs(1),
-        },
-    ));
+    let runtime = Arc::new(
+        AsrWorkerRuntime::on_demand(
+            Arc::new(FinalAsr),
+            WorkerRuntimeConfig {
+                max_workers: 2,
+                voice_reserved_capacity: 1,
+                command_capacity: 8,
+                final_timeout: Duration::from_secs(1),
+                cleanup_grace: Duration::from_secs(1),
+            },
+        )
+        .expect("valid test worker runtime configuration"),
+    );
     let (mut first, _) = actor("first", Arc::clone(&runtime));
     let (mut second, _) = actor("second", runtime);
     start(&mut first);
@@ -192,16 +195,19 @@ fn worker_event_is_routed_only_to_its_own_voice_session() {
 
 #[test]
 fn disconnected_session_releases_capacity_after_cancel_acknowledgement() {
-    let runtime = Arc::new(AsrWorkerRuntime::new(
-        Arc::new(FinalAsr),
-        WorkerRuntimeConfig {
-            max_workers: 1,
-            voice_reserved_capacity: 1,
-            command_capacity: 8,
-            final_timeout: Duration::from_secs(1),
-            cleanup_grace: Duration::from_secs(1),
-        },
-    ));
+    let runtime = Arc::new(
+        AsrWorkerRuntime::on_demand(
+            Arc::new(FinalAsr),
+            WorkerRuntimeConfig {
+                max_workers: 1,
+                voice_reserved_capacity: 1,
+                command_capacity: 8,
+                final_timeout: Duration::from_secs(1),
+                cleanup_grace: Duration::from_secs(1),
+            },
+        )
+        .expect("valid test worker runtime configuration"),
+    );
     let (mut actor, _) = actor("lost", Arc::clone(&runtime));
     start(&mut actor);
     drop(actor);
@@ -221,16 +227,19 @@ fn disconnected_session_releases_capacity_after_cancel_acknowledgement() {
 
 #[test]
 fn final_timeout_fail_closes_the_affected_voice_session() {
-    let runtime = Arc::new(AsrWorkerRuntime::new(
-        Arc::new(SlowAsr),
-        WorkerRuntimeConfig {
-            max_workers: 1,
-            voice_reserved_capacity: 1,
-            command_capacity: 8,
-            final_timeout: Duration::from_millis(1),
-            cleanup_grace: Duration::from_millis(1),
-        },
-    ));
+    let runtime = Arc::new(
+        AsrWorkerRuntime::on_demand(
+            Arc::new(SlowAsr),
+            WorkerRuntimeConfig {
+                max_workers: 1,
+                voice_reserved_capacity: 1,
+                command_capacity: 8,
+                final_timeout: Duration::from_millis(1),
+                cleanup_grace: Duration::from_millis(1),
+            },
+        )
+        .expect("valid test worker runtime configuration"),
+    );
     let (mut actor, mut control_rx) = actor("timed-out", runtime);
     start(&mut actor);
     assert!(actor.on_binary(packet()));
@@ -248,7 +257,7 @@ fn final_timeout_fail_closes_the_affected_voice_session() {
 
 #[test]
 fn vad_events_are_routed_to_the_registered_session_mailbox() {
-    let runtime = VadWorkerRuntime::new(
+    let runtime = VadWorkerRuntime::on_demand(
         Arc::new(QuietVad),
         WorkerRuntimeConfig {
             max_workers: 2,
@@ -257,7 +266,8 @@ fn vad_events_are_routed_to_the_registered_session_mailbox() {
             final_timeout: Duration::from_secs(1),
             cleanup_grace: Duration::from_secs(1),
         },
-    );
+    )
+    .expect("valid test worker runtime configuration");
     let mut first_events = runtime.register_session("first");
     let mut second_events = runtime.register_session("second");
     runtime.open(WorkerIdentity::new("first", 1, 1)).unwrap();
@@ -285,7 +295,7 @@ fn vad_events_are_routed_to_the_registered_session_mailbox() {
 
 #[test]
 fn disconnected_vad_session_releases_capacity_after_close_acknowledgement() {
-    let runtime = VadWorkerRuntime::new(
+    let runtime = VadWorkerRuntime::on_demand(
         Arc::new(QuietVad),
         WorkerRuntimeConfig {
             max_workers: 1,
@@ -294,7 +304,8 @@ fn disconnected_vad_session_releases_capacity_after_close_acknowledgement() {
             final_timeout: Duration::from_secs(1),
             cleanup_grace: Duration::from_secs(1),
         },
-    );
+    )
+    .expect("valid test worker runtime configuration");
     let lease = runtime.open(WorkerIdentity::new("lost", 1, 1)).unwrap();
     runtime.register_session("lost");
     runtime.send(lease, VadCommand::Close).unwrap();
@@ -315,7 +326,7 @@ fn disconnected_vad_session_releases_capacity_after_close_acknowledgement() {
 
 #[test]
 fn vad_reset_timeout_quarantines_the_worker_and_routes_the_fatal_event() {
-    let runtime = VadWorkerRuntime::new(
+    let runtime = VadWorkerRuntime::on_demand(
         Arc::new(SlowResetVad),
         WorkerRuntimeConfig {
             max_workers: 1,
@@ -324,7 +335,8 @@ fn vad_reset_timeout_quarantines_the_worker_and_routes_the_fatal_event() {
             final_timeout: Duration::from_millis(1),
             cleanup_grace: Duration::from_millis(1),
         },
-    );
+    )
+    .expect("valid test worker runtime configuration");
     let mut events = runtime.register_session("timed-out");
     let lease = runtime
         .open(WorkerIdentity::new("timed-out", 1, 1))
@@ -355,14 +367,14 @@ fn vad_reset_timeout_quarantines_the_worker_and_routes_the_fatal_event() {
 
 #[test]
 fn supervisor_observation_does_not_pin_an_idle_runtime() {
-    let asr = Arc::new(AsrWorkerRuntime::new(
-        Arc::new(FinalAsr),
-        WorkerRuntimeConfig::default(),
-    ));
-    let vad = Arc::new(VadWorkerRuntime::new(
-        Arc::new(QuietVad),
-        WorkerRuntimeConfig::default(),
-    ));
+    let asr = Arc::new(
+        AsrWorkerRuntime::on_demand(Arc::new(FinalAsr), WorkerRuntimeConfig::default())
+            .expect("valid test worker runtime configuration"),
+    );
+    let vad = Arc::new(
+        VadWorkerRuntime::on_demand(Arc::new(QuietVad), WorkerRuntimeConfig::default())
+            .expect("valid test worker runtime configuration"),
+    );
     let weak_asr = Arc::downgrade(&asr);
     let weak_vad = Arc::downgrade(&vad);
     let supervisor = vela_server::workers::WorkerSupervisor::start(asr.clone(), vad.clone());

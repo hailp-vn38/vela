@@ -86,20 +86,23 @@ fn repeated_auto_start_rearms_the_pinned_vad_lease_with_one_worker_slot() {
     let opens = Arc::new(AtomicUsize::new(0));
     let resets = Arc::new(AtomicUsize::new(0));
     let closes = Arc::new(AtomicUsize::new(0));
-    let vad = Arc::new(VadWorkerRuntime::new(
-        Arc::new(CountingVad {
-            opens: Arc::clone(&opens),
-            resets: Arc::clone(&resets),
-            closes: Arc::clone(&closes),
-        }),
-        WorkerRuntimeConfig {
-            max_workers: 1,
-            voice_reserved_capacity: 1,
-            command_capacity: 8,
-            final_timeout: Duration::from_secs(1),
-            cleanup_grace: Duration::from_secs(1),
-        },
-    ));
+    let vad = Arc::new(
+        VadWorkerRuntime::on_demand(
+            Arc::new(CountingVad {
+                opens: Arc::clone(&opens),
+                resets: Arc::clone(&resets),
+                closes: Arc::clone(&closes),
+            }),
+            WorkerRuntimeConfig {
+                max_workers: 1,
+                voice_reserved_capacity: 1,
+                command_capacity: 8,
+                final_timeout: Duration::from_secs(1),
+                cleanup_grace: Duration::from_secs(1),
+            },
+        )
+        .expect("valid test worker runtime configuration"),
+    );
     let mut actor = auto_actor_with_counting_vad(vad);
 
     actor.on_client_message(ClientMessage::listen(ListenCommand::Start {
@@ -125,20 +128,23 @@ fn repeated_realtime_start_rearms_the_pinned_vad_lease_with_one_worker_slot() {
     let opens = Arc::new(AtomicUsize::new(0));
     let resets = Arc::new(AtomicUsize::new(0));
     let closes = Arc::new(AtomicUsize::new(0));
-    let vad = Arc::new(VadWorkerRuntime::new(
-        Arc::new(CountingVad {
-            opens: Arc::clone(&opens),
-            resets: Arc::clone(&resets),
-            closes: Arc::clone(&closes),
-        }),
-        WorkerRuntimeConfig {
-            max_workers: 1,
-            voice_reserved_capacity: 1,
-            command_capacity: 8,
-            final_timeout: Duration::from_secs(1),
-            cleanup_grace: Duration::from_secs(1),
-        },
-    ));
+    let vad = Arc::new(
+        VadWorkerRuntime::on_demand(
+            Arc::new(CountingVad {
+                opens: Arc::clone(&opens),
+                resets: Arc::clone(&resets),
+                closes: Arc::clone(&closes),
+            }),
+            WorkerRuntimeConfig {
+                max_workers: 1,
+                voice_reserved_capacity: 1,
+                command_capacity: 8,
+                final_timeout: Duration::from_secs(1),
+                cleanup_grace: Duration::from_secs(1),
+            },
+        )
+        .expect("valid test worker runtime configuration"),
+    );
     let mut actor = auto_actor_with_counting_vad(vad);
 
     actor.on_client_message(ClientMessage::listen(ListenCommand::Start {
@@ -160,20 +166,23 @@ fn abort_in_auto_rearms_the_pinned_vad_lease_instead_of_closing_it() {
     let opens = Arc::new(AtomicUsize::new(0));
     let resets = Arc::new(AtomicUsize::new(0));
     let closes = Arc::new(AtomicUsize::new(0));
-    let vad = Arc::new(VadWorkerRuntime::new(
-        Arc::new(CountingVad {
-            opens: Arc::clone(&opens),
-            resets: Arc::clone(&resets),
-            closes: Arc::clone(&closes),
-        }),
-        WorkerRuntimeConfig {
-            max_workers: 1,
-            voice_reserved_capacity: 1,
-            command_capacity: 8,
-            final_timeout: Duration::from_secs(1),
-            cleanup_grace: Duration::from_secs(1),
-        },
-    ));
+    let vad = Arc::new(
+        VadWorkerRuntime::on_demand(
+            Arc::new(CountingVad {
+                opens: Arc::clone(&opens),
+                resets: Arc::clone(&resets),
+                closes: Arc::clone(&closes),
+            }),
+            WorkerRuntimeConfig {
+                max_workers: 1,
+                voice_reserved_capacity: 1,
+                command_capacity: 8,
+                final_timeout: Duration::from_secs(1),
+                cleanup_grace: Duration::from_secs(1),
+            },
+        )
+        .expect("valid test worker runtime configuration"),
+    );
     let mut actor = auto_actor_with_counting_vad(vad);
 
     actor.on_client_message(ClientMessage::listen(ListenCommand::Start {

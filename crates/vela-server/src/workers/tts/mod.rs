@@ -233,42 +233,33 @@ impl TtsWorkerRuntime {
             .any(|worker| worker.reset_pending.load(Ordering::Acquire))
     }
 
-    pub fn new(provider: Arc<dyn TtsProvider>, config: WorkerRuntimeConfig) -> Self {
-        Self::new_with_binding(provider, config, TtsSelection::Default)
+    /// Creates the fixed retained worker pool. Every native worker is initialized before this
+    /// returns; `readiness()` reports that startup work separately from warmup work.
+    pub fn retained(
+        provider: Arc<dyn TtsProvider>,
+        config: WorkerRuntimeConfig,
+    ) -> Result<Self, TtsWorkerError> {
+        Self::retained_with_binding(provider, config, TtsSelection::Default)
     }
 
-    pub fn new_with_binding(
+    /// Creates the fixed retained worker pool for a specific logical TTS binding.
+    pub fn retained_with_binding(
         provider: Arc<dyn TtsProvider>,
         config: WorkerRuntimeConfig,
         binding: TtsSelection,
-    ) -> Self {
-        Self::try_new_with_binding(provider, config, binding)
-            .expect("cannot initialize TTS runtime")
-    }
-
-    /// Blocking construction seam. Ready means every retained native worker acknowledged init.
-    /// Materialization calls this on its bounded blocking executor, never on the audio actor.
-    pub fn try_new(
-        provider: Arc<dyn TtsProvider>,
-        config: WorkerRuntimeConfig,
     ) -> Result<Self, TtsWorkerError> {
         config
             .validate()
             .map_err(|_| TtsWorkerError::InvalidConfig)?;
-        Self::try_new_with_binding(provider, config, TtsSelection::Default)
-    }
-
-    pub fn try_new_with_binding(
-        provider: Arc<dyn TtsProvider>,
-        config: WorkerRuntimeConfig,
-        binding: TtsSelection,
-    ) -> Result<Self, TtsWorkerError> {
         let admission =
             ProviderRuntimeAdmission::new(config.max_workers, config.voice_reserved_capacity);
-        Self::try_new_with_admission_and_binding(provider, config, admission, binding)
+        Self::retained_with_admission_and_binding(provider, config, admission, binding)
     }
 
-    pub(crate) fn try_new_with_admission_and_binding(
+    /// Blocking construction seam for provider materialization with shared admission accounting.
+    /// The returned `readiness` records retained worker initialization and warmup durations.
+    /// Retained construction variant using catalog-owned admission accounting.
+    pub(crate) fn retained_with_admission_and_binding(
         provider: Arc<dyn TtsProvider>,
         config: WorkerRuntimeConfig,
         admission: ProviderRuntimeAdmission,

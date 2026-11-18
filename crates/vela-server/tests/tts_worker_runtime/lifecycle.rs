@@ -13,7 +13,7 @@ impl TtsProvider for FailingNativeWorker {
 
 #[test]
 fn native_worker_init_failure_is_reported_before_runtime_is_published() {
-    let result = TtsWorkerRuntime::try_new(
+    let result = TtsWorkerRuntime::retained(
         Arc::new(FailingNativeWorker),
         WorkerRuntimeConfig {
             max_workers: 2,
@@ -58,7 +58,7 @@ impl TtsWorker for WarmupFailureWorker {
 #[test]
 fn retained_worker_warmup_failure_prevents_ready_publication() {
     assert!(
-        TtsWorkerRuntime::try_new(
+        TtsWorkerRuntime::retained(
             Arc::new(WarmupFailureProvider),
             WorkerRuntimeConfig {
                 max_workers: 1,
@@ -119,19 +119,22 @@ impl Drop for ExitBarrierWorker {
 fn unload_waits_for_retained_native_worker_exit_and_closes_admission() {
     let (entered_tx, entered_rx) = mpsc::channel();
     let (release_tx, release_rx) = mpsc::channel();
-    let runtime = Arc::new(TtsWorkerRuntime::new(
-        Arc::new(ExitBarrierProvider {
-            entered: entered_tx,
-            release: Arc::new(std::sync::Mutex::new(release_rx)),
-        }),
-        WorkerRuntimeConfig {
-            max_workers: 1,
-            voice_reserved_capacity: 1,
-            command_capacity: 1,
-            final_timeout: Duration::from_secs(1),
-            cleanup_grace: Duration::from_secs(1),
-        },
-    ));
+    let runtime = Arc::new(
+        TtsWorkerRuntime::retained(
+            Arc::new(ExitBarrierProvider {
+                entered: entered_tx,
+                release: Arc::new(std::sync::Mutex::new(release_rx)),
+            }),
+            WorkerRuntimeConfig {
+                max_workers: 1,
+                voice_reserved_capacity: 1,
+                command_capacity: 1,
+                final_timeout: Duration::from_secs(1),
+                cleanup_grace: Duration::from_secs(1),
+            },
+        )
+        .expect("valid test worker runtime configuration"),
+    );
     let (done_tx, done_rx) = mpsc::channel();
     let unloading = runtime.clone();
     let thread =
@@ -147,7 +150,7 @@ fn unload_waits_for_retained_native_worker_exit_and_closes_admission() {
 
 #[test]
 fn unload_refuses_an_open_stream_until_the_owner_closes_it() {
-    let runtime = TtsWorkerRuntime::new(
+    let runtime = TtsWorkerRuntime::retained(
         Arc::new(StreamingTts),
         WorkerRuntimeConfig {
             max_workers: 1,
@@ -156,7 +159,8 @@ fn unload_refuses_an_open_stream_until_the_owner_closes_it() {
             final_timeout: Duration::from_secs(1),
             cleanup_grace: Duration::from_secs(1),
         },
-    );
+    )
+    .expect("valid test worker runtime configuration");
     let stream = runtime.begin_stream();
     assert!(!runtime.shutdown_acknowledged());
     assert!(
@@ -206,7 +210,7 @@ impl Drop for PanickingCleanupWorker {
 #[test]
 fn initialization_cleanup_panic_is_quarantined_instead_of_a_retryable_load_failure() {
     assert!(matches!(
-        TtsWorkerRuntime::try_new(
+        TtsWorkerRuntime::retained(
             Arc::new(PanickingCleanupProvider),
             WorkerRuntimeConfig {
                 max_workers: 1,

@@ -35,7 +35,7 @@ impl VadSession for TestVadSession {
 
 #[test]
 fn a_diagnostic_worker_lease_leaves_the_voice_reservation_available() {
-    let runtime = VadWorkerRuntime::new(
+    let runtime = VadWorkerRuntime::on_demand(
         Arc::new(TestVad),
         WorkerRuntimeConfig {
             max_workers: 2,
@@ -44,7 +44,8 @@ fn a_diagnostic_worker_lease_leaves_the_voice_reservation_available() {
             final_timeout: std::time::Duration::from_secs(1),
             cleanup_grace: std::time::Duration::from_secs(1),
         },
-    );
+    )
+    .expect("valid test worker runtime configuration");
     let diagnostic = runtime
         .open_diagnostic(WorkerIdentity::new("diagnostic", 0, 0))
         .expect("the service already owns the diagnostic permit");

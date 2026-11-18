@@ -176,14 +176,17 @@ async fn multi_chunk_asr_segments_shift_offsets_monotonically_across_65s_audio()
     assert_eq!(spans[2].start_offset_ms(), spans[1].end_offset_ms());
     assert_eq!(spans[2].end_offset_ms(), 65_000);
 
-    let runtime = Arc::new(AsrWorkerRuntime::new(
-        Arc::new(MultiChunkMockAsr),
-        WorkerRuntimeConfig {
-            max_workers: 2,
-            voice_reserved_capacity: 1,
-            ..Default::default()
-        },
-    ));
+    let runtime = Arc::new(
+        AsrWorkerRuntime::on_demand(
+            Arc::new(MultiChunkMockAsr),
+            WorkerRuntimeConfig {
+                max_workers: 2,
+                voice_reserved_capacity: 1,
+                ..Default::default()
+            },
+        )
+        .expect("valid test worker runtime configuration"),
+    );
     let transcript =
         ServerMediaRuntimeBridge::transcribe_segments_with_runtime(&runtime, spans.clone())
             .await

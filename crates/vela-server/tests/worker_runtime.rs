@@ -107,7 +107,7 @@ fn identity(generation: u64) -> WorkerIdentity {
 
 #[test]
 fn stale_cancel_acknowledgement_releases_its_pinned_stream_without_exposing_a_logical_event() {
-    let runtime = AsrWorkerRuntime::new(
+    let runtime = AsrWorkerRuntime::on_demand(
         Arc::new(FakeAsr),
         WorkerRuntimeConfig {
             max_workers: 1,
@@ -116,7 +116,8 @@ fn stale_cancel_acknowledgement_releases_its_pinned_stream_without_exposing_a_lo
             final_timeout: Duration::from_secs(1),
             cleanup_grace: Duration::from_secs(1),
         },
-    );
+    )
+    .expect("valid test worker runtime configuration");
     let mut events = runtime.register_session("session");
     let lease = runtime.open(identity(1)).unwrap();
     assert!(matches!(
@@ -136,7 +137,7 @@ fn stale_cancel_acknowledgement_releases_its_pinned_stream_without_exposing_a_lo
 fn cleanup_timeout_quarantines_the_exact_worker_instead_of_reusing_it() {
     let (entered_tx, entered_rx) = mpsc::channel();
     let (release_tx, release_rx) = mpsc::channel();
-    let runtime = AsrWorkerRuntime::new(
+    let runtime = AsrWorkerRuntime::on_demand(
         Arc::new(BlockingCancelAsr {
             entered: entered_tx,
             release: Arc::new(Mutex::new(release_rx)),
@@ -148,7 +149,8 @@ fn cleanup_timeout_quarantines_the_exact_worker_instead_of_reusing_it() {
             final_timeout: Duration::from_secs(1),
             cleanup_grace: Duration::from_millis(1),
         },
-    );
+    )
+    .expect("valid test worker runtime configuration");
     let mut events = runtime.register_session("session");
     let lease = runtime.open(identity(3)).unwrap();
     let _ = next_asr(&runtime, &mut events);
@@ -164,7 +166,8 @@ fn cleanup_timeout_quarantines_the_exact_worker_instead_of_reusing_it() {
 
 #[test]
 fn vad_reset_and_close_are_acknowledgement_barriers_before_a_slot_is_reused() {
-    let runtime = VadWorkerRuntime::new(Arc::new(FakeVad), WorkerRuntimeConfig::default());
+    let runtime = VadWorkerRuntime::on_demand(Arc::new(FakeVad), WorkerRuntimeConfig::default())
+        .expect("valid test worker runtime configuration");
     let mut events = runtime.register_session("session");
     let lease = runtime.open(identity(5)).unwrap();
     assert!(matches!(
@@ -192,7 +195,8 @@ fn vad_reset_and_close_are_acknowledgement_barriers_before_a_slot_is_reused() {
 
 #[test]
 fn vad_probability_and_reset_acknowledgement_keep_the_capture_cycle_identity() {
-    let runtime = VadWorkerRuntime::new(Arc::new(FakeVad), WorkerRuntimeConfig::default());
+    let runtime = VadWorkerRuntime::on_demand(Arc::new(FakeVad), WorkerRuntimeConfig::default())
+        .expect("valid test worker runtime configuration");
     let mut events = runtime.register_session("session");
     let lease = runtime.open(identity(6)).unwrap();
     let _ = next_vad(&runtime, &mut events);
@@ -274,7 +278,7 @@ fn sequential_asr_and_vad_sessions_reuse_pooled_native_threads() {
     }
 
     let asr_threads = Arc::new(Mutex::new(Vec::new()));
-    let asr_runtime = AsrWorkerRuntime::try_new(
+    let asr_runtime = AsrWorkerRuntime::retained(
         Arc::new(ThreadRecordingAsr(Arc::clone(&asr_threads))),
         WorkerRuntimeConfig {
             max_workers: 1,
@@ -304,7 +308,7 @@ fn sequential_asr_and_vad_sessions_reuse_pooled_native_threads() {
     assert!(asr_runtime.shutdown_acknowledged());
 
     let vad_threads = Arc::new(Mutex::new(Vec::new()));
-    let vad_runtime = VadWorkerRuntime::try_new(
+    let vad_runtime = VadWorkerRuntime::retained(
         Arc::new(ThreadRecordingVad(Arc::clone(&vad_threads))),
         WorkerRuntimeConfig {
             max_workers: 1,

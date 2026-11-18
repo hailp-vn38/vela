@@ -373,20 +373,20 @@ mod tests {
             vad: HashMap::from([(
                 "vad_a".into(),
                 LoadedVad {
-                    runtime: Arc::new(VadWorkerRuntime::new(
-                        Arc::new(UnavailableVad),
-                        worker.clone(),
-                    )),
+                    runtime: Arc::new(
+                        VadWorkerRuntime::on_demand(Arc::new(UnavailableVad), worker.clone())
+                            .expect("valid test worker runtime configuration"),
+                    ),
                     segmenter: VadSegmenterConfig::default(),
                     pre_roll_samples: 4_800,
                 },
             )]),
             asr: HashMap::from([(
                 "asr_a".into(),
-                Arc::new(AsrWorkerRuntime::new(
-                    Arc::new(UnavailableAsr),
-                    worker.clone(),
-                )),
+                Arc::new(
+                    AsrWorkerRuntime::on_demand(Arc::new(UnavailableAsr), worker.clone())
+                        .expect("valid test worker runtime configuration"),
+                ),
             )]),
             llm: HashMap::from([(
                 "llm_a".into(),
@@ -398,7 +398,10 @@ mod tests {
             )]),
             tts: HashMap::from([(
                 "tts_b".into(),
-                Arc::new(TtsWorkerRuntime::new(Arc::new(UnavailableTts), worker)),
+                Arc::new(
+                    TtsWorkerRuntime::retained(Arc::new(UnavailableTts), worker)
+                        .expect("valid test worker runtime configuration"),
+                ),
             )]),
         };
         let resolved = catalog

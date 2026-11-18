@@ -3,8 +3,8 @@ use std::sync::Arc;
 use crate::{
     providers::{VadProbability, VadProvider},
     workers::{
-        ProviderAdmissionError, ProviderCapacityPermit, ProviderRuntimeAdmission, WorkerIdentity,
-        WorkerRuntimeConfig,
+        ProviderAdmissionError, ProviderCapacityPermit, ProviderRuntimeAdmission, SessionSourcing,
+        WorkerIdentity, WorkerRuntimeConfig,
         slot::{SlotError, SlotLease, SlotOptions, SlotRuntime},
     },
 };
@@ -84,6 +84,8 @@ pub enum VadWorkerEvent {
 
 #[derive(Debug, thiserror::Error)]
 pub enum VadWorkerError {
+    #[error("worker runtime configuration is invalid: {0}")]
+    InvalidConfig(&'static str),
     #[error("VAD native readiness failed")]
     Initialization,
     #[error("VAD worker capacity is exhausted")]
@@ -97,6 +99,7 @@ pub enum VadWorkerError {
 #[derive(Clone)]
 pub struct VadWorkerRuntime {
     core: Arc<SlotRuntime<VadKind>>,
+    sourcing: SessionSourcing,
 }
 
 impl super::ResidentRuntime for VadWorkerRuntime {
@@ -127,46 +130,60 @@ impl VadWorkerRuntime {
         self.core.wait_idle().await;
     }
 
-    pub fn new(provider: Arc<dyn VadProvider>, config: WorkerRuntimeConfig) -> Self {
-        config.validate().expect("invalid worker runtime config");
+    /// Creates an on-demand runtime. Every lease opens its own session and terminal events are
+    /// emitted from the worker before that session is dropped.
+    pub fn on_demand(
+        provider: Arc<dyn VadProvider>,
+        config: WorkerRuntimeConfig,
+    ) -> Result<Self, VadWorkerError> {
+        config.validate().map_err(VadWorkerError::InvalidConfig)?;
         let admission =
             ProviderRuntimeAdmission::new(config.max_workers, config.voice_reserved_capacity);
-        Self::new_with_admission(provider, config, admission)
+        Self::on_demand_with_admission(provider, config, admission)
     }
 
-    pub(crate) fn new_with_admission(
+    /// On-demand construction variant using an admission view owned by the provider catalog.
+    pub(crate) fn on_demand_with_admission(
         provider: Arc<dyn VadProvider>,
         config: WorkerRuntimeConfig,
         admission: ProviderRuntimeAdmission,
-    ) -> Self {
-        config.validate().expect("invalid worker runtime config");
-        Self {
+    ) -> Result<Self, VadWorkerError> {
+        config.validate().map_err(VadWorkerError::InvalidConfig)?;
+        Ok(Self {
             core: Arc::new(SlotRuntime::new_on_demand(provider, config, admission)),
-        }
+            sourcing: SessionSourcing::OnDemand,
+        })
     }
 
-    pub fn try_new(
+    /// Creates a runtime backed by warm retained sessions. Terminal events are emitted only
+    /// after reset and native worker permit release have completed.
+    pub fn retained(
         provider: Arc<dyn VadProvider>,
         config: WorkerRuntimeConfig,
     ) -> Result<Self, VadWorkerError> {
-        config
-            .validate()
-            .map_err(|_| VadWorkerError::Initialization)?;
+        config.validate().map_err(VadWorkerError::InvalidConfig)?;
         let admission =
             ProviderRuntimeAdmission::new(config.max_workers, config.voice_reserved_capacity);
-        Self::try_new_with_admission(provider, config, admission)
+        Self::retained_with_admission(provider, config, admission)
     }
 
-    pub(crate) fn try_new_with_admission(
+    /// Retained construction variant using catalog-owned admission accounting.
+    pub(crate) fn retained_with_admission(
         provider: Arc<dyn VadProvider>,
         config: WorkerRuntimeConfig,
         admission: ProviderRuntimeAdmission,
     ) -> Result<Self, VadWorkerError> {
+        config.validate().map_err(VadWorkerError::InvalidConfig)?;
         let core = SlotRuntime::new_retained(provider, config, admission)
             .map_err(|_| VadWorkerError::Initialization)?;
         Ok(Self {
             core: Arc::new(core),
+            sourcing: SessionSourcing::Retained,
         })
+    }
+
+    pub fn session_sourcing(&self) -> SessionSourcing {
+        self.sourcing
     }
 
     /// Closes admission. A terminal event alone cannot acknowledge native destruction.
@@ -185,6 +202,7 @@ impl VadWorkerRuntime {
     pub(crate) fn logical_view(&self, quota: ProviderRuntimeAdmission) -> Self {
         Self {
             core: Arc::new(self.core.logical_view(quota)),
+            sourcing: self.sourcing,
         }
     }
 

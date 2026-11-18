@@ -20,7 +20,7 @@ fn zerotts_background_pool_runs_successive_jobs() {
             &config.runtime,
         )
         .unwrap();
-    let runtime = TtsWorkerRuntime::new_with_binding(
+    let runtime = TtsWorkerRuntime::retained_with_binding(
         provider,
         WorkerRuntimeConfig {
             max_workers: 2,
@@ -29,7 +29,8 @@ fn zerotts_background_pool_runs_successive_jobs() {
             ..Default::default()
         },
         binding("maichi"),
-    );
+    )
+    .expect("valid test worker runtime configuration");
     assert!(runtime.has_background_capacity());
     for _ in 0..2 {
         let lease = runtime
@@ -57,11 +58,12 @@ fn zerotts_background_pool_runs_successive_jobs() {
 #[test]
 fn logical_views_inject_their_own_binding_into_shared_workers() {
     let selected = Arc::new(std::sync::Mutex::new(Vec::new()));
-    let owner = TtsWorkerRuntime::new_with_binding(
+    let owner = TtsWorkerRuntime::retained_with_binding(
         Arc::new(BindingRecordingProvider(Arc::clone(&selected))),
         WorkerRuntimeConfig::default(),
         binding("maichi"),
-    );
+    )
+    .expect("valid test worker runtime configuration");
     let baotrang = owner.logical_view_for_test(binding("baotrang"));
 
     let first = owner.start("first".into()).unwrap();
@@ -80,11 +82,12 @@ fn logical_views_inject_their_own_binding_into_shared_workers() {
 #[test]
 fn a_stream_rejects_a_segment_from_a_different_logical_binding() {
     let selected = Arc::new(std::sync::Mutex::new(Vec::new()));
-    let owner = TtsWorkerRuntime::new_with_binding(
+    let owner = TtsWorkerRuntime::retained_with_binding(
         Arc::new(BindingRecordingProvider(selected)),
         WorkerRuntimeConfig::default(),
         binding("maichi"),
-    );
+    )
+    .expect("valid test worker runtime configuration");
     let alias = owner.logical_view_for_test(binding("baotrang"));
     let stream = owner.begin_stream();
 
@@ -98,7 +101,8 @@ fn a_stream_rejects_a_segment_from_a_different_logical_binding() {
 
 #[test]
 fn one_tts_stream_preserves_provider_state_across_speech_segments() {
-    let runtime = TtsWorkerRuntime::new(Arc::new(StatefulTts), WorkerRuntimeConfig::default());
+    let runtime = TtsWorkerRuntime::retained(Arc::new(StatefulTts), WorkerRuntimeConfig::default())
+        .expect("valid test worker runtime configuration");
     let stream = runtime.begin_stream();
     for expected in [1.0, 2.0] {
         let lease = runtime.start_in_stream(stream, "segment".into()).unwrap();
