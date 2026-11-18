@@ -296,6 +296,11 @@ profile = "development-noncommercial"
 # where models live or where they come from.
 [runtime.onnx]
 library = "runtime/onnxruntime/libonnxruntime.dylib"
+# Off by default. When set, Silero, Kokoro, VieNeu, ZeroTTS and ViFastTTS sessions share one
+# intra-op pool of this many threads and ignore their [runtime.onnx.threads] entries.
+# sherpa-onnx adapters (Zipformer, Gipformer, SenseVoice, CAM++) keep their own threads.
+# Measure on the deployment host before enabling. Requires a restart.
+# shared_pool_threads = 8
 
 # Server-owned execution settings. Admin provider JSON cannot override these.
 [runtime.onnx.threads]

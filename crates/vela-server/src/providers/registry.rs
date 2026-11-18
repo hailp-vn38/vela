@@ -82,6 +82,9 @@ pub struct LocalAdapterRegistration {
     pub preserve_model_selection: bool,
     /// Extra deployment executables that contribute to the physical resource identity.
     pub extra_executables: Option<fn(&RuntimeConfig) -> Vec<std::path::PathBuf>>,
+    /// Whether sessions run on the process ONNX Runtime environment, and so share its pool
+    /// when `runtime.onnx.shared_pool_threads` is set. sherpa-onnx adapters own their threads.
+    pub onnx_runtime_sessions: bool,
 }
 
 impl LocalAdapterRegistration {
@@ -98,7 +101,13 @@ impl LocalAdapterRegistration {
             default_threads,
             preserve_model_selection: false,
             extra_executables: None,
+            onnx_runtime_sessions: false,
         }
+    }
+
+    pub const fn on_onnx_runtime(mut self) -> Self {
+        self.onnx_runtime_sessions = true;
+        self
     }
 
     pub const fn preserving_model_selection(mut self) -> Self {

@@ -29,6 +29,11 @@ async fn main() -> anyhow::Result<()> {
         return Ok(());
     }
     let config = AppConfig::load(&path).with_context(|| format!("load {path}"))?;
+    // Fixed before startup loads any provider: ONNX Runtime builds its environment only once.
+    vela_server::providers::vad::silero::configure_onnx_threading(
+        config.runtime.onnx.shared_pool_threads,
+    )
+    .map_err(|error| anyhow::anyhow!("configure ONNX Runtime threading: {error}"))?;
     // Built before startup so the listener, every admitted Voice Session and the shutdown sequence
     // all hold the same admission gate and drain registry. Building it afterwards would leave the
     // process briefly running with two lifecycles and no shared decision between them.

@@ -43,7 +43,8 @@ pub static REGISTRATION: ProviderAdapterRegistration = ProviderAdapterRegistrati
         super::local::LOCAL_RUNTIME,
         super::local::MODEL_ID,
         super::local::DEFAULT_THREADS,
-    ),
+    )
+    .on_onnx_runtime(),
     crate::providers::registry::AdapterFactory::Vad(&super::factory::FACTORY),
 )
 .with_config_validator(super::validate_config);

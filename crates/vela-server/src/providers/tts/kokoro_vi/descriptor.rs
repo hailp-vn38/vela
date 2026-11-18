@@ -175,6 +175,7 @@ pub static REGISTRATION: ProviderAdapterRegistration = ProviderAdapterRegistrati
         super::local::MODEL_ID,
         super::local::DEFAULT_THREADS,
     )
+    .on_onnx_runtime()
     .with_extra_executables(super::local::extra_executables),
     crate::providers::registry::AdapterFactory::Tts(&super::factory::FACTORY),
 )

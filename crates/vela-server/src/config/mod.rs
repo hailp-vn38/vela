@@ -746,6 +746,11 @@ pub struct OnnxRuntimeConfig {
     pub library: std::path::PathBuf,
     #[serde(default = "default_runtime_threads")]
     pub threads: std::collections::BTreeMap<String, i32>,
+    /// When set, every session of an ONNX Runtime adapter (Silero, Kokoro, VieNeu, ZeroTTS,
+    /// ViFastTTS) shares one process-wide intra-op pool of this many threads, and their
+    /// `threads` entries no longer apply. sherpa-onnx adapters keep their own threads.
+    #[serde(default)]
+    pub shared_pool_threads: Option<usize>,
 }
 
 impl Default for OnnxRuntimeConfig {
@@ -753,6 +758,7 @@ impl Default for OnnxRuntimeConfig {
         Self {
             library: default_onnx_runtime_library(),
             threads: default_runtime_threads(),
+            shared_pool_threads: None,
         }
     }
 }

@@ -113,6 +113,23 @@ fn build_session(model: &Path, num_threads: i32) -> Result<Session, VadError> {
 }
 
 static ORT_ENVIRONMENT: OnceLock<Result<ort::environment::Environment, String>> = OnceLock::new();
+static ORT_SHARED_POOL_THREADS: OnceLock<Option<usize>> = OnceLock::new();
+
+/// Selects the process ONNX Runtime threading before the first session exists.
+///
+/// `Some(n)` gives every ONNX Runtime session one shared intra-op pool of `n` threads; `None`
+/// keeps per-session pools. The environment is created once per process, so this must run before
+/// any provider loads; a later call that asks for different threading is refused.
+pub fn configure_onnx_threading(shared_pool_threads: Option<usize>) -> Result<(), VadError> {
+    let selected = *ORT_SHARED_POOL_THREADS.get_or_init(|| shared_pool_threads);
+    if selected == shared_pool_threads {
+        Ok(())
+    } else {
+        Err(VadError::Failed(
+            "ONNX Runtime threading is already fixed for this process".into(),
+        ))
+    }
+}
 
 pub(crate) fn initialize_ort(configured_library: &Path) -> Result<(), VadError> {
     ORT_ENVIRONMENT
@@ -127,10 +144,18 @@ pub(crate) fn initialize_ort(configured_library: &Path) -> Result<(), VadError> 
                     path.display()
                 ));
             }
-            ort::init_from(path)
-                .map_err(|error| error.to_string())?
-                .build()
-                .map_err(|error| error.to_string())
+            let mut builder = ort::init_from(path).map_err(|error| error.to_string())?;
+            // Threading options can only be created once the library above is loaded.
+            if let Some(threads) = ORT_SHARED_POOL_THREADS.get_or_init(|| None) {
+                let pool = ort::environment::GlobalThreadPoolOptions::default()
+                    .with_intra_threads(*threads)
+                    .and_then(|pool| pool.with_inter_threads(1))
+                    // Voice inference is bursty; idle pool threads must not spin on a core.
+                    .and_then(|pool| pool.with_spin_control(false))
+                    .map_err(|error| error.to_string())?;
+                builder = builder.with_global_thread_pool(pool);
+            }
+            builder.build().map_err(|error| error.to_string())
         })
         .as_ref()
         .map(|_| ())
