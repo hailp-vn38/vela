@@ -11,6 +11,7 @@ impl TtsWorkerRuntime {
                 stream,
                 StreamRecord {
                     worker: None,
+                    permit: None,
                     binding: self.binding.clone(),
                 },
             );
@@ -19,14 +20,17 @@ impl TtsWorkerRuntime {
     }
     pub fn close_stream(&self, stream: TtsStreamId) {
         let mut state = self.state.lock().expect("TTS worker state poisoned");
-        let Some(worker) = state
-            .streams
-            .remove(&stream)
-            .and_then(|record| record.worker)
-        else {
+        let Some(mut record) = state.streams.remove(&stream) else {
             return;
         };
+        let Some(worker) = record.worker else { return };
         if state.slots.values().any(|slot| slot.stream == Some(stream)) {
+            let slot = state
+                .slots
+                .values_mut()
+                .find(|slot| slot.stream == Some(stream))
+                .expect("active stream slot was checked above");
+            slot._permit = record.permit.take();
             state.closed_streams.insert(stream);
         } else {
             let worker = &mut state.workers[worker];
@@ -90,7 +94,19 @@ impl TtsWorkerRuntime {
         request: TtsWorkRequest,
         reserve_voice_capacity: bool,
     ) -> Result<TtsLease, TtsWorkerError> {
-        let permit = reserve_voice_capacity
+        let reserve_for_stream = match stream {
+            Some(stream) => self
+                .state
+                .lock()
+                .expect("TTS worker state poisoned")
+                .streams
+                .get(&stream)
+                .ok_or(TtsWorkerError::UnknownLease)?
+                .worker
+                .is_none(),
+            None => reserve_voice_capacity,
+        };
+        let permit = (reserve_voice_capacity && reserve_for_stream)
             .then(|| self.admission.try_admit(ProviderWorkloadClass::Voice))
             .transpose()
             .map_err(|_| TtsWorkerError::Capacity)?;
@@ -100,10 +116,19 @@ impl TtsWorkerRuntime {
         &self,
         stream: Option<TtsStreamId>,
         request: TtsWorkRequest,
-        permit: Option<ProviderCapacityPermit>,
+        mut permit: Option<ProviderCapacityPermit>,
     ) -> Result<TtsLease, TtsWorkerError> {
         let mut state = self.state.lock().expect("TTS worker state poisoned");
         if state.closed {
+            return Err(TtsWorkerError::Capacity);
+        }
+        if stream.is_some_and(|stream| {
+            state
+                .streams
+                .get(&stream)
+                .is_some_and(|record| record.worker.is_none())
+        }) && permit.is_none()
+        {
             return Err(TtsWorkerError::Capacity);
         }
         let worker = match stream {
@@ -154,11 +179,14 @@ impl TtsWorkerRuntime {
         state.workers[worker].busy = true;
         if let Some(stream) = stream {
             state.workers[worker].stream = Some(stream);
-            state
+            let stream_record = state
                 .streams
                 .get_mut(&stream)
-                .expect("stream checked above")
-                .worker = Some(worker);
+                .expect("stream checked above");
+            if stream_record.worker.is_none() {
+                stream_record.worker = Some(worker);
+                stream_record.permit = permit.take();
+            }
         }
         state.slots.insert(
             lease,
@@ -173,7 +201,7 @@ impl TtsWorkerRuntime {
                 cleanup_deadline: None,
                 quarantined: false,
                 cleanup_reported: false,
-                _permit: permit,
+                _permit: if stream.is_none() { permit } else { None },
             },
         );
         let command = state.workers[worker].command_tx.clone();
