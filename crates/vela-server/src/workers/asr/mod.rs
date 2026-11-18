@@ -1,4 +1,7 @@
-use crate::{audio::PcmF32Mono, providers::AsrProvider};
+use crate::{
+    audio::PcmF32Mono,
+    providers::{AsrError, AsrEvent, AsrProvider, AsrResult, AsrSession},
+};
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, mpsc},
@@ -15,9 +18,52 @@ use super::{
 mod background;
 mod diagnostic;
 pub use background::AsrBackgroundOperation;
-mod pool;
 
 pub use diagnostic::AsrDiagnosticOperation;
+
+use super::retained::{ResettableSession, Retained, RetainedPool};
+
+type AsrSessionPool = RetainedPool<dyn AsrSession>;
+
+impl ResettableSession for dyn AsrSession {
+    type Error = AsrError;
+
+    fn reset_retained(&mut self) -> Result<(), Self::Error> {
+        self.reset()
+    }
+}
+
+impl AsrSession for Retained<dyn AsrSession> {
+    fn push_pcm(&mut self, pcm: &PcmF32Mono) -> Result<Vec<AsrEvent>, AsrError> {
+        self.mark_in_use();
+        let result = self.session_mut().push_pcm(pcm);
+        self.track(result)
+    }
+
+    fn finish(&mut self) -> Result<AsrResult, AsrError> {
+        let result = self.session_mut().finish();
+        let result = self.track(result)?;
+        self.reset_session()?;
+        Ok(result)
+    }
+
+    fn cancel(&mut self) {
+        self.mark_in_use();
+        self.session_mut().cancel();
+    }
+
+    fn reset(&mut self) -> Result<(), AsrError> {
+        self.reset_session()
+    }
+}
+
+impl AsrProvider for Arc<AsrSessionPool> {
+    fn open(&self) -> Result<Box<dyn AsrSession>, AsrError> {
+        self.take()
+            .map(|session| Box::new(session) as Box<dyn AsrSession>)
+            .ok_or_else(|| AsrError::Failed("retained ASR capacity unavailable".into()))
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct AsrStreamLease(u64);
@@ -79,7 +125,7 @@ pub struct AsrWorkerRuntime {
     waker: super::supervision::RuntimeWaker,
     routes: Arc<Mutex<HashMap<String, session_mpsc::Sender<AsrWorkerEvent>>>>,
     admission: ProviderRuntimeAdmission,
-    pool: Option<Arc<pool::AsrSessionPool>>,
+    pool: Option<Arc<AsrSessionPool>>,
     unload: Arc<Mutex<()>>,
 }
 
@@ -168,8 +214,20 @@ impl AsrWorkerRuntime {
         config
             .validate()
             .map_err(|_| AsrWorkerError::Initialization)?;
-        let pool = pool::AsrSessionPool::initialize(provider.as_ref(), config.max_workers)
-            .map_err(|_| AsrWorkerError::Initialization)?;
+        let pool = RetainedPool::initialize(
+            config.max_workers,
+            || provider.open(),
+            |session| {
+                session.push_pcm(&PcmF32Mono::new(vec![0.0; 16_000], 16_000))?;
+                if session.finish()?.text().len() > 32_768 {
+                    return Err(AsrError::Failed("invalid ASR readiness response".into()));
+                }
+                Ok(())
+            },
+            "voice.asr",
+            "asr_session_pool_degraded",
+        )
+        .map_err(|_| AsrWorkerError::Initialization)?;
         let mut runtime = Self::new_with_admission(provider, config, admission);
         runtime.pool = Some(pool);
         Ok(runtime)
@@ -250,8 +308,8 @@ impl AsrWorkerRuntime {
         if state.slots.len() >= self.config.max_workers || !state.threads.can_spawn() {
             return Err(AsrWorkerError::Capacity);
         }
-        let retained = match &self.pool {
-            Some(pool) => Some(pool.take().ok_or(AsrWorkerError::Capacity)?),
+        let retained: Option<Box<dyn AsrSession>> = match &self.pool {
+            Some(pool) => Some(Box::new(pool.take().ok_or(AsrWorkerError::Capacity)?)),
             None => None,
         };
         let permit = Arc::new(permit);
