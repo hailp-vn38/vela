@@ -1,4 +1,5 @@
 use super::*;
+use std::time::{Duration, Instant};
 
 #[test]
 fn single_worker_allows_one_diagnostic_when_idle() {
@@ -64,4 +65,222 @@ fn logical_views_have_independent_quotas_and_one_physical_limit() {
     assert!(second.try_admit(ProviderWorkloadClass::Voice).is_err());
     drop((b, c, d));
     assert_eq!(physical.active_work(), 0);
+}
+
+#[test]
+fn s1_voice_wait_is_admitted_when_capacity_is_released_before_deadline() {
+    let now = Instant::now();
+    let gate = ProviderRuntimeAdmission::new(1, 1);
+    let held = gate.try_admit(ProviderWorkloadClass::Voice).unwrap();
+    let mut waiting = match gate.admit_voice(now, now + Duration::from_secs(1)) {
+        VoiceAdmission::Waiting(waiting) => waiting,
+        _ => panic!("expected a wait"),
+    };
+
+    drop(held);
+    assert!(matches!(
+        waiting.poll(now + Duration::from_millis(200)),
+        WaitPoll::Admitted(_)
+    ));
+}
+
+#[test]
+fn s2_voice_wait_is_refused_at_its_deadline() {
+    let now = Instant::now();
+    let gate = ProviderRuntimeAdmission::new(1, 1);
+    let _held = gate.try_admit(ProviderWorkloadClass::Voice).unwrap();
+    let deadline = now + Duration::from_secs(1);
+    let mut waiting = match gate.admit_voice(now, deadline) {
+        VoiceAdmission::Waiting(waiting) => waiting,
+        _ => panic!("expected a wait"),
+    };
+
+    assert!(matches!(waiting.poll(deadline), WaitPoll::Refused));
+}
+
+#[test]
+fn s4_voice_waiters_are_admitted_in_arrival_order() {
+    let now = Instant::now();
+    let gate = ProviderRuntimeAdmission::new(1, 1);
+    let held = gate.try_admit(ProviderWorkloadClass::Voice).unwrap();
+    let deadline = now + Duration::from_secs(1);
+    let mut first = match gate.admit_voice(now, deadline) {
+        VoiceAdmission::Waiting(waiting) => waiting,
+        _ => panic!("expected first waiter"),
+    };
+    let mut second = match gate.admit_voice(now, deadline) {
+        VoiceAdmission::Waiting(waiting) => waiting,
+        _ => panic!("expected second waiter"),
+    };
+
+    drop(held);
+    let first_permit = match first.poll(now + Duration::from_millis(1)) {
+        WaitPoll::Admitted(permit) => permit,
+        _ => panic!("first waiter should be admitted"),
+    };
+    assert!(matches!(
+        second.poll(now + Duration::from_millis(1)),
+        WaitPoll::Pending
+    ));
+    drop(first_permit);
+    assert!(matches!(
+        second.poll(now + Duration::from_millis(2)),
+        WaitPoll::Admitted(_)
+    ));
+}
+
+#[test]
+fn s4b_new_voice_waiter_does_not_bypass_an_older_waiter() {
+    let now = Instant::now();
+    let gate = ProviderRuntimeAdmission::new(1, 1);
+    let held = gate.try_admit(ProviderWorkloadClass::Voice).unwrap();
+    let deadline = now + Duration::from_secs(1);
+    let mut first = match gate.admit_voice(now, deadline) {
+        VoiceAdmission::Waiting(waiting) => waiting,
+        _ => panic!("expected first waiter"),
+    };
+    drop(held);
+
+    let mut second = match gate.admit_voice(now + Duration::from_millis(1), deadline) {
+        VoiceAdmission::Waiting(waiting) => waiting,
+        _ => panic!("new arrival must wait behind the first"),
+    };
+    let first_permit = match first.poll(now + Duration::from_millis(1)) {
+        WaitPoll::Admitted(permit) => permit,
+        _ => panic!("first waiter should be admitted"),
+    };
+    assert!(matches!(
+        second.poll(now + Duration::from_millis(1)),
+        WaitPoll::Pending
+    ));
+    drop(first_permit);
+}
+
+#[test]
+fn s5_waiting_voice_blocks_diagnostic_and_background_until_granted() {
+    let now = Instant::now();
+    let gate = ProviderRuntimeAdmission::new(1, 1);
+    let held = gate.try_admit(ProviderWorkloadClass::Voice).unwrap();
+    let deadline = now + Duration::from_secs(1);
+    let mut waiting = match gate.admit_voice(now, deadline) {
+        VoiceAdmission::Waiting(waiting) => waiting,
+        _ => panic!("expected a wait"),
+    };
+    drop(held);
+
+    assert!(matches!(
+        gate.try_admit(ProviderWorkloadClass::Diagnostic),
+        Err(ProviderAdmissionError::Capacity)
+    ));
+    assert!(matches!(
+        gate.try_admit(ProviderWorkloadClass::Background),
+        Err(ProviderAdmissionError::Capacity)
+    ));
+    assert!(matches!(
+        waiting.poll(now + Duration::from_millis(1)),
+        WaitPoll::Admitted(_)
+    ));
+}
+
+#[test]
+fn s8_voice_wait_on_an_unshared_quota_does_not_block_another_quota() {
+    let now = Instant::now();
+    let x = ProviderRuntimeAdmission::new(1, 1);
+    let y = ProviderRuntimeAdmission::new(1, 1);
+    let _held_x = x.try_admit(ProviderWorkloadClass::Voice).unwrap();
+    let mut waiting_x = match x.admit_voice(now, now + Duration::from_secs(1)) {
+        VoiceAdmission::Waiting(waiting) => waiting,
+        _ => panic!("expected X waiter"),
+    };
+
+    assert!(matches!(
+        y.admit_voice(now, now + Duration::from_secs(1)),
+        VoiceAdmission::Admitted(_)
+    ));
+    assert!(matches!(
+        waiting_x.poll(now + Duration::from_millis(1)),
+        WaitPoll::Pending
+    ));
+}
+
+#[test]
+fn s8b_wait_on_one_quota_blocks_later_operation_sharing_another_quota() {
+    let now = Instant::now();
+    let x = ProviderRuntimeAdmission::new(1, 1);
+    let y = ProviderRuntimeAdmission::new(1, 1);
+    let _held_x = x.try_admit(ProviderWorkloadClass::Voice).unwrap();
+    let a_view = x.composed(&y);
+    let b_view = y.clone();
+    let mut first = match a_view.admit_voice(now, now + Duration::from_secs(1)) {
+        VoiceAdmission::Waiting(waiting) => waiting,
+        _ => panic!("expected composed waiter"),
+    };
+    let mut second = match b_view.admit_voice(now, now + Duration::from_secs(1)) {
+        VoiceAdmission::Waiting(waiting) => waiting,
+        _ => panic!("shared Y quota must keep later operation waiting"),
+    };
+
+    assert!(matches!(
+        first.poll(now + Duration::from_millis(1)),
+        WaitPoll::Pending
+    ));
+    assert!(matches!(
+        second.poll(now + Duration::from_millis(1)),
+        WaitPoll::Pending
+    ));
+}
+
+#[test]
+fn w4_dropping_a_waiter_removes_it_from_the_queue() {
+    let now = Instant::now();
+    let gate = ProviderRuntimeAdmission::new(1, 1);
+    let held = gate.try_admit(ProviderWorkloadClass::Voice).unwrap();
+    let deadline = now + Duration::from_secs(1);
+    let abandoned = match gate.admit_voice(now, deadline) {
+        VoiceAdmission::Waiting(waiting) => waiting,
+        _ => panic!("expected abandoned waiter"),
+    };
+    let mut next = match gate.admit_voice(now, deadline) {
+        VoiceAdmission::Waiting(waiting) => waiting,
+        _ => panic!("expected next waiter"),
+    };
+    drop(abandoned);
+    drop(held);
+
+    assert!(matches!(
+        next.poll(now + Duration::from_millis(1)),
+        WaitPoll::Admitted(_)
+    ));
+}
+
+#[test]
+fn s10_closing_admission_refuses_waiters_on_their_next_poll() {
+    let now = Instant::now();
+    let gate = ProviderRuntimeAdmission::new(1, 1);
+    let _held = gate.try_admit(ProviderWorkloadClass::Voice).unwrap();
+    let mut waiting = match gate.admit_voice(now, now + Duration::from_secs(1)) {
+        VoiceAdmission::Waiting(waiting) => waiting,
+        _ => panic!("expected a wait"),
+    };
+
+    gate.close();
+    assert!(matches!(
+        waiting.poll(now + Duration::from_millis(1)),
+        WaitPoll::Refused
+    ));
+    assert!(matches!(
+        gate.admit_voice(now + Duration::from_millis(1), now + Duration::from_secs(1)),
+        VoiceAdmission::Refused
+    ));
+}
+
+#[test]
+fn available_voice_capacity_is_admitted_without_a_wait() {
+    let now = Instant::now();
+    let gate = ProviderRuntimeAdmission::new(1, 1);
+
+    assert!(matches!(
+        gate.admit_voice(now, now + Duration::from_secs(1)),
+        VoiceAdmission::Admitted(_)
+    ));
 }

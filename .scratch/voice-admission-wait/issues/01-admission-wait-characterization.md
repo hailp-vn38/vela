@@ -46,3 +46,7 @@ Thời gian do test truyền vào; không `sleep`.
 - [ ] Sau ticket 02: `targeted workers::admission vela-server` PASS.
 
 ## Comments
+
+- Added deterministic characterization cases for S1, S2, S4, S4b, S5, S8, S8b, W4, S10 and immediate admission at the agreed `ProviderRuntimeAdmission` seam. Tests use supplied `Instant` values and do not sleep.
+- `scripts/agent-test.sh targeted workers::admission vela-server`: FAIL (exit 101, 229s), because the base branch does not yet define `admit_voice`, `VoiceAdmission`, `WaitPoll`, or the admission-close API. This is the explicit dependency on ticket 02; the test assertions remain in place for that ticket to implement and run.
+- `package vela-server`, wrapped fmt/check/clippy, and full: NOT_RUN (the new tests cannot compile before ticket 02).
