@@ -3,10 +3,13 @@ use std::sync::mpsc;
 use crate::{
     audio::PcmF32Mono,
     providers::{VadError, VadInput, VadProvider, VadSession},
-    workers::{WorkerIdentity, retained::Retained},
+    workers::{
+        WorkerIdentity,
+        retained::{ResettableSession, Retained},
+    },
 };
 
-use super::{VadCaptureCycleId, VadCommand, VadWorkerEvent};
+use super::{VadCommand, VadWorkerEvent};
 use crate::workers::slot::{
     DeadlinePurpose, Observation, SlotPhase, Termination, Transition, WorkerKind,
 };
@@ -200,7 +203,7 @@ impl VadSession for Retained<dyn VadSession> {
 
 /// Keeps the 960-sample transport timeline separate from Silero's 512-sample contract.
 #[derive(Default)]
-pub(super) struct VadRechunker {
+pub(in crate::workers) struct VadRechunker {
     pending: Vec<f32>,
     next_sample: u64,
 }

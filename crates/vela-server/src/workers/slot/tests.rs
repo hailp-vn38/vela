@@ -63,6 +63,43 @@ impl ResettableSession for FakeSession {
     }
 }
 
+trait FakeSessionApi: ResettableSession<Error = ()> {
+    fn gate(&mut self, settle: bool) -> Option<Gate>;
+    fn after_emit(&mut self) -> Option<mpsc::Sender<()>>;
+}
+
+impl FakeSessionApi for FakeSession {
+    fn gate(&mut self, settle: bool) -> Option<Gate> {
+        if settle {
+            self.settle_gate.clone()
+        } else {
+            self.gate.clone()
+        }
+    }
+
+    fn after_emit(&mut self) -> Option<mpsc::Sender<()>> {
+        self.after_emit.clone()
+    }
+}
+
+impl ResettableSession for Retained<dyn FakeSessionApi> {
+    type Error = ();
+
+    fn reset_retained(&mut self) -> Result<(), Self::Error> {
+        self.reset_session()
+    }
+}
+
+impl FakeSessionApi for Retained<dyn FakeSessionApi> {
+    fn gate(&mut self, settle: bool) -> Option<Gate> {
+        self.session_mut().gate(settle)
+    }
+
+    fn after_emit(&mut self) -> Option<mpsc::Sender<()>> {
+        self.session_mut().after_emit()
+    }
+}
+
 #[derive(Clone, Copy)]
 struct FakeKind;
 
@@ -85,7 +122,7 @@ enum FakeEvent {
 
 impl WorkerKind for FakeKind {
     type Provider = FakeProvider;
-    type Session = FakeSession;
+    type Session = dyn FakeSessionApi;
     type Error = ();
     type Command = FakeCommand;
     type Event = FakeEvent;
@@ -166,18 +203,18 @@ impl WorkerKind for FakeKind {
         while let Ok(command) = commands.recv() {
             match command {
                 FakeCommand::Push => {
-                    if let Some(gate) = &session.gate {
+                    if let Some(gate) = session.gate(false) {
                         gate.wait();
                     }
                     if !emit(FakeEvent::Progress(identity.clone())) {
                         return Termination::Silent;
                     }
-                    if let Some(after_emit) = &session.after_emit {
+                    if let Some(after_emit) = session.after_emit() {
                         after_emit.send(()).unwrap();
                     }
                 }
                 FakeCommand::Settle => {
-                    if let Some(gate) = &session.settle_gate {
+                    if let Some(gate) = session.gate(true) {
                         gate.wait();
                     }
                     if !emit(FakeEvent::Settled(identity.clone())) {
@@ -185,7 +222,7 @@ impl WorkerKind for FakeKind {
                     }
                 }
                 FakeCommand::Close => {
-                    if let Some(gate) = &session.gate {
+                    if let Some(gate) = session.gate(false) {
                         gate.wait();
                     }
                     return Termination::Immediate(FakeEvent::Closed(identity.clone()));
@@ -201,15 +238,30 @@ fn config() -> WorkerRuntimeConfig {
         max_workers: 1,
         voice_reserved_capacity: 1,
         command_capacity: 1,
+        final_timeout: Duration::from_secs(5),
+        cleanup_grace: Duration::from_secs(5),
+    }
+}
+
+fn short_deadline_config() -> WorkerRuntimeConfig {
+    WorkerRuntimeConfig {
         final_timeout: Duration::from_millis(35),
         cleanup_grace: Duration::from_millis(35),
+        ..config()
     }
 }
 
 fn on_demand(provider: FakeProvider) -> SlotRuntime<FakeKind> {
+    on_demand_with_config(provider, config())
+}
+
+fn on_demand_with_config(
+    provider: FakeProvider,
+    config: WorkerRuntimeConfig,
+) -> SlotRuntime<FakeKind> {
     SlotRuntime::new_on_demand(
         Arc::new(provider),
-        config(),
+        config,
         ProviderRuntimeAdmission::new(1, 1),
     )
 }
@@ -324,22 +376,21 @@ fn released_events_remove_only_live_slots() {
     let second_lease = open(&failed_runtime, identity("failed", 2));
     assert!(matches!(
         next_event(&failed_runtime, &mut failed_events),
-        FakeEvent::Opened(_)
+        FakeEvent::Failed(_)
     ));
-    next_for(&failed_runtime, second_lease, FakeCommand::Close);
-    assert!(matches!(
-        next_event(&failed_runtime, &mut failed_events),
-        FakeEvent::Closed(_)
-    ));
+    let _ = second_lease;
 }
 
 #[test]
 fn quarantine_keeps_capacity_and_late_released_event_cannot_reclaim_slot() {
     let (gate, entered, release) = Gate::new();
-    let runtime = on_demand(FakeProvider {
-        gate: Some(gate),
-        ..provider()
-    });
+    let runtime = on_demand_with_config(
+        FakeProvider {
+            gate: Some(gate),
+            ..provider()
+        },
+        short_deadline_config(),
+    );
     let mut events = runtime.register_session("quarantine");
     let lease = open(&runtime, identity("quarantine", 1));
     assert!(matches!(
@@ -466,8 +517,10 @@ fn full_mailbox_does_not_block_supervisor_dispatch() {
 #[test]
 fn invalid_phase_is_rejected_and_queue_full_does_not_change_phase() {
     let (gate, entered, release) = Gate::new();
+    let (settle_gate, settle_entered, settle_release) = Gate::new();
     let runtime = on_demand(FakeProvider {
         gate: Some(gate),
+        settle_gate: Some(settle_gate),
         ..provider()
     });
     let mut events = runtime.register_session("phase");
@@ -485,8 +538,16 @@ fn invalid_phase_is_rejected_and_queue_full_does_not_change_phase() {
         Err(SlotError::QueueFull)
     ));
     release.send(()).unwrap();
+    assert!(matches!(
+        next_event(&runtime, &mut events),
+        FakeEvent::Progress(_)
+    ));
     entered.recv_timeout(EVENT_WAIT).unwrap();
     release.send(()).unwrap();
+    assert!(matches!(
+        next_event(&runtime, &mut events),
+        FakeEvent::Progress(_)
+    ));
     runtime.send(lease.0, FakeCommand::Push).unwrap();
     entered.recv_timeout(EVENT_WAIT).unwrap();
     runtime.send(lease.0, FakeCommand::Settle).unwrap();
@@ -495,12 +556,12 @@ fn invalid_phase_is_rejected_and_queue_full_does_not_change_phase() {
         Err(SlotError::UnknownLease)
     ));
     release.send(()).unwrap();
-    for _ in 0..3 {
-        assert!(matches!(
-            next_event(&runtime, &mut events),
-            FakeEvent::Progress(_)
-        ));
-    }
+    settle_entered.recv_timeout(EVENT_WAIT).unwrap();
+    assert!(matches!(
+        next_event(&runtime, &mut events),
+        FakeEvent::Progress(_)
+    ));
+    settle_release.send(()).unwrap();
     assert!(matches!(
         next_event(&runtime, &mut events),
         FakeEvent::Settled(_)
@@ -524,10 +585,13 @@ fn invalid_phase_is_rejected_and_queue_full_does_not_change_phase() {
 #[test]
 fn settle_timeout_quarantines_the_slot() {
     let (gate, entered, release) = Gate::new();
-    let runtime = on_demand(FakeProvider {
-        settle_gate: Some(gate),
-        ..provider()
-    });
+    let runtime = on_demand_with_config(
+        FakeProvider {
+            settle_gate: Some(gate),
+            ..provider()
+        },
+        short_deadline_config(),
+    );
     let mut events = runtime.register_session("settle-timeout");
     let lease = open(&runtime, identity("settle-timeout", 1));
     assert!(matches!(

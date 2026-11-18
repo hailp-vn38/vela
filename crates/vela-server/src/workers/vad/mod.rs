@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
 use crate::{
-    providers::{VadError, VadProbability, VadProvider},
+    providers::{VadProbability, VadProvider},
     workers::{
         ProviderAdmissionError, ProviderCapacityPermit, ProviderRuntimeAdmission, WorkerIdentity,
         WorkerRuntimeConfig,
-        slot::{DeadlinePurpose, SlotError, SlotLease, SlotOptions, SlotRuntime},
+        slot::{SlotError, SlotLease, SlotOptions, SlotRuntime},
     },
 };
 
@@ -16,6 +16,7 @@ use kind::VadKind;
 mod tests;
 
 pub use diagnostic::VadDiagnosticOperation;
+#[cfg(test)]
 pub(super) use kind::VadRechunker;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
