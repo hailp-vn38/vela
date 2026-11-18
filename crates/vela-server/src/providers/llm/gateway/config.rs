@@ -154,6 +154,53 @@ pub struct LlmGatewayConfig {
 }
 
 impl LlmGatewayConfig {
+    /// Removes endpoint values that represented a vendor default or a legacy vendor endpoint.
+    /// These values were historically corrected at request time based on the selected lease.
+    /// Keeping them as `None` makes the vendor's current default the single runtime source.
+    pub fn normalize_endpoint(&mut self) {
+        let Some(base_url) = self.base_url.as_ref() else {
+            return;
+        };
+        let endpoint = base_url.as_str().trim_end_matches('/');
+        let selected_vendor = match &self.gateway_binding {
+            GatewayBinding::Pool(vendor) => Some(*vendor),
+            GatewayBinding::Account(_) => None,
+        };
+        let is_other_vendor_default = GatewayVendor::ALL.iter().any(|vendor| {
+            Some(*vendor) != selected_vendor
+                && vendor.default_base_url().trim_end_matches('/') == endpoint
+        });
+        let is_openai_legacy_url = matches!(
+            endpoint,
+            "https://api.openai.com/v1" | "https://api.openai.com"
+        );
+        let is_gemini_legacy_url = matches!(
+            endpoint,
+            "https://generativelanguage.googleapis.com/v1beta/openai"
+                | "https://generativelanguage.googleapis.com/v1beta"
+        );
+        let is_legacy_for_binding = match selected_vendor {
+            Some(GatewayVendor::OpenaiCodex) => is_openai_legacy_url,
+            Some(GatewayVendor::Gemini) => is_openai_legacy_url || is_gemini_legacy_url,
+            Some(_) => false,
+            // Account vendors may be loaded after provider construction. Normalizing these
+            // historical endpoints here is equivalent to their old per-vendor fallback once the
+            // account's vendor becomes known.
+            None => is_openai_legacy_url || is_gemini_legacy_url,
+        };
+        if is_other_vendor_default || is_legacy_for_binding {
+            self.base_url = None;
+        }
+    }
+
+    /// Resolves an already-normalized endpoint for the selected Gateway vendor.
+    pub(crate) fn endpoint_for(&self, vendor: GatewayVendor) -> &str {
+        self.base_url
+            .as_ref()
+            .map(|url| url.as_str().trim_end_matches('/'))
+            .unwrap_or_else(|| vendor.default_base_url())
+    }
+
     pub fn default_timeout_profile(&self) -> TimeoutProfile {
         if matches!(
             &self.gateway_binding,
@@ -232,9 +279,14 @@ impl LlmGatewayConfig {
 pub(crate) fn validate_config(
     value: &Value,
 ) -> Result<String, crate::database::provider_config::ProviderConfigError> {
-    crate::database::provider_config::canonical::<LlmGatewayConfig, _>(value, |config| {
-        config.valid()
-    })
+    let mut config: LlmGatewayConfig = serde_json::from_value(value.clone())
+        .map_err(|_| crate::database::provider_config::ProviderConfigError::Invalid)?;
+    config.normalize_endpoint();
+    if !config.valid() {
+        return Err(crate::database::provider_config::ProviderConfigError::Invalid);
+    }
+    serde_json::to_string(&config)
+        .map_err(|_| crate::database::provider_config::ProviderConfigError::Invalid)
 }
 
 #[cfg(test)]
@@ -259,6 +311,101 @@ mod tests {
         assert_eq!(muse_limits.first_byte, Duration::from_secs(180));
         assert_eq!(muse_limits.idle, Duration::from_secs(180));
         assert_eq!(muse_limits.max_total, Duration::from_secs(1800));
+    }
+
+    #[test]
+    fn normalize_endpoint_covers_all_legacy_resolution_branches() {
+        let cases = [
+            // The old OpenAI endpoint was a legacy Codex URL.
+            (
+                GatewayVendor::OpenaiCodex,
+                "https://api.openai.com/v1",
+                true,
+            ),
+            (GatewayVendor::OpenaiCodex, "https://api.openai.com", true),
+            // Both Gemini legacy bases and both old OpenAI URLs were corrected for Gemini.
+            (
+                GatewayVendor::Gemini,
+                "https://generativelanguage.googleapis.com/v1beta/openai",
+                true,
+            ),
+            (
+                GatewayVendor::Gemini,
+                "https://generativelanguage.googleapis.com/v1beta",
+                true,
+            ),
+            (GatewayVendor::Gemini, "https://api.openai.com/v1", true),
+            (GatewayVendor::Gemini, "https://api.openai.com", true),
+            // A default belonging to a different vendor is discarded.
+            (
+                GatewayVendor::OpenaiCodex,
+                "https://api.anthropic.com/v1",
+                true,
+            ),
+            // A default belonging to the selected vendor remains a valid explicit override.
+            (
+                GatewayVendor::OpenaiCodex,
+                "https://chatgpt.com/backend-api/codex",
+                false,
+            ),
+            // Every other vendor default is covered by the same rule.
+            (
+                GatewayVendor::Anthropic,
+                "https://chatgpt.com/backend-api/codex",
+                true,
+            ),
+            (
+                GatewayVendor::Anthropic,
+                "https://daily-cloudcode-pa.googleapis.com/v1internal",
+                true,
+            ),
+            (
+                GatewayVendor::Anthropic,
+                "https://api.githubcopilot.com",
+                true,
+            ),
+            (GatewayVendor::Anthropic, "https://muse.ai", true),
+            // A genuine override is retained exactly for the wire layer.
+            (
+                GatewayVendor::OpenaiCodex,
+                "https://gateway.example.test/custom/v2/",
+                false,
+            ),
+        ];
+
+        for (vendor, raw, expected_none) in cases {
+            let mut config = config_with_base_url(vendor, raw);
+            config.normalize_endpoint();
+            assert_eq!(
+                config.base_url.is_none(),
+                expected_none,
+                "normalization for {raw}"
+            );
+            if !expected_none {
+                assert_eq!(config.base_url.unwrap().as_str(), raw);
+            }
+        }
+    }
+
+    fn config_with_base_url(vendor: GatewayVendor, raw: &str) -> LlmGatewayConfig {
+        LlmGatewayConfig {
+            gateway_binding: GatewayBinding::Pool(vendor),
+            model: "test-model".to_owned(),
+            base_url: Some(Url::parse(raw).expect("test endpoint")),
+            timeout_ms: 60_000,
+            timeout_profile: None,
+            first_byte_ms: None,
+            idle_ms: None,
+            max_total_ms: None,
+            max_tokens: None,
+            context_limit_tokens: None,
+            reasoning_effort: None,
+            temperature_percent: None,
+            tags: None,
+            account_concurrency: None,
+            cdp_port: None,
+            headless: None,
+        }
     }
 
     #[test]

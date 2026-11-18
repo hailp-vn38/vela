@@ -60,7 +60,7 @@ impl LlmGatewayProvider {
 
         self.leases
             .run(&self.config.gateway_binding, |lease| {
-                let endpoint = Self::resolve_endpoint_for(&self.config, &lease).to_owned();
+                let endpoint = self.config.endpoint_for(lease.vendor).to_owned();
                 let detail_sink = new_call_detail_sink();
                 async move {
                     let Some(adapter) = adapter_for(lease.vendor) else {
