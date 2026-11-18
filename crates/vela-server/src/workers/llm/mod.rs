@@ -191,8 +191,9 @@ impl LlmRuntime {
         view
     }
     pub fn shutdown_acknowledged(&self) -> bool {
-        let cancellations = self.cancellations.lock().expect("LLM cancellations lock");
         self.closed.store(true, Ordering::Release);
+        self.admission.close();
+        let cancellations = self.cancellations.lock().expect("LLM cancellations lock");
         cancellations.is_empty() && self.admission.view_usage() == 0
     }
 

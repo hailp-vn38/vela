@@ -169,6 +169,10 @@ fn s5_waiting_voice_blocks_diagnostic_and_background_until_granted() {
     drop(held);
 
     assert!(matches!(
+        gate.try_admit(ProviderWorkloadClass::Voice),
+        Err(ProviderAdmissionError::Capacity)
+    ));
+    assert!(matches!(
         gate.try_admit(ProviderWorkloadClass::Diagnostic),
         Err(ProviderAdmissionError::Capacity)
     ));
@@ -272,6 +276,27 @@ fn s10_closing_admission_refuses_waiters_on_their_next_poll() {
         gate.admit_voice(now + Duration::from_millis(1), now + Duration::from_secs(1)),
         VoiceAdmission::Refused
     ));
+}
+
+#[test]
+fn closing_a_composed_admission_refuses_its_wait_without_closing_borrowed_quota() {
+    let now = Instant::now();
+    let logical = ProviderRuntimeAdmission::new(1, 1);
+    let shared = ProviderRuntimeAdmission::new(2, 1);
+    let view = logical.composed(&shared);
+    let held = view.try_admit(ProviderWorkloadClass::Voice).unwrap();
+    let mut waiting = match view.admit_voice(now, now + Duration::from_secs(1)) {
+        VoiceAdmission::Waiting(waiting) => waiting,
+        _ => panic!("occupied composed quota should create a wait"),
+    };
+
+    logical.close();
+    assert!(matches!(
+        waiting.poll(now + Duration::from_millis(1)),
+        WaitPoll::Refused
+    ));
+    drop(held);
+    assert!(shared.try_admit(ProviderWorkloadClass::Voice).is_ok());
 }
 
 #[test]

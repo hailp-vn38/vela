@@ -380,6 +380,7 @@ impl TtsWorkerRuntime {
         let mut workers = {
             let mut state = self.state.lock().expect("TTS worker state poisoned");
             state.closed = true;
+            self.admission.close();
             if state.unloaded {
                 return true;
             }

@@ -60,6 +60,35 @@ async fn diagnostic_collects_text_from_a_tool_free_independent_request() {
     );
 }
 
+#[test]
+fn llm_shutdown_closes_waiting_voice_admission() {
+    let runtime = LlmRuntime::new(
+        Arc::new(OpenStreamFailure),
+        1,
+        Duration::from_secs(1),
+    );
+    let held = runtime
+        .admission
+        .try_admit(crate::workers::ProviderWorkloadClass::Voice)
+        .unwrap();
+    let now = std::time::Instant::now();
+    let mut waiting = match runtime
+        .admission
+        .admit_voice(now, now + Duration::from_secs(1))
+    {
+        crate::workers::VoiceAdmission::Waiting(waiting) => waiting,
+        _ => panic!("occupied LLM quota should create a wait"),
+    };
+
+    assert!(!runtime.shutdown_acknowledged());
+    assert!(matches!(
+        waiting.poll(now + Duration::from_millis(1)),
+        crate::workers::WaitPoll::Refused
+    ));
+    drop(held);
+    assert!(runtime.shutdown_acknowledged());
+}
+
 #[tokio::test]
 async fn diagnostic_rejects_tool_calls_and_oversized_text() {
     let tool_runtime = LlmRuntime::new(

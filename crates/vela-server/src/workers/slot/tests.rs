@@ -5,7 +5,7 @@ use std::{
 };
 
 use crate::workers::{
-    ProviderRuntimeAdmission, WorkerIdentity, WorkerRuntimeConfig,
+    ProviderRuntimeAdmission, VoiceAdmission, WaitPoll, WorkerIdentity, WorkerRuntimeConfig,
     retained::{ResettableSession, Retained},
 };
 
@@ -658,7 +658,19 @@ fn shutdown_closes_admission_before_releasing_retained_pool() {
         next_event(&runtime, &mut events),
         FakeEvent::Opened(_)
     ));
+    let now = Instant::now();
+    let mut waiting = match runtime
+        .admission
+        .admit_voice(now, now + Duration::from_secs(1))
+    {
+        VoiceAdmission::Waiting(waiting) => waiting,
+        _ => panic!("occupied slot should create a wait"),
+    };
     assert!(!runtime.shutdown_acknowledged());
+    assert!(matches!(
+        waiting.poll(now + Duration::from_millis(1)),
+        WaitPoll::Refused
+    ));
     assert!(runtime.admit_voice().is_err());
 
     runtime.send(lease.0, FakeCommand::Close).unwrap();

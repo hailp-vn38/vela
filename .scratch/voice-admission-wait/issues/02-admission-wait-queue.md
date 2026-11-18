@@ -32,3 +32,11 @@ Mục 4.2 và 4.3 của tài liệu thiết kế; quyết định 2, 3, 5 của 
 - [ ] Chỉ đổi file trong `src/workers/admission/`, cùng chỗ nối việc đóng admission vào shutdown.
 
 ## Comments
+
+- Implemented a FIFO ticket set per quota `State`; Voice operations poll without blocking, and expiry/drop/admission/shutdown remove the ticket from every quota. Composed admission locks all states in pointer order; closing an admission closes only its owned quota so shared borrowed quotas remain usable.
+- Shutdown closure is wired into `SlotRuntime`, `LlmRuntime`, and `TtsWorkerRuntime`. `try_admit(Voice)` remains fail-fast and refuses to bypass an older wait.
+- `scripts/agent-test.sh targeted workers::admission vela-server`: PASS (179s; 16 passed, 0 failed).
+- `scripts/agent-test.sh targeted workers vela-server`: PASS (172s; wrapper selected two targets, each reported 0 tests and 15/11 filtered).
+- `scripts/agent-test.sh targeted llm_shutdown_closes vela-server`: PASS (1 passed, 996 filtered); `tts_shutdown_closes`: PASS (1 passed, 996 filtered); `shutdown_closes_admission_before`: PASS (1 passed, 996 filtered).
+- `git diff --check`: PASS.
+- NOT_RUN: `package vela-server`, `check vela-server`, rustfmt check through `scripts/agent-test.sh run -- ...`, and clippy through `scripts/agent-test.sh run -- ...`. Keep this ticket `ready-for-agent` until the integration gates pass.

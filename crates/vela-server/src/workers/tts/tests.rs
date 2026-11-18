@@ -2,6 +2,39 @@ use super::*;
 use crate::providers::{TtsError, TtsProvider};
 use std::time::Duration;
 
+#[test]
+fn tts_shutdown_closes_waiting_voice_admission() {
+    let runtime = TtsWorkerRuntime::retained(
+        Arc::new(FailingTts(|| TtsError::RemoteTask, false)),
+        WorkerRuntimeConfig {
+            max_workers: 1,
+            voice_reserved_capacity: 1,
+            ..WorkerRuntimeConfig::default()
+        },
+    )
+    .expect("valid TTS runtime");
+    let held = runtime
+        .admission
+        .try_admit(crate::workers::ProviderWorkloadClass::Voice)
+        .unwrap();
+    let now = std::time::Instant::now();
+    let mut waiting = match runtime
+        .admission
+        .admit_voice(now, now + Duration::from_secs(1))
+    {
+        crate::workers::VoiceAdmission::Waiting(waiting) => waiting,
+        _ => panic!("occupied TTS quota should create a wait"),
+    };
+
+    assert!(!runtime.shutdown_acknowledged());
+    assert!(matches!(
+        waiting.poll(now + Duration::from_millis(1)),
+        crate::workers::WaitPoll::Refused
+    ));
+    drop(held);
+    assert!(runtime.shutdown_acknowledged());
+}
+
 struct FailingTts(fn() -> TtsError, bool);
 impl TtsProvider for FailingTts {
     fn adapter(&self) -> &'static str {

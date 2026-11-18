@@ -11,7 +11,8 @@ mod tts;
 mod vad;
 
 pub use admission::{
-    ProviderAdmissionError, ProviderCapacityPermit, ProviderRuntimeAdmission, ProviderWorkloadClass,
+    AdmissionWait, ProviderAdmissionError, ProviderCapacityPermit, ProviderRuntimeAdmission,
+    ProviderWorkloadClass, VoiceAdmission, WaitPoll,
 };
 pub use asr::AsrDiagnosticOperation;
 pub use asr::{

@@ -553,6 +553,7 @@ impl<K: WorkerKind> SlotRuntime<K> {
 
     pub(in crate::workers) fn shutdown_acknowledged(&self) -> bool {
         let _unload = self.unload.lock().expect("worker runtime unload poisoned");
+        self.admission.close();
         let acknowledged = {
             let mut state = self.state.lock().expect("worker runtime state poisoned");
             state.threads.close() && state.slots.is_empty() && self.admission.active_work() == 0
