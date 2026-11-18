@@ -20,7 +20,7 @@ pub use diagnostic::VadDiagnosticOperation;
 pub(super) use kind::VadRechunker;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct VadWorkerLease(u64);
+pub struct VadWorkerLease(SlotLease);
 
 /// Identity of one semantic VAD capture cycle, independent of its pinned worker lease.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -104,33 +104,30 @@ pub struct VadWorkerRuntime {
 
 impl super::ResidentRuntime for VadWorkerRuntime {
     fn readiness(&self) -> super::NativeReadiness {
-        VadWorkerRuntime::readiness(self)
+        self.core.readiness()
     }
 
     fn health_flags(&self) -> Vec<Arc<std::sync::atomic::AtomicBool>> {
-        VadWorkerRuntime::health_flags(self)
+        self.core.health_flags()
     }
 
+    /// Physical work remains occupied until terminal acknowledgement, including quarantine.
     fn work_pending(&self) -> bool {
-        self.pilot_work_pending()
+        self.core.work_pending()
     }
 
+    /// Closes admission. A terminal event alone cannot acknowledge native destruction.
     fn shutdown_acknowledged(&self) -> bool {
-        VadWorkerRuntime::shutdown_acknowledged(self)
+        self.core.shutdown_acknowledged()
     }
 }
 
 impl VadWorkerRuntime {
-    /// Physical work remains occupied until terminal acknowledgement, including quarantine.
-    pub(crate) fn pilot_work_pending(&self) -> bool {
-        self.core.work_pending()
-    }
-
     pub(crate) async fn wait_pilot_work_idle(&self) {
         self.core.wait_idle().await;
     }
 
-    /// Creates an on-demand runtime. Every lease opens its own session and terminal events are
+    /// Creates an on-demand runtime. Every lease opens its own session, and `Closed`/`Failed` are
     /// emitted from the worker before that session is dropped.
     pub fn on_demand(
         provider: Arc<dyn VadProvider>,
@@ -139,7 +136,7 @@ impl VadWorkerRuntime {
         config.validate().map_err(VadWorkerError::InvalidConfig)?;
         let admission =
             ProviderRuntimeAdmission::new(config.max_workers, config.voice_reserved_capacity);
-        Self::on_demand_with_admission(provider, config, admission)
+        Self::build_on_demand(provider, config, admission)
     }
 
     /// On-demand construction variant using an admission view owned by the provider catalog.
@@ -149,6 +146,14 @@ impl VadWorkerRuntime {
         admission: ProviderRuntimeAdmission,
     ) -> Result<Self, VadWorkerError> {
         config.validate().map_err(VadWorkerError::InvalidConfig)?;
+        Self::build_on_demand(provider, config, admission)
+    }
+
+    fn build_on_demand(
+        provider: Arc<dyn VadProvider>,
+        config: WorkerRuntimeConfig,
+        admission: ProviderRuntimeAdmission,
+    ) -> Result<Self, VadWorkerError> {
         Ok(Self {
             core: Arc::new(SlotRuntime::new_on_demand(provider, config, admission)),
             sourcing: SessionSourcing::OnDemand,
@@ -164,7 +169,7 @@ impl VadWorkerRuntime {
         config.validate().map_err(VadWorkerError::InvalidConfig)?;
         let admission =
             ProviderRuntimeAdmission::new(config.max_workers, config.voice_reserved_capacity);
-        Self::retained_with_admission(provider, config, admission)
+        Self::build_retained(provider, config, admission)
     }
 
     /// Retained construction variant using catalog-owned admission accounting.
@@ -174,29 +179,20 @@ impl VadWorkerRuntime {
         admission: ProviderRuntimeAdmission,
     ) -> Result<Self, VadWorkerError> {
         config.validate().map_err(VadWorkerError::InvalidConfig)?;
+        Self::build_retained(provider, config, admission)
+    }
+
+    fn build_retained(
+        provider: Arc<dyn VadProvider>,
+        config: WorkerRuntimeConfig,
+        admission: ProviderRuntimeAdmission,
+    ) -> Result<Self, VadWorkerError> {
         let core = SlotRuntime::new_retained(provider, config, admission)
             .map_err(|_| VadWorkerError::Initialization)?;
         Ok(Self {
             core: Arc::new(core),
             sourcing: SessionSourcing::Retained,
         })
-    }
-
-    pub fn session_sourcing(&self) -> SessionSourcing {
-        self.sourcing
-    }
-
-    /// Closes admission. A terminal event alone cannot acknowledge native destruction.
-    pub fn shutdown_acknowledged(&self) -> bool {
-        self.core.shutdown_acknowledged()
-    }
-
-    pub(crate) fn readiness(&self) -> super::NativeReadiness {
-        self.core.readiness()
-    }
-
-    pub(crate) fn health_flags(&self) -> Vec<Arc<std::sync::atomic::AtomicBool>> {
-        self.core.health_flags()
     }
 
     pub(crate) fn logical_view(&self, quota: ProviderRuntimeAdmission) -> Self {
@@ -206,9 +202,18 @@ impl VadWorkerRuntime {
         }
     }
 
-    pub(in crate::workers) fn supervised_core(&self) -> Arc<dyn super::Supervised> {
-        let core: Arc<dyn super::Supervised> = self.core.clone();
-        core
+    /// Closes admission. A terminal event alone cannot acknowledge native destruction.
+    pub fn shutdown_acknowledged(&self) -> bool {
+        self.core.shutdown_acknowledged()
+    }
+
+    pub fn session_sourcing(&self) -> SessionSourcing {
+        self.sourcing
+    }
+
+    /// Handle through which `WorkerSupervisor` routes this runtime's events and deadlines.
+    pub fn supervised(&self) -> super::SupervisedRuntime {
+        super::SupervisedRuntime::new(self.core.clone())
     }
 
     pub fn runtime_config(&self) -> WorkerRuntimeConfig {
@@ -261,8 +266,8 @@ impl VadWorkerRuntime {
     ) -> Result<VadWorkerLease, VadWorkerError> {
         self.core
             .open_with(identity, options)
-            .map(|lease| VadWorkerLease(lease.0))
-            .map_err(map_slot_error)
+            .map(VadWorkerLease)
+            .map_err(VadWorkerError::from)
     }
 
     /// Acquires only capacity not reserved for Voice work.
@@ -277,26 +282,13 @@ impl VadWorkerRuntime {
     }
 
     pub(super) fn quarantine_diagnostic(&self, lease: VadWorkerLease) {
-        self.core.quarantine(SlotLease(lease.0));
+        self.core.quarantine(lease.0);
     }
 
     pub fn send(&self, lease: VadWorkerLease, command: VadCommand) -> Result<(), VadWorkerError> {
         self.core
-            .send(SlotLease(lease.0), command)
-            .map_err(map_slot_error)
-    }
-
-    #[allow(dead_code)]
-    pub(in crate::workers) fn try_recv(&self) -> Option<VadWorkerEvent> {
-        self.core.try_recv()
-    }
-
-    #[allow(dead_code)]
-    pub(in crate::workers) fn recv_timeout(
-        &self,
-        timeout: std::time::Duration,
-    ) -> Option<VadWorkerEvent> {
-        self.core.recv_timeout(timeout)
+            .send(lease.0, command)
+            .map_err(VadWorkerError::from)
     }
 
     /// Deterministic test driver that routes events through the session mailbox.
@@ -306,11 +298,13 @@ impl VadWorkerRuntime {
     }
 }
 
-fn map_slot_error(error: SlotError) -> VadWorkerError {
-    match error {
-        SlotError::Initialization => VadWorkerError::Initialization,
-        SlotError::Capacity => VadWorkerError::Capacity,
-        SlotError::UnknownLease => VadWorkerError::UnknownLease,
-        SlotError::QueueFull => VadWorkerError::QueueFull,
+impl From<SlotError> for VadWorkerError {
+    fn from(error: SlotError) -> Self {
+        match error {
+            SlotError::Initialization => Self::Initialization,
+            SlotError::Capacity => Self::Capacity,
+            SlotError::UnknownLease => Self::UnknownLease,
+            SlotError::QueueFull => Self::QueueFull,
+        }
     }
 }

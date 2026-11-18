@@ -107,7 +107,7 @@ impl RuntimeMaterializer for Builder {
             vad_pre_roll_samples: 0,
         };
         if snapshot.kind == "vad" {
-            self.3.observe_vad(Arc::clone(&runtimes.vad));
+            self.3.observe(runtimes.vad.supervised());
         }
         let kind = match snapshot.kind.as_str() {
             "vad" => DiagnosticRuntimeKind::Vad,

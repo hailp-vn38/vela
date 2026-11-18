@@ -52,7 +52,7 @@ fn single_remote_provider_materialization_creates_an_exact_usable_catalog_withou
 #[tokio::test]
 async fn production_manager_materializer_owns_remote_runtime_and_acknowledged_unload() {
     let config = Arc::new(config());
-    let supervisor = Arc::new(WorkerSupervisor::start_many(vec![], vec![]));
+    let supervisor = Arc::new(WorkerSupervisor::start([]));
     let builder = FactoryMaterializer::new(
         config,
         Arc::new(Secrets(AtomicUsize::new(0))),

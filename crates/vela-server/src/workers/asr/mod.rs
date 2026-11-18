@@ -20,7 +20,7 @@ pub use diagnostic::AsrDiagnosticOperation;
 use kind::AsrKind;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct AsrStreamLease(u64);
+pub struct AsrStreamLease(SlotLease);
 
 #[derive(Debug)]
 pub enum AsrCommand {
@@ -75,34 +75,32 @@ pub struct AsrWorkerRuntime {
 
 impl super::ResidentRuntime for AsrWorkerRuntime {
     fn readiness(&self) -> super::NativeReadiness {
-        AsrWorkerRuntime::readiness(self)
+        self.core.readiness()
     }
 
     fn health_flags(&self) -> Vec<Arc<std::sync::atomic::AtomicBool>> {
-        AsrWorkerRuntime::health_flags(self)
+        self.core.health_flags()
     }
 
+    /// Physical work remains occupied until terminal acknowledgement, including quarantine.
     fn work_pending(&self) -> bool {
-        self.pilot_work_pending()
+        self.core.work_pending()
     }
 
+    /// Closes admission. A terminal event alone cannot acknowledge native destruction.
     fn shutdown_acknowledged(&self) -> bool {
-        AsrWorkerRuntime::shutdown_acknowledged(self)
+        self.core.shutdown_acknowledged()
     }
 }
 
 impl AsrWorkerRuntime {
-    /// Physical work remains occupied until terminal acknowledgement, including quarantine.
-    pub(crate) fn pilot_work_pending(&self) -> bool {
-        self.core.work_pending()
-    }
-
     pub(crate) async fn wait_pilot_work_idle(&self) {
         self.core.wait_idle().await;
     }
 
-    /// Creates an on-demand runtime. Each lease opens a session, and terminal events are emitted
-    /// from that worker before its session is dropped.
+    /// Creates an on-demand runtime. Each lease opens its own session. `Final` and `Failed` are
+    /// emitted from the worker while the session is still alive; `Cancelled` is emitted only after
+    /// the session is dropped and the worker permit and busy guard are released.
     pub fn on_demand(
         provider: Arc<dyn AsrProvider>,
         config: WorkerRuntimeConfig,
@@ -110,7 +108,7 @@ impl AsrWorkerRuntime {
         config.validate().map_err(AsrWorkerError::InvalidConfig)?;
         let admission =
             ProviderRuntimeAdmission::new(config.max_workers, config.voice_reserved_capacity);
-        Self::on_demand_with_admission(provider, config, admission)
+        Self::build_on_demand(provider, config, admission)
     }
 
     /// On-demand construction variant using an admission view owned by the provider catalog.
@@ -120,6 +118,14 @@ impl AsrWorkerRuntime {
         admission: ProviderRuntimeAdmission,
     ) -> Result<Self, AsrWorkerError> {
         config.validate().map_err(AsrWorkerError::InvalidConfig)?;
+        Self::build_on_demand(provider, config, admission)
+    }
+
+    fn build_on_demand(
+        provider: Arc<dyn AsrProvider>,
+        config: WorkerRuntimeConfig,
+        admission: ProviderRuntimeAdmission,
+    ) -> Result<Self, AsrWorkerError> {
         Ok(Self {
             core: Arc::new(SlotRuntime::new_on_demand(provider, config, admission)),
             sourcing: SessionSourcing::OnDemand,
@@ -135,7 +141,7 @@ impl AsrWorkerRuntime {
         config.validate().map_err(AsrWorkerError::InvalidConfig)?;
         let admission =
             ProviderRuntimeAdmission::new(config.max_workers, config.voice_reserved_capacity);
-        Self::retained_with_admission(provider, config, admission)
+        Self::build_retained(provider, config, admission)
     }
 
     /// Retained construction variant using catalog-owned admission accounting.
@@ -145,29 +151,20 @@ impl AsrWorkerRuntime {
         admission: ProviderRuntimeAdmission,
     ) -> Result<Self, AsrWorkerError> {
         config.validate().map_err(AsrWorkerError::InvalidConfig)?;
+        Self::build_retained(provider, config, admission)
+    }
+
+    fn build_retained(
+        provider: Arc<dyn AsrProvider>,
+        config: WorkerRuntimeConfig,
+        admission: ProviderRuntimeAdmission,
+    ) -> Result<Self, AsrWorkerError> {
         let core = SlotRuntime::new_retained(provider, config, admission)
             .map_err(|_| AsrWorkerError::Initialization)?;
         Ok(Self {
             core: Arc::new(core),
             sourcing: SessionSourcing::Retained,
         })
-    }
-
-    pub fn session_sourcing(&self) -> SessionSourcing {
-        self.sourcing
-    }
-
-    /// Closes admission. A terminal event alone cannot acknowledge native destruction.
-    pub fn shutdown_acknowledged(&self) -> bool {
-        self.core.shutdown_acknowledged()
-    }
-
-    pub(crate) fn readiness(&self) -> super::NativeReadiness {
-        self.core.readiness()
-    }
-
-    pub(crate) fn health_flags(&self) -> Vec<Arc<std::sync::atomic::AtomicBool>> {
-        self.core.health_flags()
     }
 
     pub(crate) fn logical_view(&self, quota: ProviderRuntimeAdmission) -> Self {
@@ -177,9 +174,18 @@ impl AsrWorkerRuntime {
         }
     }
 
-    pub(in crate::workers) fn supervised_core(&self) -> Arc<dyn super::Supervised> {
-        let core: Arc<dyn super::Supervised> = self.core.clone();
-        core
+    /// Closes admission. A terminal event alone cannot acknowledge native destruction.
+    pub fn shutdown_acknowledged(&self) -> bool {
+        self.core.shutdown_acknowledged()
+    }
+
+    pub fn session_sourcing(&self) -> SessionSourcing {
+        self.sourcing
+    }
+
+    /// Handle through which `WorkerSupervisor` routes this runtime's events and deadlines.
+    pub fn supervised(&self) -> super::SupervisedRuntime {
+        super::SupervisedRuntime::new(self.core.clone())
     }
 
     pub fn runtime_config(&self) -> WorkerRuntimeConfig {
@@ -225,8 +231,8 @@ impl AsrWorkerRuntime {
     ) -> Result<AsrStreamLease, AsrWorkerError> {
         self.core
             .open_with(identity, options)
-            .map(|lease| AsrStreamLease(lease.0))
-            .map_err(map_slot_error)
+            .map(AsrStreamLease)
+            .map_err(AsrWorkerError::from)
     }
 
     pub fn has_background_capacity(&self) -> bool {
@@ -234,8 +240,9 @@ impl AsrWorkerRuntime {
     }
 
     pub fn open_background(&self) -> Result<AsrBackgroundOperation, AsrWorkerError> {
+        let (core, ingress) = self.core.isolated_ingress();
         let runtime = Self {
-            core: Arc::new(self.core.isolated_ingress()),
+            core: Arc::new(core),
             sourcing: self.sourcing,
         };
         let permit = runtime
@@ -253,7 +260,9 @@ impl AsrWorkerRuntime {
                 permit: Some(permit),
             },
         )?;
-        Ok(AsrBackgroundOperation::new(runtime, lease, completed))
+        Ok(AsrBackgroundOperation::new(
+            runtime, ingress, lease, completed,
+        ))
     }
 
     /// Acquires capacity for a bounded diagnostic operation.
@@ -264,21 +273,17 @@ impl AsrWorkerRuntime {
     /// Builds a standalone diagnostic operation without loading or reconfiguring the provider.
     /// Admission remains owned by `ProviderDiagnosticService`.
     pub fn diagnostic(&self, pcm: PcmF32Mono) -> AsrDiagnosticOperation {
-        let provider: Arc<dyn AsrProvider> = match self.core.pool() {
-            Some(pool) => Arc::new(Arc::clone(pool)),
-            None => Arc::clone(self.core.provider()),
+        let source = match self.core.pool() {
+            Some(pool) => kind::AsrSessionSource::Retained(Arc::clone(pool)),
+            None => kind::AsrSessionSource::Provider(Arc::clone(self.core.provider())),
         };
-        AsrDiagnosticOperation::new(provider, pcm)
+        AsrDiagnosticOperation::new(source, pcm)
     }
 
     pub fn send(&self, lease: AsrStreamLease, command: AsrCommand) -> Result<(), AsrWorkerError> {
         self.core
-            .send(SlotLease(lease.0), command)
-            .map_err(map_slot_error)
-    }
-
-    pub(in crate::workers) fn try_recv(&self) -> Option<AsrWorkerEvent> {
-        self.core.try_recv()
+            .send(lease.0, command)
+            .map_err(AsrWorkerError::from)
     }
 
     /// Deterministic test driver that routes events through the session mailbox.
@@ -289,11 +294,13 @@ impl AsrWorkerRuntime {
     }
 }
 
-fn map_slot_error(error: SlotError) -> AsrWorkerError {
-    match error {
-        SlotError::Initialization => AsrWorkerError::Initialization,
-        SlotError::Capacity => AsrWorkerError::Capacity,
-        SlotError::UnknownLease => AsrWorkerError::UnknownLease,
-        SlotError::QueueFull => AsrWorkerError::QueueFull,
+impl From<SlotError> for AsrWorkerError {
+    fn from(error: SlotError) -> Self {
+        match error {
+            SlotError::Initialization => Self::Initialization,
+            SlotError::Capacity => Self::Capacity,
+            SlotError::UnknownLease => Self::UnknownLease,
+            SlotError::QueueFull => Self::QueueFull,
+        }
     }
 }

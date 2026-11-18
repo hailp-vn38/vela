@@ -70,8 +70,8 @@ impl vela_server::services::provider_runtime::RuntimeMaterializer for ManagedFix
             .runtimes
             .resolve(&state.config.provider_defaults.effective_bindings())
             .unwrap();
-        self.supervisor.observe_asr(runtimes.asr.clone());
-        self.supervisor.observe_vad(runtimes.vad.clone());
+        self.supervisor.observe(runtimes.asr.supervised());
+        self.supervisor.observe(runtimes.vad.supervised());
         let kind = match row.kind.as_str() {
             "vad" => vela_server::providers::DiagnosticRuntimeKind::Vad,
             "asr" => vela_server::providers::DiagnosticRuntimeKind::Asr,

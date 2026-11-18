@@ -19,7 +19,7 @@ async fn application_shutdown_uses_its_existing_deadline_for_managed_resources()
         Arc::new(app_config),
         Arc::new(EnvSecretResolver),
         HashMap::from([("openai".into(), 4096)]),
-        Arc::new(WorkerSupervisor::start_many(vec![], vec![])),
+        Arc::new(WorkerSupervisor::start([])),
     )
     .unwrap();
     let manager = ProviderRuntimeManager::new(

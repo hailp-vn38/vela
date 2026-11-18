@@ -8,7 +8,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
         mpsc,
     },
-    time::{Duration, Instant},
+    time::Instant,
 };
 
 use tokio::sync::mpsc as session_mpsc;
@@ -107,7 +107,7 @@ impl Default for SlotOptions {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(in crate::workers) struct SlotLease(pub(in crate::workers) u64);
+pub(in crate::workers) struct SlotLease(u64);
 
 #[derive(Debug, thiserror::Error)]
 pub(in crate::workers) enum SlotError {
@@ -181,7 +181,6 @@ impl<K: WorkerKind> SlotRuntime<K> {
         config: WorkerRuntimeConfig,
         admission: ProviderRuntimeAdmission,
     ) -> Result<Self, SlotError> {
-        config.validate().map_err(|_| SlotError::Initialization)?;
         let pool = RetainedPool::initialize(
             config.max_workers,
             || K::open(&provider),
@@ -223,10 +222,10 @@ impl<K: WorkerKind> SlotRuntime<K> {
         }
     }
 
-    /// Creates a view with an independent worker-event ingress while sharing lifecycle state.
-    /// Background operations poll this ingress directly and must remain invisible to the main
-    /// supervisor's event consumer.
-    pub(in crate::workers) fn isolated_ingress(&self) -> Self {
+    /// Splits off a view whose worker events bypass the supervisor and reach only the returned
+    /// [`IsolatedIngress`]. Background operations use it so the main supervisor never sees them;
+    /// the view must never be handed to `WorkerSupervisor`.
+    pub(in crate::workers) fn isolated_ingress(&self) -> (Self, IsolatedIngress<K>) {
         let mut isolated = self.clone();
         let (events_tx, events_rx) = mpsc::channel();
         let waker = RuntimeWaker::default();
@@ -234,9 +233,14 @@ impl<K: WorkerKind> SlotRuntime<K> {
             tx: events_tx,
             waker: waker.clone(),
         };
-        isolated.events_rx = Arc::new(Mutex::new(events_rx));
+        // The view's own ingress is never read; events go to the isolated receiver instead.
+        isolated.events_rx = Arc::new(Mutex::new(mpsc::channel().1));
         isolated.waker = waker;
-        isolated
+        let ingress = IsolatedIngress {
+            runtime: isolated.clone(),
+            events_rx: Arc::new(Mutex::new(events_rx)),
+        };
+        (isolated, ingress)
     }
 
     pub(in crate::workers) fn provider(&self) -> &Arc<K::Provider> {
@@ -368,31 +372,31 @@ impl<K: WorkerKind> SlotRuntime<K> {
     pub(in crate::workers) fn admit_diagnostic(
         &self,
     ) -> Result<ProviderCapacityPermit, ProviderAdmissionError> {
-        let state = self.state.lock().expect("worker runtime state poisoned");
-        if state.threads.is_closed() {
-            return Err(ProviderAdmissionError::Capacity);
-        }
-        self.admission.try_admit(ProviderWorkloadClass::Diagnostic)
+        self.admit(ProviderWorkloadClass::Diagnostic)
     }
 
     pub(in crate::workers) fn admit_voice(
         &self,
     ) -> Result<ProviderCapacityPermit, ProviderAdmissionError> {
-        let state = self.state.lock().expect("worker runtime state poisoned");
-        if state.threads.is_closed() {
-            return Err(ProviderAdmissionError::Capacity);
-        }
-        self.admission.try_admit(ProviderWorkloadClass::Voice)
+        self.admit(ProviderWorkloadClass::Voice)
     }
 
     pub(in crate::workers) fn admit_background(
         &self,
     ) -> Result<ProviderCapacityPermit, ProviderAdmissionError> {
+        self.admit(ProviderWorkloadClass::Background)
+    }
+
+    /// Admission closes together with the native threads, so no permit outlives shutdown.
+    fn admit(
+        &self,
+        class: ProviderWorkloadClass,
+    ) -> Result<ProviderCapacityPermit, ProviderAdmissionError> {
         let state = self.state.lock().expect("worker runtime state poisoned");
         if state.threads.is_closed() {
             return Err(ProviderAdmissionError::Capacity);
         }
-        self.admission.try_admit(ProviderWorkloadClass::Background)
+        self.admission.try_admit(class)
     }
 
     pub(in crate::workers) fn send(
@@ -412,7 +416,11 @@ impl<K: WorkerKind> SlotRuntime<K> {
                 mpsc::TrySendError::Full(_) => SlotError::QueueFull,
                 mpsc::TrySendError::Disconnected(_) => SlotError::UnknownLease,
             })?;
-        if let Transition::Arm(purpose) = transition {
+        // I2: a quarantined slot keeps its permit until the process exits. The command still
+        // reaches the native thread so it can clean up, but no deadline may replace quarantine.
+        if let Transition::Arm(purpose) = transition
+            && slot.phase != SlotPhase::Quarantined
+        {
             let timeout = match purpose {
                 DeadlinePurpose::Settle => self.config.final_timeout,
                 DeadlinePurpose::Cleanup => self.config.cleanup_grace,
@@ -458,30 +466,6 @@ impl<K: WorkerKind> SlotRuntime<K> {
             .min()
     }
 
-    #[allow(dead_code)]
-    pub(in crate::workers) fn try_recv(&self) -> Option<K::Event> {
-        let event = self
-            .events_rx
-            .lock()
-            .expect("worker runtime events poisoned")
-            .try_recv()
-            .ok()?;
-        self.observe(&event);
-        Some(event)
-    }
-
-    #[allow(dead_code)]
-    pub(in crate::workers) fn recv_timeout(&self, timeout: Duration) -> Option<K::Event> {
-        let event = self
-            .events_rx
-            .lock()
-            .expect("worker runtime events poisoned")
-            .recv_timeout(timeout)
-            .ok()?;
-        self.observe(&event);
-        Some(event)
-    }
-
     /// Deterministic test driver that routes every event through the session mailbox.
     /// It is safe alongside `WorkerSupervisor` and is the supported driver outside production.
     pub(in crate::workers) fn supervise_pending(&self) {
@@ -502,18 +486,14 @@ impl<K: WorkerKind> SlotRuntime<K> {
         let mut state = self.state.lock().expect("worker runtime state poisoned");
         let now = Instant::now();
         for slot in state.slots.values_mut() {
-            let Some(identity) = (match slot.phase {
-                SlotPhase::Pending { deadline, purpose }
-                    if slot.supervised_deadlines && deadline <= now =>
-                {
-                    Some((slot.identity.clone(), purpose))
-                }
-                _ => None,
-            }) else {
+            let SlotPhase::Pending { deadline, purpose } = slot.phase else {
                 continue;
             };
+            if !slot.supervised_deadlines || deadline > now {
+                continue;
+            }
             slot.phase = SlotPhase::Quarantined;
-            return Some(K::timed_out(identity.1, identity.0));
+            return Some(K::timed_out(purpose, slot.identity.clone()));
         }
         None
     }
@@ -606,6 +586,35 @@ impl<K: WorkerKind> SlotRuntime<K> {
 
     pub(in crate::workers) async fn wait_idle(&self) {
         self.admission.wait_until_idle().await;
+    }
+}
+
+/// The only event pull outside `dispatch`, available solely on a view created by
+/// [`SlotRuntime::isolated_ingress`]. Supervised runtimes have no such API (ADR-0154).
+pub(in crate::workers) struct IsolatedIngress<K: WorkerKind> {
+    runtime: SlotRuntime<K>,
+    events_rx: Arc<Mutex<mpsc::Receiver<K::Event>>>,
+}
+
+impl<K: WorkerKind> Clone for IsolatedIngress<K> {
+    fn clone(&self) -> Self {
+        Self {
+            runtime: self.runtime.clone(),
+            events_rx: Arc::clone(&self.events_rx),
+        }
+    }
+}
+
+impl<K: WorkerKind> IsolatedIngress<K> {
+    pub(in crate::workers) fn try_recv(&self) -> Option<K::Event> {
+        let event = self
+            .events_rx
+            .lock()
+            .expect("worker runtime events poisoned")
+            .try_recv()
+            .ok()?;
+        self.runtime.observe(&event);
+        Some(event)
     }
 }
 

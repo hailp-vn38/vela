@@ -377,9 +377,10 @@ fn supervisor_observation_does_not_pin_an_idle_runtime() {
     );
     let weak_asr = Arc::downgrade(&asr);
     let weak_vad = Arc::downgrade(&vad);
-    let supervisor = vela_server::workers::WorkerSupervisor::start(asr.clone(), vad.clone());
-    supervisor.observe_asr(asr.clone());
-    supervisor.observe_vad(vad.clone());
+    let supervisor =
+        vela_server::workers::WorkerSupervisor::start([asr.supervised(), vad.supervised()]);
+    supervisor.observe(asr.supervised());
+    supervisor.observe(vad.supervised());
     drop(asr);
     drop(vad);
     let deadline = std::time::Instant::now() + Duration::from_secs(1);

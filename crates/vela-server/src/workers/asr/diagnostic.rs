@@ -1,27 +1,24 @@
 //! Standalone ASR diagnostics over an already-materialized runtime provider.
 
-use std::{
-    sync::{Arc, mpsc},
-    thread,
-};
+use std::{sync::mpsc, thread};
 
 use tokio::sync::mpsc as session_mpsc;
 use tokio_util::sync::CancellationToken;
 
 use crate::{
     audio::PcmF32Mono,
-    providers::AsrProvider,
     services::provider_diagnostic::{
         ProviderDiagnosticFailureCause, ProviderDiagnosticOperation,
         ProviderDiagnosticOperationError,
     },
+    workers::asr::kind::AsrSessionSource,
 };
 
 use super::AsrCommand;
 
 /// One bounded, standalone ASR request using an already-materialized provider runtime.
 pub struct AsrDiagnosticOperation {
-    provider: Arc<dyn AsrProvider>,
+    source: AsrSessionSource,
     pcm: PcmF32Mono,
     commands: Option<mpsc::Sender<AsrCommand>>,
     events: Option<session_mpsc::Receiver<AsrDiagnosticEvent>>,
@@ -35,9 +32,9 @@ enum AsrDiagnosticEvent {
 }
 
 impl AsrDiagnosticOperation {
-    pub(super) fn new(provider: Arc<dyn AsrProvider>, pcm: PcmF32Mono) -> Self {
+    pub(super) fn new(source: AsrSessionSource, pcm: PcmF32Mono) -> Self {
         Self {
-            provider,
+            source,
             pcm,
             commands: None,
             events: None,
@@ -56,9 +53,9 @@ impl ProviderDiagnosticOperation for AsrDiagnosticOperation {
     ) -> Result<Self::Output, ProviderDiagnosticOperationError> {
         let (commands_tx, commands_rx) = mpsc::channel();
         let (events_tx, events_rx) = session_mpsc::channel(1);
-        let provider = Arc::clone(&self.provider);
+        let source = self.source.clone();
         let pcm = self.pcm.clone();
-        thread::spawn(move || run_diagnostic(provider, pcm, commands_rx, events_tx));
+        thread::spawn(move || run_diagnostic(source, pcm, commands_rx, events_tx));
         self.commands = Some(commands_tx);
         self.events = Some(events_rx);
         let event = tokio::select! {
@@ -110,12 +107,12 @@ impl ProviderDiagnosticOperation for AsrDiagnosticOperation {
 }
 
 fn run_diagnostic(
-    provider: Arc<dyn AsrProvider>,
+    source: AsrSessionSource,
     pcm: PcmF32Mono,
     commands: mpsc::Receiver<AsrCommand>,
     events: session_mpsc::Sender<AsrDiagnosticEvent>,
 ) {
-    let Ok(mut session) = provider.open() else {
+    let Ok(mut session) = source.open() else {
         let _ = events.blocking_send(AsrDiagnosticEvent::Failed);
         return;
     };

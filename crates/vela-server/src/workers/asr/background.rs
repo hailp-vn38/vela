@@ -1,5 +1,6 @@
 //! Background streams have their own event queue; Voice supervision cannot consume them.
 use super::*;
+use crate::workers::slot::IsolatedIngress;
 use std::{
     sync::{
         Arc,
@@ -11,6 +12,7 @@ use std::{
 
 pub struct AsrBackgroundOperation {
     runtime: AsrWorkerRuntime,
+    ingress: IsolatedIngress<AsrKind>,
     lease: AsrStreamLease,
     completed: Arc<AtomicBool>,
     cleanup_started: AtomicBool,
@@ -19,11 +21,13 @@ pub struct AsrBackgroundOperation {
 impl AsrBackgroundOperation {
     pub(super) fn new(
         runtime: AsrWorkerRuntime,
+        ingress: IsolatedIngress<AsrKind>,
         lease: AsrStreamLease,
         completed: Arc<AtomicBool>,
     ) -> Self {
         Self {
             runtime,
+            ingress,
             lease,
             completed,
             cleanup_started: AtomicBool::new(false),
@@ -159,8 +163,9 @@ impl AsrBackgroundOperation {
     pub fn send(&self, command: AsrCommand) -> Result<(), AsrWorkerError> {
         self.runtime.send(self.lease, command)
     }
-    pub fn poll(&self) -> Option<AsrWorkerEvent> {
-        self.runtime.try_recv()
+    /// Reads this operation's isolated ingress; Voice supervision never sees these events.
+    fn poll(&self) -> Option<AsrWorkerEvent> {
+        self.ingress.try_recv()
     }
     pub fn acknowledged(&self) -> bool {
         self.completed.load(Ordering::Acquire)
@@ -176,7 +181,7 @@ impl AsrBackgroundOperation {
             let _ = self.send(AsrCommand::Cancel);
             while self.poll().is_some() {}
             if Instant::now() >= deadline {
-                self.runtime.core.quarantine(SlotLease(self.lease.0));
+                self.runtime.core.quarantine(self.lease.0);
                 return false;
             }
             thread::sleep(Duration::from_millis(5));
@@ -192,11 +197,13 @@ impl Drop for AsrBackgroundOperation {
         }
         if !self.acknowledged() && !self.cleanup_started.swap(true, Ordering::AcqRel) {
             let runtime = self.runtime.clone();
+            let ingress = self.ingress.clone();
             let lease = self.lease;
             let completed = self.completed.clone();
             thread::spawn(move || {
                 let operation = AsrBackgroundOperation {
                     runtime,
+                    ingress,
                     lease,
                     completed,
                     cleanup_started: AtomicBool::new(true),

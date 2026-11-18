@@ -160,12 +160,22 @@ impl AsrSession for Retained<dyn AsrSession> {
     }
 }
 
-pub(super) type AsrSessionPool = RetainedPool<dyn AsrSession>;
+/// Where a standalone ASR diagnostic gets its session: the provider directly, or the runtime's
+/// Retained Session Pool so diagnostics never open a second native model.
+#[derive(Clone)]
+pub(super) enum AsrSessionSource {
+    Provider(Arc<dyn AsrProvider>),
+    Retained(Arc<RetainedPool<dyn AsrSession>>),
+}
 
-impl AsrProvider for Arc<AsrSessionPool> {
-    fn open(&self) -> Result<Box<dyn AsrSession>, AsrError> {
-        self.take()
-            .map(|session| Box::new(session) as Box<dyn AsrSession>)
-            .ok_or_else(|| AsrError::Failed("retained ASR capacity unavailable".into()))
+impl AsrSessionSource {
+    pub(super) fn open(&self) -> Result<Box<dyn AsrSession>, AsrError> {
+        match self {
+            Self::Provider(provider) => provider.open(),
+            Self::Retained(pool) => pool
+                .take()
+                .map(|session| Box::new(session) as Box<dyn AsrSession>)
+                .ok_or_else(|| AsrError::Failed("retained ASR capacity unavailable".into())),
+        }
     }
 }

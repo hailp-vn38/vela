@@ -113,7 +113,7 @@ pub fn zerotts_factory(workers_tts: usize) -> FactoryMaterializer {
         Arc::new(cfg),
         Arc::new(Secrets(AtomicUsize::new(0))),
         HashMap::from([("zerotts_onnx".into(), 1024)]),
-        Arc::new(WorkerSupervisor::start_many(vec![], vec![])),
+        Arc::new(WorkerSupervisor::start([])),
     )
     .unwrap()
 }

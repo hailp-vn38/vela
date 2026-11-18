@@ -158,7 +158,6 @@ impl WorkerKind for FakeKind {
                 Transition::Arm(DeadlinePurpose::Settle)
             }
             FakeCommand::Settle => Transition::Reject,
-            FakeCommand::Close if phase == SlotPhase::Quarantined => Transition::Reject,
             FakeCommand::Close => Transition::Arm(DeadlinePurpose::Cleanup),
         }
     }
@@ -668,4 +667,48 @@ fn shutdown_closes_admission_before_releasing_retained_pool() {
         FakeEvent::Closed(_)
     ));
     assert!(runtime.shutdown_acknowledged());
+}
+
+#[test]
+fn command_after_quarantine_cannot_rearm_and_release_the_slot() {
+    let (settle_gate, entered, release) = Gate::new();
+    let runtime = on_demand_with_config(
+        FakeProvider {
+            settle_gate: Some(settle_gate),
+            ..provider()
+        },
+        // Room for both the late `Settled` and `Closed` in the session mailbox.
+        WorkerRuntimeConfig {
+            command_capacity: 4,
+            ..short_deadline_config()
+        },
+    );
+    let mut events = runtime.register_session("sticky");
+    let lease = open(&runtime, identity("sticky", 1));
+    assert!(matches!(
+        next_event(&runtime, &mut events),
+        FakeEvent::Opened(_)
+    ));
+    next_for(&runtime, lease, FakeCommand::Settle);
+    entered.recv_timeout(EVENT_WAIT).unwrap();
+    assert!(matches!(
+        next_event(&runtime, &mut events),
+        FakeEvent::TimedOut(DeadlinePurpose::Settle, _)
+    ));
+    // A cleanup command on a quarantined slot must not replace quarantine with a deadline.
+    next_for(&runtime, lease, FakeCommand::Close);
+    release.send(()).unwrap();
+    assert!(matches!(
+        next_event(&runtime, &mut events),
+        FakeEvent::Settled(_)
+    ));
+    assert!(matches!(
+        next_event(&runtime, &mut events),
+        FakeEvent::Closed(_)
+    ));
+    assert!(matches!(
+        runtime.admit_voice(),
+        Err(crate::workers::ProviderAdmissionError::Capacity)
+    ));
+    assert!(!runtime.shutdown_acknowledged());
 }

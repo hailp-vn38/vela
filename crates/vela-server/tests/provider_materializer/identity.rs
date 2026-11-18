@@ -9,7 +9,7 @@ fn native_resource_identity_normalizes_defaults_and_isolates_execution_and_crede
         Arc::new(cfg.clone()),
         Arc::new(Secrets(AtomicUsize::new(0))),
         HashMap::from([("gipformer_sherpa_offline".into(), 1024)]),
-        Arc::new(WorkerSupervisor::start_many(vec![], vec![])),
+        Arc::new(WorkerSupervisor::start([])),
     )
     .unwrap();
     let mut row = DesiredProvider {
@@ -47,7 +47,7 @@ fn native_resource_identity_normalizes_defaults_and_isolates_execution_and_crede
         Arc::new(cfg),
         Arc::new(Secrets(AtomicUsize::new(0))),
         HashMap::from([("gipformer_sherpa_offline".into(), 1024)]),
-        Arc::new(WorkerSupervisor::start_many(vec![], vec![])),
+        Arc::new(WorkerSupervisor::start([])),
     )
     .unwrap();
     assert_ne!(
@@ -68,7 +68,7 @@ fn sensevoice_resource_identity_normalizes_defaults_and_isolates_language_itn_an
         Arc::new(cfg.clone()),
         Arc::new(Secrets(AtomicUsize::new(0))),
         HashMap::from([("sensevoice_sherpa_offline".into(), 1024)]),
-        Arc::new(WorkerSupervisor::start_many(vec![], vec![])),
+        Arc::new(WorkerSupervisor::start([])),
     )
     .unwrap();
     let mut row = DesiredProvider {
@@ -123,7 +123,7 @@ fn zerotts_resource_identity_shares_voices_but_isolates_delivery_mode() {
         Arc::new(cfg),
         Arc::new(Secrets(AtomicUsize::new(0))),
         HashMap::from([("zerotts_onnx".into(), 1024)]),
-        Arc::new(WorkerSupervisor::start_many(vec![], vec![])),
+        Arc::new(WorkerSupervisor::start([])),
     )
     .unwrap();
     let row = |key: &str, voice: &str, delivery_mode: &str| DesiredProvider {
@@ -169,7 +169,7 @@ fn local_runtime_identity_uses_adapter_owned_physical_specs() {
             ("zipformer_sherpa".into(), 1024),
             ("gipformer_sherpa_offline".into(), 1024),
         ]),
-        Arc::new(WorkerSupervisor::start_many(vec![], vec![])),
+        Arc::new(WorkerSupervisor::start([])),
     )
     .unwrap();
     let row = |kind: &str, adapter: &str, config_json: &str| DesiredProvider {
@@ -299,7 +299,7 @@ fn native_resource_identity_uses_execution_content_not_only_its_path() {
             Arc::new(cfg),
             Arc::new(Secrets(AtomicUsize::new(0))),
             HashMap::from([("gipformer_sherpa_offline".into(), 1024)]),
-            Arc::new(WorkerSupervisor::start_many(vec![], vec![])),
+            Arc::new(WorkerSupervisor::start([])),
         )
         .unwrap()
     };

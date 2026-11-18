@@ -59,7 +59,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         return Err("native offline providers only".into());
     }
-    let supervisor = Arc::new(WorkerSupervisor::start_many(vec![], vec![]));
+    let supervisor = Arc::new(WorkerSupervisor::start([]));
     // This harness measures peak memory without creating a manager reservation. Its estimate
     // field is deliberately unused by build; measured values belong in deployment config.
     let builder = FactoryMaterializer::new(

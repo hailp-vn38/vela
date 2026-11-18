@@ -33,9 +33,10 @@ pub use vad::{
 
 /// How a pinned native session is supplied to a worker runtime.
 ///
-/// `OnDemand` opens a native session for each lease and emits its terminal event from the worker
-/// thread. `Retained` warms a fixed pool at construction and emits terminal events after the
-/// native worker has released its permit and busy guard.
+/// `OnDemand` opens a native session for each lease. Most terminal events are emitted from the
+/// worker while its session is alive; ASR `Cancelled` is the exception and is always emitted after
+/// the session is dropped and the permit released. `Retained` warms a fixed pool at construction
+/// and emits every terminal event after the session reset, permit release and busy-guard release.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SessionSourcing {
     OnDemand,
@@ -56,6 +57,17 @@ pub(in crate::workers) trait Supervised: Send + Sync {
     fn attach_supervisor(&self, waker: &Arc<supervision::SupervisorWaker>);
     fn supervise_pending(&self);
     fn next_timeout_deadline(&self) -> Option<std::time::Instant>;
+}
+
+/// Opaque handle to a runtime that `WorkerSupervisor` drives. Each pinned runtime hands one out
+/// through its `supervised()` method, so a new kind never requires a supervisor change.
+#[derive(Clone)]
+pub struct SupervisedRuntime(Arc<dyn Supervised>);
+
+impl SupervisedRuntime {
+    pub(in crate::workers) fn new(runtime: Arc<dyn Supervised>) -> Self {
+        Self(runtime)
+    }
 }
 
 /// Common lifecycle surface for runtimes resident in a provider catalog.

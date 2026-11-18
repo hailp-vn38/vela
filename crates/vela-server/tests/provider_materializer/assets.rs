@@ -8,7 +8,7 @@ fn one_materialization_ensures_its_provider_assets() {
         Arc::new(cfg.clone()),
         Arc::new(Secrets(AtomicUsize::new(0))),
         HashMap::from([("zerotts_onnx".into(), 1024)]),
-        Arc::new(WorkerSupervisor::start_many(vec![], vec![])),
+        Arc::new(WorkerSupervisor::start([])),
     )
     .unwrap();
     let row = zerotts_provider(1, "tts-maichi", "maichi", "stream");
@@ -95,7 +95,7 @@ fn preparing_a_remote_provider_does_not_enter_the_asset_layer() {
         Arc::new(config()),
         Arc::new(Secrets(AtomicUsize::new(0))),
         HashMap::from([("openai".into(), 1024)]),
-        Arc::new(WorkerSupervisor::start_many(vec![], vec![])),
+        Arc::new(WorkerSupervisor::start([])),
     )
     .unwrap();
     let remote = DesiredProvider {

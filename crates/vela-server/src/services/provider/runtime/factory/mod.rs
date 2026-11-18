@@ -286,10 +286,10 @@ impl FactoryMaterializer {
         })?;
         timings.provider_contract = contract_started.elapsed();
         for runtime in catalog.asr.values() {
-            self.supervisor.observe_asr(Arc::clone(runtime));
+            self.supervisor.observe(runtime.supervised());
         }
         for runtime in catalog.vad.values() {
-            self.supervisor.observe_vad(Arc::clone(&runtime.runtime));
+            self.supervisor.observe(runtime.runtime.supervised());
         }
         let registry = crate::providers::compiled_provider_adapter_registry();
         let capabilities = registry

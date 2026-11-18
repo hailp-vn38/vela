@@ -12,7 +12,7 @@ mod native_threads;
 #[cfg(test)]
 mod tests;
 
-use crate::workers::{AsrWorkerRuntime, Supervised, VadWorkerRuntime};
+use crate::workers::{Supervised, SupervisedRuntime};
 pub(in crate::workers) use native_threads::NativeThreads;
 
 #[derive(Clone)]
@@ -112,17 +112,9 @@ pub struct WorkerSupervisor {
 }
 
 impl WorkerSupervisor {
-    pub fn start(asr: Arc<AsrWorkerRuntime>, vad: Arc<VadWorkerRuntime>) -> Self {
-        Self::start_many(vec![asr], vec![vad])
-    }
-
-    pub fn start_many(asr: Vec<Arc<AsrWorkerRuntime>>, vad: Vec<Arc<VadWorkerRuntime>>) -> Self {
-        let runtimes = asr
-            .into_iter()
-            .map(|runtime| runtime.supervised_core())
-            .chain(vad.into_iter().map(|runtime| runtime.supervised_core()))
-            .collect();
-        Self::start_supervised(runtimes)
+    /// Starts the supervisor thread for the given runtimes. More can join later via `observe`.
+    pub fn start(runtimes: impl IntoIterator<Item = SupervisedRuntime>) -> Self {
+        Self::start_supervised(runtimes.into_iter().map(|runtime| runtime.0).collect())
     }
 
     fn start_supervised(runtimes: Vec<Arc<dyn Supervised>>) -> Self {
@@ -165,16 +157,10 @@ impl WorkerSupervisor {
         }
     }
 
-    pub fn observe_asr(&self, runtime: Arc<AsrWorkerRuntime>) {
-        self.observe(runtime.supervised_core());
-    }
-    pub fn observe_vad(&self, runtime: Arc<VadWorkerRuntime>) {
-        self.observe(runtime.supervised_core());
-    }
-
-    pub(in crate::workers) fn observe(&self, runtime: Arc<dyn Supervised>) {
-        runtime.attach_supervisor(&self.waker);
-        observe(&self.runtimes, &runtime);
+    /// Adds a runtime; observing the same runtime twice is a no-op.
+    pub fn observe(&self, runtime: SupervisedRuntime) {
+        runtime.0.attach_supervisor(&self.waker);
+        observe(&self.runtimes, &runtime.0);
         self.waker.wake();
     }
 }

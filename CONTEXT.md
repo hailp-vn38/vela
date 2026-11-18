@@ -186,6 +186,18 @@ _Avoid_: authentication credential, mandatory V1 session ID
 An application-owned bounded group of workers, each owning a mutable provider stream/session and exchanging only commands/events carrying identities; it owns neither Voice Session state nor the WebSocket.
 _Avoid_: provider pool, background task, SessionActor worker
 
+**Worker Slot**:
+The runtime-internal record of one pinned native worker thread for an Inference Worker Runtime: its identity, command queue, phase (active, pending deadline, quarantined) and capacity permit. A quarantined Worker Slot keeps its permit until the process exits.
+_Avoid_: ASR queue slot, worker lease
+
+**Retained Session Pool**:
+The fixed set of warm native sessions an Inference Worker Runtime creates at construction and resets between uses instead of reopening.
+_Avoid_: provider pool, session cache
+
+**Session Sourcing**:
+Whether an Inference Worker Runtime opens a native session per lease (on demand) or takes one from its Retained Session Pool (retained); it fixes when terminal events are emitted relative to permit release.
+_Avoid_: pool mode, warm mode
+
 **VAD Probability**:
 A Silero inference result for exactly one continuous PCM interval of an Auto cycle, containing speech probability and the sample cursor `[start_sample, end_sample)`; it is not yet an utterance boundary.
 _Avoid_: SpeechStart, SpeechEnd, speech decision

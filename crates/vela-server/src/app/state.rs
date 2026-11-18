@@ -566,7 +566,7 @@ impl AppState {
             crate::workers::VadWorkerRuntime::on_demand(provider, worker_config)
                 .expect("valid test worker runtime configuration"),
         );
-        self.worker_supervisor.observe_vad(Arc::clone(&runtime));
+        self.worker_supervisor.observe(runtime.supervised());
         Arc::make_mut(&mut self.runtimes).vad.insert(
             instance_id.clone(),
             LoadedVad {
@@ -909,14 +909,19 @@ impl AppState {
         lifecycle: Arc<RuntimeLifecycle>,
         usage_ledger: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,
     ) -> Self {
-        let supervisor = Arc::new(WorkerSupervisor::start_many(
-            loaded.runtimes.asr.values().cloned().collect(),
+        let supervisor = Arc::new(WorkerSupervisor::start(
             loaded
                 .runtimes
-                .vad
+                .asr
                 .values()
-                .map(|vad| Arc::clone(&vad.runtime))
-                .collect(),
+                .map(|asr| asr.supervised())
+                .chain(
+                    loaded
+                        .runtimes
+                        .vad
+                        .values()
+                        .map(|vad| vad.runtime.supervised()),
+                ),
         ));
         // The gate lives in the lifecycle rather than in the manager, so a limiter refuses a permit
         // for exactly the same reason the WebSocket boundary refuses a connection.

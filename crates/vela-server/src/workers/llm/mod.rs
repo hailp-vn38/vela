@@ -98,8 +98,9 @@ impl super::ResidentRuntime for LlmRuntime {
         Vec::new()
     }
 
+    /// Physical work remains occupied until terminal acknowledgement, including quarantine.
     fn work_pending(&self) -> bool {
-        self.pilot_work_pending()
+        self.admission.view_usage() != 0
     }
 
     fn shutdown_acknowledged(&self) -> bool {
@@ -130,10 +131,6 @@ impl LlmRuntime {
 
     pub fn supports_tools(&self) -> bool {
         self.provider.supports_tools()
-    }
-    /// Physical work remains occupied until terminal acknowledgement, including quarantine.
-    pub(crate) fn pilot_work_pending(&self) -> bool {
-        self.admission.view_usage() != 0
     }
 
     pub(crate) async fn wait_pilot_work_idle(&self) {

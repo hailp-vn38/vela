@@ -18,6 +18,17 @@ fn single_worker_allows_one_diagnostic_when_idle() {
 }
 
 #[test]
+fn single_worker_idle_gate_admits_diagnostic_but_never_background() {
+    let gate = ProviderRuntimeAdmission::new(1, 1);
+    assert!(matches!(
+        gate.try_admit(ProviderWorkloadClass::Background),
+        Err(ProviderAdmissionError::Capacity)
+    ));
+    assert_eq!(gate.active_work(), 0);
+    assert!(gate.try_admit(ProviderWorkloadClass::Diagnostic).is_ok());
+}
+
+#[test]
 fn diagnostic_never_consumes_the_voice_reservation() {
     let gate = ProviderRuntimeAdmission::new(2, 1);
     let _diagnostic = gate.try_admit(ProviderWorkloadClass::Diagnostic).unwrap();

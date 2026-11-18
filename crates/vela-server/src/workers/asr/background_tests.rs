@@ -127,7 +127,7 @@ fn asr_background_reserves_capacity_pins_stream_and_isolates_voice_events() {
     assert_eq!(pushes.load(Ordering::SeqCst), 960);
     assert!(operation.cleanup());
     runtime.send(voice, AsrCommand::Cancel).unwrap();
-    while runtime.pilot_work_pending() {
+    while crate::workers::ResidentRuntime::work_pending(&runtime) {
         runtime.supervise_pending();
         assert!(Instant::now() < deadline);
         thread::yield_now();
@@ -177,7 +177,7 @@ fn asr_background_drop_waits_for_exact_cleanup_acknowledgement() {
     ));
     reset.release();
     let deadline = Instant::now() + Duration::from_secs(2);
-    while runtime.pilot_work_pending() {
+    while crate::workers::ResidentRuntime::work_pending(&runtime) {
         assert!(Instant::now() < deadline);
         thread::yield_now();
     }
@@ -342,11 +342,11 @@ async fn transcribe_background_pcm_chunks_frames_handles_backpressure_and_cleans
         }]
     );
     assert_eq!(pushes.load(Ordering::SeqCst), 4_000);
-    assert!(!runtime.pilot_work_pending());
+    assert!(!crate::workers::ResidentRuntime::work_pending(&runtime));
 
     let text = runtime.transcribe_background_pcm(pcm).await.unwrap();
     assert_eq!(text, "Xin chào");
     assert_eq!(pushes.load(Ordering::SeqCst), 8_000);
-    assert!(!runtime.pilot_work_pending());
+    assert!(!crate::workers::ResidentRuntime::work_pending(&runtime));
     assert!(runtime.open_background().is_ok());
 }
