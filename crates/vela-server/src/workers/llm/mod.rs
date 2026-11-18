@@ -22,8 +22,8 @@ use crate::{
         ProviderDiagnosticOperationError,
     },
     workers::{
-        ProviderAdmissionError, ProviderCapacityPermit, ProviderRuntimeAdmission,
-        ProviderWorkloadClass, WorkerIdentity,
+        AdmissionWait, ProviderAdmissionError, ProviderCapacityPermit, ProviderRuntimeAdmission,
+        ProviderWorkloadClass, VoiceAdmission, WaitPoll, WorkerIdentity,
     },
 };
 
@@ -34,6 +34,56 @@ pub enum LlmStartError {
     NoTokioRuntime,
     #[error("LLM operation capacity is exhausted")]
     Capacity,
+}
+
+/// Nonblocking result when a Voice Session starts an LLM operation with a bounded wait.
+pub enum LlmStartOrWait {
+    Started,
+    Waiting(LlmStartWait),
+    Refused,
+}
+
+/// Poll result for an LLM operation waiting on Provider Capacity.
+pub enum LlmStartWaitPoll {
+    Started,
+    Pending,
+    Refused,
+}
+
+/// Owns the request while the operation waits; Provider Capacity permits stay inside the runtime.
+pub struct LlmStartWait {
+    runtime: LlmRuntime,
+    identity: Option<WorkerIdentity>,
+    request: Option<LlmRequest>,
+    cancellation: Option<CancellationToken>,
+    admission: AdmissionWait,
+}
+
+impl LlmStartWait {
+    pub fn poll(&mut self, now: Instant) -> LlmStartWaitPoll {
+        match self.admission.poll(now) {
+            WaitPoll::Pending => LlmStartWaitPoll::Pending,
+            WaitPoll::Refused => LlmStartWaitPoll::Refused,
+            WaitPoll::Admitted(permit) => {
+                let started = self.runtime.start_with_permit(
+                    self.identity
+                        .take()
+                        .expect("wait owns identity until admission"),
+                    self.request
+                        .take()
+                        .expect("wait owns request until admission"),
+                    self.cancellation
+                        .take()
+                        .expect("wait owns cancellation until admission"),
+                    permit,
+                );
+                match started {
+                    Ok(()) => LlmStartWaitPoll::Started,
+                    Err(_) => LlmStartWaitPoll::Refused,
+                }
+            }
+        }
+    }
 }
 
 /// Coarse, redaction-safe reason a single-shot LLM operation could not complete.
@@ -125,6 +175,10 @@ impl LlmDiagnosticOperation {
 }
 
 impl LlmRuntime {
+    pub(crate) fn active_work(&self) -> usize {
+        self.admission.view_usage()
+    }
+
     pub fn provider(&self) -> Arc<dyn LlmProvider> {
         Arc::clone(&self.provider)
     }
@@ -216,6 +270,50 @@ impl LlmRuntime {
             .admission
             .try_admit(ProviderWorkloadClass::Voice)
             .map_err(|_| LlmStartError::Capacity)?;
+        self.start_with_permit(identity, request, cancellation, permit)
+    }
+
+    /// Starts immediately when capacity is available, otherwise returns a pollable wait that
+    /// retains the request and cancellation until admission or refusal.
+    pub fn start_or_wait(
+        &self,
+        identity: WorkerIdentity,
+        request: LlmRequest,
+        cancellation: CancellationToken,
+        now: Instant,
+        deadline: Instant,
+    ) -> LlmStartOrWait {
+        if tokio::runtime::Handle::try_current().is_err() {
+            return LlmStartOrWait::Refused;
+        }
+        match self.admission.admit_voice(now, deadline) {
+            VoiceAdmission::Refused => LlmStartOrWait::Refused,
+            VoiceAdmission::Admitted(permit) => {
+                match self.start_with_permit(identity, request, cancellation, permit) {
+                    Ok(()) => LlmStartOrWait::Started,
+                    Err(_) => LlmStartOrWait::Refused,
+                }
+            }
+            VoiceAdmission::Waiting(admission) => LlmStartOrWait::Waiting(LlmStartWait {
+                runtime: self.clone(),
+                identity: Some(identity),
+                request: Some(request),
+                cancellation: Some(cancellation),
+                admission,
+            }),
+        }
+    }
+
+    fn start_with_permit(
+        &self,
+        identity: WorkerIdentity,
+        request: LlmRequest,
+        cancellation: CancellationToken,
+        permit: ProviderCapacityPermit,
+    ) -> Result<(), LlmStartError> {
+        if tokio::runtime::Handle::try_current().is_err() {
+            return Err(LlmStartError::NoTokioRuntime);
+        }
         {
             let mut cancellations = self.cancellations.lock().expect("LLM cancellations lock");
             if self.closed.load(Ordering::Acquire) {

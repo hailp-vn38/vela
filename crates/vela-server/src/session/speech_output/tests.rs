@@ -2,6 +2,264 @@ use super::{SentenceSegmenter, sanitize_tts_text};
 use crate::config::SpeechOutputConfig;
 
 #[test]
+fn waiting_tts_segment_is_not_announced_again_and_cancel_drops_the_wait() {
+    use super::{SpeechOutput, SpeechOutputEvent};
+    use crate::{
+        providers::{TtsError, TtsProvider, TtsSynthesisRequest, TtsWorker},
+        workers::{TtsWorkerEvent, TtsWorkerRuntime, WorkerRuntimeConfig},
+    };
+    use std::{
+        sync::{Arc, atomic::AtomicBool},
+        time::{Duration, Instant},
+    };
+
+    struct FailingTts;
+    impl TtsProvider for FailingTts {
+        fn adapter(&self) -> &'static str {
+            "admission-wait-failing"
+        }
+
+        fn open_worker(&self) -> Result<Box<dyn TtsWorker>, TtsError> {
+            Ok(Box::new(FailingTtsWorker))
+        }
+    }
+    struct FailingTtsWorker;
+    impl TtsWorker for FailingTtsWorker {
+        fn synthesize(
+            &mut self,
+            _: &TtsSynthesisRequest,
+            _: &AtomicBool,
+            _: &mut dyn FnMut(crate::audio::PcmF32Mono) -> Result<(), TtsError>,
+        ) -> Result<(), TtsError> {
+            Err(TtsError::RemoteTask)
+        }
+
+        fn reset(&mut self) -> Result<(), TtsError> {
+            Ok(())
+        }
+    }
+
+    let provider: Arc<dyn TtsProvider> = Arc::new(FailingTts);
+    let runtime = Arc::new(
+        TtsWorkerRuntime::retained(
+            Arc::clone(&provider),
+            WorkerRuntimeConfig {
+                max_workers: 1,
+                voice_reserved_capacity: 1,
+                ..WorkerRuntimeConfig::default()
+            },
+        )
+        .expect("valid test TTS runtime"),
+    );
+    let held_stream = runtime.begin_stream();
+    let held_lease = runtime
+        .start_in_stream(held_stream, "occupy capacity".into())
+        .expect("first stream starts");
+    let mut output = SpeechOutput::with_worker(
+        Arc::clone(&provider),
+        Arc::clone(&runtime),
+        SpeechOutputConfig::default(),
+    )
+    .unwrap()
+    .with_voice_admission_wait(Some(Duration::from_secs(1)));
+    output.push_delta("Waiting sentence.").unwrap();
+    output.finish_input().unwrap();
+
+    let now = Instant::now();
+    assert!(matches!(
+        output.poll_at(now).unwrap(),
+        Some(SpeechOutputEvent::SegmentReady { .. })
+    ));
+    assert!(
+        output
+            .poll_at(now + Duration::from_millis(1))
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        output
+            .poll_at(now + Duration::from_millis(2))
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        output
+            .pending
+            .front()
+            .expect("waiting segment stays pending")
+            .announced
+    );
+
+    output.cancel();
+    output.release();
+    let next_stream = runtime.begin_stream();
+    let mut next_wait = match runtime.start_in_stream_or_wait(
+        next_stream,
+        "next waiter".into(),
+        now + Duration::from_millis(3),
+        now + Duration::from_secs(1),
+    ) {
+        crate::workers::TtsStreamStart::Waiting(wait) => wait,
+        _ => panic!("held capacity should create the next wait"),
+    };
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        assert!(Instant::now() < deadline, "held worker did not terminate");
+        if matches!(
+            runtime.poll(held_lease),
+            Ok(Some(TtsWorkerEvent::Failed(_)))
+        ) {
+            break;
+        }
+        std::thread::yield_now();
+    }
+    runtime.close_stream(held_stream);
+    let next_lease = match next_wait.poll(now + Duration::from_millis(200)) {
+        crate::workers::TtsStreamStartPoll::Started(lease) => lease,
+        _ => panic!("cancelled waiter must release FIFO position immediately"),
+    };
+    loop {
+        assert!(
+            Instant::now() < deadline,
+            "next waiter worker did not terminate"
+        );
+        if matches!(
+            runtime.poll(next_lease),
+            Ok(Some(TtsWorkerEvent::Failed(_)))
+        ) {
+            break;
+        }
+        std::thread::yield_now();
+    }
+    runtime.close_stream(next_stream);
+    assert_eq!(runtime.active_work(), 0);
+    assert!(runtime.shutdown_acknowledged());
+}
+
+#[test]
+fn waiting_first_segment_is_started_after_capacity_release_and_produces_audio() {
+    use super::{SpeechOutput, SpeechOutputEvent};
+    use crate::{
+        audio::PcmF32Mono,
+        providers::{TtsError, TtsProvider, TtsSynthesisRequest, TtsWorker},
+        workers::{TtsWorkerEvent, TtsWorkerRuntime, WorkerRuntimeConfig},
+    };
+    use std::{
+        sync::{Arc, atomic::AtomicBool},
+        time::{Duration, Instant},
+    };
+
+    struct PcmTts;
+    impl TtsProvider for PcmTts {
+        fn adapter(&self) -> &'static str {
+            "admission-wait-pcm"
+        }
+
+        fn open_worker(&self) -> Result<Box<dyn TtsWorker>, TtsError> {
+            Ok(Box::new(PcmWorker))
+        }
+    }
+    struct PcmWorker;
+    impl TtsWorker for PcmWorker {
+        fn synthesize(
+            &mut self,
+            _: &TtsSynthesisRequest,
+            _: &AtomicBool,
+            on_pcm: &mut dyn FnMut(PcmF32Mono) -> Result<(), TtsError>,
+        ) -> Result<(), TtsError> {
+            on_pcm(PcmF32Mono::new(vec![0.1; 14_400], 48_000))
+        }
+
+        fn reset(&mut self) -> Result<(), TtsError> {
+            Ok(())
+        }
+    }
+
+    let provider: Arc<dyn TtsProvider> = Arc::new(PcmTts);
+    let runtime = Arc::new(
+        TtsWorkerRuntime::retained(
+            Arc::clone(&provider),
+            WorkerRuntimeConfig {
+                max_workers: 1,
+                voice_reserved_capacity: 1,
+                ..WorkerRuntimeConfig::default()
+            },
+        )
+        .expect("valid test TTS runtime"),
+    );
+    let held_stream = runtime.begin_stream();
+    let held_lease = runtime
+        .start_in_stream(held_stream, "holds the stream permit".into())
+        .expect("first stream starts");
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        assert!(
+            Instant::now() < deadline,
+            "holder TTS segment did not terminate"
+        );
+        if matches!(runtime.poll(held_lease), Ok(Some(TtsWorkerEvent::Finished))) {
+            break;
+        }
+        std::thread::yield_now();
+    }
+
+    let mut output = SpeechOutput::with_worker(
+        Arc::clone(&provider),
+        Arc::clone(&runtime),
+        SpeechOutputConfig::default(),
+    )
+    .unwrap()
+    .with_voice_admission_wait(Some(Duration::from_secs(1)));
+    output.push_delta("Waiting answer.").unwrap();
+    output.finish_input().unwrap();
+    let now = Instant::now();
+    assert!(matches!(
+        output.poll_at(now).unwrap(),
+        Some(SpeechOutputEvent::SegmentReady { .. })
+    ));
+    assert!(
+        output
+            .poll_at(now + Duration::from_millis(1))
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        output
+            .poll_at(now + Duration::from_millis(2))
+            .unwrap()
+            .is_none()
+    );
+
+    runtime.close_stream(held_stream);
+    let mut started = false;
+    let mut audio_packets = 0;
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while audio_packets == 0 {
+        assert!(
+            Instant::now() < deadline,
+            "admitted TTS wait did not produce audio"
+        );
+        match output
+            .poll_at(now + Duration::from_millis(200))
+            .expect("admitted first segment synthesizes")
+        {
+            Some(SpeechOutputEvent::Started) => started = true,
+            Some(SpeechOutputEvent::AudioPacket(_)) => audio_packets += 1,
+            Some(SpeechOutputEvent::SegmentReady { .. }) => {
+                panic!("waiting segment was announced more than once")
+            }
+            Some(SpeechOutputEvent::Drained) | None => {}
+        }
+        std::thread::yield_now();
+    }
+    assert!(started, "TTS start follows playable audio readiness");
+    output.cancel();
+    output.release();
+    assert_eq!(runtime.active_work(), 0);
+    assert!(runtime.shutdown_acknowledged());
+}
+
+#[test]
 fn short_streaming_segment_waits_for_completion_before_starting_playback() {
     use super::{SpeechOutput, SpeechOutputEvent};
     use crate::{

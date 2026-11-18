@@ -88,6 +88,54 @@ impl TtsWorkerRuntime {
             true,
         )
     }
+
+    /// Starts a stream segment without blocking the caller. The first segment either starts,
+    /// returns an opaque wait, or is refused. Once a stream owns its worker, later segments bypass
+    /// admission and reuse the stream's permit.
+    pub fn start_in_stream_or_wait(
+        &self,
+        stream: TtsStreamId,
+        text: String,
+        now: StdInstant,
+        deadline: StdInstant,
+    ) -> TtsStreamStart {
+        let stream_has_worker = {
+            let state = self.state.lock().expect("TTS worker state poisoned");
+            if state.closed {
+                return TtsStreamStart::Refused;
+            }
+            match state.streams.get(&stream) {
+                Some(record) => record.worker.is_some(),
+                None => return TtsStreamStart::Refused,
+            }
+        };
+        if stream_has_worker {
+            return match self.start_in_stream(stream, text) {
+                Ok(lease) => TtsStreamStart::Started(lease),
+                Err(_) => TtsStreamStart::Refused,
+            };
+        }
+
+        let request = TtsWorkRequest::Voice(TtsSynthesisRequest {
+            text: text.clone(),
+            selection: self.binding.clone(),
+        });
+        match self.admission.admit_voice(now, deadline) {
+            VoiceAdmission::Refused => TtsStreamStart::Refused,
+            VoiceAdmission::Admitted(permit) => {
+                match self.start_with_permit(Some(stream), request, Some(permit)) {
+                    Ok(lease) => TtsStreamStart::Started(lease),
+                    Err(_) => TtsStreamStart::Refused,
+                }
+            }
+            VoiceAdmission::Waiting(admission) => TtsStreamStart::Waiting(TtsStreamStartWait {
+                runtime: self.clone(),
+                stream,
+                text: Some(text),
+                admission,
+            }),
+        }
+    }
     pub(super) fn start_internal(
         &self,
         stream: Option<TtsStreamId>,

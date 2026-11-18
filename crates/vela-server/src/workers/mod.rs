@@ -21,11 +21,12 @@ pub use asr::{
 };
 pub use llm::{
     LlmDiagnosticOperation, LlmFailureReason, LlmInvokeError, LlmRuntime, LlmRuntimeEvent,
+    LlmStartOrWait, LlmStartWait, LlmStartWaitPoll,
 };
 pub use supervision::WorkerSupervisor;
 pub use tts::{
-    TtsDiagnosticOperation, TtsDiagnosticOutput, TtsLease, TtsStreamId, TtsWorkerError,
-    TtsWorkerEvent, TtsWorkerRuntime,
+    TtsDiagnosticOperation, TtsDiagnosticOutput, TtsLease, TtsStreamId, TtsStreamStart,
+    TtsStreamStartPoll, TtsStreamStartWait, TtsWorkerError, TtsWorkerEvent, TtsWorkerRuntime,
 };
 pub use vad::VadDiagnosticOperation;
 pub use vad::{

@@ -334,6 +334,65 @@ async fn tts_stream_keeps_one_voice_permit_across_segments_and_competing_streams
 }
 
 #[tokio::test]
+async fn later_segment_starts_while_another_stream_waits_for_admission() {
+    let runtime = TtsWorkerRuntime::retained(
+        Arc::new(ShortTts),
+        WorkerRuntimeConfig {
+            max_workers: 1,
+            voice_reserved_capacity: 1,
+            ..WorkerRuntimeConfig::default()
+        },
+    )
+    .expect("valid test worker runtime configuration");
+    let stream_a = runtime.begin_stream();
+    let first = runtime
+        .start_in_stream(stream_a, "first segment".into())
+        .expect("first stream segment starts");
+    wait_for_finished(&runtime, first).await;
+
+    let now = std::time::Instant::now();
+    let stream_b = runtime.begin_stream();
+    let mut waiting_b = match runtime.start_in_stream_or_wait(
+        stream_b,
+        "competing first segment".into(),
+        now,
+        now + Duration::from_secs(1),
+    ) {
+        TtsStreamStart::Waiting(wait) => wait,
+        _ => panic!("competing stream should wait for voice capacity"),
+    };
+    assert!(matches!(
+        waiting_b.poll(now + Duration::from_millis(1)),
+        TtsStreamStartPoll::Pending
+    ));
+
+    let second = match runtime.start_in_stream_or_wait(
+        stream_a,
+        "later segment on bound stream".into(),
+        now + Duration::from_millis(2),
+        now + Duration::from_secs(1),
+    ) {
+        TtsStreamStart::Started(lease) => lease,
+        _ => panic!("bound stream must bypass admission while another stream waits"),
+    };
+    wait_for_finished(&runtime, second).await;
+    assert!(matches!(
+        waiting_b.poll(now + Duration::from_millis(3)),
+        TtsStreamStartPoll::Pending
+    ));
+
+    runtime.close_stream(stream_a);
+    let b = match waiting_b.poll(now + Duration::from_millis(4)) {
+        TtsStreamStartPoll::Started(lease) => lease,
+        _ => panic!("waiting stream should start after the bound stream closes"),
+    };
+    wait_for_finished(&runtime, b).await;
+    runtime.close_stream(stream_b);
+    assert_eq!(runtime.admission.active_work(), 0);
+    assert!(runtime.shutdown_acknowledged());
+}
+
+#[tokio::test]
 async fn closing_tts_stream_during_segment_keeps_permit_until_segment_finishes() {
     let (runtime, chunks, emitted) = fixture();
     let stream = runtime.begin_stream();
@@ -348,6 +407,121 @@ async fn closing_tts_stream_during_segment_keeps_permit_until_segment_finishes()
     drop(chunks);
     wait_for_finished(&runtime, lease).await;
     assert_eq!(runtime.admission.active_work(), 0);
+    assert!(runtime.shutdown_acknowledged());
+}
+
+#[test]
+fn first_tts_segment_wait_starts_after_capacity_is_released_before_deadline() {
+    let runtime = TtsWorkerRuntime::retained(
+        Arc::new(FailingTts(|| TtsError::RemoteTask, false)),
+        WorkerRuntimeConfig {
+            max_workers: 1,
+            voice_reserved_capacity: 1,
+            ..WorkerRuntimeConfig::default()
+        },
+    )
+    .expect("valid TTS runtime");
+    let stream = runtime.begin_stream();
+    let held = runtime
+        .admission
+        .try_admit(crate::workers::ProviderWorkloadClass::Voice)
+        .unwrap();
+    let now = std::time::Instant::now();
+    let mut wait = match runtime.start_in_stream_or_wait(
+        stream,
+        "first segment".into(),
+        now,
+        now + Duration::from_secs(1),
+    ) {
+        TtsStreamStart::Waiting(wait) => wait,
+        _ => panic!("occupied TTS capacity should create a wait"),
+    };
+
+    assert!(matches!(
+        wait.poll(now + Duration::from_millis(100)),
+        TtsStreamStartPoll::Pending
+    ));
+    drop(held);
+    let lease = match wait.poll(now + Duration::from_millis(200)) {
+        TtsStreamStartPoll::Started(lease) => lease,
+        _ => panic!("released TTS capacity should start the first segment"),
+    };
+    assert_eq!(runtime.admission.active_work(), 1);
+    let deadline = std::time::Instant::now() + Duration::from_secs(2);
+    loop {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "TTS worker did not terminate"
+        );
+        if matches!(runtime.poll(lease), Ok(Some(TtsWorkerEvent::Failed(_)))) {
+            break;
+        }
+        std::thread::yield_now();
+    }
+    assert_eq!(
+        runtime.admission.active_work(),
+        1,
+        "stream still owns its permit"
+    );
+    let second = match runtime.start_in_stream_or_wait(
+        stream,
+        "second segment".into(),
+        now + Duration::from_millis(250),
+        now + Duration::from_secs(1),
+    ) {
+        TtsStreamStart::Started(lease) => lease,
+        _ => panic!("later stream segments reuse the existing permit"),
+    };
+    let deadline = std::time::Instant::now() + Duration::from_secs(2);
+    loop {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "second TTS segment did not terminate"
+        );
+        if matches!(runtime.poll(second), Ok(Some(TtsWorkerEvent::Failed(_)))) {
+            break;
+        }
+        std::thread::yield_now();
+    }
+    assert_eq!(runtime.admission.active_work(), 1);
+    runtime.close_stream(stream);
+    assert_eq!(runtime.admission.active_work(), 0);
+    assert!(runtime.shutdown_acknowledged());
+}
+
+#[test]
+fn first_tts_segment_wait_refuses_at_deadline_without_starting() {
+    let runtime = TtsWorkerRuntime::retained(
+        Arc::new(FailingTts(|| TtsError::RemoteTask, false)),
+        WorkerRuntimeConfig {
+            max_workers: 1,
+            voice_reserved_capacity: 1,
+            ..WorkerRuntimeConfig::default()
+        },
+    )
+    .expect("valid TTS runtime");
+    let stream = runtime.begin_stream();
+    let held = runtime
+        .admission
+        .try_admit(crate::workers::ProviderWorkloadClass::Voice)
+        .unwrap();
+    let now = std::time::Instant::now();
+    let deadline = now + Duration::from_secs(1);
+    let mut wait = match runtime.start_in_stream_or_wait(
+        stream,
+        "expired first segment".into(),
+        now,
+        deadline,
+    ) {
+        TtsStreamStart::Waiting(wait) => wait,
+        _ => panic!("occupied TTS capacity should create a wait"),
+    };
+
+    assert!(matches!(wait.poll(deadline), TtsStreamStartPoll::Refused));
+    assert_eq!(runtime.admission.active_work(), 1);
+    drop(held);
+    assert_eq!(runtime.admission.active_work(), 0);
+    runtime.close_stream(stream);
     assert!(runtime.shutdown_acknowledged());
 }
 

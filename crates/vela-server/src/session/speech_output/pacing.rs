@@ -2,6 +2,7 @@ use super::*;
 
 impl SpeechOutput {
     pub fn cancel(&mut self) {
+        self.start_wait = None;
         if let Some(lease) = self.active_worker.take()
             && let Some(runtime) = &self.tts_runtime
         {
@@ -44,7 +45,27 @@ impl SpeechOutput {
     }
 
     pub fn poll(&mut self) -> Result<Option<SpeechOutputEvent>, SpeechOutputError> {
+        self.poll_at(Instant::now())
+    }
+
+    pub(crate) fn poll_at(
+        &mut self,
+        now: Instant,
+    ) -> Result<Option<SpeechOutputEvent>, SpeechOutputError> {
         self.advance_filtered_text()?;
+        if let Some(mut wait) = self.start_wait.take() {
+            match wait.poll(now) {
+                TtsStreamStartPoll::Pending => {
+                    self.start_wait = Some(wait);
+                    return Ok(None);
+                }
+                TtsStreamStartPoll::Refused => return Err(SpeechOutputError::Synthesis),
+                TtsStreamStartPoll::Started(lease) => {
+                    self.pending.pop_front();
+                    self.active_worker = Some(lease);
+                }
+            }
+        }
         // Only one segment is synthesized at a time; packet pacing may overlap the next poll.
         if self.packets.len() < MAX_BUFFERED_PACKETS
             && self.active_worker.is_none()
@@ -63,7 +84,7 @@ impl SpeechOutput {
                     text: segment.display_text.clone(),
                 }));
             }
-            self.synthesize_next()?;
+            self.synthesize_next(now)?;
         }
         // Complete-segment delivery must keep consuming PCM to observe progress and Finished.
         if let Some(lease) = self.active_worker.filter(|_| {

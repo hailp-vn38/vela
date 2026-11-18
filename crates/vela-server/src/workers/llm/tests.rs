@@ -11,6 +11,77 @@ use crate::{
     },
 };
 
+#[tokio::test]
+async fn llm_voice_start_wait_starts_when_capacity_is_released_before_deadline() {
+    let runtime = LlmRuntime::new(
+        Arc::new(ScriptedLlm {
+            events: vec![Ok(LlmEvent::Finished)],
+        }),
+        1,
+        Duration::from_secs(1),
+    );
+    let mut events = runtime.register_session("waiting-session", 4);
+    let held = runtime
+        .admission
+        .try_admit(crate::workers::ProviderWorkloadClass::Voice)
+        .unwrap();
+    let now = std::time::Instant::now();
+    let identity = crate::workers::WorkerIdentity::new("waiting-session", 1, 1);
+    let mut wait = match runtime.start_or_wait(
+        identity.clone(),
+        LlmRequest::text_turn("hello".into()),
+        CancellationToken::new(),
+        now,
+        now + Duration::from_secs(1),
+    ) {
+        LlmStartOrWait::Waiting(wait) => wait,
+        _ => panic!("occupied LLM capacity should create a wait"),
+    };
+
+    assert!(matches!(
+        wait.poll(now + Duration::from_millis(100)),
+        LlmStartWaitPoll::Pending
+    ));
+    drop(held);
+    assert!(matches!(
+        wait.poll(now + Duration::from_millis(200)),
+        LlmStartWaitPoll::Started
+    ));
+    assert!(matches!(
+        tokio::time::timeout(Duration::from_secs(1), events.recv())
+            .await
+            .expect("started operation terminates")
+            .expect("session route remains registered"),
+        LlmRuntimeEvent::Finished { identity: actual } if actual == identity
+    ));
+}
+
+#[tokio::test]
+async fn llm_voice_start_wait_refuses_at_deadline_without_starting_operation() {
+    let runtime = LlmRuntime::new(Arc::new(OpenStreamFailure), 1, Duration::from_secs(1));
+    let held = runtime
+        .admission
+        .try_admit(crate::workers::ProviderWorkloadClass::Voice)
+        .unwrap();
+    let now = std::time::Instant::now();
+    let deadline = now + Duration::from_secs(1);
+    let mut wait = match runtime.start_or_wait(
+        crate::workers::WorkerIdentity::new("expired-session", 1, 1),
+        LlmRequest::text_turn("hello".into()),
+        CancellationToken::new(),
+        now,
+        deadline,
+    ) {
+        LlmStartOrWait::Waiting(wait) => wait,
+        _ => panic!("occupied LLM capacity should create a wait"),
+    };
+
+    assert!(matches!(wait.poll(deadline), LlmStartWaitPoll::Refused));
+    assert_eq!(runtime.admission.active_work(), 1);
+    drop(held);
+    assert_eq!(runtime.admission.active_work(), 0);
+}
+
 struct ScriptedLlm {
     events: Vec<Result<LlmEvent, LlmError>>,
 }
@@ -62,11 +133,7 @@ async fn diagnostic_collects_text_from_a_tool_free_independent_request() {
 
 #[test]
 fn llm_shutdown_closes_waiting_voice_admission() {
-    let runtime = LlmRuntime::new(
-        Arc::new(OpenStreamFailure),
-        1,
-        Duration::from_secs(1),
-    );
+    let runtime = LlmRuntime::new(Arc::new(OpenStreamFailure), 1, Duration::from_secs(1));
     let held = runtime
         .admission
         .try_admit(crate::workers::ProviderWorkloadClass::Voice)

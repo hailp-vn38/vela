@@ -31,11 +31,12 @@ impl BackpressureWaker {
     }
 }
 
+use std::time::Instant as StdInstant;
 use tokio::time::Instant;
 
 use super::{
-    ProviderAdmissionError, ProviderCapacityPermit, ProviderRuntimeAdmission,
-    ProviderWorkloadClass, WorkerRuntimeConfig,
+    AdmissionWait, ProviderAdmissionError, ProviderCapacityPermit, ProviderRuntimeAdmission,
+    ProviderWorkloadClass, VoiceAdmission, WaitPoll, WorkerRuntimeConfig,
 };
 use crate::{
     audio::PcmF32Mono,
@@ -54,6 +55,51 @@ use pool::{TtsPoolOwner, stop_and_join, worker_loop};
 pub struct TtsLease(u64);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct TtsStreamId(u64);
+
+/// Nonblocking result when a stream requests its first Voice segment with a bounded wait.
+pub enum TtsStreamStart {
+    Started(TtsLease),
+    Waiting(TtsStreamStartWait),
+    Refused,
+}
+
+/// Poll result for a first segment waiting on Provider Capacity.
+pub enum TtsStreamStartPoll {
+    Started(TtsLease),
+    Pending,
+    Refused,
+}
+
+/// Owns the first segment request while capacity is pending. The permit is consumed inside the
+/// runtime after admission and becomes owned by the stream.
+pub struct TtsStreamStartWait {
+    runtime: TtsWorkerRuntime,
+    stream: TtsStreamId,
+    text: Option<String>,
+    admission: AdmissionWait,
+}
+
+impl TtsStreamStartWait {
+    pub fn poll(&mut self, now: StdInstant) -> TtsStreamStartPoll {
+        match self.admission.poll(now) {
+            WaitPoll::Pending => TtsStreamStartPoll::Pending,
+            WaitPoll::Refused => TtsStreamStartPoll::Refused,
+            WaitPoll::Admitted(permit) => {
+                let request = TtsWorkRequest::Voice(TtsSynthesisRequest {
+                    text: self.text.take().expect("wait owns segment until admission"),
+                    selection: self.runtime.binding.clone(),
+                });
+                match self
+                    .runtime
+                    .start_with_permit(Some(self.stream), request, Some(permit))
+                {
+                    Ok(lease) => TtsStreamStartPoll::Started(lease),
+                    Err(_) => TtsStreamStartPoll::Refused,
+                }
+            }
+        }
+    }
+}
 #[derive(Debug)]
 pub enum TtsWorkerEvent {
     Pcm(PcmF32Mono),
@@ -191,6 +237,10 @@ pub struct TtsDiagnosticOperation {
 }
 
 impl TtsWorkerRuntime {
+    pub(crate) fn active_work(&self) -> usize {
+        self.admission.view_usage()
+    }
+
     pub fn binding(&self) -> &TtsSelection {
         &self.binding
     }

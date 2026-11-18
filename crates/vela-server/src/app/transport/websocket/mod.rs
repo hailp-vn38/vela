@@ -170,6 +170,7 @@ struct SocketRuntimes {
     vad: Arc<VadWorkerRuntime>,
     llm: Arc<LlmRuntime>,
     tts: Arc<TtsWorkerRuntime>,
+    voice_admission_wait: Option<std::time::Duration>,
     vad_segmenter: VadSegmenterConfig,
     vad_pre_roll_samples: u64,
     active_turn_limiter: Arc<ActiveTurnLimiter>,

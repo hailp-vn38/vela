@@ -9,7 +9,10 @@ use crate::config::SpeechOutputConfig;
 use crate::{
     audio::{CanonicalDownlinkPipeline, MAX_DOWNLINK_OPUS_PACKET_BYTES, PcmF32Mono},
     providers::TtsProvider,
-    workers::{TtsLease, TtsStreamId, TtsWorkerEvent, TtsWorkerRuntime},
+    workers::{
+        TtsLease, TtsStreamId, TtsStreamStart, TtsStreamStartPoll, TtsStreamStartWait,
+        TtsWorkerEvent, TtsWorkerRuntime,
+    },
 };
 
 const PACED_FRAME_DURATION: Duration = Duration::from_millis(60);
@@ -40,6 +43,8 @@ pub struct SpeechOutput {
     tts_runtime: Option<Arc<TtsWorkerRuntime>>,
     tts_stream: Option<TtsStreamId>,
     active_worker: Option<TtsLease>,
+    voice_admission_wait: Option<Duration>,
+    start_wait: Option<TtsStreamStartWait>,
     downlink_pipeline: CanonicalDownlinkPipeline,
     pending: VecDeque<SpeechSegment>,
     packets: VecDeque<Vec<u8>>,
@@ -91,6 +96,8 @@ impl SpeechOutput {
             tts_runtime: None,
             tts_stream: None,
             active_worker: None,
+            voice_admission_wait: None,
+            start_wait: None,
             downlink_pipeline: CanonicalDownlinkPipeline::new(MAX_DOWNLINK_OPUS_PACKET_BYTES)?,
             pending: VecDeque::new(),
             packets: VecDeque::new(),
@@ -120,6 +127,15 @@ impl SpeechOutput {
         output.tts_stream = Some(runtime.begin_stream());
         output.tts_runtime = Some(runtime);
         Ok(output)
+    }
+
+    pub fn with_voice_admission_wait(mut self, wait: Option<Duration>) -> Self {
+        self.voice_admission_wait = wait;
+        self
+    }
+
+    pub(crate) fn set_voice_admission_wait(&mut self, wait: Option<Duration>) {
+        self.voice_admission_wait = wait;
     }
 
     /// Releases the worker stream this output holds, for an owner that replaces it wholesale.

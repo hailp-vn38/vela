@@ -160,6 +160,7 @@ pub(super) async fn handle_socket(
         config.limits.session_event_queue,
         config.websocket.max_frame_bytes,
     );
+    let actor = actor.with_voice_admission_wait(runtimes.voice_admission_wait);
     let actor = match actor.with_delivery_runtime_config(config.speech_output.clone()) {
         Ok(actor) => actor,
         Err(error) => {

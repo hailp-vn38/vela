@@ -159,6 +159,7 @@ impl SessionActor {
         loop {
             tokio::select! {
                 _ = worker_tick.tick() => {
+                    self.poll_llm_start_wait(std::time::Instant::now());
                     self.drain_reported_outcomes();
                     self.drain_speech_output();
                 }

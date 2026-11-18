@@ -1,5 +1,9 @@
 use super::*;
 
+#[cfg(test)]
+#[path = "delivery_admission_wait_tests.rs"]
+mod admission_wait_tests;
+
 impl SessionActor {
     pub(super) fn commit_user_text(&mut self, final_text: String) -> Option<String> {
         let text = final_text.trim();
@@ -255,43 +259,109 @@ impl SessionActor {
             return;
         }
         let turn_id = self.current_turn_id().map(|id| id.get());
-        if self
-            .llm_runtime
-            .start(identity.clone(), request, cancellation)
-            .is_err()
-        {
-            self.turn = None;
-            warn!(
-                subsystem = "voice.llm",
-                event = "llm_operation_start_failed",
-                outcome = "failure",
-                turn_id = turn_id,
-                operation_id = identity.stream(),
-                generation = identity.generation(),
-                "LLM operation could not start"
-            );
-            self.complete_recognition();
+        let system_prompt_bytes = self
+            .llm_messages
+            .first()
+            .and_then(|message| match message {
+                ChatMessage::System { content } => Some(content.len()),
+                _ => None,
+            })
+            .unwrap_or(0);
+        let start = if let Some(wait) = self.voice_admission_wait {
+            let now = Instant::now();
+            self.llm_runtime
+                .start_or_wait(identity.clone(), request, cancellation, now, now + wait)
+        } else {
+            match self
+                .llm_runtime
+                .start(identity.clone(), request, cancellation)
+            {
+                Ok(()) => LlmStartOrWait::Started,
+                Err(_) => LlmStartOrWait::Refused,
+            }
+        };
+        match start {
+            LlmStartOrWait::Started => self.record_llm_operation_started(
+                identity,
+                turn_id,
+                profile_source,
+                system_prompt_bytes,
+                tool_count,
+            ),
+            LlmStartOrWait::Waiting(wait) => {
+                self.pending_llm_start = Some(PendingLlmStart {
+                    wait,
+                    identity,
+                    turn_id,
+                    profile_source,
+                    system_prompt_bytes,
+                    tool_count,
+                });
+            }
+            LlmStartOrWait::Refused => self.record_llm_operation_start_failed(identity, turn_id),
+        }
+    }
+
+    pub(super) fn poll_llm_start_wait(&mut self, now: Instant) {
+        let Some(mut pending) = self.pending_llm_start.take() else {
+            return;
+        };
+        if pending.identity.generation() != self.generation || self.turn.is_none() {
             return;
         }
+        match pending.wait.poll(now) {
+            LlmStartWaitPoll::Pending => self.pending_llm_start = Some(pending),
+            LlmStartWaitPoll::Started => self.record_llm_operation_started(
+                pending.identity,
+                pending.turn_id,
+                pending.profile_source,
+                pending.system_prompt_bytes,
+                pending.tool_count,
+            ),
+            LlmStartWaitPoll::Refused => {
+                self.record_llm_operation_start_failed(pending.identity, pending.turn_id)
+            }
+        }
+    }
+
+    fn record_llm_operation_started(
+        &mut self,
+        identity: WorkerIdentity,
+        turn_id: Option<u64>,
+        profile_source: &'static str,
+        system_prompt_bytes: usize,
+        tool_count: usize,
+    ) {
         info!(
             subsystem = "voice.llm",
             event = "llm_operation_started",
-            turn_id = turn_id,
+            turn_id,
             operation_id = identity.stream(),
             generation = identity.generation(),
             profile_source,
-            system_prompt_bytes = self
-                .llm_messages
-                .first()
-                .and_then(|message| match message {
-                    ChatMessage::System { content } => Some(content.len()),
-                    _ => None,
-                })
-                .unwrap_or(0),
+            system_prompt_bytes,
             tool_count,
             "LLM operation started"
         );
         self.llm_operation = Some(identity);
+    }
+
+    fn record_llm_operation_start_failed(
+        &mut self,
+        identity: WorkerIdentity,
+        turn_id: Option<u64>,
+    ) {
+        self.turn = None;
+        warn!(
+            subsystem = "voice.llm",
+            event = "llm_operation_start_failed",
+            outcome = "failure",
+            turn_id,
+            operation_id = identity.stream(),
+            generation = identity.generation(),
+            "LLM operation could not start"
+        );
+        self.complete_recognition();
     }
 
     fn terminalize_llm_failure(&mut self) {
@@ -467,11 +537,15 @@ impl SessionActor {
     }
 
     pub(super) fn drain_speech_output(&mut self) {
+        self.drain_speech_output_at(Instant::now());
+    }
+
+    pub(super) fn drain_speech_output_at(&mut self, now: Instant) {
         if !self.flush_pending_audio() {
             return;
         }
         loop {
-            let event = match self.speech_output.poll() {
+            let event = match self.speech_output.poll_at(now) {
                 Ok(Some(event)) => event,
                 Ok(None) => break,
                 Err(error) => {
@@ -727,6 +801,7 @@ impl SessionActor {
     }
 
     pub(super) fn cancel_llm(&mut self) {
+        self.pending_llm_start = None;
         if let Some(turn) = &self.turn {
             turn.cancellation.cancel();
         }

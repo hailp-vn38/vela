@@ -26,8 +26,9 @@ use crate::{
     },
     workers::{
         AsrCommand, AsrStreamLease, AsrWorkerEvent, AsrWorkerRuntime, LlmRuntime, LlmRuntimeEvent,
-        TtsWorkerRuntime, VadCaptureCycleId, VadCommand, VadWorkerEvent, VadWorkerLease,
-        VadWorkerRuntime, WorkerIdentity, WorkerRuntimeConfig,
+        LlmStartOrWait, LlmStartWait, LlmStartWaitPoll, TtsWorkerRuntime, VadCaptureCycleId,
+        VadCommand, VadWorkerEvent, VadWorkerLease, VadWorkerRuntime, WorkerIdentity,
+        WorkerRuntimeConfig,
     },
 };
 use std::{
@@ -99,6 +100,8 @@ pub struct SessionActor {
     llm_runtime: std::sync::Arc<LlmRuntime>,
     llm_events: mpsc::Receiver<LlmRuntimeEvent>,
     llm_operation: Option<WorkerIdentity>,
+    pending_llm_start: Option<PendingLlmStart>,
+    voice_admission_wait: Option<Duration>,
     pending_llm_delta: Option<(String, usize)>,
     llm_finish_pending: bool,
     generated_response: String,
@@ -247,6 +250,15 @@ struct PendingDelivery {
     /// it exactly as before — that is RAM conversational state and not the archive's business —
     /// but a tool result is never archived.
     archives_as_assistant: bool,
+}
+
+struct PendingLlmStart {
+    wait: LlmStartWait,
+    identity: WorkerIdentity,
+    turn_id: Option<u64>,
+    profile_source: &'static str,
+    system_prompt_bytes: usize,
+    tool_count: usize,
 }
 
 /// Session actions the Voice Session itself requested that may only take effect once the current
@@ -643,6 +655,7 @@ impl SessionActor {
 
     /// Generation is a cancellation epoch, never an identity reused after overflow.
     pub(super) fn advance_generation(&mut self) -> bool {
+        self.pending_llm_start = None;
         let Some(next) = self.generation.checked_add(1) else {
             self.phase = SessionPhase::Closed;
             let _ = self.urgent_tx.try_send(OutboundMessage::Close(1011));

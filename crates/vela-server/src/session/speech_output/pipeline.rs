@@ -32,11 +32,11 @@ impl SpeechOutput {
         Ok(())
     }
 
-    pub(super) fn synthesize_next(&mut self) -> Result<(), SpeechOutputError> {
-        let Some(segment) = self.pending.pop_front() else {
+    pub(super) fn synthesize_next(&mut self, now: Instant) -> Result<(), SpeechOutputError> {
+        let Some(segment) = self.pending.front() else {
             return Ok(());
         };
-        let text = segment.tts_text;
+        let text = segment.tts_text.clone();
         if let Some(runtime) = &self.tts_runtime {
             let stream = self.tts_stream.expect("TTS worker requires a stream");
             tracing::info!(
@@ -45,12 +45,24 @@ impl SpeechOutput {
                 ?stream,
                 "TTS segment submission requested"
             );
-            let lease = runtime
-                .start_in_stream(stream, text)
-                .map_err(|_| SpeechOutputError::Synthesis)?;
-            self.active_worker = Some(lease);
+            let started = match self.voice_admission_wait {
+                Some(wait) => runtime.start_in_stream_or_wait(stream, text, now, now + wait),
+                None => match runtime.start_in_stream(stream, text) {
+                    Ok(lease) => TtsStreamStart::Started(lease),
+                    Err(_) => TtsStreamStart::Refused,
+                },
+            };
+            match started {
+                TtsStreamStart::Started(lease) => {
+                    self.pending.pop_front();
+                    self.active_worker = Some(lease);
+                }
+                TtsStreamStart::Waiting(wait) => self.start_wait = Some(wait),
+                TtsStreamStart::Refused => return Err(SpeechOutputError::Synthesis),
+            }
             return Ok(());
         }
+        self.pending.pop_front();
         tracing::info!(
             subsystem = "voice.tts",
             event = "tts_synthesis_started",

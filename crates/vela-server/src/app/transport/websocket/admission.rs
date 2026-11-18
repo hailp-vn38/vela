@@ -344,6 +344,8 @@ pub(super) async fn admit(
         vad: resolved_runtimes.vad,
         llm: resolved_runtimes.llm,
         tts: resolved_runtimes.tts,
+        voice_admission_wait: crate::providers::capacity::CapacityPlan::new(&state.config)
+            .voice_admission_wait(),
         vad_segmenter: resolved_runtimes.vad_segmenter,
         vad_pre_roll_samples: resolved_runtimes.vad_pre_roll_samples,
         active_turn_limiter: state.active_turn_limiter.clone(),
