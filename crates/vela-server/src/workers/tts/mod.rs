@@ -142,6 +142,7 @@ struct State {
 
 struct StreamRecord {
     worker: Option<usize>,
+    permit: Option<ProviderCapacityPermit>,
     binding: TtsSelection,
 }
 
