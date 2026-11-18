@@ -162,6 +162,26 @@ _Avoid_: queued turn, capacity-free pending turn
 An application-wide capacity domain limiting concurrent Active Turns independently of provider worker capacity.
 _Avoid_: ASR semaphore, provider limit
 
+**Provider Capacity**:
+The number of inference operations a Provider Instance, or the backing resource it shares, runs at the same time. It is a capacity domain separate from the Active Turn Limiter and from the count of resident native workers.
+_Avoid_: max workers, concurrency slot, worker count
+
+**Workload Class**:
+Who an inference operation serves: Voice (a Conversational Turn of a Voice Session), Diagnostic (a Provider Diagnostic) or Background (a Background Task). The class decides which part of Provider Capacity the operation may use and whether it may wait.
+_Avoid_: priority, request type
+
+**Reserved Voice Capacity**:
+The part of Provider Capacity that only Voice operations may use; Diagnostic and Background operations are refused rather than take it.
+_Avoid_: Voice Reservation (collides with Estimated Reservation), voice slot
+
+**Admission Wait**:
+The bounded period during which a Voice operation that found Provider Capacity exhausted waits, in arrival order, for capacity to be released. It ends in admission, in a Capacity Refusal when its deadline passes, or silently when its Generation ID is invalidated.
+_Avoid_: retry loop, backoff, queueing
+
+**Capacity Refusal**:
+The outcome of a Voice operation that could not obtain Provider Capacity, either immediately or within its Admission Wait. For the Conversational Turn it is a provider failure.
+_Avoid_: busy error, overload drop
+
 **ASR Stream Lease**:
 Capacity reserved for an open recognition stream, from the start of capture until ASR finalization, cancellation, or error.
 _Avoid_: Active Turn, ASR queue slot
