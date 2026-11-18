@@ -46,6 +46,8 @@ async fn test_hub_with_fakes() -> (
 }
 
 mod account_lifecycle;
+#[cfg(any())]
+mod gateway_call;
 mod muse_runtime;
 mod oauth;
 mod pool_models;
