@@ -7,6 +7,7 @@ use vela_server::workers::{AsrWorkerEvent, AsrWorkerRuntime, VadWorkerEvent, Vad
 
 const EVENT_WAIT: Duration = Duration::from_secs(1);
 
+#[allow(dead_code)]
 pub fn next_asr(
     runtime: &AsrWorkerRuntime,
     events: &mut tokio::sync::mpsc::Receiver<AsrWorkerEvent>,
@@ -25,6 +26,7 @@ pub fn next_asr(
     }
 }
 
+#[allow(dead_code)]
 pub fn next_vad(
     runtime: &VadWorkerRuntime,
     events: &mut tokio::sync::mpsc::Receiver<VadWorkerEvent>,
