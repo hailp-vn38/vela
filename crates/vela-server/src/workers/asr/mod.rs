@@ -108,7 +108,7 @@ impl AsrWorkerRuntime {
         config.validate().map_err(AsrWorkerError::InvalidConfig)?;
         let admission =
             ProviderRuntimeAdmission::new(config.max_workers, config.voice_reserved_capacity);
-        Self::build_on_demand(provider, config, admission)
+        Self::on_demand_with_admission(provider, config, admission)
     }
 
     /// On-demand construction variant using an admission view owned by the provider catalog.
@@ -118,14 +118,6 @@ impl AsrWorkerRuntime {
         admission: ProviderRuntimeAdmission,
     ) -> Result<Self, AsrWorkerError> {
         config.validate().map_err(AsrWorkerError::InvalidConfig)?;
-        Self::build_on_demand(provider, config, admission)
-    }
-
-    fn build_on_demand(
-        provider: Arc<dyn AsrProvider>,
-        config: WorkerRuntimeConfig,
-        admission: ProviderRuntimeAdmission,
-    ) -> Result<Self, AsrWorkerError> {
         Ok(Self {
             core: Arc::new(SlotRuntime::new_on_demand(provider, config, admission)),
             sourcing: SessionSourcing::OnDemand,
@@ -141,7 +133,7 @@ impl AsrWorkerRuntime {
         config.validate().map_err(AsrWorkerError::InvalidConfig)?;
         let admission =
             ProviderRuntimeAdmission::new(config.max_workers, config.voice_reserved_capacity);
-        Self::build_retained(provider, config, admission)
+        Self::retained_with_admission(provider, config, admission)
     }
 
     /// Retained construction variant using catalog-owned admission accounting.
@@ -151,14 +143,6 @@ impl AsrWorkerRuntime {
         admission: ProviderRuntimeAdmission,
     ) -> Result<Self, AsrWorkerError> {
         config.validate().map_err(AsrWorkerError::InvalidConfig)?;
-        Self::build_retained(provider, config, admission)
-    }
-
-    fn build_retained(
-        provider: Arc<dyn AsrProvider>,
-        config: WorkerRuntimeConfig,
-        admission: ProviderRuntimeAdmission,
-    ) -> Result<Self, AsrWorkerError> {
         let core = SlotRuntime::new_retained(provider, config, admission)
             .map_err(|_| AsrWorkerError::Initialization)?;
         Ok(Self {
@@ -167,16 +151,16 @@ impl AsrWorkerRuntime {
         })
     }
 
+    /// Closes admission. A terminal event alone cannot acknowledge native destruction.
+    pub fn shutdown_acknowledged(&self) -> bool {
+        self.core.shutdown_acknowledged()
+    }
+
     pub(crate) fn logical_view(&self, quota: ProviderRuntimeAdmission) -> Self {
         Self {
             core: Arc::new(self.core.logical_view(quota)),
             sourcing: self.sourcing,
         }
-    }
-
-    /// Closes admission. A terminal event alone cannot acknowledge native destruction.
-    pub fn shutdown_acknowledged(&self) -> bool {
-        self.core.shutdown_acknowledged()
     }
 
     pub fn session_sourcing(&self) -> SessionSourcing {

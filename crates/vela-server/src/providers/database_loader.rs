@@ -177,7 +177,14 @@ fn load_one(
         ),
         ProviderLoadRequirement::Required | ProviderLoadRequirement::Optional => (
             DatabaseRuntimeStatus::Loaded,
-            materialize_one(config, row, secrets, loaded, None, None, metering),
+            materialize_one(
+                config,
+                row,
+                secrets,
+                loaded,
+                MaterializeCapacity::default(),
+                metering,
+            ),
         ),
     };
     match outcome {
@@ -265,7 +272,17 @@ pub fn materialize_provider_with_admission(
             .map_err(|_| DatabaseRuntimeFailure::Configuration)?;
     }
     let mut loaded = empty_loaded();
-    materialize_one(config, row, secrets, &mut loaded, Some(quota), None, None)?;
+    materialize_one(
+        config,
+        row,
+        secrets,
+        &mut loaded,
+        MaterializeCapacity {
+            quota: Some(quota),
+            physical: None,
+        },
+        None,
+    )?;
     Ok(loaded.runtimes)
 }
 
@@ -291,8 +308,10 @@ pub(crate) fn materialize_provider_from_artifacts(
         row,
         secrets,
         &mut loaded,
-        Some(quota),
-        Some(physical_capacity),
+        MaterializeCapacity {
+            quota: Some(quota),
+            physical: Some(physical_capacity),
+        },
         source,
         metering,
     )?;
@@ -304,8 +323,7 @@ fn materialize_one(
     row: &DesiredProvider,
     secrets: &dyn SecretResolver,
     loaded: &mut LoadedProviders,
-    quota: Option<ProviderRuntimeAdmission>,
-    physical: Option<usize>,
+    capacity: MaterializeCapacity,
     metering: Option<&MeteringDeps>,
 ) -> Result<(), DatabaseRuntimeFailure> {
     let source = if row.id == 0 {
@@ -313,9 +331,14 @@ fn materialize_one(
     } else {
         ProviderSource::Database
     };
-    materialize_one_from_source(
-        config, row, secrets, loaded, quota, physical, source, metering,
-    )
+    materialize_one_from_source(config, row, secrets, loaded, capacity, source, metering)
+}
+
+/// Admission view and physical width a materialized runtime is built against.
+#[derive(Clone, Default)]
+struct MaterializeCapacity {
+    quota: Option<ProviderRuntimeAdmission>,
+    physical: Option<usize>,
 }
 
 fn materialize_one_from_source(
@@ -323,11 +346,11 @@ fn materialize_one_from_source(
     row: &DesiredProvider,
     secrets: &dyn SecretResolver,
     loaded: &mut LoadedProviders,
-    quota: Option<ProviderRuntimeAdmission>,
-    physical: Option<usize>,
+    capacity: MaterializeCapacity,
     source: ProviderSource,
     metering: Option<&MeteringDeps>,
 ) -> Result<(), DatabaseRuntimeFailure> {
+    let MaterializeCapacity { quota, physical } = capacity;
     let mut value = super::factory_support::effective_local_config(
         &row.adapter,
         desired_value(row, source)?,

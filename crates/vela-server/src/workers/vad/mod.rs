@@ -136,7 +136,7 @@ impl VadWorkerRuntime {
         config.validate().map_err(VadWorkerError::InvalidConfig)?;
         let admission =
             ProviderRuntimeAdmission::new(config.max_workers, config.voice_reserved_capacity);
-        Self::build_on_demand(provider, config, admission)
+        Self::on_demand_with_admission(provider, config, admission)
     }
 
     /// On-demand construction variant using an admission view owned by the provider catalog.
@@ -146,14 +146,6 @@ impl VadWorkerRuntime {
         admission: ProviderRuntimeAdmission,
     ) -> Result<Self, VadWorkerError> {
         config.validate().map_err(VadWorkerError::InvalidConfig)?;
-        Self::build_on_demand(provider, config, admission)
-    }
-
-    fn build_on_demand(
-        provider: Arc<dyn VadProvider>,
-        config: WorkerRuntimeConfig,
-        admission: ProviderRuntimeAdmission,
-    ) -> Result<Self, VadWorkerError> {
         Ok(Self {
             core: Arc::new(SlotRuntime::new_on_demand(provider, config, admission)),
             sourcing: SessionSourcing::OnDemand,
@@ -169,7 +161,7 @@ impl VadWorkerRuntime {
         config.validate().map_err(VadWorkerError::InvalidConfig)?;
         let admission =
             ProviderRuntimeAdmission::new(config.max_workers, config.voice_reserved_capacity);
-        Self::build_retained(provider, config, admission)
+        Self::retained_with_admission(provider, config, admission)
     }
 
     /// Retained construction variant using catalog-owned admission accounting.
@@ -179,14 +171,6 @@ impl VadWorkerRuntime {
         admission: ProviderRuntimeAdmission,
     ) -> Result<Self, VadWorkerError> {
         config.validate().map_err(VadWorkerError::InvalidConfig)?;
-        Self::build_retained(provider, config, admission)
-    }
-
-    fn build_retained(
-        provider: Arc<dyn VadProvider>,
-        config: WorkerRuntimeConfig,
-        admission: ProviderRuntimeAdmission,
-    ) -> Result<Self, VadWorkerError> {
         let core = SlotRuntime::new_retained(provider, config, admission)
             .map_err(|_| VadWorkerError::Initialization)?;
         Ok(Self {
@@ -195,16 +179,16 @@ impl VadWorkerRuntime {
         })
     }
 
+    /// Closes admission. A terminal event alone cannot acknowledge native destruction.
+    pub fn shutdown_acknowledged(&self) -> bool {
+        self.core.shutdown_acknowledged()
+    }
+
     pub(crate) fn logical_view(&self, quota: ProviderRuntimeAdmission) -> Self {
         Self {
             core: Arc::new(self.core.logical_view(quota)),
             sourcing: self.sourcing,
         }
-    }
-
-    /// Closes admission. A terminal event alone cannot acknowledge native destruction.
-    pub fn shutdown_acknowledged(&self) -> bool {
-        self.core.shutdown_acknowledged()
     }
 
     pub fn session_sourcing(&self) -> SessionSourcing {

@@ -166,7 +166,7 @@ fn resolve_provider_error(request: &Request, cause: ResolveProviderError) -> Res
             StatusCode::SERVICE_UNAVAILABLE,
             "database_unavailable",
         ),
-        ResolveProviderError::Database(cause) if matches!(cause, sqlx::Error::RowNotFound) => {
+        ResolveProviderError::Database(sqlx::Error::RowNotFound) => {
             error(request, StatusCode::NOT_FOUND, "not_found")
         }
         ResolveProviderError::Database(cause) => sql_error(request, &cause),

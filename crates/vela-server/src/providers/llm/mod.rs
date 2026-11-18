@@ -885,10 +885,10 @@ pub(crate) async fn stream_openai_structured_request(
                 match source.next().await {
                     Some(Ok(response)) => {
                         for choice in response.choices {
-                            if let Some(text) = choice.delta.content {
-                                if !text.is_empty() {
-                                    pending.push_back(Ok(LlmEvent::TextDelta(text)));
-                                }
+                            if let Some(text) = choice.delta.content
+                                && !text.is_empty()
+                            {
+                                pending.push_back(Ok(LlmEvent::TextDelta(text)));
                             }
                             if let Some(calls) = choice.delta.tool_calls {
                                 for call in calls {

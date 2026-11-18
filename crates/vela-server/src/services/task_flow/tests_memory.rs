@@ -313,8 +313,7 @@ impl TaskFlow {
                 core: core.clone(),
                 database: Some(database.clone()),
             },
-            None,
-            None,
+            Default::default(),
         )
         .await
         .unwrap();

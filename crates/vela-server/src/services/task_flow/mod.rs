@@ -339,8 +339,10 @@ pub(crate) async fn init_from_app_config_with_catalog_and_observers(
         autoflow_notify.clone(),
         catalog,
         memory,
-        usage_ledger,
-        health_observer,
+        LlmObservers {
+            usage_ledger,
+            health_observer,
+        },
     )
     .await?;
 
@@ -352,6 +354,13 @@ pub(crate) async fn init_from_app_config_with_catalog_and_observers(
     })
 }
 
+/// Usage and health observers the orchestrator's LLM calls report to.
+#[derive(Default)]
+struct LlmObservers {
+    usage_ledger: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,
+    health_observer: Option<Arc<dyn crate::providers::llm::metered::LlmOutcomeObserver>>,
+}
+
 async fn init_orchestrator_and_task_manager(
     cfg: &OrchestratorSectionConfig,
     wiki_cfg: &WikiSectionConfig,
@@ -359,9 +368,12 @@ async fn init_orchestrator_and_task_manager(
     autoflow_notify: Arc<Notify>,
     catalog: &[ResolvedLlmProvider],
     memory: TaskMemoryAccess,
-    usage_ledger: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,
-    health_observer: Option<Arc<dyn crate::providers::llm::metered::LlmOutcomeObserver>>,
+    observers: LlmObservers,
 ) -> Result<(Arc<Orchestrator>, Arc<TaskManager>), TaskFlowError> {
+    let LlmObservers {
+        usage_ledger,
+        health_observer,
+    } = observers;
     std::fs::create_dir_all(&cfg.store_dir)?;
     std::fs::create_dir_all(&cfg.tasks_store_dir)?;
     std::fs::create_dir_all(&cfg.reports_dir)?;
