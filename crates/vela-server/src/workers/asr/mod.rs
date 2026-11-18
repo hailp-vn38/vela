@@ -72,6 +72,24 @@ pub struct AsrWorkerRuntime {
     core: Arc<SlotRuntime<AsrKind>>,
 }
 
+impl super::ResidentRuntime for AsrWorkerRuntime {
+    fn readiness(&self) -> super::NativeReadiness {
+        AsrWorkerRuntime::readiness(self)
+    }
+
+    fn health_flags(&self) -> Vec<Arc<std::sync::atomic::AtomicBool>> {
+        AsrWorkerRuntime::health_flags(self)
+    }
+
+    fn work_pending(&self) -> bool {
+        self.pilot_work_pending()
+    }
+
+    fn shutdown_acknowledged(&self) -> bool {
+        AsrWorkerRuntime::shutdown_acknowledged(self)
+    }
+}
+
 impl AsrWorkerRuntime {
     /// Physical work remains occupied until terminal acknowledgement, including quarantine.
     pub(crate) fn pilot_work_pending(&self) -> bool {

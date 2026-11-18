@@ -301,22 +301,12 @@ impl FactoryMaterializer {
                     .and_then(|descriptor| serde_json::to_value(&descriptor.capabilities).ok())
             });
         let mut readiness = crate::workers::NativeReadiness::default();
-        for runtime in catalog.asr.values() {
-            readiness.add(runtime.readiness());
-        }
-        for runtime in catalog.vad.values() {
-            readiness.add(runtime.runtime.readiness());
-        }
-        for runtime in catalog.tts.values() {
-            readiness.add(runtime.readiness());
+        for resident in catalog.residents() {
+            readiness.add(resident.readiness());
         }
         let health_flags = catalog
-            .asr
-            .values()
-            .flat_map(|r| r.health_flags())
-            .chain(catalog.vad.values().flat_map(|r| r.runtime.health_flags()))
-            .chain(catalog.tts.values().flat_map(|r| r.health_flags()))
-            .chain(catalog.speaker.values().flat_map(|r| r.health_flags()))
+            .residents()
+            .flat_map(|resident| resident.health_flags())
             .collect();
         self.builds.fetch_add(1, Ordering::Relaxed);
         tracing::info!(

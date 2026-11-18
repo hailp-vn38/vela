@@ -93,6 +93,20 @@ pub struct LlmRuntime {
     cancellations: Arc<Mutex<HashMap<WorkerIdentity, CancellationToken>>>,
 }
 
+impl super::ResidentRuntime for LlmRuntime {
+    fn health_flags(&self) -> Vec<Arc<std::sync::atomic::AtomicBool>> {
+        Vec::new()
+    }
+
+    fn work_pending(&self) -> bool {
+        self.pilot_work_pending()
+    }
+
+    fn shutdown_acknowledged(&self) -> bool {
+        LlmRuntime::shutdown_acknowledged(self)
+    }
+}
+
 /// One bounded, tool-free LLM request that is independent of a Voice Session.
 pub struct LlmDiagnosticOperation {
     provider: Arc<dyn LlmProvider>,

@@ -158,6 +158,24 @@ pub struct TtsWorkerRuntime {
     binding: TtsSelection,
 }
 
+impl super::ResidentRuntime for TtsWorkerRuntime {
+    fn readiness(&self) -> super::NativeReadiness {
+        TtsWorkerRuntime::readiness(self)
+    }
+
+    fn health_flags(&self) -> Vec<Arc<AtomicBool>> {
+        TtsWorkerRuntime::health_flags(self)
+    }
+
+    fn work_pending(&self) -> bool {
+        self.pilot_work_pending()
+    }
+
+    fn shutdown_acknowledged(&self) -> bool {
+        TtsWorkerRuntime::shutdown_acknowledged(self)
+    }
+}
+
 /// Provider-boundary WAV returned by a TTS diagnostic. It deliberately never enters Voice
 /// delivery conversion, resampling or Opus encoding.
 pub struct TtsDiagnosticOutput {

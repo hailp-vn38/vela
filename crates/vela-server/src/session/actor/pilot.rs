@@ -1,7 +1,40 @@
 use super::*;
-use crate::session::pilot::PilotAdmission;
+use crate::{session::pilot::PilotAdmission, workers::ResidentRuntime};
+
+#[derive(Clone)]
+struct PipelineRuntimes {
+    asr: std::sync::Arc<crate::workers::AsrWorkerRuntime>,
+    vad: std::sync::Arc<crate::workers::VadWorkerRuntime>,
+    tts: std::sync::Arc<crate::workers::TtsWorkerRuntime>,
+    llm: std::sync::Arc<crate::workers::LlmRuntime>,
+}
+
+impl PipelineRuntimes {
+    fn work_pending(&self) -> bool {
+        self.asr.work_pending()
+            || self.vad.work_pending()
+            || self.tts.work_pending()
+            || self.llm.work_pending()
+    }
+
+    async fn wait_idle(&self) {
+        self.asr.wait_pilot_work_idle().await;
+        self.vad.wait_pilot_work_idle().await;
+        self.tts.wait_pilot_work_idle().await;
+        self.llm.wait_pilot_work_idle().await;
+    }
+}
 
 impl SessionActor {
+    fn pipeline_runtimes(&self) -> PipelineRuntimes {
+        PipelineRuntimes {
+            asr: std::sync::Arc::clone(&self.asr_runtime),
+            vad: std::sync::Arc::clone(&self.vad_runtime),
+            tts: std::sync::Arc::clone(&self.tts_runtime),
+            llm: std::sync::Arc::clone(&self.llm_runtime),
+        }
+    }
+
     pub fn with_pilot_admission(mut self, admission: PilotAdmission, status: bool) -> Self {
         self.pilot_admission = admission;
         self.pipeline_status = status;
@@ -53,10 +86,7 @@ impl SessionActor {
         if self.phase == SessionPhase::Ready
             && self.turn.is_none()
             && self.pipeline_writer_pending.is_empty()
-            && !self.asr_runtime.pilot_work_pending()
-            && !self.vad_runtime.pilot_work_pending()
-            && !self.tts_runtime.pilot_work_pending()
-            && !self.llm_runtime.pilot_work_pending()
+            && !self.pipeline_runtimes().work_pending()
         {
             self.pipeline_permit = None;
         }
@@ -66,15 +96,9 @@ impl SessionActor {
         let Some(permit) = self.pipeline_permit.take() else {
             return;
         };
-        let asr = self.asr_runtime.clone();
-        let vad = self.vad_runtime.clone();
-        let tts = self.tts_runtime.clone();
-        let llm = self.llm_runtime.clone();
+        let runtimes = self.pipeline_runtimes();
         let writer = self.pipeline_writer_terminal.take();
-        if !asr.pilot_work_pending()
-            && !vad.pilot_work_pending()
-            && !tts.pilot_work_pending()
-            && !llm.pilot_work_pending()
+        if !runtimes.work_pending()
             && writer
                 .as_ref()
                 .is_none_or(|done| *done.borrow() || done.has_changed().is_err())
@@ -86,10 +110,7 @@ impl SessionActor {
         if let Ok(handle) = tokio::runtime::Handle::try_current() {
             handle.spawn(async move {
                 let _permit = permit;
-                asr.wait_pilot_work_idle().await;
-                vad.wait_pilot_work_idle().await;
-                tts.wait_pilot_work_idle().await;
-                llm.wait_pilot_work_idle().await;
+                runtimes.wait_idle().await;
                 if let Some(mut done) = writer {
                     while !*done.borrow_and_update() {
                         if done.changed().await.is_err() {

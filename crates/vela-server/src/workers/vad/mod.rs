@@ -99,6 +99,24 @@ pub struct VadWorkerRuntime {
     core: Arc<SlotRuntime<VadKind>>,
 }
 
+impl super::ResidentRuntime for VadWorkerRuntime {
+    fn readiness(&self) -> super::NativeReadiness {
+        VadWorkerRuntime::readiness(self)
+    }
+
+    fn health_flags(&self) -> Vec<Arc<std::sync::atomic::AtomicBool>> {
+        VadWorkerRuntime::health_flags(self)
+    }
+
+    fn work_pending(&self) -> bool {
+        self.pilot_work_pending()
+    }
+
+    fn shutdown_acknowledged(&self) -> bool {
+        VadWorkerRuntime::shutdown_acknowledged(self)
+    }
+}
+
 impl VadWorkerRuntime {
     /// Physical work remains occupied until terminal acknowledgement, including quarantine.
     pub(crate) fn pilot_work_pending(&self) -> bool {
