@@ -272,10 +272,6 @@ impl VadWorkerRuntime {
     pub fn supervise_pending(&self) {
         self.core.supervise_pending();
     }
-
-    pub(in crate::workers) fn reap_timeouts(&self) -> Option<VadWorkerEvent> {
-        self.core.reap_timeouts()
-    }
 }
 
 fn map_slot_error(error: SlotError) -> VadWorkerError {

@@ -1,8 +1,12 @@
 //! Background streams have their own event queue; Voice supervision cannot consume them.
 use super::*;
 use std::{
-    sync::atomic::{AtomicBool, Ordering},
-    time::Duration,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread,
+    time::{Duration, Instant},
 };
 
 pub struct AsrBackgroundOperation {
@@ -11,34 +15,23 @@ pub struct AsrBackgroundOperation {
     completed: Arc<AtomicBool>,
     cleanup_started: AtomicBool,
 }
-impl AsrWorkerRuntime {
-    pub fn has_background_capacity(&self) -> bool {
-        self.admission.has_background_capacity()
-    }
-    pub fn open_background(&self) -> Result<AsrBackgroundOperation, AsrWorkerError> {
-        let mut isolated = self.clone();
-        let (tx, rx) = mpsc::channel();
-        isolated.events_tx = EventSender {
-            tx,
-            waker: Default::default(),
-        };
-        isolated.events_rx = Arc::new(Mutex::new(rx));
-        let completed = Arc::new(AtomicBool::new(false));
-        let identity =
-            WorkerIdentity::new(format!("background-asr:{}", uuid::Uuid::new_v4()), 0, 0);
-        let lease = isolated.open_class(
-            identity,
-            ProviderWorkloadClass::Background,
-            Some(completed.clone()),
-        )?;
-        Ok(AsrBackgroundOperation {
-            runtime: isolated,
+
+impl AsrBackgroundOperation {
+    pub(super) fn new(
+        runtime: AsrWorkerRuntime,
+        lease: AsrStreamLease,
+        completed: Arc<AtomicBool>,
+    ) -> Self {
+        Self {
+            runtime,
             lease,
             completed,
             cleanup_started: AtomicBool::new(false),
-        })
+        }
     }
+}
 
+impl AsrWorkerRuntime {
     /// Transcribes a canonical 16 kHz mono PCM buffer on the Background workload lane
     /// (`ProviderWorkloadClass::Background`), returning both the transcript text and timed subtitle segments.
     pub async fn transcribe_background_pcm_detailed(
@@ -49,8 +42,8 @@ impl AsrWorkerRuntime {
         let runtime = self.clone();
         tokio::task::spawn_blocking(move || {
             let op = runtime.open_background()?;
-            let push_deadline =
-                Instant::now() + runtime.config.final_timeout + Duration::from_secs(5);
+            let config = runtime.runtime_config();
+            let push_deadline = Instant::now() + config.final_timeout + Duration::from_secs(5);
 
             for chunk in pcm.samples().chunks(FRAME_SAMPLES) {
                 let mut frame = Some(PcmF32Mono::from_samples(chunk.to_vec()));
@@ -116,8 +109,8 @@ impl AsrWorkerRuntime {
             }
 
             let final_deadline = Instant::now()
-                + runtime.config.final_timeout
-                + runtime.config.cleanup_grace
+                + config.final_timeout
+                + config.cleanup_grace
                 + Duration::from_secs(1);
 
             loop {
@@ -173,7 +166,7 @@ impl AsrBackgroundOperation {
         self.completed.load(Ordering::Acquire)
     }
     pub fn cleanup_grace(&self) -> Duration {
-        self.runtime.config.cleanup_grace
+        self.runtime.runtime_config().cleanup_grace
     }
     /// Call outside the async executor. Quarantine preserves the exact slot's permit.
     pub fn cleanup(&self) -> bool {
@@ -183,16 +176,7 @@ impl AsrBackgroundOperation {
             let _ = self.send(AsrCommand::Cancel);
             while self.poll().is_some() {}
             if Instant::now() >= deadline {
-                if let Some(slot) = self
-                    .runtime
-                    .state
-                    .lock()
-                    .expect("ASR state poisoned")
-                    .slots
-                    .get_mut(&self.lease)
-                {
-                    slot.state = SlotState::Quarantined;
-                }
+                self.runtime.core.quarantine(SlotLease(self.lease.0));
                 return false;
             }
             thread::sleep(Duration::from_millis(5));

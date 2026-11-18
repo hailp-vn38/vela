@@ -1,6 +1,6 @@
 use super::*;
 use crate::providers::{AsrError, AsrEvent, AsrResult, AsrSession, AsrTimedSegment};
-use std::sync::{Condvar, atomic::AtomicUsize};
+use std::sync::{Condvar, Mutex, atomic::AtomicUsize};
 
 #[derive(Default)]
 struct Gate {
@@ -184,8 +184,12 @@ fn asr_background_drop_waits_for_exact_cleanup_acknowledgement() {
 }
 #[test]
 fn asr_background_rejects_provider_with_all_capacity_reserved_for_voice() {
-    let (mut runtime, _, _, _) = fixture();
-    runtime.admission = ProviderRuntimeAdmission::new(1, 1);
+    let (runtime, _, _, _) = fixture();
+    let runtime = AsrWorkerRuntime::new_with_admission(
+        Arc::clone(runtime.provider()),
+        runtime.runtime_config(),
+        ProviderRuntimeAdmission::new(1, 1),
+    );
     assert!(!runtime.has_background_capacity());
     assert!(matches!(
         runtime.open_background(),
