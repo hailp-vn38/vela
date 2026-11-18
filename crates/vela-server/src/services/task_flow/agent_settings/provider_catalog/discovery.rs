@@ -11,8 +11,8 @@ fn gateway_base_url(
     binding: &crate::services::llm_gateway::GatewayBinding,
 ) -> String {
     state
-        .llm_gateway_hub
-        .leases()
+        .provider_build_context
+        .gateway
         .vendor_of(binding)
         .unwrap_or(crate::services::llm_gateway::GatewayVendor::OpenaiCodex)
         .default_base_url()

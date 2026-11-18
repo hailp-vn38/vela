@@ -133,21 +133,37 @@ pub fn materialize_database_providers(
     plan: &ProviderLoadPlan,
     secrets: &dyn SecretResolver,
 ) -> Result<DatabaseMaterialization, RequiredProviderUnavailable> {
-    materialize_database_providers_with_metering(config, rows, plan, secrets, None)
+    materialize_database_providers_with_context_and_metering(
+        config,
+        rows,
+        plan,
+        secrets,
+        &crate::providers::factory::ProviderBuildContext::isolated(),
+        None,
+    )
 }
 
-pub(crate) fn materialize_database_providers_with_metering(
+pub(crate) fn materialize_database_providers_with_context_and_metering(
     config: &AppConfig,
     rows: Vec<DesiredProvider>,
     plan: &ProviderLoadPlan,
     secrets: &dyn SecretResolver,
+    build_context: &crate::providers::factory::ProviderBuildContext,
     metering: Option<&MeteringDeps>,
 ) -> Result<DatabaseMaterialization, RequiredProviderUnavailable> {
     let mut loaded = empty_loaded();
     let mut states = HashMap::with_capacity(rows.len());
     for row in rows {
         let requirement = plan.requirement(&row.key);
-        let state = load_one(config, &row, requirement, secrets, &mut loaded, metering);
+        let state = load_one(
+            config,
+            &row,
+            requirement,
+            secrets,
+            &mut loaded,
+            build_context,
+            metering,
+        );
         if requirement == ProviderLoadRequirement::Required
             && let Some(failure) = state.failure
         {
@@ -167,6 +183,7 @@ fn load_one(
     requirement: ProviderLoadRequirement,
     secrets: &dyn SecretResolver,
     loaded: &mut LoadedProviders,
+    build_context: &crate::providers::factory::ProviderBuildContext,
     metering: Option<&MeteringDeps>,
 ) -> DatabaseRuntimeState {
     // An unbound provider is still configuration-validated, so Admin inspection is honest, but it
@@ -184,6 +201,7 @@ fn load_one(
                 secrets,
                 loaded,
                 MaterializeCapacity::default(),
+                build_context,
                 metering,
             ),
         ),
@@ -257,6 +275,22 @@ pub fn materialize_provider_with_admission(
     secrets: &dyn SecretResolver,
     quota: ProviderRuntimeAdmission,
 ) -> Result<RuntimeCatalog, DatabaseRuntimeFailure> {
+    materialize_provider_with_context_and_admission(
+        config,
+        row,
+        secrets,
+        quota,
+        &crate::providers::factory::ProviderBuildContext::isolated(),
+    )
+}
+
+pub(crate) fn materialize_provider_with_context_and_admission(
+    config: &AppConfig,
+    row: &DesiredProvider,
+    secrets: &dyn SecretResolver,
+    quota: ProviderRuntimeAdmission,
+    build_context: &crate::providers::factory::ProviderBuildContext,
+) -> Result<RuntimeCatalog, DatabaseRuntimeFailure> {
     for worker in [
         vad_worker_config(config, None),
         asr_worker_config(config, None),
@@ -276,6 +310,7 @@ pub fn materialize_provider_with_admission(
             quota: Some(quota),
             physical: None,
         },
+        build_context,
         None,
     )?;
     Ok(loaded.runtimes)
@@ -288,6 +323,11 @@ pub(crate) enum ProviderSource {
     Draft,
 }
 
+pub(crate) struct ProviderMaterializationContext<'a> {
+    pub build_context: &'a crate::providers::factory::ProviderBuildContext,
+    pub metering: Option<&'a MeteringDeps>,
+}
+
 pub(crate) fn materialize_provider_from_artifacts(
     config: &AppConfig,
     row: &DesiredProvider,
@@ -295,7 +335,7 @@ pub(crate) fn materialize_provider_from_artifacts(
     quota: ProviderRuntimeAdmission,
     physical_capacity: usize,
     source: ProviderSource,
-    metering: Option<&MeteringDeps>,
+    runtime: &ProviderMaterializationContext<'_>,
 ) -> Result<RuntimeCatalog, DatabaseRuntimeFailure> {
     let mut loaded = empty_loaded();
     materialize_one_from_source(
@@ -308,7 +348,7 @@ pub(crate) fn materialize_provider_from_artifacts(
             physical: Some(physical_capacity),
         },
         source,
-        metering,
+        runtime,
     )?;
     Ok(loaded.runtimes)
 }
@@ -319,6 +359,7 @@ fn materialize_one(
     secrets: &dyn SecretResolver,
     loaded: &mut LoadedProviders,
     capacity: MaterializeCapacity,
+    build_context: &crate::providers::factory::ProviderBuildContext,
     metering: Option<&MeteringDeps>,
 ) -> Result<(), DatabaseRuntimeFailure> {
     let source = if row.id == 0 {
@@ -326,7 +367,18 @@ fn materialize_one(
     } else {
         ProviderSource::Database
     };
-    materialize_one_from_source(config, row, secrets, loaded, capacity, source, metering)
+    materialize_one_from_source(
+        config,
+        row,
+        secrets,
+        loaded,
+        capacity,
+        source,
+        &ProviderMaterializationContext {
+            build_context,
+            metering,
+        },
+    )
 }
 
 /// Admission view and physical width a materialized runtime is built against.
@@ -343,8 +395,12 @@ fn materialize_one_from_source(
     loaded: &mut LoadedProviders,
     capacity: MaterializeCapacity,
     source: ProviderSource,
-    metering: Option<&MeteringDeps>,
+    runtime: &ProviderMaterializationContext<'_>,
 ) -> Result<(), DatabaseRuntimeFailure> {
+    let ProviderMaterializationContext {
+        build_context,
+        metering,
+    } = runtime;
     let MaterializeCapacity { quota, physical } = capacity;
     let mut value = super::factory_support::effective_local_config(
         &row.adapter,
@@ -472,7 +528,7 @@ fn materialize_one_from_source(
             let provider = registry
                 .llm_factory(instance.adapter())
                 .map_err(|_| ())?
-                .build(&instance)
+                .build(&instance, build_context)
                 .map_err(|_| ())?;
             let provider = match metering {
                 Some(deps) => {

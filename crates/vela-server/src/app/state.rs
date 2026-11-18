@@ -74,6 +74,11 @@ impl Default for AdminTaskControlState {
 }
 
 /// Application-owned state. Production sessions resolve a fixed runtime snapshot from catalogs.
+pub(crate) struct GatewayRuntimeDependencies {
+    pub usage_ledger: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,
+    pub hub: Arc<crate::services::llm_gateway::LlmGatewayHub>,
+}
+
 #[derive(Clone)]
 pub struct AppState {
     pub wiki_engine: Option<Arc<llm_wiki::WikiEngine>>,
@@ -98,6 +103,7 @@ pub struct AppState {
     /// Router construction may be repeated in tests; only one reminder scanner belongs to state.
     pub reminder_scheduler_started: Arc<std::sync::atomic::AtomicBool>,
     pub llm_gateway_hub: Arc<crate::services::llm_gateway::LlmGatewayHub>,
+    pub(crate) provider_build_context: Arc<crate::providers::ProviderBuildContext>,
     /// Process-local provider health observations shared by Admin and provider traffic.
     pub(crate) provider_health: crate::services::provider::health::ProviderHealth,
     pub(crate) provider_health_scheduler_started: Arc<std::sync::atomic::AtomicBool>,
@@ -834,7 +840,7 @@ impl AppState {
                 Arc::clone(&self.config),
                 self.database.clone(),
                 Arc::clone(&self.secret_resolver),
-                self.llm_gateway_hub.leases(),
+                Arc::clone(&self.provider_build_context.gateway),
                 self.provider_runtime_manager.clone(),
             ),
         ));
@@ -910,6 +916,37 @@ impl AppState {
         lifecycle: Arc<RuntimeLifecycle>,
         usage_ledger: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,
     ) -> Self {
+        let llm_gateway_hub = Arc::new(crate::services::llm_gateway::LlmGatewayHub::new(
+            database.as_ref().map(|db| db.pool().clone()),
+            Arc::clone(&secret_resolver),
+        ));
+        Self::new_with_database_runtime_snapshot_resolver_usage_and_gateway(
+            config,
+            loaded,
+            database,
+            database_runtime_snapshot,
+            secret_resolver,
+            lifecycle,
+            GatewayRuntimeDependencies {
+                usage_ledger,
+                hub: llm_gateway_hub,
+            },
+        )
+    }
+
+    pub(crate) fn new_with_database_runtime_snapshot_resolver_usage_and_gateway(
+        config: AppConfig,
+        loaded: LoadedProviders,
+        database: Option<Database>,
+        database_runtime_snapshot: Option<DatabaseRuntimeSnapshot>,
+        secret_resolver: Arc<dyn SecretResolver>,
+        lifecycle: Arc<RuntimeLifecycle>,
+        gateway_runtime: GatewayRuntimeDependencies,
+    ) -> Self {
+        let GatewayRuntimeDependencies {
+            usage_ledger,
+            hub: llm_gateway_hub,
+        } = gateway_runtime;
         let supervisor = Arc::new(WorkerSupervisor::start(
             loaded
                 .runtimes
@@ -980,16 +1017,15 @@ impl AppState {
                 Arc::clone(&secret_resolver),
             )
         });
-        let llm_gateway_hub = Arc::new(crate::services::llm_gateway::LlmGatewayHub::new(
-            database.as_ref().map(|db| db.pool().clone()),
-            Arc::clone(&secret_resolver),
+        let provider_build_context = Arc::new(crate::providers::ProviderBuildContext::from_hub(
+            &llm_gateway_hub,
         ));
         let provider_health = crate::services::provider::health::ProviderHealth::new(Arc::new(
             crate::services::provider::health::ProductionProber::new(
                 Arc::clone(&config),
                 database.clone().map(Arc::new),
                 Arc::clone(&secret_resolver),
-                llm_gateway_hub.leases(),
+                Arc::clone(&llm_gateway_hub.leases()),
                 None,
             ),
         ));
@@ -1028,6 +1064,7 @@ impl AppState {
             device_presence,
             reminder_scheduler_started: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             llm_gateway_hub,
+            provider_build_context,
             provider_health,
             provider_health_scheduler_started: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             llm_usage,

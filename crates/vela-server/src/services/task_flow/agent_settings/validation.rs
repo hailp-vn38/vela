@@ -420,13 +420,15 @@ async fn reconfigure_orchestrator_with_settings(
     let skills =
         super::super::skills::catalog_snapshot(state.config.orchestrator.skills_dir.as_deref())
             .await;
-    let (providers, defs) = super::resolution::build_agent_definitions_with_skills_and_usage(
-        &state.config.orchestrator,
-        settings,
-        &catalog,
-        &skills,
-        state.llm_usage.clone(),
-    );
+    let (providers, defs) =
+        super::resolution::build_agent_definitions_with_skills_and_context_and_usage(
+            &state.config.orchestrator,
+            settings,
+            &catalog,
+            &skills,
+            &state.provider_build_context,
+            state.llm_usage.clone(),
+        );
     orch.reconfigure(providers, defs)
         .await
         .map_err(|e| e.to_string())

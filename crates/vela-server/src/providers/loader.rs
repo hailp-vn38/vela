@@ -112,6 +112,7 @@ impl LoadedProviders {
 pub(crate) fn load_local_with_metering(
     config: &AppConfig,
     metering: Option<&MeteringDeps>,
+    build_context: &crate::providers::factory::ProviderBuildContext,
 ) -> Result<LoadedProviders, ProviderLoadError> {
     config
         .validate()
@@ -188,7 +189,9 @@ pub(crate) fn load_local_with_metering(
         if id != &defaults.llm && effective_vision_id != Some(id.as_str()) {
             continue;
         }
-        let provider = registry.llm_factory(instance.adapter())?.build(instance)?;
+        let provider = registry
+            .llm_factory(instance.adapter())?
+            .build(instance, build_context)?;
         let provider = match metering {
             Some(deps) => {
                 let provider_ref = ProviderRef::parse(&format!("config:llm:{id}"), Some("llm"))
@@ -351,11 +354,13 @@ mod tests {
         .expect("open ledger database");
         let ledger = Arc::new(LlmUsageLedger::new(database));
         let deps = MeteringDeps::new(Arc::clone(&ledger));
-        let loaded =
-            tokio::task::spawn_blocking(move || load_local_with_metering(&config, Some(&deps)))
-                .await
-                .unwrap()
-                .unwrap();
+        let context = crate::providers::factory::ProviderBuildContext::isolated();
+        let loaded = tokio::task::spawn_blocking(move || {
+            load_local_with_metering(&config, Some(&deps), &context)
+        })
+        .await
+        .unwrap()
+        .unwrap();
         assert!(loaded.runtimes.llm.contains_key("test_llm"));
         let provider = loaded.runtimes.llm["test_llm"].provider();
         let mut stream = provider

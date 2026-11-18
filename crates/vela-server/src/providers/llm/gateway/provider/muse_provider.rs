@@ -7,6 +7,7 @@ use std::{
 };
 
 use crate::{
+    providers::factory::PersistMuseRuntimeCredential,
     providers::llm::{
         DurableMediaProvider, LlmCapabilityTag, LlmError, LlmEventStream, LlmOperation, LlmOutput,
         LlmProvider, LlmRequest, MAX_REFERENCE_IMAGES, collect_chat_stream,
@@ -36,6 +37,7 @@ pub struct MuseProvider {
     pub(super) http: reqwest::Client,
     pub(super) tags: Vec<LlmCapabilityTag>,
     pub(super) muse_transport: Option<Arc<dyn MuseVmTransport>>,
+    pub(super) persist_muse_runtime_credential: PersistMuseRuntimeCredential,
 }
 
 impl std::fmt::Debug for MuseProvider {
@@ -48,11 +50,19 @@ impl std::fmt::Debug for MuseProvider {
 }
 
 impl MuseProvider {
+    pub(super) fn build_context(&self) -> crate::providers::ProviderBuildContext {
+        crate::providers::ProviderBuildContext {
+            gateway: Arc::clone(&self.leases),
+            persist_muse_runtime_credential: Arc::clone(&self.persist_muse_runtime_credential),
+        }
+    }
+
     pub(super) fn new(
         config: &LlmGatewayConfig,
         leases: Arc<GatewayLeases>,
         adapter_name: &'static str,
         muse_transport: Option<Arc<dyn MuseVmTransport>>,
+        persist_muse_runtime_credential: PersistMuseRuntimeCredential,
     ) -> Result<Self, LlmError> {
         if !config.valid() {
             return Err(LlmError::Failed);
@@ -78,6 +88,7 @@ impl MuseProvider {
                 LlmCapabilityTag::Video,
             ],
             muse_transport,
+            persist_muse_runtime_credential,
         })
     }
 

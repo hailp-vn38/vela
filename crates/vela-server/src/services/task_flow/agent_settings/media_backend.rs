@@ -41,6 +41,7 @@ pub struct CatalogMediaBackend {
     catalog: std::sync::Arc<std::sync::RwLock<Vec<ResolvedLlmProvider>>>,
     settings: std::sync::Arc<std::sync::RwLock<Option<PersistedBackgroundSettings>>>,
     media_bridge: Option<ServerMediaRuntimeBridge>,
+    pub(super) provider_build_context: std::sync::Arc<crate::providers::ProviderBuildContext>,
     default_image: orchestrator_flow_rs::DefaultImageGeneratorBackend,
     default_video: orchestrator_flow_rs::DefaultVideoGeneratorBackend,
     default_tts: orchestrator_flow_rs::DefaultTtsSynthesizerBackend,
@@ -51,6 +52,18 @@ impl CatalogMediaBackend {
     pub fn new(
         store_dir: impl Into<std::path::PathBuf>,
         catalog: Vec<ResolvedLlmProvider>,
+    ) -> Self {
+        Self::new_with_context(
+            store_dir,
+            catalog,
+            std::sync::Arc::new(crate::providers::ProviderBuildContext::isolated()),
+        )
+    }
+
+    pub(crate) fn new_with_context(
+        store_dir: impl Into<std::path::PathBuf>,
+        catalog: Vec<ResolvedLlmProvider>,
+        provider_build_context: std::sync::Arc<crate::providers::ProviderBuildContext>,
     ) -> Self {
         let dir = store_dir.into();
         let initial_settings = load_persisted_settings(&dir);
@@ -67,6 +80,7 @@ impl CatalogMediaBackend {
             catalog: shared,
             settings: shared_settings,
             media_bridge: None,
+            provider_build_context,
             default_image: orchestrator_flow_rs::DefaultImageGeneratorBackend,
             default_video: orchestrator_flow_rs::DefaultVideoGeneratorBackend,
             default_tts: orchestrator_flow_rs::DefaultTtsSynthesizerBackend,
@@ -75,11 +89,22 @@ impl CatalogMediaBackend {
     }
 
     pub fn from_catalog(catalog: Vec<ResolvedLlmProvider>) -> Self {
+        Self::from_catalog_with_context(
+            catalog,
+            std::sync::Arc::new(crate::providers::ProviderBuildContext::isolated()),
+        )
+    }
+
+    pub(crate) fn from_catalog_with_context(
+        catalog: Vec<ResolvedLlmProvider>,
+        provider_build_context: std::sync::Arc<crate::providers::ProviderBuildContext>,
+    ) -> Self {
         Self {
             store_dir: None,
             catalog: std::sync::Arc::new(std::sync::RwLock::new(catalog)),
             settings: std::sync::Arc::new(std::sync::RwLock::new(None)),
             media_bridge: None,
+            provider_build_context,
             default_image: orchestrator_flow_rs::DefaultImageGeneratorBackend,
             default_video: orchestrator_flow_rs::DefaultVideoGeneratorBackend,
             default_tts: orchestrator_flow_rs::DefaultTtsSynthesizerBackend,
@@ -143,7 +168,7 @@ impl CatalogMediaBackend {
     pub fn agent_task_provider(&self) -> Result<Box<dyn crate::providers::LlmProvider>, String> {
         self.select_provider("muse_task", "agent_task")
             .ok_or_else(|| "no Muse agent_task provider available".to_owned())?
-            .to_llm_provider()
+            .to_llm_provider_with_context(&self.provider_build_context)
             .map_err(|err| err.to_string())
     }
 
@@ -270,7 +295,9 @@ impl orchestrator_flow_rs::ImageGeneratorBackend for CatalogMediaBackend {
             return self.default_image.generate_image(req, ctx).await;
         };
         let (width, height) = req.effective_dimensions();
-        let provider = resolved.to_llm_provider().map_err(|e| e.to_string())?;
+        let provider = resolved
+            .to_llm_provider_with_context(&self.provider_build_context)
+            .map_err(|e| e.to_string())?;
         let reference_images = req
             .reference_images
             .iter()
@@ -399,13 +426,15 @@ impl orchestrator_flow_rs::VideoGeneratorBackend for CatalogMediaBackend {
                 false,
             ));
         }
-        let provider = resolved.to_llm_provider().map_err(|e| {
-            orchestrator_flow_rs::MediaBackendError::new(
-                "VIDEO_GENERATION_FAILED",
-                e.to_string(),
-                false,
-            )
-        })?;
+        let provider = resolved
+            .to_llm_provider_with_context(&self.provider_build_context)
+            .map_err(|e| {
+                orchestrator_flow_rs::MediaBackendError::new(
+                    "VIDEO_GENERATION_FAILED",
+                    e.to_string(),
+                    false,
+                )
+            })?;
         let first_frame = req
             .first_frame
             .as_ref()
@@ -462,7 +491,8 @@ impl orchestrator_flow_rs::VideoGeneratorBackend for CatalogMediaBackend {
         let Some(resolved) = self.select_provider("video_create", "video") else {
             return orchestrator_flow_rs::SubmittingReconciliation::Unreadable;
         };
-        let Ok(provider) = resolved.to_llm_provider() else {
+        let Ok(provider) = resolved.to_llm_provider_with_context(&self.provider_build_context)
+        else {
             return orchestrator_flow_rs::SubmittingReconciliation::Unreadable;
         };
         let Some(durable) = provider.durable_media() else {
@@ -493,13 +523,15 @@ impl orchestrator_flow_rs::VideoGeneratorBackend for CatalogMediaBackend {
         let constraints = resolved.video_constraints();
         let (width, height) = req.effective_dimensions();
         let duration_secs = req.duration_secs.max(1);
-        let provider = resolved.to_llm_provider().map_err(|e| {
-            orchestrator_flow_rs::MediaBackendError::new(
-                "VIDEO_GENERATION_FAILED",
-                e.to_string(),
-                false,
-            )
-        })?;
+        let provider = resolved
+            .to_llm_provider_with_context(&self.provider_build_context)
+            .map_err(|e| {
+                orchestrator_flow_rs::MediaBackendError::new(
+                    "VIDEO_GENERATION_FAILED",
+                    e.to_string(),
+                    false,
+                )
+            })?;
         let Some(durable) = provider.durable_media() else {
             return Err(orchestrator_flow_rs::MediaBackendError::new(
                 "TOOL_OUTCOME_UNKNOWN",
@@ -661,7 +693,9 @@ impl orchestrator_flow_rs::TtsSynthesizerBackend for CatalogMediaBackend {
             });
         }
 
-        let provider = resolved.to_llm_provider().map_err(|e| e.to_string())?;
+        let provider = resolved
+            .to_llm_provider_with_context(&self.provider_build_context)
+            .map_err(|e| e.to_string())?;
         let speed = req.speed.clamp(0.5, 2.0);
         let output = provider
             .invoke(crate::providers::LlmOperation::AudioSpeech {

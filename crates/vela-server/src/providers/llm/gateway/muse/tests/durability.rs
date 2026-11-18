@@ -582,7 +582,10 @@ impl orchestrator_agent_rs::HostTool for RenderTool {
 #[tokio::test]
 async fn terminal_release_waits_for_the_active_run_then_deletes_the_session_once() {
     use super::super::pool::{SharedMusePool, restore_job_sessions_from_operations};
-    use crate::services::task_flow::release_terminal_job_sessions;
+    use crate::{
+        providers::ProviderBuildContext,
+        services::task_flow::release_terminal_job_sessions_with_context,
+    };
     use orchestrator_agent_rs::{
         AgentDefinition, AgentMode, CallerContext, LlmBackend, LlmConfig, LlmProviderConfig,
         Orchestrator, OrchestratorConfig, ProviderAuth, RequestLimits, RunStatus,
@@ -591,15 +594,17 @@ async fn terminal_release_waits_for_the_active_run_then_deletes_the_session_once
     let acc = FakeVmAccount::new(vec![]);
     let transport = FakeMuseVmTransport::new(vec![acc.clone()]);
     let provider = build_gateway_muse_provider(&[SINGLE_COOKIE], transport.clone()).await;
-    let lease = provider
-        .test_hub()
+    let hub = provider.test_hub();
+    let build_context = ProviderBuildContext::from_hub(hub);
+    let lease = hub
         .acquire_lease(&GatewayBinding::Pool(GatewayVendor::Muse))
         .unwrap();
-    let _pool = SharedMusePool::for_gateway_lease(
+    let _pool = SharedMusePool::for_gateway_lease_with_context(
         &reqwest::Client::new(),
         &lease.account_key,
         lease.access_token.expose(),
         Some(transport),
+        &build_context,
     );
 
     let dir = std::env::temp_dir().join(format!("terminal-release-{}", uuid::Uuid::new_v4()));
@@ -647,7 +652,8 @@ async fn terminal_release_waits_for_the_active_run_then_deletes_the_session_once
         .expect("tool must record its operation");
 
     assert!(
-        !release_terminal_job_sessions(&orchestrator, &session_id).await,
+        !release_terminal_job_sessions_with_context(&orchestrator, &session_id, &build_context)
+            .await,
         "an active run must ask the caller to retry"
     );
     assert!(acc.deleted_sessions().is_empty());
@@ -669,7 +675,10 @@ async fn terminal_release_waits_for_the_active_run_then_deletes_the_session_once
 
     let ops = orchestrator.list_tool_operations().await.unwrap();
     restore_job_sessions_from_operations(&ops).await;
-    assert!(release_terminal_job_sessions(&orchestrator, &session_id).await);
+    assert!(
+        release_terminal_job_sessions_with_context(&orchestrator, &session_id, &build_context)
+            .await
+    );
     assert_eq!(acc.deleted_sessions(), ["terminal-release-session"]);
     let ops = orchestrator.list_tool_operations().await.unwrap();
     assert!(ops[0].operation.remote_deleted_at.is_some());

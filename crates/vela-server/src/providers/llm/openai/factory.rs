@@ -4,7 +4,7 @@ use crate::{
     config::LlmInstanceConfig,
     providers::{
         LlmProvider, ProviderLoadError,
-        factory::LlmFactory,
+        factory::{LlmFactory, ProviderBuildContext},
         llm::{gateway::LlmGatewayProvider, openai::provider::ConfiguredOpenAiLlm},
     },
 };
@@ -16,7 +16,11 @@ impl LlmFactory for OpenAiFactory {
         "openai"
     }
 
-    fn build(&self, config: &LlmInstanceConfig) -> Result<Arc<dyn LlmProvider>, ProviderLoadError> {
+    fn build(
+        &self,
+        config: &LlmInstanceConfig,
+        context: &ProviderBuildContext,
+    ) -> Result<Arc<dyn LlmProvider>, ProviderLoadError> {
         #[allow(irrefutable_let_patterns)] // Qualification builds add another LLM variant.
         let LlmInstanceConfig::Openai(options) = config else {
             return Err(ProviderLoadError::Configuration(
@@ -29,7 +33,7 @@ impl LlmFactory for OpenAiFactory {
             ));
         }
         if options.gateway_binding.is_some() {
-            return LlmGatewayProvider::from_openai_config(options)
+            return LlmGatewayProvider::from_openai_config_with_context(options, context)
                 .map(|provider| Arc::new(provider) as Arc<dyn LlmProvider>)
                 .map_err(|_| {
                     ProviderLoadError::Provider(

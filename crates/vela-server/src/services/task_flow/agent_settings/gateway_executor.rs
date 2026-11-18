@@ -15,15 +15,16 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{
     config::LlmGatewayConfig,
+    providers::ProviderBuildContext,
     providers::llm::{
         ChatMessage, LlmError, LlmEvent, LlmGatewayProvider, LlmRequest, ToolCall, ToolDefinition,
         gateway::provider::{GatewayCallStream, take_call_detail},
     },
-    services::llm_gateway::{
-        FailureKind, GatewayCallError, GatewayCallErrorKind, LlmGatewayHub, NoLease,
-        SharedGatewayHub,
-    },
+    services::llm_gateway::{FailureKind, GatewayCallError, GatewayCallErrorKind, NoLease},
 };
+
+#[cfg(test)]
+use crate::services::llm_gateway::LlmGatewayHub;
 
 use super::provider_catalog::ResolvedLlmProvider;
 
@@ -74,36 +75,59 @@ impl std::fmt::Debug for GatewayOrchestratorExecutor {
 }
 
 impl GatewayOrchestratorExecutor {
-    pub fn from_resolved(resolved: &ResolvedLlmProvider) -> Result<Self, LlmError> {
-        Self::with_hub(resolved, SharedGatewayHub::global())
+    pub fn from_resolved(
+        resolved: &ResolvedLlmProvider,
+        build_context: &ProviderBuildContext,
+    ) -> Result<Self, LlmError> {
+        Self::with_build_context(resolved, build_context)
     }
 
+    pub fn with_build_context(
+        resolved: &ResolvedLlmProvider,
+        build_context: &ProviderBuildContext,
+    ) -> Result<Self, LlmError> {
+        Self::with_build_context_and_observers(resolved, build_context, None, None)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_build_context_and_usage(
+        resolved: &ResolvedLlmProvider,
+        build_context: &ProviderBuildContext,
+        usage_ledger: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,
+    ) -> Result<Self, LlmError> {
+        Self::with_build_context_and_observers(resolved, build_context, usage_ledger, None)
+    }
+
+    #[cfg(test)]
     pub fn with_hub(
         resolved: &ResolvedLlmProvider,
         hub: Arc<LlmGatewayHub>,
     ) -> Result<Self, LlmError> {
-        Self::with_hub_and_usage(resolved, hub, None)
+        let context = ProviderBuildContext::from_hub(&hub);
+        Self::with_build_context_and_usage(resolved, &context, None)
     }
 
+    #[cfg(test)]
     pub fn with_hub_and_usage(
         resolved: &ResolvedLlmProvider,
         hub: Arc<LlmGatewayHub>,
         usage_ledger: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,
     ) -> Result<Self, LlmError> {
-        Self::with_hub_and_observers(resolved, hub, usage_ledger, None)
+        let context = ProviderBuildContext::from_hub(&hub);
+        Self::with_build_context_and_observers(resolved, &context, usage_ledger, None)
     }
 
-    pub(crate) fn with_hub_and_observers(
+    pub(crate) fn with_build_context_and_observers(
         resolved: &ResolvedLlmProvider,
-        hub: Arc<LlmGatewayHub>,
+        build_context: &ProviderBuildContext,
         usage_ledger: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,
         health_observer: Option<Arc<dyn crate::providers::llm::metered::LlmOutcomeObserver>>,
     ) -> Result<Self, LlmError> {
         let Some(gateway_binding) = resolved.gateway_binding() else {
             return Err(LlmError::Failed);
         };
-        let default_for_binding = hub
-            .leases()
+        let default_for_binding = build_context
+            .gateway
             .vendor_of(&gateway_binding)
             .unwrap_or(crate::services::llm_gateway::GatewayVendor::OpenaiCodex)
             .default_base_url();
@@ -138,7 +162,7 @@ impl GatewayOrchestratorExecutor {
             cdp_port: resolved.muse_options.as_ref().map(|o| o.cdp_port),
             headless: resolved.muse_options.as_ref().map(|o| o.headless),
         };
-        let provider = LlmGatewayProvider::with_leases(&base_config, hub.leases())?;
+        let provider = LlmGatewayProvider::from_config_with_context(&base_config, build_context)?;
         let fingerprint = format!(
             "llm_gateway:{}:{}",
             gateway_binding.as_config_string(),

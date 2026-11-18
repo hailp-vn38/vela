@@ -10,10 +10,9 @@ pub mod vendors;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use hub::persist_global_muse_runtime_credential;
 pub use hub::{
     AttemptFailure, FailureKind, GatewayCallError, GatewayCallErrorKind, GatewayCallOk,
-    LlmGatewayHub, NoLease, SharedGatewayHub, global_gateway_leases,
+    LlmGatewayHub, NoLease,
 };
 pub use leases::GatewayLeases;
 pub use types::{

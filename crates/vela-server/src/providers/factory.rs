@@ -1,13 +1,69 @@
 //! Provider factory contracts shared by adapter-owned factory implementations.
 
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
+
+use futures_util::future::BoxFuture;
 
 use crate::{
     config::{
         AsrInstanceConfig, LlmInstanceConfig, RuntimeConfig, TtsInstanceConfig, VadInstanceConfig,
     },
     providers::{AsrProvider, LlmProvider, ProviderLoadError, TtsProvider, VadProvider},
+    services::llm_gateway::{GatewayLeases, LlmGatewayHub},
 };
+
+pub(crate) type PersistMuseRuntimeCredential = Arc<
+    dyn Fn(
+            String,
+            crate::providers::llm::gateway::muse::config::MuseAccountCredential,
+            Option<String>,
+        ) -> BoxFuture<'static, ()>
+        + Send
+        + Sync,
+>;
+
+/// Runtime dependencies needed when an adapter builds an LLM provider.
+///
+/// Gateway leases are created before startup materializes providers, so an OAuth-backed provider
+/// always captures the same data plane that the application will reload from its database.
+#[derive(Clone)]
+pub struct ProviderBuildContext {
+    pub gateway: Arc<GatewayLeases>,
+    pub(crate) persist_muse_runtime_credential: PersistMuseRuntimeCredential,
+}
+
+impl ProviderBuildContext {
+    pub(crate) fn from_hub(hub: &Arc<LlmGatewayHub>) -> Self {
+        let weak_hub: Weak<LlmGatewayHub> = Arc::downgrade(hub);
+        Self {
+            gateway: hub.leases(),
+            persist_muse_runtime_credential: Arc::new(move |account_key, credential, email| {
+                let hub = weak_hub.clone();
+                Box::pin(async move {
+                    if let Some(hub) = hub.upgrade() {
+                        hub.persist_muse_runtime_credential(&account_key, credential, email)
+                            .await;
+                    }
+                })
+            }),
+        }
+    }
+
+    pub(crate) fn with_gateway(gateway: Arc<GatewayLeases>) -> Self {
+        Self {
+            gateway,
+            persist_muse_runtime_credential: Arc::new(|_, _, _| Box::pin(async {})),
+        }
+    }
+
+    pub fn isolated() -> Self {
+        let hub = Arc::new(LlmGatewayHub::new(
+            None,
+            Arc::new(crate::database::secrets::EnvSecretResolver),
+        ));
+        Self::with_gateway(hub.leases())
+    }
+}
 
 pub trait VadFactory: Send + Sync {
     fn adapter(&self) -> &'static str;
@@ -46,7 +102,11 @@ pub trait AsrFactory: Send + Sync {
 
 pub trait LlmFactory: Send + Sync {
     fn adapter(&self) -> &'static str;
-    fn build(&self, config: &LlmInstanceConfig) -> Result<Arc<dyn LlmProvider>, ProviderLoadError>;
+    fn build(
+        &self,
+        config: &LlmInstanceConfig,
+        context: &ProviderBuildContext,
+    ) -> Result<Arc<dyn LlmProvider>, ProviderLoadError>;
 }
 
 pub trait TtsFactory: Send + Sync {

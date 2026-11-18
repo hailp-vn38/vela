@@ -278,7 +278,13 @@ pub(crate) fn open_wiki_engine(cfg: &WikiSectionConfig) -> Result<Arc<WikiEngine
 /// from [`AppConfig`].
 pub async fn init_from_app_config(config: &AppConfig) -> Result<TaskFlowRuntime, TaskFlowError> {
     let initial_catalog = vec![default_orchestrator_provider(&config.orchestrator)];
-    init_from_app_config_with_catalog(config, &initial_catalog, TaskMemoryAccess::default()).await
+    init_from_app_config_with_catalog_and_context(
+        config,
+        &initial_catalog,
+        TaskMemoryAccess::default(),
+        Arc::new(crate::providers::ProviderBuildContext::isolated()),
+    )
+    .await
 }
 
 /// Initializes `WikiEngine`, `Orchestrator`, and `TaskManager` with an already-resolved
@@ -288,7 +294,30 @@ pub async fn init_from_app_config_with_catalog(
     catalog: &[ResolvedLlmProvider],
     memory: TaskMemoryAccess,
 ) -> Result<TaskFlowRuntime, TaskFlowError> {
-    init_from_app_config_with_catalog_and_usage(config, catalog, memory, None).await
+    init_from_app_config_with_catalog_and_context(
+        config,
+        catalog,
+        memory,
+        Arc::new(crate::providers::ProviderBuildContext::isolated()),
+    )
+    .await
+}
+
+pub async fn init_from_app_config_with_catalog_and_context(
+    config: &AppConfig,
+    catalog: &[ResolvedLlmProvider],
+    memory: TaskMemoryAccess,
+    provider_build_context: Arc<crate::providers::ProviderBuildContext>,
+) -> Result<TaskFlowRuntime, TaskFlowError> {
+    init_from_app_config_with_catalog_and_observers(
+        config,
+        catalog,
+        memory,
+        provider_build_context,
+        None,
+        None,
+    )
+    .await
 }
 
 pub async fn init_from_app_config_with_catalog_and_usage(
@@ -297,14 +326,22 @@ pub async fn init_from_app_config_with_catalog_and_usage(
     memory: TaskMemoryAccess,
     usage_ledger: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,
 ) -> Result<TaskFlowRuntime, TaskFlowError> {
-    init_from_app_config_with_catalog_and_observers(config, catalog, memory, usage_ledger, None)
-        .await
+    init_from_app_config_with_catalog_and_observers(
+        config,
+        catalog,
+        memory,
+        Arc::new(crate::providers::ProviderBuildContext::isolated()),
+        usage_ledger,
+        None,
+    )
+    .await
 }
 
 pub(crate) async fn init_from_app_config_with_catalog_and_observers(
     config: &AppConfig,
     catalog: &[ResolvedLlmProvider],
     memory: TaskMemoryAccess,
+    provider_build_context: Arc<crate::providers::ProviderBuildContext>,
     usage_ledger: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,
     health_observer: Option<Arc<dyn crate::providers::llm::metered::LlmOutcomeObserver>>,
 ) -> Result<TaskFlowRuntime, TaskFlowError> {
@@ -342,6 +379,7 @@ pub(crate) async fn init_from_app_config_with_catalog_and_observers(
         LlmObservers {
             usage_ledger,
             health_observer,
+            provider_build_context,
         },
     )
     .await?;
@@ -355,10 +393,20 @@ pub(crate) async fn init_from_app_config_with_catalog_and_observers(
 }
 
 /// Usage and health observers the orchestrator's LLM calls report to.
-#[derive(Default)]
 struct LlmObservers {
     usage_ledger: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,
     health_observer: Option<Arc<dyn crate::providers::llm::metered::LlmOutcomeObserver>>,
+    provider_build_context: Arc<crate::providers::ProviderBuildContext>,
+}
+
+impl Default for LlmObservers {
+    fn default() -> Self {
+        Self {
+            usage_ledger: None,
+            health_observer: None,
+            provider_build_context: Arc::new(crate::providers::ProviderBuildContext::isolated()),
+        }
+    }
 }
 
 async fn init_orchestrator_and_task_manager(
@@ -373,6 +421,7 @@ async fn init_orchestrator_and_task_manager(
     let LlmObservers {
         usage_ledger,
         health_observer,
+        provider_build_context,
     } = observers;
     std::fs::create_dir_all(&cfg.store_dir)?;
     std::fs::create_dir_all(&cfg.tasks_store_dir)?;
@@ -382,7 +431,11 @@ async fn init_orchestrator_and_task_manager(
     ensure_prompts_and_skills(&cfg.prompts_dir, cfg.skills_dir.as_deref())?;
 
     let read_budget = AdaptiveReadBudget::for_context_limit(cfg.context_limit_tokens);
-    let media_backend = Arc::new(CatalogMediaBackend::new(&cfg.store_dir, catalog.to_vec()));
+    let media_backend = Arc::new(CatalogMediaBackend::new_with_context(
+        &cfg.store_dir,
+        catalog.to_vec(),
+        Arc::clone(&provider_build_context),
+    ));
     let toolkit = WorkspaceToolKit::new(
         engine.clone(),
         autoflow_notify.clone(),
@@ -430,6 +483,7 @@ async fn init_orchestrator_and_task_manager(
         &persisted,
         catalog,
         &skills,
+        &provider_build_context,
         usage_ledger,
         health_observer,
     );
@@ -508,9 +562,16 @@ async fn init_orchestrator_and_task_manager(
         .start()
         .await?;
     let _ = recipe_start_manager.set(task_manager.clone());
-    spawn_job_session_reaper(&task_manager, &orchestrator);
+    spawn_job_session_reaper(
+        &task_manager,
+        &orchestrator,
+        Arc::clone(&provider_build_context),
+    );
     sources_watch::spawn_sources_disk_sync(engine, autoflow_notify);
-    muse_task::closer::SubagentMuseCloser::spawn(&orchestrator);
+    muse_task::closer::SubagentMuseCloser::spawn_with_context(
+        &orchestrator,
+        Arc::clone(&provider_build_context),
+    );
 
     Ok((orchestrator, task_manager))
 }
@@ -521,9 +582,10 @@ const TERMINAL_RELEASE_ATTEMPTS: u32 = 20;
 
 /// Xóa Job Session của một Background Task đã kết thúc. Trả `false` khi còn run đang hoạt động
 /// hoặc chưa đọc được operation, để bên gọi thử lại.
-pub(crate) async fn release_terminal_job_sessions(
+pub(crate) async fn release_terminal_job_sessions_with_context(
     orchestrator: &Orchestrator,
     session_id: &str,
+    provider_build_context: &crate::providers::ProviderBuildContext,
 ) -> bool {
     let Ok(ops) = orchestrator.list_tool_operations().await else {
         return false;
@@ -539,16 +601,21 @@ pub(crate) async fn release_terminal_job_sessions(
         return false;
     }
     for summary in ops.iter().filter(of_job) {
-        if let Some(sid) = crate::providers::llm::gateway::muse::pool::release_recorded_job_session(
-            &summary.operation,
-        )
-        .await
+        if let Some(sid) =
+            crate::providers::llm::gateway::muse::pool::release_recorded_job_session_with_context(
+                &summary.operation,
+                Some(provider_build_context),
+            )
+            .await
         {
             let _ = orchestrator.mark_remote_session_deleted(&sid).await;
         }
     }
-    if let Some(sid) =
-        crate::providers::llm::gateway::muse::pool::release_job_session(session_id).await
+    if let Some(sid) = crate::providers::llm::gateway::muse::pool::release_job_session_with_context(
+        session_id,
+        provider_build_context,
+    )
+    .await
     {
         let _ = orchestrator.mark_remote_session_deleted(&sid).await;
     }
@@ -558,12 +625,14 @@ pub(crate) async fn release_terminal_job_sessions(
 pub(crate) fn spawn_job_session_reaper(
     task_manager: &TaskManager,
     orchestrator: &Arc<Orchestrator>,
+    provider_build_context: Arc<crate::providers::ProviderBuildContext>,
 ) {
     let Ok(mut sub) = task_manager.subscribe() else {
         return;
     };
     if let Ok(handle) = tokio::runtime::Handle::try_current() {
         let orch_events = Arc::clone(orchestrator);
+        let build_context = Arc::clone(&provider_build_context);
         handle.spawn(async move {
             while let Some(item) = sub.recv().await {
                 if let orchestrator_flow_rs::TaskFeedItem::Event(
@@ -573,18 +642,30 @@ pub(crate) fn spawn_job_session_reaper(
                     let is_shutdown = task.status == orchestrator_flow_rs::TaskStatus::Interrupted
                         && task.error_code.as_deref() == Some("SHUTTING_DOWN");
                     if is_shutdown
-                        || release_terminal_job_sessions(&orch_events, &task.session_id).await
+                        || release_terminal_job_sessions_with_context(
+                            &orch_events,
+                            &task.session_id,
+                            &build_context,
+                        )
+                        .await
                     {
                         continue;
                     }
                     // `TaskTerminal` của hủy phát trước khi run dừng hẳn và không có sự kiện thứ
                     // hai, nên phải thử lại tới hết ân hạn thay vì đợi sweep 5 phút.
                     let orch_retry = Arc::clone(&orch_events);
+                    let context_retry = Arc::clone(&build_context);
                     let session_id = task.session_id.clone();
                     tokio::spawn(async move {
                         for _ in 0..TERMINAL_RELEASE_ATTEMPTS {
                             tokio::time::sleep(TERMINAL_RELEASE_INTERVAL).await;
-                            if release_terminal_job_sessions(&orch_retry, &session_id).await {
+                            if release_terminal_job_sessions_with_context(
+                                &orch_retry,
+                                &session_id,
+                                &context_retry,
+                            )
+                            .await
+                            {
                                 return;
                             }
                         }
@@ -594,6 +675,7 @@ pub(crate) fn spawn_job_session_reaper(
         });
 
         let orch_sweep = Arc::clone(orchestrator);
+        let context_sweep = Arc::clone(&provider_build_context);
         handle.spawn(async move {
             let mut interval = tokio::time::interval(Duration::from_secs(300));
             interval.tick().await;
@@ -606,8 +688,9 @@ pub(crate) fn spawn_job_session_reaper(
                         .filter(|summary| summary.root_has_active_work)
                         .filter_map(|summary| summary.operation.continuation_key.clone())
                         .collect();
-                    for sid in crate::providers::llm::gateway::muse::pool::sweep_idle_job_sessions(
+                    for sid in crate::providers::llm::gateway::muse::pool::sweep_idle_job_sessions_with_context(
                         &protected,
+                        Some(&context_sweep),
                     )
                     .await
                     {
@@ -617,7 +700,7 @@ pub(crate) fn spawn_job_session_reaper(
                         if !summary.root_has_active_work
                             && !summary.operation.continuation_key.as_deref().is_some_and(|key| key.starts_with(crate::providers::llm::MUSE_TASK_KEY_PREFIX))
                             && summary.operation.remote_deleted_at.is_none()
-                            && let Some(sid) = crate::providers::llm::gateway::muse::pool::release_recorded_job_session(&summary.operation).await
+                            && let Some(sid) = crate::providers::llm::gateway::muse::pool::release_recorded_job_session_with_context(&summary.operation, Some(&context_sweep)).await
                         {
                             let _ = orch_sweep.mark_remote_session_deleted(&sid).await;
                         }

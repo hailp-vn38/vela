@@ -369,7 +369,10 @@ async fn openai_adapter_with_gateway_binding_delegates_to_llm_gateway_provider_a
         .llm_factory("openai")
         .expect("openai factory");
     let provider = factory
-        .build(&instance)
+        .build(
+            &instance,
+            &crate::providers::ProviderBuildContext::isolated(),
+        )
         .expect("openai factory delegates to LlmGatewayProvider when gateway_binding is set");
     assert_eq!(provider.adapter(), "openai");
 
@@ -404,7 +407,6 @@ async fn llm_gateway_provider_diagnostic_and_orchestrator_custom_executor() {
         database::DesiredProvider,
         providers::LoadedProviders,
         services::{
-            llm_gateway::SharedGatewayHub,
             provider_runtime::{FactoryMaterializer, ProviderRuntimeManager, RuntimeLimits},
             provider_test::{
                 ProviderTestDraft, ProviderTestInput, ProviderTestOutput, ProviderTestRunner,
@@ -417,7 +419,6 @@ async fn llm_gateway_provider_diagnostic_and_orchestrator_custom_executor() {
     };
 
     let hub = create_test_hub().await;
-    SharedGatewayHub::set_global(Arc::clone(&hub));
 
     // 1. Login OpenaiCodex account (FakeOAuthVendorDriver attaches `ChatGPT-Account-Id: acct_fake_codex`)
     let ch_codex = hub
@@ -456,6 +457,11 @@ async fn llm_gateway_provider_diagnostic_and_orchestrator_custom_executor() {
     )
     .await
     .expect("complete claude");
+
+    // Mirror bootstrap: the hub reloads its SQLite snapshot before provider materialization.
+    hub.reload_snapshot()
+        .await
+        .expect("reload gateway accounts");
 
     let app = Router::new()
         .route(
@@ -602,19 +608,24 @@ jwt_secret = "gw-draft-test-jwt-signing-secret-0123456789"
     let cipher: Arc<dyn crate::database::secrets::SecretResolver> =
         Arc::new(CredentialCipher::new(1, &[0x42; 32]).expect("cipher"));
     let lifecycle = new_lifecycle_from_grace_ms(1_000);
-    let mut state = AppState::new_with_database_runtime_snapshot_resolver_and_shutdown(
+    let mut state = AppState::new_with_database_runtime_snapshot_resolver_usage_and_gateway(
         app_config.clone(),
         LoadedProviders::default(),
         None,
         None,
         Arc::clone(&cipher),
         lifecycle.clone(),
+        crate::app::GatewayRuntimeDependencies {
+            usage_ledger: None,
+            hub: Arc::clone(&hub),
+        },
     );
-    let builder = FactoryMaterializer::new(
+    let builder = FactoryMaterializer::new_with_context(
         Arc::new(app_config),
         Arc::clone(&cipher),
         HashMap::from([("llm_gateway".into(), 1), ("openai".into(), 1)]),
         state.worker_supervisor.clone(),
+        (*state.provider_build_context).clone(),
     )
     .expect("factory materializer");
     let manager = ProviderRuntimeManager::new(
@@ -728,8 +739,11 @@ jwt_secret = "gw-draft-test-jwt-signing-secret-0123456789"
     .await
     .expect("usage ledger sqlite");
     let usage_ledger = Arc::new(crate::services::llm_usage::LlmUsageLedger::new(usage_db));
-    let orch_codex = resolved_codex
-        .to_orchestrator_provider_with_usage(Arc::clone(&hub), Some(Arc::clone(&usage_ledger)));
+    let provider_build_context = crate::providers::ProviderBuildContext::from_hub(&hub);
+    let orch_codex = resolved_codex.to_orchestrator_provider_with_context_and_usage(
+        &provider_build_context,
+        Some(Arc::clone(&usage_ledger)),
+    );
     let ProviderAuth::CustomExecutor(codex_exec) = &orch_codex.auth else {
         panic!(
             "expected ProviderAuth::CustomExecutor, got {:?}",
@@ -758,7 +772,8 @@ jwt_secret = "gw-draft-test-jwt-signing-secret-0123456789"
         tags: vec!["chat".to_owned()],
         muse_options: None,
     };
-    let orch_claude = resolved_claude.to_orchestrator_provider();
+    let orch_claude =
+        resolved_claude.to_orchestrator_provider_with_context(&provider_build_context);
     let ProviderAuth::CustomExecutor(claude_exec) = &orch_claude.auth else {
         panic!("expected ProviderAuth::CustomExecutor for claude");
     };

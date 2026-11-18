@@ -1,6 +1,6 @@
 use std::{
     collections::{BTreeMap, HashMap},
-    sync::{Arc, Mutex, OnceLock, RwLock},
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
@@ -8,11 +8,7 @@ use serde_json::Value;
 use sqlx::SqlitePool;
 use tokio_util::sync::CancellationToken;
 
-use crate::database::{
-    credentials,
-    secrets::{EnvSecretResolver, SecretResolver},
-    unix_seconds,
-};
+use crate::database::{credentials, secrets::SecretResolver, unix_seconds};
 
 use super::{
     oauth_flow::{
@@ -181,54 +177,6 @@ impl LlmGatewayHub {
         self.leases.replace_records(next_snapshot);
         Ok(())
     }
-}
-
-static GLOBAL_GATEWAY_HUB: OnceLock<RwLock<Arc<LlmGatewayHub>>> = OnceLock::new();
-
-/// Process-wide access point matching `SharedMusePool` so `COMPILED_PROVIDER_REGISTRY`
-/// (`LlmFactory::build(&self, config: &LlmInstanceConfig)`) can construct `LlmGatewayProvider`
-/// without altering static factory signatures.
-pub struct SharedGatewayHub;
-
-impl SharedGatewayHub {
-    fn cell() -> &'static RwLock<Arc<LlmGatewayHub>> {
-        GLOBAL_GATEWAY_HUB.get_or_init(|| {
-            RwLock::new(Arc::new(LlmGatewayHub::new(
-                None,
-                Arc::new(EnvSecretResolver),
-            )))
-        })
-    }
-
-    pub fn global() -> Arc<LlmGatewayHub> {
-        Self::cell()
-            .read()
-            .unwrap_or_else(|p| p.into_inner())
-            .clone()
-    }
-
-    pub fn global_leases() -> Arc<super::leases::GatewayLeases> {
-        Self::global().leases()
-    }
-
-    pub fn set_global(hub: Arc<LlmGatewayHub>) {
-        let mut guard = Self::cell().write().unwrap_or_else(|p| p.into_inner());
-        *guard = hub;
-    }
-}
-
-pub fn global_gateway_leases() -> Arc<super::leases::GatewayLeases> {
-    SharedGatewayHub::global_leases()
-}
-
-pub(crate) async fn persist_global_muse_runtime_credential(
-    account_key: &str,
-    cred: crate::providers::llm::gateway::muse::config::MuseAccountCredential,
-    discovered_email: Option<String>,
-) {
-    SharedGatewayHub::global()
-        .persist_muse_runtime_credential(account_key, cred, discovered_email)
-        .await;
 }
 
 mod accounts;

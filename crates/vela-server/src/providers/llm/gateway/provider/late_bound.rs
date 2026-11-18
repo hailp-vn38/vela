@@ -1,6 +1,7 @@
 use std::sync::{Arc, OnceLock};
 
 use crate::{
+    providers::factory::PersistMuseRuntimeCredential,
     providers::llm::{
         AgentTaskProvider, DurableMediaProvider, LlmCapabilityTag, LlmError, LlmEventStream,
         LlmOperation, LlmOutput, LlmProvider, LlmRequest, capability_tags_support,
@@ -43,6 +44,7 @@ pub struct LateBoundGatewayProvider {
     tags: Vec<LlmCapabilityTag>,
     inner: OnceLock<Result<BoundProvider, LlmError>>,
     muse_transport: Option<Arc<dyn super::super::muse::client::MuseVmTransport>>,
+    persist_muse_runtime_credential: PersistMuseRuntimeCredential,
 }
 
 impl LateBoundGatewayProvider {
@@ -50,6 +52,7 @@ impl LateBoundGatewayProvider {
         config: &LlmGatewayConfig,
         leases: Arc<GatewayLeases>,
         adapter_name: &'static str,
+        persist_muse_runtime_credential: PersistMuseRuntimeCredential,
     ) -> Result<Self, LlmError> {
         if !config.valid() {
             return Err(LlmError::Failed);
@@ -61,6 +64,7 @@ impl LateBoundGatewayProvider {
             tags: effective_capability_tags(config.tags.as_deref()),
             inner: OnceLock::new(),
             muse_transport: None,
+            persist_muse_runtime_credential,
         })
     }
 
@@ -83,6 +87,7 @@ impl LateBoundGatewayProvider {
                     Arc::clone(&self.leases),
                     self.adapter_name,
                     self.muse_transport.clone(),
+                    Arc::clone(&self.persist_muse_runtime_credential),
                 )
                 .map(BoundProvider::Muse)
             } else {

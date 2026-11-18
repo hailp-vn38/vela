@@ -93,11 +93,12 @@ impl MuseProvider {
         _cfg: &LlmGatewayConfig,
         lease: &GatewayLease,
     ) -> Arc<SharedMusePool> {
-        SharedMusePool::for_gateway_lease(
+        SharedMusePool::for_gateway_lease_with_context(
             &self.http,
             &lease.account_key,
             lease.access_token.expose(),
             self.muse_transport.clone(),
+            &self.build_context(),
         )
     }
 
@@ -113,6 +114,7 @@ impl MuseProvider {
         let http = self.http.clone();
         let binding = effective_cfg.gateway_binding.clone();
         let muse_transport = self.muse_transport.clone();
+        let build_context = self.build_context();
         let last_failure = Arc::new(StdMutex::new(None));
         let (tx, mut rx) = mpsc::unbounded_channel::<Result<LlmEvent, LlmError>>();
 
@@ -124,14 +126,16 @@ impl MuseProvider {
                         let http = http.clone();
                         let req = req_clone.clone();
                         let muse_transport = muse_transport.clone();
+                        let build_context = build_context.clone();
                         let tx = tx.clone();
                         let failure_slot = Arc::clone(&failure_slot);
                         async move {
-                            let pool = SharedMusePool::for_gateway_lease(
+                            let pool = SharedMusePool::for_gateway_lease_with_context(
                                 &http,
                                 &lease.account_key,
                                 lease.access_token.expose(),
                                 muse_transport.clone(),
+                                &build_context,
                             );
                             let emitted_delta = Arc::new(AtomicBool::new(false));
                             let emitted_flag = Arc::clone(&emitted_delta);

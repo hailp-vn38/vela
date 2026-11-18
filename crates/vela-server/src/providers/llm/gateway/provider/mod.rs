@@ -13,13 +13,13 @@ use std::{sync::Arc, time::Duration};
 use crate::{
     config::{LlmInstanceConfig, OpenAiConfig},
     providers::{
-        LlmFactory, ProviderLoadError,
+        LlmFactory, ProviderBuildContext, ProviderLoadError,
         llm::{
             LlmCapabilityTag, LlmError, LlmEventStream, LlmOperation, LlmOutput, LlmProvider,
             LlmRequest, capability_tags_support, collect_chat_stream, effective_capability_tags,
         },
     },
-    services::llm_gateway::{GatewayBinding, GatewayLeases, GatewayVendor, global_gateway_leases},
+    services::llm_gateway::{GatewayBinding, GatewayLeases, GatewayVendor},
 };
 
 use super::config::{ADAPTER_NAME, LlmGatewayConfig};
@@ -167,24 +167,16 @@ impl GatewayHttpProvider {
 }
 
 impl GatewayProvider {
-    pub fn from_config(config: &LlmGatewayConfig) -> Result<Self, LlmError> {
-        build_provider(config, global_gateway_leases(), ADAPTER_NAME)
-    }
-
-    pub fn with_leases(
+    pub fn from_config_with_context(
         config: &LlmGatewayConfig,
-        leases: Arc<GatewayLeases>,
+        context: &ProviderBuildContext,
     ) -> Result<Self, LlmError> {
-        build_provider(config, leases, ADAPTER_NAME)
+        build_provider(config, context, ADAPTER_NAME)
     }
 
-    pub fn from_openai_config(config: &OpenAiConfig) -> Result<Self, LlmError> {
-        Self::from_openai_config_with_leases(config, global_gateway_leases())
-    }
-
-    pub(crate) fn from_openai_config_with_leases(
+    pub fn from_openai_config_with_context(
         config: &OpenAiConfig,
-        leases: Arc<GatewayLeases>,
+        context: &ProviderBuildContext,
     ) -> Result<Self, LlmError> {
         let Some(ref binding) = config.gateway_binding else {
             return Err(LlmError::Failed);
@@ -207,7 +199,16 @@ impl GatewayProvider {
             cdp_port: None,
             headless: None,
         };
-        build_provider(&gw_cfg, leases, "openai")
+        build_provider(&gw_cfg, context, "openai")
+    }
+
+    #[cfg(test)]
+    pub(crate) fn from_openai_config_with_leases(
+        config: &OpenAiConfig,
+        leases: Arc<GatewayLeases>,
+    ) -> Result<Self, LlmError> {
+        let context = ProviderBuildContext::with_gateway(leases);
+        Self::from_openai_config_with_context(config, &context)
     }
 
     pub(crate) async fn open_chat_stream_call(
@@ -365,7 +366,11 @@ impl LlmFactory for LlmGatewayFactory {
         ADAPTER_NAME
     }
 
-    fn build(&self, config: &LlmInstanceConfig) -> Result<Arc<dyn LlmProvider>, ProviderLoadError> {
+    fn build(
+        &self,
+        config: &LlmInstanceConfig,
+        context: &ProviderBuildContext,
+    ) -> Result<Arc<dyn LlmProvider>, ProviderLoadError> {
         let LlmInstanceConfig::LlmGateway(options) = config else {
             return Err(ProviderLoadError::Configuration(
                 "llm_gateway factory received another adapter config".into(),
@@ -376,7 +381,7 @@ impl LlmFactory for LlmGatewayFactory {
                 "invalid llm_gateway configuration".into(),
             ));
         };
-        build_provider(options, global_gateway_leases(), ADAPTER_NAME)
+        build_provider(options, context, ADAPTER_NAME)
             .map(|provider| Arc::new(provider) as Arc<dyn LlmProvider>)
             .map_err(|_| {
                 ProviderLoadError::Provider("llm_gateway provider initialization failed".into())
@@ -388,19 +393,29 @@ pub(super) static FACTORY: LlmGatewayFactory = LlmGatewayFactory;
 
 fn build_provider(
     config: &LlmGatewayConfig,
-    leases: Arc<GatewayLeases>,
+    context: &ProviderBuildContext,
     adapter_name: &'static str,
 ) -> Result<GatewayProvider, LlmError> {
+    let leases = Arc::clone(&context.gateway);
     match leases.vendor_of(&config.gateway_binding) {
-        Some(GatewayVendor::Muse) => {
-            muse_provider::MuseProvider::new(config, leases, adapter_name, None)
-                .map(GatewayProvider::Muse)
-        }
+        Some(GatewayVendor::Muse) => muse_provider::MuseProvider::new(
+            config,
+            leases,
+            adapter_name,
+            None,
+            Arc::clone(&context.persist_muse_runtime_credential),
+        )
+        .map(GatewayProvider::Muse),
         Some(vendor) => {
             GatewayHttpProvider::with_leases_and_adapter(config, leases, adapter_name, vendor)
                 .map(GatewayProvider::Http)
         }
-        None => late_bound::LateBoundGatewayProvider::new(config, leases, adapter_name)
-            .map(|provider| GatewayProvider::LateBound(Box::new(provider))),
+        None => late_bound::LateBoundGatewayProvider::new(
+            config,
+            leases,
+            adapter_name,
+            Arc::clone(&context.persist_muse_runtime_credential),
+        )
+        .map(|provider| GatewayProvider::LateBound(Box::new(provider))),
     }
 }

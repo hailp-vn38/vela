@@ -95,7 +95,15 @@ pub(crate) struct SubagentMuseCloser;
 
 impl SubagentMuseCloser {
     /// One startup/periodic pass. Operations stay durable until DELETE is acknowledged.
+    #[cfg(test)]
     pub(crate) async fn sweep(orchestrator: &Orchestrator) -> Result<(), OrchestratorError> {
+        Self::sweep_with_context(orchestrator, None).await
+    }
+
+    pub(crate) async fn sweep_with_context(
+        orchestrator: &Orchestrator,
+        build_context: Option<&crate::providers::ProviderBuildContext>,
+    ) -> Result<(), OrchestratorError> {
         let summaries = orchestrator.list_tool_operations().await?;
         let mut groups: BTreeMap<&str, Vec<&ToolOperationSummary>> = BTreeMap::new();
         // The library ACK API marks by remote ID globally, without an account/key
@@ -136,7 +144,9 @@ impl SubagentMuseCloser {
             {
                 continue;
             }
-            if let Err(error) = Self::close_key(orchestrator, key, &ops, &conflicts).await {
+            if let Err(error) =
+                Self::close_key(orchestrator, key, &ops, &conflicts, build_context).await
+            {
                 tracing::warn!(continuation_key = key, %error, "Muse task closure deferred");
             }
         }
@@ -148,6 +158,7 @@ impl SubagentMuseCloser {
         key: &str,
         ops: &[&ToolOperationSummary],
         conflicts: &HashSet<&str>,
+        build_context: Option<&crate::providers::ProviderBuildContext>,
     ) -> Result<(), OrchestratorError> {
         let mut scope = None;
         for summary in ops {
@@ -243,7 +254,9 @@ impl SubagentMuseCloser {
             if !released.insert((account, remote)) {
                 continue;
             }
-            let ack = pool::release_recorded_job_session(op).await.is_some();
+            let ack = pool::release_recorded_job_session_with_context(op, build_context)
+                .await
+                .is_some();
             acknowledged
                 .entry(remote)
                 .and_modify(|all| *all &= ack)
@@ -259,7 +272,22 @@ impl SubagentMuseCloser {
         Ok(())
     }
 
+    pub(crate) fn spawn_with_context(
+        orchestrator: &Arc<Orchestrator>,
+        build_context: Arc<crate::providers::ProviderBuildContext>,
+    ) {
+        Self::spawn_inner(orchestrator, Some(build_context));
+    }
+
+    #[cfg(test)]
     pub(crate) fn spawn(orchestrator: &Arc<Orchestrator>) {
+        Self::spawn_inner(orchestrator, None);
+    }
+
+    fn spawn_inner(
+        orchestrator: &Arc<Orchestrator>,
+        build_context: Option<Arc<crate::providers::ProviderBuildContext>>,
+    ) {
         let weak = Arc::downgrade(orchestrator);
         tokio::spawn(async move {
             let mut interval = tokio::time::interval(Duration::from_secs(10));
@@ -270,7 +298,9 @@ impl SubagentMuseCloser {
                 let Some(orchestrator) = weak.upgrade() else {
                     break;
                 };
-                if let Err(error) = Self::sweep(&orchestrator).await {
+                if let Err(error) =
+                    Self::sweep_with_context(&orchestrator, build_context.as_deref()).await
+                {
                     tracing::warn!(%error, "Muse task closure scan deferred");
                 }
             }
