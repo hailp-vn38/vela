@@ -143,6 +143,9 @@ pub(crate) fn default_llm_timeout_ms() -> u64 {
 pub(super) fn default_tts_concurrency() -> usize {
     2
 }
+pub(super) fn default_voice_admission_wait_ms() -> u64 {
+    1_000
+}
 pub(super) fn default_vad_model() -> String {
     "silero_vad_v5".into()
 }

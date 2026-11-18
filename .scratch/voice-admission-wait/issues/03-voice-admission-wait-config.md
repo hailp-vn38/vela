@@ -17,8 +17,13 @@ Mục 4.4 của tài liệu thiết kế; quyết định 1 của ADR-0155; inva
 
 ## Acceptance
 
-- [ ] Unit test của `CapacityPlan`: mặc định là `Some(1000ms)`; `0` cho `None`; vượt giới hạn trên thì `validate` lỗi.
+- [x] Unit test của `CapacityPlan`: mặc định là `Some(1000ms)`; `0` cho `None`; vượt giới hạn trên thì `validate` lỗi.
 - [ ] `targeted providers::capacity vela-server`, `targeted config_audio vela-server`, `package vela-server` PASS.
-- [ ] Config cũ không có trường này vẫn parse được.
+- [x] Config cũ không có trường này vẫn parse được.
 
 ## Comments
+
+- Red: `targeted providers::capacity vela-server` failed because `voice_admission_wait()` and `CapacityError::VoiceAdmissionWait` were not implemented yet.
+- Green: `targeted providers::capacity vela-server` PASS (14 passed); `targeted config_audio vela-server` PASS (18 passed). The default test parses the legacy `[limits]` table without `voice_admission_wait_ms`.
+- `package vela-server`: NOT_RUN (serialized gate slot instruction; awaiting integration gate).
+- `git diff --check`: PASS.
