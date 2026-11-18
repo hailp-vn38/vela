@@ -31,6 +31,13 @@ pub enum SpeechOutputEvent {
     Drained,
 }
 
+/// Private handoff for actor-owned admission logs; it never crosses the session protocol.
+pub(crate) enum VoiceAdmissionTelemetry {
+    Waiting,
+    Granted { waited_ms: u64 },
+    Refused { waited_ms: u64 },
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SpeechOutputError {
     Backpressure,
@@ -45,6 +52,8 @@ pub struct SpeechOutput {
     active_worker: Option<TtsLease>,
     voice_admission_wait: Option<Duration>,
     start_wait: Option<TtsStreamStartWait>,
+    start_wait_started_at: Option<Instant>,
+    admission_telemetry: VecDeque<VoiceAdmissionTelemetry>,
     downlink_pipeline: CanonicalDownlinkPipeline,
     pending: VecDeque<SpeechSegment>,
     packets: VecDeque<Vec<u8>>,
@@ -76,6 +85,10 @@ mod pipeline;
 mod tests;
 
 impl SpeechOutput {
+    pub(crate) fn take_admission_telemetry(&mut self) -> Vec<VoiceAdmissionTelemetry> {
+        self.admission_telemetry.drain(..).collect()
+    }
+
     pub(crate) fn has_pending_capacity(&self) -> bool {
         self.pending.len() < self.max_pending && self.pending_filtered_text.is_empty()
     }
@@ -98,6 +111,8 @@ impl SpeechOutput {
             active_worker: None,
             voice_admission_wait: None,
             start_wait: None,
+            start_wait_started_at: None,
+            admission_telemetry: VecDeque::new(),
             downlink_pipeline: CanonicalDownlinkPipeline::new(MAX_DOWNLINK_OPUS_PACKET_BYTES)?,
             pending: VecDeque::new(),
             packets: VecDeque::new(),

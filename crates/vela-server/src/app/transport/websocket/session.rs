@@ -142,6 +142,7 @@ pub(super) async fn handle_socket(
     }
     let (pipeline_writer_done, pipeline_writer_terminal) = tokio::sync::watch::channel(false);
     let actor = actor
+        .with_runtime_metrics(metrics.clone())
         .with_direct_session_closes(closes.tokens())
         .with_direct_metadata(hello.features.direct_tts || hello.features.reminders)
         .with_turn_status(assistant_connection.is_some() && hello.features.turn_status)

@@ -9,6 +9,7 @@ use crate::{
 };
 use std::{sync::Arc, time::Duration};
 use tokio_util::sync::CancellationToken;
+use tracing_subscriber::layer::SubscriberExt;
 
 struct PendingLlm;
 
@@ -114,6 +115,173 @@ fn set_test_llm_messages(actor: &mut SessionActor) {
             content: "test request".into(),
         },
     ];
+}
+
+#[tokio::test]
+async fn llm_wait_grant_emits_structured_events_and_updates_exported_histogram() {
+    let runtime = Arc::new(LlmRuntime::new(
+        Arc::new(PendingLlm),
+        1,
+        Duration::from_secs(30),
+    ));
+    let (mut actor, _) = actor_with_llm(Arc::clone(&runtime));
+    let metrics = Arc::new(crate::services::provider_runtime::RuntimeMetrics::default());
+    let hub = Arc::new(crate::services::system_logs::SystemLogHub::with_capacity(32, 16));
+    actor = actor
+        .with_runtime_metrics(Some(Arc::clone(&metrics)))
+        .with_voice_admission_wait(Some(Duration::from_secs(1)));
+    let mut events = runtime.register_session("wait-session", 8);
+    let held_identity = WorkerIdentity::new("wait-session", 90, 90);
+    let held_cancellation = CancellationToken::new();
+    runtime
+        .start(
+            held_identity,
+            crate::providers::llm::LlmRequest::text_turn("hold capacity".into()),
+            held_cancellation.clone(),
+        )
+        .expect("holder starts before actor waits");
+
+    actor.begin_active_turn().expect("turn admitted");
+    set_test_llm_messages(&mut actor);
+    tracing::subscriber::with_default(
+        tracing_subscriber::registry().with(crate::services::system_logs::LogHubLayer::new(
+            Arc::clone(&hub),
+        )),
+        || actor.start_llm_round(false),
+    );
+    let started_at = actor
+        .pending_llm_start
+        .as_ref()
+        .expect("LLM start waits while capacity is occupied")
+        .started_at;
+    held_cancellation.cancel();
+    assert!(matches!(
+        tokio::time::timeout(Duration::from_secs(2), events.recv())
+            .await
+            .expect("holder observes cancellation")
+            .expect("session route remains registered"),
+        LlmRuntimeEvent::Cancelled { .. }
+    ));
+    tracing::subscriber::with_default(
+        tracing_subscriber::registry().with(crate::services::system_logs::LogHubLayer::new(
+            Arc::clone(&hub),
+        )),
+        || actor.poll_llm_start_wait(started_at + Duration::from_millis(200)),
+    );
+
+    let logs = hub.query(&crate::services::system_logs::LogFilter::default()).unwrap();
+    let admission_events: Vec<_> = logs
+        .items
+        .iter()
+        .filter(|entry| {
+            matches!(
+                entry.event.as_deref(),
+                Some("voice_admission_waiting" | "voice_admission_granted" | "voice_admission_refused")
+            )
+        })
+        .collect();
+    assert_eq!(admission_events.len(), 2);
+    assert_eq!(admission_events[0].event.as_deref(), Some("voice_admission_waiting"));
+    assert_eq!(admission_events[1].event.as_deref(), Some("voice_admission_granted"));
+    for event in &admission_events {
+        assert_eq!(event.subsystem, "voice.llm");
+        assert_eq!(event.fields.get("workload"), Some(&serde_json::json!("llm")));
+        assert_eq!(event.correlation.turn_id, Some(1));
+        assert_eq!(event.correlation.generation, Some(0));
+    }
+    assert_eq!(admission_events[1].fields.get("waited_ms"), Some(&serde_json::json!(200)));
+    assert_eq!(metrics.snapshot()["voice_admission_wait_ms"]["workloads"]["llm"]["granted"]["count"], 1);
+
+    actor.cancel_llm();
+    assert!(matches!(
+        tokio::time::timeout(Duration::from_secs(2), events.recv())
+            .await
+            .expect("actor observes cancellation")
+            .expect("session route remains registered"),
+        LlmRuntimeEvent::Cancelled { .. }
+    ));
+}
+
+#[test]
+fn tts_wait_grant_records_s1_sample_after_capacity_is_released() {
+    let llm = Arc::new(LlmRuntime::new(
+        Arc::new(PendingLlm),
+        1,
+        Duration::from_secs(30),
+    ));
+    let tts_provider: Arc<dyn TtsProvider> = Arc::new(FailedVoiceTts);
+    let tts = Arc::new(
+        TtsWorkerRuntime::retained(
+            tts_provider,
+            WorkerRuntimeConfig {
+                max_workers: 1,
+                voice_reserved_capacity: 1,
+                ..WorkerRuntimeConfig::default()
+            },
+        )
+        .expect("valid TTS runtime"),
+    );
+    let held_stream = tts.begin_stream();
+    let held_lease = tts
+        .start_in_stream(held_stream, "occupy TTS capacity".into())
+        .expect("holder occupies TTS capacity");
+    let finish_deadline = std::time::Instant::now() + Duration::from_secs(2);
+    loop {
+        assert!(std::time::Instant::now() < finish_deadline, "holder worker did not fail");
+        if matches!(
+            tts.poll(held_lease),
+            Ok(Some(crate::workers::TtsWorkerEvent::Failed(_)))
+        ) {
+            break;
+        }
+        std::thread::yield_now();
+    }
+    let (mut actor, _control) = actor_with_runtimes(llm, Arc::clone(&tts));
+    let metrics = Arc::new(crate::services::provider_runtime::RuntimeMetrics::default());
+    let hub = Arc::new(crate::services::system_logs::SystemLogHub::with_capacity(32, 16));
+    actor = actor
+        .with_runtime_metrics(Some(Arc::clone(&metrics)))
+        .with_voice_admission_wait(Some(Duration::from_secs(1)));
+    actor.begin_active_turn().expect("turn admitted");
+    actor.speech_output.push_delta("A response sentence.").unwrap();
+    actor.speech_output.finish_input().unwrap();
+    let now = std::time::Instant::now();
+
+    tracing::subscriber::with_default(
+        tracing_subscriber::registry().with(crate::services::system_logs::LogHubLayer::new(
+            Arc::clone(&hub),
+        )),
+        || actor.drain_speech_output_at(now),
+    );
+    tts.close_stream(held_stream);
+    tracing::subscriber::with_default(
+        tracing_subscriber::registry().with(crate::services::system_logs::LogHubLayer::new(
+            Arc::clone(&hub),
+        )),
+        || actor.drain_speech_output_at(now + Duration::from_millis(200)),
+    );
+
+    let logs = hub.query(&crate::services::system_logs::LogFilter::default()).unwrap();
+    let events: Vec<_> = logs
+        .items
+        .iter()
+        .filter(|entry| {
+            matches!(
+                entry.event.as_deref(),
+                Some("voice_admission_waiting" | "voice_admission_granted" | "voice_admission_refused")
+            )
+        })
+        .collect();
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0].event.as_deref(), Some("voice_admission_waiting"));
+    assert_eq!(events[1].event.as_deref(), Some("voice_admission_granted"));
+    assert_eq!(events[0].subsystem, "voice.tts");
+    assert_eq!(events[1].fields.get("waited_ms"), Some(&serde_json::json!(200)));
+    assert_eq!(events[1].fields.get("workload"), Some(&serde_json::json!("tts")));
+    assert_eq!(events[1].correlation.turn_id, Some(1));
+    assert_eq!(events[1].correlation.generation, Some(0));
+    assert_eq!(metrics.snapshot()["voice_admission_wait_ms"]["workloads"]["tts"]["granted"]["count"], 1);
+    actor.speech_output.release();
 }
 
 #[tokio::test]
@@ -246,6 +414,9 @@ fn actor_refuses_expired_tts_wait_without_starting_playback() {
         std::thread::yield_now();
     }
     let (mut actor, mut control) = actor_with_runtimes(llm, Arc::clone(&tts));
+    let metrics = Arc::new(crate::services::provider_runtime::RuntimeMetrics::default());
+    let hub = Arc::new(crate::services::system_logs::SystemLogHub::with_capacity(32, 16));
+    actor = actor.with_runtime_metrics(Some(Arc::clone(&metrics)));
     actor = actor.with_voice_admission_wait(Some(Duration::from_millis(10)));
     actor.begin_active_turn().expect("turn admitted");
     actor
@@ -255,12 +426,19 @@ fn actor_refuses_expired_tts_wait_without_starting_playback() {
     actor.speech_output.finish_input().unwrap();
 
     let now = std::time::Instant::now();
-    actor.drain_speech_output_at(now);
-    assert!(!actor.tts_started);
-    actor.drain_speech_output_at(now + Duration::from_millis(1));
-    assert_eq!(tts.active_work(), 1);
-    assert!(!actor.tts_started);
-    actor.drain_speech_output_at(now + Duration::from_millis(11));
+    tracing::subscriber::with_default(
+        tracing_subscriber::registry().with(crate::services::system_logs::LogHubLayer::new(
+            Arc::clone(&hub),
+        )),
+        || {
+            actor.drain_speech_output_at(now);
+            assert!(!actor.tts_started);
+            actor.drain_speech_output_at(now + Duration::from_millis(1));
+            assert_eq!(tts.active_work(), 1);
+            assert!(!actor.tts_started);
+            actor.drain_speech_output_at(now + Duration::from_millis(11));
+        },
+    );
 
     assert!(!actor.tts_started);
     assert_eq!(actor.turn_status_outcome, "failed");
@@ -270,6 +448,30 @@ fn actor_refuses_expired_tts_wait_without_starting_playback() {
     }
     tts.close_stream(held_stream);
     assert_eq!(tts.active_work(), 0);
+
+    let logs = hub.query(&crate::services::system_logs::LogFilter::default()).unwrap();
+    let events: Vec<_> = logs
+        .items
+        .iter()
+        .filter(|entry| {
+            matches!(
+                entry.event.as_deref(),
+                Some("voice_admission_waiting" | "voice_admission_granted" | "voice_admission_refused")
+            )
+        })
+        .collect();
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0].event.as_deref(), Some("voice_admission_waiting"));
+    assert_eq!(events[0].subsystem, "voice.tts");
+    assert_eq!(events[0].fields.get("workload"), Some(&serde_json::json!("tts")));
+    assert_eq!(events[0].correlation.turn_id, Some(1));
+    assert_eq!(events[0].correlation.generation, Some(0));
+    assert_eq!(events[1].event.as_deref(), Some("voice_admission_refused"));
+    assert_eq!(events[1].fields.get("waited_ms"), Some(&serde_json::json!(11)));
+    assert_eq!(events[1].fields.get("workload"), Some(&serde_json::json!("tts")));
+    assert_eq!(events[1].correlation.turn_id, Some(1));
+    assert_eq!(events[1].correlation.generation, Some(0));
+    assert_eq!(metrics.snapshot()["voice_admission_wait_ms"]["workloads"]["tts"]["refused"]["count"], 1);
 }
 
 #[test]

@@ -51,6 +51,16 @@ pub enum RuntimeCounter {
     Reload,
     SwitchFailure,
 }
+#[derive(Clone, Copy)]
+pub enum VoiceAdmissionWorkload {
+    Llm,
+    Tts,
+}
+#[derive(Clone, Copy)]
+pub enum VoiceAdmissionOutcome {
+    Granted,
+    Refused,
+}
 const BOUNDS: [u64; 15] = [
     1, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 30000, 60000, 120000,
 ];
@@ -63,12 +73,16 @@ struct DurationSummary {
 pub struct RuntimeMetrics {
     counters: [AtomicU64; 10],
     durations: [Mutex<DurationSummary>; RuntimePhase::WsConnect as usize + 1],
+    voice_admission_waits: [[Mutex<DurationSummary>; 2]; 2],
 }
 impl Default for RuntimeMetrics {
     fn default() -> Self {
         Self {
             counters: std::array::from_fn(|_| AtomicU64::new(0)),
             durations: std::array::from_fn(|_| Mutex::new(DurationSummary::default())),
+            voice_admission_waits: std::array::from_fn(|_| {
+                std::array::from_fn(|_| Mutex::new(DurationSummary::default()))
+            }),
         }
     }
 }
@@ -84,6 +98,31 @@ impl RuntimeMetrics {
             .expect("runtime metrics poisoned");
         summary.count = summary.count.saturating_add(1);
         summary.sum_ms = summary.sum_ms.saturating_add(ms);
+        summary.buckets[bucket] = summary.buckets[bucket].saturating_add(1);
+    }
+    pub fn observe_voice_admission_wait(
+        &self,
+        workload: VoiceAdmissionWorkload,
+        outcome: VoiceAdmissionOutcome,
+        waited_ms: u64,
+    ) {
+        let workload_index = match workload {
+            VoiceAdmissionWorkload::Llm => 0,
+            VoiceAdmissionWorkload::Tts => 1,
+        };
+        let outcome_index = match outcome {
+            VoiceAdmissionOutcome::Granted => 0,
+            VoiceAdmissionOutcome::Refused => 1,
+        };
+        let bucket = BOUNDS
+            .iter()
+            .position(|bound| waited_ms <= *bound)
+            .unwrap_or(15);
+        let mut summary = self.voice_admission_waits[workload_index][outcome_index]
+            .lock()
+            .expect("runtime metrics poisoned");
+        summary.count = summary.count.saturating_add(1);
+        summary.sum_ms = summary.sum_ms.saturating_add(waited_ms);
         summary.buckets[bucket] = summary.buckets[bucket].saturating_add(1);
     }
     pub fn timer(self: &Arc<Self>, phase: RuntimePhase) -> RuntimeTimer {
@@ -152,7 +191,52 @@ impl RuntimeMetrics {
                 )
             })
             .collect();
-        serde_json::json!({"counters":counters,"duration_ms":{"upper_bounds":BOUNDS,"phases":durations}})
+        let voice_admission_waits = ["llm", "tts"]
+            .into_iter()
+            .enumerate()
+            .map(|(workload_index, workload)| {
+                let outcomes = ["granted", "refused"]
+                    .into_iter()
+                    .enumerate()
+                    .map(|(outcome_index, outcome)| {
+                        let summary = self.voice_admission_waits[workload_index][outcome_index]
+                            .lock()
+                            .expect("runtime metrics poisoned")
+                            .clone();
+                        (
+                            outcome.into(),
+                            serde_json::to_value(summary).expect("safe metric serialization"),
+                        )
+                    })
+                    .collect::<serde_json::Map<_, _>>();
+                (workload.into(), serde_json::Value::Object(outcomes))
+            })
+            .collect::<serde_json::Map<_, _>>();
+        serde_json::json!({
+            "counters":counters,
+            "duration_ms":{"upper_bounds":BOUNDS,"phases":durations},
+            "voice_admission_wait_ms":{"upper_bounds":BOUNDS,"workloads":voice_admission_waits}
+        })
+    }
+}
+
+#[cfg(test)]
+mod voice_admission_tests {
+    use super::*;
+
+    #[test]
+    fn snapshot_tracks_fixed_workload_and_outcome_samples() {
+        let metrics = RuntimeMetrics::default();
+        metrics.observe_voice_admission_wait(VoiceAdmissionWorkload::Tts, VoiceAdmissionOutcome::Granted, 200);
+        metrics.observe_voice_admission_wait(VoiceAdmissionWorkload::Llm, VoiceAdmissionOutcome::Refused, 1000);
+
+        let snapshot = metrics.snapshot();
+        assert_eq!(snapshot["voice_admission_wait_ms"]["workloads"]["tts"]["granted"]["count"], 1);
+        assert_eq!(snapshot["voice_admission_wait_ms"]["workloads"]["tts"]["granted"]["sum_ms"], 200);
+        assert_eq!(snapshot["voice_admission_wait_ms"]["workloads"]["llm"]["refused"]["count"], 1);
+        assert_eq!(snapshot["voice_admission_wait_ms"]["workloads"]["llm"]["refused"]["sum_ms"], 1000);
+        assert_eq!(snapshot["voice_admission_wait_ms"]["workloads"]["llm"]["granted"]["count"], 0);
+        assert_eq!(snapshot["voice_admission_wait_ms"]["workloads"]["tts"]["refused"]["count"], 0);
     }
 }
 pub struct RuntimeTimer {

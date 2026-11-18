@@ -21,4 +21,6 @@ pub use registry::ProviderRuntimeManager;
 pub use status::{RuntimeAccounting, RuntimeError, RuntimeInspection, RuntimeState};
 
 mod metrics;
-pub use metrics::{RuntimeCounter, RuntimeMetrics, RuntimePhase};
+pub use metrics::{
+    RuntimeCounter, RuntimeMetrics, RuntimePhase, VoiceAdmissionOutcome, VoiceAdmissionWorkload,
+};

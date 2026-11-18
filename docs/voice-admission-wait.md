@@ -136,11 +136,13 @@ Wire protocol không đổi. Trong khi chờ, Voice Session vẫn ở Processing
 
 | Event | Trường | Khi nào |
 |---|---|---|
-| `voice_admission_waiting` | `subsystem`, `workload` (`llm`/`tts`) | Bắt đầu chờ |
-| `voice_admission_granted` | `waited_ms` | Được admit sau khi đã chờ |
-| `voice_admission_refused` | `waited_ms` | Capacity Refusal |
+| `voice_admission_waiting` | `subsystem` (`voice.llm`/`voice.tts`), `workload` (`llm`/`tts`), `turn_id`, `generation` | Bắt đầu chờ |
+| `voice_admission_granted` | Các trường trên cùng `waited_ms` | Được admit sau khi đã chờ |
+| `voice_admission_refused` | Các trường trên cùng `waited_ms` | Capacity Refusal, kể cả khi bị từ chối ngay (`waited_ms = 0`) |
 
-Một histogram `waited_ms` theo `workload` cho thấy khi nào pool quá hẹp. Đây là bằng chứng cần có trước khi bật `host_budget` ở production.
+Các event không ghi nội dung hội thoại. Admit ngay không phát event; huỷ wait chỉ phát event `waiting` đã ghi lúc bắt đầu, không phát kết quả giả.
+
+Histogram cố định `provider_runtime.metrics.voice_admission_wait_ms` được export cùng snapshot Provider Runtime Manager. Các mẫu được chia theo `workloads.llm|tts.granted|refused`; mỗi summary có `count`, `sum_ms` và `buckets`, dùng chung `upper_bounds` với duration metric hiện có. Hai nhãn workload và hai outcome có cardinality cố định. S1 tạo mẫu `tts.granted`, S2 tạo mẫu `tts.refused`; cùng số liệu LLM cho biết khi nào pool quá hẹp. Đây là bằng chứng cần có trước khi bật `host_budget` ở production.
 
 ## 5. Ngoài phạm vi
 

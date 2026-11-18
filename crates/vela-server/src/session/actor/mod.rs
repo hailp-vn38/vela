@@ -102,6 +102,7 @@ pub struct SessionActor {
     llm_operation: Option<WorkerIdentity>,
     pending_llm_start: Option<PendingLlmStart>,
     voice_admission_wait: Option<Duration>,
+    runtime_metrics: Option<std::sync::Arc<crate::services::provider_runtime::RuntimeMetrics>>,
     pending_llm_delta: Option<(String, usize)>,
     llm_finish_pending: bool,
     generated_response: String,
@@ -254,6 +255,7 @@ struct PendingDelivery {
 
 struct PendingLlmStart {
     wait: LlmStartWait,
+    started_at: Instant,
     identity: WorkerIdentity,
     turn_id: Option<u64>,
     profile_source: &'static str,

@@ -3,6 +3,8 @@ use super::*;
 impl SpeechOutput {
     pub fn cancel(&mut self) {
         self.start_wait = None;
+        self.start_wait_started_at = None;
+        self.admission_telemetry.clear();
         if let Some(lease) = self.active_worker.take()
             && let Some(runtime) = &self.tts_runtime
         {
@@ -59,8 +61,26 @@ impl SpeechOutput {
                     self.start_wait = Some(wait);
                     return Ok(None);
                 }
-                TtsStreamStartPoll::Refused => return Err(SpeechOutputError::Synthesis),
+                TtsStreamStartPoll::Refused => {
+                    let started_at = self
+                        .start_wait_started_at
+                        .take()
+                        .expect("TTS admission wait has a start time");
+                    let waited_ms =
+                        u64::try_from(now.duration_since(started_at).as_millis()).unwrap_or(u64::MAX);
+                    self.admission_telemetry
+                        .push_back(VoiceAdmissionTelemetry::Refused { waited_ms });
+                    return Err(SpeechOutputError::Synthesis);
+                }
                 TtsStreamStartPoll::Started(lease) => {
+                    let started_at = self
+                        .start_wait_started_at
+                        .take()
+                        .expect("TTS admission wait has a start time");
+                    let waited_ms =
+                        u64::try_from(now.duration_since(started_at).as_millis()).unwrap_or(u64::MAX);
+                    self.admission_telemetry
+                        .push_back(VoiceAdmissionTelemetry::Granted { waited_ms });
                     self.pending.pop_front();
                     self.active_worker = Some(lease);
                 }

@@ -24,8 +24,18 @@ Mục 4.8 của tài liệu thiết kế. `waited_ms` và `voice_admission_refus
 
 ## Acceptance
 
-- [ ] Test kiểm tra ba event được phát đúng lúc với đúng trường (dùng cơ chế bắt log mà test hiện có đang dùng).
-- [ ] Histogram có mẫu sau một kịch bản S1 và một kịch bản S2.
-- [ ] `package vela-server` PASS.
+- [x] Test kiểm tra ba event được phát đúng lúc với đúng trường (dùng cơ chế bắt log mà test hiện có đang dùng).
+- [x] Histogram có mẫu sau một kịch bản S1 và một kịch bản S2.
+- [x] `package vela-server` PASS.
 
 ## Comments
+
+2026-11-18 — implementation evidence:
+
+- Added structured `voice_admission_waiting`, `voice_admission_granted`, and `voice_admission_refused` events at the SessionActor admission seams. Events carry fixed subsystem/workload/turn/generation context; outcomes carry `waited_ms`. Immediate grants and cancelled waits do not emit admission outcomes, and events contain no conversation text.
+- Extended the exported Provider Runtime Manager `RuntimeMetrics` snapshot with `voice_admission_wait_ms`, fixed to workload (`llm`/`tts`) and outcome (`granted`/`refused`) summaries.
+- Added tracing-capture coverage for LLM/TTS grant-after-wait and TTS refusal, plus snapshot bucket assertions. The tests assert fields, correlation ids, waited durations and the LLM/TTS granted/refused histogram summaries.
+- `targeted voice_admission vela-server`: PASS (6 passed). `targeted tts_wait_grant vela-server`: PASS (1 passed).
+- First `package vela-server` attempt exposed that the TTS grant test had dropped its control receiver; retaining it fixed the test, and the targeted retry passed. A package retry then hit disk exhaustion during lifecycle tests. The repository wrapper pruned 25.4 GiB of stale target artifacts; final `package vela-server`: PASS (591s).
+- `cargo fmt --all -- --check`: **FAIL**; formatting differences include this ticket and previously integrated files. Formatting fix is deferred to the serialized integration gate.
+- `check vela-server`, clippy, and workspace `full`: **NOT_RUN** (reserved for integration gates).

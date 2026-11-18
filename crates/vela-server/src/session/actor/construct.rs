@@ -223,6 +223,7 @@ impl SessionActor {
             llm_operation: None,
             pending_llm_start: None,
             voice_admission_wait: None,
+            runtime_metrics: None,
             pending_llm_delta: None,
             llm_finish_pending: false,
             generated_response: String::new(),
@@ -503,6 +504,14 @@ impl SessionActor {
     pub(crate) fn with_voice_admission_wait(mut self, wait: Option<std::time::Duration>) -> Self {
         self.voice_admission_wait = wait;
         self.speech_output.set_voice_admission_wait(wait);
+        self
+    }
+
+    pub(crate) fn with_runtime_metrics(
+        mut self,
+        metrics: Option<std::sync::Arc<crate::services::provider_runtime::RuntimeMetrics>>,
+    ) -> Self {
+        self.runtime_metrics = metrics;
         self
     }
 

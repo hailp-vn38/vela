@@ -57,8 +57,17 @@ impl SpeechOutput {
                     self.pending.pop_front();
                     self.active_worker = Some(lease);
                 }
-                TtsStreamStart::Waiting(wait) => self.start_wait = Some(wait),
-                TtsStreamStart::Refused => return Err(SpeechOutputError::Synthesis),
+                TtsStreamStart::Waiting(wait) => {
+                    self.start_wait = Some(wait);
+                    self.start_wait_started_at = Some(now);
+                    self.admission_telemetry
+                        .push_back(VoiceAdmissionTelemetry::Waiting);
+                }
+                TtsStreamStart::Refused => {
+                    self.admission_telemetry
+                        .push_back(VoiceAdmissionTelemetry::Refused { waited_ms: 0 });
+                    return Err(SpeechOutputError::Synthesis);
+                }
             }
             return Ok(());
         }
