@@ -1,7 +1,10 @@
 #[path = "common/worker_runtime_harness.rs"]
 mod worker_runtime_harness;
 
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{Arc, Mutex, mpsc},
+    time::Duration,
+};
 
 use vela_server::{
     audio::PcmF32Mono,
@@ -64,6 +67,40 @@ impl AsrSession for FakeAsrSession {
     fn cancel(&mut self) {}
 }
 
+struct BlockingCancelAsr {
+    entered: mpsc::Sender<()>,
+    release: Arc<Mutex<mpsc::Receiver<()>>>,
+}
+
+impl AsrProvider for BlockingCancelAsr {
+    fn open(&self) -> Result<Box<dyn AsrSession>, AsrError> {
+        Ok(Box::new(BlockingCancelAsrSession {
+            entered: self.entered.clone(),
+            release: Arc::clone(&self.release),
+        }))
+    }
+}
+
+struct BlockingCancelAsrSession {
+    entered: mpsc::Sender<()>,
+    release: Arc<Mutex<mpsc::Receiver<()>>>,
+}
+
+impl AsrSession for BlockingCancelAsrSession {
+    fn push_pcm(&mut self, _: &PcmF32Mono) -> Result<Vec<AsrEvent>, AsrError> {
+        Ok(Vec::new())
+    }
+
+    fn finish(&mut self) -> Result<AsrResult, AsrError> {
+        Ok(AsrResult::new("final"))
+    }
+
+    fn cancel(&mut self) {
+        self.entered.send(()).unwrap();
+        self.release.lock().unwrap().recv().unwrap();
+    }
+}
+
 fn identity(generation: u64) -> WorkerIdentity {
     WorkerIdentity::new("session", generation, 7)
 }
@@ -97,8 +134,13 @@ fn stale_cancel_acknowledgement_releases_its_pinned_stream_without_exposing_a_lo
 
 #[test]
 fn cleanup_timeout_quarantines_the_exact_worker_instead_of_reusing_it() {
+    let (entered_tx, entered_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel();
     let runtime = AsrWorkerRuntime::new(
-        Arc::new(FakeAsr),
+        Arc::new(BlockingCancelAsr {
+            entered: entered_tx,
+            release: Arc::new(Mutex::new(release_rx)),
+        }),
         WorkerRuntimeConfig {
             max_workers: 1,
             voice_reserved_capacity: 1,
@@ -111,11 +153,13 @@ fn cleanup_timeout_quarantines_the_exact_worker_instead_of_reusing_it() {
     let lease = runtime.open(identity(3)).unwrap();
     let _ = next_asr(&runtime, &mut events);
     runtime.send(lease, AsrCommand::Cancel).unwrap();
+    entered_rx.recv_timeout(Duration::from_secs(1)).unwrap();
     let timeout = next_asr(&runtime, &mut events);
     assert!(
         matches!(timeout, AsrWorkerEvent::CleanupTimedOut { ref identity } if identity.generation() == 3)
     );
     assert!(runtime.open(identity(4)).is_err());
+    release_tx.send(()).unwrap();
 }
 
 #[test]
