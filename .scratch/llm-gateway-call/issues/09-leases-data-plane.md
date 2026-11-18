@@ -23,3 +23,8 @@ Mục 2 và mục 7 của tài liệu thiết kế. `LlmGatewayHub` gộp OAuth 
 - [ ] Toàn bộ test gateway, Muse và `app/admin/llm_gateway/tests.rs` PASS.
 
 ## Comments
+
+- Implemented `GatewayLeases` with the five public operations `run`, `probe`, `pin`, `vendor_of`, and `replace_records`. It owns runtime records, account health, quota cache, pool cursors, and the single-flight refresh lock. Hub reload replaces records through the shared instance; proactive refresh and calls use the same lock.
+- Migrated `ProductionProber`, `LlmGatewayProvider`, Muse session pinning, provider discovery, and gateway executor to the leases data plane. Provider production code stores `Arc<GatewayLeases>`; the old `default_base_url_for_binding` method and all references were removed. Legacy Hub adapters and field access used by unit tests remain under `cfg(test)`.
+- Validation through `scripts/agent-test.sh`: Gateway service tests 31 passed; health probe 1 passed; Gateway provider tests 12 passed; Muse tests 94 passed and 1 ignored; provider health/prober tests 2 passed; Admin LLM Gateway tests 1 passed; gateway executor tests 3 passed. `check vela-server`, `cargo fmt --all -- --check`, and `cargo clippy -p vela-server --all-targets -- -D warnings` passed.
+- Initial compile/check and Clippy attempts exposed integration issues (test-only Hub access, stale state fields, lifetime/visibility, and unused imports); these were fixed and the targeted Gateway suite passed again after cleanup. No workspace-wide or package test suite was run.

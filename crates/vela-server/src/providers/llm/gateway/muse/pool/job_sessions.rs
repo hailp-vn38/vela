@@ -343,8 +343,8 @@ async fn delete_remote_session(session: &JobSession) -> bool {
     let pool = match cached_pool {
         Some(pool) => pool,
         None => {
-            let hub = crate::services::llm_gateway::SharedGatewayHub::global();
-            let Ok(lease) = hub.acquire_account_for_polling(&session.account_key) else {
+            let leases = crate::services::llm_gateway::global_gateway_leases();
+            let Ok(lease) = leases.pin(&session.account_key) else {
                 return false;
             };
             if lease.vendor != crate::services::llm_gateway::GatewayVendor::Muse {

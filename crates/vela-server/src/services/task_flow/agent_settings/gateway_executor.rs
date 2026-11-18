@@ -102,7 +102,11 @@ impl GatewayOrchestratorExecutor {
         let Some(gateway_binding) = resolved.gateway_binding() else {
             return Err(LlmError::Failed);
         };
-        let default_for_binding = hub.default_base_url_for_binding(&gateway_binding);
+        let default_for_binding = hub
+            .leases()
+            .vendor_of(&gateway_binding)
+            .unwrap_or(crate::services::llm_gateway::GatewayVendor::OpenaiCodex)
+            .default_base_url();
         let default_openai = crate::config::defaults::default_openai_base_url();
         let base_url = (!resolved.base_url.trim().is_empty())
             .then(|| url::Url::parse(&resolved.base_url))
@@ -134,7 +138,7 @@ impl GatewayOrchestratorExecutor {
             cdp_port: resolved.muse_options.as_ref().map(|o| o.cdp_port),
             headless: resolved.muse_options.as_ref().map(|o| o.headless),
         };
-        let provider = LlmGatewayProvider::with_hub(&base_config, hub)?;
+        let provider = LlmGatewayProvider::with_leases(&base_config, hub.leases())?;
         let fingerprint = format!(
             "llm_gateway:{}:{}",
             gateway_binding.as_config_string(),

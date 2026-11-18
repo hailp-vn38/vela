@@ -26,7 +26,7 @@ impl LlmGatewayProvider {
         image_bytes: &[u8],
         mime_type: &str,
     ) -> Result<LlmOutput, GatewayCallError> {
-        if self.hub.vendor_of(&self.config.gateway_binding) == Some(GatewayVendor::Muse) {
+        if self.leases.vendor_of(&self.config.gateway_binding) == Some(GatewayVendor::Muse) {
             let timeout = Duration::from_millis(self.config.timeout_ms.max(1_000));
             let ref_img = ReferenceImage {
                 bytes: image_bytes.to_vec(),
@@ -58,7 +58,7 @@ impl LlmGatewayProvider {
             return Ok(LlmOutput::Text(text));
         }
 
-        self.hub
+        self.leases
             .run(&self.config.gateway_binding, |lease| {
                 let endpoint = Self::resolve_endpoint_for(&self.config, &lease).to_owned();
                 let detail_sink = new_call_detail_sink();

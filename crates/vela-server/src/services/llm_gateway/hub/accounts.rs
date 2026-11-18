@@ -7,9 +7,13 @@ impl LlmGatewayHub {
     ) -> Result<Vec<GatewayAccountView>, GatewayError> {
         let bound_map = self.load_bound_providers().await;
         let now = Instant::now();
-        let guard = self.snapshot.read().unwrap_or_else(|p| p.into_inner());
-        let health = self.health.read().unwrap_or_else(|p| p.into_inner());
-        let quotas_guard = self.quotas.read().unwrap_or_else(|p| p.into_inner());
+        let guard = self
+            .leases
+            .records
+            .read()
+            .unwrap_or_else(|p| p.into_inner());
+        let health = self.leases.health.read().unwrap_or_else(|p| p.into_inner());
+        let quotas_guard = self.leases.quotas.read().unwrap_or_else(|p| p.into_inner());
         let mut list: Vec<&LoadedGatewayAccount> = guard
             .accounts
             .values()
@@ -43,9 +47,13 @@ impl LlmGatewayHub {
     ) -> Result<GatewayAccountView, GatewayError> {
         let bound_map = self.load_bound_providers().await;
         let now = Instant::now();
-        let guard = self.snapshot.read().unwrap_or_else(|p| p.into_inner());
-        let health = self.health.read().unwrap_or_else(|p| p.into_inner());
-        let quotas_guard = self.quotas.read().unwrap_or_else(|p| p.into_inner());
+        let guard = self
+            .leases
+            .records
+            .read()
+            .unwrap_or_else(|p| p.into_inner());
+        let health = self.leases.health.read().unwrap_or_else(|p| p.into_inner());
+        let quotas_guard = self.leases.quotas.read().unwrap_or_else(|p| p.into_inner());
         let acc = guard
             .accounts
             .get(account_key)
@@ -151,7 +159,11 @@ impl LlmGatewayHub {
     ) -> Result<GatewayAccountView, GatewayError> {
         let toggled_enabled = patch.enabled.is_some();
         let (next_label, next_enabled, next_priority, next_status) = {
-            let guard = self.snapshot.read().unwrap_or_else(|p| p.into_inner());
+            let guard = self
+                .leases
+                .records
+                .read()
+                .unwrap_or_else(|p| p.into_inner());
             let acc = guard
                 .accounts
                 .get(account_key)
@@ -223,7 +235,11 @@ impl LlmGatewayHub {
         }
 
         {
-            let mut guard = self.snapshot.write().unwrap_or_else(|p| p.into_inner());
+            let mut guard = self
+                .leases
+                .records
+                .write()
+                .unwrap_or_else(|p| p.into_inner());
             if let Some(acc) = guard.accounts.get_mut(account_key) {
                 acc.label = next_label;
                 acc.enabled = next_enabled;
@@ -237,6 +253,7 @@ impl LlmGatewayHub {
         }
         if toggled_enabled
             && let Some(health) = self
+                .leases
                 .health
                 .write()
                 .unwrap_or_else(|p| p.into_inner())
@@ -261,7 +278,11 @@ impl LlmGatewayHub {
         }
 
         {
-            let guard = self.snapshot.read().unwrap_or_else(|p| p.into_inner());
+            let guard = self
+                .leases
+                .records
+                .read()
+                .unwrap_or_else(|p| p.into_inner());
             if !guard.accounts.contains_key(account_key) {
                 return Err(GatewayError::AccountNotFound);
             }
@@ -276,19 +297,26 @@ impl LlmGatewayHub {
         }
 
         {
-            let mut guard = self.snapshot.write().unwrap_or_else(|p| p.into_inner());
+            let mut guard = self
+                .leases
+                .records
+                .write()
+                .unwrap_or_else(|p| p.into_inner());
             guard.accounts.remove(account_key);
             guard.rebuild_vendor_index();
         }
-        self.quotas
+        self.leases
+            .quotas
             .write()
             .unwrap_or_else(|p| p.into_inner())
             .remove(account_key);
-        self.health
+        self.leases
+            .health
             .write()
             .unwrap_or_else(|p| p.into_inner())
             .remove(account_key);
-        self.refresh_locks
+        self.leases
+            .refresh_locks
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .remove(account_key);

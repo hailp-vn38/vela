@@ -15,7 +15,7 @@ use crate::{
     },
     services::llm_gateway::{
         AttemptFailure, FailureKind, GatewayBinding, GatewayCallError, GatewayCallErrorKind,
-        GatewayCallOutcome, GatewayError, GatewayLease, GatewayVendor,
+        GatewayCallOutcome, GatewayLease, GatewayVendor, NoLease,
     },
 };
 
@@ -109,7 +109,7 @@ impl LlmGatewayProvider {
     ) -> LlmEventStream {
         let timeout = effective_cfg.resolved_limits().max_total + Duration::from_secs(30);
         let req_clone = request.clone();
-        let hub = Arc::clone(&self.hub);
+        let hub = Arc::clone(&self.leases);
         let http = self.http.clone();
         let binding = effective_cfg.gateway_binding.clone();
         let muse_transport = self.muse_transport.clone();
@@ -200,7 +200,7 @@ impl LlmGatewayProvider {
     {
         let last_failure = Arc::new(StdMutex::new(None));
         let failure_slot = Arc::clone(&last_failure);
-        self.hub
+        self.leases
             .run(binding, |lease| {
                 let pool = self.muse_pool_for_lease(&self.config, &lease);
                 let started_running = Arc::clone(&started_running);
@@ -257,7 +257,7 @@ impl LlmGatewayProvider {
             .map(GatewayBinding::Account)
             .unwrap_or_else(|| self.config.gateway_binding.clone());
         if self
-            .hub
+            .leases
             .vendor_of(&binding)
             .is_some_and(|vendor| vendor != GatewayVendor::Muse)
         {
@@ -349,12 +349,12 @@ impl DurableMediaProvider for LlmGatewayProvider {
         let account_key = op.account_key.as_deref()?;
         let remote_sid = op.remote_session_id.as_deref()?;
         let lease = match self
-            .hub
+            .leases
             .acquire_lease(&GatewayBinding::Account(account_key.to_string()))
         {
             Ok(lease) => lease,
-            Err(GatewayError::AccountCoolingDown) => {
-                self.hub.acquire_account_for_polling(account_key).ok()?
+            Err(NoLease::CoolingDown) => {
+                self.leases.acquire_account_for_polling(account_key).ok()?
             }
             Err(_) => return None,
         };
@@ -398,16 +398,16 @@ impl DurableMediaProvider for LlmGatewayProvider {
             })
             .ok_or(LlmError::Transient)?;
         let lease = match self
-            .hub
+            .leases
             .acquire_lease(&GatewayBinding::Account(account_key.clone()))
         {
             Ok(lease) => lease,
-            Err(GatewayError::AccountCoolingDown) => self
-                .hub
+            Err(NoLease::CoolingDown) => self
+                .leases
                 .acquire_account_for_polling(&account_key)
                 .map_err(|_| LlmError::Transient)?,
-            Err(GatewayError::AccountReauthRequired) => return Err(LlmError::Unauthorized),
-            Err(_) => return Err(LlmError::Transient),
+            Err(NoLease::NeedsReauth) => return Err(LlmError::Unauthorized),
+            Err(NoLease::Unavailable) => return Err(LlmError::Transient),
         };
         if lease.vendor != GatewayVendor::Muse {
             return Err(LlmError::UnsupportedCapability(
@@ -433,19 +433,19 @@ impl DurableMediaProvider for LlmGatewayProvider {
         .await
         {
             Ok(output) => {
-                self.hub
+                self.leases
                     .report_outcome(&lease.account_key, GatewayCallOutcome::Success);
                 Ok(output)
             }
             Err(failure) => {
                 let attempt = classify_muse_failure(failure.clone(), true);
                 match attempt.kind {
-                    FailureKind::RateLimited { retry_after_secs } => self.hub.report_outcome(
+                    FailureKind::RateLimited { retry_after_secs } => self.leases.report_outcome(
                         &lease.account_key,
                         GatewayCallOutcome::RateLimited { retry_after_secs },
                     ),
                     FailureKind::Unauthorized => self
-                        .hub
+                        .leases
                         .report_outcome(&lease.account_key, GatewayCallOutcome::Unauthorized),
                     FailureKind::Transient | FailureKind::Rejected | FailureKind::Fatal => {}
                 }

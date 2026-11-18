@@ -12,8 +12,12 @@ impl LlmGatewayHub {
         let now_epoch = unix_seconds().unwrap_or(0);
         let default_margin = margin_secs.max(0);
         let due_keys: Vec<(String, Option<i64>)> = {
-            let guard = self.snapshot.read().unwrap_or_else(|p| p.into_inner());
-            let health = self.health.read().unwrap_or_else(|p| p.into_inner());
+            let guard = self
+                .leases
+                .records
+                .read()
+                .unwrap_or_else(|p| p.into_inner());
+            let health = self.leases.health.read().unwrap_or_else(|p| p.into_inner());
             guard
                 .accounts
                 .values()
@@ -95,7 +99,11 @@ impl LlmGatewayHub {
         let _single_flight = lock.lock().await;
 
         let (vendor, current_bundle, current_expires_at) = {
-            let guard = self.snapshot.read().unwrap_or_else(|p| p.into_inner());
+            let guard = self
+                .leases
+                .records
+                .read()
+                .unwrap_or_else(|p| p.into_inner());
             let acc = guard
                 .accounts
                 .get(account_key)
@@ -182,7 +190,11 @@ impl LlmGatewayHub {
             .map_err(|_| GatewayError::DatabaseUnavailable)?;
         }
 
-        let mut guard = self.snapshot.write().unwrap_or_else(|p| p.into_inner());
+        let mut guard = self
+            .leases
+            .records
+            .write()
+            .unwrap_or_else(|p| p.into_inner());
         let updated = if let Some(acc) = guard.accounts.get_mut(account_key) {
             acc.credential_json = credential_json;
             acc.bundle = Some(exchanged.bundle);
@@ -204,7 +216,11 @@ impl LlmGatewayHub {
         };
         drop(guard);
         if updated {
-            let mut health = self.health.write().unwrap_or_else(|p| p.into_inner());
+            let mut health = self
+                .leases
+                .health
+                .write()
+                .unwrap_or_else(|p| p.into_inner());
             let state = health.entry(account_key.to_owned()).or_default();
             state.cooldown_until = None;
             state.observed_unauthorized = None;
@@ -220,7 +236,8 @@ impl LlmGatewayHub {
     ) {
         let now = Instant::now();
         if !self
-            .snapshot
+            .leases
+            .records
             .read()
             .unwrap_or_else(|p| p.into_inner())
             .accounts
@@ -228,7 +245,11 @@ impl LlmGatewayHub {
         {
             return;
         }
-        let mut health = self.health.write().unwrap_or_else(|p| p.into_inner());
+        let mut health = self
+            .leases
+            .health
+            .write()
+            .unwrap_or_else(|p| p.into_inner());
         let state = health.entry(account_key.to_owned()).or_default();
         state.cooldown_until = Some(now + Duration::from_secs(DEFAULT_COOLDOWN_SECS));
         state.last_error = Some(err_code.to_owned());
@@ -248,7 +269,11 @@ impl LlmGatewayHub {
             .execute(pool)
             .await;
         }
-        let mut guard = self.snapshot.write().unwrap_or_else(|p| p.into_inner());
+        let mut guard = self
+            .leases
+            .records
+            .write()
+            .unwrap_or_else(|p| p.into_inner());
         if let Some(acc) = guard.accounts.get_mut(account_key) {
             acc.status = GatewayAccountStatus::ReauthRequired;
             acc.last_error = Some(err_code.to_owned());

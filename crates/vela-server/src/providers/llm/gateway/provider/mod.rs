@@ -1,6 +1,8 @@
 mod chat;
 mod muse_ops;
 mod muse_task;
+#[cfg(test)]
+mod test_support;
 mod vision;
 mod wire;
 
@@ -17,7 +19,7 @@ use crate::{
         },
     },
     services::llm_gateway::{
-        GatewayBinding, GatewayLease, GatewayVendor, LlmGatewayHub, SharedGatewayHub,
+        GatewayBinding, GatewayLease, GatewayLeases, GatewayVendor, global_gateway_leases,
     },
 };
 
@@ -62,7 +64,9 @@ fn default_tags_for_config(config: &LlmGatewayConfig) -> Vec<LlmCapabilityTag> {
 pub struct LlmGatewayProvider {
     pub(super) adapter_name: &'static str,
     pub(super) config: LlmGatewayConfig,
-    pub(super) hub: Arc<LlmGatewayHub>,
+    pub(super) leases: Arc<GatewayLeases>,
+    #[cfg(test)]
+    pub(super) hub: Arc<crate::services::llm_gateway::LlmGatewayHub>,
     pub(super) http: reqwest::Client,
     pub(super) tags: Vec<LlmCapabilityTag>,
     pub(super) muse_transport: Option<Arc<dyn MuseVmTransport>>,
@@ -123,25 +127,19 @@ impl std::fmt::Debug for LlmGatewayProvider {
 
 impl LlmGatewayProvider {
     pub fn from_config(config: &LlmGatewayConfig) -> Result<Self, LlmError> {
-        Self::with_hub(config, SharedGatewayHub::global())
+        Self::with_leases(config, global_gateway_leases())
     }
 
-    pub fn with_hub(config: &LlmGatewayConfig, hub: Arc<LlmGatewayHub>) -> Result<Self, LlmError> {
-        Self::with_hub_and_adapter(config, hub, ADAPTER_NAME, None)
-    }
-
-    #[cfg(test)]
-    pub(crate) fn with_hub_and_muse_transport(
+    pub fn with_leases(
         config: &LlmGatewayConfig,
-        hub: Arc<LlmGatewayHub>,
-        muse_transport: Arc<dyn MuseVmTransport>,
+        leases: Arc<GatewayLeases>,
     ) -> Result<Self, LlmError> {
-        Self::with_hub_and_adapter(config, hub, ADAPTER_NAME, Some(muse_transport))
+        Self::with_leases_and_adapter(config, leases, ADAPTER_NAME, None)
     }
 
-    fn with_hub_and_adapter(
+    fn with_leases_and_adapter(
         config: &LlmGatewayConfig,
-        hub: Arc<LlmGatewayHub>,
+        leases: Arc<GatewayLeases>,
         adapter_name: &'static str,
         muse_transport: Option<Arc<dyn MuseVmTransport>>,
     ) -> Result<Self, LlmError> {
@@ -158,7 +156,9 @@ impl LlmGatewayProvider {
         Ok(Self {
             adapter_name,
             config: config.clone(),
-            hub,
+            leases,
+            #[cfg(test)]
+            hub: crate::services::llm_gateway::SharedGatewayHub::global(),
             http,
             tags: default_tags_for_config(config),
             muse_transport,
@@ -191,7 +191,7 @@ impl LlmGatewayProvider {
             cdp_port: None,
             headless: None,
         };
-        Self::with_hub_and_adapter(&gw_cfg, SharedGatewayHub::global(), "openai", None)
+        Self::with_leases_and_adapter(&gw_cfg, global_gateway_leases(), "openai", None)
     }
 
     pub(super) fn resolve_endpoint_for<'a>(
@@ -233,8 +233,8 @@ impl LlmProvider for LlmGatewayProvider {
         ) || self.config.model.trim().starts_with("muse-")
             || match &self.config.gateway_binding {
                 GatewayBinding::Account(key) => self
-                    .hub
-                    .acquire_account_for_polling(key)
+                    .leases
+                    .pin(key)
                     .is_ok_and(|lease| lease.vendor == GatewayVendor::Muse),
                 _ => false,
             };

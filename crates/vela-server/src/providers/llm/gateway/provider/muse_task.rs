@@ -8,18 +8,16 @@ use super::LlmGatewayProvider;
 use crate::providers::llm::{
     AgentTaskError, AgentTaskProvider, AgentTurnOutput, AgentTurnRequest, OperationJournal,
 };
-use crate::services::llm_gateway::{GatewayCallOutcome, GatewayError, GatewayVendor};
+use crate::services::llm_gateway::{GatewayCallOutcome, GatewayVendor, NoLease};
 
 static SLOTS: LazyLock<Mutex<HashMap<String, Arc<Semaphore>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
-fn map_gateway_error(error: GatewayError) -> AgentTaskError {
+fn map_gateway_error(error: NoLease) -> AgentTaskError {
     match error {
-        GatewayError::AccountReauthRequired => AgentTaskError::NeedsReauth,
-        GatewayError::AccountCoolingDown => {
-            AgentTaskError::RetryLater("Muse account is cooling down".into())
-        }
-        _ => AgentTaskError::Rejected("Muse account unavailable".into()),
+        NoLease::NeedsReauth => AgentTaskError::NeedsReauth,
+        NoLease::CoolingDown => AgentTaskError::RetryLater("Muse account is cooling down".into()),
+        NoLease::Unavailable => AgentTaskError::Rejected("Muse account unavailable".into()),
     }
 }
 
@@ -38,11 +36,9 @@ impl AgentTaskProvider for LlmGatewayProvider {
             .clone()
             .or_else(|| job.account_hint());
         let lease = if let Some(key) = pinned {
-            self.hub
-                .acquire_account_for_polling(&key)
-                .map_err(map_gateway_error)?
+            self.leases.pin(&key).map_err(map_gateway_error)?
         } else {
-            self.hub
+            self.leases
                 .acquire_lease(&self.config.gateway_binding)
                 .map_err(map_gateway_error)?
         };
@@ -64,7 +60,7 @@ impl AgentTaskProvider for LlmGatewayProvider {
         let pool = self.muse_pool_for_lease(&self.config, &lease);
         let output = agent_task::run_turn(&pool, job, request, journal, progress).await;
         if matches!(&output, Err(AgentTaskError::NeedsReauth)) {
-            self.hub
+            self.leases
                 .report_outcome(&lease.account_key, GatewayCallOutcome::Unauthorized);
         }
         output

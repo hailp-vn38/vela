@@ -3,8 +3,12 @@ use super::*;
 impl LlmGatewayHub {
     pub fn list_vendors(&self) -> Vec<GatewayVendorInfo> {
         let now = Instant::now();
-        let guard = self.snapshot.read().unwrap_or_else(|p| p.into_inner());
-        let health = self.health.read().unwrap_or_else(|p| p.into_inner());
+        let guard = self
+            .leases
+            .records
+            .read()
+            .unwrap_or_else(|p| p.into_inner());
+        let health = self.leases.health.read().unwrap_or_else(|p| p.into_inner());
         GatewayVendor::ALL
             .into_iter()
             .map(|vendor| {
@@ -658,7 +662,11 @@ impl LlmGatewayHub {
         match binding {
             GatewayBinding::Pool(vendor) => Some((*vendor, "pool")),
             GatewayBinding::Account(account_key) => {
-                let guard = self.snapshot.read().unwrap_or_else(|p| p.into_inner());
+                let guard = self
+                    .leases
+                    .records
+                    .read()
+                    .unwrap_or_else(|p| p.into_inner());
                 guard
                     .accounts
                     .get(account_key)
@@ -702,7 +710,11 @@ impl LlmGatewayHub {
                 }
             }
             GatewayBinding::Account(account_key) => {
-                let guard = self.snapshot.read().unwrap_or_else(|p| p.into_inner());
+                let guard = self
+                    .leases
+                    .records
+                    .read()
+                    .unwrap_or_else(|p| p.into_inner());
                 let acc = guard
                     .accounts
                     .get(account_key)

@@ -17,7 +17,7 @@ impl LlmGatewayProvider {
         effective_cfg: &LlmGatewayConfig,
         request: &LlmRequest,
     ) -> Result<GatewayCallStream, GatewayCallError> {
-        if self.hub.vendor_of(&effective_cfg.gateway_binding) == Some(GatewayVendor::Muse) {
+        if self.leases.vendor_of(&effective_cfg.gateway_binding) == Some(GatewayVendor::Muse) {
             let detail_sink = new_call_detail_sink();
             let events = self.spawn_muse_chat_stream(effective_cfg, request);
             return Ok(GatewayCallStream {
@@ -27,7 +27,7 @@ impl LlmGatewayProvider {
             });
         }
 
-        self.hub
+        self.leases
             .run(&effective_cfg.gateway_binding, |lease| {
                 let endpoint = Self::resolve_endpoint_for(effective_cfg, &lease).to_owned();
                 let detail_sink = new_call_detail_sink();

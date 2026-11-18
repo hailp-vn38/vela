@@ -14,7 +14,7 @@ use crate::{
         registry::HealthProbe,
     },
     services::{
-        llm_gateway::{GatewayBinding, LlmGatewayHub},
+        llm_gateway::{GatewayBinding, GatewayLeases},
         provider_runtime::{
             ProviderIdentity, ProviderRuntimeManager, ProviderVersion, RuntimeState,
         },
@@ -27,7 +27,7 @@ pub(crate) struct ProductionProber {
     config: Arc<AppConfig>,
     database: Option<Arc<Database>>,
     secret_resolver: Arc<dyn SecretResolver>,
-    gateway: Arc<LlmGatewayHub>,
+    gateway: Arc<GatewayLeases>,
     runtime_manager: Option<Arc<ProviderRuntimeManager>>,
     client: reqwest::Client,
 }
@@ -37,7 +37,7 @@ impl ProductionProber {
         config: Arc<AppConfig>,
         database: Option<Arc<Database>>,
         secret_resolver: Arc<dyn SecretResolver>,
-        gateway: Arc<LlmGatewayHub>,
+        gateway: Arc<GatewayLeases>,
         runtime_manager: Option<Arc<ProviderRuntimeManager>>,
     ) -> Self {
         let client = reqwest::Client::builder()
@@ -198,13 +198,13 @@ impl ProductionProber {
                 detail: Some("invalid_gateway_binding".into()),
             };
         };
-        match self.gateway.health_probe(&binding) {
+        match self.gateway.probe(&binding) {
             Ok(()) => ProbeOutcome::Success {
                 latency_ms: Some(0),
                 detail: None,
             },
             Err(error) => ProbeOutcome::Failure {
-                kind: gateway_failure_kind(&error),
+                kind: gateway_lease_failure_kind(&error),
                 latency_ms: Some(0),
                 detail: None,
             },
@@ -234,6 +234,7 @@ fn runtime_state_outcome(state: RuntimeState) -> ProbeOutcome {
     }
 }
 
+#[cfg(test)]
 fn gateway_failure_kind(error: &crate::services::llm_gateway::GatewayError) -> HealthSignalKind {
     match error {
         crate::services::llm_gateway::GatewayError::AccountReauthRequired
@@ -244,6 +245,14 @@ fn gateway_failure_kind(error: &crate::services::llm_gateway::GatewayError) -> H
             HealthSignalKind::RateLimited
         }
         _ => HealthSignalKind::UpstreamError,
+    }
+}
+
+fn gateway_lease_failure_kind(error: &crate::services::llm_gateway::NoLease) -> HealthSignalKind {
+    match error {
+        crate::services::llm_gateway::NoLease::NeedsReauth => HealthSignalKind::Unauthorized,
+        crate::services::llm_gateway::NoLease::CoolingDown => HealthSignalKind::RateLimited,
+        crate::services::llm_gateway::NoLease::Unavailable => HealthSignalKind::UpstreamError,
     }
 }
 

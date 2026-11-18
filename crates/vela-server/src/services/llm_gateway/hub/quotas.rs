@@ -11,7 +11,7 @@ impl LlmGatewayHub {
         }
         let now_epoch = unix_seconds().unwrap_or(0);
         if !force {
-            let guard = self.quotas.read().unwrap_or_else(|p| p.into_inner());
+            let guard = self.leases.quotas.read().unwrap_or_else(|p| p.into_inner());
             if let Some(cached) = guard.get(account_key)
                 && now_epoch.saturating_sub(cached.fetched_at) < QUOTA_CACHE_TTL_SECS
             {
@@ -20,7 +20,11 @@ impl LlmGatewayHub {
         }
 
         let (vendor, expires_at, has_refresh) = {
-            let guard = self.snapshot.read().unwrap_or_else(|p| p.into_inner());
+            let guard = self
+                .leases
+                .records
+                .read()
+                .unwrap_or_else(|p| p.into_inner());
             let acc = guard
                 .accounts
                 .get(account_key)
@@ -39,7 +43,11 @@ impl LlmGatewayHub {
         }
 
         let bundle = {
-            let guard = self.snapshot.read().unwrap_or_else(|p| p.into_inner());
+            let guard = self
+                .leases
+                .records
+                .read()
+                .unwrap_or_else(|p| p.into_inner());
             let acc = guard
                 .accounts
                 .get(account_key)
@@ -54,7 +62,11 @@ impl LlmGatewayHub {
             Err(GatewayError::AccountReauthRequired) if has_refresh => {
                 self.refresh_account_internal(account_key, None).await?;
                 let refreshed_bundle = {
-                    let guard = self.snapshot.read().unwrap_or_else(|p| p.into_inner());
+                    let guard = self
+                        .leases
+                        .records
+                        .read()
+                        .unwrap_or_else(|p| p.into_inner());
                     guard
                         .accounts
                         .get(account_key)
@@ -94,7 +106,8 @@ impl LlmGatewayHub {
             fetched_at: unix_seconds().unwrap_or(now_epoch),
         };
 
-        self.quotas
+        self.leases
+            .quotas
             .write()
             .unwrap_or_else(|p| p.into_inner())
             .insert(account_key.to_owned(), quota.clone());
@@ -107,7 +120,11 @@ impl LlmGatewayHub {
         force: bool,
     ) -> Result<Vec<GatewayAccountQuota>, GatewayError> {
         let targets: Vec<(String, GatewayVendor)> = {
-            let guard = self.snapshot.read().unwrap_or_else(|p| p.into_inner());
+            let guard = self
+                .leases
+                .records
+                .read()
+                .unwrap_or_else(|p| p.into_inner());
             let mut list: Vec<&LoadedGatewayAccount> = guard
                 .accounts
                 .values()

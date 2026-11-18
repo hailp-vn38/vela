@@ -834,7 +834,7 @@ impl AppState {
                 Arc::clone(&self.config),
                 self.database.clone(),
                 Arc::clone(&self.secret_resolver),
-                Arc::clone(&self.llm_gateway_hub),
+                self.llm_gateway_hub.leases(),
                 self.provider_runtime_manager.clone(),
             ),
         ));
@@ -989,7 +989,7 @@ impl AppState {
                 Arc::clone(&config),
                 database.clone().map(Arc::new),
                 Arc::clone(&secret_resolver),
-                Arc::clone(&llm_gateway_hub),
+                llm_gateway_hub.leases(),
                 None,
             ),
         ));
