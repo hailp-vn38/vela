@@ -51,15 +51,51 @@ pub enum RuntimeCounter {
     Reload,
     SwitchFailure,
 }
-#[derive(Clone, Copy)]
+/// Voice workload that can wait on Provider Capacity; a fixed metric and log label.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VoiceAdmissionWorkload {
     Llm,
     Tts,
 }
-#[derive(Clone, Copy)]
+impl VoiceAdmissionWorkload {
+    const ALL: [Self; 2] = [Self::Llm, Self::Tts];
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Llm => "llm",
+            Self::Tts => "tts",
+        }
+    }
+    /// Log subsystem of the Voice Session seam that owns this workload.
+    pub fn subsystem(self) -> &'static str {
+        match self {
+            Self::Llm => "voice.llm",
+            Self::Tts => "voice.tts",
+        }
+    }
+}
+/// Terminal outcome of an Admission Wait; `Refused` is a Capacity Refusal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VoiceAdmissionOutcome {
     Granted,
     Refused,
+}
+impl VoiceAdmissionOutcome {
+    const ALL: [Self; 2] = [Self::Granted, Self::Refused];
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Granted => "granted",
+            Self::Refused => "refused",
+        }
+    }
+}
+/// Admission telemetry a Voice Session seam reports; it never crosses the session protocol.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VoiceAdmissionEvent {
+    Waiting,
+    Finished {
+        outcome: VoiceAdmissionOutcome,
+        waited_ms: u64,
+    },
 }
 const BOUNDS: [u64; 15] = [
     1, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 30000, 60000, 120000,
@@ -68,12 +104,24 @@ const BOUNDS: [u64; 15] = [
 struct DurationSummary {
     count: u64,
     sum_ms: u64,
-    buckets: [u64; 16],
+    buckets: [u64; BOUNDS.len() + 1],
+}
+impl DurationSummary {
+    fn record(&mut self, ms: u64) {
+        let bucket = BOUNDS
+            .iter()
+            .position(|bound| ms <= *bound)
+            .unwrap_or(BOUNDS.len());
+        self.count = self.count.saturating_add(1);
+        self.sum_ms = self.sum_ms.saturating_add(ms);
+        self.buckets[bucket] = self.buckets[bucket].saturating_add(1);
+    }
 }
 pub struct RuntimeMetrics {
     counters: [AtomicU64; 10],
     durations: [Mutex<DurationSummary>; RuntimePhase::WsConnect as usize + 1],
-    voice_admission_waits: [[Mutex<DurationSummary>; 2]; 2],
+    voice_admission_waits: [[Mutex<DurationSummary>; VoiceAdmissionOutcome::ALL.len()];
+        VoiceAdmissionWorkload::ALL.len()],
 }
 impl Default for RuntimeMetrics {
     fn default() -> Self {
@@ -91,14 +139,10 @@ impl RuntimeMetrics {
         self.counters[counter as usize].fetch_add(1, Ordering::Relaxed);
     }
     pub fn observe(&self, phase: RuntimePhase, elapsed: std::time::Duration) {
-        let ms = u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX);
-        let bucket = BOUNDS.iter().position(|bound| ms <= *bound).unwrap_or(15);
-        let mut summary = self.durations[phase as usize]
+        self.durations[phase as usize]
             .lock()
-            .expect("runtime metrics poisoned");
-        summary.count = summary.count.saturating_add(1);
-        summary.sum_ms = summary.sum_ms.saturating_add(ms);
-        summary.buckets[bucket] = summary.buckets[bucket].saturating_add(1);
+            .expect("runtime metrics poisoned")
+            .record(u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX));
     }
     pub fn observe_voice_admission_wait(
         &self,
@@ -106,24 +150,10 @@ impl RuntimeMetrics {
         outcome: VoiceAdmissionOutcome,
         waited_ms: u64,
     ) {
-        let workload_index = match workload {
-            VoiceAdmissionWorkload::Llm => 0,
-            VoiceAdmissionWorkload::Tts => 1,
-        };
-        let outcome_index = match outcome {
-            VoiceAdmissionOutcome::Granted => 0,
-            VoiceAdmissionOutcome::Refused => 1,
-        };
-        let bucket = BOUNDS
-            .iter()
-            .position(|bound| waited_ms <= *bound)
-            .unwrap_or(15);
-        let mut summary = self.voice_admission_waits[workload_index][outcome_index]
+        self.voice_admission_waits[workload as usize][outcome as usize]
             .lock()
-            .expect("runtime metrics poisoned");
-        summary.count = summary.count.saturating_add(1);
-        summary.sum_ms = summary.sum_ms.saturating_add(waited_ms);
-        summary.buckets[bucket] = summary.buckets[bucket].saturating_add(1);
+            .expect("runtime metrics poisoned")
+            .record(waited_ms);
     }
     pub fn timer(self: &Arc<Self>, phase: RuntimePhase) -> RuntimeTimer {
         RuntimeTimer {
@@ -191,25 +221,24 @@ impl RuntimeMetrics {
                 )
             })
             .collect();
-        let voice_admission_waits = ["llm", "tts"]
+        let voice_admission_waits = VoiceAdmissionWorkload::ALL
             .into_iter()
-            .enumerate()
-            .map(|(workload_index, workload)| {
-                let outcomes = ["granted", "refused"]
+            .map(|workload| {
+                let outcomes = VoiceAdmissionOutcome::ALL
                     .into_iter()
-                    .enumerate()
-                    .map(|(outcome_index, outcome)| {
-                        let summary = self.voice_admission_waits[workload_index][outcome_index]
+                    .map(|outcome| {
+                        let summary = self.voice_admission_waits[workload as usize]
+                            [outcome as usize]
                             .lock()
                             .expect("runtime metrics poisoned")
                             .clone();
                         (
-                            outcome.into(),
+                            outcome.label().into(),
                             serde_json::to_value(summary).expect("safe metric serialization"),
                         )
                     })
                     .collect::<serde_json::Map<_, _>>();
-                (workload.into(), serde_json::Value::Object(outcomes))
+                (workload.label().into(), serde_json::Value::Object(outcomes))
             })
             .collect::<serde_json::Map<_, _>>();
         serde_json::json!({

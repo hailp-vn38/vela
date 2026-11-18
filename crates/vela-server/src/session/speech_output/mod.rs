@@ -9,6 +9,7 @@ use crate::config::SpeechOutputConfig;
 use crate::{
     audio::{CanonicalDownlinkPipeline, MAX_DOWNLINK_OPUS_PACKET_BYTES, PcmF32Mono},
     providers::TtsProvider,
+    services::provider_runtime::{VoiceAdmissionEvent, VoiceAdmissionOutcome},
     workers::{
         TtsLease, TtsStreamId, TtsStreamStart, TtsStreamStartPoll, TtsStreamStartWait,
         TtsWorkerEvent, TtsWorkerRuntime,
@@ -31,13 +32,6 @@ pub enum SpeechOutputEvent {
     Drained,
 }
 
-/// Private handoff for actor-owned admission logs; it never crosses the session protocol.
-pub(crate) enum VoiceAdmissionTelemetry {
-    Waiting,
-    Granted { waited_ms: u64 },
-    Refused { waited_ms: u64 },
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SpeechOutputError {
     Backpressure,
@@ -50,10 +44,11 @@ pub struct SpeechOutput {
     tts_runtime: Option<Arc<TtsWorkerRuntime>>,
     tts_stream: Option<TtsStreamId>,
     active_worker: Option<TtsLease>,
-    voice_admission_wait: Option<Duration>,
-    start_wait: Option<TtsStreamStartWait>,
-    start_wait_started_at: Option<Instant>,
-    admission_telemetry: VecDeque<VoiceAdmissionTelemetry>,
+    /// Bound on the first segment's Admission Wait; zero keeps ADR-0009 fail-fast (W6).
+    voice_admission_wait: Duration,
+    start_wait: Option<Box<TtsStreamStartWait>>,
+    /// Handoff for actor-owned admission logs and metrics.
+    admission_events: VecDeque<VoiceAdmissionEvent>,
     downlink_pipeline: CanonicalDownlinkPipeline,
     pending: VecDeque<SpeechSegment>,
     packets: VecDeque<Vec<u8>>,
@@ -85,8 +80,10 @@ mod pipeline;
 mod tests;
 
 impl SpeechOutput {
-    pub(crate) fn take_admission_telemetry(&mut self) -> Vec<VoiceAdmissionTelemetry> {
-        self.admission_telemetry.drain(..).collect()
+    pub(crate) fn take_admission_events(
+        &mut self,
+    ) -> std::collections::vec_deque::Drain<'_, VoiceAdmissionEvent> {
+        self.admission_events.drain(..)
     }
 
     pub(crate) fn has_pending_capacity(&self) -> bool {
@@ -109,10 +106,9 @@ impl SpeechOutput {
             tts_runtime: None,
             tts_stream: None,
             active_worker: None,
-            voice_admission_wait: None,
+            voice_admission_wait: Duration::ZERO,
             start_wait: None,
-            start_wait_started_at: None,
-            admission_telemetry: VecDeque::new(),
+            admission_events: VecDeque::new(),
             downlink_pipeline: CanonicalDownlinkPipeline::new(MAX_DOWNLINK_OPUS_PACKET_BYTES)?,
             pending: VecDeque::new(),
             packets: VecDeque::new(),
@@ -144,13 +140,8 @@ impl SpeechOutput {
         Ok(output)
     }
 
-    pub fn with_voice_admission_wait(mut self, wait: Option<Duration>) -> Self {
-        self.voice_admission_wait = wait;
-        self
-    }
-
     pub(crate) fn set_voice_admission_wait(&mut self, wait: Option<Duration>) {
-        self.voice_admission_wait = wait;
+        self.voice_admission_wait = wait.unwrap_or_default();
     }
 
     /// Releases the worker stream this output holds, for an owner that replaces it wholesale.

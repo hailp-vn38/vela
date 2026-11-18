@@ -60,8 +60,8 @@ fn waiting_tts_segment_is_not_announced_again_and_cancel_drops_the_wait() {
         Arc::clone(&runtime),
         SpeechOutputConfig::default(),
     )
-    .unwrap()
-    .with_voice_admission_wait(Some(Duration::from_secs(1)));
+    .unwrap();
+    output.set_voice_admission_wait(Some(Duration::from_secs(1)));
     output.push_delta("Waiting sentence.").unwrap();
     output.finish_input().unwrap();
 
@@ -208,8 +208,8 @@ fn waiting_first_segment_is_started_after_capacity_release_and_produces_audio() 
         Arc::clone(&runtime),
         SpeechOutputConfig::default(),
     )
-    .unwrap()
-    .with_voice_admission_wait(Some(Duration::from_secs(1)));
+    .unwrap();
+    output.set_voice_admission_wait(Some(Duration::from_secs(1)));
     output.push_delta("Waiting answer.").unwrap();
     output.finish_input().unwrap();
     let now = Instant::now();
@@ -257,6 +257,118 @@ fn waiting_first_segment_is_started_after_capacity_release_and_produces_audio() 
     output.release();
     assert_eq!(runtime.active_work(), 0);
     assert!(runtime.shutdown_acknowledged());
+}
+
+#[test]
+fn only_capacity_refusals_are_reported_as_admission_refused() {
+    use super::{SpeechOutput, SpeechOutputError, SpeechOutputEvent};
+    use crate::{
+        providers::{TtsError, TtsProvider, TtsSynthesisRequest, TtsWorker},
+        services::provider_runtime::{VoiceAdmissionEvent, VoiceAdmissionOutcome},
+        workers::{TtsWorkerEvent, TtsWorkerRuntime, WorkerRuntimeConfig},
+    };
+    use std::{
+        sync::{Arc, atomic::AtomicBool},
+        time::Instant,
+    };
+
+    struct SilentTts;
+    impl TtsProvider for SilentTts {
+        fn adapter(&self) -> &'static str {
+            "admission-refusal-classification"
+        }
+
+        fn open_worker(&self) -> Result<Box<dyn TtsWorker>, TtsError> {
+            Ok(Box::new(SilentWorker))
+        }
+    }
+    struct SilentWorker;
+    impl TtsWorker for SilentWorker {
+        fn synthesize(
+            &mut self,
+            _: &TtsSynthesisRequest,
+            _: &AtomicBool,
+            _: &mut dyn FnMut(crate::audio::PcmF32Mono) -> Result<(), TtsError>,
+        ) -> Result<(), TtsError> {
+            Ok(())
+        }
+
+        fn reset(&mut self) -> Result<(), TtsError> {
+            Ok(())
+        }
+    }
+
+    let provider: Arc<dyn TtsProvider> = Arc::new(SilentTts);
+    let runtime = Arc::new(
+        TtsWorkerRuntime::retained(
+            Arc::clone(&provider),
+            WorkerRuntimeConfig {
+                max_workers: 1,
+                voice_reserved_capacity: 1,
+                ..WorkerRuntimeConfig::default()
+            },
+        )
+        .expect("valid test TTS runtime"),
+    );
+    let start_segment = |output: &mut SpeechOutput| {
+        output.push_delta("Spoken sentence.").unwrap();
+        output.finish_input().unwrap();
+        let now = Instant::now();
+        assert!(matches!(
+            output.poll_at(now),
+            Ok(Some(SpeechOutputEvent::SegmentReady { .. }))
+        ));
+        output.poll_at(now)
+    };
+
+    // Fail-fast (W6) with exhausted capacity: an immediate Capacity Refusal.
+    let held_stream = runtime.begin_stream();
+    let held_lease = runtime
+        .start_in_stream(held_stream, "holds the stream permit".into())
+        .expect("first stream starts");
+    let deadline = Instant::now() + std::time::Duration::from_secs(2);
+    while !matches!(runtime.poll(held_lease), Ok(Some(TtsWorkerEvent::Finished))) {
+        assert!(
+            Instant::now() < deadline,
+            "holder TTS segment did not terminate"
+        );
+        std::thread::yield_now();
+    }
+    let mut refused = SpeechOutput::with_worker(
+        Arc::clone(&provider),
+        Arc::clone(&runtime),
+        SpeechOutputConfig::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        start_segment(&mut refused).err(),
+        Some(SpeechOutputError::Synthesis)
+    );
+    assert_eq!(
+        refused.take_admission_events().collect::<Vec<_>>(),
+        vec![VoiceAdmissionEvent::Finished {
+            outcome: VoiceAdmissionOutcome::Refused,
+            waited_ms: 0,
+        }]
+    );
+    refused.release();
+    runtime.close_stream(held_stream);
+
+    // A stream the runtime no longer knows fails without a Capacity Refusal.
+    let mut failed = SpeechOutput::with_worker(
+        Arc::clone(&provider),
+        Arc::clone(&runtime),
+        SpeechOutputConfig::default(),
+    )
+    .unwrap();
+    runtime.close_stream(failed.tts_stream.expect("worker output owns a stream"));
+    assert_eq!(
+        start_segment(&mut failed).err(),
+        Some(SpeechOutputError::Synthesis)
+    );
+    assert_eq!(failed.take_admission_events().count(), 0);
+    failed.release();
+    assert_eq!(runtime.active_work(), 0);
 }
 
 #[test]

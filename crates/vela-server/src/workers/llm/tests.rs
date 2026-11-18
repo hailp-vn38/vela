@@ -34,18 +34,18 @@ async fn llm_voice_start_wait_starts_when_capacity_is_released_before_deadline()
         now,
         now + Duration::from_secs(1),
     ) {
-        LlmStartOrWait::Waiting(wait) => wait,
+        LlmStart::Waiting(wait) => wait,
         _ => panic!("occupied LLM capacity should create a wait"),
     };
 
     assert!(matches!(
         wait.poll(now + Duration::from_millis(100)),
-        LlmStartWaitPoll::Pending
+        LlmStartPoll::Pending
     ));
     drop(held);
     assert!(matches!(
         wait.poll(now + Duration::from_millis(200)),
-        LlmStartWaitPoll::Started
+        LlmStartPoll::Started(())
     ));
     assert!(matches!(
         tokio::time::timeout(Duration::from_secs(1), events.recv())
@@ -72,14 +72,61 @@ async fn llm_voice_start_wait_refuses_at_deadline_without_starting_operation() {
         now,
         deadline,
     ) {
-        LlmStartOrWait::Waiting(wait) => wait,
+        LlmStart::Waiting(wait) => wait,
         _ => panic!("occupied LLM capacity should create a wait"),
     };
 
-    assert!(matches!(wait.poll(deadline), LlmStartWaitPoll::Refused));
+    assert!(matches!(wait.poll(deadline), LlmStartPoll::Refused));
     assert_eq!(runtime.admission.active_work(), 1);
     drop(held);
     assert_eq!(runtime.admission.active_work(), 0);
+}
+
+#[test]
+fn llm_voice_start_without_async_runtime_fails_without_capacity_refusal() {
+    let runtime = LlmRuntime::new(Arc::new(OpenStreamFailure), 1, Duration::from_secs(1));
+    let now = std::time::Instant::now();
+
+    assert!(matches!(
+        runtime.start_or_wait(
+            crate::workers::WorkerIdentity::new("no-runtime-session", 1, 1),
+            LlmRequest::text_turn("hello".into()),
+            CancellationToken::new(),
+            now,
+            now + Duration::from_secs(1),
+        ),
+        LlmStart::Failed
+    ));
+    assert_eq!(runtime.admission.active_work(), 0);
+}
+
+#[tokio::test]
+async fn llm_voice_start_with_zero_wait_refuses_without_queueing() {
+    let runtime = LlmRuntime::new(Arc::new(OpenStreamFailure), 1, Duration::from_secs(1));
+    let held = runtime
+        .admission
+        .try_admit(crate::workers::ProviderWorkloadClass::Voice)
+        .unwrap();
+    let now = std::time::Instant::now();
+
+    assert!(matches!(
+        runtime.start_or_wait(
+            crate::workers::WorkerIdentity::new("fail-fast-session", 1, 1),
+            LlmRequest::text_turn("hello".into()),
+            CancellationToken::new(),
+            now,
+            now,
+        ),
+        LlmStart::Refused
+    ));
+    drop(held);
+    // No ticket was queued, so Diagnostic work is not held back by a phantom wait.
+    assert!(
+        runtime
+            .admission
+            .try_admit(crate::workers::ProviderWorkloadClass::Diagnostic)
+            .is_ok()
+    );
 }
 
 struct ScriptedLlm {
@@ -150,7 +197,7 @@ fn llm_shutdown_closes_waiting_voice_admission() {
     assert!(!runtime.shutdown_acknowledged());
     assert!(matches!(
         waiting.poll(now + Duration::from_millis(1)),
-        crate::workers::WaitPoll::Refused
+        crate::workers::AdmissionWaitPoll::Refused
     ));
     drop(held);
     assert!(runtime.shutdown_acknowledged());

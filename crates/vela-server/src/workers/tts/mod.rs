@@ -31,12 +31,12 @@ impl BackpressureWaker {
     }
 }
 
-use std::time::Instant as StdInstant;
 use tokio::time::Instant;
 
 use super::{
-    AdmissionWait, ProviderAdmissionError, ProviderCapacityPermit, ProviderRuntimeAdmission,
-    ProviderWorkloadClass, VoiceAdmission, WaitPoll, WorkerRuntimeConfig,
+    AdmissionWait, AdmissionWaitPoll, ProviderAdmissionError, ProviderCapacityPermit,
+    ProviderRuntimeAdmission, ProviderWorkloadClass, VoiceAdmission, VoiceStart, VoiceStartPoll,
+    WorkerRuntimeConfig,
 };
 use crate::{
     audio::PcmF32Mono,
@@ -56,19 +56,11 @@ pub struct TtsLease(u64);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct TtsStreamId(u64);
 
-/// Nonblocking result when a stream requests its first Voice segment with a bounded wait.
-pub enum TtsStreamStart {
-    Started(TtsLease),
-    Waiting(Box<TtsStreamStartWait>),
-    Refused,
-}
+/// Nonblocking result when a stream requests a Voice segment with a bounded wait.
+pub type TtsStreamStart = VoiceStart<TtsLease, TtsStreamStartWait>;
 
 /// Poll result for a first segment waiting on Provider Capacity.
-pub enum TtsStreamStartPoll {
-    Started(TtsLease),
-    Pending,
-    Refused,
-}
+pub type TtsStreamStartPoll = VoiceStartPoll<TtsLease>;
 
 /// Owns the first segment request while capacity is pending. The permit is consumed inside the
 /// runtime after admission and becomes owned by the stream.
@@ -80,21 +72,26 @@ pub struct TtsStreamStartWait {
 }
 
 impl TtsStreamStartWait {
-    pub fn poll(&mut self, now: StdInstant) -> TtsStreamStartPoll {
+    /// Milliseconds since the first segment began waiting for Provider Capacity.
+    pub fn waited_ms(&self, now: std::time::Instant) -> u64 {
+        self.admission.waited_ms(now)
+    }
+
+    /// Worker failures after capacity was granted are start failures, not Capacity Refusals.
+    pub fn poll(&mut self, now: std::time::Instant) -> TtsStreamStartPoll {
         match self.admission.poll(now) {
-            WaitPoll::Pending => TtsStreamStartPoll::Pending,
-            WaitPoll::Refused => TtsStreamStartPoll::Refused,
-            WaitPoll::Admitted(permit) => {
-                let request = TtsWorkRequest::Voice(TtsSynthesisRequest {
-                    text: self.text.take().expect("wait owns segment until admission"),
-                    selection: self.runtime.binding.clone(),
-                });
+            AdmissionWaitPoll::Pending => TtsStreamStartPoll::Pending,
+            AdmissionWaitPoll::Refused => TtsStreamStartPoll::Refused,
+            AdmissionWaitPoll::Admitted(permit) => {
+                let request = self
+                    .runtime
+                    .voice_request(self.text.take().expect("wait owns segment until admission"));
                 match self
                     .runtime
                     .start_with_permit(Some(self.stream), request, Some(permit))
                 {
                     Ok(lease) => TtsStreamStartPoll::Started(lease),
-                    Err(_) => TtsStreamStartPoll::Refused,
+                    Err(_) => TtsStreamStartPoll::Failed,
                 }
             }
         }
@@ -172,7 +169,8 @@ struct Slot {
     cleanup_deadline: Option<Instant>,
     quarantined: bool,
     cleanup_reported: bool,
-    _permit: Option<ProviderCapacityPermit>,
+    /// Held only for its `Drop`: releasing the slot returns this Provider Capacity.
+    permit: Option<ProviderCapacityPermit>,
 }
 struct State {
     closed: bool,
@@ -237,7 +235,7 @@ pub struct TtsDiagnosticOperation {
 }
 
 impl TtsWorkerRuntime {
-    #[allow(dead_code)] // Used by integration-test assertions, which compile the library without cfg(test).
+    #[cfg(test)]
     pub(crate) fn active_work(&self) -> usize {
         self.admission.view_usage()
     }

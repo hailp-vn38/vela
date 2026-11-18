@@ -11,8 +11,8 @@ mod tts;
 mod vad;
 
 pub use admission::{
-    AdmissionWait, ProviderAdmissionError, ProviderCapacityPermit, ProviderRuntimeAdmission,
-    ProviderWorkloadClass, VoiceAdmission, WaitPoll,
+    AdmissionWait, AdmissionWaitPoll, ProviderAdmissionError, ProviderCapacityPermit,
+    ProviderRuntimeAdmission, ProviderWorkloadClass, VoiceAdmission, VoiceStart, VoiceStartPoll,
 };
 pub use asr::AsrDiagnosticOperation;
 pub use asr::{
@@ -21,7 +21,7 @@ pub use asr::{
 };
 pub use llm::{
     LlmDiagnosticOperation, LlmFailureReason, LlmInvokeError, LlmRuntime, LlmRuntimeEvent,
-    LlmStartOrWait, LlmStartWait, LlmStartWaitPoll,
+    LlmStart, LlmStartPoll, LlmStartWait,
 };
 pub use supervision::WorkerSupervisor;
 pub use tts::{

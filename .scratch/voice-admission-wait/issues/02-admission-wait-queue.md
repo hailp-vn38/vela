@@ -47,3 +47,9 @@ Mục 4.2 và 4.3 của tài liệu thiết kế; quyết định 2, 3, 5 của 
 - `targeted workers vela-server`: PASS; wrapper selected two targets but both reported 0 matching tests.
 - Final `package vela-server`: PASS (589s); workspace `full`: PASS (628s).
 - `check vela-server`, `cargo fmt --all -- --check`, and clippy via `scripts/agent-test.sh`: PASS.
+
+2026-11-19 — review follow-up:
+
+- `try_admit(Voice)` restored to the step-5 contract: only Diagnostic and Background are refused while a Voice wait is queued. The extra assertion added to the ticket 01 test S5 was removed; `unmigrated_voice_try_admit_stays_fail_fast_beside_a_pending_wait` covers the contract.
+- `WaitPoll` renamed `AdmissionWaitPoll`; `AdmissionWait` records its start and exposes `waited_ms(now)`.
+- `targeted workers::admission vela-server`: PASS (18 passed).

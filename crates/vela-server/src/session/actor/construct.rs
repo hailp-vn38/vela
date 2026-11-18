@@ -237,8 +237,7 @@ impl SessionActor {
                 std::sync::Arc::new(UnavailableTts),
                 runtimes.tts,
                 crate::config::SpeechOutputConfig::default(),
-            )?
-            .with_voice_admission_wait(None),
+            )?,
             tts_started: false,
             pending_delivery: None,
             pending_actions: PendingSessionActions::default(),
@@ -515,19 +514,27 @@ impl SessionActor {
         self
     }
 
+    /// Builds this session's SpeechOutput on its TTS runtime, carrying the Admission Wait bound.
+    fn speech_output_for(
+        &self,
+        provider: std::sync::Arc<dyn crate::providers::TtsProvider>,
+        config: crate::config::SpeechOutputConfig,
+    ) -> Result<SpeechOutput, crate::audio::AudioError> {
+        let mut output =
+            SpeechOutput::with_worker(provider, std::sync::Arc::clone(&self.tts_runtime), config)?;
+        output.set_voice_admission_wait(self.voice_admission_wait);
+        Ok(output)
+    }
+
     /// Completes construction with the injected delivery providers at the application seam.
     pub fn with_delivery_providers(
         mut self,
         providers: &ProviderSet,
     ) -> Result<Self, crate::audio::AudioError> {
-        let tts_runtime = std::sync::Arc::clone(&self.tts_runtime);
-        let admission_wait = self.voice_admission_wait;
-        self.speech_output = SpeechOutput::with_worker(
+        self.speech_output = self.speech_output_for(
             providers.tts_provider(),
-            tts_runtime,
             crate::config::SpeechOutputConfig::default(),
-        )?
-        .with_voice_admission_wait(admission_wait);
+        )?;
         Ok(self)
     }
 
@@ -536,11 +543,7 @@ impl SessionActor {
         providers: &ProviderSet,
         config: crate::config::SpeechOutputConfig,
     ) -> Result<Self, crate::audio::AudioError> {
-        let tts_runtime = std::sync::Arc::clone(&self.tts_runtime);
-        let admission_wait = self.voice_admission_wait;
-        self.speech_output =
-            SpeechOutput::with_worker(providers.tts_provider(), tts_runtime, config)?
-                .with_voice_admission_wait(admission_wait);
+        self.speech_output = self.speech_output_for(providers.tts_provider(), config)?;
         Ok(self)
     }
 
@@ -548,11 +551,7 @@ impl SessionActor {
         mut self,
         config: crate::config::SpeechOutputConfig,
     ) -> Result<Self, crate::audio::AudioError> {
-        let tts_runtime = std::sync::Arc::clone(&self.tts_runtime);
-        let admission_wait = self.voice_admission_wait;
-        let speech_output =
-            SpeechOutput::with_worker(tts_runtime.provider(), tts_runtime, config.clone())?
-                .with_voice_admission_wait(admission_wait);
+        let speech_output = self.speech_output_for(self.tts_runtime.provider(), config.clone())?;
         self.speech_output.release();
         self.speech_output = speech_output;
         self.speech_output_config = config;

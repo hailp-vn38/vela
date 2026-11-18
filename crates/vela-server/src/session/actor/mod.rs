@@ -19,6 +19,9 @@ use crate::{
         llm::{ChatMessage, ToolCall},
         tts::UnavailableTts,
     },
+    services::provider_runtime::{
+        VoiceAdmissionEvent, VoiceAdmissionOutcome, VoiceAdmissionWorkload,
+    },
     tools::{
         device_mcp::{DiscoveredTool, LlmVisibleTool, McpRequestId, VisionCapability},
         external_mcp::SessionExternalMcp,
@@ -26,9 +29,8 @@ use crate::{
     },
     workers::{
         AsrCommand, AsrStreamLease, AsrWorkerEvent, AsrWorkerRuntime, LlmRuntime, LlmRuntimeEvent,
-        LlmStartOrWait, LlmStartWait, LlmStartWaitPoll, TtsWorkerRuntime, VadCaptureCycleId,
-        VadCommand, VadWorkerEvent, VadWorkerLease, VadWorkerRuntime, WorkerIdentity,
-        WorkerRuntimeConfig,
+        LlmStart, LlmStartPoll, LlmStartWait, TtsWorkerRuntime, VadCaptureCycleId, VadCommand,
+        VadWorkerEvent, VadWorkerLease, VadWorkerRuntime, WorkerIdentity, WorkerRuntimeConfig,
     },
 };
 use std::{
@@ -253,14 +255,19 @@ struct PendingDelivery {
     archives_as_assistant: bool,
 }
 
-struct PendingLlmStart {
-    wait: LlmStartWait,
-    started_at: Instant,
+/// What `llm_operation_started` / `llm_operation_start_failed` report about one LLM round.
+struct LlmStartContext {
     identity: WorkerIdentity,
     turn_id: Option<u64>,
     profile_source: &'static str,
     system_prompt_bytes: usize,
     tool_count: usize,
+}
+
+/// An LLM round waiting on Provider Capacity; dropped when its Generation is invalidated (W4).
+struct PendingLlmStart {
+    wait: Box<LlmStartWait>,
+    context: LlmStartContext,
 }
 
 /// Session actions the Voice Session itself requested that may only take effect once the current

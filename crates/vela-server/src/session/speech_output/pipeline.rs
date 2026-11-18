@@ -45,29 +45,30 @@ impl SpeechOutput {
                 ?stream,
                 "TTS segment submission requested"
             );
-            let started = match self.voice_admission_wait {
-                Some(wait) => runtime.start_in_stream_or_wait(stream, text, now, now + wait),
-                None => match runtime.start_in_stream(stream, text) {
-                    Ok(lease) => TtsStreamStart::Started(lease),
-                    Err(_) => TtsStreamStart::Refused,
-                },
-            };
-            match started {
+            match runtime.start_in_stream_or_wait(
+                stream,
+                text,
+                now,
+                now + self.voice_admission_wait,
+            ) {
                 TtsStreamStart::Started(lease) => {
                     self.pending.pop_front();
                     self.active_worker = Some(lease);
                 }
                 TtsStreamStart::Waiting(wait) => {
-                    self.start_wait = Some(*wait);
-                    self.start_wait_started_at = Some(now);
-                    self.admission_telemetry
-                        .push_back(VoiceAdmissionTelemetry::Waiting);
+                    self.start_wait = Some(wait);
+                    self.admission_events
+                        .push_back(VoiceAdmissionEvent::Waiting);
                 }
                 TtsStreamStart::Refused => {
-                    self.admission_telemetry
-                        .push_back(VoiceAdmissionTelemetry::Refused { waited_ms: 0 });
+                    self.admission_events
+                        .push_back(VoiceAdmissionEvent::Finished {
+                            outcome: VoiceAdmissionOutcome::Refused,
+                            waited_ms: 0,
+                        });
                     return Err(SpeechOutputError::Synthesis);
                 }
+                TtsStreamStart::Failed => return Err(SpeechOutputError::Synthesis),
             }
             return Ok(());
         }

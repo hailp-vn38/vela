@@ -40,3 +40,8 @@ Mục 4.8 của tài liệu thiết kế. `waited_ms` và `voice_admission_refus
 - Initial `cargo fmt --all -- --check` identified formatting differences in this ticket and previously integrated files; `cargo fmt --all` fixed them. Final fmt-check: PASS.
 - Initial clippy exposed oversized wait-result enums, test-only helper dead-code warnings and a test module placed before production items. Wait states are now boxed, the integration-test seams are documented, and the test module is after production items. Final `check vela-server`: PASS (36s); clippy: PASS (48s); workspace `full`: PASS (628s).
 - Final code review found one stale method comment on `with_voice_admission_wait`; it was corrected. The spec review had no findings.
+
+2026-11-19 — review follow-up:
+
+- `voice_admission_refused` and the `refused` histogram now count only Capacity Refusals; `Failed` starts are not reported. `only_capacity_refusals_are_reported_as_admission_refused` covers both cases at the SpeechOutput seam.
+- Workload/outcome labels live on `VoiceAdmissionWorkload`/`VoiceAdmissionOutcome`; both seams report through `VoiceAdmissionEvent`, and duration buckets share `DurationSummary::record`.

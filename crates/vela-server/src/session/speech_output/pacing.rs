@@ -3,8 +3,7 @@ use super::*;
 impl SpeechOutput {
     pub fn cancel(&mut self) {
         self.start_wait = None;
-        self.start_wait_started_at = None;
-        self.admission_telemetry.clear();
+        self.admission_events.clear();
         if let Some(lease) = self.active_worker.take()
             && let Some(runtime) = &self.tts_runtime
         {
@@ -46,7 +45,7 @@ impl SpeechOutput {
         )
     }
 
-    #[allow(dead_code)] // Public polling seam is used by integration tests and external session drivers.
+    #[cfg(test)]
     pub fn poll(&mut self) -> Result<Option<SpeechOutputEvent>, SpeechOutputError> {
         self.poll_at(Instant::now())
     }
@@ -57,34 +56,27 @@ impl SpeechOutput {
     ) -> Result<Option<SpeechOutputEvent>, SpeechOutputError> {
         self.advance_filtered_text()?;
         if let Some(mut wait) = self.start_wait.take() {
-            match wait.poll(now) {
+            let outcome = match wait.poll(now) {
                 TtsStreamStartPoll::Pending => {
                     self.start_wait = Some(wait);
                     return Ok(None);
                 }
-                TtsStreamStartPoll::Refused => {
-                    let started_at = self
-                        .start_wait_started_at
-                        .take()
-                        .expect("TTS admission wait has a start time");
-                    let waited_ms = u64::try_from(now.duration_since(started_at).as_millis())
-                        .unwrap_or(u64::MAX);
-                    self.admission_telemetry
-                        .push_back(VoiceAdmissionTelemetry::Refused { waited_ms });
-                    return Err(SpeechOutputError::Synthesis);
-                }
                 TtsStreamStartPoll::Started(lease) => {
-                    let started_at = self
-                        .start_wait_started_at
-                        .take()
-                        .expect("TTS admission wait has a start time");
-                    let waited_ms = u64::try_from(now.duration_since(started_at).as_millis())
-                        .unwrap_or(u64::MAX);
-                    self.admission_telemetry
-                        .push_back(VoiceAdmissionTelemetry::Granted { waited_ms });
                     self.pending.pop_front();
                     self.active_worker = Some(lease);
+                    VoiceAdmissionOutcome::Granted
                 }
+                TtsStreamStartPoll::Refused => VoiceAdmissionOutcome::Refused,
+                // Capacity was granted, so this is a synthesis failure, not a Capacity Refusal.
+                TtsStreamStartPoll::Failed => return Err(SpeechOutputError::Synthesis),
+            };
+            self.admission_events
+                .push_back(VoiceAdmissionEvent::Finished {
+                    outcome,
+                    waited_ms: wait.waited_ms(now),
+                });
+            if outcome == VoiceAdmissionOutcome::Refused {
+                return Err(SpeechOutputError::Synthesis);
             }
         }
         // Only one segment is synthesized at a time; packet pacing may overlap the next poll.

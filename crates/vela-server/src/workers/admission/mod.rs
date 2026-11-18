@@ -50,15 +50,37 @@ pub enum VoiceAdmission {
     Refused,
 }
 
-pub enum WaitPoll {
+/// Poll result of an [`AdmissionWait`].
+pub enum AdmissionWaitPoll {
     Admitted(ProviderCapacityPermit),
     Pending,
     Refused,
 }
 
+/// Nonblocking result when a Voice operation starts behind a bounded Admission Wait.
+///
+/// `Refused` is a Capacity Refusal: Provider Capacity could not be obtained, immediately or
+/// within the wait. `Failed` means the runtime could not start the operation for another reason
+/// (no async runtime, unknown stream, unhealthy worker), so it is not counted as a refusal.
+pub enum VoiceStart<Started, Wait> {
+    Started(Started),
+    Waiting(Box<Wait>),
+    Refused,
+    Failed,
+}
+
+/// Poll result of a Voice operation waiting on Provider Capacity; variants mirror [`VoiceStart`].
+pub enum VoiceStartPoll<Started> {
+    Started(Started),
+    Pending,
+    Refused,
+    Failed,
+}
+
 pub struct AdmissionWait {
     admission: ProviderRuntimeAdmission,
     ticket: u64,
+    started_at: Instant,
     deadline: Instant,
     finished: bool,
 }
@@ -188,6 +210,7 @@ impl ProviderRuntimeAdmission {
         VoiceAdmission::Waiting(AdmissionWait {
             admission: self.clone(),
             ticket,
+            started_at: now,
             deadline,
             finished: false,
         })
@@ -201,22 +224,20 @@ impl ProviderRuntimeAdmission {
             .iter()
             .map(|state| state.lock().expect("provider admission poisoned"))
             .collect();
+        // W2: a pending Admission Wait outranks Diagnostic and Background work. Voice callers
+        // that have not moved to `admit_voice` (ASR, VAD, Speaker) keep their fail-fast check.
+        let voice_is_waiting = workload != ProviderWorkloadClass::Voice
+            && states.iter().any(|state| !state.waiting_voice.is_empty());
         if states.iter().any(|state| state.closed)
-            // Preserve FIFO for every Voice admission as well: unmigrated Voice callers
-            // remain fail-fast, but they cannot take capacity from an older waiter.
-            || states.iter().any(|state| !state.waiting_voice.is_empty())
+            || voice_is_waiting
             || states.iter().any(|state| {
                 let used = state.voice + state.diagnostic;
                 match workload {
                     ProviderWorkloadClass::Voice => used >= state.total,
                     // A single worker must remain testable while idle; both workloads share its slot.
                     ProviderWorkloadClass::Diagnostic if state.total == 1 => used >= state.total,
-                    ProviderWorkloadClass::Diagnostic => {
-                        used >= state.total - state.reserved_voice
-                    }
-                    ProviderWorkloadClass::Background => {
-                        used >= state.total - state.reserved_voice
-                    }
+                    ProviderWorkloadClass::Diagnostic => used >= state.total - state.reserved_voice,
+                    ProviderWorkloadClass::Background => used >= state.total - state.reserved_voice,
                 }
             })
         {
@@ -252,9 +273,15 @@ impl Drop for ProviderCapacityPermit {
 }
 
 impl AdmissionWait {
-    pub fn poll(&mut self, now: Instant) -> WaitPoll {
+    /// Milliseconds since the wait began, saturated for logs and metrics.
+    pub fn waited_ms(&self, now: Instant) -> u64 {
+        u64::try_from(now.saturating_duration_since(self.started_at).as_millis())
+            .unwrap_or(u64::MAX)
+    }
+
+    pub fn poll(&mut self, now: Instant) -> AdmissionWaitPoll {
         if self.finished {
-            return WaitPoll::Refused;
+            return AdmissionWaitPoll::Refused;
         }
         let mut states: Vec<_> = self
             .admission
@@ -267,7 +294,7 @@ impl AdmissionWait {
                 state.waiting_voice.remove(&self.ticket);
             }
             self.finished = true;
-            return WaitPoll::Refused;
+            return AdmissionWaitPoll::Refused;
         }
         let is_first_on_every_quota = states
             .iter()
@@ -276,14 +303,14 @@ impl AdmissionWait {
             .iter()
             .all(|state| state.voice + state.diagnostic < state.total);
         if !is_first_on_every_quota || !available_on_every_quota {
-            return WaitPoll::Pending;
+            return AdmissionWaitPoll::Pending;
         }
         for state in &mut states {
             state.waiting_voice.remove(&self.ticket);
             state.voice += 1;
         }
         self.finished = true;
-        WaitPoll::Admitted(ProviderCapacityPermit {
+        AdmissionWaitPoll::Admitted(ProviderCapacityPermit {
             admission: self.admission.clone(),
             workload: ProviderWorkloadClass::Voice,
         })

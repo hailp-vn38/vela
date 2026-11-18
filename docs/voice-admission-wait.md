@@ -91,9 +91,19 @@ pub struct AdmissionWait { /* ticket, deadline */ }
 
 impl AdmissionWait {
     /// Không block. Gọi lại ở mỗi lượt poll của caller.
-    pub fn poll(&mut self, now: Instant) -> WaitPoll; // Admitted(permit) | Pending | Refused
+    pub fn poll(&mut self, now: Instant) -> AdmissionWaitPoll; // Admitted(permit) | Pending | Refused
+    /// Thời gian đã chờ, dùng cho log và histogram.
+    pub fn waited_ms(&self, now: Instant) -> u64;
 }
+
+/// Kết quả LLM/TTS trả cho SessionActor; caller không thấy permit.
+pub enum VoiceStart<Started, Wait> { Started(Started), Waiting(Box<Wait>), Refused, Failed }
+pub enum VoiceStartPoll<Started> { Started(Started), Pending, Refused, Failed }
 ```
+
+`Refused` luôn là Capacity Refusal. `Failed` là lỗi khởi động không do capacity: không có async runtime, stream không tồn tại, worker không healthy sau khi đã có permit, hoặc segment sau của một stream đã giữ permit (W7). `Failed` vẫn đi failure path của turn nhưng không tính là refusal.
+
+Cấu hình `voice_admission_wait_ms = 0` được thực hiện bằng `deadline = now`: `admit_voice` admit ngay hoặc trả `Refused`, không tạo Admission Wait (W6). Vì vậy LLM và TTS chỉ có một đường gọi.
 
 Thời điểm `now` do caller truyền vào, nên test kiểm tra hạn chờ mà không cần đồng hồ giả hay `sleep`.
 
@@ -104,7 +114,7 @@ Interface dạng poll vì cả hai caller đều chạy trong SessionActor. Spee
 - Mỗi `AdmissionWait` có một số thứ tự toàn cục, cấp khi bắt đầu chờ.
 - Một Voice operation được admit khi mọi quota của nó còn chỗ, **và** không có operation nào chờ trước nó trên bất kỳ quota nào trong số đó. Quy tắc này cho FIFO trên từng quota dùng chung, nhưng không bắt B chờ A khi hai bên không chung quota nào (S8).
 - `admit_voice` gọi lần đầu cũng tuân theo quy tắc trên: operation mới không vượt operation đang chờ (S4).
-- Khi một quota có Voice đang chờ, `try_admit(Diagnostic)` và `try_admit(Background)` trên quota đó bị từ chối (S5). Đây là mở rộng tự nhiên của Reserved Voice Capacity: capacity vừa nhả thuộc về Voice đang chờ trước.
+- Khi một quota có Voice đang chờ, `try_admit(Diagnostic)` và `try_admit(Background)` trên quota đó bị từ chối (S5). `try_admit(Voice)` giữ fail-fast như cũ cho caller chưa chuyển sang `admit_voice` (ASR, VAD, Speaker). Đây là mở rộng tự nhiên của Reserved Voice Capacity: capacity vừa nhả thuộc về Voice đang chờ trước.
 - Admission đóng (shutdown, unload) thì mọi wait trả `Refused` (S10).
 
 ### 4.4 Hạn chờ
@@ -138,7 +148,7 @@ Wire protocol không đổi. Trong khi chờ, Voice Session vẫn ở Processing
 |---|---|---|
 | `voice_admission_waiting` | `subsystem` (`voice.llm`/`voice.tts`), `workload` (`llm`/`tts`), `turn_id`, `generation` | Bắt đầu chờ |
 | `voice_admission_granted` | Các trường trên cùng `waited_ms` | Được admit sau khi đã chờ |
-| `voice_admission_refused` | Các trường trên cùng `waited_ms` | Capacity Refusal, kể cả khi bị từ chối ngay (`waited_ms = 0`) |
+| `voice_admission_refused` | Các trường trên cùng `waited_ms` | Capacity Refusal, kể cả khi bị từ chối ngay (`waited_ms = 0`). Lỗi khởi động `Failed` không phát event này |
 
 Các event không ghi nội dung hội thoại. Admit ngay không phát event; huỷ wait chỉ phát event `waiting` đã ghi lúc bắt đầu, không phát kết quả giả.
 

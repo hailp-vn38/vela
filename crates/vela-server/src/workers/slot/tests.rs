@@ -5,7 +5,8 @@ use std::{
 };
 
 use crate::workers::{
-    ProviderRuntimeAdmission, VoiceAdmission, WaitPoll, WorkerIdentity, WorkerRuntimeConfig,
+    AdmissionWaitPoll, ProviderRuntimeAdmission, VoiceAdmission, WorkerIdentity,
+    WorkerRuntimeConfig,
     retained::{ResettableSession, Retained},
 };
 
@@ -669,7 +670,7 @@ fn shutdown_closes_admission_before_releasing_retained_pool() {
     assert!(!runtime.shutdown_acknowledged());
     assert!(matches!(
         waiting.poll(now + Duration::from_millis(1)),
-        WaitPoll::Refused
+        AdmissionWaitPoll::Refused
     ));
     assert!(runtime.admit_voice().is_err());
 

@@ -22,5 +22,6 @@ pub use status::{RuntimeAccounting, RuntimeError, RuntimeInspection, RuntimeStat
 
 mod metrics;
 pub use metrics::{
-    RuntimeCounter, RuntimeMetrics, RuntimePhase, VoiceAdmissionOutcome, VoiceAdmissionWorkload,
+    RuntimeCounter, RuntimeMetrics, RuntimePhase, VoiceAdmissionEvent, VoiceAdmissionOutcome,
+    VoiceAdmissionWorkload,
 };

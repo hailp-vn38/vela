@@ -29,7 +29,7 @@ fn tts_shutdown_closes_waiting_voice_admission() {
     assert!(!runtime.shutdown_acknowledged());
     assert!(matches!(
         waiting.poll(now + Duration::from_millis(1)),
-        crate::workers::WaitPoll::Refused
+        crate::workers::AdmissionWaitPoll::Refused
     ));
     drop(held);
     assert!(runtime.shutdown_acknowledged());
@@ -408,6 +408,38 @@ async fn closing_tts_stream_during_segment_keeps_permit_until_segment_finishes()
     wait_for_finished(&runtime, lease).await;
     assert_eq!(runtime.admission.active_work(), 0);
     assert!(runtime.shutdown_acknowledged());
+}
+
+#[tokio::test]
+async fn bound_stream_segment_errors_are_start_failures_not_capacity_refusals() {
+    let (runtime, chunks, emitted) = fixture();
+    let stream = runtime.begin_stream();
+    let lease = runtime
+        .start_in_stream(stream, "still running".into())
+        .expect("first stream segment starts");
+    emit(&chunks, &emitted, 96);
+    let now = std::time::Instant::now();
+
+    // W7: the bound worker is busy, but the stream already owns its Provider Capacity.
+    assert!(matches!(
+        runtime.start_in_stream_or_wait(
+            stream,
+            "overlapping segment".into(),
+            now,
+            now + Duration::from_secs(1),
+        ),
+        TtsStreamStart::Failed
+    ));
+    let unknown = TtsStreamId(u64::MAX);
+    assert!(matches!(
+        runtime.start_in_stream_or_wait(unknown, "x".into(), now, now + Duration::from_secs(1)),
+        TtsStreamStart::Failed
+    ));
+
+    drop(chunks);
+    wait_for_finished(&runtime, lease).await;
+    runtime.close_stream(stream);
+    assert_eq!(runtime.admission.active_work(), 0);
 }
 
 #[test]

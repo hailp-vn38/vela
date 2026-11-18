@@ -5,130 +5,66 @@ use super::*;
 mod admission_wait_tests;
 
 impl SessionActor {
-    fn log_voice_admission_waiting(
+    /// Logs and records one admission event at the LLM or TTS seam (issue 06). Immediate grants
+    /// are never reported; cancelled waits are dropped before they report anything (W4).
+    fn record_voice_admission(
         &self,
-        subsystem: &'static str,
-        workload: &'static str,
+        workload: VoiceAdmissionWorkload,
+        event: VoiceAdmissionEvent,
         turn_id: Option<u64>,
         generation: u64,
     ) {
-        if let Some(turn_id) = turn_id {
-            info!(
-                subsystem,
-                event = "voice_admission_waiting",
-                workload,
-                turn_id,
-                generation,
-                "Voice provider capacity wait started"
-            );
-        } else {
-            info!(
-                subsystem,
-                event = "voice_admission_waiting",
-                workload,
-                turn_id = ?turn_id,
-                generation,
-                "Voice provider capacity wait started"
-            );
-        }
-    }
-
-    fn log_voice_admission_outcome(
-        &self,
-        subsystem: &'static str,
-        workload: &'static str,
-        turn_id: Option<u64>,
-        generation: u64,
-        waited_ms: u64,
-        granted: bool,
-    ) {
-        let event = if granted {
-            "voice_admission_granted"
-        } else {
-            "voice_admission_refused"
+        let subsystem = workload.subsystem();
+        let workload_label = workload.label();
+        let (outcome, waited_ms) = match event {
+            VoiceAdmissionEvent::Waiting => {
+                info!(
+                    subsystem,
+                    event = "voice_admission_waiting",
+                    workload = workload_label,
+                    turn_id,
+                    generation,
+                    "Voice provider capacity wait started"
+                );
+                return;
+            }
+            VoiceAdmissionEvent::Finished { outcome, waited_ms } => (outcome, waited_ms),
         };
-        match (granted, turn_id) {
-            (true, Some(turn_id)) => info!(
+        match outcome {
+            VoiceAdmissionOutcome::Granted => info!(
                 subsystem,
-                event,
-                workload,
+                event = "voice_admission_granted",
+                workload = workload_label,
                 turn_id,
                 generation,
                 waited_ms,
                 "Voice provider capacity wait completed"
             ),
-            (false, Some(turn_id)) => warn!(
+            VoiceAdmissionOutcome::Refused => warn!(
                 subsystem,
-                event,
-                workload,
+                event = "voice_admission_refused",
+                workload = workload_label,
                 turn_id,
                 generation,
                 waited_ms,
-                "Voice provider capacity wait refused"
-            ),
-            (true, None) => info!(
-                subsystem,
-                event,
-                workload,
-                turn_id = ?turn_id,
-                generation,
-                waited_ms,
-                "Voice provider capacity wait completed"
-            ),
-            (false, None) => warn!(
-                subsystem,
-                event,
-                workload,
-                turn_id = ?turn_id,
-                generation,
-                waited_ms,
-                "Voice provider capacity wait refused"
+                "Voice provider capacity refused"
             ),
         }
         if let Some(metrics) = &self.runtime_metrics {
-            let workload = match workload {
-                "llm" => crate::services::provider_runtime::VoiceAdmissionWorkload::Llm,
-                "tts" => crate::services::provider_runtime::VoiceAdmissionWorkload::Tts,
-                _ => unreachable!("voice admission workload is fixed"),
-            };
-            let outcome = if granted {
-                crate::services::provider_runtime::VoiceAdmissionOutcome::Granted
-            } else {
-                crate::services::provider_runtime::VoiceAdmissionOutcome::Refused
-            };
             metrics.observe_voice_admission_wait(workload, outcome, waited_ms);
         }
     }
 
-    fn record_tts_admission_telemetry(&mut self) {
-        let telemetry = self.speech_output.take_admission_telemetry();
-        for event in telemetry {
-            let turn_id = self.current_turn_id().map(|id| id.get());
-            match event {
-                crate::session::speech_output::VoiceAdmissionTelemetry::Waiting => {
-                    self.log_voice_admission_waiting("voice.tts", "tts", turn_id, self.generation);
-                }
-                crate::session::speech_output::VoiceAdmissionTelemetry::Granted { waited_ms } => {
-                    self.log_voice_admission_outcome(
-                        "voice.tts",
-                        "tts",
-                        turn_id,
-                        self.generation,
-                        waited_ms,
-                        true,
-                    );
-                }
-                crate::session::speech_output::VoiceAdmissionTelemetry::Refused { waited_ms } => {
-                    self.log_voice_admission_outcome(
-                        "voice.tts",
-                        "tts",
-                        turn_id,
-                        self.generation,
-                        waited_ms,
-                        false,
-                    );
-                }
-            }
+    fn record_tts_admission_events(&mut self) {
+        let turn_id = self.current_turn_id().map(|id| id.get());
+        let events: Vec<_> = self.speech_output.take_admission_events().collect();
+        for event in events {
+            self.record_voice_admission(
+                VoiceAdmissionWorkload::Tts,
+                event,
+                turn_id,
+                self.generation,
+            );
         }
     }
 
@@ -385,75 +321,43 @@ impl SessionActor {
             self.terminalize_turn_failure(TurnFailure::LlmRequestTooLarge);
             return;
         }
-        let turn_id = self.current_turn_id().map(|id| id.get());
-        let system_prompt_bytes = self
-            .llm_messages
-            .first()
-            .and_then(|message| match message {
-                ChatMessage::System { content } => Some(content.len()),
-                _ => None,
-            })
-            .unwrap_or(0);
-        let (start, started_at) = if let Some(wait) = self.voice_admission_wait {
-            let now = Instant::now();
-            (
-                self.llm_runtime.start_or_wait(
-                    identity.clone(),
-                    request,
-                    cancellation,
-                    now,
-                    now + wait,
-                ),
-                now,
-            )
-        } else {
-            (
-                match self
-                    .llm_runtime
-                    .start(identity.clone(), request, cancellation)
-                {
-                    Ok(()) => LlmStartOrWait::Started,
-                    Err(_) => LlmStartOrWait::Refused,
-                },
-                Instant::now(),
-            )
+        let context = LlmStartContext {
+            identity: identity.clone(),
+            turn_id: self.current_turn_id().map(|id| id.get()),
+            profile_source,
+            system_prompt_bytes: self
+                .llm_messages
+                .first()
+                .and_then(|message| match message {
+                    ChatMessage::System { content } => Some(content.len()),
+                    _ => None,
+                })
+                .unwrap_or(0),
+            tool_count,
         };
-        match start {
-            LlmStartOrWait::Started => self.record_llm_operation_started(
-                identity,
-                turn_id,
-                profile_source,
-                system_prompt_bytes,
-                tool_count,
-            ),
-            LlmStartOrWait::Waiting(wait) => {
-                self.log_voice_admission_waiting(
-                    "voice.llm",
-                    "llm",
-                    turn_id,
-                    identity.generation(),
-                );
-                self.pending_llm_start = Some(PendingLlmStart {
-                    wait: *wait,
-                    started_at,
-                    identity,
-                    turn_id,
-                    profile_source,
-                    system_prompt_bytes,
-                    tool_count,
-                });
+        let now = Instant::now();
+        // A zero bound keeps ADR-0009 fail-fast without creating an Admission Wait (W6).
+        let deadline = now + self.voice_admission_wait.unwrap_or_default();
+        match self
+            .llm_runtime
+            .start_or_wait(identity, request, cancellation, now, deadline)
+        {
+            LlmStart::Started(()) => self.record_llm_operation_started(context),
+            LlmStart::Waiting(wait) => {
+                self.record_llm_admission(&context, VoiceAdmissionEvent::Waiting);
+                self.pending_llm_start = Some(PendingLlmStart { wait, context });
             }
-            LlmStartOrWait::Refused => {
-                self.log_voice_admission_outcome(
-                    "voice.llm",
-                    "llm",
-                    turn_id,
-                    identity.generation(),
-                    0,
-                    false,
+            LlmStart::Refused => {
+                self.record_llm_admission(
+                    &context,
+                    VoiceAdmissionEvent::Finished {
+                        outcome: VoiceAdmissionOutcome::Refused,
+                        waited_ms: 0,
+                    },
                 );
-                self.record_llm_operation_start_failed(identity, turn_id)
+                self.record_llm_operation_start_failed(context);
             }
+            LlmStart::Failed => self.record_llm_operation_start_failed(context),
         }
     }
 
@@ -461,54 +365,53 @@ impl SessionActor {
         let Some(mut pending) = self.pending_llm_start.take() else {
             return;
         };
-        if pending.identity.generation() != self.generation || self.turn.is_none() {
+        if pending.context.identity.generation() != self.generation || self.turn.is_none() {
             return;
         }
-        match pending.wait.poll(now) {
-            LlmStartWaitPoll::Pending => self.pending_llm_start = Some(pending),
-            LlmStartWaitPoll::Started => {
-                let waited_ms = u64::try_from(now.duration_since(pending.started_at).as_millis())
-                    .unwrap_or(u64::MAX);
-                self.log_voice_admission_outcome(
-                    "voice.llm",
-                    "llm",
-                    pending.turn_id,
-                    pending.identity.generation(),
-                    waited_ms,
-                    true,
-                );
-                self.record_llm_operation_started(
-                    pending.identity,
-                    pending.turn_id,
-                    pending.profile_source,
-                    pending.system_prompt_bytes,
-                    pending.tool_count,
-                )
+        let outcome = match pending.wait.poll(now) {
+            LlmStartPoll::Pending => {
+                self.pending_llm_start = Some(pending);
+                return;
             }
-            LlmStartWaitPoll::Refused => {
-                let waited_ms = u64::try_from(now.duration_since(pending.started_at).as_millis())
-                    .unwrap_or(u64::MAX);
-                self.log_voice_admission_outcome(
-                    "voice.llm",
-                    "llm",
-                    pending.turn_id,
-                    pending.identity.generation(),
-                    waited_ms,
-                    false,
-                );
-                self.record_llm_operation_start_failed(pending.identity, pending.turn_id)
+            LlmStartPoll::Started(()) => VoiceAdmissionOutcome::Granted,
+            LlmStartPoll::Refused => VoiceAdmissionOutcome::Refused,
+            // Capacity was granted but the runtime could not start: not a Capacity Refusal.
+            LlmStartPoll::Failed => {
+                return self.record_llm_operation_start_failed(pending.context);
+            }
+        };
+        self.record_llm_admission(
+            &pending.context,
+            VoiceAdmissionEvent::Finished {
+                outcome,
+                waited_ms: pending.wait.waited_ms(now),
+            },
+        );
+        match outcome {
+            VoiceAdmissionOutcome::Granted => self.record_llm_operation_started(pending.context),
+            VoiceAdmissionOutcome::Refused => {
+                self.record_llm_operation_start_failed(pending.context)
             }
         }
     }
 
-    fn record_llm_operation_started(
-        &mut self,
-        identity: WorkerIdentity,
-        turn_id: Option<u64>,
-        profile_source: &'static str,
-        system_prompt_bytes: usize,
-        tool_count: usize,
-    ) {
+    fn record_llm_admission(&self, context: &LlmStartContext, event: VoiceAdmissionEvent) {
+        self.record_voice_admission(
+            VoiceAdmissionWorkload::Llm,
+            event,
+            context.turn_id,
+            context.identity.generation(),
+        );
+    }
+
+    fn record_llm_operation_started(&mut self, context: LlmStartContext) {
+        let LlmStartContext {
+            identity,
+            turn_id,
+            profile_source,
+            system_prompt_bytes,
+            tool_count,
+        } = context;
         info!(
             subsystem = "voice.llm",
             event = "llm_operation_started",
@@ -523,19 +426,15 @@ impl SessionActor {
         self.llm_operation = Some(identity);
     }
 
-    fn record_llm_operation_start_failed(
-        &mut self,
-        identity: WorkerIdentity,
-        turn_id: Option<u64>,
-    ) {
+    fn record_llm_operation_start_failed(&mut self, context: LlmStartContext) {
         self.turn = None;
         warn!(
             subsystem = "voice.llm",
             event = "llm_operation_start_failed",
             outcome = "failure",
-            turn_id,
-            operation_id = identity.stream(),
-            generation = identity.generation(),
+            turn_id = context.turn_id,
+            operation_id = context.identity.stream(),
+            generation = context.identity.generation(),
             "LLM operation could not start"
         );
         self.complete_recognition();
@@ -723,7 +622,7 @@ impl SessionActor {
         }
         loop {
             let polled = self.speech_output.poll_at(now);
-            self.record_tts_admission_telemetry();
+            self.record_tts_admission_events();
             let event = match polled {
                 Ok(Some(event)) => event,
                 Ok(None) => break,

@@ -30,7 +30,7 @@ impl TtsWorkerRuntime {
                 .values_mut()
                 .find(|slot| slot.stream == Some(stream))
                 .expect("active stream slot was checked above");
-            slot._permit = record.permit.take();
+            slot.permit = record.permit.take();
             state.closed_streams.insert(stream);
         } else {
             let worker = &mut state.workers[worker];
@@ -44,14 +44,7 @@ impl TtsWorkerRuntime {
         }
     }
     pub fn start(&self, text: String) -> Result<TtsLease, TtsWorkerError> {
-        self.start_internal(
-            None,
-            TtsWorkRequest::Voice(TtsSynthesisRequest {
-                text,
-                selection: self.binding.clone(),
-            }),
-            true,
-        )
+        self.start_internal(None, self.voice_request(text), true)
     }
     /// One-shot Job synthesis; reserved Voice capacity is never consumed.
     pub fn cleanup_grace(&self) -> std::time::Duration {
@@ -65,69 +58,52 @@ impl TtsWorkerRuntime {
             .admission
             .try_admit(ProviderWorkloadClass::Background)
             .map_err(|_| TtsWorkerError::Capacity)?;
-        self.start_with_permit(
-            None,
-            TtsWorkRequest::Voice(TtsSynthesisRequest {
-                text,
-                selection: self.binding.clone(),
-            }),
-            Some(permit),
-        )
+        self.start_with_permit(None, self.voice_request(text), Some(permit))
     }
     pub fn start_in_stream(
         &self,
         stream: TtsStreamId,
         text: String,
     ) -> Result<TtsLease, TtsWorkerError> {
-        self.start_internal(
-            Some(stream),
-            TtsWorkRequest::Voice(TtsSynthesisRequest {
-                text,
-                selection: self.binding.clone(),
-            }),
-            true,
-        )
+        self.start_internal(Some(stream), self.voice_request(text), true)
     }
 
     /// Starts a stream segment without blocking the caller. The first segment either starts,
     /// returns an opaque wait, or is refused. Once a stream owns its worker, later segments bypass
-    /// admission and reuse the stream's permit.
+    /// admission and reuse the stream's permit (W7), so their errors are never Capacity Refusals.
+    /// `deadline == now` keeps the fail-fast behaviour of ADR-0009 without creating a wait.
     pub fn start_in_stream_or_wait(
         &self,
         stream: TtsStreamId,
         text: String,
-        now: StdInstant,
-        deadline: StdInstant,
+        now: std::time::Instant,
+        deadline: std::time::Instant,
     ) -> TtsStreamStart {
         let stream_has_worker = {
             let state = self.state.lock().expect("TTS worker state poisoned");
             if state.closed {
+                // W5: a closed runtime has closed its admission too.
                 return TtsStreamStart::Refused;
             }
             match state.streams.get(&stream) {
                 Some(record) => record.worker.is_some(),
-                None => return TtsStreamStart::Refused,
+                None => return TtsStreamStart::Failed,
             }
         };
+        let started = |text, permit| match self.start_with_permit(
+            Some(stream),
+            self.voice_request(text),
+            permit,
+        ) {
+            Ok(lease) => TtsStreamStart::Started(lease),
+            Err(_) => TtsStreamStart::Failed,
+        };
         if stream_has_worker {
-            return match self.start_in_stream(stream, text) {
-                Ok(lease) => TtsStreamStart::Started(lease),
-                Err(_) => TtsStreamStart::Refused,
-            };
+            return started(text, None);
         }
-
-        let request = TtsWorkRequest::Voice(TtsSynthesisRequest {
-            text: text.clone(),
-            selection: self.binding.clone(),
-        });
         match self.admission.admit_voice(now, deadline) {
             VoiceAdmission::Refused => TtsStreamStart::Refused,
-            VoiceAdmission::Admitted(permit) => {
-                match self.start_with_permit(Some(stream), request, Some(permit)) {
-                    Ok(lease) => TtsStreamStart::Started(lease),
-                    Err(_) => TtsStreamStart::Refused,
-                }
-            }
+            VoiceAdmission::Admitted(permit) => started(text, Some(permit)),
             VoiceAdmission::Waiting(admission) => {
                 TtsStreamStart::Waiting(Box::new(TtsStreamStartWait {
                     runtime: self.clone(),
@@ -137,6 +113,13 @@ impl TtsWorkerRuntime {
                 }))
             }
         }
+    }
+
+    pub(super) fn voice_request(&self, text: String) -> TtsWorkRequest {
+        TtsWorkRequest::Voice(TtsSynthesisRequest {
+            text,
+            selection: self.binding.clone(),
+        })
     }
     pub(super) fn start_internal(
         &self,
@@ -251,7 +234,7 @@ impl TtsWorkerRuntime {
                 cleanup_deadline: None,
                 quarantined: false,
                 cleanup_reported: false,
-                _permit: if stream.is_none() { permit } else { None },
+                permit: if stream.is_none() { permit } else { None },
             },
         );
         let command = state.workers[worker].command_tx.clone();

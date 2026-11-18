@@ -56,3 +56,10 @@ SessionActor chạy `tokio::select!` với `worker_tick` 1 ms (`session/actor/in
 - `targeted speech_output`: PASS; wrapper summary showed 0 tests and filtered matches (compile coverage only). `targeted manual_stt`: PASS (15 passed). `targeted tts_worker_runtime`: PASS (15 passed, 1 ignored). `targeted voice_admission`: PASS (6 passed).
 - Final `package vela-server`: PASS (589s); workspace `full`: PASS (628s).
 - `check vela-server`, `cargo fmt --all -- --check`, and clippy via `scripts/agent-test.sh`: PASS.
+
+2026-11-19 — review follow-up:
+
+- LLM and TTS starts return `VoiceStart`/`VoiceStartPoll` with `Refused` (Capacity Refusal) separate from `Failed` (no async runtime, unknown stream, worker failure after grant, bound-stream segment errors). Fail-fast (W6) now uses `deadline = now` on the same path instead of a second `start` branch.
+- Added actor-level tests: LLM wait expiry ends the turn through `llm_operation_start_failed` with one refusal; barge-in while TTS waits drops the wait with no refusal and frees the FIFO position.
+- Still open: the S1 actor test asserts the grant event, not end-to-end audio at session level; audio after a grant is covered at the SpeechOutput seam.
+- Targeted `workers::llm` (10), `workers::tts` (24), `session::speech_output` (33), `admission_wait` (12), `tts_worker_runtime`, `llm_runtime`, `manual_stt`, `speechoutput_tracer`: PASS.

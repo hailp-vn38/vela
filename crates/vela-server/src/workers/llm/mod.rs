@@ -22,8 +22,9 @@ use crate::{
         ProviderDiagnosticOperationError,
     },
     workers::{
-        AdmissionWait, ProviderAdmissionError, ProviderCapacityPermit, ProviderRuntimeAdmission,
-        ProviderWorkloadClass, VoiceAdmission, WaitPoll, WorkerIdentity,
+        AdmissionWait, AdmissionWaitPoll, ProviderAdmissionError, ProviderCapacityPermit,
+        ProviderRuntimeAdmission, ProviderWorkloadClass, VoiceAdmission, VoiceStart,
+        VoiceStartPoll, WorkerIdentity,
     },
 };
 
@@ -37,18 +38,10 @@ pub enum LlmStartError {
 }
 
 /// Nonblocking result when a Voice Session starts an LLM operation with a bounded wait.
-pub enum LlmStartOrWait {
-    Started,
-    Waiting(Box<LlmStartWait>),
-    Refused,
-}
+pub type LlmStart = VoiceStart<(), LlmStartWait>;
 
 /// Poll result for an LLM operation waiting on Provider Capacity.
-pub enum LlmStartWaitPoll {
-    Started,
-    Pending,
-    Refused,
-}
+pub type LlmStartPoll = VoiceStartPoll<()>;
 
 /// Owns the request while the operation waits; Provider Capacity permits stay inside the runtime.
 pub struct LlmStartWait {
@@ -60,11 +53,17 @@ pub struct LlmStartWait {
 }
 
 impl LlmStartWait {
-    pub fn poll(&mut self, now: Instant) -> LlmStartWaitPoll {
+    /// Milliseconds since this operation began waiting for Provider Capacity.
+    pub fn waited_ms(&self, now: Instant) -> u64 {
+        self.admission.waited_ms(now)
+    }
+
+    /// Admission failures after capacity was granted are start failures, not Capacity Refusals.
+    pub fn poll(&mut self, now: Instant) -> LlmStartPoll {
         match self.admission.poll(now) {
-            WaitPoll::Pending => LlmStartWaitPoll::Pending,
-            WaitPoll::Refused => LlmStartWaitPoll::Refused,
-            WaitPoll::Admitted(permit) => {
+            AdmissionWaitPoll::Pending => LlmStartPoll::Pending,
+            AdmissionWaitPoll::Refused => LlmStartPoll::Refused,
+            AdmissionWaitPoll::Admitted(permit) => {
                 let started = self.runtime.start_with_permit(
                     self.identity
                         .take()
@@ -78,8 +77,8 @@ impl LlmStartWait {
                     permit,
                 );
                 match started {
-                    Ok(()) => LlmStartWaitPoll::Started,
-                    Err(_) => LlmStartWaitPoll::Refused,
+                    Ok(()) => LlmStartPoll::Started(()),
+                    Err(_) => LlmStartPoll::Failed,
                 }
             }
         }
@@ -175,7 +174,7 @@ impl LlmDiagnosticOperation {
 }
 
 impl LlmRuntime {
-    #[allow(dead_code)] // Used by integration-test assertions, which compile the library without cfg(test).
+    #[cfg(test)]
     pub(crate) fn active_work(&self) -> usize {
         self.admission.view_usage()
     }
@@ -264,9 +263,7 @@ impl LlmRuntime {
         request: LlmRequest,
         cancellation: CancellationToken,
     ) -> Result<(), LlmStartError> {
-        if tokio::runtime::Handle::try_current().is_err() {
-            return Err(LlmStartError::NoTokioRuntime);
-        }
+        ensure_tokio_runtime()?;
         let permit = self
             .admission
             .try_admit(ProviderWorkloadClass::Voice)
@@ -275,7 +272,8 @@ impl LlmRuntime {
     }
 
     /// Starts immediately when capacity is available, otherwise returns a pollable wait that
-    /// retains the request and cancellation until admission or refusal.
+    /// retains the request and cancellation until admission or refusal. `deadline == now` keeps
+    /// the fail-fast behaviour of ADR-0009 without creating an Admission Wait.
     pub fn start_or_wait(
         &self,
         identity: WorkerIdentity,
@@ -283,19 +281,20 @@ impl LlmRuntime {
         cancellation: CancellationToken,
         now: Instant,
         deadline: Instant,
-    ) -> LlmStartOrWait {
-        if tokio::runtime::Handle::try_current().is_err() {
-            return LlmStartOrWait::Refused;
+    ) -> LlmStart {
+        // Check before queueing: a wait that can never spawn its task must not hold a ticket.
+        if ensure_tokio_runtime().is_err() {
+            return LlmStart::Failed;
         }
         match self.admission.admit_voice(now, deadline) {
-            VoiceAdmission::Refused => LlmStartOrWait::Refused,
+            VoiceAdmission::Refused => LlmStart::Refused,
             VoiceAdmission::Admitted(permit) => {
                 match self.start_with_permit(identity, request, cancellation, permit) {
-                    Ok(()) => LlmStartOrWait::Started,
-                    Err(_) => LlmStartOrWait::Refused,
+                    Ok(()) => LlmStart::Started(()),
+                    Err(_) => LlmStart::Failed,
                 }
             }
-            VoiceAdmission::Waiting(admission) => LlmStartOrWait::Waiting(Box::new(LlmStartWait {
+            VoiceAdmission::Waiting(admission) => LlmStart::Waiting(Box::new(LlmStartWait {
                 runtime: self.clone(),
                 identity: Some(identity),
                 request: Some(request),
@@ -312,9 +311,7 @@ impl LlmRuntime {
         cancellation: CancellationToken,
         permit: ProviderCapacityPermit,
     ) -> Result<(), LlmStartError> {
-        if tokio::runtime::Handle::try_current().is_err() {
-            return Err(LlmStartError::NoTokioRuntime);
-        }
+        ensure_tokio_runtime()?;
         {
             let mut cancellations = self.cancellations.lock().expect("LLM cancellations lock");
             if self.closed.load(Ordering::Acquire) {
@@ -562,6 +559,12 @@ impl ProviderDiagnosticOperation for LlmDiagnosticOperation {
         // There is no reusable native worker behind this direct provider stream. The service
         // retains the exact runtime capacity permit in its quarantine set.
     }
+}
+
+fn ensure_tokio_runtime() -> Result<(), LlmStartError> {
+    tokio::runtime::Handle::try_current()
+        .map(drop)
+        .map_err(|_| LlmStartError::NoTokioRuntime)
 }
 
 async fn run_operation(

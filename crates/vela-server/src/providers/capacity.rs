@@ -104,7 +104,7 @@ pub enum CapacityError {
     Workers,
     #[error("runtime.onnx.shared_pool_threads must be in 1..=128")]
     SharedPoolThreads,
-    #[error("limits.voice_admission_wait_ms must be at most 10000")]
+    #[error("limits.voice_admission_wait_ms must be at most {MAX_VOICE_ADMISSION_WAIT_MS}")]
     VoiceAdmissionWait,
 }
 
