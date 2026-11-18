@@ -247,9 +247,7 @@ impl AsrWorkerRuntime {
             .try_admit(class)
             .map_err(|_| AsrWorkerError::Capacity)?;
         let mut state = self.state.lock().expect("ASR worker state poisoned");
-        if state.slots.len() >= self.config.max_workers
-            || !state.threads.can_spawn()
-        {
+        if state.slots.len() >= self.config.max_workers || !state.threads.can_spawn() {
             return Err(AsrWorkerError::Capacity);
         }
         let retained = match &self.pool {

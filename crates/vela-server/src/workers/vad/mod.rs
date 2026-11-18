@@ -273,9 +273,7 @@ impl VadWorkerRuntime {
         permit: Option<ProviderCapacityPermit>,
     ) -> Result<VadWorkerLease, VadWorkerError> {
         let mut state = self.state.lock().expect("VAD worker state poisoned");
-        if state.slots.len() >= self.config.max_workers
-            || !state.threads.can_spawn()
-        {
+        if state.slots.len() >= self.config.max_workers || !state.threads.can_spawn() {
             return Err(VadWorkerError::Capacity);
         }
         let retained = match &self.pool {
