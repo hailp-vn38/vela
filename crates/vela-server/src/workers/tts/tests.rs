@@ -250,6 +250,74 @@ impl TtsProvider for ShortTts {
     }
 }
 
+async fn wait_for_finished(runtime: &TtsWorkerRuntime, lease: TtsLease) {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+    while tokio::time::Instant::now() < deadline {
+        match runtime.poll(lease).expect("active TTS lease") {
+            Some(TtsWorkerEvent::Finished) => return,
+            Some(TtsWorkerEvent::Pcm(_)) | None => tokio::task::yield_now().await,
+            Some(event) => panic!("unexpected TTS event: {event:?}"),
+        }
+    }
+    panic!("TTS segment did not finish before the test deadline");
+}
+
+#[tokio::test]
+async fn tts_stream_keeps_one_voice_permit_across_segments_and_competing_streams() {
+    let runtime = TtsWorkerRuntime::retained(
+        Arc::new(ShortTts),
+        WorkerRuntimeConfig {
+            max_workers: 1,
+            voice_reserved_capacity: 1,
+            ..WorkerRuntimeConfig::default()
+        },
+    )
+    .expect("valid test worker runtime configuration");
+    let stream_a = runtime.begin_stream();
+
+    let segment_a1 = runtime
+        .start_in_stream(stream_a, "first segment".into())
+        .expect("first segment starts");
+    wait_for_finished(&runtime, segment_a1).await;
+    assert_eq!(runtime.admission.active_work(), 1);
+
+    let stream_b = runtime.begin_stream();
+    assert!(matches!(
+        runtime.start_in_stream(stream_b, "competing session".into()),
+        Err(TtsWorkerError::Capacity)
+    ));
+    assert_eq!(runtime.admission.active_work(), 1);
+
+    let segment_a2 = runtime
+        .start_in_stream(stream_a, "second segment".into())
+        .expect("later segment reuses its stream's worker and permit");
+    wait_for_finished(&runtime, segment_a2).await;
+    assert_eq!(runtime.admission.active_work(), 1);
+
+    runtime.close_stream(stream_a);
+    assert_eq!(runtime.admission.active_work(), 0);
+    runtime.close_stream(stream_b);
+    assert!(runtime.shutdown_acknowledged());
+}
+
+#[tokio::test]
+async fn closing_tts_stream_during_segment_keeps_permit_until_segment_finishes() {
+    let (runtime, chunks, emitted) = fixture();
+    let stream = runtime.begin_stream();
+    let lease = runtime
+        .start_in_stream(stream, "still running".into())
+        .expect("first stream segment starts");
+    emit(&chunks, &emitted, 96);
+
+    runtime.close_stream(stream);
+    assert_eq!(runtime.admission.active_work(), 1);
+
+    drop(chunks);
+    wait_for_finished(&runtime, lease).await;
+    assert_eq!(runtime.admission.active_work(), 0);
+    assert!(runtime.shutdown_acknowledged());
+}
+
 #[test]
 fn background_reset_receipt_tracks_its_worker_not_the_entire_pool() {
     let runtime = TtsWorkerRuntime::retained(

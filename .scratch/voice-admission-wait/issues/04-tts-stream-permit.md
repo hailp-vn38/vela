@@ -42,3 +42,7 @@ Hiện tại `start_in_stream` → `start_internal(.., true)` xin một permit V
 - [ ] Chỉ đổi file trong `src/workers/tts/`.
 
 ## Comments
+
+- Implemented stream-scoped Voice permit ownership and regression coverage for permit retention across segments, a competing stream, and closing while a segment is active.
+- `scripts/agent-test.sh targeted tts_stream vela-server`: PASS (96s; 2 unit tests and 1 associated integration target).
+- NOT_RUN: `targeted workers::tts vela-server`, `targeted tts_worker_runtime vela-server`, `targeted provider_worker_unload vela-server`, `package vela-server`, `check vela-server`, `cargo fmt --all -- --check` via wrapper, and `cargo clippy -p vela-server --all-targets -- -D warnings` via wrapper. These remain required before resolving the ticket.
