@@ -62,7 +62,6 @@ impl SessionActor {
             BuiltinTool::TaskSuite => self.execute_task_suite(call, budget),
             BuiltinTool::Reminder => self.execute_reminder_tool(call, budget),
             BuiltinTool::Memory => self.execute_memory_tool(call, budget),
-            BuiltinTool::Wiki => self.execute_wiki_tool(call, budget),
         }
     }
 
