@@ -31,4 +31,4 @@ ADR 0148 để Device MCP ngoài `spawn_tool_call`, vì Device không spawn task
 - LLM thấy code lỗi mới của Device. Không client nào ngoài server đọc các code này. Prompt và test có nhắc code cũ phải được sửa.
 - Thêm một nguồn tool mới chỉ cần một adapter và một nhánh `ToolRoute`.
 - `CONTEXT.md` đã cập nhật Tool Origin, Session Tool Catalog, Agent Tool Allowlist và Tool Failure Code theo ADR này.
-- Các quyết định trên đã được triển khai qua tickets 01–11 trong `.scratch/mcp-redesign/`. Ticket 12 đang chạy final workspace acceptance trước khi đóng spec.
+- Các quyết định trên đã được triển khai qua tickets 01–12 trong `.scratch/mcp-redesign/`; spec resolved sau khi full workspace gate PASS ngày 2026-11-19.

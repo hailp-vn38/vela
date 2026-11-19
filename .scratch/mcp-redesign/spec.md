@@ -1,8 +1,8 @@
 # MCP Redesign
 
-Status: open.
+Status: resolved.
 
-Thiết kế: [docs/mcp-redesign.md](../../docs/mcp-redesign.md). Đánh giá gốc: [docs/mcp-flow-design-review.md](../../docs/mcp-flow-design-review.md). ADR: [ADR-0157](../../docs/adr/0157-session-tool-catalog-routes-every-tool-call.md) (Proposed, sửa một phần ADR-0148 và ADR-0053). Thuật ngữ: `CONTEXT.md` (Session Tool Catalog, Tool Origin, Tool-round Executor, Tool Execution Budget, External Tool Call, Tool Failure Code).
+Thiết kế: [docs/mcp-redesign.md](../../docs/mcp-redesign.md). Đánh giá gốc: [docs/mcp-flow-design-review.md](../../docs/mcp-flow-design-review.md). ADR: [ADR-0157](../../docs/adr/0157-session-tool-catalog-routes-every-tool-call.md) (Accepted, sửa một phần ADR-0148 và ADR-0053). Thuật ngữ: `CONTEXT.md` (Session Tool Catalog, Tool Origin, Tool-round Executor, Tool Execution Budget, External Tool Call, Tool Failure Code).
 
 Khi file này lệch với tài liệu thiết kế, tài liệu thiết kế là nguồn đúng.
 
@@ -48,18 +48,18 @@ Khi file này lệch với tài liệu thiết kế, tài liệu thiết kế l�
 
 | # | Ticket | Phụ thuộc | Status |
 |---|---|---|---|
-| 01 | [Test đặc tả Session Tool Catalog](issues/01-catalog-characterization.md) | — | ready-for-agent |
-| 02 | [`SessionToolCatalog` và `ToolRoute`](issues/02-session-tool-catalog.md) | 01 | ready-for-agent |
-| 03 | [Tool Failure Code và tách `round.rs`](issues/03-tool-failure-code.md) | — | ready-for-agent |
-| 04 | [`SessionExternalMcp::call` và `ToolAuthority`](issues/04-external-session-call.md) | 02 | ready-for-agent |
+| 01 | [Test đặc tả Session Tool Catalog](issues/01-catalog-characterization.md) | — | resolved |
+| 02 | [`SessionToolCatalog` và `ToolRoute`](issues/02-session-tool-catalog.md) | 01 | resolved |
+| 03 | [Tool Failure Code và tách `round.rs`](issues/03-tool-failure-code.md) | — | resolved |
+| 04 | [`SessionExternalMcp::call` và `ToolAuthority`](issues/04-external-session-call.md) | 02 | resolved |
 | 05 | [`ExternalMcpAdmission`](issues/05-external-mcp-admission.md) | 04 | resolved |
-| 06 | [`ServerToolHost` và System MCP](issues/06-server-tool-host-system.md) | 02, 03 | ready-for-agent |
-| 07 | [Tách `KnowledgeMcpAdmin`](issues/07-knowledge-admin-split.md) | — | ready-for-agent |
+| 06 | [`ServerToolHost` và System MCP](issues/06-server-tool-host-system.md) | 02, 03 | resolved |
+| 07 | [Tách `KnowledgeMcpAdmin`](issues/07-knowledge-admin-split.md) | — | resolved |
 | 08 | [Knowledge là `ServerToolHost`, Wiki qua `KnowledgeVoiceView`](issues/08-knowledge-host-voice-view.md) | 06, 07 | resolved |
 | 09 | [`McpEndpoint<H>` cho HTTP inbound](issues/09-mcp-endpoint.md) | 06, 08 | resolved |
-| 10 | [Test đặc tả Device Tool Call](issues/10-device-call-characterization.md) | 03 | ready-for-agent |
+| 10 | [Test đặc tả Device Tool Call](issues/10-device-call-characterization.md) | 03 | resolved |
 | 11 | [`DeviceMcpLink`: Device qua `spawn_tool_call`](issues/11-device-mcp-link.md) | 02, 10 | resolved |
-| 12 | [Đóng: tài liệu, ADR, dọn dẹp](issues/12-close-out.md) | 05, 09, 11 | ready-for-agent |
+| 12 | [Đóng: tài liệu, ADR, dọn dẹp](issues/12-close-out.md) | 05, 09, 11 | resolved |
 
 Thứ tự: 01, 03 và 07 bắt đầu song song được (file khác nhau). Sau 01 là 02. Sau 02 có ba nhánh:
 
