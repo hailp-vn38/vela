@@ -56,7 +56,7 @@ Khi file này lệch với tài liệu thiết kế, tài liệu thiết kế l�
 | 06 | [`ServerToolHost` và System MCP](issues/06-server-tool-host-system.md) | 02, 03 | ready-for-agent |
 | 07 | [Tách `KnowledgeMcpAdmin`](issues/07-knowledge-admin-split.md) | — | ready-for-agent |
 | 08 | [Knowledge là `ServerToolHost`, Wiki qua `KnowledgeVoiceView`](issues/08-knowledge-host-voice-view.md) | 06, 07 | resolved |
-| 09 | [`McpEndpoint<H>` cho HTTP inbound](issues/09-mcp-endpoint.md) | 06, 08 | ready-for-agent |
+| 09 | [`McpEndpoint<H>` cho HTTP inbound](issues/09-mcp-endpoint.md) | 06, 08 | resolved |
 | 10 | [Test đặc tả Device Tool Call](issues/10-device-call-characterization.md) | 03 | ready-for-agent |
 | 11 | [`DeviceMcpLink`: Device qua `spawn_tool_call`](issues/11-device-mcp-link.md) | 02, 10 | resolved |
 | 12 | [Đóng: tài liệu, ADR, dọn dẹp](issues/12-close-out.md) | 05, 09, 11 | ready-for-agent |

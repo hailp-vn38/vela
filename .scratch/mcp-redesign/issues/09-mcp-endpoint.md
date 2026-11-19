@@ -1,6 +1,6 @@
 # 09 — `McpEndpoint<H>` cho HTTP inbound
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: 06, 08
 
@@ -25,3 +25,5 @@ Tài liệu thiết kế mục 6. `app/mcp_server/mod.rs` và `app/mcp_server/kn
 - [ ] `targeted mcp_server vela-server` PASS; sau đó `package vela-server`.
 
 ## Comments
+- 2026-11-19: Targeted gate lần đầu phát hiện compile error E0195 do gắn `async_trait` vào `ServerHandler` (rmcp dùng async-in-trait native); đã bỏ attribute. Lần compile tiếp theo phát hiện test module từng kế thừa `SystemMcp`, `SystemToolContext` và `CallToolRequestParams` qua `super::*`; đã thêm import tường minh trong tests.rs, không sửa assertion cũ. Targeted `mcp_server` sau sửa PASS.
+- 2026-11-19: Acceptance hoàn tất: `targeted mcp_server vela-server` PASS sau sửa compile; `package vela-server` PASS (serial, stripped symbols, một test thread). `app/mcp_server/` chỉ còn một `impl ServerHandler`; assertion HTTP mới xác nhận detail `invalid_arguments: ...` vẫn được trả về.

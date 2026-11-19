@@ -1,11 +1,9 @@
 //! Authentication and MCP envelopes only; tool authority and dispatch belong to SystemMcp / KnowledgeMcp.
 mod auth;
+mod endpoint;
 mod knowledge;
 use super::AppState;
-use crate::tools::{
-    host::{HostContext, ServerToolHost},
-    system_mcp::{SystemCaller, SystemMcp, SystemToolContext},
-};
+use crate::tools::{host::HostContext, system_mcp::SystemCaller};
 use axum::{
     Router,
     extract::{Request, State},
@@ -13,13 +11,8 @@ use axum::{
     middleware::{self, Next},
     response::{IntoResponse, Response},
 };
-use rmcp::{
-    ErrorData, RoleServer, ServerHandler,
-    model::*,
-    service::RequestContext,
-    transport::streamable_http_server::{
-        StreamableHttpServerConfig, StreamableHttpService, session::local::LocalSessionManager,
-    },
+use rmcp::transport::streamable_http_server::{
+    StreamableHttpServerConfig, StreamableHttpService, session::local::LocalSessionManager,
 };
 use std::sync::Arc;
 
@@ -64,7 +57,7 @@ fn authenticated_router(state: &AppState, verifier: auth::Verifier) -> Router<Ap
         vec![resource[url::Position::BeforeHost..url::Position::AfterPort].to_owned()];
     config.allowed_origins = state.config.system_mcp.http.allowed_origins.clone();
     let service = StreamableHttpService::new(
-        move || Ok(Adapter { core: core.clone() }),
+        move || Ok(endpoint::McpEndpoint::new(core.clone())),
         Arc::new(LocalSessionManager::default()),
         config,
     );
@@ -111,74 +104,13 @@ async fn authenticate(State(auth): State<AuthState>, mut request: Request, next:
     {
         return StatusCode::UNAUTHORIZED.into_response();
     }
-    request.extensions_mut().insert(ctx);
+    request
+        .extensions_mut()
+        .insert(HostContext::from_system(ctx));
     match tokio::time::timeout(std::time::Duration::from_secs(35), next.run(request)).await {
         Ok(response) => response,
         Err(_) => StatusCode::GATEWAY_TIMEOUT.into_response(),
     }
 }
-#[derive(Clone)]
-struct Adapter {
-    core: Arc<SystemMcp>,
-}
-fn context(ctx: &RequestContext<RoleServer>) -> Result<SystemToolContext, ErrorData> {
-    ctx.extensions
-        .get::<http::request::Parts>()
-        .and_then(|p| p.extensions.get::<SystemToolContext>())
-        .cloned()
-        .ok_or_else(|| ErrorData::invalid_request("unauthorized", None))
-}
-impl ServerHandler for Adapter {
-    fn get_info(&self) -> ServerConfig {
-        let mut info = ServerConfig::default();
-        info.capabilities = ServerCapabilities::builder().enable_tools().build();
-        info
-    }
-    async fn list_tools(
-        &self,
-        request: Option<PaginatedRequestParams>,
-        ctx: RequestContext<RoleServer>,
-    ) -> Result<ListToolsResult, ErrorData> {
-        if request.is_some_and(|p| p.cursor.is_some()) {
-            return Err(ErrorData::invalid_params("invalid_cursor", None));
-        }
-        let context = HostContext::from_system(context(&ctx)?);
-        Ok(ListToolsResult {
-            tools: ServerToolHost::list_tools(self.core.as_ref(), &context)
-                .into_iter()
-                .map(|t| {
-                    Tool::new(
-                        t.name,
-                        t.description,
-                        t.parameters.as_object().cloned().unwrap_or_default(),
-                    )
-                })
-                .collect(),
-            ..Default::default()
-        })
-    }
-    async fn call_tool(
-        &self,
-        request: CallToolRequestParams,
-        ctx: RequestContext<RoleServer>,
-    ) -> Result<CallToolResponse, ErrorData> {
-        let mut system_context = context(&ctx)?;
-        system_context.cancellation = ctx.ct.clone();
-        let host_context = HostContext::from_system(system_context);
-        let result = match ServerToolHost::call_tool(
-            self.core.as_ref(),
-            &host_context,
-            &request.name,
-            serde_json::Value::Object(request.arguments.unwrap_or_default()),
-        )
-        .await
-        {
-            Ok(value) => CallToolResult::structured(value),
-            Err(error) => CallToolResult::error(vec![ContentBlock::text(error.code())]),
-        };
-        Ok(result.into())
-    }
-}
-
 #[cfg(test)]
 mod tests;
