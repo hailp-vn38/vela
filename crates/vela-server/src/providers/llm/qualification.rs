@@ -64,7 +64,10 @@ use std::sync::Arc;
 
 use crate::{
     config::LlmInstanceConfig,
-    providers::{ProviderLoadError, factory::LlmFactory},
+    providers::{
+        ProviderLoadError,
+        factory::{LlmFactory, ProviderBuildContext},
+    },
 };
 
 #[cfg(feature = "qualification-providers")]
@@ -74,7 +77,11 @@ impl LlmFactory for QualificationLlmFactory {
     fn adapter(&self) -> &'static str {
         "qualification_llm"
     }
-    fn build(&self, config: &LlmInstanceConfig) -> Result<Arc<dyn LlmProvider>, ProviderLoadError> {
+    fn build(
+        &self,
+        config: &LlmInstanceConfig,
+        _context: &ProviderBuildContext,
+    ) -> Result<Arc<dyn LlmProvider>, ProviderLoadError> {
         match config {
             LlmInstanceConfig::QualificationLlm(_) => Ok(Arc::new(
                 crate::providers::llm::qualification::QualificationLlm,

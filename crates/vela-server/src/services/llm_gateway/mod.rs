@@ -2,6 +2,7 @@
 //! out-of-band proactive token renewal, and zero-SQL in-RAM lease acquisition (ADR-0130).
 
 pub mod hub;
+pub mod leases;
 pub mod oauth_flow;
 pub mod types;
 pub mod vendors;
@@ -9,7 +10,11 @@ pub mod vendors;
 #[cfg(test)]
 mod tests;
 
-pub use hub::{LlmGatewayHub, SharedGatewayHub};
+pub use hub::{
+    AttemptFailure, FailureKind, GatewayCallError, GatewayCallErrorKind, GatewayCallOk,
+    LlmGatewayHub, NoLease,
+};
+pub use leases::GatewayLeases;
 pub use types::{
     CreatePoolModelRequest, GatewayAccountQuota, GatewayAccountStatus, GatewayAccountView,
     GatewayBinding, GatewayBoundProviderRef, GatewayCallOutcome, GatewayError, GatewayLease,

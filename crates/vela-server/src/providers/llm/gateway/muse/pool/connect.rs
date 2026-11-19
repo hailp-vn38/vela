@@ -105,14 +105,9 @@ impl SharedMusePool {
                     }
                 };
                 if let Some((account_key, updated_cred, discovered_email)) = persist_target {
+                    let persist = Arc::clone(&self.inner.persist_runtime_credential);
                     tokio::spawn(async move {
-                        crate::services::llm_gateway::SharedGatewayHub::global()
-                            .persist_muse_runtime_credential(
-                                &account_key,
-                                updated_cred,
-                                discovered_email,
-                            )
-                            .await;
+                        (persist)(account_key, updated_cred, discovered_email).await;
                     });
                 }
                 wss_url

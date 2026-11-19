@@ -364,20 +364,29 @@ pub fn build_agent_definitions(
     build_agent_definitions_with_skills(cfg, settings, catalog, &skills)
 }
 
+#[cfg(test)]
 pub fn build_agent_definitions_with_skills(
     cfg: &OrchestratorSectionConfig,
     settings: &PersistedBackgroundSettings,
     catalog: &[ResolvedLlmProvider],
     skills: &SkillCatalogSnapshot,
 ) -> (Vec<LlmProviderConfig>, Vec<AgentDefinition>) {
-    build_agent_definitions_with_skills_and_usage(cfg, settings, catalog, skills, None)
+    build_agent_definitions_with_skills_and_context_and_usage(
+        cfg,
+        settings,
+        catalog,
+        skills,
+        &crate::providers::ProviderBuildContext::isolated(),
+        None,
+    )
 }
 
-pub fn build_agent_definitions_with_skills_and_usage(
+pub(crate) fn build_agent_definitions_with_skills_and_context_and_usage(
     cfg: &OrchestratorSectionConfig,
     settings: &PersistedBackgroundSettings,
     catalog: &[ResolvedLlmProvider],
     skills: &SkillCatalogSnapshot,
+    build_context: &crate::providers::ProviderBuildContext,
     usage_ledger: Option<std::sync::Arc<crate::services::llm_usage::LlmUsageLedger>>,
 ) -> (Vec<LlmProviderConfig>, Vec<AgentDefinition>) {
     build_agent_definitions_with_skills_and_observers(
@@ -385,6 +394,7 @@ pub fn build_agent_definitions_with_skills_and_usage(
         settings,
         catalog,
         skills,
+        build_context,
         usage_ledger,
         None,
     )
@@ -395,6 +405,7 @@ pub(crate) fn build_agent_definitions_with_skills_and_observers(
     settings: &PersistedBackgroundSettings,
     catalog: &[ResolvedLlmProvider],
     skills: &SkillCatalogSnapshot,
+    build_context: &crate::providers::ProviderBuildContext,
     usage_ledger: Option<std::sync::Arc<crate::services::llm_usage::LlmUsageLedger>>,
     health_observer: Option<Arc<dyn crate::providers::llm::metered::LlmOutcomeObserver>>,
 ) -> (Vec<LlmProviderConfig>, Vec<AgentDefinition>) {
@@ -406,8 +417,8 @@ pub(crate) fn build_agent_definitions_with_skills_and_observers(
                 && (p.base_url.starts_with("http://") || p.base_url.starts_with("https://"))
         })
         .map(|provider| {
-            provider.to_orchestrator_provider_with_observers(
-                crate::services::llm_gateway::SharedGatewayHub::global(),
+            provider.to_orchestrator_provider_with_context_and_observers(
+                build_context,
                 usage_ledger.clone(),
                 health_observer.clone(),
             )

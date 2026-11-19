@@ -1,4 +1,31 @@
 use super::*;
+use crate::services::llm_gateway::{GatewayBinding, GatewayCallOutcome, GatewayVendor};
+
+#[tokio::test]
+async fn agent_task_gateway_maps_pool_reauth_to_needs_reauth() {
+    let provider = build_gateway_muse_provider(
+        &[SINGLE_COOKIE],
+        FakeMuseVmTransport::new(vec![FakeVmAccount::new(vec![])]),
+    )
+    .await;
+    let lease = provider
+        .test_hub()
+        .acquire_lease(&GatewayBinding::Pool(GatewayVendor::Muse))
+        .expect("initial Muse lease");
+    provider
+        .test_hub()
+        .report_outcome(&lease.account_key, GatewayCallOutcome::Unauthorized);
+
+    let req = request(&format!("muse_task:{}", uuid::Uuid::new_v4()));
+    assert_eq!(
+        provider
+            .agent_task()
+            .unwrap()
+            .run_turn(&req, &Journal::default(), &|_| {})
+            .await,
+        Err(crate::providers::llm::AgentTaskError::NeedsReauth)
+    );
+}
 
 #[tokio::test]
 async fn agent_task_gateway_reconnects_same_session_without_posting_again() {
@@ -79,7 +106,7 @@ async fn agent_task_gateway_pinned_auth_failure_never_selects_another_account() 
         .unwrap();
     let mut saved = req.clone();
     replay(&mut saved, &journal);
-    provider.hub.report_outcome(
+    provider.test_hub().report_outcome(
         saved.operation.account_key.as_deref().unwrap(),
         crate::services::llm_gateway::GatewayCallOutcome::Unauthorized,
     );
@@ -158,7 +185,7 @@ async fn agent_task_gateway_quota_cooldown_collects_on_pinned_account() {
         .await
         .unwrap();
     replay(&mut req, &journal);
-    provider.hub.report_outcome(
+    provider.test_hub().report_outcome(
         req.operation.account_key.as_deref().unwrap(),
         crate::services::llm_gateway::GatewayCallOutcome::RateLimited {
             retry_after_secs: Some(3600),

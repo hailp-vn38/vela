@@ -449,7 +449,11 @@ impl LlmGatewayHub {
         }
 
         {
-            let mut guard = self.snapshot.write().unwrap_or_else(|p| p.into_inner());
+            let mut guard = self
+                .leases
+                .records
+                .write()
+                .unwrap_or_else(|p| p.into_inner());
             guard.accounts.insert(
                 account_key.clone(),
                 LoadedGatewayAccount {
@@ -467,7 +471,6 @@ impl LlmGatewayHub {
                     last_error: None,
                     last_refreshed_at: Some(now_epoch),
                     last_used_at: None,
-                    cooldown_until: None,
                 },
             );
             guard.rebuild_vendor_index();

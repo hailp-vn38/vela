@@ -8,10 +8,11 @@ use crate::{
 };
 
 use super::{
-    CreatePoolModelRequest, FakeOAuthVendorDriver, GatewayAccountStatus, GatewayBinding,
-    GatewayCallOutcome, GatewayError, GatewayVendor, ImportCookieAccountRequest, LlmGatewayHub,
-    OAuthCallbackSubmission, OAuthLoginMode, OAuthPollStatus, OAuthVendorDriver,
-    StartOAuthLoginRequest, UpdateGatewayAccountPatch, UpdatePoolModelPatch,
+    AttemptFailure, CreatePoolModelRequest, FailureKind, FakeOAuthVendorDriver,
+    GatewayAccountStatus, GatewayBinding, GatewayCallErrorKind, GatewayCallOutcome, GatewayError,
+    GatewayVendor, ImportCookieAccountRequest, LlmGatewayHub, NoLease, OAuthCallbackSubmission,
+    OAuthLoginMode, OAuthPollStatus, OAuthVendorDriver, StartOAuthLoginRequest,
+    UpdateGatewayAccountPatch, UpdatePoolModelPatch,
 };
 
 async fn test_hub_with_fakes() -> (
@@ -45,7 +46,9 @@ async fn test_hub_with_fakes() -> (
     (hub, fake_map, db)
 }
 
+mod account_health;
 mod account_lifecycle;
+mod gateway_call;
 mod muse_runtime;
 mod oauth;
 mod pool_models;

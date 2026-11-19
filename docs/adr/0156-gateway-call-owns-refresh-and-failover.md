@@ -15,7 +15,7 @@ ADR-0130 đặt refresh khi `401` và failover trong pool ở `LlmGatewayProvide
 2. **Giới hạn giữ nguyên như ADR-0130**: tối đa `MAX_POOL_FAILOVER_ATTEMPTS` Gateway Attempt cho `pool:<vendor>`, 1 cho `account:<key>`; mỗi account refresh tối đa một lần trong một Gateway Call; Committed Attempt không bao giờ được gửi lại hay failover.
 3. **Failover chỉ chuyển sang account khác** account vừa thử. Khi dừng, Gateway Call trả lỗi đã phân loại của Gateway Attempt cuối, không đổi thành `Rejected`.
 4. **Account Health tách khỏi bản ghi Gateway Account.** Reload bản ghi không xoá Account Health. Trạng thái "đã bị từ chối xác thực" chỉ hết khi credential đổi, refresh thành công, hoặc Admin thao tác.
-5. **Data plane tách khỏi control plane.** Provider chỉ phụ thuộc `GatewayLeases` (`run`, `probe`, `pin`, `vendor_of`, `replace_records`). OAuth login, CRUD, quota và proactive refresh ở lại `LlmGatewayHub`, dùng chung khoá single-flight.
+5. **Data plane tách khỏi control plane.** Provider chỉ phụ thuộc `GatewayLeases` (`run`, `run_pinned`, `probe`, `pin`, `vendor_of`, `replace_records`). OAuth login, CRUD, quota và proactive refresh ở lại `LlmGatewayHub`, dùng chung khoá single-flight.
 6. **Mỗi vendor HTTP là một `WireAdapter`** và tự phân loại HTTP status. Muse là provider riêng, được chọn một lần theo vendor của binding. Binding `account:<key>` chưa biết vendor lúc build dùng provider late-bound: nó dựng provider thật ở lần đầu biết vendor, và tới lúc đó trả `Rejected`. Build không bao giờ lỗi vì account chưa có.
 7. **Gateway được truyền vào lúc build provider** qua `ProviderBuildContext`. `SharedGatewayHub` bị xoá.
 

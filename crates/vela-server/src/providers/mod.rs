@@ -29,7 +29,7 @@ pub mod vad;
 pub use asr::{AsrEvent, AsrProvider, AsrResult, AsrSession, AsrTimedSegment};
 pub use assets::{Asset, AssetError, VoiceAsset};
 pub use catalog::{ProviderCatalog, ProviderLookupError};
-pub(crate) use database_loader::materialize_database_providers_with_metering;
+pub(crate) use database_loader::materialize_database_providers_with_context_and_metering;
 pub use database_loader::{
     DatabaseMaterialization, DatabaseRuntimeFailure, DatabaseRuntimeSnapshot, DatabaseRuntimeState,
     DatabaseRuntimeStatus, RequiredProviderUnavailable, materialize_database_providers,
@@ -46,7 +46,7 @@ pub fn admin_provider_adapter_matches_kind(kind: &str, adapter: &str) -> bool {
     compiled_provider_adapter_registry().supports(adapter, kind)
 }
 pub use error::{AsrError, ProviderLoadError, VadError};
-pub use factory::{AsrFactory, LlmFactory, TtsFactory, VadFactory};
+pub use factory::{AsrFactory, LlmFactory, ProviderBuildContext, TtsFactory, VadFactory};
 pub use llm::{
     DurableMediaProvider, LlmCapabilityTag, LlmError, LlmEvent, LlmOperation, LlmOutput,
     LlmProvider, MAX_REFERENCE_IMAGES, MediaPart, OperationJournal, OperationState, ReferenceImage,
@@ -72,6 +72,8 @@ pub use vad::{VadInput, VadProbability, VadProvider, VadSession};
 mod deployment_snapshot;
 pub use deployment_snapshot::deployment_provider_snapshot;
 
-pub(crate) use database_loader::{ProviderSource, materialize_provider_from_artifacts};
+pub(crate) use database_loader::{
+    ProviderMaterializationContext, ProviderSource, materialize_provider_from_artifacts,
+};
 
 pub(crate) use factory_support::effective_local_config;

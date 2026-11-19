@@ -17,7 +17,7 @@ use crate::{
 use super::{
     config::LlmGatewayConfig,
     provider::{
-        ErrorDetailSlot, WireError, apply_lease_headers, drain_next_sse_line, record_wire_detail,
+        CallDetailSink, FailureKind, apply_lease_headers, drain_next_sse_line, record_call_detail,
         summarize_error_body,
     },
 };
@@ -345,14 +345,8 @@ fn build_gemini_envelope(
 
 /// Maps a non-success Cloud Code status. 403 is a project/eligibility rejection here, not an
 /// expired token, so it must not trigger the OAuth refresh path.
-fn gemini_wire_error(status: u16, retry_after_secs: Option<u64>) -> WireError {
-    match status {
-        429 => WireError::RateLimited { retry_after_secs },
-        401 => WireError::Unauthorized,
-        408 => WireError::Other,
-        500..=599 => WireError::HttpUnavailable,
-        _ => WireError::HttpRejected,
-    }
+fn gemini_wire_error(status: u16, retry_after_secs: Option<u64>) -> FailureKind {
+    super::wire::classify_gemini_status(status, retry_after_secs)
 }
 
 async fn send_gemini_request(
@@ -362,15 +356,15 @@ async fn send_gemini_request(
     sse: bool,
     lease: &GatewayLease,
     body: &Value,
-    err_slot: &ErrorDetailSlot,
-) -> Result<reqwest::Response, WireError> {
+    err_slot: &CallDetailSink,
+) -> Result<reqwest::Response, FailureKind> {
     let bases = candidate_endpoint_bases(endpoint_base);
     let model = body.get("model").and_then(Value::as_str).unwrap_or("");
     let has_project = lease
         .account_context_id
         .as_deref()
         .is_some_and(|s| !s.trim().is_empty());
-    let mut last_err = WireError::Other;
+    let mut last_err = FailureKind::Fatal;
 
     for (idx, base) in bases.iter().enumerate() {
         let url = build_v1internal_url(base, action, sse);
@@ -383,7 +377,7 @@ async fn send_gemini_request(
         let resp = match req_builder.json(body).send().await {
             Ok(r) => r,
             Err(e) => {
-                record_wire_detail(
+                record_call_detail(
                     err_slot,
                     format!(
                         "Gemini HTTP request failed on account '{}' (model '{}', timeout={}, connect={})",
@@ -401,7 +395,7 @@ async fn send_gemini_request(
                     connect = e.is_connect(),
                     "Gemini gateway request could not be sent"
                 );
-                last_err = WireError::Other;
+                last_err = FailureKind::Fatal;
                 continue;
             }
         };
@@ -421,7 +415,7 @@ async fn send_gemini_request(
         } else {
             "; account has no Code Assist project, so it may be unverified or ineligible for Antigravity"
         };
-        record_wire_detail(
+        record_call_detail(
             err_slot,
             format!(
                 "Gemini HTTP {code} on account '{}' (model '{}'): {summary}{project_hint}",
@@ -523,8 +517,8 @@ pub(crate) async fn open_sse_stream(
     lease: &GatewayLease,
     config: &LlmGatewayConfig,
     request: &LlmRequest,
-    err_slot: &ErrorDetailSlot,
-) -> Result<LlmEventStream, WireError> {
+    err_slot: &CallDetailSink,
+) -> Result<LlmEventStream, FailureKind> {
     let body = build_gemini_envelope(lease, config, request, None);
     let mut resp = send_gemini_request(
         http,
@@ -621,15 +615,16 @@ pub(crate) async fn open_sse_stream(
 
 #[allow(clippy::too_many_arguments)] // Mirrors the other wire adapters' execute_vision signature.
 pub(crate) async fn execute_vision(
-    http: &reqwest::Client,
-    endpoint_base: &str,
-    lease: &GatewayLease,
-    config: &LlmGatewayConfig,
+    ctx: &super::wire::WireCtx<'_>,
     prompt: &str,
     image_bytes: &[u8],
     mime_type: &str,
-    err_slot: &ErrorDetailSlot,
-) -> Result<LlmOutput, WireError> {
+) -> Result<LlmOutput, FailureKind> {
+    let http = ctx.http;
+    let endpoint_base = ctx.endpoint;
+    let lease = ctx.lease;
+    let config = ctx.cfg;
+    let err_slot = ctx.detail_sink;
     let vision_contents = vec![json!({
         "role": "user",
         "parts": [
@@ -654,7 +649,7 @@ pub(crate) async fn execute_vision(
         err_slot,
     )
     .await?;
-    let val: Value = resp.json().await.map_err(|_| WireError::Other)?;
+    let val: Value = resp.json().await.map_err(|_| FailureKind::Fatal)?;
     let mut collected = String::new();
     for_each_visible_part(&val, |part| {
         if let Some(t) = part.get("text").and_then(Value::as_str) {
@@ -663,7 +658,7 @@ pub(crate) async fn execute_vision(
     });
     let trimmed = collected.trim().to_owned();
     if trimmed.is_empty() {
-        return Err(WireError::Other);
+        return Err(FailureKind::Fatal);
     }
     Ok(LlmOutput::Text(trimmed))
 }

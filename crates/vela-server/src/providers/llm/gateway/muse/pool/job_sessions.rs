@@ -11,6 +11,8 @@ use std::time::{Duration, Instant};
 
 use tokio::sync::{Mutex as AsyncMutex, MutexGuard};
 
+use crate::providers::ProviderBuildContext;
+
 use super::super::client::MuseVmClient;
 
 /// A retained job session is dropped (and deleted on the VM) after this long without use.
@@ -125,8 +127,9 @@ pub(crate) fn job_entry(key: &str) -> Arc<JobEntry> {
 }
 
 /// Deletes idle sessions that have no recoverable work, returning acknowledged IDs.
-pub(crate) async fn sweep_idle_job_sessions(
+pub(crate) async fn sweep_idle_job_sessions_with_context(
     protected: &std::collections::HashSet<String>,
+    build_context: Option<&ProviderBuildContext>,
 ) -> Vec<String> {
     let keys: Vec<String> = {
         let map = JOB_ENTRIES.lock().unwrap_or_else(|e| e.into_inner());
@@ -142,7 +145,7 @@ pub(crate) async fn sweep_idle_job_sessions(
     };
     let mut deleted = Vec::new();
     for key in keys {
-        if let Some(id) = release_job_session_inner(&key, true).await {
+        if let Some(id) = release_job_session_inner(&key, true, build_context).await {
             deleted.push(id);
         }
     }
@@ -236,11 +239,23 @@ pub(crate) async fn restore_job_sessions_from_operations(
 
 /// Deletes the remote session, returning its ID only after Muse acknowledges deletion.
 /// Failed cleanup remains registered so the periodic sweep can retry it.
+#[cfg(test)]
 pub(crate) async fn release_job_session(key: &str) -> Option<String> {
-    release_job_session_inner(key, false).await
+    release_job_session_inner(key, false, None).await
 }
 
-async fn release_job_session_inner(key: &str, idle_only: bool) -> Option<String> {
+pub(crate) async fn release_job_session_with_context(
+    key: &str,
+    build_context: &ProviderBuildContext,
+) -> Option<String> {
+    release_job_session_inner(key, false, Some(build_context)).await
+}
+
+async fn release_job_session_inner(
+    key: &str,
+    idle_only: bool,
+    build_context: Option<&ProviderBuildContext>,
+) -> Option<String> {
     let entry = {
         let map = JOB_ENTRIES.lock().unwrap_or_else(|e| e.into_inner());
         map.get(key).cloned()
@@ -250,7 +265,7 @@ async fn release_job_session_inner(key: &str, idle_only: bool) -> Option<String>
         return None;
     }
     let session = slot.as_ref()?;
-    if !delete_remote_session(session).await {
+    if !delete_remote_session(session, build_context).await {
         return None;
     }
     let session_id = session.session_id.clone();
@@ -289,8 +304,16 @@ pub(crate) async fn forget_job_session(key: &str) {
 
 /// Cleanup must address every recorded remote session, not only the latest
 /// session retained under a job's continuation key.
+#[cfg(test)]
 pub(crate) async fn release_recorded_job_session(
     op: &orchestrator_agent_rs::ToolOperation,
+) -> Option<String> {
+    release_recorded_job_session_with_context(op, None).await
+}
+
+pub(crate) async fn release_recorded_job_session_with_context(
+    op: &orchestrator_agent_rs::ToolOperation,
+    build_context: Option<&ProviderBuildContext>,
 ) -> Option<String> {
     let sid = op.remote_session_id.as_ref()?;
     if let Some(key) = op.continuation_key.as_deref() {
@@ -306,7 +329,10 @@ pub(crate) async fn release_recorded_job_session(
                 session.session_id == *sid && Some(&session.account_key) == op.account_key.as_ref()
             });
             if matches {
-                return release_job_session(key).await;
+                return match build_context {
+                    Some(context) => release_job_session_with_context(key, context).await,
+                    None => release_job_session_inner(key, false, None).await,
+                };
             }
         }
     }
@@ -318,10 +344,15 @@ pub(crate) async fn release_recorded_job_session(
         None,
         Vec::new(),
     );
-    delete_remote_session(&session).await.then(|| sid.clone())
+    delete_remote_session(&session, build_context)
+        .await
+        .then(|| sid.clone())
 }
 
-async fn delete_remote_session(session: &JobSession) -> bool {
+async fn delete_remote_session(
+    session: &JobSession,
+    build_context: Option<&ProviderBuildContext>,
+) -> bool {
     if let Some(client) = &session.client
         && client.is_connected()
     {
@@ -337,24 +368,31 @@ async fn delete_remote_session(session: &JobSession) -> bool {
             .values()
             .find(|pool| {
                 pool.gateway_account_key().as_deref() == Some(session.account_key.as_str())
+                    && build_context.is_none_or(|context| {
+                        pool.inner.gateway_context_id == Arc::as_ptr(&context.gateway) as usize
+                    })
             })
             .cloned()
     };
     let pool = match cached_pool {
         Some(pool) => pool,
         None => {
-            let hub = crate::services::llm_gateway::SharedGatewayHub::global();
-            let Ok(lease) = hub.acquire_account_for_polling(&session.account_key) else {
+            let Some(build_context) = build_context else {
+                return false;
+            };
+            let leases = &build_context.gateway;
+            let Ok(lease) = leases.pin(&session.account_key) else {
                 return false;
             };
             if lease.vendor != crate::services::llm_gateway::GatewayVendor::Muse {
                 return false;
             }
-            super::SharedMusePool::for_gateway_lease(
+            super::SharedMusePool::for_gateway_lease_with_context(
                 &reqwest::Client::new(),
                 &lease.account_key,
                 lease.access_token.expose(),
                 None,
+                build_context,
             )
         }
     };

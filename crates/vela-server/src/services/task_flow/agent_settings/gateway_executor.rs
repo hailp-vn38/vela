@@ -1,7 +1,10 @@
 //! Dynamic [`orchestrator_agent_rs::CustomModelExecutor`] bridge for OAuth-backed
 //! [`ResolvedLlmProvider`] instances (`llm_gateway` or `openai` with `gateway_binding`).
 
-use std::sync::{Arc, Mutex};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+};
 
 use futures_util::StreamExt;
 use orchestrator_agent_rs::{
@@ -12,14 +15,53 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{
     config::LlmGatewayConfig,
+    providers::ProviderBuildContext,
     providers::llm::{
         ChatMessage, LlmError, LlmEvent, LlmGatewayProvider, LlmRequest, ToolCall, ToolDefinition,
-        gateway::provider::{NoLeaseKind, WireError},
+        gateway::provider::{GatewayCallStream, take_call_detail},
     },
-    services::llm_gateway::{LlmGatewayHub, SharedGatewayHub},
+    services::llm_gateway::{FailureKind, GatewayCallError, GatewayCallErrorKind, NoLease},
 };
 
+#[cfg(test)]
+use crate::services::llm_gateway::LlmGatewayHub;
+
 use super::provider_catalog::ResolvedLlmProvider;
+
+/// Per-task hand-off of the sanitized failure detail to the upstream orchestrator, which reads it
+/// with `take_last_error_detail` on the same task right after `complete` returns.
+///
+/// Entries are keyed by task so concurrent turns never see each other's detail. A call outside a
+/// tokio task shares the `None` key. `begin_call` drops any leftover from an earlier call on the
+/// same task, and the map is capped so a detail the upstream never takes cannot grow it forever.
+#[derive(Debug, Default)]
+struct PendingCallDetails(Mutex<HashMap<Option<tokio::task::Id>, String>>);
+
+impl PendingCallDetails {
+    const MAX_ENTRIES: usize = 256;
+
+    fn begin_call(&self) {
+        self.lock().remove(&tokio::task::try_id());
+    }
+
+    fn store_for_current_task(&self, detail: String) {
+        let mut entries = self.lock();
+        if entries.len() >= Self::MAX_ENTRIES {
+            entries.clear();
+        }
+        entries.insert(tokio::task::try_id(), detail);
+    }
+
+    fn take_for_current_task(&self) -> Option<String> {
+        self.lock().remove(&tokio::task::try_id())
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<Option<tokio::task::Id>, String>> {
+        self.0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
 
 /// Bridges an OAuth-backed [`ResolvedLlmProvider`] (`llm_gateway` or `openai` with `gateway_binding`)
 /// into [`CustomModelExecutor`] so every Root Orchestrator or Sub-Agent turn acquires a fresh 0ms
@@ -32,7 +74,7 @@ pub struct GatewayOrchestratorExecutor {
     usage_ledger: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,
     health_observer: Option<Arc<dyn crate::providers::llm::metered::LlmOutcomeObserver>>,
     provider_key: String,
-    last_error_detail: Mutex<Option<String>>,
+    pending_call_details: PendingCallDetails,
 }
 
 impl std::fmt::Debug for GatewayOrchestratorExecutor {
@@ -45,46 +87,62 @@ impl std::fmt::Debug for GatewayOrchestratorExecutor {
 }
 
 impl GatewayOrchestratorExecutor {
-    fn set_error_detail(&self, detail: impl Into<String>) {
-        let text = detail.into();
-        let trimmed = text.trim();
-        if !trimmed.is_empty() {
-            *self
-                .last_error_detail
-                .lock()
-                .unwrap_or_else(|p| p.into_inner()) = Some(trimmed.to_owned());
-        }
+    pub fn from_resolved(
+        resolved: &ResolvedLlmProvider,
+        build_context: &ProviderBuildContext,
+    ) -> Result<Self, LlmError> {
+        Self::with_build_context(resolved, build_context)
     }
 
-    pub fn from_resolved(resolved: &ResolvedLlmProvider) -> Result<Self, LlmError> {
-        Self::with_hub(resolved, SharedGatewayHub::global())
+    pub fn with_build_context(
+        resolved: &ResolvedLlmProvider,
+        build_context: &ProviderBuildContext,
+    ) -> Result<Self, LlmError> {
+        Self::with_build_context_and_observers(resolved, build_context, None, None)
     }
 
+    #[cfg(test)]
+    pub(crate) fn with_build_context_and_usage(
+        resolved: &ResolvedLlmProvider,
+        build_context: &ProviderBuildContext,
+        usage_ledger: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,
+    ) -> Result<Self, LlmError> {
+        Self::with_build_context_and_observers(resolved, build_context, usage_ledger, None)
+    }
+
+    #[cfg(test)]
     pub fn with_hub(
         resolved: &ResolvedLlmProvider,
         hub: Arc<LlmGatewayHub>,
     ) -> Result<Self, LlmError> {
-        Self::with_hub_and_usage(resolved, hub, None)
+        let context = ProviderBuildContext::from_hub(&hub);
+        Self::with_build_context_and_usage(resolved, &context, None)
     }
 
+    #[cfg(test)]
     pub fn with_hub_and_usage(
         resolved: &ResolvedLlmProvider,
         hub: Arc<LlmGatewayHub>,
         usage_ledger: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,
     ) -> Result<Self, LlmError> {
-        Self::with_hub_and_observers(resolved, hub, usage_ledger, None)
+        let context = ProviderBuildContext::from_hub(&hub);
+        Self::with_build_context_and_observers(resolved, &context, usage_ledger, None)
     }
 
-    pub(crate) fn with_hub_and_observers(
+    pub(crate) fn with_build_context_and_observers(
         resolved: &ResolvedLlmProvider,
-        hub: Arc<LlmGatewayHub>,
+        build_context: &ProviderBuildContext,
         usage_ledger: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,
         health_observer: Option<Arc<dyn crate::providers::llm::metered::LlmOutcomeObserver>>,
     ) -> Result<Self, LlmError> {
         let Some(gateway_binding) = resolved.gateway_binding() else {
             return Err(LlmError::Failed);
         };
-        let default_for_binding = hub.default_base_url_for_binding(&gateway_binding);
+        let default_for_binding = build_context
+            .gateway
+            .vendor_of(&gateway_binding)
+            .unwrap_or(crate::services::llm_gateway::GatewayVendor::OpenaiCodex)
+            .default_base_url();
         let default_openai = crate::config::defaults::default_openai_base_url();
         let base_url = (!resolved.base_url.trim().is_empty())
             .then(|| url::Url::parse(&resolved.base_url))
@@ -116,7 +174,7 @@ impl GatewayOrchestratorExecutor {
             cdp_port: resolved.muse_options.as_ref().map(|o| o.cdp_port),
             headless: resolved.muse_options.as_ref().map(|o| o.headless),
         };
-        let provider = LlmGatewayProvider::with_hub(&base_config, hub)?;
+        let provider = LlmGatewayProvider::from_config_with_context(&base_config, build_context)?;
         let fingerprint = format!(
             "llm_gateway:{}:{}",
             gateway_binding.as_config_string(),
@@ -129,8 +187,12 @@ impl GatewayOrchestratorExecutor {
             usage_ledger,
             health_observer,
             provider_key: resolved.provider_ref.clone(),
-            last_error_detail: Mutex::new(None),
+            pending_call_details: PendingCallDetails::default(),
         })
+    }
+
+    fn store_pending_call_detail(&self, detail: String) {
+        self.pending_call_details.store_for_current_task(detail);
     }
 
     fn record_usage(&self, model: &str, outcome: crate::services::llm_usage::UsageOutcome) {
@@ -171,11 +233,7 @@ impl CustomModelExecutor for GatewayOrchestratorExecutor {
     }
 
     fn take_last_error_detail(&self) -> Option<String> {
-        self.last_error_detail
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .take()
-            .or_else(|| self.provider.take_last_error_detail())
+        self.pending_call_details.take_for_current_task()
     }
 
     async fn complete(
@@ -184,12 +242,7 @@ impl CustomModelExecutor for GatewayOrchestratorExecutor {
         cancel: &CancellationToken,
         sink: StreamSink<'_>,
     ) -> Result<ModelResponse, GatewayError> {
-        *self
-            .last_error_detail
-            .lock()
-            .unwrap_or_else(|p| p.into_inner()) = None;
-        self.provider.clear_last_error_detail();
-
+        self.pending_call_details.begin_call();
         let mut effective_cfg = self.base_config.clone();
         if !request.model_id.trim().is_empty() {
             effective_cfg.model = request.model_id.trim().to_owned();
@@ -275,52 +328,39 @@ impl CustomModelExecutor for GatewayOrchestratorExecutor {
             usage_source: crate::providers::llm::UsageSource::Job,
         };
 
-        let mut stream = tokio::select! {
+        let call_stream = tokio::select! {
             () = cancel.cancelled() => return Err(GatewayError::Cancelled),
-            res = self.provider.open_chat_stream_with_config(&effective_cfg, &llm_request) => {
-                res.map_err(|err| {
-                    let wire_detail = self.provider.take_last_error_detail();
-                    let fallback = match err {
-                        WireError::Unauthorized => format!(
-                            "OAuth gateway HTTP 401/403 unauthorized (binding='{binding_label}', model='{model_label}')"
-                        ),
-                        WireError::NoLease(kind) => format!(
-                            "no active OAuth account lease available (binding='{binding_label}', model='{model_label}', kind={kind:?})"
-                        ),
-                        WireError::RateLimited { retry_after_secs } => format!(
-                            "upstream HTTP 429 rate limited (binding='{binding_label}', model='{model_label}', retry_after={retry_after_secs:?}s)"
-                        ),
-                        WireError::HttpRejected => format!(
-                            "upstream HTTP 4xx request rejected (binding='{binding_label}', model='{model_label}')"
-                        ),
-                        WireError::HttpUnavailable => format!(
-                            "upstream HTTP 5xx service unavailable (binding='{binding_label}', model='{model_label}')"
-                        ),
-                        WireError::Other => format!(
-                            "upstream HTTP transport/gateway failure (binding='{binding_label}', model='{model_label}')"
-                        ),
-                    };
-                    self.set_error_detail(wire_detail.unwrap_or(fallback));
+            res = self.provider.open_chat_stream_call(&effective_cfg, &llm_request) => {
+                match res {
+                    Ok(call_stream) => call_stream,
+                    Err(error) => {
+                    let fallback = format!(
+                        "gateway call failed (binding='{binding_label}', model='{model_label}', kind={:?})",
+                        error.kind
+                    );
+                    let detail = error.detail.clone().unwrap_or(fallback);
+                    self.store_pending_call_detail(detail.clone());
+                    tracing::warn!(
+                        event = "gateway_executor_call_failed",
+                        account_key = error.account_key.as_deref().unwrap_or("unknown"),
+                        detail,
+                        "Gateway executor could not open a response stream"
+                    );
                     self.record_usage(&model_label, crate::services::llm_usage::UsageOutcome::Failed);
-                    let health_kind = match &err {
-                        WireError::Unauthorized | WireError::NoLease(NoLeaseKind::NeedsReauth) => {
-                            Some(crate::services::provider::health::HealthSignalKind::Unauthorized)
-                        }
-                        WireError::RateLimited { .. } | WireError::NoLease(NoLeaseKind::CoolingDown) => {
-                            Some(crate::services::provider::health::HealthSignalKind::RateLimited)
-                        }
-                        WireError::HttpUnavailable | WireError::Other | WireError::NoLease(NoLeaseKind::Unavailable) => {
-                            Some(crate::services::provider::health::HealthSignalKind::UpstreamError)
-                        }
-                        WireError::HttpRejected => None,
-                    };
+                    let health_kind = gateway_call_health_kind(&error);
                     if let Some(kind) = health_kind {
                         self.observe_health(crate::services::provider::health::HealthSignal::failure(kind, None));
                     }
-                    map_wire_error_to_gateway(err)
-                })?
+                    return Err(map_gateway_call_error_to_gateway(&error));
+                    }
+                }
             }
         };
+        let GatewayCallStream {
+            events: mut stream,
+            account_key,
+            detail_sink,
+        } = call_stream;
 
         let mut raw_text = String::new();
         let mut tool_calls = Vec::new();
@@ -342,14 +382,20 @@ impl CustomModelExecutor for GatewayOrchestratorExecutor {
                         &model_label,
                         crate::services::llm_usage::UsageOutcome::Failed,
                     );
-                    let detail = self.provider.take_last_error_detail().unwrap_or_else(|| {
+                    let detail = take_call_detail(&detail_sink).unwrap_or_else(|| {
                         format!(
                             "SSE stream failed mid-response after {} chars and {} tool calls (binding='{binding_label}', model='{model_label}', error={llm_err:?})",
                             raw_text.len(),
                             tool_calls.len()
                         )
                     });
-                    self.set_error_detail(detail);
+                    self.store_pending_call_detail(detail.clone());
+                    tracing::warn!(
+                        event = "gateway_executor_stream_failed",
+                        account_key = account_key.as_deref().unwrap_or("unknown"),
+                        detail,
+                        "Gateway response stream failed"
+                    );
                     if let Some(kind) = crate::providers::llm::metered::classify(&llm_err) {
                         self.observe_health(
                             crate::services::provider::health::HealthSignal::failure(kind, None),
@@ -397,14 +443,20 @@ impl CustomModelExecutor for GatewayOrchestratorExecutor {
                 &model_label,
                 crate::services::llm_usage::UsageOutcome::Failed,
             );
-            let detail = self.provider.take_last_error_detail().unwrap_or_else(|| {
+            let detail = take_call_detail(&detail_sink).unwrap_or_else(|| {
                 format!(
                     "SSE stream closed before completion signal after {} chars and {} tool calls (binding='{binding_label}', model='{model_label}')",
                     raw_text.len(),
                     tool_calls.len()
                 )
             });
-            self.set_error_detail(detail);
+            self.store_pending_call_detail(detail.clone());
+            tracing::warn!(
+                event = "gateway_executor_stream_incomplete",
+                account_key = account_key.as_deref().unwrap_or("unknown"),
+                detail,
+                "Gateway response stream closed before completion"
+            );
             return Err(GatewayError::Protocol);
         }
         let clean_text = strip_thinking_blocks(&raw_text);
@@ -413,7 +465,7 @@ impl CustomModelExecutor for GatewayOrchestratorExecutor {
                 &model_label,
                 crate::services::llm_usage::UsageOutcome::Failed,
             );
-            let detail = self.provider.take_last_error_detail().unwrap_or_else(|| {
+            let detail = take_call_detail(&detail_sink).unwrap_or_else(|| {
                 if !raw_text.trim().is_empty() {
                     format!(
                         "model returned only <think> reasoning ({} chars) with no final text or tool calls (binding='{binding_label}', model='{model_label}')",
@@ -425,7 +477,13 @@ impl CustomModelExecutor for GatewayOrchestratorExecutor {
                     )
                 }
             });
-            self.set_error_detail(detail);
+            self.store_pending_call_detail(detail.clone());
+            tracing::warn!(
+                event = "gateway_executor_empty_response",
+                account_key = account_key.as_deref().unwrap_or("unknown"),
+                detail,
+                "Gateway completed with no usable output"
+            );
             return Err(GatewayError::Protocol);
         }
         let finish_reason = if tool_calls.is_empty() {
@@ -455,21 +513,45 @@ impl CustomModelExecutor for GatewayOrchestratorExecutor {
     }
 }
 
-pub(crate) fn map_wire_error_to_gateway(err: WireError) -> GatewayError {
-    match err {
-        WireError::NoLease(NoLeaseKind::CoolingDown) => GatewayError::RateLimited {
+pub(crate) fn map_gateway_call_error_to_gateway(err: &GatewayCallError) -> GatewayError {
+    match err.kind {
+        GatewayCallErrorKind::NoLease(NoLease::CoolingDown) => GatewayError::RateLimited {
             retry_after_secs: None,
         },
-        WireError::RateLimited { retry_after_secs } => {
+        GatewayCallErrorKind::NoLease(NoLease::NeedsReauth)
+        | GatewayCallErrorKind::Attempt(FailureKind::Unauthorized) => GatewayError::Auth,
+        GatewayCallErrorKind::NoLease(NoLease::Unavailable)
+        | GatewayCallErrorKind::Attempt(FailureKind::Transient | FailureKind::Fatal) => {
+            GatewayError::Provider
+        }
+        GatewayCallErrorKind::Attempt(FailureKind::RateLimited { retry_after_secs }) => {
             GatewayError::RateLimited { retry_after_secs }
         }
-        WireError::NoLease(NoLeaseKind::NeedsReauth) | WireError::Unauthorized => {
-            GatewayError::Auth
+        GatewayCallErrorKind::Attempt(FailureKind::Rejected) => GatewayError::InvalidRequest,
+    }
+}
+
+fn gateway_call_health_kind(
+    error: &GatewayCallError,
+) -> Option<crate::services::provider::health::HealthSignalKind> {
+    use crate::services::provider::health::HealthSignalKind;
+
+    match error.kind {
+        GatewayCallErrorKind::NoLease(NoLease::CoolingDown) => Some(HealthSignalKind::RateLimited),
+        GatewayCallErrorKind::NoLease(NoLease::NeedsReauth) => Some(HealthSignalKind::Unauthorized),
+        GatewayCallErrorKind::NoLease(NoLease::Unavailable) => {
+            Some(HealthSignalKind::UpstreamError)
         }
-        WireError::HttpRejected => GatewayError::InvalidRequest,
-        WireError::NoLease(NoLeaseKind::Unavailable)
-        | WireError::HttpUnavailable
-        | WireError::Other => GatewayError::Provider,
+        GatewayCallErrorKind::Attempt(FailureKind::RateLimited { .. }) => {
+            Some(HealthSignalKind::RateLimited)
+        }
+        GatewayCallErrorKind::Attempt(FailureKind::Unauthorized) => {
+            Some(HealthSignalKind::Unauthorized)
+        }
+        GatewayCallErrorKind::Attempt(FailureKind::Transient) => {
+            Some(HealthSignalKind::UpstreamError)
+        }
+        GatewayCallErrorKind::Attempt(FailureKind::Rejected | FailureKind::Fatal) => None,
     }
 }
 
@@ -490,6 +572,29 @@ pub(crate) fn map_stream_llm_error_to_gateway(err: LlmError) -> GatewayError {
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn pending_call_details_are_scoped_to_the_calling_task() {
+        let pending = Arc::new(PendingCallDetails::default());
+        let first_pending = Arc::clone(&pending);
+        let second_pending = Arc::clone(&pending);
+
+        let (first, second) = tokio::join!(
+            tokio::spawn(async move {
+                first_pending.store_for_current_task("detail A".to_owned());
+                tokio::task::yield_now().await;
+                first_pending.take_for_current_task()
+            }),
+            tokio::spawn(async move {
+                second_pending.store_for_current_task("detail B".to_owned());
+                tokio::task::yield_now().await;
+                second_pending.take_for_current_task()
+            }),
+        );
+
+        assert_eq!(first.expect("first task"), Some("detail A".to_owned()));
+        assert_eq!(second.expect("second task"), Some("detail B".to_owned()));
+    }
+
     #[test]
     fn system_prompt_states_the_current_date() {
         let now = chrono::DateTime::parse_from_rfc3339("2026-11-02T16:03:54+07:00").unwrap();
@@ -500,36 +605,64 @@ mod tests {
     }
 
     #[test]
-    fn executor_maps_wire_errors() {
+    fn executor_maps_gateway_call_errors() {
         assert_eq!(
-            map_wire_error_to_gateway(WireError::RateLimited {
-                retry_after_secs: Some(42)
+            map_gateway_call_error_to_gateway(&GatewayCallError {
+                kind: GatewayCallErrorKind::Attempt(FailureKind::RateLimited {
+                    retry_after_secs: Some(42),
+                }),
+                account_key: None,
+                detail: None,
             }),
             GatewayError::RateLimited {
                 retry_after_secs: Some(42)
             }
         );
         assert_eq!(
-            map_wire_error_to_gateway(WireError::NoLease(NoLeaseKind::CoolingDown)),
+            map_gateway_call_error_to_gateway(&GatewayCallError {
+                kind: GatewayCallErrorKind::NoLease(NoLease::CoolingDown),
+                account_key: None,
+                detail: None,
+            }),
             GatewayError::RateLimited {
                 retry_after_secs: None
             }
         );
         assert_eq!(
-            map_wire_error_to_gateway(WireError::NoLease(NoLeaseKind::NeedsReauth)),
+            map_gateway_call_error_to_gateway(&GatewayCallError {
+                kind: GatewayCallErrorKind::NoLease(NoLease::NeedsReauth),
+                account_key: None,
+                detail: None,
+            }),
             GatewayError::Auth
         );
         assert_eq!(
-            map_wire_error_to_gateway(WireError::HttpRejected),
+            map_gateway_call_error_to_gateway(&GatewayCallError {
+                kind: GatewayCallErrorKind::Attempt(FailureKind::Rejected),
+                account_key: None,
+                detail: None,
+            }),
             GatewayError::InvalidRequest
         );
         assert_eq!(
-            map_wire_error_to_gateway(WireError::HttpUnavailable),
+            map_gateway_call_error_to_gateway(&GatewayCallError {
+                kind: GatewayCallErrorKind::Attempt(FailureKind::Transient),
+                account_key: None,
+                detail: None,
+            }),
             GatewayError::Provider
         );
         assert_ne!(
-            map_wire_error_to_gateway(WireError::HttpUnavailable),
-            map_wire_error_to_gateway(WireError::HttpRejected)
+            map_gateway_call_error_to_gateway(&GatewayCallError {
+                kind: GatewayCallErrorKind::Attempt(FailureKind::Transient),
+                account_key: None,
+                detail: None,
+            }),
+            map_gateway_call_error_to_gateway(&GatewayCallError {
+                kind: GatewayCallErrorKind::Attempt(FailureKind::Rejected),
+                account_key: None,
+                detail: None,
+            })
         );
         assert_eq!(
             map_stream_llm_error_to_gateway(LlmError::RateLimited {

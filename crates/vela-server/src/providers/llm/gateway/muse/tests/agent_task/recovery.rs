@@ -46,7 +46,7 @@ async fn agent_task_gateway_restore_keeps_largest_completed_turn_and_detects_los
     let mut req = request(&format!("muse_task:{}", uuid::Uuid::new_v4()));
     req.operation.account_key = Some(
         provider
-            .hub
+            .test_hub()
             .acquire_lease(&provider.config.gateway_binding)
             .unwrap()
             .account_key,

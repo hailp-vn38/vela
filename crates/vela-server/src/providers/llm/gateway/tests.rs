@@ -15,14 +15,17 @@ use url::Url;
 use crate::{
     config::DatabaseConfig,
     database::{Database, credentials::CredentialCipher},
-    providers::llm::{LlmEvent, LlmProvider, LlmRequest},
+    providers::llm::{LlmError, LlmEvent, LlmOperation, LlmProvider, LlmRequest},
     services::llm_gateway::{
         FakeOAuthVendorDriver, GatewayBinding, GatewayVendor, ImportCookieAccountRequest,
         LlmGatewayHub, OAuthCallbackSubmission, OAuthVendorDriver, StartOAuthLoginRequest,
     },
 };
 
-use super::{LlmGatewayConfig, LlmGatewayProvider};
+use super::{
+    GatewayHttpProvider, GatewayProvider, LlmGatewayConfig, LlmGatewayProvider, MuseProvider,
+    muse::tests::{FakeMuseVmTransport, FakeStreamTurn, FakeVmAccount, SINGLE_COOKIE},
+};
 
 async fn create_test_hub() -> Arc<LlmGatewayHub> {
     let db = Database::connect(&DatabaseConfig {
@@ -366,7 +369,10 @@ async fn openai_adapter_with_gateway_binding_delegates_to_llm_gateway_provider_a
         .llm_factory("openai")
         .expect("openai factory");
     let provider = factory
-        .build(&instance)
+        .build(
+            &instance,
+            &crate::providers::ProviderBuildContext::isolated(),
+        )
         .expect("openai factory delegates to LlmGatewayProvider when gateway_binding is set");
     assert_eq!(provider.adapter(), "openai");
 
@@ -401,7 +407,6 @@ async fn llm_gateway_provider_diagnostic_and_orchestrator_custom_executor() {
         database::DesiredProvider,
         providers::LoadedProviders,
         services::{
-            llm_gateway::SharedGatewayHub,
             provider_runtime::{FactoryMaterializer, ProviderRuntimeManager, RuntimeLimits},
             provider_test::{
                 ProviderTestDraft, ProviderTestInput, ProviderTestOutput, ProviderTestRunner,
@@ -414,7 +419,6 @@ async fn llm_gateway_provider_diagnostic_and_orchestrator_custom_executor() {
     };
 
     let hub = create_test_hub().await;
-    SharedGatewayHub::set_global(Arc::clone(&hub));
 
     // 1. Login OpenaiCodex account (FakeOAuthVendorDriver attaches `ChatGPT-Account-Id: acct_fake_codex`)
     let ch_codex = hub
@@ -453,6 +457,11 @@ async fn llm_gateway_provider_diagnostic_and_orchestrator_custom_executor() {
     )
     .await
     .expect("complete claude");
+
+    // Mirror bootstrap: the hub reloads its SQLite snapshot before provider materialization.
+    hub.reload_snapshot()
+        .await
+        .expect("reload gateway accounts");
 
     let app = Router::new()
         .route(
@@ -599,19 +608,24 @@ jwt_secret = "gw-draft-test-jwt-signing-secret-0123456789"
     let cipher: Arc<dyn crate::database::secrets::SecretResolver> =
         Arc::new(CredentialCipher::new(1, &[0x42; 32]).expect("cipher"));
     let lifecycle = new_lifecycle_from_grace_ms(1_000);
-    let mut state = AppState::new_with_database_runtime_snapshot_resolver_and_shutdown(
+    let mut state = AppState::new_with_database_runtime_snapshot_resolver_usage_and_gateway(
         app_config.clone(),
         LoadedProviders::default(),
         None,
         None,
         Arc::clone(&cipher),
         lifecycle.clone(),
+        crate::app::GatewayRuntimeDependencies {
+            usage_ledger: None,
+            hub: Arc::clone(&hub),
+        },
     );
-    let builder = FactoryMaterializer::new(
+    let builder = FactoryMaterializer::new_with_context(
         Arc::new(app_config),
         Arc::clone(&cipher),
         HashMap::from([("llm_gateway".into(), 1), ("openai".into(), 1)]),
         state.worker_supervisor.clone(),
+        (*state.provider_build_context).clone(),
     )
     .expect("factory materializer");
     let manager = ProviderRuntimeManager::new(
@@ -725,8 +739,11 @@ jwt_secret = "gw-draft-test-jwt-signing-secret-0123456789"
     .await
     .expect("usage ledger sqlite");
     let usage_ledger = Arc::new(crate::services::llm_usage::LlmUsageLedger::new(usage_db));
-    let orch_codex = resolved_codex
-        .to_orchestrator_provider_with_usage(Arc::clone(&hub), Some(Arc::clone(&usage_ledger)));
+    let provider_build_context = crate::providers::ProviderBuildContext::from_hub(&hub);
+    let orch_codex = resolved_codex.to_orchestrator_provider_with_context_and_usage(
+        &provider_build_context,
+        Some(Arc::clone(&usage_ledger)),
+    );
     let ProviderAuth::CustomExecutor(codex_exec) = &orch_codex.auth else {
         panic!(
             "expected ProviderAuth::CustomExecutor, got {:?}",
@@ -755,7 +772,8 @@ jwt_secret = "gw-draft-test-jwt-signing-secret-0123456789"
         tags: vec!["chat".to_owned()],
         muse_options: None,
     };
-    let orch_claude = resolved_claude.to_orchestrator_provider();
+    let orch_claude =
+        resolved_claude.to_orchestrator_provider_with_context(&provider_build_context);
     let ProviderAuth::CustomExecutor(claude_exec) = &orch_claude.auth else {
         panic!("expected ProviderAuth::CustomExecutor for claude");
     };
@@ -939,9 +957,8 @@ async fn llm_gateway_provider_executes_muse_chat_vision_image_video_and_rotates_
         cdp_port: Some(19222),
         headless: Some(true),
     };
-    let provider =
-        LlmGatewayProvider::with_hub_and_muse_transport(&cfg, Arc::clone(&hub), transport)
-            .expect("provider");
+    let provider = MuseProvider::with_hub_and_muse_transport(&cfg, Arc::clone(&hub), transport)
+        .expect("provider");
 
     assert!(provider.supports_tag(LlmCapabilityTag::Chat));
     assert!(provider.supports_tag(LlmCapabilityTag::Vision));
@@ -1417,6 +1434,240 @@ async fn llm_gateway_gemini_antigravity_streams_tools_vision_and_auto_refreshes_
 }
 
 #[tokio::test]
+async fn llm_gateway_vision_pool_preserves_rate_limited_after_all_accounts() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let hub = create_test_hub().await;
+    for (label, code) in [
+        ("Vision pool #1", "vision_pool_1"),
+        ("Vision pool #2", "vision_pool_2"),
+    ] {
+        let challenge = hub
+            .start_oauth_login(StartOAuthLoginRequest {
+                vendor: GatewayVendor::Anthropic,
+                label: label.to_owned(),
+                redirect_uri: None,
+            })
+            .await
+            .expect("start Anthropic login");
+        hub.complete_oauth_login(
+            &challenge.session_id,
+            OAuthCallbackSubmission {
+                callback_url_or_code: code.to_owned(),
+                state: None,
+            },
+        )
+        .await
+        .expect("complete Anthropic login");
+    }
+
+    let calls = Arc::new(AtomicUsize::new(0));
+    let route_calls = Arc::clone(&calls);
+    let app = Router::new()
+        .route(
+            "/v1/messages",
+            post(move |State(calls): State<Arc<AtomicUsize>>| async move {
+                calls.fetch_add(1, Ordering::SeqCst);
+                (
+                    StatusCode::TOO_MANY_REQUESTS,
+                    [("retry-after", "30")],
+                    "rate limited",
+                )
+            }),
+        )
+        .with_state(route_calls);
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+
+    let config = LlmGatewayConfig {
+        gateway_binding: GatewayBinding::Pool(GatewayVendor::Anthropic),
+        model: "claude-sonnet-4-20250514".to_owned(),
+        base_url: Some(Url::parse(&format!("http://{addr}/v1")).expect("url")),
+        timeout_ms: 5_000,
+        timeout_profile: None,
+        first_byte_ms: None,
+        idle_ms: None,
+        max_total_ms: None,
+        max_tokens: Some(256),
+        context_limit_tokens: None,
+        reasoning_effort: None,
+        temperature_percent: None,
+        tags: Some(vec!["vision".to_owned()]),
+        account_concurrency: None,
+        cdp_port: None,
+        headless: None,
+    };
+    let provider = LlmGatewayProvider::with_hub(&config, Arc::clone(&hub)).expect("provider");
+
+    let error = provider
+        .execute_operation(LlmOperation::Vision {
+            prompt: "describe this".to_owned(),
+            image_bytes: vec![1, 2, 3],
+            mime_type: "image/png".to_owned(),
+        })
+        .await
+        .expect_err("both accounts are rate limited");
+    assert!(matches!(
+        error,
+        LlmError::RateLimited {
+            retry_after_secs: Some(30)
+        }
+    ));
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn llm_gateway_vision_account_reauth_maps_to_unauthorized() {
+    let hub = create_test_hub().await;
+    let challenge = hub
+        .start_oauth_login(StartOAuthLoginRequest {
+            vendor: GatewayVendor::Anthropic,
+            label: "Vision reauth account".to_owned(),
+            redirect_uri: None,
+        })
+        .await
+        .expect("start Anthropic login");
+    let account = hub
+        .complete_oauth_login(
+            &challenge.session_id,
+            OAuthCallbackSubmission {
+                callback_url_or_code: "vision_reauth_code".to_owned(),
+                state: None,
+            },
+        )
+        .await
+        .expect("complete Anthropic login");
+    hub.report_outcome(
+        &account.account_key,
+        crate::services::llm_gateway::GatewayCallOutcome::Unauthorized,
+    );
+
+    let config = LlmGatewayConfig {
+        gateway_binding: GatewayBinding::Account(account.account_key),
+        model: "claude-sonnet-4-20250514".to_owned(),
+        base_url: None,
+        timeout_ms: 5_000,
+        timeout_profile: None,
+        first_byte_ms: None,
+        idle_ms: None,
+        max_total_ms: None,
+        max_tokens: Some(256),
+        context_limit_tokens: None,
+        reasoning_effort: None,
+        temperature_percent: None,
+        tags: Some(vec!["vision".to_owned()]),
+        account_concurrency: None,
+        cdp_port: None,
+        headless: None,
+    };
+    let provider = LlmGatewayProvider::with_hub(&config, Arc::clone(&hub)).expect("provider");
+
+    let error = provider
+        .execute_operation(LlmOperation::Vision {
+            prompt: "describe this".to_owned(),
+            image_bytes: vec![1, 2, 3],
+            mime_type: "image/png".to_owned(),
+        })
+        .await
+        .expect_err("account requires reauthentication");
+    assert!(matches!(error, LlmError::Unauthorized));
+}
+
+#[tokio::test]
+async fn concurrent_gateway_calls_keep_their_own_error_details() {
+    use tokio::sync::Barrier;
+
+    let hub = create_test_hub().await;
+    let challenge = hub
+        .start_oauth_login(StartOAuthLoginRequest {
+            vendor: GatewayVendor::OpenaiCodex,
+            label: "Parallel detail account".to_owned(),
+            redirect_uri: None,
+        })
+        .await
+        .expect("start Codex login");
+    let account = hub
+        .complete_oauth_login(
+            &challenge.session_id,
+            OAuthCallbackSubmission {
+                callback_url_or_code: "parallel_detail_code".to_owned(),
+                state: None,
+            },
+        )
+        .await
+        .expect("complete Codex login");
+
+    let barrier = Arc::new(Barrier::new(2));
+    let route_barrier = Arc::clone(&barrier);
+    let app = Router::new()
+        .route(
+            "/backend-api/codex/responses",
+            post(
+                move |State(barrier): State<Arc<Barrier>>, body: axum::body::Bytes| async move {
+                    let request: serde_json::Value =
+                        serde_json::from_slice(&body).expect("request JSON");
+                    let detail = request["input"][0]["content"][0]["text"]
+                        .as_str()
+                        .expect("user input")
+                        .to_owned();
+                    barrier.wait().await;
+                    let body = serde_json::json!({
+                        "error": {"code": "request_rejected", "message": format!("detail {detail}")}
+                    });
+                    (StatusCode::BAD_REQUEST, body.to_string())
+                },
+            ),
+        )
+        .with_state(route_barrier);
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+
+    let config = LlmGatewayConfig {
+        gateway_binding: GatewayBinding::Account(account.account_key.clone()),
+        model: "gpt-5.6-terra".to_owned(),
+        base_url: Some(Url::parse(&format!("http://{addr}/backend-api/codex")).expect("url")),
+        timeout_ms: 5_000,
+        timeout_profile: None,
+        first_byte_ms: None,
+        idle_ms: None,
+        max_total_ms: None,
+        max_tokens: Some(256),
+        context_limit_tokens: None,
+        reasoning_effort: None,
+        temperature_percent: None,
+        tags: Some(vec!["chat".to_owned()]),
+        account_concurrency: None,
+        cdp_port: None,
+        headless: None,
+    };
+    let provider = LlmGatewayProvider::with_hub(&config, Arc::clone(&hub)).expect("provider");
+
+    let first_request = LlmRequest::text_turn("A".to_owned());
+    let second_request = LlmRequest::text_turn("B".to_owned());
+    let (first, second) = tokio::join!(
+        provider.open_chat_stream_call(&config, &first_request),
+        provider.open_chat_stream_call(&config, &second_request),
+    );
+    let first_detail = first
+        .expect_err("first call is rejected")
+        .detail
+        .expect("first call detail");
+    let second_detail = second
+        .expect_err("second call is rejected")
+        .detail
+        .expect("second call detail");
+
+    assert!(first_detail.contains("detail A"), "{first_detail}");
+    assert!(second_detail.contains("detail B"), "{second_detail}");
+}
+
+#[tokio::test]
 async fn llm_gateway_gemini_403_does_not_mark_upstream_unauthorized_and_pool_fails_over() {
     use crate::services::llm_gateway::{
         GatewayAccountStatus, GatewayCallOutcome, UpdateGatewayAccountPatch,
@@ -1584,7 +1835,7 @@ async fn llm_gateway_gemini_403_does_not_mark_upstream_unauthorized_and_pool_fai
     }
     assert_eq!(out, "Phản hồi từ tài khoản thứ hai");
 
-    // 3. Verify that if an account had `upstream_unauthorized`, toggling enabled or fetching quota clears `last_error`
+    // 3. Account Health remains reauth-required until a credential change or explicit Admin action.
     hub.report_outcome(&acc1.account_key, GatewayCallOutcome::Unauthorized);
     let disabled_view = hub
         .update_account(
@@ -1599,6 +1850,19 @@ async fn llm_gateway_gemini_403_does_not_mark_upstream_unauthorized_and_pool_fai
         .expect("disable acc1");
     assert_eq!(disabled_view.status, GatewayAccountStatus::Disabled);
     assert_eq!(disabled_view.last_error, None);
+    let enabled_view = hub
+        .update_account(
+            &acc1.account_key,
+            UpdateGatewayAccountPatch {
+                label: None,
+                enabled: Some(true),
+                priority: None,
+            },
+        )
+        .await
+        .expect("enable acc1 clears observed unauthorized");
+    assert_eq!(enabled_view.status, GatewayAccountStatus::Active);
+    assert_eq!(enabled_view.last_error, None);
 
     hub.report_outcome(&acc2.account_key, GatewayCallOutcome::Unauthorized);
     let _quota = hub
@@ -1613,8 +1877,18 @@ async fn llm_gateway_gemini_403_does_not_mark_upstream_unauthorized_and_pool_fai
         .iter()
         .find(|a| a.account_key == acc2.account_key)
         .expect("v2");
-    assert_eq!(v2_after.status, GatewayAccountStatus::Active);
-    assert_eq!(v2_after.last_error, None);
+    assert_eq!(v2_after.status, GatewayAccountStatus::ReauthRequired);
+    assert_eq!(
+        v2_after.last_error.as_deref(),
+        Some("upstream_unauthorized")
+    );
+
+    let cleared_view = hub
+        .clear_cooldown(&acc2.account_key)
+        .await
+        .expect("explicit Admin clear resets Account Health");
+    assert_eq!(cleared_view.status, GatewayAccountStatus::Active);
+    assert_eq!(cleared_view.last_error, None);
 }
 
 #[tokio::test]
@@ -1705,4 +1979,162 @@ async fn llm_gateway_codex_reasoning_activity() {
             .any(|event| matches!(event, LlmEvent::Usage(_))),
         "Codex streams without response usage must leave usage unknown"
     );
+}
+
+fn late_bound_account_config(account_key: impl Into<String>) -> LlmGatewayConfig {
+    LlmGatewayConfig {
+        gateway_binding: GatewayBinding::Account(account_key.into()),
+        model: "chat-model".to_owned(),
+        base_url: None,
+        timeout_ms: 5_000,
+        timeout_profile: None,
+        first_byte_ms: None,
+        idle_ms: None,
+        max_total_ms: None,
+        max_tokens: None,
+        context_limit_tokens: None,
+        reasoning_effort: None,
+        temperature_percent: None,
+        tags: None,
+        account_concurrency: None,
+        cdp_port: None,
+        headless: None,
+    }
+}
+
+#[tokio::test]
+async fn gateway_factory_selects_muse_for_known_account_binding() {
+    let hub = create_test_hub().await;
+    let account = hub
+        .import_cookie_account(ImportCookieAccountRequest {
+            vendor: GatewayVendor::Muse,
+            label: "Muse factory selection".to_owned(),
+            cookies: SINGLE_COOKIE.to_owned(),
+        })
+        .await
+        .expect("import Muse account");
+    let gateway_config = late_bound_account_config(account.account_key.clone());
+    let provider = GatewayProvider::with_hub(&gateway_config, Arc::clone(&hub))
+        .expect("factory builds a provider for known Muse account");
+    assert!(matches!(provider, GatewayProvider::Muse(_)));
+    assert!(!provider.supports_tools());
+    assert!(provider.agent_task().is_some());
+
+    let openai_config = crate::config::OpenAiConfig {
+        gateway_binding: Some(GatewayBinding::Account(account.account_key)),
+        ..Default::default()
+    };
+    let openai_provider =
+        GatewayProvider::from_openai_config_with_leases(&openai_config, hub.leases())
+            .expect("OpenAI gateway factory uses the same vendor selection");
+    assert!(matches!(openai_provider, GatewayProvider::Muse(_)));
+}
+
+#[tokio::test]
+async fn unknown_account_binding_builds_and_rejects_calls_until_records_exist() {
+    let hub = create_test_hub().await;
+    let provider = GatewayProvider::with_hub(&late_bound_account_config("account:a"), hub)
+        .expect("unknown account binding must not block provider construction");
+
+    assert!(provider.supports_tools());
+    assert!(provider.agent_task().is_none());
+    assert!(provider.durable_media().is_none());
+    let result = provider
+        .stream(LlmRequest::text_turn("hello".to_owned()))
+        .await;
+    assert!(matches!(result, Err(LlmError::Rejected)));
+}
+
+#[tokio::test]
+async fn late_bound_account_reloads_into_muse_provider_and_calls_it() {
+    let hub = create_test_hub().await;
+    let account = hub
+        .import_cookie_account(ImportCookieAccountRequest {
+            vendor: GatewayVendor::Muse,
+            label: "Muse late-bound test".to_owned(),
+            cookies: SINGLE_COOKIE.to_owned(),
+        })
+        .await
+        .expect("import Muse account");
+    let leases = hub.leases();
+    leases.replace_records(crate::services::llm_gateway::leases::GatewayRecords::default());
+
+    let fake_account = FakeVmAccount::new(vec![FakeStreamTurn::chat_reply(
+        vec!["Muse response"],
+        "Muse response",
+    )]);
+    let transport = FakeMuseVmTransport::new(vec![fake_account]);
+    let provider = GatewayProvider::with_hub_and_muse_transport(
+        &late_bound_account_config(account.account_key),
+        Arc::clone(&hub),
+        transport,
+    )
+    .expect("late-bound provider");
+
+    assert!(matches!(
+        provider
+            .stream(LlmRequest::text_turn("before reload".to_owned()))
+            .await,
+        Err(LlmError::Rejected)
+    ));
+    hub.reload_snapshot().await.expect("reload account records");
+    assert!(!provider.supports_tools());
+    assert!(provider.agent_task().is_some());
+
+    let mut stream = provider
+        .stream(LlmRequest::text_turn("after reload".to_owned()))
+        .await
+        .expect("route through Muse provider after reload");
+    let mut output = String::new();
+    while let Some(event) = stream.next().await {
+        if let LlmEvent::TextDelta(delta) = event.expect("stream event") {
+            output.push_str(&delta);
+        }
+    }
+    assert_eq!(output, "Muse response");
+}
+
+#[tokio::test]
+async fn account_binding_rejects_a_replacement_account_with_another_vendor() {
+    let hub = create_test_hub().await;
+    let account = hub
+        .import_cookie_account(ImportCookieAccountRequest {
+            vendor: GatewayVendor::Muse,
+            label: "HTTP binding replacement test".to_owned(),
+            cookies: SINGLE_COOKIE.to_owned(),
+        })
+        .await
+        .expect("import test account");
+    let leases = hub.leases();
+    let mut records = leases.records.read().unwrap().clone();
+    let mut recreated = records.accounts.remove(&account.account_key).unwrap();
+    recreated.vendor = GatewayVendor::Anthropic;
+    records
+        .accounts
+        .insert(account.account_key.clone(), recreated.clone());
+    records.rebuild_vendor_index();
+    leases.replace_records(records);
+
+    let provider = GatewayHttpProvider::with_hub(
+        &late_bound_account_config(account.account_key.clone()),
+        Arc::clone(&hub),
+    )
+    .expect("known HTTP vendor binds the HTTP provider");
+
+    let mut records = leases.records.read().unwrap().clone();
+    records.accounts.remove(&account.account_key);
+    records.rebuild_vendor_index();
+    leases.replace_records(records);
+    recreated.vendor = GatewayVendor::Gemini;
+    let mut records = crate::services::llm_gateway::leases::GatewayRecords::default();
+    records.accounts.insert(account.account_key, recreated);
+    records.rebuild_vendor_index();
+    leases.replace_records(records);
+
+    assert!(matches!(
+        provider
+            .stream(LlmRequest::text_turn("wrong vendor".to_owned()))
+            .await,
+        Err(LlmError::Rejected)
+    ));
 }

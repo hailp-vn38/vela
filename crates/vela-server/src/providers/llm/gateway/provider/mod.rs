@@ -1,43 +1,46 @@
 mod chat;
+mod late_bound;
 mod muse_ops;
+mod muse_provider;
 mod muse_task;
+#[cfg(test)]
+mod test_support;
 mod vision;
 mod wire;
 
 use std::{sync::Arc, time::Duration};
 
-pub(super) const MAX_POOL_FAILOVER_ATTEMPTS: usize = 4;
-
 use crate::{
     config::{LlmInstanceConfig, OpenAiConfig},
     providers::{
-        LlmFactory, ProviderLoadError,
+        LlmFactory, ProviderBuildContext, ProviderLoadError,
         llm::{
-            DurableMediaProvider, LlmCapabilityTag, LlmError, LlmEventStream, LlmOperation,
-            LlmOutput, LlmProvider, LlmRequest, MAX_REFERENCE_IMAGES, capability_tags_support,
-            collect_chat_stream, effective_capability_tags,
+            LlmCapabilityTag, LlmError, LlmEventStream, LlmOperation, LlmOutput, LlmProvider,
+            LlmRequest, capability_tags_support, collect_chat_stream, effective_capability_tags,
         },
     },
-    services::llm_gateway::{
-        GatewayBinding, GatewayCallOutcome, GatewayLease, GatewayVendor, LlmGatewayHub,
-        SharedGatewayHub,
-    },
+    services::llm_gateway::{GatewayBinding, GatewayLeases, GatewayVendor},
 };
 
-use super::{
-    config::{ADAPTER_NAME, LlmGatewayConfig},
-    muse::{
-        client::MuseVmTransport,
-        pool::VideoRequestSignature,
-        workflow::{MediaBatch, MediaKind, format_image_prompt, format_video_batches},
-    },
-};
+use super::config::{ADAPTER_NAME, LlmGatewayConfig};
+
+pub(crate) use crate::services::llm_gateway::FailureKind;
 
 pub(crate) use wire::{
-    ActivityThrottle, ErrorDetailSlot, NoLeaseKind, WireError, apply_lease_headers,
-    check_wire_status, drain_next_sse_line, extract_sse_error_detail, new_error_detail_slot,
-    parse_tool_arguments, record_wire_detail, summarize_error_body,
+    ActivityThrottle, CallDetailSink, apply_lease_headers, check_wire_status, drain_next_sse_line,
+    extract_sse_error_detail, new_call_detail_sink, parse_tool_arguments, record_call_detail,
+    summarize_error_body, take_call_detail,
 };
+
+fn build_gateway_http_client(config: &LlmGatewayConfig) -> Result<reqwest::Client, LlmError> {
+    let limits = config.resolved_limits();
+    let read_timeout = limits.first_byte.max(limits.idle) + Duration::from_secs(30);
+    reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(15))
+        .read_timeout(read_timeout)
+        .build()
+        .map_err(|_| LlmError::Failed)
+}
 
 fn default_tags_for_config(config: &LlmGatewayConfig) -> Vec<LlmCapabilityTag> {
     if let Some(ref tags) = config.tags
@@ -45,111 +48,159 @@ fn default_tags_for_config(config: &LlmGatewayConfig) -> Vec<LlmCapabilityTag> {
     {
         return effective_capability_tags(Some(tags));
     }
-    if matches!(
-        &config.gateway_binding,
-        GatewayBinding::Pool(GatewayVendor::Muse)
-    ) || config.model.trim().starts_with("muse-")
-    {
-        return vec![
-            LlmCapabilityTag::Chat,
-            LlmCapabilityTag::Vision,
-            LlmCapabilityTag::Image,
-            LlmCapabilityTag::Video,
-        ];
-    }
     effective_capability_tags(config.tags.as_deref())
 }
 
-pub struct LlmGatewayProvider {
+pub struct GatewayHttpProvider {
     pub(super) adapter_name: &'static str,
     pub(super) config: LlmGatewayConfig,
-    pub(super) hub: Arc<LlmGatewayHub>,
+    pub(super) leases: Arc<GatewayLeases>,
+    pub(super) bound_vendor: GatewayVendor,
+    /// Wire adapter selected once from `bound_vendor` when the provider is built.
+    pub(super) wire: &'static dyn super::wire::WireAdapter,
     pub(super) http: reqwest::Client,
     pub(super) tags: Vec<LlmCapabilityTag>,
-    pub(super) muse_transport: Option<Arc<dyn MuseVmTransport>>,
-    pub(crate) last_error_detail: ErrorDetailSlot,
 }
 
-impl std::fmt::Debug for LlmGatewayProvider {
+pub use late_bound::LateBoundGatewayProvider;
+pub use muse_provider::MuseProvider;
+
+pub enum GatewayProvider {
+    Http(GatewayHttpProvider),
+    Muse(MuseProvider),
+    LateBound(Box<LateBoundGatewayProvider>),
+}
+
+pub type LlmGatewayProvider = GatewayProvider;
+
+pub(crate) struct GatewayCallStream {
+    pub(crate) events: crate::providers::llm::LlmEventStream,
+    pub(crate) account_key: Option<String>,
+    pub(crate) detail_sink: CallDetailSink,
+}
+
+pub(crate) fn log_gateway_call_error(error: &crate::services::llm_gateway::GatewayCallError) {
+    if error.detail.is_some() {
+        tracing::warn!(
+            event = "llm_gateway_call_failed",
+            account_key = error.account_key.as_deref().unwrap_or("unknown"),
+            detail = error.detail.as_deref().unwrap_or_default(),
+            "LLM Gateway call failed"
+        );
+    }
+}
+
+fn gateway_call_error_from_llm(
+    error: LlmError,
+    binding: &GatewayBinding,
+) -> crate::services::llm_gateway::GatewayCallError {
+    use crate::services::llm_gateway::{GatewayCallError, GatewayCallErrorKind};
+
+    let kind = match error {
+        LlmError::RateLimited { retry_after_secs } => FailureKind::RateLimited { retry_after_secs },
+        LlmError::Unauthorized => FailureKind::Unauthorized,
+        LlmError::Transient => FailureKind::Transient,
+        LlmError::Rejected | LlmError::UnsupportedCapability(_) => FailureKind::Rejected,
+        LlmError::ToolOutcomeUnknown | LlmError::Failed | LlmError::Timeout => FailureKind::Fatal,
+    };
+    GatewayCallError {
+        kind: GatewayCallErrorKind::Attempt(kind),
+        account_key: match binding {
+            GatewayBinding::Account(account_key) => Some(account_key.clone()),
+            GatewayBinding::Pool(_) => None,
+        },
+        detail: None,
+    }
+}
+
+impl std::fmt::Debug for GatewayCallStream {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("LlmGatewayProvider")
+        f.debug_struct("GatewayCallStream")
+            .field("account_key", &self.account_key)
+            .finish_non_exhaustive()
+    }
+}
+
+impl std::fmt::Debug for GatewayHttpProvider {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GatewayHttpProvider")
             .field("adapter_name", &self.adapter_name)
             .field("config", &self.config)
             .finish()
     }
 }
 
-impl LlmGatewayProvider {
-    pub fn from_config(config: &LlmGatewayConfig) -> Result<Self, LlmError> {
-        Self::with_hub(config, SharedGatewayHub::global())
-    }
-
-    pub fn with_hub(config: &LlmGatewayConfig, hub: Arc<LlmGatewayHub>) -> Result<Self, LlmError> {
-        Self::with_hub_and_adapter(config, hub, ADAPTER_NAME, None)
-    }
-
-    #[cfg(test)]
-    pub(crate) fn with_hub_and_muse_transport(
+impl GatewayHttpProvider {
+    pub(super) fn with_leases_and_adapter(
         config: &LlmGatewayConfig,
-        hub: Arc<LlmGatewayHub>,
-        muse_transport: Arc<dyn MuseVmTransport>,
-    ) -> Result<Self, LlmError> {
-        Self::with_hub_and_adapter(config, hub, ADAPTER_NAME, Some(muse_transport))
-    }
-
-    fn with_hub_and_adapter(
-        config: &LlmGatewayConfig,
-        hub: Arc<LlmGatewayHub>,
+        leases: Arc<GatewayLeases>,
         adapter_name: &'static str,
-        muse_transport: Option<Arc<dyn MuseVmTransport>>,
+        bound_vendor: GatewayVendor,
     ) -> Result<Self, LlmError> {
         if !config.valid() {
             return Err(LlmError::Failed);
         }
-        let limits = config.resolved_limits();
-        let read_timeout = limits.first_byte.max(limits.idle) + Duration::from_secs(30);
-        let http = reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(15))
-            .read_timeout(read_timeout)
-            .build()
-            .map_err(|_| LlmError::Failed)?;
+        let wire = super::wire::adapter_for(bound_vendor).ok_or(LlmError::Failed)?;
+        let mut config = config.clone();
+        config.normalize_endpoint_for(bound_vendor);
+        let http = build_gateway_http_client(&config)?;
+        let tags = default_tags_for_config(&config);
         Ok(Self {
             adapter_name,
-            config: config.clone(),
-            hub,
+            config,
+            leases,
+            bound_vendor,
+            wire,
             http,
-            tags: default_tags_for_config(config),
-            muse_transport,
-            last_error_detail: new_error_detail_slot(),
+            tags,
         })
     }
 
-    pub(crate) fn clear_last_error_detail(&self) {
-        *self
-            .last_error_detail
-            .lock()
-            .unwrap_or_else(|p| p.into_inner()) = None;
+    pub(super) fn ensure_bound_vendor(&self) -> Result<(), LlmError> {
+        let current = self.leases.vendor_of(&self.config.gateway_binding);
+        if current == Some(self.bound_vendor) {
+            return Ok(());
+        }
+        if let GatewayBinding::Account(account_key) = &self.config.gateway_binding {
+            tracing::warn!(
+                event = "llm_gateway_vendor_binding_changed",
+                account_key,
+                bound_vendor = ?self.bound_vendor,
+                current_vendor = ?current,
+                "Gateway provider remains bound to its original account vendor"
+            );
+        }
+        Err(LlmError::Rejected)
+    }
+}
+
+impl GatewayProvider {
+    fn as_llm(&self) -> &dyn LlmProvider {
+        match self {
+            Self::Http(provider) => provider,
+            Self::Muse(provider) => provider,
+            Self::LateBound(provider) => provider.as_ref(),
+        }
     }
 
-    pub(crate) fn take_last_error_detail(&self) -> Option<String> {
-        self.last_error_detail
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .take()
+    pub fn from_config_with_context(
+        config: &LlmGatewayConfig,
+        context: &ProviderBuildContext,
+    ) -> Result<Self, LlmError> {
+        build_provider(config, context, ADAPTER_NAME)
     }
 
-    /// Constructs a `LlmGatewayProvider` from an `OpenAiConfig` that specifies `gateway_binding`,
-    /// preserving the `"openai"` adapter identity.
-    pub fn from_openai_config(config: &OpenAiConfig) -> Result<Self, LlmError> {
+    pub fn from_openai_config_with_context(
+        config: &OpenAiConfig,
+        context: &ProviderBuildContext,
+    ) -> Result<Self, LlmError> {
         let Some(ref binding) = config.gateway_binding else {
             return Err(LlmError::Failed);
         };
-        let default_openai = crate::config::defaults::default_openai_base_url();
-        let base_url = (config.base_url != default_openai).then(|| config.base_url.clone());
         let gw_cfg = LlmGatewayConfig {
             gateway_binding: binding.clone(),
             model: config.model.clone(),
-            base_url,
+            base_url: Some(config.base_url.clone()),
             timeout_ms: config.timeout_ms,
             timeout_profile: config.timeout_profile,
             first_byte_ms: config.first_byte_ms,
@@ -164,101 +215,78 @@ impl LlmGatewayProvider {
             cdp_port: None,
             headless: None,
         };
-        Self::with_hub_and_adapter(&gw_cfg, SharedGatewayHub::global(), "openai", None)
+        build_provider(&gw_cfg, context, "openai")
     }
 
-    pub(super) fn resolve_endpoint_for<'a>(
-        cfg: &'a LlmGatewayConfig,
-        lease: &'a GatewayLease,
-    ) -> &'a str {
-        if let Some(ref custom) = cfg.base_url {
-            let trimmed = custom.as_str().trim_end_matches('/');
-            let is_legacy_codex_openai_url = lease.vendor == GatewayVendor::OpenaiCodex
-                && matches!(
-                    trimmed,
-                    "https://api.openai.com/v1" | "https://api.openai.com"
-                );
-            let is_legacy_gemini_url = lease.vendor == GatewayVendor::Gemini
-                && matches!(
-                    trimmed,
-                    "https://generativelanguage.googleapis.com/v1beta/openai"
-                        | "https://generativelanguage.googleapis.com/v1beta"
-                        | "https://api.openai.com/v1"
-                        | "https://api.openai.com"
-                );
-            let is_other_vendor_default = GatewayVendor::ALL.iter().any(|v| {
-                *v != lease.vendor && v.default_base_url().trim_end_matches('/') == trimmed
-            });
-            if !is_legacy_codex_openai_url && !is_legacy_gemini_url && !is_other_vendor_default {
-                return trimmed;
-            }
-        }
-        lease.base_url.trim_end_matches('/')
+    #[cfg(test)]
+    pub(crate) fn from_openai_config_with_leases(
+        config: &OpenAiConfig,
+        leases: Arc<GatewayLeases>,
+    ) -> Result<Self, LlmError> {
+        let context = ProviderBuildContext::with_gateway(leases);
+        Self::from_openai_config_with_context(config, &context)
     }
 
-    pub(super) fn finalize_wire_result<T>(
+    pub(crate) async fn open_chat_stream_call(
         &self,
-        account_key: &str,
-        result: Result<T, WireError>,
-    ) -> Result<T, WireError> {
-        match &result {
-            Ok(_) => self
-                .hub
-                .report_outcome(account_key, GatewayCallOutcome::Success),
-            Err(WireError::RateLimited { retry_after_secs }) => {
-                self.hub.report_outcome(
-                    account_key,
-                    GatewayCallOutcome::RateLimited {
-                        retry_after_secs: *retry_after_secs,
-                    },
-                );
+        effective_cfg: &LlmGatewayConfig,
+        request: &LlmRequest,
+    ) -> Result<GatewayCallStream, crate::services::llm_gateway::GatewayCallError> {
+        match self {
+            Self::Http(provider) => provider.open_chat_stream_call(effective_cfg, request).await,
+            Self::Muse(provider) => Ok(GatewayCallStream {
+                events: provider.stream(request.clone()).await.map_err(|error| {
+                    gateway_call_error_from_llm(error, &effective_cfg.gateway_binding)
+                })?,
+                account_key: None,
+                detail_sink: new_call_detail_sink(),
+            }),
+            Self::LateBound(provider) => {
+                provider.open_chat_stream_call(effective_cfg, request).await
             }
-            Err(WireError::Unauthorized) => {
-                self.hub
-                    .report_outcome(account_key, GatewayCallOutcome::Unauthorized);
-            }
-            Err(
-                WireError::NoLease(_)
-                | WireError::HttpRejected
-                | WireError::HttpUnavailable
-                | WireError::Other,
-            ) => {}
         }
-        result
     }
 }
 
 #[async_trait::async_trait]
-impl LlmProvider for LlmGatewayProvider {
+impl LlmProvider for GatewayProvider {
     fn agent_task(&self) -> Option<&dyn crate::providers::llm::AgentTaskProvider> {
-        let muse = matches!(
-            &self.config.gateway_binding,
-            GatewayBinding::Pool(GatewayVendor::Muse)
-        ) || self.config.model.trim().starts_with("muse-")
-            || match &self.config.gateway_binding {
-                GatewayBinding::Account(key) => self
-                    .hub
-                    .acquire_account_for_polling(key)
-                    .is_ok_and(|lease| lease.vendor == GatewayVendor::Muse),
-                _ => false,
-            };
-        muse.then_some(self as &dyn crate::providers::llm::AgentTaskProvider)
+        self.as_llm().agent_task()
     }
 
-    fn durable_media(&self) -> Option<&dyn DurableMediaProvider> {
-        let is_muse = matches!(
-            &self.config.gateway_binding,
-            GatewayBinding::Pool(GatewayVendor::Muse)
-        ) || self.config.model.trim().starts_with("muse-")
-            || self.supports_tag(LlmCapabilityTag::Video);
-        is_muse.then_some(self as &dyn DurableMediaProvider)
+    fn durable_media(&self) -> Option<&dyn crate::providers::llm::DurableMediaProvider> {
+        self.as_llm().durable_media()
     }
 
     fn supports_tools(&self) -> bool {
-        !matches!(
-            &self.config.gateway_binding,
-            GatewayBinding::Pool(GatewayVendor::Muse)
-        )
+        self.as_llm().supports_tools()
+    }
+
+    fn adapter(&self) -> &'static str {
+        self.as_llm().adapter()
+    }
+
+    fn capability_tags(&self) -> &[LlmCapabilityTag] {
+        self.as_llm().capability_tags()
+    }
+
+    fn supports_tag(&self, tag: LlmCapabilityTag) -> bool {
+        self.as_llm().supports_tag(tag)
+    }
+
+    async fn stream(&self, request: LlmRequest) -> Result<LlmEventStream, LlmError> {
+        self.as_llm().stream(request).await
+    }
+
+    async fn execute_operation(&self, operation: LlmOperation) -> Result<LlmOutput, LlmError> {
+        self.as_llm().execute_operation(operation).await
+    }
+}
+
+#[async_trait::async_trait]
+impl LlmProvider for GatewayHttpProvider {
+    fn supports_tools(&self) -> bool {
+        true
     }
 
     fn adapter(&self) -> &'static str {
@@ -277,11 +305,13 @@ impl LlmProvider for LlmGatewayProvider {
     }
 
     async fn stream(&self, request: LlmRequest) -> Result<LlmEventStream, LlmError> {
+        self.ensure_bound_vendor()?;
         self.ensure_tag(LlmCapabilityTag::Chat)?;
         self.open_chat_stream(request, false).await
     }
 
     async fn execute_operation(&self, op: LlmOperation) -> Result<LlmOutput, LlmError> {
+        self.ensure_bound_vendor()?;
         match op {
             LlmOperation::Chat { request, reasoning } => {
                 let required = if reasoning {
@@ -292,15 +322,6 @@ impl LlmProvider for LlmGatewayProvider {
                 self.ensure_tag(required)?;
                 let stream = self.open_chat_stream(request, reasoning).await?;
                 let out = collect_chat_stream(stream).await?;
-                if let LlmOutput::Text(ref t) = out
-                    && t.trim().is_empty()
-                    && matches!(
-                        &self.config.gateway_binding,
-                        GatewayBinding::Pool(GatewayVendor::Muse)
-                    )
-                {
-                    return Err(LlmError::Rejected);
-                }
                 Ok(out)
             }
             LlmOperation::Vision {
@@ -317,67 +338,6 @@ impl LlmProvider for LlmGatewayProvider {
                 .await
                 .map_err(|_| LlmError::Timeout)?
             }
-            LlmOperation::ImageGeneration {
-                prompt,
-                width,
-                height,
-                reference_images,
-                transparent_background,
-            } => {
-                self.ensure_tag(LlmCapabilityTag::Image)?;
-                if reference_images.len() > MAX_REFERENCE_IMAGES {
-                    return Err(LlmError::Rejected);
-                }
-                let formatted = format_image_prompt(&prompt, width, height, transparent_background);
-                let batches = [MediaBatch {
-                    prompt: formatted,
-                    target_secs: None,
-                }];
-                self.run_muse_media(
-                    MediaKind::Image,
-                    &batches,
-                    &reference_images,
-                    transparent_background,
-                    None,
-                    None,
-                    None,
-                    None,
-                    LlmCapabilityTag::Image.as_str(),
-                )
-                .await
-            }
-            LlmOperation::VideoGeneration {
-                prompt,
-                width,
-                height,
-                duration_secs,
-                first_frame,
-                continuation_key,
-            } => {
-                self.ensure_tag(LlmCapabilityTag::Video)?;
-                // Longer than Muse can deliver in one call: reject instead of silently shortening.
-                let Some(batches) = format_video_batches(&prompt, width, height, duration_secs)
-                else {
-                    return Err(LlmError::Rejected);
-                };
-                let images = first_frame.into_iter().collect::<Vec<_>>();
-                let request_sig = Some(VideoRequestSignature {
-                    prompt,
-                    duration_secs,
-                });
-                self.run_muse_media(
-                    MediaKind::Video,
-                    &batches,
-                    &images,
-                    false,
-                    continuation_key,
-                    request_sig,
-                    None,
-                    None,
-                    LlmCapabilityTag::Video.as_str(),
-                )
-                .await
-            }
             _ => Err(LlmError::UnsupportedCapability(op.required_tag().as_str())),
         }
     }
@@ -390,7 +350,11 @@ impl LlmFactory for LlmGatewayFactory {
         ADAPTER_NAME
     }
 
-    fn build(&self, config: &LlmInstanceConfig) -> Result<Arc<dyn LlmProvider>, ProviderLoadError> {
+    fn build(
+        &self,
+        config: &LlmInstanceConfig,
+        context: &ProviderBuildContext,
+    ) -> Result<Arc<dyn LlmProvider>, ProviderLoadError> {
         let LlmInstanceConfig::LlmGateway(options) = config else {
             return Err(ProviderLoadError::Configuration(
                 "llm_gateway factory received another adapter config".into(),
@@ -401,8 +365,8 @@ impl LlmFactory for LlmGatewayFactory {
                 "invalid llm_gateway configuration".into(),
             ));
         };
-        LlmGatewayProvider::from_config(options)
-            .map(|p| Arc::new(p) as Arc<dyn LlmProvider>)
+        build_provider(options, context, ADAPTER_NAME)
+            .map(|provider| Arc::new(provider) as Arc<dyn LlmProvider>)
             .map_err(|_| {
                 ProviderLoadError::Provider("llm_gateway provider initialization failed".into())
             })
@@ -410,3 +374,32 @@ impl LlmFactory for LlmGatewayFactory {
 }
 
 pub(super) static FACTORY: LlmGatewayFactory = LlmGatewayFactory;
+
+fn build_provider(
+    config: &LlmGatewayConfig,
+    context: &ProviderBuildContext,
+    adapter_name: &'static str,
+) -> Result<GatewayProvider, LlmError> {
+    let leases = Arc::clone(&context.gateway);
+    match leases.vendor_of(&config.gateway_binding) {
+        Some(GatewayVendor::Muse) => muse_provider::MuseProvider::new(
+            config,
+            leases,
+            adapter_name,
+            None,
+            Arc::clone(&context.persist_muse_runtime_credential),
+        )
+        .map(GatewayProvider::Muse),
+        Some(vendor) => {
+            GatewayHttpProvider::with_leases_and_adapter(config, leases, adapter_name, vendor)
+                .map(GatewayProvider::Http)
+        }
+        None => late_bound::LateBoundGatewayProvider::new(
+            config,
+            leases,
+            adapter_name,
+            Arc::clone(&context.persist_muse_runtime_credential),
+        )
+        .map(|provider| GatewayProvider::LateBound(Box::new(provider))),
+    }
+}

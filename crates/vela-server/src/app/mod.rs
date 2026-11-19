@@ -6,8 +6,8 @@ use crate::{
     lifecycle::RuntimeLifecycle,
     protocol::{ClientMessage, ServerHello, parse_client_message},
     providers::{
-        DatabaseMaterialization, LoadedProviders, ProviderSet, RequiredProviderUnavailable,
-        materialize_database_providers_with_metering,
+        DatabaseMaterialization, LoadedProviders, ProviderBuildContext, ProviderSet,
+        RequiredProviderUnavailable, materialize_database_providers_with_context_and_metering,
     },
     session::{
         ActiveTurnLimiter, OutboundMessage, SessionActor, SessionEvent, SessionRuntimes,
@@ -82,6 +82,7 @@ mod wiki_sync;
 pub(crate) mod admin_web_token;
 
 pub(crate) use knowledge_write_gate::{KnowledgeWriteGate, gate_knowledge_writes};
+pub(crate) use state::GatewayRuntimeDependencies;
 pub use state::{AppState, SessionProfileAdmissionError};
 #[cfg(test)]
 pub(crate) use wiki_sync::WikiSyncService;
@@ -128,6 +129,12 @@ pub async fn bootstrap_with_providers_and_secret_resolver(
     );
     recover_wiki_conversations(&database).await?;
     let (plan, rows) = read_load_plan(&config, &database).await?;
+    let llm_gateway_hub = Arc::new(crate::services::llm_gateway::LlmGatewayHub::new(
+        Some(database.pool().clone()),
+        Arc::clone(&secret_resolver),
+    ));
+    let _ = llm_gateway_hub.reload_snapshot().await;
+    let provider_build_context = ProviderBuildContext::from_hub(&llm_gateway_hub);
     let (config, loaded) = state::loaded_from_provider_set(config, &providers)
         .map_err(|error| BootstrapError::WorkerRuntime(error.to_string()))?;
     let (loaded, materialization) = apply_load_plan_with_metering(
@@ -136,21 +143,24 @@ pub async fn bootstrap_with_providers_and_secret_resolver(
         rows,
         &plan,
         secret_resolver.as_ref(),
+        &provider_build_context,
         Some(&metering),
     )
     .map_err(map_load_plan_failure)?;
     let lifecycle = new_lifecycle(&config);
-    let mut state = AppState::new_with_database_runtime_snapshot_resolver_shutdown_and_usage(
+    let mut state = AppState::new_with_database_runtime_snapshot_resolver_usage_and_gateway(
         config,
         loaded,
         Some(database),
         Some(materialization.snapshot()),
         secret_resolver,
         lifecycle,
-        Some(usage_ledger),
+        GatewayRuntimeDependencies {
+            usage_ledger: Some(usage_ledger),
+            hub: llm_gateway_hub,
+        },
     );
     bind_provider_health_observer(health_target, &state);
-    crate::services::llm_gateway::SharedGatewayHub::set_global(Arc::clone(&state.llm_gateway_hub));
     let _ = state.llm_gateway_hub.reload_snapshot().await;
     prepare_memory(&mut state);
     prepare_background(&mut state).await?;
@@ -428,38 +438,51 @@ pub async fn startup_with_lifecycle_and_secret_resolver(
         Arc::clone(&usage_ledger),
         health_observer,
     );
+    let llm_gateway_hub = Arc::new(crate::services::llm_gateway::LlmGatewayHub::new(
+        Some(database.pool().clone()),
+        Arc::clone(&secret_resolver),
+    ));
+    let _ = llm_gateway_hub.reload_snapshot().await;
+    let provider_build_context = ProviderBuildContext::from_hub(&llm_gateway_hub);
     let (plan, rows) = read_load_plan(&config, &database).await?;
     // Provider runtimes are built here; their model files are already on disk from the pass above.
     let startup_config = config.clone();
     let startup_secret_resolver = Arc::clone(&secret_resolver);
     let startup_metering = metering.clone();
+    let startup_build_context = provider_build_context.clone();
     let (loaded, materialization) = tokio::task::spawn_blocking(move || {
-        let local =
-            crate::providers::load_local_with_metering(&startup_config, Some(&startup_metering))
-                .map_err(|_| BootstrapError::Provider)?;
+        let local = crate::providers::load_local_with_metering(
+            &startup_config,
+            Some(&startup_metering),
+            &startup_build_context,
+        )
+        .map_err(|_| BootstrapError::Provider)?;
         apply_load_plan_with_metering(
             &startup_config,
             local,
             rows,
             &plan,
             startup_secret_resolver.as_ref(),
+            &startup_build_context,
             Some(&startup_metering),
         )
         .map_err(map_load_plan_failure)
     })
     .await
     .map_err(|_| BootstrapError::Provider)??;
-    let mut state = AppState::new_with_database_runtime_snapshot_resolver_shutdown_and_usage(
+    let mut state = AppState::new_with_database_runtime_snapshot_resolver_usage_and_gateway(
         config,
         loaded,
         Some(database),
         Some(materialization.snapshot()),
         secret_resolver,
         lifecycle,
-        Some(usage_ledger),
+        GatewayRuntimeDependencies {
+            usage_ledger: Some(usage_ledger),
+            hub: llm_gateway_hub,
+        },
     );
     bind_provider_health_observer(health_target, &state);
-    crate::services::llm_gateway::SharedGatewayHub::set_global(Arc::clone(&state.llm_gateway_hub));
     let _ = state.llm_gateway_hub.reload_snapshot().await;
     prepare_builtin_speaker(&mut state).await;
     prepare_memory(&mut state);
@@ -590,14 +613,14 @@ async fn managed_startup(
         secret_resolver.clone(),
         lifecycle.clone(),
     );
-    crate::services::llm_gateway::SharedGatewayHub::set_global(Arc::clone(&state.llm_gateway_hub));
     let _ = state.llm_gateway_hub.reload_snapshot().await;
     let (health_target, health_observer) = provider_health_observer_bridge();
-    let builder = FactoryMaterializer::new(
+    let builder = FactoryMaterializer::new_with_context(
         Arc::new(config.clone()),
         secret_resolver,
         runtime_config.estimated_peak_bytes.clone(),
         state.worker_supervisor.clone(),
+        (*state.provider_build_context).clone(),
     )
     .map(|builder| {
         builder.with_llm_metering(crate::providers::llm::metered::MeteringDeps::with_observer(
@@ -732,6 +755,7 @@ async fn prepare_background(state: &mut AppState) -> Result<(), BootstrapError> 
         &state.config,
         &catalog,
         memory,
+        Arc::clone(&state.provider_build_context),
         state.llm_usage.clone(),
         Some(health_observer),
     )
@@ -876,6 +900,7 @@ fn apply_load_plan_with_metering(
     rows: Vec<DesiredProvider>,
     plan: &ProviderLoadPlan,
     secrets: &dyn crate::database::secrets::SecretResolver,
+    build_context: &ProviderBuildContext,
     metering: Option<&crate::providers::llm::metered::MeteringDeps>,
 ) -> Result<(LoadedProviders, DatabaseMaterialization), RequiredProviderUnavailable> {
     if let Some(row) = rows
@@ -887,8 +912,14 @@ fn apply_load_plan_with_metering(
             failure: crate::providers::DatabaseRuntimeFailure::Runtime,
         });
     }
-    let mut materialization =
-        materialize_database_providers_with_metering(config, rows, plan, secrets, metering)?;
+    let mut materialization = materialize_database_providers_with_context_and_metering(
+        config,
+        rows,
+        plan,
+        secrets,
+        build_context,
+        metering,
+    )?;
     for collision in loaded.extend_database_without_collisions(materialization.take_loaded()) {
         materialization.mark_unavailable(
             &collision,

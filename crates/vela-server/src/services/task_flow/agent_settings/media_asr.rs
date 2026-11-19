@@ -441,7 +441,9 @@ impl orchestrator_flow_rs::AsrTranscriberBackend for super::media_backend::Catal
             });
         }
 
-        let provider = resolved.to_llm_provider().map_err(|e| e.to_string())?;
+        let provider = resolved
+            .to_llm_provider_with_context(&self.provider_build_context)
+            .map_err(|e| e.to_string())?;
         let output = provider
             .invoke(crate::providers::LlmOperation::AudioTranscription {
                 wav_bytes: req.wav_bytes.clone(),

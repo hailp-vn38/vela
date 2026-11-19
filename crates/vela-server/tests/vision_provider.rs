@@ -29,16 +29,19 @@ async fn openai_llm_with_vision_tag_sends_multimodal_payload_over_http() {
     let provider = compiled_provider_adapter_registry()
         .llm_factory("openai")
         .unwrap()
-        .build(&LlmInstanceConfig::Openai(OpenAiConfig {
-            base_url: format!("http://{address}/v1").parse().unwrap(),
-            api_key: SecretString::new("upstream-key"),
-            model: "vision-model".into(),
-            timeout_ms: 1000,
-            max_tokens: Some(256),
-            temperature_percent: Some(20),
-            tags: Some(vec!["chat".into(), "vision".into()]),
-            ..Default::default()
-        }))
+        .build(
+            &LlmInstanceConfig::Openai(OpenAiConfig {
+                base_url: format!("http://{address}/v1").parse().unwrap(),
+                api_key: SecretString::new("upstream-key"),
+                model: "vision-model".into(),
+                timeout_ms: 1000,
+                max_tokens: Some(256),
+                temperature_percent: Some(20),
+                tags: Some(vec!["chat".into(), "vision".into()]),
+                ..Default::default()
+            }),
+            &vela_server::providers::ProviderBuildContext::isolated(),
+        )
         .unwrap();
     let response = provider
         .invoke(LlmOperation::Vision {

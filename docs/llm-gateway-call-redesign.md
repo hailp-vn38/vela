@@ -46,7 +46,7 @@ Các vấn đề khác:
 ```
 services::llm_gateway
 ├─ leases/        DATA PLANE — provider chỉ phụ thuộc vào đây
-│   ├─ GatewayLeases { run, probe, pin, vendor_of }
+│   ├─ GatewayLeases { run, run_pinned, probe, pin, vendor_of }
 │   ├─ records    bản ghi Gateway Account đọc từ DB, chỉ thay nguyên khối
 │   ├─ health     Account Health (cooldown, cần xác thực lại), chỉ data plane ghi
 │   └─ select     hàm thuần chọn account
@@ -93,6 +93,9 @@ impl GatewayLeases {
 
     pub fn probe(&self, binding: &GatewayBinding) -> Result<(), NoLease>;
     pub fn pin(&self, account_key: &str) -> Result<GatewayLease, NoLease>;
+    /// Like `run` for a durable session already bound to `account_key`: skips quota cooldown,
+    /// still refuses disabled or reauth-required accounts, never fails over.
+    pub async fn run_pinned<T, F, Fut>(&self, account_key: &str, attempt: F) -> Result<GatewayCallOk<T>, GatewayCallError>;
     pub fn vendor_of(&self, binding: &GatewayBinding) -> Option<GatewayVendor>;
 }
 // GatewayCallOk<T> { value: T, account_key: String } — caller cần account_key để ghim Job Session.

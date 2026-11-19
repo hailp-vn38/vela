@@ -6,6 +6,19 @@ use crate::config::{LlmInstanceConfig, OrchestratorSectionConfig, SecretString};
 use super::speech::append_speech_provider_group;
 use super::{MuseCatalogOptions, ResolvedLlmProvider, default_orchestrator_provider};
 
+fn gateway_base_url(
+    state: &AppState,
+    binding: &crate::services::llm_gateway::GatewayBinding,
+) -> String {
+    state
+        .provider_build_context
+        .gateway
+        .vendor_of(binding)
+        .unwrap_or(crate::services::llm_gateway::GatewayVendor::OpenaiCodex)
+        .default_base_url()
+        .to_owned()
+}
+
 pub async fn resolve_llm_provider_catalog(state: &AppState) -> Vec<ResolvedLlmProvider> {
     let orch_cfg = &state.config.orchestrator;
     let mut out = vec![default_orchestrator_provider(orch_cfg)];
@@ -175,12 +188,7 @@ fn collect_config_llm_providers(
                     .base_url
                     .as_ref()
                     .map(ToString::to_string)
-                    .unwrap_or_else(|| {
-                        state
-                            .llm_gateway_hub
-                            .default_base_url_for_binding(&gw.gateway_binding)
-                            .to_owned()
-                    });
+                    .unwrap_or_else(|| gateway_base_url(state, &gw.gateway_binding));
                 let tags = if gw.tags.is_none()
                     && matches!(
                         &gw.gateway_binding,
@@ -308,14 +316,7 @@ async fn collect_db_llm_providers(
                     .map(str::trim)
                     .filter(|s| !s.is_empty())
                     .map(str::to_owned)
-                    .or_else(|| {
-                        parsed_binding.as_ref().map(|b| {
-                            state
-                                .llm_gateway_hub
-                                .default_base_url_for_binding(b)
-                                .to_owned()
-                        })
-                    });
+                    .or_else(|| parsed_binding.as_ref().map(|b| gateway_base_url(state, b)));
                 let Some(url) = url else {
                     continue;
                 };
@@ -340,12 +341,7 @@ async fn collect_db_llm_providers(
                     .map(str::trim)
                     .filter(|s| !s.is_empty())
                     .map(str::to_owned)
-                    .unwrap_or_else(|| {
-                        state
-                            .llm_gateway_hub
-                            .default_base_url_for_binding(&binding)
-                            .to_owned()
-                    });
+                    .unwrap_or_else(|| gateway_base_url(state, &binding));
                 let account_concurrency = parsed
                     .get("account_concurrency")
                     .and_then(Value::as_u64)

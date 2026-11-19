@@ -1,6 +1,6 @@
 # 06 — `WireAdapter` cho 4 vendor HTTP
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: 05
 
@@ -17,8 +17,9 @@ Mục 4 của tài liệu thiết kế. `dispatch_chat_wire` và `dispatch_visio
 
 ## Acceptance
 
-- [ ] Không còn `unreachable!` trong `providers/llm/gateway/provider/`.
-- [ ] Test phân loại status cho từng adapter: 401, 403, 408, 429 có và không có `retry-after`, 5xx, 4xx khác, khớp hành vi hiện tại (Gemini 403 không phải `Unauthorized`).
-- [ ] Toàn bộ `providers/llm/gateway/tests.rs` PASS.
+- [x] Không còn `unreachable!` trong `providers/llm/gateway/provider/`.
+- [x] Test phân loại status cho từng adapter: 401, 403, 408, 429 có và không có `retry-after`, 5xx, 4xx khác, khớp hành vi hiện tại (Gemini 403 không phải `Unauthorized`).
+- [x] Toàn bộ `providers/llm/gateway/tests.rs` PASS.
 
 ## Comments
+- Final integration gates on `feat/llm-gateway-call` at `8b79d3ad`: GatewayCall 13/13, Gateway provider 16/16, Muse 94 passed/1 ignored, endpoint normalization 1/1, persisted DB endpoint 1/1, bootstrap injection 1/1, task-flow executor 3/3, vision integration 1/1; `check`, fmt, clippy, `package vela-server`, and `full` all PASS via `scripts/agent-test.sh`.

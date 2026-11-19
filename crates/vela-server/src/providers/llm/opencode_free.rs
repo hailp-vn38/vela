@@ -374,7 +374,10 @@ mod tests;
 
 use crate::{
     config::LlmInstanceConfig,
-    providers::{ProviderLoadError, factory::LlmFactory},
+    providers::{
+        ProviderLoadError,
+        factory::{LlmFactory, ProviderBuildContext},
+    },
 };
 use std::sync::Arc;
 
@@ -385,7 +388,11 @@ impl LlmFactory for OpenCodeFreeFactory {
         "opencode_free"
     }
 
-    fn build(&self, config: &LlmInstanceConfig) -> Result<Arc<dyn LlmProvider>, ProviderLoadError> {
+    fn build(
+        &self,
+        config: &LlmInstanceConfig,
+        _context: &ProviderBuildContext,
+    ) -> Result<Arc<dyn LlmProvider>, ProviderLoadError> {
         let LlmInstanceConfig::OpenCodeFree(options) = config else {
             return Err(ProviderLoadError::Configuration(
                 "OpenCode Free factory received another adapter config".into(),

@@ -15,14 +15,17 @@ use uuid::Uuid;
 use self::account::{AccountStatus, MuseAccountState};
 pub(crate) use self::job_sessions::{
     JobEntry, JobSession, VideoRequestSignature, forget_job_session, job_entry,
-    release_job_session, release_recorded_job_session, restore_job_sessions_from_operations,
-    sweep_idle_job_sessions,
+    release_job_session_with_context, release_recorded_job_session_with_context,
+    restore_job_sessions_from_operations, sweep_idle_job_sessions_with_context,
 };
+#[cfg(test)]
+pub(crate) use self::job_sessions::{release_job_session, release_recorded_job_session};
 pub(crate) use self::lease::VmOperationLease;
 pub(crate) use self::types::{ConversationTurn, HotConversation, UpstreamFailureKind};
 use super::cdp::BrowserEngine;
 use super::client::{MuseVmTransport, WsNoiseVmTransport};
 use super::config::{MuseAccountCredential, parse_accounts};
+use crate::providers::{ProviderBuildContext, factory::PersistMuseRuntimeCredential};
 
 pub(super) struct PoolState {
     pub(super) accounts: Vec<MuseAccountState>,
@@ -36,6 +39,8 @@ pub(super) struct MusePoolInner {
     pub fallback_browser: Option<Arc<dyn BrowserEngine>>,
     pub state: Mutex<PoolState>,
     pub notify: Notify,
+    pub gateway_context_id: usize,
+    pub persist_runtime_credential: PersistMuseRuntimeCredential,
 }
 
 #[derive(Clone)]
@@ -47,11 +52,47 @@ static GLOBAL_POOLS: LazyLock<Mutex<HashMap<String, Arc<SharedMusePool>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 impl SharedMusePool {
+    #[cfg(test)]
     pub fn for_gateway_lease(
         http: &reqwest::Client,
         account_id: &str,
         credential_json: &str,
         custom_transport: Option<Arc<dyn MuseVmTransport>>,
+    ) -> Arc<Self> {
+        Self::for_gateway_lease_inner(
+            http,
+            account_id,
+            credential_json,
+            custom_transport,
+            0,
+            Arc::new(|_, _, _| Box::pin(async {})),
+        )
+    }
+
+    pub(crate) fn for_gateway_lease_with_context(
+        http: &reqwest::Client,
+        account_id: &str,
+        credential_json: &str,
+        custom_transport: Option<Arc<dyn MuseVmTransport>>,
+        context: &ProviderBuildContext,
+    ) -> Arc<Self> {
+        Self::for_gateway_lease_inner(
+            http,
+            account_id,
+            credential_json,
+            custom_transport,
+            Arc::as_ptr(&context.gateway) as usize,
+            Arc::clone(&context.persist_muse_runtime_credential),
+        )
+    }
+
+    fn for_gateway_lease_inner(
+        http: &reqwest::Client,
+        account_id: &str,
+        credential_json: &str,
+        custom_transport: Option<Arc<dyn MuseVmTransport>>,
+        gateway_context_id: usize,
+        persist_runtime_credential: PersistMuseRuntimeCredential,
     ) -> Arc<Self> {
         let mut credentials = parse_accounts(credential_json);
         if !credentials.is_empty() {
@@ -63,7 +104,7 @@ impl SharedMusePool {
             .as_ref()
             .map(|t| Arc::as_ptr(t) as *const () as usize)
             .unwrap_or(0);
-        let prefix = format!("gw:{account_id}:{transport_id}:");
+        let prefix = format!("gw:{account_id}:{transport_id}:{gateway_context_id}:");
         let cache_key = format!("{prefix}{credential_json}");
         let mut map = GLOBAL_POOLS.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(existing) = map.get(&cache_key) {
@@ -111,6 +152,8 @@ impl SharedMusePool {
             has_custom,
             fallback_browser,
             credentials,
+            gateway_context_id,
+            persist_runtime_credential,
         ));
         {
             let mut state = pool.inner.state.lock().unwrap_or_else(|e| e.into_inner());
@@ -128,6 +171,8 @@ impl SharedMusePool {
         has_custom_transport: bool,
         fallback_browser: Option<Arc<dyn BrowserEngine>>,
         credentials: Vec<MuseAccountCredential>,
+        gateway_context_id: usize,
+        persist_runtime_credential: PersistMuseRuntimeCredential,
     ) -> Self {
         let accounts: Vec<MuseAccountState> =
             credentials.into_iter().map(MuseAccountState::new).collect();
@@ -143,6 +188,8 @@ impl SharedMusePool {
                     rr_cursor: 0,
                 }),
                 notify: Notify::new(),
+                gateway_context_id,
+                persist_runtime_credential,
             }),
         };
         if has_accounts && !has_custom_transport {

@@ -1,6 +1,6 @@
 # LLM Gateway Call
 
-Status: open.
+Status: resolved.
 
 Thiết kế: [docs/llm-gateway-call-redesign.md](../../docs/llm-gateway-call-redesign.md). ADR: [ADR-0156](../../docs/adr/0156-gateway-call-owns-refresh-and-failover.md) (Proposed, sửa một phần ADR-0130). Thuật ngữ: `GLOSSARY.md` (Gateway Lease, Gateway Call, Gateway Attempt, Committed Attempt, Account Health).
 
@@ -41,17 +41,17 @@ Chính sách lease, refresh khi 401, báo kết quả và failover trong pool ch
 
 | # | Ticket | Phụ thuộc | Status |
 |---|---|---|---|
-| 01 | [Test đặc tả Gateway Call](issues/01-gateway-call-characterization.md) | — | ready-for-agent |
-| 02 | [`GatewayLeases::run` và chuyển chat sang dùng](issues/02-gateway-call-run.md) | 01 | ready-for-agent |
-| 03 | [Vision dùng Gateway Call](issues/03-vision-gateway-call.md) | 02 | ready-for-agent |
-| 04 | [Các luồng Muse dùng Gateway Call](issues/04-muse-gateway-call.md) | 02 | ready-for-agent |
-| 05 | [Chi tiết lỗi theo từng Gateway Call](issues/05-call-error-detail.md) | 03, 04 | ready-for-agent |
-| 06 | [`WireAdapter` cho 4 vendor HTTP](issues/06-wire-adapter.md) | 05 | ready-for-agent |
-| 07 | [Tách `MuseProvider` khỏi `GatewayHttpProvider`](issues/07-muse-provider-split.md) | 04, 06 | ready-for-agent |
-| 08 | [Account Health tách khỏi records](issues/08-account-health.md) | 02 | ready-for-agent |
-| 09 | [Tách data plane `GatewayLeases` khỏi hub](issues/09-leases-data-plane.md) | 05, 08 | ready-for-agent |
-| 10 | [Inject gateway lúc build, bỏ `SharedGatewayHub`](issues/10-inject-gateway.md) | 07, 09 | ready-for-agent |
-| 11 | [Chuẩn hoá endpoint lúc load config](issues/11-endpoint-normalization.md) | 06 | ready-for-agent |
+| 01 | [Test đặc tả Gateway Call](issues/01-gateway-call-characterization.md) | — | resolved |
+| 02 | [`GatewayLeases::run` và chuyển chat sang dùng](issues/02-gateway-call-run.md) | 01 | resolved |
+| 03 | [Vision dùng Gateway Call](issues/03-vision-gateway-call.md) | 02 | resolved |
+| 04 | [Các luồng Muse dùng Gateway Call](issues/04-muse-gateway-call.md) | 02 | resolved |
+| 05 | [Chi tiết lỗi theo từng Gateway Call](issues/05-call-error-detail.md) | 03, 04 | resolved |
+| 06 | [`WireAdapter` cho 4 vendor HTTP](issues/06-wire-adapter.md) | 05 | resolved |
+| 07 | [Tách `MuseProvider` khỏi `GatewayHttpProvider`](issues/07-muse-provider-split.md) | 04, 06 | resolved |
+| 08 | [Account Health tách khỏi records](issues/08-account-health.md) | 02 | resolved |
+| 09 | [Tách data plane `GatewayLeases` khỏi hub](issues/09-leases-data-plane.md) | 05, 08 | resolved |
+| 10 | [Inject gateway lúc build, bỏ `SharedGatewayHub`](issues/10-inject-gateway.md) | 07, 09 | resolved |
+| 11 | [Chuẩn hoá endpoint lúc load config](issues/11-endpoint-normalization.md) | 06 | resolved |
 
 Thứ tự: 01 → 02. Sau 02, ba nhánh chạy song song được: 03, 04 và 08. Ticket 03 và 04 sửa các file khác nhau (`provider/vision.rs` so với `provider/muse_ops.rs` và `provider/muse_task.rs`). Sau khi 03 và 04 xong: 05 → 06 → 11. Ticket 06 đợi 05 vì cả hai cùng sửa cách wire Gemini và Codex trả chi tiết lỗi.
 

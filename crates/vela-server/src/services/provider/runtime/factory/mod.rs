@@ -5,7 +5,7 @@ use crate::{
     config::AppConfig,
     database::{DesiredProvider, secrets::SecretResolver},
     providers::{
-        DatabaseRuntimeFailure, RuntimeCatalog,
+        DatabaseRuntimeFailure, ProviderBuildContext, RuntimeCatalog,
         capacity::{CapacityKind, CapacityPlan},
     },
     workers::{ProviderRuntimeAdmission, WorkerSupervisor},
@@ -39,6 +39,7 @@ pub struct FactoryMaterializer {
     onnx_fingerprint: Option<[u8; 32]>,
     extra_executable_fingerprints: HashMap<String, [u8; 32]>,
     llm_metering: Option<crate::providers::llm::metered::MeteringDeps>,
+    provider_build_context: ProviderBuildContext,
     builds: AtomicU64,
     asset_ensures: AtomicU64,
 }
@@ -50,11 +51,29 @@ pub struct FactoryMaterializer {
 /// unqualified per-plan value. A missing estimate refuses allocation, without resolving
 /// credentials. This counter does not claim to enforce an OS memory limit.
 impl FactoryMaterializer {
+    /// Creates an isolated materializer for fixtures and offline benchmarks.
+    /// Production startup should pass its application gateway with [`Self::new_with_context`].
     pub fn new(
         config: Arc<AppConfig>,
         secrets: Arc<dyn SecretResolver>,
         estimates: HashMap<String, u64>,
         supervisor: Arc<WorkerSupervisor>,
+    ) -> Result<Self, RuntimeError> {
+        Self::new_with_context(
+            config,
+            secrets,
+            estimates,
+            supervisor,
+            ProviderBuildContext::isolated(),
+        )
+    }
+
+    pub fn new_with_context(
+        config: Arc<AppConfig>,
+        secrets: Arc<dyn SecretResolver>,
+        estimates: HashMap<String, u64>,
+        supervisor: Arc<WorkerSupervisor>,
+        provider_build_context: ProviderBuildContext,
     ) -> Result<Self, RuntimeError> {
         if estimates.is_empty()
             || estimates.len() > 64
@@ -89,6 +108,7 @@ impl FactoryMaterializer {
             onnx_fingerprint,
             extra_executable_fingerprints,
             llm_metering: None,
+            provider_build_context,
             builds: AtomicU64::new(0),
             asset_ensures: AtomicU64::new(0),
         })
@@ -262,6 +282,10 @@ impl FactoryMaterializer {
         let resource_key = self.resource_key_for(snapshot)?;
         let physical_capacity = self.physical_capacity(snapshot)?;
         let contract_started = Instant::now();
+        let runtime_context = crate::providers::ProviderMaterializationContext {
+            build_context: &self.provider_build_context,
+            metering: self.llm_metering.as_ref(),
+        };
         let catalog = crate::providers::materialize_provider_from_artifacts(
             &self.config,
             snapshot,
@@ -269,7 +293,7 @@ impl FactoryMaterializer {
             quota.clone(),
             physical_capacity,
             source,
-            self.llm_metering.as_ref(),
+            &runtime_context,
         )
         .map_err(|failure| match failure {
             DatabaseRuntimeFailure::Configuration => RuntimeError::Configuration,

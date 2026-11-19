@@ -218,8 +218,9 @@ impl ResolvedLlmProvider {
             .clamp(4_096, 2_000_000)
     }
 
-    pub(crate) fn to_llm_provider(
+    pub(crate) fn to_llm_provider_with_context(
         &self,
+        build_context: &crate::providers::ProviderBuildContext,
     ) -> Result<Box<dyn crate::providers::LlmProvider>, crate::providers::LlmError> {
         let max_tokens = Some(self.clamped_max_tokens());
         let context_limit_tokens = Some(self.clamped_context_limit_tokens());
@@ -259,7 +260,10 @@ impl ResolvedLlmProvider {
                 };
                 if cfg.gateway_binding.is_some() {
                     return Ok(Box::new(
-                        crate::providers::llm::LlmGatewayProvider::from_openai_config(&cfg)?,
+                        crate::providers::llm::LlmGatewayProvider::from_openai_config_with_context(
+                            &cfg,
+                            build_context,
+                        )?,
                     ));
                 }
                 Ok(Box::new(
@@ -293,7 +297,10 @@ impl ResolvedLlmProvider {
                     headless: self.muse_options.as_ref().map(|o| o.headless),
                 };
                 Ok(Box::new(
-                    crate::providers::llm::LlmGatewayProvider::from_config(&cfg)?,
+                    crate::providers::llm::LlmGatewayProvider::from_config_with_context(
+                        &cfg,
+                        build_context,
+                    )?,
                 ))
             }
             "opencode_free" => {
@@ -358,38 +365,58 @@ impl ResolvedLlmProvider {
     }
 
     pub fn to_orchestrator_provider(&self) -> LlmProviderConfig {
-        self.to_orchestrator_provider_with_hub(
-            crate::services::llm_gateway::SharedGatewayHub::global(),
+        self.to_orchestrator_provider_with_context(
+            &crate::providers::ProviderBuildContext::isolated(),
         )
     }
 
+    #[cfg(test)]
     pub fn to_orchestrator_provider_with_hub(
         &self,
         hub: std::sync::Arc<crate::services::llm_gateway::LlmGatewayHub>,
     ) -> LlmProviderConfig {
-        self.to_orchestrator_provider_with_usage(hub, None)
+        let context = crate::providers::ProviderBuildContext::from_hub(&hub);
+        self.to_orchestrator_provider_with_context_and_usage(&context, None)
     }
 
+    #[cfg(test)]
     pub fn to_orchestrator_provider_with_usage(
         &self,
         hub: std::sync::Arc<crate::services::llm_gateway::LlmGatewayHub>,
         usage_ledger: Option<std::sync::Arc<crate::services::llm_usage::LlmUsageLedger>>,
     ) -> LlmProviderConfig {
-        self.to_orchestrator_provider_with_observers(hub, usage_ledger, None)
+        let context = crate::providers::ProviderBuildContext::from_hub(&hub);
+        self.to_orchestrator_provider_with_context_and_observers(&context, usage_ledger, None)
     }
 
-    pub(crate) fn to_orchestrator_provider_with_observers(
+    pub fn to_orchestrator_provider_with_context(
         &self,
-        hub: std::sync::Arc<crate::services::llm_gateway::LlmGatewayHub>,
+        build_context: &crate::providers::ProviderBuildContext,
+    ) -> LlmProviderConfig {
+        self.to_orchestrator_provider_with_context_and_observers(build_context, None, None)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn to_orchestrator_provider_with_context_and_usage(
+        &self,
+        build_context: &crate::providers::ProviderBuildContext,
+        usage_ledger: Option<std::sync::Arc<crate::services::llm_usage::LlmUsageLedger>>,
+    ) -> LlmProviderConfig {
+        self.to_orchestrator_provider_with_context_and_observers(build_context, usage_ledger, None)
+    }
+
+    pub(crate) fn to_orchestrator_provider_with_context_and_observers(
+        &self,
+        build_context: &crate::providers::ProviderBuildContext,
         usage_ledger: Option<std::sync::Arc<crate::services::llm_usage::LlmUsageLedger>>,
         health_observer: Option<
             std::sync::Arc<dyn crate::providers::llm::metered::LlmOutcomeObserver>,
         >,
     ) -> LlmProviderConfig {
         let auth = if self.gateway_binding().is_some() {
-            match GatewayOrchestratorExecutor::with_hub_and_observers(
+            match GatewayOrchestratorExecutor::with_build_context_and_observers(
                 self,
-                hub,
+                build_context,
                 usage_ledger,
                 health_observer,
             ) {

@@ -18,7 +18,7 @@ pub(super) use super::fixtures::{make_test_rgba_png, mp4_with_duration};
 use crate::config::DatabaseConfig;
 use crate::database::Database;
 use crate::database::credentials::CredentialCipher;
-use crate::providers::llm::gateway::{LlmGatewayConfig, LlmGatewayProvider};
+use crate::providers::llm::gateway::{LlmGatewayConfig, MuseProvider};
 use crate::services::llm_gateway::{
     FakeOAuthVendorDriver, GatewayBinding, GatewayVendor, ImportCookieAccountRequest,
     LlmGatewayHub, OAuthVendorDriver,
@@ -534,7 +534,7 @@ fn send_json_response(
 pub(super) async fn build_gateway_muse_provider(
     account_cookies: &[&str],
     transport: Arc<FakeMuseVmTransport>,
-) -> LlmGatewayProvider {
+) -> MuseProvider {
     let db = Database::connect(&DatabaseConfig {
         url: "sqlite::memory:".into(),
         max_connections: 1,
@@ -595,6 +595,5 @@ pub(super) async fn build_gateway_muse_provider(
         headless: Some(true),
     };
     let transport_dyn: Arc<dyn MuseVmTransport> = transport;
-    LlmGatewayProvider::with_hub_and_muse_transport(&cfg, hub, transport_dyn)
-        .expect("gateway provider")
+    MuseProvider::with_hub_and_muse_transport(&cfg, hub, transport_dyn).expect("gateway provider")
 }

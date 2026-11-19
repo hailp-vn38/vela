@@ -95,7 +95,10 @@ async fn run_llm(
     let config = AppConfig::load_for_benchmark(&args.config, BenchmarkTarget::LlmProvider)?;
     let instance = &config.providers.llm.instances[&config.provider_defaults.llm];
     let factory = registry.llm_factory(instance.adapter())?;
-    let provider = factory.build(instance)?;
+    let provider = factory.build(
+        instance,
+        &vela_server::providers::ProviderBuildContext::isolated(),
+    )?;
     for item in &workload.items {
         for _ in 0..args.warmup {
             let sample = run_llm_provider(provider.as_ref(), request_from_item(item)?).await?;

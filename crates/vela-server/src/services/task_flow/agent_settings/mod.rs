@@ -31,11 +31,10 @@ pub use provider_catalog::{
     resolve_llm_provider_catalog,
 };
 pub(crate) use resolution::build_agent_definitions_with_skills_and_observers;
+pub use resolution::project_agents_json_with_skills;
 #[cfg(test)]
-pub use resolution::{build_agent_definitions, project_agents_json};
 pub use resolution::{
-    build_agent_definitions_with_skills, build_agent_definitions_with_skills_and_usage,
-    project_agents_json_with_skills,
+    build_agent_definitions, build_agent_definitions_with_skills, project_agents_json,
 };
 pub use specs::{
     AGENT_SPECS, AgentSpec, CUSTOM_DAILY_SUBAGENT_TOOLS, CUSTOM_WIKI_SUBAGENT_TOOLS,
