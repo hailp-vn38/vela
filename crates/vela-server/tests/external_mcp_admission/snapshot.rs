@@ -56,7 +56,7 @@ async fn external_mcp_admission_snapshot_is_fresh_bounded_and_immutable() {
     // previous session's verification is never authority for this one.
     server.rewrite(|script| script.tools = vec![tool("Only")]);
     assert_eq!(
-        names(voice.admit().await.external_mcp()),
+        names(&voice.external_mcp_admission().admit(1).await),
         Vec::<String>::new()
     );
     // And the earlier session's own catalog did not change under it.
@@ -234,7 +234,7 @@ async fn external_mcp_discovery_refuses_caps_namespaces_and_collisions() {
         bind_server(&pool, "kitchen", &server.url(), "{}", ("none", None, None)).await;
 
         assert!(
-            voice.admit().await.external_mcp().is_empty(),
+            voice.external_mcp_admission().admit(1).await.is_empty(),
             "{label} must leave the session without that server's tools"
         );
         let snapshot = voice
@@ -281,7 +281,7 @@ async fn external_mcp_refuses_server_keys_that_normalize_alike() {
     seed(&pool).await;
     bind_server(&pool, "foo-bar", &server.url(), "{}", ("none", None, None)).await;
     bind_server(&pool, "foo_bar", &server.url(), "{}", ("none", None, None)).await;
-    assert!(voice.admit().await.external_mcp().is_empty());
+    assert!(voice.external_mcp_admission().admit(1).await.is_empty());
     assert_eq!(voice.upgrade().await, WsStatusCode::SWITCHING_PROTOCOLS);
     voice.task.abort();
     server.task.abort();
@@ -376,7 +376,7 @@ async fn external_mcp_aggregate_tool_cap_drops_the_whole_snapshot() {
     bind_server(&pool, "beta", &second.url(), "{}", ("none", None, None)).await;
 
     assert!(
-        voice.admit().await.external_mcp().is_empty(),
+        voice.external_mcp_admission().admit(1).await.is_empty(),
         "an aggregate overflow must not leave a partial catalog behind"
     );
     assert_eq!(voice.upgrade().await, WsStatusCode::SWITCHING_PROTOCOLS);
