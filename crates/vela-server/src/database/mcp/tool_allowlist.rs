@@ -30,10 +30,10 @@ impl Database {
             };
             ids.push(source.id);
             let (approved, observed) = self
-                .observe_external_catalog_published(agent, source, &server.tools)
+                .observe_external_catalog_published(agent, source, server.tools())
                 .await?;
             contracts.extend(observed);
-            server.tools = Arc::from(approved);
+            server.replace_tools(approved);
         }
         Ok(ExternalToolGuard {
             database: self.clone(),

@@ -30,9 +30,8 @@ pub(super) async fn handle_socket(
                 .map(|system| (*system.context.revoked).clone()),
             admitted
                 .external_mcp
-                .guard
-                .as_ref()
-                .map(|g| (*g.close).clone()),
+                .close_token()
+                .map(|token| (*token).clone()),
             // The Speaker/grant/policy/template snapshot this session pinned. Cancelled by the
             // registry on any mutation that revokes it, exactly like the external tool guard.
             runtimes

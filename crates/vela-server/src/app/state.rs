@@ -810,9 +810,7 @@ impl AppState {
             Ok(guard) => guard,
             Err(_) => return SessionExternalMcp::default(),
         };
-        let mut catalog = SessionExternalMcp::new(resolved);
-        catalog.guard = Some(guard);
-        catalog
+        SessionExternalMcp::new(resolved, Arc::new(guard))
     }
 
     /// Injects the bounded materializer seam before public router/WS admission begins.

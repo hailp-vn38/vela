@@ -3,7 +3,6 @@ use crate::{
     tools::{
         builtin::BuiltinTool,
         device_mcp::LlmVisibleTool,
-        external_mcp::{ResolvedExternalMcp, ResolvedExternalTool},
         host::HostRoute,
     },
 };
@@ -14,7 +13,7 @@ pub(crate) enum ToolRoute {
     Builtin(BuiltinTool),
     Host(HostRoute),
     DeviceMcp(LlmVisibleTool),
-    ExternalMcp(ResolvedExternalMcp, ResolvedExternalTool),
+    External { server: usize, tool: usize },
     Disabled { code: &'static str },
 }
 

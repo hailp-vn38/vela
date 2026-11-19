@@ -154,10 +154,6 @@ impl SessionActor {
         &self,
         server_key: &str,
     ) -> Option<std::sync::Arc<dyn crate::telemetry::Telemetry>> {
-        self.external_mcp
-            .servers()
-            .iter()
-            .find(|server| server.server_key == server_key)
-            .map(|server| std::sync::Arc::clone(server.client.telemetry()))
+        self.external_mcp.telemetry_for_server(server_key)
     }
 }
