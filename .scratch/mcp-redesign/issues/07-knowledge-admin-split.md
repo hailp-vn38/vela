@@ -1,6 +1,6 @@
 # 07 — Tách `KnowledgeMcpAdmin`
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: —
 
@@ -16,7 +16,10 @@ Tài liệu thiết kế mục 6. `KnowledgeMcp` (`tools/knowledge_mcp/mod.rs`) 
 
 ## Acceptance
 
-- [ ] `KnowledgeMcp` không còn hàm quản trị nào.
-- [ ] `targeted knowledge_mcp vela-server`, `targeted admin_api vela-server`, `targeted mcp_server vela-server` PASS; sau đó `package vela-server`.
+- [x] `KnowledgeMcp` không còn hàm quản trị nào.
+- [x] `targeted knowledge_mcp vela-server`, `targeted admin_api vela-server`, `targeted mcp_server vela-server` PASS.
+- [x] `package vela-server` PASS.
 
 ## Comments
+
+- 2026-11-19: Đã chuyển các thao tác quản trị sang `KnowledgeMcpAdmin`; mọi targeted gate và package gate đều PASS.

@@ -367,7 +367,12 @@ pub(super) async fn admit(
             .config
             .wiki
             .enabled
-            .then(|| state.knowledge_mcp.get().cloned())
+            .then(|| {
+                state
+                    .knowledge_mcp
+                    .get()
+                    .map(|handles| Arc::clone(&handles.mcp))
+            })
             .flatten(),
         active_device_sessions: state.active_device_sessions.clone(),
         device_presence: Arc::clone(&state.device_presence),

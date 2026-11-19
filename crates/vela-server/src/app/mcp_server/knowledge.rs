@@ -95,9 +95,10 @@ async fn authenticate(
     if !auth.state.admission_gate().is_open() {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     }
-    let Some(core) = auth.state.knowledge_mcp.get() else {
+    let Some(handles) = auth.state.knowledge_mcp.get() else {
         return StatusCode::NOT_FOUND.into_response();
     };
+    let core = &handles.mcp;
     if !core.is_enabled() {
         return StatusCode::NOT_FOUND.into_response();
     }
@@ -148,9 +149,10 @@ impl ServerHandler for KnowledgeAdapter {
             return Err(ErrorData::invalid_params("invalid_cursor", None));
         }
         let context = context(&ctx)?;
-        let Some(core) = self.state.knowledge_mcp.get() else {
+        let Some(handles) = self.state.knowledge_mcp.get() else {
             return Err(ErrorData::invalid_request("unavailable", None));
         };
+        let core = &handles.mcp;
         Ok(ListToolsResult {
             tools: core
                 .list_tools(&context)
@@ -174,9 +176,10 @@ impl ServerHandler for KnowledgeAdapter {
     ) -> Result<CallToolResponse, ErrorData> {
         let mut context = context(&ctx)?;
         context.cancellation = ctx.ct.clone();
-        let Some(core) = self.state.knowledge_mcp.get() else {
+        let Some(handles) = self.state.knowledge_mcp.get() else {
             return Err(ErrorData::invalid_request("unavailable", None));
         };
+        let core = &handles.mcp;
         let result = match core
             .call_tool(
                 &context,
