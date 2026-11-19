@@ -24,3 +24,6 @@ mod policy;
 
 #[path = "external_mcp_admission/probes.rs"]
 mod probes;
+
+#[path = "external_mcp_admission/degraded.rs"]
+mod degraded;

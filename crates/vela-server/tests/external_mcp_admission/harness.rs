@@ -53,7 +53,9 @@ pub use vela_server::{
         EXTERNAL_MCP_SESSION_TOOL_CAP_EXCEEDED_TOTAL, MCP_RESOLVE_FAILURE_TOTAL,
         MCP_RESOLVE_SUCCESS_TOTAL, RecordingTelemetry,
     },
-    tools::external_mcp::{ExternalMcpExclusionReason, ExternalMcpManager, SessionExternalMcp},
+    tools::external_mcp::{
+        ExternalMcpAdmission, ExternalMcpExclusionReason, ExternalMcpManager, SessionExternalMcp,
+    },
 };
 
 // ---------------------------------------------------------------------------
@@ -585,6 +587,26 @@ impl Voice {
             .resolve_session_profile("device")
             .await
             .expect("the seeded Device is admitted")
+    }
+
+    /// Builds the External MCP service directly so tests that only inspect catalog admission do
+    /// not need to prepare a WebSocket session profile.
+    pub fn external_mcp_admission(&self) -> ExternalMcpAdmission {
+        ExternalMcpAdmission::new(
+            self.state
+                .database
+                .as_ref()
+                .expect("External MCP admission test has a database")
+                .as_ref()
+                .clone(),
+            Arc::clone(
+                self.state
+                    .external_mcp
+                    .as_ref()
+                    .expect("External MCP admission test has a manager"),
+            ),
+            Arc::clone(&self.state.secret_resolver),
+        )
     }
 
     pub async fn upgrade(&self) -> WsStatusCode {

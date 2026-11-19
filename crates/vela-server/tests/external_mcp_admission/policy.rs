@@ -21,7 +21,7 @@ async fn external_mcp_outbound_policy_refuses_unlisted_destinations_and_redirect
     )
     .await;
     assert!(
-        voice.admit().await.external_mcp().is_empty(),
+        voice.external_mcp_admission().admit(1).await.is_empty(),
         "a redirect must not be a way to reach a catalog the operator never approved"
     );
     assert_eq!(voice.upgrade().await, WsStatusCode::SWITCHING_PROTOCOLS);
@@ -38,7 +38,7 @@ async fn external_mcp_outbound_policy_refuses_unlisted_destinations_and_redirect
     let pool = voice.database().await;
     seed(&pool).await;
     bind_server(&pool, "kitchen", &server.url(), "{}", ("none", None, None)).await;
-    assert!(voice.admit().await.external_mcp().is_empty());
+    assert!(voice.external_mcp_admission().admit(1).await.is_empty());
     assert_eq!(
         server.calls(),
         0,
@@ -60,7 +60,7 @@ async fn external_mcp_https_never_falls_back_to_an_unvalidated_connection() {
     bind_server(&pool, "kitchen", &https, "{}", ("none", None, None)).await;
 
     assert!(
-        voice.admit().await.external_mcp().is_empty(),
+        voice.external_mcp_admission().admit(1).await.is_empty(),
         "a certificate the client cannot validate leaves the server with no tools"
     );
     assert_eq!(server.calls(), 0);
@@ -99,7 +99,7 @@ async fn external_mcp_publishes_only_enabled_bindings_of_enabled_servers() {
         .unwrap();
 
     assert_eq!(
-        names(voice.admit().await.external_mcp()),
+        names(&voice.external_mcp_admission().admit(1).await),
         Vec::<String>::new()
     );
     assert_eq!(voice.upgrade().await, WsStatusCode::SWITCHING_PROTOCOLS);
@@ -114,7 +114,7 @@ async fn an_agent_without_mcp_bindings_admits_without_external_tools() {
     let pool = voice.database().await;
     seed(&pool).await;
 
-    assert!(voice.admit().await.external_mcp().is_empty());
+    assert!(voice.external_mcp_admission().admit(1).await.is_empty());
     assert_eq!(voice.upgrade().await, WsStatusCode::SWITCHING_PROTOCOLS);
     voice.task.abort();
 }
