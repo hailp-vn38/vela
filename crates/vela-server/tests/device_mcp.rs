@@ -20,7 +20,7 @@ use harness::{
     config, database_url, external_tool, seed_reviewed, start,
 };
 
-const DEVICE_TIMEOUT_CODE: &str = "timeout";
+const DEVICE_TIMEOUT_CODE: &str = "device_tool_timeout";
 
 async fn device_scenario(
     rounds: Vec<Round>,

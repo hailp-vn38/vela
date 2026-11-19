@@ -58,7 +58,7 @@ Khi file này lệch với tài liệu thiết kế, tài liệu thiết kế l�
 | 08 | [Knowledge là `ServerToolHost`, Wiki qua `KnowledgeVoiceView`](issues/08-knowledge-host-voice-view.md) | 06, 07 | resolved |
 | 09 | [`McpEndpoint<H>` cho HTTP inbound](issues/09-mcp-endpoint.md) | 06, 08 | ready-for-agent |
 | 10 | [Test đặc tả Device Tool Call](issues/10-device-call-characterization.md) | 03 | ready-for-agent |
-| 11 | [`DeviceMcpLink`: Device qua `spawn_tool_call`](issues/11-device-mcp-link.md) | 02, 10 | ready-for-agent |
+| 11 | [`DeviceMcpLink`: Device qua `spawn_tool_call`](issues/11-device-mcp-link.md) | 02, 10 | resolved |
 | 12 | [Đóng: tài liệu, ADR, dọn dẹp](issues/12-close-out.md) | 05, 09, 11 | ready-for-agent |
 
 Thứ tự: 01, 03 và 07 bắt đầu song song được (file khác nhau). Sau 01 là 02. Sau 02 có ba nhánh:
