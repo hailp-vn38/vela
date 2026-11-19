@@ -23,6 +23,8 @@ use crate::tools::builtin::SWITCH_TEMPLATE_TOOL_NAME;
 use tokio::sync::{mpsc, watch};
 
 #[cfg(test)]
+mod catalog_characterization_tests;
+#[cfg(test)]
 mod tests;
 
 mod system;
