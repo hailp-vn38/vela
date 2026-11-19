@@ -1,6 +1,6 @@
 # 03 — Tool Failure Code và tách `round.rs`
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: —
 
@@ -20,8 +20,10 @@ Tài liệu thiết kế mục 5; ADR-0157 quyết định 4; invariant M10. Tic
 
 ## Acceptance
 
-- [ ] Không chuỗi code nào của External, System, Knowledge thay đổi (test hiện có giữ nguyên).
-- [ ] Test bảng mới PASS.
-- [ ] `targeted tools::outcome vela-server`, `targeted tool_round_executor vela-server`, `targeted system_mcp vela-server`, `targeted knowledge_mcp vela-server` PASS; sau đó `package vela-server`.
+- [x] Không chuỗi code nào của External, System, Knowledge thay đổi (test hiện có giữ nguyên).
+- [x] Test bảng mới PASS.
+- [x] `targeted tools::outcome vela-server`, `targeted tool_round_executor vela-server`, `targeted system_mcp vela-server`, `targeted knowledge_mcp vela-server` PASS; sau đó `package vela-server`.
 
 ## Comments
+
+- 2026-11-19: `tools::outcome` 9 passed; `tool_round_executor` 12 passed; `system_mcp` 3 passed; `knowledge_mcp` 11 passed; `package vela-server` PASS.
