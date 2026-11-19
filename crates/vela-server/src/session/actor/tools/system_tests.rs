@@ -125,7 +125,7 @@ async fn abort_discards_system_completion_and_cancels_waiting_read() {
             generation,
             call_id: "late".into(),
             source: super::async_call::ToolSource::System,
-            outcome: crate::tools::round::ToolOutcome::from_server_json(
+            outcome: crate::tools::outcome::ToolOutcome::from_server_json(
                 serde_json::json!({"late":true}),
                 4_096,
             ),

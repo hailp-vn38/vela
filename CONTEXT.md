@@ -491,7 +491,7 @@ The component implementing protocol lifecycle and message transport for an Exter
 _Avoid_: database repository, arbitrary HTTP client, SessionActor configuration source
 
 **Tool Origin**:
-The typed identity a Session Tool Catalog routes an LLM-visible name to: a server builtin, a disabled builtin, a server-side tool host (System MCP or Knowledge), a Device MCP original name, or an External MCP server key with original name.
+The typed identity the Session Tool Catalog resolves for an LLM-visible tool name: a server builtin, a known but disabled builtin, a server-side tool host (System MCP or Knowledge Voice view), a Device MCP original name, or an External MCP server/tool pair. The visible name is not itself authority.
 _Avoid_: LLM-visible name as authority, bind-order routing, source precedence
 
 **External Tool Segment**:
@@ -634,7 +634,7 @@ A logical LLM ToolCall routed to External MCP, with at most one outbound attempt
 _Avoid_: retried HTTP request, dangling tool call, remote error passthrough
 
 **Tool Failure Code**:
-The bounded code a failed Tool Call reports to the language model: `<source>_tool_<class>` when the failure belongs to one tool source, or a source-independent code such as `unknown_tool` or `invalid_arguments`. It never carries a remote body, URL, argument or credential.
+The canonical bounded code for a failed Tool Call, generated from the shared failure type: `<source>_tool_<class>` when the failure belongs to one tool source, or a source-independent code such as `unknown_tool` or `invalid_arguments`. The code never carries a remote body, URL, argument or credential. Knowledge's inbound MCP transport may preserve its existing human-readable validation/execution detail separately; Voice Tool Results use only the canonical code.
 _Avoid_: error message, remote error passthrough, turn failure code
 
 **Tool-round Executor**:
@@ -646,7 +646,7 @@ A Conversational Turn's session-local time limit for the Tool-round Executor, st
 _Avoid_: per-call timeout only, unbounded tool loop, audio pipeline budget
 
 **Session Tool Catalog**:
-An immutable snapshot of all LLM-visible tools resolved and validated at admission, together with the one Tool Origin each name routes to, retained unchanged until the Voice Session disconnects; Device MCP tools join it once, when discovery completes. A builtin always wins a name; two other sources sharing a name both lose it.
+An immutable snapshot of all LLM-visible tools resolved and validated at admission, together with the one Tool Origin each name routes to, retained unchanged until the Voice Session disconnects; Device MCP tools join it once, when discovery completes. Every listed name resolves. A known but disabled builtin resolves to its established disabled result without being listed. A builtin always wins a name; two other sources sharing a name both lose it.
 _Avoid_: removing capability after a runtime failure, DB availability mutation from tools/call telemetry, implicit circuit breaker, routing an unlisted name
 
 **External MCP Call Limiter**:

@@ -4,8 +4,8 @@ use crate::tools::{
         McpIncoming, McpOutgoing, PendingDiscoveryKind, device_outcome, log_action_envelope_shape,
         parse_tools_page, visible_tools,
     },
+    outcome::ToolOutcome,
     outcome::{FailureClass, ToolFailure, ToolSource},
-    round::ToolOutcome,
 };
 use std::time::Duration;
 

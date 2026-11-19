@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use crate::tools::{
     external_mcp::ExternalMcpError,
-    round::{ToolOutcome, external_tool_error_class},
+    outcome::{ToolOutcome, external_tool_error_class},
 };
 use tokio_util::sync::CancellationToken;
 

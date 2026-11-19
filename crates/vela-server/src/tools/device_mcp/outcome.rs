@@ -1,6 +1,6 @@
 use crate::tools::{
+    outcome::ToolOutcome,
     outcome::{FailureClass, ToolFailure, ToolSource},
-    round::ToolOutcome,
 };
 
 fn normalized_device_outcome(result: serde_json::Value, max_chars: usize) -> ToolOutcome {
@@ -244,7 +244,7 @@ mod tests {
     #[test]
     fn only_device_action_responses_request_direct_speech() {
         let action = serde_json::json!({"action":"RESPONSE","response":"x"});
-        let system = crate::tools::round::ToolOutcome::from_server_json(action.clone(), 4_096);
+        let system = crate::tools::outcome::ToolOutcome::from_server_json(action.clone(), 4_096);
         let device = device_outcome(
             serde_json::json!({
                 "isError": false,

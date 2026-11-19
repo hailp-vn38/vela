@@ -4,7 +4,7 @@ use super::*;
 
 use crate::{
     session::TurnId,
-    tools::{builtin::BuiltinTool, round::ToolOutcome},
+    tools::{builtin::BuiltinTool, outcome::ToolOutcome},
 };
 use std::{future::Future, time::Duration};
 use tokio::time::timeout;

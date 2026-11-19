@@ -252,7 +252,7 @@ pub(super) async fn handle_socket(
             &config.mcp,
             vision_capability(&config),
         )
-        .with_tool_round_limits(crate::tools::round::ToolRoundLimits::from_config(
+        .with_tool_round_limits(crate::tools::limits::ToolRoundLimits::from_config(
             &config.llm.tools,
         ))
         .with_writer_events(writer_event_rx)
