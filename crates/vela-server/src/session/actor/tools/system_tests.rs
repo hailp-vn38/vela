@@ -399,7 +399,9 @@ async fn web_assistant_reminders_target_itself_until_a_physical_device_is_bound(
 #[tokio::test]
 async fn disabled_reminder_tools_hide_legacy_task_reminders_and_reject_calls() {
     let mut actor = tests::session_with_external_mcp(Default::default());
-    actor.job_submit = Some(crate::services::task_flow::VoiceTaskSubmit::unbacked_for_test());
+    actor = actor.with_job_submit(Some(
+        crate::services::task_flow::VoiceTaskSubmit::unbacked_for_test(),
+    ));
     let advertised = actor.available_llm_tools();
     assert!(
         advertised

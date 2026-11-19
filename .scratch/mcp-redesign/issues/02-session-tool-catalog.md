@@ -1,6 +1,6 @@
 # 02 — `SessionToolCatalog` và `ToolRoute`
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: 01
 
@@ -26,8 +26,10 @@ Tài liệu thiết kế mục 3; ADR-0157 quyết định 1–2; invariant M1�
 
 ## Acceptance
 
-- [ ] K1–K13 PASS.
-- [ ] Test đơn vị của `CatalogBuilder` PASS.
-- [ ] `targeted session::actor::tools vela-server`, `targeted tool_round_executor vela-server`, `targeted web_assistant vela-server` PASS; sau đó `package vela-server`.
+- [x] K1–K13 PASS.
+- [x] Test đơn vị của `CatalogBuilder` PASS.
+- [x] `targeted session::actor::tools vela-server`, `targeted tool_round_executor vela-server`, `targeted web_assistant vela-server` PASS; sau đó `package vela-server`.
 
 ## Comments
+
+- Ticket 02 implementation and acceptance gates passed on `work/mcp-redesign-02`; package gate passed after freeing disk space with the repository prune wrapper (600s).

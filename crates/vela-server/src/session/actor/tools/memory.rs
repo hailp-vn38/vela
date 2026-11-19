@@ -28,10 +28,10 @@ const CLAIM_PHRASES: [&str; 3] = ["đã nhớ", "đã quên", "đã lưu"];
 
 impl SessionActor {
     pub(in super::super) fn execute_memory_tool(&mut self, call: ToolCall, budget: Duration) {
-        let Some(memory) = self.session_memory.clone() else {
-            self.reject_memory_tool(call, "memory_disabled");
-            return;
-        };
+        let memory = self
+            .session_memory
+            .clone()
+            .expect("the Session Tool Catalog only routes admitted memory tools");
         let turn = self.turn.as_ref();
         let turn_id = turn.map(|turn| turn.turn_id);
         let cancellation = turn.map(|turn| turn.cancellation.clone());
@@ -91,19 +91,6 @@ impl SessionActor {
             },
             work,
         );
-    }
-
-    fn reject_memory_tool(&mut self, call: ToolCall, code: &'static str) {
-        tracing::warn!(
-            subsystem = "voice.llm",
-            event = "voice_memory_tool_rejected",
-            session_id = %self.session_id,
-            tool = %call.name,
-            call_id = %call.id,
-            code,
-            "Memory tool rejected"
-        );
-        self.complete_tool_call(call, crate::tools::round::ToolOutcome::failed(code));
     }
 
     /// Only a write's success is a Memory Receipt; a recall proves nothing was saved.
