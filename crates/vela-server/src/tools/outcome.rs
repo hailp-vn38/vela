@@ -1,5 +1,5 @@
 //! Bounded outcomes for completed tool calls and source-specific failure codes.
-use std::borrow::Cow;
+use std::{borrow::Cow, sync::Arc};
 
 use super::external_mcp::{ExternalMcpError, ExternalToolOutcome};
 
@@ -36,13 +36,19 @@ pub enum CommonFailure {
 }
 
 /// One source/class failure or a code shared across origins, with the canonical wire spelling.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum ToolFailure {
     Source {
         source: ToolSource,
         class: FailureClass,
     },
     Common(CommonFailure),
+    /// Human-readable detail retained for transports that historically returned it.
+    /// `code()` remains canonical and source-independent for session Tool Results.
+    Message {
+        failure: Box<ToolFailure>,
+        message: Arc<str>,
+    },
 }
 
 impl ToolFailure {
@@ -54,14 +60,22 @@ impl ToolFailure {
         Self::Common(failure)
     }
 
-    pub const fn code(self) -> &'static str {
+    pub fn with_message(failure: Self, message: impl Into<Arc<str>>) -> Self {
+        Self::Message {
+            failure: Box::new(failure),
+            message: message.into(),
+        }
+    }
+
+    pub fn code(&self) -> &'static str {
         use FailureClass as C;
         use ToolSource as S;
         match self {
             Self::Common(CommonFailure::InvalidArguments) => "invalid_arguments",
             Self::Common(CommonFailure::ResourceNotFound) => "resource_not_found",
             Self::Common(CommonFailure::ResultTooLarge) => "tool_result_too_large",
-            Self::Source { source, class } => match (source, class) {
+            Self::Message { failure, .. } => failure.code(),
+            Self::Source { source, class } => match (*source, *class) {
                 (S::Device, C::Timeout) => "device_tool_timeout",
                 (S::Device, C::Unavailable) => "device_tool_unavailable",
                 (S::Device, C::Error) => "device_tool_error",
@@ -84,6 +98,27 @@ impl ToolFailure {
                 _ => "unknown_tool",
             },
         }
+    }
+
+    /// Returns preserved transport detail when available, otherwise the canonical failure code.
+    pub fn message(&self) -> &str {
+        match self {
+            Self::Message { message, .. } => message,
+            failure => failure.code(),
+        }
+    }
+
+    pub fn without_message(&self) -> Self {
+        match self {
+            Self::Message { failure, .. } => (**failure).clone(),
+            failure => failure.clone(),
+        }
+    }
+}
+
+impl std::fmt::Display for ToolFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.message())
     }
 }
 
@@ -379,6 +414,23 @@ mod tests {
         for (failure, expected) in cases {
             assert_eq!(ToolFailure::common(failure).code(), expected);
         }
+    }
+
+    #[test]
+    fn transport_detail_does_not_change_the_tool_result_code() {
+        let failure = ToolFailure::with_message(
+            ToolFailure::common(CommonFailure::InvalidArguments),
+            "invalid_arguments: missing required field",
+        );
+        assert_eq!(failure.code(), "invalid_arguments");
+        assert_eq!(
+            failure.message(),
+            "invalid_arguments: missing required field"
+        );
+        assert_eq!(
+            ToolOutcome::failure(failure).code.as_deref(),
+            Some("invalid_arguments")
+        );
     }
 
     #[test]

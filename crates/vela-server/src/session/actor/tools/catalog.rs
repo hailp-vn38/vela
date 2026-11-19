@@ -8,11 +8,14 @@ use crate::{
             BuiltinTool, LEGACY_REMINDER_TOOL_NAMES, MEMORY_TOOL_NAMES, REMINDER_TOOL_NAMES,
             TASK_SUITE_TOOL_NAMES, WIKI_TOOL_NAMES, exit_tool_definition,
             is_legacy_reminder_tool_name, memory_tool_definitions, reminder_tool_definitions,
-            switch_template_tool_definition, wiki_tool_definitions,
+            switch_template_tool_definition,
         },
         catalog::{CatalogBuilder, CatalogSource, ToolRoute},
+        host::HostRoute,
+        knowledge_mcp::voice_view::KnowledgeVoiceView,
     },
 };
+use std::sync::Arc;
 
 impl SessionActor {
     /// Rebuilds the immutable admission snapshot while the actor is still being assembled.
@@ -92,11 +95,15 @@ impl SessionActor {
         }
 
         if self.session_wiki.is_some() {
-            for definition in wiki_tool_definitions() {
+            let host = Arc::new(KnowledgeVoiceView::new(Arc::clone(
+                self.session_wiki.as_ref().expect("checked above"),
+            )));
+            let route = HostRoute::knowledge_voice(host, self.max_tool_result_chars);
+            for definition in route.definitions() {
                 builder.add_builtin(
                     definition.name.clone(),
                     Some(definition),
-                    ToolRoute::Builtin(BuiltinTool::Wiki),
+                    ToolRoute::Host(route.clone()),
                 );
             }
         } else {

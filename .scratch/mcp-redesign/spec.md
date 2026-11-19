@@ -52,10 +52,10 @@ Khi file này lệch với tài liệu thiết kế, tài liệu thiết kế l�
 | 02 | [`SessionToolCatalog` và `ToolRoute`](issues/02-session-tool-catalog.md) | 01 | ready-for-agent |
 | 03 | [Tool Failure Code và tách `round.rs`](issues/03-tool-failure-code.md) | — | ready-for-agent |
 | 04 | [`SessionExternalMcp::call` và `ToolAuthority`](issues/04-external-session-call.md) | 02 | ready-for-agent |
-| 05 | [`ExternalMcpAdmission`](issues/05-external-mcp-admission.md) | 04 | ready-for-agent |
+| 05 | [`ExternalMcpAdmission`](issues/05-external-mcp-admission.md) | 04 | resolved |
 | 06 | [`ServerToolHost` và System MCP](issues/06-server-tool-host-system.md) | 02, 03 | ready-for-agent |
 | 07 | [Tách `KnowledgeMcpAdmin`](issues/07-knowledge-admin-split.md) | — | ready-for-agent |
-| 08 | [Knowledge là `ServerToolHost`, Wiki qua `KnowledgeVoiceView`](issues/08-knowledge-host-voice-view.md) | 06, 07 | ready-for-agent |
+| 08 | [Knowledge là `ServerToolHost`, Wiki qua `KnowledgeVoiceView`](issues/08-knowledge-host-voice-view.md) | 06, 07 | resolved |
 | 09 | [`McpEndpoint<H>` cho HTTP inbound](issues/09-mcp-endpoint.md) | 06, 08 | ready-for-agent |
 | 10 | [Test đặc tả Device Tool Call](issues/10-device-call-characterization.md) | 03 | ready-for-agent |
 | 11 | [`DeviceMcpLink`: Device qua `spawn_tool_call`](issues/11-device-mcp-link.md) | 02, 10 | ready-for-agent |

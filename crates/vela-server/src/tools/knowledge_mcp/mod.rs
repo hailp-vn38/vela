@@ -2,10 +2,12 @@
 //! token management, and tool dispatch.
 
 mod admin;
+mod host;
 mod settings;
 mod staging;
 #[cfg(test)]
 mod tests;
+pub(crate) mod voice_view;
 
 pub(crate) use admin::KnowledgeMcpAdmin;
 pub(crate) use settings::{

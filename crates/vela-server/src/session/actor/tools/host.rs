@@ -31,14 +31,36 @@ impl SessionActor {
         let source = route.source;
         let max_result_chars = route.max_result_chars;
         let dispatched = call.clone();
+        let session_id = self.session_id.clone();
+        let turn_id = self.current_turn_id().map(|id| id.get());
+        if source == ToolSource::Knowledge {
+            tracing::info!(
+                event = "voice_wiki_tool_called",
+                session_id = %session_id,
+                turn_id,
+                tool = %call.name,
+                call_id = %call.id,
+            );
+        }
         let work = async move {
-            match host
+            let outcome = match host
                 .call_tool(&context, &dispatched.name, dispatched.arguments)
                 .await
             {
                 Ok(value) => ToolOutcome::from_server_json(value, max_result_chars),
                 Err(failure) => ToolOutcome::failure(failure),
+            };
+            if source == ToolSource::Knowledge {
+                tracing::info!(
+                    event = "voice_wiki_tool_completed",
+                    session_id = %session_id,
+                    turn_id,
+                    tool = %dispatched.name,
+                    call_id = %dispatched.id,
+                    code = outcome.code.as_deref().unwrap_or("ok"),
+                );
             }
+            outcome
         };
         let unavailable = ToolFailure::source(source, FailureClass::Unavailable).code();
         let timed_out = ToolFailure::source(source, FailureClass::Timeout).code();

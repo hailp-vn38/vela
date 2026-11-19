@@ -16,12 +16,9 @@ pub(crate) enum ToolRoute {
 impl ToolRoute {
     pub(crate) fn requires_llm_continuation(&self) -> bool {
         match self {
-            Self::Builtin(
-                BuiltinTool::TaskSuite
-                | BuiltinTool::Reminder
-                | BuiltinTool::Memory
-                | BuiltinTool::Wiki,
-            ) => true,
+            Self::Builtin(BuiltinTool::TaskSuite | BuiltinTool::Reminder | BuiltinTool::Memory) => {
+                true
+            }
             Self::Host(route) => route.requires_llm_continuation,
             Self::Disabled { code } => matches!(
                 *code,

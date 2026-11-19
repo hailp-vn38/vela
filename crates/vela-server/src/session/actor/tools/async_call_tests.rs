@@ -271,7 +271,7 @@ async fn cancelling_the_turn_drops_work_without_sending_a_completion() {
         call,
         AsyncCallSpec {
             budget: Duration::from_secs(5),
-            source: ToolSource::Builtin(BuiltinTool::Wiki),
+            source: ToolSource::Host(crate::tools::outcome::ToolSource::Knowledge),
             unavailable: "unavailable",
             timed_out: "timeout",
         },

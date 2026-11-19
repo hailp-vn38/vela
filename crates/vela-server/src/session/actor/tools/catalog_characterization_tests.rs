@@ -17,7 +17,7 @@ use crate::{
         },
         device_mcp::LlmVisibleTool,
         host::HostRoute,
-        knowledge_mcp::KnowledgeMcp,
+        knowledge_mcp::{KnowledgeMcp, voice_view::KnowledgeVoiceView},
         system_mcp::{SystemMcp, SystemToolContext, tests::fixture as system_fixture},
     },
 };
@@ -27,6 +27,17 @@ use tracing_subscriber::layer::SubscriberExt;
 
 fn system_route(core: Arc<SystemMcp>, context: SystemToolContext) -> HostRoute {
     HostRoute::system(core, context, 4_096)
+}
+
+fn knowledge_voice_route(roots: &mut Roots) -> HostRoute {
+    let root = roots.path("voice-catalog-knowledge-host");
+    let knowledge = Arc::new(KnowledgeMcp::new(
+        Arc::new(WikiEngine::open(&root).unwrap()),
+        None,
+        true,
+        4_096,
+    ));
+    HostRoute::knowledge_voice(Arc::new(KnowledgeVoiceView::new(knowledge)), 4_096)
 }
 
 struct Roots(Vec<PathBuf>);
@@ -174,7 +185,10 @@ fn k2_builtin_name_wins_over_a_device_name_collision() {
     );
     assert!(matches!(
         actor.resolve_tool("server_wiki_search"),
-        Some(ToolRoute::Builtin(crate::tools::builtin::BuiltinTool::Wiki))
+        Some(ToolRoute::Host(HostRoute {
+            source: crate::tools::outcome::ToolSource::Knowledge,
+            ..
+        }))
     ));
 }
 
@@ -382,12 +396,16 @@ fn k9_silent_device_call_keeps_silent_delivery() {
 
 #[test]
 fn k10_wiki_forces_continuation_after_a_direct_exit_response() {
+    let mut roots = Roots::new();
     let mut builder = crate::tools::catalog::CatalogBuilder::new();
-    builder.add_builtin(
-        WIKI_SEARCH_TOOL_NAME,
-        None,
-        ToolRoute::Builtin(BuiltinTool::Wiki),
-    );
+    let route = knowledge_voice_route(&mut roots);
+    for definition in route.definitions() {
+        builder.add_builtin(
+            definition.name.clone(),
+            Some(definition),
+            ToolRoute::Host(route.clone()),
+        );
+    }
     builder.add_builtin(
         EXIT_TOOL_NAME,
         None,

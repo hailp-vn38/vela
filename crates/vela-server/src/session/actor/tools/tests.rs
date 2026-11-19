@@ -826,6 +826,15 @@ async fn session_tool_catalog_delivery_and_continuation_match_each_source_family
 
     let (core, context, _database) = fixture(true, 4_096).await;
     let system_target = ToolRoute::Host(HostRoute::system(core, context, 4_096));
+    let knowledge_target = match &system_target {
+        ToolRoute::Host(route) => {
+            let mut route = route.clone();
+            route.source = crate::tools::outcome::ToolSource::Knowledge;
+            route.requires_llm_continuation = true;
+            ToolRoute::Host(route)
+        }
+        _ => unreachable!("fixture is a server host"),
+    };
     let external_catalog = admitted_external_mcp();
     let (server, tool) = external_catalog
         .route("external.home_assistant.light_turn_on")
@@ -836,7 +845,7 @@ async fn session_tool_catalog_delivery_and_continuation_match_each_source_family
         (ToolRoute::Builtin(BuiltinTool::TaskSuite), LlmThenTts, true),
         (ToolRoute::Builtin(BuiltinTool::Reminder), LlmThenTts, true),
         (ToolRoute::Builtin(BuiltinTool::Memory), LlmThenTts, true),
-        (ToolRoute::Builtin(BuiltinTool::Wiki), LlmThenTts, true),
+        (knowledge_target, LlmThenTts, true),
         (
             ToolRoute::Builtin(BuiltinTool::EndConversation),
             Silent,

@@ -1,3 +1,4 @@
+mod admission;
 pub mod client;
 pub(crate) mod diagnostic;
 pub mod manager;
@@ -17,6 +18,7 @@ pub(crate) use crate::database::{
 pub(crate) use authority::AuthorityPermit;
 pub(crate) use authority::ToolAuthority;
 
+pub use admission::ExternalMcpAdmission;
 pub use client::{
     ConnectFailure, ExternalMcpClient, ExternalToolOutcome, ExternalToolsPage, RawExternalTool,
 };
