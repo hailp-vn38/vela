@@ -1,6 +1,6 @@
 # 10 — Inject gateway lúc build, bỏ `SharedGatewayHub`
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: 07, 09
 
@@ -20,7 +20,7 @@ Mục 7 của tài liệu thiết kế. `SharedGatewayHub::global()` mặc đị
 
 - [x] `rg SharedGatewayHub crates/vela-server/src` không còn kết quả.
 - [x] Test mới: provider gateway build ở bootstrap gọi được account đã nạp từ DB mà không cần bước `set_global`.
-- [ ] `package vela-server` và `full` PASS.
+- [x] `package vela-server` và `full` PASS.
 
 ## Comments
 
@@ -32,4 +32,5 @@ Mục 7 của tài liệu thiết kế. `SharedGatewayHub::global()` mặc đị
 - Focused selectors after the final context/signature changes: gateway module — 16 passed; task-flow gateway executor — 3 passed; Muse closer — 10 passed; terminal-release context regression — 1 passed; job-session cleanup — 1 passed; vision provider — 1 passed; managed runtime shutdown/materializer — 1 passed. All used `scripts/agent-test.sh targeted ... vela-server` and passed.
 - `scripts/agent-test.sh check vela-server` passed (27s). `scripts/agent-test.sh run -- cargo fmt --all -- --check` passed (2s). `scripts/agent-test.sh run -- cargo clippy -p vela-server --all-targets -- -D warnings` passed (14s).
 - Transient failures were corrected and rerun: initial bootstrap compile errors (loader closure syntax, closer context scope, task-flow test arity, media context visibility); then the bootstrap executor test needed explicit hub context; the first broad gateway attempt found a binary crate-path error and a Muse fixture context mismatch. Clippy initially found argument-count lint and then outdated test callsites; dependencies were grouped into context structs and fixtures were updated. Final focused selectors, check, fmt, and clippy all passed.
-- `package vela-server` and workspace `full` remain `NOT_RUN`, reserved for final integration gates. Ticket status remains pending those gates.
+- Lúc ticket riêng kết thúc, `package vela-server` và workspace `full` còn NOT_RUN; cả hai đã PASS trước khi resolve ở final integration gate bên dưới.
+- Final integration gates on `feat/llm-gateway-call` at `8b79d3ad`: GatewayCall 13/13, Gateway provider 16/16, Muse 94 passed/1 ignored, endpoint normalization 1/1, persisted DB endpoint 1/1, bootstrap injection 1/1, task-flow executor 3/3, vision integration 1/1; `check`, fmt, clippy, `package vela-server`, and `full` all PASS via `scripts/agent-test.sh`.

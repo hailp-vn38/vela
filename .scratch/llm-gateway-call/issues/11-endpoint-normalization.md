@@ -1,6 +1,6 @@
 # 11 — Chuẩn hoá endpoint lúc load config
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: 06
 
@@ -16,8 +16,8 @@ Mục 8 của tài liệu thiết kế. `resolve_endpoint_for` chạy mỗi requ
 
 ## Acceptance
 
-- [ ] Test bảng cho bước normalize, phủ mọi nhánh của `resolve_endpoint_for` cũ.
-- [ ] Config đã lưu trong DB với URL legacy vẫn gọi tới URL mặc định của vendor (test qua `database_loader`).
+- [x] Test bảng cho bước normalize, phủ mọi nhánh của `resolve_endpoint_for` cũ.
+- [x] Config đã lưu trong DB với URL legacy vẫn gọi tới URL mặc định của vendor (test qua `database_loader`).
 
 ## Comments
 
@@ -25,4 +25,5 @@ Mục 8 của tài liệu thiết kế. `resolve_endpoint_for` chạy mỗi requ
 - Tests via `scripts/agent-test.sh`: normalization table 1 passed, 0 failed/ignored (1050 filtered); database-loader regression 1 passed, 0 failed/ignored (1050 filtered); Gateway provider suite 123 passed, 0 failed, 2 ignored (926 filtered).
 - Checks via `scripts/agent-test.sh`: `check vela-server` PASS (47s); `cargo fmt --all` PASS and format check PASS (2s); `cargo clippy -p vela-server --all-targets -- -D warnings` PASS (53s); `git diff --check` PASS. `rg resolve_endpoint_for crates/vela-server/src` returned no matches.
 - Iteration evidence: the first normalization-selector compile failed on a borrowed config value; the first fix exposed a moved-value error in the provider struct initializer. Calculating tags before the initializer fixed both, and the selector then passed. The first fmt check found formatting diffs; formatter and final fmt check passed.
-- NOT_RUN: `package vela-server`, `full` (reserved for integration final gates). Status remains `ready-for-agent` pending integration gates.
+- Lúc ticket riêng kết thúc, `package vela-server` và `full` còn NOT_RUN; cả hai đã PASS trước khi resolve ở final integration gate bên dưới.
+- Final integration gates on `feat/llm-gateway-call` at `8b79d3ad`: GatewayCall 13/13, Gateway provider 16/16, Muse 94 passed/1 ignored, endpoint normalization 1/1, persisted DB endpoint 1/1, bootstrap injection 1/1, task-flow executor 3/3, vision integration 1/1; `check`, fmt, clippy, `package vela-server`, and `full` all PASS via `scripts/agent-test.sh`.

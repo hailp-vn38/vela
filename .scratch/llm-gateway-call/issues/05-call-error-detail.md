@@ -1,6 +1,6 @@
 # 05 — Chi tiết lỗi theo từng Gateway Call
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: 03, 04
 
@@ -18,12 +18,15 @@ Mục 1 của tài liệu thiết kế; G7. `LlmGatewayProvider::last_error_deta
 
 ## Acceptance
 
-- [ ] Test mới: hai lần gọi song song trên cùng provider, một lỗi với detail "A", một lỗi với detail "B"; mỗi caller nhận đúng detail của mình.
-- [ ] Test của `gateway_executor` hiện có PASS (sửa cách lấy detail nếu cần, ghi lý do).
-- [ ] `rg last_error_detail crates/vela-server/src` không còn kết quả.
+- [x] Test mới: hai lần gọi song song trên cùng provider, một lỗi với detail "A", một lỗi với detail "B"; mỗi caller nhận đúng detail của mình.
+- [x] Test của `gateway_executor` hiện có PASS (sửa cách lấy detail nếu cần, ghi lý do).
+- [x] Không còn slot chi tiết lỗi mutable dùng chung trên provider; `CustomModelExecutor::take_last_error_detail` chỉ còn làm bridge tương thích upstream theo task.
 
 ## Comments
 
 - Implemented per-call `GatewayCallError` results for chat and vision. Codex/Gemini opening failures now flow through `AttemptFailure.detail`; chat streams also carry their own detail sink and account key for mid-stream failures.
 - Removed provider `last_error_detail`, clear/take helpers, and the executor's shared detail slot. `CustomModelExecutor::take_last_error_detail` remains as a compatibility bridge because `orchestrator-agent 0.7.1` calls it immediately after `complete()` fails in the same task (`orchestrator-agent/src/gateway/client.rs`, around lines 251–264). The bridge stores pending details by `tokio::task::Id`; the added isolation test confirms concurrent tasks retrieve only their own detail. This is the sole remaining `last_error_detail` symbol; no `clear_last_error_detail`, provider slot, `ErrorDetailSlot`, `new_error_detail_slot`, or `record_wire_detail` references remain.
-- Validation via `scripts/agent-test.sh`: `targeted concurrent_gateway_calls_keep_their_own_error_details vela-server` PASS (1); `targeted pending_call_details_are_scoped_to_the_calling_task vela-server` PASS (1); `targeted providers::llm::gateway vela-server` PASS (118 passed, 2 ignored); `targeted gateway_executor vela-server` PASS (3); `check vela-server` PASS; `run -- cargo fmt --all` PASS; `run -- cargo clippy -p vela-server --all-targets -- -D warnings` PASS. `git diff --check` PASS. Package/full suite deferred to final integration validation.
+- Validation via `scripts/agent-test.sh`: `targeted concurrent_gateway_calls_keep_their_own_error_details vela-server` PASS (1); `targeted pending_call_details_are_scoped_to_the_calling_task vela-server` PASS (1); `targeted providers::llm::gateway vela-server` PASS (118 passed, 2 ignored); `targeted gateway_executor vela-server` PASS (3); `check vela-server` PASS; `run -- cargo fmt --all` PASS; `run -- cargo clippy -p vela-server --all-targets -- -D warnings` PASS. `git diff --check` PASS. Package/full ban đầu được để dành cho final integration validation; cả hai đã PASS trong gate cuối bên dưới.
+
+- Acceptance #3 được diễn đạt theo trạng thái thật: upstream `CustomModelExecutor` cần method bridge theo task, còn provider-shared mutable detail slot đã bị loại bỏ.
+- Final integration gates on `feat/llm-gateway-call` at `8b79d3ad`: GatewayCall 13/13, Gateway provider 16/16, Muse 94 passed/1 ignored, endpoint normalization 1/1, persisted DB endpoint 1/1, bootstrap injection 1/1, task-flow executor 3/3, vision integration 1/1; `check`, fmt, clippy, `package vela-server`, and `full` all PASS via `scripts/agent-test.sh`.

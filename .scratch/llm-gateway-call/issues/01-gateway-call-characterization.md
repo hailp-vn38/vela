@@ -1,6 +1,6 @@
 # 01 — Test đặc tả Gateway Call
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: —
 
@@ -41,7 +41,8 @@ where F: FnMut(GatewayLease) -> Fut,
 
 ## Acceptance
 
-- [ ] Mọi test trong bảng có mặt, đặt tên theo mã kịch bản.
-- [ ] Sau ticket 02: `targeted llm_gateway vela-server` PASS.
+- [x] Mọi test trong bảng có mặt, đặt tên theo mã kịch bản.
+- [x] Sau ticket 02: `targeted llm_gateway vela-server` PASS.
 
 ## Comments
+- Final integration gates on `feat/llm-gateway-call` at `8b79d3ad`: GatewayCall 13/13, Gateway provider 16/16, Muse 94 passed/1 ignored, endpoint normalization 1/1, persisted DB endpoint 1/1, bootstrap injection 1/1, task-flow executor 3/3, vision integration 1/1; `check`, fmt, clippy, `package vela-server`, and `full` all PASS via `scripts/agent-test.sh`.
