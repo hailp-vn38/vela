@@ -166,7 +166,7 @@ pub struct SessionActor {
     /// and no hot path can re-resolve anything.  Admitting, calling and advertising these tools
     /// belongs to the shared Tool-round Executor, which this snapshot exists to feed.
     external_mcp: SessionExternalMcp,
-    system_mcp: Option<crate::tools::system_mcp::SessionSystemMcp>,
+    system_mcp: Option<crate::tools::host::HostRoute>,
     reminder_tools: Option<crate::services::notifications::SessionReminderTools>,
     session_memory: Option<crate::session::SessionMemory>,
     /// Knowledge authority for the read-only Wiki builtins, present while the Wiki is enabled.

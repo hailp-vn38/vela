@@ -453,7 +453,7 @@ async fn resolve_system_mcp(
     state: &AppState,
     assistant_auth: &crate::app::assistant::WebAssistantAuth,
     profile: &crate::session::EffectiveSessionProfile,
-) -> Option<crate::tools::system_mcp::SessionSystemMcp> {
+) -> Option<crate::tools::host::HostRoute> {
     if profile.device_db_id <= 0 || profile.agent_id <= 0 {
         return None;
     }
@@ -476,11 +476,11 @@ async fn resolve_system_mcp(
         deadline: tokio::time::Instant::now(),
     };
     assistant_auth.register_close(&context.revoked);
-    Some(crate::tools::system_mcp::SessionSystemMcp {
-        core: core.clone(),
-        tools: core.list_tools(&context),
+    Some(crate::tools::host::HostRoute::system(
+        core.clone(),
         context,
-    })
+        state.config.llm.max_tool_result_chars,
+    ))
 }
 
 /// The Voice Task reminder tools, when the Agent holds the reminder grant.

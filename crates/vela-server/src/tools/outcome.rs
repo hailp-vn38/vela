@@ -26,38 +26,63 @@ pub enum FailureClass {
     ReadOnly,
 }
 
-/// One source and failure class, with the canonical wire spelling.
+/// Failure codes shared across origins. These preserve the established ToolResult spellings
+/// for input validation and bounded server output.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct ToolFailure {
-    pub source: ToolSource,
-    pub class: FailureClass,
+pub enum CommonFailure {
+    InvalidArguments,
+    ResourceNotFound,
+    ResultTooLarge,
+}
+
+/// One source/class failure or a code shared across origins, with the canonical wire spelling.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ToolFailure {
+    Source {
+        source: ToolSource,
+        class: FailureClass,
+    },
+    Common(CommonFailure),
 }
 
 impl ToolFailure {
+    pub const fn source(source: ToolSource, class: FailureClass) -> Self {
+        Self::Source { source, class }
+    }
+
+    pub const fn common(failure: CommonFailure) -> Self {
+        Self::Common(failure)
+    }
+
     pub const fn code(self) -> &'static str {
         use FailureClass as C;
         use ToolSource as S;
-        match (self.source, self.class) {
-            (S::Device, C::Timeout) => "device_tool_timeout",
-            (S::Device, C::Unavailable) => "device_tool_unavailable",
-            (S::Device, C::Error) => "device_tool_error",
-            (S::External, C::Timeout) => "external_tool_timeout",
-            (S::External, C::Unavailable) => "external_tool_unavailable",
-            (S::External, C::Error) => "external_tool_error",
-            (S::External, C::AuthFailed) => "external_tool_auth_failed",
-            (S::External, C::InvalidResponse) => "external_tool_invalid_response",
-            (S::External, C::ProtocolError) => "external_tool_protocol_error",
-            (S::System, C::Denied) => "system_tool_denied",
-            (S::System, C::Unavailable) => "system_tool_unavailable",
-            (S::System, C::Timeout) => "system_tool_timeout",
-            (S::System, C::Cancelled) => "system_tool_cancelled",
-            (S::Knowledge, C::Denied) => "knowledge_tool_denied",
-            (S::Knowledge, C::Unavailable) => "knowledge_tool_unavailable",
-            (S::Knowledge, C::Timeout) => "knowledge_tool_timeout",
-            (S::Knowledge, C::Error) => "knowledge_tool_error",
-            (S::Knowledge, C::Cancelled) => "knowledge_tool_cancelled",
-            (S::Knowledge, C::ReadOnly) => "knowledge_tool_read_only",
-            _ => "unknown_tool",
+        match self {
+            Self::Common(CommonFailure::InvalidArguments) => "invalid_arguments",
+            Self::Common(CommonFailure::ResourceNotFound) => "resource_not_found",
+            Self::Common(CommonFailure::ResultTooLarge) => "tool_result_too_large",
+            Self::Source { source, class } => match (source, class) {
+                (S::Device, C::Timeout) => "device_tool_timeout",
+                (S::Device, C::Unavailable) => "device_tool_unavailable",
+                (S::Device, C::Error) => "device_tool_error",
+                (S::External, C::Timeout) => "external_tool_timeout",
+                (S::External, C::Unavailable) => "external_tool_unavailable",
+                (S::External, C::Error) => "external_tool_error",
+                (S::External, C::AuthFailed) => "external_tool_auth_failed",
+                (S::External, C::InvalidResponse) => "external_tool_invalid_response",
+                (S::External, C::ProtocolError) => "external_tool_protocol_error",
+                (S::System, C::Denied) => "system_tool_denied",
+                (S::System, C::Unavailable) => "system_tool_unavailable",
+                (S::System, C::Timeout) => "system_tool_timeout",
+                (S::System, C::Cancelled) => "system_tool_cancelled",
+                (S::Knowledge, C::Denied) => "knowledge_tool_denied",
+                (S::Knowledge, C::Unavailable) => "knowledge_tool_unavailable",
+                (S::Knowledge, C::Timeout) => "knowledge_tool_timeout",
+                (S::Knowledge, C::Error) => "knowledge_tool_error",
+                (S::Knowledge, C::Cancelled) => "knowledge_tool_cancelled",
+                (S::Knowledge, C::ReadOnly) => "knowledge_tool_read_only",
+                _ => "unknown_tool",
+            },
         }
     }
 }
@@ -123,11 +148,7 @@ impl From<Result<&ExternalToolOutcome, ExternalMcpError>> for ToolOutcome {
             Ok(success) => Self {
                 ok: !success.is_error,
                 code: success.is_error.then_some(Cow::Borrowed(
-                    ToolFailure {
-                        source: ToolSource::External,
-                        class: FailureClass::Error,
-                    }
-                    .code(),
+                    ToolFailure::source(ToolSource::External, FailureClass::Error).code(),
                 )),
                 content: success.content.clone(),
                 truncated: false,
@@ -154,10 +175,7 @@ pub fn external_tool_failure(error: ExternalMcpError) -> ToolFailure {
         ExternalMcpError::ToolInvalidResponse => FailureClass::InvalidResponse,
         _ => FailureClass::ProtocolError,
     };
-    ToolFailure {
-        source: ToolSource::External,
-        class,
-    }
+    ToolFailure::source(ToolSource::External, class)
 }
 
 pub fn external_tool_error_class(error: ExternalMcpError) -> &'static str {
@@ -337,7 +355,7 @@ mod tests {
         ];
 
         let codes = cases.map(|(source, class, expected)| {
-            let failure = ToolFailure { source, class };
+            let failure = ToolFailure::source(source, class);
             assert_eq!(failure.code(), expected);
             failure.code()
         });
@@ -346,6 +364,20 @@ mod tests {
                 !codes[..index].contains(code),
                 "duplicate failure code: {code}"
             );
+        }
+    }
+
+    #[test]
+    fn common_tool_failures_keep_their_origin_independent_codes() {
+        use super::{CommonFailure as C, ToolFailure};
+
+        let cases = [
+            (C::InvalidArguments, "invalid_arguments"),
+            (C::ResourceNotFound, "resource_not_found"),
+            (C::ResultTooLarge, "tool_result_too_large"),
+        ];
+        for (failure, expected) in cases {
+            assert_eq!(ToolFailure::common(failure).code(), expected);
         }
     }
 

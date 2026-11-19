@@ -1,5 +1,5 @@
 use super::*;
-use crate::tools::system_mcp::{SessionSystemMcp, tests::fixture};
+use crate::tools::{host::HostRoute, system_mcp::tests::fixture};
 use std::sync::Arc;
 
 async fn actor() -> (
@@ -8,14 +8,9 @@ async fn actor() -> (
     Arc<crate::database::Database>,
 ) {
     let (core, context, db) = fixture(true, 4096).await;
-    let tools = core.list_tools(&context);
     let (tx, rx) = mpsc::channel(16);
     let mut actor = tests::session_with_external_mcp(Default::default())
-        .with_system_mcp(Some(SessionSystemMcp {
-            core,
-            context,
-            tools,
-        }))
+        .with_system_mcp(Some(HostRoute::system(core, context, 4096)))
         .with_tool_status(true);
     actor.control_tx = tx;
     actor.mcp.result_delivery = crate::config::McpResultDelivery::Silent;
@@ -89,7 +84,10 @@ async fn system_results_use_llm_continuation_even_when_device_delivery_is_silent
         .collect();
     assert_eq!(states, ["started", "completed", "started", "failed"]);
     let caller = &actor.system_mcp.as_ref().unwrap().context.caller;
-    let crate::tools::system_mcp::SystemCaller::WebAssistant { agent_id, .. } = caller else {
+    let crate::tools::host::HostCaller::System(
+        crate::tools::system_mcp::SystemCaller::WebAssistant { agent_id, .. },
+    ) = caller
+    else {
         panic!("expected Studio Assistant")
     };
     db.tool_security.invalidate_agent(*agent_id);

@@ -1,7 +1,7 @@
 use super::{CatalogCandidate, SessionToolCatalog, ToolRoute};
 use crate::{
     providers::llm::ToolDefinition,
-    tools::{device_mcp::LlmVisibleTool, system_mcp::SessionSystemMcp},
+    tools::{device_mcp::LlmVisibleTool, host::HostRoute},
 };
 use std::collections::{HashMap, HashSet};
 
@@ -98,13 +98,13 @@ impl CatalogBuilder {
         drop(self.candidates.splice(index..index, candidates));
     }
 
-    pub(crate) fn add_system_tools(&mut self, system: SessionSystemMcp) {
-        for definition in &system.tools {
+    pub(crate) fn add_system_tools(&mut self, route: HostRoute) {
+        for definition in route.definitions() {
             self.add(
                 CatalogSource::System,
                 definition.name.clone(),
-                Some(definition.clone()),
-                ToolRoute::SystemMcp(system.clone()),
+                Some(definition),
+                ToolRoute::Host(route.clone()),
                 false,
             );
         }

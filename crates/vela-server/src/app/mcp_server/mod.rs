@@ -2,7 +2,10 @@
 mod auth;
 mod knowledge;
 use super::AppState;
-use crate::tools::system_mcp::{SystemCaller, SystemMcp, SystemToolContext};
+use crate::tools::{
+    host::{HostContext, ServerToolHost},
+    system_mcp::{SystemCaller, SystemMcp, SystemToolContext},
+};
 use axum::{
     Router,
     extract::{Request, State},
@@ -139,11 +142,9 @@ impl ServerHandler for Adapter {
         if request.is_some_and(|p| p.cursor.is_some()) {
             return Err(ErrorData::invalid_params("invalid_cursor", None));
         }
-        let context = context(&ctx)?;
+        let context = HostContext::from_system(context(&ctx)?);
         Ok(ListToolsResult {
-            tools: self
-                .core
-                .list_tools(&context)
+            tools: ServerToolHost::list_tools(self.core.as_ref(), &context)
                 .into_iter()
                 .map(|t| {
                     Tool::new(
@@ -161,19 +162,19 @@ impl ServerHandler for Adapter {
         request: CallToolRequestParams,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
-        let mut context = context(&ctx)?;
-        context.cancellation = ctx.ct.clone();
-        let result = match self
-            .core
-            .call_tool(
-                &context,
-                &request.name,
-                serde_json::Value::Object(request.arguments.unwrap_or_default()),
-            )
-            .await
+        let mut system_context = context(&ctx)?;
+        system_context.cancellation = ctx.ct.clone();
+        let host_context = HostContext::from_system(system_context);
+        let result = match ServerToolHost::call_tool(
+            self.core.as_ref(),
+            &host_context,
+            &request.name,
+            serde_json::Value::Object(request.arguments.unwrap_or_default()),
+        )
+        .await
         {
             Ok(value) => CallToolResult::structured(value),
-            Err(error) => CallToolResult::error(vec![ContentBlock::text(error.to_string())]),
+            Err(error) => CallToolResult::error(vec![ContentBlock::text(error.code())]),
         };
         Ok(result.into())
     }

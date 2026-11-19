@@ -74,10 +74,7 @@ impl KnowledgeToolError {
             Self::ExecutionFailed(_) => FailureClass::Error,
             Self::InvalidArguments(_) => return None,
         };
-        Some(ToolFailure {
-            source: ToolSource::Knowledge,
-            class,
-        })
+        Some(ToolFailure::source(ToolSource::Knowledge, class))
     }
 }
 
@@ -88,11 +85,7 @@ impl std::fmt::Display for KnowledgeToolError {
             Self::ExecutionFailed(message) => write!(
                 f,
                 "{}: {message}",
-                ToolFailure {
-                    source: ToolSource::Knowledge,
-                    class: FailureClass::Error
-                }
-                .code()
+                ToolFailure::source(ToolSource::Knowledge, FailureClass::Error).code()
             ),
             error => f.write_str(
                 &error

@@ -159,7 +159,7 @@ struct SocketRuntimes {
     active_device_sessions: Arc<crate::services::active_device_sessions::ActiveDeviceSessions>,
     device_presence: Arc<crate::services::device::presence::DevicePresence>,
     database: Option<Arc<crate::database::Database>>,
-    system_mcp: Option<crate::tools::system_mcp::SessionSystemMcp>,
+    system_mcp: Option<crate::tools::host::HostRoute>,
     reminder_tools: Option<crate::services::notifications::SessionReminderTools>,
     session_memory: Option<crate::session::SessionMemory>,
     session_wiki: Option<Arc<crate::tools::knowledge_mcp::KnowledgeMcp>>,
