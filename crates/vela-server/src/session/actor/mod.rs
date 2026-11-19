@@ -24,7 +24,7 @@ use crate::{
     },
     tools::{
         catalog::SessionToolCatalog,
-        device_mcp::{DiscoveredTool, LlmVisibleTool, McpRequestId, VisionCapability},
+        device_mcp::DeviceMcpLink,
         external_mcp::SessionExternalMcp,
         round::{ToolRoundFailure, ToolRoundLimits},
     },
@@ -35,7 +35,7 @@ use crate::{
     },
 };
 use std::{
-    collections::{HashMap, HashSet, VecDeque},
+    collections::{HashSet, VecDeque},
     time::{Duration, Instant},
 };
 
@@ -136,7 +136,7 @@ pub struct SessionActor {
     client_aec_asserted: bool,
     barge_in_enabled: bool,
     trust_client_aec_feature: bool,
-    mcp: DeviceMcpState,
+    mcp: DeviceMcpLink,
     /// One immutable index of every tool definition and route admitted to this session.
     tool_catalog: SessionToolCatalog,
     tool_batch: Option<ToolBatchState>,
@@ -393,32 +393,6 @@ impl ToolRoundState {
     }
 }
 
-#[derive(Default)]
-struct DeviceMcpState {
-    enabled: bool,
-    ready: bool,
-    failed: bool,
-    next_request_id: u64,
-    result_delivery: crate::config::McpResultDelivery,
-    tool_delivery: HashMap<String, crate::config::McpResultDelivery>,
-    call_timeout: std::time::Duration,
-    discovery_timeout: std::time::Duration,
-    discovered: Vec<DiscoveredTool>,
-    visible: Vec<LlmVisibleTool>,
-    pending: HashMap<McpRequestId, PendingMcpRequest>,
-    vision: Option<VisionCapability>,
-}
-
-struct PendingMcpRequest {
-    generation: Option<u64>,
-    deadline: Instant,
-    kind: PendingMcpKind,
-}
-enum PendingMcpKind {
-    Initialize,
-    ToolsList,
-    ToolCall { call: ToolCall },
-}
 /// One tool round in flight.
 ///
 /// `calls` is the whole round exactly as the model returned it, and `completed_calls` / `results`

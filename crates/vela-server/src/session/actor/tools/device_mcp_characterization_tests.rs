@@ -5,7 +5,7 @@ use crate::{
 };
 use std::time::Duration;
 
-const DEVICE_UNAVAILABLE_CODE: &str = "mcp_unavailable";
+const DEVICE_UNAVAILABLE_CODE: &str = "device_tool_unavailable";
 
 /// A previously admitted Device route can be replayed before the link becomes ready. The actor
 /// returns the existing bounded unavailable code without sending a request to the device.
@@ -57,5 +57,9 @@ async fn d7_admitted_device_call_before_discovery_is_unavailable() {
         .expect("the actor records one ToolResult");
     assert_eq!(result["ok"], false);
     assert_eq!(result["code"], DEVICE_UNAVAILABLE_CODE);
-    assert_eq!(actor.mcp.pending.len(), 0, "no Device MCP request was sent");
+    assert_eq!(
+        actor.mcp.pending_count(),
+        0,
+        "no Device MCP request was sent"
+    );
 }
