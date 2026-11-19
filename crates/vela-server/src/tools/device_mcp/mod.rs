@@ -4,7 +4,7 @@ mod link;
 mod outcome;
 mod wire;
 
-pub(crate) use link::{DeviceMcpLink, PendingDiscoveryKind};
+pub(crate) use link::{DeviceCallDelivery, DeviceMcpLink, PendingDiscoveryKind};
 pub(crate) use outcome::{device_outcome, log_action_envelope_shape};
 pub use wire::{
     DiscoveredTool, LlmVisibleTool, McpIncoming, McpOutgoing, McpRequestId, VisionCapability,

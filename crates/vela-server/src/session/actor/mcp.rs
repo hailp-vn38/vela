@@ -1,8 +1,8 @@
 use super::*;
 use crate::tools::{
     device_mcp::{
-        McpIncoming, McpOutgoing, PendingDiscoveryKind, device_outcome, log_action_envelope_shape,
-        parse_tools_page, visible_tools,
+        DeviceCallDelivery, McpIncoming, McpOutgoing, PendingDiscoveryKind, device_outcome,
+        log_action_envelope_shape, parse_tools_page, visible_tools,
     },
     outcome::ToolOutcome,
     outcome::{FailureClass, ToolFailure, ToolSource},
@@ -33,12 +33,23 @@ impl SessionActor {
     }
 
     pub(super) fn on_mcp_message(&mut self, incoming: McpIncoming) {
-        if self.mcp.on_incoming_call(&incoming) {
-            tracing::info!(
-                event = "mcp_tool_result_received",
-                "Device MCP tool result received"
-            );
-            return;
+        match self.mcp.on_incoming_call(&incoming) {
+            DeviceCallDelivery::Delivered => {
+                tracing::info!(
+                    event = "mcp_tool_result_received",
+                    "Device MCP tool result received"
+                );
+                return;
+            }
+            DeviceCallDelivery::LateDiscarded => {
+                tracing::info!(
+                    event = "async_tool_late_response_discarded",
+                    source = "device",
+                    "Late Device MCP tool response was discarded"
+                );
+                return;
+            }
+            DeviceCallDelivery::NotCall => {}
         }
         let (id, response) = match incoming {
             McpIncoming::Result { id, result } => (id, Ok(result)),
