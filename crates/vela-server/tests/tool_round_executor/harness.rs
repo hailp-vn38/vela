@@ -10,6 +10,7 @@ mod tts_test_support {
 }
 
 use std::{
+    collections::VecDeque,
     net::SocketAddr,
     sync::{
         Arc, Mutex,
@@ -716,6 +717,11 @@ pub struct Peer {
     /// When false, the peer records each `tools/call` and never answers it, so a test can watch a
     /// turn run out of time on a request that really was made.
     pub answer_device_calls: bool,
+    /// Optional per-call replies for Device MCP characterization. An empty queue preserves the
+    /// ordinary echo response; `Some(None)` deliberately withholds one reply.
+    pub device_call_responses: VecDeque<Option<serde_json::Value>>,
+    /// Request IDs for calls whose replies were deliberately withheld.
+    pub pending_device_response_ids: Vec<serde_json::Value>,
     /// Set once this peer has answered `tools/list`, which is when the session's Device MCP
     /// catalog exists.  A real client waits for discovery before it speaks, and so must the
     /// harness, or a turn would be built against a catalog that had not arrived yet.
@@ -778,6 +784,8 @@ impl Peer {
             playback: Vec::new(),
             turn_closed: false,
             answer_device_calls: true,
+            device_call_responses: VecDeque::new(),
+            pending_device_response_ids: Vec::new(),
             discovered: false,
         }
     }
@@ -792,11 +800,36 @@ impl Peer {
         );
     }
 
+    pub async fn wait_for_device_calls(&mut self, count: usize) {
+        self.pump_until(Duration::from_secs(5), |peer| {
+            peer.device_calls.len() >= count
+        })
+        .await;
+        assert!(
+            self.device_calls.len() >= count,
+            "the peer observed {count} Device MCP calls, got {}",
+            self.device_calls.len()
+        );
+    }
+
     pub async fn send(&mut self, value: serde_json::Value) {
         self.socket
             .send(Message::Text(value.to_string().into()))
             .await
             .unwrap();
+    }
+
+    pub async fn answer_pending_device_call(&mut self, result: serde_json::Value) {
+        let id = self
+            .pending_device_response_ids
+            .pop()
+            .expect("a withheld Device MCP call has a request ID");
+        self.send(serde_json::json!({
+            "type": "mcp",
+            "session_id": self.session_id,
+            "payload": {"jsonrpc":"2.0", "id":id, "result":result}
+        }))
+        .await;
     }
 
     pub async fn run_turn(&mut self) {
@@ -898,12 +931,16 @@ impl Peer {
                     name: name.clone(),
                     arguments: payload["params"]["arguments"].clone(),
                 });
-                if !self.answer_device_calls {
+                let scripted = self.device_call_responses.pop_front();
+                if !self.answer_device_calls || scripted.as_ref().is_some_and(Option::is_none) {
+                    self.pending_device_response_ids.push(id);
                     return;
                 }
-                serde_json::json!({
-                    "content": [{"type": "text", "text": format!("device:{name}")}],
-                    "isError": false
+                scripted.flatten().unwrap_or_else(|| {
+                    serde_json::json!({
+                        "content": [{"type": "text", "text": format!("device:{name}")}],
+                        "isError": false
+                    })
                 })
             }
             _ => serde_json::json!({}),

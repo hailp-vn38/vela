@@ -1,6 +1,6 @@
 # 10 — Test đặc tả Device Tool Call
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: 03
 
@@ -26,7 +26,9 @@ D4 và D7 kiểm tra code bằng một hằng trong test (`DEVICE_TIMEOUT_CODE`,
 
 ## Acceptance
 
-- [ ] D1–D9 PASS trên code hiện tại.
-- [ ] `targeted device_mcp vela-server` và `targeted protocol_e2e vela-server` PASS.
+- [x] D1–D9 PASS trên code hiện tại.
+- [x] `targeted device_mcp vela-server` và `targeted protocol_e2e vela-server` PASS.
 
 ## Comments
+
+- 2026-11-19: D1–D6, D8–D9 chạy qua WebSocket Peer harness trong `tests/device_mcp.rs`; D7 chạy qua actor test fixture với Device route đã admit nhưng link chưa ready. `targeted device_mcp` PASS (13 tests), actor D7 filter PASS (1 test), `targeted protocol_e2e` PASS (6 tests). Lần chạy `device_mcp` đầu lỗi compile do thiếu `support/admin_auth.rs` trong target mới; thêm module và chạy lại PASS.
