@@ -1,7 +1,7 @@
 //! Streamable HTTP MCP transport and Bearer / API-Key authentication for Knowledge (`WikiEngine`).
 
 use super::AppState;
-use crate::tools::knowledge_mcp::KnowledgeToolContext;
+use crate::tools::host::HostContext;
 use axum::{
     Router,
     extract::{Request, State},
@@ -9,13 +9,8 @@ use axum::{
     middleware::{self, Next},
     response::{IntoResponse, Response},
 };
-use rmcp::{
-    ErrorData, RoleServer, ServerHandler,
-    model::*,
-    service::RequestContext,
-    transport::streamable_http_server::{
-        StreamableHttpServerConfig, StreamableHttpService, session::local::LocalSessionManager,
-    },
+use rmcp::transport::streamable_http_server::{
+    StreamableHttpServerConfig, StreamableHttpService, session::local::LocalSessionManager,
 };
 use std::{sync::Arc, time::Duration};
 
@@ -62,9 +57,12 @@ pub(super) fn router(state: &AppState) -> Router<AppState> {
     let adapter_state = state.clone();
     let service = StreamableHttpService::new(
         move || {
-            Ok(KnowledgeAdapter {
-                state: adapter_state.clone(),
-            })
+            let core = adapter_state
+                .knowledge_mcp
+                .get()
+                .map(|handles| Arc::clone(&handles.mcp))
+                .expect("knowledge MCP middleware admits only an initialized host");
+            Ok(super::endpoint::McpEndpoint::new(core))
         },
         Arc::new(LocalSessionManager::default()),
         config,
@@ -113,84 +111,11 @@ async fn authenticate(
         .deadline
         .saturating_duration_since(tokio::time::Instant::now())
         + Duration::from_secs(5);
-    request.extensions_mut().insert(ctx);
+    request
+        .extensions_mut()
+        .insert(HostContext::from_knowledge(ctx));
     match tokio::time::timeout(request_timeout, next.run(request)).await {
         Ok(response) => response,
         Err(_) => StatusCode::GATEWAY_TIMEOUT.into_response(),
-    }
-}
-
-#[derive(Clone)]
-struct KnowledgeAdapter {
-    state: AppState,
-}
-
-fn context(ctx: &RequestContext<RoleServer>) -> Result<KnowledgeToolContext, ErrorData> {
-    ctx.extensions
-        .get::<http::request::Parts>()
-        .and_then(|p| p.extensions.get::<KnowledgeToolContext>())
-        .cloned()
-        .ok_or_else(|| ErrorData::invalid_request("unauthorized", None))
-}
-
-impl ServerHandler for KnowledgeAdapter {
-    fn get_info(&self) -> ServerConfig {
-        let mut info = ServerConfig::default();
-        info.capabilities = ServerCapabilities::builder().enable_tools().build();
-        info
-    }
-
-    async fn list_tools(
-        &self,
-        request: Option<PaginatedRequestParams>,
-        ctx: RequestContext<RoleServer>,
-    ) -> Result<ListToolsResult, ErrorData> {
-        if request.is_some_and(|p| p.cursor.is_some()) {
-            return Err(ErrorData::invalid_params("invalid_cursor", None));
-        }
-        let context = context(&ctx)?;
-        let Some(handles) = self.state.knowledge_mcp.get() else {
-            return Err(ErrorData::invalid_request("unavailable", None));
-        };
-        let core = &handles.mcp;
-        Ok(ListToolsResult {
-            tools: core
-                .list_tools(&context)
-                .into_iter()
-                .map(|t| {
-                    Tool::new(
-                        t.name,
-                        t.description,
-                        t.parameters.as_object().cloned().unwrap_or_default(),
-                    )
-                })
-                .collect(),
-            ..Default::default()
-        })
-    }
-
-    async fn call_tool(
-        &self,
-        request: CallToolRequestParams,
-        ctx: RequestContext<RoleServer>,
-    ) -> Result<CallToolResponse, ErrorData> {
-        let mut context = context(&ctx)?;
-        context.cancellation = ctx.ct.clone();
-        let Some(handles) = self.state.knowledge_mcp.get() else {
-            return Err(ErrorData::invalid_request("unavailable", None));
-        };
-        let core = &handles.mcp;
-        let result = match core
-            .call_tool(
-                &context,
-                &request.name,
-                serde_json::Value::Object(request.arguments.unwrap_or_default()),
-            )
-            .await
-        {
-            Ok(value) => CallToolResult::structured(value),
-            Err(error) => CallToolResult::error(vec![ContentBlock::text(error.to_string())]),
-        };
-        Ok(result.into())
     }
 }

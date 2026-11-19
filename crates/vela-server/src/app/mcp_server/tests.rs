@@ -1,10 +1,12 @@
 use super::*;
 use crate::app::admin_web_token;
+use crate::tools::system_mcp::{SystemMcp, SystemToolContext};
 use crate::{config::AppConfig, providers::ProviderSet};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use ring::hmac;
 use rmcp::{
     ServiceExt,
+    model::CallToolRequestParams,
     transport::{
         StreamableHttpClientTransport, streamable_http_client::StreamableHttpClientTransportConfig,
     },
@@ -382,6 +384,30 @@ async fn knowledge_mcp_http_auth_read_write_and_external_client_compatibility() 
         .expect("call wiki_write_file");
     assert_ne!(write_out.is_error, Some(true));
     assert!(write_out.structured_content.is_some());
+
+    // The generic endpoint keeps Knowledge's established validation detail in its MCP error text.
+    let invalid: Value = http
+        .post(&url)
+        .bearer_auth("knowledge-write-secret-654321")
+        .header(header::ACCEPT, "application/json, text/event-stream")
+        .header("MCP-Protocol-Version", "2025-11-25")
+        .json(&json!({
+            "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+            "params": {"name": "wiki_write_file", "arguments": {}}
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(invalid["result"]["isError"], true);
+    assert!(
+        invalid["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap_or_default()
+            .starts_with("invalid_arguments: ")
+    );
     rw_service.cancel().await.unwrap();
 
     // 3. Read-only token via X-API-Key header -> 7 tools, can read, denied write
