@@ -794,7 +794,6 @@ mod tool_status;
 async fn session_tool_catalog_delivery_and_continuation_match_each_source_family() {
     use crate::{
         config::McpResultDelivery::{DirectTts, LlmThenTts, Silent},
-        session::actor::DeviceMcpState,
         tools::{
             builtin::BuiltinTool,
             catalog::{CatalogBuilder, CatalogSource},
@@ -804,11 +803,10 @@ async fn session_tool_catalog_delivery_and_continuation_match_each_source_family
         },
     };
 
-    let mut device = DeviceMcpState {
-        result_delivery: Silent,
-        ..Default::default()
-    };
-    device
+    let mut device_actor = tests::session_with_external_mcp(Default::default());
+    device_actor.mcp.result_delivery = Silent;
+    device_actor
+        .mcp
         .tool_delivery
         .insert("Light/Turn-On".to_owned(), DirectTts);
     let device_target = ToolRoute::DeviceMcp(LlmVisibleTool {
@@ -895,8 +893,8 @@ async fn session_tool_catalog_delivery_and_continuation_match_each_source_family
         assert_eq!(
             catalog.delivery(
                 &[Some(route)],
-                device.result_delivery,
-                &device.tool_delivery
+                device_actor.mcp.result_delivery,
+                &device_actor.mcp.tool_delivery
             ),
             *expected_delivery
         );

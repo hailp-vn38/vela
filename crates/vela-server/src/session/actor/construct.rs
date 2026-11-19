@@ -251,7 +251,7 @@ impl SessionActor {
             client_aec_asserted: false,
             barge_in_enabled: false,
             trust_client_aec_feature: false,
-            mcp: DeviceMcpState::default(),
+            mcp: crate::tools::device_mcp::DeviceMcpLink::default(),
             tool_catalog: crate::tools::catalog::SessionToolCatalog::default(),
             tool_batch: None,
             job_submit: runtimes.job_submit,

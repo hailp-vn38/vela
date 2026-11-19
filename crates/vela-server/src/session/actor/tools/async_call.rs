@@ -9,18 +9,19 @@ use crate::{
 use std::{future::Future, time::Duration};
 use tokio::time::timeout;
 
-pub(super) struct AsyncCallSpec {
-    pub(super) budget: Duration,
-    pub(super) source: ToolSource,
+pub(in crate::session::actor) struct AsyncCallSpec {
+    pub(in crate::session::actor) budget: Duration,
+    pub(in crate::session::actor) source: ToolSource,
     /// Code to return when the turn or runtime is unavailable.
-    pub(super) unavailable: &'static str,
+    pub(in crate::session::actor) unavailable: &'static str,
     /// Code to return when the call exceeds its round budget.
-    pub(super) timed_out: &'static str,
+    pub(in crate::session::actor) timed_out: &'static str,
 }
 
 #[derive(Clone, Debug)]
-pub(super) enum ToolSource {
+pub(in crate::session::actor) enum ToolSource {
     Builtin(BuiltinTool),
+    Device,
     System,
     Host(crate::tools::outcome::ToolSource),
     External { server_key: String },
@@ -37,8 +38,12 @@ pub(in crate::session::actor) struct AsyncCallCompletion {
 impl SessionActor {
     /// The one place asynchronous Tool Calls get a turn identity, cancellation boundary, deadline
     /// and bounded completion mailbox.
-    pub(super) fn spawn_tool_call<F>(&mut self, call: ToolCall, spec: AsyncCallSpec, work: F)
-    where
+    pub(in crate::session::actor) fn spawn_tool_call<F>(
+        &mut self,
+        call: ToolCall,
+        spec: AsyncCallSpec,
+        work: F,
+    ) where
         F: Future<Output = ToolOutcome> + Send + 'static,
     {
         let Some(turn) = self.turn.as_ref() else {

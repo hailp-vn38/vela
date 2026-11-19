@@ -275,8 +275,8 @@ impl SessionActor {
         self.job_pending = None;
         self.template_prepare = None;
         // A Normal writer outcome has sealed a managed boundary; later abort cancels
-        // only new interaction/preparation, not that accepted boundary.
-        self.cancel_pending_mcp_turn();
+        // only new interaction/preparation, not that accepted boundary. Device tool futures
+        // are cancelled by the shared asynchronous Tool Call owner above their transport link.
         if let Some(batch) = self.tool_batch.take() {
             self.commit_tool_exchange(&batch);
         }

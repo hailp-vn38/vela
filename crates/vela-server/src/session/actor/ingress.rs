@@ -25,6 +25,7 @@ impl SessionActor {
     }
 
     fn drain_provider_events(&mut self) {
+        self.reap_cancelled_device_calls();
         self.expire_mcp_requests();
         // External Tool Calls complete out of band, so their results are collected before anything
         // else: applying one can start the next call of the round, or the next round's LLM request,

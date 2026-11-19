@@ -1,6 +1,6 @@
 # 11 — `DeviceMcpLink`: Device qua `spawn_tool_call`
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: 02, 10
 
@@ -26,9 +26,11 @@ Tài liệu thiết kế mục 4; ADR-0157 quyết định 3–4; invariant M5, 
 
 ## Acceptance
 
-- [ ] D1–D9 PASS, chỉ đổi hai hằng code.
-- [ ] `rg "PendingMcpKind::ToolCall" crates/vela-server/src` không còn kết quả.
-- [ ] Reference Client MCP Gate: `targeted device_mcp vela-server` và `targeted protocol_e2e vela-server` PASS.
-- [ ] `targeted tool_round_executor vela-server` PASS; sau đó `package vela-server`.
+- [x] D1–D9 PASS, chỉ đổi hai hằng code.
+- [x] `rg "PendingMcpKind::ToolCall" crates/vela-server/src` không còn kết quả.
+- [x] Reference Client MCP Gate: `targeted device_mcp vela-server` và `targeted protocol_e2e vela-server` PASS.
+- [x] `targeted tool_round_executor vela-server` PASS; sau đó `package vela-server`.
 
 ## Comments
+
+- 2026-11-19: `targeted device_mcp` PASS (13/13), `targeted protocol_e2e` PASS (6/6), `targeted tool_round_executor` PASS (12/12), `package vela-server` PASS (serial, stripped profiles, `RUST_TEST_THREADS=1`, 1365s). `PendingMcpKind::ToolCall`, `DeviceMcpState`, và `cancel_pending_mcp_turn` không còn trong source. Hai mã kỳ vọng D4/D7 đổi thành `device_tool_timeout` và `device_tool_unavailable`. Lượt compile đầu của targeted gặp lỗi visibility từ sibling modules; sau khi giới hạn API trong `session::actor`, targeted pass. Lượt package đầu gặp lỗi compile do test dựng `DeviceMcpLink` bằng struct update với các field correlation private; fixture chuyển sang actor test factory, targeted và package chạy lại pass.
