@@ -209,7 +209,7 @@ pub(in crate::app::admin) async fn knowledge_settings(
     State(state): State<AppState>,
     request: Request,
 ) -> Response {
-    let Some(core) = state.get_or_init_knowledge_mcp() else {
+    let Some(core) = state.get_or_init_knowledge_mcp_admin() else {
         return error(
             &request,
             StatusCode::SERVICE_UNAVAILABLE,
@@ -241,7 +241,7 @@ pub(in crate::app::admin) async fn save_knowledge_settings(
             Ok(v) => v,
             Err(e) => return e,
         };
-    let Some(core) = state.get_or_init_knowledge_mcp() else {
+    let Some(core) = state.get_or_init_knowledge_mcp_admin() else {
         return error(
             &request,
             StatusCode::SERVICE_UNAVAILABLE,
@@ -279,7 +279,7 @@ pub(in crate::app::admin) async fn create_knowledge_token(
         Ok(v) => v,
         Err(e) => return e,
     };
-    let Some(core) = state.get_or_init_knowledge_mcp() else {
+    let Some(core) = state.get_or_init_knowledge_mcp_admin() else {
         return error(
             &request,
             StatusCode::SERVICE_UNAVAILABLE,
@@ -309,7 +309,7 @@ pub(in crate::app::admin) async fn delete_knowledge_token(
     if trusted_origin(&state, request.headers()).is_none() {
         return error(&request, StatusCode::FORBIDDEN, "untrusted_origin");
     }
-    let Some(core) = state.get_or_init_knowledge_mcp() else {
+    let Some(core) = state.get_or_init_knowledge_mcp_admin() else {
         return error(
             &request,
             StatusCode::SERVICE_UNAVAILABLE,
