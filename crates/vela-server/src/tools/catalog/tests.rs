@@ -1,0 +1,172 @@
+use super::*;
+use crate::tools::{builtin::BuiltinTool, device_mcp::LlmVisibleTool};
+
+fn definition(name: &str) -> ToolDefinition {
+    ToolDefinition {
+        name: name.to_owned(),
+        description: format!("{name} description"),
+        parameters: serde_json::json!({"type":"object"}),
+    }
+}
+
+fn device_route(name: &str) -> ToolRoute {
+    ToolRoute::DeviceMcp(LlmVisibleTool {
+        llm_name: name.to_owned(),
+        original_name: name.to_owned(),
+        description: format!("{name} description"),
+        input_schema: serde_json::json!({"type":"object"}),
+    })
+}
+
+#[test]
+fn catalog_builder_preserves_the_admission_order() {
+    let mut builder = CatalogBuilder::new();
+    for (source, name) in [
+        (CatalogSource::Builtin, "builtin_first"),
+        (CatalogSource::Builtin, "builtin_second"),
+        (CatalogSource::Device, "device_tool"),
+        (CatalogSource::External, "external_tool"),
+        (CatalogSource::System, "system_tool"),
+    ] {
+        if source == CatalogSource::Builtin {
+            builder.add_builtin(
+                name,
+                Some(definition(name)),
+                ToolRoute::Builtin(BuiltinTool::EndConversation),
+            );
+        } else {
+            builder.add(
+                source,
+                name,
+                Some(definition(name)),
+                device_route(name),
+                false,
+            );
+        }
+    }
+
+    let catalog = builder.build();
+    let names = catalog
+        .definitions()
+        .iter()
+        .map(|tool| tool.name.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        names,
+        [
+            "builtin_first",
+            "builtin_second",
+            "device_tool",
+            "external_tool",
+            "system_tool",
+        ]
+    );
+}
+
+#[test]
+fn device_discovery_inserts_its_tools_before_external_and_system_sources() {
+    let mut builder = CatalogBuilder::new();
+    builder.add_builtin(
+        "exit",
+        Some(definition("exit")),
+        ToolRoute::Builtin(BuiltinTool::EndConversation),
+    );
+    builder.add(
+        CatalogSource::External,
+        "external_tool",
+        Some(definition("external_tool")),
+        device_route("external_tool"),
+        false,
+    );
+    builder.add(
+        CatalogSource::System,
+        "system_tool",
+        Some(definition("system_tool")),
+        device_route("system_tool"),
+        false,
+    );
+
+    let catalog = builder.build().with_device_tools(vec![LlmVisibleTool {
+        llm_name: "device_tool".to_owned(),
+        original_name: "Device/Tool".to_owned(),
+        description: "device description".to_owned(),
+        input_schema: serde_json::json!({"type":"object"}),
+    }]);
+    let names = catalog
+        .definitions()
+        .iter()
+        .map(|tool| tool.name.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        names,
+        ["exit", "device_tool", "external_tool", "system_tool"]
+    );
+}
+
+#[test]
+fn catalog_builder_drops_both_non_builtin_collisions() {
+    let mut builder = CatalogBuilder::new();
+    builder.add(
+        CatalogSource::Device,
+        "shared_name",
+        Some(definition("shared_name")),
+        device_route("shared_name"),
+        false,
+    );
+    builder.add(
+        CatalogSource::System,
+        "shared_name",
+        Some(definition("shared_name")),
+        device_route("shared_name"),
+        false,
+    );
+
+    let catalog = builder.build();
+    assert!(catalog.definitions().is_empty());
+    assert!(catalog.resolve("shared_name").is_none());
+}
+
+#[test]
+fn disabled_builtin_is_hidden_but_resolves_to_its_legacy_code() {
+    let mut builder = CatalogBuilder::new();
+    builder.add_builtin(
+        "server_memory_recall",
+        None,
+        ToolRoute::Disabled {
+            code: "memory_disabled",
+        },
+    );
+
+    let catalog = builder.build();
+    assert!(catalog.definitions().is_empty());
+    assert!(matches!(
+        catalog.resolve("server_memory_recall"),
+        Some(ToolRoute::Disabled {
+            code: "memory_disabled"
+        })
+    ));
+}
+
+#[test]
+fn builtin_wins_over_a_non_builtin_collision() {
+    let mut builder = CatalogBuilder::new();
+    builder.add_builtin(
+        "server_wiki_search",
+        Some(definition("server_wiki_search")),
+        ToolRoute::Builtin(BuiltinTool::Wiki),
+    );
+    builder.add(
+        CatalogSource::Device,
+        "server_wiki_search",
+        Some(definition("server_wiki_search")),
+        device_route("server_wiki_search"),
+        false,
+    );
+
+    let catalog = builder.build();
+    assert_eq!(catalog.definitions().len(), 1);
+    assert!(matches!(
+        catalog.resolve("server_wiki_search"),
+        Some(ToolRoute::Builtin(BuiltinTool::Wiki))
+    ));
+}

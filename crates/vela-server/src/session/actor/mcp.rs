@@ -110,6 +110,9 @@ impl SessionActor {
             return;
         };
         self.mcp.visible = visible;
+        self.tool_catalog = self
+            .tool_catalog
+            .with_device_tools(self.mcp.visible.clone());
         self.mcp.ready = true;
         self.trace_visible_tools();
     }

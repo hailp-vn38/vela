@@ -24,10 +24,10 @@ const WIKI_READ_MAX_LINES: usize = 80;
 
 impl SessionActor {
     pub(in super::super) fn execute_wiki_tool(&mut self, call: ToolCall, budget: Duration) {
-        let Some(wiki) = self.session_wiki.clone() else {
-            self.reject_wiki_tool(call, "wiki_disabled");
-            return;
-        };
+        let wiki = self
+            .session_wiki
+            .clone()
+            .expect("the Session Tool Catalog only routes admitted Wiki tools");
         let turn_id = self.current_turn_id();
         if let Some(turn_id) = turn_id {
             tracing::info!(
@@ -75,17 +75,6 @@ impl SessionActor {
             },
             work,
         );
-    }
-
-    fn reject_wiki_tool(&mut self, call: ToolCall, code: &'static str) {
-        tracing::warn!(
-            event = "voice_wiki_tool_rejected",
-            session_id = %self.session_id,
-            tool = %call.name,
-            call_id = %call.id,
-            code,
-        );
-        self.complete_tool_call(call, crate::tools::round::ToolOutcome::failed(code));
     }
 }
 

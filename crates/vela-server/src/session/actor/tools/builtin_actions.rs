@@ -67,18 +67,10 @@ impl SessionActor {
     }
 
     pub(in super::super) fn execute_reminder_tool(&mut self, call: ToolCall, budget: Duration) {
-        let Some(handle) = self.reminder_tools.clone() else {
-            tracing::warn!(
-                event = "voice_reminder_tool_rejected",
-                session_id = %self.session_id,
-                tool = %call.name,
-                call_id = %call.id,
-                reason = "reminders_disabled",
-                "voice reminder tool call rejected because reminders_enabled is false for agent"
-            );
-            self.complete_tool_call(call, ToolOutcome::failed("reminders_disabled"));
-            return;
-        };
+        let handle = self
+            .reminder_tools
+            .clone()
+            .expect("the Session Tool Catalog only routes admitted reminder tools");
         if let Some(turn_id) = self.current_turn_id() {
             tracing::info!(
                 event = "voice_reminder_tool_called",

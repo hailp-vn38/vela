@@ -758,12 +758,13 @@ mod tool_rounds;
 mod tool_status;
 
 #[tokio::test]
-async fn tool_target_delivery_and_continuation_match_each_source_family() {
+async fn session_tool_catalog_delivery_and_continuation_match_each_source_family() {
     use crate::{
         config::McpResultDelivery::{DirectTts, LlmThenTts, Silent},
         session::actor::DeviceMcpState,
         tools::{
             builtin::BuiltinTool,
+            catalog::{CatalogBuilder, CatalogSource},
             device_mcp::LlmVisibleTool,
             system_mcp::{SessionSystemMcp, tests::fixture},
         },
@@ -776,13 +777,13 @@ async fn tool_target_delivery_and_continuation_match_each_source_family() {
     device
         .tool_delivery
         .insert("Light/Turn-On".to_owned(), DirectTts);
-    let device_target = ToolTarget::DeviceMcp(LlmVisibleTool {
+    let device_target = ToolRoute::DeviceMcp(LlmVisibleTool {
         llm_name: "light_turn_on".to_owned(),
         original_name: "Light/Turn-On".to_owned(),
         description: "turn on a light".to_owned(),
         input_schema: serde_json::json!({"type":"object"}),
     });
-    let default_device_target = ToolTarget::DeviceMcp(LlmVisibleTool {
+    let default_device_target = ToolRoute::DeviceMcp(LlmVisibleTool {
         llm_name: "light_status".to_owned(),
         original_name: "Light/Status".to_owned(),
         description: "read light status".to_owned(),
@@ -791,7 +792,7 @@ async fn tool_target_delivery_and_continuation_match_each_source_family() {
 
     let (core, context, _database) = fixture(true, 4_096).await;
     let tools = core.list_tools(&context);
-    let system_target = ToolTarget::SystemMcp(SessionSystemMcp {
+    let system_target = ToolRoute::SystemMcp(SessionSystemMcp {
         core,
         context,
         tools,
@@ -799,24 +800,20 @@ async fn tool_target_delivery_and_continuation_match_each_source_family() {
     let external_catalog = admitted_external_mcp();
     let external_server = external_catalog.servers()[0].clone();
     let external_tool = external_server.tools[0].clone();
-    let external_target = ToolTarget::ExternalMcp(external_server, external_tool);
+    let external_target = ToolRoute::ExternalMcp(external_server, external_tool);
 
     let cases = [
+        (ToolRoute::Builtin(BuiltinTool::TaskSuite), LlmThenTts, true),
+        (ToolRoute::Builtin(BuiltinTool::Reminder), LlmThenTts, true),
+        (ToolRoute::Builtin(BuiltinTool::Memory), LlmThenTts, true),
+        (ToolRoute::Builtin(BuiltinTool::Wiki), LlmThenTts, true),
         (
-            ToolTarget::Builtin(BuiltinTool::TaskSuite),
-            LlmThenTts,
-            true,
-        ),
-        (ToolTarget::Builtin(BuiltinTool::Reminder), LlmThenTts, true),
-        (ToolTarget::Builtin(BuiltinTool::Memory), LlmThenTts, true),
-        (ToolTarget::Builtin(BuiltinTool::Wiki), LlmThenTts, true),
-        (
-            ToolTarget::Builtin(BuiltinTool::EndConversation),
+            ToolRoute::Builtin(BuiltinTool::EndConversation),
             Silent,
             false,
         ),
         (
-            ToolTarget::Builtin(BuiltinTool::SwitchTemplate),
+            ToolRoute::Builtin(BuiltinTool::SwitchTemplate),
             Silent,
             false,
         ),
@@ -826,11 +823,47 @@ async fn tool_target_delivery_and_continuation_match_each_source_family() {
         (external_target, LlmThenTts, false),
     ];
 
-    for (target, expected_delivery, requires_llm_continuation) in cases {
-        assert_eq!(target.delivery(&device), expected_delivery);
+    let mut builder = CatalogBuilder::new();
+    let names = [
+        "task",
+        "reminder",
+        "memory",
+        "wiki",
+        "exit",
+        "switch",
+        "device",
+        "device_default",
+        "system",
+        "external",
+    ];
+    for ((target, _, _), name) in cases.iter().zip(names) {
+        if matches!(target, ToolRoute::Builtin(_)) {
+            builder.add_builtin(name, None, target.clone());
+        } else {
+            let source = match target {
+                ToolRoute::DeviceMcp(_) => CatalogSource::Device,
+                ToolRoute::ExternalMcp(_, _) => CatalogSource::External,
+                ToolRoute::SystemMcp(_) => CatalogSource::System,
+                ToolRoute::Builtin(_) | ToolRoute::Disabled { .. } => unreachable!(),
+            };
+            builder.add(source, name, None, target.clone(), false);
+        }
+    }
+    let catalog = builder.build();
+
+    for ((_, expected_delivery, requires_llm_continuation), name) in cases.iter().zip(names) {
+        let route = catalog.resolve(name).expect("test route is cataloged");
         assert_eq!(
-            target.requires_llm_continuation(),
-            requires_llm_continuation
+            catalog.delivery(
+                &[Some(route)],
+                device.result_delivery,
+                &device.tool_delivery
+            ),
+            *expected_delivery
+        );
+        assert_eq!(
+            catalog.requires_llm_continuation(route),
+            *requires_llm_continuation
         );
     }
 }

@@ -141,11 +141,14 @@ impl SessionActor {
         };
         self.emit_tool_status(&call.name, "started");
         match target {
-            ToolTarget::SystemMcp(system) => self.dispatch_system_tool(call, system, budget),
-            ToolTarget::Builtin(tool) => self.execute_builtin_tool(call, tool, budget),
-            ToolTarget::DeviceMcp(tool) => self.dispatch_device_mcp_tool(call, tool, budget),
-            ToolTarget::ExternalMcp(server, tool) => {
+            ToolRoute::SystemMcp(system) => self.dispatch_system_tool(call, system, budget),
+            ToolRoute::Builtin(tool) => self.execute_builtin_tool(call, tool, budget),
+            ToolRoute::DeviceMcp(tool) => self.dispatch_device_mcp_tool(call, tool, budget),
+            ToolRoute::ExternalMcp(server, tool) => {
                 self.dispatch_external_tool(call, &server, &tool, budget)
+            }
+            ToolRoute::Disabled { code } => {
+                self.complete_tool_call(call, ToolOutcome::failed(code))
             }
         }
     }
@@ -205,7 +208,7 @@ impl SessionActor {
             .targets
             .iter()
             .flatten()
-            .any(ToolTarget::requires_llm_continuation);
+            .any(|route| self.tool_catalog.requires_llm_continuation(route));
         if !requires_llm_continuation && let Some(goodbye) = batch.direct_response.take() {
             self.begin_direct_tool_speech(goodbye);
             return;
