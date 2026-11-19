@@ -1,6 +1,6 @@
 # 12 — Đóng: tài liệu, ADR, dọn dẹp
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: 05, 09, 11
 
@@ -15,7 +15,9 @@ Blocked by: 05, 09, 11
 
 ## Acceptance
 
-- [ ] `scripts/agent-test.sh full` PASS.
-- [ ] Không còn link hỏng trong các tài liệu đã sửa.
+- [x] `scripts/agent-test.sh full` PASS trên integration HEAD `a131dcb0` (1099s).
+- [x] Không còn link hỏng trong các tài liệu đã sửa.
 
 ## Comments
+
+- 2026-11-19: Full workspace gate PASS trên integration `a131dcb0` (1099s). Wrapper format check, staged/unstaged diff checks và relative Markdown link check PASS. Ticket 12 được resolve sau khi gate toàn workspace thành công.

@@ -1,6 +1,6 @@
 # Thiết kế lại flow MCP
 
-Ngày: 2026-11-19. Trạng thái: Đã triển khai; final workspace acceptance của ticket 12 đang chờ.
+Ngày: 2026-11-19. Trạng thái: Đã triển khai; spec resolved sau khi full workspace gate PASS ngày 2026-11-19.
 Đánh giá gốc: [mcp-flow-design-review.md](mcp-flow-design-review.md). ADR: [ADR 0157](adr/0157-session-tool-catalog-routes-every-tool-call.md). Spec và tickets: [.scratch/mcp-redesign/spec.md](../.scratch/mcp-redesign/spec.md).
 Thuật ngữ theo `CONTEXT.md`: Session Tool Catalog, Tool Origin, Tool-round Executor, Tool Execution Budget, External Tool Call, Tool Failure Code.
 
