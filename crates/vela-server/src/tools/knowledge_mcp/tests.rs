@@ -257,7 +257,7 @@ fn runtime_token_lifecycle_redaction_and_dynamic_concurrency() {
     let cfg = WikiMcpConfig::default();
     let vault =
         Arc::new(Vault::open(wiki_core::VaultConfig::new(&engine.config().data_root)).unwrap());
-    let mcp = KnowledgeMcp::from_config(
+    let handles = KnowledgeMcp::from_config_pair(
         engine,
         vault,
         Arc::new(crate::app::KnowledgeWriteGate::default()),
@@ -265,9 +265,11 @@ fn runtime_token_lifecycle_redaction_and_dynamic_concurrency() {
         &cfg,
         Some(&dir.0),
     );
+    let mcp = &handles.mcp;
+    let admin = &handles.admin;
     assert!(!mcp.is_enabled());
 
-    let snap = mcp
+    let snap = admin
         .update_settings(
             UpdateKnowledgeMcpInput {
                 enabled: true,
@@ -284,7 +286,7 @@ fn runtime_token_lifecycle_redaction_and_dynamic_concurrency() {
     assert_eq!(snap["revision"], json!(2));
 
     // Stale revision must be rejected with RevisionConflict
-    let conflict = mcp
+    let conflict = admin
         .update_settings(
             UpdateKnowledgeMcpInput {
                 enabled: true,
@@ -309,7 +311,7 @@ fn runtime_token_lifecycle_redaction_and_dynamic_concurrency() {
         .try_acquire_permit()
         .expect("permit should succeed after drop");
 
-    let (entry, snapshot_after_create) = mcp
+    let (entry, snapshot_after_create) = admin
         .create_token("Web Client".into(), KnowledgeMcpAccess::ReadOnly, None)
         .expect("create token");
     assert!(entry.token.starts_with("kmcp_"));
@@ -334,7 +336,7 @@ fn runtime_token_lifecycle_redaction_and_dynamic_concurrency() {
         .expect("verify newly created token");
     assert_eq!(verified.access, KnowledgeMcpAccess::ReadOnly);
 
-    mcp.delete_token(&entry.id).expect("delete token");
+    admin.delete_token(&entry.id).expect("delete token");
     assert!(mcp.verify_token(&entry.token).is_none());
 }
 

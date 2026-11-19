@@ -117,7 +117,7 @@ pub struct AppState {
     pub device_push: Option<Arc<crate::services::device_push::DevicePush>>,
     pub(crate) system_mcp: Option<Arc<crate::tools::system_mcp::SystemMcp>>,
     pub(crate) knowledge_mcp:
-        Arc<std::sync::OnceLock<Arc<crate::tools::knowledge_mcp::KnowledgeMcp>>>,
+        Arc<std::sync::OnceLock<crate::tools::knowledge_mcp::KnowledgeMcpHandles>>,
     pub system_metrics: Arc<crate::services::system_metrics::SystemMetrics>,
     pub(crate) system_live:
         Arc<std::sync::OnceLock<Arc<crate::services::system::live::SystemLive>>>,
@@ -184,23 +184,34 @@ impl AppState {
         &self,
     ) -> Option<Arc<crate::tools::knowledge_mcp::KnowledgeMcp>> {
         if let Some(existing) = self.knowledge_mcp.get() {
-            return Some(Arc::clone(existing));
+            return Some(Arc::clone(&existing.mcp));
         }
         let engine = match &self.wiki_engine {
             Some(eng) => Arc::clone(eng),
             None => crate::services::task_flow::open_wiki_engine(&self.config.wiki).ok()?,
         };
         let vault = self.get_or_init_wiki_vault(&engine)?;
-        let built = Arc::new(crate::tools::knowledge_mcp::KnowledgeMcp::from_config(
+        let built = crate::tools::knowledge_mcp::KnowledgeMcp::from_config_pair(
             engine,
             vault,
             Arc::clone(&self.knowledge_write_gate),
             self.autoflow_notify.clone(),
             &self.config.wiki.mcp,
             Some(self.config.orchestrator.store_dir.as_path()),
-        ));
-        let _ = self.knowledge_mcp.set(Arc::clone(&built));
-        self.knowledge_mcp.get().cloned().or(Some(built))
+        );
+        let _ = self.knowledge_mcp.set(built);
+        self.knowledge_mcp
+            .get()
+            .map(|handles| Arc::clone(&handles.mcp))
+    }
+
+    pub(crate) fn get_or_init_knowledge_mcp_admin(
+        &self,
+    ) -> Option<Arc<crate::tools::knowledge_mcp::KnowledgeMcpAdmin>> {
+        self.get_or_init_knowledge_mcp()?;
+        self.knowledge_mcp
+            .get()
+            .map(|handles| Arc::clone(&handles.admin))
     }
 
     /// Refreshes the in-memory provider health catalog after provider mutations.
@@ -294,7 +305,7 @@ impl AppState {
                         .is_ok()
                 {
                     if let Some(kmcp) = self.knowledge_mcp.get() {
-                        kmcp.reload_from_disk(&self.config.wiki.mcp);
+                        kmcp.admin.reload_from_disk(&self.config.wiki.mcp);
                     }
                     outcome.report.applied_knowledge_mcp_settings = true;
                 }
