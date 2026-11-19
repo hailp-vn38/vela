@@ -67,3 +67,6 @@ mod system_tests;
 #[cfg(test)]
 #[path = "wiki_tests.rs"]
 mod wiki_tests;
+
+#[cfg(test)]
+mod device_mcp_characterization_tests;
