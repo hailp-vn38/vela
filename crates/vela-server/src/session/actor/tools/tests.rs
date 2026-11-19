@@ -15,6 +15,38 @@ use crate::{
 };
 use std::{collections::HashMap, sync::Arc};
 
+struct TestToolAuthority {
+    publication: Arc<tokio::sync::RwLock<()>>,
+    close: Arc<tokio_util::sync::CancellationToken>,
+}
+
+impl Default for TestToolAuthority {
+    fn default() -> Self {
+        Self {
+            publication: Arc::new(tokio::sync::RwLock::new(())),
+            close: Arc::new(tokio_util::sync::CancellationToken::new()),
+        }
+    }
+}
+
+#[async_trait::async_trait]
+impl crate::tools::external_mcp::ToolAuthority for TestToolAuthority {
+    async fn begin(
+        &self,
+        _server_key: &str,
+        _original_name: &str,
+    ) -> Option<crate::tools::external_mcp::AuthorityPermit> {
+        (!self.close.is_cancelled()).then(|| ())?;
+        Some(crate::tools::external_mcp::AuthorityPermit::new(
+            Arc::clone(&self.publication).read_owned().await,
+        ))
+    }
+
+    fn close_token(&self) -> Arc<tokio_util::sync::CancellationToken> {
+        Arc::clone(&self.close)
+    }
+}
+
 fn deployment() -> AppConfig {
     toml::from_str(
         r#"
@@ -221,14 +253,14 @@ fn resolved_server(
         )],
     )
     .expect("a single tool publishes");
-    ResolvedExternalMcp {
-        server_key: server_key.to_owned(),
+    ResolvedExternalMcp::new(
+        server_key.to_owned(),
         namespace,
-        client: Arc::new(client),
-        tools: Arc::from(published.tools().to_vec()),
-        call_timeout: std::time::Duration::from_secs(1),
-        limiter: Arc::new(crate::tools::external_mcp::ExternalMcpCallLimiter::new(16)),
-    }
+        Arc::new(client),
+        Arc::from(published.tools().to_vec()),
+        std::time::Duration::from_secs(1),
+        Arc::new(crate::tools::external_mcp::ExternalMcpCallLimiter::new(16)),
+    )
 }
 
 /// A catalog resolved once against an allowlisted name, without any network work.
@@ -265,11 +297,10 @@ pub(super) fn admitted_external_mcp() -> SessionExternalMcp {
         &Fixed,
     )
     .expect("an allowlisted destination produces a client");
-    SessionExternalMcp::new(vec![resolved_server(
-        "home-assistant",
-        "Light/Turn-On",
-        client,
-    )])
+    SessionExternalMcp::new(
+        vec![resolved_server("home-assistant", "Light/Turn-On", client)],
+        Arc::new(TestToolAuthority::default()),
+    )
 }
 
 pub(super) fn session_with_external_mcp(external_mcp: SessionExternalMcp) -> SessionActor {
@@ -502,8 +533,7 @@ INSERT INTO agent_external_tool_allowlist (agent_id,server_id,original_name,fing
     .execute(database.pool())
     .await
     .expect("the fixture allowlist is admitted");
-    let mut catalog = SessionExternalMcp::new(vec![resolved_server("weather", "Forecast", client)]);
-    catalog.guard = Some(crate::database::tool_security::ExternalToolGuard {
+    let guard = crate::database::tool_security::ExternalToolGuard {
         database,
         agent_id: 2,
         close: Arc::new(tokio_util::sync::CancellationToken::new()),
@@ -511,8 +541,11 @@ INSERT INTO agent_external_tool_allowlist (agent_id,server_id,original_name,fing
             ("weather".to_owned(), "Forecast".to_owned()),
             (1, "fixture".to_owned()),
         )])),
-    });
-    catalog
+    };
+    SessionExternalMcp::new(
+        vec![resolved_server("weather", "Forecast", client)],
+        Arc::new(guard),
+    )
 }
 
 fn counted(telemetry: &Arc<crate::telemetry::RecordingTelemetry>, metric: &str) -> usize {
@@ -798,9 +831,10 @@ async fn session_tool_catalog_delivery_and_continuation_match_each_source_family
         tools,
     });
     let external_catalog = admitted_external_mcp();
-    let external_server = external_catalog.servers()[0].clone();
-    let external_tool = external_server.tools[0].clone();
-    let external_target = ToolRoute::ExternalMcp(external_server, external_tool);
+    let (server, tool) = external_catalog
+        .route("external.home_assistant.light_turn_on")
+        .expect("the external fixture publishes one route");
+    let external_target = ToolRoute::External { server, tool };
 
     let cases = [
         (ToolRoute::Builtin(BuiltinTool::TaskSuite), LlmThenTts, true),
@@ -842,7 +876,7 @@ async fn session_tool_catalog_delivery_and_continuation_match_each_source_family
         } else {
             let source = match target {
                 ToolRoute::DeviceMcp(_) => CatalogSource::Device,
-                ToolRoute::ExternalMcp(_, _) => CatalogSource::External,
+                ToolRoute::External { .. } => CatalogSource::External,
                 ToolRoute::SystemMcp(_) => CatalogSource::System,
                 ToolRoute::Builtin(_) | ToolRoute::Disabled { .. } => unreachable!(),
             };

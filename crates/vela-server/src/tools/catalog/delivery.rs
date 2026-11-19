@@ -42,7 +42,7 @@ fn route_delivery(
             | crate::tools::builtin::BuiltinTool::SwitchTemplate => device_default,
         },
         ToolRoute::DeviceMcp(tool) => device_delivery(tool, device_default, device_tool_delivery),
-        ToolRoute::SystemMcp(_) | ToolRoute::ExternalMcp(_, _) => McpResultDelivery::LlmThenTts,
+        ToolRoute::SystemMcp(_) | ToolRoute::External { .. } => McpResultDelivery::LlmThenTts,
         ToolRoute::Disabled { code } => match *code {
             "memory_disabled" | "wiki_disabled" | "reminders_disabled" => {
                 McpResultDelivery::LlmThenTts

@@ -284,9 +284,9 @@ pub(super) async fn admit(
             SessionProfileAdmissionError::ShuttingDown => Rejection::ShuttingDown,
         })?;
     if assistant_connection.is_some()
-        && let Some(guard) = &profile.external_mcp().guard
+        && let Some(close) = profile.external_mcp().close_token()
     {
-        assistant_auth.register_close(&guard.close);
+        assistant_auth.register_close(&close);
     }
     let resolved_runtimes = profile
         .selected_runtimes

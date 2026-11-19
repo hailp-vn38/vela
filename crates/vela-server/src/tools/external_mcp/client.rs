@@ -29,17 +29,16 @@ use url::Url;
 
 use crate::{
     config::{ExternalMcpLimitsConfig, ExternalMcpNetworkConfig},
-    database::{
-        external_mcp_policy,
-        secrets::{SecretRef, SecretResolveError, SecretResolver},
-    },
     telemetry::{CallOutcome, Telemetry},
 };
 
-use super::rmcp_adapter::PolicyHttpClient;
 use super::transport::{
     ExternalMcpAuth, ExternalMcpCallLimiter, ExternalMcpError, canonical_static_headers,
     response_byte_cap, tool_result_byte_cap,
+};
+use super::{
+    SecretRef, SecretResolveError, SecretResolver, ToolAuthority, rmcp_adapter::PolicyHttpClient,
+    valid_desired_url,
 };
 
 /// One tool exactly as the remote server described it.  It is untrusted until the manager has
@@ -166,7 +165,7 @@ impl ExternalMcpClient {
     ) -> Result<Self, ConnectFailure> {
         let usable = || ConnectFailure::Unusable;
         let endpoint = Url::parse(endpoint).map_err(|_| usable())?;
-        if !external_mcp_policy::valid_desired_url(endpoint.as_str(), &network) {
+        if !valid_desired_url(endpoint.as_str(), &network) {
             return Err(usable());
         }
         let static_headers = canonical_static_headers(
@@ -301,24 +300,29 @@ impl ExternalMcpClient {
     /// `budget` is what the caller's turn has left.  It bounds the wait for a call permit as well
     /// as the request itself, so a saturated server cannot spend time this turn does not have — and
     /// when the budget runs out before a permit exists, the request is never sent.
-    pub async fn call_tool_guarded(
+    pub(crate) async fn call_tool_once(
         &self,
         limiter: &ExternalMcpCallLimiter,
         tool: &super::registry::ResolvedExternalTool,
         arguments: &Value,
         budget: Duration,
-        guard: &crate::database::tool_security::ExternalToolGuard,
+        authority: &dyn ToolAuthority,
     ) -> Result<ExternalToolOutcome, ExternalMcpError> {
-        // The permit is taken before the request exists.  A caller that runs out of budget waiting
-        // sends nothing, which is its own observation and not a call.
-        let _permit = match limiter.acquire_within(&self.server_key, budget).await {
+        // The limiter wait, authority read and remote operation all share one call deadline. The
+        // permit is taken before the request exists, so exhausting the budget while waiting sends
+        // nothing.
+        let started = Instant::now();
+        let call_deadline = started + budget.min(self.call_timeout);
+        let _permit = match limiter
+            .acquire_within(&self.server_key, budget.min(self.call_timeout))
+            .await
+        {
             Some(permit) => permit,
             None => {
                 self.telemetry.call_limiter_rejected(&self.server_key);
                 return Err(ExternalMcpError::ToolUnavailable);
             }
         };
-        let started = Instant::now();
         let outcome = async {
             let session = self
                 .rmcp
@@ -328,14 +332,18 @@ impl ExternalMcpClient {
                 .as_object()
                 .cloned()
                 .ok_or(ExternalMcpError::ToolInvalidResponse)?;
-            let publication = guard.database.tool_security.publication.read().await;
-            if !guard.allows(&self.server_key, &tool.original_name).await {
-                return Err(ExternalMcpError::ToolUnavailable);
-            }
+            let remaining = call_deadline.saturating_duration_since(Instant::now());
+            let authority_permit = tokio::time::timeout(
+                remaining,
+                authority.begin(&self.server_key, &tool.original_name),
+            )
+            .await
+            .map_err(|_| ExternalMcpError::ToolTimeout)?
+            .ok_or(ExternalMcpError::ToolUnavailable)?;
             let params =
                 CallToolRequestParams::new(tool.original_name.clone()).with_arguments(arguments);
-            // Start the outbound operation atomically with the authority check, then release
-            // publication coordination; revocation never waits for the remote response.
+            // Poll once while the authority permit is held, then release publication coordination
+            // before awaiting the remote response. Revocation never waits for that response.
             let mut operation = Box::pin(session.call_tool_once(params));
             let first = std::future::poll_fn(|cx| {
                 std::task::Poll::Ready(match std::future::Future::poll(operation.as_mut(), cx) {
@@ -344,8 +352,9 @@ impl ExternalMcpClient {
                 })
             })
             .await;
-            drop(publication);
-            let response = tokio::time::timeout(budget.min(self.call_timeout), async {
+            drop(authority_permit);
+            let remaining = call_deadline.saturating_duration_since(Instant::now());
+            let response = tokio::time::timeout(remaining, async {
                 match first {
                     Some(value) => value,
                     None => operation.await,
@@ -559,6 +568,7 @@ fn canonical_tool_result(
 
 #[cfg(test)]
 mod tests {
+    use super::super::SecretValue;
     use super::*;
 
     #[test]
@@ -656,7 +666,6 @@ mod tests {
 
     #[test]
     fn a_typed_auth_shape_is_resolved_once_and_never_prints_its_value() {
-        use crate::database::secrets::SecretValue;
         struct Fixed;
         impl SecretResolver for Fixed {
             fn resolve(&self, _: &SecretRef) -> Result<SecretValue, SecretResolveError> {

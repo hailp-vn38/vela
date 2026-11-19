@@ -144,8 +144,8 @@ impl SessionActor {
             ToolRoute::SystemMcp(system) => self.dispatch_system_tool(call, system, budget),
             ToolRoute::Builtin(tool) => self.execute_builtin_tool(call, tool, budget),
             ToolRoute::DeviceMcp(tool) => self.dispatch_device_mcp_tool(call, tool, budget),
-            ToolRoute::ExternalMcp(server, tool) => {
-                self.dispatch_external_tool(call, &server, &tool, budget)
+            ToolRoute::External { server, tool } => {
+                self.dispatch_external_tool(call, server, tool, budget)
             }
             ToolRoute::Disabled { code } => {
                 self.complete_tool_call(call, ToolOutcome::failed(code))
