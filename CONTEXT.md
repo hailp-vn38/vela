@@ -491,8 +491,8 @@ The component implementing protocol lifecycle and message transport for an Exter
 _Avoid_: database repository, arbitrary HTTP client, SessionActor configuration source
 
 **Tool Origin**:
-The typed identity of a tool capability before routing execution, distinguishing a Device MCP original name from an External MCP server key and original name.
-_Avoid_: LLM-visible name as authority, bind-order routing
+The typed identity a Session Tool Catalog routes an LLM-visible name to: a server builtin, a disabled builtin, a server-side tool host (System MCP or Knowledge), a Device MCP original name, or an External MCP server key with original name.
+_Avoid_: LLM-visible name as authority, bind-order routing, source precedence
 
 **External Tool Segment**:
 A server key or original MCP tool name normalized independently, with bounded and deterministic rules, to construct an LLM-visible External MCP tool name.
@@ -633,6 +633,10 @@ _Avoid_: client correlation identifier, database primary key, authentication cre
 A logical LLM ToolCall routed to External MCP, with at most one outbound attempt and always ending in a normal or typed synthetic ToolResult.
 _Avoid_: retried HTTP request, dangling tool call, remote error passthrough
 
+**Tool Failure Code**:
+The bounded code a failed Tool Call reports to the language model: `<source>_tool_<class>` when the failure belongs to one tool source, or a source-independent code such as `unknown_tool` or `invalid_arguments`. It never carries a remote body, URL, argument or credential.
+_Avoid_: error message, remote error passthrough, turn failure code
+
 **Tool-round Executor**:
 The shared owner executing ToolCalls in the exact model order and pairing each terminal ToolResult at the same index before LLM continuation.
 _Avoid_: origin-specific scheduler, parallel tool batch, reordered tool result
@@ -642,8 +646,8 @@ A Conversational Turn's session-local time limit for the Tool-round Executor, st
 _Avoid_: per-call timeout only, unbounded tool loop, audio pipeline budget
 
 **Session Tool Catalog**:
-An immutable snapshot of all LLM-visible tools resolved and validated at admission, retained unchanged until the Voice Session disconnects.
-_Avoid_: removing capability after a runtime failure, DB availability mutation from tools/call telemetry, implicit circuit breaker
+An immutable snapshot of all LLM-visible tools resolved and validated at admission, together with the one Tool Origin each name routes to, retained unchanged until the Voice Session disconnects; Device MCP tools join it once, when discovery completes. A builtin always wins a name; two other sources sharing a name both lose it.
+_Avoid_: removing capability after a runtime failure, DB availability mutation from tools/call telemetry, implicit circuit breaker, routing an unlisted name
 
 **External MCP Call Limiter**:
 A process-global semaphore per MCP server identity limiting concurrent outbound External Tool Calls across all Voice Sessions.
@@ -728,7 +732,7 @@ Calibration confirmed by the operator based on an independent evaluation report 
 _Avoid_: preliminary calibration, browser holdout alone, demo threshold
 
 **Agent Tool Allowlist**:
-The set of tools reviewed and permitted by an admin for an Agent, identified by Protocol Device Identity (`device_id`) or External MCP server key together with the original tool name; tools outside the set are denied. A recreated resource does not inherit permissions from the deleted resource. This is the Agent's operational limit, independent of Speaker Match and Speaker Authorization.
+The set of External MCP tools reviewed and permitted by an admin for an Agent, identified by External MCP server key together with the original tool name; tools outside the set are denied. Device MCP tools are not subject to it. A recreated resource does not inherit permissions from the deleted resource. This is the Agent's operational limit, independent of Speaker Match and Speaker Authorization.
 _Avoid_: speaker grants, LLM tool name allowlist, read-only safety inference
 
 **Misidentification**:

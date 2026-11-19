@@ -4,6 +4,8 @@
 
 Accepted — mở rộng ADR 0060. Triển khai theo `.scratch/tool-round-dispatch/` (ticket 01 đến 04); cho tới khi các ticket đó `resolved`, code còn hành vi cũ.
 
+Sửa một phần bởi [ADR 0157](0157-session-tool-catalog-routes-every-tool-call.md) (Proposed, 2026-11-19): quyết định 5 không còn miễn cho Device MCP — Device Tool Call sẽ đi qua cùng seam bất đồng bộ. Hai ngoại lệ Task Suite và template switch giữ nguyên.
+
 ## Context
 
 ADR 0060 đặt một Tool-round Executor chung cho Device MCP và External MCP. Từ đó executor đã nhận thêm ba nguồn: builtin phía server (Reminder, Memory, Wiki, Task Suite), System MCP, và builtin cục bộ của session (exit, template switch). Các nguồn mới được ghép vào bằng cách chép khuôn của External, nên ba điều sau không còn đúng cho mọi nguồn:
