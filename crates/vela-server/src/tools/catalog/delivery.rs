@@ -36,8 +36,7 @@ fn route_delivery(
         ToolRoute::Builtin(tool) => match tool {
             crate::tools::builtin::BuiltinTool::TaskSuite
             | crate::tools::builtin::BuiltinTool::Reminder
-            | crate::tools::builtin::BuiltinTool::Memory
-            | crate::tools::builtin::BuiltinTool::Wiki => McpResultDelivery::LlmThenTts,
+            | crate::tools::builtin::BuiltinTool::Memory => McpResultDelivery::LlmThenTts,
             crate::tools::builtin::BuiltinTool::EndConversation
             | crate::tools::builtin::BuiltinTool::SwitchTemplate => device_default,
         },

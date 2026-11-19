@@ -1,5 +1,42 @@
 use super::*;
-use crate::tools::{builtin::BuiltinTool, device_mcp::LlmVisibleTool};
+use crate::tools::{
+    builtin::BuiltinTool,
+    device_mcp::LlmVisibleTool,
+    host::{HostContext, HostRoute, ServerToolHost},
+    outcome::{CommonFailure, ToolFailure, ToolSource},
+};
+use async_trait::async_trait;
+use serde_json::Value;
+use std::{sync::Arc, time::Duration};
+
+struct WikiHost;
+
+#[async_trait]
+impl ServerToolHost for WikiHost {
+    fn list_tools(&self, _context: &HostContext) -> Vec<ToolDefinition> {
+        vec![definition("server_wiki_search")]
+    }
+
+    async fn call_tool(
+        &self,
+        _context: &HostContext,
+        _name: &str,
+        _arguments: Value,
+    ) -> Result<Value, ToolFailure> {
+        Err(ToolFailure::common(CommonFailure::InvalidArguments))
+    }
+}
+
+fn wiki_route() -> HostRoute {
+    HostRoute {
+        host: Arc::new(WikiHost),
+        context: HostContext::for_knowledge_voice(),
+        source: ToolSource::Knowledge,
+        max_result_chars: 4_096,
+        budget_cap: Some(Duration::from_secs(5)),
+        requires_llm_continuation: true,
+    }
+}
 
 fn definition(name: &str) -> ToolDefinition {
     ToolDefinition {
@@ -153,7 +190,7 @@ fn builtin_wins_over_a_non_builtin_collision() {
     builder.add_builtin(
         "server_wiki_search",
         Some(definition("server_wiki_search")),
-        ToolRoute::Builtin(BuiltinTool::Wiki),
+        ToolRoute::Host(wiki_route()),
     );
     builder.add(
         CatalogSource::Device,
@@ -167,6 +204,10 @@ fn builtin_wins_over_a_non_builtin_collision() {
     assert_eq!(catalog.definitions().len(), 1);
     assert!(matches!(
         catalog.resolve("server_wiki_search"),
-        Some(ToolRoute::Builtin(BuiltinTool::Wiki))
+        Some(ToolRoute::Host(HostRoute {
+            source: ToolSource::Knowledge,
+            requires_llm_continuation: true,
+            ..
+        }))
     ));
 }

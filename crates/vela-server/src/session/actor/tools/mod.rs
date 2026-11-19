@@ -6,7 +6,6 @@ mod host;
 pub(super) mod job;
 mod memory;
 mod round;
-mod wiki;
 
 use super::*;
 pub(super) use crate::tools::catalog::ToolRoute;
@@ -14,6 +13,7 @@ use async_call::{AsyncCallSpec, ToolSource};
 
 pub(super) fn is_builtin_tool_name(name: &str) -> bool {
     crate::tools::builtin::BuiltinTool::from_name(name).is_some()
+        || crate::tools::builtin::is_wiki_tool_name(name)
 }
 
 impl SessionActor {
@@ -57,15 +57,11 @@ mod tests;
 #[cfg(test)]
 mod async_call_tests;
 #[cfg(test)]
+mod device_mcp_characterization_tests;
+#[cfg(test)]
 mod job_tests;
 #[cfg(test)]
 #[path = "memory_tests.rs"]
 mod memory_tests;
 #[cfg(test)]
 mod system_tests;
-#[cfg(test)]
-#[path = "wiki_tests.rs"]
-mod wiki_tests;
-
-#[cfg(test)]
-mod device_mcp_characterization_tests;

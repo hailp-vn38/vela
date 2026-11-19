@@ -63,7 +63,6 @@ pub enum BuiltinTool {
     TaskSuite,
     Reminder,
     Memory,
-    Wiki,
 }
 
 impl BuiltinTool {
@@ -77,8 +76,6 @@ impl BuiltinTool {
             Some(Self::Reminder)
         } else if is_memory_tool_name(name) {
             Some(Self::Memory)
-        } else if is_wiki_tool_name(name) {
-            Some(Self::Wiki)
         } else if is_task_suite_tool_name(name) {
             Some(Self::TaskSuite)
         } else {
@@ -654,7 +651,8 @@ mod tests {
             assert_eq!(BuiltinTool::from_name(name), Some(BuiltinTool::Memory));
         }
         for name in WIKI_TOOL_NAMES {
-            assert_eq!(BuiltinTool::from_name(name), Some(BuiltinTool::Wiki));
+            assert!(is_wiki_tool_name(name));
+            assert_eq!(BuiltinTool::from_name(name), None);
         }
         for name in TASK_SUITE_TOOL_NAMES {
             let expected = if LEGACY_REMINDER_TOOL_NAMES.contains(name) {
