@@ -47,7 +47,7 @@ static CODEX: CodexAdapter = CodexAdapter;
 static GEMINI: GeminiAdapter = GeminiAdapter;
 static COPILOT: CopilotAdapter = CopilotAdapter;
 
-/// The provider uses this fallback until it stores a vendor-selected adapter at build time.
+/// Selects the adapter for an HTTP vendor; the provider calls this once when it is built.
 pub(crate) fn adapter_for(vendor: GatewayVendor) -> Option<&'static dyn WireAdapter> {
     match vendor {
         GatewayVendor::Anthropic => Some(&ANTHROPIC),
@@ -199,7 +199,7 @@ impl WireAdapter for CopilotAdapter {
 
 pub(crate) fn classify_default_status(status: u16, retry_after_secs: Option<u64>) -> FailureKind {
     match status {
-        401 => FailureKind::Unauthorized,
+        401 | 403 => FailureKind::Unauthorized,
         408 => FailureKind::Fatal,
         429 => FailureKind::RateLimited { retry_after_secs },
         500..=599 => FailureKind::Transient,
@@ -209,10 +209,7 @@ pub(crate) fn classify_default_status(status: u16, retry_after_secs: Option<u64>
 }
 
 pub(crate) fn classify_codex_status(status: u16, retry_after_secs: Option<u64>) -> FailureKind {
-    match status {
-        401 | 403 => FailureKind::Unauthorized,
-        _ => classify_default_status(status, retry_after_secs),
-    }
+    classify_default_status(status, retry_after_secs)
 }
 
 pub(crate) fn classify_gemini_status(status: u16, retry_after_secs: Option<u64>) -> FailureKind {
@@ -253,7 +250,7 @@ mod tests {
             );
             assert_eq!(
                 classify_default_status(403, None),
-                FailureKind::Rejected,
+                FailureKind::Unauthorized,
                 "{adapter_name}"
             );
             assert_eq!(

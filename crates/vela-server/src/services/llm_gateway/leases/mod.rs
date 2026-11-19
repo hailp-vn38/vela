@@ -276,7 +276,10 @@ impl GatewayLeases {
         select(&context).cloned()
     }
 
-    pub(crate) fn acquire_lease(&self, binding: &GatewayBinding) -> Result<GatewayLease, NoLease> {
+    pub(in crate::services::llm_gateway) fn acquire_lease(
+        &self,
+        binding: &GatewayBinding,
+    ) -> Result<GatewayLease, NoLease> {
         self.select(binding, &HashSet::new(), LeaseMode::Normal, true)
             .and_then(|record| record.lease().map_err(|_| NoLease::NeedsReauth))
     }
@@ -290,7 +293,11 @@ impl GatewayLeases {
             .and_then(|record| record.lease().map_err(|_| NoLease::NeedsReauth))
     }
 
-    pub(crate) fn report_outcome(&self, account_key: &str, outcome: GatewayCallOutcome) {
+    pub(in crate::services::llm_gateway) fn report_outcome(
+        &self,
+        account_key: &str,
+        outcome: GatewayCallOutcome,
+    ) {
         let now = Instant::now();
         let records = self.records.read().unwrap_or_else(|p| p.into_inner());
         let Some(account) = records.accounts.get(account_key) else {
@@ -338,7 +345,7 @@ impl GatewayLeases {
             .ok_or_else(|| GatewayError::OAuthExchangeFailed("driver_missing".to_owned()))
     }
 
-    pub(crate) async fn try_refresh_on_unauthorized(
+    pub(in crate::services::llm_gateway) async fn try_refresh_on_unauthorized(
         &self,
         account_key: &str,
         rejected_token: &str,
@@ -377,7 +384,10 @@ impl GatewayLeases {
         }
     }
 
-    async fn persist_refreshed_bundle(
+    /// Single owner of persisting a refreshed credential: SQLite row, in-memory record and the
+    /// health reset. Management refresh, proactive refresh, runtime credentials and call-time
+    /// refresh all go through here.
+    pub(in crate::services::llm_gateway) async fn persist_refreshed_bundle(
         &self,
         account_key: &str,
         vendor: GatewayVendor,
@@ -410,7 +420,7 @@ impl GatewayLeases {
             .await
             .map_err(|_| GatewayError::DatabaseUnavailable)?;
         }
-        {
+        let updated = {
             let mut records = self.records.write().unwrap_or_else(|p| p.into_inner());
             if let Some(account) = records.accounts.get_mut(account_key) {
                 account.credential_json = credential_json;
@@ -427,14 +437,14 @@ impl GatewayLeases {
                 };
                 account.last_error = None;
                 account.last_refreshed_at = Some(now_epoch);
+                true
+            } else {
+                false
             }
-        }
-        if let Some(state) = self
-            .health
-            .write()
-            .unwrap_or_else(|p| p.into_inner())
-            .get_mut(account_key)
-        {
+        };
+        if updated {
+            let mut health = self.health.write().unwrap_or_else(|p| p.into_inner());
+            let state = health.entry(account_key.to_owned()).or_default();
             state.cooldown_until = None;
             state.observed_unauthorized = None;
             state.last_error = None;
@@ -442,45 +452,65 @@ impl GatewayLeases {
         Ok(())
     }
 
-    async fn record_refresh_failure(
+    pub(in crate::services::llm_gateway) async fn record_refresh_failure(
         &self,
         account_key: &str,
         driver: &dyn OAuthVendorDriver,
         error: &GatewayError,
     ) {
         if driver.is_transient_refresh_error(error) {
-            if let Some(state) = self
-                .health
-                .write()
-                .unwrap_or_else(|p| p.into_inner())
-                .get_mut(account_key)
-            {
-                state.cooldown_until =
-                    Some(Instant::now() + Duration::from_secs(DEFAULT_COOLDOWN_SECS));
-                state.last_error = Some(error.code().to_owned());
-            }
+            self.mark_account_transient_refresh_cooldown(account_key, error.code());
         } else {
-            let now = unix_seconds().unwrap_or(0);
-            if let Some(pool) = &self.pool {
-                let _ = sqlx::query(
-                    "UPDATE llm_gateway_accounts SET status = 'reauth_required', last_error = ?, updated_at = ? WHERE account_key = ?",
-                )
-                .bind(error.code())
-                .bind(now)
-                .bind(account_key)
-                .execute(pool)
+            self.mark_account_reauth_required(account_key, error.code())
                 .await;
-            }
-            if let Some(account) = self
-                .records
-                .write()
-                .unwrap_or_else(|p| p.into_inner())
-                .accounts
-                .get_mut(account_key)
-            {
-                account.status = GatewayAccountStatus::ReauthRequired;
-                account.last_error = Some(error.code().to_owned());
-            }
+        }
+    }
+
+    pub(in crate::services::llm_gateway) fn mark_account_transient_refresh_cooldown(
+        &self,
+        account_key: &str,
+        error_code: &str,
+    ) {
+        if !self
+            .records
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .accounts
+            .contains_key(account_key)
+        {
+            return;
+        }
+        let mut health = self.health.write().unwrap_or_else(|p| p.into_inner());
+        let state = health.entry(account_key.to_owned()).or_default();
+        state.cooldown_until = Some(Instant::now() + Duration::from_secs(DEFAULT_COOLDOWN_SECS));
+        state.last_error = Some(error_code.to_owned());
+    }
+
+    pub(in crate::services::llm_gateway) async fn mark_account_reauth_required(
+        &self,
+        account_key: &str,
+        error_code: &str,
+    ) {
+        let now = unix_seconds().unwrap_or(0);
+        if let Some(pool) = &self.pool {
+            let _ = sqlx::query(
+                "UPDATE llm_gateway_accounts SET status = 'reauth_required', last_error = ?, updated_at = ? WHERE account_key = ?",
+            )
+            .bind(error_code)
+            .bind(now)
+            .bind(account_key)
+            .execute(pool)
+            .await;
+        }
+        if let Some(account) = self
+            .records
+            .write()
+            .unwrap_or_else(|p| p.into_inner())
+            .accounts
+            .get_mut(account_key)
+        {
+            account.status = GatewayAccountStatus::ReauthRequired;
+            account.last_error = Some(error_code.to_owned());
         }
     }
 

@@ -118,7 +118,7 @@ impl MuseProvider {
         let started = Arc::new(AtomicBool::new(false));
         let started_flag = Arc::clone(&started);
         let text = self
-            .run_muse_operation(&self.config.gateway_binding, started, |pool| {
+            .run_muse_operation(&self.config.gateway_binding, None, started, |pool| {
                 let request = &request;
                 let image = std::slice::from_ref(&image);
                 let started_flag = Arc::clone(&started_flag);

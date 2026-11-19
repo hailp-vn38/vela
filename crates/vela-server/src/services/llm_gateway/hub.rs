@@ -28,7 +28,6 @@ use super::{
     },
 };
 
-const DEFAULT_COOLDOWN_SECS: u64 = 60;
 const QUOTA_CACHE_TTL_SECS: i64 = 60;
 const MAX_PASTED_COOKIES_BYTES: usize = 256 * 1024;
 

@@ -30,3 +30,6 @@ Mục 1 của tài liệu thiết kế; G7. `LlmGatewayProvider::last_error_deta
 
 - Acceptance #3 được diễn đạt theo trạng thái thật: upstream `CustomModelExecutor` cần method bridge theo task, còn provider-shared mutable detail slot đã bị loại bỏ.
 - Final integration gates on `feat/llm-gateway-call` at `8b79d3ad`: GatewayCall 13/13, Gateway provider 16/16, Muse 94 passed/1 ignored, endpoint normalization 1/1, persisted DB endpoint 1/1, bootstrap injection 1/1, task-flow executor 3/3, vision integration 1/1; `check`, fmt, clippy, `package vela-server`, and `full` all PASS via `scripts/agent-test.sh`.
+
+- Review follow-up: the upstream bridge now clears leftovers at the start of each `complete()`, keys entries by `Option<TaskId>` so a call outside a tokio task is not dropped, and caps the map. Muse streams record a per-call failure summary in their own sink. `take_last_error_detail` stays because `orchestrator-agent` calls it; removing the symbol needs an upstream release (AGENTS.md patch flow) and is out of scope here.
+- Review follow-up: `acquire_lease`, `report_outcome`, `try_refresh_on_unauthorized` and the refresh persistence helpers are `pub(in crate::services::llm_gateway)`. Hub keeps `#[cfg(test)]` wrappers for fixtures outside the module.

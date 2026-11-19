@@ -38,14 +38,13 @@ pub use agent_settings::{
     CatalogMediaBackend, CatalogTtsSynthesizerBackend, CatalogVideoGeneratorBackend,
     CreateCustomSubagentInput, DEFAULT_ORCHESTRATOR_PROVIDER_REF, DEFAULT_USER_ROOT_AGENT_ID,
     PersistedBackgroundSettings, ResolvedLlmProvider, SubagentMutationError,
-    WIKI_AUTOFLOW_ROOT_AGENT_ID, build_agent_definitions_with_skills,
-    build_agent_definitions_with_skills_and_usage, create_custom_subagent,
-    custom_subagent_flow_policy, default_orchestrator_provider, delete_custom_subagent,
-    find_agent_spec, find_tool_owner_spec, is_user_routable_root_agent, load_persisted_settings,
-    normalize_user_target_agent, project_agents_json_with_skills, required_job_skills,
-    resolve_llm_provider_catalog, save_persisted_settings, sync_orchestrator_from_state,
-    valid_custom_subagent_id, validate_agent_overrides_with_skills, validate_settings_change,
-    write_agent_prompts, write_agent_prompts_with_skills_dir,
+    WIKI_AUTOFLOW_ROOT_AGENT_ID, create_custom_subagent, custom_subagent_flow_policy,
+    default_orchestrator_provider, delete_custom_subagent, find_agent_spec, find_tool_owner_spec,
+    is_user_routable_root_agent, load_persisted_settings, normalize_user_target_agent,
+    project_agents_json_with_skills, required_job_skills, resolve_llm_provider_catalog,
+    save_persisted_settings, sync_orchestrator_from_state, valid_custom_subagent_id,
+    validate_agent_overrides_with_skills, validate_settings_change, write_agent_prompts,
+    write_agent_prompts_with_skills_dir,
 };
 #[cfg(test)]
 pub(crate) use agent_settings::{build_agent_definitions, project_agents_json};
@@ -275,30 +274,18 @@ pub(crate) fn open_wiki_engine(cfg: &WikiSectionConfig) -> Result<Arc<WikiEngine
 }
 
 /// Initializes `WikiEngine`, `Orchestrator`, and `TaskManager` (`orchestrator_flow_rs`)
-/// from [`AppConfig`].
-pub async fn init_from_app_config(config: &AppConfig) -> Result<TaskFlowRuntime, TaskFlowError> {
+/// from [`AppConfig`], building providers with the caller's [`ProviderBuildContext`] so gateway
+/// accounts come from the application's own hub.
+pub async fn init_from_app_config(
+    config: &AppConfig,
+    provider_build_context: Arc<crate::providers::ProviderBuildContext>,
+) -> Result<TaskFlowRuntime, TaskFlowError> {
     let initial_catalog = vec![default_orchestrator_provider(&config.orchestrator)];
     init_from_app_config_with_catalog_and_context(
         config,
         &initial_catalog,
         TaskMemoryAccess::default(),
-        Arc::new(crate::providers::ProviderBuildContext::isolated()),
-    )
-    .await
-}
-
-/// Initializes `WikiEngine`, `Orchestrator`, and `TaskManager` with an already-resolved
-/// LLM provider catalog so startup recovery has access to all configured and DB providers.
-pub async fn init_from_app_config_with_catalog(
-    config: &AppConfig,
-    catalog: &[ResolvedLlmProvider],
-    memory: TaskMemoryAccess,
-) -> Result<TaskFlowRuntime, TaskFlowError> {
-    init_from_app_config_with_catalog_and_context(
-        config,
-        catalog,
-        memory,
-        Arc::new(crate::providers::ProviderBuildContext::isolated()),
+        provider_build_context,
     )
     .await
 }
@@ -315,23 +302,6 @@ pub async fn init_from_app_config_with_catalog_and_context(
         memory,
         provider_build_context,
         None,
-        None,
-    )
-    .await
-}
-
-pub async fn init_from_app_config_with_catalog_and_usage(
-    config: &AppConfig,
-    catalog: &[ResolvedLlmProvider],
-    memory: TaskMemoryAccess,
-    usage_ledger: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,
-) -> Result<TaskFlowRuntime, TaskFlowError> {
-    init_from_app_config_with_catalog_and_observers(
-        config,
-        catalog,
-        memory,
-        Arc::new(crate::providers::ProviderBuildContext::isolated()),
-        usage_ledger,
         None,
     )
     .await
@@ -399,6 +369,7 @@ struct LlmObservers {
     provider_build_context: Arc<crate::providers::ProviderBuildContext>,
 }
 
+#[cfg(test)]
 impl Default for LlmObservers {
     fn default() -> Self {
         Self {

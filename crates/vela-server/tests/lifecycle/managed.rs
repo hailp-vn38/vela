@@ -128,9 +128,12 @@ async fn admin_sse_streams_do_not_hold_graceful_shutdown_past_controlled_close_s
         Some(database),
         Arc::clone(&lifecycle),
     );
-    let runtime = vela_server::services::task_flow::init_from_app_config(&app_config)
-        .await
-        .unwrap();
+    let runtime = vela_server::services::task_flow::init_from_app_config(
+        &app_config,
+        std::sync::Arc::new(vela_server::providers::ProviderBuildContext::isolated()),
+    )
+    .await
+    .unwrap();
     state.wiki_engine = runtime.wiki_engine;
     state.orchestrator = runtime.orchestrator;
     state.task_manager = runtime.task_manager;

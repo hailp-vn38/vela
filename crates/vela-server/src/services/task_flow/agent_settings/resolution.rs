@@ -364,21 +364,12 @@ pub fn build_agent_definitions(
     build_agent_definitions_with_skills(cfg, settings, catalog, &skills)
 }
 
+#[cfg(test)]
 pub fn build_agent_definitions_with_skills(
     cfg: &OrchestratorSectionConfig,
     settings: &PersistedBackgroundSettings,
     catalog: &[ResolvedLlmProvider],
     skills: &SkillCatalogSnapshot,
-) -> (Vec<LlmProviderConfig>, Vec<AgentDefinition>) {
-    build_agent_definitions_with_skills_and_usage(cfg, settings, catalog, skills, None)
-}
-
-pub fn build_agent_definitions_with_skills_and_usage(
-    cfg: &OrchestratorSectionConfig,
-    settings: &PersistedBackgroundSettings,
-    catalog: &[ResolvedLlmProvider],
-    skills: &SkillCatalogSnapshot,
-    usage_ledger: Option<std::sync::Arc<crate::services::llm_usage::LlmUsageLedger>>,
 ) -> (Vec<LlmProviderConfig>, Vec<AgentDefinition>) {
     build_agent_definitions_with_skills_and_context_and_usage(
         cfg,
@@ -386,7 +377,7 @@ pub fn build_agent_definitions_with_skills_and_usage(
         catalog,
         skills,
         &crate::providers::ProviderBuildContext::isolated(),
-        usage_ledger,
+        None,
     )
 }
 

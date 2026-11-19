@@ -56,6 +56,8 @@ impl ProviderBuildContext {
         }
     }
 
+    /// A context whose hub holds no gateway accounts. Tools and tests that run no gateway calls
+    /// pass it explicitly; runtime paths receive the application's own context instead.
     pub fn isolated() -> Self {
         let hub = Arc::new(LlmGatewayHub::new(
             None,

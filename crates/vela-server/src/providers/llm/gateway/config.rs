@@ -157,15 +157,28 @@ impl LlmGatewayConfig {
     /// Removes endpoint values that represented a vendor default or a legacy vendor endpoint.
     /// These values were historically corrected at request time based on the selected lease.
     /// Keeping them as `None` makes the vendor's current default the single runtime source.
+    ///
+    /// A pool binding names its vendor, so it is normalized exactly. An account binding's vendor is
+    /// only known once the provider is built, so here only the vendor-independent rule applies and
+    /// [`Self::normalize_endpoint_for`] finishes the job with the real vendor.
     pub fn normalize_endpoint(&mut self) {
-        let Some(base_url) = self.base_url.as_ref() else {
-            return;
-        };
-        let endpoint = base_url.as_str().trim_end_matches('/');
         let selected_vendor = match &self.gateway_binding {
             GatewayBinding::Pool(vendor) => Some(*vendor),
             GatewayBinding::Account(_) => None,
         };
+        self.normalize_endpoint_with(selected_vendor);
+    }
+
+    /// Normalizes against the vendor the provider is actually bound to.
+    pub(crate) fn normalize_endpoint_for(&mut self, vendor: GatewayVendor) {
+        self.normalize_endpoint_with(Some(vendor));
+    }
+
+    fn normalize_endpoint_with(&mut self, selected_vendor: Option<GatewayVendor>) {
+        let Some(base_url) = self.base_url.as_ref() else {
+            return;
+        };
+        let endpoint = base_url.as_str().trim_end_matches('/');
         let is_other_vendor_default = GatewayVendor::ALL.iter().any(|vendor| {
             Some(*vendor) != selected_vendor
                 && vendor.default_base_url().trim_end_matches('/') == endpoint
@@ -183,10 +196,10 @@ impl LlmGatewayConfig {
             Some(GatewayVendor::OpenaiCodex) => is_openai_legacy_url,
             Some(GatewayVendor::Gemini) => is_openai_legacy_url || is_gemini_legacy_url,
             Some(_) => false,
-            // Account vendors may be loaded after provider construction. Normalizing these
-            // historical endpoints here is equivalent to their old per-vendor fallback once the
-            // account's vendor becomes known.
-            None => is_openai_legacy_url || is_gemini_legacy_url,
+            // Which legacy URL is stale depends on the vendor, so leave it to
+            // `normalize_endpoint_for`; clearing it here would drop a valid Anthropic or Copilot
+            // override.
+            None => false,
         };
         if is_other_vendor_default || is_legacy_for_binding {
             self.base_url = None;
@@ -385,6 +398,27 @@ mod tests {
                 assert_eq!(config.base_url.unwrap().as_str(), raw);
             }
         }
+    }
+
+    #[test]
+    fn account_binding_clears_legacy_urls_only_for_the_bound_vendor() {
+        let mut config =
+            config_with_base_url(GatewayVendor::Anthropic, "https://api.openai.com/v1");
+        config.gateway_binding = GatewayBinding::Account("acct".to_owned());
+
+        config.normalize_endpoint();
+        assert!(
+            config.base_url.is_some(),
+            "load time cannot know the vendor"
+        );
+
+        let mut anthropic = config.clone();
+        anthropic.normalize_endpoint_for(GatewayVendor::Anthropic);
+        assert!(anthropic.base_url.is_some());
+
+        let mut codex = config;
+        codex.normalize_endpoint_for(GatewayVendor::OpenaiCodex);
+        assert!(codex.base_url.is_none());
     }
 
     fn config_with_base_url(vendor: GatewayVendor, raw: &str) -> LlmGatewayConfig {

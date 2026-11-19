@@ -74,6 +74,7 @@ impl LlmGatewayHub {
             return;
         };
         let _ = self
+            .leases
             .persist_refreshed_bundle(account_key, GatewayVendor::Muse, exchanged)
             .await;
     }

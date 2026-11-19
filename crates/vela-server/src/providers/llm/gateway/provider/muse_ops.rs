@@ -195,6 +195,7 @@ impl MuseProvider {
     pub(super) async fn run_muse_operation<T, F, Fut>(
         &self,
         binding: &GatewayBinding,
+        pinned_account: Option<&str>,
         started_running: Arc<AtomicBool>,
         mut op: F,
     ) -> Result<T, LlmError>
@@ -205,35 +206,46 @@ impl MuseProvider {
         self.ensure_muse_vendor(binding)?;
         let last_failure = Arc::new(StdMutex::new(None));
         let failure_slot = Arc::clone(&last_failure);
-        self.leases
-            .run(binding, |lease| {
-                let pool = self.muse_pool_for_lease(&self.config, &lease);
-                let started_running = Arc::clone(&started_running);
-                let failure_slot = Arc::clone(&failure_slot);
-                let future = op(pool);
-                async move {
-                    match future.await {
-                        Ok(value) => Ok(value),
-                        Err(failure) => {
-                            *failure_slot.lock().unwrap_or_else(|p| p.into_inner()) =
-                                Some(failure.clone());
-                            Err(classify_muse_failure(
-                                failure,
-                                started_running.load(Ordering::Relaxed),
-                            ))
-                        }
+        let attempt = |lease: GatewayLease| {
+            let pool = self.muse_pool_for_lease(&self.config, &lease);
+            let started_running = Arc::clone(&started_running);
+            let failure_slot = Arc::clone(&failure_slot);
+            let future = op(pool);
+            async move {
+                match future.await {
+                    Ok(value) => Ok(value),
+                    Err(failure) => {
+                        *failure_slot.lock().unwrap_or_else(|p| p.into_inner()) =
+                            Some(failure.clone());
+                        Err(classify_muse_failure(
+                            failure,
+                            started_running.load(Ordering::Relaxed),
+                        ))
                     }
                 }
-            })
-            .await
-            .map(|result| result.value)
-            .map_err(|error| {
-                let failure = last_failure
-                    .lock()
-                    .unwrap_or_else(|p| p.into_inner())
-                    .take();
-                call_error_into_llm_error(error, failure)
-            })
+            }
+        };
+        let result = match pinned_account {
+            Some(account_key) => self.leases.run_pinned(account_key, attempt).await,
+            None => self.leases.run(binding, attempt).await,
+        };
+        result.map(|result| result.value).map_err(|error| {
+            let failure = last_failure
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .take();
+            // A session pinned to an account must be retried later rather than cancelled when
+            // that account is cooling down or briefly unavailable; only reauthentication is final.
+            if pinned_account.is_some()
+                && matches!(
+                    error.kind,
+                    GatewayCallErrorKind::NoLease(NoLease::CoolingDown | NoLease::Unavailable)
+                )
+            {
+                return LlmError::Transient;
+            }
+            call_error_into_llm_error(error, failure)
+        })
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -252,12 +264,13 @@ impl MuseProvider {
         // Keep a job on the account that already holds its Muse session. If that account is
         // temporarily unavailable, surface a transient error rather than falling back to the pool
         // and orphaning the remote session.
-        let pinned_account = existing_op
+        let pinned_key = existing_op
             .and_then(|op| op.account_key.clone())
             .or_else(|| job.as_ref().and_then(|entry| entry.account_hint()));
-        // An account binding keeps the Gateway Call pinned: run may refresh that account,
-        // but cannot move an existing Muse session to another account.
-        let binding = pinned_account
+        // A pinned session keeps its account and bypasses quota cooldown through `run_pinned`;
+        // it can never move an existing Muse session to another account.
+        let binding = pinned_key
+            .clone()
             .map(GatewayBinding::Account)
             .unwrap_or_else(|| self.config.gateway_binding.clone());
         self.ensure_muse_vendor(&binding)?;
@@ -274,27 +287,32 @@ impl MuseProvider {
         };
         let started_running = Arc::new(AtomicBool::new(false));
         let started_flag = Arc::clone(&started_running);
-        self.run_muse_operation(&binding, Arc::clone(&started_running), |pool| {
-            let job = job.clone();
-            let request_sig = request_sig.clone();
-            let started_flag = Arc::clone(&started_flag);
-            async move {
-                run_media_turn_once(
-                    &pool,
-                    kind,
-                    batches,
-                    images,
-                    transparent_background,
-                    job,
-                    request_sig,
-                    deadline,
-                    &started_flag,
-                    existing_op,
-                    journal,
-                )
-                .await
-            }
-        })
+        self.run_muse_operation(
+            &binding,
+            pinned_key.as_deref(),
+            Arc::clone(&started_running),
+            |pool| {
+                let job = job.clone();
+                let request_sig = request_sig.clone();
+                let started_flag = Arc::clone(&started_flag);
+                async move {
+                    run_media_turn_once(
+                        &pool,
+                        kind,
+                        batches,
+                        images,
+                        transparent_background,
+                        job,
+                        request_sig,
+                        deadline,
+                        &started_flag,
+                        existing_op,
+                        journal,
+                    )
+                    .await
+                }
+            },
+        )
         .await
     }
 }

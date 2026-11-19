@@ -82,7 +82,8 @@ impl LlmGatewayHub {
             Ok(snap) => snap,
             Err(err) => {
                 if matches!(err, GatewayError::AccountReauthRequired) {
-                    self.mark_account_reauth_required(account_key, err.code())
+                    self.leases
+                        .mark_account_reauth_required(account_key, err.code())
                         .await;
                 }
                 return Err(err);

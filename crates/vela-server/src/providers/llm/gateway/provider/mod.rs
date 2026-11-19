@@ -56,6 +56,8 @@ pub struct GatewayHttpProvider {
     pub(super) config: LlmGatewayConfig,
     pub(super) leases: Arc<GatewayLeases>,
     pub(super) bound_vendor: GatewayVendor,
+    /// Wire adapter selected once from `bound_vendor` when the provider is built.
+    pub(super) wire: &'static dyn super::wire::WireAdapter,
     pub(super) http: reqwest::Client,
     pub(super) tags: Vec<LlmCapabilityTag>,
 }
@@ -138,8 +140,9 @@ impl GatewayHttpProvider {
         if !config.valid() {
             return Err(LlmError::Failed);
         }
+        let wire = super::wire::adapter_for(bound_vendor).ok_or(LlmError::Failed)?;
         let mut config = config.clone();
-        config.normalize_endpoint();
+        config.normalize_endpoint_for(bound_vendor);
         let http = build_gateway_http_client(&config)?;
         let tags = default_tags_for_config(&config);
         Ok(Self {
@@ -147,6 +150,7 @@ impl GatewayHttpProvider {
             config,
             leases,
             bound_vendor,
+            wire,
             http,
             tags,
         })

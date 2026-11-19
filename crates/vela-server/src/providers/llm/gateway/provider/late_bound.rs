@@ -151,13 +151,28 @@ impl LateBoundGatewayProvider {
             BoundProvider::Http { provider, .. } => {
                 provider.open_chat_stream_call(effective_cfg, request).await
             }
-            BoundProvider::Muse(provider) => Ok(super::GatewayCallStream {
-                events: provider.stream(request.clone()).await.map_err(|error| {
+            BoundProvider::Muse(provider) => {
+                let detail_sink = super::new_call_detail_sink();
+                let events = provider.stream(request.clone()).await.map_err(|error| {
                     super::gateway_call_error_from_llm(error, &effective_cfg.gateway_binding)
-                })?,
-                account_key: None,
-                detail_sink: super::new_call_detail_sink(),
-            }),
+                })?;
+                // Muse failures carry no wire detail, so scope a per-call summary to this call's
+                // own sink for the executor instead of dropping it.
+                let failure_sink = std::sync::Arc::clone(&detail_sink);
+                let events = futures_util::StreamExt::inspect(events, move |item| {
+                    if let Err(error) = item {
+                        super::record_call_detail(
+                            &failure_sink,
+                            format!("Muse workflow failed ({error:?})"),
+                        );
+                    }
+                });
+                Ok(super::GatewayCallStream {
+                    events: Box::pin(events),
+                    account_key: None,
+                    detail_sink,
+                })
+            }
         }
     }
 }

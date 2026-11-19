@@ -28,26 +28,38 @@ use crate::services::llm_gateway::LlmGatewayHub;
 
 use super::provider_catalog::ResolvedLlmProvider;
 
+/// Per-task hand-off of the sanitized failure detail to the upstream orchestrator, which reads it
+/// with `take_last_error_detail` on the same task right after `complete` returns.
+///
+/// Entries are keyed by task so concurrent turns never see each other's detail. A call outside a
+/// tokio task shares the `None` key. `begin_call` drops any leftover from an earlier call on the
+/// same task, and the map is capped so a detail the upstream never takes cannot grow it forever.
 #[derive(Debug, Default)]
-struct PendingCallDetails(Mutex<HashMap<tokio::task::Id, String>>);
+struct PendingCallDetails(Mutex<HashMap<Option<tokio::task::Id>, String>>);
 
 impl PendingCallDetails {
+    const MAX_ENTRIES: usize = 256;
+
+    fn begin_call(&self) {
+        self.lock().remove(&tokio::task::try_id());
+    }
+
     fn store_for_current_task(&self, detail: String) {
-        let Some(task_id) = tokio::task::try_id() else {
-            return;
-        };
-        self.0
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .insert(task_id, detail);
+        let mut entries = self.lock();
+        if entries.len() >= Self::MAX_ENTRIES {
+            entries.clear();
+        }
+        entries.insert(tokio::task::try_id(), detail);
     }
 
     fn take_for_current_task(&self) -> Option<String> {
-        let task_id = tokio::task::try_id()?;
+        self.lock().remove(&tokio::task::try_id())
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<Option<tokio::task::Id>, String>> {
         self.0
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .remove(&task_id)
     }
 }
 
@@ -230,6 +242,7 @@ impl CustomModelExecutor for GatewayOrchestratorExecutor {
         cancel: &CancellationToken,
         sink: StreamSink<'_>,
     ) -> Result<ModelResponse, GatewayError> {
+        self.pending_call_details.begin_call();
         let mut effective_cfg = self.base_config.clone();
         if !request.model_id.trim().is_empty() {
             effective_cfg.model = request.model_id.trim().to_owned();

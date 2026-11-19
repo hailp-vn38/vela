@@ -3,10 +3,7 @@ use crate::{
     services::llm_gateway::{AttemptFailure, FailureKind, GatewayCallError, GatewayCallErrorKind},
 };
 
-use super::super::{
-    config::LlmGatewayConfig,
-    wire::{WireCtx, adapter_for},
-};
+use super::super::{config::LlmGatewayConfig, wire::WireCtx};
 use super::{GatewayCallStream, GatewayHttpProvider, log_gateway_call_error, new_call_detail_sink};
 
 impl GatewayHttpProvider {
@@ -27,13 +24,13 @@ impl GatewayHttpProvider {
                 let endpoint = effective_cfg.endpoint_for(lease.vendor).to_owned();
                 let detail_sink = new_call_detail_sink();
                 async move {
-                    let Some(adapter) = adapter_for(lease.vendor) else {
+                    if lease.vendor != self.bound_vendor {
                         return Err(AttemptFailure {
-                            kind: FailureKind::Fatal,
+                            kind: FailureKind::Rejected,
                             committed: false,
-                            detail: Some("no HTTP wire adapter for selected gateway vendor".to_owned()),
+                            detail: Some("leased account vendor differs from the provider's bound vendor".to_owned()),
                         });
-                    };
+                    }
                     let ctx = WireCtx {
                         http: &self.http,
                         endpoint: &endpoint,
@@ -41,7 +38,7 @@ impl GatewayHttpProvider {
                         cfg: effective_cfg,
                         detail_sink: &detail_sink,
                     };
-                    adapter
+                    self.wire
                         .open_chat(&ctx, request)
                         .await
                         .map(|stream| (stream, detail_sink.clone()))
