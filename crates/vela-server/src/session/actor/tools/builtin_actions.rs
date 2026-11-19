@@ -5,7 +5,7 @@ use super::*;
 use crate::{
     providers::ResolvedAgentRuntimes,
     tools::builtin::{BuiltinTool, EXIT_TOOL_NAME, parse_exit_args, parse_switch_template_args},
-    tools::round::ToolOutcome,
+    tools::outcome::ToolOutcome,
 };
 
 fn template_switch_scheduled_outcome() -> ToolOutcome {

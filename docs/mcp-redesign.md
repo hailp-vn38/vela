@@ -1,6 +1,6 @@
 # Thiết kế lại flow MCP
 
-Ngày: 2026-11-19. Trạng thái: Proposed.
+Ngày: 2026-11-19. Trạng thái: Đã triển khai; final workspace acceptance của ticket 12 đang chờ.
 Đánh giá gốc: [mcp-flow-design-review.md](mcp-flow-design-review.md). ADR: [ADR 0157](adr/0157-session-tool-catalog-routes-every-tool-call.md). Spec và tickets: [.scratch/mcp-redesign/spec.md](../.scratch/mcp-redesign/spec.md).
 Thuật ngữ theo `CONTEXT.md`: Session Tool Catalog, Tool Origin, Tool-round Executor, Tool Execution Budget, External Tool Call, Tool Failure Code.
 
@@ -120,7 +120,8 @@ Chỉ Device đổi code. Code sinh ra từ một kiểu duy nhất:
 ```rust
 pub(crate) enum ToolSource { Device, External, System, Knowledge }
 pub(crate) enum FailureClass { Timeout, Unavailable, Error, Denied, AuthFailed, InvalidResponse, ProtocolError, Cancelled, ReadOnly }
-pub(crate) struct ToolFailure { source: ToolSource, class: FailureClass }   // code() -> &'static str
+pub(crate) enum ToolFailure { Source { source: ToolSource, class: FailureClass }, Common(CommonFailure), Message { failure: Box<ToolFailure>, message: String } }
+// code() -> &'static str luôn là mã canonical; message() giữ detail Knowledge cho transport cũ.
 ```
 
 Phần thông điệp kèm theo trong `KnowledgeToolError::InvalidArguments(String)` và `ExecutionFailed(String)` giữ nguyên. Việc này nằm ngoài phạm vi thiết kế lại.
@@ -150,7 +151,7 @@ pub(crate) struct HostRoute {
 - `KnowledgeVoiceView: ServerToolHost` bọc `KnowledgeMcp` cho Voice Session. Nó giữ đúng tên `server_wiki_search` và `server_wiki_read`, cùng schema, giới hạn 6.000 ký tự và 80 dòng, và budget 5 giây. Tất cả là hằng nằm trong view. `BuiltinTool::Wiki` bị xoá.
 - `McpEndpoint<H: ServerToolHost>` là **một** `impl rmcp::ServerHandler` cho cả `/mcp/system` và `/mcp/knowledge`.
   - Đọc `HostContext` từ extension của request.
-  - Ánh xạ `Ok(Value)` thành `CallToolResult::structured`, `Err` thành `CallToolResult::error(code)`.
+  - Ánh xạ `Ok(Value)` thành `CallToolResult::structured`, `Err` thành `CallToolResult::error(message)`. Với failure không có detail, `message` là canonical code; Knowledge giữ `invalid_arguments: …` và `knowledge_tool_error: …` như trước.
   - Middleware auth, cấu hình rmcp (origin, host, body) và concurrency vẫn riêng cho từng endpoint.
 
 ## 7. External MCP

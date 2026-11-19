@@ -62,7 +62,8 @@ pub(super) fn classify_subsystem(explicit: Option<&str>, target: &str) -> String
         || target.contains("::tools::system_mcp")
         || target.contains("::tools::knowledge_mcp")
         || target.contains("::app::mcp_server")
-        || target.contains("::tools::round")
+        || target.contains("::tools::outcome")
+        || target.contains("::tools::limits")
         || target.contains("::session::actor::tools")
     {
         "mcp.external".to_owned()

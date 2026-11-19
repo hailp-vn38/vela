@@ -1,6 +1,6 @@
 # Đánh giá thiết kế flow MCP
 
-Ngày: 2026-11-19. Phạm vi: `crates/vela-server` (khoảng 11k dòng MCP, cộng 5k dòng `session/actor/tools`) và crate `wiki-mcp`.
+Ngày: 2026-11-19. Phạm vi: `crates/vela-server` (khoảng 11k dòng MCP, cộng 5k dòng `session/actor/tools`) và crate `wiki-mcp`. Phần 1–5 ghi baseline trước khi triển khai; kết quả sau ticket 01–12 nằm ở mục 6.
 Thuật ngữ: **module**, **interface**, **depth**, **seam**, **adapter**, **leverage**, **locality** theo nghĩa của skill `codebase-design`.
 
 ## 1. Bản đồ flow hiện tại
@@ -36,9 +36,9 @@ Inbound:  /mcp/system    ─► app/mcp_server/mod.rs       (JWT + jti) ─► S
 
 | Module | Vì sao nó deep |
 |---|---|
-| `ToolOutcome` + `to_tool_result()` ([tools/round.rs](../crates/vela-server/src/tools/round.rs)) | Đây là chỗ duy nhất mọi nguồn biến thành nội dung cho LLM. Bốn nguồn chỉ cần học một envelope, và test kiểm tra shape chung một lần. |
+| `ToolOutcome` + `to_tool_result()` ([tools/outcome.rs](../crates/vela-server/src/tools/outcome.rs)) | Đây là chỗ duy nhất mọi nguồn biến thành nội dung cho LLM. Bốn nguồn chỉ cần học một envelope, và test kiểm tra shape chung một lần. |
 | `ToolRoundLimits` / `ToolRoundFailure` | Phần này pure. Nó tách rõ lỗi ở mức turn (cap, budget, shutdown) với lỗi của một call. |
-| `spawn_tool_call` ([async_call.rs:39](../crates/vela-server/src/session/actor/tools/async_call.rs:39)) | Interface nhỏ gồm `call`, `spec` và `future`. Bên trong nó giấu turn identity, cancellation, deadline, mailbox giới hạn và việc bỏ response đến muộn. System và External là hai adapter thật của seam này. |
+| `spawn_tool_call` ([async_call.rs](../crates/vela-server/src/session/actor/tools/async_call.rs)) | Interface nhỏ gồm `call`, `spec` và `future`. Bên trong nó giấu turn identity, cancellation, deadline, mailbox giới hạn và việc bỏ response đến muộn. System và External là hai adapter thật của seam này. |
 | `ExternalMcpManager::resolve_snapshot` | Một lời gọi giấu resolve song song, budget theo server và budget tổng, xử lý collision, cap tổng và fail-soft. Có leverage cao. |
 | `ExternalMcpClient` giữ credential | Ownership rõ ràng: secret không vào actor, không vào log, và không bị resolve lại. |
 | `SystemMcp` / `KnowledgeMcp` "transport-independent core" | Mỗi core có **hai adapter thật**: HTTP rmcp cho client ngoài và in-process cho voice/web session. Seam này có thật, đúng theo nguyên tắc "two adapters = real seam". |
@@ -50,7 +50,7 @@ Inbound:  /mcp/system    ─► app/mcp_server/mod.rs       (JWT + jti) ─► S
 Hiện có hai cơ chế cùng giải một bài toán: "call thuộc về turn và generation nào, deadline ra sao, response muộn thì bỏ".
 
 - System và External đi qua `spawn_tool_call`, `InFlightAsyncCall` và `drain_async_call_completions`.
-- Device dùng `DeviceMcpState.pending` cùng `PendingMcpRequest { generation, deadline }`. Nó tự expire ở [mcp.rs:223](../crates/vela-server/src/session/actor/mcp.rs:223) và tự bỏ ownership ở [mcp.rs:248](../crates/vela-server/src/session/actor/mcp.rs:248).
+- Device dùng `DeviceMcpState.pending` cùng `PendingMcpRequest { generation, deadline }`. Nó tự expire và tự bỏ ownership trong [mcp.rs](../crates/vela-server/src/session/actor/mcp.rs).
 
 **Hậu quả về locality:** muốn đổi chính sách deadline, cancellation hay telemetry cho response muộn thì phải sửa hai nơi. Hiện hai nơi đã lệch nhau:
 
@@ -74,8 +74,8 @@ Hiện có hai cơ chế cùng giải một bài toán: "call thuộc về turn 
 
 Mỗi hàm duyệt các nguồn theo cách riêng. Không có cấu trúc nào ép buộc invariant "chỉ route được tool đã liệt kê". Các triệu chứng đang có:
 
-- `resolve_tool` trả `Builtin(Wiki)`, `Builtin(Reminder)` và `Builtin(Memory)` **kể cả khi** tool đó không được liệt kê. Vì vậy từng adapter phải tự kiểm tra lại, ví dụ `wiki_disabled` ở [wiki.rs:26](../crates/vela-server/src/session/actor/tools/wiki.rs:26).
-- Device và System MCP không bao giờ cùng tồn tại, nhưng điều này đúng **chỉ nhờ admission**: `features.mcp && assistant_connection.is_none()` ở [session.rs:251](../crates/vela-server/src/app/transport/websocket/session.rs:251). Catalog không biết invariant này. Nếu một ngày Device được bật cho web assistant, tên device như `system_get_status` sẽ được liệt kê hai lần, và Device sẽ âm thầm che System vì `resolve_tool` duyệt Device trước.
+- `resolve_tool` trả `Builtin(Wiki)`, `Builtin(Reminder)` và `Builtin(Memory)` **kể cả khi** tool đó không được liệt kê. Vì vậy từng adapter phải tự kiểm tra lại, ví dụ `wiki_disabled` trong baseline `session/actor/tools/wiki.rs`.
+- Device và System MCP không bao giờ cùng tồn tại, nhưng điều này đúng **chỉ nhờ admission**: `features.mcp && assistant_connection.is_none()` ở [session.rs](../crates/vela-server/src/app/transport/websocket/session.rs). Catalog không biết invariant này. Nếu một ngày Device được bật cho web assistant, tên device như `system_get_status` sẽ được liệt kê hai lần, và Device sẽ âm thầm che System vì `resolve_tool` duyệt Device trước.
 - Lookup trộn nhiều kiểu: duyệt tuyến tính `mcp.visible`, duyệt tuyến tính `system.tools`, rồi dùng `HashMap` cho External.
 
 **Hướng deepen:** tạo module `SessionToolCatalog`, xây một lần khi admission (và khi Device discovery xong). Module giữ một map `llm_name → ToolTarget` cùng thứ tự hiển thị. Collision bị phát hiện và loại **lúc xây**, theo một quy tắc duy nhất.
@@ -84,7 +84,7 @@ Interface còn: `definitions()`, `resolve(name)`, `delivery(targets)` và `offer
 
 ### 3.3 `ToolOrigin` là seam giả (trung bình, dọn dẹp)
 
-`ToolOrigin` ([registry.rs:221](../crates/vela-server/src/tools/external_mcp/registry.rs:221)) được mô tả là "typed identity" phân biệt Device với External. Thực tế:
+`ToolOrigin` ([registry.rs](../crates/vela-server/src/tools/external_mcp/registry.rs)) được mô tả là "typed identity" phân biệt Device với External. Thực tế:
 
 - Biến thể `Device` không bao giờ được tạo. `SessionExternalMcp::find` có một nhánh `Device { .. } => return None` mà không ai chạm tới.
 - Type này nằm trong `external_mcp`, nên không phải nơi chung cho các nguồn.
@@ -101,8 +101,8 @@ client.call_tool_guarded(&limiter, &tool, &arguments, budget, &guard)
 ```
 
 - `ResolvedExternalMcp` để lộ `pub client`, `pub limiter`, `pub tools`. Caller phải biết lấy limiter từ handle, rồi đưa lại vào client.
-- `SessionExternalMcp.guard` là `pub Option<…>` và được gán **sau** `new()` ([manager.rs:188](../crates/vela-server/src/tools/external_mcp/manager.rs:188), [state.rs:740](../crates/vela-server/src/app/state.rs:740)). Nếu thiếu guard thì mọi call trả `ToolUnavailable` lúc runtime, chứ không phải lúc dựng.
-- `ExternalMcpClient` (transport) đọc trực tiếp `guard.database.tool_security.publication` ([client.rs:331](../crates/vela-server/src/tools/external_mcp/client.rs:331)). Protocol client phụ thuộc vào cơ chế khóa publication của database.
+- `SessionExternalMcp.guard` là `pub Option<…>` và được gán **sau** `new()` ([manager.rs](../crates/vela-server/src/tools/external_mcp/manager.rs), [state.rs](../crates/vela-server/src/app/state.rs)). Nếu thiếu guard thì mọi call trả `ToolUnavailable` lúc runtime, chứ không phải lúc dựng.
+- `ExternalMcpClient` (transport) đọc trực tiếp `guard.database.tool_security.publication` ([client.rs](../crates/vela-server/src/tools/external_mcp/client.rs)). Protocol client phụ thuộc vào cơ chế khóa publication của database.
 
 **Hướng deepen:**
 
@@ -114,7 +114,7 @@ Sau thay đổi này, `dispatch_external_tool` trong actor chỉ còn telemetry 
 
 ### 3.5 Chính sách admission External nằm trong `AppState` (trung bình)
 
-`AppState::resolve_external_mcp` ([state.rs:740](../crates/vela-server/src/app/state.rs:740)) điều phối theo thứ tự:
+`AppState::resolve_external_mcp` ([state.rs](../crates/vela-server/src/app/state.rs)) điều phối theo thứ tự:
 
 1. đọc binding;
 2. gọi `resolve_snapshot`;
@@ -129,7 +129,7 @@ Mỗi lỗi DB ở bước 3 hoặc 4 trả `SessionExternalMcp::default()` mộ
 ### 3.6 Hai core server-side, hai kiểu tích hợp vào voice session (thấp đến trung bình)
 
 - System MCP vào session qua `ToolTarget::SystemMcp`. Tool list lấy từ `core.list_tools(ctx)`, và cap kết quả theo `max_tool_result_chars`.
-- Knowledge vào session qua `Builtin(Wiki)` với schema riêng (`wiki_tool_definitions`). Budget là hằng `WIKI_CALL_BUDGET = 5s` và cap `6_000` ký tự, cả hai hard-code trong [wiki.rs](../crates/vela-server/src/session/actor/tools/wiki.rs), không đi qua `spawn_tool_call`.
+- Knowledge vào session qua `Builtin(Wiki)` với schema riêng (`wiki_tool_definitions`). Budget là hằng `WIKI_CALL_BUDGET = 5s` và cap `6_000` ký tự, cả hai hard-code trong baseline `session/actor/tools/wiki.rs`, không đi qua `spawn_tool_call`.
 
 Hai core có cùng hình dạng: `list_tools(ctx)` và `call_tool(ctx, name, args) -> Result<Value, E>`, mỗi core có `Context` riêng gồm cancellation và deadline. Đây đã là seam có hai adapter. Có thể thống nhất cách cắm vào session bằng một biến thể `ToolTarget::ServerMcp(Arc<dyn ServerToolHost>)` đi qua `spawn_tool_call`. Cách này bỏ được đường riêng của Wiki và các hằng hard-code.
 
@@ -169,3 +169,21 @@ Phần lớn khác biệt là có chủ đích: kiểu auth, chính sách host (
 | 6 | 3.6, 3.7 | Thống nhất cách cắm core server-side | Cân nhắc sau |
 
 Đổi wire code của Device (`timeout` sang `device_tool_timeout`) ở bước 2 là thay đổi hợp đồng với LLM và với test. Cần quyết định rõ ràng, có thể kèm một ADR.
+
+## 6. Kết quả
+
+Các vấn đề trong baseline được xử lý trong MCP redesign như sau:
+
+| Vấn đề | Kết quả và ticket |
+|---|---|
+| 3.1 Device có cơ chế in-flight riêng | `DeviceMcpLink` chuyển call sang `spawn_tool_call`; ticket 10 đóng băng hành vi cũ bằng test, ticket 11 triển khai deadline, huỷ và bỏ completion muộn qua seam chung. |
+| 3.2 Danh sách tool và route được tính riêng | Ticket 01 thêm test đặc tả; ticket 02 triển khai `SessionToolCatalog`, collision policy và route `Disabled`. |
+| 3.3 `ToolOrigin` là seam giả | Ticket 04 bỏ kiểu riêng khỏi External MCP; `ToolRoute` trong catalog trở thành origin duy nhất. |
+| 3.4 External call để actor lắp limiter/authority | Ticket 04 thêm `SessionExternalMcp::call` và `ToolAuthority`, giữ một outbound attempt cùng kiểm tra authority khi giữ publication lock. |
+| 3.5 Admission External nằm trong `AppState` | Ticket 05 chuyển logic vào `ExternalMcpAdmission` và thêm telemetry degraded fail-soft. |
+| 3.6 System và Knowledge có adapter voice khác nhau | Ticket 06 thêm `ServerToolHost` cho System; ticket 08 dùng cùng seam cho Knowledge và thêm `KnowledgeVoiceView` để giữ schema, giới hạn và delivery Wiki. |
+| 3.7 Call path Knowledge trộn phần admin | Ticket 07 tách `KnowledgeMcpAdmin` khỏi `KnowledgeMcp`. |
+| 3.8 Hai HTTP endpoint lặp `ServerHandler` | Ticket 09 thêm một `McpEndpoint<H>`; middleware, auth, policy, semaphore và giới hạn vẫn riêng ở từng endpoint. |
+| Device code và tài liệu không khớp origin/authorization | Ticket 10/11 cập nhật test, code và prompt cho Device codes; ticket 12 đồng bộ ADR và `CONTEXT.md`. |
+
+ADR 0157 ghi quyết định cuối cùng và được Accepted sau khi các ticket đều resolved. Các bất biến và giới hạn không nằm trong phạm vi thay đổi được liệt kê trong [thiết kế MCP](mcp-redesign.md).

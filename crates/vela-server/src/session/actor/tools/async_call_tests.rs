@@ -4,7 +4,7 @@ use crate::{
     providers::llm::ChatMessage,
     services::memory::{DeviceKind, MemoryCore, MemoryMode, MemoryScope, RecallQuery},
     session::SessionMemory,
-    tools::{builtin::BuiltinTool, round::ToolOutcome},
+    tools::{builtin::BuiltinTool, outcome::ToolOutcome},
 };
 use std::{
     future::pending,

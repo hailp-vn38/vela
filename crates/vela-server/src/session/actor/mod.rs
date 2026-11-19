@@ -26,7 +26,7 @@ use crate::{
         catalog::SessionToolCatalog,
         device_mcp::DeviceMcpLink,
         external_mcp::SessionExternalMcp,
-        round::{ToolRoundFailure, ToolRoundLimits},
+        limits::{ToolRoundFailure, ToolRoundLimits},
     },
     workers::{
         AsrCommand, AsrStreamLease, AsrWorkerEvent, AsrWorkerRuntime, LlmRuntime, LlmRuntimeEvent,

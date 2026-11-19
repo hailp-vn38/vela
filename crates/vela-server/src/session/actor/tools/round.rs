@@ -5,7 +5,7 @@ use super::*;
 use crate::{
     config::McpResultDelivery,
     providers::llm::{ChatMessage, ToolCall},
-    tools::round::{ToolOutcome, ToolRoundFailure},
+    tools::{limits::ToolRoundFailure, outcome::ToolOutcome},
 };
 
 impl SessionActor {

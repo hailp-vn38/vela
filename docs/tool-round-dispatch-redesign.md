@@ -1,3 +1,5 @@
+Phần Device MCP và Session Tool Catalog được triển khai thêm trong [thiết kế lại flow MCP](mcp-redesign.md); tài liệu này giữ thiết kế của Tool-round Executor.
+
 # Thiết kế lại tầng dispatch của tool round
 
 Trạng thái: đã chấp nhận ([ADR 0148](adr/0148-uniform-tool-result-and-bounded-async-tool-calls.md)), đã triển khai (ticket 01–05 resolved). Ngày: 2026-11-15. Ticket: `.scratch/tool-round-dispatch/`.
