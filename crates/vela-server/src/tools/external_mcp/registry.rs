@@ -1,10 +1,9 @@
 //! External MCP tool vocabulary: namespace normalization, supported-schema validation and the
 //! immutable per-server catalog one admission snapshot publishes.
 //!
-//! Device MCP and External MCP never share a name: Device tools answer to `self.<tool>` and
-//! External tools to `external.<server_key>.<tool>`.  A normalized name is therefore a display
-//! name only — [`ToolOrigin`] carries the original wire name a call is actually made with, so a
-//! model can never choose where a tool runs.
+//! Device MCP and External MCP never share a name: Device tools keep their sanitized original name,
+//! and External tools use `external.<server_key>.<tool>`. A normalized name is only a display name;
+//! Session Tool Catalog routes it to the admitted source and original wire name.
 
 use std::collections::HashSet;
 
@@ -213,19 +212,6 @@ fn validate_schema_node(
         Some(items) => validate_schema_node(items, depth + 1, budget, false),
         None => Ok(()),
     }
-}
-
-/// Where a tool call really goes.  Routing resolves through this, never through the LLM-visible
-/// name, so a sanitized name can only ever be a label.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub enum ToolOrigin {
-    Device {
-        original_name: String,
-    },
-    ExternalMcp {
-        server_key: String,
-        original_name: String,
-    },
 }
 
 /// One tool exactly as a session may use it for the rest of its life.

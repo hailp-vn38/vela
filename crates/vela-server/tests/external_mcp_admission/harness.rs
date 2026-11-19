@@ -658,7 +658,7 @@ pub fn names(catalog: &SessionExternalMcp) -> Vec<String> {
         .iter()
         .flat_map(|server| {
             server
-                .tools
+                .tools()
                 .iter()
                 .map(|tool| tool.llm_name.clone())
                 .collect::<Vec<_>>()

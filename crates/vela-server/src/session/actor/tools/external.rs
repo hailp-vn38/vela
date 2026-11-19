@@ -4,7 +4,7 @@ use super::*;
 use std::sync::Arc;
 
 use crate::tools::{
-    external_mcp::{ExternalMcpError, ResolvedExternalMcp, ResolvedExternalTool},
+    external_mcp::ExternalMcpError,
     round::{ToolOutcome, external_tool_error_class},
 };
 use tokio_util::sync::CancellationToken;
@@ -48,31 +48,35 @@ impl SessionActor {
     pub(in super::super) fn dispatch_external_tool(
         &mut self,
         call: ToolCall,
-        server: &ResolvedExternalMcp,
-        tool: &ResolvedExternalTool,
+        server: usize,
+        tool: usize,
         budget: std::time::Duration,
     ) {
         let arguments = call.arguments.clone();
-        let client = Arc::clone(&server.client);
-        let limiter = Arc::clone(&server.limiter);
-        let tool = tool.clone();
-        let server_key = server.server_key.clone();
-        let cancellation = self.turn.as_ref().map(|turn| turn.cancellation.clone());
-        let turn_for_log = self
-            .turn
-            .as_ref()
-            .map(|turn| (turn.generation, turn.turn_id));
-        let Some(guard) = self.external_mcp.guard.clone() else {
+        let external_mcp = self.external_mcp.clone();
+        let Some(server_key) = external_mcp.server_key_at(server).map(str::to_owned) else {
             self.complete_tool_call(
                 call,
                 ToolOutcome::from(Err(ExternalMcpError::ToolUnavailable)),
             );
             return;
         };
+        let Some(telemetry) = external_mcp.telemetry_at(server) else {
+            self.complete_tool_call(
+                call,
+                ToolOutcome::from(Err(ExternalMcpError::ToolUnavailable)),
+            );
+            return;
+        };
+        let cancellation = self.turn.as_ref().map(|turn| turn.cancellation.clone());
+        let turn_for_log = self
+            .turn
+            .as_ref()
+            .map(|turn| (turn.generation, turn.turn_id));
         let cancellation_telemetry = CancellationTelemetry {
             cancellation,
             server_key: server_key.clone(),
-            telemetry: Arc::clone(client.telemetry()),
+            telemetry,
             started: std::time::Instant::now(),
             finished: false,
         };
@@ -88,9 +92,7 @@ impl SessionActor {
                     "External MCP tool call sent"
                 );
             }
-            let outcome = client
-                .call_tool_guarded(&limiter, &tool, &arguments, budget, &guard)
-                .await;
+            let outcome = external_mcp.call(server, tool, &arguments, budget).await;
             _cancellation_telemetry.finished = true;
             ToolOutcome::from(outcome.as_ref().map_err(|error| *error))
         };

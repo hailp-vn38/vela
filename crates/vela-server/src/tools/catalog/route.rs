@@ -1,11 +1,6 @@
 use crate::{
     providers::llm::ToolDefinition,
-    tools::{
-        builtin::BuiltinTool,
-        device_mcp::LlmVisibleTool,
-        external_mcp::{ResolvedExternalMcp, ResolvedExternalTool},
-        system_mcp::SessionSystemMcp,
-    },
+    tools::{builtin::BuiltinTool, device_mcp::LlmVisibleTool, system_mcp::SessionSystemMcp},
 };
 
 /// A capability admitted to this Voice Session's immutable catalog.
@@ -14,7 +9,7 @@ pub(crate) enum ToolRoute {
     Builtin(BuiltinTool),
     SystemMcp(SessionSystemMcp),
     DeviceMcp(LlmVisibleTool),
-    ExternalMcp(ResolvedExternalMcp, ResolvedExternalTool),
+    External { server: usize, tool: usize },
     Disabled { code: &'static str },
 }
 

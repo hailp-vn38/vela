@@ -113,8 +113,8 @@ impl SessionActor {
 
         builder.add_device_tools(self.mcp.visible.clone());
 
-        for server in self.external_mcp.servers() {
-            for tool in server.tools.iter() {
+        for (server_index, server) in self.external_mcp.servers().iter().enumerate() {
+            for (tool_index, tool) in server.tools().iter().enumerate() {
                 builder.add(
                     CatalogSource::External,
                     tool.llm_name.clone(),
@@ -123,7 +123,10 @@ impl SessionActor {
                         description: tool.description.clone(),
                         parameters: tool.input_schema.clone(),
                     }),
-                    ToolRoute::ExternalMcp(server.clone(), tool.clone()),
+                    ToolRoute::External {
+                        server: server_index,
+                        tool: tool_index,
+                    },
                     false,
                 );
             }
