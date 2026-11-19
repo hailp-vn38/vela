@@ -7,8 +7,11 @@ use crate::{
     database::{agents::get_agent_by, mcp_servers::mcp_by},
     providers::llm::ToolDefinition,
     services::{system_metrics::SystemMetrics, system_status::SystemStatus},
-    tools::{host::{HostContext, ServerToolHost}, outcome::ToolFailure},
     tools::outcome::{CommonFailure, FailureClass, ToolSource},
+    tools::{
+        host::{HostContext, ServerToolHost},
+        outcome::ToolFailure,
+    },
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -79,9 +82,7 @@ impl SystemToolError {
     pub(crate) fn failure(&self) -> ToolFailure {
         match self {
             Self::Denied => ToolFailure::source(ToolSource::System, FailureClass::Denied),
-            Self::Unavailable => {
-                ToolFailure::source(ToolSource::System, FailureClass::Unavailable)
-            }
+            Self::Unavailable => ToolFailure::source(ToolSource::System, FailureClass::Unavailable),
             Self::Cancelled => ToolFailure::source(ToolSource::System, FailureClass::Cancelled),
             Self::Timeout => ToolFailure::source(ToolSource::System, FailureClass::Timeout),
             Self::InvalidArguments => ToolFailure::common(CommonFailure::InvalidArguments),
@@ -314,9 +315,9 @@ impl ServerToolHost for SystemMcp {
         name: &str,
         arguments: Value,
     ) -> Result<Value, ToolFailure> {
-        let system_context = context.system_context().ok_or_else(|| {
-            ToolFailure::source(ToolSource::System, FailureClass::Denied)
-        })?;
+        let system_context = context
+            .system_context()
+            .ok_or_else(|| ToolFailure::source(ToolSource::System, FailureClass::Denied))?;
         SystemMcp::call_tool(self, &system_context, name, arguments)
             .await
             .map_err(|error| error.failure())

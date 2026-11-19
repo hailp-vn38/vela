@@ -55,7 +55,6 @@ impl HostContext {
             deadline: self.deadline,
         })
     }
-
 }
 
 #[async_trait]

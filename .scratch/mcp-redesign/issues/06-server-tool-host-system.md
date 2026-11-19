@@ -1,6 +1,6 @@
 # 06 — `ServerToolHost` và System MCP
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: 02, 03
 
@@ -19,8 +19,11 @@ Tài liệu thiết kế mục 6; invariant M5, M7. `SystemMcp` đã là lõi kh
 
 ## Acceptance
 
-- [ ] `rg "SessionSystemMcp" crates/vela-server/src` không còn kết quả.
-- [ ] Test hiện có của System MCP (`tools/system_mcp/tests.rs`, `authority_tests.rs`, `tests/web_assistant/system_mcp.rs`, `app/mcp_server/tests.rs`) PASS không sửa assertion.
-- [ ] `targeted system_mcp vela-server`, `targeted web_assistant vela-server`, `targeted mcp_server vela-server` PASS; sau đó `package vela-server`.
+- [x] `rg "SessionSystemMcp" crates/vela-server/src` không còn kết quả.
+- [x] Test hiện có của System MCP (`tools/system_mcp/tests.rs`, `authority_tests.rs`, `tests/web_assistant/system_mcp.rs`, `app/mcp_server/tests.rs`) PASS không sửa assertion.
+- [x] `targeted system_mcp vela-server`, `targeted web_assistant vela-server`, `targeted mcp_server vela-server` PASS; sau đó `package vela-server`.
 
 ## Comments
+
+- Implemented the shared `ServerToolHost` seam and migrated System MCP admission and dispatch. The trait keeps `Result<Value, ToolFailure>`; to preserve System MCP's existing common error codes, ticket 03's central `ToolFailure` now also represents `CommonFailure::{InvalidArguments, ResourceNotFound, ResultTooLarge}` while `.code()` retains the established values.
+- Verification passed: targeted `system_mcp`, `web_assistant`, `mcp_server`, and `package vela-server` (package used serialized, stripped artifacts and `RUST_TEST_THREADS=1` after disk pressure and a load-sensitive timeout on the first package run).

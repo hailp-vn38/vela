@@ -1,10 +1,6 @@
 use crate::{
     providers::llm::ToolDefinition,
-    tools::{
-        builtin::BuiltinTool,
-        device_mcp::LlmVisibleTool,
-        host::HostRoute,
-    },
+    tools::{builtin::BuiltinTool, device_mcp::LlmVisibleTool, host::HostRoute},
 };
 
 /// A capability admitted to this Voice Session's immutable catalog.

@@ -145,7 +145,7 @@ impl SessionActor {
                 || self
                     .system_mcp
                     .as_ref()
-                    .is_some_and(|system| !system.tools.is_empty()),
+                    .is_some_and(|system| !system.definitions().is_empty()),
         );
         self.tool_catalog = builder.build();
     }

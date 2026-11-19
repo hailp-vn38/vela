@@ -166,12 +166,12 @@ impl ServerHandler for Adapter {
         system_context.cancellation = ctx.ct.clone();
         let host_context = HostContext::from_system(system_context);
         let result = match ServerToolHost::call_tool(
-                self.core.as_ref(),
-                &host_context,
-                &request.name,
-                serde_json::Value::Object(request.arguments.unwrap_or_default()),
-            )
-            .await
+            self.core.as_ref(),
+            &host_context,
+            &request.name,
+            serde_json::Value::Object(request.arguments.unwrap_or_default()),
+        )
+        .await
         {
             Ok(value) => CallToolResult::structured(value),
             Err(error) => CallToolResult::error(vec![ContentBlock::text(error.code())]),
