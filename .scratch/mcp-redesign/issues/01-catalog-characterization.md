@@ -1,6 +1,6 @@
 # 01 — Test đặc tả Session Tool Catalog
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: —
 
@@ -33,8 +33,10 @@ Thêm một test **ignored** cho M2, ghi hành vi đích:
 
 ## Acceptance
 
-- [ ] K1–K12 PASS trên code hiện tại, đặt tên theo mã kịch bản.
-- [ ] K13 có mặt và đang `#[ignore]`.
-- [ ] `scripts/agent-test.sh targeted session::actor::tools vela-server` PASS.
+- [x] K1–K12 PASS trên code hiện tại, đặt tên theo mã kịch bản.
+- [x] K13 có mặt và đang `#[ignore]`.
+- [x] `scripts/agent-test.sh targeted session::actor::tools vela-server` PASS.
 
 ## Comments
+
+- 2026-11-19: Added K1–K13 characterization coverage in `catalog_characterization_tests.rs`; K13 remains ignored until ticket 02. Targeted wrapper gate PASS: 86 passed, 0 failed, 2 ignored (lib); the `tool_round_executor` filter matched 0 tests.

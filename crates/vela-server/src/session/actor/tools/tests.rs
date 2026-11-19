@@ -232,7 +232,7 @@ fn resolved_server(
 }
 
 /// A catalog resolved once against an allowlisted name, without any network work.
-fn admitted_external_mcp() -> SessionExternalMcp {
+pub(super) fn admitted_external_mcp() -> SessionExternalMcp {
     struct Fixed;
     impl crate::database::secrets::SecretResolver for Fixed {
         fn resolve(
