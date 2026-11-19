@@ -1,7 +1,10 @@
 //! System MCP's adapter for the shared asynchronous Tool Call seam.
 
 use super::*;
-use crate::tools::{round::ToolOutcome, system_mcp::SessionSystemMcp};
+use crate::tools::{
+    outcome::{FailureClass, ToolFailure, ToolOutcome},
+    system_mcp::SessionSystemMcp,
+};
 
 impl SessionActor {
     pub(crate) fn with_system_mcp(mut self, system: Option<SessionSystemMcp>) -> Self {
@@ -37,8 +40,16 @@ impl SessionActor {
             AsyncCallSpec {
                 budget,
                 source: ToolSource::System,
-                unavailable: "system_tool_unavailable",
-                timed_out: "system_tool_timeout",
+                unavailable: ToolFailure {
+                    source: crate::tools::outcome::ToolSource::System,
+                    class: FailureClass::Unavailable,
+                }
+                .code(),
+                timed_out: ToolFailure {
+                    source: crate::tools::outcome::ToolSource::System,
+                    class: FailureClass::Timeout,
+                }
+                .code(),
             },
             work,
         );

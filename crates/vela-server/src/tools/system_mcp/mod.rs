@@ -7,6 +7,7 @@ use crate::{
     database::{agents::get_agent_by, mcp_servers::mcp_by},
     providers::llm::ToolDefinition,
     services::{system_metrics::SystemMetrics, system_status::SystemStatus},
+    tools::outcome::{FailureClass, ToolFailure, ToolSource},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -62,23 +63,43 @@ pub(crate) struct SystemMcp {
     pending: proposals::PendingRequests,
 }
 
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, PartialEq, Eq)]
 pub(crate) enum SystemToolError {
-    #[error("system_tool_denied")]
     Denied,
-    #[error("invalid_arguments")]
     InvalidArguments,
-    #[error("system_tool_unavailable")]
     Unavailable,
-    #[error("resource_not_found")]
     NotFound,
-    #[error("system_tool_cancelled")]
     Cancelled,
-    #[error("system_tool_timeout")]
     Timeout,
-    #[error("tool_result_too_large")]
     ResultTooLarge,
 }
+
+impl SystemToolError {
+    pub(crate) fn code(&self) -> &'static str {
+        let class = match self {
+            Self::Denied => FailureClass::Denied,
+            Self::Unavailable => FailureClass::Unavailable,
+            Self::Cancelled => FailureClass::Cancelled,
+            Self::Timeout => FailureClass::Timeout,
+            Self::InvalidArguments => return "invalid_arguments",
+            Self::NotFound => return "resource_not_found",
+            Self::ResultTooLarge => return "tool_result_too_large",
+        };
+        ToolFailure {
+            source: ToolSource::System,
+            class,
+        }
+        .code()
+    }
+}
+
+impl std::fmt::Display for SystemToolError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.code())
+    }
+}
+
+impl std::error::Error for SystemToolError {}
 
 impl From<sqlx::Error> for SystemToolError {
     fn from(error: sqlx::Error) -> Self {

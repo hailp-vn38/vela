@@ -13,7 +13,11 @@ pub(crate) use settings::{
     UpdateKnowledgeMcpInput, persisted_settings_exist,
 };
 
-use crate::{config::WikiMcpConfig, providers::llm::ToolDefinition};
+use crate::{
+    config::WikiMcpConfig,
+    providers::llm::ToolDefinition,
+    tools::outcome::{FailureClass, ToolFailure, ToolSource},
+};
 use llm_wiki::{AdaptiveReadBudget, WikiEngine, WikiError, is_read_only_wiki_tool};
 use serde_json::{Value, json};
 use settings::{
@@ -48,23 +52,59 @@ pub(crate) struct KnowledgeToolContext {
     pub deadline: Instant,
 }
 
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, PartialEq, Eq)]
 pub(crate) enum KnowledgeToolError {
-    #[error("knowledge_tool_denied")]
     Denied,
-    #[error("invalid_arguments: {0}")]
     InvalidArguments(String),
-    #[error("knowledge_tool_error: {0}")]
     ExecutionFailed(String),
-    #[error("knowledge_tool_unavailable")]
     Unavailable,
-    #[error("knowledge_tool_cancelled")]
     Cancelled,
-    #[error("knowledge_tool_timeout")]
     Timeout,
-    #[error("knowledge_tool_read_only")]
     ReadOnly,
 }
+
+impl KnowledgeToolError {
+    pub(crate) fn tool_failure(&self) -> Option<ToolFailure> {
+        let class = match self {
+            Self::Denied => FailureClass::Denied,
+            Self::Unavailable => FailureClass::Unavailable,
+            Self::Cancelled => FailureClass::Cancelled,
+            Self::Timeout => FailureClass::Timeout,
+            Self::ReadOnly => FailureClass::ReadOnly,
+            Self::ExecutionFailed(_) => FailureClass::Error,
+            Self::InvalidArguments(_) => return None,
+        };
+        Some(ToolFailure {
+            source: ToolSource::Knowledge,
+            class,
+        })
+    }
+}
+
+impl std::fmt::Display for KnowledgeToolError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::InvalidArguments(message) => write!(f, "invalid_arguments: {message}"),
+            Self::ExecutionFailed(message) => write!(
+                f,
+                "{}: {message}",
+                ToolFailure {
+                    source: ToolSource::Knowledge,
+                    class: FailureClass::Error
+                }
+                .code()
+            ),
+            error => f.write_str(
+                &error
+                    .tool_failure()
+                    .expect("source-specific knowledge failure")
+                    .code(),
+            ),
+        }
+    }
+}
+
+impl std::error::Error for KnowledgeToolError {}
 
 impl From<WikiError> for KnowledgeToolError {
     fn from(err: WikiError) -> Self {
