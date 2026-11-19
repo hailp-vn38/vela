@@ -22,6 +22,7 @@ use crate::{
 };
 use llm_wiki::WikiEngine;
 use std::{path::PathBuf, sync::Arc, time::Duration};
+use tracing_subscriber::layer::SubscriberExt;
 
 struct Roots(Vec<PathBuf>);
 
@@ -50,14 +51,14 @@ impl Drop for Roots {
 async fn k1_catalog_order_keeps_each_admitted_source_in_its_existing_slot() {
     let mut roots = Roots::new();
     let mut actor = tests::session_with_external_mcp(tests::admitted_external_mcp());
-    actor.job_submit = Some(VoiceTaskSubmit::unbacked_for_test());
+    actor = actor.with_job_submit(Some(VoiceTaskSubmit::unbacked_for_test()));
 
     let (_system, _system_context, database) = system_fixture(true, 4_096).await;
     let coordinator = ReminderCoordinator::new(
         DeviceNotifications::new((*database).clone()),
         Arc::new(ActiveDeviceSessions::default()),
     );
-    actor.reminder_tools = Some(SessionReminderTools {
+    actor = actor.with_reminder_tools(Some(SessionReminderTools {
         coordinator,
         agent_id: 1,
         agent_key: "studio".into(),
@@ -66,7 +67,7 @@ async fn k1_catalog_order_keeps_each_admitted_source_in_its_existing_slot() {
             device_row_id: 1,
             device_id: "test-device".into(),
         },
-    });
+    }));
 
     let memory_root = roots.path("voice-catalog-memory");
     let memory = Arc::new(
@@ -80,21 +81,21 @@ async fn k1_catalog_order_keeps_each_admitted_source_in_its_existing_slot() {
     let scope =
         MemoryScope::for_device("test-device", crate::services::memory::DeviceKind::Physical);
     let handle = memory.context(&scope).await;
-    actor.session_memory = Some(SessionMemory {
+    actor = actor.with_session_memory(Some(SessionMemory {
         core: memory,
         scope,
         mode: MemoryMode::Read,
         device_db_id: 1,
         handle,
-    });
+    }));
 
     let wiki_root = roots.path("voice-catalog-wiki");
-    actor.session_wiki = Some(Arc::new(KnowledgeMcp::new(
+    actor = actor.with_session_wiki(Some(Arc::new(KnowledgeMcp::new(
         Arc::new(WikiEngine::open(&wiki_root).unwrap()),
         None,
         false,
         4_096,
-    )));
+    ))));
 
     actor.mcp.visible.push(LlmVisibleTool {
         llm_name: "device_light_on".into(),
@@ -145,18 +146,18 @@ fn k2_builtin_name_wins_over_a_device_name_collision() {
     let mut roots = Roots::new();
     let mut actor = tests::session_with_external_mcp(Default::default());
     let wiki_root = roots.path("voice-catalog-k2-wiki");
-    actor.session_wiki = Some(Arc::new(KnowledgeMcp::new(
+    actor = actor.with_session_wiki(Some(Arc::new(KnowledgeMcp::new(
         Arc::new(WikiEngine::open(&wiki_root).unwrap()),
         None,
         false,
         4_096,
-    )));
-    actor.mcp.visible.push(LlmVisibleTool {
+    ))));
+    actor.tool_catalog = actor.tool_catalog.with_device_tools(vec![LlmVisibleTool {
         llm_name: "server_wiki_search".into(),
         original_name: "server_wiki_search".into(),
         description: "device supplied collision".into(),
         input_schema: serde_json::json!({"type":"object"}),
-    });
+    }]);
 
     let names: Vec<_> = actor
         .available_llm_tools()
@@ -172,28 +173,34 @@ fn k2_builtin_name_wins_over_a_device_name_collision() {
     );
     assert!(matches!(
         actor.resolve_tool("server_wiki_search"),
-        Some(ToolTarget::Builtin(
-            crate::tools::builtin::BuiltinTool::Wiki
-        ))
+        Some(ToolRoute::Builtin(crate::tools::builtin::BuiltinTool::Wiki))
     ));
 }
 
 #[tokio::test]
-#[ignore = "ticket 02 implements non-builtin collision rejection"]
 async fn k13_two_non_builtin_sources_with_a_shared_name_are_both_rejected() {
-    let mut actor = tests::session_with_external_mcp(Default::default());
-    actor.mcp.visible.push(LlmVisibleTool {
-        llm_name: "system_get_status".into(),
-        original_name: "system_get_status".into(),
-        description: "device collision".into(),
-        input_schema: serde_json::json!({"type":"object"}),
-    });
+    let actor = tests::session_with_external_mcp(Default::default());
     let (core, context, _) = system_fixture(true, 4_096).await;
-    actor = actor.with_system_mcp(Some(SessionSystemMcp {
-        tools: core.list_tools(&context),
-        core,
-        context,
-    }));
+    let hub = Arc::new(crate::services::system_logs::SystemLogHub::with_capacity(
+        16, 8,
+    ));
+    let subscriber = tracing_subscriber::registry().with(
+        crate::services::system_logs::LogHubLayer::new(Arc::clone(&hub)),
+    );
+    let actor = tracing::subscriber::with_default(subscriber, || {
+        let mut actor = actor.with_system_mcp(Some(SessionSystemMcp {
+            tools: core.list_tools(&context),
+            core,
+            context,
+        }));
+        actor.tool_catalog = actor.tool_catalog.with_device_tools(vec![LlmVisibleTool {
+            llm_name: "system_get_status".into(),
+            original_name: "system_get_status".into(),
+            description: "device collision".into(),
+            input_schema: serde_json::json!({"type":"object"}),
+        }]);
+        actor
+    });
 
     assert!(
         !actor
@@ -202,6 +209,26 @@ async fn k13_two_non_builtin_sources_with_a_shared_name_are_both_rejected() {
             .any(|tool| tool.name == "system_get_status")
     );
     assert!(actor.resolve_tool("system_get_status").is_none());
+    let logs = hub
+        .query(&crate::services::system_logs::LogFilter::default())
+        .unwrap();
+    let collision = logs
+        .items
+        .iter()
+        .find(|item| item.event.as_deref() == Some("session_tool_name_collision"))
+        .expect("collision event is recorded");
+    assert_eq!(
+        collision.fields.get("name"),
+        Some(&serde_json::json!("system_get_status"))
+    );
+    assert_eq!(
+        collision.fields.get("first_source"),
+        Some(&serde_json::json!("device"))
+    );
+    assert_eq!(
+        collision.fields.get("second_source"),
+        Some(&serde_json::json!("system"))
+    );
 }
 
 async fn execute_one(
@@ -328,14 +355,14 @@ async fn k8_system_and_direct_device_delivery_choose_llm_then_tts() {
     let mut actor = tests::session_with_external_mcp(Default::default());
     actor.mcp.result_delivery = Silent;
     actor.mcp.tool_delivery.insert("Light/On".into(), DirectTts);
-    let device = ToolTarget::DeviceMcp(LlmVisibleTool {
+    let device = ToolRoute::DeviceMcp(LlmVisibleTool {
         llm_name: "device_light_on".into(),
         original_name: "Light/On".into(),
         description: "light".into(),
         input_schema: serde_json::json!({"type":"object"}),
     });
     let (core, context, _) = system_fixture(true, 4_096).await;
-    let system = ToolTarget::SystemMcp(crate::tools::system_mcp::SessionSystemMcp {
+    let system = ToolRoute::SystemMcp(crate::tools::system_mcp::SessionSystemMcp {
         tools: core.list_tools(&context),
         core,
         context,
@@ -351,7 +378,7 @@ fn k9_silent_device_call_keeps_silent_delivery() {
     use crate::config::McpResultDelivery::Silent;
     let mut actor = tests::session_with_external_mcp(Default::default());
     actor.mcp.result_delivery = Silent;
-    let target = ToolTarget::DeviceMcp(LlmVisibleTool {
+    let target = ToolRoute::DeviceMcp(LlmVisibleTool {
         llm_name: "device_light_on".into(),
         original_name: "Light/On".into(),
         description: "light".into(),
@@ -362,19 +389,31 @@ fn k9_silent_device_call_keeps_silent_delivery() {
 
 #[test]
 fn k10_wiki_forces_continuation_after_a_direct_exit_response() {
-    assert!(ToolTarget::Builtin(BuiltinTool::Wiki).requires_llm_continuation());
-    assert!(!ToolTarget::Builtin(BuiltinTool::EndConversation).requires_llm_continuation());
+    let mut builder = crate::tools::catalog::CatalogBuilder::new();
+    builder.add_builtin(
+        WIKI_SEARCH_TOOL_NAME,
+        None,
+        ToolRoute::Builtin(BuiltinTool::Wiki),
+    );
+    builder.add_builtin(
+        EXIT_TOOL_NAME,
+        None,
+        ToolRoute::Builtin(BuiltinTool::EndConversation),
+    );
+    let catalog = builder.build();
+    assert!(catalog.requires_llm_continuation(catalog.resolve(WIKI_SEARCH_TOOL_NAME).unwrap()));
+    assert!(!catalog.requires_llm_continuation(catalog.resolve(EXIT_TOOL_NAME).unwrap()));
 }
 
 #[test]
 fn k11_discovered_device_tool_is_listed_after_switch_and_before_external() {
     let mut actor = tests::session_with_external_mcp(tests::admitted_external_mcp());
-    actor.mcp.visible.push(LlmVisibleTool {
+    actor.tool_catalog = actor.tool_catalog.with_device_tools(vec![LlmVisibleTool {
         llm_name: "device_after_discovery".into(),
         original_name: "After/Discovery".into(),
         description: "device tool".into(),
         input_schema: serde_json::json!({"type":"object"}),
-    });
+    }]);
     let names: Vec<_> = actor
         .available_llm_tools()
         .into_iter()

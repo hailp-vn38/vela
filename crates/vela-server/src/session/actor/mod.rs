@@ -23,6 +23,7 @@ use crate::{
         VoiceAdmissionEvent, VoiceAdmissionOutcome, VoiceAdmissionWorkload,
     },
     tools::{
+        catalog::SessionToolCatalog,
         device_mcp::{DiscoveredTool, LlmVisibleTool, McpRequestId, VisionCapability},
         external_mcp::SessionExternalMcp,
         round::{ToolRoundFailure, ToolRoundLimits},
@@ -136,6 +137,8 @@ pub struct SessionActor {
     barge_in_enabled: bool,
     trust_client_aec_feature: bool,
     mcp: DeviceMcpState,
+    /// One immutable index of every tool definition and route admitted to this session.
+    tool_catalog: SessionToolCatalog,
     tool_batch: Option<ToolBatchState>,
     job_submit: Option<crate::services::task_flow::VoiceTaskSubmit>,
     job_mailbox: Option<mpsc::WeakSender<SessionEvent>>,
@@ -425,7 +428,7 @@ enum PendingMcpKind {
 struct ToolBatchState {
     generation: u64,
     calls: Vec<ToolCall>,
-    targets: Vec<Option<tools::ToolTarget>>,
+    targets: Vec<Option<tools::ToolRoute>>,
     completed_calls: Vec<ToolCall>,
     next: usize,
     results: Vec<ChatMessage>,

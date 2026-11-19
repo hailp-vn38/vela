@@ -6,6 +6,7 @@ use crate::tools::{round::ToolOutcome, system_mcp::SessionSystemMcp};
 impl SessionActor {
     pub(crate) fn with_system_mcp(mut self, system: Option<SessionSystemMcp>) -> Self {
         self.system_mcp = system;
+        self.rebuild_tool_catalog();
         self
     }
 

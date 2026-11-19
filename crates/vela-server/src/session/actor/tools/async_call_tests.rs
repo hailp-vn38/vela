@@ -117,13 +117,13 @@ async fn memory_write_timeout_is_unknown_without_a_receipt_and_round_continues()
     );
     let scope = MemoryScope::for_device("memory-timeout-device", DeviceKind::Physical);
     let handle = core.context(&scope).await;
-    actor.session_memory = Some(SessionMemory {
+    actor = actor.with_session_memory(Some(SessionMemory {
         core: core.clone(),
         scope: scope.clone(),
         mode: MemoryMode::ReadWrite,
         device_db_id: 1,
         handle,
-    });
+    }));
     core.stall_next_commit_for_test(Duration::from_millis(250));
 
     actor.begin_active_turn().expect("active turn admitted");
