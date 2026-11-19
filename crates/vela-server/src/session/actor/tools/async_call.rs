@@ -22,6 +22,7 @@ pub(super) struct AsyncCallSpec {
 pub(super) enum ToolSource {
     Builtin(BuiltinTool),
     System,
+    Host(crate::tools::outcome::ToolSource),
     External { server_key: String },
 }
 

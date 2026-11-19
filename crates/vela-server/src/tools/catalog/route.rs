@@ -4,7 +4,7 @@ use crate::{
         builtin::BuiltinTool,
         device_mcp::LlmVisibleTool,
         external_mcp::{ResolvedExternalMcp, ResolvedExternalTool},
-        system_mcp::SessionSystemMcp,
+        host::HostRoute,
     },
 };
 
@@ -12,7 +12,7 @@ use crate::{
 #[derive(Clone)]
 pub(crate) enum ToolRoute {
     Builtin(BuiltinTool),
-    SystemMcp(SessionSystemMcp),
+    Host(HostRoute),
     DeviceMcp(LlmVisibleTool),
     ExternalMcp(ResolvedExternalMcp, ResolvedExternalTool),
     Disabled { code: &'static str },
@@ -27,6 +27,7 @@ impl ToolRoute {
                 | BuiltinTool::Memory
                 | BuiltinTool::Wiki,
             ) => true,
+            Self::Host(route) => route.requires_llm_continuation,
             Self::Disabled { code } => matches!(
                 *code,
                 "memory_disabled" | "wiki_disabled" | "reminders_disabled"

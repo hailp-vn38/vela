@@ -141,7 +141,7 @@ impl SessionActor {
         };
         self.emit_tool_status(&call.name, "started");
         match target {
-            ToolRoute::SystemMcp(system) => self.dispatch_system_tool(call, system, budget),
+            ToolRoute::Host(route) => self.dispatch_host_tool(call, route, budget),
             ToolRoute::Builtin(tool) => self.execute_builtin_tool(call, tool, budget),
             ToolRoute::DeviceMcp(tool) => self.dispatch_device_mcp_tool(call, tool, budget),
             ToolRoute::ExternalMcp(server, tool) => {

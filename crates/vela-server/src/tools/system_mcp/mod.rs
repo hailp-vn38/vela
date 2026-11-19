@@ -7,7 +7,8 @@ use crate::{
     database::{agents::get_agent_by, mcp_servers::mcp_by},
     providers::llm::ToolDefinition,
     services::{system_metrics::SystemMetrics, system_status::SystemStatus},
-    tools::outcome::{FailureClass, ToolFailure, ToolSource},
+    tools::{host::{HostContext, ServerToolHost}, outcome::ToolFailure},
+    tools::outcome::{CommonFailure, FailureClass, ToolSource},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -75,21 +76,22 @@ pub(crate) enum SystemToolError {
 }
 
 impl SystemToolError {
-    pub(crate) fn code(&self) -> &'static str {
-        let class = match self {
-            Self::Denied => FailureClass::Denied,
-            Self::Unavailable => FailureClass::Unavailable,
-            Self::Cancelled => FailureClass::Cancelled,
-            Self::Timeout => FailureClass::Timeout,
-            Self::InvalidArguments => return "invalid_arguments",
-            Self::NotFound => return "resource_not_found",
-            Self::ResultTooLarge => return "tool_result_too_large",
-        };
-        ToolFailure {
-            source: ToolSource::System,
-            class,
+    pub(crate) fn failure(&self) -> ToolFailure {
+        match self {
+            Self::Denied => ToolFailure::source(ToolSource::System, FailureClass::Denied),
+            Self::Unavailable => {
+                ToolFailure::source(ToolSource::System, FailureClass::Unavailable)
+            }
+            Self::Cancelled => ToolFailure::source(ToolSource::System, FailureClass::Cancelled),
+            Self::Timeout => ToolFailure::source(ToolSource::System, FailureClass::Timeout),
+            Self::InvalidArguments => ToolFailure::common(CommonFailure::InvalidArguments),
+            Self::NotFound => ToolFailure::common(CommonFailure::ResourceNotFound),
+            Self::ResultTooLarge => ToolFailure::common(CommonFailure::ResultTooLarge),
         }
-        .code()
+    }
+
+    pub(crate) fn code(&self) -> &'static str {
+        self.failure().code()
     }
 }
 
@@ -297,6 +299,30 @@ impl SystemMcp {
     }
 }
 
+#[async_trait::async_trait]
+impl ServerToolHost for SystemMcp {
+    fn list_tools(&self, context: &HostContext) -> Vec<ToolDefinition> {
+        context
+            .system_context()
+            .map(|system_context| SystemMcp::list_tools(self, &system_context))
+            .unwrap_or_default()
+    }
+
+    async fn call_tool(
+        &self,
+        context: &HostContext,
+        name: &str,
+        arguments: Value,
+    ) -> Result<Value, ToolFailure> {
+        let system_context = context.system_context().ok_or_else(|| {
+            ToolFailure::source(ToolSource::System, FailureClass::Denied)
+        })?;
+        SystemMcp::call_tool(self, &system_context, name, arguments)
+            .await
+            .map_err(|error| error.failure())
+    }
+}
+
 fn server_metadata(row: &crate::database::mcp_servers::McpServerRow) -> Value {
     json!({"key":row.key,"name":row.name,"enabled":row.enabled != 0,"transport":"streamable_http","revision":row.revision})
 }
@@ -377,13 +403,6 @@ struct Tools {
     server_key: Option<String>,
     #[serde(default = "first_page")]
     page: u32,
-}
-
-#[derive(Clone)]
-pub(crate) struct SessionSystemMcp {
-    pub core: Arc<SystemMcp>,
-    pub context: SystemToolContext,
-    pub tools: Vec<ToolDefinition>,
 }
 
 fn optional_key<'de, D: serde::Deserializer<'de>>(

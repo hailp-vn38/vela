@@ -16,13 +16,18 @@ use crate::{
             TASK_CREATE_TOOL_NAME, WIKI_SEARCH_TOOL_NAME,
         },
         device_mcp::LlmVisibleTool,
+        host::HostRoute,
         knowledge_mcp::KnowledgeMcp,
-        system_mcp::{SessionSystemMcp, tests::fixture as system_fixture},
+        system_mcp::{SystemMcp, SystemToolContext, tests::fixture as system_fixture},
     },
 };
 use llm_wiki::WikiEngine;
 use std::{path::PathBuf, sync::Arc, time::Duration};
 use tracing_subscriber::layer::SubscriberExt;
+
+fn system_route(core: Arc<SystemMcp>, context: SystemToolContext) -> HostRoute {
+    HostRoute::system(core, context, 4_096)
+}
 
 struct Roots(Vec<PathBuf>);
 
@@ -104,11 +109,7 @@ async fn k1_catalog_order_keeps_each_admitted_source_in_its_existing_slot() {
         input_schema: serde_json::json!({"type":"object"}),
     });
     let (system, system_context, _) = system_fixture(true, 4_096).await;
-    actor = actor.with_system_mcp(Some(SessionSystemMcp {
-        tools: system.list_tools(&system_context),
-        core: system,
-        context: system_context,
-    }));
+    actor = actor.with_system_mcp(Some(system_route(system, system_context)));
 
     let names: Vec<_> = actor
         .available_llm_tools()
@@ -188,11 +189,7 @@ async fn k13_two_non_builtin_sources_with_a_shared_name_are_both_rejected() {
         crate::services::system_logs::LogHubLayer::new(Arc::clone(&hub)),
     );
     let actor = tracing::subscriber::with_default(subscriber, || {
-        let mut actor = actor.with_system_mcp(Some(SessionSystemMcp {
-            tools: core.list_tools(&context),
-            core,
-            context,
-        }));
+        let mut actor = actor.with_system_mcp(Some(system_route(core, context)));
         actor.tool_catalog = actor.tool_catalog.with_device_tools(vec![LlmVisibleTool {
             llm_name: "system_get_status".into(),
             original_name: "system_get_status".into(),
@@ -362,11 +359,7 @@ async fn k8_system_and_direct_device_delivery_choose_llm_then_tts() {
         input_schema: serde_json::json!({"type":"object"}),
     });
     let (core, context, _) = system_fixture(true, 4_096).await;
-    let system = ToolRoute::SystemMcp(crate::tools::system_mcp::SessionSystemMcp {
-        tools: core.list_tools(&context),
-        core,
-        context,
-    });
+    let system = ToolRoute::Host(system_route(core, context));
     assert_eq!(
         actor.round_result_delivery(&[Some(system), Some(device)]),
         LlmThenTts

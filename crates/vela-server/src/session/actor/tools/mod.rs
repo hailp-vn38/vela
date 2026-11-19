@@ -2,6 +2,7 @@ pub(super) mod async_call;
 mod builtin_actions;
 mod catalog;
 mod external;
+mod host;
 pub(super) mod job;
 mod memory;
 mod round;
@@ -52,8 +53,6 @@ use tokio::sync::{mpsc, watch};
 mod catalog_characterization_tests;
 #[cfg(test)]
 mod tests;
-
-mod system;
 
 #[cfg(test)]
 mod async_call_tests;

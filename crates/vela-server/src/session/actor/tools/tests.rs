@@ -766,7 +766,8 @@ async fn session_tool_catalog_delivery_and_continuation_match_each_source_family
             builtin::BuiltinTool,
             catalog::{CatalogBuilder, CatalogSource},
             device_mcp::LlmVisibleTool,
-            system_mcp::{SessionSystemMcp, tests::fixture},
+            host::HostRoute,
+            system_mcp::tests::fixture,
         },
     };
 
@@ -791,12 +792,7 @@ async fn session_tool_catalog_delivery_and_continuation_match_each_source_family
     });
 
     let (core, context, _database) = fixture(true, 4_096).await;
-    let tools = core.list_tools(&context);
-    let system_target = ToolRoute::SystemMcp(SessionSystemMcp {
-        core,
-        context,
-        tools,
-    });
+    let system_target = ToolRoute::Host(HostRoute::system(core, context, 4_096));
     let external_catalog = admitted_external_mcp();
     let external_server = external_catalog.servers()[0].clone();
     let external_tool = external_server.tools[0].clone();
@@ -843,7 +839,7 @@ async fn session_tool_catalog_delivery_and_continuation_match_each_source_family
             let source = match target {
                 ToolRoute::DeviceMcp(_) => CatalogSource::Device,
                 ToolRoute::ExternalMcp(_, _) => CatalogSource::External,
-                ToolRoute::SystemMcp(_) => CatalogSource::System,
+                ToolRoute::Host(_) => CatalogSource::System,
                 ToolRoute::Builtin(_) | ToolRoute::Disabled { .. } => unreachable!(),
             };
             builder.add(source, name, None, target.clone(), false);
