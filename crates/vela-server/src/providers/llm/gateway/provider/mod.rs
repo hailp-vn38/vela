@@ -32,6 +32,16 @@ pub(crate) use wire::{
     summarize_error_body, take_call_detail,
 };
 
+fn build_gateway_http_client(config: &LlmGatewayConfig) -> Result<reqwest::Client, LlmError> {
+    let limits = config.resolved_limits();
+    let read_timeout = limits.first_byte.max(limits.idle) + Duration::from_secs(30);
+    reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(15))
+        .read_timeout(read_timeout)
+        .build()
+        .map_err(|_| LlmError::Failed)
+}
+
 fn default_tags_for_config(config: &LlmGatewayConfig) -> Vec<LlmCapabilityTag> {
     if let Some(ref tags) = config.tags
         && !tags.is_empty()
@@ -130,13 +140,7 @@ impl GatewayHttpProvider {
         }
         let mut config = config.clone();
         config.normalize_endpoint();
-        let limits = config.resolved_limits();
-        let read_timeout = limits.first_byte.max(limits.idle) + Duration::from_secs(30);
-        let http = reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(15))
-            .read_timeout(read_timeout)
-            .build()
-            .map_err(|_| LlmError::Failed)?;
+        let http = build_gateway_http_client(&config)?;
         let tags = default_tags_for_config(&config);
         Ok(Self {
             adapter_name,
@@ -167,6 +171,14 @@ impl GatewayHttpProvider {
 }
 
 impl GatewayProvider {
+    fn as_llm(&self) -> &dyn LlmProvider {
+        match self {
+            Self::Http(provider) => provider,
+            Self::Muse(provider) => provider,
+            Self::LateBound(provider) => provider.as_ref(),
+        }
+    }
+
     pub fn from_config_with_context(
         config: &LlmGatewayConfig,
         context: &ProviderBuildContext,
@@ -235,67 +247,35 @@ impl GatewayProvider {
 #[async_trait::async_trait]
 impl LlmProvider for GatewayProvider {
     fn agent_task(&self) -> Option<&dyn crate::providers::llm::AgentTaskProvider> {
-        match self {
-            Self::Http(provider) => provider.agent_task(),
-            Self::Muse(provider) => provider.agent_task(),
-            Self::LateBound(provider) => provider.agent_task(),
-        }
+        self.as_llm().agent_task()
     }
 
     fn durable_media(&self) -> Option<&dyn crate::providers::llm::DurableMediaProvider> {
-        match self {
-            Self::Http(provider) => provider.durable_media(),
-            Self::Muse(provider) => provider.durable_media(),
-            Self::LateBound(provider) => provider.durable_media(),
-        }
+        self.as_llm().durable_media()
     }
 
     fn supports_tools(&self) -> bool {
-        match self {
-            Self::Http(provider) => provider.supports_tools(),
-            Self::Muse(provider) => provider.supports_tools(),
-            Self::LateBound(provider) => provider.supports_tools(),
-        }
+        self.as_llm().supports_tools()
     }
 
     fn adapter(&self) -> &'static str {
-        match self {
-            Self::Http(provider) => provider.adapter(),
-            Self::Muse(provider) => provider.adapter(),
-            Self::LateBound(provider) => provider.adapter(),
-        }
+        self.as_llm().adapter()
     }
 
     fn capability_tags(&self) -> &[LlmCapabilityTag] {
-        match self {
-            Self::Http(provider) => provider.capability_tags(),
-            Self::Muse(provider) => provider.capability_tags(),
-            Self::LateBound(provider) => provider.capability_tags(),
-        }
+        self.as_llm().capability_tags()
     }
 
     fn supports_tag(&self, tag: LlmCapabilityTag) -> bool {
-        match self {
-            Self::Http(provider) => provider.supports_tag(tag),
-            Self::Muse(provider) => provider.supports_tag(tag),
-            Self::LateBound(provider) => provider.supports_tag(tag),
-        }
+        self.as_llm().supports_tag(tag)
     }
 
     async fn stream(&self, request: LlmRequest) -> Result<LlmEventStream, LlmError> {
-        match self {
-            Self::Http(provider) => provider.stream(request).await,
-            Self::Muse(provider) => provider.stream(request).await,
-            Self::LateBound(provider) => provider.stream(request).await,
-        }
+        self.as_llm().stream(request).await
     }
 
     async fn execute_operation(&self, operation: LlmOperation) -> Result<LlmOutput, LlmError> {
-        match self {
-            Self::Http(provider) => provider.execute_operation(operation).await,
-            Self::Muse(provider) => provider.execute_operation(operation).await,
-            Self::LateBound(provider) => provider.execute_operation(operation).await,
-        }
+        self.as_llm().execute_operation(operation).await
     }
 }
 

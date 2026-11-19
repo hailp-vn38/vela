@@ -67,13 +67,7 @@ impl MuseProvider {
         if !config.valid() {
             return Err(LlmError::Failed);
         }
-        let limits = config.resolved_limits();
-        let read_timeout = limits.first_byte.max(limits.idle) + Duration::from_secs(30);
-        let http = reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(15))
-            .read_timeout(read_timeout)
-            .build()
-            .map_err(|_| LlmError::Failed)?;
+        let http = super::build_gateway_http_client(config)?;
         Ok(Self {
             adapter_name,
             config: config.clone(),

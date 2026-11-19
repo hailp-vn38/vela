@@ -487,6 +487,39 @@ impl GatewayLeases {
     pub async fn run<T, F, Fut>(
         &self,
         binding: &GatewayBinding,
+        attempt: F,
+    ) -> Result<GatewayCallOk<T>, GatewayCallError>
+    where
+        F: FnMut(GatewayLease) -> Fut,
+        Fut: Future<Output = Result<T, AttemptFailure>>,
+    {
+        let lease = self.acquire_lease(binding).map_err(no_lease_error)?;
+        self.run_from_lease(binding, lease, attempt).await
+    }
+
+    /// Runs one committed durable operation on the account already pinned by its session.
+    ///
+    /// Pinning bypasses quota cooldown while still refusing disabled or reauthentication-required
+    /// accounts. The attempt uses the same result reporting and committed-attempt policy as
+    /// `run`; account bindings never refresh or fail over after the durable operation begins.
+    pub(crate) async fn run_pinned<T, F, Fut>(
+        &self,
+        account_key: &str,
+        attempt: F,
+    ) -> Result<GatewayCallOk<T>, GatewayCallError>
+    where
+        F: FnMut(GatewayLease) -> Fut,
+        Fut: Future<Output = Result<T, AttemptFailure>>,
+    {
+        let binding = GatewayBinding::Account(account_key.to_owned());
+        let lease = self.pin(account_key).map_err(no_lease_error)?;
+        self.run_from_lease(&binding, lease, attempt).await
+    }
+
+    async fn run_from_lease<T, F, Fut>(
+        &self,
+        binding: &GatewayBinding,
+        mut lease: GatewayLease,
         mut attempt: F,
     ) -> Result<GatewayCallOk<T>, GatewayCallError>
     where
@@ -500,13 +533,6 @@ impl GatewayLeases {
             1
         };
         let mut excluded = HashSet::new();
-        let mut lease = self
-            .acquire_lease(binding)
-            .map_err(|error| GatewayCallError {
-                kind: GatewayCallErrorKind::NoLease(error),
-                account_key: None,
-                detail: None,
-            })?;
         for attempt_index in 0..max_attempts {
             let account_key = lease.account_key.clone();
             let rejected_token = lease.access_token.expose().to_owned();
@@ -564,6 +590,14 @@ impl GatewayLeases {
             }
         }
         unreachable!("run acquires a lease before entering the attempt loop")
+    }
+}
+
+fn no_lease_error(error: NoLease) -> GatewayCallError {
+    GatewayCallError {
+        kind: GatewayCallErrorKind::NoLease(error),
+        account_key: None,
+        detail: None,
     }
 }
 

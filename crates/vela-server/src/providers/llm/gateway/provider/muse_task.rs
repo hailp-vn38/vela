@@ -8,7 +8,9 @@ use super::muse_provider::MuseProvider;
 use crate::providers::llm::{
     AgentTaskError, AgentTaskProvider, AgentTurnOutput, AgentTurnRequest, OperationJournal,
 };
-use crate::services::llm_gateway::{GatewayCallOutcome, GatewayVendor, NoLease};
+use crate::services::llm_gateway::{
+    AttemptFailure, FailureKind, GatewayCallErrorKind, GatewayLease, GatewayVendor, NoLease,
+};
 
 static SLOTS: LazyLock<Mutex<HashMap<String, Arc<Semaphore>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -18,6 +20,37 @@ fn map_gateway_error(error: NoLease) -> AgentTaskError {
         NoLease::NeedsReauth => AgentTaskError::NeedsReauth,
         NoLease::CoolingDown => AgentTaskError::RetryLater("Muse account is cooling down".into()),
         NoLease::Unavailable => AgentTaskError::Rejected("Muse account unavailable".into()),
+    }
+}
+
+fn attempt_failure(error: &AgentTaskError) -> AttemptFailure {
+    AttemptFailure {
+        kind: if matches!(error, AgentTaskError::NeedsReauth) {
+            FailureKind::Unauthorized
+        } else {
+            FailureKind::Fatal
+        },
+        // A task operation may already have durable journal state. Never refresh or fail over it.
+        committed: true,
+        detail: Some(error.to_string()),
+    }
+}
+
+fn map_gateway_call_error(error: GatewayCallErrorKind) -> AgentTaskError {
+    match error {
+        GatewayCallErrorKind::NoLease(error) => map_gateway_error(error),
+        GatewayCallErrorKind::Attempt(FailureKind::Unauthorized) => AgentTaskError::NeedsReauth,
+        GatewayCallErrorKind::Attempt(FailureKind::RateLimited { retry_after_secs }) => {
+            AgentTaskError::RetryLater(format!(
+                "Muse gateway is rate limited ({retry_after_secs:?})"
+            ))
+        }
+        GatewayCallErrorKind::Attempt(FailureKind::Transient) => {
+            AgentTaskError::RetryLater("Muse gateway request failed transiently".into())
+        }
+        GatewayCallErrorKind::Attempt(FailureKind::Rejected | FailureKind::Fatal) => {
+            AgentTaskError::Rejected("Muse gateway request failed".into())
+        }
     }
 }
 
@@ -44,34 +77,62 @@ impl AgentTaskProvider for MuseProvider {
             self.ensure_muse_vendor(&self.config.gateway_binding)
                 .map_err(|_| AgentTaskError::Rejected("Muse account vendor changed".into()))?;
         }
-        let lease = if let Some(key) = pinned {
-            self.leases.pin(&key).map_err(map_gateway_error)?
+        let task_error = Arc::new(Mutex::new(None));
+        let task_error_slot = Arc::clone(&task_error);
+        let attempt = |lease: GatewayLease| {
+            let task_error_slot = Arc::clone(&task_error_slot);
+            let job = job.clone();
+            async move {
+                let result = if lease.vendor != GatewayVendor::Muse {
+                    Err(AgentTaskError::Rejected("provider is not Muse".into()))
+                } else {
+                    let semaphore = {
+                        let mut slots = SLOTS.lock().unwrap_or_else(|e| e.into_inner());
+                        Arc::clone(
+                            slots
+                                .entry(lease.account_key.clone())
+                                .or_insert_with(|| Arc::new(Semaphore::new(2))),
+                        )
+                    };
+                    match tokio::time::timeout(Duration::from_secs(60), semaphore.acquire_owned())
+                        .await
+                    {
+                        Err(_) => Err(AgentTaskError::RetryLater(
+                            "Muse account task slots occupied".into(),
+                        )),
+                        Ok(Err(_)) => Err(AgentTaskError::Rejected("task slots closed".into())),
+                        Ok(Ok(_permit)) => {
+                            let pool = self.muse_pool_for_lease(&self.config, &lease);
+                            agent_task::run_turn(&pool, job, request, journal, progress).await
+                        }
+                    }
+                };
+                match result {
+                    Ok(output) => Ok(output),
+                    Err(error) => {
+                        let failure = attempt_failure(&error);
+                        *task_error_slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(error);
+                        Err(failure)
+                    }
+                }
+            }
+        };
+        let result = if let Some(key) = pinned {
+            self.leases.run_pinned(&key, attempt).await
         } else {
-            self.leases
-                .acquire_lease(&self.config.gateway_binding)
-                .map_err(map_gateway_error)?
+            self.leases.run(&self.config.gateway_binding, attempt).await
         };
-        if lease.vendor != GatewayVendor::Muse {
-            return Err(AgentTaskError::Rejected("provider is not Muse".into()));
+        match result {
+            Ok(result) => Ok(result.value),
+            Err(error) => {
+                if let Some(task_error) =
+                    task_error.lock().unwrap_or_else(|e| e.into_inner()).take()
+                {
+                    Err(task_error)
+                } else {
+                    Err(map_gateway_call_error(error.kind))
+                }
+            }
         }
-        let semaphore = {
-            let mut slots = SLOTS.lock().unwrap_or_else(|e| e.into_inner());
-            Arc::clone(
-                slots
-                    .entry(lease.account_key.clone())
-                    .or_insert_with(|| Arc::new(Semaphore::new(2))),
-            )
-        };
-        let _permit = tokio::time::timeout(Duration::from_secs(60), semaphore.acquire_owned())
-            .await
-            .map_err(|_| AgentTaskError::RetryLater("Muse account task slots occupied".into()))?
-            .map_err(|_| AgentTaskError::Rejected("task slots closed".into()))?;
-        let pool = self.muse_pool_for_lease(&self.config, &lease);
-        let output = agent_task::run_turn(&pool, job, request, journal, progress).await;
-        if matches!(&output, Err(AgentTaskError::NeedsReauth)) {
-            self.leases
-                .report_outcome(&lease.account_key, GatewayCallOutcome::Unauthorized);
-        }
-        output
     }
 }

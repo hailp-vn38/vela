@@ -15,7 +15,7 @@ use crate::{
     },
     services::llm_gateway::{
         AttemptFailure, FailureKind, GatewayBinding, GatewayCallError, GatewayCallErrorKind,
-        GatewayCallOutcome, GatewayLease, GatewayVendor, NoLease,
+        GatewayLease, GatewayVendor, NoLease,
     },
 };
 
@@ -345,16 +345,7 @@ impl DurableMediaProvider for MuseProvider {
     async fn reconcile_submitting(&self, op: &orchestrator_agent_rs::ToolOperation) -> Option<u32> {
         let account_key = op.account_key.as_deref()?;
         let remote_sid = op.remote_session_id.as_deref()?;
-        let lease = match self
-            .leases
-            .acquire_lease(&GatewayBinding::Account(account_key.to_string()))
-        {
-            Ok(lease) => lease,
-            Err(NoLease::CoolingDown) => {
-                self.leases.acquire_account_for_polling(account_key).ok()?
-            }
-            Err(_) => return None,
-        };
+        let lease = self.leases.pin(account_key).ok()?;
         if lease.vendor != GatewayVendor::Muse {
             return None;
         }
@@ -394,65 +385,70 @@ impl DurableMediaProvider for MuseProvider {
                     .and_then(|k| job_entry(k).account_hint())
             })
             .ok_or(LlmError::Transient)?;
-        let lease = match self
-            .leases
-            .acquire_lease(&GatewayBinding::Account(account_key.clone()))
-        {
-            Ok(lease) => lease,
-            Err(NoLease::CoolingDown) => self
-                .leases
-                .acquire_account_for_polling(&account_key)
-                .map_err(|_| LlmError::Transient)?,
-            Err(NoLease::NeedsReauth) => return Err(LlmError::Unauthorized),
-            Err(NoLease::Unavailable) => return Err(LlmError::Transient),
-        };
-        if lease.vendor != GatewayVendor::Muse {
-            return Err(LlmError::UnsupportedCapability(
-                LlmCapabilityTag::Video.as_str(),
-            ));
-        }
+        self.ensure_muse_vendor(&GatewayBinding::Account(account_key.clone()))?;
         let deadline = operation_deadline(&state.operation)?;
-        let pool = self.muse_pool_for_lease(&self.config, &lease);
         let job = state.continuation_key.as_deref().map(job_entry);
         let request_sig = Some(VideoRequestSignature {
             prompt: state.prompt.clone(),
             duration_secs: state.duration_secs,
         });
-        match resume_media_turn_once(
-            &pool,
-            &batches,
-            job,
-            request_sig,
-            deadline,
-            &state.operation,
-            Some(io),
-        )
-        .await
-        {
-            Ok(output) => {
-                self.leases
-                    .report_outcome(&lease.account_key, GatewayCallOutcome::Success);
-                Ok(output)
-            }
-            Err(failure) => {
-                let attempt = classify_muse_failure(failure.clone(), true);
-                match attempt.kind {
-                    FailureKind::RateLimited { retry_after_secs } => self.leases.report_outcome(
-                        &lease.account_key,
-                        GatewayCallOutcome::RateLimited { retry_after_secs },
-                    ),
-                    FailureKind::Unauthorized => self
-                        .leases
-                        .report_outcome(&lease.account_key, GatewayCallOutcome::Unauthorized),
-                    FailureKind::Transient | FailureKind::Rejected | FailureKind::Fatal => {}
+        let workflow_failure = Arc::new(StdMutex::new(None));
+        let failure_slot = Arc::clone(&workflow_failure);
+        let result = self
+            .leases
+            .run_pinned(&account_key, |lease| {
+                let batches = batches.clone();
+                let job = job.clone();
+                let request_sig = request_sig.clone();
+                let failure_slot = Arc::clone(&failure_slot);
+                async move {
+                    if lease.vendor != GatewayVendor::Muse {
+                        return Err(AttemptFailure {
+                            kind: FailureKind::Rejected,
+                            committed: true,
+                            detail: Some("pinned account vendor changed".to_owned()),
+                        });
+                    }
+                    let pool = self.muse_pool_for_lease(&self.config, &lease);
+                    match resume_media_turn_once(
+                        &pool,
+                        &batches,
+                        job,
+                        request_sig,
+                        deadline,
+                        &state.operation,
+                        Some(io),
+                    )
+                    .await
+                    {
+                        Ok(output) => Ok(output),
+                        Err(failure) => {
+                            let attempt = classify_muse_failure(failure.clone(), true);
+                            *failure_slot.lock().unwrap_or_else(|p| p.into_inner()) = Some(failure);
+                            Err(attempt)
+                        }
+                    }
                 }
-                tracing::warn!(
-                    event = "muse_gateway_call_failed",
-                    account_key = %lease.account_key,
-                    detail = ?attempt.detail,
-                    "Muse workflow resume failed"
-                );
-                Err(failure.into_llm_error())
+            })
+            .await;
+        match result {
+            Ok(result) => Ok(result.value),
+            Err(error) => {
+                let failure = workflow_failure
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .take();
+                let error = if let Some(failure) = failure {
+                    call_error_into_llm_error(error, Some(failure))
+                } else if matches!(
+                    error.kind,
+                    GatewayCallErrorKind::NoLease(NoLease::Unavailable | NoLease::CoolingDown)
+                ) {
+                    LlmError::Transient
+                } else {
+                    call_error_into_llm_error(error, None)
+                };
+                Err(error)
             }
         }
     }

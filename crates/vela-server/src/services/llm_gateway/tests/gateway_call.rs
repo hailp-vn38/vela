@@ -146,6 +146,47 @@ async fn gateway_call_c4_committed_unauthorized_is_not_refreshed() {
 }
 
 #[tokio::test]
+async fn gateway_call_run_pinned_bypasses_cooldown_and_reports_committed_unauthorized() {
+    let (hub, fakes, _) = test_hub_with_fakes().await;
+    let fake = fakes.get(&GatewayVendor::OpenaiCodex).expect("codex");
+    let account_key = login_account(&hub, GatewayVendor::OpenaiCodex, "pinned-auth").await;
+    let mut rate_limited = failure(FailureKind::RateLimited {
+        retry_after_secs: Some(30),
+    });
+    rate_limited.committed = true;
+
+    hub.run(&GatewayBinding::Account(account_key.clone()), |_| async {
+        Err::<(), _>(rate_limited.clone())
+    })
+    .await
+    .expect_err("first durable attempt cools down the account");
+    assert_eq!(
+        hub.health_probe(&GatewayBinding::Account(account_key.clone())),
+        Err(GatewayError::AccountCoolingDown)
+    );
+
+    let mut unauthorized = failure(FailureKind::Unauthorized);
+    unauthorized.committed = true;
+    let error = hub
+        .leases()
+        .run_pinned(&account_key, |_| async {
+            Err::<(), _>(unauthorized.clone())
+        })
+        .await
+        .expect_err("committed durable auth failure is terminal");
+
+    assert_eq!(
+        error.kind,
+        GatewayCallErrorKind::Attempt(FailureKind::Unauthorized)
+    );
+    assert_eq!(fake.refresh_call_count(), 0);
+    assert_eq!(
+        hub.health_probe(&GatewayBinding::Account(account_key)),
+        Err(GatewayError::AccountReauthRequired)
+    );
+}
+
+#[tokio::test]
 async fn gateway_call_c5_rate_limited_account_cools_down_and_pool_fails_over_to_another() {
     let (hub, _, _) = test_hub_with_fakes().await;
     login_account(&hub, GatewayVendor::OpenaiCodex, "c5-a").await;
