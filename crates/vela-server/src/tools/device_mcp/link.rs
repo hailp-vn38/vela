@@ -1,6 +1,9 @@
 //! Session-owned request correlation for Device MCP.
 
-use std::{collections::HashMap, time::Instant};
+use std::{
+    collections::{HashMap, VecDeque},
+    time::Instant,
+};
 
 use serde_json::Value;
 use tokio::sync::oneshot;
@@ -12,6 +15,15 @@ use super::wire::{
 };
 
 pub(crate) type DeviceReply = Result<Value, ToolFailure>;
+
+const MAX_LATE_CALL_TOMBSTONES: usize = 64;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DeviceCallDelivery {
+    NotCall,
+    Delivered,
+    LateDiscarded,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PendingDiscoveryKind {
@@ -42,6 +54,7 @@ pub(crate) struct DeviceMcpLink {
     pub(crate) visible: Vec<LlmVisibleTool>,
     pending_discovery: HashMap<McpRequestId, PendingDiscovery>,
     calls: HashMap<McpRequestId, oneshot::Sender<DeviceReply>>,
+    late_calls: VecDeque<McpRequestId>,
     pub(crate) vision: Option<VisionCapability>,
 }
 
@@ -60,6 +73,7 @@ impl Default for DeviceMcpLink {
             visible: Vec::new(),
             pending_discovery: HashMap::new(),
             calls: HashMap::new(),
+            late_calls: VecDeque::new(),
             vision: None,
         }
     }
@@ -108,7 +122,7 @@ impl DeviceMcpLink {
         name: String,
         arguments: Value,
     ) -> Result<(McpRequestId, McpOutgoing, oneshot::Receiver<DeviceReply>), ToolFailure> {
-        self.discard_closed_call_senders();
+        self.reap_cancelled_calls();
         if !self.ready {
             return Err(ToolFailure::source(
                 ToolSource::Device,
@@ -140,15 +154,19 @@ impl DeviceMcpLink {
         self.calls.remove(&id);
     }
 
-    /// Deliver a correlated tool response. Unknown ids belong to discovery or an expired call.
-    /// Closed receivers are intentionally ignored.
-    pub(crate) fn on_incoming_call(&mut self, incoming: &McpIncoming) -> bool {
+    /// Deliver a correlated tool response, identifying a cancellation even after its sender was
+    /// removed by the periodic reaper. Tombstones are bounded and never contain tool data.
+    pub(crate) fn on_incoming_call(&mut self, incoming: &McpIncoming) -> DeviceCallDelivery {
         let id = match incoming {
             McpIncoming::Result { id, .. } | McpIncoming::Error { id, .. } => *id,
-            McpIncoming::Notification { .. } => return false,
+            McpIncoming::Notification { .. } => return DeviceCallDelivery::NotCall,
         };
         let Some(sender) = self.calls.remove(&id) else {
-            return false;
+            return if self.late_calls.contains(&id) {
+                DeviceCallDelivery::LateDiscarded
+            } else {
+                DeviceCallDelivery::NotCall
+            };
         };
         let result = match incoming {
             McpIncoming::Result { result, .. } => Ok(result.clone()),
@@ -157,8 +175,12 @@ impl DeviceMcpLink {
             }
             McpIncoming::Notification { .. } => unreachable!("notifications have no request id"),
         };
-        let _ = sender.send(result);
-        true
+        if sender.send(result).is_ok() {
+            DeviceCallDelivery::Delivered
+        } else {
+            self.remember_late_call(id);
+            DeviceCallDelivery::LateDiscarded
+        }
     }
 
     #[cfg(test)]
@@ -167,10 +189,114 @@ impl DeviceMcpLink {
     }
 
     pub(crate) fn reap_cancelled_calls(&mut self) {
-        self.discard_closed_call_senders();
+        let closed = self
+            .calls
+            .iter()
+            .filter_map(|(id, sender)| sender.is_closed().then_some(*id))
+            .collect::<Vec<_>>();
+        for id in closed {
+            self.calls.remove(&id);
+            self.remember_late_call(id);
+        }
     }
 
-    fn discard_closed_call_senders(&mut self) {
-        self.calls.retain(|_, sender| !sender.is_closed());
+    fn remember_late_call(&mut self, id: McpRequestId) {
+        if self.late_calls.contains(&id) {
+            return;
+        }
+        self.late_calls.push_back(id);
+        if self.late_calls.len() > MAX_LATE_CALL_TOMBSTONES {
+            self.late_calls.pop_front();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DeviceCallDelivery, DeviceMcpLink, DeviceReply, MAX_LATE_CALL_TOMBSTONES};
+    use crate::tools::device_mcp::McpIncoming;
+    use serde_json::json;
+
+    fn begin_call(
+        link: &mut DeviceMcpLink,
+    ) -> (
+        super::super::McpRequestId,
+        tokio::sync::oneshot::Receiver<DeviceReply>,
+    ) {
+        link.ready = true;
+        let (id, _, response) = link
+            .begin_call("lamp_on".into(), json!({}))
+            .expect("a ready Device MCP link admits a call");
+        (id, response)
+    }
+
+    #[tokio::test]
+    async fn live_device_response_is_delivered_to_its_receiver() {
+        let mut link = DeviceMcpLink::default();
+        let (id, response) = begin_call(&mut link);
+        let result = json!({"content":[{"type":"text","text":"ok"}]});
+
+        assert_eq!(
+            link.on_incoming_call(&McpIncoming::Result {
+                id,
+                result: result.clone(),
+            }),
+            DeviceCallDelivery::Delivered
+        );
+        assert_eq!(response.await.expect("sender delivers"), Ok(result));
+    }
+
+    #[test]
+    fn device_response_after_receiver_drop_is_late_before_reap() {
+        let mut link = DeviceMcpLink::default();
+        let (id, response) = begin_call(&mut link);
+        drop(response);
+
+        assert_eq!(
+            link.on_incoming_call(&McpIncoming::Result {
+                id,
+                result: json!({})
+            }),
+            DeviceCallDelivery::LateDiscarded
+        );
+    }
+
+    #[test]
+    fn device_response_after_receiver_drop_is_late_after_reap() {
+        let mut link = DeviceMcpLink::default();
+        let (id, response) = begin_call(&mut link);
+        drop(response);
+        link.reap_cancelled_calls();
+
+        assert_eq!(
+            link.on_incoming_call(&McpIncoming::Result {
+                id,
+                result: json!({})
+            }),
+            DeviceCallDelivery::LateDiscarded
+        );
+    }
+
+    #[test]
+    fn late_call_tombstones_are_bounded() {
+        let mut link = DeviceMcpLink::default();
+        let mut oldest_id = None;
+        for index in 0..=MAX_LATE_CALL_TOMBSTONES {
+            let (id, response) = begin_call(&mut link);
+            drop(response);
+            link.reap_cancelled_calls();
+            if index == 0 {
+                oldest_id = Some(id);
+            }
+        }
+
+        assert_eq!(link.late_calls.len(), MAX_LATE_CALL_TOMBSTONES);
+        assert_eq!(
+            link.on_incoming_call(&McpIncoming::Result {
+                id: oldest_id.expect("the first call has an id"),
+                result: json!({}),
+            }),
+            DeviceCallDelivery::NotCall
+        );
     }
 }
