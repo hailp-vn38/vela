@@ -3,7 +3,7 @@ mod auth;
 mod endpoint;
 mod knowledge;
 use super::AppState;
-use crate::tools::{host::HostContext, system_mcp::SystemCaller};
+use crate::tools::system_mcp::SystemCaller;
 use axum::{
     Router,
     extract::{Request, State},
@@ -104,9 +104,7 @@ async fn authenticate(State(auth): State<AuthState>, mut request: Request, next:
     {
         return StatusCode::UNAUTHORIZED.into_response();
     }
-    request
-        .extensions_mut()
-        .insert(HostContext::from_system(ctx));
+    request.extensions_mut().insert(ctx);
     match tokio::time::timeout(std::time::Duration::from_secs(35), next.run(request)).await {
         Ok(response) => response,
         Err(_) => StatusCode::GATEWAY_TIMEOUT.into_response(),

@@ -1,7 +1,6 @@
 //! Streamable HTTP MCP transport and Bearer / API-Key authentication for Knowledge (`WikiEngine`).
 
 use super::AppState;
-use crate::tools::host::HostContext;
 use axum::{
     Router,
     extract::{Request, State},
@@ -111,9 +110,7 @@ async fn authenticate(
         .deadline
         .saturating_duration_since(tokio::time::Instant::now())
         + Duration::from_secs(5);
-    request
-        .extensions_mut()
-        .insert(HostContext::from_knowledge(ctx));
+    request.extensions_mut().insert(ctx);
     match tokio::time::timeout(request_timeout, next.run(request)).await {
         Ok(response) => response,
         Err(_) => StatusCode::GATEWAY_TIMEOUT.into_response(),

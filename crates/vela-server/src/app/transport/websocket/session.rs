@@ -27,7 +27,8 @@ pub(super) async fn handle_socket(
             runtimes
                 .system_mcp
                 .as_ref()
-                .map(|system| (*system.context.revoked).clone()),
+                .and_then(crate::tools::host::HostRoute::revocation)
+                .map(|token| (*token).clone()),
             admitted
                 .external_mcp
                 .close_token()

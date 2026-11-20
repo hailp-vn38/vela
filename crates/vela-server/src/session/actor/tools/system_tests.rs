@@ -7,21 +7,31 @@ async fn actor() -> (
     tokio::sync::mpsc::Receiver<OutboundMessage>,
     Arc<crate::database::Database>,
 ) {
+    let (actor, rx, db, _) = actor_with_context().await;
+    (actor, rx, db)
+}
+
+async fn actor_with_context() -> (
+    SessionActor,
+    tokio::sync::mpsc::Receiver<OutboundMessage>,
+    Arc<crate::database::Database>,
+    crate::tools::system_mcp::SystemToolContext,
+) {
     let (core, context, db) = fixture(true, 4096).await;
     let (tx, rx) = mpsc::channel(16);
     let mut actor = tests::session_with_external_mcp(Default::default())
-        .with_system_mcp(Some(HostRoute::system(core, context, 4096)))
+        .with_system_mcp(Some(HostRoute::system(core, context.clone(), 4096)))
         .with_tool_status(true);
     actor.control_tx = tx;
     actor.mcp.result_delivery = crate::config::McpResultDelivery::Silent;
     actor.begin_active_turn().unwrap();
     actor.commit_user_text("check system".into()).unwrap();
-    (actor, rx, db)
+    (actor, rx, db, context)
 }
 
 #[tokio::test]
 async fn system_results_use_llm_continuation_even_when_device_delivery_is_silent() {
-    let (mut actor, mut rx, db) = actor().await;
+    let (mut actor, mut rx, db, context) = actor_with_context().await;
     assert!(actor.offers_answer_changing_tools());
     assert_eq!(
         actor
@@ -83,23 +93,14 @@ async fn system_results_use_llm_continuation_even_when_device_delivery_is_silent
         })
         .collect();
     assert_eq!(states, ["started", "completed", "started", "failed"]);
-    let caller = &actor.system_mcp.as_ref().unwrap().context.caller;
-    let crate::tools::host::HostCaller::System(
-        crate::tools::system_mcp::SystemCaller::WebAssistant { agent_id, .. },
-    ) = caller
+    // The admitted route shares the fixture's revocation token, so revoking the agent is seen by
+    // every later call on this route.
+    let crate::tools::system_mcp::SystemCaller::WebAssistant { agent_id, .. } = &context.caller
     else {
         panic!("expected Studio Assistant")
     };
     db.tool_security.invalidate_agent(*agent_id);
-    assert!(
-        actor
-            .system_mcp
-            .as_ref()
-            .unwrap()
-            .context
-            .revoked
-            .is_cancelled()
-    );
+    assert!(context.revoked.is_cancelled());
 }
 
 #[tokio::test]
@@ -124,7 +125,7 @@ async fn abort_discards_system_completion_and_cancels_waiting_read() {
             turn_id,
             generation,
             call_id: "late".into(),
-            source: super::async_call::ToolSource::System,
+            origin: super::async_call::CallOrigin::Host(crate::tools::outcome::ToolSource::System),
             outcome: crate::tools::outcome::ToolOutcome::from_server_json(
                 serde_json::json!({"late":true}),
                 4_096,

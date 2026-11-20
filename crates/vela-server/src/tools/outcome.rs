@@ -12,6 +12,18 @@ pub enum ToolSource {
     Knowledge,
 }
 
+impl ToolSource {
+    /// Stable, low-cardinality label for telemetry.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Device => "device",
+            Self::External => "external",
+            Self::System => "system",
+            Self::Knowledge => "knowledge",
+        }
+    }
+}
+
 /// Bounded class of a source-specific tool failure.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum FailureClass {

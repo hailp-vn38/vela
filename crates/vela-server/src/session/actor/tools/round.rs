@@ -208,7 +208,7 @@ impl SessionActor {
             .targets
             .iter()
             .flatten()
-            .any(|route| self.tool_catalog.requires_llm_continuation(route));
+            .any(ToolRoute::requires_llm_continuation);
         if !requires_llm_continuation && let Some(goodbye) = batch.direct_response.take() {
             self.begin_direct_tool_speech(goodbye);
             return;

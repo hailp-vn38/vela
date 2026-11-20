@@ -14,6 +14,8 @@
 #[path = "support/admin_auth.rs"]
 mod admin_auth;
 
+// Shared by the tool_round_executor and device_mcp binaries; each uses only part of it.
+#[allow(dead_code, unused_imports)]
 #[path = "tool_round_executor/harness.rs"]
 mod harness;
 

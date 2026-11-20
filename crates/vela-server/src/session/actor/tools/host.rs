@@ -21,13 +21,13 @@ impl SessionActor {
         budget: Duration,
     ) {
         let budget = route.budget_cap.map_or(budget, |cap| budget.min(cap));
-        let mut context = route.context.clone();
-        if let Some(turn) = &self.turn {
-            context.cancellation = turn.cancellation.clone();
-        }
-        context.deadline = tokio::time::Instant::now() + budget;
+        let cancellation = self
+            .turn
+            .as_ref()
+            .map(|turn| turn.cancellation.clone())
+            .unwrap_or_default();
+        let deadline = tokio::time::Instant::now() + budget;
 
-        let host = std::sync::Arc::clone(&route.host);
         let source = route.source;
         let max_result_chars = route.max_result_chars;
         let dispatched = call.clone();
@@ -43,8 +43,13 @@ impl SessionActor {
             );
         }
         let work = async move {
-            let outcome = match host
-                .call_tool(&context, &dispatched.name, dispatched.arguments)
+            let outcome = match route
+                .call(
+                    cancellation,
+                    deadline,
+                    &dispatched.name,
+                    dispatched.arguments,
+                )
                 .await
             {
                 Ok(value) => ToolOutcome::from_server_json(value, max_result_chars),
@@ -64,15 +69,11 @@ impl SessionActor {
         };
         let unavailable = ToolFailure::source(source, FailureClass::Unavailable).code();
         let timed_out = ToolFailure::source(source, FailureClass::Timeout).code();
-        let async_source = match source {
-            ToolSource::System => AsyncCallSpecSource::System,
-            other => AsyncCallSpecSource::Host(other),
-        };
         self.spawn_tool_call(
             call,
             AsyncCallSpec {
                 budget,
-                source: async_source,
+                origin: CallOrigin::Host(source),
                 unavailable,
                 timed_out,
             },
@@ -80,5 +81,3 @@ impl SessionActor {
         );
     }
 }
-
-use super::async_call::{AsyncCallSpec, ToolSource as AsyncCallSpecSource};

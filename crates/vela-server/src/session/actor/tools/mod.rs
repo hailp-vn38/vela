@@ -9,7 +9,7 @@ mod round;
 
 use super::*;
 pub(super) use crate::tools::catalog::ToolRoute;
-use async_call::{AsyncCallSpec, ToolSource};
+use async_call::{AsyncCallSpec, CallOrigin};
 
 pub(super) fn is_builtin_tool_name(name: &str) -> bool {
     crate::tools::builtin::BuiltinTool::from_name(name).is_some()

@@ -226,6 +226,8 @@ pub struct SessionExternalMcp {
     servers: Arc<[ResolvedExternalMcp]>,
     /// LLM-visible name to its stable indexes in the admitted server and tool arrays.
     routes: HashMap<String, (usize, usize)>,
+    /// `None` only for the empty `Default` catalog (no External MCP admitted, nothing callable).
+    /// Every catalog built by `new` carries the authority its servers were admitted under.
     authority: Option<Arc<dyn ToolAuthority>>,
 }
 

@@ -102,7 +102,7 @@ impl SessionActor {
             call,
             AsyncCallSpec {
                 budget,
-                source: ToolSource::Builtin(BuiltinTool::Reminder),
+                origin: CallOrigin::Builtin(BuiltinTool::Reminder),
                 unavailable: "reminder_unavailable",
                 timed_out: "reminder_outcome_unknown",
             },

@@ -41,6 +41,7 @@ pub(crate) struct PendingDiscovery {
 /// Tool-call response receivers are owned by `spawn_tool_call`; dropping that future on timeout
 /// or cancellation makes the sender closed. A later response removes and drops that sender, so it
 /// cannot revive the turn.
+#[derive(Default)]
 pub(crate) struct DeviceMcpLink {
     pub(crate) enabled: bool,
     pub(crate) ready: bool,
@@ -56,27 +57,6 @@ pub(crate) struct DeviceMcpLink {
     calls: HashMap<McpRequestId, oneshot::Sender<DeviceReply>>,
     late_calls: VecDeque<McpRequestId>,
     pub(crate) vision: Option<VisionCapability>,
-}
-
-impl Default for DeviceMcpLink {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            ready: false,
-            failed: false,
-            next_request_id: 0,
-            result_delivery: Default::default(),
-            tool_delivery: HashMap::new(),
-            call_timeout: Default::default(),
-            discovery_timeout: Default::default(),
-            discovered: Vec::new(),
-            visible: Vec::new(),
-            pending_discovery: HashMap::new(),
-            calls: HashMap::new(),
-            late_calls: VecDeque::new(),
-            vision: None,
-        }
-    }
 }
 
 impl DeviceMcpLink {

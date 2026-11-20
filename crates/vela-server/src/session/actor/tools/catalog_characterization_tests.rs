@@ -412,8 +412,18 @@ fn k10_wiki_forces_continuation_after_a_direct_exit_response() {
         ToolRoute::Builtin(BuiltinTool::EndConversation),
     );
     let catalog = builder.build();
-    assert!(catalog.requires_llm_continuation(catalog.resolve(WIKI_SEARCH_TOOL_NAME).unwrap()));
-    assert!(!catalog.requires_llm_continuation(catalog.resolve(EXIT_TOOL_NAME).unwrap()));
+    assert!(
+        catalog
+            .resolve(WIKI_SEARCH_TOOL_NAME)
+            .unwrap()
+            .requires_llm_continuation()
+    );
+    assert!(
+        !catalog
+            .resolve(EXIT_TOOL_NAME)
+            .unwrap()
+            .requires_llm_continuation()
+    );
 }
 
 #[test]

@@ -1,8 +1,5 @@
 use super::*;
-use crate::tools::{
-    host::HostContext,
-    outcome::{CommonFailure, ToolFailure},
-};
+use crate::tools::outcome::ToolFailure;
 use llm_wiki::WikiEngine;
 use std::{path::PathBuf, sync::Arc, time::Duration};
 use tokio::time::Instant;
@@ -12,7 +9,7 @@ struct Vault {
     root: PathBuf,
     knowledge: Arc<KnowledgeMcp>,
     view: KnowledgeVoiceView,
-    context: HostContext,
+    context: KnowledgeToolContext,
 }
 
 impl Drop for Vault {
@@ -28,11 +25,11 @@ impl Vault {
         let engine = Arc::new(WikiEngine::open(&root).unwrap());
         let knowledge = Arc::new(KnowledgeMcp::new(engine, None, true, 12_000));
         let view = KnowledgeVoiceView::new(Arc::clone(&knowledge));
-        let context = HostContext::from_knowledge(super::super::KnowledgeToolContext {
+        let context = KnowledgeToolContext {
             access: KnowledgeMcpAccess::ReadOnly,
             cancellation: CancellationToken::new(),
             deadline: Instant::now() + Duration::from_secs(5),
-        });
+        };
         Self {
             root,
             knowledge,
@@ -84,10 +81,9 @@ impl Vault {
             }
             _ => unreachable!(),
         };
-        let context = self.context.knowledge_context().unwrap();
         let result = self
             .knowledge
-            .call_tool(&context, tool, arguments)
+            .call_tool(&self.context, tool, arguments)
             .await
             .unwrap();
         let mut result = super::super::bound_result_chars(result, 6_000);

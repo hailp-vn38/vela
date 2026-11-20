@@ -1,6 +1,6 @@
 //! Read-only view of Knowledge MCP tools exposed to a Voice Session.
 
-use super::{KnowledgeMcp, KnowledgeMcpAccess};
+use super::{KnowledgeMcp, KnowledgeMcpAccess, KnowledgeToolContext};
 use crate::{
     providers::llm::ToolDefinition,
     tools::{
@@ -8,7 +8,7 @@ use crate::{
             MAX_WIKI_SEARCH_LIMIT, WIKI_READ_TOOL_NAME, WIKI_SEARCH_TOOL_NAME,
             parse_wiki_read_args, parse_wiki_search_args, wiki_tool_definitions,
         },
-        host::{HostContext, ServerToolHost},
+        host::ServerToolHost,
         outcome::{CommonFailure, FailureClass, ToolFailure, ToolSource},
     },
 };
@@ -16,7 +16,7 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
-const WIKI_CALL_BUDGET: std::time::Duration = std::time::Duration::from_secs(5);
+pub(crate) const WIKI_CALL_BUDGET: std::time::Duration = std::time::Duration::from_secs(5);
 const WIKI_RESULT_MAX_CHARS: usize = 6_000;
 const WIKI_READ_MAX_LINES: usize = 80;
 
@@ -32,22 +32,19 @@ impl KnowledgeVoiceView {
 
 #[async_trait]
 impl ServerToolHost for KnowledgeVoiceView {
-    fn list_tools(&self, _context: &HostContext) -> Vec<ToolDefinition> {
+    type Context = KnowledgeToolContext;
+
+    fn list_tools(&self, _context: &KnowledgeToolContext) -> Vec<ToolDefinition> {
         wiki_tool_definitions()
     }
 
     async fn call_tool(
         &self,
-        context: &HostContext,
+        context: &KnowledgeToolContext,
         name: &str,
         arguments: Value,
     ) -> Result<Value, ToolFailure> {
-        let Some(mut knowledge_context) = context.knowledge_context() else {
-            return Err(ToolFailure::source(
-                ToolSource::Knowledge,
-                FailureClass::Denied,
-            ));
-        };
+        let mut knowledge_context = context.clone();
         knowledge_context.access = KnowledgeMcpAccess::ReadOnly;
         knowledge_context.deadline = knowledge_context
             .deadline
@@ -60,7 +57,7 @@ impl ServerToolHost for KnowledgeVoiceView {
 impl KnowledgeVoiceView {
     async fn run_tool(
         &self,
-        context: &super::KnowledgeToolContext,
+        context: &KnowledgeToolContext,
         name: &str,
         arguments: Value,
     ) -> Result<Value, ToolFailure> {
@@ -103,15 +100,9 @@ impl KnowledgeVoiceView {
             }
         };
 
-        let knowledge_host_context = HostContext::from_knowledge(context.clone());
-        let found = ServerToolHost::call_tool(
-            self.knowledge.as_ref(),
-            &knowledge_host_context,
-            tool,
-            arguments,
-        )
-        .await
-        .map_err(|failure| failure.without_message())?;
+        let found = ServerToolHost::call_tool(self.knowledge.as_ref(), context, tool, arguments)
+            .await
+            .map_err(|failure| failure.without_message())?;
         let mut result = super::bound_result_chars(found, WIKI_RESULT_MAX_CHARS);
         result["untrusted_data"] = json!(true);
         Ok(result)

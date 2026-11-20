@@ -11,27 +11,43 @@ use tokio::time::timeout;
 
 pub(in crate::session::actor) struct AsyncCallSpec {
     pub(in crate::session::actor) budget: Duration,
-    pub(in crate::session::actor) source: ToolSource,
+    pub(in crate::session::actor) origin: CallOrigin,
     /// Code to return when the turn or runtime is unavailable.
     pub(in crate::session::actor) unavailable: &'static str,
     /// Code to return when the call exceeds its round budget.
     pub(in crate::session::actor) timed_out: &'static str,
 }
 
+/// Which adapter started an asynchronous Tool Call. Failure codes come from
+/// `crate::tools::outcome::ToolSource`; this type only identifies the completion's owner.
 #[derive(Clone, Debug)]
-pub(in crate::session::actor) enum ToolSource {
+pub(in crate::session::actor) enum CallOrigin {
     Builtin(BuiltinTool),
     Device,
-    System,
+    /// A `ServerToolHost` route: System MCP or the Knowledge voice view.
     Host(crate::tools::outcome::ToolSource),
-    External { server_key: String },
+    External {
+        server_key: String,
+    },
+}
+
+impl CallOrigin {
+    /// Stable, low-cardinality label for telemetry.
+    pub(in crate::session::actor) fn label(&self) -> &'static str {
+        match self {
+            Self::Builtin(_) => "builtin",
+            Self::Device => "device",
+            Self::Host(source) => source.label(),
+            Self::External { .. } => "external",
+        }
+    }
 }
 
 pub(in crate::session::actor) struct AsyncCallCompletion {
     pub(super) turn_id: TurnId,
     pub(super) generation: u64,
     pub(super) call_id: String,
-    pub(super) source: ToolSource,
+    pub(super) origin: CallOrigin,
     pub(super) outcome: ToolOutcome,
 }
 
@@ -61,7 +77,7 @@ impl SessionActor {
         let completion_call_id = call.id.clone();
         let AsyncCallSpec {
             budget,
-            source,
+            origin,
             unavailable: _,
             timed_out,
         } = spec;
@@ -76,7 +92,7 @@ impl SessionActor {
                             event = "async_tool_deadline_exceeded",
                             turn_id = turn_id.get(),
                             generation,
-                            source = ?source,
+                            source = origin.label(),
                             code = timed_out,
                             "Asynchronous Tool Call exceeded its round budget"
                         );
@@ -88,7 +104,7 @@ impl SessionActor {
                 turn_id,
                 generation,
                 call_id: completion_call_id,
-                source,
+                origin,
                 outcome,
             };
             if completions.try_send(completion).is_err() {
@@ -125,10 +141,10 @@ impl SessionActor {
                     event = "async_tool_late_response_discarded",
                     generation = completion.generation,
                     turn_id = completion.turn_id.get(),
-                    source = ?completion.source,
+                    source = completion.origin.label(),
                     "Tool result arrived after its round ended and was discarded"
                 );
-                if let ToolSource::External { server_key } = &completion.source
+                if let CallOrigin::External { server_key } = &completion.origin
                     && let Some(telemetry) = self.external_telemetry(server_key)
                 {
                     telemetry.late_response_discarded(server_key);
@@ -136,11 +152,11 @@ impl SessionActor {
                 continue;
             };
 
-            match &completion.source {
-                ToolSource::Builtin(BuiltinTool::Memory) if completion.outcome.ok => {
+            match &completion.origin {
+                CallOrigin::Builtin(BuiltinTool::Memory) if completion.outcome.ok => {
                     self.note_memory_receipt(&in_flight.name, completion.turn_id);
                 }
-                ToolSource::External { .. } => {
+                CallOrigin::External { .. } => {
                     tracing::info!(
                         event = "external_tool_result_received",
                         generation = self.generation,

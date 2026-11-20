@@ -90,7 +90,7 @@ impl std::fmt::Display for KnowledgeToolError {
                 ToolFailure::source(ToolSource::Knowledge, FailureClass::Error).code()
             ),
             error => f.write_str(
-                &error
+                error
                     .tool_failure()
                     .expect("source-specific knowledge failure")
                     .code(),
@@ -184,6 +184,7 @@ impl KnowledgeMcp {
         )
     }
 
+    #[cfg(test)]
     pub(crate) fn from_config(
         engine: Arc<WikiEngine>,
         vault: Arc<Vault>,

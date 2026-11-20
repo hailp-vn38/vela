@@ -63,3 +63,40 @@ async fn d7_admitted_device_call_before_discovery_is_unavailable() {
         "no Device MCP request was sent"
     );
 }
+
+/// Without an active turn the Device request is never sent: `send_turn_control` refuses it before
+/// `spawn_tool_call` could report the call as unavailable, so a device can't run a side effect for
+/// a call the session already gave up on.
+#[tokio::test]
+async fn d8_device_call_without_an_active_turn_sends_nothing() {
+    let mut actor = tests::session_with_external_mcp(Default::default());
+    let (tx, mut rx) = mpsc::channel(16);
+    actor.control_tx = tx;
+    actor.mcp.ready = true;
+    actor.turn = None;
+
+    actor.dispatch_device_mcp_tool(
+        ToolCall {
+            id: "call-without-turn".into(),
+            name: "self_lamp_on".into(),
+            arguments: serde_json::json!({}),
+        },
+        LlmVisibleTool {
+            llm_name: "self_lamp_on".into(),
+            original_name: "self.lamp.on".into(),
+            description: "turn on the lamp".into(),
+            input_schema: serde_json::json!({"type":"object"}),
+        },
+        Duration::from_secs(1),
+    );
+
+    assert_eq!(actor.mcp.pending_count(), 0, "no request stays correlated");
+    while let Ok(message) = rx.try_recv() {
+        if let OutboundMessage::TurnText { text, .. } | OutboundMessage::Text(text) = &message {
+            assert!(
+                !text.contains("tools/call"),
+                "no Device MCP tools/call left the server"
+            );
+        }
+    }
+}

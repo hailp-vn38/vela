@@ -8,10 +8,7 @@ use crate::{
     providers::llm::ToolDefinition,
     services::{system_metrics::SystemMetrics, system_status::SystemStatus},
     tools::outcome::{CommonFailure, FailureClass, ToolSource},
-    tools::{
-        host::{HostContext, ServerToolHost},
-        outcome::ToolFailure,
-    },
+    tools::{host::ServerToolHost, outcome::ToolFailure},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -302,23 +299,19 @@ impl SystemMcp {
 
 #[async_trait::async_trait]
 impl ServerToolHost for SystemMcp {
-    fn list_tools(&self, context: &HostContext) -> Vec<ToolDefinition> {
-        context
-            .system_context()
-            .map(|system_context| SystemMcp::list_tools(self, &system_context))
-            .unwrap_or_default()
+    type Context = SystemToolContext;
+
+    fn list_tools(&self, context: &SystemToolContext) -> Vec<ToolDefinition> {
+        SystemMcp::list_tools(self, context)
     }
 
     async fn call_tool(
         &self,
-        context: &HostContext,
+        context: &SystemToolContext,
         name: &str,
         arguments: Value,
     ) -> Result<Value, ToolFailure> {
-        let system_context = context
-            .system_context()
-            .ok_or_else(|| ToolFailure::source(ToolSource::System, FailureClass::Denied))?;
-        SystemMcp::call_tool(self, &system_context, name, arguments)
+        SystemMcp::call_tool(self, context, name, arguments)
             .await
             .map_err(|error| error.failure())
     }

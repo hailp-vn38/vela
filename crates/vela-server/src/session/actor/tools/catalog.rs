@@ -94,10 +94,8 @@ impl SessionActor {
             _ => add_disabled_builtins(&mut builder, MEMORY_TOOL_NAMES, "memory_disabled"),
         }
 
-        if self.session_wiki.is_some() {
-            let host = Arc::new(KnowledgeVoiceView::new(Arc::clone(
-                self.session_wiki.as_ref().expect("checked above"),
-            )));
+        if let Some(wiki) = &self.session_wiki {
+            let host = Arc::new(KnowledgeVoiceView::new(Arc::clone(wiki)));
             let route = HostRoute::knowledge_voice(host, self.max_tool_result_chars);
             for definition in route.definitions() {
                 builder.add_builtin(

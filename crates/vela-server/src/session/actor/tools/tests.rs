@@ -36,7 +36,7 @@ impl crate::tools::external_mcp::ToolAuthority for TestToolAuthority {
         _server_key: &str,
         _original_name: &str,
     ) -> Option<crate::tools::external_mcp::AuthorityPermit> {
-        (!self.close.is_cancelled()).then(|| ())?;
+        (!self.close.is_cancelled()).then_some(())?;
         Some(crate::tools::external_mcp::AuthorityPermit::new(
             Arc::clone(&self.publication).read_owned().await,
         ))
@@ -899,7 +899,7 @@ async fn session_tool_catalog_delivery_and_continuation_match_each_source_family
             *expected_delivery
         );
         assert_eq!(
-            catalog.requires_llm_continuation(route),
+            route.requires_llm_continuation(),
             *requires_llm_continuation
         );
     }

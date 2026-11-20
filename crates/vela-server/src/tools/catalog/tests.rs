@@ -2,7 +2,8 @@ use super::*;
 use crate::tools::{
     builtin::BuiltinTool,
     device_mcp::LlmVisibleTool,
-    host::{HostContext, HostRoute, ServerToolHost},
+    host::{HostRoute, ServerToolHost},
+    knowledge_mcp::KnowledgeToolContext,
     outcome::{CommonFailure, ToolFailure, ToolSource},
 };
 use async_trait::async_trait;
@@ -13,13 +14,15 @@ struct WikiHost;
 
 #[async_trait]
 impl ServerToolHost for WikiHost {
-    fn list_tools(&self, _context: &HostContext) -> Vec<ToolDefinition> {
+    type Context = KnowledgeToolContext;
+
+    fn list_tools(&self, _context: &KnowledgeToolContext) -> Vec<ToolDefinition> {
         vec![definition("server_wiki_search")]
     }
 
     async fn call_tool(
         &self,
-        _context: &HostContext,
+        _context: &KnowledgeToolContext,
         _name: &str,
         _arguments: Value,
     ) -> Result<Value, ToolFailure> {
@@ -28,14 +31,18 @@ impl ServerToolHost for WikiHost {
 }
 
 fn wiki_route() -> HostRoute {
-    HostRoute {
-        host: Arc::new(WikiHost),
-        context: HostContext::for_knowledge_voice(),
-        source: ToolSource::Knowledge,
-        max_result_chars: 4_096,
-        budget_cap: Some(Duration::from_secs(5)),
-        requires_llm_continuation: true,
-    }
+    HostRoute::new(
+        Arc::new(WikiHost),
+        KnowledgeToolContext {
+            access: crate::tools::knowledge_mcp::KnowledgeMcpAccess::ReadOnly,
+            cancellation: tokio_util::sync::CancellationToken::new(),
+            deadline: tokio::time::Instant::now() + Duration::from_secs(5),
+        },
+        ToolSource::Knowledge,
+        4_096,
+        Some(Duration::from_secs(5)),
+        true,
+    )
 }
 
 fn definition(name: &str) -> ToolDefinition {
@@ -210,4 +217,25 @@ fn builtin_wins_over_a_non_builtin_collision() {
             ..
         }))
     ));
+}
+
+#[test]
+fn duplicate_name_within_one_source_is_listed_and_routed_once() {
+    let mut builder = CatalogBuilder::new();
+    for description in ["first", "second"] {
+        let mut definition = definition("system_tool");
+        definition.description = description.to_owned();
+        builder.add(
+            CatalogSource::System,
+            "system_tool",
+            Some(definition),
+            device_route("system_tool"),
+            false,
+        );
+    }
+
+    let catalog = builder.build();
+    assert_eq!(catalog.definitions().len(), 1);
+    assert_eq!(catalog.definitions()[0].description, "first");
+    assert!(catalog.resolve("system_tool").is_some());
 }

@@ -100,7 +100,7 @@ impl SessionActor {
             call,
             AsyncCallSpec {
                 budget,
-                source: ToolSource::External { server_key },
+                origin: CallOrigin::External { server_key },
                 unavailable: external_tool_error_class(ExternalMcpError::ToolUnavailable),
                 timed_out: external_tool_error_class(ExternalMcpError::ToolTimeout),
             },

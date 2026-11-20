@@ -1,6 +1,6 @@
 //! Shared HTTP MCP adapter for any server-owned tool host.
 
-use crate::tools::host::{HostContext, ServerToolHost};
+use crate::tools::host::{HostCallContext, ServerToolHost};
 use rmcp::{ErrorData, RoleServer, ServerHandler, model::*, service::RequestContext};
 use serde_json::Value;
 use std::sync::Arc;
@@ -23,15 +23,17 @@ impl<H: ServerToolHost> McpEndpoint<H> {
     }
 }
 
-fn context(ctx: &RequestContext<RoleServer>) -> Result<HostContext, ErrorData> {
+/// The endpoint's auth middleware inserts the host's own context type, so a request authenticated
+/// for one host can never be read as another host's caller.
+fn context<C: HostCallContext>(ctx: &RequestContext<RoleServer>) -> Result<C, ErrorData> {
     ctx.extensions
         .get::<http::request::Parts>()
-        .and_then(|parts| parts.extensions.get::<HostContext>())
+        .and_then(|parts| parts.extensions.get::<C>())
         .cloned()
         .ok_or_else(|| ErrorData::invalid_request("unauthorized", None))
 }
 
-impl<H: ServerToolHost + 'static> ServerHandler for McpEndpoint<H> {
+impl<H: ServerToolHost> ServerHandler for McpEndpoint<H> {
     fn get_info(&self) -> ServerConfig {
         let mut info = ServerConfig::default();
         info.capabilities = ServerCapabilities::builder().enable_tools().build();
@@ -46,7 +48,7 @@ impl<H: ServerToolHost + 'static> ServerHandler for McpEndpoint<H> {
         if request.is_some_and(|params| params.cursor.is_some()) {
             return Err(ErrorData::invalid_params("invalid_cursor", None));
         }
-        let context = context(&ctx)?;
+        let context = context::<H::Context>(&ctx)?;
         Ok(ListToolsResult {
             tools: self
                 .host
@@ -73,8 +75,8 @@ impl<H: ServerToolHost + 'static> ServerHandler for McpEndpoint<H> {
         request: CallToolRequestParams,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
-        let mut context = context(&ctx)?;
-        context.cancellation = ctx.ct.clone();
+        let mut context = context::<H::Context>(&ctx)?;
+        context.set_cancellation(ctx.ct.clone());
         let arguments = Value::Object(request.arguments.unwrap_or_default());
         let result = match self
             .host

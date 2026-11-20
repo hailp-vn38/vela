@@ -121,17 +121,17 @@ impl CatalogBuilder {
             by_name.entry(&candidate.name).or_default().push(index);
         }
 
+        // Exactly one candidate is accepted per name, so every listed name is listed once and
+        // resolves to the route that was listed.
         let mut accepted = HashSet::new();
-        let mut builtin_names = HashSet::new();
         for (name, indices) in &by_name {
-            let builtin_indices: Vec<_> = indices
+            // Builtin names always win, including a builtin route that is currently Disabled.
+            if let Some(builtin) = indices
                 .iter()
                 .copied()
-                .filter(|index| self.candidates[*index].builtin)
-                .collect();
-            if let Some(first) = builtin_indices.first() {
-                builtin_names.insert((*name).to_owned());
-                accepted.insert(*first);
+                .find(|index| self.candidates[*index].builtin)
+            {
+                accepted.insert(builtin);
                 continue;
             }
 
@@ -154,31 +154,31 @@ impl CatalogBuilder {
                 }
                 continue;
             }
-            accepted.extend(indices.iter().copied());
+
+            // A source is expected to resolve its own duplicates before admission. If one slips
+            // through, keep the first so the LLM never sees two definitions with one name.
+            if indices.len() > 1 {
+                tracing::warn!(
+                    event = "session_tool_name_duplicate",
+                    name = *name,
+                    source = sources[0].name(),
+                    count = indices.len(),
+                    "Duplicate tool name within one source; keeping the first"
+                );
+            }
+            accepted.insert(indices[0]);
         }
         drop(by_name);
 
-        // Builtin names always win, including a builtin route that is currently Disabled.
         let mut definitions = Vec::new();
         let mut routes = HashMap::new();
         for (index, candidate) in self.candidates.iter().enumerate() {
             if !accepted.contains(&index) {
                 continue;
             }
-            if candidate.builtin && builtin_names.contains(&candidate.name) {
-                routes
-                    .entry(candidate.name.clone())
-                    .or_insert_with(|| candidate.route.clone());
-                if let Some(definition) = &candidate.definition {
-                    definitions.push(definition.clone());
-                }
-            } else if !builtin_names.contains(&candidate.name) {
-                routes
-                    .entry(candidate.name.clone())
-                    .or_insert_with(|| candidate.route.clone());
-                if let Some(definition) = &candidate.definition {
-                    definitions.push(definition.clone());
-                }
+            routes.insert(candidate.name.clone(), candidate.route.clone());
+            if let Some(definition) = &candidate.definition {
+                definitions.push(definition.clone());
             }
         }
 

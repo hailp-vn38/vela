@@ -85,7 +85,7 @@ impl SessionActor {
             call,
             AsyncCallSpec {
                 budget,
-                source: ToolSource::Builtin(crate::tools::builtin::BuiltinTool::Memory),
+                origin: CallOrigin::Builtin(crate::tools::builtin::BuiltinTool::Memory),
                 unavailable: "memory_unavailable",
                 timed_out: "memory_outcome_unknown",
             },

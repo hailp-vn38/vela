@@ -41,10 +41,6 @@ impl SessionToolCatalog {
         delivery::round_result_delivery(routes, device_default, device_tool_delivery)
     }
 
-    pub(crate) fn requires_llm_continuation(&self, route: &ToolRoute) -> bool {
-        route.requires_llm_continuation()
-    }
-
     pub(crate) fn offers_answer_changing_tools(&self, llm_supports_tools: bool) -> bool {
         self.offers_other_answer_changing_tools || (self.has_task_suite_tools && llm_supports_tools)
     }

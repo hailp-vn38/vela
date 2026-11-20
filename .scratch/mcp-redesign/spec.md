@@ -29,7 +29,7 @@ Khi file này lệch với tài liệu thiết kế, tài liệu thiết kế l�
 - **M2** Builtin luôn thắng khi trùng tên. Hai nguồn không phải builtin trùng tên thì cả hai bị loại, ghi `session_tool_name_collision`. Trùng tên trong một nguồn vẫn do nguồn đó xử lý.
 - **M3** Thứ tự tool LLM thấy giữ nguyên: exit, Task Suite, Reminder, Memory, Wiki, switch template, Device, External, System.
 - **M4** Catalog bất biến sau admission, trừ một lần thêm tool Device khi discovery xong. Discovery lỗi thì phiên không có tool Device.
-- **M5** Mọi Tool Call bất đồng bộ có đúng một cơ chế deadline, huỷ theo turn và bỏ completion muộn. Ngoại lệ chỉ có Task Suite (`job_mailbox`) và chuẩn bị template switch (ADR-0148).
+- **M5** Mọi Tool Call bất đồng bộ có đúng một cơ chế deadline, huỷ theo turn và bỏ completion muộn. Ngoại lệ chỉ có Task Suite (`job_mailbox`) và chuẩn bị template switch (ADR-0148). External còn giữ deadline nội bộ `min(budget, call_timeout)` để chặn lúc chờ limiter; xem mục 4 của tài liệu thiết kế.
 - **M6** Deadline của Device Tool Call là `min(mcp.call_timeout, budget còn lại)`. Response Device đến sau khi turn bị huỷ không khởi động lại LLM; thiết bị có thể vẫn đã thực hiện side effect.
 - **M7** Delivery giữ nguyên: System và External `LlmThenTts` không ép continuation; Wiki, Memory, Reminder, Task Suite `LlmThenTts` có ép continuation; Device theo `tool_delivery`/`result_delivery`; direct response của Device như hiện nay.
 - **M8** External Tool Call: tối đa một outbound attempt; permit của limiter có trước request; kiểm tra quyền và bắt đầu request diễn ra trong lúc giữ khoá publication, khoá được nhả trước khi chờ response (ADR-0069).
