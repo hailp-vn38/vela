@@ -5,7 +5,7 @@ use super::*;
 use crate::{
     providers::ResolvedAgentRuntimes,
     tools::builtin::{BuiltinTool, EXIT_TOOL_NAME, parse_exit_args, parse_switch_template_args},
-    tools::round::ToolOutcome,
+    tools::outcome::ToolOutcome,
 };
 
 fn template_switch_scheduled_outcome() -> ToolOutcome {
@@ -62,23 +62,14 @@ impl SessionActor {
             BuiltinTool::TaskSuite => self.execute_task_suite(call, budget),
             BuiltinTool::Reminder => self.execute_reminder_tool(call, budget),
             BuiltinTool::Memory => self.execute_memory_tool(call, budget),
-            BuiltinTool::Wiki => self.execute_wiki_tool(call, budget),
         }
     }
 
     pub(in super::super) fn execute_reminder_tool(&mut self, call: ToolCall, budget: Duration) {
-        let Some(handle) = self.reminder_tools.clone() else {
-            tracing::warn!(
-                event = "voice_reminder_tool_rejected",
-                session_id = %self.session_id,
-                tool = %call.name,
-                call_id = %call.id,
-                reason = "reminders_disabled",
-                "voice reminder tool call rejected because reminders_enabled is false for agent"
-            );
-            self.complete_tool_call(call, ToolOutcome::failed("reminders_disabled"));
-            return;
-        };
+        let handle = self
+            .reminder_tools
+            .clone()
+            .expect("the Session Tool Catalog only routes admitted reminder tools");
         if let Some(turn_id) = self.current_turn_id() {
             tracing::info!(
                 event = "voice_reminder_tool_called",
@@ -111,7 +102,7 @@ impl SessionActor {
             call,
             AsyncCallSpec {
                 budget,
-                source: ToolSource::Builtin(BuiltinTool::Reminder),
+                origin: CallOrigin::Builtin(BuiltinTool::Reminder),
                 unavailable: "reminder_unavailable",
                 timed_out: "reminder_outcome_unknown",
             },

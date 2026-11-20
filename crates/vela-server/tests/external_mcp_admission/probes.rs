@@ -15,7 +15,7 @@ async fn external_agent_reviews_exact_contract_and_drift_requires_new_review() {
     let pool = voice.database().await;
     seed(&pool).await;
     bind_server(&pool, "home", &server.url(), "{}", ("none", None, None)).await;
-    assert!(names(voice.admit().await.external_mcp()).is_empty());
+    assert!(names(&voice.external_mcp_admission().admit(1).await).is_empty());
     let client = reqwest::Client::new();
     let url = format!("{}/api/admin/agents/agent/tool-allowlist", voice.base);
     let items = client
@@ -40,7 +40,7 @@ async fn external_agent_reviews_exact_contract_and_drift_requires_new_review() {
         .unwrap();
     assert_eq!(response.status(), reqwest::StatusCode::OK);
     assert_eq!(
-        names(voice.admit().await.external_mcp()),
+        names(&voice.external_mcp_admission().admit(1).await),
         vec!["external.home.light"]
     );
     use futures_util::{SinkExt, StreamExt};
@@ -98,10 +98,10 @@ async fn external_agent_reviews_exact_contract_and_drift_requires_new_review() {
     .await
     .unwrap();
     assert_eq!(u16::from(close), 1008);
-    assert!(names(voice.admit().await.external_mcp()).is_empty());
+    assert!(names(&voice.external_mcp_admission().admit(1).await).is_empty());
     server.behaviour.lock().unwrap().tools[0]["description"] =
         serde_json::json!("changed contract");
-    assert!(names(voice.admit().await.external_mcp()).is_empty());
+    assert!(names(&voice.external_mcp_admission().admit(1).await).is_empty());
     assert_eq!(
         client
             .put(&url)
@@ -151,7 +151,7 @@ async fn admin_mcp_credential_is_decrypted_for_requests_after_restart_and_rotati
     voice.task.abort();
     let voice = start_with_config(configuration.clone(), cipher()).await;
     let admin = crate::admin_auth::admin_web_token(&reqwest::Client::new(), &voice.base).await;
-    voice.admit().await;
+    voice.external_mcp_admission().admit(1).await;
     assert!(!server.seen().is_empty());
     assert!(server.seen().iter().all(
         |(authorization, _)| authorization.as_deref() == Some("Bearer mcp-secret-before-1111")
@@ -171,7 +171,7 @@ async fn admin_mcp_credential_is_decrypted_for_requests_after_restart_and_rotati
     assert!(!observations.to_string().contains("mcp-secret-before-1111"));
     assert_eq!(client.put(&review_url).bearer_auth(&admin).header("if-match",format!("\"{}\"",observation["revision"])).json(&serde_json::json!({"server_key":"home","original_name":"Light","observed_revision":observation["observed_revision"],"fingerprint":observation["fingerprint"],"allowed":true,"sensitive":false})).send().await.unwrap().status(),StatusCode::OK);
     assert_eq!(
-        names(voice.admit().await.external_mcp()),
+        names(&voice.external_mcp_admission().admit(1).await),
         vec!["external.home.light"]
     );
     server.rewrite(|script| script.seen.lock().unwrap().clear());
@@ -188,7 +188,7 @@ async fn admin_mcp_credential_is_decrypted_for_requests_after_restart_and_rotati
         StatusCode::OK
     );
     assert!(
-        names(voice.admit().await.external_mcp()).is_empty(),
+        names(&voice.external_mcp_admission().admit(1).await).is_empty(),
         "credential rotation requires tool review again"
     );
     assert!(!server.seen().is_empty());
@@ -206,7 +206,7 @@ async fn admin_mcp_credential_is_decrypted_for_requests_after_restart_and_rotati
     ] {
         server.rewrite(|script| script.seen.lock().unwrap().clear());
         let voice = start_with_config(configuration.clone(), invalid_cipher).await;
-        assert!(names(voice.admit().await.external_mcp()).is_empty());
+        assert!(names(&voice.external_mcp_admission().admit(1).await).is_empty());
         assert!(
             server.seen().is_empty(),
             "wrong key/tag or unknown version must fail before network access"
@@ -221,7 +221,7 @@ async fn admin_mcp_credential_is_decrypted_for_requests_after_restart_and_rotati
     voice.task.abort();
     server.rewrite(|script| script.seen.lock().unwrap().clear());
     let voice = start_with_config(configuration, cipher()).await;
-    assert!(names(voice.admit().await.external_mcp()).is_empty());
+    assert!(names(&voice.external_mcp_admission().admit(1).await).is_empty());
     assert!(
         server.seen().is_empty(),
         "encrypted records cannot be moved between resources"

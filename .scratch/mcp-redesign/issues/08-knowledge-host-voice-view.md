@@ -1,6 +1,6 @@
 # 08 — Knowledge là `ServerToolHost`, Wiki qua `KnowledgeVoiceView`
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: 06, 07
 
@@ -20,8 +20,10 @@ Tài liệu thiết kế mục 6; spec Q4; invariant M3, M7. Hiện Wiki trong V
 
 ## Acceptance
 
-- [ ] Kết quả `server_wiki_search` và `server_wiki_read` giống hệt trước, so bằng test snapshot trên cùng một vault fixture.
-- [ ] K4 và K10 của ticket 01 PASS.
-- [ ] `targeted knowledge_mcp vela-server`, `targeted session::actor::tools vela-server`, `targeted builtin_tools vela-server` PASS; sau đó `package vela-server`.
+- [x] Kết quả `server_wiki_search` và `server_wiki_read` giống hệt trước, so bằng test snapshot trên cùng một vault fixture.
+- [x] K4 và K10 của ticket 01 PASS.
+- [x] `targeted knowledge_mcp vela-server`, `targeted session::actor::tools vela-server`, `targeted builtin_tools vela-server` PASS; sau đó `package vela-server`.
 
 ## Comments
+- 2026-11-19: K4/K10 and same-vault pre-view result regression pass. Targeted `knowledge_mcp` 20/20, `session::actor::tools` 79 passed / 1 ignored, `builtin_tools` 4/4; `package vela-server` PASS (1274s, serial test threads).
+- `ToolFailure::code()` remains canonical and static. `message()` retains the existing Knowledge detail for HTTP transport; `KnowledgeVoiceView` removes detail before returning actor outcomes so filesystem paths are not exposed in Voice ToolResult.

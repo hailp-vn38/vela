@@ -4,7 +4,7 @@ use crate::{
     providers::llm::ChatMessage,
     services::memory::{DeviceKind, MemoryCore, MemoryMode, MemoryScope, RecallQuery},
     session::SessionMemory,
-    tools::{builtin::BuiltinTool, round::ToolOutcome},
+    tools::{builtin::BuiltinTool, outcome::ToolOutcome},
 };
 use std::{
     future::pending,
@@ -74,7 +74,7 @@ async fn budget_timeout_returns_the_spec_code_and_round_dispatches_its_next_call
         call("first", "system_slow"),
         AsyncCallSpec {
             budget: Duration::from_millis(5),
-            source: ToolSource::System,
+            origin: CallOrigin::Host(crate::tools::outcome::ToolSource::System),
             unavailable: "system_tool_unavailable",
             timed_out: "test_round_timeout",
         },
@@ -117,13 +117,13 @@ async fn memory_write_timeout_is_unknown_without_a_receipt_and_round_continues()
     );
     let scope = MemoryScope::for_device("memory-timeout-device", DeviceKind::Physical);
     let handle = core.context(&scope).await;
-    actor.session_memory = Some(SessionMemory {
+    actor = actor.with_session_memory(Some(SessionMemory {
         core: core.clone(),
         scope: scope.clone(),
         mode: MemoryMode::ReadWrite,
         device_db_id: 1,
         handle,
-    });
+    }));
     core.stall_next_commit_for_test(Duration::from_millis(250));
 
     actor.begin_active_turn().expect("active turn admitted");
@@ -219,7 +219,7 @@ async fn reminder_timeout_is_unknown_and_round_continues() {
         call("reminder", "server_create_reminder"),
         AsyncCallSpec {
             budget: Duration::from_millis(5),
-            source: ToolSource::Builtin(BuiltinTool::Reminder),
+            origin: CallOrigin::Builtin(BuiltinTool::Reminder),
             unavailable: "reminder_unavailable",
             timed_out: "reminder_outcome_unknown",
         },
@@ -271,7 +271,7 @@ async fn cancelling_the_turn_drops_work_without_sending_a_completion() {
         call,
         AsyncCallSpec {
             budget: Duration::from_secs(5),
-            source: ToolSource::Builtin(BuiltinTool::Wiki),
+            origin: CallOrigin::Host(crate::tools::outcome::ToolSource::Knowledge),
             unavailable: "unavailable",
             timed_out: "timeout",
         },
@@ -316,7 +316,7 @@ async fn completion_with_a_wrong_generation_or_call_id_is_ignored() {
         call,
         AsyncCallSpec {
             budget: Duration::from_secs(5),
-            source: ToolSource::System,
+            origin: CallOrigin::Host(crate::tools::outcome::ToolSource::System),
             unavailable: "unavailable",
             timed_out: "timeout",
         },
@@ -334,14 +334,14 @@ async fn completion_with_a_wrong_generation_or_call_id_is_ignored() {
             turn_id,
             generation: actor.generation.wrapping_add(1),
             call_id: "expected".to_owned(),
-            source: ToolSource::System,
+            origin: CallOrigin::Host(crate::tools::outcome::ToolSource::System),
             outcome: ToolOutcome::failed("late"),
         },
         AsyncCallCompletion {
             turn_id,
             generation: actor.generation,
             call_id: "wrong-id".to_owned(),
-            source: ToolSource::System,
+            origin: CallOrigin::Host(crate::tools::outcome::ToolSource::System),
             outcome: ToolOutcome::failed("late"),
         },
     ] {
@@ -380,7 +380,7 @@ async fn no_active_turn_does_not_start_async_work_or_enqueue_a_completion() {
         call("unavailable", "system_slow"),
         AsyncCallSpec {
             budget: Duration::from_secs(5),
-            source: ToolSource::System,
+            origin: CallOrigin::Host(crate::tools::outcome::ToolSource::System),
             unavailable: "test_unavailable",
             timed_out: "timeout",
         },
@@ -408,7 +408,7 @@ fn unavailable_runtime_records_the_spec_unavailable_code() {
         call("unavailable", "system_slow"),
         AsyncCallSpec {
             budget: Duration::from_secs(5),
-            source: ToolSource::System,
+            origin: CallOrigin::Host(crate::tools::outcome::ToolSource::System),
             unavailable: "test_unavailable",
             timed_out: "timeout",
         },

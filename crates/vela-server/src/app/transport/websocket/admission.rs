@@ -284,9 +284,9 @@ pub(super) async fn admit(
             SessionProfileAdmissionError::ShuttingDown => Rejection::ShuttingDown,
         })?;
     if assistant_connection.is_some()
-        && let Some(guard) = &profile.external_mcp().guard
+        && let Some(close) = profile.external_mcp().close_token()
     {
-        assistant_auth.register_close(&guard.close);
+        assistant_auth.register_close(&close);
     }
     let resolved_runtimes = profile
         .selected_runtimes
@@ -367,7 +367,12 @@ pub(super) async fn admit(
             .config
             .wiki
             .enabled
-            .then(|| state.knowledge_mcp.get().cloned())
+            .then(|| {
+                state
+                    .knowledge_mcp
+                    .get()
+                    .map(|handles| Arc::clone(&handles.mcp))
+            })
             .flatten(),
         active_device_sessions: state.active_device_sessions.clone(),
         device_presence: Arc::clone(&state.device_presence),
@@ -448,7 +453,7 @@ async fn resolve_system_mcp(
     state: &AppState,
     assistant_auth: &crate::app::assistant::WebAssistantAuth,
     profile: &crate::session::EffectiveSessionProfile,
-) -> Option<crate::tools::system_mcp::SessionSystemMcp> {
+) -> Option<crate::tools::host::HostRoute> {
     if profile.device_db_id <= 0 || profile.agent_id <= 0 {
         return None;
     }
@@ -471,11 +476,11 @@ async fn resolve_system_mcp(
         deadline: tokio::time::Instant::now(),
     };
     assistant_auth.register_close(&context.revoked);
-    Some(crate::tools::system_mcp::SessionSystemMcp {
-        core: core.clone(),
-        tools: core.list_tools(&context),
+    Some(crate::tools::host::HostRoute::system(
+        core.clone(),
         context,
-    })
+        state.config.llm.max_tool_result_chars,
+    ))
 }
 
 /// The Voice Task reminder tools, when the Agent holds the reminder grant.

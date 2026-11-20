@@ -1,23 +1,30 @@
 //! Transport-independent Knowledge (LLM Wiki) MCP authority, schema sanitization, runtime settings,
 //! token management, and tool dispatch.
 
+mod admin;
+mod host;
 mod settings;
 mod staging;
 #[cfg(test)]
 mod tests;
+pub(crate) mod voice_view;
 
+pub(crate) use admin::KnowledgeMcpAdmin;
 pub(crate) use settings::{
     KnowledgeMcpAccess, KnowledgeMcpAdminError, KnowledgeMcpTokenEntry, KnowledgeMcpTokenSummary,
     UpdateKnowledgeMcpInput, persisted_settings_exist,
 };
 
-use crate::{config::WikiMcpConfig, providers::llm::ToolDefinition};
+use crate::{
+    config::WikiMcpConfig,
+    providers::llm::ToolDefinition,
+    tools::outcome::{FailureClass, ToolFailure, ToolSource},
+};
 use llm_wiki::{AdaptiveReadBudget, WikiEngine, WikiError, is_read_only_wiki_tool};
 use serde_json::{Value, json};
 use settings::{
-    CALL_TIMEOUT_MS_RANGE, CONCURRENCY_RANGE, MAX_TOKENS, PersistedKnowledgeMcpSettings,
-    RESULT_CHARS_RANGE, SETTINGS_FILENAME, constant_time_eq, load_or_seed_settings,
-    persist_settings, unix_now,
+    CALL_TIMEOUT_MS_RANGE, CONCURRENCY_RANGE, PersistedKnowledgeMcpSettings, RESULT_CHARS_RANGE,
+    SETTINGS_FILENAME, constant_time_eq, load_or_seed_settings,
 };
 pub(crate) use staging::{
     add_to_sources_tool_definition, bound_result_chars, execute_add_to_sources,
@@ -47,23 +54,52 @@ pub(crate) struct KnowledgeToolContext {
     pub deadline: Instant,
 }
 
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, PartialEq, Eq)]
 pub(crate) enum KnowledgeToolError {
-    #[error("knowledge_tool_denied")]
     Denied,
-    #[error("invalid_arguments: {0}")]
     InvalidArguments(String),
-    #[error("knowledge_tool_error: {0}")]
     ExecutionFailed(String),
-    #[error("knowledge_tool_unavailable")]
     Unavailable,
-    #[error("knowledge_tool_cancelled")]
     Cancelled,
-    #[error("knowledge_tool_timeout")]
     Timeout,
-    #[error("knowledge_tool_read_only")]
     ReadOnly,
 }
+
+impl KnowledgeToolError {
+    pub(crate) fn tool_failure(&self) -> Option<ToolFailure> {
+        let class = match self {
+            Self::Denied => FailureClass::Denied,
+            Self::Unavailable => FailureClass::Unavailable,
+            Self::Cancelled => FailureClass::Cancelled,
+            Self::Timeout => FailureClass::Timeout,
+            Self::ReadOnly => FailureClass::ReadOnly,
+            Self::ExecutionFailed(_) => FailureClass::Error,
+            Self::InvalidArguments(_) => return None,
+        };
+        Some(ToolFailure::source(ToolSource::Knowledge, class))
+    }
+}
+
+impl std::fmt::Display for KnowledgeToolError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::InvalidArguments(message) => write!(f, "invalid_arguments: {message}"),
+            Self::ExecutionFailed(message) => write!(
+                f,
+                "{}: {message}",
+                ToolFailure::source(ToolSource::Knowledge, FailureClass::Error).code()
+            ),
+            error => f.write_str(
+                error
+                    .tool_failure()
+                    .expect("source-specific knowledge failure")
+                    .code(),
+            ),
+        }
+    }
+}
+
+impl std::error::Error for KnowledgeToolError {}
 
 impl From<WikiError> for KnowledgeToolError {
     fn from(err: WikiError) -> Self {
@@ -86,7 +122,12 @@ impl Drop for KnowledgeConcurrencyPermit {
     }
 }
 
+#[derive(Clone)]
 pub(crate) struct KnowledgeMcp {
+    shared: Arc<KnowledgeMcpShared>,
+}
+
+pub(crate) struct KnowledgeMcpShared {
     engine: Arc<WikiEngine>,
     tool_host: Arc<ToolHost>,
     autoflow_notify: Option<Arc<Notify>>,
@@ -94,6 +135,19 @@ pub(crate) struct KnowledgeMcp {
     store_path: Option<PathBuf>,
     active_requests: Arc<AtomicUsize>,
     write_gate: Arc<crate::app::KnowledgeWriteGate>,
+}
+
+pub(crate) struct KnowledgeMcpHandles {
+    pub(crate) mcp: Arc<KnowledgeMcp>,
+    pub(crate) admin: Arc<KnowledgeMcpAdmin>,
+}
+
+impl std::ops::Deref for KnowledgeMcp {
+    type Target = KnowledgeMcpShared;
+
+    fn deref(&self) -> &Self::Target {
+        &self.shared
+    }
 }
 
 impl KnowledgeMcp {
@@ -130,6 +184,7 @@ impl KnowledgeMcp {
         )
     }
 
+    #[cfg(test)]
     pub(crate) fn from_config(
         engine: Arc<WikiEngine>,
         vault: Arc<Vault>,
@@ -138,6 +193,20 @@ impl KnowledgeMcp {
         cfg: &WikiMcpConfig,
         store_dir: Option<&Path>,
     ) -> Self {
+        Self::from_config_pair(engine, vault, write_gate, autoflow_notify, cfg, store_dir)
+            .mcp
+            .as_ref()
+            .clone()
+    }
+
+    pub(crate) fn from_config_pair(
+        engine: Arc<WikiEngine>,
+        vault: Arc<Vault>,
+        write_gate: Arc<crate::app::KnowledgeWriteGate>,
+        autoflow_notify: Option<Arc<Notify>>,
+        cfg: &WikiMcpConfig,
+        store_dir: Option<&Path>,
+    ) -> KnowledgeMcpHandles {
         let tool_host = Arc::new(ToolHost::new(
             Arc::clone(&vault),
             ToolPolicy {
@@ -151,7 +220,7 @@ impl KnowledgeMcp {
         let store_path = store_dir.map(|d| d.join(SETTINGS_FILENAME));
         let settings = load_or_seed_settings(cfg, store_path.as_ref());
 
-        Self {
+        let shared = Arc::new(KnowledgeMcpShared {
             engine,
             tool_host,
             autoflow_notify,
@@ -159,23 +228,17 @@ impl KnowledgeMcp {
             store_path,
             active_requests: Arc::new(AtomicUsize::new(0)),
             write_gate,
+        });
+        KnowledgeMcpHandles {
+            mcp: Arc::new(KnowledgeMcp {
+                shared: Arc::clone(&shared),
+            }),
+            admin: Arc::new(KnowledgeMcpAdmin { shared }),
         }
     }
 
     pub(crate) fn is_enabled(&self) -> bool {
         self.settings.read().expect("settings lock").enabled
-    }
-
-    pub(crate) fn reload_from_disk(&self, cfg: &WikiMcpConfig) {
-        let refreshed = load_or_seed_settings(cfg, self.store_path.as_ref());
-        let mut guard = self.settings.write().expect("settings lock");
-        *guard = refreshed;
-        self.tool_host.update_policy(ToolPolicy {
-            allow_write: guard.allow_write,
-            max_concurrency: guard.max_concurrency,
-            call_timeout: Duration::from_millis(guard.call_timeout_ms),
-            max_result_chars: guard.max_result_chars,
-        });
     }
 
     pub(crate) fn max_concurrency(&self) -> usize {
@@ -278,163 +341,6 @@ impl KnowledgeMcp {
 
     fn is_tool_allowed(&self, ctx: &KnowledgeToolContext, name: &str) -> bool {
         self.list_tools(ctx).iter().any(|tool| tool.name == name)
-    }
-
-    pub(crate) fn admin_snapshot(&self) -> Value {
-        let guard = self.settings.read().expect("settings lock").clone();
-        let read_only_tools = self.list_tools(&KnowledgeToolContext {
-            access: KnowledgeMcpAccess::ReadOnly,
-            cancellation: CancellationToken::new(),
-            deadline: Instant::now(),
-        });
-        let write_tools = self.list_tools(&KnowledgeToolContext {
-            access: KnowledgeMcpAccess::ReadWrite,
-            cancellation: CancellationToken::new(),
-            deadline: Instant::now(),
-        });
-        let ro_names: Vec<&str> = read_only_tools.iter().map(|t| t.name.as_str()).collect();
-        let tools_view: Vec<Value> = write_tools
-            .iter()
-            .map(|t| {
-                let is_ro = ro_names.contains(&t.name.as_str());
-                json!({
-                    "name": t.name,
-                    "description": t.description,
-                    "access": if is_ro { "read_only" } else { "read_write" },
-                })
-            })
-            .collect();
-
-        let token_summaries: Vec<KnowledgeMcpTokenSummary> = guard
-            .tokens
-            .iter()
-            .map(KnowledgeMcpTokenEntry::to_summary)
-            .collect();
-
-        let wiki_status = self
-            .engine
-            .status()
-            .ok()
-            .and_then(|s| serde_json::to_value(s).ok())
-            .unwrap_or(Value::Null);
-
-        json!({
-            "revision": guard.revision,
-            "enabled": guard.enabled,
-            "path": guard.path,
-            "allow_write": guard.allow_write,
-            "max_concurrency": guard.max_concurrency,
-            "call_timeout_ms": guard.call_timeout_ms,
-            "max_result_chars": guard.max_result_chars,
-            "tokens": token_summaries,
-            "tools": tools_view,
-            "read_only_tools_count": read_only_tools.len(),
-            "read_write_tools_count": write_tools.len(),
-            "wiki_status": wiki_status,
-        })
-    }
-
-    pub(crate) fn update_settings(
-        &self,
-        input: UpdateKnowledgeMcpInput,
-        header_revision: Option<i64>,
-    ) -> Result<Value, KnowledgeMcpAdminError> {
-        let mut guard = self.settings.write().expect("settings lock");
-        if let Some(expected_rev) = header_revision.or(input.expected_revision)
-            && expected_rev != guard.revision
-        {
-            return Err(KnowledgeMcpAdminError::RevisionConflict);
-        }
-        if let Some(mc) = input.max_concurrency {
-            if !CONCURRENCY_RANGE.contains(&mc) {
-                return Err(KnowledgeMcpAdminError::ValidationFailed);
-            }
-            guard.max_concurrency = mc;
-        }
-        if let Some(timeout) = input.call_timeout_ms {
-            if !CALL_TIMEOUT_MS_RANGE.contains(&timeout) {
-                return Err(KnowledgeMcpAdminError::ValidationFailed);
-            }
-            guard.call_timeout_ms = timeout;
-        }
-        if let Some(chars) = input.max_result_chars {
-            if !RESULT_CHARS_RANGE.contains(&chars) {
-                return Err(KnowledgeMcpAdminError::ValidationFailed);
-            }
-            guard.max_result_chars = chars;
-        }
-        guard.enabled = input.enabled;
-        guard.allow_write = input.allow_write;
-        guard.revision = guard.revision.saturating_add(1);
-        persist_settings(self.store_path.as_ref(), &guard);
-        self.tool_host.update_policy(ToolPolicy {
-            allow_write: guard.allow_write,
-            max_concurrency: guard.max_concurrency,
-            call_timeout: Duration::from_millis(guard.call_timeout_ms),
-            max_result_chars: guard.max_result_chars,
-        });
-        drop(guard);
-        Ok(self.admin_snapshot())
-    }
-
-    pub(crate) fn create_token(
-        &self,
-        name: String,
-        access: KnowledgeMcpAccess,
-        custom_token: Option<String>,
-    ) -> Result<(KnowledgeMcpTokenEntry, Value), KnowledgeMcpAdminError> {
-        let clean_name = name.trim();
-        if clean_name.is_empty() || clean_name.len() > 128 {
-            return Err(KnowledgeMcpAdminError::ValidationFailed);
-        }
-        let token_str = match custom_token
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
-            Some(custom) => {
-                if custom.len() < 8 || custom.len() > 512 {
-                    return Err(KnowledgeMcpAdminError::ValidationFailed);
-                }
-                custom.to_owned()
-            }
-            None => format!(
-                "kmcp_{}{}",
-                uuid::Uuid::new_v4().simple(),
-                uuid::Uuid::new_v4().simple()
-            ),
-        };
-
-        let entry = KnowledgeMcpTokenEntry {
-            id: uuid::Uuid::new_v4().to_string(),
-            name: clean_name.to_owned(),
-            token: token_str,
-            access,
-            created_at: unix_now(),
-        };
-
-        let mut guard = self.settings.write().expect("settings lock");
-        if guard.tokens.len() >= MAX_TOKENS {
-            return Err(KnowledgeMcpAdminError::ValidationFailed);
-        }
-        guard.tokens.push(entry.clone());
-        guard.revision = guard.revision.saturating_add(1);
-        persist_settings(self.store_path.as_ref(), &guard);
-        drop(guard);
-        Ok((entry, self.admin_snapshot()))
-    }
-
-    pub(crate) fn delete_token(&self, id: &str) -> Result<Value, KnowledgeMcpAdminError> {
-        let mut guard = self.settings.write().expect("settings lock");
-        let before = guard.tokens.len();
-        guard.tokens.retain(|t| t.id != id);
-        if guard.tokens.len() == before {
-            return Err(KnowledgeMcpAdminError::NotFound);
-        }
-        guard.revision = guard.revision.saturating_add(1);
-        persist_settings(self.store_path.as_ref(), &guard);
-        drop(guard);
-        Ok(self.admin_snapshot())
     }
 
     pub(crate) async fn call_tool(

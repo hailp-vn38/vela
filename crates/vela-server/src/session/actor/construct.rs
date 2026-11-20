@@ -179,7 +179,7 @@ impl SessionActor {
             .register_session(&session_id, LLM_EVENT_CAPACITY);
         let (async_calls_tx, async_calls) = mpsc::channel(ASYNC_CALL_CAPACITY);
         let (gate_tx, gate_rx) = mpsc::unbounded_channel();
-        Ok(Self {
+        let mut actor = Self {
             session_id,
             phase: SessionPhase::Ready,
             pilot_admission: crate::session::pilot::PilotAdmission::new(false),
@@ -251,7 +251,8 @@ impl SessionActor {
             client_aec_asserted: false,
             barge_in_enabled: false,
             trust_client_aec_feature: false,
-            mcp: DeviceMcpState::default(),
+            mcp: crate::tools::device_mcp::DeviceMcpLink::default(),
+            tool_catalog: crate::tools::catalog::SessionToolCatalog::default(),
             tool_batch: None,
             job_submit: runtimes.job_submit,
             job_mailbox: None,
@@ -301,7 +302,9 @@ impl SessionActor {
             reminder_turn_wakeup: None,
             reminder_event_tx: None,
             writer_probe: None,
-        })
+        };
+        actor.rebuild_tool_catalog();
+        Ok(actor)
     }
 
     pub fn with_reminder_turn_wakeup(
@@ -309,6 +312,16 @@ impl SessionActor {
         wakeup: Option<std::sync::Arc<tokio::sync::Notify>>,
     ) -> Self {
         self.reminder_turn_wakeup = wakeup;
+        self
+    }
+
+    #[cfg(test)]
+    pub(in crate::session::actor) fn with_job_submit(
+        mut self,
+        job_submit: Option<crate::services::task_flow::VoiceTaskSubmit>,
+    ) -> Self {
+        self.job_submit = job_submit;
+        self.rebuild_tool_catalog();
         self
     }
 
@@ -325,6 +338,7 @@ impl SessionActor {
         reminder_tools: Option<crate::services::notifications::SessionReminderTools>,
     ) -> Self {
         self.reminder_tools = reminder_tools;
+        self.rebuild_tool_catalog();
         self
     }
 
@@ -333,6 +347,7 @@ impl SessionActor {
         session_memory: Option<crate::session::SessionMemory>,
     ) -> Self {
         self.session_memory = session_memory;
+        self.rebuild_tool_catalog();
         self
     }
 
@@ -341,6 +356,7 @@ impl SessionActor {
         session_wiki: Option<std::sync::Arc<crate::tools::knowledge_mcp::KnowledgeMcp>>,
     ) -> Self {
         self.session_wiki = session_wiki;
+        self.rebuild_tool_catalog();
         self
     }
 
@@ -456,6 +472,7 @@ impl SessionActor {
         self.switch_catalog = switch_catalog;
         self.external_mcp = external_mcp;
         self.max_tool_result_chars = max_tool_result_chars;
+        self.rebuild_tool_catalog();
         Ok(self)
     }
 

@@ -23,9 +23,10 @@ use crate::{
         VoiceAdmissionEvent, VoiceAdmissionOutcome, VoiceAdmissionWorkload,
     },
     tools::{
-        device_mcp::{DiscoveredTool, LlmVisibleTool, McpRequestId, VisionCapability},
+        catalog::SessionToolCatalog,
+        device_mcp::DeviceMcpLink,
         external_mcp::SessionExternalMcp,
-        round::{ToolRoundFailure, ToolRoundLimits},
+        limits::{ToolRoundFailure, ToolRoundLimits},
     },
     workers::{
         AsrCommand, AsrStreamLease, AsrWorkerEvent, AsrWorkerRuntime, LlmRuntime, LlmRuntimeEvent,
@@ -34,7 +35,7 @@ use crate::{
     },
 };
 use std::{
-    collections::{HashMap, HashSet, VecDeque},
+    collections::{HashSet, VecDeque},
     time::{Duration, Instant},
 };
 
@@ -135,7 +136,9 @@ pub struct SessionActor {
     client_aec_asserted: bool,
     barge_in_enabled: bool,
     trust_client_aec_feature: bool,
-    mcp: DeviceMcpState,
+    mcp: DeviceMcpLink,
+    /// One immutable index of every tool definition and route admitted to this session.
+    tool_catalog: SessionToolCatalog,
     tool_batch: Option<ToolBatchState>,
     job_submit: Option<crate::services::task_flow::VoiceTaskSubmit>,
     job_mailbox: Option<mpsc::WeakSender<SessionEvent>>,
@@ -163,7 +166,7 @@ pub struct SessionActor {
     /// and no hot path can re-resolve anything.  Admitting, calling and advertising these tools
     /// belongs to the shared Tool-round Executor, which this snapshot exists to feed.
     external_mcp: SessionExternalMcp,
-    system_mcp: Option<crate::tools::system_mcp::SessionSystemMcp>,
+    system_mcp: Option<crate::tools::host::HostRoute>,
     reminder_tools: Option<crate::services::notifications::SessionReminderTools>,
     session_memory: Option<crate::session::SessionMemory>,
     /// Knowledge authority for the read-only Wiki builtins, present while the Wiki is enabled.
@@ -390,32 +393,6 @@ impl ToolRoundState {
     }
 }
 
-#[derive(Default)]
-struct DeviceMcpState {
-    enabled: bool,
-    ready: bool,
-    failed: bool,
-    next_request_id: u64,
-    result_delivery: crate::config::McpResultDelivery,
-    tool_delivery: HashMap<String, crate::config::McpResultDelivery>,
-    call_timeout: std::time::Duration,
-    discovery_timeout: std::time::Duration,
-    discovered: Vec<DiscoveredTool>,
-    visible: Vec<LlmVisibleTool>,
-    pending: HashMap<McpRequestId, PendingMcpRequest>,
-    vision: Option<VisionCapability>,
-}
-
-struct PendingMcpRequest {
-    generation: Option<u64>,
-    deadline: Instant,
-    kind: PendingMcpKind,
-}
-enum PendingMcpKind {
-    Initialize,
-    ToolsList,
-    ToolCall { call: ToolCall },
-}
 /// One tool round in flight.
 ///
 /// `calls` is the whole round exactly as the model returned it, and `completed_calls` / `results`
@@ -425,7 +402,7 @@ enum PendingMcpKind {
 struct ToolBatchState {
     generation: u64,
     calls: Vec<ToolCall>,
-    targets: Vec<Option<tools::ToolTarget>>,
+    targets: Vec<Option<tools::ToolRoute>>,
     completed_calls: Vec<ToolCall>,
     next: usize,
     results: Vec<ChatMessage>,

@@ -22,9 +22,8 @@ impl LlmProvider for CapableLlm {
     }
 }
 fn actor() -> SessionActor {
-    let mut actor = super::tests::admitted_actor(&super::tests::catalog());
-    actor.job_submit = Some(VoiceTaskSubmit::unbacked_for_test());
-    actor
+    super::tests::admitted_actor(&super::tests::catalog())
+        .with_job_submit(Some(VoiceTaskSubmit::unbacked_for_test()))
 }
 fn call() -> ToolCall {
     ToolCall {

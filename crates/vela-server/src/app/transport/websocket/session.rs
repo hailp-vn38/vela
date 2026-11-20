@@ -27,12 +27,12 @@ pub(super) async fn handle_socket(
             runtimes
                 .system_mcp
                 .as_ref()
-                .map(|system| (*system.context.revoked).clone()),
+                .and_then(crate::tools::host::HostRoute::revocation)
+                .map(|token| (*token).clone()),
             admitted
                 .external_mcp
-                .guard
-                .as_ref()
-                .map(|g| (*g.close).clone()),
+                .close_token()
+                .map(|token| (*token).clone()),
             // The Speaker/grant/policy/template snapshot this session pinned. Cancelled by the
             // registry on any mutation that revokes it, exactly like the external tool guard.
             runtimes
@@ -253,7 +253,7 @@ pub(super) async fn handle_socket(
             &config.mcp,
             vision_capability(&config),
         )
-        .with_tool_round_limits(crate::tools::round::ToolRoundLimits::from_config(
+        .with_tool_round_limits(crate::tools::limits::ToolRoundLimits::from_config(
             &config.llm.tools,
         ))
         .with_writer_events(writer_event_rx)

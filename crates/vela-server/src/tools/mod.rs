@@ -1,7 +1,9 @@
 pub mod builtin;
+pub(crate) mod catalog;
 pub mod device_mcp;
 pub mod external_mcp;
-pub mod round;
-
+pub(crate) mod host;
 pub(crate) mod knowledge_mcp;
+pub mod limits;
+pub mod outcome;
 pub(crate) mod system_mcp;

@@ -1,6 +1,6 @@
 # Thiết kế lại flow MCP
 
-Ngày: 2026-11-19. Trạng thái: Proposed.
+Ngày: 2026-11-19. Trạng thái: Đã triển khai; spec resolved sau khi full workspace gate PASS ngày 2026-11-19.
 Đánh giá gốc: [mcp-flow-design-review.md](mcp-flow-design-review.md). ADR: [ADR 0157](adr/0157-session-tool-catalog-routes-every-tool-call.md). Spec và tickets: [.scratch/mcp-redesign/spec.md](../.scratch/mcp-redesign/spec.md).
 Thuật ngữ theo `CONTEXT.md`: Session Tool Catalog, Tool Origin, Tool-round Executor, Tool Execution Budget, External Tool Call, Tool Failure Code.
 
@@ -42,7 +42,6 @@ impl SessionToolCatalog {
     pub fn definitions(&self) -> &[ToolDefinition];
     pub fn resolve(&self, llm_name: &str) -> Option<&ToolRoute>;
     pub fn delivery(&self, routes: &[Option<&ToolRoute>], device: &DeviceDelivery) -> McpResultDelivery;
-    pub fn requires_llm_continuation(&self, route: &ToolRoute) -> bool;
     pub fn offers_answer_changing_tools(&self) -> bool;
     pub fn with_device_tools(&self, tools: Vec<LlmVisibleTool>) -> Self;
 }
@@ -53,6 +52,11 @@ pub(crate) enum ToolRoute {
     External { server: usize, tool: usize },
     Device { original_name: String },
     Disabled { code: &'static str },          // builtin đã biết nhưng phiên không được cấp
+}
+
+impl ToolRoute {
+    /// Quy tắc ép continuation duy nhất; `delivery` cũng dựa vào nó cho builtin và `Disabled`.
+    pub fn requires_llm_continuation(&self) -> bool;
 }
 ```
 
@@ -72,7 +76,7 @@ pub(crate) enum ToolRoute {
 
 - Builtin luôn thắng. Tool của nguồn khác trùng tên builtin không được liệt kê. Quy tắc này giữ nguyên như hiện nay.
 - Nếu hai nguồn không phải builtin trùng một tên, **cả hai** bị loại, kèm event `session_tool_name_collision`. Không có chuyện nguồn nào duyệt trước thì thắng, giống tinh thần của ADR 0053.
-- Trùng tên trong một nguồn vẫn do nguồn đó xử lý: Device bỏ cả walk, External loại server.
+- Trùng tên trong một nguồn vẫn do nguồn đó xử lý: Device bỏ cả walk, External loại server. Nếu một nguồn vẫn để lọt tên trùng (ví dụ System), builder giữ ứng viên đầu và ghi `session_tool_name_duplicate`, nên LLM không bao giờ thấy hai định nghĩa cùng tên.
 
 **Route `Disabled`** thay cho việc từng adapter tự kiểm tra lại. Builtin có tên đã biết nhưng phiên không được cấp sẽ không được liệt kê. Gọi tên đó vẫn trả đúng code như hiện nay (`memory_disabled`, `wiki_disabled`, …). Ticket 01 chốt bảng code này bằng test.
 
@@ -93,6 +97,7 @@ impl DeviceMcpLink {
 Actor gửi `McpOutgoing` qua turn control, rồi chuyển một future đọc `rx` cho `spawn_tool_call`, với deadline `min(mcp.call_timeout, budget)`.
 
 - Hết hạn, huỷ theo turn và bỏ completion muộn chỉ còn một chỗ.
+- Ngoại lệ có chủ ý: client External giữ deadline riêng `min(budget, call_timeout)` của server, vì deadline này còn chặn lúc chờ permit của limiter, trước khi request tồn tại. Hai deadline cùng gốc `budget`, nên `spawn_tool_call` vẫn là nơi quyết định cuối cùng. Khi deadline chung thắng, `CancellationTelemetry` đếm call đó là timeout đúng một lần.
 - Event `async_tool_late_response_discarded` giờ cũng thấy Device.
 - `expire_mcp_requests` chỉ còn lo các request discovery.
 - `device_outcome` (nhận diện direct response, redact `photo_data`, chuẩn hoá text) vẫn là việc của adapter Device. Nó chạy trên `DeviceReply` bên trong future.
@@ -120,7 +125,8 @@ Chỉ Device đổi code. Code sinh ra từ một kiểu duy nhất:
 ```rust
 pub(crate) enum ToolSource { Device, External, System, Knowledge }
 pub(crate) enum FailureClass { Timeout, Unavailable, Error, Denied, AuthFailed, InvalidResponse, ProtocolError, Cancelled, ReadOnly }
-pub(crate) struct ToolFailure { source: ToolSource, class: FailureClass }   // code() -> &'static str
+pub(crate) enum ToolFailure { Source { source: ToolSource, class: FailureClass }, Common(CommonFailure), Message { failure: Box<ToolFailure>, message: String } }
+// code() -> &'static str luôn là mã canonical; message() giữ detail Knowledge cho transport cũ.
 ```
 
 Phần thông điệp kèm theo trong `KnowledgeToolError::InvalidArguments(String)` và `ExecutionFailed(String)` giữ nguyên. Việc này nằm ngoài phạm vi thiết kế lại.
@@ -150,7 +156,7 @@ pub(crate) struct HostRoute {
 - `KnowledgeVoiceView: ServerToolHost` bọc `KnowledgeMcp` cho Voice Session. Nó giữ đúng tên `server_wiki_search` và `server_wiki_read`, cùng schema, giới hạn 6.000 ký tự và 80 dòng, và budget 5 giây. Tất cả là hằng nằm trong view. `BuiltinTool::Wiki` bị xoá.
 - `McpEndpoint<H: ServerToolHost>` là **một** `impl rmcp::ServerHandler` cho cả `/mcp/system` và `/mcp/knowledge`.
   - Đọc `HostContext` từ extension của request.
-  - Ánh xạ `Ok(Value)` thành `CallToolResult::structured`, `Err` thành `CallToolResult::error(code)`.
+  - Ánh xạ `Ok(Value)` thành `CallToolResult::structured`, `Err` thành `CallToolResult::error(message)`. Với failure không có detail, `message` là canonical code; Knowledge giữ `invalid_arguments: …` và `knowledge_tool_error: …` như trước.
   - Middleware auth, cấu hình rmcp (origin, host, body) và concurrency vẫn riêng cho từng endpoint.
 
 ## 7. External MCP
@@ -173,6 +179,7 @@ pub(crate) struct ExternalMcpAdmission { database: Database, manager: Arc<Extern
 impl ExternalMcpAdmission { pub async fn admit(&self, agent_id: i64) -> SessionExternalMcp; }
 ```
 
+- `SessionExternalMcp::default()` là catalog rỗng, không có authority; `call` trên đó trả `external_tool_unavailable`. Mọi catalog dựng bằng `new` đều có authority.
 - `ExternalToolGuard` implement `ToolAuthority`. `ExternalMcpClient::call_tool_once` nhận `&dyn ToolAuthority` và không còn import `database::*`.
 - Các field `client`, `limiter` và `tools` của `ResolvedExternalMcp` thành private. Field `guard: Option<_>` bị bỏ.
 - Kiểu `ToolOrigin` trong `registry.rs` bị xoá. Khái niệm Tool Origin giờ do `ToolRoute` biểu diễn.

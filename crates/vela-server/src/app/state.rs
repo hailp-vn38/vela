@@ -17,7 +17,7 @@ use crate::{
         resolve_effective_session_profile_with_override,
     },
     telemetry::TracingTelemetry,
-    tools::external_mcp::{ExternalMcpManager, ExternalMcpSnapshot, SessionExternalMcp},
+    tools::external_mcp::{ExternalMcpAdmission, ExternalMcpManager, SessionExternalMcp},
     workers::{
         AsrWorkerRuntime, LlmRuntime, TtsWorkerRuntime, VadWorkerRuntime, WorkerRuntimeConfig,
         WorkerSupervisor,
@@ -117,7 +117,7 @@ pub struct AppState {
     pub device_push: Option<Arc<crate::services::device_push::DevicePush>>,
     pub(crate) system_mcp: Option<Arc<crate::tools::system_mcp::SystemMcp>>,
     pub(crate) knowledge_mcp:
-        Arc<std::sync::OnceLock<Arc<crate::tools::knowledge_mcp::KnowledgeMcp>>>,
+        Arc<std::sync::OnceLock<crate::tools::knowledge_mcp::KnowledgeMcpHandles>>,
     pub system_metrics: Arc<crate::services::system_metrics::SystemMetrics>,
     pub(crate) system_live:
         Arc<std::sync::OnceLock<Arc<crate::services::system::live::SystemLive>>>,
@@ -150,6 +150,9 @@ pub struct AppState {
     /// per-server call limiter for every session.  `None` only when the shared transport could
     /// not be built, which leaves every bound server fail-soft unavailable.
     pub external_mcp: Option<Arc<ExternalMcpManager>>,
+    /// Database-side, fail-soft External MCP admission. `None` when the database or the shared
+    /// External MCP transport is unavailable.
+    pub(crate) external_mcp_admission: Option<ExternalMcpAdmission>,
     /// The optional Persistent Transcript: the one archival writer every session shares plus the
     /// retention job. None only in incomplete injected state without the required database.
     pub history: Option<Arc<HistoryArchive>>,
@@ -184,23 +187,34 @@ impl AppState {
         &self,
     ) -> Option<Arc<crate::tools::knowledge_mcp::KnowledgeMcp>> {
         if let Some(existing) = self.knowledge_mcp.get() {
-            return Some(Arc::clone(existing));
+            return Some(Arc::clone(&existing.mcp));
         }
         let engine = match &self.wiki_engine {
             Some(eng) => Arc::clone(eng),
             None => crate::services::task_flow::open_wiki_engine(&self.config.wiki).ok()?,
         };
         let vault = self.get_or_init_wiki_vault(&engine)?;
-        let built = Arc::new(crate::tools::knowledge_mcp::KnowledgeMcp::from_config(
+        let built = crate::tools::knowledge_mcp::KnowledgeMcp::from_config_pair(
             engine,
             vault,
             Arc::clone(&self.knowledge_write_gate),
             self.autoflow_notify.clone(),
             &self.config.wiki.mcp,
             Some(self.config.orchestrator.store_dir.as_path()),
-        ));
-        let _ = self.knowledge_mcp.set(Arc::clone(&built));
-        self.knowledge_mcp.get().cloned().or(Some(built))
+        );
+        let _ = self.knowledge_mcp.set(built);
+        self.knowledge_mcp
+            .get()
+            .map(|handles| Arc::clone(&handles.mcp))
+    }
+
+    pub(crate) fn get_or_init_knowledge_mcp_admin(
+        &self,
+    ) -> Option<Arc<crate::tools::knowledge_mcp::KnowledgeMcpAdmin>> {
+        self.get_or_init_knowledge_mcp()?;
+        self.knowledge_mcp
+            .get()
+            .map(|handles| Arc::clone(&handles.admin))
     }
 
     /// Refreshes the in-memory provider health catalog after provider mutations.
@@ -294,7 +308,7 @@ impl AppState {
                         .is_ok()
                 {
                     if let Some(kmcp) = self.knowledge_mcp.get() {
-                        kmcp.reload_from_disk(&self.config.wiki.mcp);
+                        kmcp.admin.reload_from_disk(&self.config.wiki.mcp);
                     }
                     outcome.report.applied_knowledge_mcp_settings = true;
                 }
@@ -740,68 +754,17 @@ impl AppState {
 
     /// The fresh External MCP snapshot for one Agent, or an empty one.
     ///
-    /// Every failure on this path is fail-soft by contract: a database that cannot answer the
-    /// binding read, a transport that could not be built, and a server that will not resolve all
-    /// produce a session with fewer tools, never a rejected admission.
+    /// The service owns External MCP rules; this application boundary keeps only the phase timer.
     async fn resolve_external_mcp(&self, agent_id: i64) -> SessionExternalMcp {
         let _timer = self.provider_runtime_manager.as_ref().map(|manager| {
             manager
                 .metrics()
                 .timer(crate::services::provider_runtime::RuntimePhase::WsExternalMcp)
         });
-        let Some(manager) = self.external_mcp.as_ref() else {
-            return SessionExternalMcp::default();
-        };
-        let Some(database) = self.database.as_ref() else {
-            return SessionExternalMcp::default();
-        };
-        let servers = match database.agent_mcp_servers(agent_id).await {
-            Ok(servers) => servers,
-            Err(_) => {
-                tracing::warn!(
-                    event = "external_mcp_bindings_unavailable",
-                    reason = "database_unavailable",
-                    "No External MCP binding could be read; admitting without External MCP tools"
-                );
-                return SessionExternalMcp::default();
-            }
-        };
-        let ExternalMcpSnapshot {
-            servers: mut resolved,
-            exclusions,
-        } = manager
-            .resolve_snapshot(&servers, self.secret_resolver.as_ref())
-            .await;
-        for excluded in exclusions {
-            if !matches!(
-                excluded.reason,
-                crate::tools::external_mcp::ExternalMcpExclusionReason::CatalogRejected
-                    | crate::tools::external_mcp::ExternalMcpExclusionReason::ToolNameCollision
-                    | crate::tools::external_mcp::ExternalMcpExclusionReason::ToolsListInvalid
-            ) {
-                continue;
-            }
-            if let Some(source) = servers
-                .iter()
-                .find(|source| source.key == excluded.server_key)
-                && database
-                    .block_external_observation(source.id)
-                    .await
-                    .is_err()
-            {
-                return SessionExternalMcp::default();
-            }
+        match &self.external_mcp_admission {
+            Some(admission) => admission.admit(agent_id).await,
+            None => SessionExternalMcp::default(),
         }
-        let guard = match database
-            .review_external_catalog(agent_id, &servers, &mut resolved)
-            .await
-        {
-            Ok(guard) => guard,
-            Err(_) => return SessionExternalMcp::default(),
-        };
-        let mut catalog = SessionExternalMcp::new(resolved);
-        catalog.guard = Some(guard);
-        catalog
     }
 
     /// Injects the bounded materializer seam before public router/WS admission begins.
@@ -964,6 +927,15 @@ impl AppState {
         // The gate lives in the lifecycle rather than in the manager, so a limiter refuses a permit
         // for exactly the same reason the WebSocket boundary refuses a connection.
         let external_mcp = shared_external_mcp(&config, lifecycle.gate());
+        let external_mcp_admission = database.as_ref().and_then(|database| {
+            external_mcp.as_ref().map(|manager| {
+                ExternalMcpAdmission::new(
+                    database.clone(),
+                    Arc::clone(manager),
+                    Arc::clone(&secret_resolver),
+                )
+            })
+        });
         // The archive exists whenever the database does, even with capture off: retention keeps
         // running over whatever an earlier deployment already stored.
         let history = database.as_ref().map(|database| {
@@ -1096,6 +1068,7 @@ impl AppState {
             database_runtime_snapshot,
             secret_resolver,
             external_mcp,
+            external_mcp_admission,
             history,
             enrollment_cleaner,
             enrollment_runtime: None,

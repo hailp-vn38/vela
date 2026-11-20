@@ -5,7 +5,7 @@ use super::*;
 use crate::{
     config::McpResultDelivery,
     providers::llm::{ChatMessage, ToolCall},
-    tools::round::{ToolOutcome, ToolRoundFailure},
+    tools::{limits::ToolRoundFailure, outcome::ToolOutcome},
 };
 
 impl SessionActor {
@@ -141,11 +141,14 @@ impl SessionActor {
         };
         self.emit_tool_status(&call.name, "started");
         match target {
-            ToolTarget::SystemMcp(system) => self.dispatch_system_tool(call, system, budget),
-            ToolTarget::Builtin(tool) => self.execute_builtin_tool(call, tool, budget),
-            ToolTarget::DeviceMcp(tool) => self.dispatch_device_mcp_tool(call, tool, budget),
-            ToolTarget::ExternalMcp(server, tool) => {
-                self.dispatch_external_tool(call, &server, &tool, budget)
+            ToolRoute::Host(route) => self.dispatch_host_tool(call, route, budget),
+            ToolRoute::Builtin(tool) => self.execute_builtin_tool(call, tool, budget),
+            ToolRoute::DeviceMcp(tool) => self.dispatch_device_mcp_tool(call, tool, budget),
+            ToolRoute::External { server, tool } => {
+                self.dispatch_external_tool(call, server, tool, budget)
+            }
+            ToolRoute::Disabled { code } => {
+                self.complete_tool_call(call, ToolOutcome::failed(code))
             }
         }
     }
@@ -205,7 +208,7 @@ impl SessionActor {
             .targets
             .iter()
             .flatten()
-            .any(ToolTarget::requires_llm_continuation);
+            .any(ToolRoute::requires_llm_continuation);
         if !requires_llm_continuation && let Some(goodbye) = batch.direct_response.take() {
             self.begin_direct_tool_speech(goodbye);
             return;
@@ -272,8 +275,8 @@ impl SessionActor {
         self.job_pending = None;
         self.template_prepare = None;
         // A Normal writer outcome has sealed a managed boundary; later abort cancels
-        // only new interaction/preparation, not that accepted boundary.
-        self.cancel_pending_mcp_turn();
+        // only new interaction/preparation, not that accepted boundary. Device tool futures
+        // are cancelled by the shared asynchronous Tool Call owner above their transport link.
         if let Some(batch) = self.tool_batch.take() {
             self.commit_tool_exchange(&batch);
         }

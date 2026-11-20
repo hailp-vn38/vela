@@ -1,6 +1,6 @@
 # ADR 0157 — Session Tool Catalog route mọi Tool Call, Device MCP dùng chung seam bất đồng bộ
 
-Status: Proposed, 2026-11-19.
+Status: Accepted, 2026-11-19.
 Amends: [ADR 0148](0148-uniform-tool-result-and-bounded-async-tool-calls.md) quyết định 5 (Device MCP không dùng module call bất đồng bộ), [ADR 0053](0053-external-mcp-is-fail-soft-in-v1.md) về tên `self.<tool>` của Device và về nơi biểu diễn Tool Origin.
 Keeps: [ADR 0060](0060-sequential-shared-tool-round-executor.md), [ADR 0026](0026-tool-failure-continuation.md), [ADR 0069](0069-rmcp-external-mcp-protocol-engine.md), [ADR 0059](0059-external-mcp-schema-subset.md).
 Design: [mcp-redesign](../mcp-redesign.md). Spec: [mcp-redesign](../../.scratch/mcp-redesign/spec.md).
@@ -31,4 +31,4 @@ ADR 0148 để Device MCP ngoài `spawn_tool_call`, vì Device không spawn task
 - LLM thấy code lỗi mới của Device. Không client nào ngoài server đọc các code này. Prompt và test có nhắc code cũ phải được sửa.
 - Thêm một nguồn tool mới chỉ cần một adapter và một nhánh `ToolRoute`.
 - `CONTEXT.md` đã cập nhật Tool Origin, Session Tool Catalog, Agent Tool Allowlist và Tool Failure Code theo ADR này.
-- ADR này chuyển sang Accepted khi các ticket trong `.scratch/mcp-redesign/` đều `resolved`. Tới lúc đó code còn hành vi cũ.
+- Các quyết định trên đã được triển khai qua tickets 01–12 trong `.scratch/mcp-redesign/`; spec resolved sau khi full workspace gate PASS ngày 2026-11-19.

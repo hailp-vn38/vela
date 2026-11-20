@@ -1,6 +1,6 @@
 # 05 — `ExternalMcpAdmission`
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: 04
 
@@ -18,8 +18,12 @@ Tài liệu thiết kế mục 7; invariant M9. `AppState::resolve_external_mcp`
 
 ## Acceptance
 
-- [ ] `AppState::resolve_external_mcp` chỉ còn lấy timer và gọi `admit`.
-- [ ] Có test cho từng `reason` của `external_mcp_admission_degraded`.
-- [ ] `targeted external_mcp_admission vela-server` PASS; sau đó `package vela-server`.
+- [x] `AppState::resolve_external_mcp` chỉ còn lấy timer và gọi `admit`.
+- [x] Có test cho từng `reason` của `external_mcp_admission_degraded`.
+- [x] `targeted external_mcp_admission vela-server` PASS; sau đó `package vela-server`.
 
 ## Comments
+
+- Implemented `ExternalMcpAdmission`, moved the fail-soft database admission path out of `AppState`, and migrated catalog-only tests to the direct service seam. Added coverage for all three bounded degradation reasons.
+- Verification passed: targeted `external_mcp_admission` (25 passed); package `vela-server` passed with serial, stripped test/dev profiles and `RUST_TEST_THREADS=1`.
+- Disk pressure caused initial wrapper attempts to fail before compilation and during linking; stale worktree targets were cleaned through `scripts/agent-test.sh run -- cargo clean` before the passing package retry.

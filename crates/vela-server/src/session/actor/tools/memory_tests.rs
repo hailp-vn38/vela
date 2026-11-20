@@ -324,7 +324,7 @@ async fn no_memory_tool_falls_through_to_silent_delivery() {
         assert!(
             matches!(
                 target,
-                Some(ToolTarget::Builtin(
+                Some(ToolRoute::Builtin(
                     crate::tools::builtin::BuiltinTool::Memory
                 ))
             ),

@@ -1,8 +1,8 @@
 # MCP Redesign
 
-Status: open.
+Status: resolved.
 
-Thiết kế: [docs/mcp-redesign.md](../../docs/mcp-redesign.md). Đánh giá gốc: [docs/mcp-flow-design-review.md](../../docs/mcp-flow-design-review.md). ADR: [ADR-0157](../../docs/adr/0157-session-tool-catalog-routes-every-tool-call.md) (Proposed, sửa một phần ADR-0148 và ADR-0053). Thuật ngữ: `CONTEXT.md` (Session Tool Catalog, Tool Origin, Tool-round Executor, Tool Execution Budget, External Tool Call, Tool Failure Code).
+Thiết kế: [docs/mcp-redesign.md](../../docs/mcp-redesign.md). Đánh giá gốc: [docs/mcp-flow-design-review.md](../../docs/mcp-flow-design-review.md). ADR: [ADR-0157](../../docs/adr/0157-session-tool-catalog-routes-every-tool-call.md) (Accepted, sửa một phần ADR-0148 và ADR-0053). Thuật ngữ: `CONTEXT.md` (Session Tool Catalog, Tool Origin, Tool-round Executor, Tool Execution Budget, External Tool Call, Tool Failure Code).
 
 Khi file này lệch với tài liệu thiết kế, tài liệu thiết kế là nguồn đúng.
 
@@ -29,7 +29,7 @@ Khi file này lệch với tài liệu thiết kế, tài liệu thiết kế l�
 - **M2** Builtin luôn thắng khi trùng tên. Hai nguồn không phải builtin trùng tên thì cả hai bị loại, ghi `session_tool_name_collision`. Trùng tên trong một nguồn vẫn do nguồn đó xử lý.
 - **M3** Thứ tự tool LLM thấy giữ nguyên: exit, Task Suite, Reminder, Memory, Wiki, switch template, Device, External, System.
 - **M4** Catalog bất biến sau admission, trừ một lần thêm tool Device khi discovery xong. Discovery lỗi thì phiên không có tool Device.
-- **M5** Mọi Tool Call bất đồng bộ có đúng một cơ chế deadline, huỷ theo turn và bỏ completion muộn. Ngoại lệ chỉ có Task Suite (`job_mailbox`) và chuẩn bị template switch (ADR-0148).
+- **M5** Mọi Tool Call bất đồng bộ có đúng một cơ chế deadline, huỷ theo turn và bỏ completion muộn. Ngoại lệ chỉ có Task Suite (`job_mailbox`) và chuẩn bị template switch (ADR-0148). External còn giữ deadline nội bộ `min(budget, call_timeout)` để chặn lúc chờ limiter; xem mục 4 của tài liệu thiết kế.
 - **M6** Deadline của Device Tool Call là `min(mcp.call_timeout, budget còn lại)`. Response Device đến sau khi turn bị huỷ không khởi động lại LLM; thiết bị có thể vẫn đã thực hiện side effect.
 - **M7** Delivery giữ nguyên: System và External `LlmThenTts` không ép continuation; Wiki, Memory, Reminder, Task Suite `LlmThenTts` có ép continuation; Device theo `tool_delivery`/`result_delivery`; direct response của Device như hiện nay.
 - **M8** External Tool Call: tối đa một outbound attempt; permit của limiter có trước request; kiểm tra quyền và bắt đầu request diễn ra trong lúc giữ khoá publication, khoá được nhả trước khi chờ response (ADR-0069).
@@ -48,18 +48,18 @@ Khi file này lệch với tài liệu thiết kế, tài liệu thiết kế l�
 
 | # | Ticket | Phụ thuộc | Status |
 |---|---|---|---|
-| 01 | [Test đặc tả Session Tool Catalog](issues/01-catalog-characterization.md) | — | ready-for-agent |
-| 02 | [`SessionToolCatalog` và `ToolRoute`](issues/02-session-tool-catalog.md) | 01 | ready-for-agent |
-| 03 | [Tool Failure Code và tách `round.rs`](issues/03-tool-failure-code.md) | — | ready-for-agent |
-| 04 | [`SessionExternalMcp::call` và `ToolAuthority`](issues/04-external-session-call.md) | 02 | ready-for-agent |
-| 05 | [`ExternalMcpAdmission`](issues/05-external-mcp-admission.md) | 04 | ready-for-agent |
-| 06 | [`ServerToolHost` và System MCP](issues/06-server-tool-host-system.md) | 02, 03 | ready-for-agent |
-| 07 | [Tách `KnowledgeMcpAdmin`](issues/07-knowledge-admin-split.md) | — | ready-for-agent |
-| 08 | [Knowledge là `ServerToolHost`, Wiki qua `KnowledgeVoiceView`](issues/08-knowledge-host-voice-view.md) | 06, 07 | ready-for-agent |
-| 09 | [`McpEndpoint<H>` cho HTTP inbound](issues/09-mcp-endpoint.md) | 06, 08 | ready-for-agent |
-| 10 | [Test đặc tả Device Tool Call](issues/10-device-call-characterization.md) | 03 | ready-for-agent |
-| 11 | [`DeviceMcpLink`: Device qua `spawn_tool_call`](issues/11-device-mcp-link.md) | 02, 10 | ready-for-agent |
-| 12 | [Đóng: tài liệu, ADR, dọn dẹp](issues/12-close-out.md) | 05, 09, 11 | ready-for-agent |
+| 01 | [Test đặc tả Session Tool Catalog](issues/01-catalog-characterization.md) | — | resolved |
+| 02 | [`SessionToolCatalog` và `ToolRoute`](issues/02-session-tool-catalog.md) | 01 | resolved |
+| 03 | [Tool Failure Code và tách `round.rs`](issues/03-tool-failure-code.md) | — | resolved |
+| 04 | [`SessionExternalMcp::call` và `ToolAuthority`](issues/04-external-session-call.md) | 02 | resolved |
+| 05 | [`ExternalMcpAdmission`](issues/05-external-mcp-admission.md) | 04 | resolved |
+| 06 | [`ServerToolHost` và System MCP](issues/06-server-tool-host-system.md) | 02, 03 | resolved |
+| 07 | [Tách `KnowledgeMcpAdmin`](issues/07-knowledge-admin-split.md) | — | resolved |
+| 08 | [Knowledge là `ServerToolHost`, Wiki qua `KnowledgeVoiceView`](issues/08-knowledge-host-voice-view.md) | 06, 07 | resolved |
+| 09 | [`McpEndpoint<H>` cho HTTP inbound](issues/09-mcp-endpoint.md) | 06, 08 | resolved |
+| 10 | [Test đặc tả Device Tool Call](issues/10-device-call-characterization.md) | 03 | resolved |
+| 11 | [`DeviceMcpLink`: Device qua `spawn_tool_call`](issues/11-device-mcp-link.md) | 02, 10 | resolved |
+| 12 | [Đóng: tài liệu, ADR, dọn dẹp](issues/12-close-out.md) | 05, 09, 11 | resolved |
 
 Thứ tự: 01, 03 và 07 bắt đầu song song được (file khác nhau). Sau 01 là 02. Sau 02 có ba nhánh:
 

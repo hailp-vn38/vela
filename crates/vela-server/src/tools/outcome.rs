@@ -1,90 +1,136 @@
-//! The Tool-round Executor's own vocabulary: what one round may do, when a turn runs out of
-//! budget, and what a call's outcome becomes on the wire.
-//!
-//! Everything here is pure and synchronous.  The executor that *uses* it is owned by a Voice
-//! Session, but the decisions that make a round bounded — how many calls it may contain, how long
-//! the turn may spend, and which bounded class a failure is reported as — are the same regardless
-//! of which transport a call took, so they belong together and away from the actor.
-//!
-//! Two rules shape every function in this module:
-//!
-//! - A cap, an exhausted budget and a cancellation are *turn-level* outcomes.  They are reported
-//!   as [`ToolRoundFailure`] and terminalize the turn, because none of them is the outcome of a
-//!   completed ToolCall and none may become a synthetic ToolResult standing in for one.
-//! - A call that did complete always produces exactly one ToolResult, at the index of the call it
-//!   belongs to, whether it succeeded or failed. [`ToolOutcome::to_tool_result`] is the only place
-//!   any source's outcome becomes content, and External failures carry no remote body, URL,
-//!   argument, credential or internal diagnostic.
-
-use std::borrow::Cow;
-use std::time::Duration;
+//! Bounded outcomes for completed tool calls and source-specific failure codes.
+use std::{borrow::Cow, sync::Arc};
 
 use super::external_mcp::{ExternalMcpError, ExternalToolOutcome};
 
-/// The three policy caps the Tool-round Executor runs under.
-///
-/// These arrive already validated from the configuration layer, which is the only place their
-/// bounds are checked: a session that holds one of these has a deployment that either started or
-/// failed to start, so nothing downstream re-derives or re-checks them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ToolRoundLimits {
-    /// How many ToolCalls one LLM round may contain.  Checked against the whole round before call
-    /// one, so a round that exceeds it executes nothing at all.
-    pub max_calls_per_round: usize,
-    /// How many tool rounds one Conversational Turn may continue past its first.
-    pub max_rounds_per_turn: usize,
-    /// The Tool Execution Budget: what one turn may spend on tool work in total, starting at its
-    /// first ToolCall.
-    pub execution_budget: Duration,
+/// Origin of a source-specific tool failure.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ToolSource {
+    Device,
+    External,
+    System,
+    Knowledge,
 }
 
-impl ToolRoundLimits {
-    pub fn from_config(config: &crate::config::LlmToolsConfig) -> Self {
-        Self {
-            max_calls_per_round: config.max_calls_per_round,
-            max_rounds_per_turn: config.max_rounds_per_turn,
-            execution_budget: Duration::from_millis(config.execution_budget_ms),
-        }
-    }
-}
-
-impl Default for ToolRoundLimits {
-    fn default() -> Self {
-        Self::from_config(&crate::config::LlmToolsConfig::default())
-    }
-}
-
-/// Why a Conversational Turn stopped without continuing.
-///
-/// Each of these is reached before the work it bounds could have started, so none of them has a
-/// matching completed ToolCall to report as a result.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ToolRoundFailure {
-    /// The round asked for more calls than `max_calls_per_round` allows.  No call in the round ran.
-    CallLimitExceeded,
-    /// The turn has continued as many tool rounds as `max_rounds_per_turn` allows.  The check runs
-    /// before the next round's request is sent, so no further call starts.
-    RoundLimitExceeded,
-    /// The turn's Tool Execution Budget ran out.  Whether it ran out before the next call or while
-    /// one was in flight, the outcome for the model is the same — a turn with no tool time left —
-    /// so it is one class, reported as one bounded string.
-    ExecutionBudgetExceeded,
-    /// The application closed its admission gate.  This is not a per-turn budget like the classes
-    /// above: it is one application-wide decision that outlives every turn, and it reaches a round
-    /// that was already running when the gate closed.  It is its own class rather than an
-    /// "unavailable" result because nothing was attempted — no call, no request, no ToolResult.
-    ShuttingDown,
-}
-
-impl ToolRoundFailure {
-    /// The single bounded spelling this failure is logged and reported as.
-    pub fn code(self) -> &'static str {
+impl ToolSource {
+    /// Stable, low-cardinality label for telemetry.
+    pub fn label(self) -> &'static str {
         match self {
-            Self::CallLimitExceeded => "tool_call_limit_exceeded",
-            Self::RoundLimitExceeded => "tool_round_limit_exceeded",
-            Self::ExecutionBudgetExceeded => "tool_execution_budget_exceeded",
-            Self::ShuttingDown => "tool_round_shutting_down",
+            Self::Device => "device",
+            Self::External => "external",
+            Self::System => "system",
+            Self::Knowledge => "knowledge",
         }
+    }
+}
+
+/// Bounded class of a source-specific tool failure.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FailureClass {
+    Timeout,
+    Unavailable,
+    Error,
+    Denied,
+    AuthFailed,
+    InvalidResponse,
+    ProtocolError,
+    Cancelled,
+    ReadOnly,
+}
+
+/// Failure codes shared across origins. These preserve the established ToolResult spellings
+/// for input validation and bounded server output.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CommonFailure {
+    InvalidArguments,
+    ResourceNotFound,
+    ResultTooLarge,
+}
+
+/// One source/class failure or a code shared across origins, with the canonical wire spelling.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum ToolFailure {
+    Source {
+        source: ToolSource,
+        class: FailureClass,
+    },
+    Common(CommonFailure),
+    /// Human-readable detail retained for transports that historically returned it.
+    /// `code()` remains canonical and source-independent for session Tool Results.
+    Message {
+        failure: Box<ToolFailure>,
+        message: Arc<str>,
+    },
+}
+
+impl ToolFailure {
+    pub const fn source(source: ToolSource, class: FailureClass) -> Self {
+        Self::Source { source, class }
+    }
+
+    pub const fn common(failure: CommonFailure) -> Self {
+        Self::Common(failure)
+    }
+
+    pub fn with_message(failure: Self, message: impl Into<Arc<str>>) -> Self {
+        Self::Message {
+            failure: Box::new(failure),
+            message: message.into(),
+        }
+    }
+
+    pub fn code(&self) -> &'static str {
+        use FailureClass as C;
+        use ToolSource as S;
+        match self {
+            Self::Common(CommonFailure::InvalidArguments) => "invalid_arguments",
+            Self::Common(CommonFailure::ResourceNotFound) => "resource_not_found",
+            Self::Common(CommonFailure::ResultTooLarge) => "tool_result_too_large",
+            Self::Message { failure, .. } => failure.code(),
+            Self::Source { source, class } => match (*source, *class) {
+                (S::Device, C::Timeout) => "device_tool_timeout",
+                (S::Device, C::Unavailable) => "device_tool_unavailable",
+                (S::Device, C::Error) => "device_tool_error",
+                (S::External, C::Timeout) => "external_tool_timeout",
+                (S::External, C::Unavailable) => "external_tool_unavailable",
+                (S::External, C::Error) => "external_tool_error",
+                (S::External, C::AuthFailed) => "external_tool_auth_failed",
+                (S::External, C::InvalidResponse) => "external_tool_invalid_response",
+                (S::External, C::ProtocolError) => "external_tool_protocol_error",
+                (S::System, C::Denied) => "system_tool_denied",
+                (S::System, C::Unavailable) => "system_tool_unavailable",
+                (S::System, C::Timeout) => "system_tool_timeout",
+                (S::System, C::Cancelled) => "system_tool_cancelled",
+                (S::Knowledge, C::Denied) => "knowledge_tool_denied",
+                (S::Knowledge, C::Unavailable) => "knowledge_tool_unavailable",
+                (S::Knowledge, C::Timeout) => "knowledge_tool_timeout",
+                (S::Knowledge, C::Error) => "knowledge_tool_error",
+                (S::Knowledge, C::Cancelled) => "knowledge_tool_cancelled",
+                (S::Knowledge, C::ReadOnly) => "knowledge_tool_read_only",
+                _ => "unknown_tool",
+            },
+        }
+    }
+
+    /// Returns preserved transport detail when available, otherwise the canonical failure code.
+    pub fn message(&self) -> &str {
+        match self {
+            Self::Message { message, .. } => message,
+            failure => failure.code(),
+        }
+    }
+
+    pub fn without_message(&self) -> Self {
+        match self {
+            Self::Message { failure, .. } => (**failure).clone(),
+            failure => failure.clone(),
+        }
+    }
+}
+
+impl std::fmt::Display for ToolFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.message())
     }
 }
 
@@ -111,6 +157,10 @@ impl ToolOutcome {
             truncated: false,
             speak: None,
         }
+    }
+
+    pub fn failure(failure: ToolFailure) -> Self {
+        Self::failed(failure.code())
     }
 
     /// Serializes a server-owned JSON outcome as content, clipping only the serialized content.
@@ -144,14 +194,14 @@ impl From<Result<&ExternalToolOutcome, ExternalMcpError>> for ToolOutcome {
         match outcome {
             Ok(success) => Self {
                 ok: !success.is_error,
-                code: success
-                    .is_error
-                    .then_some(Cow::Borrowed("external_tool_error")),
+                code: success.is_error.then_some(Cow::Borrowed(
+                    ToolFailure::source(ToolSource::External, FailureClass::Error).code(),
+                )),
                 content: success.content.clone(),
                 truncated: false,
                 speak: None,
             },
-            Err(error) => Self::failed(external_tool_error_class(error)),
+            Err(error) => Self::failure(external_tool_failure(error)),
         }
     }
 }
@@ -164,19 +214,26 @@ impl From<Result<&ExternalToolOutcome, ExternalMcpError>> for ToolOutcome {
 /// reached a call, both look like from here — a server that answered with something a call cannot
 /// use.  The class names only the caller's own outcome and never where it went or what it was
 /// authorized with.
+pub fn external_tool_failure(error: ExternalMcpError) -> ToolFailure {
+    let class = match error {
+        ExternalMcpError::ToolTimeout => FailureClass::Timeout,
+        ExternalMcpError::ToolUnavailable => FailureClass::Unavailable,
+        ExternalMcpError::ToolAuthFailed => FailureClass::AuthFailed,
+        ExternalMcpError::ToolInvalidResponse => FailureClass::InvalidResponse,
+        _ => FailureClass::ProtocolError,
+    };
+    ToolFailure::source(ToolSource::External, class)
+}
+
 pub fn external_tool_error_class(error: ExternalMcpError) -> &'static str {
-    match error {
-        ExternalMcpError::ToolTimeout => "external_tool_timeout",
-        ExternalMcpError::ToolUnavailable => "external_tool_unavailable",
-        ExternalMcpError::ToolAuthFailed => "external_tool_auth_failed",
-        ExternalMcpError::ToolInvalidResponse => "external_tool_invalid_response",
-        _ => "external_tool_protocol_error",
-    }
+    external_tool_failure(error).code()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tools::limits::{ToolRoundFailure, ToolRoundLimits};
+    use std::time::Duration;
 
     fn success(content: &str, is_error: bool) -> ExternalToolOutcome {
         ExternalToolOutcome {
@@ -310,6 +367,84 @@ mod tests {
 
     /// The limits a session runs under are the deployment's, taken once: nothing downstream may
     /// re-derive or re-widen them.
+    #[test]
+    fn tool_failure_codes_are_unique_for_each_supported_source_and_class() {
+        use super::{FailureClass as C, ToolFailure, ToolSource as S};
+
+        let cases = [
+            (S::Device, C::Timeout, "device_tool_timeout"),
+            (S::Device, C::Unavailable, "device_tool_unavailable"),
+            (S::Device, C::Error, "device_tool_error"),
+            (S::External, C::Timeout, "external_tool_timeout"),
+            (S::External, C::Unavailable, "external_tool_unavailable"),
+            (S::External, C::Error, "external_tool_error"),
+            (S::External, C::AuthFailed, "external_tool_auth_failed"),
+            (
+                S::External,
+                C::InvalidResponse,
+                "external_tool_invalid_response",
+            ),
+            (
+                S::External,
+                C::ProtocolError,
+                "external_tool_protocol_error",
+            ),
+            (S::System, C::Denied, "system_tool_denied"),
+            (S::System, C::Unavailable, "system_tool_unavailable"),
+            (S::System, C::Timeout, "system_tool_timeout"),
+            (S::System, C::Cancelled, "system_tool_cancelled"),
+            (S::Knowledge, C::Denied, "knowledge_tool_denied"),
+            (S::Knowledge, C::Unavailable, "knowledge_tool_unavailable"),
+            (S::Knowledge, C::Timeout, "knowledge_tool_timeout"),
+            (S::Knowledge, C::Error, "knowledge_tool_error"),
+            (S::Knowledge, C::Cancelled, "knowledge_tool_cancelled"),
+            (S::Knowledge, C::ReadOnly, "knowledge_tool_read_only"),
+        ];
+
+        let codes = cases.map(|(source, class, expected)| {
+            let failure = ToolFailure::source(source, class);
+            assert_eq!(failure.code(), expected);
+            failure.code()
+        });
+        for (index, code) in codes.iter().enumerate() {
+            assert!(
+                !codes[..index].contains(code),
+                "duplicate failure code: {code}"
+            );
+        }
+    }
+
+    #[test]
+    fn common_tool_failures_keep_their_origin_independent_codes() {
+        use super::{CommonFailure as C, ToolFailure};
+
+        let cases = [
+            (C::InvalidArguments, "invalid_arguments"),
+            (C::ResourceNotFound, "resource_not_found"),
+            (C::ResultTooLarge, "tool_result_too_large"),
+        ];
+        for (failure, expected) in cases {
+            assert_eq!(ToolFailure::common(failure).code(), expected);
+        }
+    }
+
+    #[test]
+    fn transport_detail_does_not_change_the_tool_result_code() {
+        let failure = ToolFailure::with_message(
+            ToolFailure::common(CommonFailure::InvalidArguments),
+            "invalid_arguments: missing required field",
+        );
+        assert_eq!(failure.code(), "invalid_arguments");
+        assert_eq!(
+            failure.message(),
+            "invalid_arguments: missing required field"
+        );
+        assert_eq!(
+            ToolOutcome::failure(failure).code.as_deref(),
+            Some("invalid_arguments")
+        );
+    }
+
     #[test]
     fn limits_come_from_the_validated_configuration_unchanged() {
         let config = crate::config::LlmToolsConfig {

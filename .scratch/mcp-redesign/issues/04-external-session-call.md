@@ -1,6 +1,6 @@
 # 04 — `SessionExternalMcp::call` và `ToolAuthority`
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: 02
 
@@ -20,9 +20,20 @@ Tài liệu thiết kế mục 7; invariant M8. Hiện actor gọi `client.call_
 
 ## Acceptance
 
-- [ ] `rg "database::" crates/vela-server/src/tools/external_mcp/client.rs` không còn kết quả.
-- [ ] `rg "ToolOrigin" crates/vela-server/src` không còn kết quả.
-- [ ] Không còn đường nào dựng `SessionExternalMcp` mà không có authority (trừ `Default` cho catalog rỗng, khi đó không có route nào).
-- [ ] `targeted external_mcp vela-server`, `targeted external_mcp_admission vela-server`, `targeted tool_round_executor vela-server` PASS; sau đó `package vela-server`.
+- [x] `rg "database::" crates/vela-server/src/tools/external_mcp/client.rs` không còn kết quả.
+- [x] `rg "ToolOrigin" crates/vela-server/src` không còn kết quả.
+- [x] Không còn đường nào dựng `SessionExternalMcp` mà không có authority (trừ `Default` cho catalog rỗng, khi đó không có route nào).
+- [x] `targeted external_mcp vela-server`, `targeted external_mcp_admission vela-server`, `targeted tool_round_executor vela-server` PASS; sau đó `package vela-server`.
 
 ## Comments
+
+## Answer
+
+Implemented `ToolAuthority` and authority permits, moved External MCP authorization into `SessionExternalMcp::call`, and routed actor calls through stable `(server, tool)` indexes. Made resolved client/limiter/tools private with accessors, removed `ToolOrigin`, and updated the Device MCP naming documentation. Added denied/allowed authority tests; denial sends no request and allowance sends exactly one.
+
+Validation via `scripts/agent-test.sh`:
+
+- `targeted external_mcp`: PASS (10 library tests and 2 admission tests in the filtered selection).
+- `targeted external_mcp_admission`: PASS (22 tests).
+- `targeted tool_round_executor`: PASS (12 tests).
+- `package vela-server`: PASS (wrapper completed in 2467s).
