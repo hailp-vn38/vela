@@ -28,14 +28,14 @@ impl SessionActor {
         let Some(turn_id) = self.current_turn_id() else {
             return;
         };
-        let payload = serde_json::json!({
-            "type": "tool",
-            "session_id": self.session_id,
-            "turn_id": turn_id.get(),
-            "name": name,
-            "state": state,
-        });
-        if self.send_turn_control(payload.to_string()).is_err() {
+        let payload = crate::protocol::downlink::ToolStatusFrame::new(
+            &self.session_id,
+            turn_id.get(),
+            name,
+            state,
+        )
+        .to_json();
+        if self.send_turn_control(payload).is_err() {
             tracing::debug!(
                 event = "tool_status_dropped",
                 "Tool status could not enter control queue"

@@ -262,7 +262,7 @@ impl SessionActor {
         if self.managed_switch_boundary.is_none()
             || !self.asr_cleanup_pending.is_empty()
             || self.asr_stream.is_some()
-            || self.vad_session.is_some()
+            || self.vad.is_open()
         {
             return;
         }
@@ -339,9 +339,7 @@ fn install_candidate_runtimes(
 
     if !std::sync::Arc::ptr_eq(&actor.vad_runtime, &runtimes.vad) {
         actor.close_vad();
-        actor.vad_session = None;
-        actor.vad_cycle = None;
-        actor.pending_vad_cycle = None;
+        actor.vad.forget_worker();
         actor.vad_runtime.unregister_session(&actor.session_id);
         actor.vad_runtime = std::sync::Arc::clone(&runtimes.vad);
         actor.vad_events = actor.vad_runtime.register_session(&actor.session_id);
@@ -365,12 +363,14 @@ fn install_candidate_runtimes(
         actor.tts_runtime = std::sync::Arc::clone(&runtimes.tts);
         actor.speech_output = speech_output;
     }
-    actor.vad_segmenter = VadSegmenter::new(runtimes.vad_segmenter);
-    actor.pre_roll_samples = runtimes.vad_pre_roll_samples;
-    actor.auto_retention = AutoPcmRetention::new(auto_retention_capacity(
-        runtimes.vad.runtime_config().command_capacity,
-        runtimes.vad_segmenter.min_speech_samples,
+    actor.vad.reconfigure(
+        runtimes.vad_segmenter,
+        auto_retention_capacity(
+            runtimes.vad.runtime_config().command_capacity,
+            runtimes.vad_segmenter.min_speech_samples,
+            runtimes.vad_pre_roll_samples,
+        ),
         runtimes.vad_pre_roll_samples,
-    ));
+    );
     Ok(())
 }

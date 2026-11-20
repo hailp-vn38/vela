@@ -10,18 +10,14 @@ impl SessionActor {
         if !self.turn_status {
             return;
         }
-        let mut payload =
-            serde_json::json!({"type":"turn_status", "session_id":self.session_id, "state":state});
-        if let Some(turn) = self.current_turn_id() {
-            payload["turn_id"] = turn.get().into();
-        }
-        if let Some(reason) = reason {
-            payload["reason"] = reason.into();
-        }
-        if state == "completed" {
-            payload["outcome"] = "normal".into();
-        }
-        if self.send_control(payload.to_string()).is_err() {
+        let payload = crate::protocol::downlink::TurnStatusFrame::new(
+            &self.session_id,
+            state,
+            self.current_turn_id().map(TurnId::get),
+            reason,
+        )
+        .to_json();
+        if self.send_control(payload).is_err() {
             self.fail_closed();
         }
     }

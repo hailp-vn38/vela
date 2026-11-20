@@ -7,6 +7,7 @@ mod admission;
 mod close;
 mod frame;
 mod session;
+mod voice_session;
 mod writer;
 
 use admission::Admission;
@@ -16,8 +17,6 @@ use frame::{
     send_outbound,
 };
 use session::handle_socket;
-#[cfg(test)]
-use session::tool_status_enabled;
 
 pub(crate) async fn handler(
     State(state): State<AppState>,
@@ -191,7 +190,3 @@ struct SocketRuntimes {
     /// The application admission gate. The actor only asks; the application closes it.
     admission_gate: Arc<crate::lifecycle::AdmissionGate>,
 }
-
-#[cfg(test)]
-#[path = "tool_status_tests.rs"]
-mod tool_status_negotiation_tests;

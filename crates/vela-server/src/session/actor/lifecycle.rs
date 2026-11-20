@@ -18,7 +18,7 @@ impl SessionActor {
             let Some(mode) = self.listening_mode.clone() else {
                 unreachable!("checked above")
             };
-            let Some((lease, _)) = self.vad_session else {
+            let Some(lease) = self.vad.lease() else {
                 // A Template switch rebased capture onto another already-loaded VAD runtime and
                 // closed the old lease. Re-arm here instead of silently dropping an Auto or
                 // Realtime client out of capture.
@@ -30,13 +30,11 @@ impl SessionActor {
                 self.replace_listening_mode(mode);
                 return;
             };
-            if self.auto_reset_pending {
+            if self.vad.reset_pending() {
                 return;
             }
-            if self.reset_vad_capture_cycle(lease).is_err() {
+            if self.vad.reset(lease, &self.vad_runtime).is_err() {
                 self.fail_closed();
-            } else {
-                self.auto_reset_pending = true;
             }
         } else {
             self.activate_pending_listen_arm();
@@ -78,7 +76,7 @@ impl SessionActor {
         self.interrupt_active_turn();
         let _ = self.advance_generation();
         self.close_vad();
-        self.auto_reset_pending = false;
+        self.vad.abandon_reset();
         self.asr_stream = None;
         self.managed_switch_boundary = None;
         self.deferred_switch_ingress.clear();
@@ -97,7 +95,7 @@ impl SessionActor {
             "Closing voice session after final TTS turn"
         );
         self.close_vad();
-        self.auto_reset_pending = false;
+        self.vad.abandon_reset();
         self.managed_switch_boundary = None;
         self.deferred_switch_ingress.clear();
         self.phase = SessionPhase::Closed;
@@ -116,7 +114,7 @@ impl SessionActor {
         self.speaker_context_for_turn = None;
         let _ = self.advance_generation();
         self.close_vad();
-        self.auto_reset_pending = false;
+        self.vad.abandon_reset();
         self.managed_switch_boundary = None;
         self.deferred_switch_ingress.clear();
         self.phase = SessionPhase::Closed;

@@ -1,4 +1,5 @@
 use super::*;
+use crate::protocol::downlink::{DirectSpeechSource, TranscriptFrame, TtsFrame};
 
 #[cfg(test)]
 #[path = "delivery_admission_wait_tests.rs"]
@@ -79,14 +80,7 @@ impl SessionActor {
         // The final accepted user text, archived after it was accepted for this turn.  An ASR
         // partial never reaches this seam, so it can never reach the archive either.
         self.record_transcript(HistoryRole::User, &text, turn_id);
-        let payload = serde_json::json!({
-            "session_id": self.session_id,
-            "type": "stt",
-            "text": text,
-        });
-        let Ok(payload) = serde_json::to_string(&payload) else {
-            return None;
-        };
+        let payload = TranscriptFrame::stt(&self.session_id, &text).to_json();
         let _ = self.send_turn_control(payload);
         Some(text)
     }
@@ -173,29 +167,33 @@ impl SessionActor {
         self
     }
 
-    fn direct_control(&self, state: &str) -> serde_json::Value {
-        let mut payload =
-            serde_json::json!({"session_id": self.session_id, "type": "tts", "state": state});
-        if self.direct_metadata
-            && let Some(request_id) = &self.direct_request_id
-        {
-            payload["request_id"] = serde_json::json!(request_id);
-            payload["source"] = serde_json::json!(match &self.speech_origin {
-                SpeechOrigin::AdminDirect => "admin_direct",
-                SpeechOrigin::ClientDirect => "client_direct",
-                SpeechOrigin::Reminder { .. } => "reminder",
-                _ => "tool_direct",
-            });
-            if let SpeechOrigin::Reminder {
+    /// The `tts` frame for `state`, carrying direct-speech metadata when the client asked for it.
+    fn tts_frame(&self, state: &'static str) -> TtsFrame<'_> {
+        TtsFrame::new(&self.session_id, state).with_direct(self.direct_source())
+    }
+
+    fn direct_source(&self) -> Option<DirectSpeechSource<'_>> {
+        if !self.direct_metadata {
+            return None;
+        }
+        let request_id = self.direct_request_id.as_deref()?;
+        let (source, reminder) = match &self.speech_origin {
+            SpeechOrigin::AdminDirect => ("admin_direct", None),
+            SpeechOrigin::ClientDirect => ("client_direct", None),
+            SpeechOrigin::Reminder {
                 reminder_id,
                 attempt_id,
-            } = &self.speech_origin
-            {
-                payload["reminder_id"] = serde_json::json!(reminder_id);
-                payload["attempt_id"] = serde_json::json!(attempt_id);
-            }
-        }
-        payload
+            } => (
+                "reminder",
+                Some((reminder_id.as_str(), attempt_id.as_str())),
+            ),
+            SpeechOrigin::Llm | SpeechOrigin::ToolDirect => ("tool_direct", None),
+        };
+        Some(DirectSpeechSource {
+            request_id,
+            source,
+            reminder,
+        })
     }
 
     pub(super) fn direct_speech_busy(&self) -> bool {
@@ -204,7 +202,7 @@ impl SessionActor {
             || self.managed_switch_boundary.is_some()
             || !matches!(self.phase, SessionPhase::Ready | SessionPhase::Listening)
             || self.auto_speech_active
-            || self.auto_reset_pending
+            || self.vad.reset_pending()
             || self.asr_stream.is_some()
             || self.listen_arm_pending
             || (self.phase == SessionPhase::Listening
@@ -272,8 +270,8 @@ impl SessionActor {
         self.generated_response = text.clone();
         // Direct text is never a Delivered Assistant Response in the Persistent Transcript.
         self.speech_origin = origin;
-        self.pending_llm_delta = Some((text, 0));
-        self.llm_finish_pending = true;
+        self.llm_backlog.hold(text);
+        self.llm_backlog.finish_after_text();
         if self.speech_origin == SpeechOrigin::ToolDirect {
             self.flush_pending_llm_text();
         }
@@ -289,8 +287,7 @@ impl SessionActor {
             return;
         };
         self.generated_response.clear();
-        self.pending_llm_delta = None;
-        self.llm_finish_pending = false;
+        self.llm_backlog.clear();
         // Whatever this round produces comes from the model, whatever the previous turn's last
         // words were.
         self.speech_origin = SpeechOrigin::Llm;
@@ -442,8 +439,7 @@ impl SessionActor {
 
     fn terminalize_llm_failure(&mut self) {
         self.llm_operation = None;
-        self.pending_llm_delta = None;
-        self.llm_finish_pending = false;
+        self.llm_backlog.clear();
         self.generated_response.clear();
         self.complete_recognition();
     }
@@ -481,7 +477,7 @@ impl SessionActor {
                     return;
                 }
                 self.generated_response.push_str(&text);
-                self.pending_llm_delta = Some((text, 0));
+                self.llm_backlog.hold(text);
                 self.flush_pending_llm_text();
             }
             LlmRuntimeEvent::Finished { .. } => {
@@ -496,7 +492,7 @@ impl SessionActor {
                         "LLM final no-tool round finished"
                     );
                     self.generated_response = round.prose.clone();
-                    self.pending_llm_delta = Some((round.prose, 0));
+                    self.llm_backlog.hold(round.prose);
                 }
                 info!(
                     subsystem = "voice.llm",
@@ -508,7 +504,7 @@ impl SessionActor {
                     "LLM operation finished"
                 );
                 self.observe_memory_claim();
-                self.llm_finish_pending = true;
+                self.llm_backlog.finish_after_text();
                 self.flush_pending_llm_text();
             }
             LlmRuntimeEvent::ToolCall { call, .. } => {
@@ -545,28 +541,16 @@ impl SessionActor {
         }
     }
 
-    /// Keep at most one LLM delta outside SpeechOutput. Pausing mailbox reads propagates
-    /// pressure through the bounded LLM route instead of cancelling a healthy spoken turn.
+    /// Moves held text into SpeechOutput as far as its capacity allows, and ends input once the
+    /// model has finished; see [`LlmTextBacklog`].
     pub(super) fn flush_pending_llm_text(&mut self) {
-        while self.speech_output.has_pending_capacity() {
-            let Some((text, offset)) = self.pending_llm_delta.as_mut() else {
-                break;
-            };
-            if *offset == text.len() {
-                self.pending_llm_delta = None;
-                break;
-            }
-            let next = text[*offset..]
-                .chars()
-                .next()
-                .expect("offset is a character boundary");
-            let end = *offset + next.len_utf8();
-            let result = if self.speech_origin == SpeechOrigin::Llm {
-                self.speech_output.push_delta(&text[*offset..end])
-            } else {
-                self.speech_output.push_direct_delta(&text[*offset..end])
-            };
-            if let Err(error) = result {
+        let mut sink = SpeechSink {
+            output: &mut self.speech_output,
+            direct: self.speech_origin != SpeechOrigin::Llm,
+        };
+        let finished = match self.llm_backlog.flush(&mut sink) {
+            Ok(finished) => finished,
+            Err(error) => {
                 warn!(
                     subsystem = "voice.tts",
                     event = "speech_output_push_failed",
@@ -577,38 +561,27 @@ impl SessionActor {
                 self.fail_speech_delivery();
                 return;
             }
-            *offset = end;
+        };
+        if !finished {
+            return;
         }
-        if self
-            .pending_llm_delta
-            .as_ref()
-            .is_some_and(|(text, offset)| *offset == text.len())
-        {
-            self.pending_llm_delta = None;
-        }
-        if self.llm_finish_pending
-            && self.pending_llm_delta.is_none()
-            && self.speech_output.has_pending_capacity()
-        {
-            self.llm_finish_pending = false;
-            if self.generated_response.trim().is_empty() {
-                warn!(
-                    subsystem = "voice.llm",
-                    event = "llm_empty_response",
-                    outcome = "failure",
-                    "LLM response has no deliverable text"
-                );
-                self.fail_speech_delivery();
-            } else if let Err(error) = self.speech_output.finish_input() {
-                warn!(
-                    subsystem = "voice.tts",
-                    event = "speech_output_finish_failed",
-                    outcome = "failure",
-                    ?error,
-                    "LLM response could not finish speech input"
-                );
-                self.fail_speech_delivery();
-            }
+        if self.generated_response.trim().is_empty() {
+            warn!(
+                subsystem = "voice.llm",
+                event = "llm_empty_response",
+                outcome = "failure",
+                "LLM response has no deliverable text"
+            );
+            self.fail_speech_delivery();
+        } else if let Err(error) = self.speech_output.finish_input() {
+            warn!(
+                subsystem = "voice.tts",
+                event = "speech_output_finish_failed",
+                outcome = "failure",
+                ?error,
+                "LLM response could not finish speech input"
+            );
+            self.fail_speech_delivery();
         }
     }
 
@@ -638,141 +611,148 @@ impl SessionActor {
                     break;
                 }
             };
-            match event {
-                SpeechOutputEvent::SegmentReady { text } => {
-                    if self.speech_origin != SpeechOrigin::Llm {
-                        continue;
-                    }
-                    let payload = serde_json::json!({
-                        "session_id": self.session_id,
-                        "type": "llm",
-                        "text": &text,
-                    });
-                    if serde_json::to_string(&payload)
-                        .ok()
-                        .is_none_or(|payload| self.send_turn_control(payload).is_err())
-                    {
-                        warn!(
-                            subsystem = "voice.tts",
-                            event = "llm_segment_outbound_queue_full",
-                            outcome = "failure",
-                            "LLM segment control could not enter outbound queue"
-                        );
-                        self.fail_speech_delivery();
-                        break;
-                    }
-                }
-                SpeechOutputEvent::Started => {
-                    self.tts_started = true;
-                    self.phase = SessionPhase::Speaking;
-                    info!(
-                        subsystem = "voice.tts",
-                        event = "tts_delivery_started",
-                        turn_id = self.current_turn_id().map(TurnId::get).unwrap_or(0),
-                        generation = self.generation,
-                        "TTS delivery started"
-                    );
-                    let Some(turn_id) = self.current_turn_id() else {
-                        self.fail_speech_delivery();
-                        break;
-                    };
-                    let payload = self.direct_control("start");
-                    if serde_json::to_string(&payload).ok().is_none_or(|payload| {
-                        self.control_tx
-                            .try_send(OutboundMessage::BeginTurn {
-                                generation: self.generation,
-                                turn_id,
-                                text: payload,
-                            })
-                            .is_err()
-                    }) {
-                        warn!(
-                            subsystem = "voice.tts",
-                            event = "tts_start_outbound_queue_full",
-                            outcome = "failure",
-                            "TTS start control could not enter outbound queue"
-                        );
-                        self.fail_speech_delivery();
-                        break;
-                    }
-                    if self.speech_origin != SpeechOrigin::Llm {
-                        let payload = serde_json::json!({
-                            "session_id": self.session_id,
-                            "type": "tts",
-                            "state": "sentence_start",
-                            "text": self.generated_response,
-                        });
-                        if self.send_turn_control(payload.to_string()).is_err() {
-                            self.fail_speech_delivery();
-                            break;
-                        }
-                    }
-                }
-                SpeechOutputEvent::AudioPacket(packet) => {
-                    let Some(turn_id) = self.current_turn_id() else {
-                        self.fail_speech_delivery();
-                        break;
-                    };
-                    let message = OutboundMessage::Binary {
-                        generation: self.generation,
-                        turn_id,
-                        packet,
-                    };
-                    match self.audio_tx.try_send(message) {
-                        Ok(()) => {}
-                        Err(mpsc::error::TrySendError::Full(message)) => {
-                            self.pending_audio = Some(message);
-                            break;
-                        }
-                        // A closed queue means the connection writer has already gone away;
-                        // session teardown owns the resulting close path.
-                        Err(mpsc::error::TrySendError::Closed(_)) => break,
-                    }
-                }
-                SpeechOutputEvent::Drained => {
-                    info!(
-                        subsystem = "voice.tts",
-                        event = "tts_delivery_drained",
-                        outcome = "success",
-                        turn_id = self.current_turn_id().map(TurnId::get).unwrap_or(0),
-                        generation = self.generation,
-                        "TTS delivery drained"
-                    );
-                    let Some(turn_id) = self.current_turn_id() else {
-                        self.fail_speech_delivery();
-                        break;
-                    };
-                    let payload = self.direct_control("stop");
-                    let Some(payload) = serde_json::to_string(&payload).ok() else {
-                        self.fail_speech_delivery();
-                        break;
-                    };
-                    if self
-                        .control_tx
-                        .try_send(OutboundMessage::FinishTurn {
-                            turn_id,
-                            text: payload,
-                        })
-                        .is_err()
-                    {
-                        self.fail_closed();
-                        break;
-                    }
-                    self.pending_delivery = Some(PendingDelivery {
-                        turn_id,
-                        assistant_text: std::mem::take(&mut self.generated_response),
-                        archives_as_assistant: self.speech_origin == SpeechOrigin::Llm,
-                    });
-                    if self.writer_events.is_none() {
-                        self.on_writer_event(WriterEvent::TurnClosed {
-                            turn_id,
-                            outcome: WriterTurnOutcome::Normal,
-                        });
-                    }
-                    break;
-                }
+            let step = match event {
+                SpeechOutputEvent::SegmentReady { text } => self.on_segment_ready(&text),
+                SpeechOutputEvent::Started => self.on_speech_started(),
+                SpeechOutputEvent::AudioPacket(packet) => self.on_audio_packet(packet),
+                SpeechOutputEvent::Drained => self.on_speech_drained(),
+            };
+            if step.is_break() {
+                break;
             }
         }
+    }
+
+    /// The turn this delivery belongs to. A delivery event without one fails the delivery: there
+    /// is nothing the writer could attribute it to.
+    fn delivering_turn(&mut self) -> std::ops::ControlFlow<(), TurnId> {
+        match self.current_turn_id() {
+            Some(turn_id) => std::ops::ControlFlow::Continue(turn_id),
+            None => {
+                self.fail_speech_delivery();
+                std::ops::ControlFlow::Break(())
+            }
+        }
+    }
+
+    /// One spoken segment of the model's answer, shown as `llm` text. Direct speech shows its text
+    /// once, at `sentence_start`, instead.
+    fn on_segment_ready(&mut self, text: &str) -> std::ops::ControlFlow<()> {
+        if self.speech_origin != SpeechOrigin::Llm {
+            return std::ops::ControlFlow::Continue(());
+        }
+        let payload = TranscriptFrame::llm(&self.session_id, text).to_json();
+        if self.send_turn_control(payload).is_err() {
+            warn!(
+                subsystem = "voice.tts",
+                event = "llm_segment_outbound_queue_full",
+                outcome = "failure",
+                "LLM segment control could not enter outbound queue"
+            );
+            self.fail_speech_delivery();
+            return std::ops::ControlFlow::Break(());
+        }
+        std::ops::ControlFlow::Continue(())
+    }
+
+    /// Playback starts: from here the writer owns the turn's terminal outcome.
+    fn on_speech_started(&mut self) -> std::ops::ControlFlow<()> {
+        self.tts_started = true;
+        self.phase = SessionPhase::Speaking;
+        info!(
+            subsystem = "voice.tts",
+            event = "tts_delivery_started",
+            turn_id = self.current_turn_id().map(TurnId::get).unwrap_or(0),
+            generation = self.generation,
+            "TTS delivery started"
+        );
+        let turn_id = self.delivering_turn()?;
+        let payload = self.tts_frame("start").to_json();
+        if self
+            .control_tx
+            .try_send(OutboundMessage::BeginTurn {
+                generation: self.generation,
+                turn_id,
+                text: payload,
+            })
+            .is_err()
+        {
+            warn!(
+                subsystem = "voice.tts",
+                event = "tts_start_outbound_queue_full",
+                outcome = "failure",
+                "TTS start control could not enter outbound queue"
+            );
+            self.fail_speech_delivery();
+            return std::ops::ControlFlow::Break(());
+        }
+        if self.speech_origin != SpeechOrigin::Llm {
+            let payload = TtsFrame::new(&self.session_id, "sentence_start")
+                .with_text(&self.generated_response)
+                .to_json();
+            if self.send_turn_control(payload).is_err() {
+                self.fail_speech_delivery();
+                return std::ops::ControlFlow::Break(());
+            }
+        }
+        std::ops::ControlFlow::Continue(())
+    }
+
+    /// A full audio lane keeps the packet for the next drain instead of dropping it: a dropped
+    /// packet is an audible gap.
+    fn on_audio_packet(&mut self, packet: Vec<u8>) -> std::ops::ControlFlow<()> {
+        let turn_id = self.delivering_turn()?;
+        let message = OutboundMessage::Binary {
+            generation: self.generation,
+            turn_id,
+            packet,
+        };
+        match self.audio_tx.try_send(message) {
+            Ok(()) => std::ops::ControlFlow::Continue(()),
+            Err(mpsc::error::TrySendError::Full(message)) => {
+                self.pending_audio = Some(message);
+                std::ops::ControlFlow::Break(())
+            }
+            // A closed queue means the connection writer has already gone away; session teardown
+            // owns the resulting close path.
+            Err(mpsc::error::TrySendError::Closed(_)) => std::ops::ControlFlow::Break(()),
+        }
+    }
+
+    /// The last packet is queued. `tts:stop` follows it, and the delivery waits for the writer's
+    /// terminal outcome before it is committed. A stop that cannot be queued leaves the client's
+    /// playback state unknowable, so the session fails closed.
+    fn on_speech_drained(&mut self) -> std::ops::ControlFlow<()> {
+        info!(
+            subsystem = "voice.tts",
+            event = "tts_delivery_drained",
+            outcome = "success",
+            turn_id = self.current_turn_id().map(TurnId::get).unwrap_or(0),
+            generation = self.generation,
+            "TTS delivery drained"
+        );
+        let turn_id = self.delivering_turn()?;
+        let payload = self.tts_frame("stop").to_json();
+        if self
+            .control_tx
+            .try_send(OutboundMessage::FinishTurn {
+                turn_id,
+                text: payload,
+            })
+            .is_err()
+        {
+            self.fail_closed();
+            return std::ops::ControlFlow::Break(());
+        }
+        self.pending_delivery = Some(PendingDelivery {
+            turn_id,
+            assistant_text: std::mem::take(&mut self.generated_response),
+            archives_as_assistant: self.speech_origin == SpeechOrigin::Llm,
+        });
+        if let Some(closed) = self.writer.closed_on_finish(turn_id) {
+            self.on_writer_event(closed);
+        }
+        std::ops::ControlFlow::Break(())
     }
 
     pub(super) fn fail_speech_delivery(&mut self) {
@@ -824,8 +804,7 @@ impl SessionActor {
         if let Some(turn) = &self.turn {
             turn.cancellation.cancel();
         }
-        self.pending_llm_delta = None;
-        self.llm_finish_pending = false;
+        self.llm_backlog.clear();
         self.speech_output.cancel();
         self.pending_audio = None;
         let playback_requested = self.tts_started;
@@ -834,15 +813,14 @@ impl SessionActor {
             // Writer owns whether start crossed the wire. This merely prevents a recursive
             // urgent-admission failure from attempting the same abort command again.
             self.tts_started = false;
-            let payload = self.direct_control("stop");
-            if let Ok(payload) = serde_json::to_string(&payload)
-                && self
-                    .urgent_tx
-                    .try_send(OutboundMessage::AbortTurn {
-                        turn_id,
-                        text: payload,
-                    })
-                    .is_err()
+            let payload = self.tts_frame("stop").to_json();
+            if self
+                .urgent_tx
+                .try_send(OutboundMessage::AbortTurn {
+                    turn_id,
+                    text: payload,
+                })
+                .is_err()
             {
                 // Continuing playback without an admitted stop leaves the client state
                 // unknowable. Tear the Voice Session down instead of silently retrying.
@@ -907,11 +885,13 @@ impl SessionActor {
                     reason: "playback_aborted".into(),
                 });
             }
-            let mut payload = self.direct_control("result");
-            payload["outcome"] = serde_json::json!(self.turn_status_outcome);
+            let payload = self
+                .tts_frame("result")
+                .with_outcome(self.turn_status_outcome)
+                .to_json();
             terminal_admission_failed = self
                 .control_tx
-                .try_send(OutboundMessage::Text(payload.to_string()))
+                .try_send(OutboundMessage::Text(payload))
                 .is_err();
         }
         self.direct_request_id = None;
@@ -928,7 +908,7 @@ impl SessionActor {
     }
 
     pub(super) fn close_vad(&mut self) {
-        if let Some((lease, _)) = self.vad_session {
+        if let Some(lease) = self.vad.lease() {
             let _ = self.vad_runtime.send(lease, VadCommand::Close);
         }
     }
@@ -940,5 +920,27 @@ impl SessionActor {
         self.asr_runtime
             .send(lease, AsrCommand::Push(pcm))
             .map_err(|_| ())
+    }
+}
+
+/// SpeechOutput as the backlog's sink: model text is segmented for speech, direct text is not.
+struct SpeechSink<'a> {
+    output: &'a mut SpeechOutput,
+    direct: bool,
+}
+
+impl super::llm_backlog::DeltaSink for SpeechSink<'_> {
+    type Error = crate::session::speech_output::SpeechOutputError;
+
+    fn has_capacity(&self) -> bool {
+        self.output.has_pending_capacity()
+    }
+
+    fn push(&mut self, text: &str) -> Result<(), Self::Error> {
+        if self.direct {
+            self.output.push_direct_delta(text)
+        } else {
+            self.output.push_delta(text)
+        }
     }
 }

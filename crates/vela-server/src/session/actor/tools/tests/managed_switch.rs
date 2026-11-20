@@ -66,7 +66,7 @@ async fn managed_switch_keeps_old_profile_until_exact_vad_cleanup_acknowledgemen
     actor.vad_events = actor.vad_runtime.register_session(&actor.session_id);
     let identity = WorkerIdentity::new(actor.session_id.clone(), actor.generation, 1);
     let lease = actor.vad_runtime.open(identity.clone()).unwrap();
-    actor.vad_session = Some((lease, identity));
+    *actor.vad.session_for_test() = Some((lease, identity));
     let turn_id = actor.begin_active_turn().unwrap();
     actor.execute_template_switch(ToolCall {
         id: "close-gate-switch".into(),
