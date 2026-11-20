@@ -1,5 +1,10 @@
 use super::*;
 
+/// Step cadence while anything is in flight. Paced speech output and worker events rely on it.
+const ACTIVE_STEP: std::time::Duration = std::time::Duration::from_millis(1);
+/// Step cadence of a quiescent session; see [`SessionActor::is_quiescent`].
+const QUIESCENT_STEP: std::time::Duration = std::time::Duration::from_millis(20);
+
 impl SessionActor {
     /// Deterministic test helper: advances the runtime router then drains this session mailbox.
     pub fn pump_workers(&mut self) {
@@ -10,17 +15,14 @@ impl SessionActor {
     }
 
     pub(super) fn drain_worker_events(&mut self) {
-        self.drain_writer_events();
+        self.drain_writer_events(OutcomeDrain::Always);
         self.drain_provider_events();
     }
 
-    /// The periodic drain withholds already-reported turn outcomes while a harness is holding
-    /// them, leaving client ingress as the only path that can apply one. With no probe installed
-    /// this is always false and the tick behaves exactly as before.
+    /// The periodic drain. A test harness may withhold already-reported turn outcomes from it,
+    /// leaving client ingress as the only path that can apply one; see [`OutcomeDrain`].
     pub(super) fn drain_reported_outcomes(&mut self) {
-        if !self.writer_outcomes_withheld() {
-            self.drain_writer_events();
-        }
+        self.drain_writer_events(OutcomeDrain::Periodic);
         self.drain_provider_events();
     }
 
@@ -47,7 +49,7 @@ impl SessionActor {
         self.release_pipeline_if_idle();
         self.drain_managed_switch_boundary();
         self.flush_pending_llm_text();
-        while self.pending_llm_delta.is_none() && !self.llm_finish_pending {
+        while self.llm_backlog.is_idle() {
             let Ok(event) = self.llm_events.try_recv() else {
                 break;
             };
@@ -80,13 +82,8 @@ impl SessionActor {
         })
     }
 
-    pub(super) fn drain_writer_events(&mut self) {
-        loop {
-            let event = match self.writer_events.as_mut() {
-                Some(events) => events.try_recv().ok(),
-                None => None,
-            };
-            let Some(event) = event else { break };
+    fn drain_writer_events(&mut self, drain: OutcomeDrain) {
+        while let Some(event) = self.writer.try_next(drain) {
             self.on_writer_event(event);
         }
     }
@@ -156,13 +153,17 @@ impl SessionActor {
     }
 
     pub async fn run(mut self, mut ingress: mpsc::Receiver<SessionEvent>) {
-        let mut worker_tick = tokio::time::interval(std::time::Duration::from_millis(1));
+        let mut next_step = tokio::time::Instant::now();
         loop {
+            // A step is due within the period this session's current state needs. A session that
+            // just became busy pulls a distant quiescent step forward; one that stays busy is
+            // stepped on a fixed cadence even while ingress keeps arriving.
+            let latest = tokio::time::Instant::now() + self.step_period();
+            next_step = next_step.min(latest);
             tokio::select! {
-                _ = worker_tick.tick() => {
-                    self.poll_llm_start_wait(std::time::Instant::now());
-                    self.drain_reported_outcomes();
-                    self.drain_speech_output();
+                _ = tokio::time::sleep_until(next_step) => {
+                    self.step(std::time::Instant::now());
+                    next_step = tokio::time::Instant::now() + QUIESCENT_STEP;
                 }
                 event = ingress.recv() => match event {
                     Some(SessionEvent::JobSubmitCompleted {session_id,turn_id,generation,tool_call_id,outcome}) => {
@@ -217,6 +218,51 @@ impl SessionActor {
         self.phase = SessionPhase::Closed;
     }
 
+    /// One deterministic pass over everything that completes out of band, in a fixed order:
+    /// a capacity wait that may have been granted, then the reported outcomes and worker events
+    /// (see `drain_provider_events` for their order), then paced speech output.
+    fn step(&mut self, now: std::time::Instant) {
+        self.poll_llm_start_wait(now);
+        self.drain_reported_outcomes();
+        // Pacing reads the clock again: the drains above may have taken time.
+        self.drain_speech_output();
+    }
+
+    /// How soon the next [`Self::step`] must run.
+    fn step_period(&self) -> std::time::Duration {
+        if self.is_quiescent() {
+            QUIESCENT_STEP
+        } else {
+            ACTIVE_STEP
+        }
+    }
+
+    /// Nothing is in flight that completes without ingress: no turn, no capture, no worker
+    /// cleanup, no pending LLM, delivery, tool or switch work. Whatever starts work arrives on
+    /// ingress, which wakes the loop at once, so a quiescent session only steps to observe
+    /// coarse expiries (Device MCP discovery) and a failed writer. Deliberately conservative:
+    /// anything not listed here keeps the active cadence.
+    fn is_quiescent(&self) -> bool {
+        self.phase == SessionPhase::Ready
+            && self.turn.is_none()
+            && !self.vad.is_open()
+            && self.asr_stream.is_none()
+            && self.asr_cleanup_pending.is_empty()
+            && self.llm_operation.is_none()
+            && self.pending_llm_start.is_none()
+            && self.llm_backlog.is_idle()
+            && self.pending_audio.is_none()
+            && self.pending_delivery.is_none()
+            && !self.tts_started
+            && self.tool_batch.is_none()
+            && self.job_pending.is_none()
+            && self.template_prepare.is_none()
+            && self.managed_switch_boundary.is_none()
+            && self.deferred_switch_ingress.is_empty()
+            && self.pipeline_writer_pending.is_empty()
+            && !self.listen_arm_pending
+    }
+
     /// Applies the turn outcomes the writer has already reported, before new client intent is
     /// interpreted.
     ///
@@ -236,13 +282,7 @@ impl SessionActor {
     /// close is now applied after that close rather than racing it. The policy it then follows is
     /// the same one.
     fn apply_reported_turn_outcomes(&mut self) {
-        self.drain_writer_events();
-    }
-
-    fn writer_outcomes_withheld(&self) -> bool {
-        self.writer_probe
-            .as_ref()
-            .is_some_and(|probe| probe.holds_writer_outcomes())
+        self.drain_writer_events(OutcomeDrain::Always);
     }
 
     pub fn on_client_message(&mut self, message: ClientMessage) {
@@ -360,8 +400,8 @@ impl SessionActor {
             }
             return self.defer_switch_ingress(SessionEvent::ClientAudio(payload));
         }
-        let armed_vad_capture = self.vad_session.is_some()
-            && !self.auto_reset_pending
+        let armed_vad_capture = self.vad.is_open()
+            && !self.vad.reset_pending()
             && self.phase == SessionPhase::Speaking
             && self.acoustic_barge_in_allowed();
         if self.phase == SessionPhase::Listening || armed_vad_capture {
@@ -372,16 +412,10 @@ impl SessionActor {
                         self.listening_mode,
                         Some(ListenMode::Auto | ListenMode::Realtime)
                     ) {
-                        if self.auto_reset_pending {
-                            return false;
-                        }
-                        let Some((lease, _)) = self.vad_session else {
+                        let Some((lease, cycle)) = self.vad.armed() else {
                             return false;
                         };
-                        let Some(cycle) = self.vad_cycle else {
-                            return false;
-                        };
-                        self.auto_retention.push(&pcm);
+                        self.vad.retain(&pcm);
                         if self.auto_speech_active {
                             // Ticket 10: retain the utterance PCM for Observe only when scoring is on.
                             self.observe_retain(pcm.samples());

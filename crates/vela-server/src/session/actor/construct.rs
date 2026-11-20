@@ -201,17 +201,14 @@ impl SessionActor {
             asr_cleanup_pending: HashSet::new(),
             vad_runtime: runtimes.vad,
             vad_events,
-            vad_session: None,
-            vad_cycle: None,
-            pending_vad_cycle: None,
-            next_vad_cycle: 1,
+            vad: VadCapture::new(
+                runtimes.vad_segmenter_config,
+                retention_capacity,
+                runtimes.pre_roll_samples,
+            ),
             listening_mode: None,
             listen_arm_pending: false,
             auto_speech_active: false,
-            auto_reset_pending: false,
-            vad_segmenter: VadSegmenter::new(runtimes.vad_segmenter_config),
-            auto_retention: AutoPcmRetention::new(retention_capacity),
-            pre_roll_samples: runtimes.pre_roll_samples,
             active_turn_limiter: runtimes.active_turn_limiter,
             generation: 0,
             next_turn_id: 1,
@@ -224,8 +221,7 @@ impl SessionActor {
             pending_llm_start: None,
             voice_admission_wait: None,
             runtime_metrics: None,
-            pending_llm_delta: None,
-            llm_finish_pending: false,
+            llm_backlog: LlmTextBacklog::default(),
             generated_response: String::new(),
             // Nothing has been generated yet, so no text can be the model's yet either.
             speech_origin: SpeechOrigin::Llm,
@@ -246,7 +242,7 @@ impl SessionActor {
             shutdown_tx,
             audio_tx,
             generation_gate,
-            writer_events: None,
+            writer: WriterLink::Loopback,
             pending_audio: None,
             client_aec_asserted: false,
             barge_in_enabled: false,
@@ -301,7 +297,6 @@ impl SessionActor {
             admission_gate: AdmissionGate::open(),
             reminder_turn_wakeup: None,
             reminder_event_tx: None,
-            writer_probe: None,
         };
         actor.rebuild_tool_catalog();
         Ok(actor)
@@ -476,16 +471,6 @@ impl SessionActor {
         Ok(self)
     }
 
-    /// Installs the test-only writer outcome probe.  Production never calls this, so both the
-    /// writer's boundary and the actor's periodic drain behave exactly as they do without it.
-    pub fn with_writer_outcome_probe_opt(
-        mut self,
-        probe: Option<std::sync::Arc<dyn super::WriterOutcomeProbe>>,
-    ) -> Self {
-        self.writer_probe = probe;
-        self
-    }
-
     pub fn profile_revision(&self) -> u64 {
         self.profile.revision
     }
@@ -500,8 +485,16 @@ impl SessionActor {
         self.begin_mcp_discovery();
     }
 
-    pub fn with_writer_events(mut self, writer_events: mpsc::Receiver<WriterEvent>) -> Self {
-        self.writer_events = Some(writer_events);
+    /// Connects this actor to a real WebSocket Writer. Without it the actor runs on the loopback
+    /// adapter, which closes a turn normally as soon as its `FinishTurn` is queued.
+    ///
+    /// `probe` is test-only; see [`WriterOutcomeProbe`](super::WriterOutcomeProbe).
+    pub fn with_writer(
+        mut self,
+        events: mpsc::Receiver<WriterEvent>,
+        probe: Option<std::sync::Arc<dyn super::WriterOutcomeProbe>>,
+    ) -> Self {
+        self.writer = WriterLink::socket(events, probe);
         self
     }
 

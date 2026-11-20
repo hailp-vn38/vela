@@ -36,15 +36,11 @@ impl SessionActor {
                     // Turning off continuous capture must release VAD without
                     // cancelling a response that is already being generated or spoken.
                     self.close_vad();
-                    self.vad_session = None;
-                    self.vad_cycle = None;
-                    self.pending_vad_cycle = None;
+                    self.vad.closed();
+                    self.vad.disarm();
                     self.listening_mode = None;
                     self.listen_arm_pending = false;
                     self.auto_speech_active = false;
-                    self.auto_reset_pending = false;
-                    self.auto_retention.reset();
-                    self.vad_segmenter.reset();
                     if self.turn.is_none() {
                         self.cancel_asr();
                         self.phase = SessionPhase::Ready;
@@ -76,7 +72,7 @@ impl SessionActor {
             self.listen_arm_pending = true;
             return;
         }
-        if same_vad_mode && self.vad_session.is_some() {
+        if same_vad_mode && self.vad.is_open() {
             self.restart_existing_vad_capture_cycle();
             return;
         }
@@ -95,11 +91,7 @@ impl SessionActor {
         self.cancel_asr();
         self.close_vad();
         self.auto_speech_active = false;
-        self.auto_reset_pending = false;
-        self.vad_cycle = None;
-        self.pending_vad_cycle = None;
-        self.auto_retention.reset();
-        self.vad_segmenter.reset();
+        self.vad.disarm();
         self.observe_reset();
         self.listening_mode = Some(mode.clone());
         let Some(identity) = self.next_worker_identity() else {
@@ -129,8 +121,7 @@ impl SessionActor {
             },
             ListenMode::Auto => match self.vad_runtime.open(identity.clone()) {
                 Ok(lease) => {
-                    self.vad_session = Some((lease, identity));
-                    self.vad_cycle = Some(self.allocate_vad_cycle());
+                    self.vad.opened(lease, identity);
                     self.phase = SessionPhase::Listening;
                 }
                 Err(error) => {
@@ -150,8 +141,7 @@ impl SessionActor {
             },
             ListenMode::Realtime => match self.vad_runtime.open(identity.clone()) {
                 Ok(lease) => {
-                    self.vad_session = Some((lease, identity));
-                    self.vad_cycle = Some(self.allocate_vad_cycle());
+                    self.vad.opened(lease, identity);
                     // Realtime keeps its VAD capture cycle armed across processing
                     // and playback. It is not an interruption path in this ticket.
                     self.phase = SessionPhase::Listening;
@@ -175,11 +165,11 @@ impl SessionActor {
     /// Restarts capture inside an Auto or Realtime cycle without replacing its pinned VAD worker
     /// or interrupting a Conversational Turn that may be speaking.
     pub(super) fn restart_existing_vad_capture_cycle(&mut self) {
-        let Some((lease, _)) = self.vad_session else {
+        let Some(lease) = self.vad.lease() else {
             return;
         };
         let was_speaking = self.phase == SessionPhase::Speaking;
-        if self.auto_reset_pending {
+        if self.vad.reset_pending() {
             info!(
                 subsystem = "voice.vad",
                 event = "vad_duplicate_start_ignored",
@@ -202,11 +192,9 @@ impl SessionActor {
             self.release_active_turn();
         }
         self.auto_speech_active = false;
-        self.auto_retention.reset();
-        self.vad_segmenter.reset();
-        match self.reset_vad_capture_cycle(lease) {
+        self.vad.clear_utterance();
+        match self.vad.reset(lease, &self.vad_runtime) {
             Ok(()) => {
-                self.auto_reset_pending = true;
                 if !was_speaking {
                     self.phase = SessionPhase::Processing;
                 }
@@ -248,7 +236,7 @@ impl SessionActor {
         if matches!(
             self.listening_mode,
             Some(ListenMode::Auto | ListenMode::Realtime)
-        ) && self.vad_session.is_some()
+        ) && self.vad.is_open()
         {
             self.abort_auto_turn();
             return;
@@ -256,26 +244,24 @@ impl SessionActor {
         self.close_vad();
         self.listening_mode = None;
         self.listen_arm_pending = false;
-        self.auto_reset_pending = false;
-        self.auto_retention.reset();
+        self.vad.abandon_reset();
+        self.vad.drop_retained();
         self.phase = SessionPhase::Ready;
         self.notify_reminder_turn_boundary_if_idle();
     }
 
     pub(super) fn abort_auto_turn(&mut self) {
         self.auto_speech_active = false;
-        self.auto_retention.reset();
-        self.vad_segmenter.reset();
-        if self.auto_reset_pending {
+        self.vad.clear_utterance();
+        if self.vad.reset_pending() {
             return;
         }
-        let Some((lease, _)) = self.vad_session else {
+        let Some(lease) = self.vad.lease() else {
             self.phase = SessionPhase::Ready;
             return;
         };
-        match self.reset_vad_capture_cycle(lease) {
+        match self.vad.reset(lease, &self.vad_runtime) {
             Ok(()) => {
-                self.auto_reset_pending = true;
                 self.phase = SessionPhase::Processing;
             }
             Err(error) => {
@@ -293,7 +279,7 @@ impl SessionActor {
 
     pub(super) fn accept_detect(&mut self, input: String) {
         let auto_rearming = self.listening_mode == Some(ListenMode::Auto)
-            && self.auto_reset_pending
+            && self.vad.reset_pending()
             && self.phase == SessionPhase::Processing;
         if self.phase != SessionPhase::Listening && !auto_rearming {
             return;
@@ -325,7 +311,7 @@ impl SessionActor {
             // and return this client to Listening for its next typed or voice turn.
             Some(ListenMode::Auto) => {
                 self.auto_speech_active = false;
-                self.auto_retention.reset();
+                self.vad.drop_retained();
                 if self.asr_stream.is_some() && !self.detach_asr_for_detect() {
                     return;
                 }
@@ -468,15 +454,11 @@ impl SessionActor {
             | VadWorkerEvent::ResetTimedOut { identity }
             | VadWorkerEvent::CleanupTimedOut { identity } => identity,
         };
-        let current_worker = self
-            .vad_session
-            .as_ref()
-            .is_some_and(|(_, active)| active == identity);
-        let current_cycle = |cycle| current_worker && self.vad_cycle == Some(cycle);
+        let current_worker = self.vad.is_current_worker(identity);
         match event {
             VadWorkerEvent::Probability {
                 cycle, probability, ..
-            } if current_cycle(cycle) => match self.vad_segmenter.observe(probability) {
+            } if self.vad.is_armed_cycle(identity, cycle) => match self.vad.observe(probability) {
                 Ok(Some(VadBoundary::SpeechStart { start_sample })) => {
                     self.on_vad_event(VadWorkerEvent::SpeechStart {
                         identity: identity.clone(),
@@ -506,7 +488,7 @@ impl SessionActor {
                 cycle,
                 start_sample,
                 ..
-            } if current_cycle(cycle) && !self.auto_speech_active => {
+            } if self.vad.is_armed_cycle(identity, cycle) && !self.auto_speech_active => {
                 if self.turn.is_some() {
                     if self.phase == SessionPhase::Speaking && self.acoustic_barge_in_allowed() {
                         self.begin_acoustic_barge_in(start_sample);
@@ -516,7 +498,7 @@ impl SessionActor {
                 self.open_asr_for_vad_speech(start_sample);
             }
             VadWorkerEvent::SpeechEnd { cycle, .. }
-                if current_cycle(cycle) && self.auto_speech_active =>
+                if self.vad.is_armed_cycle(identity, cycle) && self.auto_speech_active =>
             {
                 self.auto_speech_active = false;
                 self.phase = SessionPhase::Processing;
@@ -529,19 +511,15 @@ impl SessionActor {
                 }
             }
             VadWorkerEvent::ResetDone { cycle, .. }
-                if current_worker && self.pending_vad_cycle == Some(cycle) =>
+                if self.vad.acknowledges_reset(identity, cycle) =>
             {
-                self.auto_reset_pending = false;
-                self.vad_cycle = Some(cycle);
-                self.pending_vad_cycle = None;
-                self.auto_retention.reset();
-                self.vad_segmenter.reset();
+                self.vad.complete_reset(cycle);
                 if self.llm_operation.is_none() && !self.tts_started {
                     self.phase = SessionPhase::Listening;
                 }
                 self.notify_reminder_turn_boundary_if_idle();
             }
-            VadWorkerEvent::Closed { .. } if current_worker => self.vad_session = None,
+            VadWorkerEvent::Closed { .. } if current_worker => self.vad.closed(),
             VadWorkerEvent::Failed { .. }
             | VadWorkerEvent::ResetTimedOut { .. }
             | VadWorkerEvent::CleanupTimedOut { .. }
@@ -559,22 +537,6 @@ impl SessionActor {
         }
     }
 
-    pub(super) fn allocate_vad_cycle(&mut self) -> VadCaptureCycleId {
-        let cycle = VadCaptureCycleId::new(self.next_vad_cycle);
-        self.next_vad_cycle = self.next_vad_cycle.saturating_add(1);
-        cycle
-    }
-
-    pub(super) fn reset_vad_capture_cycle(
-        &mut self,
-        lease: VadWorkerLease,
-    ) -> Result<(), crate::workers::VadWorkerError> {
-        let cycle = self.allocate_vad_cycle();
-        self.vad_cycle = None;
-        self.pending_vad_cycle = Some(cycle);
-        self.vad_runtime.send(lease, VadCommand::Reset { cycle })
-    }
-
     /// Snapshots the triggering utterance before invalidating A, then begins B in the same
     /// VAD capture cycle. The retained range is deliberately obtained before reset/cancellation:
     /// the current PCM packet may contain the onset that caused the interruption.
@@ -586,8 +548,7 @@ impl SessionActor {
             start_sample,
             "Acoustic barge-in accepted"
         );
-        let feed_start = start_sample.saturating_sub(self.pre_roll_samples);
-        let Some(retained) = self.auto_retention.range(feed_start) else {
+        let Some(retained) = self.vad.retained_from(start_sample) else {
             self.fail_closed();
             return;
         };
@@ -599,8 +560,7 @@ impl SessionActor {
     }
 
     fn open_asr_for_vad_speech(&mut self, start_sample: u64) {
-        let feed_start = start_sample.saturating_sub(self.pre_roll_samples);
-        let Some(retained) = self.auto_retention.range(feed_start) else {
+        let Some(retained) = self.vad.retained_from(start_sample) else {
             self.fail_closed();
             return;
         };
@@ -626,7 +586,7 @@ impl SessionActor {
                     self.auto_speech_active = false;
                 }
             }
-            Err(_) => self.auto_retention.reset(),
+            Err(_) => self.vad.drop_retained(),
         }
     }
 }

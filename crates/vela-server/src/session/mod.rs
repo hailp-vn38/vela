@@ -1,5 +1,6 @@
 mod actor;
 mod admission;
+mod features;
 pub(crate) mod interaction;
 mod memory;
 pub(crate) mod speaker;
@@ -16,6 +17,7 @@ pub use admission::{
     resolve_effective_session_profile, resolve_effective_session_profile_with_override,
     resolve_managed_session_profile,
 };
+pub use features::{ConnectionKind, SessionFeatures};
 pub use interaction::ActiveTurnLimiter;
 pub use interaction::{
     DirectSpeechError, DirectSpeechRequest, SpeechOrigin, validate_direct_speech,

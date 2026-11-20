@@ -238,10 +238,5 @@ impl SessionActor {
 }
 
 fn encode_device_message(session_id: &str, outgoing: McpOutgoing) -> Option<String> {
-    let payload = serde_json::json!({
-        "type": "mcp",
-        "session_id": session_id,
-        "payload": outgoing.payload(),
-    });
-    serde_json::to_string(&payload).ok()
+    crate::protocol::downlink::McpFrame::new(session_id, outgoing.payload()).to_json()
 }

@@ -8,7 +8,7 @@ use crate::session::{
 use crate::{
     audio::{
         CaptureOutcome, DecodeOutcome, ManualCapture, PcmF32Mono, UplinkOpusDecoder, VadBoundary,
-        VadSegmenter, VadSegmenterConfig,
+        VadSegmenterConfig,
     },
     database::history::{HistoryRole, TranscriptCapture},
     lifecycle::AdmissionGate,
@@ -30,8 +30,8 @@ use crate::{
     },
     workers::{
         AsrCommand, AsrStreamLease, AsrWorkerEvent, AsrWorkerRuntime, LlmRuntime, LlmRuntimeEvent,
-        LlmStart, LlmStartPoll, LlmStartWait, TtsWorkerRuntime, VadCaptureCycleId, VadCommand,
-        VadWorkerEvent, VadWorkerLease, VadWorkerRuntime, WorkerIdentity, WorkerRuntimeConfig,
+        LlmStart, LlmStartPoll, LlmStartWait, TtsWorkerRuntime, VadCommand, VadWorkerEvent,
+        VadWorkerRuntime, WorkerIdentity, WorkerRuntimeConfig,
     },
 };
 use std::{
@@ -43,9 +43,15 @@ use tokio::sync::{mpsc, watch};
 use tokio_util::sync::CancellationToken;
 use tracing::{info, warn};
 
+mod llm_backlog;
 mod retention;
+mod vad_capture;
+mod writer_link;
 
-use retention::{AutoPcmRetention, auto_retention_capacity};
+use llm_backlog::LlmTextBacklog;
+use retention::auto_retention_capacity;
+use vad_capture::VadCapture;
+use writer_link::{OutcomeDrain, WriterLink};
 
 const MAX_DETECT_TEXT_SCALARS: usize = 4_096;
 
@@ -83,17 +89,11 @@ pub struct SessionActor {
     asr_cleanup_pending: HashSet<WorkerIdentity>,
     vad_runtime: std::sync::Arc<VadWorkerRuntime>,
     vad_events: mpsc::Receiver<VadWorkerEvent>,
-    vad_session: Option<(VadWorkerLease, WorkerIdentity)>,
-    vad_cycle: Option<VadCaptureCycleId>,
-    pending_vad_cycle: Option<VadCaptureCycleId>,
-    next_vad_cycle: u64,
+    /// The VAD capture cycle of Auto and Realtime listening; see [`VadCapture`].
+    vad: VadCapture,
     listening_mode: Option<ListenMode>,
     listen_arm_pending: bool,
     auto_speech_active: bool,
-    auto_reset_pending: bool,
-    vad_segmenter: VadSegmenter,
-    auto_retention: AutoPcmRetention,
-    pre_roll_samples: u64,
     active_turn_limiter: std::sync::Arc<ActiveTurnLimiter>,
     generation: u64,
     next_turn_id: u64,
@@ -106,8 +106,8 @@ pub struct SessionActor {
     pending_llm_start: Option<PendingLlmStart>,
     voice_admission_wait: Option<Duration>,
     runtime_metrics: Option<std::sync::Arc<crate::services::provider_runtime::RuntimeMetrics>>,
-    pending_llm_delta: Option<(String, usize)>,
-    llm_finish_pending: bool,
+    /// LLM or direct text not yet inside SpeechOutput; see [`LlmTextBacklog`].
+    llm_backlog: LlmTextBacklog,
     generated_response: String,
     speech_origin: SpeechOrigin,
     direct_request_id: Option<String>,
@@ -129,7 +129,7 @@ pub struct SessionActor {
     shutdown_tx: watch::Sender<bool>,
     audio_tx: mpsc::Sender<OutboundMessage>,
     generation_gate: std::sync::Arc<GenerationGate>,
-    writer_events: Option<mpsc::Receiver<WriterEvent>>,
+    writer: WriterLink,
     /// A packet removed from SpeechOutput but not yet admitted by the bounded writer queue.
     /// It must be retried before polling another packet: dropping it creates audible gaps.
     pending_audio: Option<OutboundMessage>,
@@ -215,8 +215,6 @@ pub struct SessionActor {
     reminder_turn_wakeup: Option<std::sync::Arc<tokio::sync::Notify>>,
     /// Optional channel to report server-side reminder playback failures/interruptions.
     reminder_event_tx: Option<mpsc::Sender<crate::protocol::ReminderEvent>>,
-    /// Installed only by a test harness; see [`WriterOutcomeProbe`].
-    writer_probe: Option<std::sync::Arc<dyn WriterOutcomeProbe>>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

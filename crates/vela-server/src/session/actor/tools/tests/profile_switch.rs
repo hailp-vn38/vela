@@ -41,10 +41,7 @@ fn a_switch_that_rebases_the_vad_runtime_rearms_capture_instead_of_failing_close
     let catalog = catalog();
     let mut actor = admitted_actor(&catalog);
     actor.start_listening(crate::protocol::ListenMode::Auto);
-    assert!(
-        actor.vad_session.is_some(),
-        "Auto mode arms a VAD capture cycle"
-    );
+    assert!(actor.vad.is_open(), "Auto mode arms a VAD capture cycle");
 
     actor.apply_template_switch("usable");
     assert_eq!(actor.phase, SessionPhase::Listening);
@@ -57,7 +54,7 @@ fn a_switch_that_rebases_the_vad_runtime_rearms_capture_instead_of_failing_close
         "an Auto session must keep capturing after a VAD rebasing"
     );
     assert!(
-        actor.vad_session.is_some(),
+        actor.vad.is_open(),
         "capture must be re-armed, not left holding a lease the candidate's runtime never granted"
     );
     assert!(
@@ -67,7 +64,7 @@ fn a_switch_that_rebases_the_vad_runtime_rearms_capture_instead_of_failing_close
         ),
         "the re-armed cycle must belong to the candidate's own runtime"
     );
-    assert_eq!(actor.pre_roll_samples, 9_600);
+    assert_eq!(actor.vad.pre_roll_samples(), 9_600);
 }
 
 #[test]
@@ -120,13 +117,13 @@ fn a_switch_that_keeps_the_capture_runtimes_leaves_their_leases_open() {
     .with_effective_profile(active, switch_catalog, admitted.external_mcp, 4_096)
     .expect("the admitted prompt is within the bound");
     actor.start_listening(crate::protocol::ListenMode::Auto);
-    let lease = actor.vad_session.as_ref().map(|(lease, _)| *lease);
+    let lease = actor.vad.lease();
 
     actor.apply_template_switch("usable");
 
     assert_eq!(actor.profile.revision, 2);
     assert_eq!(
-        actor.vad_session.as_ref().map(|(open, _)| *open),
+        actor.vad.lease(),
         lease,
         "an unchanged capture runtime must keep the lease the session already holds"
     );

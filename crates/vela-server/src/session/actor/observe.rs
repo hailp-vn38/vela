@@ -146,11 +146,7 @@ impl SessionActor {
 
     /// Fire-and-forget bounded status frame, matching `PipelineStatus` backpressure.
     fn send_speaker_state(&mut self, state: crate::session::SpeakerStatus) {
-        let text = serde_json::json!({
-            "type": "speaker",
-            "state": state.as_str(),
-        })
-        .to_string();
+        let text = crate::protocol::downlink::SpeakerStatusFrame::new(state.as_str()).to_json();
         if self
             .control_tx
             .try_send(OutboundMessage::SpeakerStatus { text })
