@@ -33,6 +33,8 @@ const props = defineProps<{
   tab: WorkspaceTab
   doc: NoteDoc | null
   loading: boolean
+  /** A newer note is on its way; the current one stays readable meanwhile. */
+  refreshing?: boolean
   propertiesCollapsed: boolean
 }>()
 const emit = defineEmits<{
@@ -105,7 +107,8 @@ onMounted(() => {
         </div>
       </div>
     </article>
-    <article v-else-if="doc" class="doc">
+    <article v-else-if="doc" class="doc transition-opacity duration-150" :class="{ 'opacity-60': refreshing }"
+      :aria-busy="refreshing ? 'true' : undefined">
       <div class="doc-overline"><span>{{ doc.space }} / Markdown note</span><span>·</span><span>Knowledge vault</span></div>
       <h1>{{ doc.title }}</h1>
       <section v-if="properties.length" class="doc-properties" aria-label="Note properties">

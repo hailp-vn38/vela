@@ -836,6 +836,40 @@ it('remembers the expanded Knowledge folders and selected note on reload', async
   } finally { second.unmount() }
 })
 
+it('keeps the open note and toolbar in place while the next note loads', async () => {
+  const { wrapper, memory } = mountMemoryKnowledgePage({ pages: [
+    { id: 'wiki_llm', path: 'wiki/AI/LLM.md', title: 'LLM', body: '# LLM', status: 'verified', revision: 1, source_ref: null },
+    { id: 'wiki_demo', path: 'wiki/wiki-file.md', title: 'Wiki Demo', body: DEFAULT_WIKI_BODY, status: 'verified', revision: 1, source_ref: null },
+  ] })
+  try {
+    await flushPromises()
+    const leaf = (title: string) => wrapper.findAll('button.tree-leaf').find(button => button.text().includes(title))!
+    await leaf('LLM').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.doc h1').text()).toBe('LLM')
+
+    const graph = vi.spyOn(memory, 'graph')
+    const read = memory.read.bind(memory)
+    let release!: () => void
+    const held = new Promise<void>(resolve => { release = resolve })
+    vi.mocked(memory.read).mockImplementationOnce(async (path, window) => { await held; return read(path, window) })
+    await leaf('wiki-file').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-knowledge-detail-skeleton]').exists()).toBe(false)
+    expect(wrapper.get('.doc h1').text()).toBe('LLM')
+    expect(wrapper.get('.doc').attributes('aria-busy')).toBe('true')
+    expect(wrapper.find('.a-outline .card-shimmer').exists()).toBe(false)
+    expect(wrapper.get('button.a-source-tab').attributes('disabled')).toBeUndefined()
+
+    release()
+    await flushPromises()
+    expect(wrapper.get('.doc h1').text()).toBe('Wiki Demo')
+    expect(wrapper.get('.doc').attributes('aria-busy')).toBeUndefined()
+    // Linked notes reuse the graph read from the first note instead of fetching it per navigation.
+    expect(graph).not.toHaveBeenCalled()
+  } finally { wrapper.unmount() }
+})
+
 it('restores different Explorer folders when switching between Knowledge sources', async () => {
   const fallback = requestJsonMock.getMockImplementation()!
   requestJsonMock.mockImplementation(async (url: string) => {

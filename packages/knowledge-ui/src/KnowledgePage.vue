@@ -1123,7 +1123,10 @@ async function openGraphWikiSide(id: string) {
   catch (cause) { error.value = formatApiError(cause); return }
   await openWikiPage(id, 'side', workspace.graphPane.value)
 }
-function refreshGraph() { graphReloadToken.value++ }
+function refreshGraph() {
+  forgetLinkedGraph()
+  graphReloadToken.value++
+}
 let treeRequestVersion = 0
 const rawFile = ref<RawFile | null>(null)
 const newFileName = ref('')
@@ -1199,10 +1202,7 @@ watch(() => panes.value.map(pane => [pane.size, pane.activeTabId, pane.tabs.map(
 watch(focusedPaneId, workspace.persist)
 function showDocInRefs(doc: NoteDoc | null) {
   noteRequestVersion++
-  if (noteLoading.value) {
-    noteLoading.value = false
-    busy.value = false
-  }
+  noteLoading.value = false
   selected.value = doc?.page ?? null
   rawFile.value = doc?.rawFile ?? null
   readOnlySource.value = doc?.readOnly ?? false
@@ -1457,7 +1457,7 @@ function isFocusedTab(pane: WorkspacePane, tab: WorkspaceTab): boolean {
 }
 function isTabLoading(pane: WorkspacePane, tab: WorkspaceTab): boolean {
   return isFocusedTab(pane, tab)
-    ? tab.pending || noteLoading.value || (treeLoading.value && !selected.value && !rawFile.value && !readOnlySource.value)
+    ? tab.pending || (noteLoading.value && !tab.doc) || (treeLoading.value && !selected.value && !rawFile.value && !readOnlySource.value)
     : tab.loading
 }
 function panePath(tab: WorkspaceTab): string {
@@ -1640,9 +1640,6 @@ function leaveComposeForNavigation(): boolean {
   return true
 }
 async function openRawNote(path: string, displayTitle: string) {
-  selected.value = null
-  readOnlySource.value = false
-  busy.value = true
   noteLoading.value = true
   error.value = ''
   const version = ++noteRequestVersion
@@ -1650,6 +1647,8 @@ async function openRawNote(path: string, displayTitle: string) {
   try {
     const result = await readKnowledge(path, 'raw') as RawFile
     if (version !== noteRequestVersion) return
+    selected.value = null
+    readOnlySource.value = false
     rawFile.value = result
     title.value = displayTitle.replace(/\.md$/i, '')
     body.value = result.body
@@ -1663,10 +1662,7 @@ async function openRawNote(path: string, displayTitle: string) {
   } catch (cause) { if (version === noteRequestVersion) error.value = formatApiError(cause) }
   finally {
     openingTab.pending = false
-    if (version === noteRequestVersion) {
-      busy.value = false
-      noteLoading.value = false
-    }
+    if (version === noteRequestVersion) noteLoading.value = false
   }
 }
 async function search() {
@@ -1706,9 +1702,6 @@ async function openSearchHit(hit: Hit, mode: OpenMode = 'current') {
   await openPage(hit.id, uiPath)
 }
 async function openPage(id: string, nodePath?: string) {
-  rawFile.value = null
-  readOnlySource.value = false
-  busy.value = true
   noteLoading.value = true
   error.value = ''
   const version = ++noteRequestVersion
@@ -1716,6 +1709,8 @@ async function openPage(id: string, nodePath?: string) {
   try {
     const page = await readKnowledge(id, activeSpace.value === 'drafts' ? 'drafts' : 'wiki') as Page
     if (version !== noteRequestVersion) return
+    rawFile.value = null
+    readOnlySource.value = false
     selected.value = page
     const physical = tree.value.find(n => n.space === activeSpace.value && n.id === page.id)
     const resolvedPath = nodePath || physical?.path || ('wiki/' + page.id.replace(/^wiki\//, ''))
@@ -1732,10 +1727,7 @@ async function openPage(id: string, nodePath?: string) {
   } catch (cause) { if (version === noteRequestVersion) error.value = formatApiError(cause) }
   finally {
     openingTab.pending = false
-    if (version === noteRequestVersion) {
-      busy.value = false
-      noteLoading.value = false
-    }
+    if (version === noteRequestVersion) noteLoading.value = false
   }
 }
 function captureEditConflict(cause: unknown, path: DocPath): boolean {
@@ -1849,6 +1841,7 @@ async function rebuild() {
 async function refreshTree() {
   const space = activeSpace.value
   const requestVersion = ++treeRequestVersion
+  forgetLinkedGraph()
   treeLoading.value = true
   try {
     let items: TreeNode[]
@@ -2161,6 +2154,18 @@ const outlineLinks = computed(() => markdownOutline(noteIntroduction(body.value,
 const activeHeading = ref('')
 const linkedNotes = ref<{ id: string; title: string }[]>([])
 let linkedRequestVersion = 0
+// One graph read serves every navigation until the vault changes.
+let linkedGraph: ReturnType<typeof knowledgeBackend.graph> | null = null
+const linkedGraphReady = ref(false)
+function linkedGraphSnapshot() {
+  if (!linkedGraph) {
+    const request = knowledgeBackend.graph()
+    linkedGraph = request
+    request.catch(() => { if (linkedGraph === request) linkedGraph = null })
+  }
+  return linkedGraph
+}
+function forgetLinkedGraph() { linkedGraph = null }
 
 const editorLinkTargets = computed(() => wikiTargets.value.map(node => ({
   path: node.path.replace(/^wiki\//, '').replace(/\.md$/, ''),
@@ -2233,20 +2238,21 @@ async function copyNoteLink() {
 }
 async function refreshLinkedNotes(path: string) {
   const version = ++linkedRequestVersion
-  linkedNotes.value = []
   if (activeSpace.value !== 'wiki') {
+    linkedNotes.value = []
     linkedLoading.value = false
     return
   }
   linkedLoading.value = true
   try {
-    const graph = await knowledgeBackend.graph()
+    const graph = await linkedGraphSnapshot()
     const nodes = graph.nodes.map(node => ({ id: node.path, title: node.title }))
     const edges = graph.edges.flatMap(edge => edge.target ? [{ source_id: edge.source, target_id: edge.target }] : [])
     if (version !== linkedRequestVersion) return
     const related = new Set(edges.flatMap(edge =>
       edge.target_id === path ? [edge.source_id] : edge.source_id === path ? [edge.target_id] : []))
     linkedNotes.value = nodes.filter(node => related.has(node.id) && node.id !== path)
+    linkedGraphReady.value = true
   } catch {
     if (version === linkedRequestVersion) linkedNotes.value = []
   } finally {
@@ -2646,6 +2652,7 @@ onBeforeUnmount(() => {
             <KnowledgeNoteView v-else-if="!paneShowsGraph(pane)" :key="workspace.activeTab(pane).id"
               :tab="workspace.activeTab(pane)" :doc="workspace.activeTab(pane).doc"
               :loading="isTabLoading(pane, workspace.activeTab(pane))"
+              :refreshing="isFocusedTab(pane, workspace.activeTab(pane)) && noteLoading"
               :properties-collapsed="propertiesCollapsed"
               @toggle-properties="toggleProperties" @markdown-click="onMarkdownClick" />
             <div v-if="graphMounted && pane.id === graphPaneId" v-show="paneShowsGraph(pane)" class="graph-host">
@@ -2700,7 +2707,7 @@ onBeforeUnmount(() => {
       </div>
       <div class="aside-scroll">
         <div class="a-aside-label">On this page</div>
-        <div v-if="noteLoading || (treeLoading && !selected && !rawFile && !readOnlySource)" class="space-y-2 py-1" aria-hidden="true">
+        <div v-if="(noteLoading && !liveDoc) || (treeLoading && !liveDoc)" class="space-y-2 py-1" aria-hidden="true">
           <div v-for="slot in 3" :key="slot" class="card-shimmer h-3.5 rounded bg-muted/50" :class="slot === 2 ? 'ml-3 w-28' : 'w-32'" />
         </div>
         <template v-else>
@@ -2709,7 +2716,7 @@ onBeforeUnmount(() => {
             type="button" @click="gotoHeading(heading.id)">{{ heading.title }}</button>
         </template>
         <div class="a-aside-label" style="margin-top:32px">Linked notes</div>
-        <div v-if="linkedLoading || noteLoading" class="space-y-2 py-1" aria-hidden="true">
+        <div v-if="(linkedLoading && !linkedGraphReady) || (noteLoading && !liveDoc)" class="space-y-2 py-1" aria-hidden="true">
           <div v-for="slot in 2" :key="slot" class="card-shimmer h-3.5 w-32 rounded bg-muted/50" />
         </div>
         <template v-else>
