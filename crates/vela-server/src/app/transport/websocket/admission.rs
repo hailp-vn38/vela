@@ -268,6 +268,14 @@ pub(super) async fn admit(
         .await
         .map_err(|error| match error {
             SessionProfileAdmissionError::Runtime(error) => {
+                // The `ws_auth` decision carries only the coarse reason; the runtime class
+                // (busy, quarantined, artifacts not ready, ...) would otherwise reach the client
+                // body alone.
+                warn!(
+                    event = "ws_profile_runtime_unavailable",
+                    runtime_error = error.code(),
+                    "provider runtime refused the session profile"
+                );
                 Rejection::ProfileRuntimeUnavailable(error.to_string())
             }
             SessionProfileAdmissionError::Denied => Rejection::DeviceNotAdmitted,

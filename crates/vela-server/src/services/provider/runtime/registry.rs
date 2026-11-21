@@ -19,6 +19,20 @@ use tokio::{
 };
 use tokio_util::sync::CancellationToken;
 
+/// Quarantine is sticky for the process lifetime and refuses every later admission of the
+/// version, so each transition is logged once with the provider and why; without it the operator
+/// sees only `provider_runtime_quarantined` at the session boundary.
+fn log_quarantine(version: &ProviderVersion, cause: &'static str) {
+    tracing::warn!(
+        subsystem = "provider.runtime",
+        event = "provider_runtime_quarantined",
+        provider = ?version.identity,
+        revision = version.revision,
+        cause,
+        "provider runtime quarantined until process restart"
+    );
+}
+
 pub struct ProviderRuntimeManager {
     metrics: Arc<super::RuntimeMetrics>,
     limits: RuntimeLimits,
@@ -55,7 +69,8 @@ struct Registry {
 }
 impl Registry {
     /// Quarantine a backing resource as one unit: its owner and every alias sharing it.
-    fn quarantine(&mut self, owner: &ProviderVersion) {
+    fn quarantine(&mut self, owner: &ProviderVersion, cause: &'static str) {
+        log_quarantine(owner, cause);
         for entry in self
             .entries
             .values_mut()
@@ -581,7 +596,7 @@ impl ProviderRuntimeManager {
                     }
                     if entry.state == RuntimeState::Ready && !entry.healthy() {
                         let owner = entry.owner.clone();
-                        registry.quarantine(&owner);
+                        registry.quarantine(&owner, "unhealthy");
                     }
                     let entry = registry
                         .entries
@@ -802,6 +817,7 @@ impl ProviderRuntimeManager {
                 entry.capabilities = capabilities;
                 entry.resource = Some(resource);
                 entry.state = if invalid {
+                    log_quarantine(version, "invalid_metadata");
                     entry.error = Some(RuntimeError::Quarantined);
                     RuntimeState::Quarantined
                 } else {
@@ -813,6 +829,7 @@ impl ProviderRuntimeManager {
                 // Cleanup is uncertain, so the reservation stays and this version is refused.
                 // The attempt itself has returned, so its loader capacity is released below
                 // and other providers or revisions can still be materialized.
+                log_quarantine(version, "build_uncleaned");
                 self.metrics.increment(super::RuntimeCounter::BuildFailure);
                 entry.state = RuntimeState::Quarantined;
                 entry.error = Some(RuntimeError::Quarantined);
@@ -1040,7 +1057,7 @@ impl ProviderRuntimeManager {
             .map(|(version, _)| version.clone())
             .collect();
         for owner in &unhealthy {
-            registry.quarantine(owner);
+            registry.quarantine(owner, "unhealthy");
         }
         let mut candidates: Vec<_> = registry
             .entries
@@ -1130,7 +1147,7 @@ impl ProviderRuntimeManager {
                 entry.unload_running = false;
                 entry.idle_since = now;
             }
-            registry.quarantine(version);
+            registry.quarantine(version, "unload_failed");
             return;
         }
         let bytes = entry.bytes;
@@ -1159,7 +1176,7 @@ impl ProviderRuntimeManager {
             .get(version)
             .is_some_and(|entry| entry.generation == generation && entry.unload_running);
         if running {
-            registry.quarantine(version);
+            registry.quarantine(version, "unload_timeout");
         }
     }
 
