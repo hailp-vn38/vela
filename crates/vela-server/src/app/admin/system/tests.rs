@@ -148,6 +148,7 @@ async fn system_live_requires_admin_auth_and_emits_initial_snapshot() {
     let state = AppState::new(config, LoadedProviders::default());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
+    crate::app::start_background(&state);
     let app = router_with_state(state.clone());
     let server = tokio::spawn(async move {
         axum::serve(listener, app).await.unwrap();

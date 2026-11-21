@@ -523,7 +523,7 @@ async fn application_rejects_missing_local_model_artifacts_before_binding() {
             .join(format!("vela-model-{}.db", uuid::Uuid::new_v4()))
             .display()
     );
-    assert!(vela_server::app::application(config).await.is_err());
+    assert!(vela_server::app::Startup::new(config).run().await.is_err());
 }
 
 struct FakeTtsWorker;

@@ -1,4 +1,5 @@
-use super::{AppState, admin_web_token, new_lifecycle, prepare_device_push, router_with_state};
+use super::{AppState, admin_web_token, prepare_device_push, router_with_state};
+use crate::lifecycle::RuntimeLifecycle;
 use crate::{
     config::AppConfig,
     database::Database,
@@ -64,7 +65,7 @@ presence_interval_seconds = 60
         config.clone(),
         Arc::new(ProviderSet::unavailable()),
         Some(database.clone()),
-        new_lifecycle(&config),
+        RuntimeLifecycle::from_config(&config),
     );
     state.device_presence = Arc::new(DevicePresence::new(
         Arc::new(SqlitePresenceStore::new(database)),

@@ -5,7 +5,7 @@ pub mod admin_auth;
 
 use std::sync::Arc;
 use vela_server::{
-    app::router_with_providers, config::AppConfig, database::Database, providers::ProviderSet,
+    app::bootstrap_with_providers, config::AppConfig, database::Database, providers::ProviderSet,
 };
 
 pub async fn provision(mut config: AppConfig) -> (AppConfig, Database) {
@@ -44,5 +44,5 @@ pub async fn provision(mut config: AppConfig) -> (AppConfig, Database) {
 pub async fn router(config: AppConfig, providers: Arc<ProviderSet>) -> axum::Router {
     let (config, database) = provision(config).await;
     drop(database);
-    router_with_providers(config, providers).await.unwrap()
+    bootstrap_with_providers(config, providers).await.unwrap()
 }

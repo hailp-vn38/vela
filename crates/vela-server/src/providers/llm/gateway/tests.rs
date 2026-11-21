@@ -402,9 +402,10 @@ async fn llm_gateway_provider_diagnostic_and_orchestrator_custom_executor() {
     use tokio_util::sync::CancellationToken;
 
     use crate::{
-        app::{AppState, new_lifecycle_from_grace_ms},
+        app::AppState,
         config::AppConfig,
         database::DesiredProvider,
+        lifecycle::RuntimeLifecycle,
         providers::LoadedProviders,
         services::{
             provider_runtime::{FactoryMaterializer, ProviderRuntimeManager, RuntimeLimits},
@@ -607,7 +608,7 @@ jwt_secret = "gw-draft-test-jwt-signing-secret-0123456789"
     let _ = std::fs::remove_file(&cfg_path);
     let cipher: Arc<dyn crate::database::secrets::SecretResolver> =
         Arc::new(CredentialCipher::new(1, &[0x42; 32]).expect("cipher"));
-    let lifecycle = new_lifecycle_from_grace_ms(1_000);
+    let lifecycle = RuntimeLifecycle::new(std::time::Duration::from_millis(1_000));
     let mut state = AppState::new_with_database_runtime_snapshot_resolver_usage_and_gateway(
         app_config.clone(),
         LoadedProviders::default(),

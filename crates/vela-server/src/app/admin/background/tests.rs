@@ -44,9 +44,10 @@ fn wav_and_mp4_attachment_validation_sanitizes_name_mime_and_base64() {
 #[tokio::test]
 async fn resume_waiting_api() {
     use crate::{
-        app::{AppState, new_lifecycle, router_with_state},
+        app::{AppState, router_with_state},
         config::AppConfig,
         database::{Database, credentials::CredentialCipher, secrets::SecretResolver},
+        lifecycle::RuntimeLifecycle,
         providers::ProviderSet,
     };
     use async_trait::async_trait;
@@ -125,7 +126,7 @@ jwt_secret = "jobs-test-jwt-signing-secret-0123456789"
     let config: AppConfig = toml::from_str(&config_str).unwrap();
     let database = Database::connect(&config.database).await.unwrap();
     let resolver: Arc<dyn SecretResolver> = Arc::new(CredentialCipher::new(1, &[9u8; 32]).unwrap());
-    let lifecycle = new_lifecycle(&config);
+    let lifecycle = RuntimeLifecycle::from_config(&config);
     let mut state = AppState::from_provider_set_with_database_resolver_and_shutdown(
         config,
         Arc::new(ProviderSet::unavailable()),
@@ -243,9 +244,10 @@ jwt_secret = "jobs-test-jwt-signing-secret-0123456789"
 #[tokio::test]
 async fn recipe_admin_http_lists_validates_and_runs_playlist_recipe() {
     use crate::{
-        app::{AppState, new_lifecycle, router_with_state},
+        app::{AppState, router_with_state},
         config::AppConfig,
         database::{Database, credentials::CredentialCipher, secrets::SecretResolver},
+        lifecycle::RuntimeLifecycle,
         providers::ProviderSet,
         services::task_flow::{
             NormalizedWikiHostTool, PLAYLIST_COMPLETION_TOOL, PLAYLIST_DOMAIN_SELECTOR,
@@ -405,7 +407,7 @@ async fn recipe_admin_http_lists_validates_and_runs_playlist_recipe() {
         Arc::new(ProviderSet::unavailable()),
         Some(db),
         resolver,
-        new_lifecycle(&config),
+        RuntimeLifecycle::from_config(&config),
     );
     state.wiki_engine = Some(engine);
     state.orchestrator = Some(orchestrator);

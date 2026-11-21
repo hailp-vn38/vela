@@ -9,7 +9,7 @@ use sqlx::SqlitePool;
 use tokio::task::JoinHandle;
 use url::Url;
 use vela_server::{
-    app::{BootstrapError, bootstrap_with_providers, bootstrap_with_providers_and_secret_resolver},
+    app::{BootstrapError, ProviderStartupFailure, Startup, bootstrap_with_providers},
     config::{
         AdminApiConfig, AppConfig, AudioConfig, AuthConfig, BargeInConfig, DatabaseConfig,
         DeploymentConfig, LimitsConfig, LlmConfig, McpConfig, ProviderDefaultsConfig,
@@ -215,13 +215,12 @@ impl SecretResolver for TestSecrets {
 }
 
 async fn serve_with_credentials(url: String) -> (String, JoinHandle<()>) {
-    let router = bootstrap_with_providers_and_secret_resolver(
-        config(url),
-        Arc::new(ProviderSet::unavailable()),
-        Arc::new(TestSecrets),
-    )
-    .await
-    .unwrap();
+    let router = Startup::new(config(url))
+        .with_providers(Arc::new(ProviderSet::unavailable()))
+        .with_secret_resolver(Arc::new(TestSecrets))
+        .run()
+        .await
+        .unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let task = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
@@ -262,7 +261,10 @@ async fn a_required_default_template_provider_failure_refuses_to_start() {
     let Err(error) = boot(config(url)).await else {
         panic!("a required provider failure must block startup before the listener binds");
     };
-    assert!(matches!(error, BootstrapError::Provider));
+    assert!(matches!(
+        error,
+        BootstrapError::Provider(ProviderStartupFailure::RequiredUnavailable { .. })
+    ));
 }
 
 #[tokio::test]
@@ -379,7 +381,10 @@ async fn a_required_provider_that_collides_with_a_deployment_instance_refuses_to
     let Err(error) = boot(config(url)).await else {
         panic!("a required provider key collision must be a startup validation error");
     };
-    assert!(matches!(error, BootstrapError::Provider));
+    assert!(matches!(
+        error,
+        BootstrapError::Provider(ProviderStartupFailure::RequiredUnavailable { .. })
+    ));
 }
 
 #[tokio::test]

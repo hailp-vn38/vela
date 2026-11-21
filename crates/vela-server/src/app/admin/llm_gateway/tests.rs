@@ -1,9 +1,10 @@
 use crate::app::admin_web_token;
 
 use crate::{
-    app::{AppState, new_lifecycle, router_with_state},
+    app::{AppState, router_with_state},
     config::AppConfig,
     database::{Database, credentials::CredentialCipher, secrets::SecretResolver},
+    lifecycle::RuntimeLifecycle,
     providers::ProviderSet,
     services::llm_gateway::{
         FakeOAuthVendorDriver, GatewayVendor, LlmGatewayHub, OAuthVendorDriver,
@@ -45,7 +46,7 @@ jwt_secret = "llm-gateway-test-jwt-signing-secret-0123456789"
     let database = Database::connect(&config.database).await.unwrap();
     let pool = database.pool().clone();
     let resolver: Arc<dyn SecretResolver> = Arc::new(CredentialCipher::new(1, &[9u8; 32]).unwrap());
-    let lifecycle = new_lifecycle(&config);
+    let lifecycle = RuntimeLifecycle::from_config(&config);
     let mut state = AppState::from_provider_set_with_database_resolver_and_shutdown(
         config,
         Arc::new(ProviderSet::unavailable()),
