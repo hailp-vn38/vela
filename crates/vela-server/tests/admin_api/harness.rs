@@ -18,7 +18,7 @@ pub use std::{
 pub use reqwest::{Client, StatusCode};
 pub use serde_json::{Value, json};
 pub use vela_server::{
-    app::{AppState, bootstrap_with_providers_and_secret_resolver, router_with_state},
+    app::{AppState, Startup, router_with_state},
     audio::PcmF32Mono,
     config::AppConfig,
     database::Database,
@@ -297,13 +297,12 @@ jwt_secret = "admin-harness-signing-secret-0123456789"
     .unwrap();
     let config = AppConfig::parse_and_resolve(&config_path).unwrap();
     fs::remove_file(config_path).unwrap();
-    let router = bootstrap_with_providers_and_secret_resolver(
-        config,
-        Arc::new(ProviderSet::unavailable()),
-        resolver,
-    )
-    .await
-    .unwrap();
+    let router = Startup::new(config)
+        .with_providers(Arc::new(ProviderSet::unavailable()))
+        .with_secret_resolver(resolver)
+        .run()
+        .await
+        .unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let task = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });

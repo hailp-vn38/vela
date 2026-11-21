@@ -5,10 +5,7 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use reqwest::{Client, StatusCode};
 use serde_json::{Value, json};
 use std::{fs, sync::Arc, time::Duration};
-use vela_server::{
-    app::bootstrap_with_providers_and_secret_resolver, config::AppConfig,
-    database::secrets::EnvSecretResolver, providers::ProviderSet,
-};
+use vela_server::{app::bootstrap_with_providers, config::AppConfig, providers::ProviderSet};
 
 const JWT_SECRET: &str = "admin-signing-secret-0123456789abcdef";
 const OTHER_SECRET: &str = "a-different-signing-secret-0123456789";
@@ -75,13 +72,9 @@ fn validated_prod_example(api_block: &str, voice_token: &str) -> Result<AppConfi
 
 async fn serve(database_uri: &str, jwt_secret: &str, ttl_secs: u64) -> String {
     let config = parse(&config_text(database_uri, jwt_secret, ttl_secs)).unwrap();
-    let router = bootstrap_with_providers_and_secret_resolver(
-        config,
-        Arc::new(ProviderSet::unavailable()),
-        Arc::new(EnvSecretResolver),
-    )
-    .await
-    .unwrap();
+    let router = bootstrap_with_providers(config, Arc::new(ProviderSet::unavailable()))
+        .await
+        .unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });

@@ -16,10 +16,9 @@ use futures_util::{SinkExt, StreamExt};
 use reqwest::{Client, StatusCode};
 use std::{fs, sync::Arc, time::Duration};
 use vela_server::{
-    app::bootstrap_with_providers_and_secret_resolver,
+    app::bootstrap_with_providers,
     audio::PcmF32Mono,
     config::AppConfig,
-    database::secrets::EnvSecretResolver,
     providers::{
         AsrError, AsrEvent, AsrProvider, AsrResult, AsrSession, LlmError, LlmProvider, ProviderSet,
         TtsError, TtsProvider,
@@ -76,13 +75,7 @@ jwt_secret="web-assistant-test-jwt-signing-secret-0123456789"
     .unwrap();
     let config = AppConfig::parse_and_resolve(&path).unwrap();
     fs::remove_file(path).unwrap();
-    let router = bootstrap_with_providers_and_secret_resolver(
-        config,
-        providers,
-        Arc::new(EnvSecretResolver),
-    )
-    .await
-    .unwrap();
+    let router = bootstrap_with_providers(config, providers).await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let task = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });

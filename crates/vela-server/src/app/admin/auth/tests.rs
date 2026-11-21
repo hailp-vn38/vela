@@ -92,6 +92,11 @@ async fn start_admin_server(state: &crate::app::AppState) -> (String, tokio::tas
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let server_state = state.clone();
+    // Only the System Live task: these tests assert the stream stays quiet, so resource sampling
+    // and the other background loops stay off.
+    server_state
+        .system_live()
+        .start(server_state.lifecycle.stopping().clone());
     let server = tokio::spawn(async move {
         axum::serve(listener, router_with_state(server_state))
             .await

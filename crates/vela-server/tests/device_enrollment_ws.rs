@@ -13,9 +13,10 @@ use tokio_tungstenite::{
     tungstenite::{Message, client::IntoClientRequest},
 };
 use vela_server::{
-    app::{AppState, bootstrap_with_providers, new_lifecycle, router_with_state},
+    app::{AppState, bootstrap_with_providers, router_with_state},
     config::*,
     database::Database,
+    lifecycle::RuntimeLifecycle,
     providers::ProviderSet,
     services::device_enrollment::EnrollmentRuntime,
 };
@@ -131,7 +132,7 @@ async fn start() -> Server {
     crate::admin_auth::seed_default_admin_password(database.pool()).await;
     sqlx::query("INSERT INTO agents (key,name,enabled,created_at,updated_at) VALUES ('agent','Agent',1,1,1)")
         .execute(database.pool()).await.unwrap();
-    let lifecycle = new_lifecycle(&config);
+    let lifecycle = RuntimeLifecycle::from_config(&config);
     let runtime = EnrollmentRuntime::prepare(&config.database.devices.enrollment)
         .await
         .unwrap();
