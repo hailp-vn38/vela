@@ -84,7 +84,7 @@ impl Workload {
             Target::Llm => parse_llm_workload(&bytes)?,
             Target::TtsProvider | Target::TtsDelivery => unreachable!(),
         };
-        if schema_version != 1 || version.trim().is_empty() || items.is_empty() {
+        if schema_version != 1 || !is_safe_report_identifier(&version) || items.is_empty() {
             return Err(Category::Workload);
         }
         redact_unsafe_report_ids(&mut items);
@@ -102,13 +102,13 @@ impl Workload {
 
 fn redact_unsafe_report_ids(items: &mut [WorkloadItem]) {
     for (index, item) in items.iter_mut().enumerate() {
-        if !is_safe_report_id(&item.id) {
+        if !is_safe_report_identifier(&item.id) {
             item.id = format!("~item-{:04}", index + 1);
         }
     }
 }
 
-fn is_safe_report_id(id: &str) -> bool {
+fn is_safe_report_identifier(id: &str) -> bool {
     let Some(first) = id.chars().next() else {
         return false;
     };
