@@ -7,6 +7,7 @@ mod common;
 mod deletion;
 mod devices;
 mod history;
+mod inference_api;
 mod knowledge;
 mod llm_gateway;
 mod mcp;
@@ -36,7 +37,8 @@ use common::{
     now, page_bounds, security, sql_error, valid_identity, valid_key, valid_metadata, valid_text,
     write_error,
 };
-use middleware::{authenticate, id, request_id, transport};
+use middleware::{authenticate, transport};
+pub(crate) use middleware::{id, request_id};
 use serde::Deserialize;
 use serde_json::Value;
 use uuid::Uuid;

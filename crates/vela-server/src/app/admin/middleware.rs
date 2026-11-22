@@ -69,7 +69,7 @@ pub(super) async fn transport(request: Request, next: Next) -> Response {
     next.run(request).await
 }
 
-pub(super) async fn request_id(mut request: Request, next: Next) -> Response {
+pub(crate) async fn request_id(mut request: Request, next: Next) -> Response {
     let id = Uuid::new_v4().to_string();
     tracing::Span::current().record("request_id", id.as_str());
     request.extensions_mut().insert(RequestId(id.clone()));
@@ -206,7 +206,7 @@ pub(super) async fn wait_for_admin_stream_revocation(
 #[derive(Clone)]
 struct RequestId(String);
 
-pub(super) fn id(request: &Request) -> &str {
+pub(crate) fn id(request: &Request) -> &str {
     request
         .extensions()
         .get::<RequestId>()

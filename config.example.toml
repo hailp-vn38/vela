@@ -51,6 +51,8 @@ queue_capacity = 256
 # auth.token or the System MCP JWT key). Override with VOICE_ADMIN_JWT_SECRET.
 [api]
 enabled = false
+# Serves the Inference API under /v1 (needs api.enabled). Override with VOICE_INFERENCE_API_ENABLED.
+inference_api_enabled = false
 jwt_secret = ""
 
 [orchestrator]

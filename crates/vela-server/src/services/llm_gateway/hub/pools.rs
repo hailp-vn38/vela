@@ -538,7 +538,7 @@ impl LlmGatewayHub {
             .ok_or(GatewayError::PoolModelNotFound)
     }
 
-    pub(super) async fn load_pool_models(
+    pub(crate) async fn load_pool_models(
         &self,
         vendor_filter: Option<GatewayVendor>,
     ) -> Result<Vec<GatewayPoolModelView>, GatewayError> {

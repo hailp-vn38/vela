@@ -103,6 +103,7 @@ pub struct AppState {
     /// Set by `app::start_background`: every long-lived task belongs to state at most once.
     pub(crate) background_started: Arc<std::sync::atomic::AtomicBool>,
     pub llm_gateway_hub: Arc<crate::services::llm_gateway::LlmGatewayHub>,
+    pub(crate) inference_api: Arc<crate::services::inference_api::InferenceApi>,
     pub(crate) provider_build_context: Arc<crate::providers::ProviderBuildContext>,
     /// Process-local provider health observations shared by Admin and provider traffic.
     pub(crate) provider_health: crate::services::provider::health::ProviderHealth,
@@ -990,6 +991,10 @@ impl AppState {
         let provider_build_context = Arc::new(crate::providers::ProviderBuildContext::from_hub(
             &llm_gateway_hub,
         ));
+        let inference_api = Arc::new(crate::services::inference_api::InferenceApi::new(
+            database.as_ref().map(|db| db.pool().clone()),
+            Arc::clone(&llm_gateway_hub),
+        ));
         let provider_health = crate::services::provider::health::ProviderHealth::new(Arc::new(
             crate::services::provider::health::ProductionProber::new(
                 Arc::clone(&config),
@@ -1034,6 +1039,7 @@ impl AppState {
             device_presence,
             background_started: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             llm_gateway_hub,
+            inference_api,
             provider_build_context,
             provider_health,
             llm_usage,

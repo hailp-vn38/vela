@@ -1239,6 +1239,9 @@ impl Default for DevicePushConfig {
 pub struct AdminApiConfig {
     #[serde(default)]
     pub enabled: bool,
+    /// Mounts the Inference API under `/v1`. Takes effect only when `enabled` is also true.
+    #[serde(default)]
+    pub inference_api_enabled: bool,
     /// Admin Signing Secret: HS256 key for Admin Web Tokens. Kept out of SQLite on purpose.
     #[serde(default)]
     pub jwt_secret: SecretString,
@@ -1255,6 +1258,7 @@ impl Default for AdminApiConfig {
     fn default() -> Self {
         Self {
             enabled: false,
+            inference_api_enabled: false,
             jwt_secret: SecretString::default(),
             token_ttl_secs: default_admin_token_ttl_secs(),
             provider_tests: ProviderTestsConfig::default(),
