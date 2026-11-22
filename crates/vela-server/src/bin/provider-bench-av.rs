@@ -6,8 +6,8 @@ use std::{
 use serde::Deserialize;
 use vela_server::{
     benchmark::{
-        AsrBenchmarkResult, AsrFeedMode, LlmBenchmarkResult, MetricSummary, ReportSink,
-        VadBenchmarkResult, run_asr_provider, run_llm_provider, run_vad_provider, summarize,
+        AsrBenchmarkResult, AsrFeedMode, LlmBenchmarkResult, ReportSink, VadBenchmarkResult,
+        run_asr_provider, run_llm_provider, run_vad_provider, summarize,
     },
     config::{AppConfig, BenchmarkTarget},
     providers::{
@@ -46,12 +46,12 @@ async fn main() -> anyhow::Result<()> {
         "asr" => {
             let workload = load_workload(&args.workload)?;
             let audio = load_audio(&args.workload, &workload)?;
-            run_asr(args, workload, audio, registry)
+            run_asr(args, workload, audio, registry).await
         }
         "vad" => {
             let workload = load_workload(&args.workload)?;
             let audio = load_audio(&args.workload, &workload)?;
-            run_vad(args, workload, audio, registry)
+            run_vad(args, workload, audio, registry).await
         }
         "llm" => run_llm(args, registry).await,
         _ => anyhow::bail!("target must be asr, vad, or llm"),
@@ -102,14 +102,18 @@ async fn run_llm(
     )?;
     for item in &workload.items {
         for _ in 0..args.warmup {
-            let sample = run_llm_provider(provider.as_ref(), request_from_item(item)?).await?;
+            let sample = run_llm_provider(provider.as_ref(), request_from_item(item)?)
+                .await
+                .map_err(|e| anyhow::anyhow!(e.as_str()))?;
             qualify_llm(&sample)?;
         }
     }
     let mut samples = Vec::new();
     for _ in 0..args.iterations {
         for item in &workload.items {
-            let sample = run_llm_provider(provider.as_ref(), request_from_item(item)?).await?;
+            let sample = run_llm_provider(provider.as_ref(), request_from_item(item)?)
+                .await
+                .map_err(|e| anyhow::anyhow!(e.as_str()))?;
             qualify_llm(&sample)?;
             samples.push(sample);
         }
@@ -169,7 +173,7 @@ fn qualify_llm(sample: &vela_server::benchmark::LlmRunMetrics) -> anyhow::Result
     Ok(())
 }
 
-fn run_asr(
+async fn run_asr(
     args: Args,
     workload: Workload,
     audio: Vec<(String, Vec<f32>)>,
@@ -185,13 +189,19 @@ fn run_asr(
     )?;
     for (_, samples) in &audio {
         for _ in 0..args.warmup {
-            run_asr_provider(provider.as_ref(), samples, args.feed)?;
+            run_asr_provider(provider.as_ref(), samples, args.feed)
+                .await
+                .map_err(|e| anyhow::anyhow!(e.as_str()))?;
         }
     }
     let mut samples = Vec::new();
     for _ in 0..args.iterations {
         for (_, pcm) in &audio {
-            samples.push(run_asr_provider(provider.as_ref(), pcm, args.feed)?);
+            samples.push(
+                run_asr_provider(provider.as_ref(), pcm, args.feed)
+                    .await
+                    .map_err(|e| anyhow::anyhow!(e.as_str()))?,
+            );
         }
     }
     if samples.iter().any(|sample| sample.final_text_chars == 0) {
@@ -227,7 +237,7 @@ fn run_asr(
     publish(&result, args.output.as_deref(), args.overwrite)
 }
 
-fn run_vad(
+async fn run_vad(
     args: Args,
     workload: Workload,
     audio: Vec<(String, Vec<f32>)>,
@@ -239,13 +249,19 @@ fn run_vad(
     let provider = factory.build(instance, &config.runtime)?;
     for (_, samples) in &audio {
         for _ in 0..args.warmup {
-            run_vad_provider(provider.as_ref(), samples)?;
+            run_vad_provider(provider.as_ref(), samples)
+                .await
+                .map_err(|e| anyhow::anyhow!(e.as_str()))?;
         }
     }
     let mut samples = Vec::new();
     for _ in 0..args.iterations {
         for (_, pcm) in &audio {
-            samples.push(run_vad_provider(provider.as_ref(), pcm)?);
+            samples.push(
+                run_vad_provider(provider.as_ref(), pcm)
+                    .await
+                    .map_err(|e| anyhow::anyhow!(e.as_str()))?,
+            );
         }
     }
     let result = VadBenchmarkResult {
