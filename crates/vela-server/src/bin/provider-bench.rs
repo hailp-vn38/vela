@@ -1,7 +1,9 @@
-use std::{env, fs, io::Write, path::PathBuf, process::ExitCode, time::Instant};
+use std::{env, path::PathBuf, process::ExitCode, time::Instant};
 
 use vela_server::{
-    benchmark::{BenchmarkErrorCategory, TtsBenchmarkMode, TtsBenchmarkResult, run_tts_benchmark},
+    benchmark::{
+        BenchmarkErrorCategory, ReportSink, TtsBenchmarkMode, TtsBenchmarkResult, run_tts_benchmark,
+    },
     config::{AppConfig, BenchmarkTarget},
     providers::{TtsSelection, compiled_provider_adapter_registry},
 };
@@ -23,28 +25,18 @@ fn main() -> ExitCode {
     };
     let output = args.output.clone();
     let overwrite = args.overwrite;
-    match run(args) {
+    let sink = ReportSink::new(output, overwrite);
+    match run(args, &sink) {
         Ok(report) => {
             print_report(&report);
             ExitCode::SUCCESS
         }
         Err(category) => {
-            if category != BenchmarkErrorCategory::OutputIo
-                && let Some(path) = output
-            {
-                let _ = write_failure(&path, overwrite, category);
-            }
+            sink.publish_failure(category);
             eprintln!("PROVIDER BENCHMARK: FAIL ({})", category.as_str());
             ExitCode::FAILURE
         }
     }
-}
-
-#[derive(serde::Serialize)]
-struct FailureReport {
-    schema_version: u8,
-    status: &'static str,
-    error_category: BenchmarkErrorCategory,
 }
 
 fn parse_args() -> Result<Args, ()> {
@@ -78,7 +70,7 @@ fn parse_args() -> Result<Args, ()> {
     Ok(args)
 }
 
-fn run(args: Args) -> Result<TtsBenchmarkResult, BenchmarkErrorCategory> {
+fn run(args: Args, sink: &ReportSink) -> Result<TtsBenchmarkResult, BenchmarkErrorCategory> {
     let overall_started = Instant::now();
     let config_path = args.config.unwrap_or_else(|| {
         vela_server::config::env_var("VELA_CONFIG")
@@ -150,69 +142,8 @@ fn run(args: Args) -> Result<TtsBenchmarkResult, BenchmarkErrorCategory> {
     report.provider_build_and_readiness_ms = Some(provider_build_and_readiness_ms);
     report.worker_open_ms = Some(worker_open_ms);
     report.overall_elapsed_ms = Some(elapsed_ms(overall_started));
-    if let Some(output) = args.output {
-        write_json(&output, args.overwrite, &report)?;
-    }
+    sink.publish(&report)?;
     Ok(report)
-}
-
-fn write_json(
-    path: &PathBuf,
-    overwrite: bool,
-    report: &TtsBenchmarkResult,
-) -> Result<(), BenchmarkErrorCategory> {
-    write_json_value(path, overwrite, report)
-}
-
-fn write_failure(
-    path: &PathBuf,
-    overwrite: bool,
-    category: BenchmarkErrorCategory,
-) -> Result<(), BenchmarkErrorCategory> {
-    write_json_value(
-        path,
-        overwrite,
-        &FailureReport {
-            schema_version: 1,
-            status: "failed",
-            error_category: category,
-        },
-    )
-}
-
-fn write_json_value(
-    path: &PathBuf,
-    overwrite: bool,
-    value: &impl serde::Serialize,
-) -> Result<(), BenchmarkErrorCategory> {
-    if path.exists() && !overwrite {
-        return Err(BenchmarkErrorCategory::OutputIo);
-    }
-    let parent = path.parent().ok_or(BenchmarkErrorCategory::OutputIo)?;
-    if !parent.as_os_str().is_empty() {
-        fs::create_dir_all(parent).map_err(|_| BenchmarkErrorCategory::OutputIo)?;
-    }
-    let name = path.file_name().ok_or(BenchmarkErrorCategory::OutputIo)?;
-    let temporary = parent.join(format!(
-        ".{}.{}.tmp",
-        name.to_string_lossy(),
-        std::process::id()
-    ));
-    let payload = serde_json::to_vec_pretty(value).map_err(|_| BenchmarkErrorCategory::OutputIo)?;
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&temporary)
-        .map_err(|_| BenchmarkErrorCategory::OutputIo)?;
-    file.write_all(&payload)
-        .and_then(|_| file.sync_all())
-        .map_err(|_| BenchmarkErrorCategory::OutputIo)?;
-    if overwrite {
-        fs::rename(&temporary, path).map_err(|_| BenchmarkErrorCategory::OutputIo)
-    } else {
-        fs::hard_link(&temporary, path).map_err(|_| BenchmarkErrorCategory::OutputIo)?;
-        fs::remove_file(&temporary).map_err(|_| BenchmarkErrorCategory::OutputIo)
-    }
 }
 
 fn print_report(report: &TtsBenchmarkResult) {
@@ -226,82 +157,4 @@ fn print_report(report: &TtsBenchmarkResult) {
 
 fn elapsed_ms(started: Instant) -> f64 {
     started.elapsed().as_secs_f64() * 1_000.0
-}
-
-#[cfg(test)]
-mod tests {
-    use std::{
-        fs,
-        sync::atomic::{AtomicUsize, Ordering},
-        time::{SystemTime, UNIX_EPOCH},
-    };
-
-    use super::{BenchmarkErrorCategory, write_failure, write_json_value};
-
-    static NEXT_DIRECTORY: AtomicUsize = AtomicUsize::new(0);
-
-    fn temporary_directory() -> std::path::PathBuf {
-        std::env::temp_dir().join(format!(
-            "provider-bench-output-{}-{}-{}",
-            std::process::id(),
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_nanos(),
-            NEXT_DIRECTORY.fetch_add(1, Ordering::Relaxed),
-        ))
-    }
-
-    #[test]
-    fn output_without_overwrite_never_replaces_an_existing_file() {
-        let directory = temporary_directory();
-        fs::create_dir(&directory).unwrap();
-        let path = directory.join("report.json");
-        fs::write(&path, "original").unwrap();
-
-        assert_eq!(
-            write_json_value(&path, false, &serde_json::json!({"status": "passed"})),
-            Err(BenchmarkErrorCategory::OutputIo)
-        );
-        assert_eq!(fs::read_to_string(&path).unwrap(), "original");
-        fs::remove_dir_all(directory).unwrap();
-    }
-
-    #[test]
-    fn output_publish_and_overwrite_are_explicit() {
-        let directory = temporary_directory();
-        fs::create_dir(&directory).unwrap();
-        let path = directory.join("report.json");
-
-        write_json_value(&path, false, &serde_json::json!({"version": 1})).unwrap();
-        assert_eq!(fs::read_to_string(&path).unwrap(), "{\n  \"version\": 1\n}");
-        write_json_value(&path, true, &serde_json::json!({"version": 2})).unwrap();
-        assert_eq!(fs::read_to_string(&path).unwrap(), "{\n  \"version\": 2\n}");
-        fs::remove_dir_all(directory).unwrap();
-    }
-
-    #[test]
-    fn output_creates_a_missing_parent_directory() {
-        let directory = temporary_directory();
-        let path = directory.join("nested").join("report.json");
-
-        write_json_value(&path, false, &serde_json::json!({"version": 1})).unwrap();
-
-        assert_eq!(fs::read_to_string(path).unwrap(), "{\n  \"version\": 1\n}");
-        fs::remove_dir_all(directory).unwrap();
-    }
-
-    #[test]
-    fn failure_output_contains_only_the_stable_category() {
-        let directory = temporary_directory();
-        fs::create_dir(&directory).unwrap();
-        let path = directory.join("report.json");
-
-        write_failure(&path, false, BenchmarkErrorCategory::ModelPreparation).unwrap();
-        assert_eq!(
-            fs::read_to_string(&path).unwrap(),
-            "{\n  \"schema_version\": 1,\n  \"status\": \"failed\",\n  \"error_category\": \"model_preparation\"\n}"
-        );
-        fs::remove_dir_all(directory).unwrap();
-    }
 }

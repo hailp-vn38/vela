@@ -6,8 +6,8 @@ use std::{
 use serde::Deserialize;
 use vela_server::{
     benchmark::{
-        AsrBenchmarkResult, AsrFeedMode, LlmBenchmarkResult, VadBenchmarkResult,
-        run_asr_provider, run_llm_provider, run_vad_provider, summarize,
+        AsrBenchmarkResult, AsrFeedMode, LlmBenchmarkResult, MetricSummary, ReportSink,
+        VadBenchmarkResult, run_asr_provider, run_llm_provider, run_vad_provider, summarize,
     },
     config::{AppConfig, BenchmarkTarget},
     providers::{
@@ -35,6 +35,7 @@ struct Args {
     warmup: usize,
     iterations: usize,
     output: Option<PathBuf>,
+    overwrite: bool,
 }
 
 #[tokio::main]
@@ -130,7 +131,7 @@ async fn run_llm(
             .expect("a successful benchmark has at least one measured sample"),
         samples,
     };
-    publish(&result, args.output.as_deref())
+    publish(&result, args.output.as_deref(), args.overwrite)
 }
 
 fn request_from_item(item: &LlmWorkloadItem) -> anyhow::Result<LlmRequest> {
@@ -223,7 +224,7 @@ fn run_asr(
         .expect("a successful benchmark has at least one measured sample"),
         samples,
     };
-    publish(&result, args.output.as_deref())
+    publish(&result, args.output.as_deref(), args.overwrite)
 }
 
 fn run_vad(
@@ -267,7 +268,7 @@ fn run_vad(
             .expect("a successful benchmark has at least one measured sample"),
         samples,
     };
-    publish(&result, args.output.as_deref())
+    publish(&result, args.output.as_deref(), args.overwrite)
 }
 
 fn parse_args() -> anyhow::Result<Args> {
@@ -281,6 +282,7 @@ fn parse_args() -> anyhow::Result<Args> {
         warmup: 1,
         iterations: 1,
         output: None,
+        overwrite: false,
     };
     while let Some(flag) = values.next() {
         match flag.as_str() {
@@ -296,6 +298,7 @@ fn parse_args() -> anyhow::Result<Args> {
             "--warmup" => args.warmup = values.next().ok_or_else(usage)?.parse()?,
             "--iterations" => args.iterations = values.next().ok_or_else(usage)?.parse()?,
             "--output" => args.output = Some(values.next().ok_or_else(usage)?.into()),
+            "--overwrite" => args.overwrite = true,
             _ => return Err(usage()),
         }
     }
@@ -334,24 +337,28 @@ fn load_audio(
                 .parent()
                 .unwrap_or_else(|| Path::new("."))
                 .join(&item.path);
-            Ok((item.id.clone(), read_canonical_wav(&path)?))
+            Ok((item.id.clone(), read_canonical_wav(&path, &item.id)?))
         })
         .collect()
 }
 
-fn read_canonical_wav(path: &Path) -> anyhow::Result<Vec<f32>> {
-    let mut reader = hound::WavReader::open(path)?;
+fn read_canonical_wav(path: &Path, item_id: &str) -> anyhow::Result<Vec<f32>> {
+    let mut reader = hound::WavReader::open(path)
+        .map_err(|_| anyhow::anyhow!("workload item {item_id} is not a readable WAV"))?;
     let spec = reader.spec();
     if spec.channels != 1
         || spec.sample_rate != 16_000
         || spec.bits_per_sample != 16
         || spec.sample_format != hound::SampleFormat::Int
     {
-        anyhow::bail!("{} must be PCM16 mono 16 kHz", path.display())
+        anyhow::bail!("workload item {item_id} must be PCM16 mono 16 kHz")
     }
-    let samples = reader.samples::<i16>().collect::<Result<Vec<_>, _>>()?;
+    let samples = reader
+        .samples::<i16>()
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| anyhow::anyhow!("workload item {item_id} contains invalid PCM"))?;
     if samples.is_empty() {
-        anyhow::bail!("{} must not be empty", path.display())
+        anyhow::bail!("workload item {item_id} must not be empty")
     }
     Ok(samples
         .into_iter()
@@ -359,15 +366,18 @@ fn read_canonical_wav(path: &Path) -> anyhow::Result<Vec<f32>> {
         .collect())
 }
 
-fn publish(value: &impl serde::Serialize, output: Option<&Path>) -> anyhow::Result<()> {
-    let json = serde_json::to_string_pretty(value)?;
-    if let Some(path) = output {
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        fs::write(path, json)?;
-    } else {
-        println!("{json}");
+fn publish(
+    value: &impl serde::Serialize,
+    output: Option<&Path>,
+    overwrite: bool,
+) -> anyhow::Result<()> {
+    ReportSink::new(output.map(Path::to_path_buf), overwrite)
+        .publish(value)
+        .map_err(|category| {
+            anyhow::anyhow!("benchmark report output failed ({})", category.as_str())
+        })?;
+    if output.is_none() {
+        println!("{}", serde_json::to_string_pretty(value)?);
     }
     Ok(())
 }
