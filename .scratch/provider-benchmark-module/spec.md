@@ -1,6 +1,6 @@
 # Provider Benchmark Module: một module đo hiệu năng cho mọi loại provider
 
-Status: ready-for-agent
+Status: resolved
 
 Nguồn: rà soát flow benchmark ngày 2026-11-22. Quyết định: [ADR 0159](../../docs/adr/0159-single-provider-benchmark-module.md), thay thế phạm vi, CLI và schema của [ADR 0047](../../docs/adr/0047-tts-provider-benchmark-boundaries.md) nhưng giữ ranh giới đo TTS. Giữ [ADR 0076](../../docs/adr/0076-provider-owned-model-assets.md) (`prepare_models`). Từ vựng: [CONTEXT.md](../../CONTEXT.md) (Provider Benchmark, Provider Model Preparation, Typed Provider Configuration).
 
@@ -259,3 +259,8 @@ Mỗi ticket là một commit qua test. Ticket 01 và 02 độc lập. Ticket 03
 5. [05 — Gộp CLI vào `provider-bench`](issues/05-single-cli.md)
 6. [06 — `provider-runtime-bench` ghi qua `ReportSink`](issues/06-runtime-bench-report-sink.md)
 7. [07 — Cập nhật tài liệu và chấp nhận ADR 0159](issues/07-docs-and-adr.md)
+
+
+## Implementation summary
+
+- 2026-11-22: All seven tickets resolved on `feat/provider-benchmark-module`; each ticket was merged on the integration branch and updated in its issue file. Final code review is the remaining validation step.
