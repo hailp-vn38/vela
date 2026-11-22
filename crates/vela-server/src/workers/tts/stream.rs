@@ -1,4 +1,4 @@
-use super::pool::release_terminal;
+use super::pool::{await_late_terminal, mark_quarantined, quarantine_slot, release_terminal};
 use super::*;
 
 impl TtsWorkerRuntime {
@@ -265,10 +265,7 @@ impl TtsWorkerRuntime {
             .is_some_and(|deadline| Instant::now() >= deadline)
             && !slot.cleanup_reported
         {
-            slot.quarantined = true;
-            slot.cleanup_reported = true;
-            let worker = slot.worker;
-            state.workers[worker].quarantined = true;
+            quarantine_slot(&self.state, &mut state, lease);
             return Ok(Some(TtsWorkerEvent::CleanupTimedOut));
         }
         let event = match slot
@@ -346,14 +343,13 @@ impl TtsWorkerRuntime {
                     _ => break false,
                 }
             };
-            let mut state = state.lock().expect("TTS worker state poisoned");
+            let mut guard = state.lock().expect("TTS worker state poisoned");
             if terminal {
-                release_terminal(&mut state, lease);
-            } else if let Some(slot) = state.slots.get_mut(&lease) {
-                slot.quarantined = true;
-                slot.cleanup_reported = true;
-                let worker = slot.worker;
-                state.workers[worker].quarantined = true;
+                release_terminal(&mut guard, lease);
+            } else if mark_quarantined(&mut guard, lease) {
+                // This thread already owns the late acknowledgement; keep waiting for it.
+                drop(guard);
+                await_late_terminal(&state, lease, &events);
             }
         });
         Ok(())

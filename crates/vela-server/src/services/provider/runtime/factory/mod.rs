@@ -370,6 +370,13 @@ impl RuntimeResource for OwnedRuntimeResource {
     fn materialization_timings(&self) -> MaterializationTimings {
         self.timings
     }
+    fn unload_ready(&self) -> bool {
+        self.catalog
+            .lock()
+            .expect("runtime resource poisoned")
+            .as_ref()
+            .is_none_or(|resident| resident.unload_ready())
+    }
     fn unload(&self) -> bool {
         let mut catalog = self.catalog.lock().expect("runtime resource poisoned");
         let Some(resident) = catalog.as_ref() else {

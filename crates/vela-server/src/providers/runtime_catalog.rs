@@ -169,6 +169,10 @@ impl RuntimeCatalog {
     pub(crate) fn shutdown_acknowledged(&self) -> bool {
         shutdown_residents(self.residents())
     }
+    /// Whether every resident could acknowledge shutdown now; nothing is closed.
+    pub(crate) fn unload_ready(&self) -> bool {
+        self.residents().all(|runtime| runtime.unload_ready())
+    }
     /// Atomically admits diagnostic work at the runtime materialized during startup.
     pub fn admit_diagnostic(
         &self,

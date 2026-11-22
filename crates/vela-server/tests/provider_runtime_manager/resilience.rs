@@ -280,3 +280,50 @@ async fn installed_identity_drift_and_metadata_panics_quarantine_until_unload_ac
         assert_eq!(manager.accounting().reserved_bytes, 0);
     }
 }
+
+#[tokio::test]
+async fn idle_drain_waits_for_unfinished_work_instead_of_quarantining() {
+    let resource = Arc::new(GatedUnloadResource {
+        ready: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        unloads: Arc::new(AtomicUsize::new(0)),
+    });
+    let manager = ProviderRuntimeManager::new(
+        RuntimeLimits {
+            max_parallel_loads: 1,
+            max_pending_loads: 4,
+            max_waiters: 16,
+            max_resident_bytes: 40,
+            max_resources: 4,
+            max_version_entries: 8,
+            admission_timeout_ms: 1000,
+            failure_cooldown_ms: 100,
+            idle_ttl_ms: 1000,
+        },
+        Arc::new(GatedUnloadBuilder(resource.clone())),
+        AdmissionGate::open(),
+    )
+    .unwrap();
+    let lease = manager.acquire(snapshot(1)).await.unwrap();
+    tokio::time::pause();
+    drop(lease);
+    tokio::time::advance(std::time::Duration::from_millis(1000)).await;
+    tokio::time::resume();
+
+    // Native work is still outstanding: the drain leaves the resource alone and usable.
+    assert_eq!(manager.evict_expired().await.unwrap(), 0);
+    assert_eq!(resource.unloads.load(Ordering::SeqCst), 0);
+    assert_eq!(
+        manager.state(&ProviderVersion::database(1, 1)),
+        vela_server::services::provider_runtime::RuntimeState::Ready
+    );
+    drop(manager.acquire(snapshot(1)).await.unwrap());
+
+    // Once the work is acknowledged, the next drain unloads it.
+    resource.ready.store(true, Ordering::Release);
+    tokio::time::pause();
+    tokio::time::advance(std::time::Duration::from_millis(1000)).await;
+    tokio::time::resume();
+    assert_eq!(manager.evict_expired().await.unwrap(), 1);
+    assert_eq!(resource.unloads.load(Ordering::SeqCst), 1);
+    assert_eq!(manager.accounting().build_attempts, 1);
+}

@@ -70,7 +70,15 @@ struct Registry {
 impl Registry {
     /// Quarantine a backing resource as one unit: its owner and every alias sharing it.
     fn quarantine(&mut self, owner: &ProviderVersion, cause: &'static str) {
-        log_quarantine(owner, cause);
+        // A quarantined resource is drained again (and on shutdown, repeatedly); only the
+        // transition is worth a log line.
+        if self
+            .entries
+            .get(owner)
+            .is_some_and(|entry| entry.state != RuntimeState::Quarantined)
+        {
+            log_quarantine(owner, cause);
+        }
         for entry in self
             .entries
             .values_mut()
@@ -1067,7 +1075,10 @@ impl ProviderRuntimeManager {
                 // it drains and the next acquisition rebuilds and retains it again.
                 let quarantined = entry.state == RuntimeState::Quarantined;
                 **version == entry.owner
-                    && entry.resource.is_some()
+                    && entry
+                        .resource
+                        .as_ref()
+                        .is_some_and(|resource| resource.unload_ready())
                     && !entry.unload_running
                     && matches!(entry.state, RuntimeState::Ready | RuntimeState::Quarantined)
                     && registry

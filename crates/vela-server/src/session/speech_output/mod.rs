@@ -153,6 +153,20 @@ impl SpeechOutput {
             runtime.close_stream(stream);
         }
     }
+}
+
+/// The output owns its worker stream: dropping it closes the stream however the owner ends.
+///
+/// `cancel` reopens a stream for the next turn, and a Voice Session's actor cancels on drop, so
+/// without this every ended session would leave a stream registered on the shared TTS runtime and
+/// the pool could never unload.
+impl Drop for SpeechOutput {
+    fn drop(&mut self) {
+        self.release();
+    }
+}
+
+impl SpeechOutput {
 
     /// Accepts LLM text incrementally. Every completed segment is admitted atomically.
     pub fn push_delta(&mut self, text: &str) -> Result<(), SpeechOutputError> {

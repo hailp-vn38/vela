@@ -1390,3 +1390,65 @@ async fn progressing_tts_does_not_cut_playback_at_total_timeout() {
         Some(SpeechOutputEvent::Drained)
     ));
 }
+
+#[test]
+fn dropping_a_cancelled_output_closes_its_reopened_tts_stream() {
+    use super::SpeechOutput;
+    use crate::{
+        providers::{TtsError, TtsProvider, TtsSynthesisRequest, TtsWorker},
+        workers::{TtsWorkerRuntime, WorkerRuntimeConfig},
+    };
+    use std::sync::{Arc, atomic::AtomicBool};
+
+    struct SilentTts;
+    impl TtsProvider for SilentTts {
+        fn adapter(&self) -> &'static str {
+            "stream-ownership"
+        }
+
+        fn open_worker(&self) -> Result<Box<dyn TtsWorker>, TtsError> {
+            Ok(Box::new(SilentTtsWorker))
+        }
+    }
+    struct SilentTtsWorker;
+    impl TtsWorker for SilentTtsWorker {
+        fn synthesize(
+            &mut self,
+            _: &TtsSynthesisRequest,
+            _: &AtomicBool,
+            _: &mut dyn FnMut(crate::audio::PcmF32Mono) -> Result<(), TtsError>,
+        ) -> Result<(), TtsError> {
+            Ok(())
+        }
+
+        fn reset(&mut self) -> Result<(), TtsError> {
+            Ok(())
+        }
+    }
+
+    let provider: Arc<dyn TtsProvider> = Arc::new(SilentTts);
+    let runtime = Arc::new(
+        TtsWorkerRuntime::retained(
+            Arc::clone(&provider),
+            WorkerRuntimeConfig {
+                max_workers: 1,
+                voice_reserved_capacity: 1,
+                ..WorkerRuntimeConfig::default()
+            },
+        )
+        .expect("valid test TTS runtime"),
+    );
+    let mut output = SpeechOutput::with_worker(
+        Arc::clone(&provider),
+        Arc::clone(&runtime),
+        SpeechOutputConfig::default(),
+    )
+    .expect("valid speech output");
+    // A Voice Session's actor cancels on drop, which reopens a stream for a next turn.
+    output.cancel();
+    drop(output);
+    assert!(
+        runtime.shutdown_acknowledged(),
+        "an ended output must leave no stream registered on the shared TTS runtime"
+    );
+}

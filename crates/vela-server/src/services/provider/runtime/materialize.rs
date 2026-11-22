@@ -108,6 +108,12 @@ pub trait RuntimeResource: Send + Sync {
     fn capabilities(&self) -> Option<serde_json::Value> {
         None
     }
+    /// Whether `unload` could be acknowledged now. It must not close or change the resource: an
+    /// idle drain skips a resource that is not ready rather than failing its unload, which would
+    /// quarantine it.
+    fn unload_ready(&self) -> bool {
+        true
+    }
     fn unload(&self) -> bool;
     fn runtimes_for(
         &self,

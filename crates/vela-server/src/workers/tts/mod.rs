@@ -216,6 +216,10 @@ impl super::ResidentRuntime for TtsWorkerRuntime {
         self.pilot_work_pending()
     }
 
+    fn unload_ready(&self) -> bool {
+        TtsWorkerRuntime::unload_ready(self)
+    }
+
     fn shutdown_acknowledged(&self) -> bool {
         TtsWorkerRuntime::shutdown_acknowledged(self)
     }
@@ -425,6 +429,18 @@ impl TtsWorkerRuntime {
     pub fn logical_view_for_test(&self, binding: TtsSelection) -> Self {
         self.logical_view(self.admission.clone(), binding)
     }
+    /// The same preconditions `shutdown_acknowledged` checks, read without closing the pool: no
+    /// operation, stream or admitted work remains, including a slot awaiting a late
+    /// acknowledgement.
+    pub fn unload_ready(&self) -> bool {
+        let state = self.state.lock().expect("TTS worker state poisoned");
+        state.unloaded
+            || (!state.unloading
+                && state.slots.is_empty()
+                && state.streams.is_empty()
+                && self.admission.active_work() == 0)
+    }
+
     pub fn shutdown_acknowledged(&self) -> bool {
         let mut workers = {
             let mut state = self.state.lock().expect("TTS worker state poisoned");

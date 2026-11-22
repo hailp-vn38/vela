@@ -946,3 +946,99 @@ fn one_failed_worker_fails_the_pool_and_joins_every_other_worker() {
     // The three healthy workers released their native state before construction returned.
     assert_eq!(dropped.load(Ordering::Acquire), 3);
 }
+
+fn fixture_with_grace(
+    cleanup_grace: Duration,
+) -> (TtsWorkerRuntime, mpsc::Sender<usize>, mpsc::Receiver<()>) {
+    let (chunks_tx, chunks_rx) = mpsc::channel();
+    let (emitted_tx, emitted_rx) = mpsc::channel();
+    let runtime = TtsWorkerRuntime::retained(
+        Arc::new(ControlledTts {
+            chunks: Arc::new(Mutex::new(chunks_rx)),
+            emitted: emitted_tx,
+        }),
+        WorkerRuntimeConfig {
+            max_workers: 1,
+            final_timeout: Duration::from_secs(15),
+            cleanup_grace,
+            ..WorkerRuntimeConfig::default()
+        },
+    )
+    .expect("valid test worker runtime configuration");
+    (runtime, chunks_tx, emitted_rx)
+}
+
+/// Waits in real time for a background reclaim; the native worker acknowledges on its own thread.
+fn wait_for_no_leases(runtime: &TtsWorkerRuntime) -> bool {
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while std::time::Instant::now() < deadline {
+        if runtime.active_leases() == 0 {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    false
+}
+
+#[test]
+fn detached_cancel_reclaims_slot_when_worker_acknowledges_after_grace() {
+    let (runtime, chunks, emitted) = fixture_with_grace(Duration::from_millis(30));
+    let lease = runtime.start("fixture".into()).unwrap();
+    // Cancel only once the worker is inside native synthesis, as a barge-in would.
+    emit(&chunks, &emitted, 96);
+    runtime.cancel_and_detach(lease).unwrap();
+    // The native worker is still busy past cleanup grace, so the slot is quarantined.
+    std::thread::sleep(Duration::from_millis(150));
+    assert_eq!(runtime.active_leases(), 1);
+    // The worker finally observes cancellation and returns its terminal event.
+    chunks.send(1).unwrap();
+    assert!(
+        wait_for_no_leases(&runtime),
+        "a late terminal acknowledgement must release the quarantined slot"
+    );
+    // The acknowledged worker is usable again, and the pool can unload.
+    let next = runtime.start("again".into()).unwrap();
+    emit(&chunks, &emitted, 96);
+    runtime.cancel_and_detach(next).unwrap();
+    chunks.send(1).unwrap();
+    assert!(wait_for_no_leases(&runtime));
+    assert!(runtime.shutdown_acknowledged());
+}
+
+#[tokio::test(start_paused = true)]
+async fn polled_cleanup_timeout_reclaims_slot_when_worker_acknowledges_late() {
+    let (runtime, chunks, emitted) = fixture();
+    let lease = runtime.start("fixture".into()).unwrap();
+    emit(&chunks, &emitted, 96);
+    runtime.cancel(lease).unwrap();
+    tokio::time::advance(Duration::from_secs(5)).await;
+    assert!(matches!(
+        runtime.poll(lease).unwrap(),
+        Some(TtsWorkerEvent::CleanupTimedOut)
+    ));
+    assert_eq!(runtime.active_leases(), 1);
+    chunks.send(1).unwrap();
+    assert!(
+        wait_for_no_leases(&runtime),
+        "a late terminal acknowledgement must release the quarantined slot"
+    );
+    assert!(runtime.shutdown_acknowledged());
+}
+
+#[tokio::test]
+async fn unload_ready_reports_open_streams_without_closing_the_pool() {
+    let (runtime, chunks, emitted) = fixture_with_grace(Duration::from_secs(5));
+    assert!(runtime.unload_ready());
+    let stream = runtime.begin_stream();
+    assert!(!runtime.unload_ready(), "an open stream blocks unload");
+    // Asking did not close the pool: the stream can still synthesize.
+    let lease = runtime.start_in_stream(stream, "fixture".into()).unwrap();
+    emit(&chunks, &emitted, 96);
+    drop(chunks);
+    wait_for_finished(&runtime, lease).await;
+    assert_eq!(runtime.active_leases(), 0);
+    assert!(!runtime.unload_ready(), "the stream is still open");
+    runtime.close_stream(stream);
+    assert!(runtime.unload_ready());
+    assert!(runtime.shutdown_acknowledged());
+}

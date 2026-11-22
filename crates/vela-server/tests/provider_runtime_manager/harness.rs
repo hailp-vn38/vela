@@ -338,3 +338,36 @@ pub fn pilot_manager(
     manager.set_pilot_admission((*pilot).clone());
     (manager, pilot)
 }
+
+/// A resource whose native work has not finished yet: `unload` would fail until `ready` is set.
+pub struct GatedUnloadResource {
+    pub ready: Arc<std::sync::atomic::AtomicBool>,
+    pub unloads: Arc<AtomicUsize>,
+}
+impl RuntimeResource for GatedUnloadResource {
+    fn unload_ready(&self) -> bool {
+        self.ready.load(Ordering::Acquire)
+    }
+    fn unload(&self) -> bool {
+        self.unloads.fetch_add(1, Ordering::SeqCst);
+        self.ready.load(Ordering::Acquire)
+    }
+}
+
+pub struct GatedUnloadBuilder(pub Arc<GatedUnloadResource>);
+impl RuntimeMaterializer for GatedUnloadBuilder {
+    fn estimated_peak_bytes(&self, _: &DesiredProvider) -> Result<u64, RuntimeError> {
+        Ok(10)
+    }
+    fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
+        Ok(2)
+    }
+    fn build(
+        &self,
+        _: &DesiredProvider,
+        _: Option<PreparedRuntime>,
+        _: vela_server::workers::ProviderRuntimeAdmission,
+    ) -> Result<Arc<dyn RuntimeResource>, RuntimeError> {
+        Ok(self.0.clone())
+    }
+}

@@ -79,6 +79,11 @@ pub(crate) trait ResidentRuntime: Send + Sync {
     }
     fn health_flags(&self) -> Vec<Arc<std::sync::atomic::AtomicBool>>;
     fn work_pending(&self) -> bool;
+    /// Whether `shutdown_acknowledged` could succeed now, without closing anything. A runtime that
+    /// still holds work answers `false` so an idle drain waits instead of failing the unload.
+    fn unload_ready(&self) -> bool {
+        true
+    }
     fn shutdown_acknowledged(&self) -> bool;
 }
 

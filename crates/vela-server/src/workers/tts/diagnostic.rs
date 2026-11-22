@@ -111,13 +111,7 @@ impl TtsWorkerRuntime {
 
     pub(super) fn quarantine_diagnostic(&self, lease: TtsLease) {
         let mut state = self.state.lock().expect("TTS worker state poisoned");
-        if let Some(worker) = state.slots.get_mut(&lease).map(|slot| {
-            slot.quarantined = true;
-            slot.cleanup_reported = true;
-            slot.worker
-        }) {
-            state.workers[worker].quarantined = true;
-        }
+        super::pool::quarantine_slot(&self.state, &mut state, lease);
     }
 
     /// Resolves a requested voice ID or gender alias (`"female"`, `"vi-female"`, `"male"`, ...)
