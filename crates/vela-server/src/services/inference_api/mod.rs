@@ -12,6 +12,7 @@ pub(crate) mod usage;
 use crate::database::Database;
 use crate::providers::llm::LlmError;
 use crate::services::llm_gateway::LlmGatewayHub;
+use crate::services::llm_usage::UsageFlushWorker;
 use crate::services::provider::runtime::ProviderRuntimeManager;
 use catalog::{ApiModel, CatalogCache};
 use keys::KeyCache;
@@ -56,7 +57,7 @@ pub struct InferenceApi {
     runtime: OnceLock<Arc<ProviderRuntimeManager>>,
     usage: Option<Arc<InferenceUsageLedger>>,
     // Dropping the worker aborts its flush loop, so the handle lives as long as the API does.
-    _usage_flush: Option<crate::services::llm_usage::UsageFlushWorker>,
+    _usage_flush: Option<UsageFlushWorker>,
 }
 
 impl InferenceApi {

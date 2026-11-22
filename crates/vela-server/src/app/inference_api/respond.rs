@@ -36,6 +36,7 @@ pub(super) struct Incoming {
     pub(super) body: Value,
 }
 
+#[allow(clippy::result_large_err)] // The error is the HTTP response itself, returned once.
 pub(super) async fn incoming(request: Request) -> Result<Incoming, Response> {
     let request_id = id(&request).to_owned();
     let Some(caller) = request.extensions().get::<Caller>().copied() else {

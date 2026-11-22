@@ -238,6 +238,24 @@ fn sse_payloads(body: &str) -> Vec<String> {
 }
 
 #[tokio::test]
+async fn c1_dropping_the_stream_returns_the_pool_model_lease() {
+    let (h, _fake) = harness_with(vec![Outcome::Hang(vec![LlmEvent::TextDelta("a".into())])]).await;
+    let runtime = h.runtime.clone().unwrap();
+    let (key_id, _) = create_key(&h, "machine").await;
+    let model = h.api.resolve("anthropic/claude-test").await.unwrap();
+    let mut stream = h
+        .api
+        .run(&Caller { key_id }, &model, LlmRequest::text_turn("hi".into()))
+        .await
+        .unwrap();
+    stream.next().await.unwrap().unwrap();
+
+    assert_eq!(runtime.accounting().active_leases, 1);
+    drop(stream);
+    assert_eq!(runtime.accounting().active_leases, 0);
+}
+
+#[tokio::test]
 async fn c1_upstream_stream_is_dropped_with_the_inference_stream() {
     let (h, fake) = harness_with(vec![Outcome::Hang(vec![LlmEvent::TextDelta("a".into())])]).await;
     let (key_id, _) = create_key(&h, "machine").await;

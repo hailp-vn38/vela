@@ -5,7 +5,7 @@ pub(crate) mod openai_chat;
 pub(crate) mod openai_responses;
 
 use crate::{
-    providers::llm::{GenerationOverrides, LlmEvent, LlmRequest},
+    providers::llm::{GenerationOverrides, LlmEvent, LlmRequest, ToolDefinition},
     services::inference_api::InferenceError,
 };
 use serde_json::{Value, json};
@@ -46,6 +46,54 @@ pub(crate) trait FrameEncoder {
     fn fail(&mut self, cause: &InferenceError) -> Vec<Frame>;
     /// Ends a stream that closed without `Finished`. A no-op once the stream is closed.
     fn finish(&mut self) -> Vec<Frame>;
+}
+
+/// Plain text, or an array of text parts whose `type` is one of `part_types`, joined by
+/// newlines. Any other part is unsupported. `param` names the field in errors.
+pub(super) fn joined_text(
+    value: Option<&Value>,
+    part_types: &[&str],
+    param: &'static str,
+) -> Result<String, InferenceError> {
+    match value {
+        Some(Value::String(text)) => Ok(text.clone()),
+        Some(Value::Array(parts)) => {
+            let mut texts = Vec::with_capacity(parts.len());
+            for part in parts {
+                let kind = part.get("type").and_then(Value::as_str);
+                if !kind.is_some_and(|kind| part_types.contains(&kind)) {
+                    return Err(unsupported("unsupported_content", param));
+                }
+                texts.push(
+                    part.get("text")
+                        .and_then(Value::as_str)
+                        .ok_or(invalid(param))?,
+                );
+            }
+            Ok(texts.join("\n"))
+        }
+        _ => Err(invalid(param)),
+    }
+}
+
+/// A function tool from an object holding `name`, `description` and `parameters`.
+pub(super) fn function_tool(function: &Value) -> Result<ToolDefinition, InferenceError> {
+    let name = function
+        .get("name")
+        .and_then(Value::as_str)
+        .ok_or(invalid("tools"))?;
+    Ok(ToolDefinition {
+        name: name.to_owned(),
+        description: function
+            .get("description")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned(),
+        parameters: function
+            .get("parameters")
+            .cloned()
+            .unwrap_or_else(|| json!({"type": "object", "properties": {}})),
+    })
 }
 
 pub(super) fn invalid(param: &'static str) -> InferenceError {

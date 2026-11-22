@@ -22,6 +22,7 @@ impl InferenceApi {
         model: &ApiModel,
         req: LlmRequest,
     ) -> Result<InferenceStream, InferenceError> {
+        // `usage` is only absent without a database, and then `authenticate` already failed.
         let ledger = self.usage.clone().ok_or(InferenceError::Internal)?;
         let recorder = UsageRecorder::new(ledger, caller.key_id, model.model_id.clone());
         let (lease, events) = self

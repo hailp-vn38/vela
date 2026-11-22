@@ -1,6 +1,6 @@
 # ADR 0160 — Inference API: mở Pool Model cho client ngoài theo wire format OpenAI
 
-Status: Accepted, 2026-11-22.
+Status: Accepted, 2026-11-22. End-to-end verification with the official SDKs is still open; see `.scratch/inference-api/open-issues.md`.
 Keeps: [ADR 0051](0051-separate-authenticated-admin-api.md) và [ADR 0141](0141-admin-password-login-and-signed-web-tokens.md) (Admin API và Admin Web Token không đổi; Inference API có credential riêng), [ADR 0152](0152-llm-usage-ledger-hourly-aggregates.md) (ledger chỉ lưu metadata, gộp theo giờ), [ADR 0156](0156-gateway-call-owns-refresh-and-failover.md) (Gateway Call vẫn là chủ duy nhất của refresh và failover trong pool).
 
 ## Context

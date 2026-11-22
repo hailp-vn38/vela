@@ -1,8 +1,8 @@
 //! OpenAI Responses wire format, stateless: `decode` for requests, `Encoder` for responses.
 
 use super::{
-    Decoded, Frame, FrameEncoder, Options, ResponseMeta, generation_overrides, invalid,
-    parse_arguments, unsupported,
+    Decoded, Frame, FrameEncoder, Options, ResponseMeta, function_tool, generation_overrides,
+    invalid, joined_text, parse_arguments, unsupported,
 };
 use crate::{
     app::inference_api::error,
@@ -129,20 +129,7 @@ fn decode_message(item: &Value) -> Result<ChatMessage, InferenceError> {
 
 /// Plain text, or text parts (`input_text`, `output_text`) joined by newlines.
 fn message_text(value: Option<&Value>) -> Result<String, InferenceError> {
-    match value {
-        Some(Value::String(text)) => Ok(text.clone()),
-        Some(Value::Array(parts)) => {
-            let mut texts = Vec::with_capacity(parts.len());
-            for part in parts {
-                match part.get("type").and_then(Value::as_str) {
-                    Some("input_text" | "output_text") => texts.push(text_field(part, "text")?),
-                    _ => return Err(unsupported("unsupported_content", "input")),
-                }
-            }
-            Ok(texts.join("\n"))
-        }
-        _ => Err(invalid("input")),
-    }
+    joined_text(value, &["input_text", "output_text"], "input")
 }
 
 fn decode_function_call(item: &Value) -> Result<ToolCall, InferenceError> {
@@ -176,22 +163,7 @@ fn decode_tools(value: Option<&Value>) -> Result<Vec<ToolDefinition>, InferenceE
             if tool.get("type").and_then(Value::as_str) != Some("function") {
                 return Err(unsupported("unsupported_tool", "tools"));
             }
-            let name = tool
-                .get("name")
-                .and_then(Value::as_str)
-                .ok_or(invalid("tools"))?;
-            Ok(ToolDefinition {
-                name: name.to_owned(),
-                description: tool
-                    .get("description")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_owned(),
-                parameters: tool
-                    .get("parameters")
-                    .cloned()
-                    .unwrap_or_else(|| json!({"type": "object", "properties": {}})),
-            })
+            function_tool(tool)
         })
         .collect()
 }

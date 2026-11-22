@@ -1,5 +1,5 @@
 use crate::providers::llm::{
-    ChatMessage, LlmError, LlmEventStream, LlmOutput, LlmProvider, LlmRequest, collect_chat_stream,
+    ChatMessage, GenerationOverrides, LlmError, LlmEventStream, LlmOutput, LlmProvider, LlmRequest, collect_chat_stream,
     effective_generation, stream_openai_structured_request,
 };
 
@@ -15,11 +15,17 @@ impl ConfiguredOpenAiLlm {
             ChatMessage::System { content } => Some(content.as_str()),
             _ => None,
         });
-        let (max_tokens, temperature_percent, reasoning_effort) = effective_generation(
-            self.max_tokens,
+        let GenerationOverrides {
+            max_tokens,
+            temperature_percent,
+            reasoning_effort,
+        } = effective_generation(
+            GenerationOverrides {
+                max_tokens: self.max_tokens,
+                temperature_percent: self.temperature_percent,
+                reasoning_effort: self.reasoning_effort.clone(),
+            },
             self.context_limit_tokens,
-            self.temperature_percent,
-            self.reasoning_effort.as_deref(),
             request.generation.as_ref(),
         );
         let mut builder = llm::builder::LLMBuilder::new()

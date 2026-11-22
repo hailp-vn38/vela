@@ -22,6 +22,8 @@ struct Harness {
     handle: tokio::task::JoinHandle<()>,
     /// The same service the HTTP layer uses, for seam-2 checks.
     api: Arc<crate::services::inference_api::InferenceApi>,
+    /// The runtime manager attached by `spawn_with`, when a provider was given.
+    runtime: Option<Arc<crate::services::provider_runtime::ProviderRuntimeManager>>,
 }
 
 impl Drop for Harness {
@@ -80,6 +82,7 @@ inference_api_enabled = {inference_api_enabled}
         None => state,
     };
     let api = Arc::clone(&state.inference_api);
+    let runtime = state.provider_runtime_manager.clone();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     if let Some(database) = state.database.as_ref() {
@@ -102,6 +105,7 @@ inference_api_enabled = {inference_api_enabled}
         temp_dir,
         handle,
         api,
+        runtime,
     }
 }
 

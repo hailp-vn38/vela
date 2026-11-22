@@ -1,8 +1,8 @@
 //! OpenAI Chat Completions wire format: `decode` for requests, `Encoder` for responses.
 
 use super::{
-    Decoded, Frame, FrameEncoder, Options, ResponseMeta, generation_overrides, invalid,
-    parse_arguments, unsupported,
+    Decoded, Frame, FrameEncoder, Options, ResponseMeta, function_tool, generation_overrides,
+    invalid, joined_text, parse_arguments, unsupported,
 };
 use crate::{
     app::inference_api::error,
@@ -115,24 +115,7 @@ fn decode_messages(value: Option<&Value>) -> Result<Vec<ChatMessage>, InferenceE
 
 /// Plain text, or an array of `text` parts joined by newlines. Any other part is unsupported.
 fn text_of(value: Option<&Value>) -> Result<String, InferenceError> {
-    match value {
-        Some(Value::String(text)) => Ok(text.clone()),
-        Some(Value::Array(parts)) => {
-            let mut texts = Vec::with_capacity(parts.len());
-            for part in parts {
-                match part.get("type").and_then(Value::as_str) {
-                    Some("text") => texts.push(
-                        part.get("text")
-                            .and_then(Value::as_str)
-                            .ok_or(invalid("messages"))?,
-                    ),
-                    _ => return Err(unsupported("unsupported_content", "messages")),
-                }
-            }
-            Ok(texts.join("\n"))
-        }
-        _ => Err(invalid("messages")),
-    }
+    joined_text(value, &["text"], "messages")
 }
 
 fn decode_tool_calls(value: Option<&Value>) -> Result<Vec<ToolCall>, InferenceError> {
@@ -180,23 +163,7 @@ fn decode_tools(value: Option<&Value>) -> Result<Vec<ToolDefinition>, InferenceE
                     param: Some("tools"),
                 });
             }
-            let function = tool.get("function").ok_or(invalid("tools"))?;
-            let name = function
-                .get("name")
-                .and_then(Value::as_str)
-                .ok_or(invalid("tools"))?;
-            Ok(ToolDefinition {
-                name: name.to_owned(),
-                description: function
-                    .get("description")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_owned(),
-                parameters: function
-                    .get("parameters")
-                    .cloned()
-                    .unwrap_or_else(|| json!({"type": "object", "properties": {}})),
-            })
+            function_tool(tool.get("function").ok_or(invalid("tools"))?)
         })
         .collect()
 }

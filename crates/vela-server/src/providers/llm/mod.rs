@@ -204,38 +204,36 @@ pub(crate) fn valid_generation_bounds(
         && temperature_percent.is_none_or(|v| v <= 200)
 }
 
-/// Gộp override của request với config Pool Model. Max tokens bị kẹp theo `cfg_max_tokens`
-/// và `cfg_context_limit_tokens`; temperature bị kẹp 0–200; effort lạ bị bỏ qua.
+/// Merges per-request overrides into the Pool Model generation config. Max tokens are capped
+/// by the pool's `max_tokens` and `context_limit_tokens`; temperature is capped at 200;
+/// unknown reasoning efforts are ignored.
 pub(crate) fn effective_generation(
-    cfg_max_tokens: Option<u32>,
-    cfg_context_limit_tokens: Option<u32>,
-    cfg_temperature_percent: Option<u16>,
-    cfg_reasoning_effort: Option<&str>,
+    pool: GenerationOverrides,
+    context_limit_tokens: Option<u32>,
     overrides: Option<&GenerationOverrides>,
-) -> (Option<u32>, Option<u16>, Option<String>) {
+) -> GenerationOverrides {
     let Some(overrides) = overrides else {
-        return (
-            cfg_max_tokens,
-            cfg_temperature_percent,
-            cfg_reasoning_effort.map(str::to_owned),
-        );
+        return pool;
     };
-    let max_tokens = overrides.max_tokens.map_or(cfg_max_tokens, |requested| {
-        let capped = cfg_max_tokens.map_or(requested, |cfg| requested.min(cfg));
-        let capped = cfg_context_limit_tokens.map_or(capped, |limit| capped.min(limit));
+    let max_tokens = overrides.max_tokens.map_or(pool.max_tokens, |requested| {
+        let capped = pool.max_tokens.map_or(requested, |cfg| requested.min(cfg));
+        let capped = context_limit_tokens.map_or(capped, |limit| capped.min(limit));
         Some(capped.max(1))
     });
     let temperature_percent = overrides
         .temperature_percent
         .map(|pct| pct.min(200))
-        .or(cfg_temperature_percent);
+        .or(pool.temperature_percent);
     let reasoning_effort = overrides
         .reasoning_effort
-        .as_deref()
-        .filter(|effort| REASONING_EFFORTS.contains(effort))
-        .or(cfg_reasoning_effort)
-        .map(str::to_owned);
-    (max_tokens, temperature_percent, reasoning_effort)
+        .clone()
+        .filter(|effort| REASONING_EFFORTS.contains(&effort.as_str()))
+        .or(pool.reasoning_effort);
+    GenerationOverrides {
+        max_tokens,
+        temperature_percent,
+        reasoning_effort,
+    }
 }
 
 pub type LlmEventStream = Pin<Box<dyn Stream<Item = Result<LlmEvent, LlmError>> + Send>>;
