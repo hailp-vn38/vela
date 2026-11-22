@@ -230,6 +230,36 @@ fn report_sample_ids_redact_url_and_credential_like_workload_ids() {
 }
 
 #[test]
+fn workload_versions_reject_paths_urls_and_credential_like_values() {
+    let fixture = Fixture::new();
+    for (index, version) in [
+        "/Users/alice/private/workload.json",
+        "https://service.example/v1?api_key=version-secret",
+        "ghp_secret_token_value",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let workload = fixture.write(
+            &format!("unsafe-version-{index}.json"),
+            &serde_json::json!({
+                "schema_version": 1,
+                "workload_version": version,
+                "items": [{
+                    "id": "safe-item",
+                    "messages": [{"role": "user", "content": "safe prompt"}]
+                }]
+            })
+            .to_string(),
+        );
+
+        let error = Workload::load(Target::Llm, &workload).err().unwrap();
+        assert_eq!(error, BenchmarkErrorCategory::Workload);
+        assert!(!format!("{error:?}").contains(version));
+    }
+}
+
+#[test]
 fn invalid_config_and_workload_return_stable_categories_without_paths() {
     let fixture = Fixture::new();
     let invalid_config = fixture.write("bad-config.toml", "[invalid");
