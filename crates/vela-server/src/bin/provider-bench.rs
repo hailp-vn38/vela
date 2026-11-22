@@ -18,7 +18,8 @@ struct Args {
     runs: usize,
 }
 
-fn main() -> ExitCode {
+#[tokio::main]
+async fn main() -> ExitCode {
     let args = match parse_args() {
         Ok(args) => args,
         Err(()) => return ExitCode::FAILURE,
@@ -26,7 +27,7 @@ fn main() -> ExitCode {
     let output = args.output.clone();
     let overwrite = args.overwrite;
     let sink = ReportSink::new(output, overwrite);
-    match run(args, &sink) {
+    match run(args, &sink).await {
         Ok(report) => {
             print_report(&report);
             ExitCode::SUCCESS
@@ -70,7 +71,7 @@ fn parse_args() -> Result<Args, ()> {
     Ok(args)
 }
 
-fn run(args: Args, sink: &ReportSink) -> Result<TtsBenchmarkResult, BenchmarkErrorCategory> {
+async fn run(args: Args, sink: &ReportSink) -> Result<TtsBenchmarkResult, BenchmarkErrorCategory> {
     let overall_started = Instant::now();
     let config_path = args.config.unwrap_or_else(|| {
         vela_server::config::env_var("VELA_CONFIG")
@@ -135,7 +136,8 @@ fn run(args: Args, sink: &ReportSink) -> Result<TtsBenchmarkResult, BenchmarkErr
         args.mode,
         args.warmup_runs,
         args.runs,
-    )?;
+    )
+    .await?;
     report.adapter = Some(factory.adapter().into());
     report.model_identity = model_identity.map(str::to_owned);
     report.model_preparation_ms = Some(model_preparation_ms);
