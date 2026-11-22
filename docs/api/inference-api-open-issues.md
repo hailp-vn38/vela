@@ -20,21 +20,21 @@ Ticket 12 chưa chạy được kiểm tra toàn luồng. Nguyên nhân: server 
 
 Việc cần làm: chuẩn bị upstream (gateway account hoặc fake provider có sẵn trong repo) và chạy lại các bước này với `openai` Python và Node. Ghi kết quả từng mục vào đây.
 
-## 2. Mapping lỗi hết lease sang 429 (đang sửa, chặn release)
+## 2. Mapping lỗi hết lease sang 429 (đã sửa)
 
-Spec: "Pool hết lease/rate limit → 429 `rate_limited`". Trước đây mọi lỗi runtime (`Busy`, `Timeout`, `MemoryPressure`) đều thành 503 `model_unavailable`, nên hết lease trả sai mã. Đang sửa trên nhánh `feat/inference-api-fix`. Kiểm tra lại sau khi merge.
+Spec: "Pool hết lease/rate limit → 429 `rate_limited`". `RuntimeError::Busy` (pool bận, hết lease) nay trả 429 `rate_limited`, không có `Retry-After` vì không biết trước. `Timeout`, `MemoryPressure` và các lỗi runtime khác vẫn trả 503 `model_unavailable`. Test: `busy_runtime_maps_to_rate_limited_and_other_runtime_errors_to_unavailable`. Quyết định `Timeout` → 503 là phán đoán, có thể đổi nếu spec muốn khác.
 
-## 3. Thiếu test theo mã cho C6 (đang sửa, chặn release)
+## 3. Thiếu test theo mã cho C6 (đã sửa)
 
-Spec yêu cầu mỗi invariant có ít nhất một test tên theo mã. C6 (override bị kẹp theo Pool Model) hiện chỉ có test tên `effective_generation_clamps_max_tokens_to_pool_limits`, chưa có test `c6_*`. Đang sửa trên `feat/inference-api-fix`.
+Đã thêm `c6_override_is_clamped_to_pool_bounds` trong `providers/llm/tests.rs`: kiểm tra clamp `max_tokens`, `temperature`, `reasoning_effort`, và không override thì hành vi giữ nguyên. Test này pass ngay lần chạy đầu vì logic clamp đã có sẵn, nên nó ghim hành vi hơn là đi từ đỏ sang xanh.
 
-## 4. Nút "Tạo key" ở trang Tổng quan không mở modal (đang sửa)
+## 4. Nút "Tạo key" ở trang Tổng quan không mở modal (đã sửa)
 
-Spec: "Tạo key (primary, mở modal tạo key rồi chuyển sang trang Keys)". Hiện nút chỉ chuyển sang trang Keys. Đang sửa trên `feat/inference-api-fix`.
+Đã tách modal tạo key thành `pages/inference-api/CreateKeyModal.vue`, dùng chung cho trang Keys và Tổng quan. Nút "Tạo key" ở Tổng quan mở modal, hiện `SecretRevealModal` khi thành công, rồi chuyển sang Keys khi đóng modal secret.
 
-## 5. Chú thích có tên OpenAI ngoài lớp wire format (đang sửa, nhỏ)
+## 5. Chú thích có tên OpenAI ngoài lớp wire format (đã sửa)
 
-ADR 0160 quy định tên OpenAI chỉ xuất hiện trong `translate/openai_chat.rs` và `translate/openai_responses.rs`. Hai chú thích trong `app/inference_api/error.rs` và `app/inference_api/mod.rs` vi phạm. Đang sửa.
+Hai chú thích trong `app/inference_api/error.rs` và `app/inference_api/mod.rs` đã được viết lại không có tên vendor.
 
 ## 6. ADR 0160 đã đánh dấu Accepted nhưng kiểm tra e2e chưa chạy (nên sửa)
 
