@@ -1,4 +1,4 @@
-//! OpenAI-shaped error bodies: `{"error":{"message","type","code","param"}}` plus `x-request-id`.
+//! Error bodies in the client wire shape: `{"error":{"message","type","code","param"}}` plus `x-request-id`.
 
 use crate::{app::admin::id, services::inference_api::InferenceError};
 use axum::{
