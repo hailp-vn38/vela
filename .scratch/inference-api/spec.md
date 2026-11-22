@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 
-Quyết định kiến trúc: [ADR 0160](../../docs/adr/0160-inference-api.md) (Proposed). Thuật ngữ: `GLOSSARY.md`, mục Internal LLM Gateway (Inference API, Inference API Key, API Model Id, API Model Alias, cùng Pool Model, Gateway Call, Committed Attempt đã có). Ticket: [issues/](issues/).
+Quyết định kiến trúc: [ADR 0160](../../docs/adr/0160-inference-api.md) (Accepted; kiểm tra end-to-end với SDK còn mở, xem [open-issues.md](open-issues.md)). Thuật ngữ: `GLOSSARY.md`, mục Internal LLM Gateway (Inference API, Inference API Key, API Model Id, API Model Alias, cùng Pool Model, Gateway Call, Committed Attempt đã có). Ticket: [issues/](issues/).
 
 ## Problem Statement
 
@@ -73,18 +73,18 @@ Mỗi invariant có ít nhất một test tên theo mã (ví dụ `c2_usage_reco
 ```rust
 pub struct InferenceApi { /* db, runtime manager, ledgers, caches */ }
 impl InferenceApi {
-    pub fn authenticate(&self, bearer: &str) -> Result<Caller, InferenceError>;
+    pub async fn authenticate(&self, bearer: &str) -> Result<Caller, InferenceError>;
     pub async fn models(&self) -> Result<Vec<ApiModel>, InferenceError>;
     pub async fn resolve(&self, model_id: &str) -> Result<ApiModel, InferenceError>;
     pub async fn run(&self, caller: &Caller, model: &ApiModel, req: LlmRequest)
         -> Result<InferenceStream, InferenceError>;
-    pub fn invalidate_keys(&self);
+    pub async fn invalidate_keys(&self);
 }
 ```
 
 - `InferenceApi` nằm trong `AppState`, dựng một lần lúc wire services.
-- `authenticate`: so SHA-256 của bearer với cache hash trong RAM; trả `Caller { key_id }`. `last_used_at` ghi nền, tối đa một lần mỗi 60 giây mỗi key.
-- `models`/`resolve`: snapshot catalog có version rẻ (ADR 0160, mục 10). Có version mới thì reload trước khi trả.
+- `authenticate`: so SHA-256 của bearer với cache hash trong RAM, nạp lười ở lần dùng đầu và sau mỗi `invalidate_keys()`; trả `Caller { key_id }`. `last_used_at` ghi nền, tối đa một lần mỗi 60 giây mỗi key.
+- `models`/`resolve`: snapshot catalog có version (ADR 0160, mục 10). Version là hash của các row provider LLM và alias, nên cả sửa bằng SQL thô cũng làm catalog reload (C5). Có version mới thì reload trước khi trả.
 - `run`: `desired_provider_by_key` → `provider_runtime_manager.acquire_until(snapshot, deadline)` → `lease.runtimes().llm(key).provider()` → `provider.stream(req)` với `usage_source = InferenceApi`. Không đi qua limiter diagnostics.
 - `InferenceStream`: `Stream<Item = Result<LlmEvent, LlmError>>`, sở hữu lease holder (C1), gom `Usage` và kết quả, ghi ledger theo key trong `Drop` hoặc khi gặp `Finished`/lỗi, chỉ một lần (C2).
 - `InferenceError`: `InvalidApiKey`, `ModelNotFound`, `AmbiguousModel(Vec<String>)`, `Unavailable`, `RateLimited { retry_after_secs }`, `Upstream(LlmError)`, `Internal`.
@@ -110,7 +110,7 @@ impl Encoder {
 - Request:
   - `messages`: `system` và `developer` → `System`; `user` → `User`; `assistant` có `content` → `AssistantText`; `assistant` có `tool_calls` → `AssistantToolCalls` (có cả `content` thì tách thành hai message theo thứ tự text rồi calls); `tool` → `ToolResult`.
   - `content` dạng mảng: nối các phần `text` bằng `\n`; gặp phần khác thì `400 unsupported_content`.
-  - `tools[].function` → `ToolDefinition` (thiếu `parameters` thì dùng `{"type":"object","properties":{}}`). `tool_choice` chỉ nhận `auto`/`none`/không gửi; `none` thì bỏ tools.
+  - `tools[].function` → `ToolDefinition` (thiếu `parameters` thì dùng `{"type":"object","properties":{}}`). `tool_choice` chỉ nhận `auto`/`none`/không gửi; `none` thì bỏ tools. `/v1/responses` áp dụng cùng luật.
   - `max_completion_tokens` (ưu tiên) hoặc `max_tokens`, `temperature` (0–2 → percent), `reasoning_effort` → `GenerationOverrides`.
   - `stream`, `stream_options.include_usage` → `Options`. `n > 1` thì 400 `unsupported_parameter`. Bỏ qua `user`, `metadata`, `seed`, `top_p`, `presence_penalty`, `frequency_penalty`, `logit_bias`, `parallel_tool_calls`.
 - Stream: `chat.completion.chunk` với `id = chatcmpl-<uuid>`.
@@ -154,8 +154,8 @@ impl Encoder {
 | Model mơ hồ | 400 | `invalid_request_error` | `ambiguous_model` |
 | Model không có | 404 | `invalid_request_error` | `model_not_found` |
 | Body quá lớn | 413 | `invalid_request_error` | `request_too_large` |
-| Pool hết lease/rate limit | 429 | `rate_limit_error` | `rate_limited` (+ `Retry-After` nếu biết) |
-| NoLease, provider chưa sẵn sàng, `LlmError::Rejected` | 503 | `server_error` | `model_unavailable` |
+| Pool bận, hết lease (`RuntimeError::Busy`)/rate limit | 429 | `rate_limit_error` | `rate_limited` (+ `Retry-After` nếu biết) |
+| Lỗi runtime khác (timeout, thiếu bộ nhớ, chưa sẵn sàng), `LlmError::Rejected`, `LlmError::UnsupportedCapability` | 503 | `server_error` | `model_unavailable` |
 | Lỗi upstream khác | 502 | `server_error` | `upstream_error` |
 | Còn lại | 500 | `server_error` | `internal_error` |
 
@@ -176,7 +176,7 @@ Theo khuôn của `app::admin::llm_gateway`: `json()`, `error()`, `If-Match` cho
 | PATCH | `/keys/{id}` | `{name?, enabled?}`, `If-Match` | `{key: Key}`; key đã thu hồi thì 409 `key_revoked` |
 | DELETE | `/keys/{id}` | | 204; thu hồi lần hai vẫn 204 |
 | GET | `/models` | | `{models:[ApiModelView]}` |
-| PUT | `/models/{provider_key}/alias` | `{alias}` | `{model: ApiModelView}`; 409 `alias_conflict`; 422 `invalid_alias`; 404 nếu Pool Model không lộ ra |
+| PUT | `/models/{provider_key}/alias` | `{alias}` | `{model: ApiModelView}`; 409 `alias_conflict`; 422 `invalid_alias`; 404 `model_not_found` nếu Pool Model không lộ ra |
 | DELETE | `/models/{provider_key}/alias` | | 204 |
 | GET | `/usage` | `range=24h\|7d\|30d`, `bucket=hour\|day`, `key_id?` | `{usage:{range, bucket, totals, series, by_key, by_model}}` |
 

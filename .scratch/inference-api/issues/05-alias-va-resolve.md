@@ -24,13 +24,13 @@ Xem spec: [Quyết định đã chốt](../spec.md#quyết-định-đã-chốt),
   - Nhiều model thì `AmbiguousModel(ids sắp xếp)`, không có thì `ModelNotFound`. So khớp phân biệt hoa thường như model id gốc; alias luôn lowercase.
 - `ApiModel` mang `model_id`, `alias`, `vendor`, `provider_id`, `provider_key`, `revision`, `display_name`, `tags`, `created_at`.
 - `/v1/models`: thêm entry `id = alias`, `owned_by = vendor`. `/v1/models/{*id}` dùng `resolve`, 404 `model_not_found` hoặc 400 `ambiguous_model` theo bảng lỗi.
-- Admin: `GET /models` (`ApiModelView`), `PUT/DELETE /models/{provider_key}/alias`. `provider_key` không thuộc catalog thì 404 `model_not_exposed`.
+- Admin: `GET /models` (`ApiModelView`), `PUT/DELETE /models/{provider_key}/alias`. `provider_key` không thuộc catalog thì 404 `model_not_found`.
 
 ## Acceptance
 
 - [ ] Unit test `resolve` trên `InferenceApi` với dữ liệu seed: alias, `vendor/model`, tên trần duy nhất, tên trần có ở hai pool (ambiguous, message liệt kê đủ id), không có.
 - [ ] `GET /v1/models/anthropic/claude-x` (id có `/`) trả đúng model; `GET /v1/models/<alias>` trả entry alias.
-- [ ] Đặt alias trùng alias khác 409; alias trùng API Model Id 409; alias sai định dạng 422; Pool Model bị xoá thì alias biến mất (ON DELETE CASCADE) và catalog không còn entry đó.
+- [ ] Đặt alias trùng alias khác 409; alias trùng API Model Id 422 `invalid_alias` (alias không được chứa `/`, nên không thể trùng `vendor/model`); alias sai định dạng 422; Pool Model bị xoá thì alias biến mất (ON DELETE CASCADE) và catalog không còn entry đó.
 - [ ] Audit có event set/delete alias.
 - [ ] `scripts/agent-test.sh targeted inference_api vela-server` pass.
 
