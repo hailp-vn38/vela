@@ -137,7 +137,7 @@ impl ServerMediaRuntimeBridge {
             .as_ref()
             .ok_or_else(|| format!("database is unavailable for {label} provider lookup"))?;
         let (id, key, kind, adapter, config, revision, enabled, credential) = database
-            .diagnostic_provider_row(provider_ref)
+            .provider_row_by_key(provider_ref)
             .await
             .map_err(|e| format!("{label} provider `{provider_ref}` lookup failed: {e}"))?;
         if enabled == 0 {
