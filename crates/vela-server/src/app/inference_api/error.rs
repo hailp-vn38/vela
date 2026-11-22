@@ -8,10 +8,10 @@ use axum::{
     response::{IntoResponse, Response},
 };
 
-#[derive(Clone, Copy)]
 pub(super) enum ErrorKind {
     InvalidApiKey,
     ModelNotFound,
+    AmbiguousModel(Vec<String>),
     Internal,
 }
 
@@ -20,31 +20,41 @@ impl From<InferenceError> for ErrorKind {
         match cause {
             InferenceError::InvalidApiKey => Self::InvalidApiKey,
             InferenceError::ModelNotFound => Self::ModelNotFound,
+            InferenceError::AmbiguousModel(ids) => Self::AmbiguousModel(ids),
             InferenceError::Internal => Self::Internal,
         }
     }
 }
 
 impl ErrorKind {
-    fn parts(self) -> (StatusCode, &'static str, &'static str, &'static str) {
+    fn parts(self) -> (StatusCode, &'static str, &'static str, String) {
         match self {
             Self::InvalidApiKey => (
                 StatusCode::UNAUTHORIZED,
                 "authentication_error",
                 "invalid_api_key",
-                "Incorrect API key provided.",
+                "Incorrect API key provided.".to_owned(),
             ),
             Self::ModelNotFound => (
                 StatusCode::NOT_FOUND,
                 "invalid_request_error",
                 "model_not_found",
-                "The requested model does not exist.",
+                "The requested model does not exist.".to_owned(),
+            ),
+            Self::AmbiguousModel(ids) => (
+                StatusCode::BAD_REQUEST,
+                "invalid_request_error",
+                "ambiguous_model",
+                format!(
+                    "The model name matches several models. Use one of: {}.",
+                    ids.join(", ")
+                ),
             ),
             Self::Internal => (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "server_error",
                 "internal_error",
-                "The server failed to process the request.",
+                "The server failed to process the request.".to_owned(),
             ),
         }
     }

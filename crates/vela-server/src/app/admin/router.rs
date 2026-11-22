@@ -58,6 +58,11 @@ fn inference_api_routes() -> Router<AppState> {
             "/inference-api/keys/{id}",
             axum::routing::patch(inference_api::patch_key).delete(inference_api::revoke_key),
         )
+        .route("/inference-api/models", get(inference_api::list_models))
+        .route(
+            "/inference-api/models/{provider_key}/alias",
+            put(inference_api::set_alias).delete(inference_api::delete_alias),
+        )
 }
 
 fn knowledge_routes(gate: Arc<super::super::KnowledgeWriteGate>) -> Router<AppState> {

@@ -8,6 +8,8 @@ use crate::database::{
 use serde::Serialize;
 use sqlx::FromRow;
 
+mod aliases;
+
 #[derive(Clone, Debug, Serialize, FromRow)]
 pub(crate) struct KeyRow {
     pub(crate) id: i64,

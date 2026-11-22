@@ -414,3 +414,195 @@ async fn c7_secret_is_returned_only_by_create() {
     assert_eq!(stored.len(), 1);
     assert_eq!(stored[0].0, &secret[..12]);
 }
+
+async fn put_alias(h: &Harness, provider_key: &str, alias: &str) -> (StatusCode, Value) {
+    let resp = reqwest::Client::new()
+        .put(format!(
+            "{}/api/admin/inference-api/models/{provider_key}/alias",
+            h.root
+        ))
+        .bearer_auth(&h.web_token)
+        .json(&json!({ "alias": alias }))
+        .send()
+        .await
+        .unwrap();
+    let status = resp.status();
+    let body = resp.json::<Value>().await.unwrap_or(Value::Null);
+    (status, body)
+}
+
+async fn delete_alias(h: &Harness, provider_key: &str) -> StatusCode {
+    reqwest::Client::new()
+        .delete(format!(
+            "{}/api/admin/inference-api/models/{provider_key}/alias",
+            h.root
+        ))
+        .bearer_auth(&h.web_token)
+        .send()
+        .await
+        .unwrap()
+        .status()
+}
+
+async fn get_v1_model(h: &Harness, secret: &str, id: &str) -> (StatusCode, Value) {
+    let resp = reqwest::Client::new()
+        .get(format!("{}/v1/models/{id}", h.root))
+        .bearer_auth(secret)
+        .send()
+        .await
+        .unwrap();
+    let status = resp.status();
+    let body = resp.json::<Value>().await.unwrap_or(Value::Null);
+    (status, body)
+}
+
+fn chat_pool_model(pool: &str, model: &str) -> Value {
+    json!({"gateway_binding": format!("pool:{pool}"), "model": model, "tags": ["chat"]})
+}
+
+#[tokio::test]
+async fn alias_resolves_and_is_listed_next_to_model_id() {
+    let h = spawn(true).await;
+    insert_pool_model(&h.pool, "anthropic_sonnet", chat_pool_model("anthropic", "claude-sonnet-4.5"), true).await;
+    let (_, secret) = create_key(&h, "machine").await;
+
+    let (status, body) = put_alias(&h, "anthropic_sonnet", "sonnet").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["model"]["alias"], "sonnet");
+    assert_eq!(body["model"]["model_id"], "anthropic/claude-sonnet-4.5");
+
+    let (_, body) = list_models(&h, &secret).await;
+    assert_eq!(
+        model_ids(&body),
+        vec!["anthropic/claude-sonnet-4.5", "sonnet"]
+    );
+    let alias_entry = body["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["id"] == "sonnet")
+        .unwrap();
+    assert_eq!(alias_entry["owned_by"], "anthropic");
+
+    let (status, body) = get_v1_model(&h, &secret, "sonnet").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["id"], "sonnet");
+    let (status, body) = get_v1_model(&h, &secret, "claude-sonnet-4.5").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["id"], "anthropic/claude-sonnet-4.5");
+}
+
+#[tokio::test]
+async fn bare_name_resolves_when_unique_and_is_ambiguous_across_vendors() {
+    let h = spawn(true).await;
+    insert_pool_model(&h.pool, "a_x", chat_pool_model("anthropic", "shared-x"), true).await;
+    insert_pool_model(&h.pool, "o_x", chat_pool_model("openai_codex", "shared-x"), true).await;
+    insert_pool_model(&h.pool, "g_y", chat_pool_model("gemini", "only-y"), true).await;
+    let (_, secret) = create_key(&h, "machine").await;
+
+    let (status, body) = get_v1_model(&h, &secret, "only-y").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["id"], "gemini/only-y");
+
+    let (status, body) = get_v1_model(&h, &secret, "shared-x").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"]["code"], "ambiguous_model");
+    let message = body["error"]["message"].as_str().unwrap();
+    assert!(message.contains("anthropic/shared-x"), "{message}");
+    assert!(message.contains("openai_codex/shared-x"), "{message}");
+}
+
+#[tokio::test]
+async fn alias_validation_and_conflicts_are_rejected() {
+    let h = spawn(true).await;
+    insert_pool_model(&h.pool, "p1", chat_pool_model("anthropic", "m1"), true).await;
+    insert_pool_model(&h.pool, "p2", chat_pool_model("gemini", "m2"), true).await;
+
+    for bad in ["Sonnet", "a/b", "-start", "has space", ""] {
+        let (status, body) = put_alias(&h, "p1", bad).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "alias {bad:?}");
+        assert_eq!(body["error"]["code"], "invalid_alias");
+    }
+    let too_long = "a".repeat(65);
+    assert_eq!(put_alias(&h, "p1", &too_long).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+
+    assert_eq!(put_alias(&h, "p1", "fast").await.0, StatusCode::OK);
+    let (status, body) = put_alias(&h, "p2", "fast").await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["error"]["code"], "alias_conflict");
+
+    // One alias per Pool Model: setting a new one replaces the old.
+    assert_eq!(put_alias(&h, "p1", "quick").await.0, StatusCode::OK);
+    let (_, secret) = create_key(&h, "machine").await;
+    let (_, body) = list_models(&h, &secret).await;
+    assert_eq!(model_ids(&body), vec!["anthropic/m1", "gemini/m2", "quick"]);
+}
+
+#[tokio::test]
+async fn alias_on_unexposed_pool_model_is_404_and_delete_removes_it() {
+    let h = spawn(true).await;
+    insert_pool_model(&h.pool, "hidden", json!({"gateway_binding": "account:abc", "model": "m", "tags": ["chat"]}), true).await;
+    insert_pool_model(&h.pool, "shown", chat_pool_model("gemini", "m"), true).await;
+
+    let (status, body) = put_alias(&h, "hidden", "nope").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body["error"]["code"], "model_not_found");
+
+    assert_eq!(put_alias(&h, "shown", "flash").await.0, StatusCode::OK);
+    assert_eq!(delete_alias(&h, "shown").await, StatusCode::NO_CONTENT);
+    let (_, secret) = create_key(&h, "machine").await;
+    let (_, body) = list_models(&h, &secret).await;
+    assert_eq!(model_ids(&body), vec!["gemini/m"]);
+}
+
+#[tokio::test]
+async fn deleting_pool_model_cascades_its_alias_out_of_catalog() {
+    let h = spawn(true).await;
+    insert_pool_model(&h.pool, "gone", chat_pool_model("gemini", "m"), true).await;
+    assert_eq!(put_alias(&h, "gone", "flash").await.0, StatusCode::OK);
+    let (_, secret) = create_key(&h, "machine").await;
+    assert_eq!(model_ids(&list_models(&h, &secret).await.1).len(), 2);
+
+    sqlx::query("DELETE FROM providers WHERE key = 'gone'")
+        .execute(&h.pool)
+        .await
+        .unwrap();
+    let (_, body) = list_models(&h, &secret).await;
+    assert!(model_ids(&body).is_empty());
+    assert_eq!(get_v1_model(&h, &secret, "flash").await.0, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn alias_set_and_delete_are_audited() {
+    let h = spawn(true).await;
+    insert_pool_model(&h.pool, "audited", chat_pool_model("gemini", "m"), true).await;
+    assert_eq!(put_alias(&h, "audited", "aud").await.0, StatusCode::OK);
+    assert_eq!(delete_alias(&h, "audited").await, StatusCode::NO_CONTENT);
+    let actions: Vec<String> = sqlx::query_scalar(
+        "SELECT action FROM admin_audit_events WHERE resource_type = 'inference_api_alias' ORDER BY id",
+    )
+    .fetch_all(&h.pool)
+    .await
+    .unwrap();
+    assert_eq!(actions, vec!["set", "delete"]);
+}
+
+#[tokio::test]
+async fn admin_models_lists_exposed_catalog_with_alias() {
+    let h = spawn(true).await;
+    insert_pool_model(&h.pool, "listed", chat_pool_model("gemini", "m"), true).await;
+    let resp = reqwest::Client::new()
+        .get(format!("{}/api/admin/inference-api/models", h.root))
+        .bearer_auth(&h.web_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body: Value = resp.json().await.unwrap();
+    let models = body["models"].as_array().unwrap();
+    assert_eq!(models.len(), 1);
+    assert_eq!(models[0]["model_id"], "gemini/m");
+    assert_eq!(models[0]["provider_key"], "listed");
+    assert!(models[0]["alias"].is_null());
+    assert_eq!(models[0]["tags"], json!(["chat"]));
+}
