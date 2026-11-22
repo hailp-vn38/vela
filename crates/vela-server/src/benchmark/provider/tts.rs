@@ -35,16 +35,31 @@ pub fn run_tts_benchmark(
             .map_err(|_| BenchmarkErrorCategory::WorkerReset)?;
         samples.push(result?)
     }
-    let processing_ms = summarize(samples.iter().map(|s| s.processing_ms));
-    let rtf = summarize(samples.iter().map(|s| s.rtf));
+    let processing_ms = summarize(samples.iter().map(|s| s.processing_ms))
+        .expect("a successful benchmark has at least one measured sample");
+    let rtf = summarize(samples.iter().map(|s| s.rtf))
+        .expect("a successful benchmark has at least one measured sample");
     let delivery = mode == TtsBenchmarkMode::Delivery;
-    let ttfa_ms = (!delivery).then(|| summarize(samples.iter().filter_map(|s| s.ttfa_ms)));
-    let first_packet_ms =
-        delivery.then(|| summarize(samples.iter().filter_map(|s| s.first_packet_ms)));
-    let synthesis_with_delivery_ms =
-        delivery.then(|| summarize(samples.iter().filter_map(|s| s.synthesis_with_delivery_ms)));
-    let delivery_total_ms =
-        delivery.then(|| summarize(samples.iter().filter_map(|s| s.delivery_total_ms)));
+    let ttfa_ms = if delivery {
+        None
+    } else {
+        summarize(samples.iter().filter_map(|s| s.ttfa_ms))
+    };
+    let first_packet_ms = if delivery {
+        summarize(samples.iter().filter_map(|s| s.first_packet_ms))
+    } else {
+        None
+    };
+    let synthesis_with_delivery_ms = if delivery {
+        summarize(samples.iter().filter_map(|s| s.synthesis_with_delivery_ms))
+    } else {
+        None
+    };
+    let delivery_total_ms = if delivery {
+        summarize(samples.iter().filter_map(|s| s.delivery_total_ms))
+    } else {
+        None
+    };
     Ok(TtsBenchmarkResult {
         schema_version: 1,
         status: "passed",
