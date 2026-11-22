@@ -18,6 +18,12 @@ const terminals = [{ x: 60, y: 32 }, { x: 30, y: 100 }, { x: 44, y: 192 }, { x: 
 const jobLanes = [58, 130, 202]
 const jobSteps = [115, 265, 415, 565]
 const wave = Array.from({ length: 52 }, (_, i) => 10 + (Math.sin(i * 0.61) * 0.5 + 0.5) * 64)
+const inferenceInputs = [
+  'M46 70 H170 Q210 70 230 100 Q246 122 282 126',
+  'M46 130 H282',
+  'M46 190 H170 Q210 190 230 160 Q246 138 282 134',
+]
+const inferenceTokens = Array.from({ length: 12 }, (_, i) => 14 + (Math.sin(i * 0.9) * 0.5 + 0.5) * 30)
 const constellation = Array.from({ length: 12 }, (_, i) => ({ x: 70 + i * 45, y: 130 + Math.sin(i * 1.7) * 38 }))
 </script>
 
@@ -111,6 +117,24 @@ const constellation = Array.from({ length: 12 }, (_, i) => ({ x: 70 + i * 45, y:
           <path :d="`M25 ${y} H615`" pathLength="100" class="provider-signal" />
         </g>
         <path d="m300 83 20-12 20 12 v94 l-20 12-20-12Z" class="ambient-panel" /><path d="m314 119 10 11-10 11" class="ambient-bright" />
+      </template>
+      <template v-else-if="theme === 'inference'">
+        <!-- API keys send requests into one model endpoint; tokens stream back out. -->
+        <g v-for="(d, i) in inferenceInputs" :key="d" :style="{ '--phase': `${i * -1.4}s` }">
+          <path :d="d" class="ambient-line" />
+          <path :d="d" pathLength="100" class="provider-signal" />
+        </g>
+        <circle v-for="(d, i) in inferenceInputs" :key="`key-${i}`" :cx="46" :cy="[70, 130, 190][i]" r="4" class="ambient-dot" :style="{ '--phase': `${i * -1.4}s` }" />
+        <rect x="282" y="98" width="76" height="64" rx="14" class="ambient-panel" />
+        <path d="M304 120 h32 M304 130 h22 M304 140 h28" class="ambient-bright" />
+        <circle cx="320" cy="130" r="48" class="provider-halo" />
+        <path d="M358 130 H600" class="ambient-guide" />
+        <rect
+          v-for="(height, i) in inferenceTokens"
+          :key="`token-${i}`"
+          :x="378 + i * 18" :y="130 - height / 2" width="8" :height="height" rx="3"
+          class="inference-token" :style="{ '--phase': `${i * -0.18}s` }"
+        />
       </template>
       <template v-else-if="theme === 'system'">
         <g v-for="(x, i) in [130, 320, 510]" :key="x" :style="{ '--phase': `${i * -1.3}s` }">
@@ -230,6 +254,8 @@ const constellation = Array.from({ length: 12 }, (_, i) => ({ x: 70 + i * 45, y:
 .socket-plug { animation: socket-connect 5s ease-in-out var(--phase) infinite; }
 .artifact-sheet { animation: sheet-float 6s ease-in-out var(--phase) infinite; }
 .gateway-return .provider-signal { animation-direction: reverse; stroke: #e9caff; }
+.inference-token { fill: #b9fff0; transform-box: fill-box; transform-origin: center; animation: inference-stream 2.4s ease-in-out var(--phase) infinite; }
+@keyframes inference-stream { 0%, 100% { opacity: 0.25; transform: scaleY(0.5); } 50% { opacity: 0.95; transform: scaleY(1); } }
 .system-pulse { stroke: #b6ffdf; stroke-width: 1.8; stroke-dasharray: 35 65; animation: provider-route 4s linear var(--phase) infinite; }
 @keyframes voice-wave { 0%, 100% { transform: scaleY(0.4); opacity: 0.4; } 50% { transform: scaleY(1); opacity: 0.9; } }
 @keyframes template-build { to { stroke-dashoffset: -36; } }

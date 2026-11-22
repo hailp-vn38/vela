@@ -81,7 +81,7 @@ it('lists models and encodes provider keys in alias routes', async () => {
 })
 
 it('requests usage with range, bucket and optional key filter', async () => {
-  requestJson.mockResolvedValueOnce({ usage: {} })
+  requestJson.mockResolvedValueOnce({ usage: { totals: {}, series: [], by_key: [], by_model: [] } })
   await inferenceApi.usage({ range: '7d', bucket: 'day', keyId: 'k1' })
   expect(requestJson).toHaveBeenLastCalledWith(
     '/api/admin/inference-api/usage?range=7d&bucket=day&key_id=k1',

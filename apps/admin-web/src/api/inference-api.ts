@@ -5,6 +5,7 @@ import type {
   InferenceApiModel,
   InferenceApiStatus,
   InferenceApiUsage,
+  InferenceApiUsageCounts,
 } from './types/inference-api'
 import type { LlmUsageBucket, LlmUsageRange } from './llm-usage'
 
@@ -51,11 +52,11 @@ export const inferenceApi = {
   deleteAlias(providerKey: string, signal?: AbortSignal) {
     return requestJson<void>(aliasPath(providerKey), { method: 'DELETE' }, { signal })
   },
-  usage(
+  async usage(
     params: { range: LlmUsageRange; bucket: LlmUsageBucket; keyId?: string },
     signal?: AbortSignal,
   ) {
-    return requestJson<{ usage: InferenceApiUsage }>(
+    const response = await requestJson<{ usage: WireUsage }>(
       withQuery(`${basePath}/usage`, {
         range: params.range,
         bucket: params.bucket,
@@ -64,5 +65,45 @@ export const inferenceApi = {
       {},
       { signal },
     )
+    return { usage: fromWireUsage(response.usage) }
   },
+}
+
+/** The server sends counts flat on each row (spec ticket 08); the page reads them nested. */
+type WireCounts = InferenceApiUsageCounts
+interface WireUsage {
+  range: InferenceApiUsage['range']
+  bucket: InferenceApiUsage['bucket']
+  totals: WireCounts
+  series: (WireCounts & { bucket_start: number })[]
+  by_key: (WireCounts & { api_key_id: number | string; name: string; revoked: boolean })[]
+  by_model: (WireCounts & { model_id: string })[]
+}
+
+function countsOf(row: WireCounts): InferenceApiUsageCounts {
+  return {
+    requests: row.requests,
+    failures: row.failures,
+    unknown_usage: row.unknown_usage,
+    input_tokens: row.input_tokens,
+    output_tokens: row.output_tokens,
+    cached_input_tokens: row.cached_input_tokens,
+    reasoning_tokens: row.reasoning_tokens,
+  }
+}
+
+function fromWireUsage(usage: WireUsage): InferenceApiUsage {
+  return {
+    range: usage.range,
+    bucket: usage.bucket,
+    totals: countsOf(usage.totals),
+    series: usage.series.map((row) => ({ period_start: row.bucket_start, counts: countsOf(row) })),
+    by_key: usage.by_key.map((row) => ({
+      key_id: String(row.api_key_id),
+      name: row.name,
+      revoked: row.revoked,
+      counts: countsOf(row),
+    })),
+    by_model: usage.by_model.map((row) => ({ model_id: row.model_id, counts: countsOf(row) })),
+  }
 }

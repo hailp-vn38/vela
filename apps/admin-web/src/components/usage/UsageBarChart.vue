@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
 import { useI18n, type Locale } from '@/composables/useI18n'
 
@@ -13,14 +13,26 @@ const props = defineProps<{
 
 const { t } = useI18n()
 
-const WIDTH = 720
 const HEIGHT = 220
-const PLOT_LEFT = 44
-const PLOT_RIGHT = WIDTH
+const PLOT_LEFT = 40
 const PLOT_TOP = 10
-const PLOT_BOTTOM = 190
+const PLOT_BOTTOM = 196
 const PLOT_HEIGHT = PLOT_BOTTOM - PLOT_TOP
-const PLOT_WIDTH = PLOT_RIGHT - PLOT_LEFT
+
+// Draw in real pixels so the plot fills its panel instead of letterboxing a fixed viewBox.
+const frame = ref<HTMLElement>()
+const width = ref(720)
+let observer: ResizeObserver | undefined
+onMounted(() => {
+  if (!frame.value || typeof ResizeObserver === 'undefined') return
+  observer = new ResizeObserver(([entry]) => {
+    if (entry && entry.contentRect.width > 0) width.value = Math.round(entry.contentRect.width)
+  })
+  observer.observe(frame.value)
+})
+onBeforeUnmount(() => observer?.disconnect())
+const plotRight = computed(() => width.value)
+const plotWidth = computed(() => plotRight.value - PLOT_LEFT)
 const GAP = 5
 const MAX_BAR_WIDTH = 48
 const MAX_LABELS = 12
@@ -30,7 +42,7 @@ const numberFormat = computed(() => new Intl.NumberFormat(localeTag(props.locale
 const maxTotal = computed(() =>
   Math.max(1, ...props.series.map((point) => point.counts.input_tokens + point.counts.output_tokens)),
 )
-const slotWidth = computed(() => (props.series.length ? PLOT_WIDTH / props.series.length : 0))
+const slotWidth = computed(() => (props.series.length ? plotWidth.value / props.series.length : 0))
 
 const yTicks = computed(() =>
   [0, 0.5, 1].map((ratio) => ({
@@ -46,7 +58,7 @@ const bars = computed(() => {
   return props.series.map((point, index) => {
     const { input_tokens: input, output_tokens: output } = point.counts
     const slot = slotWidth.value
-    const width = Math.max(1, Math.min(MAX_BAR_WIDTH, slot - GAP))
+    const barWidth = Math.max(1, Math.min(MAX_BAR_WIDTH, slot - GAP))
     const slotX = PLOT_LEFT + index * slot
     const centerX = slotX + slot / 2
     const inputHeight = input * scale
@@ -55,9 +67,9 @@ const bars = computed(() => {
       slotX,
       slotWidth: slot,
       centerX,
-      centerPercent: (centerX / WIDTH) * 100,
-      x: centerX - width / 2,
-      width,
+      centerPercent: (centerX / width.value) * 100,
+      x: centerX - barWidth / 2,
+      width: barWidth,
       inputY: PLOT_BOTTOM - inputHeight,
       inputHeight,
       outputY: PLOT_BOTTOM - inputHeight - outputHeight,
@@ -86,19 +98,20 @@ const tooltipLeft = computed(() => Math.min(88, Math.max(12, activeBar.value?.ce
       <span class="inline-flex items-center gap-1.5"><i class="size-2 rounded-sm bg-sky-500" aria-hidden="true" />{{ t('providerDetail.usage.input') }}</span>
       <span class="inline-flex items-center gap-1.5"><i class="size-2 rounded-sm bg-violet-500" aria-hidden="true" />{{ t('providerDetail.usage.output') }}</span>
     </div>
-    <div class="relative">
+    <div ref="frame" class="relative">
       <svg
-        :viewBox="`0 0 ${WIDTH} ${HEIGHT}`"
+        :viewBox="`0 0 ${width} ${HEIGHT}`"
         role="img"
         :aria-label="t('providerDetail.usage.chartLabel')"
-        class="h-[220px] w-full max-md:h-[180px]"
+        class="block h-[220px] w-full"
+        preserveAspectRatio="none"
         @mouseleave="activeIndex = null"
       >
         <g v-for="tick in yTicks" :key="tick.y">
-          <line v-if="tick.grid" :x1="PLOT_LEFT" :x2="PLOT_RIGHT" :y1="tick.y" :y2="tick.y" class="stroke-border/50" stroke-dasharray="3 3" />
-          <text :x="PLOT_LEFT - 6" :y="tick.y + 3" text-anchor="end" class="fill-muted-foreground text-[9px]">{{ tick.label }}</text>
+          <line v-if="tick.grid" :x1="PLOT_LEFT" :x2="plotRight" :y1="tick.y" :y2="tick.y" class="stroke-border/50" stroke-dasharray="3 3" />
+          <text :x="PLOT_LEFT - 6" :y="tick.y + 3" text-anchor="end" class="fill-muted-foreground text-[10px]">{{ tick.label }}</text>
         </g>
-        <line :x1="PLOT_LEFT" :x2="PLOT_RIGHT" :y1="PLOT_BOTTOM" :y2="PLOT_BOTTOM" class="stroke-border" />
+        <line :x1="PLOT_LEFT" :x2="plotRight" :y1="PLOT_BOTTOM" :y2="PLOT_BOTTOM" class="stroke-border" />
         <g
           v-for="(bar, index) in bars"
           :key="index"
@@ -114,7 +127,7 @@ const tooltipLeft = computed(() => Math.min(88, Math.max(12, activeBar.value?.ce
           <rect :x="bar.slotX" :y="PLOT_TOP" :width="bar.slotWidth" :height="PLOT_HEIGHT" :class="activeIndex === index ? 'fill-muted/50' : 'fill-transparent'" />
           <rect :x="bar.x" :y="bar.inputY" :width="bar.width" :height="bar.inputHeight" rx="2" class="fill-sky-500" />
           <rect :x="bar.x" :y="bar.outputY" :width="bar.width" :height="bar.outputHeight" rx="2" class="fill-violet-500" />
-          <text v-if="bar.showLabel" :x="bar.centerX" :y="HEIGHT - 4" text-anchor="middle" class="fill-muted-foreground text-[9px]">{{ bar.label }}</text>
+          <text v-if="bar.showLabel" :x="bar.centerX" :y="HEIGHT - 4" text-anchor="middle" class="fill-muted-foreground text-[10px]">{{ bar.label }}</text>
         </g>
       </svg>
       <div

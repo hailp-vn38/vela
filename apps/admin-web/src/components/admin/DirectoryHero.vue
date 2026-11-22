@@ -117,6 +117,14 @@ const waveform = [22, 38, 60, 44, 78, 96, 64, 40, 70, 88, 52, 30, 58, 82, 100, 7
   background-image: repeating-linear-gradient(0deg, rgb(255 255 255 / 0.13) 0 1px, transparent 1px 14px);
   mask-image: linear-gradient(270deg, black 0%, transparent 48%);
 }
+/* Inference: a token stream on a fine grid. */
+[data-tone="inference"] .hero-motif {
+  background-image:
+    radial-gradient(rgb(255 255 255 / 0.26) 1px, transparent 1.2px),
+    repeating-linear-gradient(90deg, rgb(255 255 255 / 0.08) 0 1px, transparent 1px 18px);
+  background-size: 18px 18px, auto;
+  mask-image: radial-gradient(ellipse at 90% 10%, black 0%, transparent 62%);
+}
 /* Speakers: a live waveform. */
 [data-tone="speakers"] .hero-motif {
   inset: 0 24px auto auto; display: flex; align-items: center; gap: 5px; width: min(46%, 420px); height: 130px;
