@@ -13,6 +13,34 @@ use crate::{
 };
 use std::sync::atomic::AtomicBool;
 
+#[test]
+fn summarize_returns_none_when_there_are_no_samples() {
+    assert!(super::summarize(std::iter::empty()).is_none());
+}
+
+#[test]
+fn summarize_omits_percentiles_until_the_sample_threshold_is_met() {
+    let five = super::summarize((1..=5).map(f64::from)).unwrap();
+    let five_json = serde_json::to_value(&five).unwrap();
+    assert!(five_json.get("p95").is_none());
+    assert!(five_json.get("p99").is_none());
+
+    let twenty = super::summarize((1..=20).map(f64::from)).unwrap();
+    assert_eq!(twenty.p95, Some(19.0));
+    assert_eq!(twenty.p99, None);
+
+    let hundred = super::summarize((1..=100).map(f64::from)).unwrap();
+    assert_eq!(hundred.p95, Some(95.0));
+    assert_eq!(hundred.p99, Some(99.0));
+}
+
+#[test]
+fn summarize_keeps_even_sample_median_as_the_mean_of_the_middle_pair() {
+    let summary = super::summarize([1.0, 2.0, 8.0, 9.0].into_iter()).unwrap();
+    assert_eq!(summary.p50, 2.0);
+    assert_eq!(summary.median, 5.0);
+}
+
 struct Worker {
     syntheses: usize,
     resets: usize,

@@ -6,7 +6,7 @@ use std::{
 use serde::Deserialize;
 use vela_server::{
     benchmark::{
-        AsrBenchmarkResult, AsrFeedMode, LlmBenchmarkResult, MetricSummary, VadBenchmarkResult,
+        AsrBenchmarkResult, AsrFeedMode, LlmBenchmarkResult, VadBenchmarkResult,
         run_asr_provider, run_llm_provider, run_vad_provider, summarize,
     },
     config::{AppConfig, BenchmarkTarget},
@@ -119,11 +119,15 @@ async fn run_llm(
         workload_version: workload.workload_version,
         warmup_runs: args.warmup,
         iterations: args.iterations,
-        ttft_ms: optional_summary(samples.iter().filter_map(|sample| sample.ttft_ms)),
-        total_ms: summary(samples.iter().map(|sample| sample.total_ms)),
-        text_delta_count: summary(samples.iter().map(|sample| sample.text_delta_count as f64)),
-        output_chars: summary(samples.iter().map(|sample| sample.output_chars as f64)),
-        tool_call_count: summary(samples.iter().map(|sample| sample.tool_call_count as f64)),
+        ttft_ms: summarize(samples.iter().filter_map(|sample| sample.ttft_ms)),
+        total_ms: summarize(samples.iter().map(|sample| sample.total_ms))
+            .expect("a successful benchmark has at least one measured sample"),
+        text_delta_count: summarize(samples.iter().map(|sample| sample.text_delta_count as f64))
+            .expect("a successful benchmark has at least one measured sample"),
+        output_chars: summarize(samples.iter().map(|sample| sample.output_chars as f64))
+            .expect("a successful benchmark has at least one measured sample"),
+        tool_call_count: summarize(samples.iter().map(|sample| sample.tool_call_count as f64))
+            .expect("a successful benchmark has at least one measured sample"),
         samples,
     };
     publish(&result, args.output.as_deref())
@@ -199,21 +203,24 @@ fn run_asr(
         feed: args.feed,
         warmup_runs: args.warmup,
         iterations: args.iterations,
-        session_open_ms: summary(samples.iter().map(|s| s.session_open_ms)),
-        first_partial_compute_ms: optional_summary(
+        session_open_ms: summarize(samples.iter().map(|s| s.session_open_ms))
+            .expect("a successful benchmark has at least one measured sample"),
+        first_partial_compute_ms: summarize(
             samples.iter().filter_map(|s| s.first_partial_compute_ms),
         ),
-        first_partial_wall_ms: optional_summary(
-            samples.iter().filter_map(|s| s.first_partial_wall_ms),
-        ),
-        finish_ms: summary(samples.iter().map(|s| s.finish_ms)),
-        compute_total_ms: summary(samples.iter().map(|s| s.compute_total_ms)),
-        wall_total_ms: summary(samples.iter().map(|s| s.wall_total_ms)),
-        compute_rtf: summary(
+        first_partial_wall_ms: summarize(samples.iter().filter_map(|s| s.first_partial_wall_ms)),
+        finish_ms: summarize(samples.iter().map(|s| s.finish_ms))
+            .expect("a successful benchmark has at least one measured sample"),
+        compute_total_ms: summarize(samples.iter().map(|s| s.compute_total_ms))
+            .expect("a successful benchmark has at least one measured sample"),
+        wall_total_ms: summarize(samples.iter().map(|s| s.wall_total_ms))
+            .expect("a successful benchmark has at least one measured sample"),
+        compute_rtf: summarize(
             samples
                 .iter()
                 .map(|s| s.compute_total_ms / s.audio_duration_ms),
-        ),
+        )
+        .expect("a successful benchmark has at least one measured sample"),
         samples,
     };
     publish(&result, args.output.as_deref())
@@ -246,14 +253,18 @@ fn run_vad(
         workload_version: workload.workload_version,
         warmup_runs: args.warmup,
         iterations: args.iterations,
-        session_open_ms: summary(samples.iter().map(|s| s.session_open_ms)),
-        frame_latency_us: summary(
+        session_open_ms: summarize(samples.iter().map(|s| s.session_open_ms))
+            .expect("a successful benchmark has at least one measured sample"),
+        frame_latency_us: summarize(
             samples
                 .iter()
                 .flat_map(|s| s.frame_latencies_us.iter().copied()),
-        ),
-        frames_per_second: summary(samples.iter().map(|s| s.frames_per_second)),
-        compute_rtf: summary(samples.iter().map(|s| s.compute_rtf)),
+        )
+        .expect("a successful benchmark has at least one measured sample"),
+        frames_per_second: summarize(samples.iter().map(|s| s.frames_per_second))
+            .expect("a successful benchmark has at least one measured sample"),
+        compute_rtf: summarize(samples.iter().map(|s| s.compute_rtf))
+            .expect("a successful benchmark has at least one measured sample"),
         samples,
     };
     publish(&result, args.output.as_deref())
@@ -348,13 +359,6 @@ fn read_canonical_wav(path: &Path) -> anyhow::Result<Vec<f32>> {
         .collect())
 }
 
-fn summary(values: impl Iterator<Item = f64>) -> MetricSummary {
-    summarize(values)
-}
-fn optional_summary(values: impl Iterator<Item = f64>) -> Option<MetricSummary> {
-    let values = values.collect::<Vec<_>>();
-    (!values.is_empty()).then(|| summary(values.into_iter()))
-}
 fn publish(value: &impl serde::Serialize, output: Option<&Path>) -> anyhow::Result<()> {
     let json = serde_json::to_string_pretty(value)?;
     if let Some(path) = output {
