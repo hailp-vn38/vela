@@ -11,6 +11,31 @@ export function isValidAlias(value: string): boolean {
   return ALIAS_PATTERN.test(value)
 }
 
+export const KEY_NAME_MAX_LENGTH = 64
+
+export function isValidKeyName(value: string): boolean {
+  const length = value.trim().length
+  return length >= 1 && length <= KEY_NAME_MAX_LENGTH
+}
+
+export type InferenceKeyStatus = 'active' | 'disabled' | 'revoked'
+
+export function keyStatus(key: { enabled: boolean; revoked_at: number | null }): InferenceKeyStatus {
+  if (key.revoked_at !== null) return 'revoked'
+  return key.enabled ? 'active' : 'disabled'
+}
+
+export function keyStatusBadgeClass(status: InferenceKeyStatus): string {
+  switch (status) {
+    case 'active':
+      return 'border-success/30 bg-success/10 text-success'
+    case 'revoked':
+      return 'border-danger/30 bg-danger/10 text-danger line-through'
+    case 'disabled':
+      return 'border-border bg-muted/50 text-muted-foreground'
+  }
+}
+
 export function quickstartSnippet(language: QuickstartLanguage, baseUrl: string, model: string): string {
   switch (language) {
     case 'curl':
