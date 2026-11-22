@@ -187,7 +187,7 @@ pub(super) fn manager(provider: Arc<dyn LlmProvider>) -> Arc<ProviderRuntimeMana
 }
 
 /// One Pool Model `anthropic/claude-test` answering through `outcomes`.
-async fn harness_with(outcomes: Vec<Outcome>) -> (Harness, Arc<FakeLlm>) {
+pub(super) async fn harness_with(outcomes: Vec<Outcome>) -> (Harness, Arc<FakeLlm>) {
     let fake = FakeLlm::new(outcomes);
     let provider: Arc<dyn LlmProvider> = fake.clone();
     let h = spawn_with(true, Some(provider)).await;
@@ -195,7 +195,7 @@ async fn harness_with(outcomes: Vec<Outcome>) -> (Harness, Arc<FakeLlm>) {
     (h, fake)
 }
 
-fn usage(input: u64, output: u64) -> LlmEvent {
+pub(super) fn usage(input: u64, output: u64) -> LlmEvent {
     LlmEvent::Usage(TokenUsage {
         input_tokens: input,
         output_tokens: output,
@@ -205,7 +205,7 @@ fn usage(input: u64, output: u64) -> LlmEvent {
 }
 
 /// `(model_id, requests, failures, unknown_usage, input_tokens)` summed over keys.
-async fn usage_totals(pool: &sqlx::SqlitePool) -> Vec<(String, i64, i64, i64, i64)> {
+pub(super) async fn usage_totals(pool: &sqlx::SqlitePool) -> Vec<(String, i64, i64, i64, i64)> {
     sqlx::query_as(
         "SELECT model_id, SUM(requests), SUM(failures), SUM(unknown_usage), SUM(input_tokens) \
          FROM inference_api_usage_hourly GROUP BY model_id ORDER BY model_id",

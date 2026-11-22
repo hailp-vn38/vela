@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 
 mod chat_tests;
+mod responses_tests;
 
 struct Harness {
     /// Server root, e.g. `http://127.0.0.1:port`.

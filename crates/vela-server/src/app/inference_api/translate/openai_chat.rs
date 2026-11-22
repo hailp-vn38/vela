@@ -1,6 +1,9 @@
 //! OpenAI Chat Completions wire format: `decode` for requests, `Encoder` for responses.
 
-use super::{Frame, Options};
+use super::{
+    Decoded, Frame, FrameEncoder, Options, ResponseMeta, generation_overrides, invalid,
+    parse_arguments, unsupported,
+};
 use crate::{
     app::inference_api::error,
     providers::llm::{
@@ -10,30 +13,6 @@ use crate::{
     services::inference_api::InferenceError,
 };
 use serde_json::{Map, Value, json};
-
-pub(crate) struct Decoded {
-    pub(crate) model_id: String,
-    pub(crate) request: LlmRequest,
-    pub(crate) options: Options,
-}
-
-/// Identity of one response, fixed when the request arrives.
-pub(crate) struct ResponseMeta {
-    pub(crate) id: String,
-    pub(crate) created: i64,
-    pub(crate) model: String,
-}
-
-fn invalid(param: &'static str) -> InferenceError {
-    InferenceError::InvalidRequest { param: Some(param) }
-}
-
-fn unsupported(code: &'static str, param: &'static str) -> InferenceError {
-    InferenceError::Unsupported {
-        code,
-        param: Some(param),
-    }
-}
 
 pub(crate) fn decode(body: &Value) -> Result<Decoded, InferenceError> {
     let object = body
@@ -177,11 +156,7 @@ fn decode_tool_calls(value: Option<&Value>) -> Result<Vec<ToolCall>, InferenceEr
                 .get("arguments")
                 .and_then(Value::as_str)
                 .unwrap_or("");
-            let arguments = if raw.trim().is_empty() {
-                json!({})
-            } else {
-                serde_json::from_str(raw).map_err(|_| invalid("messages"))?
-            };
+            let arguments = parse_arguments(raw).ok_or(invalid("messages"))?;
             Ok(ToolCall {
                 id: id.to_owned(),
                 name: name.to_owned(),
@@ -229,43 +204,15 @@ fn decode_tools(value: Option<&Value>) -> Result<Vec<ToolDefinition>, InferenceE
 fn decode_generation(
     object: &Map<String, Value>,
 ) -> Result<Option<GenerationOverrides>, InferenceError> {
-    let (token_field, token_value) = match object.get("max_completion_tokens") {
-        Some(value) if !value.is_null() => ("max_completion_tokens", Some(value)),
-        _ => ("max_tokens", object.get("max_tokens")),
+    let max_tokens = match object.get("max_completion_tokens") {
+        Some(value) if !value.is_null() => Some(("max_completion_tokens", value)),
+        _ => object.get("max_tokens").map(|value| ("max_tokens", value)),
     };
-    let max_tokens = match token_value {
-        None | Some(Value::Null) => None,
-        Some(value) => Some(
-            value
-                .as_u64()
-                .filter(|tokens| *tokens > 0)
-                .and_then(|tokens| u32::try_from(tokens).ok())
-                .ok_or(invalid(token_field))?,
-        ),
-    };
-    let temperature_percent = match object.get("temperature") {
-        None | Some(Value::Null) => None,
-        Some(value) => {
-            let temperature = value
-                .as_f64()
-                .filter(|t| (0.0..=2.0).contains(t))
-                .ok_or(invalid("temperature"))?;
-            Some((temperature * 100.0).round() as u16)
-        }
-    };
-    let reasoning_effort = match object.get("reasoning_effort") {
-        None | Some(Value::Null) => None,
-        Some(Value::String(effort)) => Some(effort.clone()),
-        Some(_) => return Err(invalid("reasoning_effort")),
-    };
-    if max_tokens.is_none() && temperature_percent.is_none() && reasoning_effort.is_none() {
-        return Ok(None);
-    }
-    Ok(Some(GenerationOverrides {
+    generation_overrides(
         max_tokens,
-        temperature_percent,
-        reasoning_effort,
-    }))
+        object.get("temperature"),
+        object.get("reasoning_effort"),
+    )
 }
 
 /// Turns the events of one call into Chat Completions frames (stream) or one object (no stream).
@@ -334,6 +281,7 @@ impl Encoder {
         let (_, body) = error::body(cause);
         vec![
             Frame {
+                event: None,
                 data: body.to_string(),
             },
             done_frame(),
@@ -393,6 +341,7 @@ impl Encoder {
             let mut usage_chunk = self.envelope(json!([]));
             usage_chunk["usage"] = usage_json(usage);
             frames.push(Frame {
+                event: None,
                 data: usage_chunk.to_string(),
             });
         }
@@ -423,6 +372,7 @@ impl Encoder {
             "finish_reason": finish_reason,
         }]));
         Frame {
+            event: None,
             data: envelope.to_string(),
         }
     }
@@ -438,8 +388,23 @@ impl Encoder {
     }
 }
 
+impl FrameEncoder for Encoder {
+    fn push(&mut self, event: LlmEvent) -> Vec<Frame> {
+        Encoder::push(self, event)
+    }
+
+    fn fail(&mut self, cause: &InferenceError) -> Vec<Frame> {
+        Encoder::fail(self, cause)
+    }
+
+    fn finish(&mut self) -> Vec<Frame> {
+        Encoder::finish(self)
+    }
+}
+
 fn done_frame() -> Frame {
     Frame {
+        event: None,
         data: "[DONE]".to_owned(),
     }
 }
