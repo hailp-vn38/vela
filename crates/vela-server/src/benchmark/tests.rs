@@ -13,6 +13,103 @@ use crate::{
 };
 use std::sync::atomic::AtomicBool;
 
+use super::{
+    BenchmarkErrorCategory as Category,
+    probe::{Probe, TargetMetrics},
+    run::{RunPolicy, run},
+    workload::{WorkloadInput, WorkloadItem},
+};
+
+struct FakeProbe {
+    fail_run: Option<Category>,
+    fail_reset: Option<Category>,
+    calls: usize,
+}
+#[async_trait::async_trait]
+impl Probe for FakeProbe {
+    type Sample = usize;
+    async fn run_once(&mut self, _: &WorkloadItem) -> Result<usize, Category> {
+        self.calls += 1;
+        self.fail_run.map_or(Ok(self.calls), Err)
+    }
+    fn reset(&mut self) -> Result<(), Category> {
+        self.fail_reset.map_or(Ok(()), Err)
+    }
+    fn summarize(samples: &[&usize]) -> TargetMetrics {
+        TargetMetrics::Json(serde_json::json!({"count": samples.len()}))
+    }
+}
+
+fn fake_items(count: usize) -> Vec<WorkloadItem> {
+    (0..count)
+        .map(|id| WorkloadItem {
+            id: id.to_string(),
+            input: WorkloadInput::TtsBuiltin,
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn common_run_excludes_warmups_and_returns_runs_times_items_samples() {
+    let items = fake_items(3);
+    let mut probe = FakeProbe {
+        fail_run: None,
+        fail_reset: None,
+        calls: 0,
+    };
+    let result = run(&mut probe, &items, RunPolicy::new(2, 4).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(probe.calls, 18);
+    assert_eq!(result.samples.len(), 12);
+    assert_eq!(result.samples[0].item, "0");
+    assert_eq!(result.samples[1].item, "1");
+}
+
+#[tokio::test]
+async fn common_run_maps_failed_warmup_even_when_reset_also_fails() {
+    let items = fake_items(1);
+    let mut probe = FakeProbe {
+        fail_run: Some(Category::Inference),
+        fail_reset: Some(Category::WorkerReset),
+        calls: 0,
+    };
+    assert_eq!(
+        run(&mut probe, &items, RunPolicy::new(1, 1).unwrap())
+            .await
+            .unwrap_err(),
+        Category::Warmup
+    );
+}
+
+#[tokio::test]
+async fn common_run_reports_reset_failure_after_successful_run() {
+    let items = fake_items(1);
+    let mut probe = FakeProbe {
+        fail_run: None,
+        fail_reset: Some(Category::WorkerReset),
+        calls: 0,
+    };
+    assert_eq!(
+        run(&mut probe, &items, RunPolicy::new(0, 1).unwrap())
+            .await
+            .unwrap_err(),
+        Category::WorkerReset
+    );
+}
+
+#[test]
+fn run_policy_rejects_zero_measured_runs() {
+    assert_eq!(RunPolicy::new(0, 0), Err(Category::Config));
+    assert_eq!(
+        RunPolicy::default(),
+        RunPolicy {
+            warmup_runs: 1,
+            runs: 5
+        }
+    );
+}
+
 #[test]
 fn summarize_returns_none_when_there_are_no_samples() {
     assert!(super::summarize(std::iter::empty()).is_none());
@@ -61,20 +158,24 @@ impl TtsWorker for Worker {
     }
 }
 
-#[test]
-fn delivery_excludes_warmup_and_reports_canonical_packets() {
+#[tokio::test]
+async fn delivery_excludes_warmup_and_reports_canonical_packets() {
     let mut worker = Worker {
         syntheses: 0,
         resets: 0,
     };
-    let report = run_tts_benchmark(
-        &mut worker,
-        &crate::providers::TtsSelection::Default,
-        TtsBenchmarkMode::Delivery,
-        1,
-        2,
-    )
-    .unwrap();
+    let items = [WorkloadItem {
+        id: "sample".into(),
+        input: WorkloadInput::TtsBuiltin,
+    }];
+    let mut probe = super::probe::tts::TtsProbe {
+        worker: &mut worker,
+        selection: crate::providers::TtsSelection::Default,
+        mode: TtsBenchmarkMode::Delivery,
+    };
+    let report = run(&mut probe, &items, RunPolicy::new(1, 2).unwrap())
+        .await
+        .unwrap();
     assert_eq!(worker.syntheses, 3);
     assert_eq!(worker.resets, 3);
     assert_eq!(report.samples.len(), 2);
@@ -82,13 +183,18 @@ fn delivery_excludes_warmup_and_reports_canonical_packets() {
         report
             .samples
             .iter()
-            .all(|s| s.opus_bytes.is_some_and(|bytes| bytes > 0))
+            .all(|s| s.metrics.opus_bytes.is_some_and(|bytes| bytes > 0))
     );
-    assert!(report.delivery_total_ms.is_some());
+    assert!(
+        report
+            .samples
+            .iter()
+            .all(|s| s.metrics.delivery_total_ms.is_some())
+    );
 }
 
-#[test]
-fn invalid_pcm_is_rejected() {
+#[tokio::test]
+async fn invalid_pcm_is_rejected() {
     struct Invalid;
     impl TtsWorker for Invalid {
         fn synthesize(
@@ -112,6 +218,7 @@ fn invalid_pcm_is_rejected() {
             0,
             1,
         )
+        .await
         .is_err()
     );
 }
@@ -134,12 +241,57 @@ impl AsrSession for AsrSessionFake {
     fn cancel(&mut self) {}
 }
 
-#[test]
-fn asr_runner_uses_canonical_frames_and_rejects_a_partial_frame() {
-    let report = run_asr_provider(&Asr, &vec![0.0; 1_920], AsrFeedMode::Burst).unwrap();
+#[tokio::test]
+async fn asr_runner_uses_canonical_frames_and_rejects_a_partial_frame() {
+    let report = run_asr_provider(&Asr, &vec![0.0; 1_920], AsrFeedMode::Burst)
+        .await
+        .unwrap();
     assert_eq!(report.partial_count, 2);
     assert_eq!(report.final_text_chars, 5);
-    assert!(run_asr_provider(&Asr, &vec![0.0; 961], AsrFeedMode::Burst).is_err());
+    assert!(
+        run_asr_provider(&Asr, &vec![0.0; 961], AsrFeedMode::Burst)
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
+async fn asr_runner_classifies_open_and_empty_final_text_failures() {
+    struct CannotOpen;
+    impl AsrProvider for CannotOpen {
+        fn open(&self) -> Result<Box<dyn AsrSession>, AsrError> {
+            Err(AsrError::Failed("private provider detail".into()))
+        }
+    }
+    assert_eq!(
+        run_asr_provider(&CannotOpen, &vec![0.0; 960], AsrFeedMode::Burst)
+            .await
+            .unwrap_err(),
+        Category::SessionOpen
+    );
+
+    struct EmptyFinal;
+    struct EmptyFinalSession;
+    impl AsrProvider for EmptyFinal {
+        fn open(&self) -> Result<Box<dyn AsrSession>, AsrError> {
+            Ok(Box::new(EmptyFinalSession))
+        }
+    }
+    impl AsrSession for EmptyFinalSession {
+        fn push_pcm(&mut self, _: &PcmF32Mono) -> Result<Vec<AsrEvent>, AsrError> {
+            Ok(vec![])
+        }
+        fn finish(&mut self) -> Result<AsrResult, AsrError> {
+            Ok(AsrResult::new("  "))
+        }
+        fn cancel(&mut self) {}
+    }
+    assert_eq!(
+        run_asr_provider(&EmptyFinal, &vec![0.0; 960], AsrFeedMode::Burst)
+            .await
+            .unwrap_err(),
+        Category::Qualification
+    );
 }
 
 struct Vad;
@@ -166,16 +318,16 @@ impl VadSession for VadSessionFake {
     }
 }
 
-#[test]
-fn vad_runner_reports_every_canonical_frame_and_rejects_a_partial_frame() {
-    let report = run_vad_provider(&Vad, &vec![0.0; 1_024]).unwrap();
+#[tokio::test]
+async fn vad_runner_reports_every_canonical_frame_and_rejects_a_partial_frame() {
+    let report = run_vad_provider(&Vad, &vec![0.0; 1_024]).await.unwrap();
     assert_eq!(report.frame_latencies_us.len(), 2);
     assert!(report.frames_per_second > 0.0);
-    assert!(run_vad_provider(&Vad, &vec![0.0; 513]).is_err());
+    assert!(run_vad_provider(&Vad, &vec![0.0; 513]).await.is_err());
 }
 
-#[test]
-fn vad_runner_rejects_a_provider_that_mutates_the_input_timeline() {
+#[tokio::test]
+async fn vad_runner_rejects_a_provider_that_mutates_the_input_timeline() {
     struct InvalidTimeline;
     struct InvalidTimelineSession;
     impl VadProvider for InvalidTimeline {
@@ -198,7 +350,31 @@ fn vad_runner_rejects_a_provider_that_mutates_the_input_timeline() {
             Ok(())
         }
     }
-    assert!(run_vad_provider(&InvalidTimeline, &vec![0.0; 512]).is_err());
+    assert_eq!(
+        run_vad_provider(&InvalidTimeline, &vec![0.0; 512])
+            .await
+            .unwrap_err(),
+        Category::Qualification
+    );
+}
+
+#[tokio::test]
+async fn vad_runner_classifies_session_open_failures_without_provider_text() {
+    struct CannotOpen;
+    impl VadProvider for CannotOpen {
+        fn open(&self) -> Result<Box<dyn VadSession>, VadError> {
+            Err(VadError::Failed("private provider detail".into()))
+        }
+        fn adapter(&self) -> &'static str {
+            "cannot-open"
+        }
+    }
+    assert_eq!(
+        run_vad_provider(&CannotOpen, &vec![0.0; 512])
+            .await
+            .unwrap_err(),
+        Category::SessionOpen
+    );
 }
 
 struct Llm;
@@ -232,8 +408,8 @@ async fn llm_runner_uses_first_non_empty_text_delta_for_ttft() {
     assert_eq!(report.tool_call_count, 1);
 }
 
-#[test]
-fn kokoro_24khz_delivery_measures_real_duration_and_canonical_packets() {
+#[tokio::test]
+async fn kokoro_24khz_delivery_measures_real_duration_and_canonical_packets() {
     struct KokoroWorker;
     impl TtsWorker for KokoroWorker {
         fn synthesize(
@@ -248,24 +424,29 @@ fn kokoro_24khz_delivery_measures_real_duration_and_canonical_packets() {
             Ok(())
         }
     }
-    let report = run_tts_benchmark(
-        &mut KokoroWorker,
-        &crate::providers::TtsSelection::Default,
-        TtsBenchmarkMode::Delivery,
-        1,
-        2,
-    )
-    .unwrap();
+    let mut worker = KokoroWorker;
+    let items = [WorkloadItem {
+        id: "kokoro".into(),
+        input: WorkloadInput::TtsBuiltin,
+    }];
+    let mut probe = super::probe::tts::TtsProbe {
+        worker: &mut worker,
+        selection: crate::providers::TtsSelection::Default,
+        mode: TtsBenchmarkMode::Delivery,
+    };
+    let report = run(&mut probe, &items, RunPolicy::new(1, 2).unwrap())
+        .await
+        .unwrap();
     assert!(
         report
             .samples
             .iter()
-            .all(|sample| sample.provider_audio_duration_ms == 60.0)
+            .all(|sample| sample.metrics.provider_audio_duration_ms == 60.0)
     );
     assert!(
         report
             .samples
             .iter()
-            .all(|sample| sample.packet_count.is_some_and(|count| count > 0))
+            .all(|sample| sample.metrics.packet_count.is_some_and(|count| count > 0))
     );
 }

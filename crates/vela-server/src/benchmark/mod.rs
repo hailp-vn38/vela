@@ -1,7 +1,9 @@
 //! Provider benchmark contracts and target-specific runners.
 mod error;
+mod probe;
 mod provider;
 mod report;
+mod run;
 mod sink;
 mod stats;
 mod workload;

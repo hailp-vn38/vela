@@ -14,7 +14,7 @@ pub struct LlmRunMetrics {
     pub tool_call_count: usize,
 }
 
-pub async fn run_llm_provider(
+pub(in crate::benchmark) async fn run_llm_once(
     provider: &dyn LlmProvider,
     request: LlmRequest,
 ) -> Result<LlmRunMetrics, crate::providers::LlmError> {
@@ -53,6 +53,32 @@ pub async fn run_llm_provider(
         output_chars,
         tool_call_count,
     })
+}
+
+pub async fn run_llm_provider(
+    provider: &dyn LlmProvider,
+    request: LlmRequest,
+) -> Result<LlmRunMetrics, super::super::BenchmarkErrorCategory> {
+    use super::super::{
+        probe::llm::LlmProbe,
+        run::{RunPolicy, run},
+        workload::{WorkloadInput, WorkloadItem},
+    };
+    let item = WorkloadItem {
+        id: "sample".into(),
+        input: WorkloadInput::Llm(request),
+    };
+    let mut probe = LlmProbe { provider };
+    run(&mut probe, &[item], RunPolicy::new(0, 1)?)
+        .await
+        .map(|result| {
+            result
+                .samples
+                .into_iter()
+                .next()
+                .expect("one requested run")
+                .metrics
+        })
 }
 
 fn elapsed_ms(started: Instant) -> f64 {

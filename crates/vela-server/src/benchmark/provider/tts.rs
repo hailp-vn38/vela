@@ -1,6 +1,8 @@
 use super::super::{
     error::BenchmarkErrorCategory,
+    probe::tts::TtsProbe,
     report::{TtsBenchmarkMode, TtsBenchmarkResult, TtsRunMetrics},
+    run::{RunPolicy, run},
     stats::summarize,
     workload::{TTS_WORKLOAD, TTS_WORKLOAD_VERSION},
 };
@@ -10,31 +12,29 @@ use crate::{
 };
 use std::{sync::atomic::AtomicBool, time::Instant};
 
-pub fn run_tts_benchmark(
+pub async fn run_tts_benchmark(
     worker: &mut dyn TtsWorker,
     binding: &TtsSelection,
     mode: TtsBenchmarkMode,
     warmup_runs: usize,
     runs: usize,
 ) -> Result<TtsBenchmarkResult, BenchmarkErrorCategory> {
-    for _ in 0..warmup_runs {
-        let result = run_once(worker, binding, mode);
-        worker
-            .reset()
-            .map_err(|_| BenchmarkErrorCategory::WorkerReset)?;
-        result.map_err(|_| BenchmarkErrorCategory::Warmup)?;
-    }
-    if runs == 0 {
-        return Err(BenchmarkErrorCategory::Config);
-    }
-    let mut samples = Vec::with_capacity(runs);
-    for _ in 0..runs {
-        let result = run_once(worker, binding, mode);
-        worker
-            .reset()
-            .map_err(|_| BenchmarkErrorCategory::WorkerReset)?;
-        samples.push(result?)
-    }
+    let policy = RunPolicy::new(warmup_runs, runs)?;
+    let items = [super::super::workload::WorkloadItem {
+        id: TTS_WORKLOAD_VERSION.into(),
+        input: super::super::workload::WorkloadInput::TtsBuiltin,
+    }];
+    let mut probe = TtsProbe {
+        worker,
+        selection: binding.clone(),
+        mode,
+    };
+    let result = run(&mut probe, &items, policy).await?;
+    let samples = result
+        .samples
+        .into_iter()
+        .map(|sample| sample.metrics)
+        .collect::<Vec<_>>();
     let processing_ms = summarize(samples.iter().map(|s| s.processing_ms))
         .expect("a successful benchmark has at least one measured sample");
     let rtf = summarize(samples.iter().map(|s| s.rtf))
@@ -82,7 +82,7 @@ pub fn run_tts_benchmark(
         overall_elapsed_ms: None,
     })
 }
-fn run_once(
+pub(in crate::benchmark) fn run_once(
     worker: &mut dyn TtsWorker,
     binding: &TtsSelection,
     mode: TtsBenchmarkMode,

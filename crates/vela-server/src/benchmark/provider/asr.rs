@@ -25,18 +25,17 @@ pub struct AsrRunMetrics {
     pub final_text_chars: usize,
 }
 
-pub fn run_asr_provider(
+pub(in crate::benchmark) fn run_asr_once(
     provider: &dyn AsrProvider,
     samples: &[f32],
     mode: AsrFeedMode,
-) -> Result<AsrRunMetrics, crate::providers::AsrError> {
+) -> Result<AsrRunMetrics, super::super::BenchmarkErrorCategory> {
+    use super::super::BenchmarkErrorCategory as Category;
     if samples.is_empty() || !samples.len().is_multiple_of(960) {
-        return Err(crate::providers::AsrError::Failed(
-            "ASR workload must contain a non-empty whole number of 960-sample frames".into(),
-        ));
+        return Err(Category::Workload);
     }
     let open = Instant::now();
-    let mut session = provider.open()?;
+    let mut session = provider.open().map_err(|_| Category::SessionOpen)?;
     let session_open_ms = ms(open);
     let wall = Instant::now();
     let mut compute = Duration::ZERO;
@@ -53,7 +52,9 @@ pub fn run_asr_provider(
             }
         }
         let begin = Instant::now();
-        let events = session.push_pcm(&PcmF32Mono::new(chunk.to_vec(), 16_000))?;
+        let events = session
+            .push_pcm(&PcmF32Mono::new(chunk.to_vec(), 16_000))
+            .map_err(|_| Category::Inference)?;
         compute += begin.elapsed();
         for event in events {
             if let AsrEvent::Partial(text) = event
@@ -66,9 +67,12 @@ pub fn run_asr_provider(
         }
     }
     let begin = Instant::now();
-    let final_result = session.finish()?;
+    let final_result = session.finish().map_err(|_| Category::Inference)?;
     let finish_ms = ms(begin);
     compute += begin.elapsed();
+    if final_result.text().trim().is_empty() {
+        return Err(Category::Qualification);
+    }
     Ok(AsrRunMetrics {
         session_open_ms,
         first_partial_compute_ms: first_compute,
@@ -80,6 +84,36 @@ pub fn run_asr_provider(
         partial_count,
         final_text_chars: final_result.text().chars().count(),
     })
+}
+
+pub async fn run_asr_provider(
+    provider: &dyn AsrProvider,
+    samples: &[f32],
+    mode: AsrFeedMode,
+) -> Result<AsrRunMetrics, super::super::BenchmarkErrorCategory> {
+    use super::super::{
+        probe::asr::AsrProbe,
+        run::{RunPolicy, run},
+        workload::{WorkloadInput, WorkloadItem},
+    };
+    let item = WorkloadItem {
+        id: "sample".into(),
+        input: WorkloadInput::Asr(samples.to_vec()),
+    };
+    let mut probe = AsrProbe {
+        provider,
+        feed: mode,
+    };
+    run(&mut probe, &[item], RunPolicy::new(0, 1)?)
+        .await
+        .map(|result| {
+            result
+                .samples
+                .into_iter()
+                .next()
+                .expect("one requested run")
+                .metrics
+        })
 }
 fn ms(start: Instant) -> f64 {
     start.elapsed().as_secs_f64() * 1000.0
