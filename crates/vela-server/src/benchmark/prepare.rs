@@ -103,14 +103,12 @@ pub fn prepare(
                 .map_err(|_| Category::Config)?
                 .map(str::to_owned);
             let selection = tts_selection(instance);
-            let preparation_started = Instant::now();
-            prepare_models(factory.adapter()).map_err(|_| Category::ModelPreparation)?;
-            let model_preparation_ms = elapsed_ms(preparation_started);
-            let build_started = Instant::now();
-            let provider = factory
-                .build(instance, &config.runtime)
-                .map_err(|_| Category::ProviderBuild)?;
-            let provider_build_and_readiness_ms = elapsed_ms(build_started);
+            let model_preparation_ms = prepare_models_timed(factory.adapter())?;
+            let (provider, provider_build_and_readiness_ms) = timed(|| {
+                factory
+                    .build(instance, &config.runtime)
+                    .map_err(|_| Category::ProviderBuild)
+            })?;
             let worker_open_started = Instant::now();
             let worker = provider
                 .open_worker()
@@ -145,17 +143,16 @@ pub fn prepare(
                 .map_err(|_| Category::Config)?;
             let model_identity =
                 asr_model_identity(factory.adapter(), factory.model_identity(instance))?;
-            let preparation_started = Instant::now();
-            prepare_models(factory.adapter()).map_err(|_| Category::ModelPreparation)?;
-            let model_preparation_ms = elapsed_ms(preparation_started);
-            let build_started = Instant::now();
-            let max_buffered_samples = usize::try_from(config.audio.max_utterance_ms)
-                .map_err(|_| Category::Config)?
-                .checked_mul(16)
-                .ok_or(Category::Config)?;
-            let provider = factory
-                .build(instance, &config.runtime, max_buffered_samples)
-                .map_err(|_| Category::ProviderBuild)?;
+            let model_preparation_ms = prepare_models_timed(factory.adapter())?;
+            let (provider, provider_build_and_readiness_ms) = timed(|| {
+                let max_buffered_samples = usize::try_from(config.audio.max_utterance_ms)
+                    .map_err(|_| Category::Config)?
+                    .checked_mul(16)
+                    .ok_or(Category::Config)?;
+                factory
+                    .build(instance, &config.runtime, max_buffered_samples)
+                    .map_err(|_| Category::ProviderBuild)
+            })?;
             Ok(PreparedBenchmark {
                 target,
                 workload,
@@ -164,7 +161,7 @@ pub fn prepare(
                 model_identity,
                 cold: ColdMetrics {
                     model_preparation_ms,
-                    provider_build_and_readiness_ms: elapsed_ms(build_started),
+                    provider_build_and_readiness_ms,
                     worker_open_ms: None,
                 },
                 started,
@@ -177,13 +174,12 @@ pub fn prepare(
                 .map_err(|_| Category::Config)?;
             let model_identity =
                 vad_model_identity(factory.adapter(), factory.model_identity(instance))?;
-            let preparation_started = Instant::now();
-            prepare_models(factory.adapter()).map_err(|_| Category::ModelPreparation)?;
-            let model_preparation_ms = elapsed_ms(preparation_started);
-            let build_started = Instant::now();
-            let provider = factory
-                .build(instance, &config.runtime)
-                .map_err(|_| Category::ProviderBuild)?;
+            let model_preparation_ms = prepare_models_timed(factory.adapter())?;
+            let (provider, provider_build_and_readiness_ms) = timed(|| {
+                factory
+                    .build(instance, &config.runtime)
+                    .map_err(|_| Category::ProviderBuild)
+            })?;
             Ok(PreparedBenchmark {
                 target,
                 workload,
@@ -192,7 +188,7 @@ pub fn prepare(
                 model_identity,
                 cold: ColdMetrics {
                     model_preparation_ms,
-                    provider_build_and_readiness_ms: elapsed_ms(build_started),
+                    provider_build_and_readiness_ms,
                     worker_open_ms: None,
                 },
                 started,
@@ -212,13 +208,12 @@ pub fn prepare(
                 #[cfg(feature = "qualification-providers")]
                 crate::config::LlmInstanceConfig::QualificationLlm(_) => None,
             };
-            let preparation_started = Instant::now();
-            prepare_models(factory.adapter()).map_err(|_| Category::ModelPreparation)?;
-            let model_preparation_ms = elapsed_ms(preparation_started);
-            let build_started = Instant::now();
-            let provider = factory
-                .build(instance, &ProviderBuildContext::isolated())
-                .map_err(|_| Category::ProviderBuild)?;
+            let model_preparation_ms = prepare_models_timed(factory.adapter())?;
+            let (provider, provider_build_and_readiness_ms) = timed(|| {
+                factory
+                    .build(instance, &ProviderBuildContext::isolated())
+                    .map_err(|_| Category::ProviderBuild)
+            })?;
             Ok(PreparedBenchmark {
                 target,
                 workload,
@@ -227,7 +222,7 @@ pub fn prepare(
                 model_identity,
                 cold: ColdMetrics {
                     model_preparation_ms,
-                    provider_build_and_readiness_ms: elapsed_ms(build_started),
+                    provider_build_and_readiness_ms,
                     worker_open_ms: None,
                 },
                 started,
@@ -348,4 +343,15 @@ fn vad_model_identity(
 
 fn elapsed_ms(started: Instant) -> f64 {
     started.elapsed().as_secs_f64() * 1_000.0
+}
+
+fn prepare_models_timed(adapter: &str) -> Result<f64, Category> {
+    timed(|| prepare_models(adapter).map_err(|_| Category::ModelPreparation))
+        .map(|(_, elapsed)| elapsed)
+}
+
+fn timed<T>(operation: impl FnOnce() -> Result<T, Category>) -> Result<(T, f64), Category> {
+    let started = Instant::now();
+    let value = operation()?;
+    Ok((value, elapsed_ms(started)))
 }
