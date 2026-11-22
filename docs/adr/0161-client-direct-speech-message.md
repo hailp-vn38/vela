@@ -1,6 +1,6 @@
 # ADR 0161 — Client yêu cầu Direct Speech qua message `direct_speech`
 
-Status: Proposed, 2026-11-22.
+Status: Accepted, 2026-11-23.
 Extends: [ADR 0088](0088-shared-session-direct-speech.md) (Direct Speech dùng chung Voice Session và SpeechOutput).
 Keeps: [ADR 0031](0031-tts-start-means-playable-audio.md) (`tts:start` nghĩa là đã có audio phát được), [ADR 0032](0032-protocol-fault-boundary.md) (Protocol Fault Boundary).
 

@@ -158,6 +158,16 @@ impl SessionActor {
         self
     }
 
+    pub(crate) fn with_client_direct_speech(
+        mut self,
+        device: i64,
+        enabled: bool,
+        sessions: std::sync::Arc<crate::services::active_device_sessions::ActiveDeviceSessions>,
+    ) -> Self {
+        self.client_direct_speech = Some((device, enabled, sessions));
+        self
+    }
+
     /// Installs every external close signal of the connection at once.
     pub(crate) fn with_direct_session_closes(
         mut self,
@@ -688,7 +698,8 @@ impl SessionActor {
             return std::ops::ControlFlow::Break(());
         }
         if self.speech_origin != SpeechOrigin::Llm {
-            let payload = TtsFrame::new(&self.session_id, "sentence_start")
+            let payload = self
+                .tts_frame("sentence_start")
                 .with_text(&self.generated_response)
                 .to_json();
             if self.send_turn_control(payload).is_err() {

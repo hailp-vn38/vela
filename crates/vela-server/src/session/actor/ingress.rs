@@ -332,8 +332,58 @@ impl SessionActor {
                     self.on_mcp_message(payload);
                 }
             }
+            ClientMessage::DirectSpeech {
+                session_id,
+                request_id,
+                text,
+            } => {
+                if !self.inbound_session_matches(session_id.as_deref()) {
+                    return;
+                }
+                let Some((device, enabled, sessions)) = self.client_direct_speech.clone() else {
+                    self.reject_client_direct_speech(
+                        &request_id,
+                        crate::session::DirectSpeechError::UnsupportedFeature,
+                    );
+                    return;
+                };
+                if !enabled {
+                    self.reject_client_direct_speech(
+                        &request_id,
+                        crate::session::DirectSpeechError::UnsupportedFeature,
+                    );
+                    return;
+                }
+                let request = crate::session::DirectSpeechRequest {
+                    request_id: request_id.clone(),
+                    text,
+                    origin: crate::session::SpeechOrigin::ClientDirect,
+                };
+                let result = sessions
+                    .admit_rate_limited_speech(device, || self.admit_direct_speech(request));
+                if let Err(error) = result {
+                    self.reject_client_direct_speech(&request_id, error);
+                }
+            }
             ClientMessage::Hello(_) | ClientMessage::Reminder { .. } | ClientMessage::Unknown => {}
         }
+    }
+
+    fn reject_client_direct_speech(
+        &self,
+        request_id: &str,
+        error: crate::session::DirectSpeechError,
+    ) {
+        let frame = crate::protocol::downlink::TtsFrame::new(&self.session_id, "result")
+            .with_direct(Some(crate::protocol::downlink::DirectSpeechSource {
+                request_id,
+                source: "client_direct",
+                reminder: None,
+            }))
+            .with_outcome("rejected")
+            .with_reason(error.code())
+            .to_json();
+        let _ = self.send_control(frame);
     }
 
     fn defer_switch_ingress(&mut self, event: SessionEvent) -> bool {

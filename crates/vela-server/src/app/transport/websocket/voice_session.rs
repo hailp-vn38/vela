@@ -116,6 +116,11 @@ impl VoiceSession {
             .with_runtime_metrics(metrics.clone())
             .with_direct_session_closes(closes.tokens())
             .with_direct_metadata(features.direct_metadata)
+            .with_client_direct_speech(
+                device_db_id,
+                hello.features.direct_tts,
+                Arc::clone(&runtimes.active_device_sessions),
+            )
             .with_turn_status(features.turn_status)
             .with_tool_status(features.tool_status);
         // The reader also watches the writer: once nothing can reach the peer, there is no session

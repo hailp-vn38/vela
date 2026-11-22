@@ -17,7 +17,6 @@ pub struct ActiveDeviceSession {
     pub sender: mpsc::Sender<SessionEvent>,
     pub close: CancellationToken,
     pub in_flight_reminder: Option<String>,
-    last_speech: Option<Instant>,
     snapshots: HashMap<String, ReminderSnapshot>,
 }
 
@@ -29,6 +28,7 @@ pub struct ReminderSnapshot {
 
 pub struct ActiveDeviceSessions {
     entries: Mutex<HashMap<i64, ActiveDeviceSession>>,
+    last_speech: Mutex<HashMap<i64, Instant>>,
     scheduler_wakeup: Arc<Notify>,
 }
 
@@ -42,12 +42,32 @@ impl ActiveDeviceSessions {
     pub fn with_wakeup(scheduler_wakeup: Arc<Notify>) -> Self {
         Self {
             entries: Mutex::new(HashMap::new()),
+            last_speech: Mutex::new(HashMap::new()),
             scheduler_wakeup,
         }
     }
 
     pub fn scheduler_wakeup(&self) -> &Arc<Notify> {
         &self.scheduler_wakeup
+    }
+
+    /// Runs an Admin or client speech admission under the same per-Device cooldown.
+    pub fn admit_rate_limited_speech(
+        &self,
+        device: i64,
+        admit: impl FnOnce() -> Result<(), DirectSpeechError>,
+    ) -> Result<(), DirectSpeechError> {
+        let mut last_speech = self.last_speech.lock().unwrap();
+        last_speech.retain(|_, last| last.elapsed() < Duration::from_secs(1));
+        if last_speech
+            .get(&device)
+            .is_some_and(|last| last.elapsed() < Duration::from_secs(1))
+        {
+            return Err(DirectSpeechError::RateLimited);
+        }
+        admit()?;
+        last_speech.insert(device, Instant::now());
+        Ok(())
     }
 
     pub fn register(
@@ -72,7 +92,6 @@ impl ActiveDeviceSessions {
                     sender,
                     close,
                     in_flight_reminder: None,
-                    last_speech: None,
                     snapshots: HashMap::new(),
                 },
             );
@@ -257,22 +276,29 @@ impl ActiveDeviceSessions {
                 if !session.features.direct_tts {
                     return Err(DirectSpeechError::UnsupportedFeature);
                 }
-                if session
-                    .last_speech
-                    .is_some_and(|last| last.elapsed() < Duration::from_secs(1))
-                {
-                    return Err(DirectSpeechError::RateLimited);
-                }
             }
-            session
-                .sender
-                .try_send(SessionEvent::DirectSpeech { request, reply })
-                .map_err(|err| match err {
-                    mpsc::error::TrySendError::Full(_) => DirectSpeechError::CapacityReached,
-                    mpsc::error::TrySendError::Closed(_) => DirectSpeechError::DeviceOffline,
+            if is_reminder {
+                session
+                    .sender
+                    .try_send(SessionEvent::DirectSpeech { request, reply })
+                    .map_err(|err| match err {
+                        mpsc::error::TrySendError::Full(_) => DirectSpeechError::CapacityReached,
+                        mpsc::error::TrySendError::Closed(_) => DirectSpeechError::DeviceOffline,
+                    })?;
+            } else {
+                let sender = session.sender.clone();
+                self.admit_rate_limited_speech(device, || {
+                    sender
+                        .try_send(SessionEvent::DirectSpeech { request, reply })
+                        .map_err(|err| match err {
+                            mpsc::error::TrySendError::Full(_) => {
+                                DirectSpeechError::CapacityReached
+                            }
+                            mpsc::error::TrySendError::Closed(_) => {
+                                DirectSpeechError::DeviceOffline
+                            }
+                        })
                 })?;
-            if !is_reminder {
-                session.last_speech = Some(Instant::now());
             }
         }
         tokio::time::timeout(Duration::from_secs(2), received)
