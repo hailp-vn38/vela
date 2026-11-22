@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "workload_version": "tts-vi-v1",
+  "items": [
+    {
+      "id": "tts-vi-v1",
+      "text": "Xin chào, đây là bài kiểm tra hiệu năng tổng hợp giọng nói tiếng Việt."
+    }
+  ]
+}

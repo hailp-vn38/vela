@@ -2,17 +2,9 @@ use std::time::Instant;
 
 use futures_util::StreamExt;
 
+pub use super::super::report::LlmRunMetrics;
 use crate::providers::llm::LlmRequest;
 use crate::providers::{LlmEvent, LlmProvider};
-
-#[derive(Clone, Debug, serde::Serialize)]
-pub struct LlmRunMetrics {
-    pub ttft_ms: Option<f64>,
-    pub total_ms: f64,
-    pub text_delta_count: usize,
-    pub output_chars: usize,
-    pub tool_call_count: usize,
-}
 
 pub(in crate::benchmark) async fn run_llm_once(
     provider: &dyn LlmProvider,
@@ -53,32 +45,6 @@ pub(in crate::benchmark) async fn run_llm_once(
         output_chars,
         tool_call_count,
     })
-}
-
-pub async fn run_llm_provider(
-    provider: &dyn LlmProvider,
-    request: LlmRequest,
-) -> Result<LlmRunMetrics, super::super::BenchmarkErrorCategory> {
-    use super::super::{
-        probe::llm::LlmProbe,
-        run::{RunPolicy, run},
-        workload::{WorkloadInput, WorkloadItem},
-    };
-    let item = WorkloadItem {
-        id: "sample".into(),
-        input: WorkloadInput::Llm(request),
-    };
-    let mut probe = LlmProbe { provider };
-    run(&mut probe, &[item], RunPolicy::new(0, 1)?)
-        .await
-        .map(|result| {
-            result
-                .samples
-                .into_iter()
-                .next()
-                .expect("one requested run")
-                .metrics
-        })
 }
 
 fn elapsed_ms(started: Instant) -> f64 {

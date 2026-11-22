@@ -1,13 +1,7 @@
+pub use super::super::report::VadRunMetrics;
 use crate::providers::{VadInput, VadProvider};
 use std::time::Instant;
 
-#[derive(Clone, Debug, serde::Serialize)]
-pub struct VadRunMetrics {
-    pub session_open_ms: f64,
-    pub frame_latencies_us: Vec<f64>,
-    pub frames_per_second: f64,
-    pub compute_rtf: f64,
-}
 pub(in crate::benchmark) fn run_vad_once(
     provider: &dyn VadProvider,
     samples: &[f32],
@@ -47,30 +41,4 @@ pub(in crate::benchmark) fn run_vad_once(
         compute_rtf: mean / 32_000.0,
         frame_latencies_us: latencies,
     })
-}
-
-pub async fn run_vad_provider(
-    provider: &dyn VadProvider,
-    samples: &[f32],
-) -> Result<VadRunMetrics, super::super::BenchmarkErrorCategory> {
-    use super::super::{
-        probe::vad::VadProbe,
-        run::{RunPolicy, run},
-        workload::{WorkloadInput, WorkloadItem},
-    };
-    let item = WorkloadItem {
-        id: "sample".into(),
-        input: WorkloadInput::Vad(samples.to_vec()),
-    };
-    let mut probe = VadProbe { provider };
-    run(&mut probe, &[item], RunPolicy::new(0, 1)?)
-        .await
-        .map(|result| {
-            result
-                .samples
-                .into_iter()
-                .next()
-                .expect("one requested run")
-                .metrics
-        })
 }

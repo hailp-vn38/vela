@@ -1,13 +1,12 @@
-use async_trait::async_trait;
-use serde_json::json;
-
 use super::{Probe, TargetMetrics};
 use crate::benchmark::{
     BenchmarkErrorCategory, LlmRunMetrics,
+    report::LlmMetrics,
     stats::summarize,
     workload::{WorkloadInput, WorkloadItem},
 };
 use crate::providers::LlmProvider;
+use async_trait::async_trait;
 
 pub(in crate::benchmark) struct LlmProbe<'a> {
     pub provider: &'a dyn LlmProvider,
@@ -35,12 +34,12 @@ impl Probe for LlmProbe<'_> {
         Ok(())
     }
     fn summarize(samples: &[&Self::Sample]) -> TargetMetrics {
-        TargetMetrics::Json(json!({
-            "ttft_ms": summarize(samples.iter().filter_map(|s| s.ttft_ms)),
-            "total_ms": summarize(samples.iter().map(|s| s.total_ms)),
-            "text_delta_count": summarize(samples.iter().map(|s| s.text_delta_count as f64)),
-            "output_chars": summarize(samples.iter().map(|s| s.output_chars as f64)),
-            "tool_call_count": summarize(samples.iter().map(|s| s.tool_call_count as f64)),
-        }))
+        TargetMetrics::Llm(LlmMetrics {
+            ttft_ms: summarize(samples.iter().filter_map(|s| s.ttft_ms)),
+            total_ms: summarize(samples.iter().map(|s| s.total_ms)),
+            text_delta_count: summarize(samples.iter().map(|s| s.text_delta_count as f64)),
+            output_chars: summarize(samples.iter().map(|s| s.output_chars as f64)),
+            tool_call_count: summarize(samples.iter().map(|s| s.tool_call_count as f64)),
+        })
     }
 }

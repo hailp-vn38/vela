@@ -22,11 +22,7 @@ pub(super) trait Probe: Send {
     fn summarize(samples: &[&Self::Sample]) -> TargetMetrics;
 }
 
-#[derive(Clone, Debug, serde::Serialize)]
-#[serde(untagged)]
-pub(super) enum TargetMetrics {
-    Json(serde_json::Value),
-}
+pub(super) use super::report::TargetMetrics;
 
 #[derive(Debug, serde::Serialize)]
 pub(super) struct Sample<T> {
