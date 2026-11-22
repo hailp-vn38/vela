@@ -450,6 +450,22 @@ _Avoid_: Agent Session, Voice Session, single-call operation session
 Định danh ổn định của phạm vi sở hữu công việc từ xa, gắn các lần gọi công cụ kế tiếp với cùng Job Session và Gateway Account đã ghim; mỗi loại công việc và mỗi phiên Sub-Agent có phạm vi riêng.
 _Avoid_: remote session ID, tool invocation ID, turn ID
 
+**Inference API**:
+Bề mặt HTTP công khai dưới `/v1` cho client bên ngoài gọi các Pool Model của Internal LLM Gateway theo wire format OpenAI (Chat Completions, Responses dạng stateless). Tắt mặc định, xác thực bằng Inference API Key, tách khỏi Admin API.
+_Avoid_: OpenAI API, OpenAI-compatible API, Public API, Admin API
+
+**Inference API Key**:
+Credential cho máy để gọi Inference API, dạng `vela-sk-…`, chỉ hiện một lần khi tạo; server chỉ lưu SHA-256 và một prefix để hiển thị. Có toàn quyền trên mọi API Model Id đang lộ ra, bị từ chối ngay khi Admin tắt hoặc thu hồi.
+_Avoid_: static API key, Admin Web Token, Resource Credential, Gateway Account token
+
+**API Model Id**:
+Tên model mà client gửi trong field `model` của Inference API, dạng `<vendor>/<model>` (ví dụ `anthropic/claude-sonnet-4.5`), trỏ tới đúng một Pool Model đang bật có tag `chat`. Tên trần chỉ được chấp nhận khi khớp đúng một Pool Model.
+_Avoid_: provider key, Gateway Binding, model preset
+
+**API Model Alias**:
+Tên ngắn, unique do Admin đặt cho một Pool Model (ví dụ `smart`), dùng thay cho API Model Id. Một alias trỏ tới đúng một Pool Model; không failover sang pool khác.
+_Avoid_: model group, fallback chain, routing rule
+
 ## Database Backup & Transactional Restore
 
 **Database Backup Bundle**:

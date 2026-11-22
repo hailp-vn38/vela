@@ -836,6 +836,8 @@ See [ADR 0130](docs/adr/0130-internal-llm-gateway-oauth-account-pools.md). For G
 
 Proposed restructuring: [ADR 0156](docs/adr/0156-gateway-call-owns-refresh-and-failover.md) makes the Gateway Call the only owner of refresh-on-`401`, outcome reporting, and pool failover, splits a data-plane `GatewayLeases` from the control-plane hub, gives each HTTP vendor a `WireAdapter`, and separates Muse into its own provider. Design: [docs/llm-gateway-call-redesign.md](docs/llm-gateway-call-redesign.md); spec: `.scratch/llm-gateway-call/`.
 
+Proposed: [ADR 0160](docs/adr/0160-inference-api.md) adds the Inference API, a public `/v1` surface in the OpenAI wire format (Chat Completions, stateless Responses, Models) over Pool Models, authenticated by an Inference API Key and addressed by API Model Id or API Model Alias (see [GLOSSARY.md](GLOSSARY.md#internal-llm-gateway--oauth-accounts)). The deep module lives in `services::inference_api`, the pure wire translators in `app::inference_api::translate` (`openai_chat`, `openai_responses`), and the Admin HTTP surface in `app::admin::inference_api` (`/api/admin/inference-api/*`). Spec: `.scratch/inference-api/`.
+
 ## Database Backup & Transactional Restore
 
 See [ADR 0131](docs/adr/0131-database-backup-export-and-transactional-import.md). For Database Backup Bundle, Database Snapshot, and Backup Inspection, use the definitions in [GLOSSARY.md](GLOSSARY.md#database-backup--transactional-restore). The backup engine lives in `database::backup` and the Admin HTTP surface in `app::admin::system` (`/api/admin/system/backup/*`).
