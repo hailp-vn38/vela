@@ -1,9 +1,9 @@
 //! Bearer authentication for `/v1`: exactly one `Authorization: Bearer <key>` header.
 
-use super::error::{self, ErrorKind};
+use super::error;
 use crate::{
     app::AppState,
-    services::inference_api::Caller,
+    services::inference_api::{Caller, InferenceError},
 };
 use axum::{
     extract::{Request, State},
@@ -28,13 +28,13 @@ pub(super) async fn authenticate(
         _ => None,
     };
     let Some(bearer) = bearer else {
-        return error::response(&request, ErrorKind::InvalidApiKey);
+        return error::response(&request, InferenceError::InvalidApiKey);
     };
     match state.inference_api.authenticate(bearer).await {
         Ok(caller) => {
             request.extensions_mut().insert::<Caller>(caller);
             next.run(request).await
         }
-        Err(cause) => error::response(&request, ErrorKind::from(cause)),
+        Err(cause) => error::response(&request, cause),
     }
 }

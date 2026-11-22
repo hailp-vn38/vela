@@ -1,9 +1,11 @@
 //! OpenAI-compatible HTTP surface mounted at `/v1` when `api.inference_api_enabled` is on.
 
 mod auth;
+mod chat;
 mod error;
 mod models;
 mod router;
+mod translate;
 #[cfg(test)]
 mod tests;
 

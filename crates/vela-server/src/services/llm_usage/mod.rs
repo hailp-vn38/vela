@@ -1,6 +1,6 @@
 //! Process-local aggregation for metadata-only LLM token usage.
 
-mod ledger;
+pub(crate) mod ledger;
 
 use crate::{
     database::{Database, DatabaseError, llm_usage as db},
@@ -171,6 +171,29 @@ fn to_db_count(value: u64) -> i64 {
     i64::try_from(value).unwrap_or(i64::MAX)
 }
 
+/// The counters one call adds to its bucket. Shared by the provider ledger and the key ledger.
+pub(crate) fn outcome_counts(outcome: UsageOutcome) -> db::UsageCounts {
+    let mut counts = db::UsageCounts {
+        requests: 1,
+        ..Default::default()
+    };
+    match outcome {
+        UsageOutcome::Success(Some(usage)) => {
+            counts.input_tokens = to_db_count(usage.input_tokens);
+            counts.output_tokens = to_db_count(usage.output_tokens);
+            counts.cached_input_tokens = usage
+                .cached_input_tokens
+                .map(to_db_count)
+                .unwrap_or_default();
+            counts.reasoning_tokens = usage.reasoning_tokens.map(to_db_count).unwrap_or_default();
+        }
+        UsageOutcome::Success(None) => counts.usage_unknown = 1,
+        UsageOutcome::Unmetered => {}
+        UsageOutcome::Failed => counts.failed_requests = 1,
+    }
+    counts
+}
+
 /// O(1) hot-path recorder for provider usage; SQL work is limited to periodic or explicit flushes.
 #[derive(Clone, Debug)]
 pub struct LlmUsageLedger {
@@ -207,26 +230,7 @@ impl LlmUsageLedger {
             source: entry.source.as_str().to_owned(),
             hour_start,
         };
-        let mut counts = db::UsageCounts {
-            requests: 1,
-            ..Default::default()
-        };
-        match entry.outcome {
-            UsageOutcome::Success(Some(usage)) => {
-                counts.input_tokens = to_db_count(usage.input_tokens);
-                counts.output_tokens = to_db_count(usage.output_tokens);
-                counts.cached_input_tokens = usage
-                    .cached_input_tokens
-                    .map(to_db_count)
-                    .unwrap_or_default();
-                counts.reasoning_tokens =
-                    usage.reasoning_tokens.map(to_db_count).unwrap_or_default();
-            }
-            UsageOutcome::Success(None) => counts.usage_unknown = 1,
-            UsageOutcome::Unmetered => {}
-            UsageOutcome::Failed => counts.failed_requests = 1,
-        }
-        self.ledger.record(key, counts);
+        self.ledger.record(key, outcome_counts(entry.outcome));
     }
 
     /// Atomically persists pending buckets. A failed transaction restores every counter to RAM.

@@ -9,6 +9,8 @@ use reqwest::StatusCode;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
+mod chat_tests;
+
 struct Harness {
     /// Server root, e.g. `http://127.0.0.1:port`.
     root: String,
@@ -16,6 +18,8 @@ struct Harness {
     web_token: String,
     temp_dir: std::path::PathBuf,
     handle: tokio::task::JoinHandle<()>,
+    /// The same service the HTTP layer uses, for seam-2 checks.
+    api: Arc<crate::services::inference_api::InferenceApi>,
 }
 
 impl Drop for Harness {
@@ -26,6 +30,14 @@ impl Drop for Harness {
 }
 
 async fn spawn(inference_api_enabled: bool) -> Harness {
+    spawn_with(inference_api_enabled, None).await
+}
+
+/// `provider` attaches a runtime whose only Pool Model answers through that fake provider.
+async fn spawn_with(
+    inference_api_enabled: bool,
+    provider: Option<Arc<dyn crate::providers::llm::LlmProvider>>,
+) -> Harness {
     let temp_dir =
         std::env::temp_dir().join(format!("inference-api-test-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&temp_dir).unwrap();
@@ -61,6 +73,11 @@ inference_api_enabled = {inference_api_enabled}
         resolver,
         lifecycle,
     );
+    let state = match provider {
+        Some(provider) => state.with_runtime_manager(chat_tests::manager(provider)),
+        None => state,
+    };
+    let api = Arc::clone(&state.inference_api);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     if let Some(database) = state.database.as_ref() {
@@ -82,6 +99,7 @@ inference_api_enabled = {inference_api_enabled}
         web_token,
         temp_dir,
         handle,
+        api,
     }
 }
 
