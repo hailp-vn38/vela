@@ -8,45 +8,13 @@ use vela_server::providers::compiled_provider_adapter_registry;
 
 const USAGE: &str = "Usage:\n  provider-bench tts provider|delivery [--config P] [--warmup-runs N] [--runs N] [--output P] [--overwrite]\n  provider-bench asr --workload P [--feed burst|realtime] [--config P] [--warmup-runs N] [--runs N] [--output P] [--overwrite]\n  provider-bench vad|llm --workload P [--config P] [--warmup-runs N] [--runs N] [--output P] [--overwrite]";
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ParsedTarget {
-    TtsProvider,
-    TtsDelivery,
-    Asr,
-    AsrRealtime,
-    Vad,
-    Llm,
-}
-
-impl ParsedTarget {
-    fn target(self) -> Target {
-        match self {
-            Self::TtsProvider => Target::TtsProvider,
-            Self::TtsDelivery => Target::TtsDelivery,
-            Self::Asr => Target::Asr {
-                feed: AsrFeedMode::Burst,
-            },
-            Self::AsrRealtime => Target::Asr {
-                feed: AsrFeedMode::Realtime,
-            },
-            Self::Vad => Target::Vad,
-            Self::Llm => Target::Llm,
-        }
-    }
-
-    fn is_tts(self) -> bool {
-        matches!(self, Self::TtsProvider | Self::TtsDelivery)
-    }
-}
-
 struct Args {
-    target: ParsedTarget,
+    target: Target,
     config: Option<PathBuf>,
     workload: Option<PathBuf>,
     output: Option<PathBuf>,
     overwrite: bool,
-    warmup_runs: usize,
-    runs: usize,
+    policy: RunPolicy,
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -55,7 +23,7 @@ async fn main() -> ExitCode {
         eprintln!("{USAGE}");
         return ExitCode::from(2);
     };
-    let target = args.target.target();
+    let target = args.target;
     let sink = ReportSink::new(args.output.clone(), args.overwrite);
     match run(args, target, &sink).await {
         Ok(report) => {
@@ -74,13 +42,15 @@ fn parse_args_from(args: impl IntoIterator<Item = String>) -> Result<Args, ()> {
     let mut values = args.into_iter();
     let target = match values.next().as_deref() {
         Some("tts") => match values.next().as_deref().and_then(TtsBenchmarkMode::parse) {
-            Some(TtsBenchmarkMode::Provider) => ParsedTarget::TtsProvider,
-            Some(TtsBenchmarkMode::Delivery) => ParsedTarget::TtsDelivery,
+            Some(TtsBenchmarkMode::Provider) => Target::TtsProvider,
+            Some(TtsBenchmarkMode::Delivery) => Target::TtsDelivery,
             None => return Err(()),
         },
-        Some("asr") => ParsedTarget::Asr,
-        Some("vad") => ParsedTarget::Vad,
-        Some("llm") => ParsedTarget::Llm,
+        Some("asr") => Target::Asr {
+            feed: AsrFeedMode::Burst,
+        },
+        Some("vad") => Target::Vad,
+        Some("llm") => Target::Llm,
         _ => return Err(()),
     };
     let mut parsed = Args {
@@ -89,35 +59,35 @@ fn parse_args_from(args: impl IntoIterator<Item = String>) -> Result<Args, ()> {
         workload: None,
         output: None,
         overwrite: false,
-        warmup_runs: 1,
-        runs: 5,
+        policy: RunPolicy::default(),
     };
+    let (mut warmup_runs, mut runs) = (parsed.policy.warmup_runs, parsed.policy.runs);
     while let Some(flag) = values.next() {
         match flag.as_str() {
             "--config" => parsed.config = Some(next_path(&mut values)?),
             "--workload" => parsed.workload = Some(next_path(&mut values)?),
             "--output" => parsed.output = Some(next_path(&mut values)?),
-            "--warmup-runs" => {
-                parsed.warmup_runs = next_usize(&mut values)?;
-            }
-            "--runs" => parsed.runs = next_usize(&mut values)?,
+            "--warmup-runs" => warmup_runs = next_usize(&mut values)?,
+            "--runs" => runs = next_usize(&mut values)?,
             "--feed" => {
-                let feed = values.next().ok_or(())?;
-                parsed.target = match (parsed.target, feed.as_str()) {
-                    (ParsedTarget::Asr | ParsedTarget::AsrRealtime, "burst") => ParsedTarget::Asr,
-                    (ParsedTarget::Asr | ParsedTarget::AsrRealtime, "realtime") => {
-                        ParsedTarget::AsrRealtime
-                    }
+                let feed = match values.next().as_deref() {
+                    Some("burst") => AsrFeedMode::Burst,
+                    Some("realtime") => AsrFeedMode::Realtime,
                     _ => return Err(()),
                 };
+                if !matches!(parsed.target, Target::Asr { .. }) {
+                    return Err(());
+                }
+                parsed.target = Target::Asr { feed };
             }
             "--overwrite" => parsed.overwrite = true,
             _ => return Err(()),
         }
     }
-    if parsed.target.is_tts() == parsed.workload.is_some() || parsed.runs == 0 {
+    if parsed.target.is_tts() == parsed.workload.is_some() {
         return Err(());
     }
+    parsed.policy = RunPolicy::new(warmup_runs, runs).map_err(|_| ())?;
     Ok(parsed)
 }
 
@@ -158,9 +128,7 @@ async fn run(
         workload,
         &compiled_provider_adapter_registry(),
     )?;
-    let report = prepared
-        .run(RunPolicy::new(args.warmup_runs, args.runs)?)
-        .await?;
+    let report = prepared.run(args.policy).await?;
     sink.publish(&report)?;
     Ok(report)
 }

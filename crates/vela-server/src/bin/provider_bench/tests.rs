@@ -1,4 +1,5 @@
-use super::{ParsedTarget, parse_args_from};
+use super::parse_args_from;
+use vela_server::benchmark::{AsrFeedMode, RunPolicy, Target};
 
 fn parse(args: &[&str]) -> Result<super::Args, ()> {
     parse_args_from(args.iter().copied().map(str::to_owned))
@@ -7,11 +8,16 @@ fn parse(args: &[&str]) -> Result<super::Args, ()> {
 #[test]
 fn parses_each_target_with_shared_options() {
     for (args, expected) in [
-        (&["tts", "provider"][..], ParsedTarget::TtsProvider),
-        (&["tts", "delivery"][..], ParsedTarget::TtsDelivery),
-        (&["asr", "--workload", "asr.json"][..], ParsedTarget::Asr),
-        (&["vad", "--workload", "vad.json"][..], ParsedTarget::Vad),
-        (&["llm", "--workload", "llm.json"][..], ParsedTarget::Llm),
+        (&["tts", "provider"][..], Target::TtsProvider),
+        (&["tts", "delivery"][..], Target::TtsDelivery),
+        (
+            &["asr", "--workload", "asr.json"][..],
+            Target::Asr {
+                feed: AsrFeedMode::Burst,
+            },
+        ),
+        (&["vad", "--workload", "vad.json"][..], Target::Vad),
+        (&["llm", "--workload", "llm.json"][..], Target::Llm),
     ] {
         assert_eq!(parse(args).unwrap().target, expected);
     }
@@ -32,8 +38,7 @@ fn parses_each_target_with_shared_options() {
         "--overwrite",
     ])
     .unwrap();
-    assert_eq!(args.warmup_runs, 0);
-    assert_eq!(args.runs, 7);
+    assert_eq!(args.policy, RunPolicy::new(0, 7).unwrap());
     assert_eq!(
         args.config.as_deref(),
         Some(std::path::Path::new("bench.toml"))
@@ -43,7 +48,16 @@ fn parses_each_target_with_shared_options() {
         Some(std::path::Path::new("out.json"))
     );
     assert!(args.overwrite);
-    assert_eq!(args.target, ParsedTarget::AsrRealtime);
+    assert_eq!(
+        args.target,
+        Target::Asr {
+            feed: AsrFeedMode::Realtime
+        }
+    );
+    assert_eq!(
+        parse(&["tts", "provider"]).unwrap().policy,
+        RunPolicy::default()
+    );
 }
 
 #[test]

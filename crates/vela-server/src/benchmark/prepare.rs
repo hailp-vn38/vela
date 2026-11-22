@@ -10,10 +10,10 @@ use crate::{
 
 use super::{
     AsrFeedMode, BenchmarkErrorCategory as Category, RunPolicy,
-    probe::{asr::AsrProbe, llm::LlmProbe, tts::TtsProbe, vad::VadProbe},
-    report::{ColdMetrics, Report, TtsBenchmarkMode},
+    probe::{Probe, TargetMetrics, asr::AsrProbe, llm::LlmProbe, tts::TtsProbe, vad::VadProbe},
+    report::{ColdMetrics, REPORT_SCHEMA_VERSION, Report, TtsBenchmarkMode},
     run::run,
-    workload::{Workload, is_builtin_tts},
+    workload::{Workload, WorkloadItem},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,6 +26,10 @@ pub enum Target {
 }
 
 impl Target {
+    pub fn is_tts(self) -> bool {
+        matches!(self, Self::TtsProvider | Self::TtsDelivery)
+    }
+
     pub fn config_target(self) -> BenchmarkTarget {
         match self {
             Self::TtsProvider => BenchmarkTarget::TtsProvider,
@@ -82,8 +86,7 @@ pub fn prepare(
     registry: &ProviderAdapterRegistry,
 ) -> Result<PreparedBenchmark, Category> {
     let started = Instant::now();
-    let tts_target = matches!(target, Target::TtsProvider | Target::TtsDelivery);
-    if tts_target != is_builtin_tts(&workload) {
+    if !workload.matches_target(target) {
         return Err(Category::Config);
     }
     if workload.items.is_empty() {
@@ -94,7 +97,12 @@ pub fn prepare(
 
     match target {
         Target::TtsProvider | Target::TtsDelivery => {
-            let instance = &config.providers.tts.instances[&config.provider_defaults.tts];
+            let instance = config
+                .providers
+                .tts
+                .instances
+                .get(&config.provider_defaults.tts)
+                .ok_or(Category::Config)?;
             let factory = registry
                 .tts_factory(instance.adapter())
                 .map_err(|_| Category::Config)?;
@@ -137,12 +145,20 @@ pub fn prepare(
             })
         }
         Target::Asr { feed } => {
-            let instance = &config.providers.asr.instances[&config.provider_defaults.asr];
+            let instance = config
+                .providers
+                .asr
+                .instances
+                .get(&config.provider_defaults.asr)
+                .ok_or(Category::Config)?;
             let factory = registry
                 .asr_factory(instance.adapter())
                 .map_err(|_| Category::Config)?;
-            let model_identity =
-                asr_model_identity(factory.adapter(), factory.model_identity(instance))?;
+            let model_identity = optional_identity(
+                factory.adapter(),
+                "qualification_asr",
+                factory.model_identity(instance),
+            )?;
             let model_preparation_ms = prepare_models_timed(factory.adapter())?;
             let (provider, provider_build_and_readiness_ms) = timed(|| {
                 let max_buffered_samples = usize::try_from(config.audio.max_utterance_ms)
@@ -168,12 +184,20 @@ pub fn prepare(
             })
         }
         Target::Vad => {
-            let instance = &config.providers.vad.instances[&config.provider_defaults.vad];
+            let instance = config
+                .providers
+                .vad
+                .instances
+                .get(&config.provider_defaults.vad)
+                .ok_or(Category::Config)?;
             let factory = registry
                 .vad_factory(instance.adapter())
                 .map_err(|_| Category::Config)?;
-            let model_identity =
-                vad_model_identity(factory.adapter(), factory.model_identity(instance))?;
+            let model_identity = optional_identity(
+                factory.adapter(),
+                "qualification_vad",
+                factory.model_identity(instance),
+            )?;
             let model_preparation_ms = prepare_models_timed(factory.adapter())?;
             let (provider, provider_build_and_readiness_ms) = timed(|| {
                 factory
@@ -195,7 +219,12 @@ pub fn prepare(
             })
         }
         Target::Llm => {
-            let instance = &config.providers.llm.instances[&config.provider_defaults.llm];
+            let instance = config
+                .providers
+                .llm
+                .instances
+                .get(&config.provider_defaults.llm)
+                .ok_or(Category::Config)?;
             let factory = registry
                 .llm_factory(instance.adapter())
                 .map_err(|_| Category::Config)?;
@@ -240,39 +269,35 @@ impl PreparedBenchmark {
                 selection,
                 mode,
             } => {
-                let mut probe = TtsProbe {
+                let probe = TtsProbe {
                     worker: worker.as_mut(),
                     selection,
                     mode,
                 };
-                let result = run(&mut probe, items, policy).await?;
-                (serialize_samples(result.samples)?, result.metrics)
+                run_probe(probe, items, policy).await?
             }
             PreparedProbe::Asr { provider, feed } => {
-                let mut probe = AsrProbe {
+                let probe = AsrProbe {
                     provider: provider.as_ref(),
                     feed,
                 };
-                let result = run(&mut probe, items, policy).await?;
-                (serialize_samples(result.samples)?, result.metrics)
+                run_probe(probe, items, policy).await?
             }
             PreparedProbe::Vad { provider } => {
-                let mut probe = VadProbe {
+                let probe = VadProbe {
                     provider: provider.as_ref(),
                 };
-                let result = run(&mut probe, items, policy).await?;
-                (serialize_samples(result.samples)?, result.metrics)
+                run_probe(probe, items, policy).await?
             }
             PreparedProbe::Llm { provider } => {
-                let mut probe = LlmProbe {
+                let probe = LlmProbe {
                     provider: provider.as_ref(),
                 };
-                let result = run(&mut probe, items, policy).await?;
-                (serialize_samples(result.samples)?, result.metrics)
+                run_probe(probe, items, policy).await?
             }
         };
         Ok(Report {
-            schema_version: 2,
+            schema_version: REPORT_SCHEMA_VERSION,
             status: "passed",
             target: self.target.as_str().into(),
             workload_version: self.workload.version,
@@ -288,12 +313,21 @@ impl PreparedBenchmark {
     }
 }
 
+async fn run_probe<P: Probe>(
+    mut probe: P,
+    items: &[WorkloadItem],
+    policy: RunPolicy,
+) -> Result<(Vec<serde_json::Value>, TargetMetrics), Category> {
+    let result = run(&mut probe, items, policy).await?;
+    Ok((serialize_samples(result.samples)?, result.metrics))
+}
+
 fn serialize_samples<T: serde::Serialize>(
     samples: Vec<super::probe::Sample<T>>,
 ) -> Result<Vec<serde_json::Value>, Category> {
     samples
         .into_iter()
-        .map(|sample| serde_json::to_value(sample).map_err(|_| Category::Inference))
+        .map(|sample| serde_json::to_value(sample).map_err(|_| Category::OutputIo))
         .collect()
 }
 
@@ -319,24 +353,15 @@ fn tts_selection(instance: &TtsInstanceConfig) -> TtsSelection {
     }
 }
 
-fn asr_model_identity(
+/// Model identity is required unless the adapter is the qualification stub.
+fn optional_identity(
     adapter: &str,
+    qualification_adapter: &str,
     result: Result<&str, crate::providers::ProviderLoadError>,
 ) -> Result<Option<String>, Category> {
     match result {
         Ok(identity) => Ok(Some(identity.to_owned())),
-        Err(_) if adapter == "qualification_asr" => Ok(None),
-        Err(_) => Err(Category::Config),
-    }
-}
-
-fn vad_model_identity(
-    adapter: &str,
-    result: Result<&str, crate::providers::ProviderLoadError>,
-) -> Result<Option<String>, Category> {
-    match result {
-        Ok(identity) => Ok(Some(identity.to_owned())),
-        Err(_) if adapter == "qualification_vad" => Ok(None),
+        Err(_) if adapter == qualification_adapter => Ok(None),
         Err(_) => Err(Category::Config),
     }
 }

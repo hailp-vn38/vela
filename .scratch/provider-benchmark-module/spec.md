@@ -127,19 +127,20 @@ for _ in 0..runs        { for item in items { r = run_once(item); reset()?; samp
 ```
 
 - Lỗi của lần chạy được ưu tiên hơn lỗi `reset`: nếu cả hai lỗi thì báo lỗi của lần chạy. Đây là sửa lỗi 2 ở Problem Statement.
-- `RunPolicy::new(warmup_runs, runs)` trả lỗi `Config` khi `runs == 0`. Mặc định `RunPolicy::default()` là 1 và 5.
+- `RunPolicy::new(warmup_runs, runs)` trả lỗi `Config` khi `runs == 0`. Mặc định `RunPolicy::default()` là 1 và 5. CLI không lặp lại các giá trị này: nó bắt đầu từ `RunPolicy::default()` và dựng policy cuối cùng bằng `RunPolicy::new`, nên `--runs 0` bị từ chối ở bước parse (exit 2).
 
 ### `Workload`
 
 - `Workload::builtin_tts()` đọc `benchmarks/performance_tester/workloads/tts-vi-v1.json` qua `include_str!`. File mới này chứa đúng text của `TTS_WORKLOAD` hiện tại, nên `workload_version` vẫn là `tts-vi-v1`.
 - `Workload::load(target, path)` đọc JSON `schema_version = 1`. ASR và VAD đọc WAV từ đường dẫn tương đối với file workload, kiểm tra PCM16 mono 16 kHz và chia hết cho khung (960 mẫu cho ASR, 512 cho VAD). LLM đọc `messages`.
 - Mọi lỗi là `BenchmarkErrorCategory::Workload`, không mang đường dẫn.
-- `prepare` trả `Config` khi target TTS nhận workload không phải builtin, hoặc target khác nhận builtin TTS.
+- `prepare` trả `Config` khi loại đầu vào của workload không khớp target (`Workload::matches_target`): TTS chỉ nhận workload builtin, ASR/VAD/LLM chỉ nhận workload cùng loại. `Workload::load` với target TTS trả `Workload`.
+- Id và version của workload phải qua kiểm tra mẫu credential; id không an toàn được đổi thành `~item-NNNN` để không lọt vào report.
 
 ### `prepare`
 
 1. Đọc config theo `config_path` bằng `AppConfig::load_for_benchmark(path, target.config_target())`. Lỗi là `Config`.
-2. Lấy instance mặc định của loại provider (`provider_defaults.<kind>`) và factory qua `registry`.
+2. Lấy instance mặc định của loại provider (`provider_defaults.<kind>`) và factory qua `registry`. Thiếu instance mặc định là `Config`, không panic.
 3. TTS: dựng `TtsSelection` như `bin/provider-bench.rs:94-118`, giữ `model_identity`.
 4. `prepare_models(factory.adapter())` cho mọi target, đo `model_preparation_ms`. Lỗi là `ModelPreparation`.
 5. Dựng provider, đo `provider_build_and_readiness_ms`. ASR dùng `max_utterance_ms * 16` như hiện tại; LLM dùng `ProviderBuildContext::isolated()` như hiện tại. Lỗi là `ProviderBuild`.
@@ -169,6 +170,9 @@ Thứ tự tìm `config_path` (`--config` → `VELA_CONFIG` → `config.toml`) n
 - `target` dùng snake_case: `tts_provider`, `tts_delivery`, `asr`, `vad`, `llm`. ASR thêm `feed` trong `metrics`.
 - `TargetMetrics` là enum có một biến thể cho mỗi target, serialize `untagged`. Tên trường bên trong giữ đúng tên trong các struct `*BenchmarkResult` hiện tại.
 - `cold.worker_open_ms` chỉ có ở TTS. `model_identity` bỏ qua khi `None`.
+- Mọi trường `Option<MetricSummary>` có `skip_serializing_if`, nên metric không có mẫu bị bỏ khỏi JSON thay vì ghi `null`. Các metric bắt buộc (`processing_ms`, `rtf`, `total_ms`...) vẫn là `Option` ở kiểu Rust, nhưng luôn `Some` vì vòng đo bảo đảm `runs >= 1` và workload không rỗng.
+- Report có thêm các metric so với struct cũ (TTS: `pcm_chunks`, `provider_samples`, `provider_audio_duration_ms`, `packet_count`, `opus_bytes`, `delivery_audio_duration_ms`; ASR: `audio_duration_ms`, `partial_count`, `final_text_chars`) và `model_identity` cho LLM. Đây là phần mở rộng có chủ đích của schema v2; tên các trường cũ không đổi.
+- `REPORT_SCHEMA_VERSION` là hằng số duy nhất cho cả report thành công và report lỗi. Lỗi serialize mẫu được tính là `output_io`, không phải `inference`.
 - Report lỗi: `{"schema_version": 2, "status": "failed", "target": "…", "error_category": "…"}`.
 
 ### `MetricSummary` và `summarize`
@@ -264,3 +268,21 @@ Mỗi ticket là một commit qua test. Ticket 01 và 02 độc lập. Ticket 03
 ## Implementation summary
 
 - 2026-11-22: All seven tickets resolved on `feat/provider-benchmark-module`; each ticket was merged on the integration branch and updated in its issue file. Final code review is the remaining validation step.
+
+## Review follow-up (2026-11-22)
+
+Đã sửa sau code review:
+
+- `skip_serializing_if` cho mọi metric tùy chọn; hằng số `REPORT_SCHEMA_VERSION`.
+- Một nguồn duy nhất cho run policy (CLI dùng `RunPolicy`); `ParsedTarget` bị xóa, CLI parse thẳng ra `Target` và dùng `Target::is_tts()`.
+- `Workload::matches_target` thay cờ `builtin_tts`, chặn workload ASR chạy với target VAD.
+- Bỏ index `instances[...]` có thể panic; gộp hai hàm `*_model_identity` thành `optional_identity`; gộp bốn nhánh chạy thành `run_probe`.
+- `provider-runtime-bench --output` không còn nuốt flag kế tiếp làm đường dẫn.
+- Thêm test: p99 vắng và median/p50 với 20 mẫu, `--output --overwrite`, policy mặc định của CLI.
+
+Chấp nhận có chủ đích, chưa đổi:
+
+- `benchmark/provider/` vẫn còn: đó là tầng chạy một lần cho từng provider, `probe/` chỉ là adapter vào `Probe`. Gộp hẳn là việc dọn dẹp riêng.
+- `mod.rs` còn export `summarize`, `TTS_WORKLOAD_VERSION`, các `*RunMetrics` và `TtsBenchmarkMode` vì test tích hợp và CLI dùng chúng.
+- VAD `frame_latency_us` gộp mọi khung của mọi lần chạy làm mẫu, nên p95/p99 xuất hiện sớm; mỗi mẫu vẫn mang mảng `frame_latencies_us`. Hành vi này có từ trước nhánh này; thu gọn mảng là thay đổi schema riêng.
+- Còn lặp ở `prepare.rs` giữa bốn nhánh `match target` (mỗi nhánh dùng factory và kiểu cấu hình khác nhau).

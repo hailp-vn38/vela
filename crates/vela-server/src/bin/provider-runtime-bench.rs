@@ -129,7 +129,12 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, Box<dyn st
                 );
             }
             "--output" => {
-                parsed.output = Some(args.next().ok_or("--output requires a path")?.into())
+                parsed.output = Some(
+                    args.next()
+                        .filter(|value| !value.starts_with("--"))
+                        .ok_or("--output requires a path")?
+                        .into(),
+                )
             }
             "--overwrite" => parsed.overwrite = true,
             unknown => return Err(format!("unknown option {unknown}").into()),

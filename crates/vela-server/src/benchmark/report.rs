@@ -1,5 +1,7 @@
 use serde::Serialize;
 
+pub(super) const REPORT_SCHEMA_VERSION: u8 = 2;
+
 pub use super::stats::MetricSummary;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -76,54 +78,90 @@ pub enum TargetMetrics {
 }
 #[derive(Clone, Debug, Serialize)]
 pub struct TtsProviderMetrics {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub processing_ms: Option<MetricSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub pcm_chunks: Option<MetricSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub provider_samples: Option<MetricSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub provider_audio_duration_ms: Option<MetricSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub rtf: Option<MetricSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub ttfa_ms: Option<MetricSummary>,
 }
 #[derive(Clone, Debug, Serialize)]
 pub struct TtsDeliveryMetrics {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub processing_ms: Option<MetricSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub pcm_chunks: Option<MetricSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub provider_samples: Option<MetricSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub provider_audio_duration_ms: Option<MetricSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub rtf: Option<MetricSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub first_packet_ms: Option<MetricSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub synthesis_with_delivery_ms: Option<MetricSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub delivery_total_ms: Option<MetricSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub packet_count: Option<MetricSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub opus_bytes: Option<MetricSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub delivery_audio_duration_ms: Option<MetricSummary>,
 }
 #[derive(Clone, Debug, Serialize)]
 pub struct AsrMetrics {
     pub feed: super::provider::asr::AsrFeedMode,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub session_open_ms: Option<MetricSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub first_partial_compute_ms: Option<MetricSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub first_partial_wall_ms: Option<MetricSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub finish_ms: Option<MetricSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub compute_total_ms: Option<MetricSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub wall_total_ms: Option<MetricSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub audio_duration_ms: Option<MetricSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub partial_count: Option<MetricSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub final_text_chars: Option<MetricSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub compute_rtf: Option<MetricSummary>,
 }
 #[derive(Clone, Debug, Serialize)]
 pub struct VadMetrics {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub session_open_ms: Option<MetricSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub frame_latency_us: Option<MetricSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub frames_per_second: Option<MetricSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub compute_rtf: Option<MetricSummary>,
 }
 #[derive(Clone, Debug, Serialize)]
 pub struct LlmMetrics {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub ttft_ms: Option<MetricSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub total_ms: Option<MetricSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub text_delta_count: Option<MetricSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub output_chars: Option<MetricSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub tool_call_count: Option<MetricSummary>,
 }
 

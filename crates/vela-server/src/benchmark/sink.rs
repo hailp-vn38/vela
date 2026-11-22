@@ -30,7 +30,7 @@ impl ReportSink {
             return;
         }
         let _ = self.publish(&super::report::FailureReport {
-            schema_version: 2,
+            schema_version: super::report::REPORT_SCHEMA_VERSION,
             status: "failed",
             target: target.into(),
             error_category: category,

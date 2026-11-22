@@ -12,7 +12,6 @@ const BUILTIN_TTS: &str =
 pub struct Workload {
     pub(super) version: String,
     pub(super) items: Vec<WorkloadItem>,
-    builtin_tts: bool,
 }
 
 pub(super) struct WorkloadItem {
@@ -68,13 +67,12 @@ impl Workload {
         Ok(Self {
             version: value.workload_version,
             items,
-            builtin_tts: true,
         })
     }
 
     pub fn load(target: Target, path: &Path) -> Result<Self, Category> {
-        if matches!(target, Target::TtsProvider | Target::TtsDelivery) {
-            return Err(Category::Config);
+        if target.is_tts() {
+            return Err(Category::Workload);
         }
         let bytes = fs::read(path).map_err(|_| Category::Workload)?;
         let base = path.parent().unwrap_or_else(|| Path::new("."));
@@ -82,21 +80,32 @@ impl Workload {
             Target::Asr { feed } => parse_audio_workload(&bytes, base, 960, feed, false)?,
             Target::Vad => parse_audio_workload(&bytes, base, 512, AsrFeedMode::Burst, true)?,
             Target::Llm => parse_llm_workload(&bytes)?,
-            Target::TtsProvider | Target::TtsDelivery => unreachable!(),
+            Target::TtsProvider | Target::TtsDelivery => return Err(Category::Workload),
         };
         if schema_version != 1 || !is_safe_report_identifier(&version) || items.is_empty() {
             return Err(Category::Workload);
         }
         redact_unsafe_report_ids(&mut items);
-        Ok(Self {
-            version,
-            items,
-            builtin_tts: false,
-        })
+        Ok(Self { version, items })
     }
 
     pub fn version(&self) -> &str {
         &self.version
+    }
+
+    /// True when every item carries the input kind `target` consumes.
+    pub(super) fn matches_target(&self, target: Target) -> bool {
+        self.items.iter().all(|item| {
+            matches!(
+                (&item.input, target),
+                (
+                    WorkloadInput::Tts(_),
+                    Target::TtsProvider | Target::TtsDelivery
+                ) | (WorkloadInput::Asr(_), Target::Asr { .. })
+                    | (WorkloadInput::Vad(_), Target::Vad)
+                    | (WorkloadInput::Llm(_), Target::Llm)
+            )
+        })
     }
 }
 
@@ -265,8 +274,4 @@ fn read_canonical_wav(path: &Path, frame: usize) -> Result<Vec<f32>, Category> {
         .into_iter()
         .map(|sample| sample as f32 / i16::MAX as f32)
         .collect())
-}
-
-pub(super) fn is_builtin_tts(workload: &Workload) -> bool {
-    workload.builtin_tts
 }

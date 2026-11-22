@@ -103,6 +103,9 @@ fn run_policy_and_summarize_keep_boundary_rules() {
     assert!(serde_json::to_value(five).unwrap().get("p95").is_none());
     let twenty = super::summarize((1..=20).map(f64::from)).unwrap();
     assert_eq!(twenty.p95, Some(19.0));
+    assert_eq!(twenty.p99, None);
+    assert_eq!(twenty.median, 10.5);
+    assert_eq!(twenty.p50, 10.0);
     let hundred = super::summarize((1..=100).map(f64::from)).unwrap();
     assert_eq!(hundred.p99, Some(99.0));
 }
