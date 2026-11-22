@@ -325,6 +325,7 @@ impl CustomModelExecutor for GatewayOrchestratorExecutor {
         let llm_request = LlmRequest {
             messages,
             tools,
+            generation: None,
             usage_source: crate::providers::llm::UsageSource::Job,
         };
 

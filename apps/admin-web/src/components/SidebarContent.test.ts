@@ -65,7 +65,7 @@ it('orders navigation by workflow with an unlabelled overview entry first', () =
     )
     expect(wrapper.findAll('nav a').map(link => link.attributes('href'))).toEqual([
       '/overview', '/agents', '/templates', '/knowledge', '/memory', '/jobs', '/artifacts',
-      '/devices', '/speakers', '/providers', '/llm-gateway', '/mcp', '/system',
+      '/devices', '/speakers', '/providers', '/llm-gateway', '/inference-api', '/mcp', '/system',
     ])
   } finally { wrapper.unmount() }
 })

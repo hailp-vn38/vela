@@ -1,5 +1,5 @@
 use crate::{
-    providers::llm::{LlmError, LlmEventStream, LlmRequest},
+    providers::llm::{LlmError, LlmEventStream, LlmRequest, effective_generation},
     services::llm_gateway::{AttemptFailure, FailureKind, GatewayCallError, GatewayCallErrorKind},
 };
 
@@ -68,6 +68,16 @@ impl GatewayHttpProvider {
         force_reasoning: bool,
     ) -> Result<LlmEventStream, LlmError> {
         let mut effective_cfg = self.config.clone();
+        let (max_tokens, temperature_percent, reasoning_effort) = effective_generation(
+            effective_cfg.max_tokens,
+            effective_cfg.context_limit_tokens,
+            effective_cfg.temperature_percent,
+            effective_cfg.reasoning_effort.as_deref(),
+            request.generation.as_ref(),
+        );
+        effective_cfg.max_tokens = max_tokens;
+        effective_cfg.temperature_percent = temperature_percent;
+        effective_cfg.reasoning_effort = reasoning_effort;
         if force_reasoning && effective_cfg.reasoning_effort.is_none() {
             effective_cfg.reasoning_effort = Some("medium".to_owned());
         }

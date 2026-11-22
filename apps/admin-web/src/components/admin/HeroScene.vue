@@ -2,7 +2,7 @@
 import AgentHeroScene from './AgentHeroScene.vue'
 
 /** Ambient illustrations, independent of API state: these are decoration, not telemetry. */
-export type HeroTheme = 'agents' | 'providers' | 'jobs' | 'devices' | 'speakers' | 'templates' | 'mcp' | 'artifacts' | 'gateway' | 'system'
+export type HeroTheme = 'agents' | 'providers' | 'jobs' | 'devices' | 'speakers' | 'templates' | 'mcp' | 'artifacts' | 'gateway' | 'inference' | 'system'
 defineProps<{ theme: HeroTheme; surface?: boolean }>()
 
 const providerRoutes = [
