@@ -1,7 +1,7 @@
 # ADR 0047 — TTS Provider Benchmark tách cold, steady và canonical delivery boundary
 
 ## Status
-Accepted
+Superseded by [ADR 0159](0159-single-provider-benchmark-module.md)
 
 `provider-bench tts provider|delivery` là developer CLI chỉ benchmark selected Typed Provider Configuration. V1 chỉ có TTS: không enumerate Provider Registry, không hỗ trợ multi-provider configuration, LLM hoặc ASR. Cả hai mode dùng cùng fixed, versioned Vietnamese workload và cùng run policy; text không được override bằng CLI và report chỉ công bố workload version.
 

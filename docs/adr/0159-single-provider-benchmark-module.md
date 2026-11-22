@@ -1,6 +1,6 @@
 # ADR 0159 — Một module Provider Benchmark cho mọi loại provider
 
-Status: Proposed, 2026-11-22.
+Status: Accepted, 2026-11-22.
 Supersedes: [ADR 0047](0047-tts-provider-benchmark-boundaries.md) về phạm vi, CLI và schema report. Giữ nguyên ranh giới đo của hai mode TTS.
 Keeps: [ADR 0076](0076-provider-owned-model-assets.md) (`prepare_models` là lối vào duy nhất để chuẩn bị model), [ADR 0147](0147-single-provider-adapter-registration.md) (provider được tra qua `ProviderAdapterRegistry`).
 
