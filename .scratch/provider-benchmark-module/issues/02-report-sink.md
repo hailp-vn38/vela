@@ -4,7 +4,7 @@
 
 **Blocked by:** —
 
-Status: ready-for-agent
+Status: claimed
 
 Spec: [provider-benchmark-module](../spec.md) · ADR: [0159](../../../docs/adr/0159-single-provider-benchmark-module.md), quyết định 6
 
