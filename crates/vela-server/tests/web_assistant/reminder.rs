@@ -120,6 +120,10 @@ async fn due_reminder_is_spoken_into_an_opted_in_web_assistant_session() {
                 attempt = event["attempt_id"].as_str().map(str::to_owned);
             }
             (Some("tts"), Some("sentence_start")) => {
+                assert!(event.get("source").is_none());
+                assert!(event.get("request_id").is_none());
+                assert!(event.get("reminder_id").is_none());
+                assert!(event.get("attempt_id").is_none());
                 spoken.push_str(event["text"].as_str().unwrap());
             }
             (Some("tts"), Some("result")) => {

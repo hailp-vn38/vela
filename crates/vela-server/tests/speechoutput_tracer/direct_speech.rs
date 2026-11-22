@@ -215,6 +215,10 @@ async fn admin_direct_speech_uses_current_session_and_rejects_offline_legacy_and
                     assert_eq!(value["source"], "admin_direct");
                     assert_eq!(value["request_id"], "admin-1");
                 }
+                if state == "sentence_start" {
+                    assert!(value.get("source").is_none());
+                    assert!(value.get("request_id").is_none());
+                }
                 observed.push(state.to_owned());
                 if state == "result" {
                     assert_eq!(value["outcome"], "completed");
@@ -288,6 +292,29 @@ async fn admin_direct_speech_uses_current_session_and_rejects_offline_legacy_and
     }
     assert_eq!(client_states, ["start", "sentence_start", "stop", "result"]);
     assert_eq!(asr_calls.load(Ordering::SeqCst), 0);
+    socket
+        .send(Message::Text(
+            serde_json::json!({
+                "type":"direct_speech", "request_id":"client-too-soon", "text":"try again"
+            })
+            .to_string()
+            .into(),
+        ))
+        .await
+        .unwrap();
+    let Message::Text(rate_limited) = timeout(Duration::from_secs(2), socket.next())
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap()
+    else {
+        panic!("expected rate-limited result")
+    };
+    let rate_limited: serde_json::Value = serde_json::from_str(&rate_limited).unwrap();
+    assert_eq!(rate_limited["request_id"], "client-too-soon");
+    assert_eq!(rate_limited["source"], "client_direct");
+    assert_eq!(rate_limited["outcome"], "rejected");
+    assert_eq!(rate_limited["reason"], "rate_limited");
     tokio::time::sleep(Duration::from_secs(1)).await;
     socket
         .send(Message::Text(

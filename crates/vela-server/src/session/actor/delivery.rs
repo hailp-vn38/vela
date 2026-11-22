@@ -164,7 +164,11 @@ impl SessionActor {
         enabled: bool,
         sessions: std::sync::Arc<crate::services::active_device_sessions::ActiveDeviceSessions>,
     ) -> Self {
-        self.client_direct_speech = Some((device, enabled, sessions));
+        self.client_direct_speech = Some(ClientDirectSpeechConfig {
+            device,
+            enabled,
+            sessions,
+        });
         self
     }
 
@@ -179,7 +183,12 @@ impl SessionActor {
 
     /// The `tts` frame for `state`, carrying direct-speech metadata when the client asked for it.
     fn tts_frame(&self, state: &'static str) -> TtsFrame<'_> {
-        TtsFrame::new(&self.session_id, state).with_direct(self.direct_source())
+        let direct = match (&self.speech_origin, state) {
+            (SpeechOrigin::ClientDirect, "sentence_start") => self.direct_source(),
+            (_, "sentence_start") => None,
+            _ => self.direct_source(),
+        };
+        TtsFrame::new(&self.session_id, state).with_direct(direct)
     }
 
     fn direct_source(&self) -> Option<DirectSpeechSource<'_>> {

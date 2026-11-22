@@ -340,27 +340,25 @@ impl SessionActor {
                 if !self.inbound_session_matches(session_id.as_deref()) {
                     return;
                 }
-                let Some((device, enabled, sessions)) = self.client_direct_speech.clone() else {
+                let Some(config) = self
+                    .client_direct_speech
+                    .clone()
+                    .filter(|config| config.enabled)
+                else {
                     self.reject_client_direct_speech(
                         &request_id,
                         crate::session::DirectSpeechError::UnsupportedFeature,
                     );
                     return;
                 };
-                if !enabled {
-                    self.reject_client_direct_speech(
-                        &request_id,
-                        crate::session::DirectSpeechError::UnsupportedFeature,
-                    );
-                    return;
-                }
                 let request = crate::session::DirectSpeechRequest {
                     request_id: request_id.clone(),
                     text,
                     origin: crate::session::SpeechOrigin::ClientDirect,
                 };
-                let result = sessions
-                    .admit_rate_limited_speech(device, || self.admit_direct_speech(request));
+                let result = config
+                    .sessions
+                    .admit_rate_limited_speech(config.device, || self.admit_direct_speech(request));
                 if let Err(error) = result {
                     self.reject_client_direct_speech(&request_id, error);
                 }

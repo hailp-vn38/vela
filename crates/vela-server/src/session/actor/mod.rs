@@ -67,6 +67,13 @@ const LLM_EVENT_CAPACITY: usize = 64;
 const ASYNC_CALL_CAPACITY: usize = 2;
 
 /// The only mutable owner of an accepted Voice Session's phase.
+#[derive(Clone)]
+struct ClientDirectSpeechConfig {
+    device: i64,
+    enabled: bool,
+    sessions: std::sync::Arc<crate::services::active_device_sessions::ActiveDeviceSessions>,
+}
+
 pub struct SessionActor {
     session_id: String,
     phase: SessionPhase,
@@ -112,11 +119,7 @@ pub struct SessionActor {
     speech_origin: SpeechOrigin,
     direct_request_id: Option<String>,
     direct_metadata: bool,
-    client_direct_speech: Option<(
-        i64,
-        bool,
-        std::sync::Arc<crate::services::active_device_sessions::ActiveDeviceSessions>,
-    )>,
+    client_direct_speech: Option<ClientDirectSpeechConfig>,
     direct_session_closes: Vec<CancellationToken>,
     tts_runtime: std::sync::Arc<TtsWorkerRuntime>,
     speech_output: SpeechOutput,
