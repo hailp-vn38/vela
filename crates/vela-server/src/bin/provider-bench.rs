@@ -126,7 +126,7 @@ async fn run(
         target,
         &config_path,
         workload,
-        &compiled_provider_adapter_registry(),
+        compiled_provider_adapter_registry(),
     )?;
     let report = prepared.run(args.policy).await?;
     sink.publish(&report)?;

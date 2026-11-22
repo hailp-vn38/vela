@@ -1157,7 +1157,8 @@ fn every_registration_validates_valid_and_rejects_invalid_configuration() {
             .unwrap_or_else(|| panic!("{adapter} must publish its default voice"))
             .id
     };
-    let cases: Vec<(&str, Value, Value)> = vec![
+    #[cfg_attr(not(feature = "qualification-providers"), allow(unused_mut))]
+    let mut cases: Vec<(&str, Value, Value)> = vec![
         ("openai", json!({"model":"gpt-4o"}), json!({"model": 7})),
         (
             "opencode_free",

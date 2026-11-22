@@ -92,7 +92,7 @@ fn run_target(target: Target, workload_path: &Path, config: &Path) -> serde_json
         target,
         config,
         workload,
-        &compiled_provider_adapter_registry(),
+        compiled_provider_adapter_registry(),
     )
     .unwrap();
     let report = tokio::runtime::Builder::new_current_thread()
@@ -270,7 +270,7 @@ fn invalid_config_and_workload_return_stable_categories_without_paths() {
             Target::Llm,
             &invalid_config,
             workload,
-            &compiled_provider_adapter_registry()
+            compiled_provider_adapter_registry()
         )
         .err()
         .unwrap(),
