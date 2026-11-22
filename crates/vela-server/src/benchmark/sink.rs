@@ -25,23 +25,17 @@ impl ReportSink {
         write_json_value(output, self.overwrite, report)
     }
 
-    pub fn publish_failure(&self, category: BenchmarkErrorCategory) {
+    pub fn publish_failure(&self, target: impl Into<String>, category: BenchmarkErrorCategory) {
         if category == BenchmarkErrorCategory::OutputIo {
             return;
         }
-        let _ = self.publish(&FailureReport {
-            schema_version: 1,
+        let _ = self.publish(&super::report::FailureReport {
+            schema_version: 2,
             status: "failed",
+            target: target.into(),
             error_category: category,
         });
     }
-}
-
-#[derive(Serialize)]
-struct FailureReport {
-    schema_version: u8,
-    status: &'static str,
-    error_category: BenchmarkErrorCategory,
 }
 
 fn write_json_value(
@@ -184,10 +178,10 @@ mod tests {
         let path = directory.join("report.json");
 
         ReportSink::new(Some(path.clone()), false)
-            .publish_failure(BenchmarkErrorCategory::ModelPreparation);
+            .publish_failure("tts_provider", BenchmarkErrorCategory::ModelPreparation);
         assert_eq!(
             fs::read_to_string(path).unwrap(),
-            "{\n  \"schema_version\": 1,\n  \"status\": \"failed\",\n  \"error_category\": \"model_preparation\"\n}"
+            "{\n  \"schema_version\": 2,\n  \"status\": \"failed\",\n  \"target\": \"tts_provider\",\n  \"error_category\": \"model_preparation\"\n}"
         );
         fs::remove_dir_all(directory).unwrap();
     }
@@ -199,7 +193,7 @@ mod tests {
         let path = directory.join("report.json");
 
         ReportSink::new(Some(path.clone()), false)
-            .publish_failure(BenchmarkErrorCategory::OutputIo);
+            .publish_failure("tts_provider", BenchmarkErrorCategory::OutputIo);
 
         assert!(!path.exists());
         fs::remove_dir_all(directory).unwrap();

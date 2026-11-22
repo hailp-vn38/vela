@@ -5,24 +5,12 @@ use crate::{
     providers::{AsrEvent, AsrProvider},
 };
 
+pub use super::super::report::AsrRunMetrics;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AsrFeedMode {
     Burst,
     Realtime,
-}
-
-#[derive(Clone, Debug, serde::Serialize)]
-pub struct AsrRunMetrics {
-    pub session_open_ms: f64,
-    pub first_partial_compute_ms: Option<f64>,
-    pub first_partial_wall_ms: Option<f64>,
-    pub finish_ms: f64,
-    pub compute_total_ms: f64,
-    pub wall_total_ms: f64,
-    pub audio_duration_ms: f64,
-    pub partial_count: usize,
-    pub final_text_chars: usize,
 }
 
 pub(in crate::benchmark) fn run_asr_once(
@@ -74,6 +62,7 @@ pub(in crate::benchmark) fn run_asr_once(
         return Err(Category::Qualification);
     }
     Ok(AsrRunMetrics {
+        feed: mode,
         session_open_ms,
         first_partial_compute_ms: first_compute,
         first_partial_wall_ms: first_wall,
@@ -86,35 +75,6 @@ pub(in crate::benchmark) fn run_asr_once(
     })
 }
 
-pub async fn run_asr_provider(
-    provider: &dyn AsrProvider,
-    samples: &[f32],
-    mode: AsrFeedMode,
-) -> Result<AsrRunMetrics, super::super::BenchmarkErrorCategory> {
-    use super::super::{
-        probe::asr::AsrProbe,
-        run::{RunPolicy, run},
-        workload::{WorkloadInput, WorkloadItem},
-    };
-    let item = WorkloadItem {
-        id: "sample".into(),
-        input: WorkloadInput::Asr(samples.to_vec()),
-    };
-    let mut probe = AsrProbe {
-        provider,
-        feed: mode,
-    };
-    run(&mut probe, &[item], RunPolicy::new(0, 1)?)
-        .await
-        .map(|result| {
-            result
-                .samples
-                .into_iter()
-                .next()
-                .expect("one requested run")
-                .metrics
-        })
-}
 fn ms(start: Instant) -> f64 {
     start.elapsed().as_secs_f64() * 1000.0
 }

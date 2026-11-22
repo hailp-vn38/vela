@@ -1,13 +1,12 @@
-use async_trait::async_trait;
-use serde_json::json;
-
 use super::{Probe, TargetMetrics};
 use crate::benchmark::{
     BenchmarkErrorCategory, VadRunMetrics,
+    report::VadMetrics,
     stats::summarize,
     workload::{WorkloadInput, WorkloadItem},
 };
 use crate::providers::VadProvider;
+use async_trait::async_trait;
 
 pub(in crate::benchmark) struct VadProbe<'a> {
     pub provider: &'a dyn VadProvider,
@@ -29,11 +28,15 @@ impl Probe for VadProbe<'_> {
         Ok(())
     }
     fn summarize(samples: &[&Self::Sample]) -> TargetMetrics {
-        TargetMetrics::Json(json!({
-            "session_open_ms": summarize(samples.iter().map(|s| s.session_open_ms)),
-            "frame_latency_us": summarize(samples.iter().flat_map(|s| s.frame_latencies_us.iter().copied())),
-            "frames_per_second": summarize(samples.iter().map(|s| s.frames_per_second)),
-            "compute_rtf": summarize(samples.iter().map(|s| s.compute_rtf)),
-        }))
+        TargetMetrics::Vad(VadMetrics {
+            session_open_ms: summarize(samples.iter().map(|s| s.session_open_ms)),
+            frame_latency_us: summarize(
+                samples
+                    .iter()
+                    .flat_map(|s| s.frame_latencies_us.iter().copied()),
+            ),
+            frames_per_second: summarize(samples.iter().map(|s| s.frames_per_second)),
+            compute_rtf: summarize(samples.iter().map(|s| s.compute_rtf)),
+        })
     }
 }

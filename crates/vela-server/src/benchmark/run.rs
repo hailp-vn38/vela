@@ -30,8 +30,6 @@ impl Default for RunPolicy {
 
 #[derive(Debug)]
 pub(super) struct RunResult<T> {
-    pub warmup_runs: usize,
-    pub runs: usize,
     pub samples: Vec<Sample<T>>,
     pub metrics: TargetMetrics,
 }
@@ -79,10 +77,5 @@ pub(super) async fn run<P: Probe>(
         .map(|sample| &sample.metrics)
         .collect::<Vec<_>>();
     let metrics = P::summarize(&raw_samples);
-    Ok(RunResult {
-        warmup_runs: policy.warmup_runs,
-        runs: policy.runs,
-        samples,
-        metrics,
-    })
+    Ok(RunResult { samples, metrics })
 }

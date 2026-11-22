@@ -1,10 +1,6 @@
 use super::super::{
     error::BenchmarkErrorCategory,
-    probe::tts::TtsProbe,
-    report::{TtsBenchmarkMode, TtsBenchmarkResult, TtsRunMetrics},
-    run::{RunPolicy, run},
-    stats::summarize,
-    workload::{TTS_WORKLOAD, TTS_WORKLOAD_VERSION},
+    report::{TtsBenchmarkMode, TtsRunMetrics},
 };
 use crate::{
     audio::{CanonicalDownlinkPipeline, MAX_DOWNLINK_OPUS_PACKET_BYTES, PcmF32Mono},
@@ -12,80 +8,11 @@ use crate::{
 };
 use std::{sync::atomic::AtomicBool, time::Instant};
 
-pub async fn run_tts_benchmark(
-    worker: &mut dyn TtsWorker,
-    binding: &TtsSelection,
-    mode: TtsBenchmarkMode,
-    warmup_runs: usize,
-    runs: usize,
-) -> Result<TtsBenchmarkResult, BenchmarkErrorCategory> {
-    let policy = RunPolicy::new(warmup_runs, runs)?;
-    let items = [super::super::workload::WorkloadItem {
-        id: TTS_WORKLOAD_VERSION.into(),
-        input: super::super::workload::WorkloadInput::TtsBuiltin,
-    }];
-    let mut probe = TtsProbe {
-        worker,
-        selection: binding.clone(),
-        mode,
-    };
-    let result = run(&mut probe, &items, policy).await?;
-    let samples = result
-        .samples
-        .into_iter()
-        .map(|sample| sample.metrics)
-        .collect::<Vec<_>>();
-    let processing_ms = summarize(samples.iter().map(|s| s.processing_ms))
-        .expect("a successful benchmark has at least one measured sample");
-    let rtf = summarize(samples.iter().map(|s| s.rtf))
-        .expect("a successful benchmark has at least one measured sample");
-    let delivery = mode == TtsBenchmarkMode::Delivery;
-    let ttfa_ms = if delivery {
-        None
-    } else {
-        summarize(samples.iter().filter_map(|s| s.ttfa_ms))
-    };
-    let first_packet_ms = if delivery {
-        summarize(samples.iter().filter_map(|s| s.first_packet_ms))
-    } else {
-        None
-    };
-    let synthesis_with_delivery_ms = if delivery {
-        summarize(samples.iter().filter_map(|s| s.synthesis_with_delivery_ms))
-    } else {
-        None
-    };
-    let delivery_total_ms = if delivery {
-        summarize(samples.iter().filter_map(|s| s.delivery_total_ms))
-    } else {
-        None
-    };
-    Ok(TtsBenchmarkResult {
-        schema_version: 1,
-        status: "passed",
-        workload_version: TTS_WORKLOAD_VERSION,
-        mode,
-        runs,
-        warmup_runs,
-        samples,
-        processing_ms,
-        rtf,
-        ttfa_ms,
-        first_packet_ms,
-        synthesis_with_delivery_ms,
-        delivery_total_ms,
-        adapter: None,
-        model_identity: None,
-        model_preparation_ms: None,
-        provider_build_and_readiness_ms: None,
-        worker_open_ms: None,
-        overall_elapsed_ms: None,
-    })
-}
 pub(in crate::benchmark) fn run_once(
     worker: &mut dyn TtsWorker,
     binding: &TtsSelection,
     mode: TtsBenchmarkMode,
+    text: &str,
 ) -> Result<TtsRunMetrics, BenchmarkErrorCategory> {
     let started = Instant::now();
     let mut chunks = 0;
@@ -103,7 +30,7 @@ pub(in crate::benchmark) fn run_once(
     worker
         .synthesize(
             &TtsSynthesisRequest {
-                text: TTS_WORKLOAD.into(),
+                text: text.into(),
                 selection: binding.clone(),
             },
             &AtomicBool::new(false),
@@ -147,6 +74,7 @@ pub(in crate::benchmark) fn run_once(
     let duration =
         samples as f64 * 1000.0 / f64::from(sample_rate.expect("nonempty PCM validated"));
     Ok(TtsRunMetrics {
+        mode,
         processing_ms: total,
         pcm_chunks: chunks,
         provider_samples: samples,

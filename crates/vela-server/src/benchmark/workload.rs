@@ -1,16 +1,228 @@
-pub const TTS_WORKLOAD_VERSION: &str = "tts-vi-v1";
-pub(crate) const TTS_WORKLOAD: &str =
-    "Xin chào, đây là bài kiểm tra hiệu năng tổng hợp giọng nói tiếng Việt.";
-use crate::providers::llm::LlmRequest;
+use std::{fs, path::Path};
 
-/// One validated input passed to a provider benchmark probe.
+use serde::Deserialize;
+
+use super::{AsrFeedMode, BenchmarkErrorCategory as Category, Target};
+use crate::providers::llm::{ChatMessage, LlmRequest, UsageSource};
+
+pub const TTS_WORKLOAD_VERSION: &str = "tts-vi-v1";
+const BUILTIN_TTS: &str =
+    include_str!("../../../../benchmarks/performance_tester/workloads/tts-vi-v1.json");
+
+pub struct Workload {
+    pub(super) version: String,
+    pub(super) items: Vec<WorkloadItem>,
+    builtin_tts: bool,
+}
+
 pub(super) struct WorkloadItem {
     pub id: String,
     pub input: WorkloadInput,
 }
+
 pub(super) enum WorkloadInput {
-    TtsBuiltin,
+    Tts(String),
     Asr(Vec<f32>),
     Vad(Vec<f32>),
     Llm(LlmRequest),
+}
+
+impl Workload {
+    pub fn builtin_tts() -> Self {
+        Self::parse_tts_builtin().expect("embedded TTS workload is valid")
+    }
+
+    fn parse_tts_builtin() -> Result<Self, Category> {
+        #[derive(Deserialize)]
+        struct Builtin {
+            schema_version: u8,
+            workload_version: String,
+            items: Vec<TtsItem>,
+        }
+        #[derive(Deserialize)]
+        struct TtsItem {
+            id: String,
+            text: String,
+        }
+        let value: Builtin = serde_json::from_str(BUILTIN_TTS).map_err(|_| Category::Workload)?;
+        if value.schema_version != 1
+            || value.workload_version != TTS_WORKLOAD_VERSION
+            || value.items.is_empty()
+        {
+            return Err(Category::Workload);
+        }
+        let items = value
+            .items
+            .into_iter()
+            .map(|item| {
+                if item.id.trim().is_empty() || item.text.trim().is_empty() {
+                    return Err(Category::Workload);
+                }
+                Ok(WorkloadItem {
+                    id: item.id,
+                    input: WorkloadInput::Tts(item.text),
+                })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(Self {
+            version: value.workload_version,
+            items,
+            builtin_tts: true,
+        })
+    }
+
+    pub fn load(target: Target, path: &Path) -> Result<Self, Category> {
+        if matches!(target, Target::TtsProvider | Target::TtsDelivery) {
+            return Err(Category::Config);
+        }
+        let bytes = fs::read(path).map_err(|_| Category::Workload)?;
+        let base = path.parent().unwrap_or_else(|| Path::new("."));
+        let (schema_version, version, items) = match target {
+            Target::Asr { feed } => parse_audio_workload(&bytes, base, 960, feed, false)?,
+            Target::Vad => parse_audio_workload(&bytes, base, 512, AsrFeedMode::Burst, true)?,
+            Target::Llm => parse_llm_workload(&bytes)?,
+            Target::TtsProvider | Target::TtsDelivery => unreachable!(),
+        };
+        if schema_version != 1 || version.trim().is_empty() || items.is_empty() {
+            return Err(Category::Workload);
+        }
+        Ok(Self {
+            version,
+            items,
+            builtin_tts: false,
+        })
+    }
+
+    pub fn version(&self) -> &str {
+        &self.version
+    }
+}
+
+#[derive(Deserialize)]
+struct AudioWorkload {
+    schema_version: u8,
+    workload_version: String,
+    items: Vec<AudioItem>,
+}
+#[derive(Deserialize)]
+struct AudioItem {
+    id: String,
+    path: String,
+}
+
+fn parse_audio_workload(
+    bytes: &[u8],
+    base: &Path,
+    frame: usize,
+    feed: AsrFeedMode,
+    vad: bool,
+) -> Result<(u8, String, Vec<WorkloadItem>), Category> {
+    let value: AudioWorkload = serde_json::from_slice(bytes).map_err(|_| Category::Workload)?;
+    let items = value
+        .items
+        .into_iter()
+        .map(|item| {
+            if item.id.trim().is_empty() || item.path.trim().is_empty() {
+                return Err(Category::Workload);
+            }
+            let pcm = read_canonical_wav(&base.join(item.path), frame)?;
+            Ok(WorkloadItem {
+                id: item.id,
+                input: if vad {
+                    WorkloadInput::Vad(pcm)
+                } else {
+                    let _ = feed;
+                    WorkloadInput::Asr(pcm)
+                },
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok((value.schema_version, value.workload_version, items))
+}
+
+#[derive(Deserialize)]
+struct LlmWorkload {
+    schema_version: u8,
+    workload_version: String,
+    items: Vec<LlmItem>,
+}
+#[derive(Deserialize)]
+struct LlmItem {
+    id: String,
+    messages: Vec<LlmMessage>,
+}
+#[derive(Deserialize)]
+struct LlmMessage {
+    role: String,
+    content: String,
+}
+
+fn parse_llm_workload(bytes: &[u8]) -> Result<(u8, String, Vec<WorkloadItem>), Category> {
+    let value: LlmWorkload = serde_json::from_slice(bytes).map_err(|_| Category::Workload)?;
+    let items = value
+        .items
+        .into_iter()
+        .map(|item| {
+            if item.id.trim().is_empty() || item.messages.is_empty() {
+                return Err(Category::Workload);
+            }
+            let messages = item
+                .messages
+                .into_iter()
+                .map(|message| {
+                    if message.content.trim().is_empty() {
+                        return Err(Category::Workload);
+                    }
+                    match message.role.as_str() {
+                        "system" => Ok(ChatMessage::System {
+                            content: message.content,
+                        }),
+                        "user" => Ok(ChatMessage::User {
+                            content: message.content,
+                        }),
+                        "assistant" => Ok(ChatMessage::AssistantText {
+                            content: message.content,
+                        }),
+                        _ => Err(Category::Workload),
+                    }
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(WorkloadItem {
+                id: item.id,
+                input: WorkloadInput::Llm(LlmRequest {
+                    messages,
+                    tools: Vec::new(),
+                    usage_source: UsageSource::Other,
+                }),
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok((value.schema_version, value.workload_version, items))
+}
+
+fn read_canonical_wav(path: &Path, frame: usize) -> Result<Vec<f32>, Category> {
+    let mut reader = hound::WavReader::open(path).map_err(|_| Category::Workload)?;
+    let spec = reader.spec();
+    if spec.channels != 1
+        || spec.sample_rate != 16_000
+        || spec.bits_per_sample != 16
+        || spec.sample_format != hound::SampleFormat::Int
+    {
+        return Err(Category::Workload);
+    }
+    let samples = reader
+        .samples::<i16>()
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| Category::Workload)?;
+    if samples.is_empty() || !samples.len().is_multiple_of(frame) {
+        return Err(Category::Workload);
+    }
+    Ok(samples
+        .into_iter()
+        .map(|sample| sample as f32 / i16::MAX as f32)
+        .collect())
+}
+
+pub(super) fn is_builtin_tts(workload: &Workload) -> bool {
+    workload.builtin_tts
 }
