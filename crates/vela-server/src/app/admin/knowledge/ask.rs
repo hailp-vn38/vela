@@ -612,6 +612,7 @@ async fn run_ask(
                 messages: messages.clone(),
                 tools: tool_definitions.clone(),
 
+                generation: None,
                 usage_source: crate::providers::llm::UsageSource::WikiChat,
             });
             let mut provider_stream = tokio::select! {

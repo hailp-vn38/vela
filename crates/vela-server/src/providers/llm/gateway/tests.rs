@@ -1350,6 +1350,7 @@ async fn llm_gateway_gemini_antigravity_streams_tools_vision_and_auto_refreshes_
                 parameters: json!({"type": "object"}),
             }],
 
+            generation: None,
             usage_source: crate::providers::llm::UsageSource::Other,
         })
         .await
@@ -1395,6 +1396,7 @@ async fn llm_gateway_gemini_antigravity_streams_tools_vision_and_auto_refreshes_
                 parameters: json!({"type": "object"}),
             }],
 
+            generation: None,
             usage_source: crate::providers::llm::UsageSource::Other,
         })
         .await
@@ -2138,4 +2140,100 @@ async fn account_binding_rejects_a_replacement_account_with_another_vendor() {
             .await,
         Err(LlmError::Rejected)
     ));
+}
+
+#[tokio::test]
+async fn llm_gateway_http_generation_overrides_are_clamped_once_in_upstream_body() {
+    use crate::providers::llm::GenerationOverrides;
+    use std::sync::Mutex;
+
+    let hub = create_test_hub().await;
+    let ch = hub
+        .start_oauth_login(StartOAuthLoginRequest {
+            vendor: GatewayVendor::Anthropic,
+            label: "Claude gen".to_owned(),
+            redirect_uri: None,
+        })
+        .await
+        .expect("ch");
+    hub.complete_oauth_login(
+        &ch.session_id,
+        OAuthCallbackSubmission {
+            callback_url_or_code: "code_gen".to_owned(),
+            state: None,
+        },
+    )
+    .await
+    .expect("acc");
+
+    let captured: Arc<Mutex<Vec<serde_json::Value>>> = Arc::new(Mutex::new(Vec::new()));
+    let app = Router::new()
+        .route(
+            "/v1/messages",
+            post(
+                |State(bodies): State<Arc<Mutex<Vec<serde_json::Value>>>>,
+                 axum::Json(body): axum::Json<serde_json::Value>| async move {
+                    bodies.lock().unwrap().push(body);
+                    let sse = concat!(
+                        "event: message_start\n",
+                        "data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":3}}}\n\n",
+                        "event: content_block_delta\n",
+                        "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ok\"}}\n\n",
+                        "event: message_stop\n",
+                        "data: {\"type\":\"message_stop\"}\n\n"
+                    );
+                    (StatusCode::OK, [("content-type", "text/event-stream")], sse)
+                },
+            ),
+        )
+        .with_state(Arc::clone(&captured));
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+
+    let cfg = LlmGatewayConfig {
+        gateway_binding: GatewayBinding::Pool(GatewayVendor::Anthropic),
+        model: "claude-sonnet-4-20250514".to_owned(),
+        base_url: Some(Url::parse(&format!("http://{addr}/v1")).expect("url")),
+        timeout_ms: 5_000,
+        timeout_profile: None,
+        first_byte_ms: None,
+        idle_ms: None,
+        max_total_ms: None,
+        max_tokens: Some(512),
+        context_limit_tokens: None,
+        reasoning_effort: None,
+        temperature_percent: Some(40),
+        tags: Some(vec!["chat".to_owned()]),
+        account_concurrency: None,
+        cdp_port: None,
+        headless: None,
+    };
+    let provider = LlmGatewayProvider::with_hub(&cfg, Arc::clone(&hub)).expect("provider");
+
+    let overridden = LlmRequest {
+        generation: Some(GenerationOverrides {
+            max_tokens: Some(9_999),
+            temperature_percent: Some(70),
+            reasoning_effort: None,
+        }),
+        ..LlmRequest::text_turn("hi".to_owned())
+    };
+    for request in [overridden, LlmRequest::text_turn("hi".to_owned())] {
+        let mut stream = provider.stream(request).await.expect("stream");
+        while let Some(event) = stream.next().await {
+            event.expect("event");
+        }
+    }
+
+    let bodies = captured.lock().unwrap().clone();
+    assert_eq!(bodies.len(), 2);
+    // Override bị kẹp về max_tokens của Pool Model; temperature theo override.
+    assert_eq!(bodies[0]["max_tokens"].as_u64(), Some(512));
+    assert!((bodies[0]["temperature"].as_f64().unwrap() - 0.7).abs() < 1e-6);
+    // Không override: body theo config như trước.
+    assert_eq!(bodies[1]["max_tokens"].as_u64(), Some(512));
+    assert!((bodies[1]["temperature"].as_f64().unwrap() - 0.4).abs() < 1e-6);
 }

@@ -245,6 +245,7 @@ fn parse_llm_workload(bytes: &[u8]) -> Result<(u8, String, Vec<WorkloadItem>), C
                 input: WorkloadInput::Llm(LlmRequest {
                     messages,
                     tools: Vec::new(),
+                    generation: None,
                     usage_source: UsageSource::Other,
                 }),
             })
