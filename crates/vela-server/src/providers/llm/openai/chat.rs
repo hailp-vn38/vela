@@ -1,6 +1,6 @@
 use crate::providers::llm::{
-    ChatMessage, LlmError, LlmEventStream, LlmOutput, LlmProvider, LlmRequest, collect_chat_stream,
-    stream_openai_structured_request,
+    ChatMessage, GenerationOverrides, LlmError, LlmEventStream, LlmOutput, LlmProvider, LlmRequest, collect_chat_stream,
+    effective_generation, stream_openai_structured_request,
 };
 
 use super::provider::ConfiguredOpenAiLlm;
@@ -15,6 +15,19 @@ impl ConfiguredOpenAiLlm {
             ChatMessage::System { content } => Some(content.as_str()),
             _ => None,
         });
+        let GenerationOverrides {
+            max_tokens,
+            temperature_percent,
+            reasoning_effort,
+        } = effective_generation(
+            GenerationOverrides {
+                max_tokens: self.max_tokens,
+                temperature_percent: self.temperature_percent,
+                reasoning_effort: self.reasoning_effort.clone(),
+            },
+            self.context_limit_tokens,
+            request.generation.as_ref(),
+        );
         let mut builder = llm::builder::LLMBuilder::new()
             .backend(llm::builder::LLMBackend::OpenAI)
             .api_key(&self.api_key)
@@ -24,13 +37,15 @@ impl ConfiguredOpenAiLlm {
         if let Some(system) = system {
             builder = builder.system(system);
         }
-        if let Some(max_tokens) = self.max_tokens {
+        if let Some(max_tokens) = max_tokens {
             builder = builder.max_tokens(max_tokens);
         }
-        if let Some(temperature) = self.temperature() {
+        if let Some(temperature) = temperature_percent.map(|pct| f32::from(pct) / 100.0) {
             builder = builder.temperature(temperature);
         }
-        if let Some(effort) = self.resolved_reasoning_effort(force_reasoning) {
+        if let Some(effort) =
+            self.resolved_reasoning_effort(reasoning_effort.as_deref(), force_reasoning)
+        {
             builder = builder.reasoning(true).reasoning_effort(effort);
         }
         for tool in &request.tools {

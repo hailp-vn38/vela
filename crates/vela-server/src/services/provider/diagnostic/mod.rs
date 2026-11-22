@@ -12,6 +12,7 @@ use std::{
 use crate::providers::ProviderType;
 use crate::{
     database::{Database, DesiredProvider},
+    services::provider::SnapshotError,
     providers::{DatabaseRuntimeSnapshot, DatabaseRuntimeStatus, RuntimeCatalog},
     services::provider_runtime::{ProviderRuntimeManager, ResourceLease, RuntimeError},
     workers::ProviderCapacityPermit,
@@ -123,46 +124,20 @@ impl ProviderDiagnosticService {
             .database
             .as_ref()
             .ok_or(ProviderDiagnosticRequestError::DatabaseUnavailable)?;
-        let (id, provider_key, provider_type, adapter, config, revision, enabled, credential): (
-            i64,
-            String,
-            String,
-            String,
-            Option<String>,
-            i64,
-            i64,
-            Option<String>,
-        ) = database
-            .diagnostic_provider_row(key)
-            .await
-            .map_err(|error| match error {
-                sqlx::Error::RowNotFound => ProviderDiagnosticRequestError::NotFound,
-                _ => ProviderDiagnosticRequestError::DatabaseUnavailable,
-            })?;
-        if enabled == 0 {
-            return Err(ProviderDiagnosticRequestError::Disabled);
-        }
-        if !kind.is_empty() && provider_type != kind {
-            return Err(ProviderDiagnosticRequestError::TypeMismatch);
-        }
-        let config_json = config.ok_or(RuntimeError::Configuration)?;
-        let secret_ref = crate::database::credentials::reference(
-            &format!("provider:{provider_key}"),
-            credential.as_deref(),
-            crate::database::secrets::provider_secret_env_for_config(
-                &provider_key,
-                &adapter,
-                &config_json,
-            ),
-        );
-        Ok(DesiredProvider {
-            id,
-            key: provider_key,
-            kind: provider_type,
-            adapter,
-            config_json,
-            secret_ref,
-            revision,
+        crate::services::provider::desired_provider_by_key(
+            database,
+            key,
+            (!kind.is_empty()).then_some(kind),
+        )
+        .await
+        .map_err(|error| match error {
+            SnapshotError::NotFound => ProviderDiagnosticRequestError::NotFound,
+            SnapshotError::Disabled => ProviderDiagnosticRequestError::Disabled,
+            SnapshotError::WrongKind => ProviderDiagnosticRequestError::TypeMismatch,
+            SnapshotError::Configuration => {
+                ProviderDiagnosticRequestError::Runtime(RuntimeError::Configuration)
+            }
+            SnapshotError::Database => ProviderDiagnosticRequestError::DatabaseUnavailable,
         })
     }
 

@@ -376,3 +376,16 @@ async fn llm_usage_failed_calls_count_as_requests_and_failures() {
     assert_eq!(report.totals.failed_requests, 1);
     assert_eq!(report.totals.usage_unknown, 0);
 }
+
+#[test]
+fn llm_usage_inference_api_source_round_trips_through_as_str_parse_and_serde() {
+    assert_eq!(UsageSource::InferenceApi.as_str(), "inference_api");
+    assert_eq!(
+        UsageSource::parse("inference_api"),
+        Some(UsageSource::InferenceApi)
+    );
+    let json = serde_json::to_string(&UsageSource::InferenceApi).expect("serialize source");
+    assert_eq!(json, "\"inference_api\"");
+    let decoded: UsageSource = serde_json::from_str(&json).expect("deserialize source");
+    assert_eq!(decoded, UsageSource::InferenceApi);
+}

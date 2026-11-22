@@ -33,6 +33,7 @@ mod assistant;
 #[cfg(test)]
 mod device_presence_ingest_tests;
 mod enrollment;
+mod inference_api;
 mod knowledge_write_gate;
 pub(crate) mod mcp_server;
 #[cfg(test)]
@@ -155,6 +156,11 @@ fn router_with_wired_state(state: AppState) -> Router {
             "/api/admin",
             admin::router(state.clone()).layer(transport::cors::layer()),
         )
+    } else {
+        router
+    };
+    let router = if state.config.api.enabled && state.config.api.inference_api_enabled {
+        router.nest("/v1", inference_api::router(state.clone()))
     } else {
         router
     };

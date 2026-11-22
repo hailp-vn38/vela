@@ -2,7 +2,7 @@
 
 use super::{
     AppState, MAX_ASR_TEST_BODY, agents, auth, authenticate, background, deletion, devices,
-    history, knowledge, llm_gateway, mcp, notifications, providers, request_id, speakers, system,
+    history, inference_api, knowledge, llm_gateway, mcp, notifications, providers, request_id, speakers, system,
     templates, transport,
 };
 use axum::{
@@ -35,6 +35,7 @@ pub(in crate::app) fn router(state: AppState) -> Router<AppState> {
         .merge(system_routes())
         .merge(agent_and_template_routes())
         .merge(provider_and_gateway_routes())
+        .merge(inference_api_routes())
         .merge(device_and_history_routes())
         .merge(speaker_routes())
         .layer(axum::middleware::from_fn_with_state(
@@ -45,6 +46,25 @@ pub(in crate::app) fn router(state: AppState) -> Router<AppState> {
         .layer(axum::middleware::from_fn(transport))
         .layer(axum::middleware::from_fn(request_id))
         .with_state(state)
+}
+
+fn inference_api_routes() -> Router<AppState> {
+    Router::new()
+        .route("/inference-api/status", get(inference_api::status))
+        .route("/inference-api/usage", get(inference_api::usage))
+        .route(
+            "/inference-api/keys",
+            get(inference_api::list_keys).post(inference_api::create_key),
+        )
+        .route(
+            "/inference-api/keys/{id}",
+            axum::routing::patch(inference_api::patch_key).delete(inference_api::revoke_key),
+        )
+        .route("/inference-api/models", get(inference_api::list_models))
+        .route(
+            "/inference-api/models/{provider_key}/alias",
+            put(inference_api::set_alias).delete(inference_api::delete_alias),
+        )
 }
 
 fn knowledge_routes(gate: Arc<super::super::KnowledgeWriteGate>) -> Router<AppState> {

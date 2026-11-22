@@ -8,6 +8,8 @@ token = "docker-test-voice"
 [api]
 enabled = true
 jwt_secret = "docker-test-jwt-signing-secret-0123456789"
+# Serves the Inference API under /v1 (needs api.enabled). Override with VOICE_INFERENCE_API_ENABLED.
+inference_api_enabled = false
 
 [database]
 url = "sqlite://data/vela.db"

@@ -1,0 +1,241 @@
+# Inference API
+
+Inference API cho phép client bên ngoài (OpenAI SDK, Cursor, LangChain, `curl`) dùng chính các Pool Model của LLM Gateway. Server nói wire format OpenAI dưới `/v1`: Chat Completions, Responses (stateless) và Models.
+
+Quyết định kiến trúc: [ADR 0160](../adr/0160-inference-api.md).
+
+## 1. Bật Inference API
+
+Inference API cần hai cờ cùng bật trong `config.toml`:
+
+```toml
+[api]
+enabled = true                 # Admin API và Admin Web
+inference_api_enabled = true   # mount /v1; chỉ có hiệu lực khi api.enabled = true
+jwt_secret = "..."             # tối thiểu 32 ký tự
+```
+
+- `inference_api_enabled` mặc định `false`. Có thể đặt qua biến môi trường `VOICE_INFERENCE_API_ENABLED`.
+- Khi cờ tắt, `/v1/*` trả 404. Admin API `/api/admin/inference-api/*` vẫn có khi `api.enabled = true`, để Admin chuẩn bị key và alias trước khi bật `/v1`.
+- Khởi động lại server sau khi đổi config.
+- `/v1` không bật CORS. Client gọi từ server-side hoặc CLI, không gọi trực tiếp từ trình duyệt.
+
+## 2. Tạo Inference API Key
+
+Có hai cách, cùng kết quả:
+
+- **Admin Web:** mở trang **Inference API → Keys**, bấm "Tạo key", đặt tên rồi copy secret.
+- **Admin API:**
+
+```bash
+curl -s -X POST "$BASE/api/admin/inference-api/keys" \
+  -H "Authorization: Bearer $ADMIN_WEB_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "laptop-cursor"}'
+```
+
+Response 201 có trường `secret` (`vela-sk-...`). **Secret chỉ xuất hiện một lần, trong response này.** Các lần đọc sau chỉ trả `key_prefix`. Mất secret thì thu hồi key và tạo key mới.
+
+Key có toàn quyền gọi mọi model đang lộ ra trên `/v1`. Key không có phạm vi quyền, rate limit hay hạn mức token riêng. Nếu key lộ, thu hồi ngay trên Admin Web (hoặc `DELETE /api/admin/inference-api/keys/{id}`). Request kế tiếp dùng key đó nhận `401 invalid_api_key`.
+
+## 3. Model id và alias
+
+Mỗi Pool Model đang `enabled`, có binding `pool:<vendor>` và có tag `chat` được lộ ra với **API Model Id**:
+
+```
+<vendor>/<model>        ví dụ: openai/gpt-oss-120b
+```
+
+Admin có thể đặt thêm **API Model Alias** cho một Pool Model (ví dụ `smart`). Quy tắc alias:
+
+- Khớp `[a-z0-9][a-z0-9._-]{0,63}`, không chứa `/`.
+- Không được trùng một API Model Id đang có.
+- Một Pool Model có tối đa một alias.
+
+Đặt alias trên Admin Web (**Inference API → Tổng quan**, cột Models) hoặc:
+
+```bash
+curl -s -X PUT "$BASE/api/admin/inference-api/models/$PROVIDER_KEY/alias" \
+  -H "Authorization: Bearer $ADMIN_WEB_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"alias": "smart"}'
+```
+
+### Quy tắc resolve model
+
+Khi client gửi `model`, server thử theo thứ tự:
+
+1. Alias khớp chính xác.
+2. API Model Id `vendor/model` khớp chính xác.
+3. Tên trần (`model`, không có vendor) khớp đúng một model.
+
+Nếu tên trần khớp nhiều model, server trả `400 ambiguous_model` và liệt kê id trong `message`. Nếu không khớp gì, server trả `404 model_not_found`.
+
+`GET /v1/models` liệt kê mọi API Model Id và alias hiện có. Model đã tắt, đã xoá hoặc mất tag `chat` không xuất hiện.
+
+## 4. Ví dụ
+
+Đặt base URL và key:
+
+```bash
+export INFERENCE_API_KEY="vela-sk-..."
+export INFERENCE_API_BASE="https://your-vela-host/v1"
+```
+
+### curl
+
+```bash
+# Models
+curl -s "$INFERENCE_API_BASE/models" -H "Authorization: Bearer $INFERENCE_API_KEY"
+
+# Chat Completions, không stream
+curl -s "$INFERENCE_API_BASE/chat/completions" \
+  -H "Authorization: Bearer $INFERENCE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model": "smart", "messages": [{"role": "user", "content": "Xin chào"}]}'
+
+# Chat Completions, stream
+curl -N -s "$INFERENCE_API_BASE/chat/completions" \
+  -H "Authorization: Bearer $INFERENCE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model": "smart", "stream": true, "messages": [{"role": "user", "content": "Đếm từ 1 đến 5"}]}'
+
+# Responses, stream
+curl -N -s "$INFERENCE_API_BASE/responses" \
+  -H "Authorization: Bearer $INFERENCE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model": "smart", "stream": true, "input": "Xin chào"}'
+```
+
+### Python (openai SDK)
+
+```python
+import os
+
+from openai import OpenAI
+
+client = OpenAI(
+    api_key=os.environ["INFERENCE_API_KEY"],
+    base_url=os.environ["INFERENCE_API_BASE"],  # ví dụ https://your-vela-host/v1
+)
+
+print([m.id for m in client.models.list().data])
+
+stream = client.chat.completions.create(
+    model="smart",
+    stream=True,
+    messages=[{"role": "user", "content": "Đếm từ 1 đến 5"}],
+)
+for chunk in stream:
+    if chunk.choices and chunk.choices[0].delta.content:
+        print(chunk.choices[0].delta.content, end="")
+
+stream = client.responses.create(model="smart", input="Xin chào", stream=True)
+for event in stream:
+    if event.type == "response.output_text.delta":
+        print(event.delta, end="")
+```
+
+Tool call (Chat Completions):
+
+```python
+tools = [{
+    "type": "function",
+    "function": {
+        "name": "get_weather",
+        "description": "Thời tiết theo thành phố",
+        "parameters": {
+            "type": "object",
+            "properties": {"city": {"type": "string"}},
+            "required": ["city"],
+        },
+    },
+}]
+
+first = client.chat.completions.create(
+    model="smart",
+    tools=tools,
+    messages=[{"role": "user", "content": "Hà Nội hôm nay thế nào?"}],
+)
+call = first.choices[0].message.tool_calls[0]
+
+second = client.chat.completions.create(
+    model="smart",
+    tools=tools,
+    messages=[
+        {"role": "user", "content": "Hà Nội hôm nay thế nào?"},
+        first.choices[0].message,
+        {"role": "tool", "tool_call_id": call.id, "content": "28C, nắng"},
+    ],
+)
+print(second.choices[0].message.content)
+```
+
+### Node (openai SDK)
+
+```js
+import OpenAI from "openai";
+
+const client = new OpenAI({
+  apiKey: process.env.INFERENCE_API_KEY,
+  baseURL: process.env.INFERENCE_API_BASE, // ví dụ https://your-vela-host/v1
+});
+
+const models = await client.models.list();
+console.log(models.data.map((m) => m.id));
+
+const stream = await client.chat.completions.create({
+  model: "smart",
+  stream: true,
+  messages: [{ role: "user", content: "Đếm từ 1 đến 5" }],
+});
+for await (const chunk of stream) {
+  process.stdout.write(chunk.choices[0]?.delta?.content ?? "");
+}
+
+const response = await client.responses.create({
+  model: "smart",
+  input: "Xin chào",
+});
+console.log(response.output_text);
+```
+
+## 5. Mã lỗi
+
+Mọi lỗi trả JSON theo kiểu OpenAI: `{"error": {"message", "type", "code", "param"}}`. Mọi response có header `x-request-id`. `message` không chứa text thô của upstream, đường dẫn hay secret.
+
+| HTTP | `type` | `code` | Khi nào |
+|---|---|---|---|
+| 401 | `authentication_error` | `invalid_api_key` | Thiếu, sai, tắt hoặc đã thu hồi key; nhiều header Authorization |
+| 400 | `invalid_request_error` | `invalid_request` | Body không phải JSON, thiếu field hoặc sai kiểu (`param` là field) |
+| 400 | `invalid_request_error` | `unsupported_parameter` | Tham số không hỗ trợ (ví dụ `n > 1`, `previous_response_id`, `store: true`) |
+| 400 | `invalid_request_error` | `unsupported_content` | Ảnh hoặc phần content không phải text |
+| 400 | `invalid_request_error` | `unsupported_tool` | Tool built-in của Responses (`web_search`, `file_search`, ...) |
+| 400 | `invalid_request_error` | `ambiguous_model` | Tên trần khớp nhiều model; `message` liệt kê id |
+| 404 | `invalid_request_error` | `model_not_found` | Không có model nào khớp |
+| 413 | `invalid_request_error` | `request_too_large` | Body vượt 4 MiB |
+| 429 | `rate_limit_error` | `rate_limited` | Pool hết lease hoặc bị rate limit; có `Retry-After` nếu biết |
+| 503 | `server_error` | `model_unavailable` | Không có lease, provider chưa sẵn sàng, upstream từ chối |
+| 502 | `server_error` | `upstream_error` | Lỗi upstream khác |
+| 500 | `server_error` | `internal_error` | Lỗi nội bộ |
+
+Quy tắc khi stream:
+
+- Lỗi xảy ra **trước byte đầu tiên** được trả đúng HTTP status và JSON lỗi như trên.
+- Lỗi xảy ra **sau byte đầu tiên** không đổi status (vẫn 200). Chat Completions gửi một frame `data:` chứa JSON lỗi (cùng dạng `{"error": ...}`), rồi `data: [DONE]`. Responses gửi event `response.failed` có `response.error {code, message}`. Client phải đọc đến hết stream để biết kết quả.
+
+## 6. Giới hạn của bản này
+
+- **Không hỗ trợ ảnh** trong message (`image_url`, `input_image`); trả 400 `unsupported_content`.
+- **Responses là stateless.** Không có `store`, `previous_response_id`, và client phải gửi lại toàn bộ lịch sử hội thoại.
+- **Không có** `/v1/embeddings`, `/v1/audio/*`, `/v1/images/*`, `/v1/completions` cũ, files, batches, assistants.
+- **Không failover giữa các pool.** Alias và `vendor/model` trỏ đúng một Pool Model; lỗi pool được trả thẳng cho client.
+- **Không có quota theo key.** Không có rate limit hay hạn mức token riêng cho từng key; key toàn quyền trên tài nguyên pool.
+- Usage được ghi theo key và model theo giờ, xem trên Admin Web (**Inference API → Usage**) hoặc `GET /api/admin/inference-api/usage`.
+
+## 7. Bảo mật
+
+- Coi key như mật khẩu. Đặt trong biến môi trường hoặc secret manager, không commit vào repo.
+- Đặt tên key theo thiết bị hoặc ứng dụng để dễ thu hồi.
+- Chỉ gửi qua HTTPS khi không chạy trong mạng nội bộ tin cậy.
+- Database Backup Bundle không chứa key. Database Snapshot chỉ chứa hash của key.

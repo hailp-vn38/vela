@@ -24,7 +24,7 @@ export interface LlmUsageBreakdown {
 }
 
 export interface LlmUsageSourceBreakdown {
-  source: 'voice' | 'job' | 'wiki_chat' | 'memory' | 'diagnostic' | 'other'
+  source: 'voice' | 'job' | 'wiki_chat' | 'memory' | 'diagnostic' | 'inference_api' | 'other'
   counts: LlmUsageCounts
 }
 

@@ -12,6 +12,8 @@ token = "REPLACE_WITH_VOICE_TOKEN"
 [api]
 enabled = true
 jwt_secret = "REPLACE_WITH_RANDOM_JWT_SECRET_OF_32_CHARS_OR_MORE"
+# Serves the Inference API under /v1 (needs api.enabled). Override with VOICE_INFERENCE_API_ENABLED.
+inference_api_enabled = false
 
 [database]
 url = "sqlite://data/vela.db"

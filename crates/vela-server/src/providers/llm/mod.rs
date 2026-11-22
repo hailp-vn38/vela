@@ -204,6 +204,38 @@ pub(crate) fn valid_generation_bounds(
         && temperature_percent.is_none_or(|v| v <= 200)
 }
 
+/// Merges per-request overrides into the Pool Model generation config. Max tokens are capped
+/// by the pool's `max_tokens` and `context_limit_tokens`; temperature is capped at 200;
+/// unknown reasoning efforts are ignored.
+pub(crate) fn effective_generation(
+    pool: GenerationOverrides,
+    context_limit_tokens: Option<u32>,
+    overrides: Option<&GenerationOverrides>,
+) -> GenerationOverrides {
+    let Some(overrides) = overrides else {
+        return pool;
+    };
+    let max_tokens = overrides.max_tokens.map_or(pool.max_tokens, |requested| {
+        let capped = pool.max_tokens.map_or(requested, |cfg| requested.min(cfg));
+        let capped = context_limit_tokens.map_or(capped, |limit| capped.min(limit));
+        Some(capped.max(1))
+    });
+    let temperature_percent = overrides
+        .temperature_percent
+        .map(|pct| pct.min(200))
+        .or(pool.temperature_percent);
+    let reasoning_effort = overrides
+        .reasoning_effort
+        .clone()
+        .filter(|effort| REASONING_EFFORTS.contains(&effort.as_str()))
+        .or(pool.reasoning_effort);
+    GenerationOverrides {
+        max_tokens,
+        temperature_percent,
+        reasoning_effort,
+    }
+}
+
 pub type LlmEventStream = Pin<Box<dyn Stream<Item = Result<LlmEvent, LlmError>> + Send>>;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -236,6 +268,7 @@ pub enum UsageSource {
     WikiChat,
     Memory,
     Diagnostic,
+    InferenceApi,
     #[default]
     Other,
 }
@@ -248,6 +281,7 @@ impl UsageSource {
             Self::WikiChat => "wiki_chat",
             Self::Memory => "memory",
             Self::Diagnostic => "diagnostic",
+            Self::InferenceApi => "inference_api",
             Self::Other => "other",
         }
     }
@@ -259,6 +293,7 @@ impl UsageSource {
             "wiki_chat" => Some(Self::WikiChat),
             "memory" => Some(Self::Memory),
             "diagnostic" => Some(Self::Diagnostic),
+            "inference_api" => Some(Self::InferenceApi),
             "other" => Some(Self::Other),
             _ => None,
         }
@@ -299,10 +334,19 @@ pub struct ToolCall {
     pub arguments: Value,
 }
 
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct GenerationOverrides {
+    pub max_tokens: Option<u32>,
+    pub temperature_percent: Option<u16>,
+    pub reasoning_effort: Option<String>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct LlmRequest {
     pub messages: Vec<ChatMessage>,
     pub tools: Vec<ToolDefinition>,
+    /// Per-request overrides merged into the Pool Model config once, inside the provider.
+    pub generation: Option<GenerationOverrides>,
     /// Source attribution for metadata-only usage telemetry.
     pub usage_source: UsageSource,
 }
@@ -312,6 +356,7 @@ impl LlmRequest {
         Self {
             messages: vec![ChatMessage::User { content: text }],
             tools: Vec::new(),
+            generation: None,
             usage_source: UsageSource::Other,
         }
     }

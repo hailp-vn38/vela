@@ -3,7 +3,7 @@ import type { Component } from 'vue'
 import HeroScene from './HeroScene.vue'
 
 defineProps<{
-  tone: 'agents' | 'devices' | 'speakers' | 'templates' | 'providers' | 'mcp' | 'artifacts' | 'gateway'
+  tone: 'agents' | 'devices' | 'speakers' | 'templates' | 'providers' | 'mcp' | 'artifacts' | 'gateway' | 'inference'
   eyebrow: string
   title: string
   intro: string
@@ -68,6 +68,7 @@ const waveform = [22, 38, 60, 44, 78, 96, 64, 40, 70, 88, 52, 30, 58, 82, 100, 7
 .directory-hero[data-tone="mcp"] { --hero-a: #0c5f66; --hero-b: #0f97a0; --hero-c: #4d57e0; }
 .directory-hero[data-tone="artifacts"] { --hero-a: #33309f; --hero-b: #5a5fe6; --hero-c: #9a5fe0; }
 .directory-hero[data-tone="gateway"] { --hero-a: #1f2a8f; --hero-b: #3d52e0; --hero-c: #0aa2c0; }
+.directory-hero[data-tone="inference"] { --hero-a: #0b5c6e; --hero-b: #0f9fa6; --hero-c: #2fc79a; }
 
 .hero-motif { position: absolute; inset: 0; opacity: 0.4; pointer-events: none; }
 /* Agents: orbits around an orchestrator. */

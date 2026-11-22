@@ -48,6 +48,7 @@ export const providerUsageMessages = {
     'providerHealth.source.wiki_chat': 'Wiki chat',
     'providerHealth.source.memory': 'Memory',
     'providerHealth.source.diagnostic': 'Diagnostic',
+    'providerHealth.source.inference_api': 'Inference API',
     'providerHealth.source.other': 'Other',
   },
   vi: {
@@ -99,6 +100,7 @@ export const providerUsageMessages = {
     'providerHealth.source.wiki_chat': 'Wiki chat',
     'providerHealth.source.memory': 'Bộ nhớ',
     'providerHealth.source.diagnostic': 'Chẩn đoán',
+    'providerHealth.source.inference_api': 'Inference API',
     'providerHealth.source.other': 'Khác',
   },
 } as const

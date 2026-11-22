@@ -23,6 +23,23 @@ use crate::{
 };
 
 async fn openai_stream_fixture(sse: &'static str) -> (Vec<LlmEvent>, Value) {
+    openai_stream_fixture_with(
+        sse,
+        OpenAiConfig {
+            api_key: SecretString::new("sk-test"),
+            model: "test-model".into(),
+            ..OpenAiConfig::default()
+        },
+        None,
+    )
+    .await
+}
+
+async fn openai_stream_fixture_with(
+    sse: &'static str,
+    template: OpenAiConfig,
+    generation: Option<crate::providers::llm::GenerationOverrides>,
+) -> (Vec<LlmEvent>, Value) {
     let captured: Arc<Mutex<Option<Value>>> = Arc::new(Mutex::new(None));
     let captured_state = Arc::clone(&captured);
     let app =
@@ -47,10 +64,8 @@ async fn openai_stream_fixture(sse: &'static str) -> (Vec<LlmEvent>, Value) {
     let server =
         tokio::spawn(async move { axum::serve(listener, app).into_future().await.unwrap() });
     let config = OpenAiConfig {
-        api_key: SecretString::new("sk-test"),
         base_url: Url::parse(&base_url).unwrap(),
-        model: "test-model".into(),
-        ..OpenAiConfig::default()
+        ..template
     };
     let provider = ConfiguredOpenAiLlm::from_config(&config).unwrap();
     let mut stream = provider
@@ -67,7 +82,7 @@ async fn openai_stream_fixture(sse: &'static str) -> (Vec<LlmEvent>, Value) {
                     "required": ["city"]
                 }),
             }],
-
+            generation,
             usage_source: crate::providers::llm::UsageSource::Other,
         })
         .await
@@ -654,4 +669,37 @@ fn timeout_profile_replaces_the_legacy_total_timeout() {
         ..OpenAiConfig::default()
     });
     assert!(invalid.is_err(), "idle must not exceed max_total");
+}
+
+#[tokio::test]
+async fn openai_generation_overrides_are_clamped_once_in_upstream_body() {
+    use crate::providers::llm::GenerationOverrides;
+
+    let sse = concat!(
+        "data: {\"type\":\"response.output_text.delta\",\"delta\":\"ok\"}\n\n",
+        "data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":1,\"output_tokens\":1,\"total_tokens\":2}}}\n\n"
+    );
+    let template = || OpenAiConfig {
+        api_key: SecretString::new("sk-test"),
+        model: "test-model".into(),
+        max_tokens: Some(512),
+        context_limit_tokens: Some(8_192),
+        temperature_percent: Some(40),
+        ..OpenAiConfig::default()
+    };
+    let overrides = GenerationOverrides {
+        max_tokens: Some(9_999),
+        temperature_percent: Some(150),
+        reasoning_effort: None,
+    };
+
+    let (_, overridden) = openai_stream_fixture_with(sse, template(), Some(overrides)).await;
+    // Override max_tokens bị kẹp về config; temperature theo override.
+    assert_eq!(overridden["max_output_tokens"].as_u64(), Some(512));
+    assert!((overridden["temperature"].as_f64().unwrap() - 1.5).abs() < 1e-6);
+
+    let (_, plain) = openai_stream_fixture_with(sse, template(), None).await;
+    // Không override: body theo config như trước.
+    assert_eq!(plain["max_output_tokens"].as_u64(), Some(512));
+    assert!((plain["temperature"].as_f64().unwrap() - 0.4).abs() < 1e-6);
 }

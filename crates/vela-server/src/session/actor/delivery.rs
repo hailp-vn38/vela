@@ -312,6 +312,7 @@ impl SessionActor {
             messages: self.llm_messages.clone(),
             tools,
 
+            generation: None,
             usage_source: crate::providers::llm::UsageSource::Voice,
         };
         if crate::session::prompt::llm_request_size_bytes(&request).is_err() {

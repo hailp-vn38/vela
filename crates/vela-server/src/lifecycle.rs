@@ -270,6 +270,7 @@ pub struct RuntimeLifecycle {
         std::sync::Weak<crate::services::provider_runtime::ProviderRuntimeManager>,
     >,
     llm_usage: std::sync::OnceLock<std::sync::Weak<crate::services::llm_usage::LlmUsageLedger>>,
+    inference_api: std::sync::OnceLock<std::sync::Weak<crate::services::inference_api::InferenceApi>>,
     gate: Arc<AdmissionGate>,
     drain: Arc<DrainRegistry>,
     /// Stops the listener from accepting new connections.
@@ -288,6 +289,7 @@ impl RuntimeLifecycle {
         Arc::new(Self {
             provider_runtime: std::sync::OnceLock::new(),
             llm_usage: std::sync::OnceLock::new(),
+            inference_api: std::sync::OnceLock::new(),
             gate: AdmissionGate::open(),
             drain: DrainRegistry::new(),
             listening: CancellationToken::new(),
@@ -397,7 +399,9 @@ impl RuntimeLifecycle {
         // issued rather than beside the drain, because a session that is still draining is still
         // enqueueing records and a writer measured against a moving target settles by accident.
         let history_flushed = self.flush_until(deadline).await;
-        let llm_usage_flushed = self.flush_llm_usage_until(deadline).await;
+        let provider_usage_flushed = self.flush_llm_usage_until(deadline).await;
+        let inference_usage_flushed = self.flush_inference_usage_until(deadline).await;
+        let llm_usage_flushed = provider_usage_flushed && inference_usage_flushed;
         let provider_resources_drained = match self
             .provider_runtime
             .get()
@@ -413,6 +417,32 @@ impl RuntimeLifecycle {
             controlled_closes,
             history_flushed,
             llm_usage_flushed,
+        }
+    }
+
+    /// Registers the Inference API so ordered shutdown can persist its per-key usage tail.
+    pub fn observe_inference_api(&self, api: &Arc<crate::services::inference_api::InferenceApi>) {
+        let _ = self.inference_api.set(Arc::downgrade(api));
+    }
+
+    async fn flush_inference_usage_until(&self, deadline: Instant) -> bool {
+        let Some(api) = self.inference_api.get().and_then(std::sync::Weak::upgrade) else {
+            return true;
+        };
+        match tokio::time::timeout_at(deadline, api.flush_usage()).await {
+            Ok(Ok(())) => true,
+            Ok(Err(error)) => {
+                tracing::warn!(event = "inference_api_usage_shutdown_flush_failed", reason = ?error,
+                    "Pending Inference API usage was retained in memory after shutdown flush failed");
+                false
+            }
+            Err(_) => {
+                tracing::warn!(
+                    event = "inference_api_usage_shutdown_flush_timed_out",
+                    "The shared shutdown deadline arrived before pending Inference API usage could be committed"
+                );
+                false
+            }
         }
     }
 

@@ -65,6 +65,7 @@ fn request(source: UsageSource) -> LlmRequest {
             content: "hello".into(),
         }],
         tools: Vec::<ToolDefinition>::new(),
+        generation: None,
         usage_source: source,
     }
 }
