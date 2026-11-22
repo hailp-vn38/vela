@@ -55,6 +55,25 @@ fn effective_generation_without_override_keeps_config() {
 }
 
 #[test]
+fn c6_override_is_clamped_to_pool_bounds() {
+    let overrides = GenerationOverrides {
+        max_tokens: Some(9_999),
+        temperature_percent: Some(350),
+        reasoning_effort: Some("high".to_owned()),
+    };
+    // Mọi override vượt giới hạn Pool Model đều bị kẹp: max_tokens, temperature, effort hợp lệ.
+    assert_eq!(
+        effective_generation(Some(512), Some(8_192), Some(70), Some("low"), Some(&overrides)),
+        (Some(512), Some(200), Some("high".to_owned()))
+    );
+    // Không override: config Pool Model giữ nguyên.
+    assert_eq!(
+        effective_generation(Some(512), Some(8_192), Some(70), Some("low"), None),
+        (Some(512), Some(70), Some("low".to_owned()))
+    );
+}
+
+#[test]
 fn effective_generation_clamps_max_tokens_to_pool_limits() {
     let over = |max| GenerationOverrides {
         max_tokens: Some(max),

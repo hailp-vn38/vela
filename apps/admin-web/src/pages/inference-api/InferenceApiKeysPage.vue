@@ -5,7 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 
 import { formatApiError, isApiError } from '@/api/errors'
 import { inferenceApi } from '@/api/inference-api'
-import type { InferenceApiKey } from '@/api/types/inference-api'
+import type { CreatedInferenceApiKey, InferenceApiKey } from '@/api/types/inference-api'
 import BaseModal from '@/components/admin/BaseModal.vue'
 import ConfirmDialog from '@/components/admin/ConfirmDialog.vue'
 import DirectoryHero from '@/components/admin/DirectoryHero.vue'
@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button'
 import { useI18n } from '@/composables/useI18n'
 import { notify, useErrorToast } from '@/composables/useNotify'
 
+import CreateKeyModal from './CreateKeyModal.vue'
 import InferenceApiTabs from './InferenceApiTabs.vue'
 import {
   KEY_NAME_MAX_LENGTH,
@@ -127,12 +128,8 @@ watch(includeRevoked, () => {
 // Create
 
 const createOpen = ref(false)
-const createName = ref('')
-const creating = ref(false)
-const createValid = computed(() => isValidKeyName(createName.value))
 
 function openCreate() {
-  createName.value = ''
   createOpen.value = true
 }
 
@@ -142,21 +139,10 @@ const revealTitle = computed(() =>
   revealed.value ? t('inferenceApi.reveal.title', { name: revealed.value.name }) : '',
 )
 
-async function submitCreate() {
-  if (!createValid.value || creating.value) return
-  creating.value = true
-  try {
-    const res = await inferenceApi.createKey({ name: createName.value.trim() })
-    keys.value = [res.key, ...keys.value]
-    highlight(res.key.id)
-    createOpen.value = false
-    revealed.value = { name: res.key.name, secret: res.secret }
-    notify.success(t('inferenceApi.keys.create.success'))
-  } catch (cause) {
-    notify.error(formatApiError(cause))
-  } finally {
-    creating.value = false
-  }
+function onCreated(res: CreatedInferenceApiKey) {
+  keys.value = [res.key, ...keys.value]
+  highlight(res.key.id)
+  revealed.value = { name: res.key.name, secret: res.secret }
 }
 
 // Rename
@@ -419,38 +405,7 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <BaseModal
-      v-model="createOpen"
-      :title="t('inferenceApi.keys.create.title')"
-      :description="t('inferenceApi.keys.nameHint')"
-      width-class="max-w-md"
-      data-testid="create-key-modal"
-    >
-      <form id="create-key-form" class="space-y-1.5" @submit.prevent="submitCreate">
-        <label class="block space-y-1.5">
-          <span class="text-xs font-semibold text-muted-foreground">{{ t('inferenceApi.keys.create.nameLabel') }}</span>
-          <input
-            v-model="createName"
-            v-focus
-            data-input="key-name"
-            class="admin-input text-sm"
-            :placeholder="t('inferenceApi.keys.create.placeholder')"
-            :aria-invalid="createName !== '' && !createValid"
-          />
-        </label>
-        <p data-name-counter class="text-right font-mono text-[11px]" :class="createValid || createName === '' ? 'text-muted-foreground' : 'text-danger'">
-          {{ createName.length }}/{{ KEY_NAME_MAX_LENGTH }}
-        </p>
-      </form>
-      <template #footer>
-        <div class="flex justify-end gap-2">
-          <Button variant="outline" @click="createOpen = false">{{ t('common.cancel') }}</Button>
-          <Button type="submit" form="create-key-form" data-action="submit-create" :disabled="!createValid || creating">
-            {{ t('inferenceApi.keys.create.submit') }}
-          </Button>
-        </div>
-      </template>
-    </BaseModal>
+    <CreateKeyModal v-model="createOpen" @created="onCreated" />
 
     <BaseModal
       v-model="renameOpen"

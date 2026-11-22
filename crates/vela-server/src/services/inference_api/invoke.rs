@@ -7,7 +7,10 @@ use super::{
 };
 use crate::{
     providers::llm::{LlmError, LlmEventStream, LlmRequest, UsageSource},
-    services::provider::{SnapshotError, desired_provider_by_key, runtime::ResourceLease},
+    services::provider::{
+        SnapshotError, desired_provider_by_key,
+        runtime::{ResourceLease, RuntimeError},
+    },
 };
 
 impl InferenceApi {
@@ -40,7 +43,7 @@ impl InferenceApi {
         let lease = runtime
             .acquire_until(snapshot, runtime.admission_deadline())
             .await
-            .map_err(|_| InferenceError::Unavailable)?;
+            .map_err(map_runtime_error)?;
         let provider = lease
             .runtimes()
             .and_then(|runtimes| runtimes.llm(&model.provider_key).ok())
@@ -66,11 +69,45 @@ fn snapshot_error(error: SnapshotError) -> InferenceError {
     }
 }
 
+/// A busy pool has no lease to hand out, so the client gets a rate limit. Other runtime
+/// failures are not the client's to retry against a specific limit and stay `model_unavailable`.
+fn map_runtime_error(error: RuntimeError) -> InferenceError {
+    match error {
+        RuntimeError::Busy => InferenceError::RateLimited { retry_after_secs: None },
+        _ => InferenceError::Unavailable,
+    }
+}
+
 /// Maps a provider failure to what the client sees. Used before the first byte and mid-stream.
 pub(crate) fn map_llm_error(error: LlmError) -> InferenceError {
     match error {
         LlmError::RateLimited { retry_after_secs } => InferenceError::RateLimited { retry_after_secs },
         LlmError::Rejected | LlmError::UnsupportedCapability(_) => InferenceError::Unavailable,
         other => InferenceError::Upstream(other),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::services::provider::runtime::RuntimeError;
+
+    #[test]
+    fn busy_runtime_maps_to_rate_limited_and_other_runtime_errors_to_unavailable() {
+        assert!(matches!(
+            map_runtime_error(RuntimeError::Busy),
+            InferenceError::RateLimited { retry_after_secs: None }
+        ));
+        for error in [
+            RuntimeError::Timeout,
+            RuntimeError::MemoryPressure,
+            RuntimeError::Unavailable,
+            RuntimeError::Quarantined,
+            RuntimeError::ArtifactsNotReady,
+            RuntimeError::Configuration,
+            RuntimeError::ShuttingDown,
+        ] {
+            assert!(matches!(map_runtime_error(error), InferenceError::Unavailable));
+        }
     }
 }

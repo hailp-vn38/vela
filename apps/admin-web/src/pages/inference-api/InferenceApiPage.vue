@@ -5,8 +5,9 @@ import { useRouter } from 'vue-router'
 
 import { formatApiError, isApiError } from '@/api/errors'
 import { inferenceApi } from '@/api/inference-api'
-import type { InferenceApiModel, InferenceApiStatus } from '@/api/types/inference-api'
+import type { CreatedInferenceApiKey, InferenceApiModel, InferenceApiStatus } from '@/api/types/inference-api'
 import ConfirmDialog from '@/components/admin/ConfirmDialog.vue'
+import SecretRevealModal from '@/components/admin/SecretRevealModal.vue'
 import CopyButton from '@/components/admin/CopyButton.vue'
 import DirectoryHero from '@/components/admin/DirectoryHero.vue'
 import { ActionMenu, MenuItem } from '@/components/ui/action-menu'
@@ -16,6 +17,7 @@ import { useI18n } from '@/composables/useI18n'
 import { notify, useErrorToast } from '@/composables/useNotify'
 import { vendorMeta } from '@/pages/gateway/llmGatewayUi'
 
+import CreateKeyModal from './CreateKeyModal.vue'
 import InferenceApiTabs from './InferenceApiTabs.vue'
 import {
   CONFIG_SNIPPET,
@@ -197,8 +199,26 @@ function openPool(model: InferenceApiModel) {
   void router.push({ name: 'llm-gateway-model', params: { providerKey: model.provider_key } })
 }
 
+// Create key
+
+const createOpen = ref(false)
+// The secret lives here only while the reveal modal is open; closing it moves on to the Keys page.
+const revealed = ref<{ name: string; secret: string } | null>(null)
+const revealTitle = computed(() =>
+  revealed.value ? t('inferenceApi.reveal.title', { name: revealed.value.name }) : '',
+)
+
 function createKey() {
-  void router.push({ name: 'inference-api-keys', query: { create: '1' } })
+  createOpen.value = true
+}
+
+function onKeyCreated(res: CreatedInferenceApiKey) {
+  revealed.value = { name: res.key.name, secret: res.secret }
+}
+
+function closeReveal() {
+  revealed.value = null
+  void router.push({ name: 'inference-api-keys' })
 }
 
 onMounted(() => {
@@ -440,6 +460,15 @@ onMounted(() => {
         </div>
       </div>
     </div>
+
+    <CreateKeyModal v-model="createOpen" @created="onKeyCreated" />
+
+    <SecretRevealModal
+      :open="revealed !== null"
+      :title="revealTitle"
+      :secret="revealed?.secret ?? ''"
+      @close="closeReveal"
+    />
 
     <ConfirmDialog
       v-model="removalOpen"

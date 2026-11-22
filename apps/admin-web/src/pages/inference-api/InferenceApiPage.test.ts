@@ -147,17 +147,6 @@ describe('Inference API overview', () => {
     wrapper.unmount()
   })
 
-  it('creates a key from the hero and hands off to the Keys page', async () => {
-    mockLoaded()
-    const { wrapper, router } = await mountPage()
-
-    await wrapper.get('[data-action="create-key"]').trigger('click')
-    await flushPromises()
-    expect(router.currentRoute.value.name).toBe('inference-api-keys')
-    expect(router.currentRoute.value.query).toEqual({ create: '1' })
-    wrapper.unmount()
-  })
-
   it('copies the base URL and confirms with the Copied state', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
@@ -269,5 +258,36 @@ describe('Inference API overview', () => {
     expect(deleteAlias).toHaveBeenCalledWith('llm_codex_pool_1')
     expect(wrapper.find('[data-alias-chip="llm_codex_pool_1"]').exists()).toBe(false)
     wrapper.unmount()
+  })
+})
+
+describe('Inference API overview create key', () => {
+  beforeEach(() => {
+    setLocale('vi')
+    vi.restoreAllMocks()
+  })
+
+  it('opens the create modal on the overview, reveals the secret, then goes to the Keys page', async () => {
+    mockLoaded()
+    const createKey = vi.spyOn(inferenceApi, 'createKey').mockResolvedValue({
+      key: { ...sampleKey, id: 'key_2', name: 'cursor-laptop' },
+      secret: 'vela-sk-OverviewSecret',
+    })
+    const { wrapper, router } = await mountPage()
+
+    await wrapper.get('[data-action="create-key"]').trigger('click')
+    expect(wrapper.find('[data-testid="create-key-modal"]').exists()).toBe(true)
+    expect(router.currentRoute.value.name).toBe('inference-api')
+
+    await wrapper.get('[data-input="key-name"]').setValue('cursor-laptop')
+    await wrapper.get('#create-key-form').trigger('submit')
+    await flushPromises()
+
+    expect(createKey).toHaveBeenCalledWith({ name: 'cursor-laptop' })
+    expect((wrapper.get('[data-secret-input]').element as HTMLInputElement).value).toBe('vela-sk-OverviewSecret')
+
+    wrapper.findComponent({ name: 'SecretRevealModal' }).vm.$emit('close')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('inference-api-keys')
   })
 })
