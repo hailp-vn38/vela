@@ -3,6 +3,8 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
 import { formatApiError } from '@/api/errors'
 import { llmUsageApi, type LlmUsageRange, type LlmUsageSourceBreakdown, type ProviderUsageReport } from '@/api/llm-usage'
+import UsageBarChart from '@/components/usage/UsageBarChart.vue'
+import type { UsageChartPoint } from '@/components/usage/usageFormat'
 import { useI18n } from '@/composables/useI18n'
 import type { MessageKey } from '@/i18n/messages'
 
@@ -21,31 +23,17 @@ const unknownPercent = computed(() => {
   return Math.min(100, Math.round((totals.usage_unknown / totals.requests) * 100))
 })
 const numberFormat = computed(() => new Intl.NumberFormat(locale.value === 'vi' ? 'vi-VN' : 'en-US'))
-const chartBars = computed(() => {
-  const points = report.value?.series ?? []
-  const max = Math.max(1, ...points.map((point) => point.counts.input_tokens + point.counts.output_tokens))
-  const gap = 5
-  const width = points.length ? (720 - gap * (points.length - 1)) / points.length : 0
-  return points.map((point, index) => {
-    const input = point.counts.input_tokens
-    const output = point.counts.output_tokens
-    const scale = 170 / max
-    const inputHeight = input * scale
-    const outputHeight = output * scale
-    const x = index * (width + gap)
-    return {
-      x,
-      width,
-      inputY: 190 - inputHeight,
-      inputHeight,
-      outputY: 190 - inputHeight - outputHeight,
-      outputHeight,
-      label: new Date(point.period_start * 1000).toLocaleString(locale.value === 'vi' ? 'vi-VN' : 'en-US', {
-        month: 'short', day: 'numeric', ...(range.value === '24h' ? { hour: '2-digit' as const } : {}),
-      }),
-    }
-  })
-})
+const chartSeries = computed<UsageChartPoint[]>(() =>
+  (report.value?.series ?? []).map((point) => ({
+    period_start: point.period_start,
+    counts: {
+      requests: point.counts.requests,
+      failures: point.counts.failed_requests,
+      input_tokens: point.counts.input_tokens,
+      output_tokens: point.counts.output_tokens,
+    },
+  })),
+)
 const breakdownModels = computed(() => report.value?.by_model ?? [])
 const breakdownSources = computed(() => report.value?.by_source ?? [])
 const sourceKeys: Record<LlmUsageSourceBreakdown['source'], MessageKey> = {
@@ -128,21 +116,8 @@ function sourceLabel(source: LlmUsageSourceBreakdown['source']) {
       <section class="studio-panel space-y-3 p-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h3 class="text-sm font-semibold">{{ t(range === '24h' ? 'providerDetail.usage.hourly' : 'providerDetail.usage.daily') }}</h3>
-          <div class="flex items-center gap-3 text-xs text-muted-foreground">
-            <span class="inline-flex items-center gap-1.5"><i class="size-2 rounded-sm bg-sky-500" />{{ t('providerDetail.usage.input') }}</span>
-            <span class="inline-flex items-center gap-1.5"><i class="size-2 rounded-sm bg-violet-500" />{{ t('providerDetail.usage.output') }}</span>
-          </div>
         </div>
-        <div class="overflow-x-auto">
-          <svg viewBox="0 0 720 220" role="img" :aria-label="t('providerDetail.usage.chartLabel')" class="h-56 min-w-[680px] w-full">
-            <line x1="0" y1="190" x2="720" y2="190" class="stroke-border" />
-            <g v-for="(bar, index) in chartBars" :key="index">
-              <rect :x="bar.x" :y="bar.inputY" :width="bar.width" :height="bar.inputHeight" rx="2" class="fill-sky-500" />
-              <rect :x="bar.x" :y="bar.outputY" :width="bar.width" :height="bar.outputHeight" rx="2" class="fill-violet-500" />
-              <text v-if="chartBars.length <= 12 || index % Math.ceil(chartBars.length / 12) === 0" :x="bar.x + bar.width / 2" y="210" text-anchor="middle" class="fill-muted-foreground text-[9px]">{{ bar.label }}</text>
-            </g>
-          </svg>
-        </div>
+        <UsageBarChart :series="chartSeries" :bucket="range === '24h' ? 'hour' : 'day'" :locale="locale" />
       </section>
 
       <div class="grid gap-4 xl:grid-cols-2">

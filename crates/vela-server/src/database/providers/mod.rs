@@ -409,7 +409,7 @@ impl Database {
     }
 }
 
-pub(crate) type DiagnosticProviderRow = (
+pub(crate) type ProviderRow = (
     i64,
     String,
     String,
@@ -420,10 +420,10 @@ pub(crate) type DiagnosticProviderRow = (
     Option<String>,
 );
 impl Database {
-    pub(crate) async fn diagnostic_provider_row(
+    pub(crate) async fn provider_row_by_key(
         &self,
         key: &str,
-    ) -> Result<DiagnosticProviderRow, sqlx::Error> {
+    ) -> Result<ProviderRow, sqlx::Error> {
         sqlx::query_as("SELECT id,key,type,adapter,CASE WHEN length(CAST(config_json AS BLOB))<=65536 THEN config_json ELSE NULL END,revision,enabled,credential_json FROM providers WHERE key=? AND length(CAST(key AS BLOB))<=128 AND length(CAST(type AS BLOB))<=16 AND length(CAST(adapter AS BLOB))<=64").bind(key).fetch_one(&self.pool).await
     }
     pub(crate) async fn selected_prewarm_templates(&self) -> Result<Vec<(i64,)>, sqlx::Error> {

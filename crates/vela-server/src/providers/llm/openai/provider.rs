@@ -20,8 +20,9 @@ pub(crate) struct ConfiguredOpenAiLlm {
     pub(super) timeout_seconds: u64,
     max_total: Duration,
     pub(super) max_tokens: Option<u32>,
-    reasoning_effort: Option<String>,
-    temperature_percent: Option<u16>,
+    pub(super) context_limit_tokens: Option<u32>,
+    pub(super) reasoning_effort: Option<String>,
+    pub(super) temperature_percent: Option<u16>,
     tags: Vec<LlmCapabilityTag>,
     pub(super) client: reqwest::Client,
 }
@@ -65,6 +66,7 @@ impl ConfiguredOpenAiLlm {
             timeout_seconds,
             max_total: limits.max_total,
             max_tokens: config.max_tokens,
+            context_limit_tokens: config.context_limit_tokens,
             reasoning_effort: config.reasoning_effort.clone(),
             temperature_percent: config.temperature_percent,
             tags: effective_capability_tags(config.tags.as_deref()),
@@ -98,9 +100,10 @@ impl ConfiguredOpenAiLlm {
 
     pub(super) fn resolved_reasoning_effort(
         &self,
+        reasoning_effort: Option<&str>,
         force_reasoning: bool,
     ) -> Option<llm::chat::ReasoningEffort> {
-        match self.reasoning_effort.as_deref() {
+        match reasoning_effort {
             Some("low") => Some(llm::chat::ReasoningEffort::Low),
             Some("medium") => Some(llm::chat::ReasoningEffort::Medium),
             Some("high") => Some(llm::chat::ReasoningEffort::High),
