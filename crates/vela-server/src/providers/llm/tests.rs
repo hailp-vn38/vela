@@ -45,3 +45,82 @@ async fn tool_stream_intermediate_chunks_do_not_fail_the_round() {
     ));
     assert!(matches!(&events[1], Ok(LlmEvent::Finished)));
 }
+
+#[test]
+fn effective_generation_without_override_keeps_config() {
+    assert_eq!(
+        effective_generation(Some(512), Some(8_192), Some(70), Some("low"), None),
+        (Some(512), Some(70), Some("low".to_owned()))
+    );
+}
+
+#[test]
+fn effective_generation_clamps_max_tokens_to_pool_limits() {
+    let over = |max| GenerationOverrides {
+        max_tokens: Some(max),
+        ..Default::default()
+    };
+    // Override nhỏ hơn giới hạn: giữ nguyên.
+    assert_eq!(
+        effective_generation(Some(512), Some(8_192), None, None, Some(&over(100))).0,
+        Some(100)
+    );
+    // Override lớn hơn max_tokens của Pool Model: kẹp về max_tokens.
+    assert_eq!(
+        effective_generation(Some(512), Some(8_192), None, None, Some(&over(9_999))).0,
+        Some(512)
+    );
+    // Chỉ có context limit: kẹp về context limit.
+    assert_eq!(
+        effective_generation(None, Some(4_096), None, None, Some(&over(9_999))).0,
+        Some(4_096)
+    );
+    // Pool Model không có giới hạn nào: dùng nguyên override.
+    assert_eq!(
+        effective_generation(None, None, None, None, Some(&over(9_999))).0,
+        Some(9_999)
+    );
+    // Override 0 bị nâng lên tối thiểu 1.
+    assert_eq!(
+        effective_generation(Some(512), None, None, None, Some(&over(0))).0,
+        Some(1)
+    );
+}
+
+#[test]
+fn effective_generation_clamps_temperature_and_ignores_unknown_effort() {
+    let temp = |pct| GenerationOverrides {
+        temperature_percent: Some(pct),
+        ..Default::default()
+    };
+    assert_eq!(
+        effective_generation(None, None, Some(70), None, Some(&temp(350))).1,
+        Some(200)
+    );
+    // Không override temperature: giữ config.
+    assert_eq!(
+        effective_generation(
+            None,
+            None,
+            Some(70),
+            None,
+            Some(&GenerationOverrides::default())
+        )
+        .1,
+        Some(70)
+    );
+    let effort = |value: &str| GenerationOverrides {
+        reasoning_effort: Some(value.to_owned()),
+        ..Default::default()
+    };
+    // Effort lạ bị bỏ qua, giữ config.
+    assert_eq!(
+        effective_generation(None, None, None, Some("low"), Some(&effort("turbo"))).2,
+        Some("low".to_owned())
+    );
+    // Effort hợp lệ thay config.
+    assert_eq!(
+        effective_generation(None, None, None, Some("low"), Some(&effort("high"))).2,
+        Some("high".to_owned())
+    );
+}

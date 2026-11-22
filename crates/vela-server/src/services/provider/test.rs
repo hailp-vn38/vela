@@ -63,7 +63,7 @@ impl ProviderTestRunner<'_> {
                 .database
                 .ok_or(ProviderDiagnosticRequestError::DatabaseUnavailable)?;
             let (_, _, kind, adapter, _, revision, _, record) = database
-                .diagnostic_provider_row(&saved.key)
+                .provider_row_by_key(&saved.key)
                 .await
                 .map_err(|e| match e {
                     sqlx::Error::RowNotFound => ProviderDiagnosticRequestError::NotFound,

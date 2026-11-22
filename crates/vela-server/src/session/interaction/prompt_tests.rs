@@ -167,6 +167,7 @@ fn request_bound_uses_utf8_content_and_fixed_overhead() {
         }],
         tools: Vec::new(),
 
+        generation: None,
         usage_source: crate::providers::llm::UsageSource::Other,
     };
     assert_eq!(llm_request_size_bytes(&request), Ok(32 + 32 + 2));
@@ -176,6 +177,7 @@ fn request_bound_uses_utf8_content_and_fixed_overhead() {
         }],
         tools: Vec::new(),
 
+        generation: None,
         usage_source: crate::providers::llm::UsageSource::Other,
     };
     assert_eq!(
