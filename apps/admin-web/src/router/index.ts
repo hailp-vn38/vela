@@ -237,6 +237,24 @@ const routes: RouteRecordRaw[] = [
     meta: { titleKey: 'llmGateway.connectPage.title' },
   },
   {
+    path: '/inference-api',
+    name: 'inference-api',
+    component: () => import('@/pages/inference-api/InferenceApiPage.vue'),
+    meta: { titleKey: 'nav.inferenceApi' },
+  },
+  {
+    path: '/inference-api/keys',
+    name: 'inference-api-keys',
+    component: () => import('@/pages/inference-api/InferenceApiKeysPage.vue'),
+    meta: { titleKey: 'nav.inferenceApi' },
+  },
+  {
+    path: '/inference-api/usage',
+    name: 'inference-api-usage',
+    component: () => import('@/pages/inference-api/InferenceApiUsagePage.vue'),
+    meta: { titleKey: 'nav.inferenceApi' },
+  },
+  {
     path: '/speakers',
     name: 'speakers',
     component: () => import('@/views/SpeakersView.vue'),
