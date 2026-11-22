@@ -36,6 +36,7 @@ export const navigationGroups = [
     items: [
       { label: 'nav.providers', to: '/providers', icon: Boxes },
       { label: 'nav.llmGateway', to: '/llm-gateway', icon: KeyRound },
+      { label: 'nav.inferenceApi', to: '/inference-api', icon: KeyRound },
       { label: 'nav.mcp', to: '/mcp', icon: Workflow },
       { label: 'nav.system', to: '/system', icon: Server },
     ],
