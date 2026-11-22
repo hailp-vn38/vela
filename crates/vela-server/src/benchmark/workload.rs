@@ -51,7 +51,7 @@ impl Workload {
         {
             return Err(Category::Workload);
         }
-        let items = value
+        let mut items = value
             .items
             .into_iter()
             .map(|item| {
@@ -64,6 +64,7 @@ impl Workload {
                 })
             })
             .collect::<Result<Vec<_>, _>>()?;
+        redact_unsafe_report_ids(&mut items);
         Ok(Self {
             version: value.workload_version,
             items,
@@ -77,7 +78,7 @@ impl Workload {
         }
         let bytes = fs::read(path).map_err(|_| Category::Workload)?;
         let base = path.parent().unwrap_or_else(|| Path::new("."));
-        let (schema_version, version, items) = match target {
+        let (schema_version, version, mut items) = match target {
             Target::Asr { feed } => parse_audio_workload(&bytes, base, 960, feed, false)?,
             Target::Vad => parse_audio_workload(&bytes, base, 512, AsrFeedMode::Burst, true)?,
             Target::Llm => parse_llm_workload(&bytes)?,
@@ -86,6 +87,7 @@ impl Workload {
         if schema_version != 1 || version.trim().is_empty() || items.is_empty() {
             return Err(Category::Workload);
         }
+        redact_unsafe_report_ids(&mut items);
         Ok(Self {
             version,
             items,
@@ -96,6 +98,48 @@ impl Workload {
     pub fn version(&self) -> &str {
         &self.version
     }
+}
+
+fn redact_unsafe_report_ids(items: &mut [WorkloadItem]) {
+    for (index, item) in items.iter_mut().enumerate() {
+        if !is_safe_report_id(&item.id) {
+            item.id = format!("~item-{:04}", index + 1);
+        }
+    }
+}
+
+fn is_safe_report_id(id: &str) -> bool {
+    let Some(first) = id.chars().next() else {
+        return false;
+    };
+    let lower = id.to_ascii_lowercase();
+    let credential_marker = [
+        "token",
+        "secret",
+        "password",
+        "credential",
+        "api_key",
+        "apikey",
+        "bearer",
+        "authorization",
+        "private_key",
+        "privatekey",
+        "sk-",
+        "ghp_",
+        "github_pat_",
+        "glpat-",
+        "xox",
+        "ya29.",
+    ];
+    id.len() <= 64
+        && first.is_ascii_alphanumeric()
+        && id
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '_' | '-'))
+        && id.chars().filter(char::is_ascii_alphanumeric).count() < 32
+        && !credential_marker
+            .iter()
+            .any(|marker| lower.contains(marker))
 }
 
 #[derive(Deserialize)]

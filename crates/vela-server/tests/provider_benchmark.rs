@@ -184,6 +184,52 @@ fn qualification_targets_produce_private_schema_v2_reports_after_preparation() {
 }
 
 #[test]
+fn report_sample_ids_redact_url_and_credential_like_workload_ids() {
+    let fixture = Fixture::new();
+    let unsafe_ids = [
+        "/Users/alice/private/report.json",
+        "https://service.example/v1?api_key=url-secret-123",
+        "sk-credential-like-secret-123",
+    ];
+    let workload = fixture.write(
+        "llm-malicious-id.json",
+        &serde_json::json!({
+            "schema_version": 1,
+            "workload_version": "v1",
+            "items": unsafe_ids
+                .iter()
+                .chain(std::iter::once(&"safe-item"))
+                .map(|id| serde_json::json!({
+                    "id": id,
+                    "messages": [{"role": "user", "content": "safe prompt"}]
+                }))
+                .collect::<Vec<_>>()
+        })
+        .to_string(),
+    );
+
+    let report = run_target(Target::Llm, &workload, &fixture.config);
+    let encoded = serde_json::to_string(&report).unwrap();
+
+    let samples = report["samples"].as_array().unwrap();
+    assert_eq!(samples.len(), (unsafe_ids.len() + 1) * 2);
+    for (index, unsafe_id) in unsafe_ids.iter().enumerate() {
+        assert_eq!(samples[index]["item"], format!("~item-{:04}", index + 1));
+        assert!(!encoded.contains(unsafe_id));
+    }
+    assert_eq!(samples[3]["item"], "safe-item");
+    let expected_items = ["~item-0001", "~item-0002", "~item-0003", "safe-item"];
+    for (index, sample) in samples.iter().enumerate() {
+        assert!(
+            sample["item"] == expected_items[index % expected_items.len()],
+            "sample {index} lost its workload item correlation"
+        );
+    }
+    assert!(!encoded.contains("url-secret-123"));
+    assert!(!encoded.contains("credential-like-secret-123"));
+}
+
+#[test]
 fn invalid_config_and_workload_return_stable_categories_without_paths() {
     let fixture = Fixture::new();
     let invalid_config = fixture.write("bad-config.toml", "[invalid");
