@@ -102,6 +102,19 @@ impl AppConfig {
                 }
             };
         }
+        if let Ok(enabled) = std::env::var("VOICE_INFERENCE_API_ENABLED")
+            && !enabled.trim().is_empty()
+        {
+            self.api.inference_api_enabled = match enabled.trim() {
+                "true" | "1" => true,
+                "false" | "0" => false,
+                _ => {
+                    return Err(ConfigError::Validation(
+                        "invalid VOICE_INFERENCE_API_ENABLED".into(),
+                    ));
+                }
+            };
+        }
         if let Ok(secret) = std::env::var("VOICE_ADMIN_JWT_SECRET")
             && !secret.is_empty()
         {
