@@ -5,6 +5,7 @@ use crate::{
     providers::{AsrEvent, AsrProvider},
 };
 
+pub use super::super::report::AsrRunMetrics;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AsrFeedMode {
@@ -12,31 +13,17 @@ pub enum AsrFeedMode {
     Realtime,
 }
 
-#[derive(Clone, Debug, serde::Serialize)]
-pub struct AsrRunMetrics {
-    pub session_open_ms: f64,
-    pub first_partial_compute_ms: Option<f64>,
-    pub first_partial_wall_ms: Option<f64>,
-    pub finish_ms: f64,
-    pub compute_total_ms: f64,
-    pub wall_total_ms: f64,
-    pub audio_duration_ms: f64,
-    pub partial_count: usize,
-    pub final_text_chars: usize,
-}
-
-pub fn run_asr_provider(
+pub(in crate::benchmark) fn run_asr_once(
     provider: &dyn AsrProvider,
     samples: &[f32],
     mode: AsrFeedMode,
-) -> Result<AsrRunMetrics, crate::providers::AsrError> {
+) -> Result<AsrRunMetrics, super::super::BenchmarkErrorCategory> {
+    use super::super::BenchmarkErrorCategory as Category;
     if samples.is_empty() || !samples.len().is_multiple_of(960) {
-        return Err(crate::providers::AsrError::Failed(
-            "ASR workload must contain a non-empty whole number of 960-sample frames".into(),
-        ));
+        return Err(Category::Workload);
     }
     let open = Instant::now();
-    let mut session = provider.open()?;
+    let mut session = provider.open().map_err(|_| Category::SessionOpen)?;
     let session_open_ms = ms(open);
     let wall = Instant::now();
     let mut compute = Duration::ZERO;
@@ -53,7 +40,9 @@ pub fn run_asr_provider(
             }
         }
         let begin = Instant::now();
-        let events = session.push_pcm(&PcmF32Mono::new(chunk.to_vec(), 16_000))?;
+        let events = session
+            .push_pcm(&PcmF32Mono::new(chunk.to_vec(), 16_000))
+            .map_err(|_| Category::Inference)?;
         compute += begin.elapsed();
         for event in events {
             if let AsrEvent::Partial(text) = event
@@ -66,10 +55,14 @@ pub fn run_asr_provider(
         }
     }
     let begin = Instant::now();
-    let final_result = session.finish()?;
+    let final_result = session.finish().map_err(|_| Category::Inference)?;
     let finish_ms = ms(begin);
     compute += begin.elapsed();
+    if final_result.text().trim().is_empty() {
+        return Err(Category::Qualification);
+    }
     Ok(AsrRunMetrics {
+        feed: mode,
         session_open_ms,
         first_partial_compute_ms: first_compute,
         first_partial_wall_ms: first_wall,
@@ -81,6 +74,7 @@ pub fn run_asr_provider(
         final_text_chars: final_result.text().chars().count(),
     })
 }
+
 fn ms(start: Instant) -> f64 {
     start.elapsed().as_secs_f64() * 1000.0
 }

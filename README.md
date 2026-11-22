@@ -358,26 +358,26 @@ Lệnh này chạy checks và smoke tests trong môi trường test riêng, **x�
 
 ## Provider benchmarks
 
-`provider-bench-av` đo boundary ASR/VAD/LLM, dùng workload đã version control; warmup không tính vào số liệu. LLM đo TTFT tại `TextDelta` không rỗng đầu tiên, total latency và chunk/tool-call counts.
+`provider-bench` đo ASR/VAD/LLM trên workload đã version control; warmup không tính vào số liệu. LLM đo TTFT tại `TextDelta` không rỗng đầu tiên, total latency và chunk/tool-call counts. Các target dùng cùng `--warmup-runs` và `--runs`.
 
 ```bash
-scripts/agent-test.sh run -- cargo run --locked --release -p vela-server --bin provider-bench-av -- \
+scripts/agent-test.sh run -- cargo run --locked --release -p vela-server --bin provider-bench -- \
   llm --config config.toml \
   --workload benchmarks/performance_tester/workloads/llm-v1.json \
-  --warmup 1 --iterations 5 --output target/benchmarks/llm.json
+  --warmup-runs 1 --runs 5 --output target/benchmarks/llm.json
 
-scripts/agent-test.sh run -- cargo run --locked --release -p vela-server --bin provider-bench-av -- \
+scripts/agent-test.sh run -- cargo run --locked --release -p vela-server --bin provider-bench -- \
   asr --config config.toml \
   --workload benchmarks/performance_tester/workloads/asr-v1.json \
-  --feed burst --warmup 1 --iterations 5
+  --feed burst --warmup-runs 1 --runs 5
 
-scripts/agent-test.sh run -- cargo run --locked --release -p vela-server --bin provider-bench-av -- \
+scripts/agent-test.sh run -- cargo run --locked --release -p vela-server --bin provider-bench -- \
   vad --config config.toml \
   --workload benchmarks/performance_tester/workloads/vad-v1.json \
-  --warmup 1 --iterations 5
+  --warmup-runs 1 --runs 5
 ```
 
-TTS dùng `provider-bench`, với mode `provider` đo tới PCM hoặc `delivery` đo tới Opus packet sẵn sàng gửi:
+TTS dùng cùng binary, với mode `provider` đo tới PCM hoặc `delivery` đo tới Opus packet sẵn sàng gửi:
 
 ```bash
 scripts/agent-test.sh run -- cargo run --locked --release -p vela-server --bin provider-bench -- \

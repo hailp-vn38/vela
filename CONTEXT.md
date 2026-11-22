@@ -275,7 +275,7 @@ The part of Provider Adapter Registration that declares the provider's model dir
 _Avoid_: provider download, startup model scan, asset framework
 
 **Provider Model Preparation**:
-The blocking operation `prepare_models(adapter)` that looks up the adapter's local Provider Asset Manager, including built-in Speaker, and ensures its declared files using the shared model root and acquisition policy. It returns `NotRequired` when no local assets are declared, `Ready` with the elapsed duration when the files are ready, or an error that retains the adapter name and underlying asset failure. It is safe to call repeatedly; already-ready files are reused.
+The blocking operation `prepare_models(adapter)` that looks up the adapter's local Provider Asset Manager, including built-in Speaker, and ensures its declared files using the shared model root and acquisition policy. It returns `NotRequired` when no local assets are declared, `Ready` with the elapsed duration when the files are ready, or an error that retains the adapter name and underlying asset failure. It is safe to call repeatedly; already-ready files are reused. `provider-bench` calls `prepare_models` for every benchmark target and includes the elapsed duration in its cold measurements.
 _Avoid_: model loader, asset service
 
 **Provider Asset**:
@@ -375,7 +375,7 @@ The concrete runtimes resolved once for a Voice Session and kept stable througho
 _Avoid_: hot-switched segment runtime, catalog-aware SessionActor
 
 **Provider Benchmark**:
-A developer CLI that runs the same fixed, versioned TTS workload, selected Typed Provider Configuration, and run policy in two modes to measure initialization and steady-state processing on the current hardware. It separates Provider Asset Download and provider build/startup readiness (cold) from workload warmup and measured runs (steady); warmup is excluded from samples. It owns neither Voice Sessions, WebSockets, nor pacing. Mode `provider` ends at provider-facing PCM; mode `delivery` uses the same PCM stream and the same deterministic canonical downlink conversion as production, including fade, resampling, framing, Opus encoding, and tail finalization, ending at the last canonical Opus packet ready to send. By default it prints only to stdout; the JSON artifact is opt-in and contains no benchmark text, audio, filesystem paths, secrets, or deployment endpoints. It no longer distinguishes verified models from downloaded models, as these are now one concept.
+A developer CLI for the five targets `TtsProvider`, `TtsDelivery`, `Asr`, `Vad`, and `Llm`, using one `provider-bench` command and a shared run policy. Its report separates initialization measurements in `cold` from target-specific `metrics`; warmup runs are excluded from samples. Aggregate `p95` appears only with at least 20 samples and `p99` only with at least 100. Reports and stdout for every target exclude workload text, audio, model output text, filesystem paths, secrets, endpoints, and raw error text. It owns neither Voice Sessions, WebSockets, nor pacing. Mode `provider` ends at provider-facing PCM; mode `delivery` uses the same PCM stream and the same deterministic canonical downlink conversion as production, including fade, resampling, framing, Opus encoding, and tail finalization, ending at the last canonical Opus packet ready to send. It no longer distinguishes verified models from downloaded models, as these are now one concept.
 _Avoid_: correctness test, end-to-end latency benchmark, playback benchmark
 
 **Provider Factory**:

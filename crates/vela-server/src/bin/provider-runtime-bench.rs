@@ -8,6 +8,17 @@ use vela_server::{
     workers::WorkerSupervisor,
 };
 
+use vela_server::benchmark::ReportSink;
+
+#[derive(Debug, PartialEq, Eq)]
+struct Args {
+    positional: Vec<String>,
+    client_only: bool,
+    hold_ms: Option<u64>,
+    output: Option<std::path::PathBuf>,
+    overwrite: bool,
+}
+
 /// Resident bytes currently mapped by this process. `/usr/bin/time -l` reports a peak for the whole
 /// process lifetime; a runtime that stays `Ready` is better described by its retained size, which
 /// is what this reads.
@@ -23,34 +34,16 @@ fn resident_bytes() -> u64 {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let args: Vec<_> = std::env::args().skip(1).collect();
-    let mut options = args.iter();
-    let positional: Vec<_> = options.by_ref().take(3).collect();
-    let mut client_only = false;
-    let mut hold_ms = None;
-    while let Some(flag) = options.next() {
-        match flag.as_str() {
-            "--client-only" => client_only = true,
-            "--hold-ms" => {
-                hold_ms = Some(
-                    options
-                        .next()
-                        .ok_or("--hold-ms requires a millisecond count")?
-                        .parse::<u64>()
-                        .map_err(|_| "--hold-ms requires a millisecond count")?,
-                );
-            }
-            unknown => return Err(format!("unknown option {unknown}").into()),
-        }
-    }
-    if positional.len() != 3 {
-        return Err(
-            "usage: provider-runtime-bench CONFIG KIND KEY [--client-only] [--hold-ms N]".into(),
-        );
-    }
+    let args = parse_args(std::env::args().skip(1))?;
+    let mut positional = args.positional.iter();
+    let config_path = positional.next().expect("validated positional arguments");
+    let kind = positional.next().expect("validated positional arguments");
+    let key = positional.next().expect("validated positional arguments");
+    let client_only = args.client_only;
+    let hold_ms = args.hold_ms;
     let config =
-        AppConfig::parse_and_resolve(positional[0]).map_err(|_| "invalid qualification config")?;
-    let snapshot = deployment_provider_snapshot(&config, positional[1], positional[2])
+        AppConfig::parse_and_resolve(config_path).map_err(|_| "invalid qualification config")?;
+    let snapshot = deployment_provider_snapshot(&config, kind, key)
         .map_err(|_| "invalid qualification provider")?;
     if !client_only
         && compiled_provider_adapter_registry()
@@ -90,23 +83,71 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if !resource.unload() {
         return Err("native teardown unacknowledged".into());
     }
-    println!(
-        "{}",
-        serde_json::json!({
-            "schema_version":2,
-            "adapter":snapshot.adapter,
-            "artifact_prepare_ms":prepared_ms,
-            "ready_ms":ready_ms,
-            "total_load_ms":prepared_ms + ready_ms,
-            "provider_contract_ms":timings.provider_contract.as_secs_f64() * 1000.0,
-            "worker_session_init_ms":readiness.initialization.as_secs_f64() * 1000.0,
-            "worker_warmup_ms":readiness.warmup.as_secs_f64() * 1000.0,
-            "physical_replicas":physical_capacity,
-            "asset_ensures":diagnostics.asset_ensures,
-            "ready_resident_bytes":ready_resident_bytes,
-            "unload_acknowledged":true,
-            "client_only":client_only
-        })
-    );
+    let report = serde_json::json!({
+        "schema_version":2,
+        "adapter":snapshot.adapter,
+        "artifact_prepare_ms":prepared_ms,
+        "ready_ms":ready_ms,
+        "total_load_ms":prepared_ms + ready_ms,
+        "provider_contract_ms":timings.provider_contract.as_secs_f64() * 1000.0,
+        "worker_session_init_ms":readiness.initialization.as_secs_f64() * 1000.0,
+        "worker_warmup_ms":readiness.warmup.as_secs_f64() * 1000.0,
+        "physical_replicas":physical_capacity,
+        "asset_ensures":diagnostics.asset_ensures,
+        "ready_resident_bytes":ready_resident_bytes,
+        "unload_acknowledged":true,
+        "client_only":client_only
+    });
+    let sink = ReportSink::new(args.output.clone(), args.overwrite);
+    sink.publish(&report)
+        .map_err(|category| std::io::Error::other(category.as_str()))?;
+    if args.output.is_none() {
+        println!("{}", report);
+    }
     Ok(())
 }
+
+fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, Box<dyn std::error::Error>> {
+    let mut args = args.into_iter();
+    let positional: Vec<_> = args.by_ref().take(3).collect();
+    let mut parsed = Args {
+        positional,
+        client_only: false,
+        hold_ms: None,
+        output: None,
+        overwrite: false,
+    };
+    while let Some(flag) = args.next() {
+        match flag.as_str() {
+            "--client-only" => parsed.client_only = true,
+            "--hold-ms" => {
+                parsed.hold_ms = Some(
+                    args.next()
+                        .ok_or("--hold-ms requires a millisecond count")?
+                        .parse::<u64>()
+                        .map_err(|_| "--hold-ms requires a millisecond count")?,
+                );
+            }
+            "--output" => {
+                parsed.output = Some(
+                    args.next()
+                        .filter(|value| !value.starts_with("--"))
+                        .ok_or("--output requires a path")?
+                        .into(),
+                )
+            }
+            "--overwrite" => parsed.overwrite = true,
+            unknown => return Err(format!("unknown option {unknown}").into()),
+        }
+    }
+    if parsed.positional.len() != 3 {
+        return Err(
+            "usage: provider-runtime-bench CONFIG KIND KEY [--client-only] [--hold-ms N] [--output P] [--overwrite]".into(),
+        );
+    }
+    Ok(parsed)
+}
+
+#[cfg(test)]
+#[path = "provider_runtime_bench/tests.rs"]
+mod tests;

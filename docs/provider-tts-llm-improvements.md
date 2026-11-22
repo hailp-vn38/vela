@@ -206,7 +206,7 @@ pub enum TtsSelection {
 
 ### Điểm cần kiểm tra trước
 
-- `bin/provider-bench.rs` và ADR 0047 mô tả mode `provider` gọi `TtsProvider::synthesize_stream()`. Bỏ method này thì benchmark phải chuyển sang gọi qua `TtsWorker`, và ADR 0047 cần một ghi chú cập nhật.
+- `bin/provider-bench.rs` và ADR 0047 mô tả mode `provider` gọi `TtsProvider::synthesize_stream()`. Bỏ method này thì benchmark phải chuyển sang gọi qua `TtsWorker`, và ADR 0047 cần một ghi chú cập nhật. Phạm vi, CLI và schema report chung hiện được quyết định tại [ADR 0159](adr/0159-single-provider-benchmark-module.md); ranh giới đo TTS ở ADR 0047 vẫn được giữ.
 - `providers/tts/mod.rs:24` có module tương thích `zerotts_onnx` cho tooling native. Cần xác nhận `bin/zerotts-core-check.rs` không dùng các method bị xoá.
 
 ### Kiểm chứng
@@ -226,7 +226,7 @@ pub enum TtsSelection {
 - `TtsProvider` còn đúng 5 method; `open_worker` bắt buộc. Xoá các method tổng hợp trên provider, trait `TtsStream`, wrapper `ProviderWorker` và lỗi `WorkerUnsupported`.
 - `TtsSelection::{Default, Voice { voice, language }}` thay `TtsBinding` và sentinel trong cả runtime, warmup, diagnostic, Background TTS, loader, factory và benchmark. Caller đọc selection qua `voice()`/`language()`; adapter giải quyết mặc định khi tổng hợp.
 - Tất cả adapter production, gồm `kokoro_vi_lite_onnx`, cùng Qualification Provider đều mở `TtsWorker` trực tiếp. Test double dùng helper closure chỉ có trong module test; giữ nguyên nội dung khẳng định hành vi, chỉ điều chỉnh cách dựng worker và truy cập enum.
-- Đường tổng hợp đồng bộ của `SpeechOutput::with_config` cũng đi qua worker. `provider-bench` đã dùng worker trước thay đổi này; tiếp tục giữ open/reset và các ranh giới đo, cập nhật ADR 0047 và [Flow 05](flows/05-tts.md). `zerotts-core-check` dùng trực tiếp native runtime nên không phụ thuộc method bị xoá.
+- Đường tổng hợp đồng bộ của `SpeechOutput::with_config` cũng đi qua worker. `provider-bench` đã dùng worker trước thay đổi này; tiếp tục giữ open/reset và các ranh giới đo, cập nhật ADR 0047 và [Flow 05](flows/05-tts.md). Phạm vi benchmark dùng chung hiện theo [ADR 0159](adr/0159-single-provider-benchmark-module.md), còn ranh giới đo TTS trong ADR 0047 được giữ. `zerotts-core-check` dùng trực tiếp native runtime nên không phụ thuộc method bị xoá.
 - Kiểm chứng (2026-11-15): `scripts/agent-test.sh targeted tts vela-server`, `targeted speech_output vela-server` và `package vela-server` đều qua. Kiểm tra `cargo check --all-targets --features qualification-providers,real-model-gate` qua wrapper cũng đạt. Kiểm tra cấu trúc xác nhận đúng 5 method và không còn các kiểu/sentinel đã xoá trong mã Rust; `git diff --check` đạt. Model thật và upstream thật chưa chạy; các test bị ignore vẫn giữ gate riêng.
 
 ---

@@ -2,19 +2,11 @@ use std::time::Instant;
 
 use futures_util::StreamExt;
 
+pub use super::super::report::LlmRunMetrics;
 use crate::providers::llm::LlmRequest;
 use crate::providers::{LlmEvent, LlmProvider};
 
-#[derive(Clone, Debug, serde::Serialize)]
-pub struct LlmRunMetrics {
-    pub ttft_ms: Option<f64>,
-    pub total_ms: f64,
-    pub text_delta_count: usize,
-    pub output_chars: usize,
-    pub tool_call_count: usize,
-}
-
-pub async fn run_llm_provider(
+pub(in crate::benchmark) async fn run_llm_once(
     provider: &dyn LlmProvider,
     request: LlmRequest,
 ) -> Result<LlmRunMetrics, crate::providers::LlmError> {
