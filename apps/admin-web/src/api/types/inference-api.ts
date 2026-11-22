@@ -1,5 +1,5 @@
 import type { GatewayVendor } from './llm-gateway'
-import type { LlmUsageBucket, LlmUsageCounts, LlmUsageRange } from '../llm-usage'
+import type { LlmUsageBucket, LlmUsageRange } from '../llm-usage'
 
 export interface InferenceApiStatus {
   enabled: boolean
@@ -37,27 +37,37 @@ export interface InferenceApiModel {
   tags: string[]
 }
 
+export interface InferenceApiUsageCounts {
+  requests: number
+  failures: number
+  unknown_usage: number
+  input_tokens: number
+  output_tokens: number
+  cached_input_tokens: number
+  reasoning_tokens: number
+}
+
 export interface InferenceApiUsageSeriesPoint {
   period_start: number
-  counts: LlmUsageCounts
+  counts: InferenceApiUsageCounts
 }
 
 export interface InferenceApiUsageByKey {
   key_id: string
   name: string
   revoked: boolean
-  counts: LlmUsageCounts
+  counts: InferenceApiUsageCounts
 }
 
 export interface InferenceApiUsageByModel {
   model_id: string
-  counts: LlmUsageCounts
+  counts: InferenceApiUsageCounts
 }
 
 export interface InferenceApiUsage {
   range: LlmUsageRange
   bucket: LlmUsageBucket
-  totals: LlmUsageCounts
+  totals: InferenceApiUsageCounts
   series: InferenceApiUsageSeriesPoint[]
   by_key: InferenceApiUsageByKey[]
   by_model: InferenceApiUsageByModel[]

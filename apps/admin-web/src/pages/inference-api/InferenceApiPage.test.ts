@@ -40,8 +40,8 @@ const sampleUsage = {
     bucket: 'hour' as const,
     totals: {
       requests: 42,
-      failed_requests: 0,
-      usage_unknown: 0,
+      failures: 0,
+      unknown_usage: 0,
       input_tokens: 0,
       output_tokens: 0,
       cached_input_tokens: 0,
