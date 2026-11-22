@@ -1,6 +1,6 @@
 # 06: Chat Completions qua InferenceStream
 
-Status: ready-for-agent
+Status: resolved
 
 **What to build:** Client gọi `POST /v1/chat/completions` bằng OpenAI SDK, cả stream và không stream, có tool calls, và nhận kết quả từ Pool Model qua Gateway Call. Lease được giữ suốt stream (C1), usage theo key được ghi đúng một lần (C2), lỗi theo C3.
 

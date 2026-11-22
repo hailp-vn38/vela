@@ -1,6 +1,6 @@
 # 02: Ledger usage generic
 
-Status: ready-for-agent
+Status: resolved
 
 **What to build:** Làm `LlmUsageLedger` generic theo khoá bucket và nơi flush, để ledger theo provider hiện có và ledger theo Inference API Key (ticket 06) dùng chung code gộp theo giờ, batch, flush định kỳ và flush khi shutdown. Thêm `UsageSource::InferenceApi`.
 

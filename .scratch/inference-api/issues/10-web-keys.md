@@ -1,6 +1,6 @@
 # 10: Admin Web: trang Keys và SecretRevealModal
 
-Status: ready-for-agent
+Status: resolved
 
 **What to build:** Admin tạo Inference API Key, thấy secret đúng một lần trong một modal an toàn, đổi tên, bật/tắt và thu hồi key. Danh sách cho biết key nào đang được dùng.
 

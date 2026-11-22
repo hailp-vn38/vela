@@ -1,6 +1,6 @@
 # 01: Snapshot provider dùng chung
 
-Status: ready-for-agent
+Status: resolved
 
 **What to build:** Tách phần dựng `DesiredProvider` từ một provider key ra khỏi diagnostics thành hàm dùng chung `services::provider::desired_provider_by_key`, để Inference API và diagnostics cùng gọi một chỗ. Hành vi diagnostics không đổi.
 

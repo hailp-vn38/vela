@@ -1,6 +1,6 @@
 # 04: Inference API Key, router /v1 và danh sách model
 
-Status: ready-for-agent
+Status: resolved
 
 **What to build:** Lát cắt dọc đầu tiên. Admin tạo, đổi tên, tắt và thu hồi Inference API Key qua Admin API. Khi `api.inference_api_enabled` bật, client gọi `GET /v1/models` bằng key đó và nhận danh sách API Model Id của các Pool Model đang lộ ra. Catalog tự thấy thay đổi của Pool Model (C5).
 

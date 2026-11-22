@@ -1,6 +1,6 @@
 # 05: API Model Alias và resolve model
 
-Status: ready-for-agent
+Status: resolved
 
 **What to build:** Admin đặt hoặc xoá API Model Alias cho một Pool Model và xem catalog đầy đủ qua Admin API. `InferenceApi::resolve` nhận alias, `vendor/model` hoặc tên trần. `GET /v1/models` có thêm entry theo alias, `GET /v1/models/{id}` trả một model.
 

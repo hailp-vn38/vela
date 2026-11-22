@@ -1,6 +1,6 @@
 # 07: Responses stateless
 
-Status: ready-for-agent
+Status: resolved
 
 **What to build:** Client gọi `POST /v1/responses` bằng OpenAI SDK (`client.responses.create`, cả `stream=True`), với `input` là string hoặc mảng item, `instructions`, và function tools. Request có trạng thái bị từ chối rõ ràng.
 

@@ -1,6 +1,6 @@
 # 09: Admin Web: điều hướng và trang Tổng quan
 
-Status: ready-for-agent
+Status: resolved
 
 **What to build:** Admin thấy mục "Inference API" trong sidebar. Trang Tổng quan cho biết API đang bật hay tắt, base URL, cách kết nối bằng `curl`/Python/Node, và bảng model có thể sửa alias ngay tại chỗ. Ticket này cũng dựng phần khung dùng chung cho ticket 10 và 11: route, API client, types, i18n, tone hero và thanh tab con.
 

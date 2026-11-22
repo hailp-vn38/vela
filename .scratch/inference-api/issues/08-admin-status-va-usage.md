@@ -1,6 +1,6 @@
 # 08: Admin API trạng thái và usage
 
-Status: ready-for-agent
+Status: resolved
 
 **What to build:** Admin Web đọc được trạng thái Inference API và usage theo key, theo model trong 24h, 7 ngày, 30 ngày.
 

@@ -1,6 +1,6 @@
 # 03: GenerationOverrides trong LlmRequest
 
-Status: ready-for-agent
+Status: resolved
 
 **What to build:** Cho caller chỉnh `max_tokens`, `temperature` và `reasoning_effort` theo từng request. Override được gộp với config của Pool Model đúng một lần trong provider, luôn bị kẹp theo giới hạn của Pool Model (C6). Không override thì hành vi y như hiện tại.
 

@@ -1,6 +1,6 @@
 # 11: Admin Web: trang Usage
 
-Status: ready-for-agent
+Status: resolved
 
 **What to build:** Admin xem Inference API đã được dùng bao nhiêu theo thời gian, theo key và theo model, và lọc theo một key.
 
