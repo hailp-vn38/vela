@@ -236,6 +236,7 @@ pub enum UsageSource {
     WikiChat,
     Memory,
     Diagnostic,
+    InferenceApi,
     #[default]
     Other,
 }
@@ -248,6 +249,7 @@ impl UsageSource {
             Self::WikiChat => "wiki_chat",
             Self::Memory => "memory",
             Self::Diagnostic => "diagnostic",
+            Self::InferenceApi => "inference_api",
             Self::Other => "other",
         }
     }
@@ -259,6 +261,7 @@ impl UsageSource {
             "wiki_chat" => Some(Self::WikiChat),
             "memory" => Some(Self::Memory),
             "diagnostic" => Some(Self::Diagnostic),
+            "inference_api" => Some(Self::InferenceApi),
             "other" => Some(Self::Other),
             _ => None,
         }

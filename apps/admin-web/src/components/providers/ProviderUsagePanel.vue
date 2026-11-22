@@ -54,6 +54,7 @@ const sourceKeys: Record<LlmUsageSourceBreakdown['source'], MessageKey> = {
   wiki_chat: 'providerHealth.source.wiki_chat',
   memory: 'providerHealth.source.memory',
   diagnostic: 'providerHealth.source.diagnostic',
+  inference_api: 'providerHealth.source.inference_api',
   other: 'providerHealth.source.other',
 }
 

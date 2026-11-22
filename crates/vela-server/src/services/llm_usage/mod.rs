@@ -1,19 +1,22 @@
 //! Process-local aggregation for metadata-only LLM token usage.
 
+mod ledger;
+
 use crate::{
     database::{Database, DatabaseError, llm_usage as db},
     providers::llm::{TokenUsage, UsageSource},
 };
+use ledger::{BucketKey, UsageLedger, UsageSink};
+pub use ledger::UsageFlushWorker;
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, HashSet},
     fmt,
-    sync::{Arc, Mutex, MutexGuard},
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    hash::{Hash, Hasher},
+    sync::Arc,
+    time::{SystemTime, UNIX_EPOCH},
 };
-use tokio::{sync::Mutex as AsyncMutex, task::JoinHandle};
 use tokio_util::sync::CancellationToken;
 
-const FLUSH_INTERVAL: Duration = Duration::from_secs(30);
 pub const USAGE_RETENTION_DAYS: i64 = db::RETENTION_DAYS;
 const SECONDS_PER_HOUR: i64 = 60 * 60;
 const SECONDS_PER_DAY: i64 = 24 * SECONDS_PER_HOUR;
@@ -102,101 +105,77 @@ impl UsageClock for SystemUsageClock {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-struct BucketKey {
+/// Provider bucket identity. `provider_id` is metadata: it does not split a bucket.
+#[derive(Clone, Debug)]
+struct ProviderBucketKey {
     provider_key: String,
+    provider_id: Option<i64>,
     model: String,
     source: String,
     hour_start: i64,
 }
 
-struct Inner {
+impl PartialEq for ProviderBucketKey {
+    fn eq(&self, other: &Self) -> bool {
+        self.provider_key == other.provider_key
+            && self.model == other.model
+            && self.source == other.source
+            && self.hour_start == other.hour_start
+    }
+}
+
+impl Eq for ProviderBucketKey {}
+
+impl Hash for ProviderBucketKey {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.provider_key.hash(state);
+        self.model.hash(state);
+        self.source.hash(state);
+        self.hour_start.hash(state);
+    }
+}
+
+impl BucketKey for ProviderBucketKey {
+    fn absorb(&mut self, later: &Self) {
+        if self.provider_id.is_none() {
+            self.provider_id = later.provider_id;
+        }
+    }
+}
+
+struct ProviderUsageSink {
     database: Database,
-    clock: Arc<dyn UsageClock>,
-    pending: Mutex<HashMap<BucketKey, db::UsageBucketRow>>,
-    flush_lock: AsyncMutex<()>,
 }
 
-struct PendingBatch {
-    inner: Arc<Inner>,
-    rows: Option<Vec<db::UsageBucketRow>>,
-}
-
-impl PendingBatch {
-    fn take(inner: &Arc<Inner>) -> Self {
-        let rows = {
-            let mut pending = lock(&inner.pending);
-            std::mem::take(&mut *pending).into_values().collect()
-        };
-        Self {
-            inner: Arc::clone(inner),
-            rows: Some(rows),
-        }
+impl UsageSink<ProviderBucketKey> for ProviderUsageSink {
+    async fn flush(
+        &self,
+        buckets: &[(ProviderBucketKey, db::UsageCounts)],
+    ) -> Result<(), DatabaseError> {
+        let rows: Vec<_> = buckets
+            .iter()
+            .map(|(key, counts)| db::UsageBucketRow {
+                provider_key: key.provider_key.clone(),
+                provider_id: key.provider_id,
+                model: key.model.clone(),
+                source: key.source.clone(),
+                hour_start: key.hour_start,
+                counts: counts.clone(),
+            })
+            .collect();
+        db::upsert_usage_buckets(&self.database, &rows).await
     }
-
-    fn rows(&self) -> &[db::UsageBucketRow] {
-        self.rows.as_deref().unwrap_or_default()
-    }
-
-    fn commit(&mut self) {
-        self.rows = None;
-    }
-}
-
-impl Drop for PendingBatch {
-    fn drop(&mut self) {
-        let Some(rows) = self.rows.take() else {
-            return;
-        };
-        let mut pending = lock(&self.inner.pending);
-        for row in rows {
-            let key = BucketKey {
-                provider_key: row.provider_key.clone(),
-                model: row.model.clone(),
-                source: row.source.clone(),
-                hour_start: row.hour_start,
-            };
-            let restored = pending.entry(key).or_insert_with(|| db::UsageBucketRow {
-                counts: db::UsageCounts::default(),
-                ..row.clone()
-            });
-            if restored.provider_id.is_none() {
-                restored.provider_id = row.provider_id;
-            }
-            restored.counts.add_assign(&row.counts);
-        }
-    }
-}
-
-impl fmt::Debug for Inner {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("LlmUsageLedgerInner")
-            .field("pending_buckets", &self.pending_len())
-            .finish_non_exhaustive()
-    }
-}
-
-impl Inner {
-    fn pending_len(&self) -> usize {
-        lock(&self.pending).len()
-    }
-}
-
-/// O(1) hot-path recorder; SQL work is limited to periodic or explicit flushes.
-#[derive(Clone, Debug)]
-pub struct LlmUsageLedger {
-    inner: Arc<Inner>,
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 fn to_db_count(value: u64) -> i64 {
     i64::try_from(value).unwrap_or(i64::MAX)
+}
+
+/// O(1) hot-path recorder for provider usage; SQL work is limited to periodic or explicit flushes.
+#[derive(Clone, Debug)]
+pub struct LlmUsageLedger {
+    clock: Arc<dyn UsageClock>,
+    ledger: UsageLedger<ProviderBucketKey, ProviderUsageSink>,
 }
 
 impl LlmUsageLedger {
@@ -206,46 +185,26 @@ impl LlmUsageLedger {
 
     pub(crate) fn with_clock(database: Database, clock: Arc<dyn UsageClock>) -> Self {
         Self {
-            inner: Arc::new(Inner {
-                database,
-                clock,
-                pending: Mutex::new(HashMap::new()),
-                flush_lock: AsyncMutex::new(()),
-            }),
+            clock,
+            ledger: UsageLedger::new(ProviderUsageSink { database }),
         }
     }
 
     /// Starts the 30-second best-effort flush loop. Shutdown performs its final bounded flush
     /// through `RuntimeLifecycle`, so this worker only stops when the stopping token is cancelled.
     pub fn start_flush_worker(&self, stopping: CancellationToken) -> UsageFlushWorker {
-        let ledger = self.clone();
-        let task = tokio::spawn(async move {
-            let mut interval = tokio::time::interval(FLUSH_INTERVAL);
-            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-            loop {
-                tokio::select! {
-                    _ = stopping.cancelled() => break,
-                    _ = interval.tick() => {
-                        if let Err(error) = ledger.flush().await {
-                            tracing::warn!(event = "llm_usage_flush_failed", reason = %error,
-                                "An LLM usage flush failed; pending counters remain available for the next run");
-                        }
-                    }
-                }
-            }
-        });
-        UsageFlushWorker { task }
+        self.ledger.start_flush_worker(stopping)
     }
 
     /// Counts one request synchronously, without touching SQLite or awaiting a lock.
     pub fn record(&self, entry: UsageEntry) {
-        let now = self.inner.clock.now_seconds().max(0);
+        let now = self.clock.now_seconds().max(0);
         let hour_start = now.div_euclid(SECONDS_PER_HOUR) * SECONDS_PER_HOUR;
-        let source = entry.source.as_str().to_owned();
-        let key = BucketKey {
-            provider_key: entry.provider_key.clone(),
-            model: entry.model.clone(),
-            source: source.clone(),
+        let key = ProviderBucketKey {
+            provider_key: entry.provider_key,
+            provider_id: entry.provider_id,
+            model: entry.model,
+            source: entry.source.as_str().to_owned(),
             hour_start,
         };
         let mut counts = db::UsageCounts {
@@ -267,37 +226,17 @@ impl LlmUsageLedger {
             UsageOutcome::Unmetered => {}
             UsageOutcome::Failed => counts.failed_requests = 1,
         }
-
-        let mut pending = lock(&self.inner.pending);
-        let row = pending.entry(key).or_insert_with(|| db::UsageBucketRow {
-            provider_key: entry.provider_key,
-            provider_id: entry.provider_id,
-            model: entry.model,
-            source,
-            hour_start,
-            counts: db::UsageCounts::default(),
-        });
-        if row.provider_id.is_none() {
-            row.provider_id = entry.provider_id;
-        }
-        row.counts.add_assign(&counts);
+        self.ledger.record(key, counts);
     }
 
     /// Atomically persists pending buckets. A failed transaction restores every counter to RAM.
     pub async fn flush(&self) -> Result<(), DatabaseError> {
-        let _flush_guard = self.inner.flush_lock.lock().await;
-        let mut batch = PendingBatch::take(&self.inner);
-        if batch.rows().is_empty() {
-            return Ok(());
-        }
-        db::upsert_usage_buckets(&self.inner.database, batch.rows()).await?;
-        batch.commit();
-        Ok(())
+        self.ledger.flush().await
     }
 
     /// Reads flushed rows and overlays the pending in-memory tail.
     pub async fn query(&self, filter: UsageFilter) -> Result<UsageReport, DatabaseError> {
-        let _flush_guard = self.inner.flush_lock.lock().await;
+        let _flush_guard = self.ledger.lock_flush().await;
         let bucket_width = match filter.bucket {
             UsageBucket::Hour => SECONDS_PER_HOUR,
             UsageBucket::Day => SECONDS_PER_DAY,
@@ -309,19 +248,20 @@ impl LlmUsageLedger {
             provider_key: filter.provider_key.as_deref(),
             daily: filter.bucket == UsageBucket::Day,
         };
-        let series = db::usage_series(&self.inner.database, &database_filter).await?;
+        let series = db::usage_series(self.database(), &database_filter).await?;
         let (by_model, by_source) =
-            db::usage_breakdown(&self.inner.database, &database_filter).await?;
-        let rows: Vec<_> = lock(&self.inner.pending)
-            .values()
-            .filter(|row| row.hour_start >= since_bucket && row.hour_start < filter.until)
-            .filter(|row| {
+            db::usage_breakdown(self.database(), &database_filter).await?;
+        let rows: Vec<_> = self
+            .ledger
+            .pending_snapshot()
+            .into_iter()
+            .filter(|(key, _)| key.hour_start >= since_bucket && key.hour_start < filter.until)
+            .filter(|(key, _)| {
                 filter
                     .provider_key
                     .as_deref()
-                    .is_none_or(|provider_key| row.provider_key == provider_key)
+                    .is_none_or(|provider_key| key.provider_key == provider_key)
             })
-            .cloned()
             .collect();
 
         let mut series = series
@@ -337,20 +277,14 @@ impl LlmUsageLedger {
             .map(|item| (item.key, item.counts))
             .collect::<BTreeMap<_, _>>();
 
-        for row in rows {
+        for (key, counts) in rows {
             let period_start = match filter.bucket {
-                UsageBucket::Hour => row.hour_start,
-                UsageBucket::Day => row.hour_start.div_euclid(SECONDS_PER_DAY) * SECONDS_PER_DAY,
+                UsageBucket::Hour => key.hour_start,
+                UsageBucket::Day => key.hour_start.div_euclid(SECONDS_PER_DAY) * SECONDS_PER_DAY,
             };
-            series
-                .entry(period_start)
-                .or_default()
-                .add_assign(&row.counts);
-            models.entry(row.model).or_default().add_assign(&row.counts);
-            sources
-                .entry(row.source)
-                .or_default()
-                .add_assign(&row.counts);
+            series.entry(period_start).or_default().add_assign(&counts);
+            models.entry(key.model).or_default().add_assign(&counts);
+            sources.entry(key.source).or_default().add_assign(&counts);
         }
 
         let series = series
@@ -387,8 +321,8 @@ impl LlmUsageLedger {
         since: i64,
         until: i64,
     ) -> Result<Vec<ProviderUsageTotals>, DatabaseError> {
-        let _flush_guard = self.inner.flush_lock.lock().await;
-        let mut totals = db::usage_totals_by_provider(&self.inner.database, since, until)
+        let _flush_guard = self.ledger.lock_flush().await;
+        let mut totals = db::usage_totals_by_provider(self.database(), since, until)
             .await?
             .into_iter()
             .map(|row| {
@@ -403,22 +337,22 @@ impl LlmUsageLedger {
             })
             .collect::<BTreeMap<_, _>>();
 
-        for row in lock(&self.inner.pending)
-            .values()
-            .filter(|row| row.hour_start >= since && row.hour_start < until)
-        {
+        for (key, counts) in self.ledger.pending_snapshot() {
+            if key.hour_start < since || key.hour_start >= until {
+                continue;
+            }
             let provider =
                 totals
-                    .entry(row.provider_key.clone())
+                    .entry(key.provider_key.clone())
                     .or_insert_with(|| ProviderUsageTotals {
-                        provider_key: row.provider_key.clone(),
-                        provider_id: row.provider_id,
+                        provider_key: key.provider_key.clone(),
+                        provider_id: key.provider_id,
                         counts: db::UsageCounts::default(),
                     });
             if provider.provider_id.is_none() {
-                provider.provider_id = row.provider_id;
+                provider.provider_id = key.provider_id;
             }
-            provider.counts.add_assign(&row.counts);
+            provider.counts.add_assign(&counts);
         }
 
         Ok(totals.into_values().collect())
@@ -433,16 +367,9 @@ impl LlmUsageLedger {
             .map(|row| row.provider_key)
             .collect())
     }
-}
 
-/// Owns and cancels the periodic worker with the process state that started it.
-pub struct UsageFlushWorker {
-    task: JoinHandle<()>,
-}
-
-impl Drop for UsageFlushWorker {
-    fn drop(&mut self) {
-        self.task.abort();
+    fn database(&self) -> &Database {
+        &self.ledger.sink().database
     }
 }
 
