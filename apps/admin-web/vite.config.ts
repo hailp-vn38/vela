@@ -23,6 +23,7 @@ export default defineConfig(({ mode }) => {
         },
         '/health': proxyTarget,
         '/ready': proxyTarget,
+        '/v1': proxyTarget,
         '/mcp/vision/': proxyTarget,
         // Device Push Channel: MQTT over WebSocket to the local Mosquitto (compose.dev-push.yaml).
         '/mqtt-ws': {
