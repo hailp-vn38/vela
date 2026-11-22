@@ -9,6 +9,7 @@ use reqwest::StatusCode;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
+mod admin_status_usage_tests;
 mod chat_tests;
 
 struct Harness {

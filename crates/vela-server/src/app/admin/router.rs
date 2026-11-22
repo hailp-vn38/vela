@@ -50,6 +50,8 @@ pub(in crate::app) fn router(state: AppState) -> Router<AppState> {
 
 fn inference_api_routes() -> Router<AppState> {
     Router::new()
+        .route("/inference-api/status", get(inference_api::status))
+        .route("/inference-api/usage", get(inference_api::usage))
         .route(
             "/inference-api/keys",
             get(inference_api::list_keys).post(inference_api::create_key),
