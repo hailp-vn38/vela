@@ -2,6 +2,7 @@
 mod error;
 mod provider;
 mod report;
+mod sink;
 mod stats;
 mod workload;
 pub use error::BenchmarkErrorCategory;
@@ -13,6 +14,7 @@ pub use report::{
     AsrBenchmarkResult, LlmBenchmarkResult, MetricSummary, TtsBenchmarkMode, TtsBenchmarkResult,
     TtsRunMetrics, VadBenchmarkResult,
 };
+pub use sink::ReportSink;
 pub use stats::summarize;
 pub use workload::TTS_WORKLOAD_VERSION;
 
