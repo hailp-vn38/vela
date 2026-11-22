@@ -4,7 +4,7 @@
 
 **Blocked by:** 02, 03
 
-Status: claimed
+Status: resolved
 
 Spec: [provider-benchmark-module](../spec.md) · ADR: [0159](../../../docs/adr/0159-single-provider-benchmark-module.md), quyết định 1, 5, 7
 
@@ -24,3 +24,5 @@ Spec: [provider-benchmark-module](../spec.md) · ADR: [0159](../../../docs/adr/0
 
 - 2026-11-22: Gate trước code đạt. Qua `scripts/agent-test.sh run -- cargo test --quiet -p vela-server --features qualification-providers --test provider_benchmark_gate`: `AppConfig::load_for_benchmark` chấp nhận config chỉ khai báo bốn adapter `qualification_*` cho cả năm `BenchmarkTarget` (bao gồm TTS delivery). Không cần sửa `validate_providers`.
 - 2026-11-22: Integration ticket04 hoàn tất. `scripts/agent-test.sh targeted benchmark vela-server` PASS (13 passed, 1 ignored); lệnh integration qualification PASS (2 passed); `scripts/agent-test.sh check vela-server` PASS.
+
+- 2026-11-22: Resolved on `feat/provider-benchmark-module`; implementation commit `7fd41131`, integrated by `8216adbe`. Final gates passed: targeted benchmark (13 passed, 1 ignored), qualification integration (2 passed), `check vela-server`, and `package vela-server` (675s).
