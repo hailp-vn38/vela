@@ -3,6 +3,8 @@
 use super::InferenceError;
 use crate::services::llm_gateway::{GatewayBinding, GatewayVendor, LlmGatewayHub};
 use sqlx::SqlitePool;
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
 use std::sync::{Arc, RwLock};
 
 #[derive(Clone, Debug)]
@@ -13,9 +15,9 @@ pub struct ApiModel {
     pub created_at: i64,
 }
 
-/// A cheap fingerprint of the llm providers. Changes when a row is added, removed, enabled or
-/// disabled, or revised through the gateway.
-type Version = (i64, i64, i64, i64);
+/// Fingerprint of the llm providers. Tags and gateway binding live in `config_json`, so the hash
+/// covers the whole row. That catches raw SQL edits that skip the gateway's revision bump.
+type Version = u64;
 
 #[derive(Default)]
 pub(super) struct CatalogCache {
@@ -47,17 +49,16 @@ impl CatalogCache {
 }
 
 async fn load_version(pool: &SqlitePool) -> Result<Version, InferenceError> {
-    sqlx::query_as(
-        "SELECT \
-            COUNT(*), \
-            COALESCE(MAX(revision), 0), \
-            COALESCE(MAX(updated_at), 0), \
-            COALESCE(SUM(enabled), 0) \
-         FROM providers WHERE type = 'llm'",
+    let rows: String = sqlx::query_scalar(
+        "SELECT COALESCE(group_concat(key || ':' || revision || ':' || enabled || ':' || config_json, char(10)), '') \
+         FROM (SELECT key, revision, enabled, config_json FROM providers WHERE type = 'llm' ORDER BY key)",
     )
     .fetch_one(pool)
     .await
-    .map_err(|_| InferenceError::Internal)
+    .map_err(|_| InferenceError::Internal)?;
+    let mut hasher = DefaultHasher::new();
+    rows.hash(&mut hasher);
+    Ok(hasher.finish())
 }
 
 async fn load_models(hub: &LlmGatewayHub) -> Result<Vec<ApiModel>, InferenceError> {

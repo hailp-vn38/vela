@@ -344,6 +344,29 @@ async fn c5_catalog_follows_direct_provider_update() {
 }
 
 #[tokio::test]
+async fn c5_catalog_follows_raw_tag_edit_without_revision_bump() {
+    let h = spawn(true).await;
+    insert_pool_model(
+        &h.pool,
+        "openai_codex_chat",
+        json!({"gateway_binding": "pool:openai_codex", "model": "gpt-5", "tags": ["chat"]}),
+        true,
+    )
+    .await;
+    let (_, secret) = create_key(&h, "machine").await;
+    let (_, body) = list_models(&h, &secret).await;
+    assert_eq!(model_ids(&body), vec!["openai_codex/gpt-5"]);
+
+    sqlx::query("UPDATE providers SET config_json = ? WHERE key = 'openai_codex_chat'")
+        .bind(json!({"gateway_binding": "pool:openai_codex", "model": "gpt-5", "tags": ["embedding"]}).to_string())
+        .execute(&h.pool)
+        .await
+        .unwrap();
+    let (_, body) = list_models(&h, &secret).await;
+    assert!(model_ids(&body).is_empty());
+}
+
+#[tokio::test]
 async fn c7_secret_is_returned_only_by_create() {
     let h = spawn(true).await;
     let client = reqwest::Client::new();
