@@ -221,7 +221,7 @@ Text command V1 có thể mang `session_id`. Field này vắng mặt hoặc chu�
 | `listen` với `state: stop` | Chỉ finalize Manual capture đang active. |
 | `listen` với `state: detect` | Đưa text đã detect vào actor theo contract protocol. |
 | `abort` | Interruption idempotent của capture/turn đang có. |
-| `direct_speech` | Khi `features.direct_tts=true`, đọc nguyên văn `text` qua TTS của phiên, không qua ASR/LLM. Client gửi `request_id`; các frame `tts` của lượt mang `source: client_direct`. Nếu bị từ chối, server trả `tts` `state: result`, `outcome: rejected`, `reason` là mã lỗi. Giới hạn 1 giây mỗi Device dùng chung với Admin `/speak`. |
+| `direct_speech` | Khi `features.direct_tts=true`, đọc nguyên văn `text` qua TTS của phiên, không qua ASR/LLM. Client gửi `request_id`; các frame `tts` của lượt mang `source: client_direct`. Nếu bị từ chối, server trả `tts` `state: result`, `outcome: rejected`, `reason` là mã lỗi. Giới hạn 1 giây mỗi Device dùng chung với Admin `/speak`; nội dung sai trả `invalid_text` trước khi xét giới hạn. |
 | `mcp` | Route response/request Device MCP khi MCP đã được bật. |
 | binary | Một raw uplink Opus packet V1, không có header ứng dụng. |
 

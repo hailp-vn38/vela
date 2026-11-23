@@ -164,11 +164,8 @@ impl SessionActor {
         enabled: bool,
         sessions: std::sync::Arc<crate::services::active_device_sessions::ActiveDeviceSessions>,
     ) -> Self {
-        self.client_direct_speech = Some(ClientDirectSpeechConfig {
-            device,
-            enabled,
-            sessions,
-        });
+        self.client_direct_speech =
+            enabled.then_some(ClientDirectSpeechConfig { device, sessions });
         self
     }
 
@@ -183,11 +180,11 @@ impl SessionActor {
 
     /// The `tts` frame for `state`, carrying direct-speech metadata when the client asked for it.
     fn tts_frame(&self, state: &'static str) -> TtsFrame<'_> {
-        let direct = match (&self.speech_origin, state) {
-            (SpeechOrigin::ClientDirect, "sentence_start") => self.direct_source(),
-            (_, "sentence_start") => None,
-            _ => self.direct_source(),
-        };
+        // `sentence_start` carried no metadata before client direct speech; only that origin adds
+        // it, so Admin, Reminder and tool frames stay unchanged.
+        let direct = (state != "sentence_start" || self.speech_origin == SpeechOrigin::ClientDirect)
+            .then(|| self.direct_source())
+            .flatten();
         TtsFrame::new(&self.session_id, state).with_direct(direct)
     }
 
@@ -196,23 +193,67 @@ impl SessionActor {
             return None;
         }
         let request_id = self.direct_request_id.as_deref()?;
-        let (source, reminder) = match &self.speech_origin {
-            SpeechOrigin::AdminDirect => ("admin_direct", None),
-            SpeechOrigin::ClientDirect => ("client_direct", None),
+        let reminder = match &self.speech_origin {
             SpeechOrigin::Reminder {
                 reminder_id,
                 attempt_id,
-            } => (
-                "reminder",
-                Some((reminder_id.as_str(), attempt_id.as_str())),
-            ),
-            SpeechOrigin::Llm | SpeechOrigin::ToolDirect => ("tool_direct", None),
+            } => Some((reminder_id.as_str(), attempt_id.as_str())),
+            _ => None,
         };
         Some(DirectSpeechSource {
             request_id,
-            source,
+            source: speech_source(&self.speech_origin),
             reminder,
         })
+    }
+
+    /// Admits a client `direct_speech` request under the Device's shared speech cooldown, or
+    /// answers it with a rejection frame tagged with its `request_id`.
+    pub(super) fn admit_client_direct_speech(&mut self, request_id: String, text: String) {
+        use crate::session::{DirectSpeechError, DirectSpeechRequest};
+        let request = DirectSpeechRequest {
+            request_id,
+            text,
+            origin: SpeechOrigin::ClientDirect,
+        };
+        let request_id = request.request_id.clone();
+        let result = match &self.client_direct_speech {
+            None => Err(DirectSpeechError::UnsupportedFeature),
+            Some(config) => {
+                let (device, sessions) = (config.device, std::sync::Arc::clone(&config.sessions));
+                // Validate first so malformed text reports `invalid_text`, not `rate_limited`.
+                crate::session::validate_direct_speech(&request).and_then(|()| {
+                    sessions.admit_rate_limited_speech(device, || self.admit_direct_speech(request))
+                })
+            }
+        };
+        if let Err(error) = result {
+            self.reject_client_direct_speech(&request_id, error);
+        }
+    }
+
+    fn reject_client_direct_speech(
+        &self,
+        request_id: &str,
+        error: crate::session::DirectSpeechError,
+    ) {
+        let frame = TtsFrame::new(&self.session_id, "result")
+            .with_direct(Some(DirectSpeechSource {
+                request_id,
+                source: speech_source(&SpeechOrigin::ClientDirect),
+                reminder: None,
+            }))
+            .with_outcome("rejected")
+            .with_reason(error.code())
+            .to_json();
+        if self.send_control(frame).is_err() {
+            tracing::warn!(
+                event = "client_direct_speech_rejection_dropped",
+                request_id,
+                reason = error.code(),
+                "control lane unavailable; client direct speech rejection not delivered"
+            );
+        }
     }
 
     pub(super) fn direct_speech_busy(&self) -> bool {
@@ -963,5 +1004,15 @@ impl super::llm_backlog::DeltaSink for SpeechSink<'_> {
         } else {
             self.output.push_delta(text)
         }
+    }
+}
+
+/// The wire `source` of a `tts` frame spoken for `origin`.
+fn speech_source(origin: &SpeechOrigin) -> &'static str {
+    match origin {
+        SpeechOrigin::AdminDirect => "admin_direct",
+        SpeechOrigin::ClientDirect => "client_direct",
+        SpeechOrigin::Reminder { .. } => "reminder",
+        SpeechOrigin::Llm | SpeechOrigin::ToolDirect => "tool_direct",
     }
 }

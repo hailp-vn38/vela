@@ -52,6 +52,9 @@ impl ActiveDeviceSessions {
     }
 
     /// Runs an Admin or client speech admission under the same per-Device cooldown.
+    ///
+    /// Lock order is `entries` then `last_speech`: `speak` holds `entries` when it calls this, so
+    /// `admit` must never take `entries`, or the client path would deadlock against it.
     pub fn admit_rate_limited_speech(
         &self,
         device: i64,
@@ -268,37 +271,25 @@ impl ActiveDeviceSessions {
                 request.origin,
                 crate::session::SpeechOrigin::Reminder { .. }
             );
-            if is_reminder {
-                if !session.features.reminders {
-                    return Err(DirectSpeechError::UnsupportedFeature);
-                }
-            } else {
-                if !session.features.direct_tts {
-                    return Err(DirectSpeechError::UnsupportedFeature);
-                }
-            }
-            if is_reminder {
-                session
-                    .sender
+            let sender = &session.sender;
+            let send = || {
+                sender
                     .try_send(SessionEvent::DirectSpeech { request, reply })
                     .map_err(|err| match err {
                         mpsc::error::TrySendError::Full(_) => DirectSpeechError::CapacityReached,
                         mpsc::error::TrySendError::Closed(_) => DirectSpeechError::DeviceOffline,
-                    })?;
+                    })
+            };
+            if is_reminder {
+                if !session.features.reminders {
+                    return Err(DirectSpeechError::UnsupportedFeature);
+                }
+                send()?;
             } else {
-                let sender = session.sender.clone();
-                self.admit_rate_limited_speech(device, || {
-                    sender
-                        .try_send(SessionEvent::DirectSpeech { request, reply })
-                        .map_err(|err| match err {
-                            mpsc::error::TrySendError::Full(_) => {
-                                DirectSpeechError::CapacityReached
-                            }
-                            mpsc::error::TrySendError::Closed(_) => {
-                                DirectSpeechError::DeviceOffline
-                            }
-                        })
-                })?;
+                if !session.features.direct_tts {
+                    return Err(DirectSpeechError::UnsupportedFeature);
+                }
+                self.admit_rate_limited_speech(device, send)?;
             }
         }
         tokio::time::timeout(Duration::from_secs(2), received)

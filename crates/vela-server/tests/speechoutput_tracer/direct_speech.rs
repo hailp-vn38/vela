@@ -1,5 +1,90 @@
 use super::harness::*;
 
+async fn next_tts_json(
+    socket: &mut tokio_tungstenite::WebSocketStream<
+        tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>,
+    >,
+) -> serde_json::Value {
+    loop {
+        let frame = timeout(Duration::from_secs(2), socket.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        if let Message::Text(text) = frame {
+            let value: serde_json::Value = serde_json::from_str(&text).unwrap();
+            if value["type"] == "tts" {
+                return value;
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn client_direct_speech_skips_llm_and_dialogue_history_and_llm_frames_stay_unchanged() {
+    let llm_requests = Arc::new(Mutex::new(Vec::new()));
+    let providers = Arc::new(ProviderSet::with_all(
+        Arc::new(FakeVad),
+        Arc::new(FakeAsr),
+        Arc::new(RecordingLlm(Arc::clone(&llm_requests))),
+        Arc::new(FakeTts),
+    ));
+    let (base, task) = start_router_with(providers).await;
+    let mut socket = connect_router_features(&base, true).await;
+    socket
+        .send(Message::Text(
+            serde_json::json!({
+                "type":"direct_speech", "request_id":"no-llm", "text":"Den gio uong thuoc"
+            })
+            .to_string()
+            .into(),
+        ))
+        .await
+        .unwrap();
+    loop {
+        let value = next_tts_json(&mut socket).await;
+        assert_eq!(value["request_id"], "no-llm", "unexpected frame: {value}");
+        if value["state"] == "result" {
+            assert_eq!(value["outcome"], "completed");
+            break;
+        }
+    }
+    assert!(llm_requests.lock().unwrap().is_empty(), "direct speech reached the LLM");
+
+    // An ordinary LLM turn on a `direct_tts` session keeps its frames free of direct metadata,
+    // and the model never sees the direct text in its history.
+    socket
+        .send(Message::Text(
+            r#"{"type":"listen","state":"start","mode":"auto"}"#.into(),
+        ))
+        .await
+        .unwrap();
+    socket
+        .send(Message::Text(
+            r#"{"type":"listen","state":"detect","text":"xin chao"}"#.into(),
+        ))
+        .await
+        .unwrap();
+    loop {
+        let value = next_tts_json(&mut socket).await;
+        assert!(value.get("source").is_none(), "LLM frame gained metadata: {value}");
+        assert!(value.get("request_id").is_none(), "LLM frame gained metadata: {value}");
+        if value["state"] == "stop" {
+            break;
+        }
+    }
+    let requests = llm_requests.lock().unwrap().clone();
+    assert_eq!(requests.len(), 1);
+    assert!(requests[0].contains("xin chao"));
+    assert!(
+        !requests[0].contains("uong thuoc"),
+        "direct speech entered Dialogue History: {}",
+        requests[0]
+    );
+    socket.close(None).await.unwrap();
+    task.abort();
+}
+
 #[tokio::test]
 async fn client_direct_speech_abort_ends_with_cancelled_result() {
     let providers = Arc::new(ProviderSet::with_all(
@@ -315,6 +400,22 @@ async fn admin_direct_speech_uses_current_session_and_rejects_offline_legacy_and
     assert_eq!(rate_limited["source"], "client_direct");
     assert_eq!(rate_limited["outcome"], "rejected");
     assert_eq!(rate_limited["reason"], "rate_limited");
+    socket
+        .send(Message::Text(
+            serde_json::json!({
+                "type":"direct_speech", "request_id":"too-long", "text":"a".repeat(1_025)
+            })
+            .to_string()
+            .into(),
+        ))
+        .await
+        .unwrap();
+    let too_long = next_tts_json(&mut socket).await;
+    assert_eq!(too_long["request_id"], "too-long");
+    assert_eq!(
+        too_long["reason"], "invalid_text",
+        "invalid text inside the cooldown must report invalid_text, not rate_limited"
+    );
     tokio::time::sleep(Duration::from_secs(1)).await;
     socket
         .send(Message::Text(

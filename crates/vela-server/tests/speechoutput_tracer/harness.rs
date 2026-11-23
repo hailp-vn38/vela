@@ -107,6 +107,21 @@ impl LlmProvider for FakeLlm {
     }
 }
 
+/// Records every LLM request so a test can see what reached the model and its history.
+pub struct RecordingLlm(pub Arc<Mutex<Vec<String>>>);
+impl LlmProvider for RecordingLlm {
+    fn adapter(&self) -> &'static str {
+        "recording_llm"
+    }
+    fn complete(
+        &self,
+        request: &vela_server::providers::llm::LlmRequest,
+    ) -> Result<String, vela_server::providers::LlmError> {
+        self.0.lock().unwrap().push(format!("{request:?}"));
+        Ok("Xin chao ban.".into())
+    }
+}
+
 pub struct StreamingLlm;
 #[async_trait::async_trait]
 impl LlmProvider for StreamingLlm {
