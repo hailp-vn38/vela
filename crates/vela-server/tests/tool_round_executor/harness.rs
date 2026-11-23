@@ -895,6 +895,8 @@ impl Peer {
                 }
                 Some("tts") if value["state"] == "start" => self.playback.push("start"),
                 Some("tts") if value["state"] == "sentence_start" => {
+                    assert!(value.get("source").is_none());
+                    assert!(value.get("request_id").is_none());
                     self.playback.push("sentence_start");
                     if let Some(text) = value["text"].as_str() {
                         self.direct_spoken.push(text.to_owned());

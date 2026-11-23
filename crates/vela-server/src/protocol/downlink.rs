@@ -53,6 +53,8 @@ pub struct TtsFrame<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     outcome: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    reason: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     reminder_id: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     request_id: Option<&'a str>,
@@ -71,6 +73,7 @@ impl<'a> TtsFrame<'a> {
         Self {
             attempt_id: None,
             outcome: None,
+            reason: None,
             reminder_id: None,
             request_id: None,
             session_id,
@@ -100,6 +103,11 @@ impl<'a> TtsFrame<'a> {
 
     pub fn with_outcome(mut self, outcome: &'a str) -> Self {
         self.outcome = Some(outcome);
+        self
+    }
+
+    pub fn with_reason(mut self, reason: &'a str) -> Self {
+        self.reason = Some(reason);
         self
     }
 
@@ -280,6 +288,23 @@ mod tests {
                 "session_id": "s1", "type": "tts", "state": "result", "request_id": "r1",
                 "source": "reminder", "reminder_id": "rem", "attempt_id": "att",
                 "outcome": "completed"
+            })
+            .to_string()
+        );
+        assert_eq!(
+            TtsFrame::new("s1", "result")
+                .with_direct(Some(DirectSpeechSource {
+                    request_id: "rem-42",
+                    source: "client_direct",
+                    reminder: None,
+                }))
+                .with_outcome("rejected")
+                .with_reason("session_busy")
+                .to_json(),
+            json!({
+                "session_id": "s1", "type": "tts", "state": "result",
+                "request_id": "rem-42", "source": "client_direct",
+                "outcome": "rejected", "reason": "session_busy"
             })
             .to_string()
         );

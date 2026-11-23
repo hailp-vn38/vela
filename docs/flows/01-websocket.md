@@ -221,12 +221,19 @@ Text command V1 có thể mang `session_id`. Field này vắng mặt hoặc chu�
 | `listen` với `state: stop` | Chỉ finalize Manual capture đang active. |
 | `listen` với `state: detect` | Đưa text đã detect vào actor theo contract protocol. |
 | `abort` | Interruption idempotent của capture/turn đang có. |
+| `direct_speech` | Khi `features.direct_tts=true`, đọc nguyên văn `text` qua TTS của phiên, không qua ASR/LLM. Client gửi `request_id`; các frame `tts` của lượt mang `source: client_direct`. Nếu bị từ chối, server trả `tts` `state: result`, `outcome: rejected`, `reason` là mã lỗi. Giới hạn 1 giây mỗi Device dùng chung với Admin `/speak`; nội dung sai trả `invalid_text` trước khi xét giới hạn. |
 | `mcp` | Route response/request Device MCP khi MCP đã được bật. |
 | binary | Một raw uplink Opus packet V1, không có header ứng dụng. |
 
 Chi tiết capture/VAD, ASR, interrupt và MCP lần lượt ở [Flow 02](02-vad.md),
 [Flow 03](03-asr.md), [Flow 06](06-interrupt-cancellation.md) và
 [Flow 07](07-device-mcp.md).
+
+`direct_speech` cần chuỗi `request_id` và `text`; message thiếu field hoặc sai
+kiểu bị log và bỏ qua theo [Protocol Fault Boundary](../adr/0032-protocol-fault-boundary.md).
+`session_id` thiếu hoặc rỗng vẫn tương thích như các command V1 khác; ID không
+khớp phiên bị bỏ qua. Lỗi nội dung hoặc phiên bận trả kết quả từ chối gắn
+`request_id`. `abort` và barge-in hủy lượt Direct Speech theo chính sách hiện có.
 
 ### Credential qua query
 

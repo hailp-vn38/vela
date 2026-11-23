@@ -66,6 +66,12 @@ const LLM_EVENT_CAPACITY: usize = 64;
 /// it and starting the next call still has somewhere to land.
 const ASYNC_CALL_CAPACITY: usize = 2;
 
+/// Present only when the client negotiated `features.direct_tts`.
+struct ClientDirectSpeechConfig {
+    device: i64,
+    sessions: std::sync::Arc<crate::services::active_device_sessions::ActiveDeviceSessions>,
+}
+
 /// The only mutable owner of an accepted Voice Session's phase.
 pub struct SessionActor {
     session_id: String,
@@ -112,6 +118,7 @@ pub struct SessionActor {
     speech_origin: SpeechOrigin,
     direct_request_id: Option<String>,
     direct_metadata: bool,
+    client_direct_speech: Option<ClientDirectSpeechConfig>,
     direct_session_closes: Vec<CancellationToken>,
     tts_runtime: std::sync::Arc<TtsWorkerRuntime>,
     speech_output: SpeechOutput,

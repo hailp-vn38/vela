@@ -227,6 +227,7 @@ impl SessionActor {
             speech_origin: SpeechOrigin::Llm,
             direct_request_id: None,
             direct_metadata: false,
+            client_direct_speech: None,
             direct_session_closes: Vec::new(),
             tts_runtime: std::sync::Arc::clone(&runtimes.tts),
             speech_output: SpeechOutput::with_worker(

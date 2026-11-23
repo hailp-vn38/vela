@@ -332,6 +332,17 @@ impl SessionActor {
                     self.on_mcp_message(payload);
                 }
             }
+            ClientMessage::DirectSpeech {
+                session_id,
+                request_id,
+                text,
+            } => {
+                // Like every V1 command, a message for another session is not this session's
+                // to answer (Protocol Fault Boundary), so it gets no rejection frame.
+                if self.inbound_session_matches(session_id.as_deref()) {
+                    self.admit_client_direct_speech(request_id, text);
+                }
+            }
             ClientMessage::Hello(_) | ClientMessage::Reminder { .. } | ClientMessage::Unknown => {}
         }
     }

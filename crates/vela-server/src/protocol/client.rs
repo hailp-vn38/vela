@@ -114,6 +114,11 @@ pub enum ClientMessage {
         session_id: String,
         event: ReminderEvent,
     },
+    DirectSpeech {
+        session_id: Option<String>,
+        request_id: String,
+        text: String,
+    },
     Unknown,
 }
 
@@ -171,8 +176,28 @@ pub fn parse_client_message(text: &str) -> Result<ClientMessage, ProtocolError> 
             }),
         Some("mcp") => parse_mcp_message(&value),
         Some("reminder") => parse_reminder_message(&value),
+        Some("direct_speech") => parse_direct_speech_message(&value),
         _ => Ok(ClientMessage::Unknown),
     }
+}
+
+fn parse_direct_speech_message(value: &Value) -> Result<ClientMessage, ProtocolError> {
+    let (Some(session_id), Some(request_id), Some(text)) = (
+        parse_session_id(value),
+        value.get("request_id").and_then(Value::as_str),
+        value.get("text").and_then(Value::as_str),
+    ) else {
+        tracing::debug!(
+            event = "invalid_direct_speech_message",
+            "ignored malformed direct_speech message"
+        );
+        return Ok(ClientMessage::Unknown);
+    };
+    Ok(ClientMessage::DirectSpeech {
+        session_id,
+        request_id: request_id.into(),
+        text: text.into(),
+    })
 }
 
 fn parse_reminder_message(value: &Value) -> Result<ClientMessage, ProtocolError> {
@@ -308,6 +333,10 @@ fn parse_session_id(value: &Value) -> Option<Option<String>> {
         Some(_) => None,
     }
 }
+
+#[cfg(test)]
+#[path = "client_direct_speech_tests.rs"]
+mod client_direct_speech_tests;
 
 #[cfg(test)]
 mod tool_status_feature_tests {

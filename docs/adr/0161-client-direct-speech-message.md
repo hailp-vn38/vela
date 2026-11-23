@@ -1,6 +1,6 @@
 # ADR 0161 — Client yêu cầu Direct Speech qua message `direct_speech`
 
-Status: Proposed, 2026-11-22.
+Status: Accepted, 2026-11-23.
 Extends: [ADR 0088](0088-shared-session-direct-speech.md) (Direct Speech dùng chung Voice Session và SpeechOutput).
 Keeps: [ADR 0031](0031-tts-start-means-playable-audio.md) (`tts:start` nghĩa là đã có audio phát được), [ADR 0032](0032-protocol-fault-boundary.md) (Protocol Fault Boundary).
 
@@ -25,16 +25,16 @@ Hiện chưa có đường nào cho việc này:
 
 2. **Chỉ chấp nhận khi phiên đã đàm phán `features.direct_tts=true`.** Feature này đã có; trước đây nó chỉ bật metadata Direct Speech trên `tts` start/stop. Không thêm feature mới.
 
-3. **Đi thẳng vào `SessionActor`, dùng lại đường Direct Speech hiện có** với `SpeechOrigin::ClientDirect`: `SessionActor → SpeechOutput → TTS Worker → Opus → WebSocket Writer`. Không qua `ActiveDeviceSessions` vì message đến từ chính phiên đó.
+3. **Đi thẳng vào `SessionActor`, dùng lại đường Direct Speech hiện có** với `SpeechOrigin::ClientDirect`: `SessionActor → SpeechOutput → TTS Worker → Opus → WebSocket Writer`. Không định tuyến qua `ActiveDeviceSessions` vì message đến từ chính phiên đó; actor chỉ dùng `ActiveDeviceSessions::admit_rate_limited_speech` để chia sẻ bộ đếm tốc độ của Device (mục 4).
 
 4. **Cùng quy tắc như Admin Direct Speech:**
    - Cùng kiểm tra `validate_direct_speech`: `request_id` 1–128 ký tự `[A-Za-z0-9_.:-]`; `text` không rỗng, tối đa 1.024 ký tự và 4.096 byte, không có ký tự điều khiển ngoài `\n` và `\t`.
-   - Cùng giới hạn tốc độ 1 giây mỗi Device, **dùng chung một bộ đếm** với Admin `/speak`.
+   - Cùng giới hạn tốc độ 1 giây mỗi Device, **dùng chung một bộ đếm** với Admin `/speak`. Kiểm tra nội dung chạy trước giới hạn tốc độ, nên text sai luôn nhận `invalid_text`; chỉ lượt được chấp nhận mới ghi mốc thời gian.
    - Phiên bận (đang có turn, đang nghe ở manual mode, đang nói…) thì **từ chối, không xếp hàng**. Client tự thử lại.
    - Không chạy ASR/LLM, không commit user text, không thêm Dialogue History, không ghi vào Persistent Transcript.
    - `abort` và barge-in huỷ lượt này như mọi lượt Direct Speech khác.
 
-5. **Client luôn nhận được kết quả, gắn `request_id`:**
+5. **Client nhận được kết quả gắn `request_id`** cho mọi message thuộc phiên của nó. Message mang `session_id` của phiên khác bị bỏ qua như mọi command V1 khác. Nếu control lane không gửi được frame từ chối, server ghi log cảnh báo; client tự thử lại khi hết chờ:
    - Chấp nhận: các frame `tts` bình thường (`start`, `sentence_start`, `stop`) mang `request_id` và `source: "client_direct"`; kết thúc bằng `tts` `state: "result"` với `outcome` của lượt nói.
    - Từ chối: một frame `tts` `state: "result"`, `outcome: "rejected"`, `reason` là mã của `DirectSpeechError` (`unsupported_feature`, `invalid_text`, `invalid_request_id`, `session_busy`, `rate_limited`, `tts_unavailable`, `capacity_reached`, `shutting_down`).
 
@@ -52,4 +52,4 @@ Hiện chưa có đường nào cho việc này:
 - Client đã bật `direct_tts` có thể yêu cầu đọc văn bản tuỳ ý trên chính phiên của nó. Không mở thêm quyền với Device khác.
 - Admin `/speak` và client dùng chung giới hạn 1 giây, nên một bên có thể làm bên kia nhận `rate_limited`.
 - Client cũ không gửi message này nên không bị ảnh hưởng.
-- Cần cập nhật tài liệu luồng WebSocket và tài liệu giao thức.
+- Contract giao thức của message nằm trong [Flow 01 — WebSocket](../flows/01-websocket.md), tài liệu giao thức client → server duy nhất của repo.
