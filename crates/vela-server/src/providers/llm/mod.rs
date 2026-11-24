@@ -920,12 +920,15 @@ pub(crate) async fn stream_openai_structured_request(
             classify_openai_stream_error(error)
         })?;
 
+    // `produced` tracks whether any text or tool call arrived: the `llm` crate drops `error`,
+    // `response.failed`, `response.incomplete` and reasoning events, so an upstream failure
+    // otherwise surfaces as an empty stream that finishes normally.
     let events = stream::unfold(
-        (source, VecDeque::new(), false),
-        |(mut source, mut pending, mut finished)| async move {
+        (source, VecDeque::new(), false, false, false),
+        move |(mut source, mut pending, mut finished, mut produced, mut usage_reported)| async move {
             loop {
                 if let Some(event) = pending.pop_front() {
-                    return Some((event, (source, pending, finished)));
+                    return Some((event, (source, pending, finished, produced, usage_reported)));
                 }
                 if finished {
                     return None;
@@ -936,9 +939,11 @@ pub(crate) async fn stream_openai_structured_request(
                             if let Some(text) = choice.delta.content
                                 && !text.is_empty()
                             {
+                                produced = true;
                                 pending.push_back(Ok(LlmEvent::TextDelta(text)));
                             }
                             if let Some(calls) = choice.delta.tool_calls {
+                                produced |= !calls.is_empty();
                                 for call in calls {
                                     let parsed = serde_json::from_str(&call.function.arguments)
                                         .map(|arguments| {
@@ -954,6 +959,7 @@ pub(crate) async fn stream_openai_structured_request(
                             }
                         }
                         if let Some(usage) = response.usage {
+                            usage_reported = true;
                             pending.push_back(Ok(LlmEvent::Usage(TokenUsage {
                                 input_tokens: u64::from(usage.prompt_tokens),
                                 output_tokens: u64::from(usage.completion_tokens),
@@ -974,6 +980,16 @@ pub(crate) async fn stream_openai_structured_request(
                             "OpenAI-compatible LLM stream chunk failed"
                         );
                         pending.push_back(Err(LlmError::Failed));
+                        finished = true;
+                    }
+                    None if !produced => {
+                        tracing::warn!(
+                            event = "llm_provider_stream_empty",
+                            adapter,
+                            usage_reported,
+                            "OpenAI-compatible LLM stream ended without text or tool call"
+                        );
+                        pending.push_back(Err(LlmError::Rejected));
                         finished = true;
                     }
                     None => {

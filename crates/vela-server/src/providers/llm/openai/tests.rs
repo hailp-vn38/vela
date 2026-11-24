@@ -40,6 +40,25 @@ async fn openai_stream_fixture_with(
     template: OpenAiConfig,
     generation: Option<crate::providers::llm::GenerationOverrides>,
 ) -> (Vec<LlmEvent>, Value) {
+    let (results, body) = openai_stream_results_with(sse, template, generation).await;
+    let events = results.into_iter().map(Result::unwrap).collect();
+    (events, body)
+}
+
+async fn openai_stream_results(sse: &'static str) -> Vec<Result<LlmEvent, LlmError>> {
+    let template = OpenAiConfig {
+        api_key: SecretString::new("sk-test"),
+        model: "test-model".into(),
+        ..OpenAiConfig::default()
+    };
+    openai_stream_results_with(sse, template, None).await.0
+}
+
+async fn openai_stream_results_with(
+    sse: &'static str,
+    template: OpenAiConfig,
+    generation: Option<crate::providers::llm::GenerationOverrides>,
+) -> (Vec<Result<LlmEvent, LlmError>>, Value) {
     let captured: Arc<Mutex<Option<Value>>> = Arc::new(Mutex::new(None));
     let captured_state = Arc::clone(&captured);
     let app =
@@ -89,7 +108,7 @@ async fn openai_stream_fixture_with(
         .unwrap();
     let mut events = Vec::new();
     while let Some(event) = stream.next().await {
-        events.push(event.unwrap());
+        events.push(event);
     }
     let body = captured
         .lock()
@@ -161,6 +180,27 @@ async fn openai_llm_stream_without_usage_keeps_usage_unknown() {
             .iter()
             .any(|event| matches!(event, LlmEvent::Usage(_)))
     );
+}
+
+#[tokio::test]
+async fn openai_llm_stream_without_output_fails_instead_of_finishing_empty() {
+    // The `llm` crate drops `error`, `response.failed`, `response.incomplete` and reasoning
+    // events, so an upstream failure reaches the adapter as a stream with no text or tool call.
+    for sse in [
+        "data: {\"type\":\"error\",\"message\":\"upstream overloaded\"}\n\n",
+        "data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"message\":\"boom\"}}}\n\n",
+        concat!(
+            "data: {\"type\":\"response.reasoning_text.delta\",\"delta\":\"thinking\"}\n\n",
+            "data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":3,\"output_tokens\":5,\"total_tokens\":8}}}\n\n"
+        ),
+    ] {
+        let results = openai_stream_results(sse).await;
+        assert_eq!(results.last(), Some(&Err(LlmError::Rejected)), "sse: {sse}");
+        assert!(
+            !results.iter().any(|item| matches!(item, Ok(LlmEvent::Finished))),
+            "sse: {sse}"
+        );
+    }
 }
 
 #[tokio::test]
