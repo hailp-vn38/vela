@@ -1,10 +1,14 @@
+mod cdp;
 mod runtime;
+mod session;
 
 use std::{sync::Arc, time::Duration};
 
 use serde_json::Value;
 
 use crate::config::SecretString;
+
+pub(in crate::browser) use cdp::{CdpConnection, CdpError, CdpEvent, CdpEventReceiver};
 
 pub use runtime::BrowserRuntimeConfig;
 
