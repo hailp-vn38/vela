@@ -80,6 +80,7 @@ fn config(address: std::net::SocketAddr, database_url: String) -> AppConfig {
         },
         api: vela_server::config::AdminApiConfig::default(),
         shutdown: vela_server::config::ShutdownConfig::default(),
+        browser: Default::default(),
         agent: None,
         effective_agent: vela_server::config::EffectiveAgentConfig::default(),
         device_push: Default::default(),

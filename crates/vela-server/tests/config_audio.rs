@@ -106,6 +106,7 @@ fn valid_config() -> AppConfig {
         database: vela_server::config::DatabaseConfig::default(),
         api: vela_server::config::AdminApiConfig::default(),
         shutdown: vela_server::config::ShutdownConfig::default(),
+        browser: Default::default(),
         agent: None,
         effective_agent: EffectiveAgentConfig::default(),
         device_push: Default::default(),

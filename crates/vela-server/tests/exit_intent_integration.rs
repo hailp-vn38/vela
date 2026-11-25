@@ -256,6 +256,7 @@ async fn start(tool_was_advertised: Arc<AtomicBool>) -> (String, JoinHandle<()>)
         database: vela_server::config::DatabaseConfig::default(),
         api: vela_server::config::AdminApiConfig::default(),
         shutdown: vela_server::config::ShutdownConfig::default(),
+        browser: Default::default(),
         agent: None,
         effective_agent: vela_server::config::EffectiveAgentConfig::default(),
         device_push: Default::default(),

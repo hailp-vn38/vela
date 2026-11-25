@@ -188,6 +188,7 @@ impl AppConfig {
 
     pub fn validate_for_benchmark(&self, target: BenchmarkTarget) -> Result<(), ConfigError> {
         validate_deployment(self)?;
+        validate_browser(self)?;
         validate_providers(self)?;
         match target {
             BenchmarkTarget::AsrProvider
@@ -219,6 +220,7 @@ impl AppConfig {
         validate_providers(self)?;
         validate_speech_output(self)?;
         validate_deployment(self)?;
+        validate_browser(self)?;
         validate_database(self)?;
         validate_provider_health(&self.provider_health)?;
         validate_admin_api(self)?;
@@ -254,6 +256,10 @@ impl AppConfig {
     pub fn max_capture_frames(&self) -> usize {
         (self.audio.max_utterance_ms / u64::from(self.audio.frame_ms)) as usize
     }
+}
+
+fn validate_browser(config: &AppConfig) -> Result<(), ConfigError> {
+    config.browser.validate().map_err(ConfigError::Validation)
 }
 
 fn apply_provider_env_secret(id: &str, adapter: &str, target: &mut crate::config::SecretString) {

@@ -1,4 +1,5 @@
 mod cdp;
+mod connected;
 mod runtime;
 mod session;
 
@@ -9,8 +10,10 @@ use serde_json::Value;
 use crate::config::SecretString;
 
 pub(in crate::browser) use cdp::{CdpConnection, CdpError, CdpEvent, CdpEventReceiver};
+pub(in crate::browser) use connected::{BrowserCapabilities, ConnectedBrowser};
 
 pub use runtime::BrowserRuntimeConfig;
+pub(crate) use runtime::BrowserRuntimeControl;
 
 /// An isolated policy boundary for browser sessions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -160,6 +163,17 @@ pub fn init(config: BrowserRuntimeConfig) -> bool {
 /// Returns the process runtime, or an unavailable runtime before initialization.
 pub fn shared() -> Arc<dyn Browser> {
     runtime::shared()
+}
+
+pub(crate) fn init_with_control(config: BrowserRuntimeConfig) -> BrowserRuntimeControl {
+    runtime::init_with_control(config)
+}
+
+#[cfg(test)]
+pub(crate) fn local_runtime(
+    config: BrowserRuntimeConfig,
+) -> (Arc<dyn Browser>, BrowserRuntimeControl) {
+    runtime::local_runtime(config)
 }
 
 #[cfg(test)]

@@ -1,10 +1,17 @@
 use std::{
     collections::HashMap,
-    sync::{Arc, OnceLock},
+    fmt,
+    sync::{
+        Arc, OnceLock, Weak,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+    },
     time::Duration,
 };
 
-use tokio::sync::{Mutex, OwnedSemaphorePermit, Semaphore};
+use tokio::{
+    sync::{Mutex, OwnedSemaphorePermit, Semaphore},
+    time::Instant,
+};
 
 use super::{
     Browser, BrowserAvailability, BrowserCookie, BrowserError, BrowserRole, BrowserSession,
@@ -30,6 +37,29 @@ impl BrowserRuntimeConfig {
         self.adapters.insert(role, adapter);
         self
     }
+
+    pub fn from_browser_config(config: &crate::config::BrowserConfig) -> Result<Self, String> {
+        config.validate()?;
+        let mut runtime = Self::new(
+            config.max_sessions,
+            Duration::from_secs(config.acquire_timeout_secs),
+        );
+        for (role, endpoint) in [
+            (BrowserRole::Crawl, &config.crawl),
+            (BrowserRole::Trusted, &config.trusted),
+        ] {
+            if let Some(endpoint) = endpoint {
+                runtime = runtime.with_adapter(
+                    role,
+                    Arc::new(
+                        super::ConnectedBrowser::new(&endpoint.endpoint)
+                            .map_err(|error| error.to_string())?,
+                    ),
+                );
+            }
+        }
+        Ok(runtime)
+    }
 }
 
 impl Default for BrowserRuntimeConfig {
@@ -40,23 +70,55 @@ impl Default for BrowserRuntimeConfig {
 
 pub(super) struct BrowserRuntime {
     adapters: HashMap<BrowserRole, Arc<dyn Browser>>,
-    sessions: Arc<Semaphore>,
+    capacity: Arc<Semaphore>,
     acquire_timeout: Duration,
+    stopped: AtomicBool,
+    active_sessions: Mutex<HashMap<u64, Weak<RuntimeSession>>>,
+    next_session_id: AtomicU64,
 }
 
 impl BrowserRuntime {
     pub(super) fn new(config: BrowserRuntimeConfig) -> Self {
         Self {
             adapters: config.adapters,
-            sessions: Arc::new(Semaphore::new(config.max_sessions)),
+            capacity: Arc::new(Semaphore::new(config.max_sessions)),
             acquire_timeout: config.acquire_timeout,
+            stopped: AtomicBool::new(false),
+            active_sessions: Mutex::new(HashMap::new()),
+            next_session_id: AtomicU64::new(1),
         }
+    }
+
+    pub(super) fn stop_acquisition(&self) {
+        self.stopped.store(true, Ordering::Release);
+        self.capacity.close();
+    }
+
+    pub(super) async fn shutdown_until(&self, deadline: Instant) {
+        self.stop_acquisition();
+        let sessions = {
+            let mut active = self.active_sessions.lock().await;
+            let sessions = active
+                .values()
+                .filter_map(Weak::upgrade)
+                .collect::<Vec<_>>();
+            active.clear();
+            sessions
+        };
+        let close_all =
+            futures_util::future::join_all(sessions.iter().map(|session| session.close()));
+        let _ = tokio::time::timeout_at(deadline, close_all).await;
     }
 }
 
 #[async_trait::async_trait]
 impl Browser for BrowserRuntime {
     fn availability(&self, role: BrowserRole) -> BrowserAvailability {
+        if self.stopped.load(Ordering::Acquire) {
+            return BrowserAvailability::Unavailable {
+                reason: "browser runtime is shutting down".into(),
+            };
+        }
         match self.adapters.get(&role) {
             Some(adapter) => adapter.availability(role),
             None => BrowserAvailability::Unavailable {
@@ -69,6 +131,11 @@ impl Browser for BrowserRuntime {
         &self,
         request: SessionRequest,
     ) -> Result<Arc<dyn BrowserSession>, BrowserError> {
+        if self.stopped.load(Ordering::Acquire) {
+            return Err(BrowserError::Unavailable(
+                "browser runtime is shutting down".into(),
+            ));
+        }
         if request.role == BrowserRole::Crawl && !request.cookies.is_empty() {
             return Err(BrowserError::Protocol(
                 "Crawl role cannot open a session with cookies".into(),
@@ -84,17 +151,30 @@ impl Browser for BrowserRuntime {
 
         let permit = tokio::time::timeout(
             self.acquire_timeout,
-            Arc::clone(&self.sessions).acquire_owned(),
+            Arc::clone(&self.capacity).acquire_owned(),
         )
         .await
         .map_err(|_| BrowserError::Busy)?
         .map_err(|_| BrowserError::Unavailable("browser runtime is shutting down".into()))?;
 
         let session = adapter.open_session(request).await?;
-        Ok(Arc::new(RuntimeSession {
+        let session = Arc::new(RuntimeSession {
             inner: session,
             permit: Mutex::new(Some(permit)),
-        }))
+        });
+        let id = self.next_session_id.fetch_add(1, Ordering::Relaxed);
+        let mut active = self.active_sessions.lock().await;
+        active.retain(|_, session| session.strong_count() > 0);
+        if self.stopped.load(Ordering::Acquire) {
+            drop(active);
+            session.close().await;
+            return Err(BrowserError::Unavailable(
+                "browser runtime is shutting down".into(),
+            ));
+        }
+        active.insert(id, Arc::downgrade(&session));
+        drop(active);
+        Ok(session)
     }
 }
 
@@ -150,8 +230,8 @@ impl BrowserSession for RuntimeSession {
 }
 
 pub(super) struct BrowserRuntimeRegistry {
-    runtime: OnceLock<Arc<dyn Browser>>,
-    unavailable: OnceLock<Arc<dyn Browser>>,
+    runtime: OnceLock<Arc<BrowserRuntime>>,
+    unavailable: OnceLock<Arc<BrowserRuntime>>,
 }
 
 impl BrowserRuntimeRegistry {
@@ -161,6 +241,13 @@ impl BrowserRuntimeRegistry {
             .is_ok()
     }
 
+    pub(super) fn init_with_control(&self, config: BrowserRuntimeConfig) -> BrowserRuntimeControl {
+        let _ = self.runtime.set(Arc::new(BrowserRuntime::new(config)));
+        BrowserRuntimeControl(Arc::clone(
+            self.runtime.get().expect("runtime was installed"),
+        ))
+    }
+
     pub(super) fn shared(&self) -> Arc<dyn Browser> {
         self.runtime.get().cloned().unwrap_or_else(|| {
             Arc::clone(
@@ -168,6 +255,25 @@ impl BrowserRuntimeRegistry {
                     .get_or_init(|| Arc::new(BrowserRuntime::new(BrowserRuntimeConfig::default()))),
             )
         })
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct BrowserRuntimeControl(Arc<BrowserRuntime>);
+
+impl BrowserRuntimeControl {
+    pub(crate) fn stop_acquisition(&self) {
+        self.0.stop_acquisition();
+    }
+
+    pub(crate) async fn shutdown_until(&self, deadline: Instant) {
+        self.0.shutdown_until(deadline).await;
+    }
+}
+
+impl fmt::Debug for BrowserRuntimeControl {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("BrowserRuntimeControl")
     }
 }
 
@@ -187,6 +293,21 @@ fn global_registry() -> &'static BrowserRuntimeRegistry {
 
 pub(super) fn init(config: BrowserRuntimeConfig) -> bool {
     global_registry().init(config)
+}
+
+pub(super) fn init_with_control(config: BrowserRuntimeConfig) -> BrowserRuntimeControl {
+    global_registry().init_with_control(config)
+}
+
+#[cfg(test)]
+pub(super) fn local_runtime(
+    config: BrowserRuntimeConfig,
+) -> (Arc<dyn Browser>, BrowserRuntimeControl) {
+    let runtime = Arc::new(BrowserRuntime::new(config));
+    (
+        Arc::clone(&runtime) as Arc<dyn Browser>,
+        BrowserRuntimeControl(runtime),
+    )
 }
 
 pub(super) fn shared() -> Arc<dyn Browser> {

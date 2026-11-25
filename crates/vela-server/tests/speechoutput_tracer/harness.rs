@@ -417,6 +417,7 @@ pub async fn start_router_with_limits(
             ..Default::default()
         },
         shutdown: vela_server::config::ShutdownConfig::default(),
+        browser: Default::default(),
         agent: None,
         effective_agent: vela_server::config::EffectiveAgentConfig::default(),
         device_push: Default::default(),

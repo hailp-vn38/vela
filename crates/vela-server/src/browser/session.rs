@@ -9,8 +9,8 @@ use std::{
 use serde_json::{Value, json};
 
 use super::{
-    BrowserCookie, BrowserError, BrowserSession, CdpConnection, CdpError, CdpEvent,
-    CdpEventReceiver, CookieParam, PageLoad, SameSite, SessionRequest, WaitUntil,
+    BrowserCapabilities, BrowserCookie, BrowserError, BrowserSession, CdpConnection, CdpError,
+    CdpEvent, CdpEventReceiver, CookieParam, PageLoad, SameSite, SessionRequest, WaitUntil,
 };
 use crate::config::SecretString;
 
@@ -23,6 +23,7 @@ pub(in crate::browser) struct CdpBrowserSession {
     browser_context_id: String,
     session_id: String,
     _events: CdpEventReceiver,
+    _capabilities: BrowserCapabilities,
     closed: AtomicBool,
 }
 
@@ -30,6 +31,14 @@ impl CdpBrowserSession {
     pub async fn open(
         connection: Arc<CdpConnection>,
         request: &SessionRequest,
+    ) -> Result<Arc<Self>, BrowserError> {
+        Self::open_with_capabilities(connection, request, BrowserCapabilities::default()).await
+    }
+
+    pub async fn open_with_capabilities(
+        connection: Arc<CdpConnection>,
+        request: &SessionRequest,
+        capabilities: BrowserCapabilities,
     ) -> Result<Arc<Self>, BrowserError> {
         let _ = (
             request.role,
@@ -54,6 +63,7 @@ impl CdpBrowserSession {
             Arc::clone(&connection),
             browser_context_id.clone(),
             &request.cookies,
+            capabilities,
         )
         .await;
         match session {
@@ -75,6 +85,7 @@ impl CdpBrowserSession {
         connection: Arc<CdpConnection>,
         browser_context_id: String,
         cookies: &[CookieParam],
+        capabilities: BrowserCapabilities,
     ) -> Result<Arc<Self>, BrowserError> {
         let target = connection
             .send(
@@ -132,6 +143,7 @@ impl CdpBrowserSession {
             browser_context_id,
             session_id,
             _events: events,
+            _capabilities: capabilities,
             closed: AtomicBool::new(false),
         }))
     }

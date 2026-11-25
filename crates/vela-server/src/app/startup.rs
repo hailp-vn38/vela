@@ -9,6 +9,7 @@ use super::{
     AppState, GatewayRuntimeDependencies, admin, router_with_wired_state, state, wiki_sync,
 };
 use crate::{
+    browser::{self, BrowserRuntimeConfig},
     config::{AppConfig, ConfigError},
     database::{
         Database, DatabaseError, DesiredProvider, ProviderLoadPlan,
@@ -137,8 +138,22 @@ impl Startup {
         // only a deployment config is a complete, checkable description of what will load.
         if matches!(providers, ProviderSource::Deployment) {
             config.validate()?;
+        } else {
+            config
+                .browser
+                .validate()
+                .map_err(|error| BootstrapError::Config(ConfigError::Validation(error)))?;
         }
         let lifecycle = lifecycle.unwrap_or_else(|| RuntimeLifecycle::from_config(&config));
+        let browser_runtime = BrowserRuntimeConfig::from_browser_config(&config.browser)
+            .map_err(BootstrapError::WorkerRuntime)?;
+        let browser_control = browser::init_with_control(browser_runtime);
+        if config.browser.crawl.is_some()
+            || config.browser.trusted.is_some()
+            || config.browser.site_auth.is_some()
+        {
+            lifecycle.observe_browser_runtime(&browser_control);
+        }
         let database = Database::connect(&config.database).await?;
         recover_wiki_conversations(&database).await?;
         let mut state = match providers {

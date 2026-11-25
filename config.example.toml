@@ -90,6 +90,21 @@ presence_interval_seconds = 60 # 0 disables Presence Beat; otherwise minimum 15 
 [shutdown]
 grace_ms = 15000
 
+[browser]
+max_sessions = 4
+acquire_timeout_secs = 10
+
+# A browser role can only connect to an externally managed endpoint.
+# [browser.crawl]
+# kind = "connect"
+# endpoint = "http://browser-crawl:9222"
+# [browser.trusted]
+# kind = "connect"
+# endpoint = "http://browser-trusted:9222"
+# [browser.site_auth]
+# kind = "connect"
+# endpoint = "http://browser-site-auth:9222"
+
 # Provider Health performs free probes only while a provider is bound or has recent LLM traffic.
 [provider_health]
 enabled = true

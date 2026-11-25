@@ -51,6 +51,21 @@ presence_interval_seconds = 60 # 0 disables Presence Beat; otherwise minimum 15 
 [shutdown]
 grace_ms = 15000
 
+[browser]
+max_sessions = 4
+acquire_timeout_secs = 10
+
+# Configure only the roles enabled by this deployment.
+# [browser.crawl]
+# kind = "connect"
+# endpoint = "http://browser-crawl:9222"
+# [browser.trusted]
+# kind = "connect"
+# endpoint = "http://browser-trusted:9222"
+# [browser.site_auth]
+# kind = "connect"
+# endpoint = "http://browser-site-auth:9222"
+
 [runtime.onnx]
 library = "/app/runtime/onnxruntime/libonnxruntime.so"
 

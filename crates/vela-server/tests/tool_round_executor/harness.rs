@@ -570,6 +570,7 @@ pub fn config_with_external(
         },
         api: Default::default(),
         shutdown: Default::default(),
+        browser: Default::default(),
         agent: None,
         effective_agent: Default::default(),
         device_push: Default::default(),

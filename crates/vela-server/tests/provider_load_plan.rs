@@ -86,6 +86,7 @@ fn config(url: String) -> AppConfig {
             ..Default::default()
         },
         shutdown: Default::default(),
+        browser: Default::default(),
         agent: None,
         effective_agent: Default::default(),
         device_push: Default::default(),

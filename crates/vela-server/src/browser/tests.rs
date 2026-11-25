@@ -3,8 +3,8 @@ use std::{sync::Arc, time::Duration};
 use serde_json::json;
 
 use super::{
-    Browser, BrowserCookie, BrowserError, BrowserRole, BrowserRuntimeConfig, CookieParam, PageLoad,
-    SameSite, SessionRequest, WaitUntil,
+    Browser, BrowserAvailability, BrowserCookie, BrowserError, BrowserRole, BrowserRuntimeConfig,
+    CookieParam, PageLoad, SameSite, SessionRequest, WaitUntil,
     runtime::{BrowserRuntime, BrowserRuntimeRegistry},
     testing::{FakeBrowser, FakeCall},
 };
@@ -141,6 +141,30 @@ fn browser_shared_registry_is_unavailable_before_init_and_ignores_later_init() {
     assert!(matches!(
         registry.shared().availability(BrowserRole::Trusted),
         super::BrowserAvailability::Unavailable { .. }
+    ));
+}
+
+#[test]
+fn browser_runtime_config_builds_adapters_for_configured_roles() {
+    let config = crate::config::BrowserConfig {
+        max_sessions: 2,
+        acquire_timeout_secs: 3,
+        crawl: Some(crate::config::BrowserEndpointConfig {
+            kind: "connect".into(),
+            endpoint: "http://localhost:9222".into(),
+        }),
+        trusted: None,
+        site_auth: None,
+    };
+    let runtime = BrowserRuntime::new(BrowserRuntimeConfig::from_browser_config(&config).unwrap());
+
+    assert_eq!(
+        runtime.availability(BrowserRole::Crawl),
+        BrowserAvailability::Available
+    );
+    assert!(matches!(
+        runtime.availability(BrowserRole::Trusted),
+        BrowserAvailability::Unavailable { .. }
     ));
 }
 

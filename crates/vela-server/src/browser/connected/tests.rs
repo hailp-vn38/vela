@@ -1,0 +1,252 @@
+use std::{
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
+    time::Duration,
+};
+
+use axum::{
+    Router,
+    extract::{
+        State, WebSocketUpgrade,
+        ws::{Message, WebSocket},
+    },
+    http::HeaderMap,
+    response::IntoResponse,
+    routing::get,
+};
+use serde_json::{Value, json};
+use tokio::{net::TcpListener, task::JoinHandle};
+use tokio_util::sync::CancellationToken;
+
+use super::{BrowserCapabilities, ConnectedBrowser};
+use crate::browser::{Browser, BrowserRole, SessionRequest, WaitUntil};
+
+struct FakeState {
+    host_headers: Mutex<Vec<String>>,
+    connections: AtomicUsize,
+    schema_probes: AtomicUsize,
+    disposed_contexts: Mutex<Vec<String>>,
+    close_first_after_setup: bool,
+}
+
+struct FakeServer {
+    endpoint: String,
+    state: Arc<FakeState>,
+    shutdown: CancellationToken,
+    task: JoinHandle<()>,
+}
+
+async fn fake_server(close_first_after_setup: bool) -> FakeServer {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let state = Arc::new(FakeState {
+        host_headers: Mutex::new(Vec::new()),
+        connections: AtomicUsize::new(0),
+        schema_probes: AtomicUsize::new(0),
+        disposed_contexts: Mutex::new(Vec::new()),
+        close_first_after_setup,
+    });
+    let router = Router::new()
+        .route("/json/version", get(discovery))
+        .route("/devtools/browser/test", get(websocket))
+        .with_state(Arc::clone(&state));
+    let shutdown = CancellationToken::new();
+    let stop = shutdown.clone();
+    let task = tokio::spawn(async move {
+        axum::serve(listener, router)
+            .with_graceful_shutdown(stop.cancelled_owned())
+            .await
+            .unwrap();
+    });
+    FakeServer {
+        endpoint: format!("http://{address}"),
+        state,
+        shutdown,
+        task,
+    }
+}
+
+impl FakeServer {
+    async fn stop(self) {
+        self.shutdown.cancel();
+        self.task.await.unwrap();
+    }
+}
+
+async fn discovery(State(state): State<Arc<FakeState>>, headers: HeaderMap) -> impl IntoResponse {
+    record_host(&state, &headers);
+    axum::Json(json!({
+        // The adapter must discard this host and port and use the configured endpoint.
+        "webSocketDebuggerUrl": "ws://remote-host.invalid:91/devtools/browser/test"
+    }))
+}
+
+async fn websocket(
+    State(state): State<Arc<FakeState>>,
+    headers: HeaderMap,
+    upgrade: WebSocketUpgrade,
+) -> impl IntoResponse {
+    record_host(&state, &headers);
+    let connection_number = state.connections.fetch_add(1, Ordering::SeqCst);
+    upgrade.on_upgrade(move |socket| serve_cdp(socket, state, connection_number))
+}
+
+fn record_host(state: &FakeState, headers: &HeaderMap) {
+    let host = headers
+        .get(axum::http::header::HOST)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+        .to_string();
+    state
+        .host_headers
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .push(host);
+}
+
+async fn serve_cdp(mut socket: WebSocket, state: Arc<FakeState>, connection_number: usize) {
+    let mut session_number = 0;
+    while let Some(Ok(Message::Text(text))) = socket.recv().await {
+        let command: Value = serde_json::from_str(text.as_str()).unwrap();
+        let result = match command["method"].as_str().unwrap() {
+            "Target.getBrowserContexts" => {
+                if connection_number == 0 {
+                    json!({"browserContextIds": ["orphan-a", "orphan-b"]})
+                } else {
+                    json!({"browserContextIds": []})
+                }
+            }
+            "Target.disposeBrowserContext" => {
+                state
+                    .disposed_contexts
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .push(
+                        command["params"]["browserContextId"]
+                            .as_str()
+                            .unwrap()
+                            .to_string(),
+                    );
+                json!({})
+            }
+            "Schema.getDomains" => {
+                state.schema_probes.fetch_add(1, Ordering::SeqCst);
+                json!({"domains": [
+                    {"name": "Fetch", "commands": [{"name": "enable"}]},
+                    {
+                        "name": "Page",
+                        "commands": [{"name": "setLifecycleEventsEnabled"}],
+                        "events": [{"name": "lifecycleEvent"}]
+                    },
+                    {"name": "Network", "commands": [{"name": "getCookies"}]},
+                    {"name": "Storage", "commands": [{"name": "getCookies"}]}
+                ]})
+            }
+            "Target.createBrowserContext" => {
+                session_number += 1;
+                json!({"browserContextId": format!("context-{connection_number}-{session_number}")})
+            }
+            "Target.createTarget" => json!({"targetId": format!("target-{session_number}")}),
+            "Target.attachToTarget" => json!({"sessionId": format!("session-{session_number}")}),
+            "Runtime.evaluate" => {
+                json!({"result": {"type": "string", "value": "https://example.test/final"}})
+            }
+            _ => json!({}),
+        };
+        let response = Message::Text(
+            json!({"id": command["id"], "result": result})
+                .to_string()
+                .into(),
+        );
+        if socket.send(response).await.is_err() {
+            return;
+        }
+        if state.close_first_after_setup
+            && connection_number == 0
+            && command["method"] == "Network.enable"
+        {
+            let _ = socket.send(Message::Close(None)).await;
+            return;
+        }
+    }
+}
+
+fn request() -> SessionRequest {
+    SessionRequest {
+        role: BrowserRole::Trusted,
+        cookies: Vec::new(),
+        block_resources: Vec::new(),
+        allowed_hosts: Vec::new(),
+    }
+}
+
+#[tokio::test]
+async fn connected_browser_discovers_rewrites_host_cleans_contexts_and_caches_capabilities() {
+    let server = fake_server(false).await;
+    let browser = ConnectedBrowser::new(&server.endpoint).unwrap();
+
+    let first = browser.open_session(request()).await.unwrap();
+    first.close().await;
+    let second = browser.open_session(request()).await.unwrap();
+    second.close().await;
+
+    let connected = browser.state.lock().await;
+    assert_eq!(
+        connected.as_ref().unwrap().capabilities,
+        BrowserCapabilities {
+            fetch: true,
+            lifecycle_events: true,
+            storage_cookies: true,
+            network_cookies: true,
+        }
+    );
+    drop(connected);
+    assert_eq!(server.state.schema_probes.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        server
+            .state
+            .disposed_contexts
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .iter()
+            .filter(|context| context.starts_with("orphan-"))
+            .count(),
+        2
+    );
+    let hosts = server
+        .state
+        .host_headers
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    assert_eq!(hosts.len(), 2);
+    assert!(hosts.iter().all(|host| host == "localhost"));
+    drop(hosts);
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn connected_browser_marks_lost_sessions_crashed_and_rediscovers_on_reconnect() {
+    let server = fake_server(true).await;
+    let browser = ConnectedBrowser::new(&server.endpoint).unwrap();
+
+    let stale = browser.open_session(request()).await.unwrap();
+    let failure = stale
+        .navigate(
+            "https://example.test/start",
+            WaitUntil::Load,
+            Duration::from_secs(1),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(failure, crate::browser::BrowserError::Crashed);
+    stale.close().await;
+
+    let recovered = browser.open_session(request()).await.unwrap();
+    recovered.close().await;
+
+    assert_eq!(server.state.connections.load(Ordering::SeqCst), 2);
+    assert_eq!(server.state.schema_probes.load(Ordering::SeqCst), 2);
+    server.stop().await;
+}

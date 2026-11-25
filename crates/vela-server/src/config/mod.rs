@@ -5,9 +5,11 @@ use std::{
 };
 use url::Url;
 
+mod browser;
 mod memory;
 mod orchestrator_wiki;
 mod validation;
+pub use browser::{BrowserConfig, BrowserEndpointConfig};
 pub use memory::MemorySectionConfig;
 pub use orchestrator_wiki::{
     OrchestratorSectionConfig, WikiMcpConfig, WikiSectionConfig, WikiSyncConfig,
@@ -67,6 +69,8 @@ pub struct AppConfig {
     pub api: AdminApiConfig,
     #[serde(default)]
     pub shutdown: ShutdownConfig,
+    #[serde(default)]
+    pub browser: BrowserConfig,
     #[serde(default)]
     pub device_push: DevicePushConfig,
     #[serde(default)]
