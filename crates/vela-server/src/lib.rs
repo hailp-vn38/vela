@@ -4,6 +4,7 @@ pub mod app;
 pub mod assets;
 pub mod audio;
 pub mod benchmark;
+pub mod browser;
 pub mod config;
 pub mod database;
 pub mod lifecycle;

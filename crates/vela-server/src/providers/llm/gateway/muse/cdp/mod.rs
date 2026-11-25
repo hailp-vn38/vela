@@ -13,29 +13,7 @@ use serde_json::Value;
 pub(crate) use self::bootstrap::extract_wss_via_chromium;
 #[cfg_attr(test, allow(unused_imports))]
 pub(crate) use self::engine::CdpBrowserEngine;
-
-#[derive(Clone, PartialEq)]
-pub(crate) struct CookieParam {
-    pub name: String,
-    pub value: String,
-    pub domain: String,
-    pub path: String,
-    pub secure: bool,
-    pub expires: f64,
-}
-
-impl std::fmt::Debug for CookieParam {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("CookieParam")
-            .field("name", &self.name)
-            .field("value", &"[REDACTED]")
-            .field("domain", &self.domain)
-            .field("path", &self.path)
-            .field("secure", &self.secure)
-            .field("expires", &self.expires)
-            .finish()
-    }
-}
+pub(crate) use crate::browser::CookieParam;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub(crate) enum CdpError {
