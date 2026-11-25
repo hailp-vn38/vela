@@ -44,7 +44,7 @@ Thuật ngữ thiết kế (module, interface, seam, adapter, depth) dùng theo 
 | `MuseOAuthDriver::verify_and_renew_session` | Tier 3 khi gia hạn phiên | `services/llm_gateway/vendors/muse.rs:227` |
 | ~~`MuseOAuthDriver::poll_pkce_session`~~ | ~~Login tương tác, bắt cookie~~ — **đã gỡ khỏi code**; Muse chỉ import cookie | — |
 
-Phần tái dùng được là `muse/cdp/session.rs`, `muse/cdp/engine.rs` và hai trait trong `muse/cdp/mod.rs`. Fake adapter đã có ở `services/llm_gateway/tests.rs:761`. Riêng `muse/cdp/bootstrap.rs` chứa logic của Muse nên ở lại Muse.
+Phần tái dùng được là `muse/cdp/session.rs`, `muse/cdp/engine.rs` và hai trait trong `muse/cdp/mod.rs`. **Chưa có fake adapter** (kiểm 2026-11-25): test đi nhánh `#[cfg(test)]` đặt engine là `None`, nên tier 3 chưa có test nào. Riêng `muse/cdp/bootstrap.rs` chứa logic của Muse nên ở lại Muse.
 
 ### 2.2. Vấn đề cần giải quyết
 
@@ -63,7 +63,7 @@ Phần tái dùng được là `muse/cdp/session.rs`, `muse/cdp/engine.rs` và h
 
 ### 2.3. Các ràng buộc phát hiện được
 
-- **`fetch_html` không nằm trong repo.** Tool này thuộc crate `orchestrator-flow` 0.1.2 (`src/tools/web.rs`), tải trang bằng `curl` và cache theo URL trong `HtmlWorkspace`. Vì thế không sửa được tại chỗ. Tuy nhiên `HtmlWorkspace::insert_cached_html` là public, nên có đường nối sang tool mới (xem [mục 6](#6-lớp-crawl)).
+- **`fetch_html` không nằm trong repo.** Tool này thuộc crate `orchestrator-flow` (0.6.1 tại 2026-11-25, `src/tools/web.rs`), tải trang bằng `curl` và cache theo URL trong `HtmlWorkspace`. Vì thế không sửa được tại chỗ. Tuy nhiên `HtmlWorkspace::insert_cached_html` là public, nên có đường nối sang tool mới (xem [mục 6](#6-lớp-crawl)).
 - **`LlmGatewayConfig` có `deny_unknown_fields`** (`gateway/config.rs:103`). Xoá thẳng `cdp_port`/`headless` sẽ làm hỏng việc đọc `config_json` đã lưu (xem [mục 8](#8-cấu-hình)).
 - **`compose.yaml` chưa có giới hạn tài nguyên hay network tự định nghĩa.** Voice hiện chưa được bảo vệ khỏi một process ăn hết RAM.
 
@@ -243,7 +243,7 @@ Thêm `HostTool` mới tên `fetch_rendered_html`, không sửa `fetch_html`:
 
 Agent chọn tool tường minh, không fallback ngầm, vì render tốn tài nguyên hơn `curl` nhiều.
 
-**Cần kiểm tra khi làm:** `WorkspaceToolKit` có cho lấy `html_workspace` hay không. Nếu không, cần bổ sung accessor trong `orchestrator-flow` rồi nâng version; không fork crate chỉ vì việc này.
+**Đã kiểm 2026-11-25:** `WorkspaceToolKit::html_workspace` là field public ở `orchestrator-flow` 0.6.1, không cần sửa thư viện.
 
 ### 6.2. Plugin
 
@@ -257,8 +257,8 @@ Plugin crawl sau này gọi qua server, không nhận CDP. ADR 0101 coi plugin l
 
 ### 7.1. `BrowserRuntime`
 
-- Một instance duy nhất cho toàn process, truy cập qua `browser::shared()` theo mẫu `SharedGatewayHub::global()`, vì `default_vendor_drivers()` và `GLOBAL_POOLS` đều là global.
-- `browser::init(config)` gọi lúc khởi động. Khi chưa init, `shared()` trả về bản `Unavailable`. Nhờ đó xoá được các nhánh `#[cfg(test)]` (lỗi 10), test vẫn truyền fake qua constructor.
+- Một instance duy nhất cho toàn process, truy cập qua `browser::shared()` theo mẫu `OnceLock` của `SystemLogHub::global()`, vì `default_vendor_drivers()` và `GLOBAL_POOLS` đều là global.
+- `browser::init(config)` gọi trong `app::Startup` (ADR 0158). Khi chưa init, `shared()` trả về bản `Unavailable`. Gọi `init` lần nữa không panic, lần đầu thắng, vì test dựng app nhiều lần trong một process. Nhờ đó xoá được các nhánh `#[cfg(test)]` (lỗi 10), test vẫn truyền fake qua constructor.
 - Giữ `Semaphore` theo `max_sessions`; hết chỗ sau `acquire_timeout` thì trả `Busy`.
 - `shutdown()` gọi từ `RuntimeLifecycle::shutdown` (`lifecycle.rs:363`).
 
@@ -317,7 +317,7 @@ Role không được cấu hình sẽ là `Unavailable`. `CHROMIUM_PATH` vẫn �
 
 Do `deny_unknown_fields`, phải làm theo hai bước:
 
-1. **Bản đầu:** giữ hai field trong `LlmGatewayConfig` với `#[serde(default, skip_serializing)]` và bỏ qua giá trị. Gỡ khỏi `gateway/descriptor.rs:128,138`, `MuseCatalogOptions`, `provider_catalog/discovery.rs:197-202,349-360`, `provider_catalog/resolved.rs:296-297`, `agent_settings/gateway_executor.rs:88-89`, `services/llm_gateway/hub.rs:838-839`, và các test.
+1. **Bản đầu:** giữ hai field trong `LlmGatewayConfig` với `#[serde(default, skip_serializing)]` và bỏ qua giá trị. Gỡ `effective_cdp_port`/`effective_headless` và điều kiện `cdp_port >= 1024` trong validate ở `gateway/config.rs`; gỡ khỏi `gateway/descriptor.rs` (Admin UI render form từ đây), `MuseCatalogOptions`, `provider_catalog/discovery.rs`, `provider_catalog/resolved.rs`, `agent_settings/gateway_executor.rs`, `services/llm_gateway/hub/pools.rs`, `gateway/provider/mod.rs`, `vendors/muse.rs`, và các test.
 2. **Bản sau:** khi `config_json` đã được ghi lại không còn hai field, xoá hẳn khỏi struct.
 
 **Cần kiểm tra:** `provider_catalog/resolved.rs:72` dùng `muse_options.is_some()`, và `discovery.rs:197` tính giá trị này một phần từ `cdp_port`/`headless`. Khi gỡ phải giữ nguyên hành vi với provider chỉ đặt `account_concurrency`.
@@ -421,7 +421,7 @@ Rule phải được lưu qua reboot, ví dụ bằng `iptables-persistent` ho�
 | `muse/pool/mod.rs:96-103` | Bỏ tạo engine; dùng `browser::shared()`, fake truyền qua `new_with_options` |
 | `vendors/muse.rs:36-40, 62-74` | Bỏ hằng số cổng và hai engine |
 | ~~`login_pages`, `login_unavailable_states`, `abandon_pkce_session`~~ | **Bỏ khỏi phạm vi:** login tương tác của Muse đã gỡ, Muse chỉ import cookie. Role `Interactive` không còn |
-| `services/llm_gateway/tests.rs:761` | Chuyển fake sang trait mới, giữ nguyên các kịch bản |
+| Test tier 3 | Chưa có; viết mới qua fake của module `browser` |
 
 Khi `Trusted` chưa cấu hình, tier 3 báo `Unavailable` và đi theo nhánh lỗi sẵn có của tier này. Log một lần rõ ràng là fallback đang tắt.
 
@@ -581,7 +581,7 @@ pub enum BrowserError {
 }
 ```
 
-Muse chuyển `Vec<BrowserCookie>` về map tên → giá trị ở phía Muse. `call_function` và `cookies()` đầy đủ có caller là `site_auth` của crawl (login `form`, lưu cookie jar).
+`cookies()` dùng dạng này ngay từ Phase 1 để Muse chỉ chuyển một lần; Muse chuyển `Vec<BrowserCookie>` về map tên → giá trị ở phía Muse. `SecretString` là kiểu sẵn có ở `config/providers.rs`. `call_function` và `cookies()` đầy đủ có caller là `site_auth` của crawl (login `form`, lưu cookie jar).
 
 ### 14.4. Container obscura
 

@@ -25,7 +25,7 @@ Gom mọi điều khiển browser về một module `crate::browser` với inter
 - **R3** Session giữ một suất `max_sessions` tới khi đóng; hết chỗ sau `acquire_timeout` → `Busy`.
 - **R4** Mọi thao tác có timeout.
 - **R5** `Crawl` từ chối cookie.
-- **R6** Giá trị cookie và tham số `call_function` không xuất hiện trong log, `Debug`, lỗi.
+- **R6** Giá trị cookie, tham số `call_function` và giá trị trả về của `evaluate_json`/`call_function` (Muse đọc token qua đây) không xuất hiện trong log, `Debug`, lỗi.
 - **R7** Không có thao tác nào lộ CDP thô ra ngoài module.
 - **R8** Role chưa cấu hình → `Unavailable`; không nhánh `#[cfg(test)]` trong constructor production.
 - **B1–B5** Invariant của role `SiteAuth` (mục 14.5).
@@ -62,3 +62,20 @@ Ticket web-crawl 11 cần ticket 07 và 13 của tracker này; web-crawl 12 cầ
 - Test với browser thật chỉ chạy khi đặt `BROWSER_TEST_ENDPOINT` (obscura); đã đặt mà endpoint lỗi thì test fail, không skip.
 - Số dòng trong tài liệu thiết kế đã lệch; tìm lại bằng grep.
 - Bằng chứng ghi dưới `## Comments`: commit, gate đã chạy, thời gian.
+
+## Comments
+
+**2026-11-25 — review spec với code tại `ac6859fb`.** Sửa trong ticket và tài liệu thiết kế:
+
+- Không có fake browser nào trong repo (`services/llm_gateway/tests.rs` không có); test Muse đi nhánh `#[cfg(test)]` trả `None`, nên tier 3 chưa có test. Ticket 02 tạo fake mới, ticket 05 viết test tier 3 mới thay vì "giữ kịch bản".
+- `SharedGatewayHub::global()` không tồn tại; mẫu global dùng `OnceLock` như `SystemLogHub::global()`. `init` phải chịu được việc gọi nhiều lần vì test dựng app qua `app::Startup` nhiều lần trong một process.
+- `browser::init`/`shutdown` chuyển từ ticket 05 sang ticket 07 (đúng tên ticket "lifecycle"); lỗi 7 xong ở 07.
+- `cookies()` dùng dạng cuối `Vec<BrowserCookie>` ngay từ ticket 02 để Muse không phải chuyển hai lần; `CookieParam` chuyển vào `browser` ở ticket 02 để module không import Muse.
+- Ticket 03 ghi rõ hành vi `navigate` trước ticket 06.
+- Ticket 05 giới hạn việc xoá `cfg(test)` vào nhánh chọn browser; `verify_online: !cfg!(test)` ngoài phạm vi.
+- Ticket 10: `WorkspaceToolKit::html_workspace` là field public ở `orchestrator-flow` 0.6.1, không cần sửa thư viện.
+- Ticket 11: Admin UI render từ `descriptor.rs`; thêm `effective_*` và điều kiện validate `cdp_port >= 1024`; đường dẫn `hub/pools.rs`, `provider/mod.rs`.
+- Ticket 08: config production nằm ở `docker/config.prod.toml`, `docker/config.prod.example.toml`.
+- Ticket 09: mất kết nối giả lập bằng TCP proxy trong test.
+- Ticket 13: dùng chung một handler `Fetch` với chặn resource của ticket 06.
+- R6 mở rộng cho giá trị trả về của `evaluate_json`/`call_function`.

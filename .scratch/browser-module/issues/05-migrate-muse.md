@@ -7,24 +7,24 @@ Blocked by: 07
 
 ## Bối cảnh
 
-Mục 10 và 14 của [tài liệu thiết kế](../../../docs/chromium-browser-module-implementation-guide.md). Muse đã chỉ đăng nhập bằng import cookie (`import_cookie_session`); `login_pages` và `poll_pkce_session` không còn trong code. Chỗ còn dùng browser là fallback tier 3 (`extract_wss_via_chromium`) và `SharedMusePool`. Sửa lỗi 1, 2, 3, 7, 10 của mục 2.2. Invariant R1, R8.
+Mục 10 và 14 của [tài liệu thiết kế](../../../docs/chromium-browser-module-implementation-guide.md). Muse đã chỉ đăng nhập bằng import cookie (`import_cookie_session`); `login_pages` và `poll_pkce_session` không còn trong code. Chỗ còn dùng browser là fallback tier 3 (`extract_wss_via_chromium`) và `SharedMusePool`. Sửa lỗi 1, 2, 3, 10 của mục 2.2 (lỗi 7 xong ở ticket 07 cùng `browser::init`/`shutdown`). Invariant R1, R8.
 
 ## Việc cần làm
 
-1. `muse/cdp/bootstrap.rs` → `muse/browser_bootstrap.rs`, đổi tên hàm `extract_wss_via_chromium` thành tên theo vai trò (ví dụ `extract_wss_via_browser`), nhận `&dyn Browser`, role `Trusted`, dọn dẹp chỉ còn `session.close()`.
-2. `SharedMusePool` và `MuseOAuthDriver` dùng `browser::shared()`; fake truyền qua constructor. Xoá các nhánh `#[cfg(test)]` trong constructor production (tìm bằng grep `CdpBrowserEngine` và `cfg(test)` trong `muse/pool/mod.rs`, `vendors/muse.rs`).
+1. `muse/cdp/bootstrap.rs` → `muse/browser_bootstrap.rs`, đổi tên hàm `extract_wss_via_chromium` thành tên theo vai trò (ví dụ `extract_wss_via_browser`), nhận `&dyn Browser`, role `Trusted`, dọn dẹp chỉ còn `session.close()`. Chuyển `Vec<BrowserCookie>` về map tên → giá trị ở đây (`SecretString::expose`); giữ logic gộp cookie hiện có (chỉ nhận cookie mới khi có `hatch_sess`).
+2. `SharedMusePool` (`for_gateway_lease`) và `MuseOAuthDriver::new` lấy browser từ `browser::shared()`; test truyền fake qua `new_with_options` và một constructor nhận `Arc<dyn Browser>` cho driver. Xoá các nhánh `#[cfg(test)]`/`#[cfg(not(test))]` **chọn browser engine** (tìm `CdpBrowserEngine` trong `muse/pool/mod.rs`, `vendors/muse.rs`). Giữ nguyên `custom_transport` → không dùng browser. `verify_online: !cfg!(test)` không thuộc phạm vi ticket này.
 3. Bỏ hằng số cổng (`HEADLESS_REFRESH_CDP_PORT`, 19222) và mọi chỗ tạo engine hay spawn Chromium.
 4. `Trusted` chưa cấu hình → tier 3 báo `Unavailable` theo nhánh lỗi sẵn có, log một lần rằng fallback đang tắt.
-5. Chuyển fake trong `services/llm_gateway/tests.rs` sang fake của ticket 02, giữ nguyên các kịch bản.
+5. Hiện chưa có test nào chạy tier 3 (test đi nhánh engine `None`). Viết test mới qua fake của ticket 02 cho `extract_wss_via_browser`: thành công (WSS, email, cookie được làm mới), `unauthorized` → `AuthInvalid`, thiếu `vmId`/`authToken` → `Transient`, cookie trả về không có `hatch_sess` → giữ cookie cũ, session luôn được đóng kể cả khi lỗi.
 6. Xoá `muse/cdp/`.
-7. `browser::init` gọi trong trình tự startup (ADR 0158); `BrowserRuntime::shutdown` gọi từ `RuntimeLifecycle::shutdown`.
 
 ## Acceptance
 
 - [ ] `grep -rn "CdpBrowserEngine\|muse::cdp\|via_chromium" crates/vela-server/src` không còn kết quả.
-- [ ] Mọi test Muse hiện có PASS qua fake mới, không sửa assertion về hành vi.
+- [ ] Mọi test Muse hiện có PASS, không sửa assertion về hành vi.
+- [ ] Các test tier 3 ở bước 5 PASS qua fake.
 - [ ] Test: `Trusted` không cấu hình → tier 3 đi nhánh lỗi, import cookie vẫn hoạt động.
-- [ ] Không còn `#[cfg(test)]` trong constructor của pool và driver Muse.
+- [ ] Constructor production của pool và driver Muse không còn nhánh `cfg` chọn browser.
 - [ ] `targeted muse vela-server`, `targeted llm_gateway vela-server`, `package vela-server` PASS.
 
 ## Comments

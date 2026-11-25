@@ -13,8 +13,8 @@ Mục 6 và 6.1 của [tài liệu thiết kế](../../../docs/chromium-browser-
 
 1. `browser/crawl.rs`: `fetch_rendered(browser, url, limits)` theo mục 6: chỉ `http`/`https`, không userinfo, từ chối IP private/loopback/link-local sau khi phân giải, chặn ảnh/media/font, role `Crawl`, giới hạn `max_html_bytes`, luôn đóng session.
 2. `HostTool` `fetch_rendered_html`: gọi `fetch_rendered`, lưu HTML thành artifact như `fetch_html`, rồi `HtmlWorkspace::insert_cached_html(url, html)`.
-3. Kiểm `WorkspaceToolKit` có lấy được `html_workspace` không. Nếu không: thêm accessor trong `orchestrator-flow` theo quy trình ở `AGENTS.md` (nhánh trong `~/Desktop/project_rust/libs/`, `[patch.crates-io]` tạm, publish, bỏ patch).
-4. Đăng ký tool (tìm `register_tool` trong `services/task_flow/mod.rs`), thêm vào các danh sách trong `agent_settings/specs.rs` (ví dụ `SOURCE_COLLECTOR_TOOLS`).
+3. Lấy `HtmlWorkspace` qua field public `WorkspaceToolKit::html_workspace` (`orchestrator-flow` 0.6.1, đã kiểm 2026-11-25); toolkit dựng ở `services/task_flow/mod.rs` (`WorkspaceToolKit::new(...).with_html_work_dir(...)`). Không cần sửa thư viện.
+4. Đăng ký tool (tìm `register_tool` trong `services/task_flow/mod.rs`), thêm vào mọi danh sách đang có `fetch_html` trong `agent_settings/specs.rs` (grep `"fetch_html"`, gồm `SOURCE_COLLECTOR_TOOLS`).
 5. Cập nhật `builtin-skills/web-fetch-policy/SKILL.md`: chỉ dùng `fetch_rendered_html` khi `fetch_html` cho trang rỗng do cần JavaScript.
 6. Role `Crawl` `Unavailable` → tool trả lỗi rõ ràng, không fallback ngầm.
 

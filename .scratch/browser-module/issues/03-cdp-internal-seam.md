@@ -17,6 +17,7 @@ Mục 7.4 của [tài liệu thiết kế](../../../docs/chromium-browser-module
 4. Cho đặt header `Host` khi kết nối WebSocket (cần cho `ConnectedBrowser`). Không giả định hành vi riêng của Chromium; lệnh nào endpoint không hỗ trợ thì trả `Protocol` rõ ràng.
 5. `browser/session.rs`: `BrowserSession` trên CDP: mỗi session tạo một browser context + một target, attach flatten; `close()` dispose context, idempotent; `Drop` dọn best-effort qua task nền. Bỏ cache context theo key (sửa race `get_or_create_context`).
 6. Giữ `muse/cdp/` chạy song song tới ticket 05; không đổi hành vi Muse ở ticket này.
+7. Trước ticket 06, `navigate` trả về ngay sau response của `Page.navigate` với mọi `WaitUntil` (đúng hành vi hiện tại), `PageLoad.http_status = None`, `final_url` lấy qua `Runtime.evaluate("location.href")`. Ticket 06 thay bằng chờ sự kiện.
 
 ## Acceptance
 

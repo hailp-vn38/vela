@@ -15,8 +15,8 @@ Mục 9.2, 9.3, 14.4 của [tài liệu thiết kế](../../../docs/chromium-bro
 2. `compose.prod.yaml`: `browser-crawl`, `browser-site-auth`, `browser-muse` (profile `muse-browser`), network `browser-cdp` (internal) và `browser-egress`, IP tĩnh; đủ sáu điều kiện mục 14.4. Không publish cổng CDP; `web` và plugin runner không gắn vào `browser-cdp`. Pin image theo digest.
 3. `compose.yaml` (dev): một service obscura cho máy dev, chỉ publish ra `127.0.0.1`.
 4. Script firewall (mục 9.3), cách lưu qua reboot, và script kiểm tra từ ticket 01, đặt theo quy ước `scripts/` hoặc `docker/`.
-5. `config.toml` production và `config.example.toml` trỏ các role vào service tương ứng.
-6. Cập nhật tài liệu triển khai liên quan (`docs/native-install.md` hoặc tương đương): cách chạy obscura ở máy dev, cách nâng phiên bản.
+5. `docker/config.prod.toml`, `docker/config.prod.example.toml` và `config.example.toml` trỏ các role vào service tương ứng. `docker/config.test.toml` không cấu hình role nào (test dùng fake).
+6. Cập nhật `docs/native-install.md`: cách chạy obscura ở máy dev, cách nâng phiên bản.
 
 ## Acceptance
 

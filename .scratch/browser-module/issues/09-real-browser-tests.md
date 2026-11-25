@@ -13,7 +13,7 @@ Mục 11 và 14.2 của [tài liệu thiết kế](../../../docs/chromium-browse
 
 1. Test tích hợp trong `crates/vela-server/tests/` chạy khi đặt `BROWSER_TEST_ENDPOINT`. Đã đặt mà endpoint lỗi → fail, không skip. Không đặt → in một dòng lý do và PASS.
 2. HTTP server cục bộ trong test phục vụ: trang tĩnh, trang chỉ render bằng JS, redirect, 404, trang đặt cookie, trang nặng ảnh. Endpoint chạy trong container phải gọi được server test: dùng `--allow-private-network` **chỉ** cho container test, hoặc chạy server test ở địa chỉ obscura cho phép; ghi rõ cách làm.
-3. Kiểm: load và status, `final_url`, cookie, cô lập cookie giữa hai session, chặn resource, `Busy`, mất kết nối (restart container) rồi phục hồi.
+3. Kiểm: load và status, `final_url`, cookie, cô lập cookie giữa hai session, chặn resource, `Busy`, mất kết nối rồi phục hồi. Mất kết nối giả lập bằng TCP proxy trong test đặt giữa runtime và endpoint (cắt proxy rồi mở lại), để test không phải tự restart container.
 4. Ghi cách chạy vào `docs/testing/`; đề xuất đưa biến này vào quy trình kiểm định.
 
 ## Acceptance
