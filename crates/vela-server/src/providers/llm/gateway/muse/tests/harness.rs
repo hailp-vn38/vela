@@ -591,8 +591,8 @@ pub(super) async fn build_gateway_muse_provider(
         temperature_percent: None,
         tags: None,
         account_concurrency: Some(2),
-        cdp_port: Some(19222),
-        headless: Some(true),
+        cdp_port: None,
+        headless: None,
     };
     let transport_dyn: Arc<dyn MuseVmTransport> = transport;
     MuseProvider::with_hub_and_muse_transport(&cfg, hub, transport_dyn).expect("gateway provider")

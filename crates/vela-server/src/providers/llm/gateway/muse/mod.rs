@@ -1,4 +1,4 @@
-pub mod cdp;
+pub(crate) mod browser_bootstrap;
 pub mod client;
 pub mod config;
 pub mod credentials;

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use super::super::cdp::extract_wss_via_chromium;
+use super::super::browser_bootstrap::extract_wss_via_browser;
 use super::super::client::{MuseVmClient, MuseVmTransport, VmError};
 use super::super::config::{SITE_URL, format_cookie_header};
 use super::super::credentials::{WSS_EXPIRY_BUFFER_SECS, fetch_wss_from_cookie_http, is_wss_valid};
@@ -78,13 +78,12 @@ impl SharedMusePool {
                         Err((UpstreamFailureKind::Transient, _))
                             if self.inner.fallback_browser.is_some() =>
                         {
-                            let engine = self
+                            let browser = self
                                 .inner
                                 .fallback_browser
                                 .as_ref()
                                 .expect("fallback_browser checked");
-                            let ctx_key = format!("muse-bootstrap-{account_index}");
-                            extract_wss_via_chromium(&**engine, &ctx_key, &cred.cookies).await?
+                            extract_wss_via_browser(&**browser, &cred.cookies).await?
                         }
                         Err(err) => return Err(err),
                     };

@@ -5,6 +5,9 @@ mod lease;
 mod types;
 mod warmup;
 
+#[cfg(test)]
+mod tests;
+
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Instant;
@@ -22,7 +25,6 @@ pub(crate) use self::job_sessions::{
 pub(crate) use self::job_sessions::{release_job_session, release_recorded_job_session};
 pub(crate) use self::lease::VmOperationLease;
 pub(crate) use self::types::{ConversationTurn, HotConversation, UpstreamFailureKind};
-use super::cdp::BrowserEngine;
 use super::client::{MuseVmTransport, WsNoiseVmTransport};
 use super::config::{MuseAccountCredential, parse_accounts};
 use crate::providers::{ProviderBuildContext, factory::PersistMuseRuntimeCredential};
@@ -36,7 +38,7 @@ pub(super) struct MusePoolInner {
     pub http: reqwest::Client,
     pub transport: Arc<dyn MuseVmTransport>,
     pub has_custom_transport: bool,
-    pub fallback_browser: Option<Arc<dyn BrowserEngine>>,
+    pub fallback_browser: Option<Arc<dyn crate::browser::Browser>>,
     pub state: Mutex<PoolState>,
     pub notify: Notify,
     pub gateway_context_id: usize,
@@ -138,14 +140,7 @@ impl SharedMusePool {
         let has_custom = custom_transport.is_some();
         let transport: Arc<dyn MuseVmTransport> =
             custom_transport.unwrap_or_else(|| Arc::new(WsNoiseVmTransport));
-        #[cfg(not(test))]
-        let fallback_browser: Option<Arc<dyn BrowserEngine>> = if has_custom {
-            None
-        } else {
-            Some(Arc::new(super::cdp::CdpBrowserEngine::new(19222, true)))
-        };
-        #[cfg(test)]
-        let fallback_browser: Option<Arc<dyn BrowserEngine>> = None;
+        let fallback_browser = (!has_custom).then(crate::browser::shared);
         let pool = Arc::new(Self::new_with_options(
             http.clone(),
             transport,
@@ -169,7 +164,7 @@ impl SharedMusePool {
         http: reqwest::Client,
         transport: Arc<dyn MuseVmTransport>,
         has_custom_transport: bool,
-        fallback_browser: Option<Arc<dyn BrowserEngine>>,
+        fallback_browser: Option<Arc<dyn crate::browser::Browser>>,
         credentials: Vec<MuseAccountCredential>,
         gateway_context_id: usize,
         persist_runtime_credential: PersistMuseRuntimeCredential,

@@ -1,12 +1,22 @@
-use std::collections::BTreeMap;
-use std::time::Duration;
+use std::{
+    collections::BTreeMap,
+    sync::atomic::{AtomicBool, Ordering},
+    time::Duration,
+};
 
 use serde_json::Value;
 
-use super::super::config::{COOKIE_DOMAIN, NEW_THREAD_URL, SITE_URL, format_cookie_header};
-use super::super::credentials::{BootstrappedMuseSession, build_wss_url};
-use super::super::pool::UpstreamFailureKind;
-use super::{BrowserEngine, CookieParam};
+use crate::{
+    browser::{Browser, BrowserAvailability, BrowserRole, CookieParam, SessionRequest, WaitUntil},
+    providers::llm::gateway::muse::pool::UpstreamFailureKind,
+};
+
+use super::{
+    config::{COOKIE_DOMAIN, NEW_THREAD_URL, SITE_URL, format_cookie_header},
+    credentials::{BootstrappedMuseSession, build_wss_url},
+};
+
+const BROWSER_OPERATION_TIMEOUT: Duration = Duration::from_secs(20);
 
 const EXTRACT_GATEWAY_INIT_JS: &str = r#"(async () => {
     const g = window.__HATCH_GATEWAY_INIT__;
@@ -50,85 +60,118 @@ const EXTRACT_GATEWAY_INIT_JS: &str = r#"(async () => {
     };
 })()"#;
 
-/// Tier-5 fallback: uses a temporary Chromium page via `BrowserEngine` to bypass Cloudflare
-/// and extract the Hatch VM WebSocket token (`window.__HATCH_GATEWAY_INIT__` or `/api/hatch/token`),
-/// then closes the page and browser context immediately.
-pub(crate) async fn extract_wss_via_chromium(
-    engine: &dyn BrowserEngine,
-    context_key: &str,
+static TRUSTED_FALLBACK_UNAVAILABLE_LOGGED: AtomicBool = AtomicBool::new(false);
+
+pub(crate) async fn extract_wss_via_browser(
+    browser: &dyn Browser,
     cookies: &BTreeMap<String, String>,
 ) -> Result<BootstrappedMuseSession, (UpstreamFailureKind, String)> {
-    let cookie_params: Vec<CookieParam> = cookies
+    if let BrowserAvailability::Unavailable { reason } = browser.availability(BrowserRole::Trusted)
+    {
+        if !TRUSTED_FALLBACK_UNAVAILABLE_LOGGED.swap(true, Ordering::Relaxed) {
+            tracing::warn!(%reason, "Muse browser fallback is disabled because the Trusted role is unavailable");
+        }
+        return Err((
+            UpstreamFailureKind::Transient,
+            "Muse browser fallback unavailable".to_owned(),
+        ));
+    }
+
+    let cookie_params = cookies
         .iter()
-        .map(|(k, v)| CookieParam {
-            name: k.clone(),
-            value: v.clone(),
-            domain: COOKIE_DOMAIN.to_string(),
-            path: "/".to_string(),
+        .map(|(name, value)| CookieParam {
+            name: name.clone(),
+            value: value.clone(),
+            domain: COOKIE_DOMAIN.to_owned(),
+            path: "/".to_owned(),
             secure: true,
             expires: 0.0,
         })
         .collect();
-
-    let page = engine
-        .open_page(context_key, &cookie_params)
+    let session = browser
+        .open_session(SessionRequest {
+            role: BrowserRole::Trusted,
+            cookies: cookie_params,
+            block_resources: vec![],
+            allowed_hosts: vec![],
+        })
         .await
-        .map_err(|e| {
+        .map_err(|_| {
             (
                 UpstreamFailureKind::Transient,
-                format!("cdp open_page: {e}"),
+                "Muse browser session unavailable".to_owned(),
             )
         })?;
 
     let result = async {
-        page.navigate(NEW_THREAD_URL)
+        session
+            .navigate(NEW_THREAD_URL, WaitUntil::Load, BROWSER_OPERATION_TIMEOUT)
             .await
-            .map_err(|e| (UpstreamFailureKind::Transient, format!("cdp navigate: {e}")))?;
-        let val = page
-            .evaluate_json(EXTRACT_GATEWAY_INIT_JS, true, Duration::from_secs(20))
+            .map_err(|_| {
+                (
+                    UpstreamFailureKind::Transient,
+                    "Muse browser navigation failed".to_owned(),
+                )
+            })?;
+        let value = session
+            .evaluate_json(EXTRACT_GATEWAY_INIT_JS, true, BROWSER_OPERATION_TIMEOUT)
             .await
-            .map_err(|e| (UpstreamFailureKind::Transient, format!("cdp evaluate: {e}")))?;
-        if val
+            .map_err(|_| {
+                (
+                    UpstreamFailureKind::Transient,
+                    "Muse browser evaluation failed".to_owned(),
+                )
+            })?;
+        if value
             .get("unauthorized")
             .and_then(Value::as_bool)
             .unwrap_or(false)
         {
             return Err((
                 UpstreamFailureKind::AuthInvalid,
-                "Muse session unauthorized inside Chromium fallback".to_string(),
+                "Muse session unauthorized in browser fallback".to_owned(),
             ));
         }
-        let vm_id = val
+        let vm_id = value
             .get("vmId")
             .and_then(Value::as_str)
-            .filter(|s| !s.is_empty())
+            .filter(|value| !value.is_empty())
             .ok_or_else(|| {
                 (
                     UpstreamFailureKind::Transient,
-                    "Chromium fallback missing vmId".to_string(),
+                    "Muse browser fallback missing vmId".to_owned(),
                 )
             })?
-            .to_string();
-        let auth_token = val
+            .to_owned();
+        let auth_token = value
             .get("authToken")
             .and_then(Value::as_str)
-            .filter(|s| !s.is_empty())
+            .filter(|value| !value.is_empty())
             .ok_or_else(|| {
                 (
                     UpstreamFailureKind::Transient,
-                    "Chromium fallback missing authToken".to_string(),
+                    "Muse browser fallback missing authToken".to_owned(),
                 )
             })?;
-        let notary_token = val.get("notaryToken").and_then(Value::as_str).unwrap_or("");
-        let discovered_email = val
+        let notary_token = value
+            .get("notaryToken")
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        let discovered_email = value
             .get("email")
             .and_then(Value::as_str)
             .map(str::trim)
-            .filter(|s| !s.is_empty())
+            .filter(|email| !email.is_empty())
             .map(ToOwned::to_owned);
-        let refreshed_cookies = page
-            .get_cookies(&[SITE_URL, NEW_THREAD_URL])
+        let refreshed_cookies = session
+            .cookies(&[SITE_URL, NEW_THREAD_URL])
             .await
+            .map(|returned| {
+                returned
+                    .into_iter()
+                    .map(|cookie| (cookie.name, cookie.value.expose().to_owned()))
+                    .collect::<BTreeMap<_, _>>()
+            })
             .unwrap_or_else(|_| cookies.clone());
         let merged_cookies = if refreshed_cookies.contains_key("hatch_sess") {
             refreshed_cookies
@@ -144,7 +187,9 @@ pub(crate) async fn extract_wss_via_chromium(
     }
     .await;
 
-    page.close().await;
-    engine.dispose_context(context_key).await;
+    session.close().await;
     result
 }
+
+#[cfg(test)]
+mod tests;

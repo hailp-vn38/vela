@@ -4,12 +4,11 @@ use async_trait::async_trait;
 use serde_json::Value;
 use uuid::Uuid;
 
-#[cfg(not(test))]
-use crate::providers::llm::gateway::muse::cdp::CdpBrowserEngine;
 use crate::{
+    browser::{self, Browser},
     database::unix_seconds,
     providers::llm::gateway::muse::{
-        cdp::{BrowserEngine, extract_wss_via_chromium},
+        browser_bootstrap::extract_wss_via_browser,
         config::{
             MuseAccountCredential, NEW_THREAD_URL, SESSION_API_URL, SITE_URL, VM_WAKE_API_URL,
             format_cookie_header, has_required_cookies, parse_accounts, parse_cookie_header,
@@ -28,8 +27,6 @@ use crate::{
 use super::{ExchangedOAuthAccount, OAuthVendorDriver};
 
 const DEFAULT_MUSE_RENEWAL_INTERVAL_SECS: i64 = 6 * 3600;
-#[cfg(not(test))]
-const HEADLESS_REFRESH_CDP_PORT: u16 = 19222;
 
 /// How `verify_and_renew_session` treats an upstream that rejects or cannot renew the session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,7 +45,7 @@ pub struct MuseOAuthDriver {
     session_api_url: String,
     vm_wake_api_url: String,
     verify_online: bool,
-    headless_engine: Option<Arc<dyn BrowserEngine>>,
+    browser: Arc<dyn Browser>,
 }
 
 impl MuseOAuthDriver {
@@ -60,19 +57,28 @@ impl MuseOAuthDriver {
             )
             .build()
             .unwrap_or_default();
-        #[cfg(not(test))]
-        let headless_engine: Option<Arc<dyn BrowserEngine>> = Some(Arc::new(
-            CdpBrowserEngine::new(HEADLESS_REFRESH_CDP_PORT, true),
-        ));
-        #[cfg(test)]
-        let headless_engine: Option<Arc<dyn BrowserEngine>> = None;
+        Self::new_with_options(
+            http,
+            SESSION_API_URL.to_owned(),
+            VM_WAKE_API_URL.to_owned(),
+            !cfg!(test),
+            browser::shared(),
+        )
+    }
 
+    pub(crate) fn new_with_options(
+        http: reqwest::Client,
+        session_api_url: String,
+        vm_wake_api_url: String,
+        verify_online: bool,
+        browser: Arc<dyn Browser>,
+    ) -> Self {
         Self {
             http,
-            session_api_url: SESSION_API_URL.to_owned(),
-            vm_wake_api_url: VM_WAKE_API_URL.to_owned(),
-            verify_online: !cfg!(test),
-            headless_engine,
+            session_api_url,
+            vm_wake_api_url,
+            verify_online,
+            browser,
         }
     }
 
@@ -202,12 +208,9 @@ impl MuseOAuthDriver {
             }
         }
 
-        // Tier 3: Headless Chromium CDP fallback when HTTP/SSR is blocked by Cloudflare
-        if cred.wss_url.is_none()
-            && let Some(engine) = self.headless_engine.as_ref()
-        {
-            let ctx_key = format!("muse-refresh-{}", Uuid::new_v4());
-            match extract_wss_via_chromium(&**engine, &ctx_key, &cred.cookies).await {
+        // Tier 3: browser fallback when HTTP/SSR is blocked by Cloudflare.
+        if cred.wss_url.is_none() {
+            match extract_wss_via_browser(&*self.browser, &cred.cookies).await {
                 Ok(bootstrapped) => {
                     let _ = bootstrapped.apply_to(&mut cred, &mut discovered_email);
                 }
