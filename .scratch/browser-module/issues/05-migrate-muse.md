@@ -1,6 +1,6 @@
 # 05 — Chuyển Muse sang `browser::shared()`
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Phase: 1
 Blocked by: 07
@@ -20,11 +20,13 @@ Mục 10 và 14 của [tài liệu thiết kế](../../../docs/chromium-browser-
 
 ## Acceptance
 
-- [ ] `grep -rn "CdpBrowserEngine\|muse::cdp\|via_chromium" crates/vela-server/src` không còn kết quả.
-- [ ] Mọi test Muse hiện có PASS, không sửa assertion về hành vi.
-- [ ] Các test tier 3 ở bước 5 PASS qua fake.
-- [ ] Test: `Trusted` không cấu hình → tier 3 đi nhánh lỗi, import cookie vẫn hoạt động.
-- [ ] Constructor production của pool và driver Muse không còn nhánh `cfg` chọn browser.
-- [ ] `targeted muse vela-server`, `targeted llm_gateway vela-server`, `package vela-server` PASS.
+- [x] `grep -rn "CdpBrowserEngine\|muse::cdp\|via_chromium" crates/vela-server/src` không còn kết quả.
+- [x] Mọi test Muse hiện có PASS, không sửa assertion về hành vi.
+- [x] Các test tier 3 ở bước 5 PASS qua fake.
+- [x] Test: `Trusted` không cấu hình → tier 3 đi nhánh lỗi, import cookie vẫn hoạt động.
+- [x] Constructor production của pool và driver Muse không còn nhánh `cfg` chọn browser.
+- [x] `targeted muse vela-server`, `targeted llm_gateway vela-server`, `package vela-server` PASS.
 
 ## Comments
+
+**2026-11-26 — tích hợp vào `feat/browser-module` tại `49983eba`.** Đã chuyển Muse sang `browser::shared()`, giữ `custom_transport` không dùng browser, thêm seam inject fake cho pool/driver, xóa `muse/cdp/`. Test mới: `muse_browser_bootstrap` PASS 6/6, `muse_pool_new_with_options` PASS 1/1; `targeted muse` và `targeted llm_gateway` exit 0. `package vela-server` lần đầu exit 101 với một lỗi ngoài phạm vi ở `muse_task_subagent_receives_markdown_and_scoped_journal` (1208 pass, 1 fail, 10 ignored); chạy riêng test đó PASS 1/1, package rerun PASS (exit 0, 544s), lỗi không tái hiện. `rustfmt --check`, `git diff --check` và grep tên CDP cũ PASS.
