@@ -3,6 +3,7 @@
 
 pub mod agent_settings;
 pub mod charts;
+mod fetch_rendered;
 mod memory_tools;
 pub(crate) mod muse_task;
 mod projections;
@@ -479,6 +480,10 @@ async fn init_orchestrator_and_task_manager(
             )) as Arc<dyn HostTool>
         })
         .collect();
+    host_tools.push(Arc::new(fetch_rendered::FetchRenderedHtmlTool::new(
+        crate::browser::shared(),
+        Arc::clone(&toolkit.html_workspace),
+    )));
     host_tools.extend(chart_host_tools(&wiki_cfg.vault_dir));
     host_tools.extend(memory.host_tools());
     host_tools.push(Arc::new(recipe_start::TaskRecipeStartTool::new(

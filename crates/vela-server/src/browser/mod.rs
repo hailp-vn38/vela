@@ -1,5 +1,6 @@
 mod cdp;
 mod connected;
+pub mod crawl;
 mod runtime;
 mod session;
 

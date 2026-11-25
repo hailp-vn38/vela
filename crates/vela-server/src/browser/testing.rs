@@ -48,6 +48,7 @@ pub struct FakeBrowser {
 struct FakeState {
     calls: Vec<FakeCall>,
     open_error: Option<BrowserError>,
+    navigate_delay: Option<Duration>,
     navigate_result: Option<Result<PageLoad, BrowserError>>,
     evaluate_result: Option<Result<Value, BrowserError>>,
     call_function_result: Option<Result<Value, BrowserError>>,
@@ -72,6 +73,13 @@ impl FakeBrowser {
             .lock()
             .expect("fake browser state")
             .navigate_result = Some(result);
+    }
+
+    pub fn set_navigate_delay(&self, delay: Duration) {
+        self.state
+            .lock()
+            .expect("fake browser state")
+            .navigate_delay = Some(delay);
     }
 
     pub fn set_evaluate_json_result(&self, result: Result<Value, BrowserError>) {
@@ -135,18 +143,27 @@ impl BrowserSession for FakeSession {
         wait: WaitUntil,
         timeout: Duration,
     ) -> Result<PageLoad, BrowserError> {
-        let mut state = self.state.lock().expect("fake browser state");
-        state.calls.push(FakeCall::Navigate {
-            url: url.to_string(),
-            wait,
-            timeout,
-        });
-        state.navigate_result.clone().unwrap_or_else(|| {
-            Ok(PageLoad {
-                http_status: None,
-                final_url: url.to_string(),
-            })
-        })
+        let (delay, result) = {
+            let mut state = self.state.lock().expect("fake browser state");
+            state.calls.push(FakeCall::Navigate {
+                url: url.to_string(),
+                wait,
+                timeout,
+            });
+            (
+                state.navigate_delay,
+                state.navigate_result.clone().unwrap_or_else(|| {
+                    Ok(PageLoad {
+                        http_status: None,
+                        final_url: url.to_string(),
+                    })
+                }),
+            )
+        };
+        if let Some(delay) = delay {
+            tokio::time::sleep(delay).await;
+        }
+        result
     }
 
     async fn evaluate_json(

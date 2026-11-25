@@ -1,7 +1,7 @@
 ---
 name: "web-fetch-policy"
-description: "Decision gate and extraction workflow for fetch_html and html_extract_* tools. Load when inspecting a user-provided http(s) URL, or when escalating to read a concrete external URL after Wiki query or search/synthesis subagents returned no sufficient answer."
-requires_tools: fetch_html, html_extract_article
+description: "Decision gate and extraction workflow for fetch_html, fetch_rendered_html and html_extract_* tools. Load when inspecting a user-provided http(s) URL, or when escalating to read a concrete external URL after Wiki query or search/synthesis subagents returned no sufficient answer."
+requires_tools: fetch_html, fetch_rendered_html, html_extract_article
 ---
 
 # Web HTML Fetch Gate & Extraction Skill (`web-fetch-policy`)
@@ -24,6 +24,8 @@ Call `fetch_html` **ONLY** when **both** a concrete `http://` or `https://` URL 
 
 1. **Step 1 — Structural Probe**:
    - Call `fetch_html(url="https://...")`.
+   - If the page is empty or `p_count` shows too little content because it needs JavaScript, call `fetch_rendered_html` with that exact URL. It caches the rendered HTML for the same extractors.
+   - Use `fetch_rendered_html` only for this explicit escalation. If the Crawl browser is unavailable, report that and stop; do not fall back silently.
 2. **Step 2 — Content Extraction by Page Type**:
    - **Single Article Page (`article_tag_count <= 1` and `p_count >= 3`)**:
      - Call `html_extract_article(url="https://...")` and `html_extract_metadata(url="https://...")` in parallel to extract the title, sapo, headings, body paragraphs, and images.
