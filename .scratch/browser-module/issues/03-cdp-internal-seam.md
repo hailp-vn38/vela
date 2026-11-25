@@ -1,6 +1,6 @@
 # 03 — `cdp.rs`: internal seam và sự kiện
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Phase: 1
 Blocked by: 02
@@ -21,9 +21,11 @@ Mục 7.4 của [tài liệu thiết kế](../../../docs/chromium-browser-module
 
 ## Acceptance
 
-- [ ] Test với WebSocket server giả trong test: ghép response đúng khi trả lệch thứ tự, timeout, đóng kết nối giữa lệnh, sự kiện đến đúng session, kênh đầy không chặn.
-- [ ] `close()` gọi hai lần chỉ gửi một `disposeBrowserContext`.
-- [ ] Không kiểu nào trong `cdp.rs` là `pub` ra ngoài `crate::browser`.
-- [ ] `targeted browser vela-server`, `package vela-server` PASS.
+- [x] Test với WebSocket server giả trong test: ghép response đúng khi trả lệch thứ tự, timeout, đóng kết nối giữa lệnh, sự kiện đến đúng session, kênh đầy không chặn.
+- [x] `close()` gọi hai lần chỉ gửi một `disposeBrowserContext`.
+- [x] Không kiểu nào trong `cdp.rs` là `pub` ra ngoài `crate::browser`.
+- [x] `targeted browser vela-server`, `package vela-server` PASS.
 
 ## Comments
+
+**2026-11-25 — tích hợp vào `feat/browser-module` tại `7bbc363c`.** `targeted browser vela-server` PASS; explicit `targeted browser_cdp_ vela-server` PASS (7/7) và `targeted browser_session_ vela-server` PASS (2/2); `package vela-server` PASS (922s). `rustfmt --check`, `git diff --check` và `git diff --cached --check` PASS. Test endpoint obscura thật chưa chạy; thuộc ticket 09.
