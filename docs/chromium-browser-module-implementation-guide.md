@@ -596,7 +596,7 @@ USER 1000:1000
 ENTRYPOINT ["/usr/local/bin/obscura", "serve", "--port", "9222"]
 ```
 
-Nếu obscura chỉ nghe trên loopback thì dùng `socat` như mục 9.1. Không dùng cờ `--stealth`, không dùng `--allow-private-network`. Cờ `--obey-robots` không cần vì crawl đã tự xử lý robots.
+**Đã kiểm với obscura v0.2.7 (2026-11-26):** `obscura serve` từ chối nghe ngoài loopback nếu không đặt `OBSCURA_CDP_TOKEN` (≥ 32 byte), và từ chối request có `Host` khác cổng nó đang nghe (`{"error":"request refused"}` với `Host: localhost`). Image vì vậy chạy obscura ở `127.0.0.1:9222` và `socat` chuyển tiếp địa chỉ container cùng cổng 9222 (`docker/browser-entrypoint.sh`); caller gửi `Host: localhost:9222`, nên `ConnectedBrowser` gửi `localhost:<port của endpoint>` thay vì `localhost` (sửa ở mục 7.2 và 9.1 tương ứng). Có thể thay `socat` bằng `OBSCURA_CDP_TOKEN` nếu `ConnectedBrowser` hỗ trợ gửi token; chưa làm. Không dùng cờ `--stealth`, không dùng `--allow-private-network`. Cờ `--obey-robots` không cần vì crawl đã tự xử lý robots.
 
 Điều kiện bắt buộc vì container là lớp cô lập duy nhất:
 

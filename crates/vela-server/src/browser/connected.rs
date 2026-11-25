@@ -66,7 +66,7 @@ impl ConnectedBrowser {
         let response = self
             .client
             .get(discovery_url)
-            .header(HOST, "localhost")
+            .header(HOST, self.host_header())
             .send()
             .await
             .map_err(|_| BrowserError::Unavailable("browser discovery failed".into()))?
@@ -83,7 +83,7 @@ impl ConnectedBrowser {
                 BrowserError::Protocol("missing webSocketDebuggerUrl in discovery response".into())
             })?;
         let websocket_url = self.websocket_url(discovered_url)?;
-        let connection = CdpConnection::connect(websocket_url.as_str(), Some("localhost"))
+        let connection = CdpConnection::connect(websocket_url.as_str(), Some(&self.host_header()))
             .await
             .map_err(connection_error)?;
 
@@ -94,6 +94,15 @@ impl ConnectedBrowser {
             capabilities,
         });
         Ok((connection, capabilities))
+    }
+
+    /// `localhost` plus the endpoint port: browsers that guard against DNS rebinding refuse a
+    /// `Host` whose port differs from the one they listen on.
+    fn host_header(&self) -> String {
+        match self.endpoint.port_or_known_default() {
+            Some(port) => format!("localhost:{port}"),
+            None => "localhost".to_owned(),
+        }
     }
 
     fn websocket_url(&self, discovered_url: &str) -> Result<Url, BrowserError> {

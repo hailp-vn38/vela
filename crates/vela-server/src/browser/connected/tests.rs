@@ -221,7 +221,8 @@ async fn connected_browser_discovers_rewrites_host_cleans_contexts_and_caches_ca
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     assert_eq!(hosts.len(), 2);
-    assert!(hosts.iter().all(|host| host == "localhost"));
+    let expected_host = format!("localhost:{}", server.endpoint.rsplit(':').next().unwrap());
+    assert!(hosts.iter().all(|host| *host == expected_host));
     drop(hosts);
     server.stop().await;
 }
