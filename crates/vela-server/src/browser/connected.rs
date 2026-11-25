@@ -176,7 +176,8 @@ async fn probe_capabilities(connection: &CdpConnection) -> BrowserCapabilities {
 
 fn capabilities_from_schema(result: &Value) -> BrowserCapabilities {
     BrowserCapabilities {
-        fetch: schema_has_command(result, "Fetch", "enable"),
+        fetch: schema_has_command(result, "Fetch", "enable")
+            && schema_has_command(result, "Fetch", "failRequest"),
         lifecycle_events: schema_has_command(result, "Page", "setLifecycleEventsEnabled")
             && schema_has_event(result, "Page", "lifecycleEvent"),
         storage_cookies: schema_has_command(result, "Storage", "getCookies"),
@@ -247,7 +248,7 @@ mod capability_tests {
     fn schema_probe_requires_the_specific_command_and_event() {
         let capabilities = capabilities_from_schema(&json!({
             "domains": [
-                {"name": "Fetch", "commands": []},
+                {"name": "Fetch", "commands": [{"name": "enable"}]},
                 {
                     "name": "Page",
                     "commands": [{"name": "setLifecycleEventsEnabled"}],
@@ -267,5 +268,21 @@ mod capability_tests {
                 network_cookies: true,
             }
         );
+    }
+
+    #[test]
+    fn schema_probe_enables_fetch_only_when_paused_requests_can_be_failed() {
+        let without_fail_request = capabilities_from_schema(&json!({
+            "domains": [{"name": "Fetch", "commands": [{"name": "enable"}]}]
+        }));
+        let with_fail_request = capabilities_from_schema(&json!({
+            "domains": [{
+                "name": "Fetch",
+                "commands": [{"name": "enable"}, {"name": "failRequest"}]
+            }]
+        }));
+
+        assert!(!without_fail_request.fetch);
+        assert!(with_fail_request.fetch);
     }
 }

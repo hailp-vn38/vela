@@ -134,7 +134,10 @@ async fn serve_cdp(mut socket: WebSocket, state: Arc<FakeState>, connection_numb
             "Schema.getDomains" => {
                 state.schema_probes.fetch_add(1, Ordering::SeqCst);
                 json!({"domains": [
-                    {"name": "Fetch", "commands": [{"name": "enable"}]},
+                    {
+                        "name": "Fetch",
+                        "commands": [{"name": "enable"}, {"name": "failRequest"}]
+                    },
                     {
                         "name": "Page",
                         "commands": [{"name": "setLifecycleEventsEnabled"}],
@@ -165,7 +168,7 @@ async fn serve_cdp(mut socket: WebSocket, state: Arc<FakeState>, connection_numb
         }
         if state.close_first_after_setup
             && connection_number == 0
-            && command["method"] == "Network.enable"
+            && command["method"] == "Page.setLifecycleEventsEnabled"
         {
             let _ = socket.send(Message::Close(None)).await;
             return;

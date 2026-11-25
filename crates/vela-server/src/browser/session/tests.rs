@@ -5,8 +5,11 @@ use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use tokio_tungstenite::{WebSocketStream, accept_async, tungstenite::Message};
 
-use super::CdpBrowserSession;
-use crate::browser::{BrowserRole, BrowserSession, CdpConnection, SessionRequest, WaitUntil};
+use super::{BrowserCapabilities, CdpBrowserSession};
+use crate::browser::{
+    BrowserError, BrowserRole, BrowserSession, CdpConnection, ResourceKind, SessionRequest,
+    WaitUntil,
+};
 
 type TestSocket = WebSocketStream<tokio::net::TcpStream>;
 
@@ -45,6 +48,31 @@ async fn send_response(socket: &mut TestSocket, command: &Value, result: Value) 
         .unwrap();
 }
 
+async fn send_command_error(socket: &mut TestSocket, command: &Value, code: i64) {
+    socket
+        .send(Message::Text(
+            json!({
+                "id": command["id"],
+                "error": {"code": code, "message": "unsupported"}
+            })
+            .to_string()
+            .into(),
+        ))
+        .await
+        .unwrap();
+}
+
+async fn send_event(socket: &mut TestSocket, method: &str, params: Value) {
+    socket
+        .send(Message::Text(
+            json!({"sessionId": "session-1", "method": method, "params": params})
+                .to_string()
+                .into(),
+        ))
+        .await
+        .unwrap();
+}
+
 async fn create_session(socket: &mut TestSocket) {
     let context = next_command(socket, "Target.createBrowserContext").await;
     assert_eq!(context["params"]["disposeOnDetach"], true);
@@ -67,6 +95,12 @@ async fn create_session(socket: &mut TestSocket) {
     }
 }
 
+async fn enable_lifecycle_events(socket: &mut TestSocket) {
+    let command = next_command(socket, "Page.setLifecycleEventsEnabled").await;
+    assert_eq!(command["params"]["enabled"], true);
+    send_response(socket, &command, json!({})).await;
+}
+
 fn request() -> SessionRequest {
     SessionRequest {
         role: BrowserRole::Trusted,
@@ -84,7 +118,25 @@ async fn browser_session_uses_one_flattened_target_and_disposes_its_context_once
         let navigate = next_command(&mut socket, "Page.navigate").await;
         assert_eq!(navigate["sessionId"], "session-1");
         assert_eq!(navigate["params"]["url"], "https://example.test/start");
-        send_response(&mut socket, &navigate, json!({"loaderId": "loader-1"})).await;
+        send_response(
+            &mut socket,
+            &navigate,
+            json!({"frameId": "frame-1", "loaderId": "loader-1"}),
+        )
+        .await;
+        send_event(
+            &mut socket,
+            "Page.frameNavigated",
+            json!({
+                "frame": {
+                    "id": "frame-1",
+                    "loaderId": "loader-1",
+                    "url": "https://example.test/start"
+                }
+            }),
+        )
+        .await;
+        send_event(&mut socket, "Page.loadEventFired", json!({})).await;
 
         let evaluate = next_command(&mut socket, "Runtime.evaluate").await;
         assert_eq!(evaluate["sessionId"], "session-1");
@@ -150,4 +202,825 @@ async fn browser_session_drop_schedules_best_effort_context_cleanup() {
     drop(session);
 
     server.await.unwrap();
+}
+
+#[tokio::test]
+async fn browser_session_committed_waits_for_main_frame_navigation_event() {
+    let (endpoint, server) = fake_browser(|mut socket| async move {
+        create_session(&mut socket).await;
+        let navigate = next_command(&mut socket, "Page.navigate").await;
+        send_response(
+            &mut socket,
+            &navigate,
+            json!({"frameId": "frame-1", "loaderId": "loader-1"}),
+        )
+        .await;
+
+        let event_delay = tokio::time::sleep(Duration::from_millis(80));
+        tokio::pin!(event_delay);
+        loop {
+            tokio::select! {
+                _ = &mut event_delay => {
+                    send_event(&mut socket, "Page.frameNavigated", json!({
+                        "frame": {
+                            "id": "frame-1",
+                            "loaderId": "loader-1",
+                            "url": "https://example.test/redirected"
+                        }
+                    })).await;
+                    break;
+                }
+                message = socket.next() => {
+                    let Message::Text(text) = message.unwrap().unwrap() else {
+                        panic!("expected a CDP command");
+                    };
+                    let command: Value = serde_json::from_str(text.as_str()).unwrap();
+                    assert_eq!(command["method"], "Runtime.evaluate");
+                    send_response(&mut socket, &command, json!({
+                        "result": {"type": "string", "value": "https://example.test/redirected"}
+                    })).await;
+                }
+            }
+        }
+
+        let evaluate = next_command(&mut socket, "Runtime.evaluate").await;
+        send_response(
+            &mut socket,
+            &evaluate,
+            json!({
+                "result": {"type": "string", "value": "https://example.test/redirected"}
+            }),
+        )
+        .await;
+
+        let dispose = tokio::time::timeout(
+            Duration::from_secs(1),
+            next_command(&mut socket, "Target.disposeBrowserContext"),
+        )
+        .await
+        .unwrap();
+        send_response(&mut socket, &dispose, json!({})).await;
+    })
+    .await;
+    let connection = Arc::new(CdpConnection::connect(&endpoint, None).await.unwrap());
+    let session = CdpBrowserSession::open(Arc::clone(&connection), &request())
+        .await
+        .unwrap();
+    let navigating = {
+        let session = Arc::clone(&session);
+        tokio::spawn(async move {
+            session
+                .navigate(
+                    "https://example.test/start",
+                    WaitUntil::Committed,
+                    Duration::from_secs(1),
+                )
+                .await
+        })
+    };
+
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    assert!(
+        !navigating.is_finished(),
+        "Committed must wait for Page.frameNavigated"
+    );
+    let page = navigating.await.unwrap().unwrap();
+    assert_eq!(page.final_url, "https://example.test/redirected");
+
+    session.close().await;
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn browser_session_dom_content_loaded_waits_for_matching_loader_event() {
+    let (endpoint, server) = fake_browser(|mut socket| async move {
+        create_session(&mut socket).await;
+        enable_lifecycle_events(&mut socket).await;
+
+        let navigate = next_command(&mut socket, "Page.navigate").await;
+        send_response(
+            &mut socket,
+            &navigate,
+            json!({"frameId": "frame-1", "loaderId": "loader-1"}),
+        )
+        .await;
+
+        let event_delay = tokio::time::sleep(Duration::from_millis(80));
+        tokio::pin!(event_delay);
+        loop {
+            tokio::select! {
+                _ = &mut event_delay => {
+                    send_event(&mut socket, "Page.lifecycleEvent", json!({
+                        "frameId": "frame-1",
+                        "loaderId": "stale-loader",
+                        "name": "DOMContentLoaded"
+                    })).await;
+                    send_event(&mut socket, "Page.lifecycleEvent", json!({
+                        "frameId": "frame-1",
+                        "loaderId": "loader-1",
+                        "name": "init"
+                    })).await;
+                    send_event(&mut socket, "Page.lifecycleEvent", json!({
+                        "frameId": "frame-1",
+                        "loaderId": "loader-1",
+                        "name": "DOMContentLoaded"
+                    })).await;
+                    break;
+                }
+                message = socket.next() => {
+                    let Message::Text(text) = message.unwrap().unwrap() else {
+                        panic!("expected a CDP command");
+                    };
+                    let command: Value = serde_json::from_str(text.as_str()).unwrap();
+                    assert_eq!(command["method"], "Runtime.evaluate");
+                    send_response(&mut socket, &command, json!({
+                        "result": {"type": "string", "value": "https://example.test/document"}
+                    })).await;
+                }
+            }
+        }
+
+        let evaluate = next_command(&mut socket, "Runtime.evaluate").await;
+        send_response(
+            &mut socket,
+            &evaluate,
+            json!({"result": {"type": "string", "value": "https://example.test/document"}}),
+        )
+        .await;
+        let dispose = next_command(&mut socket, "Target.disposeBrowserContext").await;
+        send_response(&mut socket, &dispose, json!({})).await;
+    })
+    .await;
+    let connection = Arc::new(CdpConnection::connect(&endpoint, None).await.unwrap());
+    let session = CdpBrowserSession::open_with_capabilities(
+        Arc::clone(&connection),
+        &request(),
+        BrowserCapabilities {
+            lifecycle_events: true,
+            ..BrowserCapabilities::default()
+        },
+    )
+    .await
+    .unwrap();
+    let navigating = {
+        let session = Arc::clone(&session);
+        tokio::spawn(async move {
+            session
+                .navigate(
+                    "https://example.test/document",
+                    WaitUntil::DomContentLoaded,
+                    Duration::from_secs(1),
+                )
+                .await
+        })
+    };
+
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    assert!(
+        !navigating.is_finished(),
+        "DomContentLoaded must wait for the requested loader"
+    );
+    let page = navigating.await.unwrap().unwrap();
+    assert_eq!(page.final_url, "https://example.test/document");
+
+    session.close().await;
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn browser_session_dom_content_loaded_uses_event_when_lifecycle_is_unavailable() {
+    let (endpoint, server) = fake_browser(|mut socket| async move {
+        create_session(&mut socket).await;
+        let navigate = next_command(&mut socket, "Page.navigate").await;
+        send_response(
+            &mut socket,
+            &navigate,
+            json!({"frameId": "frame-1", "loaderId": "loader-1"}),
+        )
+        .await;
+
+        let event_delay = tokio::time::sleep(Duration::from_millis(80));
+        tokio::pin!(event_delay);
+        loop {
+            tokio::select! {
+                _ = &mut event_delay => {
+                    send_event(&mut socket, "Page.frameNavigated", json!({
+                        "frame": {
+                            "id": "frame-1",
+                            "loaderId": "loader-1",
+                            "url": "https://example.test/document"
+                        }
+                    })).await;
+                    send_event(&mut socket, "Page.domContentEventFired", json!({})).await;
+                    break;
+                }
+                message = socket.next() => {
+                    let Message::Text(text) = message.unwrap().unwrap() else {
+                        panic!("expected a CDP command");
+                    };
+                    let command: Value = serde_json::from_str(text.as_str()).unwrap();
+                    assert_eq!(command["method"], "Runtime.evaluate");
+                    send_response(&mut socket, &command, json!({
+                        "result": {"type": "string", "value": "https://example.test/document"}
+                    })).await;
+                }
+            }
+        }
+        let evaluate = next_command(&mut socket, "Runtime.evaluate").await;
+        send_response(
+            &mut socket,
+            &evaluate,
+            json!({"result": {"type": "string", "value": "https://example.test/document"}}),
+        )
+        .await;
+        let dispose = next_command(&mut socket, "Target.disposeBrowserContext").await;
+        send_response(&mut socket, &dispose, json!({})).await;
+    })
+    .await;
+    let connection = Arc::new(CdpConnection::connect(&endpoint, None).await.unwrap());
+    let session = CdpBrowserSession::open(Arc::clone(&connection), &request())
+        .await
+        .unwrap();
+    let navigating = {
+        let session = Arc::clone(&session);
+        tokio::spawn(async move {
+            session
+                .navigate(
+                    "https://example.test/document",
+                    WaitUntil::DomContentLoaded,
+                    Duration::from_secs(1),
+                )
+                .await
+        })
+    };
+
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    assert!(
+        !navigating.is_finished(),
+        "DOM event should gate navigation"
+    );
+    assert_eq!(
+        navigating.await.unwrap().unwrap().final_url,
+        "https://example.test/document"
+    );
+    session.close().await;
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn browser_session_load_waits_for_event_and_reports_main_document_status_after_redirect() {
+    let (endpoint, server) = fake_browser(|mut socket| async move {
+        create_session(&mut socket).await;
+        let navigate = next_command(&mut socket, "Page.navigate").await;
+        send_response(
+            &mut socket,
+            &navigate,
+            json!({"frameId": "frame-1", "loaderId": "loader-1"}),
+        )
+        .await;
+
+        let event_delay = tokio::time::sleep(Duration::from_millis(80));
+        tokio::pin!(event_delay);
+        loop {
+            tokio::select! {
+                _ = &mut event_delay => {
+                    send_event(&mut socket, "Network.responseReceived", json!({
+                        "type": "Image",
+                        "loaderId": "loader-1",
+                        "response": {"status": 299}
+                    })).await;
+                    send_event(&mut socket, "Network.responseReceived", json!({
+                        "type": "Document",
+                        "loaderId": "stale-loader",
+                        "response": {"status": 404}
+                    })).await;
+                    send_event(&mut socket, "Network.responseReceived", json!({
+                        "type": "Document",
+                        "loaderId": "loader-1",
+                        "response": {"status": 200}
+                    })).await;
+                    send_event(&mut socket, "Page.frameNavigated", json!({
+                        "frame": {
+                            "id": "frame-1",
+                            "loaderId": "loader-1",
+                            "url": "https://redirect.example/start"
+                        }
+                    })).await;
+                    send_event(&mut socket, "Page.frameNavigated", json!({
+                        "frame": {
+                            "id": "frame-1",
+                            "loaderId": "loader-1",
+                            "url": "https://final.example/path"
+                        }
+                    })).await;
+                    send_event(&mut socket, "Page.loadEventFired", json!({})).await;
+                    break;
+                }
+                message = socket.next() => {
+                    let Message::Text(text) = message.unwrap().unwrap() else {
+                        panic!("expected a CDP command");
+                    };
+                    let command: Value = serde_json::from_str(text.as_str()).unwrap();
+                    assert_eq!(command["method"], "Runtime.evaluate");
+                    send_response(&mut socket, &command, json!({
+                        "result": {"type": "string", "value": "https://final.example/path"}
+                    })).await;
+                }
+            }
+        }
+
+        let evaluate = next_command(&mut socket, "Runtime.evaluate").await;
+        send_response(
+            &mut socket,
+            &evaluate,
+            json!({"result": {"type": "string", "value": "https://final.example/path"}}),
+        )
+        .await;
+        let dispose = next_command(&mut socket, "Target.disposeBrowserContext").await;
+        send_response(&mut socket, &dispose, json!({})).await;
+    })
+    .await;
+    let connection = Arc::new(CdpConnection::connect(&endpoint, None).await.unwrap());
+    let session = CdpBrowserSession::open(Arc::clone(&connection), &request())
+        .await
+        .unwrap();
+    let navigating = {
+        let session = Arc::clone(&session);
+        tokio::spawn(async move {
+            session
+                .navigate(
+                    "https://redirect.example/start",
+                    WaitUntil::Load,
+                    Duration::from_secs(1),
+                )
+                .await
+        })
+    };
+
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    assert!(
+        !navigating.is_finished(),
+        "Load must wait for loadEventFired"
+    );
+    let page = navigating.await.unwrap().unwrap();
+    assert_eq!(page.http_status, Some(200));
+    assert_eq!(page.final_url, "https://final.example/path");
+
+    session.close().await;
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn browser_session_load_times_out_when_load_event_never_arrives() {
+    let (endpoint, server) = fake_browser(|mut socket| async move {
+        create_session(&mut socket).await;
+        let navigate = next_command(&mut socket, "Page.navigate").await;
+        send_response(
+            &mut socket,
+            &navigate,
+            json!({"frameId": "frame-1", "loaderId": "loader-1"}),
+        )
+        .await;
+        send_event(
+            &mut socket,
+            "Page.frameNavigated",
+            json!({
+                "frame": {
+                    "id": "frame-1",
+                    "loaderId": "loader-1",
+                    "url": "https://example.test/document"
+                }
+            }),
+        )
+        .await;
+
+        let dispose = tokio::time::timeout(
+            Duration::from_secs(1),
+            next_command(&mut socket, "Target.disposeBrowserContext"),
+        )
+        .await
+        .unwrap();
+        send_response(&mut socket, &dispose, json!({})).await;
+    })
+    .await;
+    let connection = Arc::new(CdpConnection::connect(&endpoint, None).await.unwrap());
+    let session = CdpBrowserSession::open(Arc::clone(&connection), &request())
+        .await
+        .unwrap();
+
+    assert!(matches!(
+        session
+            .navigate(
+                "https://example.test/document",
+                WaitUntil::Load,
+                Duration::from_millis(50),
+            )
+            .await,
+        Err(BrowserError::Timeout)
+    ));
+    session.close().await;
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn browser_session_same_document_navigation_does_not_wait_for_load_event() {
+    let (endpoint, server) = fake_browser(|mut socket| async move {
+        create_session(&mut socket).await;
+        let navigate = next_command(&mut socket, "Page.navigate").await;
+        send_response(&mut socket, &navigate, json!({"frameId": "frame-1"})).await;
+        send_event(
+            &mut socket,
+            "Page.navigatedWithinDocument",
+            json!({
+                "frameId": "frame-1",
+                "url": "https://example.test/#section"
+            }),
+        )
+        .await;
+
+        let evaluate = next_command(&mut socket, "Runtime.evaluate").await;
+        send_response(
+            &mut socket,
+            &evaluate,
+            json!({
+                "result": {"type": "string", "value": "https://example.test/#section"}
+            }),
+        )
+        .await;
+        let dispose = next_command(&mut socket, "Target.disposeBrowserContext").await;
+        send_response(&mut socket, &dispose, json!({})).await;
+    })
+    .await;
+    let connection = Arc::new(CdpConnection::connect(&endpoint, None).await.unwrap());
+    let session = CdpBrowserSession::open(Arc::clone(&connection), &request())
+        .await
+        .unwrap();
+
+    let page = tokio::time::timeout(
+        Duration::from_millis(250),
+        session.navigate(
+            "https://example.test/#section",
+            WaitUntil::Load,
+            Duration::from_secs(1),
+        ),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(page.final_url, "https://example.test/#section");
+
+    session.close().await;
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn browser_session_blocks_requested_resources_with_one_fetch_handler() {
+    let (handled_tx, handled_rx) = tokio::sync::oneshot::channel();
+    let (endpoint, server) = fake_browser(move |mut socket| async move {
+        create_session(&mut socket).await;
+        let enable = next_command(&mut socket, "Fetch.enable").await;
+        assert_eq!(
+            enable["params"]["patterns"],
+            json!([
+                {
+                    "urlPattern": "*",
+                    "resourceType": "Image",
+                    "requestStage": "Request"
+                },
+                {
+                    "urlPattern": "*",
+                    "resourceType": "Media",
+                    "requestStage": "Request"
+                },
+                {
+                    "urlPattern": "*",
+                    "resourceType": "Font",
+                    "requestStage": "Request"
+                }
+            ])
+        );
+        send_response(&mut socket, &enable, json!({})).await;
+
+        let navigate = next_command(&mut socket, "Page.navigate").await;
+        send_response(
+            &mut socket,
+            &navigate,
+            json!({"frameId": "frame-1", "loaderId": "loader-1"}),
+        )
+        .await;
+        send_event(
+            &mut socket,
+            "Fetch.requestPaused",
+            json!({
+                "requestId": "request-before-load",
+                "resourceType": "Image",
+                "request": {"url": "https://example.test/image.png"}
+            }),
+        )
+        .await;
+        let fail_request = next_command(&mut socket, "Fetch.failRequest").await;
+        assert_eq!(fail_request["params"]["requestId"], "request-before-load");
+        assert_eq!(fail_request["params"]["errorReason"], "BlockedByClient");
+        send_response(&mut socket, &fail_request, json!({})).await;
+
+        send_event(
+            &mut socket,
+            "Page.frameNavigated",
+            json!({
+                "frame": {
+                    "id": "frame-1",
+                    "loaderId": "loader-1",
+                    "url": "https://example.test/page"
+                }
+            }),
+        )
+        .await;
+        send_event(&mut socket, "Page.loadEventFired", json!({})).await;
+        let navigate_url = next_command(&mut socket, "Runtime.evaluate").await;
+        assert_eq!(navigate_url["params"]["expression"], "location.href");
+        send_response(
+            &mut socket,
+            &navigate_url,
+            json!({"result": {"type": "string", "value": "https://example.test/page"}}),
+        )
+        .await;
+
+        let after_navigation = next_command(&mut socket, "Runtime.evaluate").await;
+        assert_eq!(
+            after_navigation["params"]["expression"],
+            "window.afterNavigate"
+        );
+        send_response(
+            &mut socket,
+            &after_navigation,
+            json!({"result": {"type": "undefined"}}),
+        )
+        .await;
+        send_event(
+            &mut socket,
+            "Fetch.requestPaused",
+            json!({
+                "requestId": "request-after-load",
+                "resourceType": "Media",
+                "request": {"url": "https://example.test/video.mp4"}
+            }),
+        )
+        .await;
+        let fail_request = next_command(&mut socket, "Fetch.failRequest").await;
+        assert_eq!(fail_request["params"]["requestId"], "request-after-load");
+        send_response(&mut socket, &fail_request, json!({})).await;
+        let _ = handled_tx.send(());
+
+        let dispose = next_command(&mut socket, "Target.disposeBrowserContext").await;
+        send_response(&mut socket, &dispose, json!({})).await;
+    })
+    .await;
+    let connection = Arc::new(CdpConnection::connect(&endpoint, None).await.unwrap());
+    let mut request = request();
+    request.block_resources = vec![ResourceKind::Image, ResourceKind::Media, ResourceKind::Font];
+    let session = CdpBrowserSession::open_with_capabilities(
+        Arc::clone(&connection),
+        &request,
+        BrowserCapabilities {
+            fetch: true,
+            ..BrowserCapabilities::default()
+        },
+    )
+    .await
+    .unwrap();
+
+    let page = session
+        .navigate(
+            "https://example.test/page",
+            WaitUntil::Load,
+            Duration::from_secs(1),
+        )
+        .await
+        .unwrap();
+    assert_eq!(page.final_url, "https://example.test/page");
+    session
+        .evaluate_json("window.afterNavigate", false, Duration::from_secs(1))
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(1), handled_rx)
+        .await
+        .unwrap()
+        .unwrap();
+
+    session.close().await;
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn browser_session_continues_paused_request_when_fail_request_is_unsupported() {
+    let (endpoint, server) = fake_browser(|mut socket| async move {
+        create_session(&mut socket).await;
+        let enable = next_command(&mut socket, "Fetch.enable").await;
+        send_response(&mut socket, &enable, json!({})).await;
+
+        let navigate = next_command(&mut socket, "Page.navigate").await;
+        send_response(
+            &mut socket,
+            &navigate,
+            json!({"frameId": "frame-1", "loaderId": "loader-1"}),
+        )
+        .await;
+        send_event(
+            &mut socket,
+            "Fetch.requestPaused",
+            json!({"requestId": "request-1", "resourceType": "Image"}),
+        )
+        .await;
+
+        let fail_request = next_command(&mut socket, "Fetch.failRequest").await;
+        assert_eq!(fail_request["params"]["requestId"], "request-1");
+        send_command_error(&mut socket, &fail_request, -32601).await;
+
+        let continue_request = next_command(&mut socket, "Fetch.continueRequest").await;
+        assert_eq!(continue_request["params"]["requestId"], "request-1");
+        send_response(&mut socket, &continue_request, json!({})).await;
+
+        send_event(
+            &mut socket,
+            "Page.frameNavigated",
+            json!({
+                "frame": {
+                    "id": "frame-1",
+                    "loaderId": "loader-1",
+                    "url": "https://example.test/page"
+                }
+            }),
+        )
+        .await;
+        send_event(&mut socket, "Page.loadEventFired", json!({})).await;
+        let evaluate = next_command(&mut socket, "Runtime.evaluate").await;
+        send_response(
+            &mut socket,
+            &evaluate,
+            json!({"result": {"type": "string", "value": "https://example.test/page"}}),
+        )
+        .await;
+
+        let dispose = next_command(&mut socket, "Target.disposeBrowserContext").await;
+        send_response(&mut socket, &dispose, json!({})).await;
+    })
+    .await;
+    let connection = Arc::new(CdpConnection::connect(&endpoint, None).await.unwrap());
+    let mut request = request();
+    request.block_resources = vec![ResourceKind::Image];
+    let session = CdpBrowserSession::open_with_capabilities(
+        Arc::clone(&connection),
+        &request,
+        BrowserCapabilities {
+            fetch: true,
+            ..BrowserCapabilities::default()
+        },
+    )
+    .await
+    .unwrap();
+
+    let page = session
+        .navigate(
+            "https://example.test/page",
+            WaitUntil::Load,
+            Duration::from_secs(1),
+        )
+        .await
+        .unwrap();
+    assert_eq!(page.final_url, "https://example.test/page");
+    session.close().await;
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn browser_session_skips_resource_blocking_without_fetch_capability() {
+    let (endpoint, server) = fake_browser(|mut socket| async move {
+        create_session(&mut socket).await;
+        let navigate = next_command(&mut socket, "Page.navigate").await;
+        send_response(
+            &mut socket,
+            &navigate,
+            json!({"frameId": "frame-1", "loaderId": "loader-1"}),
+        )
+        .await;
+        send_event(
+            &mut socket,
+            "Page.frameNavigated",
+            json!({
+                "frame": {
+                    "id": "frame-1",
+                    "loaderId": "loader-1",
+                    "url": "https://example.test/page"
+                }
+            }),
+        )
+        .await;
+        send_event(&mut socket, "Page.loadEventFired", json!({})).await;
+        let evaluate = next_command(&mut socket, "Runtime.evaluate").await;
+        send_response(
+            &mut socket,
+            &evaluate,
+            json!({"result": {"type": "string", "value": "https://example.test/page"}}),
+        )
+        .await;
+        let dispose = next_command(&mut socket, "Target.disposeBrowserContext").await;
+        send_response(&mut socket, &dispose, json!({})).await;
+    })
+    .await;
+    let connection = Arc::new(CdpConnection::connect(&endpoint, None).await.unwrap());
+    let mut request = request();
+    request.block_resources = vec![ResourceKind::Image];
+    let session = CdpBrowserSession::open_with_capabilities(
+        Arc::clone(&connection),
+        &request,
+        BrowserCapabilities::default(),
+    )
+    .await
+    .unwrap();
+
+    let page = session
+        .navigate(
+            "https://example.test/page",
+            WaitUntil::Load,
+            Duration::from_secs(1),
+        )
+        .await
+        .unwrap();
+    assert_eq!(page.final_url, "https://example.test/page");
+
+    session.close().await;
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn browser_session_skips_resource_blocking_when_fetch_enable_is_unsupported() {
+    let (endpoint, server) = fake_browser(|mut socket| async move {
+        create_session(&mut socket).await;
+        let enable = next_command(&mut socket, "Fetch.enable").await;
+        send_command_error(&mut socket, &enable, -32601).await;
+
+        let navigate = next_command(&mut socket, "Page.navigate").await;
+        send_response(
+            &mut socket,
+            &navigate,
+            json!({"frameId": "frame-1", "loaderId": "loader-1"}),
+        )
+        .await;
+        send_event(
+            &mut socket,
+            "Page.frameNavigated",
+            json!({
+                "frame": {
+                    "id": "frame-1",
+                    "loaderId": "loader-1",
+                    "url": "https://example.test/page"
+                }
+            }),
+        )
+        .await;
+        send_event(&mut socket, "Page.loadEventFired", json!({})).await;
+        let evaluate = next_command(&mut socket, "Runtime.evaluate").await;
+        send_response(
+            &mut socket,
+            &evaluate,
+            json!({"result": {"type": "string", "value": "https://example.test/page"}}),
+        )
+        .await;
+        let dispose = next_command(&mut socket, "Target.disposeBrowserContext").await;
+        send_response(&mut socket, &dispose, json!({})).await;
+    })
+    .await;
+    let connection = Arc::new(CdpConnection::connect(&endpoint, None).await.unwrap());
+    let mut request = request();
+    request.block_resources = vec![ResourceKind::Font];
+    let session = CdpBrowserSession::open_with_capabilities(
+        Arc::clone(&connection),
+        &request,
+        BrowserCapabilities {
+            fetch: true,
+            ..BrowserCapabilities::default()
+        },
+    )
+    .await
+    .unwrap();
+
+    let page = session
+        .navigate(
+            "https://example.test/page",
+            WaitUntil::Load,
+            Duration::from_secs(1),
+        )
+        .await
+        .unwrap();
+    assert_eq!(page.final_url, "https://example.test/page");
+
+    session.close().await;
+    server.await.unwrap();
+}
+
+#[test]
+fn browser_session_resource_blocking_warning_is_logged_once() {
+    let logged = std::sync::atomic::AtomicBool::new(false);
+    assert!(super::warn_resource_blocking_unavailable_once(&logged));
+    assert!(!super::warn_resource_blocking_unavailable_once(&logged));
 }
