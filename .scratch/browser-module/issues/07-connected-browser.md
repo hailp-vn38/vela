@@ -1,6 +1,6 @@
 # 07 — `ConnectedBrowser`, config, lifecycle
 
-Status: ready-for-agent
+Status: ready-for-human
 Type: task
 Phase: 1
 Blocked by: 03
@@ -21,10 +21,14 @@ Mục 7.2, 14.1, 14.6, 14.7 của [tài liệu thiết kế](../../../docs/chrom
 
 ## Acceptance
 
-- [ ] Test với HTTP + WebSocket server giả: thay host trong URL, gửi `Host: localhost`, nối lại sau khi mất kết nối, dọn context lạ, `Crashed` giữa session, dò khả năng.
-- [ ] Test config: hai role cùng endpoint → lỗi khi init; role thiếu → `Unavailable`; `kind` khác `connect` → lỗi.
-- [ ] Test: sau `shutdown`, `open_session` trả lỗi và session đang mở đã được đóng.
+- [x] Test với HTTP + WebSocket server giả: thay host trong URL, gửi `Host: localhost`, nối lại sau khi mất kết nối, dọn context lạ, `Crashed` giữa session, dò khả năng.
+- [x] Test config: hai role cùng endpoint → lỗi khi init; role thiếu → `Unavailable`; `kind` khác `connect` → lỗi.
+- [x] Test: sau `shutdown`, `open_session` trả lỗi và session đang mở đã được đóng.
 - [ ] Thử tay với obscura chạy cục bộ: mở session, điều hướng, đóng.
-- [ ] `targeted browser vela-server`, `targeted config vela-server`, `package vela-server` PASS.
+- [x] `targeted browser vela-server`, `targeted config vela-server`, `package vela-server` PASS.
 
 ## Comments
+
+**2026-11-25 — triển khai đã tích hợp trên `feat/browser-module` tại `73afafe6`; chờ manual smoke.** `targeted browser vela-server` PASS; targeted `browser_config_` PASS (4/4), `browser_runtime_config` PASS (1/1), `connected_browser_` PASS (2/2), capability partial-schema PASS (1/1), shutdown PASS (1/1); `package vela-server` final rerun PASS (4288s). Một package run trước đó timeout ở test hiện có `speechoutput_tracer::delivery::public_abort_with_bounded_lanes_sends_one_stop_then_writer_stays_quiet`; chạy riêng PASS (1/1) và package rerun PASS. `targeted config vela-server` PASS nhưng filter khớp 0 test. `rustfmt --check` cho file đã sửa và `git diff --check` PASS; `cargo fmt --all -- --check` vẫn báo khác biệt format ngoài phạm vi.
+
+Manual smoke chưa chạy: `BROWSER_TEST_ENDPOINT` không cấu hình, không tìm thấy process/container obscura cục bộ, và `127.0.0.1:9222/json/version` không có listener. Vì vậy ticket đang `ready-for-human` cho bước mở session, điều hướng, đóng qua obscura thật.
