@@ -27,6 +27,16 @@ use super::{
     muse::tests::{FakeMuseVmTransport, FakeStreamTurn, FakeVmAccount, SINGLE_COOKIE},
 };
 
+#[test]
+fn llm_gateway_descriptor_hides_legacy_browser_fields() {
+    let fields = super::descriptor::DESCRIPTOR.config_schema.fields;
+    assert!(
+        fields
+            .iter()
+            .all(|field| { field.key != "cdp_port" && field.key != "headless" })
+    );
+}
+
 async fn create_test_hub() -> Arc<LlmGatewayHub> {
     let db = Database::connect(&DatabaseConfig {
         url: "sqlite::memory:".into(),
@@ -955,8 +965,8 @@ async fn llm_gateway_provider_executes_muse_chat_vision_image_video_and_rotates_
         temperature_percent: None,
         tags: None, // defaults to [chat, vision, image, video] for pool:muse
         account_concurrency: Some(2),
-        cdp_port: Some(19222),
-        headless: Some(true),
+        cdp_port: None,
+        headless: None,
     };
     let provider = MuseProvider::with_hub_and_muse_transport(&cfg, Arc::clone(&hub), transport)
         .expect("provider");

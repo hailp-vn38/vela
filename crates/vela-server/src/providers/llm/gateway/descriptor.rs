@@ -124,26 +124,6 @@ const FIELDS: &[ProviderConfigField] = &[
         Some(8),
         None,
     ),
-    field(
-        "cdp_port",
-        "Chromium CDP Port (Muse)",
-        ConfigFieldType::Integer,
-        false,
-        None,
-        Some(1024),
-        Some(65535),
-        None,
-    ),
-    field(
-        "headless",
-        "Headless Browser Mode (Muse)",
-        ConfigFieldType::Boolean,
-        false,
-        None,
-        None,
-        None,
-        None,
-    ),
 ];
 
 pub static DESCRIPTOR: ProviderDescriptor = ProviderDescriptor {

@@ -16,16 +16,12 @@ pub use resolved::ResolvedLlmProvider;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MuseCatalogOptions {
     pub account_concurrency: usize,
-    pub cdp_port: u16,
-    pub headless: bool,
 }
 
 impl Default for MuseCatalogOptions {
     fn default() -> Self {
         Self {
             account_concurrency: 2,
-            cdp_port: 19222,
-            headless: true,
         }
     }
 }

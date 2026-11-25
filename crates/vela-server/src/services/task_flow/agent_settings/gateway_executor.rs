@@ -171,8 +171,8 @@ impl GatewayOrchestratorExecutor {
                 .muse_options
                 .as_ref()
                 .map(|o| o.account_concurrency),
-            cdp_port: resolved.muse_options.as_ref().map(|o| o.cdp_port),
-            headless: resolved.muse_options.as_ref().map(|o| o.headless),
+            cdp_port: None,
+            headless: None,
         };
         let provider = LlmGatewayProvider::from_config_with_context(&base_config, build_context)?;
         let fingerprint = format!(

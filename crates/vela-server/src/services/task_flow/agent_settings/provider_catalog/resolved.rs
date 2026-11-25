@@ -293,8 +293,8 @@ impl ResolvedLlmProvider {
                     temperature_percent: self.temperature_percent,
                     tags: Some(self.tags.clone()),
                     account_concurrency: self.muse_options.as_ref().map(|o| o.account_concurrency),
-                    cdp_port: self.muse_options.as_ref().map(|o| o.cdp_port),
-                    headless: self.muse_options.as_ref().map(|o| o.headless),
+                    cdp_port: None,
+                    headless: None,
                 };
                 Ok(Box::new(
                     crate::providers::llm::LlmGatewayProvider::from_config_with_context(

@@ -394,6 +394,8 @@ fn muse_gateway_provider_in_catalog_supports_media_and_custom_executor() {
         .expect("valid llm_gateway muse config_json");
     assert!(canonical.contains("pool:muse"));
     assert!(canonical.contains("muse-image"));
+    assert!(!canonical.contains("cdp_port"));
+    assert!(!canonical.contains("headless"));
 
     // Rejects embedded credentials in `config_json`
     let with_secret =
@@ -428,8 +430,6 @@ fn muse_gateway_provider_in_catalog_supports_media_and_custom_executor() {
         muse_options: Some(
             crate::services::task_flow::agent_settings::MuseCatalogOptions {
                 account_concurrency: 2,
-                cdp_port: 19222,
-                headless: true,
             },
         ),
     };
@@ -563,6 +563,50 @@ fn muse_gateway_provider_in_catalog_supports_media_and_custom_executor() {
     assert_eq!(
         multi_payload.provider_message.as_deref(),
         Some("Scene 1 (0-10s)\n\nScene 2 (10-20s)")
+    );
+}
+
+#[tokio::test]
+async fn account_concurrency_alone_keeps_muse_options_in_provider_catalog() {
+    let mut config: crate::config::AppConfig = toml::from_str(
+        r#"
+        [server]
+        bind = "127.0.0.1:0"
+        public_ws_url = "ws://127.0.0.1:0/voice/v1/"
+
+        [provider_defaults]
+        vad = "vad"
+        asr = "asr"
+        llm = "muse"
+        tts = "tts"
+        "#,
+    )
+    .unwrap();
+    let gateway: crate::config::LlmGatewayConfig = serde_json::from_value(serde_json::json!({
+        "gateway_binding": "pool:muse",
+        "model": "muse-chat",
+        "account_concurrency": 3,
+    }))
+    .unwrap();
+    config.providers.llm.instances.insert(
+        "muse".to_owned(),
+        crate::config::LlmInstanceConfig::LlmGateway(gateway),
+    );
+
+    let state = crate::app::AppState::new(config, crate::providers::LoadedProviders::default());
+    let catalog = crate::services::task_flow::resolve_llm_provider_catalog(&state).await;
+    let muse = catalog
+        .iter()
+        .find(|provider| provider.provider_ref == "config:llm:muse")
+        .expect("configured Muse provider");
+
+    assert_eq!(
+        muse.muse_options,
+        Some(
+            crate::services::task_flow::agent_settings::MuseCatalogOptions {
+                account_concurrency: 3,
+            }
+        )
     );
 }
 

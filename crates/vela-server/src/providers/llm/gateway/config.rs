@@ -145,11 +145,11 @@ pub struct LlmGatewayConfig {
     /// Maximum concurrent browser tabs per Muse account (1..=8, default: 2).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account_concurrency: Option<usize>,
-    /// Local Chromium CDP port for Muse (1024..=65535, default: 19222).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Legacy config_json fields retained only until stored configs have been rewritten without
+    /// them; remove these fields in the follow-up step after that rewrite is complete.
+    #[serde(default, skip_serializing)]
     pub cdp_port: Option<u16>,
-    /// Run Chromium in headless mode for Muse (`--headless=new`, default: true).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing)]
     pub headless: Option<bool>,
 }
 
@@ -266,7 +266,6 @@ impl LlmGatewayConfig {
             && self
                 .account_concurrency
                 .is_none_or(|c| (1..=8).contains(&c))
-            && self.cdp_port.is_none_or(|p| p >= 1024)
             && valid_generation_bounds(
                 self.max_tokens,
                 self.context_limit_tokens,
@@ -278,14 +277,6 @@ impl LlmGatewayConfig {
 
     pub fn effective_account_concurrency(&self) -> usize {
         self.account_concurrency.unwrap_or(2).clamp(1, 8)
-    }
-
-    pub fn effective_cdp_port(&self) -> u16 {
-        self.cdp_port.unwrap_or(19222).max(1024)
-    }
-
-    pub fn effective_headless(&self) -> bool {
-        self.headless.unwrap_or(true)
     }
 }
 
@@ -305,6 +296,22 @@ pub(crate) fn validate_config(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn legacy_browser_fields_are_read_but_omitted_when_written() {
+        let legacy = serde_json::json!({
+            "gateway_binding": "pool:muse",
+            "model": "muse-chat",
+            "cdp_port": 1,
+            "headless": false,
+        });
+
+        let written = validate_config(&legacy).expect("legacy config should remain valid");
+        let written: serde_json::Value = serde_json::from_str(&written).unwrap();
+
+        assert!(written.get("cdp_port").is_none());
+        assert!(written.get("headless").is_none());
+    }
 
     #[test]
     fn profile_resolve_legacy_60s_does_not_cap_standard_or_agentic() {

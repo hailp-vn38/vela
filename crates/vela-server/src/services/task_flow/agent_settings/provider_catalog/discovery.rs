@@ -205,13 +205,8 @@ fn collect_config_llm_providers(
                 } else {
                     crate::providers::llm::effective_llm_tags(gw.tags.as_deref())
                 };
-                let muse_options = (gw.account_concurrency.is_some()
-                    || gw.cdp_port.is_some()
-                    || gw.headless.is_some())
-                .then(|| MuseCatalogOptions {
+                let muse_options = gw.account_concurrency.map(|_| MuseCatalogOptions {
                     account_concurrency: gw.effective_account_concurrency(),
-                    cdp_port: gw.effective_cdp_port(),
-                    headless: gw.effective_headless(),
                 });
                 out.push(ResolvedLlmProvider {
                     provider_ref,
@@ -346,18 +341,9 @@ async fn collect_db_llm_providers(
                     .get("account_concurrency")
                     .and_then(Value::as_u64)
                     .and_then(|v| usize::try_from(v).ok());
-                let cdp_port = parsed
-                    .get("cdp_port")
-                    .and_then(Value::as_u64)
-                    .and_then(|v| u16::try_from(v).ok());
-                let headless = parsed.get("headless").and_then(Value::as_bool);
-                let muse_opts =
-                    (account_concurrency.is_some() || cdp_port.is_some() || headless.is_some())
-                        .then(|| MuseCatalogOptions {
-                            account_concurrency: account_concurrency.unwrap_or(2),
-                            cdp_port: cdp_port.unwrap_or(19222),
-                            headless: headless.unwrap_or(true),
-                        });
+                let muse_opts = account_concurrency.map(|account_concurrency| MuseCatalogOptions {
+                    account_concurrency,
+                });
                 (url, None, Some(binding), muse_opts)
             }
             "opencode_free" => (
