@@ -1,6 +1,6 @@
 # 02 — Interface, `BrowserRuntime`, fake
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Phase: 1
 Blocked by: —
@@ -21,10 +21,12 @@ Mục 5, 7.1 và 14.3 của [tài liệu thiết kế](../../../docs/chromium-br
 
 ## Acceptance
 
-- [ ] Test qua `BrowserRuntime` với fake: giới hạn session, `Busy` sau timeout, suất được trả khi `close()` và khi drop, role chưa cấu hình → `Unavailable`, `Crawl` + cookie bị từ chối.
-- [ ] `shared()` trước `init` trả `Unavailable`; gọi `init` hai lần không panic.
-- [ ] `format!("{:?}")` của `CookieParam` và `BrowserCookie` không chứa value (R6).
-- [ ] Module `browser` không import gì từ Muse hay `llm_gateway`.
-- [ ] `targeted browser vela-server`, `package vela-server` PASS.
+- [x] Test qua `BrowserRuntime` với fake: giới hạn session, `Busy` sau timeout, suất được trả khi `close()` và khi drop, role chưa cấu hình → `Unavailable`, `Crawl` + cookie bị từ chối.
+- [x] `shared()` trước `init` trả `Unavailable`; gọi `init` hai lần không panic.
+- [x] `format!("{:?}")` của `CookieParam` và `BrowserCookie` không chứa value (R6).
+- [x] Module `browser` không import gì từ Muse hay `llm_gateway`.
+- [x] `targeted browser vela-server`, `package vela-server` PASS.
 
 ## Comments
+
+**2026-11-25 — tích hợp vào `feat/browser-module` tại `9f09a10b`.** `targeted browser vela-server` PASS; `targeted browser::tests:: vela-server` PASS (7/7 test mới); `package vela-server` PASS lần chạy cuối (595s). Lần package đầu thất bại ở `expired_token_is_rejected`; test riêng PASS và package rerun không tái hiện. `git diff --cached --check` và format riêng các file browser PASS. `cargo fmt --all -- --check` còn báo khác biệt format ngoài phạm vi.
