@@ -136,7 +136,11 @@ async fn serve_cdp(mut socket: WebSocket, state: Arc<FakeState>, connection_numb
                 json!({"domains": [
                     {
                         "name": "Fetch",
-                        "commands": [{"name": "enable"}, {"name": "failRequest"}]
+                        "commands": [
+                            {"name": "enable"},
+                            {"name": "failRequest"},
+                            {"name": "continueRequest"}
+                        ]
                     },
                     {
                         "name": "Page",
@@ -200,6 +204,7 @@ async fn connected_browser_discovers_rewrites_host_cleans_contexts_and_caches_ca
         connected.as_ref().unwrap().capabilities,
         BrowserCapabilities {
             fetch: true,
+            fetch_continue_request: true,
             lifecycle_events: true,
             storage_cookies: true,
             network_cookies: true,

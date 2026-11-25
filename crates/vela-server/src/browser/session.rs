@@ -7,12 +7,13 @@ use std::{
 };
 
 use serde_json::{Value, json};
-use tokio::sync::{Mutex, mpsc};
+use tokio::sync::{Mutex, mpsc, watch};
 
+use super::policy::{host_is_allowed, url_host, validate_session_request};
 use super::{
-    BrowserCapabilities, BrowserCookie, BrowserError, BrowserSession, CdpConnection, CdpError,
-    CdpEvent, CdpEventReceiver, CookieParam, PageLoad, ResourceKind, SameSite, SessionRequest,
-    WaitUntil,
+    BrowserCapabilities, BrowserCookie, BrowserError, BrowserRole, BrowserSession, CdpConnection,
+    CdpError, CdpEvent, CdpEventReceiver, CookieParam, PageLoad, ResourceKind, SameSite,
+    SessionRequest, WaitUntil,
 };
 use crate::config::SecretString;
 
@@ -23,6 +24,7 @@ const FETCH_TIMEOUT: Duration = Duration::from_secs(5);
 const NAVIGATION_EVENT_CAPACITY: usize = 256;
 
 static RESOURCE_BLOCKING_UNAVAILABLE_LOGGED: AtomicBool = AtomicBool::new(false);
+static SITE_AUTH_BLOCKING_UNAVAILABLE_LOGGED: AtomicBool = AtomicBool::new(false);
 
 pub(in crate::browser) struct CdpBrowserSession {
     connection: Arc<CdpConnection>,
@@ -31,6 +33,9 @@ pub(in crate::browser) struct CdpBrowserSession {
     events: Mutex<mpsc::Receiver<CdpEvent>>,
     event_task: tokio::task::JoinHandle<()>,
     closed: AtomicBool,
+    role: BrowserRole,
+    allowed_hosts: Vec<String>,
+    host_violation: watch::Receiver<Option<String>>,
 }
 
 impl CdpBrowserSession {
@@ -46,7 +51,8 @@ impl CdpBrowserSession {
         request: &SessionRequest,
         capabilities: BrowserCapabilities,
     ) -> Result<Arc<Self>, BrowserError> {
-        let _ = (request.role, &request.allowed_hosts);
+        let mut request = request.clone();
+        validate_session_request(&mut request)?;
         let context = connection
             .send(
                 "Target.createBrowserContext",
@@ -64,6 +70,8 @@ impl CdpBrowserSession {
         let session = Self::open_in_context(
             Arc::clone(&connection),
             browser_context_id.clone(),
+            request.role,
+            &request.allowed_hosts,
             &request.cookies,
             &request.block_resources,
             capabilities,
@@ -87,6 +95,8 @@ impl CdpBrowserSession {
     async fn open_in_context(
         connection: Arc<CdpConnection>,
         browser_context_id: String,
+        role: BrowserRole,
+        allowed_hosts: &[String],
         cookies: &[CookieParam],
         block_resources: &[ResourceKind],
         capabilities: BrowserCapabilities,
@@ -138,10 +148,12 @@ impl CdpBrowserSession {
                 .await
                 .map_err(browser_error)?;
         }
-        let fetch_enabled = enable_resource_blocking(
+        let fetch_enabled = enable_request_interception(
             &connection,
             &session_id,
             capabilities.fetch,
+            capabilities.fetch_continue_request,
+            role,
             block_resources,
         )
         .await;
@@ -163,13 +175,22 @@ impl CdpBrowserSession {
         let (event_tx, event_rx) = mpsc::channel(NAVIGATION_EVENT_CAPACITY);
         let event_connection = Arc::clone(&connection);
         let event_session_id = session_id.clone();
+        let event_context_id = browser_context_id.clone();
+        let event_allowed_hosts = allowed_hosts.to_vec();
+        let event_block_resources = block_resources.to_vec();
+        let (event_host_violation, host_violation) = watch::channel(None);
         let event_task = tokio::spawn(async move {
             dispatch_events(
                 events,
                 event_tx,
                 event_connection,
                 event_session_id,
+                event_context_id,
                 fetch_enabled,
+                role,
+                event_allowed_hosts,
+                event_block_resources,
+                event_host_violation,
             )
             .await;
         });
@@ -181,6 +202,9 @@ impl CdpBrowserSession {
             events: Mutex::new(event_rx),
             event_task,
             closed: AtomicBool::new(false),
+            role,
+            allowed_hosts: allowed_hosts.to_vec(),
+            host_violation,
         }))
     }
 
@@ -197,12 +221,26 @@ impl CdpBrowserSession {
         let mut load = false;
         let mut http_status = None;
         let mut events = self.events.lock().await;
+        let mut host_violation = self.host_violation.clone();
 
         loop {
-            let event = tokio::time::timeout_at(deadline, events.recv())
-                .await
-                .map_err(|_| BrowserError::Timeout)?
-                .ok_or(BrowserError::Crashed)?;
+            if let Some(host) = host_violation.borrow().clone() {
+                return Err(BrowserError::HostNotAllowed(host));
+            }
+            let event = tokio::select! {
+                result = tokio::time::timeout_at(deadline, events.recv()) => {
+                    result.map_err(|_| BrowserError::Timeout)?.ok_or(BrowserError::Crashed)?
+                }
+                changed = host_violation.changed() => {
+                    if changed.is_err() {
+                        return Err(BrowserError::Crashed);
+                    }
+                    if let Some(host) = host_violation.borrow().clone() {
+                        return Err(BrowserError::HostNotAllowed(host));
+                    }
+                    continue;
+                }
+            };
 
             if event.method == "Network.responseReceived"
                 && event.params.get("type").and_then(Value::as_str) == Some("Document")
@@ -265,6 +303,86 @@ impl CdpBrowserSession {
         }
     }
 
+    fn host_violation(&self) -> Option<String> {
+        self.host_violation.borrow().clone()
+    }
+
+    fn check_site_auth_url(&self, value: &str) -> Result<(), BrowserError> {
+        if self.role != BrowserRole::SiteAuth {
+            return Ok(());
+        }
+        let host = url_host(value).unwrap_or_else(|| "invalid URL".into());
+        if host_is_allowed(&host, &self.allowed_hosts) {
+            Ok(())
+        } else {
+            Err(BrowserError::HostNotAllowed(host))
+        }
+    }
+
+    async fn ensure_allowed(&self) -> Result<(), BrowserError> {
+        if let Some(host) = self.host_violation() {
+            self.close().await;
+            return Err(BrowserError::HostNotAllowed(host));
+        }
+        Ok(())
+    }
+
+    async fn close_on_host_violation<T>(
+        &self,
+        result: Result<T, BrowserError>,
+    ) -> Result<T, BrowserError> {
+        if matches!(&result, Err(BrowserError::HostNotAllowed(_))) {
+            self.close().await;
+        }
+        result
+    }
+
+    async fn navigate_inner(
+        &self,
+        url: &str,
+        wait: WaitUntil,
+        timeout: Duration,
+    ) -> Result<PageLoad, BrowserError> {
+        let deadline = tokio::time::Instant::now() + timeout;
+        let navigation = self
+            .connection
+            .send_in_session(
+                Some(&self.session_id),
+                "Page.navigate",
+                json!({ "url": url }),
+                timeout,
+            )
+            .await
+            .map_err(browser_error)?;
+        if navigation.get("errorText").is_some() {
+            return Err(BrowserError::Protocol("Page.navigate failed".into()));
+        }
+        let frame_id = navigation
+            .get("frameId")
+            .and_then(Value::as_str)
+            .ok_or_else(|| BrowserError::Protocol("Page.navigate omitted frameId".into()))?
+            .to_owned();
+        let loader_id = navigation.get("loaderId").and_then(Value::as_str);
+        let http_status = self
+            .wait_for_navigation(&frame_id, loader_id, wait, deadline)
+            .await?;
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        if remaining.is_zero() {
+            return Err(BrowserError::Timeout);
+        }
+        let final_url = self
+            .evaluate("location.href", false, remaining)
+            .await?
+            .as_str()
+            .map(str::to_string)
+            .ok_or_else(|| BrowserError::Protocol("location.href was not a string".into()))?;
+        self.check_site_auth_url(&final_url)?;
+        Ok(PageLoad {
+            http_status,
+            final_url,
+        })
+    }
+
     async fn evaluate(
         &self,
         expression: &str,
@@ -317,43 +435,13 @@ impl BrowserSession for CdpBrowserSession {
         wait: WaitUntil,
         timeout: Duration,
     ) -> Result<PageLoad, BrowserError> {
-        let deadline = tokio::time::Instant::now() + timeout;
-        let navigation = self
-            .connection
-            .send_in_session(
-                Some(&self.session_id),
-                "Page.navigate",
-                json!({ "url": url }),
-                timeout,
-            )
-            .await
-            .map_err(browser_error)?;
-        if navigation.get("errorText").is_some() {
-            return Err(BrowserError::Protocol("Page.navigate failed".into()));
+        self.ensure_allowed().await?;
+        if let Err(error) = self.check_site_auth_url(url) {
+            self.close().await;
+            return Err(error);
         }
-        let frame_id = navigation
-            .get("frameId")
-            .and_then(Value::as_str)
-            .ok_or_else(|| BrowserError::Protocol("Page.navigate omitted frameId".into()))?
-            .to_owned();
-        let loader_id = navigation.get("loaderId").and_then(Value::as_str);
-        let http_status = self
-            .wait_for_navigation(&frame_id, loader_id, wait, deadline)
-            .await?;
-        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
-        if remaining.is_zero() {
-            return Err(BrowserError::Timeout);
-        }
-        let final_url = self
-            .evaluate("location.href", false, remaining)
-            .await?
-            .as_str()
-            .map(str::to_string)
-            .ok_or_else(|| BrowserError::Protocol("location.href was not a string".into()))?;
-        Ok(PageLoad {
-            http_status,
-            final_url,
-        })
+        let result = self.navigate_inner(url, wait, timeout).await;
+        self.close_on_host_violation(result).await
     }
 
     async fn evaluate_json(
@@ -362,7 +450,9 @@ impl BrowserSession for CdpBrowserSession {
         await_promise: bool,
         timeout: Duration,
     ) -> Result<Value, BrowserError> {
-        self.evaluate(expression, await_promise, timeout).await
+        self.ensure_allowed().await?;
+        let result = self.evaluate(expression, await_promise, timeout).await;
+        self.close_on_host_violation(result).await
     }
 
     async fn call_function(
@@ -371,6 +461,7 @@ impl BrowserSession for CdpBrowserSession {
         args: Vec<Value>,
         timeout: Duration,
     ) -> Result<Value, BrowserError> {
+        self.ensure_allowed().await?;
         let arguments: Vec<_> = args
             .into_iter()
             .map(|value| json!({"value": value}))
@@ -389,7 +480,8 @@ impl BrowserSession for CdpBrowserSession {
                 timeout,
             )
             .await
-            .map_err(browser_error)?;
+            .map_err(call_function_error);
+        let result = self.close_on_host_violation(result).await?;
         if result.get("exceptionDetails").is_some() {
             return Err(BrowserError::JsException(
                 "JavaScript execution failed".into(),
@@ -403,6 +495,7 @@ impl BrowserSession for CdpBrowserSession {
     }
 
     async fn cookies(&self, urls: &[&str]) -> Result<Vec<BrowserCookie>, BrowserError> {
+        self.ensure_allowed().await?;
         let result = self
             .connection
             .send_in_session(
@@ -412,7 +505,8 @@ impl BrowserSession for CdpBrowserSession {
                 COOKIE_TIMEOUT,
             )
             .await
-            .map_err(browser_error)?;
+            .map_err(browser_error);
+        let result = self.close_on_host_violation(result).await?;
         Ok(result
             .get("cookies")
             .and_then(Value::as_array)
@@ -452,35 +546,48 @@ impl Drop for CdpBrowserSession {
     }
 }
 
-async fn enable_resource_blocking(
+async fn enable_request_interception(
     connection: &CdpConnection,
     session_id: &str,
     fetch_available: bool,
+    fetch_continue_available: bool,
+    role: BrowserRole,
     block_resources: &[ResourceKind],
 ) -> bool {
-    if block_resources.is_empty() {
+    let site_auth = role == BrowserRole::SiteAuth;
+    if block_resources.is_empty() && !site_auth {
         return false;
     }
-    if !fetch_available {
-        warn_resource_blocking_unavailable();
+    if !fetch_available || (site_auth && !fetch_continue_available) {
+        if site_auth {
+            warn_site_auth_blocking_unavailable();
+        } else {
+            warn_resource_blocking_unavailable();
+        }
         return false;
     }
 
-    let patterns = block_resources
-        .iter()
-        .map(|resource| {
-            let resource_type = match resource {
-                ResourceKind::Image => "Image",
-                ResourceKind::Media => "Media",
-                ResourceKind::Font => "Font",
-            };
-            json!({
-                "urlPattern": "*",
-                "resourceType": resource_type,
-                "requestStage": "Request"
+    let patterns = if site_auth {
+        // CDP URL patterns have no negative host matcher, so SiteAuth inspects every
+        // request and continues only requests allowed by the session policy.
+        vec![json!({ "urlPattern": "*", "requestStage": "Request" })]
+    } else {
+        block_resources
+            .iter()
+            .map(|resource| {
+                let resource_type = match resource {
+                    ResourceKind::Image => "Image",
+                    ResourceKind::Media => "Media",
+                    ResourceKind::Font => "Font",
+                };
+                json!({
+                    "urlPattern": "*",
+                    "resourceType": resource_type,
+                    "requestStage": "Request"
+                })
             })
-        })
-        .collect::<Vec<_>>();
+            .collect::<Vec<_>>()
+    };
     if connection
         .send_in_session(
             Some(session_id),
@@ -491,7 +598,11 @@ async fn enable_resource_blocking(
         .await
         .is_err()
     {
-        warn_resource_blocking_unavailable();
+        if site_auth {
+            warn_site_auth_blocking_unavailable();
+        } else {
+            warn_resource_blocking_unavailable();
+        }
         return false;
     }
     true
@@ -502,23 +613,79 @@ async fn dispatch_events(
     navigation_events: mpsc::Sender<CdpEvent>,
     connection: Arc<CdpConnection>,
     session_id: String,
+    browser_context_id: String,
     fetch_enabled: bool,
+    role: BrowserRole,
+    allowed_hosts: Vec<String>,
+    block_resources: Vec<ResourceKind>,
+    host_violation: watch::Sender<Option<String>>,
 ) {
     while let Some(event) = cdp_events.recv().await {
         if fetch_enabled && event.method == "Fetch.requestPaused" {
             if let Some(request_id) = event.params.get("requestId").and_then(Value::as_str) {
-                let failed = connection
-                    .send_in_session(
-                        Some(&session_id),
-                        "Fetch.failRequest",
-                        json!({
-                            "requestId": request_id,
-                            "errorReason": "BlockedByClient"
-                        }),
-                        FETCH_TIMEOUT,
-                    )
-                    .await;
-                if failed.is_err() {
+                let request = event.params.get("request");
+                let request_url = request
+                    .and_then(|request| request.get("url"))
+                    .and_then(Value::as_str);
+                let host = request_url.and_then(url_host);
+                let blocked_host = role == BrowserRole::SiteAuth
+                    && host
+                        .as_ref()
+                        .is_none_or(|host| !host_is_allowed(host, &allowed_hosts));
+                let resource_type = event.params.get("resourceType").and_then(Value::as_str);
+                let blocked_resource = resource_type.is_some_and(|resource_type| {
+                    block_resources.iter().any(|resource| match resource {
+                        ResourceKind::Image => resource_type == "Image",
+                        ResourceKind::Media => resource_type == "Media",
+                        ResourceKind::Font => resource_type == "Font",
+                    })
+                });
+                if blocked_host || blocked_resource {
+                    let failed = connection
+                        .send_in_session(
+                            Some(&session_id),
+                            "Fetch.failRequest",
+                            json!({
+                                "requestId": request_id,
+                                "errorReason": "BlockedByClient"
+                            }),
+                            FETCH_TIMEOUT,
+                        )
+                        .await;
+                    if failed.is_ok() && blocked_host && resource_type == Some("Document") {
+                        host_violation.send_replace(Some(
+                            host.clone().unwrap_or_else(|| "invalid URL".into()),
+                        ));
+                    }
+                    if failed.is_err() {
+                        if blocked_host {
+                            let blocked_host = host.clone().unwrap_or_else(|| "invalid URL".into());
+                            host_violation.send_replace(Some(blocked_host));
+                            let _ = connection
+                                .send(
+                                    "Target.disposeBrowserContext",
+                                    json!({ "browserContextId": browser_context_id }),
+                                    CLOSE_TIMEOUT,
+                                )
+                                .await;
+                        } else {
+                            let continued = connection
+                                .send_in_session(
+                                    Some(&session_id),
+                                    "Fetch.continueRequest",
+                                    json!({ "requestId": request_id }),
+                                    FETCH_TIMEOUT,
+                                )
+                                .await;
+                            warn_resource_blocking_unavailable();
+                            if continued.is_err() {
+                                tracing::debug!(
+                                    "browser endpoint could not release a paused request; closing the browser context will release it"
+                                );
+                            }
+                        }
+                    }
+                } else {
                     let continued = connection
                         .send_in_session(
                             Some(&session_id),
@@ -527,15 +694,31 @@ async fn dispatch_events(
                             FETCH_TIMEOUT,
                         )
                         .await;
-                    warn_resource_blocking_unavailable();
                     if continued.is_err() {
-                        tracing::debug!(
-                            "browser endpoint could not release a paused request; closing the browser context will release it"
-                        );
+                        if role == BrowserRole::SiteAuth {
+                            warn_site_auth_blocking_unavailable();
+                        } else {
+                            warn_resource_blocking_unavailable();
+                        }
                     }
                 }
             }
             continue;
+        }
+        if role == BrowserRole::SiteAuth
+            && event.method == "Page.frameNavigated"
+            && let Some(frame) = event.params.get("frame")
+            && frame.get("parentId").and_then(Value::as_str).is_none()
+            && let Some(url) = frame.get("url").and_then(Value::as_str)
+            && url != "about:blank"
+        {
+            let host = url_host(url);
+            if host
+                .as_ref()
+                .is_none_or(|host| !host_is_allowed(host, &allowed_hosts))
+            {
+                host_violation.send_replace(Some(host.unwrap_or_else(|| "invalid URL".into())));
+            }
         }
         if !is_navigation_event(&event) {
             continue;
@@ -562,6 +745,21 @@ fn is_navigation_event(event: &CdpEvent) -> bool {
 
 fn warn_resource_blocking_unavailable() {
     let _ = warn_resource_blocking_unavailable_once(&RESOURCE_BLOCKING_UNAVAILABLE_LOGGED);
+}
+
+fn warn_site_auth_blocking_unavailable() {
+    let _ = warn_site_auth_blocking_unavailable_once(&SITE_AUTH_BLOCKING_UNAVAILABLE_LOGGED);
+}
+
+fn warn_site_auth_blocking_unavailable_once(logged: &AtomicBool) -> bool {
+    if !logged.swap(true, Ordering::Relaxed) {
+        tracing::warn!(
+            "browser endpoint lacks Fetch request interception; SiteAuth can only block out-of-host navigation"
+        );
+        true
+    } else {
+        false
+    }
 }
 
 fn warn_resource_blocking_unavailable_once(logged: &AtomicBool) -> bool {
@@ -622,6 +820,15 @@ fn browser_error(error: CdpError) -> BrowserError {
         CdpError::Disconnected => BrowserError::Crashed,
         CdpError::Timeout => BrowserError::Timeout,
         CdpError::Protocol(message) => BrowserError::Protocol(message),
+        CdpError::JsException => BrowserError::JsException("JavaScript execution failed".into()),
+    }
+}
+
+fn call_function_error(error: CdpError) -> BrowserError {
+    match error {
+        CdpError::Disconnected => BrowserError::Crashed,
+        CdpError::Timeout => BrowserError::Timeout,
+        CdpError::Protocol(_) => BrowserError::Protocol("browser function call failed".into()),
         CdpError::JsException => BrowserError::JsException("JavaScript execution failed".into()),
     }
 }

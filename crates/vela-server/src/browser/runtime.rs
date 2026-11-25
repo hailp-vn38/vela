@@ -13,6 +13,7 @@ use tokio::{
     time::Instant,
 };
 
+use super::policy::{host_is_allowed, url_host, validate_session_request};
 use super::{
     Browser, BrowserAvailability, BrowserCookie, BrowserError, BrowserRole, BrowserSession,
     PageLoad, SessionRequest, WaitUntil,
@@ -47,6 +48,7 @@ impl BrowserRuntimeConfig {
         for (role, endpoint) in [
             (BrowserRole::Crawl, &config.crawl),
             (BrowserRole::Trusted, &config.trusted),
+            (BrowserRole::SiteAuth, &config.site_auth),
         ] {
             if let Some(endpoint) = endpoint {
                 runtime = runtime.with_adapter(
@@ -129,7 +131,7 @@ impl Browser for BrowserRuntime {
 
     async fn open_session(
         &self,
-        request: SessionRequest,
+        mut request: SessionRequest,
     ) -> Result<Arc<dyn BrowserSession>, BrowserError> {
         if self.stopped.load(Ordering::Acquire) {
             return Err(BrowserError::Unavailable(
@@ -141,7 +143,10 @@ impl Browser for BrowserRuntime {
                 "Crawl role cannot open a session with cookies".into(),
             ));
         }
+        validate_session_request(&mut request)?;
 
+        let role = request.role;
+        let allowed_hosts = request.allowed_hosts.clone();
         let adapter = self.adapters.get(&request.role).ok_or_else(|| {
             BrowserError::Unavailable(format!("browser role {:?} is not configured", request.role))
         })?;
@@ -160,6 +165,8 @@ impl Browser for BrowserRuntime {
         let session = adapter.open_session(request).await?;
         let session = Arc::new(RuntimeSession {
             inner: session,
+            role,
+            allowed_hosts,
             permit: Mutex::new(Some(permit)),
         });
         let id = self.next_session_id.fetch_add(1, Ordering::Relaxed);
@@ -180,7 +187,33 @@ impl Browser for BrowserRuntime {
 
 struct RuntimeSession {
     inner: Arc<dyn BrowserSession>,
+    role: BrowserRole,
+    allowed_hosts: Vec<String>,
     permit: Mutex<Option<OwnedSemaphorePermit>>,
+}
+
+impl RuntimeSession {
+    fn check_site_auth_url(&self, value: &str) -> Result<(), BrowserError> {
+        if self.role != BrowserRole::SiteAuth {
+            return Ok(());
+        }
+        let host = url_host(value).unwrap_or_else(|| "invalid URL".into());
+        if host_is_allowed(&host, &self.allowed_hosts) {
+            Ok(())
+        } else {
+            Err(BrowserError::HostNotAllowed(host))
+        }
+    }
+
+    async fn close_on_host_violation<T>(
+        &self,
+        result: Result<T, BrowserError>,
+    ) -> Result<T, BrowserError> {
+        if matches!(&result, Err(BrowserError::HostNotAllowed(_))) {
+            self.close().await;
+        }
+        result
+    }
 }
 
 #[async_trait::async_trait]
@@ -191,7 +224,17 @@ impl BrowserSession for RuntimeSession {
         wait: WaitUntil,
         timeout: Duration,
     ) -> Result<PageLoad, BrowserError> {
-        self.inner.navigate(url, wait, timeout).await
+        if let Err(error) = self.check_site_auth_url(url) {
+            self.close().await;
+            return Err(error);
+        }
+        let result = self.inner.navigate(url, wait, timeout).await;
+        let result = self.close_on_host_violation(result).await?;
+        if let Err(error) = self.check_site_auth_url(&result.final_url) {
+            self.close().await;
+            return Err(error);
+        }
+        Ok(result)
     }
 
     async fn evaluate_json(
@@ -200,9 +243,11 @@ impl BrowserSession for RuntimeSession {
         await_promise: bool,
         timeout: Duration,
     ) -> Result<serde_json::Value, BrowserError> {
-        self.inner
+        let result = self
+            .inner
             .evaluate_json(expression, await_promise, timeout)
-            .await
+            .await;
+        self.close_on_host_violation(result).await
     }
 
     async fn call_function(
@@ -211,13 +256,16 @@ impl BrowserSession for RuntimeSession {
         args: Vec<serde_json::Value>,
         timeout: Duration,
     ) -> Result<serde_json::Value, BrowserError> {
-        self.inner
+        let result = self
+            .inner
             .call_function(function_declaration, args, timeout)
-            .await
+            .await;
+        self.close_on_host_violation(result).await
     }
 
     async fn cookies(&self, urls: &[&str]) -> Result<Vec<BrowserCookie>, BrowserError> {
-        self.inner.cookies(urls).await
+        let result = self.inner.cookies(urls).await;
+        self.close_on_host_violation(result).await
     }
 
     async fn close(&self) {

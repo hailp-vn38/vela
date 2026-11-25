@@ -1,6 +1,7 @@
 mod cdp;
 mod connected;
 pub mod crawl;
+mod policy;
 mod runtime;
 mod session;
 
@@ -21,6 +22,7 @@ pub(crate) use runtime::BrowserRuntimeControl;
 pub enum BrowserRole {
     Crawl,
     Trusted,
+    SiteAuth,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -17,6 +17,7 @@ const CONTEXT_TIMEOUT: Duration = Duration::from_secs(5);
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct BrowserCapabilities {
     pub fetch: bool,
+    pub fetch_continue_request: bool,
     pub lifecycle_events: bool,
     pub storage_cookies: bool,
     pub network_cookies: bool,
@@ -187,6 +188,7 @@ fn capabilities_from_schema(result: &Value) -> BrowserCapabilities {
     BrowserCapabilities {
         fetch: schema_has_command(result, "Fetch", "enable")
             && schema_has_command(result, "Fetch", "failRequest"),
+        fetch_continue_request: schema_has_command(result, "Fetch", "continueRequest"),
         lifecycle_events: schema_has_command(result, "Page", "setLifecycleEventsEnabled")
             && schema_has_event(result, "Page", "lifecycleEvent"),
         storage_cookies: schema_has_command(result, "Storage", "getCookies"),
@@ -272,6 +274,7 @@ mod capability_tests {
             capabilities,
             BrowserCapabilities {
                 fetch: false,
+                fetch_continue_request: false,
                 lifecycle_events: false,
                 storage_cookies: false,
                 network_cookies: true,
@@ -280,7 +283,7 @@ mod capability_tests {
     }
 
     #[test]
-    fn schema_probe_enables_fetch_only_when_paused_requests_can_be_failed() {
+    fn schema_probe_detects_fetch_failure_and_continuation_separately() {
         let without_fail_request = capabilities_from_schema(&json!({
             "domains": [{"name": "Fetch", "commands": [{"name": "enable"}]}]
         }));
@@ -290,8 +293,21 @@ mod capability_tests {
                 "commands": [{"name": "enable"}, {"name": "failRequest"}]
             }]
         }));
+        let with_continue_request = capabilities_from_schema(&json!({
+            "domains": [{
+                "name": "Fetch",
+                "commands": [
+                    {"name": "enable"},
+                    {"name": "failRequest"},
+                    {"name": "continueRequest"}
+                ]
+            }]
+        }));
 
         assert!(!without_fail_request.fetch);
         assert!(with_fail_request.fetch);
+        assert!(!with_fail_request.fetch_continue_request);
+        assert!(with_continue_request.fetch);
+        assert!(with_continue_request.fetch_continue_request);
     }
 }

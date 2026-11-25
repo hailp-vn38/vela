@@ -26,6 +26,25 @@ fn runtime(fake: &FakeBrowser, max_sessions: usize) -> BrowserRuntime {
     )
 }
 
+fn site_auth_runtime(fake: &FakeBrowser) -> BrowserRuntime {
+    BrowserRuntime::new(
+        BrowserRuntimeConfig::new(2, Duration::from_millis(10))
+            .with_adapter(BrowserRole::SiteAuth, Arc::new(fake.clone())),
+    )
+}
+
+fn site_auth_request(allowed_hosts: &[&str]) -> SessionRequest {
+    SessionRequest {
+        role: BrowserRole::SiteAuth,
+        cookies: Vec::new(),
+        block_resources: Vec::new(),
+        allowed_hosts: allowed_hosts
+            .iter()
+            .map(|host| (*host).to_owned())
+            .collect(),
+    }
+}
+
 #[tokio::test]
 async fn browser_runtime_limits_sessions_and_releases_capacity_on_close_and_drop() {
     let fake = FakeBrowser::new();
@@ -128,6 +147,139 @@ async fn browser_crawl_rejects_cookies_before_calling_adapter() {
     assert!(fake.calls().is_empty());
 }
 
+#[tokio::test]
+async fn browser_runtime_site_auth_validates_allowed_hosts_by_role() {
+    let fake = FakeBrowser::new();
+    let runtime = site_auth_runtime(&fake);
+
+    assert!(matches!(
+        runtime.open_session(site_auth_request(&[])).await,
+        Err(BrowserError::Protocol(_))
+    ));
+    let mut crawl = request(BrowserRole::Crawl);
+    crawl.allowed_hosts.push("example.test".into());
+    assert!(matches!(
+        runtime.open_session(crawl).await,
+        Err(BrowserError::Protocol(_))
+    ));
+    assert!(fake.calls().is_empty());
+}
+
+#[tokio::test]
+async fn browser_runtime_site_auth_rejects_cookies_outside_allowed_hosts() {
+    let fake = FakeBrowser::new();
+    let runtime = site_auth_runtime(&fake);
+    let mut request = site_auth_request(&["example.test"]);
+    request.cookies.push(CookieParam {
+        name: "session".into(),
+        value: "outside-cookie-secret".into(),
+        domain: ".other.test".into(),
+        path: "/".into(),
+        secure: true,
+        expires: 0.0,
+    });
+
+    assert!(matches!(
+        runtime.open_session(request).await,
+        Err(BrowserError::Protocol(_))
+    ));
+    assert!(fake.calls().is_empty());
+
+    let fake = FakeBrowser::new();
+    let runtime = site_auth_runtime(&fake);
+    let mut request = site_auth_request(&["example.test"]);
+    request.cookies.push(CookieParam {
+        name: "session".into(),
+        value: "child-cookie-secret".into(),
+        domain: "sub.example.test".into(),
+        path: "/".into(),
+        secure: true,
+        expires: 0.0,
+    });
+    assert!(matches!(
+        runtime.open_session(request).await,
+        Err(BrowserError::Protocol(_))
+    ));
+    assert!(fake.calls().is_empty());
+
+    let fake = FakeBrowser::new();
+    let runtime = site_auth_runtime(&fake);
+    let mut request = site_auth_request(&["shop.example.test"]);
+    request.cookies.push(CookieParam {
+        name: "session".into(),
+        value: "parent-cookie-secret".into(),
+        domain: ".example.test".into(),
+        path: "/".into(),
+        secure: true,
+        expires: 0.0,
+    });
+    let session = runtime.open_session(request).await.unwrap();
+    assert!(matches!(
+        fake.calls().first(),
+        Some(FakeCall::OpenSession {
+            cookie_count: 1,
+            ..
+        })
+    ));
+    session.close().await;
+}
+
+#[tokio::test]
+async fn browser_runtime_site_auth_blocks_direct_and_redirected_navigation() {
+    let fake = FakeBrowser::new();
+    let runtime = site_auth_runtime(&fake);
+    let session = runtime
+        .open_session(site_auth_request(&["example.test"]))
+        .await
+        .unwrap();
+
+    assert!(matches!(
+        session
+            .navigate(
+                "https://outside.test/",
+                WaitUntil::Load,
+                Duration::from_secs(1),
+            )
+            .await,
+        Err(BrowserError::HostNotAllowed(_))
+    ));
+    assert_eq!(
+        fake.calls(),
+        vec![
+            FakeCall::OpenSession {
+                role: BrowserRole::SiteAuth,
+                cookie_count: 0,
+                block_resources: Vec::new(),
+                allowed_hosts: vec!["example.test".into()],
+            },
+            FakeCall::Close
+        ]
+    );
+
+    let fake = FakeBrowser::new();
+    fake.set_navigate_result(Ok(PageLoad {
+        http_status: Some(200),
+        final_url: "https://outside.test/redirect".into(),
+    }));
+    let runtime = site_auth_runtime(&fake);
+    let session = runtime
+        .open_session(site_auth_request(&["example.test"]))
+        .await
+        .unwrap();
+
+    assert!(matches!(
+        session
+            .navigate(
+                "https://example.test/start",
+                WaitUntil::Load,
+                Duration::from_secs(1),
+            )
+            .await,
+        Err(BrowserError::HostNotAllowed(_))
+    ));
+    assert!(matches!(fake.calls().last(), Some(FakeCall::Close)));
+}
+
 #[test]
 fn browser_shared_registry_is_unavailable_before_init_and_ignores_later_init() {
     let registry = BrowserRuntimeRegistry::default();
@@ -166,6 +318,26 @@ fn browser_runtime_config_builds_adapters_for_configured_roles() {
         runtime.availability(BrowserRole::Trusted),
         BrowserAvailability::Unavailable { .. }
     ));
+}
+
+#[test]
+fn browser_runtime_config_builds_site_auth_adapter() {
+    let config = crate::config::BrowserConfig {
+        max_sessions: 2,
+        acquire_timeout_secs: 3,
+        crawl: None,
+        trusted: None,
+        site_auth: Some(crate::config::BrowserEndpointConfig {
+            kind: "connect".into(),
+            endpoint: "http://localhost:9223".into(),
+        }),
+    };
+    let runtime = BrowserRuntime::new(BrowserRuntimeConfig::from_browser_config(&config).unwrap());
+
+    assert_eq!(
+        runtime.availability(BrowserRole::SiteAuth),
+        BrowserAvailability::Available
+    );
 }
 
 #[test]

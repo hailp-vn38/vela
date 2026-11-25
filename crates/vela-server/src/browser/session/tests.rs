@@ -110,6 +110,15 @@ fn request() -> SessionRequest {
     }
 }
 
+fn site_auth_request() -> SessionRequest {
+    SessionRequest {
+        role: BrowserRole::SiteAuth,
+        cookies: Vec::new(),
+        block_resources: vec![ResourceKind::Image],
+        allowed_hosts: vec!["example.test".into()],
+    }
+}
+
 #[tokio::test]
 async fn browser_session_uses_one_flattened_target_and_disposes_its_context_once() {
     let (endpoint, server) = fake_browser(|mut socket| async move {
@@ -1014,6 +1023,424 @@ async fn browser_session_skips_resource_blocking_when_fetch_enable_is_unsupporte
         .unwrap();
     assert_eq!(page.final_url, "https://example.test/page");
 
+    session.close().await;
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn browser_session_site_auth_rejects_page_driven_navigation_on_next_command() {
+    let (endpoint, server) = fake_browser(|mut socket| async move {
+        create_session(&mut socket).await;
+        let navigate = next_command(&mut socket, "Page.navigate").await;
+        send_response(
+            &mut socket,
+            &navigate,
+            json!({"frameId": "frame-1", "loaderId": "loader-1"}),
+        )
+        .await;
+        send_event(
+            &mut socket,
+            "Page.frameNavigated",
+            json!({
+                "frame": {
+                    "id": "frame-1",
+                    "loaderId": "loader-1",
+                    "url": "https://example.test/start"
+                }
+            }),
+        )
+        .await;
+        send_event(&mut socket, "Page.loadEventFired", json!({})).await;
+        let evaluate = next_command(&mut socket, "Runtime.evaluate").await;
+        send_response(
+            &mut socket,
+            &evaluate,
+            json!({"result": {"type": "string", "value": "https://example.test/start"}}),
+        )
+        .await;
+        send_event(
+            &mut socket,
+            "Page.frameNavigated",
+            json!({
+                "frame": {
+                    "id": "frame-1",
+                    "loaderId": "loader-2",
+                    "url": "https://outside.test/redirect"
+                }
+            }),
+        )
+        .await;
+        let dispose = tokio::time::timeout(
+            Duration::from_secs(1),
+            next_command(&mut socket, "Target.disposeBrowserContext"),
+        )
+        .await
+        .unwrap();
+        send_response(&mut socket, &dispose, json!({})).await;
+    })
+    .await;
+    let connection = Arc::new(CdpConnection::connect(&endpoint, None).await.unwrap());
+    let mut request = site_auth_request();
+    request.block_resources.clear();
+    let session = CdpBrowserSession::open_with_capabilities(
+        Arc::clone(&connection),
+        &request,
+        BrowserCapabilities::default(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        session
+            .navigate(
+                "https://example.test/start",
+                WaitUntil::Load,
+                Duration::from_secs(1),
+            )
+            .await
+            .unwrap()
+            .final_url,
+        "https://example.test/start"
+    );
+
+    let mut host_violation = session.host_violation.clone();
+    tokio::time::timeout(Duration::from_secs(1), async {
+        loop {
+            if host_violation.borrow().is_some() {
+                break;
+            }
+            host_violation
+                .changed()
+                .await
+                .expect("host violation watcher should remain open");
+        }
+    })
+    .await
+    .expect("frame navigation event should be processed");
+    assert!(matches!(
+        session
+            .evaluate_json("1 + 1", false, Duration::from_secs(1))
+            .await,
+        Err(BrowserError::HostNotAllowed(host)) if host == "outside.test"
+    ));
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn browser_session_site_auth_ignores_about_blank_and_external_subframe_navigation() {
+    let (endpoint, server) = fake_browser(|mut socket| async move {
+        create_session(&mut socket).await;
+        send_event(
+            &mut socket,
+            "Page.frameNavigated",
+            json!({"frame": {"id": "frame-1", "url": "about:blank"}}),
+        )
+        .await;
+        send_event(
+            &mut socket,
+            "Page.frameNavigated",
+            json!({
+                "frame": {
+                    "id": "child-frame",
+                    "parentId": "frame-1",
+                    "url": "https://outside.test/iframe"
+                }
+            }),
+        )
+        .await;
+        let evaluate = next_command(&mut socket, "Runtime.evaluate").await;
+        send_response(
+            &mut socket,
+            &evaluate,
+            json!({"result": {"type": "number", "value": 2}}),
+        )
+        .await;
+        let dispose = next_command(&mut socket, "Target.disposeBrowserContext").await;
+        send_response(&mut socket, &dispose, json!({})).await;
+    })
+    .await;
+    let connection = Arc::new(CdpConnection::connect(&endpoint, None).await.unwrap());
+    let session = CdpBrowserSession::open_with_capabilities(
+        Arc::clone(&connection),
+        &site_auth_request(),
+        BrowserCapabilities::default(),
+    )
+    .await
+    .unwrap();
+
+    let mut events = session.events.lock().await;
+    for _ in 0..2 {
+        let event = tokio::time::timeout(Duration::from_secs(1), events.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(event.method, "Page.frameNavigated");
+        assert!(session.host_violation().is_none());
+    }
+    drop(events);
+    assert_eq!(
+        session
+            .evaluate_json("1 + 1", false, Duration::from_secs(1))
+            .await
+            .unwrap(),
+        json!(2)
+    );
+    session.close().await;
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn browser_session_site_auth_rejects_non_network_main_frame_navigation() {
+    let (endpoint, server) = fake_browser(|mut socket| async move {
+        create_session(&mut socket).await;
+        send_event(
+            &mut socket,
+            "Page.frameNavigated",
+            json!({
+                "frame": {
+                    "id": "frame-1",
+                    "url": "file:///etc/passwd"
+                }
+            }),
+        )
+        .await;
+        let dispose = next_command(&mut socket, "Target.disposeBrowserContext").await;
+        send_response(&mut socket, &dispose, json!({})).await;
+    })
+    .await;
+    let connection = Arc::new(CdpConnection::connect(&endpoint, None).await.unwrap());
+    let session = CdpBrowserSession::open_with_capabilities(
+        Arc::clone(&connection),
+        &site_auth_request(),
+        BrowserCapabilities::default(),
+    )
+    .await
+    .unwrap();
+
+    let mut host_violation = session.host_violation.clone();
+    tokio::time::timeout(Duration::from_secs(1), async {
+        loop {
+            if host_violation.borrow().is_some() {
+                break;
+            }
+            host_violation.changed().await.unwrap();
+        }
+    })
+    .await
+    .expect("file navigation should be processed as a host violation");
+    assert!(matches!(
+        session
+            .evaluate_json("1 + 1", false, Duration::from_secs(1))
+            .await,
+        Err(BrowserError::HostNotAllowed(host)) if host == "invalid URL"
+    ));
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn browser_session_site_auth_uses_one_fetch_enable_to_block_hosts_and_resources() {
+    let (done, done_rx) = tokio::sync::oneshot::channel();
+    let (endpoint, server) = fake_browser(move |mut socket| async move {
+        create_session(&mut socket).await;
+        let enable = next_command(&mut socket, "Fetch.enable").await;
+        assert_eq!(enable["params"]["patterns"].as_array().unwrap().len(), 1);
+        assert_eq!(enable["params"]["patterns"][0]["urlPattern"], "*");
+        send_response(&mut socket, &enable, json!({})).await;
+
+        for (request_id, url, resource_type, expected_command) in [
+            (
+                "outside",
+                "https://outside.test/pixel",
+                "Image",
+                "Fetch.failRequest",
+            ),
+            (
+                "allowed",
+                "https://example.test/app.js",
+                "Script",
+                "Fetch.continueRequest",
+            ),
+            (
+                "image",
+                "https://example.test/logo.png",
+                "Image",
+                "Fetch.failRequest",
+            ),
+        ] {
+            send_event(
+                &mut socket,
+                "Fetch.requestPaused",
+                json!({
+                    "requestId": request_id,
+                    "request": {"url": url},
+                    "resourceType": resource_type
+                }),
+            )
+            .await;
+            let command = next_command(&mut socket, expected_command).await;
+            assert_eq!(command["params"]["requestId"], request_id);
+            send_response(&mut socket, &command, json!({})).await;
+        }
+        done.send(()).unwrap();
+
+        let dispose = next_command(&mut socket, "Target.disposeBrowserContext").await;
+        send_response(&mut socket, &dispose, json!({})).await;
+    })
+    .await;
+    let connection = Arc::new(CdpConnection::connect(&endpoint, None).await.unwrap());
+    let session = CdpBrowserSession::open_with_capabilities(
+        Arc::clone(&connection),
+        &site_auth_request(),
+        BrowserCapabilities {
+            fetch: true,
+            fetch_continue_request: true,
+            ..BrowserCapabilities::default()
+        },
+    )
+    .await
+    .unwrap();
+
+    done_rx.await.unwrap();
+    session.close().await;
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn browser_session_site_auth_without_fetch_continue_only_enables_page_navigation_checks() {
+    let (endpoint, server) = fake_browser(|mut socket| async move {
+        create_session(&mut socket).await;
+        let unexpected = tokio::time::timeout(Duration::from_millis(50), async {
+            loop {
+                let Some(Ok(message)) = socket.next().await else {
+                    return None;
+                };
+                if !matches!(message, Message::Ping(_) | Message::Pong(_)) {
+                    return Some(message);
+                }
+            }
+        })
+        .await;
+        assert!(
+            unexpected.is_err(),
+            "unexpected command without Fetch support"
+        );
+        let dispose = next_command(&mut socket, "Target.disposeBrowserContext").await;
+        send_response(&mut socket, &dispose, json!({})).await;
+    })
+    .await;
+    let connection = Arc::new(CdpConnection::connect(&endpoint, None).await.unwrap());
+    let session = CdpBrowserSession::open_with_capabilities(
+        Arc::clone(&connection),
+        &site_auth_request(),
+        BrowserCapabilities {
+            fetch: true,
+            fetch_continue_request: false,
+            ..BrowserCapabilities::default()
+        },
+    )
+    .await
+    .unwrap();
+    tokio::time::sleep(Duration::from_millis(75)).await;
+    session.close().await;
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn browser_session_site_auth_warns_once_when_fetch_is_unavailable() {
+    let logged = std::sync::atomic::AtomicBool::new(false);
+    assert!(super::warn_site_auth_blocking_unavailable_once(&logged));
+    assert!(!super::warn_site_auth_blocking_unavailable_once(&logged));
+}
+
+#[tokio::test]
+async fn browser_session_call_function_errors_and_cookie_debug_redact_values() {
+    let (endpoint, server) = fake_browser(|mut socket| async move {
+        create_session(&mut socket).await;
+        let call = next_command(&mut socket, "Runtime.callFunctionOn").await;
+        assert_eq!(call["params"]["arguments"][0]["value"], "argument-secret");
+        send_response(
+            &mut socket,
+            &call,
+            json!({"exceptionDetails": {"text": "argument-secret return-secret"}}),
+        )
+        .await;
+        let call = next_command(&mut socket, "Runtime.callFunctionOn").await;
+        socket
+            .send(Message::Text(
+                json!({
+                    "id": call["id"],
+                    "error": {
+                        "code": -32000,
+                        "message": "argument-secret return-secret"
+                    }
+                })
+                .to_string()
+                .into(),
+            ))
+            .await
+            .unwrap();
+        let cookies = next_command(&mut socket, "Network.getCookies").await;
+        send_response(
+            &mut socket,
+            &cookies,
+            json!({
+                "cookies": [{
+                    "name": "session",
+                    "value": "cookie-secret",
+                    "domain": ".example.test",
+                    "path": "/",
+                    "expires": 1800000000.0,
+                    "secure": true,
+                    "httpOnly": true,
+                    "sameSite": "Lax"
+                }]
+            }),
+        )
+        .await;
+        let dispose = next_command(&mut socket, "Target.disposeBrowserContext").await;
+        send_response(&mut socket, &dispose, json!({})).await;
+    })
+    .await;
+    let connection = Arc::new(CdpConnection::connect(&endpoint, None).await.unwrap());
+    let session = CdpBrowserSession::open(Arc::clone(&connection), &request())
+        .await
+        .unwrap();
+    let error = session
+        .call_function(
+            "function (secret) { throw new Error(secret); }",
+            vec![json!("argument-secret")],
+            Duration::from_secs(1),
+        )
+        .await
+        .unwrap_err();
+    let debug = format!("{error:?}");
+    assert!(!debug.contains("argument-secret"));
+    assert!(!debug.contains("return-secret"));
+    assert!(matches!(error, BrowserError::JsException(_)));
+
+    let protocol_error = session
+        .call_function(
+            "function (secret) { throw new Error(secret); }",
+            vec![json!("argument-secret")],
+            Duration::from_secs(1),
+        )
+        .await
+        .unwrap_err();
+    let debug = format!("{protocol_error:?}");
+    assert!(!debug.contains("argument-secret"));
+    assert!(!debug.contains("return-secret"));
+
+    let cookie = session
+        .cookies(&["https://example.test"])
+        .await
+        .unwrap()
+        .into_iter()
+        .next()
+        .unwrap();
+    assert_eq!(cookie.expires, Some(1_800_000_000));
+    assert!(cookie.http_only);
+    assert_eq!(cookie.same_site, Some(crate::browser::SameSite::Lax));
+    assert!(!format!("{cookie:?}").contains("cookie-secret"));
+    assert!(format!("{cookie:?}").contains("[REDACTED]"));
     session.close().await;
     server.await.unwrap();
 }
