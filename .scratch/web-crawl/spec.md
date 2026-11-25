@@ -64,3 +64,22 @@ Sau đợt D, crawl theo lịch có đăng nhập đã chạy được chỉ b�
 - Test viết qua Interface công khai của module (với crate: `crawl()` + fake `PageFetcher`; với server: `CrawlService`, Admin HTTP, file trong `sources/`).
 - Không test nào gọi mạng thật. HTTP dùng server cục bộ trong test; browser dùng fake `Browser`.
 - Bằng chứng ghi dưới `## Comments` của ticket: commit, gate đã chạy, thời gian.
+
+## Comments
+
+**2026-11-25 — review spec với code tại `3df3fbc5`.** Sửa trong tài liệu thiết kế và ticket:
+
+- Mất trang khi thử lại: `report.known` của lần đầu đã có hash mới nên lần hai coi các trang đó là `unchanged`; mục 8 bước 7 và ticket 10 ghi `changed` của cả hai lần thử.
+- robots.txt là `text/plain` mà `HttpFetcher` chỉ nhận HTML: thêm `FetchKind::Robots`, robots luôn đi qua `http`, `AuthCheck` không áp cho robots (03, 05).
+- `Body` chỉ 2xx, status khác là `Http(code)`; `AuthCheck` áp cho `Http(code)` (05, 06).
+- Hash trên cả HTML dao động vì CSRF token, nonce, bản render; đổi sang text nhìn thấy trong vùng `content_selector`, dùng chung với `WhenEmpty` và `publish` (04, 06, 08).
+- `header` + `when_empty`: trang render không có header → `AuthRequired` giả. `header` chỉ đi với `render = "never"` (07).
+- `captured_cookies` không có `login_url` nên site trả 200 kèm trang login sẽ không bị phát hiện; thêm `login_url` tuỳ chọn và bắt buộc có `login_url` hoặc `not_redirect_to` (07).
+- Không có kho Resource Credential theo tên như TOML giả định: credential seal vào `crawl_flows.credential` với scope `crawl_flow:<id>`; `valid_input` không nhận khoảng trắng nên giá trị nhiều trường và cookie jar base64 trước khi seal; `crawl_sessions` lưu một cột `sealed_jar` (07, 08, 10, 12). Thêm field `header`/`scheme` cho `kind = header`.
+- Cờ tắt chặn IP bằng `#[cfg(test)]` không dùng được từ test của `vela-server`; đổi sang feature `test-util` (05, 08).
+- `builtin-skills` nhúng bằng `include_str!`, không nạp từ đĩa; built-in Crawl Flow theo cùng mẫu (07).
+- `cron`, `chrono-tz` chỉ có trong `Cargo.lock` qua `orchestrator-flow`; ticket 07 thêm vào `Cargo.toml`. `last_run_started_at` không có cột nào; scheduler tính từ `crawl_runs.queued_at` hoặc `crawl_flows.enabled_at` (07, 09).
+- `POST .../run` cho flow đang chờ/chạy trả `409`; run có `status`, run sót sau restart → `interrupted` (08).
+- File tạm khi ghi atomic bắt đầu bằng `.` để `sources_watch` bỏ qua (08).
+- `CredentialMissing` ghi `needs_credential`, không phải `needs_login` (mục 8).
+- S8 chặn IP private nên crawl không tới được site trong LAN; ghi rõ là hạn chế chấp nhận.

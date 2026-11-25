@@ -11,10 +11,10 @@ Invariant C1, C3. Mục 4.1 và 4.3 của tài liệu thiết kế: không có b
 
 ## Việc cần làm
 
-1. `change.rs`: `Validators { etag: Option<String>, last_modified: Option<String> }`, `KnownPages` = map URL đã chuẩn hoá → `(Validators, content_hash: [u8; 32])`, serialize được bằng serde.
+1. `change.rs`: `Validators { etag: Option<String>, last_modified: Option<String> }`, `KnownPages` = map URL đã chuẩn hoá → `(Validators, content_hash: [u8; 32], links: Vec<Url>)`, serialize được bằng serde.
 2. Khi fetch một URL đã có trong `known`, truyền validators vào `FetchRequest`.
-3. `FetchedPage::NotModified` → `unchanged += 1`, giữ entry cũ. Trang không đổi nhưng vẫn cần trích link để đi tiếp: với `NotModified`, engine không có HTML, nên lưu thêm danh sách link đã thấy vào `KnownPages` để BFS tiếp được.
-4. `Body` → tính SHA-256 trên HTML đã chuẩn hoá khoảng trắng; trùng hash cũ → `unchanged`; khác → `changed`.
+3. `FetchedPage::NotModified` → `unchanged += 1`, giữ entry cũ. Engine không có HTML, nên đi tiếp bằng `links` đã lưu trong `KnownPages`.
+4. `Body` → SHA-256 trên text nhìn thấy được (bỏ thẻ, `script`, `style`, `noscript`, chuẩn hoá khoảng trắng) trong vùng `content_selector` (thiếu thì `main` → `article` → `body`), không trên cả HTML (mục 4.1 tài liệu thiết kế); trùng hash cũ → `unchanged`; khác → `changed`. Hàm trích text này dùng chung với ticket 06.
 5. `report.known` chứa mọi trang đã thấy trong lần chạy này. Trang có trong `known` cũ mà lần này không thấy thì vẫn giữ lại (không xoá, theo phạm vi thiết kế).
 
 ## Acceptance
@@ -23,6 +23,7 @@ Invariant C1, C3. Mục 4.1 và 4.3 của tài liệu thiết kế: không có b
   - chạy hai lần liên tiếp với cùng nội dung → lần hai `changed` rỗng (C3);
   - fake trả `NotModified` → không có trong `changed`, link con vẫn được đi tiếp;
   - đổi nội dung một trang → chỉ trang đó trong `changed`;
+  - chỉ đổi phần ngoài vùng nội dung (CSRF token trong `<input hidden>`, `<script>`, `<head>`) → không vào `changed`;
   - `report.known` round-trip qua serde.
 - [ ] `targeted <filter> web-crawl`, `package web-crawl` PASS.
 

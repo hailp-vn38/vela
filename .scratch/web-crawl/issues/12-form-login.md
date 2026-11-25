@@ -11,7 +11,7 @@ Mục 6.1–6.2 của tài liệu thiết kế. Không có login tương tác (o
 
 ## Việc cần làm
 
-1. `site_auth/login.rs` strategy `form`: mở session `SiteAuth`, điều hướng `login_url`, điền `username_selector`/`password_selector` bằng giá trị từ Resource Credential, bấm `submit_selector`, chờ load, chạy `verify`, lưu cookie. Đây là chỗ duy nhất được gửi request khác GET (S5).
+1. `site_auth/login.rs` strategy `form`: mở session `SiteAuth`, điều hướng `login_url`, điền `username_selector`/`password_selector` bằng `{username, password}` giải từ `crawl_flows.credential` (JSON base64 đã seal, mục 6.3 tài liệu thiết kế), bấm `submit_selector`, chờ load, chạy `verify`, lưu cookie. Đây là chỗ duy nhất được gửi request khác GET (S5).
 2. `session_for` với `form`: chưa có phiên hoặc phiên chết → login tự động một lần; lỗi → `NeedsHuman` (S7).
 3. Mật khẩu không bao giờ nằm trong biểu thức JS được log hay trong lỗi trả ra (S4); điền giá trị qua `BrowserSession::call_function` (browser-module 13) với tham số, không nối chuỗi vào script.
 4. Admin API: trạng thái login gần nhất của flow (`Ready`, `LoginFailed` kèm lý do đã lọc bí mật).

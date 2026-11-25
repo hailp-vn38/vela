@@ -37,9 +37,10 @@ Những gì đã có trong repo:
 |---|---|---|
 | Wiki tự ingest `.md` trong `sources/` | `services/task_flow/sources_watch.rs` | Crawl chỉ cần ghi file; không viết logic ingest |
 | Module `browser` với `Browser`/`BrowserSession`, `fetch_rendered` | Đề xuất ở [chromium-browser-module-implementation-guide.md](chromium-browser-module-implementation-guide.md), **chưa triển khai** | Adapter render của crawl đi qua đây |
-| Resource Credential, Secret Resolver, AES-256-GCM | `database/security/secrets.rs`, [ADR 0083](adr/0083-admin-managed-resource-credentials.md) | Lưu mật khẩu, token và cookie jar của Crawl Flow |
+| Secret Resolver (`seal`/`resolve`), AES-256-GCM | `database/security/secrets.rs`, `database/security/credentials.rs`, [ADR 0083](adr/0083-admin-managed-resource-credentials.md) | Seal mật khẩu, token và cookie jar của Crawl Flow, xem [mục 6.3](#63-lưu-trữ) |
 | Notification hub | `services/notification_hub` | Báo Crawl Flow cần đăng nhập lại |
 | Schedule cron của `orchestrator-flow` | `types/schedule.rs` (thư viện) | **Không dùng**, xem [mục 7](#7-lịch-chạy) |
+| Built-in Job Skill nhúng bằng `include_str!` | `services/task_flow/workspace_seed.rs` | Mẫu nhúng Crawl Flow built-in |
 
 Tài liệu này mở rộng mục 6.3 ("Crawl nhiều trang") của thiết kế module `browser`. Mục 14 của tài liệu đó chốt obscura là engine duy nhất, bỏ role `Interactive`, và thêm role `SiteAuth` ([mục 6.4](#64-role-browser-siteauth)).
 
@@ -113,6 +114,8 @@ pub struct CrawlSpec {
     pub render: RenderPolicy,
     pub auth_check: AuthCheck,
     pub obey_robots: bool,          // mặc định true
+    /// Vùng nội dung để tính hash và đếm text; thiếu thì `main` → `article` → `body`.
+    pub content_selector: Option<String>,
 }
 
 pub enum ScopeRoot { SameHost, UrlPrefix(Url) }
@@ -132,16 +135,24 @@ pub enum RenderPolicy {
 /// Cách engine nhận ra phiên đã mất, không cần hiểu login.
 pub struct AuthCheck {
     pub status_codes: Vec<u16>,               // mặc định [401, 403]
-    pub login_url: Option<UrlPattern>,        // final URL khớp = đã bị đá ra trang login
+    pub login_urls: Vec<UrlPattern>,          // final URL khớp = đã bị đá ra trang login
 }
 
 pub struct FetchRequest {
     pub url: Url,
+    pub kind: FetchKind,
     pub validators: Option<Validators>,       // ETag / Last-Modified của lần trước
+}
+
+pub enum FetchKind {
+    Page,
+    /// robots.txt: chỉ gửi qua `http`, nhận `text/plain`.
+    Robots,
 }
 
 pub enum FetchedPage {
     NotModified { final_url: Url },
+    /// Chỉ status 2xx sau redirect; status khác là `FetchError::Http`.
     Body { final_url: Url, status: u16, html: String, validators: Validators },
 }
 
@@ -155,7 +166,7 @@ pub enum FetchError {
     Timeout,
     TooLarge,
     Network(String),
-    Http(u16),
+    Http(u16),           // status không phải 2xx sau redirect
     Unavailable(String), // fetcher render chưa sẵn sàng
 }
 
@@ -182,6 +193,8 @@ pub struct CrawledPage { pub url: Url, pub html: String, pub content_hash: [u8; 
 
 `KnownPages` ánh xạ URL đã chuẩn hoá sang `(validators, content_hash, links)`. Nó serialize được để server lưu lại. `links` là danh sách link đã thấy ở lần trước, để khi trang trả `NotModified` (không có HTML) engine vẫn đi tiếp được xuống các trang con.
 
+`content_hash` là SHA-256 của text nhìn thấy được (bỏ thẻ, `script`, `style`, `noscript`, chuẩn hoá khoảng trắng) trong vùng `content_selector`, không phải của cả HTML. Hash trên cả HTML đổi ở mỗi lần tải vì CSRF token, nonce, quảng cáo, và bản render của browser càng dao động hơn; khi đó mọi trang đều "đổi" và Auto-Flow ingest lại toàn bộ. `RenderPolicy::WhenEmpty` đếm text trên cùng vùng đó, và `publish` chuyển cùng vùng đó sang Markdown.
+
 ### 4.2. Những điều caller phải biết
 
 - `crawl` không ghi gì ra ngoài: không file, không DB, không log nội dung trang. Mọi trạng thái đi vào qua `known` và đi ra qua `report.known`.
@@ -191,7 +204,9 @@ pub struct CrawledPage { pub url: Url, pub html: String, pub content_hash: [u8; 
 - Bộ nhớ có giới hạn: tối đa `max_pages` trang, mỗi trang tối đa `max_html_bytes` do fetcher áp.
 - Engine chỉ gửi GET và chỉ gọi fetcher cho URL nằm trong `scope`, không khớp `exclude`, và được robots cho phép.
 - `min_host_delay` áp cho mọi request tới cùng host, kể cả request robots.txt.
-- Khi `rendered` là `None` thì `RenderPolicy::Always` sẽ đưa mọi trang vào `failed` với `Unavailable`, còn `WhenEmpty` giữ kết quả HTTP.
+- robots.txt luôn đi qua `http` với `FetchKind::Robots`, kể cả khi `RenderPolicy::Always`. `AuthCheck` không áp cho robots.txt.
+- `AuthCheck` áp cho `FetchError::Http(code)` với `code` thuộc `status_codes`, và cho `final_url` của `Body`/`NotModified` khớp `login_urls`.
+- Khi `rendered` là `None` thì `RenderPolicy::Always` sẽ đưa mọi trang vào `failed` với `Unavailable`, còn `WhenEmpty` giữ kết quả HTTP. `WhenEmpty` không render trang `NotModified`.
 
 ### 4.3. Vì sao interface có hình dạng này
 
@@ -224,7 +239,9 @@ pub struct HttpAuth {
 ```
 
 - Chỉ chấp nhận `http`/`https`, từ chối URL có userinfo.
-- Phân giải DNS và từ chối IP private, loopback, link-local trước mỗi kết nối, kể cả ở từng bước redirect.
+- Phân giải DNS và từ chối IP private, loopback, link-local trước mỗi kết nối, kể cả ở từng bước redirect. Hệ quả: crawl không tới được site trong LAN; chấp nhận trong phạm vi này.
+- `FetchKind::Page` chỉ nhận `text/html`, `application/xhtml+xml`; `FetchKind::Robots` nhận `text/plain`. Loại khác → `Blocked`.
+- Test (của crate và của `vela-server`) cần gọi server `127.0.0.1`. Cờ tắt chặn IP chỉ có sau cargo feature `test-util` của `web-crawl`, bật trong `[dev-dependencies]` của `vela-server`. Không dùng `#[cfg(test)]` vì nó không hiện ra với crate khác.
 - Tự xử lý redirect thay vì để reqwest tự đi, để kiểm tra từng bước: header auth chỉ gắn khi host của bước đó nằm trong `auth.hosts`.
 - `Debug` của `HttpAuth` không in giá trị header.
 
@@ -247,7 +264,7 @@ login_url = "https://forum.example.com/login"
 username_selector = "#user"
 password_selector = "#pass"
 submit_selector = "button[type=submit]"
-credential = "crawl/example-forum"   # khoá của Resource Credential, không phải mật khẩu
+# Tên đăng nhập và mật khẩu không nằm trong TOML: đặt qua Admin API, seal vào crawl_flows.credential (mục 6.3)
 
 [auth.verify]
 url = "https://forum.example.com/me"
@@ -264,17 +281,33 @@ render = "when_empty"
 content_selector = "article"
 ```
 
+`auth` của hai kiểu còn lại:
+
+```toml
+[auth]
+kind = "header"
+header = "Authorization"         # tên header
+scheme = "Bearer"                # tuỳ chọn; giá trị gửi = "<scheme> <secret>"
+
+[auth]
+kind = "captured_cookies"
+login_url = "https://forum.example.com/login"   # tuỳ chọn, chỉ để nhận ra phiên đã mất
+```
+
+`AuthCheck.login_urls` gồm `<login_url>*` (bỏ query) và `*<not_redirect_to>*` nếu có.
+
 ### 5.2. Quy tắc validate
 
 - Mọi seed và `scope` phải thuộc `allowed_hosts`. `login_url` và `verify.url` cũng vậy.
 - `exclude` luôn được ghép thêm danh sách mặc định: `*/logout*`, `*/signout*`, `*/delete*`, `*/settings*`, `*/account*`.
 - `max_pages` ≤ 1000, `max_depth` ≤ 5, `min_host_delay_ms` ≥ 1000. Đây là trần cứng, không cấu hình được.
-- `kind = "header"` không đi cùng `render = "always"`, vì header không chuyển sang browser được.
+- `kind = "header"` chỉ đi với `render = "never"`. Header không chuyển sang browser được, nên trang render sẽ không có auth, trả 401 hoặc trang login và làm crawl dừng `AuthRequired` dù phiên vẫn sống.
+- `captured_cookies` và `form` phải có `login_url` hoặc `verify.not_redirect_to`. Thiếu cả hai thì site trả 200 kèm trang login sẽ không bị phát hiện, và trang login bị ghi vào wiki như nội dung.
 - Flow chưa có credential mà `kind` cần credential thì vẫn lưu được, nhưng `status` là `needs_credential` và không chạy.
 
 ### 5.3. Nguồn flow
 
-- **Built-in:** `crates/vela-server/builtin-crawl-flows/*.toml`, nạp lúc khởi động, chỉ đọc, giống `builtin-skills`.
+- **Built-in:** `crates/vela-server/builtin-crawl-flows/*.toml`, nhúng vào binary bằng `include_str!` (liệt kê từng file) giống `builtin-skills` trong `workspace_seed.rs`, parse và validate lúc khởi động, chỉ đọc. Built-in lỗi validate làm khởi động thất bại và có test bắt.
 - **Do người dùng tạo:** lưu trong bảng `crawl_flows`. Admin API nhận TOML hoặc JSON, chạy cùng bộ validate.
 - Một flow built-in có thể được sao chép thành flow người dùng để chỉnh sửa. Hai flow không được trùng `id`.
 
@@ -289,9 +322,9 @@ DSL chỉ có bốn kiểu `auth` và không có danh sách bước tự do. Sit
 | `kind` | Cách làm | Khi phiên hết hạn |
 |---|---|---|
 | `none` | Site công khai | — |
-| `header` | Lấy token hoặc Basic auth từ Resource Credential, gắn qua `HttpAuth`; chỉ dùng HTTP | `needs_login` + thông báo |
+| `header` | Lấy secret từ `crawl_flows.credential`, gửi header `header` với giá trị `<scheme> <secret>` qua `HttpAuth`; chỉ dùng HTTP. Basic auth: `scheme = "Basic"`, secret là base64 của `user:pass` | `needs_login` + thông báo |
 | `captured_cookies` | Người dùng đăng nhập trên trình duyệt của mình rồi import cookie qua Admin API (JSON kiểu DevTools/extension hoặc cookies.txt). Server lưu cookie jar đã mã hoá | `needs_login` + thông báo, chờ người dùng import cookie mới |
-| `form` | Server điền form login bằng `BrowserSession` role `SiteAuth`, lấy mật khẩu từ Resource Credential, rồi lưu cookie jar | Tự đăng nhập lại **một lần**; vẫn lỗi thì `needs_login` |
+| `form` | Server điền form login bằng `BrowserSession` role `SiteAuth`, lấy tên đăng nhập và mật khẩu từ `crawl_flows.credential`, rồi lưu cookie jar | Tự đăng nhập lại **một lần**; vẫn lỗi thì `needs_login` |
 
 Không có đăng nhập tương tác: obscura là headless và hệ thống không dùng Chromium. Đây cũng là cách Muse đăng nhập (`import_cookie_session`). Site có 2FA hoặc captcha dùng `captured_cookies`.
 
@@ -322,8 +355,9 @@ pub enum AuthError {
 
 ### 6.3. Lưu trữ
 
-- Mật khẩu và token của flow là Resource Credential theo [ADR 0083](adr/0083-admin-managed-resource-credentials.md): Admin API chỉ cho ghi, mã hoá AES-256-GCM, AAD gắn với `flow_id`.
-- Cookie jar dùng cùng cơ chế mã hoá, lưu trong bảng `crawl_sessions` (`flow_id`, ciphertext, nonce, key_version, `captured_at`, `expires_at`, `state`).
+- Không có kho credential chung theo tên; mỗi resource tự giữ bản đã seal ([ADR 0083](adr/0083-admin-managed-resource-credentials.md)). Crawl Flow theo cùng mẫu: Admin API chỉ cho ghi, giá trị đi qua `SecretResolver::seal(value, "crawl_flow:<id>")` và lưu vào `crawl_flows.credential`. Bản seal là một chuỗi JSON đã chứa ciphertext, nonce, key_version và hint; AAD gắn scope và UUID của bản ghi, nên chép bản ghi sang flow khác sẽ không giải mã được.
+- `credentials::valid_input` chỉ nhận ASCII graphic (không có khoảng trắng), tối đa 32 KiB. Giá trị nhiều trường (`form`: `{username, password}`) và cookie jar được serialize JSON rồi base64 URL-safe trước khi seal, theo mẫu token bundle của `llm_gateway` (`types.rs`). Token `header` là một chuỗi không khoảng trắng; `scheme` nằm trong flow.
+- Cookie jar seal với scope `crawl_session:<id>`, lưu trong bảng `crawl_sessions` (`flow_id`, `sealed_jar`, `captured_at`, `expires_at`, `state`). Jar vượt 32 KiB sau base64 → từ chối import.
 - Cookie jar chỉ lưu cookie thuộc `allowed_hosts`; cookie của domain khác bị bỏ khi capture hoặc import.
 
 ### 6.4. Role browser `SiteAuth`
@@ -348,10 +382,10 @@ SiteAuth,
 | Thêm `ScheduleActionKind::RunCrawl` vào `orchestrator-flow` | Một chỗ quản lý lịch | Phải publish thư viện; thư viện dính khái niệm crawl |
 
 Scheduler:
-- Mỗi 60 giây đọc các flow `enabled` có `schedule`, tính lần chạy kế từ `last_run_started_at` bằng crate `cron` (đã có trong `Cargo.lock`).
+- Mỗi 60 giây đọc các flow `enabled` có `schedule`, tính lần chạy kế theo `timezone` bằng crate `cron` và `chrono-tz`, tính từ `queued_at` của `crawl_runs` gần nhất; flow chưa chạy lần nào thì tính từ `crawl_flows.enabled_at`. Hai crate này hiện chỉ có trong `Cargo.lock` qua `orchestrator-flow`; phải thêm vào `Cargo.toml` của `vela-server`.
 - Chỉ chạy một flow tại một thời điểm trên toàn server. Lần chạy đến hạn trong lúc flow khác đang chạy thì xếp chờ, không chạy chồng.
 - Một flow lỡ nhiều lần do server tắt thì khi bật lại chỉ chạy **một** lần bù.
-- Shutdown huỷ lần chạy đang dở qua `CancellationToken`.
+- Shutdown huỷ lần chạy đang dở qua `CancellationToken`. Lúc khởi động, run còn `queued`/`running` từ process trước được đánh dấu `interrupted`.
 
 ## 8. Một lần chạy
 
@@ -359,16 +393,21 @@ Scheduler:
 CrawlService::run(flow_id)
   1. Nạp flow; kiểm tra enabled, status.
   2. session = site_auth.session_for(flow)
-       NeedsHuman / CredentialMissing → ghi run = needs_login, thông báo, dừng.
+       NeedsHuman → ghi run = needs_login, thông báo, dừng.
+       CredentialMissing → ghi run = needs_credential, dừng.
   3. fetchers = fetchers::build(flow, session)
   4. known = đọc crawl_pages của flow
   5. report = web_crawl::crawl(spec, known, http, rendered, cancel)
   6. Nếu report.stop = AuthRequired và chưa retry:
        site_auth.invalidate(flow); quay lại bước 2 đúng một lần,
        giữ report.known của lần đầu làm known cho lần hai.
-  7. publish::write(flow, report.changed)
-  8. Lưu report.known vào crawl_pages, ghi crawl_runs (stop_reason, số trang, lỗi).
+  7. publish::write(flow, changed của mọi lần thử)
+  8. Lưu report.known cuối vào crawl_pages, ghi crawl_runs (stop_reason, số trang, lỗi).
 ```
+
+Bước 7 phải ghi cả `changed` của lần thử đầu. `report.known` của lần đầu đã chứa hash mới của các trang đó, nên lần hai thấy chúng là `unchanged`; chỉ ghi `changed` của lần cuối thì các trang này không bao giờ vào wiki.
+
+Admin "chạy ngay" tạo một dòng `crawl_runs` `queued` và trả `run_id`. Flow đó đã có run `queued` hoặc `running` → `409`, không tạo run mới.
 
 ### 8.1. Ghi vào wiki
 
@@ -385,19 +424,19 @@ authenticated: true
 ---
 ```
 
-- Ghi file theo kiểu atomic: ghi file tạm rồi rename, để `sources_watch` không bao giờ đọc phải file dở.
+- Ghi file theo kiểu atomic: ghi file tạm cùng thư mục, tên bắt đầu bằng `.` (`sources_watch` bỏ qua file ẩn), rồi rename, để `sources_watch` không bao giờ đọc phải file dở.
 - Trang lấy được sau khi đăng nhập có `authenticated: true` để sau này có thể lọc riêng.
 
 ## 9. Dữ liệu
 
 | Bảng | Cột chính |
 |---|---|
-| `crawl_flows` | `id`, `definition_json`, `origin` (`builtin`/`user`), `enabled`, `revision`, `created_at`, `updated_at` |
-| `crawl_sessions` | `flow_id`, `ciphertext`, `nonce`, `key_version`, `captured_at`, `expires_at`, `state` |
+| `crawl_flows` | `id`, `definition_json` (NULL với built-in), `origin` (`builtin`/`user`), `enabled`, `enabled_at`, `credential` (bản seal, NULL nếu chưa đặt), `revision`, `created_at`, `updated_at` |
+| `crawl_sessions` | `flow_id`, `sealed_jar`, `captured_at`, `expires_at`, `state` |
 | `crawl_pages` | `flow_id`, `url`, `etag`, `last_modified`, `content_hash`, `links_json`, `wiki_path`, `last_seen_at` |
-| `crawl_runs` | `id`, `flow_id`, `trigger` (`schedule`/`manual`), `started_at`, `finished_at`, `stop_reason`, `changed`, `unchanged`, `failed`, `error` |
+| `crawl_runs` | `id`, `flow_id`, `trigger` (`schedule`/`manual`), `status` (`queued`/`running`/`finished`/`interrupted`), `queued_at`, `started_at`, `finished_at`, `stop_reason`, `changed`, `unchanged`, `failed`, `error` |
 
-Flow built-in không có dòng trong `crawl_flows`, trừ khi người dùng bật hoặc tắt nó; khi đó chỉ lưu `enabled`.
+Flow built-in không có dòng trong `crawl_flows`, trừ khi người dùng bật/tắt nó hoặc đặt credential; khi đó dòng có `origin = builtin`, `definition_json` NULL, và chỉ lưu `enabled`, `enabled_at`, `credential`.
 
 ## 10. Bảo mật: invariant bắt buộc
 
