@@ -5,6 +5,10 @@
 > **Mức kiểm chứng:** Phần hiện trạng được rút ra từ đọc code và chưa tái hiện khi chạy. Phần triển khai Docker chưa được thử trên homelab; các giả định cần xác minh nằm ở [Phase 0](#phase-0--poc-trên-homelab).
 >
 > **Môi trường đích:** Homelab Debian chạy `compose.prod.yaml`; máy dev macOS.
+>
+> **Bổ sung 2026-11-25:** engine đổi thành **chỉ obscura**, bỏ role `Interactive` và `LaunchedBrowser`, Muse chỉ đăng nhập bằng import cookie, thêm role `SiteAuth` cho [crawl theo lịch](web-crawl-design.md). Chi tiết ở [mục 14](#14-bổ-sung-2026-11-25-chỉ-dùng-obscura-muse-chỉ-import-cookie). Khi mục 14 khác các mục trước, mục 14 thắng. Tracker: [`.scratch/browser-module/`](../.scratch/browser-module/spec.md).
+>
+> **Số dòng trong tài liệu** ghi tại thời điểm 2026-10-31 và đã lệch (ví dụ `muse/pool/mod.rs:100` nay ở khoảng dòng 145). Khi làm, tìm lại bằng grep.
 
 Thuật ngữ thiết kế (module, interface, seam, adapter, depth) dùng theo nghĩa của skill `codebase-design`.
 
@@ -20,7 +24,7 @@ Thuật ngữ thiết kế (module, interface, seam, adapter, depth) dùng theo 
 | Tool crawl dùng browser thế nào? | Qua `fetch_rendered`, không bao giờ cầm CDP |
 | Có dùng `--no-sandbox` khi crawl không? | Không. Nếu không bật được sandbox thì dừng và xem lại phương án |
 
-**Mục đích sử dụng:** fallback lấy token và login của Muse hiện tại, cùng các tool crawl sẽ mở rộng sau.
+**Mục đích sử dụng:** fallback lấy WSS của Muse (tier 3 khi gia hạn phiên), cùng các tool crawl. **Muse chỉ đăng nhập bằng import cookie** (`POST /api/admin/llm-gateway/accounts/cookie-import`); browser không bao giờ dùng để đăng nhập Muse (xem [mục 14.1](#141-quyết-định)).
 
 **Ngoài phạm vi:**
 - Screenshot, PDF, nhiều tab trong một session.
@@ -38,7 +42,7 @@ Thuật ngữ thiết kế (module, interface, seam, adapter, depth) dùng theo 
 |---|---|---|
 | `SharedMusePool` | Fallback lấy WSS khi HTTP thất bại | `providers/llm/gateway/muse/pool/connect.rs:84` |
 | `MuseOAuthDriver::verify_and_renew_session` | Tier 3 khi gia hạn phiên | `services/llm_gateway/vendors/muse.rs:227` |
-| `MuseOAuthDriver::poll_pkce_session` | Login tương tác, bắt cookie | `services/llm_gateway/vendors/muse.rs:354` |
+| ~~`MuseOAuthDriver::poll_pkce_session`~~ | ~~Login tương tác, bắt cookie~~ — **đã gỡ khỏi code**; Muse chỉ import cookie | — |
 
 Phần tái dùng được là `muse/cdp/session.rs`, `muse/cdp/engine.rs` và hai trait trong `muse/cdp/mod.rs`. Fake adapter đã có ở `services/llm_gateway/tests.rs:761`. Riêng `muse/cdp/bootstrap.rs` chứa logic của Muse nên ở lại Muse.
 
@@ -51,9 +55,9 @@ Phần tái dùng được là `muse/cdp/session.rs`, `muse/cdp/engine.rs` và h
 | 3 | Gắn vào bất kỳ process nào nghe trên cổng | `cdp/engine.rs:73`, `:250` | Cookie phiên có thể bị gửi cho process lạ. Thêm vào đó là `--remote-allow-origins=*` và profile ở đường dẫn temp đoán được |
 | 4 | Sự kiện CDP bị bỏ, `navigate` không chờ load | `cdp/session.rs:59`, `cdp/bootstrap.rs:79-83` | JS có thể chạy khi trang chưa load xong, kể cả trang challenge |
 | 5 | `cdp_port`, `headless` không có tác dụng | `gateway/config.rs:135`, `gateway/descriptor.rs:128` | UI cho chỉnh nhưng engine dùng hằng số 19222/19223 |
-| 6 | Image production không có Chromium | `docker/server.Dockerfile:32` | Trong Docker, fallback luôn lỗi và login tương tác không chạy được |
+| 6 | Image production không có Chromium | `docker/server.Dockerfile:32` | Trong Docker, fallback luôn lỗi (login tương tác không còn: Muse chỉ import cookie) |
 | 7 | Shutdown không đóng Chromium | `lifecycle.rs:363` | Engine nằm trong static nên có thể để lại process mồ côi, lần chạy sau gắn lại vào đó |
-| 8 | Login bỏ dở không được dọn | `vendors/muse.rs:49-50`, `vendors/mod.rs` | Tab treo, `login_unavailable_states` chỉ tăng; `OAuthVendorDriver` không có hàm huỷ |
+| 8 | ~~Login bỏ dở không được dọn~~ (không còn: login tương tác đã gỡ) | `vendors/muse.rs:49-50`, `vendors/mod.rs` | Tab treo, `login_unavailable_states` chỉ tăng; `OAuthVendorDriver` không có hàm huỷ |
 | 9 | Không có test nào chạy `CdpSession`/`CdpBrowserEngine`, stderr bị bỏ, không giới hạn tab | `cdp/engine.rs:87` | Lỗi Chromium thật khó chẩn đoán, có thể lấn RAM của luồng voice |
 | 10 | `#[cfg(test)]` rẽ nhánh trong constructor production | `muse/pool/mod.rs:96-103`, `vendors/muse.rs:62-74` | Code production và test đi theo hai đường khác nhau |
 
@@ -247,7 +251,7 @@ Plugin crawl sau này gọi qua server, không nhận CDP. ADR 0101 coi plugin l
 
 ### 6.3. Crawl nhiều trang
 
-Khi có nhu cầu này, cần thêm giới hạn tốc độ theo host, tôn trọng `robots.txt` và hàng đợi bền vững. Tài liệu này không thiết kế phần đó.
+Đã thiết kế ở [web-crawl-design.md](web-crawl-design.md). Phần module `browser` cần thêm để phục vụ nó nằm ở [mục 14](#14-bổ-sung-2026-11-25-chỉ-dùng-obscura-muse-chỉ-import-cookie).
 
 ## 7. Implementation bên trong module
 
@@ -406,7 +410,7 @@ Rule phải được lưu qua reboot, ví dụ bằng `iptables-persistent` ho�
 
 ### 9.4. Login Muse trên homelab
 
-Máy không có màn hình nên dùng cách dán cookie. `availability(Interactive)` trả `Unavailable`, Admin UI ẩn luồng mở cửa sổ. Phải sửa hint tiếng Anh ở `apps/admin-web/src/i18n/messages.ts:1106`, vì nó khẳng định cửa sổ Chromium đã mở trên server.
+**Thay bằng mục 14.1:** Muse chỉ đăng nhập bằng import cookie ở mọi môi trường (homelab lẫn máy dev). Admin dán cookie `hatch_sess`, `hatch_gw`, `hatch_vml`, `hatch_native_auth_device` hoặc JSON export từ Cookie-Editor; hint trong Admin Web (`llmGateway.oauthModal.cookieHint`) đã nói đúng như vậy. Không còn luồng mở cửa sổ, không còn vấn đề hint sai.
 
 ## 10. Thay đổi phía Muse
 
@@ -416,9 +420,7 @@ Máy không có màn hình nên dùng cách dán cookie. `availability(Interacti
 | `extract_wss_via_chromium` | Nhận `&dyn Browser`, dùng role `Trusted`, `WaitUntil::Load`, thu gọn phần dọn dẹp về `session.close()` |
 | `muse/pool/mod.rs:96-103` | Bỏ tạo engine; dùng `browser::shared()`, fake truyền qua `new_with_options` |
 | `vendors/muse.rs:36-40, 62-74` | Bỏ hằng số cổng và hai engine |
-| `login_pages` | Giữ `Arc<dyn BrowserSession>` theo `state`, role `Interactive` |
-| `login_unavailable_states` | Xoá, thay bằng `availability(Interactive)` |
-| `OAuthVendorDriver` | Thêm `abandon_pkce_session(state)` mặc định no-op; hub gọi khi session hết `OAUTH_SESSION_TTL` hoặc bị huỷ |
+| ~~`login_pages`, `login_unavailable_states`, `abandon_pkce_session`~~ | **Bỏ khỏi phạm vi:** login tương tác của Muse đã gỡ, Muse chỉ import cookie. Role `Interactive` không còn |
 | `services/llm_gateway/tests.rs:761` | Chuyển fake sang trait mới, giữ nguyên các kịch bản |
 
 Khi `Trusted` chưa cấu hình, tier 3 báo `Unavailable` và đi theo nhánh lỗi sẵn có của tier này. Log một lần rõ ràng là fallback đang tắt.
@@ -481,7 +483,7 @@ Sau Phase 0, ghi quyết định thành ADR mới trong `docs/adr/` và cập nh
 
 - Gỡ `cdp_port`/`headless` theo [mục 8.1](#81-gỡ-cdp_port-và-headless).
 - Thêm `abandon_pkce_session`, Admin UI hiển thị theo `availability`, sửa hint i18n.
-- **Xong khi:** `config_json` cũ vẫn đọc được, login bỏ dở không để lại tab. Giải quyết lỗi 5, 8.
+- **Xong khi:** `config_json` cũ vẫn đọc được. Giải quyết lỗi 5 (lỗi 8 không còn vì không có login tương tác).
 
 Phase 3 và Phase 4 độc lập nhau, có thể đổi thứ tự.
 
@@ -494,3 +496,165 @@ Phase 3 và Phase 4 độc lập nhau, có thể đổi thứ tự.
 | Host firewall bị mất sau khi đổi cấu hình Docker | Trung bình | Script kiểm tra ở Phase 0 được giữ lại để chạy lại sau mỗi lần đổi hạ tầng |
 | Trang độc tốn CPU hoặc RAM | Thấp | Giới hạn của container, timeout và `max_sessions` |
 | Debian bookworm không có đúng gói như dự kiến | Thấp | Phát hiện ngay khi build ở Phase 0 |
+
+## 14. Bổ sung 2026-11-25: chỉ dùng obscura, Muse chỉ import cookie
+
+Phần này **thay** các quyết định ở mục 1–13 về engine, role `Interactive`, `LaunchedBrowser`, image Chromium và login tương tác của Muse. Phần còn lại (interface, runtime, `ConnectedBrowser`, network, firewall, lớp crawl) giữ nguyên.
+
+### 14.1. Quyết định
+
+| Câu hỏi | Quyết định |
+|---|---|
+| Engine | **Chỉ obscura** (`obscura serve`), cho mọi role. Không dùng Chromium |
+| Role | `Crawl`, `Trusted` (Muse), `SiteAuth` (crawl có đăng nhập). **Bỏ `Interactive`** |
+| Muse đăng nhập thế nào? | **Chỉ import cookie** qua `import_cookie_session` (đã có trong code). Không có login tương tác |
+| Crawl Flow có cửa sổ đăng nhập không? | Không. `captured_cookies` chỉ bằng import cookie (xem [web-crawl-design.md](web-crawl-design.md)) |
+| Adapter | Chỉ `ConnectedBrowser` + fake. **Bỏ `LaunchedBrowser`** |
+| Máy dev | Chạy obscura bằng Docker (service trong `compose.yaml`) hoặc binary, server nối qua `kind = "connect"` |
+| Sandbox | Obscura không có sandbox đa process như Chromium. **Container là lớp cô lập duy nhất**, chấp nhận bằng ADR ở Phase 0 |
+| Tên engine trong code/config | Không có. Code và config chỉ có role và endpoint; tên obscura chỉ xuất hiện trong Dockerfile/compose |
+
+**Hiện trạng đã khác mục 2 và 10:** `login_pages`, `login_unavailable_states` và `poll_pkce_session` của Muse đã không còn trong code. Muse hiện chỉ dùng `CdpBrowserEngine` cho fallback tier 3 (`extract_wss_via_chromium`) và pool.
+
+### 14.2. Phần bị thay ở mục 1–13
+
+| Mục | Trước | Nay |
+|---|---|---|
+| 1 | "Không dùng `--no-sandbox` khi crawl; không bật được sandbox thì dừng" | Thay bằng điều kiện container ở 14.4 + ADR |
+| 3.2, 9.1 | Image Chromium Debian | Image obscura (14.4) |
+| 5 | `BrowserRole::Interactive` | Bỏ |
+| 7.3 | `LaunchedBrowser` | Bỏ. Seam `Browser` vẫn là seam thật với hai adapter: `ConnectedBrowser` và fake |
+| 8 | `[browser.interactive]`, `kind = "launch"`, `CHROMIUM_PATH` | Bỏ; chỉ `kind = "connect"` |
+| 9.4 | Login Muse bằng dán cookie trên homelab | Áp dụng cho mọi môi trường |
+| 10 | `login_pages`, `abandon_pkce_session`, `login_unavailable_states` | Không còn việc gì: code đã gỡ |
+| 11 | Test Chromium thật qua `BROWSER_TEST_EXECUTABLE` | Test qua `BROWSER_TEST_ENDPOINT` trỏ tới obscura |
+| 12 Phase 0 #2 | Kiểm `chrome://sandbox` | Kiểm cứng hoá container (14.4) |
+
+### 14.3. Interface sau bổ sung
+
+```rust
+pub enum BrowserRole {
+    /// Mở web không đáng tin. Không bao giờ chứa cookie.
+    Crawl,
+    /// Chỉ mở site đã biết, được mang cookie (Muse fallback).
+    Trusted,
+    /// Mở site đã khai báo trong một Crawl Flow, được mang cookie của flow đó.
+    SiteAuth,
+}
+
+pub struct SessionRequest {
+    pub role: BrowserRole,
+    pub cookies: Vec<CookieParam>,
+    pub block_resources: Vec<ResourceKind>,
+    /// Bắt buộc và không rỗng với SiteAuth; với role khác phải rỗng.
+    pub allowed_hosts: Vec<String>,
+}
+
+#[async_trait]
+pub trait BrowserSession: Send + Sync {
+    async fn navigate(&self, url: &str, wait: WaitUntil, timeout: Duration)
+        -> Result<PageLoad, BrowserError>;
+    async fn evaluate_json(&self, expr: &str, await_promise: bool, timeout: Duration)
+        -> Result<Value, BrowserError>;
+    /// Gọi `function_declaration` với `args` truyền qua CDP như tham số.
+    /// Giá trị trong `args` không bao giờ được log.
+    async fn call_function(&self, function_declaration: &str, args: Vec<Value>, timeout: Duration)
+        -> Result<Value, BrowserError>;
+    async fn cookies(&self, urls: &[&str]) -> Result<Vec<BrowserCookie>, BrowserError>;
+    async fn close(&self);
+}
+
+pub struct BrowserCookie {
+    pub name: String,
+    pub value: SecretString,     // Debug redact
+    pub domain: String,
+    pub path: String,
+    pub expires: Option<i64>,
+    pub secure: bool,
+    pub http_only: bool,
+    pub same_site: Option<SameSite>,
+}
+
+pub enum BrowserError {
+    // ... như mục 5, thêm:
+    HostNotAllowed(String),      // SiteAuth điều hướng ra ngoài allowed_hosts
+}
+```
+
+Muse chuyển `Vec<BrowserCookie>` về map tên → giá trị ở phía Muse. `call_function` và `cookies()` đầy đủ có caller là `site_auth` của crawl (login `form`, lưu cookie jar).
+
+### 14.4. Container obscura
+
+```dockerfile
+# docker/browser.Dockerfile — phác thảo, chốt ở Phase 0
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates fonts-noto-core \
+    && rm -rf /var/lib/apt/lists/*
+# Binary release đã pin phiên bản và kiểm SHA-256; không build V8 trong pipeline của repo
+COPY --from=obscura-release /obscura /usr/local/bin/obscura
+USER 1000:1000
+ENTRYPOINT ["/usr/local/bin/obscura", "serve", "--port", "9222"]
+```
+
+Nếu obscura chỉ nghe trên loopback thì dùng `socat` như mục 9.1. Không dùng cờ `--stealth`, không dùng `--allow-private-network`. Cờ `--obey-robots` không cần vì crawl đã tự xử lý robots.
+
+Điều kiện bắt buộc vì container là lớp cô lập duy nhất:
+
+1. User không phải root, `read_only: true`, `tmpfs` cho thư mục tạm, `cap_drop: [ALL]`, `security_opt: [no-new-privileges:true]`, seccomp mặc định của Docker.
+2. Không mount secret, `data/`, socket Docker hay thư mục nào của server.
+3. Network và firewall ở mục 9.2–9.3 giữ nguyên cho mọi container browser.
+4. Mỗi role một container (`browser-crawl`, `browser-site-auth`, `browser-muse`); không hai role chung endpoint.
+5. Giới hạn `mem_limit`, `cpus`, `pids_limit` chốt bằng số đo ở Phase 0.
+6. Pin image theo digest; nâng phiên bản obscura là một thay đổi có review, chạy lại script kiểm tra Phase 0 và bộ test browser thật.
+
+### 14.5. Invariant bổ sung
+
+- **B1** `open_session` với `SiteAuth` và `allowed_hosts` rỗng → lỗi. Role khác với `allowed_hosts` không rỗng → lỗi.
+- **B2** Session `SiteAuth` trả `HostNotAllowed` khi `navigate` tới host ngoài danh sách, và cũng khi trang tự điều hướng ra ngoài; phát hiện qua sự kiện frame navigation, sau đó session bị đóng.
+- **B3** Nếu endpoint hỗ trợ domain `Fetch`, session `SiteAuth` chặn mọi request tới host ngoài danh sách. Nếu không, log một lần ở mức warn rằng chỉ chặn được ở mức điều hướng.
+- **B4** Không hai role nào trỏ cùng một endpoint.
+- **B5** Cookie đặt vào session `SiteAuth` phải thuộc `allowed_hosts`.
+
+### 14.6. Rủi ro mới
+
+| Rủi ro | Mức | Cách xử lý |
+|---|---|---|
+| Fallback tier 3 của Muse (Cloudflare) không qua được trên obscura | Trung bình | Kiểm ở Phase 0. Không qua thì `Trusted` coi như không cấu hình: tier 3 báo `Unavailable` theo nhánh lỗi sẵn có, Muse dựa vào HTTP và import cookie |
+| CDP của obscura lệch chuẩn ở chỗ module cần (context, cookie, lifecycle, `Fetch`) | Trung bình | Kiểm ở Phase 0. Xử lý trong `cdp.rs`/`ConnectedBrowser` bằng dò khả năng, không rẽ nhánh theo tên engine |
+| Lỗ hổng trong V8 hay obscura, không có sandbox đa process | Trung bình | Điều kiện container ở 14.4, firewall, nâng phiên bản có kiểm |
+| Obscura là dự án 0.1.x, có thể đổi hành vi | Trung bình | Pin digest, bộ test browser thật chạy được với endpoint |
+| HTML render khác trình duyệt thật | Thấp | Chấp nhận; crawl ưu tiên HTTP, render chỉ khi trang rỗng |
+
+### 14.7. Cấu hình
+
+```toml
+[browser]
+max_sessions = 4
+acquire_timeout_secs = 10
+
+[browser.crawl]
+kind = "connect"
+endpoint = "http://browser-crawl:9222"
+
+[browser.site_auth]
+kind = "connect"
+endpoint = "http://browser-site-auth:9222"
+
+# Chỉ bật khi cần fallback tier 3 của Muse
+# [browser.trusted]
+# kind = "connect"
+# endpoint = "http://browser-muse:9222"
+```
+
+Máy dev dùng cùng cấu hình, endpoint trỏ tới container obscura trong `compose.yaml` hoặc `http://127.0.0.1:<port>` khi chạy binary.
+
+### 14.8. Lộ trình sau bổ sung
+
+- **Phase 0:** PoC obscura: CDP, cứng hoá container, firewall, RAM, Muse bootstrap trên obscura. Ghi ADR.
+- **Phase 1:** interface, runtime, fake, `cdp.rs`, `ConnectedBrowser`; chuyển Muse sang `browser::shared()`, xoá `muse/cdp/`.
+- **Phase 2:** `WaitUntil`/`PageLoad`, image và compose, test với endpoint thật.
+- **Phase 3:** `fetch_rendered` và tool `fetch_rendered_html`.
+- **Phase 4:** gỡ `cdp_port`/`headless`.
+- **Phase 5:** role `SiteAuth` và interface cho crawl.
+
+Ticket chi tiết ở [`.scratch/browser-module/`](../.scratch/browser-module/spec.md).

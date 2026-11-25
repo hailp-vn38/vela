@@ -439,7 +439,7 @@ Tình trạng của một Gateway Account do gateway quan sát được từ cá
 _Avoid_: Gateway Account status, Provider Health
 
 **OAuth Login Session**:
-Phiên đăng nhập tạm thời được khởi tạo khi Admin bắt đầu luồng ủy quyền OAuth trên trình duyệt (qua mã PKCE hoặc mã thiết bị), tồn tại cho đến khi đổi thành công thành một Gateway Account hoặc hết hạn.
+Phiên đăng nhập tạm thời được khởi tạo khi Admin bắt đầu luồng ủy quyền OAuth trên trình duyệt (qua mã PKCE hoặc mã thiết bị), tồn tại cho đến khi đổi thành công thành một Gateway Account hoặc hết hạn. Muse không có OAuth Login Session: tài khoản Muse chỉ được kết nối bằng cách import cookie (`cookie_paste`), không có đăng nhập tương tác.
 _Avoid_: Admin Session, Voice Session, Gateway Account
 
 **Job Session**:

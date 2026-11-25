@@ -1,0 +1,32 @@
+# 08 — `CrawlService`, ghi wiki, Admin API
+
+Status: ready-for-agent
+Type: task
+Phase: C
+Blocked by: 03, 04, 05, 06, 07
+
+## Bối cảnh
+
+Mục 8 và 8.1 của tài liệu thiết kế. Ticket này chỉ hỗ trợ `auth = none` và `header`; `captured_cookies`/`form` trả `needs_login` cho tới ticket 10/12.
+
+## Việc cần làm
+
+1. `services/crawl/mod.rs`: `CrawlService::run(flow_id, trigger) -> CrawlRunSummary` theo các bước 1–8 của mục 8 (bước 2 và 6 rút gọn cho `none`/`header`).
+2. `fetchers.rs`: dựng `HttpFetcher` với `HttpAuth { hosts: allowed_hosts, headers }`; với `header`, giá trị lấy từ Resource Credential qua Secret Resolver (thêm loại resource cho Crawl Flow theo ADR 0083, AAD gắn `flow_id`).
+3. `publish.rs`: chuyển HTML theo `content_selector` (fallback `main` → `article` → `body`) sang Markdown, thêm frontmatter, ghi atomic (file tạm + rename) vào `sources/crawl/<flow_id>/<slug>-<hash8>.md`. Cùng URL luôn ra cùng đường dẫn.
+4. Chỉ một lần chạy tại một thời điểm trên toàn server (mutex hoặc semaphore 1).
+5. Lưu `report.known` vào `crawl_pages` và một dòng `crawl_runs`. `crawl_runs.error` không được chứa giá trị bí mật (S4).
+6. Admin API (sau xác thực Admin như các route khác): list flow kèm trạng thái và lần chạy gần nhất; get; tạo/sửa/xoá flow user; bật/tắt; đặt credential (write-only); `POST .../run` chạy ngay (trả `run_id`, chạy nền); list `crawl_runs` của flow.
+7. Dọn: shutdown huỷ lần chạy đang dở.
+
+## Acceptance
+
+- [ ] Test end-to-end với HTTP server cục bộ và wiki tạm:
+  - chạy flow `none` → file `.md` xuất hiện đúng đường dẫn, frontmatter đúng;
+  - chạy lần hai không đổi nội dung → không ghi file nào, `crawl_runs` ghi `changed = 0`;
+  - flow `header` → server cục bộ nhận header; redirect sang host khác không nhận (S1);
+  - Admin API không bao giờ trả giá trị credential (S4).
+- [ ] Hai lần `POST .../run` đồng thời không chạy chồng.
+- [ ] `targeted <filter> vela-server`, `package vela-server` PASS.
+
+## Comments

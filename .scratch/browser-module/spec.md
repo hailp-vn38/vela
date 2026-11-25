@@ -1,0 +1,64 @@
+# Browser Module
+
+Status: ready-for-agent (ticket 01, 08 là ready-for-human; 04, 12, 14 là wontfix sau quyết định chỉ dùng obscura).
+
+Thiết kế: [docs/chromium-browser-module-implementation-guide.md](../../docs/chromium-browser-module-implementation-guide.md), gồm mục 14 bổ sung 2026-11-25 (**mục 14 thắng** khi khác các mục trước). Caller mới: [docs/web-crawl-design.md](../../docs/web-crawl-design.md), tracker [`.scratch/web-crawl/`](../web-crawl/spec.md). Baseline: `ac6859fb`.
+
+## Mục tiêu
+
+Gom mọi điều khiển browser về một module `crate::browser` với interface `Browser`/`BrowserSession`, một runtime duy nhất cho cả process, ba role cô lập (`Crawl`, `Trusted`, `SiteAuth`). Engine duy nhất là obscura, chạy trong container riêng (cả production lẫn máy dev), server nối qua CDP bằng `ConnectedBrowser`. Muse chuyển sang module này, bỏ `muse/cdp/`, và chỉ đăng nhập bằng import cookie. Cung cấp `fetch_rendered` cho tool agent và những gì crawl theo lịch cần.
+
+## Không thuộc mục tiêu
+
+- Screenshot, PDF, nhiều tab trong một session.
+- Che giấu automation, vượt captcha.
+- Cho plugin hay caller ngoài module truy cập CDP thô.
+- Chromium, role `Interactive`, `LaunchedBrowser`, đăng nhập tương tác.
+- Adapter riêng theo tên engine; lệch chuẩn CDP xử lý bằng dò khả năng (mục 14.6).
+
+## Invariant phải giữ
+
+Định nghĩa ở mục 5.1 và 14.5 của tài liệu thiết kế.
+
+- **R1** Toàn process chỉ có một `BrowserRuntime`; không caller nào tự tạo engine hay spawn browser.
+- **R2** Một session là một browser context cô lập và một page; `close()` idempotent; `Drop` dọn best-effort.
+- **R3** Session giữ một suất `max_sessions` tới khi đóng; hết chỗ sau `acquire_timeout` → `Busy`.
+- **R4** Mọi thao tác có timeout.
+- **R5** `Crawl` từ chối cookie.
+- **R6** Giá trị cookie và tham số `call_function` không xuất hiện trong log, `Debug`, lỗi.
+- **R7** Không có thao tác nào lộ CDP thô ra ngoài module.
+- **R8** Role chưa cấu hình → `Unavailable`; không nhánh `#[cfg(test)]` trong constructor production.
+- **B1–B5** Invariant của role `SiteAuth` (mục 14.5).
+- **K1** Container browser thoả sáu điều kiện ở mục 14.4.
+
+## Tickets
+
+| # | Ticket | Phase | Phụ thuộc | Triage |
+|---|---|---|---|---|
+| 01 | [PoC obscura trên homelab](issues/01-homelab-poc.md) | 0 | — | ready-for-human |
+| 02 | [Interface, `BrowserRuntime`, fake](issues/02-interface-runtime-fake.md) | 1 | — | ready-for-agent |
+| 03 | [`cdp.rs`: internal seam và sự kiện](issues/03-cdp-internal-seam.md) | 1 | 02 | ready-for-agent |
+| 04 | [`LaunchedBrowser`](issues/04-launched-browser.md) | — | — | wontfix |
+| 05 | [Chuyển Muse sang `browser::shared()`](issues/05-migrate-muse.md) | 1 | 07 | ready-for-agent |
+| 06 | [`WaitUntil`, `PageLoad`, sửa bootstrap Muse](issues/06-wait-until-page-load.md) | 2 | 05 | ready-for-agent |
+| 07 | [`ConnectedBrowser`, config, lifecycle](issues/07-connected-browser.md) | 1 | 03 | ready-for-agent |
+| 08 | [Image obscura, compose, firewall](issues/08-docker-compose-firewall.md) | 2 | 01, 07 | ready-for-human |
+| 09 | [Test với endpoint thật](issues/09-real-browser-tests.md) | 2 | 06, 08 | ready-for-agent |
+| 10 | [`fetch_rendered` và tool `fetch_rendered_html`](issues/10-fetch-rendered-tool.md) | 3 | 06, 07 | ready-for-agent |
+| 11 | [Gỡ `cdp_port`/`headless` bước 1](issues/11-remove-cdp-port-headless.md) | 4 | 05 | ready-for-agent |
+| 12 | [Huỷ login bỏ dở, UI theo `availability`](issues/12-abandon-login-availability-ui.md) | — | — | wontfix |
+| 13 | [Role `SiteAuth` và interface cho crawl](issues/13-site-auth-role.md) | 5 | 06, 07 | ready-for-agent |
+| 14 | [Image obscura cho `Crawl`/`SiteAuth`](issues/14-obscura-image.md) | — | — | wontfix (gộp vào 08) |
+
+Thứ tự: 02 → 03 → 07 → 05 → 06. Sau đó 10, 11, 13 độc lập nhau. Ticket 01 không sửa Rust, chạy song song với 02–07, nhưng phải đạt trước 08. Máy dev cần một obscura đang chạy (Docker hoặc binary) từ ticket 07 trở đi để thử tay; test tự động vẫn dùng fake.
+
+Ticket web-crawl 11 cần ticket 07 và 13 của tracker này; web-crawl 12 cần ticket 13.
+
+## Gate chung cho mọi ticket code
+
+- Test chạy qua `scripts/agent-test.sh`: `targeted <filter> vela-server` trước, `package vela-server`, cuối cùng `full` trước khi resolve.
+- Không chạy `cargo test` trực tiếp, không in toàn bộ log.
+- Test qua interface `Browser`/`BrowserSession`; caller test bằng fake. Test thay thế test cũ gắn với `context_key`/`dispose_context`, không xếp chồng.
+- Test với browser thật chỉ chạy khi đặt `BROWSER_TEST_ENDPOINT` (obscura); đã đặt mà endpoint lỗi thì test fail, không skip.
+- Số dòng trong tài liệu thiết kế đã lệch; tìm lại bằng grep.
+- Bằng chứng ghi dưới `## Comments`: commit, gate đã chạy, thời gian.
