@@ -1,6 +1,6 @@
 # 10 — `fetch_rendered` và tool `fetch_rendered_html`
 
-Status: ready-for-agent
+Status: ready-for-human
 Type: task
 Phase: 3
 Blocked by: 06, 07
@@ -20,9 +20,12 @@ Mục 6 và 6.1 của [tài liệu thiết kế](../../../docs/chromium-browser-
 
 ## Acceptance
 
-- [ ] Test `fetch_rendered` với fake: URL bị từ chối, session luôn đóng kể cả khi lỗi, giới hạn kích thước.
-- [ ] Test tool: HTML vào `HtmlWorkspace`, `html_extract_*` đọc được theo cùng URL.
+- [x] Test `fetch_rendered` với fake: URL bị từ chối, session luôn đóng kể cả khi lỗi, giới hạn kích thước.
+- [x] Test tool: HTML vào `HtmlWorkspace`, `html_extract_*` đọc được theo cùng URL.
 - [ ] Trên homelab (obscura): agent lấy được nội dung một trang chỉ render bằng JS qua `fetch_rendered_html` rồi `html_extract_article`.
-- [ ] `targeted fetch_rendered vela-server`, `package vela-server` PASS.
+- [x] `targeted fetch_rendered vela-server` PASS.
+- [x] `package vela-server` PASS.
 
 ## Comments
+
+**2026-11-25 — triển khai.** Commit `9bbec171f4025a09d4729624a73178ff0588a22d` đã FF vào `feat/browser-module`. `targeted fetch_rendered` PASS 8/8 (URL/DNS kể cả IPv4-mapped IPv6, session close/error/deadline, byte limit, tool artifact/cache/extractor, availability/list tests). `package vela-server` cuối cùng PASS exit 0/497s; một lượt trước đó fail ở `admin_password_login::expired_token_is_rejected` (401 thay vì 200), isolated test PASS 1/1, package rerun trên source cuối PASS. `rustfmt --check`, `git diff --check` PASS. Smoke thật với obscura chưa chạy; giữ trạng thái `ready-for-human`.
