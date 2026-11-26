@@ -1028,8 +1028,8 @@ async fn browser_session_skips_resource_blocking_when_fetch_enable_is_unsupporte
 }
 
 #[tokio::test]
-async fn browser_session_site_auth_rejects_page_driven_navigation_on_next_command() {
-    let (endpoint, server) = fake_browser(|mut socket| async move {
+async fn browser_session_site_auth_disposes_context_after_page_driven_navigation() {
+    let (endpoint, mut server) = fake_browser(|mut socket| async move {
         create_session(&mut socket).await;
         let navigate = next_command(&mut socket, "Page.navigate").await;
         send_response(
@@ -1116,12 +1116,68 @@ async fn browser_session_site_auth_rejects_page_driven_navigation_on_next_comman
     })
     .await
     .expect("frame navigation event should be processed");
+    tokio::time::timeout(Duration::from_secs(1), &mut server)
+        .await
+        .expect("context should be disposed without another browser command")
+        .unwrap();
+    assert!(session.closed.load(std::sync::atomic::Ordering::Acquire));
     assert!(matches!(
         session
             .evaluate_json("1 + 1", false, Duration::from_secs(1))
             .await,
         Err(BrowserError::HostNotAllowed(host)) if host == "outside.test"
     ));
+}
+
+#[tokio::test]
+async fn browser_session_site_auth_closes_after_fetch_blocks_external_document() {
+    let (dispose_seen, dispose_seen_rx) = tokio::sync::oneshot::channel();
+    let (release_dispose, release_dispose_rx) = tokio::sync::oneshot::channel();
+    let (endpoint, server) = fake_browser(move |mut socket| async move {
+        create_session(&mut socket).await;
+        let enable = next_command(&mut socket, "Fetch.enable").await;
+        send_response(&mut socket, &enable, json!({})).await;
+        send_event(
+            &mut socket,
+            "Fetch.requestPaused",
+            json!({
+                "requestId": "outside-document",
+                "request": {"url": "https://outside.test/redirect"},
+                "resourceType": "Document"
+            }),
+        )
+        .await;
+        let fail = next_command(&mut socket, "Fetch.failRequest").await;
+        assert_eq!(fail["params"]["requestId"], "outside-document");
+        send_response(&mut socket, &fail, json!({})).await;
+        let dispose = next_command(&mut socket, "Target.disposeBrowserContext").await;
+        dispose_seen.send(()).unwrap();
+        release_dispose_rx.await.unwrap();
+        send_response(&mut socket, &dispose, json!({})).await;
+    })
+    .await;
+    let connection = Arc::new(CdpConnection::connect(&endpoint, None).await.unwrap());
+    let session = CdpBrowserSession::open_with_capabilities(
+        Arc::clone(&connection),
+        &site_auth_request(),
+        BrowserCapabilities {
+            fetch: true,
+            fetch_continue_request: true,
+            ..BrowserCapabilities::default()
+        },
+    )
+    .await
+    .unwrap();
+
+    dispose_seen_rx.await.unwrap();
+    assert!(session.closed.load(std::sync::atomic::Ordering::Acquire));
+    assert!(matches!(
+        session
+            .evaluate_json("1 + 1", false, Duration::from_secs(1))
+            .await,
+        Err(BrowserError::HostNotAllowed(host)) if host == "outside.test"
+    ));
+    release_dispose.send(()).unwrap();
     server.await.unwrap();
 }
 

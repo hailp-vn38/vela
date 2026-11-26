@@ -32,7 +32,7 @@ pub(in crate::browser) struct CdpBrowserSession {
     session_id: String,
     events: Mutex<mpsc::Receiver<CdpEvent>>,
     event_task: tokio::task::JoinHandle<()>,
-    closed: AtomicBool,
+    closed: Arc<AtomicBool>,
     role: BrowserRole,
     allowed_hosts: Vec<String>,
     host_violation: watch::Receiver<Option<String>>,
@@ -178,6 +178,8 @@ impl CdpBrowserSession {
         let event_context_id = browser_context_id.clone();
         let event_allowed_hosts = allowed_hosts.to_vec();
         let event_block_resources = block_resources.to_vec();
+        let closed = Arc::new(AtomicBool::new(false));
+        let event_closed = Arc::clone(&closed);
         let (event_host_violation, host_violation) = watch::channel(None);
         let event_task = tokio::spawn(async move {
             dispatch_events(
@@ -191,6 +193,7 @@ impl CdpBrowserSession {
                 event_allowed_hosts,
                 event_block_resources,
                 event_host_violation,
+                event_closed,
             )
             .await;
         });
@@ -201,7 +204,7 @@ impl CdpBrowserSession {
             session_id,
             events: Mutex::new(event_rx),
             event_task,
-            closed: AtomicBool::new(false),
+            closed,
             role,
             allowed_hosts: allowed_hosts.to_vec(),
             host_violation,
@@ -619,6 +622,7 @@ async fn dispatch_events(
     allowed_hosts: Vec<String>,
     block_resources: Vec<ResourceKind>,
     host_violation: watch::Sender<Option<String>>,
+    closed: Arc<AtomicBool>,
 ) {
     while let Some(event) = cdp_events.recv().await {
         if fetch_enabled && event.method == "Fetch.requestPaused" {
@@ -653,21 +657,17 @@ async fn dispatch_events(
                         )
                         .await;
                     if failed.is_ok() && blocked_host && resource_type == Some("Document") {
-                        host_violation.send_replace(Some(
-                            host.clone().unwrap_or_else(|| "invalid URL".into()),
-                        ));
+                        let blocked_host = host.clone().unwrap_or_else(|| "invalid URL".into());
+                        host_violation.send_replace(Some(blocked_host));
+                        dispose_context_once(&connection, &browser_context_id, &closed).await;
+                        break;
                     }
                     if failed.is_err() {
                         if blocked_host {
                             let blocked_host = host.clone().unwrap_or_else(|| "invalid URL".into());
                             host_violation.send_replace(Some(blocked_host));
-                            let _ = connection
-                                .send(
-                                    "Target.disposeBrowserContext",
-                                    json!({ "browserContextId": browser_context_id }),
-                                    CLOSE_TIMEOUT,
-                                )
-                                .await;
+                            dispose_context_once(&connection, &browser_context_id, &closed).await;
+                            break;
                         } else {
                             let continued = connection
                                 .send_in_session(
@@ -717,7 +717,10 @@ async fn dispatch_events(
                 .as_ref()
                 .is_none_or(|host| !host_is_allowed(host, &allowed_hosts))
             {
-                host_violation.send_replace(Some(host.unwrap_or_else(|| "invalid URL".into())));
+                let host = host.unwrap_or_else(|| "invalid URL".into());
+                host_violation.send_replace(Some(host.clone()));
+                dispose_context_once(&connection, &browser_context_id, &closed).await;
+                break;
             }
         }
         if !is_navigation_event(&event) {
@@ -726,6 +729,22 @@ async fn dispatch_events(
         if navigation_events.send(event).await.is_err() {
             break;
         }
+    }
+}
+
+async fn dispose_context_once(
+    connection: &CdpConnection,
+    browser_context_id: &str,
+    closed: &AtomicBool,
+) {
+    if !closed.swap(true, Ordering::AcqRel) {
+        let _ = connection
+            .send(
+                "Target.disposeBrowserContext",
+                json!({ "browserContextId": browser_context_id }),
+                CLOSE_TIMEOUT,
+            )
+            .await;
     }
 }
 
