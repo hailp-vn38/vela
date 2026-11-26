@@ -1,6 +1,6 @@
 # 07 — Crawl Flow: kiểu dữ liệu, TOML, migration
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Phase: C
 Blocked by: 02
@@ -28,3 +28,5 @@ Mục 5 và 9 của tài liệu thiết kế.
 - [ ] `targeted <filter> vela-server`, `package vela-server` PASS.
 
 ## Comments
+
+**2026-11-26 — implement-spec results.** Commit e120d0c1. Gates: targeted crawl::flow 7 tests, crawl::store 3 tests; package vela-server; targeted Muse test 1/1. Final workspace gate scripts/agent-test.sh full: PASS (688s).

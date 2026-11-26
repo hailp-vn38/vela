@@ -1,6 +1,6 @@
 # 09 — Scheduler cron
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Phase: C
 Blocked by: 08
@@ -24,3 +24,5 @@ Mục 7 của tài liệu thiết kế: loop riêng trong server, không dùng S
 - [ ] `targeted <filter> vela-server`, `package vela-server` PASS.
 
 ## Comments
+
+**2026-11-26 — implement-spec results.** Commit 07a95520 (timer-test review fix 71959cb1). Gates: targeted scheduler 7 tests; targeted crawl 42 tests; package vela-server; real 60-second scheduler loop test. Final workspace gate scripts/agent-test.sh full: PASS (688s).

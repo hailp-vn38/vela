@@ -1,6 +1,6 @@
 # Web Crawl
 
-Status: ready-for-agent (ticket 01 và 12–13 là ready-for-human hoặc bị chặn; xem bảng).
+Status: ready-for-human (tickets 02–10 resolved; ticket 01 and tickets 12–13 require human work; ticket 11 is blocked by browser-module prerequisites).
 
 Thiết kế: [docs/web-crawl-design.md](../../docs/web-crawl-design.md). Liên quan: [docs/chromium-browser-module-implementation-guide.md](../../docs/chromium-browser-module-implementation-guide.md) (module `browser`, chưa triển khai). Baseline: `ac6859fb`.
 
@@ -40,15 +40,15 @@ Crawl nhiều trang theo lịch cho từng site được khai báo bằng Crawl 
 | # | Ticket | Đợt | Phụ thuộc | Triage |
 |---|---|---|---|---|
 | 01 | [PoC obscura qua CDP](issues/01-obscura-cdp-poc.md) | A | — | ready-for-human |
-| 02 | [Crate `web-crawl`: lõi frontier và scope](issues/02-web-crawl-core.md) | B | — | ready-for-agent |
-| 03 | [robots.txt và politeness theo host](issues/03-robots-politeness.md) | B | 02 | ready-for-agent |
-| 04 | [Phát hiện thay đổi và `KnownPages`](issues/04-change-detection.md) | B | 02 | ready-for-agent |
-| 05 | [`HttpFetcher`](issues/05-http-fetcher.md) | B | 02, 04 | ready-for-agent |
-| 06 | [`AuthRequired` và `RenderPolicy`](issues/06-auth-required-render-policy.md) | B | 02 | ready-for-agent |
-| 07 | [Crawl Flow: kiểu dữ liệu, TOML, migration](issues/07-crawl-flow-definition.md) | C | 02 | ready-for-agent |
-| 08 | [`CrawlService`, ghi wiki, Admin API](issues/08-crawl-service-publish.md) | C | 03, 04, 05, 06, 07 | ready-for-agent |
-| 09 | [Scheduler cron](issues/09-scheduler.md) | C | 08 | ready-for-agent |
-| 10 | [`site_auth`: import cookie, `needs_login`](issues/10-site-auth-captured-cookies.md) | D | 08 | ready-for-agent |
+| 02 | [Crate `web-crawl`: lõi frontier và scope](issues/02-web-crawl-core.md) | B | — | resolved |
+| 03 | [robots.txt và politeness theo host](issues/03-robots-politeness.md) | B | 02 | resolved |
+| 04 | [Phát hiện thay đổi và `KnownPages`](issues/04-change-detection.md) | B | 02 | resolved |
+| 05 | [`HttpFetcher`](issues/05-http-fetcher.md) | B | 02, 04 | resolved |
+| 06 | [`AuthRequired` và `RenderPolicy`](issues/06-auth-required-render-policy.md) | B | 02 | resolved |
+| 07 | [Crawl Flow: kiểu dữ liệu, TOML, migration](issues/07-crawl-flow-definition.md) | C | 02 | resolved |
+| 08 | [`CrawlService`, ghi wiki, Admin API](issues/08-crawl-service-publish.md) | C | 03, 04, 05, 06, 07 | resolved |
+| 09 | [Scheduler cron](issues/09-scheduler.md) | C | 08 | resolved |
+| 10 | [`site_auth`: import cookie, `needs_login`](issues/10-site-auth-captured-cookies.md) | D | 08 | resolved |
 | 11 | [`RenderedFetcher` trên role `Crawl`/`SiteAuth`](issues/11-rendered-fetcher-site-auth-role.md) | E | 01, 10, browser-module 07, 13 | ready-for-agent (bị chặn) |
 | 12 | [Strategy `form`](issues/12-form-login.md) | E | 11, browser-module 13 | ready-for-human |
 | 13 | [Admin Web cho Crawl Flow](issues/13-admin-web.md) | F | 08, 10 | ready-for-human |
@@ -83,3 +83,5 @@ Sau đợt D, crawl theo lịch có đăng nhập đã chạy được chỉ b�
 - File tạm khi ghi atomic bắt đầu bằng `.` để `sources_watch` bỏ qua (08).
 - `CredentialMissing` ghi `needs_credential`, không phải `needs_login` (mục 8).
 - S8 chặn IP private nên crawl không tới được site trong LAN; ghi rõ là hạn chế chấp nhận.
+
+**2026-11-26 — implementation gates.** Tickets 02–10 are resolved on integration feat/web-crawl through 71959cb1. Final scripts/agent-test.sh full: PASS (688s). Tickets 01, 12 and 13 remain ready-for-human; ticket 11 remains blocked on ticket 01 and browser-module tickets 07/13.

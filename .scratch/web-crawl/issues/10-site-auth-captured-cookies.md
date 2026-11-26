@@ -1,6 +1,6 @@
 # 10 — `site_auth`: import cookie, `needs_login`
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Phase: D
 Blocked by: 08
@@ -30,3 +30,5 @@ Mục 6 của tài liệu thiết kế. Ticket này làm `SiteSessions` với st
 - [ ] `targeted <filter> vela-server`, `package vela-server` PASS.
 
 ## Comments
+
+**2026-11-26 — implement-spec results.** Commit 67108b37. Gates: targeted site_auth 22 unit + 1 integration; targeted crawl 42; cookie API 2; HttpFetcher 5; package web-crawl; package vela-server. Final workspace gate scripts/agent-test.sh full: PASS (688s).
