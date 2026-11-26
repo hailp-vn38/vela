@@ -258,6 +258,18 @@ _Avoid_: OpenAI prompt, provider prompt, model personality
 A strict, single-pass deployment template that combines Agent Persona with voice conversation rules into an immutable base System Prompt at admission; it accepts only `agent_name`, `persona`, `language`, and the optional `speakers_info` slot.
 _Avoid_: provider request template, general-purpose template engine, Dialogue History
 
+**Crawl Flow**:
+A credential-free, validated declaration of one site's crawl scope, authentication strategy, content selection and optional schedule; its enabled state and sealed credential are stored separately.
+_Avoid_: per-site crawler script, scheduled Task Flow
+
+**Site Session**:
+The flow-scoped authenticated cookie state used by a crawl run; its stored cookie jar is encrypted and it is separate from a BrowserSession context.
+_Avoid_: interactive browser login, shared browser identity
+
+**Crawl Run**:
+One persisted manual or scheduled execution of a Crawl Flow, including its queue, completion status and page counts.
+_Avoid_: Task Flow Run, Conversational Turn
+
 **Turn System Prompt**:
 A single System message composed from the base System Prompt snapshot and the verified Speaker Context of the specific Conversational Turn, after the ASR/Speaker join and before the first LLM round. Tool continuation reuses this exact snapshot; speaker metadata enters neither Dialogue History nor the base profile.
 _Avoid_: per-round prompt rebuild, mutable session prompt, persisted speaker profile
