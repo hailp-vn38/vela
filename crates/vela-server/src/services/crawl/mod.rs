@@ -1,5 +1,10 @@
+pub mod fetchers;
 pub mod flow;
+pub mod publish;
 pub mod store;
+mod service;
+
+pub use service::{CrawlRunSummary, CrawlRunTrigger, CrawlService, CrawlServiceError};
 
 pub use flow::{
     AuthSpec, CrawlDefinition, CrawlFlow, CrawlFlowError, CrawlScope, FlowValidationError,

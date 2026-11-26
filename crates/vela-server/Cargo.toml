@@ -24,6 +24,7 @@ path = "src/bin/provider-bench.rs"
 chrono.workspace = true
 chrono-tz = "0.10.4"
 cron = "0.15.0"
+ego-tree = "0.10"
 sysinfo.workspace = true
 anyhow.workspace = true
 async-trait.workspace = true
@@ -45,6 +46,7 @@ orchestrator-agent.workspace = true
 orchestrator-flow.workspace = true
 ort.workspace = true
 reqwest.workspace = true
+scraper.workspace = true
 rustls.workspace = true
 regex.workspace = true
 ring.workspace = true
@@ -85,6 +87,7 @@ reqwest.workspace = true
 # tests. It is test-only: the shipped binary keeps the real clock.
 tokio = { workspace = true, features = ["test-util"] }
 tokio-tungstenite.workspace = true
+web-crawl = { path = "../web-crawl", features = ["test-util"] }
 
 [[test]]
 name = "phase4_reference_gate"

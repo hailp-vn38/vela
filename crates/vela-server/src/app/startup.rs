@@ -182,6 +182,14 @@ impl Startup {
         };
         prepare_services(&mut state).await?;
         super::wire_services(&mut state);
+        if let Some(crawl_service) = state.get_or_init_crawl_service()
+            && crawl_service.recover_interrupted().await.is_err()
+        {
+            tracing::warn!(
+                event = "crawl_run_recovery_failed",
+                "Crawl runs could not be recovered during startup"
+            );
+        }
         start_background(&state);
         Ok(router_with_wired_state(state))
     }

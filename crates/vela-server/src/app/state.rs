@@ -112,6 +112,8 @@ pub struct AppState {
     /// The periodic flush worker is held with application state and cancelled by lifecycle.
     pub(crate) _llm_usage_flush_worker: Option<Arc<crate::services::llm_usage::UsageFlushWorker>>,
     pub notification_hub: Option<Arc<crate::services::notification_hub::NotificationHub>>,
+    /// Crawl execution admission, storage and the optional wiki publisher share one lifetime.
+    pub(crate) crawl_service: Arc<std::sync::OnceLock<Arc<crate::services::crawl::CrawlService>>>,
     /// Present only when `[device_push]` is enabled.
     pub device_push: Option<Arc<crate::services::device_push::DevicePush>>,
     pub(crate) system_mcp: Option<Arc<crate::tools::system_mcp::SystemMcp>>,
@@ -171,6 +173,23 @@ impl AppState {
     /// The admission/work gate every new piece of work passes before it starts.
     pub fn admission_gate(&self) -> &Arc<AdmissionGate> {
         self.lifecycle.gate()
+    }
+
+    pub(crate) fn get_or_init_crawl_service(
+        &self,
+    ) -> Option<Arc<crate::services::crawl::CrawlService>> {
+        if let Some(service) = self.crawl_service.get() {
+            return Some(Arc::clone(service));
+        }
+        let database = self.database.clone()?;
+        let service = Arc::new(crate::services::crawl::CrawlService::new(
+            database,
+            Arc::clone(&self.secret_resolver),
+            self.wiki_engine.clone(),
+            self.lifecycle.stopping().clone(),
+        ));
+        let _ = self.crawl_service.set(service);
+        self.crawl_service.get().cloned()
     }
 
     /// Registers this connection with the drain registry before it begins work.
@@ -1048,6 +1067,7 @@ impl AppState {
             llm_usage,
             _llm_usage_flush_worker: llm_usage_flush_worker,
             notification_hub,
+            crawl_service: Arc::new(std::sync::OnceLock::new()),
             device_push: crate::services::device_push::DevicePush::from_config(&config.device_push)
                 .map(Arc::new),
             system_mcp: None,
