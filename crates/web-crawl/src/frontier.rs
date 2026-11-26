@@ -1,10 +1,14 @@
-use std::collections::{HashSet, VecDeque};
+use std::{
+    collections::{HashMap, HashSet, VecDeque},
+    time::Duration,
+};
 
 use crate::{
-    CrawlReport, CrawlSpec, FetchKind, FetchRequest, FetchedPage, KnownPages, PageFetcher,
-    StopReason, normalize_url,
+    CrawlReport, CrawlSpec, FetchError, FetchKind, FetchRequest, FetchedPage, KnownPages,
+    PageFetcher, StopReason, normalize_url,
 };
 use crate::{change::content_hash, links::extract_links, scope::Scope};
+use crate::{politeness::Politeness, robots::RobotsRules};
 use tokio_util::sync::CancellationToken;
 use url::Url;
 
@@ -45,6 +49,8 @@ pub(crate) async fn crawl(
         ..CrawlReport::default()
     };
     let mut frontier = Frontier::new(spec);
+    let mut politeness = Politeness::default();
+    let mut robots_by_origin = HashMap::new();
     let mut page_count = 0;
 
     while let Some((url, depth)) = frontier.queue.pop_front() {
@@ -56,6 +62,72 @@ pub(crate) async fn crawl(
             report.stop = StopReason::MaxPages;
             break;
         }
+        let crawl_delay = if spec.obey_robots {
+            let origin = origin_key(&url);
+            if !robots_by_origin.contains_key(&origin) {
+                let robots_url = robots_url(&url);
+                if !politeness
+                    .wait_for_request(&robots_url, spec.min_host_delay, Duration::ZERO, &cancel)
+                    .await
+                {
+                    report.stop = StopReason::Cancelled;
+                    break;
+                }
+                let robots_result = tokio::select! {
+                    _ = cancel.cancelled() => {
+                        report.stop = StopReason::Cancelled;
+                        break;
+                    }
+                    result = http.fetch(FetchRequest {
+                        url: robots_url.clone(),
+                        kind: FetchKind::Robots,
+                        validators: None,
+                    }) => result,
+                };
+                let rules = match robots_result {
+                    Ok(FetchedPage::Body { html, status, .. }) if (200..300).contains(&status) => {
+                        HostRobots::Rules(RobotsRules::parse(&html, http.user_agent()))
+                    }
+                    Ok(FetchedPage::NotModified { .. }) => {
+                        report.failed.push((robots_url, FetchError::Http(304)));
+                        HostRobots::Blocked
+                    }
+                    Ok(FetchedPage::Body { status, .. }) if (400..500).contains(&status) => {
+                        HostRobots::Rules(RobotsRules::allow_all())
+                    }
+                    Ok(FetchedPage::Body { status, .. }) => {
+                        let error = FetchError::Http(status);
+                        report.failed.push((robots_url, error));
+                        HostRobots::Blocked
+                    }
+                    Err(FetchError::Http(status)) if (400..500).contains(&status) => {
+                        HostRobots::Rules(RobotsRules::allow_all())
+                    }
+                    Err(error) => {
+                        report.failed.push((robots_url, error));
+                        HostRobots::Blocked
+                    }
+                };
+                robots_by_origin.insert(origin.clone(), rules);
+            }
+
+            match robots_by_origin.get(&origin) {
+                Some(HostRobots::Rules(rules)) if rules.allows(&url) => rules.crawl_delay(),
+                Some(HostRobots::Rules(_)) | Some(HostRobots::Blocked) => continue,
+                None => unreachable!("robots policy is inserted on first use"),
+            }
+        } else {
+            Duration::ZERO
+        };
+
+        if !politeness
+            .wait_for_request(&url, spec.min_host_delay, crawl_delay, &cancel)
+            .await
+        {
+            report.stop = StopReason::Cancelled;
+            break;
+        }
+
         page_count += 1;
 
         let previous = report.known.get(&url).cloned();
@@ -131,4 +203,21 @@ fn enqueue_links(frontier: &mut Frontier, links: Vec<Url>, depth: u32, spec: &Cr
     for link in links {
         frontier.push(link, depth + 1, &spec.scope, &spec.seeds);
     }
+}
+
+enum HostRobots {
+    Rules(RobotsRules),
+    Blocked,
+}
+
+fn robots_url(page_url: &Url) -> Url {
+    let mut robots_url = page_url.clone();
+    robots_url.set_path("/robots.txt");
+    robots_url.set_query(None);
+    robots_url.set_fragment(None);
+    robots_url
+}
+
+fn origin_key(url: &Url) -> String {
+    url.origin().ascii_serialization()
 }
