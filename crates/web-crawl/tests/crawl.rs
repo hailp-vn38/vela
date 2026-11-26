@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::future::pending;
 use std::sync::Arc;
 
@@ -7,13 +7,13 @@ use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 use url::Url;
 use web_crawl::{
-    AuthCheck, CrawlSpec, FetchError, FetchKind, FetchRequest, FetchedPage, KnownPages,
+    AuthCheck, CrawlSpec, FetchError, FetchKind, FetchRequest, FetchedPage, KnownPage, KnownPages,
     PageFetcher, RenderPolicy, Scope, ScopeRoot, StopReason, Validators, crawl,
 };
 
 struct MemoryFetcher {
     pages: HashMap<String, Result<FetchedPage, FetchError>>,
-    calls: Mutex<Vec<(Url, FetchKind, tokio::time::Instant)>>,
+    calls: Mutex<Vec<(FetchRequest, tokio::time::Instant)>>,
     user_agent: String,
 }
 
@@ -46,23 +46,36 @@ impl MemoryFetcher {
             .lock()
             .await
             .iter()
-            .map(|(url, _, _)| url.clone())
+            .map(|(request, _)| request.url.clone())
+            .collect()
+    }
+
+    async fn requests(&self) -> Vec<FetchRequest> {
+        self.calls
+            .lock()
+            .await
+            .iter()
+            .map(|(request, _)| request.clone())
             .collect()
     }
 
     async fn observations(&self) -> Vec<(Url, FetchKind, tokio::time::Instant)> {
-        self.calls.lock().await.clone()
+        self.calls
+            .lock()
+            .await
+            .iter()
+            .map(|(request, time)| (request.url.clone(), request.kind, *time))
+            .collect()
     }
 }
 
 #[async_trait]
 impl PageFetcher for MemoryFetcher {
     async fn fetch(&self, request: FetchRequest) -> Result<FetchedPage, FetchError> {
-        self.calls.lock().await.push((
-            request.url.clone(),
-            request.kind,
-            tokio::time::Instant::now(),
-        ));
+        self.calls
+            .lock()
+            .await
+            .push((request.clone(), tokio::time::Instant::now()));
         self.pages
             .get(request.url.as_str())
             .cloned()
@@ -352,6 +365,231 @@ async fn crawl_records_page_errors_and_continues_to_the_next_page() {
     assert_eq!(fetcher.calls().await, vec![root, broken, good]);
 }
 
+#[tokio::test]
+async fn crawl_reuses_validators_and_cached_links_for_not_modified_pages() {
+    let root = Url::parse("https://example.com/").unwrap();
+    let child = Url::parse("https://example.com/child").unwrap();
+    let stale = Url::parse("https://example.com/previously-seen").unwrap();
+    let validators = Validators {
+        etag: Some("\"v1\"".into()),
+        last_modified: Some("Wed, 21 Oct 2015 07:28:00 GMT".into()),
+    };
+    let known = KnownPages {
+        pages: BTreeMap::from([
+            (
+                root.as_str().to_owned(),
+                KnownPage {
+                    validators: validators.clone(),
+                    content_hash: [7; 32],
+                    links: vec![child.clone()],
+                },
+            ),
+            (
+                stale.as_str().to_owned(),
+                KnownPage {
+                    validators: Validators::default(),
+                    content_hash: [8; 32],
+                    links: Vec::new(),
+                },
+            ),
+        ]),
+    };
+    let fetcher = MemoryFetcher::new([
+        (
+            root.clone(),
+            Ok(FetchedPage::NotModified {
+                final_url: root.clone(),
+            }),
+        ),
+        (
+            child.clone(),
+            body(child.as_str(), "<main>new child</main>"),
+        ),
+    ]);
+
+    let report = crawl(
+        &spec(
+            root.clone(),
+            Scope {
+                root: ScopeRoot::SameHost,
+                exclude: Vec::new(),
+            },
+            10,
+            2,
+        ),
+        &known,
+        &fetcher,
+        None,
+        CancellationToken::new(),
+    )
+    .await;
+
+    let requests = fetcher.requests().await;
+    assert_eq!(fetcher.calls().await, vec![root.clone(), child.clone()]);
+    assert_eq!(requests[0].validators, Some(validators));
+    assert_eq!(report.unchanged, 1);
+    assert_eq!(report.changed.len(), 1);
+    assert_eq!(report.changed[0].url, child);
+    assert!(report.known.pages.contains_key(stale.as_str()));
+}
+
+#[tokio::test]
+async fn crawl_only_reports_new_or_content_changed_pages() {
+    let root = Url::parse("https://example.com/").unwrap();
+    let changed = Url::parse("https://example.com/changed").unwrap();
+    let first_fetcher = MemoryFetcher::new([
+        (
+            root.clone(),
+            body(
+                root.as_str(),
+                "<main>the same content<a href='/changed'>child</a></main>",
+            ),
+        ),
+        (
+            changed.clone(),
+            body(changed.as_str(), "<main>old child content</main>"),
+        ),
+    ]);
+    let crawl_spec = spec(
+        root.clone(),
+        Scope {
+            root: ScopeRoot::SameHost,
+            exclude: Vec::new(),
+        },
+        10,
+        1,
+    );
+    let first_report = crawl(
+        &crawl_spec,
+        &KnownPages::default(),
+        &first_fetcher,
+        None,
+        CancellationToken::new(),
+    )
+    .await;
+    let second_fetcher = MemoryFetcher::new([
+        (
+            root.clone(),
+            body(
+                root.as_str(),
+                "<main>the same content<a href='/changed'>child</a></main>",
+            ),
+        ),
+        (
+            changed.clone(),
+            body(changed.as_str(), "<main>updated child content</main>"),
+        ),
+    ]);
+
+    let report = crawl(
+        &crawl_spec,
+        &first_report.known,
+        &second_fetcher,
+        None,
+        CancellationToken::new(),
+    )
+    .await;
+
+    assert_eq!(report.unchanged, 1);
+    assert_eq!(report.changed.len(), 1);
+    assert_eq!(report.changed[0].url, changed);
+}
+
+#[tokio::test]
+async fn crawl_hash_ignores_hidden_and_out_of_content_markup() {
+    let root = Url::parse("https://example.com/").unwrap();
+    let first = MemoryFetcher::new([(
+        root.clone(),
+        body(
+            root.as_str(),
+            concat!(
+                "<head><title>first title</title><script>head_nonce()</script></head>",
+                "<main> stable <b>visible</b> content ",
+                "<input type='hidden' value='first nonce'>",
+                "<script>var nonce = 1</script><style>.x{color:red}</style>",
+                "<noscript>fallback text</noscript></main>",
+                "<article>outside main</article>"
+            ),
+        ),
+    )]);
+    let mut spec = spec(
+        root.clone(),
+        Scope {
+            root: ScopeRoot::SameHost,
+            exclude: Vec::new(),
+        },
+        10,
+        0,
+    );
+    spec.content_selector = Some("main".into());
+    let first_report = crawl(
+        &spec,
+        &KnownPages::default(),
+        &first,
+        None,
+        CancellationToken::new(),
+    )
+    .await;
+
+    let second = MemoryFetcher::new([(
+        root.clone(),
+        body(
+            root.as_str(),
+            concat!(
+                "<head><title>second title</title><script>head_nonce(2)</script></head>",
+                "<main>stable <b>visible</b> content ",
+                "<input type='hidden' value='second nonce'>",
+                "<script>var nonce = 2</script><style>.x{color:blue}</style>",
+                "<noscript>different fallback text</noscript></main>",
+                "<article>different outside content</article>"
+            ),
+        ),
+    )]);
+    let second_report = crawl(
+        &spec,
+        &first_report.known,
+        &second,
+        None,
+        CancellationToken::new(),
+    )
+    .await;
+
+    assert_eq!(first_report.changed.len(), 1);
+    assert!(second_report.changed.is_empty());
+    assert_eq!(second_report.unchanged, 1);
+}
+
+#[tokio::test]
+async fn crawl_report_known_pages_round_trips_through_serde() {
+    let root = Url::parse("https://example.com/").unwrap();
+    let fetcher = MemoryFetcher::new([(
+        root.clone(),
+        body(
+            root.as_str(),
+            r#"<main><a href="/child">child</a> stable content</main>"#,
+        ),
+    )]);
+    let report = crawl(
+        &spec(
+            root.clone(),
+            Scope {
+                root: ScopeRoot::SameHost,
+                exclude: Vec::new(),
+            },
+            10,
+            0,
+        ),
+        &KnownPages::default(),
+        &fetcher,
+        None,
+        CancellationToken::new(),
+    )
+    .await;
+
+    let encoded = serde_json::to_string(&report.known).unwrap();
+    let decoded: KnownPages = serde_json::from_str(&encoded).unwrap();
+    assert_eq!(decoded, report.known);
+}
 #[tokio::test]
 async fn crawl_uses_robots_rules_and_does_not_fetch_disallowed_urls() {
     let root = Url::parse("https://example.com/index").unwrap();
