@@ -1,6 +1,6 @@
 # 13 — Role `SiteAuth` và interface cho crawl
 
-Status: ready-for-agent
+Status: ready-for-human
 Type: task
 Phase: 5
 Blocked by: 06, 07
@@ -20,10 +20,12 @@ Mục 14.1, 14.3 và 14.5 của [tài liệu thiết kế](../../../docs/chromiu
 
 ## Acceptance
 
-- [ ] Test với fake/CDP giả: B1, B2 (cả điều hướng do trang tự làm), B5; B3 khi có và không có `Fetch`.
-- [ ] Test `call_function`: lỗi JS không chứa giá trị tham số; `format!("{:?}")` của cookie không chứa value.
-- [ ] Test Muse vẫn PASS.
+- [x] Test với fake/CDP giả: B1, B2 (cả điều hướng do trang tự làm), B5; B3 khi có và không có `Fetch`.
+- [x] Test `call_function`: lỗi JS không chứa giá trị tham số; `format!("{:?}")` của cookie không chứa value.
+- [x] Test Muse vẫn PASS.
 - [ ] Test browser thật (ticket 09) thêm case `SiteAuth` chặn host ngoài danh sách.
-- [ ] `targeted browser vela-server`, `package vela-server` PASS.
+- [x] `targeted browser vela-server`, `package vela-server` PASS.
 
 ## Comments
+
+**2026-11-25 — B2 đóng context ngay khi phát hiện vi phạm.** Commit `e1bb4a78` publish `HostNotAllowed` trước khi dispose, dùng chung thao tác dispose idempotent cho `Fetch` và `Page.frameNavigated`; test giữ phản hồi dispose lại để xác nhận lệnh API kế tiếp nhận lỗi mà không gửi CDP mới. `targeted browser_session_site_auth` PASS 7/7; `targeted browser` PASS exit 0/111s; `package vela-server` PASS exit 0/1785s; `full` PASS exit 0/2195s. Test SiteAuth với browser thật đã được thêm trong `tests/browser_site_auth_real.rs`, nhưng `BROWSER_TEST_ENDPOINT` chưa được đặt nên acceptance thật còn pending. Format scoped và `git diff --check` PASS.

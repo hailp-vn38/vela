@@ -1,6 +1,6 @@
 # Browser Module
 
-Status: ready-for-agent (ticket 01, 08 là ready-for-human; 04, 12, 14 là wontfix sau quyết định chỉ dùng obscura).
+Status: ready-for-human (01, 07, 08, 09, 10, 13 còn gate live/homelab; 04, 12, 14 là wontfix sau quyết định chỉ dùng obscura).
 
 Thiết kế: [docs/chromium-browser-module-implementation-guide.md](../../docs/chromium-browser-module-implementation-guide.md), gồm mục 14 bổ sung 2026-11-25 (**mục 14 thắng** khi khác các mục trước). Caller mới: [docs/web-crawl-design.md](../../docs/web-crawl-design.md), tracker [`.scratch/web-crawl/`](../web-crawl/spec.md). Baseline: `ac6859fb`.
 
@@ -36,18 +36,18 @@ Gom mọi điều khiển browser về một module `crate::browser` với inter
 | # | Ticket | Phase | Phụ thuộc | Triage |
 |---|---|---|---|---|
 | 01 | [PoC obscura trên homelab](issues/01-homelab-poc.md) | 0 | — | ready-for-human |
-| 02 | [Interface, `BrowserRuntime`, fake](issues/02-interface-runtime-fake.md) | 1 | — | ready-for-agent |
-| 03 | [`cdp.rs`: internal seam và sự kiện](issues/03-cdp-internal-seam.md) | 1 | 02 | ready-for-agent |
+| 02 | [Interface, `BrowserRuntime`, fake](issues/02-interface-runtime-fake.md) | 1 | — | resolved |
+| 03 | [`cdp.rs`: internal seam và sự kiện](issues/03-cdp-internal-seam.md) | 1 | 02 | resolved |
 | 04 | [`LaunchedBrowser`](issues/04-launched-browser.md) | — | — | wontfix |
-| 05 | [Chuyển Muse sang `browser::shared()`](issues/05-migrate-muse.md) | 1 | 07 | ready-for-agent |
-| 06 | [`WaitUntil`, `PageLoad`, sửa bootstrap Muse](issues/06-wait-until-page-load.md) | 2 | 05 | ready-for-agent |
-| 07 | [`ConnectedBrowser`, config, lifecycle](issues/07-connected-browser.md) | 1 | 03 | ready-for-agent |
+| 05 | [Chuyển Muse sang `browser::shared()`](issues/05-migrate-muse.md) | 1 | 07 | resolved |
+| 06 | [`WaitUntil`, `PageLoad`, sửa bootstrap Muse](issues/06-wait-until-page-load.md) | 2 | 05 | resolved |
+| 07 | [`ConnectedBrowser`, config, lifecycle](issues/07-connected-browser.md) | 1 | 03 | ready-for-human |
 | 08 | [Image obscura, compose, firewall](issues/08-docker-compose-firewall.md) | 2 | 01, 07 | ready-for-human |
-| 09 | [Test với endpoint thật](issues/09-real-browser-tests.md) | 2 | 06, 08 | ready-for-agent |
-| 10 | [`fetch_rendered` và tool `fetch_rendered_html`](issues/10-fetch-rendered-tool.md) | 3 | 06, 07 | ready-for-agent |
-| 11 | [Gỡ `cdp_port`/`headless` bước 1](issues/11-remove-cdp-port-headless.md) | 4 | 05 | ready-for-agent |
+| 09 | [Test với endpoint thật](issues/09-real-browser-tests.md) | 2 | 06, 08 | ready-for-human |
+| 10 | [`fetch_rendered` và tool `fetch_rendered_html`](issues/10-fetch-rendered-tool.md) | 3 | 06, 07 | ready-for-human |
+| 11 | [Gỡ `cdp_port`/`headless` bước 1](issues/11-remove-cdp-port-headless.md) | 4 | 05 | resolved |
 | 12 | [Huỷ login bỏ dở, UI theo `availability`](issues/12-abandon-login-availability-ui.md) | — | — | wontfix |
-| 13 | [Role `SiteAuth` và interface cho crawl](issues/13-site-auth-role.md) | 5 | 06, 07 | ready-for-agent |
+| 13 | [Role `SiteAuth` và interface cho crawl](issues/13-site-auth-role.md) | 5 | 06, 07 | ready-for-human |
 | 14 | [Image obscura cho `Crawl`/`SiteAuth`](issues/14-obscura-image.md) | — | — | wontfix (gộp vào 08) |
 
 Thứ tự: 02 → 03 → 07 → 05 → 06. Sau đó 10, 11, 13 độc lập nhau. Ticket 01 không sửa Rust, chạy song song với 02–07, nhưng phải đạt trước 08. Máy dev cần một obscura đang chạy (Docker hoặc binary) từ ticket 07 trở đi để thử tay; test tự động vẫn dùng fake.
@@ -79,3 +79,5 @@ Ticket web-crawl 11 cần ticket 07 và 13 của tracker này; web-crawl 12 cầ
 - Ticket 09: mất kết nối giả lập bằng TCP proxy trong test.
 - Ticket 13: dùng chung một handler `Fetch` với chặn resource của ticket 06.
 - R6 mở rộng cho giá trị trả về của `evaluate_json`/`call_function`.
+
+**2026-11-25 — review và đồng bộ trạng thái.** Candidate commit `e1bb4a78` bổ sung harness browser thật và đóng session ngay khi SiteAuth phát hiện điều hướng ngoài policy. Review Standards/Spec không còn finding. `targeted browser`, `package vela-server` (exit 0/1785s) và `full` (exit 0/2195s) PASS. `BROWSER_TEST_ENDPOINT` chưa được đặt; acceptance obscura/homelab của 01, 07, 08, 09, 10, 13 vẫn pending.

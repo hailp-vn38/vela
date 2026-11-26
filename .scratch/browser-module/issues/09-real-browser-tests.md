@@ -1,6 +1,6 @@
 # 09 — Test với endpoint thật
 
-Status: ready-for-agent
+Status: ready-for-human
 Type: task
 Phase: 2
 Blocked by: 06, 08
@@ -19,7 +19,9 @@ Mục 11 và 14.2 của [tài liệu thiết kế](../../../docs/chromium-browse
 ## Acceptance
 
 - [ ] Bộ test PASS với obscura trong container của ticket 08 (ghi phiên bản).
-- [ ] Không đặt biến → `package vela-server` vẫn PASS.
+- [x] Không đặt biến → `package vela-server` vẫn PASS.
 - [ ] Case nào obscura không hỗ trợ được ghi rõ và khớp với mục 14.6.
 
 ## Comments
+
+**2026-11-25 — harness opt-in được thêm.** Commit `e1bb4a78` thêm hai integration binary, TCP proxy cắt/khôi phục kết nối, HTTP fixture và hướng dẫn tại `docs/testing/07-browser.md`. `targeted real_browser_endpoint_contract` và `targeted real_browser_site_auth_blocks_external_host` PASS khi `BROWSER_TEST_ENDPOINT` không được đặt. `targeted browser` PASS; `package vela-server` PASS exit 0/1785s; `full` PASS exit 0/2195s; format và `git diff --check` PASS. Giữ hai acceptance cần chạy với obscura ở trạng thái pending; chưa có phiên bản endpoint để ghi nhận.
