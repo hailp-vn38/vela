@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/vela-server", "crates/wiki-core", "crates/wiki-mcp"]
+members = ["crates/vela-server", "crates/wiki-core", "crates/wiki-mcp", "crates/web-crawl"]
 exclude = ["apps/wiki-desktop/src-tauri"]
 resolver = "2"
 
@@ -14,6 +14,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 sysinfo = { version = "0.37", default-features = false, features = ["system", "disk"] }
 anyhow = "1.0"
 async-trait = "0.1"
+scraper = "0.24"
 axum = { version = "0.8", features = ["ws", "macros", "multipart"] }
 base64 = "0.22"
 clap = { version = "4.6", features = ["derive"] }
