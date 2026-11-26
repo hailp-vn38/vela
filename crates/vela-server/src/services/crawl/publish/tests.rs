@@ -54,3 +54,31 @@ async fn publish_converts_selected_content_and_atomically_writes_frontmatter() {
     drop(engine);
     let _ = std::fs::remove_dir_all(temp);
 }
+
+#[tokio::test]
+async fn deeply_nested_markup_is_published_without_exhausting_the_stack() {
+    let (engine, temp) = temp_engine();
+    let url = Url::parse("https://example.test/deep").unwrap();
+    let html = format!(
+        "<body><main>{}deep text{}</main></body>",
+        "<div>".repeat(10_000),
+        "</div>".repeat(10_000)
+    );
+    let published = write_page(
+        &engine,
+        "example-flow",
+        "UTC",
+        &url,
+        &html,
+        None,
+        &[0; 32],
+        false,
+    )
+    .await
+    .unwrap();
+    let body = tokio::fs::read_to_string(&published.absolute_path)
+        .await
+        .unwrap();
+    assert!(body.contains("deep text"));
+    let _ = std::fs::remove_dir_all(temp);
+}

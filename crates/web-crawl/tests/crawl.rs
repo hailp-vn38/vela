@@ -1285,3 +1285,120 @@ async fn crawl_selects_robots_group_for_the_http_user_agent() {
 
     assert_eq!(fetcher.calls().await, vec![robots, root, private]);
 }
+
+#[tokio::test(start_paused = true)]
+async fn when_empty_render_waits_for_the_minimum_host_delay() {
+    let root = Url::parse("https://example.com/").unwrap();
+    let http = MemoryFetcher::new([(root.clone(), body(root.as_str(), "<main></main>"))]);
+    let rendered = MemoryFetcher::new([(
+        root.clone(),
+        body(root.as_str(), "<main>rendered content</main>"),
+    )]);
+    let mut spec = spec(
+        root.clone(),
+        Scope {
+            root: ScopeRoot::SameHost,
+            exclude: Vec::new(),
+        },
+        1,
+        0,
+    );
+    spec.render = RenderPolicy::WhenEmpty { min_text_chars: 5 };
+    spec.min_host_delay = std::time::Duration::from_secs(5);
+
+    let report = crawl(
+        &spec,
+        &KnownPages::default(),
+        &http,
+        Some(&rendered),
+        CancellationToken::new(),
+    )
+    .await;
+
+    assert_eq!(report.changed.len(), 1);
+    let http_at = http.observations().await[0].2;
+    let rendered_at = rendered.observations().await[0].2;
+    assert!(rendered_at.duration_since(http_at) >= std::time::Duration::from_secs(5));
+}
+
+#[tokio::test]
+async fn deeply_nested_pages_fail_without_being_parsed_or_reported() {
+    let root = Url::parse("https://example.com/").unwrap();
+    let html = format!("<main>{}text", "<div>".repeat(2_000));
+    let http = MemoryFetcher::new([(root.clone(), body(root.as_str(), &html))]);
+    let spec = spec(
+        root.clone(),
+        Scope {
+            root: ScopeRoot::SameHost,
+            exclude: Vec::new(),
+        },
+        1,
+        0,
+    );
+
+    let report = crawl(
+        &spec,
+        &KnownPages::default(),
+        &http,
+        None,
+        CancellationToken::new(),
+    )
+    .await;
+
+    assert!(report.changed.is_empty());
+    assert!(report.seen.is_empty());
+    assert!(matches!(
+        report.failed.as_slice(),
+        [(url, FetchError::Blocked(_))] if url == &root
+    ));
+}
+
+#[tokio::test]
+async fn report_seen_lists_body_and_not_modified_pages_but_not_failures() {
+    let root = Url::parse("https://example.com/").unwrap();
+    let cached = Url::parse("https://example.com/cached").unwrap();
+    let broken = Url::parse("https://example.com/broken").unwrap();
+    let http = MemoryFetcher::new([
+        (
+            root.clone(),
+            body(
+                root.as_str(),
+                "<main><a href='/cached'>c</a><a href='/broken'>b</a></main>",
+            ),
+        ),
+        (
+            cached.clone(),
+            Ok(FetchedPage::NotModified {
+                final_url: cached.clone(),
+            }),
+        ),
+        (broken.clone(), Err(FetchError::Http(500))),
+    ]);
+    let known = KnownPages {
+        pages: BTreeMap::from([(
+            cached.as_str().to_owned(),
+            KnownPage {
+                validators: Validators {
+                    etag: Some("\"v1\"".into()),
+                    last_modified: None,
+                },
+                content_hash: [1; 32],
+                links: Vec::new(),
+            },
+        )]),
+    };
+    let spec = spec(
+        root.clone(),
+        Scope {
+            root: ScopeRoot::SameHost,
+            exclude: Vec::new(),
+        },
+        10,
+        1,
+    );
+
+    let report = crawl(&spec, &known, &http, None, CancellationToken::new()).await;
+
+    assert_eq!(report.seen, vec![root, cached]);
+    assert_eq!(report.failed.len(), 1);
+}

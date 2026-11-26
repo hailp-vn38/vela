@@ -218,3 +218,30 @@ fn validation_field(error: CrawlFlowError) -> &'static str {
         CrawlFlowError::InvalidDocument => panic!("expected a field validation error"),
     }
 }
+
+#[test]
+fn invalid_css_selectors_are_rejected() {
+    let bad_content = FLOW_TOML.replace(
+        r#"content_selector = "article""#,
+        r#"content_selector = "article[""#,
+    );
+    assert!(matches!(
+        CrawlFlow::from_toml(&bad_content),
+        Err(CrawlFlowError::Validation(FlowValidationError {
+            field: "crawl.content_selector",
+            ..
+        }))
+    ));
+
+    let bad_verify = FLOW_TOML.replace(
+        r#"not_redirect_to = "/login""#,
+        "not_redirect_to = \"/login\"\nlogged_in_selector = \"#user[\"",
+    );
+    assert!(matches!(
+        CrawlFlow::from_toml(&bad_verify),
+        Err(CrawlFlowError::Validation(FlowValidationError {
+            field: "auth.verify.logged_in_selector",
+            ..
+        }))
+    ));
+}

@@ -45,7 +45,7 @@ pub fn start(service: Arc<CrawlService>, stopping: CancellationToken) {
                         Err(error) => {
                             tracing::warn!(
                                 event = "crawl_scheduler_check_failed",
-                                error = %scheduler_error_code(&error),
+                                error = %error.code(),
                                 "Crawl scheduler could not check due flows"
                             );
                         }
@@ -71,27 +71,13 @@ async fn check_due(
             {
                 tracing::warn!(
                     event = "crawl_scheduled_run_failed",
-                    error = %scheduler_error_code(&error),
+                    error = %error.code(),
                     "Scheduled crawl run could not be started"
                 );
             }
         }));
     }
     Ok(workers)
-}
-
-fn scheduler_error_code(error: &CrawlServiceError) -> &'static str {
-    match error {
-        CrawlServiceError::NotFound => "not_found",
-        CrawlServiceError::Disabled => "disabled",
-        CrawlServiceError::ActiveRun => "active_run",
-        CrawlServiceError::Conflict => "conflict",
-        CrawlServiceError::InvalidFlow => "invalid_flow",
-        CrawlServiceError::InvalidCookieImport => "invalid_cookie_import",
-        CrawlServiceError::CookieImportTooLarge => "cookie_import_too_large",
-        CrawlServiceError::Storage => "storage",
-        CrawlServiceError::Unavailable => "unavailable",
-    }
 }
 
 #[cfg(test)]

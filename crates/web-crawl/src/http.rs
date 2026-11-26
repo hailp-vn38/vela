@@ -1,6 +1,7 @@
 use std::{
     fmt,
     net::{IpAddr, SocketAddr},
+    sync::Arc,
     time::Duration,
 };
 
@@ -10,12 +11,16 @@ use std::collections::HashSet;
 use async_trait::async_trait;
 use futures_util::StreamExt;
 use http::{HeaderName, HeaderValue, header};
-use reqwest::{Client, StatusCode, redirect::Policy};
-use tokio::{net::lookup_host, time::timeout};
+use reqwest::{
+    Client, StatusCode,
+    dns::{Addrs, Name, Resolve, Resolving},
+    redirect::Policy,
+};
+use tokio::net::lookup_host;
 use url::{Host, Url};
 use zeroize::Zeroizing;
 
-use crate::{FetchError, FetchKind, FetchRequest, FetchedPage, PageFetcher, Validators};
+use crate::{FetchError, FetchKind, FetchRequest, FetchedPage, PageFetcher, Validators, markup};
 
 #[derive(Clone)]
 pub struct HttpAuth {
@@ -87,10 +92,77 @@ impl fmt::Debug for HttpFetcherConfig {
 
 pub struct HttpFetcher {
     config: HttpFetcherConfig,
+    /// One pooled client per fetcher; its resolver re-checks every resolved address (S8).
+    client: Result<Client, FetchError>,
     cookie_hosts: Vec<String>,
     cookies: Vec<HttpCookie>,
+    ip_policy: IpPolicy,
+}
+
+/// Address policy shared by IP-literal checks and the DNS resolver.
+#[derive(Clone, Default)]
+struct IpPolicy {
     #[cfg(feature = "test-util")]
-    test_private_ip_allowlist: HashSet<IpAddr>,
+    test_allowlist: HashSet<IpAddr>,
+}
+
+impl IpPolicy {
+    fn allows(&self, ip: IpAddr) -> bool {
+        #[cfg(feature = "test-util")]
+        if self.test_allowlist.contains(&ip) {
+            return true;
+        }
+        !is_blocked_ip(ip)
+    }
+}
+
+/// Resolves host names and drops private, loopback and link-local addresses before connecting.
+struct GuardedResolver {
+    policy: IpPolicy,
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("host resolves only to a private or local address")]
+struct BlockedAddress;
+
+#[derive(Debug, thiserror::Error)]
+#[error("DNS lookup failed")]
+struct DnsFailed;
+
+impl Resolve for GuardedResolver {
+    fn resolve(&self, name: Name) -> Resolving {
+        let policy = self.policy.clone();
+        let host = name.as_str().to_owned();
+        Box::pin(async move {
+            let addresses = lookup_host((host.as_str(), 0))
+                .await
+                .map_err(|_| Box::new(DnsFailed) as Box<dyn std::error::Error + Send + Sync>)?
+                .collect::<Vec<SocketAddr>>();
+            if addresses.is_empty() {
+                return Err(Box::new(DnsFailed) as Box<dyn std::error::Error + Send + Sync>);
+            }
+            let allowed = addresses
+                .into_iter()
+                .filter(|address| policy.allows(address.ip()))
+                .collect::<Vec<_>>();
+            if allowed.is_empty() {
+                return Err(Box::new(BlockedAddress) as Box<dyn std::error::Error + Send + Sync>);
+            }
+            Ok(Box::new(allowed.into_iter()) as Addrs)
+        })
+    }
+}
+
+fn build_client(config: &HttpFetcherConfig, policy: &IpPolicy) -> Result<Client, FetchError> {
+    Client::builder()
+        .redirect(Policy::none())
+        .timeout(config.timeout)
+        .no_proxy()
+        .dns_resolver(Arc::new(GuardedResolver {
+            policy: policy.clone(),
+        }))
+        .build()
+        .map_err(|_| FetchError::Network("HTTP client initialization failed".into()))
 }
 
 impl HttpFetcher {
@@ -102,12 +174,13 @@ impl HttpFetcher {
             }
         }
 
+        let ip_policy = IpPolicy::default();
         Self {
+            client: build_client(&config, &ip_policy),
             config,
             cookie_hosts: Vec::new(),
             cookies: Vec::new(),
-            #[cfg(feature = "test-util")]
-            test_private_ip_allowlist: HashSet::new(),
+            ip_policy,
         }
     }
 
@@ -121,66 +194,21 @@ impl HttpFetcher {
     /// Allows one explicit local address in tests while the production policy stays enabled.
     #[cfg(feature = "test-util")]
     pub fn allow_private_ip_for_tests(mut self, ip: IpAddr) -> Self {
-        self.test_private_ip_allowlist.insert(ip);
+        self.ip_policy.test_allowlist.insert(ip);
+        self.client = build_client(&self.config, &self.ip_policy);
         self
     }
 
-    async fn connect_ip(&self, url: &Url) -> Result<(String, SocketAddr, bool), FetchError> {
-        let host = url
-            .host_str()
-            .ok_or_else(|| FetchError::Blocked("URL must have a host".into()))?;
-        let port = url
-            .port_or_known_default()
-            .ok_or_else(|| FetchError::Blocked("URL must use HTTP or HTTPS".into()))?;
-
-        match url.host() {
-            Some(Host::Ipv4(ip)) => {
-                self.check_ip(IpAddr::V4(ip))?;
-                return Ok((host.to_owned(), SocketAddr::new(IpAddr::V4(ip), port), true));
-            }
-            Some(Host::Ipv6(ip)) => {
-                self.check_ip(IpAddr::V6(ip))?;
-                return Ok((host.to_owned(), SocketAddr::new(IpAddr::V6(ip), port), true));
-            }
-            Some(Host::Domain(_)) => {}
+    /// Checks IP-literal hosts here; domain names are checked by `GuardedResolver`.
+    fn check_host(&self, url: &Url) -> Result<String, FetchError> {
+        let ip = match url.host() {
+            Some(Host::Ipv4(ip)) => IpAddr::V4(ip),
+            Some(Host::Ipv6(ip)) => IpAddr::V6(ip),
+            Some(Host::Domain(host)) => return Ok(host.to_owned()),
             None => return Err(FetchError::Blocked("URL must have a host".into())),
-        }
-
-        let addresses = timeout(self.config.timeout, lookup_host((host, port)))
-            .await
-            .map_err(|_| FetchError::Timeout)?
-            .map_err(|_| FetchError::Network("DNS lookup failed".into()))?
-            .collect::<Vec<_>>();
-        if addresses.is_empty() {
-            return Err(FetchError::Network(
-                "DNS lookup returned no addresses".into(),
-            ));
-        }
-
-        let mut selected = None;
-        for address in addresses {
-            if self.ip_allowed(address.ip()) {
-                selected = Some(address);
-                break;
-            }
-        }
-        let address = selected.ok_or_else(|| {
-            FetchError::Blocked("host resolves only to a private or local address".into())
-        })?;
-        Ok((host.to_owned(), address, false))
-    }
-
-    fn ip_allowed(&self, ip: IpAddr) -> bool {
-        #[cfg(feature = "test-util")]
-        if self.test_private_ip_allowlist.contains(&ip) {
-            return true;
-        }
-        !is_blocked_ip(ip)
-    }
-
-    fn check_ip(&self, ip: IpAddr) -> Result<(), FetchError> {
-        if self.ip_allowed(ip) {
-            Ok(())
+        };
+        if self.ip_policy.allows(ip) {
+            Ok(url.host_str().unwrap_or_default().to_owned())
         } else {
             Err(FetchError::Blocked(
                 "URL resolves to a private or local address".into(),
@@ -205,17 +233,8 @@ impl HttpFetcher {
             ));
         }
 
-        let (host, address, is_ip_literal) = self.connect_ip(url).await?;
-        let mut builder = Client::builder()
-            .redirect(Policy::none())
-            .timeout(self.config.timeout)
-            .no_proxy();
-        if !is_ip_literal {
-            builder = builder.resolve(&host, address);
-        }
-        let client = builder
-            .build()
-            .map_err(|_| FetchError::Network("HTTP client initialization failed".into()))?;
+        let host = self.check_host(url)?;
+        let client = self.client.as_ref().map_err(Clone::clone)?;
 
         let mut request = client
             .get(url.clone())
@@ -352,6 +371,11 @@ impl PageFetcher for HttpFetcher {
                 body.extend_from_slice(&chunk);
             }
             let html = String::from_utf8_lossy(&body).into_owned();
+            if request.kind == FetchKind::Page
+                && markup::exceeds_nesting_limit(&html, markup::MAX_NESTING_DEPTH)
+            {
+                return Err(markup::too_deep_error());
+            }
 
             return Ok(FetchedPage::Body {
                 final_url,
@@ -432,10 +456,19 @@ fn validate_content_type(response: &reqwest::Response, kind: FetchKind) -> Resul
 
 fn map_reqwest_error(error: &reqwest::Error) -> FetchError {
     if error.is_timeout() {
-        FetchError::Timeout
-    } else {
-        FetchError::Network("HTTP request failed".into())
+        return FetchError::Timeout;
     }
+    let mut source = std::error::Error::source(error);
+    while let Some(cause) = source {
+        if cause.is::<BlockedAddress>() {
+            return FetchError::Blocked(BlockedAddress.to_string());
+        }
+        if cause.is::<DnsFailed>() {
+            return FetchError::Network(DnsFailed.to_string());
+        }
+        source = cause.source();
+    }
+    FetchError::Network("HTTP request failed".into())
 }
 
 fn is_blocked_ip(ip: IpAddr) -> bool {

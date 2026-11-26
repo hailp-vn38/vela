@@ -289,9 +289,19 @@ impl CrawlFlow {
             ));
         }
 
+        validate_selector(
+            "crawl.content_selector",
+            self.crawl.content_selector.as_deref(),
+        )?;
+
         let verify = self.auth.verify();
         if let Some(verify) = verify {
             validate_allowed_url("auth.verify.url", &verify.url, &self.allowed_hosts)?;
+            // An unparsable selector would make every verification fail and invalidate the session.
+            validate_selector(
+                "auth.verify.logged_in_selector",
+                verify.logged_in_selector.as_deref(),
+            )?;
         }
         match &self.auth {
             AuthSpec::Header { header, .. } => {
@@ -419,6 +429,18 @@ fn valid_allowed_host(host: &str) -> bool {
             && url.username().is_empty()
             && url.password().is_none()
     })
+}
+
+fn validate_selector(
+    field: &'static str,
+    selector: Option<&str>,
+) -> Result<(), FlowValidationError> {
+    match selector {
+        Some(selector) if scraper::Selector::parse(selector).is_err() => Err(
+            FlowValidationError::new(field, "must be a valid CSS selector"),
+        ),
+        _ => Ok(()),
+    }
 }
 
 fn validate_allowed_url(

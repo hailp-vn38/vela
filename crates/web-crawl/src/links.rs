@@ -1,8 +1,7 @@
 use scraper::{Html, Selector};
 use url::Url;
 
-pub(crate) fn extract_links(html: &str, final_url: &Url) -> Vec<Url> {
-    let document = Html::parse_document(html);
+pub(crate) fn extract_links_in(document: &Html, final_url: &Url) -> Vec<Url> {
     let base_selector = Selector::parse("base[href]").expect("static selector");
     let link_selector = Selector::parse("a[href]").expect("static selector");
     let base = document

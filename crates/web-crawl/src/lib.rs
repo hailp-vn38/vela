@@ -4,6 +4,7 @@ mod change;
 mod frontier;
 mod http;
 mod links;
+mod markup;
 mod politeness;
 mod robots;
 mod scope;
@@ -121,6 +122,8 @@ pub struct CrawlReport {
     pub unchanged: usize,
     pub failed: Vec<(Url, FetchError)>,
     pub known: KnownPages,
+    /// URLs answered with a body or `NotModified` in this run; their `known` entries are current.
+    pub seen: Vec<Url>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]

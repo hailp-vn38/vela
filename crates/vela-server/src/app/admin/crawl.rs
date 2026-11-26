@@ -64,7 +64,7 @@ async fn list_flows(State(state): State<AppState>) -> Response {
             Ok(record) => crate::database::credentials::metadata(record.as_deref()),
             Err(error) => return service_error(error),
         };
-        let auth_status = match service.auth_status(&stored.flow.id).await {
+        let auth_status = match service.auth_status_for(&stored.flow).await {
             Ok(status) => status,
             Err(error) => return service_error(error),
         };
@@ -98,7 +98,7 @@ async fn get_flow(Path(flow_id): Path<String>, State(state): State<AppState>) ->
         Ok(latest) => latest.get(&flow_id).cloned(),
         Err(error) => return service_error(error),
     };
-    let auth_status = match service.auth_status(&flow_id).await {
+    let auth_status = match service.auth_status_for(&stored.flow).await {
         Ok(status) => status,
         Err(error) => return service_error(error),
     };

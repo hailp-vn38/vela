@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use scraper::{Html, Selector};
+use scraper::{Html, Node, Selector};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use url::Url;
@@ -32,7 +32,12 @@ impl KnownPages {
 }
 
 pub(crate) fn visible_text(html: &str, content_selector: Option<&str>) -> String {
-    let document = Html::parse_document(html);
+    visible_text_in(&Html::parse_document(html), content_selector)
+}
+
+/// Collects text in one pass over the content area, skipping script, style and noscript subtrees.
+/// The explicit stack keeps the cost linear and bounded on deeply nested markup.
+pub(crate) fn visible_text_in(document: &Html, content_selector: Option<&str>) -> String {
     let selected = content_selector
         .and_then(|selector| Selector::parse(selector).ok())
         .and_then(|selector| document.select(&selector).next())
@@ -44,24 +49,23 @@ pub(crate) fn visible_text(html: &str, content_selector: Option<&str>) -> String
         })
         .unwrap_or_else(|| document.root_element());
 
-    selected
-        .descendants()
-        .filter_map(|node| {
-            let text = node.value().as_text()?;
-            let inside_hidden_element = node.ancestors().any(|ancestor| {
-                ancestor.value().as_element().is_some_and(|element| {
-                    matches!(element.name(), "script" | "style" | "noscript")
-                })
-            });
-            (!inside_hidden_element).then_some(&**text)
-        })
-        .flat_map(str::split_whitespace)
-        .collect::<Vec<_>>()
-        .join(" ")
+    let mut words = Vec::new();
+    let mut stack = vec![*selected];
+    while let Some(node) = stack.pop() {
+        match node.value() {
+            Node::Element(element) if matches!(element.name(), "script" | "style" | "noscript") => {
+                continue;
+            }
+            Node::Text(text) => words.extend(text.split_whitespace()),
+            _ => {}
+        }
+        stack.extend(node.children().rev());
+    }
+    words.join(" ")
 }
 
-pub(crate) fn content_hash(html: &str, content_selector: Option<&str>) -> [u8; 32] {
-    Sha256::digest(visible_text(html, content_selector).as_bytes()).into()
+pub(crate) fn content_hash_in(document: &Html, content_selector: Option<&str>) -> [u8; 32] {
+    Sha256::digest(visible_text_in(document, content_selector).as_bytes()).into()
 }
 
 #[cfg(test)]

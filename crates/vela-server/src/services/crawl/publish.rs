@@ -113,13 +113,19 @@ fn html_to_markdown(html: &str, selector: Option<&str>) -> String {
                 .find_map(|selector| document.select(&selector).next())
         })
         .unwrap_or_else(|| document.root_element());
-    render_node(selected.id(), &document).trim().to_owned()
+    render_node(selected.id(), &document, 0).trim().to_owned()
 }
 
-fn render_node(node_id: ego_tree::NodeId, document: &Html) -> String {
+/// Nesting deeper than this is rendered as plain text, so hostile markup cannot exhaust the stack.
+const MAX_RENDER_DEPTH: usize = 128;
+
+fn render_node(node_id: ego_tree::NodeId, document: &Html, depth: usize) -> String {
     let Some(node) = document.tree.get(node_id) else {
         return String::new();
     };
+    if depth >= MAX_RENDER_DEPTH {
+        return plain_text(node);
+    }
     match node.value() {
         Node::Text(text) => text.to_string(),
         Node::Element(element) => {
@@ -129,7 +135,7 @@ fn render_node(node_id: ego_tree::NodeId, document: &Html) -> String {
             }
             let children = node
                 .children()
-                .map(|child| render_node(child.id(), document))
+                .map(|child| render_node(child.id(), document, depth + 1))
                 .collect::<String>();
             let trimmed = children.trim();
             match tag {
@@ -165,9 +171,29 @@ fn render_node(node_id: ego_tree::NodeId, document: &Html) -> String {
         }
         _ => node
             .children()
-            .map(|child| render_node(child.id(), document))
+            .map(|child| render_node(child.id(), document, depth + 1))
             .collect(),
     }
+}
+
+/// Iterative text collection for subtrees past `MAX_RENDER_DEPTH`.
+fn plain_text(root: ego_tree::NodeRef<'_, Node>) -> String {
+    let mut text = String::new();
+    let mut stack = vec![root];
+    while let Some(node) = stack.pop() {
+        match node.value() {
+            Node::Element(element) if matches!(element.name(), "script" | "style" | "noscript") => {
+                continue;
+            }
+            Node::Text(value) => {
+                text.push_str(value);
+                text.push(' ');
+            }
+            _ => {}
+        }
+        stack.extend(node.children().rev());
+    }
+    text
 }
 
 fn yaml_string(value: &str) -> String {

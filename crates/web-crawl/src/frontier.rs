@@ -8,11 +8,11 @@ use crate::{
     KnownPages, PageFetcher, RenderPolicy, StopReason, normalize_url,
 };
 use crate::{
-    change::{content_hash, visible_text},
-    links::extract_links,
+    change::{content_hash_in, visible_text},
+    links::extract_links_in,
     scope::Scope,
 };
-use crate::{politeness::Politeness, robots::RobotsRules};
+use crate::{markup, politeness::Politeness, robots::RobotsRules};
 use tokio_util::sync::CancellationToken;
 use url::Url;
 
@@ -175,6 +175,14 @@ pub(crate) async fn crawl(
                 };
                 if should_render {
                     if let Some(rendered) = rendered {
+                        // The render is a second request to the same host (C4).
+                        if !politeness
+                            .wait_for_request(&url, spec.min_host_delay, crawl_delay, &cancel)
+                            .await
+                        {
+                            report.stop = StopReason::Cancelled;
+                            break;
+                        }
                         let render_request = FetchRequest {
                             url: url.clone(),
                             kind: FetchKind::Page,
@@ -228,8 +236,8 @@ pub(crate) async fn crawl(
                 validators,
                 ..
             }) => {
-                let links = extract_links(&html, &final_url);
-                let content_hash = content_hash(&html, spec.content_selector.as_deref());
+                let (links, content_hash) =
+                    links_and_hash(&html, &final_url, spec.content_selector.as_deref());
                 report.known.pages.insert(
                     url.as_str().to_owned(),
                     crate::KnownPage {
@@ -241,6 +249,7 @@ pub(crate) async fn crawl(
                 if depth < spec.max_depth {
                     enqueue_links(&mut frontier, links, depth, spec);
                 }
+                report.seen.push(url.clone());
 
                 if previous
                     .as_ref()
@@ -257,6 +266,7 @@ pub(crate) async fn crawl(
             }
             Ok(FetchedPage::NotModified { .. }) => {
                 if let Some(previous) = previous {
+                    report.seen.push(url.clone());
                     report.unchanged += 1;
                     if depth < spec.max_depth {
                         enqueue_links(&mut frontier, previous.links, depth, spec);
@@ -280,10 +290,19 @@ async fn fetch_with_cancel(
     request: FetchRequest,
     cancel: &CancellationToken,
 ) -> Option<Result<FetchedPage, FetchError>> {
-    tokio::select! {
-        _ = cancel.cancelled() => None,
-        result = fetcher.fetch(request) => Some(result),
-    }
+    let result = tokio::select! {
+        _ = cancel.cancelled() => return None,
+        result = fetcher.fetch(request) => result,
+    };
+    // Every fetcher's HTML is checked before any parse, rendered output included.
+    Some(match result {
+        Ok(FetchedPage::Body { html, .. })
+            if markup::exceeds_nesting_limit(&html, markup::MAX_NESTING_DEPTH) =>
+        {
+            Err(markup::too_deep_error())
+        }
+        result => result,
+    })
 }
 
 fn auth_required_at(
@@ -305,6 +324,19 @@ fn auth_required_at(
         }
         _ => None,
     }
+}
+
+/// Parses the page once for both link extraction and the content hash.
+fn links_and_hash(
+    html: &str,
+    final_url: &Url,
+    content_selector: Option<&str>,
+) -> (Vec<Url>, [u8; 32]) {
+    let document = scraper::Html::parse_document(html);
+    (
+        extract_links_in(&document, final_url),
+        content_hash_in(&document, content_selector),
+    )
 }
 
 fn enqueue_links(frontier: &mut Frontier, links: Vec<Url>, depth: u32, spec: &CrawlSpec) {

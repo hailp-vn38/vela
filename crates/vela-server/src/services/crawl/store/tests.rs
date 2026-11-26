@@ -160,3 +160,78 @@ async fn migration_0147_applies_to_a_database_at_version_0146() {
     drop(database);
     let _ = std::fs::remove_file(path);
 }
+
+#[tokio::test]
+async fn state_row_of_a_removed_builtin_does_not_break_listing() {
+    let (database, path) = open_database().await;
+    sqlx::query(
+        "INSERT INTO crawl_flows (id, definition_json, origin, enabled, revision, created_at, updated_at) \
+         VALUES ('removed-builtin', NULL, 'builtin', 1, 1, unixepoch(), unixepoch())",
+    )
+    .execute(database.pool())
+    .await
+    .unwrap();
+
+    let flows = CrawlFlowRepository::new(&database)
+        .list()
+        .await
+        .expect("listing ignores orphaned built-in state");
+    assert!(flows.iter().any(|flow| flow.flow.id == "rust-lang-home"));
+    assert!(!flows.iter().any(|flow| flow.flow.id == "removed-builtin"));
+
+    drop(database);
+    let _ = std::fs::remove_file(path);
+}
+
+#[tokio::test]
+async fn known_pages_write_only_pages_seen_in_the_run() {
+    let (database, path) = open_database().await;
+    let repository = CrawlFlowRepository::new(&database);
+    let flow = CrawlFlow::from_toml(USER_FLOW).unwrap();
+    repository.upsert_user(&flow).await.unwrap();
+    let seen_url = url::Url::parse("https://forum.example.com/news").unwrap();
+    let unseen_url = url::Url::parse("https://forum.example.com/old").unwrap();
+    let page = |hash: u8| KnownPage {
+        validators: Validators::default(),
+        content_hash: [hash; 32],
+        links: Vec::new(),
+    };
+    let mut known = KnownPages::default();
+    known.pages.insert(seen_url.to_string(), page(1));
+    known.pages.insert(unseen_url.to_string(), page(1));
+    repository
+        .save_known_pages(
+            &flow.id,
+            &known,
+            &BTreeMap::new(),
+            &[seen_url.clone(), unseen_url.clone()],
+        )
+        .await
+        .unwrap();
+    sqlx::query("UPDATE crawl_pages SET last_seen_at = 1")
+        .execute(database.pool())
+        .await
+        .unwrap();
+
+    known.pages.insert(seen_url.to_string(), page(2));
+    known.pages.insert(unseen_url.to_string(), page(3));
+    repository
+        .save_known_pages(&flow.id, &known, &BTreeMap::new(), &[seen_url.clone()])
+        .await
+        .unwrap();
+
+    let stored = repository.known_pages(&flow.id).await.unwrap().known;
+    assert_eq!(stored.get(&seen_url).unwrap().content_hash, [2; 32]);
+    assert_eq!(stored.get(&unseen_url).unwrap().content_hash, [1; 32]);
+    let last_seen = |url: &url::Url| {
+        sqlx::query_scalar::<_, i64>("SELECT last_seen_at FROM crawl_pages WHERE url = ?")
+            .bind(url.to_string())
+            .fetch_one(database.pool())
+    };
+    assert!(last_seen(&seen_url).await.unwrap() > 1);
+    assert_eq!(last_seen(&unseen_url).await.unwrap(), 1);
+
+    drop(repository);
+    drop(database);
+    let _ = std::fs::remove_file(path);
+}

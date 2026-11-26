@@ -234,7 +234,8 @@ async fn scheduler_loop_runs_due_flows_once_per_interval() {
 }
 
 async fn wait_for_finished_run(service: &CrawlService, flow_id: &str) -> Option<CrawlRunRecord> {
-    for _ in 0..100 {
+    // Bounded by wall time: under a loaded full run the SQLite work outlasts any fixed yield count.
+    for _ in 0..250 {
         let run = service
             .runs(flow_id, 10)
             .await
@@ -244,7 +245,7 @@ async fn wait_for_finished_run(service: &CrawlService, flow_id: &str) -> Option<
         if run.as_ref().is_some_and(|run| run.status == "finished") {
             return run;
         }
-        tokio::task::yield_now().await;
+        tokio::time::sleep(Duration::from_millis(20)).await;
     }
     None
 }

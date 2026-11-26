@@ -86,6 +86,23 @@ pub enum CrawlServiceError {
     CookieImportTooLarge,
 }
 
+impl CrawlServiceError {
+    /// Stable code for logs and run records; never includes secret material.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::NotFound => "not_found",
+            Self::Disabled => "disabled",
+            Self::ActiveRun => "active_run",
+            Self::Conflict => "conflict",
+            Self::InvalidFlow => "invalid_flow",
+            Self::InvalidCookieImport => "invalid_cookie_import",
+            Self::CookieImportTooLarge => "cookie_import_too_large",
+            Self::Storage => "storage",
+            Self::Unavailable => "unavailable",
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct CrawlService {
     repository: CrawlFlowRepository,
@@ -168,6 +185,12 @@ impl CrawlService {
         };
         let result = self.execute_admitted(&record).await;
         drop(permit);
+        if let Err(error) = &result {
+            // A run left `running` would block every later enqueue for this flow until restart.
+            let _ = self
+                .finish(run_id, "finished", "error", 0, 0, 0, Some(error.code()))
+                .await;
+        }
         result
     }
 
@@ -204,10 +227,15 @@ impl CrawlService {
 
     pub async fn auth_status(&self, flow_id: &str) -> Result<AuthStatus, CrawlServiceError> {
         let flow = self.flow(flow_id).await?.flow;
+        self.auth_status_for(&flow).await
+    }
+
+    /// Auth status for an already loaded flow, so listings do not reload every flow per row.
+    pub async fn auth_status_for(&self, flow: &CrawlFlow) -> Result<AuthStatus, CrawlServiceError> {
         match &flow.auth {
             super::flow::AuthSpec::None { .. } => Ok(AuthStatus::NotRequired),
             super::flow::AuthSpec::Header { .. } => {
-                if self.credential(flow_id).await?.is_some() {
+                if self.credential(&flow.id).await?.is_some() {
                     Ok(AuthStatus::Ready)
                 } else {
                     Ok(AuthStatus::NeedsCredential)
@@ -215,7 +243,7 @@ impl CrawlService {
             }
             super::flow::AuthSpec::CapturedCookies { .. } => self
                 .site_sessions
-                .status(&flow)
+                .status(flow)
                 .await
                 .map_err(map_auth_error),
             super::flow::AuthSpec::Form { .. } => Ok(AuthStatus::NeedsLogin),
@@ -487,6 +515,7 @@ impl CrawlService {
             combined.known = report.known;
             combined.unchanged += report.unchanged;
             combined.failed.extend(report.failed);
+            combined.seen.extend(report.seen);
             combined.stop = report.stop;
             if matches!(&combined.stop, StopReason::AuthRequired { .. }) {
                 let generation = self
@@ -583,7 +612,7 @@ impl CrawlService {
             }
         }
         self.repository
-            .save_known_pages(&flow.id, &known, &prior.wiki_paths)
+            .save_known_pages(&flow.id, &known, &prior.wiki_paths, &report.seen)
             .await
             .map_err(map_repository_error)?;
 

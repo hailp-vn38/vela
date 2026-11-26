@@ -417,3 +417,45 @@ async fn startup_recovery_marks_queued_runs_interrupted() {
     drop(wiki);
     let _ = std::fs::remove_dir_all(root);
 }
+
+#[tokio::test]
+async fn failed_execution_finishes_the_run_so_the_flow_can_run_again() {
+    let (service, database, wiki, address, root) = fixture(Router::new()).await;
+    let flow = flow(
+        "broken-session-flow",
+        &format!("http://{address}/page"),
+        r#"{"kind":"captured_cookies","login_url":"http://127.0.0.1/login"}"#,
+    );
+    save_enabled(&service, &flow).await;
+    sqlx::query(
+        "INSERT INTO crawl_sessions (flow_id, sealed_jar, captured_at, state) \
+         VALUES (?, 'not-a-sealed-jar', 1, 'ready')",
+    )
+    .bind(&flow.id)
+    .execute(database.pool())
+    .await
+    .unwrap();
+
+    let run_id = service
+        .enqueue(&flow.id, CrawlRunTrigger::Manual)
+        .await
+        .unwrap();
+    assert_eq!(
+        service.execute_queued(&run_id).await,
+        Err(CrawlServiceError::Unavailable)
+    );
+    let run = service.run_record(&run_id).await.unwrap().unwrap();
+    assert_eq!(run.status, "finished");
+    assert_eq!(run.error.as_deref(), Some("unavailable"));
+    assert!(
+        service
+            .enqueue(&flow.id, CrawlRunTrigger::Manual)
+            .await
+            .is_ok()
+    );
+
+    drop(service);
+    drop(database);
+    drop(wiki);
+    let _ = std::fs::remove_dir_all(root);
+}

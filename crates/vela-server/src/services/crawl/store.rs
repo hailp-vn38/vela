@@ -107,9 +107,10 @@ impl CrawlFlowRepository {
         for row in rows {
             match row.origin.as_str() {
                 "builtin" => {
-                    let flow = flows
-                        .get_mut(&row.id)
-                        .ok_or(CrawlFlowRepositoryError::Storage)?;
+                    // A built-in removed from the binary leaves only its state row behind.
+                    let Some(flow) = flows.get_mut(&row.id) else {
+                        continue;
+                    };
                     if row.definition_json.is_some() {
                         return Err(CrawlFlowRepositoryError::Storage);
                     }
@@ -473,13 +474,19 @@ impl CrawlFlowRepository {
         flow_id: &str,
         known: &KnownPages,
         wiki_paths: &BTreeMap<String, String>,
+        seen: &[url::Url],
     ) -> Result<(), CrawlFlowRepositoryError> {
         let mut transaction = self
             .pool
             .begin()
             .await
             .map_err(|_| CrawlFlowRepositoryError::Storage)?;
-        for (url, page) in &known.pages {
+        // Only pages answered in this run change, so only they are written and get `last_seen_at`.
+        // A seen page missing from `known` was new and failed to publish; it stays unsaved.
+        let seen_pages = seen
+            .iter()
+            .filter_map(|url| known.pages.get_key_value(url.as_str()));
+        for (url, page) in seen_pages {
             let links = serde_json::to_string(&page.links)
                 .map_err(|_| CrawlFlowRepositoryError::Storage)?;
             sqlx::query(
