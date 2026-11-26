@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use scraper::{Html, Node, Selector};
+use scraper::{Html, Selector};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use url::Url;
