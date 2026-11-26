@@ -144,6 +144,8 @@ impl Startup {
                 .validate()
                 .map_err(|error| BootstrapError::Config(ConfigError::Validation(error)))?;
         }
+        crate::services::crawl::flow::validate_builtin_flows()
+            .map_err(|_| BootstrapError::StartupTask("crawl_flow_builtin"))?;
         let lifecycle = lifecycle.unwrap_or_else(|| RuntimeLifecycle::from_config(&config));
         let browser_runtime = BrowserRuntimeConfig::from_browser_config(&config.browser)
             .map_err(BootstrapError::WorkerRuntime)?;
