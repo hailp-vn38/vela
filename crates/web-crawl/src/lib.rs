@@ -1,9 +1,11 @@
 //! Bounded, scope-aware web crawling primitives.
 
+mod change;
 mod frontier;
 mod links;
 mod scope;
 
+pub use change::{KnownPage, KnownPages, Validators};
 pub use scope::{Scope, ScopeRoot, UrlPattern, normalize_url};
 
 use std::time::Duration;
@@ -69,12 +71,6 @@ pub enum FetchKind {
     Robots,
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct Validators {
-    pub etag: Option<String>,
-    pub last_modified: Option<String>,
-}
-
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum FetchedPage {
     NotModified {
@@ -107,11 +103,6 @@ pub enum FetchError {
     Http(u16),
     #[error("fetcher unavailable: {0}")]
     Unavailable(String),
-}
-
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct KnownPages {
-    pub links: std::collections::BTreeMap<String, Vec<Url>>,
 }
 
 #[derive(Clone, Debug, Default)]
