@@ -1,6 +1,6 @@
 use super::*;
 use crate::services::crawl::{
-    AuthSpec, CrawlFlow, CrawlRunTrigger, CrawlServiceError, FlowOrigin, store::CrawlRunRecord,
+    AuthStatus, CrawlFlow, CrawlRunTrigger, CrawlServiceError, FlowOrigin, store::CrawlRunRecord,
 };
 use serde::Serialize;
 use std::sync::Arc;
@@ -41,6 +41,7 @@ pub(super) fn routes() -> axum::Router<AppState> {
         )
         .route("/crawl/flows/{flow_id}/enabled", put(set_enabled))
         .route("/crawl/flows/{flow_id}/credential", put(set_credential))
+        .route("/crawl/flows/{flow_id}/cookies", post(import_cookies))
         .route("/crawl/flows/{flow_id}/run", post(run_flow))
         .route("/crawl/flows/{flow_id}/runs", get(list_runs))
 }
@@ -63,7 +64,11 @@ async fn list_flows(State(state): State<AppState>) -> Response {
             Ok(record) => crate::database::credentials::metadata(record.as_deref()),
             Err(error) => return service_error(error),
         };
-        let status = flow_status(&stored.flow.auth, stored.enabled, credential.is_null());
+        let auth_status = match service.auth_status(&stored.flow.id).await {
+            Ok(status) => status,
+            Err(error) => return service_error(error),
+        };
+        let status = flow_status(stored.enabled, auth_status);
         result.push(CrawlFlowView {
             latest_run: latest.get(&stored.flow.id).cloned(),
             flow: stored.flow,
@@ -93,7 +98,11 @@ async fn get_flow(Path(flow_id): Path<String>, State(state): State<AppState>) ->
         Ok(latest) => latest.get(&flow_id).cloned(),
         Err(error) => return service_error(error),
     };
-    let status = flow_status(&stored.flow.auth, stored.enabled, credential.is_null());
+    let auth_status = match service.auth_status(&flow_id).await {
+        Ok(status) => status,
+        Err(error) => return service_error(error),
+    };
+    let status = flow_status(stored.enabled, auth_status);
     (
         StatusCode::OK,
         Json(CrawlFlowView {
@@ -109,15 +118,68 @@ async fn get_flow(Path(flow_id): Path<String>, State(state): State<AppState>) ->
         .into_response()
 }
 
-fn flow_status(auth: &AuthSpec, enabled: bool, credential_missing: bool) -> &'static str {
+fn flow_status(enabled: bool, auth_status: AuthStatus) -> &'static str {
     if !enabled {
         return "disabled";
     }
-    match auth {
-        AuthSpec::None { .. } => "ready",
-        AuthSpec::Header { .. } if credential_missing => "needs_credential",
-        AuthSpec::Header { .. } => "ready",
-        AuthSpec::CapturedCookies { .. } | AuthSpec::Form { .. } => "needs_login",
+    match auth_status {
+        AuthStatus::NotRequired | AuthStatus::Ready => "ready",
+        AuthStatus::NeedsCredential => "needs_credential",
+        AuthStatus::NeedsLogin => "needs_login",
+        AuthStatus::Unavailable => "unavailable",
+    }
+}
+
+async fn import_cookies(
+    Path(flow_id): Path<String>,
+    State(state): State<AppState>,
+    request: Request,
+) -> Response {
+    let Some(service) = state.get_or_init_crawl_service() else {
+        return service_error(CrawlServiceError::Unavailable);
+    };
+    let content_type = request
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("application/json")
+        .split(';')
+        .next()
+        .unwrap_or("application/json")
+        .trim();
+    if !matches!(
+        content_type,
+        "application/json" | "text/plain" | "text/x-netscape-cookie"
+    ) {
+        return (
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            Json(serde_json::json!({"error":"unsupported_cookie_format"})),
+        )
+            .into_response();
+    }
+    let body = match to_bytes(request.into_body(), MAX_BODY).await {
+        Ok(body) => body,
+        Err(_) => {
+            return (
+                StatusCode::PAYLOAD_TOO_LARGE,
+                Json(serde_json::json!({"error":"cookie_import_too_large"})),
+            )
+                .into_response();
+        }
+    };
+    let document = match std::str::from_utf8(&body) {
+        Ok(document) => document,
+        Err(_) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error":"invalid_cookie_import"})),
+            )
+                .into_response();
+        }
+    };
+    match service.import_cookies(&flow_id, document).await {
+        Ok(()) => (StatusCode::OK, Json(serde_json::json!({"status":"ready"}))).into_response(),
+        Err(error) => service_error(error),
     }
 }
 
@@ -342,6 +404,12 @@ fn service_error(error: CrawlServiceError) -> Response {
         }
         CrawlServiceError::Conflict => (StatusCode::CONFLICT, "flow_conflict"),
         CrawlServiceError::InvalidFlow => (StatusCode::BAD_REQUEST, "invalid_flow"),
+        CrawlServiceError::InvalidCookieImport => {
+            (StatusCode::BAD_REQUEST, "invalid_cookie_import")
+        }
+        CrawlServiceError::CookieImportTooLarge => {
+            (StatusCode::PAYLOAD_TOO_LARGE, "cookie_import_too_large")
+        }
         CrawlServiceError::Storage => (StatusCode::INTERNAL_SERVER_ERROR, "storage_failed"),
         CrawlServiceError::Unavailable => (StatusCode::SERVICE_UNAVAILABLE, "unavailable"),
     };

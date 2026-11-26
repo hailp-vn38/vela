@@ -182,12 +182,15 @@ impl AppState {
             return Some(Arc::clone(service));
         }
         let database = self.database.clone()?;
-        let service = Arc::new(crate::services::crawl::CrawlService::new(
-            database,
-            Arc::clone(&self.secret_resolver),
-            self.wiki_engine.clone(),
-            self.lifecycle.stopping().clone(),
-        ));
+        let service = Arc::new(
+            crate::services::crawl::CrawlService::new(
+                database,
+                Arc::clone(&self.secret_resolver),
+                self.wiki_engine.clone(),
+                self.lifecycle.stopping().clone(),
+            )
+            .with_notification_hub(self.notification_hub.clone()),
+        );
         let _ = self.crawl_service.set(service);
         self.crawl_service.get().cloned()
     }

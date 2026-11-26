@@ -87,6 +87,8 @@ fn scheduler_error_code(error: &CrawlServiceError) -> &'static str {
         CrawlServiceError::ActiveRun => "active_run",
         CrawlServiceError::Conflict => "conflict",
         CrawlServiceError::InvalidFlow => "invalid_flow",
+        CrawlServiceError::InvalidCookieImport => "invalid_cookie_import",
+        CrawlServiceError::CookieImportTooLarge => "cookie_import_too_large",
         CrawlServiceError::Storage => "storage",
         CrawlServiceError::Unavailable => "unavailable",
     }
@@ -278,16 +280,15 @@ mod tests {
             .await
             .expect("make the yearly schedule due");
 
-        tokio::time::pause();
+        let first_now = Utc::now();
         let stored_flows = service.list_flows().await.expect("list enabled flows");
         let latest_runs = service.latest_runs().await.expect("list latest runs");
         assert_eq!(
-            due_flows(&stored_flows, &latest_runs, Utc::now()),
+            due_flows(&stored_flows, &latest_runs, first_now),
             [flow.id.as_str()]
         );
-        // Exercise the same scheduler tick used by the 60-second background loop without relying
-        // on a paused timer to coordinate SQLite I/O.
-        let first_workers = check_due(&service, Utc::now())
+
+        let first_workers = check_due(&service, first_now)
             .await
             .expect("check due scheduled flows");
         assert_eq!(first_workers.len(), 1);
@@ -304,11 +305,17 @@ mod tests {
         assert_ne!(first_run.status, "queued");
         assert_eq!(first_run.trigger, "schedule");
 
+        let latest_runs = service.latest_runs().await.expect("list latest runs");
+        // Advance the scheduler clock after SQLite work, then resume it for the next direct tick.
+        tokio::time::pause();
         tokio::time::advance(Duration::from_secs(60)).await;
-        let next_workers = check_due(&service, Utc::now())
+        tokio::time::resume();
+        let next_now = first_now + chrono::Duration::seconds(60);
+        let next_workers = check_due(&service, next_now)
             .await
             .expect("check next scheduled tick");
         assert!(next_workers.is_empty());
+        assert!(due_flows(&stored_flows, &latest_runs, next_now).is_empty());
 
         stopping.cancel();
         let _ = tokio::fs::remove_dir_all(root).await;

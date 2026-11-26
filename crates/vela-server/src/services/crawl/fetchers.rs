@@ -10,6 +10,7 @@ use crate::database::{
 };
 
 use super::flow::{AuthSpec, CrawlFlow};
+use super::site_auth::SiteSession;
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum FetcherBuildError {
@@ -66,6 +67,26 @@ pub fn build(
     }))
 }
 
+pub(super) fn build_with_session(
+    flow: &CrawlFlow,
+    session: &SiteSession,
+) -> Result<HttpFetcher, FetcherBuildError> {
+    if !session.belongs_to(&flow.id) || !matches!(&flow.auth, AuthSpec::CapturedCookies { .. }) {
+        return Err(FetcherBuildError::NeedsLogin);
+    }
+    Ok(HttpFetcher::new(HttpFetcherConfig {
+        timeout: Duration::from_secs(20),
+        max_html_bytes: 2 * 1024 * 1024,
+        user_agent: "VelaCrawler/0.1.0".into(),
+        max_redirects: 8,
+        auth: None,
+    })
+    .with_cookies(
+        flow.allowed_hosts.clone(),
+        session.http_cookies(&flow.allowed_hosts),
+    ))
+}
+
 #[cfg(test)]
 pub fn build_for_tests(
     flow: &CrawlFlow,
@@ -73,5 +94,14 @@ pub fn build_for_tests(
     resolver: &dyn SecretResolver,
 ) -> Result<HttpFetcher, FetcherBuildError> {
     Ok(build(flow, sealed_credential, resolver)?
+        .allow_private_ip_for_tests(std::net::Ipv4Addr::LOCALHOST.into()))
+}
+
+#[cfg(test)]
+pub(super) fn build_with_session_for_tests(
+    flow: &CrawlFlow,
+    session: &SiteSession,
+) -> Result<HttpFetcher, FetcherBuildError> {
+    Ok(build_with_session(flow, session)?
         .allow_private_ip_for_tests(std::net::Ipv4Addr::LOCALHOST.into()))
 }

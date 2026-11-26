@@ -1,10 +1,11 @@
 use std::{collections::BTreeMap, sync::Arc};
 
 use serde::Serialize;
+use serde_json::json;
 use thiserror::Error;
 use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;
-use web_crawl::{CrawlReport, StopReason};
+use web_crawl::{CrawlReport, CrawledPage, StopReason};
 
 use crate::{
     database::{Database, secrets::SecretResolver},
@@ -12,8 +13,14 @@ use crate::{
         fetchers::{self, FetcherBuildError},
         flow::CrawlFlow,
         publish,
+        site_auth::{AuthError, AuthStatus, SiteSessions},
         store::{CrawlFlowRepository, CrawlFlowRepositoryError, CrawlRunRecord},
     },
+};
+
+use crate::services::notification_hub::{
+    NotificationContent, NotificationHub, NotificationSeverity, NotificationSourceKind,
+    NotificationTopic,
 };
 
 #[derive(Clone, Copy, Debug, Serialize)]
@@ -73,12 +80,18 @@ pub enum CrawlServiceError {
     Storage,
     #[error("crawl service is unavailable")]
     Unavailable,
+    #[error("cookie import is invalid")]
+    InvalidCookieImport,
+    #[error("cookie import is too large")]
+    CookieImportTooLarge,
 }
 
 #[derive(Clone)]
 pub struct CrawlService {
     repository: CrawlFlowRepository,
     secret_resolver: Arc<dyn SecretResolver>,
+    site_sessions: SiteSessions,
+    notification_hub: Option<Arc<NotificationHub>>,
     wiki_engine: Option<Arc<llm_wiki::WikiEngine>>,
     admission: Arc<Semaphore>,
     stopping: CancellationToken,
@@ -91,13 +104,21 @@ impl CrawlService {
         wiki_engine: Option<Arc<llm_wiki::WikiEngine>>,
         stopping: CancellationToken,
     ) -> Self {
+        let site_sessions = SiteSessions::new(&database, Arc::clone(&secret_resolver));
         Self {
             repository: CrawlFlowRepository::new(&database),
             secret_resolver,
+            site_sessions,
+            notification_hub: None,
             wiki_engine,
             admission: Arc::new(Semaphore::new(1)),
             stopping,
         }
+    }
+
+    pub fn with_notification_hub(mut self, hub: Option<Arc<NotificationHub>>) -> Self {
+        self.notification_hub = hub;
+        self
     }
 
     pub async fn run(
@@ -179,6 +200,38 @@ impl CrawlService {
             .credential(flow_id)
             .await
             .map_err(map_repository_error)
+    }
+
+    pub async fn auth_status(&self, flow_id: &str) -> Result<AuthStatus, CrawlServiceError> {
+        let flow = self.flow(flow_id).await?.flow;
+        match &flow.auth {
+            super::flow::AuthSpec::None { .. } => Ok(AuthStatus::NotRequired),
+            super::flow::AuthSpec::Header { .. } => {
+                if self.credential(flow_id).await?.is_some() {
+                    Ok(AuthStatus::Ready)
+                } else {
+                    Ok(AuthStatus::NeedsCredential)
+                }
+            }
+            super::flow::AuthSpec::CapturedCookies { .. } => self
+                .site_sessions
+                .status(&flow)
+                .await
+                .map_err(map_auth_error),
+            super::flow::AuthSpec::Form { .. } => Ok(AuthStatus::NeedsLogin),
+        }
+    }
+
+    pub async fn import_cookies(
+        &self,
+        flow_id: &str,
+        input: &str,
+    ) -> Result<(), CrawlServiceError> {
+        let flow = self.flow(flow_id).await?.flow;
+        self.site_sessions
+            .import_cookies(&flow, input)
+            .await
+            .map_err(map_auth_error)
     }
 
     pub async fn set_credential(
@@ -289,6 +342,16 @@ impl CrawlService {
                 )
                 .await;
         };
+        let known = self
+            .repository
+            .known_pages(&flow.id)
+            .await
+            .map_err(map_repository_error)?;
+        if matches!(&flow.auth, super::flow::AuthSpec::CapturedCookies { .. }) {
+            return self
+                .execute_captured_cookies(&flow, wiki_engine, known, &record.id)
+                .await;
+        }
         let credential = self.credential(&flow.id).await?;
         let fetcher =
             match build_fetcher(&flow, credential.as_deref(), self.secret_resolver.as_ref()) {
@@ -323,11 +386,6 @@ impl CrawlService {
                 }
             };
 
-        let known = self
-            .repository
-            .known_pages(&flow.id)
-            .await
-            .map_err(map_repository_error)?;
         let authenticated = matches!(&flow.auth, super::flow::AuthSpec::Header { .. });
         let cancel = self.stopping.child_token();
         let report =
@@ -341,6 +399,144 @@ impl CrawlService {
             authenticated,
         )
         .await
+    }
+
+    async fn execute_captured_cookies(
+        &self,
+        flow: &CrawlFlow,
+        wiki_engine: &llm_wiki::WikiEngine,
+        prior: super::store::StoredKnownPages,
+        run_id: &str,
+    ) -> Result<(), CrawlServiceError> {
+        let mut combined = CrawlReport {
+            known: prior.known.clone(),
+            ..CrawlReport::default()
+        };
+        let mut changed_by_url = BTreeMap::<String, CrawledPage>::new();
+        let mut last_auth_required_at = flow.crawl.seeds[0].clone();
+        for attempt in 0..2 {
+            let session = match self.site_sessions.session_for(flow).await {
+                Ok(session) => session,
+                Err(AuthError::NeedsHuman) => {
+                    let generation = self
+                        .site_sessions
+                        .generation(&flow.id)
+                        .await
+                        .map_err(map_auth_error)?;
+                    combined.stop = StopReason::AuthRequired {
+                        at: last_auth_required_at,
+                    };
+                    if self
+                        .site_sessions
+                        .status(flow)
+                        .await
+                        .map_err(map_auth_error)?
+                        == AuthStatus::NeedsLogin
+                    {
+                        self.notify_needs_login(flow, generation).await;
+                    }
+                    break;
+                }
+                Err(AuthError::VerificationUnavailable) => {
+                    if attempt > 0 && matches!(&combined.stop, StopReason::AuthRequired { .. }) {
+                        let generation = self
+                            .site_sessions
+                            .generation(&flow.id)
+                            .await
+                            .map_err(map_auth_error)?;
+                        if self
+                            .site_sessions
+                            .status(flow)
+                            .await
+                            .map_err(map_auth_error)?
+                            == AuthStatus::NeedsLogin
+                        {
+                            self.notify_needs_login(flow, generation).await;
+                        }
+                        break;
+                    }
+                    return self
+                        .finish(
+                            run_id,
+                            "finished",
+                            "auth_verification_unavailable",
+                            0,
+                            0,
+                            1,
+                            Some("auth_verification_unavailable"),
+                        )
+                        .await;
+                }
+                Err(error) => return Err(map_auth_error(error)),
+            };
+            let fetcher = build_cookie_fetcher(flow, &session)?;
+            let report = web_crawl::crawl(
+                &flow.to_crawl_spec(),
+                &combined.known,
+                &fetcher,
+                None,
+                self.stopping.child_token(),
+            )
+            .await;
+            if let StopReason::AuthRequired { at } = &report.stop {
+                last_auth_required_at = at.clone();
+            }
+            for page in report.changed {
+                changed_by_url.insert(page.url.as_str().to_owned(), page);
+            }
+            combined.known = report.known;
+            combined.unchanged += report.unchanged;
+            combined.failed.extend(report.failed);
+            combined.stop = report.stop;
+            if matches!(&combined.stop, StopReason::AuthRequired { .. }) {
+                let generation = self
+                    .site_sessions
+                    .invalidate(&flow.id, session.generation)
+                    .await
+                    .map_err(map_auth_error)?;
+                if attempt == 0 {
+                    continue;
+                }
+                if generation.is_some() {
+                    self.notify_needs_login(flow, generation).await;
+                }
+            }
+            break;
+        }
+        combined.changed = changed_by_url.into_values().collect();
+        self.persist_report(flow, wiki_engine, &combined, prior, run_id, true)
+            .await
+    }
+
+    async fn notify_needs_login(&self, flow: &CrawlFlow, generation: Option<i64>) {
+        let Some(hub) = &self.notification_hub else {
+            return;
+        };
+        let generation = generation
+            .map(|value| value.to_string())
+            .unwrap_or_else(|| "missing".into());
+        let input = crate::services::notification_hub::NotificationInput {
+            dedup_key: Some(format!("crawl_needs_login:{}:{generation}", flow.id)),
+            content: NotificationContent {
+                topic: NotificationTopic::TaskFailed,
+                severity: NotificationSeverity::Warning,
+                title: format!("Cần đăng nhập lại: {}", flow.title),
+                body: "Phiên đăng nhập của Crawl Flow đã hết hạn. Hãy nhập cookie mới để tiếp tục."
+                    .into(),
+                source_kind: Some(NotificationSourceKind::System),
+                source_id: Some(flow.id.clone()),
+            },
+            metadata: json!({
+                "flow_id": flow.id,
+                "resource_href": format!("/crawl/flows/{}", flow.id),
+            }),
+        };
+        if hub.publish(input).await.is_err() {
+            tracing::warn!(
+                event = "crawl_needs_login_notification_failed",
+                "Crawl login notification could not be published"
+            );
+        }
     }
 
     async fn persist_report(
@@ -450,6 +646,30 @@ fn build_fetcher(
     #[cfg(not(test))]
     {
         fetchers::build(flow, credential, resolver)
+    }
+}
+
+fn build_cookie_fetcher(
+    flow: &CrawlFlow,
+    session: &super::site_auth::SiteSession,
+) -> Result<web_crawl::HttpFetcher, CrawlServiceError> {
+    #[cfg(test)]
+    let fetcher = fetchers::build_with_session_for_tests(flow, session);
+    #[cfg(not(test))]
+    let fetcher = fetchers::build_with_session(flow, session);
+    fetcher.map_err(|_| CrawlServiceError::Unavailable)
+}
+
+fn map_auth_error(error: AuthError) -> CrawlServiceError {
+    match error {
+        AuthError::InvalidImport => CrawlServiceError::InvalidCookieImport,
+        AuthError::TooLarge => CrawlServiceError::CookieImportTooLarge,
+        AuthError::Unsupported => CrawlServiceError::InvalidFlow,
+        AuthError::NeedsHuman
+        | AuthError::Storage
+        | AuthError::Encryption
+        | AuthError::Decryption
+        | AuthError::VerificationUnavailable => CrawlServiceError::Unavailable,
     }
 }
 

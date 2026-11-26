@@ -13,6 +13,7 @@ use http::{HeaderName, HeaderValue, header};
 use reqwest::{Client, StatusCode, redirect::Policy};
 use tokio::{net::lookup_host, time::timeout};
 use url::{Host, Url};
+use zeroize::Zeroizing;
 
 use crate::{FetchError, FetchKind, FetchRequest, FetchedPage, PageFetcher, Validators};
 
@@ -29,6 +30,36 @@ impl fmt::Debug for HttpAuth {
             .field("hosts", &self.hosts)
             .field("headers", &"[REDACTED]")
             .finish()
+    }
+}
+
+#[derive(Clone)]
+pub struct HttpCookie {
+    pub host: String,
+    pub name: String,
+    pub value: String,
+    pub path: String,
+    pub secure: bool,
+}
+
+impl fmt::Debug for HttpCookie {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("HttpCookie")
+            .field("host", &self.host)
+            .field("name", &"[REDACTED]")
+            .field("value", &"[REDACTED]")
+            .field("path", &self.path)
+            .field("secure", &self.secure)
+            .finish()
+    }
+}
+
+impl Drop for HttpCookie {
+    fn drop(&mut self) {
+        use zeroize::Zeroize;
+        self.name.zeroize();
+        self.value.zeroize();
     }
 }
 
@@ -56,6 +87,8 @@ impl fmt::Debug for HttpFetcherConfig {
 
 pub struct HttpFetcher {
     config: HttpFetcherConfig,
+    cookie_hosts: Vec<String>,
+    cookies: Vec<HttpCookie>,
     #[cfg(feature = "test-util")]
     test_private_ip_allowlist: HashSet<IpAddr>,
 }
@@ -71,9 +104,18 @@ impl HttpFetcher {
 
         Self {
             config,
+            cookie_hosts: Vec::new(),
+            cookies: Vec::new(),
             #[cfg(feature = "test-util")]
             test_private_ip_allowlist: HashSet::new(),
         }
+    }
+
+    /// Adds host, path and secure-scoped cookies without exposing them in Debug output.
+    pub fn with_cookies(mut self, allowed_hosts: Vec<String>, cookies: Vec<HttpCookie>) -> Self {
+        self.cookie_hosts = allowed_hosts;
+        self.cookies = cookies;
+        self
     }
 
     /// Allows one explicit local address in tests while the production policy stays enabled.
@@ -206,6 +248,32 @@ impl HttpFetcher {
             }
         }
 
+        if self
+            .cookie_hosts
+            .iter()
+            .any(|allowed| hosts_equal(allowed, &host))
+        {
+            let mut value = Zeroizing::new(String::new());
+            for cookie in self.cookies.iter().filter(|cookie| {
+                hosts_equal(&cookie.host, &host)
+                    && (!cookie.secure || url.scheme() == "https")
+                    && cookie_path_matches(url.path(), &cookie.path)
+            }) {
+                if !value.is_empty() {
+                    value.push_str("; ");
+                }
+                value.push_str(&cookie.name);
+                value.push('=');
+                value.push_str(&cookie.value);
+            }
+            if !value.is_empty() {
+                let mut value = HeaderValue::from_str(&value)
+                    .map_err(|_| FetchError::Blocked("invalid cookie header".into()))?;
+                value.set_sensitive(true);
+                request = request.header(header::COOKIE, value);
+            }
+        }
+
         let response = request
             .send()
             .await
@@ -219,6 +287,7 @@ impl fmt::Debug for HttpFetcher {
         formatter
             .debug_struct("HttpFetcher")
             .field("config", &self.config)
+            .field("cookies", &"[REDACTED]")
             .finish()
     }
 }
@@ -303,6 +372,13 @@ impl PageFetcher for HttpFetcher {
 fn hosts_equal(left: &str, right: &str) -> bool {
     left.trim_end_matches('.')
         .eq_ignore_ascii_case(right.trim_end_matches('.'))
+}
+
+fn cookie_path_matches(request_path: &str, cookie_path: &str) -> bool {
+    request_path == cookie_path
+        || request_path
+            .strip_prefix(cookie_path)
+            .is_some_and(|suffix| cookie_path.ends_with('/') || suffix.starts_with('/'))
 }
 
 fn has_userinfo(url: &Url) -> bool {

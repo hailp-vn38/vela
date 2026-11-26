@@ -9,7 +9,7 @@ mod robots;
 mod scope;
 
 pub use change::{KnownPage, KnownPages, Validators};
-pub use http::{HttpAuth, HttpFetcher, HttpFetcherConfig};
+pub use http::{HttpAuth, HttpCookie, HttpFetcher, HttpFetcherConfig};
 pub use scope::{Scope, ScopeRoot, UrlPattern, normalize_url};
 
 use std::time::Duration;

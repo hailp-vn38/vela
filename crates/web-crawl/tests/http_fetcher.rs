@@ -18,14 +18,14 @@ use http::{HeaderName, HeaderValue};
 use tokio::{net::TcpListener, task::JoinHandle};
 use url::Url;
 use web_crawl::{
-    FetchError, FetchKind, FetchRequest, FetchedPage, HttpAuth, HttpFetcher, HttpFetcherConfig,
-    PageFetcher, Validators,
+    FetchError, FetchKind, FetchRequest, FetchedPage, HttpAuth, HttpCookie, HttpFetcher,
+    HttpFetcherConfig, PageFetcher, Validators,
 };
 
 #[derive(Clone)]
 struct TestState {
     port: u16,
-    forwarded_cookies: Arc<Mutex<Vec<bool>>>,
+    forwarded_cookies: Arc<Mutex<Vec<Option<String>>>>,
 }
 
 async fn redirect_to_localhost(State(state): State<TestState>) -> Redirect {
@@ -37,11 +37,12 @@ async fn redirect_to_private(State(state): State<TestState>) -> Redirect {
 }
 
 async fn check_cookie(State(state): State<TestState>, headers: HeaderMap) -> Html<&'static str> {
-    state
-        .forwarded_cookies
-        .lock()
-        .unwrap()
-        .push(headers.contains_key(header::COOKIE));
+    state.forwarded_cookies.lock().unwrap().push(
+        headers
+            .get(header::COOKIE)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned),
+    );
     Html("<main>ok</main>")
 }
 
@@ -99,7 +100,7 @@ async fn xhtml() -> Response {
         .unwrap()
 }
 
-async fn local_server() -> (String, Arc<Mutex<Vec<bool>>>, JoinHandle<()>) {
+async fn local_server() -> (String, Arc<Mutex<Vec<Option<String>>>>, JoinHandle<()>) {
     let listener = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
         .await
         .unwrap();
@@ -109,6 +110,7 @@ async fn local_server() -> (String, Arc<Mutex<Vec<bool>>>, JoinHandle<()>) {
         .route("/redirect", get(redirect_to_localhost))
         .route("/redirect-private", get(redirect_to_private))
         .route("/check", get(check_cookie))
+        .route("/admin/other", get(check_cookie))
         .route("/conditional", get(conditional))
         .route("/unauthorized", get(unauthorized))
         .route("/oversized", get(oversized))
@@ -170,7 +172,60 @@ async fn auth_headers_are_not_forwarded_after_redirect_to_an_unlisted_host() {
         .unwrap();
 
     assert!(matches!(page, FetchedPage::Body { status: 200, .. }));
-    assert_eq!(*forwarded_cookies.lock().unwrap(), vec![false]);
+    assert_eq!(*forwarded_cookies.lock().unwrap(), vec![None]);
+    server.abort();
+}
+
+#[tokio::test]
+async fn cookies_are_scoped_to_allowed_host_path_and_https() {
+    let (base, forwarded_cookies, server) = local_server().await;
+    let fetcher = local_fetcher(None).with_cookies(
+        vec!["127.0.0.1".into()],
+        vec![
+            HttpCookie {
+                host: "127.0.0.1".into(),
+                name: "session".into(),
+                value: "cookie-secret".into(),
+                path: "/check".into(),
+                secure: false,
+            },
+            HttpCookie {
+                host: "127.0.0.1".into(),
+                name: "secure".into(),
+                value: "secure-secret".into(),
+                path: "/".into(),
+                secure: true,
+            },
+            HttpCookie {
+                host: "localhost".into(),
+                name: "other".into(),
+                value: "other-host-secret".into(),
+                path: "/".into(),
+                secure: false,
+            },
+        ],
+    );
+    let debug = format!("{fetcher:?}");
+    for secret in ["cookie-secret", "secure-secret", "other-host-secret"] {
+        assert!(!debug.contains(secret));
+    }
+
+    fetch(&fetcher, &format!("{base}/check"), FetchKind::Page, None)
+        .await
+        .unwrap();
+    fetch(
+        &fetcher,
+        &format!("{base}/admin/other"),
+        FetchKind::Page,
+        None,
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+        *forwarded_cookies.lock().unwrap(),
+        vec![Some("session=cookie-secret".into()), None]
+    );
     server.abort();
 }
 

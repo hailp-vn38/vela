@@ -136,6 +136,28 @@ content_selector = "main"
     )
 }
 
+fn cookie_flow_toml(crawl_addr: std::net::SocketAddr) -> String {
+    format!(
+        r#"
+id = "cookie-crawl"
+title = "Cookie flow"
+allowed_hosts = ["127.0.0.1"]
+
+[auth]
+kind = "captured_cookies"
+login_url = "http://{crawl_addr}/login"
+
+[crawl]
+seeds = ["http://{crawl_addr}/page"]
+scope = {{ same_host = true }}
+max_pages = 1
+max_depth = 0
+min_host_delay_ms = 1000
+obey_robots = false
+"#
+    )
+}
+
 #[tokio::test]
 async fn admin_flow_crud_toml_runs_and_credentials_are_write_only() {
     let harness = spawn().await;
@@ -288,4 +310,117 @@ async fn admin_flow_crud_toml_runs_and_credentials_are_write_only() {
         .await
         .unwrap();
     assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+async fn cookie_import_is_write_only_and_updates_flow_status() {
+    let harness = spawn().await;
+    let client = reqwest::Client::new();
+    let created = client
+        .post(format!("{}/api/admin/crawl/flows", harness.root))
+        .bearer_auth(&harness.token)
+        .header("content-type", "application/toml")
+        .body(cookie_flow_toml(harness.crawl_addr))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(created.status(), StatusCode::CREATED);
+
+    let enabled = client
+        .put(format!(
+            "{}/api/admin/crawl/flows/cookie-crawl/enabled",
+            harness.root
+        ))
+        .bearer_auth(&harness.token)
+        .json(&serde_json::json!({"enabled":true}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(enabled.status(), StatusCode::OK);
+
+    let cookie = "private-session-cookie";
+    let json_import = client
+        .post(format!(
+            "{}/api/admin/crawl/flows/cookie-crawl/cookies",
+            harness.root
+        ))
+        .bearer_auth(&harness.token)
+        .header("content-type", "application/json")
+        .body(format!(
+            r#"{{"cookies":[{{"name":"session","value":"{cookie}","domain":"127.0.0.1","path":"/"}}]}}"#
+        ))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(json_import.status(), StatusCode::OK);
+    let json_body = json_import.text().await.unwrap();
+    assert!(!json_body.contains(cookie));
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&json_body).unwrap()["status"],
+        "ready"
+    );
+
+    let netscape_cookie = "netscape-session-cookie";
+    let netscape_import = client
+        .post(format!(
+            "{}/api/admin/crawl/flows/cookie-crawl/cookies",
+            harness.root
+        ))
+        .bearer_auth(&harness.token)
+        .header("content-type", "text/plain")
+        .body(format!(
+            "# Netscape HTTP Cookie File\n127.0.0.1\tFALSE\t/\tFALSE\t0\tsession\t{netscape_cookie}\n"
+        ))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(netscape_import.status(), StatusCode::OK);
+    assert!(
+        !netscape_import
+            .text()
+            .await
+            .unwrap()
+            .contains(netscape_cookie)
+    );
+
+    let get = client
+        .get(format!(
+            "{}/api/admin/crawl/flows/cookie-crawl",
+            harness.root
+        ))
+        .bearer_auth(&harness.token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(get.status(), StatusCode::OK);
+    let get_body = get.text().await.unwrap();
+    assert!(get_body.contains("\"status\":\"ready\""));
+    assert!(!get_body.contains(cookie));
+    assert!(!get_body.contains(netscape_cookie));
+
+    let list = client
+        .get(format!("{}/api/admin/crawl/flows", harness.root))
+        .bearer_auth(&harness.token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(list.status(), StatusCode::OK);
+    let list_body = list.text().await.unwrap();
+    assert!(!list_body.contains(cookie));
+    assert!(!list_body.contains(netscape_cookie));
+
+    let pool = sqlx::SqlitePool::connect(&format!(
+        "sqlite://{}",
+        harness.temp.join("server.db").display()
+    ))
+    .await
+    .unwrap();
+    let sealed: String =
+        sqlx::query_scalar("SELECT sealed_jar FROM crawl_sessions WHERE flow_id = 'cookie-crawl'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(!sealed.contains(cookie));
+    assert!(!sealed.contains(netscape_cookie));
+    pool.close().await;
 }
