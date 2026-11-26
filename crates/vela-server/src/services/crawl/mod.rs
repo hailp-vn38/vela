@@ -1,8 +1,9 @@
 pub mod fetchers;
 pub mod flow;
 pub mod publish;
-pub mod store;
+pub mod scheduler;
 mod service;
+pub mod store;
 
 pub use service::{CrawlRunSummary, CrawlRunTrigger, CrawlService, CrawlServiceError};
 

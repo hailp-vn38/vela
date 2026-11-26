@@ -225,6 +225,9 @@ pub fn start_background(state: &AppState) {
     if let Some(ref hub) = state.notification_hub {
         hub.start_workers(state.lifecycle.stopping().clone());
     }
+    if let Some(crawl_service) = state.get_or_init_crawl_service() {
+        crate::services::crawl::scheduler::start(crawl_service, state.lifecycle.stopping().clone());
+    }
     if state.database.is_some() {
         let _refresh_loop = state.llm_gateway_hub.spawn_proactive_refresh_loop(
             Duration::from_secs(60),
