@@ -4,10 +4,14 @@ use std::{
 };
 
 use crate::{
-    CrawlReport, CrawlSpec, FetchError, FetchKind, FetchRequest, FetchedPage, KnownPages,
-    PageFetcher, StopReason, normalize_url,
+    AuthCheck, CrawlReport, CrawlSpec, FetchError, FetchKind, FetchRequest, FetchedPage,
+    KnownPages, PageFetcher, RenderPolicy, StopReason, normalize_url,
 };
-use crate::{change::content_hash, links::extract_links, scope::Scope};
+use crate::{
+    change::{content_hash, visible_text},
+    links::extract_links,
+    scope::Scope,
+};
 use crate::{politeness::Politeness, robots::RobotsRules};
 use tokio_util::sync::CancellationToken;
 use url::Url;
@@ -132,17 +136,90 @@ pub(crate) async fn crawl(
 
         let previous = report.known.get(&url).cloned();
 
-        let fetched = tokio::select! {
-            _ = cancel.cancelled() => {
-                report.stop = StopReason::Cancelled;
-                break;
-            }
-            fetched = http.fetch(FetchRequest {
-                url: url.clone(),
-                kind: FetchKind::Page,
-                validators: previous.as_ref().map(|page| page.validators.clone()),
-            }) => fetched,
+        let request = FetchRequest {
+            url: url.clone(),
+            kind: FetchKind::Page,
+            validators: previous.as_ref().map(|page| page.validators.clone()),
         };
+        let fetched = match &spec.render {
+            RenderPolicy::Never => fetch_with_cancel(http, request, &cancel).await,
+            RenderPolicy::Always => match rendered {
+                Some(rendered) => fetch_with_cancel(rendered, request, &cancel).await,
+                None => Some(Err(FetchError::Unavailable(
+                    "rendered fetcher is unavailable".into(),
+                ))),
+            },
+            RenderPolicy::WhenEmpty { min_text_chars } => {
+                let Some(http_page) = fetch_with_cancel(http, request, &cancel).await else {
+                    report.stop = StopReason::Cancelled;
+                    break;
+                };
+                if let Some(at) = auth_required_at(&spec.auth_check, &url, &http_page) {
+                    report.stop = StopReason::AuthRequired { at };
+                    break;
+                }
+
+                let should_render = matches!(
+                    &http_page,
+                    Ok(FetchedPage::Body { html, .. })
+                        if visible_text(html, spec.content_selector.as_deref())
+                            .chars()
+                            .count()
+                            < *min_text_chars
+                );
+                let http_validators = match &http_page {
+                    Ok(FetchedPage::Body { validators, .. }) if should_render => {
+                        Some(validators.clone())
+                    }
+                    _ => None,
+                };
+                if should_render {
+                    if let Some(rendered) = rendered {
+                        let render_request = FetchRequest {
+                            url: url.clone(),
+                            kind: FetchKind::Page,
+                            validators: None,
+                        };
+                        let Some(rendered_page) =
+                            fetch_with_cancel(rendered, render_request, &cancel).await
+                        else {
+                            report.stop = StopReason::Cancelled;
+                            break;
+                        };
+                        if let Some(at) = auth_required_at(&spec.auth_check, &url, &rendered_page) {
+                            report.stop = StopReason::AuthRequired { at };
+                            break;
+                        }
+                        match rendered_page {
+                            Ok(FetchedPage::Body {
+                                final_url,
+                                status,
+                                html,
+                                ..
+                            }) => Some(Ok(FetchedPage::Body {
+                                final_url,
+                                status,
+                                html,
+                                validators: http_validators.unwrap_or_default(),
+                            })),
+                            Ok(FetchedPage::NotModified { .. }) | Err(_) => Some(http_page),
+                        }
+                    } else {
+                        Some(http_page)
+                    }
+                } else {
+                    Some(http_page)
+                }
+            }
+        };
+        let Some(fetched) = fetched else {
+            report.stop = StopReason::Cancelled;
+            break;
+        };
+        if let Some(at) = auth_required_at(&spec.auth_check, &url, &fetched) {
+            report.stop = StopReason::AuthRequired { at };
+            break;
+        }
 
         match fetched {
             Ok(FetchedPage::Body {
@@ -195,8 +272,39 @@ pub(crate) async fn crawl(
         }
     }
 
-    let _ = rendered;
     report
+}
+
+async fn fetch_with_cancel(
+    fetcher: &dyn PageFetcher,
+    request: FetchRequest,
+    cancel: &CancellationToken,
+) -> Option<Result<FetchedPage, FetchError>> {
+    tokio::select! {
+        _ = cancel.cancelled() => None,
+        result = fetcher.fetch(request) => Some(result),
+    }
+}
+
+fn auth_required_at(
+    auth_check: &AuthCheck,
+    requested_url: &Url,
+    result: &Result<FetchedPage, FetchError>,
+) -> Option<Url> {
+    match result {
+        Err(FetchError::Http(status)) if auth_check.status_codes.contains(status) => {
+            Some(requested_url.clone())
+        }
+        Ok(FetchedPage::Body { final_url, .. }) | Ok(FetchedPage::NotModified { final_url })
+            if auth_check
+                .login_urls
+                .iter()
+                .any(|pattern| pattern.matches(final_url)) =>
+        {
+            Some(final_url.clone())
+        }
+        _ => None,
+    }
 }
 
 fn enqueue_links(frontier: &mut Frontier, links: Vec<Url>, depth: u32, spec: &CrawlSpec) {

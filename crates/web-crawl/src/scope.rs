@@ -55,7 +55,7 @@ impl Scope {
 }
 
 impl UrlPattern {
-    fn matches(&self, url: &Url) -> bool {
+    pub(crate) fn matches(&self, url: &Url) -> bool {
         glob_matches(&self.0, normalize_url(url).as_str())
     }
 }

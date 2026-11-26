@@ -590,6 +590,360 @@ async fn crawl_report_known_pages_round_trips_through_serde() {
     let decoded: KnownPages = serde_json::from_str(&encoded).unwrap();
     assert_eq!(decoded, report.known);
 }
+
+#[tokio::test]
+async fn crawl_stops_at_auth_required_status_without_reporting_or_fetching_later_pages() {
+    let root = Url::parse("https://example.com/").unwrap();
+    let first = Url::parse("https://example.com/first").unwrap();
+    let second = Url::parse("https://example.com/second").unwrap();
+    let later = Url::parse("https://example.com/later").unwrap();
+    let fetcher = MemoryFetcher::new([
+        (
+            root.clone(),
+            body(
+                root.as_str(),
+                r#"<main>root text <a href="/first">first</a><a href="/second">second</a></main>"#,
+            ),
+        ),
+        (
+            first.clone(),
+            body(
+                first.as_str(),
+                r#"<main>first text <a href="/later">later</a></main>"#,
+            ),
+        ),
+        (second.clone(), Err(FetchError::Http(401))),
+        (later.clone(), body(later.as_str(), "later text")),
+    ]);
+
+    let report = crawl(
+        &spec(
+            root.clone(),
+            Scope {
+                root: ScopeRoot::SameHost,
+                exclude: Vec::new(),
+            },
+            10,
+            2,
+        ),
+        &KnownPages::default(),
+        &fetcher,
+        None,
+        CancellationToken::new(),
+    )
+    .await;
+
+    assert_eq!(report.stop, StopReason::AuthRequired { at: second.clone() });
+    assert_eq!(report.changed.len(), 2);
+    assert_eq!(report.changed[0].url, root);
+    assert_eq!(report.changed[1].url, first);
+    assert!(report.failed.is_empty());
+    assert!(report.known.get(&second).is_none());
+    assert_eq!(
+        fetcher.calls().await,
+        vec![
+            Url::parse("https://example.com/").unwrap(),
+            Url::parse("https://example.com/first").unwrap(),
+            second,
+        ]
+    );
+}
+
+#[tokio::test]
+async fn crawl_stops_when_a_page_redirects_to_a_configured_login_url() {
+    let root = Url::parse("https://example.com/private").unwrap();
+    let login = Url::parse("https://example.com/login?next=%2Fprivate").unwrap();
+    let fetcher = MemoryFetcher::new([(root.clone(), body(login.as_str(), "login page"))]);
+    let mut crawl_spec = spec(
+        root.clone(),
+        Scope {
+            root: ScopeRoot::SameHost,
+            exclude: Vec::new(),
+        },
+        10,
+        0,
+    );
+    crawl_spec.auth_check.login_urls = vec![web_crawl::UrlPattern("*/login*".into())];
+
+    let report = crawl(
+        &crawl_spec,
+        &KnownPages::default(),
+        &fetcher,
+        None,
+        CancellationToken::new(),
+    )
+    .await;
+
+    assert_eq!(report.stop, StopReason::AuthRequired { at: login });
+    assert!(report.changed.is_empty());
+    assert!(report.failed.is_empty());
+}
+
+#[tokio::test]
+async fn crawl_stops_when_the_rendered_fetcher_reports_an_auth_status() {
+    let root = Url::parse("https://example.com/private").unwrap();
+    let http = MemoryFetcher::new([(root.clone(), body(root.as_str(), "unused HTTP body"))]);
+    let rendered = MemoryFetcher::new([(root.clone(), Err(FetchError::Http(403)))]);
+    let mut crawl_spec = spec(
+        root.clone(),
+        Scope {
+            root: ScopeRoot::SameHost,
+            exclude: Vec::new(),
+        },
+        10,
+        0,
+    );
+    crawl_spec.render = RenderPolicy::Always;
+
+    let report = crawl(
+        &crawl_spec,
+        &KnownPages::default(),
+        &http,
+        Some(&rendered),
+        CancellationToken::new(),
+    )
+    .await;
+
+    assert_eq!(report.stop, StopReason::AuthRequired { at: root.clone() });
+    assert!(report.changed.is_empty());
+    assert!(report.failed.is_empty());
+    assert!(http.calls().await.is_empty());
+    assert_eq!(rendered.calls().await, vec![root]);
+}
+
+#[tokio::test]
+async fn crawl_does_not_apply_auth_check_to_robots_fetches() {
+    let root = Url::parse("https://example.com/").unwrap();
+    let robots = Url::parse("https://example.com/robots.txt").unwrap();
+    let fetcher = MemoryFetcher::new([
+        (robots.clone(), Err(FetchError::Http(401))),
+        (root.clone(), body(root.as_str(), "public page")),
+    ]);
+    let mut crawl_spec = spec(
+        root.clone(),
+        Scope {
+            root: ScopeRoot::SameHost,
+            exclude: Vec::new(),
+        },
+        10,
+        0,
+    );
+    crawl_spec.obey_robots = true;
+
+    let report = crawl(
+        &crawl_spec,
+        &KnownPages::default(),
+        &fetcher,
+        None,
+        CancellationToken::new(),
+    )
+    .await;
+
+    assert_eq!(report.stop, StopReason::Completed);
+    assert_eq!(report.changed.len(), 1);
+    assert!(report.failed.is_empty());
+    assert_eq!(fetcher.calls().await, vec![robots, root]);
+}
+
+#[tokio::test]
+async fn always_render_uses_only_the_rendered_fetcher() {
+    let root = Url::parse("https://example.com/rendered").unwrap();
+    let http = MemoryFetcher::new([(root.clone(), body(root.as_str(), "http body"))]);
+    let rendered = MemoryFetcher::new([(root.clone(), body(root.as_str(), "rendered body"))]);
+    let mut crawl_spec = spec(
+        root.clone(),
+        Scope {
+            root: ScopeRoot::SameHost,
+            exclude: Vec::new(),
+        },
+        10,
+        0,
+    );
+    crawl_spec.render = RenderPolicy::Always;
+
+    let report = crawl(
+        &crawl_spec,
+        &KnownPages::default(),
+        &http,
+        Some(&rendered),
+        CancellationToken::new(),
+    )
+    .await;
+
+    assert!(http.calls().await.is_empty());
+    assert_eq!(rendered.calls().await, vec![root.clone()]);
+    assert_eq!(report.changed.len(), 1);
+    assert_eq!(report.changed[0].html, "rendered body");
+}
+
+#[tokio::test]
+async fn always_render_without_a_rendered_fetcher_records_unavailable_for_each_seed() {
+    let first = Url::parse("https://example.com/first").unwrap();
+    let second = Url::parse("https://example.com/second").unwrap();
+    let http = MemoryFetcher::new([
+        (first.clone(), body(first.as_str(), "http body")),
+        (second.clone(), body(second.as_str(), "http body")),
+    ]);
+    let mut crawl_spec = spec(
+        first.clone(),
+        Scope {
+            root: ScopeRoot::SameHost,
+            exclude: Vec::new(),
+        },
+        10,
+        0,
+    );
+    crawl_spec.seeds.push(second.clone());
+    crawl_spec.render = RenderPolicy::Always;
+
+    let report = crawl(
+        &crawl_spec,
+        &KnownPages::default(),
+        &http,
+        None,
+        CancellationToken::new(),
+    )
+    .await;
+
+    assert!(http.calls().await.is_empty());
+    assert!(report.changed.is_empty());
+    assert_eq!(report.failed.len(), 2);
+    assert_eq!(report.failed[0].0, first);
+    assert!(matches!(report.failed[0].1, FetchError::Unavailable(_)));
+    assert_eq!(report.failed[1].0, second);
+    assert!(matches!(report.failed[1].1, FetchError::Unavailable(_)));
+}
+
+#[tokio::test]
+async fn when_empty_renders_only_short_pages_and_never_renders_not_modified_pages() {
+    let root = Url::parse("https://example.com/").unwrap();
+    let empty = Url::parse("https://example.com/empty").unwrap();
+    let full = Url::parse("https://example.com/full").unwrap();
+    let not_modified = Url::parse("https://example.com/not-modified").unwrap();
+    let empty_validators = Validators {
+        etag: Some("\"http-empty-v1\"".into()),
+        last_modified: Some("Wed, 21 Oct 2015 07:28:00 GMT".into()),
+    };
+    let http = MemoryFetcher::new([
+        (
+            root.clone(),
+            body(
+                root.as_str(),
+                concat!(
+                    "<main>root content ",
+                    "<a href='/empty'>empty</a> ",
+                    "<a href='/full'>full</a> ",
+                    "<a href='/not-modified'>cached</a></main>"
+                ),
+            ),
+        ),
+        (
+            empty.clone(),
+            Ok(FetchedPage::Body {
+                final_url: empty.clone(),
+                status: 200,
+                html: "<main><script>hidden text</script></main>".into(),
+                validators: empty_validators.clone(),
+            }),
+        ),
+        (
+            full.clone(),
+            body(full.as_str(), "<main>enough visible words</main>"),
+        ),
+        (
+            not_modified.clone(),
+            Ok(FetchedPage::NotModified {
+                final_url: not_modified.clone(),
+            }),
+        ),
+    ]);
+    let rendered = MemoryFetcher::new([(
+        empty.clone(),
+        body(empty.as_str(), "<main>rendered content</main>"),
+    )]);
+    let known = KnownPages {
+        pages: BTreeMap::from([(
+            not_modified.as_str().to_owned(),
+            KnownPage {
+                validators: Validators {
+                    etag: Some("\"cached\"".into()),
+                    last_modified: None,
+                },
+                content_hash: [1; 32],
+                links: Vec::new(),
+            },
+        )]),
+    };
+    let mut crawl_spec = spec(
+        root.clone(),
+        Scope {
+            root: ScopeRoot::SameHost,
+            exclude: Vec::new(),
+        },
+        10,
+        1,
+    );
+    crawl_spec.render = RenderPolicy::WhenEmpty { min_text_chars: 8 };
+
+    let report = crawl(
+        &crawl_spec,
+        &known,
+        &http,
+        Some(&rendered),
+        CancellationToken::new(),
+    )
+    .await;
+
+    assert_eq!(
+        rendered.calls().await,
+        vec![empty.clone()],
+        "only the page with fewer than the threshold should be rendered"
+    );
+    assert!(
+        report
+            .changed
+            .iter()
+            .any(|page| page.url == empty && page.html.contains("rendered content"))
+    );
+    assert_eq!(
+        report.known.get(&empty).unwrap().validators,
+        empty_validators
+    );
+    assert_eq!(report.unchanged, 1);
+}
+
+#[tokio::test]
+async fn when_empty_keeps_the_http_page_when_rendering_fails() {
+    let root = Url::parse("https://example.com/empty").unwrap();
+    let http_page = body(root.as_str(), "<main>tiny</main>").unwrap();
+    let http = MemoryFetcher::new([(root.clone(), Ok(http_page.clone()))]);
+    let rendered =
+        MemoryFetcher::new([(root.clone(), Err(FetchError::Unavailable("offline".into())))]);
+    let mut crawl_spec = spec(
+        root.clone(),
+        Scope {
+            root: ScopeRoot::SameHost,
+            exclude: Vec::new(),
+        },
+        10,
+        0,
+    );
+    crawl_spec.render = RenderPolicy::WhenEmpty { min_text_chars: 8 };
+
+    let report = crawl(
+        &crawl_spec,
+        &KnownPages::default(),
+        &http,
+        Some(&rendered),
+        CancellationToken::new(),
+    )
+    .await;
+
+    assert_eq!(rendered.calls().await, vec![root.clone()]);
+    assert_eq!(report.changed.len(), 1);
+    assert_eq!(report.changed[0].html, "<main>tiny</main>");
+    assert!(report.failed.is_empty());
+}
 #[tokio::test]
 async fn crawl_uses_robots_rules_and_does_not_fetch_disallowed_urls() {
     let root = Url::parse("https://example.com/index").unwrap();
