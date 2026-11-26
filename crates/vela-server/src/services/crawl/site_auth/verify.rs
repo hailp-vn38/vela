@@ -68,13 +68,5 @@ fn matches_not_redirect_to(final_url: &Url, needle: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn not_redirect_to_matches_path_without_matching_other_url_components() {
-        let url = Url::parse("https://forum.example.com/news?next=/login").unwrap();
-        assert!(!matches_not_redirect_to(&url, "/login"));
-        assert!(matches_not_redirect_to(&url, "/news"));
-    }
-}
+#[path = "verify/tests.rs"]
+mod tests;
