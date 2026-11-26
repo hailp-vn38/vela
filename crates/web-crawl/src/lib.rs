@@ -1,9 +1,13 @@
 //! Bounded, scope-aware web crawling primitives.
 
+mod change;
 mod frontier;
 mod links;
+mod politeness;
+mod robots;
 mod scope;
 
+pub use change::{KnownPage, KnownPages, Validators};
 pub use scope::{Scope, ScopeRoot, UrlPattern, normalize_url};
 
 use std::time::Duration;
@@ -62,17 +66,11 @@ pub struct FetchRequest {
     pub validators: Option<Validators>,
 }
 
-#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FetchKind {
     #[default]
     Page,
     Robots,
-}
-
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct Validators {
-    pub etag: Option<String>,
-    pub last_modified: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -91,6 +89,11 @@ pub enum FetchedPage {
 #[async_trait]
 pub trait PageFetcher: Send + Sync {
     async fn fetch(&self, request: FetchRequest) -> Result<FetchedPage, FetchError>;
+
+    /// User-agent sent for page requests; robots group selection uses the same identity.
+    fn user_agent(&self) -> &str {
+        "VelaCrawler/0.1.0"
+    }
 }
 
 #[derive(Clone, Debug, Error, PartialEq, Eq)]
@@ -107,11 +110,6 @@ pub enum FetchError {
     Http(u16),
     #[error("fetcher unavailable: {0}")]
     Unavailable(String),
-}
-
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct KnownPages {
-    pub links: std::collections::BTreeMap<String, Vec<Url>>,
 }
 
 #[derive(Clone, Debug, Default)]
