@@ -84,9 +84,13 @@ impl ConnectedBrowser {
                 BrowserError::Protocol("missing webSocketDebuggerUrl in discovery response".into())
             })?;
         let websocket_url = self.websocket_url(discovered_url)?;
-        let connection = CdpConnection::connect(websocket_url.as_str(), Some(&self.host_header()))
-            .await
-            .map_err(connection_error)?;
+        let connection = tokio::time::timeout(
+            DISCOVERY_TIMEOUT,
+            CdpConnection::connect(websocket_url.as_str(), Some(&self.host_header())),
+        )
+        .await
+        .map_err(|_| BrowserError::Unavailable("browser connection timed out".into()))?
+        .map_err(connection_error)?;
 
         cleanup_browser_contexts(&connection).await?;
         let capabilities = probe_capabilities(&connection).await;
@@ -233,7 +237,6 @@ fn connection_error(error: CdpError) -> BrowserError {
         CdpError::Disconnected => BrowserError::Unavailable("browser connection failed".into()),
         CdpError::Timeout => BrowserError::Timeout,
         CdpError::Protocol(message) => BrowserError::Protocol(message),
-        CdpError::JsException => BrowserError::JsException("JavaScript execution failed".into()),
     }
 }
 
@@ -242,7 +245,6 @@ fn protocol_error(error: CdpError) -> BrowserError {
         CdpError::Disconnected => BrowserError::Crashed,
         CdpError::Timeout => BrowserError::Timeout,
         CdpError::Protocol(message) => BrowserError::Protocol(message),
-        CdpError::JsException => BrowserError::JsException("JavaScript execution failed".into()),
     }
 }
 

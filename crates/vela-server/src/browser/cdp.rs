@@ -32,8 +32,6 @@ pub(in crate::browser) enum CdpError {
     Timeout,
     #[error("browser protocol error: {0}")]
     Protocol(String),
-    #[error("javascript execution failed")]
-    JsException,
 }
 
 #[derive(Clone, PartialEq)]
@@ -253,6 +251,7 @@ impl CdpConnection {
             .subscribe(session_id, DEFAULT_EVENT_CAPACITY)
     }
 
+    #[cfg(test)]
     pub fn subscribe_events_with_capacity(
         &self,
         session_id: &str,
@@ -407,6 +406,7 @@ impl CdpEventReceiver {
         self.queue.recv().await
     }
 
+    #[cfg(test)]
     pub fn dropped_events(&self) -> u64 {
         self.queue.dropped.load(Ordering::Relaxed)
     }

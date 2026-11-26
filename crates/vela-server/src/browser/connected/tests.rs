@@ -227,11 +227,11 @@ async fn connected_browser_discovers_rewrites_host_cleans_contexts_and_caches_ca
         .state
         .host_headers
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone();
     assert_eq!(hosts.len(), 2);
     let expected_host = format!("localhost:{}", server.endpoint.rsplit(':').next().unwrap());
     assert!(hosts.iter().all(|host| *host == expected_host));
-    drop(hosts);
     server.stop().await;
 }
 
@@ -258,4 +258,45 @@ async fn connected_browser_marks_lost_sessions_crashed_and_rediscovers_on_reconn
     assert_eq!(server.state.connections.load(Ordering::SeqCst), 2);
     assert_eq!(server.state.schema_probes.load(Ordering::SeqCst), 2);
     server.stop().await;
+}
+
+#[tokio::test]
+async fn connected_browser_times_out_when_websocket_handshake_hangs() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let handshakes = Arc::new(AtomicUsize::new(0));
+    let router = Router::new()
+        .route(
+            "/json/version",
+            get(|| async {
+                axum::Json(json!({"webSocketDebuggerUrl": "ws://localhost/devtools/browser/test"}))
+            }),
+        )
+        .route(
+            "/devtools/browser/test",
+            get(|State(handshakes): State<Arc<AtomicUsize>>| async move {
+                handshakes.fetch_add(1, Ordering::SeqCst);
+                std::future::pending::<()>().await;
+            }),
+        )
+        .with_state(Arc::clone(&handshakes));
+    let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let browser = ConnectedBrowser::new(&format!("http://{address}")).unwrap();
+
+    let open = tokio::spawn(async move { browser.open_session(request()).await.map(|_| ()) });
+    while handshakes.load(Ordering::SeqCst) == 0 {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    // Only the hanging handshake is left; let virtual time run out its timeout.
+    tokio::time::pause();
+    let result = tokio::time::timeout(Duration::from_secs(60), open)
+        .await
+        .expect("connecting must be bounded by a timeout")
+        .unwrap();
+
+    assert!(matches!(
+        result,
+        Err(crate::browser::BrowserError::Unavailable(_))
+    ));
+    server.abort();
 }

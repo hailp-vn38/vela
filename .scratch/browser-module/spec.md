@@ -81,3 +81,11 @@ Ticket web-crawl 11 cần ticket 07 và 13 của tracker này; web-crawl 12 cầ
 - R6 mở rộng cho giá trị trả về của `evaluate_json`/`call_function`.
 
 **2026-11-25 — review và đồng bộ trạng thái.** Candidate commit `e1bb4a78` bổ sung harness browser thật và đóng session ngay khi SiteAuth phát hiện điều hướng ngoài policy. Review Standards/Spec không còn finding. `targeted browser`, `package vela-server` (exit 0/1785s) và `full` (exit 0/2195s) PASS. `BROWSER_TEST_ENDPOINT` chưa được đặt; acceptance obscura/homelab của 01, 07, 08, 09, 10, 13 vẫn pending.
+
+**2026-11-26 — review code nhánh và sửa.** Chưa commit; tính trên `691391b0`.
+
+- `ConnectedBrowser`: WebSocket handshake CDP chưa có timeout. Endpoint nhận TCP mà không trả lời sẽ treo `open_session` mãi, giữ luôn mutex kết nối (vi phạm R4). Đã bọc trong `DISCOVERY_TIMEOUT`. Test `connected_browser_times_out_when_websocket_handshake_hangs` fail khi chưa có fix.
+- `CdpBrowserSession::navigate` nhận cả `Page.navigatedWithinDocument` do trang tự phát (pushState, hoặc sự kiện còn đọng từ trang trước), nên điều hướng sang tài liệu khác có thể trả về trước khi trang mới load. Giờ sự kiện này chỉ được tính khi `Page.navigate` không trả `loaderId` (điều hướng cùng tài liệu). Sự kiện đọng cũng được xả trước `Page.navigate`. Test `browser_session_cross_document_navigation_ignores_same_document_events` fail khi chưa có fix.
+- `dispatch_events` dùng `try_send` cho kênh sự kiện điều hướng. Trước đây session rảnh mà buffer 256 đầy thì `send().await` làm kẹt xử lý `Fetch.requestPaused` và kiểm tra host của SiteAuth.
+- Đã dọn lỗi clippy `-D warnings` của nhánh: biến thể `CdpError::JsException` không bao giờ được tạo, helper chỉ dùng trong test (`open`, `subscribe_events_with_capacity`, `dropped_events`) giờ có `#[cfg(test)]`, xoá import thừa, harness dùng chung có `allow(dead_code)`, guard mutex giữ qua `await` trong test.
+- Gate: `targeted browser` PASS (229s), `package vela-server` PASS (529s), `full` PASS (687s), `clippy -p vela-server --all-targets -D warnings` PASS. `BROWSER_TEST_ENDPOINT` vẫn chưa được đặt.

@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use vela_server::{
     browser::{
-        self, Browser, BrowserError, BrowserRole, BrowserRuntimeConfig, ResourceKind,
-        SessionRequest, WaitUntil,
+        self, BrowserError, BrowserRole, BrowserRuntimeConfig, ResourceKind, SessionRequest,
+        WaitUntil,
     },
     config::{BrowserConfig, BrowserEndpointConfig},
 };

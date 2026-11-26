@@ -632,6 +632,81 @@ async fn browser_session_load_times_out_when_load_event_never_arrives() {
 }
 
 #[tokio::test]
+async fn browser_session_cross_document_navigation_ignores_same_document_events() {
+    let (endpoint, server) = fake_browser(|mut socket| async move {
+        create_session(&mut socket).await;
+        // A pushState from the previous page, delivered while the session is idle.
+        send_event(
+            &mut socket,
+            "Page.navigatedWithinDocument",
+            json!({"frameId": "frame-1", "url": "https://example.test/old#a"}),
+        )
+        .await;
+        let navigate = next_command(&mut socket, "Page.navigate").await;
+        send_response(
+            &mut socket,
+            &navigate,
+            json!({"frameId": "frame-1", "loaderId": "loader-1"}),
+        )
+        .await;
+        send_event(
+            &mut socket,
+            "Page.navigatedWithinDocument",
+            json!({"frameId": "frame-1", "url": "https://example.test/old#b"}),
+        )
+        .await;
+        assert!(
+            tokio::time::timeout(Duration::from_millis(100), socket.next())
+                .await
+                .is_err(),
+            "navigate must keep waiting for the new document"
+        );
+        send_event(
+            &mut socket,
+            "Page.frameNavigated",
+            json!({
+                "frame": {
+                    "id": "frame-1",
+                    "loaderId": "loader-1",
+                    "url": "https://example.test/new"
+                }
+            }),
+        )
+        .await;
+        send_event(&mut socket, "Page.loadEventFired", json!({})).await;
+
+        let evaluate = next_command(&mut socket, "Runtime.evaluate").await;
+        send_response(
+            &mut socket,
+            &evaluate,
+            json!({"result": {"type": "string", "value": "https://example.test/new"}}),
+        )
+        .await;
+        let dispose = next_command(&mut socket, "Target.disposeBrowserContext").await;
+        send_response(&mut socket, &dispose, json!({})).await;
+    })
+    .await;
+    let connection = Arc::new(CdpConnection::connect(&endpoint, None).await.unwrap());
+    let session = CdpBrowserSession::open(Arc::clone(&connection), &request())
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+
+    let page = session
+        .navigate(
+            "https://example.test/new",
+            WaitUntil::Load,
+            Duration::from_secs(2),
+        )
+        .await
+        .unwrap();
+    assert_eq!(page.final_url, "https://example.test/new");
+
+    session.close().await;
+    server.await.unwrap();
+}
+
+#[tokio::test]
 async fn browser_session_same_document_navigation_does_not_wait_for_load_event() {
     let (endpoint, server) = fake_browser(|mut socket| async move {
         create_session(&mut socket).await;

@@ -1,3 +1,6 @@
+// Shared by several real-browser test binaries; each uses a different subset.
+#![allow(dead_code)]
+
 use std::{
     net::{Ipv6Addr, SocketAddr},
     sync::{
@@ -215,11 +218,11 @@ impl TcpProxy {
     }
 
     pub async fn cut(&self) {
-        self.command(|ack| ProxyCommand::Cut(ack)).await;
+        self.command(ProxyCommand::Cut).await;
     }
 
     pub async fn restore(&self) {
-        self.command(|ack| ProxyCommand::Restore(ack)).await;
+        self.command(ProxyCommand::Restore).await;
     }
 
     async fn command(&self, make: impl FnOnce(oneshot::Sender<()>) -> ProxyCommand) {

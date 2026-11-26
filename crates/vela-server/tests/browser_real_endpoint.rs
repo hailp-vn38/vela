@@ -4,10 +4,7 @@ mod harness;
 use std::{sync::atomic::Ordering, time::Duration};
 
 use vela_server::{
-    browser::{
-        self, Browser, BrowserRole, BrowserRuntimeConfig, BrowserSession, ResourceKind,
-        SessionRequest, WaitUntil,
-    },
+    browser::{self, BrowserRole, BrowserRuntimeConfig, ResourceKind, SessionRequest, WaitUntil},
     config::{BrowserConfig, BrowserEndpointConfig},
 };
 

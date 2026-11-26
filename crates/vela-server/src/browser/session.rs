@@ -39,6 +39,7 @@ pub(in crate::browser) struct CdpBrowserSession {
 }
 
 impl CdpBrowserSession {
+    #[cfg(test)]
     pub async fn open(
         connection: Arc<CdpConnection>,
         request: &SessionRequest,
@@ -269,7 +270,10 @@ impl CdpBrowserSession {
             {
                 committed = true;
             }
-            if event.method == "Page.navigatedWithinDocument"
+            // `Page.navigate` omits `loaderId` only for a same-document navigation; otherwise
+            // this event is a page-driven pushState/hash change, not the requested navigation.
+            if loader_id.is_none()
+                && event.method == "Page.navigatedWithinDocument"
                 && event.params.get("frameId").and_then(Value::as_str) == Some(frame_id)
             {
                 committed = true;
@@ -347,6 +351,11 @@ impl CdpBrowserSession {
         timeout: Duration,
     ) -> Result<PageLoad, BrowserError> {
         let deadline = tokio::time::Instant::now() + timeout;
+        {
+            // Events buffered since the previous navigation belong to the old document.
+            let mut events = self.events.lock().await;
+            while events.try_recv().is_ok() {}
+        }
         let navigation = self
             .connection
             .send_in_session(
@@ -611,6 +620,7 @@ async fn enable_request_interception(
     true
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn dispatch_events(
     cdp_events: CdpEventReceiver,
     navigation_events: mpsc::Sender<CdpEvent>,
@@ -726,7 +736,9 @@ async fn dispatch_events(
         if !is_navigation_event(&event) {
             continue;
         }
-        if navigation_events.send(event).await.is_err() {
+        // Navigation events only matter while `navigate` waits; never let an idle session's
+        // full buffer stall `Fetch.requestPaused` handling and host-policy checks.
+        if let Err(mpsc::error::TrySendError::Closed(_)) = navigation_events.try_send(event) {
             break;
         }
     }
@@ -839,7 +851,6 @@ fn browser_error(error: CdpError) -> BrowserError {
         CdpError::Disconnected => BrowserError::Crashed,
         CdpError::Timeout => BrowserError::Timeout,
         CdpError::Protocol(message) => BrowserError::Protocol(message),
-        CdpError::JsException => BrowserError::JsException("JavaScript execution failed".into()),
     }
 }
 
@@ -848,7 +859,6 @@ fn call_function_error(error: CdpError) -> BrowserError {
         CdpError::Disconnected => BrowserError::Crashed,
         CdpError::Timeout => BrowserError::Timeout,
         CdpError::Protocol(_) => BrowserError::Protocol("browser function call failed".into()),
-        CdpError::JsException => BrowserError::JsException("JavaScript execution failed".into()),
     }
 }
 

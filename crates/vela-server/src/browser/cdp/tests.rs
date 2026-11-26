@@ -82,6 +82,7 @@ async fn browser_cdp_matches_responses_even_when_they_arrive_out_of_order() {
 }
 
 #[tokio::test]
+#[allow(clippy::result_large_err)]
 async fn browser_cdp_sets_the_requested_host_header() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
