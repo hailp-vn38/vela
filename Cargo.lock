@@ -5586,6 +5586,10 @@ name = "web-crawl"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "axum",
+ "futures-util",
+ "http",
+ "reqwest 0.13.5",
  "robotxt",
  "scraper",
  "serde",
