@@ -2,12 +2,14 @@
 
 mod change;
 mod frontier;
+mod http;
 mod links;
 mod politeness;
 mod robots;
 mod scope;
 
 pub use change::{KnownPage, KnownPages, Validators};
+pub use http::{HttpAuth, HttpFetcher, HttpFetcherConfig};
 pub use scope::{Scope, ScopeRoot, UrlPattern, normalize_url};
 
 use std::time::Duration;
