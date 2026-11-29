@@ -817,14 +817,19 @@ fn warn_resource_blocking_unavailable_once(logged: &AtomicBool) -> bool {
 }
 
 fn cookie_params(cookie: &CookieParam) -> Value {
-    json!({
+    let mut params = json!({
         "name": cookie.name,
         "value": cookie.value,
         "domain": cookie.domain,
         "path": cookie.path,
         "secure": cookie.secure,
-        "expires": cookie.expires,
-    })
+    });
+    // CDP makes a session cookie by leaving `expires` out. obscura reads `expires: 0` as the
+    // epoch and silently drops the cookie while still answering `success: true`.
+    if cookie.expires > 0.0 {
+        params["expires"] = json!(cookie.expires);
+    }
+    params
 }
 
 fn parse_cookie(value: &Value) -> Option<BrowserCookie> {

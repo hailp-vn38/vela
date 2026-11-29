@@ -1627,3 +1627,23 @@ fn browser_session_resource_blocking_warning_is_logged_once() {
     assert!(super::warn_resource_blocking_unavailable_once(&logged));
     assert!(!super::warn_resource_blocking_unavailable_once(&logged));
 }
+
+#[test]
+fn cookie_params_sends_session_cookie_without_expires() {
+    // An engine may read `expires: 0` as the epoch and drop the cookie as already expired.
+    let mut cookie = crate::browser::CookieParam {
+        name: "sid".into(),
+        value: "v".into(),
+        domain: ".example.com".into(),
+        path: "/".into(),
+        secure: true,
+        expires: 0.0,
+    };
+    assert!(super::cookie_params(&cookie).get("expires").is_none());
+
+    cookie.expires = 1_900_000_000.0;
+    assert_eq!(
+        super::cookie_params(&cookie).get("expires"),
+        Some(&json!(1_900_000_000.0))
+    );
+}
