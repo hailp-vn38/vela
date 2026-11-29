@@ -183,7 +183,14 @@ async fn probe_capabilities(connection: &CdpConnection) -> BrowserCapabilities {
         )
         .await
     else {
-        return BrowserCapabilities::default();
+        // Some engines (obscura) have no Schema domain. Try the features instead: a session
+        // falls back when `Fetch.enable` or `Page.setLifecycleEventsEnabled` fails.
+        return BrowserCapabilities {
+            fetch: true,
+            fetch_continue_request: true,
+            lifecycle_events: true,
+            ..BrowserCapabilities::default()
+        };
     };
     capabilities_from_schema(&result)
 }

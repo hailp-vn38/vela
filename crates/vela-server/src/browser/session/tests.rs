@@ -190,6 +190,51 @@ async fn browser_session_uses_one_flattened_target_and_disposes_its_context_once
 }
 
 #[tokio::test]
+async fn browser_session_uses_the_session_the_engine_auto_attached() {
+    let (endpoint, server) = fake_browser(|mut socket| async move {
+        let context = next_command(&mut socket, "Target.createBrowserContext").await;
+        send_response(&mut socket, &context, json!({"browserContextId": "context-1"})).await;
+        let target = next_command(&mut socket, "Target.createTarget").await;
+        // Engines that auto-attach announce the page session before answering createTarget;
+        // a second attach would leave the page with two sessions.
+        socket
+            .send(Message::Text(
+                json!({
+                    "method": "Target.attachedToTarget",
+                    "params": {
+                        "sessionId": "auto-session",
+                        "targetInfo": {"targetId": "target-1", "type": "page"},
+                        "waitingForDebugger": false
+                    }
+                })
+                .to_string()
+                .into(),
+            ))
+            .await
+            .unwrap();
+        send_response(&mut socket, &target, json!({"targetId": "target-1"})).await;
+        for method in ["Page.enable", "Runtime.enable", "Network.enable"] {
+            let command = next_command(&mut socket, method).await;
+            assert_eq!(command["sessionId"], "auto-session");
+            send_response(&mut socket, &command, json!({})).await;
+        }
+        let dispose = next_command(&mut socket, "Target.disposeBrowserContext").await;
+        send_response(&mut socket, &dispose, json!({})).await;
+    })
+    .await;
+    let connection = Arc::new(CdpConnection::connect(&endpoint, None).await.unwrap());
+    let session = CdpBrowserSession::open_with_capabilities(
+        Arc::clone(&connection),
+        &request(),
+        BrowserCapabilities::default(),
+    )
+    .await
+    .unwrap();
+    session.close().await;
+    server.await.unwrap();
+}
+
+#[tokio::test]
 async fn browser_session_drop_schedules_best_effort_context_cleanup() {
     let (endpoint, server) = fake_browser(|mut socket| async move {
         create_session(&mut socket).await;
