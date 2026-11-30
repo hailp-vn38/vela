@@ -1,6 +1,6 @@
 # Spike độ bền session Muse
 
-Trả lời chín câu hỏi ở mục [Spike bắt buộc](../agent-job-durability-implementation-guide.md#spike-bắt-buộc) bằng tài khoản Muse thật. **Chưa chạy lần nào.** Lớp đọc lại session đã có test với VM giả (`spike_probe_reads_history_and_file_without_the_original_stream`), nhưng hành vi của Muse thật chưa được đo.
+Trả lời chín câu hỏi ở mục Spike bắt buộc (tài liệu đã gỡ) bằng tài khoản Muse thật. **Chưa chạy lần nào.** Lớp đọc lại session đã có test với VM giả (`spike_probe_reads_history_and_file_without_the_original_stream`), nhưng hành vi của Muse thật chưa được đo.
 
 Mã nguồn: `crates/vela-server/src/providers/llm/gateway/muse/workflow/media/live_spike.rs`.
 

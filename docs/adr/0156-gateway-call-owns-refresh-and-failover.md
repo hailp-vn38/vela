@@ -2,7 +2,7 @@
 
 Status: Proposed, 2026-11-19.
 Amends: [ADR 0130](0130-internal-llm-gateway-oauth-account-pools.md), về nơi đặt chính sách refresh khi `401`, failover trong pool và trạng thái runtime của Gateway Account. Ngoại lệ retry của ADR-0130 trong [ADR 0023](0023-zero-provider-retries.md) giữ nguyên giới hạn, chỉ đổi nơi thực thi.
-Keeps: [ADR 0062](0062-credential-free-provider-config.md), [ADR 0134](0134-resumable-tool-operations-and-job-muse-sessions.md), [ADR 0137](0137-subagent-owned-muse-task-sessions.md), [ADR 0151](0151-in-memory-provider-health-and-usage-based-probe-schedule.md).
+Keeps: [ADR 0062](0062-credential-free-typed-provider-config.md), [ADR 0134](0134-resumable-tool-operations-and-job-muse-sessions.md), [ADR 0137](0137-subagent-owned-muse-task-sessions.md), [ADR 0151](0151-in-memory-provider-health-and-usage-based-probe-schedule.md).
 Design: [llm-gateway-call-redesign](../llm-gateway-call-redesign.md). Spec: [llm-gateway-call](../../.scratch/llm-gateway-call/spec.md).
 
 ## Context

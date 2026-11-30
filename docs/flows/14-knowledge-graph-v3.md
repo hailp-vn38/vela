@@ -3,7 +3,7 @@
 - Date: 2026-11-02
 - Status: implementation available locally; live-provider Wiki Chat acceptance is separate and must not be inferred from source tests.
 - Contract: [Knowledge Graph implementation](../knowledge/wiki-graph-view-implementation-v3.md), [Wiki Chat implementation](../knowledge/wiki-chat-graph-implementation.md), [ADR 0124](../adr/0124-wiki-wikilinks-graph-projection.md), and [ADR 0138](../adr/0138-admin-read-only-wiki-chat-and-answer-graph.md).
-- Existing Knowledge + Memory V3 flows remain [in flow 13](13-knowledge-v3.md).
+- Existing Knowledge + Memory V3 flows remain [in flow 13](../archive/knowledge-v3/flows/13-knowledge-v3.md).
 
 ## Author a link through the Knowledge Web editor
 
@@ -107,4 +107,4 @@ Obsidian Vault root = knowledge/wiki/. Opening the Markdown directly in Obsidian
 
 ## AI processing extension (2026-10-19)
 
-Knowledge AI processing reuses the Agent Job scheduler with a single pinned analysis provider. Immutable Source evidence and canonical graph/link validation gate publication; initial drafts and unverified links never gain Agent authority from Graph presence. Backend Analyze/Review APIs and the existing Settings page are documented in [AI ingest verification](../knowledge/ai-ingest-verification-v3.md). The physical explorer, editor and Graph layouts remain unchanged. Remote deployment acceptance is not implied by local checks.
+Knowledge AI processing reuses the Agent Job scheduler with a single pinned analysis provider. Immutable Source evidence and canonical graph/link validation gate publication; initial drafts and unverified links never gain Agent authority from Graph presence. Backend Analyze/Review APIs and the existing Settings page are documented in [AI ingest verification](../archive/knowledge-v3/ai-ingest-verification-v3.md). The physical explorer, editor and Graph layouts remain unchanged. Remote deployment acceptance is not implied by local checks.

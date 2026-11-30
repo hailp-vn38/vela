@@ -1,6 +1,6 @@
 # Tài liệu triển khai: Hỏi wiki và Graph theo câu trả lời
 
-Trạng thái: sẵn sàng triển khai, chưa có code. Cập nhật 2026-11-02.
+Trạng thái: kế hoạch triển khai gốc (2026-11-02); Wiki Chat và Answer Graph đã triển khai ([ADR 0138](../adr/0138-admin-read-only-wiki-chat-and-answer-graph.md), [ADR 0139](../adr/0139-durable-wiki-conversations.md)), nghiệm thu với vault/provider thật còn chờ. Dùng làm tham chiếu thiết kế.
 Lý do và các phương án đã cân nhắc nằm ở [tài liệu thiết kế](wiki-chat-graph-design.md). Tài liệu này chỉ nói làm gì, ở đâu và theo thứ tự nào.
 
 Spec: [.scratch/wiki-chat-graph/spec.md](../../.scratch/wiki-chat-graph/spec.md). Các bảng Test bên dưới liệt kê hành vi cần phủ; seam test theo spec: HTTP thật ở server và trang Knowledge ở web, không test riêng từng module.

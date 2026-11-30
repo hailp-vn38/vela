@@ -1,6 +1,6 @@
 # Wiki Desktop (macOS, Tauri 2)
 
-Status: **proposed** (2026-11-05). Chưa có code.
+Status: **đã có code** (cập nhật 2026-11-30; thiết kế đề xuất 2026-11-05). `apps/wiki-desktop` có shell Tauri, MCP server, watcher, đồng bộ git và script phát hành macOS; xem [README của app](../../apps/wiki-desktop/README.md). Chưa kiểm chứng trên máy macOS sạch và Claude Desktop thật.
 
 App macOS độc lập để đọc, viết và tìm kiếm Wiki với UI giống trang Knowledge của Admin Web. App có MCP server riêng để các agent (Claude Desktop/Code, Cursor, Vela) đọc và ghi cùng vault.
 

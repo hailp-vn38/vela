@@ -1,6 +1,6 @@
 # Đồng bộ vault lên GitHub
 
-Status: **proposed** (2026-11-09). Chưa có code. Ticket: `.scratch/wiki-git-sync/`.
+Status: **đã có code** (cập nhật 2026-11-30; đề xuất 2026-11-09): `wiki-core::sync::VaultSync`, lệnh `sync_*` của Tauri và route `/api/admin/knowledge/sync`. Ticket: `.scratch/wiki-git-sync/`.
 
 Vault Markdown được lưu trữ lên một repo GitHub (nên để private) và kéo thay đổi từ nơi khác về. Có hai host dùng chung một module:
 

@@ -27,4 +27,4 @@ Report real Zipformer and Gipformer inference, simultaneous Voice+Background con
 
 ## Completion
 
-Implemented and verified through the shared native ASR path. See [verification](../verification.md), [review](../review.md), and [flow](../../../docs/flows/15-core-asr-v3.md). Real-provider runtime evidence is reported separately as NOT_RUN.
+Implemented and verified through the shared native ASR path. See [verification](../verification.md), [review](../review.md), and [flow](../../../docs/archive/plugin-job-v3/flows/15-core-asr-v3.md). Real-provider runtime evidence is reported separately as NOT_RUN.

@@ -1,6 +1,6 @@
 # Module Chromium dùng chung — phương án thiết kế và triển khai
 
-> **Trạng thái:** Đề xuất, chưa triển khai. Lập ngày 2026-10-31.
+> **Trạng thái:** thiết kế gốc (2026-10-31); module `browser` đã triển khai (chỉ obscura, ba role `crawl`/`trusted`/`site_auth`). Hướng dẫn hiện hành: [guides/browser-module.md](guides/browser-module.md). Mục 14 thắng khi mâu thuẫn.
 >
 > **Mức kiểm chứng:** Phần hiện trạng được rút ra từ đọc code và chưa tái hiện khi chạy. Phần triển khai Docker chưa được thử trên homelab; các giả định cần xác minh nằm ở [Phase 0](#phase-0--poc-trên-homelab).
 >

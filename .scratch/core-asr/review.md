@@ -16,4 +16,4 @@ No confirmed defects or scope creep. The reviewer checked pins/dispatch, bounded
 
 ## Result
 
-Outstanding findings: Standards **0**, Spec **0**. Review was read-only; automated check evidence and real-provider limitations are recorded in [the flow](../../docs/flows/15-core-asr-v3.md).
+Outstanding findings: Standards **0**, Spec **0**. Review was read-only; automated check evidence and real-provider limitations are recorded in [the flow](../../docs/archive/plugin-job-v3/flows/15-core-asr-v3.md).

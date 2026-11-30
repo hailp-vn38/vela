@@ -1,6 +1,6 @@
 # Tài liệu triển khai tool `muse_task`
 
-Trạng thái: sẵn sàng triển khai, chưa có code. Cập nhật 2026-11-01.
+Trạng thái: kế hoạch triển khai gốc (2026-11-01); tool `muse_task` đã có trong mã theo [ADR 0137](adr/0137-subagent-owned-muse-task-sessions.md). Dùng làm tham chiếu thiết kế, không phải danh sách việc cần làm.
 Lý do và các phương án đã cân nhắc nằm ở [tài liệu thiết kế](muse-task-tool-design.md). Tài liệu này chỉ nói làm gì, ở đâu và theo thứ tự nào.
 
 Đường dẫn `crates/…` tính từ gốc repo. Đường dẫn `orchestrator_agent_rs/…` nằm trong `../libs/`, bản 0.6.0. Không sửa thư viện trong đợt này.

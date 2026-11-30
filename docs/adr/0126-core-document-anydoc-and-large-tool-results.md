@@ -33,7 +33,7 @@ Agent Job V3 needs to turn verified DOCX/PDF/spreadsheet/presentation Job Artifa
 
 ## Related
 
-- [Implementation guide](../core-document-anydoc-large-tool-results-v3-implementation.md)
+- [Implementation guide](../archive/plugin-job-v3/core-document-anydoc-large-tool-results-v3-implementation.md)
 - [ADR 0114 — Agent sessions](0114-opencode-agent-session-tool-delegation.md)
 - [ADR 0115 — Core activation](0115-core-plugin-activation-policy.md)
 - [ADR 0115 — Job artifacts](0115-job-owned-local-artifacts-v3.md)

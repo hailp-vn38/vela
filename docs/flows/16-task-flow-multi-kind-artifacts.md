@@ -12,7 +12,7 @@ Cập nhật: 2026-11-01. Quyết định nền tảng: [ADR 0127](../adr/0127-o
 - Voice dùng TaskToolSuite qua `services/task_flow/voice.rs`; Admin tạo và quản lý Task qua `app/admin/background/jobs.rs`.
 - `/api/admin/jobs*` là API tương thích cho Background Task, không phải JobEngine cũ.
 
-Cấu hình Agent và tool được resolve trong `services/task_flow/agent_settings/`. Danh mục Sub-Agent và skill có thể được Admin thay đổi, nên không dùng danh sách vai trò hoặc số lượng Agent cố định làm contract runtime. Xem [quản trị Sub-Agent](../subagent-catalog-and-web-management-implementation-guide.md) và [Job Skill Catalog](../job-skill-catalog-and-web-management-implementation-guide.md).
+Cấu hình Agent và tool được resolve trong `services/task_flow/agent_settings/`. Danh mục Sub-Agent và skill có thể được Admin thay đổi, nên không dùng danh sách vai trò hoặc số lượng Agent cố định làm contract runtime. Xem quản trị Sub-Agent (tài liệu đã gỡ) và Job Skill Catalog (tài liệu đã gỡ).
 
 ## Xuất bản và đọc artifact
 
@@ -28,7 +28,7 @@ Không dùng tên file hiển thị làm storage key. Không tự đọc đườ
 
 ## Recovery, chờ và ngân sách
 
-Trạng thái Task và Agent Run do runtime quyết định. Chính sách hiện hành nằm ở [ADR 0133](../adr/0133-durable-waiting-retry-and-job-budgets.md), [ADR 0134](../adr/0134-resumable-tool-operations-and-job-muse-sessions.md) và [hướng dẫn độ bền Job](../agent-job-durability-implementation-guide.md).
+Trạng thái Task và Agent Run do runtime quyết định. Chính sách hiện hành nằm ở [ADR 0133](../adr/0133-durable-waiting-retry-and-job-budgets.md), [ADR 0134](../adr/0134-resumable-tool-operations-and-job-muse-sessions.md) và hướng dẫn độ bền Job (tài liệu đã gỡ).
 
 Retry/restart không đặt lại ngân sách của cùng một turn. Tool có tác dụng phụ chưa rõ kết quả không được chạy lại mù; tool Resumable phải đối soát từ journal. Task Follow-up là yêu cầu mới và có ngân sách mới. Run chờ được lưu bền, còn Task hết ngân sách ánh xạ sang `stopped` và giữ kết quả từng phần.
 

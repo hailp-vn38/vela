@@ -16,4 +16,4 @@ Server giữ lịch authoritative; firmware chỉ cache kế hoạch wake đã x
 
 Lịch mới tạo khi Device ngủ chưa tới firmware nên không bảo đảm đúng giờ; UI phải báo `sync_pending`. Feature `reminders` mặc định false, client cũ không nhận controls mới. Chỉ có server tests thì báo `server-ready, firmware-unverified`, không tuyên bố full offline E2E.
 
-Nguồn: [Guide §4.4, §5.1–5.3, §7, §12, §16](../voice_reminders_direct_tts_implementation_guide.md#7-luồng-offline-esp32-tự-wake-và-reconnect).
+Nguồn: Guide §4.4, §5.1–5.3, §7, §12, §16 (tài liệu đã gỡ).

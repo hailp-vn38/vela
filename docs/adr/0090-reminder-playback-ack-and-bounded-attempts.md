@@ -13,4 +13,4 @@ Reminder chỉ thành `completed` sau `reminder.played` từ client đã drain t
 
 Không cam kết exactly-once playback: mất mạng sau phát trước ACK có thể gây phát trùng; dedupe và bounded retry chỉ giảm rủi ro. Playback ACK chứng minh phần mềm drain sink, không chứng minh âm vật lý. Mỗi attempt mới là một TTS operation mới; từng ASR/LLM/TTS/MCP operation vẫn không automatic retry theo [ADR-0023](0023-zero-provider-retries.md).
 
-Nguồn: [Guide §2, §4.3, §5.3, §9.4, §13–16](../voice_reminders_direct_tts_implementation_guide.md#53-reminder-audio-delivery--playback-ack-không-prepareready-v1).
+Nguồn: Guide §2, §4.3, §5.3, §9.4, §13–16 (tài liệu đã gỡ).

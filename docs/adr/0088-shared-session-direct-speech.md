@@ -13,4 +13,4 @@ Tổng quát đường MCP Direct TTS hiện có thành Direct Speech cho tool, 
 
 `accepted` chỉ là actor đã nhận/queue, không chứng minh socket delivery hay playback. Abort/security invalidation vẫn ưu tiên; mọi text, queue và frame giữ giới hạn hiện có hoặc hằng số validated của guide.
 
-Nguồn: [Guide §3, §5–6, §9](../voice_reminders_direct_tts_implementation_guide.md#9-direct-tts-chính-sách-và-thực-thi-trong-actor).
+Nguồn: Guide §3, §5–6, §9 (tài liệu đã gỡ).

@@ -1,6 +1,6 @@
 # Kiểm chứng bổ sung độ bền Agent và Job
 
-Đợt triển khai tiếp nối review ngày 2026-10-31; kiểm chứng tiếp tục sang 2026-11-01. Spec: [implementation guide](../agent-job-durability-implementation-guide.md), [thiết kế](../agent-job-durability-redesign.md).
+Đợt triển khai tiếp nối review ngày 2026-10-31; kiểm chứng tiếp tục sang 2026-11-01. Spec: implementation guide (tài liệu đã gỡ), [thiết kế](../agent-job-durability-redesign.md).
 
 Phạm vi so với đầu phiên:
 
@@ -107,7 +107,7 @@ Repo chính lưu guide, thiết kế và biên bản; thư mục vendor vốn đ
 
 ## Đợt bổ sung ngày 2026-11-01
 
-Phạm vi: các sửa review ghi trong [guide](../agent-job-durability-implementation-guide.md#sửa-sau-code-review-ngày-2026-11-01) và phần còn thiếu sau đó. Trên vendor agent, đợt này nằm ở [patch](patches/orchestrator_agent_rs-durability-remaining.patch), áp lên working tree đang chứa các sửa review (nền `a88bbd1`).
+Phạm vi: các sửa review ghi trong guide (tài liệu đã gỡ) và phần còn thiếu sau đó. Trên vendor agent, đợt này nằm ở [patch](patches/orchestrator_agent_rs-durability-remaining.patch), áp lên working tree đang chứa các sửa review (nền `a88bbd1`).
 
 ### Nguyên nhân và cách sửa ba lỗi kiểm thử
 

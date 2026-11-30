@@ -3,7 +3,7 @@
 - Status: Accepted
 - Date: 2026-10-16
 - Scope: Knowledge/Memory V3 and Agent Job V3 read-only Core operations
-- References: [QMD analysis](../knowledge/qmd-markdown-implementation-review.md), [Knowledge V3 flow](../flows/13-knowledge-v3.md), [ADR 0120](0120-three-sqlite-database-lifecycles.md)
+- References: [QMD analysis](../knowledge/qmd-markdown-implementation-review.md), [Knowledge V3 flow](../archive/knowledge-v3/flows/13-knowledge-v3.md), [ADR 0120](0120-three-sqlite-database-lifecycles.md)
 
 ## Context
 

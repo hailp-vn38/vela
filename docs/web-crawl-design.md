@@ -1,6 +1,6 @@
 # Crawl nhiều trang theo lịch, có đăng nhập: thiết kế
 
-> **Trạng thái:** Proposed, chưa triển khai. Lập ngày 2026-11-25.
+> **Trạng thái:** thiết kế gốc (2026-11-25); engine và dịch vụ đã triển khai theo [ADR 0162](adr/0162-web-crawl-engine-boundary.md). Hướng dẫn dùng: [guides/web-crawl.md](guides/web-crawl.md). Các giả định về obscura ở mục 11 cần kiểm chứng bằng bộ test browser thật.
 >
 > **Tracker:** [`.scratch/web-crawl/`](../.scratch/web-crawl/spec.md).
 >
