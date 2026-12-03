@@ -1,6 +1,6 @@
 # Crawl nhiều trang theo lịch, có đăng nhập: thiết kế
 
-> **Trạng thái:** Proposed, chưa triển khai. Lập ngày 2026-11-25.
+> **Trạng thái:** thiết kế gốc (2026-11-25); engine và dịch vụ đã triển khai theo [ADR 0162](adr/0162-web-crawl-engine-boundary.md). Hướng dẫn dùng: [guides/web-crawl.md](guides/web-crawl.md). Các giả định về obscura ở mục 11 cần kiểm chứng bằng bộ test browser thật.
 >
 > **Tracker:** [`.scratch/web-crawl/`](../.scratch/web-crawl/spec.md).
 >
@@ -184,6 +184,7 @@ pub struct CrawlReport {
     pub unchanged: usize,
     pub failed: Vec<(Url, FetchError)>,
     pub known: KnownPages,               // trạng thái mới để lưu lại
+    pub seen: Vec<Url>,                  // URL trả body hoặc NotModified trong lần chạy này
 }
 
 pub enum StopReason { Completed, MaxPages, Cancelled, AuthRequired { at: Url } }
@@ -202,8 +203,9 @@ pub struct CrawledPage { pub url: Url, pub html: String, pub content_hash: [u8; 
 - Gặp `AuthRequired` thì engine dừng ngay, không retry, và trả về những trang đã crawl được trước đó. Quyết định đăng nhập lại là việc của caller.
 - `changed` chỉ chứa trang có hash khác lần trước. Trang `NotModified` hoặc cùng hash được tính vào `unchanged`.
 - Bộ nhớ có giới hạn: tối đa `max_pages` trang, mỗi trang tối đa `max_html_bytes` do fetcher áp.
+- Trang có thẻ lồng sâu quá 512 tầng (cùng trần của Chromium) vào `failed` với `Blocked` trước khi parse. Thời gian parse của html5ever tăng theo độ sâu nhân số thẻ, nên trang lồng sâu trong giới hạn `max_html_bytes` vẫn giữ CPU nhiều phút. Engine kiểm tra kết quả của mọi fetcher; `HttpFetcher` cũng tự kiểm tra trang `Page` để bước verify được bảo vệ.
 - Engine chỉ gửi GET và chỉ gọi fetcher cho URL nằm trong `scope`, không khớp `exclude`, và được robots cho phép.
-- `min_host_delay` áp cho mọi request tới cùng host, kể cả request robots.txt.
+- `min_host_delay` áp cho mọi request tới cùng host, kể cả request robots.txt và lần render của `WhenEmpty` sau lần tải HTTP.
 - robots.txt luôn đi qua `http` với `FetchKind::Robots`, kể cả khi `RenderPolicy::Always`. `AuthCheck` không áp cho robots.txt.
 - `AuthCheck` áp cho `FetchError::Http(code)` với `code` thuộc `status_codes`, và cho `final_url` của `Body`/`NotModified` khớp `login_urls`.
 - Khi `rendered` là `None` thì `RenderPolicy::Always` sẽ đưa mọi trang vào `failed` với `Unavailable`, còn `WhenEmpty` giữ kết quả HTTP. `WhenEmpty` không render trang `NotModified`.
@@ -433,7 +435,7 @@ authenticated: true
 |---|---|
 | `crawl_flows` | `id`, `definition_json` (NULL với built-in), `origin` (`builtin`/`user`), `enabled`, `enabled_at`, `credential` (bản seal, NULL nếu chưa đặt), `revision`, `created_at`, `updated_at` |
 | `crawl_sessions` | `flow_id`, `sealed_jar`, `captured_at`, `expires_at`, `state` |
-| `crawl_pages` | `flow_id`, `url`, `etag`, `last_modified`, `content_hash`, `links_json`, `wiki_path`, `last_seen_at` |
+| `crawl_pages` | `flow_id`, `url`, `etag`, `last_modified`, `content_hash`, `links_json`, `wiki_path`, `last_seen_at`. Mỗi lần chạy chỉ ghi các URL trong `report.seen`; `last_seen_at` là lần cuối trang trả body hoặc `NotModified` |
 | `crawl_runs` | `id`, `flow_id`, `trigger` (`schedule`/`manual`), `status` (`queued`/`running`/`finished`/`interrupted`), `queued_at`, `started_at`, `finished_at`, `stop_reason`, `changed`, `unchanged`, `failed`, `error` |
 
 Flow built-in không có dòng trong `crawl_flows`, trừ khi người dùng bật/tắt nó hoặc đặt credential; khi đó dòng có `origin = builtin`, `definition_json` NULL, và chỉ lưu `enabled`, `enabled_at`, `credential`.

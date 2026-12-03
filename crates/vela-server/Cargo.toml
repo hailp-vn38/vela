@@ -22,6 +22,9 @@ path = "src/bin/provider-bench.rs"
 
 [dependencies]
 chrono.workspace = true
+chrono-tz = "0.10.4"
+cron = "0.15.0"
+ego-tree = "0.10"
 sysinfo.workspace = true
 anyhow.workspace = true
 async-trait.workspace = true
@@ -43,6 +46,7 @@ orchestrator-agent.workspace = true
 orchestrator-flow.workspace = true
 ort.workspace = true
 reqwest.workspace = true
+scraper.workspace = true
 rustls.workspace = true
 regex.workspace = true
 ring.workspace = true
@@ -70,6 +74,7 @@ url.workspace = true
 uuid.workspace = true
 unicode-normalization.workspace = true
 zeroize.workspace = true
+web-crawl = { path = "../web-crawl" }
 zip = { version = "6.0.0", default-features = false, features = ["deflate"] }
 # `use-rustls-no-provider`: the server installs `ring` itself, so skip the aws-lc provider.
 rumqttc = { version = "0.25", default-features = false, features = ["use-rustls-no-provider"] }
@@ -82,6 +87,7 @@ reqwest.workspace = true
 # tests. It is test-only: the shipped binary keeps the real clock.
 tokio = { workspace = true, features = ["test-util"] }
 tokio-tungstenite.workspace = true
+web-crawl = { path = "../web-crawl", features = ["test-util"] }
 
 [[test]]
 name = "phase4_reference_gate"

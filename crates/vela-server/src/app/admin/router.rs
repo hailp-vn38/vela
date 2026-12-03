@@ -27,6 +27,7 @@ pub(in crate::app) fn router(state: AppState) -> Router<AppState> {
     Router::new()
         .merge(password_change)
         .merge(admin_stream_routes(state.clone()))
+        .merge(super::crawl::routes())
         .merge(knowledge_routes(Arc::clone(&state.knowledge_write_gate)))
         .merge(wiki_sync_routes())
         .merge(background_routes())

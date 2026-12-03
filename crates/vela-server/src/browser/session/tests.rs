@@ -190,6 +190,51 @@ async fn browser_session_uses_one_flattened_target_and_disposes_its_context_once
 }
 
 #[tokio::test]
+async fn browser_session_uses_the_session_the_engine_auto_attached() {
+    let (endpoint, server) = fake_browser(|mut socket| async move {
+        let context = next_command(&mut socket, "Target.createBrowserContext").await;
+        send_response(&mut socket, &context, json!({"browserContextId": "context-1"})).await;
+        let target = next_command(&mut socket, "Target.createTarget").await;
+        // Engines that auto-attach announce the page session before answering createTarget;
+        // a second attach would leave the page with two sessions.
+        socket
+            .send(Message::Text(
+                json!({
+                    "method": "Target.attachedToTarget",
+                    "params": {
+                        "sessionId": "auto-session",
+                        "targetInfo": {"targetId": "target-1", "type": "page"},
+                        "waitingForDebugger": false
+                    }
+                })
+                .to_string()
+                .into(),
+            ))
+            .await
+            .unwrap();
+        send_response(&mut socket, &target, json!({"targetId": "target-1"})).await;
+        for method in ["Page.enable", "Runtime.enable", "Network.enable"] {
+            let command = next_command(&mut socket, method).await;
+            assert_eq!(command["sessionId"], "auto-session");
+            send_response(&mut socket, &command, json!({})).await;
+        }
+        let dispose = next_command(&mut socket, "Target.disposeBrowserContext").await;
+        send_response(&mut socket, &dispose, json!({})).await;
+    })
+    .await;
+    let connection = Arc::new(CdpConnection::connect(&endpoint, None).await.unwrap());
+    let session = CdpBrowserSession::open_with_capabilities(
+        Arc::clone(&connection),
+        &request(),
+        BrowserCapabilities::default(),
+    )
+    .await
+    .unwrap();
+    session.close().await;
+    server.await.unwrap();
+}
+
+#[tokio::test]
 async fn browser_session_drop_schedules_best_effort_context_cleanup() {
     let (endpoint, server) = fake_browser(|mut socket| async move {
         create_session(&mut socket).await;
@@ -1581,4 +1626,24 @@ fn browser_session_resource_blocking_warning_is_logged_once() {
     let logged = std::sync::atomic::AtomicBool::new(false);
     assert!(super::warn_resource_blocking_unavailable_once(&logged));
     assert!(!super::warn_resource_blocking_unavailable_once(&logged));
+}
+
+#[test]
+fn cookie_params_sends_session_cookie_without_expires() {
+    // An engine may read `expires: 0` as the epoch and drop the cookie as already expired.
+    let mut cookie = crate::browser::CookieParam {
+        name: "sid".into(),
+        value: "v".into(),
+        domain: ".example.com".into(),
+        path: "/".into(),
+        secure: true,
+        expires: 0.0,
+    };
+    assert!(super::cookie_params(&cookie).get("expires").is_none());
+
+    cookie.expires = 1_900_000_000.0;
+    assert_eq!(
+        super::cookie_params(&cookie).get("expires"),
+        Some(&json!(1_900_000_000.0))
+    );
 }

@@ -1,6 +1,6 @@
 # 08 — `CrawlService`, ghi wiki, Admin API
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Phase: C
 Blocked by: 03, 04, 05, 06, 07
@@ -31,3 +31,5 @@ Mục 8 và 8.1 của tài liệu thiết kế. Ticket này chỉ hỗ trợ `au
 - [ ] `targeted <filter> vela-server`, `package vela-server` PASS.
 
 ## Comments
+
+**2026-11-26 — implement-spec results.** Commit 8296d4ef. Gates: targeted crawl vela-server 24 tests; package vela-server. Final workspace gate scripts/agent-test.sh full: PASS (688s).

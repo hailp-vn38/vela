@@ -1,6 +1,6 @@
 # 03 — robots.txt và politeness theo host
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Phase: B
 Blocked by: 02
@@ -27,3 +27,5 @@ Invariant C4 trong [spec](../spec.md). Mục 4.2 của tài liệu thiết kế:
 - [ ] `targeted <filter> web-crawl`, `package web-crawl` PASS.
 
 ## Comments
+
+**2026-11-26 — implement-spec results.** Commit 2857f405. Gates: targeted crawl 13 tests; package web-crawl 13 tests. Final workspace gate scripts/agent-test.sh full: PASS (688s).

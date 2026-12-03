@@ -1,6 +1,5 @@
 [workspace]
-members = ["crates/vela-server", "crates/wiki-core", "crates/wiki-mcp"]
-exclude = ["apps/wiki-desktop/src-tauri"]
+members = ["crates/vela-server", "crates/wiki-core", "crates/wiki-mcp", "crates/web-crawl"]
 resolver = "2"
 
 [workspace.package]
@@ -14,6 +13,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 sysinfo = { version = "0.37", default-features = false, features = ["system", "disk"] }
 anyhow = "1.0"
 async-trait = "0.1"
+scraper = "0.24"
 axum = { version = "0.8", features = ["ws", "macros", "multipart"] }
 base64 = "0.22"
 clap = { version = "4.6", features = ["derive"] }
@@ -29,6 +29,7 @@ orchestrator-agent = "0.7.1"
 orchestrator-flow = "0.6.1"
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["load-dynamic"] }
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "multipart", "rustls", "stream", "gzip", "brotli", "deflate"] }
+robotxt = "0.7.0"
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 regex = "1.13"
 ring = "0.17.14"

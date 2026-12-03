@@ -94,16 +94,17 @@ grace_ms = 15000
 max_sessions = 4
 acquire_timeout_secs = 10
 
-# A browser role can only connect to an externally managed endpoint.
+# A browser role can only connect to an externally managed endpoint. On a dev machine, start
+# them with `docker compose -f compose.dev-browser.yaml up -d --build`.
 # [browser.crawl]
 # kind = "connect"
-# endpoint = "http://browser-crawl:9222"
-# [browser.trusted]
-# kind = "connect"
-# endpoint = "http://browser-trusted:9222"
+# endpoint = "http://127.0.0.1:9222"
 # [browser.site_auth]
 # kind = "connect"
-# endpoint = "http://browser-site-auth:9222"
+# endpoint = "http://127.0.0.1:9223"
+# [browser.trusted]
+# kind = "connect"
+# endpoint = "http://127.0.0.1:9224"
 
 # Provider Health performs free probes only while a provider is bound or has recent LLM traffic.
 [provider_health]

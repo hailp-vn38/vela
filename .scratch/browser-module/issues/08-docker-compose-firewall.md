@@ -25,3 +25,14 @@ Mục 9.2, 9.3, 14.4 của [tài liệu thiết kế](../../../docs/chromium-bro
 - [ ] Muse fallback tier 3 chạy qua `browser-muse` khi bật profile (nếu ticket 01 kết luận đạt).
 
 ## Comments
+
+**2026-11-27 — compose cho browser.** Chưa commit.
+
+- `compose.prod.yaml`: `browser-crawl`, `browser-site-auth`, `browser-muse` (profile `muse-browser`), cùng hardening mục 14.4 (user 1000, `read_only`, tmpfs `/tmp`, `cap_drop: ALL`, `no-new-privileges`, `mem_limit`/`cpus`/`pids_limit` khởi đầu 2g/2/512, muse 1g). Không publish 9222.
+- Lệch mục 9.2: mỗi role một network CDP `internal` riêng (`browser-cdp-crawl` 172.30.51.0/24, `-site-auth` .52, `-muse` .53; server `.2`, browser `.10`) thay cho một `browser-cdp` chung, vì CDP không xác thực, dùng chung thì trang trong browser này điều khiển được browser kia. `browser-egress` 172.30.50.0/24 dùng chung. Rule firewall 9.3 phải đổi IP theo các dải này.
+- `docker/browser-entrypoint.sh`: thêm `OBSCURA_BIND` (compose đặt IP trên network CDP; trước đây lấy IP đầu của `hostname -i`, có thể rơi vào egress) và `OBSCURA_PORT` (máy dev cần mỗi role một cổng vì obscura kiểm cổng trong `Host`).
+- `pull_policy: build`: release CI chưa publish image browser, nên `compose.sh prod pull` bỏ qua và `up` tự build. Chưa pin theo digest (điều kiện 6 còn mở) tới khi CI publish image.
+- Dev: `compose.dev-browser.yaml` (standalone), 3 container publish `127.0.0.1:9222/9223/9224` cho crawl/site_auth/trusted.
+- Config: `docker/config.prod.example.toml` bật `crawl`, `site_auth`, `trusted` để comment trỏ `browser-muse`; `config.example.toml` trỏ cổng dev; `docker/config.test.toml` không có role nào. Docs: `docs/native-install.md` mục Browser.
+- Kiểm: `compose.sh prod config`, `docker compose config` (base, test, dev-browser) hợp lệ. Dựng thử `browser-crawl` với network prod trên Docker Desktop: CDP gọi được từ `172.30.51.2` trên `browser-cdp-crawl`, không gọi được qua egress (`000`); `obscura fetch https://example.com` qua egress OK; container `ReadonlyRootfs=true`, `CapDrop=[ALL]`, user `1000:1000`. Container dev đã hardening tải được trang Muse và `/api/session` trả 401 khi không cookie.
+- Còn lại cho homelab: script firewall 9.3 (theo dải mới) và cách lưu qua reboot, số đo tài nguyên, CI publish image + pin digest.

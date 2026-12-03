@@ -5,7 +5,7 @@
 **Status:** Accepted design; implementation pending.  
 **Date:** 2026-10-19.  
 **Target branch:** `feat/knowledge-memory-v3-file-first-index`.  
-**Implementation specification:** [AI Ingest, Review, Auto Publish and Provider Settings](../knowledge/ai-ingest-auto-publish-implementation-v3.md).
+**Implementation specification:** [AI Ingest, Review, Auto Publish and Provider Settings](../archive/knowledge-v3/ai-ingest-auto-publish-implementation-v3.md).
 
 ## Context
 
@@ -36,7 +36,7 @@ Production `submit_job` currently hardcodes `hierarchical_v3` with global Orches
 
 ## Reconciliation with committed Knowledge UI and ADR 0124 (2026-10-19)
 
-**Audited HEAD:** `1d3f80282288f33417094c91660338c3fb176033`; details: [post-spec branch audit](../knowledge/ai-ingest-branch-reconciliation-2026-10-19.md). This reconciliation does **not** change ownership or claim automatic ingest is implemented.
+**Audited HEAD:** `1d3f80282288f33417094c91660338c3fb176033`; details: [post-spec branch audit](../archive/knowledge-v3/ai-ingest-branch-reconciliation-2026-10-19.md). This reconciliation does **not** change ownership or claim automatic ingest is implemented.
 
 - [ADR 0124](0124-wiki-wikilinks-graph-projection.md) is now the authoritative Wiki relation contract: the Markdown body in `knowledge/wiki/**/*.md` owns real Wikilinks; `kb_links` (Knowledge index migration `0003` / indexer v3) is a rebuildable derivative alongside FTS/chunks. KnowledgeProcessing **must not** invent another canonical graph relation store, silently add inferred relationships, or rewrite canonical backlinks without CAS/source verification.
 - `KnowledgePolicyGate` now also evaluates proposed Wikilink targets through the existing Knowledge resolver and current **verified** Wiki catalog. Broken/ambiguous links, references to draft-only Wiki pages, path-unsafe moves or cross-candidate unverified targets route to Review in initial auto-publish mode. Admin Graph may include draft nodes, so Graph appearance **never** grants publish authority.

@@ -1,6 +1,6 @@
 # 05 — `HttpFetcher`
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Phase: B
 Blocked by: 02, 04
@@ -30,3 +30,5 @@ Mục 4.4 của tài liệu thiết kế. Invariant S1, S4, S8.
 - [ ] `targeted <filter> web-crawl`, `package web-crawl` PASS.
 
 ## Comments
+
+**2026-11-26 — implement-spec results.** Commit 513941a1. Gates: local HTTP fetcher tests 4/4; targeted crawl 17 tests; package web-crawl. Final workspace gate scripts/agent-test.sh full: PASS (688s).

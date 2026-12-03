@@ -26,10 +26,10 @@ Speaker recognition chỉ hỗ trợ cá nhân hóa, không xác thực hay cấ
 | [`apps/admin-web/`](apps/admin-web/) | Vela Studio: Vue 3, TypeScript, Vite, Pinia, Tailwind CSS |
 | [`config.example.toml`](config.example.toml) | Cấu hình deployment mẫu |
 | [`CONTEXT.md`](CONTEXT.md) | Thuật ngữ và domain model |
-| [`docs/`](docs/) | Flow, API, chiến lược test và ADR |
-| [`vendor/orchestrator_agent_rs/`](vendor/orchestrator_agent_rs/) | Agent runtime, tool execution và recovery |
-| [`vendor/orchestrator_task_rs/`](vendor/orchestrator_task_rs/) | TaskManager, lịch và Wiki Auto-Flow (`orchestrator-flow`) |
-| [`vendor/llm-wiki-rs/`](vendor/llm-wiki-rs/) | WikiEngine, Markdown vault và tìm kiếm |
+| [`docs/`](docs/README.md) | Mục lục tài liệu: hướng dẫn, vận hành, tham chiếu, flow, API, ADR |
+| Thư viện ngoài | `llm-wiki-rs`, `orchestrator-agent`, `orchestrator-flow` build từ crates.io; quy trình sửa: [AGENTS.md](AGENTS.md) |
+| [`crates/`](crates/) | `vela-server`, `web-crawl`, `wiki-core`, `wiki-mcp` |
+| [`apps/`](apps/), [`packages/`](packages/) | Studio, plugin Obsidian, UI Knowledge dùng chung |
 | [`prompts/`](prompts/) | Prompt templates cho voice và agent |
 | [`skills/`](skills/) | Skills Markdown cho tác vụ nền |
 | [`assets/enrollment/`](assets/enrollment/) | Audio hướng dẫn enrollment |
@@ -45,7 +45,7 @@ Speaker recognition chỉ hỗ trợ cá nhân hóa, không xác thực hay cấ
 - Node.js **22.12 trở lên** và npm nếu chạy Admin Web.
 - Python 3, `espeak-ng` và `ffmpeg` nếu tạo audio enrollment bằng script.
 
-Chạy các lệnh backend từ thư mục gốc repository. Root workspace chỉ gồm `vela-server`; ba thư viện trong `vendor/` được dùng qua `[patch.crates-io]` và có workspace riêng. Giữ đầy đủ các thư mục này khi checkout/build. Nếu cần chọn thư mục build riêng:
+Chạy các lệnh backend từ thư mục gốc repository. Root Cargo workspace gồm `vela-server`, `wiki-core`, `wiki-mcp`, `web-crawl`. Ba thư viện `llm-wiki-rs`, `orchestrator-agent`, `orchestrator-flow` build từ crates.io. Nếu cần chọn thư mục build riêng:
 
 ```bash
 export CARGO_TARGET_DIR="$PWD/target"
@@ -240,7 +240,7 @@ scripts/agent-test.sh web typecheck
 scripts/agent-test.sh web build
 ```
 
-`web build` bao gồm typecheck. Các thư viện `vendor/` bị loại khỏi root workspace, nên `full` không chạy bộ test riêng của chúng; khi sửa vendor, dùng wrapper `run --` với `cargo test --manifest-path vendor/<repo>/Cargo.toml` và filter phù hợp.
+`web build` bao gồm typecheck. Khi sửa các thư viện ngoài, test trong repo của chúng dưới `~/Desktop/project_rust/libs/` (xem [AGENTS.md](AGENTS.md)).
 
 Các gate cần model/provider thật là opt-in; kết quả deterministic không chứng minh hardware, API thật hoặc Docker đã hoạt động. Xem [chiến lược test](docs/testing/00-test-strategy.md).
 
@@ -387,6 +387,8 @@ scripts/agent-test.sh run -- cargo run --locked --release -p vela-server --bin p
 Các benchmark dùng provider được chọn trong cấu hình và có thể tải model/gọi dịch vụ thật. Report không ghi API key; thời gian phụ thuộc host, model và execution settings.
 
 ## Thứ tự đọc tài liệu
+
+Mục lục đầy đủ: [docs/README.md](docs/README.md). Bắt đầu nhanh: [Getting started](docs/getting-started.md), [Kiến trúc](docs/architecture.md).
 
 1. [Domain model](CONTEXT.md) và [thuật ngữ](GLOSSARY.md).
 2. [Các flow voice pipeline](docs/flows/README.md), [Studio Assistant](docs/api/studio-assistant.md) và [System MCP](docs/api/system-mcp.md).

@@ -117,19 +117,29 @@ impl CdpBrowserSession {
             .get("targetId")
             .and_then(Value::as_str)
             .ok_or_else(|| BrowserError::Protocol("missing targetId".into()))?;
-        let attached = connection
-            .send(
-                "Target.attachToTarget",
-                json!({ "targetId": target_id, "flatten": true }),
-                OPEN_TIMEOUT,
-            )
-            .await
-            .map_err(browser_error)?;
-        let session_id = attached
-            .get("sessionId")
-            .and_then(Value::as_str)
-            .ok_or_else(|| BrowserError::Protocol("missing CDP sessionId".into()))?
-            .to_string();
+        // An engine that auto-attached the page announced the session before answering
+        // createTarget. Attaching again would give the page two sessions, and such an engine may
+        // deliver page-driven events (Fetch.requestPaused, frameNavigated) to either one.
+        let session_id = match connection.take_auto_attached_session(target_id) {
+            Some(session_id) => session_id,
+            None => {
+                let attached = connection
+                    .send(
+                        "Target.attachToTarget",
+                        json!({ "targetId": target_id, "flatten": true }),
+                        OPEN_TIMEOUT,
+                    )
+                    .await
+                    .map_err(browser_error)?;
+                // The engine may also announce this attach; drop that entry.
+                let _ = connection.take_auto_attached_session(target_id);
+                attached
+                    .get("sessionId")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| BrowserError::Protocol("missing CDP sessionId".into()))?
+                    .to_string()
+            }
+        };
         let events = connection.subscribe_events(&session_id);
 
         for domain in ["Page.enable", "Runtime.enable", "Network.enable"] {
@@ -138,8 +148,8 @@ impl CdpBrowserSession {
                 .await
                 .map_err(browser_error)?;
         }
-        if capabilities.lifecycle_events {
-            connection
+        if capabilities.lifecycle_events
+            && connection
                 .send_in_session(
                     Some(&session_id),
                     "Page.setLifecycleEventsEnabled",
@@ -147,7 +157,9 @@ impl CdpBrowserSession {
                     OPEN_TIMEOUT,
                 )
                 .await
-                .map_err(browser_error)?;
+                .is_err()
+        {
+            tracing::debug!("browser endpoint rejected Page.setLifecycleEventsEnabled");
         }
         let fetch_enabled = enable_request_interception(
             &connection,
@@ -805,14 +817,19 @@ fn warn_resource_blocking_unavailable_once(logged: &AtomicBool) -> bool {
 }
 
 fn cookie_params(cookie: &CookieParam) -> Value {
-    json!({
+    let mut params = json!({
         "name": cookie.name,
         "value": cookie.value,
         "domain": cookie.domain,
         "path": cookie.path,
         "secure": cookie.secure,
-        "expires": cookie.expires,
-    })
+    });
+    // CDP makes a session cookie by leaving `expires` out. obscura reads `expires: 0` as the
+    // epoch and silently drops the cookie while still answering `success: true`.
+    if cookie.expires > 0.0 {
+        params["expires"] = json!(cookie.expires);
+    }
+    params
 }
 
 fn parse_cookie(value: &Value) -> Option<BrowserCookie> {

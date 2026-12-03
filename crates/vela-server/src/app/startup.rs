@@ -144,6 +144,8 @@ impl Startup {
                 .validate()
                 .map_err(|error| BootstrapError::Config(ConfigError::Validation(error)))?;
         }
+        crate::services::crawl::flow::validate_builtin_flows()
+            .map_err(|_| BootstrapError::StartupTask("crawl_flow_builtin"))?;
         let lifecycle = lifecycle.unwrap_or_else(|| RuntimeLifecycle::from_config(&config));
         let browser_runtime = BrowserRuntimeConfig::from_browser_config(&config.browser)
             .map_err(BootstrapError::WorkerRuntime)?;
@@ -180,6 +182,14 @@ impl Startup {
         };
         prepare_services(&mut state).await?;
         super::wire_services(&mut state);
+        if let Some(crawl_service) = state.get_or_init_crawl_service()
+            && crawl_service.recover_interrupted().await.is_err()
+        {
+            tracing::warn!(
+                event = "crawl_run_recovery_failed",
+                "Crawl runs could not be recovered during startup"
+            );
+        }
         start_background(&state);
         Ok(router_with_wired_state(state))
     }
@@ -214,6 +224,9 @@ pub fn start_background(state: &AppState) {
     start_provider_health_scheduler(state);
     if let Some(ref hub) = state.notification_hub {
         hub.start_workers(state.lifecycle.stopping().clone());
+    }
+    if let Some(crawl_service) = state.get_or_init_crawl_service() {
+        crate::services::crawl::scheduler::start(crawl_service, state.lifecycle.stopping().clone());
     }
     if state.database.is_some() {
         let _refresh_loop = state.llm_gateway_hub.spawn_proactive_refresh_loop(

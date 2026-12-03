@@ -1,6 +1,6 @@
 # 06 — `AuthRequired` và `RenderPolicy`
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Phase: B
 Blocked by: 02
@@ -28,3 +28,5 @@ Invariant C2. Mục 4.1–4.3 của tài liệu thiết kế.
 - [ ] `targeted <filter> web-crawl`, `package web-crawl` PASS.
 
 ## Comments
+
+**2026-11-26 — implement-spec results.** Commit 296bfcbf. Gates: targeted auth 4 tests, when_empty 2 tests, crawl 25 tests; package web-crawl. Final workspace gate scripts/agent-test.sh full: PASS (688s).

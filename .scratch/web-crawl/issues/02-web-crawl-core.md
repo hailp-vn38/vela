@@ -1,6 +1,6 @@
 # 02 — Crate `web-crawl`: lõi frontier và scope
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Phase: B
 Blocked by: —
@@ -32,3 +32,5 @@ Mục 3.1 và 4 của [tài liệu thiết kế](../../../docs/web-crawl-design.
 - [ ] `targeted <filter> web-crawl`, `package web-crawl` PASS.
 
 ## Comments
+
+**2026-11-26 — implement-spec results.** Commit 654be441. Gates: targeted crawl 6 tests and cancellation test; package web-crawl 6 tests; clippy -D warnings. Final workspace gate scripts/agent-test.sh full: PASS (688s).

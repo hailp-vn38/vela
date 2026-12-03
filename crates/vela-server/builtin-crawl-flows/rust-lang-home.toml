@@ -1,0 +1,17 @@
+enabled = false
+id = "rust-lang-home"
+title = "Rust language site"
+allowed_hosts = ["rust-lang.org"]
+timezone = "Asia/Ho_Chi_Minh"
+
+[auth]
+kind = "none"
+
+[crawl]
+seeds = ["https://rust-lang.org/"]
+scope = { url_prefix = "https://rust-lang.org/" }
+max_pages = 20
+max_depth = 2
+min_host_delay_ms = 2000
+render = "never"
+content_selector = "main"

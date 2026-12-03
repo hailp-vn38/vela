@@ -345,7 +345,13 @@ impl SharedMusePool {
                             retain_session: false,
                         });
                     }
-                    Err((kind, _reason)) => {
+                    Err((kind, reason)) => {
+                        tracing::warn!(
+                            event = "muse_account_connect_failed",
+                            ?kind,
+                            %reason,
+                            "Muse account connection failed; cooling the account down"
+                        );
                         {
                             let mut state =
                                 self.inner.state.lock().unwrap_or_else(|e| e.into_inner());

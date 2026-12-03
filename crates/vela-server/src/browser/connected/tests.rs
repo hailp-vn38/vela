@@ -28,7 +28,9 @@ struct FakeState {
     connections: AtomicUsize,
     schema_probes: AtomicUsize,
     disposed_contexts: Mutex<Vec<String>>,
+    methods: Mutex<Vec<String>>,
     close_first_after_setup: bool,
+    schema_supported: bool,
 }
 
 struct FakeServer {
@@ -39,6 +41,10 @@ struct FakeServer {
 }
 
 async fn fake_server(close_first_after_setup: bool) -> FakeServer {
+    fake_server_with(close_first_after_setup, true).await
+}
+
+async fn fake_server_with(close_first_after_setup: bool, schema_supported: bool) -> FakeServer {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let state = Arc::new(FakeState {
@@ -46,7 +52,9 @@ async fn fake_server(close_first_after_setup: bool) -> FakeServer {
         connections: AtomicUsize::new(0),
         schema_probes: AtomicUsize::new(0),
         disposed_contexts: Mutex::new(Vec::new()),
+        methods: Mutex::new(Vec::new()),
         close_first_after_setup,
+        schema_supported,
     });
     let router = Router::new()
         .route("/json/version", get(discovery))
@@ -110,6 +118,25 @@ async fn serve_cdp(mut socket: WebSocket, state: Arc<FakeState>, connection_numb
     let mut session_number = 0;
     while let Some(Ok(Message::Text(text))) = socket.recv().await {
         let command: Value = serde_json::from_str(text.as_str()).unwrap();
+        state
+            .methods
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .push(command["method"].as_str().unwrap().to_string());
+        if !state.schema_supported && command["method"] == "Schema.getDomains" {
+            let response = json!({
+                "id": command["id"],
+                "error": {"code": -32601, "message": "Unknown domain: Schema"}
+            });
+            if socket
+                .send(Message::Text(response.to_string().into()))
+                .await
+                .is_err()
+            {
+                return;
+            }
+            continue;
+        }
         let result = match command["method"].as_str().unwrap() {
             "Target.getBrowserContexts" => {
                 if connection_number == 0 {
@@ -232,6 +259,37 @@ async fn connected_browser_discovers_rewrites_host_cleans_contexts_and_caches_ca
     assert_eq!(hosts.len(), 2);
     let expected_host = format!("localhost:{}", server.endpoint.rsplit(':').next().unwrap());
     assert!(hosts.iter().all(|host| *host == expected_host));
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn connected_browser_tries_features_when_schema_domain_is_missing() {
+    let server = fake_server_with(false, false).await;
+    let browser = ConnectedBrowser::new(&server.endpoint).unwrap();
+
+    let session = browser
+        .open_session(SessionRequest {
+            role: BrowserRole::SiteAuth,
+            cookies: Vec::new(),
+            block_resources: Vec::new(),
+            allowed_hosts: vec!["example.test".into()],
+        })
+        .await
+        .unwrap();
+    session.close().await;
+
+    let methods = server
+        .state
+        .methods
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone();
+    assert!(methods.iter().any(|method| method == "Fetch.enable"));
+    assert!(
+        methods
+            .iter()
+            .any(|method| method == "Page.setLifecycleEventsEnabled")
+    );
     server.stop().await;
 }
 

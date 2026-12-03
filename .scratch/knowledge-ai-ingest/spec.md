@@ -1,6 +1,6 @@
 # Knowledge AI ingest
 
-Spec: [implementation v3](../../docs/knowledge/ai-ingest-auto-publish-implementation-v3.md).
+Spec: [implementation v3](../../docs/archive/knowledge-v3/ai-ingest-auto-publish-implementation-v3.md).
 
 User scope (2026-10-19): implement backend P0–P3; add UI only to existing Knowledge Settings. Preserve layouts of every other page. Review/Analyze available through authenticated APIs; Review workspace and Source Analyze UI are excluded by this scope adjustment. P4 remains deferred.
 

@@ -9,7 +9,7 @@ ADR này chốt quyết định ở mốc 1 của [spec](../../.scratch/memory-c
 
 ## Quyết định so với thiết kế ban đầu
 
-Đối chiếu [thiết kế](../memory-core-integration-design.md) với code cho ra các quyết định sau, đánh số theo [hướng dẫn triển khai](../memory-core-implementation-guide.md).
+Đối chiếu thiết kế (tài liệu đã gỡ) với code cho ra các quyết định sau, đánh số theo hướng dẫn triển khai (tài liệu đã gỡ).
 
 - **D1. Không dùng `WikiEngine` cho Memory.** `open_with_config` luôn dựng cấu trúc thư mục Wiki, và FTS lưu body thô nên không gấp được `đ` lúc index, tức là `dat` không khớp `đặt`. Thay bằng một bảng FTS5 qua `sqlx`, tokenizer `unicode61 remove_diacritics 2`, mở kết nối theo từng lời gọi, văn bản và truy vấn cùng qua một hàm `normalize`. Vẫn dùng lại `fold_vietnamese`, `slugify`, `parse_frontmatter`. Index là seam nội bộ, nên đổi lại về sau chỉ đụng một thành phần.
 - **D2. Allowlist của Agent `Primary` lấy từ `default_allowed_tools`.** Nhánh `Primary` đang ép chỉ có `subagent`, nên sửa `specs.rs` một mình không có tác dụng. Hai tool đọc của Task luôn được đăng ký, kể cả khi Memory tắt, vì allowlist có tool chưa đăng ký sẽ làm hỏng `build()`; khi đó tool trả `memory_disabled`.

@@ -326,7 +326,7 @@ fn sync_ignores_search_projection_and_lock_file() {
     assert!(
         !files
             .lines()
-            .any(|path| path == ".wiki/index.sqlite" || path == ".wiki-desktop.lock")
+            .any(|path| path == ".wiki/index.sqlite" || path == ".wiki.lock")
     );
 }
 

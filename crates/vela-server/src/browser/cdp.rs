@@ -59,6 +59,9 @@ struct ConnectionState {
     closed: AtomicBool,
     pending: tokio::sync::Mutex<HashMap<u64, PendingCommand>>,
     events: EventHub,
+    /// Target id → session id the engine attached on its own (`Target.attachedToTarget` without
+    /// a parent session), for engines that auto-attach new pages.
+    auto_attached: Mutex<HashMap<String, String>>,
     shutdown: watch::Sender<bool>,
 }
 
@@ -104,6 +107,7 @@ impl CdpConnection {
             closed: AtomicBool::new(false),
             pending: tokio::sync::Mutex::new(HashMap::new()),
             events: EventHub::default(),
+            auto_attached: Mutex::new(HashMap::new()),
             shutdown,
         });
 
@@ -167,6 +171,21 @@ impl CdpConnection {
                                         params: value.get("params").cloned().unwrap_or(Value::Null),
                                     },
                                 );
+                            } else if value.get("method").and_then(Value::as_str)
+                                == Some("Target.attachedToTarget")
+                                && let (Some(target_id), Some(session_id)) = (
+                                    value
+                                        .pointer("/params/targetInfo/targetId")
+                                        .and_then(Value::as_str),
+                                    value.pointer("/params/sessionId").and_then(Value::as_str),
+                                )
+                            {
+                                reader_state
+                                    .auto_attached
+                                    .lock()
+                                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                                    .entry(target_id.to_owned())
+                                    .or_insert_with(|| session_id.to_owned());
                             }
                         }
                     }
@@ -258,6 +277,15 @@ impl CdpConnection {
         capacity: usize,
     ) -> CdpEventReceiver {
         self.state.events.subscribe(session_id, capacity)
+    }
+
+    /// Takes the session the engine attached to `target_id` by itself, if it announced one.
+    pub fn take_auto_attached_session(&self, target_id: &str) -> Option<String> {
+        self.state
+            .auto_attached
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .remove(target_id)
     }
 
     pub fn is_closed(&self) -> bool {

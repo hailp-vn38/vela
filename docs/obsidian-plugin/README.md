@@ -2,7 +2,7 @@
 
 Status: **v1 đã có code** (2026-11-10) ở `apps/wiki-obsidian`. Phần lõi và UI có automated test; plugin chưa được chạy thử trong Obsidian.
 
-Plugin Obsidian mang logic LLM Wiki (xem [../llm-wiki.md](../llm-wiki.md)) vào thẳng vault: chat hỏi đáp có trích dẫn, và agent đọc, viết, ingest, lint các file Markdown. Hướng này thay cho việc tự dựng app wiki ([../wiki-desktop/README.md](../wiki-desktop/README.md)): Obsidian đã là editor, cây file, file watcher và graph view.
+Plugin Obsidian mang logic LLM Wiki (xem [../llm-wiki.md](../llm-wiki.md)) vào thẳng vault: chat hỏi đáp có trích dẫn, và agent đọc, viết, ingest, lint các file Markdown. Hướng này thay cho việc tự dựng app wiki (Wiki Desktop đã bỏ, xem [../archive/wiki-desktop/README.md](../archive/wiki-desktop/README.md)): Obsidian đã là editor, cây file, file watcher và graph view.
 
 ## Quyết định chính
 

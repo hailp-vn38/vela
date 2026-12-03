@@ -105,7 +105,7 @@ export type KnowledgeChangeEvent = {
 export type KnowledgeSearchOptions = { space?: KnowledgeSpace; mode?: 'hybrid' | 'lex' | 'vec'; limit?: number; cursor?: string }
 export type KnowledgeGraphOptions = { scope?: 'global' | 'local' | 'query'; centerId?: string; depth?: number; query?: string; limit?: number }
 
-/** Public data seam shared by Admin Web and the desktop shell. */
+/** Public data seam shared by Knowledge UI hosts such as Admin Web. */
 export interface KnowledgeBackend {
   readonly capabilities: { chat: boolean; write?: boolean }
   readonly sync?: SyncBackend

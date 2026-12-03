@@ -4,6 +4,7 @@ mod agents;
 pub(crate) mod auth;
 mod background;
 mod common;
+mod crawl;
 mod deletion;
 mod devices;
 mod history;

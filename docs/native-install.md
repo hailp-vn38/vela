@@ -138,6 +138,20 @@ Chạy tay (không tạo Release): vào Actions → release → Run workflow, nh
 
 Build gói trên máy: `scripts/package-release.sh --version v0.1.0` (ra `dist/`, theo hệ điều hành và CPU của máy đang build). Nội dung `vela.sh` nằm ở `scripts/release/vela.sh`.
 
+## Browser (obscura)
+
+Module `browser` (crawl render, `fetch_rendered_html`, fallback Muse) chỉ nối tới obscura chạy riêng. Trên máy native hoặc máy dev, chạy mỗi role một container, chỉ publish ra loopback:
+
+```bash
+docker compose -f compose.dev-browser.yaml up -d --build
+```
+
+Rồi trỏ `config.toml` vào `http://127.0.0.1:9222` (`crawl`), `:9223` (`site_auth`), `:9224` (`trusted`); mẫu có trong `config.example.toml`. Role không cấu hình thì báo `Unavailable`. Container này chặn mạng private, nên không mở được trang phục vụ từ chính máy đó.
+
+Production (`compose.prod.yaml`) chạy `browser-crawl`, `browser-site-auth`, và `browser-muse` khi bật `COMPOSE_PROFILES=muse-browser`. Mỗi role có network CDP `internal` riêng chỉ chung với server; không publish cổng 9222.
+
+Nâng obscura: đổi `OBSCURA_VERSION` và hai SHA-256 trong `docker/browser.Dockerfile`, build lại, rồi chạy bộ test browser thật theo [testing/07-browser.md](testing/07-browser.md).
+
 ## Lưu ý
 
 - Gói macOS không ký (codesign). `init` gỡ cờ quarantine của thư mục. Nếu tải bằng trình duyệt và macOS chặn, chạy `xattr -dr com.apple.quarantine <thư mục>` trước `init`.

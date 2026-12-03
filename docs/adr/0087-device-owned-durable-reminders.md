@@ -13,4 +13,4 @@ SQLite (`vela.db`) là nguồn dữ liệu chính của Reminder, thuộc đúng
 
 V1 chỉ có lịch một lần, một Device đích. Lease/Delivery Attempt tách khỏi lifecycle `pending/completed/cancelled/expired` để phục hồi sau crash mà không biến dispatch thành trạng thái nghiệp vụ lâu dài. Migration tuân theo [ADR-0063](0063-forward-only-schema-migrations.md); SQLite commit chỉ có nghĩa đã lưu, chưa đồng bộ hay phát.
 
-Nguồn: [Guide §2–4, §10, §13–16](../voice_reminders_direct_tts_implementation_guide.md#2-domain-model-và-những-bất-biến-bắt-buộc).
+Nguồn: Guide §2–4, §10, §13–16 (tài liệu đã gỡ).

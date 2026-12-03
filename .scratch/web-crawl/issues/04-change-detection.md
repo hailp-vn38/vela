@@ -1,6 +1,6 @@
 # 04 — Phát hiện thay đổi và `KnownPages`
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Phase: B
 Blocked by: 02
@@ -28,3 +28,5 @@ Invariant C1, C3. Mục 4.1 và 4.3 của tài liệu thiết kế: không có b
 - [ ] `targeted <filter> web-crawl`, `package web-crawl` PASS.
 
 ## Comments
+
+**2026-11-26 — implement-spec results.** Commit 7246f46a. Gates: targeted crawl 17 tests; package web-crawl 17 tests. Final workspace gate scripts/agent-test.sh full: PASS (688s).

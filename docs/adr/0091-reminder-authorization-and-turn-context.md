@@ -13,4 +13,4 @@ Bộ 4 Reminder builtin tools (`server_create_reminder`, `server_list_reminders`
 
 Effective Session Profile/provider snapshot vẫn immutable theo ADR-0052; live permission/target validation là trust boundary riêng, không sửa nóng profile/catalog. Target authorization không được thay bằng tên Device trong hội thoại.
 
-Nguồn: [Guide §5.4, §8–11](../voice_reminders_direct_tts_implementation_guide.md#8-llm-tools-và-system-prompt).
+Nguồn: Guide §5.4, §8–11 (tài liệu đã gỡ).

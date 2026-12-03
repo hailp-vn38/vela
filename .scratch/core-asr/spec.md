@@ -129,4 +129,4 @@ Work in dependency order; each issue owns its targeted regression tests.
 
 ## Implementation record
 
-Implemented on the current branch. All five implementation issues are resolved. See [verification](verification.md), [two-axis review](review.md), and [implemented flow](../../docs/flows/15-core-asr-v3.md). Native model runtime evidence remains NOT_RUN, separately from deterministic acceptance.
+Implemented on the current branch. All five implementation issues are resolved. See [verification](verification.md), [two-axis review](review.md), and [implemented flow](../../docs/archive/plugin-job-v3/flows/15-core-asr-v3.md). Native model runtime evidence remains NOT_RUN, separately from deterministic acceptance.

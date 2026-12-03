@@ -1,6 +1,6 @@
 # Thiết kế tool `muse_task`: subagent giao việc cho Muse trên cloud
 
-Trạng thái: đề xuất, chưa triển khai. Cập nhật 2026-11-01.
+Trạng thái: thiết kế gốc (2026-11-01); hợp đồng đã được triển khai trong mã theo [ADR 0137](adr/0137-subagent-owned-muse-task-sessions.md), kiểm chứng Muse thật còn các gate mở ([runbook](providers/muse-task-runbook.md)).
 Liên quan: [ADR 0130](adr/0130-internal-llm-gateway-oauth-account-pools.md), [ADR 0132](adr/0132-single-watchdog-three-limit-timeout-model.md), [ADR 0133](adr/0133-durable-waiting-retry-and-job-budgets.md), [ADR 0134](adr/0134-resumable-tool-operations-and-job-muse-sessions.md).
 
 Đường dẫn `orchestrator_agent_rs/…` và `orchestrator_task_rs/…` trỏ tới mã nguồn thư viện trong `../libs/`, bản 0.6.0 và 0.3.0.
