@@ -1,6 +1,5 @@
 [workspace]
 members = ["crates/vela-server", "crates/wiki-core", "crates/wiki-mcp", "crates/web-crawl"]
-exclude = ["apps/wiki-desktop/src-tauri"]
 resolver = "2"
 
 [workspace.package]

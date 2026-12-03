@@ -23,6 +23,12 @@ Gồm: [README cũ](knowledge-v3/README.md), [implementation-v3](knowledge-v3/im
 
 Thay thế bởi: [guides/knowledge-wiki.md](../guides/knowledge-wiki.md), [guides/memory.md](../guides/memory.md).
 
+## Wiki Desktop (`wiki-desktop/`)
+
+App macOS (Tauri 2) đọc/ghi vault Wiki, đã gỡ khỏi repository. Các tài liệu thiết kế `core.md`, `mcp.md`, `git-sync.md` vẫn mô tả phần lớn `wiki-core`/`wiki-mcp` hiện tại, trừ phần shell Tauri và chế độ bridge của `wiki-mcp` (đã bỏ). File khóa vault nay là `.wiki.lock`.
+
+Gồm: [README](wiki-desktop/README.md), [core](wiki-desktop/core.md), [mcp](wiki-desktop/mcp.md), [git-sync](wiki-desktop/git-sync.md), [desktop-shell](wiki-desktop/desktop-shell.md), [ui-reuse](wiki-desktop/ui-reuse.md), [implementation-plan](wiki-desktop/implementation-plan.md), [release-macos](wiki-desktop/release-macos.md).
+
 ## Khác
 
 - [javis-memory-system-implementation-guide](javis-memory-system-implementation-guide.md): bản thiết kế tham chiếu của một hệ thống Memory khác (Javis OS). Memory của Vela theo [ADR 0135](../adr/0135-memory-core-runtime.md) và [guides/memory.md](../guides/memory.md).

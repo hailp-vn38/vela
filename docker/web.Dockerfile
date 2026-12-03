@@ -3,7 +3,6 @@ FROM node:22-bookworm-slim AS source
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/admin-web/package.json apps/admin-web/package.json
-COPY apps/wiki-desktop/package.json apps/wiki-desktop/package.json
 COPY packages/knowledge-ui/package.json packages/knowledge-ui/package.json
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 COPY apps/admin-web/ apps/admin-web/

@@ -46,7 +46,7 @@
 | --- | --- |
 | Tác vụ nền, Skills | [Flow 16](flows/16-task-flow-multi-kind-artifacts.md), [Task recipes](task-recipes-baseline.md), [Muse task](muse-task-tool-design.md), [ADR 0127](adr/0127-orchestrator-flow-task-and-wiki-runtime.md) |
 | Knowledge Wiki | [docs/knowledge/](archive/knowledge-v3/README.md), [LLM Wiki](llm-wiki.md), [Wiki chat API](api/knowledge-wiki-chat.md), [Git sync](api/knowledge-git-sync.md) |
-| Wiki Desktop, Obsidian | [docs/wiki-desktop/](wiki-desktop/README.md), [docs/obsidian-plugin/](obsidian-plugin/README.md) |
+| Obsidian | [docs/obsidian-plugin/](obsidian-plugin/README.md) |
 | Memory | [Memory implementation guide](archive/javis-memory-system-implementation-guide.md), [ADR 0135](adr/0135-memory-core-runtime.md) |
 | LLM Gateway | [LLM gateway redesign](llm-gateway-call-redesign.md), [ADR 0130](adr/0130-internal-llm-gateway-oauth-account-pools.md) |
 | MCP | [Device MCP](flows/07-device-mcp.md), [MCP redesign](mcp-redesign.md), [System MCP](api/system-mcp.md) |

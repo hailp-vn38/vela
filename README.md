@@ -29,7 +29,7 @@ Speaker recognition chỉ hỗ trợ cá nhân hóa, không xác thực hay cấ
 | [`docs/`](docs/README.md) | Mục lục tài liệu: hướng dẫn, vận hành, tham chiếu, flow, API, ADR |
 | Thư viện ngoài | `llm-wiki-rs`, `orchestrator-agent`, `orchestrator-flow` build từ crates.io; quy trình sửa: [AGENTS.md](AGENTS.md) |
 | [`crates/`](crates/) | `vela-server`, `web-crawl`, `wiki-core`, `wiki-mcp` |
-| [`apps/`](apps/), [`packages/`](packages/) | Studio, Wiki Desktop, plugin Obsidian, UI Knowledge dùng chung |
+| [`apps/`](apps/), [`packages/`](packages/) | Studio, plugin Obsidian, UI Knowledge dùng chung |
 | [`prompts/`](prompts/) | Prompt templates cho voice và agent |
 | [`skills/`](skills/) | Skills Markdown cho tác vụ nền |
 | [`assets/enrollment/`](assets/enrollment/) | Audio hướng dẫn enrollment |
@@ -45,7 +45,7 @@ Speaker recognition chỉ hỗ trợ cá nhân hóa, không xác thực hay cấ
 - Node.js **22.12 trở lên** và npm nếu chạy Admin Web.
 - Python 3, `espeak-ng` và `ffmpeg` nếu tạo audio enrollment bằng script.
 
-Chạy các lệnh backend từ thư mục gốc repository. Root Cargo workspace gồm `vela-server`, `wiki-core`, `wiki-mcp`, `web-crawl`; `apps/wiki-desktop/src-tauri` nằm ngoài workspace. Ba thư viện `llm-wiki-rs`, `orchestrator-agent`, `orchestrator-flow` build từ crates.io. Nếu cần chọn thư mục build riêng:
+Chạy các lệnh backend từ thư mục gốc repository. Root Cargo workspace gồm `vela-server`, `wiki-core`, `wiki-mcp`, `web-crawl`. Ba thư viện `llm-wiki-rs`, `orchestrator-agent`, `orchestrator-flow` build từ crates.io. Nếu cần chọn thư mục build riêng:
 
 ```bash
 export CARGO_TARGET_DIR="$PWD/target"

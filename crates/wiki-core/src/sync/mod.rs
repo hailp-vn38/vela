@@ -418,7 +418,7 @@ impl VaultSync {
             ".gitignore",
             &[
                 ".wiki/",
-                ".wiki-desktop.lock",
+                ".wiki.lock",
                 "*.tmp",
                 "*.temp",
                 ".obsidian/workspace*.json",
@@ -433,7 +433,7 @@ impl VaultSync {
                 "-r",
                 "--ignore-unmatch",
                 ".wiki",
-                ".wiki-desktop.lock",
+                ".wiki.lock",
             ],
             false,
         )?;

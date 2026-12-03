@@ -1,6 +1,6 @@
 /* Shared Knowledge UI theme: semantic tokens, dark variant and Tailwind
    color mapping. Imported after `tailwindcss` by every app that renders the
-   Knowledge UI, so admin-web and wiki-desktop share one palette. */
+   Knowledge UI, so every Knowledge UI host shares one palette. */
 
 /* Generate utilities used by the shared components, which live outside the
    importing app's own source tree. */

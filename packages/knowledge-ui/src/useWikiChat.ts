@@ -3,7 +3,7 @@ import { KNOWLEDGE_CHAT_PROVIDER_KEY } from './integration'
 
 export type WikiChatFile = { path: string; title: string }
 
-/** Optional chat integration point. The desktop package has no chat adapter in v1. */
+/** Optional chat integration point. */
 export function useWikiChat() {
   const provider = inject(KNOWLEDGE_CHAT_PROVIDER_KEY, null)
   if (provider) return provider()

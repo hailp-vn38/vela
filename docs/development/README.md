@@ -9,7 +9,7 @@ Hướng dẫn cho người đóng góp mã. Quy trình PR và quy tắc chung: 
 | Rust | `rust-toolchain.toml` (hiện `1.98.1`, kèm `clippy`, `rustfmt`); edition 2024 |
 | Native | C/C++ toolchain, CMake, pkg-config (libopus được bundle) |
 | ONNX Runtime | Dynamic library cho provider ONNX local |
-| Node.js | 22.12+ cho `apps/admin-web`, `apps/wiki-desktop`, `packages/knowledge-ui` |
+| Node.js | 22.12+ cho `apps/admin-web`, `packages/knowledge-ui` |
 | Tùy chọn | Python 3 (scripts), `espeak-ng`, `ffmpeg`, Docker |
 
 Có thể đặt `CARGO_TARGET_DIR` riêng. Sao chép `config.example.toml` thành `config.toml` (đã `.gitignore`) rồi chạy theo [getting-started](../getting-started.md).
@@ -24,7 +24,6 @@ crates/
   wiki-mcp/      ToolHost MCP + binary wiki-mcp
 apps/
   admin-web/     Vela Studio (Vue 3, Vite, Pinia, Tailwind)
-  wiki-desktop/  App Tauri (src-tauri nằm ngoài Cargo workspace)
   wiki-obsidian/ Plugin Obsidian (npm riêng, ngoài workspace)
 packages/knowledge-ui/   UI Knowledge dùng chung
 firmware/esp32/          Client tham chiếu
@@ -32,7 +31,7 @@ docs/  prompts/  skills/  scripts/  docker/  benchmarks/  assets/
 .scratch/<feature>/      spec và ticket (issue tracker dạng Markdown)
 ```
 
-Workspace Cargo gồm bốn crate ở `crates/`. `apps/wiki-desktop/src-tauri` bị `exclude` và có `Cargo.lock` riêng. Workspace npm gốc gồm `admin-web`, `wiki-desktop`, `knowledge-ui`; `wiki-obsidian` có lockfile riêng.
+Workspace Cargo gồm bốn crate ở `crates/`. Workspace npm gốc gồm `admin-web`, `knowledge-ui`; `wiki-obsidian` có lockfile riêng.
 
 Thư viện `llm-wiki-rs`, `orchestrator-agent`, `orchestrator-flow` build từ crates.io. Sửa chúng ở `~/Desktop/project_rust/libs/` theo [mục 7](#7-sửa-thư-viện-ngoài).
 
@@ -105,5 +104,4 @@ Các gate cần provider/model/phần cứng/Docker thật là opt-in (feature `
 
 - CI `release.yml` chạy khi push tag `v*`: image Docker đa kiến trúc và ba gói native, kèm checksum ([native-install](../native-install.md#build-gói-ci)).
 - Gói trên máy: `scripts/package-release.sh --version v0.1.0`.
-- Wiki Desktop macOS: `scripts/release-wiki-desktop-macos.sh` ([release-macos](../wiki-desktop/release-macos.md)).
 - Cập nhật [CHANGELOG](../../CHANGELOG.md) trước khi gắn tag.

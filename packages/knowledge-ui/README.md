@@ -1,6 +1,6 @@
 # @vela/knowledge-ui
 
-Thành phần giao diện Knowledge (Vue 3) dùng chung giữa Vela Studio (`apps/admin-web`), Wiki Desktop và plugin Obsidian. Gói nội bộ (`private`), không phát hành lên npm.
+Thành phần giao diện Knowledge (Vue 3) dùng chung giữa Vela Studio (`apps/admin-web`) và plugin Obsidian. Gói nội bộ (`private`), không phát hành lên npm.
 
 ## Ý tưởng chính: seam `KnowledgeBackend`
 
@@ -18,10 +18,9 @@ interface KnowledgeBackend {
 | Adapter | Ở đâu | Dùng cho |
 | --- | --- | --- |
 | HTTP (Admin API) | `apps/admin-web` | Studio, nói chuyện với `vela-server` |
-| `TauriBackend` | `apps/wiki-desktop/src/tauriBackend.ts` | App desktop, gọi lệnh Tauri |
 | `MemoryKnowledgeBackend` | gói này | Test (plugin Obsidian có adapter riêng qua `VaultPort`) |
 
-`AdminKnowledgeBackend` bổ sung các route chỉ có ở Admin (nguồn, biểu đồ...). Đồng bộ git dùng seam `SyncBackend` riêng (`sync.ts`) với hai adapter Tauri và HTTP admin.
+`AdminKnowledgeBackend` bổ sung các route chỉ có ở Admin (nguồn, biểu đồ...). Đồng bộ git dùng seam `SyncBackend` riêng (`sync.ts`) với adapter HTTP admin.
 
 ## Nội dung
 
@@ -55,4 +54,4 @@ Chạy bằng cấu hình Vitest của `admin-web`:
 scripts/agent-test.sh run -- npm --workspace @vela/knowledge-ui test
 ```
 
-Xem thêm [docs/wiki-desktop/ui-reuse.md](../../docs/wiki-desktop/ui-reuse.md).
+Xem thêm [docs/archive/wiki-desktop/ui-reuse.md](../../docs/archive/wiki-desktop/ui-reuse.md) (lưu trữ).

@@ -62,7 +62,6 @@ Wikilinks là **nguồn duy nhất** của cạnh trong đồ thị ([ADR 0124](
   token       = "…"        # hoặc read_token / write_token riêng
   ```
   Xác thực `Authorization: Bearer <token>` hoặc `X-API-Key`; không dùng Admin token. Token quản lý qua `/system-mcp/knowledge/tokens`. Có kit cho agent ở [client-agent-wiki-kit](../knowledge/client-agent-wiki-kit/). Xem thêm [mcp.md](mcp.md).
-- **Wiki Desktop** (Tauri) đọc/ghi cùng vault: [docs/wiki-desktop/](../wiki-desktop/README.md).
 
 ## 7. Đồng bộ git
 

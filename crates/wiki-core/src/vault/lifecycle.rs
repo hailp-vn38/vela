@@ -10,7 +10,7 @@ use std::sync::{Mutex, RwLock};
 use tokio::sync::broadcast;
 
 fn try_lock_vault(root: &Path) -> Result<Option<std::fs::File>, VaultError> {
-    let path = root.join(".wiki-desktop.lock");
+    let path = root.join(".wiki.lock");
     let mut options = std::fs::OpenOptions::new();
     options.read(true).write(true).create(true);
     #[cfg(unix)]

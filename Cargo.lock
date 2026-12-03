@@ -5700,9 +5700,7 @@ dependencies = [
 name = "wiki-mcp"
 version = "0.1.0"
 dependencies = [
- "axum",
  "llm-wiki-rs",
- "reqwest 0.13.5",
  "rmcp",
  "serde",
  "serde_json",
