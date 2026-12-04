@@ -1,6 +1,6 @@
 # 05: Tự evict runtime idle khi RAM thấp
 
-Status: needs-triage
+Status: ready-for-agent
 
 **What to build:** Một task nền theo dõi RAM trống của OS. Khi RAM xuống dưới ngưỡng, nó unload lần lượt các runtime idle cho tới khi RAM hồi lại hoặc không còn gì để unload. Đây là lưới an toàn cho các estimate quá thấp.
 

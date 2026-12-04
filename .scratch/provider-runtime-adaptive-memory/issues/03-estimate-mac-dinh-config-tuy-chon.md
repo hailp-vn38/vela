@@ -1,6 +1,6 @@
 # 03: Estimate mặc định trong registration, bảng config thành tùy chọn
 
-Status: needs-triage
+Status: ready-for-agent
 
 **What to build:** Mọi adapter đã compile có estimate mà không cần dòng nào trong config. Bảng `[provider_runtime.estimated_peak_bytes]` thành override tùy chọn. Sau ticket này, bật `[provider_runtime]` không cần bảng estimate nữa.
 

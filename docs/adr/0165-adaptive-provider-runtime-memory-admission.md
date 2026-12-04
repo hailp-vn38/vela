@@ -1,6 +1,6 @@
 # ADR 0165 — Provider Runtime Manager tự học bộ nhớ, không cần bảng estimate trong config
 
-Status: Đề xuất, 2026-12-04.
+Status: Chấp nhận, 2026-12-04.
 Amends: [ADR 0071](0071-versioned-provider-runtime-manager.md), chỉ ở cách manager có con số memory reservation và quyết định admission theo bộ nhớ. Singleflight, quota, drain, quarantine và shutdown của 0071 giữ nguyên.
 
 ## Context

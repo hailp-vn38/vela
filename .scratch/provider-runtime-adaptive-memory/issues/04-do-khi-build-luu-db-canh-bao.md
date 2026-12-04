@@ -1,6 +1,6 @@
 # 04: Đo RSS khi build, lưu giá trị đã học, cảnh báo vượt estimate
 
-Status: needs-triage
+Status: ready-for-agent
 
 **What to build:** Mỗi lần build adapter local, manager đo phần RSS tăng thêm và lưu giá trị đã học theo dấu vân tay vào application DB. Admission sau đó dùng giá trị này, kể cả sau restart. Số đo thật vượt reservation thì có cảnh báo.
 

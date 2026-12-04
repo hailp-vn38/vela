@@ -1,6 +1,6 @@
 # 02: Admission xét RAM đang trống thật
 
-Status: needs-triage
+Status: ready-for-agent
 
 **What to build:** Một runtime mới chỉ được admit khi RAM thật của OS còn đủ cho nó, cộng ngưỡng an toàn và phần đã giữ chỗ cho các build chưa xong. Nếu không đủ thì trả `MemoryPressure` như khi sổ sách hết chỗ.
 

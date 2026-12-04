@@ -1,6 +1,6 @@
 # Provider Runtime Manager tự học bộ nhớ
 
-Status: needs-triage
+Status: ready-for-agent
 
 Quyết định kiến trúc: [ADR 0165](../../docs/adr/0165-adaptive-provider-runtime-memory-admission.md), sửa một phần [ADR 0071](../../docs/adr/0071-versioned-provider-runtime-manager.md). ADR 0165 đang ở trạng thái Đề xuất. Chuyển ADR sang Chấp nhận và spec này sang `ready-for-agent` trước khi bắt đầu issue 01.
 

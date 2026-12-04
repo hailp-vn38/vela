@@ -1,6 +1,6 @@
 # 01: `MemoryProbe` và ngân sách lấy từ OS
 
-Status: needs-triage
+Status: ready-for-agent
 
 **What to build:** Manager có một nguồn đọc bộ nhớ của OS, thay được trong test, và tính ngân sách từ nguồn đó thay cho hằng số `max_resident_bytes`. Admission vẫn chỉ so với sổ sách. Ticket này chỉ đổi giá trị ngân sách.
 
