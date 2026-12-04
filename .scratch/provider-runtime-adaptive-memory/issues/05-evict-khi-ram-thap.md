@@ -1,6 +1,6 @@
 # 05: Tự evict runtime idle khi RAM thấp
 
-Status: ready-for-agent
+Status: resolved
 
 **What to build:** Một task nền theo dõi RAM trống của OS. Khi RAM xuống dưới ngưỡng, nó unload lần lượt các runtime idle cho tới khi RAM hồi lại hoặc không còn gì để unload. Đây là lưới an toàn cho các estimate quá thấp.
 
@@ -36,3 +36,7 @@ Xem spec: [Task evict](../spec.md#task-evict-lifecyclers), invariant M1, M6. ADR
 - [ ] `scripts/agent-test.sh targeted provider_runtime vela-server` pass; `package vela-server` pass.
 
 ## Comments
+
+## Answer
+
+Đã thêm evict khi RAM thấp (merge 56c88b9e, ticket 05). Implementer bỏ qua bước red-first; `package vela-server` chưa chạy xong do đầy đĩa nên đã được chạy lại khi merge.
