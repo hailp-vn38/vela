@@ -1,6 +1,6 @@
 # 02: Admission xét RAM đang trống thật
 
-Status: ready-for-agent
+Status: resolved
 
 **What to build:** Một runtime mới chỉ được admit khi RAM thật của OS còn đủ cho nó, cộng ngưỡng an toàn và phần đã giữ chỗ cho các build chưa xong. Nếu không đủ thì trả `MemoryPressure` như khi sổ sách hết chỗ.
 
@@ -33,3 +33,8 @@ Xem spec: [Điều kiện RAM thật](../spec.md#điều-kiện-ram-thật), inv
 - [ ] `scripts/agent-test.sh targeted provider_runtime vela-server` pass; `package vela-server` pass.
 
 ## Comments
+
+## Answer
+
+Đã thêm admission theo RAM thật và lỗi OsMemoryShort, merge cùng ticket 03 (registry giữ memory_profile(&snapshot)?.estimate_bytes()), commit 8104ba86.
+Filter của agent-test.sh targeted là `provider_runtime_manager`.
