@@ -16,6 +16,7 @@ mod mcp;
 pub(crate) mod memory_index;
 mod mutations;
 pub mod notifications;
+pub mod provider_runtime_estimates;
 pub(crate) mod providers;
 mod security;
 pub(crate) mod speakers;

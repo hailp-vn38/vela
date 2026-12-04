@@ -23,3 +23,6 @@ mod enrollment;
 
 #[path = "provider_runtime_manager/memory_budget.rs"]
 mod memory_budget;
+
+#[path = "provider_runtime_manager/learned_estimates.rs"]
+mod learned_estimates;

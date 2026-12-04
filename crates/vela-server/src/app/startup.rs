@@ -399,7 +399,7 @@ async fn managed_state(
     let mut state = AppState::new_with_database_runtime_snapshot_resolver_usage_and_gateway(
         config.clone(),
         LoadedProviders::default(),
-        Some(database),
+        Some(database.clone()),
         None,
         Arc::clone(&secret_resolver),
         Arc::clone(&lifecycle),
@@ -417,11 +417,16 @@ async fn managed_state(
     )
     .map(|builder| builder.with_llm_metering(gateway.metering))
     .map_err(|_| ProviderStartupFailure::RuntimeManager)?;
-    let manager = ProviderRuntimeManager::new(
+    let estimates = Arc::new(
+        crate::database::provider_runtime_estimates::DatabaseEstimateStore::load(database.clone())
+            .await,
+    );
+    let manager = ProviderRuntimeManager::with_estimate_store(
         runtime_config.limits.clone(),
         Arc::new(builder),
         lifecycle.gate().clone(),
         Arc::new(crate::services::provider::runtime::OsMemoryProbe),
+        estimates,
     )
     .map_err(|_| ProviderStartupFailure::RuntimeManager)?;
     manager.warn_overrides_above_budget(&runtime_config.estimated_peak_bytes);

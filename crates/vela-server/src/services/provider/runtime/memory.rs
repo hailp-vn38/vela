@@ -10,6 +10,82 @@ pub const PRESSURE_FLOOR_BYTES: u64 = 512 * 1024 * 1024;
 /// Budget used when neither the OS nor the configuration gives a number.
 pub const FALLBACK_BUDGET_BYTES: u64 = 8 * GIB;
 
+const MIB: u64 = 1024 * 1024;
+/// How often RSS is sampled while a runtime is being built.
+pub const RSS_SAMPLE_INTERVAL: std::time::Duration = std::time::Duration::from_millis(20);
+/// Margin added to a measured RSS growth before it is stored, in percent.
+pub const LEARN_MARGIN_PERCENT: u64 = 130;
+
+fn ceil_mib(bytes: u64) -> u64 {
+    bytes.div_ceil(MIB).saturating_mul(MIB)
+}
+
+/// Whole MiB of RSS growth, rounded up.
+pub(crate) fn measured_bytes(growth: u64) -> u64 {
+    ceil_mib(growth)
+}
+
+/// The value stored for a measurement: the growth with `LEARN_MARGIN_PERCENT`, rounded up to MiB.
+pub(crate) fn learned_bytes(measured: u64) -> u64 {
+    ceil_mib(measured.saturating_mul(LEARN_MARGIN_PERCENT).div_ceil(100))
+}
+
+/// Tracks the highest RSS seen while a runtime is built. Dropping it stops the sampling thread.
+pub(crate) struct RssSampler {
+    probe: std::sync::Arc<dyn MemoryProbe>,
+    before: u64,
+    peak: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    stop: std::sync::mpsc::Sender<()>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl RssSampler {
+    /// None when RSS is unreadable, in which case nothing can be learned from this build.
+    pub(crate) fn start(probe: std::sync::Arc<dyn MemoryProbe>) -> Option<Self> {
+        use std::sync::atomic::AtomicU64;
+        let before = probe.process_rss_bytes()?;
+        let peak = std::sync::Arc::new(AtomicU64::new(before));
+        let (stop, stopped) = std::sync::mpsc::channel::<()>();
+        let thread = std::thread::Builder::new()
+            .name("provider-rss".into())
+            .spawn({
+                let (probe, peak) = (probe.clone(), peak.clone());
+                move || {
+                    while let Err(std::sync::mpsc::RecvTimeoutError::Timeout) =
+                        stopped.recv_timeout(RSS_SAMPLE_INTERVAL)
+                    {
+                        if let Some(rss) = probe.process_rss_bytes() {
+                            peak.fetch_max(rss, std::sync::atomic::Ordering::Relaxed);
+                        }
+                    }
+                }
+            })
+            .ok()?;
+        Some(Self {
+            probe,
+            before,
+            peak,
+            stop,
+            thread: Some(thread),
+        })
+    }
+
+    /// Stops sampling, takes a last sample, and returns the RSS growth. None when RSS did not grow
+    /// or the last reading failed.
+    pub(crate) fn finish(mut self) -> Option<u64> {
+        let _ = self.stop.send(());
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+        let last = self.probe.process_rss_bytes()?;
+        let peak = self
+            .peak
+            .load(std::sync::atomic::Ordering::Relaxed)
+            .max(last);
+        peak.checked_sub(self.before).filter(|growth| *growth > 0)
+    }
+}
+
 pub trait MemoryProbe: Send + Sync {
     /// Process memory limit: cgroup `memory.max` or physical RAM. None when unreadable.
     fn limit_bytes(&self) -> Option<u64>;
@@ -54,6 +130,10 @@ impl FixedMemoryProbe {
 
     pub fn set_available(&self, available: Option<u64>) {
         self.readings.lock().expect("probe poisoned")[1] = available;
+    }
+
+    pub fn set_rss(&self, rss: Option<u64>) {
+        self.readings.lock().expect("probe poisoned")[2] = rss;
     }
 
     fn read(&self, index: usize) -> Option<u64> {
