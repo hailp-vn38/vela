@@ -67,6 +67,56 @@ impl ProviderRuntimeManager {
         self.drain_idle_until(deadline, false, Some(1)).await
     }
 
+    /// One pressure cycle: while free RAM is below the floor, unload the longest-idle runtime
+    /// until RAM recovers, nothing is left to unload, a drain fails, or RAM stops improving.
+    /// Returns how many runtimes were unloaded. An unreadable probe does nothing.
+    pub async fn relieve_memory_pressure(self: &Arc<Self>) -> usize {
+        use super::memory::PRESSURE_FLOOR_BYTES;
+        let Some(mut available) = self.probe.available_bytes() else {
+            return 0;
+        };
+        if available >= PRESSURE_FLOOR_BYTES {
+            return 0;
+        }
+        let mut drained = 0;
+        while available < 2 * PRESSURE_FLOOR_BYTES {
+            match self
+                .drain_idle_until(self.admission_deadline(), false, Some(1))
+                .await
+            {
+                Ok(0) => break,
+                Ok(count) => {
+                    drained += count;
+                    for _ in 0..count {
+                        self.metrics()
+                            .increment(super::RuntimeCounter::PressureEviction);
+                    }
+                }
+                Err(error) => {
+                    tracing::warn!(
+                        ?error,
+                        available_bytes = available,
+                        "memory pressure eviction failed"
+                    );
+                    break;
+                }
+            }
+            let Some(after) = self.probe.available_bytes() else {
+                break;
+            };
+            tracing::info!(
+                before = available,
+                after,
+                "evicted idle runtime under memory pressure"
+            );
+            if after <= available {
+                break;
+            }
+            available = after;
+        }
+        drained
+    }
+
     /// All stages use the application's existing deadline. Active leases and unresolved native
     /// builds remain accounted when that deadline expires; there is no replacement or task abort.
     /// Returns `false` early once only quarantined, unreclaimable reservations remain.

@@ -7,6 +7,8 @@ const GIB: u64 = 1024 * 1024 * 1024;
 pub const BUDGET_FRACTION: f64 = 0.6;
 /// RAM that must stay free after admitting a runtime, on top of its estimate.
 pub const PRESSURE_FLOOR_BYTES: u64 = 512 * 1024 * 1024;
+/// How often the manager checks free RAM and evicts idle runtimes when it is short.
+pub const PRESSURE_CHECK_INTERVAL: std::time::Duration = std::time::Duration::from_secs(5);
 /// Budget used when neither the OS nor the configuration gives a number.
 pub const FALLBACK_BUDGET_BYTES: u64 = 8 * GIB;
 
