@@ -26,11 +26,14 @@ impl vela_server::services::provider_runtime::RuntimeResource for ManagedFixture
 }
 
 impl vela_server::services::provider_runtime::RuntimeMaterializer for ManagedFixtureBuilder {
-    fn estimated_peak_bytes(
+    fn memory_profile(
         &self,
         _: &vela_server::database::DesiredProvider,
-    ) -> Result<u64, vela_server::services::provider_runtime::RuntimeError> {
-        Ok(1)
+    ) -> Result<
+        vela_server::services::provider_runtime::MemoryProfile,
+        vela_server::services::provider_runtime::RuntimeError,
+    > {
+        Ok(vela_server::services::provider_runtime::MemoryProfile::configured(1))
     }
     fn logical_capacity(
         &self,
@@ -480,11 +483,14 @@ struct PrepareGateBuilder {
 }
 
 impl vela_server::services::provider_runtime::RuntimeMaterializer for PrepareGateBuilder {
-    fn estimated_peak_bytes(
+    fn memory_profile(
         &self,
         _: &vela_server::database::DesiredProvider,
-    ) -> Result<u64, vela_server::services::provider_runtime::RuntimeError> {
-        Ok(1)
+    ) -> Result<
+        vela_server::services::provider_runtime::MemoryProfile,
+        vela_server::services::provider_runtime::RuntimeError,
+    > {
+        Ok(vela_server::services::provider_runtime::MemoryProfile::configured(1))
     }
     fn logical_capacity(
         &self,

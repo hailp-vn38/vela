@@ -17,6 +17,8 @@ pub(in crate::providers) static LOCAL_REGISTRATION:
         LOCAL_RUNTIME,
         MODEL_ID,
         DEFAULT_THREADS,
+        // CAM++: 115992 KiB peak (threads=1, synthetic 1-6s), rounded up to 256 MiB.
+        crate::providers::registry::mebibytes(256),
     );
 
 pub(in crate::providers) fn registration(

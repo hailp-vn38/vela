@@ -31,14 +31,7 @@ model = "nemotron-3-ultra-free"
 timeout_ms = 60000
 ```
 
-Configure the other defaults as normal; this snippet only shows the LLM slot. When the provider runtime manager is enabled, its adapter reservation must also be configured (the example uses the same 64 MiB estimate as the other remote providers):
-
-```toml
-[provider_runtime.estimated_peak_bytes]
-opencode_free = 67108864
-```
-
-Restart the server after changing runtime configuration. Without this entry, draft and saved-provider tests return HTTP 503 `provider_config_invalid` during runtime admission, before any upstream request.
+Configure the other defaults as normal; this snippet only shows the LLM slot. When the provider runtime manager is enabled, no memory estimate is needed for this adapter: a remote adapter reserves 64 MiB by default.
 
 ## Database / Admin Web
 

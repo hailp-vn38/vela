@@ -15,7 +15,8 @@ pub use factory::{FactoryDiagnostics, FactoryMaterializer};
 pub use identity::{ProviderIdentity, ProviderVersion, ResourceKey};
 pub use lease::ResourceLease;
 pub use materialize::{
-    MaterializationTimings, PreparedRuntime, RuntimeMaterializer, RuntimeResource,
+    MaterializationTimings, MemoryProfile, PreparedRuntime, REMOTE_DEFAULT_BYTES,
+    RuntimeMaterializer, RuntimeResource,
 };
 pub use memory::{
     BUDGET_FRACTION, FALLBACK_BUDGET_BYTES, FixedMemoryProbe, MemoryProbe, OsMemoryProbe,

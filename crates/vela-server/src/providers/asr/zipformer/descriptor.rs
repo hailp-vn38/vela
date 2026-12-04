@@ -53,6 +53,8 @@ pub static REGISTRATION: ProviderAdapterRegistration = ProviderAdapterRegistrati
         super::local::LOCAL_RUNTIME,
         super::local::MODEL_ID,
         super::local::DEFAULT_THREADS,
+        // Not measured: same class as gipformer; remeasure with provider-runtime-bench.
+        crate::providers::registry::mebibytes(512),
     ),
     crate::providers::registry::AdapterFactory::Asr(&super::factory::FACTORY),
 )

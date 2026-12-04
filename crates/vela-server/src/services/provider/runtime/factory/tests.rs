@@ -237,3 +237,32 @@ fn tts_bindings_retain_each_adapters_configured_selection_behavior() {
         );
     }
 }
+
+#[test]
+fn memory_fingerprint_changes_with_asset_revision_and_shared_pool() {
+    use super::{MemoryFingerprintInputs, memory_fingerprint};
+    let base = MemoryFingerprintInputs {
+        adapter: "a",
+        model_identity: "m",
+        asset_revision: "r1",
+        model: None,
+        threads: 1,
+        physical_capacity: 2,
+        shared_pool_threads: None,
+    };
+    let same = memory_fingerprint(&base);
+    assert_eq!(
+        same,
+        memory_fingerprint(&MemoryFingerprintInputs { ..base })
+    );
+    let bumped = MemoryFingerprintInputs {
+        asset_revision: "r2",
+        ..base
+    };
+    assert_ne!(same, memory_fingerprint(&bumped));
+    let pooled = MemoryFingerprintInputs {
+        shared_pool_threads: Some(4),
+        ..base
+    };
+    assert_ne!(same, memory_fingerprint(&pooled));
+}
