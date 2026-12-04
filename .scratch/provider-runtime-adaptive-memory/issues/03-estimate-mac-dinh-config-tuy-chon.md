@@ -1,6 +1,6 @@
 # 03: Estimate mặc định trong registration, bảng config thành tùy chọn
 
-Status: ready-for-agent
+Status: resolved
 
 **What to build:** Mọi adapter đã compile có estimate mà không cần dòng nào trong config. Bảng `[provider_runtime.estimated_peak_bytes]` thành override tùy chọn. Sau ticket này, bật `[provider_runtime]` không cần bảng estimate nữa.
 
@@ -51,3 +51,9 @@ Xem spec: [Thứ tự estimate](../spec.md#thứ-tự-estimate), [Dấu vân tay
 - [ ] `scripts/agent-test.sh targeted provider_runtime vela-server` pass; `package vela-server` pass.
 
 ## Comments
+
+## Answer
+
+Estimate bộ nhớ mặc định theo adapter, bảng config trở thành tuỳ chọn; registry gọi `self.builder.memory_profile(&snapshot)?.estimate_bytes()` (commit bafc35c4, merge 788706bb).
+Lưu ý: fingerprint của thư viện ONNX và Kokoro G2P giờ được tính lazy, nên thiếu thư viện ONNX sẽ lỗi ở lần acquire đầu tiên thay vì lúc khởi động.
+Chưa xác minh việc compile của provider-runtime-bench.
