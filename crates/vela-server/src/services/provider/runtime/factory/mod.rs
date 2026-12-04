@@ -575,20 +575,27 @@ pub(super) struct MemoryFingerprintInputs<'a> {
 pub(super) fn memory_fingerprint(inputs: &MemoryFingerprintInputs<'_>) -> String {
     use sha2::{Digest, Sha256};
     let mut digest = Sha256::new();
-    let mut field = |value: &str| {
+    // Each field carries a presence tag so `None` and `Some("")` hash differently.
+    let mut field = |value: Option<&str>| {
+        let Some(value) = value else {
+            digest.update([0u8]);
+            return;
+        };
+        digest.update([1u8]);
         digest.update((value.len() as u64).to_le_bytes());
         digest.update(value.as_bytes());
     };
-    field(inputs.adapter);
-    field(inputs.model_identity);
-    field(inputs.asset_revision);
-    field(inputs.model.unwrap_or(""));
-    field(&inputs.threads.to_string());
-    field(&inputs.physical_capacity.to_string());
+    field(Some(inputs.adapter));
+    field(Some(inputs.model_identity));
+    field(Some(inputs.asset_revision));
+    field(inputs.model);
+    field(Some(&inputs.threads.to_string()));
+    field(Some(&inputs.physical_capacity.to_string()));
     field(
-        &inputs
+        inputs
             .shared_pool_threads
-            .map_or_else(String::new, |threads| threads.to_string()),
+            .map(|threads| threads.to_string())
+            .as_deref(),
     );
     digest
         .finalize()

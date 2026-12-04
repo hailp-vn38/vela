@@ -10,10 +10,20 @@ pub async fn load_all(database: &Database) -> Result<Vec<(String, u64)>, Databas
             .fetch_all(&database.pool)
             .await
             .map_err(map_sqlx_error)?;
-    Ok(rows
-        .into_iter()
-        .map(|(fingerprint, bytes)| (fingerprint, u64::try_from(bytes).unwrap_or(0)))
-        .collect())
+    Ok(valid_estimates(rows))
+}
+
+/// Drops rows whose stored size is negative: a corrupt value must not become a zero estimate.
+fn valid_estimates(rows: Vec<(String, i64)>) -> Vec<(String, u64)> {
+    rows.into_iter()
+        .filter_map(|(fingerprint, bytes)| match u64::try_from(bytes) {
+            Ok(bytes) => Some((fingerprint, bytes)),
+            Err(_) => {
+                tracing::warn!(%fingerprint, bytes, "ignoring corrupt provider runtime estimate");
+                None
+            }
+        })
+        .collect()
 }
 
 /// Stores `max(stored, peak_bytes)` and counts the sample.
@@ -74,11 +84,26 @@ impl EstimateStore for DatabaseEstimateStore {
     }
 
     fn record(&self, fingerprint: &str, adapter: &str, peak_bytes: u64) -> Result<(), StoreError> {
+        debug_assert!(
+            tokio::runtime::Handle::try_current().is_err(),
+            "DatabaseEstimateStore::record blocks and must not run on a runtime worker"
+        );
         self.runtime
             .block_on(record(&self.database, fingerprint, adapter, peak_bytes))
             .map_err(|error| {
                 tracing::warn!(%error, "provider runtime estimate not stored");
                 StoreError
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::valid_estimates;
+
+    #[test]
+    fn negative_rows_are_skipped_not_zeroed() {
+        let rows = vec![("bad".to_string(), -5), ("good".to_string(), 7)];
+        assert_eq!(valid_estimates(rows), vec![("good".to_string(), 7)]);
     }
 }

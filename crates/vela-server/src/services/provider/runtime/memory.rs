@@ -111,13 +111,24 @@ pub(crate) fn resolve_budget(probe: &dyn MemoryProbe, configured: Option<u64>) -
 
 /// Fixed readings for tests; each value can be changed while a manager is running.
 pub struct FixedMemoryProbe {
-    readings: Mutex<[Option<u64>; 3]>,
+    readings: Mutex<FixedReadings>,
+}
+
+#[derive(Clone, Copy)]
+struct FixedReadings {
+    limit: Option<u64>,
+    available: Option<u64>,
+    rss: Option<u64>,
 }
 
 impl FixedMemoryProbe {
     pub fn new(limit: Option<u64>, available: Option<u64>, rss: Option<u64>) -> Self {
         Self {
-            readings: Mutex::new([limit, available, rss]),
+            readings: Mutex::new(FixedReadings {
+                limit,
+                available,
+                rss,
+            }),
         }
     }
 
@@ -131,27 +142,58 @@ impl FixedMemoryProbe {
     }
 
     pub fn set_available(&self, available: Option<u64>) {
-        self.readings.lock().expect("probe poisoned")[1] = available;
+        self.readings.lock().expect("probe poisoned").available = available;
     }
 
     pub fn set_rss(&self, rss: Option<u64>) {
-        self.readings.lock().expect("probe poisoned")[2] = rss;
+        self.readings.lock().expect("probe poisoned").rss = rss;
     }
 
-    fn read(&self, index: usize) -> Option<u64> {
-        self.readings.lock().expect("probe poisoned")[index]
+    fn read(&self) -> FixedReadings {
+        *self.readings.lock().expect("probe poisoned")
     }
 }
 
 impl MemoryProbe for FixedMemoryProbe {
     fn limit_bytes(&self) -> Option<u64> {
-        self.read(0)
+        self.read().limit
     }
     fn available_bytes(&self) -> Option<u64> {
-        self.read(1)
+        self.read().available
     }
     fn process_rss_bytes(&self) -> Option<u64> {
-        self.read(2)
+        self.read().rss
+    }
+}
+
+/// Logs each unreadable-probe condition once per manager instead of on every call.
+#[derive(Default)]
+pub(crate) struct ProbeWarnings {
+    available: std::sync::atomic::AtomicBool,
+    rss: std::sync::atomic::AtomicBool,
+}
+
+impl ProbeWarnings {
+    /// `probe.available_bytes()`, warning the first time it is unreadable.
+    pub(crate) fn available(&self, probe: &dyn MemoryProbe) -> Option<u64> {
+        let value = probe.available_bytes();
+        if value.is_none()
+            && !self
+                .available
+                .swap(true, std::sync::atomic::Ordering::Relaxed)
+        {
+            tracing::warn!("available memory is unreadable; memory pressure checks are disabled");
+        }
+        value
+    }
+
+    /// `RssSampler::start`, warning the first time RSS cannot be sampled.
+    pub(crate) fn sampler(&self, probe: &std::sync::Arc<dyn MemoryProbe>) -> Option<RssSampler> {
+        let sampler = RssSampler::start(std::sync::Arc::clone(probe));
+        if sampler.is_none() && !self.rss.swap(true, std::sync::atomic::Ordering::Relaxed) {
+            tracing::warn!("process RSS is unreadable; runtime memory estimates are not learned");
+        }
+        sampler
     }
 }
 
@@ -301,6 +343,47 @@ fn linux_limits(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[derive(Clone, Default)]
+    struct LogBuffer(std::sync::Arc<Mutex<Vec<u8>>>);
+
+    impl std::io::Write for LogBuffer {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for LogBuffer {
+        type Writer = LogBuffer;
+        fn make_writer(&'a self) -> Self::Writer {
+            self.clone()
+        }
+    }
+
+    #[test]
+    fn m1_unreadable_probe_warns_once_per_condition() {
+        let buffer = LogBuffer::default();
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(buffer.clone())
+            .with_ansi(false)
+            .finish();
+        let probe: std::sync::Arc<dyn MemoryProbe> =
+            std::sync::Arc::new(FixedMemoryProbe::unknown());
+        let warnings = ProbeWarnings::default();
+        tracing::subscriber::with_default(subscriber, || {
+            for _ in 0..3 {
+                assert!(warnings.available(probe.as_ref()).is_none());
+                assert!(warnings.sampler(&probe).is_none());
+            }
+        });
+        let log = String::from_utf8(buffer.0.lock().unwrap().clone()).unwrap();
+        assert_eq!(log.matches("available memory is unreadable").count(), 1);
+        assert_eq!(log.matches("process RSS is unreadable").count(), 1);
+    }
 
     #[test]
     fn m1_unknown_probe_falls_back_to_configured_budget() {

@@ -266,3 +266,22 @@ fn memory_fingerprint_changes_with_asset_revision_and_shared_pool() {
     };
     assert_ne!(same, memory_fingerprint(&pooled));
 }
+
+#[test]
+fn memory_fingerprint_distinguishes_absent_from_empty_model() {
+    use super::{MemoryFingerprintInputs, memory_fingerprint};
+    let none = MemoryFingerprintInputs {
+        adapter: "a",
+        model_identity: "m",
+        asset_revision: "r",
+        model: None,
+        threads: 1,
+        physical_capacity: 2,
+        shared_pool_threads: None,
+    };
+    let empty = MemoryFingerprintInputs {
+        model: Some(""),
+        ..none
+    };
+    assert_ne!(memory_fingerprint(&none), memory_fingerprint(&empty));
+}

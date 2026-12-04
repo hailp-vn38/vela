@@ -72,7 +72,7 @@ impl ProviderRuntimeManager {
     /// Returns how many runtimes were unloaded. An unreadable probe does nothing.
     pub async fn relieve_memory_pressure(self: &Arc<Self>) -> usize {
         use super::memory::PRESSURE_FLOOR_BYTES;
-        let Some(mut available) = self.probe.available_bytes() else {
+        let Some(mut available) = self.probe_warnings.available(self.probe.as_ref()) else {
             return 0;
         };
         if available >= PRESSURE_FLOOR_BYTES {
@@ -101,7 +101,7 @@ impl ProviderRuntimeManager {
                     break;
                 }
             }
-            let Some(after) = self.probe.available_bytes() else {
+            let Some(after) = self.probe_warnings.available(self.probe.as_ref()) else {
                 break;
             };
             tracing::info!(

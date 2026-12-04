@@ -43,6 +43,7 @@ pub struct ProviderRuntimeManager {
     learned: Mutex<HashMap<String, u64>>,
     /// Fingerprints whose learned value was clamped to the budget, so the warning is logged once.
     clamp_warned: Mutex<std::collections::HashSet<String>>,
+    pub(super) probe_warnings: super::memory::ProbeWarnings,
     builder: Arc<dyn RuntimeMaterializer>,
     gate: Arc<AdmissionGate>,
     stopping: CancellationToken,
@@ -223,6 +224,7 @@ impl ProviderRuntimeManager {
             probe,
             learned: Mutex::new(store.load_all().into_iter().collect()),
             clamp_warned: Mutex::default(),
+            probe_warnings: Default::default(),
             store,
             builder,
             gate,
@@ -497,7 +499,7 @@ impl ProviderRuntimeManager {
             return Err(RuntimeError::Configuration);
         }
         // Read before the registry lock: the probe may block on OS calls.
-        let available = self.probe.available_bytes();
+        let available = self.probe_warnings.available(self.probe.as_ref());
         let (changes, generation, start, quota, cold_permit) = {
             let mut registry = self.registry.lock().expect("runtime registry poisoned");
             let now = Instant::now();
@@ -875,7 +877,7 @@ impl ProviderRuntimeManager {
         let runtime = tokio::runtime::Handle::current();
         let sampler = measure
             .is_some()
-            .then(|| super::memory::RssSampler::start(Arc::clone(&self.probe)))
+            .then(|| self.probe_warnings.sampler(&self.probe))
             .flatten();
         // A bounded native thread owns completion and permits directly. Aborting an async
         // executor cannot lose completion, and Tokio shutdown does not wait past our deadline.
