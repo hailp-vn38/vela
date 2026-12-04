@@ -370,7 +370,7 @@ impl ProviderRuntimeManager {
         // Estimation must be cheap and metadata-only; native work belongs exclusively in build.
         let _timer = self.metrics.timer(super::RuntimePhase::Acquisition);
         let resource_key = self.builder.resource_key(&snapshot)?;
-        let bytes = self.builder.estimated_peak_bytes(&snapshot)?;
+        let bytes = self.builder.memory_profile(&snapshot)?.estimate_bytes();
         if bytes == 0 {
             return Err(RuntimeError::Configuration);
         }

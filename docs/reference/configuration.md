@@ -249,7 +249,9 @@ CAM++ là runtime tích hợp, không phải provider/Template binding. Kết qu
 
 Provider Runtime Manager có giới hạn. Chỉ bật sau khi đã đo từng adapter/model trên host triển khai; số đo chỉ còn hiệu lực khi revision model và execution settings không đổi.
 
-`max_parallel_loads` 1, `max_pending_loads` 8, `max_waiters` 64, `max_resident_bytes` 8 GiB, `max_resources` 16, `max_version_entries` 128, `admission_timeout_ms` 5000, `startup_timeout_ms` 60000, `failure_cooldown_ms` 1000, `idle_ttl_ms` 600000, kèm `[provider_runtime.estimated_peak_bytes]` theo adapter (ví dụ `campplus_sherpa` 256 MiB, `zerotts_onnx` 4 GiB, `vieneu` 4 GiB). Provider draft inference trong Studio cần manager và estimate cho adapter.
+`max_parallel_loads` 1, `max_pending_loads` 8, `max_waiters` 64, `max_resident_bytes` 8 GiB, `max_resources` 16, `max_version_entries` 128, `admission_timeout_ms` 5000, `startup_timeout_ms` 60000, `failure_cooldown_ms` 1000, `idle_ttl_ms` 600000.
+
+Estimate bộ nhớ của mỗi adapter không cần khai báo: adapter local dùng `default_peak_bytes_per_replica` trong registration nhân với số physical replica, adapter remote dùng 64 MiB. `[provider_runtime.estimated_peak_bytes]` là override tùy chọn theo adapter (ví dụ `campplus_sherpa` 256 MiB, `zerotts_onnx` 4 GiB, `vieneu` 4 GiB) và thắng mọi nguồn khác. Để bỏ một giá trị đã học bị sai, đặt override trong bảng này hoặc xóa dòng tương ứng trong bảng `provider_runtime_memory_estimates` rồi khởi động lại. Provider draft inference trong Studio cần manager.
 
 ## `[llm]`, `[llm.tools]`, `[agent]`
 

@@ -238,8 +238,7 @@ impl AppConfig {
                 .limits
                 .validate()
                 .map_err(|_| ConfigError::Validation("invalid provider runtime limits".into()))?;
-            if runtime.estimated_peak_bytes.is_empty()
-                || runtime.estimated_peak_bytes.len() > 64
+            if runtime.estimated_peak_bytes.len() > 64
                 || runtime.estimated_peak_bytes.values().any(|bytes| {
                     *bytes == 0
                         || runtime

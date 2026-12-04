@@ -12,7 +12,7 @@ Công thức cho các thay đổi thường gặp. Mỗi mục trỏ tới nơi 
 2. Thêm **một** `ProviderAdapterRegistration` vào `REGISTRATIONS` trong `providers/registry.rs`: nó cung cấp descriptor, factory, kiểm tra cấu hình/credential, health probe (`HealthProbe::Remote|LocalRuntime|LlmGatewayPool|None`) và, nếu chạy model trên host, local runtime registration cùng Provider Asset Manager. Adapter remote không có kế hoạch chuẩn bị model cục bộ.
 3. Thêm biến thể vào enum cấu hình typed tương ứng và khoản mục `[providers.<kind>.instances.<id>]`; cấu hình không chứa credential ([ADR 0062](../adr/0062-credential-free-typed-provider-config.md)).
 4. TTS: khai báo quy tắc binding, voice catalog và diagnostic trong thư mục adapter (`tts/rules.rs`, `voice_catalog.rs`).
-5. Khai báo ước lượng bộ nhớ đỉnh cho `[provider_runtime.estimated_peak_bytes]` và số luồng mặc định ở `[runtime.onnx.threads]` nếu dùng ONNX.
+5. Với adapter local, khai báo `default_peak_bytes_per_replica` trong `LocalAdapterRegistration` (đo bằng `provider-runtime-bench`, ghi số đo vào comment) và số luồng mặc định ở `[runtime.onnx.threads]` nếu dùng ONNX. Adapter không có `local` dùng mặc định 64 MiB. Bảng `[provider_runtime.estimated_peak_bytes]` chỉ là override tùy chọn của người vận hành.
 6. Test registry (kiểm các phần bắt buộc theo loại) và qualification ([ADR 0068](../adr/0068-compile-time-qualification-providers.md)); benchmark bằng `provider-bench`.
 7. Cập nhật `config.example.toml`, [configuration.md](../reference/configuration.md) và [providers.md](../guides/providers.md).
 

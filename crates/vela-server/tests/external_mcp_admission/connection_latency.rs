@@ -25,8 +25,11 @@ impl RuntimeResource for Resource {
     }
 }
 impl RuntimeMaterializer for GatedMaterializer {
-    fn estimated_peak_bytes(&self, _: &DesiredProvider) -> Result<u64, RuntimeError> {
-        Ok(1)
+    fn memory_profile(
+        &self,
+        _: &DesiredProvider,
+    ) -> Result<vela_server::services::provider_runtime::MemoryProfile, RuntimeError> {
+        Ok(vela_server::services::provider_runtime::MemoryProfile::configured(1))
     }
     fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
         Ok(1)

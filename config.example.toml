@@ -393,9 +393,11 @@ Bạn trả lời tự nhiên, thân thiện và súc tích.
 # failure_cooldown_ms = 1000
 # idle_ttl_ms = 600000
 #
+# Optional per-adapter overrides. Without a row, a local adapter uses the default declared in
+# its registration and a remote adapter uses 64 MiB. A row here wins over every other source.
 # [provider_runtime.estimated_peak_bytes]
 # CAM++: 256 MiB covers this Linux host measurement (115992 KiB peak, threads=1, synthetic 1-6s).
-# Remeasure on the deployment host before enabling the runtime manager.
+# Remeasure on the deployment host if you override it.
 # campplus_sherpa = 268435456
 # silero_onnx = 134217728
 # gipformer_sherpa_offline = 536870912

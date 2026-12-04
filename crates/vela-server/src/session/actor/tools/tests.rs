@@ -607,11 +607,14 @@ impl crate::services::provider_runtime::RuntimeResource for SwitchResource {
     }
 }
 impl crate::services::provider_runtime::RuntimeMaterializer for SwitchBuilder {
-    fn estimated_peak_bytes(
+    fn memory_profile(
         &self,
         _: &crate::database::DesiredProvider,
-    ) -> Result<u64, crate::services::provider_runtime::RuntimeError> {
-        Ok(1)
+    ) -> Result<
+        crate::services::provider_runtime::MemoryProfile,
+        crate::services::provider_runtime::RuntimeError,
+    > {
+        Ok(crate::services::provider_runtime::MemoryProfile::configured(1))
     }
     fn logical_capacity(
         &self,
@@ -722,11 +725,14 @@ struct HeldSwitchBuilder {
     release: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
 }
 impl crate::services::provider_runtime::RuntimeMaterializer for HeldSwitchBuilder {
-    fn estimated_peak_bytes(
+    fn memory_profile(
         &self,
         _: &crate::database::DesiredProvider,
-    ) -> Result<u64, crate::services::provider_runtime::RuntimeError> {
-        Ok(1)
+    ) -> Result<
+        crate::services::provider_runtime::MemoryProfile,
+        crate::services::provider_runtime::RuntimeError,
+    > {
+        Ok(crate::services::provider_runtime::MemoryProfile::configured(1))
     }
     fn logical_capacity(
         &self,

@@ -99,8 +99,11 @@ async fn draft_versions_are_isolated_from_database_and_deployment_and_bounded() 
     use vela_server::database::secrets::{EnvSecretResolver, SecretResolver};
     struct DraftBuilder;
     impl RuntimeMaterializer for DraftBuilder {
-        fn estimated_peak_bytes(&self, _: &DesiredProvider) -> Result<u64, RuntimeError> {
-            Ok(10)
+        fn memory_profile(
+            &self,
+            _: &DesiredProvider,
+        ) -> Result<vela_server::services::provider_runtime::MemoryProfile, RuntimeError> {
+            Ok(vela_server::services::provider_runtime::MemoryProfile::configured(10))
         }
         fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
             Ok(2)
@@ -258,8 +261,11 @@ async fn sibling_version_does_not_alias_failed_draining_or_quarantined_owner_wit
         fn resource_key(&self, _: &DesiredProvider) -> Result<Option<ResourceKey>, RuntimeError> {
             Ok(Some(ResourceKey([9_u8; 32])))
         }
-        fn estimated_peak_bytes(&self, _: &DesiredProvider) -> Result<u64, RuntimeError> {
-            Ok(10)
+        fn memory_profile(
+            &self,
+            _: &DesiredProvider,
+        ) -> Result<vela_server::services::provider_runtime::MemoryProfile, RuntimeError> {
+            Ok(vela_server::services::provider_runtime::MemoryProfile::configured(10))
         }
         fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
             Ok(2)

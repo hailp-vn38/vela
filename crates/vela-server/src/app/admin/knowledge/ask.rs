@@ -1466,8 +1466,11 @@ mod tests {
 
     struct ScriptedMaterializer(Arc<dyn LlmProvider>);
     impl RuntimeMaterializer for ScriptedMaterializer {
-        fn estimated_peak_bytes(&self, _: &DesiredProvider) -> Result<u64, RuntimeError> {
-            Ok(1)
+        fn memory_profile(
+            &self,
+            _: &DesiredProvider,
+        ) -> Result<crate::services::provider_runtime::MemoryProfile, RuntimeError> {
+            Ok(crate::services::provider_runtime::MemoryProfile::configured(1))
         }
         fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
             Ok(1)

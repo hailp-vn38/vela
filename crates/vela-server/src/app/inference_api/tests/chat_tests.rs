@@ -140,8 +140,8 @@ impl RuntimeResource for ScriptedResource {
 struct FakeMaterializer(Arc<dyn LlmProvider>);
 
 impl RuntimeMaterializer for FakeMaterializer {
-    fn estimated_peak_bytes(&self, _: &DesiredProvider) -> Result<u64, RuntimeError> {
-        Ok(1)
+    fn memory_profile(&self, _: &DesiredProvider) -> Result<crate::services::provider_runtime::MemoryProfile, RuntimeError> {
+        Ok(crate::services::provider_runtime::MemoryProfile::configured(1))
     }
 
     fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {

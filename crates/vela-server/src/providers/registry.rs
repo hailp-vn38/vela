@@ -85,6 +85,14 @@ pub struct LocalAdapterRegistration {
     /// Whether sessions run on the process ONNX Runtime environment, and so share its pool
     /// when `runtime.onnx.shared_pool_threads` is set. sherpa-onnx adapters own their threads.
     pub onnx_runtime_sessions: bool,
+    /// Peak resident bytes of one physical replica, used as the memory estimate when the
+    /// deployment config has no override and nothing has been measured.
+    pub default_peak_bytes_per_replica: u64,
+}
+
+/// `count` mebibytes in bytes, for readable per-replica estimates in registrations.
+pub const fn mebibytes(count: u64) -> u64 {
+    count * 1024 * 1024
 }
 
 impl LocalAdapterRegistration {
@@ -93,12 +101,14 @@ impl LocalAdapterRegistration {
         planner: &'static dyn LocalRuntimeAdapter,
         model_identity: &'static str,
         default_threads: i32,
+        default_peak_bytes_per_replica: u64,
     ) -> Self {
         Self {
             assets,
             planner,
             model_identity,
             default_threads,
+            default_peak_bytes_per_replica,
             preserve_model_selection: false,
             extra_executables: None,
             onnx_runtime_sessions: false,
@@ -245,6 +255,17 @@ impl ProviderAdapterRegistry {
     pub fn local(&self, adapter: &str) -> Option<&'static LocalAdapterRegistration> {
         self.registration(adapter)
             .and_then(|item| item.local.as_ref())
+    }
+
+    /// Every adapter that loads model files from this host.
+    pub fn local_adapters(
+        &self,
+    ) -> impl Iterator<Item = (&'static str, &'static LocalAdapterRegistration)> + '_ {
+        self.registrations.iter().filter_map(|item| {
+            item.local
+                .as_ref()
+                .map(|local| (item.descriptor.adapter, local))
+        })
     }
 
     pub fn validate_config(
