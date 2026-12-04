@@ -58,6 +58,8 @@ pub struct RuntimeAccounting {
     pub global_inference_usage: usize,
     pub physical_inference_usage: usize,
     pub reserved_build_bytes: u64,
+    /// OS memory still available when `accounting()` was called; None when unreadable.
+    pub available_bytes: Option<u64>,
     pub draining_bytes: u64,
     pub quarantined_bytes: u64,
     pub active_leases: usize,

@@ -37,6 +37,7 @@ pub struct ProviderRuntimeManager {
     metrics: Arc<super::RuntimeMetrics>,
     limits: RuntimeLimits,
     budget_bytes: u64,
+    probe: Arc<dyn super::MemoryProbe>,
     builder: Arc<dyn RuntimeMaterializer>,
     gate: Arc<AdmissionGate>,
     stopping: CancellationToken,
@@ -197,6 +198,7 @@ impl ProviderRuntimeManager {
             waiters: Arc::new(Semaphore::new(limits.max_waiters)),
             limits,
             budget_bytes,
+            probe,
             builder,
             gate,
             stopping: CancellationToken::new(),
@@ -334,6 +336,7 @@ impl ProviderRuntimeManager {
             {
                 Ok(Joined::Lease(lease)) => return Ok(lease),
                 // Speculation owns no loader slot after its first pass and must never queue.
+                Ok(Joined::OsMemoryShort) => return Err(RuntimeError::MemoryPressure),
                 Ok(Joined::Readmit) if admission.speculative => return Err(RuntimeError::Busy),
                 Ok(Joined::Readmit) => last_error = RuntimeError::Unavailable,
                 Err(RuntimeError::MemoryPressure) if admission.evict_on_pressure => {
@@ -393,6 +396,8 @@ impl ProviderRuntimeManager {
         if global_capacity.is_some_and(|value| !(1..=4096).contains(&value)) {
             return Err(RuntimeError::Configuration);
         }
+        // Read before the registry lock: the probe may block on OS calls.
+        let available = self.probe.available_bytes();
         let (changes, generation, start, quota, cold_permit) = {
             let mut registry = self.registry.lock().expect("runtime registry poisoned");
             let now = Instant::now();
@@ -483,6 +488,25 @@ impl ProviderRuntimeManager {
                         || bytes > self.budget_bytes.saturating_sub(registry.reserved_bytes)
                     {
                         return Err(RuntimeError::MemoryPressure);
+                    }
+                    // Pending builds may already occupy part of `available`; counting them
+                    // again is deliberately conservative.
+                    let pending_build_bytes: u64 = registry
+                        .entries
+                        .iter()
+                        .filter(|(v, e)| {
+                            **v == e.owner
+                                && matches!(e.state, RuntimeState::Queued | RuntimeState::Loading)
+                        })
+                        .map(|(_, e)| e.bytes)
+                        .sum();
+                    if available.is_some_and(|available| {
+                        bytes
+                            .saturating_add(super::memory::PRESSURE_FLOOR_BYTES)
+                            .saturating_add(pending_build_bytes)
+                            > available
+                    }) {
+                        return Ok(Joined::OsMemoryShort);
                     }
                     let attempt = self
                         .attempts
@@ -1261,6 +1285,7 @@ impl ProviderRuntimeManager {
         ids
     }
     pub fn accounting(&self) -> RuntimeAccounting {
+        let available_bytes = self.probe.available_bytes();
         let registry = self.registry.lock().expect("runtime registry poisoned");
         RuntimeAccounting {
             version_entries: registry.entries.len(),
@@ -1281,6 +1306,7 @@ impl ProviderRuntimeManager {
                 .filter_map(|(_, entry)| entry.physical_admission.as_ref())
                 .map(|quota| quota.view_usage())
                 .sum(),
+            available_bytes,
             reserved_build_bytes: registry
                 .entries
                 .values()
@@ -1343,6 +1369,8 @@ impl Admission {
 enum Joined {
     Lease(ResourceLease),
     Readmit,
+    /// Real OS memory cannot hold the new runtime; evicting bookkeeping entries would not help.
+    OsMemoryShort,
 }
 
 /// Identity rules shared by every acquisition path: database rows have positive ids and
