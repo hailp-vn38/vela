@@ -421,8 +421,10 @@ async fn managed_state(
         runtime_config.limits.clone(),
         Arc::new(builder),
         lifecycle.gate().clone(),
+        Arc::new(crate::services::provider::runtime::OsMemoryProbe),
     )
     .map_err(|_| ProviderStartupFailure::RuntimeManager)?;
+    manager.warn_overrides_above_budget(&runtime_config.estimated_peak_bytes);
     state = state.with_runtime_manager(manager.clone());
     bind_provider_health_observer(gateway.health_target, &state);
     let startup_deadline =

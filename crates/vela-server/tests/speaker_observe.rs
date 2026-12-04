@@ -111,7 +111,7 @@ async fn observe_with_policy(
             max_parallel_loads: 1,
             max_pending_loads: 1,
             max_waiters: 4,
-            max_resident_bytes: 8192,
+            max_resident_bytes: Some(8192),
             max_resources: 2,
             max_version_entries: 8,
             admission_timeout_ms: 1000,
@@ -120,6 +120,7 @@ async fn observe_with_policy(
         },
         Arc::new(FixedSpeakerFactory { fail }),
         AdmissionGate::open(),
+        Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
     )
     .unwrap();
     let lease = manager

@@ -151,7 +151,7 @@ pub fn zerotts_manager(
             max_parallel_loads: 1,
             max_pending_loads: 1,
             max_waiters: 4,
-            max_resident_bytes: 4096,
+            max_resident_bytes: Some(4096),
             max_resources: 2,
             max_version_entries: 8,
             admission_timeout_ms: 1000,
@@ -164,6 +164,7 @@ pub fn zerotts_manager(
             quotas,
         }),
         AdmissionGate::open(),
+        Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
     )
     .unwrap()
 }

@@ -65,7 +65,7 @@ async fn production_manager_materializer_owns_remote_runtime_and_acknowledged_un
             max_parallel_loads: 1,
             max_pending_loads: 1,
             max_waiters: 4,
-            max_resident_bytes: 8192,
+            max_resident_bytes: Some(8192),
             max_resources: 2,
             max_version_entries: 8,
             admission_timeout_ms: 1000,
@@ -74,6 +74,7 @@ async fn production_manager_materializer_owns_remote_runtime_and_acknowledged_un
         },
         Arc::new(builder),
         AdmissionGate::open(),
+        Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
     )
     .unwrap();
     let lease = manager
@@ -149,13 +150,10 @@ idle_ttl_ms=600000
 silero_onnx=134217728
 "#;
     let config: ProviderRuntimeConfig = toml::from_str(profile).unwrap();
-    assert_eq!(config.limits.max_resident_bytes, 8589934592);
-    assert!(
-        toml::from_str::<ProviderRuntimeConfig>(
-            &profile.replace("max_resident_bytes=8589934592", "")
-        )
-        .is_err()
-    );
+    assert_eq!(config.limits.max_resident_bytes, Some(8589934592));
+    let without_cap: ProviderRuntimeConfig =
+        toml::from_str(&profile.replace("max_resident_bytes=8589934592", "")).unwrap();
+    assert_eq!(without_cap.limits.max_resident_bytes, None);
     assert!(
         toml::from_str::<ProviderRuntimeConfig>(&format!("unknown_setting=1\n{profile}")).is_err()
     );

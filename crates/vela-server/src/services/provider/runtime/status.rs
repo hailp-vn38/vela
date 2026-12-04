@@ -50,6 +50,8 @@ impl RuntimeError {
 pub struct RuntimeAccounting {
     /// Conservative peak estimates retained through resident/draining/quarantined states.
     pub reserved_bytes: u64,
+    /// Resident budget admission reserves against, fixed when the manager is created.
+    pub budget_bytes: u64,
     pub resources: usize,
     pub version_entries: usize,
     pub logical_inference_usage: usize,

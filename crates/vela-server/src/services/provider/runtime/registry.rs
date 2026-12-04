@@ -36,6 +36,7 @@ fn log_quarantine(version: &ProviderVersion, cause: &'static str) {
 pub struct ProviderRuntimeManager {
     metrics: Arc<super::RuntimeMetrics>,
     limits: RuntimeLimits,
+    budget_bytes: u64,
     builder: Arc<dyn RuntimeMaterializer>,
     gate: Arc<AdmissionGate>,
     stopping: CancellationToken,
@@ -178,8 +179,15 @@ impl ProviderRuntimeManager {
         limits: RuntimeLimits,
         builder: Arc<dyn RuntimeMaterializer>,
         gate: Arc<AdmissionGate>,
+        probe: Arc<dyn super::MemoryProbe>,
     ) -> Result<Arc<Self>, RuntimeError> {
         limits.validate()?;
+        if probe.limit_bytes().is_none() {
+            tracing::warn!(
+                "os memory unreadable; resident budget uses configured or fallback value"
+            );
+        }
+        let budget_bytes = super::memory::resolve_budget(probe.as_ref(), limits.max_resident_bytes);
         let manager = Arc::new(Self {
             metrics: Arc::new(super::RuntimeMetrics::default()),
             loads: Arc::new(Semaphore::new(limits.max_parallel_loads)),
@@ -188,6 +196,7 @@ impl ProviderRuntimeManager {
             )),
             waiters: Arc::new(Semaphore::new(limits.max_waiters)),
             limits,
+            budget_bytes,
             builder,
             gate,
             stopping: CancellationToken::new(),
@@ -216,6 +225,23 @@ impl ProviderRuntimeManager {
             });
         }
         Ok(manager)
+    }
+
+    /// Log each configured estimate that can never be admitted under this manager's budget.
+    pub fn warn_overrides_above_budget<'a>(
+        &self,
+        overrides: impl IntoIterator<Item = (&'a String, &'a u64)>,
+    ) {
+        for (adapter, bytes) in overrides {
+            if *bytes > self.budget_bytes {
+                tracing::warn!(
+                    adapter = %adapter,
+                    bytes = *bytes,
+                    budget = self.budget_bytes,
+                    "configured estimate exceeds the resident budget"
+                );
+            }
+        }
     }
 
     /// Attach the deployment-wide pilot envelope. Cold materialization then admits
@@ -444,12 +470,17 @@ impl ProviderRuntimeManager {
                         .values()
                         .filter(|entry| entry.bytes > 0)
                         .count();
+                    if bytes > self.budget_bytes {
+                        tracing::warn!(
+                            adapter = %snapshot.adapter,
+                            bytes,
+                            budget = self.budget_bytes,
+                            "provider estimate exceeds the resident budget"
+                        );
+                        return Err(RuntimeError::Configuration);
+                    }
                     if resources >= self.limits.max_resources
-                        || bytes
-                            > self
-                                .limits
-                                .max_resident_bytes
-                                .saturating_sub(registry.reserved_bytes)
+                        || bytes > self.budget_bytes.saturating_sub(registry.reserved_bytes)
                     {
                         return Err(RuntimeError::MemoryPressure);
                     }
@@ -1269,6 +1300,7 @@ impl ProviderRuntimeManager {
                 .map(|entry| entry.bytes)
                 .sum(),
             reserved_bytes: registry.reserved_bytes,
+            budget_bytes: self.budget_bytes,
             resources: registry
                 .entries
                 .values()

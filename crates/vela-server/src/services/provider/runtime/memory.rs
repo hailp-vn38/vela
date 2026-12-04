@@ -1,0 +1,284 @@
+//! OS memory readings behind a replaceable seam, and the resident budget derived from them.
+use std::sync::Mutex;
+
+const GIB: u64 = 1024 * 1024 * 1024;
+
+/// Share of the process memory limit the manager is allowed to reserve.
+pub const BUDGET_FRACTION: f64 = 0.6;
+/// Budget used when neither the OS nor the configuration gives a number.
+pub const FALLBACK_BUDGET_BYTES: u64 = 8 * GIB;
+
+pub trait MemoryProbe: Send + Sync {
+    /// Process memory limit: cgroup `memory.max` or physical RAM. None when unreadable.
+    fn limit_bytes(&self) -> Option<u64>;
+    /// RAM still usable right now. None when unreadable.
+    fn available_bytes(&self) -> Option<u64>;
+    /// Resident set size of this process. None when unreadable.
+    fn process_rss_bytes(&self) -> Option<u64>;
+}
+
+/// Resident budget: the configured cap, bounded by `BUDGET_FRACTION` of the probed limit.
+/// An unreadable probe falls back to the configured cap, then to `FALLBACK_BUDGET_BYTES`.
+pub(crate) fn resolve_budget(probe: &dyn MemoryProbe, configured: Option<u64>) -> u64 {
+    match probe.limit_bytes() {
+        Some(limit) => {
+            let fraction = (limit as f64 * BUDGET_FRACTION).round() as u64;
+            configured.map_or(fraction, |cap| cap.min(fraction))
+        }
+        None => configured.unwrap_or(FALLBACK_BUDGET_BYTES),
+    }
+}
+
+/// Fixed readings for tests; each value can be changed while a manager is running.
+pub struct FixedMemoryProbe {
+    readings: Mutex<[Option<u64>; 3]>,
+}
+
+impl FixedMemoryProbe {
+    pub fn new(limit: Option<u64>, available: Option<u64>, rss: Option<u64>) -> Self {
+        Self {
+            readings: Mutex::new([limit, available, rss]),
+        }
+    }
+
+    /// A limit far above any test reservation, so configured caps decide the budget.
+    pub fn large() -> Self {
+        Self::new(Some(1 << 50), Some(1 << 50), Some(1 << 20))
+    }
+
+    pub fn unknown() -> Self {
+        Self::new(None, None, None)
+    }
+
+    pub fn set_available(&self, available: Option<u64>) {
+        self.readings.lock().expect("probe poisoned")[1] = available;
+    }
+
+    fn read(&self, index: usize) -> Option<u64> {
+        self.readings.lock().expect("probe poisoned")[index]
+    }
+}
+
+impl MemoryProbe for FixedMemoryProbe {
+    fn limit_bytes(&self) -> Option<u64> {
+        self.read(0)
+    }
+    fn available_bytes(&self) -> Option<u64> {
+        self.read(1)
+    }
+    fn process_rss_bytes(&self) -> Option<u64> {
+        self.read(2)
+    }
+}
+
+/// Reads the real machine: cgroup v2 and `/proc` on Linux, `sysinfo` on macOS.
+#[derive(Default)]
+pub struct OsMemoryProbe;
+
+impl MemoryProbe for OsMemoryProbe {
+    fn limit_bytes(&self) -> Option<u64> {
+        os::limits().map(|(limit, _)| limit)
+    }
+    fn available_bytes(&self) -> Option<u64> {
+        os::limits().map(|(_, available)| available)
+    }
+    fn process_rss_bytes(&self) -> Option<u64> {
+        os::process_rss()
+    }
+}
+
+#[cfg(target_os = "linux")]
+mod os {
+    use super::*;
+
+    pub fn limits() -> Option<(u64, u64)> {
+        let cgroup = std::fs::read_to_string("/proc/self/cgroup").ok();
+        let dir = cgroup
+            .as_deref()
+            .and_then(parse_cgroup_path)
+            .map(|path| format!("/sys/fs/cgroup/{}", path.trim_start_matches('/')));
+        let read = |name: &str| {
+            dir.as_ref()
+                .and_then(|dir| std::fs::read_to_string(format!("{dir}/{name}")).ok())
+        };
+        let meminfo = std::fs::read_to_string("/proc/meminfo").ok();
+        linux_limits(
+            read("memory.max").as_deref(),
+            read("memory.current").as_deref(),
+            read("memory.stat").as_deref(),
+            meminfo.as_deref(),
+        )
+    }
+
+    pub fn process_rss() -> Option<u64> {
+        let statm = std::fs::read_to_string("/proc/self/statm").ok()?;
+        // SAFETY: sysconf has no preconditions.
+        let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
+        parse_statm_rss(&statm, u64::try_from(page).ok().filter(|p| *p > 0)?)
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod os {
+    use sysinfo::{ProcessesToUpdate, System};
+
+    pub fn limits() -> Option<(u64, u64)> {
+        let mut system = System::new();
+        system.refresh_memory();
+        let total = system.total_memory();
+        // sysinfo reports `available_memory() == 0` on some macOS versions; used memory
+        // already counts compressed pages, so total minus used is the conservative stand-in.
+        let available = match system.available_memory() {
+            0 => total.saturating_sub(system.used_memory()),
+            reported => reported,
+        };
+        (total > 0 && available > 0).then_some((total, available.min(total)))
+    }
+
+    pub fn process_rss() -> Option<u64> {
+        let pid = sysinfo::get_current_pid().ok()?;
+        let mut system = System::new();
+        system.refresh_processes(ProcessesToUpdate::Some(&[pid]), true);
+        system.process(pid).map(|process| process.memory())
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+mod os {
+    pub fn limits() -> Option<(u64, u64)> {
+        None
+    }
+    pub fn process_rss() -> Option<u64> {
+        None
+    }
+}
+
+/// Path of the process cgroup from the `0::<path>` line of `/proc/self/cgroup`.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn parse_cgroup_path(content: &str) -> Option<String> {
+    content
+        .lines()
+        .find_map(|line| line.strip_prefix("0::"))
+        .map(|path| path.trim().to_owned())
+}
+
+/// `memory.max`; None for the literal `max` or unparsable content.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn parse_memory_max(content: &str) -> Option<u64> {
+    content.trim().parse().ok()
+}
+
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn parse_inactive_file(stat: &str) -> Option<u64> {
+    stat.lines().find_map(|line| {
+        let (key, value) = line.split_once(' ')?;
+        (key == "inactive_file").then(|| value.trim().parse().ok())?
+    })
+}
+
+/// `(MemTotal, MemAvailable)` in bytes from `/proc/meminfo`.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn parse_meminfo(content: &str) -> Option<(u64, u64)> {
+    let field = |name: &str| {
+        content.lines().find_map(|line| {
+            let rest = line.strip_prefix(name)?.strip_prefix(':')?;
+            let kib: u64 = rest.trim().strip_suffix("kB")?.trim().parse().ok()?;
+            Some(kib * 1024)
+        })
+    };
+    Some((field("MemTotal")?, field("MemAvailable")?))
+}
+
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn parse_statm_rss(content: &str, page_size: u64) -> Option<u64> {
+    let pages: u64 = content.split_whitespace().nth(1)?.parse().ok()?;
+    Some(pages * page_size)
+}
+
+/// `(limit, available)` from cgroup v2 files when `memory.max` is finite, else from meminfo.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn linux_limits(
+    max: Option<&str>,
+    current: Option<&str>,
+    stat: Option<&str>,
+    meminfo: Option<&str>,
+) -> Option<(u64, u64)> {
+    if let (Some(max), Some(current)) = (
+        max.and_then(parse_memory_max),
+        current.and_then(parse_memory_max),
+    ) {
+        let inactive = stat.and_then(parse_inactive_file).unwrap_or(0);
+        let used = current.saturating_sub(inactive);
+        return Some((max, max.saturating_sub(used)));
+    }
+    meminfo.and_then(parse_meminfo)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn m1_unknown_probe_falls_back_to_configured_budget() {
+        let probe = FixedMemoryProbe::unknown();
+        assert_eq!(resolve_budget(&probe, Some(123_456)), 123_456);
+    }
+
+    #[test]
+    fn m1_unknown_probe_without_config_uses_fallback() {
+        let probe = FixedMemoryProbe::unknown();
+        assert_eq!(resolve_budget(&probe, None), 8 * GIB);
+    }
+
+    #[test]
+    fn budget_is_configured_cap_bounded_by_sixty_percent_of_limit() {
+        let probe = FixedMemoryProbe::new(Some(10 * GIB), Some(10 * GIB), None);
+        assert_eq!(resolve_budget(&probe, Some(4 * GIB)), 4 * GIB);
+        assert_eq!(resolve_budget(&probe, None), 6 * GIB);
+        assert_eq!(resolve_budget(&probe, Some(9 * GIB)), 6 * GIB);
+    }
+
+    #[test]
+    fn cgroup_available_excludes_reclaimable_page_cache() {
+        let limits = linux_limits(
+            Some("4294967296\n"),
+            Some("3221225472\n"),
+            Some("anon 1\ninactive_file 1073741824\nactive_file 5\n"),
+            None,
+        );
+        assert_eq!(limits, Some((4 * GIB, 2 * GIB)));
+    }
+
+    #[test]
+    fn unlimited_cgroup_uses_meminfo() {
+        let meminfo = "MemTotal:       16384 kB\nMemFree: 1 kB\nMemAvailable:    8192 kB\n";
+        let limits = linux_limits(Some("max\n"), Some("100\n"), None, Some(meminfo));
+        assert_eq!(limits, Some((16384 * 1024, 8192 * 1024)));
+        assert_eq!(linux_limits(None, None, None, Some(meminfo)), limits);
+    }
+
+    #[test]
+    fn cgroup_path_comes_from_unified_hierarchy_line() {
+        let content = "12:cpu:/legacy\n0::/system.slice/vela.service\n";
+        assert_eq!(
+            parse_cgroup_path(content).as_deref(),
+            Some("/system.slice/vela.service")
+        );
+        assert_eq!(parse_cgroup_path("1:name=systemd:/x\n"), None);
+    }
+
+    #[test]
+    fn statm_resident_pages_scale_by_page_size() {
+        assert_eq!(parse_statm_rss("100 25 3 1 0 9 0\n", 4096), Some(25 * 4096));
+    }
+
+    #[test]
+    fn os_probe_reports_sane_readings() {
+        let probe = OsMemoryProbe;
+        let limit = probe.limit_bytes().expect("limit readable");
+        let available = probe.available_bytes().expect("available readable");
+        let rss = probe.process_rss_bytes().expect("rss readable");
+        assert!(0 < available && available <= limit);
+        assert!(rss > 0);
+    }
+}

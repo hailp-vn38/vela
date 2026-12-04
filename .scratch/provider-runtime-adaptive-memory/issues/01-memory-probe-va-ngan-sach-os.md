@@ -38,3 +38,5 @@ Xem spec: [MemoryProbe](../spec.md#memoryprobe-servicesproviderruntimememoryrs-m
 - [ ] `scripts/agent-test.sh targeted provider_runtime vela-server` pass; `package vela-server` pass.
 
 ## Comments
+
+- macOS dev (16 GiB, sysinfo 0.37): `limit` = 17179869184 (16 GiB). `available_memory()` returns 0 on this host, so the probe uses `total - used_memory()` = about 4.6 GiB (used 12.5 GiB, which includes compressed pages). Budget at 0.6 is about 9.6 GiB; not abnormal for this load. `process` feature does not exist in sysinfo 0.37 (process support is in `system`), so Cargo.toml is unchanged.
