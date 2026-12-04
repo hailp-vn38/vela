@@ -120,7 +120,7 @@ impl DurationSummary {
     }
 }
 pub struct RuntimeMetrics {
-    counters: [AtomicU64; 11],
+    counters: [AtomicU64; 12],
     durations: [Mutex<DurationSummary>; RuntimePhase::WsConnect as usize + 1],
     voice_admission_waits: [[Mutex<DurationSummary>; VoiceAdmissionOutcome::ALL.len()];
         VoiceAdmissionWorkload::ALL.len()],
