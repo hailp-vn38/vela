@@ -197,3 +197,169 @@ async fn probe_is_read_on_every_acquire() {
     probe.set_available(Some(1 << 40));
     drop(manager.acquire(snapshot(2)).await.unwrap());
 }
+
+/// Probe whose `available` follows a script, one entry per read; the last entry repeats.
+struct ScriptedProbe(std::sync::Mutex<std::collections::VecDeque<Option<u64>>>);
+impl ScriptedProbe {
+    fn script(&self, reads: impl IntoIterator<Item = Option<u64>>) {
+        *self.0.lock().unwrap() = reads.into_iter().collect();
+    }
+}
+impl vela_server::services::provider::runtime::MemoryProbe for ScriptedProbe {
+    fn limit_bytes(&self) -> Option<u64> {
+        Some(1 << 50)
+    }
+    fn available_bytes(&self) -> Option<u64> {
+        let mut script = self.0.lock().unwrap();
+        if script.len() > 1 {
+            script.pop_front().unwrap()
+        } else {
+            script[0]
+        }
+    }
+    fn process_rss_bytes(&self) -> Option<u64> {
+        None
+    }
+}
+
+fn pressure_evictions(manager: &ProviderRuntimeManager) -> u64 {
+    manager.metrics().snapshot()["counters"]["pressure_eviction"]
+        .as_u64()
+        .expect("pressure eviction counter")
+}
+
+fn ready(manager: &ProviderRuntimeManager, revision: i64) -> bool {
+    manager.inspect(1, 1).ready_revisions.contains(&revision)
+}
+
+const LOW: u64 = PRESSURE_FLOOR_BYTES - 1;
+
+#[tokio::test]
+async fn m6_pressure_evicts_idle_runtime() {
+    let probe = Arc::new(ScriptedProbe(std::sync::Mutex::new([Some(1 << 40)].into())));
+    let manager = ProviderRuntimeManager::new(
+        os_limits(),
+        Arc::new(Builder(Arc::default())),
+        AdmissionGate::open(),
+        probe.clone(),
+    )
+    .unwrap();
+    drop(manager.acquire(snapshot(1)).await.unwrap());
+    drop(manager.acquire(snapshot(2)).await.unwrap());
+    // Cycle start reads low, the re-read after the first drain has recovered.
+    probe.script([Some(LOW), Some(2 * PRESSURE_FLOOR_BYTES)]);
+    manager.relieve_memory_pressure().await;
+    assert_eq!(pressure_evictions(&manager), 1);
+    assert_eq!(evictions(&manager), 1);
+    assert!(!ready(&manager, 1) && ready(&manager, 2));
+    assert_eq!(manager.accounting().reserved_bytes, 10);
+}
+
+fn os_limits() -> RuntimeLimits {
+    RuntimeLimits {
+        max_parallel_loads: 1,
+        max_pending_loads: 4,
+        max_waiters: 16,
+        max_resident_bytes: Some(1000),
+        max_resources: 4,
+        max_version_entries: 8,
+        admission_timeout_ms: 1000,
+        failure_cooldown_ms: 100,
+        idle_ttl_ms: 60_000,
+    }
+}
+
+#[tokio::test]
+async fn m6_pressure_stops_without_progress() {
+    let probe = probe_with_available(Some(1 << 40));
+    let manager = os_manager(Arc::new(Builder(Arc::default())), probe.clone());
+    for revision in 1..=3 {
+        drop(manager.acquire(snapshot(revision)).await.unwrap());
+    }
+    probe.set_available(Some(LOW));
+    manager.relieve_memory_pressure().await;
+    assert_eq!(pressure_evictions(&manager), 1);
+    assert!(!ready(&manager, 1) && ready(&manager, 2) && ready(&manager, 3));
+}
+
+struct StuckResource;
+impl RuntimeResource for StuckResource {
+    fn unload(&self) -> bool {
+        false
+    }
+}
+struct StuckBuilder;
+impl RuntimeMaterializer for StuckBuilder {
+    fn memory_profile(
+        &self,
+        _: &DesiredProvider,
+    ) -> Result<vela_server::services::provider_runtime::MemoryProfile, RuntimeError> {
+        Ok(vela_server::services::provider_runtime::MemoryProfile::configured(10))
+    }
+    fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
+        Ok(2)
+    }
+    fn build(
+        &self,
+        _: &DesiredProvider,
+        _: Option<PreparedRuntime>,
+        _: vela_server::workers::ProviderRuntimeAdmission,
+    ) -> Result<Arc<dyn RuntimeResource>, RuntimeError> {
+        Ok(Arc::new(StuckResource))
+    }
+}
+
+#[tokio::test]
+async fn m6_pressure_drain_error_ends_cycle_and_next_cycle_runs() {
+    let probe = probe_with_available(Some(1 << 40));
+    let manager = os_manager(Arc::new(StuckBuilder), probe.clone());
+    drop(manager.acquire(snapshot(1)).await.unwrap());
+    drop(manager.acquire(snapshot(2)).await.unwrap());
+    probe.set_available(Some(LOW));
+    assert_eq!(manager.relieve_memory_pressure().await, 0);
+    assert_eq!(pressure_evictions(&manager), 0);
+    // The error ends the cycle only; a later cycle still runs and returns.
+    assert_eq!(manager.relieve_memory_pressure().await, 0);
+}
+
+#[tokio::test]
+async fn m6_pressure_skips_leased_and_retained() {
+    let health = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let probe = probe_with_available(Some(1 << 40));
+    let manager = os_manager(Arc::new(HealthBuilder(health)), probe.clone());
+    let mut deployment = snapshot(1);
+    deployment.id = 0;
+    let retained = manager
+        .acquire_deployment_until(deployment, manager.admission_deadline())
+        .await
+        .unwrap();
+    manager.retain_deployment(retained.version()).unwrap();
+    drop(retained);
+    let leased = manager.acquire(snapshot(2)).await.unwrap();
+    probe.set_available(Some(LOW));
+    assert_eq!(manager.relieve_memory_pressure().await, 0);
+    assert_eq!(pressure_evictions(&manager), 0);
+    assert_eq!(manager.accounting().reserved_bytes, 20);
+    drop(leased);
+}
+
+#[tokio::test]
+async fn m1_unknown_available_does_not_evict() {
+    let probe = probe_with_available(Some(1 << 40));
+    let manager = os_manager(Arc::new(Builder(Arc::default())), probe.clone());
+    drop(manager.acquire(snapshot(1)).await.unwrap());
+    probe.set_available(None);
+    assert_eq!(manager.relieve_memory_pressure().await, 0);
+    assert!(ready(&manager, 1));
+}
+
+#[tokio::test]
+async fn pressure_task_does_not_keep_manager_alive() {
+    let manager = os_manager(
+        Arc::new(Builder(Arc::default())),
+        probe_with_available(None),
+    );
+    let weak = Arc::downgrade(&manager);
+    drop(manager);
+    assert!(weak.upgrade().is_none());
+}

@@ -37,7 +37,7 @@ pub struct ProviderRuntimeManager {
     metrics: Arc<super::RuntimeMetrics>,
     limits: RuntimeLimits,
     budget_bytes: u64,
-    probe: Arc<dyn super::MemoryProbe>,
+    pub(super) probe: Arc<dyn super::MemoryProbe>,
     builder: Arc<dyn RuntimeMaterializer>,
     gate: Arc<AdmissionGate>,
     stopping: CancellationToken,
@@ -223,6 +223,15 @@ impl ProviderRuntimeManager {
                     tokio::select! { _ = stopping.cancelled() => break, _ = tokio::time::sleep(interval) => {} }
                     let Some(manager) = weak.upgrade() else { break };
                     let _ = manager.evict_expired().await;
+                }
+            });
+            let weak = Arc::downgrade(&manager);
+            let stopping = manager.stopping.clone();
+            runtime.spawn(async move {
+                loop {
+                    tokio::select! { _ = stopping.cancelled() => break, _ = tokio::time::sleep(super::memory::PRESSURE_CHECK_INTERVAL) => {} }
+                    let Some(manager) = weak.upgrade() else { break };
+                    manager.relieve_memory_pressure().await;
                 }
             });
         }
