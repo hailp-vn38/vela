@@ -1,5 +1,6 @@
 //! Application-owned exact-version acquisition. No database access or Voice Session state.
 mod budget;
+mod estimates;
 mod factory;
 mod identity;
 mod lease;
@@ -11,6 +12,7 @@ mod registry;
 mod status;
 
 pub use budget::RuntimeLimits;
+pub use estimates::{EstimateStore, MemoryEstimateStore, StoreError};
 pub use factory::{FactoryDiagnostics, FactoryMaterializer};
 pub use identity::{ProviderIdentity, ProviderVersion, ResourceKey};
 pub use lease::ResourceLease;

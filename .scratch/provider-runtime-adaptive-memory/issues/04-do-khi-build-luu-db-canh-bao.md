@@ -1,6 +1,6 @@
 # 04: Đo RSS khi build, lưu giá trị đã học, cảnh báo vượt estimate
 
-Status: ready-for-agent
+Status: resolved
 
 **What to build:** Mỗi lần build adapter local, manager đo phần RSS tăng thêm và lưu giá trị đã học theo dấu vân tay vào application DB. Admission sau đó dùng giá trị này, kể cả sau restart. Số đo thật vượt reservation thì có cảnh báo.
 
@@ -57,3 +57,8 @@ Xem spec: [EstimateStore](../spec.md#estimatestore), [Bảng](../spec.md#bảng-
 - [ ] `scripts/agent-test.sh targeted provider_runtime vela-server` pass; `targeted database vela-server` pass; `package vela-server` pass.
 
 ## Comments
+
+## Answer
+
+Đã đo peak khi build, lưu estimate học được vào DB (migration 0149) và cảnh báo khi vượt estimate (EstimateExceeded). Commit 3680097b.
+Lệch so với kế hoạch (M8): build speculative nhả permit rồi acquire toàn bộ permit thay vì merge, để tránh deadlock.

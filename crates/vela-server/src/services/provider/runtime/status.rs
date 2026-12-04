@@ -65,6 +65,8 @@ pub struct RuntimeAccounting {
     pub active_leases: usize,
     pub waiters: usize,
     pub build_attempts: u64,
+    /// Fingerprints with a learned estimate.
+    pub learned_estimates: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
