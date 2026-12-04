@@ -128,7 +128,7 @@ async fn draft_versions_are_isolated_from_database_and_deployment_and_bounded() 
             max_parallel_loads: 1,
             max_pending_loads: 1,
             max_waiters: 4,
-            max_resident_bytes: 20,
+            max_resident_bytes: Some(20),
             max_resources: 2,
             max_version_entries: 2,
             admission_timeout_ms: 1000,
@@ -137,6 +137,7 @@ async fn draft_versions_are_isolated_from_database_and_deployment_and_bounded() 
         },
         Arc::new(DraftBuilder),
         AdmissionGate::open(),
+        Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
     )
     .unwrap();
     let mut draft = snapshot(1);
@@ -186,7 +187,7 @@ async fn deployment_acquisition_evicts_idle_database_provider_under_memory_press
             max_parallel_loads: 1,
             max_pending_loads: 2,
             max_waiters: 8,
-            max_resident_bytes: 10,
+            max_resident_bytes: Some(10),
             max_resources: 1,
             max_version_entries: 4,
             admission_timeout_ms: 1000,
@@ -195,6 +196,7 @@ async fn deployment_acquisition_evicts_idle_database_provider_under_memory_press
         },
         Arc::new(Builder(count.clone())),
         AdmissionGate::open(),
+        Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
     )
     .unwrap();
 
@@ -296,7 +298,7 @@ async fn sibling_version_does_not_alias_failed_draining_or_quarantined_owner_wit
         max_parallel_loads: 2,
         max_pending_loads: 2,
         max_waiters: 8,
-        max_resident_bytes: 40,
+        max_resident_bytes: Some(40),
         max_resources: 4,
         max_version_entries: 8,
         admission_timeout_ms: 1000,
@@ -316,6 +318,7 @@ async fn sibling_version_does_not_alias_failed_draining_or_quarantined_owner_wit
         limits.clone(),
         failed_builder.clone(),
         AdmissionGate::open(),
+        Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
     )
     .unwrap();
     assert!(matches!(
@@ -345,6 +348,7 @@ async fn sibling_version_does_not_alias_failed_draining_or_quarantined_owner_wit
         limits.clone(),
         quarantined_builder.clone(),
         AdmissionGate::open(),
+        Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
     )
     .unwrap();
     let first = manager.acquire(snapshot(1)).await.unwrap();
@@ -367,9 +371,13 @@ async fn sibling_version_does_not_alias_failed_draining_or_quarantined_owner_wit
         drain_entered: Some(drain_entered),
         drain_release: Some(Arc::new(std::sync::Mutex::new(drain_release_rx))),
     });
-    let manager =
-        ProviderRuntimeManager::new(limits, draining_builder.clone(), AdmissionGate::open())
-            .unwrap();
+    let manager = ProviderRuntimeManager::new(
+        limits,
+        draining_builder.clone(),
+        AdmissionGate::open(),
+        Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
+    )
+    .unwrap();
     drop(manager.acquire(snapshot(1)).await.unwrap());
     let evict_task = {
         let manager = manager.clone();

@@ -5,6 +5,7 @@ mod identity;
 mod lease;
 mod lifecycle;
 mod materialize;
+mod memory;
 mod plan;
 mod registry;
 mod status;
@@ -15,6 +16,9 @@ pub use identity::{ProviderIdentity, ProviderVersion, ResourceKey};
 pub use lease::ResourceLease;
 pub use materialize::{
     MaterializationTimings, PreparedRuntime, RuntimeMaterializer, RuntimeResource,
+};
+pub use memory::{
+    BUDGET_FRACTION, FALLBACK_BUDGET_BYTES, FixedMemoryProbe, MemoryProbe, OsMemoryProbe,
 };
 pub use plan::{LocalExecutionRequirements, LocalRuntimePlan, PhysicalCapacity};
 pub use registry::ProviderRuntimeManager;

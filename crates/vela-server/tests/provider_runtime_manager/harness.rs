@@ -55,7 +55,7 @@ pub fn manager(count: Arc<AtomicUsize>) -> Arc<ProviderRuntimeManager> {
             max_parallel_loads: 1,
             max_pending_loads: 4,
             max_waiters: 16,
-            max_resident_bytes: 40,
+            max_resident_bytes: Some(40),
             max_resources: 4,
             max_version_entries: 8,
             admission_timeout_ms: 1000,
@@ -64,6 +64,7 @@ pub fn manager(count: Arc<AtomicUsize>) -> Arc<ProviderRuntimeManager> {
         },
         Arc::new(Builder(count)),
         AdmissionGate::open(),
+        Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
     )
     .unwrap()
 }
@@ -119,7 +120,7 @@ pub fn failure_manager(
             max_parallel_loads: 1,
             max_pending_loads: 1,
             max_waiters: 2,
-            max_resident_bytes: 20,
+            max_resident_bytes: Some(20),
             max_resources: 2,
             max_version_entries: 2,
             admission_timeout_ms: 1000,
@@ -128,6 +129,7 @@ pub fn failure_manager(
         },
         Arc::new(FailureBuilder(count, failure)),
         AdmissionGate::open(),
+        Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
     )
     .unwrap()
 }
@@ -311,7 +313,7 @@ pub fn gated_manager(
             max_parallel_loads: 1,
             max_pending_loads: 0,
             max_waiters: 8,
-            max_resident_bytes: 40,
+            max_resident_bytes: Some(40),
             max_resources: 4,
             max_version_entries: 8,
             admission_timeout_ms: 1000,
@@ -323,6 +325,7 @@ pub fn gated_manager(
             release: std::sync::Mutex::new(release),
         }),
         AdmissionGate::open(),
+        Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
     )
     .unwrap()
 }

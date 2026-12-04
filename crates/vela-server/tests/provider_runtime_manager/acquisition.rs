@@ -38,7 +38,7 @@ async fn sequential_cold_acquisitions_release_the_only_load_slot_before_ready() 
                 max_parallel_loads: 1,
                 max_pending_loads: 0,
                 max_waiters: 16,
-                max_resident_bytes: 40,
+                max_resident_bytes: Some(40),
                 max_resources: 4,
                 max_version_entries: 8,
                 admission_timeout_ms: 2000,
@@ -47,6 +47,7 @@ async fn sequential_cold_acquisitions_release_the_only_load_slot_before_ready() 
             },
             Arc::new(Builder(count.clone())),
             AdmissionGate::open(),
+            Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
         )
         .unwrap();
         let mut leases = Vec::new();
@@ -66,7 +67,7 @@ async fn waiter_timeout_retains_native_attempt_memory_and_load_capacity() {
             max_parallel_loads: 1,
             max_pending_loads: 1,
             max_waiters: 2,
-            max_resident_bytes: 40,
+            max_resident_bytes: Some(40),
             max_resources: 1,
             max_version_entries: 2,
             admission_timeout_ms: 1000,
@@ -78,6 +79,7 @@ async fn waiter_timeout_retains_native_attempt_memory_and_load_capacity() {
             release: std::sync::Mutex::new(release_rx),
         }),
         AdmissionGate::open(),
+        Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
     )
     .unwrap();
     let caller = {

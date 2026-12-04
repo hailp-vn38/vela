@@ -758,7 +758,7 @@ fn switch_manager(
             max_parallel_loads: 1,
             max_pending_loads: 4,
             max_waiters: 8,
-            max_resident_bytes: 8,
+            max_resident_bytes: Some(8),
             max_resources: 8,
             max_version_entries: 16,
             admission_timeout_ms: 1000,
@@ -767,6 +767,7 @@ fn switch_manager(
         },
         Arc::new(SwitchBuilder(catalog)),
         AdmissionGate::open(),
+        Arc::new(crate::services::provider::runtime::FixedMemoryProbe::large()),
     )
     .unwrap()
 }

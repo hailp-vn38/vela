@@ -551,7 +551,7 @@ pub async fn start_with_materializer(
                 max_parallel_loads: 1,
                 max_pending_loads: 8,
                 max_waiters: 16,
-                max_resident_bytes: 16,
+                max_resident_bytes: Some(16),
                 max_resources: 8,
                 max_version_entries: 16,
                 admission_timeout_ms: 5000,
@@ -560,6 +560,7 @@ pub async fn start_with_materializer(
             },
             materializer,
             state.admission_gate().clone(),
+            Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
         )
         .unwrap();
         state = state.with_runtime_manager(manager);

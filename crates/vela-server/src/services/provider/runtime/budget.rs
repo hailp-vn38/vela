@@ -8,7 +8,8 @@ pub struct RuntimeLimits {
     pub max_parallel_loads: usize,
     pub max_pending_loads: usize,
     pub max_waiters: usize,
-    pub max_resident_bytes: u64,
+    #[serde(default)]
+    pub max_resident_bytes: Option<u64>,
     pub max_resources: usize,
     pub max_version_entries: usize,
     pub admission_timeout_ms: u64,
@@ -21,7 +22,7 @@ impl RuntimeLimits {
         if !(1..=16).contains(&self.max_parallel_loads)
             || self.max_pending_loads > 256
             || !(1..=4096).contains(&self.max_waiters)
-            || self.max_resident_bytes == 0
+            || self.max_resident_bytes == Some(0)
             || !(1..=256).contains(&self.max_resources)
             || !(self.max_resources..=4096).contains(&self.max_version_entries)
             || !(1..=120_000).contains(&self.admission_timeout_ms)

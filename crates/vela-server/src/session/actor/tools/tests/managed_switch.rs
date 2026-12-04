@@ -123,7 +123,7 @@ async fn abort_while_native_switch_build_is_blocked_cannot_commit_late_completio
             max_parallel_loads: 1,
             max_pending_loads: 0,
             max_waiters: 8,
-            max_resident_bytes: 8,
+            max_resident_bytes: Some(8),
             max_resources: 8,
             max_version_entries: 16,
             admission_timeout_ms: 1000,
@@ -136,6 +136,7 @@ async fn abort_while_native_switch_build_is_blocked_cannot_commit_late_completio
             release: std::sync::Mutex::new(release_rx),
         }),
         AdmissionGate::open(),
+        Arc::new(crate::services::provider::runtime::FixedMemoryProbe::large()),
     )
     .unwrap();
     actor.switch_catalog.manager = Some(manager.clone());
