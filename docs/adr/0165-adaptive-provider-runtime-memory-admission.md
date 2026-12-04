@@ -23,16 +23,20 @@ Cách này có bốn vấn đề:
 
 2. **Admission xét thêm RAM đang trống thật.** Một runtime mới chỉ được admit khi thỏa cả hai điều kiện:
    - `bytes ≤ ngân sách − reserved_bytes` (sổ sách, như hiện tại);
-   - `bytes + floor ≤ available_now`. `available_now` là `MemAvailable` (Linux), `memory.max − memory.current` (cgroup), hoặc RAM trống theo `sysinfo` (macOS). `floor` mặc định là 512 MiB.
+   - `bytes + floor + pending ≤ available_now`. `pending` là tổng reservation của các build chưa xong. `available_now` là `MemAvailable` (Linux), `memory.max − (memory.current − inactive_file)` của cgroup chứa process, hoặc RAM trống theo `sysinfo` (macOS). Trừ `inactive_file` vì `memory.current` tính cả page cache thu hồi được. `floor` mặc định là 512 MiB.
 
    Không thỏa thì trả `MemoryPressure` như hiện tại. Probe đọc RAM chỉ đọc metadata của OS, đúng quy tắc "estimation must be cheap" đang có trong `acquire_version_until`.
+
+   Thiếu RAM OS không kích hoạt evict trên đường acquire. Chỉ thiếu chỗ trong sổ sách mới evict như hiện tại. Unload chưa chắc trả RAM về OS vì allocator có thể giữ lại trang nhớ, nên evict ở đây có thể mất nhiều runtime mà admission vẫn thất bại. Giải phóng RAM OS là việc của mục 6.
+
+   Một estimate lớn hơn ngân sách thì không bao giờ admit được. Override hoặc giá trị mặc định lớn hơn ngân sách trả `Configuration`, không trả `MemoryPressure`. Giá trị đã học lớn hơn ngân sách bị kẹp về ngân sách khi dùng cho admission.
 
 3. **Estimate lấy theo thứ tự sau:**
    1. Override trong `[provider_runtime.estimated_peak_bytes]`, nếu người vận hành có đặt. Bảng này trở thành tùy chọn và được phép rỗng.
    2. Giá trị đã học (mục 4) cho đúng dấu vân tay của runtime.
    3. Giá trị mặc định do `ProviderAdapterRegistration` khai báo. Adapter local khai báo một giá trị bảo thủ trong `LocalAdapterRegistration`; adapter không có `local` dùng 64 MiB.
 
-   Dấu vân tay gồm adapter, `model_identity` hoặc fingerprint của asset, số thread ONNX, và physical capacity của pool. Một trong các giá trị đó đổi thì dấu vân tay đổi và giá trị đã học cũ không còn được dùng. Quy tắc "đổi model hoặc execution settings thì đo lại" vì vậy được áp dụng tự động.
+   Dấu vân tay gồm adapter, `model_identity`, revision của asset, model đã chọn, số thread ONNX, và physical capacity của pool. Một trong các giá trị đó đổi thì dấu vân tay đổi và giá trị đã học cũ không còn được dùng. Quy tắc "đổi model hoặc execution settings thì đo lại" vì vậy được áp dụng tự động.
 
 4. **Manager tự đo khi build.** Build đã đi qua semaphore `loads` (`max_parallel_loads`, mặc định 1). Với mỗi lần build của adapter local:
    - đọc RSS của process ngay trước `prepare_artifacts`;
@@ -40,28 +44,30 @@ Cách này có bốn vấn đề:
    - `học = (peak − RSS trước) × 1.3`, làm tròn lên MiB;
    - lưu `max(giá trị cũ, học)` theo dấu vân tay. Giá trị đã học chỉ tăng, không giảm.
 
-   Với adapter chưa có giá trị đã học, nếu `max_parallel_loads > 1` thì manager vẫn chỉ cho một build như vậy chạy một mình, để phần RSS tăng thêm thuộc về đúng runtime đó.
+   Với adapter chưa có giá trị đã học, nếu `max_parallel_loads > 1` thì manager vẫn không cho build nào khác chạy song song với build đó, để phần RSS tăng thêm thuộc về đúng runtime đó. Quy tắc này chỉ loại trừ build; unload và inference của runtime khác vẫn có thể chạy cùng lúc.
 
    Adapter không có `local` không được đo. Chúng dùng giá trị mặc định ở mục 3.
 
 5. **Giá trị đã học lưu trong application DB**, bảng `provider_runtime_memory_estimates(fingerprint PRIMARY KEY, adapter, peak_bytes, samples, updated_at)`, thêm bằng migration forward-only theo [ADR 0063](0063-forward-only-schema-migrations.md). Ghi xảy ra sau khi build xong, ngoài lock của registry. Ghi lỗi thì chỉ log, không làm build thất bại. Manager không có database thì giá trị chỉ được giữ trong bộ nhớ của process.
 
-6. **Tự evict khi RAM thấp.** Một task nền đọc `available_now` mỗi 5 giây. Khi `available_now < floor`, nó lần lượt unload các runtime không còn lease và không bị retain, bắt đầu từ runtime idle lâu nhất, cho tới khi `available_now ≥ 2 × floor` hoặc không còn gì để unload. Unload đi qua đường drain hiện có, nên accounting vẫn giữ tới khi có acknowledgement. Có counter `runtime_pressure_evictions`.
+6. **Tự evict khi RAM thấp.** Một task nền đọc `available_now` mỗi 5 giây. Khi `available_now < floor`, nó lần lượt unload các runtime không còn lease và không bị retain, bắt đầu từ runtime idle lâu nhất, cho tới khi `available_now ≥ 2 × floor`, không còn gì để unload, hoặc một lần unload không làm `available_now` tăng. Điều kiện cuối ngăn task dọn sạch mọi runtime khi allocator chưa trả RAM về OS. Unload đi qua đường drain hiện có, nên accounting vẫn giữ tới khi có acknowledgement. Có counter `runtime_pressure_evictions`.
 
-7. **Vượt estimate thì cảnh báo.** Sau mỗi build, nếu phần RSS đo được lớn hơn reservation đã giữ, manager log `warn` kèm adapter và hai con số, và tăng counter `runtime_estimate_exceeded`. Reservation của runtime đó không bị sửa giữa chừng. Giá trị mới chỉ áp dụng cho lần admission sau.
+7. **Vượt estimate thì cảnh báo.** Sau mỗi build, nếu phần RSS đo được (số thô, chưa nhân biên 1.3) lớn hơn reservation đã giữ, manager log `warn` kèm adapter và hai con số, và tăng counter `runtime_estimate_exceeded`. Reservation của runtime đó không bị sửa giữa chừng. Giá trị mới chỉ áp dụng cho lần admission sau.
 
 8. **Đo bộ nhớ đi qua trait `MemoryProbe`** (ngân sách, `available_now`, RSS của process). Bản production dùng `/proc`, cgroup và `sysinfo`. Test inject bản giả để admission không phụ thuộc máy chạy test.
 
 ## Consequences
 
 - `[provider_runtime.estimated_peak_bytes]` không còn bắt buộc. Config cũ vẫn chạy, và các giá trị trong đó được ưu tiên như override.
-- Validation đổi: bảng rỗng là hợp lệ. Mỗi giá trị vẫn phải `> 0` và không lớn hơn ngân sách.
+- Validation đổi: bảng rỗng là hợp lệ. Mỗi giá trị vẫn phải `> 0` và không lớn hơn `max_resident_bytes` nếu có. Ngân sách tính từ OS chỉ biết lúc chạy, nên override lớn hơn ngân sách được cảnh báo khi khởi động và trả `Configuration` khi admission (mục 2).
+- Allocator có thể dùng lại vùng nhớ đã free mà chưa trả OS, làm số đo của lần build sau thấp hơn thật. Quy tắc chỉ tăng giữ số lớn nhất từng đo nên estimate không giảm vì lỗi này.
+- Giá trị đã học bị phồng vì nhiễu không tự giảm. Người vận hành sửa bằng override trong config hoặc xóa dòng trong bảng rồi khởi động lại.
 - Lần build đầu của một dấu vân tay mới chỉ được bảo vệ bởi giá trị mặc định cộng điều kiện RAM thật. Như vậy an toàn hơn hiện tại (hiện adapter thiếu estimate là không nạp được, còn admission không biết RAM thật), nhưng kém chính xác hơn một số đo tay tốt.
 - RSS là số của cả process. Phiên voice và allocator chạy trong lúc build làm nhiễu số đo. Biên ×1.3 và quy tắc chỉ tăng giảm sai lệch theo hướng an toàn nhưng không loại bỏ được. Hệ quả là estimate có xu hướng lớn dần theo thời gian.
 - Peak lúc infer dài (TTS câu dài, nhiều worker cùng chạy) có thể vượt số học từ warmup. Mục 6 và mục 7 là lưới an toàn cho trường hợp này.
 - Evict vì RAM thấp làm lần dùng tiếp theo phải nạp lại, tức là thêm độ trễ cold load cho phiên kế tiếp.
 - `provider-runtime-bench` vẫn hữu ích để đo kỹ trước khi triển khai, nhưng không còn là bước bắt buộc.
-- Khoảng 15 harness test đang implement `RuntimeMaterializer::estimated_peak_bytes` sẽ phải đổi theo interface mới.
+- 25 harness test đang implement `RuntimeMaterializer::estimated_peak_bytes` sẽ phải đổi theo interface mới.
 
 ## Thứ tự triển khai
 

@@ -4,13 +4,18 @@ Status: needs-triage
 
 **What to build:** Manager có một nguồn đọc bộ nhớ của OS, thay được trong test, và tính ngân sách từ nguồn đó thay cho hằng số `max_resident_bytes`. Admission vẫn chỉ so với sổ sách. Ticket này chỉ đổi giá trị ngân sách.
 
-Xem spec: [MemoryProbe](../spec.md#memoryprobe-servicesproviderruntimememoryrs-mới), [Ngân sách](../spec.md#ngân-sách), [Config và validation](../spec.md#config-và-validation). ADR: [0165](../../../docs/adr/0165-adaptive-provider-runtime-memory-admission.md), Decision 1, 8.
+Xem spec: [MemoryProbe](../spec.md#memoryprobe-servicesproviderruntimememoryrs-mới), [Ngân sách](../spec.md#ngân-sách), [Config và validation](../spec.md#config-và-validation). Invariant M1, M10. ADR: [0165](../../../docs/adr/0165-adaptive-provider-runtime-memory-admission.md), Decision 1, 2 (đoạn về estimate lớn hơn ngân sách), 8.
 
 **Blocked by:** —
 
 ## Chi tiết
 
-- Module mới `services/provider/runtime/memory.rs`: trait `MemoryProbe`, `OsMemoryProbe` (Linux: cgroup v2 rồi `/proc`; macOS: `sysinfo`), `FixedMemoryProbe` cho test.
+- Module mới `services/provider/runtime/memory.rs`: trait `MemoryProbe`, `OsMemoryProbe`, `FixedMemoryProbe` cho test.
+- `OsMemoryProbe` theo spec:
+  - Linux: tìm cgroup của process từ `/proc/self/cgroup` (dòng `0::<path>`), đọc `memory.max`, `memory.current`, `memory.stat` dưới `/sys/fs/cgroup/<path>/`. `available = memory.max − (memory.current − inactive_file)`. Nếu `memory.max` là `max` hoặc không đọc được thì dùng `/proc/meminfo`. RSS từ `/proc/self/statm`.
+  - Tách phần parse thành hàm nhận nội dung file, để test bằng chuỗi cố định.
+  - macOS: `sysinfo`. Thêm feature `process` vào `sysinfo` ở `Cargo.toml` của workspace (hiện chỉ có `system`, `disk`).
+- Chạy thử `OsMemoryProbe` trên máy macOS dev và ghi `limit`, `available` đo được vào mục Comments của ticket này. Nếu `available` thấp bất thường do memory compression thì dừng lại, báo trước khi làm ticket 02.
 - Hằng số `BUDGET_FRACTION`, `FALLBACK_BUDGET_BYTES` trong module này.
 - `RuntimeLimits.max_resident_bytes` thành `Option<u64>` với `#[serde(default)]`. `validate()` chỉ kiểm `> 0` khi có mặt.
 - `ProviderRuntimeManager::new` nhận thêm `Arc<dyn MemoryProbe>`, tính `budget_bytes` một lần và dùng nó ở mọi chỗ đang đọc `limits.max_resident_bytes`.
@@ -18,6 +23,7 @@ Xem spec: [MemoryProbe](../spec.md#memoryprobe-servicesproviderruntimememoryrs-m
 - `config/validation.rs`: các giá trị trong bảng estimate chỉ so với `max_resident_bytes` khi `max_resident_bytes` có mặt. Bảng vẫn bắt buộc ở ticket này (ticket 03 mới gỡ).
 - Startup (`app/startup.rs`) truyền `OsMemoryProbe`. Mọi chỗ tạo manager trong test truyền `FixedMemoryProbe` với giới hạn lớn, để hành vi test hiện có không đổi.
 - `RuntimeAccounting` thêm `budget_bytes`.
+- M10: trong `acquire_version_until`, `bytes > budget_bytes` trả `Configuration` và log `warn` (adapter, bytes, budget), thay vì `MemoryPressure`. Khi tạo manager, mỗi override trong bảng estimate lớn hơn `budget_bytes` được log `warn` một lần.
 
 ## Acceptance
 
@@ -25,6 +31,8 @@ Xem spec: [MemoryProbe](../spec.md#memoryprobe-servicesproviderruntimememoryrs-m
 - [ ] `m1_unknown_probe_without_config_uses_fallback`: probe `None`, không có config → 8 GiB.
 - [ ] Probe báo giới hạn 10 GiB, config 4 GiB → ngân sách 4 GiB. Probe 10 GiB, không có config → 6 GiB.
 - [ ] Admission trả `MemoryPressure` khi estimate vượt `budget_bytes − reserved_bytes` (test hiện có, chỉ đổi cách dựng manager).
+- [ ] `m10_estimate_above_budget_is_configuration`: estimate lớn hơn `budget_bytes` → `Configuration`, không build, `reserved_bytes` không đổi.
+- [ ] Parse cgroup: `memory.max = 4 GiB`, `memory.current = 3 GiB`, `inactive_file = 1 GiB` → `available = 2 GiB`. `memory.max = max` → dùng `/proc/meminfo`. Đường cgroup lấy từ `/proc/self/cgroup`.
 - [ ] `OsMemoryProbe` trên máy chạy test trả `Some` cho cả ba hàm, với `0 < available ≤ limit`.
 - [ ] Config cũ có `max_resident_bytes` vẫn parse và validate như trước.
 - [ ] `scripts/agent-test.sh targeted provider_runtime vela-server` pass; `package vela-server` pass.

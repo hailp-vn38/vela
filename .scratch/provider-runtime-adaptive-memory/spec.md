@@ -28,7 +28,7 @@ Bảng `estimated_peak_bytes` và `max_resident_bytes` trở thành tùy chọn.
 - Mọi adapter đã compile đều có estimate, dù không có dòng nào trong config.
 - Admission từ chối bằng `MemoryPressure` khi RAM trống thật không đủ, kể cả khi sổ sách còn chỗ.
 - Estimate của adapter local tiến dần tới số đo thật trên host đang chạy và còn giữ qua restart.
-- Đổi model, thread hoặc số worker thì không dùng số đã học cũ nữa.
+- Đổi model, revision của asset, thread hoặc số worker thì không dùng số đã học cũ nữa.
 - RAM xuống dưới ngưỡng thì runtime idle bị unload trước khi OS phải kill process.
 
 ## Không thuộc mục tiêu
@@ -39,6 +39,7 @@ Bảng `estimated_peak_bytes` và `max_resident_bytes` trở thành tùy chọn.
 - Giới hạn bộ nhớ của process con hoặc worker ngoài process (plugin, sidecar G2P).
 - Sửa `provider-runtime-bench`. Bench vẫn chạy như hiện tại.
 - UI Admin cho giá trị đã học. Chỉ thêm trường vào `RuntimeAccounting` và metrics.
+- Đổi allocator của process (jemalloc, mimalloc) hay gọi `malloc_trim` sau unload.
 - Hỗ trợ Windows. Probe trả "không rõ" và manager dùng ngân sách dự phòng (xem M1).
 
 ## Invariant phải giữ
@@ -50,10 +51,12 @@ Giữ mọi quy tắc accounting của ADR 0071: reservation giữ tới khi có
 - **M3** Giá trị đã học chỉ tăng. Lưu `max(cũ, mới)`.
 - **M4** Estimate của một runtime đã admit không đổi cho tới khi unload. Giá trị học được chỉ áp dụng cho lần admission sau. `reserved_bytes` luôn bằng tổng `bytes` của các entry, như hiện tại.
 - **M5** Lưu giá trị đã học lỗi thì build vẫn thành công. Chỉ log `warn`, không retry.
-- **M6** Task evict không unload runtime đang có lease, đang có waiter, hoặc đang được retain mà còn healthy. Nó đi qua đúng `begin_drains` và `finish_drain` hiện có.
+- **M6** Task evict không unload runtime đang có lease, đang có waiter, hoặc đang được retain mà còn healthy. Nó đi qua đúng `begin_drains` và `finish_drain` hiện có. Mỗi chu kỳ dừng ngay khi một lần drain không làm `available` tăng, nên không bao giờ dọn sạch registry chỉ vì allocator giữ lại RAM.
 - **M7** Override trong config luôn thắng giá trị đã học và giá trị mặc định.
-- **M8** Build của một dấu vân tay chưa có giá trị đã học thì chạy một mình: không có build nào khác chạy song song trong cửa sổ đo.
+- **M8** Build của một dấu vân tay chưa có giá trị đã học không chạy song song với build nào khác trong cửa sổ đo. M8 chỉ loại trừ build. Unload và inference trên runtime đang Ready vẫn có thể chạy song song và làm nhiễu số đo; biên `LEARN_MARGIN` và M3 chịu phần đó.
 - **M9** Không đo, không học với adapter không có `LocalAdapterRegistration` (client từ xa).
+- **M10** Không estimate nào làm một adapter bị `MemoryPressure` vĩnh viễn. Override hoặc giá trị mặc định lớn hơn `budget_bytes` trả `Configuration`. Giá trị đã học lớn hơn `budget_bytes` bị kẹp về `budget_bytes` khi dùng cho admission (giá trị lưu không đổi).
+- **M11** `MemoryPressure` do thiếu RAM OS không kích hoạt evict trên đường acquire. Chỉ thiếu chỗ trong sổ sách mới gọi `evict_pressure_until` như hiện tại. Giải phóng RAM OS là việc của task evict (M6).
 
 ## Quyết định đã chốt
 
@@ -75,6 +78,8 @@ Các số này lấy từ ADR 0165. Đổi số thì sửa cả ADR.
 
 `budget = min(config.max_resident_bytes nếu có, limit × BUDGET_FRACTION)`. `limit` là `memory.max` của cgroup v2 nếu hữu hạn, nếu không thì tổng RAM vật lý. Ngân sách tính một lần khi tạo manager.
 
+Khi tạo manager, mỗi override trong `estimated_peak_bytes` lớn hơn `budget_bytes` được log `warn` một lần (adapter, override, budget). Config vẫn hợp lệ, vì ngân sách phụ thuộc host chứ không phụ thuộc file config.
+
 ### Điều kiện RAM thật
 
 Thêm vào điều kiện hiện có ở `acquire_version_until`:
@@ -83,17 +88,31 @@ Thêm vào điều kiện hiện có ở `acquire_version_until`:
 bytes + PRESSURE_FLOOR_BYTES + pending_build_bytes ≤ available_now
 ```
 
-`pending_build_bytes` là tổng `bytes` của các entry owner đang `Queued` hoặc `Loading`. Các entry này đã giữ chỗ trong sổ nhưng chưa chiếm RAM thật, nên OS chưa thấy.
+`pending_build_bytes` là tổng `bytes` của các entry owner đang `Queued` hoặc `Loading`. Các entry này đã giữ chỗ trong sổ nhưng chưa chiếm hết RAM thật, nên OS chưa thấy. Entry đang `Loading` có thể đã chiếm một phần RAM và vì vậy bị tính hai lần. Cách này cố ý bảo thủ; đừng "sửa" nó.
+
+Không thỏa điều kiện này thì `acquire_version_until` trả `Joined::OsMemoryShort` (biến thể mới của enum nội bộ `Joined`). `acquire_admitted` đổi nó thành `Err(RuntimeError::MemoryPressure)` ngay, không gọi `evict_pressure_until` (M11). Lý do: unload chưa chắc trả RAM về OS (allocator giữ lại trang nhớ), nên evict ở đây có thể dọn nhiều runtime mà admission vẫn thất bại. Caller vẫn thấy `MemoryPressure` như cũ; API công khai không đổi.
 
 ### Thứ tự estimate
 
 1. `config.provider_runtime.estimated_peak_bytes[adapter]`.
-2. Giá trị đã học theo dấu vân tay.
+2. Giá trị đã học theo dấu vân tay, kẹp về `budget_bytes` (M10).
 3. Giá trị mặc định: `LocalAdapterRegistration::default_peak_bytes_per_replica × physical_capacity`, hoặc `REMOTE_DEFAULT_BYTES` với adapter không có `local`.
+
+Giá trị chọn ở bước 1 hoặc 3 mà lớn hơn `budget_bytes` thì admission trả `Configuration` và log `warn` (adapter, bytes, budget), thay vì `MemoryPressure` (M10). Kẹp giá trị đã học thì log `warn` một lần cho mỗi dấu vân tay. Để bỏ một giá trị đã học bị sai, người vận hành đặt override trong config (M7) hoặc xóa dòng tương ứng trong bảng `provider_runtime_memory_estimates` rồi khởi động lại.
 
 ### Dấu vân tay
 
-Chuỗi hex SHA-256 của `adapter`, `model_identity`, model đã chọn (nếu `preserve_model_selection`), số thread ONNX (`runtime.onnx.threads_for`), `physical_capacity`, và `shared_pool_threads` nếu adapter chạy trên pool chung. Không chứa đường dẫn hay secret.
+Chuỗi hex SHA-256 của:
+
+- `adapter`;
+- `model_identity`;
+- `assets.revision()` của `LocalAdapterRegistration`, để đổi revision của model cũng đổi dấu vân tay;
+- model đã chọn (nếu `preserve_model_selection`);
+- số thread ONNX (`runtime.onnx.threads_for`);
+- `physical_capacity`;
+- `shared_pool_threads` nếu adapter chạy trên pool chung (`onnx_runtime_sessions`).
+
+Không chứa đường dẫn hay secret.
 
 ## Implementation Decisions
 
@@ -111,8 +130,12 @@ pub trait MemoryProbe: Send + Sync {
 ```
 
 - `OsMemoryProbe`:
-  - Linux: `/sys/fs/cgroup/memory.max` và `memory.current` nếu có, nếu không thì `/proc/meminfo` (`MemTotal`, `MemAvailable`). RSS lấy từ `/proc/self/statm`.
-  - macOS: `sysinfo` (`total_memory`, `available_memory`, `Process::memory`). Cần thêm feature `process` của `sysinfo` nếu chưa có.
+  - Linux, cgroup v2: tìm cgroup của process từ dòng `0::<path>` trong `/proc/self/cgroup`, đọc dưới `/sys/fs/cgroup/<path>/`. Chỉ dùng nhánh này khi `memory.max` hữu hạn.
+    - `limit = memory.max`.
+    - `available = memory.max − (memory.current − inactive_file)`, với `inactive_file` lấy từ `memory.stat`. Trừ `inactive_file` vì `memory.current` tính cả page cache thu hồi được; đọc file model sẽ đẩy nó lên gần `memory.max`.
+  - Linux, không có cgroup v2 hữu hạn: `/proc/meminfo` (`MemTotal`, `MemAvailable`).
+  - RSS trên Linux lấy từ `/proc/self/statm`.
+  - macOS: `sysinfo` (`total_memory`, `available_memory`, `Process::memory`). Workspace hiện bật `sysinfo` với `["system", "disk"]`; phải thêm feature `process`. `available_memory` trên macOS có thể thấp do memory compression. Người implement chạy thử trên máy dev và ghi số đo vào comment của issue 01 trước khi chốt.
 - `FixedMemoryProbe` cho test: giá trị đặt được và đổi được giữa chừng.
 - `ProviderRuntimeManager::new` nhận thêm `Arc<dyn MemoryProbe>`. Startup truyền `OsMemoryProbe`, test truyền `FixedMemoryProbe`.
 
@@ -132,7 +155,7 @@ pub struct MemoryProfile {
 }
 ```
 
-`FactoryMaterializer` giữ các kiểm tra hiện có (adapter local phải thuộc bộ cấu hình triển khai, thread trong khoảng `1..=128`), nhưng không còn trả `Configuration` khi thiếu dòng trong config. Các harness test đang implement `estimated_peak_bytes` chuyển sang `memory_profile` với `configured_bytes: Some(...)`. Như vậy hành vi trong test giữ nguyên.
+`FactoryMaterializer` giữ các kiểm tra hiện có (adapter local phải thuộc bộ cấu hình triển khai, thread trong khoảng `1..=128`), nhưng không còn trả `Configuration` khi thiếu dòng trong config. 25 harness test đang implement `estimated_peak_bytes` chuyển sang `memory_profile` với `configured_bytes: Some(...)`. Như vậy hành vi trong test giữ nguyên.
 
 ### `EstimateStore`
 
@@ -165,22 +188,28 @@ Upsert: `peak_bytes = max(peak_bytes, excluded.peak_bytes)`, `samples = samples 
 
 - Trước `prepare_artifacts`: đọc `rss_before`, rồi chạy một thread lấy mẫu mỗi `RSS_SAMPLE_INTERVAL` và giữ giá trị lớn nhất.
 - Sau khi `build` hoặc `build_draft` trả về: dừng thread lấy mẫu, đọc thêm một mẫu cuối.
-- Chỉ học khi build thành công, có `fingerprint`, và đọc được cả hai số RSS.
-- `learned = ceil_mib((peak − rss_before) × LEARN_MARGIN)`. Nếu `peak ≤ rss_before` thì không học.
-- Nếu `learned > bytes` đã giữ chỗ thì log `warn` (adapter, reserved, measured) và tăng `RuntimeCounter::EstimateExceeded`.
-- M8: dấu vân tay chưa có giá trị đã học thì build lấy toàn bộ permit của `loads` (`acquire_many_owned(max_parallel_loads)`) thay vì một permit.
+- Chỉ học khi build thành công, có `fingerprint`, và đọc được cả hai số RSS. Nếu `peak ≤ rss_before` thì không học.
+- `measured = ceil_mib(peak − rss_before)`, `learned = ceil_mib(measured × LEARN_MARGIN)`.
+- Nếu `measured > bytes` đã giữ chỗ thì log `warn` (adapter, reserved, measured) và tăng `RuntimeCounter::EstimateExceeded`. So số đo thô, không nhân biên, để không cảnh báo khi số đo vẫn nằm trong reservation.
+- Allocator có thể dùng lại vùng nhớ đã free mà chưa trả về OS, ví dụ sau khi một runtime khác vừa unload. Khi đó `peak − rss_before` thấp hơn thật. M3 giữ giá trị lớn nhất từng đo nên số thấp này không làm estimate giảm.
+- M8: dấu vân tay chưa có giá trị đã học thì build giữ toàn bộ `max_parallel_loads` permit của `loads` trong cửa sổ đo. Đường thường lấy `acquire_many_owned(max_parallel_loads)`. Đường có `preclaimed_load` (build speculative) đã giữ một permit nên lấy thêm `max_parallel_loads − 1` rồi gộp lại.
 
 ### Task evict (`lifecycle.rs`)
 
 - Một task riêng, chu kỳ `PRESSURE_CHECK_INTERVAL`, dừng theo `stopping` như task `evict_expired`.
-- Khi `available < PRESSURE_FLOOR_BYTES`: gọi `drain_idle_until(deadline, false, Some(1))`, đọc lại probe, lặp tới khi `available ≥ 2 × PRESSURE_FLOOR_BYTES` hoặc không còn gì drain.
-- Mỗi lần drain vì RAM thấp thì tăng `RuntimeCounter::PressureEviction`.
+- Khi `available < PRESSURE_FLOOR_BYTES`: gọi `drain_idle_until(deadline, false, Some(1))`, đọc lại probe, lặp lại. Dừng chu kỳ khi gặp điều kiện đầu tiên trong các điều kiện sau:
+  - `available ≥ 2 × PRESSURE_FLOOR_BYTES`;
+  - drain trả `Ok(0)`;
+  - drain trả `Err` (`Quarantined` hoặc `Timeout`). Log `warn` và chờ chu kỳ sau;
+  - `available` sau drain không lớn hơn trước drain. Allocator chưa trả RAM về OS, nên evict thêm chỉ mất runtime mà không được RAM (M6).
+- Mỗi runtime drain được vì RAM thấp thì tăng `RuntimeCounter::PressureEviction`.
+- Thứ tự giữ nguyên như `begin_drains`: runtime healthy idle lâu nhất trước, quarantined sau. Runtime quarantined trong danh sách này đã Ready và có `unload_ready`, nên drain chúng cũng trả RAM. Không đổi thứ tự, để task evict và `evict_expired` đi chung một đường.
 
 ### Config và validation
 
 - `ProviderRuntimeConfig.estimated_peak_bytes`: `#[serde(default)]`. Bảng rỗng là hợp lệ.
 - `RuntimeLimits.max_resident_bytes`: chuyển thành `Option<u64>`, `#[serde(default)]`. Nếu có thì phải `> 0`.
-- Mỗi giá trị trong bảng vẫn phải `> 0`. So với `max_resident_bytes` chỉ khi `max_resident_bytes` có mặt. Giữ giới hạn 64 dòng.
+- Mỗi giá trị trong bảng vẫn phải `> 0`. So với `max_resident_bytes` chỉ khi `max_resident_bytes` có mặt. So với ngân sách tính từ OS chỉ xảy ra lúc chạy (xem [Ngân sách](#ngân-sách) và M10). Giữ giới hạn 64 dòng.
 - Sửa comment "no fabricated default for native resident memory" theo ADR 0165.
 
 ### Quan sát
@@ -192,10 +221,11 @@ Upsert: `peak_bytes = max(peak_bytes, excluded.peak_bytes)`, `samples = samples 
 - Dùng `scripts/agent-test.sh`. Chạy targeted trước (`targeted provider_runtime vela-server`), sau đó `package vela-server`.
 - Test admission dùng `FixedMemoryProbe` và `MemoryEstimateStore`, không phụ thuộc máy chạy test.
 - `OsMemoryProbe` có một test chỉ kiểm tra các giá trị đọc được là `Some` và hợp lý trên Linux và macOS. Không kiểm tra con số cụ thể.
+- Phần đọc cgroup tách thành hàm nhận nội dung file (`memory.max`, `memory.current`, `memory.stat`, `/proc/self/cgroup`) để test bằng chuỗi cố định, không cần container.
 
 ## Tài liệu cần sửa
 
 - `config.example.toml`: bảng `estimated_peak_bytes` thành ví dụ override, ghi rõ là tùy chọn.
-- `docs/reference/configuration.md`, mục `[provider_runtime]`.
+- `docs/reference/configuration.md`, mục `[provider_runtime]`. Ghi cách bỏ một giá trị đã học bị sai (M10).
 - `docs/development/extending.md` bước 5: khai báo `default_peak_bytes_per_replica` trong registration thay cho dòng config.
 - `docs/providers/opencode-free.md`: bỏ dòng estimate bắt buộc.

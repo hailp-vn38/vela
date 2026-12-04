@@ -14,14 +14,20 @@ Xem spec: [Task evict](../spec.md#task-evict-lifecyclers), invariant M1, M6. ADR
 - `ProviderRuntimeManager::new` spawn thêm một task cạnh task `evict_expired`: cùng cách giữ `Weak`, cùng điều kiện dừng `stopping`.
 - Mỗi chu kỳ:
   - đọc `probe.available_bytes()`. `None` thì bỏ qua chu kỳ (M1);
-  - nếu `< PRESSURE_FLOOR_BYTES`: lặp `drain_idle_until(admission_deadline(), false, Some(1))`, đọc lại probe sau mỗi lần, dừng khi `available ≥ 2 × PRESSURE_FLOOR_BYTES` hoặc drain trả 0;
+  - nếu `< PRESSURE_FLOOR_BYTES`: lặp `drain_idle_until(admission_deadline(), false, Some(1))`, đọc lại probe sau mỗi lần. Dừng chu kỳ khi gặp điều kiện đầu tiên:
+    - `available ≥ 2 × PRESSURE_FLOOR_BYTES`;
+    - drain trả `Ok(0)`;
+    - drain trả `Err` (`Quarantined` hoặc `Timeout`): log `warn`, chờ chu kỳ sau;
+    - `available` sau drain không lớn hơn trước drain (allocator chưa trả RAM về OS);
   - mỗi runtime drain được thì tăng `RuntimeCounter::PressureEviction`. `Eviction` vẫn tăng như hiện tại trong `finish_drain`.
-- Không thêm điều kiện lọc mới. `begin_drains(expired_only = false)` đã loại runtime có lease, có waiter, và runtime retained còn healthy (M6). Nó cũng ưu tiên runtime healthy idle lâu nhất trước quarantined. Kiểm lại thứ tự này có hợp với evict vì RAM không: quarantined không trả RAM khi drain, nên đứng sau là đúng.
+- Không thêm điều kiện lọc mới. `begin_drains(expired_only = false)` đã loại runtime có lease, có waiter, và runtime retained còn healthy (M6). Nó cũng ưu tiên runtime healthy idle lâu nhất trước quarantined. Giữ nguyên thứ tự này để task evict và `evict_expired` đi chung một đường. Runtime quarantined trong danh sách đã Ready và có `unload_ready`, nên drain chúng cũng trả RAM.
 - Log `info` mỗi lần evict vì RAM, kèm `available_bytes` trước và sau.
 
 ## Acceptance
 
 - [ ] `m6_pressure_evicts_idle_runtime`: hai runtime Ready idle, `FixedMemoryProbe` báo `available` dưới floor → runtime idle lâu nhất bị unload, `PressureEviction` = 1. Probe đổi lên `≥ 2 × floor` sau lần đầu → runtime thứ hai còn.
+- [ ] `m6_pressure_stops_without_progress`: ba runtime Ready idle, `available` dưới floor và không đổi sau drain → chỉ một runtime bị unload trong chu kỳ đó.
+- [ ] Drain trả `Err` → chu kỳ dừng, task vẫn chạy ở chu kỳ sau.
 - [ ] `m6_pressure_skips_leased_and_retained`: runtime có lease và runtime retained healthy không bị unload dù `available` thấp.
 - [ ] `m1_unknown_available_does_not_evict`: probe trả `None` → không unload gì.
 - [ ] Accounting giữ đúng ADR 0071: `reserved_bytes` chỉ giảm sau unload acknowledgement.

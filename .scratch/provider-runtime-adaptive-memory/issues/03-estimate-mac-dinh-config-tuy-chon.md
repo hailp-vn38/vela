@@ -16,10 +16,9 @@ Xem spec: [Thứ tự estimate](../spec.md#thứ-tự-estimate), [Dấu vân tay
   - `campplus_sherpa` 256 MiB, `silero_onnx` 128 MiB;
   - `gipformer_sherpa_offline`, `sensevoice_sherpa_offline`, `kokoro_vi_lite_onnx`, `vifasttts_onnx` 512 MiB;
   - `kokoro_vi_onnx` 3 GiB;
-  - `zerotts_onnx` 4 GiB cho 2 worker → 2 GiB mỗi replica;
-  - `vieneu` 2 GiB mỗi worker.
+  - `zerotts_onnx` 4 GiB cho 2 worker → 2 GiB mỗi replica.
 
-  Adapter local nào không có trong bảng mẫu thì đo bằng `provider-runtime-bench` rồi ghi số đo vào comment cạnh giá trị.
+  Adapter local nào không có trong bảng mẫu (ví dụ `vieneu`) thì đo bằng `provider-runtime-bench` rồi ghi số đo vào comment cạnh giá trị.
 - Hằng số `REMOTE_DEFAULT_BYTES` (64 MiB) cho adapter không có `local`.
 
 **Materializer**
@@ -27,10 +26,10 @@ Xem spec: [Thứ tự estimate](../spec.md#thứ-tự-estimate), [Dấu vân tay
 - `FactoryMaterializer::memory_profile`:
   - giữ các kiểm tra hiện có (adapter local thuộc bộ cấu hình triển khai, thread trong `1..=128`);
   - `configured_bytes` lấy từ bảng config;
-  - `fingerprint` theo spec, `None` với adapter không có `local`;
+  - `fingerprint` theo spec (gồm cả `assets.revision()`), `None` với adapter không có `local`;
   - `default_bytes = default_peak_bytes_per_replica × physical_capacity`, hoặc `REMOTE_DEFAULT_BYTES`.
 - Manager chọn estimate theo thứ tự `configured_bytes` → giá trị đã học (ticket này chưa có, bỏ qua bước này) → `default_bytes`.
-- Mọi harness test đang implement `estimated_peak_bytes` (khoảng 15 chỗ, tìm bằng grep) chuyển sang `memory_profile` với `configured_bytes: Some(<giá trị cũ>)`.
+- Mọi harness test đang implement `estimated_peak_bytes` (25 chỗ, tìm bằng grep) chuyển sang `memory_profile` với `configured_bytes: Some(<giá trị cũ>)`.
 - `provider-runtime-bench` đang truyền bảng `{adapter: u64::MAX}` vào `FactoryMaterializer::new`. Giữ cách đó nếu vẫn biên dịch được, nếu không thì sửa tối thiểu.
 
 **Config**
@@ -44,7 +43,8 @@ Xem spec: [Thứ tự estimate](../spec.md#thứ-tự-estimate), [Dấu vân tay
 - [ ] `m7_configured_estimate_wins`: có dòng config → estimate bằng giá trị config.
 - [ ] Không có dòng config cho adapter local → estimate bằng `default_peak_bytes_per_replica × physical_capacity`.
 - [ ] `m9_remote_adapter_has_no_fingerprint`: adapter không có `local` → `fingerprint` là `None`, estimate 64 MiB.
-- [ ] Dấu vân tay đổi khi đổi số thread hoặc physical capacity, và giữ nguyên khi chỉ đổi key của provider.
+- [ ] Dấu vân tay đổi khi đổi số thread, physical capacity hoặc revision của asset, và giữ nguyên khi chỉ đổi key của provider.
+- [ ] Giá trị mặc định lớn hơn `budget_bytes` → `Configuration` (M10, kiểm tra đã có từ ticket 01).
 - [ ] Config có `[provider_runtime]` nhưng không có bảng estimate parse, validate và khởi động được manager.
 - [ ] Adapter local không thuộc bộ cấu hình triển khai vẫn trả `Configuration`, như trước.
 - [ ] Mọi adapter local trong `compiled_provider_adapter_registry()` có `default_peak_bytes_per_replica > 0` (test duyệt registry).
