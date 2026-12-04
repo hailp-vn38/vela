@@ -73,6 +73,11 @@ impl BrowserSpaceParam {
     }
 }
 
+/// Same floor llm-wiki applies to raw vector scores. It is repeated here because
+/// the engine checks it before damping system catalog pages (e.g. `log.md`),
+/// so a damped page would otherwise still pass a `0.0` floor as noise.
+const VEC_MIN_SCORE: f32 = 0.535;
+
 #[derive(Clone, Copy)]
 enum SearchModeParam {
     Hybrid,
@@ -120,7 +125,7 @@ impl SearchModeParam {
                     collections,
                     filter: None,
                     limit,
-                    min_score: 0.0,
+                    min_score: VEC_MIN_SCORE,
                 },
             ),
         }
