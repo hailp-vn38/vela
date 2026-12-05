@@ -182,7 +182,8 @@ impl SessionActor {
     fn tts_frame(&self, state: &'static str) -> TtsFrame<'_> {
         // `sentence_start` carried no metadata before client direct speech; only that origin adds
         // it, so Admin, Reminder and tool frames stay unchanged.
-        let direct = (state != "sentence_start" || self.speech_origin == SpeechOrigin::ClientDirect)
+        let direct = (state != "sentence_start"
+            || self.speech_origin == SpeechOrigin::ClientDirect)
             .then(|| self.direct_source())
             .flatten();
         TtsFrame::new(&self.session_id, state).with_direct(direct)

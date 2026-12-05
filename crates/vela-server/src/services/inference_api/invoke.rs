@@ -74,7 +74,9 @@ fn snapshot_error(error: SnapshotError) -> InferenceError {
 /// failures are not the client's to retry against a specific limit and stay `model_unavailable`.
 fn map_runtime_error(error: RuntimeError) -> InferenceError {
     match error {
-        RuntimeError::Busy => InferenceError::RateLimited { retry_after_secs: None },
+        RuntimeError::Busy => InferenceError::RateLimited {
+            retry_after_secs: None,
+        },
         _ => InferenceError::Unavailable,
     }
 }
@@ -82,7 +84,9 @@ fn map_runtime_error(error: RuntimeError) -> InferenceError {
 /// Maps a provider failure to what the client sees. Used before the first byte and mid-stream.
 pub(crate) fn map_llm_error(error: LlmError) -> InferenceError {
     match error {
-        LlmError::RateLimited { retry_after_secs } => InferenceError::RateLimited { retry_after_secs },
+        LlmError::RateLimited { retry_after_secs } => {
+            InferenceError::RateLimited { retry_after_secs }
+        }
         LlmError::Rejected | LlmError::UnsupportedCapability(_) => InferenceError::Unavailable,
         other => InferenceError::Upstream(other),
     }
@@ -97,7 +101,9 @@ mod tests {
     fn busy_runtime_maps_to_rate_limited_and_other_runtime_errors_to_unavailable() {
         assert!(matches!(
             map_runtime_error(RuntimeError::Busy),
-            InferenceError::RateLimited { retry_after_secs: None }
+            InferenceError::RateLimited {
+                retry_after_secs: None
+            }
         ));
         for error in [
             RuntimeError::Timeout,
@@ -108,7 +114,10 @@ mod tests {
             RuntimeError::Configuration,
             RuntimeError::ShuttingDown,
         ] {
-            assert!(matches!(map_runtime_error(error), InferenceError::Unavailable));
+            assert!(matches!(
+                map_runtime_error(error),
+                InferenceError::Unavailable
+            ));
         }
     }
 }

@@ -52,7 +52,10 @@ pub(in crate::app::admin) async fn list_keys(
         Ok(v) => v,
         Err(e) => return e,
     };
-    match database.list_inference_api_keys(query.include_revoked).await {
+    match database
+        .list_inference_api_keys(query.include_revoked)
+        .await
+    {
         Ok(rows) => Json(serde_json::json!({
             "keys": rows.iter().map(key_view).collect::<Vec<_>>(),
         }))

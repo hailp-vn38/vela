@@ -1,5 +1,7 @@
 use crate::{
-    providers::llm::{GenerationOverrides, LlmError, LlmEventStream, LlmRequest, effective_generation},
+    providers::llm::{
+        GenerationOverrides, LlmError, LlmEventStream, LlmRequest, effective_generation,
+    },
     services::llm_gateway::{AttemptFailure, FailureKind, GatewayCallError, GatewayCallErrorKind},
 };
 

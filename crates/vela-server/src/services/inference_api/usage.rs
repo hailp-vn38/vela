@@ -1,7 +1,9 @@
 //! Usage per Inference API Key, hourly: the generic usage ledger keyed by key and API Model Id.
 
 use crate::{
-    database::{Database, DatabaseError, inference_api::usage::KeyUsageRow, llm_usage::UsageCounts},
+    database::{
+        Database, DatabaseError, inference_api::usage::KeyUsageRow, llm_usage::UsageCounts,
+    },
     services::llm_usage::{
         UsageFlushWorker, UsageOutcome,
         ledger::{BucketKey, UsageLedger, UsageSink},

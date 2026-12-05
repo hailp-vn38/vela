@@ -34,7 +34,9 @@ pub enum InferenceError {
     /// The bare name matches several models. Holds their API Model Ids, sorted.
     AmbiguousModel(Vec<String>),
     /// The body is not valid JSON or a field has the wrong shape. `param` names the field.
-    InvalidRequest { param: Option<&'static str> },
+    InvalidRequest {
+        param: Option<&'static str>,
+    },
     /// A parameter, content part or tool this API does not support.
     Unsupported {
         code: &'static str,
@@ -43,7 +45,9 @@ pub enum InferenceError {
     RequestTooLarge,
     /// No Pool Model capacity or provider not ready. Retryable.
     Unavailable,
-    RateLimited { retry_after_secs: Option<u64> },
+    RateLimited {
+        retry_after_secs: Option<u64>,
+    },
     Upstream(LlmError),
     Internal,
 }

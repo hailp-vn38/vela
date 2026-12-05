@@ -187,10 +187,8 @@ async fn site_session_cannot_be_used_for_another_flow() {
     let mut other_flow = owner.clone();
     other_flow.id = "another-forum-flow".into();
 
-    let result = crate::services::crawl::fetchers::build_with_session_for_tests(
-        &other_flow,
-        &session,
-    );
+    let result =
+        crate::services::crawl::fetchers::build_with_session_for_tests(&other_flow, &session);
     assert!(matches!(
         result,
         Err(crate::services::crawl::fetchers::FetcherBuildError::NeedsLogin)

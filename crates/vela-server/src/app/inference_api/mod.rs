@@ -7,8 +7,8 @@ mod models;
 mod respond;
 mod responses;
 mod router;
-mod translate;
 #[cfg(test)]
 mod tests;
+mod translate;
 
 pub(super) use router::router;

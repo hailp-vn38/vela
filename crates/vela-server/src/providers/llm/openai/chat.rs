@@ -1,6 +1,6 @@
 use crate::providers::llm::{
-    ChatMessage, GenerationOverrides, LlmError, LlmEventStream, LlmOutput, LlmProvider, LlmRequest, collect_chat_stream,
-    effective_generation, stream_openai_structured_request,
+    ChatMessage, GenerationOverrides, LlmError, LlmEventStream, LlmOutput, LlmProvider, LlmRequest,
+    collect_chat_stream, effective_generation, stream_openai_structured_request,
 };
 
 use super::provider::ConfiguredOpenAiLlm;

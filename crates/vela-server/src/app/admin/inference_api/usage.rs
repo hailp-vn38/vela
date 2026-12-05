@@ -57,7 +57,10 @@ fn counts_json(counts: &UsageCounts) -> Map<String, Value> {
     fields.insert("unknown_usage".into(), counts.usage_unknown.into());
     fields.insert("input_tokens".into(), counts.input_tokens.into());
     fields.insert("output_tokens".into(), counts.output_tokens.into());
-    fields.insert("cached_input_tokens".into(), counts.cached_input_tokens.into());
+    fields.insert(
+        "cached_input_tokens".into(),
+        counts.cached_input_tokens.into(),
+    );
     fields.insert("reasoning_tokens".into(), counts.reasoning_tokens.into());
     fields
 }
@@ -93,7 +96,11 @@ pub(in crate::app::admin) async fn usage(
     }
     // Pending counters reach SQLite first, so the read includes the RAM tail.
     if state.inference_api.flush_usage().await.is_err() {
-        return error(&request, StatusCode::SERVICE_UNAVAILABLE, "database_unavailable");
+        return error(
+            &request,
+            StatusCode::SERVICE_UNAVAILABLE,
+            "database_unavailable",
+        );
     }
     let daily = window.bucket == "day";
     let series = match database

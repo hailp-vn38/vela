@@ -41,7 +41,9 @@ impl Stream for InferenceStream {
             Poll::Ready(Some(Ok(event))) => {
                 match &event {
                     LlmEvent::Usage(usage) => this.tokens = Some(usage.clone()),
-                    LlmEvent::Finished => this.usage.finish(UsageOutcome::Success(this.tokens.take())),
+                    LlmEvent::Finished => {
+                        this.usage.finish(UsageOutcome::Success(this.tokens.take()))
+                    }
                     _ => {}
                 }
                 Poll::Ready(Some(Ok(event)))
@@ -68,7 +70,11 @@ pub(super) struct UsageRecorder {
 }
 
 impl UsageRecorder {
-    pub(super) fn new(ledger: Arc<InferenceUsageLedger>, api_key_id: i64, model_id: String) -> Self {
+    pub(super) fn new(
+        ledger: Arc<InferenceUsageLedger>,
+        api_key_id: i64,
+        model_id: String,
+    ) -> Self {
         Self {
             ledger,
             api_key_id,

@@ -63,7 +63,13 @@ fn c6_override_is_clamped_to_pool_bounds() {
     };
     // Mọi override vượt giới hạn Pool Model đều bị kẹp: max_tokens, temperature, effort hợp lệ.
     assert_eq!(
-        eg(Some(512), Some(8_192), Some(70), Some("low"), Some(&overrides)),
+        eg(
+            Some(512),
+            Some(8_192),
+            Some(70),
+            Some("low"),
+            Some(&overrides)
+        ),
         pool(Some(512), Some(200), Some("high".to_owned()))
     );
     // Không override: config Pool Model giữ nguyên.
@@ -153,7 +159,11 @@ fn eg(
     overrides: Option<&GenerationOverrides>,
 ) -> GenerationOverrides {
     effective_generation(
-        pool(max_tokens, temperature_percent, reasoning_effort.map(str::to_owned)),
+        pool(
+            max_tokens,
+            temperature_percent,
+            reasoning_effort.map(str::to_owned),
+        ),
         context_limit_tokens,
         overrides,
     )

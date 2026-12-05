@@ -93,11 +93,8 @@ inference_api_enabled = {inference_api_enabled}
         axum::serve(listener, router).await.unwrap();
     });
     let root = format!("http://{addr}");
-    let web_token = crate::app::admin_web_token::admin_web_token(
-        &reqwest::Client::new(),
-        &root,
-    )
-    .await;
+    let web_token =
+        crate::app::admin_web_token::admin_web_token(&reqwest::Client::new(), &root).await;
     Harness {
         root,
         pool,
@@ -125,12 +122,7 @@ async fn create_key(h: &Harness, name: &str) -> (i64, String) {
     )
 }
 
-async fn insert_pool_model(
-    pool: &sqlx::SqlitePool,
-    key: &str,
-    config: Value,
-    enabled: bool,
-) {
+async fn insert_pool_model(pool: &sqlx::SqlitePool, key: &str, config: Value, enabled: bool) {
     sqlx::query(
         "INSERT INTO providers (key, name, type, adapter, config_json, enabled, revision, created_at, updated_at) \
          VALUES (?, ?, 'llm', 'llm_gateway', ?, ?, 1, 1, 1)",
@@ -216,7 +208,12 @@ async fn auth_missing_wrong_or_duplicate_bearer_is_401_openai_error() {
     let url = format!("{}/v1/models", h.root);
 
     let missing = client.get(&url).send().await.unwrap();
-    let wrong = client.get(&url).bearer_auth("vela-sk-nope").send().await.unwrap();
+    let wrong = client
+        .get(&url)
+        .bearer_auth("vela-sk-nope")
+        .send()
+        .await
+        .unwrap();
     let duplicate = client
         .get(&url)
         .header("Authorization", format!("Bearer {secret}"))
@@ -287,16 +284,25 @@ async fn c4_disabled_or_revoked_key_is_rejected_on_next_request() {
 
     let (rev_key_id, rev_secret) = create_key(&h, "second").await;
     let revoke = client
-        .delete(format!("{}/api/admin/inference-api/keys/{rev_key_id}", h.root))
+        .delete(format!(
+            "{}/api/admin/inference-api/keys/{rev_key_id}",
+            h.root
+        ))
         .bearer_auth(&h.web_token)
         .send()
         .await
         .unwrap();
     assert_eq!(revoke.status(), StatusCode::NO_CONTENT);
-    assert_eq!(list_models(&h, &rev_secret).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        list_models(&h, &rev_secret).await.0,
+        StatusCode::UNAUTHORIZED
+    );
 
     let again = client
-        .delete(format!("{}/api/admin/inference-api/keys/{rev_key_id}", h.root))
+        .delete(format!(
+            "{}/api/admin/inference-api/keys/{rev_key_id}",
+            h.root
+        ))
         .bearer_auth(&h.web_token)
         .send()
         .await
@@ -304,7 +310,10 @@ async fn c4_disabled_or_revoked_key_is_rejected_on_next_request() {
     assert_eq!(again.status(), StatusCode::NO_CONTENT);
 
     let patch_revoked = client
-        .patch(format!("{}/api/admin/inference-api/keys/{rev_key_id}", h.root))
+        .patch(format!(
+            "{}/api/admin/inference-api/keys/{rev_key_id}",
+            h.root
+        ))
         .bearer_auth(&h.web_token)
         .header("If-Match", "\"2\"")
         .json(&json!({ "enabled": true }))
@@ -418,10 +427,12 @@ async fn c7_secret_is_returned_only_by_create() {
         .unwrap();
     assert!(!patch.text().await.unwrap().contains(&secret));
 
-    let audit: Vec<(String,)> = sqlx::query_as("SELECT COALESCE(action, '') || ' ' || resource_type FROM admin_audit_events")
-        .fetch_all(&h.pool)
-        .await
-        .unwrap();
+    let audit: Vec<(String,)> = sqlx::query_as(
+        "SELECT COALESCE(action, '') || ' ' || resource_type FROM admin_audit_events",
+    )
+    .fetch_all(&h.pool)
+    .await
+    .unwrap();
     assert!(audit.iter().any(|(row,)| row == "create inference_api_key"));
     let dump: String = sqlx::query_scalar(
         "SELECT group_concat(COALESCE(request_id, '') || resource_type || COALESCE(action, ''), ' ') FROM admin_audit_events",
@@ -487,7 +498,13 @@ fn chat_pool_model(pool: &str, model: &str) -> Value {
 #[tokio::test]
 async fn alias_resolves_and_is_listed_next_to_model_id() {
     let h = spawn(true).await;
-    insert_pool_model(&h.pool, "anthropic_sonnet", chat_pool_model("anthropic", "claude-sonnet-4.5"), true).await;
+    insert_pool_model(
+        &h.pool,
+        "anthropic_sonnet",
+        chat_pool_model("anthropic", "claude-sonnet-4.5"),
+        true,
+    )
+    .await;
     let (_, secret) = create_key(&h, "machine").await;
 
     let (status, body) = put_alias(&h, "anthropic_sonnet", "sonnet").await;
@@ -519,8 +536,20 @@ async fn alias_resolves_and_is_listed_next_to_model_id() {
 #[tokio::test]
 async fn bare_name_resolves_when_unique_and_is_ambiguous_across_vendors() {
     let h = spawn(true).await;
-    insert_pool_model(&h.pool, "a_x", chat_pool_model("anthropic", "shared-x"), true).await;
-    insert_pool_model(&h.pool, "o_x", chat_pool_model("openai_codex", "shared-x"), true).await;
+    insert_pool_model(
+        &h.pool,
+        "a_x",
+        chat_pool_model("anthropic", "shared-x"),
+        true,
+    )
+    .await;
+    insert_pool_model(
+        &h.pool,
+        "o_x",
+        chat_pool_model("openai_codex", "shared-x"),
+        true,
+    )
+    .await;
     insert_pool_model(&h.pool, "g_y", chat_pool_model("gemini", "only-y"), true).await;
     let (_, secret) = create_key(&h, "machine").await;
 
@@ -548,7 +577,10 @@ async fn alias_validation_and_conflicts_are_rejected() {
         assert_eq!(body["error"]["code"], "invalid_alias");
     }
     let too_long = "a".repeat(65);
-    assert_eq!(put_alias(&h, "p1", &too_long).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(
+        put_alias(&h, "p1", &too_long).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
 
     assert_eq!(put_alias(&h, "p1", "fast").await.0, StatusCode::OK);
     let (status, body) = put_alias(&h, "p2", "fast").await;
@@ -565,7 +597,13 @@ async fn alias_validation_and_conflicts_are_rejected() {
 #[tokio::test]
 async fn alias_on_unexposed_pool_model_is_404_and_delete_removes_it() {
     let h = spawn(true).await;
-    insert_pool_model(&h.pool, "hidden", json!({"gateway_binding": "account:abc", "model": "m", "tags": ["chat"]}), true).await;
+    insert_pool_model(
+        &h.pool,
+        "hidden",
+        json!({"gateway_binding": "account:abc", "model": "m", "tags": ["chat"]}),
+        true,
+    )
+    .await;
     insert_pool_model(&h.pool, "shown", chat_pool_model("gemini", "m"), true).await;
 
     let (status, body) = put_alias(&h, "hidden", "nope").await;
@@ -593,7 +631,10 @@ async fn deleting_pool_model_cascades_its_alias_out_of_catalog() {
         .unwrap();
     let (_, body) = list_models(&h, &secret).await;
     assert!(model_ids(&body).is_empty());
-    assert_eq!(get_v1_model(&h, &secret, "flash").await.0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        get_v1_model(&h, &secret, "flash").await.0,
+        StatusCode::NOT_FOUND
+    );
 }
 
 #[tokio::test]

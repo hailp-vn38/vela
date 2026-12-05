@@ -193,7 +193,12 @@ async fn browser_session_uses_one_flattened_target_and_disposes_its_context_once
 async fn browser_session_uses_the_session_the_engine_auto_attached() {
     let (endpoint, server) = fake_browser(|mut socket| async move {
         let context = next_command(&mut socket, "Target.createBrowserContext").await;
-        send_response(&mut socket, &context, json!({"browserContextId": "context-1"})).await;
+        send_response(
+            &mut socket,
+            &context,
+            json!({"browserContextId": "context-1"}),
+        )
+        .await;
         let target = next_command(&mut socket, "Target.createTarget").await;
         // Engines that auto-attach announce the page session before answering createTarget;
         // a second attach would leave the page with two sessions.

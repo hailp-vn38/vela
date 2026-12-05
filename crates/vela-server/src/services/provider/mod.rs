@@ -119,7 +119,9 @@ mod tests {
     async fn snapshot_carries_secret_reference_for_stored_credential() {
         let db = database().await;
         insert(&db, "chat", "llm", 1, Some("{}")).await;
-        let provider = desired_provider_by_key(&db, "chat", Some("llm")).await.unwrap();
+        let provider = desired_provider_by_key(&db, "chat", Some("llm"))
+            .await
+            .unwrap();
         assert_eq!(provider.key, "chat");
         assert_eq!(provider.kind, "llm");
         assert_eq!(

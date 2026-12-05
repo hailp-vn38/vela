@@ -167,7 +167,6 @@ impl Drop for SpeechOutput {
 }
 
 impl SpeechOutput {
-
     /// Accepts LLM text incrementally. Every completed segment is admitted atomically.
     pub fn push_delta(&mut self, text: &str) -> Result<(), SpeechOutputError> {
         let text = self.json_filter.push(text);

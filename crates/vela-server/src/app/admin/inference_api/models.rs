@@ -26,7 +26,11 @@ pub(in crate::app::admin) async fn list_models(
     request: Request,
 ) -> Response {
     let Some(models) = exposed_models(&state).await else {
-        return error(&request, StatusCode::SERVICE_UNAVAILABLE, "database_unavailable");
+        return error(
+            &request,
+            StatusCode::SERVICE_UNAVAILABLE,
+            "database_unavailable",
+        );
     };
     Json(serde_json::json!({
         "models": models.iter().map(model_view).collect::<Vec<_>>(),

@@ -239,7 +239,10 @@ mod tests {
 
         let mut pending = ledger.pending_snapshot();
         pending.sort_by_key(|(key, _)| key.hour_start);
-        assert_eq!(pending, vec![(key("a", 3600), counts(3)), (key("a", 7200), counts(4))]);
+        assert_eq!(
+            pending,
+            vec![(key("a", 3600), counts(3)), (key("a", 7200), counts(4))]
+        );
     }
 
     #[tokio::test]

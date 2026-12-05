@@ -25,7 +25,11 @@ pub(in crate::app::admin) async fn set_alias(
         Err(e) => return e,
     };
     let Some(models) = exposed_models(&state).await else {
-        return error(&request, StatusCode::SERVICE_UNAVAILABLE, "database_unavailable");
+        return error(
+            &request,
+            StatusCode::SERVICE_UNAVAILABLE,
+            "database_unavailable",
+        );
     };
     let Some(provider_id) = models
         .iter()
@@ -41,7 +45,11 @@ pub(in crate::app::admin) async fn set_alias(
         return write_error(&request, cause);
     }
     let Some(models) = exposed_models(&state).await else {
-        return error(&request, StatusCode::SERVICE_UNAVAILABLE, "database_unavailable");
+        return error(
+            &request,
+            StatusCode::SERVICE_UNAVAILABLE,
+            "database_unavailable",
+        );
     };
     match models
         .iter()
@@ -62,7 +70,11 @@ pub(in crate::app::admin) async fn delete_alias(
         Err(e) => return e,
     };
     let Some(models) = exposed_models(&state).await else {
-        return error(&request, StatusCode::SERVICE_UNAVAILABLE, "database_unavailable");
+        return error(
+            &request,
+            StatusCode::SERVICE_UNAVAILABLE,
+            "database_unavailable",
+        );
     };
     let Some(provider_id) = models
         .iter()
