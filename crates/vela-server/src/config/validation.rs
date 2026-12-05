@@ -238,12 +238,14 @@ impl AppConfig {
                 .limits
                 .validate()
                 .map_err(|_| ConfigError::Validation("invalid provider runtime limits".into()))?;
-            if runtime.estimated_peak_bytes.is_empty()
-                || runtime.estimated_peak_bytes.len() > 64
-                || runtime
-                    .estimated_peak_bytes
-                    .values()
-                    .any(|bytes| *bytes == 0 || *bytes > runtime.limits.max_resident_bytes)
+            if runtime.estimated_peak_bytes.len() > 64
+                || runtime.estimated_peak_bytes.values().any(|bytes| {
+                    *bytes == 0
+                        || runtime
+                            .limits
+                            .max_resident_bytes
+                            .is_some_and(|cap| *bytes > cap)
+                })
             {
                 return Err(ConfigError::Validation(
                     "invalid provider runtime measured estimates".into(),
@@ -830,6 +832,11 @@ fn validate_providers(config: &AppConfig) -> Result<(), ConfigError> {
                     "SenseVoice ASR instance `{id}` has invalid model identity, language, or runtime options"
                 )));
             }
+            crate::config::AsrInstanceConfig::ChillAudioTaskAsr(asr) if !asr.valid_selection() => {
+                return Err(ConfigError::Validation(format!(
+                    "ChillAudio Task ASR instance `{id}` has an unsupported language"
+                )));
+            }
             #[cfg(feature = "qualification-providers")]
             crate::config::AsrInstanceConfig::QualificationAsr(_) => {}
             _ => {}
@@ -943,6 +950,11 @@ fn validate_providers(config: &AppConfig) -> Result<(), ConfigError> {
             {
                 return Err(ConfigError::Validation(format!(
                     "Kokoro Vietnamese instance `{id}` has invalid model, voice, language, threads, or speed"
+                )));
+            }
+            TtsInstanceConfig::ChillAudioTaskTts(tts) if !tts.valid_selection() => {
+                return Err(ConfigError::Validation(format!(
+                    "ChillAudio Task TTS instance `{id}` has an unknown voice or a language that does not match it"
                 )));
             }
             TtsInstanceConfig::KokoroViLiteOnnx(tts) if !tts.valid_selection() => {

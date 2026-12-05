@@ -22,3 +22,6 @@ mod zerotts;
 
 #[path = "provider_materializer/assets.rs"]
 mod assets;
+
+#[path = "provider_materializer/memory_profile.rs"]
+mod memory_profile;

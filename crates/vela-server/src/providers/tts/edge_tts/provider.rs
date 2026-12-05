@@ -152,8 +152,10 @@ pub(crate) fn escape_xml_text(text: &str) -> String {
     out
 }
 
-pub(crate) fn format_rate_percent(rate_percent: i16) -> String {
-    format!("{rate_percent:+0}%")
+/// Edge SSML takes the rate as an offset from natural speed; config stores absolute percent.
+pub(crate) fn format_rate_percent(speed_percent: u16) -> String {
+    let offset = i32::from(speed_percent) - 100;
+    format!("{offset:+0}%")
 }
 
 pub(crate) fn format_pitch_hz(pitch_hz: i16) -> String {
@@ -165,7 +167,7 @@ pub(crate) fn build_ssml(config: &EdgeTtsConfig, raw_text: &str) -> Result<Strin
         .ok_or_else(|| TtsError::UnsupportedVoice(config.voice.clone()))?;
     let escaped = escape_xml_text(&sanitize_input_text(raw_text));
     let pitch = format_pitch_hz(config.pitch_hz);
-    let rate = format_rate_percent(config.rate_percent);
+    let rate = format_rate_percent(config.speed_percent);
     Ok(format!(
         "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='{lang}'><voice name='{canonical_voice}'><prosody pitch='{pitch}' rate='{rate}' volume='+0%'>{escaped}</prosody></voice></speak>",
         lang = config.language
@@ -415,7 +417,7 @@ mod tests {
         serde_json::from_value(serde_json::json!({
             "voice": "vi-VN-HoaiMyNeural",
             "language": "vi-VN",
-            "rate_percent": 15,
+            "speed_percent": 115,
             "pitch_hz": -5
         }))
         .unwrap()

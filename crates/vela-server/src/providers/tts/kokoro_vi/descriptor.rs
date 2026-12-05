@@ -174,6 +174,8 @@ pub static REGISTRATION: ProviderAdapterRegistration = ProviderAdapterRegistrati
         super::local::LOCAL_RUNTIME,
         super::local::MODEL_ID,
         super::local::DEFAULT_THREADS,
+        // Sample-table value from config.example.toml.
+        crate::providers::registry::mebibytes(3072),
     )
     .on_onnx_runtime()
     .with_extra_executables(super::local::extra_executables),

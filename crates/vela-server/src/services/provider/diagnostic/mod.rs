@@ -12,8 +12,8 @@ use std::{
 use crate::providers::ProviderType;
 use crate::{
     database::{Database, DesiredProvider},
-    services::provider::SnapshotError,
     providers::{DatabaseRuntimeSnapshot, DatabaseRuntimeStatus, RuntimeCatalog},
+    services::provider::SnapshotError,
     services::provider_runtime::{ProviderRuntimeManager, ResourceLease, RuntimeError},
     workers::ProviderCapacityPermit,
 };

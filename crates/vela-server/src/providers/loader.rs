@@ -297,6 +297,15 @@ fn tts_binding(instance: &crate::config::TtsInstanceConfig) -> TtsSelection {
             voice: config.voice.clone(),
             language: config.language.clone(),
         },
+        crate::config::TtsInstanceConfig::ChillAudioTaskTts(config) => {
+            match config.effective_language() {
+                Some(language) => TtsSelection::Voice {
+                    voice: config.voice.clone(),
+                    language: language.to_owned(),
+                },
+                None => TtsSelection::Default,
+            }
+        }
         crate::config::TtsInstanceConfig::KokoroViLiteOnnx(config) => TtsSelection::Voice {
             voice: config.voice.clone(),
             language: config.language.clone(),
@@ -319,6 +328,7 @@ fn deployment_tts_replicas(
     let value = match instance {
         TtsInstanceConfig::ZeroTtsOnnx(config) => serde_json::to_value(config).ok()?,
         TtsInstanceConfig::ChillAudioWs(config) => serde_json::to_value(config).ok()?,
+        TtsInstanceConfig::ChillAudioTaskTts(config) => serde_json::to_value(config).ok()?,
         TtsInstanceConfig::EdgeTts(config) => serde_json::to_value(config).ok()?,
         TtsInstanceConfig::Vieneu(config) => serde_json::to_value(config).ok()?,
         TtsInstanceConfig::KokoroViOnnx(config) => serde_json::to_value(config).ok()?,

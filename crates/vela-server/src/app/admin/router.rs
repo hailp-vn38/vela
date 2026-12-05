@@ -2,8 +2,8 @@
 
 use super::{
     AppState, MAX_ASR_TEST_BODY, agents, auth, authenticate, background, deletion, devices,
-    history, inference_api, knowledge, llm_gateway, mcp, notifications, providers, request_id, speakers, system,
-    templates, transport,
+    history, inference_api, knowledge, llm_gateway, mcp, notifications, providers, request_id,
+    speakers, system, templates, transport,
 };
 use axum::{
     Router,

@@ -24,7 +24,9 @@ impl Probe for AsrProbe<'_> {
         let WorkloadInput::Asr(samples) = &item.input else {
             return Err(BenchmarkErrorCategory::Workload);
         };
-        crate::benchmark::provider::asr::run_asr_once(self.provider, samples, self.feed)
+        super::off_runtime(|| {
+            crate::benchmark::provider::asr::run_asr_once(self.provider, samples, self.feed)
+        })
     }
 
     fn reset(&mut self) -> Result<(), BenchmarkErrorCategory> {

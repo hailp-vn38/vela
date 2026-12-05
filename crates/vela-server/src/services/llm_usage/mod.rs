@@ -6,8 +6,8 @@ use crate::{
     database::{Database, DatabaseError, llm_usage as db},
     providers::llm::{TokenUsage, UsageSource},
 };
-use ledger::{BucketKey, UsageLedger, UsageSink};
 pub use ledger::UsageFlushWorker;
+use ledger::{BucketKey, UsageLedger, UsageSink};
 use std::{
     collections::{BTreeMap, HashSet},
     fmt,
@@ -253,8 +253,7 @@ impl LlmUsageLedger {
             daily: filter.bucket == UsageBucket::Day,
         };
         let series = db::usage_series(self.database(), &database_filter).await?;
-        let (by_model, by_source) =
-            db::usage_breakdown(self.database(), &database_filter).await?;
+        let (by_model, by_source) = db::usage_breakdown(self.database(), &database_filter).await?;
         let rows: Vec<_> = self
             .ledger
             .pending_snapshot()

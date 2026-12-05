@@ -607,11 +607,14 @@ impl crate::services::provider_runtime::RuntimeResource for SwitchResource {
     }
 }
 impl crate::services::provider_runtime::RuntimeMaterializer for SwitchBuilder {
-    fn estimated_peak_bytes(
+    fn memory_profile(
         &self,
         _: &crate::database::DesiredProvider,
-    ) -> Result<u64, crate::services::provider_runtime::RuntimeError> {
-        Ok(1)
+    ) -> Result<
+        crate::services::provider_runtime::MemoryProfile,
+        crate::services::provider_runtime::RuntimeError,
+    > {
+        Ok(crate::services::provider_runtime::MemoryProfile::configured(1))
     }
     fn logical_capacity(
         &self,
@@ -722,11 +725,14 @@ struct HeldSwitchBuilder {
     release: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
 }
 impl crate::services::provider_runtime::RuntimeMaterializer for HeldSwitchBuilder {
-    fn estimated_peak_bytes(
+    fn memory_profile(
         &self,
         _: &crate::database::DesiredProvider,
-    ) -> Result<u64, crate::services::provider_runtime::RuntimeError> {
-        Ok(1)
+    ) -> Result<
+        crate::services::provider_runtime::MemoryProfile,
+        crate::services::provider_runtime::RuntimeError,
+    > {
+        Ok(crate::services::provider_runtime::MemoryProfile::configured(1))
     }
     fn logical_capacity(
         &self,
@@ -758,7 +764,7 @@ fn switch_manager(
             max_parallel_loads: 1,
             max_pending_loads: 4,
             max_waiters: 8,
-            max_resident_bytes: 8,
+            max_resident_bytes: Some(8),
             max_resources: 8,
             max_version_entries: 16,
             admission_timeout_ms: 1000,
@@ -767,6 +773,7 @@ fn switch_manager(
         },
         Arc::new(SwitchBuilder(catalog)),
         AdmissionGate::open(),
+        Arc::new(crate::services::provider::runtime::FixedMemoryProbe::large()),
     )
     .unwrap()
 }

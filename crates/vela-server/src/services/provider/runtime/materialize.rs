@@ -13,6 +13,36 @@ pub struct MaterializationTimings {
     pub provider_contract: Duration,
 }
 
+/// Estimate for adapters without local model files.
+pub const REMOTE_DEFAULT_BYTES: u64 = 64 * 1024 * 1024;
+
+/// What a materializer knows about a provider's resident memory before building it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MemoryProfile {
+    /// Override from deployment config. Wins over every other source.
+    pub configured_bytes: Option<u64>,
+    /// Hex SHA-256 identifying what would be built. `None` for adapters that are not measured.
+    pub fingerprint: Option<String>,
+    /// Estimate used when there is neither an override nor a learned value.
+    pub default_bytes: u64,
+}
+
+impl MemoryProfile {
+    /// A profile whose estimate is fixed by configuration, as test materializers declare it.
+    pub fn configured(bytes: u64) -> Self {
+        Self {
+            configured_bytes: Some(bytes),
+            fingerprint: None,
+            default_bytes: bytes,
+        }
+    }
+
+    /// The estimate admission uses today: the config override, else the default.
+    pub fn estimate_bytes(&self) -> u64 {
+        self.configured_bytes.unwrap_or(self.default_bytes)
+    }
+}
+
 /// What preparation established before `build` runs.
 ///
 /// Preparation ensures the provider's files exist; `build` then resolves their paths and constructs
@@ -41,7 +71,8 @@ pub trait RuntimeMaterializer: Send + Sync {
     ) -> Result<Option<super::ResourceKey>, RuntimeError> {
         Ok(None)
     }
-    fn estimated_peak_bytes(&self, snapshot: &DesiredProvider) -> Result<u64, RuntimeError>;
+    /// Inputs to the memory estimate. Metadata only: no native work, no credential resolution.
+    fn memory_profile(&self, snapshot: &DesiredProvider) -> Result<MemoryProfile, RuntimeError>;
     fn logical_capacity(&self, snapshot: &DesiredProvider) -> Result<usize, RuntimeError>;
     /// Backing native topology owned by one materialization. Defaults to the logical capacity for
     /// adapters that hold no resident per-worker native state; adapters with fixed replica

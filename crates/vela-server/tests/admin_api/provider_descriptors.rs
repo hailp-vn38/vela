@@ -31,6 +31,11 @@ async fn provider_adapter_descriptors_and_bootstrap_discovery_are_public_read_on
             "display_name": "ChillAudio WebSocket"
         },
         {
+            "adapter": "chillaudio_task_tts",
+            "type": "tts",
+            "display_name": "ChillAudio Task TTS"
+        },
+        {
             "adapter": "edge_tts",
             "type": "tts",
             "display_name": "Microsoft Edge TTS"
@@ -233,7 +238,7 @@ async fn descriptor_language_fields_match_provider_config_migration_and_validati
             "config_json": {
                 "voice": "ja-JP-NanamiNeural",
                 "language": "ja-JP",
-                "rate_percent": 10,
+                "speed_percent": 110,
                 "pitch_hz": -5
             }
         }))

@@ -188,6 +188,13 @@ adapter = "sensevoice_sherpa_offline"
 language = "auto"
 use_itn = true
 
+# Remote multilingual ASR over the ChillAudio task API (no token). PCM is buffered
+# during capture and uploaded once at utterance end. Languages: vi-VN, en-US,
+# zh-CN, ja-JP, th-TH, id-ID, es-ES, pt-BR, fr-FR, de-DE.
+# [providers.asr.instances.chillaudio_task_asr_default]
+# adapter = "chillaudio_task_asr"
+# language = "vi-VN"
+
 [providers.llm.instances.openai_primary]
 adapter = "openai"
 api_key = ""
@@ -208,13 +215,20 @@ adapter = "chillaudio_ws"
 token = "set-deployment-token-here"
 # voice = "BV421_vivn_streaming"
 
+# Remote ChillAudio task TTS over HTTP (no token): 127 voices in 10 languages.
+# `language` is optional and inferred from the voice when omitted.
+# [providers.tts.instances.chillaudio_task_default]
+# adapter = "chillaudio_task_tts"
+# voice = "BV421_vivn_streaming"
+# preload = false
+
 # Remote Microsoft Edge Read Aloud neural TTS over WebSocket (142 locales, 322 voices).
 # [providers.tts.instances.edge_tts_default]
 # adapter = "edge_tts"
 # voice = "vi-VN-HoaiMyNeural"
 # language = "vi-VN"
-# rate_percent = 0
-# pitch_hz = 0
+# speed_percent = 100  # 50-200, 100 = natural speed
+# pitch_hz = 0         # -50..50 Hz offset; Edge TTS only
 # preload = false
 
 # Native VieNeu v3 Turbo (CPU FP32). Model Preparation installs the pinned assets.
@@ -393,9 +407,11 @@ Bạn trả lời tự nhiên, thân thiện và súc tích.
 # failure_cooldown_ms = 1000
 # idle_ttl_ms = 600000
 #
+# Optional per-adapter overrides. Without a row, a local adapter uses the default declared in
+# its registration and a remote adapter uses 64 MiB. A row here wins over every other source.
 # [provider_runtime.estimated_peak_bytes]
 # CAM++: 256 MiB covers this Linux host measurement (115992 KiB peak, threads=1, synthetic 1-6s).
-# Remeasure on the deployment host before enabling the runtime manager.
+# Remeasure on the deployment host if you override it.
 # campplus_sherpa = 268435456
 # silero_onnx = 134217728
 # gipformer_sherpa_offline = 536870912
@@ -413,6 +429,8 @@ Bạn trả lời tự nhiên, thân thiện và súc tích.
 # opencode_free = 67108864
 # llm_gateway = 67108864
 # chillaudio_ws = 67108864
+# chillaudio_task_tts = 67108864
+# chillaudio_task_asr = 67108864
 # edge_tts = 67108864
 
 [mcp]

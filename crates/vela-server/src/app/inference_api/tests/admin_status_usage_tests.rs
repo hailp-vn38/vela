@@ -54,8 +54,20 @@ async fn status_reports_effective_flag_base_path_and_zero_counts() {
 #[tokio::test]
 async fn status_counts_unrevoked_keys_and_exposed_models() {
     let h = spawn(true).await;
-    insert_pool_model(&h.pool, "status_one", chat_pool_model("anthropic", "m1"), true).await;
-    insert_pool_model(&h.pool, "status_two", chat_pool_model("anthropic", "m2"), true).await;
+    insert_pool_model(
+        &h.pool,
+        "status_one",
+        chat_pool_model("anthropic", "m1"),
+        true,
+    )
+    .await;
+    insert_pool_model(
+        &h.pool,
+        "status_two",
+        chat_pool_model("anthropic", "m2"),
+        true,
+    )
+    .await;
     let (key_a, _) = create_key(&h, "alpha").await;
     let _ = create_key(&h, "beta").await;
 
@@ -83,14 +95,34 @@ async fn usage_totals_by_key_and_model_follow_http_requests() {
     ]);
     let provider: Arc<dyn LlmProvider> = fake.clone();
     let h = spawn_with(true, Some(provider)).await;
-    insert_pool_model(&h.pool, "usage_test", chat_pool_model("anthropic", "claude-test"), true).await;
-    insert_pool_model(&h.pool, "usage_other", chat_pool_model("anthropic", "claude-other"), true)
-        .await;
+    insert_pool_model(
+        &h.pool,
+        "usage_test",
+        chat_pool_model("anthropic", "claude-test"),
+        true,
+    )
+    .await;
+    insert_pool_model(
+        &h.pool,
+        "usage_other",
+        chat_pool_model("anthropic", "claude-other"),
+        true,
+    )
+    .await;
     let (key_a, secret_a) = create_key(&h, "alpha").await;
     let (key_b, secret_b) = create_key(&h, "beta").await;
-    assert_eq!(chat(&h, &secret_a, "anthropic/claude-test").await, StatusCode::OK);
-    assert_eq!(chat(&h, &secret_a, "anthropic/claude-test").await, StatusCode::OK);
-    assert_eq!(chat(&h, &secret_b, "anthropic/claude-other").await, StatusCode::OK);
+    assert_eq!(
+        chat(&h, &secret_a, "anthropic/claude-test").await,
+        StatusCode::OK
+    );
+    assert_eq!(
+        chat(&h, &secret_a, "anthropic/claude-test").await,
+        StatusCode::OK
+    );
+    assert_eq!(
+        chat(&h, &secret_b, "anthropic/claude-other").await,
+        StatusCode::OK
+    );
 
     let (status, body) = admin_get(&h, "/usage?range=24h").await;
     assert_eq!(status, StatusCode::OK);
@@ -117,7 +149,10 @@ async fn usage_totals_by_key_and_model_follow_http_requests() {
     let (_, body) = admin_get(&h, &format!("/usage?range=24h&key_id={key_b}")).await;
     assert_eq!(body["usage"]["totals"]["requests"], 1);
     assert_eq!(body["usage"]["by_key"].as_array().unwrap().len(), 1);
-    assert_eq!(body["usage"]["by_model"][0]["model_id"], "anthropic/claude-other");
+    assert_eq!(
+        body["usage"]["by_model"][0]["model_id"],
+        "anthropic/claude-other"
+    );
 
     let (status, _) = admin_get(&h, "/usage?range=24h&key_id=999999").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
@@ -128,10 +163,18 @@ async fn revoked_key_keeps_its_usage_marked_revoked() {
     let fake = FakeLlm::new(vec![Outcome::Events(vec![usage(4, 1), LlmEvent::Finished])]);
     let provider: Arc<dyn LlmProvider> = fake.clone();
     let h = spawn_with(true, Some(provider)).await;
-    insert_pool_model(&h.pool, "revoked_test", chat_pool_model("anthropic", "claude-test"), true)
-        .await;
+    insert_pool_model(
+        &h.pool,
+        "revoked_test",
+        chat_pool_model("anthropic", "claude-test"),
+        true,
+    )
+    .await;
     let (key_id, secret) = create_key(&h, "gone").await;
-    assert_eq!(chat(&h, &secret, "anthropic/claude-test").await, StatusCode::OK);
+    assert_eq!(
+        chat(&h, &secret, "anthropic/claude-test").await,
+        StatusCode::OK
+    );
     let resp = reqwest::Client::new()
         .delete(format!("{}/api/admin/inference-api/keys/{key_id}", h.root))
         .bearer_auth(&h.web_token)

@@ -4,6 +4,7 @@ pub mod assets;
 pub mod capabilities;
 pub mod capacity;
 mod catalog;
+pub(crate) mod chillaudio_task;
 pub(crate) mod config_catalog;
 mod database_loader;
 mod descriptor;
@@ -56,8 +57,8 @@ pub(crate) use loader::{LoadedProviders, load_local_with_metering, vad_timing};
 pub use factory_support::local_model_identity;
 pub use local_runtime::{LocalRuntimeAdapter, configured_physical_replicas};
 pub(crate) use local_runtime::{
-    local_asset_manager, local_default_thread_map, local_default_threads, local_runtime_adapter,
-    local_uses_onnx_runtime,
+    local_asset_manager, local_default_peak_bytes_per_replica, local_default_thread_map,
+    local_default_threads, local_runtime_adapter, local_uses_onnx_runtime,
 };
 pub use runtime_catalog::{
     DiagnosticRuntimeError, DiagnosticRuntimeKind, LoadedVad, ResolvedAgentRuntimes,

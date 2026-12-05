@@ -71,8 +71,11 @@ impl RuntimeMaterializer for CountingLocalFactory {
     ) -> Result<Option<ResourceKey>, RuntimeError> {
         self.inner.resource_key(snapshot)
     }
-    fn estimated_peak_bytes(&self, snapshot: &DesiredProvider) -> Result<u64, RuntimeError> {
-        self.inner.estimated_peak_bytes(snapshot)
+    fn memory_profile(
+        &self,
+        snapshot: &DesiredProvider,
+    ) -> Result<vela_server::services::provider_runtime::MemoryProfile, RuntimeError> {
+        self.inner.memory_profile(snapshot)
     }
     fn logical_capacity(&self, snapshot: &DesiredProvider) -> Result<usize, RuntimeError> {
         self.inner.logical_capacity(snapshot)
@@ -151,7 +154,7 @@ pub fn zerotts_manager(
             max_parallel_loads: 1,
             max_pending_loads: 1,
             max_waiters: 4,
-            max_resident_bytes: 4096,
+            max_resident_bytes: Some(4096),
             max_resources: 2,
             max_version_entries: 8,
             admission_timeout_ms: 1000,
@@ -164,6 +167,7 @@ pub fn zerotts_manager(
             quotas,
         }),
         AdmissionGate::open(),
+        Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
     )
     .unwrap()
 }
@@ -180,4 +184,19 @@ pub fn zerotts_provider(id: i64, key: &str, voice: &str, delivery_mode: &str) ->
         ),
         secret_ref: None,
     }
+}
+
+pub fn zerotts_factory_with(
+    mutate: impl FnOnce(&mut AppConfig),
+    estimates: HashMap<String, u64>,
+) -> FactoryMaterializer {
+    let mut cfg = zerotts_config();
+    mutate(&mut cfg);
+    FactoryMaterializer::new(
+        Arc::new(cfg),
+        Arc::new(Secrets(AtomicUsize::new(0))),
+        estimates,
+        Arc::new(WorkerSupervisor::start([])),
+    )
+    .unwrap()
 }

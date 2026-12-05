@@ -13,7 +13,7 @@ async fn unhealthy_retained_worker_is_quarantined_without_releasing_memory_or_re
             max_parallel_loads: 1,
             max_pending_loads: 4,
             max_waiters: 16,
-            max_resident_bytes: 40,
+            max_resident_bytes: Some(40),
             max_resources: 4,
             max_version_entries: 8,
             admission_timeout_ms: 1000,
@@ -22,6 +22,7 @@ async fn unhealthy_retained_worker_is_quarantined_without_releasing_memory_or_re
         },
         Arc::new(HealthBuilder(health.clone())),
         AdmissionGate::open(),
+        Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
     )
     .unwrap();
     let lease = manager.acquire(snapshot(1)).await.unwrap();
@@ -48,7 +49,7 @@ async fn unhealthy_retained_deployment_is_drained_and_retained_again_after_rebui
             max_parallel_loads: 1,
             max_pending_loads: 4,
             max_waiters: 16,
-            max_resident_bytes: 40,
+            max_resident_bytes: Some(40),
             max_resources: 4,
             max_version_entries: 8,
             admission_timeout_ms: 1000,
@@ -57,6 +58,7 @@ async fn unhealthy_retained_deployment_is_drained_and_retained_again_after_rebui
         },
         Arc::new(HealthBuilder(health.clone())),
         AdmissionGate::open(),
+        Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
     )
     .unwrap();
     let mut deployment = snapshot(1);
@@ -120,7 +122,7 @@ async fn metadata_pressure_never_prunes_a_retained_deployment_alias() {
             max_parallel_loads: 1,
             max_pending_loads: 4,
             max_waiters: 16,
-            max_resident_bytes: 10,
+            max_resident_bytes: Some(10),
             max_resources: 1,
             max_version_entries: 4,
             admission_timeout_ms: 1000,
@@ -129,6 +131,7 @@ async fn metadata_pressure_never_prunes_a_retained_deployment_alias() {
         },
         Arc::new(SharedBuilder(Arc::new(AtomicUsize::new(0)))),
         AdmissionGate::open(),
+        Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
     )
     .unwrap();
     let mut first = snapshot(1);
@@ -164,7 +167,7 @@ async fn equivalent_versions_and_instances_share_one_backing_resource_with_exact
             max_parallel_loads: 1,
             max_pending_loads: 4,
             max_waiters: 16,
-            max_resident_bytes: 10,
+            max_resident_bytes: Some(10),
             max_resources: 1,
             max_version_entries: 4,
             admission_timeout_ms: 1000,
@@ -173,6 +176,7 @@ async fn equivalent_versions_and_instances_share_one_backing_resource_with_exact
         },
         Arc::new(SharedBuilder(count.clone())),
         AdmissionGate::open(),
+        Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
     )
     .unwrap();
     let mut other = snapshot(1);
@@ -227,7 +231,7 @@ async fn equivalent_revision_churn_keeps_alias_metadata_bounded() {
             max_parallel_loads: 1,
             max_pending_loads: 4,
             max_waiters: 16,
-            max_resident_bytes: 10,
+            max_resident_bytes: Some(10),
             max_resources: 1,
             max_version_entries: 4,
             admission_timeout_ms: 1000,
@@ -236,6 +240,7 @@ async fn equivalent_revision_churn_keeps_alias_metadata_bounded() {
         },
         Arc::new(SharedBuilder(count.clone())),
         AdmissionGate::open(),
+        Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
     )
     .unwrap();
     let original = manager.acquire(snapshot(1)).await.unwrap();
@@ -259,7 +264,7 @@ async fn installed_identity_drift_and_metadata_panics_quarantine_until_unload_ac
                 max_parallel_loads: 1,
                 max_pending_loads: 0,
                 max_waiters: 4,
-                max_resident_bytes: 10,
+                max_resident_bytes: Some(10),
                 max_resources: 1,
                 max_version_entries: 4,
                 admission_timeout_ms: 1000,
@@ -268,6 +273,7 @@ async fn installed_identity_drift_and_metadata_panics_quarantine_until_unload_ac
             },
             Arc::new(InvalidMetadataBuilder { panic }),
             AdmissionGate::open(),
+            Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
         )
         .unwrap();
         assert!(matches!(
@@ -292,7 +298,7 @@ async fn idle_drain_waits_for_unfinished_work_instead_of_quarantining() {
             max_parallel_loads: 1,
             max_pending_loads: 4,
             max_waiters: 16,
-            max_resident_bytes: 40,
+            max_resident_bytes: Some(40),
             max_resources: 4,
             max_version_entries: 8,
             admission_timeout_ms: 1000,
@@ -301,6 +307,7 @@ async fn idle_drain_waits_for_unfinished_work_instead_of_quarantining() {
         },
         Arc::new(GatedUnloadBuilder(resource.clone())),
         AdmissionGate::open(),
+        Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
     )
     .unwrap();
     let lease = manager.acquire(snapshot(1)).await.unwrap();

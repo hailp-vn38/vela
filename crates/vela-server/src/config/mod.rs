@@ -1438,12 +1438,14 @@ impl Default for VisionConfig {
     }
 }
 
-/// Explicit deployment measurements: no fabricated default for native resident memory.
+/// Provider runtime limits and optional per-adapter memory estimate overrides. An adapter
+/// without an override uses the default declared in its registration.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProviderRuntimeConfig {
     #[serde(flatten)]
     pub limits: crate::services::provider_runtime::RuntimeLimits,
+    #[serde(default)]
     pub estimated_peak_bytes: std::collections::HashMap<String, u64>,
     #[serde(default = "default_provider_startup_timeout_ms")]
     pub startup_timeout_ms: u64,

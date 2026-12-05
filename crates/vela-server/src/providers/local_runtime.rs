@@ -33,6 +33,10 @@ pub(crate) fn local_asset_manager(adapter: &str) -> Option<&'static dyn Provider
     local_registration(adapter).map(|local| local.assets)
 }
 
+pub(crate) fn local_default_peak_bytes_per_replica(adapter: &str) -> Option<u64> {
+    local_registration(adapter).map(|local| local.default_peak_bytes_per_replica)
+}
+
 pub(crate) fn local_default_threads(adapter: &str) -> Option<i32> {
     local_registration(adapter).map(|local| local.default_threads)
 }

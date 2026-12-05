@@ -644,7 +644,7 @@ jwt_secret = "gw-draft-test-jwt-signing-secret-0123456789"
             max_parallel_loads: 1,
             max_pending_loads: 2,
             max_waiters: 8,
-            max_resident_bytes: 1024 * 1024,
+            max_resident_bytes: Some(1024 * 1024),
             max_resources: 8,
             max_version_entries: 16,
             admission_timeout_ms: 5_000,
@@ -653,6 +653,7 @@ jwt_secret = "gw-draft-test-jwt-signing-secret-0123456789"
         },
         Arc::new(builder),
         lifecycle.gate().clone(),
+        Arc::new(crate::services::provider::runtime::FixedMemoryProbe::large()),
     )
     .expect("runtime manager");
     state = state.with_runtime_manager(manager);

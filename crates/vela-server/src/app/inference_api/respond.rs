@@ -9,7 +9,9 @@ use super::{
 use crate::{
     app::admin::id,
     providers::llm::LlmEvent,
-    services::inference_api::{Caller, InferenceError, invoke::map_llm_error, stream::InferenceStream},
+    services::inference_api::{
+        Caller, InferenceError, invoke::map_llm_error, stream::InferenceStream,
+    },
 };
 use axum::{
     Json,
@@ -40,7 +42,10 @@ pub(super) struct Incoming {
 pub(super) async fn incoming(request: Request) -> Result<Incoming, Response> {
     let request_id = id(&request).to_owned();
     let Some(caller) = request.extensions().get::<Caller>().copied() else {
-        return Err(error::response_for_id(&request_id, InferenceError::Internal));
+        return Err(error::response_for_id(
+            &request_id,
+            InferenceError::Internal,
+        ));
     };
     let bytes = match axum::body::to_bytes(request.into_body(), MAX_BODY).await {
         Ok(bytes) => bytes,

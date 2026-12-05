@@ -27,7 +27,7 @@ async fn application_shutdown_uses_its_existing_deadline_for_managed_resources()
             max_parallel_loads: 1,
             max_pending_loads: 1,
             max_waiters: 2,
-            max_resident_bytes: 8192,
+            max_resident_bytes: Some(8192),
             max_resources: 2,
             max_version_entries: 4,
             admission_timeout_ms: 1000,
@@ -36,6 +36,7 @@ async fn application_shutdown_uses_its_existing_deadline_for_managed_resources()
         },
         Arc::new(builder),
         state.admission_gate().clone(),
+        Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
     )
     .unwrap();
     let state = state.with_runtime_manager(manager.clone());

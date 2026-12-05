@@ -12,7 +12,7 @@ Công thức cho các thay đổi thường gặp. Mỗi mục trỏ tới nơi 
 2. Thêm **một** `ProviderAdapterRegistration` vào `REGISTRATIONS` trong `providers/registry.rs`: nó cung cấp descriptor, factory, kiểm tra cấu hình/credential, health probe (`HealthProbe::Remote|LocalRuntime|LlmGatewayPool|None`) và, nếu chạy model trên host, local runtime registration cùng Provider Asset Manager. Adapter remote không có kế hoạch chuẩn bị model cục bộ.
 3. Thêm biến thể vào enum cấu hình typed tương ứng và khoản mục `[providers.<kind>.instances.<id>]`; cấu hình không chứa credential ([ADR 0062](../adr/0062-credential-free-typed-provider-config.md)).
 4. TTS: khai báo quy tắc binding, voice catalog và diagnostic trong thư mục adapter (`tts/rules.rs`, `voice_catalog.rs`).
-5. Khai báo ước lượng bộ nhớ đỉnh cho `[provider_runtime.estimated_peak_bytes]` và số luồng mặc định ở `[runtime.onnx.threads]` nếu dùng ONNX.
+5. Với adapter local, khai báo `default_peak_bytes_per_replica` trong `LocalAdapterRegistration` (đo bằng `provider-runtime-bench`, ghi số đo vào comment) và số luồng mặc định ở `[runtime.onnx.threads]` nếu dùng ONNX. Adapter không có `local` dùng mặc định 64 MiB. Bảng `[provider_runtime.estimated_peak_bytes]` chỉ là override tùy chọn của người vận hành.
 6. Test registry (kiểm các phần bắt buộc theo loại) và qualification ([ADR 0068](../adr/0068-compile-time-qualification-providers.md)); benchmark bằng `provider-bench`.
 7. Cập nhật `config.example.toml`, [configuration.md](../reference/configuration.md) và [providers.md](../guides/providers.md).
 
@@ -52,7 +52,7 @@ Thêm `crates/vela-server/builtin-crawl-flows/<id>.toml` và liệt kê file tro
 
 ## 8. Thêm migration và bảng
 
-1. Tạo `crates/vela-server/migrations/NNNN_tên.sql` với số kế tiếp (hiện cao nhất `0147`). Forward-only, không viết down ([ADR 0063](../adr/0063-forward-only-schema-migrations.md)).
+1. Tạo `crates/vela-server/migrations/NNNN_tên.sql` với số kế tiếp (hiện cao nhất `0149`). Forward-only, không viết down ([ADR 0063](../adr/0063-forward-only-schema-migrations.md)).
 2. Bảng chứa credential dùng ciphertext với AAD theo khóa tự nhiên ([ADR 0083](../adr/0083-admin-managed-resource-credentials.md)).
 3. Thêm truy cập vào `database/<miền>/`; nếu bảng thuộc control plane cần backup, cập nhật codec/bundle (`database/backup/`, [ADR 0131](../adr/0131-database-backup-export-and-transactional-import.md)).
 4. Ghi vào [database-schema.md](../reference/database-schema.md). Thử trên database có dữ liệu thật trước khi phát hành vì không thể hạ cấp schema.
@@ -74,5 +74,5 @@ Page ở `apps/admin-web/src/pages/<nhóm>/`, route trong `src/router/index.ts`,
 
 ## 12. Thêm ADR và tài liệu
 
-- ADR: `docs/adr/NNNN-tên.md` (số cao nhất hiện là `0162`), tiêu đề `# ADR NNNN — …`, `Status:`, Decision, Consequences; thêm vào [adr/README.md](../adr/README.md). Thay ADR cũ thì ghi "Supersedes/Amends" cả hai phía.
+- ADR: `docs/adr/NNNN-tên.md` (số cao nhất hiện là `0165`), tiêu đề `# ADR NNNN — …`, `Status:`, Decision, Consequences; thêm vào [adr/README.md](../adr/README.md). Thay ADR cũ thì ghi "Supersedes/Amends" cả hai phía.
 - Đổi hành vi runtime: cập nhật flow ([flows/](../flows/README.md)), API doc và guide tương ứng trong cùng PR; thêm dòng vào [CHANGELOG](../../CHANGELOG.md).

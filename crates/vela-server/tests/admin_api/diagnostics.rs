@@ -483,7 +483,7 @@ async fn speaker_waiter_timeout_retains_exact_lease_and_capacity_until_native_co
             max_parallel_loads: 1,
             max_pending_loads: 2,
             max_waiters: 8,
-            max_resident_bytes: 4,
+            max_resident_bytes: Some(4),
             max_resources: 4,
             max_version_entries: 8,
             admission_timeout_ms: 1000,
@@ -492,6 +492,7 @@ async fn speaker_waiter_timeout_retains_exact_lease_and_capacity_until_native_co
         },
         Arc::new(QualificationSpeakerFactory { slow: true }),
         vela_server::lifecycle::AdmissionGate::open(),
+        Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
     )
     .unwrap();
     let snapshot = DesiredProvider {

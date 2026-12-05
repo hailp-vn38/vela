@@ -26,11 +26,14 @@ impl vela_server::services::provider_runtime::RuntimeResource for ManagedFixture
 }
 
 impl vela_server::services::provider_runtime::RuntimeMaterializer for ManagedFixtureBuilder {
-    fn estimated_peak_bytes(
+    fn memory_profile(
         &self,
         _: &vela_server::database::DesiredProvider,
-    ) -> Result<u64, vela_server::services::provider_runtime::RuntimeError> {
-        Ok(1)
+    ) -> Result<
+        vela_server::services::provider_runtime::MemoryProfile,
+        vela_server::services::provider_runtime::RuntimeError,
+    > {
+        Ok(vela_server::services::provider_runtime::MemoryProfile::configured(1))
     }
     fn logical_capacity(
         &self,
@@ -119,7 +122,7 @@ async fn managed_template_acquires_deployment_runtimes_for_missing_slots() {
             max_parallel_loads: 1,
             max_pending_loads: 0,
             max_waiters: 8,
-            max_resident_bytes: 8,
+            max_resident_bytes: Some(8),
             max_resources: 8,
             max_version_entries: 8,
             admission_timeout_ms: 2000,
@@ -132,6 +135,7 @@ async fn managed_template_acquires_deployment_runtimes_for_missing_slots() {
             supervisor: state.worker_supervisor.clone(),
         }),
         state.admission_gate().clone(),
+        Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
     )
     .unwrap();
     let provider = |id: i64, kind: &str, key: &str| DesiredProvider {
@@ -216,7 +220,7 @@ async fn public_api_created_provider_is_used_by_new_ws_and_patch_keeps_old_sessi
                 max_parallel_loads: 1,
                 max_pending_loads: 0,
                 max_waiters: 32,
-                max_resident_bytes: 16,
+                max_resident_bytes: Some(16),
                 max_resources: 16,
                 max_version_entries: 32,
                 admission_timeout_ms: 2000,
@@ -229,6 +233,7 @@ async fn public_api_created_provider_is_used_by_new_ws_and_patch_keeps_old_sessi
                 supervisor: state.worker_supervisor.clone(),
             }),
             state.admission_gate().clone(),
+            Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
         )
         .unwrap();
         state.with_runtime_manager(manager)
@@ -478,11 +483,14 @@ struct PrepareGateBuilder {
 }
 
 impl vela_server::services::provider_runtime::RuntimeMaterializer for PrepareGateBuilder {
-    fn estimated_peak_bytes(
+    fn memory_profile(
         &self,
         _: &vela_server::database::DesiredProvider,
-    ) -> Result<u64, vela_server::services::provider_runtime::RuntimeError> {
-        Ok(1)
+    ) -> Result<
+        vela_server::services::provider_runtime::MemoryProfile,
+        vela_server::services::provider_runtime::RuntimeError,
+    > {
+        Ok(vela_server::services::provider_runtime::MemoryProfile::configured(1))
     }
     fn logical_capacity(
         &self,
@@ -520,7 +528,7 @@ async fn prepare_public_api_returns_accepted_then_ready_and_rejects_loader_flood
                 max_parallel_loads: 1,
                 max_pending_loads: 0,
                 max_waiters: 4,
-                max_resident_bytes: 4,
+                max_resident_bytes: Some(4),
                 max_resources: 4,
                 max_version_entries: 8,
                 admission_timeout_ms: 2000,
@@ -537,6 +545,7 @@ async fn prepare_public_api_returns_accepted_then_ready_and_rejects_loader_flood
                 release: Mutex::new(release_rx),
             }),
             state.lifecycle.gate().clone(),
+            Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
         )
         .unwrap();
         state.with_runtime_manager(manager)

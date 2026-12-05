@@ -446,12 +446,25 @@ mod tests {
         assert_eq!(
             decoded.request.messages,
             vec![
-                ChatMessage::System { content: "be brief".into() },
-                ChatMessage::System { content: "a\nb".into() },
-                ChatMessage::User { content: "hi".into() },
-                ChatMessage::AssistantText { content: "calling".into() },
-                ChatMessage::AssistantToolCalls { calls: vec![weather_call()] },
-                ChatMessage::ToolResult { tool_call_id: "call_1".into(), content: "sunny".into() },
+                ChatMessage::System {
+                    content: "be brief".into()
+                },
+                ChatMessage::System {
+                    content: "a\nb".into()
+                },
+                ChatMessage::User {
+                    content: "hi".into()
+                },
+                ChatMessage::AssistantText {
+                    content: "calling".into()
+                },
+                ChatMessage::AssistantToolCalls {
+                    calls: vec![weather_call()]
+                },
+                ChatMessage::ToolResult {
+                    tool_call_id: "call_1".into(),
+                    content: "sunny".into()
+                },
             ]
         );
         assert_eq!(decoded.options, opts(false, false));
@@ -470,7 +483,10 @@ mod tests {
 
         assert_eq!(
             error,
-            InferenceError::Unsupported { code: "unsupported_content", param: Some("messages") }
+            InferenceError::Unsupported {
+                code: "unsupported_content",
+                param: Some("messages")
+            }
         );
     }
 
@@ -487,14 +503,24 @@ mod tests {
 
         let auto = decode(&base(json!("auto"))).unwrap();
         assert_eq!(auto.request.tools.len(), 1);
-        assert_eq!(auto.request.tools[0].parameters, json!({"type": "object", "properties": {}}));
+        assert_eq!(
+            auto.request.tools[0].parameters,
+            json!({"type": "object", "properties": {}})
+        );
 
         let none = decode(&base(json!("none"))).unwrap();
         assert!(none.request.tools.is_empty());
 
         assert_eq!(
-            decode(&base(json!({"type": "function", "function": {"name": "x"}}))).err().unwrap(),
-            InferenceError::Unsupported { code: "unsupported_parameter", param: Some("tool_choice") }
+            decode(&base(
+                json!({"type": "function", "function": {"name": "x"}})
+            ))
+            .err()
+            .unwrap(),
+            InferenceError::Unsupported {
+                code: "unsupported_parameter",
+                param: Some("tool_choice")
+            }
         );
     }
 
@@ -508,7 +534,10 @@ mod tests {
 
         assert_eq!(
             error,
-            InferenceError::Unsupported { code: "unsupported_parameter", param: Some("n") }
+            InferenceError::Unsupported {
+                code: "unsupported_parameter",
+                param: Some("n")
+            }
         );
     }
 
@@ -540,7 +569,12 @@ mod tests {
             .err()
             .unwrap();
 
-        assert_eq!(error, InferenceError::InvalidRequest { param: Some("model") });
+        assert_eq!(
+            error,
+            InferenceError::InvalidRequest {
+                param: Some("model")
+            }
+        );
     }
 
     fn sample_events() -> Vec<LlmEvent> {
@@ -572,10 +606,22 @@ mod tests {
         assert_eq!(chunks.len(), 4);
         assert_eq!(chunks[0]["object"], "chat.completion.chunk");
         assert_eq!(chunks[0]["id"], "chatcmpl-test");
-        assert_eq!(chunks[0]["choices"][0]["delta"], json!({"role": "assistant", "content": "Hi"}));
-        assert_eq!(chunks[1]["choices"][0]["delta"]["tool_calls"][0]["index"], 0);
-        assert_eq!(chunks[1]["choices"][0]["delta"]["tool_calls"][0]["id"], "call_1");
-        assert_eq!(chunks[1]["choices"][0]["delta"]["tool_calls"][0]["function"]["name"], "get_weather");
+        assert_eq!(
+            chunks[0]["choices"][0]["delta"],
+            json!({"role": "assistant", "content": "Hi"})
+        );
+        assert_eq!(
+            chunks[1]["choices"][0]["delta"]["tool_calls"][0]["index"],
+            0
+        );
+        assert_eq!(
+            chunks[1]["choices"][0]["delta"]["tool_calls"][0]["id"],
+            "call_1"
+        );
+        assert_eq!(
+            chunks[1]["choices"][0]["delta"]["tool_calls"][0]["function"]["name"],
+            "get_weather"
+        );
         assert_eq!(chunks[2]["choices"][0]["finish_reason"], "tool_calls");
         assert_eq!(chunks[3]["choices"], json!([]));
         assert_eq!(chunks[3]["usage"]["prompt_tokens"], 7);
@@ -593,7 +639,10 @@ mod tests {
 
         let chunks = data_of(&frames);
         assert!(chunks.iter().all(|chunk| chunk.get("usage").is_none()));
-        assert_eq!(chunks.last().unwrap()["choices"][0]["finish_reason"], "tool_calls");
+        assert_eq!(
+            chunks.last().unwrap()["choices"][0]["finish_reason"],
+            "tool_calls"
+        );
         assert_eq!(frames.last().unwrap().data, "[DONE]");
     }
 
@@ -619,8 +668,14 @@ mod tests {
 
         assert_eq!(object["object"], "chat.completion");
         assert_eq!(object["choices"][0]["message"]["content"], "Hi");
-        assert_eq!(object["choices"][0]["message"]["tool_calls"][0]["id"], "call_1");
-        assert_eq!(object["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"], "{\"city\":\"Hanoi\"}");
+        assert_eq!(
+            object["choices"][0]["message"]["tool_calls"][0]["id"],
+            "call_1"
+        );
+        assert_eq!(
+            object["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"],
+            "{\"city\":\"Hanoi\"}"
+        );
         assert_eq!(object["choices"][0]["finish_reason"], "tool_calls");
         assert_eq!(object["usage"]["total_tokens"], 10);
     }

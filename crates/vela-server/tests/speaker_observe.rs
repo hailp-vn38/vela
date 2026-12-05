@@ -75,8 +75,11 @@ struct FixedSpeakerFactory {
 }
 
 impl RuntimeMaterializer for FixedSpeakerFactory {
-    fn estimated_peak_bytes(&self, _: &DesiredProvider) -> Result<u64, RuntimeError> {
-        Ok(1)
+    fn memory_profile(
+        &self,
+        _: &DesiredProvider,
+    ) -> Result<vela_server::services::provider_runtime::MemoryProfile, RuntimeError> {
+        Ok(vela_server::services::provider_runtime::MemoryProfile::configured(1))
     }
 
     fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
@@ -111,7 +114,7 @@ async fn observe_with_policy(
             max_parallel_loads: 1,
             max_pending_loads: 1,
             max_waiters: 4,
-            max_resident_bytes: 8192,
+            max_resident_bytes: Some(8192),
             max_resources: 2,
             max_version_entries: 8,
             admission_timeout_ms: 1000,
@@ -120,6 +123,7 @@ async fn observe_with_policy(
         },
         Arc::new(FixedSpeakerFactory { fail }),
         AdmissionGate::open(),
+        Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
     )
     .unwrap();
     let lease = manager

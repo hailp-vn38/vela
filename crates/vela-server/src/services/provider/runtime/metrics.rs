@@ -46,10 +46,12 @@ pub enum RuntimeCounter {
     BuildSuccess,
     BuildFailure,
     Eviction,
+    PressureEviction,
     ObsoleteIntent,
     DroppedIntent,
     Reload,
     SwitchFailure,
+    EstimateExceeded,
 }
 /// Voice workload that can wait on Provider Capacity; a fixed metric and log label.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -118,7 +120,7 @@ impl DurationSummary {
     }
 }
 pub struct RuntimeMetrics {
-    counters: [AtomicU64; 10],
+    counters: [AtomicU64; 12],
     durations: [Mutex<DurationSummary>; RuntimePhase::WsConnect as usize + 1],
     voice_admission_waits: [[Mutex<DurationSummary>; VoiceAdmissionOutcome::ALL.len()];
         VoiceAdmissionWorkload::ALL.len()],
@@ -170,10 +172,12 @@ impl RuntimeMetrics {
             "build_success",
             "build_failure",
             "eviction",
+            "pressure_eviction",
             "obsolete_intent",
             "dropped_intent",
             "reload",
             "switch_failure",
+            "estimate_exceeded",
         ];
         let phases = [
             "snapshot",

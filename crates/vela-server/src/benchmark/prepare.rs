@@ -274,14 +274,18 @@ impl PreparedBenchmark {
                     selection,
                     mode,
                 };
-                run_probe(probe, items, policy).await?
+                let result = run_probe(probe, items, policy).await;
+                super::probe::off_runtime(move || drop(worker));
+                result?
             }
             PreparedProbe::Asr { provider, feed } => {
                 let probe = AsrProbe {
                     provider: provider.as_ref(),
                     feed,
                 };
-                run_probe(probe, items, policy).await?
+                let result = run_probe(probe, items, policy).await;
+                super::probe::off_runtime(move || drop(provider));
+                result?
             }
             PreparedProbe::Vad { provider } => {
                 let probe = VadProbe {

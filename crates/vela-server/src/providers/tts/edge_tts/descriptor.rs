@@ -10,7 +10,7 @@ use crate::providers::{
     tts::{TtsAdapterRules, TtsSelection},
 };
 
-use super::config::{MAX_PITCH_HZ, MAX_RATE_PERCENT, MIN_PITCH_HZ, MIN_RATE_PERCENT};
+use super::config::{MAX_PITCH_HZ, MAX_SPEED_PERCENT, MIN_PITCH_HZ, MIN_SPEED_PERCENT};
 use super::voices::{LANGUAGES, VOICES};
 
 const FIELDS: &[ProviderConfigField] = &[
@@ -35,13 +35,13 @@ const FIELDS: &[ProviderConfigField] = &[
         Some(128),
     ),
     field(
-        "rate_percent",
-        "Speech Rate (%)",
+        "speed_percent",
+        "Speed (%)",
         ConfigFieldType::Integer,
         false,
         None,
-        Some(MIN_RATE_PERCENT as i64),
-        Some(MAX_RATE_PERCENT as i64),
+        Some(MIN_SPEED_PERCENT as i64),
+        Some(MAX_SPEED_PERCENT as i64),
         None,
     ),
     field(

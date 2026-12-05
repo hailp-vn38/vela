@@ -174,14 +174,18 @@ Mỗi instance có `adapter` và tham số riêng:
 | ASR | `zipformer_sherpa` | `decoding_method` (`greedy_search`) |
 | ASR | `gipformer_sherpa_offline` | `decoding_method` (`modified_beam_search`), `max_active_paths` 4. Offline: đệm PCM, giải mã một lần ở cuối câu |
 | ASR | `sensevoice_sherpa_offline` | `language` (`auto`, en, zh, ja, ko, yue), `use_itn` |
+| ASR | `chillaudio_task_asr` | `language` (`vi-VN` mặc định; en-US, zh-CN, ja-JP, th-TH, id-ID, es-ES, pt-BR, fr-FR, de-DE); remote, không cần token |
 | LLM | `openai` | `api_key`, `base_url`, `model` |
 | TTS | `zerotts_onnx` | `voice`, `delivery_mode`, `preload` |
 | TTS | `chillaudio_ws` | `token`, `voice` (cần `[runtime.chillaudio].ws_url`); remote, không qua Model Preparation |
-| TTS | `edge_tts` | `voice`, `language`, `rate_percent`, `pitch_hz`, `preload` |
+| TTS | `chillaudio_task_tts` | `voice` (mặc định `BV421_vivn_streaming`), `language` (tùy chọn, suy ra từ giọng), `preload`; remote, không cần token |
+| TTS | `edge_tts` | `voice`, `language`, `speed_percent` (50–200), `pitch_hz` (-50…50), `preload` |
 | TTS | `vieneu` | `voice`, `language`, `speed_percent` (Nano: 50–200; Turbo giữ 100), `preload` |
 | TTS | `kokoro_vi_onnx` | `voice`, `language`, `speed_percent`, `preload`; cần `[runtime.kokoro_vi].g2p_executable` |
 | TTS | `kokoro_vi_lite_onnx` | như trên, không cần sidecar |
 | TTS | `vifasttts_onnx` | `voice`, `language`, `speed_percent`, `preload` |
+
+Tốc độ TTS dùng chung `speed_percent` (100 = tốc độ tự nhiên). `pitch_hz` chỉ có ở `edge_tts`. `zerotts_onnx`, `chillaudio_ws`, `chillaudio_task_tts` và VieNeu Turbo không chỉnh được tốc độ.
 
 Startup chuẩn bị model cho mọi provider local khai báo (file thiếu được tải vào `models/<KIND>/<provider>`, file đã có khác 0 byte được dùng lại, không kiểm checksum). `preload = true` giữ runtime TTS trước khi bind kể cả khi không phải mặc định, đổi thời gian boot và RAM lấy tránh cold load. Danh sách adapter đầy đủ theo [ADR 0043](../adr/0043-compile-time-provider-registry.md).
 
@@ -247,9 +251,11 @@ CAM++ là runtime tích hợp, không phải provider/Template binding. Kết qu
 
 ## `[provider_runtime]` (tùy chọn)
 
-Provider Runtime Manager có giới hạn. Chỉ bật sau khi đã đo từng adapter/model trên host triển khai; số đo chỉ còn hiệu lực khi revision model và execution settings không đổi.
+Provider Runtime Manager có giới hạn. Ngân sách bộ nhớ resident lấy từ OS: 60% giới hạn RAM của host hoặc cgroup, không vượt `max_resident_bytes` nếu có đặt. OS không đọc được thì dùng `max_resident_bytes`, không có thì 8 GiB. Admission còn từ chối khi RAM khả dụng thật không đủ, và một task nền evict runtime idle khi RAM thấp ([ADR 0165](../adr/0165-adaptive-provider-runtime-memory-admission.md)).
 
-`max_parallel_loads` 1, `max_pending_loads` 8, `max_waiters` 64, `max_resident_bytes` 8 GiB, `max_resources` 16, `max_version_entries` 128, `admission_timeout_ms` 5000, `startup_timeout_ms` 60000, `failure_cooldown_ms` 1000, `idle_ttl_ms` 600000, kèm `[provider_runtime.estimated_peak_bytes]` theo adapter (ví dụ `campplus_sherpa` 256 MiB, `zerotts_onnx` 4 GiB, `vieneu` 4 GiB). Provider draft inference trong Studio cần manager và estimate cho adapter.
+`max_parallel_loads` 1, `max_pending_loads` 8, `max_waiters` 64, `max_resident_bytes` không đặt (theo OS), `max_resources` 16, `max_version_entries` 128, `admission_timeout_ms` 5000, `startup_timeout_ms` 60000, `failure_cooldown_ms` 1000, `idle_ttl_ms` 600000.
+
+Estimate bộ nhớ của mỗi adapter không cần khai báo: adapter local dùng `default_peak_bytes_per_replica` trong registration nhân với số physical replica, adapter remote dùng 64 MiB. `[provider_runtime.estimated_peak_bytes]` là override tùy chọn theo adapter (ví dụ `campplus_sherpa` 256 MiB, `zerotts_onnx` 4 GiB, `vieneu` 4 GiB) và thắng mọi nguồn khác. Để bỏ một giá trị đã học bị sai, đặt override trong bảng này hoặc xóa dòng tương ứng trong bảng `provider_runtime_memory_estimates` rồi khởi động lại. Provider draft inference trong Studio cần manager.
 
 ## `[llm]`, `[llm.tools]`, `[agent]`
 

@@ -49,7 +49,10 @@ async fn client_direct_speech_skips_llm_and_dialogue_history_and_llm_frames_stay
             break;
         }
     }
-    assert!(llm_requests.lock().unwrap().is_empty(), "direct speech reached the LLM");
+    assert!(
+        llm_requests.lock().unwrap().is_empty(),
+        "direct speech reached the LLM"
+    );
 
     // An ordinary LLM turn on a `direct_tts` session keeps its frames free of direct metadata,
     // and the model never sees the direct text in its history.
@@ -67,8 +70,14 @@ async fn client_direct_speech_skips_llm_and_dialogue_history_and_llm_frames_stay
         .unwrap();
     loop {
         let value = next_tts_json(&mut socket).await;
-        assert!(value.get("source").is_none(), "LLM frame gained metadata: {value}");
-        assert!(value.get("request_id").is_none(), "LLM frame gained metadata: {value}");
+        assert!(
+            value.get("source").is_none(),
+            "LLM frame gained metadata: {value}"
+        );
+        assert!(
+            value.get("request_id").is_none(),
+            "LLM frame gained metadata: {value}"
+        );
         if value["state"] == "stop" {
             break;
         }

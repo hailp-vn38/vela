@@ -11,7 +11,7 @@ async fn revisions_share_logical_provider_capacity() {
             max_parallel_loads: 1,
             max_pending_loads: 2,
             max_waiters: 4,
-            max_resident_bytes: 40,
+            max_resident_bytes: Some(40),
             max_resources: 4,
             max_version_entries: 4,
             admission_timeout_ms: 1000,
@@ -20,6 +20,7 @@ async fn revisions_share_logical_provider_capacity() {
         },
         builder.clone(),
         AdmissionGate::open(),
+        Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
     )
     .unwrap();
     let a = manager.acquire(snapshot(1)).await.unwrap();
@@ -48,7 +49,7 @@ async fn draining_resource_keeps_memory_until_actual_unload_acknowledgement() {
             max_parallel_loads: 1,
             max_pending_loads: 1,
             max_waiters: 2,
-            max_resident_bytes: 10,
+            max_resident_bytes: Some(10),
             max_resources: 1,
             max_version_entries: 2,
             admission_timeout_ms: 1000,
@@ -60,6 +61,7 @@ async fn draining_resource_keeps_memory_until_actual_unload_acknowledgement() {
             release: std::sync::Mutex::new(release_rx),
         }))),
         AdmissionGate::open(),
+        Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
     )
     .unwrap();
     drop(manager.acquire(snapshot(1)).await.unwrap());
@@ -87,7 +89,7 @@ async fn acquiring_a_draining_version_waits_for_unload_and_rebuilds() {
             max_parallel_loads: 1,
             max_pending_loads: 1,
             max_waiters: 2,
-            max_resident_bytes: 10,
+            max_resident_bytes: Some(10),
             max_resources: 1,
             max_version_entries: 2,
             admission_timeout_ms: 1000,
@@ -99,6 +101,7 @@ async fn acquiring_a_draining_version_waits_for_unload_and_rebuilds() {
             release: std::sync::Mutex::new(release_rx),
         }))),
         AdmissionGate::open(),
+        Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
     )
     .unwrap();
     drop(manager.acquire(snapshot(1)).await.unwrap());
@@ -135,7 +138,7 @@ async fn load_queue_is_bounded_without_allocating_an_extra_native_resource() {
             max_parallel_loads: 1,
             max_pending_loads: 1,
             max_waiters: 8,
-            max_resident_bytes: 200,
+            max_resident_bytes: Some(200),
             max_resources: 4,
             max_version_entries: 4,
             admission_timeout_ms: 1000,
@@ -147,6 +150,7 @@ async fn load_queue_is_bounded_without_allocating_an_extra_native_resource() {
             release: std::sync::Mutex::new(release_rx),
         }),
         AdmissionGate::open(),
+        Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
     )
     .unwrap();
     let first = {
@@ -229,7 +233,7 @@ fn native_completion_remains_owned_when_the_original_async_executor_is_gone() {
             max_parallel_loads: 1,
             max_pending_loads: 1,
             max_waiters: 2,
-            max_resident_bytes: 40,
+            max_resident_bytes: Some(40),
             max_resources: 1,
             max_version_entries: 2,
             admission_timeout_ms: 1000,
@@ -241,6 +245,7 @@ fn native_completion_remains_owned_when_the_original_async_executor_is_gone() {
             release: std::sync::Mutex::new(release_rx),
         }),
         AdmissionGate::open(),
+        Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
     )
     .unwrap();
     let executor = tokio::runtime::Builder::new_current_thread()

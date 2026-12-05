@@ -301,13 +301,13 @@ async fn provider_mutations_reject_server_owned_configuration() {
         (
             "tts",
             "edge_tts",
-            serde_json::json!({"voice":"vi-VN-HoaiMyNeural","language":"vi-VN","rate_percent":0,"pitch_hz":0}),
+            serde_json::json!({"voice":"vi-VN-HoaiMyNeural","language":"vi-VN","speed_percent":100,"pitch_hz":0}),
             vec![
                 ("ws_url", serde_json::json!("wss://attacker.example/socket")),
                 ("timeout_ms", serde_json::json!(1)),
                 ("voice", serde_json::json!("unknown")),
                 ("language", serde_json::json!("en-US")),
-                ("rate_percent", serde_json::json!(150)),
+                ("speed_percent", serde_json::json!(250)),
                 ("pitch_hz", serde_json::json!(-80)),
             ],
         ),

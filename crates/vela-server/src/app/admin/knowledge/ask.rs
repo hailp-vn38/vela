@@ -1466,8 +1466,11 @@ mod tests {
 
     struct ScriptedMaterializer(Arc<dyn LlmProvider>);
     impl RuntimeMaterializer for ScriptedMaterializer {
-        fn estimated_peak_bytes(&self, _: &DesiredProvider) -> Result<u64, RuntimeError> {
-            Ok(1)
+        fn memory_profile(
+            &self,
+            _: &DesiredProvider,
+        ) -> Result<crate::services::provider_runtime::MemoryProfile, RuntimeError> {
+            Ok(crate::services::provider_runtime::MemoryProfile::configured(1))
         }
         fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
             Ok(1)
@@ -1777,7 +1780,7 @@ model = "fake"
                 max_parallel_loads: 1,
                 max_pending_loads: 0,
                 max_waiters: 8,
-                max_resident_bytes: 8,
+                max_resident_bytes: Some(8),
                 max_resources: 8,
                 max_version_entries: 16,
                 admission_timeout_ms: 1_000,
@@ -1786,6 +1789,7 @@ model = "fake"
             },
             Arc::new(ScriptedMaterializer(Arc::clone(&fake))),
             AdmissionGate::open(),
+            Arc::new(crate::services::provider::runtime::FixedMemoryProbe::large()),
         )
         .unwrap();
         let providers = Arc::new(ProviderSet::with_all(

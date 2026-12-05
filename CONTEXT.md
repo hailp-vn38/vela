@@ -10,7 +10,7 @@ The current CPU, memory and root filesystem capacity visible to the server's ope
 _Avoid_: container utilization, model storage
 
 **Estimated Reservation**:
-The provider runtime capacity reserved according to estimated requirements; it is distinct from measured resident memory and must not be added to it.
+The provider runtime capacity reserved according to estimated requirements; it is distinct from measured resident memory and must not be added to it. The one exception is admission: reservations of builds still queued or loading have not been allocated yet, so they are subtracted from measured available memory (ADR 0165).
 _Avoid_: provider RAM usage, total RAM
 
 **Virtual Device**:

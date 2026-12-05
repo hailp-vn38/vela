@@ -20,8 +20,11 @@ impl RuntimeResource for Resource {
 
 pub struct Builder(pub Arc<AtomicUsize>);
 impl RuntimeMaterializer for Builder {
-    fn estimated_peak_bytes(&self, _: &DesiredProvider) -> Result<u64, RuntimeError> {
-        Ok(10)
+    fn memory_profile(
+        &self,
+        _: &DesiredProvider,
+    ) -> Result<vela_server::services::provider_runtime::MemoryProfile, RuntimeError> {
+        Ok(vela_server::services::provider_runtime::MemoryProfile::configured(10))
     }
     fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
         Ok(2)
@@ -55,7 +58,7 @@ pub fn manager(count: Arc<AtomicUsize>) -> Arc<ProviderRuntimeManager> {
             max_parallel_loads: 1,
             max_pending_loads: 4,
             max_waiters: 16,
-            max_resident_bytes: 40,
+            max_resident_bytes: Some(40),
             max_resources: 4,
             max_version_entries: 8,
             admission_timeout_ms: 1000,
@@ -64,6 +67,7 @@ pub fn manager(count: Arc<AtomicUsize>) -> Arc<ProviderRuntimeManager> {
         },
         Arc::new(Builder(count)),
         AdmissionGate::open(),
+        Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
     )
     .unwrap()
 }
@@ -73,8 +77,11 @@ pub struct BlockingBuilder {
     pub release: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
 }
 impl RuntimeMaterializer for BlockingBuilder {
-    fn estimated_peak_bytes(&self, _: &DesiredProvider) -> Result<u64, RuntimeError> {
-        Ok(40)
+    fn memory_profile(
+        &self,
+        _: &DesiredProvider,
+    ) -> Result<vela_server::services::provider_runtime::MemoryProfile, RuntimeError> {
+        Ok(vela_server::services::provider_runtime::MemoryProfile::configured(40))
     }
     fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
         Ok(2)
@@ -93,8 +100,11 @@ impl RuntimeMaterializer for BlockingBuilder {
 
 pub struct FailureBuilder(pub Arc<AtomicUsize>, pub RuntimeError);
 impl RuntimeMaterializer for FailureBuilder {
-    fn estimated_peak_bytes(&self, _: &DesiredProvider) -> Result<u64, RuntimeError> {
-        Ok(10)
+    fn memory_profile(
+        &self,
+        _: &DesiredProvider,
+    ) -> Result<vela_server::services::provider_runtime::MemoryProfile, RuntimeError> {
+        Ok(vela_server::services::provider_runtime::MemoryProfile::configured(10))
     }
     fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
         Ok(2)
@@ -119,7 +129,7 @@ pub fn failure_manager(
             max_parallel_loads: 1,
             max_pending_loads: 1,
             max_waiters: 2,
-            max_resident_bytes: 20,
+            max_resident_bytes: Some(20),
             max_resources: 2,
             max_version_entries: 2,
             admission_timeout_ms: 1000,
@@ -128,14 +138,18 @@ pub fn failure_manager(
         },
         Arc::new(FailureBuilder(count, failure)),
         AdmissionGate::open(),
+        Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
     )
     .unwrap()
 }
 
 pub struct QuotaBuilder(pub std::sync::Mutex<Vec<vela_server::workers::ProviderRuntimeAdmission>>);
 impl RuntimeMaterializer for QuotaBuilder {
-    fn estimated_peak_bytes(&self, _: &DesiredProvider) -> Result<u64, RuntimeError> {
-        Ok(10)
+    fn memory_profile(
+        &self,
+        _: &DesiredProvider,
+    ) -> Result<vela_server::services::provider_runtime::MemoryProfile, RuntimeError> {
+        Ok(vela_server::services::provider_runtime::MemoryProfile::configured(10))
     }
     fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
         Ok(2)
@@ -165,8 +179,11 @@ impl RuntimeResource for DrainingResource {
 
 pub struct DrainingBuilder(pub Arc<DrainingResource>);
 impl RuntimeMaterializer for DrainingBuilder {
-    fn estimated_peak_bytes(&self, _: &DesiredProvider) -> Result<u64, RuntimeError> {
-        Ok(10)
+    fn memory_profile(
+        &self,
+        _: &DesiredProvider,
+    ) -> Result<vela_server::services::provider_runtime::MemoryProfile, RuntimeError> {
+        Ok(vela_server::services::provider_runtime::MemoryProfile::configured(10))
     }
     fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
         Ok(2)
@@ -193,8 +210,11 @@ impl RuntimeResource for HealthResource {
 
 pub struct HealthBuilder(pub Arc<std::sync::atomic::AtomicBool>);
 impl RuntimeMaterializer for HealthBuilder {
-    fn estimated_peak_bytes(&self, _: &DesiredProvider) -> Result<u64, RuntimeError> {
-        Ok(10)
+    fn memory_profile(
+        &self,
+        _: &DesiredProvider,
+    ) -> Result<vela_server::services::provider_runtime::MemoryProfile, RuntimeError> {
+        Ok(vela_server::services::provider_runtime::MemoryProfile::configured(10))
     }
     fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
         Ok(2)
@@ -219,8 +239,11 @@ impl RuntimeMaterializer for SharedBuilder {
             [1; 32],
         )))
     }
-    fn estimated_peak_bytes(&self, _: &DesiredProvider) -> Result<u64, RuntimeError> {
-        Ok(10)
+    fn memory_profile(
+        &self,
+        _: &DesiredProvider,
+    ) -> Result<vela_server::services::provider_runtime::MemoryProfile, RuntimeError> {
+        Ok(vela_server::services::provider_runtime::MemoryProfile::configured(10))
     }
     fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
         Ok(2)
@@ -263,8 +286,11 @@ impl RuntimeMaterializer for InvalidMetadataBuilder {
             [1; 32],
         )))
     }
-    fn estimated_peak_bytes(&self, _: &DesiredProvider) -> Result<u64, RuntimeError> {
-        Ok(10)
+    fn memory_profile(
+        &self,
+        _: &DesiredProvider,
+    ) -> Result<vela_server::services::provider_runtime::MemoryProfile, RuntimeError> {
+        Ok(vela_server::services::provider_runtime::MemoryProfile::configured(10))
     }
     fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
         Ok(2)
@@ -284,8 +310,11 @@ pub struct GatedBuilder {
     pub release: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
 }
 impl RuntimeMaterializer for GatedBuilder {
-    fn estimated_peak_bytes(&self, _: &DesiredProvider) -> Result<u64, RuntimeError> {
-        Ok(10)
+    fn memory_profile(
+        &self,
+        _: &DesiredProvider,
+    ) -> Result<vela_server::services::provider_runtime::MemoryProfile, RuntimeError> {
+        Ok(vela_server::services::provider_runtime::MemoryProfile::configured(10))
     }
     fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
         Ok(2)
@@ -311,7 +340,7 @@ pub fn gated_manager(
             max_parallel_loads: 1,
             max_pending_loads: 0,
             max_waiters: 8,
-            max_resident_bytes: 40,
+            max_resident_bytes: Some(40),
             max_resources: 4,
             max_version_entries: 8,
             admission_timeout_ms: 1000,
@@ -323,6 +352,7 @@ pub fn gated_manager(
             release: std::sync::Mutex::new(release),
         }),
         AdmissionGate::open(),
+        Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
     )
     .unwrap()
 }
@@ -356,8 +386,11 @@ impl RuntimeResource for GatedUnloadResource {
 
 pub struct GatedUnloadBuilder(pub Arc<GatedUnloadResource>);
 impl RuntimeMaterializer for GatedUnloadBuilder {
-    fn estimated_peak_bytes(&self, _: &DesiredProvider) -> Result<u64, RuntimeError> {
-        Ok(10)
+    fn memory_profile(
+        &self,
+        _: &DesiredProvider,
+    ) -> Result<vela_server::services::provider_runtime::MemoryProfile, RuntimeError> {
+        Ok(vela_server::services::provider_runtime::MemoryProfile::configured(10))
     }
     fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
         Ok(2)

@@ -50,17 +50,23 @@ impl RuntimeError {
 pub struct RuntimeAccounting {
     /// Conservative peak estimates retained through resident/draining/quarantined states.
     pub reserved_bytes: u64,
+    /// Resident budget admission reserves against, fixed when the manager is created.
+    pub budget_bytes: u64,
     pub resources: usize,
     pub version_entries: usize,
     pub logical_inference_usage: usize,
     pub global_inference_usage: usize,
     pub physical_inference_usage: usize,
     pub reserved_build_bytes: u64,
+    /// OS memory still available when `accounting()` was called; None when unreadable.
+    pub available_bytes: Option<u64>,
     pub draining_bytes: u64,
     pub quarantined_bytes: u64,
     pub active_leases: usize,
     pub waiters: usize,
     pub build_attempts: u64,
+    /// Fingerprints with a learned estimate.
+    pub learned_estimates: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

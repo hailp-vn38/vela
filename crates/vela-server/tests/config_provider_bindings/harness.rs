@@ -63,8 +63,11 @@ pub struct Builder(
 );
 
 impl RuntimeMaterializer for Builder {
-    fn estimated_peak_bytes(&self, _: &DesiredProvider) -> Result<u64, RuntimeError> {
-        Ok(1)
+    fn memory_profile(
+        &self,
+        _: &DesiredProvider,
+    ) -> Result<vela_server::services::provider_runtime::MemoryProfile, RuntimeError> {
+        Ok(vela_server::services::provider_runtime::MemoryProfile::configured(1))
     }
     fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
         Ok(1)
@@ -210,7 +213,7 @@ INSERT INTO agent_template_assignments (agent_id,template_id,is_default,created_
                 max_parallel_loads: 1,
                 max_pending_loads: 4,
                 max_waiters: 16,
-                max_resident_bytes: 40,
+                max_resident_bytes: Some(40),
                 max_resources: 8,
                 max_version_entries: 16,
                 admission_timeout_ms: 1000,
@@ -224,6 +227,7 @@ INSERT INTO agent_template_assignments (agent_id,template_id,is_default,created_
                 state.worker_supervisor.clone(),
             )),
             AdmissionGate::open(),
+            Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
         )
         .unwrap();
         state = state.with_runtime_manager(manager);

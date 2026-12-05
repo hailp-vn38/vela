@@ -1,7 +1,10 @@
 use super::super::*;
 use super::models::exposed_models;
 
-pub(in crate::app::admin) async fn status(State(state): State<AppState>, request: Request) -> Response {
+pub(in crate::app::admin) async fn status(
+    State(state): State<AppState>,
+    request: Request,
+) -> Response {
     let database = match database(&state) {
         Ok(v) => v,
         Err(e) => return e,
@@ -11,7 +14,11 @@ pub(in crate::app::admin) async fn status(State(state): State<AppState>, request
         Err(cause) => return sql_error(&request, &cause),
     };
     let Some(models) = exposed_models(&state).await else {
-        return error(&request, StatusCode::SERVICE_UNAVAILABLE, "database_unavailable");
+        return error(
+            &request,
+            StatusCode::SERVICE_UNAVAILABLE,
+            "database_unavailable",
+        );
     };
     let enabled = state.config.api.enabled && state.config.api.inference_api_enabled;
     Json(serde_json::json!({

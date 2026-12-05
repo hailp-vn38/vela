@@ -197,7 +197,9 @@ async fn openai_llm_stream_without_output_fails_instead_of_finishing_empty() {
         let results = openai_stream_results(sse).await;
         assert_eq!(results.last(), Some(&Err(LlmError::Rejected)), "sse: {sse}");
         assert!(
-            !results.iter().any(|item| matches!(item, Ok(LlmEvent::Finished))),
+            !results
+                .iter()
+                .any(|item| matches!(item, Ok(LlmEvent::Finished))),
             "sse: {sse}"
         );
     }

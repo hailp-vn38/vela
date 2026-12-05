@@ -45,7 +45,9 @@ pub(crate) fn decode(body: &Value) -> Result<Decoded, InferenceError> {
     let generation = generation_overrides(
         max_output_tokens,
         object.get("temperature"),
-        object.get("reasoning").and_then(|reasoning| reasoning.get("effort")),
+        object
+            .get("reasoning")
+            .and_then(|reasoning| reasoning.get("effort")),
     )?;
     let stream = match object.get("stream") {
         None | Some(Value::Null) => false,
@@ -89,15 +91,19 @@ fn decode_input(value: Option<&Value>) -> Result<Vec<ChatMessage>, InferenceErro
         Some(Value::Array(items)) => {
             let mut messages: Vec<ChatMessage> = Vec::with_capacity(items.len());
             for item in items {
-                match item.get("type").and_then(Value::as_str).unwrap_or("message") {
+                match item
+                    .get("type")
+                    .and_then(Value::as_str)
+                    .unwrap_or("message")
+                {
                     "message" => messages.push(decode_message(item)?),
                     "function_call" => {
                         let call = decode_function_call(item)?;
                         match messages.last_mut() {
                             Some(ChatMessage::AssistantToolCalls { calls }) => calls.push(call),
-                            _ => messages.push(ChatMessage::AssistantToolCalls {
-                                calls: vec![call],
-                            }),
+                            _ => {
+                                messages.push(ChatMessage::AssistantToolCalls { calls: vec![call] })
+                            }
                         }
                     }
                     "function_call_output" => messages.push(ChatMessage::ToolResult {
@@ -133,10 +139,7 @@ fn message_text(value: Option<&Value>) -> Result<String, InferenceError> {
 }
 
 fn decode_function_call(item: &Value) -> Result<ToolCall, InferenceError> {
-    let raw = item
-        .get("arguments")
-        .and_then(Value::as_str)
-        .unwrap_or("");
+    let raw = item.get("arguments").and_then(Value::as_str).unwrap_or("");
     Ok(ToolCall {
         id: text_field(item, "call_id")?,
         name: text_field(item, "name")?,
@@ -552,7 +555,10 @@ mod tests {
         assert_sequence_numbers(&frames);
         let completed = payloads(&frames).pop().unwrap();
         assert_eq!(completed["response"]["status"], "completed");
-        assert_eq!(completed["response"]["output"][0]["content"][0]["text"], "Hello");
+        assert_eq!(
+            completed["response"]["output"][0]["content"][0]["text"],
+            "Hello"
+        );
         assert_eq!(completed["response"]["usage"]["input_tokens"], 7);
         assert_eq!(completed["response"]["usage"]["output_tokens"], 3);
         assert_eq!(
@@ -696,8 +702,12 @@ mod tests {
         assert_eq!(
             decoded.request.messages,
             vec![
-                ChatMessage::System { content: "be brief".into() },
-                ChatMessage::User { content: "hi".into() },
+                ChatMessage::System {
+                    content: "be brief".into()
+                },
+                ChatMessage::User {
+                    content: "hi".into()
+                },
             ]
         );
         assert!(!decoded.options.stream);
@@ -727,16 +737,33 @@ mod tests {
         assert_eq!(
             decoded.request.messages,
             vec![
-                ChatMessage::System { content: "a".into() },
-                ChatMessage::User { content: "x\ny".into() },
-                ChatMessage::AssistantText { content: "ok".into() },
+                ChatMessage::System {
+                    content: "a".into()
+                },
+                ChatMessage::User {
+                    content: "x\ny".into()
+                },
+                ChatMessage::AssistantText {
+                    content: "ok".into()
+                },
                 ChatMessage::AssistantToolCalls {
                     calls: vec![
-                        ToolCall { id: "c1".into(), name: "get_weather".into(), arguments: json!({"city": "Hanoi"}) },
-                        ToolCall { id: "c2".into(), name: "get_time".into(), arguments: json!({}) },
+                        ToolCall {
+                            id: "c1".into(),
+                            name: "get_weather".into(),
+                            arguments: json!({"city": "Hanoi"})
+                        },
+                        ToolCall {
+                            id: "c2".into(),
+                            name: "get_time".into(),
+                            arguments: json!({})
+                        },
                     ],
                 },
-                ChatMessage::ToolResult { tool_call_id: "c1".into(), content: "sunny".into() },
+                ChatMessage::ToolResult {
+                    tool_call_id: "c1".into(),
+                    content: "sunny".into()
+                },
             ]
         );
     }
@@ -753,22 +780,29 @@ mod tests {
             "reasoning": {"effort": "low"},
         }));
         assert_eq!(decoded.request.tools.len(), 1);
-        assert_eq!(decoded.request.tools[0], ToolDefinition {
-            name: "get_weather".into(),
-            description: "d".into(),
-            parameters: json!({"type": "object", "properties": {}}),
-        });
+        assert_eq!(
+            decoded.request.tools[0],
+            ToolDefinition {
+                name: "get_weather".into(),
+                description: "d".into(),
+                parameters: json!({"type": "object", "properties": {}}),
+            }
+        );
         let generation = decoded.request.generation.unwrap();
         assert_eq!(generation.max_tokens, Some(64));
         assert_eq!(generation.temperature_percent, Some(50));
         assert_eq!(generation.reasoning_effort.as_deref(), Some("low"));
 
-        let error = decode(&json!({"model": "m", "input": "hi", "tools": [{"type": "web_search"}]}))
-            .err()
-            .unwrap();
+        let error =
+            decode(&json!({"model": "m", "input": "hi", "tools": [{"type": "web_search"}]}))
+                .err()
+                .unwrap();
         assert_eq!(
             error,
-            InferenceError::Unsupported { code: "unsupported_tool", param: Some("tools") }
+            InferenceError::Unsupported {
+                code: "unsupported_tool",
+                param: Some("tools")
+            }
         );
     }
 
@@ -794,7 +828,10 @@ mod tests {
             let error = decode(&body).err().unwrap();
             assert_eq!(
                 error,
-                InferenceError::Unsupported { code, param: Some(param) },
+                InferenceError::Unsupported {
+                    code,
+                    param: Some(param)
+                },
                 "body: {body}"
             );
         }

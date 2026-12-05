@@ -1,5 +1,6 @@
 use super::{
-    MaterializationTimings, PreparedRuntime, RuntimeError, RuntimeMaterializer, RuntimeResource,
+    MaterializationTimings, MemoryProfile, PreparedRuntime, REMOTE_DEFAULT_BYTES, RuntimeError,
+    RuntimeMaterializer, RuntimeResource,
 };
 use crate::{
     config::AppConfig,
@@ -36,6 +37,8 @@ pub struct FactoryMaterializer {
     secrets: Arc<dyn SecretResolver>,
     estimates: HashMap<String, u64>,
     supervisor: Arc<WorkerSupervisor>,
+    // Execution binaries are immutable for the process lifetime, so each is hashed once at
+    // construction. `None`/absent means the binary is unusable and its adapters refuse to load.
     onnx_fingerprint: Option<[u8; 32]>,
     extra_executable_fingerprints: HashMap<String, [u8; 32]>,
     llm_metering: Option<crate::providers::llm::metered::MeteringDeps>,
@@ -45,11 +48,10 @@ pub struct FactoryMaterializer {
 }
 
 /// Production bridge to the same installed-artifact factories used by deployment startup.
-/// Estimates are deployment-owned worst-case peaks per adapter, including every physical plan
-/// that adapter may materialize, its configured workers, and warmup allocations. The current
-/// deployment schema intentionally budgets one conservative ceiling per adapter rather than an
-/// unqualified per-plan value. A missing estimate refuses allocation, without resolving
-/// credentials. This counter does not claim to enforce an OS memory limit.
+/// `estimates` are optional deployment-owned worst-case peaks per adapter, including every
+/// physical plan that adapter may materialize, its configured workers, and warmup allocations.
+/// An adapter without an entry falls back to its registered per-replica default. This counter
+/// does not claim to enforce an OS memory limit.
 impl FactoryMaterializer {
     /// Creates an isolated materializer for fixtures and offline benchmarks.
     /// Production startup should pass its application gateway with [`Self::new_with_context`].
@@ -75,31 +77,30 @@ impl FactoryMaterializer {
         supervisor: Arc<WorkerSupervisor>,
         provider_build_context: ProviderBuildContext,
     ) -> Result<Self, RuntimeError> {
-        if estimates.is_empty()
-            || estimates.len() > 64
-            || estimates.values().any(|bytes| *bytes == 0)
-        {
+        if estimates.len() > 64 || estimates.values().any(|bytes| *bytes == 0) {
             return Err(RuntimeError::Configuration);
         }
-        let registry = crate::providers::compiled_provider_adapter_registry();
-        let native = estimates
-            .keys()
-            .any(|adapter| crate::providers::local_model_identity(adapter).is_some());
-        let onnx_fingerprint = native
-            .then(|| execution_file_fingerprint(&config.runtime.onnx.library, 512 * 1024 * 1024))
-            .transpose()?;
-        let extra_executable_fingerprints = estimates
-            .keys()
-            .filter_map(|adapter| {
-                registry
-                    .local(adapter)
-                    .and_then(|local| local.extra_executables)
-                    .map(|files| (adapter.clone(), files(&config.runtime)))
+        // Hashing happens here so acquisition stays metadata-only. Which local adapters will be
+        // used is unknown without a required estimate table, so every registered one is covered;
+        // a missing binary only disables the adapters that need it.
+        let onnx_fingerprint =
+            execution_file_fingerprint(&config.runtime.onnx.library, 512 * 1024 * 1024)
+                .inspect_err(|_| {
+                    tracing::warn!(
+                        library = %config.runtime.onnx.library.display(),
+                        "ONNX runtime library unusable; local providers will not load"
+                    );
+                })
+                .ok();
+        let extra_executable_fingerprints = crate::providers::compiled_provider_adapter_registry()
+            .local_adapters()
+            .filter_map(|(adapter, local)| {
+                let files = (local.extra_executables?)(&config.runtime);
+                fingerprint_extra_executables(&files)
+                    .ok()
+                    .map(|fingerprint| (adapter.to_owned(), fingerprint))
             })
-            .map(|(adapter, files)| {
-                fingerprint_extra_executables(&files).map(|fingerprint| (adapter, fingerprint))
-            })
-            .collect::<Result<HashMap<_, _>, _>>()?;
+            .collect();
         Ok(Self {
             config,
             secrets,
@@ -161,10 +162,11 @@ impl RuntimeMaterializer for FactoryMaterializer {
         Ok(Some(PreparedRuntime::Local { ensure }))
     }
 
-    fn estimated_peak_bytes(&self, snapshot: &DesiredProvider) -> Result<u64, RuntimeError> {
+    fn memory_profile(&self, snapshot: &DesiredProvider) -> Result<MemoryProfile, RuntimeError> {
         // Local requests use exactly the deployment-owned execution settings that were
         // qualified. DB configuration cannot widen a model or thread envelope.
-        if self.local_runtime_plan(snapshot)?.is_some() {
+        let is_local = self.local_runtime_plan(snapshot)?.is_some();
+        if is_local {
             let allowed = match snapshot.kind.as_str() {
                 "speaker" => snapshot.adapter == "campplus_sherpa",
                 "vad" => self
@@ -196,10 +198,42 @@ impl RuntimeMaterializer for FactoryMaterializer {
                 return Err(RuntimeError::Configuration);
             }
         }
-        self.estimates
-            .get(&snapshot.adapter)
-            .copied()
-            .ok_or(RuntimeError::Configuration)
+        let configured_bytes = self.estimates.get(&snapshot.adapter).copied();
+        if !is_local {
+            return Ok(MemoryProfile {
+                configured_bytes,
+                fingerprint: None,
+                default_bytes: REMOTE_DEFAULT_BYTES,
+            });
+        }
+        let adapter = snapshot.adapter.as_str();
+        let physical = self.physical_capacity(snapshot)?;
+        let per_replica = crate::providers::local_default_peak_bytes_per_replica(adapter)
+            .ok_or(RuntimeError::Configuration)?;
+        let default_bytes = per_replica
+            .checked_mul(physical as u64)
+            .ok_or(RuntimeError::Configuration)?;
+        let effective = self.effective_config(snapshot)?;
+        let fingerprint = memory_fingerprint(&MemoryFingerprintInputs {
+            adapter,
+            model_identity: crate::providers::local_model_identity(adapter)
+                .ok_or(RuntimeError::Configuration)?,
+            asset_revision: crate::providers::local_asset_manager(adapter)
+                .ok_or(RuntimeError::Configuration)?
+                .revision(),
+            // Without `preserve_model_selection` this is always the pinned model identity.
+            model: effective.get("model").and_then(|model| model.as_str()),
+            threads: self.config.runtime.onnx.threads_for(adapter),
+            physical_capacity: physical,
+            shared_pool_threads: crate::providers::local_uses_onnx_runtime(adapter)
+                .then_some(self.config.runtime.onnx.shared_pool_threads)
+                .flatten(),
+        });
+        Ok(MemoryProfile {
+            configured_bytes,
+            fingerprint: Some(fingerprint),
+            default_bytes,
+        })
     }
     fn logical_capacity(&self, snapshot: &DesiredProvider) -> Result<usize, RuntimeError> {
         let capacity = CapacityPlan::new(&self.config).logical(capacity_kind(snapshot)?);
@@ -521,6 +555,49 @@ impl FactoryMaterializer {
             .map(Some)
             .map_err(|_| RuntimeError::Configuration)
     }
+}
+
+/// Everything that changes what a local provider costs in memory. Holds no path or secret.
+pub(super) struct MemoryFingerprintInputs<'a> {
+    pub adapter: &'a str,
+    pub model_identity: &'a str,
+    pub asset_revision: &'a str,
+    pub model: Option<&'a str>,
+    pub threads: i32,
+    pub physical_capacity: usize,
+    pub shared_pool_threads: Option<usize>,
+}
+
+pub(super) fn memory_fingerprint(inputs: &MemoryFingerprintInputs<'_>) -> String {
+    use sha2::{Digest, Sha256};
+    let mut digest = Sha256::new();
+    // Each field carries a presence tag so `None` and `Some("")` hash differently.
+    let mut field = |value: Option<&str>| {
+        let Some(value) = value else {
+            digest.update([0u8]);
+            return;
+        };
+        digest.update([1u8]);
+        digest.update((value.len() as u64).to_le_bytes());
+        digest.update(value.as_bytes());
+    };
+    field(Some(inputs.adapter));
+    field(Some(inputs.model_identity));
+    field(Some(inputs.asset_revision));
+    field(inputs.model);
+    field(Some(&inputs.threads.to_string()));
+    field(Some(&inputs.physical_capacity.to_string()));
+    field(
+        inputs
+            .shared_pool_threads
+            .map(|threads| threads.to_string())
+            .as_deref(),
+    );
+    digest
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
 fn capacity_kind(snapshot: &DesiredProvider) -> Result<CapacityKind, RuntimeError> {

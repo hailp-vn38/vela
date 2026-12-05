@@ -85,8 +85,7 @@ impl LlmProvider for FakeLlm {
             Outcome::FailAfter(events, error) => (events, Some(error), false),
             Outcome::Hang(events) => (events, None, true),
         };
-        let mut queue: VecDeque<Result<LlmEvent, LlmError>> =
-            events.into_iter().map(Ok).collect();
+        let mut queue: VecDeque<Result<LlmEvent, LlmError>> = events.into_iter().map(Ok).collect();
         if let Some(error) = tail {
             queue.push_back(Err(error));
         }
@@ -140,8 +139,11 @@ impl RuntimeResource for ScriptedResource {
 struct FakeMaterializer(Arc<dyn LlmProvider>);
 
 impl RuntimeMaterializer for FakeMaterializer {
-    fn estimated_peak_bytes(&self, _: &DesiredProvider) -> Result<u64, RuntimeError> {
-        Ok(1)
+    fn memory_profile(
+        &self,
+        _: &DesiredProvider,
+    ) -> Result<crate::services::provider_runtime::MemoryProfile, RuntimeError> {
+        Ok(crate::services::provider_runtime::MemoryProfile::configured(1))
     }
 
     fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
@@ -173,7 +175,7 @@ pub(super) fn manager(provider: Arc<dyn LlmProvider>) -> Arc<ProviderRuntimeMana
             max_parallel_loads: 1,
             max_pending_loads: 0,
             max_waiters: 8,
-            max_resident_bytes: 8,
+            max_resident_bytes: Some(8),
             max_resources: 8,
             max_version_entries: 16,
             admission_timeout_ms: 1_000,
@@ -182,6 +184,7 @@ pub(super) fn manager(provider: Arc<dyn LlmProvider>) -> Arc<ProviderRuntimeMana
         },
         Arc::new(FakeMaterializer(provider)),
         AdmissionGate::open(),
+        Arc::new(crate::services::provider::runtime::FixedMemoryProbe::large()),
     )
     .unwrap()
 }
@@ -191,7 +194,13 @@ pub(super) async fn harness_with(outcomes: Vec<Outcome>) -> (Harness, Arc<FakeLl
     let fake = FakeLlm::new(outcomes);
     let provider: Arc<dyn LlmProvider> = fake.clone();
     let h = spawn_with(true, Some(provider)).await;
-    insert_pool_model(&h.pool, "anthropic_claude", chat_pool_model("anthropic", "claude-test"), true).await;
+    insert_pool_model(
+        &h.pool,
+        "anthropic_claude",
+        chat_pool_model("anthropic", "claude-test"),
+        true,
+    )
+    .await;
     (h, fake)
 }
 
@@ -245,7 +254,11 @@ async fn c1_dropping_the_stream_returns_the_pool_model_lease() {
     let model = h.api.resolve("anthropic/claude-test").await.unwrap();
     let mut stream = h
         .api
-        .run(&Caller { key_id }, &model, LlmRequest::text_turn("hi".into()))
+        .run(
+            &Caller { key_id },
+            &model,
+            LlmRequest::text_turn("hi".into()),
+        )
         .await
         .unwrap();
     stream.next().await.unwrap().unwrap();
@@ -262,7 +275,11 @@ async fn c1_upstream_stream_is_dropped_with_the_inference_stream() {
     let model = h.api.resolve("anthropic/claude-test").await.unwrap();
     let mut stream = h
         .api
-        .run(&Caller { key_id }, &model, LlmRequest::text_turn("hi".into()))
+        .run(
+            &Caller { key_id },
+            &model,
+            LlmRequest::text_turn("hi".into()),
+        )
         .await
         .unwrap();
 
@@ -287,7 +304,11 @@ async fn c2_usage_recorded_once_on_success() {
     let model = h.api.resolve("anthropic/claude-test").await.unwrap();
     let mut stream = h
         .api
-        .run(&Caller { key_id }, &model, LlmRequest::text_turn("hi".into()))
+        .run(
+            &Caller { key_id },
+            &model,
+            LlmRequest::text_turn("hi".into()),
+        )
         .await
         .unwrap();
     while let Some(item) = stream.next().await {
@@ -309,7 +330,11 @@ async fn c2_usage_recorded_once_on_client_disconnect() {
     let model = h.api.resolve("anthropic/claude-test").await.unwrap();
     let mut stream = h
         .api
-        .run(&Caller { key_id }, &model, LlmRequest::text_turn("hi".into()))
+        .run(
+            &Caller { key_id },
+            &model,
+            LlmRequest::text_turn("hi".into()),
+        )
         .await
         .unwrap();
     stream.next().await.unwrap().unwrap();
@@ -330,7 +355,11 @@ async fn c2_usage_recorded_once_when_upstream_fails_before_first_event() {
 
     let started = h
         .api
-        .run(&Caller { key_id }, &model, LlmRequest::text_turn("hi".into()))
+        .run(
+            &Caller { key_id },
+            &model,
+            LlmRequest::text_turn("hi".into()),
+        )
         .await;
     assert!(started.is_err());
 
@@ -352,7 +381,11 @@ async fn c2_missing_upstream_usage_is_unknown_not_zero() {
     let model = h.api.resolve("anthropic/claude-test").await.unwrap();
     let mut stream = h
         .api
-        .run(&Caller { key_id }, &model, LlmRequest::text_turn("hi".into()))
+        .run(
+            &Caller { key_id },
+            &model,
+            LlmRequest::text_turn("hi".into()),
+        )
         .await
         .unwrap();
     while let Some(item) = stream.next().await {
@@ -407,7 +440,10 @@ async fn chat_tool_call_round_trip_sends_the_tool_result_back() {
     };
     let (h, fake) = harness_with(vec![
         Outcome::Events(vec![LlmEvent::ToolCall(call.clone()), LlmEvent::Finished]),
-        Outcome::Events(vec![LlmEvent::TextDelta("Sunny".into()), LlmEvent::Finished]),
+        Outcome::Events(vec![
+            LlmEvent::TextDelta("Sunny".into()),
+            LlmEvent::Finished,
+        ]),
     ])
     .await;
     let (_, secret) = create_key(&h, "machine").await;
@@ -416,15 +452,22 @@ async fn chat_tool_call_round_trip_sends_the_tool_result_back() {
         "parameters": {"type": "object", "properties": {"city": {"type": "string"}}}
     }});
 
-    let first = post_chat(&h, &secret, json!({
-        "model": "anthropic/claude-test",
-        "messages": [{"role": "user", "content": "weather?"}],
-        "tools": [weather_tool],
-    }))
+    let first = post_chat(
+        &h,
+        &secret,
+        json!({
+            "model": "anthropic/claude-test",
+            "messages": [{"role": "user", "content": "weather?"}],
+            "tools": [weather_tool],
+        }),
+    )
     .await;
     let first: Value = first.json().await.unwrap();
     assert_eq!(first["choices"][0]["finish_reason"], "tool_calls");
-    assert_eq!(first["choices"][0]["message"]["tool_calls"][0]["id"], "call_1");
+    assert_eq!(
+        first["choices"][0]["message"]["tool_calls"][0]["id"],
+        "call_1"
+    );
 
     let second = post_chat(&h, &secret, json!({
         "model": "anthropic/claude-test",
@@ -442,13 +485,21 @@ async fn chat_tool_call_round_trip_sends_the_tool_result_back() {
 
     let requests = fake.requests.lock().unwrap();
     assert_eq!(requests[0].tools[0].name, "get_weather");
-    assert!(requests[1].messages.contains(&crate::providers::llm::ChatMessage::AssistantToolCalls {
-        calls: vec![call],
-    }));
-    assert!(requests[1].messages.contains(&crate::providers::llm::ChatMessage::ToolResult {
-        tool_call_id: "call_1".into(),
-        content: "sunny".into(),
-    }));
+    assert!(
+        requests[1]
+            .messages
+            .contains(&crate::providers::llm::ChatMessage::AssistantToolCalls {
+                calls: vec![call],
+            })
+    );
+    assert!(
+        requests[1]
+            .messages
+            .contains(&crate::providers::llm::ChatMessage::ToolResult {
+                tool_call_id: "call_1".into(),
+                content: "sunny".into(),
+            })
+    );
 }
 
 #[tokio::test]
@@ -461,27 +512,36 @@ async fn chat_stream_sse_parses_chunks_and_ends_with_done() {
     .await;
     let (_, secret) = create_key(&h, "machine").await;
 
-    let resp = post_chat(&h, &secret, json!({
-        "model": "anthropic/claude-test",
-        "stream": true,
-        "messages": [{"role": "user", "content": "hi"}],
-    }))
+    let resp = post_chat(
+        &h,
+        &secret,
+        json!({
+            "model": "anthropic/claude-test",
+            "stream": true,
+            "messages": [{"role": "user", "content": "hi"}],
+        }),
+    )
     .await;
     assert_eq!(resp.status(), StatusCode::OK);
-    assert!(resp
-        .headers()
-        .get("content-type")
-        .unwrap()
-        .to_str()
-        .unwrap()
-        .starts_with("text/event-stream"));
+    assert!(
+        resp.headers()
+            .get("content-type")
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .starts_with("text/event-stream")
+    );
     let payloads = sse_payloads(&resp.text().await.unwrap());
 
     assert_eq!(payloads.last().unwrap(), "[DONE]");
     let text: String = payloads[..payloads.len() - 1]
         .iter()
         .map(|payload| serde_json::from_str::<Value>(payload).unwrap())
-        .filter_map(|chunk| chunk["choices"][0]["delta"]["content"].as_str().map(str::to_owned))
+        .filter_map(|chunk| {
+            chunk["choices"][0]["delta"]["content"]
+                .as_str()
+                .map(str::to_owned)
+        })
         .collect();
     assert_eq!(text, "Hello");
 }
@@ -489,7 +549,9 @@ async fn chat_stream_sse_parses_chunks_and_ends_with_done() {
 #[tokio::test]
 async fn c3_failure_before_first_event_is_http_status_with_openai_error() {
     let (h, _fake) = harness_with(vec![
-        Outcome::FailBefore(LlmError::RateLimited { retry_after_secs: Some(7) }),
+        Outcome::FailBefore(LlmError::RateLimited {
+            retry_after_secs: Some(7),
+        }),
         Outcome::FailBefore(LlmError::Failed),
         Outcome::FailBefore(LlmError::Rejected),
     ])
@@ -523,11 +585,15 @@ async fn c3_failure_after_first_event_keeps_status_200_and_reports_in_stream() {
     .await;
     let (_, secret) = create_key(&h, "machine").await;
 
-    let resp = post_chat(&h, &secret, json!({
-        "model": "anthropic/claude-test",
-        "stream": true,
-        "messages": [{"role": "user", "content": "hi"}],
-    }))
+    let resp = post_chat(
+        &h,
+        &secret,
+        json!({
+            "model": "anthropic/claude-test",
+            "stream": true,
+            "messages": [{"role": "user", "content": "hi"}],
+        }),
+    )
     .await;
     assert_eq!(resp.status(), StatusCode::OK);
     let payloads = sse_payloads(&resp.text().await.unwrap());
@@ -542,12 +608,16 @@ async fn chat_image_part_is_400_unsupported_content_without_calling_upstream() {
     let (h, fake) = harness_with(vec![]).await;
     let (_, secret) = create_key(&h, "machine").await;
 
-    let resp = post_chat(&h, &secret, json!({
-        "model": "anthropic/claude-test",
-        "messages": [{"role": "user", "content": [
-            {"type": "image_url", "image_url": {"url": "https://example.test/a.png"}}
-        ]}],
-    }))
+    let resp = post_chat(
+        &h,
+        &secret,
+        json!({
+            "model": "anthropic/claude-test",
+            "messages": [{"role": "user", "content": [
+                {"type": "image_url", "image_url": {"url": "https://example.test/a.png"}}
+            ]}],
+        }),
+    )
     .await;
     assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
     let body: Value = resp.json().await.unwrap();

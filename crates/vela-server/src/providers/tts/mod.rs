@@ -8,6 +8,7 @@ use std::sync::atomic::AtomicBool;
 use thiserror::Error;
 
 pub(crate) mod chillaudio;
+pub(crate) mod chillaudio_task;
 pub mod edge_tts;
 mod file_delivery;
 mod kokoro_common;

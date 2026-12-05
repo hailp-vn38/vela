@@ -10,6 +10,7 @@ Provider là adapter thực thi một năng lực: **VAD, ASR, LLM, TTS** (và `
 | ASR | `zipformer_sherpa` | local | Streaming |
 | ASR | `gipformer_sherpa_offline` | local | Offline: đệm PCM, giải mã một lần ở cuối câu |
 | ASR | `sensevoice_sherpa_offline` | local | Đa ngôn ngữ (auto, en, zh, ja, ko, yue), INT8 |
+| ASR | `chillaudio_task_asr` | remote | 10 ngôn ngữ (`language`, mặc định `vi-VN`); đệm PCM, upload một lần ở cuối câu; không cần token |
 | LLM | `openai` | remote | Tương thích OpenAI; cũng đi qua gateway nếu có `gateway_binding` |
 | LLM | `opencode_free` | remote | Xem [opencode-free](../providers/opencode-free.md) |
 | LLM | `llm_gateway` | nội bộ | Pool tài khoản OAuth ([llm-gateway](llm-gateway.md)) |
@@ -19,6 +20,7 @@ Provider là adapter thực thi một năng lực: **VAD, ASR, LLM, TTS** (và `
 | TTS | `kokoro_vi_lite_onnx` | local | 9 MB, không sidecar |
 | TTS | `vifasttts_onnx` | local | Pure-Rust CPU |
 | TTS | `chillaudio_ws` | remote | Cần `token` và `[runtime.chillaudio].ws_url`; không qua Model Preparation |
+| TTS | `chillaudio_task_tts` | remote | 127 giọng, 10 ngôn ngữ qua HTTP task API; không cần token |
 | TTS | `edge_tts` | remote | Giọng Microsoft Edge Read Aloud (142 locale) |
 | Speaker | `campplus_sherpa` | local | Tích hợp sẵn, không bind qua Template ([speaker-recognition](speaker-recognition.md)) |
 

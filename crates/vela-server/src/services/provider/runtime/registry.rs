@@ -36,6 +36,14 @@ fn log_quarantine(version: &ProviderVersion, cause: &'static str) {
 pub struct ProviderRuntimeManager {
     metrics: Arc<super::RuntimeMetrics>,
     limits: RuntimeLimits,
+    budget_bytes: u64,
+    pub(super) probe: Arc<dyn super::MemoryProbe>,
+    store: Arc<dyn super::EstimateStore>,
+    /// Learned peak per fingerprint, loaded once from the store and only ever raised.
+    learned: Mutex<HashMap<String, u64>>,
+    /// Fingerprints whose learned value was clamped to the budget, so the warning is logged once.
+    clamp_warned: Mutex<std::collections::HashSet<String>>,
+    pub(super) probe_warnings: super::memory::ProbeWarnings,
     builder: Arc<dyn RuntimeMaterializer>,
     gate: Arc<AdmissionGate>,
     stopping: CancellationToken,
@@ -174,12 +182,36 @@ impl Drop for Waiter {
 }
 
 impl ProviderRuntimeManager {
+    /// A manager whose learned estimates live only in this process.
     pub fn new(
         limits: RuntimeLimits,
         builder: Arc<dyn RuntimeMaterializer>,
         gate: Arc<AdmissionGate>,
+        probe: Arc<dyn super::MemoryProbe>,
+    ) -> Result<Arc<Self>, RuntimeError> {
+        Self::with_estimate_store(
+            limits,
+            builder,
+            gate,
+            probe,
+            Arc::new(super::MemoryEstimateStore::default()),
+        )
+    }
+
+    pub fn with_estimate_store(
+        limits: RuntimeLimits,
+        builder: Arc<dyn RuntimeMaterializer>,
+        gate: Arc<AdmissionGate>,
+        probe: Arc<dyn super::MemoryProbe>,
+        store: Arc<dyn super::EstimateStore>,
     ) -> Result<Arc<Self>, RuntimeError> {
         limits.validate()?;
+        if probe.limit_bytes().is_none() {
+            tracing::warn!(
+                "os memory unreadable; resident budget uses configured or fallback value"
+            );
+        }
+        let budget_bytes = super::memory::resolve_budget(probe.as_ref(), limits.max_resident_bytes);
         let manager = Arc::new(Self {
             metrics: Arc::new(super::RuntimeMetrics::default()),
             loads: Arc::new(Semaphore::new(limits.max_parallel_loads)),
@@ -188,6 +220,12 @@ impl ProviderRuntimeManager {
             )),
             waiters: Arc::new(Semaphore::new(limits.max_waiters)),
             limits,
+            budget_bytes,
+            probe,
+            learned: Mutex::new(store.load_all().into_iter().collect()),
+            clamp_warned: Mutex::default(),
+            probe_warnings: Default::default(),
+            store,
             builder,
             gate,
             stopping: CancellationToken::new(),
@@ -214,8 +252,99 @@ impl ProviderRuntimeManager {
                     let _ = manager.evict_expired().await;
                 }
             });
+            let weak = Arc::downgrade(&manager);
+            let stopping = manager.stopping.clone();
+            runtime.spawn(async move {
+                loop {
+                    tokio::select! { _ = stopping.cancelled() => break, _ = tokio::time::sleep(super::memory::PRESSURE_CHECK_INTERVAL) => {} }
+                    let Some(manager) = weak.upgrade() else { break };
+                    manager.relieve_memory_pressure().await;
+                }
+            });
         }
         Ok(manager)
+    }
+
+    /// Bytes admission reserves for a provider, and whether its fingerprint has nothing learned.
+    ///
+    /// The configured override wins, then the learned value (never above the budget, so it cannot
+    /// make an adapter permanently unadmittable), then the default. Reads only memory.
+    fn estimate(&self, profile: &super::MemoryProfile) -> (u64, bool) {
+        let learned = profile.fingerprint.as_ref().and_then(|fingerprint| {
+            let learned = *self
+                .learned
+                .lock()
+                .expect("learned estimates poisoned")
+                .get(fingerprint)?;
+            if learned > self.budget_bytes
+                && self
+                    .clamp_warned
+                    .lock()
+                    .expect("clamp warnings poisoned")
+                    .insert(fingerprint.clone())
+            {
+                tracing::warn!(
+                    fingerprint = %fingerprint,
+                    learned_bytes = learned,
+                    budget_bytes = self.budget_bytes,
+                    "learned estimate exceeds the resident budget; admission uses the budget"
+                );
+            }
+            Some(learned.min(self.budget_bytes))
+        });
+        let unlearned = profile.fingerprint.is_some() && learned.is_none();
+        let bytes = profile
+            .configured_bytes
+            .or(learned)
+            .unwrap_or(profile.default_bytes);
+        (bytes, unlearned)
+    }
+
+    /// Fold one build's RSS growth into the learned estimates. Runs after the runtime is Ready, so
+    /// the reservation of the runtime just built is untouched. A store failure is only logged.
+    fn learn(&self, snapshot: &DesiredProvider, measure: &Measure, growth: u64) {
+        let measured = super::memory::measured_bytes(growth);
+        if measured > measure.reserved {
+            tracing::warn!(
+                adapter = %snapshot.adapter,
+                reserved_bytes = measure.reserved,
+                measured_bytes = measured,
+                "provider runtime used more memory than it reserved"
+            );
+            self.metrics
+                .increment(super::RuntimeCounter::EstimateExceeded);
+        }
+        let learned = super::memory::learned_bytes(measured);
+        self.learned
+            .lock()
+            .expect("learned estimates poisoned")
+            .entry(measure.fingerprint.clone())
+            .and_modify(|stored| *stored = (*stored).max(learned))
+            .or_insert(learned);
+        if self
+            .store
+            .record(&measure.fingerprint, &snapshot.adapter, learned)
+            .is_err()
+        {
+            tracing::warn!(adapter = %snapshot.adapter, "learned estimate was not stored");
+        }
+    }
+
+    /// Log each configured estimate that can never be admitted under this manager's budget.
+    pub fn warn_overrides_above_budget<'a>(
+        &self,
+        overrides: impl IntoIterator<Item = (&'a String, &'a u64)>,
+    ) {
+        for (adapter, bytes) in overrides {
+            if *bytes > self.budget_bytes {
+                tracing::warn!(
+                    adapter = %adapter,
+                    bytes = *bytes,
+                    budget = self.budget_bytes,
+                    "configured estimate exceeds the resident budget"
+                );
+            }
+        }
     }
 
     /// Attach the deployment-wide pilot envelope. Cold materialization then admits
@@ -308,6 +437,7 @@ impl ProviderRuntimeManager {
             {
                 Ok(Joined::Lease(lease)) => return Ok(lease),
                 // Speculation owns no loader slot after its first pass and must never queue.
+                Ok(Joined::OsMemoryShort) => return Err(RuntimeError::MemoryPressure),
                 Ok(Joined::Readmit) if admission.speculative => return Err(RuntimeError::Busy),
                 Ok(Joined::Readmit) => last_error = RuntimeError::Unavailable,
                 Err(RuntimeError::MemoryPressure) if admission.evict_on_pressure => {
@@ -344,7 +474,8 @@ impl ProviderRuntimeManager {
         // Estimation must be cheap and metadata-only; native work belongs exclusively in build.
         let _timer = self.metrics.timer(super::RuntimePhase::Acquisition);
         let resource_key = self.builder.resource_key(&snapshot)?;
-        let bytes = self.builder.estimated_peak_bytes(&snapshot)?;
+        let profile = self.builder.memory_profile(&snapshot)?;
+        let (bytes, unlearned) = self.estimate(&profile);
         if bytes == 0 {
             return Err(RuntimeError::Configuration);
         }
@@ -367,6 +498,8 @@ impl ProviderRuntimeManager {
         if global_capacity.is_some_and(|value| !(1..=4096).contains(&value)) {
             return Err(RuntimeError::Configuration);
         }
+        // Read before the registry lock: the probe may block on OS calls.
+        let available = self.probe_warnings.available(self.probe.as_ref());
         let (changes, generation, start, quota, cold_permit) = {
             let mut registry = self.registry.lock().expect("runtime registry poisoned");
             let now = Instant::now();
@@ -444,14 +577,38 @@ impl ProviderRuntimeManager {
                         .values()
                         .filter(|entry| entry.bytes > 0)
                         .count();
+                    if bytes > self.budget_bytes {
+                        tracing::warn!(
+                            adapter = %snapshot.adapter,
+                            bytes,
+                            budget = self.budget_bytes,
+                            "provider estimate exceeds the resident budget"
+                        );
+                        return Err(RuntimeError::Configuration);
+                    }
                     if resources >= self.limits.max_resources
-                        || bytes
-                            > self
-                                .limits
-                                .max_resident_bytes
-                                .saturating_sub(registry.reserved_bytes)
+                        || bytes > self.budget_bytes.saturating_sub(registry.reserved_bytes)
                     {
                         return Err(RuntimeError::MemoryPressure);
+                    }
+                    // Pending builds may already occupy part of `available`; counting them
+                    // again is deliberately conservative.
+                    let pending_build_bytes: u64 = registry
+                        .entries
+                        .iter()
+                        .filter(|(v, e)| {
+                            **v == e.owner
+                                && matches!(e.state, RuntimeState::Queued | RuntimeState::Loading)
+                        })
+                        .map(|(_, e)| e.bytes)
+                        .sum();
+                    if available.is_some_and(|available| {
+                        bytes
+                            .saturating_add(super::memory::PRESSURE_FLOOR_BYTES)
+                            .saturating_add(pending_build_bytes)
+                            > available
+                    }) {
+                        return Ok(Joined::OsMemoryShort);
                     }
                     let attempt = self
                         .attempts
@@ -557,6 +714,11 @@ impl ProviderRuntimeManager {
             let manager = Arc::clone(self);
             let version = version.clone();
             let build_snapshot = snapshot.clone();
+            let measure = profile.fingerprint.map(|fingerprint| Measure {
+                fingerprint,
+                solo: unlearned,
+                reserved: bytes,
+            });
             let physical_quota = if resource_key.is_some() {
                 ProviderRuntimeAdmission::new(physical_total, 1)
             } else {
@@ -573,6 +735,7 @@ impl ProviderRuntimeManager {
                         preclaimed_load,
                         cold_permit,
                         draft_secrets,
+                        measure,
                     )
                     .await;
             });
@@ -658,13 +821,25 @@ impl ProviderRuntimeManager {
         preclaimed_load: Option<OwnedSemaphorePermit>,
         cold_permit: Option<PilotPermit>,
         draft_secrets: Option<Arc<dyn crate::database::secrets::SecretResolver>>,
+        measure: Option<Measure>,
     ) {
         let started = Instant::now();
-        let load = if preclaimed_load.is_some() {
+        // A fingerprint with nothing learned is measured with every loader slot held, so no other
+        // build inflates its RSS delta. A speculative build releases its single slot first rather
+        // than holding it while waiting for the rest, which two speculative builds could never
+        // finish.
+        let permits = match &measure {
+            Some(measure) if measure.solo => {
+                u32::try_from(self.limits.max_parallel_loads).unwrap_or(u32::MAX)
+            }
+            _ => 1,
+        };
+        let load = if permits == 1 && preclaimed_load.is_some() {
             preclaimed_load
         } else {
+            drop(preclaimed_load);
             tokio::select! {
-                permit = self.loads.clone().acquire_owned() => permit.ok(),
+                permit = self.loads.clone().acquire_many_owned(permits) => permit.ok(),
                 _ = self.stopping.cancelled() => None,
             }
         };
@@ -700,6 +875,10 @@ impl ProviderRuntimeManager {
         let manager = Arc::clone(&self);
         let native_version = version.clone();
         let runtime = tokio::runtime::Handle::current();
+        let sampler = measure
+            .is_some()
+            .then(|| self.probe_warnings.sampler(&self.probe))
+            .flatten();
         // A bounded native thread owns completion and permits directly. Aborting an async
         // executor cannot lose completion, and Tokio shutdown does not wait past our deadline.
         let spawn = std::thread::Builder::new()
@@ -723,6 +902,10 @@ impl ProviderRuntimeManager {
                     }
                 }))
                 .unwrap_or(Err(RuntimeError::Quarantined));
+                let measured = outcome
+                    .is_ok()
+                    .then(|| sampler.and_then(super::memory::RssSampler::finish))
+                    .flatten();
                 manager.complete(
                     &native_version,
                     generation,
@@ -732,6 +915,11 @@ impl ProviderRuntimeManager {
                     started,
                     cold_permit,
                 );
+                if let (Some(measure), Some(growth)) = (measure, measured)
+                    && manager.state(&native_version) == RuntimeState::Ready
+                {
+                    manager.learn(&snapshot, &measure, growth);
+                }
             });
         if spawn.is_err() {
             self.complete(
@@ -908,7 +1096,8 @@ impl ProviderRuntimeManager {
     pub(crate) fn stopping_token(&self) -> CancellationToken {
         self.stopping.clone()
     }
-    /// Speculation never queues for loader capacity: explicit FIFO waiters are served first.
+    /// Speculation never queues for admission: explicit FIFO waiters are served first. Only the
+    /// build of a fingerprint with nothing learned may still wait for every loader slot (M8).
     pub(crate) async fn acquire_speculative(
         self: &Arc<Self>,
         snapshot: DesiredProvider,
@@ -1230,6 +1419,7 @@ impl ProviderRuntimeManager {
         ids
     }
     pub fn accounting(&self) -> RuntimeAccounting {
+        let available_bytes = self.probe.available_bytes();
         let registry = self.registry.lock().expect("runtime registry poisoned");
         RuntimeAccounting {
             version_entries: registry.entries.len(),
@@ -1250,6 +1440,7 @@ impl ProviderRuntimeManager {
                 .filter_map(|(_, entry)| entry.physical_admission.as_ref())
                 .map(|quota| quota.view_usage())
                 .sum(),
+            available_bytes,
             reserved_build_bytes: registry
                 .entries
                 .values()
@@ -1269,6 +1460,12 @@ impl ProviderRuntimeManager {
                 .map(|entry| entry.bytes)
                 .sum(),
             reserved_bytes: registry.reserved_bytes,
+            budget_bytes: self.budget_bytes,
+            learned_estimates: self
+                .learned
+                .lock()
+                .expect("learned estimates poisoned")
+                .len(),
             resources: registry
                 .entries
                 .values()
@@ -1285,6 +1482,15 @@ pub(super) struct IdleDrain {
     pub version: ProviderVersion,
     pub generation: u64,
     pub resource: Arc<dyn RuntimeResource>,
+}
+
+/// What a build needs to turn its RSS growth into a learned estimate.
+struct Measure {
+    fingerprint: String,
+    /// Nothing is learned for this fingerprint yet, so the build runs without other builds.
+    solo: bool,
+    /// Bytes the entry reserved at admission.
+    reserved: u64,
 }
 
 /// How one acquisition is admitted. Explicit callers evict under memory pressure; speculative
@@ -1311,6 +1517,8 @@ impl Admission {
 enum Joined {
     Lease(ResourceLease),
     Readmit,
+    /// Real OS memory cannot hold the new runtime; evicting bookkeeping entries would not help.
+    OsMemoryShort,
 }
 
 /// Identity rules shared by every acquisition path: database rows have positive ids and

@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use super::defaults::*;
 pub use crate::providers::{
     asr::{
+        chillaudio_task::config::ChillAudioTaskAsrConfig,
         gipformer::config::GipformerSherpaOfflineConfig,
         sensevoice::config::SenseVoiceSherpaOfflineConfig,
         zipformer::config::ZipformerSherpaConfig,
@@ -13,6 +14,7 @@ pub use crate::providers::{
     },
     tts::{
         chillaudio::config::ChillAudioWsConfig,
+        chillaudio_task::config::ChillAudioTaskTtsConfig,
         edge_tts::config::EdgeTtsConfig,
         kokoro_vi::config::KokoroViOnnxConfig,
         kokoro_vi_lite::config::KokoroViLiteOnnxConfig,
@@ -190,6 +192,8 @@ pub enum TtsInstanceConfig {
     ZeroTtsOnnx(ZeroTtsOnnxConfig),
     #[serde(rename = "chillaudio_ws")]
     ChillAudioWs(ChillAudioWsConfig),
+    #[serde(rename = "chillaudio_task_tts")]
+    ChillAudioTaskTts(ChillAudioTaskTtsConfig),
     #[serde(rename = "edge_tts")]
     EdgeTts(EdgeTtsConfig),
     #[serde(rename = "vieneu")]
@@ -209,6 +213,7 @@ impl TtsInstanceConfig {
         match self {
             Self::ZeroTtsOnnx(_) => "zerotts_onnx",
             Self::ChillAudioWs(_) => "chillaudio_ws",
+            Self::ChillAudioTaskTts(_) => "chillaudio_task_tts",
             Self::EdgeTts(_) => "edge_tts",
             Self::Vieneu(_) => "vieneu",
             Self::KokoroViOnnx(_) => "kokoro_vi_onnx",
@@ -222,6 +227,7 @@ impl TtsInstanceConfig {
         match self {
             Self::ZeroTtsOnnx(config) => config.preload,
             Self::ChillAudioWs(config) => config.preload,
+            Self::ChillAudioTaskTts(config) => config.preload,
             Self::EdgeTts(config) => config.preload,
             Self::Vieneu(config) => config.preload,
             Self::KokoroViOnnx(config) => config.preload,
@@ -330,6 +336,8 @@ pub enum AsrInstanceConfig {
     GipformerSherpaOffline(GipformerSherpaOfflineConfig),
     #[serde(rename = "sensevoice_sherpa_offline")]
     SenseVoiceSherpaOffline(SenseVoiceSherpaOfflineConfig),
+    #[serde(rename = "chillaudio_task_asr")]
+    ChillAudioTaskAsr(ChillAudioTaskAsrConfig),
     #[cfg(feature = "qualification-providers")]
     QualificationAsr(QualificationConfig),
 }
@@ -340,6 +348,7 @@ impl AsrInstanceConfig {
             Self::ZipformerSherpa(_) => "zipformer_sherpa",
             Self::GipformerSherpaOffline(_) => "gipformer_sherpa_offline",
             Self::SenseVoiceSherpaOffline(_) => "sensevoice_sherpa_offline",
+            Self::ChillAudioTaskAsr(_) => "chillaudio_task_asr",
             #[cfg(feature = "qualification-providers")]
             Self::QualificationAsr(_) => "qualification_asr",
         }
@@ -349,6 +358,7 @@ impl AsrInstanceConfig {
             Self::ZipformerSherpa(config) => &config.model,
             Self::GipformerSherpaOffline(config) => &config.model,
             Self::SenseVoiceSherpaOffline(config) => &config.model,
+            Self::ChillAudioTaskAsr(_) => crate::providers::asr::chillaudio_task::config::MODEL_ID,
             #[cfg(feature = "qualification-providers")]
             Self::QualificationAsr(_) => "qualification",
         }

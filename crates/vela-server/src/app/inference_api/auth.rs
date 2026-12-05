@@ -17,7 +17,11 @@ pub(super) async fn authenticate(
     mut request: Request,
     next: Next,
 ) -> Response {
-    let headers: Vec<_> = request.headers().get_all(header::AUTHORIZATION).iter().collect();
+    let headers: Vec<_> = request
+        .headers()
+        .get_all(header::AUTHORIZATION)
+        .iter()
+        .collect();
     let bearer = match headers.as_slice() {
         [single] => single
             .to_str()

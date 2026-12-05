@@ -363,3 +363,54 @@ VALUES
         "unexpected error: {err:?}"
     );
 }
+
+#[tokio::test]
+async fn migration_converts_edge_tts_rate_percent_to_speed_percent() {
+    let database = Database::connect(&crate::config::DatabaseConfig {
+        url: "sqlite::memory:".into(),
+        max_connections: 1,
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    for (key, config) in [
+        (
+            "slow",
+            serde_json::json!({"voice":"vi-VN-HoaiMyNeural","rate_percent":-50,"pitch_hz":-5}),
+        ),
+        (
+            "fast",
+            serde_json::json!({"voice":"vi-VN-HoaiMyNeural","rate_percent":100,"pitch_hz":0}),
+        ),
+        (
+            "current",
+            serde_json::json!({"voice":"vi-VN-HoaiMyNeural","speed_percent":120,"pitch_hz":0}),
+        ),
+    ] {
+        sqlx::query("INSERT INTO providers (key,name,type,adapter,config_json,created_at,updated_at) VALUES (?,?,'tts','edge_tts',?,1,1)")
+            .bind(key).bind(key).bind(config.to_string()).execute(database.pool()).await.unwrap();
+    }
+    let migration = include_str!("../../../migrations/0148_edge_tts_speed_percent.sql");
+    sqlx::raw_sql(migration)
+        .execute(database.pool())
+        .await
+        .unwrap();
+    for (key, speed, pitch, expected_revision) in [
+        ("slow", 50, -5, 2_i64),
+        ("fast", 200, 0, 2),
+        ("current", 120, 0, 1),
+    ] {
+        let (raw, revision): (String, i64) =
+            sqlx::query_as("SELECT config_json,revision FROM providers WHERE key=?")
+                .bind(key)
+                .fetch_one(database.pool())
+                .await
+                .unwrap();
+        let value: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        assert!(value.get("rate_percent").is_none(), "{key}");
+        assert_eq!(value["speed_percent"], speed, "{key}");
+        assert_eq!(value["pitch_hz"], pitch, "{key}");
+        assert_eq!(revision, expected_revision, "{key}");
+        crate::providers::tts::edge_tts::config::validate_config(&value).unwrap();
+    }
+}

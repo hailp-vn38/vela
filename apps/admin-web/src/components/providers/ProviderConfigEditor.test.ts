@@ -25,7 +25,7 @@ it('readonly disables every control and rejects synthetic change events', async 
 it('filters voices by selected language and auto-selects a compatible voice when language changes', async () => {
   const wrapper = mount(ProviderConfigEditor, {
     props: {
-      modelValue: { language: 'vi-VN', voice: 'vi-VN-HoaiMyNeural', rate_percent: 0, pitch_hz: 0 },
+      modelValue: { language: 'vi-VN', voice: 'vi-VN-HoaiMyNeural', speed_percent: 100, pitch_hz: 0 },
       schema: {
         fields: [
           { key: 'language', type: 'select', enum_source: 'languages' },
@@ -50,7 +50,7 @@ it('filters voices by selected language and auto-selects a compatible voice when
   expect(wrapper.emitted('update:modelValue')?.[0]?.[0]).toEqual({
     language: 'ja-JP',
     voice: 'ja-JP-NanamiNeural',
-    rate_percent: 0,
+    speed_percent: 100,
     pitch_hz: 0,
   })
 })
