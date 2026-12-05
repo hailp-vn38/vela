@@ -174,16 +174,18 @@ Mỗi instance có `adapter` và tham số riêng:
 | ASR | `zipformer_sherpa` | `decoding_method` (`greedy_search`) |
 | ASR | `gipformer_sherpa_offline` | `decoding_method` (`modified_beam_search`), `max_active_paths` 4. Offline: đệm PCM, giải mã một lần ở cuối câu |
 | ASR | `sensevoice_sherpa_offline` | `language` (`auto`, en, zh, ja, ko, yue), `use_itn` |
+| ASR | `chillaudio_task_asr` | `language` (`vi-VN` mặc định; en-US, zh-CN, ja-JP, th-TH, id-ID, es-ES, pt-BR, fr-FR, de-DE); remote, không cần token |
 | LLM | `openai` | `api_key`, `base_url`, `model` |
 | TTS | `zerotts_onnx` | `voice`, `delivery_mode`, `preload` |
 | TTS | `chillaudio_ws` | `token`, `voice` (cần `[runtime.chillaudio].ws_url`); remote, không qua Model Preparation |
+| TTS | `chillaudio_task_tts` | `voice` (mặc định `BV421_vivn_streaming`), `language` (tùy chọn, suy ra từ giọng), `preload`; remote, không cần token |
 | TTS | `edge_tts` | `voice`, `language`, `speed_percent` (50–200), `pitch_hz` (-50…50), `preload` |
 | TTS | `vieneu` | `voice`, `language`, `speed_percent` (Nano: 50–200; Turbo giữ 100), `preload` |
 | TTS | `kokoro_vi_onnx` | `voice`, `language`, `speed_percent`, `preload`; cần `[runtime.kokoro_vi].g2p_executable` |
 | TTS | `kokoro_vi_lite_onnx` | như trên, không cần sidecar |
 | TTS | `vifasttts_onnx` | `voice`, `language`, `speed_percent`, `preload` |
 
-Tốc độ TTS dùng chung `speed_percent` (100 = tốc độ tự nhiên). `pitch_hz` chỉ có ở `edge_tts`. `zerotts_onnx`, `chillaudio_ws` và VieNeu Turbo không chỉnh được tốc độ.
+Tốc độ TTS dùng chung `speed_percent` (100 = tốc độ tự nhiên). `pitch_hz` chỉ có ở `edge_tts`. `zerotts_onnx`, `chillaudio_ws`, `chillaudio_task_tts` và VieNeu Turbo không chỉnh được tốc độ.
 
 Startup chuẩn bị model cho mọi provider local khai báo (file thiếu được tải vào `models/<KIND>/<provider>`, file đã có khác 0 byte được dùng lại, không kiểm checksum). `preload = true` giữ runtime TTS trước khi bind kể cả khi không phải mặc định, đổi thời gian boot và RAM lấy tránh cold load. Danh sách adapter đầy đủ theo [ADR 0043](../adr/0043-compile-time-provider-registry.md).
 

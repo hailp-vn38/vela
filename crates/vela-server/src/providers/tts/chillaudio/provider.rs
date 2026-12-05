@@ -133,7 +133,7 @@ async fn fetch_mp3(
         .await
         .map_err(|_| TtsError::RemoteTimeout)?
 }
-fn decode_mp3(bytes: Vec<u8>) -> Result<PcmF32Mono, TtsError> {
+pub(crate) fn decode_mp3(bytes: Vec<u8>) -> Result<PcmF32Mono, TtsError> {
     let source = MediaSourceStream::new(Box::new(Cursor::new(bytes)), Default::default());
     let mut hint = Hint::new();
     hint.with_extension("mp3");

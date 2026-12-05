@@ -24,6 +24,10 @@ path = "src/bin/provider-bench.rs"
 chrono.workspace = true
 chrono-tz = "0.10.4"
 cron = "0.15.0"
+# ChillAudio task API signing: upload checksum, request digests, payload encryption.
+crc32fast = "1.5"
+md-5 = "0.10"
+rsa = { version = "0.9", default-features = false, features = ["std", "getrandom"] }
 ego-tree = "0.10"
 sysinfo.workspace = true
 anyhow.workspace = true

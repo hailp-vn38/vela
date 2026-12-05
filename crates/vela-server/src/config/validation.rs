@@ -832,6 +832,11 @@ fn validate_providers(config: &AppConfig) -> Result<(), ConfigError> {
                     "SenseVoice ASR instance `{id}` has invalid model identity, language, or runtime options"
                 )));
             }
+            crate::config::AsrInstanceConfig::ChillAudioTaskAsr(asr) if !asr.valid_selection() => {
+                return Err(ConfigError::Validation(format!(
+                    "ChillAudio Task ASR instance `{id}` has an unsupported language"
+                )));
+            }
             #[cfg(feature = "qualification-providers")]
             crate::config::AsrInstanceConfig::QualificationAsr(_) => {}
             _ => {}
@@ -945,6 +950,11 @@ fn validate_providers(config: &AppConfig) -> Result<(), ConfigError> {
             {
                 return Err(ConfigError::Validation(format!(
                     "Kokoro Vietnamese instance `{id}` has invalid model, voice, language, threads, or speed"
+                )));
+            }
+            TtsInstanceConfig::ChillAudioTaskTts(tts) if !tts.valid_selection() => {
+                return Err(ConfigError::Validation(format!(
+                    "ChillAudio Task TTS instance `{id}` has an unknown voice or a language that does not match it"
                 )));
             }
             TtsInstanceConfig::KokoroViLiteOnnx(tts) if !tts.valid_selection() => {

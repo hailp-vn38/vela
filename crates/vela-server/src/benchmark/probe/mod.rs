@@ -24,6 +24,17 @@ pub(super) trait Probe: Send {
 
 pub(super) use super::report::TargetMetrics;
 
+/// Runs a blocking provider call on a scoped thread outside the async runtime, so a
+/// remote adapter that blocks on its own runtime does not nest inside this one.
+pub(super) fn off_runtime<T: Send>(call: impl FnOnce() -> T + Send) -> T {
+    std::thread::scope(|scope| {
+        scope
+            .spawn(call)
+            .join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+    })
+}
+
 #[derive(Debug, serde::Serialize)]
 pub(super) struct Sample<T> {
     pub item: String,

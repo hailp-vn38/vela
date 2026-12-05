@@ -31,6 +31,11 @@ async fn provider_adapter_descriptors_and_bootstrap_discovery_are_public_read_on
             "display_name": "ChillAudio WebSocket"
         },
         {
+            "adapter": "chillaudio_task_tts",
+            "type": "tts",
+            "display_name": "ChillAudio Task TTS"
+        },
+        {
             "adapter": "edge_tts",
             "type": "tts",
             "display_name": "Microsoft Edge TTS"

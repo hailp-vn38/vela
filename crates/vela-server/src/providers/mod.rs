@@ -4,6 +4,7 @@ pub mod assets;
 pub mod capabilities;
 pub mod capacity;
 mod catalog;
+pub(crate) mod chillaudio_task;
 pub(crate) mod config_catalog;
 mod database_loader;
 mod descriptor;

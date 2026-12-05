@@ -367,6 +367,7 @@ async fn asr_provider_catalog_validation_and_server_asr_transcribe_backend() {
             .unwrap(),
         serde_json::from_value(serde_json::json!({ "adapter": "sensevoice_sherpa_offline" }))
             .unwrap(),
+        serde_json::from_value(serde_json::json!({ "adapter": "chillaudio_task_asr" })).unwrap(),
         #[cfg(feature = "qualification-providers")]
         serde_json::from_value(serde_json::json!({ "adapter": "qualification_asr" })).unwrap(),
     ];
@@ -375,6 +376,7 @@ async fn asr_provider_catalog_validation_and_server_asr_transcribe_backend() {
             crate::config::AsrInstanceConfig::ZipformerSherpa(_) => inst.adapter(),
             crate::config::AsrInstanceConfig::GipformerSherpaOffline(_) => inst.adapter(),
             crate::config::AsrInstanceConfig::SenseVoiceSherpaOffline(_) => inst.adapter(),
+            crate::config::AsrInstanceConfig::ChillAudioTaskAsr(_) => inst.adapter(),
             #[cfg(feature = "qualification-providers")]
             crate::config::AsrInstanceConfig::QualificationAsr(_) => inst.adapter(),
         };

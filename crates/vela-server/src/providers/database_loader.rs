@@ -615,6 +615,13 @@ fn tts_binding(instance: &TtsInstanceConfig) -> TtsSelection {
             voice: config.voice.clone(),
             language: config.language.clone(),
         },
+        TtsInstanceConfig::ChillAudioTaskTts(config) => match config.effective_language() {
+            Some(language) => TtsSelection::Voice {
+                voice: config.voice.clone(),
+                language: language.to_owned(),
+            },
+            None => TtsSelection::Default,
+        },
         TtsInstanceConfig::KokoroViLiteOnnx(config) => TtsSelection::Voice {
             voice: config.voice.clone(),
             language: config.language.clone(),

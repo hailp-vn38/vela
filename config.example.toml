@@ -188,6 +188,13 @@ adapter = "sensevoice_sherpa_offline"
 language = "auto"
 use_itn = true
 
+# Remote multilingual ASR over the ChillAudio task API (no token). PCM is buffered
+# during capture and uploaded once at utterance end. Languages: vi-VN, en-US,
+# zh-CN, ja-JP, th-TH, id-ID, es-ES, pt-BR, fr-FR, de-DE.
+# [providers.asr.instances.chillaudio_task_asr_default]
+# adapter = "chillaudio_task_asr"
+# language = "vi-VN"
+
 [providers.llm.instances.openai_primary]
 adapter = "openai"
 api_key = ""
@@ -207,6 +214,13 @@ delivery_mode = "stream"
 adapter = "chillaudio_ws"
 token = "set-deployment-token-here"
 # voice = "BV421_vivn_streaming"
+
+# Remote ChillAudio task TTS over HTTP (no token): 127 voices in 10 languages.
+# `language` is optional and inferred from the voice when omitted.
+# [providers.tts.instances.chillaudio_task_default]
+# adapter = "chillaudio_task_tts"
+# voice = "BV421_vivn_streaming"
+# preload = false
 
 # Remote Microsoft Edge Read Aloud neural TTS over WebSocket (142 locales, 322 voices).
 # [providers.tts.instances.edge_tts_default]
@@ -415,6 +429,8 @@ Bạn trả lời tự nhiên, thân thiện và súc tích.
 # opencode_free = 67108864
 # llm_gateway = 67108864
 # chillaudio_ws = 67108864
+# chillaudio_task_tts = 67108864
+# chillaudio_task_asr = 67108864
 # edge_tts = 67108864
 
 [mcp]

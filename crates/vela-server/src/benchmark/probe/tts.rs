@@ -25,7 +25,9 @@ impl Probe for TtsProbe<'_> {
         let WorkloadInput::Tts(text) = &item.input else {
             return Err(BenchmarkErrorCategory::Workload);
         };
-        super::super::provider::tts::run_once(self.worker, &self.selection, self.mode, text)
+        super::off_runtime(|| {
+            super::super::provider::tts::run_once(self.worker, &self.selection, self.mode, text)
+        })
     }
 
     fn reset(&mut self) -> Result<(), BenchmarkErrorCategory> {

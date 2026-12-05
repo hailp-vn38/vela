@@ -366,6 +366,7 @@ fn tts_adapter_owner(adapter: &str) -> Option<&'static str> {
     match adapter {
         "zerotts_onnx" => Some("zerotts"),
         "chillaudio_ws" => Some("chillaudio"),
+        "chillaudio_task_tts" => Some("chillaudio_task"),
         "edge_tts" => Some("edge_tts"),
         "vieneu" => Some("vieneu"),
         "kokoro_vi_onnx" => Some("kokoro_vi"),
@@ -990,7 +991,13 @@ fn asset_ownership_follows_whether_a_provider_loads_local_files() {
             owns_assets,
             !matches!(
                 adapter,
-                "openai" | "opencode_free" | "llm_gateway" | "chillaudio_ws" | "edge_tts"
+                "openai"
+                    | "opencode_free"
+                    | "llm_gateway"
+                    | "chillaudio_ws"
+                    | "chillaudio_task_tts"
+                    | "chillaudio_task_asr"
+                    | "edge_tts"
             ) && !adapter.starts_with("qualification_"),
             "{adapter}"
         );
@@ -1060,7 +1067,8 @@ fn native_transducers_accept_every_advertised_decoding_method() {
                 AsrInstanceConfig::GipformerSherpaOffline(options) => {
                     options.decoding_method = method
                 }
-                AsrInstanceConfig::SenseVoiceSherpaOffline(_) => {
+                AsrInstanceConfig::SenseVoiceSherpaOffline(_)
+                | AsrInstanceConfig::ChillAudioTaskAsr(_) => {
                     unreachable!("transducer ASR adapter")
                 }
                 #[cfg(feature = "qualification-providers")]
@@ -1209,6 +1217,16 @@ fn every_registration_validates_valid_and_rejects_invalid_configuration() {
             json!({"unknown":true}),
         ),
         ("edge_tts", json!({}), json!({"unknown":true})),
+        (
+            "chillaudio_task_tts",
+            json!({"voice":"en_us_002"}),
+            json!({"voice":"en_us_002","language":"vi-VN"}),
+        ),
+        (
+            "chillaudio_task_asr",
+            json!({}),
+            json!({"language":"xx-XX"}),
+        ),
     ];
     #[cfg(feature = "qualification-providers")]
     cases.extend([
