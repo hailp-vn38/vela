@@ -102,3 +102,7 @@ required-features = ["real-model-gate"]
 name = "vision_real_provider_gate"
 path = "tests/vision_real_provider_gate.rs"
 required-features = ["real-vision-gate"]
+
+[lints.rust]
+# macOS ld warns that the large binary's __eh_frame exceeds the 16MB compact-unwind limit; harmless.
+linker_messages = "allow"
