@@ -7,8 +7,9 @@ use crate::config::defaults::{
     default_edge_tts_trusted_client_token, default_edge_tts_voice, default_edge_tts_ws_url,
 };
 
-pub const MIN_RATE_PERCENT: i16 = -50;
-pub const MAX_RATE_PERCENT: i16 = 100;
+pub const MIN_SPEED_PERCENT: u16 = 50;
+pub const MAX_SPEED_PERCENT: u16 = 200;
+pub const DEFAULT_SPEED_PERCENT: u16 = 100;
 pub const MIN_PITCH_HZ: i16 = -50;
 pub const MAX_PITCH_HZ: i16 = 50;
 
@@ -25,7 +26,7 @@ pub struct EdgeTtsConfig {
     pub timeout_ms: u64,
     pub voice: String,
     pub language: String,
-    pub rate_percent: i16,
+    pub speed_percent: u16,
     pub pitch_hz: i16,
     pub preload: bool,
 }
@@ -33,7 +34,7 @@ pub struct EdgeTtsConfig {
 impl EdgeTtsConfig {
     pub fn valid_selection(&self) -> bool {
         super::voices::is_valid_voice_and_language(&self.voice, &self.language)
-            && (MIN_RATE_PERCENT..=MAX_RATE_PERCENT).contains(&self.rate_percent)
+            && (MIN_SPEED_PERCENT..=MAX_SPEED_PERCENT).contains(&self.speed_percent)
             && (MIN_PITCH_HZ..=MAX_PITCH_HZ).contains(&self.pitch_hz)
     }
 }
@@ -47,7 +48,7 @@ impl std::fmt::Debug for EdgeTtsConfig {
             .field("timeout_ms", &self.timeout_ms)
             .field("voice", &self.voice)
             .field("language", &self.language)
-            .field("rate_percent", &self.rate_percent)
+            .field("speed_percent", &self.speed_percent)
             .field("pitch_hz", &self.pitch_hz)
             .field("preload", &self.preload)
             .finish()
@@ -69,8 +70,8 @@ struct RawEdgeTtsConfig {
     voice: String,
     #[serde(default)]
     language: Option<String>,
-    #[serde(default)]
-    rate_percent: i16,
+    #[serde(default = "default_speed_percent")]
+    speed_percent: u16,
     #[serde(default)]
     pitch_hz: i16,
     #[serde(default)]
@@ -91,11 +92,15 @@ impl From<RawEdgeTtsConfig> for EdgeTtsConfig {
             timeout_ms: raw.timeout_ms,
             voice: raw.voice,
             language,
-            rate_percent: raw.rate_percent,
+            speed_percent: raw.speed_percent,
             pitch_hz: raw.pitch_hz,
             preload: raw.preload,
         }
     }
+}
+
+fn default_speed_percent() -> u16 {
+    DEFAULT_SPEED_PERCENT
 }
 
 pub(crate) fn validate_config(
@@ -103,7 +108,7 @@ pub(crate) fn validate_config(
 ) -> Result<String, crate::database::provider_config::ProviderConfigError> {
     crate::database::provider_config::canonical::<DesiredEdgeTtsConfig, _>(value, |config| {
         super::voices::is_valid_voice_and_language(&config.voice, &config.language)
-            && (MIN_RATE_PERCENT..=MAX_RATE_PERCENT).contains(&config.rate_percent)
+            && (MIN_SPEED_PERCENT..=MAX_SPEED_PERCENT).contains(&config.speed_percent)
             && (MIN_PITCH_HZ..=MAX_PITCH_HZ).contains(&config.pitch_hz)
     })
 }
@@ -129,7 +134,7 @@ pub(crate) fn apply_deployment_config(
 struct DesiredEdgeTtsConfig {
     voice: String,
     language: String,
-    rate_percent: i16,
+    speed_percent: u16,
     pitch_hz: i16,
     preload: bool,
 }
@@ -141,8 +146,8 @@ struct RawDesiredEdgeTtsConfig {
     voice: String,
     #[serde(default)]
     language: Option<String>,
-    #[serde(default)]
-    rate_percent: i16,
+    #[serde(default = "default_speed_percent")]
+    speed_percent: u16,
     #[serde(default)]
     pitch_hz: i16,
     #[serde(default)]
@@ -159,7 +164,7 @@ impl From<RawDesiredEdgeTtsConfig> for DesiredEdgeTtsConfig {
         Self {
             voice: raw.voice,
             language,
-            rate_percent: raw.rate_percent,
+            speed_percent: raw.speed_percent,
             pitch_hz: raw.pitch_hz,
             preload: raw.preload,
         }

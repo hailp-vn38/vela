@@ -177,11 +177,13 @@ Mỗi instance có `adapter` và tham số riêng:
 | LLM | `openai` | `api_key`, `base_url`, `model` |
 | TTS | `zerotts_onnx` | `voice`, `delivery_mode`, `preload` |
 | TTS | `chillaudio_ws` | `token`, `voice` (cần `[runtime.chillaudio].ws_url`); remote, không qua Model Preparation |
-| TTS | `edge_tts` | `voice`, `language`, `rate_percent`, `pitch_hz`, `preload` |
+| TTS | `edge_tts` | `voice`, `language`, `speed_percent` (50–200), `pitch_hz` (-50…50), `preload` |
 | TTS | `vieneu` | `voice`, `language`, `speed_percent` (Nano: 50–200; Turbo giữ 100), `preload` |
 | TTS | `kokoro_vi_onnx` | `voice`, `language`, `speed_percent`, `preload`; cần `[runtime.kokoro_vi].g2p_executable` |
 | TTS | `kokoro_vi_lite_onnx` | như trên, không cần sidecar |
 | TTS | `vifasttts_onnx` | `voice`, `language`, `speed_percent`, `preload` |
+
+Tốc độ TTS dùng chung `speed_percent` (100 = tốc độ tự nhiên). `pitch_hz` chỉ có ở `edge_tts`. `zerotts_onnx`, `chillaudio_ws` và VieNeu Turbo không chỉnh được tốc độ.
 
 Startup chuẩn bị model cho mọi provider local khai báo (file thiếu được tải vào `models/<KIND>/<provider>`, file đã có khác 0 byte được dùng lại, không kiểm checksum). `preload = true` giữ runtime TTS trước khi bind kể cả khi không phải mặc định, đổi thời gian boot và RAM lấy tránh cold load. Danh sách adapter đầy đủ theo [ADR 0043](../adr/0043-compile-time-provider-registry.md).
 

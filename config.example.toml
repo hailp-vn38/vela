@@ -213,8 +213,8 @@ token = "set-deployment-token-here"
 # adapter = "edge_tts"
 # voice = "vi-VN-HoaiMyNeural"
 # language = "vi-VN"
-# rate_percent = 0
-# pitch_hz = 0
+# speed_percent = 100  # 50-200, 100 = natural speed
+# pitch_hz = 0         # -50..50 Hz offset; Edge TTS only
 # preload = false
 
 # Native VieNeu v3 Turbo (CPU FP32). Model Preparation installs the pinned assets.

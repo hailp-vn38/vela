@@ -145,14 +145,14 @@ const ADAPTER_CATALOG_META: Record<string, AdapterPresentation> = {
   },
   edge_tts: {
     name: 'Microsoft Edge TTS',
-    detail: 'Remote Read Aloud · voice / pitch / rate',
+    detail: 'Remote Read Aloud · voice / pitch / speed',
     mode: 'Cloud',
     cap: ['Voice', 'Multilingual'],
     defaults: {
       language: 'vi-VN',
     },
     placeholders: {
-      rate_percent: '0',
+      speed_percent: '100',
       pitch_hz: '0',
     },
   },
@@ -254,7 +254,6 @@ const ADVANCED_FIELD_KEYS = new Set([
   'reasoning_effort',
   'temperature_percent',
   'delivery_mode',
-  'rate_percent',
   'pitch_hz',
   'speed_percent',
 ])
