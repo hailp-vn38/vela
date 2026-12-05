@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "vela-server",
+      "runtimeExecutable": "cargo",
+      "runtimeArgs": ["run", "--locked", "-p", "vela-server", "--bin", "vela-server"],
+      "port": 8000
+    },
+    {
+      "name": "admin-web",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "apps/admin-web", "run", "dev", "--", "--port", "5173", "--strictPort"],
+      "port": 5173
+    }
+  ]
+}
