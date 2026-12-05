@@ -40,7 +40,7 @@ Cách này có bốn vấn đề:
 
 4. **Manager tự đo khi build.** Build đã đi qua semaphore `loads` (`max_parallel_loads`, mặc định 1). Với mỗi lần build của adapter local:
    - đọc RSS của process ngay trước `prepare_artifacts`;
-   - lấy mẫu RSS mỗi 20 ms cho tới khi warmup xong. Warmup đã chạy một lượt infer mẫu nên đo được phần lớn peak lúc infer. Trên Linux dùng `VmHWM` sau khi reset qua `/proc/self/clear_refs` thay cho lấy mẫu;
+   - lấy mẫu RSS mỗi 20 ms cho tới khi warmup xong. Warmup đã chạy một lượt infer mẫu nên đo được phần lớn peak lúc infer. Mọi OS dùng chung cách lấy mẫu này. `VmHWM` cùng `/proc/self/clear_refs` trên Linux để làm sau, nếu lấy mẫu bỏ sót peak;
    - `học = (peak − RSS trước) × 1.3`, làm tròn lên MiB;
    - lưu `max(giá trị cũ, học)` theo dấu vân tay. Giá trị đã học chỉ tăng, không giảm.
 

@@ -14,7 +14,7 @@ use crate::{
 use std::{
     collections::HashMap,
     sync::{
-        Arc, Mutex, OnceLock,
+        Arc, Mutex,
         atomic::{AtomicU64, Ordering},
     },
     time::Instant,
@@ -37,10 +37,10 @@ pub struct FactoryMaterializer {
     secrets: Arc<dyn SecretResolver>,
     estimates: HashMap<String, u64>,
     supervisor: Arc<WorkerSupervisor>,
-    // Execution binaries are immutable for the process lifetime, so each is hashed at first use
-    // and then reused.
-    onnx_fingerprint: OnceLock<[u8; 32]>,
-    extra_executable_fingerprints: Mutex<HashMap<String, [u8; 32]>>,
+    // Execution binaries are immutable for the process lifetime, so each is hashed once at
+    // construction. `None`/absent means the binary is unusable and its adapters refuse to load.
+    onnx_fingerprint: Option<[u8; 32]>,
+    extra_executable_fingerprints: HashMap<String, [u8; 32]>,
     llm_metering: Option<crate::providers::llm::metered::MeteringDeps>,
     provider_build_context: ProviderBuildContext,
     builds: AtomicU64,
@@ -80,13 +80,34 @@ impl FactoryMaterializer {
         if estimates.len() > 64 || estimates.values().any(|bytes| *bytes == 0) {
             return Err(RuntimeError::Configuration);
         }
+        // Hashing happens here so acquisition stays metadata-only. Which local adapters will be
+        // used is unknown without a required estimate table, so every registered one is covered;
+        // a missing binary only disables the adapters that need it.
+        let onnx_fingerprint =
+            execution_file_fingerprint(&config.runtime.onnx.library, 512 * 1024 * 1024)
+                .inspect_err(|_| {
+                    tracing::warn!(
+                        library = %config.runtime.onnx.library.display(),
+                        "ONNX runtime library unusable; local providers will not load"
+                    );
+                })
+                .ok();
+        let extra_executable_fingerprints = crate::providers::compiled_provider_adapter_registry()
+            .local_adapters()
+            .filter_map(|(adapter, local)| {
+                let files = (local.extra_executables?)(&config.runtime);
+                fingerprint_extra_executables(&files)
+                    .ok()
+                    .map(|fingerprint| (adapter.to_owned(), fingerprint))
+            })
+            .collect();
         Ok(Self {
             config,
             secrets,
             estimates,
             supervisor,
-            onnx_fingerprint: OnceLock::new(),
-            extra_executable_fingerprints: Mutex::new(HashMap::new()),
+            onnx_fingerprint,
+            extra_executable_fingerprints,
             llm_metering: None,
             provider_build_context,
             builds: AtomicU64::new(0),
@@ -200,6 +221,7 @@ impl RuntimeMaterializer for FactoryMaterializer {
             asset_revision: crate::providers::local_asset_manager(adapter)
                 .ok_or(RuntimeError::Configuration)?
                 .revision(),
+            // Without `preserve_model_selection` this is always the pinned model identity.
             model: effective.get("model").and_then(|model| model.as_str()),
             threads: self.config.runtime.onnx.threads_for(adapter),
             physical_capacity: physical,
@@ -493,37 +515,6 @@ impl FactoryMaterializer {
         crate::providers::effective_local_config(&snapshot.adapter, value, &self.config.runtime)
             .map_err(|_| RuntimeError::Configuration)
     }
-    fn onnx_execution_fingerprint(&self) -> Result<[u8; 32], RuntimeError> {
-        if let Some(fingerprint) = self.onnx_fingerprint.get() {
-            return Ok(*fingerprint);
-        }
-        let fingerprint =
-            execution_file_fingerprint(&self.config.runtime.onnx.library, 512 * 1024 * 1024)?;
-        Ok(*self.onnx_fingerprint.get_or_init(|| fingerprint))
-    }
-
-    fn extra_executables_fingerprint(&self, adapter: &str) -> Result<[u8; 32], RuntimeError> {
-        if let Some(fingerprint) = self
-            .extra_executable_fingerprints
-            .lock()
-            .expect("executable fingerprints poisoned")
-            .get(adapter)
-        {
-            return Ok(*fingerprint);
-        }
-        let files = crate::providers::compiled_provider_adapter_registry()
-            .local(adapter)
-            .and_then(|local| local.extra_executables)
-            .map(|files| files(&self.config.runtime))
-            .ok_or(RuntimeError::Configuration)?;
-        let fingerprint = fingerprint_extra_executables(&files)?;
-        self.extra_executable_fingerprints
-            .lock()
-            .expect("executable fingerprints poisoned")
-            .insert(adapter.to_owned(), fingerprint);
-        Ok(fingerprint)
-    }
-
     /// Physical identity of the runtime this provider would build.
     ///
     /// Derived from the adapter's pinned model revision and its execution settings, never from
@@ -546,9 +537,14 @@ impl FactoryMaterializer {
         // Execution binaries are immutable for the lifetime of this process, so their identities
         // were captured once at construction. Re-hashing them per build would read the same
         // unchanged bytes again; replacing a runtime binary requires a server restart.
-        let onnx = self.onnx_execution_fingerprint()?;
+        let onnx = self.onnx_fingerprint.ok_or(RuntimeError::Configuration)?;
         let g2p = if plan.requires_kokoro_g2p() {
-            Some(self.extra_executables_fingerprint(&snapshot.adapter)?)
+            Some(
+                *self
+                    .extra_executable_fingerprints
+                    .get(&snapshot.adapter)
+                    .ok_or(RuntimeError::Configuration)?,
+            )
         } else {
             None
         };

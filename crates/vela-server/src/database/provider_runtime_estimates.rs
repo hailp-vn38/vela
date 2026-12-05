@@ -84,10 +84,7 @@ impl EstimateStore for DatabaseEstimateStore {
     }
 
     fn record(&self, fingerprint: &str, adapter: &str, peak_bytes: u64) -> Result<(), StoreError> {
-        debug_assert!(
-            tokio::runtime::Handle::try_current().is_err(),
-            "DatabaseEstimateStore::record blocks and must not run on a runtime worker"
-        );
+        // `Handle::block_on` already panics when called from an async task.
         self.runtime
             .block_on(record(&self.database, fingerprint, adapter, peak_bytes))
             .map_err(|error| {

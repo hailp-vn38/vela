@@ -440,6 +440,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     fn os_probe_reports_sane_readings() {
         let probe = OsMemoryProbe;
         let limit = probe.limit_bytes().expect("limit readable");

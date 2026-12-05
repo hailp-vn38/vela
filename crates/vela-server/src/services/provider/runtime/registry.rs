@@ -1096,7 +1096,8 @@ impl ProviderRuntimeManager {
     pub(crate) fn stopping_token(&self) -> CancellationToken {
         self.stopping.clone()
     }
-    /// Speculation never queues for loader capacity: explicit FIFO waiters are served first.
+    /// Speculation never queues for admission: explicit FIFO waiters are served first. Only the
+    /// build of a fingerprint with nothing learned may still wait for every loader slot (M8).
     pub(crate) async fn acquire_speculative(
         self: &Arc<Self>,
         snapshot: DesiredProvider,

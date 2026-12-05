@@ -192,7 +192,7 @@ Upsert: `peak_bytes = max(peak_bytes, excluded.peak_bytes)`, `samples = samples 
 - `measured = ceil_mib(peak − rss_before)`, `learned = ceil_mib(measured × LEARN_MARGIN)`.
 - Nếu `measured > bytes` đã giữ chỗ thì log `warn` (adapter, reserved, measured) và tăng `RuntimeCounter::EstimateExceeded`. So số đo thô, không nhân biên, để không cảnh báo khi số đo vẫn nằm trong reservation.
 - Allocator có thể dùng lại vùng nhớ đã free mà chưa trả về OS, ví dụ sau khi một runtime khác vừa unload. Khi đó `peak − rss_before` thấp hơn thật. M3 giữ giá trị lớn nhất từng đo nên số thấp này không làm estimate giảm.
-- M8: dấu vân tay chưa có giá trị đã học thì build giữ toàn bộ `max_parallel_loads` permit của `loads` trong cửa sổ đo. Đường thường lấy `acquire_many_owned(max_parallel_loads)`. Đường có `preclaimed_load` (build speculative) đã giữ một permit nên lấy thêm `max_parallel_loads − 1` rồi gộp lại.
+- M8: dấu vân tay chưa có giá trị đã học thì build giữ toàn bộ `max_parallel_loads` permit của `loads` trong cửa sổ đo. Đường thường lấy `acquire_many_owned(max_parallel_loads)`. Đường có `preclaimed_load` (build speculative) nhả permit đang giữ rồi lấy lại cả `max_parallel_loads` permit. Không giữ một permit trong lúc chờ phần còn lại, vì hai build speculative cùng làm vậy sẽ deadlock.
 
 ### Task evict (`lifecycle.rs`)
 

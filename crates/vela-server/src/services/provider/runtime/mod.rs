@@ -21,7 +21,7 @@ pub use materialize::{
     RuntimeMaterializer, RuntimeResource,
 };
 pub use memory::{
-    BUDGET_FRACTION, FALLBACK_BUDGET_BYTES, FixedMemoryProbe, MemoryProbe, OsMemoryProbe, PRESSURE_CHECK_INTERVAL, PRESSURE_FLOOR_BYTES,
+    FixedMemoryProbe, MemoryProbe, OsMemoryProbe, PRESSURE_CHECK_INTERVAL, PRESSURE_FLOOR_BYTES,
 };
 pub use plan::{LocalExecutionRequirements, LocalRuntimePlan, PhysicalCapacity};
 pub use registry::ProviderRuntimeManager;

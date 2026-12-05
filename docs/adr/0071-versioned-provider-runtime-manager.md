@@ -4,6 +4,8 @@
 
 Accepted and implemented. Completion evidence and the resolved delivery tracker live in `.scratch/provider-runtime-manager/`.
 
+Amended by: [ADR 0165](0165-adaptive-provider-runtime-memory-admission.md), cho cách manager có con số memory reservation và quyết định admission theo bộ nhớ.
+
 ## Context
 
 Startup-only Runtime Catalog không cấp được Provider Instance vừa tạo hay desired revision mới. Chỉ lookup theo key có thể cấp runtime cũ cho admission mới. Nạp mọi Template candidate giữ native resources không cần thiết; cấp capacity riêng theo revision làm concurrency tăng ngoài policy.

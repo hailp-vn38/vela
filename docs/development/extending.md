@@ -52,7 +52,7 @@ Thêm `crates/vela-server/builtin-crawl-flows/<id>.toml` và liệt kê file tro
 
 ## 8. Thêm migration và bảng
 
-1. Tạo `crates/vela-server/migrations/NNNN_tên.sql` với số kế tiếp (hiện cao nhất `0147`). Forward-only, không viết down ([ADR 0063](../adr/0063-forward-only-schema-migrations.md)).
+1. Tạo `crates/vela-server/migrations/NNNN_tên.sql` với số kế tiếp (hiện cao nhất `0149`). Forward-only, không viết down ([ADR 0063](../adr/0063-forward-only-schema-migrations.md)).
 2. Bảng chứa credential dùng ciphertext với AAD theo khóa tự nhiên ([ADR 0083](../adr/0083-admin-managed-resource-credentials.md)).
 3. Thêm truy cập vào `database/<miền>/`; nếu bảng thuộc control plane cần backup, cập nhật codec/bundle (`database/backup/`, [ADR 0131](../adr/0131-database-backup-export-and-transactional-import.md)).
 4. Ghi vào [database-schema.md](../reference/database-schema.md). Thử trên database có dữ liệu thật trước khi phát hành vì không thể hạ cấp schema.
@@ -74,5 +74,5 @@ Page ở `apps/admin-web/src/pages/<nhóm>/`, route trong `src/router/index.ts`,
 
 ## 12. Thêm ADR và tài liệu
 
-- ADR: `docs/adr/NNNN-tên.md` (số cao nhất hiện là `0162`), tiêu đề `# ADR NNNN — …`, `Status:`, Decision, Consequences; thêm vào [adr/README.md](../adr/README.md). Thay ADR cũ thì ghi "Supersedes/Amends" cả hai phía.
+- ADR: `docs/adr/NNNN-tên.md` (số cao nhất hiện là `0165`), tiêu đề `# ADR NNNN — …`, `Status:`, Decision, Consequences; thêm vào [adr/README.md](../adr/README.md). Thay ADR cũ thì ghi "Supersedes/Amends" cả hai phía.
 - Đổi hành vi runtime: cập nhật flow ([flows/](../flows/README.md)), API doc và guide tương ứng trong cùng PR; thêm dòng vào [CHANGELOG](../../CHANGELOG.md).

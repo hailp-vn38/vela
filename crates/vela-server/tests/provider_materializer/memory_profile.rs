@@ -16,10 +16,7 @@ fn remote_provider(key: &str) -> DesiredProvider {
 
 #[test]
 fn m7_configured_estimate_wins() {
-    let factory = zerotts_factory_with(
-        |_| {},
-        HashMap::from([("zerotts_onnx".into(), 123 * MIB)]),
-    );
+    let factory = zerotts_factory_with(|_| {}, HashMap::from([("zerotts_onnx".into(), 123 * MIB)]));
     let profile = factory
         .memory_profile(&zerotts_provider(1, "a", "maichi", "stream"))
         .unwrap();
@@ -70,7 +67,10 @@ fn fingerprint_tracks_threads_and_physical_capacity_but_not_provider_key() {
             "a"
         )
     );
-    assert_ne!(base, fingerprint(|cfg| cfg.workers.tts.max_workers = 4, "a"));
+    assert_ne!(
+        base,
+        fingerprint(|cfg| cfg.workers.tts.max_workers = 4, "a")
+    );
 }
 
 #[test]

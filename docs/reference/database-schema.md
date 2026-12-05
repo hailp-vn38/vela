@@ -64,6 +64,10 @@ Credential dạng ciphertext gắn khóa tự nhiên theo [ADR 0083](../adr/0083
 
 `crawl_flows`, `crawl_sessions`, `crawl_pages`, `crawl_runs` (0147; [web-crawl-design](../web-crawl-design.md)).
 
+### Provider runtime
+
+`provider_runtime_memory_estimates` (0149): bộ nhớ resident đã học theo dấu vân tay của runtime local. Mỗi dòng giữ `peak_bytes` lớn nhất từng đo và số lần đo (`samples`). Manager đọc bảng một lần khi khởi động. Xóa một dòng rồi khởi động lại để bỏ giá trị đã học bị sai ([ADR 0165](../adr/0165-adaptive-provider-runtime-memory-admission.md)).
+
 ## 3. Bảng kế thừa (runtime Job cũ)
 
 Migration 0105–0135 tạo các bảng của engine Job/plugin cũ: `background_settings`, `jobs`, `job_steps`, `job_events`, `job_artifacts`, `job_agent_runs`, `job_agent_sessions`, `job_agent_messages`, `job_instruction_snapshots`, `job_*_provider_pins`, `plugin_installations`, `plugin_configs`, `plugin_config_versions`, `job_plugin_config_pins`, `core_plugin_settings`, `knowledge_*`. [ADR 0127](../adr/0127-orchestrator-flow-task-and-wiki-runtime.md) thay runtime này bằng `TaskManager`. Khi rà soát mã, nhiều bảng không còn được tham chiếu trong `src/` (chỉ `jobs` và `background_settings` còn xuất hiện). Chúng còn trong schema vì migration chỉ đi tiến. Dữ liệu cũ có thể chuyển bằng `scripts/convert-legacy-background-db.py`. Đừng xóa bảng thủ công; việc dọn cần một migration mới.

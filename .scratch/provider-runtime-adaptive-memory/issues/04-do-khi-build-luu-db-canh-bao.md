@@ -36,7 +36,7 @@ Xem spec: [EstimateStore](../spec.md#estimatestore), [Bảng](../spec.md#bảng-
 - Ở `acquire_version_until`, ghi lại trong entry hoặc tham số build là dấu vân tay này chưa có trong map.
 - Khi đó `build` giữ đủ `max_parallel_loads` permit của `loads` trong cửa sổ đo:
   - đường thường: `acquire_many_owned(max_parallel_loads)` thay vì một permit;
-  - đường `preclaimed_load` (build speculative): đã giữ một permit, lấy thêm `max_parallel_loads − 1` rồi gộp bằng `OwnedSemaphorePermit::merge`.
+  - đường `preclaimed_load` (build speculative): nhả permit đang giữ rồi lấy lại cả `max_parallel_loads` permit (giữ một permit trong lúc chờ phần còn lại thì hai build speculative sẽ deadlock).
 - M8 chỉ loại trừ build. Unload và inference trên runtime đang Ready vẫn chạy song song; không chặn chúng.
 
 **Quan sát:** `RuntimeAccounting.learned_estimates` = số dòng trong map.

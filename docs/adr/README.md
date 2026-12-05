@@ -84,7 +84,7 @@ Thêm ADR mới: tạo `NNNN-tên-ngắn.md` với số kế tiếp (hiện cao 
 | [0041](0041-vad-auto-cycle-reset-barrier.md) | VAD pin theo Auto cycle và reset có acknowledgement | Chấp nhận |  |
 | [0044](0044-pinned-startup-model-preparation.md) | Model Preparation đã pin tại startup | Đã thay thế | 0076 |
 | [0047](0047-tts-provider-benchmark-boundaries.md) | TTS Provider Benchmark tách cold, steady và canonical delivery boundary | Đã thay thế | 0159 |
-| [0071](0071-versioned-provider-runtime-manager.md) | Versioned Provider Runtime Manager | Chấp nhận | Memory reservation và admission theo bộ nhớ: xem 0165 (đề xuất) |
+| [0071](0071-versioned-provider-runtime-manager.md) | Versioned Provider Runtime Manager | Chấp nhận | Memory reservation và admission theo bộ nhớ: xem 0165 |
 | [0076](0076-provider-owned-model-assets.md) | Provider owns its model assets | Chấp nhận (một phần bị thay) | 0044 |
 | [0086](0086-source-qualified-template-provider-bindings.md) | Source-qualified Template Provider bindings | Chấp nhận |  |
 | [0096](0096-background-llm-with-voice-reservation.md) | Two global Background LLM Providers with Voice capacity reservation | Chấp nhận |  |
@@ -97,7 +97,7 @@ Thêm ADR mới: tạo `NNNN-tên-ngắn.md` với số kế tiếp (hiện cao 
 | [0155](0155-bounded-admission-wait-for-voice.md) | Admission Wait có hạn cho Voice | Chấp nhận |  |
 | [0156](0156-gateway-call-owns-refresh-and-failover.md) | Gateway Call sở hữu refresh và failover | Đề xuất |  |
 | [0160](0160-inference-api.md) | Inference API: mở Pool Model cho client ngoài theo wire format OpenAI | Chấp nhận |  |
-| [0165](0165-adaptive-provider-runtime-memory-admission.md) | Provider Runtime Manager tự học bộ nhớ, không cần bảng estimate trong config | Đề xuất |  |
+| [0165](0165-adaptive-provider-runtime-memory-admission.md) | Provider Runtime Manager tự học bộ nhớ, không cần bảng estimate trong config | Chấp nhận |  |
 
 ## Device, enrollment, reminder, push
 

@@ -318,6 +318,8 @@ async fn m6_pressure_drain_error_ends_cycle_and_next_cycle_runs() {
     probe.set_available(Some(LOW));
     assert_eq!(manager.relieve_memory_pressure().await, 0);
     assert_eq!(pressure_evictions(&manager), 0);
+    // Without an unload acknowledgement the reservation is kept (ADR 0071).
+    assert_eq!(manager.accounting().reserved_bytes, 20);
     // The error ends the cycle only; a later cycle still runs and returns.
     assert_eq!(manager.relieve_memory_pressure().await, 0);
 }
