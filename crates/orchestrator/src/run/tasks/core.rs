@@ -9,13 +9,11 @@ use std::sync::{Arc, Mutex};
 use tokio::task::JoinHandle;
 
 pub(crate) struct TaskCore {
-    pub(super) env: Env,
-    pub(super) clock: Arc<dyn Clock>,
+    pub(in crate::run) env: Env,
+    pub(in crate::run) clock: Arc<dyn Clock>,
     pub(super) watchers: Mutex<HashMap<String, JoinHandle<()>>>,
     pub(super) default_root_agent: Option<String>,
-    // Read by the scheduler of ticket 17.
-    #[allow(dead_code)]
-    pub(super) default_timezone: String,
+    pub(in crate::run) default_timezone: String,
 }
 
 pub(super) fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -38,15 +36,15 @@ impl TaskCore {
         }
     }
 
-    pub(super) fn store(&self) -> &SessionStore {
+    pub(in crate::run) fn store(&self) -> &SessionStore {
         &self.env.store
     }
 
-    pub(super) fn now_ms(&self) -> i64 {
+    pub(in crate::run) fn now_ms(&self) -> i64 {
         self.clock.now().timestamp_millis()
     }
 
-    pub(super) fn emit(&self, event: TaskEvent) {
+    pub(in crate::run) fn emit(&self, event: TaskEvent) {
         self.env.emitter.feed().publish_task(event);
     }
 

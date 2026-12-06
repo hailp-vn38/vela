@@ -12,6 +12,8 @@ pub struct OrchestratorConfig {
     pub default_root_agent: Option<String>,
     /// IANA timezone name for calendar schedules (used by the scheduler).
     pub default_timezone: String,
+    /// How often the scheduler loop looks for due schedules.
+    pub scheduler_tick: std::time::Duration,
 }
 impl OrchestratorConfig {
     pub fn new(path: impl Into<PathBuf>) -> Self {
@@ -21,6 +23,7 @@ impl OrchestratorConfig {
             skills_dir: None,
             default_root_agent: None,
             default_timezone: "UTC".to_owned(),
+            scheduler_tick: std::time::Duration::from_secs(5),
         }
     }
     pub fn with_skills_dir(mut self, path: impl Into<PathBuf>) -> Self {
@@ -38,7 +41,8 @@ pub struct Orchestrator {
     agents: AgentRegistry,
     gateway: Arc<dyn ModelGateway>,
     emitter: crate::feed::Emitter,
-    supervisor: supervisor::Supervisor,
+    supervisor: Arc<supervisor::Supervisor>,
+    scheduler: schedules::Scheduler,
     recovery: recovery::Recovery,
     artifacts: crate::artifact::ArtifactStore,
     skills: crate::skill::SkillHandle,
@@ -59,6 +63,7 @@ impl Orchestrator {
     /// the store, so the next `build` on the same directory runs startup recovery.
     pub async fn crash(&self) {
         self.supervisor.crash().await;
+        self.scheduler.abort();
         self.tasks.abort_watchers();
         self.emitter.feed().close();
         self.store.close().await;
@@ -87,6 +92,16 @@ impl Orchestrator {
     pub fn tasks(&self) -> Tasks<'_> {
         Tasks(self)
     }
+    pub fn schedules(&self) -> Schedules<'_> {
+        Schedules(self)
+    }
+    fn task_ctx(&self) -> tasks::TaskCtx {
+        tasks::TaskCtx {
+            supervisor: self.supervisor.clone(),
+            artifacts: self.artifacts.clone(),
+            tasks: self.tasks.clone(),
+        }
+    }
     pub fn builder(config: OrchestratorConfig) -> OrchestratorBuilder {
         OrchestratorBuilder {
             config,
@@ -103,6 +118,7 @@ impl Orchestrator {
     /// Stops admission, drains, cancels cooperatively, joins every task, then closes the store and
     /// releases the owner lock. Interrupted runs resume at the next startup. Calling it again is a no-op.
     pub async fn shutdown(&self) -> Result<(), OrchestratorError> {
+        self.scheduler.stop().await;
         self.supervisor.shutdown().await?;
         self.tasks.join_watchers().await;
         self.emitter.feed().close();
@@ -143,3 +159,5 @@ pub use sessions_submit::MAX_SUBMIT_ARTIFACTS;
 pub use skills::Skills;
 mod tasks;
 pub use tasks::Tasks;
+mod schedules;
+pub use schedules::Schedules;

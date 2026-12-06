@@ -4,7 +4,7 @@ use crate::error::{ErrorCode, OrchestratorError};
 use crate::store::admission::AdmitInTxError;
 use crate::store::codec::{db, new_id, policy_json};
 use crate::store::session::authorize_on;
-use crate::store::{RunRoute, SessionStore};
+use crate::store::{RunRoute, ScheduleFire, SessionStore};
 use crate::task::{Task, TaskSource, TaskStatus};
 use crate::types::{ArtifactRef, CallerContext, RunBudget, SessionPolicy};
 
@@ -22,6 +22,8 @@ pub(crate) struct NewTask {
     /// Submit into this session instead of creating one.
     pub existing_session_id: Option<String>,
     pub now_ms: i64,
+    /// Schedule fire recorded in the same transaction as the Task.
+    pub fire: Option<ScheduleFire>,
 }
 
 pub(crate) enum TaskInsertError {
@@ -29,6 +31,8 @@ pub(crate) enum TaskInsertError {
     DuplicateKey,
     /// The existing session already has an active run.
     SessionBusy,
+    /// The schedule was fired, paused or deleted since the scheduler read it.
+    AlreadyFired,
     Other(OrchestratorError),
 }
 
@@ -128,6 +132,16 @@ async fn insert_task_row(
     Ok(())
 }
 
+/// Records the schedule fire of `task`, if any. `false` when the fire no longer applies.
+async fn apply_fire(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    fire: Option<&ScheduleFire>,
+    task: &Task,
+) -> Result<bool, TaskInsertError> {
+    let Some(fire) = fire else { return Ok(true) };
+    Ok(fire.apply_in_tx(tx, Some((&task.id, &task.session_id))).await?)
+}
+
 impl SessionStore {
     /// One transaction: session (unless one is given), first turn admission, input artifacts and
     /// the Task row. Any failure rolls all of it back, so no orphan Task or session remains.
@@ -199,10 +213,22 @@ impl SessionStore {
             let _ = tx.rollback().await;
             return Err(error.into());
         }
+        let fire = new.fire.clone();
         let task = new.into_task(session_id, Some(turn.turn_id), TaskStatus::Running);
         if let Err(error) = insert_task_row(&mut tx, &task).await {
             let _ = tx.rollback().await;
             return Err(error);
+        }
+        match apply_fire(&mut tx, fire.as_ref(), &task).await {
+            Ok(true) => {}
+            Ok(false) => {
+                let _ = tx.rollback().await;
+                return Err(TaskInsertError::AlreadyFired);
+            }
+            Err(error) => {
+                let _ = tx.rollback().await;
+                return Err(error);
+            }
         }
         self.commit_admission(tx).await?;
         Ok(task)
@@ -229,10 +255,22 @@ impl SessionStore {
         }
         let source = new.source;
         let now = new.now_ms;
+        let fire = new.fire.clone();
         let task = new.into_task(session_id, None, TaskStatus::Queued);
         if let Err(error) = insert_task_row(&mut tx, &task).await {
             let _ = tx.rollback().await;
             return Err(error);
+        }
+        match apply_fire(&mut tx, fire.as_ref(), &task).await {
+            Ok(true) => {}
+            Ok(false) => {
+                let _ = tx.rollback().await;
+                return Err(TaskInsertError::AlreadyFired);
+            }
+            Err(error) => {
+                let _ = tx.rollback().await;
+                return Err(error);
+            }
         }
         if let Err(error) =
             Self::insert_followup_in_tx(&mut tx, &new_id(), &task.id, text, source, now).await

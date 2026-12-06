@@ -1,6 +1,6 @@
 //! Task events carried by the shared feed.
 use super::{Task, TaskStatus};
-use crate::ExecutionEvent;
+use crate::{ExecutionEvent, ScheduleView};
 
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
@@ -41,6 +41,15 @@ pub enum TaskEvent {
         owner_id: String,
         workspace_id: String,
     },
+    /// A `notify_only` schedule came due. `schedule` is the state after firing.
+    ReminderDue {
+        schedule: ScheduleView,
+    },
+    /// A `spawn_task` schedule came due and created `spawned_task_id`.
+    ScheduleTriggered {
+        schedule: ScheduleView,
+        spawned_task_id: String,
+    },
 }
 
 impl TaskEvent {
@@ -69,6 +78,9 @@ impl TaskEvent {
                 workspace_id,
                 ..
             } => (owner_id, workspace_id),
+            Self::ReminderDue { schedule } | Self::ScheduleTriggered { schedule, .. } => {
+                (&schedule.owner_id, &schedule.workspace_id)
+            }
         }
     }
 }
