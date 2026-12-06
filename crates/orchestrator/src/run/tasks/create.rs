@@ -1,6 +1,9 @@
 //! `Tasks::create`: dedupe, root agent check, and one transaction for session, Task and first turn.
-use super::Tasks;
-use crate::store::{NewTask, TaskInsertError};
+use super::{Tasks, TaskCore};
+use crate::artifact::ArtifactStore;
+use crate::run::supervisor::Supervisor;
+use crate::store::{NewTask, ScheduleFire, TaskInsertError};
+use std::sync::Arc;
 use crate::task::{CreateTask, Task, TaskEvent};
 use crate::{AgentMode, ArtifactRef, ErrorCode, MAX_SUBMIT_ARTIFACTS, OrchestratorError};
 
@@ -22,12 +25,34 @@ fn prompt_with_artifacts(text: &str, refs: &[ArtifactRef]) -> String {
     out
 }
 
+/// What creating a Task needs from the runtime. The scheduler loop holds a clone, so it creates
+/// Tasks through the same path as [`Tasks::create`] without borrowing the `Orchestrator`.
+#[derive(Clone)]
+pub(in crate::run) struct TaskCtx {
+    pub(in crate::run) supervisor: Arc<Supervisor>,
+    pub(in crate::run) artifacts: ArtifactStore,
+    pub(in crate::run) tasks: Arc<TaskCore>,
+}
+
 impl Tasks<'_> {
     /// Creates a Task and submits its first turn. With a `dedupe_key`, an unfinished Task of the
     /// same key is returned instead (also under concurrent calls).
-    pub async fn create(&self, mut req: CreateTask) -> Result<Task, OrchestratorError> {
-        let _admission = self.0.supervisor.admission().await?;
-        let core = &self.0.tasks;
+    pub async fn create(&self, req: CreateTask) -> Result<Task, OrchestratorError> {
+        let created = self.0.task_ctx().create(req, None).await?;
+        created.ok_or_else(|| OrchestratorError::new(ErrorCode::Internal, "task was not created"))
+    }
+}
+
+impl TaskCtx {
+    /// `None` only when `fire` no longer applies (the schedule fired or changed meanwhile); no
+    /// Task is created then.
+    pub(in crate::run) async fn create(
+        &self,
+        mut req: CreateTask,
+        fire: Option<ScheduleFire>,
+    ) -> Result<Option<Task>, OrchestratorError> {
+        let _admission = self.supervisor.admission().await?;
+        let core = &self.tasks;
         req.scope.validate()?;
         if let Some(recipe) = req.recipe.take() {
             self.prepare_recipe(&mut req, recipe)?;
@@ -41,7 +66,7 @@ impl Tasks<'_> {
         if let Some(key) = key
             && let Some(existing) = core.store().find_active_task_by_key(key).await?
         {
-            return Ok(existing);
+            return Ok(Some(existing));
         }
         let caller = req.scope.to_caller_context();
         let existing_session = req
@@ -77,10 +102,10 @@ impl Tasks<'_> {
         }
         let mut staged = Vec::new();
         for input in req.input_artifacts {
-            match self.0.artifacts.stage(&caller.owner_id, &caller.workspace_id, input).await {
+            match self.artifacts.stage(&caller.owner_id, &caller.workspace_id, input).await {
                 Ok(item) => staged.push(item),
                 Err(error) => {
-                    self.0.artifacts.discard_staged(&staged).await;
+                    self.artifacts.discard_staged(&staged).await;
                     return Err(crate::artifact::map_tool_error_to_orchestrator(error));
                 }
             }
@@ -106,54 +131,60 @@ impl Tasks<'_> {
                 references: req.references.clone(),
                 existing_session_id: existing_session.clone(),
                 now_ms: core.now_ms(),
+                fire: fire.clone(),
             };
             let created = crate::store::settle_sql(env.store.create_task_with_first_turn(
                 new.clone(),
                 &prompt,
                 |id| crate::run::recovery::route_of(&env.agents, env.gateway.as_ref(), id),
                 &pairs,
-                self.0.artifacts.workspace_quota_bytes(),
+                self.artifacts.workspace_quota_bytes(),
                 Some(&budget),
             ))
             .await;
             match created {
-                Ok(task) => return Ok(self.announce(task).await),
+                Ok(task) => return Ok(Some(self.announce(task).await)),
                 Err(TaskInsertError::DuplicateKey) => {
                     if let Some(key) = key
                         && let Some(existing) = env.store.find_active_task_by_key(key).await?
                     {
-                        self.0.artifacts.discard_staged(&staged).await;
-                        return Ok(existing);
+                        self.artifacts.discard_staged(&staged).await;
+                        return Ok(Some(existing));
                     }
                 }
                 Err(TaskInsertError::SessionBusy) if staged.is_empty() => {
                     let queued = env.store.create_queued_task(new, &prompt).await;
                     return match queued {
-                        Ok(task) => Ok(self.announce(task).await),
+                        Ok(task) => Ok(Some(self.announce(task).await)),
                         Err(TaskInsertError::DuplicateKey) => {
                             let key = key.unwrap_or_default();
-                            env.store.find_active_task_by_key(key).await?.ok_or_else(|| {
+                            env.store.find_active_task_by_key(key).await?.map(Some).ok_or_else(|| {
                                 OrchestratorError::new(ErrorCode::Unavailable, "task key conflict")
                             })
                         }
+                        Err(TaskInsertError::AlreadyFired) => Ok(None),
                         Err(TaskInsertError::SessionBusy) => unreachable!(),
                         Err(TaskInsertError::Other(e)) => Err(e),
                     };
                 }
+                Err(TaskInsertError::AlreadyFired) => {
+                    self.artifacts.discard_staged(&staged).await;
+                    return Ok(None);
+                }
                 Err(TaskInsertError::SessionBusy) => {
-                    self.0.artifacts.discard_staged(&staged).await;
+                    self.artifacts.discard_staged(&staged).await;
                     return Err(OrchestratorError::new(
                         ErrorCode::SessionBusy,
                         "the session already has an active run",
                     ));
                 }
                 Err(TaskInsertError::Other(error)) => {
-                    self.0.artifacts.discard_staged(&staged).await;
+                    self.artifacts.discard_staged(&staged).await;
                     return Err(error);
                 }
             }
         }
-        self.0.artifacts.discard_staged(&staged).await;
+        self.artifacts.discard_staged(&staged).await;
         Err(OrchestratorError::new(ErrorCode::Unavailable, "task key kept changing; retry"))
     }
 
@@ -164,7 +195,7 @@ impl Tasks<'_> {
         req: &mut CreateTask,
         request: crate::TaskRecipeRequest,
     ) -> Result<(), OrchestratorError> {
-        let recipes = &self.0.tasks.recipes;
+        let recipes = &self.tasks.recipes;
         let recipe = recipes
             .get(&request.id)
             .ok_or_else(|| invalid(format!("recipe '{}' is not registered", request.id)))?;
@@ -188,19 +219,19 @@ impl Tasks<'_> {
     }
 
     async fn announce(&self, task: Task) -> Task {
-        let core = &self.0.tasks;
+        let core = &self.tasks;
         core.env
             .emitter
             .committed_session(&task.session_id, None, "session.changed", serde_json::json!({}))
             .await;
-        self.0.supervisor.notify();
+        self.supervisor.notify();
         core.emit(TaskEvent::Created { task: task.clone() });
         core.ensure_watcher(task.clone());
         task
     }
 
     fn pick_root_agent(&self, requested: Option<&str>) -> Result<String, OrchestratorError> {
-        let core = &self.0.tasks;
+        let core = &self.tasks;
         if let Some(id) = requested.or(core.default_root_agent.as_deref()) {
             return Ok(id.to_owned());
         }

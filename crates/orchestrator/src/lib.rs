@@ -47,6 +47,11 @@ pub use recipe::{
     RecipeValidationError, TaskRecipe, TaskRecipeView, validate_recipe_params,
     validate_recipe_schema,
 };
+mod schedule;
+pub use schedule::{
+    CreateSchedule, Priority, ScheduleActionKind, ScheduleFilter, ScheduleKind,
+    ScheduleSessionMode, ScheduleStatus, ScheduleView,
+};
 mod feed;
 pub use feed::{ExecutionEvent, FeedItem, Subscription, TaskSubscription};
 mod store;
@@ -57,5 +62,5 @@ pub mod test_support;
 mod run;
 pub use run::{
     Agents, Artifacts, MAX_SUBMIT_ARTIFACTS, Operations, Orchestrator, OrchestratorBuilder,
-    OrchestratorConfig, Sessions, Skills, Tasks,
+    OrchestratorConfig, Schedules, Sessions, Skills, Tasks,
 };

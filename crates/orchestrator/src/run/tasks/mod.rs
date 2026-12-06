@@ -12,5 +12,6 @@ mod settle;
 mod watcher;
 
 pub(crate) use core::TaskCore;
+pub(super) use create::TaskCtx;
 
 pub struct Tasks<'a>(pub(super) &'a Orchestrator);
