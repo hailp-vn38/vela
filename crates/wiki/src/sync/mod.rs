@@ -26,6 +26,7 @@ use tokio::sync::broadcast;
 pub struct WikiSync<'a> {
     pub(crate) vault: &'a Vault,
     pub(crate) state: &'a SyncState,
+    pub(crate) maintain: crate::maintain::Maintain<'a>,
 }
 
 impl WikiSync<'_> {

@@ -47,7 +47,7 @@ Cập nhật: 2026-11-30. Danh sách tài liệu cần có để project hoàn c
 | # | Tài liệu | Trạng thái |
 | --- | --- | --- |
 | 26 | README `apps/wiki-desktop` (đã bỏ), [apps/wiki-obsidian](../apps/wiki-obsidian/README.md); cập nhật trạng thái trong `docs/wiki-desktop/` | ✅ |
-| 27 | README [packages/knowledge-ui](../packages/knowledge-ui/README.md), `crates/{vela-server,web-crawl,wiki-core,wiki-mcp}/README.md` | ✅ |
+| 27 | README [packages/knowledge-ui](../packages/knowledge-ui/README.md), `crates/{vela-server,web-crawl}/README.md` | ✅ |
 | 28 | [guides/studio.md](guides/studio.md) | ✅ (bản đồ trang và quy trình; chưa có ảnh chụp) |
 | 29 | [development/](development/README.md), [development/extending.md](development/extending.md) | ✅ |
 | 30 | [adr/README.md](adr/README.md) (160 ADR theo chủ đề, trạng thái) | ✅ |

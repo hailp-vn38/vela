@@ -1,6 +1,8 @@
 //! `wiki.maintain()`: keeping a vault in order. `refresh`, `lint`, ingest
 //! state as data (no prompts), `index.md`, `log.md` and the `SCHEMA.md` templates.
 
+// Only `apply_ingest_file_blocks` (no caller yet, kept per ticket 04) uses this.
+#[cfg_attr(not(test), allow(dead_code))]
 mod blocks;
 mod clock;
 mod default_schema;
@@ -8,6 +10,7 @@ pub(crate) mod index_md;
 mod ingest;
 mod ingest_state;
 mod lint;
+mod lint_report;
 mod log;
 mod render;
 mod template;
@@ -19,7 +22,7 @@ mod tests;
 pub use ingest_state::{
     IngestState, PendingSource, SourceEntry, SourceIngestState, SourceMatch, WikiStatus,
 };
-pub use lint::{
+pub use lint_report::{
     BrokenLinkItem, FlaggedClaimItem, IncompleteIngestItem, LintReport, StaleWikiPageItem,
     UningestedSourceItem, UnlinkedMentionItem,
 };

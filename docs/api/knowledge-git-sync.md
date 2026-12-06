@@ -4,7 +4,7 @@ These routes use the Admin bearer token and are served below `/api/admin`.
 
 ## `GET /knowledge/sync`
 
-Returns the current `wiki_core::SyncStatus` plus safe server configuration. `remote_url`, `branch`, `auto`, and `interval_min` are shown; SSH key and known-host paths are never returned. When `[wiki.sync].enabled` is false, status is `{"type":"disabled","reason":"not_configured"}`.
+Returns the current `wiki::SyncStatus` plus safe server configuration. `remote_url`, `branch`, `auto`, and `interval_min` are shown; SSH key and known-host paths are never returned. When `[wiki.sync].enabled` is false, status is `{"type":"disabled","reason":"not_configured"}`.
 
 ```json
 {

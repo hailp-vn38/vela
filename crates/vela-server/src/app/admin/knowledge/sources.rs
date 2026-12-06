@@ -1,36 +1,45 @@
-use super::{trigger_source_analysis, wiki, wiki_error, *};
-use llm_wiki::{GetOptions, MultiGetOptions, WriteTopicSourceRequest, slugify};
+use super::pages::collect_markdown;
+use super::{
+    PageInfo, blocking, knowledge_unavailable, open_wiki, page_info, trigger_source_analysis,
+    vault_path, wiki_error, *,
+};
+use ::wiki::{Scope, WriteTopicSource, slugify};
 use serde::Deserialize;
+
+fn source_json(info: &PageInfo) -> Value {
+    serde_json::json!({
+        "id": info.path,
+        "docid": info.docid,
+        "version": 1,
+        "name": info.title,
+        "provenance": info.path,
+        "sha256": info.sha256,
+        "size_bytes": info.byte_size,
+        "media_type": "text/markdown",
+        "rel_path": info.path,
+    })
+}
 
 pub(in crate::app::admin) async fn knowledge_sources(
     State(state): State<AppState>,
     req: Request,
 ) -> Response {
-    let engine = match wiki(&state, &req) {
-        Ok(engine) => engine,
-        Err(resp) => return resp,
+    let Some(wiki) = open_wiki(&state).await else {
+        return knowledge_unavailable(&req);
     };
-    match engine.multi_get("sources/**/*.md", MultiGetOptions::default()) {
-        Ok(batch) => {
-            let items: Vec<Value> = batch
-                .docs
-                .into_iter()
-                .map(|doc| {
-                    serde_json::json!({
-                        "id": doc.info.rel_path,
-                        "docid": doc.info.docid,
-                        "version": 1,
-                        "name": doc.info.title,
-                        "provenance": doc.info.rel_path,
-                        "sha256": doc.info.content_hash,
-                        "size_bytes": doc.info.byte_size,
-                        "media_type": "text/markdown",
-                        "rel_path": doc.info.rel_path,
-                    })
-                })
-                .collect();
-            Json(serde_json::json!({ "items": items })).into_response()
-        }
+    let items = blocking(&wiki, |wiki| {
+        let mut paths = Vec::new();
+        collect_markdown(&wiki.files().tree(Scope::Raw)?, &mut paths);
+        paths.sort();
+        Ok(paths
+            .into_iter()
+            .filter_map(|path| wiki.files().read(&path).ok())
+            .map(|page| source_json(&page_info(&page)))
+            .collect::<Vec<Value>>())
+    })
+    .await;
+    match items {
+        Ok(items) => Json(serde_json::json!({ "items": items })).into_response(),
         Err(err) => wiki_error(&req, err),
     }
 }
@@ -55,9 +64,8 @@ pub(in crate::app::admin) async fn knowledge_import_source(
         Ok(v) => v,
         Err(resp) => return resp,
     };
-    let engine = match wiki(&state, &req) {
-        Ok(engine) => engine,
-        Err(resp) => return resp,
+    let Some(wiki) = open_wiki(&state).await else {
+        return knowledge_unavailable(&req);
     };
     if input.name.trim().is_empty() || input.content.trim().is_empty() {
         return error(&req, StatusCode::BAD_REQUEST, "invalid_arguments");
@@ -68,7 +76,7 @@ pub(in crate::app::admin) async fn knowledge_import_source(
     if let Some(ref prov) = input.provenance {
         header_bullets.push(("Provenance".to_string(), prov.clone()));
     }
-    let write_req = WriteTopicSourceRequest {
+    let write_req = WriteTopicSource {
         topic_folder: format!("{domain}/{topic}"),
         file_stem: Some(slugify(&input.name, 64)),
         title: input.name.clone(),
@@ -79,21 +87,28 @@ pub(in crate::app::admin) async fn knowledge_import_source(
         header_bullets,
         preview_chars: Some(400),
     };
-    match engine.write_topic_source(write_req) {
-        Ok(saved) => {
+    let saved = blocking(&wiki, move |wiki| {
+        let saved = wiki.files().write_topic_source(write_req)?;
+        let page = wiki.files().read(&saved.path)?;
+        Ok((saved, page))
+    })
+    .await;
+    match saved {
+        Ok((saved, page)) => {
+            let info = page_info(&page);
             let mut body = serde_json::json!({
-                "id": saved.info.rel_path,
-                "docid": saved.info.docid,
+                "id": info.path,
+                "docid": info.docid,
                 "version": 1,
-                "name": saved.info.title,
-                "provenance": input.provenance.unwrap_or_else(|| saved.info.rel_path.clone()),
-                "sha256": saved.info.content_hash,
-                "size_bytes": saved.info.byte_size,
+                "name": info.title,
+                "provenance": input.provenance.unwrap_or_else(|| info.path.clone()),
+                "sha256": info.sha256,
+                "size_bytes": info.byte_size,
                 "media_type": "text/markdown",
-                "rel_path": saved.info.rel_path,
+                "rel_path": info.path,
                 "expected_wiki_path": saved.expected_wiki_path,
             });
-            trigger_source_analysis(&state, &saved.info.rel_path, &mut body).await;
+            trigger_source_analysis(&state, &info.path, &mut body).await;
             (StatusCode::CREATED, Json(body)).into_response()
         }
         Err(err) => wiki_error(&req, err),
@@ -105,16 +120,27 @@ pub(in crate::app::admin) async fn knowledge_read_source(
     Path(id): Path<String>,
     req: Request,
 ) -> Response {
-    let engine = match wiki(&state, &req) {
-        Ok(engine) => engine,
-        Err(resp) => return resp,
+    let Some(wiki) = open_wiki(&state).await else {
+        return knowledge_unavailable(&req);
     };
-    match engine.get_document(&id, GetOptions::default()) {
-        Ok(doc) => Json(serde_json::json!({
-            "text": doc.content,
-            "info": doc.info,
-        }))
-        .into_response(),
+    let path = vault_path(&id);
+    match blocking(&wiki, move |wiki| wiki.files().read(&path)).await {
+        Ok(page) => {
+            let info = page_info(&page);
+            Json(serde_json::json!({
+                "text": page.content,
+                "info": {
+                    "rel_path": info.path,
+                    "docid": info.docid,
+                    "title": info.title,
+                    "content_hash": info.sha256,
+                    "byte_size": info.byte_size,
+                    "tags": info.tags,
+                    "metadata": info.metadata,
+                },
+            }))
+            .into_response()
+        }
         Err(err) => wiki_error(&req, err),
     }
 }
@@ -124,11 +150,10 @@ pub(in crate::app::admin) async fn knowledge_chart_read(
     Path(path): Path<String>,
     req: Request,
 ) -> Response {
-    let engine = match wiki(&state, &req) {
-        Ok(engine) => engine,
-        Err(resp) => return resp,
-    };
-    let vault_dir = &engine.config().data_root;
+    if open_wiki(&state).await.is_none() {
+        return knowledge_unavailable(&req);
+    }
+    let vault_dir = &state.config.wiki.vault_dir;
     match crate::services::task_flow::read_chart_json_for_admin(vault_dir, &path) {
         Ok(doc) => Json(doc).into_response(),
         Err(err) => match err.code() {

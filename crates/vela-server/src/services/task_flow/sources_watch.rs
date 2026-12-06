@@ -3,14 +3,18 @@
 //! `WikiEngine::sync_index()` đọc và hash mọi file của vault, giải lại toàn bộ link và giữ khóa
 //! database suốt thời gian chạy. Vòng này chỉ `stat` các file `.md` trong `sources/` và gọi
 //! `sync_index()` khi danh sách đường dẫn, mtime hoặc kích thước thay đổi.
+//!
+//! Phần quét `wiki/` bỏ ở ticket 25: agent của flow ghi vault qua `llm_wiki::WikiEngine`, nên
+//! `wiki::Wiki` phải được báo các đường dẫn đổi (`notice_external`) để index của nó theo kịp.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, SystemTime};
 
 use llm_wiki::WikiEngine;
 use tokio::sync::Notify;
+use wiki::Wiki;
 
 /// Chu kỳ kiểm tra metadata của `sources/`.
 const SOURCES_POLL_INTERVAL: Duration = Duration::from_secs(30);
@@ -55,15 +59,82 @@ pub(crate) fn snapshot_sources(root: &Path) -> SourcesSnapshot {
     out
 }
 
-/// Chạy nền: so snapshot mỗi chu kỳ, chỉ sync index khi `sources/` đổi và báo Auto-Flow khi
-/// index thật sự có nguồn mới, sửa hoặc xóa. Sync lỗi thì giữ snapshot cũ để thử lại.
-pub(crate) fn spawn_sources_disk_sync(engine: Arc<WikiEngine>, autoflow_notify: Arc<Notify>) {
-    let root = engine.config().sources_dir();
+/// Chụp metadata cả `sources/` lẫn `wiki/`; khóa là đường dẫn tương đối từ gốc vault
+/// (`sources/a.md`, `wiki/b.md`).
+pub(crate) fn snapshot_vault(vault_root: &Path) -> SourcesSnapshot {
+    let mut out = SourcesSnapshot::new();
+    for folder in ["sources", "wiki"] {
+        for (rel, meta) in snapshot_sources(&vault_root.join(folder)) {
+            out.insert(Path::new(folder).join(rel), meta);
+        }
+    }
+    out
+}
+
+/// Đường dẫn (tương đối từ gốc vault, dấu `/`) được thêm, sửa hoặc xóa giữa hai snapshot.
+pub(crate) fn diff_snapshots(previous: &SourcesSnapshot, current: &SourcesSnapshot) -> Vec<String> {
+    let as_vault_path = |path: &PathBuf| {
+        path.components()
+            .map(|part| part.as_os_str().to_string_lossy())
+            .collect::<Vec<_>>()
+            .join("/")
+    };
+    let mut changed: Vec<String> = current
+        .iter()
+        .filter(|(path, meta)| previous.get(*path) != Some(*meta))
+        .map(|(path, _)| as_vault_path(path))
+        .collect();
+    changed.extend(
+        previous
+            .keys()
+            .filter(|path| !current.contains_key(*path))
+            .map(as_vault_path),
+    );
+    changed.sort();
+    changed
+}
+
+/// Một lượt quét: so snapshot, báo `wiki` các đường dẫn đổi, rồi sync index của engine cũ.
+/// Trả snapshot mới và `Ok(true)` khi index của engine cũ có nguồn mới, sửa hoặc xóa. Sync lỗi
+/// thì trả snapshot cũ để thử lại.
+pub(crate) fn scan_once(
+    vault_root: &Path,
+    engine: &WikiEngine,
+    wiki: Option<&Wiki>,
+    previous: SourcesSnapshot,
+) -> (SourcesSnapshot, Result<bool, llm_wiki::WikiError>) {
+    let current = snapshot_vault(vault_root);
+    if current == previous {
+        return (current, Ok(false));
+    }
+    if let Some(wiki) = wiki
+        && let Err(err) = wiki.notice_external(diff_snapshots(&previous, &current))
+    {
+        tracing::warn!(error = %err, "wiki external change notice failed");
+    }
+    match engine.sync_index() {
+        Ok(stats) => (
+            current,
+            Ok(stats.indexed_new + stats.updated + stats.removed > 0),
+        ),
+        Err(err) => (previous, Err(err)),
+    }
+}
+
+/// Chạy nền: so snapshot mỗi chu kỳ, chỉ sync index khi vault đổi và báo Auto-Flow khi index
+/// thật sự có nguồn mới, sửa hoặc xóa. `wiki` được mở lười (xem `AppState::get_or_init_wiki`),
+/// nên mỗi chu kỳ đọc lại ô chia sẻ.
+pub(crate) fn spawn_sources_disk_sync(
+    engine: Arc<WikiEngine>,
+    wiki: Arc<OnceLock<Wiki>>,
+    autoflow_notify: Arc<Notify>,
+) {
+    let root = engine.config().data_root.clone();
     tokio::spawn(async move {
         // Lúc khởi động index đã được sync, nên snapshot đầu tiên là mốc so sánh.
         let mut previous = {
             let root = root.clone();
-            tokio::task::spawn_blocking(move || snapshot_sources(&root))
+            tokio::task::spawn_blocking(move || snapshot_vault(&root))
                 .await
                 .unwrap_or_default()
         };
@@ -74,21 +145,11 @@ pub(crate) fn spawn_sources_disk_sync(engine: Arc<WikiEngine>, autoflow_notify: 
             ticker.tick().await;
             let root = root.clone();
             let engine = engine.clone();
+            let wiki = wiki.get().cloned();
             let prev = std::mem::take(&mut previous);
-            let outcome = tokio::task::spawn_blocking(move || {
-                let current = snapshot_sources(&root);
-                if current == prev {
-                    return (current, Ok(false));
-                }
-                match engine.sync_index() {
-                    Ok(stats) => (
-                        current,
-                        Ok(stats.indexed_new + stats.updated + stats.removed > 0),
-                    ),
-                    Err(err) => (prev, Err(err)),
-                }
-            })
-            .await;
+            let outcome =
+                tokio::task::spawn_blocking(move || scan_once(&root, &engine, wiki.as_ref(), prev))
+                    .await;
             match outcome {
                 Ok((snapshot, result)) => {
                     previous = snapshot;
@@ -105,64 +166,5 @@ pub(crate) fn spawn_sources_disk_sync(engine: Arc<WikiEngine>, autoflow_notify: 
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn temp_root(name: &str) -> PathBuf {
-        let root =
-            std::env::temp_dir().join(format!("vela-sources-watch-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
-        root
-    }
-
-    #[test]
-    fn snapshot_tracks_nested_markdown_and_ignores_hidden_and_other_files() {
-        let root = temp_root("nested");
-        std::fs::create_dir_all(root.join("handbook/guide")).unwrap();
-        std::fs::create_dir_all(root.join(".obsidian")).unwrap();
-        std::fs::write(root.join("handbook/intro.md"), "# Intro").unwrap();
-        std::fs::write(root.join("handbook/guide/setup.MD"), "# Setup").unwrap();
-        std::fs::write(root.join("handbook/logo.png"), "png").unwrap();
-        std::fs::write(root.join("handbook/.draft.md"), "hidden").unwrap();
-        std::fs::write(root.join(".obsidian/notes.md"), "hidden").unwrap();
-
-        let snapshot = snapshot_sources(&root);
-        let paths: Vec<_> = snapshot.keys().cloned().collect();
-        assert_eq!(
-            paths,
-            vec![
-                PathBuf::from("handbook/guide/setup.MD"),
-                PathBuf::from("handbook/intro.md"),
-            ]
-        );
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn snapshot_changes_when_markdown_is_added_edited_or_removed() {
-        let root = temp_root("changes");
-        std::fs::write(root.join("a.md"), "one").unwrap();
-        let base = snapshot_sources(&root);
-        assert_eq!(base, snapshot_sources(&root));
-
-        std::fs::write(root.join("logo.png"), "png").unwrap();
-        assert_eq!(
-            base,
-            snapshot_sources(&root),
-            "non-Markdown files are ignored"
-        );
-
-        std::fs::write(root.join("a.md"), "one more").unwrap();
-        let edited = snapshot_sources(&root);
-        assert_ne!(base, edited);
-
-        std::fs::write(root.join("b.md"), "two").unwrap();
-        let added = snapshot_sources(&root);
-        assert_ne!(edited, added);
-
-        std::fs::remove_file(root.join("b.md")).unwrap();
-        assert_eq!(edited, snapshot_sources(&root));
-        let _ = std::fs::remove_dir_all(&root);
-    }
-}
+#[path = "sources_watch_tests.rs"]
+mod tests;

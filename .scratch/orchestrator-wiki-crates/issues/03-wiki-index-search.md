@@ -47,16 +47,18 @@ Xem spec: [D1](../spec.md#d1-migration-0001-sửa-được-cho-tới-ticket-27) 
 
 ## Acceptance
 
-- [ ] `open_does_not_call_embedder`: `open()` với embedder giả đếm 0 lần gọi; embedder giả ở chế độ lỗi thì `open()` vẫn `Ok`.
-- [ ] `open_syncs_only_changed_files`: mở lần hai không đổi file thì không ghi lại dòng FTS nào (đếm bằng hook test hoặc `changes()` của SQLite).
-- [ ] `write_updates_index_of_that_file`: `files().write` rồi `search().run(.., Lex)` thấy nội dung mới, không cần gọi gì thêm.
-- [ ] `schema_version_mismatch_rebuilds`: đổi version trong file index → `open()` build lại, tìm kiếm vẫn đúng.
-- [ ] `reader_never_writes_vault`: reader `open()` xong, `<root>/.wiki/` không có file mới.
-- [ ] `Hybrid` trước khi embed: chỉ trả kết quả lex, không lỗi.
-- [ ] `notice_external_reindexes_changed_paths`: ghi file thẳng vào đĩa (không qua `files()`), gọi `notice_external([path])` → `search().run(.., Lex)` thấy nội dung mới; xóa file trên đĩa rồi gọi lại → không còn kết quả.
-- [ ] `scripts/agent-test.sh package wiki` xanh.
+- [x] `open_does_not_call_embedder`: `open()` với embedder giả đếm 0 lần gọi; embedder giả ở chế độ lỗi thì `open()` vẫn `Ok`.
+- [x] `open_syncs_only_changed_files`: mở lần hai không đổi file thì không ghi lại dòng FTS nào (đếm bằng hook test hoặc `changes()` của SQLite).
+- [x] `write_updates_index_of_that_file`: `files().write` rồi `search().run(.., Lex)` thấy nội dung mới, không cần gọi gì thêm.
+- [x] `schema_version_mismatch_rebuilds`: đổi version trong file index → `open()` build lại, tìm kiếm vẫn đúng.
+- [x] `reader_never_writes_vault`: reader `open()` xong, `<root>/.wiki/` không có file mới.
+- [x] `Hybrid` trước khi embed: chỉ trả kết quả lex, không lỗi.
+- [x] `notice_external_reindexes_changed_paths`: ghi file thẳng vào đĩa (không qua `files()`), gọi `notice_external([path])` → `search().run(.., Lex)` thấy nội dung mới; xóa file trên đĩa rồi gọi lại → không còn kết quả.
+- [x] `scripts/agent-test.sh package wiki` xanh.
 
 ## Comments
+
+- Review fix (2026-12-06): khôi phục file ticket (commit 639abc0a làm rỗng nhầm). Test `knowledge_search_evaluates_real_vault_ranking_and_noise_filtering` (vault thật) lộ ra chênh ranking so với llm-wiki-rs; đã chuyển: lex chạy AND trước rồi OR, lọc độ phủ từ ≥ 0.6; hybrid bỏ vector khi embedder không ngữ nghĩa (`EmbeddingProvider::is_semantic`, `LocalNgramEmbedder` = false); vector floor 0.535; RRF trọng số lex ×2, thưởng top-1/top-2-3, bỏ hit chỉ-vector < 0.565; snippet chọn dòng khớp nhiều từ nhất. `Wiki::embed_pending` thành `#[cfg(test)]` (production đi qua `maintain().refresh()`).
 
 ## Answer
 

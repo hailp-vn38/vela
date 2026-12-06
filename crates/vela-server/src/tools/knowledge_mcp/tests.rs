@@ -1,4 +1,6 @@
 use super::*;
+use llm_wiki::{WikiEngine, is_read_only_wiki_tool};
+use serde_json::json;
 use crate::tools::external_mcp::registry::{ExternalToolCatalog, validate_external_tool_schema};
 
 struct TempVaultDir(PathBuf);
@@ -255,11 +257,11 @@ async fn read_write_caller_can_write_query_and_stage_sources() {
 fn runtime_token_lifecycle_redaction_and_dynamic_concurrency() {
     let (dir, engine) = test_engine();
     let cfg = WikiMcpConfig::default();
-    let vault =
-        Arc::new(Vault::open(wiki_core::VaultConfig::new(&engine.config().data_root)).unwrap());
+    let wiki = Wiki::builder(wiki::WikiConfig::new(&engine.config().data_root))
+        .open()
+        .unwrap();
     let handles = KnowledgeMcp::from_config_pair(
-        engine,
-        vault,
+        wiki,
         Arc::new(crate::app::KnowledgeWriteGate::default()),
         None,
         &cfg,
@@ -381,14 +383,10 @@ async fn wiki_write_tools_normalize_markdown_tables_for_external_markdown_apps()
     .await
     .expect("wiki_write_file should succeed");
 
-    let saved = engine
-        .get_document(
-            "wiki/syntheses/trading/fvg-synthesis.md",
-            llm_wiki::GetOptions {
-                include_frontmatter: true,
-                ..Default::default()
-            },
-        )
+    let saved = mcp
+        .wiki
+        .files()
+        .read("wiki/syntheses/trading/fvg-synthesis.md")
         .expect("read saved wiki synthesis")
         .content;
 

@@ -281,7 +281,7 @@ Kho Markdown riêng của Memory, tách khỏi kho tri thức Wiki, gồm một 
 _Avoid_: Wiki Vault, knowledge store
 
 **Vault**:
-Module lõi của crate `wiki-core`, bọc kho tri thức Wiki và là nơi thống nhất các thao tác đọc, ghi, lập chỉ mục và phát sự kiện. `Vault` không phải Memory Vault.
+Module lõi của crate `wiki`, bọc kho tri thức Wiki và là nơi thống nhất các thao tác đọc, ghi, lập chỉ mục và phát sự kiện. `Vault` không phải Memory Vault.
 _Avoid_: Memory Vault, kho Memory
 
 **Memory Scope**:

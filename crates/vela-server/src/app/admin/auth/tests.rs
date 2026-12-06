@@ -399,7 +399,8 @@ async fn other_admin_sse_routes_end_when_the_token_revision_changes() {
         .await
         .unwrap(),
     );
-    state.wiki_engine = Some(std::sync::Arc::new(
+    std::sync::Arc::make_mut(&mut state.config).wiki.vault_dir = temp.join("vault");
+    state.flow_wiki_engine = Some(std::sync::Arc::new(
         llm_wiki::WikiEngine::open(temp.join("vault")).unwrap(),
     ));
 

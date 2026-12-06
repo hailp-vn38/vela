@@ -67,6 +67,9 @@ impl<'a> Search<'a> {
             SearchMode::Hybrid => {
                 let pool = query.limit.saturating_mul(4).max(20);
                 let lexical = lex::search(self.index, query, pool)?;
+                if !self.index.embedder().is_semantic() {
+                    return Ok(rrf::fuse(lexical, Vec::new(), query.limit));
+                }
                 let semantic = vector::search(self.index, query, pool).unwrap_or_else(|error| {
                     tracing::warn!(%error, "vector search failed; using lexical results only");
                     Vec::new()

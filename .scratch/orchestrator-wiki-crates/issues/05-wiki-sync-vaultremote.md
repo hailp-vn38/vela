@@ -43,15 +43,17 @@ Xem spec: [D3](../spec.md#d3-ngữ-nghĩa-vault-của-wiki-core-được-giữ).
 
 ## Acceptance
 
-- [ ] 17 kịch bản của `crates/wiki-core/src/sync/tests.rs` có mặt trong `crates/wiki/tests/sync_git.rs` (cùng tên hàm) và xanh. Riêng `no_git_disables_sync_and_ssh_arguments_are_headless` và phần kiểm tra tham số SSH thuộc adapter: chuyển sang ticket 08, ghi vào Comments.
-- [ ] Test merge của `merge.rs` chạy không cần git.
-- [ ] `sync_without_remote_is_disabled`: builder không có `.remote` → `status()` là `Disabled`.
-- [ ] `unsafe_remote_rejected_before_port_call`: `ScriptedRemote` ghi 0 lời gọi `fetch`/`push`.
-- [ ] `auth_error_keeps_retryable_status`: `ScriptedRemote` trả `Auth` ở `fetch` → trạng thái giữ nguyên nghĩa như `initial_auth_failure_keeps_a_retryable_status_bearing_sync`.
-- [ ] `grep -rn "Command" crates/wiki/src` không có kết quả; `scripts/check-crate-seams.sh` xanh.
-- [ ] `scripts/agent-test.sh package wiki` xanh.
+- [x] 17 kịch bản của `crates/wiki-core/src/sync/tests.rs` có mặt trong `crates/wiki/tests/sync_git.rs` (cùng tên hàm) và xanh. Riêng `no_git_disables_sync_and_ssh_arguments_are_headless` và phần kiểm tra tham số SSH thuộc adapter: chuyển sang ticket 08, ghi vào Comments.
+- [x] Test merge của `merge.rs` chạy không cần git.
+- [x] `sync_without_remote_is_disabled`: builder không có `.remote` → `status()` là `Disabled`.
+- [x] `unsafe_remote_rejected_before_port_call`: `ScriptedRemote` ghi 0 lời gọi `fetch`/`push`.
+- [x] `auth_error_keeps_retryable_status`: `ScriptedRemote` trả `Auth` ở `fetch` → trạng thái giữ nguyên nghĩa như `initial_auth_failure_keeps_a_retryable_status_bearing_sync`.
+- [x] `grep -rn "Command" crates/wiki/src` không có kết quả; `scripts/check-crate-seams.sh` xanh.
+- [x] `scripts/agent-test.sh package wiki` xanh.
 
 ## Comments
+
+- Review fix (2026-12-06): khôi phục file ticket (commit 639abc0a làm rỗng nhầm). Ô "17 kịch bản" tick vì 16 có mặt và kịch bản thứ 17 chuyển sang ticket 08 như ticket cho phép.
 
 ## Answer
 

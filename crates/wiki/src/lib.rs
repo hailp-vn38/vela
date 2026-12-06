@@ -7,12 +7,12 @@ mod error;
 mod graph;
 mod index;
 mod maintain;
-#[allow(dead_code)] // Parser and chunker are consumed by the index tickets.
 mod markdown;
 mod search;
 mod sync;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
+mod tools;
 mod vault;
 mod wiki;
 
@@ -33,6 +33,10 @@ pub use sync::{
     DeferReason, DisabledReason, GitAuthor, MergeOutcome, PushOutcome, RemoteError, SyncConfig,
     SyncError, SyncErrorKind, SyncReport, SyncStatus, VaultRemote, WikiSync, classify_stderr,
     is_unsafe_remote, safe_remote, sanitize,
+};
+pub use tools::{
+    Access, CallCtx, Policy, ReadBudget, ToolError, ToolResult, ToolSpec, WikiTools, is_read_only,
+    needs_write,
 };
 pub use vault::{
     Applied, DocPath, Files, Origin, Page, Revision, Scope, TreeNode, VaultEvent, WriteTopicSource,

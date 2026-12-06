@@ -20,8 +20,7 @@ Có thể đặt `CARGO_TARGET_DIR` riêng. Sao chép `config.example.toml` thà
 crates/
   vela-server/   server chính (xem crates/vela-server/README.md)
   web-crawl/     engine crawl thuần
-  wiki-core/     Vault Markdown + sync git
-  wiki-mcp/      ToolHost MCP + binary wiki-mcp
+  wiki/          Vault Markdown, sync git, tool; binary wiki-mcp (feature `mcp`)
 apps/
   admin-web/     Vela Studio (Vue 3, Vite, Pinia, Tailwind)
   wiki-obsidian/ Plugin Obsidian (npm riêng, ngoài workspace)

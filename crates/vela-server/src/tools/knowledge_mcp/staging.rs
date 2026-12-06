@@ -2,7 +2,7 @@
 
 use super::KnowledgeToolError;
 use crate::providers::llm::ToolDefinition;
-use llm_wiki::{WikiEngine, WriteTopicSourceRequest, sanitize_topic_folder, slugify};
+use wiki::{Wiki, WriteTopicSource, slugify};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use tokio::sync::Notify;
@@ -117,7 +117,7 @@ pub(crate) fn add_to_sources_tool_definition() -> ToolDefinition {
 }
 
 pub(crate) fn execute_add_to_sources(
-    engine: &WikiEngine,
+    wiki: &Wiki,
     autoflow_notify: Option<&Arc<Notify>>,
     args: Value,
 ) -> Result<Value, KnowledgeToolError> {
@@ -147,7 +147,6 @@ pub(crate) fn execute_add_to_sources(
         normalize_and_validate_provenance(args.get("provenance").and_then(Value::as_str))?;
     validate_source_content_safety(title, body)?;
 
-    let topic_folder = sanitize_topic_folder(raw_topic);
     let custom_stem = args
         .get("file_stem")
         .and_then(Value::as_str)
@@ -232,8 +231,8 @@ pub(crate) fn execute_add_to_sources(
         }
     }
 
-    let written = engine.write_topic_source(WriteTopicSourceRequest {
-        topic_folder,
+    let written = wiki.files().write_topic_source(WriteTopicSource {
+        topic_folder: raw_topic.to_string(),
         file_stem: Some(file_stem),
         title: title.to_string(),
         tags,
@@ -255,9 +254,8 @@ pub(crate) fn execute_add_to_sources(
         "tool": "add_to_sources",
         "content": written.agent_output,
         "metadata": {
-            "source_rel_path": written.info.scoped_path,
-            "vault_rel_path": written.info.rel_path,
-            "docid": written.info.docid,
+            "source_rel_path": written.path.strip_prefix("sources/").unwrap_or(&written.path),
+            "vault_rel_path": written.path,
             "provenance": provenance,
             "target_hint": target_hint,
             "conflict_with": conflict_with,

@@ -88,7 +88,7 @@ pub(crate) fn wire_services(state: &mut AppState) {
         .with_discovery(state.external_mcp.clone(), state.secret_resolver.clone())
         .with_notification_hub(state.notification_hub.clone()),
     ));
-    if state.wiki_engine.is_none()
+    if state.flow_wiki_engine.is_none()
         && (state.config.wiki.enabled
             || state.config.wiki.sync.enabled
             || state.config.wiki.mcp.enabled
@@ -97,14 +97,14 @@ pub(crate) fn wire_services(state: &mut AppState) {
             ))
         && let Ok(engine) = crate::services::task_flow::open_wiki_engine(&state.config.wiki)
     {
-        state.wiki_engine = Some(engine);
+        state.flow_wiki_engine = Some(engine);
     }
     if (state.config.wiki.enabled || state.config.wiki.sync.enabled)
-        && let Some(engine) = state.wiki_engine.as_deref()
+        && state.flow_wiki_engine.is_some()
     {
-        let _ = state.get_or_init_wiki_vault(engine);
+        let _ = state.get_or_init_wiki();
     }
-    if state.wiki_engine.is_some() {
+    if state.flow_wiki_engine.is_some() {
         let _ = state.get_or_init_knowledge_mcp();
     }
 }

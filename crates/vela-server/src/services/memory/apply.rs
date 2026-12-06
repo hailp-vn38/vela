@@ -188,7 +188,7 @@ fn write_fact(file: &FactFile) -> io::Result<vault::Committed> {
 
 /// Never overwrites: a taken slug gets a suffix from the id.
 fn free_fact_path(paths: &DevicePaths, title: &str, id: &FactId) -> PathBuf {
-    let slug = llm_wiki::slugify(title, MAX_SLUG_CHARS);
+    let slug = wiki::slugify(title, MAX_SLUG_CHARS);
     let path = paths.facts.join(format!("{slug}.md"));
     if path.exists() {
         paths.facts.join(format!("{slug}-{}.md", id.slug_suffix()))

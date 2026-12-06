@@ -3674,7 +3674,6 @@ dependencies = [
  "pin-project-lite",
  "process-wrap",
  "rand 0.10.3",
- "reqwest 0.13.5",
  "schemars",
  "serde",
  "serde_json",
@@ -5451,6 +5450,7 @@ dependencies = [
  "sse-stream",
  "symphonia",
  "sysinfo",
+ "tempfile",
  "thiserror 2.0.20",
  "tokenizers",
  "tokio",
@@ -5464,8 +5464,7 @@ dependencies = [
  "url",
  "uuid",
  "web-crawl",
- "wiki-core",
- "wiki-mcp",
+ "wiki",
  "zeroize",
  "zip 6.0.0",
 ]
@@ -5704,6 +5703,7 @@ name = "wiki"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "rmcp",
  "rusqlite",
  "serde",
  "serde_json",
@@ -5712,37 +5712,9 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.20",
  "tokio",
+ "tokio-util",
  "tracing",
  "wiki",
-]
-
-[[package]]
-name = "wiki-core"
-version = "0.1.0"
-dependencies = [
- "libc",
- "llm-wiki-rs",
- "serde",
- "serde_json",
- "sha2 0.11.0",
- "tempfile",
- "thiserror 2.0.20",
- "tokio",
-]
-
-[[package]]
-name = "wiki-mcp"
-version = "0.1.0"
-dependencies = [
- "llm-wiki-rs",
- "rmcp",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.20",
- "tokio",
- "tokio-util",
- "wiki-core",
 ]
 
 [[package]]

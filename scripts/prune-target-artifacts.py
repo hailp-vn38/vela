@@ -23,6 +23,10 @@ from pathlib import Path
 # A running build has objects whose binary does not exist yet, so an orphan this recent may
 # still be linked. Linking follows codegen within minutes.
 ORPHAN_MIN_AGE_SECONDS = 3600
+# A crate's lib, its unit-test build and a bin of the same name each keep an incremental cache
+# under one crate name, so a per-name count would evict live caches and force full rebuilds.
+# Auto mode removes only caches no build has touched for this long.
+INCREMENTAL_MAX_AGE_SECONDS = 7 * 24 * 3600
 
 _PROJECT_ARTIFACTS = {
     "vela_server",
@@ -79,10 +83,11 @@ def _remove(path, report):
         pass
 
 
-def _prune_incremental(debug, keep, report):
+def _prune_incremental(debug, mode, report):
     incremental = debug / "incremental"
     if not incremental.is_dir():
         return
+    oldest_allowed = time.time() - INCREMENTAL_MAX_AGE_SECONDS
     groups = {}
     for entry in incremental.iterdir():
         if entry.is_dir() and "-" in entry.name:
@@ -90,10 +95,14 @@ def _prune_incremental(debug, keep, report):
                 modified = entry.stat().st_mtime
             except OSError:
                 continue
+            if mode != "aggressive":
+                if modified < oldest_allowed:
+                    _remove(entry, report)
+                continue
             groups.setdefault(entry.name.rsplit("-", 1)[0], []).append((modified, entry))
     for entries in groups.values():
         entries.sort(key=lambda item: item[0], reverse=True)
-        for _, old in entries[keep:]:
+        for _, old in entries[1:]:
             _remove(old, report)
 
 
@@ -150,7 +159,7 @@ def prune(root, target, mode, build_running=build_running):
     if not debug.is_dir():
         return report
     keep = 1 if mode == "aggressive" else 2
-    _prune_incremental(debug, keep, report)
+    _prune_incremental(debug, mode, report)
     deps = debug / "deps"
     if deps.is_dir():
         test_dir = Path(root) / "crates" / "vela-server" / "tests"

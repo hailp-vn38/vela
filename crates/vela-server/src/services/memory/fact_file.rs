@@ -86,7 +86,7 @@ fn take_u64(map: &mut Mapping, key: &str) -> Result<u64, FactFileError> {
 }
 
 fn split(text: &str) -> Result<(Mapping, String), FactFileError> {
-    let parsed = llm_wiki::parse_frontmatter(text);
+    let parsed = wiki::parse_frontmatter(text);
     let yaml = parsed.raw_yaml.ok_or(FactFileError)?;
     let map = serde_yaml::from_str(&yaml).map_err(|_| FactFileError)?;
     Ok((map, canonical_text(&parsed.body)))
@@ -241,7 +241,7 @@ pub(super) fn read_profile(path: &Path) -> io::Result<ProfileFile> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(ProfileFile::empty()),
         Err(error) => return Err(error),
     };
-    if llm_wiki::parse_frontmatter(&text).raw_yaml.is_none() {
+    if wiki::parse_frontmatter(&text).raw_yaml.is_none() {
         let mut file = ProfileFile::empty();
         file.profile.body = canonical_text(&text);
         return Ok(file);

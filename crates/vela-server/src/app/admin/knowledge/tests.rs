@@ -63,7 +63,8 @@ jwt_secret = "knowledge-test-jwt-signing-secret-0123456789"
         Arc::new(ProviderSet::unavailable()),
         Some(database),
     );
-    state.wiki_engine = Some(engine);
+    Arc::make_mut(&mut state.config).wiki.vault_dir = engine.config().data_root.clone();
+    state.flow_wiki_engine = Some(engine);
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -104,6 +105,7 @@ jwt_secret = "knowledge-test-jwt-signing-secret-0123456789"
     )
     .unwrap();
     config.wiki.sync.enabled = true;
+    config.wiki.vault_dir = temp_root.join("vault");
     let engine = Arc::new(WikiEngine::open(temp_root.join("vault")).unwrap());
     config.database.url = format!(
         "sqlite://{}?mode=rwc",
@@ -117,20 +119,15 @@ jwt_secret = "knowledge-test-jwt-signing-secret-0123456789"
         Arc::new(ProviderSet::unavailable()),
         Some(database),
     );
-    state.wiki_engine = Some(engine);
-    let vault = Arc::new(
-        wiki_core::Vault::open(wiki_core::VaultConfig::new(temp_root.join("vault"))).unwrap(),
-    );
-    let sync = Arc::new(
-        wiki_core::VaultSync::configure(Arc::clone(&vault), wiki_core::SyncConfig::default())
-            .unwrap(),
-    );
+    Arc::make_mut(&mut state.config).wiki.vault_dir = engine.config().data_root.clone();
+    state.flow_wiki_engine = Some(engine);
+    let wiki = state.get_or_init_wiki().unwrap();
     let service = crate::app::WikiSyncService::new(
-        vault,
-        sync,
+        wiki,
         Arc::clone(&state.knowledge_write_gate),
         None,
         tokio_util::sync::CancellationToken::new(),
+        std::time::Duration::from_secs(60),
     );
     assert!(state.wiki_sync_service.set(Arc::clone(&service)).is_ok());
     state
@@ -217,7 +214,8 @@ jwt_secret = "knowledge-test-jwt-signing-secret-0123456789"
         Arc::new(ProviderSet::unavailable()),
         Some(database),
     );
-    state.wiki_engine = Some(engine);
+    Arc::make_mut(&mut state.config).wiki.vault_dir = engine.config().data_root.clone();
+    state.flow_wiki_engine = Some(engine);
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -452,7 +450,8 @@ jwt_secret = "knowledge-test-jwt-signing-secret-0123456789"
         Arc::new(ProviderSet::unavailable()),
         Some(database),
     );
-    state.wiki_engine = Some(engine);
+    Arc::make_mut(&mut state.config).wiki.vault_dir = engine.config().data_root.clone();
+    state.flow_wiki_engine = Some(engine);
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -691,7 +690,7 @@ async fn knowledge_events_pushes_sync_status_changes() {
     let mut buffer = String::new();
     next_sse_event(&mut events, &mut buffer, "ready").await;
 
-    service.publish(wiki_core::SyncStatus::Syncing);
+    service.publish(wiki::SyncStatus::Syncing);
     let payload: Value =
         serde_json::from_str(&next_sse_event(&mut events, &mut buffer, "sync_status").await)
             .unwrap();

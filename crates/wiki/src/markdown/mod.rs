@@ -12,12 +12,7 @@ mod tests;
 pub use frontmatter::{ParsedFrontmatter, TypedMetaValue, parse_frontmatter};
 pub use text::{fold_vietnamese, slugify};
 
-#[allow(unused_imports)] // Consumed by the index tickets.
-pub(crate) use chunker::{ChunkConfig, MarkdownChunk, smart_chunk_markdown};
-#[allow(unused_imports)]
-pub(crate) use parser::{
-    ExtractedLink, ExtractedLinkType, ParsedMarkdownDoc, parse_markdown_document,
-};
+pub(crate) use chunker::{ChunkConfig, smart_chunk_markdown};
+pub(crate) use parser::{ParsedMarkdownDoc, parse_markdown_document};
 pub(crate) use text::sanitize_topic_folder;
-#[allow(unused_imports)]
-pub(crate) use wikilink::{extract_wikilinks_from_line, strip_wikilink_targets};
+pub(crate) use wikilink::strip_wikilink_targets;

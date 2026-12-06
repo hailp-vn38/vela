@@ -28,7 +28,7 @@ Speaker recognition chỉ hỗ trợ cá nhân hóa, không xác thực hay cấ
 | [`CONTEXT.md`](CONTEXT.md) | Thuật ngữ và domain model |
 | [`docs/`](docs/README.md) | Mục lục tài liệu: hướng dẫn, vận hành, tham chiếu, flow, API, ADR |
 | Thư viện ngoài | `llm-wiki-rs`, `orchestrator-agent`, `orchestrator-flow` build từ crates.io; quy trình sửa: [AGENTS.md](AGENTS.md) |
-| [`crates/`](crates/) | `vela-server`, `web-crawl`, `wiki-core`, `wiki-mcp` |
+| [`crates/`](crates/) | `vela-server`, `web-crawl`, `orchestrator`, `wiki` |
 | [`apps/`](apps/), [`packages/`](packages/) | Studio, plugin Obsidian, UI Knowledge dùng chung |
 | [`prompts/`](prompts/) | Prompt templates cho voice và agent |
 | [`skills/`](skills/) | Skills Markdown cho tác vụ nền |
@@ -45,7 +45,7 @@ Speaker recognition chỉ hỗ trợ cá nhân hóa, không xác thực hay cấ
 - Node.js **22.12 trở lên** và npm nếu chạy Admin Web.
 - Python 3, `espeak-ng` và `ffmpeg` nếu tạo audio enrollment bằng script.
 
-Chạy các lệnh backend từ thư mục gốc repository. Root Cargo workspace gồm `vela-server`, `wiki-core`, `wiki-mcp`, `web-crawl`. Ba thư viện `llm-wiki-rs`, `orchestrator-agent`, `orchestrator-flow` build từ crates.io. Nếu cần chọn thư mục build riêng:
+Chạy các lệnh backend từ thư mục gốc repository. Root Cargo workspace gồm `vela-server`, `web-crawl`, `orchestrator`, `wiki`. Ba thư viện `llm-wiki-rs`, `orchestrator-agent`, `orchestrator-flow` build từ crates.io. Nếu cần chọn thư mục build riêng:
 
 ```bash
 export CARGO_TARGET_DIR="$PWD/target"

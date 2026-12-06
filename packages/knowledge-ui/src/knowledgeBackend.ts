@@ -118,7 +118,7 @@ export interface KnowledgeBackend {
   onChange(listener: (event: VaultEvent) => void): () => void
 }
 
-/** Admin-only routes and DTOs that have no equivalent in wiki-core::Vault. */
+/** Admin-only routes and DTOs that have no equivalent in wiki::Vault. */
 export interface AdminKnowledgeBackend {
   readonly capabilities: { chat: boolean }
   readonly sync?: SyncBackend

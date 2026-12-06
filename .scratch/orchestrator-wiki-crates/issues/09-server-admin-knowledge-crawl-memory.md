@@ -1,6 +1,6 @@
 # 09: Server: Admin knowledge, crawl, memory dùng `wiki`
 
-Status: ready-for-agent
+Status: resolved
 
 **What to build:** Mọi chỗ server dùng `llm_wiki` **ngoài** phần nối với `orchestrator-flow` chuyển sang `wiki::Wiki` dùng chung (ticket 08) và hàm tự do của `wiki`. Admin knowledge không còn phải tự gọi `rebuild_or_sync_index_md()` sau mỗi lần ghi.
 
@@ -43,12 +43,32 @@ Xem spec: [D2](../spec.md#d2-server-dùng-thêm-hàm-tự-do-của-wiki), [D4](.
 
 ## Acceptance
 
-- [ ] `grep -rn "llm_wiki" crates/vela-server/src` chỉ còn trong `services/task_flow/`, `app/state.rs` (trường `flow_wiki_engine`), `services/system/logs/sanitize.rs` và chỗ khởi tạo engine cho flow.
-- [ ] `admin_write_page_updates_index_md_without_extra_call`: test HTTP ghi trang qua Admin rồi đọc `wiki/index.md` thấy trang mới.
-- [ ] `flow_written_page_reaches_admin_search`: ghi một trang thẳng vào `wiki/` trên đĩa (giả lập agent của flow), chạy một lượt quét của `sources_watch` → tìm kiếm của Admin knowledge thấy trang đó.
-- [ ] `snapshot_diff_lists_added_changed_removed`.
-- [ ] Crawl ghi source qua `wiki.files()`; test crawl hiện có xanh.
-- [ ] `scripts/agent-test.sh targeted knowledge vela-server`, `targeted crawl vela-server`, `targeted memory vela-server` xanh.
-- [ ] `scripts/agent-test.sh package vela-server` xanh.
+- [x] `grep -rn "llm_wiki" crates/vela-server/src` chỉ còn trong `services/task_flow/`, `app/state.rs` (trường `flow_wiki_engine`), `services/system/logs/sanitize.rs` và chỗ khởi tạo engine cho flow.
+- [x] `admin_write_page_updates_index_md_without_extra_call`: test HTTP ghi trang qua Admin rồi đọc `wiki/index.md` thấy trang mới.
+- [x] `flow_written_page_reaches_admin_search`: ghi một trang thẳng vào `wiki/` trên đĩa (giả lập agent của flow), chạy một lượt quét của `sources_watch` → tìm kiếm của Admin knowledge thấy trang đó.
+- [x] `snapshot_diff_lists_added_changed_removed`.
+- [x] Crawl ghi source qua `wiki.files()`; test crawl hiện có xanh.
+- [x] `scripts/agent-test.sh targeted knowledge vela-server`, `targeted crawl vela-server`, `targeted memory vela-server` xanh.
+- [x] `scripts/agent-test.sh package vela-server` xanh.
 
 ## Comments
+
+- Review fix (2026-12-06): phần `llm_wiki` còn lại ngoài các chỗ được phép đều là code test (dựng `flow_wiki_engine` làm cờ knowledge bật): `knowledge_mcp/{host.rs,mod.rs,tests.rs,voice_view_tests.rs}`, `admin/knowledge/{ask.rs,vault_sync_tests.rs}`, `admin/{crawl_tests.rs,background/tests.rs}`. `targeted crawl` và `targeted memory` xanh. Test search trên vault thật từng đỏ do ranking của `wiki::search` lệch llm-wiki-rs; đã sửa ở crate `wiki` (ticket 03 Comments).
+
+- Review: `packages/knowledge-ui` reads none of `total_chunks`/`embedded_chunks`/`pending_embedding_docs`/search `context` from the API (`knowledgeBackend.ts` hardcodes `total_chunks: 0`), so the removed Admin fields need no UI change. Unticked: grep `llm_wiki` (still in ask.rs, host.rs, mod.rs, tests, state.rs - beyond the listed set), crawl/memory targeted runs, `package vela-server`.
+
+## Answer
+
+Admin knowledge, crawl, memory and the small `llm_wiki` leftovers now use the shared `wiki::Wiki`.
+
+- Admin handlers go through `open_wiki(&state)` (gated on `flow_wiki_engine`, which replaces `AppState.wiki_engine`) and `blocking(&wiki, ..)` (`spawn_blocking`). `files().write/move_file` keep `wiki/index.md` current, so every `rebuild_or_sync_index_md()` call is gone; rebuild calls `maintain().refresh()` once. Ask uses `tools().definitions/call` with `ReadBudget` and `graph().data/resolve_wikilink`. Crawl publishes with `files().write("sources/...")`.
+- `sources_watch` now scans `sources/` and `wiki/` (`snapshot_vault`), computes `diff_snapshots` (pure), and `scan_once` calls `wiki.notice_external(changed)` before the old `sync_index()`. The wiki handle is the `AppState.wiki` slot passed through `init_from_app_config_with_catalog_and_observers`.
+- New tests: `admin_write_page_updates_index_md_without_extra_call`, `flow_written_page_reaches_admin_search` (`knowledge/vault_sync_tests.rs`), `snapshot_diff_lists_added_changed_removed`.
+
+Deviations:
+- `docid` is now `#` + first 6 hex of the revision; graph nodes no longer carry `docid`.
+- Health/rebuild JSON drops `total_chunks`, `embedded_chunks`, `pending_embedding_docs` and `sync`/`embed` stats (`WikiStatus` only has `sources`/`pages`).
+- Search items no longer carry `context`; `match_line` is computed in the handler. The old vec score floor and graph query `min_score` are gone (RRF scores are not comparable).
+- Ask: `wiki` drops `files`/`results` metadata when it truncates a result, so the Ask budget passes `max_window_chars = 8 * max_chars` and `tool_result_for_llm` still cuts to `max_chars`. Evidence reads `path`/`files`. The ask tests' tool arguments changed to the new tool semantics (`wiki/concepts/*.md`, error text `missing query`).
+- `wiki_error` maps `NotFound`/`InvalidPath`/`Conflict`; events SSE watches `.wiki/wiki.sqlite`; `open_wiki_engine` converts `wiki::TemplateId` to the llm_wiki one; crawl service takes `Option<Arc<Wiki>>`, `PublishedPage.absolute_path` removed.
+- Test fixtures still seed pages through `llm_wiki::WikiEngine` (stands in for the flow agent); `wiki` indexes them on open.

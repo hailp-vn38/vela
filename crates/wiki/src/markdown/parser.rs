@@ -58,14 +58,11 @@ pub struct ParsedMarkdownDoc {
     pub headings: Vec<HeadingInfo>,
     pub tags: Vec<String>,
     pub links: Vec<ExtractedLink>,
-    pub line_count: usize,
 }
 
 /// Parse a Markdown document to extract frontmatter, title, headings, tags, and Obsidian graph links.
 pub fn parse_markdown_document(full_content: &str, fallback_file_stem: &str) -> ParsedMarkdownDoc {
     let fm = parse_frontmatter(full_content);
-    let normalized = full_content.replace("\r\n", "\n");
-    let line_count = normalized.lines().count().max(1);
 
     let mut headings = Vec::new();
     let mut links = Vec::new();
@@ -151,7 +148,6 @@ pub fn parse_markdown_document(full_content: &str, fallback_file_stem: &str) -> 
         headings,
         tags,
         links,
-        line_count,
     }
 }
 

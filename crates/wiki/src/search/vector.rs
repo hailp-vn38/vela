@@ -6,8 +6,8 @@ use crate::index::{Index, encode_f32_blob};
 use rusqlite::params_from_iter;
 use rusqlite::types::Value;
 
-/// Cosine similarity at or below this is noise.
-const MIN_SIMILARITY: f64 = 0.05;
+/// Cosine similarity below this is noise (the floor llm-wiki-rs used).
+const MIN_SIMILARITY: f64 = 0.535;
 
 pub(super) fn search(
     index: &Index,
@@ -53,7 +53,7 @@ pub(super) fn search(
     let mut hits: Vec<Hit> = Vec::new();
     for row in rows {
         let (hit, similarity) = row?;
-        if similarity > MIN_SIMILARITY && !hits.iter().any(|seen| seen.path == hit.path) {
+        if similarity >= MIN_SIMILARITY && !hits.iter().any(|seen| seen.path == hit.path) {
             hits.push(hit);
             if hits.len() == limit {
                 break;

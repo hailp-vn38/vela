@@ -135,7 +135,7 @@ async fn admin_sse_streams_do_not_hold_graceful_shutdown_past_controlled_close_s
     )
     .await
     .unwrap();
-    state.wiki_engine = runtime.wiki_engine;
+    state.flow_wiki_engine = runtime.wiki_engine;
     state.orchestrator = runtime.orchestrator;
     state.task_manager = runtime.task_manager;
     state.autoflow_notify = Some(runtime.autoflow_notify);

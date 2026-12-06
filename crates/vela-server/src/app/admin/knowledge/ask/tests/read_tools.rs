@@ -82,7 +82,7 @@ async fn ask_keeps_all_multi_get_evidence_when_tool_result_is_truncated_for_prov
                 LlmEvent::ToolCall(ToolCall {
                     id: "read-1".into(),
                     name: "wiki_multi_get".into(),
-                    arguments: serde_json::json!({"pattern":"concepts/*.md", "max_bytes":65536}),
+                    arguments: serde_json::json!({"pattern":"wiki/concepts/*.md", "max_bytes":65536}),
                 }),
                 LlmEvent::Finished,
             ],
@@ -255,7 +255,7 @@ async fn ask_lets_the_model_correct_rejected_tool_calls() {
     let (tools, results) = fake.last_request.lock().unwrap().clone().unwrap();
     assert_eq!(results.len(), 3);
     assert!(results[0].contains("\"error\":\"invalid_arguments\""));
-    assert!(results[0].contains("searches"));
+    assert!(results[0].contains("missing query"));
     assert!(results[1].contains("\"error\":\"not_found\""));
     assert!(results[1].contains("concepts/missing.md"));
     assert!(results[2].contains("Known page"));
@@ -282,10 +282,11 @@ fn query_tool_result_lists_every_hit_within_the_bound() {
             })
         })
         .collect();
-    let outcome = LlmToolOutcome {
+    let outcome = ToolResult {
+        tool: "wiki_query".into(),
         content: String::new(),
         metadata: serde_json::json!({"count": 10, "results": results}),
-        progress_message: None,
+        truncated: false,
     };
 
     let bounded = tool_result_for_llm("wiki_query", outcome, MAX_TOOL_RESULT_CHARS);
