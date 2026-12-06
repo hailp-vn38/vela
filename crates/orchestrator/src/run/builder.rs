@@ -1,5 +1,5 @@
 //! Validated construction of an [`Orchestrator`].
-use super::{Orchestrator, executor, recovery, router, supervisor, turn};
+use super::{Orchestrator, executor, recovery, router, schedules, supervisor, turn};
 use crate::store::SessionStore;
 use crate::{
     AgentDefinition, AgentRegistry, ConfigReason, HostTool, ModelGateway, OrchestratorConfig,
@@ -162,8 +162,16 @@ impl OrchestratorBuilder {
             self.config.default_root_agent.clone(),
             self.config.default_timezone.clone(),
         ));
-        let supervisor = supervisor::Supervisor::start(env, recovery.clone()).await;
+        let supervisor = Arc::new(supervisor::Supervisor::start(env, recovery.clone()).await);
         tasks.recover().await?;
+        let scheduler = schedules::Scheduler::start(
+            super::tasks::TaskCtx {
+                supervisor: supervisor.clone(),
+                artifacts: artifacts.clone(),
+                tasks: tasks.clone(),
+            },
+            self.config.scheduler_tick,
+        );
         Ok(Orchestrator {
             tasks,
             store,
@@ -171,6 +179,7 @@ impl OrchestratorBuilder {
             gateway,
             emitter,
             supervisor,
+            scheduler,
             recovery,
             artifacts,
             skills,

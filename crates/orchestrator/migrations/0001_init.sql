@@ -175,7 +175,7 @@ CREATE TABLE tasks (
     instructions TEXT NOT NULL,
     agent_id TEXT NOT NULL,
     source TEXT NOT NULL CHECK (source IN ('voice','api','chat','schedule','autoflow')),
-    schedule_id TEXT,
+    schedule_id TEXT REFERENCES schedules(id) ON DELETE SET NULL,
     dedupe_key TEXT,
     session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
     active_session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
@@ -219,3 +219,35 @@ CREATE UNIQUE INDEX idx_tasks_dedupe_active ON tasks(dedupe_key)
     WHERE dedupe_key IS NOT NULL AND status IN ('queued','running','waiting');
 
 CREATE INDEX idx_followups_pending ON task_followups(task_id, status, created_at);
+
+-- Schedule: a one-shot or cron trigger that notifies or spawns a Task. Timestamps are unix
+-- milliseconds from the `Clock` port. `next_due_at` is NULL once nothing is left to fire.
+CREATE TABLE schedules (
+    id TEXT PRIMARY KEY,
+    owner_id TEXT NOT NULL,
+    workspace_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    notes TEXT,
+    action_kind TEXT NOT NULL CHECK (action_kind IN ('notify_only','spawn_task')),
+    agent_id TEXT,
+    session_mode TEXT NOT NULL CHECK (session_mode IN ('new_session','reuse_session')),
+    reused_session_id TEXT REFERENCES sessions(id) ON DELETE SET NULL,
+    priority TEXT NOT NULL CHECK (priority IN ('low','medium','high')),
+    references_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(references_json)),
+    schedule_kind TEXT NOT NULL CHECK (schedule_kind IN ('once','cron')),
+    due_at INTEGER,
+    cron_expr TEXT,
+    timezone TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('pending','active','paused','completed','cancelled')),
+    resolution_note TEXT,
+    next_due_at INTEGER,
+    last_run_at INTEGER,
+    last_task_id TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX idx_schedules_due ON schedules(next_due_at)
+    WHERE status IN ('pending','active') AND next_due_at IS NOT NULL;
+
+CREATE INDEX idx_schedules_scope ON schedules(owner_id, workspace_id, status, created_at DESC);

@@ -11,6 +11,7 @@ mod owner_lock;
 mod query;
 mod recovery;
 mod run;
+mod schedule;
 mod session;
 mod task;
 mod tool_operation;
@@ -22,6 +23,7 @@ pub(crate) use recovery::{
     CODE_EXHAUSTED, CODE_NO_EFFECT, CODE_SHUTTING_DOWN, CODE_STORE_UNAVAILABLE, RecoveryPolicy,
     RecoveryReport, Resolution,
 };
+pub(crate) use schedule::ScheduleFire;
 pub(crate) use task::{NewTask, ProgressUpdate, TaskInsertError, TerminalUpdate};
 pub(crate) use types::*;
 
