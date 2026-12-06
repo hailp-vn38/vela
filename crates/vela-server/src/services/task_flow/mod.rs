@@ -11,6 +11,7 @@ mod recipe_agents;
 mod recipe_start;
 mod recipes;
 pub(crate) mod sources_watch;
+pub(crate) mod tools;
 #[cfg(test)]
 pub(crate) use recipes::{
     PLAYLIST_COMPLETION_TOOL, PLAYLIST_DOMAIN_SELECTOR, PLAYLIST_RECIPE_ROOT,
@@ -35,17 +36,15 @@ mod tests_recipe_start;
 pub(crate) use agent_settings::validate_agent_overrides;
 pub use agent_settings::{
     AGENT_SPECS, AgentConfigOverride, AgentSpec, CUSTOM_DAILY_SUBAGENT_TOOLS,
-    CUSTOM_WIKI_SUBAGENT_TOOLS, CatalogAsrTranscriberBackend, CatalogImageGeneratorBackend,
-    CatalogMediaBackend, CatalogTtsSynthesizerBackend, CatalogVideoGeneratorBackend,
-    CreateCustomSubagentInput, DEFAULT_ORCHESTRATOR_PROVIDER_REF, DEFAULT_USER_ROOT_AGENT_ID,
-    PersistedBackgroundSettings, ResolvedLlmProvider, SubagentMutationError,
-    WIKI_AUTOFLOW_ROOT_AGENT_ID, create_custom_subagent, custom_subagent_flow_policy,
-    default_orchestrator_provider, delete_custom_subagent, find_agent_spec, find_tool_owner_spec,
-    is_user_routable_root_agent, load_persisted_settings, normalize_user_target_agent,
-    project_agents_json_with_skills, required_job_skills, resolve_llm_provider_catalog,
-    save_persisted_settings, sync_orchestrator_from_state, valid_custom_subagent_id,
-    validate_agent_overrides_with_skills, validate_settings_change, write_agent_prompts,
-    write_agent_prompts_with_skills_dir,
+    CUSTOM_WIKI_SUBAGENT_TOOLS, CatalogMediaBackend, CreateCustomSubagentInput,
+    DEFAULT_ORCHESTRATOR_PROVIDER_REF, DEFAULT_USER_ROOT_AGENT_ID, PersistedBackgroundSettings,
+    ResolvedLlmProvider, SubagentMutationError, WIKI_AUTOFLOW_ROOT_AGENT_ID,
+    create_custom_subagent, custom_subagent_flow_policy, default_orchestrator_provider,
+    delete_custom_subagent, find_agent_spec, find_tool_owner_spec, is_user_routable_root_agent,
+    load_persisted_settings, normalize_user_target_agent, project_agents_json_with_skills,
+    required_job_skills, resolve_llm_provider_catalog, save_persisted_settings,
+    sync_orchestrator_from_state, valid_custom_subagent_id, validate_agent_overrides_with_skills,
+    validate_settings_change, write_agent_prompts, write_agent_prompts_with_skills_dir,
 };
 #[cfg(test)]
 pub(crate) use agent_settings::{build_agent_definitions, project_agents_json};
@@ -425,12 +424,7 @@ async fn init_orchestrator_and_task_manager(
         cfg.work_dir.join("pdf"),
         cfg.work_dir.join("yt"),
     )
-    .with_html_work_dir(cfg.work_dir.join("html"))
-    .with_read_budget(read_budget)
-    .with_image_backend(media_backend.clone())
-    .with_video_backend(media_backend.clone())
-    .with_tts_backend(media_backend.clone())
-    .with_asr_backend(media_backend.clone());
+    .with_read_budget(read_budget);
 
     // Phase 1: Prepare `TaskManager` (`tasks.db` + `tasks.owner.lock` + `HostTool` builders)
     let runtime_cfg = TaskRuntimeConfig {
@@ -483,6 +477,7 @@ async fn init_orchestrator_and_task_manager(
     let mut host_tools: Vec<Arc<dyn HostTool>> = toolkit
         .all_host_tools(&task_init)
         .into_iter()
+        .filter(|tool| !tools::is_server_owned(&tool.descriptor().name))
         .map(|tool| {
             Arc::new(NormalizedWikiHostTool::new(
                 tool,
@@ -490,9 +485,16 @@ async fn init_orchestrator_and_task_manager(
             )) as Arc<dyn HostTool>
         })
         .collect();
+    host_tools.extend(tools::media::server_media_host_tools(
+        &media_backend,
+        &cfg.reports_dir,
+    ));
+    let html_workspace = Arc::new(tools::HtmlWorkspace::new(cfg.work_dir.join("html")));
+    host_tools.extend(tools::web_host_tools(Arc::clone(&html_workspace)));
+    host_tools.extend(tools::report_host_tools(cfg.reports_dir.clone()));
     host_tools.push(Arc::new(fetch_rendered::FetchRenderedHtmlTool::new(
         crate::browser::shared(),
-        Arc::clone(&toolkit.html_workspace),
+        html_workspace,
     )));
     host_tools.extend(chart_host_tools(&wiki_cfg.vault_dir));
     host_tools.extend(memory.host_tools());

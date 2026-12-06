@@ -2,7 +2,12 @@ use super::*;
 
 #[tokio::test]
 async fn catalog_media_backend_and_reasoning_tag_wire_provider_capabilities() {
+    use super::tools::media::types::{ImageGenerationRequest, TtsSynthesisRequest};
     use crate::config::SecretString;
+    use crate::services::task_flow::tools::media::types::{
+        MediaCallContext, VideoGenerationRequest,
+    };
+    use crate::services::task_flow::tools::media::video::VideoGeneratorBackend;
     use axum::{
         Json, Router,
         http::{HeaderMap, StatusCode, header},
@@ -11,10 +16,6 @@ async fn catalog_media_backend_and_reasoning_tag_wire_provider_capabilities() {
     };
     use base64::{Engine as _, engine::general_purpose::STANDARD};
     use orchestrator_agent_rs::ReasoningEffort;
-    use orchestrator_flow_rs::{
-        ImageGenerationRequest, ImageGeneratorBackend, TtsSynthesisRequest, TtsSynthesizerBackend,
-        VideoGenerationRequest, VideoGeneratorBackend,
-    };
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base_url = format!("http://{}/v1", listener.local_addr().unwrap());
@@ -110,7 +111,7 @@ async fn catalog_media_backend_and_reasoning_tag_wire_provider_capabilities() {
     );
 
     let backend = CatalogMediaBackend::from_catalog(catalog).with_settings(settings);
-    let call_ctx = orchestrator_flow_rs::MediaCallContext::default();
+    let call_ctx = MediaCallContext::default();
     let img = backend
         .generate_image(
             &ImageGenerationRequest {
@@ -124,7 +125,7 @@ async fn catalog_media_backend_and_reasoning_tag_wire_provider_capabilities() {
                 reference_images: Vec::new(),
                 transparent_background: false,
             },
-            &call_ctx,
+            &call_ctx.cancel,
         )
         .await
         .unwrap();
@@ -247,7 +248,7 @@ async fn catalog_media_backend_and_reasoning_tag_wire_provider_capabilities() {
                 reference_images: Vec::new(),
                 transparent_background: false,
             },
-            &call_ctx,
+            &call_ctx.cancel,
         )
         .await
         .unwrap();
@@ -286,17 +287,17 @@ async fn catalog_media_backend_and_reasoning_tag_wire_provider_capabilities() {
                 reference_images: Vec::new(),
                 transparent_background: false,
             },
-            &call_ctx,
+            &call_ctx.cancel,
         )
         .await
         .unwrap();
     assert_eq!(
         default_dim_img.width,
-        orchestrator_flow_rs::DEFAULT_PNG_WIDTH
+        super::tools::media::DEFAULT_PNG_WIDTH
     );
     assert_eq!(
         default_dim_img.height,
-        orchestrator_flow_rs::DEFAULT_PNG_HEIGHT
+        super::tools::media::DEFAULT_PNG_HEIGHT
     );
 
     server.abort();
@@ -304,7 +305,8 @@ async fn catalog_media_backend_and_reasoning_tag_wire_provider_capabilities() {
 
 #[tokio::test]
 async fn asr_provider_catalog_validation_and_server_asr_transcribe_backend() {
-    use orchestrator_flow_rs::{AsrTranscriberBackend, AsrTranscriptionRequest, inspect_wav_bytes};
+    use super::tools::media::asr::audio_io::inspect_wav_bytes;
+    use super::tools::media::types::AsrTranscriptionRequest;
     use std::collections::BTreeMap;
 
     let cfg = OrchestratorSectionConfig::default();
@@ -530,7 +532,7 @@ async fn asr_provider_catalog_validation_and_server_asr_transcribe_backend() {
     assert_eq!(payload.text, "Xin chào từ Zipformer (16000 mẫu 16kHz)");
     assert_eq!(
         payload.segments,
-        vec![orchestrator_flow_rs::TranscribedAudioSegment {
+        vec![super::tools::media::types::TranscribedAudioSegment {
             start_ms: 0,
             end_ms: 1_000,
             text: "Xin chào từ Zipformer (16000 mẫu 16kHz)".into(),
@@ -684,7 +686,7 @@ fn tts_constraints_and_voice_resolution_across_all_adapters() {
 
 #[tokio::test]
 async fn server_tts_runtime_synthesizes_with_female_voice_override_when_bound_to_male_default() {
-    use orchestrator_flow_rs::{TtsSynthesisRequest, TtsSynthesizerBackend};
+    use super::tools::media::types::TtsSynthesisRequest;
 
     struct RecordingVieneuTts {
         model: &'static str,

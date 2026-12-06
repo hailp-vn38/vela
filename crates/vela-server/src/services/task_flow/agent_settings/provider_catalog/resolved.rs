@@ -3,6 +3,7 @@ use serde_json::{Value, json};
 
 use crate::config::SecretString;
 use crate::providers::ProviderType;
+use crate::services::task_flow::tools::media::types::VideoProviderConstraints;
 
 use super::super::gateway_executor::GatewayOrchestratorExecutor;
 use super::MuseCatalogOptions;
@@ -74,10 +75,10 @@ impl ResolvedLlmProvider {
             )
     }
 
-    pub fn video_constraints(&self) -> orchestrator_flow_rs::VideoProviderConstraints {
+    pub fn video_constraints(&self) -> VideoProviderConstraints {
         let label = format!("{} (model: {})", self.name, self.model);
         if self.is_muse_provider() {
-            orchestrator_flow_rs::VideoProviderConstraints {
+            VideoProviderConstraints {
                 provider_label: label,
                 max_clip_duration_secs: 10,
                 max_clips_per_call: 6,
@@ -88,7 +89,7 @@ impl ResolvedLlmProvider {
                     .to_owned(),
             }
         } else if self.adapter.eq_ignore_ascii_case("openai") {
-            orchestrator_flow_rs::VideoProviderConstraints {
+            VideoProviderConstraints {
                 provider_label: label,
                 max_clip_duration_secs: 10,
                 max_clips_per_call: 1,
@@ -97,7 +98,7 @@ impl ResolvedLlmProvider {
                     .to_owned(),
             }
         } else {
-            orchestrator_flow_rs::VideoProviderConstraints {
+            VideoProviderConstraints {
                 provider_label: label,
                 max_clip_duration_secs: 60,
                 max_clips_per_call: 1,
@@ -111,7 +112,7 @@ impl ResolvedLlmProvider {
     pub fn tts_constraints(
         &self,
         runtime_default_voice: Option<&str>,
-    ) -> orchestrator_flow_rs::TtsProviderConstraints {
+    ) -> crate::services::task_flow::tools::media::types::TtsProviderConstraints {
         self.tts_constraints_with_runtime(None, runtime_default_voice)
     }
 
@@ -119,7 +120,7 @@ impl ResolvedLlmProvider {
         &self,
         runtime_model_id: Option<&str>,
         runtime_default_voice: Option<&str>,
-    ) -> orchestrator_flow_rs::TtsProviderConstraints {
+    ) -> crate::services::task_flow::tools::media::types::TtsProviderConstraints {
         let (configured_model, configured_voice) =
             crate::providers::tts::voice_catalog::split_adapter_model_and_voice(
                 &self.adapter,
@@ -132,7 +133,7 @@ impl ResolvedLlmProvider {
             Some(effective_model),
             effective_default_voice,
         );
-        orchestrator_flow_rs::TtsProviderConstraints {
+        crate::services::task_flow::tools::media::types::TtsProviderConstraints {
             provider_label: format!("{} (model: {})", self.name, effective_model),
             default_voice: cat.default_voice,
             female_voices: cat.female_voices,
