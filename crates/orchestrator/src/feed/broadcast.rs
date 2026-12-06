@@ -1,8 +1,8 @@
 //! Fan-out best-effort qua bounded Tokio broadcast.
-use super::redaction::{redact_all, redact_value, MIN_SECRET_LEN};
 #[cfg(feature = "test-support")]
 use super::FeedFault;
-use super::{now_ms, DeltaFilter, ExecutionEvent, Subscription};
+use super::redaction::{MIN_SECRET_LEN, redact_all, redact_value};
+use super::{DeltaFilter, ExecutionEvent, Subscription, now_ms};
 use serde_json::Value;
 use std::fmt;
 use std::sync::Arc;

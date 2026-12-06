@@ -1,5 +1,5 @@
 //! Progress của một invocation, có throttle.
-use super::{event, lock, ExecutionFeed};
+use super::{ExecutionFeed, event, lock};
 use serde_json::json;
 use std::fmt;
 use std::sync::{Arc, Mutex};

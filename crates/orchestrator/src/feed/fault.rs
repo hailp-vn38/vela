@@ -1,5 +1,5 @@
 //! Fault hook cho test việc hội tụ qua canonical snapshot.
-use super::{event, lock, ExecutionEvent};
+use super::{ExecutionEvent, event, lock};
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};

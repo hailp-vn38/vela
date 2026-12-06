@@ -1,5 +1,5 @@
 //! Envelope sự kiện và phần tử của subscription.
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// Payload chung của event tool (kèm `arguments` JSON mà LLM truyền cho tool).
 pub(crate) fn tool_payload(

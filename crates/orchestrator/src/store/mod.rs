@@ -1,29 +1,96 @@
 //! Single-owner SQLite storage for orchestration state.
+mod admission;
+mod artifact;
+mod codec;
+mod delete;
+mod invocation;
+mod observe;
 mod owner_lock;
+mod query;
+mod recovery;
+mod run;
+mod session;
+mod tool_operation;
+mod transcript;
+mod types;
+pub(crate) use artifact::{PublishError, PublishScope, StoredArtifact};
+pub(crate) use observe::EventInfo;
+pub(crate) use recovery::{
+    CODE_EXHAUSTED, CODE_NO_EFFECT, CODE_SHUTTING_DOWN, CODE_STORE_UNAVAILABLE, RecoveryPolicy,
+    Resolution,
+};
+pub(crate) use types::*;
 
-use std::path::Path;
-use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePoolOptions};
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Settled {
+    pub failed: bool,
+    pub model_text: String,
+    pub result_json: String,
+    pub error_code: Option<String>,
+}
+
 use crate::error::OrchestratorError;
 use owner_lock::OwnerLock;
+use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePoolOptions};
+use std::path::Path;
 
+#[derive(Clone)]
 pub(crate) struct SessionStore {
     pub(crate) pool: SqlitePool,
-    _owner: OwnerLock,
+    _owner: std::sync::Arc<OwnerLock>,
+    sys_base_secs: i64,
+    tok_base: tokio::time::Instant,
 }
 
 impl SessionStore {
     pub(crate) async fn open(dir: &Path) -> Result<Self, OrchestratorError> {
-        std::fs::create_dir_all(dir).map_err(|e| OrchestratorError::storage("create store directory", &e))?;
+        std::fs::create_dir_all(dir)
+            .map_err(|e| OrchestratorError::storage("create store directory", &e))?;
         let owner = OwnerLock::acquire(&dir.join("owner.lock"))?;
         let options = SqliteConnectOptions::new()
             .filename(dir.join("orchestrator.db"))
             .create_if_missing(true)
             .foreign_keys(true)
             .journal_mode(SqliteJournalMode::Wal);
-        let pool = SqlitePoolOptions::new().connect_with(options).await
+        let pool = SqlitePoolOptions::new()
+            .connect_with(options)
+            .await
             .map_err(|e| OrchestratorError::storage("open database", &e))?;
-        sqlx::migrate!("./migrations").run(&pool).await
+        sqlx::migrate!("./migrations")
+            .run(&pool)
+            .await
             .map_err(|e| OrchestratorError::storage("migrate database", &e))?;
-        Ok(Self { pool, _owner: owner })
+        Ok(Self {
+            pool,
+            _owner: std::sync::Arc::new(owner),
+            sys_base_secs: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs() as i64),
+            tok_base: tokio::time::Instant::now(),
+        })
     }
+}
+
+use std::future::Future as _;
+pub(crate) async fn settle_sql<F: std::future::Future>(fut: F) -> F::Output {
+    let mut fut = std::pin::pin!(fut);
+    let mut tick = std::pin::pin!(tokio::time::sleep(std::time::Duration::from_millis(1)));
+    let mut tick_armed = false;
+    std::future::poll_fn(|cx| {
+        if tick_armed && tick.as_mut().poll(cx).is_ready() {
+            std::thread::sleep(std::time::Duration::from_micros(200));
+            tick_armed = false;
+        }
+        if let std::task::Poll::Ready(out) = fut.as_mut().poll(cx) {
+            return std::task::Poll::Ready(out);
+        }
+        if !tick_armed {
+            tick.as_mut()
+                .reset(tokio::time::Instant::now() + std::time::Duration::from_millis(1));
+            let _ = tick.as_mut().poll(cx);
+            tick_armed = true;
+        }
+        std::task::Poll::Pending
+    })
+    .await
 }

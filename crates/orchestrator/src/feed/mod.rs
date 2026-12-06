@@ -1,5 +1,6 @@
 //! Best-effort, bounded execution event delivery.
 mod broadcast;
+mod emitter;
 mod event;
 #[cfg(feature = "test-support")]
 mod fault;
@@ -9,10 +10,12 @@ mod subscription;
 mod types;
 
 pub(crate) use broadcast::ExecutionFeed;
+pub(crate) use emitter::Emitter;
 #[cfg(feature = "test-support")]
 pub use fault::FeedFault;
 pub(crate) use redaction::DeltaFilter;
 pub use subscription::Subscription;
+pub(crate) use types::tool_payload;
 pub use types::{ExecutionEvent, FeedItem};
 
 fn now_ms() -> i64 {
