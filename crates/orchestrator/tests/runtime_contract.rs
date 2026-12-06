@@ -644,3 +644,55 @@ async fn agent_loads_permitted_skill_through_builtin_tool() {
     assert_eq!(result.output.as_deref(), Some("done"));
     orch.shutdown().await;
 }
+
+struct ShutdownGateway {
+    entered: Arc<tokio::sync::Notify>,
+    stopped: Arc<std::sync::atomic::AtomicBool>,
+}
+#[async_trait::async_trait]
+impl ModelGateway for ShutdownGateway {
+    fn providers(&self) -> Vec<ModelProvider> {
+        vec![ModelProvider::new("provider", "fingerprint")]
+    }
+    async fn complete(
+        &self,
+        _: &ModelRequest,
+        cancel: &CancellationToken,
+        _: StreamSink<'_>,
+    ) -> Result<ModelResponse, GatewayError> {
+        struct Mark(Arc<std::sync::atomic::AtomicBool>);
+        impl Drop for Mark {
+            fn drop(&mut self) {
+                self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+        }
+        let _mark = Mark(self.stopped.clone());
+        self.entered.notify_one();
+        cancel.cancelled().await;
+        Err(GatewayError::Cancelled)
+    }
+}
+#[tokio::test]
+async fn shutdown_joins_background_tasks() {
+    let dir = tempfile::tempdir().unwrap();
+    let entered = Arc::new(tokio::sync::Notify::new());
+    let stopped = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let orch = Orchestrator::builder(OrchestratorConfig::new(dir.path()))
+        .gateway(Arc::new(ShutdownGateway {
+            entered: entered.clone(),
+            stopped: stopped.clone(),
+        }))
+        .agents(vec![AgentDefinition::new("agent", "provider", "model")])
+        .build()
+        .await
+        .unwrap();
+    let caller = orchestrator::CallerContext::new("owner", "workspace");
+    let session = orch.sessions().create(&caller, "agent").await.unwrap();
+    orch.sessions()
+        .submit(&caller, &session, "hello")
+        .await
+        .unwrap();
+    entered.notified().await;
+    orch.shutdown().await;
+    assert!(stopped.load(std::sync::atomic::Ordering::SeqCst));
+}
