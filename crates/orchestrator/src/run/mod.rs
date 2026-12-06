@@ -7,12 +7,18 @@ use std::{collections::HashSet, path::PathBuf, sync::Arc};
 
 pub struct OrchestratorConfig {
     pub store_dir: PathBuf,
+    pub runtime: crate::RuntimeConfig,
 }
 impl OrchestratorConfig {
     pub fn new(path: impl Into<PathBuf>) -> Self {
         Self {
             store_dir: path.into(),
+            runtime: crate::RuntimeConfig::default(),
         }
+    }
+    pub fn with_runtime(mut self, runtime: crate::RuntimeConfig) -> Self {
+        self.runtime = runtime;
+        self
     }
 }
 
@@ -178,7 +184,7 @@ impl OrchestratorBuilder {
         let artifacts = crate::artifact::ArtifactStore::open(
             store.clone(),
             &self.config.store_dir,
-            crate::artifact::ArtifactLimits::from_runtime(&crate::RuntimeConfig::default()),
+            crate::artifact::ArtifactLimits::from_runtime(&self.config.runtime),
             None,
         )
         .await?;
@@ -195,6 +201,7 @@ impl OrchestratorBuilder {
             emitter.clone(),
             artifacts,
             tool_map,
+            self.config.runtime,
         );
         Ok(Orchestrator {
             store,

@@ -20,11 +20,11 @@ pub(crate) async fn execute(
     shutdown: CancellationToken,
     tools: Arc<BTreeMap<String, Arc<dyn HostTool>>>,
     artifacts: ArtifactStore,
+    runtime: crate::RuntimeConfig,
 ) {
     let effective =
         Effective::resolve(&agent, &run.policy).for_session(run.parent_session_id.is_some());
     let system = super::super::prompt::system(&agent.instructions, &[]);
-    let runtime = crate::RuntimeConfig::default();
     let limits = ToolLimits {
         timeout: runtime.tool_timeout,
         model_cap_bytes: runtime.tool_output_cap_bytes,

@@ -22,6 +22,7 @@ struct Shared {
     emitter: Emitter,
     artifacts: ArtifactStore,
     tools: Arc<BTreeMap<String, Arc<dyn HostTool>>>,
+    runtime: crate::RuntimeConfig,
     cancel: CancellationToken,
     wake: Notify,
     active: Mutex<HashMap<String, JoinHandle<()>>>,
@@ -40,6 +41,7 @@ impl Supervisor {
         emitter: Emitter,
         artifacts: ArtifactStore,
         tools: Arc<BTreeMap<String, Arc<dyn HostTool>>>,
+        runtime: crate::RuntimeConfig,
     ) -> Self {
         let shared = Arc::new(Shared {
             store,
@@ -48,6 +50,7 @@ impl Supervisor {
             emitter,
             artifacts,
             tools,
+            runtime,
             cancel: CancellationToken::new(),
             wake: Notify::new(),
             active: Mutex::new(HashMap::new()),
@@ -150,6 +153,7 @@ impl Shared {
                 self.cancel.clone(),
                 self.tools.clone(),
                 self.artifacts.clone(),
+                self.runtime.clone(),
             ));
             active.insert(id, task);
         }
