@@ -298,3 +298,79 @@ async fn build_rejects_duplicate_provider_ids() {
         .await;
     assert!(result.is_err());
 }
+
+struct SerialGateway {
+    calls: std::sync::atomic::AtomicUsize,
+    started: tokio::sync::Notify,
+    release: tokio::sync::Notify,
+}
+#[async_trait::async_trait]
+impl ModelGateway for SerialGateway {
+    fn providers(&self) -> Vec<ModelProvider> {
+        vec![ModelProvider::new("provider", "fingerprint")]
+    }
+    async fn complete(
+        &self,
+        _: &ModelRequest,
+        _: &CancellationToken,
+        _: StreamSink<'_>,
+    ) -> Result<ModelResponse, GatewayError> {
+        let n = self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.started.notify_one();
+        if n == 0 {
+            self.release.notified().await;
+        }
+        Ok(ModelResponse {
+            text: "done".into(),
+            finish_reason: "stop".into(),
+            tool_calls: vec![],
+            usage: None,
+        })
+    }
+}
+#[tokio::test]
+async fn configured_root_run_limit_waits_for_available_slot() {
+    let dir = tempfile::tempdir().unwrap();
+    let gateway = Arc::new(SerialGateway {
+        calls: std::sync::atomic::AtomicUsize::new(0),
+        started: tokio::sync::Notify::new(),
+        release: tokio::sync::Notify::new(),
+    });
+    let mut runtime = orchestrator::RuntimeConfig::default();
+    runtime.max_concurrent_root_runs = Some(1);
+    let orch = Orchestrator::builder(OrchestratorConfig::new(dir.path()).with_runtime(runtime))
+        .gateway(gateway.clone())
+        .agents(vec![AgentDefinition::new("agent", "provider", "model")])
+        .build()
+        .await
+        .unwrap();
+    let caller = orchestrator::CallerContext::new("owner", "workspace");
+    let first = orch.sessions().create(&caller, "agent").await.unwrap();
+    let second = orch.sessions().create(&caller, "agent").await.unwrap();
+    orch.sessions()
+        .submit(&caller, &first, "one")
+        .await
+        .unwrap();
+    gateway.started.notified().await;
+    orch.sessions()
+        .submit(&caller, &second, "two")
+        .await
+        .unwrap();
+    assert!(
+        tokio::time::timeout(
+            std::time::Duration::from_millis(30),
+            gateway.started.notified()
+        )
+        .await
+        .is_err()
+    );
+    gateway.release.notify_one();
+    tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        gateway.started.notified(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(gateway.calls.load(std::sync::atomic::Ordering::SeqCst), 2);
+    orch.shutdown().await.unwrap();
+}

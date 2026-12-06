@@ -24,8 +24,8 @@ struct Shared {
     runtime: crate::RuntimeConfig,
     skills: Arc<crate::skill::SkillManager>,
     cancel: CancellationToken,
-    wake: Notify,
-    active: Mutex<HashMap<String, JoinHandle<()>>>,
+    wake: Arc<Notify>,
+    active: Mutex<HashMap<String, (bool, JoinHandle<()>)>>,
 }
 pub(super) struct Supervisor {
     shared: Arc<Shared>,
@@ -54,7 +54,7 @@ impl Supervisor {
             runtime,
             skills,
             cancel: CancellationToken::new(),
-            wake: Notify::new(),
+            wake: Arc::new(Notify::new()),
             active: Mutex::new(HashMap::new()),
         });
         let handle = tokio::spawn(shared.clone().run());
@@ -121,7 +121,7 @@ impl Shared {
             }
         }
         let tasks = std::mem::take(&mut *self.active.lock().await);
-        for (_, task) in tasks {
+        for (_, (_, task)) in tasks {
             if let Err(error) = task.await {
                 tracing::warn!(%error, "run task failed");
             }
@@ -131,11 +131,11 @@ impl Shared {
         let mut active = self.active.lock().await;
         let finished: Vec<_> = active
             .iter()
-            .filter(|(_, task)| task.is_finished())
+            .filter(|(_, (_, task))| task.is_finished())
             .map(|(id, _)| id.clone())
             .collect();
         for id in finished {
-            if let Some(task) = active.remove(&id) {
+            if let Some((_, task)) = active.remove(&id) {
                 if let Err(error) = task.await {
                     tracing::warn!(%error, "run task failed");
                 }
@@ -148,8 +148,17 @@ impl Shared {
                 return;
             }
         };
-        for (id, _) in claims {
+        for (id, is_child) in claims {
             if active.contains_key(&id) {
+                continue;
+            }
+            let root_count = active.values().filter(|(root, _)| *root).count();
+            if !is_child
+                && self
+                    .runtime
+                    .max_concurrent_root_runs
+                    .is_some_and(|max| root_count >= max)
+            {
                 continue;
             }
             let run = match self.store.load_run(&id).await {
@@ -159,7 +168,7 @@ impl Shared {
             let Some(agent) = self.agents.get(&run.agent_id).cloned() else {
                 continue;
             };
-            let task = tokio::spawn(super::turn::worker::execute(
+            let worker = super::turn::worker::execute(
                 self.store.clone(),
                 self.gateway.clone(),
                 self.emitter.clone(),
@@ -171,8 +180,13 @@ impl Shared {
                 self.artifacts.clone(),
                 self.runtime.clone(),
                 self.skills.clone(),
-            ));
-            active.insert(id, task);
+            );
+            let wake = self.wake.clone();
+            let task = tokio::spawn(async move {
+                worker.await;
+                wake.notify_one();
+            });
+            active.insert(id, (!is_child, task));
         }
     }
 }
