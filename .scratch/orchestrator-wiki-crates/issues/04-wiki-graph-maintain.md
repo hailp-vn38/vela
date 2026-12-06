@@ -49,6 +49,8 @@ Xem spec: [D9](../spec.md#d9-auto-flow-mỗi-source-một-task-tuần-tự-gọi
 
 ## Comments
 
+- Review fix (2026-12-06): `apply_ingest_file_blocks` (và `maintain/blocks.rs`) chưa có caller production; catalog tool của ticket 06 không dùng. Giữ theo ticket, đánh dấu `#[cfg_attr(not(test), allow(dead_code))]` thay cho `allow` cả module. Bỏ trường `ParsedMarkdownDoc::line_count` không ai đọc.
+
 - Không chuyển `required_job_skill_prompts.rs` và phần kiểm tra chuỗi prompt của `autoflow_planning.rs`: prompt thuộc server (ticket 21).
 - Parser block `---FILE:---` chuyển từ `prompts/ingest.rs` sang `maintain/blocks.rs`; kiểm tra đường dẫn dùng `DocPath::parse` thay `is_safe_ingest_wiki_path`.
 

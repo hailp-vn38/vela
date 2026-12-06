@@ -54,7 +54,7 @@ pub fn is_read_only(name: &str) -> bool {
 }
 
 /// Whether this particular call changes the vault.
-pub(super) fn needs_write(name: &str, args: &serde_json::Value) -> bool {
+pub fn needs_write(name: &str, args: &serde_json::Value) -> bool {
     let mode = args.get("mode").and_then(serde_json::Value::as_str);
     match name {
         "wiki_log" => mode.is_some_and(|m| m.eq_ignore_ascii_case("append")),

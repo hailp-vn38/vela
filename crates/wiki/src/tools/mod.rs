@@ -15,7 +15,7 @@ mod write;
 mod tests;
 
 pub use budget::ReadBudget;
-pub use policy::{Policy, is_read_only};
+pub use policy::{Policy, is_read_only, needs_write};
 pub use result::ToolResult;
 pub use types::{Access, CallCtx, ToolError, ToolSpec};
 
@@ -43,9 +43,9 @@ impl WikiTools {
         self
     }
 
-    /// The tools `policy` lets a caller see.
-    pub fn definitions(&self, policy: &Policy) -> Vec<ToolSpec> {
-        catalog::definitions(policy)
+    /// The tools this handle's policy lets a caller see.
+    pub fn definitions(&self) -> Vec<ToolSpec> {
+        catalog::definitions(&self.policy)
     }
 
     pub async fn call(
@@ -57,7 +57,7 @@ impl WikiTools {
         if !catalog::is_listed(&self.policy, name) {
             return Err(ToolError::Denied);
         }
-        if policy::needs_write(name, &args)
+        if needs_write(name, &args)
             && (ctx.access != Access::ReadWrite || !self.policy.allow_write)
         {
             return Err(ToolError::Denied);

@@ -39,10 +39,7 @@ pub(super) fn read_path(file: &str) -> Result<String, ToolError> {
 
 /// A path inside `scope`; only that scope's own prefix is stripped.
 pub(super) fn scoped_path(scope: Scope, file: &str) -> Result<String, ToolError> {
-    let dir = match scope {
-        Scope::Raw => "sources",
-        _ => "wiki",
-    };
+    let dir = scope.dir().unwrap_or("wiki");
     let clean = file.trim().trim_start_matches('/');
     let relative = clean.strip_prefix(&format!("{dir}/")).unwrap_or(clean);
     validated(format!("{dir}/{}", with_md(relative)))

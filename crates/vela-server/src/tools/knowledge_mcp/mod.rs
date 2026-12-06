@@ -324,7 +324,8 @@ impl KnowledgeMcp {
         let mut tools: Vec<ToolDefinition> = self
             .wiki
             .tools()
-            .definitions(&policy)
+            .with_policy(policy)
+            .definitions()
             .into_iter()
             .map(|tool| ToolDefinition {
                 name: tool.name,
@@ -359,7 +360,7 @@ impl KnowledgeMcp {
         if Instant::now() >= ctx.deadline {
             return Err(KnowledgeToolError::Timeout);
         }
-        let _write_guard = if self.effective_write_allowed(ctx) && tool_changes_vault(name, &arguments) {
+        let _write_guard = if self.effective_write_allowed(ctx) && wiki::needs_write(name, &arguments) {
             Some(tokio::select! {
                 _ = ctx.cancellation.cancelled() => return Err(KnowledgeToolError::Cancelled),
                 _ = tokio::time::sleep_until(ctx.deadline) => return Err(KnowledgeToolError::Timeout),
@@ -423,16 +424,6 @@ impl KnowledgeMcp {
             }
         };
         Ok(bound_result_chars(result.to_value(), max_chars))
-    }
-}
-
-/// Whether this call changes the vault and so waits for the write gate.
-fn tool_changes_vault(name: &str, arguments: &Value) -> bool {
-    let mode = arguments.get("mode").and_then(Value::as_str);
-    match name {
-        "wiki_log" => mode.is_some_and(|mode| mode.eq_ignore_ascii_case("append")),
-        "wiki_schema" => mode.is_some_and(|mode| mode.eq_ignore_ascii_case("write")),
-        other => !wiki::is_read_only(other),
     }
 }
 

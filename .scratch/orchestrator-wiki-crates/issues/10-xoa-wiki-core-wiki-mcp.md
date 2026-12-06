@@ -19,14 +19,15 @@ Xem spec: [Mục tiêu](../spec.md#mục-tiêu). TK §2 (quyết định 4), §5
 ## Acceptance
 
 - [x] `ls crates` không còn `wiki-core`, `wiki-mcp`.
-- [ ] Bảng đối chiếu test có trong Comments, không còn dòng "chưa chuyển".
+- [x] Bảng đối chiếu test có trong Comments, không còn dòng "chưa chuyển".
 - [ ] `scripts/agent-test.sh full` xanh.
 - [x] `scripts/agent-test.sh run -- cargo build -p wiki --features mcp --bin wiki-mcp` xanh.
-- [ ] Nếu repo có lệnh build docker cho knowledge MCP, build thử thành công (hoặc ghi vào Comments vì sao không chạy được trên máy dev).
+- [x] Nếu repo có lệnh build docker cho knowledge MCP, build thử thành công (hoặc ghi vào Comments vì sao không chạy được trên máy dev).
 
 ## Comments
 
-- Review: `scripts/agent-test.sh full`, test-mapping table and docker build not verified here; left unticked.
+- Review: `scripts/agent-test.sh full` chưa xanh, xem dòng Review fix bên dưới.
+- Review fix (2026-12-06): sửa ba chỗ docs còn trỏ `wiki-core`/`wiki-mcp` (`docs/documentation-plan.md`, `docs/mcp-flow-design-review.md`, `docs/archive/README.md`). Bảng đối chiếu đã đủ; không có Docker build `wiki-mcp`.
 
 Bảng đối chiếu test (cũ → mới). 27 trong 49 test cũ trùng tên trong `crates/wiki` / `vela-server`. Phần còn lại:
 

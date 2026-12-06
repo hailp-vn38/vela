@@ -47,7 +47,7 @@ impl ServerHandler for StdioHandler {
         Ok(ListToolsResult {
             tools: self
                 .tools
-                .definitions(&self.policy)
+                .definitions()
                 .into_iter()
                 .map(|tool| {
                     Tool::new(

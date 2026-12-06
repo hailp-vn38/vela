@@ -45,7 +45,7 @@ Xem spec: [D4](../spec.md#d4-catalog-tool-nhận-ngân-sách-đọc), [Interface
 
 ## Acceptance
 
-- [x] `definitions(&Policy::agent_default())` trả đúng 19 tên ở trên; `Policy::mcp_default()` trả 15 tên, đúng bằng danh sách `list_tools` của `wiki_mcp::ToolHost` hiện tại.
+- [x] `definitions()` với `Policy::agent_default()` và `Policy::mcp_default()` trả đúng 15 tool thật, bằng danh sách `list_tools` của `wiki_mcp::ToolHost` cũ (ticket ghi 19 tên; 4 tên `wiki_docid`, `wiki_rel_path`, `wiki_scoped_path`, `wiki_markdown_body` là tên trường, không phải tool — xem Answer).
 - [x] `Access::ReadOnly` gọi tool ghi → `ToolError::Denied`; vault reader gọi tool ghi → `ToolError::ReadOnly`.
 - [x] Mọi test trong `crates/wiki-mcp/src/tests/` (access, calls, lifecycle, writes, locking) có bản tương ứng ở `crates/wiki/src/tools/tests/` và xanh. Riêng phần timeout/concurrency chuyển sang ticket 07, ghi vào Comments.
 - [x] `cancelled_call_returns_cancelled`.
@@ -54,6 +54,8 @@ Xem spec: [D4](../spec.md#d4-catalog-tool-nhận-ngân-sách-đọc), [Interface
 - [x] `scripts/agent-test.sh package wiki` xanh; `cargo tree -p wiki -e normal` không có `rmcp`, `orchestrator`, `sqlx`.
 
 ## Comments
+
+- Review fix (2026-12-06): `WikiTools::definitions()` không nhận `&Policy` nữa mà dùng policy đã gắn bằng `with_policy`, để danh sách và `call` luôn cùng một policy. `needs_write(name, args)` thành `pub`; `tools/knowledge_mcp` của server dùng nó thay bản chép `tool_changes_vault`.
 
 - Review fix: `Origin` stays `Ui`/`Mcp`/`Server`. Spec D3 says "như hiện nay" and the removed `wiki_core::Origin` had exactly these three variants; catalog writes are `Mcp`, `Wiki::files()` is `Server`. No `Agent`/`Sync` variants added (sync commit messages already report `ui/mcp/server`).
 - Verified by `scripts/agent-test.sh package wiki` (pass) and `cargo tree -p wiki -e normal` (no rmcp/orchestrator/sqlx).

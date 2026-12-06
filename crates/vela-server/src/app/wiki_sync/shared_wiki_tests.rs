@@ -70,3 +70,27 @@ async fn knowledge_mcp_and_sync_share_the_one_writable_wiki() {
     let other = Wiki::builder(WikiConfig::new(&root)).open().unwrap();
     assert!(!other.is_writable());
 }
+
+#[test]
+fn concurrent_first_opens_share_one_writable_wiki() {
+    let temp = tempfile::tempdir().unwrap();
+    let state = state_with_vault(&temp.path().join("vault"));
+
+    let barrier = Arc::new(std::sync::Barrier::new(8));
+    let opened: Vec<Wiki> = (0..8)
+        .map(|_| {
+            let state = state.clone();
+            let barrier = Arc::clone(&barrier);
+            std::thread::spawn(move || {
+                barrier.wait();
+                state.get_or_init_wiki().expect("the wiki opens")
+            })
+        })
+        .collect::<Vec<_>>()
+        .into_iter()
+        .map(|handle| handle.join().unwrap())
+        .collect();
+
+    assert!(opened.iter().all(Wiki::is_writable));
+    assert!(state.get_or_init_wiki().unwrap().is_writable());
+}

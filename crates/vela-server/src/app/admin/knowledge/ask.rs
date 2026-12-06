@@ -3,7 +3,7 @@ use crate::providers::llm::{
     ChatMessage, LlmEvent, LlmProvider, LlmRequest, ToolCall, ToolDefinition,
 };
 use crate::tools::knowledge_mcp::bound_result_chars;
-use ::wiki::{Access, CallCtx, Policy, ReadBudget, ToolError, ToolResult, Wiki};
+use ::wiki::{Access, CallCtx, ReadBudget, ToolError, ToolResult, Wiki};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use futures_util::{StreamExt, stream};
 use serde::Deserialize;
@@ -565,7 +565,7 @@ async fn run_ask(
     let deadline = tokio::time::Instant::now() + limits.max_total_time;
     let tool_definitions = engine
         .tools()
-        .definitions(&Policy::agent_default())
+        .definitions()
         .into_iter()
         .filter(|tool| ASK_TOOLS.contains(&tool.name.as_str()))
         .map(|tool| ToolDefinition {

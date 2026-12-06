@@ -31,8 +31,8 @@ async fn every_handle_can_be_used_once() {
     let _status = wiki.sync().status();
     let _events = wiki.subscribe();
 
-    let tools = wiki.tools();
-    let specs = tools.definitions(&Policy::agent_default());
+    let tools = wiki.tools().with_policy(Policy::agent_default());
+    let specs = tools.definitions();
     assert!(!specs.is_empty());
     let ctx = CallCtx {
         budget: ReadBudget::for_context_limit(32_000),

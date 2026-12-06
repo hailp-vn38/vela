@@ -141,6 +141,19 @@ fn symlinks_leading_outside_the_scope_are_rejected() {
 
 #[cfg(unix)]
 #[test]
+fn writes_reject_a_scope_directory_replaced_by_a_dangling_symlink() {
+    let dir = TempDir::new().unwrap();
+    let wiki = open(dir.path());
+    std::fs::remove_dir_all(dir.path().join("wiki")).unwrap();
+    std::os::unix::fs::symlink(dir.path().join("missing"), dir.path().join("wiki")).unwrap();
+    assert!(matches!(
+        wiki.files().write("wiki/a.md", "evil", None),
+        Err(WikiError::InvalidPath(_))
+    ));
+}
+
+#[cfg(unix)]
+#[test]
 fn opening_rejects_a_scope_directory_symlinked_outside_the_root() {
     let dir = TempDir::new().unwrap();
     let outside = TempDir::new().unwrap();

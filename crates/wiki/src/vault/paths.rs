@@ -15,7 +15,7 @@ pub enum Scope {
 
 impl Scope {
     /// Directory under the vault root; `None` for `All`.
-    pub(super) fn dir(self) -> Option<&'static str> {
+    pub(crate) fn dir(self) -> Option<&'static str> {
         match self {
             Scope::Raw => Some("sources"),
             Scope::Wiki => Some("wiki"),
@@ -89,9 +89,13 @@ impl Vault {
     /// (symlinks included). The deepest existing ancestor is what gets resolved.
     pub(super) fn validate_target(&self, path: &DocPath) -> Result<(), WikiError> {
         let dir = path.scope().dir().expect("a DocPath never has Scope::All");
-        let scope_root = self.root.join(dir);
-        let Ok(scope_root) = scope_root.canonicalize() else {
-            return Ok(()); // Nothing exists yet, so nothing can escape.
+        let scope_dir = self.root.join(dir);
+        let scope_root = match scope_dir.canonicalize() {
+            Ok(scope_root) => scope_root,
+            // Nothing exists yet, so nothing can escape.
+            Err(_) if std::fs::symlink_metadata(&scope_dir).is_err() => return Ok(()),
+            // Something is there but does not resolve, e.g. a dangling symlink.
+            Err(_) => return Err(WikiError::InvalidPath(path.to_vault_string())),
         };
         let mut probe = self.disk_path(path);
         while !probe.exists() {

@@ -1,7 +1,5 @@
 //! Writing ingest results into the vault. These are `pub(crate)`: the catalog
 //! tools `wiki_ingest_source` and `wiki_file_synthesis` call them (ticket 06).
-#![allow(dead_code)] // Called by the catalog ticket; tests exercise them meanwhile.
-
 use super::blocks::{ParsedBlocks, parse_file_blocks};
 use super::log::{LogAction, NewLogEntry};
 use super::{Maintain, render};
@@ -123,6 +121,8 @@ impl Maintain<'_> {
     }
 
     /// Write every `---FILE: wiki/...---` block of `raw_llm_output` (index and log excepted).
+    /// Ported per ticket 04; no production caller yet.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn apply_ingest_file_blocks(
         &self,
         source_rel_path: &str,

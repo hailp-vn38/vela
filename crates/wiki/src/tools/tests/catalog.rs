@@ -23,7 +23,8 @@ pub(super) const ALL: [&str; 15] = [
 fn names(policy: &Policy) -> BTreeSet<String> {
     let (_dir, wiki) = fixture();
     wiki.tools()
-        .definitions(policy)
+        .with_policy(policy.clone())
+        .definitions()
         .into_iter()
         .map(|spec| spec.name)
         .collect()
@@ -65,7 +66,7 @@ fn hidden_tools_are_not_listed() {
 #[test]
 fn definitions_have_object_schemas_without_unsupported_keywords() {
     let (_dir, wiki) = fixture();
-    for spec in wiki.tools().definitions(&Policy::agent_default()) {
+    for spec in wiki.tools().definitions() {
         assert_eq!(spec.parameters["type"], "object", "{}", spec.name);
         assert!(!spec.description.is_empty());
         assert!(!spec.parameters.to_string().contains("\"default\""));

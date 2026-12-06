@@ -15,6 +15,10 @@ pub trait EmbeddingProvider: Send + Sync {
     fn id(&self) -> &str;
     fn dimensions(&self) -> usize;
     fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, EmbedError>;
+    /// Whether nearby vectors mean related text. Hybrid search ignores vectors that do not.
+    fn is_semantic(&self) -> bool {
+        true
+    }
 }
 
 /// Deterministic feature-hashing embedder (word uni/bigrams and char trigrams).
@@ -84,5 +88,10 @@ impl EmbeddingProvider for LocalNgramEmbedder {
 
     fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, EmbedError> {
         Ok(texts.iter().map(|text| self.vector(text)).collect())
+    }
+
+    /// Hashed n-grams overlap on spelling, not meaning.
+    fn is_semantic(&self) -> bool {
+        false
     }
 }

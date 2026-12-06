@@ -42,13 +42,16 @@ Xem spec: [D3](../spec.md#d3-ngữ-nghĩa-vault-của-wiki-core-được-giữ),
 ## Acceptance
 
 - [x] `grep -rn "wiki_core\|wiki_mcp" crates/vela-server/src` không còn kết quả.
-- [ ] Process chỉ mở một `Wiki` writer: test mở state rồi gọi cả knowledge MCP lẫn sync, `Wiki::is_writable()` của bản dùng chung là `true` và không có `Wiki` thứ hai.
+- [x] Process chỉ mở một `Wiki` writer: test mở state rồi gọi cả knowledge MCP lẫn sync, `Wiki::is_writable()` của bản dùng chung là `true` và không có `Wiki` thứ hai.
 - [x] `scripts/agent-test.sh targeted wiki_sync vela-server`, `targeted knowledge_mcp vela-server`, `targeted knowledge vela-server` xanh.
 - [x] Danh sách tool knowledge MCP trả cho client không đổi (so với test hiện có trong `tools/knowledge_mcp/tests.rs`).
 - [x] Test tích hợp git thật xanh trên máy có `git`.
-- [ ] `scripts/agent-test.sh package vela-server` xanh.
+- [x] `scripts/agent-test.sh package vela-server` xanh.
 
 ## Comments
+
+- Review fix (2026-12-06): `AppState::get_or_init_wiki` có race `get → open → set`: hai luồng mở cùng lúc thì luồng sau chỉ được reader và có thể thắng `set`. Thêm `wiki_open_lock` (mở lần đầu tuần tự) và log `wiki_open_failed` thay cho `.ok()?`. Test `concurrent_first_opens_share_one_writable_wiki`. `sync_now` trả `SyncRunError { InProgress, ShuttingDown, Sync(SyncError) }` thay vì nhét trạng thái vào `SyncError::Git(String)`.
+- Shared `Wiki` vẫn chỉ mở khi `flow_wiki_engine` có: đó là cờ "knowledge bật" cho tới ticket 25 (engine bị xóa), không đổi ở đây.
 
 - Review: single-writer-`Wiki` test and full `package vela-server` not verified here; left unticked. `targeted wiki_sync/knowledge_mcp/knowledge` pass.
 

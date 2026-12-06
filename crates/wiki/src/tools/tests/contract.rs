@@ -8,7 +8,8 @@ fn spec(name: &str) -> serde_json::Value {
     let (_dir, wiki) = fixture();
     let spec = wiki
         .tools()
-        .definitions(&Policy::mcp_default())
+        .with_policy(Policy::mcp_default())
+        .definitions()
         .into_iter()
         .find(|spec| spec.name == name)
         .unwrap();

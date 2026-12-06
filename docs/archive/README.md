@@ -25,7 +25,7 @@ Thay thế bởi: [guides/knowledge-wiki.md](../guides/knowledge-wiki.md), [guid
 
 ## Wiki Desktop (`wiki-desktop/`)
 
-App macOS (Tauri 2) đọc/ghi vault Wiki, đã gỡ khỏi repository. Các tài liệu thiết kế `core.md`, `mcp.md`, `git-sync.md` vẫn mô tả phần lớn `wiki-core`/`wiki-mcp` hiện tại, trừ phần shell Tauri và chế độ bridge của `wiki-mcp` (đã bỏ). File khóa vault nay là `.wiki.lock`.
+App macOS (Tauri 2) đọc/ghi vault Wiki, đã gỡ khỏi repository. Các tài liệu thiết kế `core.md`, `mcp.md`, `git-sync.md` mô tả `wiki-core`/`wiki-mcp`; hai crate này đã gộp vào `crates/wiki` (ADR 0166), binary `wiki-mcp` nằm sau feature `mcp`. File khóa vault nay là `.wiki.lock`.
 
 Gồm: [README](wiki-desktop/README.md), [core](wiki-desktop/core.md), [mcp](wiki-desktop/mcp.md), [git-sync](wiki-desktop/git-sync.md), [desktop-shell](wiki-desktop/desktop-shell.md), [ui-reuse](wiki-desktop/ui-reuse.md), [implementation-plan](wiki-desktop/implementation-plan.md), [release-macos](wiki-desktop/release-macos.md).
 

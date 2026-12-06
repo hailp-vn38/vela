@@ -1,6 +1,7 @@
 use super::*;
 use axum::Json;
 use serde::Serialize;
+use crate::app::wiki_sync::SyncRunError;
 use wiki::{DisabledReason, SyncError, SyncReport, SyncStatus};
 
 #[derive(Serialize)]
@@ -73,10 +74,11 @@ pub(in crate::app::admin) async fn knowledge_sync_now(
     }
     match service.sync_now_detached().await {
         Ok(report) => Json::<SyncReport>(report).into_response(),
-        Err(SyncError::Git(message)) if message == "sync_in_progress" => {
-            error(&req, StatusCode::CONFLICT, "sync_in_progress")
+        Err(SyncRunError::InProgress) => error(&req, StatusCode::CONFLICT, "sync_in_progress"),
+        Err(SyncRunError::ShuttingDown) => {
+            error(&req, StatusCode::SERVICE_UNAVAILABLE, "sync_unavailable")
         }
-        Err(error_value) => sync_error(&req, error_value),
+        Err(SyncRunError::Sync(error_value)) => sync_error(&req, error_value),
     }
 }
 

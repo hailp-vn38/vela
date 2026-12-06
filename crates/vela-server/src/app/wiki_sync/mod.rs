@@ -18,6 +18,17 @@ const INGEST_RETRY: Duration = Duration::from_secs(30);
 const INGEST_MAX_WAIT: Duration = Duration::from_secs(10 * 60);
 const SCHEDULER_POLL: Duration = Duration::from_millis(250);
 
+/// Why `sync_now` did not produce a report.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum SyncRunError {
+    #[error("a Wiki vault sync is already running")]
+    InProgress,
+    #[error("Wiki vault sync cancelled during shutdown")]
+    ShuttingDown,
+    #[error(transparent)]
+    Sync(#[from] SyncError),
+}
+
 pub(crate) struct WikiSyncService {
     wiki: Wiki,
     write_gate: Arc<KnowledgeWriteGate>,
@@ -51,8 +62,6 @@ impl WikiSyncService {
         })
     }
 
-    // Admin HTTP/SSE adapters consume these in the follow-on sync-status ticket.
-    #[allow(dead_code)]
     pub(crate) fn status(&self) -> SyncStatus {
         self.status
             .lock()
@@ -60,6 +69,7 @@ impl WikiSyncService {
             .unwrap_or_else(|_| safe_status(self.wiki.sync().status()))
     }
 
+    // Admin SSE consumes this in the follow-on sync-status ticket.
     #[allow(dead_code)]
     pub(crate) fn subscribe(&self) -> broadcast::Receiver<SyncStatus> {
         self.status_events.subscribe()
@@ -73,13 +83,13 @@ impl WikiSyncService {
         let _ = self.status_events.send(status);
     }
 
-    pub(crate) async fn sync_now(self: &Arc<Self>) -> Result<SyncReport, SyncError> {
+    pub(crate) async fn sync_now(self: &Arc<Self>) -> Result<SyncReport, SyncRunError> {
         if self
             .sync_in_progress
             .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
             .is_err()
         {
-            return Err(SyncError::Git("sync_in_progress".into()));
+            return Err(SyncRunError::InProgress);
         }
         struct RunGuard<'a>(&'a AtomicBool);
         impl Drop for RunGuard<'_> {
@@ -103,7 +113,7 @@ impl WikiSyncService {
         )
         .await;
         if !idle {
-            return Err(SyncError::Git("sync cancelled during shutdown".into()));
+            return Err(SyncRunError::ShuttingDown);
         }
 
         self.publish(self.wiki.sync().status());
@@ -122,18 +132,18 @@ impl WikiSyncService {
                     kind: error.kind(),
                     message: error.to_string(),
                 });
-                return Err(error);
+                return Err(error.into());
             }
         };
         let wiki = self.wiki.clone();
-        tokio::task::spawn_blocking(move || wiki.sync().run())
+        Ok(tokio::task::spawn_blocking(move || wiki.sync().run())
             .await
-            .map_err(|error| SyncError::Git(format!("sync worker failed: {error}")))?
+            .map_err(|error| SyncError::Git(format!("sync worker failed: {error}")))??)
     }
 
     /// Runs the whole sync in a detached task, so the write gate and the in-progress flag stay
     /// held until git finishes even if the caller (e.g. an HTTP handler) is cancelled.
-    pub(crate) async fn sync_now_detached(self: &Arc<Self>) -> Result<SyncReport, SyncError> {
+    pub(crate) async fn sync_now_detached(self: &Arc<Self>) -> Result<SyncReport, SyncRunError> {
         let service = Arc::clone(self);
         tokio::spawn(async move { service.sync_now().await })
             .await
@@ -208,7 +218,7 @@ impl WikiSyncService {
                 return;
             }
             if let Err(error) = service.sync_now().await {
-                warn!(kind = ?error.kind(), "initial Wiki vault sync failed");
+                warn!(%error, "initial Wiki vault sync failed");
             }
             let mut synced_write = write_gate.last_write();
             let mut next_periodic = Instant::now() + interval;
@@ -226,7 +236,7 @@ impl WikiSyncService {
                     continue;
                 }
                 if let Err(error) = service.sync_now().await {
-                    warn!(kind = ?error.kind(), "scheduled Wiki vault sync failed");
+                    warn!(%error, "scheduled Wiki vault sync failed");
                 }
                 synced_write = write_gate.last_write();
                 next_periodic = Instant::now() + interval;

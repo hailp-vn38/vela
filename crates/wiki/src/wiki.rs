@@ -67,8 +67,8 @@ impl Wiki {
         )
     }
 
-    /// Embed chunks that have no vector yet; `maintain().refresh()` calls this.
-    #[allow(dead_code)] // Called by the maintain ticket.
+    /// Embed chunks that have no vector yet; production goes through `maintain().refresh()`.
+    #[cfg(test)]
     pub(crate) fn embed_pending(&self) -> Result<usize, WikiError> {
         self.index.embed_pending()
     }

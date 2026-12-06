@@ -43,15 +43,17 @@ Xem spec: [D2](../spec.md#d2-server-dùng-thêm-hàm-tự-do-của-wiki), [D4](.
 
 ## Acceptance
 
-- [ ] `grep -rn "llm_wiki" crates/vela-server/src` chỉ còn trong `services/task_flow/`, `app/state.rs` (trường `flow_wiki_engine`), `services/system/logs/sanitize.rs` và chỗ khởi tạo engine cho flow.
+- [x] `grep -rn "llm_wiki" crates/vela-server/src` chỉ còn trong `services/task_flow/`, `app/state.rs` (trường `flow_wiki_engine`), `services/system/logs/sanitize.rs` và chỗ khởi tạo engine cho flow.
 - [x] `admin_write_page_updates_index_md_without_extra_call`: test HTTP ghi trang qua Admin rồi đọc `wiki/index.md` thấy trang mới.
 - [x] `flow_written_page_reaches_admin_search`: ghi một trang thẳng vào `wiki/` trên đĩa (giả lập agent của flow), chạy một lượt quét của `sources_watch` → tìm kiếm của Admin knowledge thấy trang đó.
 - [x] `snapshot_diff_lists_added_changed_removed`.
-- [ ] Crawl ghi source qua `wiki.files()`; test crawl hiện có xanh.
-- [ ] `scripts/agent-test.sh targeted knowledge vela-server`, `targeted crawl vela-server`, `targeted memory vela-server` xanh.
-- [ ] `scripts/agent-test.sh package vela-server` xanh.
+- [x] Crawl ghi source qua `wiki.files()`; test crawl hiện có xanh.
+- [x] `scripts/agent-test.sh targeted knowledge vela-server`, `targeted crawl vela-server`, `targeted memory vela-server` xanh.
+- [x] `scripts/agent-test.sh package vela-server` xanh.
 
 ## Comments
+
+- Review fix (2026-12-06): phần `llm_wiki` còn lại ngoài các chỗ được phép đều là code test (dựng `flow_wiki_engine` làm cờ knowledge bật): `knowledge_mcp/{host.rs,mod.rs,tests.rs,voice_view_tests.rs}`, `admin/knowledge/{ask.rs,vault_sync_tests.rs}`, `admin/{crawl_tests.rs,background/tests.rs}`. `targeted crawl` và `targeted memory` xanh. Test search trên vault thật từng đỏ do ranking của `wiki::search` lệch llm-wiki-rs; đã sửa ở crate `wiki` (ticket 03 Comments).
 
 - Review: `packages/knowledge-ui` reads none of `total_chunks`/`embedded_chunks`/`pending_embedding_docs`/search `context` from the API (`knowledgeBackend.ts` hardcodes `total_chunks: 0`), so the removed Admin fields need no UI change. Unticked: grep `llm_wiki` (still in ask.rs, host.rs, mod.rs, tests, state.rs - beyond the listed set), crawl/memory targeted runs, `package vela-server`.
 

@@ -1,6 +1,8 @@
 //! `wiki.maintain()`: keeping a vault in order. `refresh`, `lint`, ingest
 //! state as data (no prompts), `index.md`, `log.md` and the `SCHEMA.md` templates.
 
+// Only `apply_ingest_file_blocks` (no caller yet, kept per ticket 04) uses this.
+#[cfg_attr(not(test), allow(dead_code))]
 mod blocks;
 mod clock;
 mod default_schema;
