@@ -205,3 +205,104 @@ async fn tool_writes_artifact_and_agent_reads_it() {
     assert_eq!(result.output.as_deref(), Some("done"));
     orch.shutdown().await.unwrap();
 }
+
+struct FamilyGateway {
+    step: std::sync::atomic::AtomicUsize,
+    id: Arc<std::sync::Mutex<Option<String>>>,
+}
+#[async_trait::async_trait]
+impl ModelGateway for FamilyGateway {
+    fn providers(&self) -> Vec<ModelProvider> {
+        vec![ModelProvider::new("provider", "fingerprint")]
+    }
+    async fn complete(
+        &self,
+        request: &ModelRequest,
+        _: &CancellationToken,
+        _: StreamSink<'_>,
+    ) -> Result<ModelResponse, GatewayError> {
+        let n = self.step.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let calls = match n {
+            0 => vec![orchestrator::ModelToolCall {
+                id: "one".into(),
+                name: "write_sample".into(),
+                arguments: serde_json::json!({}),
+            }],
+            1 => {
+                let id = request
+                    .messages
+                    .iter()
+                    .find(|m| m.tool_call_id.as_deref() == Some("one"))
+                    .unwrap()
+                    .text
+                    .clone();
+                *self.id.lock().unwrap() = Some(id);
+                vec![]
+            }
+            2 => vec![orchestrator::ModelToolCall {
+                id: "two".into(),
+                name: "artifact_read".into(),
+                arguments: serde_json::json!({"artifact_id":self.id.lock().unwrap().clone().unwrap()}),
+            }],
+            _ => {
+                assert!(
+                    request
+                        .messages
+                        .iter()
+                        .any(|m| m.text.contains("PERMISSION_DENIED"))
+                );
+                vec![]
+            }
+        };
+        Ok(ModelResponse {
+            text: if n == 1 || n >= 3 { "done" } else { "" }.into(),
+            finish_reason: "stop".into(),
+            tool_calls: calls,
+            usage: None,
+        })
+    }
+}
+#[tokio::test]
+async fn artifact_read_rejects_other_session_family() {
+    let dir = tempfile::tempdir().unwrap();
+    let id = Arc::new(std::sync::Mutex::new(None));
+    let orch = Orchestrator::builder(OrchestratorConfig::new(dir.path()))
+        .gateway(Arc::new(FamilyGateway {
+            step: std::sync::atomic::AtomicUsize::new(0),
+            id,
+        }))
+        .agents(vec![
+            AgentDefinition::new("agent", "provider", "model")
+                .with_allowed_tools(["write_sample", "artifact_read"]),
+        ])
+        .host_tools(vec![Arc::new(WriteTool)])
+        .build()
+        .await
+        .unwrap();
+    let caller = orchestrator::CallerContext::new("owner", "workspace");
+    for _ in 0..2 {
+        let session = orch.sessions().create(&caller, "agent").await.unwrap();
+        let turn = orch
+            .sessions()
+            .submit(&caller, &session, "go")
+            .await
+            .unwrap();
+        let result = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            loop {
+                let result = orch
+                    .sessions()
+                    .result(&caller, &session, &turn.turn_id)
+                    .await
+                    .unwrap();
+                if result.status != orchestrator::RunStatus::Running {
+                    break result;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(result.output.as_deref(), Some("done"));
+    }
+    orch.shutdown().await.unwrap();
+}
