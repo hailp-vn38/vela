@@ -43,8 +43,12 @@ fn read_optional(path: &Path) -> Result<Option<Vec<u8>>, WikiError> {
 }
 
 impl Vault {
-    /// Hook run after a change reached disk. The index tickets attach here.
-    pub(super) fn after_change(&self, _paths: &[String]) {}
+    /// Hook run after a change reached disk; the index attaches here.
+    pub(super) fn after_change(&self, paths: &[String]) {
+        if let Some(hook) = self.change_hook.get() {
+            hook(paths);
+        }
+    }
 
     pub(super) fn read_page(&self, path: &DocPath) -> Result<Page, WikiError> {
         self.validate_target(path)?;

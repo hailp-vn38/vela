@@ -21,8 +21,8 @@ pub use types::{Applied, Origin, Page, Revision, TreeNode, VaultEvent};
 use crate::WikiError;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock};
 use tokio::sync::broadcast;
 
 pub(crate) struct Vault {
@@ -32,7 +32,10 @@ pub(crate) struct Vault {
     lock_file: Mutex<Option<std::fs::File>>,
     writable: AtomicBool,
     self_writes: Mutex<HashMap<PathBuf, Option<Revision>>>,
+    change_hook: OnceLock<ChangeHook>,
 }
+
+type ChangeHook = Box<dyn Fn(&[String]) + Send + Sync>;
 
 impl Vault {
     pub(crate) fn open(root: &Path) -> Result<Self, WikiError> {
@@ -62,11 +65,17 @@ impl Vault {
             lock_file: Mutex::new(lock_file),
             writable: AtomicBool::new(writable),
             self_writes: Mutex::new(HashMap::new()),
+            change_hook: OnceLock::new(),
         })
     }
 
     pub(crate) fn root(&self) -> &Path {
         &self.root
+    }
+
+    /// Run `hook` with the vault-relative paths after every change that reached disk.
+    pub(crate) fn set_change_hook(&self, hook: impl Fn(&[String]) + Send + Sync + 'static) {
+        let _ = self.change_hook.set(Box::new(hook));
     }
 
     pub(crate) fn is_writable(&self) -> bool {

@@ -1,6 +1,8 @@
+use crate::index::Index;
+use crate::search::Search;
 use crate::sync::SyncState;
 use crate::vault::{Files, Origin, Vault, VaultEvent};
-use crate::{VaultRemote, WikiConfig, WikiError, WikiSync};
+use crate::{EmbeddingProvider, LocalNgramEmbedder, VaultRemote, WikiConfig, WikiError, WikiSync};
 use std::sync::Arc;
 use tokio::sync::broadcast;
 
@@ -9,11 +11,13 @@ use tokio::sync::broadcast;
 pub struct Wiki {
     vault: Vault,
     sync: SyncState,
+    index: Arc<Index>,
 }
 
 pub struct WikiBuilder {
     config: WikiConfig,
     remote: Option<Arc<dyn VaultRemote>>,
+    embedder: Option<Arc<dyn EmbeddingProvider>>,
 }
 
 impl Wiki {
@@ -21,6 +25,7 @@ impl Wiki {
         WikiBuilder {
             config,
             remote: None,
+            embedder: None,
         }
     }
 
@@ -35,6 +40,22 @@ impl Wiki {
     /// File operations; changes are attributed to `Origin::Server`.
     pub fn files(&self) -> Files<'_> {
         Files::new(&self.vault, Origin::Server)
+    }
+
+    /// Lexical, vector and hybrid search over the vault index.
+    pub fn search(&self) -> Search<'_> {
+        Search::new(&self.index)
+    }
+
+    /// Embed chunks that have no vector yet; `maintain().refresh()` calls this.
+    #[allow(dead_code)] // Called by the maintain ticket.
+    pub(crate) fn embed_pending(&self) -> Result<usize, WikiError> {
+        self.index.embed_pending()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn index_total_changes(&self) -> u64 {
+        self.index.total_changes()
     }
 
     pub fn subscribe(&self) -> broadcast::Receiver<VaultEvent> {
@@ -68,9 +89,25 @@ impl WikiBuilder {
         self
     }
 
+    /// Use `embedder` for vectors; defaults to `LocalNgramEmbedder`.
+    pub fn embedder(mut self, embedder: Arc<dyn EmbeddingProvider>) -> Self {
+        self.embedder = Some(embedder);
+        self
+    }
+
     pub fn open(self) -> Result<Wiki, WikiError> {
         let vault = Vault::open(&self.config.root)?;
         let sync = SyncState::new(self.remote, vault.subscribe());
-        Ok(Wiki { vault, sync })
+        let embedder = self
+            .embedder
+            .unwrap_or_else(|| Arc::new(LocalNgramEmbedder::default()));
+        let index = Arc::new(Index::open(vault.root(), vault.is_writable(), embedder)?);
+        let hooked = Arc::clone(&index);
+        vault.set_change_hook(move |paths| {
+            if let Err(error) = hooked.reindex_paths(paths) {
+                tracing::warn!(%error, "failed to update the wiki index");
+            }
+        });
+        Ok(Wiki { vault, sync, index })
     }
 }

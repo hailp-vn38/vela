@@ -12,6 +12,7 @@ test-support = []
 
 [dependencies]
 libc = "0.2"
+rusqlite = { version = "0.32", features = ["bundled", "functions"] }
 serde.workspace = true
 serde_json.workspace = true
 serde_yaml = "0.9"
@@ -19,9 +20,9 @@ sha2.workspace = true
 thiserror.workspace = true
 # Direct version, not the workspace one: the workspace enables `process`, which this crate must not use.
 tokio = { version = "1.54.1", features = ["sync"] }
+tempfile = "3.25"
 tracing.workspace = true
 
 [dev-dependencies]
 # Self dev-dependency turns on the scripted remote for the integration tests.
 wiki = { path = ".", features = ["test-support"] }
-tempfile = "3.25"

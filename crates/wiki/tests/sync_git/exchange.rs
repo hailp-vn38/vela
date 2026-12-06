@@ -29,6 +29,11 @@ fn two_vaults_exchange_markdown_and_publish_external_event() {
         p.b.files().read("wiki/remote-page.md").unwrap().content,
         "# Remote Page\nneedle\n"
     );
+    let hits =
+        p.b.search()
+            .run(&wiki::SearchQuery::new("needle"), wiki::SearchMode::Lex)
+            .unwrap();
+    assert!(hits.iter().any(|hit| hit.path == "wiki/remote-page.md"));
     let external = loop {
         match events.try_recv() {
             Ok(VaultEvent::External { paths }) => break paths,

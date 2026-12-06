@@ -65,6 +65,6 @@ Lệch so với ticket:
 - `no_git_disables_sync_and_ssh_arguments_are_headless` và phần SSH chuyển sang ticket 08. 16/17 kịch bản có mặt.
 - `tests/sync_git/` là thư mục (main + common/exchange/setup) thay vì một file, để mỗi file dưới 300 dòng. Adapter test ở `tests/support/git_remote.rs`.
 - `SyncConfig` bỏ `auth` và `command_timeout`; `SyncReport.pulled/conflicts` và `Conflicted.copies` là `String` vault-relative (`DocPath` không `Serialize`).
-- Chưa có index trong crate (ticket 03): bước build lại index sau merge và commit index dẫn xuất chưa có; `wiki/index.md` xung đột giữ bản local. `index_conflict_is_rebuilt_after_remote_pages_merge` chỉ kiểm không còn marker và trang hai phía đều có. Cần nối reindex vào `run_once` khi ticket 03 vào.
+- Index của trang kéo từ remote được cập nhật qua `notice_external` → change hook của ticket 03 (test kiểm bằng search). Không có commit "rebuild derived index" vì `wiki/index.md` (trang dẫn xuất) chưa có bộ sinh trong crate; khi xung đột giữ bản local. `index_conflict_is_rebuilt_after_remote_pages_merge` chỉ kiểm không còn marker và trang hai phía đều có; ticket maintain cần sinh lại `wiki/index.md`.
 - `wiki` tự làm dev-dependency với feature `test-support` (Cargo.lock thêm một dòng).
 - Sửa nhỏ ngoài `sync/`: `Vault::root()` mới, `lock_writes` thành `pub(crate)`.

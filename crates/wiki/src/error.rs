@@ -13,6 +13,22 @@ pub enum WikiError {
     ReadOnly,
     #[error("I/O error: {0}")]
     Io(String),
+    #[error("Index error: {0}")]
+    Index(String),
+    #[error("Embedding error: {0}")]
+    Embed(String),
+}
+
+impl From<rusqlite::Error> for WikiError {
+    fn from(error: rusqlite::Error) -> Self {
+        Self::Index(error.to_string())
+    }
+}
+
+impl From<crate::EmbedError> for WikiError {
+    fn from(error: crate::EmbedError) -> Self {
+        Self::Embed(error.to_string())
+    }
 }
 
 impl WikiError {
