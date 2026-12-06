@@ -1,6 +1,6 @@
 # ADR 0167 — Wiki Auto-Flow: mỗi nguồn một Task, chạy thẳng `wiki_ingestor`
 
-Status: Đề xuất, 2026-12-06.
+Status: Chấp nhận, 2026-12-06.
 Supersedes (khi chấp nhận): các điều khoản về chặng 10 nguồn, cách ly theo chặng, chờ Task thu thập tối đa 2 giờ và vị trí Collection Ledger của [ADR 0136](0136-collection-ledger-and-bounded-autoflow-batches.md). Các điều khoản khác của 0136 giữ nguyên.
 Depends on: [ADR 0166](0166-orchestrator-wiki-workspace-crates.md).
 

@@ -1,6 +1,6 @@
 # ADR 0166 — Orchestrator và Wiki là hai crate trong workspace, mỗi crate một store
 
-Status: Đề xuất, 2026-12-06.
+Status: Chấp nhận, 2026-12-06.
 Supersedes (khi chấp nhận): [ADR 0127](0127-orchestrator-flow-task-and-wiki-runtime.md).
 Amends (khi chấp nhận): [ADR 0129](0129-admin-managed-subagent-catalog.md), [ADR 0140](0140-server-owned-task-recipes.md), [ADR 0143](0143-required-job-skills-preloaded-into-agent-prompts.md).
 Thiết kế: [orchestrator-wiki-crates-redesign.md](../orchestrator-wiki-crates-redesign.md). Spec và ticket: [.scratch/orchestrator-wiki-crates](../../.scratch/orchestrator-wiki-crates/spec.md).
