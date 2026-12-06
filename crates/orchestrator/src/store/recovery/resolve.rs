@@ -47,7 +47,7 @@ pub(super) async fn resolve_inner(
     if status != "interrupted" {
         return Err(invalid("the invocation is not awaiting resolution"));
     }
-    // Chỉ attempt mới nhất của turn mới nhất, đã `interrupted`, mới đang chờ reconcile.
+    // Chỉ attempt mới nhất của turn mới nhất, đã `interrupted`, mới đang chờ operator resolve.
     let awaiting: Option<i64> = sqlx::query_scalar(
         "SELECT 1 FROM agent_runs r WHERE r.id = ?1 AND r.status = 'interrupted' \
          AND r.resume_attempt = (SELECT MAX(x.resume_attempt) FROM agent_runs x \

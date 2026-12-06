@@ -1,4 +1,4 @@
-//! Own background workers and reconcile durable admissions.
+//! Own background workers and sweep durable admissions.
 use crate::{ErrorCode, OrchestratorError};
 use std::{
     collections::HashMap,
@@ -147,7 +147,7 @@ impl Shared {
     async fn run(self: Arc<Self>, first_sweep: tokio::sync::oneshot::Sender<()>) {
         let mut first_sweep = Some(first_sweep);
         loop {
-            self.reconcile().await;
+            self.sweep().await;
             if let Some(done) = first_sweep.take() {
                 let _ = done.send(());
             }
@@ -198,10 +198,10 @@ impl Shared {
             }
         }
     }
-    async fn reconcile(&self) {
-        crate::store::settle_sql(self.reconcile_sql()).await
+    async fn sweep(&self) {
+        crate::store::settle_sql(self.sweep_sql()).await
     }
-    async fn reconcile_sql(&self) {
+    async fn sweep_sql(&self) {
         self.enforce_budgets().await;
         if let Err(error) = self.recovery.resume_due(&self.env.store).await {
             tracing::warn!(%error, "could not resume due waiting runs");

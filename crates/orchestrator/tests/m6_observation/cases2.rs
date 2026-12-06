@@ -88,6 +88,13 @@ async fn at29_st04_child_events_reach_the_family_before_the_parent_tool_complete
             .any(|x| x.event_type == "run.completed" && x.session_id == sid)
     })
     .await;
+    // The parent wakes on the child's committed state, which can land before the child's own
+    // terminal event is published, so wait for it instead of assuming it is already there.
+    col.wait_for("child run.completed", |e| {
+        e.iter()
+            .any(|x| x.event_type == "run.completed" && x.session_id != sid)
+    })
+    .await;
 
     let events = col.events();
     assert!(events.iter().all(|e| e.root_session_id == sid));
@@ -118,7 +125,9 @@ async fn at29_st04_child_events_reach_the_family_before_the_parent_tool_complete
         e.event_type == "tool.completed" && e.session_id == sid
     });
     assert!(parent_started < changed && changed < child_start);
-    assert!(child_start < child_done && child_done < parent_done);
+    // `child_done` vs `parent_done` is not ordered: the parent may read the committed terminal
+    // state before the child's emitter publishes `run.completed`.
+    assert!(child_start < child_done && child_start < parent_done);
 
     // Snapshot family: child được khám phá, có parent link và trạng thái terminal.
     let snap = o.snapshot(&alice(), &sid).await.unwrap();

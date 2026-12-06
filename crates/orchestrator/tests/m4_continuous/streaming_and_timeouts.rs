@@ -1,4 +1,4 @@
-use super::cases1::{capped_agent, checkpoints, long_work};
+use super::step_caps_and_compaction::checkpoints;
 use super::support::*;
 
 /// AT-26: 20 fragment live đúng thứ tự; SQLite chỉ có message đã commit.

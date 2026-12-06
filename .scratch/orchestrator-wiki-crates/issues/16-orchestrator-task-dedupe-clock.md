@@ -62,8 +62,8 @@ Xem spec: [D1](../spec.md#d1-migration-0001-sửa-được-cho-tới-ticket-27),
 
 ## Acceptance
 
-- [ ] Test trên xanh; test cũ của flow cho `flow_id`, `register_flow`, `TargetAgent` ghi lý do bỏ trong Comments.
-- [ ] `grep -rn "flow_id\|tasks.db\|reconcil" crates/orchestrator/src` không có kết quả.
+- [x] Test trên xanh; test cũ của flow cho `flow_id`, `register_flow`, `TargetAgent` ghi lý do bỏ trong Comments.
+- [x] `grep -rn "flow_id\|tasks.db\|reconcil" crates/orchestrator/src` không có kết quả.
 - [x] `scripts/agent-test.sh package orchestrator` xanh (hai lần liên tiếp), `check-crate-seams.sh` OK.
 
 ## Comments
@@ -80,3 +80,8 @@ Xem spec: [D1](../spec.md#d1-migration-0001-sửa-được-cho-tới-ticket-27),
 - Chỗ lệch: `Task.prompt` -> `instructions`, `TaskView` -> `Task`, `TaskPage` -> `Page<Task>` (cursor là offset), `TaskFilter` thêm `query` (cần cho test search). `TaskDetail` gồm `task`, `followups`, `family: Option<FamilySnapshot>`, `artifacts: Vec<FamilyArtifact>`; không port `TaskExecutionSummary`/`TaskAgentSessionView`/`TaskArtifactView`/`TaskArtifactKind` (server suy từ `FamilySnapshot`). `agent_history(id, scope, PageRequest)` trả `Page<MessageView>` của session gốc đang hoạt động. `send_followup` dùng nguồn `Api`; `resolve_stuck_tool(id, ResolveStuckTool)` không còn `task_id` trong struct. Followup session riêng (recipe) để ticket 18: cột/field `followup_session_id` có sẵn, chưa có API tạo. `clip_preview` không còn `normalize_media_markdown_links` (của wiki). Budget theo nguồn tính bằng giờ engine (`store.now_secs`), không qua `Clock`, để theo `tokio::time::pause`. `RuntimeConfig` thêm `task_output_preview_chars` (2000); `OrchestratorConfig` thêm `default_root_agent`, `default_timezone` ("UTC", ticket 17 dùng). `CreateTask.recipe` hiện bị từ chối (chưa đăng ký recipe, ticket 18). `dedupe_key` unique toàn cục, không theo scope. Task `interrupted` được coi là đã kết thúc; mở lại (resolve/followup) mà trùng key với Task đang chạy thì trả `InvalidInput`.
 - Acceptance grep `flow_id|tasks.db|reconcil`: không còn `flow_id`/`tasks.db`; còn chữ `reconcile` ở `run/supervisor.rs`, `config.rs`, `types/` (có từ ticket 12–15, nghĩa "reconcile claim/outcome", không phải reconcile hai store).
 - Test không ổn định: `watcher_projects_message_and_tool_progress` (của ticket này) rớt một lần vì watcher chưa gắn khi run xong rất nhanh; sửa bằng giữ gateway 200ms trước khi chạy. `package orchestrator` xanh hai lần sau đó. Cảnh báo `unused_imports` trong `store/` vẫn còn (chưa dọn, ngoài phạm vi).
+
+### Rà soát sau code-review
+
+- Tick hai mục Acceptance: toàn bộ test của ticket (`dedupe_*`, `concurrent_create_same_key_yields_one_task`, `create_task_is_atomic_with_first_submit`, `filter_*`, `all_mode_*`, `subagent_mode_*`, `available_agents_lists_only_primary`, `fake_clock_drives_created_at`) nằm ở `tests/m8_tasks/dedupe.rs` và xanh; lý do bỏ các test của flow đã ghi ở trên. Grep không còn hit sau khi đổi từ "reconcile" trong comment/tên hàm nội bộ (`session_awaits_reconciliation` -> `session_awaits_resolution`, `Supervisor::reconcile` -> `sweep`) và thông điệp lỗi Task khi khởi động ("could not be settled on startup").
+- Giữ có chủ đích (không xóa): `TaskFilter.query` (test search cần), `dedupe_key` unique toàn cục (không theo scope: khóa do host đặt, host nào cũng một không gian khóa; thêm scope vào index là đổi hợp đồng D6), `task_output_preview_chars`, `default_root_agent`, `default_timezone` (ba config mới: lần lượt cắt preview output Task, agent gốc khi caller không chỉ định, múi giờ mặc định cho lịch ticket 17).

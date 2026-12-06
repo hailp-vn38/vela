@@ -4,11 +4,10 @@ use child::admit_child_inner;
 
 use super::SessionStore;
 use super::artifact::PublishError;
-use super::codec::{budget_json, db, new_id, parse_budget, parse_policy, policy_json, text_json};
-use super::run::{turn_active_secs_on, turn_tokens_on};
+use super::codec::{budget_json, db, new_id, text_json};
 use super::types::{ChildAdmission, ChildAdmitError, ChildTarget, RunRoute};
 use crate::error::{ErrorCode, OrchestratorError};
-use crate::types::{AcceptedTurn, ArtifactRef, CallerContext, RunBudget, SessionPolicy};
+use crate::types::{AcceptedTurn, ArtifactRef, CallerContext, RunBudget};
 use sqlx::Row;
 
 pub(in crate::store) enum AdmitInTxError {
@@ -178,9 +177,9 @@ impl SessionStore {
         let agent_id: String = row
             .try_get("agent_id")
             .map_err(|e| AdmitInTxError::Other(db("read agent")(e)))?;
-        // Turn mới nhất đang chờ reconcile outcome không xác định: không được đi tiếp tới
+        // Turn mới nhất đang chờ operator resolve outcome không xác định: không được đi tiếp tới
         // model request kế tiếp (docs/18 §18.4.2 `RECOVERY_BLOCKED`).
-        if crate::store::recovery::session_awaits_reconciliation(tx, session_id)
+        if crate::store::recovery::session_awaits_resolution(tx, session_id)
             .await
             .map_err(AdmitInTxError::Other)?
         {

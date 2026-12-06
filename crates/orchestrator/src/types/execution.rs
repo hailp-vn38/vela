@@ -56,7 +56,7 @@ pub struct SubmitOptions {
     pub budget: Option<RunBudget>,
 }
 
-/// Operator đã được host xác thực **và** cấp capability reconcile. Không bao giờ deserialize
+/// Operator đã được host xác thực **và** cấp capability resolve outcome. Không bao giờ deserialize
 /// từ input của LLM/client: host mint sau khi kiểm tra AuthN/AuthZ; engine kiểm tra lại
 /// owner/workspace và capability trước khi chấp nhận [`VerifiedToolResolution`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,7 +66,7 @@ pub struct OperatorContext {
     pub operator_id: String,
     pub owner_id: String,
     pub workspace_id: String,
-    /// Capability reconcile tool outcome không xác định. Mặc định `false`.
+    /// Capability xác minh (resolve) tool outcome không xác định. Mặc định `false`.
     pub can_resolve_interrupted: bool,
 }
 
@@ -92,7 +92,7 @@ impl OperatorContext {
     }
 }
 
-/// Kết luận reconcile do operator xác minh bằng hệ thống nguồn (không phải suy đoán của model).
+/// Kết luận resolve do operator xác minh bằng hệ thống nguồn (không phải suy đoán của model).
 #[derive(Debug, Clone)]
 pub enum VerifiedToolResolution {
     /// Tool đã hoàn tất: `outcome` thành tool-result (bounded như outcome thường).

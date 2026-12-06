@@ -9,32 +9,35 @@
 #![allow(unused_imports)]
 #[path = "m5_recovery/budget.rs"]
 mod budget;
-#[path = "m5_recovery/cases1.rs"]
-mod cases1;
-#[path = "m5_recovery/cases2.rs"]
-mod cases2;
-#[path = "m5_recovery/cases3.rs"]
-mod cases3;
-#[path = "m5_recovery/cases4.rs"]
-mod cases4;
-#[path = "m5_recovery/cases5.rs"]
-mod cases5;
+#[path = "m5_recovery/resume_and_resolution.rs"]
+mod resume_and_resolution;
+#[path = "m5_recovery/attempts_and_routing.rs"]
+mod attempts_and_routing;
+#[path = "m5_recovery/routing_and_cancel.rs"]
+mod routing_and_cancel;
+#[path = "m5_recovery/shutdown.rs"]
+mod shutdown;
+#[path = "m5_recovery/concurrency_and_retry.rs"]
+mod concurrency_and_retry;
 #[path = "m5_recovery/cases6.rs"]
 mod cases6;
-#[path = "m5_recovery/cases7.rs"]
-mod cases7;
-#[path = "m5_recovery/cases8.rs"]
-mod cases8;
+#[path = "m5_recovery/resumable_tools.rs"]
+mod resumable_tools;
+#[path = "m5_recovery/resumable_retry.rs"]
+mod resumable_retry;
 #[path = "m5_recovery/crash.rs"]
 mod crash;
+#[path = "m5_recovery/seed.rs"]
+mod seed;
 #[path = "m5_recovery/support.rs"]
 mod support;
-use cases1::*;
-use cases2::*;
-use cases3::*;
-use cases4::*;
-use cases5::*;
+use resume_and_resolution::*;
+use attempts_and_routing::*;
+use routing_and_cancel::*;
+use shutdown::*;
+use concurrency_and_retry::*;
 use cases6::*;
-use cases7::*;
-use cases8::*;
+use resumable_tools::*;
+use resumable_retry::*;
+use seed::*;
 use support::*;

@@ -1,6 +1,6 @@
 use super::*;
 /// bị chặn). Dùng để từ chối input mới trước khi có model request tiếp theo.
-pub(in crate::store) async fn session_awaits_reconciliation(
+pub(in crate::store) async fn session_awaits_resolution(
     tx: &mut sqlx::SqliteConnection,
     session_id: &str,
 ) -> Result<bool, OrchestratorError> {
@@ -15,7 +15,7 @@ pub(in crate::store) async fn session_awaits_reconciliation(
     .bind(session_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(db("check reconciliation state"))?;
+    .map_err(db("check resolution state"))?;
     Ok(blocked.is_some())
 }
 

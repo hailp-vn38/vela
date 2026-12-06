@@ -2,14 +2,14 @@
 //! crate's `m3_parent_child`. Deterministic fake gateway, not live-provider evidence.
 //!
 //! `delete`, `get` and the budget tests were added by ticket 15.
-#[path = "m3_parent_child/cases1.rs"]
-mod cases1;
-#[path = "m3_parent_child/cases2.rs"]
-mod cases2;
-#[path = "m3_parent_child/cases3.rs"]
-mod cases3;
-#[path = "m3_parent_child/cases4.rs"]
-mod cases4;
+#[path = "m3_parent_child/delegation.rs"]
+mod delegation;
+#[path = "m3_parent_child/child_admission.rs"]
+mod child_admission;
+#[path = "m3_parent_child/child_failures.rs"]
+mod child_failures;
+#[path = "m3_parent_child/child_stops.rs"]
+mod child_stops;
 #[path = "m3_parent_child/delete.rs"]
 mod delete;
 #[path = "m3_parent_child/budget.rs"]

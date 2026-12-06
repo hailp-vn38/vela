@@ -19,6 +19,7 @@ mod access;
 mod backup;
 mod cursor;
 mod errors;
+mod excerpt;
 mod fault;
 mod fsutil;
 mod input;

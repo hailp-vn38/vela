@@ -2,11 +2,10 @@
 
 use super::super::SessionStore;
 use super::super::codec::{
-    db, new_id, parse_budget, parse_policy, sanitize_message, text_json, text_of,
+    db, new_id, sanitize_message, text_json, text_of,
 };
-use super::super::types::RunRecord;
 use crate::error::{ErrorCode, OrchestratorError};
-use crate::types::{AgentResult, CallerContext, ResultError, RunBudget, RunStatus};
+use crate::types::{AgentResult, CallerContext, ResultError, RunStatus};
 use sqlx::Row;
 
 impl SessionStore {

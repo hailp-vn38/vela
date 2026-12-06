@@ -1,5 +1,5 @@
 mod read;
-use read::{ref_from_row, stored_from_row};
+use read::stored_from_row;
 // SQL của bảng `artifacts` và các truy vấn artifact chạm vào `sessions`/`agent_runs`/
 // `tool_invocations`. `ArtifactStore` (filesystem) chỉ gọi qua các hàm ở đây, không tự
 // viết SQL (ADR-007, ADR-016).

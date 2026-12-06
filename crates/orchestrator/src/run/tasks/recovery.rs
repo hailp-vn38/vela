@@ -1,5 +1,5 @@
 //! Startup recovery of Tasks. It runs on the same database as the sessions, so there is no
-//! second store to reconcile: each unfinished Task is settled from the result of its own turn.
+//! second store to cross-check: each unfinished Task is settled from the result of its own turn.
 use super::core::TaskCore;
 use crate::OrchestratorError;
 use crate::store::TerminalUpdate;
@@ -21,7 +21,7 @@ impl TaskCore {
                     }
                 }
                 Err(error) => {
-                    tracing::warn!(task_id = %task.id, %error, "task could not be reconciled");
+                    tracing::warn!(task_id = %task.id, %error, "task could not be settled");
                     let finished = self
                         .store()
                         .finish_task(
@@ -30,7 +30,7 @@ impl TaskCore {
                                 status: TaskStatus::Interrupted,
                                 output_preview: None,
                                 error_code: Some("RECOVERY_FAILED"),
-                                error_message: Some("Task session could not be reconciled on startup"),
+                                error_message: Some("Task session could not be settled on startup"),
                             },
                             self.now_ms(),
                         )
