@@ -140,3 +140,28 @@ fn skill_id_rules() {
         assert!(!valid_skill_id(id));
     }
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn at15_symlink_and_traversal_are_denied() {
+    use std::os::unix::fs::symlink;
+    let root = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    std::fs::write(
+        outside.path().join("SKILL.md"),
+        "---\nname: secret\ndescription: secret\n---\nsecret",
+    )
+    .unwrap();
+    std::fs::create_dir(root.path().join("evil")).unwrap();
+    symlink(
+        outside.path().join("SKILL.md"),
+        root.path().join("evil/SKILL.md"),
+    )
+    .unwrap();
+    symlink(outside.path(), root.path().join("linked")).unwrap();
+    let scan = scan_skill_catalog(root.path(), 16 * 1024).await.unwrap();
+    assert!(scan.skills.is_empty());
+    assert!(scan.skipped.iter().any(|(id, _)| id == "evil"));
+    assert!(scan.skipped.iter().any(|(id, _)| id == "linked"));
+    assert!(!valid_skill_id("../outside"));
+}
