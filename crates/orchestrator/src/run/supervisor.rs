@@ -1,31 +1,27 @@
 //! Own background workers and reconcile durable admissions.
-use crate::{AgentRegistry, ErrorCode, HostTool, ModelGateway, OrchestratorError};
-use crate::{artifact::ArtifactStore, feed::Emitter, store::SessionStore};
+use crate::{ErrorCode, OrchestratorError};
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::HashMap,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
 };
 use tokio::{
-    sync::{Mutex, Notify, RwLock},
+    sync::{Mutex, RwLock},
     task::JoinHandle,
 };
 use tokio_util::sync::CancellationToken;
 
 struct Shared {
-    store: SessionStore,
-    agents: AgentRegistry,
-    gateway: Arc<dyn ModelGateway>,
-    emitter: Emitter,
-    artifacts: ArtifactStore,
-    tools: Arc<BTreeMap<String, Arc<dyn HostTool>>>,
-    runtime: crate::RuntimeConfig,
-    skills: Arc<crate::skill::SkillManager>,
+    env: super::turn::Env,
+    active: Mutex<HashMap<String, Active>>,
+    recovery: super::recovery::Recovery,
+}
+struct Active {
+    root: bool,
     cancel: CancellationToken,
-    wake: Arc<Notify>,
-    active: Mutex<HashMap<String, (bool, JoinHandle<()>)>>,
+    task: JoinHandle<()>,
 }
 pub(super) struct Supervisor {
     shared: Arc<Shared>,
@@ -36,28 +32,11 @@ pub(super) struct Supervisor {
     drop_triggers: AtomicBool,
 }
 impl Supervisor {
-    pub(super) fn start(
-        store: SessionStore,
-        agents: AgentRegistry,
-        gateway: Arc<dyn ModelGateway>,
-        emitter: Emitter,
-        artifacts: ArtifactStore,
-        tools: Arc<BTreeMap<String, Arc<dyn HostTool>>>,
-        runtime: crate::RuntimeConfig,
-        skills: Arc<crate::skill::SkillManager>,
-    ) -> Self {
+    pub(super) fn start(env: super::turn::Env, recovery: super::recovery::Recovery) -> Self {
         let shared = Arc::new(Shared {
-            store,
-            agents,
-            gateway,
-            emitter,
-            artifacts,
-            tools,
-            runtime,
-            skills,
-            cancel: CancellationToken::new(),
-            wake: Arc::new(Notify::new()),
+            env,
             active: Mutex::new(HashMap::new()),
+            recovery,
         });
         let handle = tokio::spawn(shared.clone().run());
         Self {
@@ -81,12 +60,22 @@ impl Supervisor {
         }
         Ok(gate)
     }
+    /// Cancels the worker of `run_id`; `false` when this process has no worker for it.
+    pub(super) async fn cancel_run(&self, run_id: &str) -> bool {
+        match self.shared.active.lock().await.get(run_id) {
+            Some(active) if !active.task.is_finished() => {
+                active.cancel.cancel();
+                true
+            }
+            _ => false,
+        }
+    }
     pub(super) fn notify(&self) {
         #[cfg(feature = "test-support")]
         if self.drop_triggers.load(Ordering::Acquire) {
             return;
         }
-        self.shared.wake.notify_one();
+        self.shared.env.wake.notify_one();
     }
     #[cfg(feature = "test-support")]
     pub(super) fn set_drop_triggers(&self, enabled: bool) {
@@ -95,11 +84,11 @@ impl Supervisor {
     pub(super) async fn shutdown(&self) -> Result<(), OrchestratorError> {
         self.closed.store(true, Ordering::Release);
         drop(self.gate.write().await);
-        if !self.shared.runtime.shutdown_drain.is_zero() {
-            self.shared.wake.notify_one();
+        if !self.shared.env.runtime.shutdown_drain.is_zero() {
+            self.shared.env.wake.notify_one();
             let drain = async {
                 loop {
-                    match self.shared.store.running_claims().await {
+                    match self.shared.env.store.running_claims().await {
                         Ok(claims) if claims.is_empty() => break,
                         Ok(_) => {}
                         Err(error) => {
@@ -110,11 +99,11 @@ impl Supervisor {
                     tokio::time::sleep(std::time::Duration::from_millis(10)).await;
                 }
             };
-            let _ = tokio::time::timeout(self.shared.runtime.shutdown_drain, drain).await;
+            let _ = tokio::time::timeout(self.shared.env.runtime.shutdown_drain, drain).await;
         }
-        self.shared.cancel.cancel();
+        self.shared.env.shutdown.cancel();
         if let Some(mut task) = self.loop_task.lock().await.take() {
-            match tokio::time::timeout(self.shared.runtime.shutdown_grace, &mut task).await {
+            match tokio::time::timeout(self.shared.env.runtime.shutdown_grace, &mut task).await {
                 Ok(Ok(())) => {}
                 Ok(Err(error)) => {
                     tracing::warn!(%error, "supervisor task failed");
@@ -136,7 +125,7 @@ impl Supervisor {
 }
 impl Drop for Supervisor {
     fn drop(&mut self) {
-        self.shared.cancel.cancel();
+        self.shared.env.shutdown.cancel();
     }
 }
 impl Shared {
@@ -144,33 +133,36 @@ impl Shared {
         loop {
             self.reconcile().await;
             tokio::select! {
-                () = self.cancel.cancelled() => break,
-                () = self.wake.notified() => {},
-                () = tokio::time::sleep(self.runtime.supervisor_sweep) => {},
+                () = self.env.shutdown.cancelled() => break,
+                () = self.env.wake.notified() => {},
+                () = tokio::time::sleep(self.env.runtime.supervisor_sweep) => {},
             }
         }
         let tasks = std::mem::take(&mut *self.active.lock().await);
-        for (_, (_, task)) in tasks {
-            if let Err(error) = task.await {
+        for (_, active) in tasks {
+            if let Err(error) = active.task.await {
                 tracing::warn!(%error, "run task failed");
             }
         }
     }
     async fn reconcile(&self) {
+        if let Err(error) = self.recovery.resume_due(&self.env.store).await {
+            tracing::warn!(%error, "could not resume due waiting runs");
+        }
         let mut active = self.active.lock().await;
         let finished: Vec<_> = active
             .iter()
-            .filter(|(_, (_, task))| task.is_finished())
+            .filter(|(_, active)| active.task.is_finished())
             .map(|(id, _)| id.clone())
             .collect();
         for id in finished {
-            if let Some((_, task)) = active.remove(&id) {
-                if let Err(error) = task.await {
+            if let Some(active) = active.remove(&id) {
+                if let Err(error) = active.task.await {
                     tracing::warn!(%error, "run task failed");
                 }
             }
         }
-        let claims = match self.store.running_claims().await {
+        let claims = match self.env.store.running_claims().await {
             Ok(claims) => claims,
             Err(error) => {
                 tracing::warn!(%error, "could not list run claims");
@@ -181,41 +173,38 @@ impl Shared {
             if active.contains_key(&id) {
                 continue;
             }
-            let root_count = active.values().filter(|(root, _)| *root).count();
+            let root_count = active.values().filter(|a| a.root).count();
             if !is_child
                 && self
+                    .env
                     .runtime
                     .max_concurrent_root_runs
                     .is_some_and(|max| root_count >= max)
             {
                 continue;
             }
-            let run = match self.store.load_run(&id).await {
+            let run = match self.env.store.load_run(&id).await {
                 Ok(Some(run)) => run,
                 _ => continue,
             };
-            let Some(agent) = self.agents.get(&run.agent_id).cloned() else {
+            let Some(agent) = self.env.agents.get(&run.agent_id).cloned() else {
                 continue;
             };
-            let worker = super::turn::worker::execute(
-                self.store.clone(),
-                self.gateway.clone(),
-                self.emitter.clone(),
-                run,
-                agent,
-                self.cancel.child_token(),
-                self.cancel.clone(),
-                self.tools.clone(),
-                self.artifacts.clone(),
-                self.runtime.clone(),
-                self.skills.clone(),
-            );
-            let wake = self.wake.clone();
+            let run_cancel = self.env.shutdown.child_token();
+            let worker = super::turn::worker::execute(self.env.clone(), run, agent, run_cancel.clone());
+            let wake = self.env.wake.clone();
             let task = tokio::spawn(async move {
                 worker.await;
                 wake.notify_one();
             });
-            active.insert(id, (!is_child, task));
+            active.insert(
+                id,
+                Active {
+                    root: !is_child,
+                    cancel: run_cancel,
+                    task,
+                },
+            );
         }
     }
 }

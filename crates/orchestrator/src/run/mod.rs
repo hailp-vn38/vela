@@ -3,7 +3,7 @@ use crate::store::SessionStore;
 use crate::{
     AgentDefinition, AgentRegistry, ConfigReason, HostTool, ModelGateway, OrchestratorError,
 };
-use std::{collections::HashSet, path::PathBuf, sync::Arc};
+use std::{collections::{BTreeMap, HashSet}, path::PathBuf, sync::Arc};
 
 pub struct OrchestratorConfig {
     pub store_dir: PathBuf,
@@ -34,6 +34,7 @@ pub struct Orchestrator {
     gateway: Arc<dyn ModelGateway>,
     emitter: crate::feed::Emitter,
     supervisor: supervisor::Supervisor,
+    recovery: recovery::Recovery,
     page_size: u32,
 }
 
@@ -76,20 +77,11 @@ impl Sessions<'_> {
                 "text must not be empty",
             ));
         }
-        let providers = self.0.gateway.providers();
         let turn = crate::store::settle_sql(self.0.store.admit_turn_with_artifacts(
                 caller,
                 session_id,
                 text,
-                |agent_id| {
-                    let agent = self.0.agents.get(agent_id)?;
-                    let provider = providers.iter().find(|p| p.id == agent.provider_id)?;
-                    Some(crate::store::RunRoute {
-                        provider_id: agent.provider_id.clone(),
-                        model_id: agent.model_id.clone(),
-                        fingerprint: provider.fingerprint.clone(),
-                    })
-                },
+                |agent_id| recovery::route_of(&self.0.agents, self.0.gateway.as_ref(), agent_id),
                 &[],
                 0,
                 None,
@@ -101,6 +93,60 @@ impl Sessions<'_> {
             .await;
         self.0.supervisor.notify();
         Ok(turn)
+    }
+
+    /// Cancels the active run of a session and of the child it is waiting on. Idempotent.
+    pub async fn cancel(
+        &self,
+        caller: &crate::CallerContext,
+        session_id: &str,
+    ) -> Result<(), OrchestratorError> {
+        let _admission = self.0.supervisor.admission().await?;
+        crate::store::settle_sql(async {
+            self.0.store.authorize(caller, session_id).await?;
+            // Parent first: it stops before its child is cancelled, so no fake child result is stored.
+            for run_id in self.0.store.active_run_family(session_id).await? {
+                if self.0.supervisor.cancel_run(&run_id).await {
+                    continue;
+                }
+                let cancelled = self
+                    .0
+                    .store
+                    .finish_run_without_final(
+                        &run_id,
+                        crate::types::RunStatus::Cancelled,
+                        "CANCELLED",
+                        "the run was cancelled",
+                    )
+                    .await?;
+                if cancelled {
+                    self.0
+                        .emitter
+                        .run_terminal(&run_id, crate::types::RunStatus::Cancelled, Some("CANCELLED"))
+                        .await;
+                } else {
+                    // A worker was spawned in between.
+                    self.0.supervisor.cancel_run(&run_id).await;
+                }
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    /// Resumes a session (and the descendants it waits for) parked in `waiting_retry`/`waiting_user`.
+    pub async fn resume_waiting(
+        &self,
+        caller: &crate::CallerContext,
+        session_id: &str,
+    ) -> Result<(), OrchestratorError> {
+        let _admission = self.0.supervisor.admission().await?;
+        self.0.store.authorize(caller, session_id).await?;
+        let report = self.0.recovery.resume_waiting(&self.0.store, session_id).await?;
+        if report.resumed > 0 {
+            self.0.supervisor.notify();
+        }
+        Ok(())
     }
 
     pub async fn create(
@@ -252,39 +298,55 @@ impl OrchestratorBuilder {
             None,
         )
         .await?;
-        let tool_map = Arc::new(
+        let tool_map: Arc<BTreeMap<String, Arc<dyn HostTool>>> = Arc::new(
             self.tools
                 .into_iter()
                 .map(|tool| (tool.descriptor().name, tool))
                 .collect(),
         );
         let page_size = self.config.runtime.page_size;
-        let supervisor = supervisor::Supervisor::start(
-            store.clone(),
+        let recovery = recovery::Recovery::new(
             agents.clone(),
             gateway.clone(),
-            emitter.clone(),
-            artifacts,
-            tool_map,
-            self.config.runtime,
-            Arc::new(skills),
+            executor::permissions::replay_safe_names(&tool_map),
+            self.config.runtime.max_resume_attempts,
         );
+        recovery.at_startup(&store).await?;
+        let env = turn::Env {
+            store: store.clone(),
+            agents: agents.clone(),
+            gateway: gateway.clone(),
+            emitter: emitter.clone(),
+            artifacts,
+            tools: tool_map,
+            runtime: self.config.runtime,
+            skills: Arc::new(skills),
+            shutdown: tokio_util::sync::CancellationToken::new(),
+            wake: Arc::new(tokio::sync::Notify::new()),
+        };
+        let supervisor = supervisor::Supervisor::start(env, recovery.clone());
         Ok(Orchestrator {
             store,
             agents,
             gateway,
             emitter,
             supervisor,
+            recovery,
             page_size,
         })
     }
 }
 
+mod compaction;
+#[cfg(feature = "test-support")]
+pub(crate) use compaction::SUMMARY_SYSTEM;
 mod executor;
 mod prompt;
+mod recovery;
 mod router;
 #[cfg(test)]
 #[path = "router_tests.rs"]
 mod router_tests;
+mod subagent;
 mod supervisor;
 mod turn;

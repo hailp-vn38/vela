@@ -113,3 +113,33 @@ pub(super) async fn gateway_failure(
         }
     }
 }
+
+/// Ends a run whose token was cancelled: shutdown interrupts it (recoverable), a user cancel is final.
+pub(super) async fn stopped(
+    store: &SessionStore,
+    emitter: &Emitter,
+    run: &RunRecord,
+    shutdown: &tokio_util::sync::CancellationToken,
+) {
+    if shutdown.is_cancelled() {
+        terminal(
+            store,
+            emitter,
+            run,
+            RunStatus::Interrupted,
+            "SHUTTING_DOWN",
+            "the run was interrupted by shutdown",
+        )
+        .await;
+    } else {
+        terminal(
+            store,
+            emitter,
+            run,
+            RunStatus::Cancelled,
+            "CANCELLED",
+            "the run was cancelled",
+        )
+        .await;
+    }
+}
