@@ -17,10 +17,7 @@ pub use gateway_executor::GatewayOrchestratorExecutor;
 #[cfg(test)]
 pub(crate) use media_backend::build_generated_video_payload;
 pub(crate) use media_backend::install_server_media_runtime;
-pub use media_backend::{
-    CatalogAsrTranscriberBackend, CatalogImageGeneratorBackend, CatalogMediaBackend,
-    CatalogTtsSynthesizerBackend, CatalogVideoGeneratorBackend,
-};
+pub use media_backend::{CatalogMediaBackend, CatalogVideoGeneratorBackend};
 pub use persistence::{
     AgentConfigOverride, PersistedBackgroundSettings, ValidCustomSubagentRef,
     load_persisted_settings, save_persisted_settings, write_agent_prompts,
