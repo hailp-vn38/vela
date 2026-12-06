@@ -4,7 +4,7 @@ Phần Device MCP và Session Tool Catalog được triển khai thêm trong [th
 
 Trạng thái: đã chấp nhận ([ADR 0148](adr/0148-uniform-tool-result-and-bounded-async-tool-calls.md)), đã triển khai (ticket 01–05 resolved). Ngày: 2026-11-15. Ticket: `.scratch/tool-round-dispatch/`.
 
-Phạm vi: phần ghép nối tool trong `SessionActor` (`crates/vela-server/src/session/actor/tools/` và `session/actor/mcp.rs`). Các module `tools/external_mcp`, `tools/system_mcp`, `tools/knowledge_mcp` và crate `wiki-mcp` không đổi interface.
+Phạm vi: phần ghép nối tool trong `SessionActor` (`crates/vela-server/src/session/actor/tools/` và `session/actor/mcp.rs`). Các module `tools/external_mcp`, `tools/system_mcp`, `tools/knowledge_mcp` và crate `wiki` (binary `wiki-mcp`) không đổi interface.
 
 Tài liệu dùng từ vựng deep-module: **module**, **interface**, **seam**, **adapter**, **depth**, **leverage**, **locality**.
 
