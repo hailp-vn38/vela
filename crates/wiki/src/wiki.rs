@@ -2,8 +2,9 @@ use crate::graph::Graph;
 use crate::index::Index;
 use crate::maintain::Maintain;
 use crate::search::Search;
+use crate::sync::SyncState;
 use crate::vault::{Files, Origin, Vault, VaultEvent};
-use crate::{EmbeddingProvider, LocalNgramEmbedder, WikiConfig, WikiError};
+use crate::{EmbeddingProvider, LocalNgramEmbedder, VaultRemote, WikiConfig, WikiError, WikiSync};
 use std::sync::Arc;
 use tokio::sync::broadcast;
 
@@ -11,11 +12,13 @@ use tokio::sync::broadcast;
 /// others are readers and never write into the vault.
 pub struct Wiki {
     vault: Vault,
+    sync: SyncState,
     index: Arc<Index>,
 }
 
 pub struct WikiBuilder {
     config: WikiConfig,
+    remote: Option<Arc<dyn VaultRemote>>,
     embedder: Option<Arc<dyn EmbeddingProvider>>,
 }
 
@@ -23,7 +26,16 @@ impl Wiki {
     pub fn builder(config: WikiConfig) -> WikiBuilder {
         WikiBuilder {
             config,
+            remote: None,
             embedder: None,
+        }
+    }
+
+    /// Synchronization with the vault's git remote.
+    pub fn sync(&self) -> WikiSync<'_> {
+        WikiSync {
+            vault: &self.vault,
+            state: &self.sync,
         }
     }
 
@@ -88,6 +100,12 @@ impl Wiki {
 }
 
 impl WikiBuilder {
+    /// The port through which sync reaches git; without it sync is disabled.
+    pub fn remote(mut self, remote: Arc<dyn VaultRemote>) -> Self {
+        self.remote = Some(remote);
+        self
+    }
+
     /// Use `embedder` for vectors; defaults to `LocalNgramEmbedder`.
     pub fn embedder(mut self, embedder: Arc<dyn EmbeddingProvider>) -> Self {
         self.embedder = Some(embedder);
@@ -96,6 +114,7 @@ impl WikiBuilder {
 
     pub fn open(self) -> Result<Wiki, WikiError> {
         let vault = Vault::open(&self.config.root)?;
+        let sync = SyncState::new(self.remote, vault.subscribe());
         let embedder = self
             .embedder
             .unwrap_or_else(|| Arc::new(LocalNgramEmbedder::default()));
@@ -106,6 +125,6 @@ impl WikiBuilder {
                 tracing::warn!(%error, "failed to update the wiki index");
             }
         });
-        Ok(Wiki { vault, index })
+        Ok(Wiki { vault, sync, index })
     }
 }

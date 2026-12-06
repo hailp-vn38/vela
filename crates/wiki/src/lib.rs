@@ -10,6 +10,7 @@ mod maintain;
 #[allow(dead_code)] // Parser and chunker are consumed by the index tickets.
 mod markdown;
 mod search;
+mod sync;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 mod vault;
@@ -28,6 +29,11 @@ pub use markdown::{
     ParsedFrontmatter, TypedMetaValue, fold_vietnamese, parse_frontmatter, slugify,
 };
 pub use search::{Hit, Search, SearchMode, SearchQuery};
+pub use sync::{
+    DeferReason, DisabledReason, GitAuthor, MergeOutcome, PushOutcome, RemoteError, SyncConfig,
+    SyncError, SyncErrorKind, SyncReport, SyncStatus, VaultRemote, WikiSync, classify_stderr,
+    is_unsafe_remote, safe_remote, sanitize,
+};
 pub use vault::{
     Applied, DocPath, Files, Origin, Page, Revision, Scope, TreeNode, VaultEvent, WriteTopicSource,
     WrittenTopicSource,

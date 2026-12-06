@@ -1,5 +1,7 @@
 //! Test doubles shared by unit tests and downstream crates (`test-support` feature).
 
+#[cfg(feature = "test-support")]
+pub use crate::sync::ScriptedRemote;
 use crate::{EmbedError, EmbeddingProvider};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
