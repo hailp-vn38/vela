@@ -1,6 +1,6 @@
 # 07: `wiki`: binary `wiki-mcp` sau feature `mcp`
 
-Status: ready-for-agent
+Status: resolved
 
 **What to build:** Binary MCP stdio nằm trong crate `wiki`, chỉ build khi bật feature `mcp`, phục vụ catalog của ticket 06 với timeout và giới hạn đồng thời của MCP.
 
@@ -51,3 +51,9 @@ Xem spec: [Kiểm tra cuối](../spec.md#kiểm-tra-cuối-sau-ticket-26). TK §
 - [ ] `scripts/agent-test.sh run -- cargo build -p wiki --features mcp --bin wiki-mcp` xanh.
 
 ## Comments
+
+## Answer
+
+`crates/wiki/src/bin/wiki-mcp/` (`main.rs`, `args.rs`, `handler.rs`, `limits.rs`, `tests.rs`) sau feature `mcp` (`dep:rmcp` optional chỉ `server`+`transport-io`, bật thêm `tokio/{time,macros,rt-multi-thread}`); `tests/mcp_stdio.rs` (3 test, 15 tool). `Limits::run`/`serve_call` giữ semaphore + `tokio::time::timeout`, hết giờ hủy token và trả `ToolError::Timeout`; test `call_times_out_and_cancels`, `concurrency_limit_is_enforced` chạy trong bin (`cargo test -p wiki --features mcp --bin wiki-mcp`). Cờ: `--vault`, `--allow-write`, `--timeout-secs`, `--max-concurrency`, `--max-result-chars`. `cargo tree -p wiki -e normal` không có `rmcp`; clippy `-D warnings`, `check-crate-seams.sh` sạch.
+
+Lệch: bin nằm ở `src/bin/wiki-mcp/main.rs` (thư mục, để tách file <300 dòng) thay vì `src/bin/wiki-mcp.rs`; tên tool thật là `wiki_patch_file`, `wiki_ingest_source`, `wiki_file_synthesis`; `rmcp` dev-dependency thêm `client`+`transport-child-process`.
