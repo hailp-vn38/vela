@@ -83,6 +83,23 @@ impl Supervisor {
     pub(super) async fn shutdown(&self) -> Result<(), OrchestratorError> {
         self.closed.store(true, Ordering::Release);
         drop(self.gate.write().await);
+        if !self.shared.runtime.shutdown_drain.is_zero() {
+            self.shared.wake.notify_one();
+            let drain = async {
+                loop {
+                    match self.shared.store.running_claims().await {
+                        Ok(claims) if claims.is_empty() => break,
+                        Ok(_) => {}
+                        Err(error) => {
+                            tracing::warn!(%error, "could not inspect runs while draining");
+                            break;
+                        }
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                }
+            };
+            let _ = tokio::time::timeout(self.shared.runtime.shutdown_drain, drain).await;
+        }
         self.shared.cancel.cancel();
         if let Some(mut task) = self.loop_task.lock().await.take() {
             match tokio::time::timeout(self.shared.runtime.shutdown_grace, &mut task).await {

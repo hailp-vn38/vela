@@ -239,3 +239,67 @@ async fn provider_auth_failure_waits_for_user() {
     assert_eq!(result.status, orchestrator::RunStatus::WaitingUser);
     orch.shutdown().await.unwrap();
 }
+
+struct DrainGateway {
+    entered: Arc<tokio::sync::Notify>,
+    release: Arc<tokio::sync::Notify>,
+}
+#[async_trait::async_trait]
+impl ModelGateway for DrainGateway {
+    fn providers(&self) -> Vec<ModelProvider> {
+        vec![ModelProvider::new("provider", "fingerprint")]
+    }
+    async fn complete(
+        &self,
+        _: &ModelRequest,
+        _: &CancellationToken,
+        _: StreamSink<'_>,
+    ) -> Result<ModelResponse, GatewayError> {
+        self.entered.notify_one();
+        self.release.notified().await;
+        Ok(ModelResponse {
+            text: "drained".into(),
+            finish_reason: "stop".into(),
+            tool_calls: vec![],
+            usage: None,
+        })
+    }
+}
+#[tokio::test]
+async fn shutdown_drain_allows_active_turn_to_finish() {
+    let dir = tempfile::tempdir().unwrap();
+    let entered = Arc::new(tokio::sync::Notify::new());
+    let release = Arc::new(tokio::sync::Notify::new());
+    let mut runtime = orchestrator::RuntimeConfig::default();
+    runtime.shutdown_drain = std::time::Duration::from_secs(1);
+    let gateway = Arc::new(DrainGateway {
+        entered: entered.clone(),
+        release: release.clone(),
+    });
+    let build = || {
+        Orchestrator::builder(OrchestratorConfig::new(dir.path()).with_runtime(runtime.clone()))
+            .gateway(gateway.clone())
+            .agents(vec![AgentDefinition::new("agent", "provider", "model")])
+    };
+    let orch = build().build().await.unwrap();
+    let caller = orchestrator::CallerContext::new("owner", "workspace");
+    let session = orch.sessions().create(&caller, "agent").await.unwrap();
+    let turn = orch
+        .sessions()
+        .submit(&caller, &session, "hello")
+        .await
+        .unwrap();
+    entered.notified().await;
+    let shutdown = tokio::spawn(orch.shutdown());
+    tokio::task::yield_now().await;
+    release.notify_one();
+    shutdown.await.unwrap().unwrap();
+    let reopened = build().build().await.unwrap();
+    let result = reopened
+        .sessions()
+        .result(&caller, &session, &turn.turn_id)
+        .await
+        .unwrap();
+    assert_eq!(result.output.as_deref(), Some("drained"));
+    reopened.shutdown().await.unwrap();
+}
