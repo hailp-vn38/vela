@@ -2,6 +2,7 @@
 //! map sang đây; core không deserialize trực tiếp.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, RwLock};
 
 use crate::error::{ConfigReason, OrchestratorError};
 use crate::model::{ModelParams, ReasoningEffort};
@@ -161,10 +162,11 @@ impl AgentDefinition {
     }
 }
 
-/// Registry bất biến sau khi build; mỗi run sẽ snapshot definition đã resolve (M1+).
+/// Registry dùng chung giữa các clone; `replace` đổi định nghĩa cho run mới, còn mỗi run giữ bản
+/// `AgentDefinition` đã resolve lúc bắt đầu.
 #[derive(Debug, Clone)]
-pub struct AgentRegistry {
-    definitions: HashMap<String, AgentDefinition>,
+pub(crate) struct AgentRegistry {
+    definitions: Arc<RwLock<Arc<HashMap<String, AgentDefinition>>>>,
 }
 
 impl AgentRegistry {
@@ -175,6 +177,29 @@ impl AgentRegistry {
         provider_ids: &HashSet<String>,
         registered_tools: &HashSet<String>,
     ) -> Result<Self, OrchestratorError> {
+        let map = Self::validated(definitions, provider_ids, registered_tools).await?;
+        Ok(Self {
+            definitions: Arc::new(RwLock::new(Arc::new(map))),
+        })
+    }
+
+    /// Validate rồi thay toàn bộ định nghĩa; lỗi thì giữ nguyên bản cũ.
+    pub(crate) async fn replace(
+        &self,
+        definitions: Vec<AgentDefinition>,
+        provider_ids: &HashSet<String>,
+        registered_tools: &HashSet<String>,
+    ) -> Result<(), OrchestratorError> {
+        let map = Self::validated(definitions, provider_ids, registered_tools).await?;
+        *self.definitions.write().unwrap_or_else(|p| p.into_inner()) = Arc::new(map);
+        Ok(())
+    }
+
+    async fn validated(
+        definitions: Vec<AgentDefinition>,
+        provider_ids: &HashSet<String>,
+        registered_tools: &HashSet<String>,
+    ) -> Result<HashMap<String, AgentDefinition>, OrchestratorError> {
         if definitions.is_empty() {
             return Err(OrchestratorError::config(
                 ConfigReason::NoAgents,
@@ -217,15 +242,22 @@ impl AgentRegistry {
                 }
             }
         }
-        Ok(Self { definitions: map })
+        Ok(map)
     }
 
-    pub fn get(&self, id: &str) -> Option<&AgentDefinition> {
-        self.definitions.get(id)
+    fn current(&self) -> Arc<HashMap<String, AgentDefinition>> {
+        self.definitions.read().unwrap_or_else(|p| p.into_inner()).clone()
     }
 
-    pub fn list(&self) -> impl Iterator<Item = &AgentDefinition> {
-        self.definitions.values()
+    pub(crate) fn get(&self, id: &str) -> Option<AgentDefinition> {
+        self.current().get(id).cloned()
+    }
+
+    /// Mọi định nghĩa, sắp theo id.
+    pub(crate) fn list(&self) -> Vec<AgentDefinition> {
+        let mut defs: Vec<_> = self.current().values().cloned().collect();
+        defs.sort_by(|a, b| a.id.cmp(&b.id));
+        defs
     }
 }
 

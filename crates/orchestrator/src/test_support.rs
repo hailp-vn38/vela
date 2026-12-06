@@ -4,6 +4,8 @@ use std::path::Path;
 
 mod scripted;
 pub use scripted::ScriptedGateway;
+pub use crate::artifact::ArtifactFault;
+pub use crate::feed::FeedFault;
 
 pub struct StoreProbe(SessionStore);
 

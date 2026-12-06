@@ -12,6 +12,10 @@ pub struct OrchestratorBuilder {
     pub(super) gateway: Option<Arc<dyn ModelGateway>>,
     pub(super) agents: Vec<AgentDefinition>,
     pub(super) tools: Vec<Arc<dyn HostTool>>,
+    #[cfg(feature = "test-support")]
+    pub(super) feed_fault: Option<Arc<crate::feed::FeedFault>>,
+    #[cfg(feature = "test-support")]
+    pub(super) artifact_fault: Option<Arc<crate::artifact::ArtifactFault>>,
 }
 impl OrchestratorBuilder {
     pub fn gateway(mut self, gateway: Arc<dyn ModelGateway>) -> Self {
@@ -22,10 +26,24 @@ impl OrchestratorBuilder {
         self.agents = agents;
         self
     }
+    /// Adds tools; calling it again appends to the ones already given.
     pub fn host_tools(mut self, tools: Vec<Arc<dyn HostTool>>) -> Self {
-        self.tools = tools;
+        self.tools.extend(tools);
         self
     }
+    /// Test hook: distorts feed publication after the database commit.
+    #[cfg(feature = "test-support")]
+    pub fn feed_fault(mut self, fault: Arc<crate::feed::FeedFault>) -> Self {
+        self.feed_fault = Some(fault);
+        self
+    }
+    /// Test hook: fails artifact staging, publication or checkpoint writes on demand.
+    #[cfg(feature = "test-support")]
+    pub fn artifact_fault(mut self, fault: Arc<crate::artifact::ArtifactFault>) -> Self {
+        self.artifact_fault = Some(fault);
+        self
+    }
+
     pub async fn build(self) -> Result<Orchestrator, OrchestratorError> {
         self.config.runtime.validate()?;
         let gateway: Arc<dyn ModelGateway> = Arc::new(router::GatewayRouter::new(vec![
@@ -73,14 +91,17 @@ impl OrchestratorBuilder {
         }
         let agents = AgentRegistry::build(self.agents, &providers, &tools).await?;
         let store = SessionStore::open(&self.config.store_dir).await?;
-        let emitter = crate::feed::Emitter::new(
-            crate::feed::ExecutionFeed::new(
-                self.config.runtime.event_capacity,
-                self.config.runtime.event_delta_max_bytes,
-                Vec::new(),
-            ),
-            store.clone(),
+        let feed = crate::feed::ExecutionFeed::new(
+            self.config.runtime.event_capacity,
+            self.config.runtime.event_delta_max_bytes,
+            Vec::new(),
         );
+        #[cfg(feature = "test-support")]
+        let feed = match self.feed_fault {
+            Some(fault) => feed.with_fault(fault),
+            None => feed,
+        };
+        let emitter = crate::feed::Emitter::new(feed, store.clone());
         let skills = match &self.config.skills_dir {
             Some(path) => {
                 crate::scan_skill_catalog(path, self.config.runtime.skill_max_bytes)
@@ -93,6 +114,9 @@ impl OrchestratorBuilder {
             store.clone(),
             &self.config.store_dir,
             crate::artifact::ArtifactLimits::from_runtime(&self.config.runtime),
+            #[cfg(feature = "test-support")]
+            self.artifact_fault,
+            #[cfg(not(feature = "test-support"))]
             None,
         )
         .await?;
@@ -102,13 +126,16 @@ impl OrchestratorBuilder {
                 .map(|tool| (tool.descriptor().name, tool))
                 .collect(),
         );
-        let page_size = self.config.runtime.page_size;
+        let tool_names: HashSet<String> = tool_map.keys().cloned().collect();
+        let skills = crate::skill::SkillHandle::new(skills);
         let recovery = recovery::Recovery::new(
             agents.clone(),
             gateway.clone(),
             executor::permissions::replay_safe_names(&tool_map),
             self.config.runtime.max_resume_attempts,
         );
+        // Under the owner lock: files from a crashed publish are removed, committed ones are kept.
+        artifacts.sweep_configured_orphans().await?;
         recovery.at_startup(&store).await?;
         let env = turn::Env {
             store: store.clone(),
@@ -118,12 +145,12 @@ impl OrchestratorBuilder {
             artifacts: artifacts.clone(),
             tools: tool_map,
             runtime: self.config.runtime.clone(),
-            skills: Arc::new(skills),
+            skills: skills.clone(),
             shutdown: tokio_util::sync::CancellationToken::new(),
             wake: Arc::new(tokio::sync::Notify::new()),
             drop_wakes: Arc::default(),
         };
-        let supervisor = supervisor::Supervisor::start(env, recovery.clone());
+        let supervisor = supervisor::Supervisor::start(env, recovery.clone()).await;
         Ok(Orchestrator {
             store,
             agents,
@@ -132,8 +159,11 @@ impl OrchestratorBuilder {
             supervisor,
             recovery,
             artifacts,
+            skills,
+            skills_dir: self.config.skills_dir,
+            tool_names,
+            store_dir: self.config.store_dir,
             runtime: self.config.runtime,
-            page_size,
         })
     }
 }

@@ -30,13 +30,17 @@ pub(super) struct Supervisor {
     closed: AtomicBool,
 }
 impl Supervisor {
-    pub(super) fn start(env: super::turn::Env, recovery: super::recovery::Recovery) -> Self {
+    /// Spawns the supervisor loop and returns once its first sweep has finished, so claims
+    /// admitted after `build` are never raced by the start-up sweep.
+    pub(super) async fn start(env: super::turn::Env, recovery: super::recovery::Recovery) -> Self {
         let shared = Arc::new(Shared {
             env,
             active: Mutex::new(HashMap::new()),
             recovery,
         });
-        let handle = tokio::spawn(shared.clone().run());
+        let (first_sweep, swept) = tokio::sync::oneshot::channel();
+        let handle = tokio::spawn(shared.clone().run(first_sweep));
+        let _ = swept.await;
         Self {
             shared,
             loop_task: Mutex::new(Some(handle)),
@@ -140,9 +144,13 @@ impl Drop for Supervisor {
     }
 }
 impl Shared {
-    async fn run(self: Arc<Self>) {
+    async fn run(self: Arc<Self>, first_sweep: tokio::sync::oneshot::Sender<()>) {
+        let mut first_sweep = Some(first_sweep);
         loop {
             self.reconcile().await;
+            if let Some(done) = first_sweep.take() {
+                let _ = done.send(());
+            }
             tokio::select! {
                 () = self.env.shutdown.cancelled() => break,
                 () = self.env.wake.notified() => {},
@@ -156,7 +164,45 @@ impl Shared {
             }
         }
     }
+    /// A family still running past its budget deadline plus reserve is failed with
+    /// `BUDGET_EXHAUSTED`; the run's worker is then cancelled.
+    async fn enforce_budgets(&self) {
+        let Ok(expired) = self.env.store.expired_budget_root_sessions().await else {
+            return;
+        };
+        for root_session_id in expired {
+            let Ok(runs) = self.env.store.active_run_family(&root_session_id).await else {
+                continue;
+            };
+            for run_id in runs {
+                let code = crate::types::CODE_BUDGET_EXHAUSTED;
+                let stopped = self
+                    .env
+                    .store
+                    .finish_run_without_final(
+                        &run_id,
+                        crate::types::RunStatus::Failed,
+                        code,
+                        "the run exceeded its execution budget and reserve",
+                    )
+                    .await;
+                if let Ok(true) = stopped {
+                    self.env
+                        .emitter
+                        .run_terminal(&run_id, crate::types::RunStatus::Failed, Some(code))
+                        .await;
+                }
+                if let Some(active) = self.active.lock().await.get(&run_id) {
+                    active.cancel.cancel();
+                }
+            }
+        }
+    }
     async fn reconcile(&self) {
+        crate::store::settle_sql(self.reconcile_sql()).await
+    }
+    async fn reconcile_sql(&self) {
+        self.enforce_budgets().await;
         if let Err(error) = self.recovery.resume_due(&self.env.store).await {
             tracing::warn!(%error, "could not resume due waiting runs");
         }
@@ -208,11 +254,14 @@ impl Shared {
                 Ok(Some(run)) => run,
                 _ => continue,
             };
-            let Some(agent) = self.env.agents.get(&run.agent_id).cloned() else {
+            let Some(agent) = self.env.agents.get(&run.agent_id) else {
                 continue;
             };
             let run_cancel = self.env.shutdown.child_token();
-            let worker = super::turn::worker::execute(self.env.clone(), run, agent, run_cancel.clone());
+            let mut run_env = self.env.clone();
+            // The run keeps the skill catalog it started with, even across a reload.
+            run_env.skills = run_env.skills.pinned();
+            let worker = super::turn::worker::execute(run_env, run, agent, run_cancel.clone());
             let wake = self.env.wake.clone();
             let task = tokio::spawn(async move {
                 worker.await;

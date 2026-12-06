@@ -31,19 +31,18 @@ pub(crate) enum Delegation {
     Cancelled,
 }
 
-fn delegable<'a>(
-    env: &'a Env,
-    allowed: Option<&'a BTreeSet<String>>,
-) -> impl Iterator<Item = &'a crate::AgentDefinition> {
+fn delegable(env: &Env, allowed: Option<&BTreeSet<String>>) -> Vec<crate::AgentDefinition> {
     env.agents
         .list()
+        .into_iter()
         .filter(|a| a.mode != AgentMode::Primary)
-        .filter(move |a| allowed.is_none_or(|set| set.contains(&a.id)))
+        .filter(|a| allowed.is_none_or(|set| set.contains(&a.id)))
+        .collect()
 }
 
 /// The tool definition sent to the model, or `None` when no agent can be a child.
 pub(crate) fn definition(env: &Env, allowed: Option<&BTreeSet<String>>) -> Option<ModelTool> {
-    let mut agents: Vec<_> = delegable(env, allowed).collect();
+    let mut agents = delegable(env, allowed);
     if agents.is_empty() {
         return None;
     }
@@ -66,7 +65,7 @@ pub(crate) fn definition(env: &Env, allowed: Option<&BTreeSet<String>>) -> Optio
 }
 
 pub(crate) fn has_candidates(env: &Env, allowed: Option<&BTreeSet<String>>) -> bool {
-    delegable(env, allowed).next().is_some()
+    !delegable(env, allowed).is_empty()
 }
 
 /// Admit the child turn, then wait for that exact turn. Policy errors become tool errors and

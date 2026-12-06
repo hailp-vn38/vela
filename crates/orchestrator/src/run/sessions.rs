@@ -1,5 +1,5 @@
 //! Session commands and reads on a running orchestrator.
-use super::{Orchestrator, recovery};
+use super::Orchestrator;
 use crate::OrchestratorError;
 
 pub struct Sessions<'a>(pub(super) &'a Orchestrator);
@@ -14,7 +14,7 @@ impl Sessions<'_> {
             caller,
             session_id,
             page,
-            self.0.page_size,
+            self.0.runtime.page_size,
         ))
         .await
     }
@@ -25,38 +25,18 @@ impl Sessions<'_> {
         session_id: &str,
         turn_id: &str,
     ) -> Result<crate::types::AgentResult, OrchestratorError> {
-        crate::store::settle_sql(self.0.store.result(caller, session_id, turn_id)).await
-    }
-
-    pub async fn submit(
-        &self,
-        caller: &crate::CallerContext,
-        session_id: &str,
-        text: &str,
-    ) -> Result<crate::types::AcceptedTurn, OrchestratorError> {
-        let _admission = self.0.supervisor.admission().await?;
-        if text.trim().is_empty() {
-            return Err(OrchestratorError::new(
-                crate::ErrorCode::InvalidInput,
-                "text must not be empty",
-            ));
-        }
-        let turn = crate::store::settle_sql(self.0.store.admit_turn_with_artifacts(
-                caller,
-                session_id,
-                text,
-                |agent_id| recovery::route_of(&self.0.agents, self.0.gateway.as_ref(), agent_id),
-                &[],
-                0,
-                None,
-            ))
-            .await?;
-        self.0
-            .emitter
-            .committed_session(session_id, None, "session.changed", serde_json::json!({}))
-            .await;
-        self.0.supervisor.notify();
-        Ok(turn)
+        let mut result =
+            crate::store::settle_sql(self.0.store.result(caller, session_id, turn_id)).await?;
+        let preview = crate::store::settle_sql(self.0.artifacts.preview_for_turn(
+            &caller.owner_id,
+            &caller.workspace_id,
+            session_id,
+            turn_id,
+        ))
+        .await?;
+        result.artifact_preview = preview.items;
+        result.artifacts_next_cursor = preview.next_cursor;
+        Ok(result)
     }
 
     /// Cancels the active run of a session and of the child it is waiting on. Idempotent.

@@ -13,6 +13,8 @@ pub(super) struct Spec<'a> {
     pub system: &'a str,
     pub tools: Vec<ModelTool>,
     pub capped: bool,
+    /// Over 80% of the budget is used: ask the model to start wrapping up.
+    pub wrap_up: bool,
 }
 
 pub(super) enum Stepped {
@@ -47,6 +49,11 @@ impl Spec<'_> {
             request
                 .messages
                 .push(ModelMessage::text(ModelRole::User, STEP_LIMIT_GUIDANCE));
+        } else if self.wrap_up {
+            request.messages.push(ModelMessage::text(
+                ModelRole::User,
+                super::budget::WRAP_UP_GUIDANCE,
+            ));
         }
         Some(request)
     }

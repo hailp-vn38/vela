@@ -20,7 +20,7 @@ pub(crate) struct Env {
     pub artifacts: ArtifactStore,
     pub tools: Arc<BTreeMap<String, Arc<dyn HostTool>>>,
     pub runtime: crate::RuntimeConfig,
-    pub skills: Arc<crate::skill::SkillManager>,
+    pub skills: crate::skill::SkillHandle,
     /// Cancelled when the whole orchestrator shuts down.
     pub shutdown: CancellationToken,
     /// Wakes the supervisor after a durable admission (new child run).
@@ -44,7 +44,7 @@ pub(crate) async fn build_request(
     system: String,
     tools: Vec<ModelTool>,
 ) -> Result<ModelRequest, OrchestratorError> {
-    let history = store.conversation(&run.session_id).await?;
+    let history = crate::store::settle_sql(store.conversation(&run.session_id)).await?;
     Ok(ModelRequest {
         provider_id: run.provider_id.clone(),
         model_id: run.model_id.clone(),
@@ -56,6 +56,7 @@ pub(crate) async fn build_request(
     })
 }
 
+mod budget;
 mod builtin;
 mod compact;
 mod gateway;
