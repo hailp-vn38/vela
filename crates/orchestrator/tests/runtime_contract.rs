@@ -120,3 +120,37 @@ async fn events_publish_only_after_successful_admission() {
     );
     orch.shutdown().await;
 }
+
+#[cfg(feature = "test-support")]
+#[tokio::test]
+async fn admission_rollback_does_not_publish_event() {
+    let dir = tempfile::tempdir().unwrap();
+    let orch = Orchestrator::builder(OrchestratorConfig::new(dir.path()))
+        .gateway(Arc::new(Gateway))
+        .agents(vec![AgentDefinition::new("agent", "provider", "model")])
+        .build()
+        .await
+        .unwrap();
+    let caller = orchestrator::CallerContext::new("owner", "workspace");
+    let session = orch.sessions().create(&caller, "agent").await.unwrap();
+    let mut feed = orch.subscribe(&caller, &session).await.unwrap();
+    orch.fail_next_admission_before_commit();
+    assert!(
+        orch.sessions()
+            .submit(&caller, &session, "rolled back")
+            .await
+            .is_err()
+    );
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(20), feed.recv())
+            .await
+            .is_err()
+    );
+    assert!(
+        orch.sessions()
+            .submit(&caller, &session, "retry")
+            .await
+            .is_ok()
+    );
+    orch.shutdown().await;
+}

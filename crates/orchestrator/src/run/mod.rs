@@ -84,6 +84,12 @@ pub struct OrchestratorBuilder {
     tools: Vec<Arc<dyn HostTool>>,
 }
 impl Orchestrator {
+    #[cfg(feature = "test-support")]
+    pub fn fail_next_admission_before_commit(&self) {
+        self.store
+            .fail_admission
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+    }
     pub async fn subscribe(
         &self,
         caller: &crate::CallerContext,
