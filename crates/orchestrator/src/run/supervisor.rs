@@ -28,8 +28,6 @@ pub(super) struct Supervisor {
     loop_task: Mutex<Option<JoinHandle<()>>>,
     gate: RwLock<()>,
     closed: AtomicBool,
-    #[cfg(feature = "test-support")]
-    drop_triggers: AtomicBool,
 }
 impl Supervisor {
     pub(super) fn start(env: super::turn::Env, recovery: super::recovery::Recovery) -> Self {
@@ -44,8 +42,6 @@ impl Supervisor {
             loop_task: Mutex::new(Some(handle)),
             gate: RwLock::new(()),
             closed: AtomicBool::new(false),
-            #[cfg(feature = "test-support")]
-            drop_triggers: AtomicBool::new(false),
         }
     }
     pub(super) async fn admission(
@@ -71,15 +67,14 @@ impl Supervisor {
         }
     }
     pub(super) fn notify(&self) {
-        #[cfg(feature = "test-support")]
-        if self.drop_triggers.load(Ordering::Acquire) {
-            return;
-        }
-        self.shared.env.wake.notify_one();
+        self.shared.env.wake_supervisor();
     }
     #[cfg(feature = "test-support")]
     pub(super) fn set_drop_triggers(&self, enabled: bool) {
-        self.drop_triggers.store(enabled, Ordering::Release);
+        self.shared
+            .env
+            .drop_wakes
+            .store(enabled, Ordering::Release);
     }
     pub(super) async fn shutdown(&self) -> Result<(), OrchestratorError> {
         self.closed.store(true, Ordering::Release);

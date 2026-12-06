@@ -25,6 +25,16 @@ pub(crate) struct Env {
     pub shutdown: CancellationToken,
     /// Wakes the supervisor after a durable admission (new child run).
     pub wake: Arc<Notify>,
+    /// Test hook: lose the wake-ups after a durable admission so only the sweep finds the claim.
+    pub drop_wakes: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl Env {
+    pub(crate) fn wake_supervisor(&self) {
+        if !self.drop_wakes.load(std::sync::atomic::Ordering::Acquire) {
+            self.wake.notify_one();
+        }
+    }
 }
 
 pub(crate) async fn build_request(

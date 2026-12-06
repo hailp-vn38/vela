@@ -149,6 +149,16 @@ impl Sessions<'_> {
         Ok(())
     }
 
+    /// The run of a descendant this session is waiting for, with its retry reason and schedule.
+    pub async fn waiting_descendant(
+        &self,
+        caller: &crate::CallerContext,
+        session_id: &str,
+    ) -> Result<Option<crate::types::WaitingDescendant>, OrchestratorError> {
+        self.0.store.authorize(caller, session_id).await?;
+        crate::store::settle_sql(self.0.store.waiting_descendant(session_id)).await
+    }
+
     pub async fn create(
         &self,
         caller: &crate::CallerContext,
@@ -323,6 +333,7 @@ impl OrchestratorBuilder {
             skills: Arc::new(skills),
             shutdown: tokio_util::sync::CancellationToken::new(),
             wake: Arc::new(tokio::sync::Notify::new()),
+            drop_wakes: Arc::default(),
         };
         let supervisor = supervisor::Supervisor::start(env, recovery.clone());
         Ok(Orchestrator {

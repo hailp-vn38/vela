@@ -129,7 +129,7 @@ pub(crate) async fn delegate(
         "child turn admitted"
     );
     if admission.created {
-        env.wake.notify_one();
+        env.wake_supervisor();
         env.emitter
             .committed_session(
                 &scope.session_id,
