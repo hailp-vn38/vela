@@ -166,6 +166,7 @@ impl OrchestratorBuilder {
         self
     }
     pub async fn build(self) -> Result<Orchestrator, OrchestratorError> {
+        self.config.runtime.validate()?;
         let gateway = self.gateway.ok_or_else(|| {
             OrchestratorError::config(ConfigReason::NoProviders, "model gateway required")
         })?;
@@ -184,7 +185,11 @@ impl OrchestratorBuilder {
         let agents = AgentRegistry::build(self.agents, &providers, &tools).await?;
         let store = SessionStore::open(&self.config.store_dir).await?;
         let emitter = crate::feed::Emitter::new(
-            crate::feed::ExecutionFeed::new(4096, 4096, Vec::new()),
+            crate::feed::ExecutionFeed::new(
+                self.config.runtime.event_capacity,
+                self.config.runtime.event_delta_max_bytes,
+                Vec::new(),
+            ),
             store.clone(),
         );
         let skills = match &self.config.skills_dir {

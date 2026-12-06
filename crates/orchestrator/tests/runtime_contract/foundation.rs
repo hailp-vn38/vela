@@ -228,3 +228,16 @@ async fn history_exposes_durable_user_message_only_to_owner() {
     );
     orch.shutdown().await;
 }
+
+#[tokio::test]
+async fn build_rejects_zero_tool_timeout() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut runtime = orchestrator::RuntimeConfig::default();
+    runtime.tool_timeout = std::time::Duration::ZERO;
+    let result = Orchestrator::builder(OrchestratorConfig::new(dir.path()).with_runtime(runtime))
+        .gateway(Arc::new(Gateway))
+        .agents(vec![AgentDefinition::new("agent", "provider", "model")])
+        .build()
+        .await;
+    assert!(result.is_err());
+}

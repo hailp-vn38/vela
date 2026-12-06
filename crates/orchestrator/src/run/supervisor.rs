@@ -7,7 +7,6 @@ use std::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
-    time::Duration,
 };
 use tokio::{
     sync::{Mutex, Notify, RwLock},
@@ -104,7 +103,7 @@ impl Shared {
             tokio::select! {
                 () = self.cancel.cancelled() => break,
                 () = self.wake.notified() => {},
-                () = tokio::time::sleep(Duration::from_secs(30)) => {},
+                () = tokio::time::sleep(self.runtime.supervisor_sweep) => {},
             }
         }
         let tasks = std::mem::take(&mut *self.active.lock().await);
