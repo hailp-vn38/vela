@@ -31,7 +31,7 @@ Vấn đề đã thấy:
    | `crates/wiki` | `wiki` | `wiki::…` | `llm-wiki-rs`, `crates/wiki-core`, `crates/wiki-mcp` |
 
    Các repo trong `libs/` đóng băng; ngừng publish trên crates.io.
-2. Viết lại API và schema. **Bỏ dữ liệu cũ** của agent store, `tasks.db` và index wiki.
+2. Viết lại API và schema. **Bỏ dữ liệu cũ** của agent store, `tasks.db` và index wiki. Các file DB cũ được xóa trước khi triển khai bản mới (§3.1), nên code mới không cần phát hiện hay chuyển đổi schema cũ.
 3. Tool nghiệp vụ (media, web, youtube, pdf), prompt agent sản phẩm và vòng auto-flow chuyển về `vela-server`.
 4. `wiki` gộp `llm-wiki-rs`, `crates/wiki-core` và `crates/wiki-mcp`. Hai bộ tool wiki hợp nhất thành một catalog. Binary `wiki-mcp` nằm trong crate `wiki`, sau feature `mcp`. Riêng phần chạy `git` của sync chuyển về server (§3.3). Xóa `wiki-core` và `wiki-mcp` sau khi chuyển xong. Workspace còn 4 crate: `vela-server`, `orchestrator`, `wiki`, `web-crawl`.
 5. Hai crate chỉ là logic xử lý: không biết gì về server, không nói chuyện với thế giới bên ngoài. Mỗi crate vẫn giữ storage riêng của mình. Quy tắc cụ thể ở §3.3.
@@ -55,9 +55,12 @@ vela-server ──► orchestrator
 |---|---|---|
 | `data/voice-agent.db` | `vela-server` | Không đổi |
 | `data/orchestrator-store/orchestrator.db` | `orchestrator` | Schema mới. Gồm cả task, followup, schedule. Owner lock duy nhất là `orchestrator-store/owner.lock` |
-| `data/wiki-vault/.wiki/index.sqlite` | `wiki` | Schema mới, gồm cả ledger ingest. Build lại được từ vault |
+| `data/wiki-vault/.wiki/wiki.sqlite` | `wiki` | Index, schema mới. Build lại được từ vault bất kỳ lúc nào. Tên file khác `index.sqlite` của `llm-wiki-rs` để hai engine không đụng nhau trong lúc chuyển đổi (§7) |
+| `data/wiki-vault/.wiki/ledger.sqlite` | `wiki` | Ledger ingest. **Không** build lại được từ vault, nên không bao giờ bị xóa khi rebuild index |
 
-Xóa khi chuyển đổi: `data/tasks-store/` (gồm `tasks.db`, `tasks.owner.lock`), `orchestrator.db` cũ, `data/orchestrator-store/jobs/` và `data/orchestrator-store/wiki/` (còn sót từ bản dual-flow, lần ghi cuối 21/10). File `data/voice_agent.db` (dấu gạch dưới) không có code nào trỏ tới: kiểm tra rồi xóa.
+`.wiki/` nằm trong `.gitignore` của vault, nên ledger chỉ có trên máy chạy server, không đi theo git sync. Điều này đúng ý đồ: chỉ server chạy auto-flow.
+
+**Xóa trước khi triển khai** (dừng server, xóa, rồi mới chạy bản mới ở bước 5 của §7): `data/tasks-store/` (gồm `tasks.db`, `tasks.owner.lock`), toàn bộ `data/orchestrator-store/` cũ (gồm `orchestrator.db`, `owner.lock`, `jobs/`, `wiki/`; hai thư mục sau còn sót từ bản dual-flow, lần ghi cuối 21/10) và `data/wiki-vault/.wiki/index.sqlite`. File `data/voice_agent.db` (dấu gạch dưới) không có code nào trỏ tới: kiểm tra rồi xóa cùng lúc. Vì DB cũ đã bị xóa, migrator mới luôn bắt đầu từ file trống.
 
 ### 3.2 Quan hệ wiki – orchestrator
 
@@ -74,7 +77,7 @@ Hai crate không import nhau. Mọi chỗ nối do server điều phối:
 
 Những ràng buộc ngầm còn lại, đều do server giữ:
 
-1. **Hai store phải nhất quán với nhau.** Ledger nằm trong `index.sqlite`, Task nằm trong `orchestrator.db`, và không có transaction chung. Server phải:
+1. **Hai store phải nhất quán với nhau.** Ledger nằm trong `ledger.sqlite`, Task nằm trong `orchestrator.db`, và không có transaction chung. Server phải:
    - Ghi `task_id` vào entry ledger khi tạo Task ingest, và dùng đường dẫn source làm khóa idempotent để không tạo trùng Task.
    - Khi khởi động, đối chiếu các entry ledger đang "in_progress" với trạng thái Task: Task đã xong thì cập nhật ledger, Task không còn thì đặt lại thành pending.
 2. **Tên tool.** Prompt của agent ingestor/curator (ở server) phụ thuộc vào tên tool trong catalog `wiki`. Đây là thỏa thuận giữa server và wiki, không liên quan đến orchestrator.
@@ -90,17 +93,19 @@ Mỗi phụ thuộc được phân loại. Loại phụ thuộc quyết định 
 | SQLite `orchestrator.db`, file artifact | Local-substitutable (tempdir, SQLite in-memory) | Nằm trong crate. Server chỉ đưa đường dẫn thư mục |
 | Gọi LLM | True external | Port `ModelGateway`. Adapter: `providers/llm` của server và gateway giả trong `test-support` |
 | Tool nghiệp vụ | Server sở hữu | Port `HostTool`, nhiều adapter |
-| Thời gian (cron, timeout) | In-process | Không cần port; test dùng `tokio::time::pause` |
+| Đồng hồ thực (cron, due time của schedule) | External (wall clock) | Port `Clock`. Adapter: đồng hồ hệ thống và đồng hồ giả trong `test-support`. Cần port vì cron tính theo `Utc::now`, mà `tokio::time::pause` không điều khiển được |
+| Timeout, chờ, interval | In-process | Không cần port; test dùng `tokio::time::pause` |
 | Tác vụ nền | Chạy trên runtime tokio của host | Supervisor và vòng scheduler do crate spawn; `build()` khởi động, `shutdown()` dừng và join |
 
 **`wiki`**
 
 | Phụ thuộc | Loại | Cách xử lý |
 |---|---|---|
-| Vault Markdown, `index.sqlite` | Local-substitutable | Nằm trong crate |
-| Embedder, reranker | External | Port `EmbeddingProvider` / `RerankProvider`. Adapter: `LocalNgramEmbedder` và adapter model của server |
+| Vault Markdown, `wiki.sqlite`, `ledger.sqlite` | Local-substitutable | Nằm trong crate |
+| Embedder | External | Port `EmbeddingProvider`. Adapter: `LocalNgramEmbedder` và adapter model của server |
+| Reranker | — | Bỏ `RerankProvider`: hiện không có adapter nào. Thêm lại khi có reranker thật |
 | Logic sync: phát hiện thay đổi vault, merge Markdown khi xung đột | In-process | Nằm trong crate (từ wiki-core `vault/changes.rs`, `sync/merge.rs`) |
-| Chạy `git`, deploy key, remote, lịch sync, kill process tree | True external | **Chuyển về server** (từ wiki-core `sync/git.rs`, phần điều phối của `sync/mod.rs`), cạnh chỗ quản lý `data/wiki-deploy-key` |
+| Chạy `git`, deploy key, remote, kill process tree | True external | **Chuyển về server**, vào module có sẵn `app/wiki_sync/` (đã giữ lịch sync và trạng thái). Lấy từ wiki-core `sync/git.rs` và phần điều phối của `sync/mod.rs` |
 
 **Crate không được có:**
 
@@ -119,14 +124,17 @@ Mỗi phụ thuộc được phân loại. Loại phụ thuộc quyết định 
 // orchestrator
 let orch = Orchestrator::builder(OrchestratorConfig::new(store_dir))
     .gateway(server_gateway)      // port: LLM
+    .clock(SystemClock)           // port: đồng hồ thực
     .agents(agents)               // dữ liệu, server soạn
     .host_tools(server_tools)     // port: tool
     .build()
     .await?;
 // orch.tasks(), orch.schedules(), orch.subscribe(), orch.shutdown()
 
-// wiki
-let wiki = Wiki::open(WikiConfig::new(vault_dir))?.with_embedder(server_embedder);
+// wiki: embedder phải có trước khi mở index, vì open có thể sync vector
+let wiki = Wiki::builder(WikiConfig::new(vault_dir))
+    .embedder(server_embedder)    // port: embedding
+    .open()?;
 // wiki.files(), search(), graph(), maintain(), ledger(), tools(), sync_logic()
 ```
 
@@ -142,7 +150,7 @@ let wiki = Wiki::open(WikiConfig::new(vault_dir))?.with_embedder(server_embedder
 | `skill` | Quét và nạp skill | agent `skill.rs` |
 | `run` | Supervisor, executor tool loop, subagent, compaction, prompt builder, cancel/shutdown | agent `supervisor`, `executor/`, `subagent/`, `compaction`, `runtime/` |
 | `artifact` | Artifact store local | agent `artifact/` |
-| `task` | Task, followup, schedule (one-shot + cron), scheduler, recipe | flow `manager/`, `runtime/scheduler`, `recipe.rs` |
+| `task` | Task, followup, schedule (one-shot + cron), scheduler, recipe, port `Clock` | flow `manager/`, `runtime/scheduler`, `recipe.rs` |
 | `task::tools` | Tool task/reminder cho cả voice (JSON thô) và `HostTool` | flow `tools/catalog`, `voice_handler`, `host_adapter` |
 | `store` | **Một** SQLite DB, một migrator, một owner lock | agent `store/` + flow `store/` |
 | `feed` | Sự kiện commit, `subscribe`, `snapshot` | agent `feed/` + flow `event_bus` |
@@ -167,7 +175,7 @@ let wiki = Wiki::open(WikiConfig::new(vault_dir))?.with_embedder(server_embedder
 - **Bỏ nhiều Flow.** Bỏ `flow_id`, `register_flow`, `TargetAgent` theo flow. Mỗi Task chỉ trỏ tới một root agent.
 - **Bỏ crate `llm`.** Orchestrator chỉ định nghĩa `ModelGateway`. Server cài trait này bằng `providers/llm`, đúng quy tắc "vendor chỉ ở translator wire format". `CustomModelExecutor`, `LlmBackend::OpenAi*` và `ProviderAuth` rời khỏi API của orchestrator.
 - **Bỏ khỏi API public:** helper HTML, toàn bộ tool media/youtube/pdf/web, các hằng prompt, `WikiAutoFlowBinding`, kiểu ledger `collection_items`, `deferred_wiki_ingest`, `source_ingest_attempts`.
-- Feature `test-support` (gateway giả, fault hook) giữ lại cho test của server.
+- Feature `test-support` (gateway giả, đồng hồ giả, fault hook) giữ lại cho test của server.
 
 ## 5. Crate `wiki`
 
@@ -177,10 +185,10 @@ let wiki = Wiki::open(WikiConfig::new(vault_dir))?.with_embedder(server_embedder
 |---|---|---|
 | `vault` | Đọc, ghi, di chuyển, xóa file, chống path traversal, cây thư mục, layout `sources/` + `wiki/` | llm-wiki `fs/` + wiki-core `vault/` |
 | `markdown` | Parse, frontmatter, wikilink, chunk | llm-wiki `markdown/` |
-| `index` | Schema SQLite, đồng bộ index, FTS, vector, filter metadata, RRF | llm-wiki `db/`, `search/` |
+| `index` | Schema SQLite (`wiki.sqlite`), đồng bộ index, FTS, vector, filter metadata, RRF | llm-wiki `db/`, `search/` |
 | `graph` | Backlink, outgoing, orphan, dữ liệu graph | llm-wiki `graph/` |
 | `maintain` | Lập kế hoạch ingest, lint, `index.md`, `log.md`, template | llm-wiki `wiki/` |
-| `ledger` | Trạng thái ingest của từng source (thay ba bảng ledger của flow) | flow `store` (phần wiki) |
+| `ledger` | Trạng thái ingest của từng source (thay ba bảng ledger của flow), lưu ở file riêng `ledger.sqlite` | flow `store` (phần wiki) |
 | `sync` | Logic sync: phát hiện thay đổi vault, merge Markdown khi xung đột. Không chạy `git` (§3.3) | wiki-core `vault/changes.rs`, `sync/merge.rs` |
 | `tools` | Catalog tool duy nhất: JSON Schema, dispatch, `Access`/`Policy`, timeout, cancel, giới hạn đồng thời, cắt kết quả dài. Không phụ thuộc orchestrator hay rmcp | llm-wiki `tools/` + wiki-mcp `host`, `dispatch`, `schema`, `paths`, `tree`, `result` |
 | `bin/wiki-mcp.rs` | Binary MCP stdio, chỉ build khi bật feature `mcp` | wiki-mcp `src/bin/` |
@@ -190,7 +198,7 @@ let wiki = Wiki::open(WikiConfig::new(vault_dir))?.with_embedder(server_embedder
 Thay `WikiEngine` (51 hàm) bằng một facade mỏng chia thành các handle theo nhóm:
 
 ```rust
-let wiki = Wiki::open(WikiConfig::new(root))?;
+let wiki = Wiki::builder(WikiConfig::new(root)).embedder(embedder).open()?;
 wiki.files().write("wiki/rust.md", body)?;
 wiki.search().hybrid(&query)?;
 wiki.graph().backlinks("wiki/rust.md")?;
@@ -201,7 +209,7 @@ wiki.sync_logic().changes_since(&snapshot)?;   // server tự chạy git
 ```
 
 - Giữ `rusqlite`, vì index dùng scalar function tự đăng ký (`db/schema.rs`) mà sqlx không hỗ trợ. API đồng bộ; caller async gọi qua `spawn_blocking`.
-- Index nằm ở `<root>/.wiki/index.sqlite` và có thể build lại từ vault bất kỳ lúc nào. Bỏ bảng `llm_cache` vì không có code nào đọc nó.
+- Index nằm ở `<root>/.wiki/wiki.sqlite` và có thể build lại từ vault bất kỳ lúc nào. Ledger nằm ở `<root>/.wiki/ledger.sqlite`; rebuild index không đụng tới file này. Bỏ bảng `llm_cache` vì không có code nào đọc nó.
 - Prompt của wiki (~2.1k dòng trong `prompts/`) chuyển về server, cạnh các agent dùng chúng (curator, ingestor, researcher).
 - Bỏ dev-dependency `orchestrator-agent 0.2.0`.
 
@@ -212,7 +220,7 @@ wiki.sync_logic().changes_since(&snapshot)?;   // server tự chạy git
   - Đọc: `wiki_tree`, `wiki_get`, `wiki_multi_get`, `wiki_query`, `wiki_graph_neighbors`, `wiki_metadata`, `wiki_status`, `wiki_docid`, `wiki_rel_path`, `wiki_scoped_path`, `wiki_log`, `wiki_schema`, `wiki_markdown_body`, `wiki_lint`.
   - Ghi (chỉ khi `Access::ReadWrite`): `wiki_write_file`, `wiki_patch_file`, `wiki_delete_file`, `wiki_ingest_source`, `wiki_file_synthesis`.
 - Có 4 tool trước đây chỉ agent thấy (`wiki_lint`, `wiki_log`, `wiki_schema`, `wiki_markdown_body`). Theo mặc định, `Policy` của MCP **ẩn** 4 tool này để client MCP không đổi hành vi. Bật lại sau nếu cần.
-- Khi hai bản cũ của cùng một tool khác nhau về schema hay hành vi, chọn một bản và ghi lại trong test của tool đó. Bản MCP được ưu tiên, vì client bên ngoài đang dựa vào nó.
+- Khi hai bản cũ của cùng một tool khác nhau về schema hay hành vi, chọn một bản và ghi lại trong test của tool đó. Bản MCP được ưu tiên, vì client bên ngoài đang dựa vào nó. Mỗi lần chọn bản MCP thay cho bản agent, rà lại prompt của agent ingestor/curator/researcher đang dùng tool đó và sửa theo schema mới.
 
 ### 5.4 Feature và binary
 
@@ -236,12 +244,15 @@ required-features = ["mcp"]
 
 - `tools/media/` (TTS, ASR, image, video, concat), `tools/web/`, `tools/youtube/`, `tools/pdf/`, `tools/report/`. Trait backend media có thể bỏ: server gọi thẳng `providers/*` thay vì cài `*Backend` của lib.
 - `tools/wiki.rs`: bọc `wiki.tools()` thành `HostTool` (thay `WikiEngineBridgeTool` của flow).
-- `tools/knowledge_mcp/` (đã có): đổi từ `wiki_mcp::ToolHost` sang `wiki::tools`. Phần token và settings MCP vẫn ở server.
-- `wiki_sync/`: chạy `git` (fetch, commit, push), deploy key, lịch sync, kill process tree, gọi logic merge và phát hiện thay đổi của `wiki`.
 - Đối chiếu ledger ↔ Task khi khởi động (§3.2), đặt trong `autoflow/`.
 - `prompts/`: prompt agent sản phẩm từ flow và từ llm-wiki.
 - `autoflow/`: watcher và vòng auto-flow (flow `runtime/autoflow.rs`, `watcher.rs`), ghép với `sources_watch.rs` đang có.
 - `model_gateway.rs`: cài `orchestrator::ModelGateway` bằng `providers/llm`.
+
+Ngoài `services/task_flow/`, sửa hai module đã có:
+
+- `src/tools/knowledge_mcp/`: đổi từ `wiki_mcp::ToolHost` sang `wiki::tools`. Phần token và settings MCP vẫn ở server.
+- `src/app/wiki_sync/` (đã giữ lịch sync và trạng thái): thêm phần chạy `git` (fetch, commit, push), deploy key, kill process tree; gọi logic merge và phát hiện thay đổi của `wiki`. `mod.rs` đang có ~340 dòng, nên phần git đặt ở submodule riêng (ví dụ `git.rs`).
 
 Ghi nhận để làm sau, ngoài phạm vi: helper HTML của flow trùng một phần với `crates/web-crawl/markup`.
 
@@ -251,14 +262,16 @@ Server giữ nguyên các crate trên crates.io cho tới bước 4, nên mỗi 
 
 1. **Khung crate.** Tạo `crates/orchestrator`, `crates/wiki` (edition 2024, `publish = false`) và thêm vào workspace.
    → kiểm tra: `scripts/agent-test.sh` build được workspace.
-2. **`wiki`.** Viết lại theo §5, chuyển test của llm-wiki-rs, wiki-core và wiki-mcp sang làm spec hành vi. Hợp nhất catalog tool (§5.3), chuyển binary `wiki-mcp` vào sau feature `mcp` (§5.4). Chuyển phần chạy `git` của sync về `vela-server/src/services/wiki_sync/` (§3.3). Đổi phần wiki của server (gồm `tools/knowledge_mcp`) sang crate mới, xóa `crates/wiki-core` và `crates/wiki-mcp` khỏi workspace.
+2. **`wiki`.** Viết lại theo §5, chuyển test của llm-wiki-rs, wiki-core và wiki-mcp sang làm spec hành vi. Hợp nhất catalog tool (§5.3), chuyển binary `wiki-mcp` vào sau feature `mcp` (§5.4). Chuyển phần chạy `git` của sync về `vela-server/src/app/wiki_sync/` (§3.3). Đổi các chỗ server đang dùng `wiki-core`/`wiki-mcp` (Admin knowledge, `tools/knowledge_mcp`, `app/wiki_sync`) sang crate mới, xóa `crates/wiki-core` và `crates/wiki-mcp` khỏi workspace.
+   Trong bước 2–4, `orchestrator-flow` vẫn dùng `llm-wiki-rs` cho tool wiki của agent và auto-flow, với index `.wiki/index.sqlite` và ledger trong `tasks.db`. Crate `wiki` dùng `.wiki/wiki.sqlite` nên hai engine không đụng file của nhau; cả hai cùng đọc vault và tự đồng bộ index từ file Markdown. `wiki.ledger()` chưa được server dùng cho tới bước 5.
    → kiểm tra: test của `wiki` (cả khi bật `--features mcp`) và test wiki/knowledge MCP của `vela-server` đều xanh; chạy binary `wiki-mcp` qua stdio, `list_tools` ra đúng danh sách tool như trước.
 3. **`orchestrator`: phần agent.** Viết `model`, `tool`, `skill`, `run`, `artifact`, `store`, `feed`. Chuyển các test tích hợp của orchestrator-agent (crash recovery, cancel, subagent, compaction).
    → kiểm tra: test của `orchestrator` xanh.
 4. **`orchestrator`: phần task.** Thêm `task`, `task::tools` trên cùng DB. Chuyển test của flow, trừ test tool media/web.
    → kiểm tra: test của `orchestrator` xanh.
-5. **Server.** Chuyển tool, prompt, auto-flow, gateway về server (§6). Đổi `services/task_flow` sang API mới, bỏ `llm-wiki-rs`, `orchestrator-agent`, `orchestrator-flow` khỏi `Cargo.toml`. Lúc khởi động, bỏ qua (hoặc xóa) store cũ.
-   → kiểm tra: toàn bộ test workspace xanh; chạy server, tạo Task, reminder, ingest một source. Xóa các file DB cũ theo §3.1.
+5. **Server.** Chuyển tool, prompt, auto-flow, gateway về server (§6). Đổi `services/task_flow` sang API mới, bỏ `llm-wiki-rs`, `orchestrator-agent`, `orchestrator-flow` khỏi `Cargo.toml`. Server không có code xử lý store cũ.
+   → kiểm tra: toàn bộ test workspace xanh.
+   → triển khai: dừng server, xóa các file DB cũ theo §3.1, rồi chạy bản mới; tạo Task, reminder, ingest một source.
 6. **Dọn dẹp.** Viết ADR mới thay phần thư viện của ADR 0127. Sửa mục "Library crates" trong `AGENTS.md`. Ghi chú "đã chuyển" ở README các repo `libs/`. Gỡ các worktree `-task-recipes-integration`.
 
 ## 8. Rủi ro
@@ -267,3 +280,4 @@ Server giữ nguyên các crate trên crates.io cho tới bước 4, nên mỗi 
 - **Gateway:** server phải cài lại phần stream, tool call và đếm usage mà crate `llm` đang lo cho OpenAI và các backend tương thích OpenAI.
 - **Quy tắc file:** code chuyển sang phải theo `AGENTS.md`: mỗi file dưới ~300 dòng, test để ở file riêng (hiện có 10 file trong các lib đang viết `mod tests { }` inline).
 - **Dữ liệu:** trước bước 5, cần kiểm tra lại giả định ở §2 rằng vault Markdown được giữ nguyên.
+- **Mất dữ liệu người dùng thấy được:** xóa agent store và `tasks.db` làm mất reminder và schedule cron đang chờ, lịch sử session trên Admin, cùng trạng thái ingest (auto-flow sẽ coi mọi source là chưa ingest). Trước khi xóa, liệt kê các schedule còn hiệu lực để tạo lại bằng tay nếu cần.
