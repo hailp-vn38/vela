@@ -117,10 +117,14 @@ impl Sessions<'_> {
         policy: crate::types::SessionPolicy,
     ) -> Result<String, OrchestratorError> {
         let _admission = self.0.supervisor.admission().await?;
-        if self.0.agents.get(agent_id).is_none() {
+        let agent =
+            self.0.agents.get(agent_id).ok_or_else(|| {
+                OrchestratorError::new(crate::ErrorCode::NotFound, "agent not found")
+            })?;
+        if agent.mode == crate::AgentMode::Subagent {
             return Err(OrchestratorError::new(
-                crate::ErrorCode::NotFound,
-                "agent not found",
+                crate::ErrorCode::PermissionDenied,
+                "agent cannot be used as a root session",
             ));
         }
         self.0

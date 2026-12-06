@@ -374,3 +374,20 @@ async fn configured_root_run_limit_waits_for_available_slot() {
     assert_eq!(gateway.calls.load(std::sync::atomic::Ordering::SeqCst), 2);
     orch.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn subagent_cannot_be_root_session() {
+    let dir = tempfile::tempdir().unwrap();
+    let orch = Orchestrator::builder(OrchestratorConfig::new(dir.path()))
+        .gateway(Arc::new(Gateway))
+        .agents(vec![
+            AgentDefinition::new("agent", "provider", "model")
+                .with_mode(orchestrator::AgentMode::Subagent),
+        ])
+        .build()
+        .await
+        .unwrap();
+    let caller = orchestrator::CallerContext::new("owner", "workspace");
+    assert!(orch.sessions().create(&caller, "agent").await.is_err());
+    orch.shutdown().await.unwrap();
+}
