@@ -19,7 +19,7 @@ pub use tool::{
     ToolError, ToolOperation, ToolOperationStatus, ToolOperationSummary, ToolOutcome, ToolScope,
 };
 pub use tool::{HostTool, ToolContext};
-pub use types::CallerContext;
+pub use types::{AgentResult, CallerContext, MessageRole, MessageView, Page, PageRequest, RunStatus, SessionPolicy};
 
 mod artifact;
 pub use artifact::ArtifactInput;
@@ -32,3 +32,6 @@ mod store;
 
 #[cfg(feature = "test-support")]
 pub mod test_support;
+
+mod run;
+pub use run::{Orchestrator, OrchestratorBuilder, OrchestratorConfig};

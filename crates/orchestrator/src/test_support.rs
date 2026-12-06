@@ -2,6 +2,9 @@
 use crate::{error::OrchestratorError, store::SessionStore};
 use std::path::Path;
 
+mod scripted;
+pub use scripted::ScriptedGateway;
+
 pub struct StoreProbe(SessionStore);
 
 impl StoreProbe {
