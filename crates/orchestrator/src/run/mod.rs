@@ -34,6 +34,7 @@ pub struct Orchestrator {
     gateway: Arc<dyn ModelGateway>,
     emitter: crate::feed::Emitter,
     supervisor: supervisor::Supervisor,
+    page_size: u32,
 }
 
 pub struct Sessions<'a>(&'a Orchestrator);
@@ -44,10 +45,13 @@ impl Sessions<'_> {
         session_id: &str,
         page: crate::types::PageRequest,
     ) -> Result<crate::types::Page<crate::types::MessageView>, OrchestratorError> {
-        self.0
-            .store
-            .history_page(caller, session_id, page, 50)
-            .await
+        crate::store::settle_sql(self.0.store.history_page(
+            caller,
+            session_id,
+            page,
+            self.0.page_size,
+        ))
+        .await
     }
 
     pub async fn result(
@@ -56,7 +60,7 @@ impl Sessions<'_> {
         session_id: &str,
         turn_id: &str,
     ) -> Result<crate::types::AgentResult, OrchestratorError> {
-        self.0.store.result(caller, session_id, turn_id).await
+        crate::store::settle_sql(self.0.store.result(caller, session_id, turn_id)).await
     }
 
     pub async fn submit(
@@ -73,10 +77,7 @@ impl Sessions<'_> {
             ));
         }
         let providers = self.0.gateway.providers();
-        let turn = self
-            .0
-            .store
-            .admit_turn_with_artifacts(
+        let turn = crate::store::settle_sql(self.0.store.admit_turn_with_artifacts(
                 caller,
                 session_id,
                 text,
@@ -92,7 +93,7 @@ impl Sessions<'_> {
                 &[],
                 0,
                 None,
-            )
+            ))
             .await?;
         self.0
             .emitter
@@ -127,9 +128,7 @@ impl Sessions<'_> {
                 "agent cannot be used as a root session",
             ));
         }
-        self.0
-            .store
-            .create_root_session_with(caller, agent_id, &policy)
+        crate::store::settle_sql(self.0.store.create_root_session_with(caller, agent_id, &policy))
             .await
     }
 }
@@ -191,9 +190,11 @@ impl OrchestratorBuilder {
     }
     pub async fn build(self) -> Result<Orchestrator, OrchestratorError> {
         self.config.runtime.validate()?;
-        let gateway = self.gateway.ok_or_else(|| {
-            OrchestratorError::config(ConfigReason::NoProviders, "model gateway required")
-        })?;
+        let gateway: Arc<dyn ModelGateway> = Arc::new(router::GatewayRouter::new(vec![
+            self.gateway.ok_or_else(|| {
+                OrchestratorError::config(ConfigReason::NoProviders, "model gateway required")
+            })?,
+        ]));
         let mut providers = HashSet::new();
         for provider in gateway.providers() {
             if provider.id.trim().is_empty() {
@@ -257,6 +258,7 @@ impl OrchestratorBuilder {
                 .map(|tool| (tool.descriptor().name, tool))
                 .collect(),
         );
+        let page_size = self.config.runtime.page_size;
         let supervisor = supervisor::Supervisor::start(
             store.clone(),
             agents.clone(),
@@ -273,11 +275,16 @@ impl OrchestratorBuilder {
             gateway,
             emitter,
             supervisor,
+            page_size,
         })
     }
 }
 
 mod executor;
 mod prompt;
+mod router;
+#[cfg(test)]
+#[path = "router_tests.rs"]
+mod router_tests;
 mod supervisor;
 mod turn;

@@ -1,6 +1,6 @@
 # 13: `orchestrator`: module `run` cho một agent (supervisor, tool loop, prompt builder)
 
-Status: ready-for-agent
+Status: resolved
 
 **What to build:** Chạy được một turn của một agent: admission bền vững (`submit`), supervisor, executor tool loop tuần tự, prompt builder có base instructions, gọi model qua `ModelGateway`. Chưa có subagent, compaction, recovery (ticket 14).
 
@@ -44,3 +44,20 @@ Xem spec: [D8](../spec.md#d8-gateway-mới-là-modelgateway-duy-nhất). TK §3.
 - [ ] `scripts/agent-test.sh package orchestrator` xanh.
 
 ## Comments
+
+### Kết quả (nhánh `worktree-agent-a77247572c27c8dda`)
+
+- Nền: merge `feat/orchestrator-ticket13-tests6` vào nhánh tích hợp (ticket 11, 12). `Cargo.lock` lấy bản nhánh tích hợp (xung đột chỉ ở file này), rồi cargo cập nhật lại.
+- Thêm: `run/router.rs` (`GatewayRouter` `pub(crate)`, chọn gateway theo `provider_id`; builder luôn bọc gateway nhận được; test ở `run/router_tests.rs`), `test_support::ScriptedGateway` (cài `ModelGateway`, không có phần summary của compaction), `run/turn/model_call.rs` (fast retry 5s/30s theo `RequestLimits.fast_retries`, ghi `llm_attempts`, split guidance sau hai lần `RequestLimitExceeded`).
+- Sửa lỗi trong WIP: `Sessions::history` dùng 50 cố định thay vì `RuntimeConfig.page_size`; worker không dừng khi đã cancel trước bước model kế (shutdown vẫn gọi model thêm một lần); lỗi commit kết quả tool để run kẹt `running` thay vì `Interrupted/TOOL_OUTCOME_UNKNOWN`; `Sessions::{create,submit,history,result}` bọc `settle_sql` để chạy được dưới `tokio::time::pause`.
+- Test mới (cùng tên hàm với bản cũ): `tests/m1_single_agent/` (13 test: at42, at46, at50 bản rút gọn, repeated_reconcile, crash_window, build_creates_store, history_cursor, unauthorized, provider_failure, llm_attempt_recorded, fast_retry_then_success, split_guidance, và `concurrent_submit_yields_exactly_one_claim_across_sixteen_callers`, tên khác vì `concurrent_submit_yields_exactly_one_claim` đã có ở `m1_port.rs`) và `tests/m2_tool_loop/` (8 test: at28, at33, at35, hallucinated_subagent, tool_timeout_and_panic, shutdown_waits_for_cooperative_tool, tool_executor_definitions, requires_tools_metadata). Phần còn lại của m1/m2 đã có ở `m1_port.rs` và `runtime_contract/`.
+- Test chưa chuyển, lý do:
+  - `at18_archived_session_rejects_submit_but_history_stays_readable`, `fast_retry_cancelled`, `live_reconfigure_updates_provider_model_steps_and_prompt`, `active_run_keeps_pinned_skill_snapshot_across_reload`, `reload_skills_discovers_new_edited_and_deleted_skills_and_skips_malformed`, `startup_tolerates_unknown_and_duplicate_skill_configuration`: cần `sessions().archive/cancel`, `agents().reconfigure`, `skills().reload`, getter agent. Thuộc ticket 15 (cancel còn dính 14).
+  - `running_runs_left_by_a_dead_process_are_resumed_not_stuck`: recovery khi khởi động, ticket 14. Nửa sau của `at50` (resume turn bị ngắt) và của `shutdown_waits_for_cooperative_tool...` (attempt 1 sau restart) cũng chuyển sang 14; bản ở đây chỉ kiểm lock được nhả và tool result commit đúng một lần.
+  - `mandatory_base_and_project_instructions_on_every_request`: bỏ `project_instructions`; phần base đứng đầu được `at46_...` và `prompt_has_base_then_instructions` bao.
+  - `build_and_public_scan_share_a_tolerant_skill_catalog`: skill scan đã ở ticket 11.
+  - Test cho `with_prompt_path`, `LlmBackend`: không còn API; prompt agent là `with_instructions`.
+- Lệch ticket: `run` giữ cấu trúc phẳng hơn gợi ý (`run/{mod,supervisor,router}.rs`, `executor/`, `turn/`, `prompt/`), chưa tách `supervisor/` thành thư mục. `Orchestrator::shutdown(self)` tiêu thụ handle nên không còn gọi lặp được như bản cũ (`&self`); bàn lại ở ticket 15 nếu host cần.
+- Dependency: dev-dependency `tokio` bật `test-util`; `futures-util`, `sha2` đến từ WIP artifact (ticket 15).
+- WIP artifact (`artifact/`, tool `artifact_read`, `tool_checkpoint`) thuộc 14/15 vẫn nằm trong nhánh (đã biên dịch và có test); ticket 15 hoàn thiện bề mặt.
+- Còn cảnh báo `dead_code` ở `run/executor` (hàm cho subagent/recovery chưa dùng): để ticket 14 dùng.

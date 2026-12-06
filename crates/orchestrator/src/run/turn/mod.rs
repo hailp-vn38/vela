@@ -22,6 +22,7 @@ pub(crate) async fn build_request(
 }
 
 mod gateway;
+mod model_call;
 mod watchdog;
 pub(super) mod worker;
 

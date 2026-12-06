@@ -43,6 +43,18 @@ pub(crate) async fn execute(
         shutdown_grace: runtime.shutdown_grace,
     };
     loop {
+        if cancel.is_cancelled() {
+            terminal(
+                &store,
+                &emitter,
+                &run,
+                RunStatus::Interrupted,
+                "SHUTTING_DOWN",
+                "the run was interrupted by shutdown",
+            )
+            .await;
+            return;
+        }
         let steps = match store.run_steps(&run.run_id).await {
             Ok(steps) => steps,
             Err(error) => {
@@ -72,38 +84,17 @@ pub(crate) async fn execute(
         if capped {
             request.messages.push(crate::ModelMessage::text(crate::ModelRole::User, "The step limit for this task has been reached. Tools are no longer available. Reply with text only: summarize the work completed so far and list the remaining work, without calling any tool."));
         }
-        let feed = emitter.feed();
-        let step_id = uuid::Uuid::new_v4().to_string();
-        feed.ephemeral(
-            run.root_session_id(),
-            &run.session_id,
-            Some(&run.run_id),
-            "step.started",
-            serde_json::json!({"step_id":step_id}),
-        );
-        let filter = std::sync::Mutex::new(feed.delta_filter());
-        let index = std::sync::atomic::AtomicU64::new(0);
-        let emit = |text: &str| {
-            for part in crate::feed::chunks(text, feed.delta_max_bytes()) {
-                feed.ephemeral(run.root_session_id(), &run.session_id, Some(&run.run_id), "text.delta", serde_json::json!({"step_id":step_id,"delta_index":index.fetch_add(1, std::sync::atomic::Ordering::Relaxed),"delta":part}));
-            }
-        };
-        let sink = |event| {
-            if let crate::StreamEvent::TextDelta(text) = event {
-                let safe = filter.lock().unwrap_or_else(|p| p.into_inner()).push(&text);
-                emit(&safe);
-            }
-        };
-        let response = super::gateway::complete(gateway.as_ref(), &request, &cancel, &sink).await;
-        let remaining = filter.lock().unwrap_or_else(|p| p.into_inner()).flush();
-        emit(&remaining);
-        feed.ephemeral(
-            run.root_session_id(),
-            &run.session_id,
-            Some(&run.run_id),
-            "step.ended",
-            serde_json::json!({"step_id":step_id,"completed":response.is_ok()}),
-        );
+        let response = super::model_call::call(
+            &super::model_call::StepEnv {
+                store: &store,
+                gateway: gateway.as_ref(),
+                emitter: &emitter,
+                run: &run,
+                cancel: &cancel,
+            },
+            &request,
+        )
+        .await;
         if let Ok(ref completed) = response {
             let usage = crate::ModelUsage::or_estimated(completed.usage, &request, completed);
             if let Err(error) = store
@@ -210,7 +201,19 @@ pub(crate) async fn execute(
                         )
                         .await;
                     }
-                    Err(error) => tracing::warn!(%error, "failed to commit tool batch"),
+                    Err(error) => {
+                        // The tool may have run without its result being committed: never replay it.
+                        tracing::warn!(%error, "failed to commit tool batch");
+                        terminal(
+                            &store,
+                            &emitter,
+                            &run,
+                            RunStatus::Interrupted,
+                            "TOOL_OUTCOME_UNKNOWN",
+                            "the tool outcome could not be confirmed; it was not replayed",
+                        )
+                        .await
+                    }
                 }
                 return;
             }
