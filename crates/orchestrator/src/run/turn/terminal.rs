@@ -11,12 +11,16 @@ pub(super) async fn terminal(
     code: &str,
     message: &str,
 ) {
-    if let Ok(true) = store
-        .finish_run_without_final(&run.run_id, status, code, message)
-        .await
-    {
-        emitter.run_terminal(&run.run_id, status, Some(code)).await;
-    }
+    // `settle_sql` keeps a paused test clock from racing the database thread while shutting down.
+    crate::store::settle_sql(async {
+        if let Ok(true) = store
+            .finish_run_without_final(&run.run_id, status, code, message)
+            .await
+        {
+            emitter.run_terminal(&run.run_id, status, Some(code)).await;
+        }
+    })
+    .await;
 }
 
 pub(super) async fn gateway_failure(
@@ -111,5 +115,35 @@ pub(super) async fn gateway_failure(
             )
             .await
         }
+    }
+}
+
+/// Ends a run whose token was cancelled: shutdown interrupts it (recoverable), a user cancel is final.
+pub(super) async fn stopped(
+    store: &SessionStore,
+    emitter: &Emitter,
+    run: &RunRecord,
+    shutdown: &tokio_util::sync::CancellationToken,
+) {
+    if shutdown.is_cancelled() {
+        terminal(
+            store,
+            emitter,
+            run,
+            RunStatus::Interrupted,
+            "SHUTTING_DOWN",
+            "the run was interrupted by shutdown",
+        )
+        .await;
+    } else {
+        terminal(
+            store,
+            emitter,
+            run,
+            RunStatus::Cancelled,
+            "CANCELLED",
+            "the run was cancelled",
+        )
+        .await;
     }
 }

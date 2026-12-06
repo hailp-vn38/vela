@@ -179,7 +179,7 @@ async fn shutdown_waits_for_cooperative_tool_and_commits_its_result() {
     gw.push_tool_calls("", vec![("c1", "coop", json!({"text": "a"}))]);
     gw.push_text("never");
     let (o, sid) = one_session(&env, &gw, vec![t], env.agent(&["coop"], &[])).await;
-    o.sessions().submit(&alice(), &sid, "go").await.unwrap();
+    let turn = o.sessions().submit(&alice(), &sid, "go").await.unwrap();
     let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
     while runs.load(Ordering::SeqCst) == 0 {
         assert!(tokio::time::Instant::now() < deadline, "tool never started");
@@ -188,7 +188,6 @@ async fn shutdown_waits_for_cooperative_tool_and_commits_its_result() {
     o.shutdown().await.unwrap();
 
     // The cooperative tool saw the cancel, finished, and its result was committed once.
-    // Resuming the interrupted turn on the next start is ticket 14.
     let mut c = env.sql().await;
     let row = sqlx::query("SELECT status, result_json FROM tool_invocations")
         .fetch_one(&mut c)
@@ -198,6 +197,19 @@ async fn shutdown_waits_for_cooperative_tool_and_commits_its_result() {
     let result: Value = serde_json::from_str(&row.get::<String, _>(1)).unwrap();
     assert_eq!(result["content"], "stopped");
     assert_eq!(gw.call_count(), 1, "no LLM step after cancel");
+
+    // The interrupted attempt resumes on the next start: the committed result is kept and the
+    // tool is not run again.
+    let (t2, runs2) = Probe::new("coop", ToolEffect::ReadOnly, Behavior::UntilCancelled);
+    let o2 = build(env.config(), env.agent(&["coop"], &[]), &ScriptedGateway::new(), vec![t2]).await;
+    let r = wait_terminal(&o2, &sid, &turn.turn_id).await;
+    assert_eq!(r.status, RunStatus::Completed, "{:?}", r.error);
+    assert_eq!(r.attempt, 1);
+    let h = history(&o2, &sid).await;
+    assert_eq!(tool_messages(&h).len(), 1, "the tool result is not duplicated");
+    assert_eq!(tool_messages(&h)[0].text, "stopped");
+    assert_eq!(runs2.load(Ordering::SeqCst), 0);
+    o2.shutdown().await.unwrap();
 }
 
 #[tokio::test]

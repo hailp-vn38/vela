@@ -1,7 +1,7 @@
 //! Best-effort, bounded execution event delivery.
 mod broadcast;
 mod emitter;
-mod event;
+pub(crate) mod event;
 #[cfg(feature = "test-support")]
 mod fault;
 mod progress;

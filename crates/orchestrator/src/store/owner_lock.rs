@@ -11,7 +11,7 @@ use crate::error::{ErrorCode, OrchestratorError};
 /// Giữ lock đến khi bị drop. Chỉ được drop sau khi mọi local write-capable task đã join.
 #[derive(Debug)]
 pub(crate) struct OwnerLock {
-    _file: File,
+    file: std::sync::Mutex<Option<File>>,
 }
 
 impl OwnerLock {
@@ -24,12 +24,20 @@ impl OwnerLock {
             .open(path)
             .map_err(|e| OrchestratorError::storage("open owner lock", &e))?;
         match file.try_lock() {
-            Ok(()) => Ok(Self { _file: file }),
+            Ok(()) => Ok(Self {
+                file: std::sync::Mutex::new(Some(file)),
+            }),
             Err(TryLockError::WouldBlock) => Err(OrchestratorError::new(
                 ErrorCode::StoreAlreadyOwned,
                 "execution store is already owned by another orchestrator instance",
             )),
             Err(TryLockError::Error(e)) => Err(OrchestratorError::storage("lock owner file", &e)),
         }
+    }
+
+    /// Gives the lock up before the store is dropped (safe once every local writer has joined).
+    pub(crate) fn release(&self) {
+        let file = self.file.lock().unwrap_or_else(|p| p.into_inner()).take();
+        drop(file);
     }
 }

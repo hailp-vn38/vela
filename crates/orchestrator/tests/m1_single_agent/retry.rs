@@ -100,3 +100,22 @@ async fn split_guidance_after_two_limits() {
     assert!(hist.iter().all(|(_, text)| !text.contains(SPLIT)), "{hist:?}");
     o.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn fast_retry_cancelled() {
+    let env = Env::new();
+    let gw = ScriptedGateway::new();
+    gw.push_error(GatewayError::Timeout);
+    gw.push_text("should not be reached");
+    let o = env.build(&gw).await;
+    let sid = o.sessions().create(&alice(), "root").await.unwrap();
+
+    let t = o.sessions().submit(&alice(), &sid, "cancel me").await.unwrap();
+    wait_until(|| gw.call_count() == 1).await;
+    // The worker is now in the 5s sleep of the first fast retry.
+    o.sessions().cancel(&alice(), &sid).await.unwrap();
+    let r = wait_terminal(&o, &sid, &t.turn_id).await;
+    assert_eq!(r.status, RunStatus::Cancelled);
+    assert_eq!(gw.call_count(), 1, "cancel during the sleep must abort the fast retry");
+    o.shutdown().await.unwrap();
+}

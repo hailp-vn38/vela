@@ -22,11 +22,13 @@ struct State {
     script: VecDeque<Step>,
     requests: Vec<ModelRequest>,
     emitted: Vec<StreamEvent>,
+    summaries: VecDeque<Result<String, GatewayError>>,
 }
 
 /// Answers from a script; with an empty script it echoes `echo: <last user message>`.
 pub struct ScriptedGateway {
     provider: String,
+    fingerprint: Mutex<String>,
     state: Mutex<State>,
     gate: watch::Sender<bool>,
 }
@@ -49,13 +51,20 @@ impl ScriptedGateway {
     pub fn with_provider(id: &str) -> Arc<Self> {
         Arc::new(Self {
             provider: id.into(),
+            fingerprint: Mutex::new("scripted".into()),
             state: Mutex::new(State {
                 script: VecDeque::new(),
                 requests: Vec::new(),
                 emitted: Vec::new(),
+                summaries: VecDeque::new(),
             }),
             gate: watch::channel(true).0,
         })
+    }
+
+    /// Provider fingerprint reported from now on (routing identity of the provider).
+    pub fn set_fingerprint(&self, fingerprint: &str) {
+        *self.fingerprint.lock().unwrap_or_else(|p| p.into_inner()) = fingerprint.into();
     }
 
     pub fn push_text(&self, text: impl Into<String>) {
@@ -97,6 +106,11 @@ impl ScriptedGateway {
         self.state().script.push_back(Step::Streamed(events, Ok(done)));
     }
 
+    /// Stream `events` as preview, then answer with `reply`.
+    pub fn push_response_streamed(&self, events: Vec<StreamEvent>, reply: ModelResponse) {
+        self.state().script.push_back(Step::Streamed(events, Ok(reply)));
+    }
+
     pub fn push_stream_failure(&self, events: Vec<StreamEvent>, error: GatewayError) {
         self.state().script.push_back(Step::Streamed(events, Err(error)));
     }
@@ -123,6 +137,36 @@ impl ScriptedGateway {
     pub fn push_with(&self, f: impl Fn(&ModelRequest) -> ModelResponse + Send + Sync + 'static) {
         let step = Step::Dynamic(Box::new(move |req| Ok(f(req))));
         self.state().script.push_back(step);
+    }
+
+    /// Result of the next compaction summary call (default `SUMMARY: condensed`).
+    pub fn push_summary(&self, result: Result<&str, GatewayError>) {
+        self.state().summaries.push_back(result.map(str::to_owned));
+    }
+
+    /// Whether a request is the summary step of compaction rather than an agent step.
+    pub fn is_summary_request(request: &ModelRequest) -> bool {
+        request.system == crate::run::SUMMARY_SYSTEM
+    }
+
+    /// Agent requests only (no summaries).
+    pub fn agent_requests(&self) -> Vec<ModelRequest> {
+        let all = self.requests();
+        all.into_iter().filter(|r| !Self::is_summary_request(r)).collect()
+    }
+
+    /// Compaction summary requests only.
+    pub fn summary_requests(&self) -> Vec<ModelRequest> {
+        let all = self.requests();
+        all.into_iter().filter(Self::is_summary_request).collect()
+    }
+
+    /// Reply computed from the request when the gateway is called.
+    pub fn push_result_with(
+        &self,
+        f: impl Fn(&ModelRequest) -> Result<ModelResponse, GatewayError> + Send + Sync + 'static,
+    ) {
+        self.state().script.push_back(Step::Dynamic(Box::new(f)));
     }
 
     /// Later calls block (after being recorded) until [`Self::release`].
@@ -154,7 +198,8 @@ impl ScriptedGateway {
 #[async_trait::async_trait]
 impl ModelGateway for ScriptedGateway {
     fn providers(&self) -> Vec<ModelProvider> {
-        vec![ModelProvider::new(self.provider.clone(), "scripted")]
+        let fingerprint = self.fingerprint.lock().unwrap_or_else(|p| p.into_inner()).clone();
+        vec![ModelProvider::new(self.provider.clone(), fingerprint)]
     }
 
     async fn complete(
@@ -173,6 +218,12 @@ impl ModelGateway for ScriptedGateway {
         }
         if cancel.is_cancelled() {
             return Err(GatewayError::Cancelled);
+        }
+        if Self::is_summary_request(request) {
+            let next = self.state().summaries.pop_front();
+            return next
+                .unwrap_or_else(|| Ok("SUMMARY: condensed".to_owned()))
+                .map(|text| response(text, "end_turn", Vec::new()));
         }
         let next = self.state().script.pop_front();
         match next {

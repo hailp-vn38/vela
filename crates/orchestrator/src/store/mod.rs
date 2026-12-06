@@ -19,7 +19,7 @@ pub(crate) use artifact::{PublishError, PublishScope, StoredArtifact};
 pub(crate) use observe::EventInfo;
 pub(crate) use recovery::{
     CODE_EXHAUSTED, CODE_NO_EFFECT, CODE_SHUTTING_DOWN, CODE_STORE_UNAVAILABLE, RecoveryPolicy,
-    Resolution,
+    RecoveryReport, Resolution,
 };
 pub(crate) use types::*;
 

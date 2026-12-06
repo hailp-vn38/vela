@@ -68,7 +68,7 @@ pub(super) fn valid_code(code: &str) -> bool {
 }
 
 /// Tên tool do model sinh: cắt ngắn và bỏ ký tự điều khiển trước khi echo lại.
-pub(super) fn safe_name(name: &str) -> String {
+pub(crate) fn safe_name(name: &str) -> String {
     name.chars().filter(|c| !c.is_control()).take(64).collect()
 }
 
