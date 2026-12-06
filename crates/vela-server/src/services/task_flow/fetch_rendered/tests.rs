@@ -5,10 +5,10 @@ use orchestrator_agent_rs::{
     ModelRole, Orchestrator, OrchestratorConfig, ProviderAuth, RequestLimits, RunStatus,
     SecretString, test_support::ScriptedGateway,
 };
-use orchestrator_flow_rs::{HtmlTool, HtmlToolKind, HtmlWorkspace};
 use serde_json::json;
 
 use super::FetchRenderedHtmlTool;
+use crate::services::task_flow::tools::{HtmlTool, HtmlToolKind, HtmlWorkspace};
 use crate::browser::{
     PageLoad,
     testing::{FakeBrowser, FakeCall},

@@ -17,6 +17,7 @@ pub(crate) use recipes::{
     PlaylistSourcesRecipe, TopicSelectionCompletionTool,
 };
 pub mod skills;
+mod tools;
 mod voice;
 mod workspace_seed;
 
@@ -425,7 +426,6 @@ async fn init_orchestrator_and_task_manager(
         cfg.work_dir.join("pdf"),
         cfg.work_dir.join("yt"),
     )
-    .with_html_work_dir(cfg.work_dir.join("html"))
     .with_read_budget(read_budget)
     .with_image_backend(media_backend.clone())
     .with_video_backend(media_backend.clone())
@@ -483,6 +483,7 @@ async fn init_orchestrator_and_task_manager(
     let mut host_tools: Vec<Arc<dyn HostTool>> = toolkit
         .all_host_tools(&task_init)
         .into_iter()
+        .filter(|tool| !tools::is_server_owned(&tool.descriptor().name))
         .map(|tool| {
             Arc::new(NormalizedWikiHostTool::new(
                 tool,
@@ -490,9 +491,12 @@ async fn init_orchestrator_and_task_manager(
             )) as Arc<dyn HostTool>
         })
         .collect();
+    let html_workspace = Arc::new(tools::HtmlWorkspace::new(cfg.work_dir.join("html")));
+    host_tools.extend(tools::web_host_tools(Arc::clone(&html_workspace)));
+    host_tools.extend(tools::report_host_tools(cfg.reports_dir.clone()));
     host_tools.push(Arc::new(fetch_rendered::FetchRenderedHtmlTool::new(
         crate::browser::shared(),
-        Arc::clone(&toolkit.html_workspace),
+        html_workspace,
     )));
     host_tools.extend(chart_host_tools(&wiki_cfg.vault_dir));
     host_tools.extend(memory.host_tools());
