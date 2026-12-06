@@ -2,6 +2,8 @@
 mod admission;
 mod artifact;
 mod codec;
+pub(crate) use codec::new_id;
+
 mod delete;
 mod invocation;
 mod observe;
@@ -40,6 +42,8 @@ pub(crate) struct SessionStore {
     _owner: std::sync::Arc<OwnerLock>,
     sys_base_secs: i64,
     tok_base: tokio::time::Instant,
+    #[cfg(feature = "test-support")]
+    pub(crate) fail_admission: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl SessionStore {
@@ -67,6 +71,8 @@ impl SessionStore {
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs() as i64),
             tok_base: tokio::time::Instant::now(),
+            #[cfg(feature = "test-support")]
+            fail_admission: std::sync::Arc::default(),
         })
     }
 }
@@ -94,3 +100,5 @@ pub(crate) async fn settle_sql<F: std::future::Future>(fut: F) -> F::Output {
     })
     .await
 }
+
+mod tool_checkpoint;

@@ -102,6 +102,17 @@ impl SessionStore {
             }
         }
 
+        #[cfg(feature = "test-support")]
+        if self
+            .fail_admission
+            .swap(false, std::sync::atomic::Ordering::SeqCst)
+        {
+            tx.rollback().await.map_err(db("rollback admission"))?;
+            return Err(OrchestratorError::new(
+                ErrorCode::Unavailable,
+                "injected admission failure",
+            ));
+        }
         tx.commit().await.map_err(db("commit admission"))?;
         Ok(turn)
     }

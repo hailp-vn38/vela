@@ -13,7 +13,8 @@ pub(crate) use broadcast::ExecutionFeed;
 pub(crate) use emitter::Emitter;
 #[cfg(feature = "test-support")]
 pub use fault::FeedFault;
-pub(crate) use redaction::DeltaFilter;
+pub(crate) use progress::ProgressSink;
+pub(crate) use redaction::{DeltaFilter, chunks};
 pub use subscription::Subscription;
 pub(crate) use types::tool_payload;
 pub use types::{ExecutionEvent, FeedItem};

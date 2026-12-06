@@ -128,7 +128,7 @@ impl SessionStore {
     }
 
     /// Kiểm tra owner/workspace; dùng cho mọi read công khai.
-    pub(super) async fn authorize(
+    pub(crate) async fn authorize(
         &self,
         caller: &CallerContext,
         session_id: &str,
@@ -247,7 +247,7 @@ pub(super) async fn authorize_on(
     })
 }
 
-pub(super) struct SessionScope {
+pub(crate) struct SessionScope {
     pub(super) archived: bool,
     pub(super) is_child: bool,
 }
