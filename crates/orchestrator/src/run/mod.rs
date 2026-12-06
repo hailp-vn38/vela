@@ -21,8 +21,7 @@ pub struct Orchestrator {
     agents: AgentRegistry,
     gateway: Arc<dyn ModelGateway>,
     emitter: crate::feed::Emitter,
-    cancel: tokio_util::sync::CancellationToken,
-    tasks: std::sync::Mutex<Vec<tokio::task::JoinHandle<()>>>,
+    supervisor: supervisor::Supervisor,
 }
 
 pub struct Sessions<'a>(&'a Orchestrator);
@@ -54,6 +53,7 @@ impl Sessions<'_> {
         session_id: &str,
         text: &str,
     ) -> Result<crate::types::AcceptedTurn, OrchestratorError> {
+        let _admission = self.0.supervisor.admission().await?;
         let providers = self.0.gateway.providers();
         let turn = self
             .0
@@ -80,29 +80,7 @@ impl Sessions<'_> {
             .emitter
             .committed_session(session_id, None, "session.changed", serde_json::json!({}))
             .await;
-        let result = self
-            .0
-            .store
-            .result(caller, session_id, &turn.turn_id)
-            .await?;
-        if let Some(run) = self.0.store.load_run(&result.run_id).await? {
-            if let Some(agent) = self.0.agents.get(&run.agent_id).cloned() {
-                let task = tokio::spawn(turn::worker::execute(
-                    self.0.store.clone(),
-                    self.0.gateway.clone(),
-                    self.0.emitter.clone(),
-                    run,
-                    agent,
-                    self.0.cancel.child_token(),
-                    Vec::new(),
-                ));
-                self.0
-                    .tasks
-                    .lock()
-                    .unwrap_or_else(|p| p.into_inner())
-                    .push(task);
-            }
-        }
+        self.0.supervisor.notify();
         Ok(turn)
     }
 
@@ -111,6 +89,7 @@ impl Sessions<'_> {
         caller: &crate::CallerContext,
         agent_id: &str,
     ) -> Result<String, OrchestratorError> {
+        let _admission = self.0.supervisor.admission().await?;
         if self.0.agents.get(agent_id).is_none() {
             return Err(OrchestratorError::new(
                 crate::ErrorCode::NotFound,
@@ -156,13 +135,7 @@ impl Orchestrator {
         }
     }
     pub async fn shutdown(self) {
-        self.cancel.cancel();
-        let tasks = std::mem::take(&mut *self.tasks.lock().unwrap_or_else(|p| p.into_inner()));
-        for task in tasks {
-            if let Err(error) = task.await {
-                tracing::warn!(%error, "worker task failed");
-            }
-        }
+        self.supervisor.shutdown().await;
         self.emitter.feed().close();
         self.store.close().await;
     }
@@ -202,18 +175,38 @@ impl OrchestratorBuilder {
             crate::feed::ExecutionFeed::new(4096, 4096, Vec::new()),
             store.clone(),
         );
+        let artifacts = crate::artifact::ArtifactStore::open(
+            store.clone(),
+            &self.config.store_dir,
+            crate::artifact::ArtifactLimits::from_runtime(&crate::RuntimeConfig::default()),
+            None,
+        )
+        .await?;
+        let tool_map = Arc::new(
+            self.tools
+                .into_iter()
+                .map(|tool| (tool.descriptor().name, tool))
+                .collect(),
+        );
+        let supervisor = supervisor::Supervisor::start(
+            store.clone(),
+            agents.clone(),
+            gateway.clone(),
+            emitter.clone(),
+            artifacts,
+            tool_map,
+        );
         Ok(Orchestrator {
             store,
             agents,
             gateway,
             emitter,
-            cancel: tokio_util::sync::CancellationToken::new(),
-            tasks: std::sync::Mutex::new(Vec::new()),
+            supervisor,
         })
     }
 }
 
 mod executor;
 mod prompt;
-mod turn;
 mod supervisor;
+mod turn;
