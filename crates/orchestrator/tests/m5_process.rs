@@ -2,7 +2,6 @@
 mod harness;
 use harness::*;
 use orchestrator::{ErrorCode, PageRequest, RunStatus, VerifiedToolResolution};
-use serde_json::json;
 use sqlx::Row;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};

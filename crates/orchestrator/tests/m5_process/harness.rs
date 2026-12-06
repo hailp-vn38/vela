@@ -17,13 +17,13 @@ use std::time::Duration;
 
 use orchestrator::test_support::ScriptedGateway;
 use orchestrator::{
-    AgentDefinition, AgentMode, AgentResult, CallerContext, ErrorCode, HostTool, MessageRole,
+    AgentDefinition, AgentMode, AgentResult, CallerContext, HostTool, MessageRole,
     ModelResponse, OperatorContext, Orchestrator, OrchestratorConfig, PageRequest, RunStatus,
-    ToolContext, ToolDescriptor, ToolEffect, ToolError, ToolOutcome, VerifiedToolResolution,
+    ToolContext, ToolDescriptor, ToolEffect, ToolError, ToolOutcome,
 };
 use serde_json::{json, Value};
 use sqlx::sqlite::SqliteConnectOptions;
-use sqlx::{Connection, Row, SqliteConnection};
+use sqlx::{Connection, SqliteConnection};
 
 const CHILD_MAX_LIFETIME: Duration = Duration::from_secs(120);
 

@@ -10,7 +10,7 @@ pub use serde_json::{Value, json};
 pub use sqlx::{Connection, Row, SqliteConnection};
 pub use std::path::PathBuf;
 pub use std::sync::Arc;
-pub use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+pub use std::sync::atomic::{AtomicUsize, Ordering};
 pub use std::time::Duration;
 use sqlx::sqlite::SqliteConnectOptions;
 

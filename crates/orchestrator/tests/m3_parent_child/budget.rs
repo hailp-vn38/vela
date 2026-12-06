@@ -8,10 +8,11 @@ async fn budget_inherited_with_reserve() {
     let (slow_child, _) = Probe::new(
         "probe",
         ToolEffect::ReadOnly,
-        Behavior::Sleep(Duration::from_secs(80)),
+        Behavior::Sleep(Duration::from_secs(85)),
     );
 
-    // Root ủy quyền cho child; child chạy tool 80s (chạm đúng 100% ngân sách con = 100 - 20 reserve).
+    // Root ủy quyền cho child; child chạy tool 85s, vượt ngân sách con (100 - 20 reserve = 80s) với
+    // biên 5s: `now_secs` cắt xuống giây nên chạm đúng 80s sẽ lệch một giây khi máy tải.
     gw.push_tool_calls(
         "",
         vec![("s1", "subagent", sub_new("reviewer", "do long work"))],
