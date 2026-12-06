@@ -5,7 +5,7 @@ use sqlx::Row;
 use super::SessionStore;
 use super::codec::{db, new_id};
 use crate::artifact::{CODE_ARTIFACT_PERMISSION_DENIED, CODE_ARTIFACT_UNAVAILABLE};
-use crate::error::OrchestratorError;
+use crate::error::{ErrorCode, OrchestratorError};
 use crate::tool::{
     OperationUpdate, ToolError, ToolOperation, ToolOperationStatus, ToolOperationSummary, ToolScope,
 };
@@ -137,12 +137,51 @@ impl SessionStore {
         update: &OperationUpdate,
     ) -> Result<(), ToolError> {
         self.verify_invocation_scope(scope).await?;
+        let unavailable = |message: &str| ToolError {
+            code: CODE_ARTIFACT_UNAVAILABLE.into(),
+            message: message.into(),
+        };
+        let changed = self
+            .update_operation_where("invocation_id", &scope.invocation_id, update)
+            .await
+            .map_err(|_| unavailable("could not update tool operation"))?;
+        if changed == 0 {
+            return Err(unavailable("tool operation does not exist for invocation"));
+        }
+        Ok(())
+    }
+
+    /// Host-side update of one operation by its own id (for example after a restart).
+    pub(crate) async fn update_operation(
+        &self,
+        operation_id: &str,
+        update: &OperationUpdate,
+    ) -> Result<(), OrchestratorError> {
+        let changed = self
+            .update_operation_where("id", operation_id, update)
+            .await
+            .map_err(db("update tool operation"))?;
+        if changed == 0 {
+            return Err(OrchestratorError::new(
+                ErrorCode::NotFound,
+                "tool operation not found",
+            ));
+        }
+        Ok(())
+    }
+
+    async fn update_operation_where(
+        &self,
+        column: &'static str,
+        key: &str,
+        update: &OperationUpdate,
+    ) -> Result<u64, sqlx::Error> {
         let now = self.now_secs();
         let status_str = update.status.map(ToolOperationStatus::as_str);
         let batch_index = update.batch_index.map(i64::from);
         let repairs_used = update.repairs_used.map(i64::from);
         let user_turns_before = update.user_turns_before.map(i64::from);
-        let changed = sqlx::query(
+        sqlx::query(&format!(
             "UPDATE tool_operations SET \
                 status = COALESCE(?2, status), \
                 provider_ref = COALESCE(?3, provider_ref), \
@@ -158,9 +197,9 @@ impl SessionStore {
                 result_json = COALESCE(?13, result_json), \
                 remote_deleted_at = COALESCE(?14, remote_deleted_at), \
                 last_activity_at = ?15 \
-             WHERE invocation_id = ?1",
-        )
-        .bind(&scope.invocation_id)
+             WHERE {column} = ?1"
+        ))
+        .bind(key)
         .bind(status_str)
         .bind(update.provider_ref.as_deref())
         .bind(update.account_key.as_deref())
@@ -177,18 +216,7 @@ impl SessionStore {
         .bind(now)
         .execute(&self.pool)
         .await
-        .map_err(|_| ToolError {
-            code: CODE_ARTIFACT_UNAVAILABLE.into(),
-            message: "could not update tool operation".into(),
-        })?
-        .rows_affected();
-        if changed == 0 {
-            return Err(ToolError {
-                code: CODE_ARTIFACT_UNAVAILABLE.into(),
-                message: "tool operation does not exist for invocation".into(),
-            });
-        }
-        Ok(())
+        .map(|r| r.rows_affected())
     }
 
     pub(crate) async fn list_tool_operations(

@@ -46,13 +46,16 @@ pub(crate) struct SessionStore {
     pub(crate) fail_admission: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
+/// File name of the SQLite database inside the store directory.
+pub(crate) const DB_FILE: &str = "orchestrator.db";
+
 impl SessionStore {
     pub(crate) async fn open(dir: &Path) -> Result<Self, OrchestratorError> {
         std::fs::create_dir_all(dir)
             .map_err(|e| OrchestratorError::storage("create store directory", &e))?;
         let owner = OwnerLock::acquire(&dir.join("owner.lock"))?;
         let options = SqliteConnectOptions::new()
-            .filename(dir.join("orchestrator.db"))
+            .filename(dir.join(DB_FILE))
             .create_if_missing(true)
             .foreign_keys(true)
             .journal_mode(SqliteJournalMode::Wal);

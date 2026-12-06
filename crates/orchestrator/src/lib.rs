@@ -10,7 +10,8 @@ pub use skill::{
     scan_skill_catalog, valid_skill_id,
 };
 mod agent;
-pub use agent::{AgentDefinition, AgentMode, AgentRegistry};
+pub use agent::{AgentDefinition, AgentMode};
+pub(crate) use agent::AgentRegistry;
 mod config;
 pub use config::{RequestLimits, RuntimeConfig};
 mod types;
@@ -19,12 +20,18 @@ pub use tool::{
     ToolError, ToolOperation, ToolOperationStatus, ToolOperationSummary, ToolOutcome, ToolScope,
 };
 pub use tool::{HostTool, ToolContext};
-pub use types::{OperatorContext, VerifiedToolResolution, WaitingDescendant, AgentResult, CallerContext, MessageRole, MessageView, Page, PageRequest, RunStatus, SessionPolicy};
+pub use types::{
+    AcceptedTurn, AgentResult, ArtifactRef, ArtifactRole, CODE_BUDGET_EXHAUSTED,
+    CODE_STEP_LIMIT_REACHED, CallerContext, FamilyArtifact, FamilySnapshot, HistoryHit,
+    HistorySearch, InvocationSnapshot, InvocationStatus, MessageRole, MessageToolCall,
+    MessageView, OperatorContext, Page, PageRequest, ResultError, RunBudget, RunSnapshot,
+    RunStatus, RunSummary, SessionFilter, SessionPolicy, SessionSearch, SessionSnapshot,
+    SessionSummary, SubmitOptions, TurnSummary, VerifiedToolResolution, WaitingDescendant,
+};
 
 mod artifact;
-pub use artifact::ArtifactInput;
+pub use artifact::{ArtifactDownload, ArtifactInput};
 pub use tool::{ArtifactReader, ToolArtifacts, ToolCheckpoint, ToolOperationHandle};
-pub use types::{ArtifactRef, ArtifactRole};
 
 mod feed;
 pub use feed::{ExecutionEvent, FeedItem, Subscription};
@@ -34,4 +41,7 @@ mod store;
 pub mod test_support;
 
 mod run;
-pub use run::{Orchestrator, OrchestratorBuilder, OrchestratorConfig};
+pub use run::{
+    Agents, Artifacts, MAX_SUBMIT_ARTIFACTS, Operations, Orchestrator, OrchestratorBuilder,
+    OrchestratorConfig, Sessions, Skills,
+};

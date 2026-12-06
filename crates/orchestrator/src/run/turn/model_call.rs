@@ -125,18 +125,16 @@ async fn stream_step(
     }
     let known = |v: &AtomicU64| Some(v.load(Ordering::Relaxed)).filter(|v| *v != u64::MAX);
     let outcome = result.as_ref().map_or_else(|e| e.code(), |_| "completed");
-    if let Err(error) = env
-        .store
-        .record_llm_attempt(
-            &step_id,
-            &run.run_id,
-            step,
-            known(&first_byte),
-            known(&last_activity),
-            chars.load(Ordering::Relaxed),
-            outcome,
-        )
-        .await
+    if let Err(error) = crate::store::settle_sql(env.store.record_llm_attempt(
+        &step_id,
+        &run.run_id,
+        step,
+        known(&first_byte),
+        known(&last_activity),
+        chars.load(Ordering::Relaxed),
+        outcome,
+    ))
+    .await
     {
         tracing::warn!(%error, "could not record llm attempt");
     }
@@ -145,7 +143,22 @@ async fn stream_step(
         &run.session_id,
         Some(&run.run_id),
         "step.ended",
-        serde_json::json!({"step_id":step_id,"completed":result.is_ok()}),
+        match &result {
+            Ok(response) => serde_json::json!({
+                "step_id": step_id,
+                "completed": true,
+                "usage": response.usage.map(|u| serde_json::json!({
+                    "input_tokens": u.input_tokens,
+                    "output_tokens": u.output_tokens,
+                    "total_tokens": u.total_tokens(),
+                })),
+            }),
+            Err(error) => serde_json::json!({
+                "step_id": step_id,
+                "completed": false,
+                "error_code": error.code(),
+            }),
+        },
     );
     result
 }

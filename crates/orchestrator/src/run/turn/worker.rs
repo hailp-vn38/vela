@@ -1,5 +1,5 @@
 //! Execution of a committed run.
-use super::Env;
+use super::{Env, budget};
 use super::model_step::{self, Spec, Stepped};
 use super::terminal::{gateway_failure, stopped, terminal};
 use super::tool_calls::{self, BatchResult};
@@ -30,13 +30,13 @@ pub(crate) async fn execute(
         Effective::resolve(&agent, &run.policy).for_session(run.parent_session_id.is_some());
     let system = super::super::prompt::system(
         &agent.instructions,
-        &env.skills.available(&effective.skills),
+        &env.skills.current().available(&effective.skills),
     );
     let runtime = &env.runtime;
     let limits = ToolLimits::from_runtime(runtime);
     // An earlier attempt may have left committed calls behind. A call that had started has an
     // unknown outcome and is never replayed; the rest run before the model is called again.
-    let mut pending = match env.store.pending_invocations(&run.run_id).await {
+    let mut pending = match crate::store::settle_sql(env.store.pending_invocations(&run.run_id)).await {
         Ok(pending) => pending,
         Err(error) => {
             tracing::warn!(%error, "could not read pending invocations");
@@ -75,16 +75,24 @@ pub(crate) async fn execute(
             stopped(&env.store, &env.emitter, &run, &env.shutdown).await;
             return;
         }
-        let steps = match env.store.turn_steps(&run.session_id, &run.turn_id).await {
+        let steps = match crate::store::settle_sql(env.store.turn_steps(&run.session_id, &run.turn_id)).await {
             Ok(steps) => steps,
             Err(error) => {
                 tracing::warn!(%error, "could not read run steps");
                 return;
             }
         };
-        let capped = agent.steps.is_some_and(|limit| steps >= limit);
+        let step_capped = agent.steps.is_some_and(|limit| steps >= limit);
+        let budget = match budget::state(&env, &run).await {
+            Ok(budget) => budget,
+            Err(error) => {
+                tracing::warn!(%error, "could not read the run budget");
+                return;
+            }
+        };
+        let capped = step_capped || budget.exhausted;
         let mut definitions = catalog::definitions(&env.tools, &effective);
-        if effective.tools.contains("skill") && !env.skills.available(&effective.skills).is_empty()
+        if effective.tools.contains("skill") && !env.skills.current().available(&effective.skills).is_empty()
         {
             definitions.push(catalog::skill_definition());
         }
@@ -98,6 +106,7 @@ pub(crate) async fn execute(
             system: &system,
             tools: definitions,
             capped,
+            wrap_up: budget.wrap_up,
         };
         let (response, request) =
             match model_step::step(&env, &run, &agent, &cancel, &spec).await {
@@ -120,14 +129,14 @@ pub(crate) async fn execute(
                 }
             };
         let usage = crate::ModelUsage::or_estimated(response.usage, &request, &response);
-        if let Err(error) = env
-            .store
-            .add_usage(
+        if let Err(error) = crate::store::settle_sql(
+            env.store.add_usage(
                 &run.run_id,
                 usage.input_tokens.unwrap_or_default(),
                 usage.output_tokens.unwrap_or_default(),
-            )
-            .await
+            ),
+        )
+        .await
         {
             tracing::warn!(%error, "could not record model usage");
             return;
@@ -141,11 +150,43 @@ pub(crate) async fn execute(
             } else {
                 text
             };
-            let code = capped.then_some(crate::types::CODE_STEP_LIMIT_REACHED);
-            if let Ok(Some(_)) = env.store.complete_run(&run.run_id, &text, code).await {
-                env.emitter
-                    .run_terminal(&run.run_id, RunStatus::Completed, code)
+            let code = if budget.exhausted {
+                Some(crate::types::CODE_BUDGET_EXHAUSTED)
+            } else {
+                step_capped.then_some(crate::types::CODE_STEP_LIMIT_REACHED)
+            };
+            match crate::store::settle_sql(env.store.complete_run(&run.run_id, &text, code)).await {
+                Ok(Some(message_id)) => {
+                    env.emitter
+                        .committed_run(
+                            &run.run_id,
+                            crate::feed::event::MESSAGE_COMMITTED,
+                            serde_json::json!({
+                                "message_id": message_id,
+                                "role": "assistant",
+                                "final": true,
+                                "text": env.emitter.feed().redact(&text),
+                            }),
+                        )
+                        .await;
+                    env.emitter
+                        .run_terminal(&run.run_id, RunStatus::Completed, code)
+                        .await;
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    // Do not leave the run half-finished: try to record it as failed.
+                    tracing::warn!(%error, "could not commit the final message");
+                    terminal(
+                        &env.store,
+                        &env.emitter,
+                        &run,
+                        RunStatus::Failed,
+                        "INTERNAL",
+                        "the final message could not be committed",
+                    )
                     .await;
+                }
             }
             return;
         }

@@ -169,6 +169,10 @@ impl SkillManager {
         Ok((Self { skills, max_bytes }, skipped))
     }
 
+    pub(crate) fn dir_of(&self, id: &str) -> Option<&Path> {
+        self.skills.get(id).map(|e| e.dir.as_path())
+    }
+
     pub(crate) fn skill_ids(&self) -> Vec<String> {
         self.skills.keys().cloned().collect()
     }
@@ -256,5 +260,28 @@ impl SkillManager {
             content: body.clone(),
             related_files: entry.related_files.clone(),
         })
+    }
+}
+
+/// Skill catalog shared by the runtime: `replace` affects runs that start afterwards, while
+/// `pinned` gives a run a fixed snapshot for its whole life.
+#[derive(Clone)]
+pub(crate) struct SkillHandle(std::sync::Arc<std::sync::RwLock<std::sync::Arc<SkillManager>>>);
+
+impl SkillHandle {
+    pub(crate) fn new(manager: SkillManager) -> Self {
+        Self(std::sync::Arc::new(std::sync::RwLock::new(std::sync::Arc::new(manager))))
+    }
+
+    pub(crate) fn current(&self) -> std::sync::Arc<SkillManager> {
+        self.0.read().unwrap_or_else(|p| p.into_inner()).clone()
+    }
+
+    pub(crate) fn replace(&self, manager: SkillManager) {
+        *self.0.write().unwrap_or_else(|p| p.into_inner()) = std::sync::Arc::new(manager);
+    }
+
+    pub(crate) fn pinned(&self) -> Self {
+        Self(std::sync::Arc::new(std::sync::RwLock::new(self.current())))
     }
 }

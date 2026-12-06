@@ -1,10 +1,9 @@
 //! Runtime construction and lifecycle.
 use crate::store::SessionStore;
-use crate::{
-    AgentDefinition, AgentRegistry, ConfigReason, HostTool, ModelGateway, OrchestratorError,
-};
-use std::{collections::{BTreeMap, HashSet}, path::PathBuf, sync::Arc};
+use crate::{AgentRegistry, ModelGateway, OrchestratorError};
+use std::{collections::HashSet, path::PathBuf, sync::Arc};
 
+#[derive(Clone)]
 pub struct OrchestratorConfig {
     pub store_dir: PathBuf,
     pub runtime: crate::RuntimeConfig,
@@ -36,8 +35,11 @@ pub struct Orchestrator {
     supervisor: supervisor::Supervisor,
     recovery: recovery::Recovery,
     artifacts: crate::artifact::ArtifactStore,
+    skills: crate::skill::SkillHandle,
+    skills_dir: Option<PathBuf>,
+    tool_names: HashSet<String>,
+    store_dir: PathBuf,
     runtime: crate::RuntimeConfig,
-    page_size: u32,
 }
 
 impl Orchestrator {
@@ -59,16 +61,20 @@ impl Orchestrator {
             .fail_admission
             .store(true, std::sync::atomic::Ordering::SeqCst);
     }
-    pub async fn subscribe(
-        &self,
-        caller: &crate::CallerContext,
-        session_id: &str,
-    ) -> Result<crate::Subscription, OrchestratorError> {
-        self.store.authorize(caller, session_id).await?;
-        Ok(self.emitter.feed().subscribe(session_id))
-    }
     pub fn sessions(&self) -> Sessions<'_> {
         Sessions(self)
+    }
+    pub fn operations(&self) -> Operations<'_> {
+        Operations(self)
+    }
+    pub fn artifacts(&self) -> Artifacts<'_> {
+        Artifacts(self)
+    }
+    pub fn skills(&self) -> Skills<'_> {
+        Skills(self)
+    }
+    pub fn agents(&self) -> Agents<'_> {
+        Agents(self)
     }
     pub fn builder(config: OrchestratorConfig) -> OrchestratorBuilder {
         OrchestratorBuilder {
@@ -76,6 +82,10 @@ impl Orchestrator {
             gateway: None,
             agents: Vec::new(),
             tools: Vec::new(),
+            #[cfg(feature = "test-support")]
+            feed_fault: None,
+            #[cfg(feature = "test-support")]
+            artifact_fault: None,
         }
     }
     /// Stops admission, drains, cancels cooperatively, joins every task, then closes the store and
@@ -87,7 +97,12 @@ impl Orchestrator {
         Ok(())
     }
 }
+mod agents;
+mod artifacts;
 mod builder;
+mod observe;
+mod operations;
+mod skills;
 mod compaction;
 #[cfg(feature = "test-support")]
 pub(crate) use compaction::SUMMARY_SYSTEM;
@@ -97,6 +112,8 @@ mod recovery;
 mod resolve;
 mod router;
 mod sessions;
+mod sessions_read;
+mod sessions_submit;
 #[cfg(test)]
 #[path = "router_tests.rs"]
 mod router_tests;
@@ -104,5 +121,10 @@ mod subagent;
 mod supervisor;
 mod turn;
 
+pub use agents::Agents;
+pub use artifacts::Artifacts;
 pub use builder::OrchestratorBuilder;
+pub use operations::Operations;
 pub use sessions::Sessions;
+pub use sessions_submit::MAX_SUBMIT_ARTIFACTS;
+pub use skills::Skills;

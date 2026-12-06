@@ -275,6 +275,14 @@ pub trait ToolArtifacts: Send + Sync {
 pub trait ArtifactReader: Send {
     fn metadata(&self) -> &ArtifactRef;
     async fn read_chunk(&mut self, max_chunk: usize) -> Result<Option<Vec<u8>>, ToolError>;
+    /// Reads to the end (integrity is verified at EOF).
+    async fn read_all(&mut self) -> Result<Vec<u8>, ToolError> {
+        let mut bytes = Vec::new();
+        while let Some(chunk) = self.read_chunk(64 * 1024).await? {
+            bytes.extend_from_slice(&chunk);
+        }
+        Ok(bytes)
+    }
 }
 
 /// Scoped durable checkpoint with compare-and-swap updates.

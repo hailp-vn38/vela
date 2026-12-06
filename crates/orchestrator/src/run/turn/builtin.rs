@@ -84,7 +84,7 @@ pub(super) async fn run(
                 return invalid();
             }
             let id = args["id"].as_str().unwrap_or_default();
-            Builtin::Settled(match env.skills.load(&effective.skills, id) {
+            Builtin::Settled(match env.skills.current().load(&effective.skills, id) {
                 Ok(skill) => {
                     let content = crate::skill::render(&skill);
                     Settled {

@@ -4,9 +4,11 @@
 //! A "dead process" is built with SQL (build, shutdown, write a half-finished state, build again) so
 //! each crash window is controlled; real process crashes are in `m5_process.rs`.
 //!
-//! Not ported (see ticket 14 comments): `migration_preserves_runs` (one migration now, no legacy
-//! schema), the budget tests and the random fault jobs (they need submit options, ticket 15).
+//! Not ported: `migration_preserves_runs` (one migration now, no legacy schema). The budget tests
+//! and the random fault jobs were added by ticket 15.
 #![allow(unused_imports)]
+#[path = "m5_recovery/budget.rs"]
+mod budget;
 #[path = "m5_recovery/cases1.rs"]
 mod cases1;
 #[path = "m5_recovery/cases2.rs"]

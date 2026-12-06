@@ -39,7 +39,7 @@ pub(super) async fn execute(
             arguments: c.arguments.clone(),
         })
         .collect();
-    let committed = env.store.commit_tool_calls(&run.run_id, text, &calls).await;
+    let committed = crate::store::settle_sql(env.store.commit_tool_calls(&run.run_id, text, &calls)).await;
     let batch = match committed {
         Ok(Some(batch)) => batch,
         Ok(None) => return Ok(BatchResult::Inactive),
@@ -48,6 +48,25 @@ pub(super) async fn execute(
             return Ok(BatchResult::StoreUnavailable);
         }
     };
+    env.emitter
+        .committed_run(
+            &run.run_id,
+            crate::feed::event::MESSAGE_COMMITTED,
+            serde_json::json!({
+                "message_id": batch.message_id,
+                "role": "assistant",
+                "final": false,
+                "text": env.emitter.feed().redact(text),
+                "tool_call_count": batch.invocations.len(),
+                "tool_calls": batch.invocations.iter().map(|inv| serde_json::json!({
+                    "invocation_id": inv.id,
+                    "tool_call_id": inv.tool_call_id,
+                    "tool_name": inv.tool_name,
+                    "arguments": inv.arguments,
+                })).collect::<Vec<_>>(),
+            }),
+        )
+        .await;
     run_pending(env, run, agent, batch.invocations, limits, cancel).await
 }
 
@@ -146,11 +165,7 @@ pub(super) async fn run_pending(
             result_json: settled.result_json,
             error_code: settled.error_code,
         };
-        if !env
-            .store
-            .settle_invocation(&run.run_id, &invocation.id, &settled)
-            .await?
-        {
+        if !crate::store::settle_sql(env.store.settle_invocation(&run.run_id, &invocation.id, &settled)).await? {
             return Ok(BatchResult::Inactive);
         }
         let event = if settled.failed {
@@ -158,18 +173,17 @@ pub(super) async fn run_pending(
         } else {
             "tool.completed"
         };
-        env.emitter
-            .committed_run(
-                &run.run_id,
-                event,
-                crate::feed::tool_payload(
-                    &invocation.id,
-                    &invocation.tool_call_id,
-                    &invocation.tool_name,
-                    &invocation.arguments,
-                ),
-            )
-            .await;
+        let mut payload = crate::feed::tool_payload(
+            &invocation.id,
+            &invocation.tool_call_id,
+            &invocation.tool_name,
+            &invocation.arguments,
+        );
+        payload["output"] = serde_json::json!(settled.model_text);
+        payload["result"] = serde_json::from_str(&settled.result_json)
+            .unwrap_or_else(|_| serde_json::json!({ "content": settled.model_text }));
+        payload["error_code"] = serde_json::json!(settled.error_code);
+        env.emitter.committed_run(&run.run_id, event, payload).await;
     }
     Ok(BatchResult::Completed)
 }
@@ -180,7 +194,7 @@ async fn start(
     run: &RunRecord,
     invocation: &PendingInvocation,
 ) -> Result<bool, OrchestratorError> {
-    if !env.store.begin_invocation(&run.run_id, &invocation.id).await? {
+    if !crate::store::settle_sql(env.store.begin_invocation(&run.run_id, &invocation.id)).await? {
         return Ok(false);
     }
     env.emitter
