@@ -3,6 +3,7 @@ use crate::index::Index;
 use crate::maintain::Maintain;
 use crate::search::Search;
 use crate::sync::SyncState;
+use crate::tools::WikiTools;
 use crate::vault::{Files, Origin, Vault, VaultEvent};
 use crate::{EmbeddingProvider, LocalNgramEmbedder, VaultRemote, WikiConfig, WikiError, WikiSync};
 use std::sync::Arc;
@@ -10,9 +11,10 @@ use tokio::sync::broadcast;
 
 /// An open wiki vault. The first process to open a root is the writer; the
 /// others are readers and never write into the vault.
+#[derive(Clone)]
 pub struct Wiki {
-    vault: Vault,
-    sync: SyncState,
+    vault: Arc<Vault>,
+    sync: Arc<SyncState>,
     index: Arc<Index>,
 }
 
@@ -75,6 +77,15 @@ impl Wiki {
         self.index.total_changes()
     }
 
+    /// The wiki's tool catalog; cheap to clone and `'static`.
+    pub fn tools(&self) -> WikiTools {
+        WikiTools::new(self.clone())
+    }
+
+    pub(crate) fn root(&self) -> &std::path::Path {
+        self.vault.root()
+    }
+
     pub fn subscribe(&self) -> broadcast::Receiver<VaultEvent> {
         self.vault.subscribe()
     }
@@ -125,6 +136,10 @@ impl WikiBuilder {
                 tracing::warn!(%error, "failed to update the wiki index");
             }
         });
-        Ok(Wiki { vault, sync, index })
+        Ok(Wiki {
+            vault: Arc::new(vault),
+            sync: Arc::new(sync),
+            index,
+        })
     }
 }

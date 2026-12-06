@@ -1,6 +1,6 @@
 # 06: `wiki`: catalog tool hợp nhất
 
-Status: ready-for-agent
+Status: resolved
 
 **What to build:** Một catalog 19 tool wiki, mỗi tool một định nghĩa và một implementation, dùng chung cho agent, Admin knowledge Ask và MCP. Thay `llm-wiki-rs/src/tools` và `crates/wiki-mcp` (dispatch).
 
@@ -54,3 +54,19 @@ Xem spec: [D4](../spec.md#d4-catalog-tool-nhận-ngân-sách-đọc), [Interface
 - [ ] `scripts/agent-test.sh package wiki` xanh; `cargo tree -p wiki -e normal` không có `rmcp`, `orchestrator`, `sqlx`.
 
 ## Comments
+
+Prompts/skills nhắc tool wiki cần rà ở ticket 25: `wiki_get` (không còn `#docid`, `:from:count`, stem; thêm đường dẫn không `.md`), `wiki_query` (bỏ `filter` AST, `rerank`, `explain`, `min_score`, `intent`; `filter` là map `{key: value}`), `wiki_tree` (bỏ `include_metadata`), `wiki_metadata` (bỏ `match`/`filter`; trả `keys[]`), `wiki_write_file`/`wiki_patch_file` (bỏ `update_index_md`; kết quả không còn `(docid: …)`). Tìm trong `crates/vela-server/builtin-skills/`, `orchestrator_task_rs/src/prompts.rs`, `llm-wiki-rs/src/prompts/subagents.rs`, `docs/knowledge/client-agent-wiki-kit/`.
+
+Bảng so sánh: hai bản cũ dùng chung `build_llm_tool_definitions()` nên schema giống hệt (15 tên, không phải 12); hành vi khác nhau chỉ ở ghi (MCP dùng `Vault::apply_from`, agent dùng engine) và ở 3 tool agent-only `wiki_lint`/`wiki_log`/`wiki_schema` (MCP liệt kê nhưng trả `Unavailable`). Chọn bản MCP cho ghi/patch/delete/ingest/synthesis (mỗi tool có `<tool>_matches_mcp_contract` ghim `required` + thuộc tính). Timeout/concurrency của wiki-mcp chuyển sang ticket 07/08.
+
+## Answer
+
+`crates/wiki/src/tools/` (catalog, policy, budget, result, paths, `read/*`, `write/*`, `tests/`): `wiki.tools() -> WikiTools` (clone được, `'static`), `definitions(&Policy)`, `async call(&CallCtx, name, args) -> Result<ToolResult, ToolError>` (`spawn_blocking` + `CancellationToken::run_until_cancelled`), `is_read_only`, `ReadBudget::for_context_limit`, `Policy::{agent_default, mcp_default}`, `ToolResult::to_value()` giữ dạng `{tool, content, metadata, truncated?}`. `Wiki` giờ là `Clone` (các trường bọc `Arc`). `tests/public_api.rs` thêm. Test: `scripts/agent-test.sh package wiki` (49 test tools), clippy `-D warnings` sạch, `check-crate-seams.sh` OK, `cargo tree -p wiki -e normal` không có `rmcp`/`orchestrator`/`sqlx`.
+
+Lệch so với ticket:
+- **Chỉ 15 tool, không phải 19.** `wiki_docid`, `wiki_rel_path`, `wiki_scoped_path`, `wiki_markdown_body` không tồn tại ở bản nào; chúng là tên trường kết quả/tham số. Catalog = 15 tool thật. Vì vậy `Policy::mcp_default()` **không ẩn** tool nào (MCP cũ vốn liệt kê cả 15, nên hành vi không đổi); `hidden` vẫn có.
+- `lint`, `log`, `schema` coi là tool đọc (`is_read_only`); `wiki_log` mode `append` và `wiki_schema` mode `write` cần `Access::ReadWrite` (khác bản MCP cũ: trả `Unavailable`). `wiki_lint` không còn ghi dòng vào log.
+- `call` không nhận `Policy`; policy gắn bằng `tools.with_policy(..)` (`wiki.tools()` mặc định là `agent_default`). Giữ biến thể `ToolError::Timeout` cho caller.
+- Không có docid: kết quả ghi là `Updated \`path\``; `wiki_get` không nhận `#docid`/stem; không có `read_compact_index_md`. `wiki_query` dùng `SearchQuery` (filter bằng map, xem trên); `wiki_metadata` đọc frontmatter từ corpus; `wiki_multi_get` hỗ trợ glob `*`/`**`.
+- Ghi dùng `Origin::Mcp`; `ingest`/`synthesis` đi qua `maintain()` nên mang `Origin::Server`.
+- Test cũ: access/calls/lifecycle(cancel)/writes có bản mới; `locking` thành `write_through_a_reader_vault_returns_read_only` (process thứ hai trên cùng root, không spawn subprocess); timeout/concurrency (`expired_and_cancelled…`, `call_timeout_and_concurrency…`) chuyển ticket 07.
