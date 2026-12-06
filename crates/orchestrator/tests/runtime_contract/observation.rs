@@ -158,3 +158,34 @@ async fn subscriber_receives_model_text_preview() {
     assert!(event.payload.to_string().contains("preview"));
     orch.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn subscriber_receives_committed_run_started_event() {
+    let dir = tempfile::tempdir().unwrap();
+    let orch = Orchestrator::builder(OrchestratorConfig::new(dir.path()))
+        .gateway(Arc::new(Gateway))
+        .agents(vec![AgentDefinition::new("agent", "provider", "model")])
+        .build()
+        .await
+        .unwrap();
+    let caller = orchestrator::CallerContext::new("owner", "workspace");
+    let session = orch.sessions().create(&caller, "agent").await.unwrap();
+    let mut feed = orch.subscribe(&caller, &session).await.unwrap();
+    orch.sessions()
+        .submit(&caller, &session, "hello")
+        .await
+        .unwrap();
+    let event = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+        loop {
+            if let Some(orchestrator::FeedItem::Event(event)) = feed.recv().await {
+                if event.event_type == "run.started" {
+                    break event;
+                }
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert!(event.state_revision.is_some());
+    orch.shutdown().await.unwrap();
+}

@@ -23,6 +23,13 @@ pub(crate) async fn execute(
     runtime: crate::RuntimeConfig,
     skills: Arc<crate::skill::SkillManager>,
 ) {
+    emitter
+        .committed_run(
+            &run.run_id,
+            "run.started",
+            serde_json::json!({"agent_id":run.agent_id}),
+        )
+        .await;
     let effective =
         Effective::resolve(&agent, &run.policy).for_session(run.parent_session_id.is_some());
     let system =
