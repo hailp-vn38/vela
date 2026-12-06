@@ -2,6 +2,8 @@
 mod admission;
 mod artifact;
 mod codec;
+pub(crate) use codec::new_id;
+
 mod delete;
 mod invocation;
 mod observe;
@@ -98,3 +100,5 @@ pub(crate) async fn settle_sql<F: std::future::Future>(fut: F) -> F::Output {
     })
     .await
 }
+
+mod tool_checkpoint;
