@@ -118,3 +118,67 @@ async fn at01_text_chat_persists_and_survives_close_reopen() {
     );
     reopened.shutdown().await.unwrap();
 }
+
+struct MultiGateway(std::sync::atomic::AtomicUsize);
+#[async_trait::async_trait]
+impl ModelGateway for MultiGateway {
+    fn providers(&self) -> Vec<ModelProvider> {
+        vec![ModelProvider::new("provider", "fingerprint")]
+    }
+    async fn complete(
+        &self,
+        request: &ModelRequest,
+        _: &CancellationToken,
+        _: StreamSink<'_>,
+    ) -> Result<ModelResponse, GatewayError> {
+        let n = self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if n == 1 {
+            assert!(request.messages.iter().any(|m| m.text == "one"));
+            assert!(request.messages.iter().any(|m| m.text == "first"));
+        }
+        Ok(ModelResponse {
+            text: if n == 0 { "first" } else { "second" }.into(),
+            finish_reason: "stop".into(),
+            tool_calls: vec![],
+            usage: None,
+        })
+    }
+}
+#[tokio::test]
+async fn multi_turn_history_reaches_the_model_and_results_are_per_turn() {
+    let dir = tempfile::tempdir().unwrap();
+    let orch = Orchestrator::builder(OrchestratorConfig::new(dir.path()))
+        .gateway(Arc::new(MultiGateway(std::sync::atomic::AtomicUsize::new(
+            0,
+        ))))
+        .agents(vec![AgentDefinition::new("agent", "provider", "model")])
+        .build()
+        .await
+        .unwrap();
+    let caller = CallerContext::new("owner", "workspace");
+    let session = orch.sessions().create(&caller, "agent").await.unwrap();
+    for (input, output) in [("one", "first"), ("two", "second")] {
+        let turn = orch
+            .sessions()
+            .submit(&caller, &session, input)
+            .await
+            .unwrap();
+        let result = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            loop {
+                let r = orch
+                    .sessions()
+                    .result(&caller, &session, &turn.turn_id)
+                    .await
+                    .unwrap();
+                if r.status != orchestrator::RunStatus::Running {
+                    break r;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(result.output.as_deref(), Some(output));
+    }
+    orch.shutdown().await.unwrap();
+}
