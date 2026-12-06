@@ -1,6 +1,6 @@
-use llm_wiki::WikiTemplateId;
 use serde::Deserialize;
 use std::{fs, path::PathBuf};
+use wiki::TemplateId as WikiTemplateId;
 
 /// Deployment configuration for the unified `orchestrator-flow` + `orchestrator-agent` engine (`[orchestrator]`).
 #[derive(Clone, Deserialize)]
@@ -229,9 +229,8 @@ impl WikiSyncConfig {
     /// `(key, known_hosts)`. Git runs inside the vault directory, so relative paths must be
     /// resolved against the server's working directory before they reach `ssh -i`.
     pub(crate) fn ssh_paths(&self) -> (std::path::PathBuf, std::path::PathBuf) {
-        let absolute = |path: &std::path::PathBuf| {
-            std::path::absolute(path).unwrap_or_else(|_| path.clone())
-        };
+        let absolute =
+            |path: &std::path::PathBuf| std::path::absolute(path).unwrap_or_else(|_| path.clone());
         (
             absolute(&self.ssh_key_path),
             absolute(&self.known_hosts_path),

@@ -85,7 +85,7 @@ jwt_secret = "crawl-admin-test-jwt-signing-secret-0123456789"
         lifecycle,
     );
     Arc::make_mut(&mut state.config).wiki.vault_dir = temp.join("wiki");
-    state.wiki_engine = Some(Arc::new(
+    state.flow_wiki_engine = Some(Arc::new(
         llm_wiki::WikiEngine::open(temp.join("wiki")).unwrap(),
     ));
     crate::app::admin_web_token::seed_default_admin_password(

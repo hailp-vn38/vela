@@ -325,7 +325,7 @@ impl orchestrator_flow_rs::ImageGeneratorBackend for CatalogMediaBackend {
         else {
             return Err("image provider returned non-media output".to_owned());
         };
-        let stem = llm_wiki::slugify(
+        let stem = wiki::slugify(
             req.filename
                 .trim_end_matches(".png")
                 .trim_end_matches(".svg"),
@@ -657,7 +657,7 @@ impl orchestrator_flow_rs::TtsSynthesizerBackend for CatalogMediaBackend {
         let Some(resolved) = self.select_provider("tts_synthesize", "tts") else {
             return self.default_tts.synthesize_tts(req).await;
         };
-        let stem = llm_wiki::slugify(
+        let stem = wiki::slugify(
             req.filename
                 .trim_end_matches(".wav")
                 .trim_end_matches(".mp3"),

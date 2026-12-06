@@ -1,8 +1,8 @@
 use super::*;
-fn temp_engine() -> (WikiEngine, PathBuf) {
+fn temp_engine() -> (Wiki, std::path::PathBuf) {
     let root = std::env::temp_dir().join(format!("crawl-publish-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&root).unwrap();
-    let engine = WikiEngine::open(&root).unwrap();
+    let engine = Wiki::builder(wiki::WikiConfig::new(&root)).open().unwrap();
     (engine, root)
 }
 
@@ -33,9 +33,11 @@ async fn publish_converts_selected_content_and_atomically_writes_frontmatter() {
         )
         .await
         .unwrap();
-    let body = tokio::fs::read_to_string(&published.absolute_path)
-        .await
-        .unwrap();
+    let body = engine
+        .files()
+        .read(&format!("sources/{}", published.wiki_path))
+        .unwrap()
+        .content;
     assert!(body.contains("source_url: \"https://example.test/news/hello\""));
     assert!(body.contains("crawl_flow: \"example-flow\""));
     assert!(body.contains("authenticated: false"));
@@ -76,9 +78,11 @@ async fn deeply_nested_markup_is_published_without_exhausting_the_stack() {
     )
     .await
     .unwrap();
-    let body = tokio::fs::read_to_string(&published.absolute_path)
-        .await
-        .unwrap();
+    let body = engine
+        .files()
+        .read(&format!("sources/{}", published.wiki_path))
+        .unwrap()
+        .content;
     assert!(body.contains("deep text"));
     let _ = std::fs::remove_dir_all(temp);
 }

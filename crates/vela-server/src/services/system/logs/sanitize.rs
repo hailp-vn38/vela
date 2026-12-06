@@ -73,6 +73,7 @@ pub(super) fn classify_subsystem(explicit: Option<&str>, target: &str) -> String
         || target.starts_with("orchestrator_agent")
         || target.starts_with("orchestrator_flow")
         || target.starts_with("llm_wiki")
+        || target.starts_with("wiki")
     {
         "task_flow".to_owned()
     } else if target.contains("::services::notification_hub")

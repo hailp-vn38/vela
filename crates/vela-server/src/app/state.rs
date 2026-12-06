@@ -81,7 +81,8 @@ pub(crate) struct GatewayRuntimeDependencies {
 
 #[derive(Clone)]
 pub struct AppState {
-    pub wiki_engine: Option<Arc<llm_wiki::WikiEngine>>,
+    /// Only for orchestrator-flow; remove in ticket 25. Do not add new users.
+    pub flow_wiki_engine: Option<Arc<llm_wiki::WikiEngine>>,
     /// The single `Wiki` (vault lock owner) shared by Knowledge MCP and Git sync.
     pub(crate) wiki: Arc<std::sync::OnceLock<wiki::Wiki>>,
     /// Git sync is initialized once per server lifetime and shared by HTTP/SSE callers.
@@ -186,7 +187,11 @@ impl AppState {
             crate::services::crawl::CrawlService::new(
                 database,
                 Arc::clone(&self.secret_resolver),
-                self.wiki_engine.clone(),
+                self.flow_wiki_engine
+                    .is_some()
+                    .then(|| self.get_or_init_wiki())
+                    .flatten()
+                    .map(Arc::new),
                 self.lifecycle.stopping().clone(),
             )
             .with_notification_hub(self.notification_hub.clone()),
@@ -1045,7 +1050,7 @@ impl AppState {
             ),
         ));
         let state = Self {
-            wiki_engine: None,
+            flow_wiki_engine: None,
             wiki: Arc::new(std::sync::OnceLock::new()),
             wiki_sync_service: Arc::new(std::sync::OnceLock::new()),
             wiki_sync_scheduler_started: Arc::new(std::sync::atomic::AtomicBool::new(false)),

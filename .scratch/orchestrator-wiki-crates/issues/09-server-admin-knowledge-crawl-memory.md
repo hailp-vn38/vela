@@ -1,6 +1,6 @@
 # 09: Server: Admin knowledge, crawl, memory dùng `wiki`
 
-Status: ready-for-agent
+Status: resolved
 
 **What to build:** Mọi chỗ server dùng `llm_wiki` **ngoài** phần nối với `orchestrator-flow` chuyển sang `wiki::Wiki` dùng chung (ticket 08) và hàm tự do của `wiki`. Admin knowledge không còn phải tự gọi `rebuild_or_sync_index_md()` sau mỗi lần ghi.
 
@@ -52,3 +52,19 @@ Xem spec: [D2](../spec.md#d2-server-dùng-thêm-hàm-tự-do-của-wiki), [D4](.
 - [ ] `scripts/agent-test.sh package vela-server` xanh.
 
 ## Comments
+
+## Answer
+
+Admin knowledge, crawl, memory and the small `llm_wiki` leftovers now use the shared `wiki::Wiki`.
+
+- Admin handlers go through `open_wiki(&state)` (gated on `flow_wiki_engine`, which replaces `AppState.wiki_engine`) and `blocking(&wiki, ..)` (`spawn_blocking`). `files().write/move_file` keep `wiki/index.md` current, so every `rebuild_or_sync_index_md()` call is gone; rebuild calls `maintain().refresh()` once. Ask uses `tools().definitions/call` with `ReadBudget` and `graph().data/resolve_wikilink`. Crawl publishes with `files().write("sources/...")`.
+- `sources_watch` now scans `sources/` and `wiki/` (`snapshot_vault`), computes `diff_snapshots` (pure), and `scan_once` calls `wiki.notice_external(changed)` before the old `sync_index()`. The wiki handle is the `AppState.wiki` slot passed through `init_from_app_config_with_catalog_and_observers`.
+- New tests: `admin_write_page_updates_index_md_without_extra_call`, `flow_written_page_reaches_admin_search` (`knowledge/vault_sync_tests.rs`), `snapshot_diff_lists_added_changed_removed`.
+
+Deviations:
+- `docid` is now `#` + first 6 hex of the revision; graph nodes no longer carry `docid`.
+- Health/rebuild JSON drops `total_chunks`, `embedded_chunks`, `pending_embedding_docs` and `sync`/`embed` stats (`WikiStatus` only has `sources`/`pages`).
+- Search items no longer carry `context`; `match_line` is computed in the handler. The old vec score floor and graph query `min_score` are gone (RRF scores are not comparable).
+- Ask: `wiki` drops `files`/`results` metadata when it truncates a result, so the Ask budget passes `max_window_chars = 8 * max_chars` and `tool_result_for_llm` still cuts to `max_chars`. Evidence reads `path`/`files`. The ask tests' tool arguments changed to the new tool semantics (`wiki/concepts/*.md`, error text `missing query`).
+- `wiki_error` maps `NotFound`/`InvalidPath`/`Conflict`; events SSE watches `.wiki/wiki.sqlite`; `open_wiki_engine` converts `wiki::TemplateId` to the llm_wiki one; crawl service takes `Option<Arc<Wiki>>`, `PublishedPage.absolute_path` removed.
+- Test fixtures still seed pages through `llm_wiki::WikiEngine` (stands in for the flow agent); `wiki` indexes them on open.

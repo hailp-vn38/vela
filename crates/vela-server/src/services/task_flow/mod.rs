@@ -10,7 +10,7 @@ mod projections;
 mod recipe_agents;
 mod recipe_start;
 mod recipes;
-mod sources_watch;
+pub(crate) mod sources_watch;
 #[cfg(test)]
 pub(crate) use recipes::{
     PLAYLIST_COMPLETION_TOOL, PLAYLIST_DOMAIN_SELECTOR, PLAYLIST_RECIPE_ROOT,
@@ -268,7 +268,13 @@ pub fn init_wiki_engine(cfg: &WikiSectionConfig) -> Result<Option<Arc<WikiEngine
 pub(crate) fn open_wiki_engine(cfg: &WikiSectionConfig) -> Result<Arc<WikiEngine>, TaskFlowError> {
     std::fs::create_dir_all(&cfg.vault_dir)?;
     let engine = Arc::new(WikiEngine::open(&cfg.vault_dir)?);
-    engine.apply_template(cfg.template)?;
+    engine.apply_template(match cfg.template {
+        wiki::TemplateId::Research => llm_wiki::WikiTemplateId::Research,
+        wiki::TemplateId::Reading => llm_wiki::WikiTemplateId::Reading,
+        wiki::TemplateId::Personal => llm_wiki::WikiTemplateId::Personal,
+        wiki::TemplateId::Business => llm_wiki::WikiTemplateId::Business,
+        wiki::TemplateId::General => llm_wiki::WikiTemplateId::General,
+    })?;
     let _ = engine.sync_index();
     let _ = engine.rebuild_or_sync_index_md();
     Ok(engine)
@@ -304,6 +310,7 @@ pub async fn init_from_app_config_with_catalog_and_context(
         provider_build_context,
         None,
         None,
+        Arc::default(),
     )
     .await
 }
@@ -315,6 +322,7 @@ pub(crate) async fn init_from_app_config_with_catalog_and_observers(
     provider_build_context: Arc<crate::providers::ProviderBuildContext>,
     usage_ledger: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,
     health_observer: Option<Arc<dyn crate::providers::llm::metered::LlmOutcomeObserver>>,
+    wiki: Arc<std::sync::OnceLock<wiki::Wiki>>,
 ) -> Result<TaskFlowRuntime, TaskFlowError> {
     let autoflow_notify = Arc::new(Notify::new());
     let mut wiki_engine = init_wiki_engine(&config.wiki)?;
@@ -344,6 +352,7 @@ pub(crate) async fn init_from_app_config_with_catalog_and_observers(
         &config.orchestrator,
         &config.wiki,
         engine,
+        wiki,
         autoflow_notify.clone(),
         catalog,
         memory,
@@ -385,6 +394,7 @@ async fn init_orchestrator_and_task_manager(
     cfg: &OrchestratorSectionConfig,
     wiki_cfg: &WikiSectionConfig,
     engine: Arc<WikiEngine>,
+    wiki: Arc<std::sync::OnceLock<wiki::Wiki>>,
     autoflow_notify: Arc<Notify>,
     catalog: &[ResolvedLlmProvider],
     memory: TaskMemoryAccess,
@@ -543,7 +553,7 @@ async fn init_orchestrator_and_task_manager(
         &orchestrator,
         Arc::clone(&provider_build_context),
     );
-    sources_watch::spawn_sources_disk_sync(engine, autoflow_notify);
+    sources_watch::spawn_sources_disk_sync(engine, wiki, autoflow_notify);
     muse_task::closer::SubagentMuseCloser::spawn_with_context(
         &orchestrator,
         Arc::clone(&provider_build_context),

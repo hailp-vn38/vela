@@ -64,7 +64,7 @@ jwt_secret = "knowledge-test-jwt-signing-secret-0123456789"
         Some(database),
     );
     Arc::make_mut(&mut state.config).wiki.vault_dir = engine.config().data_root.clone();
-    state.wiki_engine = Some(engine);
+    state.flow_wiki_engine = Some(engine);
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -120,7 +120,7 @@ jwt_secret = "knowledge-test-jwt-signing-secret-0123456789"
         Some(database),
     );
     Arc::make_mut(&mut state.config).wiki.vault_dir = engine.config().data_root.clone();
-    state.wiki_engine = Some(engine);
+    state.flow_wiki_engine = Some(engine);
     let wiki = state.get_or_init_wiki().unwrap();
     let service = crate::app::WikiSyncService::new(
         wiki,
@@ -215,7 +215,7 @@ jwt_secret = "knowledge-test-jwt-signing-secret-0123456789"
         Some(database),
     );
     Arc::make_mut(&mut state.config).wiki.vault_dir = engine.config().data_root.clone();
-    state.wiki_engine = Some(engine);
+    state.flow_wiki_engine = Some(engine);
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -451,7 +451,7 @@ jwt_secret = "knowledge-test-jwt-signing-secret-0123456789"
         Some(database),
     );
     Arc::make_mut(&mut state.config).wiki.vault_dir = engine.config().data_root.clone();
-    state.wiki_engine = Some(engine);
+    state.flow_wiki_engine = Some(engine);
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();

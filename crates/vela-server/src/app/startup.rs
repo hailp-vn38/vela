@@ -695,6 +695,7 @@ async fn prepare_background(state: &mut AppState) -> Result<(), BootstrapError> 
         Arc::clone(&state.provider_build_context),
         state.llm_usage.clone(),
         Some(health_observer),
+        Arc::clone(&state.wiki),
     )
     .await
     .map_err(BootstrapError::TaskFlow)?;
@@ -737,7 +738,7 @@ async fn prepare_background(state: &mut AppState) -> Result<(), BootstrapError> 
             let _ = orch.shutdown().await;
         });
     }
-    state.wiki_engine = runtime.wiki_engine;
+    state.flow_wiki_engine = runtime.wiki_engine;
     state.orchestrator = runtime.orchestrator;
     state.task_manager = runtime.task_manager;
     state.autoflow_notify = Some(runtime.autoflow_notify);

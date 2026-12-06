@@ -15,6 +15,7 @@ use axum::http::{HeaderValue, header};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 
+use super::{knowledge_unavailable, open_wiki};
 use crate::app::AppState;
 
 /// How often a connection compares the vault metadata.
@@ -114,16 +115,18 @@ pub(in crate::app::admin) async fn knowledge_events(
     State(state): State<AppState>,
     req: Request,
 ) -> Response {
-    let engine = match super::wiki(&state, &req) {
-        Ok(engine) => engine,
-        Err(resp) => return resp,
-    };
-    let config = engine.config();
-    let db = config.db_path();
+    if open_wiki(&state).await.is_none() {
+        return knowledge_unavailable(&req);
+    }
+    let vault_dir = state.config.wiki.vault_dir.clone();
+    let db = vault_dir.join(".wiki").join("wiki.sqlite");
     let mut wal = db.clone().into_os_string();
     wal.push("-wal");
     let roots = Arc::new(WatchedRoots {
-        folders: vec![(config.wiki_dir(), "wiki"), (config.sources_dir(), "raw")],
+        folders: vec![
+            (vault_dir.join("wiki"), "wiki"),
+            (vault_dir.join("sources"), "raw"),
+        ],
         index_files: vec![db, PathBuf::from(wal)],
     });
     let stopping = state.lifecycle.stopping().clone();

@@ -109,7 +109,7 @@ pub struct CrawlService {
     secret_resolver: Arc<dyn SecretResolver>,
     site_sessions: SiteSessions,
     notification_hub: Option<Arc<NotificationHub>>,
-    wiki_engine: Option<Arc<llm_wiki::WikiEngine>>,
+    wiki_engine: Option<Arc<wiki::Wiki>>,
     admission: Arc<Semaphore>,
     stopping: CancellationToken,
 }
@@ -118,7 +118,7 @@ impl CrawlService {
     pub fn new(
         database: Arc<Database>,
         secret_resolver: Arc<dyn SecretResolver>,
-        wiki_engine: Option<Arc<llm_wiki::WikiEngine>>,
+        wiki_engine: Option<Arc<wiki::Wiki>>,
         stopping: CancellationToken,
     ) -> Self {
         let site_sessions = SiteSessions::new(&database, Arc::clone(&secret_resolver));
@@ -432,7 +432,7 @@ impl CrawlService {
     async fn execute_captured_cookies(
         &self,
         flow: &CrawlFlow,
-        wiki_engine: &llm_wiki::WikiEngine,
+        wiki_engine: &wiki::Wiki,
         prior: super::store::StoredKnownPages,
         run_id: &str,
     ) -> Result<(), CrawlServiceError> {
@@ -571,7 +571,7 @@ impl CrawlService {
     async fn persist_report(
         &self,
         flow: &CrawlFlow,
-        wiki_engine: &llm_wiki::WikiEngine,
+        wiki_engine: &wiki::Wiki,
         report: &CrawlReport,
         mut prior: super::store::StoredKnownPages,
         run_id: &str,

@@ -21,8 +21,8 @@ pub(in crate::app::admin) async fn knowledge_sync(
     State(state): State<AppState>,
     req: Request,
 ) -> Response {
-    if let Err(response) = super::wiki(&state, &req) {
-        return response;
+    if open_wiki(&state).await.is_none() {
+        return knowledge_unavailable(&req);
     }
     let config = &state.config.wiki.sync;
     let status = if !config.enabled {
@@ -59,8 +59,8 @@ pub(in crate::app::admin) async fn knowledge_sync_now(
     State(state): State<AppState>,
     req: Request,
 ) -> Response {
-    if let Err(response) = super::wiki(&state, &req) {
-        return response;
+    if open_wiki(&state).await.is_none() {
+        return knowledge_unavailable(&req);
     }
     if !state.config.wiki.sync.enabled {
         return error(&req, StatusCode::CONFLICT, "sync_disabled");
@@ -93,9 +93,7 @@ fn sync_error(req: &Request, error_value: SyncError) -> Response {
         wiki::SyncErrorKind::Git => "sync_git",
     };
     let status = match error_value.kind() {
-        wiki::SyncErrorKind::Auth | wiki::SyncErrorKind::UnsafeRemote => {
-            StatusCode::BAD_GATEWAY
-        }
+        wiki::SyncErrorKind::Auth | wiki::SyncErrorKind::UnsafeRemote => StatusCode::BAD_GATEWAY,
         wiki::SyncErrorKind::Network | wiki::SyncErrorKind::Timeout => {
             StatusCode::SERVICE_UNAVAILABLE
         }

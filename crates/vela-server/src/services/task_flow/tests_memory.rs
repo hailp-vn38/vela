@@ -307,6 +307,7 @@ impl TaskFlow {
             &orchestrator,
             &wiki,
             engine,
+            Arc::default(),
             Arc::new(Notify::new()),
             &[default_orchestrator_provider(&orchestrator)],
             TaskMemoryAccess {

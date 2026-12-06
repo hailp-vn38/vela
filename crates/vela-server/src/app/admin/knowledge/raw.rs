@@ -1,17 +1,17 @@
 //! Physical folder tree & Raw/Wiki file browser handlers for `/api/admin/knowledge/*`.
 
-use super::{resolve_wiki_scoped_path, sha256_hex, trigger_source_analysis, wiki, wiki_error};
+use super::{
+    blocking, knowledge_unavailable, open_wiki, page_info, sha256_hex, trigger_source_analysis,
+    vault_path, wiki_error,
+};
 use crate::app::{
     AppState,
     admin::{
         Json, Path, Query, Request, Response, State, StatusCode, error, json, json_with_limit,
     },
 };
+use ::wiki::{Scope, TreeNode, Wiki, WikiError, slugify};
 use axum::response::IntoResponse;
-use llm_wiki::{
-    CollectionScope, FileTreeNode, GetOptions, NodeType, TreeOptions, TreeScope, WikiEngine,
-    WikiError, slugify,
-};
 use serde::{Deserialize, Serialize};
 
 /// Strips the UI space prefix (`raw`, `sources` or `wiki`) from an Admin path, including the
@@ -33,19 +33,31 @@ fn space_relative(path: &str) -> &str {
 }
 
 fn verify_expected_sha256(
-    engine: &WikiEngine,
+    wiki: &Wiki,
     normalized_path: &str,
     expected_sha256: Option<&str>,
 ) -> bool {
     let Some(expected) = expected_sha256.map(str::trim).filter(|s| !s.is_empty()) else {
         return true;
     };
-    let Ok(existing) = engine.get_document(normalized_path, GetOptions::default()) else {
+    let Ok(existing) = wiki.files().read(normalized_path) else {
         return true;
     };
-    let current_sha = sha256_hex(existing.content.as_bytes());
-    current_sha.eq_ignore_ascii_case(expected)
-        || existing.info.content_hash.eq_ignore_ascii_case(expected)
+    sha256_hex(existing.content.as_bytes()).eq_ignore_ascii_case(expected)
+}
+
+/// `sources/<rel>.md` for a Raw path relative to `sources/`.
+fn source_path(rel: &str) -> String {
+    let rel = rel.trim().trim_matches('/');
+    if rel.to_lowercase().ends_with(".md") {
+        format!("sources/{rel}")
+    } else {
+        format!("sources/{rel}.md")
+    }
+}
+
+fn raw_ui_path(path: &str) -> String {
+    path.replacen("sources/", "raw/", 1)
 }
 
 #[derive(Deserialize)]
@@ -74,23 +86,23 @@ struct FlatTreeNode {
     status: Option<String>,
 }
 
-fn flatten_tree_nodes(node: &FileTreeNode, default_space: &str, out: &mut Vec<FlatTreeNode>) {
+fn flatten_tree_nodes(node: &TreeNode, default_space: &str, out: &mut Vec<FlatTreeNode>) {
     for child in &node.children {
-        let space = if child.vault_rel_path.starts_with("sources") {
+        let space = if child.path.starts_with("sources") {
             "raw"
-        } else if child.vault_rel_path.starts_with("wiki") {
+        } else if child.path.starts_with("wiki") {
             "wiki"
         } else {
             default_space
         };
-        let ui_path = if space == "raw" && child.vault_rel_path.starts_with("sources/") {
-            child.vault_rel_path.replacen("sources/", "raw/", 1)
-        } else if space == "raw" && child.vault_rel_path == "sources" {
+        let ui_path = if space == "raw" && child.path.starts_with("sources/") {
+            child.path.replacen("sources/", "raw/", 1)
+        } else if space == "raw" && child.path == "sources" {
             "raw".to_string()
         } else {
-            child.vault_rel_path.clone()
+            child.path.clone()
         };
-        let is_dir = child.node_type == NodeType::Directory;
+        let is_dir = child.is_directory;
         out.push(FlatTreeNode {
             node_type: if is_dir {
                 "folder".into()
@@ -102,7 +114,7 @@ fn flatten_tree_nodes(node: &FileTreeNode, default_space: &str, out: &mut Vec<Fl
             name: child.name.clone(),
             editable: true,
             id: if !is_dir {
-                Some(child.vault_rel_path.clone())
+                Some(child.path.clone())
             } else {
                 None
             },
@@ -124,19 +136,18 @@ pub(in crate::app::admin) async fn knowledge_tree(
     Query(q): Query<KnowledgeTreeQuery>,
     req: Request,
 ) -> Response {
-    let engine = match wiki(&state, &req) {
-        Ok(engine) => engine,
-        Err(resp) => return resp,
+    let Some(wiki) = open_wiki(&state).await else {
+        return knowledge_unavailable(&req);
     };
     if q.space.as_deref() == Some("drafts") {
         return Json(serde_json::json!({ "items": [] })).into_response();
     }
     let (scope, default_space) = match q.space.as_deref() {
-        Some("raw" | "sources" | "source") => (TreeScope::Sources, "raw"),
-        Some("wiki") => (TreeScope::Wiki, "wiki"),
-        _ => (TreeScope::All, "wiki"),
+        Some("raw" | "sources" | "source") => (Scope::Raw, "raw"),
+        Some("wiki") => (Scope::Wiki, "wiki"),
+        _ => (Scope::All, "wiki"),
     };
-    match engine.get_tree(TreeOptions::for_scope(scope)) {
+    match blocking(&wiki, move |wiki| wiki.files().tree(scope)).await {
         Ok(tree) => {
             let mut items = Vec::new();
             flatten_tree_nodes(&tree, default_space, &mut items);
@@ -165,16 +176,19 @@ pub(in crate::app::admin) async fn knowledge_folder_create(
         Ok(v) => v,
         Err(resp) => return resp,
     };
-    let engine = match wiki(&state, &req) {
-        Ok(engine) => engine,
-        Err(resp) => return resp,
-    };
+    if open_wiki(&state).await.is_none() {
+        return knowledge_unavailable(&req);
+    }
+    let vault_dir = &state.config.wiki.vault_dir;
     let base_dir = match input.space.as_str() {
-        "raw" | "sources" => engine.config().sources_dir(),
-        "wiki" => engine.config().wiki_dir(),
+        "raw" | "sources" => vault_dir.join("sources"),
+        "wiki" => vault_dir.join("wiki"),
         _ => return error(&req, StatusCode::BAD_REQUEST, "invalid_arguments"),
     };
     let clean_parent = space_relative(&input.parent_path);
+    if clean_parent.split('/').any(|segment| segment == "..") {
+        return error(&req, StatusCode::BAD_REQUEST, "invalid_arguments");
+    }
     let clean_name = input
         .name
         .split('/')
@@ -192,7 +206,7 @@ pub(in crate::app::admin) async fn knowledge_folder_create(
     };
     let target = base_dir.join(&rel);
     if let Err(err) = std::fs::create_dir_all(&target) {
-        return wiki_error(&req, WikiError::Io(err));
+        return wiki_error(&req, WikiError::Io(err.to_string()));
     }
     let ui_space = if input.space == "wiki" { "wiki" } else { "raw" };
     (
@@ -223,9 +237,8 @@ pub(in crate::app::admin) async fn knowledge_raw_create(
         Ok(v) => v,
         Err(resp) => return resp,
     };
-    let engine = match wiki(&state, &req) {
-        Ok(engine) => engine,
-        Err(resp) => return resp,
+    let Some(wiki) = open_wiki(&state).await else {
+        return knowledge_unavailable(&req);
     };
     let folder = space_relative(&input.folder_path);
     let file_name = input.file_name.trim().trim_matches('/');
@@ -237,25 +250,28 @@ pub(in crate::app::admin) async fn knowledge_raw_create(
     } else {
         format!("{folder}/{file_name}")
     };
-    let md_path = if rel_path.to_lowercase().ends_with(".md") {
-        rel_path.clone()
-    } else {
-        format!("{rel_path}.md")
-    };
-    // Creating never replaces an existing note; edits go through the revision-checked update.
-    if engine.config().sources_dir().join(&md_path).exists() {
-        return error(&req, StatusCode::CONFLICT, "file_exists");
-    }
-    match engine.write_source_file(&rel_path, &input.body) {
-        Ok(info) => {
+    let md_path = source_path(&rel_path);
+    let body = input.body.clone();
+    let written = blocking(&wiki, move |wiki| {
+        // Creating never replaces an existing note; edits go through the revision-checked update.
+        if wiki.files().exists(&md_path)? {
+            return Ok(None);
+        }
+        wiki.files().write(&md_path, &body, None)?;
+        wiki.files().read(&md_path).map(Some)
+    })
+    .await;
+    match written {
+        Ok(None) => error(&req, StatusCode::CONFLICT, "file_exists"),
+        Ok(Some(page)) => {
             if let Some(ref notify) = state.autoflow_notify {
                 notify.notify_one();
             }
             (
                 StatusCode::CREATED,
                 Json(serde_json::json!({
-                    "path": info.rel_path.replacen("sources/", "raw/", 1),
-                    "docid": info.docid,
+                    "path": raw_ui_path(&page.path),
+                    "docid": page_info(&page).docid,
                     "body": input.body,
                     "sha256": sha256_hex(input.body.as_bytes()),
                 })),
@@ -315,9 +331,8 @@ pub(in crate::app::admin) async fn knowledge_raw_batch_create(
         Ok(v) => v,
         Err(resp) => return resp,
     };
-    let engine = match wiki(&state, &req) {
-        Ok(engine) => engine,
-        Err(resp) => return resp,
+    let Some(wiki) = open_wiki(&state).await else {
+        return knowledge_unavailable(&req);
     };
     if input.files.is_empty() || input.files.len() > MAX_RAW_BATCH_FILES {
         return error(&req, StatusCode::BAD_REQUEST, "invalid_arguments");
@@ -331,12 +346,19 @@ pub(in crate::app::admin) async fn knowledge_raw_batch_create(
             failed.push(serde_json::json!({ "path": file.path, "error": "invalid_path" }));
             continue;
         };
-        if engine.config().sources_dir().join(&rel_path).exists() {
-            skipped.push(format!("raw/{rel_path}"));
-            continue;
-        }
-        match engine.write_source_file(&rel_path, &file.body) {
-            Ok(info) => created.push(info.rel_path.replacen("sources/", "raw/", 1)),
+        let md_path = source_path(&rel_path);
+        let body = file.body.clone();
+        let written = blocking(&wiki, move |wiki| {
+            if wiki.files().exists(&md_path)? {
+                return Ok(None);
+            }
+            wiki.files().write(&md_path, &body, None)?;
+            Ok(Some(md_path))
+        })
+        .await;
+        match written {
+            Ok(None) => skipped.push(format!("raw/{rel_path}")),
+            Ok(Some(path)) => created.push(raw_ui_path(&path)),
             Err(err) => {
                 failed.push(serde_json::json!({ "path": file.path, "error": err.to_string() }))
             }
@@ -368,9 +390,8 @@ pub(in crate::app::admin) async fn knowledge_raw_read(
     Query(q): Query<RawPathQuery>,
     req: Request,
 ) -> Response {
-    let engine = match wiki(&state, &req) {
-        Ok(engine) => engine,
-        Err(resp) => return resp,
+    let Some(wiki) = open_wiki(&state).await else {
+        return knowledge_unavailable(&req);
     };
     let normalized = q
         .path
@@ -382,15 +403,15 @@ pub(in crate::app::admin) async fn knowledge_raw_read(
         .strip_prefix("sources")
         .unwrap_or(&normalized)
         .trim_matches('/');
-    if rel.is_empty() || engine.config().sources_dir().join(rel).is_dir() {
+    if rel.is_empty() || !rel.to_lowercase().ends_with(".md") {
         return error(&req, StatusCode::NOT_FOUND, "not_found");
     }
-    match engine.get_document(&normalized, GetOptions::default()) {
-        Ok(doc) => Json(serde_json::json!({
-            "path": doc.info.rel_path.replacen("sources/", "raw/", 1),
-            "docid": doc.info.docid,
-            "body": doc.content,
-            "sha256": sha256_hex(doc.content.as_bytes()),
+    match blocking(&wiki, move |wiki| wiki.files().read(&normalized)).await {
+        Ok(page) => Json(serde_json::json!({
+            "path": raw_ui_path(&page.path),
+            "docid": page_info(&page).docid,
+            "body": page.content,
+            "sha256": sha256_hex(page.content.as_bytes()),
         }))
         .into_response(),
         Err(err) => wiki_error(&req, err),
@@ -413,9 +434,8 @@ pub(in crate::app::admin) async fn knowledge_raw_update(
         Ok(v) => v,
         Err(resp) => return resp,
     };
-    let engine = match wiki(&state, &req) {
-        Ok(engine) => engine,
-        Err(resp) => return resp,
+    let Some(wiki) = open_wiki(&state).await else {
+        return knowledge_unavailable(&req);
     };
     let rel_path = input
         .path
@@ -423,14 +443,22 @@ pub(in crate::app::admin) async fn knowledge_raw_update(
         .trim_start_matches('/')
         .trim_start_matches("sources/")
         .trim_start_matches("raw/");
-    let normalized = format!("sources/{rel_path}");
-    if !verify_expected_sha256(&engine, &normalized, input.expected_sha256.as_deref()) {
-        return error(&req, StatusCode::CONFLICT, "revision_conflict");
-    }
-    match engine.write_source_file(rel_path, &input.body) {
-        Ok(info) => Json(serde_json::json!({
-            "path": info.rel_path.replacen("sources/", "raw/", 1),
-            "docid": info.docid,
+    let normalized = source_path(rel_path);
+    let expected = input.expected_sha256.clone();
+    let body = input.body.clone();
+    let written = blocking(&wiki, move |wiki| {
+        if !verify_expected_sha256(wiki, &normalized, expected.as_deref()) {
+            return Ok(None);
+        }
+        wiki.files().write(&normalized, &body, None)?;
+        wiki.files().read(&normalized).map(Some)
+    })
+    .await;
+    match written {
+        Ok(None) => error(&req, StatusCode::CONFLICT, "revision_conflict"),
+        Ok(Some(page)) => Json(serde_json::json!({
+            "path": raw_ui_path(&page.path),
+            "docid": page_info(&page).docid,
             "body": input.body,
             "sha256": sha256_hex(input.body.as_bytes()),
         }))
@@ -456,31 +484,37 @@ pub(in crate::app::admin) async fn knowledge_raw_import(
         Ok(v) => v,
         Err(resp) => return resp,
     };
-    let engine = match wiki(&state, &req) {
-        Ok(engine) => engine,
-        Err(resp) => return resp,
+    let Some(wiki) = open_wiki(&state).await else {
+        return knowledge_unavailable(&req);
     };
     let normalized = input
         .path
         .trim()
         .trim_start_matches('/')
         .replacen("raw/", "sources/", 1);
-    if !verify_expected_sha256(&engine, &normalized, input.expected_sha256.as_deref()) {
-        return error(&req, StatusCode::CONFLICT, "revision_conflict");
-    }
-    match engine.get_document(&normalized, GetOptions::default()) {
-        Ok(doc) => {
+    let expected = input.expected_sha256.clone();
+    let read = blocking(&wiki, move |wiki| {
+        if !verify_expected_sha256(wiki, &normalized, expected.as_deref()) {
+            return Ok(None);
+        }
+        wiki.files().read(&normalized).map(Some)
+    })
+    .await;
+    match read {
+        Ok(None) => error(&req, StatusCode::CONFLICT, "revision_conflict"),
+        Ok(Some(page)) => {
+            let info = page_info(&page);
             let mut body = serde_json::json!({
-                "id": doc.info.rel_path,
-                "docid": doc.info.docid,
+                "id": info.path,
+                "docid": info.docid,
                 "version": 1,
                 "name": input.name,
                 "provenance": input.provenance,
-                "sha256": sha256_hex(doc.content.as_bytes()),
-                "size_bytes": doc.info.byte_size,
+                "sha256": sha256_hex(page.content.as_bytes()),
+                "size_bytes": info.byte_size,
                 "media_type": "text/markdown",
             });
-            trigger_source_analysis(&state, &doc.info.rel_path, &mut body).await;
+            trigger_source_analysis(&state, &info.path, &mut body).await;
             (StatusCode::CREATED, Json(body)).into_response()
         }
         Err(err) => wiki_error(&req, err),
@@ -504,9 +538,8 @@ pub(in crate::app::admin) async fn knowledge_raw_move(
         Ok(v) => v,
         Err(resp) => return resp,
     };
-    let engine = match wiki(&state, &req) {
-        Ok(engine) => engine,
-        Err(resp) => return resp,
+    let Some(wiki) = open_wiki(&state).await else {
+        return knowledge_unavailable(&req);
     };
     let from_rel = input
         .path
@@ -514,21 +547,29 @@ pub(in crate::app::admin) async fn knowledge_raw_move(
         .trim_start_matches('/')
         .trim_start_matches("sources/")
         .trim_start_matches("raw/");
-    let normalized = format!("sources/{from_rel}");
-    if !verify_expected_sha256(&engine, &normalized, input.expected_sha256.as_deref()) {
-        return error(&req, StatusCode::CONFLICT, "revision_conflict");
-    }
+    let normalized = source_path(from_rel);
     let target_folder = space_relative(&input.target_folder_path);
     let to_rel = if target_folder.is_empty() {
         input.file_name.trim().to_string()
     } else {
         format!("{target_folder}/{}", input.file_name.trim())
     };
-    match engine.move_file(CollectionScope::Sources, from_rel, &to_rel) {
-        Ok(info) => Json(serde_json::json!({
-            "path": info.rel_path.replacen("sources/", "raw/", 1),
-            "docid": info.docid,
-            "sha256": info.content_hash,
+    let to_path = source_path(&to_rel);
+    let expected = input.expected_sha256.clone();
+    let moved = blocking(&wiki, move |wiki| {
+        if !verify_expected_sha256(wiki, &normalized, expected.as_deref()) {
+            return Ok(None);
+        }
+        wiki.files().move_file(&normalized, &to_path)?;
+        wiki.files().read(&to_path).map(Some)
+    })
+    .await;
+    match moved {
+        Ok(None) => error(&req, StatusCode::CONFLICT, "revision_conflict"),
+        Ok(Some(page)) => Json(serde_json::json!({
+            "path": raw_ui_path(&page.path),
+            "docid": page_info(&page).docid,
+            "sha256": page.revision.0,
         }))
         .into_response(),
         Err(err) => wiki_error(&req, err),
@@ -552,16 +593,15 @@ pub(in crate::app::admin) async fn knowledge_page_move(
         Ok(v) => v,
         Err(resp) => return resp,
     };
-    let engine = match wiki(&state, &req) {
-        Ok(engine) => engine,
-        Err(resp) => return resp,
+    let Some(wiki) = open_wiki(&state).await else {
+        return knowledge_unavailable(&req);
     };
     if let Some(exp) = input.expected_revision
         && exp != 1
     {
         return error(&req, StatusCode::CONFLICT, "revision_conflict");
     }
-    let from_rel = resolve_wiki_scoped_path(&engine, &id);
+    let from_path = vault_path(&id);
     let target_folder = input
         .target_folder_path
         .trim()
@@ -572,15 +612,18 @@ pub(in crate::app::admin) async fn knowledge_page_move(
     } else {
         format!("{target_folder}/{}", input.file_name.trim())
     };
-    match engine.move_file(CollectionScope::Wiki, &from_rel, &to_rel) {
-        Ok(info) => {
-            let _ = engine.rebuild_or_sync_index_md();
-            Json(serde_json::json!({
-                "path": info.rel_path,
-                "docid": info.docid,
-            }))
-            .into_response()
-        }
+    let to_path = vault_path(&to_rel);
+    let moved = blocking(&wiki, move |wiki| {
+        wiki.files().move_file(&from_path, &to_path)?;
+        wiki.files().read(&to_path)
+    })
+    .await;
+    match moved {
+        Ok(page) => Json(serde_json::json!({
+            "path": page.path,
+            "docid": page_info(&page).docid,
+        }))
+        .into_response(),
         Err(err) => wiki_error(&req, err),
     }
 }

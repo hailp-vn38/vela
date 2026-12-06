@@ -1,27 +1,22 @@
-use std::path::PathBuf;
-
-use llm_wiki::WikiEngine;
 use scraper::{Html, Selector, node::Node};
 use sha2::{Digest, Sha256};
 use url::Url;
 use web_crawl::normalize_url;
+use wiki::Wiki;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PublishedPage {
     pub wiki_path: String,
-    pub absolute_path: PathBuf,
 }
 
 #[derive(Debug, thiserror::Error)]
 pub enum PublishError {
-    #[error("wiki source path is unavailable")]
-    Path,
     #[error("wiki source write failed")]
     Write,
 }
 
 pub async fn write_page(
-    engine: &WikiEngine,
+    wiki: &Wiki,
     flow_id: &str,
     timezone: &str,
     url: &Url,
@@ -31,11 +26,6 @@ pub async fn write_page(
     authenticated: bool,
 ) -> Result<PublishedPage, PublishError> {
     let path = wiki_path(flow_id, url);
-    let absolute_path = engine.config().sources_dir().join(&path);
-    let parent = absolute_path.parent().ok_or(PublishError::Path)?;
-    tokio::fs::create_dir_all(parent)
-        .await
-        .map_err(|_| PublishError::Write)?;
 
     let markdown = html_to_markdown(html, selector);
     let timezone = timezone.parse::<chrono_tz::Tz>().unwrap_or(chrono_tz::UTC);
@@ -49,26 +39,14 @@ pub async fn write_page(
         authenticated,
         markdown.trim(),
     );
-    let temp_path = parent.join(format!(".crawl-{}.tmp", uuid::Uuid::new_v4()));
-    let result = async {
-        tokio::fs::write(&temp_path, body)
-            .await
-            .map_err(|_| PublishError::Write)?;
-        tokio::fs::rename(&temp_path, &absolute_path)
-            .await
-            .map_err(|_| PublishError::Write)?;
-        Ok::<_, PublishError>(())
-    }
-    .await;
-    if result.is_err() {
-        let _ = tokio::fs::remove_file(temp_path).await;
-    }
-    result?;
+    let wiki = wiki.clone();
+    let vault_path = format!("sources/{path}");
+    tokio::task::spawn_blocking(move || wiki.files().write(&vault_path, &body, None))
+        .await
+        .map_err(|_| PublishError::Write)?
+        .map_err(|_| PublishError::Write)?;
 
-    Ok(PublishedPage {
-        wiki_path: path,
-        absolute_path,
-    })
+    Ok(PublishedPage { wiki_path: path })
 }
 
 pub fn wiki_path(flow_id: &str, url: &Url) -> String {

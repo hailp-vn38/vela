@@ -410,7 +410,7 @@ async fn recipe_admin_http_lists_validates_and_runs_playlist_recipe() {
         RuntimeLifecycle::from_config(&config),
     );
     Arc::make_mut(&mut state.config).wiki.vault_dir = engine.config().data_root.clone();
-    state.wiki_engine = Some(engine);
+    state.flow_wiki_engine = Some(engine);
     state.orchestrator = Some(orchestrator);
     state.task_manager = Some(manager.clone());
     if let Some(database) = state.database.as_ref() {
