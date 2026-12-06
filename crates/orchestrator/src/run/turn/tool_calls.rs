@@ -241,12 +241,20 @@ pub(super) async fn execute(
                     allowed_tools: effective.tools.iter().cloned().collect(),
                     allowed_skills: effective.skills.iter().cloned().collect(),
                 };
+                let progress = crate::feed::ProgressSink::new(
+                    emitter.feed(),
+                    &scope,
+                    limits.progress_interval,
+                );
+                let progress = Arc::new(move |message: &str, percent: Option<u8>| {
+                    progress.send(message, percent)
+                });
                 let context = ToolContext::new(
                     scope,
                     CancelSignal::new(cancel.clone(), shutdown.clone()),
                     store.clone(),
                     artifacts.clone(),
-                    None,
+                    Some(progress),
                 );
                 match dispatch::run_host(
                     tool,
