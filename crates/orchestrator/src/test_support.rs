@@ -44,3 +44,18 @@ impl FeedProbe {
         self.0.ephemeral(root, root, None, "test", payload);
     }
 }
+
+/// Feeds preview fragments through the production redaction filter.
+pub struct DeltaProbe(crate::feed::DeltaFilter);
+
+impl DeltaProbe {
+    pub fn from_feed(feed: &FeedProbe) -> Self {
+        Self(feed.0.delta_filter())
+    }
+    pub fn push(&mut self, fragment: &str) -> String {
+        self.0.push(fragment)
+    }
+    pub fn flush(&mut self) -> String {
+        self.0.flush()
+    }
+}

@@ -54,3 +54,16 @@ async fn closing_the_feed_drains_queued_events_then_ends() {
     assert!(matches!(subscription.recv().await, Some(FeedItem::Event(_))));
     assert!(subscription.recv().await.is_none());
 }
+
+#[test]
+fn delta_filter_redacts_secret_split_across_fragments() {
+    use orchestrator::test_support::{DeltaProbe, FeedProbe};
+    let feed = FeedProbe::with_secrets(8, vec!["sk-secret-value-123".into()]);
+    let mut filter = DeltaProbe::from_feed(&feed);
+    let mut output = String::new();
+    for fragment in ["key is sk-sec", "ret-val", "ue-123 ok ", "bye"] {
+        output.push_str(&filter.push(fragment));
+    }
+    output.push_str(&filter.flush());
+    assert_eq!(output, "key is [redacted] ok bye");
+}
