@@ -21,6 +21,8 @@ pub struct Orchestrator {
     agents: AgentRegistry,
     gateway: Arc<dyn ModelGateway>,
     emitter: crate::feed::Emitter,
+    cancel: tokio_util::sync::CancellationToken,
+    tasks: std::sync::Mutex<Vec<tokio::task::JoinHandle<()>>>,
 }
 
 pub struct Sessions<'a>(&'a Orchestrator);
@@ -78,6 +80,29 @@ impl Sessions<'_> {
             .emitter
             .committed_session(session_id, None, "session.changed", serde_json::json!({}))
             .await;
+        let result = self
+            .0
+            .store
+            .result(caller, session_id, &turn.turn_id)
+            .await?;
+        if let Some(run) = self.0.store.load_run(&result.run_id).await? {
+            if let Some(agent) = self.0.agents.get(&run.agent_id).cloned() {
+                let task = tokio::spawn(turn::worker::execute(
+                    self.0.store.clone(),
+                    self.0.gateway.clone(),
+                    self.0.emitter.clone(),
+                    run,
+                    agent,
+                    self.0.cancel.child_token(),
+                    Vec::new(),
+                ));
+                self.0
+                    .tasks
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .push(task);
+            }
+        }
         Ok(turn)
     }
 
@@ -131,6 +156,13 @@ impl Orchestrator {
         }
     }
     pub async fn shutdown(self) {
+        self.cancel.cancel();
+        let tasks = std::mem::take(&mut *self.tasks.lock().unwrap_or_else(|p| p.into_inner()));
+        for task in tasks {
+            if let Err(error) = task.await {
+                tracing::warn!(%error, "worker task failed");
+            }
+        }
         self.emitter.feed().close();
         self.store.close().await;
     }
@@ -175,6 +207,8 @@ impl OrchestratorBuilder {
             agents,
             gateway,
             emitter,
+            cancel: tokio_util::sync::CancellationToken::new(),
+            tasks: std::sync::Mutex::new(Vec::new()),
         })
     }
 }

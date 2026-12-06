@@ -17,7 +17,7 @@ impl ModelGateway for Gateway {
         _: &CancellationToken,
         _: StreamSink<'_>,
     ) -> Result<ModelResponse, GatewayError> {
-        unreachable!()
+        std::future::pending().await
     }
 }
 
