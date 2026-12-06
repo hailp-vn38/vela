@@ -4,6 +4,10 @@ use super::*;
 async fn catalog_media_backend_and_reasoning_tag_wire_provider_capabilities() {
     use super::tools::media::types::{ImageGenerationRequest, TtsSynthesisRequest};
     use crate::config::SecretString;
+    use crate::services::task_flow::tools::media::types::{
+        MediaCallContext, VideoGenerationRequest,
+    };
+    use crate::services::task_flow::tools::media::video::VideoGeneratorBackend;
     use axum::{
         Json, Router,
         http::{HeaderMap, StatusCode, header},
@@ -12,7 +16,6 @@ async fn catalog_media_backend_and_reasoning_tag_wire_provider_capabilities() {
     };
     use base64::{Engine as _, engine::general_purpose::STANDARD};
     use orchestrator_agent_rs::ReasoningEffort;
-    use orchestrator_flow_rs::{VideoGenerationRequest, VideoGeneratorBackend};
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base_url = format!("http://{}/v1", listener.local_addr().unwrap());
@@ -108,7 +111,7 @@ async fn catalog_media_backend_and_reasoning_tag_wire_provider_capabilities() {
     );
 
     let backend = CatalogMediaBackend::from_catalog(catalog).with_settings(settings);
-    let call_ctx = orchestrator_flow_rs::MediaCallContext::default();
+    let call_ctx = MediaCallContext::default();
     let img = backend
         .generate_image(
             &ImageGenerationRequest {

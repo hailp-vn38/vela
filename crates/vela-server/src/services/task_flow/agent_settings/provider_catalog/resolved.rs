@@ -3,6 +3,7 @@ use serde_json::{Value, json};
 
 use crate::config::SecretString;
 use crate::providers::ProviderType;
+use crate::services::task_flow::tools::media::types::VideoProviderConstraints;
 
 use super::super::gateway_executor::GatewayOrchestratorExecutor;
 use super::MuseCatalogOptions;
@@ -74,10 +75,10 @@ impl ResolvedLlmProvider {
             )
     }
 
-    pub fn video_constraints(&self) -> orchestrator_flow_rs::VideoProviderConstraints {
+    pub fn video_constraints(&self) -> VideoProviderConstraints {
         let label = format!("{} (model: {})", self.name, self.model);
         if self.is_muse_provider() {
-            orchestrator_flow_rs::VideoProviderConstraints {
+            VideoProviderConstraints {
                 provider_label: label,
                 max_clip_duration_secs: 10,
                 max_clips_per_call: 6,
@@ -88,7 +89,7 @@ impl ResolvedLlmProvider {
                     .to_owned(),
             }
         } else if self.adapter.eq_ignore_ascii_case("openai") {
-            orchestrator_flow_rs::VideoProviderConstraints {
+            VideoProviderConstraints {
                 provider_label: label,
                 max_clip_duration_secs: 10,
                 max_clips_per_call: 1,
@@ -97,7 +98,7 @@ impl ResolvedLlmProvider {
                     .to_owned(),
             }
         } else {
-            orchestrator_flow_rs::VideoProviderConstraints {
+            VideoProviderConstraints {
                 provider_label: label,
                 max_clip_duration_secs: 60,
                 max_clips_per_call: 1,

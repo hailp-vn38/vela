@@ -10,8 +10,13 @@ use super::provider_catalog::ResolvedLlmProvider;
 use crate::services::task_flow::tools::media::image::default_generate;
 use crate::services::task_flow::tools::media::tts::default_synthesize;
 use crate::services::task_flow::tools::media::types::{
-    GeneratedImagePayload, ImageGenerationRequest, SynthesizedAudioPayload, TtsProviderConstraints,
-    TtsSynthesisRequest,
+    GeneratedImagePayload, GeneratedVideoClip, GeneratedVideoPayload, ImageGenerationRequest,
+    MediaBackendError, MediaCallContext, SubmittingReconciliation, SynthesizedAudioPayload,
+    TtsProviderConstraints, TtsSynthesisRequest, VideoGenerationRequest, VideoProviderConstraints,
+};
+use crate::services::task_flow::tools::media::video::{
+    DefaultVideoGeneratorBackend, VideoGeneratorBackend, VideoOperationJournal,
+    inspect_mp4_duration_secs, normalize_video_stem,
 };
 
 static LIVE_MEDIA_CATALOG: std::sync::OnceLock<
@@ -36,8 +41,6 @@ pub(crate) fn update_live_media_catalog(
     }
 }
 
-pub type CatalogVideoGeneratorBackend = CatalogMediaBackend;
-
 #[derive(Clone)]
 pub struct CatalogMediaBackend {
     store_dir: Option<std::path::PathBuf>,
@@ -45,7 +48,7 @@ pub struct CatalogMediaBackend {
     settings: std::sync::Arc<std::sync::RwLock<Option<PersistedBackgroundSettings>>>,
     media_bridge: Option<ServerMediaRuntimeBridge>,
     pub(super) provider_build_context: std::sync::Arc<crate::providers::ProviderBuildContext>,
-    default_video: orchestrator_flow_rs::DefaultVideoGeneratorBackend,
+    default_video: DefaultVideoGeneratorBackend,
 }
 
 impl CatalogMediaBackend {
@@ -81,7 +84,7 @@ impl CatalogMediaBackend {
             settings: shared_settings,
             media_bridge: None,
             provider_build_context,
-            default_video: orchestrator_flow_rs::DefaultVideoGeneratorBackend,
+            default_video: DefaultVideoGeneratorBackend,
         }
     }
 
@@ -102,7 +105,7 @@ impl CatalogMediaBackend {
             settings: std::sync::Arc::new(std::sync::RwLock::new(None)),
             media_bridge: None,
             provider_build_context,
-            default_video: orchestrator_flow_rs::DefaultVideoGeneratorBackend,
+            default_video: DefaultVideoGeneratorBackend,
         }
     }
 
@@ -336,11 +339,9 @@ impl CatalogMediaBackend {
     }
 }
 
-fn map_llm_error_to_media_backend_error(
-    err: crate::providers::LlmError,
-) -> orchestrator_flow_rs::MediaBackendError {
+fn map_llm_error_to_media_backend_error(err: crate::providers::LlmError) -> MediaBackendError {
     use crate::providers::LlmError;
-    use orchestrator_flow_rs::MediaBackendError;
+    use MediaBackendError;
     match err {
         LlmError::ToolOutcomeUnknown => MediaBackendError::new(
             "TOOL_OUTCOME_UNKNOWN",
@@ -368,9 +369,7 @@ fn map_llm_error_to_media_backend_error(
     }
 }
 
-struct CatalogJournalBridge(
-    Option<std::sync::Arc<dyn orchestrator_flow_rs::VideoOperationJournal>>,
-);
+struct CatalogJournalBridge(Option<std::sync::Arc<dyn VideoOperationJournal>>);
 
 #[async_trait::async_trait]
 impl crate::providers::OperationJournal for CatalogJournalBridge {
@@ -389,8 +388,8 @@ impl crate::providers::OperationJournal for CatalogJournalBridge {
 }
 
 #[async_trait::async_trait]
-impl orchestrator_flow_rs::VideoGeneratorBackend for CatalogMediaBackend {
-    fn video_constraints(&self) -> orchestrator_flow_rs::VideoProviderConstraints {
+impl VideoGeneratorBackend for CatalogMediaBackend {
+    fn video_constraints(&self) -> VideoProviderConstraints {
         match self.select_provider("video_create", "video") {
             Some(resolved) => resolved.video_constraints(),
             None => self.default_video.video_constraints(),
@@ -399,10 +398,9 @@ impl orchestrator_flow_rs::VideoGeneratorBackend for CatalogMediaBackend {
 
     async fn generate_video(
         &self,
-        req: &orchestrator_flow_rs::VideoGenerationRequest,
-        ctx: &orchestrator_flow_rs::MediaCallContext,
-    ) -> Result<orchestrator_flow_rs::GeneratedVideoPayload, orchestrator_flow_rs::MediaBackendError>
-    {
+        req: &VideoGenerationRequest,
+        ctx: &MediaCallContext,
+    ) -> Result<GeneratedVideoPayload, MediaBackendError> {
         let Some(resolved) = self.select_provider("video_create", "video") else {
             return self.default_video.generate_video(req, ctx).await;
         };
@@ -410,7 +408,7 @@ impl orchestrator_flow_rs::VideoGeneratorBackend for CatalogMediaBackend {
         let (width, height) = req.effective_dimensions();
         let duration_secs = req.duration_secs.max(1);
         if duration_secs > constraints.max_total_duration_secs.max(1) {
-            return Err(orchestrator_flow_rs::MediaBackendError::new(
+            return Err(MediaBackendError::new(
                 "INVALID_ARGUMENT",
                 format!(
                     "duration_secs={duration_secs} exceeds max_total_duration_secs={} for {}",
@@ -421,13 +419,7 @@ impl orchestrator_flow_rs::VideoGeneratorBackend for CatalogMediaBackend {
         }
         let provider = resolved
             .to_llm_provider_with_context(&self.provider_build_context)
-            .map_err(|e| {
-                orchestrator_flow_rs::MediaBackendError::new(
-                    "VIDEO_GENERATION_FAILED",
-                    e.to_string(),
-                    false,
-                )
-            })?;
+            .map_err(|e| MediaBackendError::new("VIDEO_GENERATION_FAILED", e.to_string(), false))?;
         let first_frame = req
             .first_frame
             .as_ref()
@@ -456,7 +448,7 @@ impl orchestrator_flow_rs::VideoGeneratorBackend for CatalogMediaBackend {
         let output = tokio::select! {
             res = invoke_fut => res.map_err(map_llm_error_to_media_backend_error)?,
             () = ctx.cancel.token().cancelled() => {
-                return Err(orchestrator_flow_rs::MediaBackendError::new(
+                return Err(MediaBackendError::new(
                     "CANCELLED",
                     "video generation was cancelled before the provider finished",
                     false,
@@ -472,42 +464,39 @@ impl orchestrator_flow_rs::VideoGeneratorBackend for CatalogMediaBackend {
             duration_secs,
             output,
         )
-        .map_err(orchestrator_flow_rs::MediaBackendError::from)
+        .map_err(MediaBackendError::from)
     }
 
     async fn reconcile_submitting(
         &self,
-        _req: &orchestrator_flow_rs::VideoGenerationRequest,
+        _req: &VideoGenerationRequest,
         op: &orchestrator_agent_rs::ToolOperation,
-        _ctx: &orchestrator_flow_rs::MediaCallContext,
-    ) -> orchestrator_flow_rs::SubmittingReconciliation {
+        _ctx: &MediaCallContext,
+    ) -> SubmittingReconciliation {
         let Some(resolved) = self.select_provider("video_create", "video") else {
-            return orchestrator_flow_rs::SubmittingReconciliation::Unreadable;
+            return SubmittingReconciliation::Unreadable;
         };
         let Ok(provider) = resolved.to_llm_provider_with_context(&self.provider_build_context)
         else {
-            return orchestrator_flow_rs::SubmittingReconciliation::Unreadable;
+            return SubmittingReconciliation::Unreadable;
         };
         let Some(durable) = provider.durable_media() else {
-            return orchestrator_flow_rs::SubmittingReconciliation::Unreadable;
+            return SubmittingReconciliation::Unreadable;
         };
         match durable.reconcile_submitting(op).await {
-            Some(remote_turns) => {
-                orchestrator_flow_rs::SubmittingReconciliation::RemoteUserTurns(remote_turns)
-            }
-            None => orchestrator_flow_rs::SubmittingReconciliation::Unreadable,
+            Some(remote_turns) => SubmittingReconciliation::RemoteUserTurns(remote_turns),
+            None => SubmittingReconciliation::Unreadable,
         }
     }
 
     async fn resume_video(
         &self,
-        req: &orchestrator_flow_rs::VideoGenerationRequest,
+        req: &VideoGenerationRequest,
         op: &orchestrator_agent_rs::ToolOperation,
-        ctx: &orchestrator_flow_rs::MediaCallContext,
-    ) -> Result<orchestrator_flow_rs::GeneratedVideoPayload, orchestrator_flow_rs::MediaBackendError>
-    {
+        ctx: &MediaCallContext,
+    ) -> Result<GeneratedVideoPayload, MediaBackendError> {
         let Some(resolved) = self.select_provider("video_create", "video") else {
-            return Err(orchestrator_flow_rs::MediaBackendError::new(
+            return Err(MediaBackendError::new(
                 "TOOL_OUTCOME_UNKNOWN",
                 "no video provider available to resume in-flight operation",
                 false,
@@ -518,15 +507,9 @@ impl orchestrator_flow_rs::VideoGeneratorBackend for CatalogMediaBackend {
         let duration_secs = req.duration_secs.max(1);
         let provider = resolved
             .to_llm_provider_with_context(&self.provider_build_context)
-            .map_err(|e| {
-                orchestrator_flow_rs::MediaBackendError::new(
-                    "VIDEO_GENERATION_FAILED",
-                    e.to_string(),
-                    false,
-                )
-            })?;
+            .map_err(|e| MediaBackendError::new("VIDEO_GENERATION_FAILED", e.to_string(), false))?;
         let Some(durable) = provider.durable_media() else {
-            return Err(orchestrator_flow_rs::MediaBackendError::new(
+            return Err(MediaBackendError::new(
                 "TOOL_OUTCOME_UNKNOWN",
                 "video provider does not support resuming an in-flight operation",
                 false,
@@ -553,7 +536,7 @@ impl orchestrator_flow_rs::VideoGeneratorBackend for CatalogMediaBackend {
         let output = tokio::select! {
             res = resume_fut => res.map_err(map_llm_error_to_media_backend_error)?,
             () = ctx.cancel.token().cancelled() => {
-                return Err(orchestrator_flow_rs::MediaBackendError::new(
+                return Err(MediaBackendError::new(
                     "CANCELLED",
                     "video generation was cancelled before the provider finished",
                     false,
@@ -569,40 +552,39 @@ impl orchestrator_flow_rs::VideoGeneratorBackend for CatalogMediaBackend {
             duration_secs,
             output,
         )
-        .map_err(orchestrator_flow_rs::MediaBackendError::from)
+        .map_err(MediaBackendError::from)
     }
 }
 
 pub(crate) fn build_generated_video_payload(
-    req: &orchestrator_flow_rs::VideoGenerationRequest,
+    req: &VideoGenerationRequest,
     provider_ref: &str,
-    _constraints: &orchestrator_flow_rs::VideoProviderConstraints,
+    _constraints: &VideoProviderConstraints,
     width: u32,
     height: u32,
     _duration_secs: u32,
     output: crate::providers::LlmOutput,
-) -> Result<orchestrator_flow_rs::GeneratedVideoPayload, String> {
+) -> Result<GeneratedVideoPayload, String> {
     let Some((parts, assistant_message)) = output.into_media_parts() else {
         return Err("video provider returned non-media output".to_owned());
     };
     if parts.is_empty() {
         return Err("video provider returned empty media parts".to_owned());
     }
-    let base_stem = orchestrator_flow_rs::normalize_video_stem(&req.filename, "video");
+    let base_stem = normalize_video_stem(&req.filename, "video");
     let safe_name = format!("{base_stem}.mp4");
     let total_clips = parts.len();
-    let clips: Vec<orchestrator_flow_rs::GeneratedVideoClip> = parts
+    let clips: Vec<GeneratedVideoClip> = parts
         .into_iter()
         .enumerate()
         .map(|(idx, part)| {
-            let clip_duration =
-                orchestrator_flow_rs::inspect_mp4_duration_secs(&part.bytes).unwrap_or(0);
+            let clip_duration = inspect_mp4_duration_secs(&part.bytes).unwrap_or(0);
             let clip_filename = if total_clips == 1 {
                 safe_name.clone()
             } else {
                 format!("{base_stem}-part-{}.mp4", idx + 1)
             };
-            orchestrator_flow_rs::GeneratedVideoClip {
+            GeneratedVideoClip {
                 filename: clip_filename,
                 mime_type: part.mime_type,
                 bytes: part.bytes,
@@ -619,7 +601,7 @@ pub(crate) fn build_generated_video_payload(
     } else {
         Vec::new()
     };
-    Ok(orchestrator_flow_rs::GeneratedVideoPayload {
+    Ok(GeneratedVideoPayload {
         filename: safe_name,
         mime_type: first_mime,
         bytes: first_bytes,

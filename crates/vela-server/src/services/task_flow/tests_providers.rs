@@ -500,7 +500,10 @@ fn muse_gateway_provider_in_catalog_supports_media_and_custom_executor() {
     assert!(proc_spec.available_tools.contains(&"video_concat"));
 
     let backend = CatalogMediaBackend::from_catalog(catalog).with_settings(settings);
-    let backend_vc = orchestrator_flow_rs::VideoGeneratorBackend::video_constraints(&backend);
+    let backend_vc =
+        crate::services::task_flow::tools::media::video::VideoGeneratorBackend::video_constraints(
+            &backend,
+        );
     assert_eq!(backend_vc.max_clip_duration_secs, 10);
     assert_eq!(backend_vc.max_clips_per_call, 6);
     assert_eq!(backend_vc.max_total_duration_secs, 120);
@@ -536,7 +539,7 @@ fn muse_gateway_provider_in_catalog_supports_media_and_custom_executor() {
     )
     .unwrap();
     let multi_payload = crate::services::task_flow::agent_settings::build_generated_video_payload(
-        &orchestrator_flow_rs::VideoGenerationRequest {
+        &crate::services::task_flow::tools::media::types::VideoGenerationRequest {
             prompt: "Two scenes".into(),
             title: None,
             filename: "two-scenes.mp4".into(),

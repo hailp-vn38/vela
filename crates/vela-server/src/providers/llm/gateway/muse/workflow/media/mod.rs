@@ -593,7 +593,7 @@ struct BestVideo {
 
 fn total_duration_secs(parts: &[MediaPart]) -> Option<u32> {
     parts.iter().try_fold(0u32, |acc, part| {
-        orchestrator_flow_rs::inspect_mp4_duration_secs(&part.bytes)
+        crate::services::task_flow::tools::media::video::inspect_mp4_duration_secs(&part.bytes)
             .map(|secs| acc.saturating_add(secs))
     })
 }

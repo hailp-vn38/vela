@@ -102,7 +102,7 @@ pub(super) fn result_of<'a>(results: &'a [(String, String)], name: &str) -> &'a 
 }
 
 #[test]
-fn server_registers_exactly_the_four_media_tool_names() {
+fn server_registers_exactly_the_six_media_tool_names() {
     let mut names: Vec<String> = media_tools().iter().map(|t| t.descriptor().name).collect();
     names.sort();
     assert_eq!(
@@ -111,7 +111,9 @@ fn server_registers_exactly_the_four_media_tool_names() {
             "artifact_create",
             "asr_transcribe",
             "image_create",
-            "tts_synthesize"
+            "tts_synthesize",
+            "video_concat",
+            "video_create"
         ]
     );
     let mut declared: Vec<&str> = super::SERVER_MEDIA_TOOL_NAMES.to_vec();
