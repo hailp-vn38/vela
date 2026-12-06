@@ -1,4 +1,5 @@
-//! Media `HostTool`s: `artifact_create`, `tts_synthesize`, `asr_transcribe`, `image_create`.
+//! Media `HostTool`s: `artifact_create`, `tts_synthesize`, `asr_transcribe`, `image_create`,
+//! `video_create`, `video_concat`.
 //! Tools call [`CatalogMediaBackend`](super::super::agent_settings::CatalogMediaBackend) directly.
 
 use std::path::{Path, PathBuf};
@@ -14,11 +15,13 @@ pub(crate) mod asr;
 pub(crate) mod image;
 pub(crate) mod tts;
 pub(crate) mod types;
+pub(crate) mod video;
 
 pub(crate) use artifact::ArtifactCreateTool;
 pub(crate) use asr::AsrTranscribeTool;
 pub(crate) use image::ImageCreateTool;
 pub(crate) use tts::TtsSynthesizeTool;
+pub(crate) use video::{VideoConcatTool, VideoCreateTool};
 
 /// Default PNG width (matches the flow default).
 pub(crate) const DEFAULT_PNG_WIDTH: u32 = 1024;
@@ -52,14 +55,16 @@ pub(crate) fn parse_role(raw: Option<&str>) -> ArtifactRole {
 }
 
 /// Tool names served by this module (filtered out of the flow toolkit).
-pub(crate) const SERVER_MEDIA_TOOL_NAMES: [&str; 4] = [
+pub(crate) const SERVER_MEDIA_TOOL_NAMES: [&str; 6] = [
     "artifact_create",
     "tts_synthesize",
     "asr_transcribe",
     "image_create",
+    "video_create",
+    video::VIDEO_CONCAT_TOOL,
 ];
 
-/// Builds the four server media tools; files are mirrored under `output_dir`.
+/// Builds the server media tools; files are mirrored under `output_dir`.
 pub(crate) fn server_media_host_tools(
     backend: &Arc<CatalogMediaBackend>,
     output_dir: &Path,
@@ -73,6 +78,10 @@ pub(crate) fn server_media_host_tools(
         ),
         Arc::new(ArtifactCreateTool::new().with_output_dir(output_dir.join("files"))),
         Arc::new(AsrTranscribeTool::new(Arc::clone(backend))),
+        Arc::new(
+            VideoCreateTool::new(backend.clone()).with_output_dir(output_dir.join("videos")),
+        ),
+        Arc::new(VideoConcatTool::default().with_output_dir(output_dir.join("videos"))),
     ]
 }
 

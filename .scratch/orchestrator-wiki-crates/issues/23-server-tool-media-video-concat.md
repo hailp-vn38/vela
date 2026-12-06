@@ -1,6 +1,6 @@
 # 23: Server: tool media phần video và concat
 
-Status: ready-for-agent
+Status: resolved
 
 **What to build:** Tool `video_create` và `video_concat` nằm ở server, như ticket 22 (gọi thẳng backend, bỏ trait, vẫn trên `HostTool` của lib cũ).
 
@@ -30,9 +30,15 @@ Caller ở server: `agent_settings/media_backend.rs` (`impl VideoGeneratorBacken
 
 ## Acceptance
 
-- [ ] `grep -rn "orchestrator_flow_rs::.*Video" crates/vela-server/src` không còn kết quả.
-- [ ] Mọi test trong `media_video_tests.rs` có mặt (cùng tên hàm) và xanh.
-- [ ] Test muse hiện có (`providers/llm/gateway/muse/tests/`, `services/task_flow/muse_task/tests.rs`) xanh.
-- [ ] `scripts/agent-test.sh package vela-server` xanh.
+- [x] `grep -rn "orchestrator_flow_rs::.*Video" crates/vela-server/src` không còn kết quả.
+- [x] Mọi test trong `media_video_tests.rs` có mặt (cùng tên hàm) và xanh.
+- [x] Test muse hiện có (`providers/llm/gateway/muse/tests/`, `services/task_flow/muse_task/tests.rs`) xanh.
+- [x] `scripts/agent-test.sh package vela-server` xanh.
 
 ## Comments
+
+- Nguồn chép từ `orchestrator-flow-0.6.1` (registry). Tool nằm ở `services/task_flow/tools/media/video/{mod,create,operation,output,journal,backend,concat,concat_backend,mp4}.rs` + `tests/`. `VideoCreateTool` tách ba: `create.rs` (đối số, descriptor), `operation.rs` (quyết định submit/resume/download theo journal, chạy backend, ghi lỗi/huỷ), `output.rs` (lưu clip, ghép, tóm tắt, commit operation).
+- Kiểu `MediaBackendError`, `MediaCallContext`, `SubmittingReconciliation`, `VideoGenerationRequest`, `VideoProviderConstraints`, `GeneratedVideoClip/Payload` chuyển vào `tools/media/types.rs`; `VideoOperationJournal` (kèm impl cho `ToolContext`) ở `video/journal.rs`. `find_iso_bmff_box` dùng chung (bỏ bản chép ở `asr/audio_io.rs`); `inspect_mp4_bytes`/`extract_wav_from_mp4_bytes` giữ ở `asr/audio_io.rs` từ ticket 22.
+- Thay đổi cách làm: GIỮ hai seam trait, nhưng do server sở hữu (không còn của flow): `VideoGeneratorBackend` (impl duy nhất ở production là `CatalogMediaBackend`) và `VideoConcatBackend` (`DefaultVideoConcatBackend`). Lý do: acceptance đòi mọi test của `media_video_tests.rs` còn nguyên tên, mà các test đó cắm backend giả (`MultiClipTestVideoBackend`, `DurablePhase4Backend`, `FailingConcatBackend`...) để kiểm journal/resume/concat-fail. Bỏ trait thì phải bỏ các test đó (như `MockDynamicTtsBackend` ở ticket 22). Tool vẫn giữ `Arc<dyn VideoGeneratorBackend>` tạo từ `Arc<CatalogMediaBackend>`. `DefaultVideoGeneratorBackend`/`DefaultVideoConcatBackend` chép sang server (hành vi giữ nguyên, provider `builtin_mp4_renderer`).
+- Bỏ alias `CatalogVideoGeneratorBackend` và `.with_video_backend`; `video_create`/`video_concat` vào `SERVER_MEDIA_TOOL_NAMES` (6 tên) nên `is_server_owned` lọc chúng khỏi toolkit của flow; thư mục mirror `reports_dir/videos` như flow. `resolve_first_frame_from_args` chép vào `image/codecs.rs`. `CatalogMediaBackend` bỏ impl trait của flow, impl `VideoGeneratorBackend` của server.
+- Test: 20 test của `media_video_tests.rs` giữ nguyên tên, tách thành `tests/{create,cancel_and_errors,concat,operation_kill,operation_recovery}.rs` + `support.rs` (backend giả, seed journal sqlite) + `mod.rs`; mỗi file dưới ~370 dòng. Import muse gateway (`inspect_mp4_duration_secs`), `tests_media.rs`, `tests_providers.rs` sang kiểu của server.

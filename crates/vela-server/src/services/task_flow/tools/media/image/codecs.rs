@@ -68,6 +68,45 @@ pub(crate) async fn resolve_image_references_from_args(
     Ok(out)
 }
 
+pub(crate) async fn resolve_first_frame_from_args(
+    ctx: Option<&ToolContext>,
+    args: &Value,
+) -> Result<Option<ReferenceImageInput>, ToolError> {
+    let artifact_id = args
+        .get("first_frame_artifact_id")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let inline_img = args
+        .get("first_frame_image")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+
+    if artifact_id.is_some() && inline_img.is_some() {
+        return Err(host_tool_err(
+            "INVALID_ARGUMENT",
+            "Specify at most one of first_frame_artifact_id or first_frame_image",
+        ));
+    }
+
+    if let Some(id) = artifact_id {
+        let tool_ctx = ctx.ok_or_else(|| {
+            host_tool_err(
+                "ARTIFACT_UNAVAILABLE",
+                "ToolContext is required to resolve first_frame_artifact_id",
+            )
+        })?;
+        return Ok(Some(resolve_artifact_image(tool_ctx, id).await?));
+    }
+
+    if let Some(raw) = inline_img {
+        return Ok(Some(decode_data_url_or_base64_image(raw)?));
+    }
+
+    Ok(None)
+}
+
 async fn resolve_artifact_image(
     ctx: &ToolContext,
     artifact_id: &str,

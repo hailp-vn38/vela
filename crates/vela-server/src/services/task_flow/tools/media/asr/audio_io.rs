@@ -5,10 +5,11 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use orchestrator_flow_rs::inspect_mp4_duration_secs;
-
 use crate::services::task_flow::tools::media::tts::synthesize_pcm_wav;
 use crate::services::task_flow::tools::media::types::TranscribedAudioSegment;
+use crate::services::task_flow::tools::media::video::{
+    find_iso_bmff_box, inspect_mp4_duration_secs,
+};
 
 /// Định dạng mẫu âm thanh bên trong container `.wav`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -290,31 +291,4 @@ pub fn format_segments_as_srt(segments: &[TranscribedAudioSegment]) -> String {
         idx += 1;
     }
     out
-}
-
-/// Locates the first ISO BMFF box of type `target` and returns its payload.
-fn find_iso_bmff_box<'a>(mut data: &'a [u8], target: &[u8; 4]) -> Option<&'a [u8]> {
-    while data.len() >= 8 {
-        let size32 = u32::from_be_bytes([data[0], data[1], data[2], data[3]]) as usize;
-        let kind = &data[4..8];
-        let (box_len, header_len) = if size32 == 1 {
-            if data.len() < 16 {
-                return None;
-            }
-            let size64 = u64::from_be_bytes(data[8..16].try_into().ok()?) as usize;
-            (size64, 16usize)
-        } else if size32 == 0 {
-            (data.len(), 8usize)
-        } else {
-            (size32, 8usize)
-        };
-        if box_len < header_len || box_len > data.len() {
-            return None;
-        }
-        if kind == target {
-            return Some(&data[header_len..box_len]);
-        }
-        data = &data[box_len..];
-    }
-    None
 }
