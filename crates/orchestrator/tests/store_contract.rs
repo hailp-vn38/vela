@@ -77,3 +77,17 @@ async fn migration_runs_from_empty_db_and_is_rerunnable() {
     let reopened = StoreProbe::open(dir.path()).await.unwrap();
     assert_eq!(reopened.migration_count().await.unwrap(), 1);
 }
+
+#[tokio::test]
+async fn events_publish_after_commit() {
+    use orchestrator::{FeedItem, test_support::EmitterProbe};
+    let dir = tempfile::tempdir().unwrap();
+    let probe = EmitterProbe::open(dir.path()).await.unwrap();
+    let mut rolled_back = probe.subscribe("rolled-back");
+    probe.insert_session_and_publish("rolled-back", false).await;
+    let mut committed = probe.subscribe("committed");
+    probe.insert_session_and_publish("committed", true).await;
+    assert!(matches!(committed.recv().await, Some(FeedItem::Event(_))));
+    probe.close();
+    assert!(rolled_back.recv().await.is_none(), "rollback must not publish");
+}
