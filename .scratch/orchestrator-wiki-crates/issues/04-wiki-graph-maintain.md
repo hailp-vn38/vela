@@ -1,6 +1,6 @@
 # 04: `wiki`: module `graph` và `maintain`
 
-Status: ready-for-agent
+Status: resolved
 
 **What to build:** Graph liên kết, và các việc bảo trì vault: `index.md`, `log.md`, lint, kế hoạch ingest (dạng dữ liệu, không có prompt), template `SCHEMA.md`, `refresh()`. Sau ticket này caller không phải nhớ thứ tự gọi nào.
 
@@ -40,11 +40,25 @@ Xem spec: [D9](../spec.md#d9-auto-flow-mỗi-source-một-task-tuần-tự-gọi
 
 ## Acceptance
 
-- [ ] `write_wiki_page_updates_index_md`: `files().write("wiki/rust.md", ..)` rồi đọc `wiki/index.md` thấy mục mới, không gọi hàm nào khác.
-- [ ] `refresh_embeds_missing_vectors`: sau `refresh()`, `search().run(.., Vec)` trả trang vừa ghi; embedder giả được gọi đúng một lần cho chunk mới.
-- [ ] `ingest_state_lists_pending_sources`: vault có 3 source, 1 đã có trang → 2 pending, `ingested_sources` có đúng source còn lại kèm `modified_ms`.
-- [ ] `lint().is_source_pending` cho cùng kết quả như `lint_wiki()` cũ trên vault mẫu.
-- [ ] `apply_template` tạo `SCHEMA.md` giống bản của llm-wiki-rs cho mỗi `TemplateId`.
-- [ ] `scripts/agent-test.sh package wiki` xanh.
+- [x] `write_wiki_page_updates_index_md`: `files().write("wiki/rust.md", ..)` rồi đọc `wiki/index.md` thấy mục mới, không gọi hàm nào khác.
+- [x] `refresh_embeds_missing_vectors`: sau `refresh()`, `search().run(.., Vec)` trả trang vừa ghi; embedder giả được gọi đúng một lần cho chunk mới.
+- [x] `ingest_state_lists_pending_sources`: vault có 3 source, 1 đã có trang → 2 pending, `ingested_sources` có đúng source còn lại kèm `modified_ms`.
+- [x] `lint().is_source_pending` cho cùng kết quả như `lint_wiki()` cũ trên vault mẫu.
+- [x] `apply_template` tạo `SCHEMA.md` giống bản của llm-wiki-rs cho mỗi `TemplateId`.
+- [x] `scripts/agent-test.sh package wiki` xanh.
 
 ## Comments
+
+- Không chuyển `required_job_skill_prompts.rs` và phần kiểm tra chuỗi prompt của `autoflow_planning.rs`: prompt thuộc server (ticket 21).
+- Parser block `---FILE:---` chuyển từ `prompts/ingest.rs` sang `maintain/blocks.rs`; kiểm tra đường dẫn dùng `DocPath::parse` thay `is_safe_ingest_wiki_path`.
+
+## Answer
+
+Đã thêm `wiki.graph()` (`crates/wiki/src/graph/`) và `wiki.maintain()` (`crates/wiki/src/maintain/`), cùng `corpus.rs` (ảnh chụp đã parse của vault, dùng chung).
+
+- `graph`: `backlinks`, `outgoing`, `orphans`, `data(focus)`, `resolve_wikilink`. Tính từ file Markdown mỗi lần gọi, không thêm bảng `graph_links`. `focus` = trang đó cộng các trang liên kết trực tiếp hai chiều. Bậc vào và orphan bỏ qua link xuất phát từ trang `system`.
+- `maintain`: `refresh`, `status`, `lint` (giữ `is_source_pending`), `ingest_state` (pending kèm ghi chú ingest dở, `ingested_sources`, `unsynthesized_topics`, `status`), `sources_by_frontmatter`, `find_source_by_frontmatter`, `recent_logs`, `append_log(NewLogEntry)`, `schema`/`set_schema` (`<root>/SCHEMA.md`), `apply_template(TemplateId)` (văn bản chép nguyên từ llm-wiki-rs). `pub(crate)`: `ingest_source_to_wiki`, `apply_ingest_file_blocks`, `file_query_synthesis`.
+- `files().write/move_file/delete` tự cập nhật `wiki/index.md` khi đường dẫn nằm dưới `wiki/` (trừ `index.md`, `log.md`). Ghi `index.md` bằng `write_generated`, không phát thêm sự kiện, nên giữ "một thay đổi, một sự kiện".
+- `index.md` và `log.md` không còn được đưa vào index search (danh mục sinh tự động), nên `refresh` chỉ embed chunk của trang thật.
+
+Lệch spec: không có path contexts (`apply_template` chỉ ghi `SCHEMA.md`); không chuyển `sanitize_mermaid_fences` và chuẩn hoá link media; không có `docid` và `read_compact_index_md` (ticket 06 thêm nếu catalog cần). Mỗi lệnh graph/lint/ingest_state đọc lại cả vault (O(số file)); cache theo `Revision` nếu thành vấn đề hiệu năng. `maintain/lint.rs` khoảng 340 dòng, hơi quá mức 300.

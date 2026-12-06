@@ -14,6 +14,11 @@ pub(crate) fn fold_text(text: &str) -> String {
         .collect()
 }
 
+/// `index.md` and `log.md` are generated catalogs, not knowledge: they stay out of search.
+pub(crate) fn is_system_page(rel_path: &str) -> bool {
+    matches!(rel_path, "wiki/index.md" | "wiki/log.md")
+}
+
 fn collection_of(rel_path: &str) -> &'static str {
     if rel_path.starts_with("sources/") {
         "sources"

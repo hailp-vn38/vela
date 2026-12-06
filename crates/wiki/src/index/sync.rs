@@ -1,7 +1,7 @@
 //! Keeping FTS rows in step with files on disk.
 
 use super::Index;
-use super::store::{FileState, remove_document, upsert_document};
+use super::store::{FileState, is_system_page, remove_document, upsert_document};
 use crate::WikiError;
 use crate::vault::Revision;
 use std::collections::HashMap;
@@ -34,7 +34,9 @@ fn collect(dir: &Path, root: &Path, out: &mut Vec<(String, i64, u64)>) -> Result
         } else if metadata.is_file() && name.ends_with(".md") {
             let relative = path.strip_prefix(root).unwrap_or(&path);
             let rel = relative.to_string_lossy().replace('\\', "/");
-            out.push((rel, mtime_ms(&metadata), metadata.len()));
+            if !is_system_page(&rel) {
+                out.push((rel, mtime_ms(&metadata), metadata.len()));
+            }
         }
     }
     Ok(())
@@ -78,6 +80,9 @@ impl Index {
     }
 
     fn index_from_disk(&self, conn: &rusqlite::Connection, rel: &str) -> Result<(), WikiError> {
+        if is_system_page(rel) {
+            return remove_document(conn, rel);
+        }
         let path = self.root.join(rel);
         let bytes = match std::fs::read(&path) {
             Ok(bytes) => bytes,

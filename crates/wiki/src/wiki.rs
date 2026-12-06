@@ -1,4 +1,6 @@
+use crate::graph::Graph;
 use crate::index::Index;
+use crate::maintain::Maintain;
 use crate::search::Search;
 use crate::vault::{Files, Origin, Vault, VaultEvent};
 use crate::{EmbeddingProvider, LocalNgramEmbedder, WikiConfig, WikiError};
@@ -33,6 +35,21 @@ impl Wiki {
     /// Lexical, vector and hybrid search over the vault index.
     pub fn search(&self) -> Search<'_> {
         Search::new(&self.index)
+    }
+
+    /// Backlinks, outgoing links, orphans and graph data.
+    pub fn graph(&self) -> Graph<'_> {
+        Graph::new(self.files(), self.vault.root())
+    }
+
+    /// Refresh, lint, ingest state, `index.md`, `log.md` and `SCHEMA.md`.
+    pub fn maintain(&self) -> Maintain<'_> {
+        Maintain::new(
+            self.files(),
+            &self.index,
+            self.vault.root(),
+            self.vault.is_writable(),
+        )
     }
 
     /// Embed chunks that have no vector yet; `maintain().refresh()` calls this.

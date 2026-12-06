@@ -3,6 +3,8 @@
 use super::topic_source::{self, WriteTopicSource, WrittenTopicSource};
 use super::{Applied, DocPath, Origin, Page, Revision, Scope, TreeNode, Vault};
 use crate::WikiError;
+use crate::maintain::index_md;
+use std::path::Path;
 
 /// File operations on a vault. Paths are vault-relative (`wiki/a.md`,
 /// `sources/x/y.md`). Writes from a reader fail with `WikiError::ReadOnly`.
@@ -22,6 +24,25 @@ impl<'a> Files<'a> {
         Self { origin, ..self }
     }
 
+    pub(crate) fn root(&self) -> &Path {
+        self.vault.root()
+    }
+
+    /// Write a generated page without emitting a change event.
+    pub(crate) fn write_generated(&self, path: &str, content: &str) -> Result<(), WikiError> {
+        self.vault.write_generated(&DocPath::parse(path)?, content)
+    }
+
+    /// Keep `wiki/index.md` in step after a change; a failure here must not fail the change.
+    fn after_change(&self, applied: Applied) -> Applied {
+        if index_md::affects_index(&applied.paths)
+            && let Err(error) = index_md::sync(self)
+        {
+            tracing::warn!(%error, "failed to update wiki/index.md");
+        }
+        applied
+    }
+
     pub fn read(&self, path: &str) -> Result<Page, WikiError> {
         self.vault.read_page(&DocPath::parse(path)?)
     }
@@ -38,17 +59,22 @@ impl<'a> Files<'a> {
         content: &str,
         expect: Option<&Revision>,
     ) -> Result<Applied, WikiError> {
-        self.vault
-            .write(self.origin, &DocPath::parse(path)?, content, expect)
+        let applied = self
+            .vault
+            .write(self.origin, &DocPath::parse(path)?, content, expect)?;
+        Ok(self.after_change(applied))
     }
 
     pub fn move_file(&self, from: &str, to: &str) -> Result<Applied, WikiError> {
-        self.vault
-            .move_file(self.origin, &DocPath::parse(from)?, &DocPath::parse(to)?)
+        let applied =
+            self.vault
+                .move_file(self.origin, &DocPath::parse(from)?, &DocPath::parse(to)?)?;
+        Ok(self.after_change(applied))
     }
 
     pub fn delete(&self, path: &str) -> Result<Applied, WikiError> {
-        self.vault.delete(self.origin, &DocPath::parse(path)?)
+        let applied = self.vault.delete(self.origin, &DocPath::parse(path)?)?;
+        Ok(self.after_change(applied))
     }
 
     pub fn tree(&self, scope: Scope) -> Result<TreeNode, WikiError> {

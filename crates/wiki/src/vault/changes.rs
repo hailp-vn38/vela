@@ -100,6 +100,21 @@ impl Vault {
         })
     }
 
+    /// Write a generated catalog (`wiki/index.md`): atomic and remembered as our own
+    /// write, but with no change event and no index hook, so one change stays one event.
+    pub(super) fn write_generated(&self, path: &DocPath, content: &str) -> Result<(), WikiError> {
+        self.require_writable()?;
+        let _guard = self.lock_writes()?;
+        self.validate_target(path)?;
+        let target = self.disk_path(path);
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent).map_err(WikiError::io)?;
+        }
+        write_atomic(&target, content.as_bytes())?;
+        let _ = self.record_self_writes(&[path.to_vault_string()]);
+        Ok(())
+    }
+
     pub(super) fn move_file(
         &self,
         origin: Origin,
