@@ -181,7 +181,7 @@ impl Vault {
         });
     }
 
-    pub(super) fn lock_writes(&self) -> Result<std::sync::MutexGuard<'_, ()>, WikiError> {
+    pub(crate) fn lock_writes(&self) -> Result<std::sync::MutexGuard<'_, ()>, WikiError> {
         self.write_lock
             .lock()
             .map_err(|_| WikiError::Io("vault write lock poisoned".into()))

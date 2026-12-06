@@ -1,20 +1,35 @@
+use crate::sync::SyncState;
 use crate::vault::{Files, Origin, Vault, VaultEvent};
-use crate::{WikiConfig, WikiError};
+use crate::{VaultRemote, WikiConfig, WikiError, WikiSync};
+use std::sync::Arc;
 use tokio::sync::broadcast;
 
 /// An open wiki vault. The first process to open a root is the writer; the
 /// others are readers and never write into the vault.
 pub struct Wiki {
     vault: Vault,
+    sync: SyncState,
 }
 
 pub struct WikiBuilder {
     config: WikiConfig,
+    remote: Option<Arc<dyn VaultRemote>>,
 }
 
 impl Wiki {
     pub fn builder(config: WikiConfig) -> WikiBuilder {
-        WikiBuilder { config }
+        WikiBuilder {
+            config,
+            remote: None,
+        }
+    }
+
+    /// Synchronization with the vault's git remote.
+    pub fn sync(&self) -> WikiSync<'_> {
+        WikiSync {
+            vault: &self.vault,
+            state: &self.sync,
+        }
     }
 
     /// File operations; changes are attributed to `Origin::Server`.
@@ -47,9 +62,15 @@ impl Wiki {
 }
 
 impl WikiBuilder {
+    /// The port through which sync reaches git; without it sync is disabled.
+    pub fn remote(mut self, remote: Arc<dyn VaultRemote>) -> Self {
+        self.remote = Some(remote);
+        self
+    }
+
     pub fn open(self) -> Result<Wiki, WikiError> {
-        Ok(Wiki {
-            vault: Vault::open(&self.config.root)?,
-        })
+        let vault = Vault::open(&self.config.root)?;
+        let sync = SyncState::new(self.remote, vault.subscribe());
+        Ok(Wiki { vault, sync })
     }
 }

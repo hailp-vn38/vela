@@ -1,6 +1,6 @@
 # 05: `wiki`: module `sync` và port `VaultRemote`
 
-Status: ready-for-agent
+Status: resolved
 
 **What to build:** Điều phối sync vault với git remote nằm trong `wiki` (fetch → phát hiện thay đổi → merge Markdown → commit → push, trạng thái, phân loại lỗi). Mọi lệnh `git` đi qua port `VaultRemote`. Crate không chạy process. Adapter process thật làm ở ticket 08.
 
@@ -52,3 +52,19 @@ Xem spec: [D3](../spec.md#d3-ngữ-nghĩa-vault-của-wiki-core-được-giữ).
 - [ ] `scripts/agent-test.sh package wiki` xanh.
 
 ## Comments
+
+## Answer
+
+Đã thêm `crates/wiki/src/sync/` (types, port `VaultRemote`, `text`, `merge`, `resolve`, `configure`, `run`, `state`, `scripted`) và API `wiki.sync()` (`configure`, `run`, `status`, `refresh_status`, `subscribe`, `current_branch`, `current_remote`) cùng `WikiBuilder::remote(..)`. Không có `Command` trong `crates/wiki/src`; seam check xanh.
+
+Port `VaultRemote` (mỗi thao tác một method có kiểu): `version`, `current_branch`, `remote_url`, `owns_repository`, `init`, `set_remote`, `untrack_local_state`, `switch_branch`, `check_remote`, `changed_paths`, `stage_all`, `staged_paths`, `commit`, `head`, `fetch`, `has_remote_branch`, `merge` (-> `MergeOutcome`), `merge_stage`, `merge_source_subject`, `finish_merge`, `abort_merge`, `changed_since`, `push` (-> `PushOutcome`), `ahead_behind`. `RemoteError { kind, message }` có `from_stderr`; `is_unsafe_remote`, `safe_remote`, `sanitize`, `classify_stderr` là `pub` cho adapter ticket 08.
+
+Test: `scripts/agent-test.sh package wiki` xanh. `tests/sync_scripted.rs` (ScriptedRemote), `tests/sync_git/` (16 kịch bản git thật, cùng tên hàm), `sync/merge_tests.rs` (merge thuần, không cần git).
+
+Lệch so với ticket:
+- `no_git_disables_sync_and_ssh_arguments_are_headless` và phần SSH chuyển sang ticket 08. 16/17 kịch bản có mặt.
+- `tests/sync_git/` là thư mục (main + common/exchange/setup) thay vì một file, để mỗi file dưới 300 dòng. Adapter test ở `tests/support/git_remote.rs`.
+- `SyncConfig` bỏ `auth` và `command_timeout`; `SyncReport.pulled/conflicts` và `Conflicted.copies` là `String` vault-relative (`DocPath` không `Serialize`).
+- Chưa có index trong crate (ticket 03): bước build lại index sau merge và commit index dẫn xuất chưa có; `wiki/index.md` xung đột giữ bản local. `index_conflict_is_rebuilt_after_remote_pages_merge` chỉ kiểm không còn marker và trang hai phía đều có. Cần nối reindex vào `run_once` khi ticket 03 vào.
+- `wiki` tự làm dev-dependency với feature `test-support` (Cargo.lock thêm một dòng).
+- Sửa nhỏ ngoài `sync/`: `Vault::root()` mới, `lock_writes` thành `pub(crate)`.

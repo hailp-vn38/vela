@@ -22,4 +22,6 @@ tokio = { version = "1.54.1", features = ["sync"] }
 tracing.workspace = true
 
 [dev-dependencies]
+# Self dev-dependency turns on the scripted remote for the integration tests.
+wiki = { path = ".", features = ["test-support"] }
 tempfile = "3.25"
