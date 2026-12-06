@@ -1,0 +1,34 @@
+//! Host tool definitions and input validation before dispatch.
+use super::{permissions::Effective, validate_args};
+use crate::{HostTool, ModelTool};
+use std::{collections::BTreeMap, sync::Arc};
+
+pub(crate) fn definitions(
+    tools: &BTreeMap<String, Arc<dyn HostTool>>,
+    effective: &Effective,
+) -> Vec<ModelTool> {
+    tools
+        .values()
+        .map(|tool| tool.descriptor())
+        .filter(|descriptor| effective.tools.contains(&descriptor.name))
+        .map(|descriptor| ModelTool {
+            name: descriptor.name,
+            description: descriptor.description,
+            input_schema: descriptor.input_schema,
+        })
+        .collect()
+}
+
+pub(crate) fn validate_host_call(
+    tools: &BTreeMap<String, Arc<dyn HostTool>>,
+    effective: &Effective,
+    name: &str,
+    arguments: &serde_json::Value,
+) -> Result<Arc<dyn HostTool>, &'static str> {
+    if !effective.tools.contains(name) {
+        return Err("TOOL_NOT_ALLOWED");
+    }
+    let tool = tools.get(name).ok_or("TOOL_UNAVAILABLE")?;
+    validate_args(&tool.descriptor().input_schema, arguments).map_err(|_| "INVALID_ARGUMENTS")?;
+    Ok(tool.clone())
+}

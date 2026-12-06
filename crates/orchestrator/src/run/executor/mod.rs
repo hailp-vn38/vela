@@ -23,3 +23,4 @@ pub(crate) struct Settled {
     pub result_json: String,
     pub error_code: Option<String>,
 }
+mod catalog;
