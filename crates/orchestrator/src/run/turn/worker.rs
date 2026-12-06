@@ -47,8 +47,38 @@ pub(crate) async fn execute(
                     return;
                 }
             };
-        let sink = |_event| {};
+        let feed = emitter.feed();
+        let step_id = uuid::Uuid::new_v4().to_string();
+        feed.ephemeral(
+            run.root_session_id(),
+            &run.session_id,
+            Some(&run.run_id),
+            "step.started",
+            serde_json::json!({"step_id":step_id}),
+        );
+        let filter = std::sync::Mutex::new(feed.delta_filter());
+        let index = std::sync::atomic::AtomicU64::new(0);
+        let emit = |text: &str| {
+            for part in crate::feed::chunks(text, feed.delta_max_bytes()) {
+                feed.ephemeral(run.root_session_id(), &run.session_id, Some(&run.run_id), "text.delta", serde_json::json!({"step_id":step_id,"delta_index":index.fetch_add(1, std::sync::atomic::Ordering::Relaxed),"delta":part}));
+            }
+        };
+        let sink = |event| {
+            if let crate::StreamEvent::TextDelta(text) = event {
+                let safe = filter.lock().unwrap_or_else(|p| p.into_inner()).push(&text);
+                emit(&safe);
+            }
+        };
         let response = super::gateway::complete(gateway.as_ref(), &request, &cancel, &sink).await;
+        let remaining = filter.lock().unwrap_or_else(|p| p.into_inner()).flush();
+        emit(&remaining);
+        feed.ephemeral(
+            run.root_session_id(),
+            &run.session_id,
+            Some(&run.run_id),
+            "step.ended",
+            serde_json::json!({"step_id":step_id,"completed":response.is_ok()}),
+        );
         if let Ok(ref completed) = response {
             let usage = crate::ModelUsage::or_estimated(completed.usage, &request, completed);
             if let Err(error) = store

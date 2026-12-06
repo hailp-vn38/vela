@@ -751,3 +751,55 @@ async fn result_contains_gateway_token_usage() {
     assert_eq!((result.input_tokens, result.output_tokens), (10, 20));
     orch.shutdown().await;
 }
+
+struct StreamingGateway;
+#[async_trait::async_trait]
+impl ModelGateway for StreamingGateway {
+    fn providers(&self) -> Vec<ModelProvider> {
+        vec![ModelProvider::new("provider", "fingerprint")]
+    }
+    async fn complete(
+        &self,
+        _: &ModelRequest,
+        _: &CancellationToken,
+        sink: StreamSink<'_>,
+    ) -> Result<ModelResponse, GatewayError> {
+        sink(orchestrator::StreamEvent::TextDelta("preview".into()));
+        Ok(ModelResponse {
+            text: "preview".into(),
+            finish_reason: "stop".into(),
+            tool_calls: vec![],
+            usage: None,
+        })
+    }
+}
+#[tokio::test]
+async fn subscriber_receives_model_text_preview() {
+    let dir = tempfile::tempdir().unwrap();
+    let orch = Orchestrator::builder(OrchestratorConfig::new(dir.path()))
+        .gateway(Arc::new(StreamingGateway))
+        .agents(vec![AgentDefinition::new("agent", "provider", "model")])
+        .build()
+        .await
+        .unwrap();
+    let caller = orchestrator::CallerContext::new("owner", "workspace");
+    let session = orch.sessions().create(&caller, "agent").await.unwrap();
+    let mut feed = orch.subscribe(&caller, &session).await.unwrap();
+    orch.sessions()
+        .submit(&caller, &session, "hello")
+        .await
+        .unwrap();
+    let event = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+        loop {
+            if let Some(orchestrator::FeedItem::Event(event)) = feed.recv().await {
+                if event.event_type == "text.delta" {
+                    break event;
+                }
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert!(event.payload.to_string().contains("preview"));
+    orch.shutdown().await;
+}
