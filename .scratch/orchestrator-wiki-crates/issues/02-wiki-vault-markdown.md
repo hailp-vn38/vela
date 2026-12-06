@@ -1,6 +1,6 @@
 # 02: `wiki`: module `vault` và `markdown`
 
-Status: ready-for-agent
+Status: resolved
 
 **What to build:** Lớp file của wiki: đọc, ghi, di chuyển, xóa file trong vault an toàn, khóa vault, revision, sự kiện; và parser Markdown. Chưa có index (ticket 03). `Wiki::builder(..).open()` ở ticket này chỉ mở vault.
 
@@ -54,11 +54,30 @@ Mỗi test cũ bỏ đi ghi lý do vào Comments.
 
 ## Acceptance
 
-- [ ] Hai `Wiki` mở cùng một root trong cùng test: cái đầu `is_writable() == true`, cái sau `false`, cái sau ghi → `ReadOnly`, và không tạo file nào trong vault.
-- [ ] `files().write("wiki/../x.md")`, `"/etc/passwd"`, symlink trỏ ra ngoài → lỗi đường dẫn, không ghi.
-- [ ] Ghi với `Revision` cũ → lỗi xung đột, file không đổi.
-- [ ] `subscribe()` nhận một `VaultEvent` cho mỗi `write`/`move_file`/`delete`.
-- [ ] `slugify`, `fold_vietnamese`, `parse_frontmatter` cho cùng kết quả với `llm_wiki` trên các ca test cũ (chép ca test sang).
-- [ ] `scripts/agent-test.sh package wiki` xanh; `scripts/check-crate-seams.sh` xanh.
+- [x] Hai `Wiki` mở cùng một root trong cùng test: cái đầu `is_writable() == true`, cái sau `false`, cái sau ghi → `ReadOnly`, và không tạo file nào trong vault.
+- [x] `files().write("wiki/../x.md")`, `"/etc/passwd"`, symlink trỏ ra ngoài → lỗi đường dẫn, không ghi.
+- [x] Ghi với `Revision` cũ → lỗi xung đột, file không đổi.
+- [x] `subscribe()` nhận một `VaultEvent` cho mỗi `write`/`move_file`/`delete`.
+- [x] `slugify`, `fold_vietnamese`, `parse_frontmatter` cho cùng kết quả với `llm_wiki` trên các ca test cũ (chép ca test sang).
+- [x] `scripts/agent-test.sh package wiki` xanh; `scripts/check-crate-seams.sh` xanh.
 
 ## Comments
+
+## Answer
+
+Crate `wiki` có `Wiki::builder(WikiConfig::new(root)).open()`, `files()` (`read`, `write` kèm `Option<&Revision>`, `move_file`, `delete`, `tree`, `exists`, `write_topic_source`; `.origin(Origin)` chọn nguồn thay đổi), `subscribe`, `notice_external`, `is_writable`, `try_acquire_write`. Hàm tự do `slugify`, `fold_vietnamese`, `parse_frontmatter` ở gốc crate. Đường dẫn vào là đường dẫn tương đối vault (`wiki/a.md`, `sources/x/y.md`), phải kết thúc `.md`. Điểm móc ghi cho index: `Vault::after_change` (`vault/changes.rs`, hiện rỗng; cũng gọi từ `notice_external`).
+
+Test: `scripts/agent-test.sh package wiki` (14 test lib + 12 test `tests/vault_api.rs`), `scripts/check-crate-seams.sh`, clippy `-D warnings` sạch.
+
+Cắt/đổi so với nguồn: `markdown/sanitize` (`sanitize_mermaid_fences`, chuẩn hóa link media) chưa chuyển vì chỉ `write_file` cũ của llm-wiki dùng; ticket ingest/index quyết định. `write_topic_source` bỏ dòng `DOCID` trong `agent_output` (cần blake3/index) và `CONTENT_LINES` đếm dòng file đã render. `Revision` tính trên đúng byte ghi (như wiki-core), không qua sanitize.
+
+## Comments
+
+Test cũ bỏ đi:
+- `test_req4_single_data_folder_initialization`, `test_req8_*`, `test_req2_*`, `test_req5_*`, `test_custom_embedder_*`, `test_file_lifecycle_*`, `test_incremental_*`, `test_flow_utilities_*`, `test_multi_topic_*`, các test `lexical_search_*`/hybrid: cần index/ingest/search, thuộc ticket 03 trở đi.
+- `test_req6_nested_folder_creation_and_security`: chuyển thành `nested_write_creates_folders_and_round_trips` và `unsafe_paths_are_rejected_without_writing`; bỏ kiểm tra ghi không có `.md` và đường dẫn không tiền tố scope (API mới yêu cầu `sources/` hoặc `wiki/` và `.md`, theo `DocPath` của wiki-core).
+- `test_req7_directory_tree_api`: chuyển thành `tree_shows_both_scopes`; bỏ `to_ascii_tree`, tiêu đề tài liệu, `sub_path` (tiêu đề cần index).
+- Phần chunking của `test_req1_*`: chuyển thành `chunker_does_not_split_inside_code_fence`; phần search bỏ (ticket 03).
+- Test inline `sanitize_*` ở `fs/file_ops.rs`: hoãn cùng `sanitize`.
+- Test vault trong `wiki-core/src/tests.rs` liên quan snapshot/rollback nhiều file, `Change::Patch/ImportRaw/IngestSource`, backlink chặn move: không còn khái niệm tương ứng ở ticket này (không có `Change` enum, chưa có index); khóa, reader, conflict, sự kiện, path traversal đã có test mới.
+
