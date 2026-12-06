@@ -1,6 +1,6 @@
 # 01: Khung crate `orchestrator` và `wiki`
 
-Status: ready-for-agent
+Status: resolved
 
 **What to build:** Hai crate rỗng trong workspace, build được, cùng một script kiểm tra ràng buộc seam để các ticket sau không vi phạm. Chưa có logic nào.
 
@@ -26,10 +26,10 @@ Xem spec: [Quy tắc chung](../spec.md#quy-tắc-chung-cho-mọi-ticket). TK §2
 
 ## Acceptance
 
-- [ ] `scripts/agent-test.sh check orchestrator` và `scripts/agent-test.sh check wiki` xanh.
-- [ ] `scripts/agent-test.sh check` (workspace) xanh.
-- [ ] `scripts/check-crate-seams.sh` exit 0 trên code hiện tại; thêm tạm `std::process::Command` vào `crates/wiki/src/lib.rs` thì exit 1 và in đúng dòng (thử tay, không commit).
-- [ ] `scripts/agent-test.sh run -- cargo tree -p orchestrator -e features -i tokio` không có feature `process` do `orchestrator` bật.
-- [ ] Thêm tạm `tokio = { workspace = true }` vào `crates/wiki/Cargo.toml` thì script exit 1 (thử tay, không commit).
+- [x] `scripts/agent-test.sh check orchestrator` và `scripts/agent-test.sh check wiki` xanh.
+- [x] `scripts/agent-test.sh check` (workspace) xanh.
+- [x] `scripts/check-crate-seams.sh` exit 0 trên code hiện tại; thêm tạm `std::process::Command` vào `crates/wiki/src/lib.rs` thì exit 1 và in đúng dòng (thử tay, không commit).
+- [x] `scripts/agent-test.sh run -- cargo tree -p orchestrator -e features -i tokio` không có feature `process` do `orchestrator` bật.
+- [x] Thêm tạm `tokio = { workspace = true }` vào `crates/wiki/Cargo.toml` thì script exit 1 (thử tay, không commit).
 
 ## Comments
