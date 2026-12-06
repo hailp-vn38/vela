@@ -55,7 +55,7 @@ Xem spec: [Quy tắc chung](../spec.md#quy-tắc-chung-cho-mọi-ticket) (chuy�
   - `delete_session_removes_whole_family_and_only_that_family`, `delete_session_is_busy_while_a_run_is_active`: cần `sessions().delete` (ticket 15).
   - `budget_inherited_with_reserve`, `child_wait_not_counted`, `budget_hard_stop`, `budget_wrap_up_guidance`, `budget_capped_text_only`, `budget_expired_while_waiting`, `budget_kept_across_attempts`, `two_hour_random_fault_job`, `random_fault_job_stops_at_budget_limit`: cần `submit` kèm `RunBudget` (`SubmitOptions`, ticket 15). Store đã kế thừa budget từ cha sang con; worker chưa áp wrap-up/hard-stop.
   - `migration_preserves_runs`: chỉ còn một migration, không có schema cũ (TK §2 quyết định 2).
-  - File live provider không chuyển (gọi provider thật qua `llm`): `m1_live_provider.rs`, `m2_live_provider.rs`, `m3_live_provider.rs`, `m4_live_provider.rs`, `m5_live_provider.rs`, `m6_live_provider.rs`? (không có), `m7_live_provider.rs`, `m8_live_hard_flow.rs`, `m8_live_max_tokens.rs`, `m9_live_gateway.rs`, `playlist_live.rs`.
+  - File live provider không chuyển (gọi provider thật qua `llm`): `m1_live_provider.rs`, `m2_live_provider.rs`, `m3_live_provider.rs`, `m4_live_provider.rs`, `m5_live_provider.rs`, `m7_live_provider.rs`, `m8_live_hard_flow.rs`, `m8_live_max_tokens.rs`, `m9_live_gateway.rs`, `playlist_live.rs`.
 - Chỗ lệch so với test cũ:
   - Builder chỉ nhận một gateway nên child dùng cùng provider `fake` với model `model-y` (cũ: provider `fake2`); `at13_...` kiểm model và fingerprint `scripted`.
   - Test fingerprint dùng `ScriptedGateway::set_fingerprint` (fingerprint do gateway báo, không còn suy từ endpoint/key); `Setup` trong test mang fingerprint.
