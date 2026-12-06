@@ -40,3 +40,81 @@ async fn concurrent_submit_yields_exactly_one_claim() {
     assert_eq!(usize::from(first.is_ok()) + usize::from(second.is_ok()), 1);
     orch.shutdown().await;
 }
+
+struct TextGateway;
+#[async_trait::async_trait]
+impl ModelGateway for TextGateway {
+    fn providers(&self) -> Vec<ModelProvider> {
+        vec![ModelProvider::new("provider", "fingerprint")]
+    }
+    async fn complete(
+        &self,
+        _: &ModelRequest,
+        _: &CancellationToken,
+        _: StreamSink<'_>,
+    ) -> Result<ModelResponse, GatewayError> {
+        Ok(ModelResponse {
+            text: "Xin chào!".into(),
+            finish_reason: "stop".into(),
+            tool_calls: vec![],
+            usage: None,
+        })
+    }
+}
+
+#[tokio::test]
+async fn at01_text_chat_persists_and_survives_close_reopen() {
+    let dir = tempfile::tempdir().unwrap();
+    let build = || {
+        Orchestrator::builder(OrchestratorConfig::new(dir.path()))
+            .gateway(Arc::new(TextGateway))
+            .agents(vec![AgentDefinition::new("agent", "provider", "model")])
+    };
+    let caller = CallerContext::new("owner", "workspace");
+    let orch = build().build().await.unwrap();
+    let session = orch.sessions().create(&caller, "agent").await.unwrap();
+    let turn = orch
+        .sessions()
+        .submit(&caller, &session, "hello")
+        .await
+        .unwrap();
+    let result = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+        loop {
+            let result = orch
+                .sessions()
+                .result(&caller, &session, &turn.turn_id)
+                .await
+                .unwrap();
+            if result.status != orchestrator::RunStatus::Running {
+                break result;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(result.status, orchestrator::RunStatus::Completed);
+    assert_eq!(result.output.as_deref(), Some("Xin chào!"));
+    orch.shutdown().await;
+    let reopened = build().build().await.unwrap();
+    let restored = reopened
+        .sessions()
+        .result(&caller, &session, &turn.turn_id)
+        .await
+        .unwrap();
+    assert_eq!(restored.output.as_deref(), Some("Xin chào!"));
+    let history = reopened
+        .sessions()
+        .history(&caller, &session, orchestrator::PageRequest::first(10))
+        .await
+        .unwrap();
+    assert_eq!(
+        history
+            .items
+            .iter()
+            .map(|m| m.text.as_str())
+            .collect::<Vec<_>>(),
+        vec!["hello", "Xin chào!"]
+    );
+    reopened.shutdown().await;
+}
