@@ -149,17 +149,35 @@ let wiki = Wiki::builder(WikiConfig::new(vault_dir))
 
 Bỏ khỏi bề mặt: `LlmBackend`, `LlmProviderConfig`, `ProviderAuth` (sang `providers/llm`), backend media/ASR/TTS, `HtmlWorkspace`/`HtmlTool` (sang server), `wiki_engine()`, `deferred_wiki_ingest_video_ids()`, `resume_wiki_ingest_for_video()` (ledger chuyển về server).
 
+### 3.4 Quản lý prompt
+
+Prompt sản phẩm thuộc server; hai crate chỉ giữ phần prompt thuộc runtime của chúng.
+
+| Phần | Chủ sở hữu | Cách làm |
+|---|---|---|
+| Prompt mặc định của agent (daily_root, wiki_root, ingestor, curator, researcher, media…) | Server | File `crates/vela-server/prompts/<agent_id>.md`, nhúng bằng `include_str!` như `builtin-skills/`. Thay các hằng `*_PROMPT` của flow, llm-wiki và `CLOUD_WORKER_PROMPT` trong `workspace_seed.rs` |
+| Bản sửa của Admin và bước ghép (`<active_subagents>`, `<required_job_skills>`, routing của daily_root) | Server | Giữ nguyên trong `services/task_flow/agent_settings/` |
+| Base instructions có version, khung ghép base → agent → `<available_skills>` | `orchestrator` | Giữ trong module `run` (prompt builder) |
+| Quét và nạp skill | `orchestrator` (module `skill`) | Nội dung skill vẫn ở `builtin-skills/` của server |
+| Mẫu `SCHEMA.md` của vault (`templates.rs`) | `wiki` | Không phải prompt; thuộc khởi tạo vault, nằm trong `maintain` |
+
+**Truyền prompt cho orchestrator bằng chuỗi, không qua file.** `AgentDefinition::with_instructions(String)` thay `with_prompt_path`. Server đưa thẳng chuỗi đã ghép khi build; orchestrator không đọc `prompts_dir`. Như vậy bỏ được ràng buộc "ghi file xong mới được `build()`" và test không cần thư mục tạm. Server có thể vẫn ghi `prompts_dir/<agent_id>.md` để người vận hành xem prompt thực tế, nhưng file đó chỉ để đọc và orchestrator không dùng nó.
+
+**Bản mặc định cũ mà Admin đã lưu.** Settings agent của Admin không nằm trong các DB bị xóa (§3.1), nên vẫn có thể chứa bản sao nguyên văn của prompt mặc định cũ (tên tool cũ). Giữ cơ chế đang có trong `persistence.rs` (bỏ override trùng hash một bản mặc định cũ), và ở bước 5 của §7 thêm hash của các prompt mặc định hiện tại trong lib vào danh sách đó. Từ sau bước 5, prompt cùng repo với code nên danh sách hash chỉ được cập nhật trong cùng commit đổi prompt mặc định, không phải khớp theo commit của repo khác.
+
+**Test thỏa thuận tên tool (§3.2, ràng buộc 2).** Một test ở server quét các file trong `prompts/` và builtin skill: mọi tên `wiki_*` được nhắc tới phải có trong `wiki.tools().definitions()`, mọi tên tool task phải có trong `task::tools`. Test này bắt lỗi khi hợp nhất catalog (§5.3) làm đổi tên tool.
+
 ## 4. Crate `orchestrator`
 
 ### 4.1 Module
 
 | Module | Trách nhiệm | Lấy từ |
 |---|---|---|
-| `agent` | `AgentDefinition`, registry, mode | agent `agent.rs` |
+| `agent` | `AgentDefinition` (instructions là chuỗi, §3.4), registry, mode | agent `agent.rs` |
 | `model` | Trait `ModelGateway` (request, response, stream, usage). Không có code của vendor | agent `gateway/` (chỉ phần kiểu dữ liệu) |
 | `tool` | Hợp đồng `HostTool`, `ToolContext`, operation dài hạn | agent `tool.rs` |
 | `skill` | Quét và nạp skill | agent `skill.rs` |
-| `run` | Supervisor, executor tool loop, subagent, compaction, prompt builder, cancel/shutdown | agent `supervisor`, `executor/`, `subagent/`, `compaction`, `runtime/` |
+| `run` | Supervisor, executor tool loop, subagent, compaction, prompt builder (gồm base instructions), cancel/shutdown | agent `supervisor`, `executor/`, `subagent/`, `compaction`, `runtime/` |
 | `artifact` | Artifact store local | agent `artifact/` |
 | `task` | Task, followup, schedule (one-shot + cron), scheduler, recipe, port `Clock` | flow `manager/`, `runtime/scheduler`, `recipe.rs` |
 | `task::tools` | Catalog tool task/reminder: `definitions()` và `call_raw(scope, name, json)`. Agent dùng qua `HostTool`; kênh voice của server là một caller khác của `call_raw`, crate không biết "voice" hay device | flow `tools/catalog`, `voice_handler`, `host_adapter` |
@@ -186,6 +204,7 @@ Bỏ khỏi bề mặt: `LlmBackend`, `LlmProviderConfig`, `ProviderAuth` (sang 
 - **Một DB `orchestrator.db`.** Gồm các bảng `sessions`, `runs`, `messages`, `tool_invocations`, `tool_operations`, `llm_attempts`, `artifacts`, `tasks` (có cột `dedupe_key` với unique index một phần trên Task chưa kết thúc), `task_followups`, `schedules`. Schema chỉ có một migration `0001`. `tasks.session_id` là khóa ngoại thật. Tạo Task và submit turn đầu chạy trong cùng một transaction, nên không cần reconcile giữa hai DB.
 - **Bỏ nhiều Flow.** Bỏ `flow_id`, `register_flow`, `TargetAgent` theo flow. Mỗi Task chỉ trỏ tới một root agent.
 - **Bỏ crate `llm`.** Orchestrator chỉ định nghĩa `ModelGateway`. Server cài trait này bằng `providers/llm`, đúng quy tắc "vendor chỉ ở translator wire format". `CustomModelExecutor`, `LlmBackend::OpenAi*` và `ProviderAuth` rời khỏi API của orchestrator.
+- **Prompt agent là chuỗi.** `AgentDefinition::with_instructions(String)` thay `with_prompt_path`; build không đọc file prompt nào (§3.4). Bỏ tùy chọn `project_instructions` và khối `<project_instructions>`: server không đặt nó ở đâu cả. Thêm lại khi có nhu cầu thật.
 - **Bỏ khỏi API public:** helper HTML, toàn bộ tool media/youtube/pdf/web, các hằng prompt, `WikiAutoFlowBinding`, kiểu ledger `collection_items`, `deferred_wiki_ingest`, `source_ingest_attempts`.
 - Feature `test-support` (gateway giả, đồng hồ giả, fault hook) giữ lại cho test của server.
 
@@ -224,7 +243,13 @@ Handle nào cũng có caller thật ở server: `files`, `search`, `graph`, `mai
 - **Interface của `open()`:** chỉ mở vault, tạo schema nếu trống và đồng bộ index FTS từ file Markdown (không mạng, thời gian tỉ lệ với số file thay đổi). Không gọi embedder; embedder lỗi không làm `open()` thất bại. Vector còn thiếu được embed trong `maintain().refresh()`; tới lúc đó `SearchMode::Vec` và `Hybrid` chỉ trả kết quả trên phần đã có vector.
 - Giữ `rusqlite`, vì index dùng scalar function tự đăng ký (`db/schema.rs`) mà sqlx không hỗ trợ. API đồng bộ; caller async gọi qua `spawn_blocking`.
 - Index nằm ở `<root>/.wiki/wiki.sqlite` và có thể build lại từ vault bất kỳ lúc nào. Bỏ bảng `llm_cache` vì không có code nào đọc nó.
-- Prompt của wiki (~2.1k dòng trong `prompts/`) chuyển về server, cạnh các agent dùng chúng (curator, ingestor, researcher).
+- `src/prompts/` của llm-wiki-rs (~2.1k dòng) gồm ba loại, xử lý khác nhau:
+
+  | File | Dòng | Thực chất | Xử lý |
+  |---|---|---|---|
+  | `subagents.rs` | 115 | Prompt agent `wiki_ingestor`, `wiki_curator`; `ROOT_DISPATCHER_PROMPT` và `SOURCE_COLLECTOR_PROMPT` trùng vai trò với bản của flow | Ingestor, curator chuyển thành `crates/vela-server/prompts/*.md` (§3.4); hai bản trùng bỏ |
+  | `templates.rs` | 278 | Mẫu `SCHEMA.md` theo domain, server dùng qua `apply_template` | Giữ trong `wiki`, module `maintain` |
+  | `ingest.rs`, `query_lint.rs`, `language.rs` | ~1.5k | Hàm dựng prompt và parser cho pipeline LLM bên trong engine; server và flow không gọi, chỉ được re-export | Xóa, không chuyển |
 - Bỏ dev-dependency `orchestrator-agent 0.2.0`.
 
 ### 5.3 Catalog tool hợp nhất
@@ -258,7 +283,7 @@ required-features = ["mcp"]
 
 - `tools/media/` (TTS, ASR, image, video, concat), `tools/web/`, `tools/youtube/`, `tools/pdf/`, `tools/report/`. Trait backend media có thể bỏ: server gọi thẳng `providers/*` thay vì cài `*Backend` của lib.
 - `tools/wiki.rs`: bọc `wiki.tools()` thành `HostTool` (thay `WikiEngineBridgeTool` của flow).
-- `prompts/`: prompt agent sản phẩm từ flow và từ llm-wiki.
+- Prompt mặc định: `crates/vela-server/prompts/<agent_id>.md` (cạnh `builtin-skills/`), nhúng bằng `include_str!`; `workspace_seed.rs` và `agent_settings/specs.rs` trỏ tới đó thay cho hằng của lib. `agent_settings` ghép prompt rồi đưa chuỗi vào `AgentDefinition::with_instructions` (§3.4). Thêm test thỏa thuận tên tool.
 - `autoflow/`: watcher và vòng auto-flow (flow `runtime/autoflow.rs`, `watcher.rs`), ghép với `sources_watch.rs` đang có. Ledger `collection_items` và `deferred_wiki_ingest` (migration mới trong `voice-agent.db`) đặt ở `autoflow/ledger.rs`. Tạo Task ingest bằng `dedupe_key`, nên không có bước đối chiếu khi khởi động (§3.2).
 - `model_gateway.rs`: cài `orchestrator::ModelGateway` bằng `providers/llm`.
 
@@ -282,7 +307,7 @@ Server giữ nguyên các crate trên crates.io cho tới bước 4, nên mỗi 
    → kiểm tra: test của `orchestrator` xanh.
 4. **`orchestrator`: phần task.** Thêm `task` (gồm `dedupe_key`), `task::tools` trên cùng DB. Chuyển test của flow, trừ test tool media/web và test ledger.
    → kiểm tra: test của `orchestrator` xanh.
-5. **Server.** Chuyển tool, prompt, auto-flow, ledger, gateway về server (§6). Đổi `services/task_flow` sang API mới, bỏ `llm-wiki-rs`, `orchestrator-agent`, `orchestrator-flow` khỏi `Cargo.toml`. Server không có code xử lý store cũ.
+5. **Server.** Chuyển tool, prompt (§3.4), auto-flow, ledger, gateway về server (§6). Trước khi bỏ lib, thêm hash của các prompt mặc định hiện tại vào danh sách bản mặc định cũ trong `persistence.rs`. Đổi `services/task_flow` sang API mới, bỏ `llm-wiki-rs`, `orchestrator-agent`, `orchestrator-flow` khỏi `Cargo.toml`. Server không có code xử lý store cũ.
    → kiểm tra: toàn bộ test workspace xanh.
    → triển khai: dừng server, xóa các file DB cũ theo §3.1, rồi chạy bản mới; tạo Task, reminder, ingest một source.
 6. **Dọn dẹp.** Viết ADR mới thay phần thư viện của ADR 0127. Sửa mục "Library crates" trong `AGENTS.md`. Ghi chú "đã chuyển" ở README các repo `libs/`. Gỡ các worktree `-task-recipes-integration`.
