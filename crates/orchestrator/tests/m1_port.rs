@@ -38,7 +38,7 @@ async fn concurrent_submit_yields_exactly_one_claim() {
         sessions.submit(&caller, &session, "second")
     );
     assert_eq!(usize::from(first.is_ok()) + usize::from(second.is_ok()), 1);
-    orch.shutdown().await;
+    orch.shutdown().await.unwrap();
 }
 
 struct TextGateway;
@@ -95,7 +95,7 @@ async fn at01_text_chat_persists_and_survives_close_reopen() {
     .unwrap();
     assert_eq!(result.status, orchestrator::RunStatus::Completed);
     assert_eq!(result.output.as_deref(), Some("Xin chào!"));
-    orch.shutdown().await;
+    orch.shutdown().await.unwrap();
     let reopened = build().build().await.unwrap();
     let restored = reopened
         .sessions()
@@ -116,5 +116,5 @@ async fn at01_text_chat_persists_and_survives_close_reopen() {
             .collect::<Vec<_>>(),
         vec!["hello", "Xin chào!"]
     );
-    reopened.shutdown().await;
+    reopened.shutdown().await.unwrap();
 }

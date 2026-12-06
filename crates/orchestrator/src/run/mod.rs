@@ -152,10 +152,11 @@ impl Orchestrator {
             tools: Vec::new(),
         }
     }
-    pub async fn shutdown(self) {
-        self.supervisor.shutdown().await;
+    pub async fn shutdown(self) -> Result<(), OrchestratorError> {
+        self.supervisor.shutdown().await?;
         self.emitter.feed().close();
         self.store.close().await;
+        Ok(())
     }
 }
 impl OrchestratorBuilder {

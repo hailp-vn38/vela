@@ -100,7 +100,7 @@ async fn model_calls_tool_then_receives_result() {
     .await
     .unwrap();
     assert_eq!(result.output.as_deref(), Some("finished"));
-    orch.shutdown().await;
+    orch.shutdown().await.unwrap();
 }
 
 struct HangingTool(Arc<tokio::sync::Notify>);
@@ -208,5 +208,5 @@ async fn tool_timeout_uses_paused_clock() {
     .await
     .unwrap();
     assert_eq!(result.output.as_deref(), Some("handled"));
-    orch.shutdown().await;
+    orch.shutdown().await.unwrap();
 }

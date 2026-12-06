@@ -30,7 +30,7 @@ async fn prompt_has_base_then_instructions() {
             .unwrap()
             < request.system.find("custom instructions").unwrap()
     );
-    orch.shutdown().await;
+    orch.shutdown().await.unwrap();
 }
 
 #[tokio::test]
@@ -75,7 +75,7 @@ async fn prompt_has_base_then_instructions_then_skills() {
         prompt.find("custom instructions").unwrap() < prompt.find("<available_skills>").unwrap()
     );
     assert!(prompt.contains("<id>guide</id>"));
-    orch.shutdown().await;
+    orch.shutdown().await.unwrap();
 }
 
 struct SkillGateway(std::sync::atomic::AtomicUsize);
@@ -165,5 +165,5 @@ async fn agent_loads_permitted_skill_through_builtin_tool() {
     .await
     .unwrap();
     assert_eq!(result.output.as_deref(), Some("done"));
-    orch.shutdown().await;
+    orch.shutdown().await.unwrap();
 }

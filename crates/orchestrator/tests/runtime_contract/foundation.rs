@@ -21,8 +21,8 @@ async fn shutdown_releases_store_for_next_builder() {
     };
     let first = build().build().await.unwrap();
     assert!(build().build().await.is_err());
-    first.shutdown().await;
-    build().build().await.unwrap().shutdown().await;
+    first.shutdown().await.unwrap();
+    build().build().await.unwrap().shutdown().await.unwrap();
 }
 
 #[tokio::test]
@@ -37,7 +37,7 @@ async fn session_create_rejects_unknown_agent() {
     let caller = orchestrator::CallerContext::new("owner", "workspace");
     assert!(orch.sessions().create(&caller, "missing").await.is_err());
     assert!(orch.sessions().create(&caller, "agent").await.is_ok());
-    orch.shutdown().await;
+    orch.shutdown().await.unwrap();
 }
 
 #[tokio::test]
@@ -63,7 +63,7 @@ async fn submit_persists_claim_and_rejects_second_active_turn() {
             .await
             .is_err()
     );
-    orch.shutdown().await;
+    orch.shutdown().await.unwrap();
 }
 
 #[tokio::test]
@@ -103,7 +103,7 @@ async fn events_publish_only_after_successful_admission() {
     })
     .await;
     assert!(duplicate_event.is_err());
-    orch.shutdown().await;
+    orch.shutdown().await.unwrap();
 }
 
 #[cfg(feature = "test-support")]
@@ -137,7 +137,7 @@ async fn admission_rollback_does_not_publish_event() {
             .await
             .is_ok()
     );
-    orch.shutdown().await;
+    orch.shutdown().await.unwrap();
 }
 
 #[tokio::test]
@@ -163,7 +163,7 @@ async fn result_reports_durable_admitted_run() {
         .unwrap();
     assert_eq!(result.session_id, session);
     assert_eq!(result.turn_id, turn.turn_id);
-    orch.shutdown().await;
+    orch.shutdown().await.unwrap();
 }
 
 struct DuplicateTool;
@@ -226,7 +226,7 @@ async fn history_exposes_durable_user_message_only_to_owner() {
             .await
             .is_err()
     );
-    orch.shutdown().await;
+    orch.shutdown().await.unwrap();
 }
 
 #[tokio::test]
@@ -267,5 +267,5 @@ async fn blank_turn_is_rejected_before_admission() {
             .items
             .is_empty()
     );
-    orch.shutdown().await;
+    orch.shutdown().await.unwrap();
 }

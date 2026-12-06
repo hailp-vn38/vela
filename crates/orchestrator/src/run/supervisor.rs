@@ -80,15 +80,29 @@ impl Supervisor {
     pub(super) fn notify(&self) {
         self.shared.wake.notify_one();
     }
-    pub(super) async fn shutdown(&self) {
+    pub(super) async fn shutdown(&self) -> Result<(), OrchestratorError> {
         self.closed.store(true, Ordering::Release);
         drop(self.gate.write().await);
         self.shared.cancel.cancel();
-        if let Some(task) = self.loop_task.lock().await.take() {
-            if let Err(error) = task.await {
-                tracing::warn!(%error, "supervisor task failed");
+        if let Some(mut task) = self.loop_task.lock().await.take() {
+            match tokio::time::timeout(self.shared.runtime.shutdown_grace, &mut task).await {
+                Ok(Ok(())) => {}
+                Ok(Err(error)) => {
+                    tracing::warn!(%error, "supervisor task failed");
+                    return Err(OrchestratorError::new(
+                        ErrorCode::Unavailable,
+                        "supervisor task failed",
+                    ));
+                }
+                Err(_) => {
+                    return Err(OrchestratorError::new(
+                        ErrorCode::Unavailable,
+                        "shutdown is incomplete: a local task is still running; the store stays owned",
+                    ));
+                }
             }
         }
+        Ok(())
     }
 }
 impl Drop for Supervisor {

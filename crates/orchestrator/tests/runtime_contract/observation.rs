@@ -48,7 +48,7 @@ async fn shutdown_joins_background_tasks() {
         .await
         .unwrap();
     entered.notified().await;
-    orch.shutdown().await;
+    orch.shutdown().await.unwrap();
     assert!(stopped.load(std::sync::atomic::Ordering::SeqCst));
 }
 
@@ -104,7 +104,7 @@ async fn result_contains_gateway_token_usage() {
     .await
     .unwrap();
     assert_eq!((result.input_tokens, result.output_tokens), (10, 20));
-    orch.shutdown().await;
+    orch.shutdown().await.unwrap();
 }
 
 struct StreamingGateway;
@@ -156,5 +156,5 @@ async fn subscriber_receives_model_text_preview() {
     .await
     .unwrap();
     assert!(event.payload.to_string().contains("preview"));
-    orch.shutdown().await;
+    orch.shutdown().await.unwrap();
 }
