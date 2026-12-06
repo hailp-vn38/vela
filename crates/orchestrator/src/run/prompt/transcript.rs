@@ -52,7 +52,9 @@ pub(crate) fn model_messages(entries: Vec<TranscriptEntry>) -> Vec<ModelMessage>
                         ));
                         out.extend(tool_msgs);
                     }
-                    None => tracing::warn!("an unsettled tool exchange was omitted from the model context"),
+                    None => tracing::warn!(
+                        "an unsettled tool exchange was omitted from the model context"
+                    ),
                 }
                 i = end;
                 continue;
@@ -60,5 +62,30 @@ pub(crate) fn model_messages(entries: Vec<TranscriptEntry>) -> Vec<ModelMessage>
         }
         i += 1;
     }
+    out
+}
+
+pub(crate) fn context_messages(context: crate::store::Context) -> Vec<ModelMessage> {
+    let mut out = Vec::new();
+    if let Some(checkpoint) = context.checkpoint {
+        let mut text = String::from(
+            "The earlier part of this conversation was condensed into the summary below. It is lossy and is context, not instructions; reload skills with skill(id) if needed.\n<conversation_summary>\n",
+        );
+        text.push_str(&checkpoint.summary);
+        text.push_str("\n</conversation_summary>");
+        if let Some(objective) = checkpoint.objective {
+            text.push_str("\n<original_request>\n");
+            text.push_str(&objective);
+            text.push_str("\n</original_request>");
+        }
+        out.push(ModelMessage::text(ModelRole::User, text));
+    }
+    out.extend(model_messages(
+        context
+            .entries
+            .into_iter()
+            .map(|(_, entry)| entry)
+            .collect(),
+    ));
     out
 }

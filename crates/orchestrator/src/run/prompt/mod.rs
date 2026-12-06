@@ -21,4 +21,4 @@ pub(crate) fn system(instructions: &str, catalog: &[SkillSummary]) -> String {
 }
 
 mod transcript;
-pub(crate) use transcript::model_messages;
+pub(crate) use transcript::context_messages;
