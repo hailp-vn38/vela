@@ -1,7 +1,6 @@
 //! Tool `artifact_create`: lưu Artifact đa định dạng vào `ArtifactStore` của Task.
 
 use std::path::PathBuf;
-use std::sync::Arc;
 
 use orchestrator_agent_rs::{
     ArtifactInput, HostTool, ToolContext, ToolDescriptor, ToolEffect, ToolError, ToolOutcome,

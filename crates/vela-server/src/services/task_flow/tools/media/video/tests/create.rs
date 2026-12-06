@@ -46,7 +46,7 @@ fn video_create_descriptor_reflects_dynamic_provider_constraints() {
 
     // Switch active provider constraints dynamically
     *backend.constraints.lock().unwrap() = VideoProviderConstraints {
-        provider_label: "OpenAI Video (model: sora-1)".to_string(),
+        provider_label: "Remote Video Provider (model: video-v2)".to_string(),
         max_clip_duration_secs: 10,
         max_clips_per_call: 1,
         max_total_duration_secs: 10,
@@ -54,7 +54,7 @@ fn video_create_descriptor_reflects_dynamic_provider_constraints() {
     };
 
     let d2 = tool.descriptor();
-    assert!(d2.description.contains("OpenAI Video (model: sora-1)"));
+    assert!(d2.description.contains("Remote Video Provider (model: video-v2)"));
     assert!(d2.description.contains("max_clips_per_call=1"));
     assert_eq!(
         d2.input_schema["properties"]["duration_secs"]["maximum"],

@@ -24,11 +24,13 @@ fn validate_http_url(url: &str) -> Result<(), ToolError> {
 }
 
 /// Bộ nhớ đệm và thư mục lưu HTML nguyên bản cho các tool HTML dùng chung.
+#[allow(dead_code)] // raw_dir là một phần giao diện workspace
 pub struct HtmlWorkspace {
     raw_dir: PathBuf,
     cache: Mutex<HashMap<String, String>>,
 }
 
+#[allow(dead_code)] // raw_dir/host_tools là API công khai cho host
 impl HtmlWorkspace {
     pub fn new(raw_dir: impl Into<PathBuf>) -> Self {
         Self {

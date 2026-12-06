@@ -27,7 +27,7 @@ pub fn normalize_video_stem(filename: &str, fallback: &str) -> String {
     }
 }
 
-/// Trait mở rộng cho phép Host cắm bất kỳ engine tạo video nào (OpenAI Sora/Videos, Muse, ComfyUI, Wan, HunyuanVideo, hoặc Local Renderer).
+/// Trait mở rộng cho phép Host cắm bất kỳ engine tạo video nào (dịch vụ tạo video từ xa, bộ kết xuất cục bộ, hoặc backend kịch bản trong test).
 #[async_trait::async_trait]
 pub trait VideoGeneratorBackend: Send + Sync {
     fn video_constraints(&self) -> VideoProviderConstraints {

@@ -21,6 +21,7 @@ impl MarkdownCreateTool {
         }
     }
 
+    #[allow(dead_code)] // API tiện ích cho host/test
     pub fn into_host_tool(self) -> Arc<dyn HostTool> {
         Arc::new(self)
     }
