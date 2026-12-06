@@ -4,6 +4,10 @@
 use crate::audio::PcmF32Mono;
 
 use super::media_backend::ServerMediaRuntimeBridge;
+use crate::services::task_flow::tools::media::asr::default_transcribe;
+use crate::services::task_flow::tools::media::types::{
+    AsrTranscriptionRequest, TranscribedAudioPayload, TranscribedAudioSegment,
+};
 
 /// Maximum WAV duration accepted for background `asr_transcribe` (10 minutes).
 pub const MAX_WAV_DURATION_SECS: u64 = 600;
@@ -396,14 +400,13 @@ impl ServerMediaRuntimeBridge {
     }
 }
 
-#[async_trait::async_trait]
-impl orchestrator_flow_rs::AsrTranscriberBackend for super::media_backend::CatalogMediaBackend {
-    async fn transcribe_asr(
+impl super::media_backend::CatalogMediaBackend {
+    pub(crate) async fn transcribe_asr(
         &self,
-        req: &orchestrator_flow_rs::AsrTranscriptionRequest,
-    ) -> Result<orchestrator_flow_rs::TranscribedAudioPayload, String> {
+        req: &AsrTranscriptionRequest,
+    ) -> Result<TranscribedAudioPayload, String> {
         let Some(resolved) = self.select_provider("asr_transcribe", "asr") else {
-            return self.default_asr.transcribe_asr(req).await;
+            return Ok(default_transcribe(req));
         };
         let lang = req
             .language
@@ -423,13 +426,13 @@ impl orchestrator_flow_rs::AsrTranscriberBackend for super::media_backend::Catal
             let segments = transcript
                 .segments
                 .into_iter()
-                .map(|seg| orchestrator_flow_rs::TranscribedAudioSegment {
+                .map(|seg| TranscribedAudioSegment {
                     start_ms: seg.start_ms,
                     end_ms: seg.end_ms,
                     text: seg.text,
                 })
                 .collect();
-            return Ok(orchestrator_flow_rs::TranscribedAudioPayload {
+            return Ok(TranscribedAudioPayload {
                 text: transcript.text,
                 language: lang,
                 duration_ms: req.header.duration_ms,
@@ -454,7 +457,7 @@ impl orchestrator_flow_rs::AsrTranscriberBackend for super::media_backend::Catal
         let crate::providers::LlmOutput::Text(text) = output else {
             return Err("ASR audio provider returned non-text output".to_owned());
         };
-        Ok(orchestrator_flow_rs::TranscribedAudioPayload {
+        Ok(TranscribedAudioPayload {
             text,
             language: lang,
             duration_ms: req.header.duration_ms,

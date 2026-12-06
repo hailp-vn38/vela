@@ -7,6 +7,12 @@ pub(crate) use super::media_runtime_bridge::{
 };
 use super::persistence::{PersistedBackgroundSettings, load_persisted_settings};
 use super::provider_catalog::ResolvedLlmProvider;
+use crate::services::task_flow::tools::media::image::default_generate;
+use crate::services::task_flow::tools::media::tts::default_synthesize;
+use crate::services::task_flow::tools::media::types::{
+    GeneratedImagePayload, ImageGenerationRequest, SynthesizedAudioPayload, TtsProviderConstraints,
+    TtsSynthesisRequest,
+};
 
 static LIVE_MEDIA_CATALOG: std::sync::OnceLock<
     std::sync::Arc<std::sync::RwLock<Vec<ResolvedLlmProvider>>>,
@@ -30,10 +36,7 @@ pub(crate) fn update_live_media_catalog(
     }
 }
 
-pub type CatalogImageGeneratorBackend = CatalogMediaBackend;
 pub type CatalogVideoGeneratorBackend = CatalogMediaBackend;
-pub type CatalogTtsSynthesizerBackend = CatalogMediaBackend;
-pub type CatalogAsrTranscriberBackend = CatalogMediaBackend;
 
 #[derive(Clone)]
 pub struct CatalogMediaBackend {
@@ -42,10 +45,7 @@ pub struct CatalogMediaBackend {
     settings: std::sync::Arc<std::sync::RwLock<Option<PersistedBackgroundSettings>>>,
     media_bridge: Option<ServerMediaRuntimeBridge>,
     pub(super) provider_build_context: std::sync::Arc<crate::providers::ProviderBuildContext>,
-    default_image: orchestrator_flow_rs::DefaultImageGeneratorBackend,
     default_video: orchestrator_flow_rs::DefaultVideoGeneratorBackend,
-    default_tts: orchestrator_flow_rs::DefaultTtsSynthesizerBackend,
-    pub(super) default_asr: orchestrator_flow_rs::DefaultAsrTranscriberBackend,
 }
 
 impl CatalogMediaBackend {
@@ -81,10 +81,7 @@ impl CatalogMediaBackend {
             settings: shared_settings,
             media_bridge: None,
             provider_build_context,
-            default_image: orchestrator_flow_rs::DefaultImageGeneratorBackend,
             default_video: orchestrator_flow_rs::DefaultVideoGeneratorBackend,
-            default_tts: orchestrator_flow_rs::DefaultTtsSynthesizerBackend,
-            default_asr: orchestrator_flow_rs::DefaultAsrTranscriberBackend,
         }
     }
 
@@ -105,10 +102,7 @@ impl CatalogMediaBackend {
             settings: std::sync::Arc::new(std::sync::RwLock::new(None)),
             media_bridge: None,
             provider_build_context,
-            default_image: orchestrator_flow_rs::DefaultImageGeneratorBackend,
             default_video: orchestrator_flow_rs::DefaultVideoGeneratorBackend,
-            default_tts: orchestrator_flow_rs::DefaultTtsSynthesizerBackend,
-            default_asr: orchestrator_flow_rs::DefaultAsrTranscriberBackend,
         }
     }
 
@@ -281,18 +275,17 @@ pub(crate) fn resolve_media_tool_provider(
     catalog.iter().find(|p| is_usable(p)).cloned()
 }
 
-#[async_trait::async_trait]
-impl orchestrator_flow_rs::ImageGeneratorBackend for CatalogMediaBackend {
-    async fn generate_image(
+impl CatalogMediaBackend {
+    pub(crate) async fn generate_image(
         &self,
-        req: &orchestrator_flow_rs::ImageGenerationRequest,
-        ctx: &orchestrator_flow_rs::MediaCallContext,
-    ) -> Result<orchestrator_flow_rs::GeneratedImagePayload, String> {
+        req: &ImageGenerationRequest,
+        cancel: &orchestrator_agent_rs::CancelSignal,
+    ) -> Result<GeneratedImagePayload, String> {
         if req.is_svg() {
-            return self.default_image.generate_image(req, ctx).await;
+            return Ok(default_generate(req));
         }
         let Some(resolved) = self.select_provider("image_create", "image") else {
-            return self.default_image.generate_image(req, ctx).await;
+            return Ok(default_generate(req));
         };
         let (width, height) = req.effective_dimensions();
         let provider = resolved
@@ -315,7 +308,7 @@ impl orchestrator_flow_rs::ImageGeneratorBackend for CatalogMediaBackend {
         });
         let output = tokio::select! {
             res = invoke_fut => res.map_err(|e| e.to_string())?,
-            () = ctx.cancel.token().cancelled() => {
+            () = cancel.token().cancelled() => {
                 return Err("CANCELLED: image generation was cancelled".to_owned());
             }
         };
@@ -332,7 +325,7 @@ impl orchestrator_flow_rs::ImageGeneratorBackend for CatalogMediaBackend {
             64,
         );
         let safe_name = format!("{}.png", if stem.is_empty() { "image" } else { &stem });
-        Ok(orchestrator_flow_rs::GeneratedImagePayload {
+        Ok(GeneratedImagePayload {
             filename: safe_name,
             mime_type,
             bytes,
@@ -639,23 +632,22 @@ pub(crate) fn build_generated_video_payload(
     })
 }
 
-#[async_trait::async_trait]
-impl orchestrator_flow_rs::TtsSynthesizerBackend for CatalogMediaBackend {
-    fn tts_constraints(&self) -> orchestrator_flow_rs::TtsProviderConstraints {
+impl CatalogMediaBackend {
+    pub(crate) fn tts_constraints(&self) -> TtsProviderConstraints {
         let Some(resolved) = self.select_provider("tts_synthesize", "tts") else {
-            return self.default_tts.tts_constraints();
+            return TtsProviderConstraints::default();
         };
         let (runtime_model, runtime_voice) =
             self.inspect_runtime_model_and_voice(&resolved.provider_ref);
         resolved.tts_constraints_with_runtime(runtime_model.as_deref(), runtime_voice.as_deref())
     }
 
-    async fn synthesize_tts(
+    pub(crate) async fn synthesize_tts(
         &self,
-        req: &orchestrator_flow_rs::TtsSynthesisRequest,
-    ) -> Result<orchestrator_flow_rs::SynthesizedAudioPayload, String> {
+        req: &TtsSynthesisRequest,
+    ) -> Result<SynthesizedAudioPayload, String> {
         let Some(resolved) = self.select_provider("tts_synthesize", "tts") else {
-            return self.default_tts.synthesize_tts(req).await;
+            return Ok(default_synthesize(req));
         };
         let stem = wiki::slugify(
             req.filename
@@ -682,7 +674,7 @@ impl orchestrator_flow_rs::TtsSynthesizerBackend for CatalogMediaBackend {
                 .await?;
             let (sample_rate_hz, duration_ms) =
                 inspect_wav_metadata(&wav_bytes, &req.text, req.speed);
-            return Ok(orchestrator_flow_rs::SynthesizedAudioPayload {
+            return Ok(SynthesizedAudioPayload {
                 filename: safe_name,
                 mime_type: "audio/wav".to_owned(),
                 bytes: wav_bytes,
@@ -713,7 +705,7 @@ impl orchestrator_flow_rs::TtsSynthesizerBackend for CatalogMediaBackend {
         };
         let word_count = req.text.split_whitespace().count().max(1);
         let duration_ms = (((word_count as f32) * 120.0 / speed) as u64).clamp(250, 60_000);
-        Ok(orchestrator_flow_rs::SynthesizedAudioPayload {
+        Ok(SynthesizedAudioPayload {
             filename: safe_name,
             mime_type,
             bytes,

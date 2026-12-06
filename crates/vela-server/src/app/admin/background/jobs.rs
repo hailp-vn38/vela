@@ -175,8 +175,14 @@ pub(in crate::app::admin) async fn create(
             );
         }
         let header_ok = match media_kind {
-            JobAttachmentMediaKind::Wav => orchestrator_flow_rs::inspect_wav_bytes(&bytes).is_ok(),
-            JobAttachmentMediaKind::Mp4 => orchestrator_flow_rs::inspect_mp4_bytes(&bytes).is_ok(),
+            JobAttachmentMediaKind::Wav => {
+                crate::services::task_flow::tools::media::asr::audio_io::inspect_wav_bytes(&bytes)
+                    .is_ok()
+            }
+            JobAttachmentMediaKind::Mp4 => {
+                crate::services::task_flow::tools::media::asr::audio_io::inspect_mp4_bytes(&bytes)
+                    .is_ok()
+            }
         };
         if !header_ok {
             return error(&request, StatusCode::BAD_REQUEST, "invalid_attachment");
