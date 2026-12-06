@@ -177,7 +177,27 @@ impl OrchestratorBuilder {
         let gateway = self.gateway.ok_or_else(|| {
             OrchestratorError::config(ConfigReason::NoProviders, "model gateway required")
         })?;
-        let providers: HashSet<_> = gateway.providers().into_iter().map(|p| p.id).collect();
+        let mut providers = HashSet::new();
+        for provider in gateway.providers() {
+            if provider.id.trim().is_empty() {
+                return Err(OrchestratorError::config(
+                    ConfigReason::EmptyProviderId,
+                    "provider id must not be empty",
+                ));
+            }
+            if !providers.insert(provider.id.clone()) {
+                return Err(OrchestratorError::config(
+                    ConfigReason::DuplicateProviderId,
+                    format!("duplicate provider '{}'", provider.id),
+                ));
+            }
+        }
+        if providers.is_empty() {
+            return Err(OrchestratorError::config(
+                ConfigReason::NoProviders,
+                "at least one provider is required",
+            ));
+        }
         let mut tools = HashSet::new();
         for tool in &self.tools {
             let descriptor = tool.descriptor();

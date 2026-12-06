@@ -269,3 +269,32 @@ async fn blank_turn_is_rejected_before_admission() {
     );
     orch.shutdown().await.unwrap();
 }
+
+struct DuplicateProviders;
+#[async_trait::async_trait]
+impl ModelGateway for DuplicateProviders {
+    fn providers(&self) -> Vec<ModelProvider> {
+        vec![
+            ModelProvider::new("provider", "one"),
+            ModelProvider::new("provider", "two"),
+        ]
+    }
+    async fn complete(
+        &self,
+        _: &ModelRequest,
+        _: &CancellationToken,
+        _: StreamSink<'_>,
+    ) -> Result<ModelResponse, GatewayError> {
+        unreachable!()
+    }
+}
+#[tokio::test]
+async fn build_rejects_duplicate_provider_ids() {
+    let dir = tempfile::tempdir().unwrap();
+    let result = Orchestrator::builder(OrchestratorConfig::new(dir.path()))
+        .gateway(Arc::new(DuplicateProviders))
+        .agents(vec![AgentDefinition::new("agent", "provider", "model")])
+        .build()
+        .await;
+    assert!(result.is_err());
+}
