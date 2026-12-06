@@ -20,3 +20,26 @@ async fn fresh_store_applies_single_migration() {
     let store = StoreProbe::open(dir.path()).await.unwrap();
     assert_eq!(store.migration_count().await.unwrap(), 1);
 }
+
+#[tokio::test]
+async fn slow_subscriber_requires_resync() {
+    use orchestrator::{FeedItem, test_support::FeedProbe};
+    let feed = FeedProbe::new(1);
+    let mut subscription = feed.subscribe("root");
+    feed.publish("root");
+    feed.publish("root");
+    assert!(matches!(subscription.recv().await, Some(FeedItem::ResyncRequired)));
+    assert!(subscription.recv().await.is_none());
+}
+
+#[tokio::test]
+async fn feed_filters_families_and_redacts_secrets() {
+    use orchestrator::{FeedItem, test_support::FeedProbe};
+    let feed = FeedProbe::with_secrets(8, vec!["secret-token-123".into()]);
+    let mut subscription = feed.subscribe("root");
+    feed.publish("other");
+    feed.publish_payload("root", serde_json::json!({"text": "secret-token-123"}));
+    let Some(FeedItem::Event(event)) = subscription.recv().await else { panic!("missing event") };
+    assert_eq!(event.root_session_id, "root");
+    assert!(!event.payload.to_string().contains("secret-token-123"));
+}

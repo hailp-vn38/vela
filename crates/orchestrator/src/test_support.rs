@@ -15,3 +15,28 @@ impl StoreProbe {
             .await
     }
 }
+
+/// Drives the same bounded feed used by the runtime for behavioral tests.
+pub struct FeedProbe(crate::feed::ExecutionFeed);
+
+impl FeedProbe {
+    pub fn new(capacity: usize) -> Self {
+        Self(crate::feed::ExecutionFeed::new(capacity, 1024, Vec::new()))
+    }
+
+    pub fn with_secrets(capacity: usize, secrets: Vec<String>) -> Self {
+        Self(crate::feed::ExecutionFeed::new(capacity, 1024, secrets))
+    }
+
+    pub fn subscribe(&self, root: &str) -> crate::Subscription {
+        self.0.subscribe(root)
+    }
+
+    pub fn publish(&self, root: &str) {
+        self.publish_payload(root, serde_json::Value::Null);
+    }
+
+    pub fn publish_payload(&self, root: &str, payload: serde_json::Value) {
+        self.0.ephemeral(root, root, None, "test", payload);
+    }
+}
