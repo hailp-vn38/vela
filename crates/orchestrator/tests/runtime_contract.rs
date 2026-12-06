@@ -57,3 +57,5 @@ mod artifacts;
 
 #[path = "runtime_contract/tool_permissions.rs"]
 mod tool_permissions;
+#[path = "runtime_contract/tool_sequence.rs"]
+mod tool_sequence;
