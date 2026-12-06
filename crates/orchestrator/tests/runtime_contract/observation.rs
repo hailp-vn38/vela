@@ -189,3 +189,53 @@ async fn subscriber_receives_committed_run_started_event() {
     assert!(event.state_revision.is_some());
     orch.shutdown().await.unwrap();
 }
+
+struct AuthGateway;
+#[async_trait::async_trait]
+impl ModelGateway for AuthGateway {
+    fn providers(&self) -> Vec<ModelProvider> {
+        vec![ModelProvider::new("provider", "fingerprint")]
+    }
+    async fn complete(
+        &self,
+        _: &ModelRequest,
+        _: &CancellationToken,
+        _: StreamSink<'_>,
+    ) -> Result<ModelResponse, GatewayError> {
+        Err(GatewayError::Auth)
+    }
+}
+#[tokio::test]
+async fn provider_auth_failure_waits_for_user() {
+    let dir = tempfile::tempdir().unwrap();
+    let orch = Orchestrator::builder(OrchestratorConfig::new(dir.path()))
+        .gateway(Arc::new(AuthGateway))
+        .agents(vec![AgentDefinition::new("agent", "provider", "model")])
+        .build()
+        .await
+        .unwrap();
+    let caller = orchestrator::CallerContext::new("owner", "workspace");
+    let session = orch.sessions().create(&caller, "agent").await.unwrap();
+    let turn = orch
+        .sessions()
+        .submit(&caller, &session, "hello")
+        .await
+        .unwrap();
+    let result = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+        loop {
+            let result = orch
+                .sessions()
+                .result(&caller, &session, &turn.turn_id)
+                .await
+                .unwrap();
+            if result.status != orchestrator::RunStatus::Running {
+                break result;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(result.status, orchestrator::RunStatus::WaitingUser);
+    orch.shutdown().await.unwrap();
+}
