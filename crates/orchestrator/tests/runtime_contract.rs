@@ -180,3 +180,58 @@ async fn result_reports_durable_admitted_run() {
     assert_eq!(result.turn_id, turn.turn_id);
     orch.shutdown().await;
 }
+
+struct RecordingGateway(tokio::sync::mpsc::UnboundedSender<ModelRequest>);
+#[async_trait::async_trait]
+impl ModelGateway for RecordingGateway {
+    fn providers(&self) -> Vec<ModelProvider> {
+        vec![ModelProvider::new("provider", "fingerprint")]
+    }
+    async fn complete(
+        &self,
+        request: &ModelRequest,
+        _: &CancellationToken,
+        _: StreamSink<'_>,
+    ) -> Result<ModelResponse, GatewayError> {
+        self.0.send(request.clone()).unwrap();
+        Ok(ModelResponse {
+            text: "done".into(),
+            finish_reason: "stop".into(),
+            tool_calls: vec![],
+            usage: None,
+        })
+    }
+}
+
+#[tokio::test]
+async fn prompt_has_base_then_instructions() {
+    let dir = tempfile::tempdir().unwrap();
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let orch = Orchestrator::builder(OrchestratorConfig::new(dir.path()))
+        .gateway(Arc::new(RecordingGateway(tx)))
+        .agents(vec![
+            AgentDefinition::new("agent", "provider", "model")
+                .with_instructions("custom instructions"),
+        ])
+        .build()
+        .await
+        .unwrap();
+    let caller = orchestrator::CallerContext::new("owner", "workspace");
+    let session = orch.sessions().create(&caller, "agent").await.unwrap();
+    orch.sessions()
+        .submit(&caller, &session, "hello")
+        .await
+        .unwrap();
+    let request = tokio::time::timeout(std::time::Duration::from_secs(1), rx.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        request
+            .system
+            .find("Orchestrator base instructions")
+            .unwrap()
+            < request.system.find("custom instructions").unwrap()
+    );
+    orch.shutdown().await;
+}
