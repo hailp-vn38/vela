@@ -8,13 +8,19 @@ use std::{collections::HashSet, path::PathBuf, sync::Arc};
 pub struct OrchestratorConfig {
     pub store_dir: PathBuf,
     pub runtime: crate::RuntimeConfig,
+    pub skills_dir: Option<PathBuf>,
 }
 impl OrchestratorConfig {
     pub fn new(path: impl Into<PathBuf>) -> Self {
         Self {
             store_dir: path.into(),
             runtime: crate::RuntimeConfig::default(),
+            skills_dir: None,
         }
+    }
+    pub fn with_skills_dir(mut self, path: impl Into<PathBuf>) -> Self {
+        self.skills_dir = Some(path.into());
+        self
     }
     pub fn with_runtime(mut self, runtime: crate::RuntimeConfig) -> Self {
         self.runtime = runtime;
@@ -181,6 +187,14 @@ impl OrchestratorBuilder {
             crate::feed::ExecutionFeed::new(4096, 4096, Vec::new()),
             store.clone(),
         );
+        let skills = match &self.config.skills_dir {
+            Some(path) => {
+                crate::scan_skill_catalog(path, self.config.runtime.skill_max_bytes)
+                    .await?
+                    .manager
+            }
+            None => crate::skill::SkillManager::empty(self.config.runtime.skill_max_bytes),
+        };
         let artifacts = crate::artifact::ArtifactStore::open(
             store.clone(),
             &self.config.store_dir,
@@ -202,6 +216,7 @@ impl OrchestratorBuilder {
             artifacts,
             tool_map,
             self.config.runtime,
+            Arc::new(skills),
         );
         Ok(Orchestrator {
             store,

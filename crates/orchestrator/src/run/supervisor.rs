@@ -23,6 +23,7 @@ struct Shared {
     artifacts: ArtifactStore,
     tools: Arc<BTreeMap<String, Arc<dyn HostTool>>>,
     runtime: crate::RuntimeConfig,
+    skills: Arc<crate::skill::SkillManager>,
     cancel: CancellationToken,
     wake: Notify,
     active: Mutex<HashMap<String, JoinHandle<()>>>,
@@ -42,6 +43,7 @@ impl Supervisor {
         artifacts: ArtifactStore,
         tools: Arc<BTreeMap<String, Arc<dyn HostTool>>>,
         runtime: crate::RuntimeConfig,
+        skills: Arc<crate::skill::SkillManager>,
     ) -> Self {
         let shared = Arc::new(Shared {
             store,
@@ -51,6 +53,7 @@ impl Supervisor {
             artifacts,
             tools,
             runtime,
+            skills,
             cancel: CancellationToken::new(),
             wake: Notify::new(),
             active: Mutex::new(HashMap::new()),
@@ -154,6 +157,7 @@ impl Shared {
                 self.tools.clone(),
                 self.artifacts.clone(),
                 self.runtime.clone(),
+                self.skills.clone(),
             ));
             active.insert(id, task);
         }

@@ -21,10 +21,12 @@ pub(crate) async fn execute(
     tools: Arc<BTreeMap<String, Arc<dyn HostTool>>>,
     artifacts: ArtifactStore,
     runtime: crate::RuntimeConfig,
+    skills: Arc<crate::skill::SkillManager>,
 ) {
     let effective =
         Effective::resolve(&agent, &run.policy).for_session(run.parent_session_id.is_some());
-    let system = super::super::prompt::system(&agent.instructions, &[]);
+    let system =
+        super::super::prompt::system(&agent.instructions, &skills.available(&effective.skills));
     let limits = ToolLimits {
         timeout: runtime.tool_timeout,
         model_cap_bytes: runtime.tool_output_cap_bytes,

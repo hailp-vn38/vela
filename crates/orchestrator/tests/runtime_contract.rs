@@ -509,3 +509,48 @@ async fn tool_timeout_uses_paused_clock() {
     assert_eq!(result.output.as_deref(), Some("handled"));
     orch.shutdown().await;
 }
+
+#[tokio::test]
+async fn prompt_has_base_then_instructions_then_skills() {
+    let dir = tempfile::tempdir().unwrap();
+    let skills = dir.path().join("skills");
+    std::fs::create_dir_all(skills.join("guide")).unwrap();
+    std::fs::write(
+        skills.join("guide/SKILL.md"),
+        "---\nname: Guide\ndescription: Useful\n---\nBody\n",
+    )
+    .unwrap();
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let orch = Orchestrator::builder(
+        OrchestratorConfig::new(dir.path().join("store")).with_skills_dir(&skills),
+    )
+    .gateway(Arc::new(RecordingGateway(tx)))
+    .agents(vec![
+        AgentDefinition::new("agent", "provider", "model")
+            .with_instructions("custom instructions")
+            .with_allowed_skills(["guide"]),
+    ])
+    .build()
+    .await
+    .unwrap();
+    let caller = orchestrator::CallerContext::new("owner", "workspace");
+    let session = orch.sessions().create(&caller, "agent").await.unwrap();
+    orch.sessions()
+        .submit(&caller, &session, "hello")
+        .await
+        .unwrap();
+    let request = tokio::time::timeout(std::time::Duration::from_secs(1), rx.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    let prompt = request.system;
+    assert!(
+        prompt.find("Orchestrator base instructions").unwrap()
+            < prompt.find("custom instructions").unwrap()
+    );
+    assert!(
+        prompt.find("custom instructions").unwrap() < prompt.find("<available_skills>").unwrap()
+    );
+    assert!(prompt.contains("<id>guide</id>"));
+    orch.shutdown().await;
+}
