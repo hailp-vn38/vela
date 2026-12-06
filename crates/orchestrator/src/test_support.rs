@@ -32,6 +32,10 @@ impl FeedProbe {
         self.0.subscribe(root)
     }
 
+    pub fn close(&self) {
+        self.0.close();
+    }
+
     pub fn publish(&self, root: &str) {
         self.publish_payload(root, serde_json::Value::Null);
     }

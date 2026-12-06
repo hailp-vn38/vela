@@ -43,3 +43,14 @@ async fn feed_filters_families_and_redacts_secrets() {
     assert_eq!(event.root_session_id, "root");
     assert!(!event.payload.to_string().contains("secret-token-123"));
 }
+
+#[tokio::test]
+async fn closing_the_feed_drains_queued_events_then_ends() {
+    use orchestrator::{FeedItem, test_support::FeedProbe};
+    let feed = FeedProbe::new(8);
+    let mut subscription = feed.subscribe("root");
+    feed.publish("root");
+    feed.close();
+    assert!(matches!(subscription.recv().await, Some(FeedItem::Event(_))));
+    assert!(subscription.recv().await.is_none());
+}
