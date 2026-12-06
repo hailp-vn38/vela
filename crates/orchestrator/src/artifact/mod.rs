@@ -22,6 +22,7 @@ mod errors;
 mod fault;
 mod fsutil;
 mod input;
+mod json;
 mod limits;
 mod listing;
 mod publish;

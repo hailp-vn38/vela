@@ -238,7 +238,7 @@ impl ArtifactStore {
             .ok_or_else(|| deny("invocation is not active in this session"))?;
 
         let target_id = stored.artifact.id.as_str();
-        if json_mentions_id(&args_json, target_id) {
+        if super::json::json_mentions_id(&args_json, target_id) {
             return Ok(());
         }
         if checkpoint_id.as_deref() == Some(target_id) {
@@ -261,7 +261,7 @@ impl ArtifactStore {
                         .await
                     {
                         if let Ok(text) = reader.read_to_string().await {
-                            if json_mentions_id(&text, target_id) {
+                            if super::json::json_mentions_id(&text, target_id) {
                                 return Ok(());
                             }
                         }
@@ -382,25 +382,5 @@ impl ArtifactStore {
         }
         let has_more = end < total;
         Ok((stored.artifact, text[start..end].to_owned(), has_more))
-    }
-}
-
-/// Kiểm tra một chuỗi JSON có chứa đúng string literal `target_id` ở bất kỳ trường nào hay không.
-pub(super) fn json_mentions_id(raw_json: &str, target_id: &str) -> bool {
-    if target_id.is_empty() {
-        return false;
-    }
-    let Ok(value) = serde_json::from_str::<serde_json::Value>(raw_json) else {
-        return false;
-    };
-    value_mentions_id(&value, target_id)
-}
-
-fn value_mentions_id(v: &serde_json::Value, target_id: &str) -> bool {
-    match v {
-        serde_json::Value::String(s) => s == target_id,
-        serde_json::Value::Array(items) => items.iter().any(|x| value_mentions_id(x, target_id)),
-        serde_json::Value::Object(map) => map.values().any(|x| value_mentions_id(x, target_id)),
-        _ => false,
     }
 }
