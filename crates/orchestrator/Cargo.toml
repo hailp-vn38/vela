@@ -13,6 +13,7 @@ test-support = []
 async-trait.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio-rustls", "sqlite", "macros", "migrate"] }
 thiserror.workspace = true
 # Khai tokio trực tiếp, không dùng bản của workspace (bản đó bật feature process).
 tokio = { version = "1.54.1", features = ["sync", "time", "rt", "macros", "fs", "io-util"] }
