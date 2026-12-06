@@ -1,3 +1,6 @@
+use crate::error::{ConfigReason, OrchestratorError};
+use crate::{ArtifactInput, ArtifactRef};
+use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
 /// Tên tool dành riêng cho built-in; host không được đăng ký trùng.
@@ -194,13 +197,41 @@ pub(crate) fn valid_tool_name(name: &str) -> bool {
 }
 
 /// Invocation scope and cooperative cancellation supplied by the runtime.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct ToolContext {
     pub(crate) scope: ToolScope,
     pub(crate) cancel: CancelSignal,
+    pub(crate) artifacts: Arc<dyn ToolArtifacts>,
+    pub(crate) checkpoint: Arc<dyn ToolCheckpoint>,
+    pub(crate) operation: Arc<dyn ToolOperationHandle>,
+    pub(crate) progress: Option<Arc<dyn Fn(&str, Option<u8>) + Send + Sync>>,
 }
 
 impl ToolContext {
+    pub fn artifacts(&self) -> &dyn ToolArtifacts {
+        self.artifacts.as_ref()
+    }
+    pub fn checkpoint(&self) -> &dyn ToolCheckpoint {
+        self.checkpoint.as_ref()
+    }
+    pub fn operation(&self) -> &dyn ToolOperationHandle {
+        self.operation.as_ref()
+    }
+    pub fn progress(&self, update: &str) {
+        self.report(update, None);
+    }
+    pub fn progress_with_percent(&self, update: &str, percent: u8) {
+        self.report(update, Some(percent.min(100)));
+    }
+    fn report(&self, update: &str, percent: Option<u8>) {
+        let mut end = update.len().min(1024);
+        while !update.is_char_boundary(end) {
+            end -= 1;
+        }
+        if let Some(sink) = &self.progress {
+            sink(&update[..end], percent);
+        }
+    }
     pub fn scope(&self) -> &ToolScope {
         &self.scope
     }
@@ -231,3 +262,42 @@ pub trait HostTool: Send + Sync {
         args: serde_json::Value,
     ) -> Result<ToolOutcome, ToolError>;
 }
+
+/// Scoped artifact access for the current invocation.
+#[async_trait::async_trait]
+pub trait ToolArtifacts: Send + Sync {
+    async fn put(&self, input: ArtifactInput) -> Result<ArtifactRef, ToolError>;
+    async fn open(&self, artifact_id: &str) -> Result<Box<dyn ArtifactReader>, ToolError>;
+}
+
+/// Streams a verified artifact without exposing its local path.
+#[async_trait::async_trait]
+pub trait ArtifactReader: Send {
+    fn metadata(&self) -> &ArtifactRef;
+    async fn read_chunk(&mut self, max_chunk: usize) -> Result<Option<Vec<u8>>, ToolError>;
+}
+
+/// Scoped durable checkpoint with compare-and-swap updates.
+#[async_trait::async_trait]
+pub trait ToolCheckpoint: Send + Sync {
+    async fn current(&self) -> Result<Option<String>, ToolError>;
+    async fn commit(
+        &self,
+        manifest_id: &str,
+        expected_previous_id: Option<&str>,
+    ) -> Result<(), ToolError>;
+}
+
+/// Scoped durable operation belonging to the current invocation.
+#[async_trait::async_trait]
+pub trait ToolOperationHandle: Send + Sync {
+    fn is_available(&self) -> bool;
+    fn now_secs(&self) -> i64;
+    async fn current(&self) -> Result<Option<ToolOperation>, ToolError>;
+    async fn begin(&self, deadline_at: i64, provider_ref: &str)
+    -> Result<ToolOperation, ToolError>;
+    async fn advance(&self, update: OperationUpdate) -> Result<(), ToolError>;
+}
+
+mod validate;
+pub(crate) use validate::validate_descriptor;

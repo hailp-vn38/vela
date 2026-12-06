@@ -20,3 +20,8 @@ pub use tool::{
 };
 pub use tool::{HostTool, ToolContext};
 pub use types::CallerContext;
+
+mod artifact;
+pub use artifact::ArtifactInput;
+pub use tool::{ArtifactReader, ToolArtifacts, ToolCheckpoint, ToolOperationHandle};
+pub use types::{ArtifactRef, ArtifactRole};

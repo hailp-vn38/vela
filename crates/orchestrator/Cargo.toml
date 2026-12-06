@@ -15,7 +15,7 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 # Khai tokio trực tiếp, không dùng bản của workspace (bản đó bật feature process).
-tokio = { version = "1.54.1", features = ["sync", "time", "rt", "macros", "fs"] }
+tokio = { version = "1.54.1", features = ["sync", "time", "rt", "macros", "fs", "io-util"] }
 tokio-util.workspace = true
 tracing.workspace = true
 

@@ -210,6 +210,7 @@ pub enum StreamEvent {
 /// Nơi nhận preview; gọi đồng bộ theo đúng thứ tự provider phát.
 pub type StreamSink<'a> = &'a (dyn Fn(StreamEvent) + Send + Sync);
 
+/// Host model port; a successful call must represent a complete response.
 #[async_trait]
 pub trait ModelGateway: Send + Sync {
     fn providers(&self) -> Vec<ModelProvider>;
