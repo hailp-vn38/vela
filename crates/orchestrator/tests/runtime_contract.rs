@@ -54,3 +54,6 @@ mod tools;
 
 #[path = "runtime_contract/artifacts.rs"]
 mod artifacts;
+
+#[path = "runtime_contract/tool_permissions.rs"]
+mod tool_permissions;
