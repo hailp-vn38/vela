@@ -91,5 +91,22 @@ async fn tool_progress_is_published_and_throttled() {
     .await
     .unwrap();
     assert_eq!(messages, ["first"]);
+    let history = orch
+        .sessions()
+        .history(&caller, &session, orchestrator::PageRequest::first(100))
+        .await
+        .unwrap();
+    assert!(
+        history
+            .items
+            .iter()
+            .any(|message| message.text == "done" && message.tool_call_id.as_deref() == Some("p"))
+    );
+    assert!(
+        history
+            .items
+            .iter()
+            .all(|message| !message.text.contains("first") && !message.text.contains("second"))
+    );
     orch.shutdown().await.unwrap();
 }
