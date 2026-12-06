@@ -25,3 +25,10 @@ mod artifact;
 pub use artifact::ArtifactInput;
 pub use tool::{ArtifactReader, ToolArtifacts, ToolCheckpoint, ToolOperationHandle};
 pub use types::{ArtifactRef, ArtifactRole};
+
+mod feed;
+pub use feed::{ExecutionEvent, FeedItem, Subscription};
+mod store;
+
+#[cfg(feature = "test-support")]
+pub mod test_support;
