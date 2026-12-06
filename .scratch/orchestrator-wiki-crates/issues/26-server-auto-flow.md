@@ -1,0 +1,103 @@
+# 26: Server: vòng auto-flow ingest Wiki
+
+Status: ready-for-agent
+
+**What to build:** Vòng auto-flow chạy ở server: phát hiện source mới trong vault (kể cả nhiều file thêm cùng lúc), tạo **mỗi source một Task** chạy thẳng `wiki_ingestor`, tuần tự, bằng `dedupe_key`, chờ Task kết thúc, đếm lần thử từ Task, cách ly source lỗi, chạy giai đoạn tổng hợp/lint. Admin knowledge xem và thả source bị cách ly. Không có bước đối chiếu ledger ↔ Task khi khởi động.
+
+Làm trên nhánh `feat/orchestrator-crate-switch`, sau ticket 25. Merge cả nhánh vào `main` khi ticket này xong.
+
+Xem spec: [D9](../spec.md#d9-auto-flow-mỗi-source-một-task-tuần-tự-gọi-thẳng-agent-làm-việc-đã-chốt-q1), [D6](../spec.md#d6-kiểm-tra-task-ingest-đang-chạy-trước-khi-sync). TK §3.2 (dòng auto-flow ingest, ràng buộc 1), §4.2 (`dedupe_key`), §6 (`autoflow/`).
+
+**Blocked by:** 25
+
+## Nguồn
+
+| Phần | File |
+|---|---|
+| Vòng auto-flow | `libs/orchestrator_task_rs/src/runtime/autoflow.rs` (547 dòng): chữ ký vault, `settle_ingest_batch`, `active_quarantine`, `is_provider_fault`, `deferred_source_paths`, vòng chính |
+| Kế hoạch và prompt | `llm-wiki-rs/src/lib.rs::plan_next_autoflow`, `build_next_autoflow_prompt`; `src/prompts/ingest.rs` (phần dựng prompt auto-flow); prompt `WIKI_ROOT_PROMPT` mục "Case 1" (những gì root truyền cho `wiki_ingestor`) |
+| Quét `sources/` | `crates/vela-server/src/services/task_flow/sources_watch.rs` |
+| Test | `libs/orchestrator_task_rs/tests/integration/{autoflow_and_toolkit,collection_batch,sources_guardrails}.rs` (phần auto-flow), `llm-wiki-rs/tests/autoflow_planning.rs` (phần prompt) |
+| Admin | `app/admin/knowledge/processing.rs` (`quarantined_sources`, `release_quarantined_source`, tạm tắt ở ticket 25) |
+
+## Chi tiết
+
+- `services/task_flow/autoflow/`:
+  ```text
+  mod.rs        // AutoFlow::spawn(orch, wiki, ledger, notify, cfg) -> AutoFlowHandle (shutdown + join)
+  loop.rs       // vòng chính: chờ notify hoặc poll, chạy từng bước
+  plan.rs       // từ wiki.maintain().ingest_state() + loại deferred/cách ly → bước tiếp theo
+  prompt.rs     // dựng prompt Task ingest / tổng hợp (prompt sản phẩm: thuộc server)
+  attempts.rs   // đếm lần thử, cách ly, thả
+  signature.rs  // chữ ký vault chống lặp
+  ledger.rs     // đã có từ ticket 25
+  tests/
+  ```
+- Agent (D9 mục 2): trong `agent_settings/specs.rs`, `wiki_ingestor` và `wiki_curator` đổi sang `AgentMode::All` (giữ `parent_id: Some("wiki_root")` để vẫn là subagent của `wiki_root`). Kiểm tra tool và skill bắt buộc của hai agent (`wiki-ingest`, `wiki-taxonomy`, `wiki-page-format`; `wiki-lint`, `wiki-query`) vẫn được nạp khi chúng là agent gốc của Task. `wiki_root` giữ nguyên cho các việc khác.
+- Mỗi bước của vòng:
+  1. **Chờ ổn định:** chỉ chạy khi snapshot `sources/` không đổi qua một chu kỳ quét (`SOURCES_SETTLE = 30s`). Thêm 50 file cùng lúc thì đợi chép xong mới bắt đầu.
+  2. `wiki.maintain().ingest_state()` (ticket 04) cho danh sách source pending, kèm ghi chú ingest dở (trang còn thiếu).
+  3. Loại source deferred (`ledger.deferred_paths()` + source có `video_id` trong `ledger.deferred_video_ids()`, qua `wiki.maintain().sources_by_frontmatter("video_id")`) và source đang cách ly.
+  4. Còn source → lấy source đầu tiên theo thứ tự đường dẫn, tạo Task:
+     ```rust
+     orch.tasks().create(CreateTask {
+         title: format!("Auto-Flow: ingest {path}"),
+         instructions: prompt::ingest(&path, partial_note, &recent_same_topic),
+         root_agent: Some("wiki_ingestor".into()),
+         source: TaskSource::Autoflow,
+         dedupe_key: Some(format!("ingest:{path}")),
+         references: vec![path.clone()],
+         ..CreateTask::new(..)
+     })
+     ```
+     `recent_same_topic`: tối đa `RECENT_INGESTED_CONTEXT = 10` source cùng topic folder đã ingest xong gần nhất (lấy từ Task `Completed` cùng nguồn `Autoflow`, `references` cùng folder, hoặc từ `ingest_state` nếu có sẵn).
+  5. Không còn source pending và có topic chưa tổng hợp / lint chưa sạch, và chữ ký vault khác lần trước → Task `root_agent: Some("wiki_curator")`, `dedupe_key: Some("autoflow:synthesis")`, prompt `prompt::synthesis(..)` (danh sách `unsynthesized_topics`, broken link, orphan).
+  6. Chờ Task kết thúc qua `orch.subscribe()` (sự kiện `TaskEvent` terminal của đúng `task_id`), có poll dự phòng bằng `tasks().get`. Hủy khi shutdown.
+  7. Sau Task: `wiki.maintain().refresh()`, rồi với Task ingest kiểm tra `maintain().lint().is_source_pending(path)` (D9 mục 6).
+- Chỉ một Task auto-flow chạy tại một thời điểm. Khởi động lại khi đang có Task auto-flow chưa kết thúc: tìm bằng `tasks().list(TaskFilter { source: Some(Autoflow), active_only: true, .. })` rồi chờ nó; `create` với cùng `dedupe_key` cũng trả lại Task đó. Không đối chiếu gì thêm.
+- **Đếm lần thử và cách ly** (D9 mục 7, 8), ở `attempts.rs`:
+  - `since = max(mtime của file source, released_at nếu có)`.
+  - `attempts(path)` = số Task có `dedupe_key = "ingest:<path>"`, kết thúc sau `since`, và:
+    - `Failed` với `error_code` không bắt đầu bằng `PROVIDER_`, `MODEL_` và khác `RECOVERY_ATTEMPTS_EXHAUSTED`; hoặc
+    - `Completed` trong khi source **hiện** vẫn pending theo lint.
+  - Lỗi provider → không tính, chờ `PROVIDER_RETRY_DELAY` (giữ giá trị của flow) rồi thử lại.
+  - `attempts >= MAX_SOURCE_ATTEMPTS (3)` → cách ly.
+  - `quarantined_sources()` cho Admin: tính lại theo quy tắc trên. `release(path)`: không xóa Task. Ghi `(path, released_at_ms)` vào bảng `autoflow_released_sources`; thêm bảng vào chính `0150_autoflow_ledger.sql` của ticket 25 (nhánh tích hợp chưa lên `main`).
+- Quét `sources/`: gộp `sources_watch.rs` vào `autoflow/watch.rs`, đổi sang `wiki`. Khi snapshot đổi: `wiki.notice_external(paths)`, ghi thời điểm đổi (cho bước chờ ổn định), rồi `notify` vòng auto-flow. Không gọi `sync_index()` toàn vault.
+- Tool `add_to_sources`, `anydoc_save_to_sources`, `yt_fetch_transcript` gọi `notify` sau khi ghi source. Source ghi qua tool (không phải chép tay) không cần chờ ổn định: tool truyền đường dẫn vào vòng, vòng bỏ qua `SOURCES_SETTLE` cho đường dẫn đó.
+- Admin knowledge `processing.rs`: nối lại `quarantined_sources`/`release_quarantined_source` với `autoflow`.
+- Prompt (prompt sản phẩm, thuộc server): file `crates/vela-server/prompts/autoflow_ingest.md` và `autoflow_synthesis.md`, nhúng `include_str!`, `autoflow/prompt.rs` điền chỗ trống. Nội dung lấy từ những gì `WIKI_ROOT_PROMPT` (Case 1, Case 2) yêu cầu root truyền cho ingestor/curator, cộng phần dữ liệu của `plan_next_autoflow`. Viết cho người nhận là chính `wiki_ingestor`/`wiki_curator`, không phải dispatcher. Grep marker `[AUTO-FLOW: NEW SOURCES DETECTED]`, `[AUTO-FLOW: WIKI LINT]`: nếu không còn nơi nào đọc thì bỏ; prompt `wiki_root` bỏ Case 1/Case 2 (thêm hash bản cũ vào danh sách bản mặc định cũ, theo ticket 21).
+- `prompt_tool_contract` (ticket 21) quét cả hai file prompt mới.
+- Hằng của server, không thêm config: `SOURCES_POLL_INTERVAL = 30s`, `SOURCES_SETTLE = 30s`, `MAX_SOURCE_ATTEMPTS = 3`, `RECENT_INGESTED_CONTEXT = 10`.
+
+## Test
+
+- Dùng `orchestrator::test_support::{ScriptedGateway, FakeClock}` + `wiki` trên tempdir + ledger trên SQLite tạm, `tokio::time::pause`.
+- Chuyển kịch bản auto-flow từ các file test flow trong bảng. Test kiểm tra chạy theo lô (`autoflow_batch_size`, đổ lỗi cho source đầu lô) không còn nghĩa: ghi tên vào Comments.
+- Thêm:
+  - `new_source_creates_one_ingest_task_with_dedupe_key` (agent gốc là `wiki_ingestor`, `source = Autoflow`).
+  - `many_sources_run_one_task_at_a_time_in_path_order` (thêm 5 file cùng lúc → 5 Task tuần tự, không bao giờ có hai Task auto-flow cùng chạy).
+  - `copy_in_progress_waits_for_settle` (snapshot còn đổi → chưa tạo Task).
+  - `tool_saved_source_skips_settle`.
+  - `ingest_prompt_lists_recent_same_topic_sources`.
+  - `completed_but_still_pending_counts_attempt`.
+  - `synthesis_runs_only_when_queue_empty` (Task `wiki_curator` chỉ sau khi hết source pending).
+  - `restart_resumes_waiting_on_existing_task` (dựng lại `AutoFlow` khi Task đang chạy → không tạo Task thứ hai).
+  - `provider_failure_does_not_count_attempt`.
+  - `three_failures_quarantine_source`.
+  - `editing_source_releases_quarantine` (đổi mtime sau lần lỗi cuối).
+  - `admin_release_clears_quarantine`.
+  - `deferred_video_is_skipped`.
+  - `unchanged_vault_signature_skips_synthesis`.
+  - `shutdown_stops_loop`.
+
+## Acceptance
+
+- [ ] Test trên xanh: `scripts/agent-test.sh targeted autoflow vela-server`.
+- [ ] Không có bảng hay cột nào lưu `task_id` trong ledger của server.
+- [ ] `scripts/agent-test.sh full` xanh trên nhánh tích hợp.
+- [ ] Kiểm tra cuối của spec ([Kiểm tra cuối](../spec.md#kiểm-tra-cuối-sau-ticket-26)) đều đạt.
+- [ ] Chạy server local trên thư mục `data/` tạm: chép 3 file `.md` cùng lúc vào `sources/` → sau khoảng 30s có 3 Task `wiki_ingestor` lần lượt (`dedupe_key = ingest:sources/...`), trang wiki được tạo, sau đó một Task `wiki_curator`. Ghi kết quả vào Comments.
+- [ ] Merge `feat/orchestrator-crate-switch` vào `main` (theo quy trình PR của repo).
+
+## Comments

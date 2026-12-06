@@ -1,0 +1,47 @@
+# 09: Server: Admin knowledge, crawl, memory dùng `wiki`
+
+Status: ready-for-agent
+
+**What to build:** Mọi chỗ server dùng `llm_wiki` **ngoài** phần nối với `orchestrator-flow` chuyển sang `wiki::Wiki` dùng chung (ticket 08) và hàm tự do của `wiki`. Admin knowledge không còn phải tự gọi `rebuild_or_sync_index_md()` sau mỗi lần ghi.
+
+Xem spec: [D2](../spec.md#d2-server-dùng-thêm-hàm-tự-do-của-wiki), [D4](../spec.md#d4-catalog-tool-nhận-ngân-sách-đọc). TK §5.2 (đoạn ràng buộc thứ tự), §7 bước 2 (đoạn hai engine cùng tồn tại).
+
+**Blocked by:** 08
+
+## Phạm vi (khảo sát 2026-12-06)
+
+| File | Đang dùng | Đổi sang |
+|---|---|---|
+| `app/admin/knowledge/mod.rs` | `state.wiki_engine`, `get_document` | `state.wiki` (ticket 08), `files().read` |
+| `app/admin/knowledge/raw.rs` | `write_source_file`, `get_document`, `move_file`, `get_tree`, `rebuild_or_sync_index_md` | `files().write/read/move_file/tree`; bỏ lời gọi `rebuild_or_sync_index_md` |
+| `app/admin/knowledge/pages.rs` | `write_wiki_file`, `get_document`, `multi_get`, `search_lex`, `search_vec`, `query`, `rebuild_or_sync_index_md` | `files()`, `search().run(.., Lex/Vec/Hybrid)` |
+| `app/admin/knowledge/sources.rs` | `write_topic_source`, `get_document`, `multi_get` | `files().write_topic_source`, `files()` |
+| `app/admin/knowledge/graph.rs` | `sync_index`, `embed_pending`, `rebuild_or_sync_index_md`, `lint_wiki`, `get_graph`, `query` | `maintain().refresh()`, `maintain().lint()`, `graph().data()`, `search()` |
+| `app/admin/knowledge/processing.rs` | `lint_wiki`, `read_recent_logs`, `rebuild_or_sync_index_md`; `TaskManager::quarantined_sources`, `release_quarantined_source` | `maintain()`; phần `TaskManager` **giữ nguyên** (ticket 26 đổi) |
+| `app/admin/knowledge/ask.rs` (+ `ask/`) | `write_wiki_file`, `sync_index`, `get_graph`, `resolve_wikilink`, `llm_tool_definitions`, `execute_llm_tool_with_budget`, `AdaptiveReadBudget` | `files()`, `graph()`, `tools().definitions(&Policy::agent_default())`, `tools().call(&CallCtx{budget,..})`, `ReadBudget` |
+| `app/admin/knowledge/answer_graph.rs` | `GraphData` | `wiki::GraphData` |
+| `services/crawl/{service,publish}.rs` | `Arc<WikiEngine>`, `config().sources_dir()` + ghi file trực tiếp bằng `tokio::fs` | `Arc<Wiki>`, `files().write(..)` cho `sources/<path>` (giữ frontmatter như hiện tại; ghi atomic do `wiki` lo) |
+| `services/crawl/{service_tests,site_auth/tests}.rs` | `WikiEngine::open` | `Wiki::builder(..).open()` trên tempdir |
+| `services/memory/{fact_file,normalize,apply}.rs` | `parse_frontmatter`, `fold_vietnamese`, `slugify` | `wiki::*` |
+| `services/task_flow/agent_settings/media_backend.rs` | `llm_wiki::slugify` | `wiki::slugify` |
+| `services/system/logs/sanitize.rs` | lọc target `llm_wiki` | thêm `wiki` (giữ `llm_wiki` tới ticket 25 vì flow vẫn log dưới target đó) |
+| `config/orchestrator_wiki.rs` | `llm_wiki::WikiTemplateId` | `wiki::TemplateId` |
+
+**Không đụng ở ticket này** (ticket 25 làm): `services/task_flow/{mod.rs,sources_watch.rs}`, `tools/knowledge_mcp` đã xong ở 08, `state.wiki_engine` (vẫn mở `llm_wiki::WikiEngine` cho `orchestrator-flow`). Đổi tên trường thành `flow_wiki_engine` và thêm comment "chỉ cho orchestrator-flow, bỏ ở ticket 25" để không ai dùng thêm.
+
+## Chi tiết
+
+- Mọi lời gọi `wiki` đồng bộ từ handler async đi qua `tokio::task::spawn_blocking`, như code cũ đang làm với `WikiEngine`.
+- Xóa các lời gọi `rebuild_or_sync_index_md()`, `sync_index()` thừa sau khi ghi (TK §5.2). Chỗ "làm mới" thì gọi `maintain().refresh()` một lần.
+- Hai engine cùng đọc vault trong bước 2–4 (TK §7). `wiki` dùng `.wiki/wiki.sqlite`, flow dùng `.wiki/index.sqlite`. Cả hai cùng có thể ghi `wiki/index.md`; chấp nhận trong giai đoạn chuyển. Ghi vào Comments nếu thấy hai bên ghi đè nhau gây lỗi test.
+- Sửa test Admin knowledge (`app/admin/knowledge/tests.rs`, `tests/`) và test HTTP liên quan trong `crates/vela-server/tests/` cho kiểu mới. Không xóa ca test nào; ca nào không còn nghĩa (ví dụ kiểm tra đã gọi `rebuild_or_sync_index_md`) thì đổi thành kiểm tra `index.md` đã cập nhật.
+
+## Acceptance
+
+- [ ] `grep -rn "llm_wiki" crates/vela-server/src` chỉ còn trong `services/task_flow/`, `app/state.rs` (trường `flow_wiki_engine`), `services/system/logs/sanitize.rs` và chỗ khởi tạo engine cho flow.
+- [ ] `admin_write_page_updates_index_md_without_extra_call`: test HTTP ghi trang qua Admin rồi đọc `wiki/index.md` thấy trang mới.
+- [ ] Crawl ghi source qua `wiki.files()`; test crawl hiện có xanh.
+- [ ] `scripts/agent-test.sh targeted knowledge vela-server`, `targeted crawl vela-server`, `targeted memory vela-server` xanh.
+- [ ] `scripts/agent-test.sh package vela-server` xanh.
+
+## Comments
