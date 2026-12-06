@@ -47,6 +47,7 @@ pub struct Orchestrator {
     artifacts: crate::artifact::ArtifactStore,
     skills: crate::skill::SkillHandle,
     tasks: Arc<tasks::TaskCore>,
+    recipes: Arc<crate::recipe::RecipeSet>,
     skills_dir: Option<PathBuf>,
     tool_names: HashSet<String>,
     store_dir: PathBuf,
@@ -109,6 +110,8 @@ impl Orchestrator {
             agents: Vec::new(),
             tools: Vec::new(),
             clock: None,
+            recipes: Vec::new(),
+            recipe_context_limit_tokens: builder::DEFAULT_RECIPE_CONTEXT_LIMIT_TOKENS,
             #[cfg(feature = "test-support")]
             feed_fault: None,
             #[cfg(feature = "test-support")]
@@ -133,7 +136,6 @@ mod observe;
 mod operations;
 mod skills;
 mod compaction;
-#[cfg(feature = "test-support")]
 pub(crate) use compaction::SUMMARY_SYSTEM;
 mod executor;
 mod prompt;

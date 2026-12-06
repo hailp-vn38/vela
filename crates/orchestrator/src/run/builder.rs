@@ -7,12 +7,18 @@ use crate::{
 };
 use std::{collections::{BTreeMap, HashSet}, sync::Arc};
 
+/// Default context window of a recipe root, large enough that compaction does not drop tool
+/// results the recipe reads back.
+pub(super) const DEFAULT_RECIPE_CONTEXT_LIMIT_TOKENS: usize = 1_000_000;
+
 pub struct OrchestratorBuilder {
     pub(super) config: OrchestratorConfig,
     pub(super) gateway: Option<Arc<dyn ModelGateway>>,
     pub(super) agents: Vec<AgentDefinition>,
     pub(super) tools: Vec<Arc<dyn HostTool>>,
     pub(super) clock: Option<Arc<dyn crate::Clock>>,
+    pub(super) recipes: Vec<Arc<dyn crate::TaskRecipe>>,
+    pub(super) recipe_context_limit_tokens: usize,
     #[cfg(feature = "test-support")]
     pub(super) feed_fault: Option<Arc<crate::feed::FeedFault>>,
     #[cfg(feature = "test-support")]
@@ -37,6 +43,18 @@ impl OrchestratorBuilder {
         self.clock = Some(clock);
         self
     }
+    /// Recipes Tasks may run (`CreateTask::recipe`). Each becomes a root agent `recipe_<id>`;
+    /// `build()` rejects a recipe that names a tool or sub-agent that does not exist, and an
+    /// alias `recipe` that the gateway already serves.
+    pub fn recipes(mut self, recipes: Vec<Arc<dyn crate::TaskRecipe>>) -> Self {
+        self.recipes = recipes;
+        self
+    }
+    /// Context window of recipe root agents (default 1,000,000 tokens).
+    pub fn recipe_context_limit_tokens(mut self, tokens: usize) -> Self {
+        self.recipe_context_limit_tokens = tokens;
+        self
+    }
     /// Test hook: distorts feed publication after the database commit.
     #[cfg(feature = "test-support")]
     pub fn feed_fault(mut self, fault: Arc<crate::feed::FeedFault>) -> Self {
@@ -52,11 +70,24 @@ impl OrchestratorBuilder {
 
     pub async fn build(self) -> Result<Orchestrator, OrchestratorError> {
         self.config.runtime.validate()?;
-        let gateway: Arc<dyn ModelGateway> = Arc::new(router::GatewayRouter::new(vec![
-            self.gateway.ok_or_else(|| {
-                OrchestratorError::config(ConfigReason::NoProviders, "model gateway required")
-            })?,
-        ]));
+        let recipes = Arc::new(crate::recipe::RecipeSet::new(
+            self.recipes,
+            self.recipe_context_limit_tokens,
+        )?);
+        let host_gateway = self.gateway.ok_or_else(|| {
+            OrchestratorError::config(ConfigReason::NoProviders, "model gateway required")
+        })?;
+        let mut gateways = vec![host_gateway];
+        if !recipes.is_empty() {
+            if gateways[0].providers().iter().any(|p| p.id == crate::recipe::RECIPE_PROVIDER) {
+                return Err(OrchestratorError::config(
+                    ConfigReason::ProviderRuntimeConflict,
+                    "the gateway already serves the provider alias used by recipes",
+                ));
+            }
+            gateways.push(Arc::new(crate::recipe::RecipeProviderRuntime::new(recipes.clone())));
+        }
+        let gateway: Arc<dyn ModelGateway> = Arc::new(router::GatewayRouter::new(gateways));
         let mut providers = HashSet::new();
         for provider in gateway.providers() {
             if provider.id.trim().is_empty() {
@@ -95,7 +126,11 @@ impl OrchestratorBuilder {
                 ));
             }
         }
-        let agents = AgentRegistry::build(self.agents, &providers, &tools).await?;
+        let host_agents: HashSet<String> = self.agents.iter().map(|a| a.id.clone()).collect();
+        recipes.validate_references(&tools, &host_agents)?;
+        let mut definitions = self.agents;
+        definitions.extend(recipes.root_agents().iter().cloned());
+        let agents = AgentRegistry::build(definitions, &providers, &tools).await?;
         let store = SessionStore::open(&self.config.store_dir).await?;
         let feed = crate::feed::ExecutionFeed::new(
             self.config.runtime.event_capacity,
@@ -161,6 +196,7 @@ impl OrchestratorBuilder {
             self.clock.unwrap_or_else(|| Arc::new(crate::SystemClock)),
             self.config.default_root_agent.clone(),
             self.config.default_timezone.clone(),
+            recipes.clone(),
         ));
         let supervisor = Arc::new(supervisor::Supervisor::start(env, recovery.clone()).await);
         tasks.recover().await?;
@@ -174,6 +210,7 @@ impl OrchestratorBuilder {
         );
         Ok(Orchestrator {
             tasks,
+            recipes,
             store,
             agents,
             gateway,

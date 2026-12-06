@@ -13,6 +13,7 @@ pub(crate) struct TaskCore {
     pub(in crate::run) clock: Arc<dyn Clock>,
     pub(super) watchers: Mutex<HashMap<String, JoinHandle<()>>>,
     pub(super) default_root_agent: Option<String>,
+    pub(in crate::run) recipes: Arc<crate::recipe::RecipeSet>,
     pub(in crate::run) default_timezone: String,
 }
 
@@ -26,12 +27,14 @@ impl TaskCore {
         clock: Arc<dyn Clock>,
         default_root_agent: Option<String>,
         default_timezone: String,
+        recipes: Arc<crate::recipe::RecipeSet>,
     ) -> Self {
         Self {
             env,
             clock,
             watchers: Mutex::new(HashMap::new()),
             default_root_agent,
+            recipes,
             default_timezone,
         }
     }

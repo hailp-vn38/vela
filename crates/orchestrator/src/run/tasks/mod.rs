@@ -6,6 +6,7 @@ mod control;
 mod core;
 mod create;
 mod read;
+mod recipe;
 mod recovery;
 mod settle;
 mod watcher;

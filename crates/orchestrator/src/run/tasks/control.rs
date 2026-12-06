@@ -110,16 +110,16 @@ impl Tasks<'_> {
                     "another unfinished task already has the same dedupe key",
                 ));
             }
+            let (session, prompt) = core.followup_target(&task, text).await?;
             let followup = core.store().enqueue_followup(&task.id, text, source, core.now_ms()).await?;
-            let session = task.followup_session_id.as_deref().unwrap_or(&task.active_session_id);
             let caller = TaskScope::new(&task.owner_id, &task.workspace_id).to_caller_context();
-            if let Ok(turn) = core.submit(&caller, session, text, source).await {
+            if let Ok(turn) = core.submit(&caller, &session, &prompt, source).await {
                 core.store()
                     .mark_followup_submitted(&followup.id, &turn.turn_id, core.now_ms())
                     .await?;
                 if let Some(updated) = core
                     .store()
-                    .mark_task_turn_running(&task.id, session, &turn.turn_id, "Running follow-up turn...", core.now_ms())
+                    .mark_task_turn_running(&task.id, &session, &turn.turn_id, "Running follow-up turn...", core.now_ms())
                     .await?
                 {
                     core.ensure_watcher(updated);

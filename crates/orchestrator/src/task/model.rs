@@ -60,6 +60,8 @@ pub struct TaskDetail {
     pub followups: Vec<Followup>,
     pub family: Option<FamilySnapshot>,
     pub artifacts: Vec<FamilyArtifact>,
+    /// Set for a recipe Task: its parameters, outline and progress read from the recipe session.
+    pub recipe: Option<crate::TaskRecipeView>,
 }
 
 /// An agent a caller may pick as the root of a Task.

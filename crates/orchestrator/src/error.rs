@@ -74,6 +74,8 @@ pub enum ConfigReason {
     InvalidSkill,
     DuplicateSkill,
     UnknownSkill,
+    /// A recipe is malformed, duplicated or references a missing sub-agent.
+    InvalidRecipe,
     /// Alias provider bị trùng nguồn, hoặc `reconfigure` dùng khi có `ProviderRuntime`.
     ProviderRuntimeConflict,
 }
@@ -108,6 +110,7 @@ impl ConfigReason {
             Self::InvalidSkill => "INVALID_SKILL",
             Self::DuplicateSkill => "DUPLICATE_SKILL",
             Self::UnknownSkill => "UNKNOWN_SKILL",
+            Self::InvalidRecipe => "INVALID_RECIPE",
             Self::ProviderRuntimeConflict => "PROVIDER_RUNTIME_CONFLICT",
         }
     }

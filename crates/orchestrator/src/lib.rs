@@ -41,6 +41,12 @@ pub use task::{
     FollowupStatus, ResolveStuckTool, ScopeFilter, StuckToolDecision, Task, TaskDetail,
     TaskEvent, TaskFilter, TaskRecipeRequest, TaskScope, TaskSource, TaskStatus,
 };
+mod recipe;
+pub use recipe::{
+    RecipeDecision, RecipeMetadata, RecipeProgress, RecipeStepKind, RecipeStepOutline,
+    RecipeValidationError, TaskRecipe, TaskRecipeView, validate_recipe_params,
+    validate_recipe_schema,
+};
 mod schedule;
 pub use schedule::{
     CreateSchedule, Priority, ScheduleActionKind, ScheduleFilter, ScheduleKind,
