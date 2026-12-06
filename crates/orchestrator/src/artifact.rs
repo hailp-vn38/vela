@@ -79,3 +79,8 @@ impl ArtifactInput {
         }
     }
 }
+
+pub(crate) const CODE_ARTIFACT_PERMISSION_DENIED: &str = "PERMISSION_DENIED";
+pub(crate) const CODE_CHECKPOINT_CONFLICT: &str = "CHECKPOINT_CONFLICT";
+pub(crate) const CODE_ARTIFACT_UNAVAILABLE: &str = "ARTIFACT_STORE_UNAVAILABLE";
+pub(crate) const CODE_WORKSPACE_QUOTA_EXCEEDED: &str = "WORKSPACE_QUOTA_EXCEEDED";
