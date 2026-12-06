@@ -1,0 +1,155 @@
+//! Own background workers and reconcile durable admissions.
+use crate::{AgentRegistry, ErrorCode, HostTool, ModelGateway, OrchestratorError};
+use crate::{artifact::ArtifactStore, feed::Emitter, store::SessionStore};
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
+use tokio::{
+    sync::{Mutex, Notify, RwLock},
+    task::JoinHandle,
+};
+use tokio_util::sync::CancellationToken;
+
+struct Shared {
+    store: SessionStore,
+    agents: AgentRegistry,
+    gateway: Arc<dyn ModelGateway>,
+    emitter: Emitter,
+    artifacts: ArtifactStore,
+    tools: Arc<BTreeMap<String, Arc<dyn HostTool>>>,
+    cancel: CancellationToken,
+    wake: Notify,
+    active: Mutex<HashMap<String, JoinHandle<()>>>,
+}
+pub(super) struct Supervisor {
+    shared: Arc<Shared>,
+    loop_task: Mutex<Option<JoinHandle<()>>>,
+    gate: RwLock<()>,
+    closed: AtomicBool,
+}
+impl Supervisor {
+    pub(super) fn start(
+        store: SessionStore,
+        agents: AgentRegistry,
+        gateway: Arc<dyn ModelGateway>,
+        emitter: Emitter,
+        artifacts: ArtifactStore,
+        tools: Arc<BTreeMap<String, Arc<dyn HostTool>>>,
+    ) -> Self {
+        let shared = Arc::new(Shared {
+            store,
+            agents,
+            gateway,
+            emitter,
+            artifacts,
+            tools,
+            cancel: CancellationToken::new(),
+            wake: Notify::new(),
+            active: Mutex::new(HashMap::new()),
+        });
+        let handle = tokio::spawn(shared.clone().run());
+        Self {
+            shared,
+            loop_task: Mutex::new(Some(handle)),
+            gate: RwLock::new(()),
+            closed: AtomicBool::new(false),
+        }
+    }
+    pub(super) async fn admission(
+        &self,
+    ) -> Result<tokio::sync::RwLockReadGuard<'_, ()>, OrchestratorError> {
+        let gate = self.gate.read().await;
+        if self.closed.load(Ordering::Acquire) {
+            return Err(OrchestratorError::new(
+                ErrorCode::ShuttingDown,
+                "the orchestrator is shutting down",
+            ));
+        }
+        Ok(gate)
+    }
+    pub(super) fn notify(&self) {
+        self.shared.wake.notify_one();
+    }
+    pub(super) async fn shutdown(&self) {
+        self.closed.store(true, Ordering::Release);
+        drop(self.gate.write().await);
+        self.shared.cancel.cancel();
+        if let Some(task) = self.loop_task.lock().await.take() {
+            if let Err(error) = task.await {
+                tracing::warn!(%error, "supervisor task failed");
+            }
+        }
+    }
+}
+impl Drop for Supervisor {
+    fn drop(&mut self) {
+        self.shared.cancel.cancel();
+    }
+}
+impl Shared {
+    async fn run(self: Arc<Self>) {
+        loop {
+            self.reconcile().await;
+            tokio::select! {
+                () = self.cancel.cancelled() => break,
+                () = self.wake.notified() => {},
+                () = tokio::time::sleep(Duration::from_secs(30)) => {},
+            }
+        }
+        let tasks = std::mem::take(&mut *self.active.lock().await);
+        for (_, task) in tasks {
+            if let Err(error) = task.await {
+                tracing::warn!(%error, "run task failed");
+            }
+        }
+    }
+    async fn reconcile(&self) {
+        let mut active = self.active.lock().await;
+        let finished: Vec<_> = active
+            .iter()
+            .filter(|(_, task)| task.is_finished())
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in finished {
+            if let Some(task) = active.remove(&id) {
+                if let Err(error) = task.await {
+                    tracing::warn!(%error, "run task failed");
+                }
+            }
+        }
+        let claims = match self.store.running_claims().await {
+            Ok(claims) => claims,
+            Err(error) => {
+                tracing::warn!(%error, "could not list run claims");
+                return;
+            }
+        };
+        for (id, _) in claims {
+            if active.contains_key(&id) {
+                continue;
+            }
+            let run = match self.store.load_run(&id).await {
+                Ok(Some(run)) => run,
+                _ => continue,
+            };
+            let Some(agent) = self.agents.get(&run.agent_id).cloned() else {
+                continue;
+            };
+            let task = tokio::spawn(super::turn::worker::execute(
+                self.store.clone(),
+                self.gateway.clone(),
+                self.emitter.clone(),
+                run,
+                agent,
+                self.cancel.child_token(),
+                Vec::new(),
+            ));
+            active.insert(id, task);
+        }
+    }
+}

@@ -216,3 +216,4 @@ impl OrchestratorBuilder {
 mod executor;
 mod prompt;
 mod turn;
+mod supervisor;
