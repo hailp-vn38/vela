@@ -17,6 +17,8 @@ pub(super) enum BatchResult {
     Unknown(&'static str),
     RetryLater(String),
     Inactive,
+    /// The calls could not be persisted: nothing ran, so the step is safe to repeat.
+    StoreUnavailable,
 }
 
 /// Persist the assistant message and every call of a response, then run them in order.
@@ -37,8 +39,14 @@ pub(super) async fn execute(
             arguments: c.arguments.clone(),
         })
         .collect();
-    let Some(batch) = env.store.commit_tool_calls(&run.run_id, text, &calls).await? else {
-        return Ok(BatchResult::Inactive);
+    let committed = env.store.commit_tool_calls(&run.run_id, text, &calls).await;
+    let batch = match committed {
+        Ok(Some(batch)) => batch,
+        Ok(None) => return Ok(BatchResult::Inactive),
+        Err(error) => {
+            tracing::warn!(%error, "could not persist tool calls");
+            return Ok(BatchResult::StoreUnavailable);
+        }
     };
     run_pending(env, run, agent, batch.invocations, limits, cancel).await
 }

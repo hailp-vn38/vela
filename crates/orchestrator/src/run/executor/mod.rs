@@ -16,6 +16,17 @@ pub(crate) struct ToolLimits {
     pub progress_interval: Duration,
     pub shutdown_grace: Duration,
 }
+impl ToolLimits {
+    pub(crate) fn from_runtime(runtime: &crate::RuntimeConfig) -> Self {
+        Self {
+            timeout: runtime.tool_timeout,
+            model_cap_bytes: runtime.tool_output_cap_bytes,
+            hard_cap_bytes: runtime.tool_result_hard_cap_bytes,
+            progress_interval: runtime.progress_min_interval,
+            shutdown_grace: runtime.shutdown_grace,
+        }
+    }
+}
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Settled {
     pub failed: bool,

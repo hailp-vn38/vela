@@ -41,6 +41,7 @@ impl SessionStore {
 
     pub(crate) async fn close(&self) {
         self.pool.close().await;
+        self._owner.release();
     }
 
     #[cfg(test)]

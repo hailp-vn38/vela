@@ -35,6 +35,8 @@ pub struct Orchestrator {
     emitter: crate::feed::Emitter,
     supervisor: supervisor::Supervisor,
     recovery: recovery::Recovery,
+    artifacts: crate::artifact::ArtifactStore,
+    runtime: crate::RuntimeConfig,
     page_size: u32,
 }
 
@@ -143,9 +145,15 @@ impl Sessions<'_> {
         let _admission = self.0.supervisor.admission().await?;
         self.0.store.authorize(caller, session_id).await?;
         let report = self.0.recovery.resume_waiting(&self.0.store, session_id).await?;
-        if report.resumed > 0 {
-            self.0.supervisor.notify();
+        if report.resumed == 0 {
+            let message = if report.blocked + report.exhausted > 0 {
+                "the waiting turn could not be resumed: recovery is blocked or exhausted"
+            } else {
+                "the session is not waiting to be resumed"
+            };
+            return Err(OrchestratorError::new(crate::ErrorCode::InvalidInput, message));
         }
+        self.0.supervisor.notify();
         Ok(())
     }
 
@@ -224,7 +232,9 @@ impl Orchestrator {
             tools: Vec::new(),
         }
     }
-    pub async fn shutdown(self) -> Result<(), OrchestratorError> {
+    /// Stops admission, drains, cancels cooperatively, joins every task, then closes the store and
+    /// releases the owner lock. Interrupted runs resume at the next startup. Calling it again is a no-op.
+    pub async fn shutdown(&self) -> Result<(), OrchestratorError> {
         self.supervisor.shutdown().await?;
         self.emitter.feed().close();
         self.store.close().await;
@@ -333,9 +343,9 @@ impl OrchestratorBuilder {
             agents: agents.clone(),
             gateway: gateway.clone(),
             emitter: emitter.clone(),
-            artifacts,
+            artifacts: artifacts.clone(),
             tools: tool_map,
-            runtime: self.config.runtime,
+            runtime: self.config.runtime.clone(),
             skills: Arc::new(skills),
             shutdown: tokio_util::sync::CancellationToken::new(),
             wake: Arc::new(tokio::sync::Notify::new()),
@@ -349,6 +359,8 @@ impl OrchestratorBuilder {
             emitter,
             supervisor,
             recovery,
+            artifacts,
+            runtime: self.config.runtime,
             page_size,
         })
     }
@@ -360,6 +372,7 @@ pub(crate) use compaction::SUMMARY_SYSTEM;
 mod executor;
 mod prompt;
 mod recovery;
+mod resolve;
 mod router;
 #[cfg(test)]
 #[path = "router_tests.rs"]

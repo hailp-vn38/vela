@@ -10,6 +10,9 @@ use crate::types::RunStatus;
 use crate::AgentDefinition;
 use tokio_util::sync::CancellationToken;
 
+/// Consecutive failures to persist a step's tool calls before the run is parked.
+const MAX_STORE_FAILURES: u32 = 5;
+
 pub(crate) async fn execute(
     env: Env,
     run: RunRecord,
@@ -30,13 +33,7 @@ pub(crate) async fn execute(
         &env.skills.available(&effective.skills),
     );
     let runtime = &env.runtime;
-    let limits = ToolLimits {
-        timeout: runtime.tool_timeout,
-        model_cap_bytes: runtime.tool_output_cap_bytes,
-        hard_cap_bytes: runtime.tool_result_hard_cap_bytes,
-        progress_interval: runtime.progress_min_interval,
-        shutdown_grace: runtime.shutdown_grace,
-    };
+    let limits = ToolLimits::from_runtime(runtime);
     // An earlier attempt may have left committed calls behind. A call that had started has an
     // unknown outcome and is never replayed; the rest run before the model is called again.
     let mut pending = match env.store.pending_invocations(&run.run_id).await {
@@ -58,6 +55,7 @@ pub(crate) async fn execute(
         .await;
         return;
     }
+    let mut store_failures = 0_u32;
     loop {
         if !pending.is_empty() {
             let batch = tool_calls::run_pending(
@@ -77,7 +75,7 @@ pub(crate) async fn execute(
             stopped(&env.store, &env.emitter, &run, &env.shutdown).await;
             return;
         }
-        let steps = match env.store.run_steps(&run.run_id).await {
+        let steps = match env.store.turn_steps(&run.session_id, &run.turn_id).await {
             Ok(steps) => steps,
             Err(error) => {
                 tracing::warn!(%error, "could not read run steps");
@@ -161,6 +159,27 @@ pub(crate) async fn execute(
             &cancel,
         )
         .await;
+        if matches!(batch, Ok(BatchResult::StoreUnavailable)) {
+            store_failures += 1;
+            if store_failures >= MAX_STORE_FAILURES {
+                terminal(
+                    &env.store,
+                    &env.emitter,
+                    &run,
+                    RunStatus::Interrupted,
+                    crate::store::CODE_STORE_UNAVAILABLE,
+                    "the store kept failing; the run resumes at the next startup",
+                )
+                .await;
+                return;
+            }
+            tokio::select! {
+                () = cancel.cancelled() => {}
+                () = tokio::time::sleep(runtime.supervisor_sweep) => {}
+            }
+            continue;
+        }
+        store_failures = 0;
         if !finish_batch(&env, &run, batch).await {
             return;
         }
@@ -175,7 +194,7 @@ async fn finish_batch(
 ) -> bool {
     match batch {
         Ok(BatchResult::Completed) => return true,
-        Ok(BatchResult::Inactive) => {}
+        Ok(BatchResult::Inactive | BatchResult::StoreUnavailable) => {}
         Ok(BatchResult::Cancelled) => stopped(&env.store, &env.emitter, run, &env.shutdown).await,
         Ok(BatchResult::Unknown(code)) => {
             terminal(

@@ -28,6 +28,7 @@ struct State {
 /// Answers from a script; with an empty script it echoes `echo: <last user message>`.
 pub struct ScriptedGateway {
     provider: String,
+    fingerprint: Mutex<String>,
     state: Mutex<State>,
     gate: watch::Sender<bool>,
 }
@@ -50,6 +51,7 @@ impl ScriptedGateway {
     pub fn with_provider(id: &str) -> Arc<Self> {
         Arc::new(Self {
             provider: id.into(),
+            fingerprint: Mutex::new("scripted".into()),
             state: Mutex::new(State {
                 script: VecDeque::new(),
                 requests: Vec::new(),
@@ -58,6 +60,11 @@ impl ScriptedGateway {
             }),
             gate: watch::channel(true).0,
         })
+    }
+
+    /// Provider fingerprint reported from now on (routing identity of the provider).
+    pub fn set_fingerprint(&self, fingerprint: &str) {
+        *self.fingerprint.lock().unwrap_or_else(|p| p.into_inner()) = fingerprint.into();
     }
 
     pub fn push_text(&self, text: impl Into<String>) {
@@ -191,7 +198,8 @@ impl ScriptedGateway {
 #[async_trait::async_trait]
 impl ModelGateway for ScriptedGateway {
     fn providers(&self) -> Vec<ModelProvider> {
-        vec![ModelProvider::new(self.provider.clone(), "scripted")]
+        let fingerprint = self.fingerprint.lock().unwrap_or_else(|p| p.into_inner()).clone();
+        vec![ModelProvider::new(self.provider.clone(), fingerprint)]
     }
 
     async fn complete(

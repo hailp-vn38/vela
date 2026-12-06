@@ -11,12 +11,16 @@ pub(super) async fn terminal(
     code: &str,
     message: &str,
 ) {
-    if let Ok(true) = store
-        .finish_run_without_final(&run.run_id, status, code, message)
-        .await
-    {
-        emitter.run_terminal(&run.run_id, status, Some(code)).await;
-    }
+    // `settle_sql` keeps a paused test clock from racing the database thread while shutting down.
+    crate::store::settle_sql(async {
+        if let Ok(true) = store
+            .finish_run_without_final(&run.run_id, status, code, message)
+            .await
+        {
+            emitter.run_terminal(&run.run_id, status, Some(code)).await;
+        }
+    })
+    .await;
 }
 
 pub(super) async fn gateway_failure(
