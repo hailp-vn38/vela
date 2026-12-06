@@ -1,0 +1,115 @@
+//! Durable, sequential execution of a model's host tool calls.
+use super::super::executor::{
+    Settled, ToolLimits, catalog,
+    dispatch::{self, Dispatch},
+    permissions::Effective,
+};
+use crate::artifact::ArtifactStore;
+use crate::store::{RunRecord, SessionStore, StoredToolCall};
+use crate::{
+    AgentDefinition, CancelSignal, HostTool, ModelToolCall, OrchestratorError, ToolContext,
+    ToolScope,
+};
+use std::{collections::BTreeMap, sync::Arc};
+use tokio_util::sync::CancellationToken;
+
+pub(super) enum BatchResult {
+    Completed,
+    Cancelled,
+    Unknown(&'static str),
+    RetryLater(String),
+    Inactive,
+}
+
+pub(super) async fn execute(
+    store: &SessionStore,
+    artifacts: &ArtifactStore,
+    run: &RunRecord,
+    agent: &AgentDefinition,
+    tools: &BTreeMap<String, Arc<dyn HostTool>>,
+    calls: &[ModelToolCall],
+    text: &str,
+    limits: ToolLimits,
+    cancel: &CancellationToken,
+    shutdown: &CancellationToken,
+) -> Result<BatchResult, OrchestratorError> {
+    let effective =
+        Effective::resolve(agent, &run.policy).for_session(run.parent_session_id.is_some());
+    let calls: Vec<_> = calls
+        .iter()
+        .map(|c| StoredToolCall {
+            id: c.id.clone(),
+            name: c.name.clone(),
+            arguments: c.arguments.clone(),
+        })
+        .collect();
+    let Some(batch) = store.commit_tool_calls(&run.run_id, text, &calls).await? else {
+        return Ok(BatchResult::Inactive);
+    };
+    for invocation in batch.invocations {
+        let selected = catalog::validate_host_call(
+            tools,
+            &effective,
+            &invocation.tool_name,
+            &invocation.arguments,
+        );
+        let settled = match selected {
+            Err(code) => Settled::failure(code, "tool is not available or arguments are invalid"),
+            Ok(tool) => {
+                if !store.begin_invocation(&run.run_id, &invocation.id).await? {
+                    return Ok(BatchResult::Inactive);
+                }
+                let scope = ToolScope {
+                    owner_id: run.owner_id.clone(),
+                    workspace_id: run.workspace_id.clone(),
+                    session_id: run.session_id.clone(),
+                    root_session_id: run.root_session_id().to_owned(),
+                    turn_id: run.turn_id.clone(),
+                    run_id: run.run_id.clone(),
+                    agent_id: run.agent_id.clone(),
+                    invocation_id: invocation.id.clone(),
+                    tool_call_id: invocation.tool_call_id.clone(),
+                    allowed_tools: effective.tools.iter().cloned().collect(),
+                    allowed_skills: effective.skills.iter().cloned().collect(),
+                };
+                let context = ToolContext::new(
+                    scope,
+                    CancelSignal::new(cancel.clone(), shutdown.clone()),
+                    store.clone(),
+                    artifacts.clone(),
+                    None,
+                );
+                match dispatch::run_host(
+                    tool,
+                    context,
+                    invocation.arguments,
+                    limits,
+                    store,
+                    artifacts,
+                    cancel,
+                    shutdown,
+                )
+                .await
+                {
+                    Dispatch::Settled(result) => result,
+                    Dispatch::Cancelled => return Ok(BatchResult::Cancelled),
+                    Dispatch::Unknown(code) => return Ok(BatchResult::Unknown(code)),
+                    Dispatch::RetryLater(message) => return Ok(BatchResult::RetryLater(message)),
+                }
+            }
+        };
+        let settled = crate::store::Settled {
+            failed: settled.failed,
+            model_text: settled.model_text,
+            result_json: settled.result_json,
+            error_code: settled.error_code,
+        };
+        if !store
+            .settle_invocation(&run.run_id, &invocation.id, &settled)
+            .await?
+        {
+            return Ok(BatchResult::Inactive);
+        }
+    }
+    Ok(BatchResult::Completed)
+}

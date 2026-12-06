@@ -1,7 +1,7 @@
 //! Tool input validation and bounded outcome normalization.
 use std::time::Duration;
 mod outcome;
-mod permissions;
+pub(super) mod permissions;
 mod schema;
 pub(crate) use outcome::truncate_utf8;
 pub(crate) use schema::validate_args;
@@ -23,6 +23,6 @@ pub(crate) struct Settled {
     pub result_json: String,
     pub error_code: Option<String>,
 }
-mod catalog;
+pub(super) mod catalog;
 
-mod dispatch;
+pub(super) mod dispatch;

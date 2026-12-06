@@ -24,3 +24,5 @@ pub(crate) async fn build_request(
 mod gateway;
 mod watchdog;
 pub(super) mod worker;
+
+pub(super) mod tool_calls;
