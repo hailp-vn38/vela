@@ -59,3 +59,5 @@ mod artifacts;
 mod tool_permissions;
 #[path = "runtime_contract/tool_sequence.rs"]
 mod tool_sequence;
+#[path = "runtime_contract/tool_failure.rs"]
+mod tool_failure;
