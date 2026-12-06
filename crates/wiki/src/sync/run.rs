@@ -104,15 +104,19 @@ impl WikiSync<'_> {
             report.conflicts = copies;
             pulled
         };
+        self.rebuild_index_after_merge(remote, &pass, !pulled.is_empty())?;
         match remote.push(root, &config.branch)? {
             PushOutcome::Pushed => report.pushed = true,
             PushOutcome::Rejected => {
-                {
+                let merged_more = {
                     let _gate = self.vault.lock_writes()?;
                     let (more, copies) = pass.fetch_merge()?;
-                    pulled.extend(more);
                     report.conflicts.extend(copies);
-                }
+                    let merged_more = !more.is_empty();
+                    pulled.extend(more);
+                    merged_more
+                };
+                self.rebuild_index_after_merge(remote, &pass, merged_more)?;
                 match remote.push(root, &config.branch)? {
                     PushOutcome::Pushed => report.pushed = true,
                     PushOutcome::Rejected => {
@@ -126,6 +130,28 @@ impl WikiSync<'_> {
         report.pulled = pulled;
         let (ahead, behind) = remote.ahead_behind(root, &config.branch)?;
         Ok((report, ahead, behind))
+    }
+
+    /// A merge keeps the local `wiki/index.md`; rebuild it from all pages and commit it.
+    fn rebuild_index_after_merge(
+        &self,
+        remote: &dyn VaultRemote,
+        pass: &Pass<'_>,
+        merged: bool,
+    ) -> Result<(), SyncError> {
+        if !merged {
+            return Ok(());
+        }
+        self.maintain
+            .refresh()
+            .map_err(|error| SyncError::Git(error.to_string()))?;
+        let root = self.vault.root();
+        let _gate = self.vault.lock_writes()?;
+        remote.stage_all(root)?;
+        if !remote.staged_paths(root)?.is_empty() {
+            remote.commit(root, &pass.commit_message(1, "sync"), pass.author())?;
+        }
+        Ok(())
     }
 
     fn existing_conflict_copies(&self) -> Vec<String> {

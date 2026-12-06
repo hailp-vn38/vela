@@ -1,7 +1,7 @@
 //! What ingest work is left, as data: the server builds its own prompts from it.
 
 use super::Maintain;
-use super::lint::{IncompleteIngestItem, LintReport};
+use super::lint_report::{IncompleteIngestItem, LintReport};
 use super::topics::unsynthesized_topics;
 use crate::WikiError;
 use crate::corpus::{Corpus, Doc};

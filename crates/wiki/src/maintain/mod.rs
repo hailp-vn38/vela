@@ -8,6 +8,7 @@ pub(crate) mod index_md;
 mod ingest;
 mod ingest_state;
 mod lint;
+mod lint_report;
 mod log;
 mod render;
 mod template;
@@ -19,7 +20,7 @@ mod tests;
 pub use ingest_state::{
     IngestState, PendingSource, SourceEntry, SourceIngestState, SourceMatch, WikiStatus,
 };
-pub use lint::{
+pub use lint_report::{
     BrokenLinkItem, FlaggedClaimItem, IncompleteIngestItem, LintReport, StaleWikiPageItem,
     UningestedSourceItem, UnlinkedMentionItem,
 };

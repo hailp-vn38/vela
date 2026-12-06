@@ -45,15 +45,18 @@ Xem spec: [D4](../spec.md#d4-catalog-tool-nhận-ngân-sách-đọc), [Interface
 
 ## Acceptance
 
-- [ ] `definitions(&Policy::agent_default())` trả đúng 19 tên ở trên; `Policy::mcp_default()` trả 15 tên, đúng bằng danh sách `list_tools` của `wiki_mcp::ToolHost` hiện tại.
-- [ ] `Access::ReadOnly` gọi tool ghi → `ToolError::Denied`; vault reader gọi tool ghi → `ToolError::ReadOnly`.
-- [ ] Mọi test trong `crates/wiki-mcp/src/tests/` (access, calls, lifecycle, writes, locking) có bản tương ứng ở `crates/wiki/src/tools/tests/` và xanh. Riêng phần timeout/concurrency chuyển sang ticket 07, ghi vào Comments.
-- [ ] `cancelled_call_returns_cancelled`.
-- [ ] `long_result_is_truncated_by_budget`.
-- [ ] Mỗi tool trùng tên có `<tool>_matches_mcp_contract` hoặc ghi chú "hai bản giống nhau" trong bảng ở Comments.
-- [ ] `scripts/agent-test.sh package wiki` xanh; `cargo tree -p wiki -e normal` không có `rmcp`, `orchestrator`, `sqlx`.
+- [x] `definitions(&Policy::agent_default())` trả đúng 19 tên ở trên; `Policy::mcp_default()` trả 15 tên, đúng bằng danh sách `list_tools` của `wiki_mcp::ToolHost` hiện tại.
+- [x] `Access::ReadOnly` gọi tool ghi → `ToolError::Denied`; vault reader gọi tool ghi → `ToolError::ReadOnly`.
+- [x] Mọi test trong `crates/wiki-mcp/src/tests/` (access, calls, lifecycle, writes, locking) có bản tương ứng ở `crates/wiki/src/tools/tests/` và xanh. Riêng phần timeout/concurrency chuyển sang ticket 07, ghi vào Comments.
+- [x] `cancelled_call_returns_cancelled`.
+- [x] `long_result_is_truncated_by_budget`.
+- [x] Mỗi tool trùng tên có `<tool>_matches_mcp_contract` hoặc ghi chú "hai bản giống nhau" trong bảng ở Comments.
+- [x] `scripts/agent-test.sh package wiki` xanh; `cargo tree -p wiki -e normal` không có `rmcp`, `orchestrator`, `sqlx`.
 
 ## Comments
+
+- Review fix: `Origin` stays `Ui`/`Mcp`/`Server`. Spec D3 says "như hiện nay" and the removed `wiki_core::Origin` had exactly these three variants; catalog writes are `Mcp`, `Wiki::files()` is `Server`. No `Agent`/`Sync` variants added (sync commit messages already report `ui/mcp/server`).
+- Verified by `scripts/agent-test.sh package wiki` (pass) and `cargo tree -p wiki -e normal` (no rmcp/orchestrator/sqlx).
 
 Prompts/skills nhắc tool wiki cần rà ở ticket 25: `wiki_get` (không còn `#docid`, `:from:count`, stem; thêm đường dẫn không `.md`), `wiki_query` (bỏ `filter` AST, `rerank`, `explain`, `min_score`, `intent`; `filter` là map `{key: value}`), `wiki_tree` (bỏ `include_metadata`), `wiki_metadata` (bỏ `match`/`filter`; trả `keys[]`), `wiki_write_file`/`wiki_patch_file` (bỏ `update_index_md`; kết quả không còn `(docid: …)`). Tìm trong `crates/vela-server/builtin-skills/`, `orchestrator_task_rs/src/prompts.rs`, `llm-wiki-rs/src/prompts/subagents.rs`, `docs/knowledge/client-agent-wiki-kit/`.
 

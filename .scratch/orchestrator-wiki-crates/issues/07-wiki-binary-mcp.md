@@ -43,12 +43,12 @@ Xem spec: [Kiểm tra cuối](../spec.md#kiểm-tra-cuối-sau-ticket-26). TK §
 
 ## Acceptance
 
-- [ ] `scripts/agent-test.sh check wiki` (không feature) xanh và `cargo tree -p wiki -e normal` không có `rmcp`.
-- [ ] `scripts/agent-test.sh run -- cargo test -p wiki --features mcp --test mcp_stdio --quiet` xanh. (Nếu `agent-test.sh` có cách truyền feature cho `targeted`, dùng cách đó.)
-- [ ] `mcp_stdio`: `list_tools` trả đúng 15 tên như `crates/wiki-mcp/tests/stdio.rs` đang kiểm tra.
-- [ ] `call_times_out_and_cancels`: tool chậm (vault giả lập chậm qua hook test) vượt timeout → `ToolError::Timeout`.
-- [ ] `concurrency_limit_is_enforced`.
-- [ ] `scripts/agent-test.sh run -- cargo build -p wiki --features mcp --bin wiki-mcp` xanh.
+- [x] `scripts/agent-test.sh check wiki` (không feature) xanh và `cargo tree -p wiki -e normal` không có `rmcp`.
+- [x] `scripts/agent-test.sh run -- cargo test -p wiki --features mcp --test mcp_stdio --quiet` xanh. (Nếu `agent-test.sh` có cách truyền feature cho `targeted`, dùng cách đó.)
+- [x] `mcp_stdio`: `list_tools` trả đúng 15 tên như `crates/wiki-mcp/tests/stdio.rs` đang kiểm tra.
+- [x] `call_times_out_and_cancels`: tool chậm (vault giả lập chậm qua hook test) vượt timeout → `ToolError::Timeout`.
+- [x] `concurrency_limit_is_enforced`.
+- [x] `scripts/agent-test.sh run -- cargo build -p wiki --features mcp --bin wiki-mcp` xanh.
 
 ## Comments
 

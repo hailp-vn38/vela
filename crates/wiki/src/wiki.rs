@@ -38,6 +38,7 @@ impl Wiki {
         WikiSync {
             vault: &self.vault,
             state: &self.sync,
+            maintain: self.maintain(),
         }
     }
 
