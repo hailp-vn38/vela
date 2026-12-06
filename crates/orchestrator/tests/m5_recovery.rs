@@ -23,6 +23,8 @@ mod cases6;
 mod cases7;
 #[path = "m5_recovery/cases8.rs"]
 mod cases8;
+#[path = "m5_recovery/crash.rs"]
+mod crash;
 #[path = "m5_recovery/support.rs"]
 mod support;
 use cases1::*;

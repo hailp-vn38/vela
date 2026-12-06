@@ -6,6 +6,8 @@
 //! persisted `child_turn_id` to reach a terminal state; there is no total deadline for a child.
 mod input;
 mod outcome;
+#[cfg(test)]
+mod tests;
 
 use super::executor::{Settled, ToolLimits};
 use super::recovery::route_of;

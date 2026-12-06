@@ -281,7 +281,7 @@ async fn shutdown_drain_allows_active_turn_to_finish() {
             .gateway(gateway.clone())
             .agents(vec![AgentDefinition::new("agent", "provider", "model")])
     };
-    let orch = build().build().await.unwrap();
+    let orch = std::sync::Arc::new(build().build().await.unwrap());
     let caller = orchestrator::CallerContext::new("owner", "workspace");
     let session = orch.sessions().create(&caller, "agent").await.unwrap();
     let turn = orch
@@ -290,7 +290,8 @@ async fn shutdown_drain_allows_active_turn_to_finish() {
         .await
         .unwrap();
     entered.notified().await;
-    let shutdown = tokio::spawn(orch.shutdown());
+    let closing = orch.clone();
+    let shutdown = tokio::spawn(async move { closing.shutdown().await });
     tokio::task::yield_now().await;
     release.notify_one();
     shutdown.await.unwrap().unwrap();

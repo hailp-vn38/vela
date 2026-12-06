@@ -1,6 +1,8 @@
 //! Built-in tools: `skill`, `artifact_read` and `subagent`.
 use super::Env;
-use crate::run::executor::{Settled, ToolLimits, catalog, permissions::Effective, validate_args};
+use crate::run::executor::{
+    Settled, ToolLimits, catalog, permissions::Effective, safe_name, validate_args,
+};
 use crate::run::subagent::{self, Delegation, SUBAGENT_TOOL, SubagentInput};
 use crate::store::PendingInvocation;
 use crate::{ToolOutcome, ToolScope};
@@ -40,9 +42,10 @@ pub(super) fn rejection(
         return None;
     }
     if !effective.tools.contains(SUBAGENT_TOOL) {
+        let shown = safe_name(&invocation.tool_name);
         return Some(Settled::failure(
             "TOOL_NOT_ALLOWED",
-            "tool is not available to this agent",
+            &format!("tool '{shown}' is not available to this agent"),
         ));
     }
     if effective.child {
@@ -52,9 +55,10 @@ pub(super) fn rejection(
         ));
     }
     if !subagent::has_candidates(env, effective.subagents.as_ref()) {
+        let shown = safe_name(&invocation.tool_name);
         return Some(Settled::failure(
             "TOOL_UNAVAILABLE",
-            "tool is not available",
+            &format!("tool '{shown}' is not available"),
         ));
     }
     validate_args(&subagent::input_schema(), &invocation.arguments)

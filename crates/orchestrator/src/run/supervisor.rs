@@ -76,6 +76,19 @@ impl Supervisor {
             .drop_wakes
             .store(enabled, Ordering::Release);
     }
+    /// Test hook: die like a killed process. Workers are aborted mid-await, nothing is written.
+    #[cfg(feature = "test-support")]
+    pub(super) async fn crash(&self) {
+        self.closed.store(true, Ordering::Release);
+        if let Some(task) = self.loop_task.lock().await.take() {
+            task.abort();
+            let _ = task.await;
+        }
+        for (_, active) in self.shared.active.lock().await.drain() {
+            active.task.abort();
+            let _ = active.task.await;
+        }
+    }
     pub(super) async fn shutdown(&self) -> Result<(), OrchestratorError> {
         self.closed.store(true, Ordering::Release);
         drop(self.gate.write().await);
@@ -98,7 +111,10 @@ impl Supervisor {
         }
         self.shared.env.shutdown.cancel();
         if let Some(mut task) = self.loop_task.lock().await.take() {
-            match tokio::time::timeout(self.shared.env.runtime.shutdown_grace, &mut task).await {
+            // `settle_sql`: a paused test clock must not outrun the database thread while joining.
+            let grace = self.shared.env.runtime.shutdown_grace;
+            let joined = crate::store::settle_sql(tokio::time::timeout(grace, &mut task)).await;
+            match joined {
                 Ok(Ok(())) => {}
                 Ok(Err(error)) => {
                     tracing::warn!(%error, "supervisor task failed");

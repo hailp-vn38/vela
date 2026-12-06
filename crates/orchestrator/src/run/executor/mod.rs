@@ -3,7 +3,7 @@ use std::time::Duration;
 mod outcome;
 pub(super) mod permissions;
 mod schema;
-pub(crate) use outcome::truncate_utf8;
+pub(crate) use outcome::{safe_name, truncate_utf8};
 pub(crate) use schema::validate_args;
 const SKILL_TOOL: &str = "skill";
 const ARTIFACT_READ_TOOL: &str = "artifact_read";

@@ -11,5 +11,7 @@ mod cases2;
 mod cases3;
 #[path = "m3_parent_child/cases4.rs"]
 mod cases4;
+#[path = "m3_parent_child/cancel.rs"]
+mod cancel;
 #[path = "m3_parent_child/support.rs"]
 mod support;

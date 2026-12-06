@@ -90,12 +90,69 @@ async fn at50_second_instance_fails_until_owner_releases_safely() {
     // A held run: shutdown must join the worker before releasing the lock.
     let sid = first.sessions().create(&alice(), "root").await.unwrap();
     gw.hold();
-    first.sessions().submit(&alice(), &sid, "slow").await.unwrap();
+    let turn = first.sessions().submit(&alice(), &sid, "slow").await.unwrap();
     wait_until(|| gw.call_count() == 1).await;
     first.shutdown().await.unwrap();
-    // Resuming the interrupted turn on restart is ticket 14; here the lock must be free again.
+    first.shutdown().await.unwrap(); // idempotent
+    let rejected = first.sessions().submit(&alice(), &sid, "x").await.unwrap_err();
+    assert_eq!(rejected.code(), ErrorCode::ShuttingDown);
+
+    // The interrupted turn (`SHUTTING_DOWN`) resumes safely on restart as a new attempt.
     gw.release();
-    env.build(&gw).await.shutdown().await.unwrap();
+    let second = env.build(&gw).await;
+    let r = wait_terminal(&second, &sid, &turn.turn_id).await;
+    assert_eq!(r.status, RunStatus::Completed, "{:?}", r.error);
+    assert_eq!(r.attempt, 1, "the same turn resumes as a new attempt");
+    let next = second.sessions().submit(&alice(), &sid, "next").await.unwrap();
+    let next = wait_terminal(&second, &sid, &next.turn_id).await;
+    assert_eq!(next.status, RunStatus::Completed);
+    second.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn running_runs_left_by_a_dead_process_are_resumed_not_stuck() {
+    let env = Env::new();
+    let gw = ScriptedGateway::new();
+    let o = env.build(&gw).await;
+    let sid = o.sessions().create(&alice(), "root").await.unwrap();
+    o.shutdown().await.unwrap();
+
+    // A process that died while the run was still `running` (no shutdown).
+    let mut conn = env.sql().await;
+    sqlx::query(
+        "INSERT INTO messages(id, session_id, sequence, role, content_json) \
+         VALUES('m-stale', ?1, 1, 'user', '{\"text\":\"hello\"}')",
+    )
+    .bind(&sid)
+    .execute(&mut conn)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE sessions SET next_sequence = 2 WHERE id = ?1")
+        .bind(&sid)
+        .execute(&mut conn)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO agent_runs(id, session_id, agent_id, turn_id, provider_id, model_id, \
+         provider_config_fingerprint, status) \
+         VALUES('stale', ?1, 'root', 'turn-stale', 'fake', 'model-x', 'scripted', 'running')",
+    )
+    .bind(&sid)
+    .execute(&mut conn)
+    .await
+    .unwrap();
+
+    // No unfinished tool and the routing identity is unchanged: a new attempt keeps the `turn_id`.
+    let o2 = env.build(&gw).await;
+    let r = wait_terminal(&o2, &sid, "turn-stale").await;
+    assert_eq!(r.status, RunStatus::Completed, "{:?}", r.error);
+    assert_eq!(r.attempt, 1);
+    assert_eq!(r.output.as_deref(), Some("echo: hello"));
+    assert_eq!(gw.call_count(), 1, "one model request for the resumed attempt");
+    // The session is no longer blocked by the old claim.
+    let t = o2.sessions().submit(&alice(), &sid, "ok").await.unwrap();
+    wait_terminal(&o2, &sid, &t.turn_id).await;
+    o2.shutdown().await.unwrap();
 }
 
 #[tokio::test]
