@@ -30,6 +30,7 @@ Xem spec: [Interface đích](../spec.md#interface-đích). TK §3.4 (test thỏa
   }
   ```
   Crate không biết "voice" hay device. Tên kiểu không chứa "voice".
+- Enum agent trong schema `task_create`/`reminder_create` lấy từ `tasks().available_agents()`, tức chỉ agent `Primary` (spec D12). `call_raw` với agent ngoài enum → lỗi như hiện nay.
 - Agent: `AgentDefinition` khai tool task trong danh sách tool của nó như tool thường; `build()` tự đăng ký `HostTool` nội bộ cho các tên thuộc catalog, scope lấy từ `CallerContext` của run. Server không còn đưa các tool này vào `host_tools`.
 - Tool tạo Task từ trong run dùng cùng `tasks().create` (transaction của ticket 16). `references` thay `related_wiki_links` trong kiểu Rust; **schema JSON của tool giữ tên trường `related_wiki_links`** để prompt không đổi (TK §3.2), ánh xạ sang `references` khi gọi.
 - `crates/orchestrator/tests/public_api.rs` bổ sung: `tasks()`, `schedules()`, `task_tools()`, `CreateTask`, `TaskFilter`, `ScopeFilter`, `TaskScope`, `TaskStatus`, `TaskEvent`, `CreateSchedule`, `ScheduleView`, `TaskRecipe`, `RecipeMetadata`, `Clock`, `FakeClock` (dưới `test-support`).
@@ -43,6 +44,7 @@ Xem spec: [Interface đích](../spec.md#interface-đích). TK §3.4 (test thỏa
   - `call_raw_task_create_respects_scope`.
   - `related_wiki_links_maps_to_references`.
   - `definitions_list_matches_catalog_names` (danh sách tên cố định trong test; ticket 21 dùng cùng danh sách cho test thỏa thuận).
+  - `task_create_enum_excludes_all_mode_agents`.
 
 ## Acceptance
 

@@ -35,11 +35,11 @@ Xem spec: [D4](../spec.md#d4-catalog-tool-nhận-ngân-sách-đọc), [Interface
   - `call` là async vì có cancel; phần đụng SQLite chạy qua `tokio::task::spawn_blocking`. Hủy trước khi xong trả `ToolError::Cancelled`.
   - `ReadBudget::for_context_limit(tokens)` giữ công thức của `AdaptiveReadBudget`. Kết quả dài bị cắt theo `min(budget, policy.max_result_chars)`, đánh dấu đã cắt như bản MCP (`result.rs`).
   - `ToolError` giữ các biến thể và chuỗi hiển thị của wiki-mcp (`knowledge_tool_denied`, …), vì client MCP có thể dựa vào chuỗi đó.
-- `tools` không phụ thuộc `orchestrator`, `rmcp`, `tokio-util` ngoài `CancellationToken` (thêm `tokio-util` vào dependency thường của `wiki` chỉ cho kiểu này; nếu muốn tránh, dùng kiểu cancel riêng và ghi vào Comments).
+- `tools` không phụ thuộc `orchestrator`, `rmcp`. Dependency thêm ở ticket này: feature `rt` của `tokio` (cho `spawn_blocking`) và `tokio-util` (chỉ dùng `CancellationToken`; nếu muốn tránh, dùng kiểu cancel riêng và ghi vào Comments).
 - Hợp nhất 12 tool trùng tên: với mỗi tool, so schema và hành vi hai bản.
   - Giống nhau → giữ một bản.
   - Khác nhau → **chọn bản MCP** (TK §5.3). Viết một test tên `<tool>_matches_mcp_contract` ghi lại schema/hành vi đã chọn.
-  - Mỗi lần bỏ bản agent: tìm tên tool trong `crates/vela-server/builtin-skills/`, prompt của lib (`orchestrator_task_rs/src/prompts.rs`, `llm-wiki-rs/src/prompts/subagents.rs`) và `docs/knowledge/client-agent-wiki-kit/`. Ghi vào Comments danh sách chỗ cần sửa theo schema mới. Ticket 21 sửa prompt theo danh sách này.
+  - Mỗi lần bỏ bản agent: tìm tên tool trong `crates/vela-server/builtin-skills/`, prompt của lib (`orchestrator_task_rs/src/prompts.rs`, `llm-wiki-rs/src/prompts/subagents.rs`) và `docs/knowledge/client-agent-wiki-kit/`. Ghi vào Comments danh sách chỗ cần sửa theo schema mới. Ticket 25 sửa prompt theo danh sách này (spec D14).
 - Ghi bảng so sánh 12 tool (tool, khác ở đâu, chọn bản nào) vào Comments.
 - Bề mặt public: thêm `crates/wiki/tests/public_api.rs` dùng `Wiki`, `WikiConfig`, `files()`, `search()`, `graph()`, `maintain()`, `tools()`, `sync()`, `subscribe()`, `slugify`, `fold_vietnamese`, `parse_frontmatter`, `TemplateId`, `EmbeddingProvider`, `VaultRemote`, `ReadBudget`, `Policy`, `Access`, `CallCtx`. Test chỉ cần biên dịch và gọi mỗi handle một lần.
 

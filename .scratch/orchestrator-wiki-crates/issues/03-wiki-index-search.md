@@ -20,7 +20,7 @@ Xem spec: [D1](../spec.md#d1-migration-0001-sửa-được-cho-tới-ticket-27) 
 
 ## Chi tiết
 
-- Dependency: `rusqlite` (feature `bundled` như llm-wiki-rs). Không dùng sqlx.
+- Dependency: `rusqlite` (feature `bundled` như llm-wiki-rs), `tempfile` (index của reader). Không dùng sqlx.
 - File index `<root>/.wiki/wiki.sqlite`. Reader (không giữ khóa vault) index vào file tạm trong `tempfile::TempDir`, xóa khi `Wiki` drop (D3).
 - `INDEX_SCHEMA_VERSION: u32` lưu trong bảng `meta` (hoặc `PRAGMA user_version`). Khác version → xóa file index, tạo lại, build lại từ vault.
 - Bỏ bảng `llm_cache`. Bỏ `RerankProvider` và mọi chỗ gọi nó.
@@ -37,6 +37,7 @@ Xem spec: [D1](../spec.md#d1-migration-0001-sửa-được-cho-tới-ticket-27) 
 - `wiki.search().run(&SearchQuery, SearchMode) -> Result<Vec<Hit>, WikiError>`, `SearchMode::{Hybrid, Lex, Vec}`. Thay `search_lex`, `search_vec`, `query`. `SearchQuery` gồm text, limit, filter metadata, collection scope (thay `HybridQueryRequest`, `CollectionScope`). `Vec`/`Hybrid` chỉ dùng chunk đã có vector.
 - `pub(crate) fn embed_pending()` để ticket 04 gọi trong `maintain().refresh()`.
 - Gắn vào điểm móc của ticket 02: sau `write`/`move_file`/`delete` thành công, cập nhật FTS của đúng file đó (không quét cả vault).
+- `notice_external(paths)` (spec D13): với mỗi đường dẫn, đọc lại file và cập nhật FTS của nó, hoặc xóa dòng index nếu file không còn; rồi phát `VaultEvent` như ticket 02. Không quét cả vault.
 - Metadata discovery (`discover_metadata`, `set_path_context`, `list_path_contexts`): giữ nếu catalog tool `wiki_metadata` cần (ticket 06 quyết định). Ở đây giữ ở `pub(crate)`.
 
 ## Test
@@ -52,6 +53,7 @@ Xem spec: [D1](../spec.md#d1-migration-0001-sửa-được-cho-tới-ticket-27) 
 - [ ] `schema_version_mismatch_rebuilds`: đổi version trong file index → `open()` build lại, tìm kiếm vẫn đúng.
 - [ ] `reader_never_writes_vault`: reader `open()` xong, `<root>/.wiki/` không có file mới.
 - [ ] `Hybrid` trước khi embed: chỉ trả kết quả lex, không lỗi.
+- [ ] `notice_external_reindexes_changed_paths`: ghi file thẳng vào đĩa (không qua `files()`), gọi `notice_external([path])` → `search().run(.., Lex)` thấy nội dung mới; xóa file trên đĩa rồi gọi lại → không còn kết quả.
 - [ ] `scripts/agent-test.sh package wiki` xanh.
 
 ## Comments

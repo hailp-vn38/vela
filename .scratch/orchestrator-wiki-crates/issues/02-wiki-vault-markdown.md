@@ -37,6 +37,7 @@ Xem spec: [D2](../spec.md#d2-server-dùng-thêm-hàm-tự-do-của-wiki), [D3](.
 - `wiki.subscribe() -> broadcast::Receiver<VaultEvent>` và `wiki.notice_external(paths)`. Ghi của chính process không phát lại khi watcher báo (cơ chế `self_writes`).
 - `Wiki::is_writable()`, `Wiki::try_acquire_write()`.
 - Dùng `libc`/`flock` cho khóa như wiki-core. Không spawn process.
+- Dependency thêm ở ticket này: `libc`, `tokio` (version trực tiếp, feature `sync` cho `broadcast`; không `process`).
 - Hàm tự do `pub` ở gốc crate: `slugify`, `fold_vietnamese`, `parse_frontmatter` (D2). Kiểu trả về của `parse_frontmatter` giữ các trường server đang đọc (`raw_yaml`, …; xem `services/memory/fact_file.rs`).
 - Ở ticket này `files().write` **chưa** cập nhật index (ticket 03, 04 thêm). Để một điểm móc `pub(crate)` sau khi ghi thành công để ticket sau gắn vào.
 - Không giữ API cũ `write_source_file`, `write_wiki_file`, `delete_wiki_file`, `delete_source_file`: một `write`/`delete` theo đường dẫn có tiền tố `sources/` hoặc `wiki/` là đủ. `write_topic_source` (ghi source theo topic folder kèm frontmatter) là thao tác của server Admin, crawl, MCP staging: giữ thành `files().write_topic_source(WriteTopicSource { .. })` vì có ba caller.

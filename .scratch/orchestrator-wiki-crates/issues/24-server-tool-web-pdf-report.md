@@ -18,14 +18,14 @@ Xem spec: [Thứ tự và nhánh](../spec.md#thứ-tự-và-nhánh). TK §6 (`to
 
 Caller ở server: `services/task_flow/fetch_rendered.rs` + `fetch_rendered/` (dùng `HtmlWorkspace`, `HtmlTool`, `HtmlToolKind`), `services/task_flow/mod.rs` (`toolkit.html_workspace`, `.with_html_work_dir`).
 
-**Không thuộc ticket này** (ticket 26, vì gắn với wiki mới hoặc ledger): `anydoc_save_to_sources`, `add_to_sources`, `yt_list_playlist`, `yt_fetch_transcript`, `collection_status`, `source_identity.rs`.
+**Không thuộc ticket này** (ticket 25a, vì gắn với wiki mới hoặc ledger): `anydoc_save_to_sources`, `add_to_sources`, `yt_list_playlist`, `yt_fetch_transcript`, `collection_status`, `source_identity.rs`.
 
 ## Chi tiết
 
 - `services/task_flow/tools/{web/, pdf/, report/}`; mỗi thư mục có `mod.rs` + file theo trách nhiệm + `tests.rs`.
 - `HtmlWorkspace` thuộc server; `FetchRenderedHtmlTool` dùng bản của server.
 - Helper HTML (`strip_tags`, `extract_article`, …): chuyển nguyên, **không** gộp với `crates/web-crawl/markup` (ngoài phạm vi). Thêm một dòng TODO ở `tools/web/mod.rs` trỏ tới TK §6.
-- `anydoc_inspect_pdf`: nếu dùng chung `SharedPdfState` với `anydoc_save_to_sources` (ticket 26), đặt `SharedPdfState` ở `tools/pdf/state.rs` để ticket 26 dùng lại; trong lúc chờ, `anydoc_save_to_sources` vẫn là bản của flow, nên chỉ chuyển được nếu hai tool không cần chung một instance state. Nếu cần chung, chuyển cả `anydoc_inspect_pdf` sang ticket 26 và ghi vào Comments.
+- `anydoc_inspect_pdf`: nếu dùng chung `SharedPdfState` với `anydoc_save_to_sources` (ticket 25a), đặt `SharedPdfState` ở `tools/pdf/state.rs` để ticket 25a dùng lại; trong lúc chờ, `anydoc_save_to_sources` vẫn là bản của flow, nên chỉ chuyển được nếu hai tool không cần chung một instance state. Nếu cần chung, chuyển cả `anydoc_inspect_pdf` sang ticket 25a và ghi vào Comments.
 - Đăng ký bản của server, lọc tên khỏi toolkit của flow, bỏ `.with_html_work_dir` nếu toolkit cho phép.
 - Tên tool, schema, thông báo lỗi giữ nguyên.
 

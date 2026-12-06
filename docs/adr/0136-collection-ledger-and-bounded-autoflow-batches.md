@@ -1,7 +1,7 @@
 # ADR 0136 — Collection Ledger and Bounded Auto-Flow Batches
 
 Status: Accepted, 2026-11-01.
-Đề xuất thay một phần: [ADR 0167](0167-autoflow-one-task-per-source.md) (chặng 10 nguồn, cách ly theo chặng, ledger trong `tasks.db`); áp dụng khi 0167 được chấp nhận và triển khai.
+Đề xuất thay một phần: [ADR 0167](0167-autoflow-one-task-per-source.md) (chặng 10 nguồn, cách ly theo chặng, chờ Task thu thập tối đa 2 giờ, ledger trong `tasks.db`); áp dụng khi 0167 được chấp nhận và triển khai.
 Extends: [ADR 0133](0133-durable-waiting-retry-and-job-budgets.md).
 
 Một job nhiều video hoặc tài liệu không còn dựa vào context của LLM để biết việc nào đã xong. **Collection Ledger** trong `tasks.db` và frontmatter của `sources/` giữ tiến độ, còn Auto-Flow nhận từng lô giới hạn và cách ly nguồn lỗi.

@@ -27,6 +27,7 @@ Xem spec: [D1](../spec.md#d1-migration-0001-sửa-được-cho-tới-ticket-27),
   - `related_wiki_links` → `references TEXT` (JSON array chuỗi). Orchestrator không kiểm tra, không resolve.
   - Không có `flow_id`, `target_agent` theo flow. Mỗi Task trỏ một `root_agent_id`.
   - Agent gốc của Task có thể là bất kỳ agent nào có `AgentMode::Primary` hoặc `AgentMode::All`. Agent `Subagent` làm agent gốc → lỗi khi `create`. Auto-flow của server (spec D9) chạy Task thẳng trên `wiki_ingestor`/`wiki_curator` ở mode `All`.
+  - `available_agents()` chỉ liệt kê agent `Primary` (spec D12): agent `All` làm agent gốc được khi caller ghi rõ `root_agent`, nhưng không hiện cho người dùng chọn.
   - Không có bảng `collection_items`, `deferred_wiki_ingest`, `source_ingest_attempts`.
 - Handle `orch.tasks()`:
   - `create(CreateTask) -> Task`. `CreateTask { title, instructions, root_agent: Option<String> (mặc định do config), source: TaskSource, scope: TaskScope, dedupe_key: Option<String>, references: Vec<String>, schedule_id, existing_session_id, input_artifacts: Vec<ArtifactInput>, recipe: Option<TaskRecipeRequest> }`. `CreateTask::new(title, instructions)` cho ca thường.
@@ -55,6 +56,7 @@ Xem spec: [D1](../spec.md#d1-migration-0001-sửa-được-cho-tới-ticket-27),
   - `create_task_is_atomic_with_first_submit`: fault hook làm submit lỗi → không còn dòng `tasks` hay `sessions` mới.
   - `filter_counts_failed_by_dedupe_key`.
   - `all_mode_agent_can_be_task_root` và `subagent_mode_agent_cannot_be_task_root`.
+  - `available_agents_lists_only_primary` (agent `All` và `Subagent` không có trong danh sách).
   - `filter_by_source_and_active_only`.
   - `fake_clock_drives_created_at`.
 

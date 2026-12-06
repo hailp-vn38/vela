@@ -4,9 +4,11 @@ Status: ready-for-agent
 
 **What to build:** Prompt mặc định của mọi agent sản phẩm là file Markdown trong repo server, nhúng bằng `include_str!`, thay các hằng `*_PROMPT` của lib. Thêm hash của bản mặc định hiện tại vào danh sách "bản mặc định cũ" và thêm test thỏa thuận tên tool. Server vẫn chạy trên lib cũ sau ticket này.
 
-Xem spec: [Quy tắc chung](../spec.md#quy-tắc-chung-cho-mọi-ticket). TK §3.4 (toàn bộ), §5.2 (bảng `src/prompts/`), §5.3 (đoạn rà prompt khi chọn bản MCP), §7 bước 5 (hash).
+Xem spec: [Quy tắc chung](../spec.md#quy-tắc-chung-cho-mọi-ticket), [D14](../spec.md#d14-sửa-prompt-theo-schema-tool-mới-làm-ở-ticket-25). TK §3.4 (toàn bộ), §5.2 (bảng `src/prompts/`), §7 bước 5 (hash).
 
-**Blocked by:** 06 (cần catalog tool cuối cùng và danh sách prompt phải sửa trong Comments của 06)
+**Blocked by:** 06 (cần catalog tool cuối cùng cho test thỏa thuận tên tool)
+
+Ticket này **chỉ chép nguyên văn**. Không sửa nội dung prompt nào, kể cả chỗ tool đổi schema theo ticket 06: server vẫn chạy tool agent của llm-wiki-rs tới ticket 25, nên prompt phải khớp schema cũ. Ticket 25 sửa (spec D14).
 
 ## Hiện trạng
 
@@ -20,11 +22,10 @@ Xem spec: [Quy tắc chung](../spec.md#quy-tắc-chung-cho-mọi-ticket). TK §3
 - Tạo `crates/vela-server/prompts/<agent_id>.md` cho 11 agent: `daily_root`, `cloud_worker`, `wiki_root`, `wiki_ingestor`, `wiki_curator`, `wiki_researcher`, `source_collector`, `report_stager`, `media_creator`, `media_processor`, `reminder_planner`. Nội dung chép **nguyên văn** từ hằng hiện tại (đọc bản đang dùng trong `~/.cargo/registry/src` đúng version trong `Cargo.lock`, không phải bản `libs/` nếu khác).
 - Module `services/task_flow/default_prompts.rs`: `pub(crate) fn default_prompt(agent_id) -> Option<&'static str>` với `include_str!("../../../prompts/<id>.md")` (đường dẫn tương đối đúng). `specs.rs` và `workspace_seed.rs` dùng hàm này; xóa import hằng từ lib và hằng `CLOUD_WORKER_PROMPT`.
 - Hash: tính SHA-256 (trim) của 11 prompt mặc định **hiện tại** và thêm vào danh sách bản mặc định cũ trong `persistence.rs`. Gộp hai danh sách cũ thành một `OLD_DEFAULT_PROMPTS: &[(&str agent_id, &str sha256)]` nếu làm được mà không đổi hành vi; ghi comment nguồn ("bản trong orchestrator-flow 0.6.1 / llm-wiki-rs 0.2.3"). Từ sau ticket này, đổi prompt mặc định thì thêm hash bản cũ trong cùng commit (TK §3.4).
-  - Lý do: prompt sẽ được sửa ở bước này và ở ticket 25 (tên tool), nên Admin đã lưu nguyên văn bản cũ phải được nhận ra là "bản mặc định cũ" và bỏ override.
-- Sửa prompt theo danh sách trong Comments của ticket 06 (tool đổi schema khi chọn bản MCP). Mỗi prompt bị sửa: hash bản **trước khi sửa** đã nằm trong danh sách ở bước trên.
+  - Lý do: prompt sẽ được sửa ở ticket 25 (schema tool) và 26 (bỏ Case 1/Case 2 của `wiki_root`), nên Admin đã lưu nguyên văn bản cũ phải được nhận ra là "bản mặc định cũ" và bỏ override.
 - Test thỏa thuận tên tool `services/task_flow/tests/prompt_tool_contract.rs` (hoặc file test tương đương theo quy tắc repo):
   - Quét `crates/vela-server/prompts/*.md` và `crates/vela-server/builtin-skills/**/*.md`.
-  - Mọi tên khớp `\bwiki_[a-z_]+\b` mà là tên tool (loại agent id `wiki_root`, `wiki_ingestor`, `wiki_curator`, `wiki_researcher` và tên khác không phải tool; giữ danh sách loại trừ nhỏ, có comment) phải có trong `wiki::Wiki::tools().definitions(&Policy::agent_default())`.
+  - Mọi tên khớp `\bwiki_[a-z_]+\b` mà là tên tool (loại agent id `wiki_root`, `wiki_ingestor`, `wiki_curator`, `wiki_researcher` và tên khác không phải tool; giữ danh sách loại trừ nhỏ, có comment) phải có trong `wiki::Wiki::tools().definitions(&Policy::agent_default())`. Test chỉ so **tên**, không so schema, nên xanh được với prompt nguyên văn (16 tên tool agent cũ đều có trong 19 tên của catalog).
   - Mọi tên khớp `\b(task|reminder)_[a-z_]+\b` mà là tên tool phải có trong danh sách tool task (ticket 19). Trước khi crate `orchestrator` có `task::tools`, dùng danh sách cố định trong test với comment "thay bằng `orchestrator::task::tools::definitions` ở ticket 25".
   - Thông báo lỗi nêu file và tên tool không tồn tại.
 - Test cần crate `wiki`: nếu ticket 08 chưa thêm `wiki = { path = "../wiki" }` vào `crates/vela-server/Cargo.toml` thì thêm ở ticket này.
@@ -33,7 +34,7 @@ Xem spec: [Quy tắc chung](../spec.md#quy-tắc-chung-cho-mọi-ticket). TK §3
 ## Acceptance
 
 - [ ] `grep -rn "_PROMPT" crates/vela-server/src` không còn import từ `orchestrator_flow_rs` hay `llm_wiki`.
-- [ ] `default_prompt_matches_previous_constant`: với mỗi agent, hash nội dung file bằng hash đã thêm vào danh sách (trừ prompt đã sửa theo ticket 06, có comment).
+- [ ] `default_prompt_matches_previous_constant`: với mỗi agent, hash nội dung file bằng hash đã thêm vào danh sách (không có ngoại lệ: ticket này không sửa prompt).
 - [ ] Test `persistence.rs` hiện có cho override trùng bản cũ vẫn xanh; thêm một ca cho bản mặc định hiện tại.
 - [ ] `prompt_tool_contract` xanh; thêm tạm `wiki_khong_ton_tai` vào một prompt thì test đỏ với thông báo đúng (thử tay, không commit).
 - [ ] `scripts/agent-test.sh targeted agent_settings vela-server` và `scripts/agent-test.sh package vela-server` xanh.

@@ -24,7 +24,7 @@ Xem spec: [D9](../spec.md#d9-auto-flow-mỗi-source-một-task-tuần-tự-gọi
 - `wiki.maintain()`:
   - `refresh()`: đồng bộ index → embed phần còn thiếu (`embed_pending`) → cập nhật `index.md`. Thay chuỗi `sync_index()` → `embed_pending()` → `rebuild_or_sync_index_md()` mà Admin đang gọi.
   - `lint() -> LintReport`. Giữ `is_source_pending(path)` trên báo cáo.
-  - `ingest_state() -> IngestState`: danh sách source pending, topic chưa tổng hợp (`unsynthesized_topics`), `status()` (số source, số trang). **Không** dựng prompt. Đây là dữ liệu cho auto-flow của server (ticket 26) thay `plan_next_autoflow`/`build_next_autoflow_prompt`.
+  - `ingest_state() -> IngestState`: danh sách source pending (kèm ghi chú ingest dở), `ingested_sources: Vec<SourceEntry { path, modified_ms }>` (source không còn pending; spec D9 mục 4 dùng để dựng ngữ cảnh cùng topic), topic chưa tổng hợp (`unsynthesized_topics`), `status()` (số source, số trang). **Không** dựng prompt. Đây là dữ liệu cho auto-flow của server (ticket 26) thay `plan_next_autoflow`/`build_next_autoflow_prompt`.
   - `sources_by_frontmatter(key) -> Vec<(path, value)>`, `find_source_by_frontmatter(key, value)`.
   - `recent_logs(n)`, `append_log(entry)`.
   - `schema()`/`set_schema(body)`, `apply_template(TemplateId)`. Đổi tên `WikiTemplateId` → `TemplateId`.
@@ -42,7 +42,7 @@ Xem spec: [D9](../spec.md#d9-auto-flow-mỗi-source-một-task-tuần-tự-gọi
 
 - [ ] `write_wiki_page_updates_index_md`: `files().write("wiki/rust.md", ..)` rồi đọc `wiki/index.md` thấy mục mới, không gọi hàm nào khác.
 - [ ] `refresh_embeds_missing_vectors`: sau `refresh()`, `search().run(.., Vec)` trả trang vừa ghi; embedder giả được gọi đúng một lần cho chunk mới.
-- [ ] `ingest_state_lists_pending_sources`: vault có 3 source, 1 đã có trang → 2 pending.
+- [ ] `ingest_state_lists_pending_sources`: vault có 3 source, 1 đã có trang → 2 pending, `ingested_sources` có đúng source còn lại kèm `modified_ms`.
 - [ ] `lint().is_source_pending` cho cùng kết quả như `lint_wiki()` cũ trên vault mẫu.
 - [ ] `apply_template` tạo `SCHEMA.md` giống bản của llm-wiki-rs cho mỗi `TemplateId`.
 - [ ] `scripts/agent-test.sh package wiki` xanh.

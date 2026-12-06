@@ -40,7 +40,7 @@ Tool nghiệp vụ, prompt sản phẩm, auto-flow và ledger chuyển về `vel
 
 - Tuân theo `AGENTS.md` của repo: file dưới ~300 dòng (trên 400 phải tách), không viết `mod tests { }` inline, test để ở `foo/tests.rs` hoặc `foo_tests.rs`. Test chỉ dùng API public để ở `crates/<crate>/tests/`.
 - Chạy test bằng `scripts/agent-test.sh`, không gọi `cargo test` trực tiếp. Chạy targeted trước, package sau, `full` khi ticket đụng nhiều crate.
-- Code lấy từ lib cũ: đọc ở `~/Desktop/project_rust/libs/` (`orchestrator_agent_rs`, `orchestrator_task_rs`, `llm-wiki-rs`) hoặc `crates/wiki-core`, `crates/wiki-mcp`. Repo `libs/` chỉ để đọc, không sửa, không publish.
+- Code lấy từ lib cũ: nguồn chuẩn là gói đã publish trong `~/.cargo/registry/src/*/<crate>-<version>/`, đúng version trong `Cargo.lock` (`orchestrator-agent-0.7.1`, `orchestrator-flow-0.6.1`, `llm-wiki-rs-0.2.3`), vì đó là code server đang chạy. Bảng "Nguồn" của ticket ghi đường dẫn dạng `libs/<repo>/<path>`: đọc cùng `<path>` trong gói registry. Repo `~/Desktop/project_rust/libs/` có thể có commit chưa publish (nhánh, worktree `*-task-recipes-integration`); chỉ đọc ở đó khi file không có trong gói publish (thường là `tests/`), và trước khi chép phải kiểm `git diff v<version> -- <path>` (hoặc commit khớp version nếu không có tag) không có thay đổi; có thay đổi thì ghi vào Comments. Code của `crates/wiki-core`, `crates/wiki-mcp` đọc ngay trong repo. Repo `libs/` chỉ để đọc, không sửa, không publish.
 - **Chuyển test trước, xóa code cũ sau.** Ticket nào chuyển một module thì chuyển test của module đó trong cùng ticket. Mỗi test cũ bị bỏ phải ghi lý do trong mục Comments của ticket (ví dụ: test cho `flow_id`, test cho schema cũ).
 - Không đặt tên theo vendor hay "xiaozhi" (xem memory của repo). Kiểu gọi LLM là `ModelGateway`, không phải `OpenAi…`.
 - Ràng buộc seam của TK §3.3 ("Crate không được có") là acceptance chung của mọi ticket trong `crates/orchestrator` và `crates/wiki`:
@@ -51,6 +51,7 @@ Tool nghiệp vụ, prompt sản phẩm, auto-flow và ledger chuyển về `vel
   - không cấu hình logging, chỉ dùng macro `tracing`;
   - không thêm port chỉ có một adapter.
 - Ticket 01 thêm một script kiểm tra tự động một phần các ràng buộc trên (xem ticket 01).
+- **Dependency:** ticket 01 chỉ khai dependency tối thiểu. Ticket nào cần thêm dependency thì thêm trong chính ticket đó và ghi vào mục "Dependency" của ticket. `orchestrator` và `wiki` không dùng `tokio.workspace = true` (workspace bật `process`): khai version tokio trực tiếp và liệt kê feature, không có `process`. Feature dự kiến cho `wiki`: ticket 02 `tokio` (`sync`) và `libc`; ticket 03 `rusqlite` (`bundled`) và `tempfile`; ticket 06 thêm `tokio` (`rt`) và `tokio-util` (chỉ dùng `CancellationToken`).
 
 ## Thứ tự và nhánh
 
@@ -66,16 +67,18 @@ Bước 4 task      16 task+dedupe_key+Clock (cần 15) ─┬─ 17 schedule+sc
                                                    └─ 18 recipe ─────────────┘
 Bước 5 server    20 adapter ModelGateway (cần 15)      21 prompt về server (cần 06)
                  22 tool media: artifact/TTS/ASR/image ─ 23 tool media: video/concat      24 tool web/pdf inspect/report
-                 25 chuyển server sang orchestrator + wiki, ledger, tool thu thập (cần 10, 19, 20, 21, 23, 24)
+                 25a ledger, tool wiki, tool thu thập trên crate mới, chưa đăng ký (cần 06, 15, 24)
+                 25 chuyển server sang orchestrator + wiki (cần 10, 19, 20, 21, 23, 25a)
                  26 vòng auto-flow về server (cần 25)
                  27 triển khai, làm mới vault (người vận hành, cần 26)
 Bước 6           28 dọn dẹp (cần 27)
 ```
 
-- Ticket 01–24 merge riêng vào `main`, mỗi ticket xanh khi merge. Ticket 20–24 chạy trên lib cũ (server vẫn dùng `orchestrator-agent`/`orchestrator-flow`), nên merge được trước bước chuyển.
+- Ticket 01–24 và 25a merge riêng vào `main`, mỗi ticket xanh khi merge. Ticket 20–24 chạy trên lib cũ (server vẫn dùng `orchestrator-agent`/`orchestrator-flow`), nên merge được trước bước chuyển. Ticket 25a viết code server trên crate mới nhưng chưa đăng ký vào runtime đang chạy, nên cũng merge được trước.
+- Trong lúc server còn chạy lib cũ, không ticket nào trên `main` được làm prompt hay tool agent đang chạy lệch nhau. Vì vậy ticket 21 chỉ chép prompt nguyên văn; phần sửa prompt theo schema tool mới làm ở ticket 25 (D14).
 - Ticket 25 và 26 làm trên nhánh tích hợp `feat/orchestrator-crate-switch`. Mỗi ticket là các commit xanh trên nhánh; nhánh chỉ merge vào `main` khi 26 xong. Lý do: sau 25, auto-flow tạm tắt trên nhánh cho tới khi 26 đưa nó về server.
 - Ticket 27 là việc của người vận hành (`ready-for-human`). Ticket 28 làm sau 27.
-- Ticket không chặn nhau có thể chạy song song: nhánh wiki (02–10), nhánh orchestrator (11–19), 22–24. Dòng **Blocked by** trong từng ticket là nguồn chính xác.
+- Ticket không chặn nhau có thể chạy song song: nhánh wiki (02–10), nhánh orchestrator (11–19), 22–24, 25a. Dòng **Blocked by** trong từng ticket là nguồn chính xác.
 
 ## Quyết định spec chốt thêm (TK để mở hoặc chưa phủ)
 
@@ -124,9 +127,11 @@ Server đang đăng ký `PlaylistSourcesRecipe` qua `TaskManager::prepare(..).re
 
 ### D6. Kiểm tra Task ingest đang chạy trước khi sync
 
-`app/wiki_sync/mod.rs::ingest_job_running` đang dùng `TaskManager::list_all_tasks` lọc `agent_id = "wiki_root"`. Theo D9, Task auto-flow không còn chạy dưới `wiki_root`, nên lọc theo nguồn: `orch.tasks().list(TaskFilter { source: Some(TaskSource::Autoflow), active_only: true, limit: Some(1), .. })`. `TaskFilter` phải có `source`, `agent_id` và `active_only` (Task chưa kết thúc).
+`app/wiki_sync/mod.rs::ingest_job_running` đang dùng `TaskManager::list_all_tasks` lọc `agent_id = "wiki_root"`. Theo D9, Task auto-flow không còn chạy dưới `wiki_root`, còn Task tay vẫn có thể chạy dưới `wiki_root` (hoặc `wiki_ingestor`/`wiki_curator`, vì hai agent này đổi sang `AgentMode::All`). Server định nghĩa một hằng duy nhất `WIKI_WRITER_AGENTS = ["wiki_root", "wiki_ingestor", "wiki_curator"]` và một hàm `is_wiki_task(task) = task.source == TaskSource::Autoflow || WIKI_WRITER_AGENTS.contains(task.agent_id)`.
 
-Cùng lý do, `services/notification_hub/bridge.rs` đang nhận biết Task wiki bằng `task.flow_id == "wiki" || task.agent_id == "wiki_root"`. Đổi thành `task.source == TaskSource::Autoflow || task.agent_id == "wiki_root"`.
+- `ingest_job_running`: `orch.tasks().list(&TaskFilter { active_only: true, .. })` rồi `any(is_wiki_task)`. `TaskFilter` phải có `source`, `agent_id` và `active_only` (Task chưa kết thúc).
+- `services/notification_hub/bridge.rs` đang nhận biết Task wiki bằng `task.flow_id == "wiki" || task.agent_id == "wiki_root"`. Đổi thành `is_wiki_task(task)`.
+- Vòng auto-flow (D9 mục 5) dùng cùng hàm.
 
 ### D7. Khôi phục Muse job session từ operation
 
@@ -160,12 +165,11 @@ pub trait ModelGateway: Send + Sync {
 **Quyết định.**
 
 1. **Mỗi source pending là một Task**, `dedupe_key = "ingest:<đường dẫn source>"`, `references = [<đường dẫn source>]`, `source = TaskSource::Autoflow`.
-2. **Gọi thẳng agent làm việc, bỏ dispatcher.** Task ingest có `root_agent = "wiki_ingestor"`; Task tổng hợp/lint có `root_agent = "wiki_curator"`. Hai agent này đổi sang `AgentMode::All` (làm được agent gốc của Task và vẫn là subagent của `wiki_root`). `wiki_root` vẫn giữ cho việc khác (`submit_wiki_source_analysis`, subagent wiki tùy chỉnh, Task tay), nhưng auto-flow không dùng nó. Hệ quả: auto-flow chỉ dùng `wiki_ingestor`/`wiki_curator`; subagent wiki tùy chỉnh gắn dưới `wiki_root` không tham gia auto-flow.
-3. **Tuần tự, không song song.** Chỉ một Task auto-flow chạy tại một thời điểm. Nhiều source thường cùng sửa một trang entity/concept; chạy song song sẽ ghi đè nhau và tạo slug trùng.
-4. **Giữ ngữ cảnh giữa các source.** Prompt Task ingest do server dựng gồm: đường dẫn source, ghi chú "ingest dở, chỉ thiếu các trang …" nếu `ingest_state` báo vậy, và danh sách tối đa `RECENT_INGESTED_CONTEXT = 10` source đã ingest gần nhất cùng topic folder (thay danh sách mà `wiki_root` từng truyền). Ingestor vẫn tra `index.md`/`wiki_query` vì trang của source trước đã ghi xong.
-5. **Thêm nhiều file cùng lúc.** Hai điều kiện trước khi tạo Task, cả hai phải đạt:
-   - **Chờ Task thu thập (giữ từ ADR 0136):** còn Task chưa kết thúc mà nguồn không phải `Voice` hay `Autoflow` thì chờ, tối đa `COLLECTION_WAIT_MAX = 2h`. Mốc 2 giờ tính từ đầu chu kỳ (lúc vòng thức dậy và thấy có source pending), giữ trong bộ nhớ, đặt lại khi restart. Quá 2 giờ thì chạy tiếp để một Task treo không chặn wiki mãi. Lý do: collector chậm có thể ngừng ghi lâu hơn một chu kỳ quét giữa hai video.
-   - **Chờ chép xong:** snapshot `sources/` không đổi qua một chu kỳ quét (`SOURCES_SETTLE = 30s`), để không ingest khi việc chép tay còn dở.
+2. **Gọi thẳng agent làm việc, bỏ dispatcher.** Task ingest có `root_agent = "wiki_ingestor"`; Task tổng hợp/lint có `root_agent = "wiki_curator"`. Hai agent này đổi sang `AgentMode::All` (làm được agent gốc của Task và vẫn là subagent của `wiki_root`). `wiki_root` vẫn giữ cho việc khác (`submit_wiki_source_analysis`, subagent wiki tùy chỉnh, Task tay), nhưng auto-flow không dùng nó. Hệ quả: auto-flow chỉ dùng `wiki_ingestor`/`wiki_curator`; subagent wiki tùy chỉnh gắn dưới `wiki_root` không tham gia auto-flow. `AgentMode::All` không làm hai agent này hiện trong danh sách agent cho người dùng chọn (D12).
+3. **Tuần tự, không song song.** Chỉ một Task wiki chạy tại một thời điểm. Nhiều source thường cùng sửa một trang entity/concept; chạy song song sẽ ghi đè nhau và tạo slug trùng. "Task wiki" là Task chưa kết thúc mà `is_wiki_task` đúng (D6): Task auto-flow, và cả Task tay có agent gốc trong `WIKI_WRITER_AGENTS`. Còn Task wiki tay đang chạy thì vòng chờ nó xong, **không giới hạn thời gian** (giữ `has_active_autoflow_task` của flow, vốn chờ cả Task `source = autoflow` lẫn Task `agent_id = wiki_root`).
+4. **Giữ ngữ cảnh giữa các source.** Prompt Task ingest do server dựng gồm: đường dẫn source, ghi chú "ingest dở, chỉ thiếu các trang …" nếu `ingest_state` báo vậy, và danh sách tối đa `RECENT_INGESTED_CONTEXT = 10` source đã ingest cùng topic folder (thay danh sách mà `wiki_root` từng truyền). Danh sách lấy từ vault, không từ Task: `IngestState.ingested_sources` (ticket 04) cho các source không còn pending kèm `modified_ms`; server lọc cùng folder, xếp `modified_ms` giảm dần, lấy 10. Vault là nguồn sự thật duy nhất về việc đã ingest; Task có thể bị xóa từ Admin. Ingestor vẫn tra `index.md`/`wiki_query` vì trang của source trước đã ghi xong.
+5. **Thêm nhiều file cùng lúc.** Trước khi tạo Task, chỉ chờ chép xong: snapshot `sources/` không đổi qua một chu kỳ quét (`SOURCES_SETTLE = 30s`), để không ingest khi việc chép tay còn dở. Source do tool ghi được báo thẳng, bỏ qua bước chờ này.
+   **Không chờ Task thu thập** (ADR 0167 bỏ quy tắc "chờ Task không phải Voice, tối đa 2 giờ" của ADR 0136; không có `COLLECTION_WAIT_MAX`). Mỗi source là một Task độc lập, nên ingest source đầu của một playlist trong khi collector còn tải các video sau không làm hỏng gì. Task không phải wiki (Task tay, Schedule, Chat, collector đang chạy) không làm auto-flow chờ; chỉ Task wiki (mục 3) làm auto-flow chờ.
    Hàng đợi xếp theo đường dẫn (file cùng topic đi liền nhau). Video chưa sẵn sàng vẫn đi qua `deferred_wiki_ingest`.
 6. **Kiểm tra sau ingest không phụ thuộc model.** Sau mỗi Task: `wiki.maintain().refresh()` rồi `lint().is_source_pending(path)`.
 7. **Đếm lần thử** (không ledger): số Task cùng key, kết thúc sau `max(mtime của file, released_at nếu có)`, thuộc một trong hai loại:
@@ -173,7 +177,10 @@ pub trait ModelGateway: Send + Sync {
    - `Completed` nhưng lint vẫn báo source pending (ghi nhận ngay sau Task; vì lint là trạng thái hiện tại, Task `Completed` được tính khi source **hiện** còn pending).
    Lỗi provider không tính, chờ rồi thử lại. Sửa file (mtime mới) thì đếm lại từ 0.
 8. **Cách ly** khi số lần thử ≥ `MAX_SOURCE_ATTEMPTS = 3`. Admin thả cách ly: server ghi `(path, released_at)` vào ledger; không xóa Task nào.
-9. **Tổng hợp chỉ khi hàng đợi trống.** Không còn source pending (sau khi loại deferred và cách ly) và chữ ký vault khác lần trước → một Task `wiki_curator`, `dedupe_key = "autoflow:synthesis"`. Chữ ký giữ trong bộ nhớ của vòng auto-flow như hiện nay.
+9. **Tổng hợp chỉ khi hàng đợi trống.** Không còn source pending (sau khi loại deferred và cách ly) và chữ ký vault khác lần trước → một Task `wiki_curator`, `dedupe_key = "autoflow:synthesis"`. Chữ ký giữ trong bộ nhớ của vòng auto-flow, giữ hành vi của flow (`autoflow.rs`, `last_attempted_signature`):
+   - Chữ ký được ghi **trước** khi tạo Task. Task tổng hợp `Failed` hay `Cancelled` với lỗi không phải provider → không thử lại cho tới khi vault đổi (hoặc danh sách cách ly/deferred đổi, hoặc restart). Không đếm lần thử, không cách ly cho Task tổng hợp.
+   - Lỗi provider (`is_provider_fault`, cùng quy tắc mục 7) → xóa chữ ký đã ghi sau `PROVIDER_RETRY_DELAY`, để chu kỳ sau thử lại.
+   - Danh sách cách ly hoặc deferred đổi → xóa chữ ký (hàng đợi đổi dù vault không đổi), như flow.
 10. **Khởi động lại giữa chừng:** `create` với cùng `dedupe_key` trả lại Task đang chạy; vòng chờ tiếp Task đó. Không đối chiếu gì thêm.
 
 **Đánh đổi.** Admin thấy một Task cho mỗi source (lọc theo nguồn `Autoflow`). Chi phí token gần như không đổi vì hiện mỗi source đã có một session ingestor riêng; bỏ session `wiki_root` còn bớt một lượt gọi LLM mỗi source.
@@ -195,6 +202,26 @@ TK §2 giả định vault Markdown được giữ. Người dùng chốt ngư�
 - Dữ liệu còn trỏ tới vault cũ, **giữ nguyên, không xóa tự động**: hội thoại Wiki Chat trong `voice-agent.db` (`wiki_conversations`, migration 0142) có thể chứa link tới trang không còn tồn tại. Người vận hành xóa từ Admin nếu muốn.
 - Vì vault trống, không cần xuất/nhập `deferred_wiki_ingest` và `collection_items` (chúng trỏ tới source đã xóa). Chỉ còn xuất schedule để tạo lại bằng tay.
 
+### D12. Agent `All` không hiện trong danh sách chọn agent
+
+Flow đưa vào catalog chọn agent (enum `target_agent` của `task_create`/`reminder_create`, Admin chọn agent) mọi agent không phải `Subagent`. Nếu giữ vậy, `wiki_ingestor`/`wiki_curator` ở mode `All` (D9) sẽ hiện cho voice và Admin chọn. Quy tắc mới:
+
+- `tasks().available_agents()` và `task::tools::definitions(..)` chỉ liệt kê agent `AgentMode::Primary`.
+- `tasks().create` nhận agent gốc `Primary` hoặc `All` khi caller ghi rõ `root_agent`; `Subagent` → lỗi.
+- Tool `task_create` từ voice/agent chỉ nhận agent trong enum (tức `Primary`), như hiện nay.
+
+### D13. Hai index trong giai đoạn chuyển (ticket 09 → 25)
+
+Từ ticket 09, Admin knowledge đọc index `.wiki/wiki.sqlite` của `wiki`, trong khi agent của flow vẫn ghi vault qua `llm_wiki::WikiEngine`. `wiki` không tự biết những thay đổi đó. Quy tắc:
+
+- `wiki.notice_external(paths)` cập nhật index của đúng các đường dẫn đó (đọc lại hoặc xóa dòng index), rồi phát `VaultEvent` (ticket 03).
+- Ticket 09 mở rộng `sources_watch` thành quét cả `sources/` lẫn `wiki/`: snapshot đổi → tính các đường dẫn đổi → `wiki.notice_external(changed)`. Vẫn gọi `sync_index()` của engine cũ như hiện nay cho tới ticket 25.
+- Từ ticket 25, mọi ghi vault đều đi qua `wiki`, phần quét `wiki/` bỏ đi; ticket 26 chỉ quét `sources/` cho chép tay.
+
+### D14. Sửa prompt theo schema tool mới làm ở ticket 25
+
+Ticket 06 chọn schema MCP cho tool trùng tên. Server chỉ dùng catalog mới cho agent từ ticket 25. Nếu ticket 21 (merge vào `main`) sửa prompt theo schema mới, prompt sẽ lệch với tool agent đang chạy trong khoảng 21 → 25. Vì vậy ticket 21 chỉ chép prompt nguyên văn và thêm hash; ticket 25 sửa prompt theo danh sách trong Comments của ticket 06, thêm hash bản trước khi sửa trong cùng commit.
+
 ## Câu hỏi mở
 
 - **Q1 (đã chốt 2026-12-06).** Auto-flow: mỗi source một Task, tuần tự, gọi thẳng `wiki_ingestor`/`wiki_curator` (D9). Không giữ chạy theo lô, không có ledger `source_ingest_attempts`.
@@ -202,7 +229,7 @@ TK §2 giả định vault Markdown được giữ. Người dùng chốt ngư�
 
 ## Interface đích
 
-TK §3.3 ("Interface server thấy", "Bề mặt orchestrator mà server cần") và TK §5.2 là interface đích. Thứ không có trong đó (cộng D2, D4, D5, D6, D7) thì để `pub(crate)`. Ticket 15 và ticket 06 kiểm tra bề mặt public bằng test biên dịch ở `crates/<crate>/tests/public_api.rs`, dùng đúng các kiểu server sẽ dùng.
+TK §3.3 ("Interface server thấy", "Bề mặt orchestrator mà server cần") và TK §5.2 là interface đích. Thứ không có trong đó (cộng D2, D4, D5, D6, D7, D12, D13) thì để `pub(crate)`. Ticket 15 và ticket 06 kiểm tra bề mặt public bằng test biên dịch ở `crates/<crate>/tests/public_api.rs`, dùng đúng các kiểu server sẽ dùng.
 
 ## Kiểm tra cuối (sau ticket 26)
 
