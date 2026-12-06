@@ -7,6 +7,7 @@ use super::{DEFAULT_VIDEO_HEIGHT, DEFAULT_VIDEO_WIDTH, normalize_video_stem};
 
 /// Một clip video đầu vào đã được xác thực toàn vẹn SHA-256 từ `ArtifactStore` để chuyển xuống [`VideoConcatBackend`].
 #[derive(Debug, Clone)]
+#[allow(dead_code)] // trường là một phần giao diện backend; backend mặc định chưa đọc
 pub struct VideoConcatInputClip {
     pub artifact_id: String,
     pub filename: String,
@@ -16,6 +17,7 @@ pub struct VideoConcatInputClip {
 
 /// Yêu cầu ghép nối nhiều clip video gửi tới [`VideoConcatBackend`].
 #[derive(Debug, Clone)]
+#[allow(dead_code)] // trường là một phần giao diện backend; backend mặc định chưa đọc
 pub struct VideoConcatRequest {
     pub filename: String,
     pub title: Option<String>,

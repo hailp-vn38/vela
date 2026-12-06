@@ -27,14 +27,14 @@ pub struct VideoConcatTool {
 }
 
 impl VideoConcatTool {
-    pub fn new(backend: Arc<dyn VideoConcatBackend>) -> Self {
+    pub(crate) fn new(backend: Arc<dyn VideoConcatBackend>) -> Self {
         Self {
             backend,
             output_dir: None,
         }
     }
 
-    pub fn with_default_backend() -> Self {
+    pub(crate) fn with_default_backend() -> Self {
         Self::new(Arc::new(DefaultVideoConcatBackend))
     }
 
@@ -44,7 +44,7 @@ impl VideoConcatTool {
     }
 
     #[cfg(test)]
-    pub fn into_host_tool(self) -> Arc<dyn HostTool> {
+    pub(crate) fn into_host_tool(self) -> Arc<dyn HostTool> {
         Arc::new(self)
     }
 }
