@@ -49,6 +49,93 @@ pub(super) async fn execute(
         return Ok(BatchResult::Inactive);
     };
     for invocation in batch.invocations {
+        if invocation.tool_name == "artifact_read" {
+            if !store.begin_invocation(&run.run_id, &invocation.id).await? {
+                return Ok(BatchResult::Inactive);
+            }
+            emitter
+                .committed_run(
+                    &run.run_id,
+                    "tool.started",
+                    crate::feed::tool_payload(
+                        &invocation.id,
+                        &invocation.tool_call_id,
+                        &invocation.tool_name,
+                        &invocation.arguments,
+                    ),
+                )
+                .await;
+            let scope = ToolScope {
+                owner_id: run.owner_id.clone(),
+                workspace_id: run.workspace_id.clone(),
+                session_id: run.session_id.clone(),
+                root_session_id: run.root_session_id().to_owned(),
+                turn_id: run.turn_id.clone(),
+                run_id: run.run_id.clone(),
+                agent_id: run.agent_id.clone(),
+                invocation_id: invocation.id.clone(),
+                tool_call_id: invocation.tool_call_id.clone(),
+                allowed_tools: effective.tools.iter().cloned().collect(),
+                allowed_skills: effective.skills.iter().cloned().collect(),
+            };
+            let args = &invocation.arguments;
+            let offset = args.get("offset_bytes").map_or(Some(0), |v| v.as_u64());
+            let max = args
+                .get("max_bytes")
+                .map_or(Some(limits.model_cap_bytes), |v| {
+                    v.as_u64()
+                        .and_then(|n| usize::try_from(n).ok())
+                        .filter(|n| *n > 0)
+                        .map(|n| n.min(limits.model_cap_bytes))
+                });
+            let settled = if !effective.tools.contains("artifact_read") {
+                Settled::failure("TOOL_NOT_ALLOWED", "tool is not available to this agent")
+            } else if super::super::executor::validate_args(
+                &catalog::artifact_read_definition().input_schema,
+                args,
+            )
+            .is_err()
+                || offset.is_none()
+                || max.is_none()
+            {
+                Settled::failure("INVALID_ARGUMENTS", "invalid arguments")
+            } else {
+                match artifacts.read_model_excerpt(&scope, args["artifact_id"].as_str().unwrap_or_default(), offset.unwrap(), max.unwrap()).await {
+                    Ok((artifact, content, truncated)) => limits.settle(Ok(crate::ToolOutcome { call_id: invocation.tool_call_id.clone(), content, metadata: serde_json::json!({"artifact_id":artifact.id,"name":artifact.name,"mime_type":artifact.mime_type,"size_bytes":artifact.size_bytes,"offset_bytes":offset,"truncated":truncated}) })),
+                    Err(error) => limits.settle(Err(error)),
+                }
+            };
+            let settled = crate::store::Settled {
+                failed: settled.failed,
+                model_text: settled.model_text,
+                result_json: settled.result_json,
+                error_code: settled.error_code,
+            };
+            if !store
+                .settle_invocation(&run.run_id, &invocation.id, &settled)
+                .await?
+            {
+                return Ok(BatchResult::Inactive);
+            }
+            let event = if settled.failed {
+                "tool.failed"
+            } else {
+                "tool.completed"
+            };
+            emitter
+                .committed_run(
+                    &run.run_id,
+                    event,
+                    crate::feed::tool_payload(
+                        &invocation.id,
+                        &invocation.tool_call_id,
+                        &invocation.tool_name,
+                        &invocation.arguments,
+                    ),
+                )
+                .await;
+            continue;
+        }
         if invocation.tool_name == "skill" {
             if !store.begin_invocation(&run.run_id, &invocation.id).await? {
                 return Ok(BatchResult::Inactive);

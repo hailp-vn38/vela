@@ -51,3 +51,6 @@ mod observation;
 mod skills;
 #[path = "runtime_contract/tools.rs"]
 mod tools;
+
+#[path = "runtime_contract/artifacts.rs"]
+mod artifacts;

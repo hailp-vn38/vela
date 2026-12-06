@@ -55,6 +55,9 @@ pub(crate) async fn execute(
         if effective.tools.contains("skill") && !skills.available(&effective.skills).is_empty() {
             definitions.push(catalog::skill_definition());
         }
+        if effective.tools.contains("artifact_read") {
+            definitions.push(catalog::artifact_read_definition());
+        }
         if capped {
             definitions.clear();
         }

@@ -36,3 +36,7 @@ pub(crate) fn validate_host_call(
 pub(crate) fn skill_definition() -> ModelTool {
     ModelTool { name: "skill".into(), description: "Load the full instructions of a specialist skill by id. Only skills listed in <available_skills> can be loaded.".into(), input_schema: serde_json::json!({"type":"object", "properties":{"id":{"type":"string"}}, "required":["id"], "additionalProperties":false}) }
 }
+
+pub(crate) fn artifact_read_definition() -> ModelTool {
+    ModelTool { name: "artifact_read".into(), description: "Read a bounded UTF-8 text excerpt from a committed artifact in the current session family by artifact_id.".into(), input_schema: serde_json::json!({"type":"object", "properties":{"artifact_id":{"type":"string"},"offset_bytes":{"type":"integer"},"max_bytes":{"type":"integer"}}, "required":["artifact_id"], "additionalProperties":false}) }
+}
