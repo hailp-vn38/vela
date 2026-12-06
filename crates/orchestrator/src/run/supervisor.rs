@@ -147,7 +147,9 @@ impl Shared {
                 run,
                 agent,
                 self.cancel.child_token(),
-                Vec::new(),
+                self.cancel.clone(),
+                self.tools.clone(),
+                self.artifacts.clone(),
             ));
             active.insert(id, task);
         }

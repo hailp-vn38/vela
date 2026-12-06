@@ -298,3 +298,106 @@ async fn history_exposes_durable_user_message_only_to_owner() {
     );
     orch.shutdown().await;
 }
+
+struct ToolGateway(std::sync::atomic::AtomicUsize);
+#[async_trait::async_trait]
+impl ModelGateway for ToolGateway {
+    fn providers(&self) -> Vec<ModelProvider> {
+        vec![ModelProvider::new("provider", "fingerprint")]
+    }
+    async fn complete(
+        &self,
+        request: &ModelRequest,
+        _: &CancellationToken,
+        _: StreamSink<'_>,
+    ) -> Result<ModelResponse, GatewayError> {
+        let n = self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if n == 0 {
+            Ok(ModelResponse {
+                text: String::new(),
+                finish_reason: "tool_calls".into(),
+                tool_calls: vec![orchestrator::ModelToolCall {
+                    id: "call-1".into(),
+                    name: "echo".into(),
+                    arguments: serde_json::json!({"value":"hello"}),
+                }],
+                usage: None,
+            })
+        } else {
+            assert!(
+                request
+                    .messages
+                    .iter()
+                    .any(|m| m.tool_call_id.as_deref() == Some("call-1") && m.text == "hello")
+            );
+            Ok(ModelResponse {
+                text: "finished".into(),
+                finish_reason: "stop".into(),
+                tool_calls: vec![],
+                usage: None,
+            })
+        }
+    }
+}
+struct EchoTool;
+#[async_trait::async_trait]
+impl orchestrator::HostTool for EchoTool {
+    fn descriptor(&self) -> orchestrator::ToolDescriptor {
+        orchestrator::ToolDescriptor {
+            name: "echo".into(),
+            description: "Echo".into(),
+            input_schema: serde_json::json!({"type":"object","properties":{"value":{"type":"string"}},"required":["value"]}),
+            effect: orchestrator::ToolEffect::ReadOnly,
+        }
+    }
+    async fn execute(
+        &self,
+        ctx: orchestrator::ToolContext,
+        args: serde_json::Value,
+    ) -> Result<orchestrator::ToolOutcome, orchestrator::ToolError> {
+        Ok(orchestrator::ToolOutcome {
+            call_id: ctx.scope().tool_call_id.clone(),
+            content: args["value"].as_str().unwrap().into(),
+            metadata: serde_json::json!({}),
+        })
+    }
+}
+#[tokio::test]
+async fn model_calls_tool_then_receives_result() {
+    let dir = tempfile::tempdir().unwrap();
+    let orch = Orchestrator::builder(OrchestratorConfig::new(dir.path()))
+        .gateway(Arc::new(ToolGateway(std::sync::atomic::AtomicUsize::new(
+            0,
+        ))))
+        .agents(vec![
+            AgentDefinition::new("agent", "provider", "model").with_allowed_tools(["echo"]),
+        ])
+        .host_tools(vec![Arc::new(EchoTool)])
+        .build()
+        .await
+        .unwrap();
+    let caller = orchestrator::CallerContext::new("owner", "workspace");
+    let session = orch.sessions().create(&caller, "agent").await.unwrap();
+    let turn = orch
+        .sessions()
+        .submit(&caller, &session, "hello")
+        .await
+        .unwrap();
+    let result = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+        loop {
+            let result = orch
+                .sessions()
+                .result(&caller, &session, &turn.turn_id)
+                .await
+                .unwrap();
+            if result.status != orchestrator::RunStatus::Running {
+                break result;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(result.output.as_deref(), Some("finished"));
+    orch.shutdown().await;
+}
