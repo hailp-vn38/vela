@@ -303,3 +303,36 @@ async fn shutdown_drain_allows_active_turn_to_finish() {
     assert_eq!(result.output.as_deref(), Some("drained"));
     reopened.shutdown().await.unwrap();
 }
+
+#[cfg(feature = "test-support")]
+#[tokio::test]
+async fn supervisor_sweep_recovers_dropped_admission_trigger() {
+    let dir = tempfile::tempdir().unwrap();
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let mut runtime = orchestrator::RuntimeConfig::default();
+    runtime.supervisor_sweep = std::time::Duration::from_millis(100);
+    let orch = Orchestrator::builder(OrchestratorConfig::new(dir.path()).with_runtime(runtime))
+        .gateway(Arc::new(RecordingGateway(tx)))
+        .agents(vec![AgentDefinition::new("agent", "provider", "model")])
+        .build()
+        .await
+        .unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    orch.set_drop_admission_triggers(true);
+    let caller = orchestrator::CallerContext::new("owner", "workspace");
+    let session = orch.sessions().create(&caller, "agent").await.unwrap();
+    orch.sessions()
+        .submit(&caller, &session, "hello")
+        .await
+        .unwrap();
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(20), rx.recv())
+            .await
+            .is_err()
+    );
+    tokio::time::timeout(std::time::Duration::from_secs(1), rx.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    orch.shutdown().await.unwrap();
+}

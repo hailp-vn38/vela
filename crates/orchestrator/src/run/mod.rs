@@ -128,6 +128,10 @@ pub struct OrchestratorBuilder {
 }
 impl Orchestrator {
     #[cfg(feature = "test-support")]
+    pub fn set_drop_admission_triggers(&self, enabled: bool) {
+        self.supervisor.set_drop_triggers(enabled);
+    }
+    #[cfg(feature = "test-support")]
     pub fn fail_next_admission_before_commit(&self) {
         self.store
             .fail_admission
