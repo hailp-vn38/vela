@@ -20,3 +20,5 @@ pub(crate) async fn build_request(
         limits: agent.limits.clone(),
     })
 }
+
+mod watchdog;
