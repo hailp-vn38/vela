@@ -1,6 +1,6 @@
 # 11: `orchestrator`: module `model`, `agent`, `tool`, `skill`
 
-Status: ready-for-agent
+Status: resolved
 
 **What to build:** Các kiểu và hợp đồng nền của orchestrator, chưa có runtime: port `ModelGateway` và kiểu message, `AgentDefinition` nhận instructions dạng chuỗi, hợp đồng `HostTool`, quét và nạp skill.
 
@@ -40,10 +40,17 @@ Xem spec: [D8](../spec.md#d8-gateway-mới-là-modelgateway-duy-nhất). TK §3.
 
 ## Acceptance
 
-- [ ] `cargo tree -p orchestrator -e normal` không có `llm`, `reqwest`.
-- [ ] `AgentDefinition::with_instructions("...")` dựng được agent; không còn API nào nhận đường dẫn prompt.
-- [ ] Không còn `project_instructions` trong crate.
-- [ ] `ModelUsage::estimate`, `strip_thinking_blocks` cho cùng kết quả với bản cũ (chép ca test).
-- [ ] `scripts/agent-test.sh package orchestrator` xanh; `scripts/check-crate-seams.sh` xanh.
+- [x] `cargo tree -p orchestrator -e normal` không có `llm`, `reqwest`.
+- [x] `AgentDefinition::with_instructions("...")` dựng được agent; không còn API nào nhận đường dẫn prompt.
+- [x] Không còn `project_instructions` trong crate.
+- [x] `ModelUsage::estimate`, `strip_thinking_blocks` cho cùng kết quả với bản cũ (chép ca test).
+- [x] `scripts/agent-test.sh package orchestrator` xanh; `scripts/check-crate-seams.sh` xanh.
 
 ## Comments
+
+- Nguồn: `orchestrator-agent-0.7.1` trong Cargo registry. Dependency thêm: `tokio` feature `fs`, `io-util`; dev-dependency `tempfile`.
+- Đã chuyển `skill_document_round_trip_and_validation`, `skill_id_rules`, `error_codes_are_stable`, `strip_thinking_handles_prefilled_and_multiple_blocks`, `model_usage_estimates_missing_fields_and_preserves_measured_tokens`. Kiểm tra parser frontmatter qua `SkillDocument` public.
+- `m0_library_shell`: `at46_valid_wiring_builds_without_remote_calls`, `rejects_invalid_agents_with_codes`, `rejects_bad_tools_with_codes`, `build_inside_existing_runtime_does_not_nest_a_runtime` cần builder nên chuyển ở ticket 13/15; `fingerprint_ignores_secret_and_timeout_but_tracks_endpoint`, `rejects_invalid_llm_config_with_codes`, `secrets_are_redacted_everywhere` kiểm backend/config/secret cũ đã bỏ và phần fingerprint server thuộc ticket 20.
+- `m2_tools_skills`: các test chạy turn, skill loading, reload và build cần runtime; chuyển ở ticket 13/15. `frontmatter_parsing` được bao phủ qua `skill_document_round_trip_and_validation`; `xml_escape_blocks_tag_injection` và `list_related_skips_hidden_files_and_directories` cần kiểm qua runtime ở ticket 13, không truy cập hàm nội bộ.
+- Gateway tests dùng collector/client/`llm` không chuyển: `collects_text_until_done`, `truncated_or_failed_stream_discards_text`, `tool_calls_are_returned_only_after_done`, `error_after_complete_tool_call_yields_no_calls`, `malformed_tool_arguments_are_a_protocol_error`, `consecutive_tool_results_are_grouped_into_one_message`, `error_mapping_never_exposes_raw_text`, `twenty_text_fragments_stream_in_order_and_assemble`, `tool_call_ready_then_error_is_a_preview_only`, `context_overflow_is_classified_without_leaking_text`, `collect_strips_thinking_blocks_from_stream_and_final_text`, `collect_rejects_empty_or_thinking_only_completion_without_tools`, `client_gateway_delegates_to_custom_executor_with_usage_and_timeout`, `http_safety_net_outlasts_the_watchdog_total_limit`; kiểm adapter ở ticket 20. `model_params_validation_and_cache_key` và `gateway_error_class_matches_spec_table` kiểm chi tiết nội bộ; kiểm qua runtime ở ticket 13/15.
+- Kiểm tra: `scripts/agent-test.sh targeted {model_contract,skill_contract,agent_contract,tool_contract} orchestrator` (chạy riêng từng lệnh), `scripts/agent-test.sh package orchestrator`, `scripts/check-crate-seams.sh` đều PASS; cargo tree normal không có `llm` hoặc `reqwest`. Không có `project_instructions` hoặc `prompt_path` trong crate.
