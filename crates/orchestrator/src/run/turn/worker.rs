@@ -197,15 +197,13 @@ pub(crate) async fn execute(
                         )
                         .await
                     }
-                    Ok(BatchResult::RetryLater(message)) => {
-                        tracing::warn!(%message, "tool retry not yet wired");
-                        terminal(
+                    Ok(BatchResult::RetryLater(_message)) => {
+                        gateway_failure(
                             &store,
                             &emitter,
                             &run,
-                            RunStatus::Interrupted,
-                            "TOOL_RETRY_LATER",
-                            "retry required",
+                            crate::GatewayError::Provider,
+                            runtime.max_resume_attempts,
                         )
                         .await;
                     }

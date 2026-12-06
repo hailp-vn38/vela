@@ -327,3 +327,65 @@ async fn tool_invocation_events_follow_durable_transitions() {
     assert_eq!(events, ["tool.started", "tool.completed"]);
     orch.shutdown().await.unwrap();
 }
+
+struct RetryTool;
+#[async_trait::async_trait]
+impl orchestrator::HostTool for RetryTool {
+    fn descriptor(&self) -> orchestrator::ToolDescriptor {
+        orchestrator::ToolDescriptor {
+            name: "echo".into(),
+            description: "Retry".into(),
+            input_schema: serde_json::json!({"type":"object","properties":{"value":{"type":"string"}},"required":["value"]}),
+            effect: orchestrator::ToolEffect::Resumable,
+        }
+    }
+    async fn execute(
+        &self,
+        _: orchestrator::ToolContext,
+        _: serde_json::Value,
+    ) -> Result<orchestrator::ToolOutcome, orchestrator::ToolError> {
+        Err(orchestrator::ToolError {
+            code: orchestrator::CODE_TOOL_RETRY_LATER.into(),
+            message: "temporary".into(),
+        })
+    }
+}
+#[tokio::test]
+async fn resumable_tool_retry_enters_waiting_retry() {
+    let dir = tempfile::tempdir().unwrap();
+    let orch = Orchestrator::builder(OrchestratorConfig::new(dir.path()))
+        .gateway(Arc::new(ToolGateway(std::sync::atomic::AtomicUsize::new(
+            0,
+        ))))
+        .agents(vec![
+            AgentDefinition::new("agent", "provider", "model").with_allowed_tools(["echo"]),
+        ])
+        .host_tools(vec![Arc::new(RetryTool)])
+        .build()
+        .await
+        .unwrap();
+    let caller = orchestrator::CallerContext::new("owner", "workspace");
+    let session = orch.sessions().create(&caller, "agent").await.unwrap();
+    let turn = orch
+        .sessions()
+        .submit(&caller, &session, "hello")
+        .await
+        .unwrap();
+    let result = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+        loop {
+            let result = orch
+                .sessions()
+                .result(&caller, &session, &turn.turn_id)
+                .await
+                .unwrap();
+            if result.status != orchestrator::RunStatus::Running {
+                break result;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(result.status, orchestrator::RunStatus::WaitingRetry);
+    orch.shutdown().await.unwrap();
+}
