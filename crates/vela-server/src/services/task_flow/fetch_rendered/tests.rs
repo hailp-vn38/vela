@@ -5,7 +5,6 @@ use orchestrator_agent_rs::{
     ModelRole, Orchestrator, OrchestratorConfig, ProviderAuth, RequestLimits, RunStatus,
     SecretString, test_support::ScriptedGateway,
 };
-use orchestrator_flow_rs::{HtmlTool, HtmlToolKind, HtmlWorkspace};
 use serde_json::json;
 
 use super::FetchRenderedHtmlTool;
@@ -13,6 +12,7 @@ use crate::browser::{
     PageLoad,
     testing::{FakeBrowser, FakeCall},
 };
+use crate::services::task_flow::tools::{HtmlTool, HtmlToolKind, HtmlWorkspace};
 
 #[test]
 fn fetch_rendered_tool_is_read_only_and_reports_missing_browser_clearly() {
