@@ -2,7 +2,8 @@
 #[cfg(feature = "test-support")]
 use super::FeedFault;
 use super::redaction::{MIN_SECRET_LEN, redact_all, redact_value};
-use super::{DeltaFilter, ExecutionEvent, Subscription, now_ms};
+use super::{DeltaFilter, ExecutionEvent, Subscription, TaskSubscription, now_ms};
+use crate::{TaskEvent, TaskScope};
 use serde_json::Value;
 use std::fmt;
 use std::sync::Arc;
@@ -11,6 +12,7 @@ use tokio_util::sync::CancellationToken;
 
 struct FeedInner {
     tx: broadcast::Sender<ExecutionEvent>,
+    task_tx: broadcast::Sender<TaskEvent>,
     closed: CancellationToken,
     secrets: Vec<String>,
     delta_max_bytes: usize,
@@ -40,6 +42,7 @@ impl ExecutionFeed {
         Self {
             inner: Arc::new(FeedInner {
                 tx: broadcast::channel(capacity).0,
+                task_tx: broadcast::channel(capacity).0,
                 closed: CancellationToken::new(),
                 secrets,
                 delta_max_bytes,
@@ -67,6 +70,23 @@ impl ExecutionFeed {
             root_session_id,
             self.inner.closed.clone(),
         )
+    }
+
+    /// Task events of one scope, or of every scope when `scope` is `None`.
+    pub(crate) fn subscribe_tasks(&self, scope: Option<TaskScope>) -> TaskSubscription {
+        TaskSubscription::new(
+            self.inner.task_tx.subscribe(),
+            scope,
+            self.inner.closed.clone(),
+        )
+    }
+
+    pub(crate) fn has_task_subscribers(&self) -> bool {
+        self.inner.task_tx.receiver_count() > 0
+    }
+
+    pub(crate) fn publish_task(&self, event: TaskEvent) {
+        let _ = self.inner.task_tx.send(event);
     }
 
     pub(crate) fn subscribe_raw(&self) -> broadcast::Receiver<ExecutionEvent> {

@@ -1,5 +1,6 @@
 //! Subscription chỉ nhận event của một session family.
 use super::{ExecutionEvent, FeedItem};
+use crate::{TaskEvent, TaskScope};
 use std::fmt;
 use tokio::sync::broadcast;
 use tokio_util::sync::CancellationToken;
@@ -70,5 +71,74 @@ impl Subscription {
             closed,
             finished: false,
         }
+    }
+}
+
+/// Stream of Task events of one scope (or of every scope). Slow or dropped subscribers never
+/// block the runtime; a lagging one gets [`FeedItem::ResyncRequired`] and ends. It yields only
+/// [`FeedItem::Task`] and `ResyncRequired`.
+pub struct TaskSubscription {
+    rx: broadcast::Receiver<TaskEvent>,
+    scope: Option<TaskScope>,
+    closed: CancellationToken,
+    finished: bool,
+}
+
+impl TaskSubscription {
+    pub(super) fn new(
+        rx: broadcast::Receiver<TaskEvent>,
+        scope: Option<TaskScope>,
+        closed: CancellationToken,
+    ) -> Self {
+        Self {
+            rx,
+            scope,
+            closed,
+            finished: false,
+        }
+    }
+
+    /// Next event. `None`: the feed is closed (shutdown) or the subscription ended after
+    /// `ResyncRequired`.
+    pub async fn recv(&mut self) -> Option<FeedItem> {
+        if self.finished {
+            return None;
+        }
+        loop {
+            tokio::select! {
+                biased;
+                received = self.rx.recv() => match received {
+                    Ok(event) if self.matches(&event) => return Some(FeedItem::Task(event)),
+                    Ok(_) => {}
+                    Err(broadcast::error::RecvError::Lagged(_)) => {
+                        self.finished = true;
+                        return Some(FeedItem::ResyncRequired);
+                    }
+                    Err(broadcast::error::RecvError::Closed) => {
+                        self.finished = true;
+                        return None;
+                    }
+                },
+                () = self.closed.cancelled() => {
+                    self.finished = true;
+                    return None;
+                }
+            }
+        }
+    }
+
+    fn matches(&self, event: &TaskEvent) -> bool {
+        let (owner, workspace) = event.owner_and_workspace();
+        self.scope
+            .as_ref()
+            .is_none_or(|s| s.owner_id == owner && s.workspace_id == workspace)
+    }
+}
+
+impl fmt::Debug for TaskSubscription {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TaskSubscription")
+            .field("scope", &self.scope)
+            .finish_non_exhaustive()
     }
 }

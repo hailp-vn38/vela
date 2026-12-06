@@ -12,6 +12,7 @@ pub struct OrchestratorBuilder {
     pub(super) gateway: Option<Arc<dyn ModelGateway>>,
     pub(super) agents: Vec<AgentDefinition>,
     pub(super) tools: Vec<Arc<dyn HostTool>>,
+    pub(super) clock: Option<Arc<dyn crate::Clock>>,
     #[cfg(feature = "test-support")]
     pub(super) feed_fault: Option<Arc<crate::feed::FeedFault>>,
     #[cfg(feature = "test-support")]
@@ -29,6 +30,11 @@ impl OrchestratorBuilder {
     /// Adds tools; calling it again appends to the ones already given.
     pub fn host_tools(mut self, tools: Vec<Arc<dyn HostTool>>) -> Self {
         self.tools.extend(tools);
+        self
+    }
+    /// Wall clock for task timestamps; defaults to the system clock.
+    pub fn clock(mut self, clock: Arc<dyn crate::Clock>) -> Self {
+        self.clock = Some(clock);
         self
     }
     /// Test hook: distorts feed publication after the database commit.
@@ -150,8 +156,16 @@ impl OrchestratorBuilder {
             wake: Arc::new(tokio::sync::Notify::new()),
             drop_wakes: Arc::default(),
         };
+        let tasks = Arc::new(super::tasks::TaskCore::new(
+            env.clone(),
+            self.clock.unwrap_or_else(|| Arc::new(crate::SystemClock)),
+            self.config.default_root_agent.clone(),
+            self.config.default_timezone.clone(),
+        ));
         let supervisor = supervisor::Supervisor::start(env, recovery.clone()).await;
+        tasks.recover().await?;
         Ok(Orchestrator {
+            tasks,
             store,
             agents,
             gateway,

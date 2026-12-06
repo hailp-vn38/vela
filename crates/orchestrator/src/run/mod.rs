@@ -8,6 +8,10 @@ pub struct OrchestratorConfig {
     pub store_dir: PathBuf,
     pub runtime: crate::RuntimeConfig,
     pub skills_dir: Option<PathBuf>,
+    /// Root agent of a Task created without `root_agent`; `None` picks the first `Primary` agent.
+    pub default_root_agent: Option<String>,
+    /// IANA timezone name for calendar schedules (used by the scheduler).
+    pub default_timezone: String,
 }
 impl OrchestratorConfig {
     pub fn new(path: impl Into<PathBuf>) -> Self {
@@ -15,6 +19,8 @@ impl OrchestratorConfig {
             store_dir: path.into(),
             runtime: crate::RuntimeConfig::default(),
             skills_dir: None,
+            default_root_agent: None,
+            default_timezone: "UTC".to_owned(),
         }
     }
     pub fn with_skills_dir(mut self, path: impl Into<PathBuf>) -> Self {
@@ -36,6 +42,7 @@ pub struct Orchestrator {
     recovery: recovery::Recovery,
     artifacts: crate::artifact::ArtifactStore,
     skills: crate::skill::SkillHandle,
+    tasks: Arc<tasks::TaskCore>,
     skills_dir: Option<PathBuf>,
     tool_names: HashSet<String>,
     store_dir: PathBuf,
@@ -52,6 +59,7 @@ impl Orchestrator {
     /// the store, so the next `build` on the same directory runs startup recovery.
     pub async fn crash(&self) {
         self.supervisor.crash().await;
+        self.tasks.abort_watchers();
         self.emitter.feed().close();
         self.store.close().await;
     }
@@ -76,12 +84,16 @@ impl Orchestrator {
     pub fn agents(&self) -> Agents<'_> {
         Agents(self)
     }
+    pub fn tasks(&self) -> Tasks<'_> {
+        Tasks(self)
+    }
     pub fn builder(config: OrchestratorConfig) -> OrchestratorBuilder {
         OrchestratorBuilder {
             config,
             gateway: None,
             agents: Vec::new(),
             tools: Vec::new(),
+            clock: None,
             #[cfg(feature = "test-support")]
             feed_fault: None,
             #[cfg(feature = "test-support")]
@@ -92,6 +104,7 @@ impl Orchestrator {
     /// releases the owner lock. Interrupted runs resume at the next startup. Calling it again is a no-op.
     pub async fn shutdown(&self) -> Result<(), OrchestratorError> {
         self.supervisor.shutdown().await?;
+        self.tasks.join_watchers().await;
         self.emitter.feed().close();
         self.store.close().await;
         Ok(())
@@ -128,3 +141,5 @@ pub use operations::Operations;
 pub use sessions::Sessions;
 pub use sessions_submit::MAX_SUBMIT_ARTIFACTS;
 pub use skills::Skills;
+mod tasks;
+pub use tasks::Tasks;

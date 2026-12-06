@@ -76,7 +76,7 @@ async fn at02_at03_root_calls_reviewer_and_gets_envelope_with_session_and_text()
     assert_eq!(cr.status, RunStatus::Completed);
     assert_eq!(cr.output.as_deref(), Some("Found 3 issues"));
 
-    // Không có bảng `tasks` (TaskManager không có state riêng).
+    // Subagent không tạo Task: delegation chỉ dùng `sessions`, không có bảng riêng cho child.
     let tables: Vec<String> = sqlx::query("SELECT name FROM sqlite_master WHERE type='table'")
         .fetch_all(&mut c)
         .await
@@ -84,7 +84,12 @@ async fn at02_at03_root_calls_reviewer_and_gets_envelope_with_session_and_text()
         .iter()
         .map(|r| r.get(0))
         .collect();
-    assert!(!tables.iter().any(|t| t == "tasks"), "{tables:?}");
+    assert!(!tables.iter().any(|t| t == "child_sessions"), "{tables:?}");
+    let task_rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM tasks")
+        .fetch_one(&mut c)
+        .await
+        .unwrap();
+    assert_eq!(task_rows, 0);
 }
 
 #[tokio::test]

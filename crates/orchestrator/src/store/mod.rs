@@ -12,6 +12,7 @@ mod query;
 mod recovery;
 mod run;
 mod session;
+mod task;
 mod tool_operation;
 mod transcript;
 mod types;
@@ -21,6 +22,7 @@ pub(crate) use recovery::{
     CODE_EXHAUSTED, CODE_NO_EFFECT, CODE_SHUTTING_DOWN, CODE_STORE_UNAVAILABLE, RecoveryPolicy,
     RecoveryReport, Resolution,
 };
+pub(crate) use task::{NewTask, ProgressUpdate, TaskInsertError, TerminalUpdate};
 pub(crate) use types::*;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

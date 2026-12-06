@@ -33,8 +33,16 @@ mod artifact;
 pub use artifact::{ArtifactDownload, ArtifactInput};
 pub use tool::{ArtifactReader, ToolArtifacts, ToolCheckpoint, ToolOperationHandle};
 
+mod clock;
+pub use clock::{Clock, SystemClock};
+mod task;
+pub use task::{
+    AgentCatalogEntry, CreateTask, DEFAULT_OWNER_ID, DEFAULT_WORKSPACE_ID, Followup,
+    FollowupStatus, ResolveStuckTool, ScopeFilter, StuckToolDecision, Task, TaskDetail,
+    TaskEvent, TaskFilter, TaskRecipeRequest, TaskScope, TaskSource, TaskStatus,
+};
 mod feed;
-pub use feed::{ExecutionEvent, FeedItem, Subscription};
+pub use feed::{ExecutionEvent, FeedItem, Subscription, TaskSubscription};
 mod store;
 
 #[cfg(feature = "test-support")]
@@ -43,5 +51,5 @@ pub mod test_support;
 mod run;
 pub use run::{
     Agents, Artifacts, MAX_SUBMIT_ARTIFACTS, Operations, Orchestrator, OrchestratorBuilder,
-    OrchestratorConfig, Sessions, Skills,
+    OrchestratorConfig, Sessions, Skills, Tasks,
 };

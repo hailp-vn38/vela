@@ -2,6 +2,8 @@
 use crate::{error::OrchestratorError, store::SessionStore};
 use std::path::Path;
 
+mod clock;
+pub use clock::FakeClock;
 mod scripted;
 pub use scripted::ScriptedGateway;
 pub use crate::artifact::ArtifactFault;

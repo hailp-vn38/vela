@@ -52,10 +52,13 @@ impl ExecutionEvent {
     }
 }
 
-/// Một phần tử của [`super::Subscription`].
+/// Một phần tử của [`super::Subscription`] hoặc [`super::TaskSubscription`].
 #[derive(Debug, Clone, PartialEq)]
 pub enum FeedItem {
+    /// Chỉ từ `Subscription` của một session family.
     Event(ExecutionEvent),
+    /// Chỉ từ `TaskSubscription`.
+    Task(crate::TaskEvent),
     /// Subscriber đã mất event (broadcast `Lagged`). Subscription này kết thúc ngay sau đó:
     /// bỏ preview chưa xác nhận, mở subscription mới **trước** rồi lấy snapshot mới.
     ResyncRequired,

@@ -164,3 +164,58 @@ CREATE INDEX idx_sessions_parent ON sessions(parent_session_id);
 
 CREATE INDEX idx_tool_operations_open ON tool_operations(status)
     WHERE status IN ('submitting','running','downloading');
+
+-- Task: a unit of background work that owns a root session. Timestamps are unix milliseconds
+-- taken from the `Clock` port. `references_json` is an opaque JSON array of strings.
+CREATE TABLE tasks (
+    id TEXT PRIMARY KEY,
+    owner_id TEXT NOT NULL,
+    workspace_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    instructions TEXT NOT NULL,
+    agent_id TEXT NOT NULL,
+    source TEXT NOT NULL CHECK (source IN ('voice','api','chat','schedule','autoflow')),
+    schedule_id TEXT,
+    dedupe_key TEXT,
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    active_session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    followup_session_id TEXT REFERENCES sessions(id) ON DELETE SET NULL,
+    latest_turn_id TEXT,
+    status TEXT NOT NULL CHECK (status IN
+        ('queued','running','waiting','completed','failed','cancelled','interrupted','stopped')),
+    active_subagent TEXT,
+    active_tool TEXT,
+    progress_summary TEXT,
+    output_preview TEXT,
+    references_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(references_json)),
+    wait_reason TEXT,
+    next_attempt_at INTEGER,
+    error_code TEXT,
+    error_message TEXT,
+    created_at INTEGER NOT NULL,
+    started_at INTEGER,
+    updated_at INTEGER NOT NULL,
+    finished_at INTEGER
+);
+
+CREATE TABLE task_followups (
+    id TEXT PRIMARY KEY,
+    task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    text TEXT NOT NULL,
+    source TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('pending','submitted','cancelled')),
+    submitted_turn_id TEXT,
+    created_at INTEGER NOT NULL,
+    submitted_at INTEGER
+);
+
+CREATE INDEX idx_tasks_scope_created ON tasks(owner_id, workspace_id, created_at DESC);
+
+CREATE INDEX idx_tasks_session ON tasks(session_id);
+
+CREATE INDEX idx_tasks_status ON tasks(status);
+
+CREATE UNIQUE INDEX idx_tasks_dedupe_active ON tasks(dedupe_key)
+    WHERE dedupe_key IS NOT NULL AND status IN ('queued','running','waiting');
+
+CREATE INDEX idx_followups_pending ON task_followups(task_id, status, created_at);
