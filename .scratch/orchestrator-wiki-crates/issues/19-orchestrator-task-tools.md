@@ -67,3 +67,10 @@ Xem spec: [Interface đích](../spec.md#interface-đích). TK §3.4 (test thỏa
 - Export phần Task cuối (`lib.rs`): `Tasks`, `Schedules`, `TaskTools`, `CreateTask`, `TaskFilter`, `ScopeFilter`, `TaskScope`, `Task`, `TaskDetail`, `TaskStatus`, `TaskSource`, `TaskEvent`, `Followup`, `FollowupStatus`, `ResolveStuckTool`, `StuckToolDecision`, `AgentCatalogEntry`, `TaskRecipeRequest`, `CreateSchedule`, `ScheduleFilter`, `ScheduleView`, `ScheduleKind/ActionKind/SessionMode/Status`, `Priority`, `TaskRecipe` + kiểu recipe, `Clock`, `SystemClock`, `TaskSubscription`, `TaskToolSpec`, `TaskToolError`, `DEFAULT_OWNER_ID/WORKSPACE_ID`; `test_support::FakeClock`. Không export: `RecipeProviderRuntime`, `Core`.
 - Dependency: không thêm.
 - Test không ổn định: `package orchestrator` rớt lần đầu sau build nguội ở `m6_observation` (`child_start < child_done && child_done < parent_done`), chạy lại xanh; không sửa.
+
+### Rà soát sau code-review: lý do giữ
+
+- `TaskSource::Voice` cố định cho tool tạo Task từ run (`src/run/task_tools/call.rs`): crate này chỉ phục vụ kênh giọng nói qua tool `task_*`/`reminder_*`; nguồn đặt cứng để budget (`core.rs`: 5 phút / 5 phút / 30 lần) giống flow. Nếu sau này có kênh khác gọi tool thì mở tham số nguồn trên `TaskTools`, không đổi hành vi hiện tại.
+- Đổi schema/kết quả JSON so với flow (bỏ `flow_id`, `task_list` trả `{count, tasks, next_cursor}`, `task_detail` trả `{task, followups, sessions[]}`) là hệ quả của mô hình dữ liệu mới (Task nằm trong store chung của orchestrator, không còn `flow_id`); tên trường vào của schema (kể cả `related_wiki_links`) giữ nguyên để prompt không đổi. Server (ticket 25/26) cập nhật nơi đọc kết quả.
+- `dedupe_key` toàn cục, `TaskFilter.query`, ba config mới: xem Comments ticket 16.
+- `OperatorContext`, `VerifiedToolResolution`, `WaitingDescendant`, `CancelReason` và các export ngoài TK §3.3: xem Comments ticket 15.

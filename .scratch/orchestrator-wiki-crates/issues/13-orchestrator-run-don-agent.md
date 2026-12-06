@@ -37,11 +37,11 @@ Xem spec: [D8](../spec.md#d8-gateway-mới-là-modelgateway-duy-nhất). TK §3.
 
 ## Acceptance
 
-- [ ] Toàn bộ test m1 và phần tool loop của m2 có mặt (cùng tên hàm) và xanh, trừ những test đã ghi lý do bỏ.
-- [ ] `prompt_has_base_then_instructions_then_skills`: thứ tự ba khối trong system prompt đúng.
-- [ ] `tool_timeout_uses_paused_clock`: tool treo, `tokio::time::advance` qua `tool_timeout` → invocation `TimedOut` mà test không chờ thật.
-- [ ] `shutdown_joins_background_tasks`: sau `shutdown().await`, không task nền nào còn chạy (kiểm bằng counter trong `test-support` hoặc `JoinHandle::is_finished`).
-- [ ] `scripts/agent-test.sh package orchestrator` xanh.
+- [x] Toàn bộ test m1 và phần tool loop của m2 có mặt (cùng tên hàm) và xanh, trừ những test đã ghi lý do bỏ.
+- [x] `prompt_has_base_then_instructions_then_skills`: thứ tự ba khối trong system prompt đúng.
+- [x] `tool_timeout_uses_paused_clock`: tool treo, `tokio::time::advance` qua `tool_timeout` → invocation `TimedOut` mà test không chờ thật.
+- [x] `shutdown_joins_background_tasks`: sau `shutdown().await`, không task nền nào còn chạy (kiểm bằng counter trong `test-support` hoặc `JoinHandle::is_finished`).
+- [x] `scripts/agent-test.sh package orchestrator` xanh.
 
 ## Comments
 
@@ -61,3 +61,7 @@ Xem spec: [D8](../spec.md#d8-gateway-mới-là-modelgateway-duy-nhất). TK §3.
 - Dependency: dev-dependency `tokio` bật `test-util`; `futures-util`, `sha2` đến từ WIP artifact (ticket 15).
 - WIP artifact (`artifact/`, tool `artifact_read`, `tool_checkpoint`) thuộc 14/15 vẫn nằm trong nhánh (đã biên dịch và có test); ticket 15 hoàn thiện bề mặt.
 - Còn cảnh báo `dead_code` ở `run/executor` (hàm cho subagent/recovery chưa dùng): để ticket 14 dùng.
+
+### Rà soát sau code-review
+
+- Tick Acceptance sau khi kiểm: `prompt_has_base_then_instructions_then_skills` (`tests/runtime_contract/skills.rs`), `tool_timeout_uses_paused_clock` (`tests/runtime_contract/tools.rs`), `shutdown_joins_background_tasks` (`tests/runtime_contract/observation.rs`) có mặt và xanh; các test m1/m2 từng hoãn sang ticket 14/15 đã có ở `tests/m1_single_agent/{live_config,retry,lifecycle}.rs` và `tests/m2_tool_loop/skills_reload.rs`; hai test còn lại (`mandatory_base_and_project_instructions...`, `build_and_public_scan_share...`) đã ghi lý do bỏ ở trên.
