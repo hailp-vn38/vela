@@ -119,7 +119,7 @@ impl ModelGateway for SkillGateway {
     }
 }
 #[tokio::test]
-async fn agent_loads_permitted_skill_through_builtin_tool() {
+async fn at08_skill_loaded_into_history_and_catalog_lists_only_allowed() {
     let dir = tempfile::tempdir().unwrap();
     let skills = dir.path().join("skills");
     std::fs::create_dir_all(skills.join("guide")).unwrap();
@@ -165,6 +165,17 @@ async fn agent_loads_permitted_skill_through_builtin_tool() {
     .await
     .unwrap();
     assert_eq!(result.output.as_deref(), Some("done"));
+    let history = orch
+        .sessions()
+        .history(&caller, &session, orchestrator::PageRequest::first(100))
+        .await
+        .unwrap();
+    assert!(
+        history.items.iter().any(
+            |message| message.tool_call_id.as_deref() == Some("call-skill")
+                && message.text.contains("Follow these steps")
+        )
+    );
     orch.shutdown().await.unwrap();
 }
 
