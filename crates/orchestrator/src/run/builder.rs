@@ -68,8 +68,10 @@ impl OrchestratorBuilder {
         self
     }
 
-    pub async fn build(self) -> Result<Orchestrator, OrchestratorError> {
+    pub async fn build(mut self) -> Result<Orchestrator, OrchestratorError> {
         self.config.runtime.validate()?;
+        let task_slot = super::task_tools::Slot::default();
+        self.tools.extend(super::task_tools::host_tools(&task_slot));
         let recipes = Arc::new(crate::recipe::RecipeSet::new(
             self.recipes,
             self.recipe_context_limit_tokens,
@@ -208,7 +210,7 @@ impl OrchestratorBuilder {
             },
             self.config.scheduler_tick,
         );
-        Ok(Orchestrator {
+        let core = Arc::new(super::Core {
             tasks,
             recipes,
             store,
@@ -224,7 +226,9 @@ impl OrchestratorBuilder {
             tool_names,
             store_dir: self.config.store_dir,
             runtime: self.config.runtime,
-        })
+        });
+        let _ = task_slot.set(Arc::downgrade(&core));
+        Ok(Orchestrator { core })
     }
 }
 

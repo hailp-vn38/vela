@@ -207,3 +207,39 @@ async fn the_agent_surface_works_end_to_end() {
 
     o.shutdown().await.unwrap();
 }
+
+/// Compile-time proof that the Task part of the surface is public (ticket 19).
+#[allow(dead_code)]
+fn task_names_are_public(
+    _: (&orchestrator::Tasks<'_>, &orchestrator::Schedules<'_>, Option<orchestrator::TaskTools>),
+    _: (Option<orchestrator::CreateTask>, Option<orchestrator::TaskFilter>, Option<orchestrator::ScopeFilter>),
+    _: (Option<orchestrator::TaskScope>, Option<orchestrator::TaskStatus>, Option<orchestrator::TaskEvent>),
+    _: (Option<orchestrator::CreateSchedule>, Option<orchestrator::ScheduleView>, Option<orchestrator::RecipeMetadata>),
+    _: (Option<Arc<dyn orchestrator::TaskRecipe>>, Option<Arc<dyn orchestrator::Clock>>, Option<orchestrator::TaskToolSpec>),
+    _: Option<orchestrator::test_support::FakeClock>,
+) {
+}
+
+#[tokio::test]
+async fn the_task_surface_works_end_to_end() {
+    let dir = tempfile::tempdir().unwrap();
+    let gateway = ScriptedGateway::new();
+    gateway.push_text("done");
+    let clock = Arc::new(orchestrator::test_support::FakeClock::new(chrono::Utc::now()));
+    let mut config = OrchestratorConfig::new(dir.path().join("store"));
+    config.runtime.supervisor_sweep = Duration::from_millis(50);
+    let o = Orchestrator::builder(config)
+        .gateway(gateway)
+        .agents(vec![AgentDefinition::new("root", "fake", "m").with_mode(AgentMode::Primary)])
+        .clock(clock)
+        .build()
+        .await
+        .unwrap();
+    let task = o.tasks().create(orchestrator::CreateTask::new("t", "p")).await.unwrap();
+    let filter = orchestrator::TaskFilter { scope: orchestrator::ScopeFilter::Any, ..Default::default() };
+    assert_eq!(o.tasks().list(&filter).await.unwrap().items[0].id, task.id);
+    let schedules = o.schedules().list(&orchestrator::ScheduleFilter::default()).await.unwrap();
+    assert!(schedules.is_empty());
+    assert_eq!(o.task_tools().definitions().len(), 10);
+    o.shutdown().await.unwrap();
+}

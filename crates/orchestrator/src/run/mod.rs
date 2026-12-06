@@ -36,7 +36,8 @@ impl OrchestratorConfig {
     }
 }
 
-pub struct Orchestrator {
+/// State behind [`Orchestrator`]; shared so task tools can reach the runtime from inside a run.
+pub struct Core {
     store: SessionStore,
     agents: AgentRegistry,
     gateway: Arc<dyn ModelGateway>,
@@ -52,6 +53,17 @@ pub struct Orchestrator {
     tool_names: HashSet<String>,
     store_dir: PathBuf,
     runtime: crate::RuntimeConfig,
+}
+
+pub struct Orchestrator {
+    core: Arc<Core>,
+}
+
+impl std::ops::Deref for Orchestrator {
+    type Target = Core;
+    fn deref(&self) -> &Core {
+        &self.core
+    }
 }
 
 impl Orchestrator {
@@ -163,3 +175,5 @@ mod tasks;
 pub use tasks::Tasks;
 mod schedules;
 pub use schedules::Schedules;
+mod task_tools;
+pub use task_tools::TaskTools;

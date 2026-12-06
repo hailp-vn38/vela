@@ -35,7 +35,8 @@ pub use tool::{ArtifactReader, ToolArtifacts, ToolCheckpoint, ToolOperationHandl
 
 mod clock;
 pub use clock::{Clock, SystemClock};
-mod task;
+pub mod task;
+pub use task::tools::{TaskToolError, TaskToolSpec};
 pub use task::{
     AgentCatalogEntry, CreateTask, DEFAULT_OWNER_ID, DEFAULT_WORKSPACE_ID, Followup,
     FollowupStatus, ResolveStuckTool, ScopeFilter, StuckToolDecision, Task, TaskDetail,
@@ -62,5 +63,5 @@ pub mod test_support;
 mod run;
 pub use run::{
     Agents, Artifacts, MAX_SUBMIT_ARTIFACTS, Operations, Orchestrator, OrchestratorBuilder,
-    OrchestratorConfig, Schedules, Sessions, Skills, Tasks,
+    OrchestratorConfig, Schedules, Sessions, Skills, TaskTools, Tasks,
 };
