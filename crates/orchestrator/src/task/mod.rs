@@ -4,6 +4,7 @@ mod model;
 mod request;
 mod scope;
 mod status;
+pub mod tools;
 
 pub use event::TaskEvent;
 pub use model::{AgentCatalogEntry, Followup, Task, TaskDetail};
