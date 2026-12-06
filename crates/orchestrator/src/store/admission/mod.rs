@@ -11,7 +11,7 @@ use crate::error::{ErrorCode, OrchestratorError};
 use crate::types::{AcceptedTurn, ArtifactRef, CallerContext, RunBudget, SessionPolicy};
 use sqlx::Row;
 
-enum AdmitInTxError {
+pub(in crate::store) enum AdmitInTxError {
     Rejected,
     Other(OrchestratorError),
 }
@@ -61,16 +61,61 @@ impl SessionStore {
                 }
             };
 
+        if let Err(err) = Self::insert_staged_in_tx(
+            &mut tx,
+            caller,
+            session_id,
+            &turn.turn_id,
+            staged,
+            workspace_quota_bytes,
+        )
+        .await
+        {
+            let _ = tx.rollback().await;
+            return Err(err);
+        }
+        self.commit_admission(tx).await?;
+        Ok(turn)
+    }
+
+    /// Commit của một admission; hook test có thể làm nó thất bại sau khi mọi câu lệnh đã chạy.
+    pub(in crate::store) async fn commit_admission(
+        &self,
+        tx: sqlx::Transaction<'_, sqlx::Sqlite>,
+    ) -> Result<(), OrchestratorError> {
+        #[cfg(feature = "test-support")]
+        if self
+            .fail_admission
+            .swap(false, std::sync::atomic::Ordering::SeqCst)
+        {
+            tx.rollback().await.map_err(db("rollback admission"))?;
+            return Err(OrchestratorError::new(
+                ErrorCode::Unavailable,
+                "injected admission failure",
+            ));
+        }
+        tx.commit().await.map_err(db("commit admission"))
+    }
+
+    /// INSERT các artifact đã stage vào `(session_id, turn_id)` trong transaction của admission.
+    pub(in crate::store) async fn insert_staged_in_tx(
+        tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+        caller: &CallerContext,
+        session_id: &str,
+        turn_id: &str,
+        staged: &[(ArtifactRef, String)],
+        workspace_quota_bytes: u64,
+    ) -> Result<(), OrchestratorError> {
         let record_scope = super::artifact::ArtifactRecordScope {
             owner_id: &caller.owner_id,
             workspace_id: &caller.workspace_id,
             session_id,
-            turn_id: &turn.turn_id,
+            turn_id,
             producer_invocation_id: None,
         };
         for (reference, storage_key) in staged {
             if let Err(err) = Self::insert_artifact_in_tx(
-                &mut tx,
+                tx,
                 &record_scope,
                 reference,
                 storage_key,
@@ -78,8 +123,7 @@ impl SessionStore {
             )
             .await
             {
-                let _ = tx.rollback().await;
-                let mapped = match err {
+                return Err(match err {
                     PublishError::QuotaExceeded => OrchestratorError::new(
                         ErrorCode::Unavailable,
                         format!(
@@ -97,27 +141,13 @@ impl SessionStore {
                         ErrorCode::PermissionDenied,
                         "artifact publication denied",
                     ),
-                };
-                return Err(mapped);
+                });
             }
         }
-
-        #[cfg(feature = "test-support")]
-        if self
-            .fail_admission
-            .swap(false, std::sync::atomic::Ordering::SeqCst)
-        {
-            tx.rollback().await.map_err(db("rollback admission"))?;
-            return Err(OrchestratorError::new(
-                ErrorCode::Unavailable,
-                "injected admission failure",
-            ));
-        }
-        tx.commit().await.map_err(db("commit admission"))?;
-        Ok(turn)
+        Ok(())
     }
 
-    async fn admit_turn_in_tx(
+    pub(in crate::store) async fn admit_turn_in_tx(
         tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
         caller: &CallerContext,
         session_id: &str,

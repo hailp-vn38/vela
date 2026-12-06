@@ -27,7 +27,7 @@ impl Collector {
             .iter()
             .filter_map(|i| match i {
                 FeedItem::Event(e) => Some(e.clone()),
-                FeedItem::ResyncRequired => None,
+                FeedItem::ResyncRequired | FeedItem::Task(_) => None,
             })
             .collect()
     }
@@ -201,6 +201,7 @@ pub fn spawn_observer(o: Arc<Orchestrator>, root: String, refresh: Duration) -> 
                                 }
                             }
                         }
+                        Some(FeedItem::Task(_)) => {}
                         Some(FeedItem::ResyncRequired) | None => {
                             shared.lock().unwrap().resyncs += 1;
                             continue 'connect;

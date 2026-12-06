@@ -15,7 +15,7 @@ pub(crate) use emitter::Emitter;
 pub use fault::FeedFault;
 pub(crate) use progress::ProgressSink;
 pub(crate) use redaction::{DeltaFilter, chunks};
-pub use subscription::Subscription;
+pub use subscription::{Subscription, TaskSubscription};
 pub(crate) use types::tool_payload;
 pub use types::{ExecutionEvent, FeedItem};
 

@@ -1,0 +1,185 @@
+//! `Tasks::create`: dedupe, root agent check, and one transaction for session, Task and first turn.
+use super::Tasks;
+use crate::store::{NewTask, TaskInsertError};
+use crate::task::{CreateTask, Task, TaskEvent};
+use crate::{AgentMode, ArtifactRef, ErrorCode, MAX_SUBMIT_ARTIFACTS, OrchestratorError};
+
+fn invalid(message: impl Into<String>) -> OrchestratorError {
+    OrchestratorError::new(ErrorCode::InvalidInput, message)
+}
+
+fn prompt_with_artifacts(text: &str, refs: &[ArtifactRef]) -> String {
+    if refs.is_empty() {
+        return text.to_owned();
+    }
+    let mut out = format!("{text}\n\nAttached input artifacts:");
+    for r in refs {
+        out.push_str(&format!(
+            "\n- {} ({}, {} bytes, mime={})",
+            r.id, r.name, r.size_bytes, r.mime_type
+        ));
+    }
+    out
+}
+
+impl Tasks<'_> {
+    /// Creates a Task and submits its first turn. With a `dedupe_key`, an unfinished Task of the
+    /// same key is returned instead (also under concurrent calls).
+    pub async fn create(&self, req: CreateTask) -> Result<Task, OrchestratorError> {
+        let _admission = self.0.supervisor.admission().await?;
+        let core = &self.0.tasks;
+        req.scope.validate()?;
+        let title = req.title.trim().to_owned();
+        let text = req.instructions.trim().to_owned();
+        if title.is_empty() || text.is_empty() {
+            return Err(invalid("task title and instructions must not be empty"));
+        }
+        if let Some(recipe) = &req.recipe {
+            return Err(invalid(format!("recipe '{}' is not registered", recipe.id)));
+        }
+        let key = req.dedupe_key.as_deref().map(str::trim).filter(|k| !k.is_empty());
+        if let Some(key) = key
+            && let Some(existing) = core.store().find_active_task_by_key(key).await?
+        {
+            return Ok(existing);
+        }
+        let caller = req.scope.to_caller_context();
+        let existing_session = req
+            .existing_session_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned);
+        let agent_id = match &existing_session {
+            Some(session) => {
+                let agent = core.store().get_session(&caller, session).await?.agent_id;
+                if req.root_agent.as_deref().is_some_and(|r| r != agent) {
+                    return Err(invalid("root_agent differs from the agent of the session"));
+                }
+                agent
+            }
+            None => self.pick_root_agent(req.root_agent.as_deref())?,
+        };
+        let definition = core
+            .env
+            .agents
+            .get(&agent_id)
+            .ok_or_else(|| invalid(format!("agent '{agent_id}' is not configured")))?;
+        if definition.mode == AgentMode::Subagent {
+            return Err(invalid(format!(
+                "agent '{agent_id}' is a subagent and cannot be the root of a task"
+            )));
+        }
+        if req.input_artifacts.len() > MAX_SUBMIT_ARTIFACTS {
+            return Err(invalid(format!(
+                "at most {MAX_SUBMIT_ARTIFACTS} artifacts may be submitted at once"
+            )));
+        }
+        let mut staged = Vec::new();
+        for input in req.input_artifacts {
+            match self.0.artifacts.stage(&caller.owner_id, &caller.workspace_id, input).await {
+                Ok(item) => staged.push(item),
+                Err(error) => {
+                    self.0.artifacts.discard_staged(&staged).await;
+                    return Err(crate::artifact::map_tool_error_to_orchestrator(error));
+                }
+            }
+        }
+        let refs: Vec<ArtifactRef> = staged.iter().map(|s| s.reference.clone()).collect();
+        let pairs: Vec<(ArtifactRef, String)> = staged
+            .iter()
+            .map(|s| (s.reference.clone(), s.storage_key.clone()))
+            .collect();
+        let prompt = prompt_with_artifacts(&text, &refs);
+        let budget = core.budget_for(req.source);
+        let env = &core.env;
+        for _ in 0..3 {
+            let new = NewTask {
+                id: crate::store::new_id(),
+                caller: caller.clone(),
+                title: title.clone(),
+                instructions: text.clone(),
+                agent_id: agent_id.clone(),
+                source: req.source,
+                schedule_id: req.schedule_id.clone(),
+                dedupe_key: key.map(str::to_owned),
+                references: req.references.clone(),
+                existing_session_id: existing_session.clone(),
+                now_ms: core.now_ms(),
+            };
+            let created = crate::store::settle_sql(env.store.create_task_with_first_turn(
+                new.clone(),
+                &prompt,
+                |id| crate::run::recovery::route_of(&env.agents, env.gateway.as_ref(), id),
+                &pairs,
+                self.0.artifacts.workspace_quota_bytes(),
+                Some(&budget),
+            ))
+            .await;
+            match created {
+                Ok(task) => return Ok(self.announce(task).await),
+                Err(TaskInsertError::DuplicateKey) => {
+                    if let Some(key) = key
+                        && let Some(existing) = env.store.find_active_task_by_key(key).await?
+                    {
+                        self.0.artifacts.discard_staged(&staged).await;
+                        return Ok(existing);
+                    }
+                }
+                Err(TaskInsertError::SessionBusy) if staged.is_empty() => {
+                    let queued = env.store.create_queued_task(new, &prompt).await;
+                    return match queued {
+                        Ok(task) => Ok(self.announce(task).await),
+                        Err(TaskInsertError::DuplicateKey) => {
+                            let key = key.unwrap_or_default();
+                            env.store.find_active_task_by_key(key).await?.ok_or_else(|| {
+                                OrchestratorError::new(ErrorCode::Unavailable, "task key conflict")
+                            })
+                        }
+                        Err(TaskInsertError::SessionBusy) => unreachable!(),
+                        Err(TaskInsertError::Other(e)) => Err(e),
+                    };
+                }
+                Err(TaskInsertError::SessionBusy) => {
+                    self.0.artifacts.discard_staged(&staged).await;
+                    return Err(OrchestratorError::new(
+                        ErrorCode::SessionBusy,
+                        "the session already has an active run",
+                    ));
+                }
+                Err(TaskInsertError::Other(error)) => {
+                    self.0.artifacts.discard_staged(&staged).await;
+                    return Err(error);
+                }
+            }
+        }
+        self.0.artifacts.discard_staged(&staged).await;
+        Err(OrchestratorError::new(ErrorCode::Unavailable, "task key kept changing; retry"))
+    }
+
+    async fn announce(&self, task: Task) -> Task {
+        let core = &self.0.tasks;
+        core.env
+            .emitter
+            .committed_session(&task.session_id, None, "session.changed", serde_json::json!({}))
+            .await;
+        self.0.supervisor.notify();
+        core.emit(TaskEvent::Created { task: task.clone() });
+        core.ensure_watcher(task.clone());
+        task
+    }
+
+    fn pick_root_agent(&self, requested: Option<&str>) -> Result<String, OrchestratorError> {
+        let core = &self.0.tasks;
+        if let Some(id) = requested.or(core.default_root_agent.as_deref()) {
+            return Ok(id.to_owned());
+        }
+        core.env
+            .agents
+            .list()
+            .into_iter()
+            .find(|a| a.mode == AgentMode::Primary)
+            .map(|a| a.id)
+            .ok_or_else(|| invalid("no root agent is available for tasks"))
+    }
+}
