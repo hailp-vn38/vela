@@ -20,8 +20,7 @@ use crate::{
     providers::llm::ToolDefinition,
     tools::outcome::{FailureClass, ToolFailure, ToolSource},
 };
-use llm_wiki::{AdaptiveReadBudget, WikiEngine, WikiError, is_read_only_wiki_tool};
-use serde_json::{Value, json};
+use serde_json::Value;
 use settings::{
     CALL_TIMEOUT_MS_RANGE, CONCURRENCY_RANGE, PersistedKnowledgeMcpSettings, RESULT_CHARS_RANGE,
     SETTINGS_FILENAME, constant_time_eq, load_or_seed_settings,
@@ -41,9 +40,9 @@ use std::{
 use tokio::sync::Notify;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
-use wiki_core::Vault;
-use wiki_mcp::{
-    Access as ToolAccess, CallCtx as ToolCallCtx, Policy as ToolPolicy, ToolError, ToolHost,
+use wiki::{
+    Access as ToolAccess, CallCtx as ToolCallCtx, Policy as ToolPolicy, ReadBudget, ToolError,
+    Wiki, WikiError,
 };
 
 /// Per-request execution context for Knowledge MCP tool calls.
@@ -104,8 +103,8 @@ impl std::error::Error for KnowledgeToolError {}
 impl From<WikiError> for KnowledgeToolError {
     fn from(err: WikiError) -> Self {
         match err {
-            WikiError::InvalidToolArguments { message, .. } => Self::InvalidArguments(message),
-            WikiError::UnknownTool(_) => Self::Denied,
+            WikiError::ReadOnly => Self::ReadOnly,
+            WikiError::InvalidPath(message) => Self::InvalidArguments(message),
             other => Self::ExecutionFailed(other.to_string()),
         }
     }
@@ -128,8 +127,7 @@ pub(crate) struct KnowledgeMcp {
 }
 
 pub(crate) struct KnowledgeMcpShared {
-    engine: Arc<WikiEngine>,
-    tool_host: Arc<ToolHost>,
+    wiki: Wiki,
     autoflow_notify: Option<Arc<Notify>>,
     settings: RwLock<PersistedKnowledgeMcpSettings>,
     store_path: Option<PathBuf>,
@@ -153,7 +151,7 @@ impl std::ops::Deref for KnowledgeMcp {
 impl KnowledgeMcp {
     #[cfg(test)]
     pub(crate) fn new(
-        engine: Arc<WikiEngine>,
+        engine: Arc<llm_wiki::WikiEngine>,
         autoflow_notify: Option<Arc<Notify>>,
         allow_write: bool,
         max_result_chars: usize,
@@ -170,13 +168,11 @@ impl KnowledgeMcp {
             max_result_chars: max_result_chars
                 .clamp(*RESULT_CHARS_RANGE.start(), *RESULT_CHARS_RANGE.end()),
         };
-        let vault = Arc::new(
-            Vault::open(wiki_core::VaultConfig::new(&engine.config().data_root))
-                .expect("test WikiEngine fixture vault should open"),
-        );
+        let wiki = Wiki::builder(wiki::WikiConfig::new(&engine.config().data_root))
+            .open()
+            .expect("test WikiEngine fixture vault should open");
         Self::from_config(
-            engine,
-            vault,
+            wiki,
             Arc::new(crate::app::KnowledgeWriteGate::default()),
             autoflow_notify,
             &cfg,
@@ -186,43 +182,30 @@ impl KnowledgeMcp {
 
     #[cfg(test)]
     pub(crate) fn from_config(
-        engine: Arc<WikiEngine>,
-        vault: Arc<Vault>,
+        wiki: Wiki,
         write_gate: Arc<crate::app::KnowledgeWriteGate>,
         autoflow_notify: Option<Arc<Notify>>,
         cfg: &WikiMcpConfig,
         store_dir: Option<&Path>,
     ) -> Self {
-        Self::from_config_pair(engine, vault, write_gate, autoflow_notify, cfg, store_dir)
+        Self::from_config_pair(wiki, write_gate, autoflow_notify, cfg, store_dir)
             .mcp
             .as_ref()
             .clone()
     }
 
     pub(crate) fn from_config_pair(
-        engine: Arc<WikiEngine>,
-        vault: Arc<Vault>,
+        wiki: Wiki,
         write_gate: Arc<crate::app::KnowledgeWriteGate>,
         autoflow_notify: Option<Arc<Notify>>,
         cfg: &WikiMcpConfig,
         store_dir: Option<&Path>,
     ) -> KnowledgeMcpHandles {
-        let tool_host = Arc::new(ToolHost::new(
-            Arc::clone(&vault),
-            ToolPolicy {
-                allow_write: cfg.allow_write,
-                max_concurrency: cfg.max_concurrency,
-                call_timeout: Duration::from_millis(cfg.call_timeout_ms),
-                max_result_chars: cfg.max_result_chars,
-            },
-        ));
-
         let store_path = store_dir.map(|d| d.join(SETTINGS_FILENAME));
         let settings = load_or_seed_settings(cfg, store_path.as_ref());
 
         let shared = Arc::new(KnowledgeMcpShared {
-            engine,
-            tool_host,
+            wiki,
             autoflow_notify,
             settings: RwLock::new(settings),
             store_path,
@@ -315,15 +298,33 @@ impl KnowledgeMcp {
         allow_write && ctx.access == KnowledgeMcpAccess::ReadWrite
     }
 
-    pub(crate) fn list_tools(&self, ctx: &KnowledgeToolContext) -> Vec<ToolDefinition> {
-        let access = if self.effective_write_allowed(ctx) {
-            ToolAccess::ReadWrite
-        } else {
-            ToolAccess::ReadOnly
+    /// The catalog policy for this caller: live settings, write only when the caller may.
+    fn tool_policy(&self, allow_write: bool) -> ToolPolicy {
+        let max_result_chars = self
+            .settings
+            .read()
+            .expect("settings lock")
+            .max_result_chars
+            .clamp(*RESULT_CHARS_RANGE.start(), *RESULT_CHARS_RANGE.end());
+        let mut policy = ToolPolicy {
+            allow_write,
+            max_result_chars,
+            ..ToolPolicy::mcp_default()
         };
+        if !allow_write {
+            // Read-only clients never saw these: each has a mode that writes the vault.
+            policy.hidden.extend(["wiki_lint", "wiki_log", "wiki_schema"]);
+        }
+        policy
+    }
+
+    pub(crate) fn list_tools(&self, ctx: &KnowledgeToolContext) -> Vec<ToolDefinition> {
+        let allow_write = self.effective_write_allowed(ctx);
+        let policy = self.tool_policy(allow_write);
         let mut tools: Vec<ToolDefinition> = self
-            .tool_host
-            .list_tools(access)
+            .wiki
+            .tools()
+            .definitions(&policy)
             .into_iter()
             .map(|tool| ToolDefinition {
                 name: tool.name,
@@ -331,7 +332,7 @@ impl KnowledgeMcp {
                 parameters: tool.parameters,
             })
             .collect();
-        if access == ToolAccess::ReadWrite {
+        if allow_write {
             let mut add_sources = add_to_sources_tool_definition();
             sanitize_schema_node(&mut add_sources.parameters);
             tools.push(add_sources);
@@ -358,7 +359,7 @@ impl KnowledgeMcp {
         if Instant::now() >= ctx.deadline {
             return Err(KnowledgeToolError::Timeout);
         }
-        let _write_guard = if self.effective_write_allowed(ctx) && !is_read_only_wiki_tool(name) {
+        let _write_guard = if self.effective_write_allowed(ctx) && tool_changes_vault(name, &arguments) {
             Some(tokio::select! {
                 _ = ctx.cancellation.cancelled() => return Err(KnowledgeToolError::Cancelled),
                 _ = tokio::time::sleep_until(ctx.deadline) => return Err(KnowledgeToolError::Timeout),
@@ -391,72 +392,47 @@ impl KnowledgeMcp {
             .max_result_chars
             .clamp(*RESULT_CHARS_RANGE.start(), *RESULT_CHARS_RANGE.end());
         if name == "add_to_sources" {
-            let engine = Arc::clone(&self.engine);
+            let wiki = self.wiki.clone();
             let notify = self.autoflow_notify.clone();
             let raw = tokio::task::spawn_blocking(move || {
-                execute_add_to_sources(&engine, notify.as_ref(), arguments)
+                execute_add_to_sources(&wiki, notify.as_ref(), arguments)
             })
             .await
             .map_err(|_| KnowledgeToolError::Unavailable)??;
             return Ok(bound_result_chars(raw, max_chars));
         }
-        if matches!(name, "wiki_lint" | "wiki_log" | "wiki_schema") {
-            return self.call_legacy_tool(ctx, name, arguments, max_chars).await;
-        }
-        let access = if self.effective_write_allowed(ctx) {
-            ToolAccess::ReadWrite
-        } else {
-            ToolAccess::ReadOnly
+        let write_allowed = self.effective_write_allowed(ctx);
+        let cancel = ctx.cancellation.child_token();
+        let call_ctx = ToolCallCtx {
+            access: if write_allowed {
+                ToolAccess::ReadWrite
+            } else {
+                ToolAccess::ReadOnly
+            },
+            cancel: cancel.clone(),
+            budget: ReadBudget::default(),
         };
-        self.tool_host
-            .call(
-                ToolCallCtx {
-                    access,
-                    cancel: ctx.cancellation.clone(),
-                    deadline: ctx.deadline,
-                },
-                name,
-                arguments,
-            )
-            .await
-            .map_err(map_tool_error)
-    }
-
-    async fn call_legacy_tool(
-        &self,
-        ctx: &KnowledgeToolContext,
-        name: &str,
-        arguments: Value,
-        max_chars: usize,
-    ) -> Result<Value, KnowledgeToolError> {
-        let engine = Arc::clone(&self.engine);
-        let name = name.to_owned();
-        let budget = AdaptiveReadBudget {
-            default_lines: 160,
-            max_window_chars: max_chars.saturating_sub(1024).max(1024),
-            compact_index_max_chars: max_chars.saturating_sub(1024).max(1024),
-        };
-        let mut task = tokio::task::spawn_blocking(move || {
-            let outcome = engine.execute_llm_tool_with_budget(&name, arguments, budget)?;
-            Ok::<_, KnowledgeToolError>(json!({
-                "tool": name,
-                "content": outcome.content,
-                "metadata": outcome.metadata,
-            }))
-        });
-        let value = tokio::select! {
-            biased;
-            _ = ctx.cancellation.cancelled() => {
-                task.abort();
-                return Err(KnowledgeToolError::Cancelled);
-            }
-            _ = tokio::time::sleep_until(ctx.deadline) => {
-                task.abort();
+        let tools = self.wiki.tools().with_policy(self.tool_policy(write_allowed));
+        let outcome = tokio::time::timeout_at(ctx.deadline, tools.call(&call_ctx, name, arguments))
+            .await;
+        let result = match outcome {
+            Ok(result) => result.map_err(map_tool_error)?,
+            Err(_) => {
+                cancel.cancel();
                 return Err(KnowledgeToolError::Timeout);
             }
-            result = &mut task => result.map_err(|_| KnowledgeToolError::Unavailable)??,
         };
-        Ok(bound_result_chars(value, max_chars))
+        Ok(bound_result_chars(result.to_value(), max_chars))
+    }
+}
+
+/// Whether this call changes the vault and so waits for the write gate.
+fn tool_changes_vault(name: &str, arguments: &Value) -> bool {
+    let mode = arguments.get("mode").and_then(Value::as_str);
+    match name {
+        "wiki_log" => mode.is_some_and(|mode| mode.eq_ignore_ascii_case("append")),
+        "wiki_schema" => mode.is_some_and(|mode| mode.eq_ignore_ascii_case("write")),
+        other => !wiki::is_read_only(other),
     }
 }
 

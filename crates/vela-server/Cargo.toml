@@ -40,6 +40,7 @@ jsonschema = { version = "0.33", default-features = false }
 libc = "0.2"
 llm.workspace = true
 llm-wiki-rs.workspace = true
+wiki = { path = "../wiki" }
 wiki-core = { path = "../wiki-core" }
 wiki-mcp = { path = "../wiki-mcp" }
 ndarray.workspace = true
@@ -90,6 +91,7 @@ reqwest.workspace = true
 # `test-util` gives the paused clock `docs/testing/00-test-strategy.md` requires for time-dependent
 # tests. It is test-only: the shipped binary keeps the real clock.
 tokio = { workspace = true, features = ["test-util"] }
+tempfile = "3.25"
 tokio-tungstenite.workspace = true
 web-crawl = { path = "../web-crawl", features = ["test-util"] }
 

@@ -99,10 +99,9 @@ pub(crate) fn wire_services(state: &mut AppState) {
     {
         state.wiki_engine = Some(engine);
     }
-    if (state.config.wiki.enabled || state.config.wiki.sync.enabled)
-        && let Some(engine) = state.wiki_engine.as_deref()
+    if (state.config.wiki.enabled || state.config.wiki.sync.enabled) && state.wiki_engine.is_some()
     {
-        let _ = state.get_or_init_wiki_vault(engine);
+        let _ = state.get_or_init_wiki();
     }
     if state.wiki_engine.is_some() {
         let _ = state.get_or_init_knowledge_mcp();

@@ -1,6 +1,6 @@
 # 08: Server: `Wiki` dùng chung, knowledge MCP và wiki_sync chuyển sang crate `wiki`
 
-Status: ready-for-agent
+Status: resolved
 
 **What to build:** Server mở **một** `wiki::Wiki` (chủ khóa vault duy nhất của process) thay `wiki_core::Vault`. Knowledge MCP (HTTP trong server) và Git sync chuyển sang dùng nó trong cùng ticket, vì hai chỗ này đang chia nhau một chủ khóa. Cài port `VaultRemote` bằng process `git` ở server.
 
@@ -49,3 +49,14 @@ Xem spec: [D3](../spec.md#d3-ngữ-nghĩa-vault-của-wiki-core-được-giữ),
 - [ ] `scripts/agent-test.sh package vela-server` xanh.
 
 ## Comments
+
+## Answer
+
+Server mở một `wiki::Wiki` (`AppState::get_or_init_wiki()`, `vault_dir` từ `config.wiki.vault_dir`, `remote(ProcessGitRemote)`), dùng chung cho knowledge MCP và Git sync; không còn `wiki_core`/`wiki_mcp` trong `crates/vela-server/src`.
+
+- Adapter `app/wiki_sync/git/{mod,process,ssh,remote}.rs`: `ProcessGitRemote` cài `VaultRemote` (timeout lệnh, kill cả process group, SSH env headless, `GitMissing` khi không có `git`). Test: `git/tests.rs` (no-git, lệnh treo bị kill, SSH env), `git/exchange_tests.rs` (git thật, bare remote, hai vault).
+- `WikiSyncService` giữ `Wiki` + `command_timeout` (60s); `to_core_config` đổi thành `to_sync_config()` + `ssh_paths()`.
+- `knowledge_mcp`: `wiki.tools().with_policy(..)`; timeout bằng `timeout_at(ctx.deadline)` và hủy token con; permit đồng thời giữ ở `KnowledgeMcp`; `add_to_sources` qua `wiki.files().write_topic_source`; bỏ `update_policy` (policy dựng từ settings mỗi lần gọi). Test `shared_wiki_tests.rs` kiểm một writer duy nhất.
+- Test: `targeted wiki_sync`, `targeted knowledge_mcp`, `targeted knowledge`, `package vela-server`.
+
+Lệch: danh sách tool cho client RO giữ nguyên bằng cách ẩn `wiki_lint`/`wiki_log`/`wiki_schema` khi không có quyền ghi (catalog mới coi chúng là tool đọc). Đường dẫn thoát vault giờ trả `invalid_arguments` thay `knowledge_tool_error` (test voice_view cập nhật). `add_to_sources` không còn `docid` trong metadata; `wiki_status` của admin snapshot giờ là `{sources, pages}`. `wiki-core`/`wiki-mcp`/`llm-wiki-rs` còn trong Cargo.toml (llm_wiki còn dùng cho Admin knowledge, ticket 09).

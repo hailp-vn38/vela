@@ -1617,6 +1617,7 @@ model = "fake"
             admin_web_token::seed_default_admin_password(database.pool()).await;
         }
         let mut state = AppState::from_provider_set_with_database(config, providers, database);
+        Arc::make_mut(&mut state.config).wiki.vault_dir = engine.config().data_root.clone();
         state.wiki_engine = Some(engine);
         if configured {
             state
@@ -1705,6 +1706,7 @@ model = "fake"
         admin_web_token::seed_default_admin_password(database.pool()).await;
         let mut state =
             AppState::from_provider_set_with_database(config, providers, Some(database));
+        Arc::make_mut(&mut state.config).wiki.vault_dir = engine.config().data_root.clone();
         state.wiki_engine = Some(engine);
         state
             .admin_task_control
@@ -1806,6 +1808,7 @@ model = "fake"
         let mut state =
             AppState::from_provider_set_with_database(config, providers, Some(database))
                 .with_runtime_manager(manager);
+        Arc::make_mut(&mut state.config).wiki.vault_dir = engine.config().data_root.clone();
         state.wiki_engine = Some(engine);
         state
             .admin_task_control

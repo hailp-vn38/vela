@@ -221,6 +221,7 @@ async fn failed_read_never_returns_the_vault_path_to_a_voice_tool_result() {
         .call(WIKI_READ_TOOL_NAME, json!({"file":"../../etc/passwd"}))
         .await
         .unwrap_err();
-    assert_eq!(error.code(), "knowledge_tool_error");
+    // The shared catalog reports an escaping path as invalid arguments.
+    assert_eq!(error.code(), "invalid_arguments");
     assert!(!error.message().contains(vault.root.to_str().unwrap()));
 }

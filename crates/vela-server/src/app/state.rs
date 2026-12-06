@@ -82,8 +82,8 @@ pub(crate) struct GatewayRuntimeDependencies {
 #[derive(Clone)]
 pub struct AppState {
     pub wiki_engine: Option<Arc<llm_wiki::WikiEngine>>,
-    /// The single Vault lock owner shared by Knowledge MCP and Git sync.
-    pub(crate) wiki_vault: Arc<std::sync::OnceLock<Arc<wiki_core::Vault>>>,
+    /// The single `Wiki` (vault lock owner) shared by Knowledge MCP and Git sync.
+    pub(crate) wiki: Arc<std::sync::OnceLock<wiki::Wiki>>,
     /// Git sync is initialized once per server lifetime and shared by HTTP/SSE callers.
     pub(crate) wiki_sync_service: Arc<std::sync::OnceLock<Arc<super::wiki_sync::WikiSyncService>>>,
     pub(crate) wiki_sync_scheduler_started: Arc<std::sync::atomic::AtomicBool>,
@@ -210,14 +210,9 @@ impl AppState {
         if let Some(existing) = self.knowledge_mcp.get() {
             return Some(Arc::clone(&existing.mcp));
         }
-        let engine = match &self.wiki_engine {
-            Some(eng) => Arc::clone(eng),
-            None => crate::services::task_flow::open_wiki_engine(&self.config.wiki).ok()?,
-        };
-        let vault = self.get_or_init_wiki_vault(&engine)?;
+        let wiki = self.get_or_init_wiki()?;
         let built = crate::tools::knowledge_mcp::KnowledgeMcp::from_config_pair(
-            engine,
-            vault,
+            wiki,
             Arc::clone(&self.knowledge_write_gate),
             self.autoflow_notify.clone(),
             &self.config.wiki.mcp,
@@ -254,18 +249,21 @@ impl AppState {
         }
     }
 
-    pub(crate) fn get_or_init_wiki_vault(
-        &self,
-        engine: &llm_wiki::WikiEngine,
-    ) -> Option<Arc<wiki_core::Vault>> {
-        if let Some(vault) = self.wiki_vault.get() {
-            return Some(Arc::clone(vault));
+    /// Opens the shared `Wiki` once, from `[wiki] vault_dir`. Blocking: call from
+    /// `spawn_blocking` when on an async task.
+    pub(crate) fn get_or_init_wiki(&self) -> Option<wiki::Wiki> {
+        if let Some(wiki) = self.wiki.get() {
+            return Some(wiki.clone());
         }
-        let opened = Arc::new(
-            wiki_core::Vault::open(wiki_core::VaultConfig::new(&engine.config().data_root)).ok()?,
-        );
-        let _ = self.wiki_vault.set(opened);
-        self.wiki_vault.get().cloned()
+        let vault_dir = &self.config.wiki.vault_dir;
+        std::fs::create_dir_all(vault_dir).ok()?;
+        let remote = super::wiki_sync::git::ProcessGitRemote::from_config(&self.config.wiki.sync);
+        let opened = wiki::Wiki::builder(wiki::WikiConfig::new(vault_dir))
+            .remote(Arc::new(remote))
+            .open()
+            .ok()?;
+        let _ = self.wiki.set(opened);
+        self.wiki.get().cloned()
     }
 
     pub(crate) fn load_backup_companion_settings(
@@ -1048,7 +1046,7 @@ impl AppState {
         ));
         let state = Self {
             wiki_engine: None,
-            wiki_vault: Arc::new(std::sync::OnceLock::new()),
+            wiki: Arc::new(std::sync::OnceLock::new()),
             wiki_sync_service: Arc::new(std::sync::OnceLock::new()),
             wiki_sync_scheduler_started: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             knowledge_write_gate: Arc::new(super::KnowledgeWriteGate::default()),

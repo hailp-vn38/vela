@@ -6,10 +6,9 @@ use super::{
 };
 use crate::{config::WikiMcpConfig, providers::llm::ToolDefinition};
 use serde_json::{Value, json};
-use std::{ops::Deref, sync::Arc, time::Duration};
+use std::{ops::Deref, sync::Arc};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
-use wiki_mcp::Policy as ToolPolicy;
 
 pub(crate) struct KnowledgeMcpAdmin {
     pub(super) shared: Arc<KnowledgeMcpShared>,
@@ -28,12 +27,6 @@ impl KnowledgeMcpAdmin {
         let refreshed = load_or_seed_settings(cfg, self.store_path.as_ref());
         let mut guard = self.settings.write().expect("settings lock");
         *guard = refreshed;
-        self.tool_host.update_policy(ToolPolicy {
-            allow_write: guard.allow_write,
-            max_concurrency: guard.max_concurrency,
-            call_timeout: Duration::from_millis(guard.call_timeout_ms),
-            max_result_chars: guard.max_result_chars,
-        });
     }
 
     pub(crate) fn admin_snapshot(&self) -> Value {
@@ -66,7 +59,8 @@ impl KnowledgeMcpAdmin {
             .map(KnowledgeMcpTokenEntry::to_summary)
             .collect();
         let wiki_status = self
-            .engine
+            .wiki
+            .maintain()
             .status()
             .ok()
             .and_then(|s| serde_json::to_value(s).ok())
@@ -114,12 +108,6 @@ impl KnowledgeMcpAdmin {
         guard.allow_write = input.allow_write;
         guard.revision = guard.revision.saturating_add(1);
         persist_settings(self.store_path.as_ref(), &guard);
-        self.tool_host.update_policy(ToolPolicy {
-            allow_write: guard.allow_write,
-            max_concurrency: guard.max_concurrency,
-            call_timeout: Duration::from_millis(guard.call_timeout_ms),
-            max_result_chars: guard.max_result_chars,
-        });
         drop(guard);
         Ok(self.admin_snapshot())
     }
