@@ -35,7 +35,9 @@ Xem spec: [D9](../spec.md#d9-auto-flow-mỗi-source-một-task-tuần-tự-gọi
   ```
 - Agent (D9 mục 2): trong `agent_settings/specs.rs`, `wiki_ingestor` và `wiki_curator` đổi sang `AgentMode::All` (giữ `parent_id: Some("wiki_root")` để vẫn là subagent của `wiki_root`). Kiểm tra tool và skill bắt buộc của hai agent (`wiki-ingest`, `wiki-taxonomy`, `wiki-page-format`; `wiki-lint`, `wiki-query`) vẫn được nạp khi chúng là agent gốc của Task. `wiki_root` giữ nguyên cho các việc khác.
 - Mỗi bước của vòng:
-  1. **Chờ ổn định:** chỉ chạy khi snapshot `sources/` không đổi qua một chu kỳ quét (`SOURCES_SETTLE = 30s`). Thêm 50 file cùng lúc thì đợi chép xong mới bắt đầu.
+  1. **Chờ ổn định**, cả hai điều kiện:
+     - **Task thu thập (ADR 0136):** `orch.tasks().list(&TaskFilter { active_only: true, .. })`, lọc trong server: còn Task có `source` khác `Voice` và `Autoflow` → chờ (ngủ `SOURCES_POLL_INTERVAL`, hoặc thức khi có `notify`/sự kiện Task). Tối đa `COLLECTION_WAIT_MAX = 2h` tính từ `cycle_started`: `tokio::time::Instant` ghi lúc vòng thức dậy và thấy source pending, đặt lại khi hàng đợi trống, mất khi restart. Quá hạn thì bỏ qua điều kiện này cho tới hết chu kỳ. Code cũ: `has_active_source_writer` (`store/recovery_ops.rs`) và `autoflow_collection_wait_max` (`config.rs`).
+     - **Chép xong:** snapshot `sources/` không đổi qua một chu kỳ quét (`SOURCES_SETTLE = 30s`). Thêm 50 file cùng lúc thì đợi chép xong mới bắt đầu.
   2. `wiki.maintain().ingest_state()` (ticket 04) cho danh sách source pending, kèm ghi chú ingest dở (trang còn thiếu).
   3. Loại source deferred (`ledger.deferred_paths()` + source có `video_id` trong `ledger.deferred_video_ids()`, qua `wiki.maintain().sources_by_frontmatter("video_id")`) và source đang cách ly.
   4. Còn source → lấy source đầu tiên theo thứ tự đường dẫn, tạo Task:
@@ -68,7 +70,7 @@ Xem spec: [D9](../spec.md#d9-auto-flow-mỗi-source-một-task-tuần-tự-gọi
 - Admin knowledge `processing.rs`: nối lại `quarantined_sources`/`release_quarantined_source` với `autoflow`.
 - Prompt (prompt sản phẩm, thuộc server): file `crates/vela-server/prompts/autoflow_ingest.md` và `autoflow_synthesis.md`, nhúng `include_str!`, `autoflow/prompt.rs` điền chỗ trống. Nội dung lấy từ những gì `WIKI_ROOT_PROMPT` (Case 1, Case 2) yêu cầu root truyền cho ingestor/curator, cộng phần dữ liệu của `plan_next_autoflow`. Viết cho người nhận là chính `wiki_ingestor`/`wiki_curator`, không phải dispatcher. Grep marker `[AUTO-FLOW: NEW SOURCES DETECTED]`, `[AUTO-FLOW: WIKI LINT]`: nếu không còn nơi nào đọc thì bỏ; prompt `wiki_root` bỏ Case 1/Case 2 (thêm hash bản cũ vào danh sách bản mặc định cũ, theo ticket 21).
 - `prompt_tool_contract` (ticket 21) quét cả hai file prompt mới.
-- Hằng của server, không thêm config: `SOURCES_POLL_INTERVAL = 30s`, `SOURCES_SETTLE = 30s`, `MAX_SOURCE_ATTEMPTS = 3`, `RECENT_INGESTED_CONTEXT = 10`.
+- Hằng của server, không thêm config: `SOURCES_POLL_INTERVAL = 30s`, `SOURCES_SETTLE = 30s`, `COLLECTION_WAIT_MAX = 2h`, `MAX_SOURCE_ATTEMPTS = 3`, `RECENT_INGESTED_CONTEXT = 10`.
 
 ## Test
 
@@ -79,6 +81,8 @@ Xem spec: [D9](../spec.md#d9-auto-flow-mỗi-source-một-task-tuần-tự-gọi
   - `many_sources_run_one_task_at_a_time_in_path_order` (thêm 5 file cùng lúc → 5 Task tuần tự, không bao giờ có hai Task auto-flow cùng chạy).
   - `copy_in_progress_waits_for_settle` (snapshot còn đổi → chưa tạo Task).
   - `tool_saved_source_skips_settle`.
+  - `waits_for_running_collection_task_up_to_two_hours` (Task tay, nguồn không phải `Voice`/`Autoflow`, đang chạy → chưa tạo Task ingest; `tokio::time::advance` qua 2h → tạo Task).
+  - `voice_and_autoflow_tasks_do_not_block_ingest`.
   - `ingest_prompt_lists_recent_same_topic_sources`.
   - `completed_but_still_pending_counts_attempt`.
   - `synthesis_runs_only_when_queue_empty` (Task `wiki_curator` chỉ sau khi hết source pending).

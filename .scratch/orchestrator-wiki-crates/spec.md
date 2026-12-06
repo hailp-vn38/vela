@@ -4,7 +4,7 @@ Status: ready-for-agent
 
 Tài liệu thiết kế: [docs/orchestrator-wiki-crates-redesign.md](../../docs/orchestrator-wiki-crates-redesign.md) (gọi tắt là **TK**, ví dụ "TK §3.3"). Spec này không lặp lại TK. Spec chốt những gì TK để mở, ghi những chỗ khảo sát code thấy TK chưa phủ, và chia việc thành ticket ở `issues/`.
 
-Thay phần thư viện của [ADR 0127](../../docs/adr/0127-orchestrator-flow-task-and-wiki-runtime.md). ADR mới được viết ở ticket 28.
+Quyết định kiến trúc ghi ở [ADR 0166](../../docs/adr/0166-orchestrator-wiki-workspace-crates.md) (thay ADR 0127) và [ADR 0167](../../docs/adr/0167-autoflow-one-task-per-source.md) (thay một phần ADR 0136), đang ở trạng thái Đề xuất. Người dùng chuyển hai ADR sang Chấp nhận trước khi bắt đầu ticket 01; ticket 28 cập nhật các ADR cũ khi code đã đổi.
 
 ## Problem Statement
 
@@ -163,7 +163,10 @@ pub trait ModelGateway: Send + Sync {
 2. **Gọi thẳng agent làm việc, bỏ dispatcher.** Task ingest có `root_agent = "wiki_ingestor"`; Task tổng hợp/lint có `root_agent = "wiki_curator"`. Hai agent này đổi sang `AgentMode::All` (làm được agent gốc của Task và vẫn là subagent của `wiki_root`). `wiki_root` vẫn giữ cho việc khác (`submit_wiki_source_analysis`, subagent wiki tùy chỉnh, Task tay), nhưng auto-flow không dùng nó. Hệ quả: auto-flow chỉ dùng `wiki_ingestor`/`wiki_curator`; subagent wiki tùy chỉnh gắn dưới `wiki_root` không tham gia auto-flow.
 3. **Tuần tự, không song song.** Chỉ một Task auto-flow chạy tại một thời điểm. Nhiều source thường cùng sửa một trang entity/concept; chạy song song sẽ ghi đè nhau và tạo slug trùng.
 4. **Giữ ngữ cảnh giữa các source.** Prompt Task ingest do server dựng gồm: đường dẫn source, ghi chú "ingest dở, chỉ thiếu các trang …" nếu `ingest_state` báo vậy, và danh sách tối đa `RECENT_INGESTED_CONTEXT = 10` source đã ingest gần nhất cùng topic folder (thay danh sách mà `wiki_root` từng truyền). Ingestor vẫn tra `index.md`/`wiki_query` vì trang của source trước đã ghi xong.
-5. **Thêm nhiều file cùng lúc.** Chỉ bắt đầu khi snapshot `sources/` không đổi qua một chu kỳ quét (`SOURCES_SETTLE = 30s`), để không ingest khi việc chép còn dở. Hàng đợi xếp theo đường dẫn (file cùng topic đi liền nhau). Video chưa sẵn sàng vẫn đi qua `deferred_wiki_ingest`.
+5. **Thêm nhiều file cùng lúc.** Hai điều kiện trước khi tạo Task, cả hai phải đạt:
+   - **Chờ Task thu thập (giữ từ ADR 0136):** còn Task chưa kết thúc mà nguồn không phải `Voice` hay `Autoflow` thì chờ, tối đa `COLLECTION_WAIT_MAX = 2h`. Mốc 2 giờ tính từ đầu chu kỳ (lúc vòng thức dậy và thấy có source pending), giữ trong bộ nhớ, đặt lại khi restart. Quá 2 giờ thì chạy tiếp để một Task treo không chặn wiki mãi. Lý do: collector chậm có thể ngừng ghi lâu hơn một chu kỳ quét giữa hai video.
+   - **Chờ chép xong:** snapshot `sources/` không đổi qua một chu kỳ quét (`SOURCES_SETTLE = 30s`), để không ingest khi việc chép tay còn dở.
+   Hàng đợi xếp theo đường dẫn (file cùng topic đi liền nhau). Video chưa sẵn sàng vẫn đi qua `deferred_wiki_ingest`.
 6. **Kiểm tra sau ingest không phụ thuộc model.** Sau mỗi Task: `wiki.maintain().refresh()` rồi `lint().is_source_pending(path)`.
 7. **Đếm lần thử** (không ledger): số Task cùng key, kết thúc sau `max(mtime của file, released_at nếu có)`, thuộc một trong hai loại:
    - `Failed` với `error_code` không bắt đầu bằng `PROVIDER_`, `MODEL_` và khác `RECOVERY_ATTEMPTS_EXHAUSTED`;

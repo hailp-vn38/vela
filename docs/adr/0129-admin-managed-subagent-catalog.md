@@ -1,6 +1,7 @@
 # ADR 0129 — Admin-Managed Sub-Agent Catalog with Built-in Specs and Custom Sub-Agents per Flow
 
 Status: Accepted, 2026-10-28.
+Đề xuất sửa đổi: [ADR 0166](0166-orchestrator-wiki-workspace-crates.md) (prompt truyền bằng chuỗi, Flow chỉ còn là nhóm của server) và [ADR 0167](0167-autoflow-one-task-per-source.md) (Custom Sub-Agent wiki không tham gia auto-flow); áp dụng khi được chấp nhận và triển khai.
 Extends: [ADR 0127](0127-orchestrator-flow-task-and-wiki-runtime.md), [ADR 0128](0128-admin-managed-job-skill-catalog.md).
 
 `vela-server` unifies the 2 Root Orchestrators (`daily_root`, `wiki_root`), 7 Built-in Sub-Agents (`is_builtin = true`), and Admin-created Custom Sub-Agents (`is_builtin = false`) under `PersistedBackgroundSettings` (`agent_settings.json`) and exposes `POST /api/admin/background/agents` and `DELETE /api/admin/background/agents/{id}` guarded by `If-Match: "<revision>"`. Built-in Sub-Agents retain embedded defaults (`AGENT_SPECS`) for one-click restoration and reject deletion (`builtin_subagent_cannot_be_deleted`), whereas Custom Sub-Agents are bound to an explicit Flow (`flow_id` in `{"daily", "wiki"}`), restricted to that Flow's tool pool (`CUSTOM_DAILY_SUBAGENT_TOOLS` vs. collector-free `CUSTOM_WIKI_SUBAGENT_TOOLS`), materialized to `<prompts_dir>/<id>.md` alongside an auto-generated `<active_subagents>` block in the parent Root Orchestrator's prompt file on disk, and hot-applied via `Orchestrator::reconfigure` without restarting the server or interrupting in-flight `AgentRun`s.
