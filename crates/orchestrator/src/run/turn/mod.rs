@@ -21,5 +21,5 @@ pub(crate) async fn build_request(
     })
 }
 
-mod watchdog;
 mod gateway;
+mod watchdog;
