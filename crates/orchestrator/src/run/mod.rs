@@ -141,7 +141,17 @@ impl OrchestratorBuilder {
             OrchestratorError::config(ConfigReason::NoProviders, "model gateway required")
         })?;
         let providers: HashSet<_> = gateway.providers().into_iter().map(|p| p.id).collect();
-        let tools: HashSet<_> = self.tools.iter().map(|t| t.descriptor().name).collect();
+        let mut tools = HashSet::new();
+        for tool in &self.tools {
+            let descriptor = tool.descriptor();
+            crate::tool::validate_descriptor(&descriptor)?;
+            if !tools.insert(descriptor.name.clone()) {
+                return Err(OrchestratorError::config(
+                    ConfigReason::DuplicateTool,
+                    format!("duplicate tool '{}'", descriptor.name),
+                ));
+            }
+        }
         let agents = AgentRegistry::build(self.agents, &providers, &tools).await?;
         let store = SessionStore::open(&self.config.store_dir).await?;
         let emitter = crate::feed::Emitter::new(
@@ -157,6 +167,6 @@ impl OrchestratorBuilder {
     }
 }
 
-mod prompt;
 mod executor;
+mod prompt;
 mod turn;

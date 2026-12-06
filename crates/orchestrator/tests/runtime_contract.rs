@@ -235,3 +235,35 @@ async fn prompt_has_base_then_instructions() {
     );
     orch.shutdown().await;
 }
+
+struct DuplicateTool;
+#[async_trait::async_trait]
+impl orchestrator::HostTool for DuplicateTool {
+    fn descriptor(&self) -> orchestrator::ToolDescriptor {
+        orchestrator::ToolDescriptor {
+            name: "duplicate".into(),
+            description: "tool".into(),
+            input_schema: serde_json::json!({"type":"object"}),
+            effect: orchestrator::ToolEffect::ReadOnly,
+        }
+    }
+    async fn execute(
+        &self,
+        _: orchestrator::ToolContext,
+        _: serde_json::Value,
+    ) -> Result<orchestrator::ToolOutcome, orchestrator::ToolError> {
+        unreachable!()
+    }
+}
+
+#[tokio::test]
+async fn build_rejects_duplicate_host_tools() {
+    let dir = tempfile::tempdir().unwrap();
+    let result = Orchestrator::builder(OrchestratorConfig::new(dir.path()))
+        .gateway(Arc::new(Gateway))
+        .agents(vec![AgentDefinition::new("agent", "provider", "model")])
+        .host_tools(vec![Arc::new(DuplicateTool), Arc::new(DuplicateTool)])
+        .build()
+        .await;
+    assert!(result.is_err());
+}
