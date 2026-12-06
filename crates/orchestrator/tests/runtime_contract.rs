@@ -45,3 +45,78 @@ async fn shutdown_releases_store_for_next_builder() {
     first.shutdown().await;
     build().build().await.unwrap().shutdown().await;
 }
+
+#[tokio::test]
+async fn session_create_rejects_unknown_agent() {
+    let dir = tempfile::tempdir().unwrap();
+    let orch = Orchestrator::builder(OrchestratorConfig::new(dir.path()))
+        .gateway(Arc::new(Gateway))
+        .agents(vec![AgentDefinition::new("agent", "provider", "model")])
+        .build()
+        .await
+        .unwrap();
+    let caller = orchestrator::CallerContext::new("owner", "workspace");
+    assert!(orch.sessions().create(&caller, "missing").await.is_err());
+    assert!(orch.sessions().create(&caller, "agent").await.is_ok());
+    orch.shutdown().await;
+}
+
+#[tokio::test]
+async fn submit_persists_claim_and_rejects_second_active_turn() {
+    let dir = tempfile::tempdir().unwrap();
+    let orch = Orchestrator::builder(OrchestratorConfig::new(dir.path()))
+        .gateway(Arc::new(Gateway))
+        .agents(vec![AgentDefinition::new("agent", "provider", "model")])
+        .build()
+        .await
+        .unwrap();
+    let caller = orchestrator::CallerContext::new("owner", "workspace");
+    let session = orch.sessions().create(&caller, "agent").await.unwrap();
+    let accepted = orch
+        .sessions()
+        .submit(&caller, &session, "hello")
+        .await
+        .unwrap();
+    assert_eq!(accepted.session_id, session);
+    assert!(
+        orch.sessions()
+            .submit(&caller, &session, "again")
+            .await
+            .is_err()
+    );
+    orch.shutdown().await;
+}
+
+#[tokio::test]
+async fn events_publish_only_after_successful_admission() {
+    let dir = tempfile::tempdir().unwrap();
+    let orch = Orchestrator::builder(OrchestratorConfig::new(dir.path()))
+        .gateway(Arc::new(Gateway))
+        .agents(vec![AgentDefinition::new("agent", "provider", "model")])
+        .build()
+        .await
+        .unwrap();
+    let caller = orchestrator::CallerContext::new("owner", "workspace");
+    let session = orch.sessions().create(&caller, "agent").await.unwrap();
+    let mut feed = orch.subscribe(&caller, &session).await.unwrap();
+    orch.sessions()
+        .submit(&caller, &session, "hello")
+        .await
+        .unwrap();
+    assert!(matches!(
+        feed.recv().await,
+        Some(orchestrator::FeedItem::Event(_))
+    ));
+    assert!(
+        orch.sessions()
+            .submit(&caller, &session, "duplicate")
+            .await
+            .is_err()
+    );
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(20), feed.recv())
+            .await
+            .is_err()
+    );
+    orch.shutdown().await;
+}

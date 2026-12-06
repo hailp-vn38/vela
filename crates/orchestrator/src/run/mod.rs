@@ -18,6 +18,64 @@ impl OrchestratorConfig {
 
 pub struct Orchestrator {
     store: SessionStore,
+    agents: AgentRegistry,
+    gateway: Arc<dyn ModelGateway>,
+    emitter: crate::feed::Emitter,
+}
+
+pub struct Sessions<'a>(&'a Orchestrator);
+impl Sessions<'_> {
+    pub async fn submit(
+        &self,
+        caller: &crate::CallerContext,
+        session_id: &str,
+        text: &str,
+    ) -> Result<crate::types::AcceptedTurn, OrchestratorError> {
+        let providers = self.0.gateway.providers();
+        let turn = self
+            .0
+            .store
+            .admit_turn_with_artifacts(
+                caller,
+                session_id,
+                text,
+                |agent_id| {
+                    let agent = self.0.agents.get(agent_id)?;
+                    let provider = providers.iter().find(|p| p.id == agent.provider_id)?;
+                    Some(crate::store::RunRoute {
+                        provider_id: agent.provider_id.clone(),
+                        model_id: agent.model_id.clone(),
+                        fingerprint: provider.fingerprint.clone(),
+                    })
+                },
+                &[],
+                0,
+                None,
+            )
+            .await?;
+        self.0
+            .emitter
+            .committed_session(session_id, None, "run.admitted", serde_json::json!({}))
+            .await;
+        Ok(turn)
+    }
+
+    pub async fn create(
+        &self,
+        caller: &crate::CallerContext,
+        agent_id: &str,
+    ) -> Result<String, OrchestratorError> {
+        if self.0.agents.get(agent_id).is_none() {
+            return Err(OrchestratorError::new(
+                crate::ErrorCode::NotFound,
+                "agent not found",
+            ));
+        }
+        self.0
+            .store
+            .create_root_session_with(caller, agent_id, &crate::types::SessionPolicy::default())
+            .await
+    }
 }
 pub struct OrchestratorBuilder {
     config: OrchestratorConfig,
@@ -26,6 +84,17 @@ pub struct OrchestratorBuilder {
     tools: Vec<Arc<dyn HostTool>>,
 }
 impl Orchestrator {
+    pub async fn subscribe(
+        &self,
+        caller: &crate::CallerContext,
+        session_id: &str,
+    ) -> Result<crate::Subscription, OrchestratorError> {
+        self.store.authorize(caller, session_id).await?;
+        Ok(self.emitter.feed().subscribe(session_id))
+    }
+    pub fn sessions(&self) -> Sessions<'_> {
+        Sessions(self)
+    }
     pub fn builder(config: OrchestratorConfig) -> OrchestratorBuilder {
         OrchestratorBuilder {
             config,
@@ -35,6 +104,7 @@ impl Orchestrator {
         }
     }
     pub async fn shutdown(self) {
+        self.emitter.feed().close();
         self.store.close().await;
     }
 }
@@ -57,8 +127,17 @@ impl OrchestratorBuilder {
         })?;
         let providers: HashSet<_> = gateway.providers().into_iter().map(|p| p.id).collect();
         let tools: HashSet<_> = self.tools.iter().map(|t| t.descriptor().name).collect();
-        AgentRegistry::build(self.agents, &providers, &tools).await?;
+        let agents = AgentRegistry::build(self.agents, &providers, &tools).await?;
         let store = SessionStore::open(&self.config.store_dir).await?;
-        Ok(Orchestrator { store })
+        let emitter = crate::feed::Emitter::new(
+            crate::feed::ExecutionFeed::new(4096, 4096, Vec::new()),
+            store.clone(),
+        );
+        Ok(Orchestrator {
+            store,
+            agents,
+            gateway,
+            emitter,
+        })
     }
 }
