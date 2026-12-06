@@ -168,6 +168,7 @@ pub(crate) async fn execute(
                     &cancel,
                     &shutdown,
                     &skills,
+                    &emitter,
                 )
                 .await
                 {

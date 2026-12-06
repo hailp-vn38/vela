@@ -33,6 +33,7 @@ pub(super) async fn execute(
     cancel: &CancellationToken,
     shutdown: &CancellationToken,
     skills: &crate::skill::SkillManager,
+    emitter: &crate::feed::Emitter,
 ) -> Result<BatchResult, OrchestratorError> {
     let effective =
         Effective::resolve(agent, &run.policy).for_session(run.parent_session_id.is_some());
@@ -49,6 +50,21 @@ pub(super) async fn execute(
     };
     for invocation in batch.invocations {
         if invocation.tool_name == "skill" {
+            if !store.begin_invocation(&run.run_id, &invocation.id).await? {
+                return Ok(BatchResult::Inactive);
+            }
+            emitter
+                .committed_run(
+                    &run.run_id,
+                    "tool.started",
+                    crate::feed::tool_payload(
+                        &invocation.id,
+                        &invocation.tool_call_id,
+                        &invocation.tool_name,
+                        &invocation.arguments,
+                    ),
+                )
+                .await;
             let settled = if !effective.tools.contains("skill") {
                 Settled::failure("TOOL_NOT_ALLOWED", "tool is not available to this agent")
             } else if super::super::executor::validate_args(
@@ -82,6 +98,23 @@ pub(super) async fn execute(
             {
                 return Ok(BatchResult::Inactive);
             }
+            let event = if settled.failed {
+                "tool.failed"
+            } else {
+                "tool.completed"
+            };
+            emitter
+                .committed_run(
+                    &run.run_id,
+                    event,
+                    crate::feed::tool_payload(
+                        &invocation.id,
+                        &invocation.tool_call_id,
+                        &invocation.tool_name,
+                        &invocation.arguments,
+                    ),
+                )
+                .await;
             continue;
         }
         let selected = catalog::validate_host_call(
@@ -96,6 +129,18 @@ pub(super) async fn execute(
                 if !store.begin_invocation(&run.run_id, &invocation.id).await? {
                     return Ok(BatchResult::Inactive);
                 }
+                emitter
+                    .committed_run(
+                        &run.run_id,
+                        "tool.started",
+                        crate::feed::tool_payload(
+                            &invocation.id,
+                            &invocation.tool_call_id,
+                            &invocation.tool_name,
+                            &invocation.arguments,
+                        ),
+                    )
+                    .await;
                 let scope = ToolScope {
                     owner_id: run.owner_id.clone(),
                     workspace_id: run.workspace_id.clone(),
@@ -147,6 +192,12 @@ pub(super) async fn execute(
         {
             return Ok(BatchResult::Inactive);
         }
+        let event = if settled.failed {
+            "tool.failed"
+        } else {
+            "tool.completed"
+        };
+        emitter.committed_run(&run.run_id, event, serde_json::json!({"invocation_id":invocation.id,"tool_call_id":invocation.tool_call_id,"tool_name":invocation.tool_name})).await;
     }
     Ok(BatchResult::Completed)
 }

@@ -286,3 +286,44 @@ async fn step_limit_requests_text_without_tools() {
     assert_eq!(result.output.as_deref(), Some("partial summary"));
     orch.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn tool_invocation_events_follow_durable_transitions() {
+    let dir = tempfile::tempdir().unwrap();
+    let orch = Orchestrator::builder(OrchestratorConfig::new(dir.path()))
+        .gateway(Arc::new(ToolGateway(std::sync::atomic::AtomicUsize::new(
+            0,
+        ))))
+        .agents(vec![
+            AgentDefinition::new("agent", "provider", "model").with_allowed_tools(["echo"]),
+        ])
+        .host_tools(vec![Arc::new(EchoTool)])
+        .build()
+        .await
+        .unwrap();
+    let caller = orchestrator::CallerContext::new("owner", "workspace");
+    let session = orch.sessions().create(&caller, "agent").await.unwrap();
+    let mut feed = orch.subscribe(&caller, &session).await.unwrap();
+    orch.sessions()
+        .submit(&caller, &session, "hello")
+        .await
+        .unwrap();
+    let events = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+        let mut found = Vec::new();
+        loop {
+            if let Some(orchestrator::FeedItem::Event(event)) = feed.recv().await {
+                if event.event_type == "tool.started" || event.event_type == "tool.completed" {
+                    assert!(event.state_revision.is_some());
+                    found.push(event.event_type);
+                    if found.len() == 2 {
+                        break found;
+                    }
+                }
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(events, ["tool.started", "tool.completed"]);
+    orch.shutdown().await.unwrap();
+}
