@@ -241,3 +241,31 @@ async fn build_rejects_zero_tool_timeout() {
         .await;
     assert!(result.is_err());
 }
+
+#[tokio::test]
+async fn blank_turn_is_rejected_before_admission() {
+    let dir = tempfile::tempdir().unwrap();
+    let orch = Orchestrator::builder(OrchestratorConfig::new(dir.path()))
+        .gateway(Arc::new(Gateway))
+        .agents(vec![AgentDefinition::new("agent", "provider", "model")])
+        .build()
+        .await
+        .unwrap();
+    let caller = orchestrator::CallerContext::new("owner", "workspace");
+    let session = orch.sessions().create(&caller, "agent").await.unwrap();
+    assert!(
+        orch.sessions()
+            .submit(&caller, &session, "  \n")
+            .await
+            .is_err()
+    );
+    assert!(
+        orch.sessions()
+            .history(&caller, &session, orchestrator::PageRequest::first(10))
+            .await
+            .unwrap()
+            .items
+            .is_empty()
+    );
+    orch.shutdown().await;
+}

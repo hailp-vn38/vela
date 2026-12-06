@@ -66,6 +66,12 @@ impl Sessions<'_> {
         text: &str,
     ) -> Result<crate::types::AcceptedTurn, OrchestratorError> {
         let _admission = self.0.supervisor.admission().await?;
+        if text.trim().is_empty() {
+            return Err(OrchestratorError::new(
+                crate::ErrorCode::InvalidInput,
+                "text must not be empty",
+            ));
+        }
         let providers = self.0.gateway.providers();
         let turn = self
             .0
