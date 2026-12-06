@@ -64,7 +64,7 @@ impl Sessions<'_> {
             .await?;
         self.0
             .emitter
-            .committed_session(session_id, None, "run.admitted", serde_json::json!({}))
+            .committed_session(session_id, None, "session.changed", serde_json::json!({}))
             .await;
         Ok(turn)
     }
