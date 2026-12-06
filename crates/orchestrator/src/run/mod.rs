@@ -107,6 +107,15 @@ impl Sessions<'_> {
         caller: &crate::CallerContext,
         agent_id: &str,
     ) -> Result<String, OrchestratorError> {
+        self.create_with_policy(caller, agent_id, crate::types::SessionPolicy::default())
+            .await
+    }
+    pub async fn create_with_policy(
+        &self,
+        caller: &crate::CallerContext,
+        agent_id: &str,
+        policy: crate::types::SessionPolicy,
+    ) -> Result<String, OrchestratorError> {
         let _admission = self.0.supervisor.admission().await?;
         if self.0.agents.get(agent_id).is_none() {
             return Err(OrchestratorError::new(
@@ -116,7 +125,7 @@ impl Sessions<'_> {
         }
         self.0
             .store
-            .create_root_session_with(caller, agent_id, &crate::types::SessionPolicy::default())
+            .create_root_session_with(caller, agent_id, &policy)
             .await
     }
 }

@@ -167,3 +167,38 @@ async fn agent_loads_permitted_skill_through_builtin_tool() {
     assert_eq!(result.output.as_deref(), Some("done"));
     orch.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn session_policy_narrows_allowed_tools_in_model_catalog() {
+    let dir = tempfile::tempdir().unwrap();
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let orch = Orchestrator::builder(OrchestratorConfig::new(dir.path()))
+        .gateway(Arc::new(RecordingGateway(tx)))
+        .agents(vec![
+            AgentDefinition::new("agent", "provider", "model").with_allowed_tools(["echo"]),
+        ])
+        .host_tools(vec![Arc::new(super::tools::EchoTool)])
+        .build()
+        .await
+        .unwrap();
+    let caller = orchestrator::CallerContext::new("owner", "workspace");
+    let policy = orchestrator::SessionPolicy {
+        allowed_tools: Some(vec![]),
+        ..Default::default()
+    };
+    let session = orch
+        .sessions()
+        .create_with_policy(&caller, "agent", policy)
+        .await
+        .unwrap();
+    orch.sessions()
+        .submit(&caller, &session, "hello")
+        .await
+        .unwrap();
+    let request = tokio::time::timeout(std::time::Duration::from_secs(1), rx.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(request.tools.is_empty());
+    orch.shutdown().await.unwrap();
+}
