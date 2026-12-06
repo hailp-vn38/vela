@@ -19,7 +19,7 @@ pub use tool::{
     ToolError, ToolOperation, ToolOperationStatus, ToolOperationSummary, ToolOutcome, ToolScope,
 };
 pub use tool::{HostTool, ToolContext};
-pub use types::{AgentResult, CallerContext, RunStatus};
+pub use types::{AgentResult, CallerContext, MessageRole, MessageView, Page, PageRequest, RunStatus};
 
 mod artifact;
 pub use artifact::ArtifactInput;

@@ -267,3 +267,34 @@ async fn build_rejects_duplicate_host_tools() {
         .await;
     assert!(result.is_err());
 }
+
+#[tokio::test]
+async fn history_exposes_durable_user_message_only_to_owner() {
+    let dir = tempfile::tempdir().unwrap();
+    let orch = Orchestrator::builder(OrchestratorConfig::new(dir.path()))
+        .gateway(Arc::new(Gateway))
+        .agents(vec![AgentDefinition::new("agent", "provider", "model")])
+        .build()
+        .await
+        .unwrap();
+    let caller = orchestrator::CallerContext::new("owner", "workspace");
+    let session = orch.sessions().create(&caller, "agent").await.unwrap();
+    orch.sessions()
+        .submit(&caller, &session, "hello")
+        .await
+        .unwrap();
+    let page = orch
+        .sessions()
+        .history(&caller, &session, orchestrator::PageRequest::first(10))
+        .await
+        .unwrap();
+    assert_eq!(page.items[0].text, "hello");
+    let outsider = orchestrator::CallerContext::new("other", "workspace");
+    assert!(
+        orch.sessions()
+            .history(&outsider, &session, orchestrator::PageRequest::first(10))
+            .await
+            .is_err()
+    );
+    orch.shutdown().await;
+}

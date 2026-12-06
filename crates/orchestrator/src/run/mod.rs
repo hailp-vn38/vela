@@ -25,6 +25,18 @@ pub struct Orchestrator {
 
 pub struct Sessions<'a>(&'a Orchestrator);
 impl Sessions<'_> {
+    pub async fn history(
+        &self,
+        caller: &crate::CallerContext,
+        session_id: &str,
+        page: crate::types::PageRequest,
+    ) -> Result<crate::types::Page<crate::types::MessageView>, OrchestratorError> {
+        self.0
+            .store
+            .history_page(caller, session_id, page, 50)
+            .await
+    }
+
     pub async fn result(
         &self,
         caller: &crate::CallerContext,
