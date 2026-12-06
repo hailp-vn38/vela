@@ -164,11 +164,21 @@ impl Shared {
                 return;
             }
         };
+        // A root waiting on a parked child (`waiting_retry`/`waiting_user`) yields its slot.
+        let parked = self
+            .env
+            .store
+            .roots_parked_on_waiting_child()
+            .await
+            .unwrap_or_default();
         for (id, is_child) in claims {
             if active.contains_key(&id) {
                 continue;
             }
-            let root_count = active.values().filter(|a| a.root).count();
+            let root_count = active
+                .iter()
+                .filter(|(run_id, a)| a.root && !parked.contains(*run_id))
+                .count();
             if !is_child
                 && self
                     .env

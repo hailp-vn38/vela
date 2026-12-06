@@ -276,6 +276,12 @@ impl OrchestratorBuilder {
         for tool in &self.tools {
             let descriptor = tool.descriptor();
             crate::tool::validate_descriptor(&descriptor)?;
+            if tool.timeout().is_some_and(|t| t.is_zero()) {
+                return Err(OrchestratorError::config(
+                    ConfigReason::InvalidTimeout,
+                    format!("tool '{}': timeout must be > 0", descriptor.name),
+                ));
+            }
             if !tools.insert(descriptor.name.clone()) {
                 return Err(OrchestratorError::config(
                     ConfigReason::DuplicateTool,

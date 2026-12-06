@@ -135,16 +135,15 @@ pub(crate) async fn execute(
             return;
         }
         if response.tool_calls.is_empty() || capped {
-            let (text, code) = if response.tool_calls.is_empty() {
-                (crate::strip_thinking_blocks(&response.text), None)
+            // Tool calls past the cap are dropped; an empty reply gets an explicit fallback.
+            let text = crate::strip_thinking_blocks(&response.text);
+            let text = if capped && text.trim().is_empty() {
+                "The step limit was reached before the task was finished; no progress summary was produced."
+                    .to_owned()
             } else {
-                (
-                    "The step limit was reached before the task was finished; no progress summary was produced."
-                        .to_owned(),
-                    Some(crate::types::CODE_STEP_LIMIT_REACHED),
-                )
+                text
             };
-            let code = code.or(capped.then_some(crate::types::CODE_STEP_LIMIT_REACHED));
+            let code = capped.then_some(crate::types::CODE_STEP_LIMIT_REACHED);
             if let Ok(Some(_)) = env.store.complete_run(&run.run_id, &text, code).await {
                 env.emitter
                     .run_terminal(&run.run_id, RunStatus::Completed, code)

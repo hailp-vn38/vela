@@ -99,6 +99,11 @@ impl ScriptedGateway {
         self.state().script.push_back(Step::Streamed(events, Ok(done)));
     }
 
+    /// Stream `events` as preview, then answer with `reply`.
+    pub fn push_response_streamed(&self, events: Vec<StreamEvent>, reply: ModelResponse) {
+        self.state().script.push_back(Step::Streamed(events, Ok(reply)));
+    }
+
     pub fn push_stream_failure(&self, events: Vec<StreamEvent>, error: GatewayError) {
         self.state().script.push_back(Step::Streamed(events, Err(error)));
     }
