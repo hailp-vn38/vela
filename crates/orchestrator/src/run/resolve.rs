@@ -1,4 +1,4 @@
-//! Operator reconciliation of an interrupted invocation (outcome unknown).
+//! Operator resolution of an interrupted invocation (outcome unknown).
 use super::Orchestrator;
 use super::executor::{Settled, ToolLimits};
 use crate::error::{ErrorCode, OrchestratorError};
@@ -10,7 +10,7 @@ const EVIDENCE_MAX_CHARS: usize = 2000;
 const OPERATOR_ID_MAX_CHARS: usize = 128;
 
 impl Orchestrator {
-    /// Operator-only: reconcile an `interrupted` invocation with a verified conclusion. Takes the
+    /// Operator-only: resolve an `interrupted` invocation with a verified conclusion. Takes the
     /// internal `invocation_id` only. The tool result, the terminal update and the audit commit in
     /// one transaction **before** the supervisor resumes; the tool is never replayed.
     /// `ConfirmedNoEffect` becomes a technical failure. A resume that stays blocked (routing

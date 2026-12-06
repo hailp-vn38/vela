@@ -137,7 +137,7 @@ pub enum InvocationStatus {
     Completed,
     Failed,
     Cancelled,
-    /// Outcome không xác định: cần reconcile, không bao giờ tự replay (nếu không replay-safe).
+    /// Outcome không xác định: cần operator resolve, không bao giờ tự replay (nếu không replay-safe).
     Interrupted,
 }
 

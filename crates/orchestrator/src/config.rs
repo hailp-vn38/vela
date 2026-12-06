@@ -4,7 +4,7 @@ use std::time::Duration;
 /// Giới hạn vận hành của managed execution (đơn vị trong tên field).
 #[derive(Debug, Clone)]
 pub struct RuntimeConfig {
-    /// Chu kỳ sweep của supervisor: reconcile durable claim chưa có owner trong process.
+    /// Chu kỳ sweep của supervisor: quét lại durable claim chưa có owner trong process.
     pub supervisor_sweep: Duration,
     /// Trần số item mỗi trang history; `limit` của host được clamp vào `1..=page_size`.
     pub page_size: u32,

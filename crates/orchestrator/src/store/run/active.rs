@@ -2,11 +2,11 @@
 
 use super::super::SessionStore;
 use super::super::codec::{
-    db, new_id, parse_budget, parse_policy, sanitize_message, text_json, text_of,
+    db, parse_budget, parse_policy, text_of,
 };
 use super::super::types::RunRecord;
 use crate::error::{ErrorCode, OrchestratorError};
-use crate::types::{AgentResult, CallerContext, ResultError, RunBudget, RunStatus};
+use crate::types::{RunBudget, RunStatus};
 use sqlx::Row;
 
 use super::{attempts_without_progress_on, turn_active_secs_on, turn_tokens_on};
@@ -79,16 +79,6 @@ impl SessionStore {
                 .try_get("parent_session_id")
                 .map_err(db("read run parent"))?,
         }))
-    }
-
-    /// Số step đã commit của run (assistant message có tool call hoặc final).
-    pub(crate) async fn run_steps(&self, run_id: &str) -> Result<u32, OrchestratorError> {
-        let steps: Option<i64> = sqlx::query_scalar("SELECT steps FROM agent_runs WHERE id = ?1")
-            .bind(run_id)
-            .fetch_optional(&self.pool)
-            .await
-            .map_err(db("read run steps"))?;
-        Ok(steps.unwrap_or(0).max(0) as u32)
     }
 
     /// Tổng số step đã commit xuyên suốt mọi attempt của cùng `(session_id, turn_id)`.

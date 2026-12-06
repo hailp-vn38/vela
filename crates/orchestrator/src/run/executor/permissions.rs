@@ -44,7 +44,7 @@ impl Effective {
 
 /// Tên tool có thể chạy lại an toàn khi outcome của lần chạy trước không xác định: `skill`
 /// (đọc), `subagent` (idempotent theo invocation ID) và tool khai báo `ReadOnly`. Tool Mutating
-/// hoặc không còn đăng ký không nằm trong tập này: phải reconcile, không replay.
+/// hoặc không còn đăng ký không nằm trong tập này: phải để operator resolve, không replay.
 pub(crate) fn replay_safe_names(tools: &BTreeMap<String, Arc<dyn HostTool>>) -> BTreeSet<String> {
     let mut names: BTreeSet<String> = tools
         .iter()

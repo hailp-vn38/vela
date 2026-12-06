@@ -104,16 +104,7 @@ impl SessionStore {
         }
     }
 
-    /// Kiểm tra session tồn tại và nằm trong scope của caller (không đọc/ghi gì thêm).
-    pub(crate) async fn check_scope(
-        &self,
-        caller: &CallerContext,
-        session_id: &str,
-    ) -> Result<(), OrchestratorError> {
-        self.authorize(caller, session_id).await.map(|_| ())
-    }
-
-    /// Như [`Self::check_scope`] nhưng session phải là Root của một family (observation).
+    /// Kiểm tra scope như [`Self::authorize`] nhưng session phải là Root của một family (observation).
     pub(crate) async fn check_root_scope(
         &self,
         caller: &CallerContext,

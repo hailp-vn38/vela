@@ -1,6 +1,10 @@
 //! Agent and task orchestration runtime.
 mod model;
-pub use model::*;
+pub use model::{
+    GatewayError, ModelGateway, ModelMessage, ModelParams, ModelProvider, ModelRequest,
+    ModelResponse, ModelRole, ModelTool, ModelToolCall, ModelUsage, ReasoningEffort, StreamEvent,
+    StreamSink, strip_thinking_blocks,
+};
 mod error;
 mod skill;
 mod tool;

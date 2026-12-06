@@ -69,7 +69,7 @@ pub(crate) enum ChildAdmitError {
     AgentMismatch,
     DepthLimit,
     Busy,
-    /// Child session có turn mới nhất đang chờ operator reconcile (M5).
+    /// Child session có turn mới nhất đang chờ operator resolve (M5).
     Blocked,
     RouteUnavailable,
     /// Lỗi lưu trữ; chi tiết đã ghi tracing ở `OrchestratorError::storage`.

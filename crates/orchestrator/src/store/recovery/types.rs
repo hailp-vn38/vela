@@ -3,7 +3,6 @@ use super::*;
 pub(super) const CODE_OUTCOME_UNKNOWN: &str = "TOOL_OUTCOME_UNKNOWN";
 
 pub(crate) const CODE_INTERRUPTED: &str = "INTERRUPTED";
-pub(crate) const CODE_SHUTTING_DOWN: &str = "SHUTTING_DOWN";
 pub(crate) const CODE_CONFIG_CHANGED: &str = "PROVIDER_CONFIG_CHANGED";
 pub(crate) const CODE_BLOCKED: &str = "RECOVERY_BLOCKED";
 pub(crate) const CODE_EXHAUSTED: &str = "RECOVERY_ATTEMPTS_EXHAUSTED";

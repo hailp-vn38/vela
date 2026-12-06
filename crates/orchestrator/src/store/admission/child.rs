@@ -1,12 +1,9 @@
-use super::super::SessionStore;
-use super::super::artifact::PublishError;
 use super::super::codec::{
     budget_json, db, new_id, parse_budget, parse_policy, policy_json, text_json,
 };
 use super::super::run::{turn_active_secs_on, turn_tokens_on};
 use super::super::types::{ChildAdmission, ChildAdmitError, ChildTarget, RunRoute};
-use crate::error::{ErrorCode, OrchestratorError};
-use crate::types::{AcceptedTurn, ArtifactRef, CallerContext, RunBudget, SessionPolicy};
+use crate::types::{RunBudget, SessionPolicy};
 use sqlx::Row;
 
 /// Thân của [`SessionStore::admit_child_turn`]; caller commit/rollback. Câu lệnh đầu tiên là
@@ -180,7 +177,7 @@ pub(super) async fn admit_child_inner(
             if child_agent != agent_id {
                 return Err(ChildAdmitError::AgentMismatch);
             }
-            if crate::store::recovery::session_awaits_reconciliation(&mut *conn, session_id).await?
+            if crate::store::recovery::session_awaits_resolution(&mut *conn, session_id).await?
             {
                 return Err(ChildAdmitError::Blocked);
             }
