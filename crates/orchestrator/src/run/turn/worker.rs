@@ -48,7 +48,22 @@ pub(crate) async fn execute(
                 }
             };
         let sink = |_event| {};
-        match super::gateway::complete(gateway.as_ref(), &request, &cancel, &sink).await {
+        let response = super::gateway::complete(gateway.as_ref(), &request, &cancel, &sink).await;
+        if let Ok(ref completed) = response {
+            let usage = crate::ModelUsage::or_estimated(completed.usage, &request, completed);
+            if let Err(error) = store
+                .add_usage(
+                    &run.run_id,
+                    usage.input_tokens.unwrap_or_default(),
+                    usage.output_tokens.unwrap_or_default(),
+                )
+                .await
+            {
+                tracing::warn!(%error, "could not record model usage");
+                return;
+            }
+        }
+        match response {
             Ok(response) if response.tool_calls.is_empty() => {
                 let text = crate::strip_thinking_blocks(&response.text);
                 if let Ok(Some(_)) = store.complete_run(&run.run_id, &text, None).await {

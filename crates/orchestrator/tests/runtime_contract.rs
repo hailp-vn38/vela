@@ -696,3 +696,58 @@ async fn shutdown_joins_background_tasks() {
     orch.shutdown().await;
     assert!(stopped.load(std::sync::atomic::Ordering::SeqCst));
 }
+
+struct UsageGateway;
+#[async_trait::async_trait]
+impl ModelGateway for UsageGateway {
+    fn providers(&self) -> Vec<ModelProvider> {
+        vec![ModelProvider::new("provider", "fingerprint")]
+    }
+    async fn complete(
+        &self,
+        _: &ModelRequest,
+        _: &CancellationToken,
+        _: StreamSink<'_>,
+    ) -> Result<ModelResponse, GatewayError> {
+        Ok(ModelResponse {
+            text: "done".into(),
+            finish_reason: "stop".into(),
+            tool_calls: vec![],
+            usage: Some(orchestrator::ModelUsage::new(10, 20)),
+        })
+    }
+}
+#[tokio::test]
+async fn result_contains_gateway_token_usage() {
+    let dir = tempfile::tempdir().unwrap();
+    let orch = Orchestrator::builder(OrchestratorConfig::new(dir.path()))
+        .gateway(Arc::new(UsageGateway))
+        .agents(vec![AgentDefinition::new("agent", "provider", "model")])
+        .build()
+        .await
+        .unwrap();
+    let caller = orchestrator::CallerContext::new("owner", "workspace");
+    let session = orch.sessions().create(&caller, "agent").await.unwrap();
+    let turn = orch
+        .sessions()
+        .submit(&caller, &session, "hello")
+        .await
+        .unwrap();
+    let result = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+        loop {
+            let result = orch
+                .sessions()
+                .result(&caller, &session, &turn.turn_id)
+                .await
+                .unwrap();
+            if result.status != orchestrator::RunStatus::Running {
+                break result;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!((result.input_tokens, result.output_tokens), (10, 20));
+    orch.shutdown().await;
+}
