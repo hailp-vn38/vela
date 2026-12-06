@@ -1,5 +1,6 @@
 //! Execution of a committed run.
 use super::super::executor::{ToolLimits, catalog, permissions::Effective};
+use super::terminal::{gateway_failure, terminal};
 use super::tool_calls::BatchResult;
 use crate::artifact::ArtifactStore;
 use crate::feed::Emitter;
@@ -229,116 +230,6 @@ pub(crate) async fn execute(
                 }
                 return;
             }
-        }
-    }
-}
-async fn terminal(
-    store: &SessionStore,
-    emitter: &Emitter,
-    run: &RunRecord,
-    status: RunStatus,
-    code: &str,
-    message: &str,
-) {
-    if let Ok(true) = store
-        .finish_run_without_final(&run.run_id, status, code, message)
-        .await
-    {
-        emitter.run_terminal(&run.run_id, status, Some(code)).await;
-    }
-}
-
-async fn gateway_failure(
-    store: &SessionStore,
-    emitter: &Emitter,
-    run: &RunRecord,
-    error: crate::GatewayError,
-    max_attempts: u32,
-) {
-    use crate::model::FailureClass;
-    let code = error.code();
-    match error.classify() {
-        FailureClass::Retryable { .. } | FailureClass::RetryOnceThenSplit => {
-            let streak = store
-                .attempts_without_progress(&run.session_id, &run.turn_id, run.resume_attempt)
-                .await
-                .unwrap_or(run.resume_attempt.saturating_add(1));
-            if streak > max_attempts {
-                terminal(
-                    store,
-                    emitter,
-                    run,
-                    RunStatus::Failed,
-                    crate::store::CODE_EXHAUSTED,
-                    error.message(),
-                )
-                .await;
-                return;
-            }
-            let backoff = [60_u64, 300, 900, 1800][streak.saturating_sub(1).min(3) as usize];
-            let delay = match error.classify() {
-                FailureClass::Retryable {
-                    retry_after: Some(delay),
-                } => delay.as_secs().max(backoff),
-                _ => backoff,
-            };
-            let next = store
-                .now_secs()
-                .saturating_add(delay.min(i64::MAX as u64) as i64);
-            if let Ok(true) = store
-                .suspend_run(
-                    &run.run_id,
-                    RunStatus::WaitingRetry,
-                    code,
-                    error.message(),
-                    code,
-                    Some(next),
-                )
-                .await
-            {
-                emitter
-                    .run_waiting(&run.run_id, RunStatus::WaitingRetry, code, code, Some(next))
-                    .await;
-            }
-        }
-        FailureClass::NeedsUser => {
-            if let Ok(true) = store
-                .suspend_run(
-                    &run.run_id,
-                    RunStatus::WaitingUser,
-                    code,
-                    error.message(),
-                    code,
-                    None,
-                )
-                .await
-            {
-                emitter
-                    .run_waiting(&run.run_id, RunStatus::WaitingUser, code, code, None)
-                    .await;
-            }
-        }
-        FailureClass::Permanent => {
-            terminal(
-                store,
-                emitter,
-                run,
-                RunStatus::Failed,
-                code,
-                error.message(),
-            )
-            .await
-        }
-        FailureClass::Cancelled => {
-            terminal(
-                store,
-                emitter,
-                run,
-                RunStatus::Cancelled,
-                code,
-                error.message(),
-            )
-            .await
         }
     }
 }

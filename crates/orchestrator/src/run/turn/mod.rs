@@ -25,4 +25,5 @@ mod gateway;
 mod watchdog;
 pub(super) mod worker;
 
+mod terminal;
 pub(super) mod tool_calls;
