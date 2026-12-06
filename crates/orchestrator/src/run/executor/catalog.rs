@@ -32,3 +32,7 @@ pub(crate) fn validate_host_call(
     validate_args(&tool.descriptor().input_schema, arguments).map_err(|_| "INVALID_ARGUMENTS")?;
     Ok(tool.clone())
 }
+
+pub(crate) fn skill_definition() -> ModelTool {
+    ModelTool { name: "skill".into(), description: "Load the full instructions of a specialist skill by id. Only skills listed in <available_skills> can be loaded.".into(), input_schema: serde_json::json!({"type":"object", "properties":{"id":{"type":"string"}}, "required":["id"], "additionalProperties":false}) }
+}

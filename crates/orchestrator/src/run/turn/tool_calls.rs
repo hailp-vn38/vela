@@ -32,6 +32,7 @@ pub(super) async fn execute(
     limits: ToolLimits,
     cancel: &CancellationToken,
     shutdown: &CancellationToken,
+    skills: &crate::skill::SkillManager,
 ) -> Result<BatchResult, OrchestratorError> {
     let effective =
         Effective::resolve(agent, &run.policy).for_session(run.parent_session_id.is_some());
@@ -47,6 +48,42 @@ pub(super) async fn execute(
         return Ok(BatchResult::Inactive);
     };
     for invocation in batch.invocations {
+        if invocation.tool_name == "skill" {
+            let settled = if !effective.tools.contains("skill") {
+                Settled::failure("TOOL_NOT_ALLOWED", "tool is not available to this agent")
+            } else if super::super::executor::validate_args(
+                &catalog::skill_definition().input_schema,
+                &invocation.arguments,
+            )
+            .is_err()
+            {
+                Settled::failure("INVALID_ARGUMENTS", "invalid arguments")
+            } else {
+                match skills.load(
+                    &effective.skills,
+                    invocation.arguments["id"].as_str().unwrap_or_default(),
+                ) {
+                    Ok(skill) => {
+                        let content = crate::skill::render(&skill);
+                        Settled { failed: false, model_text: content.clone(), result_json: serde_json::json!({"content":content,"metadata":{"skill_id":skill.id}}).to_string(), error_code: None }
+                    }
+                    Err(error) => Settled::failure(error.code(), &error.message()),
+                }
+            };
+            let settled = crate::store::Settled {
+                failed: settled.failed,
+                model_text: settled.model_text,
+                result_json: settled.result_json,
+                error_code: settled.error_code,
+            };
+            if !store
+                .settle_invocation(&run.run_id, &invocation.id, &settled)
+                .await?
+            {
+                return Ok(BatchResult::Inactive);
+            }
+            continue;
+        }
         let selected = catalog::validate_host_call(
             tools,
             &effective,

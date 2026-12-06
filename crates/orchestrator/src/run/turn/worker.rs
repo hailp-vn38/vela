@@ -35,7 +35,10 @@ pub(crate) async fn execute(
         shutdown_grace: runtime.shutdown_grace,
     };
     loop {
-        let definitions = catalog::definitions(&tools, &effective);
+        let mut definitions = catalog::definitions(&tools, &effective);
+        if effective.tools.contains("skill") && !skills.available(&effective.skills).is_empty() {
+            definitions.push(catalog::skill_definition());
+        }
         let request =
             match super::build_request(&store, &run, &agent, system.clone(), definitions).await {
                 Ok(request) => request,
@@ -67,6 +70,7 @@ pub(crate) async fn execute(
                     limits,
                     &cancel,
                     &shutdown,
+                    &skills,
                 )
                 .await
                 {
