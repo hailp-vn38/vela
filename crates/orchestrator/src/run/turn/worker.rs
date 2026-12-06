@@ -35,11 +35,22 @@ pub(crate) async fn execute(
         shutdown_grace: runtime.shutdown_grace,
     };
     loop {
+        let steps = match store.run_steps(&run.run_id).await {
+            Ok(steps) => steps,
+            Err(error) => {
+                tracing::warn!(%error, "could not read run steps");
+                return;
+            }
+        };
+        let capped = agent.steps.is_some_and(|limit| steps >= limit);
         let mut definitions = catalog::definitions(&tools, &effective);
         if effective.tools.contains("skill") && !skills.available(&effective.skills).is_empty() {
             definitions.push(catalog::skill_definition());
         }
-        let request =
+        if capped {
+            definitions.clear();
+        }
+        let mut request =
             match super::build_request(&store, &run, &agent, system.clone(), definitions).await {
                 Ok(request) => request,
                 Err(error) => {
@@ -47,6 +58,9 @@ pub(crate) async fn execute(
                     return;
                 }
             };
+        if capped {
+            request.messages.push(crate::ModelMessage::text(crate::ModelRole::User, "The step limit for this task has been reached. Tools are no longer available. Reply with text only: summarize the work completed so far and list the remaining work, without calling any tool."));
+        }
         let feed = emitter.feed();
         let step_id = uuid::Uuid::new_v4().to_string();
         feed.ephemeral(
@@ -96,9 +110,40 @@ pub(crate) async fn execute(
         match response {
             Ok(response) if response.tool_calls.is_empty() => {
                 let text = crate::strip_thinking_blocks(&response.text);
-                if let Ok(Some(_)) = store.complete_run(&run.run_id, &text, None).await {
+                if let Ok(Some(_)) = store
+                    .complete_run(
+                        &run.run_id,
+                        &text,
+                        capped.then_some(crate::types::CODE_STEP_LIMIT_REACHED),
+                    )
+                    .await
+                {
                     emitter
-                        .run_terminal(&run.run_id, RunStatus::Completed, None)
+                        .run_terminal(
+                            &run.run_id,
+                            RunStatus::Completed,
+                            capped.then_some(crate::types::CODE_STEP_LIMIT_REACHED),
+                        )
+                        .await;
+                }
+                return;
+            }
+            Ok(_response) if capped => {
+                let text = "The step limit was reached before the task was finished; no progress summary was produced.";
+                if let Ok(Some(_)) = store
+                    .complete_run(
+                        &run.run_id,
+                        text,
+                        Some(crate::types::CODE_STEP_LIMIT_REACHED),
+                    )
+                    .await
+                {
+                    emitter
+                        .run_terminal(
+                            &run.run_id,
+                            RunStatus::Completed,
+                            Some(crate::types::CODE_STEP_LIMIT_REACHED),
+                        )
                         .await;
                 }
                 return;
