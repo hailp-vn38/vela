@@ -1,17 +1,24 @@
 //! Vault Markdown, index, graph, maintain, sync và catalog tool wiki.
 
 mod config;
+mod embed;
 mod error;
+mod index;
 #[allow(dead_code)] // Parser and chunker are consumed by the index tickets.
 mod markdown;
+mod search;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 mod vault;
 mod wiki;
 
 pub use config::WikiConfig;
+pub use embed::{EmbedError, EmbeddingProvider, LocalNgramEmbedder};
 pub use error::WikiError;
 pub use markdown::{
     ParsedFrontmatter, TypedMetaValue, fold_vietnamese, parse_frontmatter, slugify,
 };
+pub use search::{Hit, Search, SearchMode, SearchQuery};
 pub use vault::{
     Applied, DocPath, Files, Origin, Page, Revision, Scope, TreeNode, VaultEvent, WriteTopicSource,
     WrittenTopicSource,

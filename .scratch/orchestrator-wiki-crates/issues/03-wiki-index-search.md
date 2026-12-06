@@ -1,6 +1,6 @@
 # 03: `wiki`: module `index`, `search` và port `EmbeddingProvider`
 
-Status: ready-for-agent
+Status: resolved
 
 **What to build:** Index SQLite `wiki.sqlite` build từ vault (FTS, vector, metadata), tìm kiếm một hàm ba chế độ, port embedder. `open()` đồng bộ index FTS; `files().write` tự cập nhật index của file vừa ghi.
 
@@ -57,3 +57,7 @@ Xem spec: [D1](../spec.md#d1-migration-0001-sửa-được-cho-tới-ticket-27) 
 - [ ] `scripts/agent-test.sh package wiki` xanh.
 
 ## Comments
+
+## Answer
+
+Added `wiki` modules `index` (schema, store, sync, embed_pending), `search` (lex, vector, RRF, `SearchQuery`/`SearchMode`/`Hit`), `embed` (`EmbeddingProvider`, `EmbedError`, `LocalNgramEmbedder`) and `test_support::FakeEmbedder`. `Wiki::search()`, `WikiBuilder::embedder()`, and the vault change hook (`Vault::set_change_hook`) update FTS for the written/moved/deleted/externally-noticed paths only. Index version is `PRAGMA user_version` (`INDEX_SCHEMA_VERSION = 1`); readers index into a `TempDir`. Deviations: metadata filter is a list of `(key, value)` equality pairs (no filter AST); `discover_metadata`/`path_contexts` and graph tables are not ported (left to later tickets); `Wiki::embed_pending` is `pub(crate)` for ticket 04. Tests: `scripts/agent-test.sh package wiki`.
