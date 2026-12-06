@@ -154,3 +154,29 @@ async fn admission_rollback_does_not_publish_event() {
     );
     orch.shutdown().await;
 }
+
+#[tokio::test]
+async fn result_reports_durable_admitted_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let orch = Orchestrator::builder(OrchestratorConfig::new(dir.path()))
+        .gateway(Arc::new(Gateway))
+        .agents(vec![AgentDefinition::new("agent", "provider", "model")])
+        .build()
+        .await
+        .unwrap();
+    let caller = orchestrator::CallerContext::new("owner", "workspace");
+    let session = orch.sessions().create(&caller, "agent").await.unwrap();
+    let turn = orch
+        .sessions()
+        .submit(&caller, &session, "hello")
+        .await
+        .unwrap();
+    let result = orch
+        .sessions()
+        .result(&caller, &session, &turn.turn_id)
+        .await
+        .unwrap();
+    assert_eq!(result.session_id, session);
+    assert_eq!(result.turn_id, turn.turn_id);
+    orch.shutdown().await;
+}

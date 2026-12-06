@@ -25,6 +25,15 @@ pub struct Orchestrator {
 
 pub struct Sessions<'a>(&'a Orchestrator);
 impl Sessions<'_> {
+    pub async fn result(
+        &self,
+        caller: &crate::CallerContext,
+        session_id: &str,
+        turn_id: &str,
+    ) -> Result<crate::types::AgentResult, OrchestratorError> {
+        self.0.store.result(caller, session_id, turn_id).await
+    }
+
     pub async fn submit(
         &self,
         caller: &crate::CallerContext,
