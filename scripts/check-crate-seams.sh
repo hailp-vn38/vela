@@ -25,11 +25,19 @@ for crate in orchestrator wiki; do
   manifest="crates/$crate/Cargo.toml"
   other=$([[ "$crate" == orchestrator ]] && echo wiki || echo orchestrator)
   [[ -f "$manifest" ]] || continue
-  grep -nvE '^[[:space:]]*#' "$manifest" | grep -E 'tokio\.workspace[[:space:]]*=[[:space:]]*true|tokio[[:space:]]*=[[:space:]]*\{[[:space:]]*workspace[[:space:]]*=[[:space:]]*true' \
-    | sed "s|^|$manifest:|; s|\$| [dùng tokio của workspace (bật process)]|" >>"$violations"
-  # Dòng khai tokio (một dòng) có feature "process".
-  grep -nvE '^[[:space:]]*#' "$manifest" | grep -E '^[0-9]+:[[:space:]]*tokio[[:space:]]*=.*"process"' \
-    | sed "s|^|$manifest:|; s|\$| [tokio feature process]|" >>"$violations"
+  # Khai báo tokio ở mọi dạng: một dòng, nhiều dòng, hoặc bảng [dependencies.tokio].
+  awk -v m="$manifest" '
+    { line=$0; sub(/[[:space:]]*#.*/, "", line) }
+    line ~ /^\[/ { in_tbl = (line ~ /\.tokio\][[:space:]]*$/); in_val=0 }
+    line ~ /^[[:space:]]*tokio[[:space:]]*=/ { in_val=1 }
+    in_tbl || in_val || line ~ /^[[:space:]]*tokio\.workspace/ {
+      if (line ~ /workspace[[:space:]]*=[[:space:]]*true/ || line ~ /^[[:space:]]*tokio\.workspace/)
+        print m ":" NR ": " $0 " [dùng tokio của workspace (bật process)]"
+      if (line ~ /"process"/)
+        print m ":" NR ": " $0 " [tokio feature process]"
+      if (in_val && line ~ /(\}|^[[:space:]]*tokio[[:space:]]*=[[:space:]]*"[^"]*")[[:space:]]*$/) in_val=0
+    }
+  ' "$manifest" >>"$violations"
   grep -nvE '^[[:space:]]*#' "$manifest" | grep -E "^[0-9]+:[[:space:]]*$other([[:space:]]|\.|=)" \
     | sed "s|^|$manifest:|; s|\$| [phụ thuộc $other]|" >>"$violations"
 done
