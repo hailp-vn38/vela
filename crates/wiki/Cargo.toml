@@ -7,8 +7,19 @@ rust-version.workspace = true
 publish = false
 
 [features]
-mcp = []
+# Builds the `wiki-mcp` stdio binary: `cargo install --path crates/wiki --features mcp`.
+mcp = ["dep:rmcp", "tokio/time", "tokio/macros", "tokio/rt-multi-thread"]
 test-support = []
+
+[[bin]]
+name = "wiki-mcp"
+path = "src/bin/wiki-mcp/main.rs"
+required-features = ["mcp"]
+
+[[test]]
+name = "mcp_stdio"
+path = "tests/mcp_stdio.rs"
+required-features = ["mcp"]
 
 [dependencies]
 libc = "0.2"
@@ -22,9 +33,11 @@ thiserror.workspace = true
 tokio = { version = "1.54.1", features = ["sync", "rt"] }
 tokio-util = { workspace = true }
 tempfile = "3.25"
+rmcp = { version = "3.9.0", default-features = false, features = ["server", "transport-io"], optional = true }
 tracing.workspace = true
 
 [dev-dependencies]
+rmcp = { version = "3.9.0", default-features = false, features = ["client", "transport-child-process"] }
 tokio = { version = "1.54.1", features = ["macros", "rt"] }
 # Self dev-dependency turns on the scripted remote for the integration tests.
 wiki = { path = ".", features = ["test-support"] }
