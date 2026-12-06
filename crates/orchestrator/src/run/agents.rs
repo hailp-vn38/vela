@@ -24,6 +24,8 @@ impl Agents<'_> {
         definitions: Vec<AgentDefinition>,
     ) -> Result<(), OrchestratorError> {
         let _admission = self.0.supervisor.admission().await?;
+        let mut definitions = definitions;
+        definitions.extend(self.0.recipes.root_agents().iter().cloned());
         let providers: HashSet<String> = self
             .0
             .gateway

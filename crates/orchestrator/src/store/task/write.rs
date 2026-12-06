@@ -63,6 +63,21 @@ impl SessionStore {
         Ok(())
     }
 
+    /// Records the separate session a recipe Task takes its followups in.
+    pub(crate) async fn set_followup_session(
+        &self,
+        task_id: &str,
+        session_id: &str,
+    ) -> Result<(), OrchestratorError> {
+        sqlx::query("UPDATE tasks SET followup_session_id = ?2 WHERE id = ?1")
+            .bind(task_id)
+            .bind(session_id)
+            .execute(&self.pool)
+            .await
+            .map_err(db("set followup session"))?;
+        Ok(())
+    }
+
     pub(crate) async fn mark_task_turn_running(
         &self,
         task_id: &str,

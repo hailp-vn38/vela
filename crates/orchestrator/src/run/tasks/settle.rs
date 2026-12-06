@@ -153,12 +153,10 @@ impl TaskCore {
         let Some(next) = self.store().next_pending_followup(&task.id).await? else {
             return Ok(false);
         };
-        let session = task
-            .followup_session_id
-            .as_deref()
-            .unwrap_or(&task.active_session_id);
+        let (session, prompt) = self.followup_target(task, &next.text).await?;
+        let session = session.as_str();
         let Ok(turn) = self
-            .submit(&Self::caller_of(task), session, &next.text, next.source)
+            .submit(&Self::caller_of(task), session, &prompt, next.source)
             .await
         else {
             return Ok(false);

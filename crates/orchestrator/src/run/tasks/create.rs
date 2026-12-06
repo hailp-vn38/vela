@@ -25,17 +25,17 @@ fn prompt_with_artifacts(text: &str, refs: &[ArtifactRef]) -> String {
 impl Tasks<'_> {
     /// Creates a Task and submits its first turn. With a `dedupe_key`, an unfinished Task of the
     /// same key is returned instead (also under concurrent calls).
-    pub async fn create(&self, req: CreateTask) -> Result<Task, OrchestratorError> {
+    pub async fn create(&self, mut req: CreateTask) -> Result<Task, OrchestratorError> {
         let _admission = self.0.supervisor.admission().await?;
         let core = &self.0.tasks;
         req.scope.validate()?;
+        if let Some(recipe) = req.recipe.take() {
+            self.prepare_recipe(&mut req, recipe)?;
+        }
         let title = req.title.trim().to_owned();
         let text = req.instructions.trim().to_owned();
         if title.is_empty() || text.is_empty() {
             return Err(invalid("task title and instructions must not be empty"));
-        }
-        if let Some(recipe) = &req.recipe {
-            return Err(invalid(format!("recipe '{}' is not registered", recipe.id)));
         }
         let key = req.dedupe_key.as_deref().map(str::trim).filter(|k| !k.is_empty());
         if let Some(key) = key
@@ -157,6 +157,36 @@ impl Tasks<'_> {
         Err(OrchestratorError::new(ErrorCode::Unavailable, "task key kept changing; retry"))
     }
 
+    /// Validates the recipe parameters; they become the Task's instructions and the first user
+    /// message, which is where the recipe runtime reads them back from.
+    fn prepare_recipe(
+        &self,
+        req: &mut CreateTask,
+        request: crate::TaskRecipeRequest,
+    ) -> Result<(), OrchestratorError> {
+        let recipes = &self.0.tasks.recipes;
+        let recipe = recipes
+            .get(&request.id)
+            .ok_or_else(|| invalid(format!("recipe '{}' is not registered", request.id)))?;
+        let meta = recipe.metadata();
+        let params = recipe
+            .validate_params(&request.params)
+            .map_err(crate::recipe::validation_error)?;
+        if req.title.trim().is_empty() {
+            req.title = recipe
+                .title_for_params(&params)
+                .filter(|title| !title.trim().is_empty())
+                .unwrap_or_else(|| format!("{} v{}", meta.title, meta.version));
+        }
+        let root = crate::recipe::root_agent_id(&meta.id);
+        if req.root_agent.as_deref().is_some_and(|agent| agent != root) {
+            return Err(invalid("root_agent must be the recipe's own root agent"));
+        }
+        req.root_agent = Some(root);
+        req.instructions = params.to_string();
+        Ok(())
+    }
+
     async fn announce(&self, task: Task) -> Task {
         let core = &self.0.tasks;
         core.env
@@ -178,7 +208,7 @@ impl Tasks<'_> {
             .agents
             .list()
             .into_iter()
-            .find(|a| a.mode == AgentMode::Primary)
+            .find(|a| a.mode == AgentMode::Primary && core.recipes.for_agent(&a.id).is_none())
             .map(|a| a.id)
             .ok_or_else(|| invalid("no root agent is available for tasks"))
     }

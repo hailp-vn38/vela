@@ -35,7 +35,8 @@ impl Tasks<'_> {
         .ok();
         let followups = store.list_followups(&task.id).await?;
         let artifacts = self.family_artifacts(&task).await?;
-        Ok(TaskDetail { task, followups, family, artifacts })
+        let recipe = self.0.tasks.recipe_view(&task, self.0.runtime.page_size).await;
+        Ok(TaskDetail { task, followups, family, artifacts, recipe })
     }
 
     /// Messages of the Task's active root session.
@@ -93,14 +94,22 @@ impl Tasks<'_> {
         Ok((meta, download.read_all().await?))
     }
 
-    /// Agents a caller may choose as a Task root: `Primary` only. An `All` agent can still be
+    /// Recipes registered on the builder, for a host that lets users start them.
+    pub fn available_recipes(&self) -> Vec<crate::RecipeMetadata> {
+        self.0.tasks.recipes.metadata()
+    }
+
+    /// Agents a caller may choose as a Task root: `Primary` only, recipe roots excluded (a recipe
+    /// is started with `CreateTask::recipe`). An `All` agent can still be
     /// named explicitly in `CreateTask::root_agent`.
     pub fn available_agents(&self) -> Vec<AgentCatalogEntry> {
         self.0
             .agents
             .list()
             .into_iter()
-            .filter(|a| a.mode == AgentMode::Primary)
+            .filter(|a| {
+                a.mode == AgentMode::Primary && self.0.tasks.recipes.for_agent(&a.id).is_none()
+            })
             .map(|a| AgentCatalogEntry { agent_id: a.id, description: a.description })
             .collect()
     }
