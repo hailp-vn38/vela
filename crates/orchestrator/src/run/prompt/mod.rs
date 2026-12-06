@@ -19,3 +19,6 @@ pub(crate) fn system(instructions: &str, catalog: &[SkillSummary]) -> String {
     }
     prompt
 }
+
+mod transcript;
+pub(crate) use transcript::model_messages;
