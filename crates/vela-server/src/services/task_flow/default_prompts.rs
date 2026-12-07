@@ -18,6 +18,7 @@ pub(crate) const REMINDER_PLANNER: &str = include_str!("../../../prompts/reminde
 
 /// Default prompt of the built-in agent `agent_id`, or `None` for an unknown id. `AGENT_SPECS`
 /// is the one list pairing agent ids with these prompts.
+#[cfg(test)]
 pub(crate) fn default_prompt(agent_id: &str) -> Option<&'static str> {
     super::find_agent_spec(agent_id).map(|spec| spec.default_prompt)
 }

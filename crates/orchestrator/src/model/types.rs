@@ -109,19 +109,6 @@ impl ModelParams {
         }
         Ok(())
     }
-
-    /// Khoá ổn định để tái sử dụng client theo tham số.
-    pub(crate) fn cache_key(&self) -> String {
-        format!(
-            "{:?}|{:?}|{:?}|{:?}|{:?}|{:?}",
-            self.max_output_tokens,
-            self.temperature.map(f32::to_bits),
-            self.top_p.map(f32::to_bits),
-            self.top_k,
-            self.reasoning_effort,
-            self.reasoning_budget_tokens
-        )
-    }
 }
 
 /// Request đã resolve theo agent: `system` = mandatory base + prompt của agent (+ skill catalog được phép).

@@ -5,8 +5,8 @@ use super::super::codec::{
     db, parse_budget, parse_policy, text_of,
 };
 use super::super::types::RunRecord;
-use crate::error::{ErrorCode, OrchestratorError};
-use crate::types::{RunBudget, RunStatus};
+use crate::error::OrchestratorError;
+use crate::types::RunBudget;
 use sqlx::Row;
 
 use super::{attempts_without_progress_on, turn_active_secs_on, turn_tokens_on};
@@ -58,7 +58,6 @@ impl SessionStore {
         .await
         .map_err(db("load run"))?;
         let Some(row) = row else { return Ok(None) };
-        let status: String = row.try_get("status").map_err(db("read run status"))?;
         let attempt: i64 = row.try_get("resume_attempt").map_err(db("read attempt"))?;
         let permissions: Option<String> =
             row.try_get("permissions_json").map_err(db("read policy"))?;
@@ -70,8 +69,6 @@ impl SessionStore {
             agent_id: row.try_get("agent_id").map_err(db("read run"))?,
             provider_id: row.try_get("provider_id").map_err(db("read run"))?,
             model_id: row.try_get("model_id").map_err(db("read run"))?,
-            status: RunStatus::parse(&status)
-                .ok_or_else(|| OrchestratorError::new(ErrorCode::Internal, "unknown run status"))?,
             owner_id: row.try_get("owner_id").map_err(db("read run"))?,
             workspace_id: row.try_get("workspace_id").map_err(db("read run"))?,
             policy: parse_policy(permissions.as_deref()),

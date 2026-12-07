@@ -221,10 +221,6 @@ impl SkillManager {
         })
     }
 
-    pub(crate) fn contains(&self, id: &str) -> bool {
-        self.skills.contains_key(id)
-    }
-
     /// Catalog theo effective permissions; skill bị từ chối không lộ metadata.
     pub(crate) fn available(&self, allowed: &BTreeSet<String>) -> Vec<SkillSummary> {
         self.skills

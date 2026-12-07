@@ -1,7 +1,7 @@
 //! Kiểu dữ liệu của execution store.
 
 use crate::error::OrchestratorError;
-use crate::types::{RunStatus, SessionPolicy};
+use crate::types::SessionPolicy;
 
 /// Routing đã resolve lúc admission; persist vào `agent_runs` của attempt.
 #[derive(Debug, Clone)]
@@ -20,7 +20,6 @@ pub(crate) struct RunRecord {
     pub agent_id: String,
     pub provider_id: String,
     pub model_id: String,
-    pub status: RunStatus,
     pub owner_id: String,
     pub workspace_id: String,
     pub policy: SessionPolicy,

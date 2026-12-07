@@ -42,10 +42,6 @@ pub(crate) struct RecipeSet {
 }
 
 impl RecipeSet {
-    pub(crate) fn empty() -> Self {
-        Self { by_id: BTreeMap::new(), roots: Vec::new() }
-    }
-
     /// Checks each recipe on its own and builds one `Primary` root agent per recipe. The root
     /// makes no model calls; `context_limit_tokens` keeps compaction from dropping tool results
     /// the recipe reads back from its transcript.
