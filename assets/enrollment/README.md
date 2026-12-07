@@ -1,16 +1,9 @@
 # Vietnamese enrollment prompts
 
 The WS onboarding path needs `vi-VN/intro.wav` and `vi-VN/0.wav` through `9.wav`.
-Prepare them before enabling enrollment with `transport="websocket"`:
-
-```bash
-python3 scripts/prepare-enrollment-assets.py
-```
-
-The preparation tool uses locally installed `espeak-ng` (Vietnamese voice) and
-`ffmpeg`. No provider credential or network service is used. Generated speech is
-project-owned output; no reference-server recordings are copied. Listen to the
-clips before deployment, or replace them with your own recordings.
+The committed clips were generated locally with `espeak-ng` (Vietnamese voice) and
+`ffmpeg`; no reference-server recordings are copied. Listen to them before
+deployment, or replace them with your own recordings.
 
 Each file must be signed PCM16 mono 24 kHz WAV, at most 2 MiB, nonempty and not
 entirely silent. Intro is at most 6 seconds; each digit is at most 1 second.

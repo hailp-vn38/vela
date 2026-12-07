@@ -55,17 +55,10 @@ grace_ms = 15000
 max_sessions = 4
 acquire_timeout_secs = 10
 
-# One obscura container per role (compose.prod.yaml); each endpoint must differ.
-[browser.crawl]
-kind = "connect"
-endpoint = "http://browser-crawl:9222"
-[browser.site_auth]
-kind = "connect"
-endpoint = "http://browser-site-auth:9222"
-# Muse fallback; start the container with COMPOSE_PROFILES=muse-browser first.
-# [browser.trusted]
+# A browser role connects to an externally managed CDP endpoint; none ships with Docker.
+# [browser.crawl]
 # kind = "connect"
-# endpoint = "http://browser-muse:9222"
+# endpoint = "http://REPLACE_WITH_CDP_HOST:9222"
 
 [runtime.onnx]
 library = "/app/runtime/onnxruntime/libonnxruntime.so"

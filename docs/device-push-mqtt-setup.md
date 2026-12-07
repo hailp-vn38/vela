@@ -60,7 +60,7 @@ export VOICE_DEVICE_PUSH_BROKER_PASSWORD='...'
 export VOICE_DEVICE_PUSH_CLIENT_PASSWORD='...'
 ```
 
-Trong production Compose, hai biến nằm trong `docker/secrets.env`, file được `compose.prod.yaml` nạp vào server và bị loại khỏi Git. `./scripts/prod-init.sh` sinh hai giá trị ngẫu nhiên khi chưa có và tạo `docker/mosquitto/password_file` chứa hash bằng `mosquitto_passwd`; chạy lại script không thay mật khẩu hay password file đã có.
+Trong production Compose, hai biến nằm trong `docker/secrets.env`, file được `compose.prod.yaml` nạp vào server và bị loại khỏi Git. `scripts/install.sh` sinh hai giá trị ngẫu nhiên khi chưa có và tạo `docker/mosquitto/password_file` chứa hash bằng `mosquitto_passwd`; chạy lại script không thay mật khẩu hay password file đã có.
 
 Nâng cấp từ cấu hình cũ:
 
@@ -71,12 +71,12 @@ Nâng cấp từ cấu hình cũ:
 
 #### Xoay client password của Mosquitto Docker
 
-`prod-init.sh` giữ nguyên `password_file` đã có, nên chỉ sửa `VOICE_DEVICE_PUSH_CLIENT_PASSWORD` trong `docker/secrets.env` sẽ làm credentials server và broker lệch nhau. Để xoay password an toàn:
+`install.sh` giữ nguyên `password_file` đã có, nên chỉ sửa `VOICE_DEVICE_PUSH_CLIENT_PASSWORD` trong `docker/secrets.env` sẽ làm credentials server và broker lệch nhau. Để xoay password an toàn:
 
 1. Dừng server và Mosquitto để không nhận kết nối trong lúc cập nhật.
 2. Đổi `VOICE_DEVICE_PUSH_CLIENT_PASSWORD` trong `docker/secrets.env`; giữ nguyên `VOICE_DEVICE_PUSH_BROKER_PASSWORD` nếu không cần xoay login server.
-3. Xoá `docker/mosquitto/password_file`, rồi chạy `./scripts/prod-init.sh`. Script tạo lại hash cho cả hai tài khoản từ các giá trị hiện có trong `docker/secrets.env`.
-4. Khởi động lại server và Mosquitto. Với production Compose: `COMPOSE_PROFILES=push ./scripts/compose.sh prod up`.
+3. Xoá `docker/mosquitto/password_file`, rồi chạy lại `install.sh` với `--dir <thư mục cài> --version <tag đang dùng>`. Script tạo lại hash cho cả hai tài khoản từ các giá trị hiện có trong `docker/secrets.env`.
+4. Khởi động lại server và Mosquitto. Với production Compose: `COMPOSE_PROFILES=push docker compose up -d` trong thư mục cài.
 
 Lần OTA hoặc API credential kế tiếp sẽ gửi password mới cho client. Với HiveMQ Cloud, thay `client_password` ở Access Management và cấu hình server; không có `password_file` để cập nhật.
 
@@ -107,33 +107,39 @@ Profile `push` dùng `eclipse-mosquitto:2.0.22`, hai file cấu hình [test](../
 
 ### Development với server native
 
+Tạo password file một lần (mật khẩu đi qua stdin, chỉ hash được ghi ra file):
+
 ```sh
-./scripts/prod-init.sh
+for pair in vela-server:"$BROKER_PASSWORD" vela-device:"$CLIENT_PASSWORD"; do
+  user=${pair%%:*}; flag=$([ "$user" = vela-server ] && echo -c)
+  printf '%s\n%s\n' "${pair#*:}" "${pair#*:}" | docker run --rm -i --user "$(id -u):$(id -g)" \
+    --entrypoint mosquitto_passwd -v "$PWD/docker/mosquitto:/mosquitto/config" eclipse-mosquitto:2.0.22 \
+    $flag /mosquitto/config/password_file "$user"
+done
 docker compose -f compose.yaml -f compose.dev-push.yaml --profile push up -d mosquitto
 ```
 
-Compose development bind `1883` và WebSocket `9001` vào loopback. Dùng `broker_url = "mqtt://127.0.0.1:1883"` cho server native. Listener này chỉ dành cho máy phát triển; firmware ngoài máy không thể truy cập broker qua loopback. Đặt hai biến mật khẩu trong môi trường server trùng với hai giá trị trong `docker/secrets.env` được script tạo.
+Compose development bind `1883` và WebSocket `9001` vào loopback. Dùng `broker_url = "mqtt://127.0.0.1:1883"` cho server native. Listener này chỉ dành cho máy phát triển; firmware ngoài máy không thể truy cập broker qua loopback. Đặt `VOICE_DEVICE_PUSH_BROKER_PASSWORD`/`VOICE_DEVICE_PUSH_CLIENT_PASSWORD` trong môi trường server trùng với `BROKER_PASSWORD`/`CLIENT_PASSWORD` dùng ở trên.
 
 ### Production bằng Compose
 
-1. Chạy `./scripts/prod-init.sh` để tạo file cấu hình/secrets còn thiếu, hai mật khẩu và password file đã hash.
+1. Cài bằng `install.sh` ([deployment](operations/deployment.md)): script tạo config/secrets, hai mật khẩu và password file đã hash.
 2. Điền provider credentials và các giá trị triển khai trong `docker/config.prod.toml`; đặt hostname công khai trong `endpoint` và ACL user/password phù hợp trong broker.
 3. Nếu dùng listener TLS công khai, chuẩn bị cert/key theo [`compose.prod.yaml`](../compose.prod.yaml), rồi bật profile:
 
    ```sh
-   COMPOSE_PROFILES=push ./scripts/compose.sh prod up
+   COMPOSE_PROFILES=push docker compose up -d   # trong thư mục cài
    ```
 
    `COMPOSE_PROFILES=push` có thể lưu trong `.env`. Mosquitto lắng nghe TLS `8883`; server trong cùng Compose dùng `mqtt://mosquitto:1883` trên mạng nội bộ. Listener `1883` bind loopback theo mặc định; chỉ bind vào IP LAN tin cậy nếu cần client trong LAN kết nối không TLS. WebSocket `9001` không publish ra host.
 
-Trong config Compose, `broker_url = "mqtt://mosquitto:1883"`, `broker_username = "vela-server"`, `endpoint = "<public-host>:8883"`, `client_username = "vela-device"`, `web_endpoint = "/mqtt-ws"`. Các password tương ứng phải khớp với `docker/secrets.env` và `docker/mosquitto/password_file`. ACL mẫu cấp quyền wildcard theo bảng HiveMQ ở trên. `prod-init.sh` và `docker/mosquitto/acl_file` dùng cố định hai username `vela-server` và `vela-device`; nếu đổi username trong config, phải sửa cả hai file này, nếu không broker sẽ từ chối kết nối.
+Trong config Compose, `broker_url = "mqtt://mosquitto:1883"`, `broker_username = "vela-server"`, `endpoint = "<public-host>:8883"`, `client_username = "vela-device"`, `web_endpoint = "/mqtt-ws"`. Các password tương ứng phải khớp với `docker/secrets.env` và `docker/mosquitto/password_file`. ACL mẫu cấp quyền wildcard theo bảng HiveMQ ở trên. `install.sh` và `docker/mosquitto/acl_file` dùng cố định hai username `vela-server` và `vela-device`; nếu đổi username trong config, phải sửa cả hai file này, nếu không broker sẽ từ chối kết nối.
 
 `docker/nginx.conf` giữ `location = /mqtt-ws` để proxy WebSocket same-origin tới broker. Các path `/mqtt/` khác trả 404; server không còn broker-auth API.
 
 ## Kiểm tra và xử lý sự cố
 
-- Cấu hình broker/profile: `scripts/agent-test.sh run -- python3 -m unittest scripts/tests/test_mosquitto_compose.py`.
-- Kiểm tra broker thật: `scripts/agent-test.sh run -- scripts/docker/mqtt-broker-smoke.sh` (cần Docker daemon đang chạy). Smoke kiểm tra login, publish/subscribe và ranh giới ACL.
+- Cấu hình broker/profile: `docker compose --profile push config --quiet` trong thư mục cài.
 - Khi broker không tới được, server không dừng khởi động; Presence sẽ là `unknown` cho tới khi nguồn broker khả dụng. Kiểm tra `broker_url`, username/password server, listener và profile.
 - Khi client bị từ chối, kiểm tra `endpoint`/cổng TLS, username/password client, ACL và password file. Cổng `8883` là TLS cho firmware; URL trình duyệt trực tiếp cần `wss://<host>:8884/mqtt`.
 - Nếu OTA không có `push`, kiểm tra `enabled`, cấu hình đủ sáu giá trị, Device đã đăng ký và chưa bị chặn.

@@ -1,6 +1,6 @@
 # Xử lý sự cố
 
-Cách đọc: tìm triệu chứng, kiểm tra theo thứ tự. Công cụ chẩn đoán dùng chung: `/ready`, log (`./vela.sh logs`, `./scripts/compose.sh prod logs`, Studio → System → Logs), `ws_auth` log (xem [observability](observability.md)).
+Cách đọc: tìm triệu chứng, kiểm tra theo thứ tự. Công cụ chẩn đoán dùng chung: `/ready`, log (`docker compose logs` trong thư mục cài, Studio → System → Logs), `ws_auth` log (xem [observability](observability.md)).
 
 ## 1. Khởi động
 
@@ -9,7 +9,7 @@ Cách đọc: tìm triệu chứng, kiểm tra theo thứ tự. Công cụ chẩ
 | Thoát ngay, log nêu tên khóa | Khóa cấu hình sai hoặc đã bị gỡ (`database.enabled`, `database.devices.admission_enabled`) | Xóa/đổi khóa theo [configuration.md](../reference/configuration.md) |
 | Lỗi nạp ONNX Runtime | `runtime.onnx.library` sai đường dẫn hoặc sai kiến trúc (`.dylib` trên Linux) | Sửa đường dẫn hoặc `VOICE_ONNX_RUNTIME_LIB` |
 | Thoát vì `jwt_secret` | `api.enabled = true` mà `jwt_secret` rỗng, dưới 32 ký tự, hoặc trùng `auth.token`/khóa System MCP | Sinh bí mật mới `openssl rand -hex 32` |
-| Thoát vì asset enrollment | Bật `enrollment.transport = "websocket"` nhưng thiếu 11 WAV trong `prompt_assets_dir` | `python3 scripts/prepare-enrollment-assets.py` hoặc đổi `transport = "ota"` |
+| Thoát vì asset enrollment | Bật `enrollment.transport = "websocket"` nhưng thiếu 11 WAV trong `prompt_assets_dir` | khôi phục `assets/enrollment/vi-VN/` từ repo hoặc đổi `transport = "ota"` |
 | Thoát vì giới hạn tool | `llm.tools.*` bằng 0 hoặc ngoài khoảng hợp lệ (calls 1–32, rounds 1–8, budget 1–120000) | Sửa giá trị |
 | Lâu, không `/ready` | Đang tải model lần đầu (mọi provider local khai báo) | Chờ; theo dõi log. Docker healthcheck chờ tới 30 phút |
 | Lỗi tải model | Mạng, hết disk, file 0 byte | Xóa file lỗi trong `models/<KIND>/<provider>` rồi khởi động lại |
@@ -82,19 +82,19 @@ Sau handshake:
 | Wiki trống/tìm kiếm cũ | `[wiki].enabled`; `POST /knowledge/index/rebuild` |
 | Git sync lỗi | Deploy key (`ssh_key_path`), `known_hosts_path`, quyền `600`, `remote_url`/`branch` ([wiki-git-sync-deploy-key](../knowledge/wiki-git-sync-deploy-key.md)) |
 | Memory không ghi | Phải bật cả `[memory].enabled` và `memory_mode` của Device |
-| Crawl báo `Unavailable` | Role browser chưa cấu hình hoặc không tới được endpoint CDP ([deployment](deployment.md#3-browser-crawl-site-auth)) |
+| Crawl báo `Unavailable` | Role browser chưa cấu hình hoặc không tới được endpoint CDP ([deployment](deployment.md#4-browser-crawl-site-auth)) |
 | Crawl không mở trang nội bộ | Container browser chặn mạng private (có chủ đích) |
 
-## 6. Docker và native
+## 6. Docker
 
 | Triệu chứng | Xử lý |
 | --- | --- |
-| `permission denied` ghi `data/` | Đặt `APP_UID`/`APP_GID`, `chown` thư mục; với rootless Docker `compose.sh` tự chọn `0:0` |
-| Cổng 8080 bận | `WEB_PORT=8082` trong `.env` |
-| Mount `credential-keys.json` lỗi | Tạo file trước (`prod-init.sh`) |
-| macOS chặn gói | `xattr -dr com.apple.quarantine <thư mục>` |
-| Service không lên sau logout (Linux) | `loginctl enable-linger` hoặc `service-install --daemon` |
-| yt-dlp hỏng | `./scripts/compose.sh prod tools-update` |
+| `permission denied` ghi `data/` | Đặt `APP_UID`/`APP_GID`, `chown` thư mục; với rootless Docker `install.sh` ghi `0:0` vào `.env` |
+| Cổng 8080 bận | Chạy lại `install.sh --port 8082` hoặc sửa `WEB_PORT` trong `.env` |
+| Mount `credential-keys.json` lỗi | Chạy lại `install.sh` để tạo file còn thiếu |
+| `install.sh` báo `permission denied` với Docker | `sudo usermod -aG docker $USER`, đăng nhập lại |
+| Service rootless không lên sau logout | `sudo loginctl enable-linger $USER` |
+| yt-dlp hỏng | Nâng cấp lên release mới (chạy lại `install.sh`) |
 
 ## 7. Thu thập thông tin khi báo lỗi
 

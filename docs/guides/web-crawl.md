@@ -16,7 +16,7 @@ Crawl chạy tất định theo lịch riêng của server, **không tốn lư�
 ## 2. Điều kiện
 
 - Bật Wiki (`[wiki].enabled`) để có nơi ghi `sources/crawl/<flow_id>/`.
-- Nếu flow cần render JS hoặc đăng nhập bằng form: cấu hình role browser `crawl` / `site_auth` (xem [deployment](../operations/deployment.md#3-browser-crawl-site-auth)). Flow `render = "never"` chỉ dùng HTTP, không cần browser.
+- Nếu flow cần render JS hoặc đăng nhập bằng form: cấu hình role browser `crawl` / `site_auth` (xem [deployment](../operations/deployment.md#4-browser-crawl-site-auth)). Flow `render = "never"` chỉ dùng HTTP, không cần browser.
 - Khóa credential nếu flow có credential.
 
 ## 3. Crawl Flow

@@ -28,7 +28,7 @@ Log trong Studio:
 | `GET /api/admin/system/logs/stream` | Luồng SSE |
 | `GET /api/admin/system/audit-logs` | Audit mutation quản trị (SQLite) |
 
-Log trong Studio nằm trong RAM, mất khi restart; dùng log file/stdout của service (`./vela.sh logs`, `./scripts/compose.sh prod logs`) cho lưu trữ dài hạn. `ws_auth` chứa `reason_code`, `bearer_auth_result`, `device_admission_result`: dùng để tìm lý do kết nối bị từ chối mà không lộ token.
+Log trong Studio nằm trong RAM, mất khi restart; dùng log file/stdout của service (`docker compose logs` trong thư mục cài) cho lưu trữ dài hạn. `ws_auth` chứa `reason_code`, `bearer_auth_result`, `device_admission_result`: dùng để tìm lý do kết nối bị từ chối mà không lộ token.
 
 Mọi request Admin có `request_id` trong lỗi (`{"error":{"code","request_id"}}`) để đối chiếu log.
 

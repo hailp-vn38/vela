@@ -83,7 +83,7 @@ Migration 0105–0135 tạo các bảng của engine Job/plugin cũ: `background
 ## 5. Migration
 
 - Forward-only, không có down migration ([ADR 0063](../adr/0063-forward-only-schema-migrations.md)); số thứ tự có khoảng trống (0018–0098 không tồn tại).
-- Thêm migration: tạo `NNNN_tên.sql` với số kế tiếp trong `crates/vela-server/migrations/`, kiểm tra bằng test database của crate, và dùng `python3 scripts/check-sqlx-placement.py` để bảo đảm truy vấn SQLx đặt đúng chỗ.
+- Thêm migration: tạo `NNNN_tên.sql` với số kế tiếp trong `crates/vela-server/migrations/`, kiểm tra bằng test database của crate, và giữ truy vấn SQLx trong `database/`.
 - Backup trước khi nâng cấp: không thể hạ cấp schema.
 
 ## 6. Xem schema trên bản chạy

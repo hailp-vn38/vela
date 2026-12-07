@@ -70,7 +70,7 @@ Nguồn: [`config.example.toml`](../../config.example.toml) và `crates/vela-ser
 | `ws_timeout_seconds` | `120` | Hạn tuyệt đối mỗi Enrollment Session |
 | `ws_poll_interval_ms` | `2000` | Chu kỳ kiểm tra claim |
 | `ws_prompt_repeat_seconds` | `60` | Lặp lại lời nhắc đọc mã |
-| `prompt_assets_dir` | `assets/enrollment/vi-VN` | Thư mục 11 WAV; thiếu hoặc sai làm startup thất bại. Tạo bằng `python3 scripts/prepare-enrollment-assets.py` |
+| `prompt_assets_dir` | `assets/enrollment/vi-VN` | Thư mục 11 WAV; thiếu hoặc sai làm startup thất bại. Có sẵn trong repo; xem `assets/enrollment/README.md` |
 
 ### `[database.history]`
 
@@ -132,7 +132,7 @@ Xem [device-push-mqtt-setup.md](../device-push-mqtt-setup.md).
 | `[shutdown]` | `grace_ms` | `15000` | Thời gian drain kết nối khi tắt |
 | `[browser]` | `max_sessions` | `4` | Số browser session đồng thời |
 | | `acquire_timeout_secs` | `10` | Chờ lấy session |
-| `[browser.crawl]`, `[browser.site_auth]`, `[browser.trusted]` | `kind`, `endpoint` | `connect`, `http://127.0.0.1:9222/9223/9224` | Role browser; chỉ nối tới endpoint CDP do bên ngoài quản lý. Dev: `docker compose -f compose.dev-browser.yaml up -d --build` |
+| `[browser.crawl]`, `[browser.site_auth]`, `[browser.trusted]` | `kind`, `endpoint` | `connect`, `http://127.0.0.1:9222/9223/9224` | Role browser; chỉ nối tới endpoint CDP do bên ngoài quản lý |
 | `[provider_health]` | `enabled` | `true` | Probe miễn phí chỉ khi provider đang bind hoặc có traffic LLM gần đây |
 | | `used_interval`, `stale_after`, `usage_window` | `5m`, `15m`, `24h` | |
 

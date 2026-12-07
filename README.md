@@ -34,7 +34,7 @@ Speaker recognition chỉ hỗ trợ cá nhân hóa, không xác thực hay cấ
 | [`skills/`](skills/) | Skills Markdown cho tác vụ nền |
 | [`assets/enrollment/`](assets/enrollment/) | Audio hướng dẫn enrollment |
 | [`benchmarks/`](benchmarks/) | Workload và audio fixtures cho benchmark |
-| [`scripts/`](scripts/) | Wrapper kiểm tra, chuẩn bị assets và quản lý Docker Compose |
+| [`scripts/`](scripts/) | `agent-test.sh` (chạy test/check) và `install.sh` (cài Docker Compose) |
 | [`docker/`](docker/) | Dockerfiles, nginx và cấu hình deployment mẫu |
 
 ## Yêu cầu môi trường
@@ -66,7 +66,7 @@ Chỉnh `config.toml` trước khi chạy:
 - `[provider_defaults]` chọn instance VAD/ASR/LLM/TTS đã khai báo trong `[providers.<kind>.instances.<id>]`. Mẫu hiện chọn Silero, Gipformer, OpenAI và ChillAudio.
 - Điền LLM `api_key`, `base_url`, `model` và TTS token/endpoint phù hợp; giá trị placeholder trong mẫu chưa đủ để trò chuyện.
 - Sửa `[runtime.onnx].library` theo hệ điều hành và thư viện đã cài.
-- Đặt `[api].enabled = true` và `[api].jwt_secret` ngẫu nhiên, tối thiểu 32 ký tự (khác `[auth].token` và khoá JWT của System MCP; ghi đè bằng `VOICE_ADMIN_JWT_SECRET`) để dùng Studio hoặc Admin API. `scripts/prod-init.sh` tự sinh giá trị này. Database mới có Admin Password mặc định `admin`; Studio buộc đổi ngay lần đăng nhập đầu. Nâng cấp từ bản cũ: xem [ghi chú nâng cấp đăng nhập Admin](docs/admin-password-login-upgrade.md).
+- Đặt `[api].enabled = true` và `[api].jwt_secret` ngẫu nhiên, tối thiểu 32 ký tự (khác `[auth].token` và khoá JWT của System MCP; ghi đè bằng `VOICE_ADMIN_JWT_SECRET`) để dùng Studio hoặc Admin API. `scripts/install.sh` tự sinh giá trị này. Database mới có Admin Password mặc định `admin`; Studio buộc đổi ngay lần đăng nhập đầu. Nâng cấp từ bản cũ: xem [ghi chú nâng cấp đăng nhập Admin](docs/admin-password-login-upgrade.md).
 - `[auth].token` là bearer token cho voice, độc lập với Admin Web Token và `jwt_secret`. Giá trị rỗng tắt voice bearer authentication nhưng vẫn yêu cầu Device admission.
 - Mẫu bật `[orchestrator].enabled = true`: cấu hình `endpoint`, `api_key`, `model` cho tác vụ nền. Cấu hình LLM này độc lập với provider voice mặc định. Đặt `enabled = false` nếu chỉ chạy voice.
 - `[wiki]`, `[wiki.mcp]`, `[memory]` và `[system_mcp]` là các phần bật riêng; không bật tất cả chỉ để khởi động voice.
@@ -141,11 +141,7 @@ File được nạp khi khởi động và ưu tiên hơn khóa môi trường. 
 
 ## Device enrollment
 
-Enrollment là opt-in, cần Admin API bật và `database.devices.auto_register = false`. Với WebSocket enrollment, chuẩn bị 11 WAV tiếng Việt trước:
-
-```bash
-python3 scripts/prepare-enrollment-assets.py
-```
+Enrollment là opt-in, cần Admin API bật và `database.devices.auto_register = false`. Với WebSocket enrollment, cần 11 WAV tiếng Việt; repo có sẵn trong `assets/enrollment/vi-VN/`.
 
 Sau đó đặt các giá trị sau trong bảng `[database.devices.enrollment]` hiện có:
 
@@ -246,87 +242,19 @@ Các gate cần model/provider thật là opt-in; kết quả deterministic khô
 
 ## Docker
 
-Repository có Compose production và qualification/test; nginx phục vụ Studio và proxy API/WS đến backend. Dùng wrapper từ thư mục gốc:
+Cài production bằng một lệnh (cần Docker Engine đang chạy và Compose v2.20+):
 
 ```bash
-bash scripts/compose.sh --help
-scripts/agent-test.sh run -- bash scripts/compose.sh prod config
-bash scripts/compose.sh prod build
-./scripts/compose.sh build server web  # Build selected services (defaults to prod)
-./scripts/compose.sh build all         # Build all images; also: ./scripts/compose.sh build
-bash scripts/compose.sh prod up
-./scripts/compose.sh prod down web         # Stop and remove web only; keep data
-./scripts/compose.sh prod down server web  # Stop and remove selected services
-./scripts/compose.sh prod down all         # Remove the whole stack; keep data
+curl -fsSL https://github.com/hailp-vn38/vela/releases/latest/download/install.sh | bash
+curl -fsSL https://github.com/hailp-vn38/vela/releases/latest/download/install.sh | bash -s -- --dir /opt/vela --service
 ```
 
-Trước khi chạy production, chạy `./scripts/prod-init.sh` hoặc tự tạo `docker/config.prod.toml` và `docker/secrets.env` từ [config mẫu](docker/config.prod.example.toml) và [env mẫu](docker/secrets.env.example), chỉnh provider credentials, bind và runtime library. Chuẩn bị thư mục data/models và quyền ghi theo [`compose.prod.yaml`](compose.prod.yaml); web mặc định ở `http://127.0.0.1:8080`.
+[`scripts/install.sh`](scripts/install.sh) kiểm tra môi trường Docker, tải file Compose đúng tag release vào `~/vela`, tạo `docker/config.prod.toml`, secrets, khóa AES (cần backup), thư mục `data/` và `models/` khi còn thiếu (không ghi đè), kéo image từ `ghcr.io/hailp-vn38/` rồi chạy stack. `--service` cài systemd unit. Chạy lại lệnh để nâng cấp. Sau khi cài, sửa `docker/config.prod.toml` (khóa và model LLM, `server.public_ws_url`) rồi `docker compose up -d --force-recreate server` trong thư mục cài.
 
-Compose production mount chỉ đọc `docker/credential-keys.json` và `runtime/kokoro-vi`; cần chuẩn bị các đường dẫn này trước khi chạy. Kokoro cần Python env tương thích Linux trong container. Nếu cổng 8080 đã được dùng, chạy `WEB_PORT=8082 bash scripts/compose.sh prod up` và dùng cùng `WEB_PORT` cho các lần `up` tiếp theo.
+Chi tiết tham số, systemd, build image tại chỗ và Device Push: [docs/operations/deployment.md](docs/operations/deployment.md).
 
-Để lưu cổng cho các lần chạy sau, đặt `WEB_PORT=8082` trong file `.env` ở thư mục gốc (không commit), rồi chạy `bash scripts/compose.sh prod up`. Studio sẽ ở `http://127.0.0.1:8082`. Khi đổi địa chỉ cho thiết bị truy cập, cập nhật `server.public_ws_url` trong `docker/config.prod.toml` cho khớp địa chỉ web được publish.
-
-Compose mặc định lấy data/models production tại `/mnt/storage/ai-agent-voice/docker/prod/`; có thể đổi bằng `VOICE_PROD_DATA_DIR` và `VOICE_PROD_MODELS_DIR`. [Storage checker](scripts/check-docker-storage.py) kiểm tra đường dẫn Cargo build nếu có `.cargo/config.toml` và thư mục storage tương ứng. Docker/containerd dùng storage mặc định; image, volume và cache của Docker build nằm trong storage của Docker, kể cả cache mount có đường dẫn `/mnt/storage` bên trong container. Khi dùng máy khác, chuẩn bị volume paths có quyền ghi và đặt `APP_UID`/`APP_GID` phù hợp. Backend production không publish cổng trực tiếp ra host.
-
-**Device Push Channel (broker MQTT, tuỳ chọn):** server và client dùng hai tài khoản broker riêng trong `[device_push]`; password đặt qua `VOICE_DEVICE_PUSH_BROKER_PASSWORD` và `VOICE_DEVICE_PUSH_CLIENT_PASSWORD`. Server có thể chạy native trên macOS với broker bên ngoài như HiveMQ Cloud; broker không gọi ngược về server và không cần Docker. Hướng dẫn đầy đủ về HiveMQ Cloud, ACL, Mosquitto và đổi từ `VOICE_DEVICE_PUSH_SECRET` nằm trong [docs/device-push-mqtt-setup.md](docs/device-push-mqtt-setup.md); quyết định và rủi ro được ghi trong [ADR 0153](docs/adr/0153-device-push-static-broker-credentials.md).
-
-- HiveMQ Cloud: dùng `broker_url = "mqtts://<cluster-host>:8883"`, OTA `endpoint = "<cluster-host>:8883"`, và nếu Floating Chat kết nối trực tiếp thì `web_endpoint = "wss://<cluster-host>:8884/mqtt"`. Cấp ACL riêng cho tài khoản server và client theo topic wildcard trong hướng dẫn.
-- Tuỳ chọn Mosquitto Docker: image chuẩn `eclipse-mosquitto:2.0.22`, password file và ACL tĩnh trong profile `push`. Chạy `./scripts/prod-init.sh` để tạo passwords và hash file; đặt `COMPOSE_PROFILES=push` để khởi động broker cùng production stack. Trong Compose, server nối broker nội bộ tại `mqtt://mosquitto:1883`; listener TLS công khai là `8883`.
-- Với broker ngoài, chỉ cấu hình endpoint và credentials rồi chạy server như thường lệ; không cần bật profile `push` hay expose cổng server cho broker.
-- Kiểm tra cấu hình Mosquitto và smoke với broker thật (cần Docker daemon): `scripts/agent-test.sh run -- python3 -m unittest scripts/tests/test_mosquitto_compose.py` và `scripts/agent-test.sh run -- scripts/docker/mqtt-broker-smoke.sh`.
-
-### Build image cho máy khác kiến trúc
-
-Từ máy Apple Silicon, build image `linux/amd64` cho server Linux rồi đóng gói hoặc push:
-
-```bash
-DOCKER_DEFAULT_PLATFORM=linux/amd64 docker compose -f compose.yaml build server web
-docker save vela-server:local vela-web:local | gzip > images.tar.gz
-```
-
-Image không chứa secret: `.dockerignore` loại `config.toml`, `docker/config.prod.toml`, `docker/secrets.env` và `docker/credential-keys.json`; các file này được mount lúc chạy.
-
-Thay vì chép `images.tar.gz`, có thể push lên registry private (ví dụ Docker Hub); server chọn image qua `VELA_SERVER_IMAGE`/`VELA_WEB_IMAGE` trong `.env` (xem phần dưới). Máy chạy cần `docker login` nếu repo là private:
-
-```bash
-docker tag vela-server:local <namespace>/vela-server:<tag>
-docker tag vela-web:local <namespace>/vela-web:<tag>
-docker push <namespace>/vela-server:<tag>
-docker push <namespace>/vela-web:<tag>
-```
-
-### Chạy trên server
-
-Cách nhanh nhất: clone repo, kéo image đã push sẵn rồi chạy. [`scripts/prod-init.sh`](scripts/prod-init.sh) tạo các file còn thiếu và không ghi đè file đã có: `docker/config.prod.toml` với token ngẫu nhiên, `docker/secrets.env`, `docker/credential-keys.json` với khóa AES ngẫu nhiên (cần backup), `runtime/kokoro-vi`, thư mục data/models, và `.env` trỏ tới image trên registry.
-
-```bash
-git clone https://github.com/hailp-vn38/ai-agent-voice.git && cd ai-agent-voice
-./scripts/prod-init.sh --registry hailp        # thêm --tag <tag> để ghim phiên bản
-# Sửa docker/config.prod.toml: provider API key, server.public_ws_url
-docker login                                   # image private
-./scripts/compose.sh prod pull
-./scripts/compose.sh prod up
-```
-
-Để cập nhật:
-
-```bash
-git pull && ./scripts/compose.sh prod pull && ./scripts/compose.sh prod up
-```
-
-Image lấy từ `VELA_SERVER_IMAGE` và `VELA_WEB_IMAGE` trong `.env`; không đặt thì dùng `vela-server:local` và `vela-web:local`. Muốn build trên server, bỏ `--registry` rồi chạy `./scripts/compose.sh prod build`. Model chép vào `VOICE_PROD_MODELS_DIR`.
-
-Cũng có thể không dùng registry: chép `images.tar.gz` cùng các file trên lên server, rồi chạy:
-
-```bash
-gunzip -c images.tar.gz | docker load
-./scripts/compose.sh prod up
-```
-
-- **yt-dlp, FFmpeg, Deno:** image production có sẵn `ffmpeg`/`ffprobe` (Debian), `yt-dlp` và `deno` ghim phiên bản, kiểm tra SHA-256 lúc build (`YTDLP_VERSION`, `DENO_VERSION` trong [server.Dockerfile](docker/server.Dockerfile)). `PATH` ưu tiên `/app/data/bin`, nên khi YouTube đổi và yt-dlp lỗi, chạy `./scripts/compose.sh prod tools-update` để tải yt-dlp mới nhất (kiểm tra checksum) vào volume data mà không cần build lại image. Xóa `data/bin/yt-dlp` để quay về bản trong image.
-- **Docker rootless:** UID trong container được ánh xạ sang subuid, nên container chạy UID 1000 không đọc được file `600` của user host; root trong container rootless chính là user host. `scripts/compose.sh prod up|restart` tự nhận biết: rootless chạy `0:0`, rootful chạy `$(id -u):$(id -g)`. Đặt `APP_UID`/`APP_GID` để ghi đè. Gọi `docker compose` trực tiếp thì phải tự đặt hai biến này.
-- **Quyền file:** sau khi giải nén archive tạo trên macOS, chạy `chown -R $(id -u):$(id -g) .` để file thuộc user trên server.
-- Xem log: `./scripts/compose.sh prod logs`.
+- **Docker rootless:** UID trong container được ánh xạ sang subuid, nên container chạy UID 1000 không đọc được file `600` của user host; root trong container rootless chính là user host. `install.sh` ghi `APP_UID`/`APP_GID` vào `.env`: rootless `0:0`, rootful `$(id -u):$(id -g)`.
+- **Device Push Channel (broker MQTT, tuỳ chọn):** hướng dẫn HiveMQ Cloud, ACL và Mosquitto trong [docs/device-push-mqtt-setup.md](docs/device-push-mqtt-setup.md); quyết định ở [ADR 0153](docs/adr/0153-device-push-static-broker-credentials.md).
 
 ### Truy cập Studio qua LAN, Tailscale hoặc HTTPS
 
@@ -344,17 +272,7 @@ rồi mở `https://<máy>.<tailnet>.ts.net:10443`. Tailnet policy phải cho ph
 
 ### Nâng cấp từ tên cũ `voice-agent`
 
-`VELA_CONFIG` và `VELA_LOG_FORMAT` vẫn đọc tên cũ `VOICE_AGENT_CONFIG`/`VOICE_AGENT_LOG_FORMAT`. Khi không đặt `[database].url`, server dùng `data/voice-agent.db` nếu chỉ có file cũ. Dừng stack cũ bằng `docker compose -p voice-agent-prod ... down` trước khi `up` project `vela-prod`; data trong `VOICE_PROD_DATA_DIR` được giữ nguyên.
-
-### Kiểm thử Docker
-
-Chạy kiểm thử Docker qua wrapper để giới hạn log:
-
-```bash
-scripts/agent-test.sh run -- bash scripts/compose.sh test run
-```
-
-Lệnh này chạy checks và smoke tests trong môi trường test riêng, **xóa test data** khi teardown. Không dùng dữ liệu production cho test stack.
+`VELA_CONFIG` và `VELA_LOG_FORMAT` vẫn đọc tên cũ `VOICE_AGENT_CONFIG`/`VOICE_AGENT_LOG_FORMAT`. Khi không đặt `[database].url`, server dùng `data/voice-agent.db` nếu chỉ có file cũ. Dừng stack cũ bằng `docker compose -p voice-agent-prod ... down` trước khi `up` project mới; data trong `VOICE_PROD_DATA_DIR` được giữ nguyên.
 
 ## Provider benchmarks
 

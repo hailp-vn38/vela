@@ -51,15 +51,11 @@ Thư viện `llm-wiki-rs`, `orchestrator-agent`, `orchestrator-flow` build từ 
 
 Chạy phạm vi hẹp trước, rồi mới `full`. Giữ nguyên kết quả lỗi; không bỏ qua exit code khác 0. Dọn artifact build cũ: `scripts/agent-test.sh prune`.
 
-Các gate cần provider/model/phần cứng/Docker thật là opt-in (feature `qualification-providers`, test `#[ignore]`, `scripts/agent-test.sh run -- bash scripts/compose.sh test run`); kết quả deterministic không chứng minh chúng chạy được. Chiến lược: [testing/00-test-strategy.md](../testing/00-test-strategy.md). Test Python của script nằm ở `scripts/tests/`.
+Các gate cần provider/model/phần cứng/Docker thật là opt-in (feature `qualification-providers`, test `#[ignore]`) ; kết quả deterministic không chứng minh chúng chạy được. Chiến lược: [testing/00-test-strategy.md](../testing/00-test-strategy.md).
 
 > Lưu ý: [testing/README.md](../testing/README.md) nhắc `scripts/test-module.sh` nhưng file này hiện không có trong `scripts/`; dùng `scripts/agent-test.sh targeted` thay thế.
 
-**CI** (`.github/workflows/ci.yml`): kiểm vị trí SQLx, `cargo fmt --check`, `cargo clippy ... -D warnings`, các nhóm test hẹp (Knowledge Graph, enrollment, admission/protocol, speaker), rồi `cargo test --workspace`. Workflow riêng cho `admin-web`, release và các nhóm khác.
-
-### Kiểm tra ranh giới SQL
-
-`python3 scripts/check-sqlx-placement.py` bảo đảm mã truy vấn production (`query*`, `QueryBuilder`, `raw_sql`) nằm trong `database/`; module `cfg(test)` được kiểm riêng. Chạy qua wrapper khi sửa truy vấn.
+**CI** (`.github/workflows/ci.yml`): `cargo fmt --check`, `cargo clippy ... -D warnings`, các nhóm test hẹp (Knowledge Graph, enrollment, admission/protocol, speaker), rồi `cargo test --workspace`. Workflow riêng cho `admin-web`, release và các nhóm khác.
 
 ## 4. Quy ước mã
 
@@ -101,6 +97,5 @@ Các gate cần provider/model/phần cứng/Docker thật là opt-in (feature `
 
 ## 8. Phát hành
 
-- CI `release.yml` chạy khi push tag `v*`: image Docker đa kiến trúc và ba gói native, kèm checksum ([native-install](../native-install.md#build-gói-ci)).
-- Gói trên máy: `scripts/package-release.sh --version v0.1.0`.
+- CI `release.yml` chạy khi push tag `v*`: đẩy image Docker đa kiến trúc lên GHCR và đính `install.sh` (ghim tag) kèm checksum vào GitHub Release ([deployment](../operations/deployment.md#3-build-image-tại-chỗ)).
 - Cập nhật [CHANGELOG](../../CHANGELOG.md) trước khi gắn tag.

@@ -31,8 +31,7 @@ ws_max_connections = 32
 ws_timeout_seconds = 120
 ws_poll_interval_ms = 2000
 ws_prompt_repeat_seconds = 60
-# Prepare the 11 WAV clips before enabling websocket enrollment:
-# python3 scripts/prepare-enrollment-assets.py
+# The 11 WAV clips ship in assets/enrollment/vi-VN (see its README).
 prompt_assets_dir = "assets/enrollment/vi-VN"
 
 # Persistent Transcript. Capture is off by default: with it off no archival writer, queue or task is
@@ -93,8 +92,7 @@ grace_ms = 15000
 max_sessions = 4
 acquire_timeout_secs = 10
 
-# A browser role can only connect to an externally managed endpoint. On a dev machine, start
-# them with `docker compose -f compose.dev-browser.yaml up -d --build`.
+# A browser role can only connect to an externally managed CDP endpoint.
 # [browser.crawl]
 # kind = "connect"
 # endpoint = "http://127.0.0.1:9222"

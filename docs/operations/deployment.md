@@ -1,119 +1,124 @@
 # Triển khai
 
-Ba cách chạy production. Chọn một:
+Hai cách chạy:
 
 | Cách | Khi nào dùng | Công cụ |
 | --- | --- | --- |
-| Gói native | Máy đơn (Mac, Linux), không muốn Docker | `vela.sh` trong gói Release |
-| Docker Compose | Server Linux, muốn cô lập và nginx sẵn | `scripts/compose.sh` |
+| Docker Compose | Production trên Linux (hoặc macOS có Docker Desktop) | `install.sh` trong GitHub Release |
 | Từ mã nguồn | Phát triển, thử nghiệm | `cargo run` ([Getting started](../getting-started.md)) |
 
 Điều kiện chung: SQLite V1 chỉ cho **một process trên filesystem local**; không NFS/SMB, không chạy nhiều bản cùng ghi một database.
 
-## 1. Gói native
+## 1. Cài bằng một lệnh
 
-Mỗi GitHub Release có `vela-<tag>-macos-arm64`, `-linux-x86_64`, `-linux-aarch64` (Linux cần glibc 2.35+). Mỗi gói tự chứa: config, secrets, dữ liệu, model và log nằm cạnh `vela.sh`. Cần `bash`, `curl`, `python3`; chạy nền cần `launchd` hoặc `systemd`.
-
-```bash
-shasum -a 256 -c vela-<tag>-macos-arm64.tar.gz.sha256   # Linux: sha256sum -c
-tar -xzf vela-<tag>-macos-arm64.tar.gz && cd vela-<tag>-macos-arm64
-./vela.sh init            # tạo config.toml, secrets.env, credential-keys.json còn thiếu
-# sửa config.toml (khóa provider, server.public_ws_url) và secrets.env
-./vela.sh run             # foreground: web UI + server
-./vela.sh service-install # chạy nền, tự khởi động
-```
-
-`service-install` tạo LaunchAgent (macOS) hoặc systemd user service (Linux, bật `loginctl enable-linger`). Máy chủ không ai đăng nhập dùng `--daemon` (cần `sudo`, chạy từ lúc boot). macOS nên tắt sleep. Gói macOS không ký: nếu bị chặn, `xattr -dr com.apple.quarantine <thư mục>`.
-
-| Cổng | Thành phần |
-| --- | --- |
-| 8080 | Web UI (proxy Python có sẵn) chuyển tiếp `/api`, `/voice`, `/mcp`, `/health`, `/ready` |
-| 8000 | Server, chỉ nghe `127.0.0.1`, mở sau khi mọi model tải xong (trong lúc đó API trả 502 có giải thích) |
-
-`server.public_ws_url` phải trỏ vào cổng web mà Device truy cập được, ví dụ `ws://<lan-ip>:8080/voice/v1/`.
-
-Biến trong `secrets.env`: `VELA_WEB_PORT` (8080), `VELA_WEB_BIND` (`127.0.0.1`; đặt `0.0.0.0` để Device trong LAN vào được), `VELA_WEB` (`0` để chỉ chạy server). Proxy Python chưa hỗ trợ HTTPS; cần TLS hoặc tải cao thì đặt `VELA_WEB=0` và dùng nginx với `./vela.sh web-config` (nginx đọc được thư mục `web/`; trên Linux đặt gói ở `/opt/vela`).
-
-| Việc | Lệnh |
-| --- | --- |
-| Sửa config rồi áp dụng | `./vela.sh restart` |
-| Trạng thái | `./vela.sh status` |
-| Log | `./vela.sh logs` (file trong `logs/`) |
-| Kiểm tra thư mục | `./vela.sh check` |
-| Dừng / chạy | `./vela.sh stop` / `./vela.sh start` |
-| Gỡ service (giữ file) | `./vela.sh service-uninstall` |
-
-Mỗi máy chỉ đăng ký một service (`com.vela.server` hoặc `vela-server`; đổi bằng `VELA_LABEL`/`VELA_UNIT`). Chi tiết đầy đủ: [native-install.md](../native-install.md). Nâng cấp: [backup-restore-upgrade.md](backup-restore-upgrade.md).
-
-## 2. Docker Compose
-
-Compose có production và test; nginx phục vụ Studio và proxy API/WS. Dùng wrapper từ thư mục gốc:
+Cần Docker Engine đang chạy và Docker Compose v2.20+. Máy amd64 hoặc arm64.
 
 ```bash
-./scripts/prod-init.sh --registry <namespace>   # tạo config/secrets/khóa/thư mục/.env còn thiếu (không ghi đè)
-# sửa docker/config.prod.toml: provider key, server.public_ws_url
-./scripts/compose.sh prod pull
-./scripts/compose.sh prod up
-./scripts/compose.sh prod logs
-./scripts/compose.sh prod down all     # gỡ stack, giữ dữ liệu
+curl -fsSL https://github.com/hailp-vn38/vela/releases/latest/download/install.sh | bash
+# tùy chọn: thư mục, cổng, systemd
+curl -fsSL https://github.com/hailp-vn38/vela/releases/latest/download/install.sh | bash -s -- --dir /opt/vela --service
 ```
 
-`prod-init.sh` sinh token ngẫu nhiên, `docker/credential-keys.json` (khóa AES, **phải backup**), `runtime/kokoro-vi`, thư mục data/models và `.env`. Muốn build tại chỗ, bỏ `--registry` và chạy `./scripts/compose.sh prod build`.
+[`scripts/install.sh`](../../scripts/install.sh) làm theo thứ tự:
+
+1. Kiểm tra môi trường: OS, CPU, `curl`, Docker có cài, daemon chạy và user có quyền, Compose ≥ 2.20, Docker rootless hay không, dung lượng trống, cổng web còn trống.
+2. Tải `compose.yaml`, `compose.prod.yaml`, config mẫu và cấu hình Mosquitto **đúng tag release** vào thư mục cài.
+3. Ghi `.env`: tên project `vela`, image `ghcr.io/hailp-vn38/vela-server|vela-web:<tag>`, thư mục data/models, `APP_UID`/`APP_GID` (`0:0` với Docker rootless), `WEB_BIND`/`WEB_PORT`.
+4. Tạo file còn thiếu, **không ghi đè** file đã có: `docker/config.prod.toml` (token, JWT ngẫu nhiên, `public_ws_url` theo IP LAN), `docker/secrets.env` (hai mật khẩu broker), `docker/credential-keys.json` (khóa AES, **phải backup**), `docker/mosquitto/password_file`, `data/`, `models/`, `runtime/kokoro-vi/`.
+5. `docker compose pull` rồi `up --wait`. Lần đầu server tải model (~2.6 GB) trước khi báo healthy, có thể tới 30 phút.
+6. Với `--service`: cài systemd unit `vela.service` (mục 2).
+
+| Tham số | Mặc định | Ý nghĩa |
+| --- | --- | --- |
+| `--dir` | `~/vela` (`VELA_DIR`) | Thư mục cài |
+| `--version` | tag của release chứa script, không có thì bản mới nhất | Ghim phiên bản |
+| `--bind` | `0.0.0.0` | Địa chỉ cổng web; `127.0.0.1` nếu chỉ dùng qua reverse proxy |
+| `--port` | `8080` | Cổng Studio và Device |
+| `--service` | tắt | Cài systemd unit (Linux) |
+| `--no-start` | tắt | Chỉ chuẩn bị file, không pull/chạy |
+
+Thư mục sau khi cài:
+
+```
+~/vela/
+├── .env                        project, image, cổng, UID, đường dẫn data/models
+├── compose.yaml, compose.prod.yaml   thay khi nâng cấp
+├── docker/config.prod.toml     config server (600)
+├── docker/secrets.env          biến môi trường bí mật (600)
+├── docker/credential-keys.json khóa AES (600), phải backup
+├── docker/mosquitto/           conf, ACL, password_file
+├── data/  models/  runtime/kokoro-vi/
+```
+
+Sau khi cài, sửa `docker/config.prod.toml` (khóa và model LLM, `server.public_ws_url`) rồi áp dụng:
+
+```bash
+cd ~/vela
+docker compose up -d --force-recreate server   # áp dụng config
+docker compose logs -f --tail 100              # log
+docker compose ps                              # trạng thái
+docker compose down                            # dừng, giữ dữ liệu
+```
+
+`.env` đặt sẵn `COMPOSE_PROJECT_NAME` và `COMPOSE_FILE`, nên mọi lệnh `docker compose` chạy thẳng trong thư mục cài.
+
+**Nâng cấp:** chạy lại lệnh cài (thêm `--version <tag>` để chọn bản). Script thay file Compose và tag image, giữ nguyên config, secrets, data.
 
 Thông số chính:
 
 | Mục | Giá trị |
 | --- | --- |
-| Web | `http://127.0.0.1:8080`; đổi bằng `WEB_PORT` trong `.env` |
+| Web | `http://<host>:8080`: nginx phục vụ Studio, proxy `/api`, `/voice`, `/mcp`, `/health`, `/ready` |
 | Backend | Không publish cổng ra host; healthcheck `GET /ready` |
-| Dữ liệu/model | `VOICE_PROD_DATA_DIR`, `VOICE_PROD_MODELS_DIR` (mặc định dưới `/mnt/storage/ai-agent-voice/docker/prod/`) |
-| Image | `VELA_SERVER_IMAGE`, `VELA_WEB_IMAGE` (mặc định `vela-server:local`, `vela-web:local`) |
-| Mount chỉ đọc | `docker/credential-keys.json`, `runtime/kokoro-vi` (phải có trước khi chạy) |
-| UID/GID | `APP_UID`, `APP_GID`; `compose.sh` tự chọn `0:0` cho Docker rootless |
+| `server.public_ws_url` | Địa chỉ Device với tới được, ví dụ `ws://<lan-ip>:8080/voice/v1/` |
 
 Image không chứa secret (`.dockerignore` loại `config.toml`, `docker/config.prod.toml`, `docker/secrets.env`, `docker/credential-keys.json`).
 
-### Build cho máy khác kiến trúc
+## 2. systemd
+
+Container có `restart: unless-stopped` nên tự lên lại khi Docker khởi động; unit systemd không bắt buộc. Dùng `--service` khi cần `systemctl start|stop|status vela` hoặc khi thư mục cài nằm trên ổ mount riêng: unit có `RequiresMountsFor=<thư mục cài>` nên chỉ chạy sau khi ổ đã mount.
+
+- Docker thường: `/etc/systemd/system/vela.service` (cần `sudo`), `WantedBy=multi-user.target`.
+- Docker rootless: `~/.config/systemd/user/vela.service`, dùng `systemctl --user`; script bật `loginctl enable-linger` để chạy khi chưa đăng nhập.
+- Unit là `Type=oneshot` + `RemainAfterExit=yes`: `ExecStart` chạy `docker compose up -d`, `ExecStop` chạy `docker compose down`. `TimeoutStartSec=40min` vì lần đầu phải tải model.
+
+## 3. Build image tại chỗ
+
+Từ checkout mã nguồn:
 
 ```bash
+docker compose -f compose.yaml build server web
+# máy khác kiến trúc:
 DOCKER_DEFAULT_PLATFORM=linux/amd64 docker compose -f compose.yaml build server web
 docker save vela-server:local vela-web:local | gzip > images.tar.gz
-# trên server: gunzip -c images.tar.gz | docker load && ./scripts/compose.sh prod up
+# trên server: gunzip -c images.tar.gz | docker load, đặt VELA_SERVER_IMAGE/VELA_WEB_IMAGE trong .env, rồi docker compose up -d --no-build
 ```
 
-Hoặc `docker tag`/`docker push` lên registry và đặt `VELA_SERVER_IMAGE`/`VELA_WEB_IMAGE`. Release đẩy image đa kiến trúc lên `ghcr.io/<owner>/`.
+Release (`.github/workflows/release.yml`, khi push tag `v*`) đẩy image đa kiến trúc lên `ghcr.io/hailp-vn38/` và đính `install.sh` đã ghim tag vào GitHub Release. Package GHCR phải để **public** thì `install.sh` mới pull được không cần đăng nhập.
 
-### Công cụ media
+Image production có `ffmpeg`, `ffprobe`, `yt-dlp`, `deno` ghim phiên bản và kiểm SHA-256; nâng cấp bằng release mới.
 
-Image production có `ffmpeg`, `ffprobe`, `yt-dlp`, `deno` ghim phiên bản và kiểm SHA-256. Khi yt-dlp hỏng vì YouTube đổi: `./scripts/compose.sh prod tools-update` tải bản mới vào `data/bin` (xóa `data/bin/yt-dlp` để quay lại bản trong image).
+## 4. Browser (crawl, site auth)
 
-## 3. Browser (crawl, site auth)
+Bản Docker không kèm trình duyệt. Module browser chỉ nối tới endpoint CDP do bạn tự chạy: đặt `[browser.crawl]`, `[browser.site_auth]`, `[browser.trusted]` với `kind = "connect"` và `endpoint`. Role chưa cấu hình báo `Unavailable`. Không mở cổng CDP ra mạng: CDP không có xác thực.
 
-Module browser chỉ nối tới trình duyệt CDP chạy riêng (Obscura), mỗi role một container.
-
-- Dev/native: `docker compose -f compose.dev-browser.yaml up -d --build`, rồi đặt `[browser.crawl]` `http://127.0.0.1:9222`, `[browser.site_auth]` `:9223`, `[browser.trusted]` `:9224`. Container chặn mạng private nên không mở được trang phục vụ từ chính máy.
-- Production Compose: `browser-crawl`, `browser-site-auth`, và `browser-muse` khi `COMPOSE_PROFILES=muse-browser`. Mỗi role có network CDP `internal` riêng, không publish 9222.
-- Nâng Obscura: đổi `OBSCURA_VERSION` và hai SHA-256 trong `docker/browser.Dockerfile`, build lại, chạy [test browser thật](../testing/07-browser.md).
-
-Role chưa cấu hình báo `Unavailable`.
-
-## 4. Device Push (MQTT, tùy chọn)
+## 5. Device Push (MQTT, tùy chọn)
 
 Server và client dùng hai tài khoản broker riêng trong `[device_push]`; password qua `VOICE_DEVICE_PUSH_BROKER_PASSWORD`/`VOICE_DEVICE_PUSH_CLIENT_PASSWORD`.
 
 - Broker ngoài (HiveMQ Cloud): `broker_url = "mqtts://<host>:8883"`, `endpoint = "<host>:8883"`, `web_endpoint = "wss://<host>:8884/mqtt"` nếu trình duyệt kết nối trực tiếp. Không cần Docker.
-- Mosquitto trong Compose: `COMPOSE_PROFILES=push` sau khi `prod-init.sh` tạo password/ACL; server nối nội bộ `mqtt://mosquitto:1883`, TLS công khai `8883`.
+- Mosquitto trong Compose: `install.sh` đã tạo password/ACL; thêm `COMPOSE_PROFILES=push` vào `.env` rồi `docker compose up -d`. Server nối nội bộ `mqtt://mosquitto:1883`, TLS công khai `8883`.
 
-Hướng dẫn đầy đủ: [device-push-mqtt-setup.md](../device-push-mqtt-setup.md). Kiểm tra: `scripts/agent-test.sh run -- scripts/docker/mqtt-broker-smoke.sh`.
+Hướng dẫn đầy đủ: [device-push-mqtt-setup.md](../device-push-mqtt-setup.md).
 
-## 5. Mạng, HTTPS và microphone
+## 6. Mạng, HTTPS và microphone
 
 - Studio qua LAN/Tailscale/proxy TLS không cần sửa config: server tin origin local hoặc IP private, origin trùng `Host` + `X-Forwarded-Proto`, hoặc nằm trong `server.trusted_origins`.
 - Microphone của trình duyệt chỉ hoạt động trên HTTPS. Với Tailscale: `sudo tailscale serve --bg --https=10443 http://127.0.0.1:8080`.
 - `server.public_ws_url` là URL **Device** nhận qua OTA, không ảnh hưởng Studio; giữ ở địa chỉ Device với tới được (thường LAN). ESP32 không vào được Tailscale.
 - Reverse proxy phải chuyển WebSocket (`Upgrade`), giữ `Host`/`X-Forwarded-Proto` và nên che query của `/voice/v1/` trong access log.
 
-## 6. Checklist trước khi mở ra mạng
+## 7. Checklist trước khi mở ra mạng
 
 - [ ] Đổi Admin Password mặc định; `api.jwt_secret` ngẫu nhiên ≥ 32 ký tự
 - [ ] `auth.token` khác rỗng nếu voice endpoint lộ ra ngoài LAN
@@ -122,7 +127,3 @@ Hướng dẫn đầy đủ: [device-push-mqtt-setup.md](../device-push-mqtt-set
 - [ ] Healthcheck `/ready` trả 200
 - [ ] Lịch backup database và vault ([backup-restore-upgrade.md](backup-restore-upgrade.md))
 - [ ] Rà [security-hardening.md](security-hardening.md)
-
-## 7. Kiểm thử Docker
-
-`scripts/agent-test.sh run -- bash scripts/compose.sh test run` chạy check và smoke test trong môi trường test riêng và **xóa dữ liệu test** khi teardown. Không dùng dữ liệu production cho stack test.

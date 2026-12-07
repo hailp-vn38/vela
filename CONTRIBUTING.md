@@ -23,10 +23,7 @@ scripts/agent-test.sh run -- cargo fmt --all -- --check
 scripts/agent-test.sh run -- cargo clippy --workspace --all-targets --all-features -- -D warnings
 scripts/agent-test.sh full
 scripts/agent-test.sh web test
-scripts/check-crate-seams.sh
 ```
-
-`scripts/check-crate-seams.sh` kiểm tra ràng buộc seam của `crates/orchestrator` và `crates/wiki` (không env, không spawn process, không axum, không tokio `process`); chạy tay trước khi mở PR đụng hai crate này.
 
 Không bỏ qua exit code khác 0. Test lỗi thì xem log đã lưu, đừng dán toàn bộ log vào PR. Gate cần model/provider thật, thiết bị hay Docker là opt-in; kết quả deterministic không chứng minh các thứ đó hoạt động ([chiến lược test](docs/testing/00-test-strategy.md)).
 

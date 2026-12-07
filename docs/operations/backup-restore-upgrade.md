@@ -41,7 +41,7 @@ Tên tham số chính xác của từng endpoint: xem `app/admin/system/backup.r
 Với SQLite đang chạy, đừng `cp` file `.db` khi có ghi. Hai cách an toàn:
 
 1. Dùng System Backup export dạng snapshot (online, nhất quán).
-2. Dừng server (`./vela.sh stop` hoặc `./scripts/compose.sh prod down server`), sao chép `data/` (gồm `vela.db`, `-wal`, `-shm`) cùng `tasks_store_dir` và vault, rồi chạy lại.
+2. Dừng server (`docker compose stop server` trong thư mục cài), sao chép `data/` (gồm `vela.db`, `-wal`, `-shm`) cùng `tasks_store_dir` và vault, rồi chạy lại.
 
 Gợi ý lịch: snapshot hằng ngày, vault Wiki bằng git sync, khóa credential sao chép một lần và mỗi lần xoay khóa. Thử khôi phục định kỳ trên một deployment tách biệt.
 
@@ -63,22 +63,13 @@ Migration database chỉ đi tiến ([ADR 0063](../adr/0063-forward-only-schema-
 
 Trước mỗi lần nâng cấp: export snapshot, sao chép `tasks_store_dir` và vault, ghi lại phiên bản hiện tại.
 
-### Gói native
-
-```bash
-cd vela-<mới> && ./vela.sh import-from ../vela-<cũ>
-../vela-<cũ>/vela.sh service-uninstall && ./vela.sh service-install
-```
-
-`import-from` sao chép `config.toml`, `secrets.env`, `credential-keys.json`, `data/`, `models/`, `runtime/kokoro-vi/`. Thư mục cũ giữ nguyên, muốn quay lại thì đảo lệnh thứ hai; dữ liệu ghi ở bản mới sau thời điểm chuyển không có ở bản cũ.
-
 ### Docker
 
 ```bash
-git pull && ./scripts/compose.sh prod pull && ./scripts/compose.sh prod up
+curl -fsSL https://github.com/hailp-vn38/vela/releases/latest/download/install.sh | bash -s -- --dir <thư mục cài>
 ```
 
-Ghim phiên bản bằng `--tag` của `prod-init.sh` hoặc `IMAGE_TAG`. Đọc [CHANGELOG](../../CHANGELOG.md) trước khi nâng cấp.
+Thêm `--version <tag>` để ghim phiên bản. Script thay file Compose và tag image trong `.env`, giữ config, secrets và data. Đọc [CHANGELOG](../../CHANGELOG.md) trước khi nâng cấp.
 
 ### Các nâng cấp đặc biệt
 

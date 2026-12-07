@@ -4,7 +4,7 @@
 #   docker compose -f compose.yaml -f compose.dev-push.yaml --profile push up -d mosquitto
 #
 # The broker authenticates against its local password file and ACL; it never calls back to the
-# host server. Run scripts/prod-init.sh once to generate the shared password file/secrets. Ports
+# host server. Generate the shared password file/secrets once (docs/device-push-mqtt-setup.md). Ports
 # bind to loopback only; the Vite dev server proxies /mqtt-ws to 9001.
 services:
   mosquitto:

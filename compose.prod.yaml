@@ -44,14 +44,6 @@ services:
         target: /app/models
         bind:
           create_host_path: false
-    networks:
-      default: {}
-      browser-cdp-crawl:
-        ipv4_address: 172.30.51.2
-      browser-cdp-site-auth:
-        ipv4_address: 172.30.52.2
-      browser-cdp-muse:
-        ipv4_address: 172.30.53.2
 
   web:
     restart: unless-stopped
@@ -84,72 +76,3 @@ services:
         read_only: true
         bind:
           create_host_path: false
-
-  # Browser engines for the `browser` module (docs/chromium-browser-module-implementation-guide.md
-  # 9.2, 14.4). CDP has no authentication: each role gets its own internal network shared only with
-  # the server, so a page in one browser cannot drive another. Never publish 9222, and never attach
-  # `web` or a plugin runner to a browser-cdp-* network. Host firewall rules (design 9.3) still apply.
-  browser-crawl: &browser
-    image: ${VELA_BROWSER_IMAGE:-vela-browser:${IMAGE_TAG:-local}}
-    build:
-      context: .
-      dockerfile: docker/browser.Dockerfile
-    # Release CI does not publish this image yet; `pull` skips it and `up` builds it locally.
-    pull_policy: build
-    restart: unless-stopped
-    init: true
-    user: "1000:1000"
-    read_only: true
-    tmpfs:
-      - /tmp:size=512m
-    cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
-    # Starting values; settle them from homelab measurements (browser-module ticket 01).
-    mem_limit: 2g
-    cpus: 2
-    pids_limit: 512
-    environment:
-      OBSCURA_BIND: 172.30.51.10
-    networks:
-      browser-cdp-crawl:
-        ipv4_address: 172.30.51.10
-      browser-egress: {}
-
-  browser-site-auth:
-    <<: *browser
-    environment:
-      OBSCURA_BIND: 172.30.52.10
-    networks:
-      browser-cdp-site-auth:
-        ipv4_address: 172.30.52.10
-      browser-egress: {}
-
-  # Muse fallback (Trusted role); enable with COMPOSE_PROFILES=muse-browser.
-  browser-muse:
-    <<: *browser
-    profiles: [muse-browser]
-    mem_limit: 1g
-    environment:
-      OBSCURA_BIND: 172.30.53.10
-    networks:
-      browser-cdp-muse:
-        ipv4_address: 172.30.53.10
-      browser-egress: {}
-
-networks:
-  browser-cdp-crawl:
-    internal: true
-    ipam:
-      config: [{subnet: 172.30.51.0/24}]
-  browser-cdp-site-auth:
-    internal: true
-    ipam:
-      config: [{subnet: 172.30.52.0/24}]
-  browser-cdp-muse:
-    internal: true
-    ipam:
-      config: [{subnet: 172.30.53.0/24}]
-  browser-egress:
-    enable_ipv6: false
-    ipam:
-      config: [{subnet: 172.30.50.0/24}]

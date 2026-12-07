@@ -44,19 +44,9 @@ Role chưa cấu hình báo `Unavailable` (không lỗi khởi động). `max_se
 
 ## 4. Chạy browser
 
-**Dev/native:**
+Repo không còn kèm container trình duyệt. Tự chạy một trình duyệt có CDP cho mỗi role (mỗi role một endpoint riêng), chỉ mở trên loopback hoặc mạng nội bộ, rồi đặt `[browser.<role>]` với `kind = "connect"` và `endpoint`. CDP không có xác thực: không publish cổng ra ngoài.
 
-```bash
-docker compose -f compose.dev-browser.yaml up -d --build
-```
-
-Mỗi role một container, chỉ publish ra loopback (9222, 9223, 9224). Container chặn mạng private nên không mở được trang phục vụ từ chính máy.
-
-**Production (`compose.prod.yaml`):** `browser-crawl`, `browser-site-auth` luôn có; `browser-muse` khi `COMPOSE_PROFILES=muse-browser`. Mỗi role có network CDP `internal` riêng chỉ chung với server; không publish cổng.
-
-**Nâng Obscura:** đổi `OBSCURA_VERSION` và hai SHA-256 trong `docker/browser.Dockerfile`, build lại, rồi chạy [test browser thật](../testing/07-browser.md).
-
-Triển khai chi tiết: [deployment](../operations/deployment.md#3-browser-crawl-site-auth).
+Triển khai chi tiết: [deployment](../operations/deployment.md#4-browser-crawl-site-auth).
 
 ## 5. Cách phần mềm dùng
 

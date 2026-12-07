@@ -65,7 +65,6 @@
 | [Bảo mật và hardening](operations/security-hardening.md) | Xác thực, bí mật, mạng, checklist |
 | [Quan sát](operations/observability.md) | Health, log, metrics, cảnh báo |
 | [Xử lý sự cố](operations/troubleshooting.md) | Triệu chứng và cách xử lý |
-| [Native install](native-install.md) | Chi tiết cài không dùng Docker |
 | [Admin password upgrade](admin-password-login-upgrade.md) | Nâng cấp đăng nhập Admin |
 | [SECURITY](../SECURITY.md) | Mô hình bảo mật, báo lỗ hổng |
 | Docker | Mục "Docker" trong [README gốc](../README.md) |
