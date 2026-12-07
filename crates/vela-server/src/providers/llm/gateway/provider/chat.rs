@@ -13,6 +13,7 @@ impl GatewayHttpProvider {
         &self,
         effective_cfg: &LlmGatewayConfig,
         request: &LlmRequest,
+        strict_completion: bool,
     ) -> Result<GatewayCallStream, GatewayCallError> {
         self.ensure_bound_vendor().map_err(|_| GatewayCallError {
             kind: crate::services::llm_gateway::GatewayCallErrorKind::Attempt(
@@ -39,6 +40,7 @@ impl GatewayHttpProvider {
                         lease: &lease,
                         cfg: effective_cfg,
                         detail_sink: &detail_sink,
+                        strict_completion,
                     };
                     self.wire
                         .open_chat(&ctx, request)
@@ -85,7 +87,7 @@ impl GatewayHttpProvider {
         if force_reasoning && effective_cfg.reasoning_effort.is_none() {
             effective_cfg.reasoning_effort = Some("medium".to_owned());
         }
-        self.open_chat_stream_call(&effective_cfg, &request)
+        self.open_chat_stream_call(&effective_cfg, &request, false)
             .await
             .map(|stream| stream.events)
             .map_err(|error| {

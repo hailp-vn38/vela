@@ -231,9 +231,10 @@ impl GatewayProvider {
         &self,
         effective_cfg: &LlmGatewayConfig,
         request: &LlmRequest,
+        strict_completion: bool,
     ) -> Result<GatewayCallStream, crate::services::llm_gateway::GatewayCallError> {
         match self {
-            Self::Http(provider) => provider.open_chat_stream_call(effective_cfg, request).await,
+            Self::Http(provider) => provider.open_chat_stream_call(effective_cfg, request, strict_completion).await,
             Self::Muse(provider) => Ok(GatewayCallStream {
                 events: provider.stream(request.clone()).await.map_err(|error| {
                     gateway_call_error_from_llm(error, &effective_cfg.gateway_binding)
@@ -242,7 +243,7 @@ impl GatewayProvider {
                 detail_sink: new_call_detail_sink(),
             }),
             Self::LateBound(provider) => {
-                provider.open_chat_stream_call(effective_cfg, request).await
+                provider.open_chat_stream_call(effective_cfg, request, strict_completion).await
             }
         }
     }

@@ -1,10 +1,7 @@
 //! Dynamic [`orchestrator_agent_rs::CustomModelExecutor`] bridge for OAuth-backed
 //! [`ResolvedLlmProvider`] instances (`llm_gateway` or `openai` with `gateway_binding`).
 
-use std::{
-    collections::HashMap,
-    sync::{Arc, Mutex},
-};
+use std::sync::Arc;
 
 use futures_util::StreamExt;
 use orchestrator_agent_rs::{
@@ -14,10 +11,9 @@ use orchestrator_agent_rs::{
 use tokio_util::sync::CancellationToken;
 
 use crate::{
-    config::LlmGatewayConfig,
     providers::ProviderBuildContext,
     providers::llm::{
-        ChatMessage, LlmError, LlmEvent, LlmGatewayProvider, LlmRequest, ToolCall, ToolDefinition,
+        ChatMessage, LlmError, LlmEvent, LlmRequest, ToolCall, ToolDefinition,
         gateway::provider::{GatewayCallStream, take_call_detail},
     },
     services::llm_gateway::{FailureKind, GatewayCallError, GatewayCallErrorKind, NoLease},
@@ -27,41 +23,7 @@ use crate::{
 use crate::services::llm_gateway::LlmGatewayHub;
 
 use super::provider_catalog::ResolvedLlmProvider;
-
-/// Per-task hand-off of the sanitized failure detail to the upstream orchestrator, which reads it
-/// with `take_last_error_detail` on the same task right after `complete` returns.
-///
-/// Entries are keyed by task so concurrent turns never see each other's detail. A call outside a
-/// tokio task shares the `None` key. `begin_call` drops any leftover from an earlier call on the
-/// same task, and the map is capped so a detail the upstream never takes cannot grow it forever.
-#[derive(Debug, Default)]
-struct PendingCallDetails(Mutex<HashMap<Option<tokio::task::Id>, String>>);
-
-impl PendingCallDetails {
-    const MAX_ENTRIES: usize = 256;
-
-    fn begin_call(&self) {
-        self.lock().remove(&tokio::task::try_id());
-    }
-
-    fn store_for_current_task(&self, detail: String) {
-        let mut entries = self.lock();
-        if entries.len() >= Self::MAX_ENTRIES {
-            entries.clear();
-        }
-        entries.insert(tokio::task::try_id(), detail);
-    }
-
-    fn take_for_current_task(&self) -> Option<String> {
-        self.lock().remove(&tokio::task::try_id())
-    }
-
-    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<Option<tokio::task::Id>, String>> {
-        self.0
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-    }
-}
+use super::super::model_gateway::{convert::system_with_current_date, details::PendingCallDetails, gateway::GatewayRoute};
 
 /// Bridges an OAuth-backed [`ResolvedLlmProvider`] (`llm_gateway` or `openai` with `gateway_binding`)
 /// into [`CustomModelExecutor`] so every Root Orchestrator or Sub-Agent turn acquires a fresh 0ms
@@ -69,8 +31,7 @@ impl PendingCallDetails {
 /// speaks either OpenAI or Anthropic SSE, and reports 429/401 outcomes back to the pool.
 pub struct GatewayOrchestratorExecutor {
     fingerprint: String,
-    base_config: LlmGatewayConfig,
-    provider: LlmGatewayProvider,
+    route: GatewayRoute,
     usage_ledger: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,
     health_observer: Option<Arc<dyn crate::providers::llm::metered::LlmOutcomeObserver>>,
     provider_key: String,
@@ -135,55 +96,15 @@ impl GatewayOrchestratorExecutor {
         usage_ledger: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,
         health_observer: Option<Arc<dyn crate::providers::llm::metered::LlmOutcomeObserver>>,
     ) -> Result<Self, LlmError> {
-        let Some(gateway_binding) = resolved.gateway_binding() else {
-            return Err(LlmError::Failed);
-        };
-        let default_for_binding = build_context
-            .gateway
-            .vendor_of(&gateway_binding)
-            .unwrap_or(crate::services::llm_gateway::GatewayVendor::OpenaiCodex)
-            .default_base_url();
-        let default_openai = crate::config::defaults::default_openai_base_url();
-        let base_url = (!resolved.base_url.trim().is_empty())
-            .then(|| url::Url::parse(&resolved.base_url))
-            .transpose()
-            .map_err(|_| LlmError::Failed)?
-            .filter(|u| {
-                let trimmed = u.as_str().trim_end_matches('/');
-                trimmed != default_for_binding.trim_end_matches('/')
-                    && !(resolved.adapter == "openai" && *u == default_openai)
-            });
-        let base_config = LlmGatewayConfig {
-            gateway_binding: gateway_binding.clone(),
-            model: resolved.model.clone(),
-            base_url,
-            timeout_ms: resolved.timeout_ms.max(1_000),
-            timeout_profile: resolved.timeout_profile,
-            first_byte_ms: resolved.first_byte_ms,
-            idle_ms: resolved.idle_ms,
-            max_total_ms: resolved.max_total_ms,
-            max_tokens: Some(resolved.clamped_max_tokens()),
-            context_limit_tokens: Some(resolved.clamped_context_limit_tokens()),
-            reasoning_effort: resolved.reasoning_effort.clone(),
-            temperature_percent: resolved.temperature_percent,
-            tags: Some(resolved.tags.clone()),
-            account_concurrency: resolved
-                .muse_options
-                .as_ref()
-                .map(|o| o.account_concurrency),
-            cdp_port: None,
-            headless: None,
-        };
-        let provider = LlmGatewayProvider::from_config_with_context(&base_config, build_context)?;
+        let route = GatewayRoute::new(resolved, build_context)?;
         let fingerprint = format!(
             "llm_gateway:{}:{}",
-            gateway_binding.as_config_string(),
+            route.config.gateway_binding.as_config_string(),
             resolved.base_url.trim()
         );
         Ok(Self {
             fingerprint,
-            base_config,
-            provider,
+            route,
             usage_ledger,
             health_observer,
             provider_key: resolved.provider_ref.clone(),
@@ -192,7 +113,7 @@ impl GatewayOrchestratorExecutor {
     }
 
     fn store_pending_call_detail(&self, detail: String) {
-        self.pending_call_details.store_for_current_task(detail);
+        self.pending_call_details.store_for_current_task(&self.provider_key, detail);
     }
 
     fn record_usage(&self, model: &str, outcome: crate::services::llm_usage::UsageOutcome) {
@@ -217,15 +138,6 @@ impl GatewayOrchestratorExecutor {
     }
 }
 
-/// Models do not know today's date and may reject recent data as being from the future. Only the
-/// date is added, so the system prompt stays byte-stable within a day for provider prompt caching.
-fn system_with_current_date(system: &str, now: &chrono::DateTime<chrono::FixedOffset>) -> String {
-    format!(
-        "{system}\n\nCurrent date: {}",
-        now.format("%Y-%m-%d (UTC%:z)")
-    )
-}
-
 #[async_trait::async_trait]
 impl CustomModelExecutor for GatewayOrchestratorExecutor {
     fn routing_fingerprint(&self) -> String {
@@ -233,7 +145,7 @@ impl CustomModelExecutor for GatewayOrchestratorExecutor {
     }
 
     fn take_last_error_detail(&self) -> Option<String> {
-        self.pending_call_details.take_for_current_task()
+        self.pending_call_details.take_for_current_task(&self.provider_key)
     }
 
     async fn complete(
@@ -242,8 +154,8 @@ impl CustomModelExecutor for GatewayOrchestratorExecutor {
         cancel: &CancellationToken,
         sink: StreamSink<'_>,
     ) -> Result<ModelResponse, GatewayError> {
-        self.pending_call_details.begin_call();
-        let mut effective_cfg = self.base_config.clone();
+        self.pending_call_details.begin_call(&self.provider_key);
+        let mut effective_cfg = self.route.config.clone();
         if !request.model_id.trim().is_empty() {
             effective_cfg.model = request.model_id.trim().to_owned();
         }
@@ -331,7 +243,7 @@ impl CustomModelExecutor for GatewayOrchestratorExecutor {
 
         let call_stream = tokio::select! {
             () = cancel.cancelled() => return Err(GatewayError::Cancelled),
-            res = self.provider.open_chat_stream_call(&effective_cfg, &llm_request) => {
+            res = self.route.open(&effective_cfg, &llm_request, false) => {
                 match res {
                     Ok(call_stream) => call_stream,
                     Err(error) => {
@@ -581,14 +493,14 @@ mod tests {
 
         let (first, second) = tokio::join!(
             tokio::spawn(async move {
-                first_pending.store_for_current_task("detail A".to_owned());
+                first_pending.store_for_current_task("test", "detail A".to_owned());
                 tokio::task::yield_now().await;
-                first_pending.take_for_current_task()
+                first_pending.take_for_current_task("test")
             }),
             tokio::spawn(async move {
-                second_pending.store_for_current_task("detail B".to_owned());
+                second_pending.store_for_current_task("test", "detail B".to_owned());
                 tokio::task::yield_now().await;
-                second_pending.take_for_current_task()
+                second_pending.take_for_current_task("test")
             }),
         );
 

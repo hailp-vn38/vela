@@ -55,8 +55,26 @@ Xem spec: [D8](../spec.md#d8-gateway-mới-là-modelgateway-duy-nhất). TK §4.
 
 ## Acceptance
 
-- [ ] Test trên xanh: `scripts/agent-test.sh targeted model_gateway vela-server`.
-- [ ] Không có tên vendor trong tên module/kiểu mới (`ServerModelGateway`, `Route::Direct`, không `OpenAi…`), trừ chỗ gọi translator wire format sẵn có của `providers/llm`.
+- [x] Test trên xanh: `scripts/agent-test.sh targeted model_gateway vela-server`.
+- [x] Không có tên vendor trong tên module/kiểu mới (`ServerModelGateway`, `Route::Direct`, không `OpenAi…`), trừ chỗ gọi translator wire format sẵn có của `providers/llm`.
 - [ ] `scripts/agent-test.sh package vela-server` xanh.
 
 ## Comments
+
+- Thêm dependency nội bộ `orchestrator` và bật `test-support` cho dev-dependency. Runtime cũ vẫn dùng `GatewayOrchestratorExecutor`, chia sẻ cấu hình và đường mở stream lấy lease với adapter mới.
+- Đường trực tiếp giữ wire `/responses` của `llm` 1.3.8 mà agent cũ dùng. Translator ở `providers/llm` giữ HTTP status, usage, ghép tool delta theo output index và đòi sự kiện `response.completed`. Đường gateway bật kiểm tra terminal riêng cho adapter mới. Đóng stream trước terminal hoặc JSON tool arguments hỏng trả `PROVIDER_PROTOCOL_ERROR`, cùng hành vi với collector của lib cũ. Arguments trống được hiểu là `{}`.
+- Cả hai đường gọi observer và ledger. `ModelResponse` ước lượng nếu thiếu usage. Ledger ghi nhận lượt gọi và đánh dấu usage chưa biết khi upstream thiếu số đo. Đường trực tiếp trước đây không vào ledger của server.
+- Chi tiết lỗi dùng vùng nhớ theo task và alias. Chi tiết đưa sang orchestrator là thông báo cố định hoặc loại lỗi đã phân loại, tránh mang nội dung lỗi thô từ upstream.
+
+| Lỗi | Mã orchestrator |
+|---|---|
+| Alias, model hoặc route thiếu cấu hình | `MODEL_NOT_CONFIGURED` |
+| `Unauthorized`, lease cần đăng nhập lại | `PROVIDER_AUTH_FAILED` |
+| `RateLimited`, lease đang chờ | `PROVIDER_RATE_LIMITED` |
+| `Transient`, pool không có lease | `PROVIDER_UNAVAILABLE` |
+| `Rejected`, capability không hỗ trợ | `PROVIDER_INVALID_REQUEST` |
+| `Timeout` từ upstream | `PROVIDER_TIMEOUT` |
+| `Failed`, `ToolOutcomeUnknown`, stream/arguments lỗi | `PROVIDER_PROTOCOL_ERROR` |
+| Hết first-byte/idle, hết deadline tổng, hủy | `PROVIDER_STALLED`, `REQUEST_LIMIT_EXCEEDED`, `CANCELLED` |
+
+- `scripts/agent-test.sh targeted model_gateway vela-server` xanh, 11 test. Gate package chờ chạy trên nhánh tích hợp.

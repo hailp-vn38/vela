@@ -45,6 +45,7 @@ ndarray.workspace = true
 ndarray-npy.workspace = true
 http.workspace = true
 opus2.workspace = true
+orchestrator = { path = "../orchestrator" }
 orchestrator-agent.workspace = true
 orchestrator-flow.workspace = true
 ort.workspace = true
@@ -84,6 +85,7 @@ rumqttc = { version = "0.25", default-features = false, features = ["use-rustls-
 rustls-native-certs = "0.8"
 
 [dev-dependencies]
+orchestrator = { path = "../orchestrator", features = ["test-support"] }
 orchestrator-agent = { workspace = true, features = ["test-support"] }
 reqwest.workspace = true
 # `test-util` gives the paused clock `docs/testing/00-test-strategy.md` requires for time-dependent

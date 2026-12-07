@@ -128,6 +128,7 @@ impl LateBoundGatewayProvider {
         &self,
         effective_cfg: &LlmGatewayConfig,
         request: &LlmRequest,
+        strict_completion: bool,
     ) -> Result<super::GatewayCallStream, crate::services::llm_gateway::GatewayCallError> {
         use crate::services::llm_gateway::{GatewayCallError, GatewayCallErrorKind, NoLease};
 
@@ -149,7 +150,7 @@ impl LateBoundGatewayProvider {
         };
         match bound {
             BoundProvider::Http { provider, .. } => {
-                provider.open_chat_stream_call(effective_cfg, request).await
+                provider.open_chat_stream_call(effective_cfg, request, strict_completion).await
             }
             BoundProvider::Muse(provider) => {
                 let detail_sink = super::new_call_detail_sink();

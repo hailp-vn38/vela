@@ -10,6 +10,7 @@ mod agent_task_files;
 pub(crate) mod gateway;
 pub(crate) mod metered;
 pub(crate) mod openai;
+mod responses_input;
 pub(crate) mod opencode_free;
 #[cfg(feature = "qualification-providers")]
 pub mod qualification;

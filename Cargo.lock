@@ -5436,6 +5436,7 @@ dependencies = [
  "ndarray",
  "ndarray-npy",
  "opus2",
+ "orchestrator",
  "orchestrator-agent",
  "orchestrator-flow",
  "ort",

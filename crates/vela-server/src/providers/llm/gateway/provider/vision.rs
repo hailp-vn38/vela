@@ -41,6 +41,7 @@ impl GatewayHttpProvider {
                         lease: &lease,
                         cfg: &self.config,
                         detail_sink: &detail_sink,
+                        strict_completion: false,
                     };
                     self.wire
                         .vision(&ctx, prompt, image_bytes, mime_type)

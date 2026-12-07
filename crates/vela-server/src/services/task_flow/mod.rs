@@ -2,6 +2,8 @@
 //! powered by [`orchestrator_flow_rs`] (`orchestrator_task_rs`).
 
 pub mod agent_settings;
+#[allow(dead_code)] // Registered by the runtime switch in ticket 25.
+pub(crate) mod model_gateway;
 pub mod charts;
 pub(crate) mod default_prompts;
 mod fetch_rendered;
