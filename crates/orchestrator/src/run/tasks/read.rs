@@ -17,6 +17,12 @@ impl Tasks<'_> {
         self.0.tasks.store().list_tasks(filter, self.0.runtime.page_size).await
     }
 
+    /// Number of Tasks matching `filter`, for numbered pages (`TaskFilter::offset`).
+    pub async fn count(&self, filter: &TaskFilter) -> Result<u64, OrchestratorError> {
+        let _admission = self.0.supervisor.admission().await?;
+        self.0.tasks.store().count_tasks(filter).await
+    }
+
     pub async fn detail(
         &self,
         id: &str,

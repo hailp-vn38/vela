@@ -27,7 +27,7 @@ async fn synthesis_runs_only_when_queue_empty() {
     assert!(curators[0].created_at >= last_ingest_end);
     assert_eq!(
         curators[0].dedupe_key.as_deref(),
-        Some("autoflow:synthesis")
+        Some(crate::services::task_flow::autoflow::attempts::SYNTHESIS_DEDUPE_KEY)
     );
     assert!(curators[0].instructions.contains("trading/smc"));
     handle.shutdown().await;

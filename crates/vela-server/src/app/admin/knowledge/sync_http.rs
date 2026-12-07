@@ -1,7 +1,7 @@
 use super::*;
+use crate::app::wiki_sync::SyncRunError;
 use axum::Json;
 use serde::Serialize;
-use crate::app::wiki_sync::SyncRunError;
 use wiki::{DisabledReason, SyncError, SyncReport, SyncStatus};
 
 #[derive(Serialize)]

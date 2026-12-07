@@ -6,7 +6,6 @@ use std::path::Path;
 
 use orchestrator::{AgentMode, SkillDocument, valid_skill_id};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 
 use super::DEFAULT_ORCHESTRATOR_PROVIDER_REF;
 use super::specs::{
@@ -109,10 +108,7 @@ const OLD_DEFAULT_PROMPTS: &[(&str, &str)] = &[
 ];
 
 fn prompt_sha256(prompt: &str) -> String {
-    Sha256::digest(prompt.trim().as_bytes())
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    crate::services::task_flow::skills::sha256_hex(prompt.trim().as_bytes())
 }
 
 pub(crate) fn is_old_default_prompt(agent_id: &str, prompt: &str) -> bool {

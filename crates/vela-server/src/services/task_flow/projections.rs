@@ -300,7 +300,7 @@ pub fn project_task_to_admin_job(task: &Task, detail: Option<&TaskDetail>) -> Va
                 "parent_agent_run_id": session.parent_session_id,
                 "fork_group_id": Value::Null,
                 "role": session.agent_id,
-                "run_kind": if session.agent_id.starts_with("recipe_") { "recipe" } else { "free" },
+                "run_kind": if orchestrator::is_recipe_root_agent(&session.agent_id) { "recipe" } else { "free" },
                 "goal_excerpt": goal_excerpt,
                 "result": last_assistant,
                 "messages": messages,

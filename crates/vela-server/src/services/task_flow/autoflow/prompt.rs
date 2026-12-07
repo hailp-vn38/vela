@@ -117,6 +117,6 @@ pub(super) fn synthesis_request(
     );
     request.root_agent = Some("wiki_curator".to_owned());
     request.source = TaskSource::Autoflow;
-    request.dedupe_key = Some("autoflow:synthesis".to_owned());
+    request.dedupe_key = Some(super::attempts::SYNTHESIS_DEDUPE_KEY.to_owned());
     request
 }

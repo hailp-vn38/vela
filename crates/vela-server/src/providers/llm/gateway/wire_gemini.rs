@@ -541,10 +541,8 @@ pub(crate) async fn open_sse_stream(
 
         let mut finished = false;
         loop {
-            let chunk = tokio::select! {
-                biased;
-                () = tx.closed() => return,
-                chunk = resp.chunk() => chunk,
+            let Some(chunk) = super::provider::next_chunk(&tx, &mut resp).await else {
+                return;
             };
             let chunk_opt = match chunk {
                 Ok(Some(c)) => Some(c),
@@ -680,10 +678,17 @@ pub(crate) async fn execute_vision(
     Ok(LlmOutput::Text(trimmed))
 }
 
-
 fn has_finish_reason(value: &Value) -> bool {
     let response = value.get("response").unwrap_or(value);
-    response.get("candidates").and_then(Value::as_array).is_some_and(|candidates| {
-        candidates.iter().any(|candidate| candidate.get("finishReason").and_then(Value::as_str).is_some())
-    })
+    response
+        .get("candidates")
+        .and_then(Value::as_array)
+        .is_some_and(|candidates| {
+            candidates.iter().any(|candidate| {
+                candidate
+                    .get("finishReason")
+                    .and_then(Value::as_str)
+                    .is_some()
+            })
+        })
 }

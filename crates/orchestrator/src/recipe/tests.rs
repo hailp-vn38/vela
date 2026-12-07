@@ -168,6 +168,8 @@ fn root_agent_of_an_agent_step_may_delegate_only_to_its_sub_agents() {
     let set = RecipeSet::new(vec![Arc::new(OneCallRecipe::agent_step())], 1000).unwrap();
     let root = &set.root_agents()[0];
     assert_eq!(root.id, "recipe_playlist_sources");
+    assert!(set::is_recipe_root_agent(&root.id));
+    assert!(!set::is_recipe_root_agent("daily_root"));
     assert_eq!(root.model_id, "playlist_sources@1");
     assert_eq!(root.allowed_tools, vec!["subagent".to_owned()]);
     assert_eq!(root.allowed_subagents, Some(vec!["video_classifier".to_owned()]));

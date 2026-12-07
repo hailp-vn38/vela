@@ -67,5 +67,13 @@ async fn pagination_follows_cursor() {
     let second = o.tasks().list(&filter).await.unwrap();
     assert_eq!(second.items.len(), 1);
     assert!(second.next_cursor.is_none());
+
+    let numbered = TaskFilter { limit: Some(2), offset: Some(2), ..Default::default() };
+    let page_two = o.tasks().list(&numbered).await.unwrap();
+    assert_eq!(page_two.items.len(), 1);
+    assert_eq!(page_two.items[0].id, second.items[0].id);
+    assert_eq!(o.tasks().count(&numbered).await.unwrap(), 3);
+    let none = TaskFilter { query: Some("no such task".into()), ..Default::default() };
+    assert_eq!(o.tasks().count(&none).await.unwrap(), 0);
     o.shutdown().await.unwrap();
 }

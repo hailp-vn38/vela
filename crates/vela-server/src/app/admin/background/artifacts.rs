@@ -1,5 +1,5 @@
 use super::jobs::all_tasks;
-use super::{task_failure, task_manager, *};
+use super::{require_orchestrator, task_failure, *};
 use crate::services::task_flow::admin_views::{ArtifactView, flow_id_of};
 use crate::services::task_flow::artifact_kind::TaskArtifactKind;
 use crate::services::task_flow::{CatalogEntry, project_artifact_catalog_page};
@@ -101,11 +101,11 @@ pub(in crate::app::admin) async fn artifact(
     Path((id, artifact_id)): Path<(String, String)>,
     request: Request,
 ) -> Response {
-    let tm = match task_manager(&state, &request) {
-        Ok(tm) => tm,
+    let orch = match require_orchestrator(&state, &request) {
+        Ok(orch) => orch,
         Err(resp) => return resp,
     };
-    match tm
+    match orch
         .tasks()
         .read_artifact_bytes(&id, &ScopeFilter::Any, &artifact_id)
         .await

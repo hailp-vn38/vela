@@ -16,35 +16,8 @@ pub(crate) const MEDIA_CREATOR: &str = include_str!("../../../prompts/media_crea
 pub(crate) const MEDIA_PROCESSOR: &str = include_str!("../../../prompts/media_processor.md");
 pub(crate) const REMINDER_PLANNER: &str = include_str!("../../../prompts/reminder_planner.md");
 
-/// Default prompt of the built-in agent `agent_id`, or `None` for an unknown id.
+/// Default prompt of the built-in agent `agent_id`, or `None` for an unknown id. `AGENT_SPECS`
+/// is the one list pairing agent ids with these prompts.
 pub(crate) fn default_prompt(agent_id: &str) -> Option<&'static str> {
-    Some(match agent_id {
-        "daily_root" => DAILY_ROOT,
-        "cloud_worker" => CLOUD_WORKER,
-        "wiki_root" => WIKI_ROOT,
-        "wiki_ingestor" => WIKI_INGESTOR,
-        "wiki_curator" => WIKI_CURATOR,
-        "wiki_researcher" => WIKI_RESEARCHER,
-        "source_collector" => SOURCE_COLLECTOR,
-        "report_stager" => REPORT_STAGER,
-        "media_creator" => MEDIA_CREATOR,
-        "media_processor" => MEDIA_PROCESSOR,
-        "reminder_planner" => REMINDER_PLANNER,
-        _ => return None,
-    })
+    super::find_agent_spec(agent_id).map(|spec| spec.default_prompt)
 }
-
-/// Agent ids that have a default prompt, in the order the prompts directory is seeded.
-pub(crate) const DEFAULT_PROMPT_AGENT_IDS: [&str; 11] = [
-    "daily_root",
-    "cloud_worker",
-    "wiki_researcher",
-    "report_stager",
-    "media_creator",
-    "media_processor",
-    "reminder_planner",
-    "wiki_root",
-    "source_collector",
-    "wiki_ingestor",
-    "wiki_curator",
-];

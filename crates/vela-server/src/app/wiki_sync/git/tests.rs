@@ -2,8 +2,7 @@ use super::ssh::{find_git, ssh_command, ssh_environment};
 use super::*;
 use std::{fs, os::unix::fs::PermissionsExt, path::Path, sync::Arc, time::Instant};
 use wiki::{
-    DisabledReason, SyncConfig, SyncError, SyncErrorKind, SyncStatus, VaultRemote, Wiki,
-    WikiConfig,
+    DisabledReason, SyncConfig, SyncError, SyncErrorKind, SyncStatus, VaultRemote, Wiki, WikiConfig,
 };
 
 pub(super) fn open_wiki(root: &Path, remote: ProcessGitRemote) -> Wiki {
@@ -59,23 +58,21 @@ fn no_git_disables_sync_and_ssh_arguments_are_headless() {
 fn hanging_command_is_killed_after_the_timeout() {
     let temp = tempfile::tempdir().unwrap();
     let pid_file = temp.path().join("child.pid");
-    let script = format!(
-        "sleep 60 &\necho $! > '{}'\nwait",
-        pid_file.display()
-    );
+    let script = format!("sleep 60 &\necho $! > '{}'\nwait", pid_file.display());
     let git = fake_git(temp.path(), &script);
-    let remote = ProcessGitRemote::with_git_path(
-        Some(git),
-        GitAuth::System,
-        Duration::from_secs(2),
-    );
+    let remote =
+        ProcessGitRemote::with_git_path(Some(git), GitAuth::System, Duration::from_secs(2));
 
     let started = Instant::now();
     let error = remote.version().expect_err("a hanging git must time out");
 
     assert_eq!(error.kind, SyncErrorKind::Timeout);
     assert!(started.elapsed() < Duration::from_secs(10));
-    let child: i32 = fs::read_to_string(&pid_file).unwrap().trim().parse().unwrap();
+    let child: i32 = fs::read_to_string(&pid_file)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
     std::thread::sleep(Duration::from_millis(100));
     // The whole process group is gone, not only the shell that was waiting.
     assert_eq!(unsafe { libc::kill(child, 0) }, -1);

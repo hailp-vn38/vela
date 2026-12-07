@@ -166,19 +166,38 @@ async fn malformed_tool_arguments_return_a_protocol_error() {
     );
 }
 
+/// Signals when the server drops the response body, which hyper does once the client disconnects.
+struct DropSignal(Option<tokio::sync::oneshot::Sender<()>>);
+
+impl Drop for DropSignal {
+    fn drop(&mut self) {
+        if let Some(sender) = self.0.take() {
+            let _ = sender.send(());
+        }
+    }
+}
+
 #[tokio::test]
 async fn cancel_aborts_request() {
+    use futures_util::StreamExt;
+
     let cancel = CancellationToken::new();
+    let (dropped_tx, dropped_rx) = tokio::sync::oneshot::channel();
+    let dropped_tx = std::sync::Arc::new(std::sync::Mutex::new(Some(dropped_tx)));
     let app = Router::new().route(
         "/v1/responses",
-        post(|| async {
-            use futures_util::StreamExt;
+        post(move || async move {
+            let signal = DropSignal(dropped_tx.lock().unwrap().take());
             let first = futures_util::stream::once(async {
                 Ok::<_, std::io::Error>(axum::body::Bytes::from_static(
                     b"data: {\"type\":\"response.output_text.delta\",\"delta\":\"partial\"}\n\n",
                 ))
             });
-            let body = axum::body::Body::from_stream(first.chain(futures_util::stream::pending()));
+            let rest = futures_util::stream::pending().map(move |item| {
+                let _keep = &signal;
+                item
+            });
+            let body = axum::body::Body::from_stream(first.chain(rest));
             ([("content-type", "text/event-stream")], body)
         }),
     );
@@ -194,6 +213,11 @@ async fn cancel_aborts_request() {
     .await
     .unwrap();
     assert_eq!(result, Err(orchestrator::GatewayError::Cancelled));
+    // The HTTP request itself is closed, not just abandoned by the caller.
+    tokio::time::timeout(std::time::Duration::from_secs(3), dropped_rx)
+        .await
+        .expect("server still streaming after cancel")
+        .unwrap();
 }
 
 #[tokio::test]
@@ -209,32 +233,106 @@ async fn usage_falls_back_to_estimate() {
 #[tokio::test]
 async fn error_codes_keep_provider_prefix() {
     use axum::http::StatusCode;
-    let app = Router::new().route(
-        "/v1/responses",
-        post(|| async { (StatusCode::TOO_MANY_REQUESTS, [("retry-after", "7")]) }),
-    );
-    let gateway = build(provider(serve(app).await));
-    let request = request();
-    let error = gateway
-        .complete(&request, &CancellationToken::new(), &|_| {})
+    for (status, code) in [
+        (StatusCode::TOO_MANY_REQUESTS, "PROVIDER_RATE_LIMITED"),
+        (StatusCode::UNAUTHORIZED, "PROVIDER_AUTH_FAILED"),
+        (StatusCode::FORBIDDEN, "PROVIDER_AUTH_FAILED"),
+        (StatusCode::BAD_REQUEST, "PROVIDER_INVALID_REQUEST"),
+        (StatusCode::GATEWAY_TIMEOUT, "PROVIDER_TIMEOUT"),
+        (StatusCode::SERVICE_UNAVAILABLE, "PROVIDER_UNAVAILABLE"),
+    ] {
+        let app = Router::new().route(
+            "/v1/responses",
+            post(move || async move { (status, [("retry-after", "7")]) }),
+        );
+        let gateway = build(provider(serve(app).await));
+        let error = gateway
+            .complete(&request(), &CancellationToken::new(), &|_| {})
+            .await
+            .unwrap_err();
+        assert_eq!(error.code(), code, "HTTP {status}");
+        if status == StatusCode::TOO_MANY_REQUESTS {
+            assert_eq!(
+                error,
+                orchestrator::GatewayError::RateLimited {
+                    retry_after_secs: Some(7)
+                }
+            );
+        }
+    }
+
+    // Nothing listens on this port: a refused connection is an unavailable provider.
+    let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/v1", closed.local_addr().unwrap());
+    drop(closed);
+    let error = build(provider(url))
+        .complete(&request(), &CancellationToken::new(), &|_| {})
         .await
         .unwrap_err();
-    assert_eq!(
-        error,
-        orchestrator::GatewayError::RateLimited {
-            retry_after_secs: Some(7)
-        }
-    );
-    assert_eq!(error.code(), "PROVIDER_RATE_LIMITED");
+    assert_eq!(error.code(), "PROVIDER_UNAVAILABLE");
+
+    let gateway = build(provider("https://unused.example/v1".into()));
     let missing = orchestrator::ModelRequest {
         provider_id: "missing".into(),
-        ..request
+        ..request()
     };
     let error = gateway
         .complete(&missing, &CancellationToken::new(), &|_| {})
         .await
         .unwrap_err();
     assert_eq!(error.code(), "MODEL_NOT_CONFIGURED");
+}
+
+#[test]
+fn gateway_route_errors_keep_provider_prefix() {
+    use crate::services::llm_gateway::{
+        FailureKind, GatewayCallError, GatewayCallErrorKind, NoLease,
+    };
+    for (kind, code) in [
+        // The pool cools an account down only after a rate-limited call.
+        (
+            GatewayCallErrorKind::NoLease(NoLease::CoolingDown),
+            "PROVIDER_RATE_LIMITED",
+        ),
+        (
+            GatewayCallErrorKind::NoLease(NoLease::NeedsReauth),
+            "PROVIDER_AUTH_FAILED",
+        ),
+        (
+            GatewayCallErrorKind::NoLease(NoLease::Unavailable),
+            "PROVIDER_UNAVAILABLE",
+        ),
+        (
+            GatewayCallErrorKind::Attempt(FailureKind::Unauthorized),
+            "PROVIDER_AUTH_FAILED",
+        ),
+        (
+            GatewayCallErrorKind::Attempt(FailureKind::Transient),
+            "PROVIDER_UNAVAILABLE",
+        ),
+        (
+            GatewayCallErrorKind::Attempt(FailureKind::Fatal),
+            "PROVIDER_UNAVAILABLE",
+        ),
+        (
+            GatewayCallErrorKind::Attempt(FailureKind::RateLimited {
+                retry_after_secs: Some(3),
+            }),
+            "PROVIDER_RATE_LIMITED",
+        ),
+        (
+            GatewayCallErrorKind::Attempt(FailureKind::Rejected),
+            "PROVIDER_INVALID_REQUEST",
+        ),
+    ] {
+        let failure = super::gateway::call_error(GatewayCallError {
+            kind,
+            account_key: None,
+            detail: Some("upstream body".into()),
+        });
+        assert_eq!(failure.error.code(), code, "{kind:?}");
+        assert!(!failure.detail.unwrap().contains("upstream body"));
+    }
 }
 
 #[test]

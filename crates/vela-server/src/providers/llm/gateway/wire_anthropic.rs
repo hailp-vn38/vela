@@ -205,10 +205,8 @@ pub(crate) async fn open_sse_stream(
         let mut activity = super::provider::ActivityThrottle::new();
 
         loop {
-            let chunk = tokio::select! {
-                biased;
-                () = tx.closed() => return,
-                chunk = resp.chunk() => chunk,
+            let Some(chunk) = super::provider::next_chunk(&tx, &mut resp).await else {
+                return;
             };
             let chunk_opt = match chunk {
                 Ok(Some(c)) => Some(c),

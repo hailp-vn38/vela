@@ -51,8 +51,8 @@ pub use task::{
 mod recipe;
 pub use recipe::{
     RecipeDecision, RecipeMetadata, RecipeProgress, RecipeStepKind, RecipeStepOutline,
-    RecipeValidationError, TaskRecipe, TaskRecipeView, validate_recipe_params,
-    validate_recipe_schema,
+    RecipeValidationError, TaskRecipe, TaskRecipeView, is_recipe_root_agent,
+    validate_recipe_params, validate_recipe_schema,
 };
 mod schedule;
 pub use schedule::{

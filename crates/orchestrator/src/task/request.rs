@@ -60,6 +60,8 @@ pub struct TaskFilter {
     pub limit: Option<u32>,
     /// Opaque cursor from the previous page.
     pub cursor: Option<String>,
+    /// Tasks to skip, for numbered pages. Ignored when `cursor` is set.
+    pub offset: Option<u64>,
 }
 
 /// Verdict an operator reached for a tool whose outcome was unknown.

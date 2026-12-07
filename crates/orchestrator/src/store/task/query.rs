@@ -96,7 +96,7 @@ impl SessionStore {
     ) -> Result<Page<Task>, OrchestratorError> {
         let limit = filter.limit.unwrap_or(max_page_size).clamp(1, max_page_size);
         let offset = match filter.cursor.as_deref() {
-            None => 0,
+            None => i64::try_from(filter.offset.unwrap_or(0)).unwrap_or(i64::MAX),
             Some(raw) => raw.parse::<i64>().ok().filter(|n| *n >= 0).ok_or_else(|| {
                 OrchestratorError::new(ErrorCode::InvalidInput, "invalid task cursor")
             })?,
@@ -117,6 +117,18 @@ impl SessionStore {
         items.truncate(limit as usize);
         let next_cursor = more.then(|| (offset + i64::from(limit)).to_string());
         Ok(Page { items, next_cursor })
+    }
+}
+
+impl SessionStore {
+    /// Number of Tasks matching `filter`; `limit`, `cursor` and `offset` are ignored.
+    pub(crate) async fn count_tasks(&self, filter: &TaskFilter) -> Result<u64, OrchestratorError> {
+        let mut qb: QueryBuilder<Sqlite> =
+            QueryBuilder::new("SELECT COUNT(*) FROM tasks WHERE 1=1");
+        apply_filter(&mut qb, filter);
+        let count: i64 =
+            qb.build_query_scalar().fetch_one(&self.pool).await.map_err(db("count tasks"))?;
+        Ok(u64::try_from(count).unwrap_or(0))
     }
 }
 

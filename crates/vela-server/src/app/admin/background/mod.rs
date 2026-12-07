@@ -23,7 +23,7 @@ use orchestrator::{ErrorCode, Orchestrator, OrchestratorError};
 use std::sync::Arc;
 
 #[allow(clippy::result_large_err)]
-fn task_manager(state: &AppState, req: &Request) -> Result<Arc<Orchestrator>, Response> {
+fn require_orchestrator(state: &AppState, req: &Request) -> Result<Arc<Orchestrator>, Response> {
     state
         .orchestrator
         .as_ref()
@@ -32,7 +32,7 @@ fn task_manager(state: &AppState, req: &Request) -> Result<Arc<Orchestrator>, Re
 }
 
 #[allow(clippy::result_large_err)]
-fn task_manager_for_submit(state: &AppState, req: &Request) -> Result<Arc<Orchestrator>, Response> {
+fn orchestrator_for_submit(state: &AppState, req: &Request) -> Result<Arc<Orchestrator>, Response> {
     let disabled = state
         .admin_task_control
         .lock()
@@ -46,7 +46,7 @@ fn task_manager_for_submit(state: &AppState, req: &Request) -> Result<Arc<Orches
             "runtime_unavailable",
         ));
     }
-    task_manager(state, req)
+    require_orchestrator(state, req)
 }
 
 fn task_failure(request: &Request, cause: OrchestratorError) -> Response {

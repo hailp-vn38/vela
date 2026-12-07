@@ -8,9 +8,9 @@ use crate::{
     services::llm_gateway::GatewayCallError,
 };
 
-/// Lease-backed transport shared by both generations of the agent runtime.
+/// Lease-backed transport for providers bound to an LLM gateway.
 pub(in crate::services::task_flow) struct GatewayRoute {
-    pub(in crate::services::task_flow) config: LlmGatewayConfig,
+    pub(super) config: LlmGatewayConfig,
     provider: LlmGatewayProvider,
 }
 

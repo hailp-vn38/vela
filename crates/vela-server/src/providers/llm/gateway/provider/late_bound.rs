@@ -150,7 +150,9 @@ impl LateBoundGatewayProvider {
         };
         match bound {
             BoundProvider::Http { provider, .. } => {
-                provider.open_chat_stream_call(effective_cfg, request, strict_completion).await
+                provider
+                    .open_chat_stream_call(effective_cfg, request, strict_completion)
+                    .await
             }
             BoundProvider::Muse(provider) => {
                 let detail_sink = super::new_call_detail_sink();

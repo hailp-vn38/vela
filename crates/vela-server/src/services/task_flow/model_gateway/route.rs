@@ -1,5 +1,4 @@
 use orchestrator::{GatewayError, ModelProvider, ModelRequest};
-use sha2::{Digest, Sha256};
 
 use crate::{
     providers::{
@@ -43,10 +42,7 @@ impl Route {
             url
         });
         let fingerprint = serde_json::json!([entry.adapter, entry.model, endpoint, binding]);
-        let fingerprint = Sha256::digest(fingerprint.to_string())
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect::<String>();
+        let fingerprint = super::super::skills::sha256_hex(fingerprint.to_string().as_bytes());
         let provider = ModelProvider::new(entry.provider_ref.clone(), fingerprint);
         let route = if binding.is_some() {
             GatewayRoute::new(entry, context)
@@ -68,7 +64,7 @@ impl Route {
         match self {
             Self::Gateway(route) => {
                 let mut config = route.config.clone();
-                let mut wire_request = llm_request(request, true);
+                let mut wire_request = llm_request(request);
                 let generation = wire_request.generation.take().unwrap_or_default();
                 config.model = request.model_id.trim().to_owned();
                 config.max_tokens = generation.max_tokens.or(config.max_tokens);
@@ -83,7 +79,7 @@ impl Route {
             }
             Self::Direct(route) => {
                 let events = route
-                    .open(http, request.model_id.trim(), llm_request(request, false))
+                    .open(http, request.model_id.trim(), llm_request(request))
                     .await
                     .map_err(CallFailure::from)?;
                 Ok(GatewayCallStream {

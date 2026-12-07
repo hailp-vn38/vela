@@ -16,6 +16,11 @@ pub(crate) fn root_agent_id(recipe_id: &str) -> String {
     format!("{ROOT_PREFIX}{recipe_id}")
 }
 
+/// Whether `agent_id` names the root agent of a recipe Task.
+pub fn is_recipe_root_agent(agent_id: &str) -> bool {
+    agent_id.starts_with(ROOT_PREFIX)
+}
+
 fn config(error: RecipeValidationError) -> OrchestratorError {
     OrchestratorError::config(
         ConfigReason::InvalidRecipe,

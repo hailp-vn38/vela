@@ -12,7 +12,7 @@ use std::time::Duration;
 use ::wiki::{Wiki, WikiConfig, WriteTopicSource};
 use orchestrator::{
     AgentDefinition, AgentMode, Orchestrator, OrchestratorConfig, ScopeFilter, Task, TaskFilter,
-    test_support::ScriptedGateway,
+    test_support::{FakeClock, ScriptedGateway},
 };
 use tokio::sync::Notify;
 
@@ -33,6 +33,18 @@ pub(super) struct Fx {
 
 impl Fx {
     pub(super) async fn new() -> Self {
+        Self::build(None).await
+    }
+
+    /// Like `paused`, with the orchestrator on `clock` and one automatic resume per turn, so a
+    /// retryable provider error runs out of attempts after two tries.
+    pub(super) async fn paused_retrying(clock: Arc<FakeClock>) -> Self {
+        let fx = Self::build(Some(clock)).await;
+        tokio::time::pause();
+        fx
+    }
+
+    async fn build(clock: Option<Arc<FakeClock>>) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let vault = dir.path().join("vault");
         let wiki = Wiki::builder(WikiConfig::new(&vault)).open().unwrap();
@@ -46,6 +58,9 @@ impl Fx {
         let gateway = ScriptedGateway::new();
         let mut config = OrchestratorConfig::new(dir.path().join("orch"));
         config.default_root_agent = Some("daily_root".to_owned());
+        if clock.is_some() {
+            config.runtime.max_resume_attempts = 1;
+        }
         // A slow reply must not trip the request limit: some tests keep a Task running for hours.
         let agent = |id: &str, mode| {
             let mut agent = AgentDefinition::new(id, "fake", "test-model")
@@ -54,9 +69,12 @@ impl Fx {
             agent.limits = orchestrator::RequestLimits::uniform(Duration::from_secs(24 * 3600));
             agent
         };
+        let mut builder = Orchestrator::builder(config).gateway(gateway.clone());
+        if let Some(clock) = clock {
+            builder = builder.clock(clock);
+        }
         let orchestrator = Arc::new(
-            Orchestrator::builder(config)
-                .gateway(gateway.clone())
+            builder
                 .agents(vec![
                     agent("daily_root", AgentMode::Primary),
                     agent("source_collector", AgentMode::Primary),

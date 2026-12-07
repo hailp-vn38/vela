@@ -12,8 +12,6 @@ use orchestrator::SkillDocument;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use super::default_prompts::{DEFAULT_PROMPT_AGENT_IDS, default_prompt};
-
 /// Server-owned routing rule for the Voice Task's five-minute Job Budget.
 pub const DAILY_ROOT_TASK_ROUTING_GUIDANCE: &str = "## Long-running task routing\nDo not delegate long research or report tasks to Voice-sourced Tasks, which have a five-minute Job Budget. Delegate those tasks to `cloud_worker` only for Chat/API Tasks.";
 
@@ -297,11 +295,11 @@ pub(crate) fn ensure_prompts_and_skills(
     skills_dir: Option<&Path>,
 ) -> Result<(), std::io::Error> {
     std::fs::create_dir_all(prompts_dir)?;
-    for agent_id in DEFAULT_PROMPT_AGENT_IDS {
+    for spec in super::AGENT_SPECS {
+        let agent_id = spec.id;
         let target = prompts_dir.join(format!("{agent_id}.md"));
         if !target.exists() {
-            let content =
-                default_prompt(agent_id).expect("every seeded agent has a default prompt");
+            let content = spec.default_prompt;
             let content = if agent_id == "daily_root" {
                 daily_root_prompt_with_routing_guidance(content)
             } else {

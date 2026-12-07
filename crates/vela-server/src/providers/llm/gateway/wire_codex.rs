@@ -7,9 +7,8 @@ use tokio::sync::mpsc;
 
 use crate::{
     providers::llm::{
-        LlmError, LlmEvent, LlmEventStream, LlmOutput, LlmRequest,
+        LlmError, LlmEvent, LlmEventStream, LlmOutput, LlmRequest, ToolCall, collect_chat_stream,
         responses_input::{parse_response_usage, response_input, response_tools},
-        ToolCall, collect_chat_stream,
     },
     services::llm_gateway::GatewayLease,
 };
@@ -295,7 +294,14 @@ async fn open_sse_stream_internal(
     request: &LlmRequest,
     override_input: Option<Vec<Value>>,
 ) -> Result<LlmEventStream, FailureKind> {
-    let super::wire::WireCtx { http, endpoint: endpoint_base, lease, cfg: config, detail_sink, strict_completion } = ctx;
+    let super::wire::WireCtx {
+        http,
+        endpoint: endpoint_base,
+        lease,
+        cfg: config,
+        detail_sink,
+        strict_completion,
+    } = ctx;
     let err_slot = (*detail_sink).clone();
     let strict_completion = *strict_completion;
     let url = responses_url(endpoint_base);
@@ -321,10 +327,8 @@ async fn open_sse_stream_internal(
         let mut activity = super::provider::ActivityThrottle::new();
 
         loop {
-            let chunk = tokio::select! {
-                biased;
-                () = tx.closed() => return,
-                chunk = resp.chunk() => chunk,
+            let Some(chunk) = super::provider::next_chunk(&tx, &mut resp).await else {
+                return;
             };
             let chunk_opt = match chunk {
                 Ok(Some(c)) => Some(c),
@@ -704,8 +708,7 @@ pub(crate) async fn execute_vision(
         ]
     })];
     let dummy_req = LlmRequest::text_turn(prompt.to_owned());
-    let stream = open_sse_stream_internal(ctx, &dummy_req, Some(vision_input))
-    .await?;
+    let stream = open_sse_stream_internal(ctx, &dummy_req, Some(vision_input)).await?;
     let out = collect_chat_stream(stream)
         .await
         .map_err(|_| FailureKind::Fatal)?;

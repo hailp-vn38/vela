@@ -4,15 +4,14 @@ use crate::providers::llm::{
     ChatMessage, GenerationOverrides, LlmRequest, ToolCall, ToolDefinition, UsageSource,
 };
 
-pub(super) fn llm_request(request: &ModelRequest, current_date: bool) -> LlmRequest {
+pub(super) fn llm_request(request: &ModelRequest) -> LlmRequest {
     let mut messages = Vec::with_capacity(request.messages.len() + 1);
     if !request.system.trim().is_empty() {
         messages.push(ChatMessage::System {
-            content: if current_date {
-                system_with_current_date(&request.system, &chrono::Local::now().fixed_offset())
-            } else {
-                request.system.clone()
-            },
+            content: system_with_current_date(
+                &request.system,
+                &chrono::Local::now().fixed_offset(),
+            ),
         });
     }
     for message in &request.messages {

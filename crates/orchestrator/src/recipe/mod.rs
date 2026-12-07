@@ -12,6 +12,7 @@ mod view;
 
 pub(crate) use gateway::RecipeProviderRuntime;
 pub use schema::{validate_recipe_params, validate_recipe_schema};
+pub use set::is_recipe_root_agent;
 pub(crate) use set::{RECIPE_PROVIDER, RecipeSet, root_agent_id, validation_error};
 pub(crate) use view::{build_view, model_transcript};
 

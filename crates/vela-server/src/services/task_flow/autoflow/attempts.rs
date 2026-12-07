@@ -11,6 +11,9 @@ pub(super) fn dedupe_key(source_path: &str) -> String {
     format!("ingest:{source_path}")
 }
 
+/// Key of the synthesis Task: only one runs at a time.
+pub(super) const SYNTHESIS_DEDUPE_KEY: &str = "autoflow:synthesis";
+
 /// The failure is the model provider's, not the source's.
 pub(super) fn is_provider_fault(error_code: Option<&str>) -> bool {
     error_code.is_some_and(|code| {
