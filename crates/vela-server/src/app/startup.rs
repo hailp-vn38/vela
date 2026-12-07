@@ -736,14 +736,19 @@ async fn prepare_background(state: &mut AppState) -> Result<(), BootstrapError> 
         }
 
         let stopping = state.lifecycle.stopping().clone();
+        let autoflow = runtime.autoflow.clone();
         tokio::spawn(async move {
             stopping.cancelled().await;
+            if let Some(autoflow) = autoflow {
+                autoflow.shutdown().await;
+            }
             let _ = orch.shutdown().await;
         });
     }
     state.orchestrator = runtime.orchestrator;
     state.model_gateway = runtime.model_gateway;
     state.autoflow_notify = Some(runtime.autoflow_notify);
+    state.autoflow = runtime.autoflow;
     let _ = crate::services::task_flow::sync_orchestrator_from_state(state).await;
     Ok(())
 }

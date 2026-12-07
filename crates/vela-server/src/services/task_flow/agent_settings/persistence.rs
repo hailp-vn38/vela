@@ -68,6 +68,12 @@ const OLD_DEFAULT_PROMPTS: &[(&str, &str)] = &[
         "wiki_root",
         "01d097a6b3a29a90ca55a7d97a074cdd0b061273a3b3ccd3ae0ffe4ae16ba1de",
     ),
+    // The `wiki_root` default after the auto-flow Cases went away (the auto-flow now runs
+    // `wiki_ingestor` and `wiki_curator` directly).
+    (
+        "wiki_root",
+        "d984d0b44ced18dc9a4f78b2271dbf9f4f20072afcd6f40ccf6b9bb5ffbdf46e",
+    ),
     (
         "wiki_ingestor",
         "9371b8323a0e8a246dc48332595e457097afa1ab2bbc29616ddcbaee4f41fa01",

@@ -114,3 +114,16 @@ Xem spec: [D9](../spec.md#d9-auto-flow-mỗi-source-một-task-tuần-tự-gọi
 - [ ] Merge `feat/orchestrator-crate-switch` vào `main` (theo quy trình PR của repo).
 
 ## Comments
+
+- `services/task_flow/autoflow/`: `mod.rs` (`AutoFlow::spawn` → `AutoFlowHandle`; `Shared` giữ `notify`, thời điểm `sources/` đổi và các đường dẫn tool vừa lưu), `cycle.rs` (vòng chính; `loop` là từ khóa Rust nên không đặt `loop.rs`), `plan.rs`, `attempts.rs`, `signature.rs`, `prompt.rs`, `watch.rs` (gộp từ `sources_watch.rs`). Prompt ở `prompts/autoflow_ingest.md`, `autoflow_synthesis.md`. Migration `0151_autoflow_released_sources.sql`: bảng chỉ có `(source_rel_path, released_at_ms)`, không có `task_id`.
+- Không chờ Task thu thập: không chuyển `has_active_source_writer`, `autoflow_collection_wait_max`, `cycle_started` của flow (ADR 0167 mục 6, D9 mục 5). Chỉ `is_wiki_task` (nguồn `Autoflow` hoặc agent gốc trong `WIKI_WRITER_AGENTS`, nay `wiki_agents.rs` đã thêm vế nguồn) làm vòng chờ, không giới hạn thời gian.
+- Test của flow không chuyển vì hết nghĩa: chạy theo lô (`autoflow_batch_size`) và đổ lỗi cho source đầu lô (`collection_batch.rs`, phần lô của `autoflow_and_toolkit.rs`), `source_ingest_attempts` (ledger lần thử), chữ ký so sánh qua nhiều chặng của một lô, `plan_next_autoflow` cắt `max_sources`.
+- Khác ticket, có chủ đích:
+  - Đếm lần thử tính mọi Task kết thúc không phải `Completed` và không phải lỗi provider (`Failed`, `Cancelled`, `Interrupted`, `Stopped`), không chỉ `Failed`. Nếu không, hủy Task từ Admin làm vòng tạo lại Task mãi.
+  - Tối đa 16 Task tổng hợp liên tiếp trong một lượt (giữ `MAX_AUTOFLOW_STAGES_PER_CYCLE` của flow) để curator không hội tụ không chạy vô hạn.
+  - Lỗi provider giữ cả vòng (ingest lẫn tổng hợp) tới hết `PROVIDER_RETRY_DELAY = 30 phút`, không chỉ source đó; hết hạn thì xóa chữ ký.
+  - Chữ ký gồm cả danh sách cách ly và deferred, nên "danh sách đổi → xóa chữ ký" là kết quả của so sánh chữ ký, không cần mã riêng.
+  - `submit_wiki_source_analysis` (Admin "ingest ngay") tạo đúng Task của vòng (`ingest_request`, `wiki_ingestor`, `dedupe_key = ingest:<path>`), vẫn trả Task wiki đang chạy nếu có (nay theo `is_wiki_task`).
+  - `voice_and_autoflow_tasks_do_not_block_ingest` đổi tên thành `voice_and_collector_tasks_do_not_block_ingest`: Task nguồn `Autoflow` là Task wiki nên vòng phải chờ nó (D6); phần không chặn là Task Voice và Task `source_collector`.
+- Test: `scripts/agent-test.sh targeted autoflow vela-server` xanh 30 ca (ngoài ledger/watch có sẵn). Test có đồng hồ dừng (`Fx::paused`) mở DB và orchestrator **trước** `tokio::time::pause()` vì pool sqlx hết hạn khi đồng hồ nhảy lúc kết nối; chờ bằng `spin` (giữ runtime bận) và tiến thời gian bằng `elapse` từng bước 30s. Ngân sách chạy của Task `Api` là 2h (+10 phút dự phòng), nên "chờ vài giờ" kiểm tra ở mốc 2h02, vượt mức 2h cũ của flow.
+- Tác động khác: `wiki_ingestor`/`wiki_curator` sang `AgentMode::All` (`required_job_skills` nạp cho mọi agent không phải `Primary`); `wiki_root.md` bỏ Case 1/Case 2 và thêm hash bản mới vào `OLD_DEFAULT_PROMPTS`; marker `[AUTO-FLOW: …]` không còn nơi nào đọc hay ghi.

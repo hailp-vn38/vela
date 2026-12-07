@@ -68,16 +68,18 @@ pub(in crate::app::admin) async fn analyze(
     }
 }
 
-/// Nguồn Auto-Flow đã bỏ qua sau nhiều chặng thất bại.
+/// Nguồn Auto-Flow đã bỏ qua sau nhiều lần thử thất bại.
 pub(in crate::app::admin) async fn quarantined_sources(
     State(state): State<AppState>,
     req: Request,
 ) -> Response {
-    if state.orchestrator.is_none() {
+    let Some(autoflow) = state.autoflow.as_ref() else {
         return error(&req, StatusCode::SERVICE_UNAVAILABLE, "runtime_unavailable");
+    };
+    match autoflow.quarantined_sources().await {
+        Ok(sources) => Json(serde_json::json!({ "sources": sources })).into_response(),
+        Err(_) => error(&req, StatusCode::SERVICE_UNAVAILABLE, "runtime_unavailable"),
     }
-    // Ticket 26: the quarantine list returns with the auto-flow loop.
-    Json(serde_json::json!({ "sources": Vec::<String>::new() })).into_response()
 }
 
 #[derive(Deserialize)]
@@ -94,12 +96,14 @@ pub(in crate::app::admin) async fn release_quarantined_source(
         Ok(value) => value,
         Err(error) => return error,
     };
-    if state.orchestrator.is_none() {
+    let Some(autoflow) = state.autoflow.as_ref() else {
         return error(&req, StatusCode::SERVICE_UNAVAILABLE, "runtime_unavailable");
+    };
+    match autoflow.release(&input.source_rel_path).await {
+        Ok(true) => StatusCode::NO_CONTENT.into_response(),
+        Ok(false) => error(&req, StatusCode::NOT_FOUND, "not_found"),
+        Err(_) => error(&req, StatusCode::SERVICE_UNAVAILABLE, "runtime_unavailable"),
     }
-    let _ = &input.source_rel_path;
-    // Ticket 26: nothing is quarantined until the auto-flow loop exists.
-    error(&req, StatusCode::NOT_FOUND, "not_found")
 }
 
 #[derive(Deserialize)]

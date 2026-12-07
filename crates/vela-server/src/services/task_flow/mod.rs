@@ -17,7 +17,6 @@ mod projections;
 mod recipe_agents;
 mod recipe_start;
 mod recipes;
-pub(crate) mod sources_watch;
 pub(crate) mod tools;
 #[cfg(test)]
 pub(crate) use recipes::{
@@ -146,6 +145,7 @@ pub struct TaskFlowRuntime {
     pub orchestrator: Option<Arc<Orchestrator>>,
     pub(crate) model_gateway: Option<Arc<ServerModelGateway>>,
     pub autoflow_notify: Arc<Notify>,
+    pub(crate) autoflow: Option<autoflow::AutoFlowHandle>,
 }
 
 /// Usage and health observers the orchestrator's LLM calls report to.
@@ -184,10 +184,11 @@ pub(crate) async fn init_from_app_config_with_catalog_and_observers(
             orchestrator: None,
             model_gateway: None,
             autoflow_notify,
+            autoflow: None,
         });
     }
     let wiki = wiki.ok_or_else(|| TaskFlowError::Config("wiki vault is unavailable".into()))?;
-    let (orchestrator, gateway) = init_orchestrator(
+    let (orchestrator, gateway, autoflow) = init_orchestrator(
         Arc::clone(&autoflow_notify),
         &config.orchestrator,
         &config.wiki,
@@ -201,6 +202,7 @@ pub(crate) async fn init_from_app_config_with_catalog_and_observers(
         orchestrator: Some(orchestrator),
         model_gateway: Some(gateway),
         autoflow_notify,
+        autoflow,
     })
 }
 
@@ -212,7 +214,14 @@ async fn init_orchestrator(
     catalog: &[ResolvedLlmProvider],
     memory: TaskMemoryAccess,
     observers: LlmObservers,
-) -> Result<(Arc<Orchestrator>, Arc<ServerModelGateway>), TaskFlowError> {
+) -> Result<
+    (
+        Arc<Orchestrator>,
+        Arc<ServerModelGateway>,
+        Option<autoflow::AutoFlowHandle>,
+    ),
+    TaskFlowError,
+> {
     let LlmObservers {
         usage_ledger,
         health_observer,
@@ -251,10 +260,15 @@ async fn init_orchestrator(
         wiki_agents::WIKI_WRITER_AGENTS,
         cfg.context_limit_tokens,
     );
-    if let Some(database) = memory.database.as_ref() {
-        let ledger = autoflow::ledger::CollectionLedger::new(database.pool().clone());
-        // Ticket 26 connects this callback to the auto-flow loop.
-        let on_source_saved: tools::sources::OnSourceSaved = Arc::new(|_path| {});
+    let shared = autoflow::Shared::new(autoflow_notify);
+    let ledger = memory
+        .database
+        .as_ref()
+        .map(|database| autoflow::ledger::CollectionLedger::new(database.pool().clone()));
+    if let Some(ledger) = ledger.clone() {
+        let saved = Arc::clone(&shared);
+        let on_source_saved: tools::sources::OnSourceSaved =
+            Arc::new(move |path| saved.source_saved(path));
         host_tools.extend(tools::sources::collection_host_tools(
             cfg,
             wiki.clone(),
@@ -325,13 +339,23 @@ async fn init_orchestrator(
     }
 
     spawn_job_session_reaper(&orchestrator, Arc::clone(&provider_build_context));
-    sources_watch::spawn_sources_disk_sync(wiki_cfg.vault_dir.clone(), wiki, autoflow_notify);
+    let autoflow = ledger.map(|ledger| {
+        autoflow::AutoFlow {
+            orchestrator: Arc::clone(&orchestrator),
+            wiki,
+            ledger,
+            shared,
+            vault_dir: wiki_cfg.vault_dir.clone(),
+            watch_sources: true,
+        }
+        .spawn()
+    });
     muse_task::closer::SubagentMuseCloser::spawn_with_context(
         &orchestrator,
         Arc::clone(&provider_build_context),
     );
 
-    Ok((orchestrator, gateway))
+    Ok((orchestrator, gateway, autoflow))
 }
 
 const TERMINAL_RELEASE_INTERVAL: Duration = Duration::from_secs(2);

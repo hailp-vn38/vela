@@ -10,13 +10,12 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
-use tokio::sync::Notify;
+use tokio_util::sync::CancellationToken;
 use wiki::Wiki;
 
-/// Chu kỳ kiểm tra metadata của `sources/`.
-const SOURCES_POLL_INTERVAL: Duration = Duration::from_secs(30);
+use super::{SOURCES_POLL_INTERVAL, Shared};
 
 /// Metadata của từng file `.md` dưới `sources/`, khóa theo đường dẫn tương đối.
 pub(crate) type SourcesSnapshot = BTreeMap<PathBuf, (Option<SystemTime>, u64)>;
@@ -108,12 +107,14 @@ pub(crate) fn scan_once(
     (current, true)
 }
 
-/// Chạy nền: so snapshot mỗi chu kỳ và báo Auto-Flow khi `sources/` đổi.
-pub(crate) fn spawn_sources_disk_sync(
+/// Chạy nền: so snapshot mỗi chu kỳ; khi `sources/` đổi thì ghi thời điểm đổi (cho bước chờ chép
+/// xong) rồi báo vòng auto-flow.
+pub(super) fn spawn(
     vault_root: PathBuf,
     wiki: Wiki,
-    autoflow_notify: Arc<Notify>,
-) {
+    shared: Arc<Shared>,
+    cancel: CancellationToken,
+) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         let mut previous = {
             let root = vault_root.clone();
@@ -125,7 +126,10 @@ pub(crate) fn spawn_sources_disk_sync(
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         ticker.tick().await;
         loop {
-            ticker.tick().await;
+            tokio::select! {
+                () = cancel.cancelled() => return,
+                _ = ticker.tick() => {}
+            }
             let root = vault_root.clone();
             let wiki = wiki.clone();
             let prev = std::mem::take(&mut previous);
@@ -133,15 +137,15 @@ pub(crate) fn spawn_sources_disk_sync(
                 Ok((snapshot, changed)) => {
                     previous = snapshot;
                     if changed {
-                        autoflow_notify.notify_one();
+                        shared.sources_changed();
                     }
                 }
                 Err(err) => tracing::warn!(error = %err, "wiki sources disk sync task panicked"),
             }
         }
-    });
+    })
 }
 
 #[cfg(test)]
-#[path = "sources_watch_tests.rs"]
+#[path = "watch_tests.rs"]
 mod tests;

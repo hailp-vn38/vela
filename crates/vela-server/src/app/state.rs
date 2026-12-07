@@ -95,6 +95,7 @@ pub struct AppState {
     pub(crate) model_gateway:
         Option<Arc<crate::services::task_flow::model_gateway::ServerModelGateway>>,
     pub autoflow_notify: Option<Arc<tokio::sync::Notify>>,
+    pub(crate) autoflow: Option<crate::services::task_flow::autoflow::AutoFlowHandle>,
     pub(crate) admin_task_control: Arc<std::sync::Mutex<AdminTaskControlState>>,
     pub(crate) wiki_chat_admission: Arc<tokio::sync::Semaphore>,
     pub(crate) skill_write_lock: Arc<tokio::sync::Mutex<()>>,
@@ -1081,6 +1082,7 @@ impl AppState {
             orchestrator: None,
             model_gateway: None,
             autoflow_notify: None,
+            autoflow: None,
             admin_task_control: Arc::new(std::sync::Mutex::new(AdminTaskControlState::default())),
             wiki_chat_admission: Arc::new(tokio::sync::Semaphore::new(2)),
             skill_write_lock: Arc::new(tokio::sync::Mutex::new(())),

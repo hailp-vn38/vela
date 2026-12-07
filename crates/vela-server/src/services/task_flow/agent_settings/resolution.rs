@@ -137,7 +137,7 @@ fn resolve_effective_agents(
                         .collect(),
                 }
             };
-            let required_job_skills: Vec<String> = if spec.mode == AgentMode::Subagent {
+            let required_job_skills: Vec<String> = if spec.mode != AgentMode::Primary {
                 required_job_skills(spec.id)
                     .iter()
                     .map(|id| (*id).to_owned())

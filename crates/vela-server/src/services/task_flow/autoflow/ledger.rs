@@ -73,8 +73,6 @@ impl CollectionLedger {
             .await
     }
 
-    // Read by the auto-flow loop (ticket 26).
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) async fn deferred_video_ids(&self) -> Result<Vec<String>, sqlx::Error> {
         let rows = sqlx::query("SELECT video_id FROM deferred_wiki_ingest ORDER BY video_id")
             .fetch_all(&self.pool)
@@ -82,7 +80,6 @@ impl CollectionLedger {
         Ok(rows.iter().map(|row| row.get("video_id")).collect())
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) async fn deferred_paths(&self) -> Result<Vec<String>, sqlx::Error> {
         let rows = sqlx::query(
             "SELECT source_rel_path FROM deferred_wiki_ingest
@@ -91,6 +88,32 @@ impl CollectionLedger {
         .fetch_all(&self.pool)
         .await?;
         Ok(rows.iter().map(|row| row.get("source_rel_path")).collect())
+    }
+
+    /// An operator released `source_rel_path` from quarantine: attempts before now stop counting.
+    pub(crate) async fn release_source(&self, source_rel_path: &str) -> Result<(), sqlx::Error> {
+        sqlx::query(
+            "INSERT INTO autoflow_released_sources(source_rel_path, released_at_ms)
+             VALUES (?1, ?2)
+             ON CONFLICT(source_rel_path) DO UPDATE SET released_at_ms = excluded.released_at_ms",
+        )
+        .bind(source_rel_path)
+        .bind(now_ms())
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    pub(crate) async fn released_at_ms(
+        &self,
+        source_rel_path: &str,
+    ) -> Result<Option<i64>, sqlx::Error> {
+        sqlx::query_scalar(
+            "SELECT released_at_ms FROM autoflow_released_sources WHERE source_rel_path = ?1",
+        )
+        .bind(source_rel_path)
+        .fetch_optional(&self.pool)
+        .await
     }
 }
 

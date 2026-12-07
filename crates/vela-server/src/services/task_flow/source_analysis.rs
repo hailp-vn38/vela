@@ -1,10 +1,11 @@
-//! Operator-triggered wiki ingestion of one source, as a Task of the `wiki_root` agent.
+//! Operator-triggered wiki ingestion of one source, as the same Task the auto-flow loop creates.
 
-use orchestrator::{CreateTask, Orchestrator, ScopeFilter, Task, TaskFilter, TaskSource};
+use orchestrator::{Orchestrator, ScopeFilter, Task, TaskFilter};
 
 use super::TaskFlowError;
+use super::autoflow::ingest_request;
 use super::autoflow::ledger::CollectionLedger;
-use super::wiki_agents::WIKI_WRITER_AGENTS;
+use super::wiki_agents::is_wiki_task;
 use crate::app::AppState;
 
 /// Ledger of collected items in `voice-agent.db`, when the database is open.
@@ -15,43 +16,32 @@ pub(crate) fn collection_ledger(state: &AppState) -> Option<CollectionLedger> {
         .map(|database| CollectionLedger::new(database.pool().clone()))
 }
 
-/// Starts a wiki ingestion Task for `source_id`. An unfinished `wiki_root` Task is returned
-/// instead of a competing duplicate.
+/// Starts the auto-flow ingest Task of `source_id`. An unfinished wiki Task is returned instead
+/// of a competing one: wiki Tasks never run side by side.
 pub(crate) async fn submit_wiki_source_analysis(
     orchestrator: &Orchestrator,
     ledger: Option<&CollectionLedger>,
     source_id: &str,
 ) -> Result<Task, TaskFlowError> {
-    let root = WIKI_WRITER_AGENTS[0];
-    let active = TaskFilter {
-        agent_id: Some(root.to_owned()),
+    let mut active = TaskFilter {
         active_only: true,
         scope: ScopeFilter::Any,
-        limit: Some(1),
         ..Default::default()
     };
-    if let Some(task) = orchestrator
-        .tasks()
-        .list(&active)
-        .await?
-        .items
-        .into_iter()
-        .next()
-    {
-        return Ok(task);
+    loop {
+        let page = orchestrator.tasks().list(&active).await?;
+        if let Some(task) = page.items.into_iter().find(is_wiki_task) {
+            return Ok(task);
+        }
+        match page.next_cursor {
+            Some(cursor) => active.cursor = Some(cursor),
+            None => break,
+        }
     }
-    let prompt = format!(
-        "[AUTO-FLOW: NEW SOURCES DETECTED]\n\
-         Hãy điều phối subagent `wiki_ingestor` để ingest tài liệu `{source_id}` từ `sources/` sang `wiki/`, \
-         sau đó gọi `wiki_curator` để tổng hợp Synthesis và chạy `wiki_lint`."
-    );
-    let mut request = CreateTask::new(
-        format!("Phân tích & Ingest nguồn Wiki: {source_id}"),
-        prompt,
-    );
-    request.root_agent = Some(root.to_owned());
-    request.source = TaskSource::Autoflow;
-    let task = orchestrator.tasks().create(request).await?;
+    let task = orchestrator
+        .tasks()
+        .create(ingest_request(source_id, None, &[]))
+        .await?;
     // An explicit operator ingest opts the source back into auto-flow once the Task exists.
     if let Some(ledger) = ledger {
         ledger

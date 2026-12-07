@@ -276,7 +276,7 @@ impl TaskFlow {
             .open()
             .unwrap();
 
-        let (manager, _) = init_orchestrator(
+        let (manager, _, _) = init_orchestrator(
             Arc::new(Notify::new()),
             &orchestrator,
             &wiki,
