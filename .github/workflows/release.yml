@@ -47,6 +47,7 @@ jobs:
           context: .
           file: docker/${{ matrix.image }}.Dockerfile
           target: production
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
           platforms: ${{ matrix.platform }}
           outputs: type=image,name=${{ env.REGISTRY }}/vela-${{ matrix.image }},push-by-digest=true,name-canonical=true,push=true
           cache-from: type=gha,scope=${{ matrix.image }}-${{ matrix.runner }}
@@ -84,7 +85,7 @@ jobs:
         working-directory: digests
         run: |
           image="${REGISTRY,,}/vela-${{ matrix.image }}"
-          tags=(-t "$image:$VERSION")
+          tags=(-t "$image:$VERSION" --annotation "index:org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY")
           if [[ $GITHUB_EVENT_NAME == push ]]; then tags+=(-t "$image:latest"); fi
           docker buildx imagetools create "${tags[@]}" $(printf "$image@sha256:%s " *)
 
