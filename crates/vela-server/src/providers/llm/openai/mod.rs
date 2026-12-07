@@ -7,6 +7,7 @@ mod errors;
 pub(crate) mod factory;
 mod media;
 pub(crate) mod provider;
+pub(crate) mod responses;
 #[cfg(test)]
 mod tests;
 mod vision;

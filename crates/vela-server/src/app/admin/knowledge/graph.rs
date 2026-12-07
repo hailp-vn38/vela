@@ -1,12 +1,11 @@
 use super::answer_graph::{
     AnswerGraphLimits, Evidence, EvidenceTier, aggregate_graph_edges, answer_graph,
 };
-use super::{wiki, wiki_error, *};
-use llm_wiki::{CollectionScope, HybridQueryRequest};
+use super::{blocking, knowledge_unavailable, open_wiki, wiki_error, *};
+use ::wiki::{Scope, SearchMode, SearchQuery};
 use serde::Deserialize;
 use std::collections::HashSet;
 
-const QUERY_GRAPH_MIN_SCORE: f32 = 0.12;
 const QUERY_GRAPH_MAX_NODES: usize = 60;
 
 #[derive(Deserialize)]
@@ -41,55 +40,29 @@ pub(in crate::app::admin) async fn knowledge_graph(
     } else {
         None
     };
-    let engine = match wiki(&state, &req) {
-        Ok(engine) => engine,
-        Err(resp) => return resp,
+    let Some(wiki) = open_wiki(&state).await else {
+        return knowledge_unavailable(&req);
     };
     if q.scope.as_deref() == Some("query") {
-        let engine_for_query = engine.clone();
         let query_for_search = query.expect("query is validated for query scope");
-        let results = match tokio::task::spawn_blocking(move || {
-            engine_for_query.query(HybridQueryRequest {
-                query: Some(query_for_search),
-                collections: vec![CollectionScope::Wiki, CollectionScope::Sources],
-                limit: 12,
-                min_score: QUERY_GRAPH_MIN_SCORE,
-                rerank: false,
-                ..Default::default()
-            })
+        let results = match blocking(&wiki, move |wiki| {
+            let mut request = SearchQuery::new(query_for_search);
+            request.limit = 12;
+            request.scope = Scope::All;
+            wiki.search().run(&request, SearchMode::Hybrid)
         })
         .await
         {
-            Ok(Ok(results)) => results,
-            Ok(Err(err)) => return wiki_error(&req, err),
-            Err(_) => {
-                return error(
-                    &req,
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "knowledge_unavailable",
-                );
-            }
+            Ok(results) => results,
+            Err(err) => return wiki_error(&req, err),
         };
-        let engine_for_graph = engine.clone();
-        let data = match tokio::task::spawn_blocking(move || engine_for_graph.get_graph(None)).await
-        {
-            Ok(Ok(data)) => data,
-            Ok(Err(err)) => return wiki_error(&req, err),
-            Err(_) => {
-                return error(
-                    &req,
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "knowledge_unavailable",
-                );
-            }
+        let data = match blocking(&wiki, |wiki| wiki.graph().data(None)).await {
+            Ok(data) => data,
+            Err(err) => return wiki_error(&req, err),
         };
         let mut evidence = Evidence::default();
         for result in results {
-            evidence.record(
-                &result.rel_path,
-                EvidenceTier::Retrieved,
-                Some(result.score),
-            );
+            evidence.record(&result.path, EvidenceTier::Retrieved, Some(result.score));
         }
         return Json(answer_graph(
             data,
@@ -101,12 +74,15 @@ pub(in crate::app::admin) async fn knowledge_graph(
         .into_response();
     }
     let filter_scope = match q.scope.as_deref() {
-        Some("sources" | "source" | "raw") => Some(CollectionScope::Sources),
-        Some("wiki" | "local") => Some(CollectionScope::Wiki),
+        Some("sources" | "source" | "raw") => Some(Scope::Raw),
+        Some("wiki" | "local") => Some(Scope::Wiki),
         _ => None,
     };
-    match engine.get_graph(filter_scope) {
-        Ok(graph) => {
+    match blocking(&wiki, |wiki| wiki.graph().data(None)).await {
+        Ok(mut graph) => {
+            if let Some(scope) = filter_scope {
+                graph.nodes.retain(|node| node.collection == scope);
+            }
             let all_node_ids: std::collections::HashSet<&str> =
                 graph.nodes.iter().map(|n| n.rel_path.as_str()).collect();
             let candidate_nodes: Vec<_> = if q.scope.as_deref() == Some("local") {
@@ -190,7 +166,6 @@ pub(in crate::app::admin) async fn knowledge_graph(
                         "title": n.title,
                         "status": "verified",
                         "revision": 1,
-                        "docid": n.docid,
                         "category": n.category,
                         "tags": n.tags,
                     })
@@ -215,29 +190,29 @@ pub(in crate::app::admin) async fn knowledge_health(
     State(state): State<AppState>,
     req: Request,
 ) -> Response {
-    let engine = match wiki(&state, &req) {
-        Ok(engine) => engine,
-        Err(resp) => return resp,
+    let Some(wiki) = open_wiki(&state).await else {
+        return knowledge_unavailable(&req);
     };
-    match (engine.status(), engine.lint_wiki()) {
-        (Ok(status), Ok(lint)) => Json(serde_json::json!({
+    match blocking(&wiki, |wiki| {
+        Ok((wiki.maintain().status()?, wiki.maintain().lint()?))
+    })
+    .await
+    {
+        Ok((status, lint)) => Json(serde_json::json!({
             "health": if lint.is_healthy { "ready" } else { "needs_attention" },
-            "document_count": status.total_documents,
-            // The engine does not record scan times. Reporting the request time made every
+            "document_count": status.sources + status.pages,
+            // The index does not record scan times. Reporting the request time made every
             // poll look like a change, so clients reloaded the workspace every interval.
             "last_complete_scan_at": serde_json::Value::Null,
             "healthy": lint.is_healthy,
-            "indexed_documents": status.total_documents,
-            "sources_count": status.sources_count,
-            "wiki_count": status.wiki_count,
-            "total_chunks": status.total_chunks,
-            "embedded_chunks": status.embedded_chunks,
-            "pending_embedding_docs": status.pending_embedding_docs,
+            "indexed_documents": status.sources + status.pages,
+            "sources_count": status.sources,
+            "wiki_count": status.pages,
             "status": status,
             "lint": lint,
         }))
         .into_response(),
-        (Err(err), _) | (_, Err(err)) => wiki_error(&req, err),
+        Err(err) => wiki_error(&req, err),
     }
 }
 
@@ -245,26 +220,28 @@ pub(in crate::app::admin) async fn knowledge_rebuild(
     State(state): State<AppState>,
     req: Request,
 ) -> Response {
-    let engine = match wiki(&state, &req) {
-        Ok(engine) => engine,
-        Err(resp) => return resp,
+    let Some(wiki) = open_wiki(&state).await else {
+        return knowledge_unavailable(&req);
     };
-    let sync = match engine.sync_index() {
-        Ok(stats) => stats,
+    // One refresh syncs the index, embeds pending chunks and rebuilds `wiki/index.md`.
+    let counts = blocking(&wiki, |wiki| {
+        let before = wiki.maintain().status()?;
+        wiki.maintain().refresh()?;
+        Ok((before, wiki.maintain().status()?))
+    })
+    .await;
+    let (before, after) = match counts {
+        Ok(counts) => counts,
         Err(err) => return wiki_error(&req, err),
     };
-    let embed = engine.embed_pending(false).unwrap_or_default();
-    let _ = engine.rebuild_or_sync_index_md();
-    if sync.indexed_new + sync.updated + sync.removed > 0
+    if (before.sources, before.pages) != (after.sources, after.pages)
         && let Some(ref notify) = state.autoflow_notify
     {
         notify.notify_one();
     }
-    let indexed = sync.indexed_new + sync.updated + sync.unchanged;
     Json(serde_json::json!({
-        "indexed": indexed,
-        "sync": sync,
-        "embed": embed,
+        "indexed": after.sources + after.pages,
+        "status": after,
     }))
     .into_response()
 }

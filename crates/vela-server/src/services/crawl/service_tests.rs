@@ -102,15 +102,7 @@ impl SecretResolver for TestResolver {
     }
 }
 
-async fn fixture(
-    routes: Router,
-) -> (
-    CrawlService,
-    Arc<Database>,
-    Arc<llm_wiki::WikiEngine>,
-    String,
-    String,
-) {
+async fn fixture(routes: Router) -> (CrawlService, Arc<Database>, Arc<wiki::Wiki>, String, String) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let _task = tokio::spawn(async move { axum::serve(listener, routes).await.unwrap() });
@@ -128,7 +120,11 @@ async fn fixture(
         .unwrap(),
     );
     let wiki_root = root.join("wiki");
-    let wiki = Arc::new(llm_wiki::WikiEngine::open(&wiki_root).unwrap());
+    let wiki = Arc::new(
+        wiki::Wiki::builder(wiki::WikiConfig::new(&wiki_root))
+            .open()
+            .unwrap(),
+    );
     let stopping = CancellationToken::new();
     let service = CrawlService::new(
         Arc::clone(&database),
@@ -186,10 +182,12 @@ async fn run_publishes_markdown_and_second_unchanged_run_does_not_rewrite() {
         .unwrap();
     assert_eq!(first.status, "finished");
     assert_eq!(first.changed, 1);
-    let wiki_path = wiki.config().sources_dir().join(publish::wiki_path(
-        &flow.id,
-        &url::Url::parse(&page_url).unwrap(),
-    ));
+    let wiki_path = std::path::Path::new(&root)
+        .join("wiki/sources")
+        .join(publish::wiki_path(
+            &flow.id,
+            &url::Url::parse(&page_url).unwrap(),
+        ));
     let before = tokio::fs::read_to_string(&wiki_path).await.unwrap();
     assert!(before.contains("source_url:"));
     assert!(before.contains("crawl_flow: \"local-crawl\""));
@@ -241,7 +239,11 @@ async fn header_credential_is_scoped_to_allowed_host_after_redirect() {
         .await
         .unwrap(),
     );
-    let wiki = Arc::new(llm_wiki::WikiEngine::open(root.join("wiki")).unwrap());
+    let wiki = Arc::new(
+        wiki::Wiki::builder(wiki::WikiConfig::new(root.join("wiki")))
+            .open()
+            .unwrap(),
+    );
     let service = CrawlService::new(
         Arc::clone(&database),
         Arc::new(TestResolver),
@@ -265,10 +267,12 @@ async fn header_credential_is_scoped_to_allowed_host_after_redirect() {
     assert_eq!(report.changed, 1);
     assert_eq!(state.saw_auth.load(Ordering::SeqCst), 1);
     assert_eq!(state.missed_auth.load(Ordering::SeqCst), 1);
-    let content = std::fs::read_to_string(wiki.config().sources_dir().join(publish::wiki_path(
-        &flow.id,
-        &url::Url::parse(&format!("http://{addr}/start")).unwrap(),
-    )))
+    let content = std::fs::read_to_string(std::path::Path::new(&root).join("wiki/sources").join(
+        publish::wiki_path(
+            &flow.id,
+            &url::Url::parse(&format!("http://{addr}/start")).unwrap(),
+        ),
+    ))
     .unwrap();
     assert!(content.contains("authenticated: true"));
 
@@ -349,7 +353,9 @@ async fn publish_failure_is_counted_and_content_remains_retryable() {
     let page_url = format!("http://{address}/page");
     let flow = flow("retry-flow", &page_url, r#"{"kind":"none"}"#);
     save_enabled(&service, &flow).await;
-    let crawl_root = wiki.config().sources_dir().join("crawl");
+    let crawl_root = std::path::Path::new(&root)
+        .join("wiki/sources")
+        .join("crawl");
     tokio::fs::create_dir_all(&crawl_root).await.unwrap();
     let blocker = crawl_root.join(&flow.id);
     tokio::fs::write(&blocker, "blocks directory creation")
@@ -374,8 +380,8 @@ async fn publish_failure_is_counted_and_content_remains_retryable() {
     assert_eq!(retried.changed, 1);
     assert_eq!(retried.failed, 0);
     assert!(
-        wiki.config()
-            .sources_dir()
+        std::path::Path::new(&root)
+            .join("wiki/sources")
             .join(publish::wiki_path(
                 &flow.id,
                 &url::Url::parse(&page_url).unwrap(),

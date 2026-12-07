@@ -1,5 +1,5 @@
 //! Owns Muse task session closure, independently of media cleanup.
-use orchestrator_agent_rs::{RunStatus, RunSummary};
+use orchestrator::{RunStatus, RunSummary};
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum ClosureDecision {
@@ -7,8 +7,8 @@ pub(crate) enum ClosureDecision {
     Close,
 }
 
-/// Mirror of orchestrator-agent 0.7.0 `subagent/outcome.rs::child_failure_is_retryable`.
-/// The lockfile-version test requires an explicit review when that dependency changes.
+/// Mirror of `orchestrator`'s `run/subagent/outcome.rs::retryable`; change both lists together.
+/// `closer_tests.rs` pins this side.
 fn child_failure_is_retryable(status: RunStatus, code: &str) -> bool {
     status != RunStatus::Cancelled
         && !matches!(
@@ -52,7 +52,7 @@ pub(crate) fn decide_closure(latest: Option<&RunSummary>, root_active: bool) -> 
 mod tests;
 
 use crate::providers::llm::{MUSE_TASK_KEY_PREFIX, gateway::muse::pool};
-use orchestrator_agent_rs::{
+use orchestrator::{
     CallerContext, Orchestrator, OrchestratorError, PageRequest, ToolOperationSummary,
 };
 use std::collections::{BTreeMap, HashSet};
@@ -104,7 +104,7 @@ impl SubagentMuseCloser {
         orchestrator: &Orchestrator,
         build_context: Option<&crate::providers::ProviderBuildContext>,
     ) -> Result<(), OrchestratorError> {
-        let summaries = orchestrator.list_tool_operations().await?;
+        let summaries = orchestrator.operations().list().await?;
         let mut groups: BTreeMap<&str, Vec<&ToolOperationSummary>> = BTreeMap::new();
         // The library ACK API marks by remote ID globally, without an account/key
         // filter. A remote ID shared by keys is inconsistent with session isolation;
@@ -202,14 +202,17 @@ impl SubagentMuseCloser {
         // archive_session's admission rejection helper. Confirm public metadata
         // instead of interpreting that error as either success or permanent failure.
         if !orchestrator
-            .get_session(&caller, &scope.session_id)
+            .sessions()
+            .get(&caller, &scope.session_id)
             .await?
             .archived
             && let Err(error) = orchestrator
-                .archive_session(&caller, &scope.session_id)
+                .sessions()
+                .archive(&caller, &scope.session_id)
                 .await
             && !orchestrator
-                .get_session(&caller, &scope.session_id)
+                .sessions()
+                .get(&caller, &scope.session_id)
                 .await?
                 .archived
         {
@@ -266,7 +269,7 @@ impl SubagentMuseCloser {
             // Distinct accounts may have recorded the same remote ID. Do not mark
             // every durable row until every pair has acknowledged deletion.
             if all_acknowledged {
-                orchestrator.mark_remote_session_deleted(remote).await?;
+                orchestrator.sessions().mark_remote_deleted(remote).await?;
             }
         }
         Ok(())
@@ -317,6 +320,7 @@ async fn latest_run(
     let mut latest = None;
     loop {
         let page = orchestrator
+            .sessions()
             .list_runs(caller, session, None, request)
             .await?;
         if let Some(run) = page.items.into_iter().last() {

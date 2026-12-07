@@ -39,15 +39,12 @@ hound.workspace = true
 jsonschema = { version = "0.33", default-features = false }
 libc = "0.2"
 llm.workspace = true
-llm-wiki-rs.workspace = true
-wiki-core = { path = "../wiki-core" }
-wiki-mcp = { path = "../wiki-mcp" }
+wiki = { path = "../wiki" }
 ndarray.workspace = true
 ndarray-npy.workspace = true
 http.workspace = true
 opus2.workspace = true
-orchestrator-agent.workspace = true
-orchestrator-flow.workspace = true
+orchestrator = { path = "../orchestrator" }
 ort.workspace = true
 reqwest.workspace = true
 scraper.workspace = true
@@ -63,6 +60,10 @@ serde_yaml = "0.9"
 symphonia.workspace = true
 sse-stream.workspace = true
 sha2.workspace = true
+anydoc = "0.2.4"
+lopdf = "0.45"
+blake3 = "1.8"
+pdf-inspector = "1.25"
 sherpa-onnx.workspace = true
 sqlx.workspace = true
 thiserror.workspace = true
@@ -85,11 +86,12 @@ rumqttc = { version = "0.25", default-features = false, features = ["use-rustls-
 rustls-native-certs = "0.8"
 
 [dev-dependencies]
-orchestrator-agent = { workspace = true, features = ["test-support"] }
+orchestrator = { path = "../orchestrator", features = ["test-support"] }
 reqwest.workspace = true
 # `test-util` gives the paused clock `docs/testing/00-test-strategy.md` requires for time-dependent
 # tests. It is test-only: the shipped binary keeps the real clock.
 tokio = { workspace = true, features = ["test-util"] }
+tempfile = "3.25"
 tokio-tungstenite.workspace = true
 web-crawl = { path = "../web-crawl", features = ["test-util"] }
 

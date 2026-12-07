@@ -1,13 +1,9 @@
 //! Canonical defaults for Flow 1 (`daily_root`) & Flow 2 (`wiki_root`) Root Agents
 //! and their specialist Subagents.
 
-use orchestrator_agent_rs::AgentMode;
+use orchestrator::AgentMode;
 
-use crate::services::task_flow::workspace_seed::{
-    CLOUD_WORKER_PROMPT, DAILY_ROOT_PROMPT, MEDIA_CREATOR_PROMPT, MEDIA_PROCESSOR_PROMPT,
-    REMINDER_PLANNER_PROMPT, REPORT_STAGER_PROMPT, SOURCE_COLLECTOR_PROMPT, WIKI_CURATOR_PROMPT,
-    WIKI_INGESTOR_PROMPT, WIKI_RESEARCHER_PROMPT, WIKI_ROOT_PROMPT,
-};
+use crate::services::task_flow::default_prompts as prompts;
 
 /// Default user-facing Root Agent ID for Flow 1 (`daily_root`).
 pub const DEFAULT_USER_ROOT_AGENT_ID: &str = "daily_root";
@@ -162,7 +158,7 @@ pub const AGENT_SPECS: &[AgentSpec] = &[
         user_routable: true,
         default_enabled: true,
         default_description: "Interactive & background multi-functional assistant: inspects and summarizes external sources (YouTube videos/playlists, PDFs, Web pages), researches the Wiki/Web, creates reports, generates images/diagrams/videos via media_creator, processes ASR/TTS/video concatenation via media_processor, manages reminders, and ONLY saves files into sources/ when explicitly requested by the user.",
-        default_prompt: DAILY_ROOT_PROMPT,
+        default_prompt: prompts::DAILY_ROOT,
         default_steps: 20,
         default_allowed_tools: &[
             "subagent",
@@ -196,7 +192,7 @@ pub const AGENT_SPECS: &[AgentSpec] = &[
         user_routable: false,
         default_enabled: true,
         default_description: "Inspects external sources using read-only extraction tools (YouTube videos/playlists via yt_list_playlist/yt_fetch_transcript, PDF via anydoc_inspect_pdf, or Web via fetch_html and, only for JavaScript-dependent pages with too little raw content, fetch_rendered_html followed by html_*) to return structured summaries, deep analyses, and visual keypoints directly, OR calls the unified add_to_sources tool to save into sources/<domain>/<topic>/<slug>.md ONLY when the user explicitly requests saving/adding to sources/ or the Wiki.",
-        default_prompt: SOURCE_COLLECTOR_PROMPT,
+        default_prompt: prompts::SOURCE_COLLECTOR,
         default_steps: 35,
         default_allowed_tools: SOURCE_COLLECTOR_TOOLS,
         available_tools: SOURCE_COLLECTOR_TOOLS,
@@ -220,7 +216,7 @@ pub const AGENT_SPECS: &[AgentSpec] = &[
         user_routable: false,
         default_enabled: true,
         default_description: "Read-only specialist for querying and reading the LLM Wiki and inspecting web pages to return structured summaries, deep analyses with citations, and visual keypoints.",
-        default_prompt: WIKI_RESEARCHER_PROMPT,
+        default_prompt: prompts::WIKI_RESEARCHER,
         default_steps: 12,
         default_allowed_tools: WIKI_RESEARCHER_TOOLS,
         available_tools: WIKI_RESEARCHER_TOOLS,
@@ -236,7 +232,7 @@ pub const AGENT_SPECS: &[AgentSpec] = &[
         user_routable: false,
         default_enabled: true,
         default_description: "Writes standalone Markdown reports via markdown_create (default), or stages synthesized discussions into sources/<domain>/<topic>/ via add_to_sources ONLY when explicitly asked to save/add to sources/ or the Wiki.",
-        default_prompt: REPORT_STAGER_PROMPT,
+        default_prompt: prompts::REPORT_STAGER,
         default_steps: 12,
         default_allowed_tools: REPORT_STAGER_TOOLS,
         available_tools: REPORT_STAGER_TOOLS,
@@ -252,7 +248,7 @@ pub const AGENT_SPECS: &[AgentSpec] = &[
         user_routable: false,
         default_enabled: true,
         default_description: "Visual generation specialist: generates PNG illustrations and SVG vector diagrams/infographics via image_create (with agent-selected or default dimensions), and MP4 videos with built-in voiceover audio, burned-in subtitles, and automatic multi-clip merging via video_create.",
-        default_prompt: MEDIA_CREATOR_PROMPT,
+        default_prompt: prompts::MEDIA_CREATOR,
         default_steps: 12,
         default_allowed_tools: &["image_create", "video_create"],
         available_tools: &["skill", "image_create", "video_create"],
@@ -268,7 +264,7 @@ pub const AGENT_SPECS: &[AgentSpec] = &[
         user_routable: false,
         default_enabled: true,
         default_description: "Audio/Speech, Video Post-Processing & Structured Artifact specialist: transcribes attached WAV audio or MP4 video artifacts into text and SRT subtitles via asr_transcribe, synthesizes standalone TTS audio via tts_synthesize ONLY for audio-only requests, concatenates existing MP4 video artifacts into a continuous primary video via video_concat, and publishes structured Job Artifacts (JSON/CSV/HTML/SRT) via artifact_create.",
-        default_prompt: MEDIA_PROCESSOR_PROMPT,
+        default_prompt: prompts::MEDIA_PROCESSOR,
         default_steps: 12,
         default_allowed_tools: &[
             "asr_transcribe",
@@ -295,7 +291,7 @@ pub const AGENT_SPECS: &[AgentSpec] = &[
         user_routable: false,
         default_enabled: true,
         default_description: "Creates, lists, completes, and deletes user reminders and scheduled tasks.",
-        default_prompt: REMINDER_PLANNER_PROMPT,
+        default_prompt: prompts::REMINDER_PLANNER,
         default_steps: 10,
         default_allowed_tools: REMINDER_PLANNER_TOOLS,
         available_tools: REMINDER_PLANNER_TOOLS,
@@ -311,7 +307,7 @@ pub const AGENT_SPECS: &[AgentSpec] = &[
         user_routable: false,
         default_enabled: false,
         default_description: "Use-once cloud specialist for long research and reports through Muse. Completes all send/collect turns before ending; follow-up requires a new Sub-Agent with explicit context. Available only for Chat/API tasks, never Voice tasks.",
-        default_prompt: CLOUD_WORKER_PROMPT,
+        default_prompt: prompts::CLOUD_WORKER,
         default_steps: 20,
         default_allowed_tools: &["muse_task", "artifact_read"],
         available_tools: &["muse_task", "artifact_read"],
@@ -328,7 +324,7 @@ pub const AGENT_SPECS: &[AgentSpec] = &[
         user_routable: false,
         default_enabled: true,
         default_description: "Automated background Wiki pipeline coordinator triggered when new files arrive in sources/: ingests new files from sources/, updates/patches Wiki pages, synthesizes topics, and runs wiki_lint.",
-        default_prompt: WIKI_ROOT_PROMPT,
+        default_prompt: prompts::WIKI_ROOT,
         default_steps: 40,
         default_allowed_tools: &["subagent"],
         available_tools: &["subagent"],
@@ -340,11 +336,11 @@ pub const AGENT_SPECS: &[AgentSpec] = &[
         id: "wiki_ingestor",
         flow_id: "wiki",
         parent_id: Some("wiki_root"),
-        mode: AgentMode::Subagent,
+        mode: AgentMode::All,
         user_routable: false,
         default_enabled: true,
         default_description: "Compiles raw sources into wiki/sources/ and creates/patches entity & concept pages.",
-        default_prompt: WIKI_INGESTOR_PROMPT,
+        default_prompt: prompts::WIKI_INGESTOR,
         default_steps: 35,
         default_allowed_tools: WIKI_INGESTOR_TOOLS,
         available_tools: WIKI_INGESTOR_TOOLS,
@@ -366,11 +362,11 @@ pub const AGENT_SPECS: &[AgentSpec] = &[
         id: "wiki_curator",
         flow_id: "wiki",
         parent_id: Some("wiki_root"),
-        mode: AgentMode::Subagent,
+        mode: AgentMode::All,
         user_routable: false,
         default_enabled: true,
         default_description: "Creates topic syntheses and repairs structural issues via wiki_lint.",
-        default_prompt: WIKI_CURATOR_PROMPT,
+        default_prompt: prompts::WIKI_CURATOR,
         default_steps: 35,
         default_allowed_tools: WIKI_CURATOR_TOOLS,
         available_tools: WIKI_CURATOR_TOOLS,

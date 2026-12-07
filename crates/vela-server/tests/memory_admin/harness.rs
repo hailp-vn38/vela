@@ -45,7 +45,6 @@ enabled = true
 jwt_secret = "memory-harness-signing-secret-0123456789"
 [orchestrator]
 store_dir = "{root}/orch-store"
-tasks_store_dir = "{root}/tasks-store"
 reports_dir = "{root}/reports"
 work_dir = "{root}/work"
 prompts_dir = "{root}/prompts"

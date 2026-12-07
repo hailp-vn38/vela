@@ -3,9 +3,9 @@ use crate::providers::llm::{
     ChatMessage, LlmEvent, LlmProvider, LlmRequest, ToolCall, ToolDefinition,
 };
 use crate::tools::knowledge_mcp::bound_result_chars;
+use ::wiki::{Access, CallCtx, ReadBudget, ToolError, ToolResult, Wiki};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use futures_util::{StreamExt, stream};
-use llm_wiki::{AdaptiveReadBudget, LlmToolOutcome, WikiEngine, WikiError};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{convert::Infallible, sync::Arc, time::Duration};
@@ -212,9 +212,8 @@ pub(in crate::app::admin) async fn knowledge_ask(
             }
         }
     }
-    let engine = match wiki(&state, &request) {
-        Ok(engine) => engine,
-        Err(response) => return response,
+    let Some(engine) = open_wiki(&state).await else {
+        return knowledge_unavailable(&request);
     };
 
     let provider_ref = state
@@ -554,7 +553,7 @@ fn system_prompt(skills_dir: Option<&std::path::Path>, has_pinned_files: bool) -
 
 async fn run_ask(
     provider: Arc<dyn LlmProvider>,
-    engine: Arc<WikiEngine>,
+    engine: Wiki,
     mut messages: Vec<ChatMessage>,
     mut pinned_reads: Vec<ToolCall>,
     limits: AskLimits,
@@ -565,7 +564,8 @@ async fn run_ask(
 
     let deadline = tokio::time::Instant::now() + limits.max_total_time;
     let tool_definitions = engine
-        .llm_tool_definitions()
+        .tools()
+        .definitions()
         .into_iter()
         .filter(|tool| ASK_TOOLS.contains(&tool.name.as_str()))
         .map(|tool| ToolDefinition {
@@ -662,7 +662,7 @@ async fn run_ask(
         }
         if step == last_step {
             let graph = match make_graph_snapshot(
-                Arc::clone(&engine),
+                engine.clone(),
                 call_evidence.clone(),
                 limits.max_graph_nodes,
                 graph_revision,
@@ -725,7 +725,7 @@ async fn run_ask(
 
             let tool_deadline = (tokio::time::Instant::now() + limits.max_tool_time).min(deadline);
             let tool_result = execute_read_tool(
-                Arc::clone(&engine),
+                engine.clone(),
                 &call.name,
                 call.arguments.clone(),
                 limits.max_result_chars,
@@ -761,7 +761,7 @@ async fn run_ask(
                     if changed {
                         graph_revision += 1;
                         match make_graph_snapshot(
-                            Arc::clone(&engine),
+                            engine.clone(),
                             call_evidence.clone(),
                             limits.max_graph_nodes,
                             graph_revision,
@@ -824,7 +824,7 @@ async fn run_ask(
     }
 
     let cited = promote_answer_citations(
-        Arc::clone(&engine),
+        engine.clone(),
         &answer,
         &mut evidence,
         cancellation.clone(),
@@ -843,7 +843,7 @@ async fn run_ask(
             if changed {
                 graph_revision += 1;
                 match make_graph_snapshot(
-                    Arc::clone(&engine),
+                    engine.clone(),
                     call_evidence.clone(),
                     limits.max_graph_nodes,
                     graph_revision,
@@ -961,42 +961,33 @@ fn tool_query(call: &ToolCall) -> Option<String> {
 }
 
 async fn execute_read_tool(
-    engine: Arc<WikiEngine>,
+    engine: Wiki,
     tool_name: &str,
     mut arguments: Value,
     max_chars: usize,
     cancellation: CancellationToken,
     deadline: tokio::time::Instant,
-) -> Result<LlmToolOutcome, ReadToolError> {
+) -> Result<ToolResult, ReadToolError> {
     crate::tools::knowledge_mcp::normalize_wiki_tool_arguments(tool_name, &mut arguments);
     let tool_name = tool_name.to_owned();
-    let mut handle = tokio::task::spawn_blocking(move || {
-        engine
-            .execute_llm_tool_with_budget(
-                &tool_name,
-                arguments,
-                AdaptiveReadBudget {
-                    default_lines: 160,
-                    max_window_chars: max_chars,
-                    compact_index_max_chars: max_chars,
-                },
-            )
-            .map_err(ReadToolError::from)
-    });
+    let ctx = CallCtx {
+        access: Access::ReadOnly,
+        cancel: cancellation.clone(),
+        budget: ReadBudget {
+            default_lines: 160,
+            // `wiki` drops the evidence lists from a result it has to cut; `tool_result_for_llm`
+            // cuts to `max_chars` itself, so leave room for the lists to survive.
+            max_window_chars: max_chars.saturating_mul(8),
+            compact_index_max_chars: max_chars,
+        },
+    };
     tokio::select! {
         biased;
-        _ = cancellation.cancelled() => {
-            handle.abort();
-            Err(ReadToolError::Cancelled)
+        _ = cancellation.cancelled() => Err(ReadToolError::Cancelled),
+        _ = tokio::time::sleep_until(deadline) => Err(ReadToolError::Timeout),
+        result = async move { engine.tools().call(&ctx, &tool_name, arguments).await } => {
+            result.map_err(ReadToolError::from)
         }
-        _ = tokio::time::sleep_until(deadline) => {
-            handle.abort();
-            Err(ReadToolError::Timeout)
-        }
-        result = &mut handle => result.unwrap_or(Err(ReadToolError::Failed {
-            code: "knowledge_unavailable",
-            message: None,
-        })),
     }
 }
 
@@ -1009,18 +1000,17 @@ enum ReadToolError {
     },
 }
 
-impl From<WikiError> for ReadToolError {
+impl From<ToolError> for ReadToolError {
     /// Only errors about the model's own arguments carry a message: it can act on
     /// those, while storage errors may name absolute vault paths.
-    fn from(error: WikiError) -> Self {
+    fn from(error: ToolError) -> Self {
         let (code, message) = match &error {
-            WikiError::InvalidToolArguments { message, .. } => {
-                ("invalid_arguments", Some(message.clone()))
+            ToolError::InvalidArguments(message) => ("invalid_arguments", Some(message.clone())),
+            ToolError::Cancelled => return Self::Cancelled,
+            ToolError::Timeout => return Self::Timeout,
+            ToolError::ExecutionFailed(message) if message.starts_with("Document not found") => {
+                ("not_found", Some(message.clone()))
             }
-            WikiError::InvalidMetadataFilter(_)
-            | WikiError::InvalidFileName(_)
-            | WikiError::PathTraversal(_) => ("invalid_arguments", Some(error.to_string())),
-            WikiError::DocumentNotFound { .. } => ("not_found", Some(error.to_string())),
             _ => ("knowledge_unavailable", None),
         };
         Self::Failed { code, message }
@@ -1058,7 +1048,7 @@ fn record_evidence(
     changed
 }
 
-fn tool_result_for_llm(tool_name: &str, outcome: LlmToolOutcome, max_chars: usize) -> Value {
+fn tool_result_for_llm(tool_name: &str, outcome: ToolResult, max_chars: usize) -> Value {
     let result = if tool_name == "wiki_query" {
         json!({"content": compact_query_results(&outcome.metadata, max_chars)})
     } else {
@@ -1102,7 +1092,10 @@ fn compact_query_results(metadata: &Value, max_chars: usize) -> String {
             format!(
                 "{}. {} | {} | score {:.2}\n{snippet}",
                 index + 1,
-                text_field(result, "rel_path"),
+                match text_field(result, "path") {
+                    path if path.is_empty() => text_field(result, "rel_path"),
+                    path => path,
+                },
                 text_field(result, "title"),
                 result
                     .get("score")
@@ -1128,7 +1121,11 @@ fn evidence_records<'a>(tool_name: &str, metadata: &'a Value) -> Vec<(&'a str, O
         "wiki_query" => {
             if let Some(results) = metadata.get("results").and_then(Value::as_array) {
                 for result in results {
-                    if let Some(path) = result.get("rel_path").and_then(Value::as_str) {
+                    if let Some(path) = result
+                        .get("path")
+                        .or_else(|| result.get("rel_path"))
+                        .and_then(Value::as_str)
+                    {
                         let score = result
                             .get("score")
                             .and_then(Value::as_f64)
@@ -1144,7 +1141,11 @@ fn evidence_records<'a>(tool_name: &str, metadata: &'a Value) -> Vec<(&'a str, O
             }
         }
         "wiki_multi_get" => {
-            if let Some(docs) = metadata.get("docs").and_then(Value::as_array) {
+            if let Some(docs) = metadata
+                .get("files")
+                .or_else(|| metadata.get("docs"))
+                .and_then(Value::as_array)
+            {
                 for doc in docs {
                     if let Some(path) = doc
                         .pointer("/info/rel_path")
@@ -1206,7 +1207,7 @@ fn pinned_read_calls(paths: Vec<String>) -> Result<Vec<ToolCall>, &'static str> 
 }
 
 async fn make_graph_snapshot(
-    engine: Arc<WikiEngine>,
+    engine: Wiki,
     evidence: super::answer_graph::Evidence,
     max_nodes: usize,
     revision: u64,
@@ -1215,7 +1216,8 @@ async fn make_graph_snapshot(
 ) -> Result<Value, &'static str> {
     let mut handle = tokio::task::spawn_blocking(move || {
         let data = engine
-            .get_graph(None)
+            .graph()
+            .data(None)
             .map_err(|_| "knowledge_unavailable")?;
         let mut graph = super::answer_graph::answer_graph(
             data,
@@ -1240,7 +1242,7 @@ async fn make_graph_snapshot(
 }
 
 async fn promote_answer_citations(
-    engine: Arc<WikiEngine>,
+    engine: Wiki,
     answer: &str,
     evidence: &mut super::answer_graph::Evidence,
     cancellation: CancellationToken,
@@ -1249,16 +1251,15 @@ async fn promote_answer_citations(
     use super::answer_graph::EvidenceTier;
 
     let targets = wikilink_targets(answer);
-    let engine_for_resolution = Arc::clone(&engine);
     let mut handle = tokio::task::spawn_blocking(move || {
         targets
             .into_iter()
             .filter_map(|target| {
-                engine_for_resolution
+                engine
+                    .graph()
                     .resolve_wikilink(&target, None)
                     .ok()
                     .flatten()
-                    .map(|doc| doc.rel_path)
             })
             .collect::<Vec<_>>()
     });
@@ -1607,7 +1608,6 @@ model = "fake"
         ));
         let temp_root =
             std::env::temp_dir().join(format!("wiki-chat-ask-empty-{}", uuid::Uuid::new_v4()));
-        let engine = Arc::new(llm_wiki::WikiEngine::open(temp_root.join("vault")).unwrap());
         let database = if with_database {
             Some(test_database(&temp_root).await)
         } else {
@@ -1617,7 +1617,8 @@ model = "fake"
             admin_web_token::seed_default_admin_password(database.pool()).await;
         }
         let mut state = AppState::from_provider_set_with_database(config, providers, database);
-        state.wiki_engine = Some(engine);
+        Arc::make_mut(&mut state.config).wiki.vault_dir = temp_root.join("vault");
+        Arc::make_mut(&mut state.config).wiki.enabled = true;
         if configured {
             state
                 .admin_task_control
@@ -1653,11 +1654,15 @@ model = "fake"
     ) -> (String, std::path::PathBuf, tokio::task::JoinHandle<()>) {
         let temp_root =
             std::env::temp_dir().join(format!("wiki-chat-ask-{}", uuid::Uuid::new_v4()));
-        let engine = Arc::new(llm_wiki::WikiEngine::open(temp_root.join("vault")).unwrap());
+        let engine = wiki::Wiki::builder(wiki::WikiConfig::new(temp_root.join("vault")))
+            .open()
+            .unwrap();
         engine
-            .write_wiki_file(
-                "concepts/known.md",
+            .files()
+            .write(
+                "wiki/concepts/known.md",
                 &format!("---\ntitle: Known page\ncategory: concept\n---\n\n{page_content}\n"),
+                None,
             )
             .unwrap();
         for (path, title) in [
@@ -1665,13 +1670,15 @@ model = "fake"
             ("concepts/related-b.md", "Related page B"),
         ] {
             engine
-                .write_wiki_file(
-                    path,
+                .files()
+                .write(
+                    &format!("wiki/{path}"),
                     &format!("---\ntitle: {title}\ncategory: concept\n---\n\n{page_content}\n"),
+                    None,
                 )
                 .unwrap();
         }
-        engine.sync_index().unwrap();
+        engine.maintain().refresh().unwrap();
         let config: AppConfig = toml::from_str(
             r#"
 [server]
@@ -1705,7 +1712,9 @@ model = "fake"
         admin_web_token::seed_default_admin_password(database.pool()).await;
         let mut state =
             AppState::from_provider_set_with_database(config, providers, Some(database));
-        state.wiki_engine = Some(engine);
+        Arc::make_mut(&mut state.config).wiki.vault_dir = temp_root.join("vault");
+        Arc::make_mut(&mut state.config).wiki.enabled = true;
+        let _ = state.wiki.set(engine);
         state
             .admin_task_control
             .lock()
@@ -1800,13 +1809,13 @@ model = "fake"
         ));
         let temp_root =
             std::env::temp_dir().join(format!("wiki-chat-managed-{}", uuid::Uuid::new_v4()));
-        let engine = Arc::new(llm_wiki::WikiEngine::open(temp_root.join("vault")).unwrap());
         let database = test_database(&temp_root).await;
         admin_web_token::seed_default_admin_password(database.pool()).await;
         let mut state =
             AppState::from_provider_set_with_database(config, providers, Some(database))
                 .with_runtime_manager(manager);
-        state.wiki_engine = Some(engine);
+        Arc::make_mut(&mut state.config).wiki.vault_dir = temp_root.join("vault");
+        Arc::make_mut(&mut state.config).wiki.enabled = true;
         state
             .admin_task_control
             .lock()

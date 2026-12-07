@@ -1,8 +1,9 @@
-use super::{task_failure, task_manager, *};
-use crate::services::task_flow::project_artifact_catalog_page;
-use orchestrator_flow_rs::{
-    TaskArtifactCatalogPage, TaskArtifactFilter, TaskArtifactKind, TaskArtifactRole,
-};
+use super::jobs::all_tasks;
+use super::{require_orchestrator, task_failure, *};
+use crate::services::task_flow::admin_views::{ArtifactView, flow_id_of};
+use crate::services::task_flow::artifact_kind::TaskArtifactKind;
+use crate::services::task_flow::{CatalogEntry, project_artifact_catalog_page};
+use orchestrator::{ArtifactRole, ScopeFilter, TaskFilter};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -26,54 +27,73 @@ pub(in crate::app::admin) async fn list_artifacts(
 ) -> Response {
     let page = query.page.unwrap_or(1).max(1);
     let size = query.page_size.unwrap_or(30).clamp(1, 200);
-    let Some(tm) = state.task_manager.as_ref() else {
-        let empty = TaskArtifactCatalogPage::default();
-        return Json(project_artifact_catalog_page(&empty, page, size)).into_response();
+    let Some(orch) = state.orchestrator.as_ref() else {
+        return Json(project_artifact_catalog_page(&[], 0, page, size)).into_response();
     };
 
-    let kind = match query
-        .kind
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty() && *s != "all")
-    {
-        Some(raw) => match TaskArtifactKind::parse(raw) {
+    let parse = |raw: &Option<String>| {
+        raw.as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && *s != "all")
+            .map(str::to_owned)
+    };
+    let kind = match parse(&query.kind) {
+        Some(raw) => match TaskArtifactKind::parse(&raw) {
             Some(k) => Some(k),
             None => return error(&request, StatusCode::BAD_REQUEST, "invalid_arguments"),
         },
         None => None,
     };
-    let role = match query
-        .role
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty() && *s != "all")
-    {
-        Some(raw) => match TaskArtifactRole::parse(raw) {
-            Some(r) => Some(r),
-            None => return error(&request, StatusCode::BAD_REQUEST, "invalid_arguments"),
-        },
+    let role = match parse(&query.role).as_deref() {
+        Some("primary") => Some(ArtifactRole::Primary),
+        Some("intermediate") => Some(ArtifactRole::Intermediate),
+        Some(_) => return error(&request, StatusCode::BAD_REQUEST, "invalid_arguments"),
         None => None,
     };
+    let task_id = query.job_id.clone().or(query.task_id.clone());
+    let needle = query.q.as_deref().map(str::to_lowercase);
 
-    let offset = (page - 1).saturating_mul(size);
-    let filter = TaskArtifactFilter {
-        kind,
-        role,
-        task_id: query.job_id.or(query.task_id),
-        flow_id: query.flow_id,
-        producer_agent_id: query.agent_id,
-        query: query.q,
-        limit: Some(size),
-        offset: Some(offset),
+    let tasks = match all_tasks(orch, TaskFilter::default()).await {
+        Ok(tasks) => tasks,
+        Err(e) => return task_failure(&request, e),
     };
-
-    match tm.list_all_artifacts(&filter).await {
-        Ok(catalog_page) => {
-            Json(project_artifact_catalog_page(&catalog_page, page, size)).into_response()
+    let mut entries = Vec::new();
+    for task in tasks
+        .iter()
+        .filter(|task| task_id.as_deref().is_none_or(|id| task.id == id))
+        .filter(|task| {
+            query
+                .flow_id
+                .as_deref()
+                .is_none_or(|f| flow_id_of(task) == f)
+        })
+    {
+        let Ok(artifacts) = orch
+            .tasks()
+            .list_artifacts(&task.id, &ScopeFilter::Any)
+            .await
+        else {
+            continue;
+        };
+        for family in &artifacts {
+            let view = ArtifactView::new(&task.id, family);
+            let keep = kind.is_none_or(|k| view.kind == k)
+                && role.is_none_or(|r| view.role == r)
+                && query
+                    .agent_id
+                    .as_deref()
+                    .is_none_or(|a| view.producer_agent_id == a)
+                && needle.as_deref().is_none_or(|n| {
+                    view.name.to_lowercase().contains(n) || task.title.to_lowercase().contains(n)
+                });
+            if keep {
+                entries.push(CatalogEntry::new(task, view));
+            }
         }
-        Err(e) => task_failure(&request, e),
     }
+    entries.sort_by(|a, b| b.artifact.created_at.cmp(&a.artifact.created_at));
+    let offset = (page - 1).saturating_mul(size) as usize;
+    Json(project_artifact_catalog_page(&entries, offset, page, size)).into_response()
 }
 
 pub(in crate::app::admin) async fn artifact(
@@ -81,12 +101,13 @@ pub(in crate::app::admin) async fn artifact(
     Path((id, artifact_id)): Path<(String, String)>,
     request: Request,
 ) -> Response {
-    let tm = match task_manager(&state, &request) {
-        Ok(tm) => tm,
+    let orch = match require_orchestrator(&state, &request) {
+        Ok(orch) => orch,
         Err(resp) => return resp,
     };
-    match tm
-        .read_task_artifact_bytes_any_scope(&id, &artifact_id)
+    match orch
+        .tasks()
+        .read_artifact_bytes(&id, &ScopeFilter::Any, &artifact_id)
         .await
     {
         Ok((meta, bytes)) => {

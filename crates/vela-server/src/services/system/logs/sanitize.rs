@@ -70,9 +70,8 @@ pub(super) fn classify_subsystem(explicit: Option<&str>, target: &str) -> String
     } else if target.contains("::services::task_flow")
         || target.contains("::app::admin::background")
         || target.contains("::app::admin::knowledge")
-        || target.starts_with("orchestrator_agent")
-        || target.starts_with("orchestrator_flow")
-        || target.starts_with("llm_wiki")
+        || target.starts_with("orchestrator")
+        || target.starts_with("wiki")
     {
         "task_flow".to_owned()
     } else if target.contains("::services::notification_hub")

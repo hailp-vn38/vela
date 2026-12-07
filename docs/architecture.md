@@ -34,8 +34,7 @@ flowchart LR
 | --- | --- | --- |
 | `vela-server` | `crates/vela-server/` | Server chính: transport, session, providers, workers, services, database |
 | `web-crawl` | `crates/web-crawl/` | Engine crawl: frontier, robots, politeness, scope, thay đổi nội dung ([ADR 0162](adr/0162-web-crawl-engine-boundary.md)) |
-| `wiki-core` | `crates/wiki-core/` | Lõi vault Wiki dùng chung (sync, vault) cho `vela-server` và `wiki-mcp` |
-| `wiki-mcp` | `crates/wiki-mcp/` | MCP server của Wiki (binary stdio và dispatch) |
+| `wiki` | `crates/wiki/` | Vault Wiki, sync, tool; binary stdio `wiki-mcp` build bằng `--features mcp` |
 | Vela Studio | `apps/admin-web/` | Quản trị Vue 3 + Studio Assistant |
 | Plugin Obsidian | `apps/wiki-obsidian/` | Tích hợp Obsidian |
 | Firmware | `firmware/esp32/` | Client tham chiếu cho thiết bị |

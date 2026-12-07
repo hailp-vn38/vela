@@ -28,8 +28,8 @@ pub(crate) use crate::services::llm_gateway::FailureKind;
 
 pub(crate) use wire::{
     ActivityThrottle, CallDetailSink, apply_lease_headers, check_wire_status, drain_next_sse_line,
-    extract_sse_error_detail, new_call_detail_sink, parse_tool_arguments, record_call_detail,
-    summarize_error_body, take_call_detail,
+    extract_sse_error_detail, new_call_detail_sink, next_chunk, parse_tool_arguments,
+    record_call_detail, summarize_error_body, take_call_detail,
 };
 
 fn build_gateway_http_client(config: &LlmGatewayConfig) -> Result<reqwest::Client, LlmError> {
@@ -231,9 +231,14 @@ impl GatewayProvider {
         &self,
         effective_cfg: &LlmGatewayConfig,
         request: &LlmRequest,
+        strict_completion: bool,
     ) -> Result<GatewayCallStream, crate::services::llm_gateway::GatewayCallError> {
         match self {
-            Self::Http(provider) => provider.open_chat_stream_call(effective_cfg, request).await,
+            Self::Http(provider) => {
+                provider
+                    .open_chat_stream_call(effective_cfg, request, strict_completion)
+                    .await
+            }
             Self::Muse(provider) => Ok(GatewayCallStream {
                 events: provider.stream(request.clone()).await.map_err(|error| {
                     gateway_call_error_from_llm(error, &effective_cfg.gateway_binding)
@@ -242,7 +247,9 @@ impl GatewayProvider {
                 detail_sink: new_call_detail_sink(),
             }),
             Self::LateBound(provider) => {
-                provider.open_chat_stream_call(effective_cfg, request).await
+                provider
+                    .open_chat_stream_call(effective_cfg, request, strict_completion)
+                    .await
             }
         }
     }

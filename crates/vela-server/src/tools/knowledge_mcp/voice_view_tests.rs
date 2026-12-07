@@ -1,6 +1,5 @@
 use super::*;
 use crate::tools::outcome::ToolFailure;
-use llm_wiki::WikiEngine;
 use std::{path::PathBuf, sync::Arc, time::Duration};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -22,7 +21,9 @@ impl Vault {
     fn open() -> Self {
         let root = std::env::temp_dir().join(format!("voice-wiki-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
-        let engine = Arc::new(WikiEngine::open(&root).unwrap());
+        let engine = wiki::Wiki::builder(wiki::WikiConfig::new(&root))
+            .open()
+            .unwrap();
         let knowledge = Arc::new(KnowledgeMcp::new(engine, None, true, 12_000));
         let view = KnowledgeVoiceView::new(Arc::clone(&knowledge));
         let context = KnowledgeToolContext {
@@ -221,6 +222,7 @@ async fn failed_read_never_returns_the_vault_path_to_a_voice_tool_result() {
         .call(WIKI_READ_TOOL_NAME, json!({"file":"../../etc/passwd"}))
         .await
         .unwrap_err();
-    assert_eq!(error.code(), "knowledge_tool_error");
+    // The shared catalog reports an escaping path as invalid arguments.
+    assert_eq!(error.code(), "invalid_arguments");
     assert!(!error.message().contains(vault.root.to_str().unwrap()));
 }

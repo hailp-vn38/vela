@@ -13,6 +13,7 @@ pub(crate) mod openai;
 pub(crate) mod opencode_free;
 #[cfg(feature = "qualification-providers")]
 pub mod qualification;
+mod responses_input;
 
 pub(crate) use agent_task_files::supported_agent_task_file;
 pub use gateway::{
@@ -658,12 +659,12 @@ impl LlmOutput {
 
 #[async_trait::async_trait]
 pub trait OperationJournal: Send + Sync {
-    async fn record(&self, update: orchestrator_agent_rs::OperationUpdate) -> Result<(), LlmError>;
+    async fn record(&self, update: orchestrator::OperationUpdate) -> Result<(), LlmError>;
 }
 
 #[derive(Clone, Debug)]
 pub struct OperationState {
-    pub operation: orchestrator_agent_rs::ToolOperation,
+    pub operation: orchestrator::ToolOperation,
     pub prompt: String,
     pub width: u32,
     pub height: u32,
@@ -677,11 +678,11 @@ pub trait DurableMediaProvider: Send + Sync {
     async fn submit(
         &self,
         op: &LlmOperation,
-        existing: Option<&orchestrator_agent_rs::ToolOperation>,
+        existing: Option<&orchestrator::ToolOperation>,
         io: &dyn OperationJournal,
     ) -> Result<LlmOutput, LlmError>;
 
-    async fn reconcile_submitting(&self, op: &orchestrator_agent_rs::ToolOperation) -> Option<u32>;
+    async fn reconcile_submitting(&self, op: &orchestrator::ToolOperation) -> Option<u32>;
 
     async fn resume(
         &self,
@@ -718,7 +719,7 @@ pub enum AgentTurnAction {
 pub struct AgentTurnRequest {
     pub session_key: String,
     pub action: AgentTurnAction,
-    pub operation: orchestrator_agent_rs::ToolOperation,
+    pub operation: orchestrator::ToolOperation,
     pub wait_slice: std::time::Duration,
 }
 

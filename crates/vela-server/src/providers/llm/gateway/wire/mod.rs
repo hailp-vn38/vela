@@ -14,6 +14,7 @@ pub(crate) struct WireCtx<'a> {
     pub lease: &'a GatewayLease,
     pub cfg: &'a LlmGatewayConfig,
     pub detail_sink: &'a CallDetailSink,
+    pub strict_completion: bool,
 }
 
 #[async_trait::async_trait]
@@ -87,6 +88,7 @@ impl WireAdapter for AnthropicAdapter {
             ctx.cfg,
             request,
             ctx.detail_sink,
+            ctx.strict_completion,
         )
         .await;
         with_detail(result, ctx.detail_sink)
@@ -111,15 +113,7 @@ impl WireAdapter for CodexAdapter {
         ctx: &WireCtx<'_>,
         request: &LlmRequest,
     ) -> Result<LlmEventStream, AttemptFailure> {
-        let result = super::wire_codex::open_sse_stream(
-            ctx.http,
-            ctx.endpoint,
-            ctx.lease,
-            ctx.cfg,
-            request,
-            ctx.detail_sink.clone(),
-        )
-        .await;
+        let result = super::wire_codex::open_sse_stream(ctx, request).await;
         with_detail(result, ctx.detail_sink)
     }
 
@@ -149,6 +143,7 @@ impl WireAdapter for GeminiAdapter {
             ctx.cfg,
             request,
             ctx.detail_sink,
+            ctx.strict_completion,
         )
         .await;
         with_detail(result, ctx.detail_sink)
@@ -180,6 +175,7 @@ impl WireAdapter for CopilotAdapter {
             ctx.cfg,
             request,
             ctx.detail_sink,
+            ctx.strict_completion,
         )
         .await;
         with_detail(result, ctx.detail_sink)

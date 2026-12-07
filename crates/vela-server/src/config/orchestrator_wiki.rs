@@ -1,8 +1,8 @@
-use llm_wiki::WikiTemplateId;
 use serde::Deserialize;
 use std::{fs, path::PathBuf};
+use wiki::TemplateId as WikiTemplateId;
 
-/// Deployment configuration for the unified `orchestrator-flow` + `orchestrator-agent` engine (`[orchestrator]`).
+/// Deployment configuration for the `orchestrator` crate's agent and Task runtime (`[orchestrator]`).
 #[derive(Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct OrchestratorSectionConfig {
@@ -11,7 +11,6 @@ pub struct OrchestratorSectionConfig {
     pub api_key: String,
     pub model: String,
     pub store_dir: PathBuf,
-    pub tasks_store_dir: PathBuf,
     pub reports_dir: PathBuf,
     pub work_dir: PathBuf,
     pub skills_dir: Option<PathBuf>,
@@ -31,7 +30,6 @@ impl std::fmt::Debug for OrchestratorSectionConfig {
             .field("api_key", &"[REDACTED]")
             .field("model", &self.model)
             .field("store_dir", &self.store_dir)
-            .field("tasks_store_dir", &self.tasks_store_dir)
             .field("reports_dir", &self.reports_dir)
             .field("work_dir", &self.work_dir)
             .field("skills_dir", &self.skills_dir)
@@ -53,7 +51,6 @@ impl Default for OrchestratorSectionConfig {
             api_key: String::new(),
             model: "cx/gpt-5.5".into(),
             store_dir: PathBuf::from("data/orchestrator-store"),
-            tasks_store_dir: PathBuf::from("data/tasks-store"),
             reports_dir: PathBuf::from("data/reports"),
             work_dir: PathBuf::from("data/orchestrator-work"),
             skills_dir: Some(PathBuf::from("skills")),
@@ -75,7 +72,6 @@ impl OrchestratorSectionConfig {
         !self.endpoint.trim().is_empty()
             && !self.model.trim().is_empty()
             && !self.store_dir.as_os_str().is_empty()
-            && !self.tasks_store_dir.as_os_str().is_empty()
             && !self.reports_dir.as_os_str().is_empty()
             && !self.work_dir.as_os_str().is_empty()
             && !self.prompts_dir.as_os_str().is_empty()
@@ -87,7 +83,7 @@ impl OrchestratorSectionConfig {
     }
 }
 
-/// Independent deployment configuration for the `llm-wiki-rs` engine (`[wiki]`).
+/// Independent deployment configuration for the `wiki` crate (`[wiki]`).
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct WikiSectionConfig {
@@ -214,25 +210,27 @@ impl WikiSyncConfig {
         true
     }
 
-    pub(crate) fn to_core_config(&self) -> wiki_core::SyncConfig {
-        wiki_core::SyncConfig {
+    pub(crate) fn to_sync_config(&self) -> wiki::SyncConfig {
+        wiki::SyncConfig {
             remote_url: Some(self.remote_url.clone()),
             branch: self.branch.clone(),
-            author: Some(wiki_core::GitAuthor {
+            author: Some(wiki::GitAuthor {
                 name: self.author_name.clone(),
                 email: self.author_email.clone(),
             }),
-            auth: wiki_core::GitAuth::SshKey {
-                // Git runs inside the vault directory, so relative paths must be resolved
-                // against the server's working directory before they reach `ssh -i`.
-                key: std::path::absolute(&self.ssh_key_path)
-                    .unwrap_or_else(|_| self.ssh_key_path.clone()),
-                known_hosts: std::path::absolute(&self.known_hosts_path)
-                    .unwrap_or_else(|_| self.known_hosts_path.clone()),
-            },
             max_file_bytes: self.max_file_mb.saturating_mul(1024 * 1024),
-            command_timeout: std::time::Duration::from_secs(60),
         }
+    }
+
+    /// `(key, known_hosts)`. Git runs inside the vault directory, so relative paths must be
+    /// resolved against the server's working directory before they reach `ssh -i`.
+    pub(crate) fn ssh_paths(&self) -> (std::path::PathBuf, std::path::PathBuf) {
+        let absolute =
+            |path: &std::path::PathBuf| std::path::absolute(path).unwrap_or_else(|_| path.clone());
+        (
+            absolute(&self.ssh_key_path),
+            absolute(&self.known_hosts_path),
+        )
     }
 }
 

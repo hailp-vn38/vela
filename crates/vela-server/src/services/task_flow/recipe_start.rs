@@ -1,13 +1,10 @@
 use std::sync::{Arc, OnceLock};
 
 use async_trait::async_trait;
-use orchestrator_agent_rs::{
-    HostTool, OperationUpdate, ToolContext, ToolDescriptor, ToolEffect, ToolError, ToolOperation,
-    ToolOperationStatus, ToolOutcome,
-};
-use orchestrator_flow_rs::{
-    CreateTaskRequest, RecipeMetadata, TaskManager, TaskRecipe, TaskRecipeRequest, TaskScope,
-    TaskSource,
+use orchestrator::{
+    CreateTask, HostTool, OperationUpdate, Orchestrator, RecipeMetadata, TaskRecipe,
+    TaskRecipeRequest, TaskScope, TaskSource, ToolContext, ToolDescriptor, ToolEffect, ToolError,
+    ToolOperation, ToolOperationStatus, ToolOutcome,
 };
 use serde_json::{Value, json};
 
@@ -18,13 +15,13 @@ const OPERATION_REF: &str = "task_recipe_start";
 
 pub(super) struct TaskRecipeStartTool {
     recipes: Vec<Arc<dyn TaskRecipe>>,
-    manager: Arc<OnceLock<Arc<TaskManager>>>,
+    manager: Arc<OnceLock<Arc<Orchestrator>>>,
 }
 
 impl TaskRecipeStartTool {
     pub(super) fn new(
         recipes: Vec<Arc<dyn TaskRecipe>>,
-        manager: Arc<OnceLock<Arc<TaskManager>>>,
+        manager: Arc<OnceLock<Arc<Orchestrator>>>,
     ) -> Self {
         Self { recipes, manager }
     }
@@ -90,7 +87,7 @@ impl TaskRecipeStartTool {
 
         let manager = self.manager.get().ok_or_else(|| ToolError {
             code: "runtime_unavailable".into(),
-            message: "task manager is not ready".into(),
+            message: "orchestrator is not ready".into(),
         })?;
         let operation = ctx
             .operation()
@@ -106,23 +103,15 @@ impl TaskRecipeStartTool {
             })
             .await?;
 
-        // An empty title lets TaskManager name the Task from the recipe's validated parameters.
-        let task_request = CreateTaskRequest {
-            title: String::new(),
-            prompt: String::new(),
-            target_agent: None,
-            source: TaskSource::Voice,
-            schedule_id: None,
-            existing_session_id: None,
-            related_wiki_links: Vec::new(),
-            recipe: Some(TaskRecipeRequest {
-                id: recipe_id.to_owned(),
-                params,
-            }),
-            input_artifacts: Vec::new(),
-        };
-        let scope = TaskScope::from_tool_scope(ctx.scope());
-        match manager.create_task_scoped(&scope, task_request).await {
+        // An empty title lets the orchestrator name the Task from the recipe's validated parameters.
+        let mut task_request = CreateTask::new(String::new(), String::new());
+        task_request.source = TaskSource::Voice;
+        task_request.scope = TaskScope::from_tool_scope(ctx.scope());
+        task_request.recipe = Some(TaskRecipeRequest {
+            id: recipe_id.to_owned(),
+            params,
+        });
+        match manager.tasks().create(task_request).await {
             Ok(task) => {
                 let result = json!({ "created": true, "task_id": task.id });
                 persist_result(&ctx, ToolOperationStatus::Committed, &request_json, &result)

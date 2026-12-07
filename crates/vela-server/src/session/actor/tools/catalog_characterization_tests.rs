@@ -21,7 +21,6 @@ use crate::{
         system_mcp::{SystemMcp, SystemToolContext, tests::fixture as system_fixture},
     },
 };
-use llm_wiki::WikiEngine;
 use std::{path::PathBuf, sync::Arc, time::Duration};
 use tracing_subscriber::layer::SubscriberExt;
 
@@ -32,7 +31,9 @@ fn system_route(core: Arc<SystemMcp>, context: SystemToolContext) -> HostRoute {
 fn knowledge_voice_route(roots: &mut Roots) -> HostRoute {
     let root = roots.path("voice-catalog-knowledge-host");
     let knowledge = Arc::new(KnowledgeMcp::new(
-        Arc::new(WikiEngine::open(&root).unwrap()),
+        wiki::Wiki::builder(wiki::WikiConfig::new(&root))
+            .open()
+            .unwrap(),
         None,
         true,
         4_096,
@@ -107,7 +108,9 @@ async fn k1_catalog_order_keeps_each_admitted_source_in_its_existing_slot() {
 
     let wiki_root = roots.path("voice-catalog-wiki");
     actor = actor.with_session_wiki(Some(Arc::new(KnowledgeMcp::new(
-        Arc::new(WikiEngine::open(&wiki_root).unwrap()),
+        wiki::Wiki::builder(wiki::WikiConfig::new(&wiki_root))
+            .open()
+            .unwrap(),
         None,
         false,
         4_096,
@@ -159,7 +162,9 @@ fn k2_builtin_name_wins_over_a_device_name_collision() {
     let mut actor = tests::session_with_external_mcp(Default::default());
     let wiki_root = roots.path("voice-catalog-k2-wiki");
     actor = actor.with_session_wiki(Some(Arc::new(KnowledgeMcp::new(
-        Arc::new(WikiEngine::open(&wiki_root).unwrap()),
+        wiki::Wiki::builder(wiki::WikiConfig::new(&wiki_root))
+            .open()
+            .unwrap(),
         None,
         false,
         4_096,

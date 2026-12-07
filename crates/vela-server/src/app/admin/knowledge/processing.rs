@@ -1,9 +1,9 @@
-//! Admin HTTP handlers for Knowledge Processing routes backed by `orchestrator-agent` and `llm-wiki-rs`.
-use super::{wiki, wiki_error, *};
+//! Admin HTTP handlers for Knowledge Processing routes backed by `orchestrator` and `wiki`.
+use super::{blocking, knowledge_unavailable, open_wiki, wiki_error, *};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
-async fn publish_wiki_lint_if_needed(state: &AppState, lint: &llm_wiki::WikiLintReport) {
+async fn publish_wiki_lint_if_needed(state: &AppState, lint: &::wiki::LintReport) {
     if lint.is_healthy {
         return;
     }
@@ -43,14 +43,16 @@ pub(in crate::app::admin) async fn analyze(
     Path(source_id): Path<String>,
     req: Request,
 ) -> Response {
-    let _engine = match wiki(&state, &req) {
-        Ok(engine) => engine,
-        Err(resp) => return resp,
-    };
-    let Some(ref tm) = state.task_manager else {
+    if open_wiki(&state).await.is_none() {
+        return knowledge_unavailable(&req);
+    }
+    let Some(ref orch) = state.orchestrator else {
         return error(&req, StatusCode::SERVICE_UNAVAILABLE, "runtime_unavailable");
     };
-    match crate::services::task_flow::submit_wiki_source_analysis(tm, &source_id).await {
+    let ledger = crate::services::task_flow::collection_ledger(&state);
+    match crate::services::task_flow::submit_wiki_source_analysis(orch, ledger.as_ref(), &source_id)
+        .await
+    {
         Ok(task) => (
             StatusCode::ACCEPTED,
             Json(serde_json::json!({
@@ -66,15 +68,15 @@ pub(in crate::app::admin) async fn analyze(
     }
 }
 
-/// Nguồn Auto-Flow đã bỏ qua sau nhiều chặng thất bại.
+/// Nguồn Auto-Flow đã bỏ qua sau nhiều lần thử thất bại.
 pub(in crate::app::admin) async fn quarantined_sources(
     State(state): State<AppState>,
     req: Request,
 ) -> Response {
-    let Some(ref tm) = state.task_manager else {
+    let Some(autoflow) = state.autoflow.as_ref() else {
         return error(&req, StatusCode::SERVICE_UNAVAILABLE, "runtime_unavailable");
     };
-    match tm.quarantined_sources().await {
+    match autoflow.quarantined_sources().await {
         Ok(sources) => Json(serde_json::json!({ "sources": sources })).into_response(),
         Err(_) => error(&req, StatusCode::SERVICE_UNAVAILABLE, "runtime_unavailable"),
     }
@@ -94,10 +96,10 @@ pub(in crate::app::admin) async fn release_quarantined_source(
         Ok(value) => value,
         Err(error) => return error,
     };
-    let Some(ref tm) = state.task_manager else {
+    let Some(autoflow) = state.autoflow.as_ref() else {
         return error(&req, StatusCode::SERVICE_UNAVAILABLE, "runtime_unavailable");
     };
-    match tm.release_quarantined_source(&input.source_rel_path).await {
+    match autoflow.release(&input.source_rel_path).await {
         Ok(true) => StatusCode::NO_CONTENT.into_response(),
         Ok(false) => error(&req, StatusCode::NOT_FOUND, "not_found"),
         Err(_) => error(&req, StatusCode::SERVICE_UNAVAILABLE, "runtime_unavailable"),
@@ -115,13 +117,16 @@ pub(in crate::app::admin) async fn reviews(
     Query(query): Query<ReviewsQuery>,
     req: Request,
 ) -> Response {
-    let engine = match wiki(&state, &req) {
-        Ok(engine) => engine,
-        Err(resp) => return resp,
+    let Some(wiki) = open_wiki(&state).await else {
+        return knowledge_unavailable(&req);
     };
     let limit = query.limit.unwrap_or(20).clamp(1, 200);
-    match (engine.read_recent_logs(limit), engine.lint_wiki()) {
-        (Ok(logs), Ok(lint)) => {
+    let reviewed = blocking(&wiki, move |wiki| {
+        Ok((wiki.maintain().recent_logs(limit)?, wiki.maintain().lint()?))
+    })
+    .await;
+    match reviewed {
+        Ok((logs, lint)) => {
             publish_wiki_lint_if_needed(&state, &lint).await;
             Json(serde_json::json!({
                 "items": logs,
@@ -130,7 +135,7 @@ pub(in crate::app::admin) async fn reviews(
             }))
             .into_response()
         }
-        (Err(err), _) | (_, Err(err)) => wiki_error(&req, err),
+        Err(err) => wiki_error(&req, err),
     }
 }
 
@@ -139,11 +144,10 @@ pub(in crate::app::admin) async fn review(
     Path(id): Path<String>,
     req: Request,
 ) -> Response {
-    let engine = match wiki(&state, &req) {
-        Ok(engine) => engine,
-        Err(resp) => return resp,
+    let Some(wiki) = open_wiki(&state).await else {
+        return knowledge_unavailable(&req);
     };
-    match engine.lint_wiki() {
+    match blocking(&wiki, |wiki| wiki.maintain().lint()).await {
         Ok(lint) => {
             publish_wiki_lint_if_needed(&state, &lint).await;
             Json(serde_json::json!({
@@ -162,11 +166,10 @@ pub(in crate::app::admin) async fn approve(
     Path(id): Path<String>,
     req: Request,
 ) -> Response {
-    let engine = match wiki(&state, &req) {
-        Ok(engine) => engine,
-        Err(resp) => return resp,
-    };
-    let _ = engine.rebuild_or_sync_index_md();
+    // `wiki/index.md` is already kept current by every write.
+    if open_wiki(&state).await.is_none() {
+        return knowledge_unavailable(&req);
+    }
     Json(serde_json::json!({
         "id": id,
         "status": "approved",
@@ -179,10 +182,9 @@ pub(in crate::app::admin) async fn reject(
     Path(id): Path<String>,
     req: Request,
 ) -> Response {
-    let _engine = match wiki(&state, &req) {
-        Ok(engine) => engine,
-        Err(resp) => return resp,
-    };
+    if open_wiki(&state).await.is_none() {
+        return knowledge_unavailable(&req);
+    }
     Json(serde_json::json!({
         "id": id,
         "status": "rejected",
@@ -195,11 +197,9 @@ pub(in crate::app::admin) async fn resolve_draft(
     Path(wiki_id): Path<String>,
     req: Request,
 ) -> Response {
-    let engine = match wiki(&state, &req) {
-        Ok(engine) => engine,
-        Err(resp) => return resp,
-    };
-    let _ = engine.rebuild_or_sync_index_md();
+    if open_wiki(&state).await.is_none() {
+        return knowledge_unavailable(&req);
+    }
     Json(serde_json::json!({
         "id": wiki_id,
         "status": "resolved",

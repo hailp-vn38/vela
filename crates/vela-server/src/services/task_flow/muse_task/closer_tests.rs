@@ -1,5 +1,5 @@
 use super::*;
-use orchestrator_agent_rs::{RunStatus, RunSummary};
+use orchestrator::{RunStatus, RunSummary};
 
 fn run(status: RunStatus) -> RunSummary {
     RunSummary {
@@ -53,7 +53,7 @@ fn muse_task_closer_closes_completed_but_preserves_recoverable_children() {
 
 #[test]
 fn muse_task_closer_failure_policy_matches_pinned_library_contract() {
-    // Independent, fixed 0.7.1 contract (outcome.rs unchanged since 0.7.0), not generated from the server's classifier.
+    // Independent, fixed copy of `orchestrator`'s `outcome.rs::retryable`, not generated from the server's classifier.
     for code in [
         "TOOL_OUTCOME_UNKNOWN",
         "RECOVERY_BLOCKED",
@@ -67,7 +67,7 @@ fn muse_task_closer_failure_policy_matches_pinned_library_contract() {
         "CHILD_CANCELLED",
     ] {
         let mut failed = run(RunStatus::Failed);
-        failed.error = Some(orchestrator_agent_rs::ResultError {
+        failed.error = Some(orchestrator::ResultError {
             code: code.into(),
             message: "test".into(),
         });
@@ -89,13 +89,4 @@ fn muse_task_closer_failure_policy_matches_pinned_library_contract() {
             "{code}"
         );
     }
-    let lock = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.lock"));
-    let package = lock
-        .split("[[package]]")
-        .find(|p| p.lines().any(|l| l == "name = \"orchestrator-agent\""))
-        .unwrap();
-    assert!(
-        package.lines().any(|l| l == "version = \"0.7.1\""),
-        "Review the private child_failure_is_retryable contract before upgrading orchestrator-agent"
-    );
 }

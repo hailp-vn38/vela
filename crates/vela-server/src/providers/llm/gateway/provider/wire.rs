@@ -35,6 +35,19 @@ impl ActivityThrottle {
     }
 }
 
+/// Next body chunk of a streaming response. `None`: the receiver is gone, so the reader task stops
+/// and dropping the response closes the request.
+pub(crate) async fn next_chunk(
+    tx: &mpsc::UnboundedSender<Result<LlmEvent, LlmError>>,
+    resp: &mut reqwest::Response,
+) -> Option<reqwest::Result<Option<axum::body::Bytes>>> {
+    tokio::select! {
+        biased;
+        () = tx.closed() => None,
+        chunk = resp.chunk() => Some(chunk),
+    }
+}
+
 pub(crate) fn new_call_detail_sink() -> CallDetailSink {
     Arc::new(Mutex::new(None))
 }

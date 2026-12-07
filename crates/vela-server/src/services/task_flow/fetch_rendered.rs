@@ -1,10 +1,10 @@
 use std::{sync::Arc, time::Duration};
 
+use super::tools::HtmlWorkspace;
 use crate::browser::{self, Browser};
-use orchestrator_agent_rs::{
+use orchestrator::{
     ArtifactInput, HostTool, ToolContext, ToolDescriptor, ToolEffect, ToolError, ToolOutcome,
 };
-use orchestrator_flow_rs::HtmlWorkspace;
 use serde_json::{Value, json};
 
 const FETCH_TIMEOUT: Duration = Duration::from_secs(30);

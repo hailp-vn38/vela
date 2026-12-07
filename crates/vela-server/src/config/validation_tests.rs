@@ -246,10 +246,11 @@ known_hosts_path = "/tmp/known_hosts"
         key, known_hosts
     ));
     assert!(private_key.wiki.sync.valid());
-    let mapped = private_key.wiki.sync.to_core_config();
+    let mapped = private_key.wiki.sync.to_sync_config();
     assert_eq!(mapped.max_file_bytes, 50 * 1024 * 1024);
     assert_eq!(mapped.branch, "main");
-    assert!(matches!(mapped.auth, wiki_core::GitAuth::SshKey { .. }));
+    let (mapped_key, mapped_hosts) = private_key.wiki.sync.ssh_paths();
+    assert!(mapped_key.is_absolute() && mapped_hosts.is_absolute());
     let _ = std::fs::remove_dir_all(dir);
 }
 

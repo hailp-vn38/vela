@@ -271,9 +271,8 @@ fn chart_write_enforces_one_of_on_create_and_preserves_candles_on_drawing_update
 }
 
 #[test]
-fn chart_write_supports_all_textbook_patterns_and_stays_isolated_from_wiki_autoflow() {
+fn chart_write_supports_all_textbook_patterns() {
     let vault = temp_vault_dir("patterns-wiki");
-    let engine = llm_wiki::WikiEngine::open(&vault).expect("open wiki engine");
 
     let patterns = [
         ("p1", 106.0, "bullish-pinbar"),
@@ -310,15 +309,6 @@ fn chart_write_supports_all_textbook_patterns_and_stays_isolated_from_wiki_autof
     )
     .expect("chart_write with all patterns succeeds");
     assert_eq!(out["drawingCount"], 1);
-
-    // Ensure charts/ directory does not trigger Wiki Auto-Flow or pollute Wiki status
-    let autoflow_prompt = engine
-        .build_next_autoflow_prompt(None)
-        .expect("check autoflow prompt");
-    assert!(
-        autoflow_prompt.is_none(),
-        "charts/*.chart.json must not trigger Wiki Auto-Flow"
-    );
 
     // Verify bars == 3 with impulse: true preserves both <tag>-fvg-start, <tag>-fvg-end, and <tag>,
     // and regenerating candles on an existing chart re-resolves retained drawings.

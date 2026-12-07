@@ -433,7 +433,11 @@ async fn crawl_keeps_pages_before_auth_expiry_and_deduplicates_login_notice() {
     let resolver: Arc<dyn SecretResolver> =
         Arc::new(CredentialCipher::new(1, &[0x34; 32]).expect("cipher"));
     let wiki_root = root.join("wiki");
-    let wiki = Arc::new(llm_wiki::WikiEngine::open(&wiki_root).unwrap());
+    let wiki = Arc::new(
+        wiki::Wiki::builder(wiki::WikiConfig::new(&wiki_root))
+            .open()
+            .unwrap(),
+    );
     let hub = crate::services::notification_hub::NotificationHub::with_default_adapters(
         (*database).clone(),
         Arc::clone(&resolver),
@@ -498,9 +502,8 @@ async fn crawl_keeps_pages_before_auth_expiry_and_deduplicates_login_notice() {
         1,
         "the expired endpoint does not receive a third request"
     );
-    let published_path = wiki
-        .config()
-        .sources_dir()
+    let published_path = root
+        .join("wiki/sources")
         .join(super::super::publish::wiki_path(
             &flow.id,
             &url::Url::parse(&format!("http://{address}/changed")).unwrap(),

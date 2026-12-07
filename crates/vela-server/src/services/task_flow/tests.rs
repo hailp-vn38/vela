@@ -1,5 +1,26 @@
 use super::*;
 
+mod default_prompts;
+mod prompt_tool_contract;
+
+/// External collector tools that Flow 2 (wiki) agents must never receive.
+const COLLECTOR_TOOL_NAMES: &[&str] = &[
+    "anydoc_inspect_pdf",
+    "yt_list_playlist",
+    "yt_fetch_transcript",
+    "collection_status",
+    "fetch_html",
+    "html_extract_metadata",
+    "html_extract_article",
+    "html_extract_feed",
+    "html_extract_links",
+    "html_select_elements",
+];
+
+fn prompt(agent_id: &str) -> &'static str {
+    super::default_prompts::default_prompt(agent_id).expect("built-in agent default prompt")
+}
+
 #[test]
 fn voice_task_submit_advertises_exact_nine_task_suite_tools_and_matching_reminder_schemas() {
     let submit = VoiceTaskSubmit::unbacked_for_test();
@@ -34,277 +55,6 @@ fn voice_task_submit_advertises_exact_nine_task_suite_tools_and_matching_reminde
 }
 
 #[test]
-fn project_task_to_admin_job_includes_multi_kind_artifacts_and_download_urls() {
-    use orchestrator_flow_rs::{
-        TaskArtifactKind, TaskArtifactRole, TaskArtifactView, TaskDetailView, TaskExecutionSummary,
-    };
-
-    let task = TaskView {
-        id: "task-multi-1".to_string(),
-        owner_id: "personal".to_string(),
-        workspace_id: "homelab".to_string(),
-        title: "Multi-modal Briefing".to_string(),
-        prompt: "Create report, diagram, and TTS".to_string(),
-        flow_id: "default".to_string(),
-        agent_id: "daily_root".to_string(),
-        source: TaskSource::Api,
-        schedule_id: None,
-        session_id: "sess-root-1".to_string(),
-        active_session_id: "sess-root-1".to_string(),
-        followup_session_id: None,
-        latest_turn_id: Some("turn-1".to_string()),
-        status: orchestrator_flow_rs::TaskStatus::Completed,
-        active_subagent: None,
-        active_tool: None,
-        progress_summary: Some("Done".to_string()),
-        output_preview: Some("Summary".to_string()),
-        wait_reason: None,
-        next_attempt_at: None,
-        related_wiki_links: Vec::new(),
-        error_code: None,
-        error_message: None,
-        recipe: None,
-        created_at: 1_760_000_000_000,
-        started_at: Some(1_760_000_001_000),
-        updated_at: 1_760_000_005_000,
-        finished_at: Some(1_760_000_005_000),
-    };
-
-    let artifacts = vec![
-        TaskArtifactView {
-            id: "art-md-1".to_string(),
-            task_id: task.id.clone(),
-            root_session_id: task.session_id.clone(),
-            producer_session_id: "sess-sub-1".to_string(),
-            producer_agent_id: "media_creator".to_string(),
-            turn_id: "turn-sub-1".to_string(),
-            producer_invocation_id: Some("inv-1".to_string()),
-            producer_tool_name: Some("markdown_create".to_string()),
-            name: "report.md".to_string(),
-            mime_type: "text/markdown; charset=utf-8".to_string(),
-            kind: TaskArtifactKind::Report,
-            role: TaskArtifactRole::Primary,
-            size_bytes: 512,
-            sha256: "abc123".to_string(),
-            created_at: 1_760_000_002_000,
-        },
-        TaskArtifactView {
-            id: "art-png-2".to_string(),
-            task_id: task.id.clone(),
-            root_session_id: task.session_id.clone(),
-            producer_session_id: "sess-sub-1".to_string(),
-            producer_agent_id: "media_creator".to_string(),
-            turn_id: "turn-sub-1".to_string(),
-            producer_invocation_id: Some("inv-2".to_string()),
-            producer_tool_name: Some("image_create".to_string()),
-            name: "diagram.png".to_string(),
-            mime_type: "image/png".to_string(),
-            kind: TaskArtifactKind::Image,
-            role: TaskArtifactRole::Primary,
-            size_bytes: 2048,
-            sha256: "def456".to_string(),
-            created_at: 1_760_000_003_000,
-        },
-        TaskArtifactView {
-            id: "art-wav-3".to_string(),
-            task_id: task.id.clone(),
-            root_session_id: task.session_id.clone(),
-            producer_session_id: "sess-sub-1".to_string(),
-            producer_agent_id: "media_creator".to_string(),
-            turn_id: "turn-sub-1".to_string(),
-            producer_invocation_id: Some("inv-3".to_string()),
-            producer_tool_name: Some("tts_synthesize".to_string()),
-            name: "voiceover.wav".to_string(),
-            mime_type: "audio/wav".to_string(),
-            kind: TaskArtifactKind::Audio,
-            role: TaskArtifactRole::Primary,
-            size_bytes: 8192,
-            sha256: "789012".to_string(),
-            created_at: 1_760_000_004_000,
-        },
-    ];
-
-    let mut summary = TaskExecutionSummary::default();
-    summary.apply_artifacts(&artifacts);
-
-    let detail = TaskDetailView {
-        max_resume_attempts: None,
-        task: task.clone(),
-        followups: Vec::new(),
-        artifacts,
-        execution_summary: Some(summary),
-        root_agent: None,
-        subagents: Vec::new(),
-        followup_agents: Vec::new(),
-        recipe: None,
-        family_snapshot: None,
-    };
-
-    let projected = project_task_to_admin_job(&task, Some(&detail));
-    let arr = projected["artifacts"].as_array().expect("artifacts array");
-    assert_eq!(arr.len(), 3);
-    assert_eq!(arr[0]["kind"], "report");
-    assert_eq!(
-        arr[0]["download_url"],
-        "/api/admin/jobs/task-multi-1/artifacts/art-md-1"
-    );
-    assert_eq!(arr[1]["kind"], "image");
-    assert_eq!(arr[1]["mime_type"], "image/png");
-    assert_eq!(arr[2]["kind"], "audio");
-    assert_eq!(arr[2]["mime_type"], "audio/wav");
-    assert_eq!(projected["budget_used"]["total_artifacts"], 3);
-    assert_eq!(projected["budget_used"]["report_artifacts"], 1);
-    assert_eq!(projected["budget_used"]["image_artifacts"], 1);
-    assert_eq!(projected["budget_used"]["audio_artifacts"], 1);
-}
-
-#[test]
-fn project_task_to_admin_job_preserves_recipe_progress_without_reinterpreting_it() {
-    use orchestrator_flow_rs::{
-        RecipeProgress, RecipeStepKind, RecipeStepOutline, TaskDetailView, TaskRecipeView,
-    };
-
-    let mut task = TaskView {
-        id: "recipe-task".into(),
-        owner_id: "personal".into(),
-        workspace_id: "homelab".into(),
-        title: "Playlist job".into(),
-        prompt: "{}".into(),
-        flow_id: "daily".into(),
-        agent_id: "recipe_playlist_sources".into(),
-        source: TaskSource::Api,
-        schedule_id: None,
-        session_id: "root-session".into(),
-        active_session_id: "root-session".into(),
-        followup_session_id: None,
-        latest_turn_id: None,
-        status: orchestrator_flow_rs::TaskStatus::Stopped,
-        active_subagent: None,
-        active_tool: None,
-        progress_summary: None,
-        output_preview: None,
-        related_wiki_links: Vec::new(),
-        wait_reason: None,
-        next_attempt_at: None,
-        error_code: None,
-        error_message: None,
-        recipe: None,
-        created_at: 1_760_000_000_000,
-        started_at: Some(1_760_000_001_000),
-        updated_at: 1_760_000_002_000,
-        finished_at: Some(1_760_000_002_000),
-    };
-    let recipe = TaskRecipeView {
-        id: "playlist_sources".into(),
-        version: 1,
-        title: "Thu thập playlist vào sources".into(),
-        params: serde_json::json!({"url":"https://youtube.com/playlist?list=PL1"}),
-        outline: vec![RecipeStepOutline {
-            title: "Lấy transcript theo lô".into(),
-            kind: RecipeStepKind::Tool,
-            repeat: true,
-            host_tools: vec!["yt_fetch_transcript".into()],
-            sub_agents: Vec::new(),
-        }],
-        progress: RecipeProgress {
-            current_step: None,
-            completed_steps: vec![],
-            completed_items: Some(4),
-            total_items: Some(10),
-            summary: Some("Transcript 4 · đã lưu 2".into()),
-            stop_reason: Some("Job budget exhausted".into()),
-            failed_step: Some(0),
-        },
-    };
-    task.recipe = Some(recipe.clone());
-    let mut detail = TaskDetailView::from_parts(task.clone(), Vec::new(), None);
-    detail.recipe = Some(recipe.clone());
-    detail.root_agent = Some(orchestrator_flow_rs::TaskAgentSessionView {
-        session_id: "root-session".into(),
-        parent_session_id: None,
-        agent_id: "recipe_playlist_sources".into(),
-        run_kind: orchestrator_flow_rs::AgentRunKind::Recipe,
-        is_root: true,
-        archived: false,
-        state_revision: 1,
-        latest_run: None,
-        invocations: vec![orchestrator_flow_rs::TaskToolInvocationView {
-            invocation_id: "root-agent-step".into(),
-            run_id: "run-root".into(),
-            tool_call_id: "call-root".into(),
-            tool_name: "subagent".into(),
-            status: "completed".into(),
-            error_code: None,
-            arguments: serde_json::json!({"agent":"media_processor"}),
-            result: Some(serde_json::json!("Agent Step completed")),
-            child_session_id: Some("agent-step-session".into()),
-        }],
-        recent_messages: Vec::new(),
-    });
-    detail
-        .subagents
-        .push(orchestrator_flow_rs::TaskAgentSessionView {
-            session_id: "agent-step-session".into(),
-            parent_session_id: Some("root-session".into()),
-            agent_id: "media_processor".into(),
-            run_kind: orchestrator_flow_rs::AgentRunKind::Recipe,
-            is_root: false,
-            archived: false,
-            state_revision: 1,
-            latest_run: None,
-            invocations: vec![orchestrator_flow_rs::TaskToolInvocationView {
-                invocation_id: "agent-step-tool".into(),
-                run_id: "run-child".into(),
-                tool_call_id: "call-child".into(),
-                tool_name: "yt_fetch_transcript".into(),
-                status: "completed".into(),
-                error_code: None,
-                arguments: serde_json::json!({"video_id":"v1"}),
-                result: Some(serde_json::json!("Transcript fetched")),
-                child_session_id: None,
-            }],
-            recent_messages: Vec::new(),
-        });
-
-    detail
-        .followup_agents
-        .push(orchestrator_flow_rs::TaskAgentSessionView {
-            session_id: "daily-followup-session".into(),
-            parent_session_id: None,
-            agent_id: "daily_root".into(),
-            run_kind: orchestrator_flow_rs::AgentRunKind::Free,
-            is_root: true,
-            archived: false,
-            state_revision: 1,
-            latest_run: None,
-            invocations: Vec::new(),
-            recent_messages: Vec::new(),
-        });
-
-    let projected = project_task_to_admin_job(&task, Some(&detail));
-    assert_eq!(projected["recipe"], serde_json::to_value(recipe).unwrap());
-    let agent_runs = projected["agent_runs"].as_array().unwrap();
-    assert_eq!(agent_runs.len(), 3);
-    assert_eq!(agent_runs[0]["run_kind"], "recipe");
-    assert_eq!(agent_runs[1]["run_kind"], "recipe");
-    assert_eq!(agent_runs[2]["run_kind"], "free");
-    assert!(
-        projected["steps"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|step| step["operation"] == "subagent")
-    );
-    assert!(
-        projected["steps"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|step| step["operation"] == "yt_fetch_transcript")
-    );
-}
-
-#[test]
 fn dual_flow_agent_specs_assign_collectors_to_daily_flow_and_keep_wiki_flow_pure() {
     let daily_root = find_agent_spec("daily_root").expect("daily_root spec");
     assert_eq!(daily_root.flow_id, "daily");
@@ -326,7 +76,7 @@ fn dual_flow_agent_specs_assign_collectors_to_daily_flow_and_keep_wiki_flow_pure
     let collector = find_agent_spec("source_collector").expect("source_collector spec");
     assert_eq!(collector.flow_id, "daily");
     assert_eq!(collector.parent_id, Some("daily_root"));
-    for &tool in orchestrator_flow_rs::COLLECTOR_TOOL_NAMES {
+    for &tool in COLLECTOR_TOOL_NAMES {
         assert!(
             collector.default_allowed_tools.contains(&tool),
             "source_collector in Flow 1 (daily) must have tool '{tool}'"
@@ -351,7 +101,7 @@ fn dual_flow_agent_specs_assign_collectors_to_daily_flow_and_keep_wiki_flow_pure
                 && body.contains("name: batch-source-collection"))
     );
     assert!(
-        DAILY_ROOT_PROMPT.contains("batch-source-collection"),
+        prompt("daily_root").contains("batch-source-collection"),
         "daily_root has no skill tool, so the batching rule must live in its prompt"
     );
     assert!(
@@ -507,7 +257,7 @@ fn dual_flow_agent_specs_assign_collectors_to_daily_flow_and_keep_wiki_flow_pure
     );
 
     for spec in AGENT_SPECS.iter().filter(|s| s.flow_id == "wiki") {
-        for &forbidden in orchestrator_flow_rs::COLLECTOR_TOOL_NAMES {
+        for &forbidden in COLLECTOR_TOOL_NAMES {
             assert!(
                 !spec.available_tools.contains(&forbidden)
                     && !spec.default_allowed_tools.contains(&forbidden),
@@ -535,8 +285,8 @@ fn resumed_job_attempt(
     attempt: u32,
     usage: (u32, u64, u64),
     span: (i64, Option<i64>),
-) -> orchestrator_agent_rs::RunSummary {
-    orchestrator_agent_rs::RunSummary {
+) -> orchestrator::RunSummary {
+    orchestrator::RunSummary {
         run_id: format!("{session}-{attempt}"),
         session_id: session.to_string(),
         turn_id: "turn".to_string(),
@@ -544,7 +294,7 @@ fn resumed_job_attempt(
         attempt,
         provider_id: "provider".to_string(),
         model_id: "model".to_string(),
-        status: orchestrator_agent_rs::RunStatus::Completed,
+        status: orchestrator::RunStatus::Completed,
         steps: usage.0,
         input_tokens: usage.1,
         output_tokens: usage.2,
@@ -645,7 +395,7 @@ fn apply_session_runs_to_events_reports_every_attempt_on_finished_agents() {
 fn task_flow_agent_run_finished_projects_usage_from_a_measured_gateway_response() {
     // ModelResponse::usage from the gateway executor is carried into RunSummary; keep the
     // persistence/projection seam explicit so reported provider counts survive into job events.
-    let gateway_usage = orchestrator_agent_rs::ModelUsage::new(73, 19);
+    let gateway_usage = orchestrator::ModelUsage::new(73, 19);
     let run = resumed_job_attempt(
         "root",
         0,
@@ -669,226 +419,35 @@ fn task_flow_agent_run_finished_projects_usage_from_a_measured_gateway_response(
 }
 
 #[test]
-fn project_task_to_admin_job_and_events_include_agent_messages_for_tool_calls() {
-    use orchestrator_flow_rs::{
-        TaskAgentMessageView, TaskAgentRunView, TaskAgentSessionView, TaskDetailView,
-        TaskMessageToolCallView, TaskToolInvocationView,
-    };
-
-    let task = TaskView {
-        id: "task-msg-1".to_string(),
-        owner_id: "personal".to_string(),
-        workspace_id: "homelab".to_string(),
-        title: "Research AI".to_string(),
-        prompt: "Search wiki for Rust".to_string(),
-        flow_id: "daily".to_string(),
-        agent_id: "daily_root".to_string(),
-        source: TaskSource::Api,
-        schedule_id: None,
-        session_id: "sess-root-1".to_string(),
-        active_session_id: "sess-root-1".to_string(),
-        followup_session_id: None,
-        latest_turn_id: Some("turn-1".to_string()),
-        status: orchestrator_flow_rs::TaskStatus::Completed,
-        active_subagent: None,
-        active_tool: None,
-        progress_summary: Some("Đã tìm xong tài liệu Rust.".to_string()),
-        output_preview: Some("Đã tìm xong tài liệu Rust.".to_string()),
-        wait_reason: None,
-        next_attempt_at: None,
-        related_wiki_links: Vec::new(),
-        error_code: None,
-        error_message: None,
-        recipe: None,
-        created_at: 1_760_000_000_000,
-        started_at: Some(1_760_000_001_000),
-        updated_at: 1_760_000_005_000,
-        finished_at: Some(1_760_000_005_000),
-    };
-
-    let root_session = TaskAgentSessionView {
-        session_id: "sess-root-1".to_string(),
-        parent_session_id: None,
-        agent_id: "daily_root".to_string(),
-        run_kind: orchestrator_flow_rs::AgentRunKind::Free,
-        is_root: true,
-        archived: false,
-        state_revision: 3,
-        latest_run: Some(TaskAgentRunView {
-            run_id: "run-1".to_string(),
-            turn_id: "turn-1".to_string(),
-            attempt: 1,
-            status: "completed".to_string(),
-            steps: 2,
-            input_tokens: 100,
-            output_tokens: 50,
-            total_tokens: 150,
-            next_attempt_at: None,
-            retry_reason: None,
-            error_code: None,
-            error_message: None,
-        }),
-        invocations: vec![TaskToolInvocationView {
-            invocation_id: "inv-1".to_string(),
-            run_id: "run-1".to_string(),
-            tool_call_id: "call-wiki-1".to_string(),
-            tool_name: "wiki_search".to_string(),
-            arguments: serde_json::json!({ "query": "Rust" }),
-            status: "completed".to_string(),
-            result: Some(serde_json::json!({ "hits": 3 })),
-            child_session_id: None,
-            error_code: None,
-        }],
-        recent_messages: vec![
-            TaskAgentMessageView {
-                id: "msg-user-1".to_string(),
-                sequence: 1,
-                role: "user".to_string(),
-                text: "Search wiki for Rust".to_string(),
-                run_id: Some("run-1".to_string()),
-                tool_call_id: None,
-                tool_calls: Vec::new(),
-            },
-            TaskAgentMessageView {
-                id: "msg-asst-1".to_string(),
-                sequence: 2,
-                role: "assistant".to_string(),
-                text: "Tôi sẽ tra cứu Wiki về Rust trước.".to_string(),
-                run_id: Some("run-1".to_string()),
-                tool_call_id: None,
-                tool_calls: vec![TaskMessageToolCallView {
-                    call_id: "call-wiki-1".to_string(),
-                    name: "wiki_search".to_string(),
-                    arguments: serde_json::json!({ "query": "Rust" }),
-                }],
-            },
-            TaskAgentMessageView {
-                id: "msg-asst-2".to_string(),
-                sequence: 4,
-                role: "assistant".to_string(),
-                text: "Đã tìm xong tài liệu Rust.".to_string(),
-                run_id: Some("run-1".to_string()),
-                tool_call_id: None,
-                tool_calls: Vec::new(),
-            },
-        ],
-    };
-
-    let detail = TaskDetailView {
-        max_resume_attempts: None,
-        task: task.clone(),
-        followups: Vec::new(),
-        artifacts: vec![orchestrator_flow_rs::TaskArtifactView {
-            id: "art-1".to_string(),
-            task_id: "task-msg-1".to_string(),
-            root_session_id: "sess-root-1".to_string(),
-            producer_session_id: "sess-root-1".to_string(),
-            producer_agent_id: "daily_root".to_string(),
-            turn_id: "turn-1".to_string(),
-            producer_invocation_id: Some("inv-1".to_string()),
-            producer_tool_name: Some("wiki_search".to_string()),
-            name: "rust_summary.md".to_string(),
-            mime_type: "text/markdown".to_string(),
-            kind: orchestrator_flow_rs::TaskArtifactKind::Report,
-            role: orchestrator_flow_rs::TaskArtifactRole::Primary,
-            size_bytes: 2048,
-            sha256: "0".repeat(64),
-            created_at: 1_760_000_004_000,
-        }],
-        execution_summary: None,
-        root_agent: Some(root_session),
-        subagents: Vec::new(),
-        followup_agents: Vec::new(),
-        recipe: None,
-        family_snapshot: None,
-    };
-
-    let projected = project_task_to_admin_job(&task, Some(&detail));
-    let artifact = &projected["artifacts"][0];
-    assert_eq!(artifact["filename"], "rust_summary.md");
-    assert_eq!(artifact["media_type"], "text/markdown");
-    assert_eq!(artifact["step_key"], "daily_root:1:wiki_search");
-    let agent_run = &projected["agent_runs"][0];
-    let msgs = agent_run["messages"]
-        .as_array()
-        .expect("agent_run.messages array");
-    assert_eq!(msgs.len(), 3);
-    assert_eq!(msgs[1]["role"], "assistant");
-    assert_eq!(msgs[1]["text"], "Tôi sẽ tra cứu Wiki về Rust trước.");
-    assert_eq!(msgs[1]["tool_call_ids"], serde_json::json!(["call-wiki-1"]));
-
-    let step = &projected["steps"][0];
-    assert_eq!(
-        step["tool_call_id"], "call-wiki-1",
-        "an operator resolving a stuck tool reads its identifiers from the job step"
-    );
-    assert!(step["invocation_id"].is_string());
-    assert_eq!(
-        step["assistant_message"],
-        "Tôi sẽ tra cứu Wiki về Rust trước."
-    );
-
-    let events = project_task_events(&detail, 0, 100);
-    let step_started = events
-        .iter()
-        .find(|e| e["event_type"] == "step_started")
-        .expect("step_started event");
-    assert_eq!(
-        step_started["payload"]["assistant_message"],
-        "Tôi sẽ tra cứu Wiki về Rust trước."
-    );
-    let run_finished = events
-        .iter()
-        .find(|e| e["event_type"] == "agent_run_finished")
-        .expect("agent_run_finished event");
-    assert_eq!(
-        run_finished["payload"]["assistant_message"],
-        "Đã tìm xong tài liệu Rust."
-    );
-
-    // Khi run còn đang `running`, `agent_run.result` phải là `null` (docs/17 §17.6),
-    // nhưng `messages` và `step.assistant_message` vẫn phản ánh thông điệp gọi tool.
-    let mut running_detail = detail;
-    if let Some(ref mut root) = running_detail.root_agent {
-        root.latest_run.as_mut().unwrap().status = "running".to_string();
-    }
-    let running_projected = project_task_to_admin_job(&task, Some(&running_detail));
-    assert!(running_projected["agent_runs"][0]["result"].is_null());
-    assert_eq!(
-        running_projected["steps"][0]["assistant_message"],
-        "Tôi sẽ tra cứu Wiki về Rust trước."
-    );
-}
-
-#[test]
 fn canonical_prompts_enforce_summarize_analyze_visualize_pipeline_and_flexible_dimensions() {
     assert!(
-        DAILY_ROOT_PROMPT.contains("Standard Multi-Step Pipeline: Summarize → Analyze → Visualize")
+        prompt("daily_root")
+            .contains("Standard Multi-Step Pipeline: Summarize → Analyze → Visualize")
     );
-    assert!(DAILY_ROOT_PROMPT.contains("STRICT SEQUENTIAL RULE"));
-    assert!(DAILY_ROOT_PROMPT.contains("Visual Brief"));
-    assert!(DAILY_ROOT_PROMPT.contains("Video Built-in Audio & Subtitles vs. Standalone TTS"));
-    assert!(DAILY_ROOT_PROMPT.contains("media_processor"));
+    assert!(prompt("daily_root").contains("STRICT SEQUENTIAL RULE"));
+    assert!(prompt("daily_root").contains("Visual Brief"));
+    assert!(prompt("daily_root").contains("Video Built-in Audio & Subtitles vs. Standalone TTS"));
+    assert!(prompt("daily_root").contains("media_processor"));
     assert!(
-        DAILY_ROOT_PROMPT
+        prompt("daily_root")
             .contains("Web URL (`fetch_html`) Gate — Explicit URL vs. Search-First Escalation")
     );
-    assert!(SOURCE_COLLECTOR_PROMPT.contains("Web Fetch Policy Gate (`web-fetch-policy`)"));
-    assert!(SOURCE_COLLECTOR_PROMPT.contains("Phân tích chi tiết (Deep Analysis)"));
-    assert!(SOURCE_COLLECTOR_PROMPT.contains("Điểm nhấn trực quan (Key Visual Concepts)"));
-    assert!(WIKI_RESEARCHER_PROMPT.contains("Web Fetch Gate (`web-fetch-policy`)"));
-    assert!(WIKI_RESEARCHER_PROMPT.contains("Điểm nhấn trực quan (Key Visual Concepts)"));
-    assert!(MEDIA_CREATOR_PROMPT.contains("Agent-Selectable or Smart Default"));
-    assert!(MEDIA_CREATOR_PROMPT.contains("svg_content"));
-    assert!(MEDIA_CREATOR_PROMPT.contains("Built-in Audio, Subtitles & Auto-Merge"));
+    assert!(prompt("source_collector").contains("Web Fetch Policy Gate (`web-fetch-policy`)"));
+    assert!(prompt("source_collector").contains("Phân tích chi tiết (Deep Analysis)"));
+    assert!(prompt("source_collector").contains("Điểm nhấn trực quan (Key Visual Concepts)"));
+    assert!(prompt("wiki_researcher").contains("Web Fetch Gate (`web-fetch-policy`)"));
+    assert!(prompt("wiki_researcher").contains("Điểm nhấn trực quan (Key Visual Concepts)"));
+    assert!(prompt("media_creator").contains("Agent-Selectable or Smart Default"));
+    assert!(prompt("media_creator").contains("svg_content"));
+    assert!(prompt("media_creator").contains("Built-in Audio, Subtitles & Auto-Merge"));
     assert!(
-        MEDIA_CREATOR_PROMPT
+        prompt("media_creator")
             .contains("do **NOT** split `prompt` into separate 10-second sub-prompts")
     );
-    assert!(MEDIA_PROCESSOR_PROMPT.contains("asr_transcribe"));
-    assert!(MEDIA_PROCESSOR_PROMPT.contains("tts_synthesize"));
-    assert!(MEDIA_PROCESSOR_PROMPT.contains("video_concat"));
-    assert!(MEDIA_PROCESSOR_PROMPT.contains("artifact_create"));
+    assert!(prompt("media_processor").contains("asr_transcribe"));
+    assert!(prompt("media_processor").contains("tts_synthesize"));
+    assert!(prompt("media_processor").contains("video_concat"));
+    assert!(prompt("media_processor").contains("artifact_create"));
 }
 
 #[test]
@@ -972,7 +531,7 @@ fn custom_subagents_enforce_flow_tool_boundaries_and_sync_active_subagents_promp
     assert!(!valid_custom_subagent_id("skill"));
 
     // 2. Flow 2 (`wiki`) custom subagent pool must never expose external collector tools
-    for &forbidden in orchestrator_flow_rs::COLLECTOR_TOOL_NAMES {
+    for &forbidden in COLLECTOR_TOOL_NAMES {
         assert!(
             !CUSTOM_WIKI_SUBAGENT_TOOLS.contains(&forbidden),
             "CUSTOM_WIKI_SUBAGENT_TOOLS must not contain collector tool '{forbidden}'"

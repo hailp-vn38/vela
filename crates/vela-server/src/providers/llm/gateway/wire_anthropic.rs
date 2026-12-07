@@ -70,6 +70,7 @@ pub(crate) async fn open_sse_stream(
     config: &LlmGatewayConfig,
     request: &LlmRequest,
     detail_sink: &CallDetailSink,
+    strict_completion: bool,
 ) -> Result<LlmEventStream, FailureKind> {
     let url = format!("{}/messages", endpoint_base.trim_end_matches('/'));
     let mut system_prompts: Vec<&str> = Vec::new();
@@ -204,7 +205,10 @@ pub(crate) async fn open_sse_stream(
         let mut activity = super::provider::ActivityThrottle::new();
 
         loop {
-            let chunk_opt = match resp.chunk().await {
+            let Some(chunk) = super::provider::next_chunk(&tx, &mut resp).await else {
+                return;
+            };
+            let chunk_opt = match chunk {
                 Ok(Some(c)) => Some(c),
                 Ok(None) => None,
                 Err(_) => {
@@ -329,6 +333,10 @@ pub(crate) async fn open_sse_stream(
             if is_eof {
                 break;
             }
+        }
+
+        if strict_completion {
+            return;
         }
 
         for (idx, (id, name, args)) in active_tools {

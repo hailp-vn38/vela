@@ -1,8 +1,8 @@
 //! Effective agent resolution, `Orchestrator` `AgentDefinition` construction, and Admin JSON projection.
 
-use std::{collections::BTreeMap, sync::Arc};
+use std::collections::BTreeMap;
 
-use orchestrator_agent_rs::{AgentDefinition, AgentMode, LlmProviderConfig, ReasoningEffort};
+use orchestrator::{AgentDefinition, AgentMode, ReasoningEffort};
 use serde_json::{Value, json};
 
 use crate::config::OrchestratorSectionConfig;
@@ -137,7 +137,7 @@ fn resolve_effective_agents(
                         .collect(),
                 }
             };
-            let required_job_skills: Vec<String> = if spec.mode == AgentMode::Subagent {
+            let required_job_skills: Vec<String> = if spec.mode != AgentMode::Primary {
                 required_job_skills(spec.id)
                     .iter()
                     .map(|id| (*id).to_owned())
@@ -359,72 +359,20 @@ pub fn build_agent_definitions(
     cfg: &OrchestratorSectionConfig,
     settings: &PersistedBackgroundSettings,
     catalog: &[ResolvedLlmProvider],
-) -> (Vec<LlmProviderConfig>, Vec<AgentDefinition>) {
+) -> Vec<AgentDefinition> {
     let skills = catalog_snapshot_blocking(cfg.skills_dir.as_deref());
     build_agent_definitions_with_skills(cfg, settings, catalog, &skills)
 }
 
-#[cfg(test)]
-pub fn build_agent_definitions_with_skills(
+/// Agent definitions of the product. `instructions` is the composed prompt (see
+/// `composed_agent_prompts`); providers live in the model gateway, not here.
+pub(crate) fn build_agent_definitions_with_skills(
     cfg: &OrchestratorSectionConfig,
     settings: &PersistedBackgroundSettings,
     catalog: &[ResolvedLlmProvider],
     skills: &SkillCatalogSnapshot,
-) -> (Vec<LlmProviderConfig>, Vec<AgentDefinition>) {
-    build_agent_definitions_with_skills_and_context_and_usage(
-        cfg,
-        settings,
-        catalog,
-        skills,
-        &crate::providers::ProviderBuildContext::isolated(),
-        None,
-    )
-}
-
-pub(crate) fn build_agent_definitions_with_skills_and_context_and_usage(
-    cfg: &OrchestratorSectionConfig,
-    settings: &PersistedBackgroundSettings,
-    catalog: &[ResolvedLlmProvider],
-    skills: &SkillCatalogSnapshot,
-    build_context: &crate::providers::ProviderBuildContext,
-    usage_ledger: Option<std::sync::Arc<crate::services::llm_usage::LlmUsageLedger>>,
-) -> (Vec<LlmProviderConfig>, Vec<AgentDefinition>) {
-    build_agent_definitions_with_skills_and_observers(
-        cfg,
-        settings,
-        catalog,
-        skills,
-        build_context,
-        usage_ledger,
-        None,
-    )
-}
-
-pub(crate) fn build_agent_definitions_with_skills_and_observers(
-    cfg: &OrchestratorSectionConfig,
-    settings: &PersistedBackgroundSettings,
-    catalog: &[ResolvedLlmProvider],
-    skills: &SkillCatalogSnapshot,
-    build_context: &crate::providers::ProviderBuildContext,
-    usage_ledger: Option<std::sync::Arc<crate::services::llm_usage::LlmUsageLedger>>,
-    health_observer: Option<Arc<dyn crate::providers::llm::metered::LlmOutcomeObserver>>,
-) -> (Vec<LlmProviderConfig>, Vec<AgentDefinition>) {
-    let providers: Vec<LlmProviderConfig> = catalog
-        .iter()
-        .filter(|p| {
-            !p.is_tts_adapter()
-                && !p.is_asr_adapter()
-                && (p.base_url.starts_with("http://") || p.base_url.starts_with("https://"))
-        })
-        .map(|provider| {
-            provider.to_orchestrator_provider_with_context_and_observers(
-                build_context,
-                usage_ledger.clone(),
-                health_observer.clone(),
-            )
-        })
-        .collect();
-
+) -> Vec<AgentDefinition> {
+    let prompts = super::persistence::composed_agent_prompts(settings, cfg.skills_dir.as_deref());
     let defs = resolve_effective_agents(cfg, settings, catalog, skills)
         .into_iter()
         .map(|eff| {
@@ -466,16 +414,18 @@ pub(crate) fn build_agent_definitions_with_skills_and_observers(
                     tc.male_voices.join(", "),
                 );
             }
+            let limits = resolved.resolved_limits();
             let mut def = AgentDefinition::new(&eff.id, &resolved.provider_ref, &resolved.model)
                 .with_mode(eff.mode)
                 .with_description(description)
-                .with_prompt_path(cfg.prompts_dir.join(format!("{}.md", eff.id)))
+                .with_instructions(prompts.get(&eff.id).cloned().unwrap_or_default())
                 .with_context_limit_tokens(resolved.context_limit_tokens)
                 .with_max_output_tokens(resolved.max_tokens)
                 .with_allowed_tools(eff.allowed_tools)
                 .with_allowed_skills(eff.allowed_skills)
                 .with_steps(eff.steps);
 
+            def.limits = limits;
             if let Some(pct) = resolved.temperature_percent {
                 def = def.with_temperature((f32::from(pct) / 100.0).clamp(0.0, 2.0));
             }
@@ -496,7 +446,7 @@ pub(crate) fn build_agent_definitions_with_skills_and_observers(
         })
         .collect();
 
-    (providers, defs)
+    defs
 }
 
 /// Synchronous wrapper for tests; runtime callers pass a snapshot from [`catalog_snapshot`].

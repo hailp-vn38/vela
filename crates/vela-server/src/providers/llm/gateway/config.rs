@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use orchestrator_agent_rs::RequestLimits;
+use orchestrator::RequestLimits;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use url::Url;

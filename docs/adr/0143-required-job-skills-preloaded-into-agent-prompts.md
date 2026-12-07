@@ -1,6 +1,7 @@
 # ADR 0143 — Required Job Skill được nạp sẵn vào system prompt của Built-in Sub-Agent
 
 Status: Accepted, 2026-11-12.
+Đề xuất sửa đổi: [ADR 0166](0166-orchestrator-wiki-workspace-crates.md) (ghép vào chuỗi instructions thay vì file prompt, prompt mặc định thuộc server); áp dụng khi 0166 được chấp nhận và triển khai.
 Extends: [ADR 0128](0128-admin-managed-job-skill-catalog.md).
 
 Prompt của `wiki_ingestor` yêu cầu gọi `skill` cho ba Job Skill ngay lượt đầu của mọi Agent Run; `wiki_curator` làm tương tự với hai skill. Các skill này thực chất là một phần của prompt, nhưng lại đi qua cơ chế lựa chọn: Admin bỏ gán được (Sub-Agent sau đó bị từ chối khi nạp, không có cảnh báo lúc lưu), mỗi run tốn một lượt model để nạp, và nội dung mất khi Agent Session bị nén. Spec: [job-skill-catalog-hardening](../../.scratch/job-skill-catalog-hardening/spec.md).

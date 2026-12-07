@@ -970,8 +970,8 @@ async fn restart_restores_job_session() {
         .expect("lease")
         .account_key;
 
-    let summary = orchestrator_agent_rs::ToolOperationSummary {
-        operation: orchestrator_agent_rs::ToolOperation {
+    let summary = orchestrator::ToolOperationSummary {
+        operation: orchestrator::ToolOperation {
             id: "op-restored-1".to_string(),
             invocation_id: "inv-restored-1".to_string(),
             provider_ref: Some("muse".to_string()),
@@ -989,7 +989,7 @@ async fn restart_restores_job_session() {
                 })
                 .to_string(),
             ),
-            status: orchestrator_agent_rs::ToolOperationStatus::Committed,
+            status: orchestrator::ToolOperationStatus::Committed,
             artifact_ids_json: None,
             result_json: None,
             remote_deleted_at: None,

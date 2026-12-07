@@ -1,4 +1,4 @@
-use llm_wiki::GraphData;
+use ::wiki::GraphData;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 
@@ -77,7 +77,7 @@ pub(super) fn answer_graph(
         .nodes
         .into_iter()
         .filter(|node| {
-            node.category.as_deref() != Some("system")
+            node.category != "system"
                 && node.rel_path != "wiki/index.md"
                 && node.rel_path != "wiki/log.md"
         })
@@ -159,7 +159,6 @@ pub(super) fn answer_graph(
                 "title": node.title,
                 "status": "verified",
                 "revision": 1,
-                "docid": node.docid,
                 "category": node.category,
                 "tags": node.tags,
                 "tier": entry.map(|e| e.tier.as_str()).unwrap_or("context"),
@@ -179,7 +178,7 @@ pub(super) fn answer_graph(
 }
 
 pub(super) fn aggregate_graph_edges(
-    edges: &[llm_wiki::GraphEdge],
+    edges: &[::wiki::GraphEdge],
     kept_node_ids: &HashSet<String>,
 ) -> Vec<Value> {
     let mut aggregated: Vec<AggregatedGraphEdge> = Vec::new();
@@ -250,13 +249,12 @@ struct AggregatedGraphEdge {
 mod tests {
     use super::*;
 
-    fn node(rel_path: String) -> llm_wiki::GraphNode {
-        llm_wiki::GraphNode {
+    fn node(rel_path: String) -> ::wiki::GraphNode {
+        ::wiki::GraphNode {
             label: rel_path.clone(),
             title: rel_path.clone(),
-            docid: "#000000".into(),
-            collection: llm_wiki::CollectionScope::Wiki,
-            category: Some("concept".into()),
+            collection: ::wiki::Scope::Wiki,
+            category: "concept".into(),
             tags: Vec::new(),
             inbound_degree: 0,
             outbound_degree: 0,

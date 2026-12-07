@@ -1,5 +1,6 @@
 use crate::app::{AppState, KnowledgeWriteGate};
-use orchestrator_flow_rs::{TaskFilter, TaskManager};
+use crate::services::task_flow::wiki_agents::is_wiki_task;
+use orchestrator::{Orchestrator, ScopeFilter, TaskFilter};
 use std::{
     sync::{
         Arc, Mutex,
@@ -10,18 +11,31 @@ use std::{
 use tokio::sync::broadcast;
 use tokio_util::sync::CancellationToken;
 use tracing::{info, warn};
-use wiki_core::{DeferReason, DisabledReason, SyncError, SyncReport, SyncStatus, Vault, VaultSync};
+use wiki::{DeferReason, DisabledReason, SyncError, SyncReport, SyncStatus, Wiki};
+
+pub(crate) mod git;
 
 const INGEST_RETRY: Duration = Duration::from_secs(30);
 const INGEST_MAX_WAIT: Duration = Duration::from_secs(10 * 60);
 const SCHEDULER_POLL: Duration = Duration::from_millis(250);
 
+/// Why `sync_now` did not produce a report.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum SyncRunError {
+    #[error("a Wiki vault sync is already running")]
+    InProgress,
+    #[error("Wiki vault sync cancelled during shutdown")]
+    ShuttingDown,
+    #[error(transparent)]
+    Sync(#[from] SyncError),
+}
+
 pub(crate) struct WikiSyncService {
-    vault: Arc<Vault>,
-    sync: Arc<VaultSync>,
+    wiki: Wiki,
     write_gate: Arc<KnowledgeWriteGate>,
-    task_manager: Option<Arc<TaskManager>>,
+    orchestrator: Option<Arc<Orchestrator>>,
     stopping: CancellationToken,
+    command_timeout: Duration,
     status: Mutex<SyncStatus>,
     status_events: broadcast::Sender<SyncStatus>,
     sync_in_progress: AtomicBool,
@@ -29,35 +43,34 @@ pub(crate) struct WikiSyncService {
 
 impl WikiSyncService {
     pub(crate) fn new(
-        vault: Arc<Vault>,
-        sync: Arc<VaultSync>,
+        wiki: Wiki,
         write_gate: Arc<KnowledgeWriteGate>,
-        task_manager: Option<Arc<TaskManager>>,
+        orchestrator: Option<Arc<Orchestrator>>,
         stopping: CancellationToken,
+        command_timeout: Duration,
     ) -> Arc<Self> {
         let (status_events, _) = broadcast::channel(32);
-        let initial_status = safe_status(sync.status());
+        let initial_status = safe_status(wiki.sync().status());
         Arc::new(Self {
-            vault,
+            wiki,
             status: Mutex::new(initial_status),
-            sync,
             write_gate,
-            task_manager,
+            orchestrator,
             stopping,
+            command_timeout,
             status_events,
             sync_in_progress: AtomicBool::new(false),
         })
     }
 
-    // Admin HTTP/SSE adapters consume these in the follow-on sync-status ticket.
-    #[allow(dead_code)]
     pub(crate) fn status(&self) -> SyncStatus {
         self.status
             .lock()
             .map(|status| status.clone())
-            .unwrap_or_else(|_| safe_status(self.sync.status()))
+            .unwrap_or_else(|_| safe_status(self.wiki.sync().status()))
     }
 
+    // Admin SSE consumes this in the follow-on sync-status ticket.
     #[allow(dead_code)]
     pub(crate) fn subscribe(&self) -> broadcast::Receiver<SyncStatus> {
         self.status_events.subscribe()
@@ -71,13 +84,13 @@ impl WikiSyncService {
         let _ = self.status_events.send(status);
     }
 
-    pub(crate) async fn sync_now(self: &Arc<Self>) -> Result<SyncReport, SyncError> {
+    pub(crate) async fn sync_now(self: &Arc<Self>) -> Result<SyncReport, SyncRunError> {
         if self
             .sync_in_progress
             .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
             .is_err()
         {
-            return Err(SyncError::Git("sync_in_progress".into()));
+            return Err(SyncRunError::InProgress);
         }
         struct RunGuard<'a>(&'a AtomicBool);
         impl Drop for RunGuard<'_> {
@@ -101,37 +114,33 @@ impl WikiSyncService {
         )
         .await;
         if !idle {
-            return Err(SyncError::Git("sync cancelled during shutdown".into()));
+            return Err(SyncRunError::ShuttingDown);
         }
 
-        self.publish(self.sync.status());
-        let _write_guard = match tokio::time::timeout(
-            self.sync.command_timeout(),
-            self.write_gate.write(),
-        )
-        .await
-        {
-            Ok(guard) => guard,
-            Err(_) => {
-                let error = SyncError::Timeout {
-                    command: "waiting for Wiki vault write lock".into(),
-                };
-                self.publish(SyncStatus::Error {
-                    kind: error.kind(),
-                    message: error.to_string(),
-                });
-                return Err(error);
-            }
-        };
-        let sync = Arc::clone(&self.sync);
-        tokio::task::spawn_blocking(move || sync.sync_now())
+        self.publish(self.wiki.sync().status());
+        let _write_guard =
+            match tokio::time::timeout(self.command_timeout, self.write_gate.write()).await {
+                Ok(guard) => guard,
+                Err(_) => {
+                    let error = SyncError::Timeout {
+                        command: "waiting for Wiki vault write lock".into(),
+                    };
+                    self.publish(SyncStatus::Error {
+                        kind: error.kind(),
+                        message: error.to_string(),
+                    });
+                    return Err(error.into());
+                }
+            };
+        let wiki = self.wiki.clone();
+        Ok(tokio::task::spawn_blocking(move || wiki.sync().run())
             .await
-            .map_err(|error| SyncError::Git(format!("sync worker failed: {error}")))?
+            .map_err(|error| SyncError::Git(format!("sync worker failed: {error}")))??)
     }
 
     /// Runs the whole sync in a detached task, so the write gate and the in-progress flag stay
     /// held until git finishes even if the caller (e.g. an HTTP handler) is cancelled.
-    pub(crate) async fn sync_now_detached(self: &Arc<Self>) -> Result<SyncReport, SyncError> {
+    pub(crate) async fn sync_now_detached(self: &Arc<Self>) -> Result<SyncReport, SyncRunError> {
         let service = Arc::clone(self);
         tokio::spawn(async move { service.sync_now().await })
             .await
@@ -143,29 +152,35 @@ impl WikiSyncService {
     }
 
     async fn ingest_job_running(&self) -> Option<bool> {
-        let Some(task_manager) = &self.task_manager else {
+        let Some(orchestrator) = &self.orchestrator else {
             return Some(false);
         };
-        let filter = TaskFilter {
-            agent_id: Some("wiki_root".into()),
-            limit: Some(100),
+        let mut filter = TaskFilter {
+            active_only: true,
+            scope: ScopeFilter::Any,
             ..Default::default()
         };
-        match task_manager.list_all_tasks(&filter).await {
-            Ok(page) => Some(
-                page.items
-                    .into_iter()
-                    .any(|task| !task.status.is_terminal()),
-            ),
-            Err(error) => {
-                warn!(error = %error, "could not inspect active Wiki ingest tasks before sync");
-                None
+        loop {
+            match orchestrator.tasks().list(&filter).await {
+                Ok(page) => {
+                    if page.items.iter().any(is_wiki_task) {
+                        return Some(true);
+                    }
+                    match page.next_cursor {
+                        Some(cursor) => filter.cursor = Some(cursor),
+                        None => return Some(false),
+                    }
+                }
+                Err(error) => {
+                    warn!(error = %error, "could not inspect active Wiki ingest tasks before sync");
+                    return None;
+                }
             }
         }
     }
 
     fn forward_status_events(self: &Arc<Self>) {
-        let mut source = self.sync.subscribe();
+        let mut source = self.wiki.sync().subscribe();
         let service = Arc::clone(self);
         tokio::spawn(async move {
             loop {
@@ -185,9 +200,9 @@ impl WikiSyncService {
 
     fn start_scheduler(self: &Arc<Self>, debounce: Duration, interval: Duration) {
         self.forward_status_events();
-        if !self.vault.is_writable()
+        if !self.wiki.is_writable()
             || matches!(
-                self.sync.status(),
+                self.wiki.sync().status(),
                 SyncStatus::Disabled {
                     reason: DisabledReason::NoGit
                         | DisabledReason::ReadOnly
@@ -206,7 +221,7 @@ impl WikiSyncService {
                 return;
             }
             if let Err(error) = service.sync_now().await {
-                warn!(kind = ?error.kind(), "initial Wiki vault sync failed");
+                warn!(%error, "initial Wiki vault sync failed");
             }
             let mut synced_write = write_gate.last_write();
             let mut next_periodic = Instant::now() + interval;
@@ -224,7 +239,7 @@ impl WikiSyncService {
                     continue;
                 }
                 if let Err(error) = service.sync_now().await {
-                    warn!(kind = ?error.kind(), "scheduled Wiki vault sync failed");
+                    warn!(%error, "scheduled Wiki vault sync failed");
                 }
                 synced_write = write_gate.last_write();
                 next_periodic = Instant::now() + interval;
@@ -238,17 +253,17 @@ fn safe_status(status: SyncStatus) -> SyncStatus {
         SyncStatus::Error { kind, .. } => SyncStatus::Error {
             kind,
             message: match kind {
-                wiki_core::SyncErrorKind::Auth => "Authentication failed".into(),
-                wiki_core::SyncErrorKind::Network => "Network operation failed".into(),
-                wiki_core::SyncErrorKind::Timeout => "Git operation timed out".into(),
-                wiki_core::SyncErrorKind::UnsafeRemote => "Remote URL is unsafe".into(),
-                wiki_core::SyncErrorKind::ReadOnly => "Vault is read-only".into(),
-                wiki_core::SyncErrorKind::GitMissing => "Git is unavailable".into(),
-                wiki_core::SyncErrorKind::FileTooLarge => {
+                wiki::SyncErrorKind::Auth => "Authentication failed".into(),
+                wiki::SyncErrorKind::Network => "Network operation failed".into(),
+                wiki::SyncErrorKind::Timeout => "Git operation timed out".into(),
+                wiki::SyncErrorKind::UnsafeRemote => "Remote URL is unsafe".into(),
+                wiki::SyncErrorKind::ReadOnly => "Vault is read-only".into(),
+                wiki::SyncErrorKind::GitMissing => "Git is unavailable".into(),
+                wiki::SyncErrorKind::FileTooLarge => {
                     "A vault file exceeds the configured size limit".into()
                 }
-                wiki_core::SyncErrorKind::Vault => "Vault operation failed".into(),
-                wiki_core::SyncErrorKind::Git => "Git operation failed".into(),
+                wiki::SyncErrorKind::Vault => "Vault operation failed".into(),
+                wiki::SyncErrorKind::Git => "Git operation failed".into(),
             },
         },
         status => status,
@@ -294,36 +309,34 @@ pub(crate) fn start_if_enabled(state: &AppState) {
     }
     let state = state.clone();
     tokio::spawn(async move {
-        let Some(engine) = state.wiki_engine.as_deref() else {
-            warn!("Wiki sync enabled but the Wiki engine is unavailable");
+        let opener = state.clone();
+        let wiki = tokio::task::spawn_blocking(move || opener.get_or_init_wiki())
+            .await
+            .ok()
+            .flatten();
+        let Some(wiki) = wiki else {
+            warn!("Wiki sync enabled but the Wiki could not be opened");
             return;
         };
-        let Some(vault) = state.get_or_init_wiki_vault(engine) else {
-            warn!("Wiki sync enabled but the Vault could not be opened");
-            return;
-        };
-        let config = state.config.wiki.sync.to_core_config();
-        let sync_vault = Arc::clone(&vault);
-        let sync =
-            match tokio::task::spawn_blocking(move || VaultSync::configure(sync_vault, config))
-                .await
-            {
-                Ok(Ok(sync)) => Arc::new(sync),
-                Ok(Err(error)) => {
-                    warn!(kind = ?error.kind(), "Wiki sync configuration failed");
-                    return;
-                }
-                Err(error) => {
-                    warn!(error = %error, "Wiki sync configuration worker failed");
-                    return;
-                }
-            };
+        let config = state.config.wiki.sync.to_sync_config();
+        let sync_wiki = wiki.clone();
+        match tokio::task::spawn_blocking(move || sync_wiki.sync().configure(config)).await {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => {
+                warn!(kind = ?error.kind(), "Wiki sync configuration failed");
+                return;
+            }
+            Err(error) => {
+                warn!(error = %error, "Wiki sync configuration worker failed");
+                return;
+            }
+        }
         let service = WikiSyncService::new(
-            vault,
-            sync,
+            wiki,
             Arc::clone(&state.knowledge_write_gate),
-            state.task_manager.clone(),
+            state.orchestrator.clone(),
             state.lifecycle.stopping().clone(),
+            git::COMMAND_TIMEOUT,
         );
         let _ = state.wiki_sync_service.set(Arc::clone(&service));
         let config = &state.config.wiki.sync;
@@ -334,5 +347,7 @@ pub(crate) fn start_if_enabled(state: &AppState) {
     });
 }
 
+#[cfg(test)]
+mod shared_wiki_tests;
 #[cfg(test)]
 mod tests;

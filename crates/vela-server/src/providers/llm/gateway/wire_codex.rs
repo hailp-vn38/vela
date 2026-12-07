@@ -7,8 +7,8 @@ use tokio::sync::mpsc;
 
 use crate::{
     providers::llm::{
-        ChatMessage, LlmError, LlmEvent, LlmEventStream, LlmOutput, LlmRequest, TokenUsage,
-        ToolCall, collect_chat_stream,
+        LlmError, LlmEvent, LlmEventStream, LlmOutput, LlmRequest, ToolCall, collect_chat_stream,
+        responses_input::{parse_response_usage, response_input, response_tools},
     },
     services::llm_gateway::GatewayLease,
 };
@@ -59,39 +59,6 @@ pub(crate) fn normalize_codex_model(raw_model: &str) -> (String, Option<String>)
     (model, model_effort)
 }
 
-fn normalize_tool_parameters(params: &Value) -> Value {
-    if let Some(obj) = params.as_object() {
-        if obj.get("type").and_then(Value::as_str) == Some("object")
-            && !obj.contains_key("properties")
-        {
-            let mut cloned = obj.clone();
-            cloned.insert("properties".to_owned(), json!({}));
-            return Value::Object(cloned);
-        }
-        return params.clone();
-    }
-    json!({
-        "type": "object",
-        "properties": {},
-    })
-}
-
-fn parse_usage(response: &Value) -> Option<TokenUsage> {
-    let usage = response.get("usage")?;
-    Some(TokenUsage {
-        input_tokens: usage.get("input_tokens")?.as_u64()?,
-        output_tokens: usage.get("output_tokens")?.as_u64()?,
-        cached_input_tokens: usage
-            .get("input_tokens_details")
-            .and_then(|details| details.get("cached_tokens"))
-            .and_then(Value::as_u64),
-        reasoning_tokens: usage
-            .get("output_tokens_details")
-            .and_then(|details| details.get("reasoning_tokens"))
-            .and_then(Value::as_u64),
-    })
-}
-
 fn build_responses_body(
     model: &str,
     model_effort: Option<&str>,
@@ -99,67 +66,7 @@ fn build_responses_body(
     request: &LlmRequest,
     override_input: Option<Vec<Value>>,
 ) -> Value {
-    let mut system_parts = Vec::new();
-    let mut input = Vec::new();
-
-    for msg in &request.messages {
-        match msg {
-            ChatMessage::System { content } => {
-                if !content.trim().is_empty() {
-                    system_parts.push(content.trim().to_owned());
-                }
-            }
-            ChatMessage::User { content } => {
-                input.push(json!({
-                    "type": "message",
-                    "role": "user",
-                    "content": [{ "type": "input_text", "text": content }],
-                }));
-            }
-            ChatMessage::AssistantText { content } => {
-                input.push(json!({
-                    "type": "message",
-                    "role": "assistant",
-                    "content": [{ "type": "output_text", "text": content }],
-                }));
-            }
-            ChatMessage::AssistantToolCalls { calls } => {
-                for c in calls {
-                    let name = c.name.trim();
-                    if name.is_empty() {
-                        continue;
-                    }
-                    let call_id = if c.id.trim().is_empty() {
-                        format!("call_{name}")
-                    } else {
-                        c.id.clone()
-                    };
-                    let arguments = c
-                        .arguments
-                        .as_str()
-                        .map(str::to_owned)
-                        .unwrap_or_else(|| c.arguments.to_string());
-                    input.push(json!({
-                        "type": "function_call",
-                        "call_id": call_id,
-                        "name": name,
-                        "arguments": arguments,
-                    }));
-                }
-            }
-            ChatMessage::ToolResult {
-                tool_call_id,
-                content,
-            } => {
-                input.push(json!({
-                    "type": "function_call_output",
-                    "call_id": tool_call_id,
-                    "output": content,
-                }));
-            }
-        }
-    }
-
+    let (system_parts, mut input) = response_input(&request.messages);
     if let Some(custom_input) = override_input {
         input = custom_input;
     }
@@ -190,19 +97,7 @@ fn build_responses_body(
     }
 
     if !request.tools.is_empty() {
-        let tools: Vec<Value> = request
-            .tools
-            .iter()
-            .filter(|t| !t.name.trim().is_empty())
-            .map(|t| {
-                json!({
-                    "type": "function",
-                    "name": t.name,
-                    "description": t.description,
-                    "parameters": normalize_tool_parameters(&t.parameters),
-                })
-            })
-            .collect();
+        let tools = response_tools(&request.tools);
         if !tools.is_empty() {
             body["tools"] = json!(tools);
         }
@@ -388,25 +283,27 @@ fn extract_message_item_text(item: &Value) -> String {
 }
 
 pub(crate) async fn open_sse_stream(
-    http: &reqwest::Client,
-    endpoint_base: &str,
-    lease: &GatewayLease,
-    config: &LlmGatewayConfig,
+    ctx: &super::wire::WireCtx<'_>,
     request: &LlmRequest,
-    err_slot: CallDetailSink,
 ) -> Result<LlmEventStream, FailureKind> {
-    open_sse_stream_internal(http, endpoint_base, lease, config, request, None, err_slot).await
+    open_sse_stream_internal(ctx, request, None).await
 }
 
 async fn open_sse_stream_internal(
-    http: &reqwest::Client,
-    endpoint_base: &str,
-    lease: &GatewayLease,
-    config: &LlmGatewayConfig,
+    ctx: &super::wire::WireCtx<'_>,
     request: &LlmRequest,
     override_input: Option<Vec<Value>>,
-    err_slot: CallDetailSink,
 ) -> Result<LlmEventStream, FailureKind> {
+    let super::wire::WireCtx {
+        http,
+        endpoint: endpoint_base,
+        lease,
+        cfg: config,
+        detail_sink,
+        strict_completion,
+    } = ctx;
+    let err_slot = (*detail_sink).clone();
+    let strict_completion = *strict_completion;
     let url = responses_url(endpoint_base);
     let (model, model_effort) = normalize_codex_model(&config.model);
     let body = build_responses_body(
@@ -430,7 +327,10 @@ async fn open_sse_stream_internal(
         let mut activity = super::provider::ActivityThrottle::new();
 
         loop {
-            let chunk_opt = match resp.chunk().await {
+            let Some(chunk) = super::provider::next_chunk(&tx, &mut resp).await else {
+                return;
+            };
+            let chunk_opt = match chunk {
                 Ok(Some(c)) => Some(c),
                 Ok(None) => None,
                 Err(e) => {
@@ -686,7 +586,7 @@ async fn open_sse_stream_internal(
                                 &account_key,
                                 &err_slot,
                             ) {
-                                if let Some(usage) = resp_obj.and_then(parse_usage) {
+                                if let Some(usage) = resp_obj.and_then(parse_response_usage) {
                                     let _ = tx.send(Ok(LlmEvent::Usage(usage)));
                                 }
                                 let _ = tx.send(Ok(LlmEvent::Finished));
@@ -703,7 +603,7 @@ async fn open_sse_stream_internal(
                                     account_key, model, detail
                                 ),
                             );
-                            if !emitted_text && pending_tools.is_empty() {
+                            if strict_completion || (!emitted_text && pending_tools.is_empty()) {
                                 let _ = tx.send(Err(LlmError::Failed));
                                 return;
                             }
@@ -768,6 +668,10 @@ async fn open_sse_stream_internal(
             }
         }
 
+        if strict_completion {
+            return;
+        }
+
         if !emitted_text && pending_tools.is_empty() {
             record_call_detail(
                 &err_slot,
@@ -791,11 +695,6 @@ pub(crate) async fn execute_vision(
     image_bytes: &[u8],
     mime_type: &str,
 ) -> Result<LlmOutput, FailureKind> {
-    let http = ctx.http;
-    let endpoint_base = ctx.endpoint;
-    let lease = ctx.lease;
-    let config = ctx.cfg;
-    let err_slot = ctx.detail_sink;
     let data_url = format!(
         "data:{mime_type};base64,{}",
         BASE64_STANDARD.encode(image_bytes)
@@ -809,16 +708,7 @@ pub(crate) async fn execute_vision(
         ]
     })];
     let dummy_req = LlmRequest::text_turn(prompt.to_owned());
-    let stream = open_sse_stream_internal(
-        http,
-        endpoint_base,
-        lease,
-        config,
-        &dummy_req,
-        Some(vision_input),
-        err_slot.clone(),
-    )
-    .await?;
+    let stream = open_sse_stream_internal(ctx, &dummy_req, Some(vision_input)).await?;
     let out = collect_chat_stream(stream)
         .await
         .map_err(|_| FailureKind::Fatal)?;

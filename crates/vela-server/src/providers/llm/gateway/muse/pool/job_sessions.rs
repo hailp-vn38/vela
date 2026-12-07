@@ -174,7 +174,7 @@ pub(crate) async fn restore_job_session(
 }
 
 pub(crate) async fn restore_job_sessions_from_operations(
-    ops: &[orchestrator_agent_rs::ToolOperationSummary],
+    ops: &[orchestrator::ToolOperationSummary],
 ) {
     for summary in ops {
         if !summary.root_has_active_work && summary.operation.remote_deleted_at.is_some() {
@@ -200,7 +200,7 @@ pub(crate) async fn restore_job_sessions_from_operations(
             .as_deref()
             .and_then(|s| serde_json::from_str::<Vec<String>>(s).ok())
             .unwrap_or_default();
-        let last_timed_out = op.status == orchestrator_agent_rs::ToolOperationStatus::Expired;
+        let last_timed_out = op.status == orchestrator::ToolOperationStatus::Expired;
         if cont_key.starts_with(crate::providers::llm::MUSE_TASK_KEY_PREFIX) {
             let entry = job_entry(cont_key);
             entry.set_account_hint(Some(acc_key.clone()));
@@ -306,13 +306,13 @@ pub(crate) async fn forget_job_session(key: &str) {
 /// session retained under a job's continuation key.
 #[cfg(test)]
 pub(crate) async fn release_recorded_job_session(
-    op: &orchestrator_agent_rs::ToolOperation,
+    op: &orchestrator::ToolOperation,
 ) -> Option<String> {
     release_recorded_job_session_with_context(op, None).await
 }
 
 pub(crate) async fn release_recorded_job_session_with_context(
-    op: &orchestrator_agent_rs::ToolOperation,
+    op: &orchestrator::ToolOperation,
     build_context: Option<&ProviderBuildContext>,
 ) -> Option<String> {
     let sid = op.remote_session_id.as_ref()?;

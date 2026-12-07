@@ -100,7 +100,7 @@ Runtime tác vụ nền (Jobs). LLM ở đây độc lập với provider voice.
 | --- | --- | --- |
 | `enabled` | `true` | Bật Jobs |
 | `endpoint`, `api_key`, `model` | OpenRouter, `""`, `openai/gpt-oss-120b` | LLM OpenAI-compatible cho agent nền |
-| `store_dir`, `tasks_store_dir`, `reports_dir`, `work_dir`, `prompts_dir` | `data/orchestrator/...` | Thư mục dữ liệu |
+| `store_dir`, `reports_dir`, `work_dir`, `prompts_dir` | `data/orchestrator/...` | Thư mục dữ liệu |
 | `skills_dir` | `skills` | Thư mục Skills Markdown |
 | `default_timezone` | `Asia/Ho_Chi_Minh` | Múi giờ cho lịch |
 | `context_limit_tokens` | `128000` | Ngân sách context |

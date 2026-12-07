@@ -31,9 +31,7 @@ use super::super::{
 };
 use super::muse_provider::MuseProvider;
 
-fn operation_deadline(
-    op: &orchestrator_agent_rs::ToolOperation,
-) -> Result<tokio::time::Instant, LlmError> {
+fn operation_deadline(op: &orchestrator::ToolOperation) -> Result<tokio::time::Instant, LlmError> {
     let seconds = u64::try_from(op.deadline_at).map_err(|_| LlmError::Timeout)?;
     let remaining = (std::time::UNIX_EPOCH + Duration::from_secs(seconds))
         .duration_since(std::time::SystemTime::now())
@@ -257,7 +255,7 @@ impl MuseProvider {
         transparent_background: bool,
         continuation_key: Option<String>,
         request_sig: Option<VideoRequestSignature>,
-        existing_op: Option<&orchestrator_agent_rs::ToolOperation>,
+        existing_op: Option<&orchestrator::ToolOperation>,
         journal: Option<&dyn OperationJournal>,
     ) -> Result<LlmOutput, LlmError> {
         let job = continuation_key.as_deref().map(job_entry);
@@ -322,7 +320,7 @@ impl DurableMediaProvider for MuseProvider {
     async fn submit(
         &self,
         op: &LlmOperation,
-        existing: Option<&orchestrator_agent_rs::ToolOperation>,
+        existing: Option<&orchestrator::ToolOperation>,
         io: &dyn OperationJournal,
     ) -> Result<LlmOutput, LlmError> {
         match op {
@@ -360,7 +358,7 @@ impl DurableMediaProvider for MuseProvider {
         }
     }
 
-    async fn reconcile_submitting(&self, op: &orchestrator_agent_rs::ToolOperation) -> Option<u32> {
+    async fn reconcile_submitting(&self, op: &orchestrator::ToolOperation) -> Option<u32> {
         let account_key = op.account_key.as_deref()?;
         let remote_sid = op.remote_session_id.as_deref()?;
         let lease = self.leases.pin(account_key).ok()?;

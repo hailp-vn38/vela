@@ -1,0 +1,112 @@
+//! Tool-level tests: each tool runs inside a real `Orchestrator` driven by a scripted gateway,
+//! so `HostTool::execute` gets a genuine `ToolContext` and artifact store.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use orchestrator::{
+    AgentDefinition, AgentMode, CallerContext, HostTool, ModelRole, Orchestrator,
+    OrchestratorConfig, RunStatus, test_support::ScriptedGateway,
+};
+
+use super::server_media_host_tools;
+use crate::services::task_flow::agent_settings::CatalogMediaBackend;
+
+mod artifact;
+mod asr;
+mod image;
+mod references;
+mod tts;
+
+pub(super) fn backend() -> Arc<CatalogMediaBackend> {
+    Arc::new(CatalogMediaBackend::from_catalog(Vec::new()))
+}
+
+pub(super) fn media_tools() -> Vec<Arc<dyn HostTool>> {
+    server_media_host_tools(&backend(), &std::env::temp_dir().join("media-tool-tests"))
+}
+
+/// Runs the scripted turn and returns `(tool_name, result_text)` for every tool result.
+pub(super) async fn run_script(
+    gateway: Arc<ScriptedGateway>,
+    tools: Vec<Arc<dyn HostTool>>,
+) -> Vec<(String, String)> {
+    let root = std::env::temp_dir().join(format!("media-tools-{}", uuid::Uuid::new_v4().simple()));
+    std::fs::create_dir_all(&root).unwrap();
+    let prompt = root.join("prompt.md");
+    std::fs::write(&prompt, "test").unwrap();
+    let allowed: Vec<String> = tools.iter().map(|t| t.descriptor().name).collect();
+    let agent = AgentDefinition::new("root", "test", "test")
+        .with_mode(AgentMode::Primary)
+        .with_instructions("test")
+        .with_allowed_tools(allowed);
+    let mut builder = Orchestrator::builder(OrchestratorConfig::new(root.join("orchestrator")))
+        .agents(vec![agent])
+        .gateway(gateway.clone());
+    for tool in tools {
+        builder = builder.host_tools(vec![tool]);
+    }
+    let orchestrator = builder.build().await.unwrap();
+    let caller = CallerContext::new("owner", "workspace");
+    let session_id = orchestrator
+        .sessions()
+        .create(&caller, "root")
+        .await
+        .unwrap();
+    let turn = orchestrator
+        .sessions()
+        .submit(&caller, &session_id, "go")
+        .await
+        .unwrap();
+    let result = tokio::time::timeout(Duration::from_secs(20), async {
+        loop {
+            let result = orchestrator
+                .sessions()
+                .result(&caller, &session_id, &turn.turn_id)
+                .await
+                .unwrap();
+            if result.status != RunStatus::Running {
+                break result;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("scripted turn should finish");
+    assert_eq!(result.status, RunStatus::Completed);
+    let out = gateway
+        .requests()
+        .into_iter()
+        .flat_map(|request| request.messages)
+        .filter(|m| m.role == ModelRole::Tool)
+        .map(|m| (m.tool_name.unwrap_or_default(), m.text))
+        .collect();
+    orchestrator.shutdown().await.unwrap();
+    let _ = std::fs::remove_dir_all(&root);
+    out
+}
+
+/// Last tool result text for `name`.
+pub(super) fn result_of<'a>(results: &'a [(String, String)], name: &str) -> &'a str {
+    results
+        .iter()
+        .rev()
+        .find(|(n, _)| n == name)
+        .map(|(_, t)| t.as_str())
+        .unwrap_or_else(|| panic!("no result for {name}"))
+}
+
+#[test]
+fn media_tools_declare_explicit_timeouts() {
+    let tools = media_tools();
+    let timeout = |name: &str| {
+        tools
+            .iter()
+            .find(|t| t.descriptor().name == name)
+            .unwrap()
+            .timeout()
+    };
+    assert_eq!(timeout("image_create"), Some(Duration::from_secs(600)));
+    assert_eq!(timeout("tts_synthesize"), Some(Duration::from_secs(600)));
+    assert_eq!(timeout("artifact_create"), None);
+}

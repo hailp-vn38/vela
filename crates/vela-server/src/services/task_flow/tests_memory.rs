@@ -3,26 +3,23 @@
 
 use std::{
     collections::VecDeque,
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{Arc, Mutex},
     time::Duration,
 };
 
 use async_trait::async_trait;
-use orchestrator_agent_rs::{
-    AgentDefinition, AgentMode, HostTool, LlmBackend, LlmConfig, LlmProviderConfig, Orchestrator,
-    OrchestratorConfig, ProviderAuth, RequestLimits, ToolContext, ToolDescriptor, ToolEffect,
-    ToolError, ToolOutcome,
+use orchestrator::{
+    AgentDefinition, AgentMode, CreateTask, HostTool, Orchestrator, OrchestratorConfig,
+    ToolContext, ToolDescriptor, ToolEffect, ToolError, ToolOutcome,
 };
-use orchestrator_flow_rs::{CreateTaskRequest, TaskConfig, TaskManager};
 use serde_json::{Value, json};
 use tokio::sync::Notify;
 
 use super::{
     AgentConfigOverride, CUSTOM_DAILY_SUBAGENT_TOOLS, CUSTOM_WIKI_SUBAGENT_TOOLS,
     PersistedBackgroundSettings, TaskMemoryAccess, VoiceTaskSubmit, default_orchestrator_provider,
-    init_orchestrator_and_task_manager, open_wiki_engine, project_agents_json,
-    submit_wiki_source_analysis,
+    init_orchestrator, model_gateway::test_gateway::mock_gateway, project_agents_json,
 };
 use crate::{
     config::{DatabaseConfig, MemorySectionConfig, OrchestratorSectionConfig, WikiSectionConfig},
@@ -140,18 +137,6 @@ async fn respond(
     ([(http::header::CONTENT_TYPE, "text/event-stream")], stream)
 }
 
-fn scripted_provider(id: &str, model: &ScriptedModel) -> LlmProviderConfig {
-    let mut limits = RequestLimits::uniform(Duration::from_secs(10));
-    limits.fast_retries = 0;
-    LlmProviderConfig {
-        id: id.to_owned(),
-        backend: LlmBackend::OpenAiCompatible,
-        endpoint: Some(model.base_url.clone()),
-        auth: ProviderAuth::ApiKey(orchestrator_agent_rs::SecretString::new(SCRIPTED_API_KEY)),
-        limits,
-    }
-}
-
 struct OwnerProbe {
     seen: Arc<Mutex<Vec<String>>>,
 }
@@ -187,41 +172,28 @@ async fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
     panic!("timed out waiting for {what}");
 }
 
-fn write_prompt(root: &Path) -> PathBuf {
-    let path = root.join("daily_root.md");
-    std::fs::write(&path, "You are a test assistant.").unwrap();
-    path
-}
-
 /// Premise of ticket 06: Memory isolation for Tasks rests on this owner reaching the tool.
 #[tokio::test]
 async fn task_flow_voice_task_owner_reaches_daily_root_tool_scope() {
     let root = temp_root("premise");
     let model = ScriptedModel::serve().await;
     let seen = Arc::new(Mutex::new(Vec::new()));
-    let agent = AgentDefinition::new("daily_root", "test", "test-model")
+    let agent = AgentDefinition::new("daily_root", "config:llm:test", "test-model")
         .with_mode(AgentMode::Primary)
         .with_description("Daily root")
-        .with_prompt_path(write_prompt(&root))
+        .with_instructions("test")
         .with_allowed_tools(["owner_probe"]);
-    let llm = LlmConfig {
-        providers: vec![scripted_provider("test", &model)],
-    };
-    let orchestrator = Arc::new(
-        Orchestrator::builder(OrchestratorConfig::new(llm, vec![agent], root.join("orch")))
-            .register_tool(Arc::new(OwnerProbe { seen: seen.clone() }))
+    let mut config = OrchestratorConfig::new(root.join("orch"));
+    config.default_root_agent = Some("daily_root".to_owned());
+    let manager = Arc::new(
+        Orchestrator::builder(config)
+            .gateway(mock_gateway("config:llm:test", &model.base_url))
+            .agents(vec![agent])
+            .host_tools(vec![Arc::new(OwnerProbe { seen: seen.clone() })])
             .build()
             .await
             .unwrap(),
     );
-    let manager =
-        TaskManager::prepare(TaskConfig::new(root.join("tasks")).with_default_agent("daily_root"))
-            .await
-            .unwrap()
-            .with_orchestrator(orchestrator)
-            .start()
-            .await
-            .unwrap();
 
     model.queue("owner_probe", json!({}));
     let submit = VoiceTaskSubmit::admitted(Some(&manager), 42, 7).unwrap();
@@ -245,7 +217,7 @@ async fn task_flow_voice_task_owner_reaches_daily_root_tool_scope() {
 struct TaskFlow {
     root: PathBuf,
     model: Arc<ScriptedModel>,
-    manager: Arc<TaskManager>,
+    manager: Arc<Orchestrator>,
     database: Arc<Database>,
     core: Option<Arc<MemoryCore>>,
 }
@@ -290,7 +262,6 @@ impl TaskFlow {
             api_key: SCRIPTED_API_KEY.to_owned(),
             model: "test-model".to_owned(),
             store_dir: root.join("orch"),
-            tasks_store_dir: root.join("tasks"),
             reports_dir: root.join("reports"),
             work_dir: root.join("work"),
             prompts_dir: root.join("prompts"),
@@ -301,13 +272,15 @@ impl TaskFlow {
             vault_dir: root.join("wiki"),
             ..Default::default()
         };
-        let engine = open_wiki_engine(&wiki).unwrap();
+        let wiki_engine = ::wiki::Wiki::builder(::wiki::WikiConfig::new(&wiki.vault_dir))
+            .open()
+            .unwrap();
 
-        let (_, manager) = init_orchestrator_and_task_manager(
+        let (manager, _, _) = init_orchestrator(
+            Arc::new(Notify::new()),
             &orchestrator,
             &wiki,
-            engine,
-            Arc::new(Notify::new()),
+            wiki_engine,
             &[default_orchestrator_provider(&orchestrator)],
             TaskMemoryAccess {
                 core: core.clone(),
@@ -446,7 +419,8 @@ async fn task_flow_task_without_a_live_device_owner_is_denied() {
         .model
         .queue("memory_recall", json!({ "query": "ca phe" }));
     flow.manager
-        .create_task(CreateTaskRequest::new("Admin task", "Read memory"))
+        .tasks()
+        .create(CreateTask::new("Admin task", "Read memory"))
         .await
         .unwrap();
     let personal = flow.tool_result(&call_id).await;
@@ -464,38 +438,6 @@ async fn task_flow_task_without_a_live_device_owner_is_denied() {
         .await;
     assert!(deleted.contains("memory_scope_denied"), "{deleted}");
 
-    flow.stop().await;
-}
-
-#[tokio::test]
-async fn explicit_source_ingest_clears_video_deferral_when_path_was_never_recorded() {
-    let flow = TaskFlow::boot(false).await;
-    let video_id = "video-path-record-crash";
-    let source_path = "sources/youtube/video-path-record-crash.md";
-    let source_file = flow.root.join("wiki").join(source_path);
-    std::fs::create_dir_all(source_file.parent().unwrap()).unwrap();
-    std::fs::write(
-        &source_file,
-        format!("---\nvideo_id: {video_id}\ntitle: Crash recovery source\n---\nSource body.\n"),
-    )
-    .unwrap();
-    flow.manager
-        .defer_wiki_ingest_for_video(video_id)
-        .await
-        .unwrap();
-
-    submit_wiki_source_analysis(&flow.manager, source_path)
-        .await
-        .unwrap();
-
-    assert!(
-        flow.manager
-            .deferred_wiki_ingest_video_ids()
-            .await
-            .unwrap()
-            .is_empty(),
-        "explicit ingest should clear a video_id marker even if no source path was recorded"
-    );
     flow.stop().await;
 }
 

@@ -14,7 +14,7 @@ async fn build_settings_json(
     settings: &PersistedBackgroundSettings,
     revision: i64,
 ) -> Value {
-    let runtime_ready = state.task_manager.is_some();
+    let runtime_ready = state.orchestrator.is_some();
     let enabled = settings
         .enabled
         .unwrap_or(state.config.orchestrator.enabled && runtime_ready);
@@ -47,9 +47,20 @@ async fn build_settings_json(
         project_agents_json_with_skills(&state.config.orchestrator, settings, &catalog, &skills);
     let skills_list = skills::list(state).await.unwrap_or_default();
     let available_agents = state
-        .task_manager
+        .orchestrator
         .as_ref()
-        .map(|tm| tm.available_agents())
+        .map(|orch| {
+            orch.tasks()
+                .available_agents()
+                .into_iter()
+                .map(|agent| {
+                    serde_json::json!({
+                        "agent_id": agent.agent_id,
+                        "description": agent.description,
+                    })
+                })
+                .collect::<Vec<_>>()
+        })
         .unwrap_or_default();
     serde_json::json!({
         "runtime_ready": runtime_ready,

@@ -5,14 +5,11 @@ use std::{
 };
 
 use async_trait::async_trait;
-use orchestrator_agent_rs::{
-    AgentDefinition, AgentMode, HostTool, LlmBackend, LlmConfig, LlmProviderConfig, ModelRole,
-    Orchestrator, OrchestratorConfig, ProviderAuth, RequestLimits, SecretString, ToolContext,
-    ToolDescriptor, ToolError, ToolOutcome, test_support::ScriptedGateway,
-};
-use orchestrator_flow_rs::{
-    CreateTaskRequest, RecipeDecision, RecipeMetadata, RecipeProgress, RecipeStepOutline,
-    RecipeValidationError, TaskConfig, TaskFilter, TaskManager, TaskRecipe, TaskScope, TaskSource,
+use orchestrator::{
+    AgentDefinition, AgentMode, CreateTask, HostTool, ModelRole, Orchestrator, OrchestratorConfig,
+    RecipeDecision, RecipeMetadata, RecipeProgress, RecipeStepOutline, RecipeValidationError,
+    TaskFilter, TaskRecipe, TaskScope, TaskSource, ToolContext, ToolDescriptor, ToolError,
+    ToolOutcome, test_support::ScriptedGateway,
 };
 use serde_json::{Value, json};
 
@@ -40,10 +37,7 @@ fn recipe_start_is_only_an_available_tool_on_daily_root_and_describes_catalog_pa
     let tool = TaskRecipeStartTool::new(vec![Arc::new(NoopRecipe)], Arc::new(OnceLock::new()));
     let descriptor = tool.descriptor();
     assert_eq!(descriptor.name, "recipe_start");
-    assert_eq!(
-        descriptor.effect,
-        orchestrator_agent_rs::ToolEffect::Mutating
-    );
+    assert_eq!(descriptor.effect, orchestrator::ToolEffect::Mutating);
     assert!(descriptor.description.contains("noop (No-op recipe v1)"));
     assert!(descriptor.description.contains("label: string, required"));
 }
@@ -68,21 +62,17 @@ impl TaskRecipe for NoopRecipe {
     }
 
     fn validate_params(&self, params: &Value) -> Result<Value, RecipeValidationError> {
-        orchestrator_flow_rs::validate_recipe_params(&self.metadata().params_schema, params)
+        orchestrator::validate_recipe_params(&self.metadata().params_schema, params)
     }
 
-    fn next(
-        &self,
-        _params: &Value,
-        _transcript: &[orchestrator_agent_rs::ModelMessage],
-    ) -> RecipeDecision {
+    fn next(&self, _params: &Value, _transcript: &[orchestrator::ModelMessage]) -> RecipeDecision {
         RecipeDecision::Complete("done".into())
     }
 
     fn progress(
         &self,
         _params: &Value,
-        _transcript: &[orchestrator_agent_rs::ModelMessage],
+        _transcript: &[orchestrator::ModelMessage],
     ) -> RecipeProgress {
         RecipeProgress {
             current_step: None,
@@ -119,7 +109,7 @@ impl HostTool for ReplaySameInvocation {
 
 struct Harness {
     root: PathBuf,
-    manager: Arc<TaskManager>,
+    manager: Arc<Orchestrator>,
     gateway: Arc<ScriptedGateway>,
 }
 
@@ -127,20 +117,6 @@ impl Harness {
     async fn new(replay: bool) -> Self {
         let root = std::env::temp_dir().join(format!("recipe-start-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
-        let daily_prompt = root.join("daily_root.md");
-        let recipe_prompt = root.join("recipe.md");
-        std::fs::write(&daily_prompt, "daily test").unwrap();
-        std::fs::write(&recipe_prompt, "recipe test").unwrap();
-
-        let init = TaskManager::prepare(
-            TaskConfig::new(root.join("tasks")).with_default_agent("daily_root"),
-        )
-        .await
-        .unwrap()
-        .register_recipe(Arc::new(NoopRecipe))
-        .unwrap();
-        let runtime = init.recipe_provider_runtime().unwrap();
-        let metadata = NoopRecipe.metadata();
         let slot = Arc::new(OnceLock::new());
         let start_tool: Arc<dyn HostTool> = Arc::new(TaskRecipeStartTool::new(
             vec![Arc::new(NoopRecipe)],
@@ -152,41 +128,24 @@ impl Harness {
             start_tool
         };
         let agents = vec![
-            AgentDefinition::new("daily_root", "test", "test-model")
+            AgentDefinition::new("daily_root", "fake", "test-model")
                 .with_mode(AgentMode::Primary)
-                .with_prompt_path(daily_prompt)
+                .with_instructions("test")
                 .with_allowed_tools(["recipe_start"]),
-            AgentDefinition::new(
-                format!("recipe_{}", metadata.id),
-                "recipe",
-                format!("{}@{}", metadata.id, metadata.version),
-            )
-            .with_mode(AgentMode::Primary)
-            .with_prompt_path(recipe_prompt),
         ];
         let gateway = ScriptedGateway::new();
-        let orchestrator = Arc::new(
-            Orchestrator::builder(OrchestratorConfig::new(
-                LlmConfig {
-                    providers: vec![LlmProviderConfig {
-                        id: "test".into(),
-                        backend: LlmBackend::OpenAi,
-                        endpoint: None,
-                        auth: ProviderAuth::ApiKey(SecretString::new("test")),
-                        limits: RequestLimits::uniform(Duration::from_secs(5)),
-                    }],
-                },
-                agents,
-                root.join("orchestrator"),
-            ))
-            .with_gateway(gateway.clone())
-            .with_provider_runtime(runtime)
-            .register_tool(registered_tool)
-            .build()
-            .await
-            .unwrap(),
+        let mut config = OrchestratorConfig::new(root.join("orchestrator"));
+        config.default_root_agent = Some("daily_root".to_owned());
+        let manager = Arc::new(
+            Orchestrator::builder(config)
+                .agents(agents)
+                .gateway(gateway.clone())
+                .host_tools(vec![registered_tool])
+                .recipes(vec![Arc::new(NoopRecipe)])
+                .build()
+                .await
+                .unwrap(),
         );
-        let manager = init.with_orchestrator(orchestrator).start().await.unwrap();
         slot.set(manager.clone())
             .unwrap_or_else(|_| panic!("set manager slot"));
         Self {
@@ -209,24 +168,20 @@ impl Harness {
             )],
         );
         self.gateway.push_text("started");
-        self.manager
-            .create_task_scoped(
-                &TaskScope::new(OWNER, WORKSPACE),
-                CreateTaskRequest::new("Caller", "start the recipe").with_source(TaskSource::Voice),
-            )
-            .await
-            .unwrap();
+        let mut request = CreateTask::new("Caller", "start the recipe");
+        request.source = TaskSource::Voice;
+        request.scope = TaskScope::new(OWNER, WORKSPACE);
+        self.manager.tasks().create(request).await.unwrap();
     }
 
     async fn task_count(&self) -> usize {
         self.manager
-            .list_tasks_scoped(
-                &TaskScope::new(OWNER, WORKSPACE),
-                &TaskFilter {
-                    limit: Some(10),
-                    ..Default::default()
-                },
-            )
+            .tasks()
+            .list(&TaskFilter {
+                scope: orchestrator::ScopeFilter::Of(TaskScope::new(OWNER, WORKSPACE)),
+                limit: Some(10),
+                ..Default::default()
+            })
             .await
             .unwrap()
             .items

@@ -314,38 +314,9 @@ async fn other_admin_sse_routes_end_when_the_token_revision_changes() {
     use crate::{
         config::DatabaseConfig, database::Database, services::notification_hub::NotificationHub,
     };
-    use async_trait::async_trait;
-    use orchestrator_agent_rs::{
-        AgentDefinition, AgentMode, CustomModelExecutor, GatewayError, LlmBackend, LlmConfig,
-        LlmProviderConfig, ModelRequest, ModelResponse, Orchestrator, OrchestratorConfig,
-        ProviderAuth, RequestLimits, StreamSink,
+    use orchestrator::{
+        AgentDefinition, AgentMode, Orchestrator, OrchestratorConfig, test_support::ScriptedGateway,
     };
-    use orchestrator_flow_rs::{TaskConfig, TaskManager};
-    use tokio_util::sync::CancellationToken;
-
-    #[derive(Debug)]
-    struct NoopExecutor;
-
-    #[async_trait]
-    impl CustomModelExecutor for NoopExecutor {
-        fn routing_fingerprint(&self) -> String {
-            "admin-stream-guard-test".into()
-        }
-
-        async fn complete(
-            &self,
-            _request: &ModelRequest,
-            _cancel: &CancellationToken,
-            _sink: StreamSink<'_>,
-        ) -> Result<ModelResponse, GatewayError> {
-            Ok(ModelResponse {
-                text: String::new(),
-                finish_reason: "stop".into(),
-                tool_calls: Vec::new(),
-                usage: None,
-            })
-        }
-    }
 
     let temp = std::env::temp_dir().join(format!("admin-stream-guard-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&temp).unwrap();
@@ -364,44 +335,22 @@ async fn other_admin_sse_routes_end_when_the_token_revision_changes() {
         state.secret_resolver.clone(),
         vec![],
     ));
-    let prompt = temp.join("root.md");
-    std::fs::write(&prompt, "test root").unwrap();
-    let orchestrator = std::sync::Arc::new(
-        Orchestrator::builder(OrchestratorConfig::new(
-            LlmConfig {
-                providers: vec![LlmProviderConfig {
-                    id: "test".into(),
-                    backend: LlmBackend::OpenAi,
-                    endpoint: None,
-                    auth: ProviderAuth::CustomExecutor(std::sync::Arc::new(NoopExecutor)),
-                    limits: RequestLimits::uniform(Duration::from_secs(30)),
-                }],
-            },
-            vec![
-                AgentDefinition::new("stream_guard_root", "test", "test-model")
+    let mut orchestrator_config = OrchestratorConfig::new(temp.join("orchestrator"));
+    orchestrator_config.default_root_agent = Some("stream_guard_root".to_owned());
+    state.orchestrator = Some(std::sync::Arc::new(
+        Orchestrator::builder(orchestrator_config)
+            .gateway(ScriptedGateway::new())
+            .agents(vec![
+                AgentDefinition::new("stream_guard_root", "fake", "test-model")
                     .with_mode(AgentMode::Primary)
-                    .with_prompt_path(&prompt),
-            ],
-            temp.join("orchestrator"),
-        ))
-        .build()
-        .await
-        .unwrap(),
-    );
-    state.task_manager = Some(
-        TaskManager::prepare(
-            TaskConfig::new(temp.join("tasks")).with_default_target("default", "stream_guard_root"),
-        )
-        .await
-        .unwrap()
-        .register_flow("default", orchestrator)
-        .start()
-        .await
-        .unwrap(),
-    );
-    state.wiki_engine = Some(std::sync::Arc::new(
-        llm_wiki::WikiEngine::open(temp.join("vault")).unwrap(),
+                    .with_instructions("test"),
+            ])
+            .build()
+            .await
+            .unwrap(),
     ));
+    std::sync::Arc::make_mut(&mut state.config).wiki.vault_dir = temp.join("vault");
+    std::sync::Arc::make_mut(&mut state.config).wiki.enabled = true;
 
     let (base, server) = start_admin_server(&state).await;
     let paths = [
@@ -442,8 +391,8 @@ async fn other_admin_sse_routes_end_when_the_token_revision_changes() {
 
     state.lifecycle.stopping().cancel();
     server.abort();
-    if let Some(task_manager) = state.task_manager.as_ref() {
-        task_manager.shutdown().await.unwrap();
+    if let Some(orchestrator) = state.orchestrator.as_ref() {
+        orchestrator.shutdown().await.unwrap();
     }
     let _ = std::fs::remove_dir_all(temp);
 }

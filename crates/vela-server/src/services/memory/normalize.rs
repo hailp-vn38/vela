@@ -7,7 +7,7 @@ use unicode_normalization::UnicodeNormalization;
 /// macOS may be NFD.
 pub(super) fn normalize(text: &str) -> String {
     text.nfc()
-        .map(llm_wiki::fold_vietnamese)
+        .map(wiki::fold_vietnamese)
         .flat_map(char::to_lowercase)
         .collect()
 }

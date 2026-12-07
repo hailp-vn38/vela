@@ -1,5 +1,5 @@
-//! Admin HTTP handlers for Knowledge and Memory routes backed by `llm_wiki::WikiEngine`
-//! and `orchestrator_flow_rs::TaskManager`.
+//! Admin HTTP handlers for Knowledge and Memory routes backed by `wiki::Wiki`
+//! and `orchestrator::Orchestrator`.
 
 mod answer_graph;
 mod ask;
@@ -7,6 +7,7 @@ mod conversations;
 mod events;
 mod graph;
 mod memory;
+mod page_info;
 mod pages;
 pub(super) mod processing;
 mod raw;
@@ -14,6 +15,8 @@ mod sources;
 mod sync_http;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod vault_sync_tests;
 
 pub(in crate::app::admin) use ask::knowledge_ask;
 pub(super) use conversations::{
@@ -41,30 +44,51 @@ pub(super) use sources::{
 pub(super) use sync_http::{knowledge_sync, knowledge_sync_now};
 
 use super::*;
-use llm_wiki::{GetOptions, WikiEngine, WikiError};
+use ::wiki::{Wiki, WikiError};
+pub(super) use page_info::{PageInfo, page_info, vault_path};
 use sha2::{Digest, Sha256};
-use std::sync::Arc;
 
-#[allow(clippy::result_large_err)]
-pub(super) fn wiki(state: &AppState, req: &Request) -> Result<Arc<WikiEngine>, Response> {
-    state.wiki_engine.as_ref().cloned().ok_or_else(|| {
-        error(
-            req,
-            StatusCode::SERVICE_UNAVAILABLE,
-            "knowledge_unavailable",
-        )
-    })
+/// The shared `Wiki`, or `None` when knowledge is off or the vault could not open.
+/// Knowledge is on exactly when the config wants the vault.
+pub(super) async fn open_wiki(state: &AppState) -> Option<Wiki> {
+    if !state.wiki_wanted() {
+        return None;
+    }
+    if let Some(wiki) = state.wiki.get() {
+        return Some(wiki.clone());
+    }
+    let state = state.clone();
+    tokio::task::spawn_blocking(move || state.get_or_init_wiki())
+        .await
+        .ok()
+        .flatten()
+}
+
+pub(super) fn knowledge_unavailable(req: &Request) -> Response {
+    error(
+        req,
+        StatusCode::SERVICE_UNAVAILABLE,
+        "knowledge_unavailable",
+    )
+}
+
+/// Runs a synchronous `wiki` call on the blocking pool.
+pub(super) async fn blocking<T, F>(wiki: &Wiki, call: F) -> Result<T, WikiError>
+where
+    T: Send + 'static,
+    F: FnOnce(&Wiki) -> Result<T, WikiError> + Send + 'static,
+{
+    let wiki = wiki.clone();
+    tokio::task::spawn_blocking(move || call(&wiki))
+        .await
+        .unwrap_or_else(|join| Err(WikiError::Io(join.to_string())))
 }
 
 pub(super) fn wiki_error(req: &Request, err: WikiError) -> Response {
     match err {
-        WikiError::DocumentNotFound { .. } => error(req, StatusCode::NOT_FOUND, "not_found"),
-        WikiError::PathTraversal(_) | WikiError::InvalidFileName(_) => {
-            error(req, StatusCode::BAD_REQUEST, "invalid_path")
-        }
-        WikiError::InvalidMetadataFilter(_) | WikiError::InvalidToolArguments { .. } => {
-            error(req, StatusCode::BAD_REQUEST, "invalid_arguments")
-        }
+        WikiError::NotFound(_) => error(req, StatusCode::NOT_FOUND, "not_found"),
+        WikiError::InvalidPath(_) => error(req, StatusCode::BAD_REQUEST, "invalid_path"),
+        WikiError::Conflict { .. } => error(req, StatusCode::CONFLICT, "revision_conflict"),
         _ => error(
             req,
             StatusCode::SERVICE_UNAVAILABLE,
@@ -80,14 +104,6 @@ pub(super) fn sha256_hex(bytes: &[u8]) -> String {
         .collect()
 }
 
-pub(super) fn resolve_wiki_scoped_path(engine: &WikiEngine, id: &str) -> String {
-    if let Ok(existing) = engine.get_document(id, GetOptions::default()) {
-        existing.info.scoped_path
-    } else {
-        id.trim_start_matches("wiki/").to_string()
-    }
-}
-
 pub(super) async fn trigger_source_analysis(state: &AppState, rel_path: &str, body: &mut Value) {
     let disabled = state
         .admin_task_control
@@ -98,9 +114,11 @@ pub(super) async fn trigger_source_analysis(state: &AppState, rel_path: &str, bo
     if disabled {
         return;
     }
-    if let Some(ref tm) = state.task_manager
+    let ledger = crate::services::task_flow::collection_ledger(state);
+    if let Some(ref orch) = state.orchestrator
         && let Ok(task) =
-            crate::services::task_flow::submit_wiki_source_analysis(tm, rel_path).await
+            crate::services::task_flow::submit_wiki_source_analysis(orch, ledger.as_ref(), rel_path)
+                .await
     {
         body["analysis"] = serde_json::json!({
             "job_id": task.id,

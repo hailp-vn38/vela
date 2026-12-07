@@ -12,9 +12,9 @@ Các quyết định kiến trúc (Architecture Decision Record) của project, 
 | Đề xuất | Chưa chốt |
 | Đã thay thế | Không còn hiệu lực; xem ADR thay thế |
 
-Trạng thái được trích tự động từ dòng "Status" của từng file và chuẩn hóa; khi cần chính xác, đọc dòng đó trong ADR. **Runtime hiện hành của Task, Wiki và Reminder theo [ADR 0127](0127-orchestrator-flow-task-and-wiki-runtime.md)**, thay thế phần lớn các ADR về Job/plugin cũ (0093–0126).
+Trạng thái được trích tự động từ dòng "Status" của từng file và chuẩn hóa; khi cần chính xác, đọc dòng đó trong ADR. **Runtime hiện hành của Task, Wiki và Reminder theo [ADR 0127](0127-orchestrator-flow-task-and-wiki-runtime.md)**, thay thế phần lớn các ADR về Job/plugin cũ (0093–0126). [ADR 0166](0166-orchestrator-wiki-workspace-crates.md) và [ADR 0167](0167-autoflow-one-task-per-source.md) đã được chấp nhận để thay runtime này, chưa triển khai (hiệu lực khi mã chuyển xong).
 
-Thêm ADR mới: tạo `NNNN-tên-ngắn.md` với số kế tiếp (hiện cao nhất là 0165), có tiêu đề `# ADR NNNN — …`, dòng `Status:` và phần Decision/Consequences.
+Thêm ADR mới: tạo `NNNN-tên-ngắn.md` với số kế tiếp (hiện cao nhất là 0167), có tiêu đề `# ADR NNNN — …`, dòng `Status:` và phần Decision/Consequences.
 
 ## Nền tảng và kiến trúc
 
@@ -167,17 +167,19 @@ Thêm ADR mới: tạo `NNNN-tên-ngắn.md` với số kế tiếp (hiện cao 
 | [0117](0117-knowledge-core-plugin-adapter.md) | Knowledge Core owns durable Wiki publication | Đã thay thế | 0127 |
 | [0126](0126-core-document-anydoc-and-large-tool-results.md) | Native document conversion and durable large Tool Results | Chấp nhận |  |
 | [0126](0126-yt-dlp-cli-provisioned-core-runtime.md) | yt-dlp CLI as a provisioned Core runtime | Chấp nhận |  |
-| [0127](0127-orchestrator-flow-task-and-wiki-runtime.md) | Unified Task, Reminder, and Wiki Auto-Flow Runtime via `orchestrator-flow` | Chấp nhận |  |
+| [0127](0127-orchestrator-flow-task-and-wiki-runtime.md) | Unified Task, Reminder, and Wiki Auto-Flow Runtime via `orchestrator-flow` | Chấp nhận | Sẽ bị thay bởi 0166 khi triển khai |
 | [0128](0128-admin-managed-job-skill-catalog.md) | Admin-Managed Job Skill Catalog with Built-in Defaults and Single-Owner Agent Grants | Chấp nhận |  |
-| [0129](0129-admin-managed-subagent-catalog.md) | Admin-Managed Sub-Agent Catalog with Built-in Specs and Custom Sub-Agents per Flow | Chấp nhận |  |
+| [0129](0129-admin-managed-subagent-catalog.md) | Admin-Managed Sub-Agent Catalog with Built-in Specs and Custom Sub-Agents per Flow | Chấp nhận | Sẽ được sửa bởi 0166, 0167 khi triển khai |
 | [0133](0133-durable-waiting-retry-and-job-budgets.md) | Durable Waiting Retry, Error Classification, and Job Budgets for Background Tasks | Chấp nhận |  |
 | [0134](0134-resumable-tool-operations-and-job-muse-sessions.md) | Resumable Tool Operations and Per-Job Muse Sessions | Chấp nhận |  |
-| [0136](0136-collection-ledger-and-bounded-autoflow-batches.md) | Collection Ledger and Bounded Auto-Flow Batches | Chấp nhận |  |
+| [0136](0136-collection-ledger-and-bounded-autoflow-batches.md) | Collection Ledger and Bounded Auto-Flow Batches | Chấp nhận | Sẽ bị thay một phần bởi 0167 khi triển khai |
 | [0137](0137-subagent-owned-muse-task-sessions.md) | Sub-Agent sở hữu phiên Muse Task | Chấp nhận |  |
-| [0140](0140-server-owned-task-recipes.md) | Server-Owned Task Recipes | Chấp nhận |  |
+| [0140](0140-server-owned-task-recipes.md) | Server-Owned Task Recipes | Chấp nhận | Sẽ được sửa bởi 0166 khi triển khai |
 | [0142](0142-single-skill-discovery-and-builtin-skill-upgrades.md) | Một cách quét Skill Catalog và nâng cấp Built-in Job Skill theo Skill Base Version | Chấp nhận |  |
-| [0143](0143-required-job-skills-preloaded-into-agent-prompts.md) | Required Job Skill được nạp sẵn vào system prompt của Built-in Sub-Agent | Chấp nhận |  |
+| [0143](0143-required-job-skills-preloaded-into-agent-prompts.md) | Required Job Skill được nạp sẵn vào system prompt của Built-in Sub-Agent | Chấp nhận | Sẽ được sửa bởi 0166 khi triển khai |
 | [0144](0144-job-skill-tool-requirements.md) | Job Skill khai báo tool nó cần, server cảnh báo khi Sub-Agent thiếu | Chấp nhận |  |
+| [0166](0166-orchestrator-wiki-workspace-crates.md) | Orchestrator và Wiki là hai crate trong workspace, mỗi crate một store | Chấp nhận, chưa triển khai | Thay 0127; sửa 0129, 0140, 0143 |
+| [0167](0167-autoflow-one-task-per-source.md) | Wiki Auto-Flow: mỗi nguồn một Task, chạy thẳng `wiki_ingestor` | Chấp nhận, chưa triển khai | Thay một phần 0136 |
 
 ## Knowledge, Wiki, Memory
 

@@ -111,7 +111,6 @@ async fn admin_sse_streams_do_not_hold_graceful_shutdown_past_controlled_close_s
         vela_server::config::SecretString::new("lifecycle-sse-signing-secret-0123456789");
     app_config.orchestrator.enabled = true;
     app_config.orchestrator.store_dir = temp_root.join("orch-store");
-    app_config.orchestrator.tasks_store_dir = temp_root.join("tasks-store");
     app_config.orchestrator.reports_dir = temp_root.join("reports");
     app_config.orchestrator.work_dir = temp_root.join("work");
     app_config.orchestrator.prompts_dir = temp_root.join("prompts");
@@ -129,16 +128,21 @@ async fn admin_sse_streams_do_not_hold_graceful_shutdown_past_controlled_close_s
         Some(database),
         Arc::clone(&lifecycle),
     );
-    let runtime = vela_server::services::task_flow::init_from_app_config(
-        &app_config,
-        std::sync::Arc::new(vela_server::providers::ProviderBuildContext::isolated()),
-    )
-    .await
-    .unwrap();
-    state.wiki_engine = runtime.wiki_engine;
-    state.orchestrator = runtime.orchestrator;
-    state.task_manager = runtime.task_manager;
-    state.autoflow_notify = Some(runtime.autoflow_notify);
+    let mut orchestrator_config =
+        orchestrator::OrchestratorConfig::new(temp_root.join("orch-store"));
+    orchestrator_config.default_root_agent = Some("root".to_owned());
+    state.orchestrator = Some(Arc::new(
+        orchestrator::Orchestrator::builder(orchestrator_config)
+            .gateway(orchestrator::test_support::ScriptedGateway::new())
+            .agents(vec![
+                orchestrator::AgentDefinition::new("root", "fake", "test-model")
+                    .with_mode(orchestrator::AgentMode::Primary)
+                    .with_instructions("test"),
+            ])
+            .build()
+            .await
+            .unwrap(),
+    ));
 
     let listening = lifecycle.listening().clone();
     let mut server = tokio::spawn(async move {

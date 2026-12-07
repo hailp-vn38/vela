@@ -1,11 +1,9 @@
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
-use orchestrator_agent_rs::{
-    AgentDefinition, AgentMode, CallerContext, HostTool, LlmBackend, LlmConfig, LlmProviderConfig,
-    ModelRole, Orchestrator, OrchestratorConfig, ProviderAuth, RequestLimits, RunStatus,
-    SecretString, test_support::ScriptedGateway,
+use orchestrator::{
+    AgentDefinition, AgentMode, CallerContext, HostTool, ModelRole, Orchestrator,
+    OrchestratorConfig, RunStatus, test_support::ScriptedGateway,
 };
-use orchestrator_flow_rs::{HtmlTool, HtmlToolKind, HtmlWorkspace};
 use serde_json::json;
 
 use super::FetchRenderedHtmlTool;
@@ -13,19 +11,17 @@ use crate::browser::{
     PageLoad,
     testing::{FakeBrowser, FakeCall},
 };
+use crate::services::task_flow::tools::{HtmlTool, HtmlToolKind, HtmlWorkspace};
 
 #[test]
 fn fetch_rendered_tool_is_read_only_and_reports_missing_browser_clearly() {
     let tool = FetchRenderedHtmlTool::new(
         Arc::new(FakeBrowser::new()),
-        Arc::new(HtmlWorkspace::new("unused")),
+        Arc::new(HtmlWorkspace::default()),
     );
     let descriptor = tool.descriptor();
     assert_eq!(descriptor.name, "fetch_rendered_html");
-    assert_eq!(
-        descriptor.effect,
-        orchestrator_agent_rs::ToolEffect::ReadOnly
-    );
+    assert_eq!(descriptor.effect, orchestrator::ToolEffect::ReadOnly);
     assert!(descriptor.description.contains("no raw-fetch fallback"));
 
     let error = super::crawl_tool_error(crate::browser::crawl::CrawlError::Unavailable(
@@ -82,14 +78,14 @@ async fn fetch_rendered_tool_caches_html_for_same_url_extractor_and_publishes_ar
         final_url: url.into(),
     }));
     browser.set_evaluate_json_result(Ok(json!(html)));
-    let workspace = Arc::new(HtmlWorkspace::new(root.0.join("html")));
+    let workspace = Arc::new(HtmlWorkspace::default());
     let rendered_tool: Arc<dyn HostTool> = Arc::new(FetchRenderedHtmlTool::new(
         Arc::new(browser.clone()),
         Arc::clone(&workspace),
     ));
     let extractor: Arc<dyn HostTool> =
         HtmlTool::new(Arc::clone(&workspace), HtmlToolKind::ExtractArticle);
-    let gateway = ScriptedGateway::new();
+    let gateway = ScriptedGateway::with_provider("test");
     gateway.push_tool_calls(
         "",
         vec![("rendered-call", "fetch_rendered_html", json!({"url": url}))],
@@ -102,37 +98,32 @@ async fn fetch_rendered_tool_caches_html_for_same_url_extractor_and_publishes_ar
 
     let agent = AgentDefinition::new("root", "test", "test")
         .with_mode(AgentMode::Primary)
-        .with_prompt_path(prompt)
+        .with_instructions("test")
         .with_allowed_tools(["fetch_rendered_html", "html_extract_article"]);
-    let orchestrator = Orchestrator::builder(OrchestratorConfig::new(
-        LlmConfig {
-            providers: vec![LlmProviderConfig {
-                id: "test".into(),
-                backend: LlmBackend::OpenAi,
-                endpoint: None,
-                auth: ProviderAuth::ApiKey(SecretString::new("test")),
-                limits: RequestLimits::uniform(Duration::from_secs(5)),
-            }],
-        },
-        vec![agent],
-        root.0.join("orchestrator"),
-    ))
-    .with_gateway(gateway.clone())
-    .register_tool(rendered_tool)
-    .register_tool(extractor)
-    .build()
-    .await
-    .unwrap();
+    let orchestrator = Orchestrator::builder(OrchestratorConfig::new(root.0.join("orchestrator")))
+        .agents(vec![agent])
+        .gateway(gateway.clone())
+        .host_tools(vec![rendered_tool])
+        .host_tools(vec![extractor])
+        .build()
+        .await
+        .unwrap();
 
     let caller = CallerContext::new("owner", "workspace");
-    let session_id = orchestrator.create_session(&caller, "root").await.unwrap();
+    let session_id = orchestrator
+        .sessions()
+        .create(&caller, "root")
+        .await
+        .unwrap();
     let turn = orchestrator
-        .submit(&caller, &session_id, "render and extract".into())
+        .sessions()
+        .submit(&caller, &session_id, "render and extract")
         .await
         .unwrap();
     let result = tokio::time::timeout(Duration::from_secs(10), async {
         loop {
             let result = orchestrator
+                .sessions()
                 .result(&caller, &session_id, &turn.turn_id)
                 .await
                 .unwrap();

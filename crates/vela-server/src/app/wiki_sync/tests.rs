@@ -1,11 +1,21 @@
 use super::*;
 use axum::{Router, extract::State, http::StatusCode, middleware, routing::put};
+use git::{COMMAND_TIMEOUT, GitAuth, ProcessGitRemote};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use wiki::WikiConfig;
+
+fn open_wiki(root: &std::path::Path) -> Wiki {
+    let remote = ProcessGitRemote::new(GitAuth::System, COMMAND_TIMEOUT);
+    Wiki::builder(WikiConfig::new(root))
+        .remote(Arc::new(remote))
+        .open()
+        .unwrap()
+}
 
 #[test]
 fn published_sync_errors_do_not_include_git_stderr() {
     let status = safe_status(SyncStatus::Error {
-        kind: wiki_core::SyncErrorKind::Auth,
+        kind: wiki::SyncErrorKind::Auth,
         message: "fatal: Authentication failed for secret-token".into(),
     });
     assert!(
@@ -77,32 +87,34 @@ async fn sync_times_out_waiting_for_knowledge_writer_and_publishes_timeout_statu
         .output()
         .unwrap();
     assert!(init.status.success());
-    let vault = Arc::new(Vault::open(wiki_core::VaultConfig::new(&root)).unwrap());
-    // Generous enough that the library's own `rm`/git calls never time out under parallel test
-    // load; the gate wait below is still the bound under test.
-    let config = wiki_core::SyncConfig {
+    let wiki = open_wiki(&root);
+    // The git commands keep their generous timeout so they never fail under parallel test
+    // load; the gate wait below, bounded by the service timeout, is what is under test.
+    let config = wiki::SyncConfig {
         remote_url: Some(remote.to_string_lossy().into_owned()),
-        command_timeout: Duration::from_millis(300),
         ..Default::default()
     };
-    let sync = Arc::new(VaultSync::configure(Arc::clone(&vault), config).unwrap());
+    wiki.sync().configure(config).unwrap();
     let gate = Arc::new(KnowledgeWriteGate::default());
     let service = WikiSyncService::new(
-        vault,
-        sync,
+        wiki,
         Arc::clone(&gate),
         None,
         CancellationToken::new(),
+        Duration::from_millis(300),
     );
     let guard = gate.write().await;
     let started = Instant::now();
     let error = service.sync_now().await.unwrap_err();
     assert!(started.elapsed() < Duration::from_secs(2));
-    assert!(matches!(error, SyncError::Timeout { .. }));
+    assert!(matches!(
+        error,
+        SyncRunError::Sync(SyncError::Timeout { .. })
+    ));
     assert!(matches!(
         service.status(),
         SyncStatus::Error {
-            kind: wiki_core::SyncErrorKind::Timeout,
+            kind: wiki::SyncErrorKind::Timeout,
             ..
         }
     ));
@@ -128,24 +140,24 @@ async fn knowledge_route_write_is_committed_after_debounce() {
         .unwrap();
     assert!(init.status.success());
 
-    let vault = Arc::new(Vault::open(wiki_core::VaultConfig::new(&root)).unwrap());
-    let config = wiki_core::SyncConfig {
+    let wiki = open_wiki(&root);
+    let config = wiki::SyncConfig {
         remote_url: Some(remote.to_string_lossy().into_owned()),
-        author: Some(wiki_core::GitAuthor {
+        author: Some(wiki::GitAuthor {
             name: "Test Server".into(),
             email: "test@example.invalid".into(),
         }),
         ..Default::default()
     };
-    let sync = Arc::new(VaultSync::configure(Arc::clone(&vault), config).unwrap());
+    wiki.sync().configure(config).unwrap();
     let gate = Arc::new(KnowledgeWriteGate::default());
     let stopping = CancellationToken::new();
     let service = WikiSyncService::new(
-        Arc::clone(&vault),
-        sync,
+        wiki,
         Arc::clone(&gate),
         None,
         stopping.clone(),
+        COMMAND_TIMEOUT,
     );
     service.start_scheduler(Duration::from_millis(30), Duration::from_secs(3_600));
 
@@ -217,23 +229,23 @@ async fn reader_vault_reports_read_only_and_does_not_start_scheduler() {
         .output()
         .unwrap();
     assert!(init.status.success());
-    let _writer = Arc::new(Vault::open(wiki_core::VaultConfig::new(&root)).unwrap());
-    let reader = Arc::new(Vault::open(wiki_core::VaultConfig::new(&root)).unwrap());
+    let _writer = open_wiki(&root);
+    let reader = open_wiki(&root);
     assert!(!reader.is_writable());
-    let config = wiki_core::SyncConfig {
+    let config = wiki::SyncConfig {
         remote_url: Some(remote.to_string_lossy().into_owned()),
         ..Default::default()
     };
-    let sync = Arc::new(VaultSync::configure(Arc::clone(&reader), config).unwrap());
+    reader.sync().configure(config).unwrap();
     assert!(matches!(
-        sync.status(),
+        reader.sync().status(),
         SyncStatus::Disabled {
             reason: DisabledReason::ReadOnly
         }
     ));
     let gate = Arc::new(KnowledgeWriteGate::default());
     let stopping = CancellationToken::new();
-    let service = WikiSyncService::new(reader, sync, gate, None, stopping.clone());
+    let service = WikiSyncService::new(reader, gate, None, stopping.clone(), COMMAND_TIMEOUT);
     service.start_scheduler(Duration::from_millis(10), Duration::from_millis(20));
     tokio::time::sleep(Duration::from_millis(80)).await;
     assert!(matches!(

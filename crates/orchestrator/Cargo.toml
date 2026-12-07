@@ -1,0 +1,33 @@
+[package]
+name = "orchestrator"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[features]
+test-support = []
+
+[dependencies]
+async-trait.workspace = true
+chrono.workspace = true
+chrono-tz = "0.10.4"
+cron = "0.15.0"
+futures-util.workspace = true
+sha2.workspace = true
+
+serde.workspace = true
+serde_json.workspace = true
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio-rustls", "sqlite", "macros", "migrate"] }
+thiserror.workspace = true
+# Khai tokio trực tiếp, không dùng bản của workspace (bản đó bật feature process).
+tokio = { version = "1.54.1", features = ["sync", "time", "rt", "macros", "fs", "io-util"] }
+tokio-util.workspace = true
+tracing.workspace = true
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+tokio = { version = "1.54.1", features = ["test-util"] }
+tempfile = "3"
+orchestrator = { path = ".", features = ["test-support"] }

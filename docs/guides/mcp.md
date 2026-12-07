@@ -89,7 +89,7 @@ max_result_chars = 12000
 
 Xác thực `Authorization: Bearer <token>` hoặc `X-API-Key`; **không** dùng Admin token. `read_token` chỉ đọc, `write_token` đọc-ghi; quản lý token qua `/system-mcp/knowledge/tokens`. Biến: `VOICE_WIKI_MCP_ENABLED`, `…_TOKEN`, `…_READ_TOKEN`, `…_WRITE_TOKEN`. Ghi đi qua cổng ghi kiểm soát.
 
-Binary stdio `wiki-mcp` (crate `crates/wiki-mcp`) phục vụ cùng bộ tool cho client cục bộ ([crates/wiki-mcp](../../crates/wiki-mcp/README.md)).
+Binary stdio `wiki-mcp` (crate `crates/wiki`, build `cargo build -p wiki --features mcp --bin wiki-mcp`) phục vụ cùng bộ tool cho client cục bộ ([crates/wiki](../../crates/wiki/Cargo.toml)).
 
 ## 5. Vision
 

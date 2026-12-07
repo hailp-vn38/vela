@@ -1,5 +1,11 @@
 use super::*;
 use crate::tools::external_mcp::registry::{ExternalToolCatalog, validate_external_tool_schema};
+use serde_json::json;
+
+/// Read-only clients see the read-only tools minus those with a writing mode.
+fn is_read_only_wiki_tool(name: &str) -> bool {
+    wiki::is_read_only(name) && !["wiki_lint", "wiki_log", "wiki_schema"].contains(&name)
+}
 
 struct TempVaultDir(PathBuf);
 
@@ -9,14 +15,16 @@ impl Drop for TempVaultDir {
     }
 }
 
-fn test_engine() -> (TempVaultDir, Arc<WikiEngine>) {
+fn test_engine() -> (TempVaultDir, Wiki) {
     let path = std::env::temp_dir().join(format!(
         "voice-agent-knowledge-mcp-test-{}",
         uuid::Uuid::new_v4()
     ));
     std::fs::create_dir_all(&path).expect("create temp vault dir");
-    let engine = WikiEngine::open(&path).expect("open wiki engine");
-    (TempVaultDir(path), Arc::new(engine))
+    let engine = Wiki::builder(wiki::WikiConfig::new(&path))
+        .open()
+        .expect("open wiki");
+    (TempVaultDir(path), engine)
 }
 
 fn test_ctx(access: KnowledgeMcpAccess) -> KnowledgeToolContext {
@@ -31,11 +39,12 @@ fn test_ctx(access: KnowledgeMcpAccess) -> KnowledgeToolContext {
 fn all_published_schemas_pass_external_mcp_schema_validation() {
     let (_dir, engine) = test_engine();
     let expected_ro = engine
-        .llm_tool_definitions()
+        .tools()
+        .definitions()
         .iter()
         .filter(|s| is_read_only_wiki_tool(&s.name))
         .count();
-    let expected_rw = engine.llm_tool_definitions().len() + 1;
+    let expected_rw = engine.tools().definitions().len() + 1;
     let mcp = KnowledgeMcp::new(engine, None, true, 12_000);
 
     let ro_tools = mcp.list_tools(&test_ctx(KnowledgeMcpAccess::ReadOnly));
@@ -255,11 +264,9 @@ async fn read_write_caller_can_write_query_and_stage_sources() {
 fn runtime_token_lifecycle_redaction_and_dynamic_concurrency() {
     let (dir, engine) = test_engine();
     let cfg = WikiMcpConfig::default();
-    let vault =
-        Arc::new(Vault::open(wiki_core::VaultConfig::new(&engine.config().data_root)).unwrap());
+    let wiki = engine;
     let handles = KnowledgeMcp::from_config_pair(
-        engine,
-        vault,
+        wiki,
         Arc::new(crate::app::KnowledgeWriteGate::default()),
         None,
         &cfg,
@@ -343,7 +350,7 @@ fn runtime_token_lifecycle_redaction_and_dynamic_concurrency() {
 #[tokio::test]
 async fn wiki_write_tools_normalize_markdown_tables_for_external_markdown_apps() {
     let (_dir, engine) = test_engine();
-    let mcp = KnowledgeMcp::new(Arc::clone(&engine), None, true, 12_000);
+    let mcp = KnowledgeMcp::new(engine.clone(), None, true, 12_000);
     let rw_ctx = test_ctx(KnowledgeMcpAccess::ReadWrite);
 
     let raw_content = [
@@ -381,14 +388,10 @@ async fn wiki_write_tools_normalize_markdown_tables_for_external_markdown_apps()
     .await
     .expect("wiki_write_file should succeed");
 
-    let saved = engine
-        .get_document(
-            "wiki/syntheses/trading/fvg-synthesis.md",
-            llm_wiki::GetOptions {
-                include_frontmatter: true,
-                ..Default::default()
-            },
-        )
+    let saved = mcp
+        .wiki
+        .files()
+        .read("wiki/syntheses/trading/fvg-synthesis.md")
         .expect("read saved wiki synthesis")
         .content;
 

@@ -1,5 +1,5 @@
 use super::*;
-use orchestrator_agent_rs::{OperationUpdate, ToolOperation, ToolOperationStatus};
+use orchestrator::{OperationUpdate, ToolOperation, ToolOperationStatus};
 
 /// Persists the exact pending request before every remote send, including repairs.
 /// The original request fields remain available for recovery signature matching.

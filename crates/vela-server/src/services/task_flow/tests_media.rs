@@ -2,7 +2,12 @@ use super::*;
 
 #[tokio::test]
 async fn catalog_media_backend_and_reasoning_tag_wire_provider_capabilities() {
+    use super::tools::media::types::{ImageGenerationRequest, TtsSynthesisRequest};
     use crate::config::SecretString;
+    use crate::services::task_flow::tools::media::types::{
+        MediaCallContext, VideoGenerationRequest,
+    };
+    use crate::services::task_flow::tools::media::video::VideoGeneratorBackend;
     use axum::{
         Json, Router,
         http::{HeaderMap, StatusCode, header},
@@ -10,11 +15,7 @@ async fn catalog_media_backend_and_reasoning_tag_wire_provider_capabilities() {
         routing::post,
     };
     use base64::{Engine as _, engine::general_purpose::STANDARD};
-    use orchestrator_agent_rs::ReasoningEffort;
-    use orchestrator_flow_rs::{
-        ImageGenerationRequest, ImageGeneratorBackend, TtsSynthesisRequest, TtsSynthesizerBackend,
-        VideoGenerationRequest, VideoGeneratorBackend,
-    };
+    use orchestrator::ReasoningEffort;
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base_url = format!("http://{}/v1", listener.local_addr().unwrap());
@@ -100,8 +101,7 @@ async fn catalog_media_backend_and_reasoning_tag_wire_provider_capabilities() {
         worker_llm_provider: "llm_reasoner".into(),
         ..PersistedBackgroundSettings::default()
     };
-    let (_, defs) =
-        build_agent_definitions(&OrchestratorSectionConfig::default(), &settings, &catalog);
+    let defs = build_agent_definitions(&OrchestratorSectionConfig::default(), &settings, &catalog);
     let daily_root = defs.iter().find(|d| d.id == "daily_root").unwrap();
     assert_eq!(
         daily_root.llm.reasoning_effort,
@@ -110,7 +110,7 @@ async fn catalog_media_backend_and_reasoning_tag_wire_provider_capabilities() {
     );
 
     let backend = CatalogMediaBackend::from_catalog(catalog).with_settings(settings);
-    let call_ctx = orchestrator_flow_rs::MediaCallContext::default();
+    let call_ctx = MediaCallContext::default();
     let img = backend
         .generate_image(
             &ImageGenerationRequest {
@@ -124,7 +124,7 @@ async fn catalog_media_backend_and_reasoning_tag_wire_provider_capabilities() {
                 reference_images: Vec::new(),
                 transparent_background: false,
             },
-            &call_ctx,
+            &call_ctx.cancel,
         )
         .await
         .unwrap();
@@ -247,7 +247,7 @@ async fn catalog_media_backend_and_reasoning_tag_wire_provider_capabilities() {
                 reference_images: Vec::new(),
                 transparent_background: false,
             },
-            &call_ctx,
+            &call_ctx.cancel,
         )
         .await
         .unwrap();
@@ -286,17 +286,17 @@ async fn catalog_media_backend_and_reasoning_tag_wire_provider_capabilities() {
                 reference_images: Vec::new(),
                 transparent_background: false,
             },
-            &call_ctx,
+            &call_ctx.cancel,
         )
         .await
         .unwrap();
     assert_eq!(
         default_dim_img.width,
-        orchestrator_flow_rs::DEFAULT_PNG_WIDTH
+        super::tools::media::DEFAULT_PNG_WIDTH
     );
     assert_eq!(
         default_dim_img.height,
-        orchestrator_flow_rs::DEFAULT_PNG_HEIGHT
+        super::tools::media::DEFAULT_PNG_HEIGHT
     );
 
     server.abort();
@@ -304,7 +304,8 @@ async fn catalog_media_backend_and_reasoning_tag_wire_provider_capabilities() {
 
 #[tokio::test]
 async fn asr_provider_catalog_validation_and_server_asr_transcribe_backend() {
-    use orchestrator_flow_rs::{AsrTranscriberBackend, AsrTranscriptionRequest, inspect_wav_bytes};
+    use super::tools::media::asr::audio_io::inspect_wav_bytes;
+    use super::tools::media::types::AsrTranscriptionRequest;
     use std::collections::BTreeMap;
 
     let cfg = OrchestratorSectionConfig::default();
@@ -445,12 +446,36 @@ async fn asr_provider_catalog_validation_and_server_asr_transcribe_backend() {
         agents: ok_agents,
         ..Default::default()
     };
-    let (orch_providers, _) = build_agent_definitions(&cfg, &settings, &catalog);
-    assert!(
-        !orch_providers
-            .iter()
-            .any(|p| p.id == "config:asr:zipformer_vi"),
-        "ASR adapters must not be registered as OpenAI-compatible chat LLM providers"
+    let _ = build_agent_definitions(&cfg, &settings, &catalog);
+    let gateway = model_gateway::ServerModelGateway::new(
+        &catalog,
+        &crate::providers::ProviderBuildContext::isolated(),
+        None,
+        None,
+    );
+    let chat = orchestrator::ModelRequest {
+        provider_id: "config:asr:zipformer_vi".into(),
+        model_id: "zipformer".into(),
+        system: String::new(),
+        messages: vec![orchestrator::ModelMessage::text(
+            orchestrator::ModelRole::User,
+            "hello",
+        )],
+        tools: Vec::new(),
+        params: Default::default(),
+        limits: Default::default(),
+    };
+    assert_eq!(
+        orchestrator::ModelGateway::complete(
+            &gateway,
+            &chat,
+            &tokio_util::sync::CancellationToken::new(),
+            &|_| {},
+        )
+        .await
+        .unwrap_err(),
+        orchestrator::GatewayError::NotConfigured,
+        "ASR adapters must not serve OpenAI-compatible chat LLM requests"
     );
 
     // Server native ASR runtime integration via `CatalogMediaBackend`
@@ -530,7 +555,7 @@ async fn asr_provider_catalog_validation_and_server_asr_transcribe_backend() {
     assert_eq!(payload.text, "Xin chào từ Zipformer (16000 mẫu 16kHz)");
     assert_eq!(
         payload.segments,
-        vec![orchestrator_flow_rs::TranscribedAudioSegment {
+        vec![super::tools::media::types::TranscribedAudioSegment {
             start_ms: 0,
             end_ms: 1_000,
             text: "Xin chào từ Zipformer (16000 mẫu 16kHz)".into(),
@@ -684,7 +709,7 @@ fn tts_constraints_and_voice_resolution_across_all_adapters() {
 
 #[tokio::test]
 async fn server_tts_runtime_synthesizes_with_female_voice_override_when_bound_to_male_default() {
-    use orchestrator_flow_rs::{TtsSynthesisRequest, TtsSynthesizerBackend};
+    use super::tools::media::types::TtsSynthesisRequest;
 
     struct RecordingVieneuTts {
         model: &'static str,
@@ -1038,40 +1063,5 @@ fn chillaudio_validate_and_synthesize_diagnostic_accept_supported_voices() {
             "deepseek/deepseek-r1:free"
         ),
         ("deepseek/deepseek-r1:free", None)
-    );
-}
-
-#[test]
-fn normalized_wiki_host_tool_preserves_inner_tool_timeout_for_long_media_tasks() {
-    struct LongVideoTool;
-
-    #[async_trait::async_trait]
-    impl HostTool for LongVideoTool {
-        fn descriptor(&self) -> ToolDescriptor {
-            ToolDescriptor {
-                name: "video_create".to_string(),
-                description: "Create a video".to_string(),
-                input_schema: serde_json::json!({ "type": "object" }),
-                effect: orchestrator_agent_rs::ToolEffect::Mutating,
-            }
-        }
-
-        fn timeout(&self) -> Option<Duration> {
-            Some(Duration::from_secs(1800))
-        }
-
-        async fn execute(&self, _ctx: ToolContext, _args: Value) -> Result<ToolOutcome, ToolError> {
-            unreachable!()
-        }
-    }
-
-    let wrapped = NormalizedWikiHostTool {
-        inner: Arc::new(LongVideoTool),
-        recipe_start_manager: Arc::new(std::sync::OnceLock::new()),
-    };
-    assert_eq!(
-        wrapped.timeout(),
-        Some(Duration::from_secs(1800)),
-        "NormalizedWikiHostTool must forward custom HostTool::timeout() so video_create is not killed at 300s"
     );
 }

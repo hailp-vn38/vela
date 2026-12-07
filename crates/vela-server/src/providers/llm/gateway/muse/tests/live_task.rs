@@ -2,7 +2,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use orchestrator_agent_rs::{OperationUpdate, ToolOperation, ToolOperationStatus};
+use orchestrator::{OperationUpdate, ToolOperation, ToolOperationStatus};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};

@@ -178,7 +178,7 @@ fn resolved_llm_provider_exposes_capability_tags_and_enforces_agent_compatibilit
         serde_json::json!(["chat", "reasoning", "image", "video"])
     );
 
-    let (_, defs) = crate::services::task_flow::build_agent_definitions(
+    let defs = crate::services::task_flow::build_agent_definitions(
         &crate::config::OrchestratorSectionConfig::default(),
         &settings,
         &catalog,
@@ -479,15 +479,19 @@ fn muse_gateway_provider_in_catalog_supports_media_and_custom_executor() {
         agents,
         ..Default::default()
     };
-    let (orch_providers, defs) = build_agent_definitions(&cfg, &settings, &catalog);
-    let muse_orch = orch_providers
-        .iter()
-        .find(|p| p.id == "muse_media")
-        .expect("muse_media registered with CustomExecutor");
-    assert!(matches!(
-        muse_orch.auth,
-        orchestrator_agent_rs::ProviderAuth::CustomExecutor(_)
-    ));
+    let defs = build_agent_definitions(&cfg, &settings, &catalog);
+    let gateway = model_gateway::ServerModelGateway::new(
+        &catalog,
+        &crate::providers::ProviderBuildContext::isolated(),
+        None,
+        None,
+    );
+    assert!(
+        orchestrator::ModelGateway::providers(&gateway)
+            .iter()
+            .any(|p| p.id == "muse_media"),
+        "muse_media registered in the server gateway"
+    );
     let media_def = defs.iter().find(|d| d.id == "media_creator").unwrap();
     assert_eq!(media_def.provider_id, DEFAULT_ORCHESTRATOR_PROVIDER_REF);
     assert!(
@@ -500,7 +504,10 @@ fn muse_gateway_provider_in_catalog_supports_media_and_custom_executor() {
     assert!(proc_spec.available_tools.contains(&"video_concat"));
 
     let backend = CatalogMediaBackend::from_catalog(catalog).with_settings(settings);
-    let backend_vc = orchestrator_flow_rs::VideoGeneratorBackend::video_constraints(&backend);
+    let backend_vc =
+        crate::services::task_flow::tools::media::video::VideoGeneratorBackend::video_constraints(
+            &backend,
+        );
     assert_eq!(backend_vc.max_clip_duration_secs, 10);
     assert_eq!(backend_vc.max_clips_per_call, 6);
     assert_eq!(backend_vc.max_total_duration_secs, 120);
@@ -536,7 +543,7 @@ fn muse_gateway_provider_in_catalog_supports_media_and_custom_executor() {
     )
     .unwrap();
     let multi_payload = crate::services::task_flow::agent_settings::build_generated_video_payload(
-        &orchestrator_flow_rs::VideoGenerationRequest {
+        &crate::services::task_flow::tools::media::types::VideoGenerationRequest {
             prompt: "Two scenes".into(),
             title: None,
             filename: "two-scenes.mp4".into(),

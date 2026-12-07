@@ -518,6 +518,7 @@ pub(crate) async fn open_sse_stream(
     config: &LlmGatewayConfig,
     request: &LlmRequest,
     err_slot: &CallDetailSink,
+    strict_completion: bool,
 ) -> Result<LlmEventStream, FailureKind> {
     let body = build_gemini_envelope(lease, config, request, None);
     let mut resp = send_gemini_request(
@@ -538,8 +539,12 @@ pub(crate) async fn open_sse_stream(
         let mut usage = None;
         let mut activity = super::provider::ActivityThrottle::new();
 
+        let mut finished = false;
         loop {
-            let chunk_opt = match resp.chunk().await {
+            let Some(chunk) = super::provider::next_chunk(&tx, &mut resp).await else {
+                return;
+            };
+            let chunk_opt = match chunk {
                 Ok(Some(c)) => Some(c),
                 Ok(None) => None,
                 Err(_) => {
@@ -572,9 +577,14 @@ pub(crate) async fn open_sse_stream(
                     return;
                 }
                 if let Ok(val) = serde_json::from_str::<Value>(payload) {
+                    if strict_completion && val.get("error").is_some_and(|error| !error.is_null()) {
+                        let _ = tx.send(Err(LlmError::Failed));
+                        return;
+                    }
                     if let Some(parsed_usage) = parse_usage(&val) {
                         usage = Some(parsed_usage);
                     }
+                    finished |= has_finish_reason(&val);
                     emit_gemini_response_parts(&val, &mut tool_seq, &tx);
                 }
             }
@@ -593,6 +603,7 @@ pub(crate) async fn open_sse_stream(
                 if let Some(parsed_usage) = parse_usage(&val) {
                     usage = Some(parsed_usage);
                 }
+                finished |= has_finish_reason(&val);
                 emit_gemini_response_parts(&val, &mut tool_seq, &tx);
             }
         } else if trailing.starts_with('{')
@@ -601,9 +612,13 @@ pub(crate) async fn open_sse_stream(
             if let Some(parsed_usage) = parse_usage(&val) {
                 usage = Some(parsed_usage);
             }
+            finished |= has_finish_reason(&val);
             emit_gemini_response_parts(&val, &mut tool_seq, &tx);
         }
 
+        if strict_completion && !finished {
+            return;
+        }
         if let Some(usage) = usage {
             let _ = tx.send(Ok(LlmEvent::Usage(usage)));
         }
@@ -661,4 +676,19 @@ pub(crate) async fn execute_vision(
         return Err(FailureKind::Fatal);
     }
     Ok(LlmOutput::Text(trimmed))
+}
+
+fn has_finish_reason(value: &Value) -> bool {
+    let response = value.get("response").unwrap_or(value);
+    response
+        .get("candidates")
+        .and_then(Value::as_array)
+        .is_some_and(|candidates| {
+            candidates.iter().any(|candidate| {
+                candidate
+                    .get("finishReason")
+                    .and_then(Value::as_str)
+                    .is_some()
+            })
+        })
 }

@@ -29,7 +29,7 @@ LLM round ─► start_tool_batch ─► resolve_tool(name) ─► ToolTarget �
         └──────────────► ToolOutcome ─► to_tool_result() ─► history ─► delivery (LlmThenTts/DirectTts/Silent)
 
 Inbound:  /mcp/system    ─► app/mcp_server/mod.rs       (JWT + jti) ─► SystemMcp
-          /mcp/knowledge ─► app/mcp_server/knowledge.rs (token/API key) ─► KnowledgeMcp ─► wiki-mcp ToolHost
+          /mcp/knowledge ─► app/mcp_server/knowledge.rs (token/API key) ─► KnowledgeMcp ─► wiki::WikiTools
 ```
 
 ## 2. Điểm làm tốt (nên giữ)

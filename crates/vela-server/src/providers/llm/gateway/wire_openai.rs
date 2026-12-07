@@ -73,6 +73,7 @@ pub(crate) async fn open_sse_stream(
     config: &LlmGatewayConfig,
     request: &LlmRequest,
     detail_sink: &CallDetailSink,
+    strict_completion: bool,
 ) -> Result<LlmEventStream, FailureKind> {
     let url = format!("{}/chat/completions", endpoint_base.trim_end_matches('/'));
     let messages: Vec<Value> = request
@@ -171,7 +172,10 @@ pub(crate) async fn open_sse_stream(
         let mut activity = super::provider::ActivityThrottle::new();
 
         loop {
-            let chunk_opt = match resp.chunk().await {
+            let Some(chunk) = super::provider::next_chunk(&tx, &mut resp).await else {
+                return;
+            };
+            let chunk_opt = match chunk {
                 Ok(Some(c)) => Some(c),
                 Ok(None) => None,
                 Err(_) => {
@@ -206,8 +210,16 @@ pub(crate) async fn open_sse_stream(
                     return;
                 }
                 let Ok(val) = serde_json::from_str::<Value>(payload) else {
+                    if strict_completion {
+                        let _ = tx.send(Err(LlmError::Failed));
+                        return;
+                    }
                     continue;
                 };
+                if strict_completion && val.get("error").is_some_and(|error| !error.is_null()) {
+                    let _ = tx.send(Err(LlmError::Failed));
+                    return;
+                }
                 if let Some(parsed_usage) = val.get("usage").and_then(parse_usage) {
                     usage = Some(parsed_usage);
                 }
@@ -250,6 +262,10 @@ pub(crate) async fn open_sse_stream(
             if is_eof {
                 break;
             }
+        }
+
+        if strict_completion {
+            return;
         }
 
         emit_usage(usage, &tx);

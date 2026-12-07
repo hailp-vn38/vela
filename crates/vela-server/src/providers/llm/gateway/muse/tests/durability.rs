@@ -11,7 +11,7 @@ use crate::providers::llm::{
     DurableMediaProvider, LlmError, LlmOperation, OperationJournal, OperationState,
 };
 use crate::services::llm_gateway::{GatewayBinding, GatewayVendor};
-use orchestrator_agent_rs::{OperationUpdate, ToolOperation, ToolOperationStatus};
+use orchestrator::{OperationUpdate, ToolOperation, ToolOperationStatus};
 
 #[derive(Default)]
 struct Journal(Mutex<Vec<OperationUpdate>>);
@@ -155,7 +155,7 @@ async fn restored_session_cleanup_reconnects_without_generating_media() {
         lease.access_token.expose(),
         Some(transport),
     );
-    restore_job_sessions_from_operations(&[orchestrator_agent_rs::ToolOperationSummary {
+    restore_job_sessions_from_operations(&[orchestrator::ToolOperationSummary {
         operation: op,
         invocation_status: "completed".into(),
         root_session_id: "restored-cleanup-only".into(),
@@ -434,7 +434,7 @@ async fn cleanup_deletes_all_remote_sessions_of_one_job() {
         lease.access_token.expose(),
         Some(transport),
     );
-    let summaries = [old, new].map(|operation| orchestrator_agent_rs::ToolOperationSummary {
+    let summaries = [old, new].map(|operation| orchestrator::ToolOperationSummary {
         operation,
         invocation_status: "completed".into(),
         root_session_id: "multi-session-cleanup".into(),
@@ -487,40 +487,6 @@ async fn spike_probe_reads_history_and_file_without_the_original_stream() {
     );
 }
 
-/// Gọi `render` ở lượt đầu, rồi kết thúc bằng text.
-#[derive(Debug)]
-struct RenderThenFinish(std::sync::atomic::AtomicUsize);
-
-#[async_trait::async_trait]
-impl orchestrator_agent_rs::CustomModelExecutor for RenderThenFinish {
-    fn routing_fingerprint(&self) -> String {
-        "test-render-then-finish".into()
-    }
-
-    async fn complete(
-        &self,
-        _request: &orchestrator_agent_rs::ModelRequest,
-        _cancel: &tokio_util::sync::CancellationToken,
-        _sink: orchestrator_agent_rs::StreamSink<'_>,
-    ) -> Result<orchestrator_agent_rs::ModelResponse, orchestrator_agent_rs::GatewayError> {
-        let first = self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0;
-        Ok(orchestrator_agent_rs::ModelResponse {
-            text: if first { String::new() } else { "done".into() },
-            finish_reason: if first { "tool_calls" } else { "stop" }.into(),
-            tool_calls: if first {
-                vec![orchestrator_agent_rs::ModelToolCall {
-                    id: "render-1".into(),
-                    name: "render".into(),
-                    arguments: serde_json::json!({}),
-                }]
-            } else {
-                Vec::new()
-            },
-            usage: None,
-        })
-    }
-}
-
 /// Ghi operation của Job Session như `video_create`, rồi giữ run sống tới khi test cho phép.
 struct RenderGate {
     account_key: String,
@@ -531,21 +497,21 @@ struct RenderGate {
 struct RenderTool(std::sync::Arc<RenderGate>);
 
 #[async_trait::async_trait]
-impl orchestrator_agent_rs::HostTool for RenderTool {
-    fn descriptor(&self) -> orchestrator_agent_rs::ToolDescriptor {
-        orchestrator_agent_rs::ToolDescriptor {
+impl orchestrator::HostTool for RenderTool {
+    fn descriptor(&self) -> orchestrator::ToolDescriptor {
+        orchestrator::ToolDescriptor {
             name: "render".into(),
             description: "holds the run open while a job session exists".into(),
             input_schema: serde_json::json!({ "type": "object", "properties": {} }),
-            effect: orchestrator_agent_rs::ToolEffect::Resumable,
+            effect: orchestrator::ToolEffect::Resumable,
         }
     }
 
     async fn execute(
         &self,
-        context: orchestrator_agent_rs::ToolContext,
+        context: orchestrator::ToolContext,
         _args: serde_json::Value,
-    ) -> Result<orchestrator_agent_rs::ToolOutcome, orchestrator_agent_rs::ToolError> {
+    ) -> Result<orchestrator::ToolOutcome, orchestrator::ToolError> {
         let operation = context.operation();
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -570,7 +536,7 @@ impl orchestrator_agent_rs::HostTool for RenderTool {
                 ..Default::default()
             })
             .await?;
-        Ok(orchestrator_agent_rs::ToolOutcome {
+        Ok(orchestrator::ToolOutcome {
             call_id: context.scope().tool_call_id.clone(),
             content: "rendered".into(),
             metadata: serde_json::json!({}),
@@ -586,9 +552,8 @@ async fn terminal_release_waits_for_the_active_run_then_deletes_the_session_once
         providers::ProviderBuildContext,
         services::task_flow::release_terminal_job_sessions_with_context,
     };
-    use orchestrator_agent_rs::{
-        AgentDefinition, AgentMode, CallerContext, LlmBackend, LlmConfig, LlmProviderConfig,
-        Orchestrator, OrchestratorConfig, ProviderAuth, RequestLimits, RunStatus,
+    use orchestrator::{
+        AgentDefinition, AgentMode, CallerContext, Orchestrator, OrchestratorConfig, RunStatus,
     };
 
     let acc = FakeVmAccount::new(vec![]);
@@ -616,35 +581,31 @@ async fn terminal_release_waits_for_the_active_run_then_deletes_the_session_once
         recorded: tokio::sync::Notify::new(),
         finish: tokio::sync::Notify::new(),
     });
-    let orchestrator = Orchestrator::builder(OrchestratorConfig::new(
-        LlmConfig {
-            providers: vec![LlmProviderConfig {
-                id: "test".into(),
-                backend: LlmBackend::OpenAi,
-                endpoint: None,
-                auth: ProviderAuth::CustomExecutor(std::sync::Arc::new(RenderThenFinish(
-                    Default::default(),
-                ))),
-                limits: RequestLimits::uniform(Duration::from_secs(10)),
-            }],
-        },
-        vec![
+    let gateway = orchestrator::test_support::ScriptedGateway::with_provider("test");
+    gateway.push_tool_calls("", vec![("render-1", "render", serde_json::json!({}))]);
+    gateway.push_text("done");
+    let orchestrator = Orchestrator::builder(OrchestratorConfig::new(dir.join("store")))
+        .gateway(gateway)
+        .agents(vec![
             AgentDefinition::new("root", "test", "model")
                 .with_mode(AgentMode::Primary)
-                .with_prompt_path(&prompt)
+                .with_instructions("test")
                 .with_allowed_tools(["render"]),
-        ],
-        dir.join("store"),
-    ))
-    .register_tool(std::sync::Arc::new(RenderTool(gate.clone())))
-    .build()
-    .await
-    .unwrap();
+        ])
+        .host_tools(vec![std::sync::Arc::new(RenderTool(gate.clone()))])
+        .build()
+        .await
+        .unwrap();
 
     let caller = CallerContext::new("alice", "ws1");
-    let session_id = orchestrator.create_session(&caller, "root").await.unwrap();
+    let session_id = orchestrator
+        .sessions()
+        .create(&caller, "root")
+        .await
+        .unwrap();
     let turn = orchestrator
-        .submit(&caller, &session_id, "render it".into())
+        .sessions()
+        .submit(&caller, &session_id, "render it")
         .await
         .unwrap();
     tokio::time::timeout(Duration::from_secs(20), gate.recorded.notified())
@@ -661,6 +622,7 @@ async fn terminal_release_waits_for_the_active_run_then_deletes_the_session_once
     gate.finish.notify_one();
     tokio::time::timeout(Duration::from_secs(20), async {
         while orchestrator
+            .sessions()
             .result(&caller, &session_id, &turn.turn_id)
             .await
             .unwrap()
@@ -673,14 +635,14 @@ async fn terminal_release_waits_for_the_active_run_then_deletes_the_session_once
     .await
     .expect("run must finish");
 
-    let ops = orchestrator.list_tool_operations().await.unwrap();
+    let ops = orchestrator.operations().list().await.unwrap();
     restore_job_sessions_from_operations(&ops).await;
     assert!(
         release_terminal_job_sessions_with_context(&orchestrator, &session_id, &build_context)
             .await
     );
     assert_eq!(acc.deleted_sessions(), ["terminal-release-session"]);
-    let ops = orchestrator.list_tool_operations().await.unwrap();
+    let ops = orchestrator.operations().list().await.unwrap();
     assert!(ops[0].operation.remote_deleted_at.is_some());
 
     orchestrator.shutdown().await.unwrap();

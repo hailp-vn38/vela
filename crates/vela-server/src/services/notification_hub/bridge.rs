@@ -3,7 +3,9 @@ use super::types::{
     NotificationTopic,
 };
 use crate::database::notifications::DueReminder;
-use orchestrator_flow_rs::{ScheduleView, TaskEvent, TaskStatus, TaskView};
+use crate::services::task_flow::admin_views::flow_id_of;
+use crate::services::task_flow::wiki_agents::is_wiki_task;
+use orchestrator::{ScheduleView, Task, TaskEvent, TaskStatus};
 use serde_json::json;
 
 fn excerpt(input: &str, max_chars: usize) -> String {
@@ -61,7 +63,7 @@ pub fn from_task_reminder_due(schedule: &ScheduleView) -> NotificationInput {
     }
 }
 
-pub fn from_task_terminal(task: &TaskView) -> Option<NotificationInput> {
+pub fn from_task_terminal(task: &Task) -> Option<NotificationInput> {
     match task.status {
         TaskStatus::Completed => {
             let summary = task
@@ -72,7 +74,7 @@ pub fn from_task_terminal(task: &TaskView) -> Option<NotificationInput> {
                 .filter(|s| !s.is_empty())
                 .unwrap_or("Tác vụ đã hoàn tất.");
 
-            let is_wiki_flow = task.flow_id == "wiki" || task.agent_id == "wiki_root";
+            let is_wiki_flow = is_wiki_task(task);
             if is_wiki_flow {
                 Some(NotificationInput {
                     dedup_key: Some(format!("wiki_task_completed:{}", task.id)),
@@ -86,7 +88,7 @@ pub fn from_task_terminal(task: &TaskView) -> Option<NotificationInput> {
                     },
                     metadata: json!({
                         "task_id": task.id,
-                        "related_wiki_links": task.related_wiki_links,
+                        "related_wiki_links": task.references,
                         "resource_href": "/knowledge",
                     }),
                 })
@@ -102,7 +104,7 @@ pub fn from_task_terminal(task: &TaskView) -> Option<NotificationInput> {
                         source_id: Some(task.id.clone()),
                     },
                     metadata: json!({
-                        "flow_id": task.flow_id,
+                        "flow_id": flow_id_of(task),
                         "agent_id": task.agent_id,
                         "resource_href": format!("/jobs/{}", task.id),
                     }),
@@ -128,7 +130,7 @@ pub fn from_task_terminal(task: &TaskView) -> Option<NotificationInput> {
                     source_id: Some(task.id.clone()),
                 },
                 metadata: json!({
-                    "flow_id": task.flow_id,
+                    "flow_id": flow_id_of(task),
                     "agent_id": task.agent_id,
                     "error_code": task.error_code,
                     "resource_href": format!("/jobs/{}", task.id),
@@ -174,7 +176,7 @@ pub fn from_schedule_triggered(
 pub fn from_task_event(event: &TaskEvent) -> Option<NotificationInput> {
     match event {
         TaskEvent::ReminderDue { schedule } => Some(from_task_reminder_due(schedule)),
-        TaskEvent::TaskTerminal { task } => from_task_terminal(task),
+        TaskEvent::Terminal { task } => from_task_terminal(task),
         TaskEvent::ScheduleTriggered {
             schedule,
             spawned_task_id,

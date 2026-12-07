@@ -118,6 +118,39 @@ class PruneTest(unittest.TestCase):
         self.assertEqual(report.files, 1)
         self.assertEqual(report.bytes, 2048)
 
+    def incremental(self, name, age=0):
+        path = self.target / 'debug' / 'incremental' / name
+        (path / 's-session').mkdir(parents=True)
+        stamp = time.time() - age
+        os.utime(path, (stamp, stamp))
+        return path
+
+    def test_auto_keeps_every_recent_incremental_cache_of_a_crate(self):
+        # The lib, its unit-test build and a bin of the same name share one crate name.
+        caches = [self.incremental(f'vela_server-{suffix}', age=60 * n) for n, suffix in enumerate('abc')]
+
+        self.prune('auto')
+
+        self.assertTrue(all(cache.exists() for cache in caches))
+
+    def test_auto_removes_incremental_caches_left_unused(self):
+        recent = self.incremental('vela_server-a', age=60)
+        stale = self.incremental('vela_server-b', age=pruner.INCREMENTAL_MAX_AGE_SECONDS + 60)
+
+        self.prune('auto')
+
+        self.assertTrue(recent.exists())
+        self.assertFalse(stale.exists())
+
+    def test_aggressive_keeps_only_the_newest_incremental_cache_of_a_crate(self):
+        newest = self.incremental('vela_server-a', age=60)
+        older = self.incremental('vela_server-b', age=120)
+
+        self.prune('aggressive')
+
+        self.assertTrue(newest.exists())
+        self.assertFalse(older.exists())
+
     def test_missing_target_is_not_an_error(self):
         report = pruner.prune(self.root, self.target / 'absent', 'aggressive', build_running=False)
 
