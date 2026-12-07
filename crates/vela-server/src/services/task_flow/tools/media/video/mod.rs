@@ -20,9 +20,7 @@ pub(crate) use journal::VideoOperationJournal;
 pub(crate) use mp4::{find_iso_bmff_box, inspect_mp4_duration_secs};
 
 #[cfg(test)]
-pub(crate) use concat_backend::{
-    ConcatenatedVideoPayload, VideoConcatBackend, VideoConcatRequest,
-};
+pub(crate) use concat_backend::{ConcatenatedVideoPayload, VideoConcatBackend, VideoConcatRequest};
 #[cfg(test)]
 pub(crate) use mp4::encode_minimal_mp4;
 

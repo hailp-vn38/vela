@@ -21,27 +21,28 @@ const REQUIRED_JOB_SKILLS_OPEN: &str = "<required_job_skills>";
 const REQUIRED_JOB_SKILLS_CLOSE: &str = "</required_job_skills>";
 const REQUIRED_SKILL_MAX_BYTES: usize = 1024 * 1024;
 
-/// SHA-256 of the trimmed `cloud_worker` default prompts of earlier releases. The Admin form saves
-/// the prompt it shows, so an unedited copy would otherwise pin an old default forever.
-const OLD_CLOUD_WORKER_DEFAULT_PROMPTS: &[&str] = &[
-    "fde64e70d90917fd1b8c40b5bc653b4690f2da843c724b255c7345be71eacac7",
-    "94f78b0e8afab5f8c9d35cca7410046da155ed8587ec4dee4634cb5032f97810",
-    "19a0f19656f7fa03aa67ab1f086cf5e96ad1815141df1229a9148a4ced49ee69",
-];
-
-fn is_old_cloud_worker_default_prompt(prompt: &str) -> bool {
-    let digest: String = Sha256::digest(prompt.trim().as_bytes())
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
-    OLD_CLOUD_WORKER_DEFAULT_PROMPTS.contains(&digest.as_str())
-}
-
-/// SHA-256 of the `wiki_ingestor` and `wiki_curator` defaults before Required Job Skills were
-/// preloaded. Admin Web may have persisted these exact defaults as overrides on older servers.
-/// Verified against the `WIKI_INGESTOR_PROMPT` / `WIKI_CURATOR_PROMPT` literals in llm-wiki-rs
-/// `src/prompts/subagents.rs` at commit f9f05179 on `main` (trimmed SHA-256).
-const OLD_WIKI_SUBAGENT_DEFAULT_PROMPTS: &[(&str, &str)] = &[
+/// SHA-256 (of the trimmed text) of earlier default prompts, per agent id. The Admin form saves the
+/// prompt it shows, so an unedited copy of an old default would otherwise pin that default forever.
+/// A prompt override that equals one of these is dropped on load. Changing a default prompt in
+/// `prompts/<id>.md` means adding the hash of the previous text here in the same commit.
+///
+/// Sources: `cloud_worker` — three earlier releases; `wiki_ingestor`/`wiki_curator` — llm-wiki-rs
+/// `src/prompts/subagents.rs` at commit f9f05179 on `main` (before Required Job Skills were
+/// preloaded); the rest — the prompts in orchestrator-flow 0.6.1 / llm-wiki-rs 0.2.3, the last
+/// ones that came from the libraries.
+const OLD_DEFAULT_PROMPTS: &[(&str, &str)] = &[
+    (
+        "cloud_worker",
+        "fde64e70d90917fd1b8c40b5bc653b4690f2da843c724b255c7345be71eacac7",
+    ),
+    (
+        "cloud_worker",
+        "94f78b0e8afab5f8c9d35cca7410046da155ed8587ec4dee4634cb5032f97810",
+    ),
+    (
+        "cloud_worker",
+        "19a0f19656f7fa03aa67ab1f086cf5e96ad1815141df1229a9148a4ced49ee69",
+    ),
     (
         "wiki_ingestor",
         "21e00cf28da2c2cf6f1bd4b68a376be335479a21ee06a73fc41437824a703a40",
@@ -50,20 +51,64 @@ const OLD_WIKI_SUBAGENT_DEFAULT_PROMPTS: &[(&str, &str)] = &[
         "wiki_curator",
         "284339c1ae7f7f5b10c562664626a023e975c8d9a0737a879059aee64651893d",
     ),
+    (
+        "daily_root",
+        "46f22195d915da1d60775c2dc6317e30707c0386263b531935941b6aab0be329",
+    ),
+    (
+        "cloud_worker",
+        "fe6931bc2cd38beb7659a8fd673c0058e88a1e8e7a0d06c770dde024050a5eb1",
+    ),
+    (
+        "wiki_root",
+        "0f3610372418748097aa3d60c0507d0b96f37477561cc25b994112f3300c0dae",
+    ),
+    (
+        "wiki_ingestor",
+        "9371b8323a0e8a246dc48332595e457097afa1ab2bbc29616ddcbaee4f41fa01",
+    ),
+    (
+        "wiki_curator",
+        "f22ed216021eb0687cc6d50d450b9231de9e49227c3dc6a046f470ab342bc1bc",
+    ),
+    (
+        "wiki_researcher",
+        "a3602325cfca55bc2a940d183f629f93ba680b52c7c5f4a2b03c4c79b8ff8790",
+    ),
+    (
+        "source_collector",
+        "735e6404b07942fea8bb14d7807f61a72bfabdcab1dc88763eb72267bdefc985",
+    ),
+    (
+        "report_stager",
+        "e30887a030096219d44b88fbcf7645279e98aa7bcc322e57150b5f867ea42b0f",
+    ),
+    (
+        "media_creator",
+        "e5b42eca17e7cc8c2eac9b61cb71bf33241858bdc87900dac0324c6476f378ed",
+    ),
+    (
+        "media_processor",
+        "ca873ab7563895919b28d46a5124a4d8b579787f19bebcc230ac294995d3a0fa",
+    ),
+    (
+        "reminder_planner",
+        "03b88387071146fbb1c9babb9afb7dedeece7562e40af2770b481c2d98a8e28c",
+    ),
 ];
 
-fn is_old_wiki_subagent_default_prompt(agent_id: &str, prompt: &str) -> bool {
-    let Some((_, expected_hash)) = OLD_WIKI_SUBAGENT_DEFAULT_PROMPTS
-        .iter()
-        .find(|(id, _)| *id == agent_id)
-    else {
-        return false;
-    };
-    let digest: String = Sha256::digest(prompt.trim().as_bytes())
+fn prompt_sha256(prompt: &str) -> String {
+    Sha256::digest(prompt.trim().as_bytes())
         .iter()
         .map(|byte| format!("{byte:02x}"))
-        .collect();
-    digest == *expected_hash
+        .collect()
+}
+
+pub(crate) fn is_old_default_prompt(agent_id: &str, prompt: &str) -> bool {
+    let digest = prompt_sha256(prompt);
+    OLD_DEFAULT_PROMPTS
+        .iter()
+        .any(|(id, hash)| *id == agent_id && *hash == digest)
 }
 
 pub(crate) fn default_true() -> bool {
@@ -252,20 +297,11 @@ pub fn load_persisted_settings(store_dir: &Path) -> Option<PersistedBackgroundSe
         }
     }
 
-    if let Some(cloud_worker) = settings.agents.get_mut("cloud_worker")
-        && cloud_worker
-            .system_prompt
-            .as_deref()
-            .is_some_and(is_old_cloud_worker_default_prompt)
-    {
-        cloud_worker.system_prompt = None;
-    }
-
     for (agent_id, agent) in &mut settings.agents {
         if agent
             .system_prompt
             .as_deref()
-            .is_some_and(|prompt| is_old_wiki_subagent_default_prompt(agent_id, prompt))
+            .is_some_and(|prompt| is_old_default_prompt(agent_id, prompt))
         {
             agent.system_prompt = None;
         }

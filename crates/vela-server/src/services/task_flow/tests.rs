@@ -1,5 +1,12 @@
 use super::*;
 
+mod default_prompts;
+mod prompt_tool_contract;
+
+fn prompt(agent_id: &str) -> &'static str {
+    super::default_prompts::default_prompt(agent_id).expect("built-in agent default prompt")
+}
+
 #[test]
 fn voice_task_submit_advertises_exact_nine_task_suite_tools_and_matching_reminder_schemas() {
     let submit = VoiceTaskSubmit::unbacked_for_test();
@@ -351,7 +358,7 @@ fn dual_flow_agent_specs_assign_collectors_to_daily_flow_and_keep_wiki_flow_pure
                 && body.contains("name: batch-source-collection"))
     );
     assert!(
-        DAILY_ROOT_PROMPT.contains("batch-source-collection"),
+        prompt("daily_root").contains("batch-source-collection"),
         "daily_root has no skill tool, so the batching rule must live in its prompt"
     );
     assert!(
@@ -863,32 +870,33 @@ fn project_task_to_admin_job_and_events_include_agent_messages_for_tool_calls() 
 #[test]
 fn canonical_prompts_enforce_summarize_analyze_visualize_pipeline_and_flexible_dimensions() {
     assert!(
-        DAILY_ROOT_PROMPT.contains("Standard Multi-Step Pipeline: Summarize → Analyze → Visualize")
+        prompt("daily_root")
+            .contains("Standard Multi-Step Pipeline: Summarize → Analyze → Visualize")
     );
-    assert!(DAILY_ROOT_PROMPT.contains("STRICT SEQUENTIAL RULE"));
-    assert!(DAILY_ROOT_PROMPT.contains("Visual Brief"));
-    assert!(DAILY_ROOT_PROMPT.contains("Video Built-in Audio & Subtitles vs. Standalone TTS"));
-    assert!(DAILY_ROOT_PROMPT.contains("media_processor"));
+    assert!(prompt("daily_root").contains("STRICT SEQUENTIAL RULE"));
+    assert!(prompt("daily_root").contains("Visual Brief"));
+    assert!(prompt("daily_root").contains("Video Built-in Audio & Subtitles vs. Standalone TTS"));
+    assert!(prompt("daily_root").contains("media_processor"));
     assert!(
-        DAILY_ROOT_PROMPT
+        prompt("daily_root")
             .contains("Web URL (`fetch_html`) Gate — Explicit URL vs. Search-First Escalation")
     );
-    assert!(SOURCE_COLLECTOR_PROMPT.contains("Web Fetch Policy Gate (`web-fetch-policy`)"));
-    assert!(SOURCE_COLLECTOR_PROMPT.contains("Phân tích chi tiết (Deep Analysis)"));
-    assert!(SOURCE_COLLECTOR_PROMPT.contains("Điểm nhấn trực quan (Key Visual Concepts)"));
-    assert!(WIKI_RESEARCHER_PROMPT.contains("Web Fetch Gate (`web-fetch-policy`)"));
-    assert!(WIKI_RESEARCHER_PROMPT.contains("Điểm nhấn trực quan (Key Visual Concepts)"));
-    assert!(MEDIA_CREATOR_PROMPT.contains("Agent-Selectable or Smart Default"));
-    assert!(MEDIA_CREATOR_PROMPT.contains("svg_content"));
-    assert!(MEDIA_CREATOR_PROMPT.contains("Built-in Audio, Subtitles & Auto-Merge"));
+    assert!(prompt("source_collector").contains("Web Fetch Policy Gate (`web-fetch-policy`)"));
+    assert!(prompt("source_collector").contains("Phân tích chi tiết (Deep Analysis)"));
+    assert!(prompt("source_collector").contains("Điểm nhấn trực quan (Key Visual Concepts)"));
+    assert!(prompt("wiki_researcher").contains("Web Fetch Gate (`web-fetch-policy`)"));
+    assert!(prompt("wiki_researcher").contains("Điểm nhấn trực quan (Key Visual Concepts)"));
+    assert!(prompt("media_creator").contains("Agent-Selectable or Smart Default"));
+    assert!(prompt("media_creator").contains("svg_content"));
+    assert!(prompt("media_creator").contains("Built-in Audio, Subtitles & Auto-Merge"));
     assert!(
-        MEDIA_CREATOR_PROMPT
+        prompt("media_creator")
             .contains("do **NOT** split `prompt` into separate 10-second sub-prompts")
     );
-    assert!(MEDIA_PROCESSOR_PROMPT.contains("asr_transcribe"));
-    assert!(MEDIA_PROCESSOR_PROMPT.contains("tts_synthesize"));
-    assert!(MEDIA_PROCESSOR_PROMPT.contains("video_concat"));
-    assert!(MEDIA_PROCESSOR_PROMPT.contains("artifact_create"));
+    assert!(prompt("media_processor").contains("asr_transcribe"));
+    assert!(prompt("media_processor").contains("tts_synthesize"));
+    assert!(prompt("media_processor").contains("video_concat"));
+    assert!(prompt("media_processor").contains("artifact_create"));
 }
 
 #[test]

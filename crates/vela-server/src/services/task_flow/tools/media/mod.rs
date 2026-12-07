@@ -78,9 +78,7 @@ pub(crate) fn server_media_host_tools(
         ),
         Arc::new(ArtifactCreateTool::new().with_output_dir(output_dir.join("files"))),
         Arc::new(AsrTranscribeTool::new(Arc::clone(backend))),
-        Arc::new(
-            VideoCreateTool::new(backend.clone()).with_output_dir(output_dir.join("videos")),
-        ),
+        Arc::new(VideoCreateTool::new(backend.clone()).with_output_dir(output_dir.join("videos"))),
         Arc::new(VideoConcatTool::default().with_output_dir(output_dir.join("videos"))),
     ]
 }

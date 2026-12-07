@@ -1,7 +1,7 @@
 use super::*;
+use crate::tools::external_mcp::registry::{ExternalToolCatalog, validate_external_tool_schema};
 use llm_wiki::{WikiEngine, is_read_only_wiki_tool};
 use serde_json::json;
-use crate::tools::external_mcp::registry::{ExternalToolCatalog, validate_external_tool_schema};
 
 struct TempVaultDir(PathBuf);
 

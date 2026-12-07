@@ -313,7 +313,9 @@ impl KnowledgeMcp {
         };
         if !allow_write {
             // Read-only clients never saw these: each has a mode that writes the vault.
-            policy.hidden.extend(["wiki_lint", "wiki_log", "wiki_schema"]);
+            policy
+                .hidden
+                .extend(["wiki_lint", "wiki_log", "wiki_schema"]);
         }
         policy
     }
@@ -360,7 +362,9 @@ impl KnowledgeMcp {
         if Instant::now() >= ctx.deadline {
             return Err(KnowledgeToolError::Timeout);
         }
-        let _write_guard = if self.effective_write_allowed(ctx) && wiki::needs_write(name, &arguments) {
+        let _write_guard = if self.effective_write_allowed(ctx)
+            && wiki::needs_write(name, &arguments)
+        {
             Some(tokio::select! {
                 _ = ctx.cancellation.cancelled() => return Err(KnowledgeToolError::Cancelled),
                 _ = tokio::time::sleep_until(ctx.deadline) => return Err(KnowledgeToolError::Timeout),
@@ -413,9 +417,12 @@ impl KnowledgeMcp {
             cancel: cancel.clone(),
             budget: ReadBudget::default(),
         };
-        let tools = self.wiki.tools().with_policy(self.tool_policy(write_allowed));
-        let outcome = tokio::time::timeout_at(ctx.deadline, tools.call(&call_ctx, name, arguments))
-            .await;
+        let tools = self
+            .wiki
+            .tools()
+            .with_policy(self.tool_policy(write_allowed));
+        let outcome =
+            tokio::time::timeout_at(ctx.deadline, tools.call(&call_ctx, name, arguments)).await;
         let result = match outcome {
             Ok(result) => result.map_err(map_tool_error)?,
             Err(_) => {

@@ -18,6 +18,8 @@ pub use media_backend::CatalogMediaBackend;
 #[cfg(test)]
 pub(crate) use media_backend::build_generated_video_payload;
 pub(crate) use media_backend::install_server_media_runtime;
+#[cfg(test)]
+pub(crate) use persistence::is_old_default_prompt;
 pub use persistence::{
     AgentConfigOverride, PersistedBackgroundSettings, ValidCustomSubagentRef,
     load_persisted_settings, save_persisted_settings, write_agent_prompts,

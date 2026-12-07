@@ -117,24 +117,20 @@ impl WikiSyncService {
         }
 
         self.publish(self.wiki.sync().status());
-        let _write_guard = match tokio::time::timeout(
-            self.command_timeout,
-            self.write_gate.write(),
-        )
-        .await
-        {
-            Ok(guard) => guard,
-            Err(_) => {
-                let error = SyncError::Timeout {
-                    command: "waiting for Wiki vault write lock".into(),
-                };
-                self.publish(SyncStatus::Error {
-                    kind: error.kind(),
-                    message: error.to_string(),
-                });
-                return Err(error.into());
-            }
-        };
+        let _write_guard =
+            match tokio::time::timeout(self.command_timeout, self.write_gate.write()).await {
+                Ok(guard) => guard,
+                Err(_) => {
+                    let error = SyncError::Timeout {
+                        command: "waiting for Wiki vault write lock".into(),
+                    };
+                    self.publish(SyncStatus::Error {
+                        kind: error.kind(),
+                        message: error.to_string(),
+                    });
+                    return Err(error.into());
+                }
+            };
         let wiki = self.wiki.clone();
         Ok(tokio::task::spawn_blocking(move || wiki.sync().run())
             .await
