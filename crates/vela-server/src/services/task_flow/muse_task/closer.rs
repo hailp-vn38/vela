@@ -7,8 +7,8 @@ pub(crate) enum ClosureDecision {
     Close,
 }
 
-/// Mirror of orchestrator-agent 0.7.0 `subagent/outcome.rs::child_failure_is_retryable`.
-/// The lockfile-version test requires an explicit review when that dependency changes.
+/// Mirror of `orchestrator`'s `run/subagent/outcome.rs::retryable`; change both lists together.
+/// `closer_tests.rs` pins this side.
 fn child_failure_is_retryable(status: RunStatus, code: &str) -> bool {
     status != RunStatus::Cancelled
         && !matches!(

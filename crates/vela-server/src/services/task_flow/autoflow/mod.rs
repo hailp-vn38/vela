@@ -106,6 +106,11 @@ impl Shared {
     pub(super) fn forget_saved(&self, path: &str) {
         self.inner().tool_saved.remove(path);
     }
+
+    /// Drops saved paths that are no longer pending (ingested elsewhere or deleted).
+    pub(super) fn retain_saved(&self, pending: impl Fn(&str) -> bool) {
+        self.inner().tool_saved.retain(|path| pending(path));
+    }
 }
 
 /// Everything the loop and the Admin views need.

@@ -173,16 +173,17 @@ pub trait ModelGateway: Send + Sync {
 5. **Thêm nhiều file cùng lúc.** Trước khi tạo Task, chỉ chờ chép xong: snapshot `sources/` không đổi qua một chu kỳ quét (`SOURCES_SETTLE = 30s`), để không ingest khi việc chép tay còn dở. Source do tool ghi được báo thẳng, bỏ qua bước chờ này.
    **Không chờ Task thu thập** (ADR 0167 bỏ quy tắc "chờ Task không phải Voice, tối đa 2 giờ" của ADR 0136; không có `COLLECTION_WAIT_MAX`). Mỗi source là một Task độc lập, nên ingest source đầu của một playlist trong khi collector còn tải các video sau không làm hỏng gì. Task không phải wiki (Task tay, Schedule, Chat, collector đang chạy) không làm auto-flow chờ; chỉ Task wiki (mục 3) làm auto-flow chờ.
    Hàng đợi xếp theo đường dẫn (file cùng topic đi liền nhau). Video chưa sẵn sàng vẫn đi qua `deferred_wiki_ingest`.
-6. **Kiểm tra sau ingest không phụ thuộc model.** Sau mỗi Task: `wiki.maintain().refresh()` rồi `lint().is_source_pending(path)`.
+6. **Kiểm tra sau ingest không phụ thuộc model.** Sau mỗi Task: `wiki.maintain().refresh()`. Bước lập kế hoạch kế tiếp đọc lại `ingest_state`/`lint`, nên source còn pending được tính lần thử ở mục 7 mà không cần kiểm tra riêng.
 7. **Đếm lần thử** (không ledger): số Task cùng key, kết thúc sau `max(mtime của file, released_at nếu có)`, thuộc một trong hai loại:
-   - `Failed` với `error_code` không bắt đầu bằng `PROVIDER_`, `MODEL_` và khác `RECOVERY_ATTEMPTS_EXHAUSTED`;
+   - kết thúc không phải `Completed` (`Failed`, `Cancelled`, `Interrupted`, `Stopped`) với `error_code` không bắt đầu bằng `PROVIDER_`, `MODEL_` và khác `RECOVERY_ATTEMPTS_EXHAUSTED`. Tính cả Task bị hủy: nếu không, hủy từ Admin làm vòng tạo lại Task mãi;
    - `Completed` nhưng lint vẫn báo source pending (ghi nhận ngay sau Task; vì lint là trạng thái hiện tại, Task `Completed` được tính khi source **hiện** còn pending).
-   Lỗi provider không tính, chờ rồi thử lại. Sửa file (mtime mới) thì đếm lại từ 0.
+   Lỗi provider không tính. Sau lỗi provider cả vòng (ingest lẫn tổng hợp) dừng `PROVIDER_RETRY_DELAY = 30 phút` rồi thử lại, vì provider dùng chung cho mọi source. Sửa file (mtime mới) thì đếm lại từ 0.
 8. **Cách ly** khi số lần thử ≥ `MAX_SOURCE_ATTEMPTS = 3`. Admin thả cách ly: server ghi `(path, released_at)` vào ledger; không xóa Task nào.
 9. **Tổng hợp chỉ khi hàng đợi trống.** Không còn source pending (sau khi loại deferred và cách ly) và chữ ký vault khác lần trước → một Task `wiki_curator`, `dedupe_key = "autoflow:synthesis"`. Chữ ký giữ trong bộ nhớ của vòng auto-flow, giữ hành vi của flow (`autoflow.rs`, `last_attempted_signature`):
    - Chữ ký được ghi **trước** khi tạo Task. Task tổng hợp `Failed` hay `Cancelled` với lỗi không phải provider → không thử lại cho tới khi vault đổi (hoặc danh sách cách ly/deferred đổi, hoặc restart). Không đếm lần thử, không cách ly cho Task tổng hợp.
    - Lỗi provider (`is_provider_fault`, cùng quy tắc mục 7) → xóa chữ ký đã ghi sau `PROVIDER_RETRY_DELAY`, để chu kỳ sau thử lại.
    - Danh sách cách ly hoặc deferred đổi → xóa chữ ký (hàng đợi đổi dù vault không đổi), như flow.
+   - Tối đa `MAX_SYNTHESIS_STAGES_PER_PASS = 16` Task tổng hợp liên tiếp trong một lượt (giữ giới hạn chặng của flow), để curator không hội tụ không chạy vô hạn.
 10. **Khởi động lại giữa chừng:** `create` với cùng `dedupe_key` trả lại Task đang chạy; vòng chờ tiếp Task đó. Không đối chiếu gì thêm.
 
 **Đánh đổi.** Admin thấy một Task cho mỗi source (lọc theo nguồn `Autoflow`). Chi phí token gần như không đổi vì hiện mỗi source đã có một session ingestor riêng; bỏ session `wiki_root` còn bớt một lượt gọi LLM mỗi source.

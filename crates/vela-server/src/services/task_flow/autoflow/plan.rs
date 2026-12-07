@@ -50,7 +50,7 @@ fn recent_same_topic(state: &IngestState, path: &str) -> Vec<String> {
 }
 
 /// Sources an operator parked (by path or by video id).
-async fn deferred_paths(flow: &AutoFlow) -> Result<Vec<String>, FlowError> {
+pub(super) async fn deferred_paths(flow: &AutoFlow) -> Result<Vec<String>, FlowError> {
     let mut paths = flow.ledger.deferred_paths().await?;
     let video_ids = flow.ledger.deferred_video_ids().await?;
     if !video_ids.is_empty() {
@@ -80,6 +80,8 @@ pub(super) async fn next_step(
     })
     .await?;
     let deferred = deferred_paths(flow).await?;
+    flow.shared
+        .retain_saved(|path| state.pending.iter().any(|source| source.path == path));
     let settle = flow.shared.settle();
 
     let mut quarantined = Vec::new();

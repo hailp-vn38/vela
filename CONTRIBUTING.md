@@ -10,7 +10,7 @@ Cảm ơn bạn đã đóng góp. Bắt đầu bằng [Getting started](docs/get
 
 ## Môi trường
 
-Rust theo `rust-toolchain.toml`, Node.js 22.12+ cho Studio. Thư viện `llm-wiki-rs`, `orchestrator-agent`, `orchestrator-flow` build từ crates.io. Để sửa chúng, làm trong repo tương ứng ở `~/Desktop/project_rust/libs/`, thử từ server bằng `[patch.crates-io]` tạm thời, publish theo thứ tự `llm-wiki-rs` → `orchestrator-agent` → `orchestrator-flow`, rồi gỡ patch trước khi merge.
+Rust theo `rust-toolchain.toml`, Node.js 22.12+ cho Studio. Runtime agent/Task (`crates/orchestrator`) và Wiki (`crates/wiki`) nằm trong workspace: sửa và test trực tiếp. Binary `wiki-mcp` build bằng `cargo build -p wiki --features mcp --bin wiki-mcp`.
 
 ## Kiểm thử
 

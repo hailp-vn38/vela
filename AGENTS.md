@@ -82,13 +82,7 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 
 ## Library crates
 
-`llm-wiki-rs`, `orchestrator-agent` and `orchestrator-flow` build from crates.io. Read their source in `~/.cargo/registry/src` when a server change needs it.
-
-To change a library, work in its repo under `~/Desktop/project_rust/libs/` and test there:
-
-1. To try it from the server before release, add a temporary `[patch.crates-io]` entry with `git` and `branch` on the feature branch.
-2. Publish in dependency order: `llm-wiki-rs`, `orchestrator-agent`, `orchestrator-flow`.
-3. Replace the patch with the published versions before merging.
+`crates/orchestrator` (agent and Task runtime) and `crates/wiki` (vault, index, sync, wiki tools) are workspace crates: change and test them directly. Build the `wiki-mcp` binary with `cargo build -p wiki --features mcp --bin wiki-mcp`.
 
 ### Issue tracker
 

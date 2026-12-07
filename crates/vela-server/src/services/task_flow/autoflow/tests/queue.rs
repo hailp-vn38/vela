@@ -3,7 +3,7 @@ use std::time::{Duration, SystemTime};
 use orchestrator::TaskStatus;
 
 use super::{Fx, text};
-use crate::services::task_flow::autoflow::{MAX_SOURCE_ATTEMPTS, attempts, ingest_request};
+use crate::services::task_flow::autoflow::{MAX_SOURCE_ATTEMPTS, attempts, ingest_request, plan};
 
 const PATH: &str = "sources/trading/smc/a.md";
 
@@ -67,6 +67,30 @@ async fn three_failures_quarantine_source() {
     .await;
     assert_eq!(handle.quarantined_sources().await.unwrap(), [PATH]);
     handle.shutdown().await;
+}
+
+#[tokio::test]
+async fn deferred_source_is_not_listed_as_quarantined() {
+    let (fx, handle) = quarantined_fixture().await;
+    fx.ledger.defer_for_video("vid-1").await.unwrap();
+    fx.ledger
+        .record_deferred_source_path("vid-1", PATH)
+        .await
+        .unwrap();
+
+    assert!(handle.quarantined_sources().await.unwrap().is_empty());
+    handle.shutdown().await;
+}
+
+#[tokio::test]
+async fn saved_path_is_forgotten_once_not_pending() {
+    let fx = Fx::new().await;
+    let path = fx.add_source("trading/smc", "a", None);
+    fx.shared.source_saved(&path);
+    fx.summarize(&path);
+
+    let _ = plan::next_step(&fx.flow(), None).await.unwrap();
+    assert!(fx.shared.settle().tool_saved.is_empty());
 }
 
 #[tokio::test]

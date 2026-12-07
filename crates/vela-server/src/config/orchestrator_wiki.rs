@@ -2,7 +2,7 @@ use serde::Deserialize;
 use std::{fs, path::PathBuf};
 use wiki::TemplateId as WikiTemplateId;
 
-/// Deployment configuration for the unified `orchestrator-flow` + `orchestrator-agent` engine (`[orchestrator]`).
+/// Deployment configuration for the `orchestrator` crate's agent and Task runtime (`[orchestrator]`).
 #[derive(Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct OrchestratorSectionConfig {
@@ -83,7 +83,7 @@ impl OrchestratorSectionConfig {
     }
 }
 
-/// Independent deployment configuration for the `llm-wiki-rs` engine (`[wiki]`).
+/// Independent deployment configuration for the `wiki` crate (`[wiki]`).
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct WikiSectionConfig {

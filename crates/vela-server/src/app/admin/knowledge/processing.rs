@@ -1,4 +1,4 @@
-//! Admin HTTP handlers for Knowledge Processing routes backed by `orchestrator-agent` and `wiki`.
+//! Admin HTTP handlers for Knowledge Processing routes backed by `orchestrator` and `wiki`.
 use super::{blocking, knowledge_unavailable, open_wiki, wiki_error, *};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};

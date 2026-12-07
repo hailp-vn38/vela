@@ -53,7 +53,7 @@ fn muse_task_closer_closes_completed_but_preserves_recoverable_children() {
 
 #[test]
 fn muse_task_closer_failure_policy_matches_pinned_library_contract() {
-    // Independent, fixed 0.7.1 contract (outcome.rs unchanged since 0.7.0), not generated from the server's classifier.
+    // Independent, fixed copy of `orchestrator`'s `outcome.rs::retryable`, not generated from the server's classifier.
     for code in [
         "TOOL_OUTCOME_UNKNOWN",
         "RECOVERY_BLOCKED",

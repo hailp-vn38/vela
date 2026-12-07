@@ -70,7 +70,7 @@ impl Cycle {
                     return;
                 }
             };
-            let (request, ingested) = match step {
+            let request = match step {
                 Step::Idle => return,
                 Step::Settle(remaining) => {
                     tokio::select! {
@@ -87,9 +87,7 @@ impl Cycle {
                     recent_same_topic,
                 } => {
                     self.flow.shared.forget_saved(&path);
-                    let request =
-                        prompt::ingest_request(&path, incomplete.as_ref(), &recent_same_topic);
-                    (request, Some(path))
+                    prompt::ingest_request(&path, incomplete.as_ref(), &recent_same_topic)
                 }
                 Step::Synthesis {
                     signature,
@@ -103,9 +101,7 @@ impl Cycle {
                     synthesis_stages += 1;
                     // Recorded before the Task exists: a failure must not repeat on the same state.
                     self.last_signature = Some(signature);
-                    let request =
-                        prompt::synthesis_request(&unsynthesized_topics, &broken_links, &orphans);
-                    (request, None)
+                    prompt::synthesis_request(&unsynthesized_topics, &broken_links, &orphans)
                 }
             };
             let Some(task) = self.run_task(request).await else {
@@ -116,15 +112,8 @@ impl Cycle {
             {
                 warn!(%error, "auto-flow could not refresh the wiki after a Task");
             }
-            if let Some(path) = ingested {
-                let still_pending = plan::on_wiki(&self.flow.wiki, move |wiki| {
-                    Ok(wiki.maintain().lint()?.is_source_pending(&path))
-                })
-                .await;
-                if matches!(still_pending, Ok(true)) {
-                    debug!(task_id = %task.id, "auto-flow Task ended with its source still pending");
-                }
-            }
+            // The next plan reads the lint: a Completed Task whose source is still pending counts
+            // as an attempt there (`attempts::count`).
             if attempts::is_provider_fault(task.error_code.as_deref()) {
                 warn!(task_id = %task.id, code = ?task.error_code, "auto-flow Task failed on the provider");
                 self.hold_until = Some(Instant::now() + PROVIDER_RETRY_DELAY);

@@ -64,11 +64,16 @@ pub(super) async fn count(
     }
 }
 
-/// Pending sources that reached `MAX_SOURCE_ATTEMPTS`.
+/// Pending sources, not deferred, that reached `MAX_SOURCE_ATTEMPTS`.
 pub(super) async fn quarantined_sources(flow: &AutoFlow) -> Result<Vec<String>, FlowError> {
     let state = plan::on_wiki(&flow.wiki, |wiki| wiki.maintain().ingest_state()).await?;
+    let deferred = plan::deferred_paths(flow).await?;
     let mut quarantined = Vec::new();
-    for source in state.pending {
+    for source in state
+        .pending
+        .into_iter()
+        .filter(|s| !deferred.contains(&s.path))
+    {
         if count(flow, &source.path, true).await? >= MAX_SOURCE_ATTEMPTS {
             quarantined.push(source.path);
         }

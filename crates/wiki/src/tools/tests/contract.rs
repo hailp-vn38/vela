@@ -1,4 +1,4 @@
-//! The schemas the old `wiki_mcp::ToolHost` published. External MCP clients
+//! The schemas the old MCP tool host published. External MCP clients
 //! depend on the required arguments, so each tool pins them here.
 use super::catalog::ALL;
 use super::fixture;
