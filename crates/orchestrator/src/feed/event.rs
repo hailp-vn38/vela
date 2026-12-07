@@ -6,6 +6,7 @@ pub(crate) const RUN_CANCELLED: &str = "run.cancelled";
 pub(crate) const RUN_INTERRUPTED: &str = "run.interrupted";
 pub(crate) const MESSAGE_COMMITTED: &str = "message.committed";
 pub(crate) const TOOL_PROGRESS: &str = "tool.progress";
+#[cfg(feature = "test-support")]
 pub(crate) const TOOL_COMPLETED: &str = "tool.completed";
 pub(crate) const TOOL_FAILED: &str = "tool.failed";
 pub(crate) const TOOL_INTERRUPTED: &str = "tool.interrupted";
