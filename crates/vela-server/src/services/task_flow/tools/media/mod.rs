@@ -13,6 +13,7 @@ use super::super::agent_settings::CatalogMediaBackend;
 mod artifact;
 pub(crate) mod asr;
 pub(crate) mod image;
+mod temp_dir;
 pub(crate) mod tts;
 pub(crate) mod types;
 pub(crate) mod video;
@@ -53,17 +54,6 @@ pub(crate) fn parse_role(raw: Option<&str>) -> ArtifactRole {
         _ => ArtifactRole::Primary,
     }
 }
-
-/// Tool names served by this module.
-#[cfg(test)]
-pub(crate) const SERVER_MEDIA_TOOL_NAMES: [&str; 6] = [
-    "artifact_create",
-    "tts_synthesize",
-    "asr_transcribe",
-    "image_create",
-    "video_create",
-    video::VIDEO_CONCAT_TOOL,
-];
 
 /// Builds the server media tools; files are mirrored under `output_dir`.
 pub(crate) fn server_media_host_tools(

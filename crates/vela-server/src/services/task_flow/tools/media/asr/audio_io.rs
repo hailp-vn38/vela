@@ -1,14 +1,13 @@
 //! Kiểm tra định dạng âm thanh `.wav` / container `.mp4`, bóc tách luồng âm thanh WAV từ MP4,
 //! và kết xuất phụ đề chuẩn SubRip (`.srt`).
 
-use std::path::PathBuf;
-
 use serde::{Deserialize, Serialize};
 
+use crate::services::task_flow::tools::media::temp_dir::TempWorkDir;
 use crate::services::task_flow::tools::media::tts::synthesize_pcm_wav;
 use crate::services::task_flow::tools::media::types::TranscribedAudioSegment;
 use crate::services::task_flow::tools::media::video::{
-    find_iso_bmff_box, inspect_mp4_duration_secs,
+    find_iso_bmff_box, inspect_mp4_duration_secs, synthetic_mp4_stream,
 };
 
 /// Định dạng mẫu âm thanh bên trong container `.wav`.
@@ -184,56 +183,34 @@ pub fn inspect_mp4_bytes(bytes: &[u8]) -> Result<u64, String> {
     Ok(u64::from(duration_secs).saturating_mul(1_000))
 }
 
-struct TempAsrExtractDir(PathBuf);
-
-impl TempAsrExtractDir {
-    fn create() -> Result<Self, String> {
-        let dir =
-            std::env::temp_dir().join(format!("orch_asr_mp4_extract_{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir)
-            .map_err(|e| format!("failed to create temp MP4 audio extract dir: {e}"))?;
-        Ok(Self(dir))
-    }
-}
-
-impl Drop for TempAsrExtractDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
 /// Bóc tách luồng âm thanh từ container `.mp4` thành dữ liệu `.wav` chuẩn (16 kHz, mono, 16-bit PCM).
 ///
-/// - Với container synthetic của the flow default video generator (`mdat` bắt đầu bằng `MP4_STREAM|`),
-///   tổng hợp trực tiếp PCM WAV in-process từ thời lượng và kịch bản của clip để chạy kiểm thử độc lập không cần `ffmpeg`.
+/// - Với container tối giản của `builtin_mp4_renderer` (xem [`synthetic_mp4_stream`]), không có luồng âm
+///   thanh thật: tổng hợp PCM WAV in-process từ thời lượng và kịch bản của clip, không cần `ffmpeg`.
 /// - Với file `.mp4` thực tế, gọi `ffmpeg -vn -ac 1 -ar 16000 -sample_fmt s16 -f wav` trong thư mục tạm có RAII guard.
 pub async fn extract_wav_from_mp4_bytes(mp4_bytes: &[u8]) -> Result<Vec<u8>, String> {
     let duration_ms = inspect_mp4_bytes(mp4_bytes)?;
 
-    if let Some(mdat) = find_iso_bmff_box(mp4_bytes, b"mdat") {
-        if let Ok(stream) = std::str::from_utf8(mdat) {
-            if stream.starts_with("MP4_STREAM|") {
-                let prompt = stream
-                    .split('|')
-                    .find_map(|part| part.strip_prefix("prompt="))
-                    .unwrap_or("mp4-video-audio");
-                return Ok(synthesize_pcm_wav(
-                    prompt,
-                    16_000,
-                    duration_ms.clamp(250, 10_000),
-                ));
-            }
-        }
+    if let Some(stream) = synthetic_mp4_stream(mp4_bytes) {
+        let prompt = stream
+            .split('|')
+            .find_map(|part| part.strip_prefix("prompt="))
+            .unwrap_or("mp4-video-audio");
+        return Ok(synthesize_pcm_wav(
+            prompt,
+            16_000,
+            duration_ms.clamp(250, 10_000),
+        ));
     }
 
-    let temp_dir = TempAsrExtractDir::create()?;
-    let input_path = temp_dir.0.join("input.mp4");
-    let output_path = temp_dir.0.join("output.wav");
+    let temp_dir = TempWorkDir::create("asr_mp4_extract_", "MP4 audio extract")?;
+    let input_path = temp_dir.path().join("input.mp4");
+    let output_path = temp_dir.path().join("output.wav");
     std::fs::write(&input_path, mp4_bytes)
         .map_err(|e| format!("failed to write temporary MP4 file: {e}"))?;
 
     let output = tokio::process::Command::new("ffmpeg")
-        .current_dir(&temp_dir.0)
+        .current_dir(temp_dir.path())
         .args([
             "-y",
             "-hide_banner",

@@ -1,5 +1,7 @@
 //! Standalone SVG card and PNG gradient renderers (no external imaging crates).
 
+use crate::services::task_flow::tools::web::get_attr;
+
 fn xml_escape(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     for ch in input.chars() {
@@ -36,14 +38,12 @@ pub(crate) fn extract_svg_root_dimensions(raw_svg: &str) -> Option<(u32, u32)> {
             .filter(|&v| v >= 16.0)
             .map(|v| (v.round() as u32).clamp(16, 2048))
     };
-    let attr_w = crate::services::task_flow::tools::web::get_attr(open_tag, "width")
-        .and_then(|v| parse_dim(&v));
-    let attr_h = crate::services::task_flow::tools::web::get_attr(open_tag, "height")
-        .and_then(|v| parse_dim(&v));
+    let attr_w = get_attr(open_tag, "width").and_then(|v| parse_dim(&v));
+    let attr_h = get_attr(open_tag, "height").and_then(|v| parse_dim(&v));
     if let (Some(w), Some(h)) = (attr_w, attr_h) {
         return Some((w, h));
     }
-    if let Some(vb) = crate::services::task_flow::tools::web::get_attr(open_tag, "viewbox") {
+    if let Some(vb) = get_attr(open_tag, "viewbox") {
         let nums: Vec<f64> = vb
             .split(|c: char| c.is_whitespace() || c == ',')
             .filter(|s| !s.is_empty())

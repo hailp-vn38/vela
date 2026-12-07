@@ -15,6 +15,7 @@ use crate::services::task_flow::agent_settings::CatalogMediaBackend;
 mod artifact;
 mod asr;
 mod image;
+mod references;
 mod tts;
 
 pub(super) fn backend() -> Arc<CatalogMediaBackend> {
@@ -93,26 +94,6 @@ pub(super) fn result_of<'a>(results: &'a [(String, String)], name: &str) -> &'a 
         .find(|(n, _)| n == name)
         .map(|(_, t)| t.as_str())
         .unwrap_or_else(|| panic!("no result for {name}"))
-}
-
-#[test]
-fn server_registers_exactly_the_six_media_tool_names() {
-    let mut names: Vec<String> = media_tools().iter().map(|t| t.descriptor().name).collect();
-    names.sort();
-    assert_eq!(
-        names,
-        [
-            "artifact_create",
-            "asr_transcribe",
-            "image_create",
-            "tts_synthesize",
-            "video_concat",
-            "video_create"
-        ]
-    );
-    let mut declared: Vec<&str> = super::SERVER_MEDIA_TOOL_NAMES.to_vec();
-    declared.sort();
-    assert_eq!(declared, names);
 }
 
 #[test]

@@ -135,7 +135,24 @@ async fn image_create_schema_requires_prompt() {
         "",
         vec![("m", "image_create", json!({"filename": "x.png"}))],
     );
+    gw.push_tool_calls(
+        "",
+        vec![(
+            "b",
+            "image_create",
+            json!({"filename": "x.png", "prompt": "  "}),
+        )],
+    );
     gw.push_text("done");
     let results = run_script(gw, media_tools()).await;
-    assert!(result_of(&results, "image_create").contains("INVALID_ARGUMENTS"));
+    // Missing `prompt` is rejected by the runtime schema check before the tool runs.
+    let missing = results
+        .iter()
+        .find(|(n, _)| n == "image_create")
+        .map(|(_, t)| t.as_str())
+        .unwrap();
+    assert!(missing.contains("INVALID_ARGUMENTS"), "{missing}");
+    // A blank `prompt` passes the schema and is rejected by the tool itself.
+    let blank = result_of(&results, "image_create");
+    assert!(blank.contains("Missing prompt"), "{blank}");
 }

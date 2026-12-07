@@ -1,5 +1,4 @@
 use std::path::PathBuf;
-use std::sync::Arc;
 
 use orchestrator::{HostTool, ToolContext, ToolDescriptor, ToolEffect, ToolError, ToolOutcome};
 use serde_json::{Value, json};
@@ -17,11 +16,6 @@ impl MarkdownReadTool {
         Self {
             reports_dir: reports_dir.into(),
         }
-    }
-
-    #[allow(dead_code)] // API tiện ích cho host/test
-    pub fn into_host_tool(self) -> Arc<dyn HostTool> {
-        Arc::new(self)
     }
 }
 

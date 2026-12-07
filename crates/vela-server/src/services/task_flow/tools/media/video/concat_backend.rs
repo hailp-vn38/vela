@@ -1,26 +1,20 @@
 //! Video concatenation seam (`VideoConcatBackend`) and its default in-process / `ffmpeg` backend.
 
-use std::path::PathBuf;
-
-use super::mp4::{encode_minimal_mp4, find_iso_bmff_box, inspect_mp4_duration_secs};
+use super::super::temp_dir::TempWorkDir;
+use super::mp4::{encode_minimal_mp4, inspect_mp4_duration_secs, synthetic_mp4_stream};
 use super::{DEFAULT_VIDEO_HEIGHT, DEFAULT_VIDEO_WIDTH, normalize_video_stem};
 
 /// Một clip video đầu vào đã được xác thực toàn vẹn SHA-256 từ `ArtifactStore` để chuyển xuống [`VideoConcatBackend`].
 #[derive(Debug, Clone)]
-#[allow(dead_code)] // trường là một phần giao diện backend; backend mặc định chưa đọc
 pub struct VideoConcatInputClip {
-    pub artifact_id: String,
-    pub filename: String,
     pub bytes: Vec<u8>,
     pub duration_secs: u32,
 }
 
 /// Yêu cầu ghép nối nhiều clip video gửi tới [`VideoConcatBackend`].
 #[derive(Debug, Clone)]
-#[allow(dead_code)] // trường là một phần giao diện backend; backend mặc định chưa đọc
 pub struct VideoConcatRequest {
     pub filename: String,
-    pub title: Option<String>,
     pub clips: Vec<VideoConcatInputClip>,
 }
 
@@ -43,27 +37,10 @@ pub trait VideoConcatBackend: Send + Sync {
 }
 
 /// Thực thi mặc định cho [`VideoConcatBackend`]:
-/// - Hỗ trợ ghép in-process cho container ISO BMFF `MP4_STREAM|` của `DefaultVideoGeneratorBackend`.
+/// - Ghép in-process cho container tối giản của `DefaultVideoGeneratorBackend` (xem [`synthetic_mp4_stream`]).
 /// - Sử dụng `ffmpeg -f concat -safe 0 -c copy -movflags +faststart` (kèm fallback chuẩn hóa codec) cho stream video H.264/AAC thực tế.
 #[derive(Debug, Clone, Default)]
 pub struct DefaultVideoConcatBackend;
-
-struct TempConcatDir(PathBuf);
-
-impl TempConcatDir {
-    fn create() -> Result<Self, String> {
-        let dir = std::env::temp_dir().join(format!("orch_video_concat_{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir)
-            .map_err(|e| format!("failed to create temp concat dir: {e}"))?;
-        Ok(Self(dir))
-    }
-}
-
-impl Drop for TempConcatDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
 
 #[async_trait::async_trait]
 impl VideoConcatBackend for DefaultVideoConcatBackend {
@@ -85,15 +62,11 @@ impl VideoConcatBackend for DefaultVideoConcatBackend {
             .sum::<u32>()
             .max(1);
 
-        // 1. Nhánh in-process cho container của `DefaultVideoGeneratorBackend` (`mdat` bắt đầu bằng `MP4_STREAM|`)
+        // 1. Nhánh in-process cho container tối giản của `DefaultVideoGeneratorBackend`
         let synthetic_payloads: Option<Vec<&str>> = req
             .clips
             .iter()
-            .map(|c| {
-                find_iso_bmff_box(&c.bytes, b"mdat")
-                    .and_then(|mdat| std::str::from_utf8(mdat).ok())
-                    .filter(|s| s.starts_with("MP4_STREAM|"))
-            })
+            .map(|c| synthetic_mp4_stream(&c.bytes))
             .collect();
 
         if let Some(streams) = synthetic_payloads {
@@ -132,24 +105,24 @@ impl VideoConcatBackend for DefaultVideoConcatBackend {
         }
 
         // 2. Nhánh video MP4 thực tế qua `ffmpeg`
-        let temp_dir = TempConcatDir::create()?;
+        let temp_dir = TempWorkDir::create("video_concat_", "concat")?;
         let mut list_content = String::new();
         let mut clip_paths = Vec::with_capacity(req.clips.len());
         for (idx, clip) in req.clips.iter().enumerate() {
             let file_name = format!("clip_{idx:03}.mp4");
-            let clip_path = temp_dir.0.join(&file_name);
+            let clip_path = temp_dir.path().join(&file_name);
             std::fs::write(&clip_path, &clip.bytes)
                 .map_err(|e| format!("failed to write temp clip {file_name}: {e}"))?;
             list_content.push_str(&format!("file '{file_name}'\n"));
             clip_paths.push(clip_path);
         }
-        let list_path = temp_dir.0.join("concat.txt");
+        let list_path = temp_dir.path().join("concat.txt");
         std::fs::write(&list_path, &list_content)
             .map_err(|e| format!("failed to write concat.txt: {e}"))?;
-        let merged_path = temp_dir.0.join("merged.mp4");
+        let merged_path = temp_dir.path().join("merged.mp4");
 
         let copy_status = tokio::process::Command::new("ffmpeg")
-            .current_dir(&temp_dir.0)
+            .current_dir(temp_dir.path())
             .args([
                 "-y",
                 "-hide_banner",
@@ -174,7 +147,7 @@ impl VideoConcatBackend for DefaultVideoConcatBackend {
         if !copy_status.status.success() || !merged_path.exists() {
             // Fallback: re-encode sang chuẩn H.264 + AAC đồng nhất nếu stream copy không tương thích
             let reencode = tokio::process::Command::new("ffmpeg")
-                .current_dir(&temp_dir.0)
+                .current_dir(temp_dir.path())
                 .args([
                     "-y",
                     "-hide_banner",

@@ -280,7 +280,7 @@ async fn init_orchestrator(
         &media_backend,
         &cfg.reports_dir,
     ));
-    let html_workspace = Arc::new(tools::HtmlWorkspace::new(cfg.work_dir.join("html")));
+    let html_workspace = Arc::new(tools::HtmlWorkspace::default());
     host_tools.extend(tools::web_host_tools(Arc::clone(&html_workspace)));
     host_tools.extend(tools::report_host_tools(cfg.reports_dir.clone()));
     host_tools.push(Arc::new(fetch_rendered::FetchRenderedHtmlTool::new(

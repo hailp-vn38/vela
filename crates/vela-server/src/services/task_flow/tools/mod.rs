@@ -18,3 +18,5 @@ pub(crate) use web::{HtmlTool, HtmlToolKind};
 
 #[cfg(test)]
 mod test_support;
+#[cfg(test)]
+mod tests;

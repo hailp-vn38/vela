@@ -4,8 +4,10 @@
 //! merging them is out of scope here (see redesign doc, TK section 6).
 
 mod extract;
+mod metadata;
 mod parser;
 pub(crate) use parser::get_attr;
+mod text;
 mod tool;
 mod workspace;
 

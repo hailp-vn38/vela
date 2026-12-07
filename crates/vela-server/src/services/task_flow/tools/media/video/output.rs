@@ -99,8 +99,6 @@ pub(super) async fn store_and_commit(
 
         if let Some(bytes) = concat_bytes {
             concat_inputs.push(VideoConcatInputClip {
-                artifact_id: artifact.id.clone(),
-                filename: artifact.name.clone(),
                 bytes,
                 duration_secs: clip_duration,
             });
@@ -134,7 +132,6 @@ pub(super) async fn store_and_commit(
     if is_multi_clip {
         let concat_req = VideoConcatRequest {
             filename: format!("{safe_stem}.mp4"),
-            title: req.title.clone(),
             clips: concat_inputs,
         };
         match concat_backend.concat_videos(&concat_req).await {

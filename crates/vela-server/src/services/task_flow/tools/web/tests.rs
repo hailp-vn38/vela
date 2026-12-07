@@ -1,5 +1,6 @@
-use super::extract::{extract_article, extract_feed_items, extract_links, extract_metadata};
-use super::parser::strip_tags;
+use super::extract::{extract_article, extract_feed_items, extract_links};
+use super::metadata::extract_metadata;
+use super::text::strip_tags;
 
 const SAMPLE_HTML: &str = r#"<!DOCTYPE html>
 <html lang="vi">

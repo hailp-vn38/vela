@@ -118,10 +118,6 @@ impl HostTool for VideoConcatTool {
                 "video_artifact_ids cannot exceed 24 Artifact IDs",
             ));
         }
-        let title = args
-            .get("title")
-            .and_then(Value::as_str)
-            .map(str::to_string);
         let role = parse_role(args.get("role").and_then(Value::as_str));
 
         let mut clips = Vec::with_capacity(raw_ids.len());
@@ -150,7 +146,6 @@ impl HostTool for VideoConcatTool {
                     ),
                 ));
             }
-            let clip_name = meta.name.clone();
             let bytes = reader
                 .read_all()
                 .await
@@ -158,8 +153,6 @@ impl HostTool for VideoConcatTool {
             let duration_secs = inspect_mp4_duration_secs(&bytes).unwrap_or(5);
             source_ids.push(id.to_string());
             clips.push(VideoConcatInputClip {
-                artifact_id: id.to_string(),
-                filename: clip_name,
                 bytes,
                 duration_secs,
             });
@@ -167,7 +160,6 @@ impl HostTool for VideoConcatTool {
 
         let req = VideoConcatRequest {
             filename: filename.to_string(),
-            title,
             clips,
         };
         let merged = self

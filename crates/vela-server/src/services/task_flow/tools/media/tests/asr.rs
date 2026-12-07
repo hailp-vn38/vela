@@ -3,10 +3,11 @@ use serde_json::json;
 
 use super::{media_tools, run_script};
 use crate::services::task_flow::tools::media::asr::audio_io::{
-    WavSampleFormat, extract_wav_from_mp4_bytes, format_segments_as_srt, format_srt_timestamp,
-    inspect_mp4_bytes, inspect_wav_bytes,
+    KSDATAFORMAT_SUBTYPE_TAIL, WavSampleFormat, extract_wav_from_mp4_bytes, format_segments_as_srt,
+    format_srt_timestamp, inspect_mp4_bytes, inspect_wav_bytes,
 };
 use crate::services::task_flow::tools::media::types::TranscribedAudioSegment;
+use crate::services::task_flow::tools::media::video::encode_minimal_mp4;
 
 fn build_pcm16_wav(sample_rate: u32, channels: u16, frames: usize) -> Vec<u8> {
     let data_len = (frames * (channels as usize) * 2) as u32;
@@ -25,29 +26,6 @@ fn build_pcm16_wav(sample_rate: u32, channels: u16, frames: usize) -> Vec<u8> {
     buf.extend_from_slice(&data_len.to_le_bytes());
     buf.resize(buf.len() + data_len as usize, 0u8);
     buf
-}
-
-/// Minimal synthetic MP4 (`ftyp` + `moov/mvhd` + `mdat`), same layout the flow video generator emits.
-fn minimal_mp4(prompt: &str, duration_secs: u32) -> Vec<u8> {
-    let mut out = Vec::new();
-    out.extend_from_slice(&24u32.to_be_bytes());
-    out.extend_from_slice(b"ftypisom");
-    out.extend_from_slice(&512u32.to_be_bytes());
-    out.extend_from_slice(b"isommp42");
-    let mut mvhd = [0u8; 100];
-    mvhd[12..16].copy_from_slice(&1000u32.to_be_bytes());
-    mvhd[16..20].copy_from_slice(&(duration_secs * 1000).to_be_bytes());
-    let mvhd_len = 8 + mvhd.len() as u32;
-    out.extend_from_slice(&(8 + mvhd_len).to_be_bytes());
-    out.extend_from_slice(b"moov");
-    out.extend_from_slice(&mvhd_len.to_be_bytes());
-    out.extend_from_slice(b"mvhd");
-    out.extend_from_slice(&mvhd);
-    let payload = format!("MP4_STREAM|w=640|h=360|dur={duration_secs}s|prompt={prompt}");
-    out.extend_from_slice(&((8 + payload.len()) as u32).to_be_bytes());
-    out.extend_from_slice(b"mdat");
-    out.extend_from_slice(payload.as_bytes());
-    out
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -69,9 +47,69 @@ fn inspect_wav_bytes_accepts_pcm16_and_rejects_truncated_inputs() {
     assert!(inspect_wav_bytes(&truncated).is_err());
 }
 
+#[test]
+fn inspect_wav_bytes_accepts_float32_and_extensible() {
+    // Float32 stereo 48kHz with an odd-sized LIST chunk before data
+    let frames = 24_000usize;
+    let data_len = (frames * 2 * 4) as u32;
+    let mut float_wav = Vec::new();
+    float_wav.extend_from_slice(b"RIFF");
+    float_wav.extend_from_slice(&(44 + 8 + 6 + data_len).to_le_bytes());
+    float_wav.extend_from_slice(b"WAVE");
+    float_wav.extend_from_slice(b"LIST");
+    float_wav.extend_from_slice(&5u32.to_le_bytes()); // odd size 5 + 1 pad byte
+    float_wav.extend_from_slice(b"INFO!");
+    float_wav.push(0); // pad byte
+    float_wav.extend_from_slice(b"fmt ");
+    float_wav.extend_from_slice(&16u32.to_le_bytes());
+    float_wav.extend_from_slice(&3u16.to_le_bytes()); // IEEE float
+    float_wav.extend_from_slice(&2u16.to_le_bytes());
+    float_wav.extend_from_slice(&48_000u32.to_le_bytes());
+    float_wav.extend_from_slice(&(48_000u32 * 8).to_le_bytes());
+    float_wav.extend_from_slice(&8u16.to_le_bytes());
+    float_wav.extend_from_slice(&32u16.to_le_bytes());
+    float_wav.extend_from_slice(b"data");
+    float_wav.extend_from_slice(&data_len.to_le_bytes());
+    float_wav.resize(float_wav.len() + data_len as usize, 0u8);
+
+    let f_info = inspect_wav_bytes(&float_wav).expect("valid float32 wav with odd LIST chunk");
+    assert_eq!(f_info.format, WavSampleFormat::Float);
+    assert_eq!(f_info.sample_rate, 48_000);
+    assert_eq!(f_info.channels, 2);
+    assert_eq!(f_info.bits_per_sample, 32);
+    assert_eq!(f_info.duration_ms, 500);
+
+    // WAVE_FORMAT_EXTENSIBLE (0xFFFE) with PCM subformat (1)
+    let mut ext_wav = Vec::new();
+    ext_wav.extend_from_slice(b"RIFF");
+    ext_wav.extend_from_slice(&100u32.to_le_bytes());
+    ext_wav.extend_from_slice(b"WAVE");
+    ext_wav.extend_from_slice(b"fmt ");
+    ext_wav.extend_from_slice(&40u32.to_le_bytes());
+    ext_wav.extend_from_slice(&0xFFFEu16.to_le_bytes());
+    ext_wav.extend_from_slice(&1u16.to_le_bytes());
+    ext_wav.extend_from_slice(&24_000u32.to_le_bytes());
+    ext_wav.extend_from_slice(&48_000u32.to_le_bytes());
+    ext_wav.extend_from_slice(&2u16.to_le_bytes());
+    ext_wav.extend_from_slice(&16u16.to_le_bytes());
+    ext_wav.extend_from_slice(&22u16.to_le_bytes()); // cbSize
+    ext_wav.extend_from_slice(&16u16.to_le_bytes()); // valid bits
+    ext_wav.extend_from_slice(&4u32.to_le_bytes()); // channel mask
+    ext_wav.extend_from_slice(&1u16.to_le_bytes()); // SubFormat = PCM
+    ext_wav.extend_from_slice(&KSDATAFORMAT_SUBTYPE_TAIL);
+    ext_wav.extend_from_slice(b"data");
+    ext_wav.extend_from_slice(&4_800u32.to_le_bytes());
+    ext_wav.resize(ext_wav.len() + 4_800, 0u8);
+
+    let e_info = inspect_wav_bytes(&ext_wav).expect("valid extensible wav");
+    assert_eq!(e_info.format, WavSampleFormat::Int);
+    assert_eq!(e_info.sample_rate, 24_000);
+    assert_eq!(e_info.duration_ms, 100);
+}
+
 #[tokio::test]
 async fn mp4_audio_is_extracted_as_wav_for_synthetic_mp4() {
-    let mp4 = minimal_mp4("Xin chào MP4", 2);
+    let mp4 = encode_minimal_mp4("Xin chào MP4", 640, 360, 2);
     assert_eq!(inspect_mp4_bytes(&mp4).unwrap(), 2_000);
     let wav = extract_wav_from_mp4_bytes(&mp4).await.unwrap();
     let header = inspect_wav_bytes(&wav).unwrap();

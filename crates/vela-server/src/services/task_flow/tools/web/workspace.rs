@@ -1,10 +1,8 @@
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use orchestrator::{HostTool, ToolContext, ToolError};
+use orchestrator::{ToolContext, ToolError};
 
-use super::tool::web_host_tools;
 use crate::services::task_flow::tools::host::host_tool_err;
 
 fn validate_http_url(url: &str) -> Result<(), ToolError> {
@@ -23,38 +21,19 @@ fn validate_http_url(url: &str) -> Result<(), ToolError> {
     Ok(())
 }
 
-/// Bộ nhớ đệm và thư mục lưu HTML nguyên bản cho các tool HTML dùng chung.
-#[allow(dead_code)] // raw_dir là một phần giao diện workspace
+/// Bộ nhớ đệm HTML nguyên bản (trong RAM) dùng chung cho các tool HTML.
+#[derive(Default)]
 pub struct HtmlWorkspace {
-    raw_dir: PathBuf,
     cache: Mutex<HashMap<String, String>>,
 }
 
-#[allow(dead_code)] // raw_dir/host_tools là API công khai cho host
 impl HtmlWorkspace {
-    pub fn new(raw_dir: impl Into<PathBuf>) -> Self {
-        Self {
-            raw_dir: raw_dir.into(),
-            cache: Mutex::new(HashMap::new()),
-        }
-    }
-
-    /// Đường dẫn thư mục lưu các bản snapshot HTML tải về.
-    pub fn raw_dir(&self) -> &Path {
-        &self.raw_dir
-    }
-
     /// Nạp sẵn nội dung HTML vào bộ nhớ đệm cho một `url` (hữu ích khi test hoặc khi host đã tải HTML trước).
     pub fn insert_cached_html(&self, url: impl Into<String>, html: impl Into<String>) {
         self.cache
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .insert(url.into(), html.into());
-    }
-
-    /// Xuất toàn bộ 6 `HostTool` xử lý Web/HTML gắn với `Arc<HtmlWorkspace>`.
-    pub fn host_tools(self: &Arc<Self>) -> Vec<Arc<dyn HostTool>> {
-        web_host_tools(Arc::clone(self))
     }
 
     /// Lấy HTML từ cache hoặc tải mới bằng `curl` (blocking, chỉ lưu trong RAM).

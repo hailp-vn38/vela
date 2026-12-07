@@ -1,5 +1,16 @@
 //! Minimal ISO BMFF / MP4 helpers: box lookup, duration probe and the built-in synthetic encoder.
 
+/// Prefix of the `mdat` payload written by [`encode_minimal_mp4`].
+const SYNTHETIC_STREAM_PREFIX: &str = "MP4_STREAM|";
+
+/// Returns the `mdat` payload when `bytes` is a container from [`encode_minimal_mp4`]
+/// (the built-in `builtin_mp4_renderer`), `None` for real MP4 files.
+pub(crate) fn synthetic_mp4_stream(bytes: &[u8]) -> Option<&str> {
+    find_iso_bmff_box(bytes, b"mdat")
+        .and_then(|mdat| std::str::from_utf8(mdat).ok())
+        .filter(|s| s.starts_with(SYNTHETIC_STREAM_PREFIX))
+}
+
 pub(crate) fn find_iso_bmff_box<'a>(mut data: &'a [u8], target: &[u8; 4]) -> Option<&'a [u8]> {
     while data.len() >= 8 {
         let size32 = u32::from_be_bytes([data[0], data[1], data[2], data[3]]) as usize;
@@ -105,7 +116,9 @@ pub(crate) fn encode_minimal_mp4(
     out.extend_from_slice(&mvhd_payload);
 
     // Box 3: `mdat` chứa thông tin khung hình và prompt
-    let payload = format!("MP4_STREAM|w={width}|h={height}|dur={duration_secs}s|prompt={prompt}");
+    let payload = format!(
+        "{SYNTHETIC_STREAM_PREFIX}w={width}|h={height}|dur={duration_secs}s|prompt={prompt}"
+    );
     let mdat_len = (8 + payload.len()) as u32;
     out.extend_from_slice(&mdat_len.to_be_bytes());
     out.extend_from_slice(b"mdat");

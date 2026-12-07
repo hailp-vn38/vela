@@ -46,3 +46,4 @@ Xem spec: [Thứ tự và nhánh](../spec.md#thứ-tự-và-nhánh), D9 (không 
 - Giữ `ingest_to_wiki` của schema mà server đang công bố qua `NormalizedWikiHostTool`. Adapter mới xử lý lựa chọn trực tiếp trên ledger. Khi chuyển runtime, không cần bọc tool mới bằng wrapper cũ.
 
 - Kiểm thử tại nhánh ticket: `targeted tools::sources vela-server` xanh 4 ca, `targeted tools::wiki vela-server` xanh 2 ca và 2 ca ledger xanh khi chạy binary test qua wrapper. Gate `targeted autoflow vela-server` theo bộ lọc rộng và gate package cần ghi kết quả riêng.
+- Thay đổi hành vi (ghi nhận khi review ticket 22–24): `anydoc_inspect_pdf` nay chỉ được đăng ký khi server có database, vì nó nằm trong `tools::sources::collection_host_tools` (cần `CollectionLedger`). Ở flow 0.6.1, tool này luôn có. Chưa tách ra để giữ chung một `SharedPdfState` với `anydoc_save_to_sources`.

@@ -17,7 +17,7 @@ use crate::services::task_flow::tools::{HtmlTool, HtmlToolKind, HtmlWorkspace};
 fn fetch_rendered_tool_is_read_only_and_reports_missing_browser_clearly() {
     let tool = FetchRenderedHtmlTool::new(
         Arc::new(FakeBrowser::new()),
-        Arc::new(HtmlWorkspace::new("unused")),
+        Arc::new(HtmlWorkspace::default()),
     );
     let descriptor = tool.descriptor();
     assert_eq!(descriptor.name, "fetch_rendered_html");
@@ -78,7 +78,7 @@ async fn fetch_rendered_tool_caches_html_for_same_url_extractor_and_publishes_ar
         final_url: url.into(),
     }));
     browser.set_evaluate_json_result(Ok(json!(html)));
-    let workspace = Arc::new(HtmlWorkspace::new(root.0.join("html")));
+    let workspace = Arc::new(HtmlWorkspace::default());
     let rendered_tool: Arc<dyn HostTool> = Arc::new(FetchRenderedHtmlTool::new(
         Arc::new(browser.clone()),
         Arc::clone(&workspace),
