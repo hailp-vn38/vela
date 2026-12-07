@@ -17,43 +17,20 @@ pub enum ToolEffect {
 /// run chuyển `waiting_retry` và attempt sau gọi lại tool với cùng `invocation_id`.
 pub const CODE_TOOL_RETRY_LATER: &str = "TOOL_RETRY_LATER";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ToolOperationStatus {
-    Submitting,
-    Running,
-    Downloading,
-    Committed,
-    Cancelled,
-    Failed,
-    Expired,
+text_enum! {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum ToolOperationStatus {
+        Submitting => "submitting",
+        Running => "running",
+        Downloading => "downloading",
+        Committed => "committed",
+        Cancelled => "cancelled",
+        Failed => "failed",
+        Expired => "expired",
+}
 }
 
 impl ToolOperationStatus {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Submitting => "submitting",
-            Self::Running => "running",
-            Self::Downloading => "downloading",
-            Self::Committed => "committed",
-            Self::Cancelled => "cancelled",
-            Self::Failed => "failed",
-            Self::Expired => "expired",
-        }
-    }
-
-    pub fn parse(raw: &str) -> Option<Self> {
-        match raw {
-            "submitting" => Some(Self::Submitting),
-            "running" => Some(Self::Running),
-            "downloading" => Some(Self::Downloading),
-            "committed" => Some(Self::Committed),
-            "cancelled" => Some(Self::Cancelled),
-            "failed" => Some(Self::Failed),
-            "expired" => Some(Self::Expired),
-            _ => None,
-        }
-    }
-
     pub fn is_open(self) -> bool {
         matches!(self, Self::Submitting | Self::Running | Self::Downloading)
     }

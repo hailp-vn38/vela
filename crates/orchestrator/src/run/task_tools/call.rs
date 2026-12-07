@@ -1,7 +1,7 @@
 //! `task_*` handlers.
 use super::args::{invalid, opt_str, opt_u32, req_str, string_vec};
 use super::TaskTools;
-use crate::task::{CreateTask, ScopeFilter, TaskFilter, TaskScope, TaskSource, TaskStatus};
+use crate::task::{CreateTask, ScopeFilter, TaskFilter, TaskScope, TaskStatus};
 use crate::OrchestratorError;
 use serde_json::{Value, json};
 
@@ -34,7 +34,7 @@ impl TaskTools {
         }
         let mut req = CreateTask::new(req_str(args, "title")?, req_str(args, "prompt")?);
         req.root_agent = target.map(String::from);
-        req.source = TaskSource::Voice;
+        req.source = self.source;
         req.scope = scope.clone();
         req.references = string_vec(args, "related_wiki_links");
         let task = tasks.create(req).await?;

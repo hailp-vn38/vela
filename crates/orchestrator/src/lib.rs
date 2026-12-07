@@ -1,4 +1,6 @@
 //! Agent and task orchestration runtime.
+#[macro_use]
+mod text_enum;
 mod model;
 pub use model::{
     GatewayError, ModelGateway, ModelMessage, ModelParams, ModelProvider, ModelRequest,

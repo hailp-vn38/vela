@@ -1,7 +1,7 @@
 use super::support::*;
 use orchestrator::test_support::{FakeClock, ScriptedGateway};
 use orchestrator::{
-    CreateTask, ErrorCode, Orchestrator, ScopeFilter, TaskFilter, TaskSource, TaskStatus,
+    ConfigReason, CreateTask, ErrorCode, Orchestrator, ScopeFilter, TaskFilter, TaskSource, TaskStatus,
 };
 use sqlx::sqlite::SqliteConnectOptions;
 use sqlx::{Connection, SqliteConnection};
@@ -129,6 +129,31 @@ async fn subagent_mode_agent_cannot_be_task_root() {
     assert_eq!(err.code(), ErrorCode::InvalidInput);
     assert_eq!(count(&env, "tasks").await, 0);
     o.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn default_root_agent_must_be_primary() {
+    let env = Env::new();
+    let gw = ScriptedGateway::new();
+    for (agent, ok) in [("root", true), ("worker", false), ("sub", false), ("missing", false)] {
+        let mut config = env.config();
+        config.default_root_agent = Some(agent.into());
+        let built = Orchestrator::builder(config)
+            .gateway(gw.clone())
+            .agents(Env::agents())
+            .build()
+            .await;
+        match built {
+            Ok(o) => {
+                assert!(ok, "{agent} must be rejected");
+                o.shutdown().await.unwrap();
+            }
+            Err(err) => {
+                assert!(!ok, "{agent} must be accepted: {err:?}");
+                assert_eq!(err.reason(), Some(ConfigReason::InvalidDefaultRootAgent));
+            }
+        }
+    }
 }
 
 #[tokio::test]

@@ -3,7 +3,7 @@ use super::codec::map_task;
 use crate::error::{ErrorCode, OrchestratorError};
 use crate::store::SessionStore;
 use crate::store::codec::db;
-use crate::task::{ScopeFilter, Task, TaskFilter};
+use crate::task::{ScopeFilter, Task, TaskFilter, TaskSource};
 use crate::types::Page;
 use sqlx::{QueryBuilder, Sqlite};
 
@@ -59,6 +59,22 @@ impl SessionStore {
         .await
         .map_err(db("list active tasks"))?;
         Ok(rows.iter().map(map_task).collect())
+    }
+
+    /// Source of the newest Task whose root session is `root_session_id`, if any.
+    pub(crate) async fn task_source_of_session(
+        &self,
+        root_session_id: &str,
+    ) -> Result<Option<TaskSource>, OrchestratorError> {
+        let source: Option<String> = sqlx::query_scalar(
+            "SELECT source FROM tasks WHERE session_id = ?1 OR active_session_id = ?1 \
+             ORDER BY created_at DESC, rowid DESC LIMIT 1",
+        )
+        .bind(root_session_id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(db("task source of session"))?;
+        Ok(source.as_deref().map(TaskSource::from_db))
     }
 
     pub(crate) async fn count_tasks_for_session(

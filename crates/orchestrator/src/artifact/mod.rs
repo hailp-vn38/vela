@@ -40,9 +40,12 @@ pub use fault::ArtifactFault;
 pub use input::ArtifactInput;
 pub use reader::{ArtifactDownload, ArtifactReader};
 
-#[allow(unused_imports)]
-pub(crate) use errors::*;
+pub(crate) use errors::{
+    map_tool_error_to_orchestrator, CODE_ARTIFACT_INVALID_INPUT, CODE_ARTIFACT_PERMISSION_DENIED,
+    CODE_ARTIFACT_UNAVAILABLE, CODE_CHECKPOINT_CONFLICT, CODE_WORKSPACE_QUOTA_EXCEEDED,
+};
 pub(crate) use limits::ArtifactLimits;
+pub(crate) use publish::StagedArtifact;
 pub(crate) use scope::ArtifactWriteScope;
 pub(crate) use store::ArtifactStore;
 

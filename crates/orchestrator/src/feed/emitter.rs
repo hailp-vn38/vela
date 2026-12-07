@@ -99,7 +99,7 @@ impl Emitter {
                     let mut payload =
                         tool_payload(&inv.id, &inv.tool_call_id, &inv.tool_name, &inv.arguments);
                     let event_type = if inv.status == InvocationStatus::Cancelled {
-                        payload["status"] = json!("cancelled");
+                        payload["status"] = json!(inv.status.as_str());
                         event::TOOL_FAILED
                     } else {
                         payload["error_code"] = json!(inv.error_code);

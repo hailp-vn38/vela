@@ -2,46 +2,22 @@
 use crate::types::RunStatus;
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TaskStatus {
-    Queued,
-    Running,
-    Waiting,
-    Completed,
-    Failed,
-    Cancelled,
-    Interrupted,
-    Stopped,
+text_enum! {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+    #[serde(rename_all = "snake_case")]
+    pub enum TaskStatus {
+        Queued => "queued",
+        Running => "running",
+        Waiting => "waiting",
+        Completed => "completed",
+        Failed => "failed",
+        Cancelled => "cancelled",
+        Interrupted => "interrupted",
+        Stopped => "stopped",
+    } default Failed
 }
 
 impl TaskStatus {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Queued => "queued",
-            Self::Running => "running",
-            Self::Waiting => "waiting",
-            Self::Completed => "completed",
-            Self::Failed => "failed",
-            Self::Cancelled => "cancelled",
-            Self::Interrupted => "interrupted",
-            Self::Stopped => "stopped",
-        }
-    }
-
-    pub(crate) fn from_db(s: &str) -> Self {
-        match s {
-            "queued" => Self::Queued,
-            "running" => Self::Running,
-            "waiting" => Self::Waiting,
-            "completed" => Self::Completed,
-            "cancelled" => Self::Cancelled,
-            "interrupted" => Self::Interrupted,
-            "stopped" => Self::Stopped,
-            _ => Self::Failed,
-        }
-    }
-
     pub(crate) fn from_run_status(status: RunStatus) -> Self {
         match status {
             RunStatus::Running => Self::Running,
@@ -62,60 +38,24 @@ impl TaskStatus {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TaskSource {
-    Voice,
-    Api,
-    Chat,
-    Schedule,
-    Autoflow,
+text_enum! {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+    #[serde(rename_all = "snake_case")]
+    pub enum TaskSource {
+        Voice => "voice",
+        Api => "api",
+        Chat => "chat",
+        Schedule => "schedule",
+        Autoflow => "autoflow",
+    } default Api
 }
 
-impl TaskSource {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Voice => "voice",
-            Self::Api => "api",
-            Self::Chat => "chat",
-            Self::Schedule => "schedule",
-            Self::Autoflow => "autoflow",
-        }
-    }
-
-    pub(crate) fn from_db(s: &str) -> Self {
-        match s {
-            "voice" => Self::Voice,
-            "chat" => Self::Chat,
-            "schedule" => Self::Schedule,
-            "autoflow" => Self::Autoflow,
-            _ => Self::Api,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum FollowupStatus {
-    Pending,
-    Submitted,
-    Cancelled,
-}
-
-impl FollowupStatus {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Pending => "pending",
-            Self::Submitted => "submitted",
-            Self::Cancelled => "cancelled",
-        }
-    }
-
-    pub(crate) fn from_db(s: &str) -> Self {
-        match s {
-            "submitted" => Self::Submitted,
-            "cancelled" => Self::Cancelled,
-            _ => Self::Pending,
-        }
-    }
+text_enum! {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+    #[serde(rename_all = "snake_case")]
+    pub enum FollowupStatus {
+        Pending => "pending",
+        Submitted => "submitted",
+        Cancelled => "cancelled",
+    } default Pending
 }

@@ -3,7 +3,7 @@
 use super::TaskTools;
 use crate::run::{Core, Orchestrator};
 use crate::task::tools::{self, TaskToolSpec};
-use crate::task::TaskScope;
+use crate::task::{TaskScope, TaskSource};
 use crate::{HostTool, ToolContext, ToolDescriptor, ToolEffect, ToolError, ToolOutcome};
 use std::sync::{Arc, OnceLock, Weak};
 
@@ -59,7 +59,15 @@ impl HostTool for TaskHostTool {
             message: "orchestrator is shut down".into(),
         })?;
         let scope = TaskScope::new(ctx.scope().owner_id.clone(), ctx.scope().workspace_id.clone());
-        let value = TaskTools { orch }
+        // A Task made by an agent keeps the source of the Task it runs in.
+        let source = orch
+            .tasks
+            .store()
+            .task_source_of_session(&ctx.scope().root_session_id)
+            .await
+            .map_err(|e| ToolError { code: e.code().as_str().to_owned(), message: e.message().to_owned() })?
+            .unwrap_or(TaskSource::Api);
+        let value = TaskTools { orch, source }
             .call_raw(&scope, self.name, args)
             .await
             .map_err(|e| ToolError { code: e.code().as_str().to_owned(), message: e.message().to_owned() })?;

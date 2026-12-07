@@ -78,6 +78,8 @@ pub enum ConfigReason {
     InvalidRecipe,
     /// Alias provider bị trùng nguồn, hoặc `reconfigure` dùng khi có `ProviderRuntime`.
     ProviderRuntimeConflict,
+    /// `default_root_agent` is not a configured `Primary` agent (D12).
+    InvalidDefaultRootAgent,
 }
 
 impl ConfigReason {
@@ -111,6 +113,7 @@ impl ConfigReason {
             Self::DuplicateSkill => "DUPLICATE_SKILL",
             Self::UnknownSkill => "UNKNOWN_SKILL",
             Self::InvalidRecipe => "INVALID_RECIPE",
+            Self::InvalidDefaultRootAgent => "INVALID_DEFAULT_ROOT_AGENT",
             Self::ProviderRuntimeConflict => "PROVIDER_RUNTIME_CONFLICT",
         }
     }

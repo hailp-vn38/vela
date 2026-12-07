@@ -111,10 +111,6 @@ impl TaskCtx {
             }
         }
         let refs: Vec<ArtifactRef> = staged.iter().map(|s| s.reference.clone()).collect();
-        let pairs: Vec<(ArtifactRef, String)> = staged
-            .iter()
-            .map(|s| (s.reference.clone(), s.storage_key.clone()))
-            .collect();
         let prompt = prompt_with_artifacts(&text, &refs);
         let budget = core.budget_for(req.source);
         let env = &core.env;
@@ -137,8 +133,10 @@ impl TaskCtx {
                 new.clone(),
                 &prompt,
                 |id| crate::run::recovery::route_of(&env.agents, env.gateway.as_ref(), id),
-                &pairs,
-                self.artifacts.workspace_quota_bytes(),
+                crate::store::StagedInputs {
+                    artifacts: &staged,
+                    workspace_quota_bytes: self.artifacts.workspace_quota_bytes(),
+                },
                 Some(&budget),
             ))
             .await;
@@ -163,7 +161,10 @@ impl TaskCtx {
                             })
                         }
                         Err(TaskInsertError::AlreadyFired) => Ok(None),
-                        Err(TaskInsertError::SessionBusy) => unreachable!(),
+                        Err(TaskInsertError::SessionBusy) => Err(OrchestratorError::new(
+                            ErrorCode::SessionBusy,
+                            "the session already has an active run",
+                        )),
                         Err(TaskInsertError::Other(e)) => Err(e),
                     };
                 }

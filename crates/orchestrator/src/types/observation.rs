@@ -128,42 +128,19 @@ pub struct Page<T> {
     pub next_cursor: Option<String>,
 }
 
-/// Trạng thái của một tool invocation trong snapshot.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum InvocationStatus {
-    Requested,
-    Running,
-    Completed,
-    Failed,
-    Cancelled,
-    /// Outcome không xác định: cần operator resolve, không bao giờ tự replay (nếu không replay-safe).
-    Interrupted,
+text_enum! {
+    /// Trạng thái của một tool invocation trong snapshot.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    #[non_exhaustive]
+    pub enum InvocationStatus {
+        Requested => "requested",
+        Running => "running",
+        Completed => "completed",
+        Failed => "failed",
+        Cancelled => "cancelled",
+        /// Outcome không xác định: cần operator resolve, không bao giờ tự replay (nếu không replay-safe).
+        Interrupted => "interrupted",
 }
-
-impl InvocationStatus {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Requested => "requested",
-            Self::Running => "running",
-            Self::Completed => "completed",
-            Self::Failed => "failed",
-            Self::Cancelled => "cancelled",
-            Self::Interrupted => "interrupted",
-        }
-    }
-
-    pub(crate) fn parse(s: &str) -> Option<Self> {
-        Some(match s {
-            "requested" => Self::Requested,
-            "running" => Self::Running,
-            "completed" => Self::Completed,
-            "failed" => Self::Failed,
-            "cancelled" => Self::Cancelled,
-            "interrupted" => Self::Interrupted,
-            _ => return None,
-        })
-    }
 }
 
 /// Attempt (run) trong snapshot; số liệu là snapshot tổng, không phải timeline.

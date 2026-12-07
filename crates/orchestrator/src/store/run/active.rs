@@ -209,8 +209,8 @@ impl SessionStore {
              output_tokens = output_tokens + ?3 WHERE id = ?1 AND status = 'running'",
         )
         .bind(run_id)
-        .bind(input_tokens.min(i64::MAX as u64) as i64)
-        .bind(output_tokens.min(i64::MAX as u64) as i64)
+        .bind(crate::store::saturating_i64(input_tokens))
+        .bind(crate::store::saturating_i64(output_tokens))
         .execute(&self.pool)
         .await
         .map_err(db("add usage"))?;
@@ -235,9 +235,9 @@ impl SessionStore {
         .bind(id)
         .bind(run_id)
         .bind(i64::from(step))
-        .bind(first_byte_ms.map(|v| v.min(i64::MAX as u64) as i64))
-        .bind(last_activity_ms.map(|v| v.min(i64::MAX as u64) as i64))
-        .bind(chars_received.min(i64::MAX as u64) as i64)
+        .bind(first_byte_ms.map(crate::store::saturating_i64))
+        .bind(last_activity_ms.map(crate::store::saturating_i64))
+        .bind(crate::store::saturating_i64(chars_received))
         .bind(outcome)
         .execute(&self.pool)
         .await
@@ -323,7 +323,7 @@ impl SessionStore {
             let hard_active = budget.active_limit_secs.saturating_add(budget.reserve_secs);
             let hard_total = budget
                 .total_deadline_at
-                .saturating_add(budget.reserve_secs.min(i64::MAX as u64) as i64);
+                .saturating_add(crate::store::saturating_i64(budget.reserve_secs));
             if active_secs >= hard_active || now >= hard_total {
                 expired_roots.push(session_id);
             }

@@ -105,47 +105,22 @@ pub enum VerifiedToolResolution {
     ConfirmedNoEffect { evidence: String },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum RunStatus {
-    Running,
-    WaitingRetry,
-    WaitingUser,
-    Completed,
-    Failed,
-    Cancelled,
-    TimedOut,
-    Interrupted,
+text_enum! {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    #[non_exhaustive]
+    pub enum RunStatus {
+        Running => "running",
+        WaitingRetry => "waiting_retry",
+        WaitingUser => "waiting_user",
+        Completed => "completed",
+        Failed => "failed",
+        Cancelled => "cancelled",
+        TimedOut => "timed_out",
+        Interrupted => "interrupted",
+}
 }
 
 impl RunStatus {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Running => "running",
-            Self::WaitingRetry => "waiting_retry",
-            Self::WaitingUser => "waiting_user",
-            Self::Completed => "completed",
-            Self::Failed => "failed",
-            Self::Cancelled => "cancelled",
-            Self::TimedOut => "timed_out",
-            Self::Interrupted => "interrupted",
-        }
-    }
-
-    pub(crate) fn parse(s: &str) -> Option<Self> {
-        Some(match s {
-            "running" => Self::Running,
-            "waiting_retry" => Self::WaitingRetry,
-            "waiting_user" => Self::WaitingUser,
-            "completed" => Self::Completed,
-            "failed" => Self::Failed,
-            "cancelled" => Self::Cancelled,
-            "timed_out" => Self::TimedOut,
-            "interrupted" => Self::Interrupted,
-            _ => return None,
-        })
-    }
-
     pub fn is_terminal(self) -> bool {
         !matches!(self, Self::Running | Self::WaitingRetry | Self::WaitingUser)
     }
@@ -162,29 +137,14 @@ pub struct ResultError {
     pub message: String,
 }
 
-/// Vai trò hiển thị/liệt kê của artifact (docs/17 §17.2–17.3).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[non_exhaustive]
-pub enum ArtifactRole {
-    Primary,
-    Intermediate,
+text_enum! {
+    /// Vai trò hiển thị/liệt kê của artifact (docs/17 §17.2–17.3).
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    #[non_exhaustive]
+    pub enum ArtifactRole {
+        Primary => "primary",
+        Intermediate => "intermediate",
 }
-
-impl ArtifactRole {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Primary => "primary",
-            Self::Intermediate => "intermediate",
-        }
-    }
-
-    pub(crate) fn parse(s: &str) -> Option<Self> {
-        Some(match s {
-            "primary" => Self::Primary,
-            "intermediate" => Self::Intermediate,
-            _ => return None,
-        })
-    }
 }
 
 /// Tham chiếu bất biến, đã xác minh tới một artifact đã commit (docs/17 §17.2–17.3).

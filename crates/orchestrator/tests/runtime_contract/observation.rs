@@ -48,8 +48,12 @@ async fn shutdown_joins_background_tasks() {
         .await
         .unwrap();
     entered.notified().await;
+    let metrics = tokio::runtime::Handle::current().metrics();
+    assert!(metrics.num_alive_tasks() > 0, "supervisor, scheduler and the run are alive");
     orch.shutdown().await.unwrap();
     assert!(stopped.load(std::sync::atomic::Ordering::SeqCst));
+    // Every task the orchestrator spawned (supervisor, scheduler, watchers, runs) has ended.
+    assert_eq!(metrics.num_alive_tasks(), 0);
 }
 
 struct UsageGateway;

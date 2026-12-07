@@ -2,7 +2,7 @@
 //! themselves for every orchestrator.
 use super::Orchestrator;
 use crate::task::tools::{TaskToolError, TaskToolSpec};
-use crate::task::TaskScope;
+use crate::task::{TaskScope, TaskSource};
 use crate::ErrorCode;
 use serde_json::Value;
 
@@ -17,6 +17,8 @@ pub(super) use host::{Slot, host_tools};
 #[derive(Clone)]
 pub struct TaskTools {
     orch: Orchestrator,
+    /// Source of the Tasks `task_create` makes; [`TaskSource::Api`] unless the host sets it.
+    source: TaskSource,
 }
 
 impl Clone for Orchestrator {
@@ -27,11 +29,17 @@ impl Clone for Orchestrator {
 
 impl Orchestrator {
     pub fn task_tools(&self) -> TaskTools {
-        TaskTools { orch: self.clone() }
+        TaskTools { orch: self.clone(), source: TaskSource::Api }
     }
 }
 
 impl TaskTools {
+    /// Tasks made through these tools get `source`, which also picks their run budget.
+    pub fn with_source(mut self, source: TaskSource) -> Self {
+        self.source = source;
+        self
+    }
+
     /// Definitions with the `target_agent` enum of the agents that may root a Task now.
     pub fn definitions(&self) -> Vec<TaskToolSpec> {
         crate::task::tools::definitions(&self.orch.tasks().available_agents())

@@ -7,8 +7,21 @@ use super::artifact::PublishError;
 use super::codec::{budget_json, db, new_id, text_json};
 use super::types::{ChildAdmission, ChildAdmitError, ChildTarget, RunRoute};
 use crate::error::{ErrorCode, OrchestratorError};
-use crate::types::{AcceptedTurn, ArtifactRef, CallerContext, RunBudget};
+use crate::artifact::StagedArtifact;
+use crate::types::{AcceptedTurn, CallerContext, RunBudget};
 use sqlx::Row;
+
+/// Artifact đã stage, gắn vào turn mới trong cùng transaction admission, kèm hạn mức workspace.
+#[derive(Clone, Copy)]
+pub(crate) struct StagedInputs<'a> {
+    pub(crate) artifacts: &'a [StagedArtifact],
+    pub(crate) workspace_quota_bytes: u64,
+}
+
+impl StagedInputs<'_> {
+    pub(crate) const NONE: StagedInputs<'static> =
+        StagedInputs { artifacts: &[], workspace_quota_bytes: 0 };
+}
 
 pub(in crate::store) enum AdmitInTxError {
     Rejected,
@@ -26,21 +39,19 @@ impl SessionStore {
         text: &str,
         resolve: impl Fn(&str) -> Option<RunRoute>,
     ) -> Result<AcceptedTurn, OrchestratorError> {
-        self.admit_turn_with_artifacts(caller, session_id, text, resolve, &[], 0, None)
+        self.admit_turn_with_artifacts(caller, session_id, text, resolve, StagedInputs::NONE, None)
             .await
     }
 
     /// Admit turn và đồng thời INSERT danh sách `staged` artifacts vào đúng `(session_id, turn_id)`
     /// vừa cấp phát trong cùng một write transaction SQLite.
-    #[allow(clippy::too_many_arguments)]
     pub(crate) async fn admit_turn_with_artifacts(
         &self,
         caller: &CallerContext,
         session_id: &str,
         text: &str,
         resolve: impl Fn(&str) -> Option<RunRoute>,
-        staged: &[(ArtifactRef, String)],
-        workspace_quota_bytes: u64,
+        staged: StagedInputs<'_>,
         budget: Option<&RunBudget>,
     ) -> Result<AcceptedTurn, OrchestratorError> {
         let now = self.now_secs();
@@ -66,7 +77,6 @@ impl SessionStore {
             session_id,
             &turn.turn_id,
             staged,
-            workspace_quota_bytes,
         )
         .await
         {
@@ -102,8 +112,7 @@ impl SessionStore {
         caller: &CallerContext,
         session_id: &str,
         turn_id: &str,
-        staged: &[(ArtifactRef, String)],
-        workspace_quota_bytes: u64,
+        staged: StagedInputs<'_>,
     ) -> Result<(), OrchestratorError> {
         let record_scope = super::artifact::ArtifactRecordScope {
             owner_id: &caller.owner_id,
@@ -112,13 +121,13 @@ impl SessionStore {
             turn_id,
             producer_invocation_id: None,
         };
-        for (reference, storage_key) in staged {
+        for item in staged.artifacts {
             if let Err(err) = Self::insert_artifact_in_tx(
                 tx,
                 &record_scope,
-                reference,
-                storage_key,
-                workspace_quota_bytes,
+                &item.reference,
+                &item.storage_key,
+                staged.workspace_quota_bytes,
             )
             .await
             {

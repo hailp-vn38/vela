@@ -1,12 +1,12 @@
 //! Creating a Task together with its session and first turn in one transaction.
 use super::codec::encode_references;
 use crate::error::{ErrorCode, OrchestratorError};
-use crate::store::admission::AdmitInTxError;
+use crate::store::admission::{AdmitInTxError, StagedInputs};
 use crate::store::codec::{db, new_id, policy_json};
 use crate::store::session::authorize_on;
 use crate::store::{RunRoute, ScheduleFire, SessionStore};
 use crate::task::{Task, TaskSource, TaskStatus};
-use crate::types::{ArtifactRef, CallerContext, RunBudget, SessionPolicy};
+use crate::types::{CallerContext, RunBudget, SessionPolicy};
 
 #[derive(Clone)]
 pub(crate) struct NewTask {
@@ -145,14 +145,12 @@ async fn apply_fire(
 impl SessionStore {
     /// One transaction: session (unless one is given), first turn admission, input artifacts and
     /// the Task row. Any failure rolls all of it back, so no orphan Task or session remains.
-    #[allow(clippy::too_many_arguments)]
     pub(crate) async fn create_task_with_first_turn(
         &self,
         new: NewTask,
         text: &str,
         resolve: impl Fn(&str) -> Option<RunRoute>,
-        staged: &[(ArtifactRef, String)],
-        workspace_quota_bytes: u64,
+        staged: StagedInputs<'_>,
         budget: Option<&RunBudget>,
     ) -> Result<Task, TaskInsertError> {
         let mut tx = self.pool.begin().await.map_err(db("begin task create"))?;
@@ -206,7 +204,6 @@ impl SessionStore {
             &session_id,
             &turn.turn_id,
             staged,
-            workspace_quota_bytes,
         )
         .await
         {

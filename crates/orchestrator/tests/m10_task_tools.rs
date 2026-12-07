@@ -2,7 +2,7 @@
 use orchestrator::test_support::ScriptedGateway;
 use orchestrator::{
     AgentDefinition, AgentMode, CreateTask, ErrorCode, ModelRole, Orchestrator,
-    OrchestratorConfig, ScopeFilter, TaskScope, TaskStatus,
+    OrchestratorConfig, ScopeFilter, TaskFilter, TaskScope, TaskSource, TaskStatus,
 };
 use serde_json::json;
 use std::sync::Arc;
@@ -161,4 +161,47 @@ async fn agent_with_task_tool_gets_it_without_host_registration() {
     assert_eq!(names, ["task_list"]);
     let result = requests[1].messages.iter().find(|m| m.role == ModelRole::Tool).expect("tool result");
     assert!(result.text.contains("\"count\""), "{}", result.text);
+}
+
+#[tokio::test]
+async fn call_raw_task_create_uses_the_source_set_by_the_host() {
+    let dir = tempfile::tempdir().unwrap();
+    let gw = ScriptedGateway::new();
+    gw.push_text("ok");
+    gw.push_text("ok");
+    let o = build(dir.path(), &gw, &[]).await;
+    let scope = TaskScope::new("owner", "workspace");
+    let args = json!({"title": "t", "prompt": "p"});
+    for (tools, want) in [
+        (o.task_tools(), TaskSource::Api),
+        (o.task_tools().with_source(TaskSource::Voice), TaskSource::Voice),
+    ] {
+        let out = tools.call_raw(&scope, "task_create", args.clone()).await.unwrap();
+        let task = o.tasks().get(out["task_id"].as_str().unwrap(), &ScopeFilter::Any).await.unwrap();
+        assert_eq!(task.source, want);
+    }
+}
+
+#[tokio::test]
+async fn agent_created_task_inherits_the_source_of_its_task() {
+    let dir = tempfile::tempdir().unwrap();
+    let gw = ScriptedGateway::new();
+    let args = json!({"title": "child", "prompt": "p", "target_agent": "root"});
+    gw.push_tool_calls("", vec![("c1", "task_create", args)]);
+    gw.push_text("done");
+    gw.push_text("done");
+    let o = build(dir.path(), &gw, &["task_create"]).await;
+    let mut req = CreateTask::new("parent", "make a child task");
+    req.source = TaskSource::Schedule;
+    o.tasks().create(req).await.unwrap();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let child = loop {
+        let page = o.tasks().list(&TaskFilter::default()).await.unwrap();
+        if let Some(t) = page.items.into_iter().find(|t| t.title == "child") {
+            break t;
+        }
+        assert!(tokio::time::Instant::now() < deadline, "no child task");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    };
+    assert_eq!(child.source, TaskSource::Schedule);
 }

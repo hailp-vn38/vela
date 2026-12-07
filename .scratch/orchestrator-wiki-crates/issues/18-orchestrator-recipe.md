@@ -34,7 +34,7 @@ Xem spec: [D5](../spec.md#d5-recipe-nằm-trong-orchestrator-server-khai-báo-re
 
 ## Acceptance
 
-- [x] 9 test recipe cũ có mặt và xanh.
+- [x] 9 test recipe cũ có mặt và xanh; riêng `a_pinned_recipe_version_missing...` được thay bằng `a_recipe_missing_after_restart_is_not_resumed...` với khẳng định mới (`RECOVERY_BLOCKED`), đã chốt ở spec D5.
 - [x] `RecipeProviderRuntime` không có trong export public (`public_api.rs` không dùng được nó).
 - [x] `scripts/agent-test.sh package orchestrator` xanh.
 

@@ -110,8 +110,7 @@ impl TaskCore {
             session_id,
             text,
             |agent_id| recovery::route_of(&env.agents, env.gateway.as_ref(), agent_id),
-            &[],
-            0,
+            crate::store::StagedInputs::NONE,
             Some(&budget),
         ))
         .await?;

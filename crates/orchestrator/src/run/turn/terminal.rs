@@ -59,7 +59,7 @@ pub(super) async fn gateway_failure(
             };
             let next = store
                 .now_secs()
-                .saturating_add(delay.min(i64::MAX as u64) as i64);
+                .saturating_add(crate::store::saturating_i64(delay));
             if let Ok(true) = store
                 .suspend_run(
                     &run.run_id,

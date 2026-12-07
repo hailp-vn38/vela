@@ -15,6 +15,11 @@ pub(crate) fn new_id() -> String {
     uuid::Uuid::new_v4().to_string()
 }
 
+/// `u64` sang `i64` cho cột SQLite, bão hoà ở `i64::MAX`.
+pub(crate) fn saturating_i64(value: u64) -> i64 {
+    i64::try_from(value).unwrap_or(i64::MAX)
+}
+
 pub(super) fn text_json(text: &str) -> String {
     serde_json::json!({ "text": text }).to_string()
 }

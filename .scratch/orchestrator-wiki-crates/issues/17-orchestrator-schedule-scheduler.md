@@ -31,7 +31,7 @@ Xem spec: [D1](../spec.md#d1-migration-0001-sửa-được-cho-tới-ticket-27).
 ## Test
 
 - Chuyển test schedule của `tests/integration/task_lifecycle.rs` và test inline/ở file riêng của `runtime/scheduler.rs`, `store/schedule_*`.
-- Test thời gian dùng `FakeClock` cho wall clock và `tokio::time::pause` cho tick. Không test nào ngủ thật quá 100 ms.
+- Test thời gian dùng `FakeClock` cho wall clock và `tokio::time::pause` cho tick. Không test nào ngủ thật quá 100 ms. (Lệch có chủ đích: tick thật 10 ms, không `pause`, xem Comments.)
 - Thêm:
   - `one_shot_fires_once_when_due` (FakeClock tới due, advance tick → đúng một Task).
   - `cron_next_due_follows_timezone` (cron `0 8 * * *`, timezone `Asia/Ho_Chi_Minh`).

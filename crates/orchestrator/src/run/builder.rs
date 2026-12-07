@@ -2,7 +2,7 @@
 use super::{Orchestrator, executor, recovery, router, schedules, supervisor, turn};
 use crate::store::SessionStore;
 use crate::{
-    AgentDefinition, AgentRegistry, ConfigReason, HostTool, ModelGateway, OrchestratorConfig,
+    AgentDefinition, AgentMode, AgentRegistry, ConfigReason, HostTool, ModelGateway, OrchestratorConfig,
     OrchestratorError,
 };
 use std::{collections::{BTreeMap, HashSet}, sync::Arc};
@@ -133,6 +133,14 @@ impl OrchestratorBuilder {
         let mut definitions = self.agents;
         definitions.extend(recipes.root_agents().iter().cloned());
         let agents = AgentRegistry::build(definitions, &providers, &tools).await?;
+        if let Some(id) = &self.config.default_root_agent
+            && agents.get(id).is_none_or(|a| a.mode != AgentMode::Primary)
+        {
+            return Err(OrchestratorError::config(
+                ConfigReason::InvalidDefaultRootAgent,
+                format!("default_root_agent '{id}' must be a configured Primary agent"),
+            ));
+        }
         let store = SessionStore::open(&self.config.store_dir).await?;
         let feed = crate::feed::ExecutionFeed::new(
             self.config.runtime.event_capacity,

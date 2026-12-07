@@ -42,7 +42,7 @@ Xem spec: [D1](../spec.md#d1-migration-0001-sửa-được-cho-tới-ticket-27),
   ```rust
   pub trait Clock: Send + Sync { fn now(&self) -> DateTime<Utc>; }
   ```
-  `SystemClock` mặc định (builder không bắt buộc gọi `.clock`). `test-support`: `FakeClock` với `set`, `advance`. Mọi chỗ tính thời điểm wall clock (created_at, due time) dùng `Clock`. Timeout, interval vẫn dùng `tokio::time`.
+  `SystemClock` mặc định (builder không bắt buộc gọi `.clock`). `test-support`: `FakeClock` với `set`, `advance`. Mọi chỗ tính thời điểm wall clock (created_at, due time) dùng `Clock`. Timeout, interval vẫn dùng `tokio::time`. (Lệch có chủ đích: budget theo nguồn tính bằng giờ engine, xem Comments.)
 - Bỏ `TaskManager::prepare`/`with_orchestrator`/`start`. Task là một phần của `Orchestrator::builder(..).build()`.
 - `OrchestratorConfig` thêm `default_root_agent`, `default_timezone`.
 

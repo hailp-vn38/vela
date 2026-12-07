@@ -124,6 +124,8 @@ Server đang đăng ký `PlaylistSourcesRecipe` qua `TaskManager::prepare(..).re
 - Runtime chạy bước recipe là chi tiết bên trong orchestrator (ghép với `ModelGateway` như `MixedGateway` hiện nay). Server không thấy `RecipeProviderRuntime`.
 - `build()` tự kiểm tra recipe tham chiếu tool và agent có thật (thay `validate_recipe_registry`). Sai thì `build()` trả lỗi cấu hình.
 - Tool `task_recipe_start` của server cần handle Task: lấy `orch.tasks()` sau `build()` (giữ `OnceLock` như hiện nay, hoặc tool nhận handle trễ).
+- Root agent của recipe do orchestrator tự tạo (`recipe_<id>`, provider `recipe`), server không khai báo; không hiện trong `available_agents()`. Builder có thêm `recipe_context_limit_tokens(n)` (mặc định 1_000_000, thay hằng của server).
+- Recipe bị gỡ khỏi cấu hình sau restart: root agent không còn, recovery chặn run (`RECOVERY_BLOCKED`), không chạy lại tool, Task không `Completed`. Không còn `Failed/RECIPE_VERSION_UNAVAILABLE` của flow cho ca này (mã đó vẫn dùng khi model `id@version` lệch). Chốt sau review ticket 18.
 
 ### D6. Kiểm tra Task ingest đang chạy trước khi sync
 
@@ -222,6 +224,11 @@ Từ ticket 09, Admin knowledge đọc index `.wiki/wiki.sqlite` của `wiki`, t
 
 Ticket 06 chọn schema MCP cho tool trùng tên. Server chỉ dùng catalog mới cho agent từ ticket 25. Nếu ticket 21 (merge vào `main`) sửa prompt theo schema mới, prompt sẽ lệch với tool agent đang chạy trong khoảng 21 → 25. Vì vậy ticket 21 chỉ chép prompt nguyên văn và thêm hash; ticket 25 sửa prompt theo danh sách trong Comments của ticket 06, thêm hash bản trước khi sửa trong cùng commit.
 
+### D15. Schema kết quả tool task đổi so với flow; nguồn Task do host đặt (chốt sau review ticket 19)
+
+- Kết quả JSON của tool task theo crate, không theo flow: `task_list` trả `{count, tasks, next_cursor}` (bỏ `total`); `task_detail` trả `{task, followups, sessions[]}` thay `root_agent/subagents`; không nhận `canonical_key`. Ticket 25 sửa prompt và mọi chỗ server đọc kết quả theo schema này (cùng đợt với D14).
+- `TaskTools` tạo Task với `TaskSource::Api` mặc định; host đặt nguồn bằng `orch.task_tools().with_source(..)` (server: kênh giọng nói dùng `TaskSource::Voice`, nhận budget voice). Task do agent tạo qua `HostTool` mang nguồn của Task chứa session đó, không có Task thì `Api`. Crate không gán cứng `Voice`.
+
 ## Câu hỏi mở
 
 - **Q1 (đã chốt 2026-12-06).** Auto-flow: mỗi source một Task, tuần tự, gọi thẳng `wiki_ingestor`/`wiki_curator` (D9). Không giữ chạy theo lô, không có ledger `source_ingest_attempts`.
@@ -229,7 +236,19 @@ Ticket 06 chọn schema MCP cho tool trùng tên. Server chỉ dùng catalog m�
 
 ## Interface đích
 
-TK §3.3 ("Interface server thấy", "Bề mặt orchestrator mà server cần") và TK §5.2 là interface đích. Thứ không có trong đó (cộng D2, D4, D5, D6, D7, D12, D13) thì để `pub(crate)`. Ticket 15 và ticket 06 kiểm tra bề mặt public bằng test biên dịch ở `crates/<crate>/tests/public_api.rs`, dùng đúng các kiểu server sẽ dùng.
+TK §3.3 ("Interface server thấy", "Bề mặt orchestrator mà server cần") và TK §5.2 là interface đích. Thứ không có trong đó (cộng D2, D4, D5, D6, D7, D12, D13, D15 và bảng bổ sung dưới) thì để `pub(crate)`.
+
+Bổ sung sau review tickets 11–19 (giữ public, test tích hợp dùng):
+
+| API | Lý do |
+|-----|-------|
+| `Orchestrator::resolve_interrupted_invocation(operator, session, invocation, decision)` | Operator xử lý invocation `interrupted` (tool Mutating không rõ kết quả); kèm `OperatorContext`, `VerifiedToolResolution` |
+| `sessions().submit_with_artifacts`, `submit_with_artifacts_and_options` | Submit turn kèm artifact input trong cùng transaction admission |
+| `artifacts().list_all_families()` | Admin liệt kê artifact mọi session family |
+| `Orchestrator::snapshot_refresh_interval()` | Host biết chu kỳ làm mới snapshot để poll |
+| `TaskFilter.query` | Tìm Task theo chữ cho Admin |
+| `builder.recipe_context_limit_tokens(n)` | Xem D5 |
+| `TaskTools::with_source(..)` | Xem D15 | Ticket 15 và ticket 06 kiểm tra bề mặt public bằng test biên dịch ở `crates/<crate>/tests/public_api.rs`, dùng đúng các kiểu server sẽ dùng.
 
 ## Kiểm tra cuối (sau ticket 26)
 

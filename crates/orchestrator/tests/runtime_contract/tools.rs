@@ -209,6 +209,18 @@ async fn tool_timeout_uses_paused_clock() {
     .unwrap();
     assert_eq!(result.output.as_deref(), Some("handled"));
     orch.shutdown().await.unwrap();
+    use sqlx::Connection;
+    let mut db = sqlx::SqliteConnection::connect(
+        &format!("sqlite://{}", dir.path().join("orchestrator.db").display()),
+    )
+    .await
+    .unwrap();
+    let (status, code): (String, Option<String>) =
+        sqlx::query_as("SELECT status, error_code FROM tool_invocations WHERE tool_name = 'echo'")
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+    assert_eq!((status.as_str(), code.as_deref()), ("failed", Some("TOOL_TIMEOUT")));
 }
 
 struct StepGateway(std::sync::atomic::AtomicUsize);

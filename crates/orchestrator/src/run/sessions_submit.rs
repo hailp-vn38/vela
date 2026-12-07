@@ -38,8 +38,7 @@ impl Sessions<'_> {
             session_id,
             text,
             |agent_id| recovery::route_of(&self.0.agents, self.0.gateway.as_ref(), agent_id),
-            &[],
-            0,
+            crate::store::StagedInputs::NONE,
             options.budget.as_ref(),
         ))
         .await?;
@@ -118,17 +117,15 @@ impl Sessions<'_> {
                 "text must not be empty",
             ));
         }
-        let pairs: Vec<(ArtifactRef, String)> = staged
-            .iter()
-            .map(|s| (s.reference.clone(), s.storage_key.clone()))
-            .collect();
         let admitted = crate::store::settle_sql(self.0.store.admit_turn_with_artifacts(
             caller,
             session_id,
             &text,
             |agent_id| recovery::route_of(&self.0.agents, self.0.gateway.as_ref(), agent_id),
-            &pairs,
-            self.0.artifacts.workspace_quota_bytes(),
+            crate::store::StagedInputs {
+                artifacts: &staged,
+                workspace_quota_bytes: self.0.artifacts.workspace_quota_bytes(),
+            },
             options.budget.as_ref(),
         ))
         .await;

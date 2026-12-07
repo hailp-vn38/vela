@@ -89,7 +89,7 @@ Xem spec: [D7](../spec.md#d7-khôi-phục-muse-job-session-từ-operation), [D10
 
 ### Rà soát sau code-review: lý do giữ các export ngoài TK §3.3
 
-- `OperatorContext`, `VerifiedToolResolution`, `WaitingDescendant`: là kiểu tham số/kết quả của `operations().resolve_*` và đọc trạng thái chờ của con cháu; host (server) phải dựng/đọc chúng nên không thể để `pub(crate)`.
+- `OperatorContext`, `VerifiedToolResolution`, `WaitingDescendant`: hai kiểu đầu là tham số của `Orchestrator::resolve_interrupted_invocation(operator, session_id, invocation_id, decision)` (không phải `operations()`, `src/run/resolve.rs`); `WaitingDescendant` là kết quả đọc trạng thái chờ của con cháu; host (server) phải dựng/đọc chúng nên không thể để `pub(crate)`.
 - `CancelReason` (trả về từ `CancelSignal::reason()`), `CancelSignal`, `OperationUpdate`, `ToolOperation*`, `ToolArtifacts`, `ToolCheckpoint`, `ArtifactReader`: xuất hiện trong chữ ký `HostTool`/`ToolContext`, nên host viết tool phải gọi tên được chúng.
 - `CODE_BUDGET_EXHAUSTED`, `CODE_STEP_LIMIT_REACHED`, `CODE_TOOL_RETRY_LATER`: mã lỗi ổn định mà host so sánh khi hiển thị kết quả.
 - `pub use model::*` (glob) đã đổi thành danh sách tường minh trong `lib.rs` (`GatewayError`, `ModelGateway`, `ModelMessage`, `ModelParams`, `ModelProvider`, `ModelRequest`, `ModelResponse`, `ModelRole`, `ModelTool`, `ModelToolCall`, `ModelUsage`, `ReasoningEffort`, `StreamEvent`, `StreamSink`, `strip_thinking_blocks`); tập export không đổi.

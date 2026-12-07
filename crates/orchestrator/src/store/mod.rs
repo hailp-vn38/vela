@@ -2,7 +2,7 @@
 mod admission;
 mod artifact;
 mod codec;
-pub(crate) use codec::new_id;
+pub(crate) use codec::{new_id, saturating_i64};
 
 mod delete;
 mod invocation;
@@ -18,6 +18,7 @@ mod tool_operation;
 mod transcript;
 mod types;
 pub(crate) use artifact::{PublishError, PublishScope, StoredArtifact};
+pub(crate) use admission::StagedInputs;
 pub(crate) use observe::EventInfo;
 pub(crate) use recovery::{
     CODE_EXHAUSTED, CODE_NO_EFFECT, CODE_STORE_UNAVAILABLE, RecoveryPolicy,

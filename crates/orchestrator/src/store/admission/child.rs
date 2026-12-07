@@ -79,7 +79,7 @@ pub(super) async fn admit_child_inner(
             started_at: now,
             total_deadline_at: parent_budget
                 .total_deadline_at
-                .saturating_sub(parent_budget.reserve_secs.min(i64::MAX as u64) as i64),
+                .saturating_sub(crate::store::saturating_i64(parent_budget.reserve_secs)),
             active_limit_secs: remaining_active.saturating_sub(parent_budget.reserve_secs),
             reserve_secs: parent_budget.reserve_secs,
             max_tokens: parent_budget
