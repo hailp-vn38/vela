@@ -4,6 +4,11 @@
 
 ## [Chưa phát hành]
 
+## [0.2.3] - 2026-12-07
+
+### Sửa
+- Release: image ghcr.io gắn nhãn nguồn nên hiện trong mục Packages của repo.
+
 ## [0.2.2] - 2026-12-07
 
 ### Thêm
