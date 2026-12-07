@@ -269,7 +269,6 @@ endpoint = "http://127.0.0.1:9/v1"
 api_key = "test-key"
 model = "test-model"
 store_dir = "{}"
-tasks_store_dir = "{}"
 reports_dir = "{}"
 work_dir = "{}"
 prompts_dir = "{}"
@@ -279,7 +278,6 @@ vault_dir = "{}"
 "#,
         temp_root.join("vela.db").display(),
         temp_root.join("orch-store").display(),
-        temp_root.join("tasks-store").display(),
         temp_root.join("reports").display(),
         temp_root.join("work").display(),
         temp_root.join("prompts").display(),
@@ -509,7 +507,6 @@ endpoint = "http://127.0.0.1:9/v1"
 api_key = "test-key"
 model = "test-model"
 store_dir = "{}"
-tasks_store_dir = "{}"
 reports_dir = "{}"
 work_dir = "{}"
 prompts_dir = "{}"
@@ -519,7 +516,6 @@ vault_dir = "{}"
 "#,
         temp_root.join("vela.db").display(),
         temp_root.join("orch-store").display(),
-        temp_root.join("tasks-store").display(),
         temp_root.join("reports").display(),
         temp_root.join("work").display(),
         temp_root.join("prompts").display(),

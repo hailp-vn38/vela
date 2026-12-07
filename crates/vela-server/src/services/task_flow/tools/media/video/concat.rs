@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use orchestrator_agent_rs::{
+use orchestrator::{
     ArtifactInput, HostTool, ToolContext, ToolDescriptor, ToolEffect, ToolError, ToolOutcome,
 };
 use serde_json::{Value, json};
@@ -137,7 +137,7 @@ impl HostTool for VideoConcatTool {
                         "video_artifact_ids entries must be non-empty strings",
                     )
                 })?;
-            let reader = ctx.artifacts().open(id).await?;
+            let mut reader = ctx.artifacts().open(id).await?;
             let meta = reader.metadata();
             if !meta.mime_type.eq_ignore_ascii_case("video/mp4")
                 && !meta.mime_type.to_ascii_lowercase().starts_with("video/")
@@ -154,7 +154,7 @@ impl HostTool for VideoConcatTool {
             let bytes = reader
                 .read_all()
                 .await
-                .map_err(|e| host_tool_err("ARTIFACT_INTEGRITY", e.to_string()))?;
+                .map_err(|e| host_tool_err("ARTIFACT_INTEGRITY", e.message))?;
             let duration_secs = inspect_mp4_duration_secs(&bytes).unwrap_or(5);
             source_ids.push(id.to_string());
             clips.push(VideoConcatInputClip {

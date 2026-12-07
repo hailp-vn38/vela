@@ -1,4 +1,4 @@
-use orchestrator_agent_rs::{CancelSignal, test_support::ScriptedGateway};
+use orchestrator::{CancelSignal, test_support::ScriptedGateway};
 use serde_json::json;
 
 use super::{backend, media_tools, result_of, run_script};
@@ -80,7 +80,7 @@ async fn builtin_image_backend_honours_default_and_custom_dimensions() {
 
 #[tokio::test]
 async fn image_create_publishes_png_and_svg_artifacts() {
-    let gw = ScriptedGateway::new();
+    let gw = ScriptedGateway::with_provider("test");
     gw.push_tool_calls(
         "",
         vec![
@@ -113,7 +113,7 @@ async fn image_create_publishes_png_and_svg_artifacts() {
 
 #[tokio::test]
 async fn image_create_enforces_max_reference_images() {
-    let gw = ScriptedGateway::new();
+    let gw = ScriptedGateway::with_provider("test");
     let refs: Vec<String> = (0..5).map(|i| format!("art-{i}")).collect();
     gw.push_tool_calls(
         "",
@@ -130,12 +130,12 @@ async fn image_create_enforces_max_reference_images() {
 
 #[tokio::test]
 async fn image_create_schema_requires_prompt() {
-    let gw = ScriptedGateway::new();
+    let gw = ScriptedGateway::with_provider("test");
     gw.push_tool_calls(
         "",
         vec![("m", "image_create", json!({"filename": "x.png"}))],
     );
     gw.push_text("done");
     let results = run_script(gw, media_tools()).await;
-    assert!(result_of(&results, "image_create").contains("arguments.prompt is required"));
+    assert!(result_of(&results, "image_create").contains("INVALID_ARGUMENTS"));
 }

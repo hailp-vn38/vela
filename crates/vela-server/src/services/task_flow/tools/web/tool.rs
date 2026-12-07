@@ -1,8 +1,6 @@
 use std::sync::Arc;
 
-use orchestrator_agent_rs::{
-    HostTool, ToolContext, ToolDescriptor, ToolEffect, ToolError, ToolOutcome,
-};
+use orchestrator::{HostTool, ToolContext, ToolDescriptor, ToolEffect, ToolError, ToolOutcome};
 use serde_json::{Value, json};
 
 use super::extract::{extract_article, extract_feed_items, extract_links, extract_metadata};
@@ -12,16 +10,6 @@ use crate::services::task_flow::tools::host::{host_tool_err, host_tool_outcome};
 
 /// Giới hạn ký tự nội dung bài viết trả về cho model để không tràn context.
 const MAX_ARTICLE_CHARS: usize = 24_000;
-
-/// Danh sách toàn bộ 6 tên tool HTML để khai báo nhanh trong `AgentDefinition::with_allowed_tools(HTML_TOOL_NAMES)`.
-pub const HTML_TOOL_NAMES: [&str; 6] = [
-    "fetch_html",
-    "html_extract_metadata",
-    "html_extract_article",
-    "html_extract_feed",
-    "html_extract_links",
-    "html_select_elements",
-];
 
 fn str_arg<'a>(args: &'a Value, key: &str) -> Result<&'a str, ToolError> {
     args.get(key)

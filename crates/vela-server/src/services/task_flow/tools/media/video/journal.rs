@@ -1,8 +1,6 @@
 //! Durable `tool_operations` journal helpers for `video_create`.
 
-use orchestrator_agent_rs::{
-    OperationUpdate, ToolContext, ToolError, ToolOperation, ToolOperationStatus,
-};
+use orchestrator::{OperationUpdate, ToolContext, ToolError, ToolOperation, ToolOperationStatus};
 
 use crate::services::task_flow::tools::host_tool_err;
 

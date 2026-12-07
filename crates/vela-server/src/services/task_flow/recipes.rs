@@ -2,18 +2,14 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use orchestrator_agent_rs::{
-    HostTool, ModelMessage, ModelRole, ModelToolCall, ToolContext, ToolDescriptor, ToolError,
-    ToolOutcome,
-};
-use orchestrator_flow_rs::{
-    RecipeDecision, RecipeMetadata, RecipeProgress, RecipeStepKind, RecipeStepOutline,
-    RecipeValidationError, TaskRecipe, validate_recipe_params,
+use orchestrator::{
+    HostTool, ModelMessage, ModelRole, ModelToolCall, RecipeDecision, RecipeMetadata,
+    RecipeProgress, RecipeStepKind, RecipeStepOutline, RecipeValidationError, TaskRecipe,
+    ToolContext, ToolDescriptor, ToolError, ToolOutcome, validate_recipe_params,
 };
 use serde_json::{Value, json};
 
 pub const PLAYLIST_RECIPE_ID: &str = "playlist_sources";
-pub const PLAYLIST_RECIPE_ROOT: &str = "recipe_playlist_sources";
 pub const PLAYLIST_DOMAIN_SELECTOR: &str = "recipe_playlist_domain_selector";
 pub const PLAYLIST_COMPLETION_TOOL: &str = "recipe_topic_selection_complete";
 const BATCH_SIZE: usize = 10;
@@ -554,7 +550,7 @@ impl HostTool for TopicSelectionCompletionTool {
             description:
                 "Complete the playlist domain and topic selection using the declared schema.".into(),
             input_schema: TopicSelection::schema(),
-            effect: orchestrator_agent_rs::ToolEffect::ReadOnly,
+            effect: orchestrator::ToolEffect::ReadOnly,
         }
     }
 
@@ -897,7 +893,7 @@ impl TaskRecipe for PlaylistSourcesRecipe {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use orchestrator_agent_rs::{ModelMessage, ModelToolCall};
+    use orchestrator::{ModelMessage, ModelToolCall};
     use serde_json::json;
 
     fn ready_transcript() -> Vec<ModelMessage> {

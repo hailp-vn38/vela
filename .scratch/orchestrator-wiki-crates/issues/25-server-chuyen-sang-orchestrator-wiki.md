@@ -1,6 +1,8 @@
 # 25: Server chuyển sang `orchestrator` + `wiki`, bỏ 3 lib
 
-Status: ready-for-agent
+Status: done (25-1 … 25-4)
+
+Đã tách thành 25-1 → 25-2 → 25-3 → 25-4 (làm tuần tự, cùng file). Bản làm dở nằm ở `git stash` "wip ticket 25".
 
 **What to build:** `vela-server` chạy hoàn toàn trên `crates/orchestrator` và `crates/wiki`. `Cargo.toml` không còn `orchestrator-agent`, `orchestrator-flow`, `llm-wiki-rs`. Ledger thu thập và lựa chọn deferred nằm trong `voice-agent.db` (code ở ticket 25a, ticket này nối vào). Vòng auto-flow **chưa** có (ticket 26).
 

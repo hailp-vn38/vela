@@ -282,7 +282,7 @@ impl CatalogMediaBackend {
     pub(crate) async fn generate_image(
         &self,
         req: &ImageGenerationRequest,
-        cancel: &orchestrator_agent_rs::CancelSignal,
+        cancel: &orchestrator::CancelSignal,
     ) -> Result<GeneratedImagePayload, String> {
         if req.is_svg() {
             return Ok(default_generate(req));
@@ -375,7 +375,7 @@ struct CatalogJournalBridge(Option<std::sync::Arc<dyn VideoOperationJournal>>);
 impl crate::providers::OperationJournal for CatalogJournalBridge {
     async fn record(
         &self,
-        update: orchestrator_agent_rs::OperationUpdate,
+        update: orchestrator::OperationUpdate,
     ) -> Result<(), crate::providers::LlmError> {
         if let Some(ref inner) = self.0 {
             inner
@@ -470,7 +470,7 @@ impl VideoGeneratorBackend for CatalogMediaBackend {
     async fn reconcile_submitting(
         &self,
         _req: &VideoGenerationRequest,
-        op: &orchestrator_agent_rs::ToolOperation,
+        op: &orchestrator::ToolOperation,
         _ctx: &MediaCallContext,
     ) -> SubmittingReconciliation {
         let Some(resolved) = self.select_provider("video_create", "video") else {
@@ -492,7 +492,7 @@ impl VideoGeneratorBackend for CatalogMediaBackend {
     async fn resume_video(
         &self,
         req: &VideoGenerationRequest,
-        op: &orchestrator_agent_rs::ToolOperation,
+        op: &orchestrator::ToolOperation,
         ctx: &MediaCallContext,
     ) -> Result<GeneratedVideoPayload, MediaBackendError> {
         let Some(resolved) = self.select_provider("video_create", "video") else {

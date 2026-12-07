@@ -4,7 +4,7 @@ use std::sync::Arc;
 use orchestrator::{HostTool, ToolContext, ToolDescriptor, ToolEffect, ToolError, ToolOutcome};
 use serde_json::{Value, json};
 
-use super::super::host_new::{host_tool_err, host_tool_outcome};
+use super::super::host::{host_tool_err, host_tool_outcome};
 use super::super::sources::preview::clip_transcript;
 use super::environment::YoutubeCollectorEnv;
 use crate::services::task_flow::autoflow::ledger::{

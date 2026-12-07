@@ -1,6 +1,6 @@
 use super::args::{error, unknown};
 use crate::providers::llm::AgentTaskError;
-use orchestrator_agent_rs::{
+use orchestrator::{
     CancelReason, OperationUpdate, ToolContext, ToolError, ToolOperationStatus as Status,
 };
 use serde_json::json;

@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::io;
 use std::path::Path;
 
-use orchestrator_agent_rs::SkillDocument;
+use orchestrator::SkillDocument;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 

@@ -4,10 +4,9 @@ use crate::providers::llm::{
     OperationJournal,
 };
 use async_trait::async_trait;
-use orchestrator_agent_rs::{
-    AgentDefinition, AgentMode, CallerContext, HostTool, LlmBackend, LlmConfig, LlmProviderConfig,
-    Orchestrator, OrchestratorConfig, ProviderAuth, RequestLimits, ToolContext, ToolDescriptor,
-    ToolError, ToolOutcome,
+use orchestrator::{
+    AgentDefinition, AgentMode, CallerContext, HostTool, Orchestrator, OrchestratorConfig,
+    ToolContext, ToolDescriptor, ToolError, ToolOutcome,
 };
 use serde_json::{Value, json};
 use std::{
@@ -21,9 +20,6 @@ pub(crate) fn temp_root(label: &str) -> PathBuf {
     std::fs::create_dir_all(&root).unwrap();
     root
 }
-
-/// The OpenAI client refuses to start without a key; the scripted server ignores it.
-const SCRIPTED_API_KEY: &str = "scripted";
 
 /// An OpenAI server on loopback. Calls the queued tools one per Task, then ends the turn
 /// once the tool result is back. Everything past the HTTP request is the real thing.
@@ -112,16 +108,11 @@ async fn respond(
     ([(http::header::CONTENT_TYPE, "text/event-stream")], stream)
 }
 
-pub(crate) fn scripted_provider(id: &str, model: &ScriptedModel) -> LlmProviderConfig {
-    let mut limits = RequestLimits::uniform(Duration::from_secs(10));
-    limits.fast_retries = 0;
-    LlmProviderConfig {
-        id: id.to_owned(),
-        backend: LlmBackend::OpenAiCompatible,
-        endpoint: Some(model.base_url.clone()),
-        auth: ProviderAuth::ApiKey(orchestrator_agent_rs::SecretString::new(SCRIPTED_API_KEY)),
-        limits,
-    }
+pub(crate) fn scripted_gateway(
+    id: &str,
+    model: &ScriptedModel,
+) -> std::sync::Arc<crate::services::task_flow::model_gateway::ServerModelGateway> {
+    crate::services::task_flow::model_gateway::test_gateway::mock_gateway(id, &model.base_url)
 }
 
 #[derive(Default)]
@@ -175,7 +166,7 @@ async fn run_tool_probe(
     child: bool,
     output: Option<Result<AgentTurnOutput, AgentTaskError>>,
     replay: bool,
-    seed: Option<orchestrator_agent_rs::ToolOperationStatus>,
+    seed: Option<orchestrator::ToolOperationStatus>,
     cancel: bool,
     artifact_limit: u64,
 ) -> (String, Arc<FakeAgentTaskProvider>) {
@@ -199,7 +190,7 @@ async fn run_tool_lifecycle(
     child: bool,
     output: Option<Result<AgentTurnOutput, AgentTaskError>>,
     replay: bool,
-    seed: Option<orchestrator_agent_rs::ToolOperationStatus>,
+    seed: Option<orchestrator::ToolOperationStatus>,
     cancel: bool,
     artifact_limit: u64,
     shutdown: bool,
@@ -217,24 +208,20 @@ async fn run_tool_lifecycle(
         .store(shutdown || deadline, std::sync::atomic::Ordering::SeqCst);
     let primary = AgentDefinition::new("root", "test", "test-model")
         .with_mode(AgentMode::Primary)
-        .with_prompt_path(&prompt)
+        .with_instructions("test")
         .with_allowed_tools(["muse_task", "subagent"])
         .with_allowed_subagents(["cloud"]);
     let sub = AgentDefinition::new("cloud", "test", "test-model")
         .with_mode(AgentMode::Subagent)
         .with_description("Cloud worker")
-        .with_prompt_path(&prompt)
+        .with_instructions("test")
         .with_allowed_tools(["muse_task"]);
-    let config = OrchestratorConfig::new(
-        LlmConfig {
-            providers: vec![scripted_provider("test", &model)],
-        },
-        vec![primary, sub],
-        root.join("orch"),
-    );
+    let config = OrchestratorConfig::new(root.join("orch"));
     let observed = Arc::new(Mutex::new(None));
     let orch = Orchestrator::builder(config)
-        .register_tool(Arc::new(ReplayProbe {
+        .gateway(scripted_gateway("test", &model))
+        .agents(vec![primary, sub])
+        .host_tools(vec![Arc::new(ReplayProbe {
             tool: MuseTaskTool::for_provider(provider.clone(), artifact_limit, 24 * 1024),
             replay,
             seed,
@@ -242,7 +229,7 @@ async fn run_tool_lifecycle(
             shutdown,
             deadline,
             observed: observed.clone(),
-        }))
+        })])
         .build()
         .await
         .unwrap();
@@ -254,8 +241,9 @@ async fn run_tool_lifecycle(
     }
     let call = model.queue("muse_task", args);
     let caller = CallerContext::new("owner", "workspace");
-    let session = orch.create_session(&caller, "root").await.unwrap();
-    orch.submit(&caller, &session, "Research".into())
+    let session = orch.sessions().create(&caller, "root").await.unwrap();
+    orch.sessions()
+        .submit(&caller, &session, "Research")
         .await
         .unwrap();
     if shutdown {
@@ -277,16 +265,17 @@ async fn run_tool_lifecycle(
                 break out;
             }
             if retry
-                && let Some(waiting) = orch.waiting_descendant(&caller, &session).await.unwrap()
+                && let Some(waiting) = orch
+                    .sessions()
+                    .waiting_descendant(&caller, &session)
+                    .await
+                    .unwrap()
             {
                 assert_eq!(waiting.error_code.as_deref(), Some("PROVIDER_UNAVAILABLE"));
-                assert!(
-                    waiting
-                        .error_message
-                        .as_deref()
-                        .is_some_and(|message| message.contains("still running"))
-                );
-                orch.resume_waiting(&caller, &waiting.session_id)
+                // The crate reports a sanitized message, never the provider's own text.
+                assert!(waiting.error_message.is_some(), "{waiting:?}");
+                orch.sessions()
+                    .resume_waiting(&caller, &waiting.session_id)
                     .await
                     .unwrap();
             }
@@ -464,27 +453,23 @@ async fn run_send_then_collect(send: Value, collect: Value) -> (Value, Value) {
     std::fs::write(&prompt, "Test assistant").unwrap();
     let primary = AgentDefinition::new("root", "test", "test-model")
         .with_mode(AgentMode::Primary)
-        .with_prompt_path(&prompt)
+        .with_instructions("test")
         .with_allowed_tools(["subagent"])
         .with_allowed_subagents(["cloud"]);
     let sub = AgentDefinition::new("cloud", "test", "test-model")
         .with_mode(AgentMode::Subagent)
         .with_description("Cloud worker")
-        .with_prompt_path(&prompt)
+        .with_instructions("test")
         .with_allowed_tools(["muse_task"]);
-    let config = OrchestratorConfig::new(
-        LlmConfig {
-            providers: vec![scripted_provider("test", &model)],
-        },
-        vec![primary, sub],
-        root.join("orch"),
-    );
+    let config = OrchestratorConfig::new(root.join("orch"));
     let orch = Orchestrator::builder(config)
-        .register_tool(Arc::new(MuseTaskTool::for_provider(
+        .gateway(scripted_gateway("test", &model))
+        .agents(vec![primary, sub])
+        .host_tools(vec![Arc::new(MuseTaskTool::for_provider(
             Arc::new(SameTurnProvider("長".repeat(30_000))),
             128 * 1024 * 1024,
             24 * 1024,
-        )))
+        ))])
         .build()
         .await
         .unwrap();
@@ -495,8 +480,9 @@ async fn run_send_then_collect(send: Value, collect: Value) -> (Value, Value) {
     let send_call = model.queue("muse_task", send);
     let collect_call = model.queue("muse_task", collect);
     let caller = CallerContext::new("owner", "workspace");
-    let session = orch.create_session(&caller, "root").await.unwrap();
-    orch.submit(&caller, &session, "Research".into())
+    let session = orch.sessions().create(&caller, "root").await.unwrap();
+    orch.sessions()
+        .submit(&caller, &session, "Research")
         .await
         .unwrap();
     let (sent, collected) = tokio::time::timeout(Duration::from_secs(10), async {
@@ -617,7 +603,7 @@ async fn muse_task_invalid_arguments_never_reach_provider() {
 struct ReplayProbe {
     tool: MuseTaskTool,
     replay: bool,
-    seed: Option<orchestrator_agent_rs::ToolOperationStatus>,
+    seed: Option<orchestrator::ToolOperationStatus>,
     cancel: bool,
     shutdown: bool,
     deadline: bool,
@@ -630,7 +616,7 @@ impl HostTool for ReplayProbe {
     }
     async fn execute(&self, ctx: ToolContext, args: Value) -> Result<ToolOutcome, ToolError> {
         if let Some(status) = self.seed.or(if self.deadline {
-            Some(orchestrator_agent_rs::ToolOperationStatus::Running)
+            Some(orchestrator::ToolOperationStatus::Running)
         } else {
             None
         }) {
@@ -642,7 +628,7 @@ impl HostTool for ReplayProbe {
                 )
                 .await?;
             handle
-                .advance(orchestrator_agent_rs::OperationUpdate {
+                .advance(orchestrator::OperationUpdate {
                     status: Some(status),
                     continuation_key: Some(format!("muse_task:{}", ctx.scope().session_id)),
                     ..Default::default()
@@ -679,7 +665,7 @@ impl HostTool for ReplayProbe {
                 if self.cancel {
                     assert_eq!(
                         ctx.operation().current().await.unwrap().unwrap().status,
-                        orchestrator_agent_rs::ToolOperationStatus::Cancelled
+                        orchestrator::ToolOperationStatus::Cancelled
                     );
                 }
                 if self.shutdown || failure.code != "TOOL_RETRY_LATER" {
@@ -734,7 +720,7 @@ async fn muse_task_retry_waits_and_reuses_invocation_and_absolute_deadline() {
 
 #[tokio::test]
 async fn muse_task_terminal_operations_never_call_provider() {
-    use orchestrator_agent_rs::ToolOperationStatus as S;
+    use orchestrator::ToolOperationStatus as S;
     for (status, code) in [
         (S::Expired, "MUSE_TASK_TIMEOUT"),
         (S::Failed, "MUSE_TASK_REJECTED"),

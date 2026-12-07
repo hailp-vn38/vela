@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use orchestrator_agent_rs::{
+use orchestrator::{
     ArtifactInput, ArtifactRole, OperationUpdate, ToolContext, ToolError, ToolOperationStatus,
     ToolOutcome,
 };

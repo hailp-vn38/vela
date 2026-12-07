@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use orchestrator_agent_rs::AgentMode;
+use orchestrator::AgentMode;
 use serde::{Deserialize, Serialize};
 
 use crate::app::AppState;
@@ -420,16 +420,20 @@ async fn reconfigure_orchestrator_with_settings(
     let skills =
         super::super::skills::catalog_snapshot(state.config.orchestrator.skills_dir.as_deref())
             .await;
-    let (providers, defs) =
-        super::resolution::build_agent_definitions_with_skills_and_context_and_usage(
-            &state.config.orchestrator,
-            settings,
-            &catalog,
-            &skills,
-            &state.provider_build_context,
-            state.llm_usage.clone(),
-        );
-    orch.reconfigure(providers, defs)
+    if let Some(gateway) = state.model_gateway.as_ref() {
+        gateway.reload(&catalog);
+    }
+    let mut defs = super::resolution::build_agent_definitions_with_skills(
+        &state.config.orchestrator,
+        settings,
+        &catalog,
+        &skills,
+    );
+    defs.push(
+        super::super::recipe_agents::playlist_selector_agent(&defs).map_err(|e| e.to_string())?,
+    );
+    orch.agents()
+        .reconfigure(defs)
         .await
         .map_err(|e| e.to_string())
 }

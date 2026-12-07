@@ -1,11 +1,9 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use llm_wiki::slugify;
-use orchestrator_agent_rs::{
-    HostTool, ToolContext, ToolDescriptor, ToolEffect, ToolError, ToolOutcome,
-};
+use orchestrator::{HostTool, ToolContext, ToolDescriptor, ToolEffect, ToolError, ToolOutcome};
 use serde_json::{Value, json};
+use wiki::slugify;
 
 use crate::services::task_flow::tools::host::{host_tool_err, host_tool_outcome};
 

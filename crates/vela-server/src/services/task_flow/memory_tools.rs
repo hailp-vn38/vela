@@ -2,9 +2,7 @@
 
 use std::sync::Arc;
 
-use orchestrator_agent_rs::{
-    HostTool, ToolContext, ToolDescriptor, ToolEffect, ToolError, ToolOutcome,
-};
+use orchestrator::{HostTool, ToolContext, ToolDescriptor, ToolEffect, ToolError, ToolOutcome};
 use serde_json::{Value, json};
 
 use crate::{

@@ -4,7 +4,6 @@ use crate::admin_auth::admin_web_token;
 /// Points every runtime path of `config` under `root`, so parallel tests never share the default
 /// `data/...` directories (task store ownership and wiki vault would otherwise collide).
 fn isolate_runtime_paths(config: &mut AppConfig, root: &std::path::Path) {
-    config.orchestrator.tasks_store_dir = root.join("tasks-store");
     config.orchestrator.reports_dir = root.join("reports");
     config.orchestrator.work_dir = root.join("work");
     config.wiki.vault_dir = root.join("wiki-vault");
@@ -50,7 +49,6 @@ jwt_secret = "background-test-jwt-signing-secret-0123456789"
 [orchestrator]
 enabled = true
 store_dir = "{}"
-tasks_store_dir = "{}"
 reports_dir = "{}"
 work_dir = "{}"
 prompts_dir = "{}"
@@ -60,7 +58,6 @@ vault_dir = "{}"
 "#,
         temp_root.join("vela.db").display(),
         temp_root.join("orch-store").display(),
-        temp_root.join("tasks-store").display(),
         temp_root.join("reports").display(),
         temp_root.join("work").display(),
         temp_root.join("prompts").display(),
@@ -104,7 +101,6 @@ vault_dir = "{}"
 
     let mut second_config = config.clone();
     second_config.orchestrator.store_dir = temp_root.join("orch-store-second");
-    second_config.orchestrator.tasks_store_dir = temp_root.join("tasks-store-second");
     second_config.orchestrator.work_dir = temp_root.join("work-second");
     second_config.orchestrator.reports_dir = temp_root.join("reports-second");
     let router = bootstrap_with_providers(second_config, Arc::new(ProviderSet::unavailable()))
@@ -125,7 +121,6 @@ vault_dir = "{}"
         std::fs::read(skills_dir.join(".builtin-job-skill-versions.json")).unwrap();
     let mut third_config = config;
     third_config.orchestrator.store_dir = temp_root.join("orch-store-third");
-    third_config.orchestrator.tasks_store_dir = temp_root.join("tasks-store-third");
     third_config.orchestrator.work_dir = temp_root.join("work-third");
     third_config.orchestrator.reports_dir = temp_root.join("reports-third");
     let router = bootstrap_with_providers(third_config, Arc::new(ProviderSet::unavailable()))

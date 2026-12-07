@@ -5,7 +5,6 @@ use crate::{
     config::AppConfig,
     providers::ProviderSet,
 };
-use llm_wiki::WikiEngine;
 use reqwest::StatusCode;
 use serde_json::Value;
 use std::sync::Arc;
@@ -30,26 +29,34 @@ jwt_secret = "knowledge-test-jwt-signing-secret-0123456789"
 "#,
     )
     .unwrap();
-    let engine = Arc::new(WikiEngine::open(temp_root.join("vault")).unwrap());
+    let engine = wiki::Wiki::builder(wiki::WikiConfig::new(temp_root.join("vault")))
+        .open()
+        .unwrap();
     engine
-        .write_wiki_file(
-            "concepts/hybrid-search.md",
+        .files()
+        .write(
+            "wiki/concepts/hybrid-search.md",
             "---\ntitle: \"Hybrid Search Architecture\"\n---\n\n# Hybrid Search Architecture\n\nReciprocal rank fusion combines lexical BM25 and dense vectors.\n",
+            None,
         )
         .unwrap();
     engine
-        .write_wiki_file(
-            "concepts/khong-khi-lanh.md",
+        .files()
+        .write(
+            "wiki/concepts/khong-khi-lanh.md",
             "---\ntitle: \"Không khí lạnh\"\n---\n\n# Không khí lạnh\n\nDự báo mưa rào và dông rải rác tại Đông Bắc Bộ và Thanh Hóa.\n",
+            None,
         )
         .unwrap();
     engine
-        .write_source_file(
-            "notes/field-observation.md",
+        .files()
+        .write(
+            "sources/notes/field-observation.md",
             "# Field Observation\n\nAcoustic barge-in latency was measured at 42 milliseconds in the lab.\n",
+            None,
         )
         .unwrap();
-    let _ = engine.embed_pending(true);
+    let _ = engine.maintain().refresh();
 
     config.database.url = format!(
         "sqlite://{}?mode=rwc",
@@ -63,8 +70,9 @@ jwt_secret = "knowledge-test-jwt-signing-secret-0123456789"
         Arc::new(ProviderSet::unavailable()),
         Some(database),
     );
-    Arc::make_mut(&mut state.config).wiki.vault_dir = engine.config().data_root.clone();
-    state.flow_wiki_engine = Some(engine);
+    Arc::make_mut(&mut state.config).wiki.vault_dir = temp_root.join("vault");
+    Arc::make_mut(&mut state.config).wiki.enabled = true;
+    let _ = state.wiki.set(engine);
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -106,7 +114,6 @@ jwt_secret = "knowledge-test-jwt-signing-secret-0123456789"
     .unwrap();
     config.wiki.sync.enabled = true;
     config.wiki.vault_dir = temp_root.join("vault");
-    let engine = Arc::new(WikiEngine::open(temp_root.join("vault")).unwrap());
     config.database.url = format!(
         "sqlite://{}?mode=rwc",
         temp_root.join("server.db").display()
@@ -119,8 +126,8 @@ jwt_secret = "knowledge-test-jwt-signing-secret-0123456789"
         Arc::new(ProviderSet::unavailable()),
         Some(database),
     );
-    Arc::make_mut(&mut state.config).wiki.vault_dir = engine.config().data_root.clone();
-    state.flow_wiki_engine = Some(engine);
+    Arc::make_mut(&mut state.config).wiki.vault_dir = temp_root.join("vault");
+    Arc::make_mut(&mut state.config).wiki.enabled = true;
     let wiki = state.get_or_init_wiki().unwrap();
     let service = crate::app::WikiSyncService::new(
         wiki,
@@ -172,35 +179,44 @@ jwt_secret = "knowledge-test-jwt-signing-secret-0123456789"
 "#,
     )
     .unwrap();
-    let engine = Arc::new(WikiEngine::open(temp_root.join("vault")).unwrap());
+    let engine = wiki::Wiki::builder(wiki::WikiConfig::new(temp_root.join("vault")))
+        .open()
+        .unwrap();
     engine
-        .write_wiki_file(
-            "concepts/seed-a.md",
+        .files()
+        .write(
+            "wiki/concepts/seed-a.md",
             "---\ntitle: Needle Seed A\n---\nneedlepoint matching topic [[concepts/shared-context]].\n",
+            None,
         )
         .unwrap();
     engine
-        .write_wiki_file(
-            "concepts/seed-b.md",
+        .files()
+        .write(
+            "wiki/concepts/seed-b.md",
             "---\ntitle: Needle Seed B\n---\nneedlepoint matching topic [[concepts/shared-context]].\n",
+            None,
         )
         .unwrap();
     engine
-        .write_wiki_file(
-            "concepts/shared-context.md",
+        .files()
+        .write(
+            "wiki/concepts/shared-context.md",
             "---\ntitle: Shared Context\n---\nrelated context.\n",
+            None,
         )
         .unwrap();
     for index in 0..65 {
         engine
-            .write_wiki_file(
-                &format!("concepts/a-context-{index:02}.md"),
+            .files()
+            .write(
+                &format!("wiki/concepts/a-context-{index:02}.md"),
                 "---\ntitle: Nearby Context\n---\n[[concepts/seed-a]].\n",
+                None,
             )
             .unwrap();
     }
-    engine.sync_index().unwrap();
-    let _ = engine.embed_pending(true);
+    let _ = engine.maintain().refresh();
 
     config.database.url = format!(
         "sqlite://{}?mode=rwc",
@@ -214,8 +230,9 @@ jwt_secret = "knowledge-test-jwt-signing-secret-0123456789"
         Arc::new(ProviderSet::unavailable()),
         Some(database),
     );
-    Arc::make_mut(&mut state.config).wiki.vault_dir = engine.config().data_root.clone();
-    state.flow_wiki_engine = Some(engine);
+    Arc::make_mut(&mut state.config).wiki.vault_dir = temp_root.join("vault");
+    Arc::make_mut(&mut state.config).wiki.enabled = true;
+    let _ = state.wiki.set(engine);
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -435,8 +452,10 @@ jwt_secret = "knowledge-test-jwt-signing-secret-0123456789"
 "#,
     )
     .unwrap();
-    let engine = Arc::new(WikiEngine::open(&vault_copy).unwrap());
-    let _ = engine.embed_pending(true);
+    let engine = wiki::Wiki::builder(wiki::WikiConfig::new(&vault_copy))
+        .open()
+        .unwrap();
+    let _ = engine.maintain().refresh();
 
     config.database.url = format!(
         "sqlite://{}?mode=rwc",
@@ -450,8 +469,9 @@ jwt_secret = "knowledge-test-jwt-signing-secret-0123456789"
         Arc::new(ProviderSet::unavailable()),
         Some(database),
     );
-    Arc::make_mut(&mut state.config).wiki.vault_dir = engine.config().data_root.clone();
-    state.flow_wiki_engine = Some(engine);
+    Arc::make_mut(&mut state.config).wiki.vault_dir = temp_root.join("vault");
+    Arc::make_mut(&mut state.config).wiki.enabled = true;
+    let _ = state.wiki.set(engine);
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();

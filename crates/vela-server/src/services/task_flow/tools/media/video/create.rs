@@ -5,9 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use orchestrator_agent_rs::{
-    HostTool, ToolContext, ToolDescriptor, ToolEffect, ToolError, ToolOutcome,
-};
+use orchestrator::{HostTool, ToolContext, ToolDescriptor, ToolEffect, ToolError, ToolOutcome};
 use serde_json::{Value, json};
 
 use super::VIDEO_CREATE_TIMEOUT;

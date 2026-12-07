@@ -2,7 +2,7 @@ use orchestrator::{ToolContext, ToolError, ToolOutcome};
 use serde_json::{Value, json};
 use wiki::{Wiki, WriteTopicSource, slugify};
 
-use super::super::host_new::{host_tool_err, host_tool_outcome};
+use super::super::host::{host_tool_err, host_tool_outcome};
 use super::OnSourceSaved;
 use super::guardrails::{normalize_and_validate_provenance, validate_source_content_safety};
 use super::identity::{

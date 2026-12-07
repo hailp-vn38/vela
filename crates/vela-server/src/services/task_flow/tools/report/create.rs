@@ -1,11 +1,11 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use llm_wiki::slugify;
-use orchestrator_agent_rs::{
+use orchestrator::{
     ArtifactInput, HostTool, ToolContext, ToolDescriptor, ToolEffect, ToolError, ToolOutcome,
 };
 use serde_json::{Value, json};
+use wiki::slugify;
 
 use crate::services::task_flow::tools::host::{host_tool_err, host_tool_outcome};
 
@@ -69,7 +69,8 @@ impl HostTool for MarkdownCreateTool {
         std::fs::create_dir_all(&self.reports_dir)
             .map_err(|e| host_tool_err("IO_ERROR", e.to_string()))?;
         let full_path = self.reports_dir.join(&safe_name);
-        let normalized_body = llm_wiki::normalize_media_markdown_links(body.trim());
+        let normalized_body =
+            crate::services::task_flow::media_links::normalize_media_markdown_links(body.trim());
         let trimmed_body = normalized_body.trim();
         let content = if trimmed_body.starts_with("# ") {
             format!("{trimmed_body}\n")

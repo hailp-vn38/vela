@@ -688,21 +688,24 @@ async fn prepare_background(state: &mut AppState) -> Result<(), BootstrapError> 
             provider_health.observe(provider, signal);
         },
     );
+    // Startup is single-flow here; the blocking open does not hold up other tasks.
+    let wiki = state.get_or_init_wiki();
     let runtime = crate::services::task_flow::init_from_app_config_with_catalog_and_observers(
         &state.config,
         &catalog,
         memory,
-        Arc::clone(&state.provider_build_context),
-        state.llm_usage.clone(),
-        Some(health_observer),
-        Arc::clone(&state.wiki),
+        crate::services::task_flow::LlmObservers {
+            usage_ledger: state.llm_usage.clone(),
+            health_observer: Some(health_observer),
+            provider_build_context: Arc::clone(&state.provider_build_context),
+        },
+        wiki,
     )
     .await
     .map_err(BootstrapError::TaskFlow)?;
-    if let (Some(task_mgr), Some(orch)) =
-        (runtime.task_manager.clone(), runtime.orchestrator.clone())
-    {
-        if let Ok(mut sub) = task_mgr.subscribe_all() {
+    if let Some(orch) = runtime.orchestrator.clone() {
+        {
+            let mut sub = orch.tasks().subscribe_all();
             let stopping_sub = state.lifecycle.stopping().clone();
             let notification_hub = state.notification_hub.clone();
             tokio::spawn(async move {
@@ -711,14 +714,15 @@ async fn prepare_background(state: &mut AppState) -> Result<(), BootstrapError> 
                         biased;
                         _ = stopping_sub.cancelled() => break,
                         item = sub.recv() => match item {
-                            Some(orchestrator_flow_rs::TaskFeedItem::Event(ref ev)) => {
+                            Some(orchestrator::FeedItem::Task(ref ev)) => {
                                 if let Some(ref hub) = notification_hub
                                     && let Some(input) = crate::services::notification_hub::bridge::from_task_event(ev)
                                 {
                                     let _ = hub.publish(input).await;
                                 }
                             }
-                            Some(orchestrator_flow_rs::TaskFeedItem::ResyncRequired) => {
+                            Some(orchestrator::FeedItem::Event(_)) => {}
+                            Some(orchestrator::FeedItem::ResyncRequired) => {
                                 tracing::warn!(
                                     event = "task_feed_resync_required",
                                     "Task feed subscriber lagged; continuing event loop"
@@ -734,13 +738,11 @@ async fn prepare_background(state: &mut AppState) -> Result<(), BootstrapError> 
         let stopping = state.lifecycle.stopping().clone();
         tokio::spawn(async move {
             stopping.cancelled().await;
-            let _ = task_mgr.shutdown().await;
             let _ = orch.shutdown().await;
         });
     }
-    state.flow_wiki_engine = runtime.wiki_engine;
     state.orchestrator = runtime.orchestrator;
-    state.task_manager = runtime.task_manager;
+    state.model_gateway = runtime.model_gateway;
     state.autoflow_notify = Some(runtime.autoflow_notify);
     let _ = crate::services::task_flow::sync_orchestrator_from_state(state).await;
     Ok(())

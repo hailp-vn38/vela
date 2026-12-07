@@ -1,5 +1,5 @@
 //! Admin HTTP handlers for Knowledge and Memory routes backed by `wiki::Wiki`
-//! and `orchestrator_flow_rs::TaskManager`.
+//! and `orchestrator::Orchestrator`.
 
 mod answer_graph;
 mod ask;
@@ -49,9 +49,11 @@ pub(super) use page_info::{PageInfo, page_info, vault_path};
 use sha2::{Digest, Sha256};
 
 /// The shared `Wiki`, or `None` when knowledge is off or the vault could not open.
-/// Knowledge is on exactly when the flow engine could open the vault.
+/// Knowledge is on exactly when the config wants the vault.
 pub(super) async fn open_wiki(state: &AppState) -> Option<Wiki> {
-    state.flow_wiki_engine.as_ref()?;
+    if !state.wiki_wanted() {
+        return None;
+    }
     if let Some(wiki) = state.wiki.get() {
         return Some(wiki.clone());
     }
@@ -112,9 +114,11 @@ pub(super) async fn trigger_source_analysis(state: &AppState, rel_path: &str, bo
     if disabled {
         return;
     }
-    if let Some(ref tm) = state.task_manager
+    let ledger = crate::services::task_flow::collection_ledger(state);
+    if let Some(ref orch) = state.orchestrator
         && let Ok(task) =
-            crate::services::task_flow::submit_wiki_source_analysis(tm, rel_path).await
+            crate::services::task_flow::submit_wiki_source_analysis(orch, ledger.as_ref(), rel_path)
+                .await
     {
         body["analysis"] = serde_json::json!({
             "job_id": task.id,

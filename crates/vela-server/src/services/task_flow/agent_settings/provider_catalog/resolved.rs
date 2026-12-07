@@ -1,11 +1,9 @@
-use orchestrator_agent_rs::{LlmBackend, LlmProviderConfig, ProviderAuth};
 use serde_json::{Value, json};
 
 use crate::config::SecretString;
 use crate::providers::ProviderType;
 use crate::services::task_flow::tools::media::types::VideoProviderConstraints;
 
-use super::super::gateway_executor::GatewayOrchestratorExecutor;
 use super::MuseCatalogOptions;
 
 #[derive(Clone, Debug)]
@@ -322,7 +320,7 @@ impl ResolvedLlmProvider {
         }
     }
 
-    pub fn resolved_limits(&self) -> orchestrator_agent_rs::RequestLimits {
+    pub fn resolved_limits(&self) -> orchestrator::RequestLimits {
         let default_profile = if self.is_muse_provider() {
             crate::providers::llm::gateway::TimeoutProfile::Agentic
         } else {
@@ -363,81 +361,5 @@ impl ResolvedLlmProvider {
             out["gateway_binding"] = json!(binding.as_config_string());
         }
         out
-    }
-
-    pub fn to_orchestrator_provider(&self) -> LlmProviderConfig {
-        self.to_orchestrator_provider_with_context(
-            &crate::providers::ProviderBuildContext::isolated(),
-        )
-    }
-
-    #[cfg(test)]
-    pub fn to_orchestrator_provider_with_hub(
-        &self,
-        hub: std::sync::Arc<crate::services::llm_gateway::LlmGatewayHub>,
-    ) -> LlmProviderConfig {
-        let context = crate::providers::ProviderBuildContext::from_hub(&hub);
-        self.to_orchestrator_provider_with_context_and_usage(&context, None)
-    }
-
-    #[cfg(test)]
-    pub fn to_orchestrator_provider_with_usage(
-        &self,
-        hub: std::sync::Arc<crate::services::llm_gateway::LlmGatewayHub>,
-        usage_ledger: Option<std::sync::Arc<crate::services::llm_usage::LlmUsageLedger>>,
-    ) -> LlmProviderConfig {
-        let context = crate::providers::ProviderBuildContext::from_hub(&hub);
-        self.to_orchestrator_provider_with_context_and_observers(&context, usage_ledger, None)
-    }
-
-    pub fn to_orchestrator_provider_with_context(
-        &self,
-        build_context: &crate::providers::ProviderBuildContext,
-    ) -> LlmProviderConfig {
-        self.to_orchestrator_provider_with_context_and_observers(build_context, None, None)
-    }
-
-    #[cfg(test)]
-    pub(crate) fn to_orchestrator_provider_with_context_and_usage(
-        &self,
-        build_context: &crate::providers::ProviderBuildContext,
-        usage_ledger: Option<std::sync::Arc<crate::services::llm_usage::LlmUsageLedger>>,
-    ) -> LlmProviderConfig {
-        self.to_orchestrator_provider_with_context_and_observers(build_context, usage_ledger, None)
-    }
-
-    pub(crate) fn to_orchestrator_provider_with_context_and_observers(
-        &self,
-        build_context: &crate::providers::ProviderBuildContext,
-        usage_ledger: Option<std::sync::Arc<crate::services::llm_usage::LlmUsageLedger>>,
-        health_observer: Option<
-            std::sync::Arc<dyn crate::providers::llm::metered::LlmOutcomeObserver>,
-        >,
-    ) -> LlmProviderConfig {
-        let auth = if self.gateway_binding().is_some() {
-            match GatewayOrchestratorExecutor::with_build_context_and_observers(
-                self,
-                build_context,
-                usage_ledger,
-                health_observer,
-            ) {
-                Ok(exec) => ProviderAuth::CustomExecutor(std::sync::Arc::new(exec)),
-                Err(_) => ProviderAuth::None,
-            }
-        } else {
-            match &self.api_key {
-                Some(key) => ProviderAuth::ApiKey(orchestrator_agent_rs::SecretString::new(
-                    key.expose().to_owned(),
-                )),
-                None => ProviderAuth::None,
-            }
-        };
-        LlmProviderConfig {
-            id: self.provider_ref.clone(),
-            backend: LlmBackend::OpenAiCompatible,
-            endpoint: Some(self.base_url.clone()),
-            auth,
-            limits: self.resolved_limits(),
-        }
     }
 }

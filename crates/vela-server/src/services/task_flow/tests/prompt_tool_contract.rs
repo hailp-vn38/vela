@@ -17,20 +17,13 @@ const NOT_WIKI_TOOLS: &[&str] = &[
     "wiki_markdown_body",
 ];
 
-/// Task tools (names from the ticket 19 catalog). Replace with
-/// `orchestrator::task::tools::definitions` in ticket 25.
-const TASK_TOOLS: &[&str] = &[
-    "task_create",
-    "task_followup",
-    "task_list",
-    "task_detail",
-    "task_cancel",
-    "task_delete",
-    "reminder_create",
-    "reminder_list",
-    "reminder_complete",
-    "reminder_delete",
-];
+/// Task and reminder tool names from the crate's own catalog.
+fn task_tool_names() -> Vec<String> {
+    orchestrator::task::tools::definitions(&[])
+        .into_iter()
+        .map(|spec| spec.name)
+        .collect()
+}
 
 /// Agent ids that match `reminder_*` but are not tools.
 const NOT_TASK_TOOLS: &[&str] = &["reminder_planner"];
@@ -88,10 +81,9 @@ fn prompts_only_name_wiki_tools_that_exist() {
 
 #[test]
 fn prompts_only_name_task_tools_that_exist() {
-    let known: BTreeSet<String> = TASK_TOOLS
-        .iter()
-        .chain(NOT_TASK_TOOLS)
-        .map(|name| (*name).to_owned())
+    let known: BTreeSet<String> = task_tool_names()
+        .into_iter()
+        .chain(NOT_TASK_TOOLS.iter().map(|name| (*name).to_owned()))
         .collect();
     let missing = missing_tool_names(&prompt_files(), r"\b(?:task|reminder)_[a-z_]+\b", &known);
     assert!(missing.is_empty(), "{}", missing.join("\n"));

@@ -11,7 +11,6 @@ pub struct OrchestratorSectionConfig {
     pub api_key: String,
     pub model: String,
     pub store_dir: PathBuf,
-    pub tasks_store_dir: PathBuf,
     pub reports_dir: PathBuf,
     pub work_dir: PathBuf,
     pub skills_dir: Option<PathBuf>,
@@ -31,7 +30,6 @@ impl std::fmt::Debug for OrchestratorSectionConfig {
             .field("api_key", &"[REDACTED]")
             .field("model", &self.model)
             .field("store_dir", &self.store_dir)
-            .field("tasks_store_dir", &self.tasks_store_dir)
             .field("reports_dir", &self.reports_dir)
             .field("work_dir", &self.work_dir)
             .field("skills_dir", &self.skills_dir)
@@ -53,7 +51,6 @@ impl Default for OrchestratorSectionConfig {
             api_key: String::new(),
             model: "cx/gpt-5.5".into(),
             store_dir: PathBuf::from("data/orchestrator-store"),
-            tasks_store_dir: PathBuf::from("data/tasks-store"),
             reports_dir: PathBuf::from("data/reports"),
             work_dir: PathBuf::from("data/orchestrator-work"),
             skills_dir: Some(PathBuf::from("skills")),
@@ -75,7 +72,6 @@ impl OrchestratorSectionConfig {
         !self.endpoint.trim().is_empty()
             && !self.model.trim().is_empty()
             && !self.store_dir.as_os_str().is_empty()
-            && !self.tasks_store_dir.as_os_str().is_empty()
             && !self.reports_dir.as_os_str().is_empty()
             && !self.work_dir.as_os_str().is_empty()
             && !self.prompts_dir.as_os_str().is_empty()

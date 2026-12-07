@@ -3,7 +3,7 @@
 //! The trait stays server-owned so tests can plug scripted backends into `video_create`;
 //! production uses `CatalogMediaBackend` (see `agent_settings/media_backend.rs`).
 
-use llm_wiki::slugify;
+use wiki::slugify;
 
 use super::mp4::encode_minimal_mp4;
 use crate::services::task_flow::tools::media::types::{
@@ -44,7 +44,7 @@ pub trait VideoGeneratorBackend: Send + Sync {
     async fn reconcile_submitting(
         &self,
         _req: &VideoGenerationRequest,
-        _op: &orchestrator_agent_rs::ToolOperation,
+        _op: &orchestrator::ToolOperation,
         _ctx: &MediaCallContext,
     ) -> SubmittingReconciliation {
         SubmittingReconciliation::Unreadable
@@ -54,7 +54,7 @@ pub trait VideoGeneratorBackend: Send + Sync {
     async fn resume_video(
         &self,
         _req: &VideoGenerationRequest,
-        _op: &orchestrator_agent_rs::ToolOperation,
+        _op: &orchestrator::ToolOperation,
         _ctx: &MediaCallContext,
     ) -> Result<GeneratedVideoPayload, MediaBackendError> {
         Err(MediaBackendError::new(
@@ -68,7 +68,7 @@ pub trait VideoGeneratorBackend: Send + Sync {
     async fn download_video(
         &self,
         req: &VideoGenerationRequest,
-        op: &orchestrator_agent_rs::ToolOperation,
+        op: &orchestrator::ToolOperation,
         ctx: &MediaCallContext,
     ) -> Result<GeneratedVideoPayload, MediaBackendError> {
         self.resume_video(req, op, ctx).await

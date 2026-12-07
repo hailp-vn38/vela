@@ -27,7 +27,7 @@ async fn kill_while_running() {
 
     let (orch, res, arts) =
         reopen_and_wait_turn(&store_dir, &prompt_path, vid_tool, &session_id).await;
-    assert_eq!(res.status, orchestrator_agent_rs::RunStatus::Completed);
+    assert_eq!(res.status, orchestrator::RunStatus::Completed);
     assert_eq!(
         backend.submit_calls.load(Ordering::SeqCst),
         0,
@@ -66,21 +66,21 @@ async fn transient_resume_failure_waits_instead_of_failing_the_operation() {
 
     let (orch, res, _) =
         reopen_and_wait_turn(&store_dir, &prompt_path, vid_tool, &session_id).await;
-    assert_eq!(
-        res.status,
-        orchestrator_agent_rs::RunStatus::WaitingRetry,
-        "{res:?}"
-    );
+    assert_eq!(res.status, orchestrator::RunStatus::WaitingRetry, "{res:?}");
 
-    let caller = orchestrator_agent_rs::CallerContext::new("owner1", "ws1");
-    orch.resume_waiting(&caller, &session_id).await.unwrap();
+    let caller = orchestrator::CallerContext::new("owner1", "ws1");
+    orch.sessions()
+        .resume_waiting(&caller, &session_id)
+        .await
+        .unwrap();
     let mut finished = None;
     for _ in 0..500 {
         let r = orch
+            .sessions()
             .result(&caller, &session_id, "turn-crash")
             .await
             .unwrap();
-        if r.status == orchestrator_agent_rs::RunStatus::Completed {
+        if r.status == orchestrator::RunStatus::Completed {
             finished = Some(r);
             break;
         }
@@ -123,7 +123,7 @@ async fn kill_while_downloading() {
 
     let (orch, res, arts) =
         reopen_and_wait_turn(&store_dir, &prompt_path, vid_tool, &session_id).await;
-    assert_eq!(res.status, orchestrator_agent_rs::RunStatus::Completed);
+    assert_eq!(res.status, orchestrator::RunStatus::Completed);
     assert_eq!(backend.submit_calls.load(Ordering::SeqCst), 0);
     assert_eq!(backend.resume_calls.load(Ordering::SeqCst), 0);
     assert_eq!(backend.download_calls.load(Ordering::SeqCst), 1);
@@ -159,7 +159,7 @@ async fn kill_while_submitting_sent() {
 
     let (orch, res, arts) =
         reopen_and_wait_turn(&store_dir, &prompt_path, vid_tool, &session_id).await;
-    assert_eq!(res.status, orchestrator_agent_rs::RunStatus::Completed);
+    assert_eq!(res.status, orchestrator::RunStatus::Completed);
     assert_eq!(
         backend.submit_calls.load(Ordering::SeqCst),
         0,
@@ -198,7 +198,7 @@ async fn kill_while_submitting_not_sent() {
 
     let (orch, res, arts) =
         reopen_and_wait_turn(&store_dir, &prompt_path, vid_tool, &session_id).await;
-    assert_eq!(res.status, orchestrator_agent_rs::RunStatus::Completed);
+    assert_eq!(res.status, orchestrator::RunStatus::Completed);
     assert_eq!(backend.submit_calls.load(Ordering::SeqCst), 1);
     assert_eq!(backend.resume_calls.load(Ordering::SeqCst), 0);
     assert_eq!(
@@ -241,7 +241,7 @@ async fn kill_while_submitting_unreadable() {
 
     let (orch, res, arts) =
         reopen_and_wait_turn(&store_dir, &prompt_path, vid_tool, &session_id).await;
-    assert_eq!(res.status, orchestrator_agent_rs::RunStatus::Interrupted);
+    assert_eq!(res.status, orchestrator::RunStatus::Interrupted);
     assert_eq!(
         res.error.as_ref().map(|e| e.code.as_str()),
         Some("TOOL_OUTCOME_UNKNOWN")

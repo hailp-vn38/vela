@@ -185,8 +185,8 @@ pub enum SubmittingReconciliation {
 /// bao gồm tín hiệu hủy hợp tác / shutdown và trạng thái `tool_operations` bền vững.
 #[derive(Clone, Default)]
 pub struct MediaCallContext {
-    pub cancel: orchestrator_agent_rs::CancelSignal,
-    pub operation: Option<orchestrator_agent_rs::ToolOperation>,
+    pub cancel: orchestrator::CancelSignal,
+    pub operation: Option<orchestrator::ToolOperation>,
     pub journal: Option<Arc<dyn super::video::VideoOperationJournal>>,
 }
 

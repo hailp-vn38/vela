@@ -81,8 +81,6 @@ pub(crate) struct GatewayRuntimeDependencies {
 
 #[derive(Clone)]
 pub struct AppState {
-    /// Only for orchestrator-flow; remove in ticket 25. Do not add new users.
-    pub flow_wiki_engine: Option<Arc<llm_wiki::WikiEngine>>,
     /// The single `Wiki` (vault lock owner) shared by Knowledge MCP and Git sync.
     pub(crate) wiki: Arc<std::sync::OnceLock<wiki::Wiki>>,
     /// Serializes the first open of `wiki`: a second concurrent open would only get a reader.
@@ -93,8 +91,9 @@ pub struct AppState {
     pub(crate) knowledge_write_gate: Arc<super::KnowledgeWriteGate>,
     /// `None` when `[memory]` is off or the vault could not open; the server runs either way.
     pub memory_core: Option<Arc<crate::services::memory::MemoryCore>>,
-    pub orchestrator: Option<Arc<orchestrator_agent_rs::Orchestrator>>,
-    pub task_manager: Option<Arc<orchestrator_flow_rs::TaskManager>>,
+    pub orchestrator: Option<Arc<orchestrator::Orchestrator>>,
+    pub(crate) model_gateway:
+        Option<Arc<crate::services::task_flow::model_gateway::ServerModelGateway>>,
     pub autoflow_notify: Option<Arc<tokio::sync::Notify>>,
     pub(crate) admin_task_control: Arc<std::sync::Mutex<AdminTaskControlState>>,
     pub(crate) wiki_chat_admission: Arc<tokio::sync::Semaphore>,
@@ -189,11 +188,7 @@ impl AppState {
             crate::services::crawl::CrawlService::new(
                 database,
                 Arc::clone(&self.secret_resolver),
-                self.flow_wiki_engine
-                    .is_some()
-                    .then(|| self.get_or_init_wiki())
-                    .flatten()
-                    .map(Arc::new),
+                self.get_or_init_wiki().map(Arc::new),
                 self.lifecycle.stopping().clone(),
             )
             .with_notification_hub(self.notification_hub.clone()),
@@ -254,6 +249,17 @@ impl AppState {
                 "Provider Health catalog refresh failed"
             );
         }
+    }
+
+    /// Knowledge is on when the config enables the vault, its sync or its MCP, or Knowledge MCP
+    /// settings were saved before.
+    pub(crate) fn wiki_wanted(&self) -> bool {
+        self.config.wiki.enabled
+            || self.config.wiki.sync.enabled
+            || self.config.wiki.mcp.enabled
+            || crate::tools::knowledge_mcp::persisted_settings_exist(
+                &self.config.orchestrator.store_dir,
+            )
     }
 
     /// Opens the shared `Wiki` once, from `[wiki] vault_dir`. Blocking: call from
@@ -1066,7 +1072,6 @@ impl AppState {
             ),
         ));
         let state = Self {
-            flow_wiki_engine: None,
             wiki: Arc::new(std::sync::OnceLock::new()),
             wiki_open_lock: Arc::new(std::sync::Mutex::new(())),
             wiki_sync_service: Arc::new(std::sync::OnceLock::new()),
@@ -1074,7 +1079,7 @@ impl AppState {
             knowledge_write_gate: Arc::new(super::KnowledgeWriteGate::default()),
             memory_core: None,
             orchestrator: None,
-            task_manager: None,
+            model_gateway: None,
             autoflow_notify: None,
             admin_task_control: Arc::new(std::sync::Mutex::new(AdminTaskControlState::default())),
             wiki_chat_admission: Arc::new(tokio::sync::Semaphore::new(2)),

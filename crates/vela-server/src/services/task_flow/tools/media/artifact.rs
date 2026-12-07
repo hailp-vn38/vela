@@ -2,10 +2,10 @@
 
 use std::path::PathBuf;
 
-use orchestrator_agent_rs::{
+use crate::services::task_flow::artifact_kind::TaskArtifactKind;
+use orchestrator::{
     ArtifactInput, HostTool, ToolContext, ToolDescriptor, ToolEffect, ToolError, ToolOutcome,
 };
-use orchestrator_flow_rs::TaskArtifactKind;
 use serde_json::{Value, json};
 
 use super::{mirror_artifact_to_dir, parse_role};

@@ -7,7 +7,7 @@ use ::wiki::{
 use orchestrator::{HostTool, ToolContext, ToolDescriptor, ToolEffect, ToolError, ToolOutcome};
 use serde_json::Value;
 
-use super::host_new::{host_tool_err, host_tool_outcome};
+use super::host::{host_tool_err, host_tool_outcome};
 
 pub(crate) fn wiki_host_tools(
     wiki: Wiki,

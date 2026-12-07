@@ -51,8 +51,6 @@ fn knowledge_tool_failure(error: KnowledgeToolError) -> ToolFailure {
 mod tests {
     use super::*;
     use crate::tools::knowledge_mcp::KnowledgeMcpAccess;
-    use llm_wiki::WikiEngine;
-    use std::sync::Arc;
     use tokio::time::Instant;
     use tokio_util::sync::CancellationToken;
 
@@ -68,8 +66,10 @@ mod tests {
     async fn host_errors_keep_canonical_codes_and_knowledge_details() {
         let root = std::env::temp_dir().join(format!("knowledge-host-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
-        let engine = Arc::new(WikiEngine::open(&root).unwrap());
-        let knowledge = KnowledgeMcp::new(engine, None, true, 12_000);
+        let wiki = wiki::Wiki::builder(wiki::WikiConfig::new(&root))
+            .open()
+            .unwrap();
+        let knowledge = KnowledgeMcp::new(wiki, None, true, 12_000);
         let context = context(KnowledgeMcpAccess::ReadWrite);
 
         let invalid = ServerToolHost::call_tool(

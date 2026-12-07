@@ -1,4 +1,4 @@
-use orchestrator_agent_rs::{ToolContext, ToolError, ToolOutcome};
+use orchestrator::{ToolContext, ToolError, ToolOutcome};
 use serde_json::Value;
 
 pub(crate) fn host_tool_err(code: &str, msg: impl Into<String>) -> ToolError {

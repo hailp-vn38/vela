@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use orchestrator_agent_rs::{AgentMode, SkillDocument, valid_skill_id};
+use orchestrator::{AgentMode, SkillDocument, valid_skill_id};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -62,6 +62,11 @@ const OLD_DEFAULT_PROMPTS: &[(&str, &str)] = &[
     (
         "wiki_root",
         "0f3610372418748097aa3d60c0507d0b96f37477561cc25b994112f3300c0dae",
+    ),
+    // The `wiki_root` default after it stopped naming the removed `orchestrator-flow` library.
+    (
+        "wiki_root",
+        "01d097a6b3a29a90ca55a7d97a074cdd0b061273a3b3ccd3ae0ffe4ae16ba1de",
     ),
     (
         "wiki_ingestor",
@@ -418,14 +423,14 @@ pub fn write_agent_prompts(
     write_agent_prompts_with_skills_dir(prompts_dir, settings, None)
 }
 
-pub fn write_agent_prompts_with_skills_dir(
-    prompts_dir: &Path,
+/// Prompt đầy đủ của từng agent (đã ghép `<active_subagents>` / `<required_job_skills>`), theo
+/// `agent_id`. Đây là `instructions` của `AgentDefinition`; `write_agent_prompts_*` chỉ ghi ra
+/// đĩa để người vận hành xem.
+pub fn composed_agent_prompts(
     settings: &PersistedBackgroundSettings,
     skills_root: Option<&Path>,
-) -> std::io::Result<()> {
-    std::fs::create_dir_all(prompts_dir)?;
-    let mut expected_files = BTreeSet::new();
-
+) -> BTreeMap<String, String> {
+    let mut prompts = BTreeMap::new();
     for spec in AGENT_SPECS {
         let configured_prompt = settings
             .agents
@@ -435,8 +440,6 @@ pub fn write_agent_prompts_with_skills_dir(
             .filter(|s| !s.is_empty());
         let is_default_prompt = configured_prompt.is_none();
         let base_prompt = configured_prompt.unwrap_or(spec.default_prompt);
-        let filename = format!("{}.md", spec.id);
-        expected_files.insert(filename.clone());
         if spec.mode == AgentMode::Primary {
             // The discovery block is server-owned. Old saved prompts may contain a snapshot;
             // replace that block while preserving the Admin's surrounding custom instructions.
@@ -454,20 +457,33 @@ pub fn write_agent_prompts_with_skills_dir(
             }
             let block =
                 format_active_subagents_block(spec.flow_id, spec.default_subagents, settings);
-            std::fs::write(prompts_dir.join(&filename), format!("{prompt}{block}"))?;
+            prompts.insert(spec.id.to_owned(), format!("{prompt}{block}"));
         } else {
-            let prompt = with_required_job_skills(base_prompt, spec.id, skills_root);
-            std::fs::write(prompts_dir.join(&filename), prompt)?;
+            prompts.insert(
+                spec.id.to_owned(),
+                with_required_job_skills(base_prompt, spec.id, skills_root),
+            );
         }
     }
-
     for (custom_id, ovr) in &settings.agents {
-        let Some(custom) = ovr.as_valid_custom_subagent(custom_id) else {
-            continue;
-        };
-        let filename = format!("{}.md", custom.id);
-        expected_files.insert(filename.clone());
-        std::fs::write(prompts_dir.join(&filename), custom.system_prompt)?;
+        if let Some(custom) = ovr.as_valid_custom_subagent(custom_id) {
+            prompts.insert(custom.id.to_owned(), custom.system_prompt.to_owned());
+        }
+    }
+    prompts
+}
+
+pub fn write_agent_prompts_with_skills_dir(
+    prompts_dir: &Path,
+    settings: &PersistedBackgroundSettings,
+    skills_root: Option<&Path>,
+) -> std::io::Result<()> {
+    std::fs::create_dir_all(prompts_dir)?;
+    let mut expected_files = BTreeSet::new();
+    for (id, prompt) in composed_agent_prompts(settings, skills_root) {
+        let filename = format!("{id}.md");
+        std::fs::write(prompts_dir.join(&filename), prompt)?;
+        expected_files.insert(filename);
     }
 
     // Prune stale `.md` files (e.g. deleted Custom Sub-Agents)

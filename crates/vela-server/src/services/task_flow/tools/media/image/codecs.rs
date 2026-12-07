@@ -1,7 +1,7 @@
 //! Giải mã ảnh tham chiếu (`data:image/...;base64,...` / `ArtifactStore`) và bộ kết xuất đồ họa
 //! SVG / PNG chuẩn không phụ thuộc thư viện ngoài.
 
-use orchestrator_agent_rs::{ToolContext, ToolError};
+use orchestrator::{ToolContext, ToolError};
 use serde_json::Value;
 
 use crate::services::task_flow::tools::host_tool_err;
@@ -111,7 +111,7 @@ async fn resolve_artifact_image(
     ctx: &ToolContext,
     artifact_id: &str,
 ) -> Result<ReferenceImageInput, ToolError> {
-    let reader = ctx.artifacts().open(artifact_id).await?;
+    let mut reader = ctx.artifacts().open(artifact_id).await?;
     let meta = reader.metadata();
     if meta.size_bytes > MAX_REFERENCE_IMAGE_BYTES {
         return Err(host_tool_err(
@@ -126,7 +126,7 @@ async fn resolve_artifact_image(
     let bytes = reader
         .read_all()
         .await
-        .map_err(|e| host_tool_err("ARTIFACT_INTEGRITY", e.to_string()))?;
+        .map_err(|e| host_tool_err("ARTIFACT_INTEGRITY", e.message))?;
     let mime_type = sniff_raster_image_mime(&bytes).ok_or_else(|| {
         host_tool_err(
             "UNSUPPORTED_REFERENCE_IMAGE",

@@ -14,15 +14,15 @@ mod output;
 pub(crate) use backend::{
     DefaultVideoGeneratorBackend, VideoGeneratorBackend, normalize_video_stem,
 };
-pub(crate) use concat::{VIDEO_CONCAT_TOOL, VideoConcatTool};
+#[cfg(test)]
+pub(crate) use concat::VIDEO_CONCAT_TOOL;
+pub(crate) use concat::VideoConcatTool;
 pub(crate) use create::VideoCreateTool;
 pub(crate) use journal::VideoOperationJournal;
 pub(crate) use mp4::{find_iso_bmff_box, inspect_mp4_duration_secs};
 
 #[cfg(test)]
-pub(crate) use concat_backend::{
-    ConcatenatedVideoPayload, VideoConcatBackend, VideoConcatRequest,
-};
+pub(crate) use concat_backend::{ConcatenatedVideoPayload, VideoConcatBackend, VideoConcatRequest};
 #[cfg(test)]
 pub(crate) use mp4::encode_minimal_mp4;
 

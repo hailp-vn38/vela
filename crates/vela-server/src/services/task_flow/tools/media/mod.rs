@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use orchestrator_agent_rs::{ArtifactRole, HostTool};
+use orchestrator::{ArtifactRole, HostTool};
 
 use super::super::agent_settings::CatalogMediaBackend;
 
@@ -54,7 +54,8 @@ pub(crate) fn parse_role(raw: Option<&str>) -> ArtifactRole {
     }
 }
 
-/// Tool names served by this module (filtered out of the flow toolkit).
+/// Tool names served by this module.
+#[cfg(test)]
 pub(crate) const SERVER_MEDIA_TOOL_NAMES: [&str; 6] = [
     "artifact_create",
     "tts_synthesize",
@@ -78,9 +79,7 @@ pub(crate) fn server_media_host_tools(
         ),
         Arc::new(ArtifactCreateTool::new().with_output_dir(output_dir.join("files"))),
         Arc::new(AsrTranscribeTool::new(Arc::clone(backend))),
-        Arc::new(
-            VideoCreateTool::new(backend.clone()).with_output_dir(output_dir.join("videos")),
-        ),
+        Arc::new(VideoCreateTool::new(backend.clone()).with_output_dir(output_dir.join("videos"))),
         Arc::new(VideoConcatTool::default().with_output_dir(output_dir.join("videos"))),
     ]
 }

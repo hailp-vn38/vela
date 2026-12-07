@@ -3,10 +3,9 @@ use super::*;
 #[tokio::test]
 async fn video_create_auto_merges_multiple_clips_into_primary_mp4_and_video_concat_merges_existing_mp4_artifacts()
  {
-    use orchestrator_agent_rs::test_support::ScriptedGateway;
-    use orchestrator_agent_rs::{
-        AgentDefinition, AgentMode, CallerContext, LlmBackend, LlmConfig, LlmProviderConfig,
-        Orchestrator, OrchestratorConfig, PageRequest, ProviderAuth, SecretString,
+    use orchestrator::test_support::ScriptedGateway;
+    use orchestrator::{
+        AgentDefinition, AgentMode, CallerContext, Orchestrator, OrchestratorConfig, PageRequest,
     };
     use std::time::Duration;
 
@@ -35,7 +34,7 @@ async fn video_create_auto_merges_multiple_clips_into_primary_mp4_and_video_conc
         .with_output_dir(dir.path().join("videos"))
         .into_host_tool();
 
-    let gw = ScriptedGateway::new();
+    let gw = ScriptedGateway::with_provider("test");
     gw.push_tool_calls(
         "Generating 60s video via Muse",
         vec![(
@@ -53,43 +52,36 @@ async fn video_create_auto_merges_multiple_clips_into_primary_mp4_and_video_conc
     let agent = AgentDefinition::new("media_agent", "test", "gpt-test")
         .with_mode(AgentMode::Primary)
         .with_description("Media creator")
-        .with_prompt_path(&prompt_path)
+        .with_instructions("test")
         .with_allowed_tools(["video_create", "video_concat"])
         .with_steps(6);
 
-    let llm_cfg = LlmConfig {
-        providers: vec![LlmProviderConfig {
-            id: "test".to_string(),
-            backend: LlmBackend::OpenAiCompatible,
-            endpoint: Some("http://127.0.0.1:9".to_string()),
-            auth: ProviderAuth::ApiKey(SecretString::new("test-key")),
-            limits: orchestrator_agent_rs::RequestLimits::uniform(Duration::from_secs(10)),
-        }],
-    };
-
-    let orch = Orchestrator::builder(OrchestratorConfig::new(
-        llm_cfg,
-        vec![agent],
-        dir.path().join("orch_store"),
-    ))
-    .with_gateway(gw.clone())
-    .register_tool(vid_tool)
-    .register_tool(concat_tool)
-    .build()
-    .await
-    .unwrap();
+    let orch = Orchestrator::builder(OrchestratorConfig::new(dir.path().join("orch_store")))
+        .agents(vec![agent])
+        .gateway(gw.clone())
+        .host_tools(vec![vid_tool])
+        .host_tools(vec![concat_tool])
+        .build()
+        .await
+        .unwrap();
 
     let caller = CallerContext::new("owner1", "ws1");
-    let session_id = orch.create_session(&caller, "media_agent").await.unwrap();
+    let session_id = orch
+        .sessions()
+        .create(&caller, "media_agent")
+        .await
+        .unwrap();
     let accepted1 = orch
-        .submit(&caller, &session_id, "Create 60s video".to_string())
+        .sessions()
+        .submit(&caller, &session_id, "Create 60s video")
         .await
         .unwrap();
 
     let mut turn1_arts = Vec::new();
     for _ in 0..100 {
         let page = orch
-            .list_artifacts(
+            .artifacts()
+            .list(
                 &caller,
                 &session_id,
                 &accepted1.turn_id,
@@ -120,7 +112,8 @@ async fn video_create_auto_merges_multiple_clips_into_primary_mp4_and_video_conc
     for (idx, art) in intermediate_arts.iter().enumerate() {
         assert_eq!(art.name, format!("cang-thang-my-iran-part-{}.mp4", idx + 1));
         let bytes = orch
-            .open_artifact(&caller, &art.id)
+            .artifacts()
+            .open(&caller, &art.id)
             .await
             .unwrap()
             .read_all()
@@ -137,7 +130,8 @@ async fn video_create_auto_merges_multiple_clips_into_primary_mp4_and_video_conc
     let primary_art = primary_arts[0];
     assert_eq!(primary_art.name, "cang-thang-my-iran.mp4");
     let primary_bytes = orch
-        .open_artifact(&caller, &primary_art.id)
+        .artifacts()
+        .open(&caller, &primary_art.id)
         .await
         .unwrap()
         .read_all()
@@ -189,14 +183,16 @@ async fn video_create_auto_merges_multiple_clips_into_primary_mp4_and_video_conc
     gw.push_text("Merged 2 clips into 20s highlight.");
 
     let accepted2 = orch
-        .submit(&caller, &session_id, "Concatenate 2 clips".to_string())
+        .sessions()
+        .submit(&caller, &session_id, "Concatenate 2 clips")
         .await
         .unwrap();
 
     let mut merged_arts = Vec::new();
     for _ in 0..100 {
         let page = orch
-            .list_artifacts(
+            .artifacts()
+            .list(
                 &caller,
                 &session_id,
                 &accepted2.turn_id,
@@ -222,7 +218,8 @@ async fn video_create_auto_merges_multiple_clips_into_primary_mp4_and_video_conc
     assert_eq!(final_art.role, ArtifactRole::Primary);
     assert_eq!(final_art.name, "highlight-20s.mp4");
     let final_bytes = orch
-        .open_artifact(&caller, &final_art.id)
+        .artifacts()
+        .open(&caller, &final_art.id)
         .await
         .unwrap()
         .read_all()
@@ -247,10 +244,9 @@ impl VideoConcatBackend for FailingConcatBackend {
 
 #[tokio::test]
 async fn video_create_falls_back_to_requires_concat_when_concat_backend_fails() {
-    use orchestrator_agent_rs::test_support::ScriptedGateway;
-    use orchestrator_agent_rs::{
-        AgentDefinition, AgentMode, CallerContext, LlmBackend, LlmConfig, LlmProviderConfig,
-        Orchestrator, OrchestratorConfig, PageRequest, ProviderAuth, SecretString,
+    use orchestrator::test_support::ScriptedGateway;
+    use orchestrator::{
+        AgentDefinition, AgentMode, CallerContext, Orchestrator, OrchestratorConfig, PageRequest,
     };
     use std::time::Duration;
 
@@ -274,7 +270,7 @@ async fn video_create_falls_back_to_requires_concat_when_concat_backend_fails() 
         .with_concat_backend(Arc::new(FailingConcatBackend))
         .into_host_tool();
 
-    let gw = ScriptedGateway::new();
+    let gw = ScriptedGateway::with_provider("test");
     gw.push_tool_calls(
         "Generating 20s video with failing concat",
         vec![(
@@ -292,42 +288,35 @@ async fn video_create_falls_back_to_requires_concat_when_concat_backend_fails() 
     let agent = AgentDefinition::new("media_agent", "test", "gpt-test")
         .with_mode(AgentMode::Primary)
         .with_description("Media creator")
-        .with_prompt_path(&prompt_path)
+        .with_instructions("test")
         .with_allowed_tools(["video_create"])
         .with_steps(6);
 
-    let llm_cfg = LlmConfig {
-        providers: vec![LlmProviderConfig {
-            id: "test".to_string(),
-            backend: LlmBackend::OpenAiCompatible,
-            endpoint: Some("http://127.0.0.1:9".to_string()),
-            auth: ProviderAuth::ApiKey(SecretString::new("test-key")),
-            limits: orchestrator_agent_rs::RequestLimits::uniform(Duration::from_secs(10)),
-        }],
-    };
-
-    let orch = Orchestrator::builder(OrchestratorConfig::new(
-        llm_cfg,
-        vec![agent],
-        dir.path().join("orch_store"),
-    ))
-    .with_gateway(gw)
-    .register_tool(vid_tool)
-    .build()
-    .await
-    .unwrap();
+    let orch = Orchestrator::builder(OrchestratorConfig::new(dir.path().join("orch_store")))
+        .agents(vec![agent])
+        .gateway(gw)
+        .host_tools(vec![vid_tool])
+        .build()
+        .await
+        .unwrap();
 
     let caller = CallerContext::new("owner1", "ws1");
-    let session_id = orch.create_session(&caller, "media_agent").await.unwrap();
+    let session_id = orch
+        .sessions()
+        .create(&caller, "media_agent")
+        .await
+        .unwrap();
     let accepted = orch
-        .submit(&caller, &session_id, "Create 20s video".to_string())
+        .sessions()
+        .submit(&caller, &session_id, "Create 20s video")
         .await
         .unwrap();
 
     let mut arts = Vec::new();
     for _ in 0..100 {
         let page = orch
-            .list_artifacts(
+            .artifacts()
+            .list(
                 &caller,
                 &session_id,
                 &accepted.turn_id,

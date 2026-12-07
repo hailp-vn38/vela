@@ -38,7 +38,7 @@ async fn kill_after_committed() {
 
     let (orch, res, arts) =
         reopen_and_wait_turn(&store_dir, &prompt_path, vid_tool, &session_id).await;
-    assert_eq!(res.status, orchestrator_agent_rs::RunStatus::Completed);
+    assert_eq!(res.status, orchestrator::RunStatus::Completed);
     assert_eq!(backend.submit_calls.load(Ordering::SeqCst), 0);
     assert_eq!(backend.resume_calls.load(Ordering::SeqCst), 0);
     assert_eq!(backend.download_calls.load(Ordering::SeqCst), 0);
@@ -77,7 +77,7 @@ async fn kill_between_batches() {
 
     let (orch, res, arts) =
         reopen_and_wait_turn(&store_dir, &prompt_path, vid_tool, &session_id).await;
-    assert_eq!(res.status, orchestrator_agent_rs::RunStatus::Completed);
+    assert_eq!(res.status, orchestrator::RunStatus::Completed);
     assert_eq!(backend.submit_calls.load(Ordering::SeqCst), 0);
     assert_eq!(backend.resume_calls.load(Ordering::SeqCst), 1);
     assert_eq!(*backend.seen_resume_batch_index.lock().unwrap(), vec![1]);
@@ -119,7 +119,7 @@ async fn reconcile_with_prior_turns() {
 
         let (orch, res, _arts) =
             reopen_and_wait_turn(&store_dir, &prompt_path, vid_tool, &session_id).await;
-        assert_eq!(res.status, orchestrator_agent_rs::RunStatus::Completed);
+        assert_eq!(res.status, orchestrator::RunStatus::Completed);
         assert_eq!(backend.submit_calls.load(Ordering::SeqCst), 1);
         assert_eq!(backend.resume_calls.load(Ordering::SeqCst), 0);
         orch.shutdown().await.unwrap();
@@ -151,7 +151,7 @@ async fn reconcile_with_prior_turns() {
 
         let (orch, res, _arts) =
             reopen_and_wait_turn(&store_dir, &prompt_path, vid_tool, &session_id).await;
-        assert_eq!(res.status, orchestrator_agent_rs::RunStatus::Completed);
+        assert_eq!(res.status, orchestrator::RunStatus::Completed);
         assert_eq!(backend.submit_calls.load(Ordering::SeqCst), 0);
         assert_eq!(backend.resume_calls.load(Ordering::SeqCst), 1);
         orch.shutdown().await.unwrap();
@@ -160,10 +160,9 @@ async fn reconcile_with_prior_turns() {
 
 #[tokio::test]
 async fn planned_shutdown_resumes_video_create_without_cancelling_operation() {
-    use orchestrator_agent_rs::test_support::ScriptedGateway;
-    use orchestrator_agent_rs::{
-        AgentDefinition, AgentMode, CallerContext, LlmBackend, LlmConfig, LlmProviderConfig,
-        Orchestrator, OrchestratorConfig, ProviderAuth, SecretString,
+    use orchestrator::test_support::ScriptedGateway;
+    use orchestrator::{
+        AgentDefinition, AgentMode, CallerContext, Orchestrator, OrchestratorConfig,
     };
     use std::time::Duration;
     struct CooperativeVideo {
@@ -180,8 +179,8 @@ async fn planned_shutdown_resumes_video_create_without_cancelling_operation() {
             ctx.journal
                 .as_ref()
                 .unwrap()
-                .advance(orchestrator_agent_rs::OperationUpdate {
-                    status: Some(orchestrator_agent_rs::ToolOperationStatus::Running),
+                .advance(orchestrator::OperationUpdate {
+                    status: Some(orchestrator::ToolOperationStatus::Running),
                     remote_session_id: Some("render-during-shutdown".into()),
                     ..Default::default()
                 })
@@ -198,13 +197,10 @@ async fn planned_shutdown_resumes_video_create_without_cancelling_operation() {
         async fn resume_video(
             &self,
             req: &VideoGenerationRequest,
-            op: &orchestrator_agent_rs::ToolOperation,
+            op: &orchestrator::ToolOperation,
             _: &MediaCallContext,
         ) -> Result<GeneratedVideoPayload, MediaBackendError> {
-            assert_eq!(
-                op.status,
-                orchestrator_agent_rs::ToolOperationStatus::Running
-            );
+            assert_eq!(op.status, orchestrator::ToolOperationStatus::Running);
             self.resumed
                 .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             Ok(DurablePhase4Backend::make_payload(req, 5))
@@ -228,47 +224,46 @@ async fn planned_shutdown_resumes_video_create_without_cancelling_operation() {
         )],
     );
     gw.push_text("video complete");
-    let config = || {
-        let agent = AgentDefinition::new("media_agent", "test", "model")
+    let agent = || {
+        AgentDefinition::new("media_agent", "fake", "model")
             .with_mode(AgentMode::Primary)
-            .with_prompt_path(&prompt)
-            .with_allowed_tools(["video_create"]);
-        let llm = LlmConfig {
-            providers: vec![LlmProviderConfig {
-                id: "test".into(),
-                backend: LlmBackend::OpenAiCompatible,
-                endpoint: Some("http://127.0.0.1:9".into()),
-                auth: ProviderAuth::ApiKey(SecretString::new("test")),
-                limits: orchestrator_agent_rs::RequestLimits::uniform(Duration::from_secs(10)),
-            }],
-        };
-        let mut config = OrchestratorConfig::new(llm, vec![agent], dir.path().join("store"));
+            .with_instructions("test")
+            .with_allowed_tools(["video_create"])
+    };
+    let config = || {
+        let mut config = OrchestratorConfig::new(dir.path().join("store"));
         config.runtime.shutdown_drain = Duration::from_millis(10);
         config.runtime.shutdown_grace = Duration::from_secs(1);
         config
     };
     let o = Orchestrator::builder(config())
-        .with_gateway(gw.clone())
-        .register_tool(tool.clone())
+        .agents(vec![agent()])
+        .gateway(gw.clone())
+        .host_tools(vec![tool.clone()])
         .build()
         .await
         .unwrap();
     let caller = CallerContext::new("owner", "workspace");
-    let sid = o.create_session(&caller, "media_agent").await.unwrap();
-    let turn = o.submit(&caller, &sid, "render".into()).await.unwrap();
+    let sid = o.sessions().create(&caller, "media_agent").await.unwrap();
+    let turn = o.sessions().submit(&caller, &sid, "render").await.unwrap();
     tokio::time::timeout(Duration::from_secs(5), backend.started.notified())
         .await
         .unwrap();
     o.shutdown().await.unwrap();
     let restored = Orchestrator::builder(config())
-        .with_gateway(gw)
-        .register_tool(tool)
+        .agents(vec![agent()])
+        .gateway(gw)
+        .host_tools(vec![tool])
         .build()
         .await
         .unwrap();
     let result = tokio::time::timeout(Duration::from_secs(5), async {
         loop {
-            let r = restored.result(&caller, &sid, &turn.turn_id).await.unwrap();
+            let r = restored
+                .sessions()
+                .result(&caller, &sid, &turn.turn_id)
+                .await
+                .unwrap();
             if r.status.is_terminal() {
                 break r;
             }
@@ -279,14 +274,14 @@ async fn planned_shutdown_resumes_video_create_without_cancelling_operation() {
     .unwrap();
     assert_eq!(
         result.status,
-        orchestrator_agent_rs::RunStatus::Completed,
+        orchestrator::RunStatus::Completed,
         "{result:?}"
     );
     assert_eq!(backend.resumed.load(std::sync::atomic::Ordering::SeqCst), 1);
-    let ops = restored.list_tool_operations().await.unwrap();
+    let ops = restored.operations().list().await.unwrap();
     assert_eq!(
         ops[0].operation.status,
-        orchestrator_agent_rs::ToolOperationStatus::Committed
+        orchestrator::ToolOperationStatus::Committed
     );
     restored.shutdown().await.unwrap();
 }

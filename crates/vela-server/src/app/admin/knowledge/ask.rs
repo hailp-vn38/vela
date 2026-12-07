@@ -1608,7 +1608,6 @@ model = "fake"
         ));
         let temp_root =
             std::env::temp_dir().join(format!("wiki-chat-ask-empty-{}", uuid::Uuid::new_v4()));
-        let engine = Arc::new(llm_wiki::WikiEngine::open(temp_root.join("vault")).unwrap());
         let database = if with_database {
             Some(test_database(&temp_root).await)
         } else {
@@ -1618,8 +1617,8 @@ model = "fake"
             admin_web_token::seed_default_admin_password(database.pool()).await;
         }
         let mut state = AppState::from_provider_set_with_database(config, providers, database);
-        Arc::make_mut(&mut state.config).wiki.vault_dir = engine.config().data_root.clone();
-        state.flow_wiki_engine = Some(engine);
+        Arc::make_mut(&mut state.config).wiki.vault_dir = temp_root.join("vault");
+        Arc::make_mut(&mut state.config).wiki.enabled = true;
         if configured {
             state
                 .admin_task_control
@@ -1655,11 +1654,15 @@ model = "fake"
     ) -> (String, std::path::PathBuf, tokio::task::JoinHandle<()>) {
         let temp_root =
             std::env::temp_dir().join(format!("wiki-chat-ask-{}", uuid::Uuid::new_v4()));
-        let engine = Arc::new(llm_wiki::WikiEngine::open(temp_root.join("vault")).unwrap());
+        let engine = wiki::Wiki::builder(wiki::WikiConfig::new(temp_root.join("vault")))
+            .open()
+            .unwrap();
         engine
-            .write_wiki_file(
-                "concepts/known.md",
+            .files()
+            .write(
+                "wiki/concepts/known.md",
                 &format!("---\ntitle: Known page\ncategory: concept\n---\n\n{page_content}\n"),
+                None,
             )
             .unwrap();
         for (path, title) in [
@@ -1667,13 +1670,15 @@ model = "fake"
             ("concepts/related-b.md", "Related page B"),
         ] {
             engine
-                .write_wiki_file(
-                    path,
+                .files()
+                .write(
+                    &format!("wiki/{path}"),
                     &format!("---\ntitle: {title}\ncategory: concept\n---\n\n{page_content}\n"),
+                    None,
                 )
                 .unwrap();
         }
-        engine.sync_index().unwrap();
+        engine.maintain().refresh().unwrap();
         let config: AppConfig = toml::from_str(
             r#"
 [server]
@@ -1707,8 +1712,9 @@ model = "fake"
         admin_web_token::seed_default_admin_password(database.pool()).await;
         let mut state =
             AppState::from_provider_set_with_database(config, providers, Some(database));
-        Arc::make_mut(&mut state.config).wiki.vault_dir = engine.config().data_root.clone();
-        state.flow_wiki_engine = Some(engine);
+        Arc::make_mut(&mut state.config).wiki.vault_dir = temp_root.join("vault");
+        Arc::make_mut(&mut state.config).wiki.enabled = true;
+        let _ = state.wiki.set(engine);
         state
             .admin_task_control
             .lock()
@@ -1803,14 +1809,13 @@ model = "fake"
         ));
         let temp_root =
             std::env::temp_dir().join(format!("wiki-chat-managed-{}", uuid::Uuid::new_v4()));
-        let engine = Arc::new(llm_wiki::WikiEngine::open(temp_root.join("vault")).unwrap());
         let database = test_database(&temp_root).await;
         admin_web_token::seed_default_admin_password(database.pool()).await;
         let mut state =
             AppState::from_provider_set_with_database(config, providers, Some(database))
                 .with_runtime_manager(manager);
-        Arc::make_mut(&mut state.config).wiki.vault_dir = engine.config().data_root.clone();
-        state.flow_wiki_engine = Some(engine);
+        Arc::make_mut(&mut state.config).wiki.vault_dir = temp_root.join("vault");
+        Arc::make_mut(&mut state.config).wiki.enabled = true;
         state
             .admin_task_control
             .lock()

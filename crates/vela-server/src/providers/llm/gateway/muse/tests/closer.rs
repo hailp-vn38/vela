@@ -10,12 +10,12 @@ use crate::services::llm_gateway::{GatewayBinding, GatewayVendor};
 use crate::services::task_flow::muse_task::{
     MuseTaskTool,
     closer::SubagentMuseCloser,
-    tests::{ScriptedModel, scripted_provider, temp_root},
+    tests::{ScriptedModel, scripted_gateway, temp_root},
 };
 use async_trait::async_trait;
-use orchestrator_agent_rs::{
-    AgentDefinition, AgentMode, CallerContext, LlmConfig, OperationUpdate, Orchestrator,
-    OrchestratorConfig, RunStatus, ToolOperationStatus,
+use orchestrator::{
+    AgentDefinition, AgentMode, CallerContext, OperationUpdate, Orchestrator, OrchestratorConfig,
+    RunStatus, ToolOperationStatus,
 };
 use serde_json::{Value, json};
 use std::{
@@ -95,6 +95,7 @@ struct Lifecycle {
     root: String,
     provider: Arc<RecordedRemote>,
     config: OrchestratorConfig,
+    agents: Vec<AgentDefinition>,
 }
 impl Lifecycle {
     async fn boot() -> Self {
@@ -117,21 +118,16 @@ impl Lifecycle {
         std::fs::write(&prompt, "Test assistant").unwrap();
         let primary = AgentDefinition::new("root", "test", "test-model")
             .with_mode(AgentMode::Primary)
-            .with_prompt_path(&prompt)
+            .with_instructions("test")
             .with_allowed_tools(["subagent"])
             .with_allowed_subagents(["cloud"]);
         let child = AgentDefinition::new("cloud", "test", "test-model")
             .with_mode(AgentMode::Subagent)
             .with_description("Cloud worker")
-            .with_prompt_path(&prompt)
+            .with_instructions("test")
             .with_allowed_tools(["muse_task"]);
-        let mut config = OrchestratorConfig::new(
-            LlmConfig {
-                providers: vec![scripted_provider("test", &model)],
-            },
-            vec![primary, child],
-            dir.join("orch"),
-        );
+        let agents = vec![primary, child];
+        let mut config = OrchestratorConfig::new(dir.join("orch"));
         // Force pagination even with two attempts/turns.
         config.runtime.page_size = 1;
         let provider = Arc::new(RecordedRemote {
@@ -146,17 +142,19 @@ impl Lifecycle {
         });
         let orch = Arc::new(
             Orchestrator::builder(config.clone())
-                .register_tool(Arc::new(MuseTaskTool::for_provider(
+                .gateway(scripted_gateway("test", &model))
+                .agents(agents.clone())
+                .host_tools(vec![Arc::new(MuseTaskTool::for_provider(
                     provider.clone(),
                     128 * 1024 * 1024,
                     24 * 1024,
-                )))
+                ))])
                 .build()
                 .await
                 .unwrap(),
         );
         let caller = CallerContext::new("owner", "workspace");
-        let root = orch.create_session(&caller, "root").await.unwrap();
+        let root = orch.sessions().create(&caller, "root").await.unwrap();
         Self {
             dir,
             orch,
@@ -167,6 +165,7 @@ impl Lifecycle {
             root,
             provider,
             config,
+            agents,
         }
     }
     async fn start_child(&self, existing: Option<&str>) -> (String, String) {
@@ -181,7 +180,8 @@ impl Lifecycle {
         let call = self.model.queue("muse_task", args);
         let turn = self
             .orch
-            .submit(&self.caller, &self.root, "Research".into())
+            .sessions()
+            .submit(&self.caller, &self.root, "Research")
             .await
             .unwrap();
         (call, turn.turn_id)
@@ -191,6 +191,7 @@ impl Lifecycle {
             loop {
                 let result = self
                     .orch
+                    .sessions()
                     .result(&self.caller, &self.root, turn)
                     .await
                     .unwrap();
@@ -215,7 +216,7 @@ impl Lifecycle {
         .unwrap()
     }
     async fn child_session(&self) -> String {
-        let operations = self.orch.list_tool_operations().await.unwrap();
+        let operations = self.orch.operations().list().await.unwrap();
         let journal: Value =
             serde_json::from_str(operations[0].operation.request_json.as_deref().unwrap()).unwrap();
         journal["session_id"].as_str().unwrap().to_owned()
@@ -230,7 +231,7 @@ impl Lifecycle {
 async fn muse_task_closer_archives_before_delete_and_parent_keeps_artifact() {
     let lifecycle = Lifecycle::boot().await;
     let result = lifecycle.complete_child().await;
-    let before = lifecycle.orch.list_tool_operations().await.unwrap();
+    let before = lifecycle.orch.operations().list().await.unwrap();
     let op = &before[0].operation;
     let journal: Value = serde_json::from_str(op.request_json.as_deref().unwrap()).unwrap();
     let child = journal["session_id"].as_str().unwrap();
@@ -251,7 +252,7 @@ async fn muse_task_closer_archives_before_delete_and_parent_keeps_artifact() {
     // Remote has received DELETE but has not acknowledged it yet.
     assert!(lifecycle.vm.deleted_sessions().is_empty());
     assert!(
-        lifecycle.orch.list_tool_operations().await.unwrap()[0]
+        lifecycle.orch.operations().list().await.unwrap()[0]
             .operation
             .remote_deleted_at
             .is_none()
@@ -260,7 +261,8 @@ async fn muse_task_closer_archives_before_delete_and_parent_keeps_artifact() {
     let id = result["artifact_ids"][0].as_str().unwrap();
     let artifact = lifecycle
         .orch
-        .open_family_artifact(&lifecycle.caller, &lifecycle.root, id)
+        .artifacts()
+        .open_family(&lifecycle.caller, &lifecycle.root, id)
         .await
         .unwrap();
     assert_eq!(
@@ -273,7 +275,8 @@ async fn muse_task_closer_archives_before_delete_and_parent_keeps_artifact() {
     );
     lifecycle
         .orch
-        .submit(&lifecycle.caller, &lifecycle.root, "Continue".into())
+        .sessions()
+        .submit(&lifecycle.caller, &lifecycle.root, "Continue")
         .await
         .unwrap();
     let response = tokio::time::timeout(Duration::from_secs(10), async {
@@ -291,7 +294,7 @@ async fn muse_task_closer_archives_before_delete_and_parent_keeps_artifact() {
     sweep.await.unwrap();
     assert_eq!(lifecycle.vm.deleted_sessions(), ["closer-remote-1"]);
     assert!(
-        lifecycle.orch.list_tool_operations().await.unwrap()[0]
+        lifecycle.orch.operations().list().await.unwrap()[0]
             .operation
             .remote_deleted_at
             .is_some()
@@ -307,7 +310,7 @@ async fn muse_task_closer_keeps_remote_session_by_default_after_archiving_child(
         .await;
     lifecycle.wait_root(&turn).await;
     let child = lifecycle.child_session().await;
-    let ops = lifecycle.orch.list_tool_operations().await.unwrap();
+    let ops = lifecycle.orch.operations().list().await.unwrap();
     super::super::pool::restore_job_sessions_from_operations(&ops).await;
     let entry = super::super::pool::job_entry(&format!("muse_task:{child}"));
     assert!(entry.lock().await.is_some());
@@ -317,7 +320,7 @@ async fn muse_task_closer_keeps_remote_session_by_default_after_archiving_child(
 
     assert!(lifecycle.vm.delete_attempts().is_empty());
     assert!(
-        lifecycle.orch.list_tool_operations().await.unwrap()[0]
+        lifecycle.orch.operations().list().await.unwrap()[0]
             .operation
             .remote_deleted_at
             .is_none()
@@ -325,7 +328,8 @@ async fn muse_task_closer_keeps_remote_session_by_default_after_archiving_child(
     assert!(
         lifecycle
             .orch
-            .get_session(&lifecycle.caller, &child)
+            .sessions()
+            .get(&lifecycle.caller, &child)
             .await
             .unwrap()
             .archived
@@ -364,7 +368,7 @@ async fn muse_task_closer_retries_delete_until_remote_acknowledges() {
     assert!(lifecycle.vm.deleted_sessions().is_empty());
     assert_eq!(lifecycle.vm.delete_attempts(), ["closer-remote-1"]);
     assert!(
-        lifecycle.orch.list_tool_operations().await.unwrap()[0]
+        lifecycle.orch.operations().list().await.unwrap()[0]
             .operation
             .remote_deleted_at
             .is_none()
@@ -376,7 +380,7 @@ async fn muse_task_closer_retries_delete_until_remote_acknowledges() {
         ["closer-remote-1", "closer-remote-1"]
     );
     assert!(
-        lifecycle.orch.list_tool_operations().await.unwrap()[0]
+        lifecycle.orch.operations().list().await.unwrap()[0]
             .operation
             .remote_deleted_at
             .is_some()
@@ -396,7 +400,7 @@ async fn muse_task_closer_reads_latest_paginated_run_and_releases_every_remote_p
     let (_call, turn) = lifecycle.start_child(Some(&child)).await;
     tokio::time::timeout(Duration::from_secs(10), async {
         loop {
-            let ops = lifecycle.orch.list_tool_operations().await.unwrap();
+            let ops = lifecycle.orch.operations().list().await.unwrap();
             if ops
                 .iter()
                 .any(|s| s.operation.remote_session_id.as_deref() == Some("closer-remote-2"))
@@ -414,7 +418,8 @@ async fn muse_task_closer_reads_latest_paginated_run_and_releases_every_remote_p
     assert!(
         !lifecycle
             .orch
-            .get_session(&lifecycle.caller, &child)
+            .sessions()
+            .get(&lifecycle.caller, &child)
             .await
             .unwrap()
             .archived
@@ -428,7 +433,8 @@ async fn muse_task_closer_reads_latest_paginated_run_and_releases_every_remote_p
     assert!(
         lifecycle
             .orch
-            .list_tool_operations()
+            .operations()
+            .list()
             .await
             .unwrap()
             .iter()
@@ -445,7 +451,7 @@ async fn muse_task_closer_corrupt_journal_does_not_block_other_child_keys() {
     lifecycle.complete_child().await;
     SubagentMuseCloser::sweep(&lifecycle.orch).await.unwrap();
     assert_eq!(lifecycle.vm.deleted_sessions(), ["closer-remote-2"]);
-    let ops = lifecycle.orch.list_tool_operations().await.unwrap();
+    let ops = lifecycle.orch.operations().list().await.unwrap();
     let corrupt = ops
         .iter()
         .find(|s| s.operation.remote_session_id.as_deref() == Some("closer-remote-1"))
@@ -462,33 +468,36 @@ async fn muse_task_closer_startup_tick_closes_restored_completed_child() {
     let Lifecycle {
         dir,
         orch,
-        model: _,
+        model,
         vm,
         _pool,
         caller,
         root: _,
         provider,
         config,
+        agents,
     } = lifecycle;
     orch.shutdown().await.unwrap();
     drop(orch);
     let orch = Arc::new(
         Orchestrator::builder(config)
-            .register_tool(Arc::new(MuseTaskTool::for_provider(
+            .gateway(scripted_gateway("test", &model))
+            .agents(agents)
+            .host_tools(vec![Arc::new(MuseTaskTool::for_provider(
                 provider,
                 128 * 1024 * 1024,
                 24 * 1024,
-            )))
+            ))])
             .build()
             .await
             .unwrap(),
     );
-    let ops = orch.list_tool_operations().await.unwrap();
+    let ops = orch.operations().list().await.unwrap();
     super::super::pool::restore_job_sessions_from_operations(&ops).await;
     SubagentMuseCloser::spawn(&orch);
     tokio::time::timeout(Duration::from_secs(10), async {
         loop {
-            if orch.list_tool_operations().await.unwrap()[0]
+            if orch.operations().list().await.unwrap()[0]
                 .operation
                 .remote_deleted_at
                 .is_some()
@@ -501,7 +510,7 @@ async fn muse_task_closer_startup_tick_closes_restored_completed_child() {
     .await
     .unwrap();
     assert_eq!(vm.deleted_sessions(), ["closer-remote-1"]);
-    assert!(orch.get_session(&caller, &child).await.unwrap().archived);
+    assert!(orch.sessions().get(&caller, &child).await.unwrap().archived);
     orch.shutdown().await.unwrap();
     drop(orch);
     let _ = std::fs::remove_dir_all(dir);
@@ -535,7 +544,8 @@ async fn muse_task_closer_requires_ack_from_every_account_for_the_same_remote_id
     assert!(
         lifecycle
             .orch
-            .list_tool_operations()
+            .operations()
+            .list()
             .await
             .unwrap()
             .iter()
@@ -547,7 +557,8 @@ async fn muse_task_closer_requires_ack_from_every_account_for_the_same_remote_id
     assert!(
         lifecycle
             .orch
-            .list_tool_operations()
+            .operations()
+            .list()
             .await
             .unwrap()
             .iter()
@@ -570,7 +581,8 @@ async fn muse_task_closer_preserves_remote_id_shared_with_an_unclosable_key() {
     assert!(
         lifecycle
             .orch
-            .list_tool_operations()
+            .operations()
+            .list()
             .await
             .unwrap()
             .iter()
@@ -588,7 +600,8 @@ async fn muse_task_closer_startup_keeps_recovering_child_and_existing_remote_ses
         loop {
             if lifecycle
                 .orch
-                .list_tool_operations()
+                .operations()
+                .list()
                 .await
                 .unwrap()
                 .iter()
@@ -605,13 +618,14 @@ async fn muse_task_closer_startup_keeps_recovering_child_and_existing_remote_ses
     let Lifecycle {
         dir,
         orch,
-        model: _,
+        model,
         vm,
         _pool,
         caller,
         root,
         provider,
         config,
+        agents,
     } = lifecycle;
     orch.shutdown().await.unwrap();
     drop(orch);
@@ -619,23 +633,28 @@ async fn muse_task_closer_startup_keeps_recovering_child_and_existing_remote_ses
     provider.same_remote.store(true, Ordering::SeqCst);
     let orch = Arc::new(
         Orchestrator::builder(config)
-            .register_tool(Arc::new(MuseTaskTool::for_provider(
+            .gateway(scripted_gateway("test", &model))
+            .agents(agents)
+            .host_tools(vec![Arc::new(MuseTaskTool::for_provider(
                 provider.clone(),
                 128 * 1024 * 1024,
                 24 * 1024,
-            )))
+            ))])
             .build()
             .await
             .unwrap(),
     );
-    let ops = orch.list_tool_operations().await.unwrap();
+    let ops = orch.operations().list().await.unwrap();
     super::super::pool::restore_job_sessions_from_operations(&ops).await;
     SubagentMuseCloser::sweep(&orch).await.unwrap();
     assert!(vm.delete_attempts().is_empty());
-    assert!(!orch.get_session(&caller, &child).await.unwrap().archived);
+    assert!(!orch.sessions().get(&caller, &child).await.unwrap().archived);
     // Shutdown leaves the resumable invocation waiting for the runtime retry policy.
     // Use its public operator resume command rather than waiting through backoff.
-    orch.resume_waiting(&caller, &child).await.unwrap();
+    orch.sessions()
+        .resume_waiting(&caller, &child)
+        .await
+        .unwrap();
     tokio::time::timeout(Duration::from_secs(10), async {
         while provider.calls.load(Ordering::SeqCst) < 2 {
             tokio::time::sleep(Duration::from_millis(20)).await;
@@ -655,11 +674,18 @@ async fn muse_task_closer_startup_keeps_recovering_child_and_existing_remote_ses
     );
     SubagentMuseCloser::sweep(&orch).await.unwrap();
     assert!(vm.delete_attempts().is_empty());
-    assert!(!orch.get_session(&caller, &child).await.unwrap().archived);
+    assert!(!orch.sessions().get(&caller, &child).await.unwrap().archived);
     provider.gate.add_permits(1);
     tokio::time::timeout(Duration::from_secs(10), async {
         loop {
-            if orch.result(&caller, &root, &turn).await.unwrap().status == RunStatus::Completed {
+            if orch
+                .sessions()
+                .result(&caller, &root, &turn)
+                .await
+                .unwrap()
+                .status
+                == RunStatus::Completed
+            {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(20)).await;

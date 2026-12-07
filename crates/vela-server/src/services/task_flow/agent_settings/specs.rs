@@ -1,7 +1,7 @@
 //! Canonical defaults for Flow 1 (`daily_root`) & Flow 2 (`wiki_root`) Root Agents
 //! and their specialist Subagents.
 
-use orchestrator_agent_rs::AgentMode;
+use orchestrator::AgentMode;
 
 use crate::services::task_flow::default_prompts as prompts;
 

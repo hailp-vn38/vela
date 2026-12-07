@@ -4,7 +4,7 @@ use std::process::{Output, Stdio};
 
 use orchestrator::ToolError;
 
-use super::super::host_new::host_tool_err;
+use super::super::host::host_tool_err;
 use super::environment::YoutubeCollectorEnv;
 use super::vtt::vtt_to_text;
 

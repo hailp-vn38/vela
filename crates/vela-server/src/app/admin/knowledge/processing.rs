@@ -46,10 +46,13 @@ pub(in crate::app::admin) async fn analyze(
     if open_wiki(&state).await.is_none() {
         return knowledge_unavailable(&req);
     }
-    let Some(ref tm) = state.task_manager else {
+    let Some(ref orch) = state.orchestrator else {
         return error(&req, StatusCode::SERVICE_UNAVAILABLE, "runtime_unavailable");
     };
-    match crate::services::task_flow::submit_wiki_source_analysis(tm, &source_id).await {
+    let ledger = crate::services::task_flow::collection_ledger(&state);
+    match crate::services::task_flow::submit_wiki_source_analysis(orch, ledger.as_ref(), &source_id)
+        .await
+    {
         Ok(task) => (
             StatusCode::ACCEPTED,
             Json(serde_json::json!({
@@ -70,13 +73,11 @@ pub(in crate::app::admin) async fn quarantined_sources(
     State(state): State<AppState>,
     req: Request,
 ) -> Response {
-    let Some(ref tm) = state.task_manager else {
+    if state.orchestrator.is_none() {
         return error(&req, StatusCode::SERVICE_UNAVAILABLE, "runtime_unavailable");
-    };
-    match tm.quarantined_sources().await {
-        Ok(sources) => Json(serde_json::json!({ "sources": sources })).into_response(),
-        Err(_) => error(&req, StatusCode::SERVICE_UNAVAILABLE, "runtime_unavailable"),
     }
+    // Ticket 26: the quarantine list returns with the auto-flow loop.
+    Json(serde_json::json!({ "sources": Vec::<String>::new() })).into_response()
 }
 
 #[derive(Deserialize)]
@@ -93,14 +94,12 @@ pub(in crate::app::admin) async fn release_quarantined_source(
         Ok(value) => value,
         Err(error) => return error,
     };
-    let Some(ref tm) = state.task_manager else {
+    if state.orchestrator.is_none() {
         return error(&req, StatusCode::SERVICE_UNAVAILABLE, "runtime_unavailable");
-    };
-    match tm.release_quarantined_source(&input.source_rel_path).await {
-        Ok(true) => StatusCode::NO_CONTENT.into_response(),
-        Ok(false) => error(&req, StatusCode::NOT_FOUND, "not_found"),
-        Err(_) => error(&req, StatusCode::SERVICE_UNAVAILABLE, "runtime_unavailable"),
     }
+    let _ = &input.source_rel_path;
+    // Ticket 26: nothing is quarantined until the auto-flow loop exists.
+    error(&req, StatusCode::NOT_FOUND, "not_found")
 }
 
 #[derive(Deserialize)]

@@ -344,7 +344,7 @@ pub(super) async fn admit(
     drop(publication);
     Ok(Admission::Voice(Box::new(SocketRuntimes {
         job_submit: crate::services::task_flow::VoiceTaskSubmit::admitted(
-            state.task_manager.as_ref(),
+            state.orchestrator.as_ref(),
             profile.device_db_id,
             profile.agent_id,
         ),

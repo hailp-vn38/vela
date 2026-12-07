@@ -354,10 +354,10 @@ async fn knowledge_mcp_http_auth_read_write_and_external_client_compatibility() 
         .await
         .expect("connect write rmcp client");
     let rw_tools = rw_service.list_all_tools().await.expect("list write tools");
-    let expected_rw_len = llm_wiki::tools::definitions::build_llm_tool_definitions().len() + 1;
-    let expected_ro_len = llm_wiki::tools::definitions::build_llm_tool_definitions()
+    let expected_rw_len = test_wiki_tool_definitions().len() + 1;
+    let expected_ro_len = test_wiki_tool_definitions()
         .iter()
-        .filter(|s| llm_wiki::is_read_only_wiki_tool(&s.name))
+        .filter(|s| is_read_only_listed(&s.name))
         .count();
     assert_eq!(rw_tools.len(), expected_rw_len);
     assert!(rw_tools.iter().any(|t| t.name == "add_to_sources"));
@@ -619,9 +619,9 @@ async fn admin_web_can_configure_knowledge_mcp_and_create_revoke_tokens_live() {
         .json()
         .await
         .unwrap();
-    let expected_ro_len = llm_wiki::tools::definitions::build_llm_tool_definitions()
+    let expected_ro_len = test_wiki_tool_definitions()
         .iter()
-        .filter(|s| llm_wiki::is_read_only_wiki_tool(&s.name))
+        .filter(|s| is_read_only_listed(&s.name))
         .count();
     assert_eq!(
         list_res["result"]["tools"].as_array().unwrap().len(),
@@ -710,4 +710,21 @@ async fn knowledge_mcp_accepts_authenticated_requests_from_remote_hosts() {
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     task.abort();
     let _ = std::fs::remove_dir_all(&vault_path);
+}
+
+fn test_wiki_tool_definitions() -> Vec<wiki::ToolSpec> {
+    let dir = std::env::temp_dir().join(format!("mcp-tool-defs-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let defs = wiki::Wiki::builder(wiki::WikiConfig::new(&dir))
+        .open()
+        .unwrap()
+        .tools()
+        .definitions();
+    let _ = std::fs::remove_dir_all(&dir);
+    defs
+}
+
+/// Read-only clients see the read-only tools minus those with a writing mode.
+fn is_read_only_listed(name: &str) -> bool {
+    wiki::is_read_only(name) && !["wiki_lint", "wiki_log", "wiki_schema"].contains(&name)
 }

@@ -5,10 +5,11 @@
 
 mod extract;
 mod parser;
+pub(crate) use parser::get_attr;
 mod tool;
 mod workspace;
 
-pub(crate) use tool::{HTML_TOOL_NAMES, web_host_tools};
+pub(crate) use tool::web_host_tools;
 #[cfg(test)]
 pub(crate) use tool::{HtmlTool, HtmlToolKind};
 pub(crate) use workspace::HtmlWorkspace;

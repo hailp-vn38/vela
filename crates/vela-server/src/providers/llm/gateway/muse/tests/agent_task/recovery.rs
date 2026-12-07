@@ -55,14 +55,13 @@ async fn agent_task_gateway_restore_keeps_largest_completed_turn_and_detects_los
     req.operation.batch_index = 2;
     let mut older = req.operation.clone();
     older.batch_index = 1;
-    let operations = [req.operation.clone(), older].map(|operation| {
-        orchestrator_agent_rs::ToolOperationSummary {
+    let operations =
+        [req.operation.clone(), older].map(|operation| orchestrator::ToolOperationSummary {
             operation,
             invocation_status: "completed".into(),
             root_session_id: "root".into(),
             root_has_active_work: true,
-        }
-    });
+        });
     restore_job_sessions_from_operations(&operations).await;
     account.set_history_polls(vec![vec![serde_json::json!({"role":"user"}), serde_json::json!({"role":"assistant","status":"completed","display_text":"old [MUSE_TASK_DONE]"})]]);
     req.action = AgentTurnAction::Collect {

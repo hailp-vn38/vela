@@ -9,6 +9,8 @@ mod route;
 mod thinking;
 
 #[cfg(test)]
+pub(crate) mod test_gateway;
+#[cfg(test)]
 mod tests;
 
 use std::{

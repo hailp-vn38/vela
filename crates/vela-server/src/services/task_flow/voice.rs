@@ -1,17 +1,18 @@
-//! Voice Session adapter for [`TaskToolSuite`] (`orchestrator_flow_rs`).
+//! Voice Session adapter for the orchestrator's task and reminder tools.
 
 use std::sync::Arc;
 use std::time::Duration;
 
-use orchestrator_flow_rs::{
-    AgentCatalogEntry, DEFAULT_OWNER_ID, DEFAULT_WORKSPACE_ID, TargetAgent, TaskManager, TaskScope,
-    TaskToolSpec, TaskToolSuite, build_tool_specs_for_agents,
+use orchestrator::task::tools::definitions;
+use orchestrator::{
+    AgentCatalogEntry, DEFAULT_OWNER_ID, DEFAULT_WORKSPACE_ID, Orchestrator, TaskScope, TaskSource,
+    TaskToolSpec, TaskTools,
 };
 use serde_json::{Value, json};
 
 use crate::providers::llm::ToolDefinition;
 
-/// All tool names exposed by [`TaskToolSuite`] to Voice Sessions.
+/// All tool names exposed by the orchestrator task tools to Voice Sessions.
 pub const TASK_SUITE_TOOL_NAMES: &[&str] = &[
     "task_create",
     "task_followup",
@@ -29,33 +30,36 @@ pub fn is_task_suite_tool_name(name: &str) -> bool {
 }
 
 /// Handle passed to an admitted Voice Session so it can advertise and execute
-/// [`TaskToolSuite`] tools (`task_create`, `task_followup`, `task_list`, `task_detail`,
+/// the orchestrator task tools tools (`task_create`, `task_followup`, `task_list`, `task_detail`,
 /// `task_cancel`, `reminder_create`, `reminder_list`, `reminder_complete`, `reminder_delete`)
 /// under the session's immutable requester [`TaskScope`].
 #[derive(Clone)]
 pub struct VoiceTaskSubmit {
-    suite: Option<TaskToolSuite>,
+    suite: Option<TaskTools>,
+    orchestrator: Option<Arc<Orchestrator>>,
     scope: TaskScope,
 }
 
 impl VoiceTaskSubmit {
     pub fn admitted(
-        task_manager: Option<&Arc<TaskManager>>,
+        orchestrator: Option<&Arc<Orchestrator>>,
         device_db_id: i64,
         agent_id: i64,
     ) -> Option<Self> {
         let owner_id = format!("device:{device_db_id}");
         let workspace_id = format!("agent:{agent_id}");
-        task_manager.map(|tm| Self {
-            suite: Some(tm.voice_tool_suite()),
+        orchestrator.map(|orch| Self {
+            suite: Some(orch.task_tools().with_source(TaskSource::Voice)),
+            orchestrator: Some(Arc::clone(orch)),
             scope: TaskScope::new(owner_id, workspace_id),
         })
     }
 
-    /// Creates an unbacked handle for unit tests that do not boot a full `TaskManager`.
+    /// Creates an unbacked handle for unit tests that do not boot a full orchestrator.
     pub fn unbacked_for_test() -> Self {
         Self {
             suite: None,
+            orchestrator: None,
             scope: TaskScope::new(DEFAULT_OWNER_ID, DEFAULT_WORKSPACE_ID),
         }
     }
@@ -67,15 +71,16 @@ impl VoiceTaskSubmit {
     pub fn tool_definitions(&self) -> Vec<ToolDefinition> {
         let specs: Vec<TaskToolSpec> = match &self.suite {
             Some(suite) => {
-                let user_facing_agents: Vec<AgentCatalogEntry> = suite
-                    .available_agents()
-                    .into_iter()
-                    .filter(|entry| super::is_user_routable_root_agent(&entry.target.agent_id))
+                let user_facing_agents: Vec<AgentCatalogEntry> = self
+                    .orchestrator
+                    .iter()
+                    .flat_map(|orch| orch.tasks().available_agents())
+                    .filter(|entry| super::is_user_routable_root_agent(&entry.agent_id))
                     .collect();
                 if user_facing_agents.is_empty() {
-                    suite.tool_specs()
+                    suite.definitions()
                 } else {
-                    build_tool_specs_for_agents(&user_facing_agents)
+                    definitions(&user_facing_agents)
                 }
             }
             None => fallback_tool_specs(),
@@ -110,11 +115,7 @@ impl VoiceTaskSubmit {
                 );
             }
         }
-        match tokio::time::timeout(
-            budget,
-            suite.execute_raw_scoped(&self.scope, tool_name, arguments),
-        )
-        .await
+        match tokio::time::timeout(budget, suite.call_raw(&self.scope, tool_name, arguments)).await
         {
             Ok(Ok(val)) => val,
             Ok(Err(err)) => voice_rejection(err.code().as_str()),
@@ -137,8 +138,8 @@ fn fallback_tool_specs() -> Vec<TaskToolSpec> {
         .map(|spec| spec.default_description)
         .unwrap_or("Interactive & background multi-functional assistant.");
     let default_agents = [AgentCatalogEntry {
-        target: TargetAgent::new("default", default_root),
+        agent_id: default_root.to_owned(),
         description: description.into(),
     }];
-    build_tool_specs_for_agents(&default_agents)
+    definitions(&default_agents)
 }

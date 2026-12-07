@@ -1,4 +1,4 @@
-use super::super::host_new::host_tool_err;
+use super::super::host::host_tool_err;
 use orchestrator::ToolError;
 
 const MIN_SOURCE_SUBSTANCE_CHARS: usize = 20;

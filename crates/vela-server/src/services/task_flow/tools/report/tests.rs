@@ -1,9 +1,8 @@
 use std::{path::PathBuf, time::Duration};
 
-use orchestrator_agent_rs::{
-    AgentDefinition, AgentMode, CallerContext, LlmBackend, LlmConfig, LlmProviderConfig, ModelRole,
-    Orchestrator, OrchestratorConfig, ProviderAuth, RequestLimits, RunStatus, SecretString,
-    ToolEffect, test_support::ScriptedGateway,
+use orchestrator::{
+    AgentDefinition, AgentMode, CallerContext, ModelRole, Orchestrator, OrchestratorConfig,
+    RunStatus, ToolEffect, test_support::ScriptedGateway,
 };
 use serde_json::json;
 
@@ -45,7 +44,7 @@ async fn markdown_create_then_read_round_trips_through_reports_dir() {
     std::fs::write(&prompt, "test").unwrap();
     let reports = root.0.join("reports");
 
-    let gateway = ScriptedGateway::new();
+    let gateway = ScriptedGateway::with_provider("test");
     gateway.push_tool_calls(
         "",
         vec![(
@@ -62,36 +61,31 @@ async fn markdown_create_then_read_round_trips_through_reports_dir() {
 
     let agent = AgentDefinition::new("root", "test", "test")
         .with_mode(AgentMode::Primary)
-        .with_prompt_path(prompt)
+        .with_instructions("test")
         .with_allowed_tools(["markdown_create", "markdown_read"]);
-    let mut builder = Orchestrator::builder(OrchestratorConfig::new(
-        LlmConfig {
-            providers: vec![LlmProviderConfig {
-                id: "test".into(),
-                backend: LlmBackend::OpenAi,
-                endpoint: None,
-                auth: ProviderAuth::ApiKey(SecretString::new("test")),
-                limits: RequestLimits::uniform(Duration::from_secs(5)),
-            }],
-        },
-        vec![agent],
-        root.0.join("orchestrator"),
-    ))
-    .with_gateway(gateway.clone());
+    let mut builder = Orchestrator::builder(OrchestratorConfig::new(root.0.join("orchestrator")))
+        .agents(vec![agent])
+        .gateway(gateway.clone());
     for tool in report_host_tools(&reports) {
-        builder = builder.register_tool(tool);
+        builder = builder.host_tools(vec![tool]);
     }
     let orchestrator = builder.build().await.unwrap();
 
     let caller = CallerContext::new("owner", "workspace");
-    let session_id = orchestrator.create_session(&caller, "root").await.unwrap();
+    let session_id = orchestrator
+        .sessions()
+        .create(&caller, "root")
+        .await
+        .unwrap();
     let turn = orchestrator
-        .submit(&caller, &session_id, "write".into())
+        .sessions()
+        .submit(&caller, &session_id, "write")
         .await
         .unwrap();
     let result = tokio::time::timeout(Duration::from_secs(10), async {
         loop {
             let result = orchestrator
+                .sessions()
                 .result(&caller, &session_id, &turn.turn_id)
                 .await
                 .unwrap();

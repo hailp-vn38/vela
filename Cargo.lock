@@ -598,10 +598,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1aa79e62e7697b8e29b513a68abacf485adcd1fe8284a4316c5ae868e6633327"
 dependencies = [
  "iana-time-zone",
- "js-sys",
  "num-traits",
  "serde",
- "wasm-bindgen",
  "windows-link 0.2.1",
 ]
 
@@ -1603,19 +1601,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "globset"
-version = "0.4.20"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "07c34a9410465b45bd9787443bc7370f37735bad04b0f0cd57ff1a3186c98988"
-dependencies = [
- "aho-corasick",
- "bstr",
- "log",
- "regex-automata",
- "regex-syntax",
-]
-
-[[package]]
 name = "hashbrown"
 version = "0.14.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2297,26 +2282,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "llm-wiki-rs"
-version = "0.2.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ac4ac012edbd8ba03fa3061a0d800069ab494ed77835f965f02525e063a5592c"
-dependencies = [
- "blake3",
- "chrono",
- "globset",
- "pulldown-cmark",
- "regex",
- "rusqlite",
- "serde",
- "serde_json",
- "serde_yaml",
- "thiserror 2.0.20",
- "unicode-normalization",
- "walkdir",
-]
-
-[[package]]
 name = "lock_api"
 version = "0.4.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2849,49 +2814,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "orchestrator-agent"
-version = "0.7.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ec282f0ccae15a2f3a70c297e21814c437d2e1fce927855b10f85069f0187d6a"
-dependencies = [
- "async-trait",
- "futures",
- "llm",
- "serde_json",
- "sha2 0.10.9",
- "sqlx",
- "tokio",
- "tokio-util",
- "tracing",
- "uuid",
-]
-
-[[package]]
-name = "orchestrator-flow"
-version = "0.6.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2f13bdd9a2336229fe7e81085e1b68b68900529f464d387a685b08af9ce9acb1"
-dependencies = [
- "anydoc",
- "async-trait",
- "chrono",
- "chrono-tz",
- "cron",
- "llm-wiki-rs",
- "lopdf",
- "orchestrator-agent",
- "pdf-inspector",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "sqlx",
- "tokio",
- "tokio-util",
- "tracing",
- "uuid",
-]
-
-[[package]]
 name = "ort"
 version = "2.0.0-rc.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3225,25 +3147,6 @@ dependencies = [
  "tracing",
  "windows 0.62.2",
 ]
-
-[[package]]
-name = "pulldown-cmark"
-version = "0.12.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f86ba2052aebccc42cbbb3ed234b8b13ce76f75c3551a303cb2bcffcff12bb14"
-dependencies = [
- "bitflags 2.13.2",
- "getopts",
- "memchr",
- "pulldown-cmark-escape",
- "unicase",
-]
-
-[[package]]
-name = "pulldown-cmark-escape"
-version = "0.11.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "007d8adb5ddab6f8e3f491ac63566a7d5002cc7ed73901f72057943fa71ae1ae"
 
 [[package]]
 name = "py_literal"
@@ -5433,15 +5336,12 @@ dependencies = [
  "jsonschema",
  "libc",
  "llm",
- "llm-wiki-rs",
  "lopdf",
  "md-5 0.10.6",
  "ndarray",
  "ndarray-npy",
  "opus2",
  "orchestrator",
- "orchestrator-agent",
- "orchestrator-flow",
  "ort",
  "pdf-inspector",
  "regex",

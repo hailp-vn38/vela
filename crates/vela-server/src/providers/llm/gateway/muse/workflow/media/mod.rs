@@ -72,7 +72,7 @@ pub(crate) async fn run_media_turn_once(
     request_sig: Option<VideoRequestSignature>,
     deadline: Instant,
     started_running: &std::sync::atomic::AtomicBool,
-    existing_op: Option<&orchestrator_agent_rs::ToolOperation>,
+    existing_op: Option<&orchestrator::ToolOperation>,
     journal: Option<&dyn OperationJournal>,
 ) -> Result<LlmOutput, WorkflowFailure> {
     if let Some(op) = existing_op
@@ -213,11 +213,11 @@ pub(crate) async fn resume_media_turn_once(
     job: Option<Arc<JobEntry>>,
     request_sig: Option<VideoRequestSignature>,
     deadline: Instant,
-    op: &orchestrator_agent_rs::ToolOperation,
+    op: &orchestrator::ToolOperation,
     journal: Option<&dyn OperationJournal>,
 ) -> Result<LlmOutput, WorkflowFailure> {
     let mut turn_journal = TurnJournal::new(journal, Some(op), deadline, false);
-    if op.status == orchestrator_agent_rs::ToolOperationStatus::Running
+    if op.status == orchestrator::ToolOperationStatus::Running
         && op.batch_index > 0
         && turn_journal.pending_items().is_none()
     {
@@ -261,7 +261,7 @@ pub(crate) async fn resume_media_turn_once(
         .and_then(|s| serde_json::from_str::<Vec<String>>(s).ok())
         .unwrap_or_default();
 
-    if op.status == orchestrator_agent_rs::ToolOperationStatus::Downloading {
+    if op.status == orchestrator::ToolOperationStatus::Downloading {
         let mut all_parts =
             within_deadline(deadline, download_video_paths(&mut lease, &completed_paths)).await?;
         let mut message = None;
@@ -292,8 +292,8 @@ pub(crate) async fn resume_media_turn_once(
         } else {
             0
         };
-        let pending = index > start_index
-            || op.status == orchestrator_agent_rs::ToolOperationStatus::Submitting;
+        let pending =
+            index > start_index || op.status == orchestrator::ToolOperationStatus::Submitting;
         if pending {
             let should_send = if index > start_index {
                 true
@@ -397,7 +397,7 @@ async fn execute_media_turn_on_lease(
     deadline: Instant,
     started_running: &std::sync::atomic::AtomicBool,
     journal: Option<&dyn OperationJournal>,
-    existing_op: Option<&orchestrator_agent_rs::ToolOperation>,
+    existing_op: Option<&orchestrator::ToolOperation>,
     fresh_session: bool,
     completed_batch_paths: &mut Vec<String>,
 ) -> Result<LlmOutput, WorkflowFailure> {

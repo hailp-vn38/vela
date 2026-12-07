@@ -11,7 +11,7 @@ use crate::{
 
 use super::ServerModelGateway;
 
-pub(super) fn provider(base_url: String) -> ResolvedLlmProvider {
+pub(crate) fn provider(base_url: String) -> ResolvedLlmProvider {
     ResolvedLlmProvider {
         provider_ref: "config:llm:test".into(),
         name: "Test".into(),

@@ -24,10 +24,9 @@ impl VideoGeneratorBackend for HangingVideoBackend {
 
 #[tokio::test]
 async fn video_create_stops_waiting_for_the_provider_when_the_job_is_cancelled() {
-    use orchestrator_agent_rs::test_support::ScriptedGateway;
-    use orchestrator_agent_rs::{
-        AgentDefinition, AgentMode, CallerContext, LlmBackend, LlmConfig, LlmProviderConfig,
-        Orchestrator, OrchestratorConfig, ProviderAuth, SecretString,
+    use orchestrator::test_support::ScriptedGateway;
+    use orchestrator::{
+        AgentDefinition, AgentMode, CallerContext, Orchestrator, OrchestratorConfig,
     };
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::Duration;
@@ -43,7 +42,7 @@ async fn video_create_stops_waiting_for_the_provider_when_the_job_is_cancelled()
     .with_output_dir(dir.path().join("videos"))
     .into_host_tool();
 
-    let gw = ScriptedGateway::new();
+    let gw = ScriptedGateway::with_provider("test");
     gw.push_tool_calls(
         "Generating",
         vec![(
@@ -57,32 +56,25 @@ async fn video_create_stops_waiting_for_the_provider_when_the_job_is_cancelled()
     let agent = AgentDefinition::new("media_agent", "test", "gpt-test")
         .with_mode(AgentMode::Primary)
         .with_description("Media creator")
-        .with_prompt_path(&prompt_path)
+        .with_instructions("test")
         .with_allowed_tools(["video_create"])
         .with_steps(4);
-    let llm_cfg = LlmConfig {
-        providers: vec![LlmProviderConfig {
-            id: "test".to_string(),
-            backend: LlmBackend::OpenAiCompatible,
-            endpoint: Some("http://127.0.0.1:9".to_string()),
-            auth: ProviderAuth::ApiKey(SecretString::new("test-key")),
-            limits: orchestrator_agent_rs::RequestLimits::uniform(Duration::from_secs(10)),
-        }],
-    };
-    let orch = Orchestrator::builder(OrchestratorConfig::new(
-        llm_cfg,
-        vec![agent],
-        dir.path().join("orch_store"),
-    ))
-    .with_gateway(gw.clone())
-    .register_tool(vid_tool)
-    .build()
-    .await
-    .unwrap();
+    let orch = Orchestrator::builder(OrchestratorConfig::new(dir.path().join("orch_store")))
+        .agents(vec![agent])
+        .gateway(gw.clone())
+        .host_tools(vec![vid_tool])
+        .build()
+        .await
+        .unwrap();
 
     let caller = CallerContext::new("owner1", "ws1");
-    let session_id = orch.create_session(&caller, "media_agent").await.unwrap();
-    orch.submit(&caller, &session_id, "Make a video".to_string())
+    let session_id = orch
+        .sessions()
+        .create(&caller, "media_agent")
+        .await
+        .unwrap();
+    orch.sessions()
+        .submit(&caller, &session_id, "Make a video")
         .await
         .unwrap();
     for _ in 0..100 {
@@ -93,7 +85,7 @@ async fn video_create_stops_waiting_for_the_provider_when_the_job_is_cancelled()
     }
     assert!(started.load(Ordering::SeqCst), "provider call started");
 
-    orch.cancel(&caller, &session_id).await.unwrap();
+    orch.sessions().cancel(&caller, &session_id).await.unwrap();
 
     let mut idle = false;
     for _ in 0..150 {
@@ -152,10 +144,9 @@ impl VideoGeneratorBackend for UnmeasurableVideoBackend {
 
 #[tokio::test]
 async fn unmeasurable_video_not_complete() {
-    use orchestrator_agent_rs::test_support::ScriptedGateway;
-    use orchestrator_agent_rs::{
-        AgentDefinition, AgentMode, CallerContext, LlmBackend, LlmConfig, LlmProviderConfig,
-        Orchestrator, OrchestratorConfig, ProviderAuth, SecretString,
+    use orchestrator::test_support::ScriptedGateway;
+    use orchestrator::{
+        AgentDefinition, AgentMode, CallerContext, Orchestrator, OrchestratorConfig,
     };
     use std::time::Duration;
 
@@ -166,7 +157,7 @@ async fn unmeasurable_video_not_complete() {
         .with_output_dir(dir.path().join("videos"))
         .into_host_tool();
 
-    let gw = ScriptedGateway::new();
+    let gw = ScriptedGateway::with_provider("test");
     gw.push_tool_calls(
         "Generating",
         vec![(
@@ -179,31 +170,24 @@ async fn unmeasurable_video_not_complete() {
     let agent = AgentDefinition::new("media_agent", "test", "gpt-test")
         .with_mode(AgentMode::Primary)
         .with_description("Media creator")
-        .with_prompt_path(&prompt_path)
+        .with_instructions("test")
         .with_allowed_tools(["video_create"])
         .with_steps(4);
-    let llm_cfg = LlmConfig {
-        providers: vec![LlmProviderConfig {
-            id: "test".to_string(),
-            backend: LlmBackend::OpenAiCompatible,
-            endpoint: Some("http://127.0.0.1:9".to_string()),
-            auth: ProviderAuth::ApiKey(SecretString::new("test-key")),
-            limits: orchestrator_agent_rs::RequestLimits::uniform(Duration::from_secs(10)),
-        }],
-    };
-    let orch = Orchestrator::builder(OrchestratorConfig::new(
-        llm_cfg,
-        vec![agent],
-        dir.path().join("orch_store"),
-    ))
-    .with_gateway(gw.clone())
-    .register_tool(vid_tool)
-    .build()
-    .await
-    .unwrap();
+    let orch = Orchestrator::builder(OrchestratorConfig::new(dir.path().join("orch_store")))
+        .agents(vec![agent])
+        .gateway(gw.clone())
+        .host_tools(vec![vid_tool])
+        .build()
+        .await
+        .unwrap();
     let caller = CallerContext::new("owner1", "ws1");
-    let session_id = orch.create_session(&caller, "media_agent").await.unwrap();
-    orch.submit(&caller, &session_id, "Make a video".to_string())
+    let session_id = orch
+        .sessions()
+        .create(&caller, "media_agent")
+        .await
+        .unwrap();
+    orch.sessions()
+        .submit(&caller, &session_id, "Make a video")
         .await
         .unwrap();
     let mut text = None;
@@ -251,10 +235,9 @@ impl VideoGeneratorBackend for TimeoutVideoBackend {
 
 #[tokio::test]
 async fn video_timeout_code() {
-    use orchestrator_agent_rs::test_support::ScriptedGateway;
-    use orchestrator_agent_rs::{
-        AgentDefinition, AgentMode, CallerContext, LlmBackend, LlmConfig, LlmProviderConfig,
-        Orchestrator, OrchestratorConfig, ProviderAuth, SecretString,
+    use orchestrator::test_support::ScriptedGateway;
+    use orchestrator::{
+        AgentDefinition, AgentMode, CallerContext, Orchestrator, OrchestratorConfig,
     };
     use std::time::Duration;
 
@@ -263,7 +246,7 @@ async fn video_timeout_code() {
     std::fs::write(&prompt_path, "You are a media creator.").unwrap();
     let vid_tool = VideoCreateTool::new(Arc::new(TimeoutVideoBackend)).into_host_tool();
 
-    let gw = ScriptedGateway::new();
+    let gw = ScriptedGateway::with_provider("test");
     gw.push_tool_calls(
         "Generating",
         vec![(
@@ -276,31 +259,24 @@ async fn video_timeout_code() {
     let agent = AgentDefinition::new("media_agent", "test", "gpt-test")
         .with_mode(AgentMode::Primary)
         .with_description("Media creator")
-        .with_prompt_path(&prompt_path)
+        .with_instructions("test")
         .with_allowed_tools(["video_create"])
         .with_steps(4);
-    let llm_cfg = LlmConfig {
-        providers: vec![LlmProviderConfig {
-            id: "test".to_string(),
-            backend: LlmBackend::OpenAiCompatible,
-            endpoint: Some("http://127.0.0.1:9".to_string()),
-            auth: ProviderAuth::ApiKey(SecretString::new("test-key")),
-            limits: orchestrator_agent_rs::RequestLimits::uniform(Duration::from_secs(10)),
-        }],
-    };
-    let orch = Orchestrator::builder(OrchestratorConfig::new(
-        llm_cfg,
-        vec![agent],
-        dir.path().join("orch_store"),
-    ))
-    .with_gateway(gw.clone())
-    .register_tool(vid_tool)
-    .build()
-    .await
-    .unwrap();
+    let orch = Orchestrator::builder(OrchestratorConfig::new(dir.path().join("orch_store")))
+        .agents(vec![agent])
+        .gateway(gw.clone())
+        .host_tools(vec![vid_tool])
+        .build()
+        .await
+        .unwrap();
     let caller = CallerContext::new("owner1", "ws1");
-    let session_id = orch.create_session(&caller, "media_agent").await.unwrap();
-    orch.submit(&caller, &session_id, "Make a video".to_string())
+    let session_id = orch
+        .sessions()
+        .create(&caller, "media_agent")
+        .await
+        .unwrap();
+    orch.sessions()
+        .submit(&caller, &session_id, "Make a video")
         .await
         .unwrap();
     let mut failed_text = None;

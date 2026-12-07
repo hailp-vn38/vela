@@ -9,14 +9,61 @@ use crate::services::task_flow::{
     SessionRuns, apply_session_runs_to_events, apply_session_runs_to_job, load_session_runs,
     project_task_events, project_task_to_admin_job,
 };
-use orchestrator_agent_rs::CallerContext;
-use orchestrator_flow_rs::{
-    CreateTaskRequest, ResolveStuckTool, StuckToolDecision, TaskDetailView, TaskEvent,
-    TaskFeedItem, TaskFilter, TaskManager, TaskRecipeRequest, TaskSource, TaskStatus, TaskView,
+use orchestrator::{
+    CallerContext, CreateTask, FeedItem, MessageRole, MessageView, Orchestrator, PageRequest,
+    ResolveStuckTool, ScopeFilter, StuckToolDecision, Task, TaskDetail, TaskEvent, TaskFilter,
+    TaskRecipeRequest, TaskSource, TaskStatus,
 };
 use serde::Deserialize;
 
-async fn session_runs(state: &AppState, detail: &TaskDetailView) -> SessionRuns {
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(in crate::app::admin) struct RecipeInput {
+    id: String,
+    #[serde(default)]
+    params: Value,
+}
+
+/// Every Task matching `filter` (cursor pages followed to the end): the Admin list is small and
+/// shows a total, which the crate's cursor pages do not carry.
+pub(super) async fn all_tasks(
+    tm: &Orchestrator,
+    mut filter: TaskFilter,
+) -> Result<Vec<Task>, orchestrator::OrchestratorError> {
+    filter.scope = ScopeFilter::Any;
+    filter.limit = Some(u32::MAX);
+    let mut tasks = Vec::new();
+    loop {
+        let page = tm.tasks().list(&filter).await?;
+        tasks.extend(page.items);
+        match page.next_cursor {
+            Some(cursor) => filter.cursor = Some(cursor),
+            None => return Ok(tasks),
+        }
+    }
+}
+
+fn message_json(message: &MessageView) -> Value {
+    serde_json::json!({
+        "id": message.id,
+        "sequence": message.sequence,
+        "role": match message.role {
+            MessageRole::User => "user",
+            MessageRole::Assistant => "assistant",
+            _ => "tool",
+        },
+        "text": crate::services::task_flow::normalize_media_markdown_links(&message.text),
+        "run_id": message.run_id,
+        "tool_call_id": message.tool_call_id,
+        "tool_calls": message.tool_calls.iter().map(|call| serde_json::json!({
+            "call_id": call.call_id,
+            "name": call.name,
+            "arguments": call.arguments,
+        })).collect::<Vec<_>>(),
+    })
+}
+
+async fn session_runs(state: &AppState, detail: &TaskDetail) -> SessionRuns {
     let Some(orchestrator) = state.orchestrator.as_deref() else {
         return SessionRuns::new();
     };
@@ -30,8 +77,8 @@ async fn session_runs(state: &AppState, detail: &TaskDetailView) -> SessionRuns 
 /// Admin job JSON whose usage and agent spans cover every attempt, not just the latest.
 async fn project_job_with_history(
     state: &AppState,
-    task: &TaskView,
-    detail: Option<&TaskDetailView>,
+    task: &Task,
+    detail: Option<&TaskDetail>,
 ) -> Value {
     let mut job = project_task_to_admin_job(task, detail);
     if let Some(detail) = detail {
@@ -45,7 +92,7 @@ pub(in crate::app::admin) struct CreateJobInput {
     #[serde(default)]
     pub goal: Option<String>,
     #[serde(default)]
-    pub recipe: Option<TaskRecipeRequest>,
+    pub recipe: Option<RecipeInput>,
     #[serde(default)]
     pub title: Option<String>,
     #[serde(default)]
@@ -64,7 +111,7 @@ pub(in crate::app::admin) async fn recipes(
         Ok(tm) => tm,
         Err(resp) => return resp,
     };
-    Json(serde_json::json!({"items": tm.available_recipes()})).into_response()
+    Json(serde_json::json!({"items": tm.tasks().available_recipes()})).into_response()
 }
 
 fn extract_idempotency_key(
@@ -82,7 +129,7 @@ fn extract_idempotency_key(
 
 async fn lookup_idempotent_job(
     state: &AppState,
-    tm: &TaskManager,
+    tm: &Orchestrator,
     key: Option<&str>,
     fingerprint: &str,
 ) -> Result<Option<Value>, &'static str> {
@@ -100,8 +147,8 @@ async fn lookup_idempotent_job(
     if saved_fp != fingerprint {
         return Err("idempotency_key_conflict");
     }
-    if let Ok(task) = tm.get_task_any_scope(&task_id).await {
-        let detail = tm.get_task_detail_any_scope(&task.id).await.ok();
+    if let Ok(task) = tm.tasks().get(&task_id, &ScopeFilter::Any).await {
+        let detail = tm.tasks().detail(&task.id, &ScopeFilter::Any).await.ok();
         return Ok(Some(
             project_job_with_history(state, &task, detail.as_ref()).await,
         ));
@@ -195,14 +242,14 @@ pub(in crate::app::admin) async fn create(
             .map(|b| format!("{b:02x}"))
             .collect();
         attachment_digests.push(format!("{clean_name}|{sha_hex}"));
-        artifact_inputs.push(orchestrator_agent_rs::ArtifactInput::intermediate_bytes(
+        artifact_inputs.push(orchestrator::ArtifactInput::intermediate_bytes(
             clean_name,
             media_kind.canonical_mime(),
             bytes,
         ));
     }
 
-    // A recipe Task without an explicit title is named by TaskManager from its validated params.
+    // A recipe Task without an explicit title is named by the orchestrator from its validated params.
     let title = input
         .title
         .as_deref()
@@ -241,21 +288,21 @@ pub(in crate::app::admin) async fn create(
         Err(code) => return error(&request, StatusCode::CONFLICT, code),
     }
 
-    let mut req = CreateTaskRequest::new(title, goal)
-        .with_source(TaskSource::Api)
-        .with_wiki_links(input.related_wiki_links);
-    req.recipe = input.recipe;
-    if let Some(target) = target_agent {
-        req = req.with_target(target);
-    }
-    if !artifact_inputs.is_empty() {
-        req = req.with_input_artifacts(artifact_inputs);
-    }
+    let mut req = CreateTask::new(title, goal);
+    req.source = TaskSource::Api;
+    req.references = input.related_wiki_links;
+    req.recipe = input.recipe.map(|recipe| TaskRecipeRequest {
+        id: recipe.id,
+        params: recipe.params,
+    });
+    req.root_agent = target_agent
+        .map(|target| crate::services::task_flow::normalize_user_target_agent(&target).to_owned());
+    req.input_artifacts = artifact_inputs;
 
-    match tm.create_task(req).await {
+    match tm.tasks().create(req).await {
         Ok(task) => {
             store_idempotent_job(&state, idempotency_key, fingerprint, task.id.clone());
-            let detail = tm.get_task_detail_any_scope(&task.id).await.ok();
+            let detail = tm.tasks().detail(&task.id, &ScopeFilter::Any).await.ok();
             let job_json = project_task_to_admin_job(&task, detail.as_ref());
             (StatusCode::CREATED, Json(job_json)).into_response()
         }
@@ -293,7 +340,7 @@ pub(in crate::app::admin) async fn list(
 ) -> Response {
     let page = query.page.unwrap_or(1).max(1);
     let size = query.page_size.unwrap_or(30).clamp(1, 200);
-    let Some(tm) = state.task_manager.as_ref() else {
+    let Some(tm) = state.orchestrator.as_ref() else {
         return Json(serde_json::json!({
             "items": [],
             "total": 0,
@@ -303,25 +350,29 @@ pub(in crate::app::admin) async fn list(
         .into_response();
     };
 
-    let offset = (page - 1).saturating_mul(size);
+    let offset = (page - 1).saturating_mul(size) as usize;
     let filter = TaskFilter {
         status: parse_status_filter(query.status.as_deref()),
         query: query.q,
-        limit: Some(size),
-        offset: Some(offset),
         ..Default::default()
     };
 
-    match tm.list_all_tasks(&filter).await {
-        Ok(task_page) => {
-            let items: Vec<Value> = task_page
-                .items
-                .iter()
-                .map(|task| project_task_to_admin_job(task, None))
-                .collect();
+    match all_tasks(tm, filter).await {
+        Ok(tasks) => {
+            let mut items: Vec<Value> = Vec::new();
+            for task in tasks.iter().skip(offset).take(size as usize) {
+                let mut item = project_task_to_admin_job(task, None);
+                // The task record carries no recipe view; list rows show its progress.
+                if task.agent_id.starts_with("recipe_")
+                    && let Ok(detail) = tm.tasks().detail(&task.id, &ScopeFilter::Any).await
+                {
+                    item["recipe"] = serde_json::to_value(detail.recipe).unwrap_or(Value::Null);
+                }
+                items.push(item);
+            }
             Json(serde_json::json!({
                 "items": items,
-                "total": task_page.total,
+                "total": tasks.len(),
                 "page": page,
                 "page_size": size,
             }))
@@ -340,7 +391,7 @@ pub(in crate::app::admin) async fn get(
         Ok(tm) => tm,
         Err(resp) => return resp,
     };
-    match tm.get_task_detail_any_scope(&id).await {
+    match tm.tasks().detail(&id, &ScopeFilter::Any).await {
         Ok(detail) => Json(project_job_with_history(&state, &detail.task, Some(&detail)).await)
             .into_response(),
         Err(e) => task_failure(&request, e),
@@ -356,7 +407,7 @@ pub(in crate::app::admin) async fn delete(
         Ok(tm) => tm,
         Err(resp) => return resp,
     };
-    match tm.delete_task_any_scope(&id).await {
+    match tm.tasks().delete(&id, &ScopeFilter::Any).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(e) => task_failure(&request, e),
     }
@@ -400,7 +451,7 @@ pub(in crate::app::admin) async fn batch_delete(
     };
     let mut deleted_ids = Vec::with_capacity(unique_ids.len());
     for id in unique_ids {
-        match tm.delete_task_any_scope(&id).await {
+        match tm.tasks().delete(&id, &ScopeFilter::Any).await {
             Ok(()) => deleted_ids.push(id),
             Err(e) if e.code() == ErrorCode::NotFound => {}
             Err(e) => return task_failure(&request, e),
@@ -429,9 +480,9 @@ pub(in crate::app::admin) async fn cancel(
         Ok(tm) => tm,
         Err(resp) => return resp,
     };
-    match tm.cancel_task_any_scope(&id).await {
+    match tm.tasks().cancel(&id, &ScopeFilter::Any).await {
         Ok(task) => {
-            let detail = tm.get_task_detail_any_scope(&task.id).await.ok();
+            let detail = tm.tasks().detail(&task.id, &ScopeFilter::Any).await.ok();
             Json(project_job_with_history(&state, &task, detail.as_ref()).await).into_response()
         }
         Err(e) => task_failure(&request, e),
@@ -447,9 +498,16 @@ pub(in crate::app::admin) async fn resume(
         Ok(tm) => tm,
         Err(resp) => return resp,
     };
-    match tm.resume_waiting_task_any_scope(&id).await {
+    match tm.tasks().get(&id, &ScopeFilter::Any).await {
+        Ok(task) if task.status != orchestrator::TaskStatus::Waiting => {
+            return error(&request, StatusCode::CONFLICT, "invalid_state");
+        }
+        Ok(_) => {}
+        Err(e) => return task_failure(&request, e),
+    }
+    match tm.tasks().resume_waiting(&id, &ScopeFilter::Any).await {
         Ok(task) => {
-            let detail = tm.get_task_detail_any_scope(&task.id).await.ok();
+            let detail = tm.tasks().detail(&task.id, &ScopeFilter::Any).await.ok();
             Json(project_job_with_history(&state, &task, detail.as_ref()).await).into_response()
         }
         Err(e) => task_failure(&request, e),
@@ -507,17 +565,20 @@ pub(in crate::app::admin) async fn resolve_invocation(
         },
     };
     let resolved = tm
-        .resolve_stuck_tool(ResolveStuckTool {
-            task_id: id,
-            session_id: input.session_id,
-            invocation_id,
-            operator_id: "admin".to_string(),
-            decision,
-        })
+        .tasks()
+        .resolve_stuck_tool(
+            &id,
+            ResolveStuckTool {
+                session_id: input.session_id,
+                invocation_id,
+                operator_id: "admin".to_string(),
+                decision,
+            },
+        )
         .await;
     match resolved {
         Ok(task) => {
-            let detail = tm.get_task_detail_any_scope(&task.id).await.ok();
+            let detail = tm.tasks().detail(&task.id, &ScopeFilter::Any).await.ok();
             Json(project_job_with_history(&state, &task, detail.as_ref()).await).into_response()
         }
         Err(e) => task_failure(&request, e),
@@ -552,18 +613,18 @@ pub(in crate::app::admin) async fn retry(
         Ok(None) => {}
         Err(code) => return error(&request, StatusCode::CONFLICT, code),
     }
-    let original = match tm.get_task_any_scope(&id).await {
+    let original = match tm.tasks().get(&id, &ScopeFilter::Any).await {
         Ok(task) => task,
         Err(e) => return task_failure(&request, e),
     };
-    let req = CreateTaskRequest::new(original.title, original.prompt)
-        .with_target(format!("{}/{}", original.flow_id, original.agent_id))
-        .with_source(TaskSource::Api)
-        .with_wiki_links(original.related_wiki_links);
-    match tm.create_task(req).await {
+    let mut req = CreateTask::new(original.title, original.instructions);
+    req.root_agent = Some(original.agent_id);
+    req.source = TaskSource::Api;
+    req.references = original.references;
+    match tm.tasks().create(req).await {
         Ok(task) => {
             store_idempotent_job(&state, idempotency_key, fingerprint, task.id.clone());
-            let detail = tm.get_task_detail_any_scope(&task.id).await.ok();
+            let detail = tm.tasks().detail(&task.id, &ScopeFilter::Any).await.ok();
             let mut job_json = project_task_to_admin_job(&task, detail.as_ref());
             job_json["retry_of_job_id"] = serde_json::json!(id);
             (StatusCode::CREATED, Json(job_json)).into_response()
@@ -591,7 +652,8 @@ pub(in crate::app::admin) async fn followup(
         Err(resp) => return resp,
     };
     match tm
-        .send_followup_any_scope(&id, input.prompt, TaskSource::Api)
+        .tasks()
+        .send_followup(&id, &ScopeFilter::Any, &input.prompt)
         .await
     {
         Ok(followup_view) => (StatusCode::ACCEPTED, Json(followup_view)).into_response(),
@@ -615,11 +677,35 @@ pub(in crate::app::admin) async fn history(
         Ok(tm) => tm,
         Err(resp) => return resp,
     };
-    match tm
-        .get_task_agent_history_any_scope(&id, query.agent.as_deref(), query.limit)
-        .await
-    {
-        Ok(items) => Json(serde_json::json!({ "items": items })).into_response(),
+    let page = PageRequest::first(query.limit.unwrap_or(100));
+    let history = match query.agent.as_deref() {
+        None => tm.tasks().agent_history(&id, &ScopeFilter::Any, page).await,
+        Some(agent) => {
+            let detail = match tm.tasks().detail(&id, &ScopeFilter::Any).await {
+                Ok(detail) => detail,
+                Err(e) => return task_failure(&request, e),
+            };
+            let session = detail
+                .family
+                .as_ref()
+                .and_then(|family| family.sessions().find(|s| s.agent_id == agent));
+            let Some(session) = session else {
+                return error(&request, StatusCode::NOT_FOUND, "not_found");
+            };
+            let caller = CallerContext::new(
+                detail.task.owner_id.as_str(),
+                detail.task.workspace_id.as_str(),
+            );
+            tm.sessions()
+                .history(&caller, &session.session_id, page)
+                .await
+        }
+    };
+    match history {
+        Ok(page) => {
+            let items: Vec<Value> = page.items.iter().map(message_json).collect();
+            Json(serde_json::json!({ "items": items })).into_response()
+        }
         Err(e) => task_failure(&request, e),
     }
 }
@@ -644,7 +730,7 @@ pub(in crate::app::admin) async fn events(
         Ok(tm) => tm,
         Err(resp) => return resp,
     };
-    match tm.get_task_detail_any_scope(&id).await {
+    match tm.tasks().detail(&id, &ScopeFilter::Any).await {
         Ok(detail) => {
             let mut items = project_task_events(&detail, after, limit);
             if items
@@ -661,23 +747,19 @@ pub(in crate::app::admin) async fn events(
 
 fn task_id_from_event(event: &TaskEvent) -> Option<String> {
     match event {
-        TaskEvent::TaskCreated { task } | TaskEvent::TaskTerminal { task } => Some(task.id.clone()),
-        TaskEvent::TaskProgress { task_id, .. }
-        | TaskEvent::TaskDeleted { task_id, .. }
+        TaskEvent::Created { task } | TaskEvent::Terminal { task } => Some(task.id.clone()),
+        TaskEvent::Progress { task_id, .. }
+        | TaskEvent::Deleted { task_id, .. }
         | TaskEvent::FollowupQueued { task_id, .. } => Some(task_id.clone()),
         TaskEvent::ScheduleTriggered {
             spawned_task_id, ..
         } => Some(spawned_task_id.clone()),
-        TaskEvent::TaskExecutionStream {
-            task_id,
-            state_revision: Some(_),
-            ..
-        } => Some(task_id.clone()),
-        TaskEvent::TaskExecutionStream { .. } | TaskEvent::ReminderDue { .. } => None,
+        TaskEvent::Execution { .. } | TaskEvent::ReminderDue { .. } => None,
+        _ => None,
     }
 }
 
-/// Real-time SSE stream backed by [`TaskManager::subscribe_all`].
+/// Real-time SSE stream backed by `Tasks::subscribe_all`.
 pub(in crate::app::admin) async fn stream(
     State(state): State<AppState>,
     request: Request,
@@ -689,10 +771,7 @@ pub(in crate::app::admin) async fn stream(
         Ok(tm) => tm,
         Err(resp) => return resp,
     };
-    let subscription = match tm.subscribe_all() {
-        Ok(sub) => sub,
-        Err(e) => return task_failure(&request, e),
-    };
+    let subscription = tm.tasks().subscribe_all();
     let stopping = state.lifecycle.stopping().clone();
 
     let messages = futures_util::stream::unfold(
@@ -711,7 +790,7 @@ pub(in crate::app::admin) async fn stream(
                     item = sub.recv() => item?,
                 };
                 match item {
-                    TaskFeedItem::Event(ev) => {
+                    FeedItem::Task(ev) => {
                         if let Some(job_id) = task_id_from_event(&ev) {
                             return Some((
                                 Ok(Event::default()
@@ -721,12 +800,13 @@ pub(in crate::app::admin) async fn stream(
                             ));
                         }
                     }
-                    TaskFeedItem::ResyncRequired => {
+                    FeedItem::ResyncRequired => {
                         return Some((
                             Ok(Event::default().event("resync_required").data("{}")),
                             (sub, stopping, false),
                         ));
                     }
+                    FeedItem::Event(_) => {}
                 }
             }
         },

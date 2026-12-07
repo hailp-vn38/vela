@@ -1,12 +1,11 @@
 //! Admin knowledge keeps `wiki/index.md` current on its own and sees pages written by the flow
-//! engine behind its back.
+//! flow behind its back.
 
 use crate::app::admin_web_token;
 use crate::{
     app::{AppState, router_with_state},
     config::AppConfig,
     providers::ProviderSet,
-    services::task_flow::sources_watch::{scan_once, snapshot_vault},
 };
 use reqwest::StatusCode;
 use serde_json::Value;
@@ -18,7 +17,6 @@ struct Fixture {
     vault: std::path::PathBuf,
     temp_root: std::path::PathBuf,
     wiki: wiki::Wiki,
-    engine: Arc<llm_wiki::WikiEngine>,
     server: tokio::task::JoinHandle<()>,
 }
 
@@ -44,6 +42,7 @@ jwt_secret = "knowledge-test-jwt-signing-secret-0123456789"
     )
     .unwrap();
     config.wiki.vault_dir = vault.clone();
+    config.wiki.enabled = true;
     config.database.url = format!(
         "sqlite://{}?mode=rwc",
         temp_root.join("server.db").display()
@@ -51,13 +50,11 @@ jwt_secret = "knowledge-test-jwt-signing-secret-0123456789"
     let database = crate::database::Database::connect(&config.database)
         .await
         .unwrap();
-    let engine = Arc::new(llm_wiki::WikiEngine::open(&vault).unwrap());
-    let mut state = AppState::from_provider_set_with_database(
+    let state = AppState::from_provider_set_with_database(
         config,
         Arc::new(ProviderSet::unavailable()),
         Some(database),
     );
-    state.flow_wiki_engine = Some(Arc::clone(&engine));
     let wiki = state.get_or_init_wiki().unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -78,7 +75,6 @@ jwt_secret = "knowledge-test-jwt-signing-secret-0123456789"
         vault,
         temp_root,
         wiki,
-        engine,
         server,
     }
 }
@@ -108,7 +104,6 @@ async fn admin_write_page_updates_index_md_without_extra_call() {
 #[tokio::test]
 async fn flow_written_page_reaches_admin_search() {
     let fx = fixture().await;
-    let baseline = snapshot_vault(&fx.vault);
 
     // The flow agent writes behind `wiki`'s back.
     let page = fx.vault.join("wiki/concepts/flow-written.md");
@@ -119,8 +114,9 @@ async fn flow_written_page_reaches_admin_search() {
     )
     .unwrap();
 
-    let (_, scanned) = scan_once(&fx.vault, &fx.engine, Some(&fx.wiki), baseline);
-    scanned.unwrap();
+    fx.wiki
+        .notice_external(["wiki/concepts/flow-written.md"])
+        .unwrap();
 
     let found: Value = reqwest::Client::new()
         .get(format!(

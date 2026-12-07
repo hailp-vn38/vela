@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use orchestrator_agent_rs::{
+use orchestrator::{
     CODE_TOOL_RETRY_LATER, CancelReason, OperationUpdate, ToolContext, ToolError, ToolOperation,
     ToolOperationStatus, ToolOutcome,
 };

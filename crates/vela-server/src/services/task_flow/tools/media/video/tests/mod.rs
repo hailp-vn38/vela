@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use orchestrator_agent_rs::{ArtifactRole, HostTool, ToolEffect};
+use orchestrator::{ArtifactRole, HostTool, ToolEffect};
 use serde_json::json;
 
 use super::*;

@@ -7,7 +7,7 @@ use orchestrator::ToolError;
 use serde_json::json;
 use wiki::{SourceMatch, Wiki, WriteTopicSource, slugify};
 
-use super::super::host_new::host_tool_err;
+use super::super::host::host_tool_err;
 use super::super::sources::{
     OnSourceSaved,
     identity::{

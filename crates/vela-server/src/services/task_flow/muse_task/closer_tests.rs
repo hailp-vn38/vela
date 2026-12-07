@@ -1,5 +1,5 @@
 use super::*;
-use orchestrator_agent_rs::{RunStatus, RunSummary};
+use orchestrator::{RunStatus, RunSummary};
 
 fn run(status: RunStatus) -> RunSummary {
     RunSummary {
@@ -67,7 +67,7 @@ fn muse_task_closer_failure_policy_matches_pinned_library_contract() {
         "CHILD_CANCELLED",
     ] {
         let mut failed = run(RunStatus::Failed);
-        failed.error = Some(orchestrator_agent_rs::ResultError {
+        failed.error = Some(orchestrator::ResultError {
             code: code.into(),
             message: "test".into(),
         });
@@ -89,13 +89,4 @@ fn muse_task_closer_failure_policy_matches_pinned_library_contract() {
             "{code}"
         );
     }
-    let lock = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.lock"));
-    let package = lock
-        .split("[[package]]")
-        .find(|p| p.lines().any(|l| l == "name = \"orchestrator-agent\""))
-        .unwrap();
-    assert!(
-        package.lines().any(|l| l == "version = \"0.7.1\""),
-        "Review the private child_failure_is_retryable contract before upgrading orchestrator-agent"
-    );
 }

@@ -30,12 +30,41 @@ pub(crate) fn collection_host_tools(
     ledger: CollectionLedger,
     on_source_saved: OnSourceSaved,
 ) -> Vec<Arc<dyn HostTool>> {
-    let youtube = Arc::new(YoutubeCollectorEnv::new(
+    let youtube = YoutubeCollectorEnv::new(
         wiki.clone(),
         Arc::clone(&on_source_saved),
         config.work_dir.join("yt"),
         ledger,
-    ));
+    );
+    collection_tools(config, wiki, on_source_saved, youtube)
+}
+
+/// [`collection_host_tools`] with `yt-dlp` replaced by a test double.
+#[cfg(test)]
+pub(crate) fn collection_host_tools_with_ytdlp(
+    config: &OrchestratorSectionConfig,
+    wiki: Wiki,
+    ledger: CollectionLedger,
+    on_source_saved: OnSourceSaved,
+    ytdlp: &std::path::Path,
+) -> Vec<Arc<dyn HostTool>> {
+    let youtube = YoutubeCollectorEnv::new(
+        wiki.clone(),
+        Arc::clone(&on_source_saved),
+        config.work_dir.join("yt"),
+        ledger,
+    )
+    .with_ytdlp(ytdlp, std::time::Duration::from_secs(5));
+    collection_tools(config, wiki, on_source_saved, youtube)
+}
+
+fn collection_tools(
+    config: &OrchestratorSectionConfig,
+    wiki: Wiki,
+    on_source_saved: OnSourceSaved,
+    youtube: YoutubeCollectorEnv,
+) -> Vec<Arc<dyn HostTool>> {
+    let youtube = Arc::new(youtube);
     let pdf = Arc::new(SharedPdfState::new(
         wiki.clone(),
         Arc::clone(&on_source_saved),

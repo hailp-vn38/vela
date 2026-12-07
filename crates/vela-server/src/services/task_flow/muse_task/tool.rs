@@ -10,7 +10,7 @@ use crate::providers::llm::{
     AgentTaskError, AgentTaskProvider, AgentTurnAction, AgentTurnRequest, LlmError,
     MUSE_TASK_KEY_PREFIX, OperationJournal,
 };
-use orchestrator_agent_rs::{
+use orchestrator::{
     HostTool, OperationUpdate, ToolContext, ToolDescriptor, ToolEffect, ToolError,
     ToolOperationStatus as Status, ToolOutcome,
 };

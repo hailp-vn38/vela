@@ -1,6 +1,6 @@
 use super::{args::error, tool::MuseTaskTool};
 use crate::providers::llm::{AgentOutputKind, AgentTurnOutput};
-use orchestrator_agent_rs::{ArtifactInput, ToolContext, ToolError, ToolOutcome};
+use orchestrator::{ArtifactInput, ToolContext, ToolError, ToolOutcome};
 use serde_json::{Value, json};
 use std::{collections::VecDeque, sync::Mutex};
 

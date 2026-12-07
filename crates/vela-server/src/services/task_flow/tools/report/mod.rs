@@ -6,7 +6,7 @@ mod read;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use orchestrator_agent_rs::HostTool;
+use orchestrator::HostTool;
 
 use create::MarkdownCreateTool;
 use read::MarkdownReadTool;

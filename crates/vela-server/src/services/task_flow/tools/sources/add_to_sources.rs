@@ -10,7 +10,7 @@ use orchestrator::{HostTool, ToolContext, ToolDescriptor, ToolError, ToolOutcome
 use serde_json::{Value, json};
 use wiki::Wiki;
 
-use super::super::host_new::{host_tool_err, host_tool_outcome};
+use super::super::host::{host_tool_err, host_tool_outcome};
 use super::identity::{
     SaveSourceOutcome, existing_source_tool_outcome, scoped_path, source_docid, source_line_count,
 };

@@ -1,5 +1,5 @@
 use crate::providers::llm::AgentOutputKind;
-use orchestrator_agent_rs::ToolError;
+use orchestrator::ToolError;
 use serde::Deserialize;
 
 #[derive(Default, Deserialize)]

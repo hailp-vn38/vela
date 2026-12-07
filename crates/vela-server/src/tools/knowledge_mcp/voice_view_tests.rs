@@ -1,6 +1,5 @@
 use super::*;
 use crate::tools::outcome::ToolFailure;
-use llm_wiki::WikiEngine;
 use std::{path::PathBuf, sync::Arc, time::Duration};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -22,7 +21,9 @@ impl Vault {
     fn open() -> Self {
         let root = std::env::temp_dir().join(format!("voice-wiki-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
-        let engine = Arc::new(WikiEngine::open(&root).unwrap());
+        let engine = wiki::Wiki::builder(wiki::WikiConfig::new(&root))
+            .open()
+            .unwrap();
         let knowledge = Arc::new(KnowledgeMcp::new(engine, None, true, 12_000));
         let view = KnowledgeVoiceView::new(Arc::clone(&knowledge));
         let context = KnowledgeToolContext {

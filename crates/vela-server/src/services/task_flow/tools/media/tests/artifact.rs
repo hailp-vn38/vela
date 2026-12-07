@@ -1,11 +1,11 @@
-use orchestrator_agent_rs::test_support::ScriptedGateway;
+use orchestrator::test_support::ScriptedGateway;
 use serde_json::json;
 
 use super::{media_tools, run_script};
 
 #[tokio::test]
 async fn artifact_create_publishes_text_and_hex_payloads() {
-    let gw = ScriptedGateway::new();
+    let gw = ScriptedGateway::with_provider("test");
     gw.push_tool_calls(
         "",
         vec![
@@ -42,7 +42,7 @@ async fn artifact_create_publishes_text_and_hex_payloads() {
 
 #[tokio::test]
 async fn artifact_create_rejects_missing_payload_and_bad_hex() {
-    let gw = ScriptedGateway::new();
+    let gw = ScriptedGateway::with_provider("test");
     gw.push_tool_calls(
         "",
         vec![(

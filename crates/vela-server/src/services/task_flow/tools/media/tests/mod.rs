@@ -4,10 +4,9 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use orchestrator_agent_rs::{
-    AgentDefinition, AgentMode, CallerContext, HostTool, LlmBackend, LlmConfig, LlmProviderConfig,
-    ModelRole, Orchestrator, OrchestratorConfig, ProviderAuth, RequestLimits, RunStatus,
-    SecretString, test_support::ScriptedGateway,
+use orchestrator::{
+    AgentDefinition, AgentMode, CallerContext, HostTool, ModelRole, Orchestrator,
+    OrchestratorConfig, RunStatus, test_support::ScriptedGateway,
 };
 
 use super::server_media_host_tools;
@@ -38,35 +37,30 @@ pub(super) async fn run_script(
     let allowed: Vec<String> = tools.iter().map(|t| t.descriptor().name).collect();
     let agent = AgentDefinition::new("root", "test", "test")
         .with_mode(AgentMode::Primary)
-        .with_prompt_path(prompt)
+        .with_instructions("test")
         .with_allowed_tools(allowed);
-    let mut builder = Orchestrator::builder(OrchestratorConfig::new(
-        LlmConfig {
-            providers: vec![LlmProviderConfig {
-                id: "test".into(),
-                backend: LlmBackend::OpenAi,
-                endpoint: None,
-                auth: ProviderAuth::ApiKey(SecretString::new("test")),
-                limits: RequestLimits::uniform(Duration::from_secs(5)),
-            }],
-        },
-        vec![agent],
-        root.join("orchestrator"),
-    ))
-    .with_gateway(gateway.clone());
+    let mut builder = Orchestrator::builder(OrchestratorConfig::new(root.join("orchestrator")))
+        .agents(vec![agent])
+        .gateway(gateway.clone());
     for tool in tools {
-        builder = builder.register_tool(tool);
+        builder = builder.host_tools(vec![tool]);
     }
     let orchestrator = builder.build().await.unwrap();
     let caller = CallerContext::new("owner", "workspace");
-    let session_id = orchestrator.create_session(&caller, "root").await.unwrap();
+    let session_id = orchestrator
+        .sessions()
+        .create(&caller, "root")
+        .await
+        .unwrap();
     let turn = orchestrator
-        .submit(&caller, &session_id, "go".into())
+        .sessions()
+        .submit(&caller, &session_id, "go")
         .await
         .unwrap();
     let result = tokio::time::timeout(Duration::from_secs(20), async {
         loop {
             let result = orchestrator
+                .sessions()
                 .result(&caller, &session_id, &turn.turn_id)
                 .await
                 .unwrap();

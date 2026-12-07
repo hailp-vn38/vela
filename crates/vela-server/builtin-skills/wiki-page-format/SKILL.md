@@ -12,7 +12,7 @@ Every page you write must look like the pages already in the vault. This skill i
 
 1. `wiki_schema(mode="read")` — `SCHEMA.md` wins if it disagrees with this skill.
 2. `wiki_get(file="wiki/index.md")` — existing slugs, titles and domains.
-3. `wiki_tree(scope="wiki", include_metadata=true)` — existing `<domain>` folders and the `topic/...` tags already in use.
+3. `wiki_tree(scope="wiki")` — existing `<domain>` folders. `wiki_metadata(collections=["wiki"])` — the frontmatter keys in use, including the `topic/...` tags already in use.
 
 Done when you know, for the page you are about to write: its `<domain>`, its `<topic>`, whether its slug already exists anywhere under `entities/` or `concepts/`, and which existing `topic/<domain>/<topic>` tag you will reuse.
 

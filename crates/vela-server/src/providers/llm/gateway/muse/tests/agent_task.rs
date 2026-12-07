@@ -4,7 +4,7 @@ use super::harness::{
 use crate::providers::llm::{
     AgentOutputKind, AgentTurnAction, AgentTurnRequest, LlmError, LlmProvider, OperationJournal,
 };
-use orchestrator_agent_rs::{OperationUpdate, ToolOperation, ToolOperationStatus};
+use orchestrator::{OperationUpdate, ToolOperation, ToolOperationStatus};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 

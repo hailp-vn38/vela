@@ -8,7 +8,7 @@ use super::super::proto::SERVICE_DAEMON;
 use crate::providers::llm::{
     AgentTaskError, AgentTurnAction, AgentTurnOutput, AgentTurnRequest, OperationJournal,
 };
-use orchestrator_agent_rs::{OperationUpdate, ToolOperationStatus};
+use orchestrator::{OperationUpdate, ToolOperationStatus};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};

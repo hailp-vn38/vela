@@ -1,5 +1,6 @@
 use crate::app::{AppState, KnowledgeWriteGate};
-use orchestrator_flow_rs::{TaskFilter, TaskManager};
+use crate::services::task_flow::wiki_agents::is_wiki_task;
+use orchestrator::{Orchestrator, ScopeFilter, TaskFilter};
 use std::{
     sync::{
         Arc, Mutex,
@@ -32,7 +33,7 @@ pub(crate) enum SyncRunError {
 pub(crate) struct WikiSyncService {
     wiki: Wiki,
     write_gate: Arc<KnowledgeWriteGate>,
-    task_manager: Option<Arc<TaskManager>>,
+    orchestrator: Option<Arc<Orchestrator>>,
     stopping: CancellationToken,
     command_timeout: Duration,
     status: Mutex<SyncStatus>,
@@ -44,7 +45,7 @@ impl WikiSyncService {
     pub(crate) fn new(
         wiki: Wiki,
         write_gate: Arc<KnowledgeWriteGate>,
-        task_manager: Option<Arc<TaskManager>>,
+        orchestrator: Option<Arc<Orchestrator>>,
         stopping: CancellationToken,
         command_timeout: Duration,
     ) -> Arc<Self> {
@@ -54,7 +55,7 @@ impl WikiSyncService {
             wiki,
             status: Mutex::new(initial_status),
             write_gate,
-            task_manager,
+            orchestrator,
             stopping,
             command_timeout,
             status_events,
@@ -117,24 +118,20 @@ impl WikiSyncService {
         }
 
         self.publish(self.wiki.sync().status());
-        let _write_guard = match tokio::time::timeout(
-            self.command_timeout,
-            self.write_gate.write(),
-        )
-        .await
-        {
-            Ok(guard) => guard,
-            Err(_) => {
-                let error = SyncError::Timeout {
-                    command: "waiting for Wiki vault write lock".into(),
-                };
-                self.publish(SyncStatus::Error {
-                    kind: error.kind(),
-                    message: error.to_string(),
-                });
-                return Err(error.into());
-            }
-        };
+        let _write_guard =
+            match tokio::time::timeout(self.command_timeout, self.write_gate.write()).await {
+                Ok(guard) => guard,
+                Err(_) => {
+                    let error = SyncError::Timeout {
+                        command: "waiting for Wiki vault write lock".into(),
+                    };
+                    self.publish(SyncStatus::Error {
+                        kind: error.kind(),
+                        message: error.to_string(),
+                    });
+                    return Err(error.into());
+                }
+            };
         let wiki = self.wiki.clone();
         Ok(tokio::task::spawn_blocking(move || wiki.sync().run())
             .await
@@ -155,23 +152,29 @@ impl WikiSyncService {
     }
 
     async fn ingest_job_running(&self) -> Option<bool> {
-        let Some(task_manager) = &self.task_manager else {
+        let Some(orchestrator) = &self.orchestrator else {
             return Some(false);
         };
-        let filter = TaskFilter {
-            agent_id: Some("wiki_root".into()),
-            limit: Some(100),
+        let mut filter = TaskFilter {
+            active_only: true,
+            scope: ScopeFilter::Any,
             ..Default::default()
         };
-        match task_manager.list_all_tasks(&filter).await {
-            Ok(page) => Some(
-                page.items
-                    .into_iter()
-                    .any(|task| !task.status.is_terminal()),
-            ),
-            Err(error) => {
-                warn!(error = %error, "could not inspect active Wiki ingest tasks before sync");
-                None
+        loop {
+            match orchestrator.tasks().list(&filter).await {
+                Ok(page) => {
+                    if page.items.iter().any(is_wiki_task) {
+                        return Some(true);
+                    }
+                    match page.next_cursor {
+                        Some(cursor) => filter.cursor = Some(cursor),
+                        None => return Some(false),
+                    }
+                }
+                Err(error) => {
+                    warn!(error = %error, "could not inspect active Wiki ingest tasks before sync");
+                    return None;
+                }
             }
         }
     }
@@ -331,7 +334,7 @@ pub(crate) fn start_if_enabled(state: &AppState) {
         let service = WikiSyncService::new(
             wiki,
             Arc::clone(&state.knowledge_write_gate),
-            state.task_manager.clone(),
+            state.orchestrator.clone(),
             state.lifecycle.stopping().clone(),
             git::COMMAND_TIMEOUT,
         );

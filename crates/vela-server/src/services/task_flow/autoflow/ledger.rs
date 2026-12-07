@@ -73,6 +73,8 @@ impl CollectionLedger {
             .await
     }
 
+    // Read by the auto-flow loop (ticket 26).
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) async fn deferred_video_ids(&self) -> Result<Vec<String>, sqlx::Error> {
         let rows = sqlx::query("SELECT video_id FROM deferred_wiki_ingest ORDER BY video_id")
             .fetch_all(&self.pool)
@@ -80,6 +82,7 @@ impl CollectionLedger {
         Ok(rows.iter().map(|row| row.get("video_id")).collect())
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) async fn deferred_paths(&self) -> Result<Vec<String>, sqlx::Error> {
         let rows = sqlx::query(
             "SELECT source_rel_path FROM deferred_wiki_ingest

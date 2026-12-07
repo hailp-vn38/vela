@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use orchestrator_agent_rs::{HostTool, ToolContext, ToolError};
+use orchestrator::{HostTool, ToolContext, ToolError};
 
 use super::tool::web_host_tools;
 use crate::services::task_flow::tools::host::host_tool_err;

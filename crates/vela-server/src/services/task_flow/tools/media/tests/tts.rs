@@ -1,4 +1,4 @@
-use orchestrator_agent_rs::{HostTool, test_support::ScriptedGateway};
+use orchestrator::{HostTool, test_support::ScriptedGateway};
 use serde_json::json;
 
 use super::{backend, media_tools, result_of, run_script};
@@ -36,7 +36,7 @@ async fn builtin_tts_returns_valid_wav_with_requested_voice() {
 
 #[tokio::test]
 async fn tts_synthesize_publishes_audio_artifact() {
-    let gw = ScriptedGateway::new();
+    let gw = ScriptedGateway::with_provider("test");
     gw.push_tool_calls(
         "",
         vec![(
@@ -54,7 +54,7 @@ async fn tts_synthesize_publishes_audio_artifact() {
 
 #[tokio::test]
 async fn tts_synthesize_requires_text() {
-    let gw = ScriptedGateway::new();
+    let gw = ScriptedGateway::with_provider("test");
     gw.push_tool_calls("", vec![("t", "tts_synthesize", json!({"text": "  "}))]);
     gw.push_text("done");
     let results = run_script(gw, media_tools()).await;

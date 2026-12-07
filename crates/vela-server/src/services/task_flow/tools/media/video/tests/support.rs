@@ -71,7 +71,7 @@ impl VideoGeneratorBackend for DurablePhase4Backend {
     async fn reconcile_submitting(
         &self,
         _req: &VideoGenerationRequest,
-        _op: &orchestrator_agent_rs::ToolOperation,
+        _op: &orchestrator::ToolOperation,
         _ctx: &MediaCallContext,
     ) -> SubmittingReconciliation {
         self.reconcile_mode
@@ -80,7 +80,7 @@ impl VideoGeneratorBackend for DurablePhase4Backend {
     async fn resume_video(
         &self,
         req: &VideoGenerationRequest,
-        op: &orchestrator_agent_rs::ToolOperation,
+        op: &orchestrator::ToolOperation,
         _ctx: &MediaCallContext,
     ) -> Result<GeneratedVideoPayload, MediaBackendError> {
         self.resume_calls
@@ -114,7 +114,7 @@ impl VideoGeneratorBackend for DurablePhase4Backend {
     async fn download_video(
         &self,
         req: &VideoGenerationRequest,
-        _op: &orchestrator_agent_rs::ToolOperation,
+        _op: &orchestrator::ToolOperation,
         _ctx: &MediaCallContext,
     ) -> Result<GeneratedVideoPayload, MediaBackendError> {
         self.download_calls
@@ -126,7 +126,7 @@ impl VideoGeneratorBackend for DurablePhase4Backend {
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn seed_crashed_video_invocation(
     store_dir: &std::path::Path,
-    prompt_path: &std::path::Path,
+    _prompt_path: &std::path::Path,
     vid_tool: Arc<dyn HostTool>,
     op_status: &str,
     user_turns_before: Option<i64>,
@@ -135,45 +135,42 @@ pub(super) async fn seed_crashed_video_invocation(
     batch_paths_json: Option<&str>,
     result_json: Option<&str>,
 ) -> String {
-    use orchestrator_agent_rs::test_support::ScriptedGateway;
-    use orchestrator_agent_rs::{
-        AgentDefinition, AgentMode, CallerContext, LlmBackend, LlmConfig, LlmProviderConfig,
-        Orchestrator, OrchestratorConfig, ProviderAuth, SecretString,
+    use orchestrator::test_support::ScriptedGateway;
+    use orchestrator::{
+        AgentDefinition, AgentMode, CallerContext, Orchestrator, OrchestratorConfig,
     };
     use sqlx::{Connection, SqliteConnection};
     use std::time::Duration;
 
-    let gw = ScriptedGateway::new();
+    let gw = ScriptedGateway::with_provider("test");
     let agent = AgentDefinition::new("media_agent", "test", "gpt-test")
         .with_mode(AgentMode::Primary)
         .with_description("Media creator")
-        .with_prompt_path(prompt_path)
+        .with_instructions("test")
         .with_allowed_tools(["video_create"])
         .with_steps(4);
-    let llm_cfg = LlmConfig {
-        providers: vec![LlmProviderConfig {
-            id: "test".to_string(),
-            backend: LlmBackend::OpenAiCompatible,
-            endpoint: Some("http://127.0.0.1:9".to_string()),
-            auth: ProviderAuth::ApiKey(SecretString::new("test-key")),
-            limits: orchestrator_agent_rs::RequestLimits::uniform(Duration::from_secs(10)),
-        }],
-    };
-    let orch = Orchestrator::builder(OrchestratorConfig::new(llm_cfg, vec![agent], store_dir))
-        .with_gateway(gw.clone())
-        .register_tool(vid_tool)
+    let orch = Orchestrator::builder(OrchestratorConfig::new(store_dir))
+        .agents(vec![agent])
+        .gateway(gw.clone())
+        .host_tools(vec![vid_tool])
         .build()
         .await
         .unwrap();
     let caller = CallerContext::new("owner1", "ws1");
-    let session_id = orch.create_session(&caller, "media_agent").await.unwrap();
+    let session_id = orch
+        .sessions()
+        .create(&caller, "media_agent")
+        .await
+        .unwrap();
     gw.push_text("bootstrap");
     let boot = orch
-        .submit(&caller, &session_id, "bootstrap".to_string())
+        .sessions()
+        .submit(&caller, &session_id, "bootstrap")
         .await
         .unwrap();
     for _ in 0..100 {
         let r = orch
+            .sessions()
             .result(&caller, &session_id, &boot.turn_id)
             .await
             .unwrap();
@@ -300,41 +297,33 @@ pub(super) async fn seed_crashed_video_invocation(
 
 pub(super) async fn reopen_and_wait_turn(
     store_dir: &std::path::Path,
-    prompt_path: &std::path::Path,
+    _prompt_path: &std::path::Path,
     vid_tool: Arc<dyn HostTool>,
     session_id: &str,
 ) -> (
-    orchestrator_agent_rs::Orchestrator,
-    orchestrator_agent_rs::AgentResult,
-    Vec<orchestrator_agent_rs::ArtifactRef>,
+    orchestrator::Orchestrator,
+    orchestrator::AgentResult,
+    Vec<orchestrator::ArtifactRef>,
 ) {
-    use orchestrator_agent_rs::test_support::ScriptedGateway;
-    use orchestrator_agent_rs::{
-        AgentDefinition, AgentMode, CallerContext, LlmBackend, LlmConfig, LlmProviderConfig,
-        Orchestrator, OrchestratorConfig, PageRequest, ProviderAuth, RunStatus, SecretString,
+    use orchestrator::test_support::ScriptedGateway;
+    use orchestrator::{
+        AgentDefinition, AgentMode, CallerContext, Orchestrator, OrchestratorConfig, PageRequest,
+        RunStatus,
     };
     use std::time::Duration;
 
-    let gw = ScriptedGateway::new();
+    let gw = ScriptedGateway::with_provider("test");
     gw.push_text("recovered and completed");
     let agent = AgentDefinition::new("media_agent", "test", "gpt-test")
         .with_mode(AgentMode::Primary)
         .with_description("Media creator")
-        .with_prompt_path(prompt_path)
+        .with_instructions("test")
         .with_allowed_tools(["video_create"])
         .with_steps(4);
-    let llm_cfg = LlmConfig {
-        providers: vec![LlmProviderConfig {
-            id: "test".to_string(),
-            backend: LlmBackend::OpenAiCompatible,
-            endpoint: Some("http://127.0.0.1:9".to_string()),
-            auth: ProviderAuth::ApiKey(SecretString::new("test-key")),
-            limits: orchestrator_agent_rs::RequestLimits::uniform(Duration::from_secs(10)),
-        }],
-    };
-    let orch = Orchestrator::builder(OrchestratorConfig::new(llm_cfg, vec![agent], store_dir))
-        .with_gateway(gw)
-        .register_tool(vid_tool)
+    let orch = Orchestrator::builder(OrchestratorConfig::new(store_dir))
+        .agents(vec![agent])
+        .gateway(gw)
+        .host_tools(vec![vid_tool])
         .build()
         .await
         .unwrap();
@@ -342,6 +331,7 @@ pub(super) async fn reopen_and_wait_turn(
     let mut final_res = None;
     for _ in 0..100 {
         let r = orch
+            .sessions()
             .result(&caller, session_id, "turn-crash")
             .await
             .unwrap();
@@ -353,7 +343,8 @@ pub(super) async fn reopen_and_wait_turn(
     }
     let res = final_res.expect("turn-crash settled");
     let arts = orch
-        .list_artifacts(&caller, session_id, "turn-crash", PageRequest::first(20))
+        .artifacts()
+        .list(&caller, session_id, "turn-crash", PageRequest::first(20))
         .await
         .unwrap()
         .items;

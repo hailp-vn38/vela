@@ -6,7 +6,7 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 use wiki::{SourceIngestState, SourceMatch, Wiki, WrittenTopicSource, parse_frontmatter};
 
-use super::super::host_new::{host_tool_err, host_tool_outcome};
+use super::super::host::{host_tool_err, host_tool_outcome};
 
 pub(crate) const CONTENT_HASH_KEY: &str = "content_sha256";
 pub(crate) const VIDEO_ID_KEY: &str = "video_id";

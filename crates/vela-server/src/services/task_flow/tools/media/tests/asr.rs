@@ -1,6 +1,4 @@
-use orchestrator_agent_rs::{
-    ModelResponse, ModelRole, ModelToolCall, test_support::ScriptedGateway,
-};
+use orchestrator::{ModelResponse, ModelRole, ModelToolCall, test_support::ScriptedGateway};
 use serde_json::json;
 
 use super::{media_tools, run_script};
@@ -141,7 +139,7 @@ fn then_transcribe(gw: &ScriptedGateway, language: Option<&str>) {
 
 #[tokio::test]
 async fn asr_transcribe_returns_segments_and_srt_for_wav_artifact() {
-    let gw = ScriptedGateway::new();
+    let gw = ScriptedGateway::with_provider("test");
     gw.push_tool_calls(
         "",
         vec![(
@@ -170,7 +168,7 @@ async fn asr_transcribe_returns_segments_and_srt_for_wav_artifact() {
 
 #[tokio::test]
 async fn asr_transcribe_reports_unsupported_audio_code() {
-    let gw = ScriptedGateway::new();
+    let gw = ScriptedGateway::with_provider("test");
     gw.push_tool_calls(
         "",
         vec![(

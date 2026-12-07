@@ -62,24 +62,23 @@ fn snapshot_changes_when_markdown_is_added_edited_or_removed() {
 fn snapshot_diff_lists_added_changed_removed() {
     let root = temp_root("diff");
     std::fs::create_dir_all(root.join("sources")).unwrap();
-    std::fs::create_dir_all(root.join("wiki/concepts")).unwrap();
     std::fs::write(root.join("sources/keep.md"), "same").unwrap();
     std::fs::write(root.join("sources/gone.md"), "bye").unwrap();
-    std::fs::write(root.join("wiki/concepts/edit.md"), "one").unwrap();
+    std::fs::write(root.join("sources/edit.md"), "one").unwrap();
     let before = snapshot_vault(&root);
 
     std::fs::remove_file(root.join("sources/gone.md")).unwrap();
-    std::fs::write(root.join("wiki/concepts/edit.md"), "one more").unwrap();
-    std::fs::write(root.join("wiki/concepts/new.md"), "fresh").unwrap();
-    std::fs::write(root.join("wiki/.hidden.md"), "hidden").unwrap();
+    std::fs::write(root.join("sources/edit.md"), "one more").unwrap();
+    std::fs::write(root.join("sources/new.md"), "fresh").unwrap();
+    std::fs::write(root.join("sources/.hidden.md"), "hidden").unwrap();
     let after = snapshot_vault(&root);
 
     assert_eq!(
         diff_snapshots(&before, &after),
         vec![
+            "sources/edit.md".to_string(),
             "sources/gone.md".to_string(),
-            "wiki/concepts/edit.md".to_string(),
-            "wiki/concepts/new.md".to_string(),
+            "sources/new.md".to_string(),
         ]
     );
     let _ = std::fs::remove_dir_all(&root);

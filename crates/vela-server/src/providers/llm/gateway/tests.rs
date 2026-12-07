@@ -425,8 +425,9 @@ async fn llm_gateway_provider_diagnostic_and_orchestrator_custom_executor() {
             task_flow::ResolvedLlmProvider,
         },
     };
-    use orchestrator_agent_rs::{
-        ModelMessage, ModelParams, ModelRequest, ModelRole, ModelTool, ProviderAuth, StreamEvent,
+    use orchestrator::{
+        ModelGateway, ModelMessage, ModelParams, ModelRequest, ModelRole, ModelTool, RequestLimits,
+        StreamEvent,
     };
 
     let hub = create_test_hub().await;
@@ -720,7 +721,7 @@ jwt_secret = "gw-draft-test-jwt-signing-secret-0123456789"
         "llm_gateway"
     );
 
-    // 4. Verify `ResolvedLlmProvider::to_orchestrator_provider()` produces `ProviderAuth::CustomExecutor`
+    // 4. Verify `ServerModelGateway` routes `llm_gateway` providers
     // for both OpenAI Codex and Anthropic, preserving `extra_headers` and tool calls
     let resolved_codex = ResolvedLlmProvider {
         provider_ref: "gw_codex".to_owned(),
@@ -752,17 +753,6 @@ jwt_secret = "gw-draft-test-jwt-signing-secret-0123456789"
     .expect("usage ledger sqlite");
     let usage_ledger = Arc::new(crate::services::llm_usage::LlmUsageLedger::new(usage_db));
     let provider_build_context = crate::providers::ProviderBuildContext::from_hub(&hub);
-    let orch_codex = resolved_codex.to_orchestrator_provider_with_context_and_usage(
-        &provider_build_context,
-        Some(Arc::clone(&usage_ledger)),
-    );
-    let ProviderAuth::CustomExecutor(codex_exec) = &orch_codex.auth else {
-        panic!(
-            "expected ProviderAuth::CustomExecutor, got {:?}",
-            orch_codex.auth
-        );
-    };
-
     let resolved_claude = ResolvedLlmProvider {
         provider_ref: "gw_claude".to_owned(),
         name: "Claude Pool".to_owned(),
@@ -784,11 +774,12 @@ jwt_secret = "gw-draft-test-jwt-signing-secret-0123456789"
         tags: vec!["chat".to_owned()],
         muse_options: None,
     };
-    let orch_claude =
-        resolved_claude.to_orchestrator_provider_with_context(&provider_build_context);
-    let ProviderAuth::CustomExecutor(claude_exec) = &orch_claude.auth else {
-        panic!("expected ProviderAuth::CustomExecutor for claude");
-    };
+    let gateway = crate::services::task_flow::ServerModelGateway::new(
+        &[resolved_codex, resolved_claude],
+        &provider_build_context,
+        Some(Arc::clone(&usage_ledger)),
+        None,
+    );
 
     let codex_req = ModelRequest {
         provider_id: "gw_codex".to_owned(),
@@ -797,16 +788,14 @@ jwt_secret = "gw-draft-test-jwt-signing-secret-0123456789"
         messages: vec![ModelMessage::text(ModelRole::User, "check status")],
         tools: Vec::new(),
         params: ModelParams::default(),
+        limits: RequestLimits::default(),
     };
-    let codex_resp = codex_exec
+    let codex_resp = gateway
         .complete(&codex_req, &CancellationToken::new(), &|_| {})
         .await
-        .expect("codex custom executor complete");
+        .expect("codex gateway complete");
     assert_eq!(codex_resp.text, "Codex diagnostic & orchestrator OK");
-    assert_eq!(
-        codex_resp.usage,
-        Some(orchestrator_agent_rs::ModelUsage::new(45, 9))
-    );
+    assert_eq!(codex_resp.usage, Some(orchestrator::ModelUsage::new(45, 9)));
     let usage_report = usage_ledger
         .query(crate::services::llm_usage::UsageFilter {
             since: 0,
@@ -840,13 +829,17 @@ jwt_secret = "gw-draft-test-jwt-signing-secret-0123456789"
             max_output_tokens: Some(512),
             ..Default::default()
         },
+        limits: RequestLimits::default(),
     };
-    let claude_resp = claude_exec
+    let claude_resp = gateway
         .complete(&claude_req, &CancellationToken::new(), &sink)
         .await
-        .expect("claude custom executor complete");
+        .expect("claude gateway complete");
     assert_eq!(claude_resp.text, "Đang tra cứu Wiki...");
-    assert_eq!(claude_resp.usage, None, "missing usage remains unknown");
+    assert!(
+        claude_resp.usage.is_some(),
+        "a response without reported usage carries an estimate for budgeting"
+    );
     assert_eq!(claude_resp.tool_calls.len(), 1);
     assert_eq!(claude_resp.tool_calls[0].id, "toolu_01");
     assert_eq!(claude_resp.tool_calls[0].name, "wiki_search");

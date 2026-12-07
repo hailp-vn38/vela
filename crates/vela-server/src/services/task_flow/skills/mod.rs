@@ -1,11 +1,11 @@
 //! Deep module managing the Job Skill catalog (`Built-in Job Skill` + `Custom Job Skill`)
-//! stored in `<skills_dir>/<id>/SKILL.md`, using [`orchestrator_agent_rs::SkillDocument`]
+//! stored in `<skills_dir>/<id>/SKILL.md`, using [`orchestrator::SkillDocument`]
 //! as the single frontmatter/body codec and SHA-256 `ETag` preconditions for concurrency control.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use orchestrator_agent_rs::{
+use orchestrator::{
     AgentMode, SkillDocument, SkillDocumentError, scan_skill_catalog, valid_skill_id,
 };
 use serde::{Deserialize, Serialize};
@@ -706,7 +706,7 @@ pub async fn save(
     })?;
 
     if let Some(orch) = state.orchestrator.as_ref()
-        && let Err(err) = orch.reload_skills().await
+        && let Err(err) = orch.skills().reload().await
     {
         tracing::warn!(error = %err, skill_id = %id, "failed to reload orchestrator skills after save");
     }
@@ -779,7 +779,7 @@ pub async fn delete(
     }
 
     if let Some(orch) = state.orchestrator.as_ref()
-        && let Err(err) = orch.reload_skills().await
+        && let Err(err) = orch.skills().reload().await
     {
         tracing::warn!(error = %err, skill_id = %id, "failed to reload orchestrator skills after delete");
     }

@@ -3,9 +3,7 @@
 
 use std::sync::Arc;
 
-use orchestrator_agent_rs::{
-    HostTool, ToolContext, ToolDescriptor, ToolEffect, ToolError, ToolOutcome,
-};
+use orchestrator::{HostTool, ToolContext, ToolDescriptor, ToolEffect, ToolError, ToolOutcome};
 use serde_json::{Value, json};
 
 use super::audio_io::{
@@ -68,11 +66,11 @@ impl HostTool for AsrTranscribeTool {
             .filter(|s| !s.is_empty())
             .map(str::to_string);
 
-        let reader = ctx.artifacts().open(artifact_id).await?;
+        let mut reader = ctx.artifacts().open(artifact_id).await?;
         let raw_bytes = reader
             .read_all()
             .await
-            .map_err(|e| host_tool_err("ARTIFACT_INTEGRITY", e.to_string()))?;
+            .map_err(|e| host_tool_err("ARTIFACT_INTEGRITY", e.message))?;
 
         let (wav_bytes, header) = match inspect_wav_bytes(&raw_bytes) {
             Ok(h) => (raw_bytes, h),
