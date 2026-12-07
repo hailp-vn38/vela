@@ -52,3 +52,15 @@ Xem spec: [D11](../spec.md#d11-vault-làm-mới-từ-đầu-khi-triển-khai-q2)
 - [ ] Các mục kiểm tra ở bước 7 đạt (người vận hành ghi vào Comments).
 
 ## Comments
+
+### Agent, 2026-12-07: ba script đã viết
+
+`scripts/export-before-orchestrator-switch.sh`, `scripts/backup-wiki-vault.sh`, `scripts/reset-wiki-vault.sh`. Chưa commit, chưa chạy trên dữ liệu thật.
+
+Thử trong tempdir (bare remote giả, vault clone, `tasks.db` giả), không đụng `data/` thật:
+- reset thiếu backup → dừng; vault có file chưa commit → dừng; `.wiki.lock` bị giữ bằng `flock` → dừng (kiểm bằng python `fcntl`).
+- reset đủ điều kiện → pull, `git rm` `sources/ wiki/ SCHEMA.md`, commit `reset vault: làm mới từ đầu (<ngày>)`, push thường lên remote giả (lịch sử `init` còn), `.wiki/` bị xóa, `.git`/`.gitignore`/`.obsidian` còn nguyên, in commit hash.
+- export: `schedules.json` + `schedules.md` đúng với prompt nhiều dòng; thiếu `tasks.db` → báo lỗi, exit 1. Schedule còn hiệu lực = `pending|active|paused` (bảng `task_schedules`, prompt lấy từ cột `notes`).
+- backup: tar.gz đọc lại được, in kích thước và số file `.md`.
+
+Lưu ý cho người vận hành: cột `notes` là phần nội dung của schedule trong schema cũ (`libs/orchestrator_task_rs/migrations/0001_init.sql`); xem `schedules.md` để chắc đủ trước khi xóa `tasks-store/`. Các bước 1-9 còn lại là của người vận hành, chờ ticket 26.
