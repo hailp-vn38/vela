@@ -2,10 +2,10 @@
 
 use super::KnowledgeToolError;
 use crate::providers::llm::ToolDefinition;
+use wiki::{Wiki, WriteTopicSource, slugify};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use tokio::sync::Notify;
-use wiki::{Wiki, WriteTopicSource, slugify};
 
 /// Allowed JSON Schema keywords accepted by `ExternalMcpClient` (`validate_external_tool_schema`).
 const ALLOWED_SCHEMA_KEYWORDS: &[&str] = &[

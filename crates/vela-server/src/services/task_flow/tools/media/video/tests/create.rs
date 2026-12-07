@@ -54,10 +54,7 @@ fn video_create_descriptor_reflects_dynamic_provider_constraints() {
     };
 
     let d2 = tool.descriptor();
-    assert!(
-        d2.description
-            .contains("Remote Video Provider (model: video-v2)")
-    );
+    assert!(d2.description.contains("Remote Video Provider (model: video-v2)"));
     assert!(d2.description.contains("max_clips_per_call=1"));
     assert_eq!(
         d2.input_schema["properties"]["duration_secs"]["maximum"],

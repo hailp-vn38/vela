@@ -1,11 +1,11 @@
 //! The process opens one writable `Wiki`, shared by Knowledge MCP and Git sync.
 
-use crate::providers::ProviderSet;
 use crate::{
     app::AppState,
     config::AppConfig,
     tools::knowledge_mcp::{KnowledgeMcpAccess, KnowledgeToolContext},
 };
+use crate::providers::ProviderSet;
 use serde_json::json;
 use std::{sync::Arc, time::Duration};
 use tokio::time::Instant;

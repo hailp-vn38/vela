@@ -107,10 +107,7 @@ async fn sync_times_out_waiting_for_knowledge_writer_and_publishes_timeout_statu
     let started = Instant::now();
     let error = service.sync_now().await.unwrap_err();
     assert!(started.elapsed() < Duration::from_secs(2));
-    assert!(matches!(
-        error,
-        SyncRunError::Sync(SyncError::Timeout { .. })
-    ));
+    assert!(matches!(error, SyncRunError::Sync(SyncError::Timeout { .. })));
     assert!(matches!(
         service.status(),
         SyncStatus::Error {
