@@ -37,6 +37,75 @@ Speaker recognition chỉ hỗ trợ cá nhân hóa, không xác thực hay cấ
 | [`scripts/`](scripts/) | `agent-test.sh` (chạy test/check) và `install.sh` (cài Docker Compose) |
 | [`docker/`](docker/) | Dockerfiles, nginx và cấu hình deployment mẫu |
 
+## Cài đặt
+
+Cách nhanh nhất để chạy Vela trên server là Docker Compose, cài bằng một lệnh.
+
+**Yêu cầu:** Linux hoặc macOS, CPU amd64/arm64, Docker Engine đang chạy, Docker Compose v2.20+, user có quyền dùng Docker (`sudo usermod -aG docker $USER` rồi đăng nhập lại), khoảng 10 GB đĩa trống.
+
+### 1. Cài
+
+```bash
+curl -fsSL https://github.com/hailp-vn38/vela/releases/latest/download/install.sh | bash
+```
+
+Script kiểm tra môi trường Docker, tạo thư mục `~/vela`, tải file Compose đúng phiên bản, sinh config và secrets, kéo image từ `ghcr.io/hailp-vn38/` rồi khởi động. Lần đầu server tải model (~2.6 GB) nên có thể mất tới 30 phút mới sẵn sàng. Khi xong, script in địa chỉ Studio và địa chỉ WebSocket cho Device.
+
+Truyền tham số qua `bash -s --`:
+
+```bash
+curl -fsSL https://github.com/hailp-vn38/vela/releases/latest/download/install.sh | bash -s -- --dir /opt/vela --service
+```
+
+| Tham số | Mặc định | Ý nghĩa |
+| --- | --- | --- |
+| `--dir DIR` | `~/vela` | Thư mục cài |
+| `--version TAG` | bản mới nhất | Ghim phiên bản, ví dụ `v0.3.0` |
+| `--bind ADDR` | `0.0.0.0` | Địa chỉ cổng web; `127.0.0.1` nếu chỉ truy cập qua reverse proxy |
+| `--port PORT` | `8080` | Cổng Studio và Device |
+| `--service` | tắt | Cài systemd unit `vela.service` để tự chạy khi boot (Linux) |
+| `--no-start` | tắt | Chỉ tạo file, không kéo image và không chạy |
+
+### 2. Cấu hình
+
+Sửa `~/vela/docker/config.prod.toml`: khóa API và tên model của LLM provider (`[providers.llm.instances.openai_primary]`), kiểm tra `server.public_ws_url` là địa chỉ Device trong LAN truy cập được. Áp dụng:
+
+```bash
+cd ~/vela
+docker compose up -d --force-recreate server
+```
+
+Mở Studio tại `http://<ip-server>:8080`, đăng nhập bằng Admin Password mặc định `admin`; Studio buộc đổi mật khẩu ngay lần đầu.
+
+**Sao lưu ngay** `~/vela/docker/credential-keys.json`: thiếu file này thì credential đã lưu không giải mã được.
+
+### 3. Vận hành
+
+Chạy trong thư mục cài (`.env` đã đặt sẵn project và file Compose):
+
+| Việc | Lệnh |
+| --- | --- |
+| Trạng thái | `docker compose ps` |
+| Log | `docker compose logs -f --tail 100` |
+| Dừng / chạy lại | `docker compose down` / `docker compose up -d` |
+| Nâng cấp | Chạy lại lệnh cài (thêm `--dir` nếu không dùng `~/vela`); config, secrets và data được giữ nguyên |
+| Gỡ | `docker compose down`, `sudo systemctl disable --now vela` nếu đã cài service, rồi xóa thư mục cài |
+
+Thư mục cài:
+
+```
+~/vela/
+├── .env                          image, cổng, UID, đường dẫn data/models
+├── compose.yaml, compose.prod.yaml
+├── docker/config.prod.toml       config server
+├── docker/secrets.env            biến môi trường bí mật
+├── docker/credential-keys.json   khóa AES, phải backup
+├── data/                         database, vault, artifacts
+└── models/                       model ASR/TTS/VAD tự tải lần đầu
+```
+
+Chi tiết systemd, Docker rootless, build image tại chỗ và Device Push: [docs/operations/deployment.md](docs/operations/deployment.md). Muốn chạy từ mã nguồn để phát triển, xem các mục dưới.
+
 ## Yêu cầu môi trường
 
 - Rust theo [`rust-toolchain.toml`](rust-toolchain.toml) (hiện pin `1.98.1`), C/C++ toolchain, CMake và pkg-config để build các thư viện native. Libopus được bundled khi build.
@@ -242,16 +311,7 @@ Các gate cần model/provider thật là opt-in; kết quả deterministic khô
 
 ## Docker
 
-Cài production bằng một lệnh (cần Docker Engine đang chạy và Compose v2.20+):
-
-```bash
-curl -fsSL https://github.com/hailp-vn38/vela/releases/latest/download/install.sh | bash
-curl -fsSL https://github.com/hailp-vn38/vela/releases/latest/download/install.sh | bash -s -- --dir /opt/vela --service
-```
-
-[`scripts/install.sh`](scripts/install.sh) kiểm tra môi trường Docker, tải file Compose đúng tag release vào `~/vela`, tạo `docker/config.prod.toml`, secrets, khóa AES (cần backup), thư mục `data/` và `models/` khi còn thiếu (không ghi đè), kéo image từ `ghcr.io/hailp-vn38/` rồi chạy stack. `--service` cài systemd unit. Chạy lại lệnh để nâng cấp. Sau khi cài, sửa `docker/config.prod.toml` (khóa và model LLM, `server.public_ws_url`) rồi `docker compose up -d --force-recreate server` trong thư mục cài.
-
-Chi tiết tham số, systemd, build image tại chỗ và Device Push: [docs/operations/deployment.md](docs/operations/deployment.md).
+Cài production: xem [Cài đặt](#cài-đặt). Image `ghcr.io/hailp-vn38/vela-server` và `vela-web` (amd64, arm64) do `.github/workflows/release.yml` đẩy lên khi push tag `v*`; trong checkout không có `.env`, Compose dùng image local `vela-server:local`, `vela-web:local` build bằng `docker compose -f compose.yaml build server web`.
 
 - **Docker rootless:** UID trong container được ánh xạ sang subuid, nên container chạy UID 1000 không đọc được file `600` của user host; root trong container rootless chính là user host. `install.sh` ghi `APP_UID`/`APP_GID` vào `.env`: rootless `0:0`, rootful `$(id -u):$(id -g)`.
 - **Device Push Channel (broker MQTT, tuỳ chọn):** hướng dẫn HiveMQ Cloud, ACL và Mosquitto trong [docs/device-push-mqtt-setup.md](docs/device-push-mqtt-setup.md); quyết định ở [ADR 0153](docs/adr/0153-device-push-static-broker-credentials.md).
