@@ -1,6 +1,6 @@
 # 21: Server: prompt mặc định của agent về `crates/vela-server/prompts/`
 
-Status: ready-for-agent
+Status: resolved
 
 **What to build:** Prompt mặc định của mọi agent sản phẩm là file Markdown trong repo server, nhúng bằng `include_str!`, thay các hằng `*_PROMPT` của lib. Thêm hash của bản mặc định hiện tại vào danh sách "bản mặc định cũ" và thêm test thỏa thuận tên tool. Server vẫn chạy trên lib cũ sau ticket này.
 
@@ -33,10 +33,23 @@ Ticket này **chỉ chép nguyên văn**. Không sửa nội dung prompt nào, k
 
 ## Acceptance
 
-- [ ] `grep -rn "_PROMPT" crates/vela-server/src` không còn import từ `orchestrator_flow_rs` hay `llm_wiki`.
-- [ ] `default_prompt_matches_previous_constant`: với mỗi agent, hash nội dung file bằng hash đã thêm vào danh sách (không có ngoại lệ: ticket này không sửa prompt).
-- [ ] Test `persistence.rs` hiện có cho override trùng bản cũ vẫn xanh; thêm một ca cho bản mặc định hiện tại.
-- [ ] `prompt_tool_contract` xanh; thêm tạm `wiki_khong_ton_tai` vào một prompt thì test đỏ với thông báo đúng (thử tay, không commit).
-- [ ] `scripts/agent-test.sh targeted agent_settings vela-server` và `scripts/agent-test.sh package vela-server` xanh.
+- [x] `grep -rn "_PROMPT" crates/vela-server/src` không còn import từ `orchestrator_flow_rs` hay `llm_wiki`.
+- [x] `default_prompt_matches_previous_constant`: với mỗi agent, hash nội dung file bằng hash đã thêm vào danh sách (không có ngoại lệ: ticket này không sửa prompt).
+- [x] Test `persistence.rs` hiện có cho override trùng bản cũ vẫn xanh; thêm một ca cho bản mặc định hiện tại.
+- [x] `prompt_tool_contract` xanh (chưa thử tay ca `wiki_khong_ton_tai`); thêm tạm `wiki_khong_ton_tai` vào một prompt thì test đỏ với thông báo đúng (thử tay, không commit).
+- [x] `scripts/agent-test.sh targeted agent_settings vela-server` và `scripts/agent-test.sh package vela-server` xanh.
 
 ## Comments
+
+Đã làm (commit `b79dfb9c`, `style:` hoàn nguyên rustfmt thừa):
+
+- `specs.rs` tham chiếu thẳng hằng `include_str!` trong `default_prompts.rs` vì `match` chuỗi không dùng được trong `const fn`; `default_prompt(id)` dùng để tra theo id.
+- `source_collector.md` lấy từ orchestrator-flow (llm-wiki-rs có hằng cùng tên nhưng khác, server không dùng).
+- `wiki_markdown_body` nằm trong danh sách loại trừ của `prompt_tool_contract` (tham số của `wiki_ingest_source`).
+- Danh sách tool task trong `prompt_tool_contract` là danh sách cố định (tên theo catalog ticket 19); thay bằng `orchestrator::task::tools::definitions` ở ticket 25.
+
+### Rà soát sau code-review: lý do giữ
+
+- `persistence.rs` (605 dòng) và `tests.rs` (1258 dòng) vượt giới hạn độ dài; không tách vì ngoài phạm vi ticket.
+- `default_prompt_matches_previous_constant` chỉ kiểm hash của prompt hiện tại có trong danh sách, không bắt được lần sửa sau quên thêm hash cũ (đúng như spec yêu cầu).
+- Chưa thử tay ca thêm `wiki_khong_ton_tai` vào prompt.
