@@ -138,6 +138,20 @@ async fn fresh_database_migrates_then_boots_health_and_ready_routes() {
 }
 
 #[tokio::test]
+async fn startup_without_orchestrator_or_wiki_creates_no_vault() {
+    let mut config = config_for_database(database_config(temp_database_url("no-wiki")));
+    let vault = std::env::temp_dir().join(format!("vela-no-wiki-{}", uuid::Uuid::new_v4()));
+    config.wiki.vault_dir = vault.clone();
+    assert!(!config.orchestrator.enabled && !config.wiki.enabled);
+
+    let _router = bootstrap_with_providers(config, Arc::new(ProviderSet::unavailable()))
+        .await
+        .unwrap();
+
+    assert!(!vault.exists(), "an unused wiki must not create its vault");
+}
+
+#[tokio::test]
 async fn startup_marks_running_wiki_answers_interrupted_before_serving_http() {
     let database = database_config(temp_database_url("wiki-conversation-recovery"));
     let db = Database::connect(&database).await.unwrap();

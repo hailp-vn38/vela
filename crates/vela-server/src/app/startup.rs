@@ -182,8 +182,12 @@ impl Startup {
         };
         prepare_services(&mut state).await?;
         super::wire_services(&mut state);
-        if let Some(crawl_service) = state.get_or_init_crawl_service()
-            && crawl_service.recover_interrupted().await.is_err()
+        // Recovery only touches the database; the crawl service (and its wiki) opens on first use.
+        if let Some(database) = state.database.as_deref()
+            && crate::database::crawl::CrawlFlowRepository::new(database)
+                .recover_interrupted()
+                .await
+                .is_err()
         {
             tracing::warn!(
                 event = "crawl_run_recovery_failed",
@@ -688,8 +692,13 @@ async fn prepare_background(state: &mut AppState) -> Result<(), BootstrapError> 
             provider_health.observe(provider, signal);
         },
     );
-    // Startup is single-flow here; the blocking open does not hold up other tasks.
-    let wiki = state.get_or_init_wiki();
+    // Startup is single-flow here; the blocking open does not hold up other tasks. The
+    // orchestrator requires the vault; otherwise open it only when a wiki feature wants it.
+    let wiki = if state.config.orchestrator.enabled || state.wiki_wanted() {
+        state.get_or_init_wiki()
+    } else {
+        None
+    };
     let runtime = crate::services::task_flow::init_from_app_config_with_catalog_and_observers(
         &state.config,
         &catalog,

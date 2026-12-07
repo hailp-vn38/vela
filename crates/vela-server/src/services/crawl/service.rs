@@ -103,6 +103,8 @@ impl CrawlServiceError {
     }
 }
 
+type WikiOpener = Arc<dyn Fn() -> Option<wiki::Wiki> + Send + Sync>;
+
 #[derive(Clone)]
 pub struct CrawlService {
     repository: CrawlFlowRepository,
@@ -110,6 +112,8 @@ pub struct CrawlService {
     site_sessions: SiteSessions,
     notification_hub: Option<Arc<NotificationHub>>,
     wiki_engine: Option<Arc<wiki::Wiki>>,
+    /// Opens the shared wiki on the first run that needs it, when `wiki_engine` is not given.
+    open_wiki: Option<WikiOpener>,
     admission: Arc<Semaphore>,
     stopping: CancellationToken,
 }
@@ -128,6 +132,7 @@ impl CrawlService {
             site_sessions,
             notification_hub: None,
             wiki_engine,
+            open_wiki: None,
             admission: Arc::new(Semaphore::new(1)),
             stopping,
         }
@@ -136,6 +141,25 @@ impl CrawlService {
     pub fn with_notification_hub(mut self, hub: Option<Arc<NotificationHub>>) -> Self {
         self.notification_hub = hub;
         self
+    }
+
+    /// Opens the wiki with `open` on the first run that needs it instead of at construction.
+    pub(crate) fn with_wiki_opener(
+        mut self,
+        open: impl Fn() -> Option<wiki::Wiki> + Send + Sync + 'static,
+    ) -> Self {
+        self.open_wiki = Some(Arc::new(open));
+        self
+    }
+
+    async fn wiki(&self) -> Option<Arc<wiki::Wiki>> {
+        if let Some(wiki) = &self.wiki_engine {
+            return Some(Arc::clone(wiki));
+        }
+        let open = self.open_wiki.clone()?;
+        // Opening reads the vault from disk.
+        let opened = tokio::task::spawn_blocking(move || open()).await.ok()??;
+        Some(Arc::new(opened))
     }
 
     pub async fn run(
@@ -357,7 +381,7 @@ impl CrawlService {
             }
             Err(error) => return Err(error),
         };
-        let Some(wiki_engine) = self.wiki_engine.as_ref() else {
+        let Some(wiki_engine) = self.wiki().await else {
             return self
                 .finish(
                     &record.id,
@@ -377,7 +401,7 @@ impl CrawlService {
             .map_err(map_repository_error)?;
         if matches!(&flow.auth, super::flow::AuthSpec::CapturedCookies { .. }) {
             return self
-                .execute_captured_cookies(&flow, wiki_engine, known, &record.id)
+                .execute_captured_cookies(&flow, &wiki_engine, known, &record.id)
                 .await;
         }
         let credential = self.credential(&flow.id).await?;
@@ -420,7 +444,7 @@ impl CrawlService {
             web_crawl::crawl(&flow.to_crawl_spec(), &known.known, &fetcher, None, cancel).await;
         self.persist_report(
             &flow,
-            wiki_engine,
+            &wiki_engine,
             &report,
             known,
             &record.id,

@@ -172,6 +172,39 @@ pub struct AppState {
     pub writer_outcome_probe: Option<Arc<dyn WriterOutcomeProbe>>,
 }
 
+/// Opens the shared `Wiki` once, from `[wiki] vault_dir`. Blocking.
+fn open_shared_wiki(
+    cell: &std::sync::OnceLock<wiki::Wiki>,
+    lock: &std::sync::Mutex<()>,
+    config: &AppConfig,
+) -> Option<wiki::Wiki> {
+    if let Some(wiki) = cell.get() {
+        return Some(wiki.clone());
+    }
+    let _opening = lock
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(wiki) = cell.get() {
+        return Some(wiki.clone());
+    }
+    let vault_dir = &config.wiki.vault_dir;
+    let remote = super::wiki_sync::git::ProcessGitRemote::from_config(&config.wiki.sync);
+    let opened = std::fs::create_dir_all(vault_dir)
+        .map_err(|error| wiki::WikiError::Io(error.to_string()))
+        .and_then(|()| {
+            wiki::Wiki::builder(wiki::WikiConfig::new(vault_dir))
+                .remote(Arc::new(remote))
+                .open()
+        });
+    match opened {
+        Ok(opened) => Some(cell.get_or_init(|| opened).clone()),
+        Err(error) => {
+            tracing::warn!(event = "wiki_open_failed", %error, "Shared wiki could not open");
+            None
+        }
+    }
+}
+
 impl AppState {
     /// The admission/work gate every new piece of work passes before it starts.
     pub fn admission_gate(&self) -> &Arc<AdmissionGate> {
@@ -189,9 +222,10 @@ impl AppState {
             crate::services::crawl::CrawlService::new(
                 database,
                 Arc::clone(&self.secret_resolver),
-                self.get_or_init_wiki().map(Arc::new),
+                None,
                 self.lifecycle.stopping().clone(),
             )
+            .with_wiki_opener(self.wiki_opener())
             .with_notification_hub(self.notification_hub.clone()),
         );
         let _ = self.crawl_service.set(service);
@@ -266,32 +300,18 @@ impl AppState {
     /// Opens the shared `Wiki` once, from `[wiki] vault_dir`. Blocking: call from
     /// `spawn_blocking` when on an async task.
     pub(crate) fn get_or_init_wiki(&self) -> Option<wiki::Wiki> {
-        if let Some(wiki) = self.wiki.get() {
-            return Some(wiki.clone());
-        }
-        let _opening = self
-            .wiki_open_lock
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some(wiki) = self.wiki.get() {
-            return Some(wiki.clone());
-        }
-        let vault_dir = &self.config.wiki.vault_dir;
-        let remote = super::wiki_sync::git::ProcessGitRemote::from_config(&self.config.wiki.sync);
-        let opened = std::fs::create_dir_all(vault_dir)
-            .map_err(|error| wiki::WikiError::Io(error.to_string()))
-            .and_then(|()| {
-                wiki::Wiki::builder(wiki::WikiConfig::new(vault_dir))
-                    .remote(Arc::new(remote))
-                    .open()
-            });
-        match opened {
-            Ok(opened) => Some(self.wiki.get_or_init(|| opened).clone()),
-            Err(error) => {
-                tracing::warn!(event = "wiki_open_failed", %error, "Shared wiki could not open");
-                None
-            }
-        }
+        open_shared_wiki(&self.wiki, &self.wiki_open_lock, &self.config)
+    }
+
+    /// The same open as [`Self::get_or_init_wiki`], for a service that opens the wiki only when
+    /// it first needs it. Holds the shared cell, not the state.
+    fn wiki_opener(&self) -> impl Fn() -> Option<wiki::Wiki> + Send + Sync + 'static {
+        let (cell, lock, config) = (
+            Arc::clone(&self.wiki),
+            Arc::clone(&self.wiki_open_lock),
+            Arc::clone(&self.config),
+        );
+        move || open_shared_wiki(&cell, &lock, &config)
     }
 
     pub(crate) fn load_backup_companion_settings(
