@@ -183,7 +183,18 @@ impl Fx {
             ..Default::default()
         };
         loop {
-            let page = self.orchestrator.tasks().list(&filter).await.unwrap();
+            // A stopped clock can jump past the pool's acquire timeout while the database is
+            // still answering; that surfaces as `Unavailable`, so ask again.
+            let mut tries = 0;
+            let page = loop {
+                match self.orchestrator.tasks().list(&filter).await {
+                    Err(err) if err.code() == orchestrator::ErrorCode::Unavailable && tries < 5 => {
+                        tries += 1;
+                        spin(Duration::from_millis(50)).await;
+                    }
+                    other => break other.unwrap(),
+                }
+            };
             tasks.extend(page.items);
             match page.next_cursor {
                 Some(cursor) => filter.cursor = Some(cursor),
