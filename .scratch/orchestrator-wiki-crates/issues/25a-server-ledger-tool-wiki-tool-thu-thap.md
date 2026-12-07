@@ -32,8 +32,17 @@ Xem spec: [Thứ tự và nhánh](../spec.md#thứ-tự-và-nhánh), D9 (không 
 ## Acceptance
 
 - [ ] `scripts/agent-test.sh targeted autoflow vela-server`, `targeted tools::wiki vela-server`, `targeted tools::sources vela-server` xanh.
-- [ ] Không bảng hay cột nào trong `0150` lưu `task_id`.
-- [ ] Danh sách tool orchestrator nhận khi build (runtime cũ) không đổi.
+- [x] Không bảng hay cột nào trong `0150` lưu `task_id`.
+- [x] Danh sách tool orchestrator nhận khi build (runtime cũ) không đổi.
 - [ ] `scripts/agent-test.sh package vela-server` xanh.
 
 ## Comments
+
+- Đưa `collection_items` và `deferred_wiki_ingest` thuộc schema flow 0.6.1 vào migration `0150` của server. `CollectionLedger` nhận pool `voice-agent.db`. Đường dẫn deferred và callback lưu source dùng dạng vault-relative (`sources/…`).
+- Bọc catalog `wiki` mặc định qua `orchestrator::HostTool`, truyền quyền ghi theo agent, token hủy của invocation và ngân sách đọc theo config. `wiki_schema` và `wiki_log` có chế độ ghi nên được runtime phân loại mutating dù vẫn nhận lệnh đọc.
+- Theo Comments của ticket 24, chuyển cả `anydoc_inspect_pdf` cùng `anydoc_save_to_sources` và nhánh PDF của `add_to_sources` để dùng chung cache chuyển đổi. Dependency trực tiếp gồm `anydoc`, `lopdf`, `pdf-inspector`, `blake3` theo phiên bản có sẵn trong lockfile, cùng crate workspace `orchestrator` (feature `test-support` chỉ trong dev-dependencies).
+- Code lấy từ registry `orchestrator-flow-0.6.1` và helper transcript từ `llm-wiki-rs-0.2.3`. Test hồi quy dưới `tests/integration/{collection_batch,sources_guardrails,autoflow_and_toolkit}.rs` của flow được đối chiếu với tag `v0.6.1`. Các ca nguồn, PDF và YouTube chạy qua tool của orchestrator mới. Lớp test lịch chạy, chữ ký vault, điều phối nhiều nguồn, cách ly, lỗi provider và kết quả ghi chưa xác định thuộc runtime auto-flow hoặc task, chưa chuyển ở ticket này.
+- Tool mới chưa được đăng ký vào runtime cũ. Ticket 25 nối catalog vào server. Ticket 26 nối callback nguồn vào vòng auto-flow.
+- Giữ `ingest_to_wiki` của schema mà server đang công bố qua `NormalizedWikiHostTool`. Adapter mới xử lý lựa chọn trực tiếp trên ledger. Khi chuyển runtime, không cần bọc tool mới bằng wrapper cũ.
+
+- Kiểm thử tại nhánh ticket: `targeted tools::sources vela-server` xanh 4 ca, `targeted tools::wiki vela-server` xanh 2 ca và 2 ca ledger xanh khi chạy binary test qua wrapper. Gate `targeted autoflow vela-server` theo bộ lọc rộng và gate package cần ghi kết quả riêng.

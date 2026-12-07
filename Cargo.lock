@@ -5416,10 +5416,12 @@ checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
 name = "vela-server"
 version = "0.1.0"
 dependencies = [
+ "anydoc",
  "anyhow",
  "async-trait",
  "axum",
  "base64 0.22.1",
+ "blake3",
  "chrono",
  "chrono-tz",
  "crc32fast",
@@ -5432,6 +5434,7 @@ dependencies = [
  "libc",
  "llm",
  "llm-wiki-rs",
+ "lopdf",
  "md-5 0.10.6",
  "ndarray",
  "ndarray-npy",
@@ -5440,6 +5443,7 @@ dependencies = [
  "orchestrator-agent",
  "orchestrator-flow",
  "ort",
+ "pdf-inspector",
  "regex",
  "reqwest 0.13.5",
  "ring",

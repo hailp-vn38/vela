@@ -14,6 +14,9 @@ mod recipe_agents;
 mod recipe_start;
 mod recipes;
 pub(crate) mod sources_watch;
+// Registered in ticket 25.
+#[allow(dead_code)]
+pub(crate) mod autoflow;
 pub(crate) mod tools;
 #[cfg(test)]
 pub(crate) use recipes::{
