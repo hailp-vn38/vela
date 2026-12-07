@@ -57,8 +57,7 @@ impl WikiTools {
         if !catalog::is_listed(&self.policy, name) {
             return Err(ToolError::Denied);
         }
-        if needs_write(name, &args)
-            && (ctx.access != Access::ReadWrite || !self.policy.allow_write)
+        if needs_write(name, &args) && (ctx.access != Access::ReadWrite || !self.policy.allow_write)
         {
             return Err(ToolError::Denied);
         }

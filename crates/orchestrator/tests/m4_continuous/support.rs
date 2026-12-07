@@ -38,7 +38,12 @@ impl Probe {
     pub fn new(name: &'static str, behavior: Behavior) -> (Arc<Self>, Arc<AtomicUsize>, Log) {
         let runs = Arc::new(AtomicUsize::new(0));
         let log: Log = Arc::new(Mutex::new(Vec::new()));
-        let probe = Arc::new(Self { name, behavior, runs: runs.clone(), log: log.clone() });
+        let probe = Arc::new(Self {
+            name,
+            behavior,
+            runs: runs.clone(),
+            log: log.clone(),
+        });
         (probe, runs, log)
     }
 }
@@ -72,7 +77,11 @@ impl HostTool for Probe {
             }
         };
         self.log.lock().unwrap().push(format!("end:{text}"));
-        Ok(ToolOutcome { call_id: ctx.scope().tool_call_id.clone(), content, metadata: Value::Null })
+        Ok(ToolOutcome {
+            call_id: ctx.scope().tool_call_id.clone(),
+            content,
+            metadata: Value::Null,
+        })
     }
 }
 
@@ -110,7 +119,9 @@ pub struct Env {
 
 impl Env {
     pub fn new() -> Self {
-        Self { dir: tempfile::tempdir().unwrap() }
+        Self {
+            dir: tempfile::tempdir().unwrap(),
+        }
     }
 
     pub fn store(&self) -> PathBuf {
@@ -195,7 +206,10 @@ pub async fn wait_terminal(o: &Orchestrator, s: &str, t: &str) -> AgentResult {
         if r.status != RunStatus::Running {
             return r;
         }
-        assert!(started.elapsed() < Duration::from_secs(60), "run stuck: {r:?}");
+        assert!(
+            started.elapsed() < Duration::from_secs(60),
+            "run stuck: {r:?}"
+        );
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
 }
@@ -207,7 +221,9 @@ pub async fn run_turn(o: &Orchestrator, sid: &str, text: &str) -> AgentResult {
 
 pub async fn history(o: &Orchestrator, sid: &str) -> Vec<MessageView> {
     let (sessions, caller) = (o.sessions(), alice());
-    let page = sessions.history(&caller, sid, PageRequest::first(500)).await;
+    let page = sessions
+        .history(&caller, sid, PageRequest::first(500))
+        .await;
     page.unwrap().items
 }
 

@@ -246,7 +246,10 @@ impl AgentRegistry {
     }
 
     fn current(&self) -> Arc<HashMap<String, AgentDefinition>> {
-        self.definitions.read().unwrap_or_else(|p| p.into_inner()).clone()
+        self.definitions
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
     }
 
     pub(crate) fn get(&self, id: &str) -> Option<AgentDefinition> {

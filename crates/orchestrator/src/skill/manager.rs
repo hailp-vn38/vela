@@ -266,7 +266,9 @@ pub(crate) struct SkillHandle(std::sync::Arc<std::sync::RwLock<std::sync::Arc<Sk
 
 impl SkillHandle {
     pub(crate) fn new(manager: SkillManager) -> Self {
-        Self(std::sync::Arc::new(std::sync::RwLock::new(std::sync::Arc::new(manager))))
+        Self(std::sync::Arc::new(std::sync::RwLock::new(
+            std::sync::Arc::new(manager),
+        )))
     }
 
     pub(crate) fn current(&self) -> std::sync::Arc<SkillManager> {

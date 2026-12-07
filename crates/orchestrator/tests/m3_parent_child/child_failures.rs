@@ -232,14 +232,19 @@ async fn reproduce_c79757ba() {
 
     tokio::time::pause();
     let turn = o
-        .sessions().submit(&alice(), &sid, "run workflow")
+        .sessions()
+        .submit(&alice(), &sid, "run workflow")
         .await
         .unwrap();
 
     // Chờ tới khi root hoàn thành (qua waiting_retry -> resume attempt 1 -> Completed)
     let started = std::time::Instant::now();
     let r = loop {
-        let res = o.sessions().result(&alice(), &sid, &turn.turn_id).await.unwrap();
+        let res = o
+            .sessions()
+            .result(&alice(), &sid, &turn.turn_id)
+            .await
+            .unwrap();
         if res.status.is_terminal() {
             break res;
         }
@@ -311,7 +316,8 @@ async fn child_waiting_parent_stays() {
     }
 
     let waiting = o
-        .sessions().waiting_descendant(&alice(), &sid)
+        .sessions()
+        .waiting_descendant(&alice(), &sid)
         .await
         .unwrap()
         .expect("the parent must see the waiting child");
@@ -319,7 +325,11 @@ async fn child_waiting_parent_stays() {
     assert!(waiting.next_attempt_at.is_some());
 
     // Lúc con đang waiting_retry: cha vẫn đang running, không nhận lỗi và không gọi thêm model.
-    let parent_res = o.sessions().result(&alice(), &sid, &turn.turn_id).await.unwrap();
+    let parent_res = o
+        .sessions()
+        .result(&alice(), &sid, &turn.turn_id)
+        .await
+        .unwrap();
     assert_eq!(parent_res.status, RunStatus::Running);
     assert_eq!(
         gw.call_count(),
@@ -333,7 +343,11 @@ async fn child_waiting_parent_stays() {
     tokio::time::pause();
     let started = std::time::Instant::now();
     let final_res = loop {
-        let res = o.sessions().result(&alice(), &sid, &turn.turn_id).await.unwrap();
+        let res = o
+            .sessions()
+            .result(&alice(), &sid, &turn.turn_id)
+            .await
+            .unwrap();
         if res.status.is_terminal() {
             break res;
         }

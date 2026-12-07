@@ -1,13 +1,13 @@
 //! Execution of a committed run.
-use super::{Env, budget};
 use super::model_step::{self, Spec, Stepped};
 use super::terminal::{gateway_failure, stopped, terminal};
 use super::tool_calls::{self, BatchResult};
+use super::{Env, budget};
+use crate::AgentDefinition;
 use crate::run::executor::{ToolLimits, catalog, permissions::Effective};
 use crate::run::subagent;
 use crate::store::RunRecord;
 use crate::types::RunStatus;
-use crate::AgentDefinition;
 use tokio_util::sync::CancellationToken;
 
 /// Consecutive failures to persist a step's tool calls before the run is parked.
@@ -36,13 +36,14 @@ pub(crate) async fn execute(
     let limits = ToolLimits::from_runtime(runtime);
     // An earlier attempt may have left committed calls behind. A call that had started has an
     // unknown outcome and is never replayed; the rest run before the model is called again.
-    let mut pending = match crate::store::settle_sql(env.store.pending_invocations(&run.run_id)).await {
-        Ok(pending) => pending,
-        Err(error) => {
-            tracing::warn!(%error, "could not read pending invocations");
-            return;
-        }
-    };
+    let mut pending =
+        match crate::store::settle_sql(env.store.pending_invocations(&run.run_id)).await {
+            Ok(pending) => pending,
+            Err(error) => {
+                tracing::warn!(%error, "could not read pending invocations");
+                return;
+            }
+        };
     if pending.iter().any(|p| p.started) {
         terminal(
             &env.store,
@@ -75,13 +76,16 @@ pub(crate) async fn execute(
             stopped(&env.store, &env.emitter, &run, &env.shutdown).await;
             return;
         }
-        let steps = match crate::store::settle_sql(env.store.turn_steps(&run.session_id, &run.turn_id)).await {
-            Ok(steps) => steps,
-            Err(error) => {
-                tracing::warn!(%error, "could not read run steps");
-                return;
-            }
-        };
+        let steps =
+            match crate::store::settle_sql(env.store.turn_steps(&run.session_id, &run.turn_id))
+                .await
+            {
+                Ok(steps) => steps,
+                Err(error) => {
+                    tracing::warn!(%error, "could not read run steps");
+                    return;
+                }
+            };
         let step_capped = agent.steps.is_some_and(|limit| steps >= limit);
         let budget = match budget::state(&env, &run).await {
             Ok(budget) => budget,
@@ -92,7 +96,8 @@ pub(crate) async fn execute(
         };
         let capped = step_capped || budget.exhausted;
         let mut definitions = catalog::definitions(&env.tools, &effective);
-        if effective.tools.contains("skill") && !env.skills.current().available(&effective.skills).is_empty()
+        if effective.tools.contains("skill")
+            && !env.skills.current().available(&effective.skills).is_empty()
         {
             definitions.push(catalog::skill_definition());
         }
@@ -108,34 +113,31 @@ pub(crate) async fn execute(
             capped,
             wrap_up: budget.wrap_up,
         };
-        let (response, request) =
-            match model_step::step(&env, &run, &agent, &cancel, &spec).await {
-                Stepped::Done(response, request) => (response, request),
-                Stepped::Unavailable => return,
-                Stepped::Failed(error) => {
-                    if cancel.is_cancelled() {
-                        stopped(&env.store, &env.emitter, &run, &env.shutdown).await;
-                    } else {
-                        gateway_failure(
-                            &env.store,
-                            &env.emitter,
-                            &run,
-                            error,
-                            runtime.max_resume_attempts,
-                        )
-                        .await;
-                    }
-                    return;
+        let (response, request) = match model_step::step(&env, &run, &agent, &cancel, &spec).await {
+            Stepped::Done(response, request) => (response, request),
+            Stepped::Unavailable => return,
+            Stepped::Failed(error) => {
+                if cancel.is_cancelled() {
+                    stopped(&env.store, &env.emitter, &run, &env.shutdown).await;
+                } else {
+                    gateway_failure(
+                        &env.store,
+                        &env.emitter,
+                        &run,
+                        error,
+                        runtime.max_resume_attempts,
+                    )
+                    .await;
                 }
-            };
+                return;
+            }
+        };
         let usage = crate::ModelUsage::or_estimated(response.usage, &request, &response);
-        if let Err(error) = crate::store::settle_sql(
-            env.store.add_usage(
-                &run.run_id,
-                usage.input_tokens.unwrap_or_default(),
-                usage.output_tokens.unwrap_or_default(),
-            ),
-        )
+        if let Err(error) = crate::store::settle_sql(env.store.add_usage(
+            &run.run_id,
+            usage.input_tokens.unwrap_or_default(),
+            usage.output_tokens.unwrap_or_default(),
+        ))
         .await
         {
             tracing::warn!(%error, "could not record model usage");

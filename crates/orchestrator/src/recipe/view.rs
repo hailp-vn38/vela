@@ -52,7 +52,10 @@ pub(crate) fn build_view(
     let mut progress = recipe.progress(&params, transcript);
     match recipe.next(&params, transcript) {
         RecipeDecision::Complete(_) => finish(&mut progress, metadata.outline.len()),
-        RecipeDecision::Failed { stop_reason, failed_step } => {
+        RecipeDecision::Failed {
+            stop_reason,
+            failed_step,
+        } => {
             progress.current_step = None;
             progress.stop_reason = Some(stop_reason);
             progress.failed_step = Some(failed_step);

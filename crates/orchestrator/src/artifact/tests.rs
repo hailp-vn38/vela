@@ -30,7 +30,9 @@ async fn setup() -> (
     ArtifactWriteScope,
 ) {
     let dir = tempfile::tempdir().unwrap();
-    let store = SessionStore::open(&dir.path().join("orchestrator.db")).await.unwrap();
+    let store = SessionStore::open(&dir.path().join("orchestrator.db"))
+        .await
+        .unwrap();
     let limits = ArtifactLimits::from_runtime(&RuntimeConfig::default());
     let artifacts = ArtifactStore::open(store.clone(), dir.path(), limits, None)
         .await

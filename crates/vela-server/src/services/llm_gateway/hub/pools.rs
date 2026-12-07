@@ -242,20 +242,18 @@ impl LlmGatewayHub {
             .begin()
             .await
             .map_err(|_| GatewayError::DatabaseUnavailable)?;
-        let insert_res = sqlx::query(
-            "INSERT INTO providers (key, name, type, adapter, config_json, credential_json, enabled, revision, created_at, updated_at) \
-             VALUES (?, ?, 'llm', 'llm_gateway', ?, NULL, ?, 1, ?, ?)",
+        let provider_id = crate::database::llm_gateway::pools::insert_model(
+            &mut tx,
+            crate::database::llm_gateway::pools::NewModel {
+                key: &provider_key,
+                name: &display_name,
+                config_json: &validated_config,
+                enabled,
+                now: now_epoch,
+            },
         )
-        .bind(&provider_key)
-        .bind(&display_name)
-        .bind(&validated_config)
-        .bind(enabled)
-        .bind(now_epoch)
-        .bind(now_epoch)
-        .execute(&mut *tx)
         .await
         .map_err(|_| GatewayError::DatabaseUnavailable)?;
-        let provider_id = insert_res.last_insert_rowid();
 
         crate::database::audit::audit(
             &mut *tx,
@@ -287,16 +285,11 @@ impl LlmGatewayHub {
         let Some(pool) = &self.pool else {
             return Err(GatewayError::DatabaseUnavailable);
         };
-        type ExistingRow = (i64, String, String, String, i64, i64);
-        let (provider_id, mut name, adapter, config_json, old_enabled, old_revision): ExistingRow =
-            sqlx::query_as(
-                "SELECT id, name, adapter, config_json, enabled, revision FROM providers WHERE key = ? AND type = 'llm'",
-            )
-            .bind(provider_key)
-            .fetch_optional(pool)
-            .await
-            .map_err(|_| GatewayError::DatabaseUnavailable)?
-            .ok_or(GatewayError::PoolModelNotFound)?;
+        let (provider_id, mut name, adapter, config_json, old_enabled, old_revision) =
+            crate::database::llm_gateway::pools::find_model(pool, provider_key)
+                .await
+                .map_err(|_| GatewayError::DatabaseUnavailable)?
+                .ok_or(GatewayError::PoolModelNotFound)?;
 
         let mut config_val: Value =
             serde_json::from_str(&config_json).map_err(|_| GatewayError::ValidationFailed)?;
@@ -419,17 +412,16 @@ impl LlmGatewayHub {
             .begin()
             .await
             .map_err(|_| GatewayError::DatabaseUnavailable)?;
-        sqlx::query(
-            "UPDATE providers \
-             SET name = ?, config_json = ?, enabled = ?, revision = revision + 1, updated_at = ? \
-             WHERE id = ?",
+        crate::database::llm_gateway::pools::update_model(
+            &mut tx,
+            provider_id,
+            crate::database::llm_gateway::pools::ModelUpdate {
+                name: &name,
+                config_json: &validated_config,
+                enabled: next_enabled,
+                now: now_epoch,
+            },
         )
-        .bind(&name)
-        .bind(&validated_config)
-        .bind(next_enabled)
-        .bind(now_epoch)
-        .bind(provider_id)
-        .execute(&mut *tx)
         .await
         .map_err(|_| GatewayError::DatabaseUnavailable)?;
 
@@ -462,14 +454,11 @@ impl LlmGatewayHub {
         let Some(pool) = &self.pool else {
             return Err(GatewayError::DatabaseUnavailable);
         };
-        let (provider_id, config_json, old_revision): (i64, String, i64) = sqlx::query_as(
-            "SELECT id, config_json, revision FROM providers WHERE key = ? AND type = 'llm'",
-        )
-        .bind(provider_key)
-        .fetch_optional(pool)
-        .await
-        .map_err(|_| GatewayError::DatabaseUnavailable)?
-        .ok_or(GatewayError::PoolModelNotFound)?;
+        let (provider_id, config_json, old_revision) =
+            crate::database::llm_gateway::pools::find_model_for_delete(pool, provider_key)
+                .await
+                .map_err(|_| GatewayError::DatabaseUnavailable)?
+                .ok_or(GatewayError::PoolModelNotFound)?;
 
         let config_val: Value =
             serde_json::from_str(&config_json).map_err(|_| GatewayError::PoolModelNotFound)?;
@@ -479,30 +468,19 @@ impl LlmGatewayHub {
             .begin_with("BEGIN IMMEDIATE")
             .await
             .map_err(|_| GatewayError::DatabaseUnavailable)?;
-        let bound_templates: Vec<String> = sqlx::query_scalar(
-            "SELECT t.key \
-             FROM template_provider_bindings b \
-             JOIN agent_templates t ON t.id = b.template_id \
-             WHERE b.provider_id = ? \
-             ORDER BY t.key ASC",
-        )
-        .bind(provider_id)
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(|_| GatewayError::DatabaseUnavailable)?;
+        let bound_templates =
+            crate::database::llm_gateway::pools::bound_template_keys(&mut tx, provider_id)
+                .await
+                .map_err(|_| GatewayError::DatabaseUnavailable)?;
 
         if !bound_templates.is_empty() {
             let _ = tx.rollback().await;
             return Err(GatewayError::PoolModelInUse(bound_templates));
         }
 
-        let deleted = sqlx::query("DELETE FROM providers WHERE id = ?")
-            .bind(provider_id)
-            .execute(&mut *tx)
+        let deleted = crate::database::llm_gateway::pools::delete_model(&mut tx, provider_id)
             .await
-            .map_err(|_| GatewayError::DatabaseUnavailable)?
-            .rows_affected()
-            == 1;
+            .map_err(|_| GatewayError::DatabaseUnavailable)?;
 
         if deleted {
             crate::database::audit::audit(
@@ -545,26 +523,9 @@ impl LlmGatewayHub {
         let Some(pool) = &self.pool else {
             return Ok(Vec::new());
         };
-        type PoolModelRow = (i64, String, String, String, String, i64, i64, i64, i64, i64);
-        let rows: Vec<PoolModelRow> = sqlx::query_as(
-            "SELECT \
-                p.id, \
-                p.key, \
-                p.name, \
-                p.adapter, \
-                p.config_json, \
-                p.enabled, \
-                p.revision, \
-                p.created_at, \
-                p.updated_at, \
-                (SELECT COUNT(*) FROM template_provider_bindings b WHERE b.provider_id = p.id) AS template_usage_count \
-             FROM providers p \
-             WHERE p.type = 'llm' \
-             ORDER BY p.id ASC",
-        )
-        .fetch_all(pool)
-        .await
-        .map_err(|_| GatewayError::DatabaseUnavailable)?;
+        let rows = crate::database::llm_gateway::pools::list_models(pool)
+            .await
+            .map_err(|_| GatewayError::DatabaseUnavailable)?;
 
         let mut models = Vec::new();
         for (

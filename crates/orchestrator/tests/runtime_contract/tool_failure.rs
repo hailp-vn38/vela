@@ -146,8 +146,10 @@ impl orchestrator::HostTool for HangingMutation {
 #[tokio::test]
 async fn mutating_tool_timeout_has_unknown_outcome_and_is_not_replayed() {
     let dir = tempfile::tempdir().unwrap();
-    let mut runtime = orchestrator::RuntimeConfig::default();
-    runtime.tool_timeout = std::time::Duration::from_secs(5);
+    let runtime = orchestrator::RuntimeConfig {
+        tool_timeout: std::time::Duration::from_secs(5),
+        ..Default::default()
+    };
     let entered = Arc::new(tokio::sync::Notify::new());
     let gw = Arc::new(MutatingGateway(std::sync::atomic::AtomicUsize::new(0)));
     let orch = Orchestrator::builder(OrchestratorConfig::new(dir.path()).with_runtime(runtime))

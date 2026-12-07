@@ -428,22 +428,18 @@ impl LlmGatewayHub {
             .unwrap_or_default();
 
         if let Some(pool) = &self.pool {
-            sqlx::query(
-                "INSERT INTO llm_gateway_accounts (
-                    account_key, vendor, label, account_email, credential_json,
-                    expires_at, enabled, priority, status, last_refreshed_at, created_at, updated_at
-                 ) VALUES (?, ?, ?, ?, ?, ?, 1, 100, 'active', ?, ?, ?)",
+            crate::database::llm_gateway::accounts::insert(
+                pool,
+                crate::database::llm_gateway::accounts::NewAccount {
+                    account_key: &account_key,
+                    vendor: vendor.as_str(),
+                    label,
+                    account_email: &exchanged.account_email,
+                    credential_json: &credential_json,
+                    expires_at: exchanged.expires_at,
+                    now: now_epoch,
+                },
             )
-            .bind(&account_key)
-            .bind(vendor.as_str())
-            .bind(label)
-            .bind(&exchanged.account_email)
-            .bind(&credential_json)
-            .bind(exchanged.expires_at)
-            .bind(now_epoch)
-            .bind(now_epoch)
-            .bind(now_epoch)
-            .execute(pool)
             .await
             .map_err(|_| GatewayError::DatabaseUnavailable)?;
         }

@@ -33,7 +33,8 @@ async fn budget_expired_while_waiting() {
         waited_secs: 0,
     };
     let turn = o
-        .sessions().submit_with_options(
+        .sessions()
+        .submit_with_options(
             &alice(),
             &sid,
             "run then expire while waiting",
@@ -46,7 +47,11 @@ async fn budget_expired_while_waiting() {
 
     let started = std::time::Instant::now();
     let r = loop {
-        let res = o.sessions().result(&alice(), &sid, &turn.turn_id).await.unwrap();
+        let res = o
+            .sessions()
+            .result(&alice(), &sid, &turn.turn_id)
+            .await
+            .unwrap();
         if res.status.is_terminal() {
             break res;
         }
@@ -112,7 +117,8 @@ async fn budget_kept_across_attempts() {
         waited_secs: 0,
     };
     let turn = o
-        .sessions().submit_with_options(
+        .sessions()
+        .submit_with_options(
             &alice(),
             &sid,
             "keep budget across attempts",
@@ -125,7 +131,11 @@ async fn budget_kept_across_attempts() {
 
     let started = std::time::Instant::now();
     let r = loop {
-        let res = o.sessions().result(&alice(), &sid, &turn.turn_id).await.unwrap();
+        let res = o
+            .sessions()
+            .result(&alice(), &sid, &turn.turn_id)
+            .await
+            .unwrap();
         if res.status.is_terminal() {
             break res;
         }
@@ -243,7 +253,8 @@ async fn assert_random_fault_job(short_budget: bool) {
         waited_secs: 0,
     };
     let turn = o
-        .sessions().submit_with_options(
+        .sessions()
+        .submit_with_options(
             &alice(),
             &sid,
             "run 2h job under random faults",
@@ -256,7 +267,11 @@ async fn assert_random_fault_job(short_budget: bool) {
 
     let started = std::time::Instant::now();
     let r = loop {
-        let res = o.sessions().result(&alice(), &sid, &turn.turn_id).await.unwrap();
+        let res = o
+            .sessions()
+            .result(&alice(), &sid, &turn.turn_id)
+            .await
+            .unwrap();
         if res.status.is_terminal() {
             break res;
         }

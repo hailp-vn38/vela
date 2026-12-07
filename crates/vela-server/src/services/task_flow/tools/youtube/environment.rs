@@ -226,22 +226,20 @@ impl YoutubeCollectorEnv {
             }
         };
         let content_hash = content_sha256(&transcript);
-        if !force {
-            if let Some(found) = self.find_source(CONTENT_HASH_KEY, &content_hash)? {
-                self.record_deferred_path(video_id, &found.path, notify_autoflow)
-                    .await?;
-                self.record_outcome(
-                    video_id,
-                    ITEM_DUPLICATE,
-                    Some(scoped_path(&found.path)),
-                    None,
-                )
-                .await;
-                return Ok(SaveSourceOutcome::Existing {
-                    found,
-                    reason: ExistingReason::SameContent,
-                });
-            }
+        if !force && let Some(found) = self.find_source(CONTENT_HASH_KEY, &content_hash)? {
+            self.record_deferred_path(video_id, &found.path, notify_autoflow)
+                .await?;
+            self.record_outcome(
+                video_id,
+                ITEM_DUPLICATE,
+                Some(scoped_path(&found.path)),
+                None,
+            )
+            .await;
+            return Ok(SaveSourceOutcome::Existing {
+                found,
+                reason: ExistingReason::SameContent,
+            });
         }
 
         let (topic_folder, stem) = match known_source.as_ref().filter(|_| force) {

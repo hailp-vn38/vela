@@ -247,11 +247,7 @@ async fn collect_db_llm_providers(
     let Some(database) = &state.database else {
         return;
     };
-    let Ok(rows) = sqlx::query_as::<_, (String, String, String, String, Option<String>)>(
-        "SELECT key, name, adapter, config_json, credential_json FROM providers WHERE type='llm' AND enabled=1 ORDER BY id",
-    )
-    .fetch_all(database.pool())
-    .await
+    let Ok(rows) = crate::database::providers::enabled::of_type(database.pool(), "llm").await
     else {
         return;
     };

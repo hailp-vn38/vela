@@ -166,8 +166,10 @@ impl ModelGateway for TimeoutGateway {
 #[tokio::test]
 async fn tool_timeout_uses_paused_clock() {
     let dir = tempfile::tempdir().unwrap();
-    let mut runtime = orchestrator::RuntimeConfig::default();
-    runtime.tool_timeout = std::time::Duration::from_secs(5);
+    let runtime = orchestrator::RuntimeConfig {
+        tool_timeout: std::time::Duration::from_secs(5),
+        ..Default::default()
+    };
     let config = OrchestratorConfig::new(dir.path()).with_runtime(runtime);
     let entered = Arc::new(tokio::sync::Notify::new());
     let orch = Orchestrator::builder(config)
@@ -210,9 +212,10 @@ async fn tool_timeout_uses_paused_clock() {
     assert_eq!(result.output.as_deref(), Some("handled"));
     orch.shutdown().await.unwrap();
     use sqlx::Connection;
-    let mut db = sqlx::SqliteConnection::connect(
-        &format!("sqlite://{}", dir.path().join("orchestrator.db").display()),
-    )
+    let mut db = sqlx::SqliteConnection::connect(&format!(
+        "sqlite://{}",
+        dir.path().join("orchestrator.db").display()
+    ))
     .await
     .unwrap();
     let (status, code): (String, Option<String>) =
@@ -220,7 +223,10 @@ async fn tool_timeout_uses_paused_clock() {
             .fetch_one(&mut db)
             .await
             .unwrap();
-    assert_eq!((status.as_str(), code.as_deref()), ("failed", Some("TOOL_TIMEOUT")));
+    assert_eq!(
+        (status.as_str(), code.as_deref()),
+        ("failed", Some("TOOL_TIMEOUT"))
+    );
 }
 
 struct StepGateway(std::sync::atomic::AtomicUsize);
@@ -323,13 +329,13 @@ async fn tool_invocation_events_follow_durable_transitions() {
     let events = tokio::time::timeout(std::time::Duration::from_secs(2), async {
         let mut found = Vec::new();
         loop {
-            if let Some(orchestrator::FeedItem::Event(event)) = feed.recv().await {
-                if event.event_type == "tool.started" || event.event_type == "tool.completed" {
-                    assert!(event.state_revision.is_some());
-                    found.push(event.event_type);
-                    if found.len() == 2 {
-                        break found;
-                    }
+            if let Some(orchestrator::FeedItem::Event(event)) = feed.recv().await
+                && (event.event_type == "tool.started" || event.event_type == "tool.completed")
+            {
+                assert!(event.state_revision.is_some());
+                found.push(event.event_type);
+                if found.len() == 2 {
+                    break found;
                 }
             }
         }

@@ -144,13 +144,12 @@ async fn imported_cookie_jar_is_sealed_filtered_and_redacted() {
     let session = sessions.session_for(&flow).await.expect("load session");
     assert_eq!(session.http_cookies(&flow.allowed_hosts).len(), 1);
     assert!(!format!("{session:?}").contains("private-cookie-value"));
-    assert_eq!(
+    assert!(
         sessions
             .invalidate(&flow.id, session.generation)
             .await
             .expect("invalidate session")
-            .is_some(),
-        true
+            .is_some()
     );
     assert_eq!(
         sessions.status(&flow).await.unwrap(),

@@ -7,14 +7,20 @@ use sqlx::{
 use std::{str::FromStr, time::Duration};
 use thiserror::Error;
 
+pub(crate) mod admin_auth;
+pub(crate) mod autoflow_ledger;
 pub mod backup;
+pub mod crawl;
+pub(crate) mod device_presence;
 pub mod history;
 mod identity;
 pub(crate) mod inference_api;
+pub(crate) mod llm_gateway;
 pub mod llm_usage;
 mod mcp;
 pub(crate) mod memory_index;
 mod mutations;
+pub(crate) mod notification_hub;
 pub mod notifications;
 pub mod provider_runtime_estimates;
 pub(crate) mod providers;

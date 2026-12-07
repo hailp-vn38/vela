@@ -52,7 +52,7 @@ pub(crate) async fn build_request(
         messages: super::prompt::context_messages(history),
         tools,
         params: agent.llm,
-        limits: agent.limits.clone(),
+        limits: agent.limits,
     })
 }
 

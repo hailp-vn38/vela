@@ -100,7 +100,10 @@ async fn recipe_runtime_turns_a_pure_decision_into_zero_usage_tool_calls() {
     let sink = |_event| {};
     let response = rt
         .complete(
-            &request("playlist_sources@1", r#"{"url":"https://example.com/list"}"#),
+            &request(
+                "playlist_sources@1",
+                r#"{"url":"https://example.com/list"}"#,
+            ),
             &CancellationToken::new(),
             &sink,
         )
@@ -116,7 +119,11 @@ async fn recipe_runtime_fails_permanently_when_the_pinned_version_is_missing() {
     let rt = runtime(OneCallRecipe::tool_step());
     let sink = |_event| {};
     let error = rt
-        .complete(&request("playlist_sources@2", "{}"), &CancellationToken::new(), &sink)
+        .complete(
+            &request("playlist_sources@2", "{}"),
+            &CancellationToken::new(),
+            &sink,
+        )
         .await
         .unwrap_err();
     assert_eq!(error.code(), "RECIPE_VERSION_UNAVAILABLE");
@@ -128,7 +135,10 @@ async fn recipe_runtime_answers_a_compaction_summary_without_reading_params() {
     let sink = |_event| {};
     let mut summary = request("playlist_sources@1", "not json");
     summary.system = crate::run::SUMMARY_SYSTEM.to_owned();
-    let response = rt.complete(&summary, &CancellationToken::new(), &sink).await.unwrap();
+    let response = rt
+        .complete(&summary, &CancellationToken::new(), &sink)
+        .await
+        .unwrap();
     assert!(response.tool_calls.is_empty());
     assert!(!response.text.is_empty());
 }
@@ -156,11 +166,19 @@ fn references_reject_missing_host_tools_and_subagents() {
     let none = HashSet::new();
     let tool = RecipeSet::new(vec![Arc::new(OneCallRecipe::tool_step())], 1000).unwrap();
     let error = tool.validate_references(&none, &none).unwrap_err();
-    assert!(error.message().contains("outline[0].host_tools.yt_list_playlist"));
+    assert!(
+        error
+            .message()
+            .contains("outline[0].host_tools.yt_list_playlist")
+    );
 
     let agent = RecipeSet::new(vec![Arc::new(OneCallRecipe::agent_step())], 1000).unwrap();
     let error = agent.validate_references(&none, &none).unwrap_err();
-    assert!(error.message().contains("outline[0].sub_agents.video_classifier"));
+    assert!(
+        error
+            .message()
+            .contains("outline[0].sub_agents.video_classifier")
+    );
 }
 
 #[test]
@@ -172,5 +190,8 @@ fn root_agent_of_an_agent_step_may_delegate_only_to_its_sub_agents() {
     assert!(!set::is_recipe_root_agent("daily_root"));
     assert_eq!(root.model_id, "playlist_sources@1");
     assert_eq!(root.allowed_tools, vec!["subagent".to_owned()]);
-    assert_eq!(root.allowed_subagents, Some(vec!["video_classifier".to_owned()]));
+    assert_eq!(
+        root.allowed_subagents,
+        Some(vec!["video_classifier".to_owned()])
+    );
 }

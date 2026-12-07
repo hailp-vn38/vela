@@ -29,7 +29,10 @@ impl FakeTool {
     }
 
     fn with_schema(name: &str, schema: serde_json::Value) -> Arc<dyn HostTool> {
-        Arc::new(Self { name: name.into(), schema })
+        Arc::new(Self {
+            name: name.into(),
+            schema,
+        })
     }
 }
 
@@ -86,10 +89,15 @@ async fn at46_valid_wiring_builds_without_remote_calls() {
     let helper = agent("helper", "fake")
         .with_mode(AgentMode::Subagent)
         .with_allowed_tools(["subagent", "skill", "read_file"]);
-    let o = build(vec![root(), helper], vec![FakeTool::ok("read_file")]).await.unwrap();
+    let o = build(vec![root(), helper], vec![FakeTool::ok("read_file")])
+        .await
+        .unwrap();
     assert_eq!(o.agents().ids(), vec!["helper", "root"]);
     let defs = o.agents().definitions();
-    assert_eq!(defs.iter().find(|d| d.id == "helper").unwrap().provider_id, "fake");
+    assert_eq!(
+        defs.iter().find(|d| d.id == "helper").unwrap().provider_id,
+        "fake"
+    );
     o.shutdown().await.unwrap();
 }
 
@@ -97,12 +105,30 @@ async fn at46_valid_wiring_builds_without_remote_calls() {
 async fn rejects_invalid_agents_with_codes() {
     let cases: Vec<Case> = vec![
         (Box::new(|a| a.clear()), ConfigReason::NoAgents),
-        (Box::new(|a| a.push(agent("root", "fake"))), ConfigReason::DuplicateAgentId),
-        (Box::new(|a| a[0].id = String::new()), ConfigReason::EmptyAgentId),
-        (Box::new(|a| a[0].provider_id = "missing".into()), ConfigReason::UnknownProvider),
-        (Box::new(|a| a[0].model_id = " ".into()), ConfigReason::EmptyModelId),
-        (Box::new(|a| a[0].steps = Some(0)), ConfigReason::InvalidSteps),
-        (Box::new(|a| a[0].allowed_tools = vec!["nope".into()]), ConfigReason::UnknownTool),
+        (
+            Box::new(|a| a.push(agent("root", "fake"))),
+            ConfigReason::DuplicateAgentId,
+        ),
+        (
+            Box::new(|a| a[0].id = String::new()),
+            ConfigReason::EmptyAgentId,
+        ),
+        (
+            Box::new(|a| a[0].provider_id = "missing".into()),
+            ConfigReason::UnknownProvider,
+        ),
+        (
+            Box::new(|a| a[0].model_id = " ".into()),
+            ConfigReason::EmptyModelId,
+        ),
+        (
+            Box::new(|a| a[0].steps = Some(0)),
+            ConfigReason::InvalidSteps,
+        ),
+        (
+            Box::new(|a| a[0].allowed_tools = vec!["nope".into()]),
+            ConfigReason::UnknownTool,
+        ),
     ];
     for (mutate, expected) in cases {
         let mut agents = vec![root()];
@@ -117,20 +143,39 @@ async fn rejects_invalid_agents_with_codes() {
 async fn build_rejects_unknown_provider() {
     let e = reason(vec![agent("root", "not-in-gateway")], vec![]).await;
     assert_eq!(e.reason(), Some(ConfigReason::UnknownProvider));
-    assert!(e.to_string().contains("root"), "the error names the agent: {e}");
-    assert!(e.to_string().contains("not-in-gateway"), "the error names the provider: {e}");
+    assert!(
+        e.to_string().contains("root"),
+        "the error names the agent: {e}"
+    );
+    assert!(
+        e.to_string().contains("not-in-gateway"),
+        "the error names the provider: {e}"
+    );
 }
 
 #[tokio::test]
 async fn build_rejects_unknown_tool() {
-    let e = reason(vec![root().with_allowed_tools(["ghost_tool"])], vec![FakeTool::ok("real")]).await;
+    let e = reason(
+        vec![root().with_allowed_tools(["ghost_tool"])],
+        vec![FakeTool::ok("real")],
+    )
+    .await;
     assert_eq!(e.reason(), Some(ConfigReason::UnknownTool));
-    assert!(e.to_string().contains("root"), "the error names the agent: {e}");
-    assert!(e.to_string().contains("ghost_tool"), "the error names the tool: {e}");
+    assert!(
+        e.to_string().contains("root"),
+        "the error names the agent: {e}"
+    );
+    assert!(
+        e.to_string().contains("ghost_tool"),
+        "the error names the tool: {e}"
+    );
     // Built-in tools and registered host tools are accepted.
-    let o = build(vec![root().with_allowed_tools(["subagent", "skill", "real"])], vec![FakeTool::ok("real")])
-        .await
-        .unwrap();
+    let o = build(
+        vec![root().with_allowed_tools(["subagent", "skill", "real"])],
+        vec![FakeTool::ok("real")],
+    )
+    .await
+    .unwrap();
     o.shutdown().await.unwrap();
 }
 
@@ -166,7 +211,10 @@ async fn rejects_bad_tools_with_codes() {
 fn build_inside_existing_runtime_does_not_nest_a_runtime() {
     // Build inside the host's current-thread runtime: a library that blocks on its own runtime
     // would panic here.
-    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
     rt.block_on(async {
         let o = build(vec![root()], vec![]).await.unwrap();
         o.shutdown().await.unwrap();

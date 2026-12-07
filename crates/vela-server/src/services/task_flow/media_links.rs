@@ -51,7 +51,7 @@ fn normalize_media_markdown_links_on_line(line: &str) -> String {
         out.push_str(&normalize_media_links_in_plain_segment(&rest[..tick_idx]));
         let after_open = &rest[tick_idx..];
         let tick_count = after_open.chars().take_while(|&c| c == '`').count();
-        let fence: String = std::iter::repeat('`').take(tick_count).collect();
+        let fence: String = std::iter::repeat_n('`', tick_count).collect();
         let after_ticks = &after_open[tick_count..];
         if let Some(close_rel) = after_ticks.find(&fence) {
             let span_len = tick_count + close_rel + tick_count;

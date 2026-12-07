@@ -1,5 +1,6 @@
 //! Provider desired-state reads and atomic audited mutations; runtime work stays in services.
 pub mod config;
+pub(crate) mod enabled;
 pub mod load_plan;
 
 use crate::database::{

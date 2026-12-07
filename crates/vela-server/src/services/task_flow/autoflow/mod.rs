@@ -20,7 +20,7 @@ use wiki::Wiki;
 
 pub(crate) mod attempts;
 mod cycle;
-pub(crate) mod ledger;
+pub(crate) use crate::database::autoflow_ledger as ledger;
 mod plan;
 mod prompt;
 mod signature;

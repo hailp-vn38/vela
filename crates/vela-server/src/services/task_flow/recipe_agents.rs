@@ -33,6 +33,6 @@ pub(super) fn playlist_selector_agent(
     .with_allowed_tools([PLAYLIST_COMPLETION_TOOL])
     .with_steps(SELECTOR_MAX_STEPS)
     .with_context_limit_tokens(SELECTOR_CONTEXT_LIMIT_TOKENS);
-    selector.limits = daily_root.limits.clone();
+    selector.limits = daily_root.limits;
     Ok(selector)
 }

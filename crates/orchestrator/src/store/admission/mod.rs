@@ -6,8 +6,8 @@ use super::SessionStore;
 use super::artifact::PublishError;
 use super::codec::{budget_json, db, new_id, text_json};
 use super::types::{ChildAdmission, ChildAdmitError, ChildTarget, RunRoute};
-use crate::error::{ErrorCode, OrchestratorError};
 use crate::artifact::StagedArtifact;
+use crate::error::{ErrorCode, OrchestratorError};
 use crate::types::{AcceptedTurn, CallerContext, RunBudget};
 use sqlx::Row;
 
@@ -19,8 +19,10 @@ pub(crate) struct StagedInputs<'a> {
 }
 
 impl StagedInputs<'_> {
-    pub(crate) const NONE: StagedInputs<'static> =
-        StagedInputs { artifacts: &[], workspace_quota_bytes: 0 };
+    pub(crate) const NONE: StagedInputs<'static> = StagedInputs {
+        artifacts: &[],
+        workspace_quota_bytes: 0,
+    };
 }
 
 pub(in crate::store) enum AdmitInTxError {
@@ -71,14 +73,8 @@ impl SessionStore {
                 }
             };
 
-        if let Err(err) = Self::insert_staged_in_tx(
-            &mut tx,
-            caller,
-            session_id,
-            &turn.turn_id,
-            staged,
-        )
-        .await
+        if let Err(err) =
+            Self::insert_staged_in_tx(&mut tx, caller, session_id, &turn.turn_id, staged).await
         {
             let _ = tx.rollback().await;
             return Err(err);

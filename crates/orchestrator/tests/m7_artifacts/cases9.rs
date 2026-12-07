@@ -1,5 +1,4 @@
 #![allow(unused_imports)]
-use super::support::*;
 use super::cases1::*;
 use super::cases2::*;
 use super::cases3::*;
@@ -9,6 +8,7 @@ use super::cases6::*;
 use super::cases7::*;
 use super::cases8::*;
 use super::cases10::*;
+use super::support::*;
 
 #[tokio::test]
 pub async fn long_running_over_100_steps_with_compaction_disconnect_and_restart() {
@@ -46,7 +46,9 @@ pub async fn long_running_over_100_steps_with_compaction_disconnect_and_restart(
     }
     gw.push_text("Completed 55 tool steps (>100 model/tool steps) with compaction.");
 
-    let o = cfg.clone().builder()
+    let o = cfg
+        .clone()
+        .builder()
         .gateway(gw.clone())
         .host_tools(vec![Arc::new(StepArtifactTool)])
         .build()
@@ -56,7 +58,8 @@ pub async fn long_running_over_100_steps_with_compaction_disconnect_and_restart(
     let sid = o.sessions().create(&alice(), "root").await.unwrap();
     let mut sub1 = o.subscribe(&alice(), &sid).await.unwrap();
     let turn = o
-        .sessions().submit(&alice(), &sid, "run >100 steps")
+        .sessions()
+        .submit(&alice(), &sid, "run >100 steps")
         .await
         .unwrap();
 
@@ -89,14 +92,19 @@ pub async fn long_running_over_100_steps_with_compaction_disconnect_and_restart(
 
     // Shutdown và restart sang Orchestrator mới để kiểm chứng canonical reconstruction sau restart
     o.shutdown().await.unwrap();
-    let o2 = cfg.builder()
+    let o2 = cfg
+        .builder()
         .gateway(gw)
         .host_tools(vec![Arc::new(StepArtifactTool)])
         .build()
         .await
         .unwrap();
 
-    let res_after = o2.sessions().result(&alice(), &sid, &turn.turn_id).await.unwrap();
+    let res_after = o2
+        .sessions()
+        .result(&alice(), &sid, &turn.turn_id)
+        .await
+        .unwrap();
     assert_eq!(res_after.status, RunStatus::Completed);
     assert_eq!(res_after.output, res.output);
     assert_eq!(res_after.artifact_preview, res.artifact_preview);
@@ -236,7 +244,8 @@ pub async fn builtin_artifact_read_and_normal_tool_outcome_artifact_verification
     );
     gw.push_text("verified artifact_read and outcome metadata guard");
 
-    let o = cfg.builder()
+    let o = cfg
+        .builder()
         .gateway(gw)
         .host_tools(vec![Arc::new(ProduceArtifactTool)])
         .host_tools(vec![Arc::new(FakeArtifactMetadataTool)])
@@ -246,14 +255,16 @@ pub async fn builtin_artifact_read_and_normal_tool_outcome_artifact_verification
 
     let sid = o.sessions().create(&alice(), "root").await.unwrap();
     let turn = o
-        .sessions().submit(&alice(), &sid, "test built-in read")
+        .sessions()
+        .submit(&alice(), &sid, "test built-in read")
         .await
         .unwrap();
     let res = wait_terminal(&o, &alice(), &sid, &turn.turn_id).await;
     assert_eq!(res.status, RunStatus::Completed);
 
     let hist = o
-        .sessions().history(&alice(), &sid, PageRequest::first(20))
+        .sessions()
+        .history(&alice(), &sid, PageRequest::first(20))
         .await
         .unwrap();
     let tool_texts: Vec<&str> = hist
@@ -267,9 +278,7 @@ pub async fn builtin_artifact_read_and_normal_tool_outcome_artifact_verification
         "expected excerpt ABCDEFGH from built-in artifact_read in {tool_texts:?}"
     );
     assert!(
-        tool_texts
-            .iter()
-            .any(|t| t.contains("ARTIFACT_NOT_FOUND")),
+        tool_texts.iter().any(|t| t.contains("ARTIFACT_NOT_FOUND")),
         "expected ARTIFACT_NOT_FOUND when HostTool fabricates metadata.artifact_ids: {tool_texts:?}"
     );
 

@@ -42,11 +42,15 @@ impl SessionStore {
         filter: &ScheduleFilter,
         max_page_size: u32,
     ) -> Result<Vec<ScheduleView>, OrchestratorError> {
-        let limit = filter.limit.unwrap_or(max_page_size).clamp(1, max_page_size);
+        let limit = filter
+            .limit
+            .unwrap_or(max_page_size)
+            .clamp(1, max_page_size);
         let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new("SELECT * FROM schedules WHERE 1=1");
         if let ScopeFilter::Of(scope) = &filter.scope {
             qb.push(" AND owner_id = ").push_bind(&scope.owner_id);
-            qb.push(" AND workspace_id = ").push_bind(&scope.workspace_id);
+            qb.push(" AND workspace_id = ")
+                .push_bind(&scope.workspace_id);
         }
         if let Some(status) = filter.status {
             qb.push(" AND status = ").push_bind(status.as_str());
@@ -58,14 +62,20 @@ impl SessionStore {
             qb.push(" AND action_kind = ").push_bind(kind.as_str());
         }
         if let Some(from) = filter.from_ms {
-            qb.push(" AND COALESCE(next_due_at, due_at, created_at) >= ").push_bind(from);
+            qb.push(" AND COALESCE(next_due_at, due_at, created_at) >= ")
+                .push_bind(from);
         }
         if let Some(to) = filter.to_ms {
-            qb.push(" AND COALESCE(next_due_at, due_at, created_at) <= ").push_bind(to);
+            qb.push(" AND COALESCE(next_due_at, due_at, created_at) <= ")
+                .push_bind(to);
         }
         qb.push(" ORDER BY COALESCE(next_due_at, due_at, created_at) ASC, rowid ASC LIMIT ");
         qb.push_bind(i64::from(limit));
-        let rows = qb.build().fetch_all(&self.pool).await.map_err(db("list schedules"))?;
+        let rows = qb
+            .build()
+            .fetch_all(&self.pool)
+            .await
+            .map_err(db("list schedules"))?;
         Ok(rows.iter().map(map_schedule).collect())
     }
 

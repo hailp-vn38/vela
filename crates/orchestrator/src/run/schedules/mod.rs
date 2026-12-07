@@ -2,10 +2,10 @@
 //! orchestrator spawns itself (`scheduler`), each fire creating a Task through the same path as
 //! `Tasks::create`.
 use super::Orchestrator;
-use crate::schedule::{ScheduleFilter, ScheduleKind, ScheduleStatus, ScheduleView};
-use crate::schedule::time::{next_cron_ms, parse_timezone};
-use crate::task::ScopeFilter;
 use crate::OrchestratorError;
+use crate::schedule::time::{next_cron_ms, parse_timezone};
+use crate::schedule::{ScheduleFilter, ScheduleKind, ScheduleStatus, ScheduleView};
+use crate::task::ScopeFilter;
 
 mod create;
 mod scheduler;
@@ -15,15 +15,26 @@ pub(super) use scheduler::Scheduler;
 pub struct Schedules<'a>(pub(super) &'a Orchestrator);
 
 impl Schedules<'_> {
-    pub async fn get(&self, id: &str, scope: &ScopeFilter) -> Result<ScheduleView, OrchestratorError> {
+    pub async fn get(
+        &self,
+        id: &str,
+        scope: &ScopeFilter,
+    ) -> Result<ScheduleView, OrchestratorError> {
         let _admission = self.0.supervisor.admission().await?;
         self.0.tasks.store().get_schedule(scope, id).await
     }
 
     /// Soonest due first, at most `RuntimeConfig::page_size` entries.
-    pub async fn list(&self, filter: &ScheduleFilter) -> Result<Vec<ScheduleView>, OrchestratorError> {
+    pub async fn list(
+        &self,
+        filter: &ScheduleFilter,
+    ) -> Result<Vec<ScheduleView>, OrchestratorError> {
         let _admission = self.0.supervisor.admission().await?;
-        self.0.tasks.store().list_schedules(filter, self.0.runtime.page_size).await
+        self.0
+            .tasks
+            .store()
+            .list_schedules(filter, self.0.runtime.page_size)
+            .await
     }
 
     /// Marks the schedule done; it never fires again.
@@ -36,11 +47,22 @@ impl Schedules<'_> {
         let _admission = self.0.supervisor.admission().await?;
         let core = &self.0.tasks;
         core.store()
-            .set_schedule_status(scope, id, ScheduleStatus::Completed, None, note, core.now_ms())
+            .set_schedule_status(
+                scope,
+                id,
+                ScheduleStatus::Completed,
+                None,
+                note,
+                core.now_ms(),
+            )
             .await
     }
 
-    pub async fn pause(&self, id: &str, scope: &ScopeFilter) -> Result<ScheduleView, OrchestratorError> {
+    pub async fn pause(
+        &self,
+        id: &str,
+        scope: &ScopeFilter,
+    ) -> Result<ScheduleView, OrchestratorError> {
         let _admission = self.0.supervisor.admission().await?;
         let core = &self.0.tasks;
         core.store()
@@ -50,7 +72,11 @@ impl Schedules<'_> {
 
     /// A cron schedule continues from the next matching time after now; a one-shot returns to
     /// its original due time (which fires right away when that is already past).
-    pub async fn resume(&self, id: &str, scope: &ScopeFilter) -> Result<ScheduleView, OrchestratorError> {
+    pub async fn resume(
+        &self,
+        id: &str,
+        scope: &ScopeFilter,
+    ) -> Result<ScheduleView, OrchestratorError> {
         let _admission = self.0.supervisor.admission().await?;
         let core = &self.0.tasks;
         let store = core.store();

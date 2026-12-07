@@ -53,10 +53,15 @@ fn result(status: RunStatus, output: Option<&str>, code: Option<&str>) -> AgentR
 #[test]
 fn missing_or_blank_final_text_becomes_a_placeholder_not_a_panic() {
     for output in [None, Some(""), Some("  \n ")] {
-        let out = settle_result("call", result(RunStatus::Completed, output, None), &limits());
+        let out = settle_result(
+            "call",
+            result(RunStatus::Completed, output, None),
+            &limits(),
+        );
         assert!(!out.failed);
         assert!(
-            out.model_text.contains("Subagent completed without a text response."),
+            out.model_text
+                .contains("Subagent completed without a text response."),
             "{}",
             out.model_text
         );

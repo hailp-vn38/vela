@@ -91,7 +91,7 @@ pub(in crate::app::admin) async fn list_artifacts(
             }
         }
     }
-    entries.sort_by(|a, b| b.artifact.created_at.cmp(&a.artifact.created_at));
+    entries.sort_by_key(|entry| std::cmp::Reverse(entry.artifact.created_at));
     let offset = (page - 1).saturating_mul(size) as usize;
     Json(project_artifact_catalog_page(&entries, offset, page, size)).into_response()
 }

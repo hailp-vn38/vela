@@ -15,7 +15,8 @@ async fn child_uses_its_own_definition_and_only_the_hosts_child_ceiling() {
 
     // Policy của Root chỉ thu hẹp Root: child vẫn dùng tool của chính nó (write_file chạy).
     let root_only = o
-        .sessions().create_with_policy(
+        .sessions()
+        .create_with_policy(
             &alice(),
             "root",
             SessionPolicy::default().with_allowed_tools(["subagent"]),
@@ -37,7 +38,8 @@ async fn child_uses_its_own_definition_and_only_the_hosts_child_ceiling() {
 
     // Trần child do host đặt: write_file bị chặn, chỉ read_note được quảng bá.
     let capped = o
-        .sessions().create_with_policy(
+        .sessions()
+        .create_with_policy(
             &alice(),
             "root",
             SessionPolicy::default().with_child_allowed_tools(["read_note"]),
@@ -79,7 +81,8 @@ async fn host_cannot_submit_directly_into_a_child_session() {
 
     // Child đang rảnh vẫn không nhận input trực tiếp từ host.
     let e = o
-        .sessions().submit(&alice(), &child, "direct")
+        .sessions()
+        .submit(&alice(), &child, "direct")
         .await
         .unwrap_err();
     assert_eq!(e.code(), ErrorCode::PermissionDenied);
@@ -161,10 +164,7 @@ async fn at13_fake_proves_routing_selection_follows_the_child_definition() {
         .unwrap();
     assert_eq!(row.get::<String, _>(0), "fake");
     assert_eq!(row.get::<String, _>(1), "model-y");
-    assert_eq!(
-        row.get::<Option<String>, _>(2).as_deref(),
-        Some("scripted")
-    );
+    assert_eq!(row.get::<Option<String>, _>(2).as_deref(), Some("scripted"));
 }
 
 #[tokio::test]
@@ -196,7 +196,8 @@ async fn at14_no_second_run_can_enter_an_active_child_and_history_stays_clean() 
     }
     let child = links(&env, &sid).await[0].child_session_id.clone().unwrap();
     let e = o
-        .sessions().submit(&alice(), &child, "intruder")
+        .sessions()
+        .submit(&alice(), &child, "intruder")
         .await
         .unwrap_err();
     assert_eq!(e.code(), ErrorCode::PermissionDenied);

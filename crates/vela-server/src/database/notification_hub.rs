@@ -1,10 +1,3 @@
-use super::types::{
-    ChannelDeliveryStatusView, DeleteInboxOutput, ExternalChannelKind, InboxListQuery,
-    InboxPageView, MarkReadOutput, NotificationContent, NotificationHubError, NotificationInput,
-    NotificationItemView, NotificationSettingsUpdate, NotificationSettingsView,
-    NotificationSeverity, NotificationSourceKind, NotificationTopic, OutboxDeliveryStatus,
-    TelegramChannelSettingsView, WebUiChannelSettingsView, ZaloChannelSettingsView,
-};
 use crate::database::{
     Database,
     audit::{AuditOutcome, audit, audit_conflict},
@@ -12,6 +5,13 @@ use crate::database::{
     secrets::{
         SecretRef, SecretResolveError, SecretResolver, SecretValue, notification_channel_secret_env,
     },
+};
+use crate::services::notification_hub::types::{
+    ChannelDeliveryStatusView, DeleteInboxOutput, ExternalChannelKind, InboxListQuery,
+    InboxPageView, MarkReadOutput, NotificationContent, NotificationHubError, NotificationInput,
+    NotificationItemView, NotificationSettingsUpdate, NotificationSettingsView,
+    NotificationSeverity, NotificationSourceKind, NotificationTopic, OutboxDeliveryStatus,
+    TelegramChannelSettingsView, WebUiChannelSettingsView, ZaloChannelSettingsView,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -23,7 +23,7 @@ const DEFAULT_PAGE_SIZE: u32 = 30;
 const MAX_PAGE_SIZE: u32 = 100;
 const STALE_SENDING_TIMEOUT_MS: i64 = 60_000;
 
-pub(super) fn now_millis() -> i64 {
+pub(crate) fn now_millis() -> i64 {
     chrono::Utc::now().timestamp_millis()
 }
 
@@ -48,7 +48,7 @@ fn truncate_utf8(input: &str, max_bytes: usize) -> String {
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
-pub(super) struct TelegramTargetConfig {
+pub(crate) struct TelegramTargetConfig {
     #[serde(default)]
     pub chat_id: String,
     #[serde(default)]
@@ -56,7 +56,7 @@ pub(super) struct TelegramTargetConfig {
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
-pub(super) struct ZaloTargetConfig {
+pub(crate) struct ZaloTargetConfig {
     #[serde(default)]
     pub recipient_id: String,
 }
@@ -87,7 +87,7 @@ struct OutboxStatusRow {
 }
 
 #[derive(FromRow)]
-pub(super) struct ChannelConfigRow {
+pub(crate) struct ChannelConfigRow {
     pub channel_kind: String,
     pub enabled: i64,
     pub target_json: String,
@@ -96,7 +96,7 @@ pub(super) struct ChannelConfigRow {
 }
 
 #[derive(Debug, Clone)]
-pub(super) struct ClaimedDeliveryAttempt {
+pub(crate) struct ClaimedDeliveryAttempt {
     pub outbox_id: String,
     pub notification_id: String,
     pub channel: ExternalChannelKind,
@@ -192,7 +192,7 @@ async fn hydrate_optional_inbox_row(
     Ok(Some(row_to_item(row, deliveries)))
 }
 
-pub(super) async fn get_inbox_item_by_id(
+pub(crate) async fn get_inbox_item_by_id(
     db: &Database,
     id: &str,
 ) -> Result<Option<NotificationItemView>, NotificationHubError> {
@@ -226,7 +226,7 @@ async fn get_inbox_item_by_dedup_key(
     hydrate_optional_inbox_row(db, row).await
 }
 
-pub(super) async fn publish_to_store(
+pub(crate) async fn publish_to_store(
     db: &Database,
     input: NotificationInput,
 ) -> Result<(NotificationItemView, bool), NotificationHubError> {
@@ -347,7 +347,7 @@ pub(super) async fn publish_to_store(
     Ok((created, true))
 }
 
-pub(super) async fn count_unread(db: &Database) -> Result<u64, NotificationHubError> {
+pub(crate) async fn count_unread(db: &Database) -> Result<u64, NotificationHubError> {
     let unread: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM notifications_inbox WHERE is_read = 0")
             .fetch_one(db.pool())
@@ -356,7 +356,7 @@ pub(super) async fn count_unread(db: &Database) -> Result<u64, NotificationHubEr
     Ok(unread.max(0) as u64)
 }
 
-pub(super) async fn list_inbox_from_store(
+pub(crate) async fn list_inbox_from_store(
     db: &Database,
     query: &InboxListQuery,
 ) -> Result<InboxPageView, NotificationHubError> {
@@ -427,7 +427,7 @@ pub(super) async fn list_inbox_from_store(
     })
 }
 
-pub(super) async fn mark_read_in_store(
+pub(crate) async fn mark_read_in_store(
     db: &Database,
     ids: &[String],
     mark_all: bool,
@@ -470,7 +470,7 @@ pub(super) async fn mark_read_in_store(
     })
 }
 
-pub(super) async fn delete_inbox_in_store(
+pub(crate) async fn delete_inbox_in_store(
     db: &Database,
     id: Option<&str>,
     read_only: bool,
@@ -509,7 +509,7 @@ fn has_env_fallback(secret_resolver: &dyn SecretResolver, channel: ExternalChann
     secret_resolver.resolve(&secret_ref).is_ok()
 }
 
-pub(super) async fn load_channel_config_row(
+pub(crate) async fn load_channel_config_row(
     db: &Database,
     channel: ExternalChannelKind,
 ) -> Result<ChannelConfigRow, NotificationHubError> {
@@ -523,7 +523,7 @@ pub(super) async fn load_channel_config_row(
     .map_err(map_sqlx)
 }
 
-pub(super) async fn get_settings_from_store(
+pub(crate) async fn get_settings_from_store(
     db: &Database,
     secret_resolver: &dyn SecretResolver,
 ) -> Result<NotificationSettingsView, NotificationHubError> {
@@ -616,7 +616,7 @@ fn resolve_patched_credential(
     }
 }
 
-pub(super) async fn update_settings_in_store(
+pub(crate) async fn update_settings_in_store(
     db: &Database,
     secret_resolver: &dyn SecretResolver,
     expected_revision: i64,
@@ -770,7 +770,7 @@ pub(super) async fn update_settings_in_store(
     get_settings_from_store(db, secret_resolver).await
 }
 
-pub(super) async fn claim_due_outbox_batch(
+pub(crate) async fn claim_due_outbox_batch(
     db: &Database,
     limit: u32,
 ) -> Result<Vec<ClaimedDeliveryAttempt>, NotificationHubError> {
@@ -870,7 +870,7 @@ pub(super) async fn claim_due_outbox_batch(
     Ok(claimed)
 }
 
-pub(super) async fn complete_outbox_sent(
+pub(crate) async fn complete_outbox_sent(
     db: &Database,
     outbox_id: &str,
     external_message_id: Option<&str>,
@@ -890,7 +890,7 @@ pub(super) async fn complete_outbox_sent(
     Ok(())
 }
 
-pub(super) async fn complete_outbox_failure(
+pub(crate) async fn complete_outbox_failure(
     db: &Database,
     outbox_id: &str,
     error_code: &str,
@@ -927,7 +927,7 @@ pub(super) async fn complete_outbox_failure(
     Ok(())
 }
 
-pub(super) async fn purge_expired_notifications(
+pub(crate) async fn purge_expired_notifications(
     db: &Database,
 ) -> Result<u64, NotificationHubError> {
     let retention_days: i64 =

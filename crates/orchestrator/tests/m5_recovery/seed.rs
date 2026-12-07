@@ -1,7 +1,6 @@
 //! Writes half-finished runs straight into SQLite for the recovery tests.
 use super::*;
 
-
 /// Dựng dở dang trực tiếp trong SQLite (process "đã chết"): chỉ dùng khi không có
 /// Orchestrator nào đang giữ store.
 pub struct Seed<'a> {

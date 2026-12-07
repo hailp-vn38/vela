@@ -9,6 +9,7 @@ use serde::Serialize;
 use sqlx::FromRow;
 
 mod aliases;
+pub(crate) mod caches;
 pub(crate) mod usage;
 
 #[derive(Clone, Debug, Serialize, FromRow)]

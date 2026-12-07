@@ -90,7 +90,9 @@ pub(super) async fn run(
                     Settled {
                         failed: false,
                         model_text: content.clone(),
-                        result_json: serde_json::json!({"content":content,"metadata":{"skill_id":skill.id}}).to_string(),
+                        result_json:
+                            serde_json::json!({"content":content,"metadata":{"skill_id":skill.id}})
+                                .to_string(),
                         error_code: None,
                     }
                 }

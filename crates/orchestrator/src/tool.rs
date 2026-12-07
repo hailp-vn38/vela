@@ -173,6 +173,9 @@ pub(crate) fn valid_tool_name(name: &str) -> bool {
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
 }
 
+/// Callback that reports tool progress: a message and an optional percentage.
+pub(crate) type ProgressFn = Arc<dyn Fn(&str, Option<u8>) + Send + Sync>;
+
 /// Invocation scope and cooperative cancellation supplied by the runtime.
 #[derive(Clone)]
 pub struct ToolContext {
@@ -181,7 +184,7 @@ pub struct ToolContext {
     pub(crate) artifacts: Arc<dyn ToolArtifacts>,
     pub(crate) checkpoint: Arc<dyn ToolCheckpoint>,
     pub(crate) operation: Arc<dyn ToolOperationHandle>,
-    pub(crate) progress: Option<Arc<dyn Fn(&str, Option<u8>) + Send + Sync>>,
+    pub(crate) progress: Option<ProgressFn>,
 }
 
 impl ToolContext {

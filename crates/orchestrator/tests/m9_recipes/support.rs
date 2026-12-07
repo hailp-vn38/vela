@@ -13,7 +13,9 @@ pub struct Env {
 
 impl Env {
     pub fn new() -> Self {
-        Self { dir: tempfile::tempdir().unwrap() }
+        Self {
+            dir: tempfile::tempdir().unwrap(),
+        }
     }
 
     pub fn config(&self) -> OrchestratorConfig {
@@ -51,7 +53,10 @@ impl Env {
 
 pub fn recipe_task(id: &str, params: Value) -> CreateTask {
     let mut req = CreateTask::new("", "");
-    req.recipe = Some(TaskRecipeRequest { id: id.into(), params });
+    req.recipe = Some(TaskRecipeRequest {
+        id: id.into(),
+        params,
+    });
     req
 }
 
@@ -66,7 +71,10 @@ pub async fn wait_for_status(o: &Orchestrator, id: &str, want: TaskStatus) -> Ta
         if task.status == want {
             return task;
         }
-        assert!(tokio::time::Instant::now() < deadline, "Task did not reach {want:?}: {task:?}");
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "Task did not reach {want:?}: {task:?}"
+        );
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
 }
@@ -74,7 +82,10 @@ pub async fn wait_for_status(o: &Orchestrator, id: &str, want: TaskStatus) -> Ta
 pub async fn wait_for_count(calls: &std::sync::atomic::AtomicUsize, expected: usize) {
     let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
     while calls.load(std::sync::atomic::Ordering::SeqCst) < expected {
-        assert!(tokio::time::Instant::now() < deadline, "tool call did not start");
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "tool call did not start"
+        );
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
 }

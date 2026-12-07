@@ -21,8 +21,16 @@ impl Artifacts<'_> {
     ) -> Result<ArtifactRef, OrchestratorError> {
         let _admission = self.0.supervisor.admission().await?;
         self.0.store.authorize(caller, session_id).await?;
-        if !self.0.store.artifact_turn_exists(session_id, turn_id).await? {
-            return Err(OrchestratorError::new(ErrorCode::NotFound, "turn not found"));
+        if !self
+            .0
+            .store
+            .artifact_turn_exists(session_id, turn_id)
+            .await?
+        {
+            return Err(OrchestratorError::new(
+                ErrorCode::NotFound,
+                "turn not found",
+            ));
         }
         let scope = ArtifactWriteScope {
             owner_id: caller.owner_id.clone(),

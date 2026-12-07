@@ -1,8 +1,6 @@
 //! Host tools the recipe tests call.
 use async_trait::async_trait;
-use orchestrator::{
-    HostTool, ToolContext, ToolDescriptor, ToolEffect, ToolError, ToolOutcome,
-};
+use orchestrator::{HostTool, ToolContext, ToolDescriptor, ToolEffect, ToolError, ToolOutcome};
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -31,7 +29,11 @@ pub struct RecipeReadTool(pub Arc<AtomicUsize>);
 #[async_trait]
 impl HostTool for RecipeReadTool {
     fn descriptor(&self) -> ToolDescriptor {
-        descriptor("recipe_read", "Read a recipe input once.", ToolEffect::ReadOnly)
+        descriptor(
+            "recipe_read",
+            "Read a recipe input once.",
+            ToolEffect::ReadOnly,
+        )
     }
 
     async fn execute(&self, ctx: ToolContext, _args: Value) -> Result<ToolOutcome, ToolError> {
@@ -87,30 +89,52 @@ impl HostTool for PlaylistTool {
     fn descriptor(&self) -> ToolDescriptor {
         ToolDescriptor {
             input_schema: json!({"type":"object","properties":{"video_id":{"type":"string"}}}),
-            ..descriptor(self.name, "Playlist ledger and transcript output.", ToolEffect::ReadOnly)
+            ..descriptor(
+                self.name,
+                "Playlist ledger and transcript output.",
+                ToolEffect::ReadOnly,
+            )
         }
     }
 
     async fn execute(&self, ctx: ToolContext, args: Value) -> Result<ToolOutcome, ToolError> {
         let content = if self.name == "collection_status" {
             let fetched = self.ledger.fetched.lock().unwrap();
-            let next: Vec<_> = VIDEO_IDS.iter().filter(|id| !fetched.contains(**id)).collect();
-            self.ledger.remaining_observations.lock().unwrap().push(next.len());
+            let next: Vec<_> = VIDEO_IDS
+                .iter()
+                .filter(|id| !fetched.contains(**id))
+                .collect();
+            self.ledger
+                .remaining_observations
+                .lock()
+                .unwrap()
+                .push(next.len());
             let entries = next
                 .iter()
                 .enumerate()
                 .map(|(i, id)| format!("{}. video_id={id} title=Video {id}", i + 1))
                 .collect::<Vec<_>>()
                 .join("\n");
-            format!("TOTAL: {} | REMAINING: {}\nNEXT:\n{entries}", VIDEO_IDS.len(), next.len())
+            format!(
+                "TOTAL: {} | REMAINING: {}\nNEXT:\n{entries}",
+                VIDEO_IDS.len(),
+                next.len()
+            )
         } else {
             let video_id = args["video_id"].as_str().ok_or_else(|| ToolError {
                 code: "INVALID_ARGS".into(),
                 message: "video_id is required".into(),
             })?;
-            self.ledger.fetched.lock().unwrap().insert(video_id.to_owned());
+            self.ledger
+                .fetched
+                .lock()
+                .unwrap()
+                .insert(video_id.to_owned());
             let line = format!("subtitle line with useful words {video_id}\n");
-            format!("TRANSCRIPT {video_id}\n{}", line.repeat(self.fetch_bytes / line.len() + 1))
+            format!(
+                "TRANSCRIPT {video_id}\n{}",
+                line.repeat(self.fetch_bytes / line.len() + 1)
+            )
         };
         Ok(outcome(&ctx, content))
     }
@@ -121,7 +145,11 @@ pub struct SlowBudgetTool(pub Arc<AtomicUsize>);
 #[async_trait]
 impl HostTool for SlowBudgetTool {
     fn descriptor(&self) -> ToolDescriptor {
-        descriptor("slow_budget_tool", "Takes the whole voice active-time budget.", ToolEffect::ReadOnly)
+        descriptor(
+            "slow_budget_tool",
+            "Takes the whole voice active-time budget.",
+            ToolEffect::ReadOnly,
+        )
     }
 
     async fn execute(&self, ctx: ToolContext, _args: Value) -> Result<ToolOutcome, ToolError> {
@@ -141,14 +169,21 @@ pub struct SlowTool {
 #[async_trait]
 impl HostTool for SlowTool {
     fn descriptor(&self) -> ToolDescriptor {
-        descriptor(self.name, "Wait until the Task is cancelled.", ToolEffect::ReadOnly)
+        descriptor(
+            self.name,
+            "Wait until the Task is cancelled.",
+            ToolEffect::ReadOnly,
+        )
     }
 
     async fn execute(&self, ctx: ToolContext, _args: Value) -> Result<ToolOutcome, ToolError> {
         self.started.fetch_add(1, Ordering::SeqCst);
         ctx.cancel_token().cancelled().await;
         self.stopped.fetch_add(1, Ordering::SeqCst);
-        Err(ToolError { code: "CANCELLED".into(), message: "cancelled by the Task".into() })
+        Err(ToolError {
+            code: "CANCELLED".into(),
+            message: "cancelled by the Task".into(),
+        })
     }
 }
 

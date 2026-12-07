@@ -109,17 +109,17 @@ fn extract_markdown_with_anydoc(
             if let Ok(mut doc) = lopdf::Document::load_mem(bytes) {
                 doc.delete_pages(&pages);
                 let mut stripped_buf = Vec::new();
-                if doc.save_to(&mut stripped_buf).is_ok() {
-                    if let Ok(md) = anydoc::to_markdown_bytes(&stripped_buf, Format::Pdf) {
-                        let note = format!(
-                            "> *[Lưu ý từ `anydoc`: Đã trích xuất văn bản từ {}/{} trang PDF; bỏ qua {} trang thuần ảnh: {:?}]*\n\n",
-                            page_count.saturating_sub(pages.len() as u32),
-                            page_count,
-                            pages.len(),
-                            pages
-                        );
-                        return Ok((format!("{note}{md}"), pages, Some(page_count)));
-                    }
+                if doc.save_to(&mut stripped_buf).is_ok()
+                    && let Ok(md) = anydoc::to_markdown_bytes(&stripped_buf, Format::Pdf)
+                {
+                    let note = format!(
+                        "> *[Lưu ý từ `anydoc`: Đã trích xuất văn bản từ {}/{} trang PDF; bỏ qua {} trang thuần ảnh: {:?}]*\n\n",
+                        page_count.saturating_sub(pages.len() as u32),
+                        page_count,
+                        pages.len(),
+                        pages
+                    );
+                    return Ok((format!("{note}{md}"), pages, Some(page_count)));
                 }
             }
 
@@ -213,21 +213,21 @@ fn normalize_anydoc_markdown(
     }
 
     let mut joined = lines_out.join("\n");
-    if let Some(limit) = max_chars.filter(|&n| n > 0) {
-        if joined.chars().count() > limit {
-            let mut cut = String::new();
-            for line in joined.lines() {
-                if cut.chars().count() + line.chars().count() + 1 > limit {
-                    break;
-                }
-                cut.push_str(line);
-                cut.push('\n');
+    if let Some(limit) = max_chars.filter(|&n| n > 0)
+        && joined.chars().count() > limit
+    {
+        let mut cut = String::new();
+        for line in joined.lines() {
+            if cut.chars().count() + line.chars().count() + 1 > limit {
+                break;
             }
-            cut.push_str(&format!(
-                "\n> *[Nội dung PDF được cắt tại ngưỡng {limit} ký tự]*\n"
-            ));
-            joined = cut;
+            cut.push_str(line);
+            cut.push('\n');
         }
+        cut.push_str(&format!(
+            "\n> *[Nội dung PDF được cắt tại ngưỡng {limit} ký tự]*\n"
+        ));
+        joined = cut;
     }
 
     let title = inferred_title.unwrap_or_else(|| humanize_stem(fallback_stem));

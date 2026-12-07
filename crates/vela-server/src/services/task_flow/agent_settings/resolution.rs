@@ -373,7 +373,8 @@ pub(crate) fn build_agent_definitions_with_skills(
     skills: &SkillCatalogSnapshot,
 ) -> Vec<AgentDefinition> {
     let prompts = super::persistence::composed_agent_prompts(settings, cfg.skills_dir.as_deref());
-    let defs = resolve_effective_agents(cfg, settings, catalog, skills)
+
+    resolve_effective_agents(cfg, settings, catalog, skills)
         .into_iter()
         .map(|eff| {
             let resolved = &eff.execution_provider;
@@ -444,9 +445,7 @@ pub(crate) fn build_agent_definitions_with_skills(
             }
             def
         })
-        .collect();
-
-    defs
+        .collect()
 }
 
 /// Synchronous wrapper for tests; runtime callers pass a snapshot from [`catalog_snapshot`].

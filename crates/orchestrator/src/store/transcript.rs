@@ -138,16 +138,15 @@ impl SessionStore {
                     "- invocation id={inv_id} tool={tool} checkpoint_manifest_id={cp_id}"
                 ));
             }
-            if let Some(raw) = res_json {
-                if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
-                    if let Some(meta) = v.get("metadata").filter(|m| !m.is_null()) {
-                        let meta_str = meta.to_string();
-                        if meta_str != "{}" && meta_str.len() <= 512 {
-                            lines.push(format!(
-                                "- invocation id={inv_id} tool={tool} metadata={meta_str}"
-                            ));
-                        }
-                    }
+            if let Some(raw) = res_json
+                && let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw)
+                && let Some(meta) = v.get("metadata").filter(|m| !m.is_null())
+            {
+                let meta_str = meta.to_string();
+                if meta_str != "{}" && meta_str.len() <= 512 {
+                    lines.push(format!(
+                        "- invocation id={inv_id} tool={tool} metadata={meta_str}"
+                    ));
                 }
             }
         }

@@ -82,7 +82,10 @@ pub async fn wait_terminal(o: &Orchestrator, s: &str, t: &str) -> AgentResult {
         if r.status != RunStatus::Running {
             return r;
         }
-        assert!(started.elapsed() < Duration::from_secs(10), "run stuck: {r:?}");
+        assert!(
+            started.elapsed() < Duration::from_secs(10),
+            "run stuck: {r:?}"
+        );
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
 }
@@ -101,7 +104,14 @@ pub async fn history_texts(o: &Orchestrator, s: &str) -> Vec<(MessageRole, Strin
     loop {
         let page = o
             .sessions()
-            .history(&alice(), s, PageRequest { cursor: cursor.clone(), limit: 100 })
+            .history(
+                &alice(),
+                s,
+                PageRequest {
+                    cursor: cursor.clone(),
+                    limit: 100,
+                },
+            )
             .await
             .unwrap();
         out.extend(page.items.into_iter().map(|m| (m.role, m.text)));

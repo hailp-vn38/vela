@@ -1,7 +1,6 @@
 use crate::{database::Database, services::memory::DeviceKind};
-use sqlx::{FromRow, QueryBuilder, Sqlite};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     sync::{Arc, Mutex},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -94,14 +93,6 @@ impl SqlitePresenceStore {
     }
 }
 
-#[derive(FromRow)]
-struct PresenceRow {
-    id: i64,
-    kind: String,
-    last_seen_at: Option<i64>,
-    last_beat_at: Option<i64>,
-}
-
 #[async_trait::async_trait]
 impl PresenceStore for SqlitePresenceStore {
     async fn load(
@@ -111,20 +102,7 @@ impl PresenceStore for SqlitePresenceStore {
         if device_ids.is_empty() {
             return Ok(HashMap::new());
         }
-        let mut unique = HashSet::with_capacity(device_ids.len());
-        let mut builder = QueryBuilder::<Sqlite>::new(
-            "SELECT id, kind, last_seen_at, last_beat_at FROM devices WHERE id IN (",
-        );
-        {
-            let mut separated = builder.separated(",");
-            for id in device_ids.iter().copied().filter(|id| unique.insert(*id)) {
-                separated.push_bind(id);
-            }
-        }
-        builder.push(")");
-        let rows = builder
-            .build_query_as::<PresenceRow>()
-            .fetch_all(self.database.pool())
+        let rows = crate::database::device_presence::load(self.database.pool(), device_ids)
             .await
             .map_err(|_| PresenceStoreError)?;
         Ok(rows
@@ -148,15 +126,12 @@ impl PresenceStore for SqlitePresenceStore {
         last_seen_at: i64,
         last_beat_at: Option<i64>,
     ) -> Result<(), PresenceStoreError> {
-        sqlx::query(
-            "UPDATE devices
-             SET last_seen_at = ?, last_beat_at = COALESCE(?, last_beat_at)
-             WHERE id = ?",
+        crate::database::device_presence::store_seen(
+            self.database.pool(),
+            device_id,
+            last_seen_at,
+            last_beat_at,
         )
-        .bind(last_seen_at)
-        .bind(last_beat_at)
-        .bind(device_id)
-        .execute(self.database.pool())
         .await
         .map_err(|_| PresenceStoreError)?;
         Ok(())

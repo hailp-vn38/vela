@@ -379,7 +379,7 @@ pub(in crate::app::admin) async fn list(
         ..Default::default()
     };
     let listed = match orch.tasks().count(&filter).await {
-        Ok(total) => page_of_tasks(&orch, filter, size as usize)
+        Ok(total) => page_of_tasks(orch, filter, size as usize)
             .await
             .map(|tasks| (total, tasks)),
         Err(e) => Err(e),

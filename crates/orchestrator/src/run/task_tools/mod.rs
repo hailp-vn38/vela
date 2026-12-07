@@ -1,9 +1,9 @@
 //! Task and reminder tools: the raw JSON entry point and the `HostTool` wrappers that register
 //! themselves for every orchestrator.
 use super::Orchestrator;
+use crate::ErrorCode;
 use crate::task::tools::{TaskToolError, TaskToolSpec};
 use crate::task::{TaskScope, TaskSource};
-use crate::ErrorCode;
 use serde_json::Value;
 
 mod args;
@@ -23,13 +23,18 @@ pub struct TaskTools {
 
 impl Clone for Orchestrator {
     fn clone(&self) -> Self {
-        Self { core: self.core.clone() }
+        Self {
+            core: self.core.clone(),
+        }
     }
 }
 
 impl Orchestrator {
     pub fn task_tools(&self) -> TaskTools {
-        TaskTools { orch: self.clone(), source: TaskSource::Api }
+        TaskTools {
+            orch: self.clone(),
+            source: TaskSource::Api,
+        }
     }
 }
 

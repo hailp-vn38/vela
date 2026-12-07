@@ -139,7 +139,9 @@ async fn apply_fire(
     task: &Task,
 ) -> Result<bool, TaskInsertError> {
     let Some(fire) = fire else { return Ok(true) };
-    Ok(fire.apply_in_tx(tx, Some((&task.id, &task.session_id))).await?)
+    Ok(fire
+        .apply_in_tx(tx, Some((&task.id, &task.session_id)))
+        .await?)
 }
 
 impl SessionStore {
@@ -187,7 +189,10 @@ impl SessionStore {
             Ok((turn, _run_id)) => turn,
             Err(AdmitInTxError::Rejected) => {
                 let _ = tx.rollback().await;
-                return Err(self.explain_rejection(&new.caller, &session_id).await.into());
+                return Err(self
+                    .explain_rejection(&new.caller, &session_id)
+                    .await
+                    .into());
             }
             Err(AdmitInTxError::Other(error)) => {
                 let _ = tx.rollback().await;
@@ -198,14 +203,9 @@ impl SessionStore {
                 });
             }
         };
-        if let Err(error) = Self::insert_staged_in_tx(
-            &mut tx,
-            &new.caller,
-            &session_id,
-            &turn.turn_id,
-            staged,
-        )
-        .await
+        if let Err(error) =
+            Self::insert_staged_in_tx(&mut tx, &new.caller, &session_id, &turn.turn_id, staged)
+                .await
         {
             let _ = tx.rollback().await;
             return Err(error.into());

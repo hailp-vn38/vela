@@ -80,13 +80,13 @@ pub fn validate_recipe_params(
                 "value does not match the recipe parameter schema",
             ));
         }
-        if let Some(options) = property.get("enum").and_then(Value::as_array) {
-            if !options.contains(value) {
-                return Err(validation(
-                    &format!("params.{key}"),
-                    "value is not an allowed option",
-                ));
-            }
+        if let Some(options) = property.get("enum").and_then(Value::as_array)
+            && !options.contains(value)
+        {
+            return Err(validation(
+                &format!("params.{key}"),
+                "value is not an allowed option",
+            ));
         }
         if property.get("format").and_then(Value::as_str) == Some("uri") {
             let text = value.as_str().unwrap_or_default();
@@ -193,18 +193,17 @@ pub fn validate_recipe_schema(schema: &Value) -> Result<(), RecipeValidationErro
                 return Err(validation(
                     &format!("{path}.type"),
                     "unsupported recipe parameter type",
-                ))
-            }
-        }
-        if let Some(options) = property.get("enum") {
-            if !options.as_array().is_some_and(|values| !values.is_empty()) {
-                return Err(validation(
-                    &format!("{path}.enum"),
-                    "enum must be a non-empty array",
                 ));
             }
+        }
+        if let Some(options) = property.get("enum")
+            && !options.as_array().is_some_and(|values| !values.is_empty())
+        {
+            return Err(validation(
+                &format!("{path}.enum"),
+                "enum must be a non-empty array",
+            ));
         }
     }
     Ok(())
 }
-

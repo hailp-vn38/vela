@@ -31,7 +31,11 @@ async fn at42_latest_attempt_owns_the_result_and_final_pointer() {
     .unwrap();
     wait_until(|| gw.call_count() == 2).await;
 
-    let running = o.sessions().result(&alice(), &sid, &t.turn_id).await.unwrap();
+    let running = o
+        .sessions()
+        .result(&alice(), &sid, &t.turn_id)
+        .await
+        .unwrap();
     assert_eq!(running.run_id, "run-attempt-1");
     assert_eq!(running.attempt, 1);
     assert_eq!(running.status, RunStatus::Running);
@@ -65,9 +69,15 @@ async fn at46_every_model_request_carries_base_then_agent_prompt() {
     let reqs = gw.requests();
     assert_eq!(reqs.len(), 3);
     for r in &reqs {
-        assert!(r.system.starts_with(BASE.trim_end()), "base must come first");
+        assert!(
+            r.system.starts_with(BASE.trim_end()),
+            "base must come first"
+        );
         assert!(r.system.ends_with(AGENT_PROMPT));
-        assert_eq!((r.provider_id.as_str(), r.model_id.as_str()), ("fake", "model-x"));
+        assert_eq!(
+            (r.provider_id.as_str(), r.model_id.as_str()),
+            ("fake", "model-x")
+        );
     }
     o.shutdown().await.unwrap();
 }
@@ -90,11 +100,19 @@ async fn at50_second_instance_fails_until_owner_releases_safely() {
     // A held run: shutdown must join the worker before releasing the lock.
     let sid = first.sessions().create(&alice(), "root").await.unwrap();
     gw.hold();
-    let turn = first.sessions().submit(&alice(), &sid, "slow").await.unwrap();
+    let turn = first
+        .sessions()
+        .submit(&alice(), &sid, "slow")
+        .await
+        .unwrap();
     wait_until(|| gw.call_count() == 1).await;
     first.shutdown().await.unwrap();
     first.shutdown().await.unwrap(); // idempotent
-    let rejected = first.sessions().submit(&alice(), &sid, "x").await.unwrap_err();
+    let rejected = first
+        .sessions()
+        .submit(&alice(), &sid, "x")
+        .await
+        .unwrap_err();
     assert_eq!(rejected.code(), ErrorCode::ShuttingDown);
 
     // The interrupted turn (`SHUTTING_DOWN`) resumes safely on restart as a new attempt.
@@ -103,7 +121,11 @@ async fn at50_second_instance_fails_until_owner_releases_safely() {
     let r = wait_terminal(&second, &sid, &turn.turn_id).await;
     assert_eq!(r.status, RunStatus::Completed, "{:?}", r.error);
     assert_eq!(r.attempt, 1, "the same turn resumes as a new attempt");
-    let next = second.sessions().submit(&alice(), &sid, "next").await.unwrap();
+    let next = second
+        .sessions()
+        .submit(&alice(), &sid, "next")
+        .await
+        .unwrap();
     let next = wait_terminal(&second, &sid, &next.turn_id).await;
     assert_eq!(next.status, RunStatus::Completed);
     second.shutdown().await.unwrap();
@@ -148,7 +170,11 @@ async fn running_runs_left_by_a_dead_process_are_resumed_not_stuck() {
     assert_eq!(r.status, RunStatus::Completed, "{:?}", r.error);
     assert_eq!(r.attempt, 1);
     assert_eq!(r.output.as_deref(), Some("echo: hello"));
-    assert_eq!(gw.call_count(), 1, "one model request for the resumed attempt");
+    assert_eq!(
+        gw.call_count(),
+        1,
+        "one model request for the resumed attempt"
+    );
     // The session is no longer blocked by the old claim.
     let t = o2.sessions().submit(&alice(), &sid, "ok").await.unwrap();
     wait_terminal(&o2, &sid, &t.turn_id).await;
@@ -186,7 +212,11 @@ async fn crash_window_claim_without_spawn_is_rescheduled_in_live_process() {
 
     // The claim is committed but the trigger is dropped: no task yet.
     let t = o.sessions().submit(&alice(), &sid, "hello").await.unwrap();
-    let pending = o.sessions().result(&alice(), &sid, &t.turn_id).await.unwrap();
+    let pending = o
+        .sessions()
+        .result(&alice(), &sid, &t.turn_id)
+        .await
+        .unwrap();
     assert_eq!(pending.status, RunStatus::Running);
     assert_eq!(gw.call_count(), 0);
 
@@ -232,7 +262,9 @@ async fn concurrent_submit_yields_exactly_one_claim_across_sixteen_callers() {
     for i in 0..16 {
         let (o, sid) = (o.clone(), sid.clone());
         tasks.push(tokio::spawn(async move {
-            o.sessions().submit(&alice(), &sid, &format!("msg-{i}")).await
+            o.sessions()
+                .submit(&alice(), &sid, &format!("msg-{i}"))
+                .await
         }));
     }
     let mut accepted = Vec::new();

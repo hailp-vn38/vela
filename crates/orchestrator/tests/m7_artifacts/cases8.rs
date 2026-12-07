@@ -1,5 +1,4 @@
 #![allow(unused_imports)]
-use super::support::*;
 use super::cases1::*;
 use super::cases2::*;
 use super::cases3::*;
@@ -9,6 +8,7 @@ use super::cases6::*;
 use super::cases7::*;
 use super::cases9::*;
 use super::cases10::*;
+use super::support::*;
 
 #[tokio::test]
 pub async fn workload_3_media_generation_persists_job_id_across_crash_and_reconciles() {
@@ -32,7 +32,9 @@ pub async fn workload_3_media_generation_persists_job_id_across_crash_and_reconc
         )],
     );
 
-    let o = cfg.clone().builder()
+    let o = cfg
+        .clone()
+        .builder()
         .gateway(gw)
         .host_tools(vec![media_tool.clone()])
         .build()
@@ -41,7 +43,8 @@ pub async fn workload_3_media_generation_persists_job_id_across_crash_and_reconc
 
     let sid = o.sessions().create(&alice(), "root").await.unwrap();
     let turn = o
-        .sessions().submit(&alice(), &sid, "generate banner")
+        .sessions()
+        .submit(&alice(), &sid, "generate banner")
         .await
         .unwrap();
 
@@ -89,7 +92,8 @@ pub async fn workload_3_media_generation_persists_job_id_across_crash_and_reconc
     );
     gw2.push_text("Banner generated from existing job media-job-0001.");
 
-    let o2 = cfg.builder()
+    let o2 = cfg
+        .builder()
         .gateway(gw2)
         .host_tools(vec![media_tool])
         .build()

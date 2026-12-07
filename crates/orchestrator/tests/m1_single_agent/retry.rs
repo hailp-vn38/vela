@@ -72,7 +72,10 @@ async fn fast_retry_then_success() {
         .into_iter()
         .map(|r| r.get(0))
         .collect();
-    assert_eq!(outcomes, ["PROVIDER_TIMEOUT", "PROVIDER_UNAVAILABLE", "completed"]);
+    assert_eq!(
+        outcomes,
+        ["PROVIDER_TIMEOUT", "PROVIDER_UNAVAILABLE", "completed"]
+    );
 }
 
 #[tokio::test]
@@ -86,7 +89,11 @@ async fn split_guidance_after_two_limits() {
     let sid = o.sessions().create(&alice(), "root").await.unwrap();
 
     tokio::time::pause();
-    let t = o.sessions().submit(&alice(), &sid, "write a huge report").await.unwrap();
+    let t = o
+        .sessions()
+        .submit(&alice(), &sid, "write a huge report")
+        .await
+        .unwrap();
     let r = wait_terminal(&o, &sid, &t.turn_id).await;
     assert_eq!(r.status, RunStatus::Completed);
     assert_eq!(r.output.as_deref(), Some("concise summary"));
@@ -94,10 +101,16 @@ async fn split_guidance_after_two_limits() {
     let reqs = gw.requests();
     assert_eq!(reqs.len(), 3);
     let has_split = |i: usize| reqs[i].messages.iter().any(|m| m.text.contains(SPLIT));
-    assert!(!has_split(0) && !has_split(1), "guidance only after two limits");
+    assert!(
+        !has_split(0) && !has_split(1),
+        "guidance only after two limits"
+    );
     assert!(has_split(2), "third attempt must carry split guidance");
     let hist = history_texts(&o, &sid).await;
-    assert!(hist.iter().all(|(_, text)| !text.contains(SPLIT)), "{hist:?}");
+    assert!(
+        hist.iter().all(|(_, text)| !text.contains(SPLIT)),
+        "{hist:?}"
+    );
     o.shutdown().await.unwrap();
 }
 
@@ -110,12 +123,20 @@ async fn fast_retry_cancelled() {
     let o = env.build(&gw).await;
     let sid = o.sessions().create(&alice(), "root").await.unwrap();
 
-    let t = o.sessions().submit(&alice(), &sid, "cancel me").await.unwrap();
+    let t = o
+        .sessions()
+        .submit(&alice(), &sid, "cancel me")
+        .await
+        .unwrap();
     wait_until(|| gw.call_count() == 1).await;
     // The worker is now in the 5s sleep of the first fast retry.
     o.sessions().cancel(&alice(), &sid).await.unwrap();
     let r = wait_terminal(&o, &sid, &t.turn_id).await;
     assert_eq!(r.status, RunStatus::Cancelled);
-    assert_eq!(gw.call_count(), 1, "cancel during the sleep must abort the fast retry");
+    assert_eq!(
+        gw.call_count(),
+        1,
+        "cancel during the sleep must abort the fast retry"
+    );
     o.shutdown().await.unwrap();
 }

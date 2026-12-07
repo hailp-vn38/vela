@@ -1,13 +1,13 @@
 //! `reminder_*` handlers (schedules).
-use super::args::{invalid, opt_str, opt_u32, req_str, string_vec};
 use super::TaskTools;
+use super::args::{invalid, opt_str, opt_u32, req_str, string_vec};
+use crate::OrchestratorError;
 use crate::schedule::time::{parse_due_at_ms, parse_timezone};
 use crate::schedule::{
     CreateSchedule, Priority, ScheduleActionKind, ScheduleFilter, ScheduleSessionMode,
     ScheduleStatus,
 };
 use crate::task::{ScopeFilter, TaskScope};
-use crate::OrchestratorError;
 use serde_json::{Value, json};
 
 type Out = Result<Value, OrchestratorError>;
@@ -20,10 +20,13 @@ fn parse_priority(raw: &str) -> Result<Priority, OrchestratorError> {
 }
 
 fn parse_action(raw: &str) -> Result<ScheduleActionKind, OrchestratorError> {
-    [ScheduleActionKind::NotifyOnly, ScheduleActionKind::SpawnTask]
-        .into_iter()
-        .find(|a| a.as_str() == raw)
-        .ok_or_else(|| invalid(format!("unknown action_kind '{raw}'")))
+    [
+        ScheduleActionKind::NotifyOnly,
+        ScheduleActionKind::SpawnTask,
+    ]
+    .into_iter()
+    .find(|a| a.as_str() == raw)
+    .ok_or_else(|| invalid(format!("unknown action_kind '{raw}'")))
 }
 
 fn parse_schedule_status(raw: &str) -> Result<ScheduleStatus, OrchestratorError> {
@@ -43,9 +46,16 @@ impl TaskTools {
     pub(super) async fn reminder_create(&self, scope: &TaskScope, args: &Value) -> Out {
         let target = opt_str(args, "target_agent");
         if let Some(agent) = target
-            && !self.orch.tasks().available_agents().iter().any(|a| a.agent_id == agent)
+            && !self
+                .orch
+                .tasks()
+                .available_agents()
+                .iter()
+                .any(|a| a.agent_id == agent)
         {
-            return Err(invalid(format!("agent '{agent}' cannot be the root of a task")));
+            return Err(invalid(format!(
+                "agent '{agent}' cannot be the root of a task"
+            )));
         }
         let req = CreateSchedule {
             title: req_str(args, "title")?.to_owned(),
@@ -99,7 +109,11 @@ impl TaskTools {
             Some("all") => (None, false),
             Some(raw) => (Some(parse_schedule_status(raw)?), false),
         };
-        let bound = |key| opt_str(args, key).map(|s| parse_due_at_ms(s, tz)).transpose();
+        let bound = |key| {
+            opt_str(args, key)
+                .map(|s| parse_due_at_ms(s, tz))
+                .transpose()
+        };
         let filter = ScheduleFilter {
             scope: ScopeFilter::Of(scope.clone()),
             status,
@@ -132,7 +146,10 @@ impl TaskTools {
 
     pub(super) async fn reminder_delete(&self, scope: &TaskScope, args: &Value) -> Out {
         let id = req_str(args, "reminder_id")?;
-        self.orch.schedules().delete(id, &ScopeFilter::Of(scope.clone())).await?;
+        self.orch
+            .schedules()
+            .delete(id, &ScopeFilter::Of(scope.clone()))
+            .await?;
         Ok(json!({ "reminder_id": id, "deleted": true }))
     }
 }

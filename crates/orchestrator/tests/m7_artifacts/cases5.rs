@@ -1,5 +1,4 @@
 #![allow(unused_imports)]
-use super::support::*;
 use super::cases1::*;
 use super::cases2::*;
 use super::cases3::*;
@@ -9,6 +8,7 @@ use super::cases7::*;
 use super::cases8::*;
 use super::cases9::*;
 use super::cases10::*;
+use super::support::*;
 
 #[tokio::test]
 pub async fn consistent_backup_and_restore_preserves_sqlite_and_artifacts() {
@@ -28,7 +28,9 @@ pub async fn consistent_backup_and_restore_preserves_sqlite_and_artifacts() {
     );
     gw.push_text("backup turn finished");
 
-    let o = cfg.clone().builder()
+    let o = cfg
+        .clone()
+        .builder()
         .gateway(gw.clone())
         .host_tools(vec![Arc::new(ProduceArtifactTool)])
         .build()
@@ -36,7 +38,11 @@ pub async fn consistent_backup_and_restore_preserves_sqlite_and_artifacts() {
         .unwrap();
 
     let sid = o.sessions().create(&alice(), "root").await.unwrap();
-    let turn = o.sessions().submit(&alice(), &sid, "create doc").await.unwrap();
+    let turn = o
+        .sessions()
+        .submit(&alice(), &sid, "create doc")
+        .await
+        .unwrap();
     let orig_res = wait_terminal(&o, &alice(), &sid, &turn.turn_id).await;
     assert_eq!(orig_res.status, RunStatus::Completed);
     assert_eq!(orig_res.artifact_preview.len(), 1);
@@ -68,7 +74,8 @@ pub async fn consistent_backup_and_restore_preserves_sqlite_and_artifacts() {
     // Khởi tạo một Orchestrator hoàn toàn mới trỏ trực tiếp vào `backup_dir`
     let mut restored_cfg = cfg;
     restored_cfg.store_dir = backup_dir;
-    let o_restored = restored_cfg.builder()
+    let o_restored = restored_cfg
+        .builder()
         .gateway(gw)
         .host_tools(vec![Arc::new(ProduceArtifactTool)])
         .build()

@@ -1,12 +1,12 @@
 #[path = "m5_process/harness.rs"]
 mod harness;
 use harness::*;
+use orchestrator::test_support::ScriptedGateway;
 use orchestrator::{ErrorCode, PageRequest, RunStatus, VerifiedToolResolution};
 use sqlx::Row;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
-use orchestrator::test_support::ScriptedGateway;
 
 // ─────────────────────────────── scenarios ───────────────────────────────
 
@@ -38,7 +38,8 @@ async fn at12_at24_at34_at49_at50_sigkill_between_effect_and_result() {
         .expect("owner released by the OS");
     tokio::time::sleep(Duration::from_millis(300)).await;
     let r = o
-        .sessions().result(&alice(), &crashed.session, &crashed.turn)
+        .sessions()
+        .result(&alice(), &crashed.session, &crashed.turn)
         .await
         .unwrap();
     assert_eq!(r.status, RunStatus::Interrupted);
@@ -61,7 +62,8 @@ async fn at12_at24_at34_at49_at50_sigkill_between_effect_and_result() {
     let (inv, status): (String, String) = (row.get(0), row.get(1));
     assert_eq!(status, "interrupted");
     let err = o
-        .sessions().submit(&alice(), &crashed.session, "carry on")
+        .sessions()
+        .submit(&alice(), &crashed.session, "carry on")
         .await
         .unwrap_err();
     assert_eq!(err.code(), ErrorCode::RecoveryBlocked);
@@ -105,7 +107,8 @@ async fn at17_at23_sigkill_at_a_safe_point_resumes_the_same_turn() {
     assert_eq!(r.output.as_deref(), Some("resumed after SIGKILL"));
     assert_eq!(gw.call_count(), 1);
     let history = o
-        .sessions().history(&alice(), &crashed.session, PageRequest::first(100))
+        .sessions()
+        .history(&alice(), &crashed.session, PageRequest::first(100))
         .await
         .unwrap()
         .items;

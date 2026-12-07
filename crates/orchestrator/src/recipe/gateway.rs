@@ -47,11 +47,13 @@ impl RecipeProviderRuntime {
             .iter()
             .filter(|message| message.role == ModelRole::User)
             .find_map(|message| {
-                serde_json::from_str::<Value>(&message.text).ok().or_else(|| {
-                    let original = message.text.split_once("<original_request>")?.1;
-                    let original = original.split_once("</original_request>")?.0.trim();
-                    serde_json::from_str::<Value>(original).ok()
-                })
+                serde_json::from_str::<Value>(&message.text)
+                    .ok()
+                    .or_else(|| {
+                        let original = message.text.split_once("<original_request>")?.1;
+                        let original = original.split_once("</original_request>")?.0.trim();
+                        serde_json::from_str::<Value>(original).ok()
+                    })
             })
     }
 }
@@ -59,7 +61,10 @@ impl RecipeProviderRuntime {
 #[async_trait::async_trait]
 impl ModelGateway for RecipeProviderRuntime {
     fn providers(&self) -> Vec<ModelProvider> {
-        vec![ModelProvider::new(RECIPE_PROVIDER, "task-recipe-runtime:v1")]
+        vec![ModelProvider::new(
+            RECIPE_PROVIDER,
+            "task-recipe-runtime:v1",
+        )]
     }
 
     async fn complete(
@@ -72,7 +77,12 @@ impl ModelGateway for RecipeProviderRuntime {
             return Err(GatewayError::Cancelled);
         }
         let reply = |text: String, tool_calls: Vec<_>| ModelResponse {
-            finish_reason: if tool_calls.is_empty() { "stop" } else { "tool_calls" }.into(),
+            finish_reason: if tool_calls.is_empty() {
+                "stop"
+            } else {
+                "tool_calls"
+            }
+            .into(),
             text,
             tool_calls,
             usage: Some(ModelUsage::new(0, 0)),
@@ -85,7 +95,10 @@ impl ModelGateway for RecipeProviderRuntime {
         match recipe.next(&params, &request.messages) {
             RecipeDecision::ToolCalls(calls) => Ok(reply(String::new(), calls)),
             RecipeDecision::Complete(summary) => Ok(reply(summary, Vec::new())),
-            RecipeDecision::Failed { stop_reason, failed_step } => {
+            RecipeDecision::Failed {
+                stop_reason,
+                failed_step,
+            } => {
                 tracing::error!(%stop_reason, failed_step, "recipe step failed");
                 Err(GatewayError::HostPermanent {
                     code: "RECIPE_STEP_FAILED",

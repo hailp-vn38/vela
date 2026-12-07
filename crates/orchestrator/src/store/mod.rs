@@ -17,12 +17,12 @@ mod task;
 mod tool_operation;
 mod transcript;
 mod types;
-pub(crate) use artifact::{PublishError, PublishScope, StoredArtifact};
 pub(crate) use admission::StagedInputs;
+pub(crate) use artifact::{PublishError, PublishScope, StoredArtifact};
 pub(crate) use observe::EventInfo;
 pub(crate) use recovery::{
-    CODE_EXHAUSTED, CODE_NO_EFFECT, CODE_STORE_UNAVAILABLE, RecoveryPolicy,
-    RecoveryReport, Resolution,
+    CODE_EXHAUSTED, CODE_NO_EFFECT, CODE_STORE_UNAVAILABLE, RecoveryPolicy, RecoveryReport,
+    Resolution,
 };
 pub(crate) use schedule::ScheduleFire;
 pub(crate) use task::{NewTask, ProgressUpdate, TaskInsertError, TerminalUpdate};

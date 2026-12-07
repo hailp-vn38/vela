@@ -14,7 +14,8 @@ async fn restoring_the_original_routing_identity_unblocks_recovery() {
     .unwrap();
     tokio::time::sleep(Duration::from_millis(150)).await;
     assert_eq!(
-        o.sessions().result(&alice(), &sid, "turn-1")
+        o.sessions()
+            .result(&alice(), &sid, "turn-1")
             .await
             .unwrap()
             .error
@@ -154,7 +155,11 @@ async fn cancel_stops_the_active_run_as_cancelled_and_keeps_the_session_usable()
     // Người khác không hủy được; idle session thì cancel là no-op.
     let intruder = CallerContext::new("mallory", "ws1");
     assert_eq!(
-        o.sessions().cancel(&intruder, &sid).await.unwrap_err().code(),
+        o.sessions()
+            .cancel(&intruder, &sid)
+            .await
+            .unwrap_err()
+            .code(),
         ErrorCode::PermissionDenied
     );
     o.sessions().cancel(&alice(), &sid).await.unwrap();
@@ -179,7 +184,11 @@ async fn cancel_stops_the_active_run_as_cancelled_and_keeps_the_session_usable()
         .unwrap();
     tokio::time::sleep(Duration::from_millis(150)).await;
     assert_eq!(
-        o2.sessions().result(&alice(), &sid, &t.turn_id).await.unwrap().status,
+        o2.sessions()
+            .result(&alice(), &sid, &t.turn_id)
+            .await
+            .unwrap()
+            .status,
         RunStatus::Cancelled
     );
     assert_eq!(gw2.call_count(), 0);
@@ -205,7 +214,11 @@ async fn cancel_of_a_parent_propagates_to_the_active_child_without_fake_results(
         .await
         .unwrap();
     let sid = o.sessions().create(&alice(), "root").await.unwrap();
-    let t = o.sessions().submit(&alice(), &sid, "delegate").await.unwrap();
+    let t = o
+        .sessions()
+        .submit(&alice(), &sid, "delegate")
+        .await
+        .unwrap();
     wait_until(|| gw.call_count() == 2).await;
 
     o.sessions().cancel(&alice(), &sid).await.unwrap();
@@ -273,7 +286,11 @@ async fn cancelling_only_the_child_returns_a_technical_result_to_the_parent() {
         .await
         .unwrap();
     let sid = o.sessions().create(&alice(), "root").await.unwrap();
-    let t = o.sessions().submit(&alice(), &sid, "delegate").await.unwrap();
+    let t = o
+        .sessions()
+        .submit(&alice(), &sid, "delegate")
+        .await
+        .unwrap();
     wait_until(|| gw.call_count() == 2).await;
     let mut c = env.sql().await;
     let child_sid: String = sqlx::query("SELECT id FROM sessions WHERE parent_session_id = ?1")
@@ -325,7 +342,10 @@ async fn submit_after_shutdown_is_rejected_before_any_commit() {
     o.shutdown().await.unwrap();
 
     for err in [
-        o.sessions().submit(&alice(), &sid, "late").await.unwrap_err(),
+        o.sessions()
+            .submit(&alice(), &sid, "late")
+            .await
+            .unwrap_err(),
         o.sessions().create(&alice(), "root").await.unwrap_err(),
         o.sessions().cancel(&alice(), &sid).await.unwrap_err(),
     ] {

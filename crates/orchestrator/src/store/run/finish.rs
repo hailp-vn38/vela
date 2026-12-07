@@ -1,9 +1,7 @@
 //! Vòng đời của `agent_runs`: load, usage, steps, kết thúc.
 
 use super::super::SessionStore;
-use super::super::codec::{
-    db, new_id, sanitize_message, text_json, text_of,
-};
+use super::super::codec::{db, new_id, sanitize_message, text_json, text_of};
 use crate::error::{ErrorCode, OrchestratorError};
 use crate::types::{AgentResult, CallerContext, ResultError, RunStatus};
 use sqlx::Row;

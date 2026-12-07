@@ -43,17 +43,35 @@ impl Schedules<'_> {
         let (schedule_kind, due_at, cron_expr, next_due_at, status) =
             if let Some(expr) = req.cron_expr.as_deref().filter(|e| !e.trim().is_empty()) {
                 let (clean, next) = next_cron_ms(expr, tz, now)?;
-                (ScheduleKind::Cron, None, Some(clean), next, ScheduleStatus::Active)
+                (
+                    ScheduleKind::Cron,
+                    None,
+                    Some(clean),
+                    next,
+                    ScheduleStatus::Active,
+                )
             } else if let Some(delay) = req.delay_seconds {
                 let due = i64::try_from(delay)
                     .ok()
                     .and_then(|s| s.checked_mul(1000))
                     .and_then(|ms| now.checked_add(ms))
                     .ok_or_else(|| invalid("delay_seconds is out of range"))?;
-                (ScheduleKind::Once, Some(due), None, due, ScheduleStatus::Pending)
+                (
+                    ScheduleKind::Once,
+                    Some(due),
+                    None,
+                    due,
+                    ScheduleStatus::Pending,
+                )
             } else if let Some(raw) = req.due_at_iso.as_deref().filter(|d| !d.trim().is_empty()) {
                 let due = parse_due_at_ms(raw, tz)?;
-                (ScheduleKind::Once, Some(due), None, due, ScheduleStatus::Pending)
+                (
+                    ScheduleKind::Once,
+                    Some(due),
+                    None,
+                    due,
+                    ScheduleStatus::Pending,
+                )
             } else {
                 return Err(invalid(
                     "schedule requires one of: cron_expr, delay_seconds or due_at_iso",

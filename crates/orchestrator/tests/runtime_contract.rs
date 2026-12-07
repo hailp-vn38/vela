@@ -62,7 +62,7 @@ mod tool_permissions;
 #[path = "runtime_contract/tool_sequence.rs"]
 mod tool_sequence;
 
-#[path = "runtime_contract/tool_progress.rs"]
-mod tool_progress;
 #[path = "runtime_contract/session_policy.rs"]
 mod session_policy;
+#[path = "runtime_contract/tool_progress.rs"]
+mod tool_progress;

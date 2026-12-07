@@ -239,23 +239,21 @@ impl HttpFetcher {
         let mut request = client
             .get(url.clone())
             .header(header::USER_AGENT, self.config.user_agent.as_str());
-        if first_hop {
-            if let Some(validators) = validators {
-                if let Some(etag) = &validators.etag {
-                    request = request.header(
-                        header::IF_NONE_MATCH,
-                        HeaderValue::from_str(etag)
-                            .map_err(|_| FetchError::Blocked("invalid ETag validator".into()))?,
-                    );
-                }
-                if let Some(last_modified) = &validators.last_modified {
-                    request = request.header(
-                        header::IF_MODIFIED_SINCE,
-                        HeaderValue::from_str(last_modified).map_err(|_| {
-                            FetchError::Blocked("invalid Last-Modified validator".into())
-                        })?,
-                    );
-                }
+        if first_hop && let Some(validators) = validators {
+            if let Some(etag) = &validators.etag {
+                request = request.header(
+                    header::IF_NONE_MATCH,
+                    HeaderValue::from_str(etag)
+                        .map_err(|_| FetchError::Blocked("invalid ETag validator".into()))?,
+                );
+            }
+            if let Some(last_modified) = &validators.last_modified {
+                request = request.header(
+                    header::IF_MODIFIED_SINCE,
+                    HeaderValue::from_str(last_modified).map_err(|_| {
+                        FetchError::Blocked("invalid Last-Modified validator".into())
+                    })?,
+                );
             }
         }
 

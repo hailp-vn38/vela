@@ -49,7 +49,10 @@ async fn shutdown_joins_background_tasks() {
         .unwrap();
     entered.notified().await;
     let metrics = tokio::runtime::Handle::current().metrics();
-    assert!(metrics.num_alive_tasks() > 0, "supervisor, scheduler and the run are alive");
+    assert!(
+        metrics.num_alive_tasks() > 0,
+        "supervisor, scheduler and the run are alive"
+    );
     orch.shutdown().await.unwrap();
     assert!(stopped.load(std::sync::atomic::Ordering::SeqCst));
     // Every task the orchestrator spawned (supervisor, scheduler, watchers, runs) has ended.
@@ -150,10 +153,10 @@ async fn subscriber_receives_model_text_preview() {
         .unwrap();
     let event = tokio::time::timeout(std::time::Duration::from_secs(2), async {
         loop {
-            if let Some(orchestrator::FeedItem::Event(event)) = feed.recv().await {
-                if event.event_type == "text.delta" {
-                    break event;
-                }
+            if let Some(orchestrator::FeedItem::Event(event)) = feed.recv().await
+                && event.event_type == "text.delta"
+            {
+                break event;
             }
         }
     })
@@ -181,10 +184,10 @@ async fn subscriber_receives_committed_run_started_event() {
         .unwrap();
     let event = tokio::time::timeout(std::time::Duration::from_secs(2), async {
         loop {
-            if let Some(orchestrator::FeedItem::Event(event)) = feed.recv().await {
-                if event.event_type == "run.started" {
-                    break event;
-                }
+            if let Some(orchestrator::FeedItem::Event(event)) = feed.recv().await
+                && event.event_type == "run.started"
+            {
+                break event;
             }
         }
     })
@@ -274,8 +277,10 @@ async fn shutdown_drain_allows_active_turn_to_finish() {
     let dir = tempfile::tempdir().unwrap();
     let entered = Arc::new(tokio::sync::Notify::new());
     let release = Arc::new(tokio::sync::Notify::new());
-    let mut runtime = orchestrator::RuntimeConfig::default();
-    runtime.shutdown_drain = std::time::Duration::from_secs(1);
+    let runtime = orchestrator::RuntimeConfig {
+        shutdown_drain: std::time::Duration::from_secs(1),
+        ..Default::default()
+    };
     let gateway = Arc::new(DrainGateway {
         entered: entered.clone(),
         release: release.clone(),
@@ -314,8 +319,10 @@ async fn shutdown_drain_allows_active_turn_to_finish() {
 async fn supervisor_sweep_recovers_dropped_admission_trigger() {
     let dir = tempfile::tempdir().unwrap();
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-    let mut runtime = orchestrator::RuntimeConfig::default();
-    runtime.supervisor_sweep = std::time::Duration::from_millis(100);
+    let runtime = orchestrator::RuntimeConfig {
+        supervisor_sweep: std::time::Duration::from_millis(100),
+        ..Default::default()
+    };
     let orch = Orchestrator::builder(OrchestratorConfig::new(dir.path()).with_runtime(runtime))
         .gateway(Arc::new(RecordingGateway(tx)))
         .agents(vec![AgentDefinition::new("agent", "provider", "model")])

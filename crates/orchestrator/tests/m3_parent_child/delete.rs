@@ -22,12 +22,20 @@ async fn delete_session_removes_whole_family_and_only_that_family() {
 
     // Child không phải đích xoá; caller khác bị từ chối; không đổi gì.
     assert_eq!(
-        o.sessions().delete(&alice(), &child).await.unwrap_err().code(),
+        o.sessions()
+            .delete(&alice(), &child)
+            .await
+            .unwrap_err()
+            .code(),
         ErrorCode::InvalidInput
     );
     let stranger = CallerContext::new("mallory", "ws1");
     assert_eq!(
-        o.sessions().delete(&stranger, &sid).await.unwrap_err().code(),
+        o.sessions()
+            .delete(&stranger, &sid)
+            .await
+            .unwrap_err()
+            .code(),
         ErrorCode::PermissionDenied
     );
     assert!(o.sessions().get(&alice(), &child).await.is_ok());
@@ -40,7 +48,11 @@ async fn delete_session_removes_whole_family_and_only_that_family() {
         );
     }
     assert_eq!(
-        o.sessions().delete(&alice(), &sid).await.unwrap_err().code(),
+        o.sessions()
+            .delete(&alice(), &sid)
+            .await
+            .unwrap_err()
+            .code(),
         ErrorCode::NotFound
     );
     // Session khác còn nguyên.
@@ -70,14 +82,19 @@ async fn delete_session_is_busy_while_a_run_is_active() {
     gw.push_text("late");
     let turn = o.sessions().submit(&alice(), &sid, "go").await.unwrap();
     assert_eq!(
-        o.sessions().delete(&alice(), &sid).await.unwrap_err().code(),
+        o.sessions()
+            .delete(&alice(), &sid)
+            .await
+            .unwrap_err()
+            .code(),
         ErrorCode::SessionBusy
     );
     assert!(o.sessions().get(&alice(), &sid).await.is_ok());
     o.sessions().cancel(&alice(), &sid).await.unwrap();
     gw.release();
     for _ in 0..500 {
-        if o.sessions().result(&alice(), &sid, &turn.turn_id)
+        if o.sessions()
+            .result(&alice(), &sid, &turn.turn_id)
             .await
             .unwrap()
             .status

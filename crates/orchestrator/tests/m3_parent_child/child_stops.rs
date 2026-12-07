@@ -32,7 +32,11 @@ async fn child_exhausted_structured() {
     let turn = o.sessions().submit(&alice(), &sid, "go").await.unwrap();
     let started = std::time::Instant::now();
     let r = loop {
-        let res = o.sessions().result(&alice(), &sid, &turn.turn_id).await.unwrap();
+        let res = o
+            .sessions()
+            .result(&alice(), &sid, &turn.turn_id)
+            .await
+            .unwrap();
         if res.status.is_terminal() {
             break res;
         }
@@ -72,7 +76,11 @@ async fn child_exhausted_structured() {
     assert_eq!(parsed["retryable"], json!(true));
     assert_eq!(parsed["partial_result"], json!("probe:partial-chunk"));
 
-    let child_res = o.sessions().result(&alice(), &child_sid, &child_turn).await.unwrap();
+    let child_res = o
+        .sessions()
+        .result(&alice(), &child_sid, &child_turn)
+        .await
+        .unwrap();
     assert_eq!(child_res.status, RunStatus::Failed);
     assert_eq!(
         child_res.partial_output.as_deref(),
@@ -113,7 +121,11 @@ async fn cancel_tree_while_child_renders() {
 
     let started = std::time::Instant::now();
     let r = loop {
-        let res = o.sessions().result(&alice(), &sid, &turn.turn_id).await.unwrap();
+        let res = o
+            .sessions()
+            .result(&alice(), &sid, &turn.turn_id)
+            .await
+            .unwrap();
         if res.status.is_terminal() {
             break res;
         }
@@ -138,7 +150,11 @@ async fn cancel_tree_while_child_renders() {
     let child_turn: String = row.get("child_turn_id");
 
     let child_res = loop {
-        let res = o.sessions().result(&alice(), &child_sid, &child_turn).await.unwrap();
+        let res = o
+            .sessions()
+            .result(&alice(), &child_sid, &child_turn)
+            .await
+            .unwrap();
         if res.status.is_terminal() {
             break res;
         }

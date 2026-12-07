@@ -1,10 +1,10 @@
 //! Vault health check (`maintain().lint()`): ported from `llm-wiki-rs` `wiki/linter.rs`.
 
 use super::Maintain;
+use super::lint_report::*;
 use crate::WikiError;
 use crate::corpus::{Corpus, Doc};
 use crate::graph::{GraphEdge, build_edges};
-use super::lint_report::*;
 use std::collections::HashSet;
 use std::path::Path;
 

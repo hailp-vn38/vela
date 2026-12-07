@@ -150,7 +150,10 @@ async fn usage_is_recorded_when_reported_and_missing_usage_is_not_an_error() {
         "missing usage is not an error"
     );
     assert_eq!(r2.steps, 1);
-    assert!(r2.input_tokens > 0 && r2.output_tokens > 0, "estimated: {r2:?}");
+    assert!(
+        r2.input_tokens > 0 && r2.output_tokens > 0,
+        "estimated: {r2:?}"
+    );
 
     let mut c = env.sql().await;
     let rows = sqlx::query("SELECT input_tokens, output_tokens FROM agent_runs ORDER BY rowid")
@@ -259,10 +262,14 @@ async fn a_zero_tool_timeout_is_rejected_at_build() {
     let env = Env::new();
     let (slow, _, _) = Probe::new("slow", Behavior::Echo);
     let tool: Arc<dyn HostTool> = Arc::new(WithTimeout(slow, Duration::ZERO));
-    let e = build_with(env.config(vec![env.root(&["slow"])]), &ScriptedGateway::new(), vec![tool])
-        .await
-        .err()
-        .unwrap();
+    let e = build_with(
+        env.config(vec![env.root(&["slow"])]),
+        &ScriptedGateway::new(),
+        vec![tool],
+    )
+    .await
+    .err()
+    .unwrap();
     assert_eq!(e.reason().map(|r| r.as_str()), Some("INVALID_TIMEOUT"));
 }
 

@@ -66,10 +66,10 @@ impl HostTool for AnydocInspectPdfTool {
 
         let mut out = String::new();
         for doc in &docs {
-            if let Some(target_idx) = filter_idx {
-                if doc.index != target_idx {
-                    continue;
-                }
+            if let Some(target_idx) = filter_idx
+                && doc.index != target_idx
+            {
+                continue;
             }
             let headings_str = if doc.outline_headings.is_empty() {
                 "_(Không có heading cấp 1–3)_".to_string()

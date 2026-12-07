@@ -7,12 +7,12 @@ pub use orchestrator::{
     ToolDescriptor, ToolEffect, ToolError, ToolOutcome,
 };
 pub use serde_json::{Value, json};
+use sqlx::sqlite::SqliteConnectOptions;
 pub use sqlx::{Connection, Row, SqliteConnection};
 pub use std::path::PathBuf;
 pub use std::sync::Arc;
 pub use std::sync::atomic::{AtomicUsize, Ordering};
 pub use std::time::Duration;
-use sqlx::sqlite::SqliteConnectOptions;
 
 pub const ROOT_MARK: &str = "You are the root test agent.";
 pub const REVIEWER_MARK: &str = "You are the reviewer test agent.";
@@ -39,7 +39,12 @@ impl Probe {
         behavior: Behavior,
     ) -> (Arc<Self>, Arc<AtomicUsize>) {
         let runs = Arc::new(AtomicUsize::new(0));
-        let probe = Arc::new(Self { name, effect, behavior, runs: runs.clone() });
+        let probe = Arc::new(Self {
+            name,
+            effect,
+            behavior,
+            runs: runs.clone(),
+        });
         (probe, runs)
     }
 }
@@ -76,7 +81,11 @@ impl HostTool for Probe {
                 "stopped".into()
             }
         };
-        Ok(ToolOutcome { call_id: ctx.scope().tool_call_id.clone(), content, metadata: Value::Null })
+        Ok(ToolOutcome {
+            call_id: ctx.scope().tool_call_id.clone(),
+            content,
+            metadata: Value::Null,
+        })
     }
 }
 
@@ -114,7 +123,9 @@ pub struct Env {
 
 impl Env {
     pub fn new() -> Self {
-        Self { dir: tempfile::tempdir().unwrap() }
+        Self {
+            dir: tempfile::tempdir().unwrap(),
+        }
     }
 
     pub fn store(&self) -> PathBuf {
@@ -202,7 +213,10 @@ pub async fn wait_terminal(o: &Orchestrator, who: &CallerContext, s: &str, t: &s
         if r.status != RunStatus::Running {
             return r;
         }
-        assert!(started.elapsed() < Duration::from_secs(15), "run stuck: {r:?}");
+        assert!(
+            started.elapsed() < Duration::from_secs(15),
+            "run stuck: {r:?}"
+        );
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
 }
@@ -210,7 +224,10 @@ pub async fn wait_terminal(o: &Orchestrator, who: &CallerContext, s: &str, t: &s
 pub async fn wait_until(mut cond: impl FnMut() -> bool) {
     let started = std::time::Instant::now();
     while !cond() {
-        assert!(started.elapsed() < Duration::from_secs(15), "condition not met");
+        assert!(
+            started.elapsed() < Duration::from_secs(15),
+            "condition not met"
+        );
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
 }
@@ -222,12 +239,17 @@ pub async fn run_turn(o: &Orchestrator, sid: &str, text: &str) -> AgentResult {
 
 pub async fn history(o: &Orchestrator, sid: &str) -> Vec<MessageView> {
     let (sessions, caller) = (o.sessions(), alice());
-    let page = sessions.history(&caller, sid, PageRequest::first(200)).await;
+    let page = sessions
+        .history(&caller, sid, PageRequest::first(200))
+        .await;
     page.unwrap().items
 }
 
 pub fn tool_texts(h: &[MessageView]) -> Vec<String> {
-    h.iter().filter(|m| m.role == MessageRole::Tool).map(|m| m.text.clone()).collect()
+    h.iter()
+        .filter(|m| m.role == MessageRole::Tool)
+        .map(|m| m.text.clone())
+        .collect()
 }
 
 pub fn sub_new(agent: &str, prompt: &str) -> Value {
@@ -247,7 +269,10 @@ pub fn session_id_in(req: &ModelRequest) -> String {
         .find(|m| m.role == ModelRole::Tool)
         .map(|m| m.text.clone())
         .expect("a tool result in the request");
-    let rest = text.split("sessionID=\"").nth(1).unwrap_or_else(|| panic!("no sessionID in: {text}"));
+    let rest = text
+        .split("sessionID=\"")
+        .nth(1)
+        .unwrap_or_else(|| panic!("no sessionID in: {text}"));
     rest.split('"').next().unwrap().to_owned()
 }
 
@@ -255,7 +280,11 @@ pub fn tool_call_response(id: &str, args: Value) -> ModelResponse {
     ModelResponse {
         text: String::new(),
         finish_reason: "tool_use".into(),
-        tool_calls: vec![ModelToolCall { id: id.into(), name: "subagent".into(), arguments: args }],
+        tool_calls: vec![ModelToolCall {
+            id: id.into(),
+            name: "subagent".into(),
+            arguments: args,
+        }],
         usage: None,
     }
 }
@@ -281,13 +310,22 @@ pub async fn links(env: &Env, session_id: &str) -> Vec<Link> {
     .await
     .unwrap()
     .iter()
-    .map(|r| Link { child_session_id: r.get(0), child_turn_id: r.get(1), status: r.get(2) })
+    .map(|r| Link {
+        child_session_id: r.get(0),
+        child_turn_id: r.get(1),
+        status: r.get(2),
+    })
     .collect()
 }
 
 pub async fn scalar_i64(env: &Env, sql: &str, bind: &str) -> i64 {
     let mut c = env.sql().await;
-    sqlx::query(sql).bind(bind).fetch_one(&mut c).await.unwrap().get(0)
+    sqlx::query(sql)
+        .bind(bind)
+        .fetch_one(&mut c)
+        .await
+        .unwrap()
+        .get(0)
 }
 
 pub async fn root_with_reviewer(
@@ -297,7 +335,10 @@ pub async fn root_with_reviewer(
     reviewer_tools: &[&str],
     tools: Vec<Arc<dyn HostTool>>,
 ) -> (Orchestrator, String) {
-    let cfg = env.config(vec![env.root(root_tools, &[]), env.reviewer(reviewer_tools, &[])]);
+    let cfg = env.config(vec![
+        env.root(root_tools, &[]),
+        env.reviewer(reviewer_tools, &[]),
+    ]);
     let o = build(cfg, gw, tools).await;
     let sid = o.sessions().create(&alice(), "root").await.unwrap();
     (o, sid)

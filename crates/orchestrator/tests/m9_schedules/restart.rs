@@ -18,7 +18,10 @@ async fn shutdown_stops_scheduler_loop() {
     // A tick of an hour: shutdown must wake the loop instead of waiting for it.
     let o = build(dir.path(), &gw, &clock, Duration::from_secs(3600)).await;
     o.schedules().create(spawn_in(60)).await.unwrap();
-    tokio::time::timeout(Duration::from_secs(5), o.shutdown()).await.unwrap().unwrap();
+    tokio::time::timeout(Duration::from_secs(5), o.shutdown())
+        .await
+        .unwrap()
+        .unwrap();
     // A schedule created after shutdown is refused: the loop is gone and so is admission.
     assert!(o.schedules().create(spawn_in(60)).await.is_err());
 }
@@ -42,7 +45,11 @@ async fn restart_does_not_double_fire() {
     let o = build(dir.path(), &gw, &clock, TICK).await;
     settle().await;
     assert_eq!(all_tasks(&o).await.len(), 1);
-    let after = o.schedules().get(&schedule.id, &ScopeFilter::Any).await.unwrap();
+    let after = o
+        .schedules()
+        .get(&schedule.id, &ScopeFilter::Any)
+        .await
+        .unwrap();
     assert_eq!(after.next_due_at, Some(at(2, 0).timestamp_millis()));
     o.shutdown().await.unwrap();
 }
@@ -62,7 +69,11 @@ async fn overdue_one_shot_fires_on_startup() {
     clock.set(at(5, 0));
     let o = build(dir.path(), &gw, &clock, TICK).await;
     until(|| async { (all_tasks(&o).await.len() == 1).then_some(()) }).await;
-    let after = o.schedules().get(&schedule.id, &ScopeFilter::Any).await.unwrap();
+    let after = o
+        .schedules()
+        .get(&schedule.id, &ScopeFilter::Any)
+        .await
+        .unwrap();
     assert_eq!(after.status, ScheduleStatus::Completed);
     assert_eq!(after.last_run_at, Some(at(5, 0).timestamp_millis()));
     o.shutdown().await.unwrap();

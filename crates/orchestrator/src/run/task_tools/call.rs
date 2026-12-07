@@ -1,8 +1,8 @@
 //! `task_*` handlers.
-use super::args::{invalid, opt_str, opt_u32, req_str, string_vec};
 use super::TaskTools;
-use crate::task::{CreateTask, ScopeFilter, TaskFilter, TaskScope, TaskStatus};
+use super::args::{invalid, opt_str, opt_u32, req_str, string_vec};
 use crate::OrchestratorError;
+use crate::task::{CreateTask, ScopeFilter, TaskFilter, TaskScope, TaskStatus};
 use serde_json::{Value, json};
 
 type Out = Result<Value, OrchestratorError>;
@@ -30,7 +30,9 @@ impl TaskTools {
         if let Some(agent) = target
             && !tasks.available_agents().iter().any(|a| a.agent_id == agent)
         {
-            return Err(invalid(format!("agent '{agent}' cannot be the root of a task")));
+            return Err(invalid(format!(
+                "agent '{agent}' cannot be the root of a task"
+            )));
         }
         let mut req = CreateTask::new(req_str(args, "title")?, req_str(args, "prompt")?);
         req.root_agent = target.map(String::from);
@@ -89,8 +91,10 @@ impl TaskTools {
     }
 
     pub(super) async fn task_detail(&self, scope: &TaskScope, args: &Value) -> Out {
-        let include_messages =
-            args.get("include_messages").and_then(Value::as_bool).unwrap_or(false);
+        let include_messages = args
+            .get("include_messages")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
         let detail = self
             .orch
             .tasks()
@@ -137,7 +141,10 @@ impl TaskTools {
 
     pub(super) async fn task_delete(&self, scope: &TaskScope, args: &Value) -> Out {
         let id = req_str(args, "task_id")?;
-        self.orch.tasks().delete(id, &ScopeFilter::Of(scope.clone())).await?;
+        self.orch
+            .tasks()
+            .delete(id, &ScopeFilter::Of(scope.clone()))
+            .await?;
         Ok(json!({ "task_id": id, "deleted": true }))
     }
 }

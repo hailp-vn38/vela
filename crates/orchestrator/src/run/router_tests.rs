@@ -1,7 +1,6 @@
 use super::router::GatewayRouter;
 use crate::{
-    GatewayError, ModelGateway, ModelParams, ModelProvider, ModelRequest, ModelResponse,
-    StreamSink,
+    GatewayError, ModelGateway, ModelParams, ModelProvider, ModelRequest, ModelResponse, StreamSink,
 };
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
@@ -64,6 +63,9 @@ fn router_lists_all_providers_and_routes_error_detail() {
     let router = router();
     let ids: Vec<_> = router.providers().into_iter().map(|p| p.id).collect();
     assert_eq!(ids, ["a", "b"]);
-    assert_eq!(router.take_last_error_detail("b").as_deref(), Some("detail:b"));
+    assert_eq!(
+        router.take_last_error_detail("b").as_deref(),
+        Some("detail:b")
+    );
     assert_eq!(router.take_last_error_detail("c"), None);
 }

@@ -42,30 +42,30 @@ pub(super) async fn recover_run_inner(
     let current_code: Option<String> = row.try_get("error_code").map_err(db("read code"))?;
     let raw_budget: Option<String> = row.try_get("budget_json").map_err(db("read budget"))?;
 
-    if let Some(budget) = parse_budget(raw_budget.as_deref()) {
-        if now >= budget.total_deadline_at {
-            sqlx::query(
-                "UPDATE agent_runs SET status = 'failed', error_code = ?1, \
+    if let Some(budget) = parse_budget(raw_budget.as_deref())
+        && now >= budget.total_deadline_at
+    {
+        sqlx::query(
+            "UPDATE agent_runs SET status = 'failed', error_code = ?1, \
                  error_message = 'the execution budget expired before recovery' WHERE id = ?2",
-            )
-            .bind(CODE_BUDGET_EXHAUSTED)
-            .bind(run_id)
-            .execute(&mut *tx)
-            .await
-            .map_err(db("mark budget expired before recovery"))?;
-            sqlx::query(
-                "UPDATE tool_invocations SET status = 'interrupted', error_code = ?1, \
+        )
+        .bind(CODE_BUDGET_EXHAUSTED)
+        .bind(run_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(db("mark budget expired before recovery"))?;
+        sqlx::query(
+            "UPDATE tool_invocations SET status = 'interrupted', error_code = ?1, \
                  finished_at = ?2 WHERE run_id = ?3 AND status IN ('requested', 'running')",
-            )
-            .bind(CODE_BUDGET_EXHAUSTED)
-            .bind(now)
-            .bind(run_id)
-            .execute(&mut *tx)
-            .await
-            .map_err(db("interrupt invocations on budget expiry"))?;
-            bump_revision(tx, &session_id).await?;
-            return Ok(TurnRecovery::Exhausted);
-        }
+        )
+        .bind(CODE_BUDGET_EXHAUSTED)
+        .bind(now)
+        .bind(run_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(db("interrupt invocations on budget expiry"))?;
+        bump_revision(tx, &session_id).await?;
+        return Ok(TurnRecovery::Exhausted);
     }
 
     let unsettled = load_unsettled(tx, run_id).await?;
@@ -82,14 +82,14 @@ pub(super) async fn recover_run_inner(
     }
     if block.is_none() {
         for inv in &unsettled {
-            if let (Some(child), Some(turn)) = (&inv.child_session_id, &inv.child_turn_id) {
-                if child_is_blocked(tx, child, turn).await? {
-                    block = Some((
-                        CODE_BLOCKED,
-                        "the delegated subagent turn is blocked and must be recovered first",
-                    ));
-                    break;
-                }
+            if let (Some(child), Some(turn)) = (&inv.child_session_id, &inv.child_turn_id)
+                && child_is_blocked(tx, child, turn).await?
+            {
+                block = Some((
+                    CODE_BLOCKED,
+                    "the delegated subagent turn is blocked and must be recovered first",
+                ));
+                break;
             }
         }
     }

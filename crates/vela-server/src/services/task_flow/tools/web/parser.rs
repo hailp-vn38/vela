@@ -60,14 +60,14 @@ pub fn remove_tag_blocks(html: &str, tag: &str) -> String {
             let next_close = lower[scan..].find(&close_pat).map(|i| scan + i);
             match (next_open, next_close) {
                 (Some(o), Some(c)) if o < c => {
-                    if is_tag_boundary(bytes.get(o + open_pat.len()).copied()) {
-                        if let Some(end_o) = find_tag_end(&lower, o) {
-                            if !lower[o..end_o].trim_end().ends_with("/>") {
-                                depth += 1;
-                            }
-                            scan = end_o;
-                            continue;
+                    if is_tag_boundary(bytes.get(o + open_pat.len()).copied())
+                        && let Some(end_o) = find_tag_end(&lower, o)
+                    {
+                        if !lower[o..end_o].trim_end().ends_with("/>") {
+                            depth += 1;
                         }
+                        scan = end_o;
+                        continue;
                     }
                     scan = o + open_pat.len();
                 }
@@ -126,14 +126,14 @@ pub fn find_elements(html: &str, tag: &str) -> Vec<(String, String)> {
             let next_close = lower[scan..].find(&close_pat).map(|i| scan + i);
             match (next_open, next_close) {
                 (Some(o), Some(c)) if o < c => {
-                    if is_tag_boundary(bytes.get(o + open_pat.len()).copied()) {
-                        if let Some(end_o) = find_tag_end(&lower, o) {
-                            if !lower[o..end_o].trim_end().ends_with("/>") {
-                                depth += 1;
-                            }
-                            scan = end_o;
-                            continue;
+                    if is_tag_boundary(bytes.get(o + open_pat.len()).copied())
+                        && let Some(end_o) = find_tag_end(&lower, o)
+                    {
+                        if !lower[o..end_o].trim_end().ends_with("/>") {
+                            depth += 1;
                         }
+                        scan = end_o;
+                        continue;
                     }
                     scan = o + open_pat.len();
                 }

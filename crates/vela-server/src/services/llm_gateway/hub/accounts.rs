@@ -119,12 +119,7 @@ impl LlmGatewayHub {
         let Some(pool) = &self.pool else {
             return map;
         };
-        let Ok(rows) = sqlx::query_as::<_, (String, String, String)>(
-            "SELECT key, name, config_json FROM providers WHERE type = 'llm' ORDER BY id ASC",
-        )
-        .fetch_all(pool)
-        .await
-        else {
+        let Ok(rows) = crate::database::llm_gateway::pools::list_llm_configs(pool).await else {
             return map;
         };
         for (key, name, config_json) in rows {
@@ -201,37 +196,20 @@ impl LlmGatewayHub {
 
         let now_epoch = unix_seconds().unwrap_or(0);
         if let Some(pool) = &self.pool {
-            if toggled_enabled {
-                sqlx::query(
-                    "UPDATE llm_gateway_accounts \
-                     SET label = ?, enabled = ?, priority = ?, status = ?, last_error = NULL, updated_at = ? \
-                     WHERE account_key = ?",
-                )
-                .bind(&next_label)
-                .bind(i64::from(next_enabled))
-                .bind(next_priority)
-                .bind(next_status.as_str())
-                .bind(now_epoch)
-                .bind(account_key)
-                .execute(pool)
-                .await
-                .map_err(|_| GatewayError::DatabaseUnavailable)?;
-            } else {
-                sqlx::query(
-                    "UPDATE llm_gateway_accounts \
-                     SET label = ?, enabled = ?, priority = ?, status = ?, updated_at = ? \
-                     WHERE account_key = ?",
-                )
-                .bind(&next_label)
-                .bind(i64::from(next_enabled))
-                .bind(next_priority)
-                .bind(next_status.as_str())
-                .bind(now_epoch)
-                .bind(account_key)
-                .execute(pool)
-                .await
-                .map_err(|_| GatewayError::DatabaseUnavailable)?;
-            }
+            crate::database::llm_gateway::accounts::update_settings(
+                pool,
+                account_key,
+                crate::database::llm_gateway::accounts::AccountSettings {
+                    label: &next_label,
+                    enabled: next_enabled,
+                    priority: next_priority,
+                    status: next_status.as_str(),
+                    clear_last_error: toggled_enabled,
+                    now: now_epoch,
+                },
+            )
+            .await
+            .map_err(|_| GatewayError::DatabaseUnavailable)?;
         }
 
         {
@@ -289,9 +267,7 @@ impl LlmGatewayHub {
         }
 
         if let Some(pool) = &self.pool {
-            sqlx::query("DELETE FROM llm_gateway_accounts WHERE account_key = ?")
-                .bind(account_key)
-                .execute(pool)
+            crate::database::llm_gateway::accounts::delete(pool, account_key)
                 .await
                 .map_err(|_| GatewayError::DatabaseUnavailable)?;
         }

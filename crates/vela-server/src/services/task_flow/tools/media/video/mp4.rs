@@ -40,42 +40,40 @@ pub(crate) fn find_iso_bmff_box<'a>(mut data: &'a [u8], target: &[u8; 4]) -> Opt
 /// Đọc thời lượng thực tế (giây) từ container ISO BMFF / MP4 (`moov -> mvhd`, version 0 hoặc version 1),
 /// kèm nhánh fallback đọc `mdat` (`dur=Ns`) cho các synthetic stream cũ.
 pub fn inspect_mp4_duration_secs(bytes: &[u8]) -> Option<u32> {
-    if let Some(moov) = find_iso_bmff_box(bytes, b"moov") {
-        if let Some(mvhd) = find_iso_bmff_box(moov, b"mvhd") {
-            if !mvhd.is_empty() {
-                let version = mvhd[0];
-                let (timescale, duration) = if version == 1 && mvhd.len() >= 28 {
-                    let ts = u32::from_be_bytes(mvhd[16..20].try_into().ok()?) as u64;
-                    let dur = u64::from_be_bytes(mvhd[20..28].try_into().ok()?);
-                    (ts, dur)
-                } else if version == 0 && mvhd.len() >= 20 {
-                    let ts = u32::from_be_bytes(mvhd[12..16].try_into().ok()?) as u64;
-                    let dur = u32::from_be_bytes(mvhd[16..20].try_into().ok()?) as u64;
-                    (ts, dur)
-                } else {
-                    (0, 0)
-                };
-                if let Some(secs) = duration
-                    .saturating_add(timescale / 2)
-                    .checked_div(timescale)
-                {
-                    return Some(secs.max(1) as u32);
-                }
-            }
+    if let Some(moov) = find_iso_bmff_box(bytes, b"moov")
+        && let Some(mvhd) = find_iso_bmff_box(moov, b"mvhd")
+        && !mvhd.is_empty()
+    {
+        let version = mvhd[0];
+        let (timescale, duration) = if version == 1 && mvhd.len() >= 28 {
+            let ts = u32::from_be_bytes(mvhd[16..20].try_into().ok()?) as u64;
+            let dur = u64::from_be_bytes(mvhd[20..28].try_into().ok()?);
+            (ts, dur)
+        } else if version == 0 && mvhd.len() >= 20 {
+            let ts = u32::from_be_bytes(mvhd[12..16].try_into().ok()?) as u64;
+            let dur = u32::from_be_bytes(mvhd[16..20].try_into().ok()?) as u64;
+            (ts, dur)
+        } else {
+            (0, 0)
+        };
+        if let Some(secs) = duration
+            .saturating_add(timescale / 2)
+            .checked_div(timescale)
+        {
+            return Some(secs.max(1) as u32);
         }
     }
 
-    if let Some(mdat) = find_iso_bmff_box(bytes, b"mdat") {
-        if let Ok(text) = std::str::from_utf8(mdat) {
-            if let Some(pos) = text.find("dur=") {
-                let rest = &text[pos + "dur=".len()..];
-                let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
-                if let Ok(secs) = digits.parse::<u32>() {
-                    if secs > 0 {
-                        return Some(secs);
-                    }
-                }
-            }
+    if let Some(mdat) = find_iso_bmff_box(bytes, b"mdat")
+        && let Ok(text) = std::str::from_utf8(mdat)
+        && let Some(pos) = text.find("dur=")
+    {
+        let rest = &text[pos + "dur=".len()..];
+        let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+        if let Ok(secs) = digits.parse::<u32>()
+            && secs > 0
+        {
+            return Some(secs);
         }
     }
     None

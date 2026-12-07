@@ -21,10 +21,10 @@ pub fn extract_metadata(html: &str) -> Value {
             .or_else(|| get_attr(&attrs, "name"))
             .or_else(|| get_attr(&attrs, "itemprop"));
         let content = get_attr(&attrs, "content");
-        if let (Some(k), Some(v)) = (key, content) {
-            if !v.is_empty() {
-                meta_map.entry(k.to_ascii_lowercase()).or_insert(v);
-            }
+        if let (Some(k), Some(v)) = (key, content)
+            && !v.is_empty()
+        {
+            meta_map.entry(k.to_ascii_lowercase()).or_insert(v);
         }
     }
 

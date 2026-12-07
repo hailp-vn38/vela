@@ -93,30 +93,9 @@ impl LlmGatewayHub {
             return Ok(());
         };
 
-        type RowTuple = (
-            String,
-            String,
-            String,
-            Option<String>,
-            String,
-            Option<i64>,
-            i64,
-            i64,
-            String,
-            Option<String>,
-            Option<i64>,
-            Option<i64>,
-        );
-
-        let rows: Vec<RowTuple> = sqlx::query_as(
-            "SELECT account_key, vendor, label, account_email, credential_json, \
-                    expires_at, enabled, priority, status, last_error, last_refreshed_at, last_used_at \
-             FROM llm_gateway_accounts \
-             ORDER BY priority ASC, id ASC",
-        )
-        .fetch_all(pool)
-        .await
-        .map_err(|_| GatewayError::DatabaseUnavailable)?;
+        let rows = crate::database::llm_gateway::accounts::list(pool)
+            .await
+            .map_err(|_| GatewayError::DatabaseUnavailable)?;
 
         let mut next_snapshot = GatewayRecords::default();
         for (

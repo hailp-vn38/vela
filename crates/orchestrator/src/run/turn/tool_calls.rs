@@ -7,7 +7,9 @@ use crate::run::executor::{
     permissions::Effective,
 };
 use crate::store::{PendingInvocation, RunRecord, StoredToolCall};
-use crate::{AgentDefinition, CancelSignal, ModelToolCall, OrchestratorError, ToolContext, ToolScope};
+use crate::{
+    AgentDefinition, CancelSignal, ModelToolCall, OrchestratorError, ToolContext, ToolScope,
+};
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
@@ -39,7 +41,8 @@ pub(super) async fn execute(
             arguments: c.arguments.clone(),
         })
         .collect();
-    let committed = crate::store::settle_sql(env.store.commit_tool_calls(&run.run_id, text, &calls)).await;
+    let committed =
+        crate::store::settle_sql(env.store.commit_tool_calls(&run.run_id, text, &calls)).await;
     let batch = match committed {
         Ok(Some(batch)) => batch,
         Ok(None) => return Ok(BatchResult::Inactive),
@@ -165,7 +168,13 @@ pub(super) async fn run_pending(
             result_json: settled.result_json,
             error_code: settled.error_code,
         };
-        if !crate::store::settle_sql(env.store.settle_invocation(&run.run_id, &invocation.id, &settled)).await? {
+        if !crate::store::settle_sql(env.store.settle_invocation(
+            &run.run_id,
+            &invocation.id,
+            &settled,
+        ))
+        .await?
+        {
             return Ok(BatchResult::Inactive);
         }
         let event = if settled.failed {

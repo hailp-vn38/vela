@@ -177,8 +177,7 @@ pub(super) async fn admit_child_inner(
             if child_agent != agent_id {
                 return Err(ChildAdmitError::AgentMismatch);
             }
-            if crate::store::recovery::session_awaits_resolution(&mut *conn, session_id).await?
-            {
+            if crate::store::recovery::session_awaits_resolution(&mut *conn, session_id).await? {
                 return Err(ChildAdmitError::Blocked);
             }
             (session_id.to_owned(), child_agent)

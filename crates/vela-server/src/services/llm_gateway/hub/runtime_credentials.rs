@@ -27,12 +27,11 @@ impl LlmGatewayHub {
             .map(|drv| drv.extra_headers_for(&updated_bundle))
             .unwrap_or_default();
         if let Some(pool) = &self.pool {
-            let _ = sqlx::query(
-                "UPDATE llm_gateway_accounts SET credential_json = ? WHERE account_key = ?",
+            let _ = crate::database::llm_gateway::accounts::set_credential(
+                pool,
+                account_key,
+                &credential_json,
             )
-            .bind(&credential_json)
-            .bind(account_key)
-            .execute(pool)
             .await;
         }
         let mut guard = self

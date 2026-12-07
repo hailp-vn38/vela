@@ -403,20 +403,16 @@ impl GatewayLeases {
             .map(|driver| driver.extra_headers_for(&exchanged.bundle))
             .unwrap_or_default();
         if let Some(pool) = &self.pool {
-            sqlx::query(
-                "UPDATE llm_gateway_accounts \
-                 SET credential_json = ?, account_email = COALESCE(?, account_email), \
-                     expires_at = ?, status = CASE WHEN enabled = 0 THEN 'disabled' ELSE 'active' END, \
-                     last_error = NULL, last_refreshed_at = ?, updated_at = ? \
-                 WHERE account_key = ?",
+            crate::database::llm_gateway::accounts::store_refreshed_credential(
+                pool,
+                account_key,
+                crate::database::llm_gateway::accounts::RefreshedCredential {
+                    credential_json: &credential_json,
+                    account_email: &exchanged.account_email,
+                    expires_at: exchanged.expires_at,
+                    now: now_epoch,
+                },
             )
-            .bind(&credential_json)
-            .bind(&exchanged.account_email)
-            .bind(exchanged.expires_at)
-            .bind(now_epoch)
-            .bind(now_epoch)
-            .bind(account_key)
-            .execute(pool)
             .await
             .map_err(|_| GatewayError::DatabaseUnavailable)?;
         }
@@ -493,13 +489,12 @@ impl GatewayLeases {
     ) {
         let now = unix_seconds().unwrap_or(0);
         if let Some(pool) = &self.pool {
-            let _ = sqlx::query(
-                "UPDATE llm_gateway_accounts SET status = 'reauth_required', last_error = ?, updated_at = ? WHERE account_key = ?",
+            let _ = crate::database::llm_gateway::accounts::mark_reauth_required(
+                pool,
+                account_key,
+                error_code,
+                now,
             )
-            .bind(error_code)
-            .bind(now)
-            .bind(account_key)
-            .execute(pool)
             .await;
         }
         if let Some(account) = self

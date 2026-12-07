@@ -17,17 +17,26 @@ async fn cancel_waiting_run() {
     let sid = o.sessions().create(&alice(), "root").await.unwrap();
 
     // 1. Hủy root đang ở waiting_retry (không còn worker).
-    let t1 = o.sessions().submit(&alice(), &sid, "root wait").await.unwrap();
+    let t1 = o
+        .sessions()
+        .submit(&alice(), &sid, "root wait")
+        .await
+        .unwrap();
     let r1 = wait_terminal(&o, &sid, &t1.turn_id).await;
     assert_eq!(r1.status, RunStatus::WaitingRetry);
     o.sessions().cancel(&alice(), &sid).await.unwrap();
-    let r1_cancelled = o.sessions().result(&alice(), &sid, &t1.turn_id).await.unwrap();
+    let r1_cancelled = o
+        .sessions()
+        .result(&alice(), &sid, &t1.turn_id)
+        .await
+        .unwrap();
     assert_eq!(r1_cancelled.status, RunStatus::Cancelled);
     assert!(r1_cancelled.next_attempt_at.is_none());
 
     // 2. Hủy root khi child đang ở waiting_retry -> cả hai đều Cancelled.
     let t2 = o
-        .sessions().submit(&alice(), &sid, "delegate wait")
+        .sessions()
+        .submit(&alice(), &sid, "delegate wait")
         .await
         .unwrap();
     wait_until(|| gw.call_count() == 3).await;
@@ -77,7 +86,8 @@ async fn resume_blocked_on_config_change() {
     let o1 = build(cfg, &gw, vec![]).await.unwrap();
     let sid = o1.sessions().create(&alice(), "root").await.unwrap();
     let turn = o1
-        .sessions().submit(&alice(), &sid, "check config")
+        .sessions()
+        .submit(&alice(), &sid, "check config")
         .await
         .unwrap();
 
@@ -89,13 +99,21 @@ async fn resume_blocked_on_config_change() {
     let mut cfg2 = env.config(vec![env.root("model-z", &[]), env.reviewer(&[])]);
     cfg2.set_fast_retries(0);
     let o2 = build(cfg2, &gw, vec![]).await.unwrap();
-    let refused = o2.sessions().resume_waiting(&alice(), &sid).await.unwrap_err();
+    let refused = o2
+        .sessions()
+        .resume_waiting(&alice(), &sid)
+        .await
+        .unwrap_err();
     assert!(
         refused.message().contains("blocked or exhausted"),
         "a blocked resume must not report success: {refused:?}"
     );
 
-    let r_blocked = o2.sessions().result(&alice(), &sid, &turn.turn_id).await.unwrap();
+    let r_blocked = o2
+        .sessions()
+        .result(&alice(), &sid, &turn.turn_id)
+        .await
+        .unwrap();
     assert_eq!(r_blocked.status, RunStatus::Interrupted);
     assert_eq!(
         r_blocked.error.as_ref().map(|e| e.code.as_str()),
@@ -127,10 +145,18 @@ async fn steps_cap_across_attempts() {
     let sid = o.sessions().create(&alice(), "root").await.unwrap();
 
     tokio::time::pause();
-    let turn = o.sessions().submit(&alice(), &sid, "run capped").await.unwrap();
+    let turn = o
+        .sessions()
+        .submit(&alice(), &sid, "run capped")
+        .await
+        .unwrap();
     let started = std::time::Instant::now();
     let r = loop {
-        let res = o.sessions().result(&alice(), &sid, &turn.turn_id).await.unwrap();
+        let res = o
+            .sessions()
+            .result(&alice(), &sid, &turn.turn_id)
+            .await
+            .unwrap();
         if res.status.is_terminal() {
             break res;
         }
@@ -177,7 +203,8 @@ async fn cancel_video_within_grace() {
     let o = build(cfg, &gw, vec![slow_video]).await.unwrap();
     let sid = o.sessions().create(&alice(), "root").await.unwrap();
     let turn = o
-        .sessions().submit(&alice(), &sid, "render video")
+        .sessions()
+        .submit(&alice(), &sid, "render video")
         .await
         .unwrap();
     wait_until(|| runs.load(Ordering::SeqCst) == 1).await;
@@ -188,7 +215,11 @@ async fn cancel_video_within_grace() {
 
     let started = std::time::Instant::now();
     let r = loop {
-        let res = o.sessions().result(&alice(), &sid, &turn.turn_id).await.unwrap();
+        let res = o
+            .sessions()
+            .result(&alice(), &sid, &turn.turn_id)
+            .await
+            .unwrap();
         if res.status.is_terminal() {
             break res;
         }
@@ -227,7 +258,8 @@ async fn shutdown_completes_with_slow_tool() {
     let o = build(cfg, &gw, vec![slow_tool]).await.unwrap();
     let sid = o.sessions().create(&alice(), "root").await.unwrap();
     let turn = o
-        .sessions().submit(&alice(), &sid, "render video")
+        .sessions()
+        .submit(&alice(), &sid, "render video")
         .await
         .unwrap();
     wait_until(|| runs.load(Ordering::SeqCst) == 1).await;

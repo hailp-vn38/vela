@@ -26,13 +26,19 @@ pub(super) async fn state(env: &Env, run: &RunRecord) -> Result<BudgetState, Orc
             .await?;
         let tokens = env.store.turn_tokens(&run.session_id, &run.turn_id).await?;
         let now = env.store.now_secs();
-        let span = u64::try_from(budget.total_deadline_at.saturating_sub(budget.started_at).max(0))
-            .unwrap_or(0);
+        let span = u64::try_from(
+            budget
+                .total_deadline_at
+                .saturating_sub(budget.started_at)
+                .max(0),
+        )
+        .unwrap_or(0);
         let elapsed = u64::try_from(now.saturating_sub(budget.started_at).max(0)).unwrap_or(0);
         let exhausted = active_secs >= budget.active_limit_secs
             || now >= budget.total_deadline_at
             || budget.max_tokens.is_some_and(|max| tokens >= max);
-        let near = |used: u64, limit: u64| limit > 0 && used.saturating_mul(5) >= limit.saturating_mul(4);
+        let near =
+            |used: u64, limit: u64| limit > 0 && used.saturating_mul(5) >= limit.saturating_mul(4);
         let wrap_up = !exhausted
             && (near(active_secs, budget.active_limit_secs)
                 || near(elapsed, span)

@@ -227,6 +227,7 @@ async fn save_flow(state: AppState, flow: CrawlFlow, success: StatusCode) -> Res
     }
 }
 
+#[allow(clippy::result_large_err)]
 async fn parse_flow(request: Request) -> Result<CrawlFlow, Response> {
     let content_type = request
         .headers()

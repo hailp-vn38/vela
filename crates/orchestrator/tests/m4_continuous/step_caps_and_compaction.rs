@@ -100,7 +100,11 @@ async fn retry_limit_counts_only_attempts_without_progress() {
 
     let turn = o.sessions().submit(&alice(), &sid, "go").await.unwrap();
     let done = loop {
-        let r = o.sessions().result(&alice(), &sid, &turn.turn_id).await.unwrap();
+        let r = o
+            .sessions()
+            .result(&alice(), &sid, &turn.turn_id)
+            .await
+            .unwrap();
         match r.status {
             RunStatus::Running => tokio::time::sleep(Duration::from_millis(10)).await,
             RunStatus::WaitingRetry => o.sessions().resume_waiting(&alice(), &sid).await.unwrap(),
@@ -128,7 +132,11 @@ async fn retry_limit_still_stops_a_turn_that_makes_no_progress() {
 
     let turn = o.sessions().submit(&alice(), &sid, "go").await.unwrap();
     let done = loop {
-        let r = o.sessions().result(&alice(), &sid, &turn.turn_id).await.unwrap();
+        let r = o
+            .sessions()
+            .result(&alice(), &sid, &turn.turn_id)
+            .await
+            .unwrap();
         match r.status {
             RunStatus::Running => tokio::time::sleep(Duration::from_millis(10)).await,
             RunStatus::WaitingRetry => o.sessions().resume_waiting(&alice(), &sid).await.unwrap(),

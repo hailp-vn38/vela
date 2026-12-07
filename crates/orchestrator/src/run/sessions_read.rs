@@ -114,8 +114,8 @@ impl Sessions<'_> {
         root_session_id: &str,
     ) -> Result<(), OrchestratorError> {
         let _admission = self.0.supervisor.admission().await?;
-        let keys = crate::store::settle_sql(self.0.store.delete_family(caller, root_session_id))
-            .await?;
+        let keys =
+            crate::store::settle_sql(self.0.store.delete_family(caller, root_session_id)).await?;
         self.0.artifacts.remove_committed(&keys).await;
         Ok(())
     }

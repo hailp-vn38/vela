@@ -166,7 +166,8 @@ async fn at05_followup_reuses_child_history_with_new_invocation_and_run() {
     );
     for (link, want) in l.iter().zip(["answer one", "answer two"]) {
         let cr = o
-            .sessions().result(&alice(), &child, link.child_turn_id.as_ref().unwrap())
+            .sessions()
+            .result(&alice(), &child, link.child_turn_id.as_ref().unwrap())
             .await
             .unwrap();
         assert_eq!(cr.output.as_deref(), Some(want));
@@ -222,7 +223,8 @@ async fn at06_cannot_resume_a_child_of_another_root_or_owner() {
     // Owner khác không đọc được child (ownership).
     let bob = CallerContext::new("bob", "ws1");
     let e = o
-        .sessions().history(&bob, &child, PageRequest::first(10))
+        .sessions()
+        .history(&bob, &child, PageRequest::first(10))
         .await
         .unwrap_err();
     assert_eq!(e.code(), ErrorCode::PermissionDenied);

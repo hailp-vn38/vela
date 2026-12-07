@@ -1,5 +1,4 @@
 #![allow(unused_imports)]
-use super::support::*;
 use super::cases1::*;
 use super::cases2::*;
 use super::cases3::*;
@@ -9,6 +8,7 @@ use super::cases6::*;
 use super::cases8::*;
 use super::cases9::*;
 use super::cases10::*;
+use super::support::*;
 
 #[tokio::test]
 pub async fn workload_2_document_conversion_and_knowledge_ingest_without_fake_receipt() {
@@ -94,7 +94,8 @@ pub async fn workload_2_document_conversion_and_knowledge_ingest_without_fake_re
     });
     gw.push_text("Document converted and indexed as kb-doc-9001.");
 
-    let o = cfg.builder()
+    let o = cfg
+        .builder()
         .gateway(gw)
         .host_tools(vec![Arc::new(DocConvertTool)])
         .host_tools(vec![Arc::new(KnowledgeIngestTool {
@@ -107,7 +108,8 @@ pub async fn workload_2_document_conversion_and_knowledge_ingest_without_fake_re
 
     let sid = o.sessions().create(&alice(), "root").await.unwrap();
     let turn = o
-        .sessions().submit(&alice(), &sid, "convert and ingest architecture.pdf")
+        .sessions()
+        .submit(&alice(), &sid, "convert and ingest architecture.pdf")
         .await
         .unwrap();
     let res = wait_terminal(&o, &alice(), &sid, &turn.turn_id).await;

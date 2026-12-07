@@ -1,5 +1,4 @@
 #![allow(unused_imports)]
-use super::support::*;
 use super::cases1::*;
 use super::cases2::*;
 use super::cases4::*;
@@ -9,6 +8,7 @@ use super::cases7::*;
 use super::cases8::*;
 use super::cases9::*;
 use super::cases10::*;
+use super::support::*;
 
 #[tokio::test]
 pub async fn at42_agent_result_preview_pagination_and_recovery_attempt_ownership() {
@@ -24,7 +24,9 @@ pub async fn at42_agent_result_preview_pagination_and_recovery_attempt_ownership
     );
     gw.push_text("attempt-1 finished with 5 artifacts");
 
-    let o = cfg.clone().builder()
+    let o = cfg
+        .clone()
+        .builder()
         .gateway(gw.clone())
         .host_tools(vec![Arc::new(BatchArtifactTool)])
         .build()
@@ -48,7 +50,8 @@ pub async fn at42_agent_result_preview_pagination_and_recovery_attempt_ownership
     let mut cursor = res.artifacts_next_cursor.clone();
     while let Some(c) = cursor {
         let page = o
-            .artifacts().list(&alice(), &sid, &turn.turn_id, PageRequest::after(c, 2))
+            .artifacts()
+            .list(&alice(), &sid, &turn.turn_id, PageRequest::after(c, 2))
             .await
             .unwrap();
         all_refs.extend(page.items);
@@ -72,14 +75,16 @@ pub async fn at42_agent_result_preview_pagination_and_recovery_attempt_ownership
     let turn_other = {
         gw.push_text("second session turn");
         let t2 = o
-            .sessions().submit(&alice(), &sid_other, "turn other")
+            .sessions()
+            .submit(&alice(), &sid_other, "turn other")
             .await
             .unwrap();
         wait_terminal(&o, &alice(), &sid_other, &t2.turn_id).await;
         t2
     };
     let bad_cursor_err = o
-        .artifacts().list(
+        .artifacts()
+        .list(
             &alice(),
             &sid_other,
             &turn_other.turn_id,
@@ -107,7 +112,8 @@ pub async fn at42_agent_result_preview_pagination_and_recovery_attempt_ownership
     let gw2 = ScriptedGateway::new();
     gw2.hold();
     gw2.push_text("attempt-2 canonical final answer");
-    let o2 = cfg.builder()
+    let o2 = cfg
+        .builder()
         .gateway(gw2.clone())
         .host_tools(vec![Arc::new(BatchArtifactTool)])
         .build()
@@ -115,7 +121,11 @@ pub async fn at42_agent_result_preview_pagination_and_recovery_attempt_ownership
         .unwrap();
 
     // Khi attempt mới (`resume_attempt = 1`) đang giữ ở gateway (`Running`), `output` phải là `None`
-    let running_res = o2.sessions().result(&alice(), &sid, &turn.turn_id).await.unwrap();
+    let running_res = o2
+        .sessions()
+        .result(&alice(), &sid, &turn.turn_id)
+        .await
+        .unwrap();
     assert_eq!(running_res.attempt, 1);
     assert_eq!(running_res.status, RunStatus::Running);
     assert_eq!(

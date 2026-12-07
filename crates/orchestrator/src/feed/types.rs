@@ -54,6 +54,7 @@ impl ExecutionEvent {
 
 /// Một phần tử của [`super::Subscription`] hoặc [`super::TaskSubscription`].
 #[derive(Debug, Clone, PartialEq)]
+#[allow(clippy::large_enum_variant)]
 pub enum FeedItem {
     /// Chỉ từ `Subscription` của một session family.
     Event(ExecutionEvent),

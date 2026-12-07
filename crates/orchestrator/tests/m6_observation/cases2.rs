@@ -19,7 +19,8 @@ async fn at25_dropping_the_subscription_does_not_cancel_the_run() {
     let turn = o.sessions().submit(&alice(), &sid, "go").await.unwrap();
     // 202 đã trả (submit xong) trong khi run còn chạy.
     assert_eq!(
-        o.sessions().result(&alice(), &sid, &turn.turn_id)
+        o.sessions()
+            .result(&alice(), &sid, &turn.turn_id)
             .await
             .unwrap()
             .status,
@@ -33,7 +34,11 @@ async fn at25_dropping_the_subscription_does_not_cancel_the_run() {
         wait_terminal(&o, &sid, &turn.turn_id).await,
         RunStatus::Completed
     );
-    let r = o.sessions().result(&alice(), &sid, &turn.turn_id).await.unwrap();
+    let r = o
+        .sessions()
+        .result(&alice(), &sid, &turn.turn_id)
+        .await
+        .unwrap();
     assert_eq!(r.output.as_deref(), Some("finished anyway"));
 }
 
@@ -73,7 +78,8 @@ async fn at29_st04_child_events_reach_the_family_before_the_parent_tool_complete
         "parent tool chưa được completed khi child còn chạy"
     );
     assert_eq!(
-        o.sessions().result(&alice(), &sid, &turn.turn_id)
+        o.sessions()
+            .result(&alice(), &sid, &turn.turn_id)
             .await
             .unwrap()
             .status,

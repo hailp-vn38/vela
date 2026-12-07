@@ -103,21 +103,29 @@ impl ScriptedGateway {
             .map(|f| StreamEvent::TextDelta((*f).to_owned()))
             .collect();
         let done = response(fragments.concat(), "end_turn", Vec::new());
-        self.state().script.push_back(Step::Streamed(events, Ok(done)));
+        self.state()
+            .script
+            .push_back(Step::Streamed(events, Ok(done)));
     }
 
     /// Stream `events` as preview, then answer with `reply`.
     pub fn push_response_streamed(&self, events: Vec<StreamEvent>, reply: ModelResponse) {
-        self.state().script.push_back(Step::Streamed(events, Ok(reply)));
+        self.state()
+            .script
+            .push_back(Step::Streamed(events, Ok(reply)));
     }
 
     pub fn push_stream_failure(&self, events: Vec<StreamEvent>, error: GatewayError) {
-        self.state().script.push_back(Step::Streamed(events, Err(error)));
+        self.state()
+            .script
+            .push_back(Step::Streamed(events, Err(error)));
     }
 
     /// Reply after `delay` on the tokio clock (controllable with `time::pause`).
     pub fn push_delayed(&self, delay: Duration, reply: ModelResponse) {
-        self.state().script.push_back(Step::Delayed(delay, Ok(reply)));
+        self.state()
+            .script
+            .push_back(Step::Delayed(delay, Ok(reply)));
     }
 
     pub fn push_response(&self, reply: ModelResponse) {
@@ -152,7 +160,9 @@ impl ScriptedGateway {
     /// Agent requests only (no summaries).
     pub fn agent_requests(&self) -> Vec<ModelRequest> {
         let all = self.requests();
-        all.into_iter().filter(|r| !Self::is_summary_request(r)).collect()
+        all.into_iter()
+            .filter(|r| !Self::is_summary_request(r))
+            .collect()
     }
 
     /// Compaction summary requests only.
@@ -198,7 +208,11 @@ impl ScriptedGateway {
 #[async_trait::async_trait]
 impl ModelGateway for ScriptedGateway {
     fn providers(&self) -> Vec<ModelProvider> {
-        let fingerprint = self.fingerprint.lock().unwrap_or_else(|p| p.into_inner()).clone();
+        let fingerprint = self
+            .fingerprint
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone();
         vec![ModelProvider::new(self.provider.clone(), fingerprint)]
     }
 
@@ -248,7 +262,11 @@ impl ModelGateway for ScriptedGateway {
                     .find(|m| m.role == ModelRole::User)
                     .map(|m| m.text.as_str())
                     .unwrap_or_default();
-                Ok(response(format!("echo: {last_user}"), "end_turn", Vec::new()))
+                Ok(response(
+                    format!("echo: {last_user}"),
+                    "end_turn",
+                    Vec::new(),
+                ))
             }
         }
     }

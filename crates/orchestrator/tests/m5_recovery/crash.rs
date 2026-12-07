@@ -53,7 +53,11 @@ async fn crash_mid_mutating_tool_blocks_instead_of_replaying() {
     let r = o.sessions().result(&alice(), &sid, &turn).await.unwrap();
     assert_eq!(r.status, RunStatus::Interrupted);
     assert_eq!(r.error.unwrap().code, "TOOL_OUTCOME_UNKNOWN");
-    assert_eq!(runs.load(Ordering::SeqCst), 0, "the tool must not run again");
+    assert_eq!(
+        runs.load(Ordering::SeqCst),
+        0,
+        "the tool must not run again"
+    );
     assert_eq!(gw.call_count(), 0);
     o.shutdown().await.unwrap();
 }

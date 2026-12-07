@@ -110,12 +110,20 @@ async fn at18_archived_session_rejects_submit_but_history_stays_readable() {
 
     o.sessions().archive(&alice(), &sid).await.unwrap();
     o.sessions().archive(&alice(), &sid).await.unwrap(); // idempotent
-    let err = o.sessions().submit(&alice(), &sid, "again").await.unwrap_err();
+    let err = o
+        .sessions()
+        .submit(&alice(), &sid, "again")
+        .await
+        .unwrap_err();
     assert_eq!(err.code(), ErrorCode::SessionArchived);
     assert_eq!(err.code().as_str(), "SESSION_ARCHIVED");
 
     assert_eq!(history_texts(&o, &sid).await.len(), 2);
-    assert_eq!(gw.call_count(), 1, "rejected submit must not reach the model");
+    assert_eq!(
+        gw.call_count(),
+        1,
+        "rejected submit must not reach the model"
+    );
     o.shutdown().await.unwrap();
 }
 
@@ -128,8 +136,13 @@ async fn live_reconfigure_updates_provider_model_steps_and_prompt() {
     scripted.push_text("reply-2");
     let gw = SwitchGateway::new(&scripted, &["fake", "fake-v2"]);
     let first = root_agent("fake", "model-x", AGENT_PROMPT).with_allowed_tools(["ping"]);
-    let o = build_switch(&env, &gw, vec![first, Env::agents().remove(1)], vec![Arc::new(PingTool)])
-        .await;
+    let o = build_switch(
+        &env,
+        &gw,
+        vec![first, Env::agents().remove(1)],
+        vec![Arc::new(PingTool)],
+    )
+    .await;
     assert_eq!(o.agents().ids(), vec!["root", "sub"]);
 
     // Hold the gateway on step 1 of turn 1 to reconfigure while it is in flight.
@@ -163,7 +176,11 @@ async fn live_reconfigure_updates_provider_model_steps_and_prompt() {
     assert_eq!(root.steps, Some(4));
     assert_eq!(root.llm.max_output_tokens, Some(2048));
 
-    let t2 = o.sessions().submit(&alice(), &sid, "after reconfigure").await.unwrap();
+    let t2 = o
+        .sessions()
+        .submit(&alice(), &sid, "after reconfigure")
+        .await
+        .unwrap();
     let r2 = wait_terminal(&o, &sid, &t2.turn_id).await;
     assert_eq!(r2.status, RunStatus::Completed);
     assert_eq!(r2.output.as_deref(), Some("reply-2"));
@@ -180,7 +197,11 @@ async fn live_reconfigure_updates_provider_model_steps_and_prompt() {
     assert_eq!(requests[2].provider_id, "fake-v2");
     assert_eq!(requests[2].model_id, "model-v2");
     assert_eq!(requests[2].params.max_output_tokens, Some(2048));
-    assert!(requests[2].system.contains("Updated custom root system prompt."));
+    assert!(
+        requests[2]
+            .system
+            .contains("Updated custom root system prompt.")
+    );
     o.shutdown().await.unwrap();
 }
 
@@ -190,12 +211,21 @@ async fn reconfigure_picks_up_new_gateway_provider() {
     let scripted = ScriptedGateway::new();
     scripted.push_text("from the new provider");
     let gw = SwitchGateway::new(&scripted, &["fake"]);
-    let o = build_switch(&env, &gw, vec![root_agent("fake", "model-x", AGENT_PROMPT)], vec![]).await;
+    let o = build_switch(
+        &env,
+        &gw,
+        vec![root_agent("fake", "model-x", AGENT_PROMPT)],
+        vec![],
+    )
+    .await;
 
     // A provider the gateway does not report yet is rejected, and nothing changes.
     let moved = vec![root_agent("fresh", "model-new", AGENT_PROMPT)];
     let err = o.agents().reconfigure(moved.clone()).await.unwrap_err();
-    assert_eq!(err.reason(), Some(orchestrator::ConfigReason::UnknownProvider));
+    assert_eq!(
+        err.reason(),
+        Some(orchestrator::ConfigReason::UnknownProvider)
+    );
     assert_eq!(o.agents().definitions()[0].provider_id, "fake");
 
     gw.set_providers(&["fake", "fresh"]);
@@ -206,6 +236,9 @@ async fn reconfigure_picks_up_new_gateway_provider() {
     assert_eq!(result.status, RunStatus::Completed);
     assert_eq!(result.output.as_deref(), Some("from the new provider"));
     let request = scripted.requests().pop().unwrap();
-    assert_eq!((request.provider_id.as_str(), request.model_id.as_str()), ("fresh", "model-new"));
+    assert_eq!(
+        (request.provider_id.as_str(), request.model_id.as_str()),
+        ("fresh", "model-new")
+    );
     o.shutdown().await.unwrap();
 }

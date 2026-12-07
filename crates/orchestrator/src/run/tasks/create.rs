@@ -1,11 +1,11 @@
 //! `Tasks::create`: dedupe, root agent check, and one transaction for session, Task and first turn.
-use super::{Tasks, TaskCore};
+use super::{TaskCore, Tasks};
 use crate::artifact::ArtifactStore;
 use crate::run::supervisor::Supervisor;
 use crate::store::{NewTask, ScheduleFire, TaskInsertError};
-use std::sync::Arc;
 use crate::task::{CreateTask, Task, TaskEvent};
 use crate::{AgentMode, ArtifactRef, ErrorCode, MAX_SUBMIT_ARTIFACTS, OrchestratorError};
+use std::sync::Arc;
 
 fn invalid(message: impl Into<String>) -> OrchestratorError {
     OrchestratorError::new(ErrorCode::InvalidInput, message)
@@ -62,7 +62,11 @@ impl TaskCtx {
         if title.is_empty() || text.is_empty() {
             return Err(invalid("task title and instructions must not be empty"));
         }
-        let key = req.dedupe_key.as_deref().map(str::trim).filter(|k| !k.is_empty());
+        let key = req
+            .dedupe_key
+            .as_deref()
+            .map(str::trim)
+            .filter(|k| !k.is_empty());
         if let Some(key) = key
             && let Some(existing) = core.store().find_active_task_by_key(key).await?
         {
@@ -102,7 +106,11 @@ impl TaskCtx {
         }
         let mut staged = Vec::new();
         for input in req.input_artifacts {
-            match self.artifacts.stage(&caller.owner_id, &caller.workspace_id, input).await {
+            match self
+                .artifacts
+                .stage(&caller.owner_id, &caller.workspace_id, input)
+                .await
+            {
                 Ok(item) => staged.push(item),
                 Err(error) => {
                     self.artifacts.discard_staged(&staged).await;
@@ -156,9 +164,16 @@ impl TaskCtx {
                         Ok(task) => Ok(Some(self.announce(task).await)),
                         Err(TaskInsertError::DuplicateKey) => {
                             let key = key.unwrap_or_default();
-                            env.store.find_active_task_by_key(key).await?.map(Some).ok_or_else(|| {
-                                OrchestratorError::new(ErrorCode::Unavailable, "task key conflict")
-                            })
+                            env.store
+                                .find_active_task_by_key(key)
+                                .await?
+                                .map(Some)
+                                .ok_or_else(|| {
+                                    OrchestratorError::new(
+                                        ErrorCode::Unavailable,
+                                        "task key conflict",
+                                    )
+                                })
                         }
                         Err(TaskInsertError::AlreadyFired) => Ok(None),
                         Err(TaskInsertError::SessionBusy) => Err(OrchestratorError::new(
@@ -186,7 +201,10 @@ impl TaskCtx {
             }
         }
         self.artifacts.discard_staged(&staged).await;
-        Err(OrchestratorError::new(ErrorCode::Unavailable, "task key kept changing; retry"))
+        Err(OrchestratorError::new(
+            ErrorCode::Unavailable,
+            "task key kept changing; retry",
+        ))
     }
 
     /// Validates the recipe parameters; they become the Task's instructions and the first user
@@ -223,7 +241,12 @@ impl TaskCtx {
         let core = &self.tasks;
         core.env
             .emitter
-            .committed_session(&task.session_id, None, "session.changed", serde_json::json!({}))
+            .committed_session(
+                &task.session_id,
+                None,
+                "session.changed",
+                serde_json::json!({}),
+            )
             .await;
         self.supervisor.notify();
         core.emit(TaskEvent::Created { task: task.clone() });

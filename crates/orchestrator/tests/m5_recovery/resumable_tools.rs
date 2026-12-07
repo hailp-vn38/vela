@@ -142,7 +142,11 @@ async fn resumable_recovered_not_blocked() {
     );
 
     // Mutating vẫn bị chặn với `TOOL_OUTCOME_UNKNOWN`.
-    let r_mt = o.sessions().result(&alice(), &sid_mt, "turn-mt").await.unwrap();
+    let r_mt = o
+        .sessions()
+        .result(&alice(), &sid_mt, "turn-mt")
+        .await
+        .unwrap();
     assert_eq!(r_mt.status, RunStatus::Interrupted);
     assert_eq!(
         r_mt.error.as_ref().map(|e| e.code.as_str()),

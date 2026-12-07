@@ -59,20 +59,9 @@ impl CatalogCache {
 }
 
 async fn load_version(pool: &SqlitePool) -> Result<Version, InferenceError> {
-    let providers: String = sqlx::query_scalar(
-        "SELECT COALESCE(group_concat(key || ':' || revision || ':' || enabled || ':' || config_json, char(10)), '') \
-         FROM (SELECT key, revision, enabled, config_json FROM providers WHERE type = 'llm' ORDER BY key)",
-    )
-    .fetch_one(pool)
-    .await
-    .map_err(|_| InferenceError::Internal)?;
-    let aliases: String = sqlx::query_scalar(
-        "SELECT COALESCE(group_concat(alias || ':' || provider_id || ':' || created_at, char(10)), '') \
-         FROM (SELECT alias, provider_id, created_at FROM inference_api_aliases ORDER BY alias)",
-    )
-    .fetch_one(pool)
-    .await
-    .map_err(|_| InferenceError::Internal)?;
+    let (providers, aliases) = crate::database::inference_api::caches::catalog_version_inputs(pool)
+        .await
+        .map_err(|_| InferenceError::Internal)?;
     let mut hasher = DefaultHasher::new();
     providers.hash(&mut hasher);
     aliases.hash(&mut hasher);
@@ -83,13 +72,11 @@ async fn load_models(
     pool: &SqlitePool,
     hub: &LlmGatewayHub,
 ) -> Result<Vec<ApiModel>, InferenceError> {
-    let aliases: HashMap<i64, String> =
-        sqlx::query_as::<_, (i64, String)>("SELECT provider_id, alias FROM inference_api_aliases")
-            .fetch_all(pool)
-            .await
-            .map_err(|_| InferenceError::Internal)?
-            .into_iter()
-            .collect();
+    let aliases: HashMap<i64, String> = crate::database::inference_api::caches::aliases(pool)
+        .await
+        .map_err(|_| InferenceError::Internal)?
+        .into_iter()
+        .collect();
     let views = hub
         .load_pool_models(None)
         .await

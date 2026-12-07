@@ -7,9 +7,7 @@ use crate::task::{
     Followup, FollowupStatus, ResolveStuckTool, ScopeFilter, StuckToolDecision, Task, TaskEvent,
     TaskScope, TaskSource, TaskStatus,
 };
-use crate::{
-    ErrorCode, OperatorContext, OrchestratorError, ToolOutcome, VerifiedToolResolution,
-};
+use crate::{ErrorCode, OperatorContext, OrchestratorError, ToolOutcome, VerifiedToolResolution};
 
 impl Tasks<'_> {
     pub async fn cancel(&self, id: &str, scope: &ScopeFilter) -> Result<Task, OrchestratorError> {
@@ -20,7 +18,11 @@ impl Tasks<'_> {
             return Ok(task);
         }
         let caller = TaskScope::new(&task.owner_id, &task.workspace_id).to_caller_context();
-        let _ = self.0.sessions().cancel(&caller, &task.active_session_id).await;
+        let _ = self
+            .0
+            .sessions()
+            .cancel(&caller, &task.active_session_id)
+            .await;
         let finished = core
             .store()
             .finish_task(
@@ -36,7 +38,9 @@ impl Tasks<'_> {
             .await?;
         match finished {
             Some(updated) => {
-                core.emit(TaskEvent::Terminal { task: updated.clone() });
+                core.emit(TaskEvent::Terminal {
+                    task: updated.clone(),
+                });
                 Ok(updated)
             }
             None => Ok(task),
@@ -52,13 +56,19 @@ impl Tasks<'_> {
             handle.abort();
         }
         let caller = TaskScope::new(&task.owner_id, &task.workspace_id).to_caller_context();
-        if core.store().count_tasks_for_session(&task.session_id).await? <= 1 {
+        if core
+            .store()
+            .count_tasks_for_session(&task.session_id)
+            .await?
+            <= 1
+        {
             // The cancelled run may still be unwinding.
             let deadline = tokio::time::Instant::now() + core.env.runtime.shutdown_grace;
             loop {
                 match self.0.sessions().delete(&caller, &task.session_id).await {
-                    Err(e) if e.code() == ErrorCode::SessionBusy
-                        && tokio::time::Instant::now() < deadline =>
+                    Err(e)
+                        if e.code() == ErrorCode::SessionBusy
+                            && tokio::time::Instant::now() < deadline =>
                     {
                         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
                     }
@@ -111,7 +121,10 @@ impl Tasks<'_> {
                 ));
             }
             let (session, prompt) = core.followup_target(&task, text).await?;
-            let followup = core.store().enqueue_followup(&task.id, text, source, core.now_ms()).await?;
+            let followup = core
+                .store()
+                .enqueue_followup(&task.id, text, source, core.now_ms())
+                .await?;
             let caller = TaskScope::new(&task.owner_id, &task.workspace_id).to_caller_context();
             if let Ok(turn) = core.submit(&caller, &session, &prompt, source).await {
                 core.store()
@@ -119,7 +132,13 @@ impl Tasks<'_> {
                     .await?;
                 if let Some(updated) = core
                     .store()
-                    .mark_task_turn_running(&task.id, &session, &turn.turn_id, "Running follow-up turn...", core.now_ms())
+                    .mark_task_turn_running(
+                        &task.id,
+                        &session,
+                        &turn.turn_id,
+                        "Running follow-up turn...",
+                        core.now_ms(),
+                    )
                     .await?
                 {
                     core.ensure_watcher(updated);
@@ -133,7 +152,10 @@ impl Tasks<'_> {
             }
             return Ok(followup);
         }
-        let followup = core.store().enqueue_followup(&task.id, text, source, core.now_ms()).await?;
+        let followup = core
+            .store()
+            .enqueue_followup(&task.id, text, source, core.now_ms())
+            .await?;
         core.emit(TaskEvent::FollowupQueued {
             task_id: task.id.clone(),
             followup_id: followup.id.clone(),
@@ -153,7 +175,10 @@ impl Tasks<'_> {
         let core = &self.0.tasks;
         let task = core.store().get_task(scope, id).await?;
         let caller = TaskScope::new(&task.owner_id, &task.workspace_id).to_caller_context();
-        self.0.sessions().resume_waiting(&caller, &task.active_session_id).await?;
+        self.0
+            .sessions()
+            .resume_waiting(&caller, &task.active_session_id)
+            .await?;
         let updated = core
             .store()
             .clear_task_waiting(&task.id, "Resuming waiting turn...", core.now_ms())
@@ -172,30 +197,40 @@ impl Tasks<'_> {
     ) -> Result<Task, OrchestratorError> {
         let core = &self.0.tasks;
         let task = core.store().get_task(&ScopeFilter::Any, id).await?;
-        let operator = OperatorContext::new(request.operator_id, &task.owner_id, &task.workspace_id)
-            .with_resolve_capability();
-        let session = request.session_id.as_deref().unwrap_or(&task.active_session_id);
+        let operator =
+            OperatorContext::new(request.operator_id, &task.owner_id, &task.workspace_id)
+                .with_resolve_capability();
+        let session = request
+            .session_id
+            .as_deref()
+            .unwrap_or(&task.active_session_id);
         let decision = match request.decision {
             StuckToolDecision::NoEffect { evidence } => {
                 VerifiedToolResolution::ConfirmedNoEffect { evidence }
             }
-            StuckToolDecision::Completed { tool_call_id, result_text, evidence } => {
-                VerifiedToolResolution::ConfirmedCompleted {
-                    outcome: ToolOutcome {
-                        call_id: tool_call_id,
-                        content: result_text,
-                        metadata: serde_json::Value::Null,
-                    },
-                    evidence,
-                }
-            }
+            StuckToolDecision::Completed {
+                tool_call_id,
+                result_text,
+                evidence,
+            } => VerifiedToolResolution::ConfirmedCompleted {
+                outcome: ToolOutcome {
+                    call_id: tool_call_id,
+                    content: result_text,
+                    metadata: serde_json::Value::Null,
+                },
+                evidence,
+            },
         };
         self.0
             .resolve_interrupted_invocation(&operator, session, &request.invocation_id, decision)
             .await?;
         let updated = core
             .store()
-            .reopen_task(&task.id, "Resuming after tool outcome was resolved...", core.now_ms())
+            .reopen_task(
+                &task.id,
+                "Resuming after tool outcome was resolved...",
+                core.now_ms(),
+            )
             .await?
             .unwrap_or(task);
         core.ensure_watcher(updated.clone());

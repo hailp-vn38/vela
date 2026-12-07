@@ -47,10 +47,10 @@ fn validate(schema: &Value, v: &Value, path: &str, depth: usize) -> Result<(), S
             return Err(format!("{path} must be of type {want}"));
         }
     }
-    if let Some(allowed) = s.get("enum").and_then(Value::as_array) {
-        if !allowed.contains(v) {
-            return Err(format!("{path} is not one of the allowed values"));
-        }
+    if let Some(allowed) = s.get("enum").and_then(Value::as_array)
+        && !allowed.contains(v)
+    {
+        return Err(format!("{path} is not one of the allowed values"));
     }
     if let Some(obj) = v.as_object() {
         if let Some(required) = s.get("required").and_then(Value::as_array) {

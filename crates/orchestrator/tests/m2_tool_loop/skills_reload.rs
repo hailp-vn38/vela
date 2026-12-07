@@ -38,12 +38,20 @@ async fn startup_tolerates_unknown_and_duplicate_skill_configuration() {
     let cfg = env.config().with_skills_dir(env.skills());
     let o = build(cfg, env.agent(&["skill"], &["alpha"]), &gw, vec![]).await;
     let scan = o.skills().scan().await.unwrap();
-    assert_eq!(scan.skills.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), vec!["alpha"]);
+    assert_eq!(
+        scan.skills
+            .iter()
+            .map(|s| s.id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["alpha"]
+    );
     assert!(scan.skipped.iter().any(|(id, _)| id == "alpha2"));
     o.shutdown().await.unwrap();
 
     // A skills directory that does not exist is a configuration error.
-    let cfg = env.config().with_skills_dir(env.skills().join("missing-root"));
+    let cfg = env
+        .config()
+        .with_skills_dir(env.skills().join("missing-root"));
     let error = orchestrator::Orchestrator::builder(cfg)
         .gateway(gw.clone())
         .agents(vec![env.agent(&["skill"], &[])])
@@ -68,13 +76,24 @@ async fn reload_skills_discovers_new_edited_and_deleted_skills_and_skips_malform
     add_skill(&env, "gamma", "gamma", "GAMMA-V1");
     let broken_dir = env.skills().join("broken");
     std::fs::create_dir_all(&broken_dir).unwrap();
-    std::fs::write(broken_dir.join("SKILL.md"), "# broken skill without frontmatter\n").unwrap();
+    std::fs::write(
+        broken_dir.join("SKILL.md"),
+        "# broken skill without frontmatter\n",
+    )
+    .unwrap();
 
     let report = o.skills().reload().await.unwrap();
     assert_eq!(report.loaded, vec!["alpha", "gamma"]);
     assert_eq!(report.skipped.len(), 1);
     assert_eq!(report.skipped[0].0, "broken");
-    assert!(o.skills().get("gamma").await.unwrap().body.contains("GAMMA-V1"));
+    assert!(
+        o.skills()
+            .get("gamma")
+            .await
+            .unwrap()
+            .body
+            .contains("GAMMA-V1")
+    );
     assert!(o.skills().get("broken").await.is_err());
 
     o.agents()
@@ -83,7 +102,10 @@ async fn reload_skills_discovers_new_edited_and_deleted_skills_and_skips_malform
         .unwrap();
     gw.push_tool_calls(
         "",
-        vec![("c1", "skill", json!({"id": "alpha"})), ("c2", "skill", json!({"id": "gamma"}))],
+        vec![
+            ("c1", "skill", json!({"id": "alpha"})),
+            ("c2", "skill", json!({"id": "gamma"})),
+        ],
     );
     gw.push_text("loaded v2 and gamma");
     let r = run_turn(&o, &sid, "use updated skills").await;
@@ -106,7 +128,9 @@ async fn reload_skills_discovers_new_edited_and_deleted_skills_and_skips_malform
     assert_eq!(r2.status, RunStatus::Completed);
     let requests = gw.requests();
     assert!(
-        !requests[requests.len() - 2].system.contains("<id>gamma</id>"),
+        !requests[requests.len() - 2]
+            .system
+            .contains("<id>gamma</id>"),
         "a deleted skill must not appear in available_skills"
     );
     let h2 = history(&o, &sid).await;
@@ -129,13 +153,26 @@ async fn active_run_keeps_pinned_skill_snapshot_across_reload() {
     gw.push_tool_calls("", vec![("c2", "skill", json!({"id": "alpha"}))]);
     gw.push_text("done v1");
     let cfg = env.config().with_skills_dir(env.skills());
-    let o = build(cfg, env.agent(&["wait_step", "skill"], &["alpha"]), &gw, vec![slow]).await;
+    let o = build(
+        cfg,
+        env.agent(&["wait_step", "skill"], &["alpha"]),
+        &gw,
+        vec![slow],
+    )
+    .await;
     let sid = o.sessions().create(&alice(), "root").await.unwrap();
 
-    let turn = o.sessions().submit(&alice(), &sid, "start run").await.unwrap();
+    let turn = o
+        .sessions()
+        .submit(&alice(), &sid, "start run")
+        .await
+        .unwrap();
     let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
     while runs.load(Ordering::SeqCst) == 0 {
-        assert!(tokio::time::Instant::now() < deadline, "wait_step never started");
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "wait_step never started"
+        );
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
 
@@ -160,6 +197,9 @@ async fn active_run_keeps_pinned_skill_snapshot_across_reload() {
     assert_eq!(r2.status, RunStatus::Completed);
     let h2 = history(&o, &sid).await;
     let last = tool_messages(&h2).last().unwrap().text.clone();
-    assert!(last.contains("ALPHA-RELOADED-V2"), "a new turn reads the reloaded catalog: {last}");
+    assert!(
+        last.contains("ALPHA-RELOADED-V2"),
+        "a new turn reads the reloaded catalog: {last}"
+    );
     o.shutdown().await.unwrap();
 }

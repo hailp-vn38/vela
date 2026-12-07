@@ -94,7 +94,10 @@ impl SessionStore {
         filter: &TaskFilter,
         max_page_size: u32,
     ) -> Result<Page<Task>, OrchestratorError> {
-        let limit = filter.limit.unwrap_or(max_page_size).clamp(1, max_page_size);
+        let limit = filter
+            .limit
+            .unwrap_or(max_page_size)
+            .clamp(1, max_page_size);
         let offset = match filter.cursor.as_deref() {
             None => i64::try_from(filter.offset.unwrap_or(0)).unwrap_or(i64::MAX),
             Some(raw) => raw.parse::<i64>().ok().filter(|n| *n >= 0).ok_or_else(|| {
@@ -126,8 +129,11 @@ impl SessionStore {
         let mut qb: QueryBuilder<Sqlite> =
             QueryBuilder::new("SELECT COUNT(*) FROM tasks WHERE 1=1");
         apply_filter(&mut qb, filter);
-        let count: i64 =
-            qb.build_query_scalar().fetch_one(&self.pool).await.map_err(db("count tasks"))?;
+        let count: i64 = qb
+            .build_query_scalar()
+            .fetch_one(&self.pool)
+            .await
+            .map_err(db("count tasks"))?;
         Ok(u64::try_from(count).unwrap_or(0))
     }
 }
@@ -135,7 +141,8 @@ impl SessionStore {
 fn apply_filter<'a>(qb: &mut QueryBuilder<'a, Sqlite>, filter: &'a TaskFilter) {
     if let ScopeFilter::Of(scope) = &filter.scope {
         qb.push(" AND owner_id = ").push_bind(&scope.owner_id);
-        qb.push(" AND workspace_id = ").push_bind(&scope.workspace_id);
+        qb.push(" AND workspace_id = ")
+            .push_bind(&scope.workspace_id);
     }
     if let Some(status) = filter.status {
         qb.push(" AND status = ").push_bind(status.as_str());
@@ -152,11 +159,17 @@ fn apply_filter<'a>(qb: &mut QueryBuilder<'a, Sqlite>, filter: &'a TaskFilter) {
     if let Some(key) = &filter.dedupe_key {
         qb.push(" AND dedupe_key = ").push_bind(key.as_str());
     }
-    if let Some(query) = filter.query.as_deref().map(str::trim).filter(|q| !q.is_empty()) {
+    if let Some(query) = filter
+        .query
+        .as_deref()
+        .map(str::trim)
+        .filter(|q| !q.is_empty())
+    {
         let pattern = format!("%{}%", query.to_lowercase());
         qb.push(" AND (LOWER(id) LIKE ").push_bind(pattern.clone());
         qb.push(" OR LOWER(title) LIKE ").push_bind(pattern.clone());
-        qb.push(" OR LOWER(instructions) LIKE ").push_bind(pattern.clone());
+        qb.push(" OR LOWER(instructions) LIKE ")
+            .push_bind(pattern.clone());
         qb.push(" OR LOWER(agent_id) LIKE ").push_bind(pattern);
         qb.push(")");
     }

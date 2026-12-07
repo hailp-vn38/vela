@@ -144,22 +144,7 @@ fn unix_now() -> i64 {
         .as_secs() as i64
 }
 
-#[derive(sqlx::FromRow)]
-struct AdminAuthRow {
-    password_login_enabled: i64,
-    password_hash: String,
-    must_change_password: i64,
-    revision: i64,
-}
-
-async fn read_row(pool: &sqlx::SqlitePool) -> Result<AdminAuthRow, sqlx::Error> {
-    sqlx::query_as::<_, AdminAuthRow>(
-        "SELECT password_login_enabled, password_hash, must_change_password, revision
-         FROM admin_auth WHERE id = 1",
-    )
-    .fetch_one(pool)
-    .await
-}
+use crate::database::admin_auth::read as read_row;
 
 /// Seeds the default Admin Password when no hash exists yet, then loads the live status into
 /// memory. Runs once at startup, after migrations.
@@ -173,16 +158,7 @@ pub(crate) async fn prepare(state: &AppState) -> Result<(), sqlx::Error> {
         let seeded = tokio::task::spawn_blocking(|| password::hash(DEFAULT_PASSWORD))
             .await
             .map_err(|_| sqlx::Error::WorkerCrashed)?;
-        sqlx::query(
-            "UPDATE admin_auth
-             SET password_login_enabled = 1, password_hash = ?, must_change_password = 1,
-                 updated_at = ?
-             WHERE id = 1 AND password_hash = ''",
-        )
-        .bind(seeded)
-        .bind(unix_now())
-        .execute(pool)
-        .await?;
+        crate::database::admin_auth::seed_default(pool, seeded, unix_now()).await?;
         row = read_row(pool).await?;
     }
     state.admin_auth.publish(PasswordLoginStatus {
@@ -201,17 +177,8 @@ pub(crate) async fn reset_to_default(config: &crate::config::DatabaseConfig) -> 
     let seeded = tokio::task::spawn_blocking(|| password::hash(DEFAULT_PASSWORD)).await?;
     let request_id = format!("admin-password-reset-{}", Uuid::new_v4());
     let mut tx = database.pool().begin().await?;
-    let (prior, new): (i64, i64) = sqlx::query_as(
-        "UPDATE admin_auth
-         SET password_login_enabled = 1, password_hash = ?, must_change_password = 1,
-             revision = revision + 1, updated_at = ?
-         WHERE id = 1
-         RETURNING revision - 1, revision",
-    )
-    .bind(seeded)
-    .bind(unix_now())
-    .fetch_one(&mut *tx)
-    .await?;
+    let (prior, new) =
+        crate::database::admin_auth::reset_to_default(&mut tx, seeded, unix_now()).await?;
     crate::database::audit::audit(
         &mut *tx,
         &request_id,
@@ -347,20 +314,17 @@ async fn change_password(State(state): State<AppState>, request: Request) -> Res
         Ok(tx) => tx,
         Err(cause) => return sql_error(&request, &cause),
     };
-    let updated = sqlx::query(
-        "UPDATE admin_auth
-         SET password_hash = ?, must_change_password = 0, revision = ?, updated_at = ?
-         WHERE id = 1 AND revision = ?",
+    let updated = crate::database::admin_auth::set_password(
+        &mut tx,
+        new_hash,
+        row.revision,
+        new_revision,
+        issued_at,
     )
-    .bind(new_hash)
-    .bind(new_revision)
-    .bind(issued_at)
-    .bind(row.revision)
-    .execute(&mut *tx)
     .await;
     match updated {
-        Ok(result) if result.rows_affected() == 1 => {}
-        Ok(_) => {
+        Ok(true) => {}
+        Ok(false) => {
             return error(&request, StatusCode::CONFLICT, "revision_conflict");
         }
         Err(cause) => return sql_error(&request, &cause),
@@ -471,17 +435,12 @@ async fn logout_everywhere(State(state): State<AppState>, request: Request) -> R
         Ok(tx) => tx,
         Err(cause) => return sql_error(&request, &cause),
     };
-    let updated = sqlx::query(
-        "UPDATE admin_auth SET revision = ?, updated_at = ? WHERE id = 1 AND revision = ?",
-    )
-    .bind(new_revision)
-    .bind(issued_at)
-    .bind(row.revision)
-    .execute(&mut *tx)
-    .await;
+    let updated =
+        crate::database::admin_auth::bump_revision(&mut tx, row.revision, new_revision, issued_at)
+            .await;
     match updated {
-        Ok(result) if result.rows_affected() == 1 => {}
-        Ok(_) => return error(&request, StatusCode::CONFLICT, "revision_conflict"),
+        Ok(true) => {}
+        Ok(false) => return error(&request, StatusCode::CONFLICT, "revision_conflict"),
         Err(cause) => return sql_error(&request, &cause),
     }
     if let Err(cause) = crate::database::audit::audit(
@@ -580,18 +539,16 @@ async fn set_password_login(State(state): State<AppState>, request: Request) -> 
         Ok(tx) => tx,
         Err(cause) => return sql_error(&request, &cause),
     };
-    let updated = sqlx::query(
-        "UPDATE admin_auth SET password_login_enabled = ?, updated_at = ?
-         WHERE id = 1 AND revision = ?",
+    let updated = crate::database::admin_auth::set_password_login(
+        &mut tx,
+        body.enabled,
+        row.revision,
+        unix_now(),
     )
-    .bind(i64::from(body.enabled))
-    .bind(unix_now())
-    .bind(row.revision)
-    .execute(&mut *tx)
     .await;
     match updated {
-        Ok(result) if result.rows_affected() == 1 => {}
-        Ok(_) => return error(&request, StatusCode::CONFLICT, "revision_conflict"),
+        Ok(true) => {}
+        Ok(false) => return error(&request, StatusCode::CONFLICT, "revision_conflict"),
         Err(cause) => return sql_error(&request, &cause),
     }
     if let Err(cause) = crate::database::audit::audit(

@@ -638,6 +638,7 @@ impl CrawlService {
         .await
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn finish(
         &self,
         run_id: &str,

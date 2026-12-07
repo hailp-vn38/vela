@@ -3,11 +3,11 @@
 use sha2::{Digest, Sha256};
 use tokio::fs::File;
 
+use super::STREAM_CHUNK_BYTES;
 use super::errors::*;
 use super::reader::{ArtifactDownload, ArtifactReader};
 use super::store::ArtifactStore;
 use super::validate::is_safe_storage_key;
-use super::STREAM_CHUNK_BYTES;
 use crate::error::{ErrorCode, OrchestratorError};
 use crate::store::StoredArtifact;
 use crate::tool::{ToolError, ToolScope};
@@ -246,28 +246,22 @@ impl ArtifactStore {
         }
         // Nếu invocation đã có committed checkpoint manifest, cho phép đọc các artifact IDs
         // được ghi bên trong manifest đó (ví dụ các completed item refs khi resume).
-        if let Some(cp_id) = checkpoint_id {
-            if let Ok(Some(cp_stored)) = self.load_stored(&cp_id).await {
-                if cp_stored.owner_id == scope.owner_id
-                    && cp_stored.workspace_id == scope.workspace_id
-                    && cp_stored.root_session_id == scope.root_session_id
-                {
-                    if let Ok(reader) = self
-                        .open_verified_reader(
-                            cp_stored.artifact,
-                            &cp_stored.storage_key,
-                            self.limits.max_bytes,
-                        )
-                        .await
-                    {
-                        if let Ok(text) = reader.read_to_string().await {
-                            if super::json::json_mentions_id(&text, target_id) {
-                                return Ok(());
-                            }
-                        }
-                    }
-                }
-            }
+        if let Some(cp_id) = checkpoint_id
+            && let Ok(Some(cp_stored)) = self.load_stored(&cp_id).await
+            && cp_stored.owner_id == scope.owner_id
+            && cp_stored.workspace_id == scope.workspace_id
+            && cp_stored.root_session_id == scope.root_session_id
+            && let Ok(reader) = self
+                .open_verified_reader(
+                    cp_stored.artifact,
+                    &cp_stored.storage_key,
+                    self.limits.max_bytes,
+                )
+                .await
+            && let Ok(text) = reader.read_to_string().await
+            && super::json::json_mentions_id(&text, target_id)
+        {
+            return Ok(());
         }
 
         Err(deny(

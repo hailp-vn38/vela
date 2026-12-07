@@ -33,5 +33,7 @@ pub(super) fn string_vec(args: &Value, key: &str) -> Vec<String> {
 }
 
 pub(super) fn opt_u32(args: &Value, key: &str) -> Option<u32> {
-    args.get(key).and_then(Value::as_u64).and_then(|v| u32::try_from(v).ok())
+    args.get(key)
+        .and_then(Value::as_u64)
+        .and_then(|v| u32::try_from(v).ok())
 }

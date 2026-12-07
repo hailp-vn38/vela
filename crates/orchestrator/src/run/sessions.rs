@@ -66,7 +66,11 @@ impl Sessions<'_> {
                 if cancelled {
                     self.0
                         .emitter
-                        .run_terminal(&run_id, crate::types::RunStatus::Cancelled, Some("CANCELLED"))
+                        .run_terminal(
+                            &run_id,
+                            crate::types::RunStatus::Cancelled,
+                            Some("CANCELLED"),
+                        )
                         .await;
                 } else {
                     // A worker was spawned in between.
@@ -86,14 +90,21 @@ impl Sessions<'_> {
     ) -> Result<(), OrchestratorError> {
         let _admission = self.0.supervisor.admission().await?;
         self.0.store.authorize(caller, session_id).await?;
-        let report = self.0.recovery.resume_waiting(&self.0.store, session_id).await?;
+        let report = self
+            .0
+            .recovery
+            .resume_waiting(&self.0.store, session_id)
+            .await?;
         if report.resumed == 0 {
             let message = if report.blocked + report.exhausted > 0 {
                 "the waiting turn could not be resumed: recovery is blocked or exhausted"
             } else {
                 "the session is not waiting to be resumed"
             };
-            return Err(OrchestratorError::new(crate::ErrorCode::InvalidInput, message));
+            return Err(OrchestratorError::new(
+                crate::ErrorCode::InvalidInput,
+                message,
+            ));
         }
         self.0.supervisor.notify();
         Ok(())
@@ -134,7 +145,11 @@ impl Sessions<'_> {
                 "agent cannot be used as a root session",
             ));
         }
-        crate::store::settle_sql(self.0.store.create_root_session_with(caller, agent_id, &policy))
-            .await
+        crate::store::settle_sql(
+            self.0
+                .store
+                .create_root_session_with(caller, agent_id, &policy),
+        )
+        .await
     }
 }

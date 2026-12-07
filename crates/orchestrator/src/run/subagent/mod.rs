@@ -91,7 +91,10 @@ pub(crate) async fn delegate(
         return fail("AGENT_NOT_FOUND", "the requested agent does not exist");
     };
     if agent.mode == AgentMode::Primary {
-        return fail("MODE_DENIED", "the requested agent cannot be used as a subagent");
+        return fail(
+            "MODE_DENIED",
+            "the requested agent cannot be used as a subagent",
+        );
     }
     if allowed.is_some_and(|set| !set.contains(&input.agent)) {
         return fail(

@@ -17,7 +17,12 @@ pub fn progress(current_step: Option<usize>) -> RecipeProgress {
     }
 }
 
-pub fn outline(title: &str, kind: RecipeStepKind, tools: &[&str], agents: &[&str]) -> RecipeStepOutline {
+pub fn outline(
+    title: &str,
+    kind: RecipeStepKind,
+    tools: &[&str],
+    agents: &[&str],
+) -> RecipeStepOutline {
     RecipeStepOutline {
         title: title.into(),
         kind,
@@ -27,7 +32,12 @@ pub fn outline(title: &str, kind: RecipeStepKind, tools: &[&str], agents: &[&str
     }
 }
 
-pub fn metadata(id: &str, description: &str, outline: Vec<RecipeStepOutline>, max_steps: u32) -> RecipeMetadata {
+pub fn metadata(
+    id: &str,
+    description: &str,
+    outline: Vec<RecipeStepOutline>,
+    max_steps: u32,
+) -> RecipeMetadata {
     RecipeMetadata {
         id: id.into(),
         version: 1,
@@ -49,7 +59,12 @@ impl TaskRecipe for RetryRecipe {
             "A tool step followed by a delegated agent step.",
             vec![
                 outline("Read input", RecipeStepKind::Tool, &["recipe_read"], &[]),
-                outline("Analyze input", RecipeStepKind::Agent, &[], &["recipe_worker"]),
+                outline(
+                    "Analyze input",
+                    RecipeStepKind::Agent,
+                    &[],
+                    &["recipe_worker"],
+                ),
             ],
             5,
         )
@@ -60,7 +75,11 @@ impl TaskRecipe for RetryRecipe {
     }
 
     fn next(&self, _params: &Value, transcript: &[ModelMessage]) -> RecipeDecision {
-        match transcript.iter().filter(|m| m.role == ModelRole::Tool).count() {
+        match transcript
+            .iter()
+            .filter(|m| m.role == ModelRole::Tool)
+            .count()
+        {
             0 => RecipeDecision::ToolCalls(vec![ModelToolCall {
                 id: "read_input".into(),
                 name: "recipe_read".into(),
@@ -112,11 +131,15 @@ impl TypedAgentStepRecipe {
             return false;
         };
         let topic = output["topic"].as_str().unwrap_or_default();
-        output["domain"].as_str().is_some_and(|d| !d.trim().is_empty())
+        output["domain"]
+            .as_str()
+            .is_some_and(|d| !d.trim().is_empty())
             && !topic.is_empty()
             && !topic.starts_with('-')
             && !topic.ends_with('-')
-            && topic.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+            && topic
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
     }
 }
 
@@ -125,7 +148,12 @@ impl TaskRecipe for TypedAgentStepRecipe {
         metadata(
             "typed_agent_step",
             "Selects a typed topic through a delegated sub-agent.",
-            vec![outline("Select topic", RecipeStepKind::Agent, &[], &[Self::AGENT])],
+            vec![outline(
+                "Select topic",
+                RecipeStepKind::Agent,
+                &[],
+                &[Self::AGENT],
+            )],
             5,
         )
     }

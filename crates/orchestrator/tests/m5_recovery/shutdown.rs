@@ -64,7 +64,11 @@ async fn shutdown_drain_lets_an_in_flight_run_finish_before_cancelling() {
     let o = build(env.config(env.agents(&[])), &ScriptedGateway::new(), vec![])
         .await
         .unwrap();
-    let r = o.sessions().result(&alice(), &sid, &t.turn_id).await.unwrap();
+    let r = o
+        .sessions()
+        .result(&alice(), &sid, &t.turn_id)
+        .await
+        .unwrap();
     assert_eq!(
         r.status,
         RunStatus::Completed,
@@ -133,7 +137,11 @@ async fn at41_forced_shutdown_releases_owner_without_replaying_unknown_mutation(
     )
     .await
     .unwrap();
-    let r = o3.sessions().result(&alice(), &sid, &t.turn_id).await.unwrap();
+    let r = o3
+        .sessions()
+        .result(&alice(), &sid, &t.turn_id)
+        .await
+        .unwrap();
     assert_eq!(r.status, RunStatus::Interrupted, "{r:?}");
     assert_eq!(
         r.error.as_ref().map(|e| e.code.as_str()),
@@ -247,7 +255,11 @@ async fn blocked_child_blocks_the_parent_and_one_resolution_resumes_both() {
     let gw = ScriptedGateway::new();
     let o = build(env.config(agents()), &gw, vec![mt]).await.unwrap();
     tokio::time::sleep(Duration::from_millis(300)).await;
-    let child = o.sessions().result(&alice(), "child-1", "child-turn").await.unwrap();
+    let child = o
+        .sessions()
+        .result(&alice(), "child-1", "child-turn")
+        .await
+        .unwrap();
     assert_eq!(child.error.unwrap().code, "TOOL_OUTCOME_UNKNOWN");
     let parent = o.sessions().result(&alice(), &sid, "turn-1").await.unwrap();
     assert_eq!(parent.status, RunStatus::Interrupted);
@@ -255,7 +267,8 @@ async fn blocked_child_blocks_the_parent_and_one_resolution_resumes_both() {
     assert_eq!(gw.call_count(), 0);
     // Parent cũng không nhận input mới cho tới khi child được reconcile.
     assert_eq!(
-        o.sessions().submit(&alice(), &sid, "more")
+        o.sessions()
+            .submit(&alice(), &sid, "more")
             .await
             .unwrap_err()
             .code(),
@@ -283,7 +296,11 @@ async fn blocked_child_blocks_the_parent_and_one_resolution_resumes_both() {
     assert_eq!(r.status, RunStatus::Completed, "{:?}", r.error);
     assert_eq!(r.attempt, 1);
     assert_eq!(r.output.as_deref(), Some("parent final"));
-    let child = o.sessions().result(&alice(), "child-1", "child-turn").await.unwrap();
+    let child = o
+        .sessions()
+        .result(&alice(), "child-1", "child-turn")
+        .await
+        .unwrap();
     assert_eq!((child.status, child.attempt), (RunStatus::Completed, 1));
     assert_eq!(child.output.as_deref(), Some("child final"));
     assert_eq!(

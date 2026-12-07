@@ -109,11 +109,19 @@ fn lex_matches_vietnamese_without_diacritics() {
 fn lex_drops_pages_holding_too_few_query_words() {
     let (_dir, wiki) = wiki_with_docs(&Arc::new(FakeEmbedder::new("fake")));
     wiki.files()
-        .write("wiki/robot.md", "# Pollen Robotics\nmy croc robot kit", None)
+        .write(
+            "wiki/robot.md",
+            "# Pollen Robotics\nmy croc robot kit",
+            None,
+        )
         .unwrap();
     // `rust` alone appears in a.md and b.md, but covers only a quarter of the words.
     assert_eq!(
-        run(&wiki, &SearchQuery::new("pollen robotics croc rust"), SearchMode::Lex),
+        run(
+            &wiki,
+            &SearchQuery::new("pollen robotics croc rust"),
+            SearchMode::Lex
+        ),
         ["wiki/robot.md"]
     );
 }
@@ -122,7 +130,11 @@ fn lex_drops_pages_holding_too_few_query_words() {
 fn lex_falls_back_to_any_word_when_no_page_has_them_all() {
     let (_dir, wiki) = wiki_with_docs(&Arc::new(FakeEmbedder::new("fake")));
     assert_eq!(
-        run(&wiki, &SearchQuery::new("rust ownership borrow"), SearchMode::Lex),
+        run(
+            &wiki,
+            &SearchQuery::new("rust ownership borrow"),
+            SearchMode::Lex
+        ),
         ["wiki/a.md"]
     );
 }
@@ -131,8 +143,12 @@ fn lex_falls_back_to_any_word_when_no_page_has_them_all() {
 fn hybrid_ignores_vectors_of_a_non_semantic_embedder() {
     let dir = TempDir::new().unwrap();
     let wiki = Wiki::builder(WikiConfig::new(dir.path())).open().unwrap();
-    wiki.files().write("wiki/a.md", "# Alpha\nrust ownership", None).unwrap();
-    wiki.files().write("wiki/b.md", "# Beta\nrust async", None).unwrap();
+    wiki.files()
+        .write("wiki/a.md", "# Alpha\nrust ownership", None)
+        .unwrap();
+    wiki.files()
+        .write("wiki/b.md", "# Beta\nrust async", None)
+        .unwrap();
     wiki.embed_pending().unwrap();
     assert_eq!(
         run(&wiki, &SearchQuery::new("ownership"), SearchMode::Hybrid),

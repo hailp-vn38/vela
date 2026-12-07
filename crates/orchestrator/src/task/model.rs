@@ -1,6 +1,6 @@
 //! Task and followup records as the host reads them.
 use super::{FollowupStatus, TaskSource, TaskStatus};
-use crate::{FamilySnapshot, FamilyArtifact};
+use crate::{FamilyArtifact, FamilySnapshot};
 use serde::{Deserialize, Serialize};
 
 /// A unit of background work that owns one root session. Times are unix milliseconds from the

@@ -1,8 +1,8 @@
 //! Fault hook cho crash/failpoint tests.
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 #[cfg(any(test, feature = "test-support"))]
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 /// Fault hook nội bộ cho crash/failpoint tests quanh staging, rename, metadata publish,
 /// checkpoint CAS và disk reserve (AT-47). Không phải API production.

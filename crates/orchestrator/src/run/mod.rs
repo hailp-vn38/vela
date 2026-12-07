@@ -144,22 +144,22 @@ impl Orchestrator {
 mod agents;
 mod artifacts;
 mod builder;
+mod compaction;
 mod observe;
 mod operations;
 mod skills;
-mod compaction;
 pub(crate) use compaction::SUMMARY_SYSTEM;
 mod executor;
 mod prompt;
 mod recovery;
 mod resolve;
 mod router;
-mod sessions;
-mod sessions_read;
-mod sessions_submit;
 #[cfg(test)]
 #[path = "router_tests.rs"]
 mod router_tests;
+mod sessions;
+mod sessions_read;
+mod sessions_submit;
 mod subagent;
 mod supervisor;
 mod turn;

@@ -88,7 +88,9 @@ fn snippet(body: &str, text: &str, words: &[String]) -> String {
     let line = if best.1 > 0 {
         best.0
     } else {
-        body.lines().find(|line| !line.trim().is_empty()).unwrap_or("")
+        body.lines()
+            .find(|line| !line.trim().is_empty())
+            .unwrap_or("")
     };
     line.trim().chars().take(240).collect()
 }

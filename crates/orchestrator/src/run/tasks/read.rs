@@ -2,8 +2,8 @@
 use super::Tasks;
 use crate::task::{AgentCatalogEntry, ScopeFilter, Task, TaskDetail, TaskFilter, TaskScope};
 use crate::{
-    AgentMode, ArtifactDownload, ArtifactRef, FamilyArtifact, MessageView, OrchestratorError,
-    Page, PageRequest, TaskSubscription,
+    AgentMode, ArtifactDownload, ArtifactRef, FamilyArtifact, MessageView, OrchestratorError, Page,
+    PageRequest, TaskSubscription,
 };
 
 impl Tasks<'_> {
@@ -14,7 +14,11 @@ impl Tasks<'_> {
 
     pub async fn list(&self, filter: &TaskFilter) -> Result<Page<Task>, OrchestratorError> {
         let _admission = self.0.supervisor.admission().await?;
-        self.0.tasks.store().list_tasks(filter, self.0.runtime.page_size).await
+        self.0
+            .tasks
+            .store()
+            .list_tasks(filter, self.0.runtime.page_size)
+            .await
     }
 
     /// Number of Tasks matching `filter`, for numbered pages (`TaskFilter::offset`).
@@ -41,8 +45,18 @@ impl Tasks<'_> {
         .ok();
         let followups = store.list_followups(&task.id).await?;
         let artifacts = self.family_artifacts(&task).await?;
-        let recipe = self.0.tasks.recipe_view(&task, self.0.runtime.page_size).await;
-        Ok(TaskDetail { task, followups, family, artifacts, recipe })
+        let recipe = self
+            .0
+            .tasks
+            .recipe_view(&task, self.0.runtime.page_size)
+            .await;
+        Ok(TaskDetail {
+            task,
+            followups,
+            family,
+            artifacts,
+            recipe,
+        })
     }
 
     /// Messages of the Task's active root session.
@@ -57,7 +71,12 @@ impl Tasks<'_> {
         self.0
             .tasks
             .store()
-            .history_page(&caller_of(&task), &task.active_session_id, page, self.0.runtime.page_size)
+            .history_page(
+                &caller_of(&task),
+                &task.active_session_id,
+                page,
+                self.0.runtime.page_size,
+            )
             .await
     }
 
@@ -80,10 +99,17 @@ impl Tasks<'_> {
         let _admission = self.0.supervisor.admission().await?;
         let task = self.0.tasks.store().get_task(scope, id).await?;
         let caller = caller_of(&task);
-        let first = self.0.artifacts.open_for_family(&caller, &task.session_id, artifact_id).await;
+        let first = self
+            .0
+            .artifacts
+            .open_for_family(&caller, &task.session_id, artifact_id)
+            .await;
         match (first, task.followup_session_id.as_deref()) {
             (Err(_), Some(followup)) => {
-                self.0.artifacts.open_for_family(&caller, followup, artifact_id).await
+                self.0
+                    .artifacts
+                    .open_for_family(&caller, followup, artifact_id)
+                    .await
             }
             (result, _) => result,
         }
@@ -116,7 +142,10 @@ impl Tasks<'_> {
             .filter(|a| {
                 a.mode == AgentMode::Primary && self.0.tasks.recipes.for_agent(&a.id).is_none()
             })
-            .map(|a| AgentCatalogEntry { agent_id: a.id, description: a.description })
+            .map(|a| AgentCatalogEntry {
+                agent_id: a.id,
+                description: a.description,
+            })
             .collect()
     }
 
@@ -130,9 +159,16 @@ impl Tasks<'_> {
         self.0.emitter.feed().subscribe_tasks(None)
     }
 
-    async fn family_artifacts(&self, task: &Task) -> Result<Vec<FamilyArtifact>, OrchestratorError> {
+    async fn family_artifacts(
+        &self,
+        task: &Task,
+    ) -> Result<Vec<FamilyArtifact>, OrchestratorError> {
         let caller = caller_of(task);
-        let mut all = self.0.artifacts.list_for_family(&caller, &task.session_id).await?;
+        let mut all = self
+            .0
+            .artifacts
+            .list_for_family(&caller, &task.session_id)
+            .await?;
         if let Some(followup) = task.followup_session_id.as_deref() {
             all.extend(self.0.artifacts.list_for_family(&caller, followup).await?);
         }

@@ -41,7 +41,10 @@ pub async fn build(
 }
 
 pub async fn all_tasks(o: &Orchestrator) -> Vec<Task> {
-    let filter = TaskFilter { scope: ScopeFilter::Any, ..TaskFilter::default() };
+    let filter = TaskFilter {
+        scope: ScopeFilter::Any,
+        ..TaskFilter::default()
+    };
     o.tasks().list(&filter).await.unwrap().items
 }
 
@@ -56,7 +59,10 @@ where
         if let Some(value) = check().await {
             return value;
         }
-        assert!(tokio::time::Instant::now() < deadline, "condition not reached");
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "condition not reached"
+        );
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
 }

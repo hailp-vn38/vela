@@ -62,10 +62,10 @@ pub(super) async fn resolve_inner(
     if awaiting.is_none() {
         return Err(invalid("the invocation is not awaiting resolution"));
     }
-    if let Some(claimed) = &resolution.outcome_call_id {
-        if claimed != &call_id {
-            return Err(invalid("the outcome does not belong to this invocation"));
-        }
+    if let Some(claimed) = &resolution.outcome_call_id
+        && claimed != &call_id
+    {
+        return Err(invalid("the outcome does not belong to this invocation"));
     }
 
     let failed = resolution.settled.failed;

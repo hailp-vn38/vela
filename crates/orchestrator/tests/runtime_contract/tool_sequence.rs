@@ -191,9 +191,11 @@ impl orchestrator::HostTool for BigTool {
 #[tokio::test]
 async fn output_cap_is_explicit_and_hard_cap_fails_closed() {
     let dir = tempfile::tempdir().unwrap();
-    let mut runtime = orchestrator::RuntimeConfig::default();
-    runtime.tool_output_cap_bytes = 1000;
-    runtime.tool_result_hard_cap_bytes = 20000;
+    let runtime = orchestrator::RuntimeConfig {
+        tool_output_cap_bytes: 1000,
+        tool_result_hard_cap_bytes: 20000,
+        ..Default::default()
+    };
     let orch = Orchestrator::builder(OrchestratorConfig::new(dir.path()).with_runtime(runtime))
         .gateway(Arc::new(CapGateway(std::sync::atomic::AtomicUsize::new(0))))
         .agents(vec![

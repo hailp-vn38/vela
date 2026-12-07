@@ -189,9 +189,11 @@ async fn large_text_fragments_are_split_without_losing_order_or_text() {
         .filter(|e| e.event_type == "text.delta")
         .collect();
     assert!(deltas.len() > 2);
-    assert!(deltas
-        .iter()
-        .all(|e| e.payload["delta"].as_str().unwrap().len() <= 64));
+    assert!(
+        deltas
+            .iter()
+            .all(|e| e.payload["delta"].as_str().unwrap().len() <= 64)
+    );
     for (i, e) in deltas.iter().enumerate() {
         assert_eq!(e.payload["delta_index"], json!(i));
     }
@@ -233,10 +235,7 @@ async fn at27_st02_tool_runs_only_after_the_response_finished_and_calls_are_pers
 async fn message_committed_includes_message_id_and_text_for_tool_call_and_final_steps() {
     let env = Env::new();
     let gw = ScriptedGateway::new();
-    gw.push_tool_calls(
-        "I will call probe now",
-        vec![("c1", "probe", probe_args())],
-    );
+    gw.push_tool_calls("I will call probe now", vec![("c1", "probe", probe_args())]);
     gw.push_text("Completed probe now");
     let (probe, _) = Probe::new("probe", ToolEffect::ReadOnly, Behavior::Echo);
     let (o, sid) = single(&env, &gw, Some(probe)).await;
@@ -260,10 +259,7 @@ async fn message_committed_includes_message_id_and_text_for_tool_call_and_final_
             .is_some_and(|id| !id.is_empty()),
         "tool-call message.committed must include message_id"
     );
-    assert_eq!(
-        first.payload["text"],
-        json!("I will call probe now")
-    );
+    assert_eq!(first.payload["text"], json!("I will call probe now"));
     assert_eq!(first.payload["tool_call_count"], json!(1));
 
     let second = &committed[1];
@@ -275,10 +271,7 @@ async fn message_committed_includes_message_id_and_text_for_tool_call_and_final_
             .is_some_and(|id| !id.is_empty()),
         "final message.committed must include message_id"
     );
-    assert_eq!(
-        second.payload["text"],
-        json!("Completed probe now")
-    );
+    assert_eq!(second.payload["text"], json!("Completed probe now"));
 
     let snap = o.snapshot(&alice(), &sid).await.unwrap();
     let assistant_msgs: Vec<_> = snap

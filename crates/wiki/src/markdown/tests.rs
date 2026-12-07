@@ -1,5 +1,5 @@
-use super::*;
 use super::parser::ExtractedLinkType;
+use super::*;
 
 #[test]
 fn slugify_folds_vietnamese_and_kebab_cases() {

@@ -75,10 +75,7 @@ impl Supervisor {
     }
     #[cfg(feature = "test-support")]
     pub(super) fn set_drop_triggers(&self, enabled: bool) {
-        self.shared
-            .env
-            .drop_wakes
-            .store(enabled, Ordering::Release);
+        self.shared.env.drop_wakes.store(enabled, Ordering::Release);
     }
     /// Test hook: die like a killed process. Workers are aborted mid-await, nothing is written.
     #[cfg(feature = "test-support")]
@@ -213,10 +210,10 @@ impl Shared {
             .map(|(id, _)| id.clone())
             .collect();
         for id in finished {
-            if let Some(active) = active.remove(&id) {
-                if let Err(error) = active.task.await {
-                    tracing::warn!(%error, "run task failed");
-                }
+            if let Some(active) = active.remove(&id)
+                && let Err(error) = active.task.await
+            {
+                tracing::warn!(%error, "run task failed");
             }
         }
         let claims = match self.env.store.running_claims().await {

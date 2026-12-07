@@ -10,7 +10,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 fn call(id: &str, name: &str, arguments: Value) -> ModelToolCall {
-    ModelToolCall { id: id.into(), name: name.into(), arguments }
+    ModelToolCall {
+        id: id.into(),
+        name: name.into(),
+        arguments,
+    }
 }
 
 fn tool_result_of(transcript: &[ModelMessage], tool: &str) -> Option<usize> {
@@ -45,7 +49,10 @@ impl TaskRecipe for CompactionPlaylistRecipe {
     }
 
     fn next(&self, _params: &Value, transcript: &[ModelMessage]) -> RecipeDecision {
-        if transcript.iter().any(|m| m.text.contains("<conversation_summary>")) {
+        if transcript
+            .iter()
+            .any(|m| m.text.contains("<conversation_summary>"))
+        {
             self.saw_summary.store(true, Ordering::SeqCst);
         }
         let status = tool_result_of(transcript, "collection_status");
@@ -90,13 +97,19 @@ impl TaskRecipe for CompactionPlaylistRecipe {
         let remaining = transcript
             .iter()
             .rev()
-            .find(|m| m.role == ModelRole::Tool && m.tool_name.as_deref() == Some("collection_status"))
+            .find(|m| {
+                m.role == ModelRole::Tool && m.tool_name.as_deref() == Some("collection_status")
+            })
             .and_then(|m| m.text.split("REMAINING: ").nth(1))
             .and_then(|v| v.split_whitespace().next())
             .and_then(|v| v.parse::<usize>().ok());
         RecipeProgress {
             current_step: remaining.filter(|r| *r > 0).map(|_| 0),
-            completed_steps: if remaining == Some(0) { vec![0] } else { vec![] },
+            completed_steps: if remaining == Some(0) {
+                vec![0]
+            } else {
+                vec![]
+            },
             summary: remaining.map(|r| format!("{r} of {} transcripts remain", VIDEO_IDS.len())),
             ..progress(None)
         }
@@ -126,11 +139,17 @@ impl TaskRecipe for ToolsOnceRecipe {
     }
 
     fn next(&self, _params: &Value, transcript: &[ModelMessage]) -> RecipeDecision {
-        if transcript.iter().any(|m| m.role == ModelRole::Tool && !m.text.starts_with("error ")) {
+        if transcript
+            .iter()
+            .any(|m| m.role == ModelRole::Tool && !m.text.starts_with("error "))
+        {
             return RecipeDecision::Complete(self.answer.into());
         }
         RecipeDecision::ToolCalls(
-            self.tools.iter().map(|t| call(&format!("call_{t}"), t, json!({}))).collect(),
+            self.tools
+                .iter()
+                .map(|t| call(&format!("call_{t}"), t, json!({})))
+                .collect(),
         )
     }
 

@@ -18,7 +18,10 @@ async fn history_cursor_is_bound_to_its_session_and_pages_are_stable() {
     wait_terminal(&o, &b, &t.turn_id).await;
 
     // page_size = 3 clamps the large limit; six messages make two pages.
-    let p1 = s.history(&alice(), &a, PageRequest::first(1000)).await.unwrap();
+    let p1 = s
+        .history(&alice(), &a, PageRequest::first(1000))
+        .await
+        .unwrap();
     assert_eq!(p1.items.len(), 3);
     let cursor = p1.next_cursor.clone().expect("more pages");
     let p2 = s
@@ -30,7 +33,10 @@ async fn history_cursor_is_bound_to_its_session_and_pages_are_stable() {
     let all: Vec<_> = p1.items.iter().chain(&p2.items).collect();
     let seqs: Vec<u64> = all.iter().map(|m| m.sequence).collect();
     assert_eq!(seqs, vec![1, 2, 3, 4, 5, 6]);
-    assert_eq!(all.iter().filter(|m| m.role == MessageRole::User).count(), 3);
+    assert_eq!(
+        all.iter().filter(|m| m.role == MessageRole::User).count(),
+        3
+    );
 
     // A cursor of session A is useless for session B, and junk cursors are rejected.
     let e = s
@@ -78,8 +84,16 @@ async fn unauthorized_access_is_denied_on_every_operation() {
         let submit = s.submit(&intruder, &sid, "hijack").await;
         assert_eq!(submit.unwrap_err().code(), denied);
     }
-    assert_eq!(gw.call_count(), calls, "denied submit must not reach the model");
-    assert_eq!(history_texts(&o, &sid).await.len(), 2, "no hijack input persisted");
+    assert_eq!(
+        gw.call_count(),
+        calls,
+        "denied submit must not reach the model"
+    );
+    assert_eq!(
+        history_texts(&o, &sid).await.len(),
+        2,
+        "no hijack input persisted"
+    );
 
     let missing = s.history(&alice(), "no-such", PageRequest::first(1)).await;
     assert_eq!(missing.unwrap_err().code(), ErrorCode::NotFound);
@@ -124,6 +138,9 @@ async fn provider_failure_ends_run_with_sanitized_code_and_frees_the_session() {
 
     // Failures create no assistant message.
     let hist = history_texts(&o, &sid).await;
-    assert!(hist.iter().all(|(r, _)| *r == MessageRole::User), "{hist:?}");
+    assert!(
+        hist.iter().all(|(r, _)| *r == MessageRole::User),
+        "{hist:?}"
+    );
     o.shutdown().await.unwrap();
 }

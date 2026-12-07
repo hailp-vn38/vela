@@ -17,6 +17,7 @@ pub(super) struct Spec<'a> {
     pub wrap_up: bool,
 }
 
+#[allow(clippy::large_enum_variant)]
 pub(super) enum Stepped {
     Done(ModelResponse, ModelRequest),
     Failed(GatewayError),

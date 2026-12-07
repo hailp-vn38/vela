@@ -2,9 +2,9 @@
 //! Recording a fire and creating its Task share one transaction, so a schedule fires once per
 //! due time even across restarts.
 use crate::run::tasks::TaskCtx;
+use crate::schedule::ScheduleView;
 use crate::schedule::time::{next_cron_ms, parse_timezone};
 use crate::schedule::{ScheduleActionKind, ScheduleKind, ScheduleSessionMode, ScheduleStatus};
-use crate::schedule::ScheduleView;
 use crate::store::ScheduleFire;
 use crate::task::{CreateTask, TaskEvent, TaskScope, TaskSource};
 use crate::{ErrorCode, OrchestratorError};
@@ -25,7 +25,11 @@ impl Scheduler {
         let stop = CancellationToken::new();
         let wake = Arc::new(Notify::new());
         let handle = tokio::spawn(run_loop(ctx, tick, stop.clone(), wake.clone()));
-        Self { stop, wake, handle: Mutex::new(Some(handle)) }
+        Self {
+            stop,
+            wake,
+            handle: Mutex::new(Some(handle)),
+        }
     }
 
     /// Looks for due schedules now instead of at the next tick.
@@ -104,7 +108,9 @@ async fn fire_one(
     fired_at: i64,
 ) -> Result<(), OrchestratorError> {
     let core = &ctx.tasks;
-    let Some(expected_due_at) = schedule.next_due_at else { return Ok(()) };
+    let Some(expected_due_at) = schedule.next_due_at else {
+        return Ok(());
+    };
     let (next_status, next_due_at) = after_fire(&schedule, fired_at);
     let fire = ScheduleFire {
         schedule_id: schedule.id.clone(),
@@ -119,7 +125,10 @@ async fn fire_one(
         }
         return Ok(());
     }
-    match ctx.create(spawn_request(&schedule), Some(fire.clone())).await {
+    match ctx
+        .create(spawn_request(&schedule), Some(fire.clone()))
+        .await
+    {
         Ok(Some(task)) => {
             if let Some(updated) = core.store().get_schedule_unscoped(&schedule.id).await? {
                 core.emit(TaskEvent::ScheduleTriggered {

@@ -34,7 +34,7 @@ pub(super) async fn compact(
         messages: vec![ModelMessage::text(ModelRole::User, plan.input)],
         tools: Vec::new(),
         params: agent.llm,
-        limits: agent.limits.clone(),
+        limits: agent.limits,
     };
     let response = env
         .gateway

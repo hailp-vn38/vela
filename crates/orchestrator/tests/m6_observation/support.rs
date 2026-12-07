@@ -2,10 +2,10 @@
 #![allow(dead_code)]
 pub use orchestrator::test_support::{FeedFault, ScriptedGateway};
 pub use orchestrator::{
-    AgentDefinition, AgentMode, CallerContext, ConfigReason, ErrorCode, ExecutionEvent, FamilySnapshot,
-    FeedItem, GatewayError, HostTool, InvocationStatus, MessageRole, ModelResponse, ModelToolCall,
-    Orchestrator, OrchestratorConfig, PageRequest, RunStatus, StreamEvent, Subscription,
-    ToolContext, ToolDescriptor, ToolEffect, ToolError, ToolOutcome,
+    AgentDefinition, AgentMode, CallerContext, ConfigReason, ErrorCode, ExecutionEvent,
+    FamilySnapshot, FeedItem, GatewayError, HostTool, InvocationStatus, MessageRole, ModelResponse,
+    ModelToolCall, Orchestrator, OrchestratorConfig, PageRequest, RunStatus, StreamEvent,
+    Subscription, ToolContext, ToolDescriptor, ToolEffect, ToolError, ToolOutcome,
 };
 pub use serde_json::{Value, json};
 use sqlx::sqlite::SqliteConnectOptions;
@@ -23,7 +23,10 @@ pub const REVIEWER_MARK: &str = "You are the reviewer test agent.";
 pub enum Behavior {
     Echo,
     /// `n` progress updates, `gap` apart.
-    Progress { n: usize, gap: Duration },
+    Progress {
+        n: usize,
+        gap: Duration,
+    },
     /// `n` back-to-back progress updates (throttle check).
     Burst(usize),
     /// Progress that mentions a credential.
@@ -47,7 +50,12 @@ impl Probe {
         behavior: Behavior,
     ) -> (Arc<Self>, Arc<AtomicUsize>) {
         let runs = Arc::new(AtomicUsize::new(0));
-        let probe = Arc::new(Self { name, effect, behavior, runs: runs.clone() });
+        let probe = Arc::new(Self {
+            name,
+            effect,
+            behavior,
+            runs: runs.clone(),
+        });
         (probe, runs)
     }
 }
@@ -125,7 +133,9 @@ pub struct Env {
 
 impl Env {
     pub fn new() -> Self {
-        Self { dir: tempfile::tempdir().unwrap() }
+        Self {
+            dir: tempfile::tempdir().unwrap(),
+        }
     }
 
     pub fn store(&self) -> PathBuf {
@@ -190,7 +200,13 @@ pub async fn single(
     tool: Option<Arc<dyn HostTool>>,
 ) -> (Arc<Orchestrator>, String) {
     let names: &[&str] = if tool.is_some() { &["probe"] } else { &[] };
-    let o = build(env.config(vec![env.root(names)]), gw, tool.into_iter().collect(), None).await;
+    let o = build(
+        env.config(vec![env.root(names)]),
+        gw,
+        tool.into_iter().collect(),
+        None,
+    )
+    .await;
     let sid = o.sessions().create(&alice(), "root").await.unwrap();
     (o, sid)
 }
@@ -200,7 +216,13 @@ pub async fn family(
     gw: &Arc<ScriptedGateway>,
     fault: Option<Arc<FeedFault>>,
 ) -> (Arc<Orchestrator>, String) {
-    let o = build(env.config(vec![env.root(&["subagent"]), env.reviewer()]), gw, vec![], fault).await;
+    let o = build(
+        env.config(vec![env.root(&["subagent"]), env.reviewer()]),
+        gw,
+        vec![],
+        fault,
+    )
+    .await;
     let sid = o.sessions().create(&alice(), "root").await.unwrap();
     (o, sid)
 }
@@ -226,7 +248,11 @@ pub fn call(id: &str, name: &str, args: Value) -> ModelResponse {
     ModelResponse {
         text: String::new(),
         finish_reason: "tool_use".into(),
-        tool_calls: vec![ModelToolCall { id: id.into(), name: name.into(), arguments: args }],
+        tool_calls: vec![ModelToolCall {
+            id: id.into(),
+            name: name.into(),
+            arguments: args,
+        }],
         usage: None,
     }
 }

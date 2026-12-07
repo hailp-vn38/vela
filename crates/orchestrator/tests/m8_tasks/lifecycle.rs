@@ -1,9 +1,8 @@
 use super::support::*;
 use orchestrator::test_support::ScriptedGateway;
 use orchestrator::{
-    GatewayError,
-    CreateTask, ScopeFilter, TaskEvent, TaskFilter, TaskScope, TaskSource, TaskStatus,
-    FeedItem, PageRequest,
+    CreateTask, FeedItem, GatewayError, PageRequest, ScopeFilter, TaskEvent, TaskFilter, TaskScope,
+    TaskSource, TaskStatus,
 };
 use std::time::Duration;
 
@@ -63,7 +62,11 @@ async fn followup_runs_as_second_turn() {
     assert_eq!(fu.task_id, task.id);
     let done = terminal(&mut sub, &task.id).await;
     assert_eq!(done.output_preview.as_deref(), Some("second"));
-    let detail = o.tasks().detail(&task.id, &ScopeFilter::default()).await.unwrap();
+    let detail = o
+        .tasks()
+        .detail(&task.id, &ScopeFilter::default())
+        .await
+        .unwrap();
     assert_eq!(detail.followups.len(), 1);
     o.shutdown().await.unwrap();
 }
@@ -87,7 +90,11 @@ async fn task_waits_then_completes_after_resume() {
     let waiting = wait_status(&o, &task.id, TaskStatus::Waiting).await;
     assert_eq!(waiting.wait_reason.as_deref(), Some("PROVIDER_TIMEOUT"));
     assert!(waiting.next_attempt_at.is_some());
-    let resumed = o.tasks().resume_waiting(&task.id, &ScopeFilter::default()).await.unwrap();
+    let resumed = o
+        .tasks()
+        .resume_waiting(&task.id, &ScopeFilter::default())
+        .await
+        .unwrap();
     assert!(resumed.wait_reason.is_none());
     let done = terminal(&mut sub, &task.id).await;
     assert_eq!(done.status, TaskStatus::Completed);
@@ -102,7 +109,11 @@ async fn cancel_marks_task_cancelled() {
     gw.push_text("never");
     let o = env.build(&gw).await;
     let task = o.tasks().create(CreateTask::new("t", "go")).await.unwrap();
-    let cancelled = o.tasks().cancel(&task.id, &ScopeFilter::default()).await.unwrap();
+    let cancelled = o
+        .tasks()
+        .cancel(&task.id, &ScopeFilter::default())
+        .await
+        .unwrap();
     assert_eq!(cancelled.status, TaskStatus::Cancelled);
     assert_eq!(cancelled.error_code.as_deref(), Some("CANCELLED"));
     gw.release();
@@ -134,7 +145,10 @@ async fn watcher_projects_message_and_tool_progress() {
             other => panic!("{other:?}"),
         }
     }
-    assert!(committed.contains(&"only answer".to_owned()), "{committed:?}");
+    assert!(
+        committed.contains(&"only answer".to_owned()),
+        "{committed:?}"
+    );
     let _ = TaskFilter::default();
     let _ = TaskSource::Api;
     o.shutdown().await.unwrap();

@@ -125,7 +125,10 @@ fn index_conflict_is_rebuilt_after_remote_pages_merge() {
     let index = fs::read_to_string(p.b_root.join("wiki/index.md")).unwrap();
     assert!(!index.contains("<<<<<<<") && !index.contains(">>>>>>>"));
     // The derived index is regenerated after the merge and lists both sides.
-    assert!(index.contains("from-a") && index.contains("from-b"), "{index}");
+    assert!(
+        index.contains("from-a") && index.contains("from-b"),
+        "{index}"
+    );
     assert!(p.b.files().exists("wiki/from-a.md").unwrap());
     assert!(p.b.files().exists("wiki/from-b.md").unwrap());
     assert_clean(&p.b_root);

@@ -7,15 +7,15 @@ use sha2::{Digest, Sha256};
 use tokio::fs::{self, File, OpenOptions};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
+use super::STREAM_CHUNK_BYTES;
 use super::errors::*;
 use super::fsutil::{hex_digest, sync_directory};
 use super::input::{ArtifactInput, InputBody};
 use super::scope::ArtifactWriteScope;
 use super::store::ArtifactStore;
 use super::validate::{validate_mime, validate_name};
-use super::STREAM_CHUNK_BYTES;
-use crate::store::{PublishError, PublishScope};
 use crate::store::new_id;
+use crate::store::{PublishError, PublishScope};
 use crate::tool::ToolError;
 use crate::types::ArtifactRef;
 
@@ -227,14 +227,13 @@ impl ArtifactStore {
     }
 
     pub(super) fn check_disk_reserve(&self, additional_bytes: u64) -> Result<(), ToolError> {
-        if let Some(free) = self.fault.simulated_free_bytes() {
-            if free.saturating_sub(additional_bytes) < self.limits.disk_reserve_bytes {
-                return Err(ToolError {
-                    code: CODE_DISK_RESERVE_EXCEEDED.into(),
-                    message: "available disk space is below the configured disk_reserve_bytes"
-                        .into(),
-                });
-            }
+        if let Some(free) = self.fault.simulated_free_bytes()
+            && free.saturating_sub(additional_bytes) < self.limits.disk_reserve_bytes
+        {
+            return Err(ToolError {
+                code: CODE_DISK_RESERVE_EXCEEDED.into(),
+                message: "available disk space is below the configured disk_reserve_bytes".into(),
+            });
         }
         Ok(())
     }

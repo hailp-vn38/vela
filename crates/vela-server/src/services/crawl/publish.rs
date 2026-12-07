@@ -15,6 +15,7 @@ pub enum PublishError {
     Write,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn write_page(
     wiki: &Wiki,
     flow_id: &str,

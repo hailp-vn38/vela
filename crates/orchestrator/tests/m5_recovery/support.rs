@@ -3,16 +3,16 @@
 pub use orchestrator::test_support::ScriptedGateway;
 pub use orchestrator::{
     AgentDefinition, AgentMode, AgentResult, CallerContext, ErrorCode, GatewayError, HostTool,
-    MessageRole, MessageView, ModelRequest, ModelResponse, ModelRole, OperatorContext, Orchestrator,
-    OrchestratorConfig, OrchestratorError, PageRequest, RunStatus, ToolContext, ToolDescriptor,
-    ToolEffect, ToolError, ToolOutcome, VerifiedToolResolution,
+    MessageRole, MessageView, ModelRequest, ModelResponse, ModelRole, OperatorContext,
+    Orchestrator, OrchestratorConfig, OrchestratorError, PageRequest, RunStatus, ToolContext,
+    ToolDescriptor, ToolEffect, ToolError, ToolOutcome, VerifiedToolResolution,
 };
 pub use serde_json::{Value, json};
 use sqlx::sqlite::SqliteConnectOptions;
 pub use sqlx::{Connection, Row, SqliteConnection};
 pub use std::path::{Path, PathBuf};
-pub use std::sync::atomic::{AtomicUsize, Ordering};
 pub use std::sync::Arc;
+pub use std::sync::atomic::{AtomicUsize, Ordering};
 pub use std::time::Duration;
 
 pub const ROOT_MARK: &str = "You are the root test agent.";
@@ -23,7 +23,6 @@ pub const DEFAULT_ENDPOINT: &str = "http://127.0.0.1:9/v1";
 pub fn fingerprint_of(endpoint: &str) -> String {
     format!("fp:{endpoint}")
 }
-
 
 #[derive(Clone, Copy)]
 pub enum Behavior {
@@ -100,7 +99,6 @@ impl HostTool for Probe {
     }
 }
 
-
 /// Runtime config plus the agents and provider fingerprint to build with; derefs to the config.
 pub struct Setup {
     pub cfg: OrchestratorConfig,
@@ -136,7 +134,9 @@ pub struct Env {
 
 impl Env {
     pub fn new() -> Self {
-        Self { dir: tempfile::tempdir().unwrap() }
+        Self {
+            dir: tempfile::tempdir().unwrap(),
+        }
     }
 
     pub fn store(&self) -> PathBuf {
@@ -163,7 +163,11 @@ impl Env {
         let mut cfg = OrchestratorConfig::new(self.store());
         cfg.runtime.supervisor_sweep = Duration::from_millis(50);
         cfg.runtime.shutdown_grace = Duration::from_secs(5);
-        Setup { cfg, agents, fingerprint: fingerprint_of(endpoint) }
+        Setup {
+            cfg,
+            agents,
+            fingerprint: fingerprint_of(endpoint),
+        }
     }
 
     pub fn config(&self, agents: Vec<AgentDefinition>) -> Setup {
@@ -212,7 +216,10 @@ pub async fn wait_terminal(o: &Orchestrator, s: &str, t: &str) -> AgentResult {
         if r.status != RunStatus::Running {
             return r;
         }
-        assert!(started.elapsed() < Duration::from_secs(15), "run stuck: {r:?}");
+        assert!(
+            started.elapsed() < Duration::from_secs(15),
+            "run stuck: {r:?}"
+        );
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
 }
@@ -232,7 +239,10 @@ pub async fn history(o: &Orchestrator, s: &str) -> Vec<MessageView> {
 }
 
 pub fn tool_texts(h: &[MessageView]) -> Vec<String> {
-    h.iter().filter(|m| m.role == MessageRole::Tool).map(|m| m.text.clone()).collect()
+    h.iter()
+        .filter(|m| m.role == MessageRole::Tool)
+        .map(|m| m.text.clone())
+        .collect()
 }
 
 /// Valid arguments for the seeded tool.
@@ -252,7 +262,9 @@ pub async fn fresh_session(
     names: &[&str],
 ) -> (String, String) {
     let gw = ScriptedGateway::new();
-    let o = build(env.config(env.agents(names)), &gw, tools).await.unwrap();
+    let o = build(env.config(env.agents(names)), &gw, tools)
+        .await
+        .unwrap();
     let sid = o.sessions().create(&alice(), "root").await.unwrap();
     o.shutdown().await.unwrap();
     (sid, fingerprint_of(DEFAULT_ENDPOINT))

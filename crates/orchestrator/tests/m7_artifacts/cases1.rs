@@ -1,5 +1,4 @@
 #![allow(unused_imports)]
-use super::support::*;
 use super::cases2::*;
 use super::cases3::*;
 use super::cases4::*;
@@ -9,6 +8,7 @@ use super::cases7::*;
 use super::cases8::*;
 use super::cases9::*;
 use super::cases10::*;
+use super::support::*;
 
 // ───────────────────────────── AT-40: Scoped open + integrity ─────────────────────────────
 

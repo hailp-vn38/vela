@@ -1,5 +1,4 @@
 #![allow(unused_imports)]
-use super::support::*;
 use super::cases1::*;
 use super::cases2::*;
 use super::cases3::*;
@@ -9,6 +8,7 @@ use super::cases7::*;
 use super::cases8::*;
 use super::cases9::*;
 use super::cases10::*;
+use super::support::*;
 
 #[tokio::test]
 pub async fn at47_fault_windows_cas_conflicts_and_startup_orphan_sweep() {
@@ -57,7 +57,9 @@ pub async fn at47_fault_windows_cas_conflicts_and_startup_orphan_sweep() {
     });
     gw.push_text("at47 complete");
 
-    let o = cfg.clone().builder()
+    let o = cfg
+        .clone()
+        .builder()
         .gateway(gw.clone())
         .artifact_fault(fault.clone())
         .host_tools(vec![Arc::new(CheckpointFaultTool {
@@ -69,7 +71,11 @@ pub async fn at47_fault_windows_cas_conflicts_and_startup_orphan_sweep() {
         .unwrap();
 
     let sid = o.sessions().create(&alice(), "root").await.unwrap();
-    let turn = o.sessions().submit(&alice(), &sid, "run at47").await.unwrap();
+    let turn = o
+        .sessions()
+        .submit(&alice(), &sid, "run at47")
+        .await
+        .unwrap();
     let res = wait_terminal(&o, &alice(), &sid, &turn.turn_id).await;
     assert_eq!(res.status, RunStatus::Completed);
     assert_eq!(
@@ -92,7 +98,8 @@ pub async fn at47_fault_windows_cas_conflicts_and_startup_orphan_sweep() {
     tokio::time::sleep(Duration::from_millis(50)).await;
     o.shutdown().await.unwrap();
 
-    let o2 = cfg.builder()
+    let o2 = cfg
+        .builder()
         .gateway(gw)
         .host_tools(vec![Arc::new(CheckpointFaultTool { fault, mode })])
         .build()
@@ -164,7 +171,9 @@ pub async fn quotas_limits_and_interrupted_invocation_artifact_validation() {
     );
     gw.push_text("quota checks done");
 
-    let o = cfg.clone().builder()
+    let o = cfg
+        .clone()
+        .builder()
         .gateway(gw.clone())
         .artifact_fault(fault.clone())
         .host_tools(vec![Arc::new(ProduceArtifactTool)])
@@ -174,7 +183,8 @@ pub async fn quotas_limits_and_interrupted_invocation_artifact_validation() {
 
     let sid = o.sessions().create(&alice(), "root").await.unwrap();
     let turn = o
-        .sessions().submit(&alice(), &sid, "test limits")
+        .sessions()
+        .submit(&alice(), &sid, "test limits")
         .await
         .unwrap();
     let res = wait_terminal(&o, &alice(), &sid, &turn.turn_id).await;
@@ -183,7 +193,8 @@ pub async fn quotas_limits_and_interrupted_invocation_artifact_validation() {
     let committed_id = res.artifact_preview[0].id.clone();
 
     let hist = o
-        .sessions().history(&alice(), &sid, PageRequest::first(50))
+        .sessions()
+        .history(&alice(), &sid, PageRequest::first(50))
         .await
         .unwrap();
     let tool_msgs: Vec<&str> = hist
@@ -214,12 +225,17 @@ pub async fn quotas_limits_and_interrupted_invocation_artifact_validation() {
         )],
     );
     gw.push_text("disk reserve checked");
-    let turn_disk = o.sessions().submit(&alice(), &sid, "test disk").await.unwrap();
+    let turn_disk = o
+        .sessions()
+        .submit(&alice(), &sid, "test disk")
+        .await
+        .unwrap();
     wait_terminal(&o, &alice(), &sid, &turn_disk.turn_id).await;
     fault.set_available_disk_bytes(None);
 
     let hist_disk = o
-        .sessions().history(&alice(), &sid, PageRequest::first(50))
+        .sessions()
+        .history(&alice(), &sid, PageRequest::first(50))
         .await
         .unwrap();
     assert!(
@@ -289,7 +305,8 @@ pub async fn quotas_limits_and_interrupted_invocation_artifact_validation() {
 
     let gw2 = ScriptedGateway::new();
     gw2.push_text("resumed after verified resolution");
-    let o2 = cfg.builder()
+    let o2 = cfg
+        .builder()
         .gateway(gw2)
         .host_tools(vec![Arc::new(ProduceArtifactTool)])
         .build()

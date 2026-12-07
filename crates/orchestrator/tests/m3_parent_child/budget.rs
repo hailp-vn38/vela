@@ -45,7 +45,8 @@ async fn budget_inherited_with_reserve() {
         waited_secs: 0,
     };
     let turn = o
-        .sessions().submit_with_options(
+        .sessions()
+        .submit_with_options(
             &alice(),
             &sid,
             "delegate with reserve",
@@ -58,7 +59,11 @@ async fn budget_inherited_with_reserve() {
 
     let started = std::time::Instant::now();
     let r = loop {
-        let res = o.sessions().result(&alice(), &sid, &turn.turn_id).await.unwrap();
+        let res = o
+            .sessions()
+            .result(&alice(), &sid, &turn.turn_id)
+            .await
+            .unwrap();
         if res.status.is_terminal() {
             break res;
         }
@@ -82,7 +87,11 @@ async fn budget_inherited_with_reserve() {
     let l = links(&env, &sid).await;
     let child_sid = l[0].child_session_id.as_deref().unwrap();
     let child_turn = l[0].child_turn_id.as_deref().unwrap();
-    let child_res = o.sessions().result(&alice(), child_sid, child_turn).await.unwrap();
+    let child_res = o
+        .sessions()
+        .result(&alice(), child_sid, child_turn)
+        .await
+        .unwrap();
     assert_eq!(child_res.status, RunStatus::Completed);
     assert_eq!(
         child_res.output.as_deref(),
@@ -144,7 +153,8 @@ async fn child_wait_not_counted() {
         waited_secs: 0,
     };
     let turn = o
-        .sessions().submit_with_options(
+        .sessions()
+        .submit_with_options(
             &alice(),
             &sid,
             "delegate with child wait",
@@ -157,7 +167,11 @@ async fn child_wait_not_counted() {
 
     let started = std::time::Instant::now();
     let r = loop {
-        let res = o.sessions().result(&alice(), &sid, &turn.turn_id).await.unwrap();
+        let res = o
+            .sessions()
+            .result(&alice(), &sid, &turn.turn_id)
+            .await
+            .unwrap();
         if res.status.is_terminal() {
             break res;
         }
@@ -228,7 +242,8 @@ async fn budget_hard_stop() {
         waited_secs: 0,
     };
     let turn = o
-        .sessions().submit_with_options(
+        .sessions()
+        .submit_with_options(
             &alice(),
             &sid,
             "run until hard stop",
@@ -245,7 +260,11 @@ async fn budget_hard_stop() {
     tokio::time::pause();
     let started = std::time::Instant::now();
     let r = loop {
-        let res = o.sessions().result(&alice(), &sid, &turn.turn_id).await.unwrap();
+        let res = o
+            .sessions()
+            .result(&alice(), &sid, &turn.turn_id)
+            .await
+            .unwrap();
         if res.status.is_terminal() {
             break res;
         }
@@ -265,7 +284,11 @@ async fn budget_hard_stop() {
     let l = links(&env, &sid).await;
     let child_sid = l[0].child_session_id.as_deref().unwrap();
     let child_turn = l[0].child_turn_id.as_deref().unwrap();
-    let child_res = o.sessions().result(&alice(), child_sid, child_turn).await.unwrap();
+    let child_res = o
+        .sessions()
+        .result(&alice(), child_sid, child_turn)
+        .await
+        .unwrap();
     assert_eq!(child_res.status, RunStatus::Failed, "{child_res:?}");
     assert_eq!(
         child_res.error.as_ref().map(|e| e.code.as_str()),

@@ -5,8 +5,8 @@ mod attempts;
 mod resolve;
 mod resume;
 mod types;
-mod wake;
 mod waiting_runs;
+mod wake;
 
 use resolve::*;
 use resume::*;
@@ -24,7 +24,7 @@ use crate::types::{CODE_BUDGET_EXHAUSTED, WaitingDescendant};
 pub(in crate::store) use types::candidate_filter;
 pub(crate) use types::{
     CODE_BLOCKED, CODE_CONFIG_CHANGED, CODE_DELEGATION_CLOSED, CODE_EXHAUSTED, CODE_INTERRUPTED,
-    CODE_NO_EFFECT, CODE_RETRY_DUE, CODE_STORE_UNAVAILABLE, RecoveryPolicy,
-    RecoveryReport, Resolution, TurnRecovery,
+    CODE_NO_EFFECT, CODE_RETRY_DUE, CODE_STORE_UNAVAILABLE, RecoveryPolicy, RecoveryReport,
+    Resolution, TurnRecovery,
 };
 use types::{CODE_OUTCOME_UNKNOWN, Unsettled};

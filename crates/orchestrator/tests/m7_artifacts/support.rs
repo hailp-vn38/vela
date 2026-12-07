@@ -2,11 +2,11 @@
 #![allow(dead_code, unused_imports)]
 pub use orchestrator::test_support::{ArtifactFault, ScriptedGateway};
 pub use orchestrator::{
-    AgentDefinition, AgentMode, AgentResult, ArtifactInput, ArtifactRole, CallerContext,
-    ErrorCode, FeedItem, GatewayError, HostTool, MessageRole, ModelRequest, ModelResponse,
-    ModelRole, ModelToolCall, OperatorContext, Orchestrator, OrchestratorBuilder,
-    OrchestratorConfig, PageRequest, RunStatus, StreamEvent, ToolContext, ToolDescriptor,
-    ToolEffect, ToolError, ToolOutcome, VerifiedToolResolution,
+    AgentDefinition, AgentMode, AgentResult, ArtifactInput, ArtifactRole, CallerContext, ErrorCode,
+    FeedItem, GatewayError, HostTool, MessageRole, ModelRequest, ModelResponse, ModelRole,
+    ModelToolCall, OperatorContext, Orchestrator, OrchestratorBuilder, OrchestratorConfig,
+    PageRequest, RunStatus, StreamEvent, ToolContext, ToolDescriptor, ToolEffect, ToolError,
+    ToolOutcome, VerifiedToolResolution,
 };
 pub use serde_json::{Value, json};
 use sqlx::sqlite::SqliteConnectOptions;
@@ -54,7 +54,9 @@ pub struct Env {
 
 impl Env {
     pub fn new() -> Self {
-        Self { dir: tempfile::tempdir().unwrap() }
+        Self {
+            dir: tempfile::tempdir().unwrap(),
+        }
     }
 
     pub fn store(&self) -> PathBuf {
@@ -78,7 +80,10 @@ impl Env {
         let mut cfg = OrchestratorConfig::new(self.store());
         cfg.runtime.supervisor_sweep = Duration::from_millis(40);
         cfg.runtime.shutdown_grace = Duration::from_secs(5);
-        Setup { cfg, agents: vec![root, worker] }
+        Setup {
+            cfg,
+            agents: vec![root, worker],
+        }
     }
 
     pub async fn sql(&self) -> SqliteConnection {
@@ -99,7 +104,10 @@ pub fn bob() -> CallerContext {
 }
 
 pub fn tool_err(code: &str, message: impl Into<String>) -> ToolError {
-    ToolError { code: code.to_string(), message: message.into() }
+    ToolError {
+        code: code.to_string(),
+        message: message.into(),
+    }
 }
 
 pub async fn wait_terminal(o: &Orchestrator, c: &CallerContext, s: &str, t: &str) -> AgentResult {

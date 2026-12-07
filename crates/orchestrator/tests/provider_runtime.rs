@@ -17,7 +17,10 @@ struct HostGateway {
 
 impl HostGateway {
     fn new(providers: Vec<ModelProvider>) -> Arc<Self> {
-        Arc::new(Self { providers, seen: Mutex::new(Vec::new()) })
+        Arc::new(Self {
+            providers,
+            seen: Mutex::new(Vec::new()),
+        })
     }
 }
 
@@ -114,16 +117,31 @@ async fn runs_through_the_host_gateway() {
     assert_eq!(r.status, RunStatus::Completed);
     assert_eq!(r.output.as_deref(), Some("from the host gateway"));
     assert_eq!(r.steps, 1);
-    assert!(r.input_tokens > 0, "estimated input_tokens must be recorded");
-    assert!(r.output_tokens > 0, "estimated output_tokens must be recorded");
+    assert!(
+        r.input_tokens > 0,
+        "estimated input_tokens must be recorded"
+    );
+    assert!(
+        r.output_tokens > 0,
+        "estimated output_tokens must be recorded"
+    );
     assert_eq!(r.total_tokens(), r.input_tokens + r.output_tokens);
 
     let snap = o.snapshot(&who, &sid).await.unwrap();
     let latest = snap.root.latest_run.expect("latest run");
-    assert_eq!((latest.steps, latest.input_tokens, latest.output_tokens), (r.steps, r.input_tokens, r.output_tokens));
+    assert_eq!(
+        (latest.steps, latest.input_tokens, latest.output_tokens),
+        (r.steps, r.input_tokens, r.output_tokens)
+    );
     let run = o.sessions().get_run(&who, &r.run_id).await.unwrap();
-    assert_eq!((run.steps, run.input_tokens, run.output_tokens), (r.steps, r.input_tokens, r.output_tokens));
-    assert_eq!((run.provider_id.as_str(), run.model_id.as_str()), ("server", "srv-model"));
+    assert_eq!(
+        (run.steps, run.input_tokens, run.output_tokens),
+        (r.steps, r.input_tokens, r.output_tokens)
+    );
+    assert_eq!(
+        (run.provider_id.as_str(), run.model_id.as_str()),
+        ("server", "srv-model")
+    );
     assert_eq!(
         gateway.seen.lock().unwrap().as_slice(),
         [("server".to_string(), "srv-model".to_string())]
@@ -146,13 +164,22 @@ async fn build_reason(providers: Vec<ModelProvider>, agent_provider: &str) -> Co
 #[tokio::test]
 async fn rejects_invalid_gateway_configuration() {
     let p = |id: &str, fp: &str| ModelProvider::new(id, fp);
-    assert_eq!(build_reason(vec![], "server").await, ConfigReason::NoProviders);
-    assert_eq!(build_reason(vec![p(" ", "fp")], "server").await, ConfigReason::EmptyProviderId);
+    assert_eq!(
+        build_reason(vec![], "server").await,
+        ConfigReason::NoProviders
+    );
+    assert_eq!(
+        build_reason(vec![p(" ", "fp")], "server").await,
+        ConfigReason::EmptyProviderId
+    );
     assert_eq!(
         build_reason(vec![p("a", "1"), p("a", "2")], "a").await,
         ConfigReason::DuplicateProviderId
     );
-    assert_eq!(build_reason(vec![p("a", "1")], "missing").await, ConfigReason::UnknownProvider);
+    assert_eq!(
+        build_reason(vec![p("a", "1")], "missing").await,
+        ConfigReason::UnknownProvider
+    );
 }
 
 #[tokio::test]
@@ -196,10 +223,18 @@ async fn root_delegates_to_a_child_on_another_provider_and_keeps_both_fingerprin
 
     // Each run records the provider and model of its own agent.
     let snap = o.snapshot(&who, &sid).await.unwrap();
-    let child = snap.sessions().find(|s| s.session_id != sid).expect("child session");
+    let child = snap
+        .sessions()
+        .find(|s| s.session_id != sid)
+        .expect("child session");
     let child_run = o
         .sessions()
-        .list_runs(&who, &child.session_id, None, orchestrator::PageRequest::first(10))
+        .list_runs(
+            &who,
+            &child.session_id,
+            None,
+            orchestrator::PageRequest::first(10),
+        )
         .await
         .unwrap()
         .items

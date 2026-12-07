@@ -94,33 +94,33 @@ pub(super) async fn wake_waiting_run_in_tx(
         }
     }
 
-    if let Some(budget) = parse_budget(raw_budget.as_deref()) {
-        if now >= budget.total_deadline_at {
-            sqlx::query(
-                "UPDATE agent_runs SET status = 'failed', error_code = ?1, \
+    if let Some(budget) = parse_budget(raw_budget.as_deref())
+        && now >= budget.total_deadline_at
+    {
+        sqlx::query(
+            "UPDATE agent_runs SET status = 'failed', error_code = ?1, \
                  error_message = 'the execution budget expired while the run was waiting', \
                  next_attempt_at = NULL, finished_at = COALESCE(finished_at, ?2) \
                  WHERE id = ?3",
-            )
-            .bind(CODE_BUDGET_EXHAUSTED)
-            .bind(now)
-            .bind(run_id)
-            .execute(&mut *tx)
-            .await
-            .map_err(db("expire waiting run on budget"))?;
-            sqlx::query(
-                "UPDATE tool_invocations SET status = 'interrupted', error_code = ?1, \
+        )
+        .bind(CODE_BUDGET_EXHAUSTED)
+        .bind(now)
+        .bind(run_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(db("expire waiting run on budget"))?;
+        sqlx::query(
+            "UPDATE tool_invocations SET status = 'interrupted', error_code = ?1, \
                  finished_at = ?2 WHERE run_id = ?3 AND status IN ('requested', 'running')",
-            )
-            .bind(CODE_BUDGET_EXHAUSTED)
-            .bind(now)
-            .bind(run_id)
-            .execute(&mut *tx)
-            .await
-            .map_err(db("interrupt invocations on budget expiry"))?;
-            bump_revision(tx, &session_id).await?;
-            return Ok(Some(TurnRecovery::Exhausted));
-        }
+        )
+        .bind(CODE_BUDGET_EXHAUSTED)
+        .bind(now)
+        .bind(run_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(db("interrupt invocations on budget expiry"))?;
+        bump_revision(tx, &session_id).await?;
+        return Ok(Some(TurnRecovery::Exhausted));
     }
 
     let changed = sqlx::query(

@@ -183,10 +183,10 @@ pub(super) fn select_elements(
     let cleaned = clean_noise_tags(html);
     let mut items = Vec::new();
     for (attrs, inner) in find_elements(&cleaned, &tag) {
-        if let Some(ref needle) = filter {
-            if !attrs.to_ascii_lowercase().contains(needle) {
-                continue;
-            }
+        if let Some(ref needle) = filter
+            && !attrs.to_ascii_lowercase().contains(needle)
+        {
+            continue;
         }
         let text = strip_tags(&inner);
         if !text.is_empty() {

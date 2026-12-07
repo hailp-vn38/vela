@@ -46,7 +46,8 @@ impl TaskCore {
         let caller = Self::caller_of(task);
         let session = task.active_session_id.as_str();
         let Some(turn_id) = task.latest_turn_id.as_deref() else {
-            self.start_next_followup(task, "Starting queued turn...").await?;
+            self.start_next_followup(task, "Starting queued turn...")
+                .await?;
             return Ok(false);
         };
         let res = settle_sql(self.store().result(&caller, session, turn_id)).await?;
@@ -91,11 +92,15 @@ impl TaskCore {
             .as_ref()
             .filter(|_| res.status != RunStatus::Cancelled)
             .map(|e| e.code.as_str());
-        let budget_stop =
-            matches!(stop_code, Some(CODE_BUDGET_EXHAUSTED | CODE_STEP_LIMIT_REACHED));
+        let budget_stop = matches!(
+            stop_code,
+            Some(CODE_BUDGET_EXHAUSTED | CODE_STEP_LIMIT_REACHED)
+        );
         if res.status == RunStatus::Completed
             && stop_code != Some(CODE_BUDGET_EXHAUSTED)
-            && self.start_next_followup(task, "Running queued follow-up...").await?
+            && self
+                .start_next_followup(task, "Running queued follow-up...")
+                .await?
         {
             return Ok(false);
         }

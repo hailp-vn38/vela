@@ -11,17 +11,17 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use orchestrator::test_support::ScriptedGateway;
 use orchestrator::{
-    AgentDefinition, AgentMode, AgentResult, CallerContext, HostTool, MessageRole,
-    ModelResponse, OperatorContext, Orchestrator, OrchestratorConfig, PageRequest, RunStatus,
-    ToolContext, ToolDescriptor, ToolEffect, ToolError, ToolOutcome,
+    AgentDefinition, AgentMode, AgentResult, CallerContext, HostTool, MessageRole, ModelResponse,
+    OperatorContext, Orchestrator, OrchestratorConfig, PageRequest, RunStatus, ToolContext,
+    ToolDescriptor, ToolEffect, ToolError, ToolOutcome,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sqlx::sqlite::SqliteConnectOptions;
 use sqlx::{Connection, SqliteConnection};
 
@@ -131,7 +131,10 @@ fn child_entry() {
         std::thread::sleep(CHILD_MAX_LIFETIME);
         std::process::exit(3);
     });
-    let rt = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap();
     rt.block_on(async move {
         let gw = ScriptedGateway::new();
         let runs = Arc::new(AtomicUsize::new(0));
@@ -165,7 +168,8 @@ fn child_entry() {
         let o = open(&dir, &gw, &runs, true).await.expect("child build");
         let sid = o.sessions().create(&alice(), "root").await.unwrap();
         let t = o
-            .sessions().submit(&alice(), &sid, "do the task")
+            .sessions()
+            .submit(&alice(), &sid, "do the task")
             .await
             .unwrap();
         wait(|| match role.as_str() {
@@ -203,7 +207,12 @@ pub struct Spawned {
 
 pub async fn spawn_child(dir: &Path, role: &str) -> Spawned {
     let mut child = Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "harness::child_entry", "--nocapture", "--test-threads=1"])
+        .args([
+            "--exact",
+            "harness::child_entry",
+            "--nocapture",
+            "--test-threads=1",
+        ])
         .env("M5_ROLE", role)
         .env("M5_DIR", dir)
         .stdout(Stdio::null())
@@ -261,7 +270,8 @@ pub async fn wait_terminal(o: &Orchestrator, s: &str, t: &str) -> AgentResult {
 }
 
 pub async fn tool_texts(o: &Orchestrator, s: &str) -> Vec<String> {
-    o.sessions().history(&alice(), s, PageRequest::first(100))
+    o.sessions()
+        .history(&alice(), s, PageRequest::first(100))
         .await
         .unwrap()
         .items

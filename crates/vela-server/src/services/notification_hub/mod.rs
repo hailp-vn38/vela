@@ -1,7 +1,7 @@
 pub mod adapters;
 pub mod bridge;
 mod dispatcher;
-mod store;
+use crate::database::notification_hub as store;
 pub mod types;
 
 #[cfg(test)]

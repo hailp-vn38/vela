@@ -5,9 +5,9 @@ use std::path::Path;
 mod clock;
 pub use clock::FakeClock;
 mod scripted;
-pub use scripted::ScriptedGateway;
 pub use crate::artifact::ArtifactFault;
 pub use crate::feed::FeedFault;
+pub use scripted::ScriptedGateway;
 
 pub struct StoreProbe(SessionStore);
 
@@ -79,7 +79,11 @@ impl EmitterProbe {
         let store = SessionStore::open(path).await?;
         let feed = crate::feed::ExecutionFeed::new(8, 1024, Vec::new());
         let emitter = crate::feed::Emitter::new(feed.clone(), store.clone());
-        Ok(Self { store, feed, emitter })
+        Ok(Self {
+            store,
+            feed,
+            emitter,
+        })
     }
 
     pub fn subscribe(&self, root: &str) -> crate::Subscription {
@@ -100,7 +104,9 @@ impl EmitterProbe {
         } else {
             tx.rollback().await.unwrap();
         }
-        self.emitter.committed_session(id, None, "test", serde_json::Value::Null).await;
+        self.emitter
+            .committed_session(id, None, "test", serde_json::Value::Null)
+            .await;
     }
 
     pub fn close(&self) {

@@ -1,5 +1,4 @@
 #![allow(unused_imports)]
-use super::support::*;
 use super::cases1::*;
 use super::cases2::*;
 use super::cases3::*;
@@ -9,6 +8,7 @@ use super::cases7::*;
 use super::cases8::*;
 use super::cases9::*;
 use super::cases10::*;
+use super::support::*;
 
 #[tokio::test]
 pub async fn workload_1_playlist_20_items_partial_failure_and_checkpoint_resume() {
@@ -98,7 +98,8 @@ pub async fn workload_1_playlist_20_items_partial_failure_and_checkpoint_resume(
     // 5) Root tổng hợp cho user: 18/20 thành công, 2 video (#7, #15) lỗi ASR
     gw.push_text("Playlist processed: 18/20 succeeded, 2 failed (items 7 and 15 due to ASR).");
 
-    let o = cfg.builder()
+    let o = cfg
+        .builder()
         .gateway(gw)
         .host_tools(vec![playlist_tool])
         .build()
@@ -107,17 +108,19 @@ pub async fn workload_1_playlist_20_items_partial_failure_and_checkpoint_resume(
 
     let sid = o.sessions().create(&alice(), "root").await.unwrap();
     let turn = o
-        .sessions().submit(&alice(), &sid, "analyze 20 videos")
+        .sessions()
+        .submit(&alice(), &sid, "analyze 20 videos")
         .await
         .unwrap();
     let res = wait_terminal(&o, &alice(), &sid, &turn.turn_id).await;
 
     assert_eq!(res.status, RunStatus::Completed);
-    assert!(res
-        .output
-        .as_deref()
-        .unwrap()
-        .contains("18/20 succeeded, 2 failed"));
+    assert!(
+        res.output
+            .as_deref()
+            .unwrap()
+            .contains("18/20 succeeded, 2 failed")
+    );
     // `artifact_preview` của Root turn hiển thị các artifacts từ child turn (giới hạn mặc định 20)
     assert_eq!(res.artifact_preview.len(), 20);
     assert!(res.artifacts_next_cursor.is_some());
@@ -143,7 +146,8 @@ pub async fn workload_1_playlist_20_items_partial_failure_and_checkpoint_resume(
     let mut req_page = PageRequest::first(50);
     loop {
         let page = o
-            .artifacts().list(&alice(), &sid, &turn.turn_id, req_page)
+            .artifacts()
+            .list(&alice(), &sid, &turn.turn_id, req_page)
             .await
             .unwrap();
         all_arts.extend(page.items);
@@ -157,7 +161,11 @@ pub async fn workload_1_playlist_20_items_partial_failure_and_checkpoint_resume(
         .rev()
         .find(|a| a.name == "playlist-manifest.json")
         .expect("playlist-manifest.json must be published");
-    let dl = o.artifacts().open(&alice(), &last_manifest.id).await.unwrap();
+    let dl = o
+        .artifacts()
+        .open(&alice(), &last_manifest.id)
+        .await
+        .unwrap();
     let manifest_val: Value = serde_json::from_slice(&dl.read_all().await.unwrap()).unwrap();
     assert_eq!(manifest_val["completed_count"], 18);
     assert_eq!(manifest_val["failed_count"], 2);

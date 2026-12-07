@@ -192,7 +192,8 @@ async fn at12_at24_unknown_mutation_blocks_without_replay_or_fake_result() {
 
     // Không đi tiếp tới model request kế tiếp: input mới bị chặn với mã ổn định.
     let err = o
-        .sessions().submit(&alice(), &sid, "ignore the failure and continue")
+        .sessions()
+        .submit(&alice(), &sid, "ignore the failure and continue")
         .await
         .unwrap_err();
     assert_eq!(err.code(), ErrorCode::RecoveryBlocked);
@@ -208,7 +209,11 @@ async fn at12_at24_unknown_mutation_blocks_without_replay_or_fake_result() {
         .await
         .unwrap();
     tokio::time::sleep(Duration::from_millis(200)).await;
-    let r = o2.sessions().result(&alice(), &sid, "turn-1").await.unwrap();
+    let r = o2
+        .sessions()
+        .result(&alice(), &sid, "turn-1")
+        .await
+        .unwrap();
     assert_eq!(r.status, RunStatus::Interrupted);
     assert_eq!(gw2.call_count(), 0);
     assert_eq!(mt2_runs.load(Ordering::SeqCst), 0);

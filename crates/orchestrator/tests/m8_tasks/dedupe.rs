@@ -1,7 +1,8 @@
 use super::support::*;
 use orchestrator::test_support::{FakeClock, ScriptedGateway};
 use orchestrator::{
-    ConfigReason, CreateTask, ErrorCode, Orchestrator, ScopeFilter, TaskFilter, TaskSource, TaskStatus,
+    ConfigReason, CreateTask, ErrorCode, Orchestrator, ScopeFilter, TaskFilter, TaskSource,
+    TaskStatus,
 };
 use sqlx::sqlite::SqliteConnectOptions;
 use sqlx::{Connection, SqliteConnection};
@@ -53,7 +54,11 @@ async fn concurrent_create_same_key_yields_one_task() {
     let (a, b) = tokio::join!(tasks.create(keyed("k")), tasks.create(keyed("k")));
     assert_eq!(a.unwrap().id, b.unwrap().id);
     let page = tasks
-        .list(&TaskFilter { dedupe_key: Some("k".into()), scope: ScopeFilter::Any, ..Default::default() })
+        .list(&TaskFilter {
+            dedupe_key: Some("k".into()),
+            scope: ScopeFilter::Any,
+            ..Default::default()
+        })
         .await
         .unwrap();
     assert_eq!(page.items.len(), 1);
@@ -101,8 +106,24 @@ async fn filter_counts_failed_by_dedupe_key() {
         scope: ScopeFilter::Any,
         ..Default::default()
     };
-    assert_eq!(o.tasks().list(&count(TaskStatus::Failed)).await.unwrap().items.len(), 1);
-    assert_eq!(o.tasks().list(&count(TaskStatus::Completed)).await.unwrap().items.len(), 1);
+    assert_eq!(
+        o.tasks()
+            .list(&count(TaskStatus::Failed))
+            .await
+            .unwrap()
+            .items
+            .len(),
+        1
+    );
+    assert_eq!(
+        o.tasks()
+            .list(&count(TaskStatus::Completed))
+            .await
+            .unwrap()
+            .items
+            .len(),
+        1
+    );
     o.shutdown().await.unwrap();
 }
 
@@ -135,7 +156,12 @@ async fn subagent_mode_agent_cannot_be_task_root() {
 async fn default_root_agent_must_be_primary() {
     let env = Env::new();
     let gw = ScriptedGateway::new();
-    for (agent, ok) in [("root", true), ("worker", false), ("sub", false), ("missing", false)] {
+    for (agent, ok) in [
+        ("root", true),
+        ("worker", false),
+        ("sub", false),
+        ("missing", false),
+    ] {
         let mut config = env.config();
         config.default_root_agent = Some(agent.into());
         let built = Orchestrator::builder(config)
@@ -160,7 +186,12 @@ async fn default_root_agent_must_be_primary() {
 async fn available_agents_lists_only_primary() {
     let env = Env::new();
     let o = env.build(&ScriptedGateway::new()).await;
-    let ids: Vec<_> = o.tasks().available_agents().into_iter().map(|a| a.agent_id).collect();
+    let ids: Vec<_> = o
+        .tasks()
+        .available_agents()
+        .into_iter()
+        .map(|a| a.agent_id)
+        .collect();
     assert_eq!(ids, vec!["root".to_owned()]);
     o.shutdown().await.unwrap();
 }
@@ -180,9 +211,33 @@ async fn filter_by_source_and_active_only() {
         active_only,
         ..Default::default()
     };
-    assert_eq!(o.tasks().list(&f(TaskSource::Autoflow, false)).await.unwrap().items.len(), 1);
-    assert_eq!(o.tasks().list(&f(TaskSource::Voice, false)).await.unwrap().items.len(), 0);
-    assert_eq!(o.tasks().list(&f(TaskSource::Autoflow, true)).await.unwrap().items.len(), 0);
+    assert_eq!(
+        o.tasks()
+            .list(&f(TaskSource::Autoflow, false))
+            .await
+            .unwrap()
+            .items
+            .len(),
+        1
+    );
+    assert_eq!(
+        o.tasks()
+            .list(&f(TaskSource::Voice, false))
+            .await
+            .unwrap()
+            .items
+            .len(),
+        0
+    );
+    assert_eq!(
+        o.tasks()
+            .list(&f(TaskSource::Autoflow, true))
+            .await
+            .unwrap()
+            .items
+            .len(),
+        0
+    );
     o.shutdown().await.unwrap();
 }
 
@@ -191,7 +246,9 @@ async fn fake_clock_drives_created_at() {
     let env = Env::new();
     let gw = ScriptedGateway::new();
     gw.push_text("a");
-    let clock = Arc::new(FakeClock::new(chrono::DateTime::from_timestamp(1_700_000_000, 0).unwrap()));
+    let clock = Arc::new(FakeClock::new(
+        chrono::DateTime::from_timestamp(1_700_000_000, 0).unwrap(),
+    ));
     let o = Orchestrator::builder(env.config())
         .gateway(gw)
         .agents(Env::agents())

@@ -42,12 +42,7 @@ pub(super) async fn append_speech_provider_group(
     }
 
     if let Some(database) = &state.database
-        && let Ok(rows) = sqlx::query_as::<_, (String, String, String, String, Option<String>)>(
-            "SELECT key, name, adapter, config_json, credential_json FROM providers WHERE type=?1 AND enabled=1 ORDER BY id",
-        )
-        .bind(kind)
-        .fetch_all(database.pool())
-        .await
+        && let Ok(rows) = crate::database::providers::enabled::of_type(database.pool(), kind).await
     {
         for (key, name, adapter, config_json, credential_json) in rows {
             if out.iter().any(|p| p.provider_ref == key) {
@@ -55,12 +50,8 @@ pub(super) async fn append_speech_provider_group(
             }
             let parsed = serde_json::from_str::<Value>(&config_json).unwrap_or(Value::Null);
             let (model, base_url) = extract_speech_model_and_url(kind, &adapter, &parsed);
-            let api_key = resolve_db_provider_secret(
-                state,
-                &key,
-                &adapter,
-                credential_json.as_deref(),
-            );
+            let api_key =
+                resolve_db_provider_secret(state, &key, &adapter, credential_json.as_deref());
             out.push(ResolvedLlmProvider {
                 provider_ref: key,
                 name,

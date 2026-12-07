@@ -9,9 +9,9 @@ use sha2::{Digest, Sha256};
 use tokio::fs::File;
 use tokio::io::{AsyncRead, AsyncReadExt, ReadBuf};
 
+use super::STREAM_CHUNK_BYTES;
 use super::errors::integrity_orchestrator_error;
 use super::fsutil::hex_digest;
-use super::STREAM_CHUNK_BYTES;
 use crate::error::{ErrorCode, OrchestratorError};
 use crate::types::ArtifactRef;
 

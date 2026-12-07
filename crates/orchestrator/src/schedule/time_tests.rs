@@ -2,7 +2,9 @@ use super::time::*;
 use chrono::{TimeZone, Utc};
 
 fn ms(y: i32, mo: u32, d: u32, h: u32, mi: u32) -> i64 {
-    Utc.with_ymd_and_hms(y, mo, d, h, mi, 0).unwrap().timestamp_millis()
+    Utc.with_ymd_and_hms(y, mo, d, h, mi, 0)
+        .unwrap()
+        .timestamp_millis()
 }
 
 #[test]
@@ -33,7 +35,10 @@ fn cron_accepts_six_fields_and_rejects_garbage() {
 fn due_at_accepts_rfc3339_epoch_and_local_time() {
     let hcm = parse_timezone("Asia/Ho_Chi_Minh").unwrap();
     let want = ms(2026, 1, 1, 1, 0);
-    assert_eq!(parse_due_at_ms("2026-01-01T08:00:00+07:00", hcm).unwrap(), want);
+    assert_eq!(
+        parse_due_at_ms("2026-01-01T08:00:00+07:00", hcm).unwrap(),
+        want
+    );
     assert_eq!(parse_due_at_ms(&want.to_string(), hcm).unwrap(), want);
     assert_eq!(parse_due_at_ms("2026-01-01 08:00", hcm).unwrap(), want);
     assert!(parse_due_at_ms("", hcm).is_err());

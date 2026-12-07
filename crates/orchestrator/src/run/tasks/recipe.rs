@@ -3,7 +3,10 @@
 use super::core::TaskCore;
 use crate::recipe::{build_view, model_transcript};
 use crate::task::Task;
-use crate::{AgentMode, ErrorCode, MessageView, OrchestratorError, PageRequest, SessionPolicy, TaskRecipeView};
+use crate::{
+    AgentMode, ErrorCode, MessageView, OrchestratorError, PageRequest, SessionPolicy,
+    TaskRecipeView,
+};
 use serde_json::{Value, json};
 
 impl TaskCore {
@@ -18,13 +21,20 @@ impl TaskCore {
         loop {
             let Ok(page) = self
                 .store()
-                .history_page(&caller, &task.session_id, request, self.env.runtime.page_size)
+                .history_page(
+                    &caller,
+                    &task.session_id,
+                    request,
+                    self.env.runtime.page_size,
+                )
                 .await
             else {
                 break;
             };
             all.extend(page.items);
-            let Some(cursor) = page.next_cursor else { break };
+            let Some(cursor) = page.next_cursor else {
+                break;
+            };
             request = PageRequest::after(cursor, page_size);
         }
         all
@@ -48,7 +58,13 @@ impl TaskCore {
             .map(|e| (e.code, e.message)),
             None => None,
         };
-        Some(build_view(recipe.as_ref(), task, params, &transcript, root_run_error))
+        Some(build_view(
+            recipe.as_ref(),
+            task,
+            params,
+            &transcript,
+            root_run_error,
+        ))
     }
 
     /// Session and prompt of the next followup turn. A recipe Task gets one separate session on
@@ -59,7 +75,10 @@ impl TaskCore {
         text: &str,
     ) -> Result<(String, String), OrchestratorError> {
         if !self.is_recipe_task(task) {
-            let session = task.followup_session_id.as_deref().unwrap_or(&task.active_session_id);
+            let session = task
+                .followup_session_id
+                .as_deref()
+                .unwrap_or(&task.active_session_id);
             return Ok((session.to_owned(), text.to_owned()));
         }
         if let Some(session) = &task.followup_session_id {
@@ -71,7 +90,9 @@ impl TaskCore {
             .store()
             .create_root_session_with(&caller, &agent, &SessionPolicy::default())
             .await?;
-        self.store().set_followup_session(&task.id, &session).await?;
+        self.store()
+            .set_followup_session(&task.id, &session)
+            .await?;
         let page_size = self.env.runtime.page_size;
         let recipe = self.recipe_view(task, page_size).await;
         let artifacts = self
@@ -95,7 +116,10 @@ impl TaskCore {
             "followup": text,
         });
         let prompt = serde_json::to_string_pretty(&context).map_err(|error| {
-            OrchestratorError::new(ErrorCode::Internal, format!("serialize recipe followup: {error}"))
+            OrchestratorError::new(
+                ErrorCode::Internal,
+                format!("serialize recipe followup: {error}"),
+            )
         })?;
         Ok((session, prompt))
     }
@@ -113,7 +137,10 @@ impl TaskCore {
             .find(|a| a.mode == AgentMode::Primary && self.recipes.for_agent(&a.id).is_none())
             .map(|a| a.id)
             .ok_or_else(|| {
-                OrchestratorError::new(ErrorCode::InvalidInput, "no agent is available for followups")
+                OrchestratorError::new(
+                    ErrorCode::InvalidInput,
+                    "no agent is available for followups",
+                )
             })
     }
 }

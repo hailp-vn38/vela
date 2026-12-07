@@ -126,21 +126,15 @@ impl KeyCache {
         let pool = pool.clone();
         tokio::spawn(async move {
             let time = crate::database::unix_seconds().unwrap_or_default();
-            let _ = sqlx::query("UPDATE inference_api_keys SET last_used_at = ? WHERE id = ?")
-                .bind(time)
-                .bind(key_id)
-                .execute(&pool)
-                .await;
+            let _ = crate::database::inference_api::caches::touch_key(&pool, key_id, time).await;
         });
     }
 }
 
 async fn load(pool: &SqlitePool) -> Result<HashMap<String, KeyEntry>, InferenceError> {
-    let rows: Vec<(String, i64, i64)> =
-        sqlx::query_as("SELECT key_hash, id, enabled FROM inference_api_keys")
-            .fetch_all(pool)
-            .await
-            .map_err(|_| InferenceError::Internal)?;
+    let rows = crate::database::inference_api::caches::key_hashes(pool)
+        .await
+        .map_err(|_| InferenceError::Internal)?;
     Ok(rows
         .into_iter()
         .map(|(hash, id, enabled)| {

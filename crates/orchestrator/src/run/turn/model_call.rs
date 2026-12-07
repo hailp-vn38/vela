@@ -60,9 +60,7 @@ pub(super) async fn call(
                     wait => Some(wait.map_or(base, |w| w.max(base))),
                 }
             }
-            (FailureClass::RetryOnceThenSplit, Some(base)) if fast_attempt < max_fast => {
-                Some(base)
-            }
+            (FailureClass::RetryOnceThenSplit, Some(base)) if fast_attempt < max_fast => Some(base),
             _ => None,
         };
         let Some(delay) = delay else {

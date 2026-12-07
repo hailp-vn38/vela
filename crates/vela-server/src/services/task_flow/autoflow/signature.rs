@@ -5,6 +5,7 @@
 use ::wiki::{IngestState, LintReport};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(clippy::type_complexity)]
 pub(super) struct Signature {
     sources: usize,
     pages: usize,

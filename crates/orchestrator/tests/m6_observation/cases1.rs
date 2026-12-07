@@ -48,7 +48,8 @@ async fn at26_st01_text_deltas_arrive_in_order_and_only_the_final_message_is_sto
 
     // SQLite chỉ giữ message đã commit: 1 user + 1 assistant (không message theo delta).
     let h = o
-        .sessions().history(&alice(), &sid, PageRequest::first(100))
+        .sessions()
+        .history(&alice(), &sid, PageRequest::first(100))
         .await
         .unwrap()
         .items;
@@ -103,7 +104,8 @@ async fn st12_st13_stream_error_before_finished_runs_no_tool_and_marks_the_previ
     assert!(ended.payload["error_code"].is_string());
     // Delta không phải final text bền vững.
     let h = o
-        .sessions().history(&alice(), &sid, PageRequest::first(100))
+        .sessions()
+        .history(&alice(), &sid, PageRequest::first(100))
         .await
         .unwrap()
         .items;

@@ -32,7 +32,10 @@ fn config(error: RecipeValidationError) -> OrchestratorError {
 pub(crate) fn validation_error(error: RecipeValidationError) -> OrchestratorError {
     OrchestratorError::new(
         ErrorCode::InvalidInput,
-        format!("validation_path={}: {}", error.validation_path, error.message),
+        format!(
+            "validation_path={}: {}",
+            error.validation_path, error.message
+        ),
     )
 }
 

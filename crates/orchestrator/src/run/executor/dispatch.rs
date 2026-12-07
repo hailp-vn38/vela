@@ -14,6 +14,7 @@ pub(crate) enum Dispatch {
     RetryLater(String),
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn run_host(
     tool: Arc<dyn HostTool>,
     context: ToolContext,

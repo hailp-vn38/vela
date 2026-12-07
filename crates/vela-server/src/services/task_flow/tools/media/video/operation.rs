@@ -24,6 +24,7 @@ pub(super) enum DispatchAction {
 }
 
 /// Either an already-committed result to replay or the action to run against the backend.
+#[allow(clippy::large_enum_variant)]
 pub(super) enum Resolved {
     Replay(ToolOutcome),
     Dispatch(DispatchAction),

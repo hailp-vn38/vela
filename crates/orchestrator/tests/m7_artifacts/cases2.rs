@@ -1,5 +1,4 @@
 #![allow(unused_imports)]
-use super::support::*;
 use super::cases1::*;
 use super::cases3::*;
 use super::cases4::*;
@@ -9,6 +8,7 @@ use super::cases7::*;
 use super::cases8::*;
 use super::cases9::*;
 use super::cases10::*;
+use super::support::*;
 
 #[tokio::test]
 pub async fn at40_tool_b_reads_tool_a_artifact_and_enforces_scope_and_integrity() {
@@ -82,7 +82,8 @@ pub async fn at40_tool_b_reads_tool_a_artifact_and_enforces_scope_and_integrity(
         vec!["produce_artifact", "consume_artifact", "sneaky_read"],
         vec!["consume_artifact"],
     );
-    let o = cfg.builder()
+    let o = cfg
+        .builder()
         .gateway(gw.clone())
         .host_tools(vec![Arc::new(ProduceArtifactTool)])
         .host_tools(vec![Arc::new(ConsumeArtifactTool)])
@@ -94,7 +95,11 @@ pub async fn at40_tool_b_reads_tool_a_artifact_and_enforces_scope_and_integrity(
         .unwrap();
 
     let s1 = o.sessions().create(&alice(), "root").await.unwrap();
-    let t1 = o.sessions().submit(&alice(), &s1, "run at40").await.unwrap();
+    let t1 = o
+        .sessions()
+        .submit(&alice(), &s1, "run at40")
+        .await
+        .unwrap();
     let r1 = wait_terminal(&o, &alice(), &s1, &t1.turn_id).await;
     assert_eq!(r1.status, RunStatus::Completed);
     assert_eq!(r1.artifact_preview.len(), 1);
@@ -104,7 +109,8 @@ pub async fn at40_tool_b_reads_tool_a_artifact_and_enforces_scope_and_integrity(
 
     // Kiểm tra history xác nhận Tool B đọc được nội dung và SneakyRead bị PERMISSION_DENIED.
     let hist = o
-        .sessions().history(&alice(), &s1, PageRequest::first(50))
+        .sessions()
+        .history(&alice(), &s1, PageRequest::first(50))
         .await
         .unwrap();
     let tool_outputs: Vec<&str> = hist
@@ -139,13 +145,15 @@ pub async fn at40_tool_b_reads_tool_a_artifact_and_enforces_scope_and_integrity(
     gw.push_text("cross-session checked");
     let s2 = o.sessions().create(&alice(), "root").await.unwrap();
     let t2 = o
-        .sessions().submit(&alice(), &s2, "try cross session read")
+        .sessions()
+        .submit(&alice(), &s2, "try cross session read")
         .await
         .unwrap();
     let r2 = wait_terminal(&o, &alice(), &s2, &t2.turn_id).await;
     assert_eq!(r2.status, RunStatus::Completed);
     let hist2 = o
-        .sessions().history(&alice(), &s2, PageRequest::first(50))
+        .sessions()
+        .history(&alice(), &s2, PageRequest::first(50))
         .await
         .unwrap();
     let cross_tool_msg = hist2

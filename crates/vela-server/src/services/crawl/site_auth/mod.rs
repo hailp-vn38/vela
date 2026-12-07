@@ -1,5 +1,5 @@
 mod cookies;
-mod store;
+use crate::database::crawl::site_auth as store;
 mod verify;
 
 use std::fmt;

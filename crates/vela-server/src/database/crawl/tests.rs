@@ -216,7 +216,12 @@ async fn known_pages_write_only_pages_seen_in_the_run() {
     known.pages.insert(seen_url.to_string(), page(2));
     known.pages.insert(unseen_url.to_string(), page(3));
     repository
-        .save_known_pages(&flow.id, &known, &BTreeMap::new(), &[seen_url.clone()])
+        .save_known_pages(
+            &flow.id,
+            &known,
+            &BTreeMap::new(),
+            std::slice::from_ref(&seen_url),
+        )
         .await
         .unwrap();
 

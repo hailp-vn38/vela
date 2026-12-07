@@ -126,7 +126,11 @@ async fn at49_resolution_is_validated_and_rejected_requests_change_nothing() {
         "interrupted"
     );
     assert_eq!(
-        o.sessions().result(&alice(), &sid, "turn-1").await.unwrap().status,
+        o.sessions()
+            .result(&alice(), &sid, "turn-1")
+            .await
+            .unwrap()
+            .status,
         RunStatus::Interrupted
     );
     assert_eq!(gw.call_count(), 0);
@@ -245,7 +249,14 @@ async fn recovery_attempts_are_bounded_and_exhaustion_needs_attention() {
     cfg.runtime.max_resume_attempts = 2;
     let o = build(cfg, &gw, vec![]).await.unwrap();
     tokio::time::sleep(Duration::from_millis(200)).await;
-    assert_eq!(o.sessions().result(&alice(), &sid, "turn-1").await.unwrap().attempt, 2);
+    assert_eq!(
+        o.sessions()
+            .result(&alice(), &sid, "turn-1")
+            .await
+            .unwrap()
+            .attempt,
+        2
+    );
     assert_eq!(gw.call_count(), 0);
     o.shutdown().await.unwrap();
 }
@@ -346,7 +357,11 @@ async fn changed_routing_identity_blocks_recovery_but_reads_stay_truthful() {
     assert_eq!(gw.call_count(), 0);
 
     // Turn mới sau restart dùng cấu hình hiện hành (fingerprint mới ghi vào attempt mới).
-    let t = o.sessions().submit(&alice(), &sid, "new turn").await.unwrap();
+    let t = o
+        .sessions()
+        .submit(&alice(), &sid, "new turn")
+        .await
+        .unwrap();
     let r = wait_terminal(&o, &sid, &t.turn_id).await;
     assert_eq!(r.status, RunStatus::Completed, "{:?}", r.error);
     o.shutdown().await.unwrap();

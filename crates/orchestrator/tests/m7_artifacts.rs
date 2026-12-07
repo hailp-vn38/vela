@@ -5,6 +5,8 @@
 //! media generation) and the long combined scenario. Deterministic fake gateway, not live evidence.
 #[path = "m7_artifacts/cases1.rs"]
 mod cases1;
+#[path = "m7_artifacts/cases10.rs"]
+mod cases10;
 #[path = "m7_artifacts/cases2.rs"]
 mod cases2;
 #[path = "m7_artifacts/cases3.rs"]
@@ -21,7 +23,5 @@ mod cases7;
 mod cases8;
 #[path = "m7_artifacts/cases9.rs"]
 mod cases9;
-#[path = "m7_artifacts/cases10.rs"]
-mod cases10;
 #[path = "m7_artifacts/support.rs"]
 mod support;

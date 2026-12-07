@@ -1,8 +1,8 @@
 use orchestrator::test_support::ScriptedGateway;
 use orchestrator::{
     AgentDefinition, AgentMode, AgentResult, CallerContext, HostTool, MessageRole, MessageView,
-    ModelRequest, ModelRole, Orchestrator, OrchestratorConfig, PageRequest, RunStatus,
-    ToolContext, ToolDescriptor, ToolEffect, ToolError, ToolOutcome,
+    ModelRequest, ModelRole, Orchestrator, OrchestratorConfig, PageRequest, RunStatus, ToolContext,
+    ToolDescriptor, ToolEffect, ToolError, ToolOutcome,
 };
 use serde_json::{Value, json};
 use sqlx::sqlite::SqliteConnectOptions;
@@ -34,7 +34,12 @@ impl Probe {
         behavior: Behavior,
     ) -> (Arc<Self>, Arc<AtomicUsize>) {
         let runs = Arc::new(AtomicUsize::new(0));
-        let probe = Arc::new(Self { name, effect, behavior, runs: runs.clone() });
+        let probe = Arc::new(Self {
+            name,
+            effect,
+            behavior,
+            runs: runs.clone(),
+        });
         (probe, runs)
     }
 }
@@ -118,7 +123,9 @@ pub struct Env {
 
 impl Env {
     pub fn new() -> Self {
-        Self { dir: tempfile::tempdir().unwrap() }
+        Self {
+            dir: tempfile::tempdir().unwrap(),
+        }
     }
 
     pub fn store(&self) -> PathBuf {
@@ -191,7 +198,9 @@ pub async fn run_turn(o: &Orchestrator, sid: &str, text: &str) -> AgentResult {
 
 pub async fn history(o: &Orchestrator, sid: &str) -> Vec<MessageView> {
     let (sessions, caller) = (o.sessions(), alice());
-    let page = sessions.history(&caller, sid, PageRequest::first(200)).await;
+    let page = sessions
+        .history(&caller, sid, PageRequest::first(200))
+        .await;
     page.unwrap().items
 }
 

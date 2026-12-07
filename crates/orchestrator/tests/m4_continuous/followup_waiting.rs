@@ -18,7 +18,8 @@ async fn followup_during_waiting() {
 
     // Trong lúc đang ở trạng thái chờ, submit trực tiếp nhận SESSION_BUSY từ unique index.
     let busy = o
-        .sessions().submit(&alice(), &sid, "followup")
+        .sessions()
+        .submit(&alice(), &sid, "followup")
         .await
         .unwrap_err();
     assert_eq!(busy.code(), orchestrator::ErrorCode::SessionBusy);
@@ -27,7 +28,11 @@ async fn followup_during_waiting() {
     o.sessions().resume_waiting(&alice(), &sid).await.unwrap();
     let started = std::time::Instant::now();
     let r1_done = loop {
-        let res = o.sessions().result(&alice(), &sid, &t1.turn_id).await.unwrap();
+        let res = o
+            .sessions()
+            .result(&alice(), &sid, &t1.turn_id)
+            .await
+            .unwrap();
         if res.status.is_terminal() {
             break res;
         }

@@ -60,7 +60,7 @@ pub(super) fn parse_import(
             .ok_or(CookieImportError::Invalid)?;
         values
             .iter()
-            .filter_map(|value| parse_json_cookie(value))
+            .filter_map(parse_json_cookie)
             .collect::<Vec<_>>()
     } else {
         parse_netscape(input)

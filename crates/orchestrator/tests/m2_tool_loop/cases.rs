@@ -55,7 +55,10 @@ async fn at28_result_committed_and_progress_not_persisted() {
     assert_eq!(row.get::<String, _>(0), "completed");
     let result: Value = serde_json::from_str(&row.get::<String, _>(1)).unwrap();
     assert_eq!(result["content"], "echo_tool:hi");
-    assert!(!row.get::<String, _>(1).contains("working"), "progress must not be persisted");
+    assert!(
+        !row.get::<String, _>(1).contains("working"),
+        "progress must not be persisted"
+    );
     o.shutdown().await.unwrap();
 }
 
@@ -80,7 +83,10 @@ async fn at33_settle_failure_never_replays_tool() {
 
     let r = run_turn(&o, &sid, "go").await;
     assert_eq!(r.status, RunStatus::Interrupted);
-    assert_eq!(r.error.as_ref().map(|e| e.code.as_str()), Some("TOOL_OUTCOME_UNKNOWN"));
+    assert_eq!(
+        r.error.as_ref().map(|e| e.code.as_str()),
+        Some("TOOL_OUTCOME_UNKNOWN")
+    );
     assert!(r.final_message_id.is_none());
 
     // Several sweeps later the tool has not been replayed and the model not called again.
@@ -115,7 +121,10 @@ async fn at35_gateway_error_persists_no_invocation_and_runs_no_tool() {
 async fn hallucinated_subagent_is_unavailable_in_m2() {
     let env = Env::new();
     let gw = ScriptedGateway::new();
-    gw.push_tool_calls("", vec![("c1", "subagent", json!({"agent": "x", "task": "y"}))]);
+    gw.push_tool_calls(
+        "",
+        vec![("c1", "subagent", json!({"agent": "x", "task": "y"}))],
+    );
     gw.push_text("done");
     let (o, sid) = one_session(&env, &gw, vec![], env.agent(&["subagent"], &[])).await;
     let r = run_turn(&o, &sid, "go").await;
@@ -136,7 +145,10 @@ async fn tool_timeout_and_panic_are_classified_by_effect() {
     let (pan, _) = Probe::new("panic_ro", ToolEffect::ReadOnly, Behavior::Panic);
     gw.push_tool_calls(
         "",
-        vec![("c1", "slow_ro", json!({"text": "a"})), ("c2", "panic_ro", json!({"text": "b"}))],
+        vec![
+            ("c1", "slow_ro", json!({"text": "a"})),
+            ("c2", "panic_ro", json!({"text": "b"})),
+        ],
     );
     gw.push_text("done");
     let mut cfg = env.config();
@@ -164,7 +176,10 @@ async fn tool_timeout_and_panic_are_classified_by_effect() {
     let sid = o.sessions().create(&alice(), "root").await.unwrap();
     let r = run_turn(&o, &sid, "go").await;
     assert_eq!(r.status, RunStatus::Interrupted);
-    assert_eq!(r.error.as_ref().map(|e| e.code.as_str()), Some("TOOL_OUTCOME_UNKNOWN"));
+    assert_eq!(
+        r.error.as_ref().map(|e| e.code.as_str()),
+        Some("TOOL_OUTCOME_UNKNOWN")
+    );
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(runs.load(Ordering::SeqCst), 1);
     assert_eq!(gw.call_count(), 1);
@@ -201,12 +216,22 @@ async fn shutdown_waits_for_cooperative_tool_and_commits_its_result() {
     // The interrupted attempt resumes on the next start: the committed result is kept and the
     // tool is not run again.
     let (t2, runs2) = Probe::new("coop", ToolEffect::ReadOnly, Behavior::UntilCancelled);
-    let o2 = build(env.config(), env.agent(&["coop"], &[]), &ScriptedGateway::new(), vec![t2]).await;
+    let o2 = build(
+        env.config(),
+        env.agent(&["coop"], &[]),
+        &ScriptedGateway::new(),
+        vec![t2],
+    )
+    .await;
     let r = wait_terminal(&o2, &sid, &turn.turn_id).await;
     assert_eq!(r.status, RunStatus::Completed, "{:?}", r.error);
     assert_eq!(r.attempt, 1);
     let h = history(&o2, &sid).await;
-    assert_eq!(tool_messages(&h).len(), 1, "the tool result is not duplicated");
+    assert_eq!(
+        tool_messages(&h).len(),
+        1,
+        "the tool result is not duplicated"
+    );
     assert_eq!(tool_messages(&h)[0].text, "stopped");
     assert_eq!(runs2.load(Ordering::SeqCst), 0);
     o2.shutdown().await.unwrap();
@@ -220,15 +245,36 @@ async fn tool_executor_definitions_and_prepare_reflect_live_descriptor_changes()
         "Active provider: muse (max 10s/clip)".to_owned(),
         vec!["clip10".to_owned()],
     )));
-    let dyn_tool: Arc<dyn orchestrator::HostTool> = Arc::new(DynamicSchemaTool { state: state.clone() });
-    let (o, sid) = one_session(&env, &gw, vec![dyn_tool], env.agent(&["dynamic_video"], &[])).await;
+    let dyn_tool: Arc<dyn orchestrator::HostTool> = Arc::new(DynamicSchemaTool {
+        state: state.clone(),
+    });
+    let (o, sid) = one_session(
+        &env,
+        &gw,
+        vec![dyn_tool],
+        env.agent(&["dynamic_video"], &[]),
+    )
+    .await;
 
-    gw.push_tool_calls("", vec![("c1", "dynamic_video", json!({ "mode": "clip10" }))]);
+    gw.push_tool_calls(
+        "",
+        vec![("c1", "dynamic_video", json!({ "mode": "clip10" }))],
+    );
     gw.push_text("turn 1 done");
-    assert_eq!(run_turn(&o, &sid, "turn 1").await.status, RunStatus::Completed);
+    assert_eq!(
+        run_turn(&o, &sid, "turn 1").await.status,
+        RunStatus::Completed
+    );
     let first = gw.requests();
-    let advertised = first[0].tools.iter().find(|t| t.name == "dynamic_video").unwrap();
-    assert_eq!(advertised.description, "Active provider: muse (max 10s/clip)");
+    let advertised = first[0]
+        .tools
+        .iter()
+        .find(|t| t.name == "dynamic_video")
+        .unwrap();
+    assert_eq!(
+        advertised.description,
+        "Active provider: muse (max 10s/clip)"
+    );
 
     // Switch constraints at runtime without rebuilding the orchestrator.
     *state.lock().unwrap() = (
@@ -243,14 +289,34 @@ async fn tool_executor_definitions_and_prepare_reflect_live_descriptor_changes()
         ],
     );
     gw.push_text("turn 2 done");
-    assert_eq!(run_turn(&o, &sid, "turn 2").await.status, RunStatus::Completed);
+    assert_eq!(
+        run_turn(&o, &sid, "turn 2").await.status,
+        RunStatus::Completed
+    );
 
     let reqs = gw.requests();
-    let advertised = reqs.last().unwrap().tools.iter().find(|t| t.name == "dynamic_video").unwrap();
-    assert_eq!(advertised.description, "Active provider: builtin (max 60s/clip)");
+    let advertised = reqs
+        .last()
+        .unwrap()
+        .tools
+        .iter()
+        .find(|t| t.name == "dynamic_video")
+        .unwrap();
+    assert_eq!(
+        advertised.description,
+        "Active provider: builtin (max 60s/clip)"
+    );
     let h = history(&o, &sid).await;
     let tools = tool_messages(&h);
-    assert!(tools[1].text.contains("INVALID_ARGUMENTS"), "{}", tools[1].text);
-    assert!(tools[2].text.contains("ran mode=full60"), "{}", tools[2].text);
+    assert!(
+        tools[1].text.contains("INVALID_ARGUMENTS"),
+        "{}",
+        tools[1].text
+    );
+    assert!(
+        tools[2].text.contains("ran mode=full60"),
+        "{}",
+        tools[2].text
+    );
     o.shutdown().await.unwrap();
 }

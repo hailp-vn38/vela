@@ -10,7 +10,7 @@ pub(crate) async fn complete(
     cancel: &CancellationToken,
     sink: StreamSink<'_>,
 ) -> Result<ModelResponse, GatewayError> {
-    let watchdog = Arc::new(Watchdog::new(request.limits.clone()));
+    let watchdog = Arc::new(Watchdog::new(request.limits));
     let activity = watchdog.clone();
     let forwarded = |event: StreamEvent| {
         activity.touch();

@@ -245,11 +245,11 @@ async fn video_create_rejects_duration_above_provider_limit_instead_of_clamping(
             .iter()
             .find(|i| i.tool_name == "video_create")
             .and_then(|inv| inv.result.as_ref());
-        if let Some(result) = result {
-            if !snap.has_active_work() {
-                failed_text = Some(result.to_string());
-                break;
-            }
+        if let Some(result) = result
+            && !snap.has_active_work()
+        {
+            failed_text = Some(result.to_string());
+            break;
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
@@ -322,10 +322,10 @@ async fn video_create_model_text(requested_secs: u32) -> String {
             .iter()
             .find(|i| i.tool_name == "video_create")
             .and_then(|inv| inv.result.as_ref());
-        if let Some(result) = result {
-            if !snap.has_active_work() {
-                return result["content"].as_str().unwrap_or_default().to_string();
-            }
+        if let Some(result) = result
+            && !snap.has_active_work()
+        {
+            return result["content"].as_str().unwrap_or_default().to_string();
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     }

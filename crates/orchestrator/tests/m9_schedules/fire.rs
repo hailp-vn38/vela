@@ -40,7 +40,11 @@ async fn one_shot_fires_once_when_due() {
     assert_eq!(task.schedule_id.as_deref(), Some(schedule.id.as_str()));
     assert_eq!(task.instructions, "do the thing");
 
-    let after = o.schedules().get(&schedule.id, &ScopeFilter::Any).await.unwrap();
+    let after = o
+        .schedules()
+        .get(&schedule.id, &ScopeFilter::Any)
+        .await
+        .unwrap();
     assert_eq!(after.status, ScheduleStatus::Completed);
     assert_eq!(after.next_due_at, None);
     assert_eq!(after.last_task_id.as_deref(), Some(task.id.as_str()));
@@ -93,7 +97,11 @@ async fn cron_next_due_follows_timezone() {
 
     clock.set(at(1, 0));
     let fired = until(|| async {
-        let s = o.schedules().get(&schedule.id, &ScopeFilter::Any).await.unwrap();
+        let s = o
+            .schedules()
+            .get(&schedule.id, &ScopeFilter::Any)
+            .await
+            .unwrap();
         s.last_run_at.is_some().then_some(s)
     })
     .await;
@@ -132,7 +140,14 @@ async fn reuse_session_submits_every_fire_into_one_session() {
     })
     .await;
     assert_eq!(tasks[0].session_id, tasks[1].session_id);
-    let after = o.schedules().get(&schedule.id, &ScopeFilter::Any).await.unwrap();
-    assert_eq!(after.reused_session_id.as_deref(), Some(first.session_id.as_str()));
+    let after = o
+        .schedules()
+        .get(&schedule.id, &ScopeFilter::Any)
+        .await
+        .unwrap();
+    assert_eq!(
+        after.reused_session_id.as_deref(),
+        Some(first.session_id.as_str())
+    );
     o.shutdown().await.unwrap();
 }

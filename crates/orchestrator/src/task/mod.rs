@@ -8,8 +8,6 @@ pub mod tools;
 
 pub use event::TaskEvent;
 pub use model::{AgentCatalogEntry, Followup, Task, TaskDetail};
-pub use request::{
-    CreateTask, ResolveStuckTool, StuckToolDecision, TaskFilter, TaskRecipeRequest,
-};
+pub use request::{CreateTask, ResolveStuckTool, StuckToolDecision, TaskFilter, TaskRecipeRequest};
 pub use scope::{DEFAULT_OWNER_ID, DEFAULT_WORKSPACE_ID, ScopeFilter, TaskScope};
 pub use status::{FollowupStatus, TaskSource, TaskStatus};

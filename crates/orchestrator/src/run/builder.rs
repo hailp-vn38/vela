@@ -2,10 +2,13 @@
 use super::{Orchestrator, executor, recovery, router, schedules, supervisor, turn};
 use crate::store::SessionStore;
 use crate::{
-    AgentDefinition, AgentMode, AgentRegistry, ConfigReason, HostTool, ModelGateway, OrchestratorConfig,
-    OrchestratorError,
+    AgentDefinition, AgentMode, AgentRegistry, ConfigReason, HostTool, ModelGateway,
+    OrchestratorConfig, OrchestratorError,
 };
-use std::{collections::{BTreeMap, HashSet}, sync::Arc};
+use std::{
+    collections::{BTreeMap, HashSet},
+    sync::Arc,
+};
 
 /// Default context window of a recipe root, large enough that compaction does not drop tool
 /// results the recipe reads back.
@@ -81,13 +84,19 @@ impl OrchestratorBuilder {
         })?;
         let mut gateways = vec![host_gateway];
         if !recipes.is_empty() {
-            if gateways[0].providers().iter().any(|p| p.id == crate::recipe::RECIPE_PROVIDER) {
+            if gateways[0]
+                .providers()
+                .iter()
+                .any(|p| p.id == crate::recipe::RECIPE_PROVIDER)
+            {
                 return Err(OrchestratorError::config(
                     ConfigReason::ProviderRuntimeConflict,
                     "the gateway already serves the provider alias used by recipes",
                 ));
             }
-            gateways.push(Arc::new(crate::recipe::RecipeProviderRuntime::new(recipes.clone())));
+            gateways.push(Arc::new(crate::recipe::RecipeProviderRuntime::new(
+                recipes.clone(),
+            )));
         }
         let gateway: Arc<dyn ModelGateway> = Arc::new(router::GatewayRouter::new(gateways));
         let mut providers = HashSet::new();
@@ -235,8 +244,7 @@ impl OrchestratorBuilder {
             store_dir: self.config.store_dir,
             runtime: self.config.runtime,
         });
-        let _ = task_slot.set(Arc::downgrade(&core));
+        task_slot.set(Arc::downgrade(&core));
         Ok(Orchestrator { core })
     }
 }
-

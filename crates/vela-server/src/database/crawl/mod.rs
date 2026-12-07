@@ -7,7 +7,7 @@ use web_crawl::{KnownPage, KnownPages, Validators};
 
 use crate::database::Database;
 
-use super::flow::{CrawlFlow, CrawlFlowError, builtin_flows};
+use crate::services::crawl::flow::{CrawlFlow, CrawlFlowError, builtin_flows};
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -377,6 +377,7 @@ impl CrawlFlowRepository {
         Ok(())
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub async fn finish_run(
         &self,
         id: &str,
@@ -565,5 +566,6 @@ fn map_flow_error(_error: CrawlFlowError) -> CrawlFlowRepositoryError {
     CrawlFlowRepositoryError::Storage
 }
 
+pub mod site_auth;
 #[cfg(test)]
 mod tests;

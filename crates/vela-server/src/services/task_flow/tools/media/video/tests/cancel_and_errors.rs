@@ -106,9 +106,6 @@ async fn video_create_stops_waiting_for_the_provider_when_the_job_is_cancelled()
     );
 }
 
-/// Runs one `video_create` call (the recording backend always delivers a 5s clip) and returns the
-/// text the model receives as the tool result.
-
 struct UnmeasurableVideoBackend;
 
 #[async_trait::async_trait]
@@ -199,12 +196,12 @@ async fn unmeasurable_video_not_complete() {
             .iter()
             .find(|i| i.tool_name == "video_create")
             .and_then(|inv| inv.result.as_ref());
-        if let Some(result) = result {
-            if !snap.has_active_work() {
-                assert_eq!(result["metadata"]["complete"], "unknown");
-                text = Some(result["content"].as_str().unwrap_or_default().to_string());
-                break;
-            }
+        if let Some(result) = result
+            && !snap.has_active_work()
+        {
+            assert_eq!(result["metadata"]["complete"], "unknown");
+            text = Some(result["content"].as_str().unwrap_or_default().to_string());
+            break;
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
@@ -288,11 +285,11 @@ async fn video_timeout_code() {
             .iter()
             .find(|i| i.tool_name == "video_create")
             .and_then(|inv| inv.result.as_ref());
-        if let Some(result) = result {
-            if !snap.has_active_work() {
-                failed_text = Some(result.to_string());
-                break;
-            }
+        if let Some(result) = result
+            && !snap.has_active_work()
+        {
+            failed_text = Some(result.to_string());
+            break;
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     }

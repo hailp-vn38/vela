@@ -94,10 +94,10 @@ async fn events_publish_only_after_successful_admission() {
     );
     let duplicate_event = tokio::time::timeout(std::time::Duration::from_millis(20), async {
         loop {
-            if let Some(orchestrator::FeedItem::Event(event)) = feed.recv().await {
-                if event.event_type == "session.changed" {
-                    break;
-                }
+            if let Some(orchestrator::FeedItem::Event(event)) = feed.recv().await
+                && event.event_type == "session.changed"
+            {
+                break;
             }
         }
     })
@@ -232,8 +232,10 @@ async fn history_exposes_durable_user_message_only_to_owner() {
 #[tokio::test]
 async fn build_rejects_zero_tool_timeout() {
     let dir = tempfile::tempdir().unwrap();
-    let mut runtime = orchestrator::RuntimeConfig::default();
-    runtime.tool_timeout = std::time::Duration::ZERO;
+    let runtime = orchestrator::RuntimeConfig {
+        tool_timeout: std::time::Duration::ZERO,
+        ..Default::default()
+    };
     let result = Orchestrator::builder(OrchestratorConfig::new(dir.path()).with_runtime(runtime))
         .gateway(Arc::new(Gateway))
         .agents(vec![AgentDefinition::new("agent", "provider", "model")])
@@ -336,8 +338,10 @@ async fn configured_root_run_limit_waits_for_available_slot() {
         started: tokio::sync::Notify::new(),
         release: tokio::sync::Notify::new(),
     });
-    let mut runtime = orchestrator::RuntimeConfig::default();
-    runtime.max_concurrent_root_runs = Some(1);
+    let runtime = orchestrator::RuntimeConfig {
+        max_concurrent_root_runs: Some(1),
+        ..Default::default()
+    };
     let orch = Orchestrator::builder(OrchestratorConfig::new(dir.path()).with_runtime(runtime))
         .gateway(gateway.clone())
         .agents(vec![AgentDefinition::new("agent", "provider", "model")])

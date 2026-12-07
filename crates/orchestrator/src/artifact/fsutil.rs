@@ -7,8 +7,8 @@ use sha2::{Digest, Sha256};
 use tokio::fs::{self, File, OpenOptions};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-use super::errors::integrity_orchestrator_error;
 use super::STREAM_CHUNK_BYTES;
+use super::errors::integrity_orchestrator_error;
 use crate::error::OrchestratorError;
 
 pub(super) fn hex_digest(bytes: impl AsRef<[u8]>) -> String {

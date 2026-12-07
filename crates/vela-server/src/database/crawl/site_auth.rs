@@ -2,28 +2,28 @@ use sqlx::{FromRow, SqlitePool};
 
 use crate::database::Database;
 
-use super::AuthError;
+use crate::services::crawl::site_auth::AuthError;
 
 #[derive(Clone)]
-pub(super) struct SiteSessionStore {
+pub(crate) struct SiteSessionStore {
     pool: SqlitePool,
 }
 
 #[derive(FromRow)]
-pub(super) struct SessionRecord {
-    pub(super) sealed_jar: String,
-    pub(super) captured_at: i64,
-    pub(super) state: String,
+pub(crate) struct SessionRecord {
+    pub(crate) sealed_jar: String,
+    pub(crate) captured_at: i64,
+    pub(crate) state: String,
 }
 
 impl SiteSessionStore {
-    pub(super) fn new(database: &Database) -> Self {
+    pub(crate) fn new(database: &Database) -> Self {
         Self {
             pool: database.pool().clone(),
         }
     }
 
-    pub(super) async fn get(&self, flow_id: &str) -> Result<Option<SessionRecord>, AuthError> {
+    pub(crate) async fn get(&self, flow_id: &str) -> Result<Option<SessionRecord>, AuthError> {
         sqlx::query_as::<_, SessionRecord>(
             "SELECT sealed_jar, captured_at, state FROM crawl_sessions WHERE flow_id = ?",
         )
@@ -33,7 +33,7 @@ impl SiteSessionStore {
         .map_err(|_| AuthError::Storage)
     }
 
-    pub(super) async fn put(
+    pub(crate) async fn put(
         &self,
         flow_id: &str,
         sealed_jar: &str,
@@ -55,7 +55,7 @@ impl SiteSessionStore {
         Ok(())
     }
 
-    pub(super) async fn invalidate(
+    pub(crate) async fn invalidate(
         &self,
         flow_id: &str,
         generation: i64,

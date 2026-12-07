@@ -84,7 +84,11 @@ impl TaskCore {
     async fn progress(&self, task: &Task, update: ProgressUpdate<'_>) {
         let current = self
             .store()
-            .clear_task_waiting(&task.id, update.progress_summary.unwrap_or("Running..."), self.now_ms())
+            .clear_task_waiting(
+                &task.id,
+                update.progress_summary.unwrap_or("Running..."),
+                self.now_ms(),
+            )
             .await;
         // An event still queued from a cancelled turn must not bring a finished Task back.
         if matches!(&current, Ok(Some(latest)) if latest.status.is_terminal()) {
@@ -165,7 +169,10 @@ impl TaskCore {
             }
             "run.waiting" => {
                 let reason = text("reason").or_else(|| text("error_code"));
-                let next_at = event.payload.get("next_attempt_at").and_then(|v| v.as_i64());
+                let next_at = event
+                    .payload
+                    .get("next_attempt_at")
+                    .and_then(|v| v.as_i64());
                 let _ = self
                     .project_waiting(task, reason, next_at, (text("error_code"), None))
                     .await;
@@ -190,9 +197,15 @@ impl TaskCore {
             return;
         };
         let caller = Self::caller_of(&current);
-        let result = settle_sql(self.store().result(&caller, &current.active_session_id, turn_id)).await;
+        let result = settle_sql(
+            self.store()
+                .result(&caller, &current.active_session_id, turn_id),
+        )
+        .await;
         if matches!(result, Ok(r) if r.status == RunStatus::Running) {
-            let _ = self.leave_waiting(&current, "Running resumed turn...").await;
+            let _ = self
+                .leave_waiting(&current, "Running resumed turn...")
+                .await;
         }
     }
 }

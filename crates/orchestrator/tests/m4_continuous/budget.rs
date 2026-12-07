@@ -27,7 +27,8 @@ async fn budget_wrap_up_guidance() {
         waited_secs: 0,
     };
     let turn = o
-        .sessions().submit_with_options(
+        .sessions()
+        .submit_with_options(
             &alice(),
             &sid,
             "run with budget",
@@ -95,7 +96,8 @@ async fn budget_capped_text_only() {
         waited_secs: 0,
     };
     let turn = o
-        .sessions().submit_with_options(
+        .sessions()
+        .submit_with_options(
             &alice(),
             &sid,
             "run until capped",

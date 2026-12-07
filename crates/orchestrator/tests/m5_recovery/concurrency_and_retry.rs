@@ -19,7 +19,11 @@ async fn resolving_a_child_the_parent_already_gave_up_on_does_not_resume_it() {
     cfg.runtime.tool_timeout = Duration::from_millis(100);
     let o = build(cfg, &gw, vec![mt.clone()]).await.unwrap();
     let sid = o.sessions().create(&alice(), "root").await.unwrap();
-    let t = o.sessions().submit(&alice(), &sid, "delegate").await.unwrap();
+    let t = o
+        .sessions()
+        .submit(&alice(), &sid, "delegate")
+        .await
+        .unwrap();
     let r = wait_terminal(&o, &sid, &t.turn_id).await;
     assert_eq!(r.status, RunStatus::Completed, "{:?}", r.error);
     let parent_tool_msg = &tool_texts(&history(&o, &sid).await)[0];
@@ -53,7 +57,11 @@ async fn resolving_a_child_the_parent_already_gave_up_on_does_not_resume_it() {
             row.get::<String, _>(2),
         )
     };
-    let child = o.sessions().result(&alice(), &child_sid, &child_turn).await.unwrap();
+    let child = o
+        .sessions()
+        .result(&alice(), &child_sid, &child_turn)
+        .await
+        .unwrap();
     assert_eq!(child.error.unwrap().code, "TOOL_OUTCOME_UNKNOWN");
     assert_eq!(gw.call_count(), 3);
 
@@ -73,7 +81,11 @@ async fn resolving_a_child_the_parent_already_gave_up_on_does_not_resume_it() {
         3,
         "no orphan child attempt nobody would consume"
     );
-    let child = o.sessions().result(&alice(), &child_sid, &child_turn).await.unwrap();
+    let child = o
+        .sessions()
+        .result(&alice(), &child_sid, &child_turn)
+        .await
+        .unwrap();
     assert_eq!((child.status, child.attempt), (RunStatus::Interrupted, 0));
     assert_eq!(child.error.unwrap().code, "DELEGATION_CLOSED");
 
@@ -122,7 +134,11 @@ async fn root_runs_beyond_the_concurrency_limit_wait_durably_for_a_slot() {
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(gw.call_count(), 1, "the second root run waits for a slot");
     assert_eq!(
-        o.sessions().result(&alice(), &s2, &t2.turn_id).await.unwrap().status,
+        o.sessions()
+            .result(&alice(), &s2, &t2.turn_id)
+            .await
+            .unwrap()
+            .status,
         RunStatus::Running,
         "accepted and durable while queued"
     );
@@ -149,7 +165,11 @@ async fn a_child_never_waits_behind_the_root_concurrency_limit() {
     cfg.runtime.max_concurrent_root_runs = Some(1);
     let o = build(cfg, &gw, vec![]).await.unwrap();
     let sid = o.sessions().create(&alice(), "root").await.unwrap();
-    let t = o.sessions().submit(&alice(), &sid, "delegate").await.unwrap();
+    let t = o
+        .sessions()
+        .submit(&alice(), &sid, "delegate")
+        .await
+        .unwrap();
     let r = wait_terminal(&o, &sid, &t.turn_id).await;
     assert_eq!(r.status, RunStatus::Completed, "{:?}", r.error);
     assert_eq!(r.output.as_deref(), Some("root result"));
@@ -265,12 +285,21 @@ async fn at25_managed_run_continues_after_the_submitting_reader_is_gone() {
     let turn = {
         let o = o.clone();
         let sid = sid.clone();
-        tokio::spawn(async move { o.sessions().submit(&alice(), &sid, "long task").await.unwrap() })
-            .await
-            .unwrap()
+        tokio::spawn(async move {
+            o.sessions()
+                .submit(&alice(), &sid, "long task")
+                .await
+                .unwrap()
+        })
+        .await
+        .unwrap()
     };
     tokio::time::sleep(Duration::from_millis(700)).await;
-    let r = o.sessions().result(&alice(), &sid, &turn.turn_id).await.unwrap();
+    let r = o
+        .sessions()
+        .result(&alice(), &sid, &turn.turn_id)
+        .await
+        .unwrap();
     assert_eq!(r.status, RunStatus::Completed, "{r:?}");
     assert_eq!(
         r.output.as_deref(),
@@ -292,7 +321,8 @@ async fn waiting_retry_survives_restart() {
     let o1 = build(cfg1, &gw1, vec![]).await.unwrap();
     let sid = o1.sessions().create(&alice(), "root").await.unwrap();
     let turn = o1
-        .sessions().submit(&alice(), &sid, "survive restart")
+        .sessions()
+        .submit(&alice(), &sid, "survive restart")
         .await
         .unwrap();
 
@@ -310,7 +340,11 @@ async fn waiting_retry_survives_restart() {
     cfg2.set_fast_retries(0);
     let o2 = build(cfg2, &gw2, vec![]).await.unwrap();
 
-    let r_after_reopen = o2.sessions().result(&alice(), &sid, &turn.turn_id).await.unwrap();
+    let r_after_reopen = o2
+        .sessions()
+        .result(&alice(), &sid, &turn.turn_id)
+        .await
+        .unwrap();
     assert_eq!(r_after_reopen.status, RunStatus::WaitingRetry);
     assert_eq!(r_after_reopen.next_attempt_at, Some(expected_next_at));
 
@@ -318,7 +352,11 @@ async fn waiting_retry_survives_restart() {
     tokio::time::pause();
     let started = std::time::Instant::now();
     let r_done = loop {
-        let res = o2.sessions().result(&alice(), &sid, &turn.turn_id).await.unwrap();
+        let res = o2
+            .sessions()
+            .result(&alice(), &sid, &turn.turn_id)
+            .await
+            .unwrap();
         if res.status.is_terminal() {
             break res;
         }

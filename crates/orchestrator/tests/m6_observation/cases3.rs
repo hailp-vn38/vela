@@ -168,7 +168,8 @@ async fn snapshot_is_canonical_bounded_and_tracks_revisions() {
     assert_eq!(snap.root.recent_messages[2].text, "echo: m2");
     // Lịch sử đầy đủ vẫn đọc bằng phân trang.
     let all = o
-        .sessions().history(&alice(), &sid, PageRequest::first(100))
+        .sessions()
+        .history(&alice(), &sid, PageRequest::first(100))
         .await
         .unwrap();
     assert!(all.items.len() == 3 || all.next_cursor.is_some());

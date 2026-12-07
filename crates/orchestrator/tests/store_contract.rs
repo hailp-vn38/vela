@@ -28,7 +28,10 @@ async fn slow_subscriber_requires_resync() {
     let mut subscription = feed.subscribe("root");
     feed.publish("root");
     feed.publish("root");
-    assert!(matches!(subscription.recv().await, Some(FeedItem::ResyncRequired)));
+    assert!(matches!(
+        subscription.recv().await,
+        Some(FeedItem::ResyncRequired)
+    ));
     assert!(subscription.recv().await.is_none());
 }
 
@@ -39,7 +42,9 @@ async fn feed_filters_families_and_redacts_secrets() {
     let mut subscription = feed.subscribe("root");
     feed.publish("other");
     feed.publish_payload("root", serde_json::json!({"text": "secret-token-123"}));
-    let Some(FeedItem::Event(event)) = subscription.recv().await else { panic!("missing event") };
+    let Some(FeedItem::Event(event)) = subscription.recv().await else {
+        panic!("missing event")
+    };
     assert_eq!(event.root_session_id, "root");
     assert!(!event.payload.to_string().contains("secret-token-123"));
 }
@@ -51,7 +56,10 @@ async fn closing_the_feed_drains_queued_events_then_ends() {
     let mut subscription = feed.subscribe("root");
     feed.publish("root");
     feed.close();
-    assert!(matches!(subscription.recv().await, Some(FeedItem::Event(_))));
+    assert!(matches!(
+        subscription.recv().await,
+        Some(FeedItem::Event(_))
+    ));
     assert!(subscription.recv().await.is_none());
 }
 
@@ -89,5 +97,8 @@ async fn events_publish_after_commit() {
     probe.insert_session_and_publish("committed", true).await;
     assert!(matches!(committed.recv().await, Some(FeedItem::Event(_))));
     probe.close();
-    assert!(rolled_back.recv().await.is_none(), "rollback must not publish");
+    assert!(
+        rolled_back.recv().await.is_none(),
+        "rollback must not publish"
+    );
 }

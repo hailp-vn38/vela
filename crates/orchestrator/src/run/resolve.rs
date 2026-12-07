@@ -70,7 +70,9 @@ impl Orchestrator {
                 let call_id = outcome.call_id.clone();
                 let settled = ToolLimits::from_runtime(&self.runtime).settle(Ok(outcome));
                 if settled.failed {
-                    return Err(invalid("the confirmed outcome exceeds the persistence limits"));
+                    return Err(invalid(
+                        "the confirmed outcome exceeds the persistence limits",
+                    ));
                 }
                 (Some(call_id), settled, evidence)
             }
@@ -119,7 +121,11 @@ impl Orchestrator {
                 serde_json::json!({"reason": "invocation_resolved", "invocation_id": invocation_id}),
             )
             .await;
-        match self.recovery.after_resolution(&self.store, session_id).await {
+        match self
+            .recovery
+            .after_resolution(&self.store, session_id)
+            .await
+        {
             Ok(report) if report.resumed > 0 => self.supervisor.notify(),
             Ok(_) => {}
             // The resolution is committed; the next startup recovers on its own.
