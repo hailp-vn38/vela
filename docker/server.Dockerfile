@@ -40,16 +40,21 @@ ENTRYPOINT ["/usr/local/bin/vela-server"]
 FROM runtime AS qualification
 COPY --from=qualification-build /vela-server /usr/local/bin/vela-server
 
-FROM runtime AS production
+# ONNX Runtime native libraries from the official NuGet package (the GitHub releases are gone).
+FROM rust:1.98.1-bookworm AS onnxruntime
 ARG TARGETARCH
-RUN case "$TARGETARCH" in amd64) ort_arch=x64 ;; arm64) ort_arch=aarch64 ;; *) exit 1 ;; esac \
-    && curl --fail --location --retry 3 \
-       "https://github.com/microsoft/onnxruntime/releases/download/v1.23.2/onnxruntime-linux-${ort_arch}-1.23.2.tgz" \
-       --output /tmp/onnxruntime.tgz \
-    && mkdir -p runtime/onnxruntime \
-    && tar -xzf /tmp/onnxruntime.tgz --strip-components=2 -C runtime/onnxruntime \
-       "onnxruntime-linux-${ort_arch}-1.23.2/lib" \
-    && rm /tmp/onnxruntime.tgz
+ARG ORT_VERSION=1.23.2
+ARG ORT_SHA256=25fe172f7fcdf34f2b5b02c8b997f6b88abc282956849d4af4335af23d0c4e4a
+RUN case "$TARGETARCH" in amd64) ort_arch=x64 ;; arm64) ort_arch=arm64 ;; *) exit 1 ;; esac \
+    && curl --fail --location --retry 3 --output /tmp/ort.nupkg \
+       "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/${ORT_VERSION}/microsoft.ml.onnxruntime.${ORT_VERSION}.nupkg" \
+    && echo "${ORT_SHA256}  /tmp/ort.nupkg" | sha256sum -c - \
+    && mkdir -p /ort \
+    && unzip -j -q /tmp/ort.nupkg "runtimes/linux-${ort_arch}/native/*" -d /ort
+
+FROM runtime AS production
+COPY --from=onnxruntime /ort runtime/onnxruntime
+ARG TARGETARCH
 # Media tools for YouTube/media agent tools. FFmpeg comes from Debian; yt-dlp and Deno
 # (yt-dlp's JavaScript runtime for YouTube) are pinned and hash-checked. A newer yt-dlp
 # placed in /app/data/bin (see `compose.sh prod tools-update`) wins over the pinned one.
