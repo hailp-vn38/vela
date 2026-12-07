@@ -11,7 +11,10 @@ data
 models
 runtime
 output
-benchmarks
+benchmarks/*
+!benchmarks/performance_tester
+benchmarks/performance_tester/*
+!benchmarks/performance_tester/workloads
 **/node_modules
 **/dist
 **/.vite

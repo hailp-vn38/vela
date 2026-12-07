@@ -8,6 +8,7 @@ COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY crates crates
 COPY prompts prompts
 COPY assets assets
+COPY benchmarks/performance_tester/workloads benchmarks/performance_tester/workloads
 COPY config.example.toml ./
 COPY docker docker
 

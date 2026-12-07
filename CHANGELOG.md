@@ -4,13 +4,13 @@
 
 ## [Chưa phát hành]
 
-## [0.2.1] - 2026-12-07
+## [0.2.2] - 2026-12-07
 
 ### Thêm
 - Trình cài đặt Docker một dòng (`install.sh`) đính kèm GitHub Release; image `vela-server` và `vela-web` đa kiến trúc (amd64, arm64) trên GitHub Packages (ghcr.io).
 
 ### Sửa
-- Release: sửa tải ONNX Runtime trong image server, bỏ các job build native lỗi, sửa các workflow CI.
+- Release: image server build được trong Docker (đưa `benchmarks/performance_tester/workloads` vào build context), sửa tải ONNX Runtime, bỏ các job build native lỗi, sửa các workflow CI.
 - Server: chỉ mở wiki vault khi có thành phần cần dùng.
 
 ## [0.2.0] - 2026-12-07
