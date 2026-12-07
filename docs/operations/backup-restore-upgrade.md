@@ -84,7 +84,7 @@ Ghim phiên bản bằng `--tag` của `prod-init.sh` hoặc `IMAGE_TAG`. Đọc
 
 - **Từ `voice-agent`:** `VOICE_AGENT_*` vẫn được đọc dưới tên `VELA_*`; nếu `[database].url` không đặt và chỉ có `data/voice-agent.db` thì dùng file cũ. Dừng stack `voice-agent-prod` trước khi `up` `vela-prod`.
 - **Admin password login:** xem [admin-password-login-upgrade.md](../admin-password-login-upgrade.md).
-- **Job DB cũ:** script `scripts/convert-legacy-background-db.py` chuyển dữ liệu nền cũ (xem ADR 0127).
+- **Job DB cũ:** script chuyển dữ liệu nền cũ đã bị gỡ; nâng cấp từ schema 105–108 không còn được hỗ trợ (xem ADR 0127).
 - **Xoay khóa credential:** thêm khóa mới vào file khóa với `current_version` mới, giữ khóa cũ cho đến khi mọi bản ghi được ghi lại.
 
 ## 6. Checklist

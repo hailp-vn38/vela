@@ -70,7 +70,7 @@ Credential dạng ciphertext gắn khóa tự nhiên theo [ADR 0083](../adr/0083
 
 ## 3. Bảng kế thừa (runtime Job cũ)
 
-Migration 0105–0135 tạo các bảng của engine Job/plugin cũ: `background_settings`, `jobs`, `job_steps`, `job_events`, `job_artifacts`, `job_agent_runs`, `job_agent_sessions`, `job_agent_messages`, `job_instruction_snapshots`, `job_*_provider_pins`, `plugin_installations`, `plugin_configs`, `plugin_config_versions`, `job_plugin_config_pins`, `core_plugin_settings`, `knowledge_*`. [ADR 0127](../adr/0127-orchestrator-flow-task-and-wiki-runtime.md) thay runtime này bằng `TaskManager`. Khi rà soát mã, nhiều bảng không còn được tham chiếu trong `src/` (chỉ `jobs` và `background_settings` còn xuất hiện). Chúng còn trong schema vì migration chỉ đi tiến. Dữ liệu cũ có thể chuyển bằng `scripts/convert-legacy-background-db.py`. Đừng xóa bảng thủ công; việc dọn cần một migration mới.
+Migration 0105–0135 tạo các bảng của engine Job/plugin cũ: `background_settings`, `jobs`, `job_steps`, `job_events`, `job_artifacts`, `job_agent_runs`, `job_agent_sessions`, `job_agent_messages`, `job_instruction_snapshots`, `job_*_provider_pins`, `plugin_installations`, `plugin_configs`, `plugin_config_versions`, `job_plugin_config_pins`, `core_plugin_settings`, `knowledge_*`. [ADR 0127](../adr/0127-orchestrator-flow-task-and-wiki-runtime.md) thay runtime này bằng `TaskManager`. Khi rà soát mã, nhiều bảng không còn được tham chiếu trong `src/` (chỉ `jobs` và `background_settings` còn xuất hiện). Chúng còn trong schema vì migration chỉ đi tiến. Đừng xóa bảng thủ công; việc dọn cần một migration mới.
 
 ## 4. Quy ước và ràng buộc
 

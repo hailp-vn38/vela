@@ -19,5 +19,5 @@ Scripts:
 ./scripts/test-module.sh tts
 ./scripts/test-module.sh mcp
 ./scripts/test-module.sh e2e
-./scripts/test-all.sh
+./scripts/agent-test.sh full
 ```
