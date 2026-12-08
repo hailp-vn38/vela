@@ -88,6 +88,7 @@ rustls-native-certs = "0.8"
 
 [dev-dependencies]
 orchestrator = { path = "../orchestrator", features = ["test-support"] }
+news = { path = "../news", features = ["test-support"] }
 reqwest.workspace = true
 # `test-util` gives the paused clock `docs/testing/00-test-strategy.md` requires for time-dependent
 # tests. It is test-only: the shipped binary keeps the real clock.

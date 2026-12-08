@@ -94,6 +94,7 @@ pub struct AppState {
     pub orchestrator: Option<Arc<orchestrator::Orchestrator>>,
     pub(crate) model_gateway:
         Option<Arc<crate::services::task_flow::model_gateway::ServerModelGateway>>,
+    pub(crate) news: Option<news::News>,
     pub autoflow_notify: Option<Arc<tokio::sync::Notify>>,
     pub(crate) autoflow: Option<crate::services::task_flow::autoflow::AutoFlowHandle>,
     pub(crate) admin_task_control: Arc<std::sync::Mutex<AdminTaskControlState>>,
@@ -1101,6 +1102,7 @@ impl AppState {
             memory_core: None,
             orchestrator: None,
             model_gateway: None,
+            news: None,
             autoflow_notify: None,
             autoflow: None,
             admin_task_control: Arc::new(std::sync::Mutex::new(AdminTaskControlState::default())),

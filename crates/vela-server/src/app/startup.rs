@@ -22,7 +22,9 @@ use crate::{
     },
 };
 use axum::Router;
-use std::{sync::Arc, time::Duration};
+use orchestrator::ModelGateway as _;
+use sqlx::sqlite::SqliteConnectOptions;
+use std::{path::Path, str::FromStr, sync::Arc, time::Duration};
 use thiserror::Error;
 use tracing::{info, warn};
 
@@ -50,6 +52,8 @@ pub enum BootstrapError {
     DevicePush(String),
     #[error("admin_auth_startup_failed")]
     AdminAuth(#[source] sqlx::Error),
+    #[error(transparent)]
+    News(#[from] news::NewsError),
 }
 
 /// Which provider step failed. Carries identifiers only: provider errors can embed resolved
@@ -181,6 +185,7 @@ impl Startup {
             }
         };
         prepare_services(&mut state).await?;
+        prepare_news(&mut state)?;
         super::wire_services(&mut state);
         // Recovery only touches the database; the crawl service (and its wiki) opens on first use.
         if let Some(database) = state.database.as_deref()
@@ -229,6 +234,9 @@ pub fn start_background(state: &AppState) {
     if let Some(ref hub) = state.notification_hub {
         hub.start_workers(state.lifecycle.stopping().clone());
     }
+    if let Some(news) = state.news.clone() {
+        tokio::spawn(news.run_schedule(state.lifecycle.stopping().clone()));
+    }
     if let Some(crawl_service) = state.get_or_init_crawl_service() {
         crate::services::crawl::scheduler::start(crawl_service, state.lifecycle.stopping().clone());
     }
@@ -249,6 +257,59 @@ pub fn start_background(state: &AppState) {
         );
     }
     wiki_sync::start_if_enabled(state);
+}
+
+fn prepare_news(state: &mut AppState) -> Result<(), BootstrapError> {
+    let options = SqliteConnectOptions::from_str(&state.config.database.url)
+        .expect("the primary database URL was already opened successfully");
+    let database_path = options.get_filename();
+    if database_path.as_os_str().is_empty() || database_path == Path::new(":memory:") {
+        return Ok(());
+    }
+    let parent = database_path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let db_path = parent.join("news.sqlite");
+    let pages = Arc::new(crate::services::news::page_source::NewsPageSource::new(
+        crate::browser::shared(),
+    ));
+    let llm = configured_news_llm(state);
+    state.news = Some(news::News::open(
+        news::NewsConfig::new(db_path),
+        news::Ports { pages, llm },
+    )?);
+    Ok(())
+}
+
+fn configured_news_llm(state: &AppState) -> Option<Arc<dyn news::Llm>> {
+    let key = &state.config.provider_defaults.llm;
+    let instance = state.config.providers.llm.instances.get(key)?;
+    let model_id = match instance {
+        crate::config::LlmInstanceConfig::Openai(config) => config.model.clone(),
+        crate::config::LlmInstanceConfig::OpenCodeFree(config) => config.model.clone(),
+        crate::config::LlmInstanceConfig::LlmGateway(config) => config.model.clone(),
+        #[cfg(feature = "qualification-providers")]
+        crate::config::LlmInstanceConfig::QualificationLlm(_) => "qualification".into(),
+    };
+    if model_id.trim().is_empty() {
+        return None;
+    }
+    let gateway = state.model_gateway.as_ref()?;
+    let provider_id = format!("config:llm:{key}");
+    if !gateway
+        .providers()
+        .iter()
+        .any(|provider| provider.id == provider_id)
+    {
+        return None;
+    }
+    let gateway: Arc<dyn orchestrator::ModelGateway> = gateway.clone();
+    Some(Arc::new(crate::services::news::llm::NewsLlm::new(
+        gateway,
+        provider_id,
+        model_id,
+    )))
 }
 
 fn start_provider_health_scheduler(state: &AppState) {
