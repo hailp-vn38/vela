@@ -1,10 +1,14 @@
 # syntax=docker/dockerfile:1
-FROM rust:1.98.1-bookworm AS source
+FROM rust:1.98.1-bookworm AS toolchain
 RUN apt-get update && apt-get install -y --no-install-recommends cmake pkg-config \
     && rm -rf /var/lib/apt/lists/*
+RUN cargo install cargo-chef --locked --version 0.1.78
 WORKDIR /app
 ENV CARGO_TARGET_DIR=/mnt/storage/ai-agent-voice/target
-COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
+COPY rust-toolchain.toml ./
+
+FROM toolchain AS source
+COPY Cargo.toml Cargo.lock ./
 COPY crates crates
 COPY prompts prompts
 COPY assets assets
@@ -17,10 +21,16 @@ RUN rustup component add rustfmt clippy
 COPY scripts scripts
 CMD ["bash", "-c", "cargo fmt --check && cargo clippy --locked --all-targets --all-features -- -D warnings && cargo test --locked --workspace && cargo test --locked --workspace --features qualification-providers"]
 
-FROM source AS release
-RUN --mount=type=cache,id=vela-cargo,target=/usr/local/cargo/registry,sharing=locked \
-    --mount=type=cache,id=vela-target,target=/mnt/storage/ai-agent-voice/target,sharing=locked \
-    cargo build --locked --release -p vela-server --bin vela-server \
+FROM source AS planner
+RUN cargo chef prepare --recipe-path /recipe.json
+
+# Dependencies compile into a plain layer (not a cache mount) so the CI layer cache keeps them
+# until Cargo.lock or a manifest changes.
+FROM toolchain AS release
+COPY --from=planner /recipe.json recipe.json
+RUN cargo chef cook --locked --release -p vela-server --bin vela-server --recipe-path recipe.json
+COPY --from=source /app /app
+RUN cargo build --locked --release -p vela-server --bin vela-server \
     && cp /mnt/storage/ai-agent-voice/target/release/vela-server /vela-server
 
 FROM source AS qualification-build
