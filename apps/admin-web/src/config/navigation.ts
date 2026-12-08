@@ -1,4 +1,4 @@
-import { BookOpen, Bot, Boxes, Braces, Brain, ClipboardList, Cpu, FolderOpen, LayoutDashboard, LayoutTemplate, Mic, Network, Server, Workflow } from '@lucide/vue'
+import { BookOpen, Bot, Boxes, Braces, Brain, ClipboardList, Cpu, FolderOpen, LayoutDashboard, LayoutTemplate, Mic, Network, Newspaper, Server, Workflow } from '@lucide/vue'
 
 import type { MessageKey } from '@/i18n/messages'
 
@@ -21,6 +21,7 @@ export const navigationGroups = [
     label: 'nav.group.activity',
     items: [
       { label: 'nav.jobs', to: '/jobs', icon: ClipboardList },
+      { label: 'nav.news', to: '/news', icon: Newspaper },
       { label: 'nav.artifacts', to: '/artifacts', icon: FolderOpen },
     ],
   },

@@ -64,7 +64,7 @@ it('orders navigation by workflow with an unlabelled overview entry first', () =
       ['nav.group.agent', 'nav.group.activity', 'nav.group.voice', 'nav.group.infrastructure'].map(key => translate(key as never)),
     )
     expect(wrapper.findAll('nav a').map(link => link.attributes('href'))).toEqual([
-      '/overview', '/agents', '/templates', '/knowledge', '/memory', '/jobs', '/artifacts',
+      '/overview', '/agents', '/templates', '/knowledge', '/memory', '/jobs', '/news', '/artifacts',
       '/devices', '/speakers', '/providers', '/llm-gateway', '/inference-api', '/mcp', '/system',
     ])
   } finally { wrapper.unmount() }
