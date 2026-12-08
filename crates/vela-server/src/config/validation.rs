@@ -619,12 +619,9 @@ fn validate_capacity(config: &AppConfig) -> Result<(), ConfigError> {
             "queue and delivery capacities must be positive".into(),
         ));
     }
-    if config.llm.max_history_messages == 0
-        || config.llm.prompt_budget_tokens == 0
-        || config.llm.max_tool_result_chars == 0
-    {
+    if config.llm.max_history_messages == 0 || config.llm.max_tool_result_chars == 0 {
         return Err(ConfigError::Validation(
-            "LLM history, prompt budget and tool result limits must be positive".into(),
+            "LLM history and tool result limits must be positive".into(),
         ));
     }
     validate_tool_rounds(&config.llm.tools)?;

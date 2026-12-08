@@ -260,9 +260,8 @@ Estimate bộ nhớ của mỗi adapter không cần khai báo: adapter local d�
 
 | Khóa | Mẫu | Ý nghĩa |
 | --- | --- | --- |
-| `llm.max_history_messages` | `20` | Lịch sử hội thoại gửi model |
-| `llm.prompt_budget_tokens` | `12000` | |
-| `llm.max_tool_result_chars` | `4096` | |
+| `llm.max_history_messages` | `40` | Số tin nhắn lịch sử tối đa gửi model |
+| `llm.max_tool_result_chars` | `12000` | Cắt kết quả tool trước khi đưa lại model |
 | `llm.tools.max_calls_per_round` | `8` | Hợp lệ 1–32 |
 | `llm.tools.max_rounds_per_turn` | `4` | Hợp lệ 1–8 |
 | `llm.tools.execution_budget_ms` | `30000` | Hợp lệ 1–120000 |

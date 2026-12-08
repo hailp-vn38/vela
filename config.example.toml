@@ -357,9 +357,8 @@ timeout_ms = 12000
 
 
 [llm]
-max_history_messages = 20
-prompt_budget_tokens = 12000
-max_tool_result_chars = 4096
+max_history_messages = 40
+max_tool_result_chars = 12000
 
 # Tool-round Executor caps, applied to Device MCP, External MCP and the builtin
 # actions alike. A cap is checked before the work it bounds, and exceeding one

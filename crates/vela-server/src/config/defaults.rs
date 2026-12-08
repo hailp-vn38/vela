@@ -299,13 +299,10 @@ pub(super) fn default_cleanup_grace_ms() -> u64 {
     5_000
 }
 pub(super) fn default_max_history_messages() -> usize {
-    20
-}
-pub(super) fn default_prompt_budget_tokens() -> usize {
-    12_000
+    40
 }
 pub(super) fn default_max_tool_result_chars() -> usize {
-    4_096
+    12_000
 }
 pub(super) fn default_max_calls_per_round() -> usize {
     8

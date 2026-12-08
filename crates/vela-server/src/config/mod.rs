@@ -769,8 +769,6 @@ impl Default for OnnxRuntimeConfig {
 pub struct LlmConfig {
     #[serde(default = "default_max_history_messages")]
     pub max_history_messages: usize,
-    #[serde(default = "default_prompt_budget_tokens")]
-    pub prompt_budget_tokens: usize,
     #[serde(default = "default_max_tool_result_chars")]
     pub max_tool_result_chars: usize,
     #[serde(default)]
@@ -963,7 +961,6 @@ impl Default for LlmConfig {
     fn default() -> Self {
         Self {
             max_history_messages: default_max_history_messages(),
-            prompt_budget_tokens: default_prompt_budget_tokens(),
             max_tool_result_chars: default_max_tool_result_chars(),
             tools: LlmToolsConfig::default(),
         }
