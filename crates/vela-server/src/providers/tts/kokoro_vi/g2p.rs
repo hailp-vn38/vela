@@ -95,9 +95,9 @@ fn is_word_char(c: char) -> bool {
 }
 
 fn fix(phonemes: &str) -> String {
-    FIXUPS
-        .iter()
-        .fold(phonemes.to_owned(), |text, (old, new)| text.replace(old, new))
+    FIXUPS.iter().fold(phonemes.to_owned(), |text, (old, new)| {
+        text.replace(old, new)
+    })
 }
 
 /// Restores the Vietnamese onsets that the generic mapping flattens.

@@ -36,6 +36,11 @@ fn real_dictionary_matches_the_python_sidecar_fixture() {
 
     assert!(!fixture.cases.is_empty());
     for case in fixture.cases {
-        assert_eq!(g2p.phonemes(&case.text).unwrap(), case.phonemes, "{}", case.text);
+        assert_eq!(
+            g2p.phonemes(&case.text).unwrap(),
+            case.phonemes,
+            "{}",
+            case.text
+        );
     }
 }

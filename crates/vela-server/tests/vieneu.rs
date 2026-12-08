@@ -149,18 +149,12 @@ fn native_voice_changes_share_configured_worker_pool() {
         second.resource_key("pinned", [1; 32], 2, 2).unwrap()
     );
     assert_eq!(
-        nano_first
-            .resource_key("pinned", [1; 32], 2, 2)
-            .unwrap(),
-        nano_second
-            .resource_key("pinned", [1; 32], 2, 2)
-            .unwrap()
+        nano_first.resource_key("pinned", [1; 32], 2, 2).unwrap(),
+        nano_second.resource_key("pinned", [1; 32], 2, 2).unwrap()
     );
     assert_ne!(
         first.resource_key("pinned", [1; 32], 2, 2).unwrap(),
-        nano_first
-            .resource_key("pinned", [1; 32], 2, 2)
-            .unwrap()
+        nano_first.resource_key("pinned", [1; 32], 2, 2).unwrap()
     );
 }
 
