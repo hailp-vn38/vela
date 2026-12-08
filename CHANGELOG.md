@@ -4,6 +4,14 @@
 
 ## [Chưa phát hành]
 
+## [0.2.4] - 2026-12-08
+
+### Sửa
+- Orchestrator: lệnh hủy không còn bị mất khi run vừa chuyển sang trạng thái chờ (`waiting_retry`/`waiting_user`).
+- Kokoro VI: chạy G2P trong tiến trình bằng `sea-g2p-rs`.
+- Docker: cache dependency của server bằng cargo-chef.
+- CI: bỏ các điều kiện phụ thuộc thời gian khiến test chập chờn (watcher, shutdown, hủy parent/child), format lại code.
+
 ## [0.2.3] - 2026-12-07
 
 ### Sửa
