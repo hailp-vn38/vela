@@ -55,7 +55,14 @@ async fn shutdown_joins_background_tasks() {
     );
     orch.shutdown().await.unwrap();
     assert!(stopped.load(std::sync::atomic::Ordering::SeqCst));
-    // Every task the orchestrator spawned (supervisor, scheduler, watchers, runs) has ended.
+    // Every task the orchestrator spawned (supervisor, scheduler, watchers, runs) has ended. The
+    // runtime releases a finished task a moment after its join returns, so wait for the count.
+    for _ in 0..200 {
+        if metrics.num_alive_tasks() == 0 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
     assert_eq!(metrics.num_alive_tasks(), 0);
 }
 
