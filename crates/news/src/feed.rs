@@ -1,7 +1,10 @@
 use std::time::Duration;
 
 use chrono::DateTime;
-use quick_xml::{Reader, events::Event};
+use quick_xml::{
+    Reader,
+    events::{BytesStart, Event},
+};
 use reqwest::{Client, StatusCode, redirect::Policy};
 use serde::{Deserialize, Serialize};
 use url::Url;
@@ -107,20 +110,9 @@ fn parse(xml: &str, base_url: &Url) -> Result<Vec<FeedItem>, NewsError> {
                     current = Some(RawItem::default());
                     field = None;
                     text.clear();
-                } else if current.is_some() && name == "link" {
-                    if let Some(item) = &mut current {
-                        if let Some(href) = element
-                            .attributes()
-                            .flatten()
-                            .find(|attribute| attribute.key.local_name().as_ref() == b"href")
-                            .and_then(|attribute| {
-                                attribute
-                                    .normalized_value(quick_xml::XmlVersion::Implicit1_0)
-                                    .ok()
-                            })
-                        {
-                            item.link = href.into_owned();
-                        }
+                } else if name == "link" {
+                    if let (Some(item), Some(href)) = (current.as_mut(), link_href(&element)) {
+                        item.link = href;
                     }
                     field = Some(name);
                     text.clear();
@@ -129,22 +121,9 @@ fn parse(xml: &str, base_url: &Url) -> Result<Vec<FeedItem>, NewsError> {
                     text.clear();
                 }
             }
-            Ok(Event::Empty(element)) if current.is_some() => {
-                if element.local_name().as_ref() == b"link" {
-                    if let Some(item) = &mut current {
-                        if let Some(href) = element
-                            .attributes()
-                            .flatten()
-                            .find(|attribute| attribute.key.local_name().as_ref() == b"href")
-                            .and_then(|attribute| {
-                                attribute
-                                    .normalized_value(quick_xml::XmlVersion::Implicit1_0)
-                                    .ok()
-                            })
-                        {
-                            item.link = href.into_owned();
-                        }
-                    }
+            Ok(Event::Empty(element)) => {
+                if let (Some(item), Some(href)) = (current.as_mut(), link_href(&element)) {
+                    item.link = href;
                 }
             }
             Ok(Event::Text(event)) if field.is_some() => {
@@ -193,6 +172,22 @@ fn parse(xml: &str, base_url: &Url) -> Result<Vec<FeedItem>, NewsError> {
         }
     }
     Ok(items)
+}
+
+fn link_href(element: &BytesStart<'_>) -> Option<String> {
+    if element.local_name().as_ref() != b"link" {
+        return None;
+    }
+    element
+        .attributes()
+        .flatten()
+        .find(|attribute| attribute.key.local_name().as_ref() == b"href")
+        .and_then(|attribute| {
+            attribute
+                .normalized_value(quick_xml::XmlVersion::Implicit1_0)
+                .ok()
+        })
+        .map(|value| value.into_owned())
 }
 
 fn local_name(bytes: &[u8]) -> String {
