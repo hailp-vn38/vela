@@ -56,6 +56,30 @@ fn ingest_of_a_missing_source_is_not_found() {
 }
 
 #[test]
+fn blank_raw_source_content_keeps_existing_source() {
+    let dir = TempDir::new().unwrap();
+    let wiki = open(dir.path());
+    wiki.files()
+        .write("sources/notes/keep.md", "# Keep\nOriginal.", None)
+        .unwrap();
+    wiki.maintain()
+        .ingest_source_to_wiki(IngestSourceRequest {
+            source_rel_path: "notes/keep.md".to_string(),
+            target_wiki_path: None,
+            raw_source_content: Some("  \n".to_string()),
+            title: "Keep".into(),
+            one_line_summary: "s".into(),
+            wiki_markdown_body: "b".into(),
+            tags: vec![],
+            related_entities: vec![],
+            related_concepts: vec![],
+        })
+        .unwrap();
+    let source = wiki.files().read("sources/notes/keep.md").unwrap();
+    assert_eq!(source.content, "# Keep\nOriginal.");
+}
+
+#[test]
 fn file_blocks_are_written_and_unsafe_ones_rejected() {
     let dir = TempDir::new().unwrap();
     let wiki = open(dir.path());
