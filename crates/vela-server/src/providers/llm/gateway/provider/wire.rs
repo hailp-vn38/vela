@@ -112,6 +112,17 @@ pub(crate) fn extract_sse_error_detail(val: &Value) -> Option<String> {
                 .get("message")
                 .and_then(Value::as_str)
                 .unwrap_or("upstream reported error");
+            // Google puts the real cause (quota, rate limit, capacity) in `details[].reason`.
+            let reasons: Vec<&str> = err_obj
+                .get("details")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|d| d.get("reason").and_then(Value::as_str))
+                .collect();
+            if !reasons.is_empty() {
+                return Some(format!("{code}: {msg} (reason={})", reasons.join(",")));
+            }
             return Some(format!("{code}: {msg}"));
         }
     }

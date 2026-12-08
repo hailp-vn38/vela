@@ -2241,3 +2241,12 @@ async fn llm_gateway_http_generation_overrides_are_clamped_once_in_upstream_body
     assert_eq!(bodies[1]["max_tokens"].as_u64(), Some(512));
     assert!((bodies[1]["temperature"].as_f64().unwrap() - 0.4).abs() < 1e-6);
 }
+
+#[test]
+fn summarize_error_body_keeps_google_error_reason() {
+    let body = r#"{"error":{"code":429,"message":"Resource has been exhausted (e.g. check quota).","status":"RESOURCE_EXHAUSTED","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"MODEL_CAPACITY_EXHAUSTED"}]}}"#;
+    assert_eq!(
+        super::provider::summarize_error_body(body),
+        "error: Resource has been exhausted (e.g. check quota). (reason=MODEL_CAPACITY_EXHAUSTED)"
+    );
+}
