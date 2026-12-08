@@ -13,13 +13,16 @@ Cần một page tổng hợp tin tức từ nhiều nguồn RSS trong admin web
 2. Lượt thu thập chạy lần lượt từng nguồn theo giờ cấu hình (mặc định hai lần mỗi ngày) và khi bấm làm mới; chỉ dịch **tiêu đề**, theo lô.
 3. Nội dung chi tiết chỉ lấy khi người dùng mở bài: Lightpanda qua `crate::browser` role `News` xuất Markdown, LLM dịch nếu cần, cache 7 ngày.
 4. Không có LLM thì hiển thị bản gốc. Không dùng crate `web-crawl`.
+5. Vòng lịch nằm trong crate, khác [ADR 0162](0162-web-crawl-engine-boundary.md) (lịch crawl thuộc server). Lý do: lịch của News chỉ phụ thuộc settings trong `news.sqlite` của chính crate, không cần bí mật hay storage của server, nên để trong crate thì test được bằng `Clock` giả mà không cần vela. Server vẫn sở hữu task chạy vòng lịch theo ADR 0158.
+6. URL nguồn và link bài là dữ liệu không tin cậy: crate từ chối địa chỉ nội bộ trước khi tải RSS hay mở trang; trang trả status khác 2xx hoặc chặn bot không được cache.
 
 Chi tiết nằm trong [thiết kế News](../news-design.md).
 
 ## Consequences
 
 - Chi phí LLM theo lịch chỉ là dịch tiêu đề; dịch toàn văn chỉ xảy ra cho bài được đọc.
-- Lần mở bài đầu tiên chậm vài giây; page phải có trạng thái đang tải.
+- Lần mở bài đầu tiên chậm vài giây, tới khoảng 90 giây khi dịch bài dài; page phải có trạng thái đang tải. Bài trên 40 000 ký tự không được dịch.
+- Tiêu đề và summary giữ 90 ngày, toàn văn 7 ngày.
 - Thêm một role vào `crate::browser`; Lightpanda là endpoint CDP ngoài, cấu hình trong `config.toml`.
 - Vòng lịch là nơi duy nhất chạy một lượt thu thập; bấm làm mới khi đang có lượt chạy thì gộp vào lượt đó, nên không có hai lượt song song.
 - Backup/import theo [ADR 0131](0131-database-backup-export-and-transactional-import.md) không bao gồm tin tức. Bài viết thu thập lại được; nguồn và settings mất khi mất file `news.sqlite`.

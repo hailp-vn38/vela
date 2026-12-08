@@ -1,7 +1,9 @@
-# 07 — Nối `News` vào vela và REST `/api/news/*`
+# 07 — Nối `News` vào vela và REST `/api/admin/news/*`
 
 Status: ready-for-agent
 Type: task
 Blocked by: 03, 04, 05, 06
 
-Mở `News` khi khởi động (đường dẫn `news.sqlite` cạnh các database khác), tạo task chạy `run_schedule` theo ADR 0158, hủy khi tắt. Các route ở mục 8 của thiết kế; `POST /api/news/refresh` gọi `refresh()`. Test qua API admin.
+Mở `News` khi khởi động (đường dẫn `news.sqlite` cạnh các database khác), tạo task chạy `run_schedule` theo ADR 0158, hủy khi tắt. Các route ở mục 8 của thiết kế, dưới `/api/admin/news/` và qua xác thực admin; `POST /api/admin/news/refresh` gọi `refresh()`. Route chi tiết bài không bị timeout chung cắt trước 90 giây.
+
+Xong khi: test API admin (`News` với `FakePages`/`FakeLlm`): chưa đăng nhập → 401, liệt kê và lọc bài, chi tiết bài và 404, refresh, CRUD nguồn/chủ đề/settings; task `run_schedule` dừng khi tắt server.
