@@ -49,15 +49,29 @@ impl Sessions<'_> {
         crate::store::settle_sql(async {
             self.0.store.authorize(caller, session_id).await?;
             // Parent first: it stops before its child is cancelled, so no fake child result is stored.
-            for run_id in self.0.store.active_run_family(session_id).await? {
-                if self.0.supervisor.cancel_run(&run_id).await {
+            let family = self.0.store.active_run_family(session_id).await?;
+            // Every token first, so a child is not left running while its parent's status is read.
+            let mut signalled = Vec::with_capacity(family.len());
+            for run_id in &family {
+                signalled.push(self.0.supervisor.cancel_run(run_id).await);
+            }
+            for (run_id, signalled) in family.iter().zip(signalled) {
+                // A worker that has already parked its run is past its last cancel check: the
+                // run must be finished here. Its status is read after the token is cancelled.
+                if signalled
+                    && !matches!(
+                        self.0.store.get_run(caller, run_id).await?.status,
+                        crate::types::RunStatus::WaitingRetry
+                            | crate::types::RunStatus::WaitingUser
+                    )
+                {
                     continue;
                 }
                 let cancelled = self
                     .0
                     .store
                     .finish_run_without_final(
-                        &run_id,
+                        run_id,
                         crate::types::RunStatus::Cancelled,
                         "CANCELLED",
                         "the run was cancelled",
@@ -67,14 +81,14 @@ impl Sessions<'_> {
                     self.0
                         .emitter
                         .run_terminal(
-                            &run_id,
+                            run_id,
                             crate::types::RunStatus::Cancelled,
                             Some("CANCELLED"),
                         )
                         .await;
                 } else {
                     // A worker was spawned in between.
-                    self.0.supervisor.cancel_run(&run_id).await;
+                    self.0.supervisor.cancel_run(run_id).await;
                 }
             }
             Ok(())

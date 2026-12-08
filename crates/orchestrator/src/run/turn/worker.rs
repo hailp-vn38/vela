@@ -128,6 +128,11 @@ pub(crate) async fn execute(
                         runtime.max_resume_attempts,
                     )
                     .await;
+                    // A user cancel that landed while the run was being parked: `Sessions::cancel`
+                    // may have read it as still running and left it to this worker.
+                    if cancel.is_cancelled() && !env.shutdown.is_cancelled() {
+                        stopped(&env.store, &env.emitter, &run, &env.shutdown).await;
+                    }
                 }
                 return;
             }

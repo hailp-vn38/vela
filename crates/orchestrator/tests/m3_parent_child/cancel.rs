@@ -22,12 +22,20 @@ async fn cancel_parent_cancels_active_child() {
     let parent = wait_terminal(&o, &alice(), &sid, &turn.turn_id).await;
     assert_eq!(parent.status, RunStatus::Cancelled, "{parent:?}");
     let mut conn = env.sql().await;
-    let child_status: String =
-        sqlx::query_scalar("SELECT status FROM agent_runs WHERE session_id = ?1")
-            .bind(&child)
-            .fetch_one(&mut conn)
-            .await
-            .unwrap();
+    // The child's worker records its own cancel, which can land just after the parent's.
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    let child_status = loop {
+        let status: String =
+            sqlx::query_scalar("SELECT status FROM agent_runs WHERE session_id = ?1")
+                .bind(&child)
+                .fetch_one(&mut conn)
+                .await
+                .unwrap();
+        if status != "running" || std::time::Instant::now() > deadline {
+            break status;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    };
     assert_eq!(
         child_status, "cancelled",
         "the active child follows its parent"
