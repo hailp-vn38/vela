@@ -14,7 +14,7 @@ Các quyết định kiến trúc (Architecture Decision Record) của project, 
 
 Trạng thái được trích tự động từ dòng "Status" của từng file và chuẩn hóa; khi cần chính xác, đọc dòng đó trong ADR. **Runtime hiện hành của Task, Wiki và Reminder theo [ADR 0127](0127-orchestrator-flow-task-and-wiki-runtime.md)**, thay thế phần lớn các ADR về Job/plugin cũ (0093–0126). [ADR 0166](0166-orchestrator-wiki-workspace-crates.md) và [ADR 0167](0167-autoflow-one-task-per-source.md) đã được chấp nhận để thay runtime này, chưa triển khai (hiệu lực khi mã chuyển xong).
 
-Thêm ADR mới: tạo `NNNN-tên-ngắn.md` với số kế tiếp (hiện cao nhất là 0167), có tiêu đề `# ADR NNNN — …`, dòng `Status:` và phần Decision/Consequences.
+Thêm ADR mới: tạo `NNNN-tên-ngắn.md` với số kế tiếp (hiện cao nhất là 0168), có tiêu đề `# ADR NNNN — …`, dòng `Status:` và phần Decision/Consequences.
 
 ## Nền tảng và kiến trúc
 
@@ -197,6 +197,7 @@ Thêm ADR mới: tạo `NNNN-tên-ngắn.md` với số kế tiếp (hiện cao 
 | [0139](0139-durable-wiki-conversations.md) | Durable Wiki Conversations | Chấp nhận | 0138 |
 | [0149](0149-trading-chart-inline-spec-stateless-synthesis.md) | Trading chart mang spec inline và được tổng hợp không trạng thái | Chấp nhận |  |
 | [0162](0162-web-crawl-engine-boundary.md) | Tách engine thu thập web thành crate thuần | Chấp nhận |  |
+| [0168](0168-news-crate-and-on-demand-article-detail.md) | Crate `news` thuần, chi tiết bài lấy khi xem qua Lightpanda | Chấp nhận, chưa triển khai |  |
 
 ## Dữ liệu, backup, bảo mật, Admin
 
