@@ -1,3 +1,7 @@
+# =============================================================================
+# 1. Server, security and deployment
+# =============================================================================
+
 [server]
 bind = "127.0.0.1:8000"
 public_ws_url = "ws://127.0.0.1:8000/voice/v1/"
@@ -5,6 +9,29 @@ hello_timeout_ms = 5000
 
 [auth]
 token = ""
+
+# The Admin API mounts only when api.enabled is true. Admins sign in with the Admin Password and
+# receive an Admin Web Token signed with jwt_secret (at least 32 characters, never reused as
+# auth.token or the System MCP JWT key). Override with VOICE_ADMIN_JWT_SECRET.
+[api]
+enabled = false
+# Serves the Inference API under /v1 (needs api.enabled). Override with VOICE_INFERENCE_API_ENABLED.
+inference_api_enabled = false
+jwt_secret = ""
+
+[shutdown]
+grace_ms = 15000
+
+[deployment]
+# Optional JSON key file, stored separately from SQLite; overrides encryption keys from environment.
+# credential_keys_file = "docker/credential-keys.json"
+# Explicit pilot: one active voice pipeline process-wide; idle sockets remain connected.
+speaker_pilot = false
+profile = "development-noncommercial"
+
+# =============================================================================
+# 2. Database
+# =============================================================================
 
 # SQLite is required. The server creates its parent directory before opening the DB.
 # V1 supports one Vela process owning one local filesystem path;
@@ -45,30 +72,38 @@ retention_days = 30
 # row and nothing else: never a turn, a WebSocket close, or a change to Dialogue History.
 queue_capacity = 256
 
-# The Admin API mounts only when api.enabled is true. Admins sign in with the Admin Password and
-# receive an Admin Web Token signed with jwt_secret (at least 32 characters, never reused as
-# auth.token or the System MCP JWT key). Override with VOICE_ADMIN_JWT_SECRET.
-[api]
-enabled = false
-# Serves the Inference API under /v1 (needs api.enabled). Override with VOICE_INFERENCE_API_ENABLED.
-inference_api_enabled = false
-jwt_secret = ""
+# =============================================================================
+# 3. Device connection: WebSocket, audio, queues, push channel
+# =============================================================================
 
-[orchestrator]
-enabled = true
-endpoint = "https://openrouter.ai/api/v1"
-api_key = ""
-model = "openai/gpt-oss-120b"
-store_dir = "data/orchestrator-store"
-reports_dir = "data/orchestrator/reports"
-work_dir = "data/orchestrator/work"
-skills_dir = "skills"
-prompts_dir = "data/orchestrator/prompts"
-default_timezone = "Asia/Ho_Chi_Minh"
-context_limit_tokens = 128000
-max_output_tokens = 16000
-request_timeout_ms = 120000
-max_concurrent_root_runs = 4
+[websocket]
+max_frame_bytes = 65536
+# Server Ping interval; 0 (default, ADR 0020) sends no heartbeat. When set, it must be shorter
+# than idle_timeout_ms.
+ping_interval_ms = 0
+# Transport idle (ADR 0020): close (1001) a connection with no WebSocket frame received or sent
+# for this long; 0 disables.
+idle_timeout_ms = 300000
+# Upper bound on one WebSocket send to a peer that stopped reading.
+write_timeout_ms = 10000
+
+[audio]
+input_sample_rate = 16000
+output_sample_rate = 24000
+channels = 1
+frame_ms = 60
+max_utterance_ms = 30000
+
+[limits]
+session_event_queue = 64
+outbound_control_queue = 32
+urgent_control_queue = 8
+outbound_audio_queue = 32
+llm_concurrency = 2
+tts_concurrency = 2
+# Maximum time a Voice LLM operation or first TTS stream segment waits for provider capacity.
+# Defaults to 1000 ms; set to 0 for fail-fast behavior as in ADR-0009.
+voice_admission_wait_ms = 1000
 
 # Device Push Channel (ADR 0153): registered Devices receive broker credentials in OTA.
 # Off by default. When enabled, set all six connection fields below. Store passwords in env.
@@ -85,59 +120,9 @@ enabled = false
 keepalive_seconds = 60
 presence_interval_seconds = 60 # 0 disables Presence Beat; otherwise minimum 15 seconds
 
-[shutdown]
-grace_ms = 15000
-
-[browser]
-max_sessions = 4
-acquire_timeout_secs = 10
-
-# A browser role can only connect to an externally managed CDP endpoint.
-# [browser.crawl]
-# kind = "connect"
-# endpoint = "http://127.0.0.1:9222"
-# [browser.site_auth]
-# kind = "connect"
-# endpoint = "http://127.0.0.1:9223"
-# [browser.trusted]
-# kind = "connect"
-# endpoint = "http://127.0.0.1:9224"
-
-# Provider Health performs free probes only while a provider is bound or has recent LLM traffic.
-[provider_health]
-enabled = true
-used_interval = "5m"
-stale_after = "15m"
-usage_window = "24h"
-
-[audio]
-input_sample_rate = 16000
-output_sample_rate = 24000
-channels = 1
-frame_ms = 60
-max_utterance_ms = 30000
-
-[websocket]
-max_frame_bytes = 65536
-# Server Ping interval; 0 (default, ADR 0020) sends no heartbeat. When set, it must be shorter
-# than idle_timeout_ms.
-ping_interval_ms = 0
-# Transport idle (ADR 0020): close (1001) a connection with no WebSocket frame received or sent
-# for this long; 0 disables.
-idle_timeout_ms = 300000
-# Upper bound on one WebSocket send to a peer that stopped reading.
-write_timeout_ms = 10000
-
-[limits]
-session_event_queue = 64
-outbound_control_queue = 32
-urgent_control_queue = 8
-outbound_audio_queue = 32
-llm_concurrency = 2
-tts_concurrency = 2
-# Maximum time a Voice LLM operation or first TTS stream segment waits for provider capacity.
-# Defaults to 1000 ms; set to 0 for fail-fast behavior as in ADR-0009.
-voice_admission_wait_ms = 1000
+# =============================================================================
+# 4. Providers: defaults, health and instances (VAD, ASR, LLM, TTS, Vision)
+# =============================================================================
 
 [provider_defaults]
 # Server-wide fallback providers. A Template may override each slot independently;
@@ -151,12 +136,14 @@ tts = "chillaudio_default"
 # If omitted, the server uses the default LLM or the first LLM instance tagged with "vision".
 # vision = "openai_primary"
 
-[vision]
-enabled = false
-# public_url = "http://127.0.0.1:8000/mcp/vision/explain"
-max_image_bytes = 5242880
-max_question_bytes = 4096
-advertise_via_mcp = false
+# Provider Health performs free probes only while a provider is bound or has recent LLM traffic.
+[provider_health]
+enabled = true
+used_interval = "5m"
+stale_after = "15m"
+usage_window = "24h"
+
+# --- VAD ---------------------------------------------------------------------
 
 [providers.vad.instances.silero_default]
 adapter = "silero_onnx"
@@ -165,6 +152,8 @@ end_silence_ms = 600
 pre_roll_ms = 300
 speech_threshold = 0.50
 exit_threshold = 0.35
+
+# --- ASR ---------------------------------------------------------------------
 
 [providers.asr.instances.zipformer_vi]
 adapter = "zipformer_sherpa"
@@ -192,12 +181,15 @@ use_itn = true
 # adapter = "chillaudio_task_asr"
 # language = "vi-VN"
 
+# --- LLM ---------------------------------------------------------------------
+
 [providers.llm.instances.openai_primary]
 adapter = "openai"
 api_key = ""
 base_url = "https://api.openai.com/v1"
 model = "model-name"
 
+# --- TTS ---------------------------------------------------------------------
 
 [providers.tts.instances.zerotts_maichi]
 adapter = "zerotts_onnx"
@@ -264,65 +256,18 @@ token = "set-deployment-token-here"
 # speed_percent = 100
 # preload = false
 
-[tts]
-# Voice: maximum wait for first/next non-empty PCM; diagnostics: total synthesis budget.
-timeout_ms = 15000
+# --- Vision ------------------------------------------------------------------
 
-[speech_output]
-min_chars = 24
-soft_break_min_chars = 48
-max_chars = 160
-pending_segments = 8
+[vision]
+enabled = false
+# public_url = "http://127.0.0.1:8000/mcp/vision/explain"
+max_image_bytes = 5242880
+max_question_bytes = 4096
+advertise_via_mcp = false
 
-[workers.vad]
-max_workers = 4
-command_queue_capacity = 32
-reset_timeout_ms = 15000
-cleanup_grace_ms = 5000
-
-[workers.asr]
-max_workers = 2
-command_queue_capacity = 32
-final_timeout_ms = 15000
-cleanup_grace_ms = 5000
-
-[workers.tts]
-# Native VieNeu and ZeroTTS create this many resident workers; at least 2 enables Background TTS.
-max_workers = 2
-command_queue_capacity = 32
-cleanup_grace_ms = 5000
-# "logical" keeps one native session per max_workers. "host_budget" keeps at most
-# cores / runtime.onnx.threads.<adapter> sessions for local TTS (at least 1), saving memory;
-# TTS work beyond that width is refused like any exhausted capacity.
-# replicas = "logical"
-
-# CAM++ is one built-in runtime; not a Provider/Template binding.
-# Similarity is advisory for personalized conversation, never authentication.
-[speaker_recognition]
-similarity_threshold = 0.5
-max_speakers = 256
-max_candidates_per_agent = 32
-
-[speaker_recognition.observe]
-min_clip_ms = 1000
-min_speech_ms = 800
-max_window_ms = 6000
-join_timeout_ms = 10000
-
-[speaker_recognition.enrollment]
-min_clip_ms = 2000
-max_clip_ms = 10000
-min_speech_ms = 1800
-max_window_ms = 6000
-max_open_enrollments = 16
-max_audio_body_bytes = 524288
-
-[deployment]
-# Optional JSON key file, stored separately from SQLite; overrides encryption keys from environment.
-# credential_keys_file = "docker/credential-keys.json"
-# Explicit pilot: one active voice pipeline process-wide; idle sockets remain connected.
-speaker_pilot = false
-profile = "development-noncommercial"
+# =============================================================================
+# 5. Runtime and workers: ONNX, remote endpoints, runtime manager, worker pools
+# =============================================================================
 
 # Model files are owned by each provider: it downloads what it is missing into `models/` when the
 # runtime manager materializes it, and reuses whatever is already there. Nothing here configures
@@ -351,37 +296,6 @@ vifasttts_onnx = 2
 [runtime.chillaudio]
 # ws_url = "wss://your-deployment-chillaudio-endpoint.example/ws"
 timeout_ms = 12000
-
-
-
-
-
-[llm]
-max_history_messages = 40
-max_tool_result_chars = 12000
-
-# Tool-round Executor caps, applied to Device MCP, External MCP and the builtin
-# actions alike. A cap is checked before the work it bounds, and exceeding one
-# terminalizes the turn: it never produces a synthetic tool result. Every bound is
-# a hard ceiling, so `0` and an out-of-range value both fail startup.
-#   max_calls_per_round  1..=32
-#   max_rounds_per_turn  1..=8   (tool rounds a turn may continue past its first)
-#   execution_budget_ms  1..=120000 (one turn's total tool work, from its first call)
-[llm.tools]
-max_calls_per_round = 8
-max_rounds_per_turn = 4
-execution_budget_ms = 30000
-
-# Optional: omit [agent] to use the built-in Mây / vi-VN persona and template.
-[agent]
-name = "Mây"
-language = "vi-VN"
-persona = """
-Bạn là Mây, một trợ lý giọng nói tiếng Việt.
-Bạn trả lời tự nhiên, thân thiện và súc tích.
-Ưu tiên nội dung dễ nghe qua loa.
-"""
-# prompt_template = "prompts/custom-voice-assistant.txt"
 
 # Optional bounded hot-runtime manager. Enable only after measuring every adapter/model/worker
 # envelope on the deployment host. A measured envelope stays valid for as long as the provider's
@@ -426,6 +340,98 @@ Bạn trả lời tự nhiên, thân thiện và súc tích.
 # chillaudio_task_asr = 67108864
 # edge_tts = 67108864
 
+[workers.vad]
+max_workers = 4
+command_queue_capacity = 32
+reset_timeout_ms = 15000
+cleanup_grace_ms = 5000
+
+[workers.asr]
+max_workers = 2
+command_queue_capacity = 32
+final_timeout_ms = 15000
+cleanup_grace_ms = 5000
+
+[workers.tts]
+# Native VieNeu and ZeroTTS create this many resident workers; at least 2 enables Background TTS.
+max_workers = 2
+command_queue_capacity = 32
+cleanup_grace_ms = 5000
+# "logical" keeps one native session per max_workers. "host_budget" keeps at most
+# cores / runtime.onnx.threads.<adapter> sessions for local TTS (at least 1), saving memory;
+# TTS work beyond that width is refused like any exhausted capacity.
+# replicas = "logical"
+
+# =============================================================================
+# 6. Speech output and speaker recognition
+# =============================================================================
+
+[tts]
+# Voice: maximum wait for first/next non-empty PCM; diagnostics: total synthesis budget.
+timeout_ms = 15000
+
+[speech_output]
+min_chars = 24
+soft_break_min_chars = 48
+max_chars = 160
+pending_segments = 8
+
+# CAM++ is one built-in runtime; not a Provider/Template binding.
+# Similarity is advisory for personalized conversation, never authentication.
+[speaker_recognition]
+similarity_threshold = 0.5
+max_speakers = 256
+max_candidates_per_agent = 32
+
+[speaker_recognition.observe]
+min_clip_ms = 1000
+min_speech_ms = 800
+max_window_ms = 6000
+join_timeout_ms = 10000
+
+[speaker_recognition.enrollment]
+min_clip_ms = 2000
+max_clip_ms = 10000
+min_speech_ms = 1800
+max_window_ms = 6000
+max_open_enrollments = 16
+max_audio_body_bytes = 524288
+
+# =============================================================================
+# 7. LLM conversation and Agent persona
+# =============================================================================
+
+[llm]
+max_history_messages = 40
+max_tool_result_chars = 12000
+
+# Tool-round Executor caps, applied to Device MCP, External MCP and the builtin
+# actions alike. A cap is checked before the work it bounds, and exceeding one
+# terminalizes the turn: it never produces a synthetic tool result. Every bound is
+# a hard ceiling, so `0` and an out-of-range value both fail startup.
+#   max_calls_per_round  1..=32
+#   max_rounds_per_turn  1..=8   (tool rounds a turn may continue past its first)
+#   execution_budget_ms  1..=120000 (one turn's total tool work, from its first call)
+[llm.tools]
+max_calls_per_round = 8
+max_rounds_per_turn = 4
+execution_budget_ms = 30000
+
+# Optional: omit [agent] to use the built-in Mây / vi-VN persona and template.
+[agent]
+name = "Mây"
+language = "vi-VN"
+persona = """
+Bạn là Mây, một trợ lý giọng nói tiếng Việt.
+Bạn trả lời tự nhiên, thân thiện và súc tích.
+Ưu tiên nội dung dễ nghe qua loa.
+"""
+# prompt_template = "prompts/custom-voice-assistant.txt"
+
+# =============================================================================
+# 8. Tools: Device MCP, External MCP, System MCP, browser
+# =============================================================================
+
 [mcp]
 enabled = true
 call_timeout_ms = 30000
@@ -464,22 +470,60 @@ allowed_hosts = []
 [system_mcp]
 enabled = false # Read-only tools for authenticated Studio Assistant sessions.
 
-# Optional Knowledge (LLM Wiki) Streamable HTTP MCP endpoint for client agents.
-# Authenticate via `Authorization: Bearer <token>` or `X-API-Key: <token>`.
-# Environment overrides: VOICE_WIKI_MCP_ENABLED, VOICE_WIKI_MCP_TOKEN,
-# VOICE_WIKI_MCP_READ_TOKEN, VOICE_WIKI_MCP_WRITE_TOKEN.
-[memory]
-# Per-Device Memory Vault, separate from the Wiki. Devices opt in through `memory_mode`.
-enabled = false
-vault_dir = "data/memory-vault"
-voice_summary_max_bytes = 4000
-max_facts_per_scope = 500
-max_fact_body_chars = 2000
+[browser]
+max_sessions = 4
+acquire_timeout_secs = 10
+
+# A browser role can only connect to an externally managed CDP endpoint.
+# [browser.crawl]
+# kind = "connect"
+# endpoint = "http://127.0.0.1:9222"
+# [browser.site_auth]
+# kind = "connect"
+# endpoint = "http://127.0.0.1:9223"
+# [browser.trusted]
+# kind = "connect"
+# endpoint = "http://127.0.0.1:9224"
+
+# =============================================================================
+# 9. Orchestrator, Knowledge Wiki and Memory
+# =============================================================================
+
+[orchestrator]
+enabled = true
+endpoint = "https://openrouter.ai/api/v1"
+api_key = ""
+model = "openai/gpt-oss-120b"
+store_dir = "data/orchestrator-store"
+reports_dir = "data/orchestrator/reports"
+work_dir = "data/orchestrator/work"
+skills_dir = "skills"
+prompts_dir = "data/orchestrator/prompts"
+default_timezone = "Asia/Ho_Chi_Minh"
+context_limit_tokens = 128000
+max_output_tokens = 16000
+request_timeout_ms = 120000
+max_concurrent_root_runs = 4
 
 [wiki]
 enabled = false
 vault_dir = "data/wiki-vault"
 template = "research"
+
+# Optional Knowledge (LLM Wiki) Streamable HTTP MCP endpoint for client agents.
+# Authenticate via `Authorization: Bearer <token>` or `X-API-Key: <token>`.
+# Environment overrides: VOICE_WIKI_MCP_ENABLED, VOICE_WIKI_MCP_TOKEN,
+# VOICE_WIKI_MCP_READ_TOKEN, VOICE_WIKI_MCP_WRITE_TOKEN.
+[wiki.mcp]
+enabled = false
+path = "/mcp/knowledge"
+allow_write = true
+# token = "replace-with-knowledge-mcp-token"
+# read_token = "replace-with-read-only-token"
+# write_token = "replace-with-read-write-token"
+max_concurrency = 16
+call_timeout_ms = 30000
+max_result_chars = 12000
 
 [wiki.sync]
 enabled = false
@@ -493,13 +537,10 @@ interval_min = 5
 debounce_sec = 30
 max_file_mb = 50
 
-[wiki.mcp]
+[memory]
+# Per-Device Memory Vault, separate from the Wiki. Devices opt in through `memory_mode`.
 enabled = false
-path = "/mcp/knowledge"
-allow_write = true
-# token = "replace-with-knowledge-mcp-token"
-# read_token = "replace-with-read-only-token"
-# write_token = "replace-with-read-write-token"
-max_concurrency = 16
-call_timeout_ms = 30000
-max_result_chars = 12000
+vault_dir = "data/memory-vault"
+voice_summary_max_bytes = 4000
+max_facts_per_scope = 500
+max_fact_body_chars = 2000
