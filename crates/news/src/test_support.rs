@@ -1,7 +1,9 @@
+use std::collections::HashMap;
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicI64, Ordering},
 };
+use std::time::Duration;
 
 use async_trait::async_trait;
 
@@ -17,8 +19,22 @@ pub struct FakePages {
 
 #[derive(Default)]
 struct FakePagesState {
-    pages: Vec<(String, Result<String, PageError>)>,
+    pages: Vec<FakePage>,
     opened: Vec<String>,
+    markdown_requests: Vec<FakeMarkdownRequest>,
+}
+
+struct FakePage {
+    url: String,
+    result: Result<String, PageError>,
+    selector_markdown: HashMap<String, Option<String>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FakeMarkdownRequest {
+    pub url: String,
+    pub selector: Option<String>,
+    pub max_bytes: u32,
 }
 
 impl FakePages {
@@ -33,7 +49,11 @@ impl FakePages {
             .lock()
             .expect("fake pages lock poisoned")
             .pages
-            .push((url.into(), Ok(markdown.into())));
+            .push(FakePage {
+                url: url.into(),
+                result: Ok(markdown.into()),
+                selector_markdown: HashMap::new(),
+            });
     }
 
     pub fn add_error(&self, url: impl Into<String>, error: PageError) {
@@ -41,7 +61,11 @@ impl FakePages {
             .lock()
             .expect("fake pages lock poisoned")
             .pages
-            .push((url.into(), Err(error)));
+            .push(FakePage {
+                url: url.into(),
+                result: Err(error),
+                selector_markdown: HashMap::new(),
+            });
     }
 
     pub fn opened_urls(&self) -> Vec<String> {
@@ -51,6 +75,42 @@ impl FakePages {
             .opened
             .clone()
     }
+
+    pub fn add_selector_markdown(
+        &self,
+        url: &str,
+        selector: impl Into<String>,
+        markdown: impl Into<String>,
+    ) {
+        let mut state = self.state.lock().expect("fake pages lock poisoned");
+        let page = state
+            .pages
+            .iter_mut()
+            .rev()
+            .find(|page| page.url == url)
+            .expect("fake page must be registered before adding selector Markdown");
+        page.selector_markdown
+            .insert(selector.into(), Some(markdown.into()));
+    }
+
+    pub fn add_selector_miss(&self, url: &str, selector: impl Into<String>) {
+        let mut state = self.state.lock().expect("fake pages lock poisoned");
+        let page = state
+            .pages
+            .iter_mut()
+            .rev()
+            .find(|page| page.url == url)
+            .expect("fake page must be registered before adding a selector miss");
+        page.selector_markdown.insert(selector.into(), None);
+    }
+
+    pub fn markdown_requests(&self) -> Vec<FakeMarkdownRequest> {
+        self.state
+            .lock()
+            .expect("fake pages lock poisoned")
+            .markdown_requests
+            .clone()
+    }
 }
 
 #[async_trait]
@@ -58,24 +118,50 @@ impl PageSource for FakePages {
     async fn open(&self, url: &str) -> Result<Box<dyn LoadedPage>, PageError> {
         let mut state = self.state.lock().expect("fake pages lock poisoned");
         state.opened.push(url.to_owned());
-        match state.pages.iter().find(|(candidate, _)| candidate == url) {
-            Some((_, Ok(markdown))) => Ok(Box::new(FakeLoadedPage(markdown.clone()))),
-            Some((_, Err(error))) => Err(error.clone()),
+        match state.pages.iter().rev().find(|page| page.url == url) {
+            Some(page) => match &page.result {
+                Ok(markdown) => Ok(Box::new(FakeLoadedPage {
+                    url: url.to_owned(),
+                    markdown: markdown.clone(),
+                    selector_markdown: page.selector_markdown.clone(),
+                    state: Arc::clone(&self.state),
+                })),
+                Err(error) => Err(error.clone()),
+            },
             None => Err(PageError::Failed("no fake page registered for URL".into())),
         }
     }
 }
 
-struct FakeLoadedPage(String);
+struct FakeLoadedPage {
+    url: String,
+    markdown: String,
+    selector_markdown: HashMap<String, Option<String>>,
+    state: Arc<Mutex<FakePagesState>>,
+}
 
 #[async_trait]
 impl LoadedPage for FakeLoadedPage {
     async fn markdown(
         &self,
-        _selector: Option<&str>,
-        _max_bytes: u32,
+        selector: Option<&str>,
+        max_bytes: u32,
     ) -> Result<Option<String>, PageError> {
-        Ok(Some(self.0.clone()))
+        let result = match selector.and_then(|selector| self.selector_markdown.get(selector)) {
+            Some(markdown) => markdown.clone(),
+            None => Some(self.markdown.clone()),
+        };
+        self.state
+            .lock()
+            .expect("fake pages lock poisoned")
+            .markdown_requests
+            .push(FakeMarkdownRequest {
+                url: self.url.clone(),
+                selector: selector.map(str::to_owned),
+                max_bytes,
+            });
+        tokio::task::yield_now().await;
+        Ok(result)
     }
 
     async fn close(self: Box<Self>) {}
@@ -89,6 +175,7 @@ pub struct FakeLlm {
 struct FakeLlmState {
     response: Result<String, LlmError>,
     calls: Vec<(String, String)>,
+    delay: Duration,
 }
 
 impl Default for FakeLlm {
@@ -103,6 +190,7 @@ impl FakeLlm {
             state: Arc::new(Mutex::new(FakeLlmState {
                 response: Ok(response.into()),
                 calls: Vec::new(),
+                delay: Duration::ZERO,
             })),
         }
     }
@@ -113,6 +201,10 @@ impl FakeLlm {
 
     pub fn set_error(&self, error: LlmError) {
         self.state.lock().expect("fake llm lock poisoned").response = Err(error);
+    }
+
+    pub fn set_delay(&self, delay: Duration) {
+        self.state.lock().expect("fake llm lock poisoned").delay = delay;
     }
 
     pub fn calls(&self) -> Vec<(String, String)> {
@@ -127,9 +219,15 @@ impl FakeLlm {
 #[async_trait]
 impl Llm for FakeLlm {
     async fn complete(&self, system: &str, user: &str) -> Result<String, LlmError> {
-        let mut state = self.state.lock().expect("fake llm lock poisoned");
-        state.calls.push((system.to_owned(), user.to_owned()));
-        state.response.clone()
+        let (response, delay) = {
+            let mut state = self.state.lock().expect("fake llm lock poisoned");
+            state.calls.push((system.to_owned(), user.to_owned()));
+            (state.response.clone(), state.delay)
+        };
+        if !delay.is_zero() {
+            tokio::time::sleep(delay).await;
+        }
+        response
     }
 }
 

@@ -8,7 +8,7 @@ pub trait PageSource: Send + Sync {
 }
 
 #[async_trait]
-pub trait LoadedPage: Send {
+pub trait LoadedPage: Send + Sync {
     async fn markdown(
         &self,
         selector: Option<&str>,

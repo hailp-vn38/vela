@@ -100,6 +100,29 @@ pub struct ArticleSummary {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ArticleDetail {
+    #[serde(flatten)]
+    pub article: ArticleSummary,
+    pub markdown: String,
+    pub markdown_translated_lang: Option<String>,
+}
+
+pub(crate) struct ArticleMetadata {
+    pub article: ArticleSummary,
+    pub language: String,
+    pub translate: String,
+    pub fetch_detail: bool,
+    pub content_selector: Option<String>,
+}
+
+pub(crate) struct CachedArticleDetail {
+    pub markdown: String,
+    pub markdown_translated: Option<String>,
+    pub markdown_translated_lang: Option<String>,
+    pub fetched_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ArticlePage {
     pub items: Vec<ArticleSummary>,
     pub page: usize,
@@ -414,6 +437,97 @@ impl Store {
             page_size: PAGE_SIZE,
             total: total as usize,
         })
+    }
+
+    pub(crate) fn article_metadata(
+        &self,
+        id: i64,
+        target_language: &str,
+    ) -> Result<Option<ArticleMetadata>, NewsError> {
+        let connection = self.connection.lock().expect("news database lock poisoned");
+        connection
+            .query_row(
+                "SELECT a.id, a.source_id, s.name, t.slug, a.url_canon, a.title,
+                        CASE WHEN a.title_translated_lang = ?2 THEN COALESCE(a.title_translated, a.title)
+                             ELSE a.title END,
+                        a.summary, a.published_at, a.discovered_at,
+                        s.language, s.translate, s.fetch_detail, s.content_selector
+                 FROM articles a
+                 JOIN sources s ON s.id = a.source_id
+                 JOIN topics t ON t.id = s.topic_id
+                 WHERE a.id = ?1",
+                params![id, target_language],
+                |row| {
+                    Ok(ArticleMetadata {
+                        article: map_article(row)?,
+                        language: row.get(10)?,
+                        translate: row.get(11)?,
+                        fetch_detail: row.get(12)?,
+                        content_selector: row.get(13)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(Into::into)
+    }
+
+    pub(crate) fn article_detail_cache(
+        &self,
+        id: i64,
+    ) -> Result<Option<CachedArticleDetail>, NewsError> {
+        let connection = self.connection.lock().expect("news database lock poisoned");
+        connection
+            .query_row(
+                "SELECT markdown, markdown_translated, markdown_translated_lang, fetched_at
+                 FROM article_details WHERE article_id = ?1",
+                [id],
+                |row| {
+                    Ok(CachedArticleDetail {
+                        markdown: row.get(0)?,
+                        markdown_translated: row.get(1)?,
+                        markdown_translated_lang: row.get(2)?,
+                        fetched_at: row.get(3)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(Into::into)
+    }
+
+    pub(crate) fn save_article_detail(
+        &self,
+        id: i64,
+        markdown: &str,
+        fetched_at: i64,
+    ) -> Result<(), NewsError> {
+        let connection = self.connection.lock().expect("news database lock poisoned");
+        connection.execute(
+            "INSERT INTO article_details (article_id, markdown, fetched_at)
+             VALUES (?1, ?2, ?3)
+             ON CONFLICT(article_id) DO UPDATE SET
+                markdown = excluded.markdown,
+                markdown_translated = NULL,
+                markdown_translated_lang = NULL,
+                fetched_at = excluded.fetched_at",
+            params![id, markdown, fetched_at],
+        )?;
+        Ok(())
+    }
+
+    pub(crate) fn save_article_translation(
+        &self,
+        id: i64,
+        markdown: &str,
+        target_language: &str,
+    ) -> Result<(), NewsError> {
+        let connection = self.connection.lock().expect("news database lock poisoned");
+        connection.execute(
+            "UPDATE article_details
+             SET markdown_translated = ?1, markdown_translated_lang = ?2
+             WHERE article_id = ?3",
+            params![markdown, target_language, id],
+        )?;
+        Ok(())
     }
 
     #[cfg(any(test, feature = "test-support"))]

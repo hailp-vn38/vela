@@ -21,6 +21,6 @@ pub use feed::FeedItem;
 pub use news::{News, NewsSettings, NewsSettingsPatch, Ports, Sources, Topics};
 pub use ports::{Llm, LoadedPage, PageSource};
 pub use store::{
-    ArticlePage, ArticleQuery, ArticleSummary, NewSource, NewsSource, NewsTopic, RunStats,
-    RunSummary, SourcePatch, TopicInput, TopicPatch,
+    ArticleDetail, ArticlePage, ArticleQuery, ArticleSummary, NewSource, NewsSource, NewsTopic,
+    RunStats, RunSummary, SourcePatch, TopicInput, TopicPatch,
 };

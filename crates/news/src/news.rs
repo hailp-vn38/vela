@@ -1,9 +1,12 @@
-use std::sync::{Arc, Mutex};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use tokio::sync::Notify;
+use tokio::sync::{Mutex as AsyncMutex, Notify};
 use tokio_util::sync::CancellationToken;
+
+mod article_detail;
 
 use crate::ports::Llm;
 use crate::{
@@ -62,6 +65,7 @@ struct NewsInner {
     refresh_notify: Notify,
     settings_notify: Notify,
     refresh_state: Mutex<RefreshState>,
+    article_locks: Mutex<HashMap<i64, Weak<AsyncMutex<()>>>>,
 }
 
 #[derive(Default)]
@@ -92,6 +96,7 @@ impl News {
                 refresh_notify: Notify::new(),
                 settings_notify: Notify::new(),
                 refresh_state: Mutex::new(RefreshState::default()),
+                article_locks: Mutex::new(HashMap::new()),
             }),
         })
     }
@@ -179,6 +184,21 @@ impl News {
 
     pub(crate) fn ports(&self) -> &Ports {
         &self.inner.ports
+    }
+
+    pub(crate) fn article_lock(&self, id: i64) -> Arc<AsyncMutex<()>> {
+        let mut locks = self
+            .inner
+            .article_locks
+            .lock()
+            .expect("news article lock registry poisoned");
+        locks.retain(|_, lock| lock.strong_count() > 0);
+        if let Some(lock) = locks.get(&id).and_then(Weak::upgrade) {
+            return lock;
+        }
+        let lock = Arc::new(AsyncMutex::new(()));
+        locks.insert(id, Arc::downgrade(&lock));
+        lock
     }
 
     async fn run_collection(&self, trigger: &str, cancellation: &CancellationToken) {
