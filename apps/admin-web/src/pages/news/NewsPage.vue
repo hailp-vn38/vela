@@ -20,6 +20,7 @@ const refreshing = ref(false)
 const error = ref('')
 let articlesController: AbortController | null = null
 let pageController: AbortController | null = null
+let refreshController: AbortController | null = null
 
 async function loadArticles() {
   articlesController?.abort()
@@ -66,13 +67,36 @@ async function refreshNow() {
   if (refreshing.value) return
   refreshing.value = true
   error.value = ''
+  const requestController = new AbortController()
+  refreshController = requestController
   try {
-    await newsApi.refresh()
-    latestRun.value = await newsApi.latestRun()
+    const previousRun = await newsApi.latestRun(requestController.signal)
+    if (requestController.signal.aborted) return
+    latestRun.value = previousRun
+    const { run_id: acceptedRunId } = await newsApi.refresh(requestController.signal)
+    let targetRunId = acceptedRunId
+    const waitDeadline = Date.now() + 10 * 60 * 1_000
+    while (!requestController.signal.aborted && Date.now() < waitDeadline) {
+      const run = await newsApi.latestRun(requestController.signal)
+      if (requestController.signal.aborted) return
+      latestRun.value = run
+      if (targetRunId === null && run && (!previousRun || run.id > previousRun.id)) {
+        targetRunId = run.id
+      }
+      if (targetRunId !== null && run && run.id >= targetRunId && run.status !== 'running') {
+        await loadArticles()
+        return
+      }
+      await new Promise(resolve => setTimeout(resolve, 1_000))
+    }
+    if (!requestController.signal.aborted) error.value = t('news.refreshStillRunning')
   } catch (cause) {
-    error.value = String(cause)
+    if (!requestController.signal.aborted) error.value = String(cause)
   } finally {
-    refreshing.value = false
+    if (refreshController === requestController) {
+      refreshController = null
+      refreshing.value = false
+    }
   }
 }
 
@@ -83,6 +107,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   articlesController?.abort()
   pageController?.abort()
+  refreshController?.abort()
 })
 </script>
 

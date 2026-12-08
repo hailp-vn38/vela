@@ -11,3 +11,4 @@ Xong khi: test API admin (`News` với `FakePages`/`FakeLlm`): chưa đăng nh�
 ## Comments
 
 - Tích hợp ở `98f17416`. HTTP route test PASS 1/1 (auth, lọc/danh sách, chi tiết/404, thử feed, CRUD nguồn/chủ đề/settings, refresh và hủy scheduler); rustfmt scoped và `git diff --check` đều PASS. `cargo fmt --all -- --check` còn báo format ở các file ngoài ticket 07.
+- Bổ sung tài liệu `/api/admin/news/*` và toàn bộ request trong Postman collection. Ngoại lệ last-write-wins/no central audit của `news.sqlite` được ghi rõ tại ADR 0168; route test co-located vì `AppState` giữ News service trong slot riêng tư. Manual refresh trả `run_id` để UI poll đúng lượt và `503 news_scheduler_unavailable` nếu scheduler chưa chạy/đang dừng.

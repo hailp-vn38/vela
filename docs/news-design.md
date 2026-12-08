@@ -96,6 +96,7 @@ crates/news/src/
 
 - Thời gian hiện tại vào qua seam nội bộ `Clock` (không public), để test hạn 7 ngày và giờ chạy không phải chờ thật.
 - Test qua interface công khai ở `crates/news/tests/`: RSS từ server axum cục bộ, `FakePages`, `FakeLlm`, SQLite trong thư mục tạm.
+- Test REST chạy cạnh router tại `crates/vela-server/src/app/admin/news/tests.rs`, dùng router HTTP thật để kiểm tra xác thực, CRUD và scheduler với `FakePages`/`FakeLlm`; `AppState` giữ slot News riêng tư nên integration harness chung không thể thay dependency.
 
 ## 4. Dữ liệu (SQLite riêng: `news.sqlite`)
 
@@ -208,12 +209,18 @@ Mọi route nằm dưới `/api/admin/` và cần đăng nhập admin như các 
 | --- | --- | --- |
 | GET | `/api/admin/news/articles?topic=&source=&q=&page=` | Danh sách tin, mới nhất trước; `q` tìm trong tiêu đề gốc và bản dịch |
 | GET | `/api/admin/news/articles/{id}` | Chi tiết Markdown (có thể mất vài giây, tối đa khoảng 90 giây); 404 khi không có bài |
-| POST | `/api/admin/news/refresh` | Làm mới ngay |
+| POST | `/api/admin/news/refresh` | Làm mới ngay; 202 kèm `run_id` nếu lượt đã bắt đầu, nếu chưa thì `null` |
 | GET | `/api/admin/news/runs/latest` | Trạng thái lượt gần nhất |
 | GET/POST/PUT/DELETE | `/api/admin/news/sources[/{id}]` | Quản lý nguồn |
 | POST | `/api/admin/news/sources/test` | Thử một URL RSS |
 | GET/POST/PUT/DELETE | `/api/admin/news/topics[/{id}]` | Quản lý chủ đề |
 | GET/PUT | `/api/admin/news/settings` | Giờ làm mới, múi giờ, ngôn ngữ đích, bật/tắt LLM |
+
+Các route News đều yêu cầu Admin Web Token. CRUD nguồn, chủ đề và settings là ngoại lệ có chủ đích với `If-Match`/`admin_audit_events`: chúng ghi vào `news.sqlite` riêng, không thể commit cùng transaction với control-plane DB; dữ liệu này không chứa credential hay quyền truy cập. Khi có nhiều client sửa đồng thời, lần ghi sau cùng thắng. Dữ liệu News không nằm trong backup của control plane; xem ADR 0168.
+
+`POST /refresh` trả `503 news_scheduler_unavailable` nếu background scheduler chưa chạy hoặc server đang dừng. Nếu được nhận, body có `run_id` của lượt hiện hành hoặc `null` cho lượt đang được khởi động.
+
+Admin Web poll mỗi giây tối đa 10 phút. Nếu lượt vẫn chạy, UI mở lại nút và báo trạng thái; bấm lại sẽ theo dõi tiếp lượt hiện hành, còn collection vẫn tiếp tục trên server.
 
 Route chi tiết bài cần timeout phía server lớn hơn 90 giây nếu router có timeout chung ngắn hơn.
 

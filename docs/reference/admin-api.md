@@ -231,7 +231,24 @@ Bề mặt gọi model (`/v1`): [inference-api](../api/inference-api.md).
 
 Xem [system](../api/system.md), [studio-assistant](../api/studio-assistant.md), [backup](../operations/backup-restore-upgrade.md), [observability](../operations/observability.md).
 
-## 15. Gọi thử
+## 15. News
+
+| Phương thức | Đường dẫn | Mục đích |
+| --- | --- | --- |
+| GET | `/news/articles?topic=&source=&q=&page=` | Liệt kê, lọc và tìm bài |
+| GET | `/news/articles/{id}` | Chi tiết Markdown, có thể cần thời gian để tải trang lần đầu |
+| POST | `/news/refresh` | Yêu cầu lượt thu thập mới; trả 202 và `run_id` hiện có, hoặc `null` nếu lượt chưa bắt đầu |
+| GET | `/news/runs/latest` | Trạng thái lượt thu thập gần nhất |
+| GET, POST | `/news/sources` | Liệt kê, thêm nguồn RSS |
+| POST | `/news/sources/test` | Thử URL RSS trước khi lưu |
+| PUT, DELETE | `/news/sources/{id}` | Sửa hoặc xóa nguồn |
+| GET, POST | `/news/topics` | Liệt kê, thêm chủ đề |
+| PUT, DELETE | `/news/topics/{id}` | Sửa hoặc xóa chủ đề |
+| GET, PUT | `/news/settings` | Lịch, múi giờ, ngôn ngữ đích, bật/tắt LLM |
+
+Tất cả route News yêu cầu Admin Web Token. `POST /news/refresh` trả `503 news_scheduler_unavailable` nếu scheduler chưa chạy hoặc server đang dừng. CRUD nguồn, chủ đề và settings không dùng `If-Match` và không ghi vào central `admin_audit_events`; đây là ngoại lệ có chủ đích vì dữ liệu nằm trong `news.sqlite` riêng và không chứa credential/quyền truy cập. Cập nhật đồng thời dùng lần ghi sau cùng. Xem [ADR 0168](../adr/0168-news-crate-and-on-demand-article-detail.md) và [thiết kế News](../news-design.md). Các request có trong Postman collection.
+
+## 16. Gọi thử
 
 ```bash
 BASE=http://127.0.0.1:8000/api/admin

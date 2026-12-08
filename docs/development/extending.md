@@ -47,7 +47,7 @@ Thêm `crates/vela-server/builtin-crawl-flows/<id>.toml` và liệt kê file tro
 1. Handler trong `app/admin/<nhóm>/` dùng `error(&request, status, "code_chuỗi")`; mutation dùng `If-Match`/revision (CAS, [ADR 0054](../adr/0054-admin-api-optimistic-concurrency.md)) và ghi `admin_audit_events` trong cùng transaction ([ADR 0058](../adr/0058-minimal-admin-mutation-audit.md)). Thay đổi quyền phải thu hồi phiên đang giữ snapshot qua `security(&state)` ([ADR 0050](../adr/0050-database-desired-configuration-and-loaded-runtime.md)).
 2. Đăng ký vào `app/admin/router.rs` (nhóm route phù hợp, đi qua lớp `authenticate`). Route công khai duy nhất là nhóm `auth`.
 3. Truy vấn SQL chỉ trong `database/` (kiểm bằng `check-sqlx-placement.py`).
-4. Test trong `tests/admin_api/` (và tham chiếu thêm trong Postman collection).
+4. Test trong `tests/admin_api/` (và tham chiếu thêm trong Postman collection). Với service đặt trong slot riêng tư của `AppState`, test router đồng vị trí có thể dùng fake dependency; test phải đi qua HTTP router và kiểm tra xác thực. News dùng ngoại lệ này để tiêm `FakePages`/`FakeLlm`.
 5. Cập nhật [admin-api.md](../reference/admin-api.md) và API client của Studio (`apps/admin-web/src/api/`).
 
 ## 8. Thêm migration và bảng

@@ -15,6 +15,7 @@ Cần một page tổng hợp tin tức từ nhiều nguồn RSS trong admin web
 4. Không có LLM thì hiển thị bản gốc. Không dùng crate `web-crawl`.
 5. Vòng lịch nằm trong crate, khác [ADR 0162](0162-web-crawl-engine-boundary.md) (lịch crawl thuộc server). Lý do: lịch của News chỉ phụ thuộc settings trong `news.sqlite` của chính crate, không cần bí mật hay storage của server, nên để trong crate thì test được bằng `Clock` giả mà không cần vela. Server vẫn sở hữu task chạy vòng lịch theo ADR 0158.
 6. URL nguồn và link bài là dữ liệu không tin cậy: crate từ chối địa chỉ nội bộ trước khi tải RSS hay mở trang; trang trả status khác 2xx hoặc chặn bot không được cache.
+7. CRUD nguồn, chủ đề và settings trong REST News là ngoại lệ với quy ước revision/`If-Match` và central `admin_audit_events` của ADR 0054/0058. Chúng ghi trong `news.sqlite` độc lập nên không thể commit audit vào control-plane DB trong cùng transaction; News không lưu credential hoặc policy truy cập, và dữ liệu auxiliary này vốn không thuộc backup control plane. Các cập nhật đồng thời dùng lần ghi sau cùng. Nếu phạm vi này chuyển sang dữ liệu bảo mật hoặc cần khôi phục/audit tập trung, phải chuyển mutation vào transaction có revision và audit tương ứng.
 
 Chi tiết nằm trong [thiết kế News](../news-design.md).
 

@@ -17,7 +17,7 @@ describe('newsApi', () => {
       .mockResolvedValueOnce(json({ items: [], page: 1, page_size: 20, total: 0 }))
       .mockResolvedValueOnce(json({ id: 8, markdown: '# Story', markdown_translated_lang: 'vi' }))
       .mockResolvedValueOnce(json({ id: 3, trigger: 'manual', status: 'running', started_at: 10, finished_at: null, stats: { articles_added: 2 } }))
-      .mockResolvedValueOnce(json({ accepted: true }, 202))
+      .mockResolvedValueOnce(json({ accepted: true, run_id: null }, 202))
     vi.stubGlobal('fetch', fetchMock)
 
     const articles = await newsApi.articles({ topic: 'world news', source: 4, q: 'climate', page: 2 })
@@ -29,6 +29,7 @@ describe('newsApi', () => {
     expect(detail.markdown).toBe('# Story')
     expect(run?.status).toBe('running')
     expect(refreshed.accepted).toBe(true)
+    expect(refreshed.run_id).toBeNull()
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
       expect.stringContaining('/api/admin/news/articles?topic=world+news&source=4&q=climate&page=2'),
       expect.stringContaining('/api/admin/news/articles/8'),

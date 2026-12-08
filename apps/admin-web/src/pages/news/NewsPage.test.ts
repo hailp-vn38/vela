@@ -41,7 +41,7 @@ const untranslatedArticle = { ...article, id: 42, title: 'Original headline', or
 const run = {
   id: 9,
   trigger: 'scheduled',
-  status: 'completed',
+  status: 'done',
   started_at: 1796000000,
   finished_at: 1796000005,
   stats: { sources_succeeded: 2, sources_failed: 0, articles_found: 6, articles_added: 4, titles_translated: 4, errors: [] },
@@ -58,10 +58,13 @@ describe('NewsPage.vue', () => {
     vi.mocked(newsApi.sources).mockResolvedValue([{ id: 3, name: 'Vela News', rss_url: 'https://news.example/feed', topic_id: 5, language: 'en', enabled: true, translate: 'auto', fetch_detail: true, content_selector: null, created_at: 1 }])
     vi.mocked(newsApi.topics).mockResolvedValue([{ id: 5, slug: 'world', name: 'World' }])
     vi.mocked(newsApi.latestRun).mockResolvedValue(run)
-    vi.mocked(newsApi.refresh).mockResolvedValue({ accepted: true })
+    vi.mocked(newsApi.refresh).mockResolvedValue({ accepted: true, run_id: null })
   })
 
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
 
   it('shows the filtered article list, translation marker, latest run, and settings link', async () => {
     const wrapper = mount(NewsPage, { global: { stubs } })
@@ -71,7 +74,7 @@ describe('NewsPage.vue', () => {
     expect(wrapper.find('[data-testid="news-article-41"]').text()).toContain('Vela News')
     expect(wrapper.find('[data-testid="news-translated-marker"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="news-original-marker"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="news-latest-run"]').text()).toContain('completed')
+    expect(wrapper.find('[data-testid="news-latest-run"]').text()).toContain('done')
     expect(wrapper.find('[data-testid="news-settings-link"]').attributes('href')).toBe('/news/settings')
     expect(newsApi.articles).toHaveBeenCalledWith({ topic: undefined, source: undefined, q: undefined, page: 1 }, expect.any(AbortSignal))
 
@@ -92,14 +95,77 @@ describe('NewsPage.vue', () => {
     wrapper.unmount()
   })
 
-  it('accepts a manual refresh and refreshes the latest run status', async () => {
+  it('ignores the previous run and reloads after the long manual run finishes', async () => {
     const wrapper = mount(NewsPage, { global: { stubs } })
     await flushPromises()
+
+    vi.useFakeTimers()
+    const manualRun = { ...run, id: 10, trigger: 'manual', status: 'running' }
+    const completedRun = { ...manualRun, status: 'done' }
+    const previouslyRunning = { ...run, status: 'running' }
+    let pollCount = 0
+    vi.mocked(newsApi.latestRun).mockImplementation(async () => {
+      pollCount += 1
+      if (pollCount === 1) return previouslyRunning
+      if (pollCount === 2) return run
+      return pollCount > 121 ? completedRun : manualRun
+    })
+
     await wrapper.get('[data-testid="news-refresh-now"]').trigger('click')
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(121_000)
     await flushPromises()
 
     expect(newsApi.refresh).toHaveBeenCalledOnce()
-    expect(newsApi.latestRun).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(newsApi.latestRun).mock.calls.length).toBeGreaterThan(120)
+    expect(newsApi.articles).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('[data-testid="news-latest-run"]').text()).toContain('done')
+
+    wrapper.unmount()
+  })
+
+  it('follows the active run returned when refresh is coalesced', async () => {
+    const wrapper = mount(NewsPage, { global: { stubs } })
+    await flushPromises()
+
+    vi.useFakeTimers()
+    const activeRun = { ...run, id: 10, trigger: 'manual', status: 'running' }
+    vi.mocked(newsApi.refresh).mockResolvedValueOnce({ accepted: true, run_id: activeRun.id })
+    vi.mocked(newsApi.latestRun)
+      .mockResolvedValueOnce(run)
+      .mockResolvedValueOnce(activeRun)
+      .mockResolvedValueOnce({ ...activeRun, status: 'done' })
+
+    await wrapper.get('[data-testid="news-refresh-now"]').trigger('click')
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(1_000)
+    await flushPromises()
+
+    expect(newsApi.latestRun).toHaveBeenCalledTimes(4)
+    expect(newsApi.articles).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('[data-testid="news-latest-run"]').text()).toContain('done')
+    wrapper.unmount()
+  })
+
+  it('releases the refresh button if the server never finishes the run', async () => {
+    const wrapper = mount(NewsPage, { global: { stubs } })
+    await flushPromises()
+
+    vi.useFakeTimers()
+    const activeRun = { ...run, id: 10, trigger: 'manual', status: 'running' }
+    let pollCount = 0
+    vi.mocked(newsApi.latestRun).mockImplementation(async () => {
+      pollCount += 1
+      return pollCount === 1 ? run : activeRun
+    })
+
+    await wrapper.get('[data-testid="news-refresh-now"]').trigger('click')
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(601_000)
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toContain('still running')
+    expect(wrapper.get('[data-testid="news-refresh-now"]').attributes('disabled')).toBeUndefined()
     wrapper.unmount()
   })
 })

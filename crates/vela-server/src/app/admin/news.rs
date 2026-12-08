@@ -81,10 +81,21 @@ async fn refresh(State(state): State<AppState>, request: Request) -> Response {
     let Some(news) = state.news.as_ref() else {
         return unavailable(&request);
     };
-    news.refresh();
+    if !state
+        .background_started
+        .load(std::sync::atomic::Ordering::Acquire)
+        || state.lifecycle.stopping().is_cancelled()
+    {
+        return common::error(
+            &request,
+            StatusCode::SERVICE_UNAVAILABLE,
+            "news_scheduler_unavailable",
+        );
+    }
+    let run_id = news.request_refresh();
     (
         StatusCode::ACCEPTED,
-        Json(serde_json::json!({ "accepted": true })),
+        Json(serde_json::json!({ "accepted": true, "run_id": run_id })),
     )
         .into_response()
 }

@@ -3250,6 +3250,30 @@
           "response": []
         }
       ]
+    },
+    {
+      "name": "08 - News",
+      "auth": {
+        "type": "bearer",
+        "bearer": [{ "key": "token", "value": "{{admin_web_token}}", "type": "string" }]
+      },
+      "item": [
+        { "name": "List articles", "request": { "method": "GET", "header": [], "url": "{{base_url}}/api/admin/news/articles?topic=technology&page=1", "description": "Optional filters: topic, source, q, page." }, "response": [] },
+        { "name": "Article detail", "request": { "method": "GET", "header": [], "url": "{{base_url}}/api/admin/news/articles/{{news_article_id}}", "description": "Returns Markdown; the first request may take time while the article is fetched." }, "response": [] },
+        { "name": "Refresh now", "request": { "method": "POST", "header": [], "url": "{{base_url}}/api/admin/news/refresh", "description": "Returns 202 with run_id when a run has started; run_id is null while the scheduler is starting it. Returns 503 news_scheduler_unavailable when the scheduler is stopped." }, "response": [] },
+        { "name": "Latest run", "request": { "method": "GET", "header": [], "url": "{{base_url}}/api/admin/news/runs/latest" }, "response": [] },
+        { "name": "List sources", "request": { "method": "GET", "header": [], "url": "{{base_url}}/api/admin/news/sources" }, "response": [] },
+        { "name": "Create source", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json", "type": "text" }], "url": "{{base_url}}/api/admin/news/sources", "body": { "mode": "raw", "raw": "{\n  \"name\": \"Example feed\",\n  \"rss_url\": \"https://example.com/feed.xml\",\n  \"topic_id\": 1,\n  \"language\": \"en\",\n  \"enabled\": true,\n  \"translate\": \"auto\",\n  \"fetch_detail\": true,\n  \"content_selector\": null\n}", "options": { "raw": { "language": "json" } } } }, "response": [] },
+        { "name": "Test RSS source", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json", "type": "text" }], "url": "{{base_url}}/api/admin/news/sources/test", "body": { "mode": "raw", "raw": "{\n  \"rss_url\": \"https://example.com/feed.xml\"\n}", "options": { "raw": { "language": "json" } } } }, "response": [] },
+        { "name": "Update source", "request": { "method": "PUT", "header": [{ "key": "Content-Type", "value": "application/json", "type": "text" }], "url": "{{base_url}}/api/admin/news/sources/{{news_source_id}}", "description": "News CRUD uses the last-write-wins exception documented in ADR 0168; no If-Match header.", "body": { "mode": "raw", "raw": "{\n  \"content_selector\": \"article\",\n  \"fetch_detail\": true\n}", "options": { "raw": { "language": "json" } } } }, "response": [] },
+        { "name": "Delete source", "request": { "method": "DELETE", "header": [], "url": "{{base_url}}/api/admin/news/sources/{{news_source_id}}" }, "response": [] },
+        { "name": "List topics", "request": { "method": "GET", "header": [], "url": "{{base_url}}/api/admin/news/topics" }, "response": [] },
+        { "name": "Create topic", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json", "type": "text" }], "url": "{{base_url}}/api/admin/news/topics", "body": { "mode": "raw", "raw": "{\n  \"slug\": \"example\",\n  \"name\": \"Example\"\n}", "options": { "raw": { "language": "json" } } } }, "response": [] },
+        { "name": "Update topic", "request": { "method": "PUT", "header": [{ "key": "Content-Type", "value": "application/json", "type": "text" }], "url": "{{base_url}}/api/admin/news/topics/{{news_topic_id}}", "description": "News CRUD uses the last-write-wins exception documented in ADR 0168; no If-Match header.", "body": { "mode": "raw", "raw": "{\n  \"name\": \"Updated name\"\n}", "options": { "raw": { "language": "json" } } } }, "response": [] },
+        { "name": "Delete topic", "request": { "method": "DELETE", "header": [], "url": "{{base_url}}/api/admin/news/topics/{{news_topic_id}}" }, "response": [] },
+        { "name": "Get settings", "request": { "method": "GET", "header": [], "url": "{{base_url}}/api/admin/news/settings" }, "response": [] },
+        { "name": "Update settings", "request": { "method": "PUT", "header": [{ "key": "Content-Type", "value": "application/json", "type": "text" }], "url": "{{base_url}}/api/admin/news/settings", "description": "News CRUD uses the last-write-wins exception documented in ADR 0168; no If-Match header.", "body": { "mode": "raw", "raw": "{\n  \"refresh_times\": [\"06:00\", \"18:00\"],\n  \"timezone\": \"Asia/Ho_Chi_Minh\",\n  \"target_language\": \"vi\",\n  \"llm_enabled\": true\n}", "options": { "raw": { "language": "json" } } } }, "response": [] }
+      ]
     }
   ],
   "variable": [
@@ -3424,6 +3448,9 @@
     {"key": "inference_api_key", "value": "", "type": "string"},
     {"key": "inference_key_id", "value": "", "type": "string"},
     {"key": "inference_key_revision", "value": "1", "type": "string"},
-    {"key": "inference_model", "value": "smart", "type": "string"}
+    {"key": "inference_model", "value": "smart", "type": "string"},
+    {"key": "news_article_id", "value": "1", "type": "string"},
+    {"key": "news_source_id", "value": "1", "type": "string"},
+    {"key": "news_topic_id", "value": "1", "type": "string"}
   ]
 }

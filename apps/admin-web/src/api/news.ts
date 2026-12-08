@@ -38,8 +38,8 @@ export const newsApi = {
   latestRun(signal?: AbortSignal) {
     return requestJson<NewsRun | null>(`${BASE}/runs/latest`, {}, { signal })
   },
-  refresh() {
-    return requestJson<{ accepted: boolean }>(`${BASE}/refresh`, jsonRequest('POST', {}))
+  refresh(signal?: AbortSignal) {
+    return requestJson<{ accepted: boolean; run_id: number | null }>(`${BASE}/refresh`, jsonRequest('POST', {}), { signal })
   },
   sources(signal?: AbortSignal) {
     return requestJson<NewsSource[]>(`${BASE}/sources`, {}, { signal })

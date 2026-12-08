@@ -96,20 +96,39 @@ jwt_secret = "news-test-jwt-signing-secret-0123456789"
     )
     .unwrap();
 
+    let feed_release = Arc::new(tokio::sync::Notify::new());
+    let feed_release_for_server = Arc::clone(&feed_release);
     let feed_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let feed_url = format!("http://{}/feed.xml", feed_listener.local_addr().unwrap());
+    let slow_feed_url = format!("http://{}/slow.xml", feed_listener.local_addr().unwrap());
     let feed_server = tokio::spawn(async move {
+        const RSS: &str = r#"<?xml version="1.0"?><rss version="2.0"><channel><title>Test</title><item><title>Feed story</title><link>https://example.com/feed-story</link><description>Feed description</description></item></channel></rss>"#;
+        let slow_feed_release = Arc::clone(&feed_release_for_server);
         axum::serve(
             feed_listener,
-            Router::new().route(
-                "/feed.xml",
-                get(|| async {
-                    (
-                        [(axum::http::header::CONTENT_TYPE, "application/rss+xml")],
-                        r#"<?xml version="1.0"?><rss version="2.0"><channel><title>Test</title><item><title>Feed story</title><link>https://example.com/feed-story</link><description>Feed description</description></item></channel></rss>"#,
-                    )
-                }),
-            ),
+            Router::new()
+                .route(
+                    "/feed.xml",
+                    get(|| async {
+                        (
+                            [(axum::http::header::CONTENT_TYPE, "application/rss+xml")],
+                            RSS,
+                        )
+                    }),
+                )
+                .route(
+                    "/slow.xml",
+                    get(move || {
+                        let feed_release = Arc::clone(&slow_feed_release);
+                        async move {
+                            feed_release.notified().await;
+                            (
+                                [(axum::http::header::CONTENT_TYPE, "application/rss+xml")],
+                                RSS,
+                            )
+                        }
+                    }),
+                ),
         )
         .await
         .unwrap();
@@ -199,10 +218,10 @@ jwt_secret = "news-test-jwt-signing-secret-0123456789"
         .bearer_auth(&token)
         .json(&NewSource {
             name: "Admin test source".into(),
-            rss_url: feed_url.clone(),
+            rss_url: slow_feed_url,
             topic_id: technology.id,
             language: "en".into(),
-            enabled: false,
+            enabled: true,
             translate: "auto".into(),
             fetch_detail: true,
             content_selector: None,
@@ -248,17 +267,6 @@ jwt_secret = "news-test-jwt-signing-secret-0123456789"
         .unwrap();
     assert_eq!(updated_source["name"], "Renamed source");
     assert_eq!(updated_source["content_selector"], "article");
-    assert_eq!(
-        client
-            .delete(format!("{base}/api/admin/news/sources/{created_source_id}"))
-            .bearer_auth(&token)
-            .send()
-            .await
-            .unwrap()
-            .status(),
-        StatusCode::NO_CONTENT
-    );
-
     let created_topic: Value = client
         .post(format!("{base}/api/admin/news/topics"))
         .bearer_auth(&token)
@@ -356,6 +364,39 @@ jwt_secret = "news-test-jwt-signing-secret-0123456789"
         .await
         .unwrap();
     assert_eq!(refresh.status(), StatusCode::ACCEPTED);
+    let refresh: Value = refresh.json().await.unwrap();
+    assert_eq!(refresh["accepted"], true);
+    assert!(refresh["run_id"].is_null() || refresh["run_id"].as_i64().is_some());
+    let active_run = tokio::time::timeout(Duration::from_secs(3), async {
+        loop {
+            let response = client
+                .get(format!("{base}/api/admin/news/runs/latest"))
+                .bearer_auth(&token)
+                .send()
+                .await
+                .unwrap();
+            let value: Value = response.json().await.unwrap();
+            if value["status"] == "running" {
+                break value;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the manual refresh should start and remain active while the RSS feed is gated");
+    let joined_refresh: Value = client
+        .post(format!("{base}/api/admin/news/refresh"))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(joined_refresh["run_id"], active_run["id"]);
+    feed_release.notify_one();
     let run = tokio::time::timeout(Duration::from_secs(3), async {
         loop {
             let response = client
@@ -374,6 +415,18 @@ jwt_secret = "news-test-jwt-signing-secret-0123456789"
     .await
     .expect("refresh request should be consumed by the startup scheduler");
     assert_eq!(run["trigger"], "manual");
+    assert_eq!(run["id"], active_run["id"]);
+
+    assert_eq!(
+        client
+            .delete(format!("{base}/api/admin/news/sources/{created_source_id}"))
+            .bearer_auth(&token)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::NO_CONTENT
+    );
 
     tokio::time::timeout(Duration::from_secs(2), lifecycle.shutdown())
         .await
@@ -388,7 +441,7 @@ jwt_secret = "news-test-jwt-signing-secret-0123456789"
             .await
             .unwrap()
             .status(),
-        StatusCode::ACCEPTED
+        StatusCode::SERVICE_UNAVAILABLE
     );
     tokio::time::sleep(Duration::from_millis(100)).await;
     let latest: Value = client

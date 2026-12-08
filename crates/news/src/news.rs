@@ -72,6 +72,7 @@ struct NewsInner {
 struct RefreshState {
     running: bool,
     pending: bool,
+    active_run_id: Option<i64>,
 }
 
 impl News {
@@ -130,16 +131,26 @@ impl News {
 
     /// Requests a run and returns immediately. Multiple calls during one run coalesce.
     pub fn refresh(&self) {
+        let _ = self.request_refresh();
+    }
+
+    /// Requests a run and returns its ID when it has already started.
+    /// A `None` result means the scheduler will create the run asynchronously.
+    pub fn request_refresh(&self) -> Option<i64> {
         let mut state = self
             .inner
             .refresh_state
             .lock()
             .expect("news refresh state lock poisoned");
-        if !state.running {
+        let active_run_id = if state.running {
+            state.active_run_id
+        } else {
             state.pending = true;
-        }
+            None
+        };
         drop(state);
         self.inner.refresh_notify.notify_one();
+        active_run_id
     }
 
     /// Runs the collection loop until the caller cancels it.
@@ -202,7 +213,7 @@ impl News {
     }
 
     async fn run_collection(&self, trigger: &str, cancellation: &CancellationToken) {
-        {
+        let run_id = {
             let mut state = self
                 .inner
                 .refresh_state
@@ -210,12 +221,18 @@ impl News {
                 .expect("news refresh state lock poisoned");
             state.running = true;
             state.pending = false;
-        }
-        let run_id = match self.inner.store.begin_run(trigger, self.now()) {
-            Ok(id) => id,
-            Err(_) => {
-                self.finish_refresh_state();
-                return;
+            state.active_run_id = None;
+            match self.inner.store.begin_run(trigger, self.now()) {
+                Ok(id) => {
+                    state.active_run_id = Some(id);
+                    id
+                }
+                Err(_) => {
+                    state.running = false;
+                    state.pending = false;
+                    state.active_run_id = None;
+                    return;
+                }
             }
         };
         let mut stats = RunStats::default();
@@ -227,12 +244,19 @@ impl News {
             }
         };
         let status = if completed { "done" } else { "aborted" };
+        // A refresh received while this run was active belongs to this run.
+        let mut state = self
+            .inner
+            .refresh_state
+            .lock()
+            .expect("news refresh state lock poisoned");
         let _ = self
             .inner
             .store
             .finish_run(run_id, status, self.now(), &stats);
-        // A refresh received while this run was active belongs to this run.
-        self.finish_refresh_state();
+        state.running = false;
+        state.pending = false;
+        state.active_run_id = None;
     }
 
     fn take_manual_refresh(&self) -> bool {
@@ -247,16 +271,6 @@ impl News {
         } else {
             false
         }
-    }
-
-    fn finish_refresh_state(&self) {
-        let mut state = self
-            .inner
-            .refresh_state
-            .lock()
-            .expect("news refresh state lock poisoned");
-        state.running = false;
-        state.pending = false;
     }
 }
 

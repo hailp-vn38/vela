@@ -1,6 +1,6 @@
 # News
 
-Status: ready-for-agent
+Status: ready-for-human
 
 Thiết kế: [docs/news-design.md](../../docs/news-design.md). Quyết định: [ADR 0168](../../docs/adr/0168-news-crate-and-on-demand-article-detail.md).
 
@@ -15,3 +15,7 @@ Gom cụm sự kiện, chấm điểm, bản tin TTS, HMI, binary MCP, crate `we
 ## Thứ tự
 
 01 (xong) → 02 → (03, 04, 05, 06) → 07 → 08.
+
+## Comments
+
+- Tickets 01–07 resolved; ticket 08 implementation and automated gates are complete. The required real-Vela UI smoke remains for a human because no server is listening on `127.0.0.1:8000`; see ticket 08.
