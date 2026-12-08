@@ -1,8 +1,8 @@
 use super::support::*;
 use orchestrator::test_support::ScriptedGateway;
 use orchestrator::{
-    CreateTask, FeedItem, GatewayError, PageRequest, ScopeFilter, TaskEvent, TaskFilter, TaskScope,
-    TaskSource, TaskStatus,
+    CreateTask, FeedItem, GatewayError, Orchestrator, PageRequest, ScopeFilter, TaskEvent,
+    TaskFilter, TaskScope, TaskSource, TaskStatus,
 };
 use std::time::Duration;
 
@@ -126,7 +126,16 @@ async fn watcher_projects_message_and_tool_progress() {
     let gw = ScriptedGateway::new();
     gw.hold();
     gw.push_text("only answer");
-    let o = env.build(&gw).await;
+    // Settle only on the run's terminal event, which follows `message.committed` in the feed: a
+    // periodic refresh can see the finished run in the store before its events are published.
+    let mut cfg = env.config();
+    cfg.runtime.snapshot_refresh = Duration::from_secs(60);
+    let o = Orchestrator::builder(cfg)
+        .gateway(gw.clone())
+        .agents(Env::agents())
+        .build()
+        .await
+        .unwrap();
     let mut sub = o.tasks().subscribe(TaskScope::default()).unwrap();
     let task = o.tasks().create(CreateTask::new("t", "go")).await.unwrap();
     // Execution events are hints: let the watcher attach before the run produces any.

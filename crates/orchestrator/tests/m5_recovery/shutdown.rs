@@ -113,13 +113,15 @@ async fn at41_forced_shutdown_releases_owner_without_replaying_unknown_mutation(
     let (mt, runs) = Probe::new(
         "mt",
         ToolEffect::Mutating,
-        Behavior::Ignore(Duration::from_millis(1500)),
+        Behavior::Ignore(Duration::from_secs(10)),
     );
     let gw = ScriptedGateway::new();
     gw.push_tool_calls("", vec![("c1", "mt", json!({"text": "a"}))]);
     gw.push_text("never");
     let mut cfg = env.config(env.agents(&["mt"]));
-    cfg.runtime.shutdown_grace = Duration::from_millis(200);
+    // The tool is abandoned at half the grace; the other half records the interrupted run and
+    // releases the store, which a loaded CI runner needs more than 100ms for.
+    cfg.runtime.shutdown_grace = Duration::from_secs(2);
     let o = build(cfg, &gw, vec![mt.clone()]).await.unwrap();
     let sid = o.sessions().create(&alice(), "root").await.unwrap();
     let t = o.sessions().submit(&alice(), &sid, "go").await.unwrap();
