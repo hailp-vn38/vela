@@ -10,6 +10,12 @@ pub enum NewsError {
     InvalidUrl,
     #[error("URL resolves to a private or local address")]
     BlockedAddress,
+    #[error("feed is not valid RSS or Atom XML")]
+    InvalidFeed,
+    #[error("feed request failed: {0}")]
+    Feed(String),
+    #[error("feed returned HTTP status {0}")]
+    FeedStatus(u16),
     #[error("invalid input: {0}")]
     InvalidInput(String),
     #[error("not found: {0}")]

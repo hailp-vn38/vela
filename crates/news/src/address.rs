@@ -1,5 +1,6 @@
 use std::net::{IpAddr, SocketAddr};
 
+use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use tokio::net::lookup_host;
 use url::{Host, Url};
 
@@ -21,6 +22,44 @@ pub(crate) async fn checked_http_url(
         check_host(&url).await?;
     }
     Ok(url.to_string())
+}
+
+/// DNS resolver used by feed requests so every actual connection is checked,
+/// including when a hostname changes addresses between validation and connect.
+pub(crate) struct GuardedResolver {
+    allow_private_hosts: bool,
+}
+
+impl GuardedResolver {
+    pub(crate) fn new(allow_private_hosts: bool) -> Self {
+        Self {
+            allow_private_hosts,
+        }
+    }
+}
+
+impl Resolve for GuardedResolver {
+    fn resolve(&self, name: Name) -> Resolving {
+        let host = name.as_str().to_owned();
+        let allow_private_hosts = self.allow_private_hosts;
+        Box::pin(async move {
+            let addresses = lookup_host((host.as_str(), 0))
+                .await
+                .map_err(|error| Box::new(error) as Box<dyn std::error::Error + Send + Sync>)?
+                .collect::<Vec<SocketAddr>>();
+            let allowed = addresses
+                .into_iter()
+                .filter(|address| allow_private_hosts || !is_blocked_ip(address.ip()))
+                .collect::<Vec<_>>();
+            if allowed.is_empty() {
+                return Err(
+                    Box::new(std::io::Error::other("host has no allowed addresses"))
+                        as Box<dyn std::error::Error + Send + Sync>,
+                );
+            }
+            Ok(Box::new(allowed.into_iter()) as Addrs)
+        })
+    }
 }
 
 async fn check_host(url: &Url) -> Result<(), NewsError> {
@@ -52,7 +91,7 @@ async fn check_host(url: &Url) -> Result<(), NewsError> {
     Ok(())
 }
 
-fn is_blocked_ip(ip: IpAddr) -> bool {
+pub(crate) fn is_blocked_ip(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(ip) => {
             ip.is_private() || ip.is_loopback() || ip.is_link_local() || ip.is_unspecified()

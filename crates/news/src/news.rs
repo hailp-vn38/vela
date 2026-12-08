@@ -1,13 +1,19 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use tokio::sync::Notify;
+use tokio_util::sync::CancellationToken;
 
 use crate::ports::Llm;
 use crate::{
-    ArticlePage, ArticleQuery, NewSource, NewsConfig, NewsError, NewsSource, NewsTopic, PageSource,
-    SourcePatch, TopicInput, TopicPatch, address,
+    ArticlePage, ArticleQuery, FeedItem, NewSource, NewsConfig, NewsError, NewsSource, NewsTopic,
+    PageSource, SourcePatch, TopicInput, TopicPatch, address,
     clock::{Clock, SystemClock},
-    store::Store,
+    collect,
+    feed::FeedClient,
+    schedule,
+    store::{RunStats, RunSummary, Store},
 };
 
 #[derive(Clone)]
@@ -52,6 +58,16 @@ struct NewsInner {
     ports: Ports,
     store: Store,
     clock: Arc<dyn Clock>,
+    feed_client: FeedClient,
+    refresh_notify: Notify,
+    settings_notify: Notify,
+    refresh_state: Mutex<RefreshState>,
+}
+
+#[derive(Default)]
+struct RefreshState {
+    running: bool,
+    pending: bool,
 }
 
 impl News {
@@ -64,6 +80,7 @@ impl News {
         ports: Ports,
         clock: Arc<dyn Clock>,
     ) -> Result<Self, NewsError> {
+        let feed_client = FeedClient::new(&config.user_agent, config.allow_private_hosts)?;
         let store = Store::open(&config.db_path, clock.now_unix_seconds())?;
         Ok(Self {
             inner: Arc::new(NewsInner {
@@ -71,6 +88,10 @@ impl News {
                 ports,
                 store,
                 clock,
+                feed_client,
+                refresh_notify: Notify::new(),
+                settings_notify: Notify::new(),
+                refresh_state: Mutex::new(RefreshState::default()),
             }),
         })
     }
@@ -88,12 +109,60 @@ impl News {
     }
 
     pub fn update_settings(&self, patch: NewsSettingsPatch) -> Result<NewsSettings, NewsError> {
-        self.inner.store.update_settings(patch)
+        let settings = self.inner.store.update_settings(patch)?;
+        self.inner.settings_notify.notify_one();
+        Ok(settings)
     }
 
     pub fn articles(&self, query: &ArticleQuery) -> Result<ArticlePage, NewsError> {
         let settings = self.settings()?;
         self.inner.store.articles(query, &settings.target_language)
+    }
+
+    pub fn latest_run(&self) -> Result<Option<RunSummary>, NewsError> {
+        self.inner.store.latest_run()
+    }
+
+    /// Requests a run and returns immediately. Multiple calls during one run coalesce.
+    pub fn refresh(&self) {
+        let mut state = self
+            .inner
+            .refresh_state
+            .lock()
+            .expect("news refresh state lock poisoned");
+        if !state.running {
+            state.pending = true;
+        }
+        drop(state);
+        self.inner.refresh_notify.notify_one();
+    }
+
+    /// Runs the collection loop until the caller cancels it.
+    pub async fn run_schedule(self, cancellation: CancellationToken) {
+        loop {
+            if cancellation.is_cancelled() {
+                break;
+            }
+            let delay = match self
+                .settings()
+                .and_then(|settings| schedule::next_run_at(self.now(), &settings))
+            {
+                Ok(next) => Duration::from_secs(next.saturating_sub(self.now()) as u64),
+                Err(_) => Duration::from_secs(60),
+            };
+            tokio::select! {
+                _ = cancellation.cancelled() => break,
+                _ = self.inner.settings_notify.notified() => {}
+                _ = self.inner.refresh_notify.notified() => {
+                    if self.take_manual_refresh() {
+                        self.run_collection("manual", &cancellation).await;
+                    }
+                }
+                _ = tokio::time::sleep(delay) => {
+                    self.run_collection("schedule", &cancellation).await;
+                }
+            }
+        }
     }
 
     pub(crate) fn now(&self) -> i64 {
@@ -104,9 +173,70 @@ impl News {
         &self.inner.store
     }
 
-    #[allow(dead_code)]
+    pub(crate) fn feed_client(&self) -> &FeedClient {
+        &self.inner.feed_client
+    }
+
     pub(crate) fn ports(&self) -> &Ports {
         &self.inner.ports
+    }
+
+    async fn run_collection(&self, trigger: &str, cancellation: &CancellationToken) {
+        {
+            let mut state = self
+                .inner
+                .refresh_state
+                .lock()
+                .expect("news refresh state lock poisoned");
+            state.running = true;
+            state.pending = false;
+        }
+        let run_id = match self.inner.store.begin_run(trigger, self.now()) {
+            Ok(id) => id,
+            Err(_) => {
+                self.finish_refresh_state();
+                return;
+            }
+        };
+        let mut stats = RunStats::default();
+        let completed = match collect::collect(self, cancellation, &mut stats).await {
+            Ok(completed) => completed,
+            Err(error) => {
+                stats.errors.push(error.to_string());
+                false
+            }
+        };
+        let status = if completed { "done" } else { "aborted" };
+        let _ = self
+            .inner
+            .store
+            .finish_run(run_id, status, self.now(), &stats);
+        // A refresh received while this run was active belongs to this run.
+        self.finish_refresh_state();
+    }
+
+    fn take_manual_refresh(&self) -> bool {
+        let mut state = self
+            .inner
+            .refresh_state
+            .lock()
+            .expect("news refresh state lock poisoned");
+        if state.pending {
+            state.pending = false;
+            true
+        } else {
+            false
+        }
+    }
+
+    fn finish_refresh_state(&self) {
+        let mut state = self
+            .inner
+            .refresh_state
+            .lock()
+            .expect("news refresh state lock poisoned");
+        state.running = false;
+        state.pending = false;
     }
 }
 
@@ -133,6 +263,10 @@ impl Sources<'_> {
             );
         }
         self.news.inner.store.update_source(id, patch)
+    }
+
+    pub async fn test_feed(&self, url: &str) -> Result<Vec<FeedItem>, NewsError> {
+        self.news.inner.feed_client.fetch(url).await
     }
 
     pub fn remove(&self, id: i64) -> Result<(), NewsError> {
