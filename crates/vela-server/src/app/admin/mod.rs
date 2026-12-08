@@ -13,6 +13,7 @@ mod knowledge;
 mod llm_gateway;
 mod mcp;
 mod middleware;
+pub(super) mod news;
 mod notifications;
 mod providers;
 mod router;
