@@ -27,5 +27,5 @@ url.workspace = true
 axum.workspace = true
 news = { path = ".", features = ["test-support"] }
 tempfile = "3.25"
-tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
 tokio-util.workspace = true

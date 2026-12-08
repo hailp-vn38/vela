@@ -55,7 +55,7 @@ pub trait PageSource: Send + Sync {
 }
 
 #[async_trait]
-pub trait LoadedPage: Send {
+pub trait LoadedPage: Send + Sync {
     /// `None` = selector không khớp. `selector = None` = cả trang.
     async fn markdown(&self, selector: Option<&str>, max_bytes: u32)
         -> Result<Option<String>, PageError>;
@@ -67,6 +67,8 @@ pub trait Llm: Send + Sync {
     async fn complete(&self, system: &str, user: &str) -> Result<String, LlmError>;
 }
 ```
+
+`LoadedPage` is `Sync` because its asynchronous `markdown(&self, ...)` calls must remain `Send` when the server runs them in request tasks.
 
 - Trang được mở **một lần**, crate thử chuỗi selector trên trang đó (mục 6). Chuỗi selector và quy tắc 1 500 ký tự nằm trong crate; bản cài đặt trong vela chỉ chuyển sang `LP.dump` / `LP.getMarkdown`.
 - Trang lỗi chỉ được nhận diện ở `open`: bản cài đặt trong vela kiểm `PageLoad.http_status` và `page_status()` (`httpStatus`, `botChallenge`, `navigateError`) rồi trả `PageError`, nên trang 403, trang chặn bot hay trang báo lỗi không bao giờ vào cache.
