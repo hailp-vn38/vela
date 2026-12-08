@@ -5361,6 +5361,7 @@ dependencies = [
  "md-5 0.10.6",
  "ndarray",
  "ndarray-npy",
+ "news",
  "opus2",
  "orchestrator",
  "ort",

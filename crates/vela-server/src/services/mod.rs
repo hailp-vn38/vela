@@ -7,6 +7,7 @@ pub mod llm_usage;
 pub mod memory;
 pub mod notification_hub;
 pub mod notifications;
+pub(crate) mod news;
 pub mod provider;
 pub mod system;
 pub mod task_flow;

@@ -53,7 +53,10 @@ async fn send_command_error(socket: &mut TestSocket, command: &Value, code: i64)
         .send(Message::Text(
             json!({
                 "id": command["id"],
-                "error": {"code": code, "message": "unsupported"}
+                "error": {
+                    "code": code,
+                    "message": if code == -31998 { "InvalidParams" } else { "unsupported" }
+                }
             })
             .to_string()
             .into(),
@@ -185,6 +188,104 @@ async fn browser_session_uses_one_flattened_target_and_disposes_its_context_once
     assert_eq!(page.final_url, "https://example.test/final");
 
     session.close().await;
+    session.close().await;
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn browser_session_calls_typed_lp_markdown_status_and_loading_methods() {
+    let (endpoint, server) = fake_browser(|mut socket| async move {
+        create_session(&mut socket).await;
+
+        let dump = next_command(&mut socket, "LP.dump").await;
+        assert_eq!(dump["params"]["format"], "markdown");
+        assert_eq!(dump["params"]["selector"], "article");
+        assert_eq!(dump["params"]["maxBytes"], 1000);
+        send_response(&mut socket, &dump, json!({"content": "Article body"})).await;
+
+        let markdown = next_command(&mut socket, "LP.getMarkdown").await;
+        assert_eq!(markdown["params"], json!({}));
+        send_response(&mut socket, &markdown, json!({"markdown": "Full page"})).await;
+
+        let status = next_command(&mut socket, "LP.getPageStatus").await;
+        assert_eq!(status["params"], json!({}));
+        send_response(
+            &mut socket,
+            &status,
+            json!({
+                "httpStatus": 403,
+                "botChallenge": "cloudflare",
+                "navigateError": "blocked"
+            }),
+        )
+        .await;
+
+        let loading = next_command(&mut socket, "LP.configureLoading").await;
+        assert_eq!(loading["params"], json!({"images": false, "media": false}));
+        send_response(&mut socket, &loading, json!({})).await;
+
+        let dispose = next_command(&mut socket, "Target.disposeBrowserContext").await;
+        send_response(&mut socket, &dispose, json!({})).await;
+    })
+    .await;
+    let connection = Arc::new(CdpConnection::connect(&endpoint, None).await.unwrap());
+    let session = CdpBrowserSession::open_with_capabilities(
+        Arc::clone(&connection),
+        &request(),
+        BrowserCapabilities {
+            lp: true,
+            ..BrowserCapabilities::default()
+        },
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+        session.page_markdown(Some("article"), 1000).await.unwrap(),
+        Some("Article body".into())
+    );
+    assert_eq!(
+        session.page_markdown(None, 1000).await.unwrap(),
+        Some("Full page".into())
+    );
+    assert_eq!(
+        session.page_status().await.unwrap(),
+        crate::browser::BrowserPageStatus {
+            http_status: Some(403),
+            bot_challenge: Some("cloudflare".into()),
+            navigate_error: Some("blocked".into()),
+        }
+    );
+    session.limit_loading().await.unwrap();
+    session.close().await;
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn browser_session_maps_lp_invalid_selector_to_none() {
+    let (endpoint, server) = fake_browser(|mut socket| async move {
+        create_session(&mut socket).await;
+
+        let dump = next_command(&mut socket, "LP.dump").await;
+        send_command_error(&mut socket, &dump, -31998).await;
+
+        let dispose = next_command(&mut socket, "Target.disposeBrowserContext").await;
+        send_response(&mut socket, &dispose, json!({})).await;
+    })
+    .await;
+    let connection = Arc::new(CdpConnection::connect(&endpoint, None).await.unwrap());
+    let session = CdpBrowserSession::open_with_capabilities(
+        Arc::clone(&connection),
+        &request(),
+        BrowserCapabilities {
+            lp: true,
+            ..BrowserCapabilities::default()
+        },
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(session.page_markdown(Some("article"), 1000).await.unwrap(), None);
     session.close().await;
     server.await.unwrap();
 }
