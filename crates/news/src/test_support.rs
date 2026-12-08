@@ -174,6 +174,14 @@ pub struct ArticleSeed {
 }
 
 pub fn insert_article(news: &News, article: ArticleSeed) -> Result<i64, NewsError> {
+    insert_article_at(news, article, news.now())
+}
+
+pub fn insert_article_at(
+    news: &News,
+    article: ArticleSeed,
+    discovered_at: i64,
+) -> Result<i64, NewsError> {
     news.store().insert_article(ArticleInsert {
         source_id: article.source_id,
         url: article.url,
@@ -182,6 +190,14 @@ pub fn insert_article(news: &News, article: ArticleSeed) -> Result<i64, NewsErro
         translated_language: article.translated_language,
         summary: article.summary,
         published_at: None,
-        discovered_at: news.now(),
+        discovered_at,
     })
+}
+
+pub fn next_scheduled_run(news: &News) -> Result<i64, NewsError> {
+    crate::schedule::next_run_at(news.now(), &news.settings()?)
+}
+
+pub fn insert_running_run(news: &News, trigger: &str) -> Result<i64, NewsError> {
+    news.store().begin_run(trigger, news.now())
 }

@@ -2572,8 +2572,11 @@ name = "news"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "axum",
+ "chrono",
  "chrono-tz",
  "news",
+ "quick-xml",
  "reqwest 0.13.5",
  "rusqlite",
  "serde",
@@ -2581,6 +2584,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.20",
  "tokio",
+ "tokio-util",
  "url",
 ]
 

@@ -118,6 +118,33 @@ pub(crate) struct ArticleInsert {
     pub discovered_at: i64,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct RunStats {
+    pub sources_succeeded: usize,
+    pub sources_failed: usize,
+    pub articles_found: usize,
+    pub articles_added: usize,
+    pub titles_translated: usize,
+    pub errors: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RunSummary {
+    pub id: i64,
+    pub trigger: String,
+    pub status: String,
+    pub started_at: i64,
+    pub finished_at: Option<i64>,
+    pub stats: RunStats,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct PendingTitle {
+    pub id: i64,
+    pub title: String,
+}
+
 pub(crate) struct Store {
     connection: Mutex<Connection>,
 }
@@ -144,6 +171,10 @@ impl Store {
             transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             transaction.commit()?;
         }
+        connection.execute(
+            "UPDATE runs SET status = 'aborted', finished_at = ?1 WHERE status = 'running'",
+            [now],
+        )?;
         Ok(Self {
             connection: Mutex::new(connection),
         })
@@ -385,12 +416,148 @@ impl Store {
         })
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn insert_article(&self, article: ArticleInsert) -> Result<i64, NewsError> {
         let connection = self.connection.lock().expect("news database lock poisoned");
+        let (id, _) = insert_article(&connection, article)?;
+        Ok(id)
+    }
+
+    pub(crate) fn insert_article_if_absent(
+        &self,
+        article: ArticleInsert,
+    ) -> Result<bool, NewsError> {
+        let connection = self.connection.lock().expect("news database lock poisoned");
+        let (_, inserted) = insert_article(&connection, article)?;
+        Ok(inserted)
+    }
+
+    pub(crate) fn begin_run(&self, trigger: &str, now: i64) -> Result<i64, NewsError> {
+        let connection = self.connection.lock().expect("news database lock poisoned");
         connection.execute(
+            "INSERT INTO runs (trigger, status, started_at, stats_json)
+             VALUES (?1, 'running', ?2, '{}')",
+            params![trigger, now],
+        )?;
+        Ok(connection.last_insert_rowid())
+    }
+
+    pub(crate) fn finish_run(
+        &self,
+        id: i64,
+        status: &str,
+        finished_at: i64,
+        stats: &RunStats,
+    ) -> Result<(), NewsError> {
+        let stats_json = serde_json::to_string(stats)
+            .map_err(|error| NewsError::InvalidInput(error.to_string()))?;
+        let connection = self.connection.lock().expect("news database lock poisoned");
+        connection.execute(
+            "UPDATE runs SET status = ?1, finished_at = ?2, stats_json = ?3 WHERE id = ?4",
+            params![status, finished_at, stats_json, id],
+        )?;
+        Ok(())
+    }
+
+    pub(crate) fn latest_run(&self) -> Result<Option<RunSummary>, NewsError> {
+        let connection = self.connection.lock().expect("news database lock poisoned");
+        connection
+            .query_row(
+                "SELECT id, trigger, status, started_at, finished_at, stats_json
+                 FROM runs ORDER BY id DESC LIMIT 1",
+                [],
+                |row| {
+                    let stats_json: String = row.get(5)?;
+                    let stats = serde_json::from_str(&stats_json).map_err(|error| {
+                        rusqlite::Error::FromSqlConversionFailure(
+                            stats_json.len(),
+                            rusqlite::types::Type::Text,
+                            Box::new(error),
+                        )
+                    })?;
+                    Ok(RunSummary {
+                        id: row.get(0)?,
+                        trigger: row.get(1)?,
+                        status: row.get(2)?,
+                        started_at: row.get(3)?,
+                        finished_at: row.get(4)?,
+                        stats,
+                    })
+                },
+            )
+            .optional()
+            .map_err(Into::into)
+    }
+
+    pub(crate) fn enabled_sources(&self) -> Result<Vec<NewsSource>, NewsError> {
+        Ok(self
+            .sources()?
+            .into_iter()
+            .filter(|source| source.enabled)
+            .collect())
+    }
+
+    pub(crate) fn pending_titles(
+        &self,
+        target_language: &str,
+    ) -> Result<Vec<PendingTitle>, NewsError> {
+        let connection = self.connection.lock().expect("news database lock poisoned");
+        let mut statement = connection.prepare(
+            "SELECT a.id, a.title FROM articles a
+             JOIN sources s ON s.id = a.source_id
+             WHERE s.enabled = 1 AND s.translate = 'auto'
+               AND lower(s.language) != lower(?1)
+               AND (a.title_translated IS NULL OR COALESCE(a.title_translated_lang, '') != ?1)
+             ORDER BY a.id",
+        )?;
+        let rows = statement.query_map([target_language], |row| {
+            Ok(PendingTitle {
+                id: row.get(0)?,
+                title: row.get(1)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    pub(crate) fn update_title_translation(
+        &self,
+        id: i64,
+        title: &str,
+        target_language: &str,
+    ) -> Result<(), NewsError> {
+        let connection = self.connection.lock().expect("news database lock poisoned");
+        connection.execute(
+            "UPDATE articles SET title_translated = ?1, title_translated_lang = ?2 WHERE id = ?3",
+            params![title, target_language, id],
+        )?;
+        Ok(())
+    }
+
+    pub(crate) fn prune(&self, now: i64) -> Result<(), NewsError> {
+        let seven_days_ago = now.saturating_sub(7 * 24 * 60 * 60);
+        let ninety_days_ago = now.saturating_sub(90 * 24 * 60 * 60);
+        let connection = self.connection.lock().expect("news database lock poisoned");
+        connection.execute(
+            "DELETE FROM article_details WHERE fetched_at < ?1",
+            [seven_days_ago],
+        )?;
+        connection.execute(
+            "DELETE FROM articles WHERE discovered_at < ?1",
+            [ninety_days_ago],
+        )?;
+        Ok(())
+    }
+}
+
+fn insert_article(
+    connection: &Connection,
+    article: ArticleInsert,
+) -> Result<(i64, bool), NewsError> {
+    let inserted = connection.execute(
             "INSERT INTO articles
                 (source_id, url_canon, title, title_translated, title_translated_lang, summary, published_at, discovered_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+             ON CONFLICT(url_canon) DO NOTHING",
             params![
                 article.source_id,
                 article.url,
@@ -402,8 +569,16 @@ impl Store {
                 article.discovered_at
             ],
         )?;
-        Ok(connection.last_insert_rowid())
-    }
+    let id = if inserted > 0 {
+        connection.last_insert_rowid()
+    } else {
+        connection.query_row(
+            "SELECT id FROM articles WHERE url_canon = ?1",
+            [&article.url],
+            |row| row.get(0),
+        )?
+    };
+    Ok((id, inserted > 0))
 }
 
 fn map_topic(row: &rusqlite::Row<'_>) -> rusqlite::Result<NewsTopic> {
