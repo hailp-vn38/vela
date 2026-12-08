@@ -1,0 +1,77 @@
+import { jsonRequest, requestJson, withQuery } from './client'
+import type {
+  NewsArticleDetail,
+  NewsArticlePage,
+  NewsFeedItem,
+  NewsRun,
+  NewsSettings,
+  NewsSettingsPatch,
+  NewsSource,
+  NewsSourceInput,
+  NewsSourcePatch,
+  NewsTopic,
+  NewsTopicInput,
+  NewsTopicPatch,
+} from './types/news'
+
+const BASE = '/api/admin/news'
+
+export interface NewsArticleQuery {
+  topic?: string
+  source?: number
+  q?: string
+  page?: number
+}
+
+export const newsApi = {
+  articles(query: NewsArticleQuery = {}, signal?: AbortSignal) {
+    return requestJson<NewsArticlePage>(withQuery(`${BASE}/articles`, {
+      topic: query.topic,
+      source: query.source,
+      q: query.q,
+      page: query.page,
+    }), {}, { signal })
+  },
+  article(id: number, signal?: AbortSignal) {
+    return requestJson<NewsArticleDetail>(`${BASE}/articles/${encodeURIComponent(id)}`, {}, { signal })
+  },
+  latestRun(signal?: AbortSignal) {
+    return requestJson<NewsRun | null>(`${BASE}/runs/latest`, {}, { signal })
+  },
+  refresh() {
+    return requestJson<{ accepted: boolean }>(`${BASE}/refresh`, jsonRequest('POST', {}))
+  },
+  sources(signal?: AbortSignal) {
+    return requestJson<NewsSource[]>(`${BASE}/sources`, {}, { signal })
+  },
+  createSource(input: NewsSourceInput) {
+    return requestJson<NewsSource>(`${BASE}/sources`, jsonRequest('POST', input))
+  },
+  updateSource(id: number, patch: NewsSourcePatch) {
+    return requestJson<NewsSource>(`${BASE}/sources/${encodeURIComponent(id)}`, jsonRequest('PUT', patch))
+  },
+  deleteSource(id: number) {
+    return requestJson<void>(`${BASE}/sources/${encodeURIComponent(id)}`, { method: 'DELETE' })
+  },
+  testSource(rss_url: string) {
+    return requestJson<NewsFeedItem[]>(`${BASE}/sources/test`, jsonRequest('POST', { rss_url }))
+  },
+  topics(signal?: AbortSignal) {
+    return requestJson<NewsTopic[]>(`${BASE}/topics`, {}, { signal })
+  },
+  createTopic(input: NewsTopicInput) {
+    return requestJson<NewsTopic>(`${BASE}/topics`, jsonRequest('POST', input))
+  },
+  updateTopic(id: number, patch: NewsTopicPatch) {
+    return requestJson<NewsTopic>(`${BASE}/topics/${encodeURIComponent(id)}`, jsonRequest('PUT', patch))
+  },
+  deleteTopic(id: number) {
+    return requestJson<void>(`${BASE}/topics/${encodeURIComponent(id)}`, { method: 'DELETE' })
+  },
+  settings(signal?: AbortSignal) {
+    return requestJson<NewsSettings>(`${BASE}/settings`, {}, { signal })
+  },
+  updateSettings(patch: NewsSettingsPatch) {
+    return requestJson<NewsSettings>(`${BASE}/settings`, jsonRequest('PUT', patch))
+  },
+}

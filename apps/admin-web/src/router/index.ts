@@ -140,6 +140,24 @@ const routes: RouteRecordRaw[] = [
     meta: { titleKey: 'jobUi.jobDetail' },
   },
   {
+    path: '/news',
+    name: 'news',
+    component: () => import('@/pages/news/NewsPage.vue'),
+    meta: { titleKey: 'news.title' },
+  },
+  {
+    path: '/news/settings',
+    name: 'news-settings',
+    component: () => import('@/pages/news/NewsSettingsPage.vue'),
+    meta: { titleKey: 'news.settingsTitle' },
+  },
+  {
+    path: '/news/articles/:articleId',
+    name: 'news-article',
+    component: () => import('@/pages/news/NewsArticlePage.vue'),
+    meta: { titleKey: 'news.title' },
+  },
+  {
     path: '/artifacts',
     name: 'artifacts',
     component: () => import('@/pages/artifacts/ArtifactsPage.vue'),
