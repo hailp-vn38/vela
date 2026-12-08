@@ -25,6 +25,7 @@ fn schema_probe_requires_the_specific_command_and_event() {
             lifecycle_events: false,
             storage_cookies: false,
             network_cookies: true,
+            lp: false,
         }
     );
 }

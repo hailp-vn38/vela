@@ -148,6 +148,36 @@ async fn browser_crawl_rejects_cookies_before_calling_adapter() {
 }
 
 #[tokio::test]
+async fn browser_news_rejects_cookies_and_allowed_hosts_before_calling_adapter() {
+    let fake = FakeBrowser::new();
+    let runtime = BrowserRuntime::new(
+        BrowserRuntimeConfig::new(1, Duration::from_millis(10))
+            .with_adapter(BrowserRole::News, Arc::new(fake.clone())),
+    );
+    let mut request_with_cookie = request(BrowserRole::News);
+    request_with_cookie.cookies.push(CookieParam {
+        name: "session".into(),
+        value: "cookie-secret".into(),
+        domain: "example.test".into(),
+        path: "/".into(),
+        secure: true,
+        expires: 0.0,
+    });
+    assert!(matches!(
+        runtime.open_session(request_with_cookie).await,
+        Err(BrowserError::Protocol(_))
+    ));
+
+    let mut request = request(BrowserRole::News);
+    request.allowed_hosts.push("example.test".into());
+    assert!(matches!(
+        runtime.open_session(request).await,
+        Err(BrowserError::Protocol(_))
+    ));
+    assert!(fake.calls().is_empty());
+}
+
+#[tokio::test]
 async fn browser_runtime_site_auth_validates_allowed_hosts_by_role() {
     let fake = FakeBrowser::new();
     let runtime = site_auth_runtime(&fake);
@@ -307,11 +337,19 @@ fn browser_runtime_config_builds_adapters_for_configured_roles() {
         }),
         trusted: None,
         site_auth: None,
+        news: Some(crate::config::BrowserEndpointConfig {
+            kind: "connect".into(),
+            endpoint: "http://localhost:9225".into(),
+        }),
     };
     let runtime = BrowserRuntime::new(BrowserRuntimeConfig::from_browser_config(&config).unwrap());
 
     assert_eq!(
         runtime.availability(BrowserRole::Crawl),
+        BrowserAvailability::Available
+    );
+    assert_eq!(
+        runtime.availability(BrowserRole::News),
         BrowserAvailability::Available
     );
     assert!(matches!(
@@ -331,6 +369,7 @@ fn browser_runtime_config_builds_site_auth_adapter() {
             kind: "connect".into(),
             endpoint: "http://localhost:9223".into(),
         }),
+        news: None,
     };
     let runtime = BrowserRuntime::new(BrowserRuntimeConfig::from_browser_config(&config).unwrap());
 

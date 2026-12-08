@@ -30,6 +30,8 @@ pub(in crate::browser) enum CdpError {
     Disconnected,
     #[error("browser operation timed out")]
     Timeout,
+    #[error("CDP command has invalid parameters")]
+    InvalidParams,
     #[error("browser protocol error: {0}")]
     Protocol(String),
 }
@@ -144,15 +146,28 @@ impl CdpConnection {
                                     let result = match value.get("error") {
                                         Some(error) => {
                                             let code = error.get("code").and_then(Value::as_i64);
-                                            let message = if code == Some(-32601) {
-                                                format!(
-                                                    "CDP command {} is unsupported",
-                                                    command.method
-                                                )
+                                            let error_name =
+                                                error.get("message").and_then(Value::as_str);
+                                            if code == Some(-31998)
+                                                && error_name.is_some_and(|name| {
+                                                    name.starts_with("InvalidParams")
+                                                })
+                                            {
+                                                Err(CdpError::InvalidParams)
                                             } else {
-                                                format!("CDP command {} failed", command.method)
-                                            };
-                                            Err(CdpError::Protocol(message))
+                                                let message = if code == Some(-32601) {
+                                                    format!(
+                                                        "CDP command {} is unsupported",
+                                                        command.method
+                                                    )
+                                                } else {
+                                                    format!(
+                                                        "CDP command {} failed",
+                                                        command.method
+                                                    )
+                                                };
+                                                Err(CdpError::Protocol(message))
+                                            }
                                         }
                                         None => {
                                             Ok(value.get("result").cloned().unwrap_or(Value::Null))

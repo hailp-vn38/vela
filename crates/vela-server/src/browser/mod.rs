@@ -23,6 +23,7 @@ pub enum BrowserRole {
     Crawl,
     Trusted,
     SiteAuth,
+    News,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -49,6 +50,13 @@ pub enum WaitUntil {
 pub struct PageLoad {
     pub http_status: Option<u16>,
     pub final_url: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BrowserPageStatus {
+    pub http_status: Option<u16>,
+    pub bot_challenge: Option<String>,
+    pub navigate_error: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -154,6 +162,28 @@ pub trait BrowserSession: Send + Sync {
     ) -> Result<Value, BrowserError>;
 
     async fn cookies(&self, urls: &[&str]) -> Result<Vec<BrowserCookie>, BrowserError>;
+
+    async fn page_markdown(
+        &self,
+        _selector: Option<&str>,
+        _max_bytes: u32,
+    ) -> Result<Option<String>, BrowserError> {
+        Err(BrowserError::Unavailable(
+            "LP page markdown is not supported by this browser".into(),
+        ))
+    }
+
+    async fn page_status(&self) -> Result<BrowserPageStatus, BrowserError> {
+        Err(BrowserError::Unavailable(
+            "LP page status is not supported by this browser".into(),
+        ))
+    }
+
+    async fn limit_loading(&self) -> Result<(), BrowserError> {
+        Err(BrowserError::Unavailable(
+            "LP loading controls are not supported by this browser".into(),
+        ))
+    }
 
     async fn close(&self);
 }

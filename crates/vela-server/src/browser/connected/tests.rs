@@ -31,6 +31,7 @@ struct FakeState {
     methods: Mutex<Vec<String>>,
     close_first_after_setup: bool,
     schema_supported: bool,
+    lp_supported: bool,
 }
 
 struct FakeServer {
@@ -41,10 +42,18 @@ struct FakeServer {
 }
 
 async fn fake_server(close_first_after_setup: bool) -> FakeServer {
-    fake_server_with(close_first_after_setup, true).await
+    fake_server_with_lp(close_first_after_setup, true, true).await
 }
 
 async fn fake_server_with(close_first_after_setup: bool, schema_supported: bool) -> FakeServer {
+    fake_server_with_lp(close_first_after_setup, schema_supported, true).await
+}
+
+async fn fake_server_with_lp(
+    close_first_after_setup: bool,
+    schema_supported: bool,
+    lp_supported: bool,
+) -> FakeServer {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let state = Arc::new(FakeState {
@@ -55,6 +64,7 @@ async fn fake_server_with(close_first_after_setup: bool, schema_supported: bool)
         methods: Mutex::new(Vec::new()),
         close_first_after_setup,
         schema_supported,
+        lp_supported,
     });
     let router = Router::new()
         .route("/json/version", get(discovery))
@@ -127,6 +137,20 @@ async fn serve_cdp(mut socket: WebSocket, state: Arc<FakeState>, connection_numb
             let response = json!({
                 "id": command["id"],
                 "error": {"code": -32601, "message": "Unknown domain: Schema"}
+            });
+            if socket
+                .send(Message::Text(response.to_string().into()))
+                .await
+                .is_err()
+            {
+                return;
+            }
+            continue;
+        }
+        if !state.lp_supported && command["method"] == "LP.version" {
+            let response = json!({
+                "id": command["id"],
+                "error": {"code": -32601, "message": "Unknown domain: LP"}
             });
             if socket
                 .send(Message::Text(response.to_string().into()))
@@ -235,6 +259,7 @@ async fn connected_browser_discovers_rewrites_host_cleans_contexts_and_caches_ca
             lifecycle_events: true,
             storage_cookies: true,
             network_cookies: true,
+            lp: true,
         }
     );
     drop(connected);
@@ -259,6 +284,50 @@ async fn connected_browser_discovers_rewrites_host_cleans_contexts_and_caches_ca
     assert_eq!(hosts.len(), 2);
     let expected_host = format!("localhost:{}", server.endpoint.rsplit(':').next().unwrap());
     assert!(hosts.iter().all(|host| *host == expected_host));
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn connected_browser_probes_lp_without_schema_and_disables_calls_when_lp_is_absent() {
+    let server = fake_server_with_lp(false, false, false).await;
+    let browser = ConnectedBrowser::new(&server.endpoint).unwrap();
+
+    let session = browser.open_session(request()).await.unwrap();
+    let result = session.page_markdown(Some("article"), 200_000).await;
+    assert!(matches!(result, Err(crate::browser::BrowserError::Unavailable(_))));
+    assert!(matches!(
+        session.page_status().await,
+        Err(crate::browser::BrowserError::Unavailable(_))
+    ));
+    assert!(matches!(
+        session.limit_loading().await,
+        Err(crate::browser::BrowserError::Unavailable(_))
+    ));
+    session.close().await;
+
+    let methods = server
+        .state
+        .methods
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone();
+    assert_eq!(methods.iter().filter(|method| *method == "LP.version").count(), 1);
+    assert!(!methods.iter().any(|method| method.starts_with("LP.") && method != "LP.version"));
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn connected_browser_detects_lp_even_when_schema_is_unavailable() {
+    let server = fake_server_with_lp(false, false, true).await;
+    let browser = ConnectedBrowser::new(&server.endpoint).unwrap();
+
+    let session = browser.open_session(request()).await.unwrap();
+    assert_eq!(session.page_status().await.unwrap(), Default::default());
+    session.close().await;
+
+    let connected = browser.state.lock().await;
+    assert!(connected.as_ref().unwrap().capabilities.lp);
+    drop(connected);
     server.stop().await;
 }
 

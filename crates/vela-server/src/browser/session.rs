@@ -21,6 +21,7 @@ const OPEN_TIMEOUT: Duration = Duration::from_secs(10);
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
 const COOKIE_TIMEOUT: Duration = Duration::from_secs(5);
 const FETCH_TIMEOUT: Duration = Duration::from_secs(5);
+const LP_TIMEOUT: Duration = Duration::from_secs(10);
 const NAVIGATION_EVENT_CAPACITY: usize = 256;
 
 static RESOURCE_BLOCKING_UNAVAILABLE_LOGGED: AtomicBool = AtomicBool::new(false);
@@ -36,6 +37,7 @@ pub(in crate::browser) struct CdpBrowserSession {
     role: BrowserRole,
     allowed_hosts: Vec<String>,
     host_violation: watch::Receiver<Option<String>>,
+    capabilities: BrowserCapabilities,
 }
 
 impl CdpBrowserSession {
@@ -221,6 +223,7 @@ impl CdpBrowserSession {
             role,
             allowed_hosts: allowed_hosts.to_vec(),
             host_violation,
+            capabilities,
         }))
     }
 
@@ -540,10 +543,106 @@ impl BrowserSession for CdpBrowserSession {
             .collect())
     }
 
+    async fn page_markdown(
+        &self,
+        selector: Option<&str>,
+        max_bytes: u32,
+    ) -> Result<Option<String>, BrowserError> {
+        self.ensure_lp_supported()?;
+        self.ensure_allowed().await?;
+        let (method, params) = match selector {
+            Some(selector) => (
+                "LP.dump",
+                json!({
+                    "format": "markdown",
+                    "selector": selector,
+                    "maxBytes": max_bytes,
+                }),
+            ),
+            None => ("LP.getMarkdown", json!({})),
+        };
+        let result = self
+            .connection
+            .send_in_session(Some(&self.session_id), method, params, LP_TIMEOUT)
+            .await;
+        let result = match result {
+            Ok(result) => result,
+            Err(CdpError::InvalidParams) if selector.is_some() => return Ok(None),
+            Err(error) => return Err(browser_error(error)),
+        };
+        let field = if selector.is_some() { "content" } else { "markdown" };
+        let markdown = result
+            .get(field)
+            .and_then(Value::as_str)
+            .ok_or_else(|| BrowserError::Protocol(format!("LP response omitted {field}")))?;
+        let end = (max_bytes as usize).min(markdown.len());
+        let mut end = end;
+        while !markdown.is_char_boundary(end) {
+            end -= 1;
+        }
+        Ok(Some(markdown[..end].to_owned()))
+    }
+
+    async fn page_status(&self) -> Result<super::BrowserPageStatus, BrowserError> {
+        self.ensure_lp_supported()?;
+        self.ensure_allowed().await?;
+        let result = self
+            .connection
+            .send_in_session(
+                Some(&self.session_id),
+                "LP.getPageStatus",
+                json!({}),
+                LP_TIMEOUT,
+            )
+            .await
+            .map_err(browser_error)?;
+        Ok(super::BrowserPageStatus {
+            http_status: result
+                .get("httpStatus")
+                .and_then(Value::as_u64)
+                .and_then(|status| u16::try_from(status).ok()),
+            bot_challenge: result
+                .get("botChallenge")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+            navigate_error: result
+                .get("navigateError")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+        })
+    }
+
+    async fn limit_loading(&self) -> Result<(), BrowserError> {
+        self.ensure_lp_supported()?;
+        self.ensure_allowed().await?;
+        self.connection
+            .send_in_session(
+                Some(&self.session_id),
+                "LP.configureLoading",
+                json!({ "images": false, "media": false }),
+                LP_TIMEOUT,
+            )
+            .await
+            .map(|_| ())
+            .map_err(browser_error)
+    }
+
     async fn close(&self) {
         if !self.closed.swap(true, Ordering::AcqRel) {
             self.event_task.abort();
             self.dispose_context().await;
+        }
+    }
+}
+
+impl CdpBrowserSession {
+    fn ensure_lp_supported(&self) -> Result<(), BrowserError> {
+        if self.capabilities.lp {
+            Ok(())
+        } else {
+            Err(BrowserError::Unavailable(
+                "LP browser commands are not supported".into(),
+            ))
         }
     }
 }
@@ -868,6 +967,9 @@ fn browser_error(error: CdpError) -> BrowserError {
         CdpError::Disconnected => BrowserError::Crashed,
         CdpError::Timeout => BrowserError::Timeout,
         CdpError::Protocol(message) => BrowserError::Protocol(message),
+        CdpError::InvalidParams => {
+            BrowserError::Protocol("invalid browser command parameters".into())
+        }
     }
 }
 
@@ -876,6 +978,7 @@ fn call_function_error(error: CdpError) -> BrowserError {
         CdpError::Disconnected => BrowserError::Crashed,
         CdpError::Timeout => BrowserError::Timeout,
         CdpError::Protocol(_) => BrowserError::Protocol("browser function call failed".into()),
+        CdpError::InvalidParams => BrowserError::Protocol("browser function call failed".into()),
     }
 }
 
