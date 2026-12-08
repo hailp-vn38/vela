@@ -484,6 +484,9 @@ acquire_timeout_secs = 10
 # [browser.trusted]
 # kind = "connect"
 # endpoint = "http://127.0.0.1:9224"
+# [browser.news]
+# kind = "connect"
+# endpoint = "http://127.0.0.1:9225"
 
 # =============================================================================
 # 9. Orchestrator, Knowledge Wiki and Memory

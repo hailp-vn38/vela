@@ -22,6 +22,20 @@ fn browser_config_defaults_capacity_and_timeout() {
 }
 
 #[test]
+fn browser_config_accepts_news_endpoint() {
+    let config = config(
+        "max_sessions = 4\n\
+         [browser.news]\nkind = \"connect\"\nendpoint = \"http://127.0.0.1:9225\"",
+    );
+
+    assert!(config.validate().is_ok());
+    assert_eq!(
+        config.news.as_ref().map(|endpoint| endpoint.endpoint.as_str()),
+        Some("http://127.0.0.1:9225")
+    );
+}
+
+#[test]
 fn browser_config_rejects_duplicate_normalized_role_endpoints() {
     let config = config(
         "max_sessions = 2\n\

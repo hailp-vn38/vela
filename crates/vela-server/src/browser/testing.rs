@@ -6,8 +6,8 @@ use std::{
 use serde_json::Value;
 
 use super::{
-    Browser, BrowserAvailability, BrowserCookie, BrowserError, BrowserRole, BrowserSession,
-    PageLoad, ResourceKind, SessionRequest, WaitUntil,
+    Browser, BrowserAvailability, BrowserCookie, BrowserError, BrowserPageStatus, BrowserRole,
+    BrowserSession, PageLoad, ResourceKind, SessionRequest, WaitUntil,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -36,6 +36,12 @@ pub enum FakeCall {
     Cookies {
         urls: Vec<String>,
     },
+    PageMarkdown {
+        selector: Option<String>,
+        max_bytes: u32,
+    },
+    PageStatus,
+    LimitLoading,
     Close,
 }
 
@@ -53,6 +59,9 @@ struct FakeState {
     evaluate_result: Option<Result<Value, BrowserError>>,
     call_function_result: Option<Result<Value, BrowserError>>,
     cookies_result: Option<Result<Vec<BrowserCookie>, BrowserError>>,
+    page_markdown_result: Option<Result<Option<String>, BrowserError>>,
+    page_status_result: Option<Result<BrowserPageStatus, BrowserError>>,
+    limit_loading_result: Option<Result<(), BrowserError>>,
 }
 
 impl FakeBrowser {
@@ -101,6 +110,27 @@ impl FakeBrowser {
             .lock()
             .expect("fake browser state")
             .cookies_result = Some(result);
+    }
+
+    pub fn set_page_markdown_result(&self, result: Result<Option<String>, BrowserError>) {
+        self.state
+            .lock()
+            .expect("fake browser state")
+            .page_markdown_result = Some(result);
+    }
+
+    pub fn set_page_status_result(&self, result: Result<BrowserPageStatus, BrowserError>) {
+        self.state
+            .lock()
+            .expect("fake browser state")
+            .page_status_result = Some(result);
+    }
+
+    pub fn set_limit_loading_result(&self, result: Result<(), BrowserError>) {
+        self.state
+            .lock()
+            .expect("fake browser state")
+            .limit_loading_result = Some(result);
     }
 }
 
@@ -208,6 +238,37 @@ impl BrowserSession for FakeSession {
             .cookies_result
             .clone()
             .unwrap_or_else(|| Ok(Vec::new()))
+    }
+
+    async fn page_markdown(
+        &self,
+        selector: Option<&str>,
+        max_bytes: u32,
+    ) -> Result<Option<String>, BrowserError> {
+        let mut state = self.state.lock().expect("fake browser state");
+        state.calls.push(FakeCall::PageMarkdown {
+            selector: selector.map(str::to_owned),
+            max_bytes,
+        });
+        state
+            .page_markdown_result
+            .clone()
+            .unwrap_or_else(|| Ok(None))
+    }
+
+    async fn page_status(&self) -> Result<BrowserPageStatus, BrowserError> {
+        let mut state = self.state.lock().expect("fake browser state");
+        state.calls.push(FakeCall::PageStatus);
+        state
+            .page_status_result
+            .clone()
+            .unwrap_or_else(|| Ok(BrowserPageStatus::default()))
+    }
+
+    async fn limit_loading(&self) -> Result<(), BrowserError> {
+        let mut state = self.state.lock().expect("fake browser state");
+        state.calls.push(FakeCall::LimitLoading);
+        state.limit_loading_result.clone().unwrap_or(Ok(()))
     }
 
     async fn close(&self) {

@@ -14,6 +14,8 @@ pub struct BrowserConfig {
     pub trusted: Option<BrowserEndpointConfig>,
     #[serde(default)]
     pub site_auth: Option<BrowserEndpointConfig>,
+    #[serde(default)]
+    pub news: Option<BrowserEndpointConfig>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -31,6 +33,7 @@ impl Default for BrowserConfig {
             crawl: None,
             trusted: None,
             site_auth: None,
+            news: None,
         }
     }
 }
@@ -57,6 +60,7 @@ impl BrowserConfig {
             ("crawl", &self.crawl),
             ("trusted", &self.trusted),
             ("site_auth", &self.site_auth),
+            ("news", &self.news),
         ] {
             let Some(endpoint) = endpoint else {
                 continue;

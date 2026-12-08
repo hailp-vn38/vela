@@ -21,6 +21,7 @@ pub(super) struct BrowserCapabilities {
     pub lifecycle_events: bool,
     pub storage_cookies: bool,
     pub network_cookies: bool,
+    pub lp: bool,
 }
 
 struct ConnectedState {
@@ -175,24 +176,31 @@ async fn cleanup_browser_contexts(connection: &CdpConnection) -> Result<(), Brow
 }
 
 async fn probe_capabilities(connection: &CdpConnection) -> BrowserCapabilities {
-    let Ok(result) = connection
+    let mut capabilities = match connection
         .send(
             "Schema.getDomains",
             serde_json::json!({}),
             CAPABILITY_TIMEOUT,
         )
         .await
-    else {
-        // Some engines (obscura) have no Schema domain. Try the features instead: a session
-        // falls back when `Fetch.enable` or `Page.setLifecycleEventsEnabled` fails.
-        return BrowserCapabilities {
-            fetch: true,
-            fetch_continue_request: true,
-            lifecycle_events: true,
-            ..BrowserCapabilities::default()
-        };
+    {
+        Ok(result) => capabilities_from_schema(&result),
+        Err(_) => {
+            // Some engines (obscura) have no Schema domain. Try the features instead: a session
+            // falls back when `Fetch.enable` or `Page.setLifecycleEventsEnabled` fails.
+            BrowserCapabilities {
+                fetch: true,
+                fetch_continue_request: true,
+                lifecycle_events: true,
+                ..BrowserCapabilities::default()
+            }
+        }
     };
-    capabilities_from_schema(&result)
+    capabilities.lp = connection
+        .send("LP.version", serde_json::json!({}), CAPABILITY_TIMEOUT)
+        .await
+        .is_ok();
+    capabilities
 }
 
 fn capabilities_from_schema(result: &Value) -> BrowserCapabilities {
@@ -204,6 +212,7 @@ fn capabilities_from_schema(result: &Value) -> BrowserCapabilities {
             && schema_has_event(result, "Page", "lifecycleEvent"),
         storage_cookies: schema_has_command(result, "Storage", "getCookies"),
         network_cookies: schema_has_command(result, "Network", "getCookies"),
+        lp: false,
     }
 }
 
@@ -244,6 +253,9 @@ fn connection_error(error: CdpError) -> BrowserError {
         CdpError::Disconnected => BrowserError::Unavailable("browser connection failed".into()),
         CdpError::Timeout => BrowserError::Timeout,
         CdpError::Protocol(message) => BrowserError::Protocol(message),
+        CdpError::InvalidParams => {
+            BrowserError::Protocol("invalid browser command parameters".into())
+        }
     }
 }
 
@@ -252,6 +264,9 @@ fn protocol_error(error: CdpError) -> BrowserError {
         CdpError::Disconnected => BrowserError::Crashed,
         CdpError::Timeout => BrowserError::Timeout,
         CdpError::Protocol(message) => BrowserError::Protocol(message),
+        CdpError::InvalidParams => {
+            BrowserError::Protocol("invalid browser command parameters".into())
+        }
     }
 }
 

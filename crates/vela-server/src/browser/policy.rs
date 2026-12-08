@@ -3,6 +3,14 @@ use url::{Host, Url};
 use super::{BrowserError, BrowserRole, SessionRequest};
 
 pub(super) fn validate_session_request(request: &mut SessionRequest) -> Result<(), BrowserError> {
+    if matches!(request.role, BrowserRole::Crawl | BrowserRole::News)
+        && !request.cookies.is_empty()
+    {
+        return Err(BrowserError::Protocol(format!(
+            "{:?} role cannot open a session with cookies",
+            request.role
+        )));
+    }
     match request.role {
         BrowserRole::SiteAuth => {
             if request.allowed_hosts.is_empty() {
@@ -29,12 +37,14 @@ pub(super) fn validate_session_request(request: &mut SessionRequest) -> Result<(
             }
             request.allowed_hosts = normalized_hosts;
         }
-        BrowserRole::Crawl | BrowserRole::Trusted if !request.allowed_hosts.is_empty() => {
+        BrowserRole::Crawl | BrowserRole::Trusted | BrowserRole::News
+            if !request.allowed_hosts.is_empty() =>
+        {
             return Err(BrowserError::Protocol(
                 "allowed_hosts is only valid for SiteAuth".into(),
             ));
         }
-        BrowserRole::Crawl | BrowserRole::Trusted => {}
+        BrowserRole::Crawl | BrowserRole::Trusted | BrowserRole::News => {}
     }
     Ok(())
 }

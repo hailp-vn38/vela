@@ -16,7 +16,7 @@ use tokio::{
 use super::policy::{host_is_allowed, url_host, validate_session_request};
 use super::{
     Browser, BrowserAvailability, BrowserCookie, BrowserError, BrowserRole, BrowserSession,
-    PageLoad, SessionRequest, WaitUntil,
+    BrowserPageStatus, PageLoad, SessionRequest, WaitUntil,
 };
 
 pub struct BrowserRuntimeConfig {
@@ -49,6 +49,7 @@ impl BrowserRuntimeConfig {
             (BrowserRole::Crawl, &config.crawl),
             (BrowserRole::Trusted, &config.trusted),
             (BrowserRole::SiteAuth, &config.site_auth),
+            (BrowserRole::News, &config.news),
         ] {
             if let Some(endpoint) = endpoint {
                 runtime = runtime.with_adapter(
@@ -136,11 +137,6 @@ impl Browser for BrowserRuntime {
         if self.stopped.load(Ordering::Acquire) {
             return Err(BrowserError::Unavailable(
                 "browser runtime is shutting down".into(),
-            ));
-        }
-        if request.role == BrowserRole::Crawl && !request.cookies.is_empty() {
-            return Err(BrowserError::Protocol(
-                "Crawl role cannot open a session with cookies".into(),
             ));
         }
         validate_session_request(&mut request)?;
@@ -265,6 +261,25 @@ impl BrowserSession for RuntimeSession {
 
     async fn cookies(&self, urls: &[&str]) -> Result<Vec<BrowserCookie>, BrowserError> {
         let result = self.inner.cookies(urls).await;
+        self.close_on_host_violation(result).await
+    }
+
+    async fn page_markdown(
+        &self,
+        selector: Option<&str>,
+        max_bytes: u32,
+    ) -> Result<Option<String>, BrowserError> {
+        let result = self.inner.page_markdown(selector, max_bytes).await;
+        self.close_on_host_violation(result).await
+    }
+
+    async fn page_status(&self) -> Result<BrowserPageStatus, BrowserError> {
+        let result = self.inner.page_status().await;
+        self.close_on_host_violation(result).await
+    }
+
+    async fn limit_loading(&self) -> Result<(), BrowserError> {
+        let result = self.inner.limit_loading().await;
         self.close_on_host_violation(result).await
     }
 
