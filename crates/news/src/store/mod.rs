@@ -1,0 +1,620 @@
+mod defaults;
+
+use std::{path::Path, sync::Mutex, time::Duration};
+
+use rusqlite::{Connection, OptionalExtension, params};
+use serde::{Deserialize, Serialize};
+
+use crate::{NewsError, NewsSettings, NewsSettingsPatch};
+
+const SCHEMA_VERSION: i64 = 1;
+const PAGE_SIZE: usize = 20;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct NewsTopic {
+    pub id: i64,
+    pub slug: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TopicInput {
+    pub slug: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TopicPatch {
+    pub slug: Option<String>,
+    pub name: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NewsSource {
+    pub id: i64,
+    pub name: String,
+    pub rss_url: String,
+    pub topic_id: i64,
+    pub language: String,
+    pub enabled: bool,
+    pub translate: String,
+    pub fetch_detail: bool,
+    pub content_selector: Option<String>,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NewSource {
+    pub name: String,
+    pub rss_url: String,
+    pub topic_id: i64,
+    pub language: String,
+    pub enabled: bool,
+    pub translate: String,
+    pub fetch_detail: bool,
+    pub content_selector: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SourcePatch {
+    pub name: Option<String>,
+    pub rss_url: Option<String>,
+    pub topic_id: Option<i64>,
+    pub language: Option<String>,
+    pub enabled: Option<bool>,
+    pub translate: Option<String>,
+    pub fetch_detail: Option<bool>,
+    #[serde(default, deserialize_with = "deserialize_optional_optional")]
+    pub content_selector: Option<Option<String>>,
+}
+
+fn deserialize_optional_optional<'de, D>(
+    deserializer: D,
+) -> Result<Option<Option<String>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Option::<String>::deserialize(deserializer).map(Some)
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ArticleQuery {
+    pub topic: Option<String>,
+    pub source: Option<i64>,
+    pub q: Option<String>,
+    pub page: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ArticleSummary {
+    pub id: i64,
+    pub source_id: i64,
+    pub source_name: String,
+    pub topic_slug: String,
+    pub url: String,
+    pub original_title: String,
+    pub title: String,
+    pub summary: String,
+    pub published_at: Option<String>,
+    pub discovered_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ArticlePage {
+    pub items: Vec<ArticleSummary>,
+    pub page: usize,
+    pub page_size: usize,
+    pub total: usize,
+}
+
+pub(crate) struct ArticleInsert {
+    pub source_id: i64,
+    pub url: String,
+    pub title: String,
+    pub translated_title: Option<String>,
+    pub translated_language: Option<String>,
+    pub summary: String,
+    pub published_at: Option<String>,
+    pub discovered_at: i64,
+}
+
+pub(crate) struct Store {
+    connection: Mutex<Connection>,
+}
+
+impl Store {
+    pub(crate) fn open(path: &Path, now: i64) -> Result<Self, NewsError> {
+        if let Some(parent) = path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+        {
+            std::fs::create_dir_all(parent)?;
+        }
+        let mut connection = Connection::open(path)?;
+        connection.busy_timeout(Duration::from_secs(5))?;
+        connection.pragma_update(None, "foreign_keys", "ON")?;
+        let version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        if version > SCHEMA_VERSION {
+            return Err(NewsError::SchemaVersion(version));
+        }
+        if version == 0 {
+            let transaction = connection.transaction()?;
+            transaction.execute_batch(SCHEMA)?;
+            defaults::seed(&transaction, now)?;
+            transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+            transaction.commit()?;
+        }
+        Ok(Self {
+            connection: Mutex::new(connection),
+        })
+    }
+
+    pub(crate) fn topics(&self) -> Result<Vec<NewsTopic>, NewsError> {
+        let connection = self.connection.lock().expect("news database lock poisoned");
+        let mut statement =
+            connection.prepare("SELECT id, slug, name FROM topics ORDER BY slug")?;
+        let rows = statement.query_map([], map_topic)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    pub(crate) fn add_topic(&self, input: TopicInput) -> Result<NewsTopic, NewsError> {
+        validate_topic(&input.slug, &input.name)?;
+        let connection = self.connection.lock().expect("news database lock poisoned");
+        connection.execute(
+            "INSERT INTO topics (slug, name) VALUES (?1, ?2)",
+            params![input.slug.trim(), input.name.trim()],
+        )?;
+        topic_by_id(&connection, connection.last_insert_rowid())
+    }
+
+    pub(crate) fn update_topic(&self, id: i64, patch: TopicPatch) -> Result<NewsTopic, NewsError> {
+        let connection = self.connection.lock().expect("news database lock poisoned");
+        let mut topic = topic_by_id(&connection, id)?;
+        if let Some(slug) = patch.slug {
+            topic.slug = slug;
+        }
+        if let Some(name) = patch.name {
+            topic.name = name;
+        }
+        validate_topic(&topic.slug, &topic.name)?;
+        connection.execute(
+            "UPDATE topics SET slug = ?1, name = ?2 WHERE id = ?3",
+            params![topic.slug.trim(), topic.name.trim(), id],
+        )?;
+        topic_by_id(&connection, id)
+    }
+
+    pub(crate) fn remove_topic(&self, id: i64) -> Result<(), NewsError> {
+        let connection = self.connection.lock().expect("news database lock poisoned");
+        let exists: bool = connection.query_row(
+            "SELECT EXISTS(SELECT 1 FROM topics WHERE id = ?1)",
+            [id],
+            |row| row.get(0),
+        )?;
+        if !exists {
+            return Err(NewsError::NotFound(format!("topic {id}")));
+        }
+        let in_use: bool = connection.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sources WHERE topic_id = ?1)",
+            [id],
+            |row| row.get(0),
+        )?;
+        if in_use {
+            return Err(NewsError::Conflict("topic is used by a source".into()));
+        }
+        connection.execute("DELETE FROM topics WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
+    pub(crate) fn sources(&self) -> Result<Vec<NewsSource>, NewsError> {
+        let connection = self.connection.lock().expect("news database lock poisoned");
+        let mut statement = connection.prepare(
+            "SELECT id, name, rss_url, topic_id, language, enabled, translate,
+                    fetch_detail, content_selector, created_at
+             FROM sources ORDER BY name, id",
+        )?;
+        let rows = statement.query_map([], map_source)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    pub(crate) fn add_source(
+        &self,
+        input: NewSource,
+        created_at: i64,
+    ) -> Result<NewsSource, NewsError> {
+        validate_source(&input.name, &input.language, &input.translate)?;
+        let connection = self.connection.lock().expect("news database lock poisoned");
+        ensure_topic(&connection, input.topic_id)?;
+        connection.execute(
+            "INSERT INTO sources
+                (name, rss_url, topic_id, language, enabled, translate, fetch_detail, content_selector, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![
+                input.name.trim(), input.rss_url, input.topic_id, input.language.trim(),
+                input.enabled, input.translate, input.fetch_detail, input.content_selector, created_at
+            ],
+        )?;
+        source_by_id(&connection, connection.last_insert_rowid())
+    }
+
+    pub(crate) fn update_source(
+        &self,
+        id: i64,
+        patch: SourcePatch,
+    ) -> Result<NewsSource, NewsError> {
+        let connection = self.connection.lock().expect("news database lock poisoned");
+        let mut source = source_by_id(&connection, id)?;
+        if let Some(name) = patch.name {
+            source.name = name;
+        }
+        if let Some(rss_url) = patch.rss_url {
+            source.rss_url = rss_url;
+        }
+        if let Some(topic_id) = patch.topic_id {
+            source.topic_id = topic_id;
+        }
+        if let Some(language) = patch.language {
+            source.language = language;
+        }
+        if let Some(enabled) = patch.enabled {
+            source.enabled = enabled;
+        }
+        if let Some(translate) = patch.translate {
+            source.translate = translate;
+        }
+        if let Some(fetch_detail) = patch.fetch_detail {
+            source.fetch_detail = fetch_detail;
+        }
+        if let Some(content_selector) = patch.content_selector {
+            source.content_selector = content_selector;
+        }
+        validate_source(&source.name, &source.language, &source.translate)?;
+        ensure_topic(&connection, source.topic_id)?;
+        connection.execute(
+            "UPDATE sources SET name = ?1, rss_url = ?2, topic_id = ?3, language = ?4,
+                    enabled = ?5, translate = ?6, fetch_detail = ?7, content_selector = ?8
+             WHERE id = ?9",
+            params![
+                source.name.trim(),
+                source.rss_url,
+                source.topic_id,
+                source.language.trim(),
+                source.enabled,
+                source.translate,
+                source.fetch_detail,
+                source.content_selector,
+                id
+            ],
+        )?;
+        source_by_id(&connection, id)
+    }
+
+    pub(crate) fn remove_source(&self, id: i64) -> Result<(), NewsError> {
+        let connection = self.connection.lock().expect("news database lock poisoned");
+        let removed = connection.execute("DELETE FROM sources WHERE id = ?1", [id])?;
+        if removed == 0 {
+            return Err(NewsError::NotFound(format!("source {id}")));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn settings(&self) -> Result<NewsSettings, NewsError> {
+        let connection = self.connection.lock().expect("news database lock poisoned");
+        read_settings(&connection)
+    }
+
+    pub(crate) fn update_settings(
+        &self,
+        patch: NewsSettingsPatch,
+    ) -> Result<NewsSettings, NewsError> {
+        let mut connection = self.connection.lock().expect("news database lock poisoned");
+        let mut settings = read_settings(&connection)?;
+        if let Some(refresh_times) = patch.refresh_times {
+            settings.refresh_times = refresh_times;
+        }
+        if let Some(timezone) = patch.timezone {
+            settings.timezone = timezone;
+        }
+        if let Some(target_language) = patch.target_language {
+            settings.target_language = target_language;
+        }
+        if let Some(llm_enabled) = patch.llm_enabled {
+            settings.llm_enabled = llm_enabled;
+        }
+        validate_settings(&settings)?;
+        let transaction = connection.transaction()?;
+        write_settings(&transaction, &settings)?;
+        transaction.commit()?;
+        Ok(settings)
+    }
+
+    pub(crate) fn articles(
+        &self,
+        query: &ArticleQuery,
+        target_language: &str,
+    ) -> Result<ArticlePage, NewsError> {
+        let connection = self.connection.lock().expect("news database lock poisoned");
+        let page = query.page.max(1);
+        let offset = page
+            .saturating_sub(1)
+            .saturating_mul(PAGE_SIZE)
+            .min(i64::MAX as usize) as i64;
+        let q = query.q.as_deref().filter(|q| !q.is_empty());
+        let total: i64 = connection.query_row(
+            "SELECT COUNT(*) FROM articles a
+             JOIN sources s ON s.id = a.source_id
+             JOIN topics t ON t.id = s.topic_id
+             WHERE (?1 IS NULL OR t.slug = ?1)
+               AND (?2 IS NULL OR s.id = ?2)
+               AND (?3 IS NULL OR a.title LIKE '%' || ?3 || '%'
+                    OR (a.title_translated_lang = ?4 AND a.title_translated LIKE '%' || ?3 || '%'))",
+            params![query.topic, query.source, q, target_language],
+            |row| row.get(0),
+        )?;
+        let mut statement = connection.prepare(
+            "SELECT a.id, a.source_id, s.name, t.slug, a.url_canon, a.title,
+                    CASE WHEN a.title_translated_lang = ?4 THEN COALESCE(a.title_translated, a.title)
+                         ELSE a.title END,
+                    a.summary, a.published_at, a.discovered_at
+             FROM articles a
+             JOIN sources s ON s.id = a.source_id
+             JOIN topics t ON t.id = s.topic_id
+             WHERE (?1 IS NULL OR t.slug = ?1)
+               AND (?2 IS NULL OR s.id = ?2)
+               AND (?3 IS NULL OR a.title LIKE '%' || ?3 || '%'
+                    OR (a.title_translated_lang = ?4 AND a.title_translated LIKE '%' || ?3 || '%'))
+             ORDER BY COALESCE(a.published_at, '') DESC, a.discovered_at DESC, a.id DESC
+             LIMIT ?5 OFFSET ?6",
+        )?;
+        let rows = statement.query_map(
+            params![
+                query.topic,
+                query.source,
+                q,
+                target_language,
+                PAGE_SIZE as i64,
+                offset
+            ],
+            map_article,
+        )?;
+        Ok(ArticlePage {
+            items: rows.collect::<Result<Vec<_>, _>>()?,
+            page,
+            page_size: PAGE_SIZE,
+            total: total as usize,
+        })
+    }
+
+    pub(crate) fn insert_article(&self, article: ArticleInsert) -> Result<i64, NewsError> {
+        let connection = self.connection.lock().expect("news database lock poisoned");
+        connection.execute(
+            "INSERT INTO articles
+                (source_id, url_canon, title, title_translated, title_translated_lang, summary, published_at, discovered_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                article.source_id,
+                article.url,
+                article.title,
+                article.translated_title,
+                article.translated_language,
+                article.summary,
+                article.published_at,
+                article.discovered_at
+            ],
+        )?;
+        Ok(connection.last_insert_rowid())
+    }
+}
+
+fn map_topic(row: &rusqlite::Row<'_>) -> rusqlite::Result<NewsTopic> {
+    Ok(NewsTopic {
+        id: row.get(0)?,
+        slug: row.get(1)?,
+        name: row.get(2)?,
+    })
+}
+
+fn topic_by_id(connection: &Connection, id: i64) -> Result<NewsTopic, NewsError> {
+    connection
+        .query_row(
+            "SELECT id, slug, name FROM topics WHERE id = ?1",
+            [id],
+            map_topic,
+        )
+        .optional()?
+        .ok_or_else(|| NewsError::NotFound(format!("topic {id}")))
+}
+
+fn map_source(row: &rusqlite::Row<'_>) -> rusqlite::Result<NewsSource> {
+    Ok(NewsSource {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        rss_url: row.get(2)?,
+        topic_id: row.get(3)?,
+        language: row.get(4)?,
+        enabled: row.get(5)?,
+        translate: row.get(6)?,
+        fetch_detail: row.get(7)?,
+        content_selector: row.get(8)?,
+        created_at: row.get(9)?,
+    })
+}
+
+fn source_by_id(connection: &Connection, id: i64) -> Result<NewsSource, NewsError> {
+    connection
+        .query_row(
+            "SELECT id, name, rss_url, topic_id, language, enabled, translate,
+                    fetch_detail, content_selector, created_at FROM sources WHERE id = ?1",
+            [id],
+            map_source,
+        )
+        .optional()?
+        .ok_or_else(|| NewsError::NotFound(format!("source {id}")))
+}
+
+fn map_article(row: &rusqlite::Row<'_>) -> rusqlite::Result<ArticleSummary> {
+    Ok(ArticleSummary {
+        id: row.get(0)?,
+        source_id: row.get(1)?,
+        source_name: row.get(2)?,
+        topic_slug: row.get(3)?,
+        url: row.get(4)?,
+        original_title: row.get(5)?,
+        title: row.get(6)?,
+        summary: row.get(7)?,
+        published_at: row.get(8)?,
+        discovered_at: row.get(9)?,
+    })
+}
+
+fn ensure_topic(connection: &Connection, id: i64) -> Result<(), NewsError> {
+    let exists: bool = connection.query_row(
+        "SELECT EXISTS(SELECT 1 FROM topics WHERE id = ?1)",
+        [id],
+        |row| row.get(0),
+    )?;
+    if exists {
+        Ok(())
+    } else {
+        Err(NewsError::NotFound(format!("topic {id}")))
+    }
+}
+
+fn validate_topic(slug: &str, name: &str) -> Result<(), NewsError> {
+    if slug.trim().is_empty() || name.trim().is_empty() {
+        return Err(NewsError::InvalidInput(
+            "topic slug and name are required".into(),
+        ));
+    }
+    Ok(())
+}
+
+fn validate_source(name: &str, language: &str, translate: &str) -> Result<(), NewsError> {
+    if name.trim().is_empty() || language.trim().is_empty() {
+        return Err(NewsError::InvalidInput(
+            "source name and language are required".into(),
+        ));
+    }
+    if !matches!(translate, "auto" | "off") {
+        return Err(NewsError::InvalidInput(
+            "translate must be auto or off".into(),
+        ));
+    }
+    Ok(())
+}
+
+fn read_settings(connection: &Connection) -> Result<NewsSettings, NewsError> {
+    let value = |key: &str| -> Result<String, NewsError> {
+        Ok(
+            connection.query_row("SELECT value FROM settings WHERE key = ?1", [key], |row| {
+                row.get(0)
+            })?,
+        )
+    };
+    Ok(NewsSettings {
+        refresh_times: serde_json::from_str(&value("refresh_times")?)
+            .map_err(|error| NewsError::InvalidInput(error.to_string()))?,
+        timezone: value("timezone")?,
+        target_language: value("target_language")?,
+        llm_enabled: value("llm_enabled")? == "true",
+    })
+}
+
+fn write_settings(connection: &Connection, settings: &NewsSettings) -> Result<(), NewsError> {
+    let refresh_times = serde_json::to_string(&settings.refresh_times)
+        .map_err(|error| NewsError::InvalidInput(error.to_string()))?;
+    for (key, value) in [
+        ("refresh_times", refresh_times),
+        ("timezone", settings.timezone.clone()),
+        ("target_language", settings.target_language.clone()),
+        ("llm_enabled", settings.llm_enabled.to_string()),
+    ] {
+        connection.execute(
+            "INSERT INTO settings (key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![key, value],
+        )?;
+    }
+    Ok(())
+}
+
+fn validate_settings(settings: &NewsSettings) -> Result<(), NewsError> {
+    if settings.refresh_times.is_empty()
+        || settings.refresh_times.iter().any(|time| {
+            let Some((hour, minute)) = time.split_once(':') else {
+                return true;
+            };
+            hour.len() != 2
+                || minute.len() != 2
+                || hour.parse::<u8>().map_or(true, |hour| hour > 23)
+                || minute.parse::<u8>().map_or(true, |minute| minute > 59)
+        })
+    {
+        return Err(NewsError::InvalidInput(
+            "refresh_times must contain valid HH:MM values".into(),
+        ));
+    }
+    if settings.timezone.parse::<chrono_tz::Tz>().is_err() {
+        return Err(NewsError::InvalidInput(
+            "timezone must be a valid IANA timezone".into(),
+        ));
+    }
+    if settings.target_language.trim().is_empty() {
+        return Err(NewsError::InvalidInput(
+            "target_language is required".into(),
+        ));
+    }
+    Ok(())
+}
+
+const SCHEMA: &str = "
+CREATE TABLE topics (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    slug TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL
+);
+CREATE TABLE sources (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    rss_url TEXT NOT NULL UNIQUE,
+    topic_id INTEGER NOT NULL REFERENCES topics(id) ON DELETE RESTRICT,
+    language TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    translate TEXT NOT NULL DEFAULT 'auto' CHECK (translate IN ('auto', 'off')),
+    fetch_detail INTEGER NOT NULL DEFAULT 1,
+    content_selector TEXT,
+    created_at INTEGER NOT NULL
+);
+CREATE TABLE articles (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    source_id INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+    url_canon TEXT NOT NULL UNIQUE,
+    title TEXT NOT NULL,
+    title_translated TEXT,
+    title_translated_lang TEXT,
+    summary TEXT NOT NULL DEFAULT '',
+    published_at TEXT,
+    discovered_at INTEGER NOT NULL
+);
+CREATE TABLE article_details (
+    article_id INTEGER PRIMARY KEY REFERENCES articles(id) ON DELETE CASCADE,
+    markdown TEXT NOT NULL,
+    markdown_translated TEXT,
+    markdown_translated_lang TEXT,
+    fetched_at INTEGER NOT NULL
+);
+CREATE TABLE runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    trigger TEXT NOT NULL CHECK (trigger IN ('schedule', 'manual')),
+    status TEXT NOT NULL CHECK (status IN ('running', 'done', 'aborted')),
+    started_at INTEGER NOT NULL,
+    finished_at INTEGER,
+    stats_json TEXT NOT NULL DEFAULT '{}'
+);
+CREATE TABLE settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+CREATE INDEX articles_source_discovered ON articles(source_id, discovered_at DESC);
+CREATE INDEX articles_translation_language ON articles(title_translated_lang);
+";
