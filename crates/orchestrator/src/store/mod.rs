@@ -64,7 +64,13 @@ impl SessionStore {
             .create_if_missing(true)
             .foreign_keys(true)
             .journal_mode(SqliteJournalMode::Wal);
-        let pool = SqlitePoolOptions::new()
+        let pool_options = SqlitePoolOptions::new();
+        // A paused test clock jumps whenever the runtime idles, including while the database
+        // thread is still answering; the default 30s would then expire an `acquire` that is about
+        // to succeed.
+        #[cfg(feature = "test-support")]
+        let pool_options = pool_options.acquire_timeout(std::time::Duration::from_secs(24 * 3600));
+        let pool = pool_options
             .connect_with(options)
             .await
             .map_err(|e| OrchestratorError::storage("open database", &e))?;

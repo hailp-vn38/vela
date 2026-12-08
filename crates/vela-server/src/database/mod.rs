@@ -109,8 +109,13 @@ impl Database {
                 .map_err(|_| DatabaseError::Unavailable)?;
         }
         let migration_options = options.clone().foreign_keys(false);
-        let pool = SqlitePoolOptions::new()
-            .max_connections(config.max_connections)
+        let pool_options = SqlitePoolOptions::new().max_connections(config.max_connections);
+        // A paused test clock jumps whenever the runtime idles, including while the database
+        // thread is still answering; the default 30s would then expire an `acquire` that is about
+        // to succeed.
+        #[cfg(test)]
+        let pool_options = pool_options.acquire_timeout(Duration::from_secs(24 * 3600));
+        let pool = pool_options
             .connect_with(options)
             .await
             .map_err(map_sqlx_error)?;
