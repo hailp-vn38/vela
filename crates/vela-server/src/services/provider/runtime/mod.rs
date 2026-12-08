@@ -23,7 +23,7 @@ pub use materialize::{
 pub use memory::{
     FixedMemoryProbe, MemoryProbe, OsMemoryProbe, PRESSURE_CHECK_INTERVAL, PRESSURE_FLOOR_BYTES,
 };
-pub use plan::{LocalExecutionRequirements, LocalRuntimePlan, PhysicalCapacity};
+pub use plan::{LocalRuntimePlan, PhysicalCapacity};
 pub use registry::ProviderRuntimeManager;
 pub use status::{RuntimeAccounting, RuntimeError, RuntimeInspection, RuntimeState};
 

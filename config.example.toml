@@ -238,16 +238,13 @@ token = "set-deployment-token-here"
 # preload = false
 
 # Local Vietnamese Kokoro. Model Preparation acquires and converts all pinned
-# voicepacks. Install the deployment-owned G2P sidecar before selecting it.
+# voicepacks and downloads the SEA-G2P dictionary; no sidecar.
 # [providers.tts.instances.kokoro_vi]
 # adapter = "kokoro_vi_onnx"
 # voice = "diem_trinh"
 # language = "vi-VN"
 # speed_percent = 100
 # preload = false
-
-# [runtime.kokoro_vi]
-# g2p_executable = "runtime/kokoro-vi/kokoro_vi_g2p"
 
 # Local Kokoro Vietnamese Lite (9 MB graph, voices diem_trinh / duc_duy). Model
 # Preparation downloads the pinned graph and the SEA-G2P dictionary; no sidecar.

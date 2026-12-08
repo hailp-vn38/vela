@@ -24,7 +24,7 @@ curl -fsSL https://github.com/hailp-vn38/vela/releases/latest/download/install.s
 1. Kiểm tra môi trường: OS, CPU, `curl`, Docker có cài, daemon chạy và user có quyền, Compose ≥ 2.20, Docker rootless hay không, dung lượng trống, cổng web còn trống.
 2. Tải `compose.yaml`, `compose.prod.yaml`, config mẫu và cấu hình Mosquitto **đúng tag release** vào thư mục cài.
 3. Ghi `.env`: tên project `vela`, image `ghcr.io/hailp-vn38/vela-server|vela-web:<tag>`, thư mục data/models, `APP_UID`/`APP_GID` (`0:0` với Docker rootless), `WEB_BIND`/`WEB_PORT`.
-4. Tạo file còn thiếu, **không ghi đè** file đã có: `docker/config.prod.toml` (token, JWT ngẫu nhiên, `public_ws_url` theo IP LAN), `docker/secrets.env` (hai mật khẩu broker), `docker/credential-keys.json` (khóa AES, **phải backup**), `docker/mosquitto/password_file`, `data/`, `models/`, `runtime/kokoro-vi/`.
+4. Tạo file còn thiếu, **không ghi đè** file đã có: `docker/config.prod.toml` (token, JWT ngẫu nhiên, `public_ws_url` theo IP LAN), `docker/secrets.env` (hai mật khẩu broker), `docker/credential-keys.json` (khóa AES, **phải backup**), `docker/mosquitto/password_file`, `data/`, `models/`.
 5. `docker compose pull` rồi `up --wait`. Lần đầu server tải model (~2.6 GB) trước khi báo healthy, có thể tới 30 phút.
 6. Với `--service`: cài systemd unit `vela.service` (mục 2).
 
@@ -47,7 +47,7 @@ Thư mục sau khi cài:
 ├── docker/secrets.env          biến môi trường bí mật (600)
 ├── docker/credential-keys.json khóa AES (600), phải backup
 ├── docker/mosquitto/           conf, ACL, password_file
-├── data/  models/  runtime/kokoro-vi/
+├── data/  models/
 ```
 
 Sau khi cài, sửa `docker/config.prod.toml` (khóa và model LLM, `server.public_ws_url`) rồi áp dụng:

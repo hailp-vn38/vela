@@ -18,7 +18,7 @@ Provider Registry tra cứu các registration này theo adapter và loại provi
 
 Provider Asset Manager vẫn thuộc adapter như ADR 0076 quy định. Chỉ adapter nạp model trên host có local runtime registration và asset manager; adapter remote không có kế hoạch chuẩn bị model cục bộ. Quy tắc TTS như binding, voice catalog và diagnostic cũng được khai báo trong thư mục adapter.
 
-Local registration cũng sở hữu các executable bổ sung có ảnh hưởng tới physical identity. Kokoro VI khai báo G2P executable và worker script bằng `extra_executables`; factory fingerprint chúng theo thứ tự đã khai báo khi plan yêu cầu G2P.
+Kokoro VI từng khai báo G2P sidecar Python bằng `extra_executables`. G2P nay chạy trong tiến trình qua `sea-g2p-rs` với từ điển là model asset, nên cơ chế này đã bị bỏ.
 
 Speaker hiện tiếp tục dùng registration và factory riêng; đưa Speaker vào REGISTRATIONS nằm ngoài phạm vi quyết định này. Quy tắc liên adapter, gồm ủy quyền credential qua LLM Gateway, tiếp tục ở lớp điều phối phù hợp.
 

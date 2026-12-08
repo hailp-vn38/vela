@@ -1,7 +1,7 @@
 //! Kokoro VI model files.
 //!
 //! The upstream release publishes an ONNX graph, a tokenizer config, and one PyTorch voicepack per
-//! voice. Turning a voicepack into the flat float table the runtime reads is a Kokoro concern, so
+//! voice; the SEA-G2P dictionary comes from its own pinned repository. Turning a voicepack into the flat float table the runtime reads is a Kokoro concern, so
 //! the conversion lives here rather than in a generic downloader.
 
 use std::{
@@ -36,6 +36,15 @@ pub const CORE_ASSETS: &[Asset] = &[
             "https://huggingface.co/contextboxai/Kokoro-Vietnamese/resolve/",
             "9f210d622209fcc216fe2ac6159fed2ff381cb8a",
             "/config.json"
+        ),
+    },
+    // Vietnamese G2P dictionary, pinned to the `sea-g2p-rs` revision in Cargo.toml.
+    Asset {
+        path: "sea_g2p.bin",
+        url: concat!(
+            "https://raw.githubusercontent.com/pnnbao97/sea-g2p/",
+            "e825173f235d08ea19315b2b279fb11153b44cea",
+            "/python/sea_g2p/sea_g2p.bin"
         ),
     },
 ];
@@ -75,6 +84,7 @@ pub struct KokoroViAssets {
     pub model: PathBuf,
     pub config: PathBuf,
     pub voicepacks: BTreeMap<String, PathBuf>,
+    pub g2p_dictionary: PathBuf,
 }
 
 impl KokoroViAssets {
@@ -154,6 +164,7 @@ pub fn resolve_assets_from(root: &Path) -> Result<KokoroViAssets, AssetError> {
         model: required(root, "kokoro_vi.onnx")?,
         config: required(root, "config.json")?,
         voicepacks,
+        g2p_dictionary: required(root, "sea_g2p.bin")?,
     })
 }
 

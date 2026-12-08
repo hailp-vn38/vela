@@ -1,5 +1,3 @@
-use std::path::PathBuf;
-
 use crate::{
     config::KokoroViOnnxConfig,
     providers::{LocalRuntimeAdapter, ProviderLoadError},
@@ -13,12 +11,6 @@ pub(super) const DEFAULT_THREADS: i32 = 2;
 struct KokoroViOnnxPlanner;
 static PLANNER: KokoroViOnnxPlanner = KokoroViOnnxPlanner;
 pub(super) static LOCAL_RUNTIME: &dyn LocalRuntimeAdapter = &PLANNER;
-
-pub(super) fn extra_executables(runtime: &crate::config::RuntimeConfig) -> Vec<PathBuf> {
-    let executable = runtime.kokoro_vi.g2p_executable.clone();
-    let worker = executable.with_file_name("kokoro_vi_g2p_worker.py");
-    vec![executable, worker]
-}
 
 impl LocalRuntimeAdapter for KokoroViOnnxPlanner {
     fn adapter_id(&self) -> &'static str {
@@ -43,8 +35,6 @@ impl LocalRuntimeAdapter for KokoroViOnnxPlanner {
         let model = config.model.clone();
         let spec = serde_json::to_value(config)
             .map_err(|_| ProviderLoadError::Configuration("invalid Kokoro physical spec".into()))?;
-        Ok(LocalRuntimePlan::onnx_with_kokoro_g2p(
-            ADAPTER_ID, model, spec,
-        ))
+        Ok(LocalRuntimePlan::onnx(ADAPTER_ID, model, spec))
     }
 }

@@ -16,7 +16,7 @@ Provider là adapter thực thi một năng lực: **VAD, ASR, LLM, TTS** (và `
 | LLM | `llm_gateway` | nội bộ | Pool tài khoản OAuth ([llm-gateway](llm-gateway.md)) |
 | TTS | `zerotts_onnx` | local | `delivery_mode`, `preload` |
 | TTS | `vieneu` | local CPU | Model Preparation tải asset |
-| TTS | `kokoro_vi_onnx` | local | Cần G2P sidecar (`[runtime.kokoro_vi].g2p_executable`) |
+| TTS | `kokoro_vi_onnx` | local | Model Preparation tải voicepack và từ điển SEA-G2P |
 | TTS | `kokoro_vi_lite_onnx` | local | 9 MB, không sidecar |
 | TTS | `vifasttts_onnx` | local | Pure-Rust CPU |
 | TTS | `chillaudio_ws` | remote | Cần `token` và `[runtime.chillaudio].ws_url`; không qua Model Preparation |

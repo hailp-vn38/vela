@@ -61,6 +61,7 @@ impl TtsFactory for KokoroViOnnxFactory {
                     model: &assets.model,
                     config: &assets.config,
                     voicepacks: &assets.voicepacks,
+                    g2p_dictionary: &assets.g2p_dictionary,
                 },
             )
             .map_err(|error| ProviderLoadError::Provider(error.to_string()))?,

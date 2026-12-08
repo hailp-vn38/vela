@@ -1,80 +1,122 @@
-use std::{
-    io::{BufRead, BufReader, Write},
-    path::Path,
-    process::{Child, ChildStdin, Command, Stdio},
-};
+//! In-process Vietnamese G2P for the ContextBox Kokoro model.
+//!
+//! Ports `vig2p` 0.1.2: each word goes through SEA-G2P (normalize, then phonemize) on its own,
+//! and the result is rewritten into the phoneme alphabet the ContextBox tokenizer expects.
 
-use serde::{Deserialize, Serialize};
+use std::{path::Path, sync::LazyLock};
+
+use regex::Regex;
+use sea_g2p_rs::{g2p::G2PEngine, lang::vi::Normalizer};
 
 use crate::providers::tts::TtsError;
 
-#[derive(Serialize)]
-struct Request<'a> {
-    id: u64,
-    text: &'a str,
+const FIXUPS: &[(&str, &str)] = &[
+    ("t\u{283}", "\u{2a7}"),
+    ("t\u{32a}", "\u{e100}"),
+    ("\u{e100}", "t"),
+    ("e-", "æ"),
+    ("1", "→"),
+    ("7", "→"),
+    ("2", "↘"),
+    ("ɜ", "↗"),
+    ("3", "↗"),
+    ("4", "↓"),
+    ("5", "ʔ↗"),
+    ("6", "ʔ↓"),
+    ("ɗ", "d"),
+    ("ʐ", "ʒ"),
+    ("\u{32a}", ""),
+    ("-", ""),
+    ("\u{2013}", "\u{2014}"),
+    ("*", ""),
+    ("/", " "),
+    ("&", " "),
+    ("'", ""),
+    ("\u{2019}", ""),
+    ("\u{2018}", ""),
+    ("đ", "d"),
+    ("\u{329}", ""),
+];
+
+/// A word, a whitespace run, or any other single character.
+static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"[A-Za-zÀ-ỹĐđ]+(?:[-'][A-Za-zÀ-ỹĐđ]+)*|\s+|.").expect("valid token regex")
+});
+static G_I_ONSET: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^g[iìíỉĩị]").expect("valid onset regex"));
+const NON_VI_S_CLUSTERS: &[&str] = &["sc", "sh", "sk", "sl", "sm", "sn", "sp", "st", "sw"];
+
+pub(super) struct VietnameseG2p {
+    normalizer: Normalizer,
+    engine: G2PEngine,
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Response {
-    id: u64,
-    phonemes: Option<String>,
-    error: Option<String>,
-}
-
-/// One persistent child belongs to one native TTS worker. It is not shared by sessions.
-pub(super) struct G2pSidecar {
-    child: Child,
-    stdin: ChildStdin,
-    stdout: BufReader<std::process::ChildStdout>,
-    next_id: u64,
-}
-
-impl G2pSidecar {
-    pub(super) fn start(executable: &Path) -> Result<Self, TtsError> {
-        let mut child = Command::new(executable)
-            .arg("--stdio")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|_| TtsError::Failed)?;
-        let stdin = child.stdin.take().ok_or(TtsError::Failed)?;
-        let stdout = child.stdout.take().ok_or(TtsError::Failed)?;
+impl VietnameseG2p {
+    pub(super) fn load(dictionary: &Path) -> Result<Self, TtsError> {
+        let path = dictionary.to_str().ok_or_else(|| {
+            TtsError::IncompatibleContract("Kokoro VI: non-UTF8 G2P dictionary path".into())
+        })?;
+        let engine = G2PEngine::new(path).map_err(|error| {
+            TtsError::IncompatibleContract(format!("Kokoro VI G2P dictionary failed: {error}"))
+        })?;
         Ok(Self {
-            child,
-            stdin,
-            stdout: BufReader::new(stdout),
-            next_id: 1,
+            normalizer: Normalizer::new("vi", None),
+            engine,
         })
     }
 
-    pub(super) fn phonemes(&mut self, text: &str) -> Result<String, TtsError> {
-        let id = self.next_id;
-        self.next_id = self.next_id.checked_add(1).ok_or(TtsError::Failed)?;
-        serde_json::to_writer(&mut self.stdin, &Request { id, text })
-            .map_err(|_| TtsError::Failed)?;
-        self.stdin.write_all(b"\n").map_err(|_| TtsError::Failed)?;
-        self.stdin.flush().map_err(|_| TtsError::Failed)?;
-
-        let mut line = String::new();
-        self.stdout
-            .read_line(&mut line)
-            .map_err(|_| TtsError::Failed)?;
-        let response: Response = serde_json::from_str(&line).map_err(|_| TtsError::Failed)?;
-        if response.id != id || response.error.is_some() {
+    pub(super) fn phonemes(&self, text: &str) -> Result<String, TtsError> {
+        let text = text.replace(['’', '‘'], "'");
+        let mut out = String::new();
+        for token in TOKEN.find_iter(&text).map(|m| m.as_str()) {
+            if token.chars().all(char::is_whitespace) {
+                out.push(' ');
+            } else if token.starts_with(is_word_char) {
+                out.push_str(&fix_word(&self.word(token), token));
+            } else {
+                out.push_str(&fix(token));
+            }
+        }
+        let phonemes = out.trim();
+        if phonemes.is_empty() {
             return Err(TtsError::Failed);
         }
-        response
-            .phonemes
-            .filter(|phonemes| !phonemes.is_empty())
-            .ok_or(TtsError::Failed)
+        Ok(phonemes.to_owned())
+    }
+
+    fn word(&self, word: &str) -> String {
+        self.engine
+            .phonemize(&self.normalizer.normalize(word, false))
     }
 }
 
-impl Drop for G2pSidecar {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+fn is_word_char(c: char) -> bool {
+    c.is_ascii_alphabetic() || ('À'..='ỹ').contains(&c) || c == 'Đ' || c == 'đ'
+}
+
+fn fix(phonemes: &str) -> String {
+    FIXUPS
+        .iter()
+        .fold(phonemes.to_owned(), |text, (old, new)| text.replace(old, new))
+}
+
+/// Restores the Vietnamese onsets that the generic mapping flattens.
+fn fix_word(phonemes: &str, word: &str) -> String {
+    let phonemes = fix(phonemes);
+    let word = word.to_lowercase();
+    if word.starts_with("th") {
+        phonemes.replacen('t', "θ", 1)
+    } else if word.starts_with("tr") {
+        phonemes.replacen('ʧ', "ʈʂ", 1)
+    } else if word.starts_with('s') && !NON_VI_S_CLUSTERS.iter().any(|c| word.starts_with(c)) {
+        phonemes.replacen('s', "ʂ", 1)
+    } else if G_I_ONSET.is_match(&word) {
+        phonemes.replacen('z', "ʝ", 1)
+    } else {
+        phonemes
     }
 }
+
+#[cfg(test)]
+#[path = "g2p_tests.rs"]
+mod tests;

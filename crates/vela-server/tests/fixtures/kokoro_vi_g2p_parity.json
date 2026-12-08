@@ -1,0 +1,85 @@
+{
+  "oracle": "vig2p 0.1.2 phonemize_text over sea_g2p 0.10.0 SEAPipeline(vi)",
+  "cases": [
+    {
+      "text": "Xin chào.",
+      "phonemes": "sˈin ʧˈaː↘w."
+    },
+    {
+      "text": "Tường nhà khách.",
+      "phonemes": "tˈyə↘ŋ ɲˈaː↘ xˈæ↗c."
+    },
+    {
+      "text": "Hôm nay là ngày 12/03/2025, nhiệt độ 35°C.",
+      "phonemes": "hˈom nˈaj lˌaː↘ ŋˈa↘j →↘ 0↗ ↘0↘ʔ↗, ɲˈiɛʔ↓t dˈoʔ↓ ↗ʔ↗°sˈe."
+    },
+    {
+      "text": "Tôi có 1.250.000 đồng và 3,5 kg gạo.",
+      "phonemes": "tˈoj kˈɔ↗ →.↘ʔ↗0.000 dˈo↘ŋ vˌaː↘ ↗,ʔ↗ kˈi lˈo ɣˈaːm ɣˈaːʔ↓w."
+    },
+    {
+      "text": "Anh ấy dùng iPhone và Facebook mỗi ngày.",
+      "phonemes": "ˈæɲ ˈəɪ↗ zˈu↘ŋ ˈaɪ fˈoʊn vˌaː↘ fˈeɪsbʊk mˌoʔ↗j ŋˈa↘j."
+    },
+    {
+      "text": "Sao em không đi học? Gia đình em ở Sài Gòn.",
+      "phonemes": "ʂˈaːw ˈɛm xˌoŋ dˈi hˈɔʔ↓k? ʝˈaː dˈi↘ɲ ˈɛm ˈəː↓ ʂˈaː↘j ɣˈɔ↘n."
+    },
+    {
+      "text": "Số điện thoại: 0912 345 678.",
+      "phonemes": "ʂˈo↗ dˈiɛʔ↓n θwˈaːʔ↓j: 09→↘ ↗↓ʔ↗ ʔ↓→8."
+    },
+    {
+      "text": "Đường dẫn https://example.com/abc nhé!",
+      "phonemes": "dˈyə↘ŋ zˈəʔ↗n ˌeɪʧtˌiːtˈiːpˌiːˈɛs:  ɛɡzˈæmpəl.kˈɔm ˌeɪbˌiːsˈiː ɲˈɛ↗!"
+    },
+    {
+      "text": "Giá: 99% — rẻ \"quá\" đi…",
+      "phonemes": "ʝˈaː↗: 99% — ɹˈɛ↓ \"kwˈaː↗\" dˈi…"
+    },
+    {
+      "text": "Sinh viên, sách vở, giáo viên, gió, giữa.",
+      "phonemes": "ʂˈiɲ vˈiɛn, ʂˈæ↗c vˈəː↓, ʝˈaː↗w vˈiɛn, ʝˈɔ↗, ʝˈyəʔ↗."
+    },
+    {
+      "text": "Start smart, skill, slow, snow, spa, stop, swim.",
+      "phonemes": "stˈɑːɹt smˈɑːɹt, skˈɪl, slˈoʊ, snˈoʊ, spˈɑː, stˈɑːp, swˈɪm."
+    },
+    {
+      "text": "GDP tăng 7,2% trong Q3/2024; CEO nói OK.",
+      "phonemes": "dʒˌiːdˌiːpˈiː tˈaŋ →,↘% ʈʂˈɔŋ kwj↗ ↘0↘↓; sˌiːˌiːˈoʊ nˈɔ↗j ˌoʊkˈeɪ."
+    },
+    {
+      "text": "Mười hai giờ trưa thứ Bảy, ngày 1 tháng 5.",
+      "phonemes": "mˈyə↘j hˈaːj ʝˈəː↘ ʈʂˈyə θˈy↗ bˈa↓j, ŋˈa↘j → θˈaː↗ŋ ʔ↗."
+    },
+    {
+      "text": "Đẹp quá!!! Thật vậy sao???",
+      "phonemes": "dˈɛʔ↓p kwˈaː↗!!! θˈəʔ↓t vˈəɪʔ↓ ʂˈaːw???"
+    },
+    {
+      "text": "Nguyễn Văn A - kỹ sư AI & ML.",
+      "phonemes": "ŋwˈiɛʔ↗n vˈan ɐ  kˈiʔ↗ ʂˈy ˈaːj   ˌɛmˈɛl."
+    },
+    {
+      "text": "tiếng Việt không dấu: toi di hoc o truong",
+      "phonemes": "tˈiɛ↗ŋ vˈiɛʔ↓t xˌoŋ zˈə↗w: tˈɔj zˈi hˈɑːk ˈo ʈʂˈyəŋ"
+    },
+    {
+      "text": "Em ơi, Hà Nội mùa thu.",
+      "phonemes": "ˈɛm ˈəːj, hˈaː↘ nˈoʔ↓j mˈuə↘ θˈu."
+    },
+    {
+      "text": "Tôi đọc sách 'Nhà giả kim' từ năm 1988.",
+      "phonemes": "tˈoj dˈɔʔ↓k ʂˈæ↗c ɲˈaː↘ ʝˈaː↓ kˈim tˌy↘ nˈam →988."
+    },
+    {
+      "text": "Phường 7, Quận 3, TP.HCM.",
+      "phonemes": "fˈyə↘ŋ →, kwˈəʔ↓n ↗, tˈæ↘ɲ fˈo↗.hˈo↘ ʧˈi↗ mˈiɲ."
+    },
+    {
+      "text": "Xe số 51F-123.45 chạy 60km/h.",
+      "phonemes": "sˈɛ ʂˈo↗ ʔ↗→ˈɛ↗p→↘↗.↓ʔ↗ ʧˈaʔ↓j ʔ↓0kˈi lˈo mˈɛ↗t hˈaː↗t."
+    }
+  ]
+}

@@ -40,7 +40,6 @@ pub struct FactoryMaterializer {
     // Execution binaries are immutable for the process lifetime, so each is hashed once at
     // construction. `None`/absent means the binary is unusable and its adapters refuse to load.
     onnx_fingerprint: Option<[u8; 32]>,
-    extra_executable_fingerprints: HashMap<String, [u8; 32]>,
     llm_metering: Option<crate::providers::llm::metered::MeteringDeps>,
     provider_build_context: ProviderBuildContext,
     builds: AtomicU64,
@@ -92,22 +91,12 @@ impl FactoryMaterializer {
                     );
                 })
                 .ok();
-        let extra_executable_fingerprints = crate::providers::compiled_provider_adapter_registry()
-            .local_adapters()
-            .filter_map(|(adapter, local)| {
-                let files = (local.extra_executables?)(&config.runtime);
-                fingerprint_extra_executables(&files)
-                    .ok()
-                    .map(|fingerprint| (adapter.to_owned(), fingerprint))
-            })
-            .collect();
         Ok(Self {
             config,
             secrets,
             estimates,
             supervisor,
             onnx_fingerprint,
-            extra_executable_fingerprints,
             llm_metering: None,
             provider_build_context,
             builds: AtomicU64::new(0),
@@ -538,20 +527,10 @@ impl FactoryMaterializer {
         // were captured once at construction. Re-hashing them per build would read the same
         // unchanged bytes again; replacing a runtime binary requires a server restart.
         let onnx = self.onnx_fingerprint.ok_or(RuntimeError::Configuration)?;
-        let g2p = if plan.requires_kokoro_g2p() {
-            Some(
-                *self
-                    .extra_executable_fingerprints
-                    .get(&snapshot.adapter)
-                    .ok_or(RuntimeError::Configuration)?,
-            )
-        } else {
-            None
-        };
         let threads = usize::try_from(self.config.runtime.onnx.threads_for(&snapshot.adapter))
             .map_err(|_| RuntimeError::Configuration)?;
         let capacity = self.logical_capacity(snapshot)?;
-        plan.resource_key(revision, onnx, g2p, threads, capacity)
+        plan.resource_key(revision, onnx, threads, capacity)
             .map(Some)
             .map_err(|_| RuntimeError::Configuration)
     }
@@ -625,18 +604,6 @@ fn execution_file_fingerprint(
             break;
         }
         digest.update(&buffer[..read]);
-    }
-    Ok(digest.finalize().into())
-}
-
-fn fingerprint_extra_executables(paths: &[std::path::PathBuf]) -> Result<[u8; 32], RuntimeError> {
-    use sha2::{Digest, Sha256};
-    if paths.is_empty() {
-        return Err(RuntimeError::Configuration);
-    }
-    let mut digest = Sha256::new();
-    for path in paths {
-        digest.update(execution_file_fingerprint(path, 2 * 1024 * 1024)?);
     }
     Ok(digest.finalize().into())
 }

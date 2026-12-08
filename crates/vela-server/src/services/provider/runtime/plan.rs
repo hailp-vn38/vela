@@ -32,14 +32,7 @@ pub struct LocalRuntimePlan {
     adapter: &'static str,
     model_identity: String,
     adapter_spec: serde_json::Value,
-    execution: LocalExecutionRequirements,
     physical_capacity: PhysicalCapacity,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LocalExecutionRequirements {
-    Onnx,
-    OnnxWithKokoroG2p,
 }
 
 impl LocalRuntimePlan {
@@ -52,21 +45,6 @@ impl LocalRuntimePlan {
             adapter,
             model_identity,
             adapter_spec,
-            LocalExecutionRequirements::Onnx,
-            PhysicalCapacity::FollowsLogicalCapacity,
-        )
-    }
-
-    pub fn onnx_with_kokoro_g2p(
-        adapter: &'static str,
-        model_identity: impl Into<String>,
-        adapter_spec: serde_json::Value,
-    ) -> Self {
-        Self::with_capacity(
-            adapter,
-            model_identity,
-            adapter_spec,
-            LocalExecutionRequirements::OnnxWithKokoroG2p,
             PhysicalCapacity::FollowsLogicalCapacity,
         )
     }
@@ -83,7 +61,6 @@ impl LocalRuntimePlan {
             adapter,
             model_identity,
             adapter_spec,
-            LocalExecutionRequirements::Onnx,
             PhysicalCapacity::Replicas(replicas),
         )
     }
@@ -92,24 +69,18 @@ impl LocalRuntimePlan {
         adapter: &'static str,
         model_identity: impl Into<String>,
         adapter_spec: serde_json::Value,
-        execution: LocalExecutionRequirements,
         physical_capacity: PhysicalCapacity,
     ) -> Self {
         Self {
             adapter,
             model_identity: model_identity.into(),
             adapter_spec,
-            execution,
             physical_capacity,
         }
     }
 
     pub fn model_identity(&self) -> &str {
         &self.model_identity
-    }
-
-    pub fn requires_kokoro_g2p(&self) -> bool {
-        self.execution == LocalExecutionRequirements::OnnxWithKokoroG2p
     }
 
     pub fn physical_capacity(&self) -> PhysicalCapacity {
@@ -120,7 +91,6 @@ impl LocalRuntimePlan {
         &self,
         model_revision: &'static str,
         onnx_execution_fingerprint: [u8; 32],
-        auxiliary_execution_fingerprint: Option<[u8; 32]>,
         execution_threads: usize,
         logical_capacity: usize,
     ) -> Result<ResourceKey, serde_json::Error> {
@@ -128,7 +98,6 @@ impl LocalRuntimePlan {
             adapter: self.adapter,
             model_revision,
             onnx_execution_fingerprint,
-            auxiliary_execution_fingerprint,
             execution_threads,
             physical_replicas: self.physical_capacity.resolve(logical_capacity),
             adapter_spec: &self.adapter_spec,
@@ -148,7 +117,6 @@ struct PhysicalResourceIdentity<'a> {
     /// The provider's pinned upstream model revision.
     model_revision: &'static str,
     onnx_execution_fingerprint: [u8; 32],
-    auxiliary_execution_fingerprint: Option<[u8; 32]>,
     execution_threads: usize,
     physical_replicas: usize,
     adapter_spec: &'a serde_json::Value,

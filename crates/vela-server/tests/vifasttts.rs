@@ -95,18 +95,18 @@ fn vifasttts_runtime_plan_excludes_preload_and_shares_pool_across_same_speed() {
 
     assert_eq!(
         default
-            .resource_key("artifact", [1; 32], None, 2, 1)
+            .resource_key("artifact", [1; 32], 2, 1)
             .unwrap(),
         preloaded
-            .resource_key("artifact", [1; 32], None, 2, 1)
+            .resource_key("artifact", [1; 32], 2, 1)
             .unwrap()
     );
     assert_ne!(
         default
-            .resource_key("artifact", [1; 32], None, 2, 1)
+            .resource_key("artifact", [1; 32], 2, 1)
             .unwrap(),
         faster
-            .resource_key("artifact", [1; 32], None, 2, 1)
+            .resource_key("artifact", [1; 32], 2, 1)
             .unwrap()
     );
 }

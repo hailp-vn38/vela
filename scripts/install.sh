@@ -181,7 +181,7 @@ init_files() {
   fi
 
   umask 022
-  for path in runtime/kokoro-vi "$(env_get VOICE_PROD_DATA_DIR)" "$(env_get VOICE_PROD_MODELS_DIR)"; do
+  for path in "$(env_get VOICE_PROD_DATA_DIR)" "$(env_get VOICE_PROD_MODELS_DIR)"; do
     if [[ -d $path ]]; then kept "$path"; else mkdir -p "$path" && created "$path"; fi
   done
 }

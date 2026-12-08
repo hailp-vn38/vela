@@ -179,9 +179,6 @@ pub(crate) fn default_kokoro_vi_voice() -> String {
 pub(crate) fn default_kokoro_vi_speed_percent() -> u16 {
     100
 }
-pub(super) fn default_kokoro_vi_g2p_executable() -> PathBuf {
-    PathBuf::from("runtime/kokoro-vi/kokoro_vi_g2p")
-}
 pub(crate) fn default_kokoro_vi_lite_model() -> String {
     "kokoro_vi_lite".into()
 }
@@ -371,7 +368,6 @@ pub(super) fn default_external_max_pages_per_server() -> usize {
     32
 }
 use super::SecretString;
-use std::path::PathBuf;
 use url::Url;
 pub(super) fn default_enrollment_ws_max_connections() -> usize {
     32

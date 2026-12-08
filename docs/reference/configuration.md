@@ -181,8 +181,8 @@ Mỗi instance có `adapter` và tham số riêng:
 | TTS | `chillaudio_task_tts` | `voice` (mặc định `BV421_vivn_streaming`), `language` (tùy chọn, suy ra từ giọng), `preload`; remote, không cần token |
 | TTS | `edge_tts` | `voice`, `language`, `speed_percent` (50–200), `pitch_hz` (-50…50), `preload` |
 | TTS | `vieneu` | `voice`, `language`, `speed_percent` (Nano: 50–200; Turbo giữ 100), `preload` |
-| TTS | `kokoro_vi_onnx` | `voice`, `language`, `speed_percent`, `preload`; cần `[runtime.kokoro_vi].g2p_executable` |
-| TTS | `kokoro_vi_lite_onnx` | như trên, không cần sidecar |
+| TTS | `kokoro_vi_onnx` | `voice`, `language`, `speed_percent`, `preload` |
+| TTS | `kokoro_vi_lite_onnx` | như trên |
 | TTS | `vifasttts_onnx` | `voice`, `language`, `speed_percent`, `preload` |
 
 Tốc độ TTS dùng chung `speed_percent` (100 = tốc độ tự nhiên). `pitch_hz` chỉ có ở `edge_tts`. `zerotts_onnx`, `chillaudio_ws`, `chillaudio_task_tts` và VieNeu Turbo không chỉnh được tốc độ.
@@ -247,7 +247,6 @@ CAM++ là runtime tích hợp, không phải provider/Template binding. Kết qu
 | `runtime.onnx.shared_pool_threads` | (tắt) | Một pool intra-op chung cho Silero, Kokoro, VieNeu, ZeroTTS, ViFastTTS; cần restart. Đo trước khi bật |
 | `runtime.onnx.threads.<adapter>` | campplus 1, silero 1, zipformer 2, gipformer 4, sensevoice 4, zerotts 2, vieneu 2, kokoro 2/2, vifasttts 2 | Số luồng do server quản lý; Admin không ghi đè được |
 | `runtime.chillaudio.ws_url`, `timeout_ms` | `12000` | Endpoint ChillAudio |
-| `runtime.kokoro_vi.g2p_executable` | `runtime/kokoro-vi/kokoro_vi_g2p` | Sidecar G2P cho Kokoro VI |
 
 ## `[provider_runtime]` (tùy chọn)
 

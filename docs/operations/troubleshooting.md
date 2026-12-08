@@ -65,7 +65,7 @@ Sau handshake:
 | Triệu chứng | Xử lý |
 | --- | --- |
 | Provider remote lỗi 401/timeout | Kiểm tra `api_key`/`base_url`/`model` còn placeholder; dùng `POST /providers/{key}/test/*` |
-| TTS local không tiếng | `delivery_mode`, model chưa tải, `workers.tts.max_workers`; Kokoro VI cần G2P sidecar |
+| TTS local không tiếng | `delivery_mode`, model chưa tải, `workers.tts.max_workers` |
 | ASR sai ngôn ngữ | Chọn adapter phù hợp (`sensevoice_multi` cho đa ngôn ngữ) |
 | Provider thường bị loại | `replicas = "host_budget"` giới hạn số phiên TTS; hết capacity thì từ chối |
 | External MCP không có tool | Discovery quá `overall_resolution_budget_ms`/`per_server_resolution_timeout_ms`, chưa duyệt tool, host ngoài `allowed_hosts`, hoặc vượt giới hạn catalog (bị từ chối, không cắt) |

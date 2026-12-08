@@ -16,7 +16,7 @@ use crate::{
     },
 };
 
-use super::{ConfiguredKokoroVi, g2p::G2pSidecar, voicepack::Voicepack};
+use super::{ConfiguredKokoroVi, VietnameseG2p, voicepack::Voicepack};
 
 #[cfg(test)]
 use crate::providers::tts::kokoro_common::PCM_CHUNK_SAMPLES;
@@ -26,7 +26,7 @@ pub(super) struct KokoroViWorker {
     tokenizer: Tokenizer,
     default_voice: String,
     voicepacks: Arc<BTreeMap<String, Voicepack>>,
-    g2p: G2pSidecar,
+    g2p: Arc<VietnameseG2p>,
     speed: f32,
 }
 
@@ -44,7 +44,7 @@ impl KokoroViWorker {
             tokenizer: config.tokenizer.clone(),
             default_voice: config.default_voice.clone(),
             voicepacks: Arc::clone(&config.voicepacks),
-            g2p: G2pSidecar::start(&config.g2p_executable)?,
+            g2p: Arc::clone(&config.g2p),
             speed: config.speed,
         })
     }

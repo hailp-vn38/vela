@@ -29,12 +29,6 @@ services:
         bind:
           create_host_path: false
       - type: bind
-        source: ./runtime/kokoro-vi
-        target: /app/runtime/kokoro-vi
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
         source: ${VOICE_PROD_DATA_DIR:-/mnt/storage/ai-agent-voice/docker/prod/data}
         target: /app/data
         bind:

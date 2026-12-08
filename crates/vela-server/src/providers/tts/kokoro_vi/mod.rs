@@ -26,6 +26,7 @@ use crate::{
     },
 };
 
+use g2p::VietnameseG2p;
 use runtime::KokoroViWorker;
 use voicepack::Voicepack;
 
@@ -33,16 +34,17 @@ pub(crate) struct KokoroViArtifacts<'a> {
     pub(crate) model: &'a Path,
     pub(crate) config: &'a Path,
     pub(crate) voicepacks: &'a BTreeMap<String, PathBuf>,
+    pub(crate) g2p_dictionary: &'a Path,
 }
 
-/// Immutable factory state. ONNX sessions and the G2P child are worker-owned.
+/// Immutable factory state. ONNX sessions are worker-owned; the G2P dictionary is shared.
 pub(crate) struct ConfiguredKokoroVi {
     model: PathBuf,
     tokenizer: Tokenizer,
     default_voice: String,
     language: String,
     voicepacks: Arc<BTreeMap<String, Voicepack>>,
-    g2p_executable: PathBuf,
+    g2p: Arc<VietnameseG2p>,
     runtime_library: PathBuf,
     num_threads: i32,
     speed: f32,
@@ -57,11 +59,6 @@ impl ConfiguredKokoroVi {
         if !artifacts.model.is_file() {
             return Err(TtsError::IncompatibleContract(
                 "Kokoro ONNX model artifact is missing".into(),
-            ));
-        }
-        if !runtime.kokoro_vi.g2p_executable.is_file() {
-            return Err(TtsError::IncompatibleContract(
-                "Kokoro Vietnamese G2P executable is missing".into(),
             ));
         }
         let tokenizer = Tokenizer::load(artifacts.config)?;
@@ -80,7 +77,7 @@ impl ConfiguredKokoroVi {
             default_voice: options.voice.clone(),
             language: options.language.clone(),
             voicepacks: Arc::new(loaded_voicepacks),
-            g2p_executable: runtime.kokoro_vi.g2p_executable.clone(),
+            g2p: Arc::new(VietnameseG2p::load(artifacts.g2p_dictionary)?),
             runtime_library: runtime.onnx.library.clone(),
             num_threads: options.num_threads,
             speed: f32::from(options.speed_percent) / 100.0,
@@ -115,14 +112,14 @@ mod real_model_tests {
     use std::{collections::BTreeMap, path::PathBuf};
 
     use crate::{
-        config::{KokoroViOnnxConfig, KokoroViRuntimeConfig, OnnxRuntimeConfig, RuntimeConfig},
+        config::{KokoroViOnnxConfig, OnnxRuntimeConfig, RuntimeConfig},
         providers::tts::TtsProvider,
     };
 
     use super::{ConfiguredKokoroVi, KokoroViArtifacts};
 
     #[test]
-    #[ignore = "requires models/TTS/kokoro_vi and runtime/kokoro-vi local assets"]
+    #[ignore = "requires models/TTS/kokoro_vi and runtime/onnxruntime local assets"]
     fn loads_local_contextbox_model_and_synthesizes_24khz_pcm() {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../models/TTS/kokoro_vi");
         let runtime_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../runtime");
@@ -141,15 +138,13 @@ mod real_model_tests {
                     }),
                     ..Default::default()
                 },
-                kokoro_vi: KokoroViRuntimeConfig {
-                    g2p_executable: runtime_root.join("kokoro-vi/kokoro_vi_g2p"),
-                },
                 ..Default::default()
             },
             KokoroViArtifacts {
                 model: &root.join("kokoro_vi.onnx"),
                 config: &root.join("config.json"),
                 voicepacks: &voicepacks,
+                g2p_dictionary: &root.join("sea_g2p.bin"),
             },
         )
         .expect("load prepared local Kokoro Vietnamese provider");

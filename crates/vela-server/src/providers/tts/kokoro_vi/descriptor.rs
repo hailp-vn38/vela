@@ -177,8 +177,7 @@ pub static REGISTRATION: ProviderAdapterRegistration = ProviderAdapterRegistrati
         // Sample-table value from config.example.toml.
         crate::providers::registry::mebibytes(3072),
     )
-    .on_onnx_runtime()
-    .with_extra_executables(super::local::extra_executables),
+    .on_onnx_runtime(),
     crate::providers::registry::AdapterFactory::Tts(&super::factory::FACTORY),
 )
 .with_config_validator(super::config::validate_config)

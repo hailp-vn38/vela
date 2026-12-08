@@ -87,7 +87,7 @@ fn kokoro_vi_lite_runtime_plan_excludes_preload_and_separates_speeds() {
             .unwrap()
     };
     let key = |plan: vela_server::services::provider_runtime::LocalRuntimePlan| {
-        plan.resource_key("artifact", [1; 32], None, 2, 1).unwrap()
+        plan.resource_key("artifact", [1; 32], 2, 1).unwrap()
     };
 
     assert_eq!(key(plan(100, false)), key(plan(100, true)));

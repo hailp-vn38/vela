@@ -145,21 +145,21 @@ fn native_voice_changes_share_configured_worker_pool() {
         "Nano model must preserve model in effective_local_config and use configured worker count"
     );
     assert_eq!(
-        first.resource_key("pinned", [1; 32], None, 2, 2).unwrap(),
-        second.resource_key("pinned", [1; 32], None, 2, 2).unwrap()
+        first.resource_key("pinned", [1; 32], 2, 2).unwrap(),
+        second.resource_key("pinned", [1; 32], 2, 2).unwrap()
     );
     assert_eq!(
         nano_first
-            .resource_key("pinned", [1; 32], None, 2, 2)
+            .resource_key("pinned", [1; 32], 2, 2)
             .unwrap(),
         nano_second
-            .resource_key("pinned", [1; 32], None, 2, 2)
+            .resource_key("pinned", [1; 32], 2, 2)
             .unwrap()
     );
     assert_ne!(
-        first.resource_key("pinned", [1; 32], None, 2, 2).unwrap(),
+        first.resource_key("pinned", [1; 32], 2, 2).unwrap(),
         nano_first
-            .resource_key("pinned", [1; 32], None, 2, 2)
+            .resource_key("pinned", [1; 32], 2, 2)
             .unwrap()
     );
 }
