@@ -56,7 +56,7 @@ impl PageSource for NewsPageSource {
         let result = timeout_at(deadline, async {
             session.limit_loading().await.map_err(page_error)?;
             let load = session
-                .navigate(&url.to_string(), WaitUntil::Load, remaining(deadline)?)
+                .navigate(url.as_str(), WaitUntil::Load, remaining(deadline)?)
                 .await
                 .map_err(page_error)?;
             let final_url = parse_http_url(&load.final_url)?;
@@ -206,7 +206,7 @@ mod tests {
 
     use super::NewsPageSource;
     use crate::browser::{
-        BrowserPageStatus, BrowserRole, PageLoad, ResourceKind, SessionRequest, WaitUntil,
+        BrowserPageStatus, BrowserRole, PageLoad, ResourceKind, WaitUntil,
         testing::{FakeBrowser, FakeCall},
     };
 
@@ -231,7 +231,10 @@ mod tests {
         }));
         browser.set_page_markdown_result(Ok(Some("Article body".into())));
 
-        let mut page = source(&browser).open("https://198.51.100.7/article").await.unwrap();
+        let page = source(&browser)
+            .open("https://198.51.100.7/article")
+            .await
+            .unwrap();
         assert_eq!(
             page.markdown(Some("article"), 300_000).await.unwrap(),
             Some("Article body".into())

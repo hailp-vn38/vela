@@ -61,7 +61,6 @@ struct FakeState {
     cookies_result: Option<Result<Vec<BrowserCookie>, BrowserError>>,
     page_markdown_result: Option<Result<Option<String>, BrowserError>>,
     page_status_result: Option<Result<BrowserPageStatus, BrowserError>>,
-    limit_loading_result: Option<Result<(), BrowserError>>,
 }
 
 impl FakeBrowser {
@@ -124,13 +123,6 @@ impl FakeBrowser {
             .lock()
             .expect("fake browser state")
             .page_status_result = Some(result);
-    }
-
-    pub fn set_limit_loading_result(&self, result: Result<(), BrowserError>) {
-        self.state
-            .lock()
-            .expect("fake browser state")
-            .limit_loading_result = Some(result);
     }
 }
 
@@ -250,10 +242,7 @@ impl BrowserSession for FakeSession {
             selector: selector.map(str::to_owned),
             max_bytes,
         });
-        state
-            .page_markdown_result
-            .clone()
-            .unwrap_or_else(|| Ok(None))
+        state.page_markdown_result.clone().unwrap_or(Ok(None))
     }
 
     async fn page_status(&self) -> Result<BrowserPageStatus, BrowserError> {
@@ -268,7 +257,7 @@ impl BrowserSession for FakeSession {
     async fn limit_loading(&self) -> Result<(), BrowserError> {
         let mut state = self.state.lock().expect("fake browser state");
         state.calls.push(FakeCall::LimitLoading);
-        state.limit_loading_result.clone().unwrap_or(Ok(()))
+        Ok(())
     }
 
     async fn close(&self) {
