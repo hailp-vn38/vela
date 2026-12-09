@@ -23,7 +23,12 @@ use crate::{
 };
 use axum::Router;
 use sqlx::sqlite::SqliteConnectOptions;
-use std::{path::Path, str::FromStr, sync::Arc, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    str::FromStr,
+    sync::Arc,
+    time::Duration,
+};
 use thiserror::Error;
 use tracing::{info, warn};
 
@@ -259,17 +264,9 @@ pub fn start_background(state: &AppState) {
 }
 
 fn prepare_news(state: &mut AppState) -> Result<(), BootstrapError> {
-    let options = SqliteConnectOptions::from_str(&state.config.database.url)
-        .expect("the primary database URL was already opened successfully");
-    let database_path = options.get_filename();
-    if database_path.as_os_str().is_empty() || database_path == Path::new(":memory:") {
+    let Some(db_path) = news_database_path(&state.config.database.url) else {
         return Ok(());
-    }
-    let parent = database_path
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    let db_path = parent.join("news.sqlite");
+    };
     let pages = Arc::new(crate::services::news::page_source::NewsPageSource::new(
         crate::browser::shared(),
     ));
@@ -279,6 +276,32 @@ fn prepare_news(state: &mut AppState) -> Result<(), BootstrapError> {
         news::Ports { pages, llm },
     )?);
     Ok(())
+}
+
+fn news_database_path(database_url: &str) -> Option<PathBuf> {
+    let sqlite_url = database_url
+        .trim_start_matches("sqlite://")
+        .trim_start_matches("sqlite:");
+    let (filename, query) = sqlite_url.split_once('?').unwrap_or((sqlite_url, ""));
+    // SQLx replaces the filename of an anonymous in-memory database with a generated name.
+    if filename == ":memory:"
+        || url::form_urlencoded::parse(query.as_bytes())
+            .any(|(key, value)| key == "mode" && value == "memory")
+    {
+        return None;
+    }
+
+    let options = SqliteConnectOptions::from_str(database_url)
+        .expect("the primary database URL was already opened successfully");
+    let database_path = options.get_filename();
+    if database_path.as_os_str().is_empty() || database_path == Path::new(":memory:") {
+        return None;
+    }
+    let parent = database_path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    Some(parent.join("news.sqlite"))
 }
 
 fn configured_news_llm(state: &AppState) -> Option<Arc<dyn news::Llm>> {
@@ -936,4 +959,34 @@ fn map_load_plan_failure(error: RequiredProviderUnavailable) -> BootstrapError {
         provider_key: error.provider_key,
     }
     .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn news_database_path_skips_in_memory_sqlite() {
+        for url in [
+            "sqlite::memory:",
+            "sqlite://:memory:",
+            "sqlite://%3Amemory%3A",
+            "sqlite://?mode=memory",
+            "sqlite://news-test.db?mo%64e=memory&cache=shared",
+        ] {
+            assert_eq!(news_database_path(url), None, "{url}");
+        }
+    }
+
+    #[test]
+    fn news_database_path_uses_the_primary_database_directory() {
+        assert_eq!(
+            news_database_path("sqlite://data/voice-agent.db?mode=rwc"),
+            Some(PathBuf::from("data/news.sqlite"))
+        );
+        assert_eq!(
+            news_database_path("sqlite://voice-agent.db"),
+            Some(PathBuf::from("./news.sqlite"))
+        );
+    }
 }
