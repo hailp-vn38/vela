@@ -16,7 +16,7 @@ jwt_secret = "REPLACE_WITH_RANDOM_JWT_SECRET_OF_32_CHARS_OR_MORE"
 inference_api_enabled = false
 
 [database]
-url = "sqlite://data/vela.db"
+url = "sqlite://data/server/vela.db"
 
 [wiki]
 enabled = false

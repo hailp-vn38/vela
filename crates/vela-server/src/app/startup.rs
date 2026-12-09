@@ -301,7 +301,12 @@ fn news_database_path(database_url: &str) -> Option<PathBuf> {
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
-    Some(parent.join("news.sqlite"))
+    let data_dir = if parent.ends_with("server") {
+        parent.parent().unwrap_or_else(|| Path::new("."))
+    } else {
+        parent
+    };
+    Some(data_dir.join("news").join("news.sqlite"))
 }
 
 fn configured_news_llm(state: &AppState) -> Option<Arc<dyn news::Llm>> {
@@ -979,14 +984,14 @@ mod tests {
     }
 
     #[test]
-    fn news_database_path_uses_the_primary_database_directory() {
+    fn news_database_path_uses_a_dedicated_directory() {
         assert_eq!(
-            news_database_path("sqlite://data/voice-agent.db?mode=rwc"),
-            Some(PathBuf::from("data/news.sqlite"))
+            news_database_path("sqlite://data/server/vela.db?mode=rwc"),
+            Some(PathBuf::from("data/news/news.sqlite"))
         );
         assert_eq!(
             news_database_path("sqlite://voice-agent.db"),
-            Some(PathBuf::from("./news.sqlite"))
+            Some(PathBuf::from("./news/news.sqlite"))
         );
     }
 }

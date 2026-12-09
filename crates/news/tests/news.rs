@@ -7,7 +7,7 @@ use tempfile::TempDir;
 
 fn open(directory: &TempDir, allow_private_hosts: bool) -> News {
     News::open(
-        NewsConfig::new(directory.path().join("news.sqlite"))
+        NewsConfig::new(directory.path().join("news/news.sqlite"))
             .with_allow_private_hosts(allow_private_hosts),
         Ports {
             pages: Arc::new(FakePages::default()),
@@ -21,6 +21,7 @@ fn open(directory: &TempDir, allow_private_hosts: bool) -> News {
 fn new_database_has_default_topics_sources_and_settings() {
     let directory = tempfile::tempdir().unwrap();
     let news = open(&directory, false);
+    assert!(directory.path().join("news/news.sqlite").is_file());
 
     let topics = news.topics().list().unwrap();
     assert_eq!(topics.len(), 4);

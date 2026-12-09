@@ -12,7 +12,7 @@ jwt_secret = "docker-test-jwt-signing-secret-0123456789"
 inference_api_enabled = false
 
 [database]
-url = "sqlite://data/vela.db"
+url = "sqlite://data/server/vela.db"
 
 # The test server runs with a read-only root; built-in job skills are installed at startup, so the
 # skills directory must live under the mounted data/ volume like every other orchestrator path.

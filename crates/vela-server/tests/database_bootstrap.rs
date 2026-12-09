@@ -84,13 +84,17 @@ async fn serve(router: axum::Router) -> (String, JoinHandle<()>) {
 
 #[tokio::test]
 async fn fresh_database_migrates_then_boots_health_and_ready_routes() {
-    let database = database_config(temp_database_url("fresh"));
+    let directory = tempfile::tempdir().unwrap();
+    let server_path = directory.path().join("server/vela.db");
+    let database = database_config(format!("sqlite://{}", server_path.display()));
     let router = bootstrap_with_providers(
         config_for_database(database.clone()),
         Arc::new(ProviderSet::unavailable()),
     )
     .await
     .unwrap();
+    assert!(server_path.is_file());
+    assert!(directory.path().join("news/news.sqlite").is_file());
 
     let (base, task) = serve(router).await;
     assert_eq!(

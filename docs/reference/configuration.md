@@ -45,10 +45,12 @@ Nguồn: [`config.example.toml`](../../config.example.toml) và `crates/vela-ser
 
 | Khóa | Mẫu | Ý nghĩa |
 | --- | --- | --- |
-| `url` | `sqlite://data/vela.db` | SQLite bắt buộc. Một process sở hữu một đường dẫn local; không NFS/SMB, không nhiều process ghi |
+| `url` | `sqlite://data/server/vela.db` | SQLite bắt buộc. Một process sở hữu một đường dẫn local. SQLite không hỗ trợ NFS/SMB hoặc nhiều process cùng ghi |
 | `max_connections` | `5` | Kích thước pool |
 | `busy_timeout_ms` | `5000` | Chờ khóa SQLite |
 | `migrate_on_start` | `true` | Chạy migration khi khởi động (forward-only) |
+
+News tạo `news/news.sqlite` trong thư mục chứa database server. Nếu database server nằm trong thư mục `server/`, thư mục `news/` nằm cùng cấp với `server/`.
 
 ### `[database.devices]`
 

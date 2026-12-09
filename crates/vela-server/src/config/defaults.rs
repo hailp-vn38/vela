@@ -2,12 +2,7 @@ pub(super) fn default_hello_timeout_ms() -> u64 {
     5_000
 }
 pub(super) fn default_database_url() -> String {
-    // Installs from before the Vela rename keep their existing database file.
-    let legacy = std::path::Path::new("data/voice-agent.db");
-    if legacy.exists() && !std::path::Path::new("data/vela.db").exists() {
-        return "sqlite://data/voice-agent.db".into();
-    }
-    "sqlite://data/vela.db".into()
+    "sqlite://data/server/vela.db".into()
 }
 pub(super) fn default_true() -> bool {
     true

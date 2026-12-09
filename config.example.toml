@@ -37,7 +37,7 @@ profile = "development-noncommercial"
 # V1 supports one Vela process owning one local filesystem path;
 # NFS/SMB, active-active, and multi-process writers are unsupported.
 [database]
-url = "sqlite://data/vela.db"
+url = "sqlite://data/server/vela.db"
 max_connections = 5
 busy_timeout_ms = 5000
 migrate_on_start = true

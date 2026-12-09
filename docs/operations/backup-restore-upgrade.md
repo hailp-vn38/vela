@@ -4,7 +4,8 @@
 
 | Dữ liệu | Nơi lưu | Cách backup |
 | --- | --- | --- |
-| Control plane: Agents, Templates, Providers, Devices, Speakers, reminders, gateway accounts, transcript, audit | `[database].url` (mẫu `data/vela.db`) | System Backup (mục 2) hoặc sao chép file khi server dừng |
+| Control plane: Agents, Templates, Providers, Devices, Speakers, reminders, gateway accounts, transcript, audit | `[database].url` (mặc định cho cài đặt mới `data/server/vela.db`) | System Backup (mục 2) hoặc sao chép file khi server dừng |
+| Tin tức, nguồn RSS, chủ đề và lịch thu thập | `data/news/news.sqlite` với cấu hình mặc định mới | Dừng server rồi sao chép file |
 | Task store | `[orchestrator].tasks_store_dir` (`tasks.db`, `tasks.owner.lock`) | Dừng server rồi sao chép thư mục |
 | Agent state, prompts, Skills, báo cáo, work files | `store_dir`, `prompts_dir`, `skills_dir`, `reports_dir`, `work_dir` | Sao chép thư mục |
 | Wiki | `[wiki].vault_dir` (Markdown + index dẫn xuất) | Sao chép, hoặc dùng git sync (`[wiki.sync]`) |
@@ -73,7 +74,8 @@ Thêm `--version <tag>` để ghim phiên bản. Script thay file Compose và ta
 
 ### Các nâng cấp đặc biệt
 
-- **Từ `voice-agent`:** `VOICE_AGENT_*` vẫn được đọc dưới tên `VELA_*`; nếu `[database].url` không đặt và chỉ có `data/voice-agent.db` thì dùng file cũ. Dừng stack `voice-agent-prod` trước khi `up` `vela-prod`.
+- **Đổi vị trí database.** Dừng server, chuyển database server vào `data/server/` và `news.sqlite` vào `data/news/`, kèm các file SQLite `-wal` và `-shm` nếu có. Đặt `[database].url` theo tên file server đã chuyển.
+- **Từ `voice-agent`.** `VOICE_AGENT_*` vẫn được đọc dưới tên `VELA_*`. Dừng stack `voice-agent-prod` trước khi `up` `vela-prod`.
 - **Admin password login:** xem [admin-password-login-upgrade.md](../admin-password-login-upgrade.md).
 - **Job DB cũ:** script chuyển dữ liệu nền cũ đã bị gỡ; nâng cấp từ schema 105–108 không còn được hỗ trợ (xem ADR 0127).
 - **Xoay khóa credential:** thêm khóa mới vào file khóa với `current_version` mới, giữ khóa cũ cho đến khi mọi bản ghi được ghi lại.

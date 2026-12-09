@@ -140,7 +140,7 @@ Chỉnh `config.toml` trước khi chạy:
 - Mẫu bật `[orchestrator].enabled = true`: cấu hình `endpoint`, `api_key`, `model` cho tác vụ nền. Cấu hình LLM này độc lập với provider voice mặc định. Đặt `enabled = false` nếu chỉ chạy voice.
 - `[wiki]`, `[wiki.mcp]`, `[memory]` và `[system_mcp]` là các phần bật riêng; không bật tất cả chỉ để khởi động voice.
 
-SQLite mặc định nằm tại `data/vela.db`. Server tự tạo thư mục cha và chạy migrations. SQLite V1 dành cho **một process trên filesystem local**; không dùng NFS/SMB hoặc nhiều process cùng ghi. Hai key cũ `database.enabled` và `database.devices.admission_enabled` không còn được chấp nhận.
+Database mặc định của server nằm tại `data/server/vela.db` và database của News nằm tại `data/news/news.sqlite`. Ứng dụng tự tạo thư mục cha trước khi mở các file SQLite. SQLite V1 dành cho **một process trên filesystem local**. SQLite V1 không hỗ trợ NFS/SMB hoặc nhiều process cùng ghi. Hai key cũ `database.enabled` và `database.devices.admission_enabled` không còn được chấp nhận.
 
 ### 2. Khởi động server
 
@@ -269,7 +269,8 @@ Gateway dùng snapshot tài khoản trong RAM, làm mới token nền và failov
 
 | Dữ liệu | Nơi lưu |
 | --- | --- |
-| Agents, Devices, Providers, reminders, gateway accounts, transcript | `[database].url`, mẫu: `data/vela.db` |
+| Agents, Devices, Providers, reminders, gateway accounts, transcript | `[database].url`, mặc định cho cài đặt mới `data/server/vela.db` |
+| Tin tức, nguồn RSS, chủ đề và lịch thu thập | `data/news/news.sqlite` với cấu hình mặc định mới |
 | TaskManager và khóa sở hữu process | `[orchestrator].tasks_store_dir`, gồm `tasks.db`, `tasks.owner.lock` |
 | Agent state/cấu hình, prompts, Skills, báo cáo và work files | Các đường dẫn `store_dir`, `prompts_dir`, `skills_dir`, `reports_dir`, `work_dir` trong `[orchestrator]` |
 | Wiki Markdown và index dẫn xuất | `[wiki].vault_dir` |
@@ -332,7 +333,7 @@ rồi mở `https://<máy>.<tailnet>.ts.net:10443`. Tailnet policy phải cho ph
 
 ### Nâng cấp từ tên cũ `voice-agent`
 
-`VELA_CONFIG` và `VELA_LOG_FORMAT` vẫn đọc tên cũ `VOICE_AGENT_CONFIG`/`VOICE_AGENT_LOG_FORMAT`. Khi không đặt `[database].url`, server dùng `data/voice-agent.db` nếu chỉ có file cũ. Dừng stack cũ bằng `docker compose -p voice-agent-prod ... down` trước khi `up` project mới; data trong `VOICE_PROD_DATA_DIR` được giữ nguyên.
+`VELA_CONFIG` và `VELA_LOG_FORMAT` vẫn đọc tên cũ `VOICE_AGENT_CONFIG`/`VOICE_AGENT_LOG_FORMAT`. Dừng stack cũ bằng `docker compose -p voice-agent-prod ... down` trước khi `up` project mới với cùng thư mục `VOICE_PROD_DATA_DIR`. Với database đang nằm trực tiếp trong `data/`, xem [hướng dẫn nâng cấp](docs/operations/backup-restore-upgrade.md).
 
 ## Provider benchmarks
 
