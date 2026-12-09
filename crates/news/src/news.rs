@@ -41,6 +41,9 @@ pub struct NewsSettings {
     pub timezone: String,
     pub target_language: String,
     pub llm_enabled: bool,
+    /// Host-defined LLM provider key; empty means the host's default.
+    #[serde(default)]
+    pub llm_provider: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -49,6 +52,7 @@ pub struct NewsSettingsPatch {
     pub timezone: Option<String>,
     pub target_language: Option<String>,
     pub llm_enabled: Option<bool>,
+    pub llm_provider: Option<String>,
 }
 
 #[derive(Clone)]

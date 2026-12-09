@@ -22,7 +22,6 @@ use crate::{
     },
 };
 use axum::Router;
-use orchestrator::ModelGateway as _;
 use sqlx::sqlite::SqliteConnectOptions;
 use std::{path::Path, str::FromStr, sync::Arc, time::Duration};
 use thiserror::Error;
@@ -283,32 +282,12 @@ fn prepare_news(state: &mut AppState) -> Result<(), BootstrapError> {
 }
 
 fn configured_news_llm(state: &AppState) -> Option<Arc<dyn news::Llm>> {
-    let key = &state.config.provider_defaults.llm;
-    let instance = state.config.providers.llm.instances.get(key)?;
-    let model_id = match instance {
-        crate::config::LlmInstanceConfig::Openai(config) => config.model.clone(),
-        crate::config::LlmInstanceConfig::OpenCodeFree(config) => config.model.clone(),
-        crate::config::LlmInstanceConfig::LlmGateway(config) => config.model.clone(),
-        #[cfg(feature = "qualification-providers")]
-        crate::config::LlmInstanceConfig::QualificationLlm(_) => "qualification".into(),
-    };
-    if model_id.trim().is_empty() {
-        return None;
-    }
-    let gateway = state.model_gateway.as_ref()?;
-    let provider_id = format!("config:llm:{key}");
-    if !gateway
-        .providers()
-        .iter()
-        .any(|provider| provider.id == provider_id)
-    {
-        return None;
-    }
-    let gateway: Arc<dyn orchestrator::ModelGateway> = gateway.clone();
+    let gateway = state.model_gateway.clone()?;
+    let default_ref =
+        crate::services::news::llm::default_provider_ref(&state.config.provider_defaults.llm);
     Some(Arc::new(crate::services::news::llm::NewsLlm::new(
         gateway,
-        provider_id,
-        model_id,
+        default_ref,
     )))
 }
 

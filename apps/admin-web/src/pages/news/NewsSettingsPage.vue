@@ -3,14 +3,15 @@ import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { newsApi } from '@/api/news'
-import type { NewsSettings, NewsSource, NewsSourceInput, NewsTopic, NewsTopicInput } from '@/api/types/news'
+import type { NewsLlmProvider, NewsSettings, NewsSource, NewsSourceInput, NewsTopic, NewsTopicInput } from '@/api/types/news'
 import PageHeader from '@/components/admin/PageHeader.vue'
 import { useI18n } from '@/composables/useI18n'
 
 const { t } = useI18n()
 const sources = ref<NewsSource[]>([])
 const topics = ref<NewsTopic[]>([])
-const settings = ref<NewsSettings>({ refresh_times: [], timezone: 'UTC', target_language: 'en', llm_enabled: false })
+const settings = ref<NewsSettings>({ refresh_times: [], timezone: 'UTC', target_language: 'en', llm_enabled: false, llm_provider: '' })
+const llmProviders = ref<NewsLlmProvider[]>([])
 const refreshTimesText = ref('')
 const loading = ref(true)
 const savingSettings = ref(false)
@@ -40,15 +41,17 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    const [sourceList, topicList, currentSettings] = await Promise.all([
+    const [sourceList, topicList, currentSettings, providerList] = await Promise.all([
       newsApi.sources(controller.signal),
       newsApi.topics(controller.signal),
       newsApi.settings(controller.signal),
+      newsApi.llmProviders(controller.signal),
     ])
     if (controller.signal.aborted) return
     sources.value = sourceList
     topics.value = topicList
     settings.value = currentSettings
+    llmProviders.value = providerList
     refreshTimesText.value = currentSettings.refresh_times.join(', ')
     sourceDraft.topic_id = topicList[0]?.id ?? 0
   } catch (cause) {
@@ -167,6 +170,7 @@ async function saveSettings() {
       timezone: settings.value.timezone,
       target_language: settings.value.target_language,
       llm_enabled: settings.value.llm_enabled,
+      llm_provider: settings.value.llm_provider,
     })
     settings.value = saved
     refreshTimesText.value = saved.refresh_times.join(', ')
@@ -268,6 +272,12 @@ onBeforeUnmount(() => controller?.abort())
           <label class="grid gap-1.5 text-sm font-medium">{{ t('news.timezone') }}<input v-model="settings.timezone" data-testid="news-timezone" class="h-10 rounded-md border border-input bg-background px-3 font-normal" /></label>
           <label class="grid gap-1.5 text-sm font-medium">{{ t('news.targetLanguage') }}<input v-model="settings.target_language" class="h-10 rounded-md border border-input bg-background px-3 font-normal" /></label>
           <label class="flex items-center gap-2 self-end pb-2 text-sm"><input v-model="settings.llm_enabled" data-testid="news-llm-enabled" type="checkbox" />{{ t('news.llmEnabled') }}</label>
+          <label class="grid gap-1.5 text-sm font-medium sm:col-span-2">{{ t('news.llmProvider') }}
+            <select v-model="settings.llm_provider" data-testid="news-llm-provider" class="h-10 rounded-md border border-input bg-background px-3 font-normal">
+              <option value="">{{ t('news.llmProviderDefault') }}</option>
+              <option v-for="provider in llmProviders" :key="provider.key" :value="provider.key">{{ provider.name }} · {{ provider.model }}{{ provider.is_default ? ` (${t('news.llmProviderIsDefault')})` : '' }}</option>
+            </select>
+          </label>
           <div class="sm:col-span-2"><button type="submit" data-testid="news-settings-save" :disabled="savingSettings" class="h-10 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground disabled:opacity-60">{{ savingSettings ? t('news.saving') : t('news.saveSettings') }}</button></div>
         </form>
       </section>

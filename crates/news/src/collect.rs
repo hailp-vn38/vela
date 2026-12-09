@@ -67,6 +67,7 @@ pub(crate) async fn collect(
                 _ = cancellation.cancelled() => return Ok(false),
                 result = translate::translate_titles(
                     llm.as_ref(),
+                    &settings.llm_provider,
                     &settings.target_language,
                     batch,
                 ) => result,

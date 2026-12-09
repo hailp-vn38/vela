@@ -20,5 +20,6 @@ pub trait LoadedPage: Send + Sync {
 
 #[async_trait]
 pub trait Llm: Send + Sync {
-    async fn complete(&self, system: &str, user: &str) -> Result<String, LlmError>;
+    /// `provider` is `NewsSettings::llm_provider`; empty means the host's default.
+    async fn complete(&self, provider: &str, system: &str, user: &str) -> Result<String, LlmError>;
 }

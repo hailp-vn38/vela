@@ -244,7 +244,8 @@ Xem [system](../api/system.md), [studio-assistant](../api/studio-assistant.md), 
 | PUT, DELETE | `/news/sources/{id}` | Sửa hoặc xóa nguồn |
 | GET, POST | `/news/topics` | Liệt kê, thêm chủ đề |
 | PUT, DELETE | `/news/topics/{id}` | Sửa hoặc xóa chủ đề |
-| GET, PUT | `/news/settings` | Lịch, múi giờ, ngôn ngữ đích, bật/tắt LLM |
+| GET, PUT | `/news/settings` | Lịch, múi giờ, ngôn ngữ đích, bật/tắt LLM, `llm_provider` (rỗng = LLM mặc định; key không có trong `/news/llm-providers` trả 400) |
+| GET | `/news/llm-providers` | Các LLM chat (config và database) News có thể dùng để dịch: `key` (provider ref), `name`, `model`, `is_default` |
 
 Tất cả route News yêu cầu Admin Web Token. `POST /news/refresh` trả `503 news_scheduler_unavailable` nếu scheduler chưa chạy hoặc server đang dừng. CRUD nguồn, chủ đề và settings không dùng `If-Match` và không ghi vào central `admin_audit_events`; đây là ngoại lệ có chủ đích vì dữ liệu nằm trong `news.sqlite` riêng và không chứa credential/quyền truy cập. Cập nhật đồng thời dùng lần ghi sau cùng. Xem [ADR 0168](../adr/0168-news-crate-and-on-demand-article-detail.md) và [thiết kế News](../news-design.md). Các request có trong Postman collection.
 

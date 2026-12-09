@@ -20,6 +20,7 @@ vi.mock('@/api/news', () => ({
     updateTopic: vi.fn(),
     deleteTopic: vi.fn(),
     settings: vi.fn(),
+    llmProviders: vi.fn(),
     updateSettings: vi.fn(),
   },
 }))
@@ -33,10 +34,11 @@ describe('NewsSettingsPage.vue', () => {
       { id: 3, name: 'Vela News', rss_url: 'https://news.example/feed', topic_id: 5, language: 'en', enabled: true, translate: 'auto', fetch_detail: false, content_selector: 'article', created_at: 1 },
     ])
     vi.mocked(newsApi.topics).mockResolvedValue([{ id: 5, slug: 'world', name: 'World' }])
-    vi.mocked(newsApi.settings).mockResolvedValue({ refresh_times: ['06:00', '18:00'], timezone: 'UTC', target_language: 'vi', llm_enabled: true })
+    vi.mocked(newsApi.settings).mockResolvedValue({ refresh_times: ['06:00', '18:00'], timezone: 'UTC', target_language: 'vi', llm_enabled: true, llm_provider: '' })
+    vi.mocked(newsApi.llmProviders).mockResolvedValue([{ key: 'config:llm:openai_primary', name: 'openai_primary', model: 'gpt-x', is_default: true }, { key: 'backup', name: 'Backup', model: 'small', is_default: false }])
     vi.mocked(newsApi.updateSource).mockResolvedValue({ id: 3, name: 'Vela News', rss_url: 'https://news.example/feed', topic_id: 5, language: 'en', enabled: true, translate: 'auto', fetch_detail: true, content_selector: 'main', created_at: 1 })
     vi.mocked(newsApi.updateTopic).mockResolvedValue({ id: 5, slug: 'world', name: 'World News' })
-    vi.mocked(newsApi.updateSettings).mockResolvedValue({ refresh_times: ['07:30'], timezone: 'Asia/Ho_Chi_Minh', target_language: 'vi', llm_enabled: false })
+    vi.mocked(newsApi.updateSettings).mockResolvedValue({ refresh_times: ['07:30'], timezone: 'Asia/Ho_Chi_Minh', target_language: 'vi', llm_enabled: false, llm_provider: 'backup' })
     vi.mocked(newsApi.testSource).mockResolvedValue([{ url: 'https://news.example/story', title: 'Feed story', summary: '', published_at: null }])
   })
 
@@ -66,9 +68,11 @@ describe('NewsSettingsPage.vue', () => {
     await wrapper.get('[data-testid="news-refresh-times"]').setValue('07:30')
     await wrapper.get('[data-testid="news-timezone"]').setValue('Asia/Ho_Chi_Minh')
     await wrapper.get('[data-testid="news-llm-enabled"]').setValue(false)
+    expect(wrapper.get('[data-testid="news-llm-provider"]').text()).toContain('Backup · small')
+    await wrapper.get('[data-testid="news-llm-provider"]').setValue('backup')
     await wrapper.get('[data-testid="news-settings-form"]').trigger('submit')
     await flushPromises()
-    expect(newsApi.updateSettings).toHaveBeenCalledWith({ refresh_times: ['07:30'], timezone: 'Asia/Ho_Chi_Minh', target_language: 'vi', llm_enabled: false })
+    expect(newsApi.updateSettings).toHaveBeenCalledWith({ refresh_times: ['07:30'], timezone: 'Asia/Ho_Chi_Minh', target_language: 'vi', llm_enabled: false, llm_provider: 'backup' })
 
     wrapper.unmount()
   })

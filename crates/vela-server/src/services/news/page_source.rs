@@ -170,7 +170,10 @@ async fn ensure_public_address(url: &Url) -> Result<(), PageError> {
     if addresses.is_empty() {
         return Err(PageError::Failed("page host could not be resolved".into()));
     }
-    if addresses.iter().any(|address| news::is_blocked_ip(*address)) {
+    if addresses
+        .iter()
+        .any(|address| news::is_blocked_ip(*address))
+    {
         return Err(PageError::Blocked);
     }
     Ok(())

@@ -4,6 +4,7 @@ import type {
   NewsArticlePage,
   NewsFeedItem,
   NewsRun,
+  NewsLlmProvider,
   NewsSettings,
   NewsSettingsPatch,
   NewsSource,
@@ -70,6 +71,9 @@ export const newsApi = {
   },
   settings(signal?: AbortSignal) {
     return requestJson<NewsSettings>(`${BASE}/settings`, {}, { signal })
+  },
+  llmProviders(signal?: AbortSignal) {
+    return requestJson<NewsLlmProvider[]>(`${BASE}/llm-providers`, {}, { signal })
   },
   updateSettings(patch: NewsSettingsPatch) {
     return requestJson<NewsSettings>(`${BASE}/settings`, jsonRequest('PUT', patch))

@@ -375,6 +375,9 @@ impl Store {
         if let Some(llm_enabled) = patch.llm_enabled {
             settings.llm_enabled = llm_enabled;
         }
+        if let Some(llm_provider) = patch.llm_provider {
+            settings.llm_provider = llm_provider.trim().to_owned();
+        }
         validate_settings(&settings)?;
         let transaction = connection.transaction()?;
         write_settings(&transaction, &settings)?;
@@ -806,6 +809,15 @@ fn read_settings(connection: &Connection) -> Result<NewsSettings, NewsError> {
         timezone: value("timezone")?,
         target_language: value("target_language")?,
         llm_enabled: value("llm_enabled")? == "true",
+        // Databases created before this setting existed have no row: use the host default.
+        llm_provider: connection
+            .query_row(
+                "SELECT value FROM settings WHERE key = 'llm_provider'",
+                [],
+                |row| row.get(0),
+            )
+            .optional()?
+            .unwrap_or_default(),
     })
 }
 
@@ -817,6 +829,7 @@ fn write_settings(connection: &Connection, settings: &NewsSettings) -> Result<()
         ("timezone", settings.timezone.clone()),
         ("target_language", settings.target_language.clone()),
         ("llm_enabled", settings.llm_enabled.to_string()),
+        ("llm_provider", settings.llm_provider.clone()),
     ] {
         connection.execute(
             "INSERT INTO settings (key, value) VALUES (?1, ?2)

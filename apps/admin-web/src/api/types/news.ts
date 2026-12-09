@@ -69,6 +69,15 @@ export interface NewsSettings {
   timezone: string
   target_language: string
   llm_enabled: boolean
+  /** Provider ref of a chat LLM (config or database); empty uses the server's default LLM. */
+  llm_provider: string
+}
+
+export interface NewsLlmProvider {
+  key: string
+  name: string
+  model: string
+  is_default: boolean
 }
 
 export type NewsSettingsPatch = Partial<NewsSettings>

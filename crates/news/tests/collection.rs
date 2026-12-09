@@ -392,15 +392,19 @@ async fn collection_obeys_translation_policy_and_retranslates_for_new_language()
         )
         .await
         .unwrap();
-    news.update_settings(NewsSettingsPatch {
-        llm_enabled: Some(true),
-        ..NewsSettingsPatch::default()
-    })
-    .unwrap();
+    let settings = news
+        .update_settings(NewsSettingsPatch {
+            llm_enabled: Some(true),
+            llm_provider: Some(" backup ".into()),
+            ..NewsSettingsPatch::default()
+        })
+        .unwrap();
+    assert_eq!(settings.llm_provider, "backup");
     let previous = news.latest_run().unwrap().unwrap().id;
     news.refresh();
     wait_for_new_run(&news, previous).await;
     assert_eq!(llm.calls().len(), 1);
+    assert_eq!(llm.providers(), ["backup"]);
     assert_eq!(
         news.articles(&ArticleQuery::default()).unwrap().items[0].title,
         "Tiêu đề tiếng Việt"
@@ -431,6 +435,7 @@ async fn collection_obeys_translation_policy_and_retranslates_for_new_language()
     news.refresh();
     wait_for_new_run(&news, previous).await;
     assert_eq!(llm.calls().len(), 2);
+    assert_eq!(llm.providers(), ["backup", "backup"]);
     assert_eq!(
         news.articles(&ArticleQuery::default()).unwrap().items[0].title,
         "Titre en français"

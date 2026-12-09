@@ -33,8 +33,17 @@ use details::PendingCallDetails;
 use observe::{CallFailure, Observers};
 use route::Route;
 
+/// A chat-capable catalog entry, as reported by the last `reload`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ChatModel {
+    pub(crate) provider_ref: String,
+    pub(crate) name: String,
+    pub(crate) model: String,
+}
+
 pub(crate) struct ServerModelGateway {
     routes: RwLock<BTreeMap<String, (ModelProvider, Arc<Route>)>>,
+    chat_models: RwLock<Vec<ChatModel>>,
     build_context: ProviderBuildContext,
     http: reqwest::Client,
     observers: Observers,
@@ -50,6 +59,7 @@ impl ServerModelGateway {
     ) -> Self {
         let gateway = Self {
             routes: RwLock::new(BTreeMap::new()),
+            chat_models: RwLock::new(Vec::new()),
             build_context: build_context.clone(),
             http: reqwest::Client::new(),
             observers: Observers { usage, health },
@@ -71,6 +81,26 @@ impl ServerModelGateway {
             .routes
             .write()
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = routes;
+        *self
+            .chat_models
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = catalog
+            .iter()
+            .filter(|entry| entry.supports_tag("chat") && !entry.model.trim().is_empty())
+            .map(|entry| ChatModel {
+                provider_ref: entry.provider_ref.clone(),
+                name: entry.name.clone(),
+                model: entry.model.clone(),
+            })
+            .collect();
+    }
+
+    /// Chat-capable providers from config and the database, with their default model.
+    pub(crate) fn chat_models(&self) -> Vec<ChatModel> {
+        self.chat_models
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
     }
 }
 

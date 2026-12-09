@@ -41,6 +41,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/news/topics", get(list_topics).post(create_topic))
         .route("/news/topics/{id}", put(update_topic).delete(delete_topic))
         .route("/news/settings", get(get_settings).put(update_settings))
+        .route("/news/llm-providers", get(list_llm_providers))
 }
 
 async fn list_articles(
@@ -254,10 +255,39 @@ async fn update_settings(State(state): State<AppState>, request: Request) -> Res
     let Some(news) = state.news.as_ref() else {
         return unavailable(&request);
     };
+    if let Some(provider) = patch.llm_provider.as_deref().map(str::trim)
+        && !provider.is_empty()
+        && !llm_choices(&state)
+            .iter()
+            .any(|choice| choice.key == provider)
+    {
+        return common::error(&request, StatusCode::BAD_REQUEST, "invalid_news_request");
+    }
     match news.update_settings(patch) {
         Ok(settings) => Json(settings).into_response(),
         Err(error) => news_error(&request, error),
     }
+}
+
+async fn list_llm_providers(State(state): State<AppState>, request: Request) -> Response {
+    if state.news.is_none() {
+        return unavailable(&request);
+    }
+    Json(llm_choices(&state)).into_response()
+}
+
+fn llm_choices(state: &AppState) -> Vec<crate::services::news::llm::NewsLlmChoice> {
+    state
+        .model_gateway
+        .as_ref()
+        .map_or_else(Vec::new, |gateway| {
+            crate::services::news::llm::news_llm_choices(
+                gateway,
+                &crate::services::news::llm::default_provider_ref(
+                    &state.config.provider_defaults.llm,
+                ),
+            )
+        })
 }
 
 fn unavailable(request: &Request) -> Response {

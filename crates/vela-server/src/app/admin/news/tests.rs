@@ -345,6 +345,7 @@ jwt_secret = "news-test-jwt-signing-secret-0123456789"
             timezone: Some("UTC".into()),
             target_language: Some("vi".into()),
             llm_enabled: Some(false),
+            llm_provider: None,
         })
         .send()
         .await
@@ -356,6 +357,31 @@ jwt_secret = "news-test-jwt-signing-secret-0123456789"
         .unwrap();
     assert_eq!(updated_settings["timezone"], "UTC");
     assert_eq!(updated_settings["target_language"], "vi");
+    assert_eq!(updated_settings["llm_provider"], "");
+
+    let providers: Value = client
+        .get(format!("{base}/api/admin/news/llm-providers"))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(providers.is_array());
+    assert_eq!(
+        client
+            .put(format!("{base}/api/admin/news/settings"))
+            .bearer_auth(&token)
+            .json(&serde_json::json!({ "llm_provider": "not-configured" }))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::BAD_REQUEST
+    );
 
     let refresh = client
         .post(format!("{base}/api/admin/news/refresh"))

@@ -175,6 +175,7 @@ pub struct FakeLlm {
 struct FakeLlmState {
     response: Result<String, LlmError>,
     calls: Vec<(String, String)>,
+    providers: Vec<String>,
     delay: Duration,
 }
 
@@ -190,6 +191,7 @@ impl FakeLlm {
             state: Arc::new(Mutex::new(FakeLlmState {
                 response: Ok(response.into()),
                 calls: Vec::new(),
+                providers: Vec::new(),
                 delay: Duration::ZERO,
             })),
         }
@@ -207,6 +209,15 @@ impl FakeLlm {
         self.state.lock().expect("fake llm lock poisoned").delay = delay;
     }
 
+    /// The provider key passed with each call, in call order.
+    pub fn providers(&self) -> Vec<String> {
+        self.state
+            .lock()
+            .expect("fake llm lock poisoned")
+            .providers
+            .clone()
+    }
+
     pub fn calls(&self) -> Vec<(String, String)> {
         self.state
             .lock()
@@ -218,10 +229,11 @@ impl FakeLlm {
 
 #[async_trait]
 impl Llm for FakeLlm {
-    async fn complete(&self, system: &str, user: &str) -> Result<String, LlmError> {
+    async fn complete(&self, provider: &str, system: &str, user: &str) -> Result<String, LlmError> {
         let (response, delay) = {
             let mut state = self.state.lock().expect("fake llm lock poisoned");
             state.calls.push((system.to_owned(), user.to_owned()));
+            state.providers.push(provider.to_owned());
             (state.response.clone(), state.delay)
         };
         if !delay.is_zero() {

@@ -109,7 +109,7 @@ articles(id, source_id, url_canon UNIQUE, title, title_translated NULL,
 article_details(article_id PK, markdown, markdown_translated NULL,
                 markdown_translated_lang NULL, fetched_at)  -- hết hạn sau 7 ngày
 runs(id, trigger: schedule|manual, status: running|done|aborted, started_at, finished_at, stats_json)
-settings(key PK, value)   -- refresh_times, timezone, target_language, llm_enabled
+settings(key PK, value)   -- refresh_times, timezone, target_language, llm_enabled, llm_provider
 ```
 
 - Chỉ `article_details` chứa toàn văn, xóa sau **7 ngày** tính từ `fetched_at`.
@@ -136,7 +136,7 @@ URL nguồn (`rss_url`, `test_feed`) do người dùng nhập và link bài lấ
 
 1. Vòng lịch bắt đầu lượt (đến giờ, hoặc có yêu cầu `refresh()`), tạo `runs`. Yêu cầu `refresh()` đến trong lúc lượt đang chạy được gộp vào lượt đó.
 2. Duyệt **lần lượt** từng nguồn đang bật: tải RSS (timeout từng nguồn, User-Agent trung thực dạng `NewsHub/<version>`; The Guardian trả 403 với User-Agent giả trình duyệt), chuẩn hóa, chèn bài mới. Nguồn lỗi được ghi vào `stats_json` rồi chuyển nguồn kế.
-3. Nếu có `Llm` và `llm_enabled`: dịch các tiêu đề cần dịch mà chưa có bản dịch theo `target_language` hiện tại, theo lô 20, kể cả tiêu đề còn sót từ lượt trước.
+3. Nếu có `Llm` và `llm_enabled`: dịch bằng provider `llm_provider` (provider ref của một LLM chat trong config hoặc database; rỗng là `config:llm:<provider_defaults.llm>`), dịch các tiêu đề cần dịch mà chưa có bản dịch theo `target_language` hiện tại, theo lô 20, kể cả tiêu đề còn sót từ lượt trước.
 4. Xóa `article_details` quá 7 ngày và `articles` quá 90 ngày; đóng `runs`.
 
 Khi khởi động, lượt nào còn `running` được đánh dấu `aborted`.
@@ -214,7 +214,8 @@ Mọi route nằm dưới `/api/admin/` và cần đăng nhập admin như các 
 | GET/POST/PUT/DELETE | `/api/admin/news/sources[/{id}]` | Quản lý nguồn |
 | POST | `/api/admin/news/sources/test` | Thử một URL RSS |
 | GET/POST/PUT/DELETE | `/api/admin/news/topics[/{id}]` | Quản lý chủ đề |
-| GET/PUT | `/api/admin/news/settings` | Giờ làm mới, múi giờ, ngôn ngữ đích, bật/tắt LLM |
+| GET/PUT | `/api/admin/news/settings` | Giờ làm mới, múi giờ, ngôn ngữ đích, bật/tắt LLM, provider LLM |
+| GET | `/api/admin/news/llm-providers` | Các LLM chat trong config và bảng `providers` của database, theo catalog đã nạp vào model gateway (`key` là provider ref, `name`, `model`, `is_default`) |
 
 Các route News đều yêu cầu Admin Web Token. CRUD nguồn, chủ đề và settings là ngoại lệ có chủ đích với `If-Match`/`admin_audit_events`: chúng ghi vào `news.sqlite` riêng, không thể commit cùng transaction với control-plane DB; dữ liệu này không chứa credential hay quyền truy cập. Khi có nhiều client sửa đồng thời, lần ghi sau cùng thắng. Dữ liệu News không nằm trong backup của control plane; xem ADR 0168.
 

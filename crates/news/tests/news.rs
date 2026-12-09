@@ -137,11 +137,13 @@ fn settings_update_and_defaults_survive_reopen() {
             timezone: Some("Europe/Paris".into()),
             target_language: Some("fr".into()),
             llm_enabled: Some(false),
+            llm_provider: Some("backup".into()),
         })
         .unwrap();
     assert_eq!(updated.timezone, "Europe/Paris");
     assert_eq!(updated.target_language, "fr");
     assert!(!updated.llm_enabled);
+    assert_eq!(updated.llm_provider, "backup");
     drop(news);
 
     let reopened = open(&directory, false);
