@@ -91,16 +91,22 @@ async fn check_host(url: &Url) -> Result<(), NewsError> {
     Ok(())
 }
 
-pub(crate) fn is_blocked_ip(ip: IpAddr) -> bool {
+/// True for addresses news must never fetch: private, local, unspecified or multicast.
+pub fn is_blocked_ip(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(ip) => {
-            ip.is_private() || ip.is_loopback() || ip.is_link_local() || ip.is_unspecified()
+            ip.is_private()
+                || ip.is_loopback()
+                || ip.is_link_local()
+                || ip.is_unspecified()
+                || ip.is_multicast()
         }
         IpAddr::V6(ip) => {
             if ip.is_loopback()
                 || ip.is_unique_local()
                 || ip.is_unicast_link_local()
                 || ip.is_unspecified()
+                || ip.is_multicast()
             {
                 return true;
             }
@@ -109,6 +115,7 @@ pub(crate) fn is_blocked_ip(ip: IpAddr) -> bool {
                     || ipv4.is_loopback()
                     || ipv4.is_link_local()
                     || ipv4.is_unspecified()
+                    || ipv4.is_multicast()
             })
         }
     }

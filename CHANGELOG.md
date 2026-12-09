@@ -4,6 +4,9 @@
 
 ## [Chưa phát hành]
 
+### Thêm
+- Tin tức: crate `news` thu thập RSS theo lịch (`news.sqlite` riêng), dịch tiêu đề qua LLM, xem chi tiết bài dạng Markdown qua browser role `News` (cache 7 ngày). REST `/api/admin/news/*` và page Tin tức trong admin web (danh sách, chi tiết, nguồn, chủ đề, settings, nút Làm mới ngay). Xem [Flow 18](docs/flows/18-news.md).
+
 ## [0.2.4] - 2026-12-08
 
 ### Sửa

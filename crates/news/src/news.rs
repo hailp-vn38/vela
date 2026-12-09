@@ -164,7 +164,10 @@ impl News {
                 .and_then(|settings| schedule::next_run_at(self.now(), &settings))
             {
                 Ok(next) => Duration::from_secs(next.saturating_sub(self.now()) as u64),
-                Err(_) => Duration::from_secs(60),
+                Err(error) => {
+                    tracing::warn!(%error, "news schedule settings invalid; retrying in 60s");
+                    Duration::from_secs(60)
+                }
             };
             tokio::select! {
                 _ = cancellation.cancelled() => break,

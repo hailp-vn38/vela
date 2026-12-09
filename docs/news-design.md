@@ -126,8 +126,8 @@ settings(key PK, value)   -- refresh_times, timezone, target_language, llm_enabl
 URL nguồn (`rss_url`, `test_feed`) do người dùng nhập và link bài lấy từ RSS đều là dữ liệu không tin cậy, trong khi server và Lightpanda nằm trong mạng nội bộ.
 
 - Chỉ nhận `http`/`https`.
-- Tải RSS: phân giải host rồi bỏ địa chỉ private, loopback, link-local, unspecified trước khi kết nối; redirect cũng qua kiểm tra này. Quy tắc giống `web-crawl/src/http.rs`; crate `news` chép lại khoảng 20 dòng thay vì phụ thuộc `web-crawl` (ADR 0168).
-- Mở bài: crate kiểm URL trước khi gọi `PageSource`. Lightpanda tự phân giải DNS, nên bản cài đặt trong vela kiểm thêm host của `PageLoad.final_url` sau `navigate` và trả `PageError` nếu là địa chỉ nội bộ. Request tới địa chỉ nội bộ qua redirect vẫn có thể đã được gửi; chỉ nội dung không bị đọc ra. Chấp nhận ở v1 vì Lightpanda chỉ đọc trang, không mang cookie.
+- Tải RSS: phân giải host rồi bỏ địa chỉ private, loopback, link-local, unspecified, multicast trước khi kết nối; redirect cũng qua kiểm tra này. Quy tắc giống `web-crawl/src/http.rs`; crate `news` chép lại khoảng 20 dòng thay vì phụ thuộc `web-crawl` (ADR 0168).
+- Mở bài: crate kiểm URL trước khi gọi `PageSource`. Lightpanda tự phân giải DNS, nên bản cài đặt trong vela kiểm thêm host của `PageLoad.final_url` sau `navigate` và trả `PageError` nếu là địa chỉ nội bộ, dùng chung `news::is_blocked_ip`. Request tới địa chỉ nội bộ qua redirect vẫn có thể đã được gửi; chỉ nội dung không bị đọc ra. Chấp nhận ở v1 vì Lightpanda chỉ đọc trang, không mang cookie.
 - `allow_private_hosts = true` bỏ kiểm tra này, chỉ cho test.
 
 ## 5. Luồng
