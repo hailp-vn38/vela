@@ -1,23 +1,59 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { RouterLink } from 'vue-router'
+import { Activity, ArrowRight, ArrowUpRight, ChartNoAxesCombined, ChevronLeft, ChevronRight, Cpu, Globe2, Hash, LayoutGrid, MapPin, Newspaper, RefreshCw, Search, Settings2 } from '@lucide/vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { newsApi } from '@/api/news'
 import type { NewsArticleSummary, NewsRun, NewsSource, NewsTopic } from '@/api/types/news'
-import PageHeader from '@/components/admin/PageHeader.vue'
+import { Button } from '@/components/ui/button'
 import { useI18n } from '@/composables/useI18n'
+import type { MessageKey } from '@/i18n/messages'
 
 const { t, formatDateTime } = useI18n()
+const route = useRoute()
+const router = useRouter()
 const articles = ref<NewsArticleSummary[]>([])
 const sources = ref<NewsSource[]>([])
 const topics = ref<NewsTopic[]>([])
 const latestRun = ref<NewsRun | null>(null)
-const topicFilter = ref('')
-const sourceFilter = ref('')
-const searchQuery = ref('')
+const topicFilter = computed(() => typeof route.query.topic === 'string' ? route.query.topic : '')
+const appliedSource = computed(() => {
+  const source = typeof route.query.source === 'string' ? Number(route.query.source) : 0
+  return Number.isSafeInteger(source) && source > 0 ? source : undefined
+})
+const appliedSearch = computed(() => typeof route.query.q === 'string' ? route.query.q.trim() : '')
+const currentPage = computed(() => {
+  const page = typeof route.query.page === 'string' ? Number(route.query.page) : 1
+  return Number.isSafeInteger(page) && page > 0 ? page : 1
+})
+const feedHeading = ref<HTMLHeadingElement | null>(null)
+const sourceFilter = ref(String(appliedSource.value ?? ''))
+const searchQuery = ref(appliedSearch.value)
+watch(appliedSource, source => { sourceFilter.value = String(source ?? '') })
+watch(appliedSearch, search => { searchQuery.value = search })
+const total = ref(0)
+const pageCount = ref(1)
+const topicNames = computed(() => new Map(topics.value.map(topic => [topic.slug, topic.name])))
+const topicAppearance = new Map([
+  ['technology', { icon: Cpu, color: 'violet' }],
+  ['finance', { icon: ChartNoAxesCombined, color: 'green' }],
+  ['world_politics', { icon: Globe2, color: 'blue' }],
+  ['vietnam', { icon: MapPin, color: 'orange' }],
+])
+const runStatusLabels = new Map<string, MessageKey>([
+  ['running', 'news.runRunning'],
+  ['done', 'news.runDone'],
+  ['aborted', 'news.runAborted'],
+])
+const runStatusLabel = computed(() => {
+  if (!latestRun.value) return ''
+  const key = runStatusLabels.get(latestRun.value.status)
+  return key ? t(key) : latestRun.value.status
+})
 const loading = ref(true)
 const refreshing = ref(false)
 const error = ref('')
+const articleError = ref('')
 let articlesController: AbortController | null = null
 let pageController: AbortController | null = null
 let refreshController: AbortController | null = null
@@ -27,20 +63,48 @@ async function loadArticles() {
   const requestController = new AbortController()
   articlesController = requestController
   loading.value = true
-  error.value = ''
+  articleError.value = ''
+  const requestedPage = currentPage.value
   try {
     const page = await newsApi.articles({
       topic: topicFilter.value || undefined,
-      source: sourceFilter.value ? Number(sourceFilter.value) : undefined,
-      q: searchQuery.value.trim() || undefined,
-      page: 1,
+      source: appliedSource.value,
+      q: appliedSearch.value || undefined,
+      page: requestedPage,
     }, requestController.signal)
+    if (requestController.signal.aborted) return
+    const lastPage = Math.max(1, Math.ceil(page.total / page.page_size))
+    if (requestedPage > lastPage) {
+      await router.replace({ query: { ...route.query, page: lastPage > 1 ? String(lastPage) : undefined } })
+      return
+    }
     articles.value = page.items
+    total.value = page.total
+    pageCount.value = lastPage
   } catch (cause) {
-    if (!requestController.signal.aborted) error.value = String(cause)
+    if (!requestController.signal.aborted) articleError.value = String(cause)
   } finally {
     if (!requestController.signal.aborted) loading.value = false
   }
+}
+
+function selectTopic(slug: string) {
+  if (topicFilter.value === slug) return
+  void router.replace({ query: { ...route.query, topic: slug || undefined, page: undefined } })
+}
+
+function applyFilters() {
+  const q = searchQuery.value.trim()
+  if (sourceFilter.value === String(appliedSource.value ?? '') && q === appliedSearch.value) {
+    void loadArticles()
+    return
+  }
+  void router.replace({ query: { ...route.query, source: sourceFilter.value || undefined, q: q || undefined, page: undefined } })
+}
+
+async function changePage(page: number) {
+  const failure = await router.push({ query: { ...route.query, page: page > 1 ? String(page) : undefined } })
+  if (!failure) feedHeading.value?.focus({ preventScroll: true })
 }
 
 async function loadPage() {
@@ -100,10 +164,8 @@ async function refreshNow() {
   }
 }
 
-onMounted(() => {
-  void loadArticles()
-  void loadPage()
-})
+watch([topicFilter, appliedSource, appliedSearch, currentPage], () => void loadArticles(), { immediate: true })
+onMounted(() => void loadPage())
 onBeforeUnmount(() => {
   articlesController?.abort()
   pageController?.abort()
@@ -112,78 +174,124 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main class="space-y-6" data-testid="news-page">
-    <PageHeader :eyebrow="t('news.eyebrow')" :title="t('news.title')" :description="t('news.description')">
-      <template #actions>
-        <RouterLink to="/news/settings" data-testid="news-settings-link" class="inline-flex h-10 items-center rounded-md border border-border px-4 text-sm font-medium hover:bg-accent">
+  <div class="news-page" data-testid="news-page">
+    <header class="news-masthead">
+      <h1>{{ t('news.title') }}</h1>
+      <div class="news-actions">
+        <RouterLink to="/news/settings" data-testid="news-settings-link" class="news-action">
+          <Settings2 :size="16" aria-hidden="true" />
           {{ t('news.settings') }}
         </RouterLink>
-        <button type="button" data-testid="news-refresh-now" :disabled="refreshing" class="inline-flex h-10 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground disabled:cursor-wait disabled:opacity-60" @click="refreshNow">
+        <button type="button" data-testid="news-refresh-now" :disabled="refreshing" class="news-action news-action-primary" @click="refreshNow">
+          <RefreshCw :size="16" :class="{ 'motion-safe:animate-spin': refreshing }" aria-hidden="true" />
           {{ refreshing ? t('news.refreshing') : t('news.refreshNow') }}
         </button>
-      </template>
-    </PageHeader>
-
-    <section class="rounded-xl border border-border bg-card p-4" aria-labelledby="news-run-heading" data-testid="news-latest-run">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="news-run-heading" class="font-semibold">{{ t('news.latestRun') }}</h2>
-        <template v-if="latestRun">
-          <span class="rounded-full bg-muted px-3 py-1 text-xs font-medium">{{ latestRun.status }}</span>
-          <span class="text-sm text-muted-foreground">{{ t('news.articlesAdded', { count: latestRun.stats.articles_added }) }}</span>
-          <time class="text-sm text-muted-foreground" :datetime="new Date(latestRun.started_at * 1000).toISOString()">{{ formatDateTime(new Date(latestRun.started_at * 1000)) }}</time>
-        </template>
-        <p v-else class="text-sm text-muted-foreground">{{ t('news.noRun') }}</p>
       </div>
-      <p v-if="latestRun?.stats.errors.length" class="mt-2 text-sm text-destructive">
-        {{ t('news.runErrors', { count: latestRun.stats.errors.length }) }}
-      </p>
-    </section>
+    </header>
 
-    <form class="grid gap-3 rounded-xl border border-border bg-card p-4 sm:grid-cols-[1fr_1fr_2fr_auto] sm:items-end" data-testid="news-filter-form" @submit.prevent="loadArticles">
-      <label class="grid gap-1.5 text-sm font-medium">
-        {{ t('news.topic') }}
-        <select v-model="topicFilter" data-testid="news-filter-topic" class="h-10 rounded-md border border-input bg-background px-3 font-normal">
-          <option value="">{{ t('news.allTopics') }}</option>
-          <option v-for="topic in topics" :key="topic.id" :value="topic.slug">{{ topic.name }}</option>
-        </select>
-      </label>
-      <label class="grid gap-1.5 text-sm font-medium">
-        {{ t('news.source') }}
-        <select v-model="sourceFilter" data-testid="news-filter-source" class="h-10 rounded-md border border-input bg-background px-3 font-normal">
-          <option value="">{{ t('news.allSources') }}</option>
-          <option v-for="source in sources" :key="source.id" :value="String(source.id)">{{ source.name }}</option>
-        </select>
-      </label>
-      <label class="grid gap-1.5 text-sm font-medium">
-        {{ t('news.search') }}
-        <input v-model="searchQuery" data-testid="news-filter-query" :placeholder="t('news.searchPlaceholder')" class="h-10 rounded-md border border-input bg-background px-3 font-normal" />
-      </label>
-      <button type="submit" class="h-10 rounded-md border border-border px-4 text-sm font-medium hover:bg-accent">{{ t('news.applyFilters') }}</button>
-    </form>
+    <div class="news-layout">
+      <aside class="news-sidebar">
+        <nav class="news-topics" aria-labelledby="news-topics-heading">
+          <h2 id="news-topics-heading" class="news-side-heading">{{ t('news.topics') }}</h2>
+          <ul class="news-topic-list">
+            <li>
+              <button type="button" class="news-topic-button" :aria-pressed="topicFilter === ''" @click="selectTopic('')">
+                <span class="news-topic-icon"><LayoutGrid :size="17" aria-hidden="true" /></span>
+                <span>{{ t('news.allTopics') }}</span>
+              </button>
+            </li>
+            <li v-for="topic in topics" :key="topic.id">
+              <button type="button" class="news-topic-button" :aria-pressed="topicFilter === topic.slug" @click="selectTopic(topic.slug)">
+                <span class="news-topic-icon" :data-color="topicAppearance.get(topic.slug)?.color">
+                  <component :is="topicAppearance.get(topic.slug)?.icon ?? Hash" :size="17" aria-hidden="true" />
+                </span>
+                <span>{{ topic.name }}</span>
+              </button>
+            </li>
+          </ul>
+        </nav>
 
-    <p v-if="error" role="alert" class="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">{{ error }}</p>
-    <p v-if="loading" role="status" data-testid="news-list-loading" class="py-8 text-center text-sm text-muted-foreground">{{ t('news.loadingArticles') }}</p>
-    <p v-else-if="!articles.length" class="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">{{ t('news.empty') }}</p>
-    <ul v-else class="grid gap-3">
-      <li v-for="article in articles" :key="article.id">
-        <RouterLink :to="{ name: 'news-article', params: { articleId: article.id } }" :data-testid="`news-article-${article.id}`" class="flex gap-4 rounded-xl border border-border bg-card p-4 transition hover:border-primary/50 hover:bg-accent/30">
-          <img v-if="article.image_url" :src="article.image_url" alt="" loading="lazy" referrerpolicy="no-referrer" data-testid="news-article-cover" class="h-20 w-28 shrink-0 rounded-lg bg-muted object-cover sm:h-24 sm:w-36" @error="($event.target as HTMLImageElement).style.display = 'none'">
-          <div class="min-w-0 flex-1">
-          <div class="flex flex-wrap items-start justify-between gap-3">
-            <h2 class="text-lg font-semibold leading-snug">{{ article.title || article.original_title }}</h2>
-            <span v-if="article.title && article.original_title && article.title !== article.original_title" data-testid="news-translated-marker" class="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">{{ t('news.translated') }}</span>
-            <span v-else data-testid="news-original-marker" class="rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">{{ t('news.original') }}</span>
+        <section class="news-run" aria-labelledby="news-run-heading" data-testid="news-latest-run">
+          <h2 id="news-run-heading" class="news-side-heading">
+            <Activity :size="15" aria-hidden="true" />
+            {{ t('news.latestRun') }}
+          </h2>
+          <template v-if="latestRun">
+            <p class="news-run-status" :data-status="latestRun.status">{{ runStatusLabel }}</p>
+            <time :datetime="new Date(latestRun.started_at * 1000).toISOString()">{{ formatDateTime(new Date(latestRun.started_at * 1000)) }}</time>
+            <p>{{ t('news.articlesAdded', { count: latestRun.stats.articles_added }) }}</p>
+            <p v-if="latestRun.stats.errors.length" class="text-destructive">{{ t('news.runErrors', { count: latestRun.stats.errors.length }) }}</p>
+          </template>
+          <p v-else>{{ t('news.noRun') }}</p>
+        </section>
+      </aside>
+
+      <section class="news-feed" aria-labelledby="news-feed-heading" :aria-busy="loading">
+        <div class="news-feed-heading">
+          <h2 id="news-feed-heading" ref="feedHeading" tabindex="-1">{{ topicNames.get(topicFilter) ?? t('news.allTopics') }}</h2>
+          <span v-if="!loading && !articleError">{{ t('news.articleCount', { count: total }) }}</span>
+        </div>
+        <form class="news-filters" data-testid="news-filter-form" @submit.prevent="applyFilters">
+          <label class="news-search">
+            <span class="sr-only">{{ t('news.search') }}</span>
+            <Search :size="17" aria-hidden="true" />
+            <input v-model="searchQuery" type="search" data-testid="news-filter-query" :placeholder="t('news.searchPlaceholder')" class="admin-input" />
+          </label>
+          <label class="news-source">
+            <span class="sr-only">{{ t('news.source') }}</span>
+            <select v-model="sourceFilter" data-testid="news-filter-source" class="admin-input">
+              <option value="">{{ t('news.allSources') }}</option>
+              <option v-for="source in sources" :key="source.id" :value="String(source.id)">{{ source.name }}</option>
+            </select>
+          </label>
+          <button type="submit" class="news-apply">{{ t('news.applyFilters') }}</button>
+        </form>
+
+        <p v-if="error" role="alert" class="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">{{ error }}</p>
+        <p v-if="loading" role="status" data-testid="news-list-loading" class="news-feed-message">{{ t('news.loadingArticles') }}</p>
+        <p v-else-if="articleError" role="alert" class="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">{{ articleError }}</p>
+        <p v-else-if="!articles.length" class="news-feed-message">{{ t('news.empty') }}</p>
+        <ul v-else class="news-stories">
+          <li v-for="(article, index) in articles" :key="article.id" :class="{ 'news-lead': index === 0 }">
+            <RouterLink :to="{ name: 'news-article', params: { articleId: article.id }, query: route.query }" :data-testid="`news-article-${article.id}`" class="news-story">
+              <div v-if="article.image_url || index === 0" class="news-story-media" :data-color="topicAppearance.get(article.topic_slug)?.color">
+                <component :is="topicAppearance.get(article.topic_slug)?.icon ?? Newspaper" :size="index === 0 ? 76 : 24" aria-hidden="true" />
+                <img v-if="article.image_url" :src="article.image_url" alt="" :loading="index === 0 ? 'eager' : 'lazy'" referrerpolicy="no-referrer" data-testid="news-article-cover" @error="($event.target as HTMLImageElement).hidden = true">
+              </div>
+              <div class="news-story-body">
+                <div class="news-story-meta">
+                  <span class="news-story-topic" :data-color="topicAppearance.get(article.topic_slug)?.color">{{ topicNames.get(article.topic_slug) ?? article.topic_slug }}</span>
+                  <span>{{ article.source_name }}</span>
+                </div>
+                <h3>{{ article.title || article.original_title }}</h3>
+                <p v-if="article.summary" class="news-summary">{{ article.summary }}</p>
+                <div class="news-story-footer">
+                  <time v-if="article.published_at" :datetime="article.published_at">{{ formatDateTime(article.published_at) }}</time>
+                  <span v-if="article.title && article.original_title && article.title !== article.original_title" data-testid="news-translated-marker" class="news-translated">{{ t('news.translated') }}</span>
+                  <span v-else data-testid="news-original-marker">{{ t('news.original') }}</span>
+                </div>
+              </div>
+              <ArrowUpRight v-if="index === 0" class="news-story-arrow" :size="20" aria-hidden="true" />
+              <ArrowRight v-else class="news-story-arrow" :size="16" aria-hidden="true" />
+            </RouterLink>
+          </li>
+        </ul>
+        <nav v-if="!articleError && pageCount > 1" class="news-pagination" :aria-label="t('news.pagination')">
+          <div>
+            <Button type="button" size="sm" variant="outline" :disabled="loading || currentPage <= 1" @click="changePage(currentPage - 1)">
+              <ChevronLeft :size="16" aria-hidden="true" />
+              {{ t('common.previous') }}
+            </Button>
+            <Button type="button" size="sm" variant="outline" :disabled="loading || currentPage >= pageCount" @click="changePage(currentPage + 1)">
+              {{ t('common.next') }}
+              <ChevronRight :size="16" aria-hidden="true" />
+            </Button>
           </div>
-          <p v-if="article.summary" class="mt-2 line-clamp-2 text-sm leading-relaxed text-muted-foreground">{{ article.summary }}</p>
-          <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-            <span>{{ article.source_name }}</span>
-            <span>·</span>
-            <span>{{ article.topic_slug }}</span>
-            <time v-if="article.published_at" :datetime="article.published_at">{{ formatDateTime(article.published_at) }}</time>
-          </div>
-          </div>
-        </RouterLink>
-      </li>
-    </ul>
-  </main>
+          <span>{{ t('news.pagePosition', { page: currentPage, total: pageCount }) }}</span>
+        </nav>
+      </section>
+    </div>
+  </div>
 </template>
+
+<style scoped src="./news-page.css"></style>

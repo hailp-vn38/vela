@@ -1,13 +1,10 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { newsApi } from '@/api/news'
+import type { NewsArticlePage as ArticlePageResponse } from '@/api/types/news'
 import NewsArticlePage from './NewsArticlePage.vue'
-
-vi.mock('vue-router', () => ({
-  useRoute: () => ({ params: { articleId: '41' } }),
-  RouterLink: { props: ['to'], template: '<a :href="typeof to === \'string\' ? to : \'#\'"><slot /></a>' },
-}))
 
 vi.mock('@/api/news', () => ({
   newsApi: {
@@ -45,13 +42,30 @@ const detail = {
   markdown_translated_lang: 'vi',
 }
 
+async function mountArticle() {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/news', name: 'news', component: { template: '<div />' } },
+      { path: '/news/articles/:articleId', name: 'news-article', component: NewsArticlePage },
+    ],
+  })
+  await router.push('/news/articles/41?topic=world&q=climate')
+  const wrapper = mount(NewsArticlePage, { global: { plugins: [router] } })
+  return { router, wrapper }
+}
+
 describe('NewsArticlePage.vue', () => {
-  afterEach(() => vi.unstubAllGlobals())
+  beforeEach(() => {
+    vi.resetAllMocks()
+    vi.mocked(newsApi.articles).mockResolvedValue({ items: [], page: 1, page_size: 20, total: 0 })
+    vi.mocked(newsApi.topics).mockResolvedValue([{ id: 1, slug: 'world', name: 'World' }])
+  })
 
   it('shows a loading state before rendering safe Markdown and the source link', async () => {
     let resolveArticle!: (value: typeof detail) => void
     vi.mocked(newsApi.article).mockReturnValueOnce(new Promise(resolve => { resolveArticle = resolve }))
-    const wrapper = mount(NewsArticlePage)
+    const { wrapper } = await mountArticle()
 
     expect(wrapper.find('[data-testid="news-article-loading"]').attributes('role')).toBe('status')
     expect(wrapper.find('[data-testid="news-article-markdown"]').exists()).toBe(false)
@@ -60,6 +74,7 @@ describe('NewsArticlePage.vue', () => {
     await flushPromises()
 
     expect(wrapper.get('h1').text()).toBe('Translated headline')
+    expect(wrapper.get('[data-testid="news-back-link"]').attributes('href')).toBe('/news?topic=world&q=climate')
     expect(wrapper.get('[data-testid="news-original-link"]').attributes()).toMatchObject({
       href: 'https://news.example/story',
       target: '_blank',
@@ -71,4 +86,47 @@ describe('NewsArticlePage.vue', () => {
 
     wrapper.unmount()
   })
+
+  it('shows up to four other articles from the current topic and carries the list filters', async () => {
+    vi.mocked(newsApi.article).mockResolvedValue(detail)
+    const otherArticles = Array.from({ length: 5 }, (_, index) => ({
+      ...detail, id: 42 + index, title: `Related headline ${index + 1}`,
+    }))
+    const items = [detail, ...otherArticles]
+    vi.mocked(newsApi.articles).mockResolvedValue({ items, page: 1, page_size: 20, total: items.length })
+    const { wrapper } = await mountArticle()
+    await flushPromises()
+
+    expect(newsApi.articles).toHaveBeenCalledWith({ topic: 'world', page: 1 }, expect.any(AbortSignal))
+    const links = wrapper.get('aside').findAll('a')
+    expect(links.map(link => link.get('h3').text())).toEqual(otherArticles.slice(0, 4).map(item => item.title))
+    expect(links[0]!.attributes('href')).toBe('/news/articles/42?topic=world&q=climate')
+    expect(wrapper.get('.news-reader-topic').attributes('href')).toBe('/news?topic=world')
+    expect(wrapper.get('.news-reader-topic').text()).toBe('World')
+    wrapper.unmount()
+  })
+
+  it('ignores an old recommendation response after opening an article on a different topic', async () => {
+    vi.mocked(newsApi.article).mockResolvedValueOnce(detail)
+      .mockResolvedValueOnce({ ...detail, id: 42, topic_slug: 'technology', title: 'New headline' })
+    const oldArticle = { ...detail, id: 43, title: 'Old recommendation' }
+    const newArticle = { ...detail, id: 44, topic_slug: 'technology', title: 'New recommendation' }
+    let resolveOld!: (page: ArticlePageResponse) => void
+    vi.mocked(newsApi.articles).mockReturnValueOnce(new Promise(resolve => { resolveOld = resolve }))
+      .mockResolvedValueOnce({ items: [newArticle], page: 1, page_size: 20, total: 1 })
+    const { router, wrapper } = await mountArticle()
+    await flushPromises()
+
+    expect(wrapper.get('h1').text()).toBe('Translated headline')
+    await router.push('/news/articles/42')
+    await flushPromises()
+    resolveOld({ items: [oldArticle], page: 1, page_size: 20, total: 1 })
+    await flushPromises()
+
+    expect(wrapper.get('h1').text()).toBe('New headline')
+    expect(wrapper.get('aside li').text()).toContain('New recommendation')
+    expect(wrapper.get('aside').text()).not.toContain('Old recommendation')
+    wrapper.unmount()
+  })
+
 })
