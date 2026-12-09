@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{NewsError, NewsSettings, NewsSettingsPatch};
 
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
 const PAGE_SIZE: usize = 20;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -97,6 +97,7 @@ pub struct ArticleSummary {
     pub summary: String,
     pub published_at: Option<String>,
     pub discovered_at: i64,
+    pub image_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -139,6 +140,7 @@ pub(crate) struct ArticleInsert {
     pub summary: String,
     pub published_at: Option<String>,
     pub discovered_at: i64,
+    pub image_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -191,6 +193,11 @@ impl Store {
             let transaction = connection.transaction()?;
             transaction.execute_batch(SCHEMA)?;
             defaults::seed(&transaction, now)?;
+            transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+            transaction.commit()?;
+        } else if version == 1 {
+            let transaction = connection.transaction()?;
+            transaction.execute_batch("ALTER TABLE articles ADD COLUMN image_url TEXT;")?;
             transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             transaction.commit()?;
         }
@@ -412,7 +419,7 @@ impl Store {
             "SELECT a.id, a.source_id, s.name, t.slug, a.url_canon, a.title,
                     CASE WHEN a.title_translated_lang = ?4 THEN COALESCE(a.title_translated, a.title)
                          ELSE a.title END,
-                    a.summary, a.published_at, a.discovered_at
+                    a.summary, a.published_at, a.discovered_at, a.image_url
              FROM articles a
              JOIN sources s ON s.id = a.source_id
              JOIN topics t ON t.id = s.topic_id
@@ -453,7 +460,7 @@ impl Store {
                 "SELECT a.id, a.source_id, s.name, t.slug, a.url_canon, a.title,
                         CASE WHEN a.title_translated_lang = ?2 THEN COALESCE(a.title_translated, a.title)
                              ELSE a.title END,
-                        a.summary, a.published_at, a.discovered_at,
+                        a.summary, a.published_at, a.discovered_at, a.image_url,
                         s.language, s.translate, s.fetch_detail, s.content_selector
                  FROM articles a
                  JOIN sources s ON s.id = a.source_id
@@ -463,10 +470,10 @@ impl Store {
                 |row| {
                     Ok(ArticleMetadata {
                         article: map_article(row)?,
-                        language: row.get(10)?,
-                        translate: row.get(11)?,
-                        fetch_detail: row.get(12)?,
-                        content_selector: row.get(13)?,
+                        language: row.get(11)?,
+                        translate: row.get(12)?,
+                        fetch_detail: row.get(13)?,
+                        content_selector: row.get(14)?,
                     })
                 },
             )
@@ -672,8 +679,8 @@ fn insert_article(
 ) -> Result<(i64, bool), NewsError> {
     let inserted = connection.execute(
             "INSERT INTO articles
-                (source_id, url_canon, title, title_translated, title_translated_lang, summary, published_at, discovered_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                (source_id, url_canon, title, title_translated, title_translated_lang, summary, published_at, discovered_at, image_url)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
              ON CONFLICT(url_canon) DO NOTHING",
             params![
                 article.source_id,
@@ -683,7 +690,8 @@ fn insert_article(
                 article.translated_language,
                 article.summary,
                 article.published_at,
-                article.discovered_at
+                article.discovered_at,
+                article.image_url
             ],
         )?;
     let id = if inserted > 0 {
@@ -756,6 +764,7 @@ fn map_article(row: &rusqlite::Row<'_>) -> rusqlite::Result<ArticleSummary> {
         summary: row.get(7)?,
         published_at: row.get(8)?,
         discovered_at: row.get(9)?,
+        image_url: row.get(10)?,
     })
 }
 
@@ -896,7 +905,8 @@ CREATE TABLE articles (
     title_translated_lang TEXT,
     summary TEXT NOT NULL DEFAULT '',
     published_at TEXT,
-    discovered_at INTEGER NOT NULL
+    discovered_at INTEGER NOT NULL,
+    image_url TEXT
 );
 CREATE TABLE article_details (
     article_id INTEGER PRIMARY KEY REFERENCES articles(id) ON DELETE CASCADE,

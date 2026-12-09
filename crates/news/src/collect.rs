@@ -46,6 +46,7 @@ pub(crate) async fn collect(
                 summary: item.summary,
                 published_at: item.published_at,
                 discovered_at: news.now(),
+                image_url: item.image_url,
             })?;
             stats.articles_added += usize::from(added);
         }

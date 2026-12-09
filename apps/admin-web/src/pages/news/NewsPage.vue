@@ -166,7 +166,9 @@ onBeforeUnmount(() => {
     <p v-else-if="!articles.length" class="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">{{ t('news.empty') }}</p>
     <ul v-else class="grid gap-3">
       <li v-for="article in articles" :key="article.id">
-        <RouterLink :to="{ name: 'news-article', params: { articleId: article.id } }" :data-testid="`news-article-${article.id}`" class="block rounded-xl border border-border bg-card p-4 transition hover:border-primary/50 hover:bg-accent/30">
+        <RouterLink :to="{ name: 'news-article', params: { articleId: article.id } }" :data-testid="`news-article-${article.id}`" class="flex gap-4 rounded-xl border border-border bg-card p-4 transition hover:border-primary/50 hover:bg-accent/30">
+          <img v-if="article.image_url" :src="article.image_url" alt="" loading="lazy" referrerpolicy="no-referrer" data-testid="news-article-cover" class="h-20 w-28 shrink-0 rounded-lg bg-muted object-cover sm:h-24 sm:w-36" @error="($event.target as HTMLImageElement).style.display = 'none'">
+          <div class="min-w-0 flex-1">
           <div class="flex flex-wrap items-start justify-between gap-3">
             <h2 class="text-lg font-semibold leading-snug">{{ article.title || article.original_title }}</h2>
             <span v-if="article.title && article.original_title && article.title !== article.original_title" data-testid="news-translated-marker" class="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">{{ t('news.translated') }}</span>
@@ -178,6 +180,7 @@ onBeforeUnmount(() => {
             <span>·</span>
             <span>{{ article.topic_slug }}</span>
             <time v-if="article.published_at" :datetime="article.published_at">{{ formatDateTime(article.published_at) }}</time>
+          </div>
           </div>
         </RouterLink>
       </li>

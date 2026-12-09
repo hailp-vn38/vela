@@ -56,6 +56,7 @@ onBeforeUnmount(() => controller?.abort())
         <time v-if="article.published_at" :datetime="article.published_at">{{ formatDateTime(article.published_at) }}</time>
         <span v-if="article.markdown_translated_lang" data-testid="news-article-translation">{{ t('news.translatedTo', { language: article.markdown_translated_lang }) }}</span>
       </div>
+      <img v-if="article.image_url && !article.markdown.includes(article.image_url)" :src="article.image_url" alt="" referrerpolicy="no-referrer" data-testid="news-article-cover" class="max-h-[28rem] w-full rounded-xl bg-muted object-cover">
       <article data-testid="news-article-markdown" class="news-markdown rounded-xl border border-border bg-card p-5 leading-7 sm:p-8" v-html="renderMarkdown(article.markdown)" />
       <p class="text-sm text-muted-foreground">{{ t('news.originalTitle') }}: {{ article.original_title }}</p>
     </template>
@@ -72,4 +73,12 @@ onBeforeUnmount(() => controller?.abort())
 .news-markdown :deep(ol) { list-style: decimal; }
 .news-markdown :deep(a) { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
 .news-markdown :deep(pre) { overflow-x: auto; border-radius: 0.5rem; background: var(--muted); padding: 1rem; }
+.news-markdown :deep(img), .news-markdown :deep(video) { display: block; max-width: 100%; height: auto; margin: 1.25em auto 0.4em; border-radius: 0.75rem; }
+.news-markdown :deep(img + em), .news-markdown :deep(p > em:only-child) { display: block; text-align: center; font-size: 0.875rem; color: var(--muted-foreground); }
+.news-markdown :deep(blockquote) { border-left: 3px solid var(--border); padding-left: 1em; color: var(--muted-foreground); font-style: italic; }
+.news-markdown :deep(hr) { margin: 2em 0; border-color: var(--border); }
+.news-markdown :deep(.markdown-table-wrap) { overflow-x: auto; margin: 1em 0; }
+.news-markdown :deep(table) { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.news-markdown :deep(th), .news-markdown :deep(td) { border: 1px solid var(--border); padding: 0.45em 0.75em; text-align: left; }
+.news-markdown :deep(th) { background: var(--muted); font-weight: 600; }
 </style>

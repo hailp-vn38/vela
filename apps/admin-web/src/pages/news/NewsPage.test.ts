@@ -35,6 +35,7 @@ const article = {
   summary: 'Summary text',
   published_at: '2026-12-01T08:00:00Z',
   discovered_at: 1796000000,
+  image_url: null,
 }
 const untranslatedArticle = { ...article, id: 42, title: 'Original headline', original_title: 'Original headline' }
 
@@ -77,6 +78,17 @@ describe('NewsPage.vue', () => {
     expect(wrapper.find('[data-testid="news-latest-run"]').text()).toContain('done')
     expect(wrapper.find('[data-testid="news-settings-link"]').attributes('href')).toBe('/news/settings')
     expect(newsApi.articles).toHaveBeenCalledWith({ topic: undefined, source: undefined, q: undefined, page: 1 }, expect.any(AbortSignal))
+
+    wrapper.unmount()
+  })
+
+  it('shows a cover image only for articles that have one', async () => {
+    vi.mocked(newsApi.articles).mockResolvedValue({ items: [{ ...article, image_url: 'https://news.example/cover.jpg' }, untranslatedArticle], page: 1, page_size: 20, total: 2 })
+    const wrapper = mount(NewsPage, { global: { stubs } })
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="news-article-41"] [data-testid="news-article-cover"]').attributes('src')).toBe('https://news.example/cover.jpg')
+    expect(wrapper.find('[data-testid="news-article-42"] [data-testid="news-article-cover"]').exists()).toBe(false)
 
     wrapper.unmount()
   })

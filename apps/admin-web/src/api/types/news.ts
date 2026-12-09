@@ -9,6 +9,7 @@ export interface NewsArticleSummary {
   summary: string
   published_at: string | null
   discovered_at: number
+  image_url: string | null
 }
 
 export interface NewsArticleDetail extends NewsArticleSummary {

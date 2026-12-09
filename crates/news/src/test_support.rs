@@ -301,6 +301,7 @@ pub fn insert_article_at(
         summary: article.summary,
         published_at: None,
         discovered_at,
+        image_url: None,
     })
 }
 

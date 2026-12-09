@@ -20,6 +20,8 @@ pub struct FeedItem {
     pub title: String,
     pub summary: String,
     pub published_at: Option<String>,
+    #[serde(default)]
+    pub image_url: Option<String>,
 }
 
 pub(crate) struct FeedClient {
@@ -110,6 +112,8 @@ fn parse(xml: &str, base_url: &Url) -> Result<Vec<FeedItem>, NewsError> {
                     current = Some(RawItem::default());
                     field = None;
                     text.clear();
+                } else if let (Some(item), Some(image)) = (current.as_mut(), media_image(&element)) {
+                    item.image.get_or_insert(image);
                 } else if name == "link" {
                     if let (Some(item), Some(href)) = (current.as_mut(), link_href(&element)) {
                         item.link = href;
@@ -124,6 +128,9 @@ fn parse(xml: &str, base_url: &Url) -> Result<Vec<FeedItem>, NewsError> {
             Ok(Event::Empty(element)) => {
                 if let (Some(item), Some(href)) = (current.as_mut(), link_href(&element)) {
                     item.link = href;
+                }
+                if let (Some(item), Some(image)) = (current.as_mut(), media_image(&element)) {
+                    item.image.get_or_insert(image);
                 }
             }
             Ok(Event::Text(event)) if field.is_some() => {
@@ -190,6 +197,59 @@ fn link_href(element: &BytesStart<'_>) -> Option<String> {
         .map(|value| value.into_owned())
 }
 
+/// Cover image declared by `<enclosure>`, `<media:content>`, `<media:thumbnail>` or `<itunes:image>`.
+fn media_image(element: &BytesStart<'_>) -> Option<String> {
+    let name = local_name(element.local_name().as_ref());
+    if !matches!(name.as_str(), "enclosure" | "content" | "thumbnail" | "image") {
+        return None;
+    }
+    let mut url = None;
+    let mut kind = String::new();
+    for attribute in element.attributes().flatten() {
+        let key = local_name(attribute.key.local_name().as_ref());
+        let Ok(value) = attribute.normalized_value(quick_xml::XmlVersion::Implicit1_0) else {
+            continue;
+        };
+        match key.as_str() {
+            "url" | "href" => url = Some(value.trim().to_owned()),
+            "type" | "medium" => kind = value.to_ascii_lowercase(),
+            _ => {}
+        }
+    }
+    let url = url.filter(|url| !url.is_empty())?;
+    let is_image = matches!(name.as_str(), "thumbnail" | "image")
+        || kind.starts_with("image")
+        || (kind.is_empty() && has_image_extension(&url));
+    is_image.then_some(url)
+}
+
+fn has_image_extension(url: &str) -> bool {
+    let path = url.split(['?', '#']).next().unwrap_or_default().to_ascii_lowercase();
+    [".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif"]
+        .iter()
+        .any(|extension| path.ends_with(extension))
+}
+
+/// First `<img src>` (or lazy `data-src`) inside the item's HTML description.
+fn description_image(html: &str) -> Option<String> {
+    let lower = html.to_ascii_lowercase();
+    let start = lower.find("<img")?;
+    let end = lower[start..].find('>').map_or(lower.len(), |end| start + end);
+    let tag = &html[start..end];
+    let tag_lower = &lower[start..end];
+    ["data-src=", "data-original=", "src="].iter().find_map(|attribute| {
+        let at = tag_lower
+            .match_indices(attribute)
+            .find(|(index, _)| *index == 0 || tag_lower.as_bytes()[index - 1].is_ascii_whitespace())?
+            .0
+            + attribute.len();
+        let rest = &tag[at..];
+        let quote = rest.chars().next().filter(|c| *c == '"' || *c == '\'')?;
+        let value = rest[1..].split(quote).next()?.trim();
+        (!value.is_empty() && !value.starts_with("data:")).then(|| value.to_owned())
+    })
+}
+
 fn local_name(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).to_ascii_lowercase()
 }
@@ -218,6 +278,7 @@ struct RawItem {
     guid: String,
     description: String,
     published_at: String,
+    image: Option<String>,
 }
 
 impl RawItem {
@@ -246,6 +307,12 @@ impl RawItem {
             return Ok(None);
         }
         let url = canonical_article_url(base_url, raw_url)?;
+        let image_url = self
+            .image
+            .or_else(|| description_image(&self.description))
+            .and_then(|image| base_url.join(&image).ok())
+            .filter(|image| matches!(image.scheme(), "http" | "https"))
+            .map(|image| image.to_string());
         let description = clean_description(&self.description);
         let title = if self.title.trim().is_empty() {
             truncate_chars(&description, 200)
@@ -261,6 +328,7 @@ impl RawItem {
             title,
             summary: truncate_chars(&description, 2_000),
             published_at,
+            image_url,
         }))
     }
 }

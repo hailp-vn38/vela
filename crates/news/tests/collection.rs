@@ -34,6 +34,7 @@ const RSS: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
   <link>https://example.com/story?utm_source=feed&amp;keep=1#latest</link>
   <description>A headline from the RSS description.</description>
   <pubDate>Tue, 14 Nov 2023 22:13:20 GMT</pubDate>
+  <media:thumbnail url="/images/cover.jpg"/>
 </item></channel></rss>"#;
 
 async fn serve_feed(body: String) -> (String, JoinHandle<()>) {
@@ -258,6 +259,12 @@ async fn manual_refresh_collects_rss_and_uses_description_for_empty_titles() {
     assert_eq!(
         page.items[0].summary,
         "A headline from the RSS description."
+    );
+    assert!(
+        page.items[0]
+            .image_url
+            .as_deref()
+            .is_some_and(|url| url.ends_with("/images/cover.jpg"))
     );
 
     cancellation.cancel();

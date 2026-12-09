@@ -26,6 +26,32 @@ impl NewsPageSource {
     }
 }
 
+/// Lazy-loaded images keep a placeholder (often a 1x1 `data:` GIF) in `src` and the
+/// real URL in a `data-*` attribute; copy the real URL into `src` before dumping Markdown.
+const RESOLVE_LAZY_IMAGES: &str = r#"(() => {
+  const pick = (el) => {
+    for (const name of ['data-src', 'data-original', 'data-lazy-src', 'data-url']) {
+      const value = el.getAttribute(name);
+      if (value && !value.startsWith('data:')) return value;
+    }
+    const set = el.getAttribute('data-srcset') || el.getAttribute('srcset')
+      || el.closest('picture')?.querySelector('source[data-srcset],source[srcset]')
+        ?.getAttribute('data-srcset')
+      || el.closest('picture')?.querySelector('source[srcset]')?.getAttribute('srcset');
+    const first = set && set.split(',').pop().trim().split(/\s+/)[0];
+    return first && !first.startsWith('data:') ? first : null;
+  };
+  let fixed = 0;
+  for (const img of document.querySelectorAll('img')) {
+    const src = img.getAttribute('src') || '';
+    if (src && !src.startsWith('data:')) continue;
+    const real = pick(img);
+    if (!real) continue;
+    try { img.setAttribute('src', new URL(real, document.baseURI).href); fixed++; } catch (_) {}
+  }
+  return fixed;
+})()"#;
+
 #[async_trait]
 impl PageSource for NewsPageSource {
     async fn open(&self, value: &str) -> Result<Box<dyn LoadedPage>, PageError> {
@@ -63,7 +89,12 @@ impl PageSource for NewsPageSource {
             ensure_public_address(&final_url).await?;
 
             let status = session.page_status().await.map_err(page_error)?;
-            check_page_status(status, load)
+            check_page_status(status, load)?;
+            // Best effort: a page whose script fails still yields its text.
+            let _ = session
+                .evaluate_json(RESOLVE_LAZY_IMAGES, false, remaining(deadline)?)
+                .await;
+            Ok(())
         })
         .await
         .map_err(|_| page_timeout())

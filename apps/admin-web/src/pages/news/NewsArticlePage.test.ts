@@ -40,6 +40,7 @@ const detail = {
   summary: 'Summary text',
   published_at: '2026-12-01T08:00:00Z',
   discovered_at: 1796000000,
+  image_url: null,
   markdown: '# Story body\n\nA **safe** article.\n\n<script>alert(1)</script>',
   markdown_translated_lang: 'vi',
 }
