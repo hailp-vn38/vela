@@ -1,0 +1,427 @@
+.news-settings {
+  container: news-settings / inline-size;
+  display: grid;
+  gap: 1.125rem;
+  --news-settings-teal: #3a8b78;
+}
+
+.news-settings-masthead {
+  display: grid;
+  gap: 1.25rem;
+  align-items: center;
+  padding: clamp(1.125rem, 4cqi, 2.5rem);
+  border: 1px solid #578b7d66;
+  border-radius: 1rem;
+  color: #eef8f3;
+  background:
+    radial-gradient(ellipse at 90% 125%, #347366, transparent 65%),
+    repeating-linear-gradient(90deg, transparent 0 31px, #c6f5e60d 31px 32px),
+    repeating-linear-gradient(0deg, transparent 0 31px, #c6f5e60d 31px 32px),
+    linear-gradient(115deg, #172b2b 25%, #224b43);
+}
+
+.news-settings-intro h1 {
+  margin: 0.625rem 0 0.375rem;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(2rem, 5cqi, 3.5rem);
+  letter-spacing: -0.045em;
+  line-height: 1.05;
+}
+
+.news-settings-intro p {
+  color: #c2ddd3;
+  font-size: 0.875rem;
+}
+
+.news-settings-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: #d6eee4;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.news-settings-back:hover {
+  color: white;
+  text-decoration: underline;
+}
+
+.news-settings-index {
+  display: grid;
+  padding: 0.25rem 0.875rem;
+  border: 1px solid #c2f3e036;
+  border-radius: 0.75rem;
+  background: #112e2ace;
+}
+
+.news-settings-index a {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.5rem;
+  padding-block: 0.3125rem;
+  color: #d6eee4;
+  font-size: 0.8125rem;
+}
+
+.news-settings-index a + a {
+  border-top: 1px solid #c2f3e025;
+}
+
+.news-settings-index strong {
+  color: #f3fff9;
+  font-variant-numeric: tabular-nums;
+}
+
+.news-settings-index a:hover span {
+  text-decoration: underline;
+}
+
+.news-settings-back:focus-visible,
+.news-settings-index a:focus-visible {
+  outline: 2px solid #b9e9d8;
+  outline-offset: 2px;
+}
+
+.news-settings-layout,
+.news-settings-library {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  align-items: start;
+}
+
+.news-settings-panel {
+  container-type: inline-size;
+  min-width: 0;
+  padding: clamp(0.875rem, 2cqi, 1.25rem);
+  border: 1px solid var(--border);
+  border-radius: 0.875rem;
+  background: var(--card);
+  scroll-margin-top: 1rem;
+}
+
+.news-settings-panel:target {
+  border-color: var(--news-settings-teal);
+}
+
+.news-panel-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.news-panel-heading h2 {
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.news-panel-heading p,
+.news-policy-fields p {
+  margin-top: 0.1875rem;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.news-panel-icon,
+.news-source-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  border-radius: 0.625rem;
+  background: color-mix(in oklab, var(--panel-accent) 16%, var(--card));
+  color: color-mix(in oklab, var(--panel-accent) 60%, var(--foreground));
+  --panel-accent: var(--news-settings-teal);
+}
+
+.news-panel-icon {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+
+.news-panel-icon-topic { --panel-accent: #9174cc; }
+.news-panel-icon-clock { --panel-accent: #c08c48; }
+
+.news-source-icon {
+  width: 2rem;
+  height: 2rem;
+}
+
+.news-source-list,
+.news-topic-list,
+.news-policy-fields {
+  display: grid;
+  gap: 0.625rem;
+}
+
+.news-source-entry,
+.news-topic-row {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  background: var(--background);
+}
+
+.news-source-entry > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 3.625rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: inherit;
+  list-style: none;
+  cursor: pointer;
+}
+
+.news-source-entry > summary::-webkit-details-marker {
+  display: none;
+}
+
+.news-source-entry > summary:hover,
+.news-source-entry[open] > summary {
+  background: color-mix(in oklab, var(--news-settings-teal) 8%, var(--background));
+}
+
+.news-source-create,
+.news-topic-create {
+  border-style: dashed;
+  border-color: color-mix(in oklab, var(--news-settings-teal) 50%, var(--border));
+}
+
+.news-source-create > summary {
+  min-height: 2.75rem;
+  font-size: 0.875rem;
+  font-weight: 650;
+  color: color-mix(in oklab, var(--news-settings-teal) 52%, var(--foreground));
+}
+
+.news-source-create > summary span {
+  flex: 1;
+}
+
+.news-source-info {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 0.125rem;
+}
+
+.news-source-info strong,
+.news-source-info span,
+.news-source-topic {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.news-source-info strong {
+  font-size: 0.875rem;
+}
+
+.news-source-info span,
+.news-source-topic,
+.news-source-state {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+
+.news-source-topic {
+  max-width: 25%;
+  padding: 0.125rem 0.5rem;
+  border-radius: 1rem;
+  background: var(--muted);
+}
+
+.news-source-state {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 0.375rem;
+  white-space: nowrap;
+}
+
+.news-source-state::before {
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 50%;
+  background: currentColor;
+  content: '';
+}
+
+.news-source-state[data-enabled='true'] {
+  color: color-mix(in oklab, var(--news-settings-teal) 65%, var(--foreground));
+}
+
+.news-source-chevron {
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+}
+
+.news-source-entry[open] .news-source-chevron {
+  transform: rotate(180deg);
+}
+
+.news-source-form,
+.news-topic-row {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.75rem;
+}
+
+.news-source-form {
+  border-top: 1px solid var(--border);
+}
+
+.news-label {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.news-field {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.25rem;
+  padding-inline-start: 0.625rem;
+  border: 1px solid var(--input);
+  border-radius: 0.4375rem;
+  background-color: var(--background);
+  color: var(--foreground);
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
+
+.news-field::placeholder {
+  color: var(--muted-foreground);
+}
+
+.news-field:focus-visible,
+.news-source-entry > summary:focus-visible,
+.news-check input:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.news-options,
+.news-form-actions,
+.news-feed-result {
+  grid-column: 1 / -1;
+}
+
+.news-options,
+.news-form-actions,
+.news-topic-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.news-options {
+  column-gap: 1.25rem;
+}
+
+.news-check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 1.75rem;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.news-check input {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--news-settings-teal);
+}
+
+.news-feed-result,
+.news-settings-message {
+  padding: 0.625rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--muted);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.news-policy-panel form {
+  display: grid;
+  gap: 1rem;
+}
+
+.news-policy-fields p {
+  margin-top: 0;
+}
+
+.news-translation {
+  min-width: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  background: color-mix(in oklab, var(--news-settings-teal) 5%, var(--background));
+}
+
+.news-translation legend {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding-inline: 0.375rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.news-translation legend svg {
+  color: color-mix(in oklab, var(--news-settings-teal) 65%, var(--foreground));
+}
+
+.news-settings-submit > button {
+  width: 100%;
+}
+
+@container news-settings (min-width: 44rem) {
+  .news-settings-masthead {
+    grid-template-columns: minmax(0, 1fr) minmax(14rem, 32%);
+  }
+}
+
+@container news-settings (min-width: 50rem) {
+  .news-settings-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(17rem, 33%);
+  }
+}
+
+@container (min-width: 17rem) {
+  .news-topic-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .news-topic-row > :last-child {
+    justify-self: start;
+  }
+}
+
+@container (min-width: 25rem) {
+  .news-source-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (min-width: 33rem) {
+  .news-topic-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(7.5rem, auto);
+    align-items: end;
+  }
+}
+
+@container (max-width: 24rem) {
+  .news-source-topic {
+    display: none;
+  }
+}

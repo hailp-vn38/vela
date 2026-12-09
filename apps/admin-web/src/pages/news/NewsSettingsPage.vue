@@ -1,15 +1,18 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { ArrowDownRight, ArrowLeft, ChevronDown, Clock3, Languages, Plus, Radio, Rss, Tags } from '@lucide/vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { newsApi } from '@/api/news'
 import type { NewsLlmProvider, NewsSettings, NewsSource, NewsSourceInput, NewsTopic, NewsTopicInput } from '@/api/types/news'
-import PageHeader from '@/components/admin/PageHeader.vue'
+import { Button } from '@/components/ui/button'
 import { useI18n } from '@/composables/useI18n'
 
 const { t } = useI18n()
 const sources = ref<NewsSource[]>([])
 const topics = ref<NewsTopic[]>([])
+const activeSourceCount = computed(() => sources.value.filter(source => source.enabled).length)
+const topicNames = computed(() => new Map(topics.value.map(topic => [topic.id, topic.name])))
 const settings = ref<NewsSettings>({ refresh_times: [], timezone: 'UTC', target_language: 'en', llm_enabled: false, llm_provider: '' })
 const llmProviders = ref<NewsLlmProvider[]>([])
 const refreshTimesText = ref('')
@@ -186,101 +189,169 @@ onBeforeUnmount(() => controller?.abort())
 </script>
 
 <template>
-  <main class="space-y-6" data-testid="news-settings-page">
-    <PageHeader :eyebrow="t('news.eyebrow')" :title="t('news.settingsTitle')" :description="t('news.settingsDescription')">
-      <template #actions>
-        <RouterLink to="/news" class="inline-flex h-10 items-center rounded-md border border-border px-4 text-sm font-medium hover:bg-accent">{{ t('news.backToNews') }}</RouterLink>
-      </template>
-    </PageHeader>
+  <main class="news-settings" data-testid="news-settings-page">
+    <header class="news-settings-masthead">
+      <div class="news-settings-intro">
+        <RouterLink to="/news" class="news-settings-back">
+          <ArrowLeft :size="15" aria-hidden="true" />
+          {{ t('news.backToNews') }}
+        </RouterLink>
+        <h1>{{ t('news.settingsTitle') }}</h1>
+        <p>{{ t('news.settingsDescription') }}</p>
+      </div>
+      <nav v-if="!loading" class="news-settings-index" :aria-label="t('news.settingsTitle')">
+        <a href="#news-settings-sources">
+          <Rss :size="16" aria-hidden="true" />
+          <span>{{ t('news.sources') }}</span>
+          <strong>{{ activeSourceCount }}/{{ sources.length }}</strong>
+          <ArrowDownRight :size="14" aria-hidden="true" />
+        </a>
+        <a href="#news-settings-topics">
+          <Tags :size="16" aria-hidden="true" />
+          <span>{{ t('news.topics') }}</span>
+          <strong>{{ topics.length }}</strong>
+          <ArrowDownRight :size="14" aria-hidden="true" />
+        </a>
+        <a href="#news-settings-schedule">
+          <Clock3 :size="16" aria-hidden="true" />
+          <span>{{ t('news.scheduleSettings') }}</span>
+          <strong>{{ settings.refresh_times.length }}</strong>
+          <ArrowDownRight :size="14" aria-hidden="true" />
+        </a>
+      </nav>
+    </header>
 
-    <p v-if="error" role="alert" class="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">{{ error }}</p>
-    <p v-if="loading" role="status" data-testid="news-settings-loading" class="py-4 text-sm text-muted-foreground">{{ t('news.loadingSettings') }}</p>
+    <p v-if="error" role="alert" class="news-settings-message text-destructive">{{ error }}</p>
+    <p v-if="loading" role="status" data-testid="news-settings-loading" class="news-settings-message">{{ t('news.loadingSettings') }}</p>
 
-    <template v-else>
-      <section class="space-y-4 rounded-xl border border-border bg-card p-4 sm:p-5" aria-labelledby="news-sources-heading">
-        <div>
-          <h2 id="news-sources-heading" class="text-lg font-semibold">{{ t('news.sources') }}</h2>
-          <p class="mt-1 text-sm text-muted-foreground">{{ t('news.sourcesDescription') }}</p>
-        </div>
+    <div v-else class="news-settings-layout">
+      <div class="news-settings-library">
+        <section id="news-settings-sources" class="news-settings-panel" aria-labelledby="news-sources-heading">
+          <header class="news-panel-heading">
+            <span class="news-panel-icon"><Radio :size="19" aria-hidden="true" /></span>
+            <div>
+              <h2 id="news-sources-heading">{{ t('news.sources') }}</h2>
+              <p>{{ t('news.sourcesDescription') }}</p>
+            </div>
+          </header>
+          <div class="news-source-list">
+            <details class="news-source-entry news-source-create">
+              <summary>
+                <Plus :size="17" aria-hidden="true" />
+                <span>{{ t('news.addSource') }}</span>
+                <ChevronDown class="news-source-chevron" :size="16" aria-hidden="true" />
+              </summary>
+              <form class="news-source-form" data-testid="news-source-create-form" @submit.prevent="createSource">
+                <label class="news-label">{{ t('news.name') }}<input v-model="sourceDraft.name" data-testid="news-source-new-name" required class="news-field" /></label>
+                <label class="news-label">{{ t('news.feedUrl') }}<input v-model="sourceDraft.rss_url" data-testid="news-source-new-url" type="url" required class="news-field" /></label>
+                <label class="news-label">{{ t('news.topic') }}<select v-model.number="sourceDraft.topic_id" required class="news-field"><option v-for="topic in topics" :key="topic.id" :value="topic.id">{{ topic.name }}</option></select></label>
+                <label class="news-label">{{ t('news.language') }}<input v-model="sourceDraft.language" class="news-field" /></label>
+                <label class="news-label">{{ t('news.translationMode') }}<select v-model="sourceDraft.translate" class="news-field"><option value="auto">{{ t('news.translateAuto') }}</option><option value="off">{{ t('news.translateOff') }}</option></select></label>
+                <label class="news-label">{{ t('news.contentSelector') }}<input v-model="sourceDraft.content_selector" data-testid="news-source-new-content-selector" :placeholder="t('news.contentSelectorHint')" class="news-field" /></label>
+                <div class="news-options">
+                  <label class="news-check"><input v-model="sourceDraft.enabled" type="checkbox" />{{ t('news.sourceEnabled') }}</label>
+                  <label class="news-check"><input v-model="sourceDraft.fetch_detail" data-testid="news-source-new-fetch-detail" type="checkbox" />{{ t('news.fetchArticleDetail') }}</label>
+                </div>
+                <div class="news-form-actions">
+                  <Button type="submit" data-testid="news-source-create">{{ t('news.createSource') }}</Button>
+                  <Button type="button" data-testid="news-source-feed-test-new" :disabled="testingFeedKey === 'new'" variant="outline" @click="testFeed(sourceDraft.rss_url, 'new')">{{ testingFeedKey === 'new' ? t('news.testingFeed') : t('news.testFeed') }}</Button>
+                </div>
+                <p v-if="feedTestResults.new" data-testid="news-source-feed-result-new" :role="feedTestResults.new.failed ? 'alert' : 'status'" class="news-feed-result" :class="feedTestResults.new.failed ? 'text-destructive' : 'text-muted-foreground'">{{ feedTestResults.new.message }}</p>
+              </form>
+            </details>
 
-        <article v-for="source in sources" :key="source.id" class="grid gap-3 rounded-lg border border-border/70 p-4 lg:grid-cols-4" :data-testid="`news-source-${source.id}`">
-          <label class="grid gap-1 text-sm font-medium">{{ t('news.name') }}<input v-model="source.name" class="h-9 rounded-md border border-input bg-background px-3 font-normal" /></label>
-          <label class="grid gap-1 text-sm font-medium">{{ t('news.feedUrl') }}<input v-model="source.rss_url" type="url" class="h-9 rounded-md border border-input bg-background px-3 font-normal" /></label>
-          <label class="grid gap-1 text-sm font-medium">{{ t('news.topic') }}
-            <select v-model.number="source.topic_id" class="h-9 rounded-md border border-input bg-background px-3 font-normal"><option v-for="topic in topics" :key="topic.id" :value="topic.id">{{ topic.name }}</option></select>
-          </label>
-          <label class="grid gap-1 text-sm font-medium">{{ t('news.language') }}<input v-model="source.language" class="h-9 rounded-md border border-input bg-background px-3 font-normal" /></label>
-          <label class="grid gap-1 text-sm font-medium">{{ t('news.translationMode') }}<select v-model="source.translate" :data-testid="`news-source-translate-${source.id}`" class="h-9 rounded-md border border-input bg-background px-3 font-normal"><option value="auto">{{ t('news.translateAuto') }}</option><option value="off">{{ t('news.translateOff') }}</option></select></label>
-          <label class="grid gap-1 text-sm font-medium">{{ t('news.contentSelector') }}<input v-model="source.content_selector" :data-testid="`news-source-content-selector-${source.id}`" :placeholder="t('news.contentSelectorHint')" class="h-9 rounded-md border border-input bg-background px-3 font-normal" /></label>
-          <div class="flex flex-wrap items-center gap-4 lg:col-span-2">
-            <label class="inline-flex items-center gap-2 text-sm"><input v-model="source.enabled" type="checkbox" />{{ t('news.sourceEnabled') }}</label>
-            <label class="inline-flex items-center gap-2 text-sm"><input v-model="source.fetch_detail" :data-testid="`news-source-fetch-detail-${source.id}`" type="checkbox" />{{ t('news.fetchArticleDetail') }}</label>
+            <details v-for="source in sources" :key="source.id" class="news-source-entry" :data-testid="`news-source-${source.id}`">
+              <summary>
+                <span class="news-source-icon"><Rss :size="16" aria-hidden="true" /></span>
+                <span class="news-source-info">
+                  <strong>{{ source.name || t('news.source') }}</strong>
+                  <span>{{ source.rss_url }}</span>
+                </span>
+                <span v-if="topicNames.has(source.topic_id)" class="news-source-topic">{{ topicNames.get(source.topic_id) }}</span>
+                <span class="news-source-state" :data-enabled="source.enabled">
+                  {{ t(source.enabled ? 'news.sourceEnabled' : 'news.sourceDisabled') }}
+                </span>
+                <ChevronDown class="news-source-chevron" :size="16" aria-hidden="true" />
+              </summary>
+              <div class="news-source-form">
+                <label class="news-label">{{ t('news.name') }}<input v-model="source.name" class="news-field" /></label>
+                <label class="news-label">{{ t('news.feedUrl') }}<input v-model="source.rss_url" type="url" class="news-field" /></label>
+                <label class="news-label">{{ t('news.topic') }}
+                  <select v-model.number="source.topic_id" class="news-field"><option v-for="topic in topics" :key="topic.id" :value="topic.id">{{ topic.name }}</option></select>
+                </label>
+                <label class="news-label">{{ t('news.language') }}<input v-model="source.language" class="news-field" /></label>
+                <label class="news-label">{{ t('news.translationMode') }}<select v-model="source.translate" :data-testid="`news-source-translate-${source.id}`" class="news-field"><option value="auto">{{ t('news.translateAuto') }}</option><option value="off">{{ t('news.translateOff') }}</option></select></label>
+                <label class="news-label">{{ t('news.contentSelector') }}<input v-model="source.content_selector" :data-testid="`news-source-content-selector-${source.id}`" :placeholder="t('news.contentSelectorHint')" class="news-field" /></label>
+                <div class="news-options">
+                  <label class="news-check"><input v-model="source.enabled" type="checkbox" />{{ t('news.sourceEnabled') }}</label>
+                  <label class="news-check"><input v-model="source.fetch_detail" :data-testid="`news-source-fetch-detail-${source.id}`" type="checkbox" />{{ t('news.fetchArticleDetail') }}</label>
+                </div>
+                <div class="news-form-actions">
+                  <Button type="button" :data-testid="`news-source-save-${source.id}`" @click="saveSource(source)">{{ t('news.save') }}</Button>
+                  <Button type="button" :data-testid="`news-source-feed-test-${source.id}`" :disabled="testingFeedKey === String(source.id)" variant="outline" @click="testFeed(source.rss_url, String(source.id))">{{ testingFeedKey === String(source.id) ? t('news.testingFeed') : t('news.testFeed') }}</Button>
+                  <Button type="button" :data-testid="`news-source-delete-${source.id}`" variant="ghost" class="text-destructive hover:text-destructive" @click="deleteSource(source.id)">{{ t('news.delete') }}</Button>
+                </div>
+                <p v-if="feedTestResults[String(source.id)]" :data-testid="`news-source-feed-result-${source.id}`" :role="feedTestResults[String(source.id)]?.failed ? 'alert' : 'status'" class="news-feed-result" :class="feedTestResults[String(source.id)]?.failed ? 'text-destructive' : 'text-muted-foreground'">{{ feedTestResults[String(source.id)]?.message }}</p>
+              </div>
+            </details>
           </div>
-          <div class="flex items-center gap-2 lg:col-span-4">
-            <button type="button" :data-testid="`news-source-save-${source.id}`" class="h-9 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground" @click="saveSource(source)">{{ t('news.save') }}</button>
-            <button type="button" :data-testid="`news-source-feed-test-${source.id}`" :disabled="testingFeedKey === String(source.id)" class="h-9 rounded-md border border-border px-3 text-sm disabled:opacity-60" @click="testFeed(source.rss_url, String(source.id))">{{ testingFeedKey === String(source.id) ? t('news.testingFeed') : t('news.testFeed') }}</button>
-            <button type="button" :data-testid="`news-source-delete-${source.id}`" class="h-9 rounded-md border border-border px-3 text-sm" @click="deleteSource(source.id)">{{ t('news.delete') }}</button>
-          </div>
-          <p v-if="feedTestResults[String(source.id)]" :data-testid="`news-source-feed-result-${source.id}`" :role="feedTestResults[String(source.id)]?.failed ? 'alert' : 'status'" class="text-sm lg:col-span-4" :class="feedTestResults[String(source.id)]?.failed ? 'text-destructive' : 'text-muted-foreground'">{{ feedTestResults[String(source.id)]?.message }}</p>
-        </article>
+        </section>
 
-        <form class="grid gap-3 rounded-lg border border-dashed border-border p-4 lg:grid-cols-4" data-testid="news-source-create-form" @submit.prevent="createSource">
-          <h3 class="text-sm font-semibold lg:col-span-4">{{ t('news.addSource') }}</h3>
-          <label class="grid gap-1 text-sm font-medium">{{ t('news.name') }}<input v-model="sourceDraft.name" data-testid="news-source-new-name" required class="h-9 rounded-md border border-input bg-background px-3 font-normal" /></label>
-          <label class="grid gap-1 text-sm font-medium">{{ t('news.feedUrl') }}<input v-model="sourceDraft.rss_url" data-testid="news-source-new-url" type="url" required class="h-9 rounded-md border border-input bg-background px-3 font-normal" /></label>
-          <label class="grid gap-1 text-sm font-medium">{{ t('news.topic') }}<select v-model.number="sourceDraft.topic_id" required class="h-9 rounded-md border border-input bg-background px-3 font-normal"><option v-for="topic in topics" :key="topic.id" :value="topic.id">{{ topic.name }}</option></select></label>
-          <label class="grid gap-1 text-sm font-medium">{{ t('news.language') }}<input v-model="sourceDraft.language" class="h-9 rounded-md border border-input bg-background px-3 font-normal" /></label>
-          <label class="grid gap-1 text-sm font-medium">{{ t('news.translationMode') }}<select v-model="sourceDraft.translate" class="h-9 rounded-md border border-input bg-background px-3 font-normal"><option value="auto">{{ t('news.translateAuto') }}</option><option value="off">{{ t('news.translateOff') }}</option></select></label>
-          <label class="grid gap-1 text-sm font-medium">{{ t('news.contentSelector') }}<input v-model="sourceDraft.content_selector" data-testid="news-source-new-content-selector" :placeholder="t('news.contentSelectorHint')" class="h-9 rounded-md border border-input bg-background px-3 font-normal" /></label>
-          <div class="flex flex-wrap items-center gap-4 lg:col-span-2">
-            <label class="inline-flex items-center gap-2 text-sm"><input v-model="sourceDraft.enabled" type="checkbox" />{{ t('news.sourceEnabled') }}</label>
-            <label class="inline-flex items-center gap-2 text-sm"><input v-model="sourceDraft.fetch_detail" data-testid="news-source-new-fetch-detail" type="checkbox" />{{ t('news.fetchArticleDetail') }}</label>
+        <section id="news-settings-topics" class="news-settings-panel" aria-labelledby="news-topics-heading">
+          <header class="news-panel-heading">
+            <span class="news-panel-icon news-panel-icon-topic"><Tags :size="19" aria-hidden="true" /></span>
+            <div>
+              <h2 id="news-topics-heading">{{ t('news.topics') }}</h2>
+              <p>{{ t('news.topicsDescription') }}</p>
+            </div>
+          </header>
+          <div class="news-topic-list">
+            <div v-for="topic in topics" :key="topic.id" class="news-topic-row" :data-testid="`news-topic-${topic.id}`">
+              <label class="news-label">{{ t('news.topicSlug') }}<input v-model="topic.slug" class="news-field" /></label>
+              <label class="news-label">{{ t('news.name') }}<input v-model="topic.name" :data-testid="`news-topic-name-${topic.id}`" class="news-field" /></label>
+              <div class="news-topic-actions">
+                <Button type="button" variant="outline" :data-testid="`news-topic-save-${topic.id}`" @click="saveTopic(topic)">{{ t('news.save') }}</Button>
+                <Button type="button" :data-testid="`news-topic-delete-${topic.id}`" variant="ghost" class="text-destructive hover:text-destructive" @click="deleteTopic(topic.id)">{{ t('news.delete') }}</Button>
+              </div>
+            </div>
+            <form class="news-topic-row news-topic-create" data-testid="news-topic-create-form" @submit.prevent="createTopic">
+              <label class="news-label">{{ t('news.topicSlug') }}<input v-model="topicDraft.slug" data-testid="news-topic-new-slug" required class="news-field" /></label>
+              <label class="news-label">{{ t('news.name') }}<input v-model="topicDraft.name" data-testid="news-topic-new-name" required class="news-field" /></label>
+              <Button type="submit">{{ t('news.createTopic') }}</Button>
+            </form>
           </div>
-          <div class="lg:col-span-4"><button type="submit" data-testid="news-source-create" class="h-9 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground">{{ t('news.createSource') }}</button></div>
-          <div class="lg:col-span-4">
-            <button type="button" data-testid="news-source-feed-test-new" :disabled="testingFeedKey === 'new'" class="h-9 rounded-md border border-border px-3 text-sm disabled:opacity-60" @click="testFeed(sourceDraft.rss_url, 'new')">{{ testingFeedKey === 'new' ? t('news.testingFeed') : t('news.testFeed') }}</button>
-            <p v-if="feedTestResults.new" data-testid="news-source-feed-result-new" :role="feedTestResults.new.failed ? 'alert' : 'status'" class="mt-2 text-sm" :class="feedTestResults.new.failed ? 'text-destructive' : 'text-muted-foreground'">{{ feedTestResults.new.message }}</p>
+        </section>
+      </div>
+
+      <section id="news-settings-schedule" class="news-settings-panel news-policy-panel" aria-labelledby="news-schedule-heading">
+        <header class="news-panel-heading">
+          <span class="news-panel-icon news-panel-icon-clock"><Clock3 :size="19" aria-hidden="true" /></span>
+          <h2 id="news-schedule-heading">{{ t('news.scheduleSettings') }}</h2>
+        </header>
+        <form data-testid="news-settings-form" @submit.prevent="saveSettings">
+          <div class="news-policy-fields">
+            <p id="news-settings-schedule-hint">{{ t('news.scheduleDescription') }}</p>
+            <label class="news-label">{{ t('news.refreshTimes') }}<input v-model="refreshTimesText" data-testid="news-refresh-times" aria-describedby="news-settings-schedule-hint" :placeholder="t('news.refreshTimesHint')" class="news-field" /></label>
+            <label class="news-label">{{ t('news.timezone') }}<input v-model="settings.timezone" data-testid="news-timezone" class="news-field" /></label>
           </div>
+          <fieldset class="news-translation">
+            <legend><Languages :size="17" aria-hidden="true" />{{ t('news.translationSettings') }}</legend>
+            <div class="news-policy-fields">
+              <label class="news-label">{{ t('news.targetLanguage') }}<input v-model="settings.target_language" class="news-field" /></label>
+              <label class="news-check"><input v-model="settings.llm_enabled" data-testid="news-llm-enabled" type="checkbox" />{{ t('news.llmEnabled') }}</label>
+              <label class="news-label">{{ t('news.llmProvider') }}
+                <select v-model="settings.llm_provider" data-testid="news-llm-provider" class="news-field">
+                  <option value="">{{ t('news.llmProviderDefault') }}</option>
+                  <option v-for="provider in llmProviders" :key="provider.key" :value="provider.key">{{ provider.name }} · {{ provider.model }}{{ provider.is_default ? ` (${t('news.llmProviderIsDefault')})` : '' }}</option>
+                </select>
+              </label>
+            </div>
+          </fieldset>
+          <div class="news-settings-submit"><Button type="submit" data-testid="news-settings-save" :disabled="savingSettings">{{ savingSettings ? t('news.saving') : t('news.saveSettings') }}</Button></div>
         </form>
       </section>
-
-      <section class="space-y-4 rounded-xl border border-border bg-card p-4 sm:p-5" aria-labelledby="news-topics-heading">
-        <div>
-          <h2 id="news-topics-heading" class="text-lg font-semibold">{{ t('news.topics') }}</h2>
-          <p class="mt-1 text-sm text-muted-foreground">{{ t('news.topicsDescription') }}</p>
-        </div>
-        <div v-for="topic in topics" :key="topic.id" class="grid gap-3 rounded-lg border border-border/70 p-4 sm:grid-cols-[1fr_1fr_auto_auto] sm:items-end" :data-testid="`news-topic-${topic.id}`">
-          <label class="grid gap-1 text-sm font-medium">{{ t('news.topicSlug') }}<input v-model="topic.slug" class="h-9 rounded-md border border-input bg-background px-3 font-normal" /></label>
-          <label class="grid gap-1 text-sm font-medium">{{ t('news.name') }}<input v-model="topic.name" :data-testid="`news-topic-name-${topic.id}`" class="h-9 rounded-md border border-input bg-background px-3 font-normal" /></label>
-          <button type="button" :data-testid="`news-topic-save-${topic.id}`" class="h-9 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground" @click="saveTopic(topic)">{{ t('news.save') }}</button>
-          <button type="button" :data-testid="`news-topic-delete-${topic.id}`" class="h-9 rounded-md border border-border px-3 text-sm" @click="deleteTopic(topic.id)">{{ t('news.delete') }}</button>
-        </div>
-        <form class="grid gap-3 rounded-lg border border-dashed border-border p-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end" data-testid="news-topic-create-form" @submit.prevent="createTopic">
-          <label class="grid gap-1 text-sm font-medium">{{ t('news.topicSlug') }}<input v-model="topicDraft.slug" data-testid="news-topic-new-slug" required class="h-9 rounded-md border border-input bg-background px-3 font-normal" /></label>
-          <label class="grid gap-1 text-sm font-medium">{{ t('news.name') }}<input v-model="topicDraft.name" data-testid="news-topic-new-name" required class="h-9 rounded-md border border-input bg-background px-3 font-normal" /></label>
-          <button type="submit" class="h-9 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground">{{ t('news.createTopic') }}</button>
-        </form>
-      </section>
-
-      <section class="space-y-4 rounded-xl border border-border bg-card p-4 sm:p-5" aria-labelledby="news-schedule-heading">
-        <div>
-          <h2 id="news-schedule-heading" class="text-lg font-semibold">{{ t('news.scheduleSettings') }}</h2>
-          <p class="mt-1 text-sm text-muted-foreground">{{ t('news.scheduleDescription') }}</p>
-        </div>
-        <form class="grid gap-3 sm:grid-cols-2" data-testid="news-settings-form" @submit.prevent="saveSettings">
-          <label class="grid gap-1.5 text-sm font-medium">{{ t('news.refreshTimes') }}<input v-model="refreshTimesText" data-testid="news-refresh-times" :placeholder="t('news.refreshTimesHint')" class="h-10 rounded-md border border-input bg-background px-3 font-normal" /></label>
-          <label class="grid gap-1.5 text-sm font-medium">{{ t('news.timezone') }}<input v-model="settings.timezone" data-testid="news-timezone" class="h-10 rounded-md border border-input bg-background px-3 font-normal" /></label>
-          <label class="grid gap-1.5 text-sm font-medium">{{ t('news.targetLanguage') }}<input v-model="settings.target_language" class="h-10 rounded-md border border-input bg-background px-3 font-normal" /></label>
-          <label class="flex items-center gap-2 self-end pb-2 text-sm"><input v-model="settings.llm_enabled" data-testid="news-llm-enabled" type="checkbox" />{{ t('news.llmEnabled') }}</label>
-          <label class="grid gap-1.5 text-sm font-medium sm:col-span-2">{{ t('news.llmProvider') }}
-            <select v-model="settings.llm_provider" data-testid="news-llm-provider" class="h-10 rounded-md border border-input bg-background px-3 font-normal">
-              <option value="">{{ t('news.llmProviderDefault') }}</option>
-              <option v-for="provider in llmProviders" :key="provider.key" :value="provider.key">{{ provider.name }} · {{ provider.model }}{{ provider.is_default ? ` (${t('news.llmProviderIsDefault')})` : '' }}</option>
-            </select>
-          </label>
-          <div class="sm:col-span-2"><button type="submit" data-testid="news-settings-save" :disabled="savingSettings" class="h-10 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground disabled:opacity-60">{{ savingSettings ? t('news.saving') : t('news.saveSettings') }}</button></div>
-        </form>
-      </section>
-    </template>
+    </div>
   </main>
 </template>
+
+<style scoped src="./news-settings.css"></style>
