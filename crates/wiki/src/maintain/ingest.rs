@@ -60,7 +60,11 @@ impl Maintain<'_> {
         let source_path = format!("sources/{scoped}");
         // A blank `raw_source_content` means "no new content": never let it
         // overwrite an existing source with nothing.
-        match req.raw_source_content.as_deref().filter(|raw| !raw.trim().is_empty()) {
+        match req
+            .raw_source_content
+            .as_deref()
+            .filter(|raw| !raw.trim().is_empty())
+        {
             Some(raw) => {
                 self.files.write(&source_path, raw, None)?;
             }

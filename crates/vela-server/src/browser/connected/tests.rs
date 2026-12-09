@@ -294,7 +294,10 @@ async fn connected_browser_probes_lp_without_schema_and_disables_calls_when_lp_i
 
     let session = browser.open_session(request()).await.unwrap();
     let result = session.page_markdown(Some("article"), 200_000).await;
-    assert!(matches!(result, Err(crate::browser::BrowserError::Unavailable(_))));
+    assert!(matches!(
+        result,
+        Err(crate::browser::BrowserError::Unavailable(_))
+    ));
     assert!(matches!(
         session.page_status().await,
         Err(crate::browser::BrowserError::Unavailable(_))
@@ -311,8 +314,18 @@ async fn connected_browser_probes_lp_without_schema_and_disables_calls_when_lp_i
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .clone();
-    assert_eq!(methods.iter().filter(|method| *method == "LP.version").count(), 1);
-    assert!(!methods.iter().any(|method| method.starts_with("LP.") && method != "LP.version"));
+    assert_eq!(
+        methods
+            .iter()
+            .filter(|method| *method == "LP.version")
+            .count(),
+        1
+    );
+    assert!(
+        !methods
+            .iter()
+            .any(|method| method.starts_with("LP.") && method != "LP.version")
+    );
     server.stop().await;
 }
 

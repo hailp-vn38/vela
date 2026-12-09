@@ -15,8 +15,8 @@ use tokio::{
 
 use super::policy::{host_is_allowed, url_host, validate_session_request};
 use super::{
-    Browser, BrowserAvailability, BrowserCookie, BrowserError, BrowserRole, BrowserSession,
-    BrowserPageStatus, PageLoad, SessionRequest, WaitUntil,
+    Browser, BrowserAvailability, BrowserCookie, BrowserError, BrowserPageStatus, BrowserRole,
+    BrowserSession, PageLoad, SessionRequest, WaitUntil,
 };
 
 pub struct BrowserRuntimeConfig {

@@ -285,7 +285,10 @@ async fn browser_session_maps_lp_invalid_selector_to_none() {
     .await
     .unwrap();
 
-    assert_eq!(session.page_markdown(Some("article"), 1000).await.unwrap(), None);
+    assert_eq!(
+        session.page_markdown(Some("article"), 1000).await.unwrap(),
+        None
+    );
     session.close().await;
     server.await.unwrap();
 }

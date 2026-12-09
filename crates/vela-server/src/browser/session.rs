@@ -570,7 +570,11 @@ impl BrowserSession for CdpBrowserSession {
             Err(CdpError::InvalidParams) if selector.is_some() => return Ok(None),
             Err(error) => return Err(browser_error(error)),
         };
-        let field = if selector.is_some() { "content" } else { "markdown" };
+        let field = if selector.is_some() {
+            "content"
+        } else {
+            "markdown"
+        };
         let markdown = result
             .get(field)
             .and_then(Value::as_str)

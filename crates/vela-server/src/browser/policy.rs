@@ -3,8 +3,7 @@ use url::{Host, Url};
 use super::{BrowserError, BrowserRole, SessionRequest};
 
 pub(super) fn validate_session_request(request: &mut SessionRequest) -> Result<(), BrowserError> {
-    if matches!(request.role, BrowserRole::Crawl | BrowserRole::News)
-        && !request.cookies.is_empty()
+    if matches!(request.role, BrowserRole::Crawl | BrowserRole::News) && !request.cookies.is_empty()
     {
         return Err(BrowserError::Protocol(format!(
             "{:?} role cannot open a session with cookies",

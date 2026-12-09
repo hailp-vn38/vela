@@ -30,7 +30,10 @@ fn browser_config_accepts_news_endpoint() {
 
     assert!(config.validate().is_ok());
     assert_eq!(
-        config.news.as_ref().map(|endpoint| endpoint.endpoint.as_str()),
+        config
+            .news
+            .as_ref()
+            .map(|endpoint| endpoint.endpoint.as_str()),
         Some("http://127.0.0.1:9225")
     );
 }

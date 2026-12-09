@@ -161,10 +161,7 @@ impl CdpConnection {
                                                         command.method
                                                     )
                                                 } else {
-                                                    format!(
-                                                        "CDP command {} failed",
-                                                        command.method
-                                                    )
+                                                    format!("CDP command {} failed", command.method)
                                                 };
                                                 Err(CdpError::Protocol(message))
                                             }

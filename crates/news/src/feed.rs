@@ -112,7 +112,8 @@ fn parse(xml: &str, base_url: &Url) -> Result<Vec<FeedItem>, NewsError> {
                     current = Some(RawItem::default());
                     field = None;
                     text.clear();
-                } else if let (Some(item), Some(image)) = (current.as_mut(), media_image(&element)) {
+                } else if let (Some(item), Some(image)) = (current.as_mut(), media_image(&element))
+                {
                     item.image.get_or_insert(image);
                 } else if name == "link" {
                     if let (Some(item), Some(href)) = (current.as_mut(), link_href(&element)) {
@@ -200,7 +201,10 @@ fn link_href(element: &BytesStart<'_>) -> Option<String> {
 /// Cover image declared by `<enclosure>`, `<media:content>`, `<media:thumbnail>` or `<itunes:image>`.
 fn media_image(element: &BytesStart<'_>) -> Option<String> {
     let name = local_name(element.local_name().as_ref());
-    if !matches!(name.as_str(), "enclosure" | "content" | "thumbnail" | "image") {
+    if !matches!(
+        name.as_str(),
+        "enclosure" | "content" | "thumbnail" | "image"
+    ) {
         return None;
     }
     let mut url = None;
@@ -224,7 +228,11 @@ fn media_image(element: &BytesStart<'_>) -> Option<String> {
 }
 
 fn has_image_extension(url: &str) -> bool {
-    let path = url.split(['?', '#']).next().unwrap_or_default().to_ascii_lowercase();
+    let path = url
+        .split(['?', '#'])
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
     [".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif"]
         .iter()
         .any(|extension| path.ends_with(extension))
@@ -234,20 +242,26 @@ fn has_image_extension(url: &str) -> bool {
 fn description_image(html: &str) -> Option<String> {
     let lower = html.to_ascii_lowercase();
     let start = lower.find("<img")?;
-    let end = lower[start..].find('>').map_or(lower.len(), |end| start + end);
+    let end = lower[start..]
+        .find('>')
+        .map_or(lower.len(), |end| start + end);
     let tag = &html[start..end];
     let tag_lower = &lower[start..end];
-    ["data-src=", "data-original=", "src="].iter().find_map(|attribute| {
-        let at = tag_lower
-            .match_indices(attribute)
-            .find(|(index, _)| *index == 0 || tag_lower.as_bytes()[index - 1].is_ascii_whitespace())?
-            .0
-            + attribute.len();
-        let rest = &tag[at..];
-        let quote = rest.chars().next().filter(|c| *c == '"' || *c == '\'')?;
-        let value = rest[1..].split(quote).next()?.trim();
-        (!value.is_empty() && !value.starts_with("data:")).then(|| value.to_owned())
-    })
+    ["data-src=", "data-original=", "src="]
+        .iter()
+        .find_map(|attribute| {
+            let at = tag_lower
+                .match_indices(attribute)
+                .find(|(index, _)| {
+                    *index == 0 || tag_lower.as_bytes()[index - 1].is_ascii_whitespace()
+                })?
+                .0
+                + attribute.len();
+            let rest = &tag[at..];
+            let quote = rest.chars().next().filter(|c| *c == '"' || *c == '\'')?;
+            let value = rest[1..].split(quote).next()?.trim();
+            (!value.is_empty() && !value.starts_with("data:")).then(|| value.to_owned())
+        })
 }
 
 fn local_name(bytes: &[u8]) -> String {
