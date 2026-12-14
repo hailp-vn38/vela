@@ -1,6 +1,6 @@
 # 05: Unlinked mention trong `lint` dùng FTS5
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: 04
 Spec: ../spec.md (user story 3)
 Thiết kế: docs/knowledge/wiki-scale-optimization.md#giai-đoạn-1-link-và-frontmatter-vào-sqlite
@@ -20,7 +20,13 @@ Bước tìm unlinked mention ([maintain/lint.rs](../../../crates/wiki/src/maint
 
 ## Tiêu chí xong
 
-- [ ] Test hiện có cho unlinked mention PASS, không sửa assertion.
-- [ ] Test mới: tên có dấu tiếng Việt, tên có gạch nối, dấu nháy hoặc `_`, tên chỉ gồm dấu câu, tên trùng một phần từ khác (không được báo).
-- [ ] Số đo `maintain().lint()` trên vault mẫu (ticket 01) được ghi vào tài liệu.
-- [ ] `scripts/agent-test.sh` cho `wiki` PASS.
+- [x] Test hiện có cho unlinked mention PASS, không sửa assertion.
+- [x] Test mới: tên có dấu tiếng Việt, tên có gạch nối, dấu nháy hoặc `_`, tên chỉ gồm dấu câu, tên trùng một phần từ khác (không được báo).
+- [x] Số đo `maintain().lint()` trên vault mẫu (ticket 01) được ghi vào tài liệu.
+- [x] `scripts/agent-test.sh` cho `wiki` PASS.
+
+## Comments
+
+- `maintain().lint()` trên cùng fixture 5.000 file: 2.955 s sau ticket 04, 1.212 s sau FTS.
+- EXPLAIN xác nhận FTS5 phải là bảng ngoài của phép nối; `CROSS JOIN` giữ truy vấn trên virtual index trước khi tra path theo khóa chính.
+- Targeted lint tests, package `wiki`, `cargo fmt --all -- --check` đều PASS.

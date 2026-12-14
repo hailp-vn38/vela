@@ -5,7 +5,8 @@ use super::lint_report::*;
 use crate::WikiError;
 use crate::corpus::{Corpus, Doc};
 use crate::graph::{GraphEdge, build_edges};
-use std::collections::HashSet;
+use crate::index::Index;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 /// Source files may be rewritten a hair after their summary in quick sequences.
@@ -14,11 +15,11 @@ const MTIME_TOLERANCE_MS: i64 = 100;
 impl Maintain<'_> {
     pub fn lint(&self) -> Result<LintReport, WikiError> {
         let corpus = Corpus::load_with_body(&self.files)?;
-        Ok(run(&corpus.docs, self.root))
+        run(&corpus.docs, self.root, self.index)
     }
 }
 
-fn run(docs: &[Doc], root: &Path) -> LintReport {
+fn run(docs: &[Doc], root: &Path, index: &Index) -> Result<LintReport, WikiError> {
     let edges = build_edges(docs);
     let wiki_docs: Vec<&Doc> = docs.iter().filter(|doc| doc.is_wiki).collect();
     let system_docs: HashSet<&str> = docs
@@ -103,7 +104,7 @@ fn run(docs: &[Doc], root: &Path) -> LintReport {
         }
     }
 
-    let unlinked_mentions = unlinked_mentions(&wiki_docs, &edges);
+    let unlinked_mentions = unlinked_mentions(&wiki_docs, &edges, index)?;
 
     let mut stale_wiki_pages = Vec::new();
     let mut flagged = Vec::new();
@@ -175,7 +176,7 @@ fn run(docs: &[Doc], root: &Path) -> LintReport {
         && broken_links.is_empty()
         && orphan_wiki_pages.is_empty()
         && stale_wiki_pages.is_empty();
-    LintReport {
+    Ok(LintReport {
         uningested_sources,
         broken_links,
         orphan_wiki_pages,
@@ -185,10 +186,14 @@ fn run(docs: &[Doc], root: &Path) -> LintReport {
         missing_frontmatter_pages,
         is_healthy,
         incomplete_ingests,
-    }
+    })
 }
 
-fn unlinked_mentions(wiki_docs: &[&Doc], edges: &[GraphEdge]) -> Vec<UnlinkedMentionItem> {
+fn unlinked_mentions(
+    wiki_docs: &[&Doc],
+    edges: &[GraphEdge],
+    index: &Index,
+) -> Result<Vec<UnlinkedMentionItem>, WikiError> {
     let linked: HashSet<(&str, &str)> = edges
         .iter()
         .filter_map(|edge| {
@@ -198,23 +203,61 @@ fn unlinked_mentions(wiki_docs: &[&Doc], edges: &[GraphEdge]) -> Vec<UnlinkedMen
             ))
         })
         .collect();
-    let targets: Vec<&&Doc> = wiki_docs
+    let targets: Vec<&Doc> = wiki_docs
         .iter()
+        .copied()
         .filter(|doc| matches!(doc.category().as_str(), "entity" | "concept"))
         .collect();
+    let target_names: Vec<_> = targets
+        .iter()
+        .map(|target| {
+            (
+                target.stem().to_ascii_lowercase(),
+                target.title.to_ascii_lowercase(),
+            )
+        })
+        .collect();
+    let mut candidates_by_target = Vec::with_capacity(targets.len());
+    for (stem, title) in &target_names {
+        candidates_by_target
+            .push(index.unlinked_mention_candidates(&[stem.as_str(), title.as_str()])?);
+    }
+    let doc_indices: HashMap<&str, usize> = wiki_docs
+        .iter()
+        .enumerate()
+        .map(|(index, doc)| (doc.path.as_str(), index))
+        .collect();
+    let mut targets_by_doc = vec![Vec::new(); wiki_docs.len()];
+    for (target_index, candidates) in candidates_by_target.into_iter().enumerate() {
+        if let Some(candidates) = candidates {
+            for path in candidates {
+                if let Some(doc_index) = doc_indices.get(path.as_str()) {
+                    targets_by_doc[*doc_index].push(target_index);
+                }
+            }
+        } else {
+            for targets in &mut targets_by_doc {
+                targets.push(target_index);
+            }
+        }
+    }
     let mut found = Vec::new();
-    for doc in wiki_docs.iter().filter(|doc| !doc.is_system()) {
+    for (doc_index, doc) in wiki_docs
+        .iter()
+        .enumerate()
+        .filter(|(_, doc)| !doc.is_system())
+    {
         let body = doc.body.as_deref().unwrap_or_default().to_ascii_lowercase();
-        for target in &targets {
+        for &target_index in &targets_by_doc[doc_index] {
+            let target = targets[target_index];
             if target.path == doc.path
                 || linked.contains(&(doc.path.as_str(), target.path.as_str()))
             {
                 continue;
             }
-            let stem = target.stem().to_ascii_lowercase();
-            let title = target.title.to_ascii_lowercase();
-            if (stem.len() >= 3 && contains_whole_word(&body, &stem))
-                || (title.len() >= 3 && contains_whole_word(&body, &title))
+            let (stem, title) = &target_names[target_index];
+            if (stem.len() >= 3 && contains_whole_word(&body, stem))
+                || (title.len() >= 3 && contains_whole_word(&body, title))
             {
                 found.push(UnlinkedMentionItem {
                     page_rel_path: doc.path.clone(),
@@ -224,7 +267,7 @@ fn unlinked_mentions(wiki_docs: &[&Doc], edges: &[GraphEdge]) -> Vec<UnlinkedMen
             }
         }
     }
-    found
+    Ok(found)
 }
 
 fn asset_exists(root: &Path, spec: &str) -> bool {
