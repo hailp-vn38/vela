@@ -5,7 +5,7 @@ use axum::{
     response::Response,
 };
 use std::time::Instant;
-use tokio::sync::{OwnedRwLockReadGuard, OwnedRwLockWriteGuard, RwLock};
+use tokio::sync::{Notify, OwnedRwLockReadGuard, OwnedRwLockWriteGuard, RwLock};
 
 /// Read guard of a writer that records the time of its last write when dropped.
 pub(crate) struct WriterGuard {
@@ -24,6 +24,7 @@ impl Drop for WriterGuard {
 pub(crate) struct KnowledgeWriteGate {
     lock: Arc<RwLock<()>>,
     last_write: std::sync::Mutex<Option<Instant>>,
+    written: Notify,
 }
 
 use std::sync::Arc;
@@ -55,6 +56,13 @@ impl KnowledgeWriteGate {
         if let Ok(mut last_write) = self.last_write.lock() {
             *last_write = Some(Instant::now());
         }
+        self.written.notify_one();
+    }
+
+    /// Resolves after the next `mark_write`, or at once if one happened since
+    /// the last wait. Meant for a single waiter, the sync scheduler.
+    pub(crate) async fn written(&self) {
+        self.written.notified().await
     }
 }
 

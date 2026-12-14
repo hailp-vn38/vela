@@ -104,6 +104,36 @@ async fn sync_times_out_waiting_for_knowledge_writer_and_publishes_timeout_statu
         Duration::from_millis(300),
     );
     let guard = gate.write().await;
+    // Nothing to merge: a held writer does not stop the sync.
+    service.sync_now().await.unwrap();
+
+    let seed = std::env::temp_dir().join(format!("wiki-sync-gate-seed-{}", uuid::Uuid::new_v4()));
+    for args in [
+        vec!["clone", remote.to_str().unwrap(), seed.to_str().unwrap()],
+        vec![
+            "-C",
+            seed.to_str().unwrap(),
+            "-c",
+            "user.name=Seed",
+            "-c",
+            "user.email=seed@example.invalid",
+            "commit",
+            "--allow-empty",
+            "-m",
+            "remote change",
+        ],
+        vec!["-C", seed.to_str().unwrap(), "push", "origin", "HEAD:main"],
+    ] {
+        let output = std::process::Command::new("git")
+            .args(&args)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
     let started = Instant::now();
     let error = service.sync_now().await.unwrap_err();
     assert!(started.elapsed() < Duration::from_secs(2));
@@ -121,6 +151,7 @@ async fn sync_times_out_waiting_for_knowledge_writer_and_publishes_timeout_statu
     drop(guard);
     let _ = std::fs::remove_dir_all(root);
     let _ = std::fs::remove_dir_all(remote);
+    let _ = std::fs::remove_dir_all(seed);
 }
 
 #[tokio::test]

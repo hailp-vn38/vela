@@ -17,7 +17,6 @@ pub(crate) mod git;
 
 const INGEST_RETRY: Duration = Duration::from_secs(30);
 const INGEST_MAX_WAIT: Duration = Duration::from_secs(10 * 60);
-const SCHEDULER_POLL: Duration = Duration::from_millis(250);
 
 /// Why `sync_now` did not produce a report.
 #[derive(Debug, thiserror::Error)]
@@ -118,24 +117,44 @@ impl WikiSyncService {
         }
 
         self.publish(self.wiki.sync().status());
-        let _write_guard =
-            match tokio::time::timeout(self.command_timeout, self.write_gate.write()).await {
-                Ok(guard) => guard,
-                Err(_) => {
-                    let error = SyncError::Timeout {
-                        command: "waiting for Wiki vault write lock".into(),
-                    };
-                    self.publish(SyncStatus::Error {
-                        kind: error.kind(),
-                        message: error.to_string(),
-                    });
-                    return Err(error.into());
-                }
-            };
         let wiki = self.wiki.clone();
-        Ok(tokio::task::spawn_blocking(move || wiki.sync().run())
-            .await
-            .map_err(|error| SyncError::Git(format!("sync worker failed: {error}")))??)
+        let gate = Arc::clone(&self.write_gate);
+        let timeout = self.command_timeout;
+        let runtime = tokio::runtime::Handle::current();
+        // Knowledge writers are held out only while a merge rewrites vault files.
+        let result = tokio::task::spawn_blocking(move || {
+            wiki.sync().run_with(|| {
+                runtime
+                    .block_on(tokio::time::timeout(timeout, gate.write()))
+                    .map_err(|_| SyncError::Timeout {
+                        command: "waiting for Wiki vault write lock".into(),
+                    })
+            })
+        })
+        .await
+        .map_err(|error| SyncError::Git(format!("sync worker failed: {error}")))?;
+        match result {
+            Ok(report) => {
+                if !report.pulled.is_empty() {
+                    self.embed_pulled_pages();
+                }
+                Ok(report)
+            }
+            Err(error) => {
+                self.publish(self.wiki.sync().status());
+                Err(error.into())
+            }
+        }
+    }
+
+    /// Vectors for merged pages are computed after the sync, off its path.
+    fn embed_pulled_pages(&self) {
+        let wiki = self.wiki.clone();
+        tokio::task::spawn_blocking(move || {
+            if let Err(error) = wiki.maintain().embed_pending() {
+                warn!(%error, "embedding pages merged by Wiki sync failed");
+            }
+        });
     }
 
     /// Runs the whole sync in a detached task, so the write gate and the in-progress flag stay
@@ -226,12 +245,19 @@ impl WikiSyncService {
             let mut synced_write = write_gate.last_write();
             let mut next_periodic = Instant::now() + interval;
             loop {
+                let pending_write = write_gate
+                    .last_write()
+                    .filter(|written| Some(*written) != synced_write);
+                let deadline = pending_write.map_or(next_periodic, |written| {
+                    (written + debounce).min(next_periodic)
+                });
                 tokio::select! {
                     _ = service.stopping.cancelled() => break,
-                    _ = tokio::time::sleep(SCHEDULER_POLL) => {}
+                    // A new write moves the debounce deadline; recompute it.
+                    _ = write_gate.written() => continue,
+                    _ = tokio::time::sleep_until(deadline.into()) => {}
                 }
-                let last_write = write_gate.last_write();
-                let write_due = last_write.is_some_and(|written| {
+                let write_due = write_gate.last_write().is_some_and(|written| {
                     Some(written) != synced_write && written.elapsed() >= debounce
                 });
                 let periodic_due = Instant::now() >= next_periodic;

@@ -25,15 +25,25 @@ impl Pass<'_> {
         self.config.author.as_ref()
     }
 
-    /// Returns pages changed by the merge and the conflict copies it created.
-    pub(super) fn fetch_merge(&self) -> Result<(Vec<String>, Vec<String>), SyncError> {
+    /// Fetch without the vault's write gate: it only touches `.git`.
+    /// `(ahead, behind)` of HEAD, or `None` when the remote has no such branch yet.
+    pub(super) fn fetch(&self) -> Result<Option<(u32, u32)>, SyncError> {
         let branch = &self.config.branch;
-        let old = self.remote.head(self.root)?;
         self.remote.fetch(self.root, branch)?;
+        if !self.remote.has_remote_branch(self.root, branch)? {
+            return Ok(None);
+        }
+        Ok(Some(self.remote.ahead_behind(self.root, branch)?))
+    }
+
+    /// Merge the fetched branch; the caller holds the write gate.
+    /// Returns pages changed by the merge and the conflict copies it created.
+    pub(super) fn merge(&self) -> Result<(Vec<String>, Vec<String>), SyncError> {
+        let old = self.remote.head(self.root)?;
         let mut copies = Vec::new();
-        if self.remote.has_remote_branch(self.root, branch)?
-            && let MergeOutcome::Conflicted(unmerged) =
-                self.remote.merge(self.root, branch, self.author())?
+        if let MergeOutcome::Conflicted(unmerged) =
+            self.remote
+                .merge(self.root, &self.config.branch, self.author())?
         {
             copies = self.resolve(&unmerged)?;
         }

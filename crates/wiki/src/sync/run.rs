@@ -10,8 +10,21 @@ use crate::vault::{Origin, VaultEvent};
 use std::time::SystemTime;
 use tokio::sync::broadcast;
 
+/// Push attempts before a rejection is reported; each retry fetches and merges again.
+const PUSH_ATTEMPTS: usize = 3;
+
 impl WikiSync<'_> {
     pub fn run(&self) -> Result<SyncReport, SyncError> {
+        self.run_with(|| Ok(()))
+    }
+
+    /// `run`, calling `hold_writers` before a merge rewrites vault files. The
+    /// host returns a guard that keeps its own multi-step writers out until
+    /// the merge is done; it is not called when there is nothing to merge.
+    pub fn run_with<G>(
+        &self,
+        hold_writers: impl Fn() -> Result<G, SyncError>,
+    ) -> Result<SyncReport, SyncError> {
         let state = self.state;
         let _run = state
             .run_lock
@@ -40,10 +53,23 @@ impl WikiSync<'_> {
             });
             return Err(SyncError::Git("remote origin is not configured".into()));
         }
+        let was_conflicted = matches!(state.status(), SyncStatus::Conflicted { .. });
         state.set_status(SyncStatus::Syncing);
-        match self.run_once(remote.as_ref(), &config) {
+        match self.run_once(remote.as_ref(), &config, &hold_writers) {
             Ok((report, ahead, behind)) => {
-                let copies = self.existing_conflict_copies();
+                // Copies appear only through a merge; walk the vault only then,
+                // or to see whether earlier copies were resolved.
+                let copies = if was_conflicted
+                    || !report.conflicts.is_empty()
+                    || report
+                        .pulled
+                        .iter()
+                        .any(|path| path.contains(" (conflict "))
+                {
+                    self.existing_conflict_copies()
+                } else {
+                    Vec::new()
+                };
                 state.set_status(if copies.is_empty() {
                     SyncStatus::Idle {
                         last_sync: Some(SystemTime::now()),
@@ -65,10 +91,11 @@ impl WikiSync<'_> {
         }
     }
 
-    fn run_once(
+    fn run_once<G>(
         &self,
         remote: &dyn VaultRemote,
         config: &SyncConfig,
+        hold_writers: &impl Fn() -> Result<G, SyncError>,
     ) -> Result<(SyncReport, u32, u32), SyncError> {
         let root = self.vault.root();
         let pass = Pass {
@@ -78,80 +105,101 @@ impl WikiSync<'_> {
         };
         let mut report = SyncReport::default();
         let origins = self.change_origins();
-        let mut pulled = {
-            let _gate = self.vault.lock_writes()?;
-            let changed = remote.changed_paths(root)?;
-            if !changed.is_empty() {
-                for relative in &changed {
-                    if let Ok(metadata) = std::fs::symlink_metadata(root.join(relative))
-                        && metadata.file_type().is_file()
-                        && metadata.len() > config.max_file_bytes
-                    {
-                        return Err(SyncError::FileTooLarge {
-                            path: relative.to_string_lossy().into_owned(),
-                            bytes: metadata.len(),
-                        });
-                    }
-                }
-                remote.stage_all(root)?;
-                let staged = remote.staged_paths(root)?.len();
-                if staged > 0 {
-                    report.committed = staged;
-                    remote.commit(root, &pass.commit_message(staged, &origins), pass.author())?;
-                }
+        for _ in 0..PUSH_ATTEMPTS {
+            let mut committed = {
+                let _gate = self.vault.lock_writes()?;
+                self.commit_local(&pass, &origins)?
+            };
+            // Network without the write gate; writers keep going meanwhile.
+            let fetched = pass.fetch()?;
+            let behind = fetched.map_or(0, |(_, behind)| behind);
+            let writers = if behind > 0 {
+                Some(hold_writers()?)
+            } else {
+                None
+            };
+            let pulled = if behind > 0 {
+                let _gate = self.vault.lock_writes()?;
+                // Writes made during the fetch would block the merge.
+                committed += self.commit_local(&pass, &origins)?;
+                let (pulled, copies) = pass.merge()?;
+                report.conflicts.extend(copies);
+                pulled
+            } else {
+                Vec::new()
+            };
+            report.committed += committed;
+            let index_committed = self.refresh_after_merge(remote, &pass, &pulled)?;
+            drop(writers);
+            report.pulled.extend(pulled);
+            // `None`: the remote lacks the branch, so the first push creates it.
+            let ahead = fetched.map_or(1, |(ahead, _)| ahead);
+            if ahead == 0 && committed == 0 && !index_committed {
+                return Ok(self.finish(report, 0));
             }
-            let (pulled, copies) = pass.fetch_merge()?;
-            report.conflicts = copies;
-            pulled
-        };
-        self.rebuild_index_after_merge(remote, &pass, !pulled.is_empty())?;
-        match remote.push(root, &config.branch)? {
-            PushOutcome::Pushed => report.pushed = true,
-            PushOutcome::Rejected => {
-                let merged_more = {
-                    let _gate = self.vault.lock_writes()?;
-                    let (more, copies) = pass.fetch_merge()?;
-                    report.conflicts.extend(copies);
-                    let merged_more = !more.is_empty();
-                    pulled.extend(more);
-                    merged_more
-                };
-                self.rebuild_index_after_merge(remote, &pass, merged_more)?;
-                match remote.push(root, &config.branch)? {
-                    PushOutcome::Pushed => report.pushed = true,
-                    PushOutcome::Rejected => {
-                        return Err(SyncError::Git("push rejected after retry".into()));
-                    }
-                }
+            if let PushOutcome::Pushed = remote.push(root, &config.branch)? {
+                report.pushed = true;
+                return Ok(self.finish(report, 0));
             }
         }
-        // Pages merged from the remote are announced as external changes.
-        let _ = self.vault.notice_external(&pulled);
-        report.pulled = pulled;
-        let (ahead, behind) = remote.ahead_behind(root, &config.branch)?;
-        Ok((report, ahead, behind))
+        Err(SyncError::Git("push rejected after retry".into()))
     }
 
-    /// A merge keeps the local `wiki/index.md`; rebuild it from all pages and commit it.
-    fn rebuild_index_after_merge(
+    /// Announce merged pages as external changes; after a merge or push HEAD
+    /// is level with the remote except for `ahead`.
+    fn finish(&self, report: SyncReport, ahead: u32) -> (SyncReport, u32, u32) {
+        let _ = self.vault.notice_external(&report.pulled);
+        (report, ahead, 0)
+    }
+
+    /// Commit every local change; the caller holds the write gate.
+    fn commit_local(&self, pass: &Pass<'_>, origins: &str) -> Result<usize, SyncError> {
+        let (remote, root) = (pass.remote, pass.root);
+        let changed = remote.changed_paths(root)?;
+        if changed.is_empty() {
+            return Ok(0);
+        }
+        for relative in &changed {
+            if let Ok(metadata) = std::fs::symlink_metadata(root.join(relative))
+                && metadata.file_type().is_file()
+                && metadata.len() > pass.config.max_file_bytes
+            {
+                return Err(SyncError::FileTooLarge {
+                    path: relative.to_string_lossy().into_owned(),
+                    bytes: metadata.len(),
+                });
+            }
+        }
+        remote.stage_all(root)?;
+        let staged = remote.staged_paths(root)?.len();
+        if staged > 0 {
+            remote.commit(root, &pass.commit_message(staged, origins), pass.author())?;
+        }
+        Ok(staged)
+    }
+
+    /// A merge keeps the local `wiki/index.md`: reindex the merged pages,
+    /// rebuild it when they affect it, and commit it. Embedding is left to
+    /// the host. Returns whether a commit was made.
+    fn refresh_after_merge(
         &self,
         remote: &dyn VaultRemote,
         pass: &Pass<'_>,
-        merged: bool,
-    ) -> Result<(), SyncError> {
-        if !merged {
-            return Ok(());
+        merged: &[String],
+    ) -> Result<bool, SyncError> {
+        if merged.is_empty() {
+            return Ok(false);
         }
         self.maintain
-            .refresh()
+            .refresh_paths(merged)
             .map_err(|error| SyncError::Git(error.to_string()))?;
         let root = self.vault.root();
         let _gate = self.vault.lock_writes()?;
         remote.stage_all(root)?;
-        if !remote.staged_paths(root)?.is_empty() {
-            remote.commit(root, &pass.commit_message(1, "sync"), pass.author())?;
+        if remote.staged_paths(root)?.is_empty() {
+            return Ok(false);
         }
-        Ok(())
+        Ok(remote.commit(root, &pass.commit_message(1, "sync"), pass.author())?)
     }
 
     fn existing_conflict_copies(&self) -> Vec<String> {

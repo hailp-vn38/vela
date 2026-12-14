@@ -69,6 +69,21 @@ impl<'a> Maintain<'a> {
         Ok(())
     }
 
+    /// Reindex exactly `paths` and rebuild `wiki/index.md` when they affect it.
+    /// Never calls the embedder.
+    pub(crate) fn refresh_paths(&self, paths: &[String]) -> Result<(), WikiError> {
+        self.index.reindex_paths(paths)?;
+        if self.writable && index_md::affects_index(paths) {
+            index_md::sync(&self.files)?;
+        }
+        Ok(())
+    }
+
+    /// Embed chunks that have no vector yet; returns how many were embedded.
+    pub fn embed_pending(&self) -> Result<usize, WikiError> {
+        self.index.embed_pending()
+    }
+
     /// Number of raw sources and wiki pages.
     pub fn status(&self) -> Result<WikiStatus, WikiError> {
         let corpus = Corpus::load(&self.files)?;

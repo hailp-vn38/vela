@@ -14,6 +14,8 @@ struct Script {
     changed: Vec<PathBuf>,
     remote_url: Option<String>,
     push_rejections: usize,
+    /// `(ahead, behind)` of an existing remote branch; `None`: no remote branch.
+    remote_branch: Option<(u32, u32)>,
 }
 
 /// Records the order of port calls. Every method succeeds with an empty
@@ -49,6 +51,11 @@ impl ScriptedRemote {
     /// The next `count` pushes are rejected.
     pub fn reject_pushes(&self, count: usize) {
         self.with(|script| script.push_rejections = count);
+    }
+
+    /// The remote has the branch, with HEAD `ahead` and `behind` it.
+    pub fn set_remote_branch(&self, ahead: u32, behind: u32) {
+        self.with(|script| script.remote_branch = Some((ahead, behind)));
     }
 
     /// Calls so far, in order; they are cleared.
@@ -122,7 +129,7 @@ impl VaultRemote for ScriptedRemote {
         self.call("fetch", |_| ())
     }
     fn has_remote_branch(&self, _: &Path, _: &str) -> Result<bool, RemoteError> {
-        self.call("has_remote_branch", |_| false)
+        self.call("has_remote_branch", |script| script.remote_branch.is_some())
     }
     fn merge(&self, _: &Path, _: &str, _: Option<&GitAuthor>) -> Result<MergeOutcome, RemoteError> {
         self.call("merge", |_| MergeOutcome::Merged)
@@ -153,6 +160,8 @@ impl VaultRemote for ScriptedRemote {
         })
     }
     fn ahead_behind(&self, _: &Path, _: &str) -> Result<(u32, u32), RemoteError> {
-        self.call("ahead_behind", |_| (0, 0))
+        self.call("ahead_behind", |script| {
+            script.remote_branch.unwrap_or_default()
+        })
     }
 }
