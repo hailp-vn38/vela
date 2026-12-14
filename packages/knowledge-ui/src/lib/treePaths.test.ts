@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { applyTreePaths } from './treePaths'
+import { applyTreePaths, requiresFullTreeRefresh } from './treePaths'
+
+describe('requiresFullTreeRefresh', () => {
+  it('reloads the tree for external attachments but keeps Markdown and local folder changes incremental', () => {
+    expect(requiresFullTreeRefresh({ type: 'external', paths: ['wiki/assets/diagram.PNG'] })).toBe(true)
+    expect(requiresFullTreeRefresh({ type: 'external', paths: ['wiki/entities/rust.md'] })).toBe(false)
+    expect(requiresFullTreeRefresh({ type: 'changed', paths: ['wiki/new-folder'] })).toBe(false)
+  })
+})
 
 describe('applyTreePaths', () => {
   it('adds a file and its missing physical folders to the selected space', () => {

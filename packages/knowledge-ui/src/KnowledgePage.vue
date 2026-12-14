@@ -2,7 +2,7 @@
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Network, Link2, Copy, Download, FileText, Folder, FolderOpen, FolderPlus, FolderUp, FilePlus2, Pencil, ChevronsUp, BookOpen, ArrowUpRight, ChevronDown, ChevronRight, Search, Settings, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Columns2, SquarePlus, X } from '@lucide/vue'
 import { renderMarkdown, markdownOutline } from './lib/markdown'
-import { applyTreePaths, type TreeNode, type TreePathChange } from './lib/treePaths'
+import { applyTreePaths, requiresFullTreeRefresh, type TreeNode, type TreePathChange } from './lib/treePaths'
 import { renderMermaidBlocks } from './mermaidRenderer'
 import { renderTradingChartBlocks } from './tradingChartRenderer'
 import { useTheme } from './integration'
@@ -2414,10 +2414,10 @@ onMounted(() => {
       void refreshTree()
       scheduleKnowledgeRefresh()
     } else if (event.type === 'changed' || event.type === 'external') {
-      if (event.truncated || !event.paths?.length) {
+      if (requiresFullTreeRefresh(event)) {
         void refreshTree()
       } else {
-        const paths = event.paths
+        const paths = event.paths ?? []
         void queueKnowledgeTreeUpdate(paths).then(() => reloadSelectedKnowledgePage(paths))
       }
       scheduleKnowledgeRefresh()

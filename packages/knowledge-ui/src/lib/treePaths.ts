@@ -15,6 +15,20 @@ export type TreeNode = {
 
 export type TreePathChange = { space: TreeSpace; path: string; node: TreeNode | null }
 
+export type KnowledgeTreeEvent = {
+  type: 'changed' | 'external' | 'reindexed'
+  paths?: string[]
+  truncated?: boolean
+}
+
+/** External events include non-Markdown files, which cannot be read incrementally. */
+export function requiresFullTreeRefresh(event: KnowledgeTreeEvent): boolean {
+  return event.type === 'reindexed'
+    || event.truncated === true
+    || !event.paths?.length
+    || (event.type === 'external' && event.paths.some(path => !path.toLowerCase().endsWith('.md')))
+}
+
 const treeSpaceOrder: Record<TreeSpace, number> = { raw: 0, wiki: 1, drafts: 2 }
 
 /** Applies file path hints to a flat physical folder tree without reading the vault. */
