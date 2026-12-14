@@ -3,13 +3,10 @@ mod harness;
 
 use std::time::Duration;
 
-use vela_server::{
-    browser::{
-        self, BrowserError, BrowserRole, BrowserRuntimeConfig, ResourceKind, SessionRequest,
-        WaitUntil,
-    },
-    config::{BrowserConfig, BrowserEndpointConfig},
+use browser::{
+    BrowserError, BrowserRole, BrowserRuntimeConfig, ResourceKind, SessionRequest, WaitUntil,
 };
+use vela_server::config::{BrowserConfig, BrowserEndpointConfig};
 
 #[tokio::test]
 async fn real_browser_site_auth_blocks_external_host() {

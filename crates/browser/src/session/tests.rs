@@ -6,7 +6,7 @@ use tokio::net::TcpListener;
 use tokio_tungstenite::{WebSocketStream, accept_async, tungstenite::Message};
 
 use super::{BrowserCapabilities, CdpBrowserSession};
-use crate::browser::{
+use crate::{
     BrowserError, BrowserRole, BrowserSession, CdpConnection, ResourceKind, SessionRequest,
     WaitUntil,
 };
@@ -250,7 +250,7 @@ async fn browser_session_calls_typed_lp_markdown_status_and_loading_methods() {
     );
     assert_eq!(
         session.page_status().await.unwrap(),
-        crate::browser::BrowserPageStatus {
+        crate::BrowserPageStatus {
             http_status: Some(403),
             bot_challenge: Some("cloudflare".into()),
             navigate_error: Some("blocked".into()),
@@ -1723,7 +1723,7 @@ async fn browser_session_call_function_errors_and_cookie_debug_redact_values() {
         .unwrap();
     assert_eq!(cookie.expires, Some(1_800_000_000));
     assert!(cookie.http_only);
-    assert_eq!(cookie.same_site, Some(crate::browser::SameSite::Lax));
+    assert_eq!(cookie.same_site, Some(crate::SameSite::Lax));
     assert!(!format!("{cookie:?}").contains("cookie-secret"));
     assert!(format!("{cookie:?}").contains("[REDACTED]"));
     session.close().await;
@@ -1740,7 +1740,7 @@ fn browser_session_resource_blocking_warning_is_logged_once() {
 #[test]
 fn cookie_params_sends_session_cookie_without_expires() {
     // An engine may read `expires: 0` as the epoch and drop the cookie as already expired.
-    let mut cookie = crate::browser::CookieParam {
+    let mut cookie = crate::CookieParam {
         name: "sid".into(),
         value: "v".into(),
         domain: ".example.com".into(),

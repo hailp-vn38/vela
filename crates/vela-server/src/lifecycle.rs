@@ -272,7 +272,7 @@ pub struct RuntimeLifecycle {
     llm_usage: std::sync::OnceLock<std::sync::Weak<crate::services::llm_usage::LlmUsageLedger>>,
     inference_api:
         std::sync::OnceLock<std::sync::Weak<crate::services::inference_api::InferenceApi>>,
-    browser_runtime: std::sync::OnceLock<crate::browser::BrowserRuntimeControl>,
+    browser_runtime: std::sync::OnceLock<browser::BrowserRuntimeControl>,
     gate: Arc<AdmissionGate>,
     drain: Arc<DrainRegistry>,
     /// Stops the listener from accepting new connections.
@@ -347,7 +347,7 @@ impl RuntimeLifecycle {
         let _ = self.provider_runtime.set(Arc::downgrade(manager));
     }
 
-    pub(crate) fn observe_browser_runtime(&self, runtime: &crate::browser::BrowserRuntimeControl) {
+    pub(crate) fn observe_browser_runtime(&self, runtime: &browser::BrowserRuntimeControl) {
         let _ = self.browser_runtime.set(runtime.clone());
     }
 

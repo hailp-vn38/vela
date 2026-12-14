@@ -38,7 +38,7 @@ pub(super) struct MusePoolInner {
     pub http: reqwest::Client,
     pub transport: Arc<dyn MuseVmTransport>,
     pub has_custom_transport: bool,
-    pub fallback_browser: Option<Arc<dyn crate::browser::Browser>>,
+    pub fallback_browser: Option<Arc<dyn browser::Browser>>,
     pub state: Mutex<PoolState>,
     pub notify: Notify,
     pub gateway_context_id: usize,
@@ -140,7 +140,7 @@ impl SharedMusePool {
         let has_custom = custom_transport.is_some();
         let transport: Arc<dyn MuseVmTransport> =
             custom_transport.unwrap_or_else(|| Arc::new(WsNoiseVmTransport));
-        let fallback_browser = (!has_custom).then(crate::browser::shared);
+        let fallback_browser = (!has_custom).then(browser::shared);
         let pool = Arc::new(Self::new_with_options(
             http.clone(),
             transport,
@@ -164,7 +164,7 @@ impl SharedMusePool {
         http: reqwest::Client,
         transport: Arc<dyn MuseVmTransport>,
         has_custom_transport: bool,
-        fallback_browser: Option<Arc<dyn crate::browser::Browser>>,
+        fallback_browser: Option<Arc<dyn browser::Browser>>,
         credentials: Vec<MuseAccountCredential>,
         gateway_context_id: usize,
         persist_runtime_credential: PersistMuseRuntimeCredential,

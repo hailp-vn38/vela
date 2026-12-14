@@ -21,7 +21,7 @@ use tokio::{net::TcpListener, task::JoinHandle};
 use tokio_util::sync::CancellationToken;
 
 use super::{BrowserCapabilities, ConnectedBrowser};
-use crate::browser::{Browser, BrowserRole, SessionRequest, WaitUntil};
+use crate::{Browser, BrowserRole, SessionRequest, WaitUntil};
 
 struct FakeState {
     host_headers: Mutex<Vec<String>>,
@@ -294,17 +294,14 @@ async fn connected_browser_probes_lp_without_schema_and_disables_calls_when_lp_i
 
     let session = browser.open_session(request()).await.unwrap();
     let result = session.page_markdown(Some("article"), 200_000).await;
-    assert!(matches!(
-        result,
-        Err(crate::browser::BrowserError::Unavailable(_))
-    ));
+    assert!(matches!(result, Err(crate::BrowserError::Unavailable(_))));
     assert!(matches!(
         session.page_status().await,
-        Err(crate::browser::BrowserError::Unavailable(_))
+        Err(crate::BrowserError::Unavailable(_))
     ));
     assert!(matches!(
         session.limit_loading().await,
-        Err(crate::browser::BrowserError::Unavailable(_))
+        Err(crate::BrowserError::Unavailable(_))
     ));
     session.close().await;
 
@@ -389,7 +386,7 @@ async fn connected_browser_marks_lost_sessions_crashed_and_rediscovers_on_reconn
         )
         .await
         .unwrap_err();
-    assert_eq!(failure, crate::browser::BrowserError::Crashed);
+    assert_eq!(failure, crate::BrowserError::Crashed);
     stale.close().await;
 
     let recovered = browser.open_session(request()).await.unwrap();
@@ -434,9 +431,6 @@ async fn connected_browser_times_out_when_websocket_handshake_hangs() {
         .expect("connecting must be bounded by a timeout")
         .unwrap();
 
-    assert!(matches!(
-        result,
-        Err(crate::browser::BrowserError::Unavailable(_))
-    ));
+    assert!(matches!(result, Err(crate::BrowserError::Unavailable(_))));
     server.abort();
 }

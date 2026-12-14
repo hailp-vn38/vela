@@ -3,7 +3,7 @@ use std::{sync::Arc, time::Duration};
 use news::{PageError, PageSource};
 
 use super::NewsPageSource;
-use crate::browser::{
+use browser::{
     BrowserPageStatus, BrowserRole, PageLoad, ResourceKind, WaitUntil,
     testing::{FakeBrowser, FakeCall},
 };

@@ -9,7 +9,6 @@ use super::{
     AppState, GatewayRuntimeDependencies, admin, router_with_wired_state, state, wiki_sync,
 };
 use crate::{
-    browser::{self, BrowserRuntimeConfig},
     config::{AppConfig, ConfigError},
     database::{
         Database, DatabaseError, DesiredProvider, ProviderLoadPlan,
@@ -22,6 +21,7 @@ use crate::{
     },
 };
 use axum::Router;
+use browser::{self, BrowserRuntimeConfig};
 use sqlx::sqlite::SqliteConnectOptions;
 use std::{
     path::{Path, PathBuf},
@@ -268,7 +268,7 @@ fn prepare_news(state: &mut AppState) -> Result<(), BootstrapError> {
         return Ok(());
     };
     let pages = Arc::new(crate::services::news::page_source::NewsPageSource::new(
-        crate::browser::shared(),
+        browser::shared(),
     ));
     let llm = configured_news_llm(state);
     state.news = Some(news::News::open(

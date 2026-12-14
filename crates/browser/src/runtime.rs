@@ -39,7 +39,7 @@ impl BrowserRuntimeConfig {
         self
     }
 
-    pub fn from_browser_config(config: &crate::config::BrowserConfig) -> Result<Self, String> {
+    pub fn from_browser_config(config: &crate::BrowserConfig) -> Result<Self, String> {
         config.validate()?;
         let mut runtime = Self::new(
             config.max_sessions,
@@ -322,14 +322,14 @@ impl BrowserRuntimeRegistry {
 }
 
 #[derive(Clone)]
-pub(crate) struct BrowserRuntimeControl(Arc<BrowserRuntime>);
+pub struct BrowserRuntimeControl(Arc<BrowserRuntime>);
 
 impl BrowserRuntimeControl {
-    pub(crate) fn stop_acquisition(&self) {
+    pub fn stop_acquisition(&self) {
         self.0.stop_acquisition();
     }
 
-    pub(crate) async fn shutdown_until(&self, deadline: Instant) {
+    pub async fn shutdown_until(&self, deadline: Instant) {
         self.0.shutdown_until(deadline).await;
     }
 }
@@ -362,7 +362,7 @@ pub(super) fn init_with_control(config: BrowserRuntimeConfig) -> BrowserRuntimeC
     global_registry().init_with_control(config)
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub(super) fn local_runtime(
     config: BrowserRuntimeConfig,
 ) -> (Arc<dyn Browser>, BrowserRuntimeControl) {

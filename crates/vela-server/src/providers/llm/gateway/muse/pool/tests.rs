@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::browser::{Browser, testing::FakeBrowser};
+use browser::{Browser, testing::FakeBrowser};
 
 use super::{SharedMusePool, WsNoiseVmTransport};
 

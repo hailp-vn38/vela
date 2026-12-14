@@ -15,7 +15,7 @@ use super::{
     CdpError, CdpEvent, CdpEventReceiver, CookieParam, PageLoad, ResourceKind, SameSite,
     SessionRequest, WaitUntil,
 };
-use crate::config::SecretString;
+use crate::SecretString;
 
 const OPEN_TIMEOUT: Duration = Duration::from_secs(10);
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
@@ -27,7 +27,7 @@ const NAVIGATION_EVENT_CAPACITY: usize = 256;
 static RESOURCE_BLOCKING_UNAVAILABLE_LOGGED: AtomicBool = AtomicBool::new(false);
 static SITE_AUTH_BLOCKING_UNAVAILABLE_LOGGED: AtomicBool = AtomicBool::new(false);
 
-pub(in crate::browser) struct CdpBrowserSession {
+pub(crate) struct CdpBrowserSession {
     connection: Arc<CdpConnection>,
     browser_context_id: String,
     session_id: String,

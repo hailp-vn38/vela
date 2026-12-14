@@ -8,7 +8,7 @@ use super::{
     runtime::{BrowserRuntime, BrowserRuntimeRegistry},
     testing::{FakeBrowser, FakeCall},
 };
-use crate::config::SecretString;
+use crate::SecretString;
 
 fn request(role: BrowserRole) -> SessionRequest {
     SessionRequest {
@@ -328,16 +328,16 @@ fn browser_shared_registry_is_unavailable_before_init_and_ignores_later_init() {
 
 #[test]
 fn browser_runtime_config_builds_adapters_for_configured_roles() {
-    let config = crate::config::BrowserConfig {
+    let config = crate::BrowserConfig {
         max_sessions: 2,
         acquire_timeout_secs: 3,
-        crawl: Some(crate::config::BrowserEndpointConfig {
+        crawl: Some(crate::BrowserEndpointConfig {
             kind: "connect".into(),
             endpoint: "http://localhost:9222".into(),
         }),
         trusted: None,
         site_auth: None,
-        news: Some(crate::config::BrowserEndpointConfig {
+        news: Some(crate::BrowserEndpointConfig {
             kind: "connect".into(),
             endpoint: "http://localhost:9225".into(),
         }),
@@ -360,12 +360,12 @@ fn browser_runtime_config_builds_adapters_for_configured_roles() {
 
 #[test]
 fn browser_runtime_config_builds_site_auth_adapter() {
-    let config = crate::config::BrowserConfig {
+    let config = crate::BrowserConfig {
         max_sessions: 2,
         acquire_timeout_secs: 3,
         crawl: None,
         trusted: None,
-        site_auth: Some(crate::config::BrowserEndpointConfig {
+        site_auth: Some(crate::BrowserEndpointConfig {
             kind: "connect".into(),
             endpoint: "http://localhost:9223".into(),
         }),

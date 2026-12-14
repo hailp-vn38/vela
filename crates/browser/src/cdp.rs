@@ -25,7 +25,7 @@ const WRITER_QUEUE_CAPACITY: usize = 64;
 const DEFAULT_EVENT_CAPACITY: usize = 128;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub(in crate::browser) enum CdpError {
+pub(crate) enum CdpError {
     #[error("browser connection closed")]
     Disconnected,
     #[error("browser operation timed out")]
@@ -37,7 +37,7 @@ pub(in crate::browser) enum CdpError {
 }
 
 #[derive(Clone, PartialEq)]
-pub(in crate::browser) struct CdpEvent {
+pub(crate) struct CdpEvent {
     pub method: String,
     pub params: Value,
 }
@@ -79,7 +79,7 @@ impl ConnectionState {
     }
 }
 
-pub(in crate::browser) struct CdpConnection {
+pub(crate) struct CdpConnection {
     next_id: AtomicU64,
     tx: mpsc::Sender<String>,
     state: Arc<ConnectionState>,
@@ -437,7 +437,7 @@ impl EventQueue {
     }
 }
 
-pub(in crate::browser) struct CdpEventReceiver {
+pub(crate) struct CdpEventReceiver {
     queue: Arc<EventQueue>,
 }
 

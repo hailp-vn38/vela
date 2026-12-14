@@ -3,7 +3,7 @@ use std::time::Duration;
 use serde_json::json;
 
 use super::{CrawlError, CrawlLimits, RenderedPage, fetch_rendered};
-use crate::browser::{
+use crate::{
     BrowserError, BrowserRole, PageLoad, ResourceKind,
     testing::{FakeBrowser, FakeCall},
 };

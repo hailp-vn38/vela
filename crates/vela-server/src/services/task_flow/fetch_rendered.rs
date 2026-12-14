@@ -1,7 +1,7 @@
 use std::{sync::Arc, time::Duration};
 
 use super::tools::HtmlWorkspace;
-use crate::browser::{self, Browser};
+use browser::{self, Browser};
 use orchestrator::{
     ArtifactInput, HostTool, ToolContext, ToolDescriptor, ToolEffect, ToolError, ToolOutcome,
 };

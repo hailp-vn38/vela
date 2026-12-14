@@ -7,11 +7,11 @@ use orchestrator::{
 use serde_json::json;
 
 use super::FetchRenderedHtmlTool;
-use crate::browser::{
+use crate::services::task_flow::tools::{HtmlTool, HtmlToolKind, HtmlWorkspace};
+use browser::{
     PageLoad,
     testing::{FakeBrowser, FakeCall},
 };
-use crate::services::task_flow::tools::{HtmlTool, HtmlToolKind, HtmlWorkspace};
 
 #[test]
 fn fetch_rendered_tool_is_read_only_and_reports_missing_browser_clearly() {
@@ -24,7 +24,7 @@ fn fetch_rendered_tool_is_read_only_and_reports_missing_browser_clearly() {
     assert_eq!(descriptor.effect, orchestrator::ToolEffect::ReadOnly);
     assert!(descriptor.description.contains("no raw-fetch fallback"));
 
-    let error = super::crawl_tool_error(crate::browser::crawl::CrawlError::Unavailable(
+    let error = super::crawl_tool_error(browser::crawl::CrawlError::Unavailable(
         "test config".into(),
     ));
     assert_eq!(error.code, "BROWSER_UNAVAILABLE");

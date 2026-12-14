@@ -2,11 +2,12 @@ use std::collections::BTreeMap;
 
 use serde_json::json;
 
+use browser::{
+    BrowserError, BrowserRole, BrowserRuntimeConfig, PageLoad, WaitUntil,
+    testing::{FakeBrowser, FakeCall},
+};
+
 use crate::{
-    browser::{
-        BrowserError, BrowserRole, BrowserRuntimeConfig, PageLoad, WaitUntil,
-        testing::{FakeBrowser, FakeCall},
-    },
     providers::llm::gateway::muse::{config::parse_accounts, pool::UpstreamFailureKind},
     services::llm_gateway::vendors::{OAuthVendorDriver, muse::MuseOAuthDriver},
 };
@@ -26,9 +27,9 @@ async fn muse_browser_bootstrap_extracts_wss_email_and_refreshed_cookie() {
         "notaryToken": "notary-secret",
         "email": "person@example.test"
     })));
-    browser.set_cookies_result(Ok(vec![crate::browser::BrowserCookie {
+    browser.set_cookies_result(Ok(vec![browser::BrowserCookie {
         name: "hatch_sess".into(),
-        value: crate::config::SecretString::new("new-session"),
+        value: browser::SecretString::new("new-session"),
         domain: ".muse.ai".into(),
         path: "/".into(),
         expires: None,
@@ -114,9 +115,9 @@ async fn muse_browser_bootstrap_keeps_old_cookies_without_refreshed_hatch_sess()
         "vmId": "vm-test",
         "authToken": "auth-secret"
     })));
-    browser.set_cookies_result(Ok(vec![crate::browser::BrowserCookie {
+    browser.set_cookies_result(Ok(vec![browser::BrowserCookie {
         name: "theme".into(),
-        value: crate::config::SecretString::new("light"),
+        value: browser::SecretString::new("light"),
         domain: ".muse.ai".into(),
         path: "/".into(),
         expires: None,
@@ -162,7 +163,7 @@ async fn muse_browser_bootstrap_closes_session_when_navigation_or_evaluation_fai
 
 #[tokio::test]
 async fn muse_browser_bootstrap_unconfigured_trusted_role_keeps_cookie_import_available() {
-    let (browser, _) = crate::browser::local_runtime(BrowserRuntimeConfig::default());
+    let (browser, _) = browser::local_runtime(BrowserRuntimeConfig::default());
     let (kind, message) = error(
         extract_wss_via_browser(browser.as_ref(), &muse_cookies()).await,
         "Trusted role is unconfigured",

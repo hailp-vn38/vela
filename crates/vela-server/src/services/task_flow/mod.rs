@@ -284,7 +284,7 @@ async fn init_orchestrator(
     host_tools.extend(tools::web_host_tools(Arc::clone(&html_workspace)));
     host_tools.extend(tools::report_host_tools(cfg.reports_dir.clone()));
     host_tools.push(Arc::new(fetch_rendered::FetchRenderedHtmlTool::new(
-        crate::browser::shared(),
+        browser::shared(),
         html_workspace,
     )));
     host_tools.extend(chart_host_tools(&wiki_cfg.vault_dir));

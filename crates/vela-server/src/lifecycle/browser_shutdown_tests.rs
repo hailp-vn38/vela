@@ -1,7 +1,7 @@
 use std::{sync::Arc, time::Duration};
 
 use super::RuntimeLifecycle;
-use crate::browser::{
+use browser::{
     BrowserError, BrowserRole, BrowserRuntimeConfig, SessionRequest, local_runtime,
     testing::{FakeBrowser, FakeCall},
 };

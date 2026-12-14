@@ -5,7 +5,6 @@ use std::{
 };
 use url::Url;
 
-mod browser;
 mod memory;
 mod orchestrator_wiki;
 mod validation;

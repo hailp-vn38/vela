@@ -8,7 +8,7 @@ use tokio::{
 };
 use url::{Host, Url};
 
-use crate::browser::{
+use browser::{
     Browser, BrowserAvailability, BrowserError, BrowserPageStatus, BrowserRole, BrowserSession,
     PageLoad, SessionRequest, WaitUntil,
 };

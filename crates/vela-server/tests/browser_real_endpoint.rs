@@ -3,10 +3,8 @@ mod harness;
 
 use std::{sync::atomic::Ordering, time::Duration};
 
-use vela_server::{
-    browser::{self, BrowserRole, BrowserRuntimeConfig, ResourceKind, SessionRequest, WaitUntil},
-    config::{BrowserConfig, BrowserEndpointConfig},
-};
+use browser::{BrowserRole, BrowserRuntimeConfig, ResourceKind, SessionRequest, WaitUntil};
+use vela_server::config::{BrowserConfig, BrowserEndpointConfig};
 
 fn crawl_request() -> SessionRequest {
     SessionRequest {
@@ -51,7 +49,7 @@ async fn real_browser_endpoint_contract() {
     let first = browser.open_session(crawl_request()).await.unwrap();
     assert!(matches!(
         browser.open_session(crawl_request()).await,
-        Err(vela_server::browser::BrowserError::Busy)
+        Err(browser::BrowserError::Busy)
     ));
 
     let static_url = server.base_url.join("static").unwrap();

@@ -5,7 +5,6 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::{
-    browser::{self, Browser},
     database::unix_seconds,
     providers::llm::gateway::muse::{
         browser_bootstrap::extract_wss_via_browser,
@@ -23,6 +22,7 @@ use crate::{
         GatewayError, GatewayQuotaWindow, GatewayVendor, OAuthTokenBundle, VendorQuotaSnapshot,
     },
 };
+use browser::{self, Browser};
 
 use super::{ExchangedOAuthAccount, OAuthVendorDriver};
 

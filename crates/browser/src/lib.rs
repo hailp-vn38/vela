@@ -1,4 +1,5 @@
 mod cdp;
+mod config;
 mod connected;
 pub mod crawl;
 mod policy;
@@ -9,13 +10,31 @@ use std::{sync::Arc, time::Duration};
 
 use serde_json::Value;
 
-use crate::config::SecretString;
+pub(crate) use cdp::{CdpConnection, CdpError, CdpEvent, CdpEventReceiver};
+pub(crate) use connected::{BrowserCapabilities, ConnectedBrowser};
 
-pub(in crate::browser) use cdp::{CdpConnection, CdpError, CdpEvent, CdpEventReceiver};
-pub(in crate::browser) use connected::{BrowserCapabilities, ConnectedBrowser};
+pub use config::{BrowserConfig, BrowserEndpointConfig};
+pub use runtime::{BrowserRuntimeConfig, BrowserRuntimeControl};
 
-pub use runtime::BrowserRuntimeConfig;
-pub(crate) use runtime::BrowserRuntimeControl;
+/// A secret string that never shows its value in `Debug` output.
+#[derive(Clone, Default)]
+pub struct SecretString(String);
+
+impl SecretString {
+    pub fn new(value: impl Into<String>) -> Self {
+        Self(value.into())
+    }
+
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for SecretString {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("[REDACTED]")
+    }
+}
 
 /// An isolated policy boundary for browser sessions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -198,19 +217,17 @@ pub fn shared() -> Arc<dyn Browser> {
     runtime::shared()
 }
 
-pub(crate) fn init_with_control(config: BrowserRuntimeConfig) -> BrowserRuntimeControl {
+pub fn init_with_control(config: BrowserRuntimeConfig) -> BrowserRuntimeControl {
     runtime::init_with_control(config)
 }
 
-#[cfg(test)]
-pub(crate) fn local_runtime(
-    config: BrowserRuntimeConfig,
-) -> (Arc<dyn Browser>, BrowserRuntimeControl) {
+#[cfg(any(test, feature = "test-support"))]
+pub fn local_runtime(config: BrowserRuntimeConfig) -> (Arc<dyn Browser>, BrowserRuntimeControl) {
     runtime::local_runtime(config)
 }
 
 #[cfg(test)]
 mod tests;
 
-#[cfg(test)]
-pub(crate) mod testing;
+#[cfg(any(test, feature = "test-support"))]
+pub mod testing;
