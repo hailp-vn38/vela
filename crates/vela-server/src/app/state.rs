@@ -88,6 +88,8 @@ pub struct AppState {
     /// Git sync is initialized once per server lifetime and shared by HTTP/SSE callers.
     pub(crate) wiki_sync_service: Arc<std::sync::OnceLock<Arc<super::wiki_sync::WikiSyncService>>>,
     pub(crate) wiki_sync_scheduler_started: Arc<std::sync::atomic::AtomicBool>,
+    /// One shared Knowledge file poller for all Admin SSE connections.
+    pub(super) knowledge_event_hub: Arc<super::admin::knowledge::events::KnowledgeEventHub>,
     pub(crate) knowledge_write_gate: Arc<super::KnowledgeWriteGate>,
     /// `None` when `[memory]` is off or the vault could not open; the server runs either way.
     pub memory_core: Option<Arc<crate::services::memory::MemoryCore>>,
@@ -1098,6 +1100,7 @@ impl AppState {
             wiki_open_lock: Arc::new(std::sync::Mutex::new(())),
             wiki_sync_service: Arc::new(std::sync::OnceLock::new()),
             wiki_sync_scheduler_started: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            knowledge_event_hub: Arc::new(super::admin::knowledge::events::KnowledgeEventHub::new()),
             knowledge_write_gate: Arc::new(super::KnowledgeWriteGate::default()),
             memory_core: None,
             orchestrator: None,
