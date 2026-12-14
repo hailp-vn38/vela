@@ -43,17 +43,41 @@ impl News {
         .await
         {
             Ok(url) => url,
-            Err(_) => return Ok(summary_detail(metadata)),
+            Err(error) => {
+                tracing::warn!(article_id = id, %error, "news article URL rejected; showing summary");
+                return Ok(summary_detail(metadata));
+            }
         };
         let page = match tokio::time::timeout(PAGE_TIMEOUT, self.inner.ports.pages.open(&url)).await
         {
             Ok(Ok(page)) => page,
-            Ok(Err(_)) | Err(_) => return Ok(summary_detail(metadata)),
+            Ok(Err(error)) => {
+                tracing::warn!(article_id = id, %error, "news article page failed to open; showing summary");
+                return Ok(summary_detail(metadata));
+            }
+            Err(_) => {
+                tracing::warn!(
+                    article_id = id,
+                    "news article page timed out; showing summary"
+                );
+                return Ok(summary_detail(metadata));
+            }
         };
         let markdown = select_markdown(page.as_ref(), metadata.content_selector.as_deref()).await;
         page.close().await;
-        let Some(markdown) = markdown.ok().flatten() else {
-            return Ok(summary_detail(metadata));
+        let markdown = match markdown {
+            Ok(Some(markdown)) => markdown,
+            Ok(None) => {
+                tracing::warn!(
+                    article_id = id,
+                    "news article page had no Markdown; showing summary"
+                );
+                return Ok(summary_detail(metadata));
+            }
+            Err(error) => {
+                tracing::warn!(article_id = id, %error, "news article Markdown failed; showing summary");
+                return Ok(summary_detail(metadata));
+            }
         };
         self.inner
             .store
