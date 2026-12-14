@@ -7,6 +7,7 @@ import { agentJobsApi } from '@/api/agent-jobs'
 import { formatApiError, isApiError } from '@/api/errors'
 import type { BackgroundSettings } from '@/api/types/agent-jobs'
 import DetailHeader from '@/components/admin/DetailHeader.vue'
+import KnowledgeMcpPanel from '@/components/knowledge-mcp/KnowledgeMcpPanel.vue'
 import ProviderSelect from '@/components/providers/ProviderSelect.vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -82,7 +83,7 @@ onBeforeUnmount(() => controller?.abort())
 </script>
 
 <template>
-  <section class="mx-auto w-full max-w-4xl space-y-4">
+  <section class="mx-auto w-full max-w-6xl space-y-4">
     <DetailHeader theme="providers" :title="t('knowledgeSettings.title')" :back-label="t('knowledgeSettings.back')"
       @back="router.push({ name: 'knowledge' })">
       <template #icon>
@@ -150,5 +151,7 @@ onBeforeUnmount(() => controller?.abort())
         </div>
       </div>
     </div>
+
+    <KnowledgeMcpPanel />
   </section>
 </template>

@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setLocale } from '@/composables/useI18n'
-import SystemMcpPage from './SystemMcpPage.vue'
+import KnowledgeMcpPanel from './KnowledgeMcpPanel.vue'
 
 const api = vi.hoisted(() => ({
   knowledge: vi.fn(),
@@ -53,11 +53,9 @@ beforeEach(() => {
   api.knowledge.mockResolvedValue(structuredClone(initialState))
 })
 
-describe('SystemMcpPage', () => {
+describe('KnowledgeMcpPanel', () => {
   it('loads and displays Base URL, masked tokens, config snippet, and tools', async () => {
-    const wrapper = mount(SystemMcpPage, {
-      global: { stubs: { RouterLink: true, SystemMcpSettings: true } },
-    })
+    const wrapper = mount(KnowledgeMcpPanel)
     await flushPromises()
 
     const baseUrlInput = wrapper.get('[data-testid="mcp-base-url-input"]')
@@ -103,9 +101,7 @@ describe('SystemMcpPage', () => {
       allow_write: false,
     })
 
-    const wrapper = mount(SystemMcpPage, {
-      global: { stubs: { RouterLink: true, SystemMcpSettings: true } },
-    })
+    const wrapper = mount(KnowledgeMcpPanel)
     await flushPromises()
 
     await wrapper.get('[data-testid="new-token-name-input"]').setValue('Cursor Agent')

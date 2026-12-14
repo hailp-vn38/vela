@@ -161,7 +161,7 @@ const heroStats = computed(() => [
     <DirectoryHero tone="mcp" data-detail-header :eyebrow="t('mcp.eyebrow')" :title="t('mcp.title')" :intro="t('mcp.description')" :stats="heroStats">
       <template #actions>
         <button type="button" class="hero-primary" :disabled="saving" @click="createServer"><Plus :size="16" aria-hidden="true" />{{ t('mcp.create') }}</button>
-        <RouterLink to="/system/mcp" class="hero-ghost"><ShieldCheck :size="16" aria-hidden="true" /><span>Knowledge MCP Server</span></RouterLink>
+        <RouterLink to="/knowledge/settings" class="hero-ghost"><ShieldCheck :size="16" aria-hidden="true" /><span>Knowledge MCP Server</span></RouterLink>
         <button type="button" class="hero-ghost" data-mcp-refresh :disabled="loading || saving" @click="load()"><RefreshCw :size="16" aria-hidden="true" />{{ t('common.refresh') }}</button>
       </template>
     </DirectoryHero>
