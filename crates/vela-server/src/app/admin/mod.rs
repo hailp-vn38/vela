@@ -9,7 +9,7 @@ mod deletion;
 mod devices;
 mod history;
 mod inference_api;
-mod knowledge;
+pub(super) mod knowledge;
 mod llm_gateway;
 mod mcp;
 mod middleware;
