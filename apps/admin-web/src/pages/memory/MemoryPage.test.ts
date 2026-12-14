@@ -9,6 +9,8 @@ import { setLocale } from '@/composables/useI18n'
 import MemoryPage from './MemoryPage.vue'
 import { useNotifyState } from '@/composables/useNotify'
 
+const routeQuery: Record<string, string> = {}
+vi.mock('vue-router', () => ({ useRoute: () => ({ query: routeQuery }) }))
 vi.mock('@/api/devices', () => ({ devicesApi: { list: vi.fn() } }))
 vi.mock('@/api/memory', () => ({
   FACT_KINDS: ['user', 'preference', 'business', 'decision', 'reference'],
@@ -98,6 +100,16 @@ describe('MemoryPage', () => {
     await flushPromises()
     expect(memoryApi.facts).toHaveBeenCalledWith('bedroom', undefined)
     again.unmount()
+  })
+
+  it('opens the Device named in the link from a Device page', async () => {
+    routeQuery.device = 'bedroom'
+    try {
+      const wrapper = await mountWithDevice('kitchen')
+      expect(memoryApi.facts).toHaveBeenCalledWith('bedroom', undefined)
+      expect(localStorage.getItem(STORAGE_KEY)).toBe('bedroom')
+      wrapper.unmount()
+    } finally { delete routeQuery.device }
   })
 
   it('ignores a remembered Device that no longer exists', async () => {

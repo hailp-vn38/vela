@@ -148,7 +148,7 @@ function agentNamesFor(templateId: string) {
 
 <template>
   <section class="studio-directory" data-directory="templates">
-    <DirectoryHero tone="templates" :eyebrow="t('templatesBoard.eyebrow')" :title="t('templates.title')" :intro="t('templatesBoard.description')" :stats="heroStats">
+    <DirectoryHero tone="templates" :eyebrow="t('templatesBoard.eyebrow')" :title="t('templates.title')" :intro="t('templatesBoard.description')" :stats="heroStats" :back="{ to: { name: 'agents' }, label: t('nav.agents') }">
       <template #actions>
         <button type="button" class="hero-primary" @click="createOpen = true; editingTemplate = undefined"><Plus :size="16" aria-hidden="true" />{{ t('templates.create') }}</button>
       </template>

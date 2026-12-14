@@ -147,7 +147,7 @@ onBeforeUnmount(() => activeRequest?.abort())
 
 <template>
   <section class="studio-directory" data-directory="speakers">
-    <DirectoryHero tone="speakers" :eyebrow="t('directoryUi.speakersEyebrow')" :title="t('speakers.title')" :intro="t('directoryUi.speakersIntro')" :stats="heroStats">
+    <DirectoryHero tone="speakers" :eyebrow="t('directoryUi.speakersEyebrow')" :title="t('speakers.title')" :intro="t('directoryUi.speakersIntro')" :stats="heroStats" :back="{ to: { name: 'agents' }, label: t('nav.agents') }">
       <template #actions>
         <button type="button" class="hero-primary" @click="enrollmentOpen = true"><Mic :size="16" aria-hidden="true" />{{ t('speakers.create') }}</button>
         <button type="button" class="hero-ghost" @click="openCreate"><Plus :size="16" aria-hidden="true" />{{ t('directoryUi.createEmptyProfile') }}</button>

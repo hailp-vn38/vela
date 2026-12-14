@@ -450,7 +450,7 @@ async function confirmDeleteDevice() {
     </div>
 
     <div v-if="activeTab === 'tools'" id="studio-panel-tools" role="tabpanel" aria-labelledby="studio-tab-tools" class="agent-tab-body" data-tab="tools">
-      <AgentTabIntro tone="tools" />
+      <AgentTabIntro tone="tools"><template #actions><RouterLink :to="{ name: 'mcp' }" class="inline-flex h-8 items-center gap-2 rounded-md border border-input bg-background px-3 text-xs font-medium transition-colors hover:bg-accent hover:text-accent-foreground" data-agent-library="mcp">{{ t('nav.mcp') }}</RouterLink></template></AgentTabIntro>
       <div class="tools-layout">
         <AgentMcpBindings :agent-id="agentId" @changed="toolReviewKey += 1" />
         <AgentReminderPolicy :agent-id="agentId" />
@@ -458,7 +458,7 @@ async function confirmDeleteDevice() {
       <AgentToolAllowlist :key="toolReviewKey" :agent-id="agentId" />
     </div>
     <div v-if="activeTab === 'speakers'" id="studio-panel-speakers" role="tabpanel" aria-labelledby="studio-tab-speakers" class="agent-tab-body" data-tab="speakers">
-      <AgentTabIntro tone="speakers" />
+      <AgentTabIntro tone="speakers"><template #actions><RouterLink :to="{ name: 'speakers' }" class="inline-flex h-8 items-center gap-2 rounded-md border border-input bg-background px-3 text-xs font-medium transition-colors hover:bg-accent hover:text-accent-foreground" data-agent-library="speakers">{{ t('nav.speakers') }}</RouterLink></template></AgentTabIntro>
       <AgentSpeakerPolicy :agent-id="agentId" />
     </div>
     <div v-if="activeTab === 'reminders'" id="studio-panel-reminders" role="tabpanel" aria-labelledby="studio-tab-reminders" class="agent-tab-body" data-tab="reminders">

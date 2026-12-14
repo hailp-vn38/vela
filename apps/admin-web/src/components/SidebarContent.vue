@@ -20,9 +20,9 @@ const { t } = useI18n()
 const route = useRoute()
 
 /** Detail pages are flat route records; keep their navigation section selected. */
-function isSectionActive(to: string) {
+function isSectionActive(item: { to: string; also?: readonly string[] }) {
   const canonicalPath = route.matched.at(-1)?.aliasOf?.path ?? route.path
-  return canonicalPath === to || canonicalPath.startsWith(`${to}/`)
+  return [item.to, ...(item.also ?? [])].some((to) => canonicalPath === to || canonicalPath.startsWith(`${to}/`))
 }
 </script>
 
@@ -69,10 +69,10 @@ function isSectionActive(to: string) {
           class="flex h-10 items-center rounded-lg border border-transparent text-sm text-sidebar-foreground/75 transition-[background-color,color,padding] duration-200 hover:bg-sidebar-accent/65 hover:text-sidebar-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           :class="[
             collapsed ? 'justify-center px-0' : 'gap-3 px-3',
-            isSectionActive(item.to) ? '!border-studio-violet/35 !bg-studio-violet/15 !font-semibold !text-studio-violet' : '',
+            isSectionActive(item) ? '!border-studio-violet/35 !bg-studio-violet/15 !font-semibold !text-studio-violet' : '',
           ]"
           :aria-label="t(item.label)"
-          :aria-current="isSectionActive(item.to) ? 'page' : undefined"
+          :aria-current="isSectionActive(item) ? 'page' : undefined"
           :title="collapsed ? t(item.label) : undefined"
           active-class=""
           exact-active-class=""

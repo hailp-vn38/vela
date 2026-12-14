@@ -8,7 +8,7 @@ it('links the card to details while edit controls remain outside its link', asyn
   const server = { key: 'weather', name: 'Weather', url: 'https://example.test/mcp', auth: { type: 'none' }, enabled: true, revision: 1 }
   api.list.mockResolvedValue({ items: [server], page_size: 50 })
   api.get.mockResolvedValue(server)
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/mcp', component: McpServersView }, { path: '/mcp/:key', component: { template: '<p>Details</p>' } }, { path: '/agents', component: { template: '<p>Agents</p>' } }] })
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/mcp', component: McpServersView }, { path: '/mcp/:key', component: { template: '<p>Details</p>' } }, { path: '/agents', name: 'agents', component: { template: '<p>Agents</p>' } }] })
   await router.push('/mcp'); await router.isReady()
   const wrapper = mount(McpServersView, { global: { plugins: [router], stubs: { McpServerFormModal: true, ConfirmDialog: true } } })
   await flushPromises()
@@ -25,7 +25,7 @@ it('links the card to details while edit controls remain outside its link', asyn
 it('replaces only the item list with shimmer while keeping the header and filters mounted', async () => {
   let finish!: (value: { items: unknown[]; page_size: number }) => void
   api.list.mockImplementation(() => new Promise((resolve) => { finish = resolve }))
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/mcp', component: McpServersView }, { path: '/:pathMatch(.*)*', component: { template: '<p />' } }] })
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/mcp', component: McpServersView }, { path: '/agents', name: 'agents', component: { template: '<p />' } }, { path: '/:pathMatch(.*)*', component: { template: '<p />' } }] })
   await router.push('/mcp')
   const wrapper = mount(McpServersView, { global: { plugins: [router], stubs: { McpServerFormModal: true, ConfirmDialog: true } } })
   try {

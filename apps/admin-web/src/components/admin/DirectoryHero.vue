@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { ArrowLeft } from '@lucide/vue'
 import type { Component } from 'vue'
+import type { RouteLocationRaw } from 'vue-router'
 import HeroScene from './HeroScene.vue'
 
 defineProps<{
@@ -9,6 +11,8 @@ defineProps<{
   intro: string
   /** `key` makes a stat a button that emits `select`; `attr` adds a data attribute to its value. */
   stats: { label: string; value: string | number; icon: Component; hint?: string; key?: string; attr?: string }[]
+  /** Parent page for directories that are opened from another page instead of the sidebar. */
+  back?: { to: RouteLocationRaw; label: string }
 }>()
 const emit = defineEmits<{ select: [key: string] }>()
 
@@ -24,6 +28,7 @@ const waveform = [22, 38, 60, 44, 78, 96, 64, 40, 70, 88, 52, 30, 58, 82, 100, 7
         <i v-for="(height, index) in waveform" :key="index" :style="{ height: `${height}%`, animationDelay: `${index * -90}ms` }" />
       </template>
     </div>
+    <RouterLink v-if="back" :to="back.to" class="hero-back" data-directory-back><ArrowLeft :size="15" aria-hidden="true" />{{ back.label }}</RouterLink>
     <div class="hero-row">
       <div class="hero-copy">
         <p class="hero-eyebrow">{{ eyebrow }}</p>
@@ -136,6 +141,9 @@ const waveform = [22, 38, 60, 44, 78, 96, 64, 40, 70, 88, 52, 30, 58, 82, 100, 7
 }
 @keyframes hero-wave { 0%, 100% { transform: scaleY(0.55); } 50% { transform: scaleY(1); } }
 
+.hero-back { position: relative; z-index: 2; display: inline-flex; align-items: center; gap: 6px; height: 30px; margin: -6px 0 10px -10px; padding: 0 10px; border-radius: 999px; color: rgb(255 255 255 / 0.8); font-size: 13px; font-weight: 500; transition: background-color 160ms, color 160ms; }
+.hero-back:hover { background: rgb(255 255 255 / 0.14); color: #fff; }
+.hero-back:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .hero-row { position: relative; z-index: 2; display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; }
 .hero-copy { min-width: 0; max-width: 640px; }
 .hero-eyebrow { font-size: 12px; font-weight: 600; letter-spacing: 0.2em; text-transform: uppercase; color: rgb(255 255 255 / 0.72); }

@@ -12,7 +12,7 @@ async function render(path: string, collapsed: boolean) {
   // Keep detail records flat, as in the application, and exercise the real RouterLink.
   const routes = [
     ...navigationGroups.flatMap(group => group.items.map(item => ({ path: item.to, component }))),
-    ...['/agents/:id', '/templates/:id', '/devices/:id', '/speakers/:id', '/providers/:id', '/mcp/:id', '/jobs/:id', '/jobs/settings/agents/:id', '/llm-gateway/accounts/:id'].map(path => ({ path, component })),
+    ...['/templates', '/speakers', '/mcp', '/memory', '/agents/:id', '/templates/:id', '/devices/:id', '/speakers/:id', '/providers/:id', '/mcp/:id', '/jobs/:id', '/jobs/settings/agents/:id', '/llm-gateway/accounts/:id'].map(path => ({ path, component })),
     { path: '/providers/create', alias: '/providers/new', component },
     { path: '/system/monitor', alias: '/system/resources', component },
     { path: '/system/mcp', alias: '/mcp-system', component },
@@ -30,12 +30,13 @@ async function render(path: string, collapsed: boolean) {
 }
 
 const cases = [
-  ['/overview', '/overview'], ['/agents/home', '/agents'], ['/templates/home?tab=prompt#config', '/templates'],
-  ['/devices/67%3A28%3A43', '/devices'], ['/speakers/alice', '/speakers'], ['/providers/llm', '/providers'],
-  ['/providers/new', '/providers'], ['/mcp/knowledge', '/mcp'], ['/jobs/job-1', '/jobs'],
+  ['/overview', '/overview'], ['/agents/home', '/agents'], ['/templates/home?tab=prompt#config', '/agents'],
+  ['/devices/67%3A28%3A43', '/devices'], ['/speakers/alice', '/agents'], ['/providers/llm', '/providers'],
+  ['/providers/new', '/providers'], ['/mcp/knowledge', '/agents'], ['/jobs/job-1', '/jobs'],
   ['/jobs/settings/agents/worker', '/jobs'], ['/llm-gateway/accounts/main', '/llm-gateway'],
   ['/system/mcp', '/system'], ['/system/resources', '/system'], ['/mcp-system', '/system'],
   ['/notifications', '/system'], ['/logs', '/system'], ['/knowledge?file=wiki%2Fnote.md', '/knowledge'],
+  ['/templates', '/agents'], ['/speakers', '/agents'], ['/mcp', '/agents'], ['/memory?device=d1', '/devices'],
 ] as const
 
 for (const collapsed of [false, true]) {
@@ -53,8 +54,8 @@ for (const collapsed of [false, true]) {
 it('updates the parent selection when navigating between detail pages', async () => {
   const { wrapper, router } = await render('/agents/home', false)
   try {
-    await router.push('/templates/home')
-    expect(wrapper.get('nav a[aria-current="page"]').attributes('href')).toBe('/templates')
+    await router.push('/devices/d1')
+    expect(wrapper.get('nav a[aria-current="page"]').attributes('href')).toBe('/devices')
     expect(wrapper.get('nav a[href="/agents"]').attributes('aria-current')).toBeUndefined()
     await router.push('/agents-archive')
     expect(wrapper.findAll('nav a[aria-current="page"]')).toHaveLength(0)

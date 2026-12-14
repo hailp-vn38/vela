@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { ArrowLeft } from '@lucide/vue'
 import { computed, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 
 import { devicesApi } from '@/api/devices'
 import { formatApiError, isApiError } from '@/api/errors'
@@ -14,6 +16,15 @@ const DEVICE_PAGE_SIZE = 200
 type LibraryKey = 'all' | 'pinned' | 'pending' | FactKind
 
 const { t } = useI18n()
+const route = useRoute()
+// Memory is opened from a Device page (with ?device=) or from the Devices directory.
+const backTo = computed(() => typeof route.query.device === 'string' && route.query.device
+  ? { name: 'device-detail', params: { deviceId: route.query.device } }
+  : { name: 'devices' })
+const backLabel = computed(() => {
+  const linked = devices.value.find((item) => item.device_id === route.query.device)
+  return linked ? linked.name || linked.device_id : t('nav.devices')
+})
 const devices = ref<AdminDevice[]>([])
 const device = ref('')
 const q = ref('')
@@ -350,7 +361,8 @@ onMounted(async () => {
   try {
     const page = await devicesApi.list({ pageSize: DEVICE_PAGE_SIZE, sort: 'name' })
     devices.value = page.items
-    const stored = readStoredDevice()
+    // A device detail page links here with ?device=; it wins over the last selection.
+    const stored = typeof route.query.device === 'string' && route.query.device ? route.query.device : readStoredDevice()
     if (page.items.some((item) => item.device_id === stored)) {
       device.value = stored
       await chooseDevice()
@@ -366,6 +378,7 @@ onMounted(async () => {
 
 <template>
   <section class="memory-container space-y-5">
+    <RouterLink :to="backTo" class="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground" data-memory-back><ArrowLeft :size="15" aria-hidden="true" />{{ backLabel }}</RouterLink>
     <!-- ─── Header: .a-head ─────────────────────────────────────────── -->
     <header class="a-head">
       <div>

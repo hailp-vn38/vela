@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Info, MonitorSmartphone, Plus, RefreshCw, Search, ShieldCheck, ShieldOff, X } from '@lucide/vue'
+import { Brain, Info, MonitorSmartphone, Plus, RefreshCw, Search, ShieldCheck, ShieldOff, X } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
@@ -168,6 +168,7 @@ onBeforeUnmount(() => activeRequest?.abort())
       <template #actions>
         <button type="button" class="hero-primary" @click="startEnrollment"><Plus :size="16" aria-hidden="true" />{{ t('agentDevices.add') }}</button>
         <button type="button" class="hero-ghost" :disabled="loading" @click="load"><RefreshCw :size="16" :class="{ 'animate-spin': loading }" aria-hidden="true" />{{ t('common.refresh') }}</button>
+        <RouterLink :to="{ name: 'memory' }" class="hero-ghost" data-device-memory><Brain :size="16" aria-hidden="true" />{{ t('nav.memory') }}</RouterLink>
       </template>
     </DirectoryHero>
 

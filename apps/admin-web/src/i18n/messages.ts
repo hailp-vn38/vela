@@ -1289,7 +1289,6 @@ export const en = {
   'app.surfaceDescription':
     'Admin resources are stored in the Rust server database via the authenticated Admin API.',
 
-  'nav.group.agent': 'Agent',
   'nav.group.activity': 'Activity',
   'nav.group.voice': 'Voice & Devices',
   'nav.group.infrastructure': 'Infrastructure',
@@ -3978,7 +3977,6 @@ export const vi: Record<MessageKey, MessageValue> = {
   'app.surfaceDescription':
     'Dữ liệu quản trị được lưu trong database Rust server thông qua Admin API có xác thực.',
 
-  'nav.group.agent': 'Agent',
   'nav.group.activity': 'Hoạt động',
   'nav.group.voice': 'Giọng nói & Thiết bị',
   'nav.group.infrastructure': 'Hạ tầng',

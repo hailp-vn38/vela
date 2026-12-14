@@ -158,7 +158,7 @@ const heroStats = computed(() => [
 
 <template>
   <section class="space-y-6">
-    <DirectoryHero tone="mcp" data-detail-header :eyebrow="t('mcp.eyebrow')" :title="t('mcp.title')" :intro="t('mcp.description')" :stats="heroStats">
+    <DirectoryHero tone="mcp" data-detail-header :eyebrow="t('mcp.eyebrow')" :title="t('mcp.title')" :intro="t('mcp.description')" :stats="heroStats" :back="{ to: { name: 'agents' }, label: t('nav.agents') }">
       <template #actions>
         <button type="button" class="hero-primary" :disabled="saving" @click="createServer"><Plus :size="16" aria-hidden="true" />{{ t('mcp.create') }}</button>
         <RouterLink to="/knowledge/settings" class="hero-ghost"><ShieldCheck :size="16" aria-hidden="true" /><span>Knowledge MCP Server</span></RouterLink>

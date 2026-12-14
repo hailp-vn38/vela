@@ -1,4 +1,4 @@
-import { BookOpen, Bot, Boxes, Braces, Brain, ClipboardList, Cpu, FolderOpen, LayoutDashboard, LayoutTemplate, Mic, Network, Newspaper, Server, Workflow } from '@lucide/vue'
+import { BookOpen, Bot, Boxes, Braces, ClipboardList, Cpu, LayoutDashboard, Network, Newspaper, Server } from '@lucide/vue'
 
 import type { MessageKey } from '@/i18n/messages'
 
@@ -9,12 +9,11 @@ export const navigationGroups = [
     items: [{ label: 'nav.overview', to: '/overview', icon: LayoutDashboard }],
   },
   {
-    label: 'nav.group.agent',
+    // Templates, Speakers and MCP Servers are opened from an Agent; Memory from a Device.
+    label: 'nav.group.voice',
     items: [
-      { label: 'nav.agents', to: '/agents', icon: Bot },
-      { label: 'nav.templates', to: '/templates', icon: LayoutTemplate },
-      { label: 'nav.knowledge', to: '/knowledge', icon: BookOpen },
-      { label: 'nav.memory', to: '/memory', icon: Brain },
+      { label: 'nav.agents', to: '/agents', icon: Bot, also: ['/templates', '/speakers', '/mcp'] },
+      { label: 'nav.devices', to: '/devices', icon: Cpu, also: ['/memory'] },
     ],
   },
   {
@@ -22,14 +21,7 @@ export const navigationGroups = [
     items: [
       { label: 'nav.jobs', to: '/jobs', icon: ClipboardList },
       { label: 'nav.news', to: '/news', icon: Newspaper },
-      { label: 'nav.artifacts', to: '/artifacts', icon: FolderOpen },
-    ],
-  },
-  {
-    label: 'nav.group.voice',
-    items: [
-      { label: 'nav.devices', to: '/devices', icon: Cpu },
-      { label: 'nav.speakers', to: '/speakers', icon: Mic },
+      { label: 'nav.knowledge', to: '/knowledge', icon: BookOpen },
     ],
   },
   {
@@ -38,13 +30,13 @@ export const navigationGroups = [
       { label: 'nav.providers', to: '/providers', icon: Boxes },
       { label: 'nav.llmGateway', to: '/llm-gateway', icon: Network },
       { label: 'nav.inferenceApi', to: '/inference-api', icon: Braces },
-      { label: 'nav.mcp', to: '/mcp', icon: Workflow },
       { label: 'nav.system', to: '/system', icon: Server },
     ],
   },
 ] as const satisfies readonly {
   label: MessageKey | null
-  items: readonly { label: MessageKey; to: string; icon: unknown }[]
+  /** Other top-level paths whose pages keep this item selected. */
+  items: readonly { label: MessageKey; to: string; icon: unknown; also?: readonly string[] }[]
 }[]
 
 /** Backward-compatible flat list for existing consumers. */

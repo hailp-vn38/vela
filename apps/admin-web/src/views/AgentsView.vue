@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Bot, Layers, MonitorSmartphone, Plus, Search, X } from '@lucide/vue'
+import { Bot, LayoutTemplate, Layers, Mic, MonitorSmartphone, Plus, Search, Workflow, X } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
@@ -97,6 +97,9 @@ function createAgent(payload: { agent: { name: string; description: string }; te
     <DirectoryHero tone="agents" :eyebrow="t('directoryUi.agentsEyebrow')" :title="t('agents.title')" :intro="t('directoryUi.agentsIntro')" :stats="heroStats">
       <template #actions>
         <button type="button" class="hero-primary" @click="agentModalOpen = true"><Plus :size="16" aria-hidden="true" />{{ t('agents.add') }}</button>
+        <RouterLink :to="{ name: 'templates' }" class="hero-ghost" data-agent-library="templates"><LayoutTemplate :size="16" aria-hidden="true" />{{ t('nav.templates') }}</RouterLink>
+        <RouterLink :to="{ name: 'speakers' }" class="hero-ghost" data-agent-library="speakers"><Mic :size="16" aria-hidden="true" />{{ t('nav.speakers') }}</RouterLink>
+        <RouterLink :to="{ name: 'mcp' }" class="hero-ghost" data-agent-library="mcp"><Workflow :size="16" aria-hidden="true" />{{ t('nav.mcp') }}</RouterLink>
       </template>
     </DirectoryHero>
 

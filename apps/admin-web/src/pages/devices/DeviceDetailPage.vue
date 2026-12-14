@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Volume2, ArrowDown, ArrowUpRight, BookOpen, Bot, Check, CircleSlash, Fingerprint, GitBranch, LockKeyhole, NotebookPen, CheckCircle2, ChevronRight, Copy, Layers3, Pencil, RefreshCw, ShieldCheck, ShieldOff, Trash2 } from '@lucide/vue'
+import { Volume2, ArrowDown, ArrowUpRight, BookOpen, Bot, Brain, Check, CircleSlash, Fingerprint, GitBranch, LockKeyhole, NotebookPen, CheckCircle2, ChevronRight, Copy, Layers3, Pencil, RefreshCw, ShieldCheck, ShieldOff, Trash2 } from '@lucide/vue'
 import { computed, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -219,6 +219,7 @@ onBeforeUnmount(() => activeRequest?.abort())
         <template #actions>
           <RouterLink v-if="device.kind === 'web_assistant'" to="/system" class="hero-ghost">{{ t('assistant.managedDevice') }}</RouterLink>
           <button v-else type="button" class="hero-primary" :disabled="saving" @click="openEdit"><Pencil :size="16" aria-hidden="true" />{{ t('agentDevices.edit') }}</button>
+          <RouterLink :to="{ name: 'memory', query: { device: device.device_id } }" class="hero-ghost" data-device-memory><Brain :size="16" aria-hidden="true" />{{ t('nav.memory') }}</RouterLink>
           <button type="button" class="hero-ghost" :disabled="loading || saving" @click="load"><RefreshCw :size="16" aria-hidden="true" />{{ t('common.refresh') }}</button>
           <span v-if="device.kind !== 'web_assistant'" class="hero-menu"><ActionMenu :label="t('common.actions')" panel-width="12rem" :disabled="saving"><MenuItem variant="danger" @select="deleteOpen = true"><Trash2 class="size-4" aria-hidden="true" />{{ t('agentDevices.delete') }}</MenuItem></ActionMenu></span>
         </template>
