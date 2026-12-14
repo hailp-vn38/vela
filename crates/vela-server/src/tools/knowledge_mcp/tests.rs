@@ -437,3 +437,27 @@ fn bound_result_chars_keeps_escape_heavy_content() {
     assert!(kept.starts_with("\"key\""));
     assert!(kept.ends_with("...[truncated]"));
 }
+
+#[test]
+fn persisted_settings_take_the_route_path_from_config() {
+    let dir = TempVaultDir(std::env::temp_dir().join(format!(
+        "voice-agent-knowledge-mcp-path-{}",
+        uuid::Uuid::new_v4()
+    )));
+    let store = dir.0.join(SETTINGS_FILENAME);
+    let mut cfg = WikiMcpConfig {
+        enabled: true,
+        path: "/mcp/old".to_string(),
+        allow_write: false,
+        token: String::new(),
+        read_token: String::new(),
+        write_token: String::new(),
+        max_concurrency: 16,
+        call_timeout_ms: 30_000,
+        max_result_chars: *RESULT_CHARS_RANGE.start(),
+    };
+    settings::persist_settings(Some(&store), &load_or_seed_settings(&cfg, Some(&store)));
+
+    cfg.path = "/mcp/new".to_string();
+    assert_eq!(load_or_seed_settings(&cfg, Some(&store)).path, "/mcp/new");
+}

@@ -135,6 +135,8 @@ pub(crate) fn load_or_seed_settings(
     if settings.revision < 1 {
         settings.revision = 1;
     }
+    // The route is mounted from config at startup, so the reported path must follow config.
+    settings.path = seed_settings_from_config(cfg).path;
     merge_static_tokens(&mut settings.tokens, cfg);
     settings
 }
