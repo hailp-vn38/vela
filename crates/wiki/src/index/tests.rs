@@ -79,6 +79,31 @@ fn open_syncs_only_changed_files() {
 }
 
 #[test]
+fn sync_removes_deleted_documents_and_preserves_remaining_documents() {
+    let dir = TempDir::new().unwrap();
+    write(dir.path(), "wiki/removed.md", "# Removed\nremoved marker");
+    write(dir.path(), "wiki/kept.md", "# Kept\nkept marker");
+    let embedder = Arc::new(FakeEmbedder::new("fake"));
+    drop(open_with(dir.path(), &embedder));
+
+    std::fs::remove_file(dir.path().join("wiki/removed.md")).unwrap();
+    let wiki = open_with(dir.path(), &embedder);
+
+    assert!(lex(&wiki, "removed marker").is_empty());
+    assert_eq!(paths(&lex(&wiki, "kept marker")), ["wiki/kept.md"]);
+
+    let conn = index_db(dir.path());
+    let paths: Vec<String> = conn
+        .prepare("SELECT rel_path FROM documents ORDER BY rel_path")
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(paths, ["wiki/kept.md"]);
+}
+
+#[test]
 fn write_updates_index_of_that_file() {
     let dir = TempDir::new().unwrap();
     let wiki = open_with(dir.path(), &Arc::new(FakeEmbedder::new("fake")));
