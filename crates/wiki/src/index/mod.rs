@@ -15,6 +15,7 @@ pub(crate) use schema::encode_f32_blob;
 pub(crate) use store::fold_text;
 
 use crate::{EmbeddingProvider, WikiError};
+use crate::vault::Scope;
 use rusqlite::Connection;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -61,6 +62,25 @@ impl Index {
 
     pub(crate) fn embedder(&self) -> &Arc<dyn EmbeddingProvider> {
         &self.embedder
+    }
+
+    pub(crate) fn list_paths(&self, scope: Scope, limit: usize) -> Result<Vec<String>, WikiError> {
+        self.sync()?;
+        let query = match scope {
+            Scope::Raw => {
+                "SELECT rel_path FROM documents WHERE collection = 'sources' ORDER BY rel_path LIMIT ?1"
+            }
+            Scope::Wiki => {
+                "SELECT rel_path FROM documents WHERE collection = 'wiki' ORDER BY rel_path LIMIT ?1"
+            }
+            Scope::All => "SELECT rel_path FROM documents ORDER BY rel_path LIMIT ?1",
+        };
+        let conn = self.conn()?;
+        let mut stmt = conn.prepare(query)?;
+        let rows = stmt.query_map([i64::try_from(limit).unwrap_or(i64::MAX)], |row| {
+            row.get::<_, String>(0)
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
     }
 
     #[cfg(test)]

@@ -180,13 +180,10 @@ fn list_items(
     space: BrowserSpaceParam,
     limit: usize,
 ) -> Result<Vec<Value>, ::wiki::WikiError> {
-    let mut paths = Vec::new();
-    collect_markdown(&wiki.files().tree(space.scope())?, &mut paths);
-    paths.sort();
-    Ok(paths
+    Ok(wiki
+        .list_paths(space.scope(), limit)?
         .into_iter()
         .filter_map(|path| wiki.files().read(&path).ok())
-        .take(limit)
         .map(|page| {
             let info = page_info(&page);
             let excerpt: String = page.content.chars().take(240).collect();

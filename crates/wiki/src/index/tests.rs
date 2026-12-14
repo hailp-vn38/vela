@@ -1,5 +1,5 @@
 use crate::test_support::FakeEmbedder;
-use crate::{EmbeddingProvider, Hit, SearchMode, SearchQuery, Wiki, WikiConfig};
+use crate::{EmbeddingProvider, Hit, Scope, SearchMode, SearchQuery, Wiki, WikiConfig};
 use rusqlite::Connection;
 use std::path::Path;
 use std::sync::Arc;
@@ -334,6 +334,45 @@ fn system_pages_are_stored_but_never_searched_or_embedded() {
         )
         .unwrap();
     assert_eq!(needs_embedding, 0);
+}
+
+#[test]
+fn list_paths_syncs_and_returns_scoped_ordered_limited_markdown_paths() {
+    let dir = TempDir::new().unwrap();
+    write(dir.path(), "sources/b.md", "# Source B\n");
+    write(dir.path(), "sources/a.md", "# Source A\n");
+    write(dir.path(), "wiki/z.md", "# Z\n");
+    write(dir.path(), "wiki/a.md", "# A\n");
+    write(dir.path(), "wiki/index.md", "# Catalog\n");
+    write(dir.path(), "wiki/log.md", "# Log\n");
+    write(dir.path(), "wiki/uppercase.MD", "# Uppercase extension\n");
+    let wiki = open_with(dir.path(), &Arc::new(FakeEmbedder::new("fake")));
+
+    write(dir.path(), "wiki/b.md", "# B\n");
+
+    assert_eq!(
+        wiki.list_paths(Scope::Wiki, 3).unwrap(),
+        ["wiki/a.md", "wiki/b.md", "wiki/index.md"]
+    );
+    assert_eq!(
+        wiki.list_paths(Scope::Wiki, 10).unwrap(),
+        [
+            "wiki/a.md",
+            "wiki/b.md",
+            "wiki/index.md",
+            "wiki/log.md",
+            "wiki/z.md"
+        ]
+    );
+    assert_eq!(
+        wiki.list_paths(Scope::Raw, 10).unwrap(),
+        ["sources/a.md", "sources/b.md"]
+    );
+    assert_eq!(
+        wiki.list_paths(Scope::All, 3).unwrap(),
+        ["sources/a.md", "sources/b.md", "wiki/a.md"]
+    );
+    assert!(wiki.list_paths(Scope::All, 0).unwrap().is_empty());
 }
 
 #[test]

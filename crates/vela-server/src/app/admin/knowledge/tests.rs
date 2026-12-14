@@ -408,6 +408,75 @@ async fn knowledge_search_scopes_by_browser_space_and_returns_normalized_paths_a
     let _ = std::fs::remove_dir_all(temp_root);
 }
 
+#[tokio::test]
+async fn knowledge_pages_list_without_query_uses_index_order_and_includes_system_pages() {
+    let (base, temp_root, handle) = fixture_server().await;
+    let web_token = admin_web_token::admin_web_token(
+        &reqwest::Client::new(),
+        base.trim_end_matches("/api/admin"),
+    )
+    .await;
+    let client = reqwest::Client::new();
+
+    let limited = client
+        .get(format!("{base}/knowledge/pages?space=wiki&limit=2"))
+        .bearer_auth(&web_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(limited.status(), StatusCode::OK);
+    let limited_body: Value = limited.json().await.unwrap();
+    let limited_items = limited_body["items"].as_array().unwrap();
+    assert_eq!(limited_items.len(), 2);
+    assert_eq!(limited_items[0]["path"], "wiki/concepts/hybrid-search.md");
+    assert_eq!(limited_items[0]["title"], "Hybrid Search Architecture");
+    assert!(
+        limited_items[0]["excerpt"]
+            .as_str()
+            .unwrap_or("")
+            .contains("Reciprocal rank fusion")
+    );
+    assert_eq!(limited_items[1]["path"], "wiki/concepts/khong-khi-lanh.md");
+
+    let all_pages: Value = client
+        .get(format!("{base}/knowledge/pages?space=wiki&limit=50"))
+        .bearer_auth(&web_token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let all_items = all_pages["items"].as_array().unwrap();
+    let index_item = all_items
+        .iter()
+        .find(|item| item["path"] == "wiki/index.md")
+        .expect("the generated system index remains listed");
+    assert!(!index_item["excerpt"].as_str().unwrap_or("").is_empty());
+
+    let raw: Value = client
+        .get(format!("{base}/knowledge/pages?space=raw&limit=10"))
+        .bearer_auth(&web_token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let raw_items = raw["items"].as_array().unwrap();
+    assert_eq!(raw_items.len(), 1);
+    assert_eq!(raw_items[0]["path"], "raw/notes/field-observation.md");
+    assert!(
+        raw_items[0]["excerpt"]
+            .as_str()
+            .unwrap_or("")
+            .contains("42 milliseconds")
+    );
+
+    handle.abort();
+    let _ = std::fs::remove_dir_all(temp_root);
+}
+
 fn copy_dir_recursive(src: &std::path::Path, dst: &std::path::Path) {
     std::fs::create_dir_all(dst).unwrap();
     for entry in std::fs::read_dir(src).unwrap() {
