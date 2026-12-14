@@ -71,7 +71,7 @@ impl<'a> Maintain<'a> {
 
     /// Number of raw sources and wiki pages.
     pub fn status(&self) -> Result<WikiStatus, WikiError> {
-        let corpus = Corpus::load(&self.files, self.root)?;
+        let corpus = Corpus::load(&self.files)?;
         Ok(ingest_state::status_of(&corpus.docs))
     }
 

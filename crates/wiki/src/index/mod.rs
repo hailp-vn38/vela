@@ -14,9 +14,12 @@ pub(crate) use schema::INDEX_SCHEMA_VERSION;
 pub(crate) use schema::encode_f32_blob;
 pub(crate) use store::fold_text;
 
-use crate::{EmbeddingProvider, WikiError};
 use crate::vault::Scope;
+use crate::{EmbeddingProvider, WikiError};
 use rusqlite::Connection;
+use rusqlite::functions::FunctionFlags;
+use rusqlite::params_from_iter;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use tempfile::TempDir;
@@ -64,6 +67,90 @@ impl Index {
         &self.embedder
     }
 
+    /// Return only the first prose snippet for the requested indexed documents.
+    pub(crate) fn prose_snippets(
+        &self,
+        paths: &[String],
+    ) -> Result<HashMap<String, String>, WikiError> {
+        if paths.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let conn = self.conn()?;
+        conn.create_scalar_function(
+            "wiki_first_prose_snippet",
+            1,
+            FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+            |context| {
+                let body: String = context.get(0)?;
+                Ok(first_prose_snippet(&body))
+            },
+        )?;
+
+        let mut snippets = HashMap::with_capacity(paths.len());
+        for chunk in paths.chunks(400) {
+            let placeholders = (1..=chunk.len())
+                .map(|index| format!("?{index}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let query = format!(
+                "SELECT rel_path, wiki_first_prose_snippet(raw_body)
+                 FROM documents WHERE rel_path IN ({placeholders})"
+            );
+            let mut statement = conn.prepare(&query)?;
+            let rows = statement.query_map(params_from_iter(chunk.iter()), |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+            })?;
+            for row in rows {
+                let (path, snippet) = row?;
+                if let Some(snippet) = snippet {
+                    snippets.insert(path, snippet);
+                }
+            }
+        }
+        Ok(snippets)
+    }
+
+    /// Whether any requested document body contains one of the ASCII-lowered terms.
+    pub(crate) fn body_contains_any(
+        &self,
+        paths: &[String],
+        terms: &[String],
+    ) -> Result<bool, WikiError> {
+        if paths.is_empty() || terms.is_empty() {
+            return Ok(false);
+        }
+        let conn = self.conn()?;
+        for path_chunk in paths.chunks(400) {
+            for term_chunk in terms.chunks(400) {
+                let path_placeholders = (1..=path_chunk.len())
+                    .map(|index| format!("?{index}"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let first_term = path_chunk.len() + 1;
+                let term_matches = (first_term..first_term + term_chunk.len())
+                    .map(|index| format!("instr(lower(raw_body), ?{index}) > 0"))
+                    .collect::<Vec<_>>()
+                    .join(" OR ");
+                let query = format!(
+                    "SELECT EXISTS(
+                         SELECT 1 FROM documents
+                         WHERE rel_path IN ({path_placeholders})
+                           AND ({term_matches})
+                     )"
+                );
+                let matched: bool = conn.query_row(
+                    &query,
+                    params_from_iter(path_chunk.iter().chain(term_chunk.iter())),
+                    |row| row.get(0),
+                )?;
+                if matched {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
+    }
+
     pub(crate) fn list_paths(&self, scope: Scope, limit: usize) -> Result<Vec<String>, WikiError> {
         self.sync()?;
         let query = match scope {
@@ -87,4 +174,17 @@ impl Index {
     pub(crate) fn total_changes(&self) -> u64 {
         self.conn().map_or(0, |conn| conn.total_changes())
     }
+}
+
+fn first_prose_snippet(body: &str) -> Option<String> {
+    body.lines()
+        .map(str::trim)
+        .find(|line| {
+            !line.is_empty()
+                && !line.starts_with('#')
+                && !line.starts_with('>')
+                && !line.starts_with("```")
+                && !line.starts_with("---")
+        })
+        .map(|line| line.chars().take(120).collect())
 }

@@ -14,21 +14,19 @@ pub(crate) use resolve::Resolver;
 use crate::WikiError;
 use crate::corpus::Corpus;
 use crate::vault::Files;
-use std::path::Path;
 
 #[derive(Clone, Copy)]
 pub struct Graph<'a> {
     files: Files<'a>,
-    root: &'a Path,
 }
 
 impl<'a> Graph<'a> {
-    pub(crate) fn new(files: Files<'a>, root: &'a Path) -> Self {
-        Self { files, root }
+    pub(crate) fn new(files: Files<'a>) -> Self {
+        Self { files }
     }
 
     fn corpus(&self) -> Result<Corpus, WikiError> {
-        Corpus::load(&self.files, self.root)
+        Corpus::load(&self.files)
     }
 
     /// Links that point at `path` (a vault-relative path, with or without `.md`).

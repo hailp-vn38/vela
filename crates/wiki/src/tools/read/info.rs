@@ -63,14 +63,14 @@ pub(in crate::tools) fn metadata(wiki: &Wiki, args: &Value) -> Result<ToolResult
     };
     let key_limit = usize_arg(args, "key_limit").unwrap_or(50);
     let value_limit = usize_arg(args, "value_limit").unwrap_or(10);
-    let corpus = Corpus::load(&wiki.files(), wiki.root())?;
+    let corpus = Corpus::load(&wiki.files())?;
     let mut keys: BTreeMap<String, (usize, BTreeMap<String, usize>)> = BTreeMap::new();
     for doc in corpus
         .docs
         .iter()
         .filter(|doc| if doc.is_wiki { wiki_docs } else { source_docs })
     {
-        let Some(map) = &doc.parsed.frontmatter.json_map else {
+        let Some(map) = &doc.json_map else {
             continue;
         };
         for (key, value) in map {

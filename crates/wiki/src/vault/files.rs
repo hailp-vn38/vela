@@ -3,20 +3,25 @@
 use super::topic_source::{self, WriteTopicSource, WrittenTopicSource};
 use super::{Applied, DocPath, Origin, Page, Revision, Scope, TreeNode, Vault};
 use crate::WikiError;
+use crate::index::Index;
 use crate::maintain::index_md;
-use std::path::Path;
 
 /// File operations on a vault. Paths are vault-relative (`wiki/a.md`,
 /// `sources/x/y.md`). Writes from a reader fail with `WikiError::ReadOnly`.
 #[derive(Clone, Copy)]
 pub struct Files<'a> {
     vault: &'a Vault,
+    index: &'a Index,
     origin: Origin,
 }
 
 impl<'a> Files<'a> {
-    pub(crate) fn new(vault: &'a Vault, origin: Origin) -> Self {
-        Self { vault, origin }
+    pub(crate) fn new(vault: &'a Vault, index: &'a Index, origin: Origin) -> Self {
+        Self {
+            vault,
+            index,
+            origin,
+        }
     }
 
     /// The same operations, with changes attributed to `origin`.
@@ -24,8 +29,8 @@ impl<'a> Files<'a> {
         Self { origin, ..self }
     }
 
-    pub(crate) fn root(&self) -> &Path {
-        self.vault.root()
+    pub(crate) fn index(&self) -> &Index {
+        self.index
     }
 
     /// Write a generated page without emitting a change event.

@@ -1,6 +1,6 @@
 # 04: `Corpus::load` đọc từ index
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: 02, 03
 Spec: ../spec.md (user stories 1, 2, 4, 5)
 Thiết kế: docs/knowledge/wiki-scale-optimization.md#giai-đoạn-1-link-và-frontmatter-vào-sqlite (bước 4–5)
@@ -24,10 +24,15 @@ Thiết kế: docs/knowledge/wiki-scale-optimization.md#giai-đoạn-1-link-và-
 
 ## Tiêu chí xong
 
-- [ ] Toàn bộ test hiện có của `graph`, `maintain` và `vault` PASS, không sửa assertion.
-- [ ] Test: sửa một file trực tiếp trên đĩa (không qua `Vault`) → `graph().backlinks` và `maintain().status()` thấy thay đổi.
-- [ ] Test: `resolve_wikilink` tìm được trang theo alias trong frontmatter.
-- [ ] Test: ghi một trang qua `Vault` vẫn cập nhật `wiki/index.md` như trước.
-- [ ] Test: `index.md`/`log.md` vẫn có trong corpus (`is_system()` đúng), nhánh trang hệ thống của `graph` và `lint` vẫn chạy.
-- [ ] Không còn lời gọi `Files::tree` hay `Files::read` trong `corpus.rs`.
-- [ ] `scripts/agent-test.sh` cho `wiki` PASS.
+- [x] Toàn bộ test hiện có của `graph`, `maintain` và `vault` PASS, không sửa assertion.
+- [x] Test: sửa một file trực tiếp trên đĩa (không qua `Vault`) → `graph().backlinks` và `maintain().status()` thấy thay đổi.
+- [x] Test: `resolve_wikilink` tìm được trang theo alias trong frontmatter.
+- [x] Test: ghi một trang qua `Vault` vẫn cập nhật `wiki/index.md` như trước.
+- [x] Test: `index.md`/`log.md` vẫn có trong corpus (`is_system()` đúng), nhánh trang hệ thống của `graph` và `lint` vẫn chạy.
+- [x] Không còn lời gọi `Files::tree` hay `Files::read` trong `corpus.rs`.
+- [x] `scripts/agent-test.sh` cho `wiki` PASS.
+
+## Comments
+
+- `Corpus` đọc projection từ SQLite; lint nạp body khi cần, còn `index_md` và topics chỉ truy vấn snippet hoặc kiểm tra topic trực tiếp trong DB.
+- Targeted Graph (7), Maintain (26), Vault (5), snippet fallback (1), topic body matching (1), package `wiki`, `cargo fmt --all -- --check` và `git diff --check` đều PASS.

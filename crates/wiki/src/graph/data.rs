@@ -51,7 +51,7 @@ pub(crate) fn build_edges(docs: &[Doc]) -> Vec<GraphEdge> {
     let resolver = Resolver::new(docs);
     let mut edges = Vec::new();
     for doc in docs {
-        for link in &doc.parsed.links {
+        for link in &doc.links {
             edges.push(GraphEdge {
                 source_rel_path: doc.path.clone(),
                 raw_target: link.raw_target.clone(),
@@ -139,10 +139,10 @@ pub(super) fn graph_data(docs: &[Doc], focus: Option<&str>) -> Result<GraphData,
             GraphNode {
                 rel_path: doc.path.clone(),
                 label: doc.stem().to_string(),
-                title: doc.parsed.title.clone(),
+                title: doc.title.clone(),
                 collection: if doc.is_wiki { Scope::Wiki } else { Scope::Raw },
                 category: doc.category(),
-                tags: doc.parsed.tags.clone(),
+                tags: doc.tags.clone(),
                 inbound_degree,
                 outbound_degree: outbound.get(doc.path.as_str()).copied().unwrap_or(0),
                 is_orphan: !doc.is_system() && inbound_degree == 0,

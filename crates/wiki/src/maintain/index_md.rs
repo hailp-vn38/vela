@@ -5,6 +5,7 @@ use crate::WikiError;
 use crate::corpus::{Corpus, Doc};
 use crate::markdown::strip_wikilink_targets;
 use crate::vault::Files;
+use std::collections::HashMap;
 
 pub(crate) const INDEX_PATH: &str = "wiki/index.md";
 const LOG_PATH: &str = "wiki/log.md";
@@ -20,8 +21,16 @@ pub(crate) fn affects_index(paths: &[String]) -> bool {
 
 /// Rebuild `wiki/index.md`; leaves the file alone when the content is unchanged.
 pub(crate) fn sync(files: &Files<'_>) -> Result<(), WikiError> {
-    let corpus = Corpus::load(files, files.root())?;
-    let content = render(&corpus.docs);
+    let corpus = Corpus::load(files)?;
+    let snippet_paths: Vec<String> = corpus
+        .docs
+        .iter()
+        .filter(|doc| doc.is_wiki && !doc.is_system())
+        .filter(|doc| !has_summary(doc))
+        .map(|doc| doc.path.clone())
+        .collect();
+    let snippets = files.index().prose_snippets(&snippet_paths)?;
+    let content = render(&corpus.docs, &snippets);
     if let Ok(current) = files.read(INDEX_PATH)
         && current.content == content
     {
@@ -30,7 +39,7 @@ pub(crate) fn sync(files: &Files<'_>) -> Result<(), WikiError> {
     files.write_generated(INDEX_PATH, &content)
 }
 
-fn render(docs: &[Doc]) -> String {
+fn render(docs: &[Doc], snippets: &HashMap<String, String>) -> String {
     let mut groups: [Vec<&Doc>; 5] = Default::default();
     for doc in docs.iter().filter(|doc| doc.is_wiki && !doc.is_system()) {
         let slot = match doc.category().as_str() {
@@ -67,16 +76,17 @@ fn render(docs: &[Doc]) -> String {
             md.push('\n');
         }
         for doc in &groups[index] {
-            md.push_str(&entry_line(doc));
+            md.push_str(&entry_line(doc, snippets));
         }
         md.push('\n');
     }
     md
 }
 
-fn entry_line(doc: &Doc) -> String {
+fn entry_line(doc: &Doc, snippets: &HashMap<String, String>) -> String {
     let target = doc.path.strip_suffix(".md").unwrap_or(&doc.path);
-    let description = summary(doc).unwrap_or_else(|| doc.parsed.title.clone());
+    let description = summary(doc, snippets.get(&doc.path).map(String::as_str))
+        .unwrap_or_else(|| doc.title.clone());
     let updated = doc
         .frontmatter_str("updated_at")
         .filter(|value| value.len() >= 10)
@@ -93,16 +103,13 @@ fn entry_line(doc: &Doc) -> String {
         }
         None => {
             let date = updated.map_or(String::new(), |d| format!(" *(updated: {d})*"));
-            format!(
-                "- [[{target}|{}]] — {description}{date}\n",
-                doc.parsed.title
-            )
+            format!("- [[{target}|{}]] — {description}{date}\n", doc.title)
         }
     }
 }
 
 fn source_count(doc: &Doc) -> usize {
-    let Some(map) = doc.parsed.frontmatter.json_map.as_ref() else {
+    let Some(map) = doc.json_map.as_ref() else {
         return 1;
     };
     if let Some(count) = map.get("source_count").and_then(|v| v.as_u64()) {
@@ -113,27 +120,18 @@ fn source_count(doc: &Doc) -> usize {
         .map_or(1, |list| list.len().max(1))
 }
 
-/// Frontmatter `summary`, else the first prose line of the body.
-fn summary(doc: &Doc) -> Option<String> {
+fn has_summary(doc: &Doc) -> bool {
+    doc.frontmatter_str("summary")
+        .is_some_and(|summary| !summary.trim().is_empty())
+}
+
+/// Frontmatter `summary`, else a prose snippet queried from SQLite.
+fn summary(doc: &Doc, snippet: Option<&str>) -> Option<String> {
     if let Some(text) = doc.frontmatter_str("summary") {
         let text = text.trim();
         if !text.is_empty() {
             return Some(strip_wikilink_targets(text));
         }
     }
-    let first_line = doc
-        .parsed
-        .frontmatter
-        .body
-        .lines()
-        .map(str::trim)
-        .find(|line| {
-            !line.is_empty()
-                && !line.starts_with('#')
-                && !line.starts_with('>')
-                && !line.starts_with("```")
-                && !line.starts_with("---")
-        })
-        .map(|line| line.chars().take(120).collect::<String>());
-    first_line.map(|line| strip_wikilink_targets(&line))
+    snippet.map(strip_wikilink_targets)
 }
