@@ -253,6 +253,51 @@ Runtime hiện tại thay thế Job engine và plugin runner cũ: không còn qu
 
 Để client agent truy cập Knowledge, bật `[wiki.mcp].enabled` và đặt token riêng (`token` hoặc `read_token`/`write_token`). Endpoint mặc định là `/mcp/knowledge`, hỗ trợ `Authorization: Bearer <token>` hoặc `X-API-Key`. Cấu hình quyền ghi qua `allow_write`; Knowledge MCP không dùng admin bearer token thay cho token riêng.
 
+#### Đồng bộ Wiki với Git (`[wiki.sync]`)
+
+Wiki Sync commit vault và pull/push định kỳ lên một repository Git qua SSH. Server chạy `ssh` với `IdentitiesOnly=yes`, `StrictHostKeyChecking=yes` và `BatchMode=yes`, nên cần khóa riêng không passphrase và file `known_hosts` có sẵn.
+
+1. Tạo SSH key dành riêng cho Wiki (không đặt passphrase):
+
+   ```bash
+   ssh-keygen -t ed25519 -N "" -C "vela-wiki-sync" -f docker/wiki-deploy-key
+   chmod 600 docker/wiki-deploy-key
+   ```
+
+   `docker/wiki-deploy-key` đã nằm trong `.gitignore`; không commit khóa riêng.
+
+2. Thêm khóa công khai vào Git: tạo repository riêng cho Wiki (ví dụ `knowledge_wiki`), vào **Settings → Deploy keys → Add deploy key**, dán nội dung `docker/wiki-deploy-key.pub` và bật **Allow write access**.
+
+3. Chuẩn bị `known_hosts` (repo đã có sẵn `docker/github-known-hosts` cho GitHub; với host khác thì tạo và kiểm tra fingerprint trước khi dùng):
+
+   ```bash
+   ssh-keyscan github.com > docker/github-known-hosts
+   ```
+
+4. Cấu hình trong `config.toml`:
+
+   ```toml
+   [wiki.sync]
+   enabled = true
+   remote_url = "git@github.com:<owner>/<repo>.git"
+   branch = "main"
+   ssh_key_path = "docker/wiki-deploy-key"
+   known_hosts_path = "docker/github-known-hosts"
+   author_name = "Vela Server"
+   author_email = "vela@localhost"
+   interval_min = 5    # chu kỳ đồng bộ (phút)
+   debounce_sec = 30   # chờ sau thay đổi cuối trước khi commit
+   max_file_mb = 50    # bỏ qua file lớn hơn
+   ```
+
+5. Kiểm tra kết nối trước khi khởi động lại server:
+
+   ```bash
+   ssh -i docker/wiki-deploy-key -o IdentitiesOnly=yes -o UserKnownHostsFile=docker/github-known-hosts -T git@github.com
+   ```
+
+   GitHub trả lời "successfully authenticated" là đạt. Khi chạy Docker, mount khóa và `known_hosts` vào container rồi đặt `ssh_key_path`/`known_hosts_path` theo đường dẫn trong container.
+
 ### Memory theo Device
 
 Bật `[memory].enabled = true`, chọn `vault_dir`, sau đó chọn `memory_mode` cho từng Device trong Studio: `off` (tắt), `read` (chỉ đọc), `read_write` (đọc và ghi). Memory Vault tách khỏi Wiki; Memory Fact được lưu có chủ đích có thể đi vào prompt của LLM. Phân vùng theo Device không thay thế xác thực trên mạng không tin cậy.
