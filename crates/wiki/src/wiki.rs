@@ -44,7 +44,7 @@ impl Wiki {
 
     /// File operations; changes are attributed to `Origin::Server`.
     pub fn files(&self) -> Files<'_> {
-        Files::new(&self.vault, Origin::Server)
+        Files::new(&self.vault, &self.index, Origin::Server)
     }
 
     /// Vault-relative Markdown paths in a scope, ordered by their stored path.
@@ -59,7 +59,7 @@ impl Wiki {
 
     /// Backlinks, outgoing links, orphans and graph data.
     pub fn graph(&self) -> Graph<'_> {
-        Graph::new(self.files(), self.vault.root())
+        Graph::new(self.files())
     }
 
     /// Refresh, lint, ingest state, `index.md`, `log.md` and `SCHEMA.md`.
@@ -86,10 +86,6 @@ impl Wiki {
     /// The wiki's tool catalog; cheap to clone and `'static`.
     pub fn tools(&self) -> WikiTools {
         WikiTools::new(self.clone())
-    }
-
-    pub(crate) fn root(&self) -> &std::path::Path {
-        self.vault.root()
     }
 
     pub fn subscribe(&self) -> broadcast::Receiver<VaultEvent> {

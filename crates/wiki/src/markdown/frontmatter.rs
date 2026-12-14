@@ -63,6 +63,83 @@ pub struct ParsedFrontmatter {
     pub qmd_metadata: BTreeMap<String, TypedMetaValue>,
 }
 
+/// Properties derived from a parsed YAML frontmatter map.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct FrontmatterFields {
+    pub title: Option<String>,
+    pub category: Option<String>,
+    pub source_file: Option<String>,
+    pub source_files: Vec<String>,
+    pub tags: Vec<String>,
+    pub aliases: Vec<String>,
+    pub qmd_metadata: BTreeMap<String, TypedMetaValue>,
+}
+
+/// Derive the normalized fields shared by Markdown parsing and the SQLite corpus.
+pub(crate) fn derive_frontmatter_fields(
+    map: &serde_json::Map<String, serde_json::Value>,
+) -> FrontmatterFields {
+    let mut fields = FrontmatterFields::default();
+
+    if let Some(serde_json::Value::String(title)) = map.get("title")
+        && !title.trim().is_empty()
+    {
+        fields.title = Some(title.trim().to_string());
+    }
+    if let Some(serde_json::Value::String(category)) = map.get("category")
+        && !category.trim().is_empty()
+    {
+        fields.category = Some(category.trim().to_string());
+    }
+    if let Some(serde_json::Value::String(source)) =
+        map.get("source_file").or_else(|| map.get("source"))
+        && !source.trim().is_empty()
+    {
+        let clean = source.trim().to_string();
+        fields.source_file = Some(clean.clone());
+        fields.source_files.push(clean);
+    }
+    if let Some(sources) = map.get("sources").or_else(|| map.get("source_files")) {
+        for item in extract_raw_string_list(sources) {
+            if !fields.source_files.contains(&item) {
+                if fields.source_file.is_none() {
+                    fields.source_file = Some(item.clone());
+                }
+                fields.source_files.push(item);
+            }
+        }
+    }
+    if let Some(tags) = map.get("tags") {
+        fields.tags = extract_string_list(tags);
+    }
+    if let Some(aliases) = map.get("aliases").or_else(|| map.get("alias")) {
+        fields.aliases = extract_string_list(aliases);
+    }
+
+    // 1. Extract top-level properties as QMD metadata (excluding nested objects like `qmd`).
+    for (key, value) in map {
+        if key == "qmd" {
+            continue;
+        }
+        if let Some(typed) = validate_qmd_meta_value(value) {
+            fields.qmd_metadata.insert(key.clone(), typed);
+        }
+    }
+
+    // 2. Explicit `qmd.metadata` overrides top-level keys with the same name.
+    if let Some(serde_json::Value::Object(qmd)) = map.get("qmd")
+        && let Some(serde_json::Value::Object(metadata)) = qmd.get("metadata")
+    {
+        for (key, value) in metadata {
+            if let Some(typed) = validate_qmd_meta_value(value) {
+                fields.qmd_metadata.insert(key.clone(), typed);
+            }
+        }
+    }
+
+    fields
+}
+
 /// Split a Markdown document into its optional YAML frontmatter and body,
 /// extracting Obsidian properties and QMD typed metadata.
 pub fn parse_frontmatter(full_content: &str) -> ParsedFrontmatter {
@@ -114,64 +191,14 @@ pub fn parse_frontmatter(full_content: &str) -> ParsedFrontmatter {
 
     if let Ok(serde_json::Value::Object(map)) = serde_yaml::from_str::<serde_json::Value>(&yaml_str)
     {
-        // Extract standard Obsidian fields
-        if let Some(serde_json::Value::String(t)) = map.get("title")
-            && !t.trim().is_empty()
-        {
-            parsed.title = Some(t.trim().to_string());
-        }
-        if let Some(serde_json::Value::String(c)) = map.get("category")
-            && !c.trim().is_empty()
-        {
-            parsed.category = Some(c.trim().to_string());
-        }
-        if let Some(serde_json::Value::String(s)) =
-            map.get("source_file").or_else(|| map.get("source"))
-            && !s.trim().is_empty()
-        {
-            let clean = s.trim().to_string();
-            parsed.source_file = Some(clean.clone());
-            parsed.source_files.push(clean);
-        }
-        if let Some(sources_val) = map.get("sources").or_else(|| map.get("source_files")) {
-            for item in extract_raw_string_list(sources_val) {
-                if !parsed.source_files.contains(&item) {
-                    if parsed.source_file.is_none() {
-                        parsed.source_file = Some(item.clone());
-                    }
-                    parsed.source_files.push(item);
-                }
-            }
-        }
-
-        if let Some(tags_val) = map.get("tags") {
-            parsed.tags = extract_string_list(tags_val);
-        }
-        if let Some(aliases_val) = map.get("aliases").or_else(|| map.get("alias")) {
-            parsed.aliases = extract_string_list(aliases_val);
-        }
-
-        // 1. Extract top-level properties as QMD metadata (excluding nested objects like `qmd`)
-        for (k, v) in &map {
-            if k == "qmd" {
-                continue;
-            }
-            if let Some(typed) = validate_qmd_meta_value(v) {
-                parsed.qmd_metadata.insert(k.clone(), typed);
-            }
-        }
-
-        // 2. Extract explicit `qmd.metadata` namespace (overrides top-level keys if duplicated)
-        if let Some(serde_json::Value::Object(qmd_obj)) = map.get("qmd")
-            && let Some(serde_json::Value::Object(meta_obj)) = qmd_obj.get("metadata")
-        {
-            for (k, v) in meta_obj {
-                if let Some(typed) = validate_qmd_meta_value(v) {
-                    parsed.qmd_metadata.insert(k.clone(), typed);
-                }
-            }
-        }
-
+        let fields = derive_frontmatter_fields(&map);
+        parsed.title = fields.title;
+        parsed.category = fields.category;
+        parsed.source_file = fields.source_file;
+        parsed.source_files = fields.source_files;
+        parsed.tags = fields.tags;
+        parsed.aliases = fields.aliases;
+        parsed.qmd_metadata = fields.qmd_metadata;
         parsed.json_map = Some(map);
     }
 

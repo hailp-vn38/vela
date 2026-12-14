@@ -57,7 +57,7 @@ pub struct SourceMatch {
 
 impl Maintain<'_> {
     pub fn ingest_state(&self) -> Result<IngestState, WikiError> {
-        let corpus = Corpus::load(&self.files, self.root)?;
+        let corpus = Corpus::load(&self.files)?;
         let lint = self.lint()?;
         let mut pending: Vec<PendingSource> = lint
             .uningested_sources
@@ -88,7 +88,7 @@ impl Maintain<'_> {
         Ok(IngestState {
             pending,
             ingested_sources,
-            unsynthesized_topics: unsynthesized_topics(&corpus.docs),
+            unsynthesized_topics: unsynthesized_topics(&corpus.docs, self.files.index())?,
             status: status_of(&corpus.docs),
         })
     }
@@ -98,7 +98,7 @@ impl Maintain<'_> {
         if key.is_empty() || !key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
             return Ok(Vec::new());
         }
-        let corpus = Corpus::load(&self.files, self.root)?;
+        let corpus = Corpus::load(&self.files)?;
         Ok(corpus
             .docs
             .iter()

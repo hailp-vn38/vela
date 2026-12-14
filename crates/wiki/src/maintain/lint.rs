@@ -13,7 +13,7 @@ const MTIME_TOLERANCE_MS: i64 = 100;
 
 impl Maintain<'_> {
     pub fn lint(&self) -> Result<LintReport, WikiError> {
-        let corpus = Corpus::load(&self.files, self.root)?;
+        let corpus = Corpus::load_with_body(&self.files)?;
         Ok(run(&corpus.docs, self.root))
     }
 }
@@ -98,7 +98,7 @@ fn run(docs: &[Doc], root: &Path) -> LintReport {
         if orphan {
             orphan_wiki_pages.push(doc.path.clone());
         }
-        if doc.parsed.frontmatter.json_map.is_none() {
+        if doc.json_map.is_none() {
             missing_frontmatter_pages.push(doc.path.clone());
         }
     }
@@ -119,7 +119,7 @@ fn run(docs: &[Doc], root: &Path) -> LintReport {
                 wiki_mtime_ms: doc.mtime_ms,
             });
         }
-        for (index, line) in doc.parsed.frontmatter.body.lines().enumerate() {
+        for (index, line) in doc.body.as_deref().unwrap_or_default().lines().enumerate() {
             let upper = line.to_ascii_uppercase();
             if [
                 "CONTRADICTION:",
@@ -204,7 +204,7 @@ fn unlinked_mentions(wiki_docs: &[&Doc], edges: &[GraphEdge]) -> Vec<UnlinkedMen
         .collect();
     let mut found = Vec::new();
     for doc in wiki_docs.iter().filter(|doc| !doc.is_system()) {
-        let body = doc.parsed.frontmatter.body.to_ascii_lowercase();
+        let body = doc.body.as_deref().unwrap_or_default().to_ascii_lowercase();
         for target in &targets {
             if target.path == doc.path
                 || linked.contains(&(doc.path.as_str(), target.path.as_str()))
@@ -212,7 +212,7 @@ fn unlinked_mentions(wiki_docs: &[&Doc], edges: &[GraphEdge]) -> Vec<UnlinkedMen
                 continue;
             }
             let stem = target.stem().to_ascii_lowercase();
-            let title = target.parsed.title.to_ascii_lowercase();
+            let title = target.title.to_ascii_lowercase();
             if (stem.len() >= 3 && contains_whole_word(&body, &stem))
                 || (title.len() >= 3 && contains_whole_word(&body, &title))
             {

@@ -130,3 +130,68 @@ fn data_with_focus_keeps_only_the_neighbourhood() {
     assert!(paths.contains(&"wiki/concepts/bm25-search.md"));
     assert!(!paths.contains(&"wiki/concepts/lonely.md"));
 }
+
+#[test]
+fn graph_and_status_include_changes_made_directly_on_disk() {
+    let dir = TempDir::new().unwrap();
+    let wiki = open(dir.path());
+    wiki.files()
+        .write("wiki/links.md", "# Links\n", None)
+        .unwrap();
+    wiki.files()
+        .write("wiki/target.md", "# Target\n", None)
+        .unwrap();
+    let before = wiki.maintain().status().unwrap();
+
+    std::fs::write(dir.path().join("wiki/links.md"), "# Links\n\n[[target]]\n").unwrap();
+    std::fs::write(dir.path().join("wiki/external.md"), "# External\n").unwrap();
+
+    let backlinks = wiki.graph().backlinks("wiki/target.md").unwrap();
+    assert!(
+        backlinks
+            .iter()
+            .any(|edge| edge.source_rel_path == "wiki/links.md")
+    );
+    assert_eq!(wiki.maintain().status().unwrap().pages, before.pages + 1);
+}
+
+#[test]
+fn system_pages_remain_in_graph_and_are_not_linted_as_orphans() {
+    let dir = TempDir::new().unwrap();
+    let wiki = open(dir.path());
+    wiki.files()
+        .write("wiki/concepts/search.md", "# Search\n", None)
+        .unwrap();
+    wiki.maintain()
+        .append_log(crate::maintain::NewLogEntry {
+            action: crate::maintain::LogAction::Update,
+            title: "Search page added".into(),
+            details: Vec::new(),
+        })
+        .unwrap();
+
+    let graph = wiki.graph().data(None).unwrap();
+    for path in ["wiki/index.md", "wiki/log.md"] {
+        let node = graph
+            .nodes
+            .iter()
+            .find(|node| node.rel_path == path)
+            .unwrap_or_else(|| panic!("{path} is missing from the graph"));
+        assert_eq!(node.category, "system");
+        assert!(!node.is_orphan);
+    }
+
+    let lint = wiki.maintain().lint().unwrap();
+    assert!(
+        !lint
+            .orphan_wiki_pages
+            .iter()
+            .any(|path| { path == "wiki/index.md" || path == "wiki/log.md" })
+    );
+    assert!(
+        !lint
+            .missing_frontmatter_pages
+            .iter()
+            .any(|path| { path == "wiki/index.md" || path == "wiki/log.md" })
+    );
+}

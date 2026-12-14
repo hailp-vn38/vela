@@ -27,8 +27,6 @@ impl<'a> Resolver<'a> {
                 name_lower: doc.file_name().to_ascii_lowercase(),
                 stem_lower: doc.stem().to_ascii_lowercase(),
                 aliases_lower: doc
-                    .parsed
-                    .frontmatter
                     .aliases
                     .iter()
                     .map(|alias| alias.to_ascii_lowercase())

@@ -1,11 +1,14 @@
-//! A parsed snapshot of every Markdown file in the vault, shared by `graph`
-//! and `maintain`.
+//! An indexed snapshot of every Markdown document in the vault, shared by
+//! `graph` and `maintain`.
 
 use crate::WikiError;
-use crate::markdown::{ParsedMarkdownDoc, parse_markdown_document};
-use crate::vault::{Files, Scope, TreeNode};
-use std::path::Path;
-use std::time::UNIX_EPOCH;
+use crate::markdown::{
+    ExtractedLink, ExtractedLinkType, FrontmatterFields, derive_frontmatter_fields,
+};
+use crate::vault::Files;
+use rusqlite::Connection;
+use serde_json::{Map, Value};
+use std::collections::HashMap;
 
 pub(crate) struct Doc {
     /// Vault-relative path, e.g. `wiki/entities/rust.md`.
@@ -14,7 +17,17 @@ pub(crate) struct Doc {
     pub scoped: String,
     pub is_wiki: bool,
     pub mtime_ms: i64,
-    pub parsed: ParsedMarkdownDoc,
+    pub title: String,
+    pub tags: Vec<String>,
+    pub frontmatter_tags: Vec<String>,
+    pub links: Vec<ExtractedLink>,
+    pub json_map: Option<Map<String, Value>>,
+    pub raw_yaml: Option<String>,
+    pub aliases: Vec<String>,
+    pub category_value: Option<String>,
+    pub source_file: Option<String>,
+    /// Loaded only for callers that inspect document prose.
+    pub body: Option<String>,
 }
 
 impl Doc {
@@ -33,7 +46,7 @@ impl Doc {
 
     /// Frontmatter `category`, else inferred from where the file lives.
     pub(crate) fn category(&self) -> String {
-        if let Some(category) = &self.parsed.frontmatter.category {
+        if let Some(category) = &self.category_value {
             return category.clone();
         }
         if !self.is_wiki {
@@ -61,7 +74,7 @@ impl Doc {
         if !self.is_wiki {
             return None;
         }
-        if let Some(raw) = self.parsed.frontmatter.source_file.as_deref() {
+        if let Some(raw) = self.source_file.as_deref() {
             return Some(clean_wikilink_path(raw));
         }
         self.scoped
@@ -70,10 +83,10 @@ impl Doc {
     }
 
     pub(crate) fn frontmatter_str(&self, key: &str) -> Option<String> {
-        match self.parsed.frontmatter.json_map.as_ref()?.get(key)? {
-            serde_json::Value::String(text) => Some(text.clone()),
-            serde_json::Value::Number(number) => Some(number.to_string()),
-            serde_json::Value::Bool(flag) => Some(flag.to_string()),
+        match self.json_map.as_ref()?.get(key)? {
+            Value::String(text) => Some(text.clone()),
+            Value::Number(number) => Some(number.to_string()),
+            Value::Bool(flag) => Some(flag.to_string()),
             _ => None,
         }
     }
@@ -100,47 +113,190 @@ pub(crate) struct Corpus {
 }
 
 impl Corpus {
-    pub(crate) fn load(files: &Files<'_>, root: &Path) -> Result<Self, WikiError> {
-        let mut paths = Vec::new();
-        collect(&files.tree(Scope::All)?, &mut paths);
-        paths.sort();
-        let mut docs = Vec::new();
-        for path in paths {
-            let Ok(page) = files.read(&path) else {
-                continue; // removed or not UTF-8: not part of the knowledge base
+    pub(crate) fn load(files: &Files<'_>) -> Result<Self, WikiError> {
+        Self::load_indexed(files, false)
+    }
+
+    pub(crate) fn load_with_body(files: &Files<'_>) -> Result<Self, WikiError> {
+        Self::load_indexed(files, true)
+    }
+
+    fn load_indexed(files: &Files<'_>, include_body: bool) -> Result<Self, WikiError> {
+        let index = files.index();
+        index.sync()?;
+        let conn = index.conn()?;
+        let documents = load_documents(&conn, include_body)?;
+        let links = load_links(&conn)?;
+        drop(conn);
+
+        let mut docs = Vec::with_capacity(documents.len());
+        let mut positions = HashMap::with_capacity(documents.len());
+        for document in documents {
+            let is_wiki = match document.collection.as_str() {
+                "wiki" => true,
+                "sources" => false,
+                other => {
+                    return Err(WikiError::Index(format!(
+                        "unknown indexed collection `{other}`"
+                    )));
+                }
             };
-            let (is_wiki, scoped) = match path.strip_prefix("wiki/") {
-                Some(rest) => (true, rest.to_string()),
-                None => (false, path.trim_start_matches("sources/").to_string()),
-            };
-            let mtime_ms = std::fs::metadata(root.join(&path))
-                .ok()
-                .and_then(|meta| meta.modified().ok())
-                .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-                .map_or(0, |elapsed| elapsed.as_millis() as i64);
-            let stem = scoped
-                .rsplit('/')
-                .next()
-                .and_then(|name| name.strip_suffix(".md"))
-                .unwrap_or("untitled");
+            let scoped = if is_wiki {
+                document.path.strip_prefix("wiki/")
+            } else {
+                document.path.strip_prefix("sources/")
+            }
+            .unwrap_or(&document.path)
+            .to_string();
+            let json_map = document
+                .frontmatter_json
+                .as_deref()
+                .map(|raw| parse_json_map(raw, &document.path))
+                .transpose()?;
+            let frontmatter: FrontmatterFields = json_map
+                .as_ref()
+                .map(derive_frontmatter_fields)
+                .unwrap_or_default();
+            let position = docs.len();
+            positions.insert(document.id, position);
             docs.push(Doc {
-                parsed: parse_markdown_document(&page.content, stem),
-                path,
+                path: document.path.clone(),
                 scoped,
                 is_wiki,
-                mtime_ms,
+                mtime_ms: document.mtime_ms,
+                title: document.title,
+                tags: parse_json_strings(&document.tags, "tags", &document.path)?,
+                frontmatter_tags: parse_json_strings(
+                    &document.frontmatter_tags,
+                    "frontmatter_tags",
+                    &document.path,
+                )?,
+                links: Vec::new(),
+                json_map,
+                raw_yaml: document.raw_yaml,
+                aliases: frontmatter.aliases,
+                category_value: frontmatter.category,
+                source_file: frontmatter.source_file,
+                body: document.raw_body,
             });
         }
+
+        for link in links {
+            let Some(&position) = positions.get(&link.document_id) else {
+                return Err(WikiError::Index(format!(
+                    "document link references missing document {}",
+                    link.document_id
+                )));
+            };
+            let path = docs[position].path.as_str();
+            let line_number = usize::try_from(link.line_number).map_err(|_| {
+                WikiError::Index(format!(
+                    "invalid link line number {} in {path}",
+                    link.line_number,
+                ))
+            })?;
+            docs[position].links.push(ExtractedLink {
+                raw_target: link.raw_target,
+                target_path_spec: link.target_path_spec,
+                target_heading: link.target_heading,
+                display_alias: link.display_alias,
+                link_type: link_type(&link.link_type)?,
+                line_number,
+            });
+        }
+
         Ok(Self { docs })
     }
 }
 
-fn collect(node: &TreeNode, out: &mut Vec<String>) {
-    if node.is_directory {
-        for child in &node.children {
-            collect(child, out);
-        }
-    } else if node.path.ends_with(".md") {
-        out.push(node.path.clone());
+struct IndexedDocument {
+    id: i64,
+    path: String,
+    collection: String,
+    title: String,
+    tags: String,
+    frontmatter_tags: String,
+    frontmatter_json: Option<String>,
+    raw_yaml: Option<String>,
+    mtime_ms: i64,
+    raw_body: Option<String>,
+}
+
+fn load_documents(
+    conn: &Connection,
+    include_body: bool,
+) -> Result<Vec<IndexedDocument>, WikiError> {
+    let body_column = if include_body { "raw_body" } else { "NULL" };
+    let sql = format!(
+        "SELECT id, rel_path, collection, title, tags, frontmatter_tags,
+                frontmatter_json, raw_yaml, mtime_ms, {body_column}
+         FROM documents ORDER BY rel_path"
+    );
+    let mut stmt = conn.prepare(&sql)?;
+    let rows = stmt.query_map([], |row| {
+        Ok(IndexedDocument {
+            id: row.get(0)?,
+            path: row.get(1)?,
+            collection: row.get(2)?,
+            title: row.get(3)?,
+            tags: row.get(4)?,
+            frontmatter_tags: row.get(5)?,
+            frontmatter_json: row.get(6)?,
+            raw_yaml: row.get(7)?,
+            mtime_ms: row.get(8)?,
+            raw_body: row.get(9)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+struct IndexedLink {
+    document_id: i64,
+    raw_target: String,
+    target_path_spec: String,
+    target_heading: Option<String>,
+    display_alias: Option<String>,
+    link_type: String,
+    line_number: i64,
+}
+
+fn load_links(conn: &Connection) -> Result<Vec<IndexedLink>, WikiError> {
+    let mut stmt = conn.prepare(
+        "SELECT document_id, raw_target, target_path_spec, target_heading, display_alias,
+                link_type, line_number
+         FROM document_links ORDER BY document_id, line_number, rowid",
+    )?;
+    let rows = stmt.query_map([], |row| {
+        Ok(IndexedLink {
+            document_id: row.get(0)?,
+            raw_target: row.get(1)?,
+            target_path_spec: row.get(2)?,
+            target_heading: row.get(3)?,
+            display_alias: row.get(4)?,
+            link_type: row.get(5)?,
+            line_number: row.get(6)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+fn parse_json_map(raw: &str, path: &str) -> Result<Map<String, Value>, WikiError> {
+    serde_json::from_str(raw)
+        .map_err(|error| WikiError::Index(format!("invalid frontmatter JSON in {path}: {error}")))
+}
+
+fn parse_json_strings(raw: &str, column: &str, path: &str) -> Result<Vec<String>, WikiError> {
+    serde_json::from_str(raw)
+        .map_err(|error| WikiError::Index(format!("invalid {column} JSON in {path}: {error}")))
+}
+
+fn link_type(value: &str) -> Result<ExtractedLinkType, WikiError> {
+    match value {
+        "wikilink" => Ok(ExtractedLinkType::WikiLink),
+        "embed" => Ok(ExtractedLinkType::Embed),
+        "markdown" => Ok(ExtractedLinkType::Markdown),
+        other => Err(WikiError::Index(format!(
+            "unknown indexed link type `{other}`"
+        ))),
     }
 }

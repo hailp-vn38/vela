@@ -134,3 +134,33 @@ fn topics_without_a_synthesis_are_listed_until_one_is_written() {
             .is_empty()
     );
 }
+
+#[test]
+fn synthesis_body_covers_only_the_topic_it_mentions() {
+    let dir = TempDir::new().unwrap();
+    let wiki = open(dir.path());
+    wiki.files()
+        .write(
+            "wiki/sources/trading/smc/one.md",
+            "---\ncategory: source_summary\ndomain: trading\ntopic: smc\n---\nSMC source summary.\n",
+            None,
+        )
+        .unwrap();
+    wiki.files()
+        .write(
+            "wiki/sources/finance/forex/two.md",
+            "---\ncategory: source_summary\ndomain: finance\ntopic: forex\n---\nForex source summary.\n",
+            None,
+        )
+        .unwrap();
+    wiki.files()
+        .write(
+            "wiki/syntheses/overview.md",
+            "---\ncategory: synthesis\n---\nThe SMC model is useful.\n",
+            None,
+        )
+        .unwrap();
+
+    let state = wiki.maintain().ingest_state().unwrap();
+    assert_eq!(state.unsynthesized_topics, ["finance/forex"]);
+}
