@@ -48,7 +48,11 @@ impl Index {
             .ok();
         if stored.as_deref() != Some(current) {
             conn.execute("DELETE FROM chunk_vectors", [])?;
-            conn.execute("UPDATE documents SET needs_embedding = 1", [])?;
+            conn.execute(
+                "UPDATE documents SET needs_embedding = 1
+                 WHERE rel_path NOT IN ('wiki/index.md', 'wiki/log.md')",
+                [],
+            )?;
             conn.execute(
                 "INSERT OR REPLACE INTO meta (key, value) VALUES ('embedder_id', ?1)",
                 [current],

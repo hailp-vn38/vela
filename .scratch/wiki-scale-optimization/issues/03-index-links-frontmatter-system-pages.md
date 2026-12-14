@@ -1,6 +1,6 @@
 # 03: Index lưu link, frontmatter và trang hệ thống
 
-Status: ready-for-agent
+Status: resolved
 Spec: ../spec.md (user stories 1, 2, 3)
 Thiết kế: docs/knowledge/wiki-scale-optimization.md#giai-đoạn-1-link-và-frontmatter-vào-sqlite (bước 1–3, 7)
 
@@ -23,8 +23,13 @@ Bảng `documents` chứa đủ dữ liệu để dựng `Corpus` mà không đ�
 
 ## Tiêu chí xong
 
-- [ ] Test: upsert một trang có frontmatter và wikilink (có heading, alias, và một embed) → đọc lại đúng `frontmatter_json`, `raw_yaml`, `tags`, và đủ 6 trường của từng link kèm số dòng.
-- [ ] Test: sửa trang bỏ một link → link đó mất khỏi `document_links`; xoá file → không còn dòng nào của trang.
-- [ ] Test: `index.md` có trong `documents` nhưng không có trong kết quả `search` (lexical và vector), và `embed_pending` không đụng tới nó, kể cả sau khi đổi embedder.
-- [ ] Test: index với schema version cũ được dựng lại khi mở.
-- [ ] `scripts/agent-test.sh` cho `wiki` PASS.
+- [x] Test: upsert một trang có frontmatter và wikilink (có heading, alias, và một embed) → đọc lại đúng `frontmatter_json`, `raw_yaml`, `tags`, và đủ 6 trường của từng link kèm số dòng.
+- [x] Test: sửa trang bỏ một link → link đó mất khỏi `document_links`; xoá file → không còn dòng nào của trang.
+- [x] Test: `index.md` có trong `documents` nhưng không có trong kết quả `search` (lexical và vector), và `embed_pending` không đụng tới nó, kể cả sau khi đổi embedder.
+- [x] Test: index với schema version cũ được dựng lại khi mở.
+- [x] `scripts/agent-test.sh` cho `wiki` PASS.
+
+## Comments
+
+- Added persisted frontmatter, tags and link projections; system pages now remain in `documents` while staying out of search and embedding projections.
+- Verified with `scripts/agent-test.sh targeted index_stores_frontmatter_tags_and_every_link_field wiki`, `scripts/agent-test.sh package wiki`, `scripts/agent-test.sh run -- cargo fmt --all -- --check`, and `scripts/agent-test.sh run -- git diff --check`; all passed.
