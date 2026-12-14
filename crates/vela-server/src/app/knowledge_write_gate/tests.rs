@@ -40,11 +40,9 @@ async fn knowledge_write_waits_for_write_guard_but_read_does_not() {
             .await
             .is_err()
     );
-    // A pending request has acquired no guard yet, so no write timestamp is recorded.
     assert!(!write.is_finished());
 
     drop(write_guard);
     assert_eq!(write.await.unwrap().status(), StatusCode::OK);
-    assert!(gate.last_write().is_some());
     server.abort();
 }

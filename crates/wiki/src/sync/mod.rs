@@ -6,6 +6,7 @@ mod merge;
 mod remote;
 mod resolve;
 mod run;
+mod schedule;
 #[cfg(feature = "test-support")]
 mod scripted;
 mod state;
@@ -13,6 +14,7 @@ mod text;
 mod types;
 
 pub use remote::{MergeOutcome, PushOutcome, RemoteError, VaultRemote};
+pub use schedule::SyncScheduler;
 #[cfg(feature = "test-support")]
 pub use scripted::ScriptedRemote;
 pub(crate) use state::SyncState;

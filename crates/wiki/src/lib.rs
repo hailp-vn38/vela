@@ -31,8 +31,8 @@ pub use markdown::{
 pub use search::{Hit, Search, SearchMode, SearchQuery};
 pub use sync::{
     DeferReason, DisabledReason, GitAuthor, MergeOutcome, PushOutcome, RemoteError, SyncConfig,
-    SyncError, SyncErrorKind, SyncReport, SyncStatus, VaultRemote, WikiSync, classify_stderr,
-    is_unsafe_remote, safe_remote, sanitize,
+    SyncError, SyncErrorKind, SyncReport, SyncScheduler, SyncStatus, VaultRemote, WikiSync,
+    classify_stderr, is_unsafe_remote, safe_remote, sanitize,
 };
 pub use tools::{
     Access, CallCtx, Policy, ReadBudget, ToolError, ToolResult, ToolSpec, WikiTools, is_read_only,

@@ -184,7 +184,7 @@ async fn knowledge_route_write_is_committed_after_debounce() {
     let gate = Arc::new(KnowledgeWriteGate::default());
     let stopping = CancellationToken::new();
     let service = WikiSyncService::new(
-        wiki,
+        wiki.clone(),
         Arc::clone(&gate),
         None,
         stopping.clone(),
@@ -192,12 +192,10 @@ async fn knowledge_route_write_is_committed_after_debounce() {
     );
     service.start_scheduler(Duration::from_millis(30), Duration::from_secs(3_600));
 
-    async fn write_page(State(root): State<std::path::PathBuf>) -> StatusCode {
-        std::fs::write(
-            root.join("wiki/debounced.md"),
-            "# Committed after debounce\n",
-        )
-        .unwrap();
+    async fn write_page(State(wiki): State<wiki::Wiki>) -> StatusCode {
+        wiki.files()
+            .write("wiki/debounced.md", "# Committed after debounce\n", None)
+            .unwrap();
         StatusCode::OK
     }
     let app = Router::new()
@@ -206,7 +204,7 @@ async fn knowledge_route_write_is_committed_after_debounce() {
             Arc::clone(&gate),
             crate::app::gate_knowledge_writes,
         ))
-        .with_state(root.clone());
+        .with_state(wiki);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });

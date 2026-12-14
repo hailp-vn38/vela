@@ -57,6 +57,12 @@ impl WikiSync<'_> {
         state.set_status(SyncStatus::Syncing);
         match self.run_once(remote.as_ref(), &config, &hold_writers) {
             Ok((report, ahead, behind)) => {
+                // Vectors for merged pages, after every lock is released.
+                if !report.pulled.is_empty()
+                    && let Err(error) = self.maintain.embed_pending()
+                {
+                    tracing::warn!(%error, "embedding pages merged by sync failed");
+                }
                 // Copies appear only through a merge; walk the vault only then,
                 // or to see whether earlier copies were resolved.
                 let copies = if was_conflicted
@@ -179,8 +185,8 @@ impl WikiSync<'_> {
     }
 
     /// A merge keeps the local `wiki/index.md`: reindex the merged pages,
-    /// rebuild it when they affect it, and commit it. Embedding is left to
-    /// the host. Returns whether a commit was made.
+    /// rebuild it when they affect it, and commit it. Embedding waits until
+    /// the pass is over. Returns whether a commit was made.
     fn refresh_after_merge(
         &self,
         remote: &dyn VaultRemote,

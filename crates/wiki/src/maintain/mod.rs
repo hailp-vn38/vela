@@ -80,7 +80,7 @@ impl<'a> Maintain<'a> {
     }
 
     /// Embed chunks that have no vector yet; returns how many were embedded.
-    pub fn embed_pending(&self) -> Result<usize, WikiError> {
+    pub(crate) fn embed_pending(&self) -> Result<usize, WikiError> {
         self.index.embed_pending()
     }
 

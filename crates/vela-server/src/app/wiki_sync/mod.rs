@@ -133,28 +133,10 @@ impl WikiSyncService {
         })
         .await
         .map_err(|error| SyncError::Git(format!("sync worker failed: {error}")))?;
-        match result {
-            Ok(report) => {
-                if !report.pulled.is_empty() {
-                    self.embed_pulled_pages();
-                }
-                Ok(report)
-            }
-            Err(error) => {
-                self.publish(self.wiki.sync().status());
-                Err(error.into())
-            }
-        }
-    }
-
-    /// Vectors for merged pages are computed after the sync, off its path.
-    fn embed_pulled_pages(&self) {
-        let wiki = self.wiki.clone();
-        tokio::task::spawn_blocking(move || {
-            if let Err(error) = wiki.maintain().embed_pending() {
-                warn!(%error, "embedding pages merged by Wiki sync failed");
-            }
-        });
+        result.map_err(|error| {
+            self.publish(self.wiki.sync().status());
+            error.into()
+        })
     }
 
     /// Runs the whole sync in a detached task, so the write gate and the in-progress flag stay
@@ -234,7 +216,8 @@ impl WikiSyncService {
         }
 
         let service = Arc::clone(self);
-        let write_gate = Arc::clone(&self.write_gate);
+        // Subscribe before the first sync so writes made during it are heard.
+        let mut scheduler = self.wiki.sync().scheduler(debounce, interval);
         tokio::spawn(async move {
             if service.stopping.is_cancelled() {
                 return;
@@ -242,33 +225,16 @@ impl WikiSyncService {
             if let Err(error) = service.sync_now().await {
                 warn!(%error, "initial Wiki vault sync failed");
             }
-            let mut synced_write = write_gate.last_write();
-            let mut next_periodic = Instant::now() + interval;
+            scheduler.synced();
             loop {
-                let pending_write = write_gate
-                    .last_write()
-                    .filter(|written| Some(*written) != synced_write);
-                let deadline = pending_write.map_or(next_periodic, |written| {
-                    (written + debounce).min(next_periodic)
-                });
                 tokio::select! {
                     _ = service.stopping.cancelled() => break,
-                    // A new write moves the debounce deadline; recompute it.
-                    _ = write_gate.written() => continue,
-                    _ = tokio::time::sleep_until(deadline.into()) => {}
-                }
-                let write_due = write_gate.last_write().is_some_and(|written| {
-                    Some(written) != synced_write && written.elapsed() >= debounce
-                });
-                let periodic_due = Instant::now() >= next_periodic;
-                if !write_due && !periodic_due {
-                    continue;
+                    _ = scheduler.due() => {}
                 }
                 if let Err(error) = service.sync_now().await {
                     warn!(%error, "scheduled Wiki vault sync failed");
                 }
-                synced_write = write_gate.last_write();
-                next_periodic = Instant::now() + interval;
+                scheduler.synced();
             }
         });
     }
