@@ -28,6 +28,7 @@ Trang Knowledge (`packages/knowledge-ui/src/KnowledgePage.vue`) không nạp l�
 
 ## Comments
 
-- `web test`: PASS, 135 files / 860 tests. `web typecheck`: PASS. Targeted Knowledge E2E: PASS, 2/2.
+- `web test`: PASS, 135 files / 861 tests. `web typecheck`: PASS. Targeted Knowledge E2E: PASS.
 - E2E 5.000 file dùng fixture và API mock; nó xác nhận virtual window, scroll tới node cuối, trạng thái folder và số lần gọi `/tree` sau khi save. Chưa xác minh bằng vault/backend thật.
+- Review follow-up: external non-Markdown events now refresh the physical tree because the poller reports files of every extension and the read endpoints only support Markdown. Markdown paths remain incremental; unit regression covers `.PNG`, `.md`, and local folder events.
 - Full `web e2e`: 14 passed, 15 failed ở các assertion telemetry `system-navigation` `data-live`, ngoài ticket này.

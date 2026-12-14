@@ -35,4 +35,5 @@ Thiết kế: docs/knowledge/wiki-scale-optimization.md#giai-đoạn-1-link-và-
 ## Comments
 
 - `Corpus` đọc projection từ SQLite; lint nạp body khi cần, còn `index_md` và topics chỉ truy vấn snippet hoặc kiểm tra topic trực tiếp trong DB.
-- Targeted Graph (7), Maintain (26), Vault (5), snippet fallback (1), topic body matching (1), package `wiki`, `cargo fmt --all -- --check` và `git diff --check` đều PASS.
+- Targeted Graph (7), Maintain (26), Vault (5), snippet fallback (1), topic body matching (1), package `wiki`, `scripts/agent-test.sh run -- cargo fmt --all -- --check` và `scripts/agent-test.sh run -- git diff --check` đều PASS.
+- User confirmed preserving `index_md` fallback summaries and `ingest_state.unsynthesized_topics` with narrow SQLite reads; full page bodies stay out of `Corpus`.

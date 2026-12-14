@@ -1,6 +1,6 @@
 # Tối ưu wiki cho vault lớn
 
-Status: ready-for-agent
+Status: implemented; tickets 01–10 are implemented. The full `vela-server` package gate is pending an opt-in model test; follow-ups 11 and 12 remain in triage.
 
 Thiết kế chi tiết: `docs/knowledge/wiki-scale-optimization.md`.
 

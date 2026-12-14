@@ -19,14 +19,15 @@ Hiện mỗi kết nối SSE cứ 1 giây lại `stat` toàn bộ `wiki/`, `sour
 
 ## Tiêu chí xong
 
-- [ ] Test: hai kết nối cùng nhận một event khi một file trong `wiki/` đổi.
-- [ ] Test: ghi nhiều file liên tiếp trong khoảng settle → một event chứa đủ path.
-- [ ] Test: hơn `MAX_PATHS` path → `truncated: true`.
-- [ ] Test: kết nối mở sau một thay đổi không nhận lại thay đổi đó, nhưng nhận thay đổi xảy ra sau `ready`.
-- [ ] Không còn vòng poll theo từng kết nối.
+- [x] Test: hai kết nối cùng nhận một event khi một file trong `wiki/` đổi.
+- [x] Test: ghi nhiều file liên tiếp trong khoảng settle → một event chứa đủ path.
+- [x] Test: hơn `MAX_PATHS` path → `truncated: true`.
+- [x] Test: kết nối mở sau một thay đổi không nhận lại thay đổi đó, nhưng nhận thay đổi xảy ra sau `ready`.
+- [x] Không còn vòng poll theo từng kết nối.
 - [ ] `scripts/agent-test.sh` cho `vela-server` PASS.
 
 ## Comments
 
 - Targeted Knowledge event regressions passed: 6 passed, 0 failed. The isolated `transcript_archive::admin_api::the_archive_stays_readable_and_prunable_while_capture_is_off` retry passed: 1 passed, 0 failed.
 - The default `scripts/agent-test.sh package vela-server` run failed in that unrelated `transcript_archive` test with SQLite `table topics already exists`. The integrated package gate remains pending a serialized full package run after the other server ticket is integrated.
+- Serialized full package attempt completed 1,451/1,465 library tests (14 ignored), plus earlier integration groups including the Knowledge event tests, with no failures. It was stopped at `config_audio::application_rejects_missing_local_model_artifacts_before_binding` after it opened HTTPS connections and downloaded `local_frame_decode.onnx.part`; this real-model gate is opt-in per `docs/testing/00-test-strategy.md`. The partial model and test SQLite files were removed. Full package acceptance remains unverified.

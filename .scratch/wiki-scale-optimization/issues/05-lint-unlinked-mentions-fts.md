@@ -29,4 +29,4 @@ Bước tìm unlinked mention ([maintain/lint.rs](../../../crates/wiki/src/maint
 
 - `maintain().lint()` trên cùng fixture 5.000 file: 2.955 s sau ticket 04, 1.212 s sau FTS.
 - EXPLAIN xác nhận FTS5 phải là bảng ngoài của phép nối; `CROSS JOIN` giữ truy vấn trên virtual index trước khi tra path theo khóa chính.
-- Targeted lint tests, package `wiki`, `cargo fmt --all -- --check` đều PASS.
+- Targeted lint tests, package `wiki`, and `scripts/agent-test.sh run -- cargo fmt --all -- --check` đều PASS.

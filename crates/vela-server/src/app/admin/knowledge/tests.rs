@@ -1285,6 +1285,75 @@ async fn knowledge_graph_query_scope_caps_context_and_prioritizes_shared_neighbo
 }
 
 #[tokio::test]
+async fn knowledge_graph_query_scale_benchmark() {
+    if std::env::var("WIKI_SCALE_BENCH").ok().as_deref() != Some("1") {
+        return;
+    }
+
+    const FILE_COUNT: usize = 5_000;
+    let (base, temp_root, handle) = fixture_server().await;
+    let vault = temp_root.join("vault");
+    std::fs::create_dir_all(vault.join("wiki/scale")).unwrap();
+    for index in 0..FILE_COUNT {
+        let next = (index + 1) % FILE_COUNT;
+        let path = vault.join(format!("wiki/scale/page-{index:04}.md"));
+        std::fs::write(
+            path,
+            format!(
+                "---\ntitle: Scale page {index:04}\n---\n\n# Scale page {index:04}\n\nneedlepoint performance fixture. [[wiki/scale/page-{next:04}]]\n"
+            ),
+        )
+        .unwrap();
+    }
+
+    // Index the generated fixture without warming the server's graph cache.
+    let indexed = ::wiki::Wiki::builder(::wiki::WikiConfig::new(vault.clone()))
+        .open()
+        .unwrap();
+    drop(indexed);
+    let web_token = admin_web_token::admin_web_token(
+        &reqwest::Client::new(),
+        base.trim_end_matches("/api/admin"),
+    )
+    .await;
+    let client = reqwest::Client::new();
+    let url = format!("{base}/knowledge/graph?scope=query&q=needlepoint");
+
+    let started = std::time::Instant::now();
+    let cold = client
+        .get(&url)
+        .bearer_auth(&web_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(cold.status(), StatusCode::OK);
+    let _: Value = cold.json().await.unwrap();
+    let cold_elapsed = started.elapsed();
+
+    let started = std::time::Instant::now();
+    let cached = client
+        .get(&url)
+        .bearer_auth(&web_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(cached.status(), StatusCode::OK);
+    let _: Value = cached.json().await.unwrap();
+    let cached_elapsed = started.elapsed();
+
+    println!(
+        "WIKI_SCALE_QUERY_BENCH files={FILE_COUNT} os={} arch={} cold={} cached={}",
+        std::env::consts::OS,
+        std::env::consts::ARCH,
+        cold_elapsed.as_secs_f64(),
+        cached_elapsed.as_secs_f64(),
+    );
+
+    handle.abort();
+    let _ = std::fs::remove_dir_all(temp_root);
+}
+
+#[tokio::test]
 async fn knowledge_chart_read_serves_synthesized_chart_and_rejects_invalid_paths() {
     let (base, temp_root, handle) = fixture_server().await;
     let web_token = admin_web_token::admin_web_token(

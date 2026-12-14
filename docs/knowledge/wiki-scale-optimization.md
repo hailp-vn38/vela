@@ -2,7 +2,7 @@
 
 Đề xuất nâng cấp cách đọc, nạp và tìm kiếm của wiki khi vault có hàng nghìn file trở lên. Áp dụng cho crate `wiki`, cho Knowledge MCP và auto-flow trong `vela-server`, cho binary `wiki-mcp`, và cho trang Knowledge trên admin-web.
 
-Trạng thái: đề xuất, chưa triển khai. Các nhận định dưới đây đọc ra từ code, chưa đo trên vault lớn thật.
+Trạng thái: đã triển khai các ticket 01–10. Ticket 11 vẫn chờ ngưỡng 100 nghìn chunk; ticket 12 chờ triage cold latency của Admin graph `scope=query`.
 
 ## Hiện trạng
 
@@ -142,3 +142,14 @@ Trước giai đoạn 1, nên đo thời gian `graph().data`, `maintain().status
 | `maintain().lint()` | 3.358 s | 2.955 s | 1.227 s | 1.216 s |
 
 Sau giai đoạn 1, graph cold mất khoảng 1.08 s. Sau ticket 07, cache-hit còn khoảng 0.025 s cho `data` và `backlinks`. Cold `backlinks` đo 1.291 s vì lần đầu cũng dựng đủ `GraphData`; mốc này gồm chi phí tạo node degrees cho cache. `maintain().lint()` là 1.216 s, gần mốc 1.227 s sau giai đoạn 1. Benchmark dùng fixture 5.000 file trên macOS/aarch64; backlinks cold/cache-hit được đo trên một `Wiki`, sau đó mở `Wiki` mới để đo data cold/cache-hit.
+
+### Admin graph chế độ `scope=query`
+
+Đo trực tiếp endpoint sau ticket 07 bằng `WIKI_SCALE_BENCH=1 scripts/agent-test.sh run -- bash -o pipefail -c 'cargo test --quiet -p vela-server --lib knowledge_graph_query_scale_benchmark -- --nocapture | tee /tmp/wiki-scale-query-benchmark.log'`. Fixture gồm 5.000 trang wiki có liên kết vòng; phép đo tính cả hybrid search, tạo response và serialize JSON.
+
+| Thao tác | Thời gian |
+|---|---:|
+| Request đầu, graph cache lạnh | 3.347 s |
+| Request kế tiếp, graph cache nóng | 0.054 s |
+
+Cold route vẫn mất hơn 3 giây dù các request sau nhanh. Ticket 12 được mở để triage đường cold của endpoint; ticket này chưa đổi cách query graph.

@@ -19,6 +19,11 @@ Thiết kế: docs/knowledge/wiki-scale-optimization.md#giai-đoạn-3-đọc-v�
 
 ## Tiêu chí xong
 
-- [ ] Test của `vela-server` cho endpoint danh sách Knowledge PASS, không sửa assertion.
-- [ ] Test trong `wiki` cho hàm mới: đúng scope, đúng thứ tự, đúng `limit`, có `index.md` theo đúng hành vi hiện tại.
-- [ ] `scripts/agent-test.sh` cho `wiki` và `vela-server` PASS.
+- [x] Test của `vela-server` cho endpoint danh sách Knowledge PASS, không sửa assertion.
+- [x] Test trong `wiki` cho hàm mới: đúng scope, đúng thứ tự, đúng `limit`, có `index.md` theo đúng hành vi hiện tại.
+- [ ] `scripts/agent-test.sh` cho toàn package `vela-server` PASS.
+
+## Comments
+
+- Đo endpoint Admin `scope=query` trực tiếp bằng fixture 5.000 trang wiki sau ticket 07: request đầu (cold) 3.347s, request tiếp theo 0.054s. Cold route vẫn chậm rõ; mở ticket 12 để triage riêng đường cold, không đổi query graph trong ticket này.
+- `package wiki` PASS (13 tests) ở nhánh tích hợp trước commit git-sync song song. Full `package vela-server` còn pending: lib 1451/1465 passed (14 ignored), các nhóm khác chạy trước `config_audio` đều passed; dừng khi `application_rejects_missing_local_model_artifacts_before_binding` tải model TTS thật qua HTTPS. Không xem đây là package PASS.

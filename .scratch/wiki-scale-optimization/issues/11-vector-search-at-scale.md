@@ -19,3 +19,7 @@ Tìm kiếm vector ([search/vector.rs](../../../crates/wiki/src/search/vector.rs
 
 - [ ] Có số đo trước và sau trên vault có trên 100 nghìn chunk.
 - [ ] Test tìm kiếm hiện có PASS.
+
+## Comments
+
+- Chưa đo vault vượt ngưỡng 100 nghìn chunk; fixture hiện tại có 5.000 file và không chứng minh điều kiện kích hoạt. Giữ nguyên tìm kiếm brute-force cho tới khi có số đo đúng quy mô.
