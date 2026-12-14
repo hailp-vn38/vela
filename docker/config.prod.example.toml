@@ -24,7 +24,7 @@ vault_dir = "/app/data/wiki-vault"
 template = "research"
 
 # Leave `enabled = false` to set up sync from the admin web (Knowledge > Sync): the server then
-# generates a deploy key under `[orchestrator] store_dir`. `enabled = true` manages sync here and
+# generates a deploy key in `wiki-sync/` next to `vault_dir`. `enabled = true` manages sync here and
 # makes the web settings read-only.
 [wiki.sync]
 enabled = false

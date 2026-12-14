@@ -88,11 +88,27 @@ pub(in crate::app::admin) async fn knowledge_sync_deploy_key(
             error(&req, StatusCode::SERVICE_UNAVAILABLE, "ssh_keygen_missing")
         }
         Ok(Err(DeployKeyError::Io(message))) => {
-            tracing::warn!(%message, "Wiki sync deploy key generation failed");
-            error(&req, StatusCode::INTERNAL_SERVER_ERROR, "deploy_key_failed")
+            tracing::error!(%message, "Wiki sync deploy key generation failed");
+            deploy_key_failed(&req, &message)
         }
-        Err(_) => error(&req, StatusCode::INTERNAL_SERVER_ERROR, "deploy_key_failed"),
+        Err(join) => {
+            tracing::error!(error = %join, "Wiki sync deploy key task failed");
+            deploy_key_failed(&req, &join.to_string())
+        }
     }
+}
+
+/// `deploy_key_failed` with the cause, so the admin sees it without reading server logs.
+fn deploy_key_failed(req: &Request, message: &str) -> Response {
+    (
+        StatusCode::INTERNAL_SERVER_ERROR,
+        Json(serde_json::json!({"error":{
+            "code": "deploy_key_failed",
+            "message": message,
+            "request_id": id(req),
+        }})),
+    )
+        .into_response()
 }
 
 pub(in crate::app::admin) async fn knowledge_sync_test(

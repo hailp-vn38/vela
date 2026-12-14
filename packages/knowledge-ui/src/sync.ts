@@ -80,7 +80,7 @@ export function syncStatusLabel(status: SyncStatus, locale: Locale = 'en'): stri
 }
 
 export function syncErrorMessage(error: unknown, locale: Locale = 'en'): string {
-  const value = error && typeof error === 'object' ? error as { type?: unknown; kind?: unknown; code?: unknown } : {}
+  const value = error && typeof error === 'object' ? error as { type?: unknown; kind?: unknown; code?: unknown; detail?: unknown } : {}
   const kind = String(value.kind ?? value.type ?? value.code ?? 'git').replace(/^sync_/, '')
   const keys: Record<string, SyncMessageKey> = {
     auth: 'knowledgeSync.error.auth', git_missing: 'knowledgeSync.error.git_missing',
@@ -92,6 +92,10 @@ export function syncErrorMessage(error: unknown, locale: Locale = 'en'): string 
     unrelated_history: 'knowledgeSync.error.unrelated_history',
     managed_by_config: 'knowledgeSync.error.managed_by_config',
     ssh_keygen_missing: 'knowledgeSync.error.ssh_keygen_missing',
+    deploy_key_failed: 'knowledgeSync.error.deploy_key_failed',
   }
-  return translate(keys[kind] ?? 'knowledgeSync.error.generic', locale)
+  const message = translate(keys[kind] ?? 'knowledgeSync.error.generic', locale)
+  // Only key creation reports a cause (a server path and OS error); sync errors keep theirs hidden.
+  const detail = kind === 'deploy_key_failed' && typeof value.detail === 'string' ? value.detail : ''
+  return detail ? `${message} (${detail})` : message
 }

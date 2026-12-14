@@ -1109,7 +1109,7 @@ impl AppState {
             wiki_sync_service: Arc::new(std::sync::OnceLock::new()),
             wiki_sync: Arc::new(super::wiki_sync::WikiSyncControl::new(
                 &config.wiki.sync,
-                &config.orchestrator.store_dir,
+                &super::wiki_sync::sync_dir(&config.wiki.vault_dir),
             )),
             knowledge_event_hub: Arc::new(super::admin::knowledge::events::KnowledgeEventHub::new()),
             knowledge_write_gate: Arc::new(super::KnowledgeWriteGate::default()),

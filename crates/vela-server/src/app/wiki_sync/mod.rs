@@ -20,7 +20,7 @@ mod settings;
 
 pub(crate) use apply::{ApplyError, apply_web_settings, start_if_enabled, test_remote};
 pub(crate) use deploy_key::{DeployKeyError, PublicKey};
-pub(crate) use settings::{SettingsError, WebSyncSettings, WikiSyncControl};
+pub(crate) use settings::{SettingsError, WebSyncSettings, WikiSyncControl, sync_dir};
 
 const INGEST_RETRY: Duration = Duration::from_secs(30);
 const INGEST_MAX_WAIT: Duration = Duration::from_secs(10 * 60);

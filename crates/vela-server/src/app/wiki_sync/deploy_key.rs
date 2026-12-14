@@ -71,14 +71,15 @@ impl DeployKey {
             if !rotate {
                 return Err(DeployKeyError::Exists);
             }
-            fs::remove_file(&key).map_err(io_error)?;
+            fs::remove_file(&key).map_err(io_at("remove old key", &key))?;
             let _ = fs::remove_file(self.public_path());
         }
-        fs::create_dir_all(&self.dir).map_err(io_error)?;
+        fs::create_dir_all(&self.dir).map_err(io_at("create key folder", &self.dir))?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&self.dir, fs::Permissions::from_mode(0o700)).map_err(io_error)?;
+            fs::set_permissions(&self.dir, fs::Permissions::from_mode(0o700))
+                .map_err(io_at("set key folder permissions", &self.dir))?;
         }
         let output = Command::new("ssh-keygen")
             .args(["-q", "-t", "ed25519", "-N", "", "-C", KEY_COMMENT, "-f"])
@@ -87,21 +88,34 @@ impl DeployKey {
             .output()
             .map_err(|error| match error.kind() {
                 std::io::ErrorKind::NotFound => DeployKeyError::KeygenMissing,
-                _ => io_error(error),
+                _ => io_at("run ssh-keygen", &key)(error),
             })?;
         if !output.status.success() {
-            return Err(DeployKeyError::Io(
-                String::from_utf8_lossy(&output.stderr).trim().to_string(),
-            ));
+            return Err(DeployKeyError::Io(format!(
+                "ssh-keygen {} for {}: {}",
+                output.status,
+                key.display(),
+                String::from_utf8_lossy(&output.stderr).trim()
+            )));
         }
-        fs::write(self.known_hosts_path(), GITHUB_KNOWN_HOSTS).map_err(io_error)?;
-        self.public()
-            .ok_or_else(|| DeployKeyError::Io("generated public key is unreadable".into()))
+        let known_hosts = self.known_hosts_path();
+        fs::write(&known_hosts, GITHUB_KNOWN_HOSTS)
+            .map_err(io_at("write known_hosts", &known_hosts))?;
+        self.public().ok_or_else(|| {
+            DeployKeyError::Io(format!(
+                "read {}: public key is missing or invalid",
+                self.public_path().display()
+            ))
+        })
     }
 }
 
-fn io_error(error: std::io::Error) -> DeployKeyError {
-    DeployKeyError::Io(error.to_string())
+/// Names the step and path, so a failure in prod says what to fix (often folder ownership).
+fn io_at<'a>(
+    step: &'a str,
+    path: &'a std::path::Path,
+) -> impl Fn(std::io::Error) -> DeployKeyError + 'a {
+    move |error| DeployKeyError::Io(format!("{step} {}: {error}", path.display()))
 }
 
 /// `SHA256:<base64>` as `ssh-keygen -l` prints it.

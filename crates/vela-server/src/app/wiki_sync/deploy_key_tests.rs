@@ -40,3 +40,17 @@ fn fingerprint_matches_ssh_keygen_format() {
         Some("SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU")
     );
 }
+
+#[test]
+fn a_failed_step_names_the_step_and_path() {
+    let temp = tempfile::tempdir().unwrap();
+    let blocker = temp.path().join("not-a-dir");
+    fs::write(&blocker, "").unwrap();
+    let key = DeployKey::new(blocker.join("wiki-sync"));
+
+    let Err(DeployKeyError::Io(message)) = key.generate(false) else {
+        panic!("expected an io error");
+    };
+    assert!(message.starts_with("create key folder "), "{message}");
+    assert!(message.contains("not-a-dir"), "{message}");
+}

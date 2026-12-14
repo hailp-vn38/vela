@@ -16,7 +16,7 @@ services:
         read_only: true
         bind:
           create_host_path: false
-      # Wiki sync set up from the admin web keeps its generated deploy key under /app/data.
+      # Wiki sync set up from the admin web keeps its settings and deploy key in /app/data/wiki-sync.
       # To manage sync in config.toml instead, bind ./docker/wiki-deploy-key and
       # ./docker/github-known-hosts read-only to /app/docker/.
       - type: bind

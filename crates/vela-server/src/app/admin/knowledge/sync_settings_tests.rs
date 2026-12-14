@@ -151,7 +151,11 @@ async fn web_generates_a_deploy_key_then_saves_github_settings() {
         saved.json::<Value>().await.unwrap()["status"],
         json!({"type":"disabled","reason":"not_configured"})
     );
-    assert!(temp.path().join("store/wiki_sync_settings.json").is_file());
+    assert!(
+        temp.path()
+            .join("wiki-sync/wiki_sync_settings.json")
+            .is_file()
+    );
 
     let view: Value = client
         .get(&sync)

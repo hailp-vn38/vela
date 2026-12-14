@@ -1,7 +1,7 @@
 //! Sync settings: `[wiki.sync]` from TOML, or the ones the admin web saves.
 //!
 //! TOML with `enabled = true` manages sync and the web may only read it. Otherwise the web
-//! settings, stored next to the orchestrator store, apply with a key the server generated.
+//! settings, stored in the `wiki-sync` folder, apply with a key the server generated.
 
 use super::deploy_key::DeployKey;
 use super::git::{GitAuth, ProcessGitRemote, SharedGitAuth};
@@ -14,7 +14,6 @@ use std::{
 };
 
 const SETTINGS_FILE: &str = "wiki_sync_settings.json";
-const KEY_DIR: &str = "wiki-sync";
 
 /// The fields the admin web edits; the rest of `[wiki.sync]` still comes from TOML.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -35,7 +34,7 @@ pub(crate) enum SettingsError {
 
 pub(crate) struct WikiSyncControl {
     toml: WikiSyncConfig,
-    store_dir: PathBuf,
+    dir: PathBuf,
     saved: Mutex<Option<WebSyncSettings>>,
     auth: SharedGitAuth,
     /// Serializes settings changes and key generation.
@@ -43,17 +42,17 @@ pub(crate) struct WikiSyncControl {
 }
 
 impl WikiSyncControl {
-    pub(crate) fn new(toml: &WikiSyncConfig, store_dir: &Path) -> Self {
+    pub(crate) fn new(toml: &WikiSyncConfig, dir: &Path) -> Self {
         let saved = if toml.enabled {
             None
         } else {
-            fs::read_to_string(store_dir.join(SETTINGS_FILE))
+            fs::read_to_string(dir.join(SETTINGS_FILE))
                 .ok()
                 .and_then(|raw| serde_json::from_str(&raw).ok())
         };
         let control = Self {
             toml: toml.clone(),
-            store_dir: store_dir.to_path_buf(),
+            dir: dir.to_path_buf(),
             saved: Mutex::new(saved),
             auth: Arc::new(RwLock::new(GitAuth::System)),
             changing: tokio::sync::Mutex::new(()),
@@ -82,7 +81,7 @@ impl WikiSyncControl {
     }
 
     pub(crate) fn deploy_key(&self) -> DeployKey {
-        DeployKey::new(self.store_dir.join(KEY_DIR))
+        DeployKey::new(self.dir.clone())
     }
 
     /// The git adapter of the vault: it follows the auth these settings choose.
@@ -122,8 +121,8 @@ impl WikiSyncControl {
     }
 
     pub(super) fn save(&self, settings: WebSyncSettings) -> std::io::Result<()> {
-        fs::create_dir_all(&self.store_dir)?;
-        let path = self.store_dir.join(SETTINGS_FILE);
+        fs::create_dir_all(&self.dir)?;
+        let path = self.dir.join(SETTINGS_FILE);
         let temp = path.with_extension("json.tmp");
         fs::write(&temp, serde_json::to_vec_pretty(&settings)?)?;
         fs::rename(&temp, &path)?;
@@ -175,3 +174,11 @@ pub(crate) fn github_repo(url: &str) -> Option<(&str, &str)> {
 #[cfg(test)]
 #[path = "settings_tests.rs"]
 mod tests;
+
+/// `wiki-sync` next to the vault: web settings and the deploy key live there.
+pub(crate) fn sync_dir(vault_dir: &Path) -> PathBuf {
+    vault_dir
+        .parent()
+        .unwrap_or_else(|| Path::new("."))
+        .join("wiki-sync")
+}

@@ -14,6 +14,9 @@ describe('KnowledgeSyncPanel', () => {
     expect(syncErrorMessage({ code: 'sync_auth' })).toContain('gh auth setup-git')
     expect(syncErrorMessage({ type: 'git_missing' })).toContain('Xcode Command Line Tools')
     expect(syncErrorMessage({ type: 'unsafe_remote' })).toContain('credentials')
+    expect(syncErrorMessage({ type: 'auth', detail: 'secret' })).not.toContain('secret')
+    expect(syncErrorMessage({ code: 'deploy_key_failed', detail: 'create key folder /x: Permission denied' }))
+      .toBe('Could not create the deploy key. (create key folder /x: Permission denied)')
   })
 
   it('does not render when the backend has no sync capability', () => {
