@@ -1,0 +1,122 @@
+# Tối ưu wiki cho vault lớn
+
+Đề xuất nâng cấp cách đọc, nạp và tìm kiếm của wiki khi vault có hàng nghìn file trở lên. Áp dụng cho crate `wiki`, cho Knowledge MCP và auto-flow trong `vela-server`, cho binary `wiki-mcp`, và cho trang Knowledge trên admin-web.
+
+Trạng thái: đề xuất, chưa triển khai. Các nhận định dưới đây đọc ra từ code, chưa đo trên vault lớn thật.
+
+## Hiện trạng
+
+### Đã có cache: SQLite index
+
+`.wiki/wiki.sqlite` chứa các bảng `documents`, `documents_fts`, `content_chunks`, `chunk_vectors` và `document_metadata`.
+
+- `Index::sync()` ([index/sync.rs](../../crates/wiki/src/index/sync.rs)) so `(mtime, size)` của từng file với bảng `documents`. Chỉ file nào khác mới được đọc lại; nếu hash nội dung không đổi thì chỉ cập nhật `mtime`.
+- Ghi qua `Vault` thì change hook gọi `reindex_paths` cho đúng các path vừa đổi ([wiki.rs](../../crates/wiki/src/wiki.rs)).
+- `embed_pending()` chỉ embed chunk chưa có vector.
+- `documents.raw_body` đã lưu body (phần sau frontmatter) của từng trang.
+- `wiki/index.md` và `wiki/log.md` không có trong index (`is_system_page` trong [index/store.rs](../../crates/wiki/src/index/store.rs)).
+- `Wiki` mở ở chế độ chỉ đọc thì dựng index trong file tạm, nên mỗi lần mở là sync, tức đọc toàn vault ([index/mod.rs](../../crates/wiki/src/index/mod.rs)).
+
+Tìm kiếm lexical (FTS5 có `LIMIT`) đã nhanh. Tìm kiếm vector ([search/vector.rs](../../crates/wiki/src/search/vector.rs)) quét mọi chunk bằng `vec_cosine_sim` rồi sắp xếp, không có ANN index.
+
+### Không có cache: quét lại mỗi lần gọi
+
+| Chỗ gọi | Mỗi lần gọi làm gì |
+|---|---|
+| `Corpus::load` ([corpus.rs](../../crates/wiki/src/corpus.rs)) | Duyệt cây thư mục, **đọc và parse markdown của mọi file** |
+| `Graph::{data, backlinks, outgoing, orphans, resolve_wikilink}` | Gọi `Corpus::load`, rồi dựng lại toàn bộ cạnh |
+| `maintain`: `status`, `lint`, `index_md::sync`, `ingest_state`; `tools/read/info` | Gọi `Corpus::load` |
+| `Files::tree` ([vault/tree.rs](../../crates/wiki/src/vault/tree.rs)) | `read_dir` đệ quy toàn bộ vault |
+| `list_items` ([pages.rs](../../crates/vela-server/src/app/admin/knowledge/pages.rs)) | Duyệt `tree()` toàn vault và sắp xếp mọi path, rồi mới đọc (lười) `limit` file đầu |
+| Graph chế độ `query` ([graph.rs](../../crates/vela-server/src/app/admin/knowledge/graph.rs)) | Dựng graph toàn vault rồi mới cắt còn 60 node |
+| `/knowledge/events` ([events.rs](../../crates/vela-server/src/app/admin/knowledge/events.rs)) | Mỗi kết nối SSE, cứ 1 giây lại `stat` toàn bộ `wiki/` và `sources/` |
+| `knowledge-ui` | `refreshTree()` tải lại cả cây sau mỗi thao tác; không có virtual scrolling |
+
+Ngoài ra, `Index::sync()` dò file đã bị xoá bằng `stored.keys()` × `on_disk.iter().any(...)`, độ phức tạp O(n²).
+
+Điểm nghẽn chính là `Corpus::load`. Agent gọi `backlinks`, `resolve_wikilink`, `wiki_status`, `wiki_lint`; auto-flow chạy ingest hàng loạt. Với vault khoảng 5.000 file, mỗi lần gọi như vậy là đọc và parse hàng chục MB.
+
+Điểm nghẽn thứ hai nằm ở CPU, trong `lint`: bước tìm unlinked mention ([maintain/lint.rs](../../crates/wiki/src/maintain/lint.rs)) chạy `contains_whole_word` trên body của mọi trang wiki với mọi entity/concept, độ phức tạp O(trang × entity). Bỏ việc đọc file không giải quyết được điểm này.
+
+### `Corpus` đang dùng gì từ trang
+
+Ngoài path, `scoped` và `mtime_ms`, các nơi dùng `Corpus` còn đọc từ `Doc.parsed`:
+
+| Dữ liệu | Nơi dùng |
+|---|---|
+| `title`, `tags`, `links` | `graph/data.rs`, `lint`, `index_md`, `topics` |
+| Toàn bộ frontmatter (`json_map`), khoá tuỳ ý | `tools/read/info` (thống kê mọi khoá), `index_md` (`summary`, `updated_at`), `topics` (`domain`, `topic`), `ingest_state` (`sources_by_frontmatter`), `category`, `source_file` |
+| `frontmatter.tags` | `topics` |
+| `raw_yaml` | `topics` |
+| `frontmatter.body` | `lint` (từng dòng, và unlinked mention trên mọi trang), `topics` |
+
+`category()` và `is_system()` suy ra từ frontmatter và path. `graph/data.rs` và `lint` có nhánh riêng cho trang hệ thống (`index.md`, `log.md`).
+
+## Hướng đề xuất
+
+Dùng SQLite index làm nguồn chung cho mọi dữ liệu suy ra từ file (metadata, link, cạnh graph). Chỉ đọc file khi thật sự cần nội dung trang.
+
+### Giai đoạn 1: link và frontmatter vào SQLite
+
+1. Thêm bảng `document_links(document_id, target_spec, line_number)`. Ghi trong `upsert_document`, vì lúc đó đã có `parsed.links`. Xoá cùng lúc với `remove_document`.
+2. Thêm vào `documents` cột `frontmatter_json` (toàn bộ frontmatter dạng JSON) và `raw_yaml`, và lưu `tags`. Không tách từng khoá thành cột: các nơi dùng đọc khoá tuỳ ý (bảng ở trên). `category`, `scoped`, `source_file` vẫn suy ra từ path và `frontmatter_json` như hiện nay. Xem trước liệu `document_metadata` (đang lưu `qmd_metadata`) có thay được `frontmatter_json` không, để không lưu một dữ liệu ở hai nơi.
+3. Đưa `wiki/index.md` và `wiki/log.md` vào `documents` (cùng link và frontmatter), nhưng không đưa vào FTS, chunk và vector. Nhờ đó `is_system()` và các nhánh riêng cho trang hệ thống vẫn chạy như cũ.
+4. `Corpus::load` đọc từ DB bằng truy vấn, không đọc hay parse file. Body lấy từ `documents.raw_body` và chỉ nạp cho nơi cần (`lint`, `topics`). Resolve wikilink và dựng cạnh vẫn chạy trong bộ nhớ, trên dữ liệu nhỏ (path, tên, link).
+5. Trước khi đọc corpus, chạy `Index::sync()`. Nhờ đó thay đổi từ ngoài (Git sync, Obsidian sửa trực tiếp) vẫn được thấy; khi không có gì đổi, sync chỉ tốn chi phí `stat`. Lưu ý: `sync()` giữ mutex của connection trong lúc `stat` toàn vault, nên mọi truy vấn index khác (kể cả ingest song song của auto-flow) phải chờ. Cần đo; nếu đáng kể thì `stat` ngoài mutex, chỉ khoá khi ghi DB.
+6. Sửa vòng O(n²) trong `Index::sync` bằng `HashSet`.
+7. Tăng phiên bản schema để index cũ được dựng lại một lần.
+
+Unlinked mention trong `lint` không được giai đoạn này giải quyết. Hướng xử lý: mỗi entity/concept chạy một truy vấn FTS5 tìm tên hoặc stem, rồi kiểm tra whole-word trên các trang trúng, thay cho việc quét mọi body.
+
+Kiểm chứng: test cho `Graph` và `Maintain` hiện có phải pass trước và sau; thêm test rằng corpus phản ánh một file sửa từ ngoài vault, và rằng `index.md`/`log.md` vẫn có trong corpus nhưng không có trong kết quả tìm kiếm.
+
+### Giai đoạn 2: cache graph trong bộ nhớ (chỉ khi đo thấy cần)
+
+Sau giai đoạn 1, dựng graph chỉ còn là xử lý path, tên và link trong bộ nhớ, có thể đã đủ nhanh. Đo lại rồi mới làm giai đoạn này.
+
+- Số thế hệ (generation) lưu **trong DB**, ví dụ một khoá trong bảng `meta`, tăng trong cùng transaction với mỗi upsert hoặc remove.
+- `Graph` giữ `Arc<GraphData>` kèm thế hệ lúc dựng. Khi thế hệ chưa đổi, `backlinks`, `outgoing`, `resolve_wikilink`, `data` trả kết quả ngay.
+- Trước khi dùng cache: chạy `sync()`, rồi đọc thế hệ từ DB và so.
+
+Số thế hệ không được chỉ giữ trong RAM của từng process. `wiki-mcp` và server dùng chung `wiki.sqlite`: khi `wiki-mcp` ghi file, nó cập nhật luôn dòng trong DB, gồm cả `mtime` và `size`. Khi đó `sync()` bên server thấy không có gì khác, không upsert, nên bộ đếm trong RAM của server không tăng và cache cũ vẫn được dùng. Change hook cũng không giúp được, vì hook của process này không chạy khi process kia ghi.
+
+Phương án không chọn: chỉ cache `Corpus` trong RAM và xoá cache qua change hook. Cách này bỏ sót thay đổi từ Git sync hay Obsidian, mỗi lần restart phải nạp lại toàn vault, và tốn RAM theo kích thước vault.
+
+### Giai đoạn 3: đọc và hiển thị (chỉ admin)
+
+- `list_items`: lấy path từ bảng `documents` (`ORDER BY rel_path LIMIT`) thay cho duyệt `tree()` toàn vault. Graph chế độ `query`: sau giai đoạn 1–2 graph đã rẻ, chỉ cần đo lại trước khi đổi.
+- `/knowledge/events`: một watcher chung (`notify`) cho mọi kết nối, thay cho việc mỗi kết nối poll toàn bộ thư mục mỗi giây.
+- `knowledge-ui`: virtual scrolling cho cây; cập nhật cây theo các path trong event thay vì `refreshTree()` toàn bộ.
+
+### Giai đoạn 4: tìm kiếm vector (chỉ khi cần)
+
+Brute-force vẫn ổn ở mức vài chục nghìn chunk. Khi vượt khoảng 100 nghìn chunk:
+
+- lọc ứng viên bằng FTS hoặc metadata trước rồi mới tính cosine; hoặc
+- dùng extension như `sqlite-vec` để có ANN index và lượng tử hoá vector.
+
+Làm sớm hơn mức này chỉ thêm độ phức tạp.
+
+## Phạm vi ảnh hưởng
+
+Knowledge MCP trong server, auto-flow và trang admin dùng chung một instance `Wiki` (`open_shared_wiki` trong [state.rs](../../crates/vela-server/src/app/state.rs)). Binary `wiki-mcp` tự mở `Wiki` trong process riêng nhưng dùng chung file `wiki.sqlite`.
+
+| Giai đoạn | Admin UI | MCP trong server | Auto-flow | `wiki-mcp` |
+|---|---|---|---|---|
+| 1. Link và frontmatter vào SQLite | ✅ | ✅ | ✅ | ✅ |
+| 2. Cache graph trong RAM | ✅ | ✅ | ✅ | ✅ (cache riêng mỗi process) |
+| 3. Events, `list_items`, giao diện | ✅ | — | — | — |
+| 4. Tìm kiếm vector | ✅ | ✅ | ✅ | ✅ |
+
+Lợi nhiều nhất là các tool graph và maintain mà agent gọi, và ingest hàng loạt của auto-flow.
+
+Giới hạn đã biết: `Wiki` mở ở chế độ chỉ đọc vẫn đọc toàn vault mỗi lần mở, vì index nằm trong file tạm. Các giai đoạn trên không đổi điều này.
+
+## Thứ tự đề xuất
+
+1. Giai đoạn 1 (kèm sửa O(n²) và unlinked mention): bỏ việc đọc toàn vault ở mọi nơi gọi `Corpus::load`.
+2. Giai đoạn 2: chỉ khi đo sau giai đoạn 1 thấy dựng graph vẫn chậm.
+3. Giai đoạn 3: khi trang admin chậm rõ với vault lớn.
+4. Giai đoạn 4: khi số chunk vượt khoảng 100 nghìn.
+
+Trước giai đoạn 1, nên đo thời gian `graph().data`, `maintain().status()`, `maintain().lint()` và `Index::sync()` trên một vault mẫu khoảng 5.000 file, để có mốc so sánh. Đo lại các mục này sau giai đoạn 1.

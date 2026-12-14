@@ -1,0 +1,23 @@
+# 08: `list_items` của admin lấy path từ index
+
+Status: ready-for-agent
+Blocked by: 03
+Spec: ../spec.md (user story 7)
+Thiết kế: docs/knowledge/wiki-scale-optimization.md#giai-đoạn-3-đọc-và-hiển-thị-chỉ-admin
+
+## Mục tiêu
+
+`list_items` ([pages.rs](../../../crates/vela-server/src/app/admin/knowledge/pages.rs)) không duyệt `tree()` toàn vault và sắp xếp mọi path chỉ để lấy `limit` trang đầu. (Việc đọc file vốn đã lười: chỉ đọc `limit` file.)
+
+## Phạm vi
+
+- Thêm vào crate `wiki` một hàm công khai, gọn, trả `limit` path đầu theo thứ tự `rel_path` của một scope, đọc từ bảng `documents` (có chạy `sync()` trước). Không thêm tuỳ chọn lọc nào ngoài scope.
+- `list_items` dùng hàm này rồi đọc nội dung `limit` file như hiện nay.
+- Thứ tự và nội dung kết quả giữ nguyên, kể cả việc có hay không có `index.md`/`log.md`: so với hành vi hiện tại và giữ đúng như vậy.
+- Graph chế độ `query`: không đổi trong ticket này. Ghi số đo sau ticket 04 vào tài liệu; nếu vẫn chậm rõ thì mở ticket mới.
+
+## Tiêu chí xong
+
+- [ ] Test của `vela-server` cho endpoint danh sách Knowledge PASS, không sửa assertion.
+- [ ] Test trong `wiki` cho hàm mới: đúng scope, đúng thứ tự, đúng `limit`.
+- [ ] `scripts/agent-test.sh` cho `wiki` và `vela-server` PASS.
