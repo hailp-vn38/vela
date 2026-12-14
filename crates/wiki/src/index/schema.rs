@@ -94,6 +94,7 @@ pub(crate) fn open_connection(path: &Path) -> Result<Connection, WikiError> {
         conn.execute_batch(&format!("PRAGMA user_version = {INDEX_SCHEMA_VERSION};"))?;
     }
     register_vector_functions(&conn)?;
+    register_text_functions(&conn)?;
     Ok(conn)
 }
 
@@ -119,6 +120,19 @@ fn cosine_similarity(a: &[u8], b: &[u8]) -> f32 {
     } else {
         (dot / denom).clamp(-1.0, 1.0)
     }
+}
+
+fn register_text_functions(conn: &Connection) -> Result<(), WikiError> {
+    conn.create_scalar_function(
+        "wiki_first_prose_snippet",
+        1,
+        FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+        |ctx| {
+            let body: String = ctx.get(0)?;
+            Ok(super::first_prose_snippet(&body))
+        },
+    )?;
+    Ok(())
 }
 
 fn register_vector_functions(conn: &Connection) -> Result<(), WikiError> {

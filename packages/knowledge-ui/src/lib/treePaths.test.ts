@@ -1,11 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { applyTreePaths, requiresFullTreeRefresh } from './treePaths'
+import { applyTreePaths, MAX_INCREMENTAL_TREE_PATHS, requiresFullTreeRefresh } from './treePaths'
 
 describe('requiresFullTreeRefresh', () => {
   it('reloads the tree for external attachments but keeps Markdown and local folder changes incremental', () => {
     expect(requiresFullTreeRefresh({ type: 'external', paths: ['wiki/assets/diagram.PNG'] })).toBe(true)
     expect(requiresFullTreeRefresh({ type: 'external', paths: ['wiki/entities/rust.md'] })).toBe(false)
     expect(requiresFullTreeRefresh({ type: 'changed', paths: ['wiki/new-folder'] })).toBe(false)
+  })
+
+  it('leaves the tree alone for index-only events and reloads it for resyncs and large batches', () => {
+    expect(requiresFullTreeRefresh({ type: 'external', paths: [] })).toBe(false)
+    expect(requiresFullTreeRefresh({ type: 'external', paths: [], truncated: true })).toBe(true)
+    const many = Array.from({ length: MAX_INCREMENTAL_TREE_PATHS + 1 }, (_, index) => `wiki/note-${index}.md`)
+    expect(requiresFullTreeRefresh({ type: 'changed', paths: many })).toBe(true)
+    expect(requiresFullTreeRefresh({ type: 'changed', paths: many.slice(1) })).toBe(false)
   })
 })
 

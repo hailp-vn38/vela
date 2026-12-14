@@ -29,6 +29,15 @@ pub(crate) enum SyncRunError {
     Sync(#[from] SyncError),
 }
 
+/// Clears the in-progress flag when a sync run ends.
+pub(crate) struct RunGuard<'a>(&'a AtomicBool);
+
+impl Drop for RunGuard<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
 pub(crate) struct WikiSyncService {
     wiki: Wiki,
     write_gate: Arc<KnowledgeWriteGate>,
@@ -83,21 +92,24 @@ impl WikiSyncService {
         let _ = self.status_events.send(status);
     }
 
-    pub(crate) async fn sync_now(self: &Arc<Self>) -> Result<SyncReport, SyncRunError> {
-        if self
-            .sync_in_progress
+    fn claim_sync_slot(&self) -> Option<RunGuard<'_>> {
+        self.sync_in_progress
             .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-            .is_err()
-        {
+            .ok()
+            .map(|_| RunGuard(&self.sync_in_progress))
+    }
+
+    /// Hold the run slot as a sync in progress would, until the guard drops.
+    #[cfg(test)]
+    pub(crate) fn claim_sync_slot_for_test(&self) -> RunGuard<'_> {
+        self.claim_sync_slot()
+            .expect("no sync is running when a test claims the slot")
+    }
+
+    pub(crate) async fn sync_now(self: &Arc<Self>) -> Result<SyncReport, SyncRunError> {
+        let Some(_run_guard) = self.claim_sync_slot() else {
             return Err(SyncRunError::InProgress);
-        }
-        struct RunGuard<'a>(&'a AtomicBool);
-        impl Drop for RunGuard<'_> {
-            fn drop(&mut self) {
-                self.0.store(false, Ordering::Release);
-            }
-        }
-        let _run_guard = RunGuard(&self.sync_in_progress);
+        };
         let service = Arc::clone(self);
         let idle = wait_for_ingest_idle(
             || service.ingest_job_running(),

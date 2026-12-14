@@ -92,9 +92,34 @@ describe('MemoryKnowledgeBackend', () => {
 
     expect(events).toEqual([
       { type: 'external', origin: 'server', paths: ['wiki/gardening.md'] },
-      { type: 'external', origin: 'server', paths: [] },
+      { type: 'external', origin: 'server', paths: [], truncated: true },
     ])
     expect(signal!.aborted).toBe(true)
+  })
+
+  it('publishes the paths an HTTP write, move, delete and import touched', async () => {
+    const backend = new HttpKnowledgeBackend(async <T>(path: string, init?: RequestInit) => {
+      if (path.endsWith('/move')) return { path: 'wiki/new/note.md' } as T
+      if (path.endsWith('/raw/batch')) return { created: ['raw/a.md', 'raw/b.txt'], skipped: [], failed: [] } as T
+      if (init?.method === 'DELETE') return {} as T
+      return { path: 'wiki/note.md', relative_path: 'wiki/note.md' } as T
+    }, async () => {}).admin!
+    const events: unknown[] = []
+    backend.onChange(event => events.push(event))
+
+    await backend.apply({ type: 'write', path: 'wiki/note.md', body: 'Updated', expect: 1 })
+    await backend.apply({ type: 'move', from: 'wiki/note.md', to: 'wiki/new/note.md' })
+    await backend.apply({ type: 'delete', path: 'wiki/new/note.md' })
+    await backend.apply({ type: 'import_raw', folder: 'raw', files: [{ path: 'a.md', body: 'A' }, { path: 'b.txt', body: 'B' }] })
+    await backend.apply({ type: 'reindex' })
+
+    expect(events).toEqual([
+      { type: 'changed', paths: ['wiki/note.md'], origin: 'ui' },
+      { type: 'changed', paths: ['wiki/note.md', 'wiki/new/note.md'], origin: 'ui' },
+      { type: 'changed', paths: ['wiki/new/note.md'], origin: 'ui' },
+      { type: 'changed', paths: ['raw/a.md', 'raw/b.txt'], origin: 'ui', truncated: true },
+      { type: 'reindexed' },
+    ])
   })
 
   it('maps the HTTP sync routes and forwards sync_status through the shared SSE listener', async () => {

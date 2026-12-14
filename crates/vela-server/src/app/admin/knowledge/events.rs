@@ -376,9 +376,7 @@ pub(in crate::app::admin) async fn knowledge_events(
                         return Some((Ok(Event::default().event("sync_status").data(data)), (false, subscription, stopping, sync_events)));
                     }
                     event = subscription.events.recv() => {
-                        let Some(data) = knowledge_event_data(event) else {
-                            return None;
-                        };
+                        let data = knowledge_event_data(event)?;
                         return Some((
                             Ok(Event::default()
                                 .event("knowledge_changed")

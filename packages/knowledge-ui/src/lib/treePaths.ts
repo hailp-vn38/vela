@@ -21,12 +21,19 @@ export type KnowledgeTreeEvent = {
   truncated?: boolean
 }
 
-/** External events include non-Markdown files, which cannot be read incrementally. */
+/** Above this many paths one tree request is cheaper than reading every changed file. */
+export const MAX_INCREMENTAL_TREE_PATHS = 50
+
+/**
+ * External events include non-Markdown files, which cannot be read incrementally. An event
+ * with no paths that is not truncated changed only the index, so the tree stays as it is.
+ */
 export function requiresFullTreeRefresh(event: KnowledgeTreeEvent): boolean {
+  const paths = event.paths ?? []
   return event.type === 'reindexed'
     || event.truncated === true
-    || !event.paths?.length
-    || (event.type === 'external' && event.paths.some(path => !path.toLowerCase().endsWith('.md')))
+    || paths.length > MAX_INCREMENTAL_TREE_PATHS
+    || (event.type === 'external' && paths.some(path => !path.toLowerCase().endsWith('.md')))
 }
 
 const treeSpaceOrder: Record<TreeSpace, number> = { raw: 0, wiki: 1, drafts: 2 }

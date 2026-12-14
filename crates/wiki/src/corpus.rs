@@ -2,6 +2,7 @@
 //! `graph` and `maintain`.
 
 use crate::WikiError;
+use crate::index::read_generation;
 use crate::markdown::{
     ExtractedLink, ExtractedLinkType, FrontmatterFields, derive_frontmatter_fields,
 };
@@ -110,23 +111,35 @@ pub(crate) fn clean_wikilink_path(raw: &str) -> String {
 
 pub(crate) struct Corpus {
     pub docs: Vec<Doc>,
+    /// Index generation the documents were read at.
+    pub generation: i64,
 }
 
 impl Corpus {
     pub(crate) fn load(files: &Files<'_>) -> Result<Self, WikiError> {
-        Self::load_indexed(files, false)
+        files.index().sync()?;
+        Self::load_synced(files, false)
     }
 
     pub(crate) fn load_with_body(files: &Files<'_>) -> Result<Self, WikiError> {
-        Self::load_indexed(files, true)
+        files.index().sync()?;
+        Self::load_synced(files, true)
     }
 
-    fn load_indexed(files: &Files<'_>, include_body: bool) -> Result<Self, WikiError> {
-        let index = files.index();
-        index.sync()?;
-        let conn = index.conn()?;
-        let documents = load_documents(&conn, include_body)?;
-        let links = load_links(&conn)?;
+    /// Read the index as it stands, for a caller that has just run `Index::sync`.
+    pub(crate) fn load_without_sync(files: &Files<'_>) -> Result<Self, WikiError> {
+        Self::load_synced(files, false)
+    }
+
+    fn load_synced(files: &Files<'_>, include_body: bool) -> Result<Self, WikiError> {
+        let conn = files.index().conn()?;
+        // One read transaction, so another process writing `wiki.sqlite` between the
+        // queries cannot leave links that point at documents this read did not see.
+        let tx = conn.unchecked_transaction()?;
+        let generation = read_generation(&tx)?;
+        let documents = load_documents(&tx, include_body)?;
+        let links = load_links(&tx)?;
+        tx.commit()?;
         drop(conn);
 
         let mut docs = Vec::with_capacity(documents.len());
@@ -205,7 +218,7 @@ impl Corpus {
             });
         }
 
-        Ok(Self { docs })
+        Ok(Self { docs, generation })
     }
 }
 

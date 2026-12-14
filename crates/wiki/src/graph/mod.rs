@@ -18,8 +18,11 @@ use crate::vault::Files;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+/// The last graph built, with the index generation it was read at.
+type CachedSnapshot = Option<(i64, Arc<GraphSnapshot>)>;
+
 pub(crate) struct GraphCache {
-    data: Mutex<Option<(i64, Arc<GraphSnapshot>)>>,
+    data: Mutex<CachedSnapshot>,
     #[cfg(test)]
     build_count: AtomicUsize,
 }
@@ -62,38 +65,39 @@ impl<'a> Graph<'a> {
 
     fn snapshot(&self) -> Result<Arc<GraphSnapshot>, WikiError> {
         let index = self.files.index();
-        loop {
-            index.sync()?;
-            let generation = index.generation()?;
-            let mut cached = self
-                .cache
-                .data
-                .lock()
-                .map_err(|_| WikiError::Index("graph cache poisoned".into()))?;
-            if let Some((cached_generation, data)) = cached.as_ref()
-                && *cached_generation == generation
-            {
-                return Ok(Arc::clone(data));
-            }
-
-            let corpus = Corpus::load(&self.files)?;
-            let resolver = Resolver::owned(&corpus.docs);
-            let data = Arc::new(data::graph_data_with_resolver(&corpus.docs, &resolver)?);
-            let snapshot = Arc::new(GraphSnapshot { data, resolver });
-            #[cfg(test)]
-            self.cache.record_build();
-            if index.generation()? == generation {
-                *cached = Some((generation, Arc::clone(&snapshot)));
-                return Ok(snapshot);
-            }
+        index.sync()?;
+        let generation = index.generation()?;
+        if let Some((cached_generation, snapshot)) = self.lock_cache()?.as_ref()
+            && *cached_generation == generation
+        {
+            return Ok(Arc::clone(snapshot));
         }
+
+        // Built outside the cache lock so a cold build does not block other callers. The
+        // corpus carries the generation it was read at, so a write during the build only
+        // makes the next call rebuild.
+        let corpus = Corpus::load_without_sync(&self.files)?;
+        let resolver = Resolver::owned(&corpus.docs);
+        let data = Arc::new(data::graph_data_with_resolver(&corpus.docs, &resolver)?);
+        let snapshot = Arc::new(GraphSnapshot { data, resolver });
+        #[cfg(test)]
+        self.cache.record_build();
+        *self.lock_cache()? = Some((corpus.generation, Arc::clone(&snapshot)));
+        Ok(snapshot)
+    }
+
+    fn lock_cache(&self) -> Result<std::sync::MutexGuard<'_, CachedSnapshot>, WikiError> {
+        self.cache
+            .data
+            .lock()
+            .map_err(|_| WikiError::Index("graph cache poisoned".into()))
     }
 
     /// Links that point at `path` (a vault-relative path, with or without `.md`).
     pub fn backlinks(&self, path: &str) -> Result<Vec<GraphEdge>, WikiError> {
         let snapshot = self.snapshot()?;
         let data = &snapshot.data;
-        let target = data::canonical_graph_path(&data, path);
+        let target = data::canonical_graph_path(data, path);
         Ok(data
             .edges
             .iter()
@@ -106,7 +110,7 @@ impl<'a> Graph<'a> {
     pub fn outgoing(&self, path: &str) -> Result<Vec<GraphEdge>, WikiError> {
         let snapshot = self.snapshot()?;
         let data = &snapshot.data;
-        let source = data::canonical_graph_path(&data, path);
+        let source = data::canonical_graph_path(data, path);
         Ok(data
             .edges
             .iter()

@@ -15,8 +15,20 @@ pub(crate) fn fold_text(text: &str) -> String {
 }
 
 /// `index.md` and `log.md` are generated catalogs, not knowledge: they stay out of search.
+/// Generated pages: indexed for links and frontmatter, but kept out of search and embedding.
+const SYSTEM_PAGES: [&str; 2] = ["wiki/index.md", "wiki/log.md"];
+
 pub(crate) fn is_system_page(rel_path: &str) -> bool {
-    matches!(rel_path, "wiki/index.md" | "wiki/log.md")
+    SYSTEM_PAGES.contains(&rel_path)
+}
+
+/// `SYSTEM_PAGES` as an SQL list, for `rel_path NOT IN (...)`.
+pub(crate) fn system_pages_sql() -> String {
+    let quoted: Vec<String> = SYSTEM_PAGES
+        .iter()
+        .map(|path| format!("'{path}'"))
+        .collect();
+    format!("({})", quoted.join(", "))
 }
 
 fn collection_of(rel_path: &str) -> &'static str {

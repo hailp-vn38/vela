@@ -976,34 +976,20 @@ async fn knowledge_events_pushes_sync_status_changes() {
 
 #[tokio::test]
 async fn concurrent_sync_post_returns_conflict() {
-    let (base, temp_root, handle, service, gate) = sync_sse_fixture_server().await;
+    let (base, temp_root, handle, service, _gate) = sync_sse_fixture_server().await;
     let web_token = admin_web_token::admin_web_token(
         &reqwest::Client::new(),
         base.trim_end_matches("/api/admin"),
     )
     .await;
-    let _write_guard = gate.write().await;
     let client = reqwest::Client::new();
-    let first_client = client.clone();
     let url = format!("{base}/knowledge/sync");
-    let first_token = web_token.clone();
-    let first = tokio::spawn(async move {
-        first_client
-            .post(url)
-            .bearer_auth(first_token)
-            .send()
-            .await
-            .unwrap()
-    });
-    tokio::time::timeout(std::time::Duration::from_secs(2), async {
-        while !service.is_sync_in_progress() {
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .expect("first sync request should claim the sync slot");
+
+    // Sync takes the write gate only while a merge rewrites files, so the gate no longer keeps
+    // a run in progress; claim the run slot directly as a running sync would.
+    let running = service.claim_sync_slot_for_test();
     let second = client
-        .post(format!("{base}/knowledge/sync"))
+        .post(&url)
         .bearer_auth(&web_token)
         .send()
         .await
@@ -1013,9 +999,15 @@ async fn concurrent_sync_post_returns_conflict() {
         second.json::<Value>().await.unwrap()["error"]["code"],
         "sync_in_progress"
     );
-    drop(_write_guard);
-    let first = first.await.unwrap();
-    assert_ne!(first.status(), StatusCode::CONFLICT);
+    drop(running);
+
+    let after = client
+        .post(&url)
+        .bearer_auth(&web_token)
+        .send()
+        .await
+        .unwrap();
+    assert_ne!(after.status(), StatusCode::CONFLICT);
     handle.abort();
     let _ = std::fs::remove_dir_all(temp_root);
 }

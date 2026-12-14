@@ -17,7 +17,6 @@ pub(crate) use store::fold_text;
 use crate::vault::Scope;
 use crate::{EmbeddingProvider, WikiError};
 use rusqlite::Connection;
-use rusqlite::functions::FunctionFlags;
 use rusqlite::params_from_iter;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -64,15 +63,7 @@ impl Index {
     }
 
     pub(crate) fn generation(&self) -> Result<i64, WikiError> {
-        let conn = self.conn()?;
-        let value: String = conn.query_row(
-            "SELECT value FROM meta WHERE key = 'generation'",
-            [],
-            |row| row.get(0),
-        )?;
-        value
-            .parse()
-            .map_err(|error| WikiError::Index(format!("invalid index generation: {error}")))
+        read_generation(&*self.conn()?)
     }
 
     pub(crate) fn embedder(&self) -> &Arc<dyn EmbeddingProvider> {
@@ -88,15 +79,6 @@ impl Index {
             return Ok(HashMap::new());
         }
         let conn = self.conn()?;
-        conn.create_scalar_function(
-            "wiki_first_prose_snippet",
-            1,
-            FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
-            |context| {
-                let body: String = context.get(0)?;
-                Ok(first_prose_snippet(&body))
-            },
-        )?;
 
         let mut snippets = HashMap::with_capacity(paths.len());
         for chunk in paths.chunks(400) {
@@ -122,45 +104,24 @@ impl Index {
         Ok(snippets)
     }
 
-    /// Whether any requested document body contains one of the ASCII-lowered terms.
-    pub(crate) fn body_contains_any(
-        &self,
-        paths: &[String],
-        terms: &[String],
-    ) -> Result<bool, WikiError> {
-        if paths.is_empty() || terms.is_empty() {
-            return Ok(false);
-        }
+    /// Indexed bodies of the requested documents, in no particular order.
+    pub(crate) fn bodies(&self, paths: &[String]) -> Result<Vec<String>, WikiError> {
         let conn = self.conn()?;
-        for path_chunk in paths.chunks(400) {
-            for term_chunk in terms.chunks(400) {
-                let path_placeholders = (1..=path_chunk.len())
-                    .map(|index| format!("?{index}"))
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                let first_term = path_chunk.len() + 1;
-                let term_matches = (first_term..first_term + term_chunk.len())
-                    .map(|index| format!("instr(lower(raw_body), ?{index}) > 0"))
-                    .collect::<Vec<_>>()
-                    .join(" OR ");
-                let query = format!(
-                    "SELECT EXISTS(
-                         SELECT 1 FROM documents
-                         WHERE rel_path IN ({path_placeholders})
-                           AND ({term_matches})
-                     )"
-                );
-                let matched: bool = conn.query_row(
-                    &query,
-                    params_from_iter(path_chunk.iter().chain(term_chunk.iter())),
-                    |row| row.get(0),
-                )?;
-                if matched {
-                    return Ok(true);
-                }
+        let mut bodies = Vec::with_capacity(paths.len());
+        for chunk in paths.chunks(400) {
+            let placeholders = (1..=chunk.len())
+                .map(|index| format!("?{index}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let query =
+                format!("SELECT raw_body FROM documents WHERE rel_path IN ({placeholders})");
+            let mut statement = conn.prepare(&query)?;
+            let rows = statement.query_map(params_from_iter(chunk.iter()), |row| row.get(0))?;
+            for body in rows {
+                bodies.push(body?);
             }
         }
-        Ok(false)
+        Ok(bodies)
     }
 
     /// Find wiki documents whose indexed body may contain any of the given names.
@@ -191,12 +152,15 @@ impl Index {
 
         let query = phrases.join(" OR ");
         let conn = self.conn()?;
-        const SQL: &str = "SELECT d.rel_path
+        let sql = format!(
+            "SELECT d.rel_path
              FROM documents_fts CROSS JOIN documents d ON d.id = documents_fts.rowid
              WHERE documents_fts MATCH ?1
                AND d.collection = 'wiki'
-               AND d.rel_path NOT IN ('wiki/index.md', 'wiki/log.md')";
-        let mut statement = conn.prepare_cached(SQL)?;
+               AND d.rel_path NOT IN {}",
+            store::system_pages_sql()
+        );
+        let mut statement = conn.prepare_cached(&sql)?;
         let rows = statement.query_map([query.as_str()], |row| row.get(0))?;
         let paths: HashSet<String> = rows.collect::<Result<_, _>>()?;
         Ok(Some(paths))
@@ -227,6 +191,19 @@ impl Index {
     }
 }
 
+/// The index generation, which every document write advances.
+pub(crate) fn read_generation(conn: &Connection) -> Result<i64, WikiError> {
+    let value: String = conn.query_row(
+        "SELECT value FROM meta WHERE key = 'generation'",
+        [],
+        |row| row.get(0),
+    )?;
+    value
+        .parse()
+        .map_err(|error| WikiError::Index(format!("invalid index generation: {error}")))
+}
+
+/// First line of prose: not blank, a heading, a quote, a code fence or a rule.
 fn first_prose_snippet(body: &str) -> Option<String> {
     body.lines()
         .map(str::trim)

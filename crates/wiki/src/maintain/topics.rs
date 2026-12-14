@@ -75,6 +75,8 @@ pub(super) fn unsynthesized_topics(docs: &[Doc], index: &Index) -> Result<Vec<St
         .filter_map(|edge| Some((edge.source_rel_path, edge.resolved_rel_path?)))
         .collect();
     let synthesis_paths: Vec<String> = syntheses.iter().map(|doc| doc.path.clone()).collect();
+    // Read and lowercase synthesis bodies once, and only if some topic needs them.
+    let mut synthesis_bodies: Option<Vec<String>> = None;
     let mut unsynthesized = Vec::new();
     for (topic, sources) in topic_sources {
         let lower = topic.to_ascii_lowercase();
@@ -105,6 +107,9 @@ pub(super) fn unsynthesized_topics(docs: &[Doc], index: &Index) -> Result<Vec<St
                     || linked.contains(&(source.path.clone(), synth.path.clone()))
             })
         });
+        if metadata_covered || linked_covered {
+            continue;
+        }
 
         let mut body_terms = vec![lower.clone()];
         if leaf.len() >= 3 && !body_terms.iter().any(|term| term == leaf) {
@@ -122,10 +127,21 @@ pub(super) fn unsynthesized_topics(docs: &[Doc], index: &Index) -> Result<Vec<St
                 }
             }
         }
-        let body_covered = !metadata_covered
-            && !linked_covered
-            && index.body_contains_any(&synthesis_paths, &body_terms)?;
-        if !metadata_covered && !linked_covered && !body_covered {
+        if synthesis_bodies.is_none() {
+            synthesis_bodies = Some(
+                index
+                    .bodies(&synthesis_paths)?
+                    .into_iter()
+                    .map(|body| body.to_ascii_lowercase())
+                    .collect(),
+            );
+        }
+        let body_covered = synthesis_bodies
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .any(|body| body_terms.iter().any(|term| body.contains(term.as_str())));
+        if !body_covered {
             unsynthesized.push(topic);
         }
     }

@@ -172,6 +172,9 @@ fn schema_version_mismatch_rebuilds() {
     assert_eq!(stale, 0);
 }
 
+/// `raw_target`, `target_path_spec`, heading, alias, link type and line of a stored link.
+type LinkRow = (String, String, Option<String>, Option<String>, String, i64);
+
 #[test]
 fn index_stores_frontmatter_tags_and_every_link_field() {
     let dir = TempDir::new().unwrap();
@@ -212,7 +215,7 @@ fn index_stores_frontmatter_tags_and_every_link_field() {
         serde_json::json!(["Front"])
     );
 
-    let links: Vec<(String, String, Option<String>, Option<String>, String, i64)> = conn
+    let links: Vec<LinkRow> = conn
         .prepare(
             "SELECT raw_target, target_path_spec, target_heading, display_alias, link_type, line_number
              FROM document_links WHERE document_id = (SELECT id FROM documents WHERE rel_path = ?1)

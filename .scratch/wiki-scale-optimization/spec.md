@@ -1,6 +1,6 @@
 # Tối ưu wiki cho vault lớn
 
-Status: implemented; tickets 01–10 are implemented. The full `vela-server` package gate is pending an opt-in model test; follow-ups 11 and 12 remain in triage.
+Status: implemented; tickets 01–07 and 10 are resolved. Tickets 08 and 09 are implemented and wait only for the full `vela-server` package gate, which stops at an opt-in model test; follow-ups 11 and 12 remain in triage.
 
 Thiết kế chi tiết: `docs/knowledge/wiki-scale-optimization.md`.
 

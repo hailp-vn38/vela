@@ -2414,10 +2414,10 @@ onMounted(() => {
       void refreshTree()
       scheduleKnowledgeRefresh()
     } else if (event.type === 'changed' || event.type === 'external') {
+      const paths = event.paths ?? []
       if (requiresFullTreeRefresh(event)) {
         void refreshTree()
-      } else {
-        const paths = event.paths ?? []
+      } else if (paths.length) {
         void queueKnowledgeTreeUpdate(paths).then(() => reloadSelectedKnowledgePage(paths))
       }
       scheduleKnowledgeRefresh()

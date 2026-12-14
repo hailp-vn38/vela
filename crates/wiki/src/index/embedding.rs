@@ -49,8 +49,10 @@ impl Index {
         if stored.as_deref() != Some(current) {
             conn.execute("DELETE FROM chunk_vectors", [])?;
             conn.execute(
-                "UPDATE documents SET needs_embedding = 1
-                 WHERE rel_path NOT IN ('wiki/index.md', 'wiki/log.md')",
+                &format!(
+                    "UPDATE documents SET needs_embedding = 1 WHERE rel_path NOT IN {}",
+                    super::store::system_pages_sql()
+                ),
                 [],
             )?;
             conn.execute(

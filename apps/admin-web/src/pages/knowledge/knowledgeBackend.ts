@@ -39,7 +39,7 @@ class HttpAdminKnowledgeBackend implements AdminKnowledgeBackend {
       onChanged: (paths, truncated) => this.changeListeners.forEach(listener => listener({
         type: 'external', origin: 'server', paths, ...(truncated ? { truncated: true } : {}),
       })),
-      onResync: () => this.changeListeners.forEach(listener => listener({ type: 'external', origin: 'server', paths: [] })),
+      onResync: () => this.changeListeners.forEach(listener => listener({ type: 'external', origin: 'server', paths: [], truncated: true })),
       onSyncStatus: status => this.syncListeners.forEach(listener => listener(status)),
     }, abort.signal)
   }
@@ -92,6 +92,33 @@ class HttpAdminKnowledgeBackend implements AdminKnowledgeBackend {
   }
 
   async apply(change: Change): Promise<unknown> {
+    const result = await this.send(change)
+    this.publishApplied(change, result)
+    return result
+  }
+
+  /** Tell listeners which paths a successful write touched, as the server's poller will later. */
+  private publishApplied(change: Change, result: unknown) {
+    if (change.type === 'reindex') {
+      this.publish({ type: 'reindexed' })
+      return
+    }
+    if (change.type === 'create_source') return
+    const value = result && typeof result === 'object' ? result as { path?: unknown; created?: unknown } : {}
+    const paths = [
+      ...('path' in change ? [change.path] : []),
+      ...(change.type === 'move' ? [change.from, change.to] : []),
+      ...(typeof value.path === 'string' ? [value.path] : []),
+      ...(Array.isArray(value.created) ? value.created.filter((path): path is string => typeof path === 'string') : []),
+    ]
+    const unique = [...new Set(paths.filter(path => path.length > 0))]
+    if (!unique.length) return
+    // A folder path is incremental; any other non-Markdown path needs the physical tree reloaded.
+    const truncated = change.type !== 'create_folder' && unique.some(path => !path.toLowerCase().endsWith('.md'))
+    this.publish({ type: 'changed', paths: unique, origin: 'ui', ...(truncated ? { truncated: true } : {}) })
+  }
+
+  private async send(change: Change): Promise<unknown> {
     switch (change.type) {
       case 'write': {
         const raw = change.path.startsWith('raw/')
@@ -142,13 +169,10 @@ class HttpAdminKnowledgeBackend implements AdminKnowledgeBackend {
           path: change.path, expected_sha256: change.expect,
           name: change.name ?? change.path.split('/').pop(), provenance: change.provenance ?? 'admin:manual',
         }))
-      case 'create_folder': {
-        const result = await this.request<{ path: string }>('/api/admin/knowledge/folders', jsonRequest('POST', {
+      case 'create_folder':
+        return this.request<{ path: string }>('/api/admin/knowledge/folders', jsonRequest('POST', {
           space: change.space, parent_path: change.parentPath, name: change.name,
         }))
-        this.publish({ type: 'changed', paths: [result.path], origin: 'ui' })
-        return result
-      }
       case 'create_source':
         return this.request('/api/admin/knowledge/sources', jsonRequest('POST', {
           name: change.name, provenance: change.provenance, content: change.content,

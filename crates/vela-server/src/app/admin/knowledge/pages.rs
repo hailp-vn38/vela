@@ -180,10 +180,24 @@ fn list_items(
     space: BrowserSpaceParam,
     limit: usize,
 ) -> Result<Vec<Value>, ::wiki::WikiError> {
-    Ok(wiki
-        .list_paths(space.scope(), limit)?
+    // A file removed between the index sync and the read is skipped; ask for more paths so
+    // the list still holds `limit` pages while the vault has them.
+    let mut wanted = limit;
+    let pages = loop {
+        let paths = wiki.list_paths(space.scope(), wanted)?;
+        let exhausted = paths.len() < wanted;
+        let pages: Vec<_> = paths
+            .iter()
+            .filter_map(|path| wiki.files().read(path).ok())
+            .take(limit)
+            .collect();
+        if pages.len() == limit || exhausted {
+            break pages;
+        }
+        wanted += limit - pages.len();
+    };
+    Ok(pages
         .into_iter()
-        .filter_map(|path| wiki.files().read(&path).ok())
         .map(|page| {
             let info = page_info(&page);
             let excerpt: String = page.content.chars().take(240).collect();
