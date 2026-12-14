@@ -1,10 +1,10 @@
 //! Keeping FTS rows in step with files on disk.
 
 use super::Index;
-use super::store::{FileState, is_system_page, remove_document, upsert_document};
+use super::store::{FileState, remove_document, upsert_document};
 use crate::WikiError;
 use crate::vault::Revision;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::time::UNIX_EPOCH;
 
@@ -34,9 +34,7 @@ fn collect(dir: &Path, root: &Path, out: &mut Vec<(String, i64, u64)>) -> Result
         } else if metadata.is_file() && name.ends_with(".md") {
             let relative = path.strip_prefix(root).unwrap_or(&path);
             let rel = relative.to_string_lossy().replace('\\', "/");
-            if !is_system_page(&rel) {
-                out.push((rel, mtime_ms(&metadata), metadata.len()));
-            }
+            out.push((rel, mtime_ms(&metadata), metadata.len()));
         }
     }
     Ok(())
@@ -62,8 +60,10 @@ impl Index {
             }
             self.index_from_disk(&conn, rel)?;
         }
+        let on_disk_paths: HashSet<&str> =
+            on_disk.iter().map(|(path, _, _)| path.as_str()).collect();
         for rel in stored.keys() {
-            if !on_disk.iter().any(|(path, _, _)| path == rel) {
+            if !on_disk_paths.contains(rel.as_str()) {
                 remove_document(&conn, rel)?;
             }
         }
@@ -80,9 +80,6 @@ impl Index {
     }
 
     fn index_from_disk(&self, conn: &rusqlite::Connection, rel: &str) -> Result<(), WikiError> {
-        if is_system_page(rel) {
-            return remove_document(conn, rel);
-        }
         let path = self.root.join(rel);
         let bytes = match std::fs::read(&path) {
             Ok(bytes) => bytes,

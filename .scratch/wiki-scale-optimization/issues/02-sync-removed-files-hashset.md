@@ -1,6 +1,6 @@
 # 02: Bỏ vòng O(n²) khi `Index::sync` dò file đã xoá
 
-Status: ready-for-agent
+Status: resolved
 Spec: ../spec.md (user stories 1, 2)
 Thiết kế: docs/knowledge/wiki-scale-optimization.md#giai-đoạn-1-link-và-frontmatter-vào-sqlite (bước 6)
 
@@ -14,5 +14,11 @@ Thiết kế: docs/knowledge/wiki-scale-optimization.md#giai-đoạn-1-link-và-
 
 ## Tiêu chí xong
 
-- [ ] Test trong `index/tests.rs`: xoá một file trên đĩa rồi sync thì dòng của file đó mất khỏi `documents`; các file khác giữ nguyên (thêm test nếu chưa có).
-- [ ] `scripts/agent-test.sh` cho `wiki` PASS.
+- [x] Test trong `index/tests.rs`: xoá một file trên đĩa rồi sync thì dòng của file đó mất khỏi `documents`; các file khác giữ nguyên (thêm test nếu chưa có).
+- [x] `scripts/agent-test.sh` cho `wiki` PASS.
+
+## Comments
+
+- `scripts/agent-test.sh targeted sync_removes_deleted_documents_and_preserves_remaining_documents wiki` PASS (1 passed).
+- `scripts/agent-test.sh package wiki` PASS (13 passed; test target rỗng cũng PASS).
+- `scripts/agent-test.sh run -- cargo fmt --all -- --check` và `scripts/agent-test.sh run -- git diff --check` PASS.

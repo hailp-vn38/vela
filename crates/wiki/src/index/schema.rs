@@ -6,7 +6,7 @@ use rusqlite::functions::FunctionFlags;
 use std::path::Path;
 
 /// Bump when the index layout changes; a different stored version rebuilds the file.
-pub(crate) const INDEX_SCHEMA_VERSION: u32 = 1;
+pub(crate) const INDEX_SCHEMA_VERSION: u32 = 2;
 
 const DDL: &str = "
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -20,9 +20,24 @@ CREATE TABLE IF NOT EXISTS documents (
     content_hash TEXT NOT NULL,
     byte_size INTEGER NOT NULL,
     mtime_ms INTEGER NOT NULL,
-    needs_embedding INTEGER NOT NULL DEFAULT 1
+    needs_embedding INTEGER NOT NULL DEFAULT 1,
+    frontmatter_json TEXT,
+    raw_yaml TEXT,
+    tags TEXT NOT NULL DEFAULT '[]',
+    frontmatter_tags TEXT NOT NULL DEFAULT '[]'
 );
 CREATE INDEX IF NOT EXISTS idx_docs_collection ON documents(collection);
+
+CREATE TABLE IF NOT EXISTS document_links (
+    document_id INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    raw_target TEXT NOT NULL,
+    target_path_spec TEXT NOT NULL,
+    target_heading TEXT,
+    display_alias TEXT,
+    link_type TEXT NOT NULL,
+    line_number INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_document_links_doc ON document_links(document_id);
 
 CREATE VIRTUAL TABLE IF NOT EXISTS documents_fts USING fts5(
     title, headings, body, tags,
