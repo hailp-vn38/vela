@@ -121,3 +121,20 @@ Giới hạn đã biết: `Wiki` mở ở chế độ chỉ đọc vẫn đọc 
 4. Giai đoạn 4: khi số chunk vượt khoảng 100 nghìn.
 
 Trước giai đoạn 1, nên đo thời gian `graph().data`, `maintain().status()`, `maintain().lint()` và `Index::sync()` trên một vault mẫu khoảng 5.000 file, để có mốc so sánh. Đo lại các mục này sau giai đoạn 1.
+
+## Số đo
+
+### Trước giai đoạn 1
+
+- Máy: MacBook Pro, Apple M1 Pro, 16 GB RAM, macOS 27.0 (arm64).
+- Vault mẫu: 5.000 file Markdown — 500 nguồn, 250 entity, 250 concept, 1.500 trang tóm tắt nguồn và 2.500 synthesis.
+- Lệnh: `WIKI_SCALE_BENCH=1 scripts/agent-test.sh targeted wiki_scale_benchmark wiki`.
+
+| Thao tác | Thời gian |
+|---|---:|
+| `Wiki::open` lần đầu | 1.802 s |
+| `Wiki::open` lần hai, index không đổi | 0.101 s |
+| `graph().data` | 1.422 s |
+| `graph().backlinks` | 1.369 s |
+| `maintain().status()` | 0.365 s |
+| `maintain().lint()` | 3.358 s |

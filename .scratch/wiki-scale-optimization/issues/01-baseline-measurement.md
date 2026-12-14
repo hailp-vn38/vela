@@ -1,6 +1,6 @@
 # 01: Đo mốc trên vault mẫu 5.000 file
 
-Status: ready-for-agent
+Status: resolved
 Spec: ../spec.md (user story 8)
 Thiết kế: docs/knowledge/wiki-scale-optimization.md#thứ-tự-đề-xuất
 
@@ -16,5 +16,10 @@ Có số đo trước khi đổi code, để so với sau giai đoạn 1 và quy
 
 ## Tiêu chí xong
 
-- [ ] Chạy được bằng `WIKI_SCALE_BENCH=1 scripts/agent-test.sh targeted <tên test> wiki`; không có biến môi trường thì test kết thúc ngay và PASS.
-- [ ] Tài liệu có bảng số đo mốc.
+- [x] Chạy được bằng `WIKI_SCALE_BENCH=1 scripts/agent-test.sh targeted <tên test> wiki`; không có biến môi trường thì test kết thúc ngay và PASS.
+- [x] Tài liệu có bảng số đo mốc.
+
+## Comments
+
+- `scripts/agent-test.sh targeted wiki_scale_benchmark wiki` PASS khi tắt biến môi trường (test thoát trong 0.00s) và khi bật `WIKI_SCALE_BENCH=1`.
+- Đã ghi số đo một lượt chạy trên vault mẫu 5.000 file ở mục `Số đo` trong tài liệu thiết kế.
