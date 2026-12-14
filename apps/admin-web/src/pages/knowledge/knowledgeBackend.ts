@@ -36,7 +36,9 @@ class HttpAdminKnowledgeBackend implements AdminKnowledgeBackend {
     const abort = new AbortController()
     this.streamAbort = abort
     void this.listen({
-      onChanged: paths => this.changeListeners.forEach(listener => listener({ type: 'external', origin: 'server', paths })),
+      onChanged: (paths, truncated) => this.changeListeners.forEach(listener => listener({
+        type: 'external', origin: 'server', paths, ...(truncated ? { truncated: true } : {}),
+      })),
       onResync: () => this.changeListeners.forEach(listener => listener({ type: 'external', origin: 'server', paths: [] })),
       onSyncStatus: status => this.syncListeners.forEach(listener => listener(status)),
     }, abort.signal)
@@ -46,6 +48,10 @@ class HttpAdminKnowledgeBackend implements AdminKnowledgeBackend {
     if (this.changeListeners.size || this.syncListeners.size) return
     this.streamAbort?.abort()
     this.streamAbort = undefined
+  }
+
+  private publish(event: KnowledgeChangeEvent) {
+    this.changeListeners.forEach(listener => listener(event))
   }
 
   tree(space: KnowledgeSpace) {
@@ -136,10 +142,13 @@ class HttpAdminKnowledgeBackend implements AdminKnowledgeBackend {
           path: change.path, expected_sha256: change.expect,
           name: change.name ?? change.path.split('/').pop(), provenance: change.provenance ?? 'admin:manual',
         }))
-      case 'create_folder':
-        return this.request('/api/admin/knowledge/folders', jsonRequest('POST', {
+      case 'create_folder': {
+        const result = await this.request<{ path: string }>('/api/admin/knowledge/folders', jsonRequest('POST', {
           space: change.space, parent_path: change.parentPath, name: change.name,
         }))
+        this.publish({ type: 'changed', paths: [result.path], origin: 'ui' })
+        return result
+      }
       case 'create_source':
         return this.request('/api/admin/knowledge/sources', jsonRequest('POST', {
           name: change.name, provenance: change.provenance, content: change.content,

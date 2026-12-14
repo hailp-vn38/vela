@@ -27,8 +27,8 @@ export type VaultChange =
   | { type: 'reindex'; force: boolean }
 export type Applied = { paths: string[]; revision: string | null }
 export type VaultEvent =
-  | { type: 'changed'; paths: string[]; origin: 'ui' | 'mcp' | 'server' }
-  | { type: 'external'; paths: string[] }
+  | { type: 'changed'; paths: string[]; origin: 'ui' | 'mcp' | 'server'; truncated?: boolean }
+  | { type: 'external'; paths: string[]; truncated?: boolean }
   | { type: 'reindexed'; stats: { raw_documents: number; wiki_pages: number; total_chunks: number } }
   | { type: 'lock'; writable: boolean }
 
@@ -99,6 +99,7 @@ export type Change =
 export type KnowledgeChangeEvent = {
   type: 'changed' | 'external' | 'reindexed'
   paths?: string[]
+  truncated?: boolean
   origin?: 'ui' | 'mcp' | 'server' | 'external'
   status?: KnowledgeStatus
 }
@@ -355,6 +356,7 @@ class MemoryAdminKnowledgeBackend implements AdminKnowledgeBackend {
     if (change.type === 'create_folder') {
       const path = `${change.parentPath}/${change.name}`
       this.addParentFolders(change.space, path + '/.folder')
+      this.publish({ type: 'changed', paths: [path], origin: 'ui' })
       return { path }
     }
     if (change.type === 'create_source') return { id: 'memory-source', version: 1, name: change.name, provenance: change.provenance, sha256: '' }
@@ -416,11 +418,12 @@ function treeFromAdmin(items: KnowledgeTreeNode[], scope: Scope): VaultTreeNode 
 }
 
 function translateEvent(event: KnowledgeChangeEvent): VaultEvent {
-  if (event.type === 'external') return { type: 'external', paths: event.paths ?? [] }
+  if (event.type === 'external') return { type: 'external', paths: event.paths ?? [], ...(event.truncated === undefined ? {} : { truncated: event.truncated }) }
   if (event.type === 'reindexed') return { type: 'reindexed', stats: {
     raw_documents: Number(event.status?.raw_documents ?? 0), wiki_pages: Number(event.status?.wiki_pages ?? event.status?.document_count ?? 0), total_chunks: 0,
   } }
-  return { type: 'changed', paths: event.paths ?? [], origin: event.origin === 'mcp' || event.origin === 'server' ? event.origin : 'ui' }
+  return { type: 'changed', paths: event.paths ?? [], origin: event.origin === 'mcp' || event.origin === 'server' ? event.origin : 'ui',
+    ...(event.truncated === undefined ? {} : { truncated: event.truncated }) }
 }
 
 function applied(result: unknown, fallbackPath?: string): Applied {

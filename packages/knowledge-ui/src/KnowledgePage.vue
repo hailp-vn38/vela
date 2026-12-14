@@ -2,6 +2,7 @@
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Network, Link2, Copy, Download, FileText, Folder, FolderOpen, FolderPlus, FolderUp, FilePlus2, Pencil, ChevronsUp, BookOpen, ArrowUpRight, ChevronDown, ChevronRight, Search, Settings, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Columns2, SquarePlus, X } from '@lucide/vue'
 import { renderMarkdown, markdownOutline } from './lib/markdown'
+import { applyTreePaths, type TreeNode, type TreePathChange } from './lib/treePaths'
 import { renderMermaidBlocks } from './mermaidRenderer'
 import { renderTradingChartBlocks } from './tradingChartRenderer'
 import { useTheme } from './integration'
@@ -36,8 +37,8 @@ type Hit = {
   match_line?: number
   score?: number
 }
-type TreeNode = { type: 'file' | 'folder'; space: TreeSpace; path: string; name: string; editable: boolean; id?: string; revision?: number; status?: string; has_staged_draft?: boolean }
 type RecentItem = { space: TreeSpace; path: string; title: string; id?: string }
+type TreeRow = { kind: 'node'; key: string; node: TreeNode } | { kind: 'inline-note'; key: string; folder: string; root: boolean }
 type OpenMode = 'current' | 'tab' | 'side'
 type Health = { health: string; document_count: number; last_complete_scan_at: number | null }
 type Source = { id: string; version: number; name: string; provenance: string; sha256: string }
@@ -544,6 +545,15 @@ const newNoteName = ref('')
 /** What the inline Explorer row creates: a Markdown note, or a folder. */
 const newNodeKind = ref<'note' | 'folder'>('note')
 const treeHolder = ref<HTMLElement | null>(null)
+const TREE_ROW_HEIGHT = 33
+const TREE_OVERSCAN = 8
+const treeScrollTop = ref(0)
+const treeViewportHeight = ref(0)
+let treeHolderObserver: ResizeObserver | undefined
+function updateTreeViewport() {
+  treeScrollTop.value = treeHolder.value?.scrollTop ?? 0
+  treeViewportHeight.value = treeHolder.value?.clientHeight ?? 0
+}
 const editorSavedBody = ref('')
 const editorExpectedRevision = ref<string | number | null>(null)
 const editConflict = ref<{ path: DocPath; current: string; mine: string } | null>(null)
@@ -607,7 +617,6 @@ async function confirmInlineFolder() {
     openFolders.value = new Set([...openFolders.value, ...parts.map((_, index) =>
       base + '/' + parts.slice(0, index + 1).join('/')), base])
     cancelInlineNote()
-    await refreshTree()
     selectedPath.value = created.path
   } catch (cause) { error.value = formatApiError(cause) }
   finally { busy.value = false }
@@ -668,8 +677,6 @@ async function createPendingRawFile() {
     pendingRawFile.value = null
     selectedPath.value = rawFile.value.path || pending.path
     recordRecentItem({ space: 'raw', path: selectedPath.value, title: title.value })
-    await refreshTree()
-    await refreshHealth()
   } catch (cause) {
     error.value = formatApiError(cause)
   } finally { busy.value = false }
@@ -892,8 +899,6 @@ async function uploadRawBatch(items: UploadItem[], targetFolderPath?: string) {
       .replace('{skipped}', String(skipped))
       .replace('{ignored}', String(ignored))
     if (failed.length > 0) error.value = t('knowledgeV3.folderUploadFailed') + ' ' + failed.join(', ')
-    await refreshTree()
-    await refreshHealth()
   } catch (cause) {
     error.value = formatApiError(cause)
   } finally {
@@ -971,8 +976,6 @@ async function uploadSingleFiles(files: File[], targetFolderPath?: string) {
         path: selectedPath.value,
         title: title.value,
       })
-      await refreshTree()
-      await refreshHealth()
     }
   } catch (cause) {
     error.value = formatApiError(cause)
@@ -1128,6 +1131,8 @@ function refreshGraph() {
   graphReloadToken.value++
 }
 let treeRequestVersion = 0
+let treePathUpdateQueue: Promise<void> = Promise.resolve()
+let knowledgeRefreshTimer: ReturnType<typeof setTimeout> | undefined
 const rawFile = ref<RawFile | null>(null)
 const newFileName = ref('')
 const folderPath = ref('wiki')
@@ -1577,7 +1582,6 @@ async function importSource() {
     sourceContent.value = ''
     sourceProvenance.value = ''
     await refreshSources()
-    await refreshTree()
   } catch (cause) { error.value = formatApiError(cause) }
   finally { busy.value = false }
 }
@@ -1594,11 +1598,7 @@ async function publish() {
       resetExplorer('wiki')
       await refreshTree()
       await openPage(record.id)
-    } else {
-      await refreshTree()
     }
-    refreshGraph()
-    await refreshHealth()
     if (q.value.trim()) await search()
     else await listPages()
   } catch (cause) { error.value = formatApiError(cause) }
@@ -1779,11 +1779,8 @@ async function save() {
     selected.value = page
     editorExpectedRevision.value = page.revision
     newFileName.value = ''
-    await refreshTree()
-    const physical = tree.value.find(n => n.space === 'wiki' && n.id === page.id)
-    if (physical) selectedPath.value = physical.path
-    refreshGraph()
-    await refreshHealth()
+    const savedPath = (page as Page & { relative_path?: string }).relative_path ?? page.id
+    if (savedPath.startsWith('wiki/')) selectedPath.value = savedPath
     if (q.value.trim()) await search()
     else await listPages()
   } catch (cause) {
@@ -1815,9 +1812,6 @@ async function resolveEditConflict(choice: 'keep' | 'reload') {
     editorExpectedRevision.value = latest.revision
     editConflict.value = null
     selectedPath.value = latest.path.replace(/^sources\//, 'raw/')
-    await refreshTree()
-    await refreshHealth()
-    refreshGraph()
   } catch (cause) {
     if (cause instanceof VaultError && cause.kind === 'conflict' && cause.current != null) {
       editConflict.value = { ...pending, current: String(cause.current) }
@@ -1832,8 +1826,6 @@ async function rebuild() {
   error.value = ''
   try {
     await knowledgeBackend.apply({ type: 'reindex', force: false })
-    await refreshHealth()
-    refreshGraph()
   } catch (cause) { error.value = formatApiError(cause) }
   finally { busy.value = false }
 }
@@ -1869,6 +1861,85 @@ async function refreshTree() {
   } finally {
     if (requestVersion === treeRequestVersion) treeLoading.value = false
   }
+}
+function treeSpaceForPath(path: string): 'raw' | 'wiki' | null {
+  if (path === 'raw' || path.startsWith('raw/')) return 'raw'
+  if (path === 'wiki' || path.startsWith('wiki/')) return 'wiki'
+  return null
+}
+function knowledgeUiPath(path: string) {
+  return path === 'sources' ? 'raw' : path.replace(/^sources\//, 'raw/')
+}
+function isMissingKnowledgePath(cause: unknown) {
+  return (isApiError(cause) && cause.status === 404)
+    || (cause instanceof VaultError && cause.kind === 'not_found')
+}
+function queueKnowledgeTreeUpdate(paths: string[]) {
+  const update = treePathUpdateQueue.then(async () => {
+    const space = activeSpace.value
+    const requestVersion = treeRequestVersion
+    const changes = await Promise.all(paths.map(async (rawPath): Promise<TreePathChange | null> => {
+      const path = knowledgeUiPath(rawPath)
+      const pathSpace = treeSpaceForPath(path)
+      if (!pathSpace || pathSpace !== space || path === pathSpace) return null
+      if (!path.toLowerCase().endsWith('.md')) {
+        const existing = tree.value.find(node => node.space === pathSpace && node.path === path)
+        return {
+          space: pathSpace, path, node: {
+            type: 'folder', space: pathSpace, path, name: path.split('/').at(-1) ?? path,
+            editable: existing?.editable ?? knowledgeBackend.capabilities.write !== false,
+          },
+        } satisfies TreePathChange
+      }
+      try {
+        const detail = adminBackend
+          ? await adminBackend.read(path, pathSpace)
+          : await knowledgeBackend.read(toDocPath(path, pathSpace))
+        const metadata = detail as unknown as Record<string, unknown>
+        return {
+          space: pathSpace, path, node: {
+            type: 'file', space: pathSpace, path, name: path.split('/').at(-1) ?? path,
+            editable: knowledgeBackend.capabilities.write !== false,
+            ...(typeof metadata.id === 'string' ? { id: metadata.id } : pathSpace === 'wiki' ? { id: path } : {}),
+            ...(typeof metadata.revision === 'number' ? { revision: metadata.revision } : {}),
+            ...(typeof metadata.status === 'string' ? { status: metadata.status } : {}),
+            ...(typeof metadata.has_staged_draft === 'boolean' ? { has_staged_draft: metadata.has_staged_draft } : {}),
+            ...(typeof metadata.sha256 === 'string' ? { sha256: metadata.sha256 } : {}),
+          },
+        } satisfies TreePathChange
+      } catch (cause) {
+        if (isMissingKnowledgePath(cause)) return { space: pathSpace, path, node: null } satisfies TreePathChange
+        error.value = formatApiError(cause)
+        return null
+      }
+    }))
+    const pathChanges = changes.filter((change): change is TreePathChange => change !== null)
+    if (requestVersion !== treeRequestVersion || activeSpace.value !== space || pathChanges.length === 0) return
+    tree.value = applyTreePaths(tree.value, pathChanges)
+    const existingFolders = new Set(tree.value.filter(node => node.space === space && node.type === 'folder').map(node => node.path))
+    openFolders.value = new Set([space, ...[...openFolders.value].filter(path => existingFolders.has(path))])
+  })
+  treePathUpdateQueue = update.catch(cause => { error.value = formatApiError(cause) })
+  return treePathUpdateQueue
+}
+function reloadSelectedKnowledgePage(paths: string[]) {
+  if (viewMode.value === 'compose') return
+  const changed = new Set(paths.map(path => knowledgeUiPath(path)))
+  if (!changed.has(selectedPath.value)) return
+  if (selected.value) {
+    const node = tree.value.find(item => item.space === 'wiki' && item.type === 'file' && item.path === selectedPath.value)
+    if (node) void openPage(node.id ?? node.path, node.path)
+  } else if (rawFile.value) {
+    void openRawNote(selectedPath.value, title.value)
+  }
+}
+function scheduleKnowledgeRefresh() {
+  if (knowledgeRefreshTimer) clearTimeout(knowledgeRefreshTimer)
+  knowledgeRefreshTimer = setTimeout(() => {
+    knowledgeRefreshTimer = undefined
+    void refreshHealth()
+    refreshGraph()
+  }, 120)
 }
 function resetExplorer(space: TreeSpace, preserveSearch = false) {
   // The note on screen keeps its tab; the other space's note opens in a tab of its own.
@@ -2050,11 +2121,9 @@ async function importRawAsSource() {
         provenance: sourceProvenance.value.trim() || 'admin:manual' }) as Source
       sourceRef.value = imported.id + ':' + imported.version
       await refreshSources()
-      await refreshTree()
     } else {
       const applied = await knowledgeBackend.apply({ type: 'ingest_source', source: toDocPath(rawFile.value.path, 'raw') })
       const target = applied.paths.find(path => path.startsWith('wiki/') && path.endsWith('.md'))
-      await refreshTree()
       if (target) {
         resetExplorer('wiki')
         await refreshTree()
@@ -2075,17 +2144,20 @@ async function moveSelected() {
   if (!name) return
   busy.value = true
   try {
+    const space = rawFile.value ? 'raw' : 'wiki'
+    const destination = `${target}/${name}`
     const result = rawFile.value
-      ? await knowledgeBackend.apply({ type: 'move', from: toDocPath(node.path, 'raw'), to: toDocPath(`${target}/${name}`, 'raw') })
+      ? await knowledgeBackend.apply({ type: 'move', from: toDocPath(node.path, 'raw'), to: toDocPath(destination, 'raw') })
       : selected.value
-        ? await knowledgeBackend.apply({ type: 'move', from: toDocPath(selectedPath.value, 'wiki'), to: toDocPath(`${target}/${name}`, 'wiki') })
+        ? await knowledgeBackend.apply({ type: 'move', from: toDocPath(selectedPath.value, 'wiki'), to: toDocPath(destination, 'wiki') })
         : null
     if (result) {
-      await refreshTree()
-      selectedPath.value = result.paths[0]?.replace(/^sources\//, 'raw/').replace(/^wiki\//, 'wiki/') ?? selectedPath.value
-      const next = tree.value.find(n => n.path === selectedPath.value)
-      if (next) await chooseNode(next)
-      refreshGraph()
+      selectedPath.value = result.paths[0]?.replace(/^sources\//, 'raw/') ?? destination
+      const parentFolders = selectedPath.value.split('/').slice(0, -1)
+      openFolders.value = new Set([...openFolders.value, ...parentFolders.map((_, index) =>
+        parentFolders.slice(0, index + 1).join('/'))])
+      if (space === 'raw') await openRawNote(selectedPath.value, name)
+      else await openPage(selectedPath.value, selectedPath.value)
     }
   } catch (cause) {
     if (isApiError(cause) && cause.code === 'wiki_move_breaks_links') {
@@ -2116,11 +2188,8 @@ async function moveDraggedFile(space: 'raw' | 'wiki', source: string, folder: st
     if (destination === source) return
     await knowledgeBackend.apply({ type: 'move', from: toDocPath(source, space), to: toDocPath(destination, space) })
     selectedPath.value = destination
-    await refreshTree()
-    const moved = tree.value.find(node => node.path === destination && node.type === 'file')
-    if (moved) await chooseNode(moved)
-    await refreshHealth()
-    refreshGraph()
+    if (space === 'raw') await openRawNote(destination, renamed)
+    else await openPage(destination, destination)
   } catch (cause) { error.value = formatApiError(cause) }
   finally { busy.value = false }
 }
@@ -2142,9 +2211,6 @@ async function deletePaneNote(pane: WorkspacePane) {
       title.value = ''
       viewMode.value = 'graph'
     }
-    await refreshTree()
-    await refreshHealth()
-    refreshGraph()
   } catch (cause) { error.value = formatApiError(cause) }
   finally { busy.value = false }
 }
@@ -2173,6 +2239,31 @@ const editorLinkTargets = computed(() => wikiTargets.value.map(node => ({
 })))
 
 const readableNodes = computed(() => visibleTree.value.filter(node => node.path !== activeSpace.value))
+const treeRows = computed<TreeRow[]>(() => {
+  const rows = readableNodes.value.flatMap((node): TreeRow[] => {
+    const nodeRow: TreeRow = { kind: 'node', key: node.path, node }
+    if (node.type === 'folder' && newNoteFolder.value === node.path) {
+      return [nodeRow, { kind: 'inline-note', key: `new-note:${node.path}`, folder: node.path, root: false }]
+    }
+    return [nodeRow]
+  })
+  if (newNoteFolder.value === activeSpace.value) {
+    rows.push({ kind: 'inline-note', key: `new-note:${activeSpace.value}`, folder: activeSpace.value, root: true })
+  }
+  return rows
+})
+const virtualTreeWindow = computed(() => {
+  const viewportHeight = treeViewportHeight.value || TREE_ROW_HEIGHT * 12
+  const first = Math.min(treeRows.value.length,
+    Math.max(0, Math.floor(treeScrollTop.value / TREE_ROW_HEIGHT) - TREE_OVERSCAN))
+  const last = Math.min(treeRows.value.length,
+    Math.ceil((treeScrollTop.value + viewportHeight) / TREE_ROW_HEIGHT) + TREE_OVERSCAN)
+  return {
+    rows: treeRows.value.slice(first, last),
+    before: first * TREE_ROW_HEIGHT,
+    after: Math.max(0, (treeRows.value.length - last) * TREE_ROW_HEIGHT),
+  }
+})
 function treeTitle(node: TreeNode) {
   if (node.type === 'folder') return node.name
   if (node.id && selected.value?.id === node.id) return selected.value.title
@@ -2310,18 +2401,26 @@ onMounted(() => {
   // Only a first visit opens a default note; someone who closed every file stays on Graph.
   // Read before the tree loads, because that load rewrites the in-memory preferences.
   const closedEveryFile = explorerPreferences[activeSpace.value]?.selectedPath === activeSpace.value
+  updateTreeViewport()
+  if (typeof ResizeObserver !== 'undefined' && treeHolder.value) {
+    treeHolderObserver = new ResizeObserver(updateTreeViewport)
+    treeHolderObserver.observe(treeHolder.value)
+  }
   void refreshHealth()
   window.addEventListener('keydown', onKnowledgeShortcut)
   window.addEventListener(KNOWLEDGE_SYNC_OPEN_CONFLICT_EVENT, openSyncConflictPath)
   stopListeningForKnowledgeChanges = knowledgeBackend.onChange(event => {
-    if (event.type === 'changed' || event.type === 'external' || event.type === 'reindexed') {
+    if (event.type === 'reindexed') {
       void refreshTree()
-      void refreshHealth()
-      refreshGraph()
-      if (viewMode.value !== 'compose') {
-        if (selected.value) void openPage(selected.value.id, selectedPath.value)
-        else if (rawFile.value) void openRawNote(rawFile.value.path, title.value)
+      scheduleKnowledgeRefresh()
+    } else if (event.type === 'changed' || event.type === 'external') {
+      if (event.truncated || !event.paths?.length) {
+        void refreshTree()
+      } else {
+        const paths = event.paths
+        void queueKnowledgeTreeUpdate(paths).then(() => reloadSelectedKnowledgePage(paths))
       }
+      scheduleKnowledgeRefresh()
     }
   })
   if (syncBackend.value) {
@@ -2344,6 +2443,8 @@ onBeforeUnmount(() => {
   window.removeEventListener(KNOWLEDGE_SYNC_OPEN_CONFLICT_EVENT, openSyncConflictPath)
   stopListeningForKnowledgeChanges?.()
   stopSyncStatus?.()
+  if (knowledgeRefreshTimer) clearTimeout(knowledgeRefreshTimer)
+  treeHolderObserver?.disconnect()
 })
 </script>
 
@@ -2418,7 +2519,8 @@ onBeforeUnmount(() => {
           </select>
         </div>
       </form>
-      <div ref="treeHolder" class="tree-holder" role="tree" :aria-label="t('knowledgeV3.explorer')">
+      <div ref="treeHolder" class="tree-holder" role="tree" :aria-label="t('knowledgeV3.explorer')"
+        @scroll.passive="updateTreeViewport">
         <template v-if="searchOpen && searchExecuted && q.trim()">
           <div class="a-search-results" role="region" :aria-label="t('knowledgeV3.searchResults')">
             <p v-if="!searchHits.length" class="a-search-empty">{{ t('knowledgeV3.noSearchResults') }}</p>
@@ -2442,72 +2544,65 @@ onBeforeUnmount(() => {
             <div class="h-3.5 rounded bg-muted/50" :class="slot % 2 === 0 ? 'w-28' : 'w-36'" />
           </div>
         </div>
-        <template v-for="node in readableNodes" :key="node.path">
-          <template v-if="node.type === 'folder'">
-            <div class="tree-folder-row" :class="{ 'drop-target': dropTargetFolder === node.path }"
-              @dragover.prevent.stop="onFolderDragOver($event, node.path)"
-              @dragleave="onFolderDragLeave(node.path)"
-              @drop.prevent.stop="onFileDrop($event, node.path)">
-              <button type="button" role="treeitem" class="tree-folder" :aria-expanded="openFolders.has(node.path)"
-                :data-folder-path="node.path"
-                :style="{ paddingLeft: (14 + Math.max(0, node.path.split('/').length - 2) * 13) + 'px' }"
-                @click="chooseNode(node)">
-                <FolderOpen v-if="openFolders.has(node.path)" :size="15" />
-                <Folder v-else :size="15" />
-                <span class="truncate">{{ node.name }}</span>
-                <ChevronDown v-if="openFolders.has(node.path)" :size="12" class="ml-auto shrink-0 opacity-60" />
-                <ChevronRight v-else :size="12" class="ml-auto shrink-0 opacity-60" />
+        <div v-if="virtualTreeWindow.before" aria-hidden="true" :style="{ height: virtualTreeWindow.before + 'px' }"></div>
+        <template v-for="row in virtualTreeWindow.rows" :key="row.key">
+          <template v-if="row.kind === 'node'">
+            <template v-if="row.node.type === 'folder'">
+              <div class="tree-folder-row" :class="{ 'drop-target': dropTargetFolder === row.node.path }"
+                @dragover.prevent.stop="onFolderDragOver($event, row.node.path)"
+                @dragleave="onFolderDragLeave(row.node.path)"
+                @drop.prevent.stop="onFileDrop($event, row.node.path)">
+                <button type="button" role="treeitem" class="tree-folder" :aria-expanded="openFolders.has(row.node.path)"
+                  :data-folder-path="row.node.path"
+                  :style="{ paddingLeft: (14 + Math.max(0, row.node.path.split('/').length - 2) * 13) + 'px' }"
+                  @click="chooseNode(row.node)">
+                  <FolderOpen v-if="openFolders.has(row.node.path)" :size="15" />
+                  <Folder v-else :size="15" />
+                  <span class="truncate">{{ row.node.name }}</span>
+                  <ChevronDown v-if="openFolders.has(row.node.path)" :size="12" class="ml-auto shrink-0 opacity-60" />
+                  <ChevronRight v-else :size="12" class="ml-auto shrink-0 opacity-60" />
+                </button>
+                <button v-if="activeSpace === 'raw' && row.node.space === 'raw' && row.node.editable" type="button"
+                  class="tree-folder-add" :aria-label="'Create note in ' + row.node.name"
+                  :title="t('knowledgeV3.createNote') + ' · ' + row.node.path"
+                  :disabled="busy" @click.stop="beginInlineNote(row.node.path)">
+                  <FilePlus2 :size="15" />
+                </button>
+              </div>
+            </template>
+            <div v-else class="tree-leaf-row">
+              <button type="button" role="treeitem"
+                class="tree-leaf" :class="{ active: selectedPath === row.node.path }"
+                :draggable="row.node.editable"
+                :style="{ paddingLeft: (23 + Math.max(0, row.node.path.split('/').length - 2) * 13) + 'px' }"
+                :title="row.node.path" :aria-selected="selectedPath === row.node.path"
+                @dragstart="startDraggingVaultFile($event, row.node)"
+                @click="openTreeFile($event, row.node)" @auxclick.prevent="openTreeFile($event, row.node)">
+                <FileText />
+                <span class="file-name">{{ treeTitle(row.node) }}</span>
+                <span v-if="row.node.has_staged_draft || row.node.status === 'draft'" class="ml-auto size-1.5 shrink-0 rounded-full bg-amber-500"></span>
               </button>
-              <button v-if="activeSpace === 'raw' && node.space === 'raw' && node.editable" type="button"
-                class="tree-folder-add" :aria-label="'Create note in ' + node.name"
-                :title="t('knowledgeV3.createNote') + ' · ' + node.path"
-                :disabled="busy" @click.stop="beginInlineNote(node.path)">
-                <FilePlus2 :size="15" />
-              </button>
+              <div class="tree-leaf-actions">
+                <button type="button" class="tree-leaf-action" :aria-label="t('knowledgeV3.openInNewTab') + ': ' + treeTitle(row.node)"
+                  :title="t('knowledgeV3.openInNewTab')" @click.stop="openTreeFile($event, row.node, 'tab')"><SquarePlus :size="14" /></button>
+                <button type="button" class="tree-leaf-action" :aria-label="t('knowledgeV3.openToSide') + ': ' + treeTitle(row.node)"
+                  :title="t('knowledgeV3.openToSide')" @click.stop="openTreeFile($event, row.node, 'side')"><Columns2 :size="14" /></button>
+              </div>
             </div>
-            <form v-if="newNoteFolder === node.path" class="tree-new-note"
-              :style="{ paddingLeft: (31 + Math.max(0, node.path.split('/').length - 2) * 13) + 'px' }"
-              @submit.prevent="confirmInlineRow">
-              <FolderPlus v-if="newNodeKind === 'folder'" :size="14" class="shrink-0" />
-              <FileText v-else :size="14" class="shrink-0" />
-              <input id="knowledge-new-note-name" v-model="newNoteName"
-                :aria-label="newNodeKind === 'folder' ? 'New folder name' : 'New note name'"
-                :placeholder="newNodeKind === 'folder' ? t('knowledgeV3.folderName') : ''" autocomplete="off" spellcheck="false"
-                :disabled="busy" @keydown.enter.prevent="confirmInlineRow" @keydown.esc.prevent="cancelInlineNote"
-                @click.stop />
-              <span v-if="newNodeKind === 'note'" class="tree-new-note-extension">{{ newNoteName.toLowerCase().endsWith('.md') ? '' : '.md' }}</span>
-            </form>
           </template>
-          <div v-else class="tree-leaf-row">
-            <button type="button" role="treeitem"
-              class="tree-leaf" :class="{ active: selectedPath === node.path }"
-              :draggable="node.editable"
-              :style="{ paddingLeft: (23 + Math.max(0, node.path.split('/').length - 2) * 13) + 'px' }"
-              :title="node.path" :aria-selected="selectedPath === node.path"
-              @dragstart="startDraggingVaultFile($event, node)"
-              @click="openTreeFile($event, node)" @auxclick.prevent="openTreeFile($event, node)">
-              <FileText />
-              <span class="file-name">{{ treeTitle(node) }}</span>
-              <span v-if="node.has_staged_draft || node.status === 'draft'" class="ml-auto size-1.5 shrink-0 rounded-full bg-amber-500"></span>
-            </button>
-            <div class="tree-leaf-actions">
-              <button type="button" class="tree-leaf-action" :aria-label="t('knowledgeV3.openInNewTab') + ': ' + treeTitle(node)"
-                :title="t('knowledgeV3.openInNewTab')" @click.stop="openTreeFile($event, node, 'tab')"><SquarePlus :size="14" /></button>
-              <button type="button" class="tree-leaf-action" :aria-label="t('knowledgeV3.openToSide') + ': ' + treeTitle(node)"
-                :title="t('knowledgeV3.openToSide')" @click.stop="openTreeFile($event, node, 'side')"><Columns2 :size="14" /></button>
-            </div>
-          </div>
+          <form v-else class="tree-new-note" :class="{ 'tree-new-note-root': row.root }"
+            :style="row.root ? undefined : { paddingLeft: (31 + Math.max(0, row.folder.split('/').length - 2) * 13) + 'px' }"
+            @submit.prevent="confirmInlineRow">
+            <FolderPlus v-if="newNodeKind === 'folder'" :size="14" class="shrink-0" />
+            <FileText v-else :size="14" class="shrink-0" />
+            <input id="knowledge-new-note-name" v-model="newNoteName"
+              :aria-label="newNodeKind === 'folder' ? 'New folder name' : 'New note name'"
+              :placeholder="newNodeKind === 'folder' ? t('knowledgeV3.folderName') : ''" autocomplete="off" spellcheck="false"
+              :disabled="busy" @keydown.enter.prevent="confirmInlineRow" @keydown.esc.prevent="cancelInlineNote" @click.stop />
+            <span v-if="newNodeKind === 'note'" class="tree-new-note-extension">{{ newNoteName.toLowerCase().endsWith('.md') ? '' : '.md' }}</span>
+          </form>
         </template>
-        <form v-if="newNoteFolder === activeSpace" class="tree-new-note tree-new-note-root"
-          @submit.prevent="confirmInlineRow">
-          <FolderPlus v-if="newNodeKind === 'folder'" :size="14" class="shrink-0" />
-          <FileText v-else :size="14" class="shrink-0" />
-          <input id="knowledge-new-note-name" v-model="newNoteName"
-            :aria-label="newNodeKind === 'folder' ? 'New folder name' : 'New note name'"
-            :placeholder="newNodeKind === 'folder' ? t('knowledgeV3.folderName') : ''" autocomplete="off" spellcheck="false"
-            :disabled="busy" @keydown.enter.prevent="confirmInlineRow" @keydown.esc.prevent="cancelInlineNote" />
-          <span v-if="newNodeKind === 'note'" class="tree-new-note-extension">{{ newNoteName.toLowerCase().endsWith('.md') ? '' : '.md' }}</span>
-        </form>
+        <div v-if="virtualTreeWindow.after" aria-hidden="true" :style="{ height: virtualTreeWindow.after + 'px' }"></div>
         </template>
       </div>
       <section class="a-recent" :class="{ 'is-collapsed': recentCollapsed }" :aria-label="t('knowledgeV3.recent')">

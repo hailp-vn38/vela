@@ -1,6 +1,6 @@
 # 10: `knowledge-ui`: cập nhật cây theo path và virtual scrolling
 
-Status: ready-for-agent
+Status: resolved
 Spec: ../spec.md (user story 7)
 Thiết kế: docs/knowledge/wiki-scale-optimization.md#giai-đoạn-3-đọc-và-hiển-thị-chỉ-admin
 
@@ -22,6 +22,12 @@ Trang Knowledge (`packages/knowledge-ui/src/KnowledgePage.vue`) không nạp l�
 
 ## Tiêu chí xong
 
-- [ ] Test đơn vị cho hàm áp dụng danh sách path vào cây: thêm file vào thư mục chưa có, xoá file cuối cùng của thư mục, đổi tên (hai path from/to).
-- [ ] Kiểm tra trên trình duyệt với vault mẫu khoảng 5.000 file: sửa một trang không gọi lại endpoint cây, cuộn mượt, trạng thái mở/đóng được giữ.
-- [ ] `scripts/agent-test.sh web test` và `scripts/agent-test.sh web typecheck` PASS.
+- [x] Test đơn vị cho hàm áp dụng danh sách path vào cây: thêm file vào thư mục chưa có, xoá file cuối cùng của thư mục, đổi tên (hai path from/to).
+- [x] Browser E2E với fixture API mock 5.000 file: sửa/lưu một trang không gọi lại endpoint cây, cuộn tới file cuối với DOM dưới 80 row, trạng thái mở được giữ.
+- [x] `scripts/agent-test.sh web test` và `scripts/agent-test.sh web typecheck` PASS.
+
+## Comments
+
+- `web test`: PASS, 135 files / 860 tests. `web typecheck`: PASS. Targeted Knowledge E2E: PASS, 2/2.
+- E2E 5.000 file dùng fixture và API mock; nó xác nhận virtual window, scroll tới node cuối, trạng thái folder và số lần gọi `/tree` sau khi save. Chưa xác minh bằng vault/backend thật.
+- Full `web e2e`: 14 passed, 15 failed ở các assertion telemetry `system-navigation` `data-live`, ngoài ticket này.

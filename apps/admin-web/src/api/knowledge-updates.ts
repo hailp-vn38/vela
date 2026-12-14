@@ -5,8 +5,8 @@ import type { SyncStatus } from '@vela/knowledge-ui'
 import { handleSessionResponse } from './session'
 
 export interface KnowledgeChangeCallbacks {
-  /** The vault changed. `paths` is empty when the server could not list every path. */
-  onChanged: (paths: string[]) => void
+  /** The vault changed. When truncated is true the paths are hints and the client reloads all. */
+  onChanged: (paths: string[], truncated?: boolean) => void
   /** Changes may have been missed while disconnected; reload everything. */
   onResync: () => void
   onSyncStatus?: (status: SyncStatus) => void
@@ -23,12 +23,14 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
   })
 }
 
-function changedPaths(data: string): string[] | null {
+function changedPaths(data: string): { paths: string[]; truncated: boolean } | null {
   try {
     const payload: unknown = JSON.parse(data)
     if (!payload || typeof payload !== 'object' || !('paths' in payload) || !Array.isArray(payload.paths)) return null
-    if ('truncated' in payload && payload.truncated === true) return []
-    return payload.paths.filter((path): path is string => typeof path === 'string')
+    return {
+      paths: payload.paths.filter((path): path is string => typeof path === 'string'),
+      truncated: 'truncated' in payload && payload.truncated === true,
+    }
   } catch {
     return null
   }
@@ -69,8 +71,8 @@ export const listenKnowledgeChanges: ListenKnowledgeChanges = async (callbacks, 
               connectedBefore = true
               delay = 1000
             } else if (frame.event === 'knowledge_changed') {
-              const paths = changedPaths(frame.data)
-              if (paths) callbacks.onChanged(paths)
+              const change = changedPaths(frame.data)
+              if (change) callbacks.onChanged(change.paths, change.truncated)
               else callbacks.onResync()
             } else if (frame.event === 'sync_status') {
               try {
