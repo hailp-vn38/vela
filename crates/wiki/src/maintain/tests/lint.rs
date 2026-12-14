@@ -47,6 +47,46 @@ fn lint_reports_uningested_sources_orphans_and_unlinked_mentions() {
 }
 
 #[test]
+fn lint_preserves_whole_word_mentions_for_unicode_and_punctuated_names() {
+    let dir = TempDir::new().unwrap();
+    let wiki = open(dir.path());
+    let files = wiki.files();
+    for (path, title) in [
+        ("ca-phe.md", "Cà Phê"),
+        ("e-mail.md", "E-mail"),
+        ("o'reilly.md", "O'Reilly"),
+        ("data_store.md", "Data_Store"),
+        ("---.md", "---"),
+        ("foo_bar.md", "foo_bar"),
+        ("cat.md", "cat"),
+    ] {
+        let path = format!("wiki/entities/{path}");
+        let body = format!("---\ntitle: \"{title}\"\ncategory: entity\n---\nEntity page.");
+        files.write(&path, &body, None).unwrap();
+    }
+    files
+        .write(
+            "wiki/syntheses/mentions.md",
+            "---\ncategory: synthesis\n---\nCà Phê, e-mail, O'Reilly, data_store and --- are names. `foo bar` is not the underscored name. concatenate is not a whole-word mention.",
+            None,
+        )
+        .unwrap();
+
+    let mut found: Vec<_> = wiki
+        .maintain()
+        .lint()
+        .unwrap()
+        .unlinked_mentions
+        .into_iter()
+        .filter(|mention| mention.page_rel_path == "wiki/syntheses/mentions.md")
+        .map(|mention| mention.target_entity_or_concept)
+        .collect();
+    found.sort();
+
+    assert_eq!(found, ["---", "ca-phe", "data_store", "e-mail", "o'reilly"]);
+}
+
+#[test]
 fn lint_reports_broken_links_flags_and_missing_frontmatter() {
     let dir = TempDir::new().unwrap();
     let wiki = open(dir.path());

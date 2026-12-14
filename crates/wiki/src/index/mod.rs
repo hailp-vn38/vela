@@ -19,7 +19,7 @@ use crate::{EmbeddingProvider, WikiError};
 use rusqlite::Connection;
 use rusqlite::functions::FunctionFlags;
 use rusqlite::params_from_iter;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use tempfile::TempDir;
@@ -149,6 +149,45 @@ impl Index {
             }
         }
         Ok(false)
+    }
+
+    /// Find wiki documents whose indexed body may contain any of the given names.
+    /// Returns `None` when a searchable name has no FTS tokens and needs a full scan.
+    pub(crate) fn unlinked_mention_candidates(
+        &self,
+        terms: &[&str],
+    ) -> Result<Option<HashSet<String>>, WikiError> {
+        let mut phrases = Vec::new();
+        for term in terms.iter().filter(|term| term.len() >= 3) {
+            let folded = fold_text(term);
+            let tokens: Vec<_> = folded
+                .split(|character: char| !character.is_alphanumeric())
+                .filter(|token| !token.is_empty())
+                .collect();
+            if tokens.is_empty() {
+                return Ok(None);
+            }
+            let phrase = tokens.join(" ").replace('"', "\"\"");
+            let expression = format!("body : \"{phrase}\"");
+            if !phrases.contains(&expression) {
+                phrases.push(expression);
+            }
+        }
+        if phrases.is_empty() {
+            return Ok(Some(HashSet::new()));
+        }
+
+        let query = phrases.join(" OR ");
+        let conn = self.conn()?;
+        const SQL: &str = "SELECT d.rel_path
+             FROM documents_fts CROSS JOIN documents d ON d.id = documents_fts.rowid
+             WHERE documents_fts MATCH ?1
+               AND d.collection = 'wiki'
+               AND d.rel_path NOT IN ('wiki/index.md', 'wiki/log.md')";
+        let mut statement = conn.prepare_cached(SQL)?;
+        let rows = statement.query_map([query.as_str()], |row| row.get(0))?;
+        let paths: HashSet<String> = rows.collect::<Result<_, _>>()?;
+        Ok(Some(paths))
     }
 
     pub(crate) fn list_paths(&self, scope: Scope, limit: usize) -> Result<Vec<String>, WikiError> {
