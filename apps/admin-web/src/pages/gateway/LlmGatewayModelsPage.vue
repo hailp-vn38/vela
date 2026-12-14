@@ -74,7 +74,7 @@ function goEditModel(m: GatewayPoolModelView) {
   void router.push({
     name: 'llm-gateway-model',
     params: { providerKey: m.provider_key },
-    query: { vendor: m.vendor },
+    query: { vendor: m.vendor, from: 'models' },
   })
 }
 
@@ -82,7 +82,7 @@ function goCreateModel() {
   const targetVendor = vendorFilter.value === 'all' ? undefined : vendorFilter.value
   void router.push({
     name: 'llm-gateway-model-create',
-    query: targetVendor ? { vendor: targetVendor } : undefined,
+    query: targetVendor ? { vendor: targetVendor, from: 'models' } : undefined,
   })
 }
 

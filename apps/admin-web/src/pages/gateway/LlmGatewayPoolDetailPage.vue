@@ -148,9 +148,14 @@ function goCreateModel(preset?: string) {
 function goConnectVendor() {
   void router.push({
     name: 'llm-gateway-connect',
-    query: { vendor: vendorParam.value },
+    query: { vendor: vendorParam.value, from: 'pool' },
   })
 }
+
+watch(activeTab, (tab) => {
+  if (route.query.tab === tab) return
+  void router.replace({ query: { ...route.query, tab } })
+})
 
 watch(vendorParam, () => {
   void load()

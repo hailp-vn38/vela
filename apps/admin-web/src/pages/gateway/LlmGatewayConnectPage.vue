@@ -277,6 +277,25 @@ async function loadVendors() {
   }
 }
 
+// Return to the page that opened Connect: a pool, an account (re-auth), or the Accounts list.
+const backLabel = computed(() => {
+  if (route.query.from === 'pool' && route.query.vendor) return t('llmGateway.backToPool')
+  if (route.query.from === 'account' && route.query.accountKey) return t('llmGateway.backToAccount')
+  return t('llmGateway.backToAccounts')
+})
+
+function goBack() {
+  const vendor = String(route.query.vendor || '')
+  const accountKey = String(route.query.accountKey || '')
+  if (route.query.from === 'pool' && vendor) {
+    void router.push({ name: 'llm-gateway-pool', params: { vendor } })
+  } else if (route.query.from === 'account' && accountKey) {
+    void router.push({ name: 'llm-gateway-account', params: { accountKey } })
+  } else {
+    void router.push({ name: 'llm-gateway-accounts' })
+  }
+}
+
 onMounted(() => {
   window.addEventListener('message', onWindowMessage)
   void loadVendors()
@@ -291,7 +310,7 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="space-y-4" data-testid="llm-gateway-connect-page">
-    <DetailHero tone="gateway" :eyebrow="t('llmGateway.connectPage.eyebrow')" :title="t('llmGateway.connectPage.title')" :description="t('llmGateway.connectPage.subtitle')" :back-label="t('llmGateway.backToAccounts')" @back="router.push({ name: 'llm-gateway-accounts' })">
+    <DetailHero tone="gateway" :eyebrow="t('llmGateway.connectPage.eyebrow')" :title="t('llmGateway.connectPage.title')" :description="t('llmGateway.connectPage.subtitle')" :back-label="backLabel" @back="goBack">
       <template #icon><HeroIcon :size="28" /></template>
     </DetailHero>
 
@@ -596,7 +615,7 @@ onBeforeUnmount(() => {
                   })
                 "
               >
-                Đến OAuth Account
+                {{ t('llmGateway.connectPage.goToAccount') }}
                 <ArrowRight class="size-4" aria-hidden="true" />
               </Button>
             </div>

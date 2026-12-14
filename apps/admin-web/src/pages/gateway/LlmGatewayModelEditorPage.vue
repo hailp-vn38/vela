@@ -236,11 +236,7 @@ async function saveModel() {
         payload,
       )
     }
-    await router.push({
-      name: 'llm-gateway-pool',
-      params: { vendor: selectedVendor.value },
-      query: { tab: 'models' },
-    })
+    goBack()
   } catch (cause) {
     errorMessage.value = formatApiError(cause)
   } finally {
@@ -258,7 +254,7 @@ async function confirmDeleteModel() {
       existingModel.value.provider_key,
     )
     deleteOpen.value = false
-    await router.push({ name: 'llm-gateway-models' })
+    goBack()
   } catch (cause) {
     errorMessage.value = formatApiError(cause)
   } finally {
@@ -266,13 +262,19 @@ async function confirmDeleteModel() {
   }
 }
 
+// Opened from the Models list (or created there without a vendor): return to it; otherwise to the pool's models tab.
+const fromModels = computed(
+  () => route.query.from === 'models' || (isCreateMode.value && !route.query.vendor),
+)
+
 function goBack() {
-  if (isCreateMode.value && !route.query.vendor) {
+  if (fromModels.value) {
     void router.push({ name: 'llm-gateway-models' })
   } else {
     void router.push({
       name: 'llm-gateway-pool',
       params: { vendor: selectedVendor.value },
+      query: { tab: 'models' },
     })
   }
 }
@@ -291,7 +293,7 @@ onMounted(() => {
 
 <template>
   <section class="space-y-4" data-testid="llm-gateway-model-editor-page">
-    <DetailHero tone="gateway" :eyebrow="t('llmGateway.modelPage.eyebrow')" :title="isCreateMode ? t('llmGateway.modelPage.createTitle') : t('llmGateway.modelPage.editTitle', { name: displayName || modelId, })" :description="t('llmGateway.modelPage.subtitle')" :back-label="isCreateMode && !route.query.vendor ? t('llmGateway.backToModels') : t('llmGateway.backToPool')" @back="goBack">
+    <DetailHero tone="gateway" :eyebrow="t('llmGateway.modelPage.eyebrow')" :title="isCreateMode ? t('llmGateway.modelPage.createTitle') : t('llmGateway.modelPage.editTitle', { name: displayName || modelId, })" :description="t('llmGateway.modelPage.subtitle')" :back-label="fromModels ? t('llmGateway.backToModels') : t('llmGateway.backToPool')" @back="goBack">
       <template #icon><HeroIcon :size="28" /></template>
       <template #actions>
         <button type="button" class="hero-primary"

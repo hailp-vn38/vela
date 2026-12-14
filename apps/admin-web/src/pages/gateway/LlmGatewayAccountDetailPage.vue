@@ -256,7 +256,12 @@ onMounted(() => {
             @click="
               router.push({
                 name: 'llm-gateway-connect',
-                query: { vendor: account.vendor, label: account.label },
+                query: {
+                  vendor: account.vendor,
+                  label: account.label,
+                  from: 'account',
+                  accountKey: account.account_key,
+                },
               })
             "
           >
