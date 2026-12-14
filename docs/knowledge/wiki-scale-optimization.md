@@ -130,11 +130,13 @@ Trước giai đoạn 1, nên đo thời gian `graph().data`, `maintain().status
 - Vault mẫu: 5.000 file Markdown — 500 nguồn, 250 entity, 250 concept, 1.500 trang tóm tắt nguồn và 2.500 synthesis.
 - Lệnh: `WIKI_SCALE_BENCH=1 scripts/agent-test.sh targeted wiki_scale_benchmark wiki`.
 
-| Thao tác | Trước giai đoạn 1 | Sau ticket 04, trước FTS | Sau ticket 05, hết giai đoạn 1 |
+| Thao tác | Trước giai đoạn 1 | Sau ticket 04, trước FTS | Sau giai đoạn 1 (ticket 06) |
 |---|---:|---:|---:|
-| `Wiki::open` lần đầu | 1.802 s | 1.743 s | 1.754 s |
+| `Wiki::open` lần đầu | 1.802 s | 1.743 s | 1.799 s |
 | `Wiki::open` lần hai, index không đổi | 0.101 s | 0.025 s | 0.024 s |
-| `graph().data` | 1.422 s | 1.072 s | 1.082 s |
-| `graph().backlinks` | 1.369 s | 1.063 s | 1.079 s |
-| `maintain().status()` | 0.365 s | 0.054 s | 0.054 s |
-| `maintain().lint()` | 3.358 s | 2.955 s | 1.212 s |
+| `graph().data` | 1.422 s | 1.072 s | 1.085 s |
+| `graph().backlinks` | 1.369 s | 1.063 s | 1.078 s |
+| `maintain().status()` | 0.365 s | 0.054 s | 0.055 s |
+| `maintain().lint()` | 3.358 s | 2.955 s | 1.227 s |
+
+Sau giai đoạn 1, `graph().data` và `graph().backlinks` vẫn mất khoảng 1.08 s, trong khi `maintain().status()` mất 0.055 s. Dựng graph còn chiếm phần lớn thời gian gọi các tool này; nên triển khai cache generation trong DB theo ticket 07.

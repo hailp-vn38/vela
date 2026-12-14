@@ -1,6 +1,6 @@
 # 07: Cache graph trong RAM với số thế hệ lưu trong DB
 
-Status: needs-triage
+Status: ready-for-agent
 Blocked by: 06
 Spec: ../spec.md (user stories 1, 4, 5)
 Thiết kế: docs/knowledge/wiki-scale-optimization.md#giai-đoạn-2-cache-graph-trong-bộ-nhớ-chỉ-khi-đo-thấy-cần
@@ -23,3 +23,7 @@ Chỉ làm nếu ticket 06 kết luận là cần.
 - [ ] Test hai process: hai `Wiki` writer mở cùng một vault (hoặc một connection thứ hai ghi trực tiếp DB và file như `wiki-mcp`) → bên A ghi một trang thêm link, bên B gọi `backlinks` phải thấy link mới.
 - [ ] Test: sửa file ngoài vault → cache bị bỏ.
 - [ ] `scripts/agent-test.sh` cho `wiki` PASS.
+
+## Comments
+
+- Ticket 06 đo trên fixture 5.000 file sau giai đoạn 1: `graph().data` 1.085s, `graph().backlinks` 1.078s, `maintain().status()` 0.055s. Dựng graph vẫn chiếm khoảng 1.08s mỗi lần gọi; triển khai cache có kiểm tra generation trong DB để tránh dựng lại khi vault không đổi.
