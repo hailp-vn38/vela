@@ -4,7 +4,7 @@ use crate::maintain::Maintain;
 use crate::search::Search;
 use crate::sync::SyncState;
 use crate::tools::WikiTools;
-use crate::vault::{Files, Origin, Vault, VaultEvent};
+use crate::vault::{Files, Origin, Scope, Vault, VaultEvent};
 use crate::{EmbeddingProvider, LocalNgramEmbedder, VaultRemote, WikiConfig, WikiError, WikiSync};
 use std::sync::Arc;
 use tokio::sync::broadcast;
@@ -45,6 +45,11 @@ impl Wiki {
     /// File operations; changes are attributed to `Origin::Server`.
     pub fn files(&self) -> Files<'_> {
         Files::new(&self.vault, Origin::Server)
+    }
+
+    /// Vault-relative Markdown paths in a scope, ordered by their stored path.
+    pub fn list_paths(&self, scope: Scope, limit: usize) -> Result<Vec<String>, WikiError> {
+        self.index.list_paths(scope, limit)
     }
 
     /// Lexical, vector and hybrid search over the vault index.
