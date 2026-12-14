@@ -59,7 +59,7 @@ flowchart TD
 
 The read allowlist is `wiki_query`, `wiki_get`, and `wiki_multi_get`; Knowledge MCP enablement does not gate this Admin feature. Tool-result text is marked untrusted, and paths are captured before text truncation. A model-generated Wikilink outside the evidence remains plain text. The query and answer graphs use only resolved Wikilinks already present in the server graph projection, consistent with ADR 0124.
 
-The chat provider is selected separately in Background settings (`wiki_chat_llm_provider`); saving requires the Chat tag and tool support. The setting is persisted with existing Background settings. Missing configuration returns `wiki_chat_not_configured` instead of silently selecting a provider.
+The chat provider is selected on the Wiki settings page `/knowledge/settings` (`wiki_chat_llm_provider`); saving requires the Chat tag and tool support. The setting is persisted with existing Background settings. Missing configuration returns `wiki_chat_not_configured` instead of silently selecting a provider.
 
 The Admin conversation list, detail, rename, and delete routes are documented in the [Wiki Chat API contract](../api/knowledge-wiki-chat.md). Config-only SQLite snapshots explicitly exclude conversations; Full SQLite snapshots include them. The portable Database Backup Bundle does not contain conversations and its import/replace flow leaves them untouched. Live vault/provider acceptance remains a separate manual gate; it has not been inferred from local checks.
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Network, Link2, Copy, Download, FileText, Folder, FolderOpen, FolderPlus, FolderUp, FilePlus2, Pencil, ChevronsUp, BookOpen, ArrowUpRight, ChevronDown, ChevronRight, Search, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Columns2, SquarePlus, X } from '@lucide/vue'
+import { Network, Link2, Copy, Download, FileText, Folder, FolderOpen, FolderPlus, FolderUp, FilePlus2, Pencil, ChevronsUp, BookOpen, ArrowUpRight, ChevronDown, ChevronRight, Search, Settings, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Columns2, SquarePlus, X } from '@lucide/vue'
 import { renderMarkdown, markdownOutline } from './lib/markdown'
 import { renderMermaidBlocks } from './mermaidRenderer'
 import { renderTradingChartBlocks } from './tradingChartRenderer'
@@ -65,7 +65,7 @@ const { t } = useI18n()
 const WikiChatPanelComponent = inject(KNOWLEDGE_CHAT_PANEL_KEY, null)
 const chatProvider = inject(KNOWLEDGE_CHAT_PROVIDER_KEY, null)
 const { dark } = useTheme()
-const { route, router } = useKnowledgeNavigation()
+const { route, router, openSettings } = useKnowledgeNavigation()
 const knowledgeBackend = useKnowledgeBackend()
 const chatAvailable = computed(() => isKnowledgeChatAvailable(knowledgeBackend.capabilities, chatProvider, WikiChatPanelComponent))
 const adminBackend = useOptionalAdminKnowledgeBackend()
@@ -2536,6 +2536,10 @@ onBeforeUnmount(() => {
         <span class="dot"></span>
         <span class="min-w-0 truncate">Local Markdown vault</span>
         <span class="ml-auto shrink-0">{{ health?.document_count ?? tree.filter(node => node.type === 'file').length }} notes</span>
+        <button v-if="openSettings" type="button" class="a-vault-settings" :title="t('knowledgeV3.openSettings')"
+          :aria-label="t('knowledgeV3.openSettings')" @click="openSettings()">
+          <Settings :size="14" />
+        </button>
       </div>
     </aside>
 

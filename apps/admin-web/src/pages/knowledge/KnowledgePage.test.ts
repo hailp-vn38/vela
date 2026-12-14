@@ -13,10 +13,11 @@ import {
   type MemoryKnowledgeSeed,
 } from './knowledgeBackend'
 
-const { requestJsonMock, routeQuery, focusNodeMock, highlightNodeMock, routerReplaceMock } = vi.hoisted(() => ({
+const { requestJsonMock, routeQuery, focusNodeMock, highlightNodeMock, routerReplaceMock, routePush } = vi.hoisted(() => ({
   requestJsonMock: vi.fn(), routeQuery: {} as Record<string,string>,
   focusNodeMock: vi.fn(), highlightNodeMock: vi.fn(),
   routerReplaceMock: vi.fn().mockResolvedValue(undefined),
+  routePush: vi.fn().mockResolvedValue(undefined),
 }))
 vi.mock('@/api/client', () => ({
   apiUrl: (path: string) => path,
@@ -31,7 +32,7 @@ vi.mock('@/api/client', () => ({
 vi.mock('@/api/knowledge-updates', () => ({ listenKnowledgeChanges: async () => {} }))
 vi.mock('vue-router', () => ({
   useRoute: () => ({ query: routeQuery }),
-  useRouter: () => ({ replace: routerReplaceMock }),
+  useRouter: () => ({ replace: routerReplaceMock, push: routePush }),
 }))
 vi.mock('@vela/knowledge-ui/components/KnowledgeGraph.vue', async () => {
   const { defineComponent, h } = await import('vue')
@@ -907,13 +908,14 @@ it('restores different Explorer folders when switching between Knowledge sources
 })
 
 
-it('renders the vault footer without a settings button', async () => {
+it('opens wiki settings from the vault footer', async () => {
   const { wrapper } = mountMemoryKnowledgePage()
   try {
     await flushPromises()
     const footer = wrapper.get('.a-vault-footer')
     expect(footer.text()).toContain('Local Markdown vault')
-    expect(footer.find('button').exists()).toBe(false)
+    await footer.get('button[aria-label="Wiki settings"]').trigger('click')
+    expect(routePush).toHaveBeenCalledWith({ name: 'knowledge-settings' })
     expect(wrapper.find('.tree-holder').exists()).toBe(true)
   } finally {
     wrapper.unmount()

@@ -9,6 +9,8 @@ export const KNOWLEDGE_CHART_FETCHER_KEY: InjectionKey<(fileName: string) => Pro
 export const KNOWLEDGE_NAVIGATION_KEY: InjectionKey<{
   query: Readonly<Ref<Record<string, unknown>>>
   replace: (query: Record<string, unknown>) => void
+  /** Opens the host app's wiki settings page; the footer gear is hidden when absent. */
+  openSettings?: () => void
 }> = Symbol('KnowledgeNavigation')
 /** App-specific conversation logic is injected so the shared workspace stays transport agnostic. */
 export const KNOWLEDGE_CHAT_PROVIDER_KEY: InjectionKey<() => any> = Symbol('KnowledgeChatProvider')
@@ -53,5 +55,5 @@ export function useKnowledgeNavigation() {
   })
   const route = { get query() { return navigation.query.value } }
   const router = { replace: ({ query }: { query: Record<string, unknown> }) => navigation.replace(query) }
-  return { route, router }
+  return { route, router, openSettings: navigation.openSettings }
 }

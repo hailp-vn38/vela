@@ -33,6 +33,17 @@ export const en = {
 
 
   'nav.knowledge': "Knowledge",
+  'knowledgeSettings.title': "Wiki settings",
+  'knowledgeSettings.eyebrow': "Knowledge",
+  'knowledgeSettings.subtitle': "Tune how the wiki answers questions.",
+  'knowledgeSettings.back': "Back to wiki",
+  'knowledgeSettings.chatTitle': "Wiki chat",
+  'knowledgeSettings.chatBody': "Ask questions about your notes from the chat panel. The model only reads the vault through search and read tools; it never edits notes.",
+  'knowledgeSettings.modelLabel': "Chat model",
+  'knowledgeSettings.modelHint': "Pick a model that supports tool calling.",
+  'knowledgeSettings.readOnly': "Read-only",
+  'knowledgeSettings.notSet': "No model selected — wiki chat is off.",
+  'knowledgeSettings.discard': "Discard",
   'nav.memory': "Memory",
 
 
@@ -865,8 +876,6 @@ export const en = {
   'jobUi.providersOrchestratorSubtitle': "Default model used for coordinating Root Agents.",
   'jobUi.providersWorkerTitle': "Worker · Subagents",
   'jobUi.providersWorkerSubtitle': "Default model used for specialist Subagents.",
-  'jobUi.providersWikiChatTitle': "Knowledge Wiki Chat",
-  'jobUi.providersWikiChatSubtitle': "Choose the tool-capable chat model used for read-only wiki questions.",
   'jobUi.providersDefaultLabel': "Default LLM Provider",
   'jobUi.providersInfoBanner': "The full Provider Catalog lives at /providers. Job Settings only selects default Providers and per-Agent overrides.",
   'jobUi.agentDetailEyebrow': "AGENT / DETAIL",
@@ -2713,6 +2722,17 @@ export const vi: Record<MessageKey, MessageValue> = {
 
 
   'nav.knowledge': "Tri thức",
+  'knowledgeSettings.title': "Cài đặt wiki",
+  'knowledgeSettings.eyebrow': "Tri thức",
+  'knowledgeSettings.subtitle': "Tùy chỉnh cách wiki trả lời câu hỏi.",
+  'knowledgeSettings.back': "Về wiki",
+  'knowledgeSettings.chatTitle': "Hỏi wiki",
+  'knowledgeSettings.chatBody': "Đặt câu hỏi về ghi chú trong khung chat. Model chỉ đọc vault qua tool tìm kiếm và đọc, không bao giờ sửa ghi chú.",
+  'knowledgeSettings.modelLabel': "Model chat",
+  'knowledgeSettings.modelHint': "Chọn model có hỗ trợ gọi tool.",
+  'knowledgeSettings.readOnly': "Chỉ đọc",
+  'knowledgeSettings.notSet': "Chưa chọn model — hỏi wiki đang tắt.",
+  'knowledgeSettings.discard': "Hoàn tác",
   'nav.memory': "Bộ nhớ",
 
 
@@ -3545,8 +3565,6 @@ export const vi: Record<MessageKey, MessageValue> = {
   'jobUi.providersOrchestratorSubtitle': "Model mặc định dùng cho Agent điều phối.",
   'jobUi.providersWorkerTitle': "Worker · Subagents",
   'jobUi.providersWorkerSubtitle': "Model mặc định cho các Agent chuyên trách.",
-  'jobUi.providersWikiChatTitle': "Hỏi wiki Knowledge",
-  'jobUi.providersWikiChatSubtitle': "Chọn model chat có hỗ trợ tool cho câu hỏi chỉ đọc wiki.",
   'jobUi.providersDefaultLabel': "Default LLM Provider",
   'jobUi.providersInfoBanner': "Danh mục Provider vẫn thuộc /providers. Job Settings chỉ lựa chọn Provider mặc định và override theo Agent.",
   'jobUi.agentDetailEyebrow': "AGENT / DETAIL",

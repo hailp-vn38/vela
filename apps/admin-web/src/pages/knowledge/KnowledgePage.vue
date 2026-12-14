@@ -20,6 +20,7 @@ provide(KNOWLEDGE_BACKEND_KEY, backend)
 provide(KNOWLEDGE_NAVIGATION_KEY, {
   query: computed(() => route.query as Record<string, unknown>),
   replace: query => { void router.replace({ query: query as never }) },
+  openSettings: () => { void router.push({ name: 'knowledge-settings' }) },
 })
 provide(KNOWLEDGE_CHAT_PROVIDER_KEY, () => useWikiChat())
 provide(KNOWLEDGE_CHAT_PANEL_KEY, WikiChatPanel)
