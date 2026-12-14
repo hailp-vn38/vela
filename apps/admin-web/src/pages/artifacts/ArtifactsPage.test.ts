@@ -116,6 +116,7 @@ function makeRouter() {
     history: createMemoryHistory(),
     routes: [
       { path: '/artifacts', name: 'artifacts', component: ArtifactsPage },
+      { path: '/jobs', name: 'jobs', component: { template: '<div>Jobs</div>' } },
       { path: '/jobs/:jobId', name: 'job-detail', component: { template: '<div>Job Detail</div>' } },
     ],
   })

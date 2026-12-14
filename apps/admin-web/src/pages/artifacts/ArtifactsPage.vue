@@ -393,7 +393,7 @@ const heroStats = computed(() => [
 
 <template>
   <section class="space-y-6">
-    <DirectoryHero tone="artifacts" :eyebrow="t('nav.artifacts')" :title="t('artifactsUi.title')" :intro="t('artifactsUi.description')" :stats="heroStats" data-artifact-summary-cards>
+    <DirectoryHero tone="artifacts" :eyebrow="t('nav.artifacts')" :title="t('artifactsUi.title')" :intro="t('artifactsUi.description')" :stats="heroStats" :back="{ to: { name: 'jobs' }, label: t('nav.jobs') }" data-artifact-summary-cards>
       <template #actions>
         <div class="inline-flex rounded-full border border-white/30 bg-white/10 p-0.5 backdrop-blur">
           <button
