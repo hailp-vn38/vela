@@ -11,18 +11,20 @@ Bảng `documents` chứa đủ dữ liệu để dựng `Corpus` mà không đ�
 ## Phạm vi
 
 - Schema ([index/schema.rs](../../../crates/wiki/src/index/schema.rs)):
-  - bảng `document_links(document_id REFERENCES documents(id) ON DELETE CASCADE, target_spec, line_number)`, kèm index theo `document_id`. Giữ đủ trường của `ExtractedLink` mà `graph/data.rs` dùng;
-  - thêm vào `documents` các cột `frontmatter_json` (NULL nếu không có frontmatter), `raw_yaml`, `tags` (JSON array của `parsed.tags`), `frontmatter_tags` (JSON array của `frontmatter.tags`);
+  - bảng `document_links(document_id REFERENCES documents(id) ON DELETE CASCADE, raw_target, target_path_spec, target_heading, display_alias, link_type, line_number)`, kèm index theo `document_id`. Đây là đủ các trường của `ExtractedLink` mà `build_edges` ([graph/data.rs](../../../crates/wiki/src/graph/data.rs)) đưa vào `GraphEdge`; `target_heading` và `display_alias` có thể NULL; `link_type` lưu bằng `ExtractedLinkType::as_str()`;
+  - thêm vào `documents` các cột `frontmatter_json` (NULL nếu không có frontmatter), `raw_yaml` (NULL nếu không có), `tags` (JSON array của `parsed.tags`), `frontmatter_tags` (JSON array của `frontmatter.tags`);
   - tăng `INDEX_SCHEMA_VERSION` để index cũ được dựng lại.
+- Không dùng `document_metadata` thay cho `frontmatter_json`: bảng này chỉ có `qmd_metadata` (giá trị scalar hoặc mảng cùng kiểu), giá trị đã lowercase, nên mất khoá lồng nhau và mất chữ hoa mà `info`, `index_md`, `topics` cần. Lý do đã ghi trong tài liệu thiết kế.
+- `aliases`, `category`, `source_file` không cần cột riêng: ticket 04 suy ra chúng từ `frontmatter_json` bằng cùng hàm với parser.
 - `upsert_document` ([index/store.rs](../../../crates/wiki/src/index/store.rs)) ghi các cột và link mới; `remove_document` xoá link (qua cascade hoặc tường minh).
 - Trang hệ thống (`wiki/index.md`, `wiki/log.md`): có dòng trong `documents` và `document_links`, nhưng không có dòng trong `documents_fts`, `content_chunks`, `chunk_vectors`, `document_metadata`, và `needs_embedding = 0`. Bỏ chỗ `sync`/`index_from_disk` đang loại chúng.
-- Rà mọi truy vấn trên `documents` (`search/lex.rs`, `search/vector.rs`, `index/embedding.rs`, và trong `vela-server`) để trang hệ thống không lọt vào kết quả tìm kiếm hay hàng đợi embed.
-- Quyết định có dùng `document_metadata` thay cho `frontmatter_json` không. Nếu không thay được (ví dụ vì mất kiểu giá trị hoặc mất khoá không thuộc `qmd_metadata`), ghi lý do một dòng vào tài liệu thiết kế.
+- `index/embedding.rs` có lệnh `UPDATE documents SET needs_embedding = 1` cho mọi dòng khi đổi embedder: thêm điều kiện để trang hệ thống giữ `needs_embedding = 0`.
+- Tìm kiếm lexical (`search/lex.rs`) và vector (`search/vector.rs`) join qua `documents_fts`/`chunk_vectors`, nên trang hệ thống tự không lọt vào; chỉ cần test xác nhận. `vela-server` không truy vấn trực tiếp `documents`.
 
 ## Tiêu chí xong
 
-- [ ] Test: upsert một trang có frontmatter và wikilink → đọc lại đúng `frontmatter_json`, `tags`, các link kèm số dòng.
+- [ ] Test: upsert một trang có frontmatter và wikilink (có heading, alias, và một embed) → đọc lại đúng `frontmatter_json`, `raw_yaml`, `tags`, và đủ 6 trường của từng link kèm số dòng.
 - [ ] Test: sửa trang bỏ một link → link đó mất khỏi `document_links`; xoá file → không còn dòng nào của trang.
-- [ ] Test: `index.md` có trong `documents` nhưng không có trong kết quả `search` (lexical và vector), và `embed_pending` không đụng tới nó.
+- [ ] Test: `index.md` có trong `documents` nhưng không có trong kết quả `search` (lexical và vector), và `embed_pending` không đụng tới nó, kể cả sau khi đổi embedder.
 - [ ] Test: index với schema version cũ được dựng lại khi mở.
 - [ ] `scripts/agent-test.sh` cho `wiki` PASS.

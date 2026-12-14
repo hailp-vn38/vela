@@ -10,7 +10,7 @@ Khi vault có hàng nghìn file, mọi tool graph và maintain (`backlinks`, `re
 
 ## Solution
 
-Dùng SQLite index (`.wiki/wiki.sqlite`) làm nguồn chung cho mọi dữ liệu suy ra từ file: link, frontmatter, body, kể cả trang hệ thống. `Corpus::load` chạy `Index::sync()` rồi đọc từ DB, không đọc hay parse file. Unlinked mention dùng FTS5 để lọc ứng viên. Sau đó đo lại; chỉ khi cần mới thêm cache graph trong RAM, với số thế hệ (generation) lưu trong DB để đúng khi `wiki-mcp` và server cùng ghi. Phía admin dùng một watcher chung thay cho poll, và cập nhật cây theo từng path. Tìm kiếm vector chỉ đổi khi số chunk vượt khoảng 100 nghìn.
+Dùng SQLite index (`.wiki/wiki.sqlite`) làm nguồn chung cho mọi dữ liệu suy ra từ file: link, frontmatter, body, kể cả trang hệ thống. `Corpus::load` chạy `Index::sync()` rồi đọc từ DB, không đọc hay parse file. Unlinked mention dùng FTS5 để lọc ứng viên. Sau đó đo lại; chỉ khi cần mới thêm cache graph trong RAM, với số thế hệ (generation) lưu trong DB để đúng khi `wiki-mcp` và server cùng ghi. Phía admin dùng một vòng kiểm tra chung cho mọi kết nối SSE thay cho mỗi kết nối một vòng poll, và cập nhật cây theo từng path. Tìm kiếm vector chỉ đổi khi số chunk vượt khoảng 100 nghìn.
 
 ## User Stories
 

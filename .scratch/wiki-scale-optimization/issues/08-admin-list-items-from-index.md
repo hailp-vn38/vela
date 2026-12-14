@@ -14,10 +14,11 @@ Thiết kế: docs/knowledge/wiki-scale-optimization.md#giai-đoạn-3-đọc-v�
 - Thêm vào crate `wiki` một hàm công khai, gọn, trả `limit` path đầu theo thứ tự `rel_path` của một scope, đọc từ bảng `documents` (có chạy `sync()` trước). Không thêm tuỳ chọn lọc nào ngoài scope.
 - `list_items` dùng hàm này rồi đọc nội dung `limit` file như hiện nay.
 - Thứ tự và nội dung kết quả giữ nguyên, kể cả việc có hay không có `index.md`/`log.md`: so với hành vi hiện tại và giữ đúng như vậy.
+- Một khác biệt có chủ ý: `collect_markdown` hiện nhận đuôi `.md` không phân biệt hoa thường, còn index (và `Corpus`, graph) chỉ nhận `.md` chữ thường. Sau ticket này, file `.MD`/`.Md` không còn trong danh sách, giống graph và tìm kiếm. File không UTF-8 vốn đã bị bỏ qua ở cả hai bên. Khác biệt này đã ghi trong tài liệu thiết kế.
 - Graph chế độ `query`: không đổi trong ticket này. Ghi số đo sau ticket 04 vào tài liệu; nếu vẫn chậm rõ thì mở ticket mới.
 
 ## Tiêu chí xong
 
 - [ ] Test của `vela-server` cho endpoint danh sách Knowledge PASS, không sửa assertion.
-- [ ] Test trong `wiki` cho hàm mới: đúng scope, đúng thứ tự, đúng `limit`.
+- [ ] Test trong `wiki` cho hàm mới: đúng scope, đúng thứ tự, đúng `limit`, có `index.md` theo đúng hành vi hiện tại.
 - [ ] `scripts/agent-test.sh` cho `wiki` và `vela-server` PASS.

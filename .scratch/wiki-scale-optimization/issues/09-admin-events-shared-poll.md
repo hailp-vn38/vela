@@ -1,0 +1,27 @@
+# 09: `/knowledge/events` dùng một vòng kiểm tra chung
+
+Status: ready-for-agent
+Spec: ../spec.md (user story 6)
+Thiết kế: docs/knowledge/wiki-scale-optimization.md#giai-đoạn-3-đọc-và-hiển-thị-chỉ-admin
+
+## Mục tiêu
+
+Hiện mỗi kết nối SSE cứ 1 giây lại `stat` toàn bộ `wiki/`, `sources/` và file index ([events.rs](../../../crates/vela-server/src/app/admin/knowledge/events.rs)). Thay bằng một vòng kiểm tra chung cho mọi kết nối: N tab mở thì vẫn chỉ một lần `stat` mỗi giây.
+
+## Phạm vi
+
+- Giữ cách phát hiện hiện tại (`snapshot` rồi `changed_paths`), nhưng chạy trong một task chung, khởi tạo một lần trong `AppState` khi có kết nối đầu tiên, phát `knowledge_changed` qua `tokio::sync::broadcast`. Thay đổi chỉ ở index DB (ví dụ sau `embed_pending`) đi cùng vòng này như hiện nay.
+- Không dùng crate `notify`: không thêm dependency, và không vướng khác biệt về event file giữa macOS, Linux và bind mount trong Docker. Nếu sau này `stat` toàn vault mỗi giây vẫn tốn rõ, mở ticket mới.
+- Task chung dừng khi không còn kết nối nào (hoặc khi `stopping` bị huỷ), và được khởi tạo lại ở kết nối kế tiếp.
+- Giữ nguyên định dạng event và hành vi hiện có: `SETTLE_DELAY` gom các thay đổi, `MAX_PATHS` và `truncated`, keep-alive 15 giây, bỏ qua file ẩn, không báo path của file index.
+- Giữ event `ready` và `sync_status`. Kết nối mới subscribe broadcast **trước** khi gửi `ready`, để mọi thay đổi sau `ready` đều tới (thay cho việc chụp mốc riêng của từng kết nối).
+- Kết nối bị tụt lại sau broadcast (`Lagged`): gửi một event `knowledge_changed` với `paths: []`, `truncated: true` để client nạp lại.
+
+## Tiêu chí xong
+
+- [ ] Test: hai kết nối cùng nhận một event khi một file trong `wiki/` đổi.
+- [ ] Test: ghi nhiều file liên tiếp trong khoảng settle → một event chứa đủ path.
+- [ ] Test: hơn `MAX_PATHS` path → `truncated: true`.
+- [ ] Test: kết nối mở sau một thay đổi không nhận lại thay đổi đó, nhưng nhận thay đổi xảy ra sau `ready`.
+- [ ] Không còn vòng poll theo từng kết nối.
+- [ ] `scripts/agent-test.sh` cho `vela-server` PASS.

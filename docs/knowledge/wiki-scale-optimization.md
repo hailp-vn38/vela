@@ -44,13 +44,14 @@ Ngoài path, `scoped` và `mtime_ms`, các nơi dùng `Corpus` còn đọc từ 
 
 | Dữ liệu | Nơi dùng |
 |---|---|
-| `title`, `tags`, `links` | `graph/data.rs`, `lint`, `index_md`, `topics` |
+| `title`, `tags`, `links` (đủ 6 trường của `ExtractedLink`: `raw_target`, `target_path_spec`, `target_heading`, `display_alias`, `link_type`, `line_number`) | `graph/data.rs`, `lint`, `index_md`, `topics` |
+| `frontmatter.aliases` | `graph/resolve.rs` (resolve wikilink theo alias) |
 | Toàn bộ frontmatter (`json_map`), khoá tuỳ ý | `tools/read/info` (thống kê mọi khoá), `index_md` (`summary`, `updated_at`), `topics` (`domain`, `topic`), `ingest_state` (`sources_by_frontmatter`), `category`, `source_file` |
 | `frontmatter.tags` | `topics` |
 | `raw_yaml` | `topics` |
 | `frontmatter.body` | `lint` (từng dòng, và unlinked mention trên mọi trang), `topics` |
 
-`category()` và `is_system()` suy ra từ frontmatter và path. `graph/data.rs` và `lint` có nhánh riêng cho trang hệ thống (`index.md`, `log.md`).
+`category()` và `is_system()` suy ra từ frontmatter và path. `category` và `source_file` của frontmatter không phải giá trị thô trong `json_map`: parser `trim`, fallback từ `source` sang mảng `sources`/`source_files` và làm sạch wikilink ([markdown/frontmatter.rs](../../crates/wiki/src/markdown/frontmatter.rs)); khi đọc từ DB phải dùng lại đúng hàm đó. `graph/data.rs` và `lint` có nhánh riêng cho trang hệ thống (`index.md`, `log.md`).
 
 ## Hướng đề xuất
 
@@ -58,11 +59,11 @@ Dùng SQLite index làm nguồn chung cho mọi dữ liệu suy ra từ file (me
 
 ### Giai đoạn 1: link và frontmatter vào SQLite
 
-1. Thêm bảng `document_links(document_id, target_spec, line_number)`. Ghi trong `upsert_document`, vì lúc đó đã có `parsed.links`. Xoá cùng lúc với `remove_document`.
-2. Thêm vào `documents` cột `frontmatter_json` (toàn bộ frontmatter dạng JSON) và `raw_yaml`, và lưu `tags`. Không tách từng khoá thành cột: các nơi dùng đọc khoá tuỳ ý (bảng ở trên). `category`, `scoped`, `source_file` vẫn suy ra từ path và `frontmatter_json` như hiện nay. Xem trước liệu `document_metadata` (đang lưu `qmd_metadata`) có thay được `frontmatter_json` không, để không lưu một dữ liệu ở hai nơi.
-3. Đưa `wiki/index.md` và `wiki/log.md` vào `documents` (cùng link và frontmatter), nhưng không đưa vào FTS, chunk và vector. Nhờ đó `is_system()` và các nhánh riêng cho trang hệ thống vẫn chạy như cũ.
-4. `Corpus::load` đọc từ DB bằng truy vấn, không đọc hay parse file. Body lấy từ `documents.raw_body` và chỉ nạp cho nơi cần (`lint`, `topics`). Resolve wikilink và dựng cạnh vẫn chạy trong bộ nhớ, trên dữ liệu nhỏ (path, tên, link).
-5. Trước khi đọc corpus, chạy `Index::sync()`. Nhờ đó thay đổi từ ngoài (Git sync, Obsidian sửa trực tiếp) vẫn được thấy; khi không có gì đổi, sync chỉ tốn chi phí `stat`. Lưu ý: `sync()` giữ mutex của connection trong lúc `stat` toàn vault, nên mọi truy vấn index khác (kể cả ingest song song của auto-flow) phải chờ. Cần đo; nếu đáng kể thì `stat` ngoài mutex, chỉ khoá khi ghi DB.
+1. Thêm bảng `document_links(document_id, raw_target, target_path_spec, target_heading, display_alias, link_type, line_number)`. Ghi trong `upsert_document`, vì lúc đó đã có `parsed.links`. Xoá cùng lúc với `remove_document`.
+2. Thêm vào `documents` cột `frontmatter_json` (toàn bộ frontmatter dạng JSON) và `raw_yaml`, và lưu `tags`. Không tách từng khoá thành cột: các nơi dùng đọc khoá tuỳ ý (bảng ở trên). `scoped` suy ra từ path; `document_metadata` không thay được `frontmatter_json`: bảng này chỉ lưu `qmd_metadata` (giá trị scalar hoặc mảng cùng kiểu) và giá trị đã lowercase, nên mất khoá lồng nhau và chữ hoa mà `info`, `index_md`, `topics` cần.
+3. Đưa `wiki/index.md` và `wiki/log.md` vào `documents` (cùng link và frontmatter), nhưng không đưa vào FTS, chunk và vector. Nhờ đó `is_system()` và các nhánh riêng cho trang hệ thống vẫn chạy như cũ. Lệnh đặt lại `needs_embedding = 1` khi đổi embedder ([index/embedding.rs](../../crates/wiki/src/index/embedding.rs)) phải bỏ qua trang hệ thống.
+4. `Corpus::load` đọc từ DB bằng truy vấn, không đọc hay parse file. Body lấy từ `documents.raw_body` và chỉ nạp cho nơi cần (`lint`, `topics`). Resolve wikilink và dựng cạnh vẫn chạy trong bộ nhớ, trên dữ liệu nhỏ (path, tên, alias, link). `Index` tới `Corpus::load` qua `Files`: `Wiki::files()` là chỗ duy nhất tạo `Files`, nên `Files` giữ thêm `&Index` là đủ cho `Graph`, `Maintain`, `info` và `index_md::sync` (gọi từ `Files::after_change`).
+5. Trước khi đọc corpus, chạy `Index::sync()`. Nhờ đó thay đổi từ ngoài (Git sync, Obsidian sửa trực tiếp) vẫn được thấy; khi không có gì đổi, sync chỉ tốn chi phí `stat`. `sync()` đã duyệt và `stat` cây thư mục trước khi lấy mutex của connection; trong mutex chỉ có đọc các file đã đổi và ghi DB.
 6. Sửa vòng O(n²) trong `Index::sync` bằng `HashSet`.
 7. Tăng phiên bản schema để index cũ được dựng lại một lần.
 
@@ -84,9 +85,9 @@ Phương án không chọn: chỉ cache `Corpus` trong RAM và xoá cache qua ch
 
 ### Giai đoạn 3: đọc và hiển thị (chỉ admin)
 
-- `list_items`: lấy path từ bảng `documents` (`ORDER BY rel_path LIMIT`) thay cho duyệt `tree()` toàn vault. Graph chế độ `query`: sau giai đoạn 1–2 graph đã rẻ, chỉ cần đo lại trước khi đổi.
-- `/knowledge/events`: một watcher chung (`notify`) cho mọi kết nối, thay cho việc mỗi kết nối poll toàn bộ thư mục mỗi giây.
-- `knowledge-ui`: virtual scrolling cho cây; cập nhật cây theo các path trong event thay vì `refreshTree()` toàn bộ.
+- `list_items`: lấy path từ bảng `documents` (`ORDER BY rel_path LIMIT`) thay cho duyệt `tree()` toàn vault. Khác biệt có chủ ý: file đuôi `.MD`/`.Md` không còn trong danh sách, giống graph và tìm kiếm (index chỉ nhận `.md` chữ thường). Graph chế độ `query`: sau giai đoạn 1–2 graph đã rẻ, chỉ cần đo lại trước khi đổi.
+- `/knowledge/events`: một vòng kiểm tra chung (cùng cách `snapshot` hiện nay) cho mọi kết nối, phát qua `broadcast`, thay cho việc mỗi kết nối poll toàn bộ thư mục mỗi giây. Không dùng `notify`: tránh thêm dependency và khác biệt event file giữa macOS, Linux và bind mount trong Docker. Giữ event `ready` và `sync_status`.
+- `knowledge-ui`: virtual scrolling cho cây; cập nhật cây theo các path trong event thay vì `refreshTree()` toàn bộ. Handler event hiện còn nạp lại health, graph và trang đang mở cho mọi event; các phần này cũng chỉ nạp khi path liên quan, hoặc gộp lại. Thao tác của người dùng đã phát event `changed` kèm path, nên dựa vào event đó thay cho `refreshTree()` sau từng thao tác.
 
 ### Giai đoạn 4: tìm kiếm vector (chỉ khi cần)
 
