@@ -1,5 +1,6 @@
 use crate::test_support::FakeEmbedder;
 use crate::{EmbeddingProvider, Hit, SearchMode, SearchQuery, Wiki, WikiConfig};
+use rusqlite::Connection;
 use std::path::Path;
 use std::sync::Arc;
 use tempfile::TempDir;
@@ -36,6 +37,10 @@ fn listing(dir: &Path) -> Vec<String> {
         .collect();
     names.sort();
     names
+}
+
+fn index_db(root: &Path) -> Connection {
+    Connection::open(root.join(".wiki/wiki.sqlite")).unwrap()
 }
 
 #[test]
@@ -99,7 +104,7 @@ fn schema_version_mismatch_rebuilds() {
 
     let db = dir.path().join(".wiki/wiki.sqlite");
     let conn = rusqlite::Connection::open(&db).unwrap();
-    conn.execute_batch("CREATE TABLE stale_marker (x); PRAGMA user_version = 999;")
+    conn.execute_batch("CREATE TABLE stale_marker (x); PRAGMA user_version = 1;")
         .unwrap();
     drop(conn);
 
@@ -115,6 +120,216 @@ fn schema_version_mismatch_rebuilds() {
         )
         .unwrap();
     assert_eq!(stale, 0);
+}
+
+#[test]
+fn index_stores_frontmatter_tags_and_every_link_field() {
+    let dir = TempDir::new().unwrap();
+    write(
+        dir.path(),
+        "wiki/stored-link.md",
+        "---\ntitle: Stored Link\ntags:\n  - Front\nMeta:\n  MixedCase: \"Value\"\n---\n# Stored Link\n[[target/note#Heading|Alias Text]]\n![[images/chart]]\n",
+    );
+    let _wiki = open_with(dir.path(), &Arc::new(FakeEmbedder::new("fake")));
+    let conn = index_db(dir.path());
+
+    let (frontmatter_json, raw_yaml, tags, frontmatter_tags): (
+        Option<String>,
+        Option<String>,
+        String,
+        String,
+    ) = conn
+        .query_row(
+            "SELECT frontmatter_json, raw_yaml, tags, frontmatter_tags FROM documents WHERE rel_path = ?1",
+            ["wiki/stored-link.md"],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+        )
+        .unwrap();
+    let frontmatter: serde_json::Value =
+        serde_json::from_str(frontmatter_json.as_deref().unwrap()).unwrap();
+    assert_eq!(frontmatter["title"], "Stored Link");
+    assert_eq!(frontmatter["Meta"]["MixedCase"], "Value");
+    assert_eq!(
+        raw_yaml.as_deref(),
+        Some("title: Stored Link\ntags:\n  - Front\nMeta:\n  MixedCase: \"Value\"")
+    );
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&tags).unwrap(),
+        serde_json::json!(["Front"])
+    );
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&frontmatter_tags).unwrap(),
+        serde_json::json!(["Front"])
+    );
+
+    let links: Vec<(String, String, Option<String>, Option<String>, String, i64)> = conn
+        .prepare(
+            "SELECT raw_target, target_path_spec, target_heading, display_alias, link_type, line_number
+             FROM document_links WHERE document_id = (SELECT id FROM documents WHERE rel_path = ?1)
+             ORDER BY line_number",
+        )
+        .unwrap()
+        .query_map(["wiki/stored-link.md"], |row| {
+            Ok((
+                row.get(0)?,
+                row.get(1)?,
+                row.get(2)?,
+                row.get(3)?,
+                row.get(4)?,
+                row.get(5)?,
+            ))
+        })
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(
+        links,
+        [
+            (
+                "target/note#Heading|Alias Text".into(),
+                "target/note".into(),
+                Some("Heading".into()),
+                Some("Alias Text".into()),
+                "wikilink".into(),
+                9,
+            ),
+            (
+                "images/chart".into(),
+                "images/chart".into(),
+                None,
+                None,
+                "embed".into(),
+                10,
+            ),
+        ]
+    );
+}
+
+#[test]
+fn index_updates_removed_links_and_deletes_document_links() {
+    let dir = TempDir::new().unwrap();
+    write(
+        dir.path(),
+        "wiki/links.md",
+        "# Links\n[[keep]]\n[[remove]]\n",
+    );
+    let wiki = open_with(dir.path(), &Arc::new(FakeEmbedder::new("fake")));
+    write(dir.path(), "wiki/links.md", "# Links\n[[keep]]\n");
+    wiki.notice_external(["wiki/links.md"]).unwrap();
+    {
+        let conn = index_db(dir.path());
+        let links: Vec<String> = conn
+            .prepare(
+                "SELECT raw_target FROM document_links
+                 WHERE document_id = (SELECT id FROM documents WHERE rel_path = ?1)
+                 ORDER BY raw_target",
+            )
+            .unwrap()
+            .query_map(["wiki/links.md"], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(links, ["keep"]);
+    }
+
+    std::fs::remove_file(dir.path().join("wiki/links.md")).unwrap();
+    wiki.notice_external(["wiki/links.md"]).unwrap();
+    let conn = index_db(dir.path());
+    let documents: i64 = conn
+        .query_row(
+            "SELECT count(*) FROM documents WHERE rel_path = ?1",
+            ["wiki/links.md"],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let links: i64 = conn
+        .query_row(
+            "SELECT count(*) FROM document_links WHERE document_id IN
+             (SELECT id FROM documents WHERE rel_path = ?1)",
+            ["wiki/links.md"],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(documents, 0);
+    assert_eq!(links, 0);
+}
+
+#[test]
+fn system_pages_are_stored_but_never_searched_or_embedded() {
+    let dir = TempDir::new().unwrap();
+    write(
+        dir.path(),
+        "wiki/index.md",
+        "# Catalog\nsystemcatalogtoken [[wiki/target#Heading|Target]]\n",
+    );
+    let embedder = Arc::new(FakeEmbedder::new("fake"));
+    let wiki = open_with(dir.path(), &embedder);
+    {
+        let conn = index_db(dir.path());
+        let (id, needs_embedding): (i64, i64) = conn
+            .query_row(
+                "SELECT id, needs_embedding FROM documents WHERE rel_path = 'wiki/index.md'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(needs_embedding, 0);
+        for table in [
+            "documents_fts",
+            "content_chunks",
+            "chunk_vectors",
+            "document_metadata",
+        ] {
+            let count: i64 = if table == "documents_fts" {
+                conn.query_row(
+                    "SELECT count(*) FROM documents_fts WHERE rowid = ?1",
+                    [id],
+                    |row| row.get(0),
+                )
+                .unwrap()
+            } else {
+                conn.query_row(
+                    &format!("SELECT count(*) FROM {table} WHERE document_id = ?1"),
+                    [id],
+                    |row| row.get(0),
+                )
+                .unwrap()
+            };
+            assert_eq!(count, 0, "system page leaked into {table}");
+        }
+        let links: i64 = conn
+            .query_row(
+                "SELECT count(*) FROM document_links WHERE document_id = ?1",
+                [id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(links, 1);
+    }
+    assert!(lex(&wiki, "systemcatalogtoken").is_empty());
+    assert!(
+        wiki.search()
+            .run(&SearchQuery::new("systemcatalogtoken"), SearchMode::Vec)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(wiki.embed_pending().unwrap(), 0);
+    assert_eq!(embedder.calls(), 1); // the vector search embeds its query only
+    drop(wiki);
+
+    let changed_embedder = Arc::new(FakeEmbedder::new("changed"));
+    let wiki = open_with(dir.path(), &changed_embedder);
+    assert_eq!(wiki.embed_pending().unwrap(), 0);
+    assert_eq!(changed_embedder.calls(), 0);
+    let conn = index_db(dir.path());
+    let needs_embedding: i64 = conn
+        .query_row(
+            "SELECT needs_embedding FROM documents WHERE rel_path = 'wiki/index.md'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(needs_embedding, 0);
 }
 
 #[test]

@@ -57,11 +57,37 @@ pub(crate) fn upsert_document(conn: &Connection, file: &FileState<'_>) -> Result
         .and_then(|name| name.strip_suffix(".md"))
         .unwrap_or("untitled");
     let parsed = parse_markdown_document(file.content, stem);
+    let system_page = is_system_page(file.rel_path);
+    let frontmatter_json = parsed
+        .frontmatter
+        .json_map
+        .as_ref()
+        .map(|map| serde_json::Value::Object(map.clone()).to_string());
+    let tags = serde_json::Value::Array(
+        parsed
+            .tags
+            .iter()
+            .cloned()
+            .map(serde_json::Value::String)
+            .collect(),
+    )
+    .to_string();
+    let frontmatter_tags = serde_json::Value::Array(
+        parsed
+            .frontmatter
+            .tags
+            .iter()
+            .cloned()
+            .map(serde_json::Value::String)
+            .collect(),
+    )
+    .to_string();
     let tx = conn.unchecked_transaction()?;
     remove_document(&tx, file.rel_path)?;
     tx.execute(
-        "INSERT INTO documents (rel_path, collection, title, raw_body, content_hash, byte_size, mtime_ms)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        "INSERT INTO documents (rel_path, collection, title, raw_body, content_hash, byte_size, mtime_ms,
+                               needs_embedding, frontmatter_json, raw_yaml, tags, frontmatter_tags)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
         params![
             file.rel_path,
             collection_of(file.rel_path),
@@ -70,9 +96,42 @@ pub(crate) fn upsert_document(conn: &Connection, file: &FileState<'_>) -> Result
             file.content_hash,
             file.content.len() as i64,
             file.mtime_ms,
+            (!system_page) as i64,
+            frontmatter_json,
+            parsed.frontmatter.raw_yaml,
+            tags,
+            frontmatter_tags,
         ],
     )?;
     let id = tx.last_insert_rowid();
+    for link in &parsed.links {
+        tx.execute(
+            "INSERT INTO document_links
+             (document_id, raw_target, target_path_spec, target_heading, display_alias, link_type, line_number)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                id,
+                link.raw_target,
+                link.target_path_spec,
+                link.target_heading,
+                link.display_alias,
+                link.link_type.as_str(),
+                link.line_number as i64,
+            ],
+        )?;
+    }
+    if !system_page {
+        index_search_and_chunks(&tx, id, &parsed)?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+fn index_search_and_chunks(
+    tx: &rusqlite::Transaction<'_>,
+    id: i64,
+    parsed: &crate::markdown::ParsedMarkdownDoc,
+) -> Result<(), WikiError> {
     let headings: Vec<&str> = parsed.headings.iter().map(|h| h.text.as_str()).collect();
     tx.execute(
         "INSERT INTO documents_fts (rowid, title, headings, body, tags) VALUES (?1, ?2, ?3, ?4, ?5)",
@@ -113,7 +172,6 @@ pub(crate) fn upsert_document(conn: &Connection, file: &FileState<'_>) -> Result
             )?;
         }
     }
-    tx.commit()?;
     Ok(())
 }
 
