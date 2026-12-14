@@ -1,4 +1,4 @@
-import mqtt, { type MqttClient } from 'mqtt'
+import type { IClientOptions, MqttClient } from 'mqtt'
 import { assistantApi, type AssistantPushCredentials } from '@/api/assistant'
 import { apiUrl } from '@/api/client'
 import { isApiError } from '@/api/errors'
@@ -67,7 +67,7 @@ export interface PushChannelOptions {
   now?: () => number
   handled?: HandledSignals
   /** Test seam. */
-  connect?: (url: string, options: mqtt.IClientOptions) => MqttClient
+  connect?: (url: string, options: IClientOptions) => MqttClient | Promise<MqttClient>
 }
 
 export class PushChannel {
@@ -86,7 +86,8 @@ export class PushChannel {
   constructor(private readonly options: PushChannelOptions) {
     this.handled = options.handled ?? new HandledSignals()
     this.now = options.now ?? Date.now
-    this.connectBroker = options.connect ?? ((url, opts) => mqtt.connect(url, opts))
+    // mqtt is large; load it only when this tab actually connects to the broker.
+    this.connectBroker = options.connect ?? (async (url, opts) => (await import('mqtt')).default.connect(url, opts))
   }
   get current() { return this.state }
   private setState(state: PushState) { if (state !== this.state) { this.state = state; this.options.onState?.(state) } }
@@ -173,16 +174,26 @@ export class PushChannel {
       url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
       brokerUrl = url.toString()
     }
-    const client = this.connectBroker(brokerUrl, {
-      clientId: credentials.client_id,
-      username: credentials.username,
-      password: credentials.password,
-      keepalive: credentials.keepalive,
-      clean: true,
-      reconnectPeriod: 0,
-      connectTimeout: 10000,
-      protocolVersion: 4,
-    })
+    let client: MqttClient
+    try {
+      client = await this.connectBroker(brokerUrl, {
+        clientId: credentials.client_id,
+        username: credentials.username,
+        password: credentials.password,
+        keepalive: credentials.keepalive,
+        clean: true,
+        reconnectPeriod: 0,
+        connectTimeout: 10000,
+        protocolVersion: 4,
+      })
+    } catch {
+      if (controller.signal.aborted) return
+      this.setState('standby')
+      this.scheduleRetry()
+      return
+    }
+    // Paused or stopped while the mqtt module loaded: drop() already aborted this attempt.
+    if (controller.signal.aborted) { client.end(true); return }
     this.client = client
     client.on('connect', () => {
       if (this.client !== client) return
