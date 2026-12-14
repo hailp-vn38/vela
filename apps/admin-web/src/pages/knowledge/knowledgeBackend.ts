@@ -207,6 +207,7 @@ class HttpAdminKnowledgeBackend implements AdminKnowledgeBackend {
   }
 }
 
+/** Status and "sync now" only: the settings live on the Wiki settings page. */
 class HttpSyncBackend implements SyncBackend {
   readonly configurable = false
   constructor(

@@ -87,7 +87,8 @@ pub struct AppState {
     wiki_open_lock: Arc<std::sync::Mutex<()>>,
     /// Git sync is initialized once per server lifetime and shared by HTTP/SSE callers.
     pub(crate) wiki_sync_service: Arc<std::sync::OnceLock<Arc<super::wiki_sync::WikiSyncService>>>,
-    pub(crate) wiki_sync_scheduler_started: Arc<std::sync::atomic::AtomicBool>,
+    /// Sync settings (TOML or saved from the admin web) and the git auth they choose.
+    pub(crate) wiki_sync: Arc<super::wiki_sync::WikiSyncControl>,
     /// One shared Knowledge file poller for all Admin SSE connections.
     pub(super) knowledge_event_hub: Arc<super::admin::knowledge::events::KnowledgeEventHub>,
     pub(crate) knowledge_write_gate: Arc<super::KnowledgeWriteGate>,
@@ -180,6 +181,7 @@ fn open_shared_wiki(
     cell: &std::sync::OnceLock<wiki::Wiki>,
     lock: &std::sync::Mutex<()>,
     config: &AppConfig,
+    sync: &super::wiki_sync::WikiSyncControl,
 ) -> Option<wiki::Wiki> {
     if let Some(wiki) = cell.get() {
         return Some(wiki.clone());
@@ -191,7 +193,7 @@ fn open_shared_wiki(
         return Some(wiki.clone());
     }
     let vault_dir = &config.wiki.vault_dir;
-    let remote = super::wiki_sync::git::ProcessGitRemote::from_config(&config.wiki.sync);
+    let remote = sync.remote();
     let opened = std::fs::create_dir_all(vault_dir)
         .map_err(|error| wiki::WikiError::Io(error.to_string()))
         .and_then(|()| {
@@ -293,7 +295,7 @@ impl AppState {
     /// settings were saved before.
     pub(crate) fn wiki_wanted(&self) -> bool {
         self.config.wiki.enabled
-            || self.config.wiki.sync.enabled
+            || self.wiki_sync.effective().enabled
             || self.config.wiki.mcp.enabled
             || crate::tools::knowledge_mcp::persisted_settings_exist(
                 &self.config.orchestrator.store_dir,
@@ -303,18 +305,24 @@ impl AppState {
     /// Opens the shared `Wiki` once, from `[wiki] vault_dir`. Blocking: call from
     /// `spawn_blocking` when on an async task.
     pub(crate) fn get_or_init_wiki(&self) -> Option<wiki::Wiki> {
-        open_shared_wiki(&self.wiki, &self.wiki_open_lock, &self.config)
+        open_shared_wiki(
+            &self.wiki,
+            &self.wiki_open_lock,
+            &self.config,
+            &self.wiki_sync,
+        )
     }
 
     /// The same open as [`Self::get_or_init_wiki`], for a service that opens the wiki only when
     /// it first needs it. Holds the shared cell, not the state.
     fn wiki_opener(&self) -> impl Fn() -> Option<wiki::Wiki> + Send + Sync + 'static {
-        let (cell, lock, config) = (
+        let (cell, lock, config, sync) = (
             Arc::clone(&self.wiki),
             Arc::clone(&self.wiki_open_lock),
             Arc::clone(&self.config),
+            Arc::clone(&self.wiki_sync),
         );
-        move || open_shared_wiki(&cell, &lock, &config)
+        move || open_shared_wiki(&cell, &lock, &config, &sync)
     }
 
     pub(crate) fn load_backup_companion_settings(
@@ -1099,7 +1107,10 @@ impl AppState {
             wiki: Arc::new(std::sync::OnceLock::new()),
             wiki_open_lock: Arc::new(std::sync::Mutex::new(())),
             wiki_sync_service: Arc::new(std::sync::OnceLock::new()),
-            wiki_sync_scheduler_started: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            wiki_sync: Arc::new(super::wiki_sync::WikiSyncControl::new(
+                &config.wiki.sync,
+                &config.orchestrator.store_dir,
+            )),
             knowledge_event_hub: Arc::new(super::admin::knowledge::events::KnowledgeEventHub::new()),
             knowledge_write_gate: Arc::new(super::KnowledgeWriteGate::default()),
             memory_core: None,

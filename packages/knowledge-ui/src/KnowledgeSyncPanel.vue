@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import type { SyncBackend, SyncConfiguration, SyncSettingsInput, SyncStatus } from './sync'
 import { syncErrorMessage, syncStatusLabel } from './sync'
-import { useI18n } from './integration'
+import { useI18n, useKnowledgeNavigation } from './integration'
 import KnowledgeSyncBadge from './KnowledgeSyncBadge.vue'
 
 const props = defineProps<{ backend?: SyncBackend }>()
@@ -11,9 +11,12 @@ const emit = defineEmits<{
   openConflict: [path: { scope: 'raw' | 'wiki'; relative: string }]
 }>()
 const { t } = useI18n()
+const { openSettings } = useKnowledgeNavigation()
 const status = ref<SyncStatus>({ type: 'disabled', reason: 'not_configured' })
 const loading = ref(true)
 const publicGitHubRemote = ref(false)
+const managedByConfig = ref(false)
+const editable = computed(() => !!props.backend?.configurable && !managedByConfig.value)
 const busy = ref(false)
 const failure = ref<unknown>(null)
 const locale = computed(() => document.documentElement.lang === 'vi' ? 'vi' : 'en')
@@ -39,6 +42,7 @@ async function refresh() {
         interval_min: configuration.interval_min,
       })
       publicGitHubRemote.value = configuration.public_github_remote ?? false
+      managedByConfig.value = configuration.managed_by_config ?? false
     }
   } finally { loading.value = false }
 }
@@ -104,7 +108,7 @@ onBeforeUnmount(() => stopStatus?.())
     <div v-if="loading" class="knowledge-sync-panel__details-loading card-shimmer" role="status" aria-busy="true">
       <span>{{ t('knowledgeSync.loading') }}</span>
     </div>
-    <form v-else-if="backend.configurable" data-testid="sync-settings-form" @submit.prevent="save">
+    <form v-else-if="editable" data-testid="sync-settings-form" @submit.prevent="save">
       <label>
         {{ t('knowledgeSync.remote') }}
         <input v-model.trim="settings.remote_url" type="text" inputmode="url" autocomplete="url" required>
@@ -134,7 +138,11 @@ onBeforeUnmount(() => stopStatus?.())
         <dt>{{ t('knowledgeSync.auto') }}</dt><dd>{{ settings.auto ? t('knowledgeSync.autoOn') : t('knowledgeSync.autoOff') }}</dd>
         <dt>{{ t('knowledgeSync.interval') }}</dt><dd>{{ settings.interval_min }}</dd>
       </dl>
-      <p>{{ t('knowledgeSync.configInToml') }}</p>
+      <p v-if="managedByConfig || !openSettings">{{ t('knowledgeSync.configInToml') }}</p>
+      <p v-else>
+        {{ t('knowledgeSync.configInSettings') }}
+        <button type="button" class="knowledge-sync-panel__link" @click="openSettings()">{{ t('knowledgeSync.openSettings') }}</button>
+      </p>
       <button type="button" :disabled="busy" @click="syncNow">{{ t('knowledgeSync.syncNow') }}</button>
     </div>
 
@@ -161,6 +169,7 @@ onBeforeUnmount(() => stopStatus?.())
 .knowledge-sync-panel__warning { padding: .65rem; border-inline-start: 3px solid #d97706; background: color-mix(in srgb, #d97706 10%, transparent); }
 .knowledge-sync-panel__loading { min-height: 2.6rem; border-radius: .35rem; }
 .knowledge-sync-panel__details-loading { min-height: 10rem; border-radius: .35rem; }
+.knowledge-sync-panel__link { border: 0; padding: 0; color: inherit; background: transparent; text-decoration: underline; }
 .knowledge-sync-panel__conflicts { margin: 0; padding-inline-start: 1.2rem; }
 .knowledge-sync-panel__conflicts button { border: 0; padding: .25rem; color: inherit; background: transparent; text-decoration: underline; }
 .knowledge-sync-panel__configuration { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .4rem .8rem; margin: 0; overflow-wrap: anywhere; }

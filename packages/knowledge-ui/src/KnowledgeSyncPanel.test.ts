@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import KnowledgeSyncPanel from './KnowledgeSyncPanel.vue'
 import { MemorySyncBackend } from './knowledgeBackend'
-import { syncErrorMessage, syncStatusLabel, type SyncStatus } from './sync'
+import { githubDeployKeyUrl, syncErrorMessage, syncStatusLabel, type SyncStatus } from './sync'
 
 describe('KnowledgeSyncPanel', () => {
   it('maps sync states and typed errors to user-facing messages', () => {
@@ -65,6 +65,24 @@ describe('KnowledgeSyncPanel', () => {
     await flushPromises()
     expect(wrapper.find('.knowledge-sync-panel__warning').text()).toContain('repository is public')
     wrapper.unmount()
+  })
+
+  it('shows config-managed sync read-only even for a configurable backend', async () => {
+    const backend = new MemorySyncBackend()
+    backend.configuration = async () => ({
+      remote_url: 'git@github.com:vela/wiki.git', branch: 'main', auto: true, interval_min: 5, managed_by_config: true,
+    })
+    const wrapper = mount(KnowledgeSyncPanel, { props: { backend } })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="sync-settings-form"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('config.toml')
+    wrapper.unmount()
+  })
+
+  it('builds the GitHub deploy key page only for GitHub SSH remotes', () => {
+    expect(githubDeployKeyUrl('ssh://git@github.com/o/r')).toBe('https://github.com/o/r/settings/keys/new')
+    expect(githubDeployKeyUrl('https://github.com/o/r.git')).toBeNull()
+    expect(githubDeployKeyUrl('git@gitlab.com:o/r.git')).toBeNull()
   })
 
   it('opens a conflict page when its copy is selected', async () => {

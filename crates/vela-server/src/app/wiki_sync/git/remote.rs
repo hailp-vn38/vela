@@ -23,6 +23,62 @@ impl ProcessGitRemote {
     }
 }
 
+/// How a remote branch relates to the vault history, checked before sync is enabled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum HistoryCheck {
+    /// The remote has no such branch: the first push creates it.
+    Absent,
+    /// The vault and the remote branch share a commit.
+    Shared,
+    /// The remote branch has commits the vault history does not reach.
+    Unrelated,
+}
+
+impl ProcessGitRemote {
+    /// Whether `branch` exists at `url`; the vault repository is not touched.
+    pub(crate) fn remote_branch_exists(
+        &self,
+        url: &str,
+        branch: &str,
+    ) -> Result<bool, RemoteError> {
+        let reference = format!("refs/heads/{branch}");
+        let out = self.run(Path::new("."), &["ls-remote", "--heads", url, &reference])?;
+        Ok(!out.text().is_empty())
+    }
+
+    /// Compares the vault history with `branch` at `url` without changing `origin`.
+    pub(crate) fn history_check(
+        &self,
+        root: &Path,
+        url: &str,
+        branch: &str,
+    ) -> Result<HistoryCheck, RemoteError> {
+        if !self.remote_branch_exists(url, branch)? {
+            return Ok(HistoryCheck::Absent);
+        }
+        let has_history = root.is_dir()
+            && self.owns_repository(root).unwrap_or(false)
+            && self
+                .run(root, &["rev-parse", "--verify", "--quiet", "HEAD"])
+                .is_ok();
+        if !has_history {
+            return Ok(HistoryCheck::Unrelated);
+        }
+        let reference = format!("refs/heads/{branch}");
+        self.run(root, &["fetch", "--no-tags", url, &reference])?;
+        Ok(
+            if self
+                .run(root, &["merge-base", "HEAD", "FETCH_HEAD"])
+                .is_ok()
+            {
+                HistoryCheck::Shared
+            } else {
+                HistoryCheck::Unrelated
+            },
+        )
+    }
+}
+
 impl VaultRemote for ProcessGitRemote {
     fn version(&self) -> Result<(), RemoteError> {
         self.run(Path::new("."), &["--version"]).map(|_| ())

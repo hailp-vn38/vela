@@ -16,18 +16,9 @@ services:
         read_only: true
         bind:
           create_host_path: false
-      - type: bind
-        source: ./docker/wiki-deploy-key
-        target: /app/docker/wiki-deploy-key
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
-        source: ./docker/github-known-hosts
-        target: /app/docker/github-known-hosts
-        read_only: true
-        bind:
-          create_host_path: false
+      # Wiki sync set up from the admin web keeps its generated deploy key under /app/data.
+      # To manage sync in config.toml instead, bind ./docker/wiki-deploy-key and
+      # ./docker/github-known-hosts read-only to /app/docker/.
       - type: bind
         source: ${VOICE_PROD_DATA_DIR:-/mnt/storage/ai-agent-voice/docker/prod/data}
         target: /app/data

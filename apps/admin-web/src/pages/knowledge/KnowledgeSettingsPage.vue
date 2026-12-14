@@ -8,6 +8,7 @@ import { formatApiError, isApiError } from '@/api/errors'
 import type { BackgroundSettings } from '@/api/types/agent-jobs'
 import DetailHeader from '@/components/admin/DetailHeader.vue'
 import KnowledgeMcpPanel from '@/components/knowledge-mcp/KnowledgeMcpPanel.vue'
+import KnowledgeSyncSettingsPanel from '@/components/knowledge-sync/KnowledgeSyncSettingsPanel.vue'
 import ProviderSelect from '@/components/providers/ProviderSelect.vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -151,6 +152,8 @@ onBeforeUnmount(() => controller?.abort())
         </div>
       </div>
     </div>
+
+    <KnowledgeSyncSettingsPanel />
 
     <KnowledgeMcpPanel />
   </section>

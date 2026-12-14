@@ -4,6 +4,7 @@ use std::{
     ffi::OsStr,
     fs,
     path::{Path, PathBuf},
+    sync::{Arc, RwLock},
 };
 
 /// How git authenticates to the remote.
@@ -12,6 +13,9 @@ pub(crate) enum GitAuth {
     System,
     SshKey { key: PathBuf, known_hosts: PathBuf },
 }
+
+/// The auth every git process of the vault reads at spawn, so sync settings can switch it.
+pub(crate) type SharedGitAuth = Arc<RwLock<GitAuth>>;
 
 fn shell_quote(path: &Path) -> String {
     format!("'{}'", path.display().to_string().replace('\'', "'\\''"))

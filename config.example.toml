@@ -528,6 +528,9 @@ max_concurrency = 16
 call_timeout_ms = 30000
 max_result_chars = 12000
 
+# Leave `enabled = false` to set up sync from the admin web (Knowledge > Sync): the server then
+# generates a deploy key under `[orchestrator] store_dir`. `enabled = true` manages sync here and
+# makes the web settings read-only.
 [wiki.sync]
 enabled = false
 remote_url = "git@github.com:<owner>/<repo>.git"

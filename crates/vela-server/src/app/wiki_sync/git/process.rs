@@ -1,6 +1,6 @@
 //! One `git` process: no prompts, own process group, killed on timeout.
 
-use super::ssh::{GitAuth, ssh_environment};
+use super::ssh::{SharedGitAuth, ssh_environment};
 use std::{
     path::{Path, PathBuf},
     process::{Command, Stdio},
@@ -11,7 +11,7 @@ use wiki::{GitAuthor, RemoteError, SyncErrorKind};
 
 pub(super) struct GitProcess {
     pub(super) git_path: Option<PathBuf>,
-    pub(super) auth: GitAuth,
+    pub(super) auth: SharedGitAuth,
     pub(super) command_timeout: Duration,
 }
 
@@ -54,7 +54,12 @@ impl GitProcess {
             .env("LC_ALL", "C")
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        if let Some((ssh, global_config, no_system_config)) = ssh_environment(&self.auth) {
+        let auth = self
+            .auth
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        if let Some((ssh, global_config, no_system_config)) = ssh_environment(&auth) {
             command
                 .env("GIT_SSH_COMMAND", ssh)
                 .env("GIT_CONFIG_GLOBAL", global_config)

@@ -13,6 +13,9 @@ pub(super) mod processing;
 mod raw;
 mod sources;
 mod sync_http;
+mod sync_settings_http;
+#[cfg(test)]
+mod sync_settings_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -42,6 +45,10 @@ pub(super) use sources::{
     knowledge_chart_read, knowledge_import_source, knowledge_read_source, knowledge_sources,
 };
 pub(super) use sync_http::{knowledge_sync, knowledge_sync_now};
+pub(super) use sync_settings_http::{
+    knowledge_sync_configure, knowledge_sync_deploy_key, knowledge_sync_disable,
+    knowledge_sync_test,
+};
 
 use super::*;
 use ::wiki::{Wiki, WikiError};

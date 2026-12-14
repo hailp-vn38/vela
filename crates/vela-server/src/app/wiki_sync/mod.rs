@@ -1,4 +1,4 @@
-use crate::app::{AppState, KnowledgeWriteGate};
+use crate::app::KnowledgeWriteGate;
 use crate::services::task_flow::wiki_agents::is_wiki_task;
 use orchestrator::{Orchestrator, ScopeFilter, TaskFilter};
 use std::{
@@ -13,7 +13,14 @@ use tokio_util::sync::CancellationToken;
 use tracing::{info, warn};
 use wiki::{DeferReason, DisabledReason, SyncError, SyncReport, SyncStatus, Wiki};
 
+mod apply;
+mod deploy_key;
 pub(crate) mod git;
+mod settings;
+
+pub(crate) use apply::{ApplyError, apply_web_settings, start_if_enabled, test_remote};
+pub(crate) use deploy_key::{DeployKeyError, PublicKey};
+pub(crate) use settings::{SettingsError, WebSyncSettings, WikiSyncControl};
 
 const INGEST_RETRY: Duration = Duration::from_secs(30);
 const INGEST_MAX_WAIT: Duration = Duration::from_secs(10 * 60);
@@ -47,6 +54,9 @@ pub(crate) struct WikiSyncService {
     status: Mutex<SyncStatus>,
     status_events: broadcast::Sender<SyncStatus>,
     sync_in_progress: AtomicBool,
+    forwarding_status: AtomicBool,
+    /// Cancels the running scheduler loop, so new settings can start another.
+    scheduler: Mutex<Option<CancellationToken>>,
 }
 
 impl WikiSyncService {
@@ -68,6 +78,8 @@ impl WikiSyncService {
             command_timeout,
             status_events,
             sync_in_progress: AtomicBool::new(false),
+            forwarding_status: AtomicBool::new(false),
+            scheduler: Mutex::new(None),
         })
     }
 
@@ -193,6 +205,9 @@ impl WikiSyncService {
     }
 
     fn forward_status_events(self: &Arc<Self>) {
+        if self.forwarding_status.swap(true, Ordering::AcqRel) {
+            return;
+        }
         let mut source = self.wiki.sync().subscribe();
         let service = Arc::clone(self);
         tokio::spawn(async move {
@@ -211,7 +226,19 @@ impl WikiSyncService {
         });
     }
 
+    fn stop_scheduler(&self) {
+        let running = self
+            .scheduler
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        if let Some(token) = running {
+            token.cancel();
+        }
+    }
+
     fn start_scheduler(self: &Arc<Self>, debounce: Duration, interval: Duration) {
+        self.stop_scheduler();
         self.forward_status_events();
         if !self.wiki.is_writable()
             || matches!(
@@ -228,10 +255,15 @@ impl WikiSyncService {
         }
 
         let service = Arc::clone(self);
+        let stop = self.stopping.child_token();
+        *self
+            .scheduler
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(stop.clone());
         // Subscribe before the first sync so writes made during it are heard.
         let mut scheduler = self.wiki.sync().scheduler(debounce, interval);
         tokio::spawn(async move {
-            if service.stopping.is_cancelled() {
+            if stop.is_cancelled() {
                 return;
             }
             if let Err(error) = service.sync_now().await {
@@ -240,7 +272,7 @@ impl WikiSyncService {
             scheduler.synced();
             loop {
                 tokio::select! {
-                    _ = service.stopping.cancelled() => break,
+                    _ = stop.cancelled() => break,
                     _ = scheduler.due() => {}
                 }
                 if let Err(error) = service.sync_now().await {
@@ -301,54 +333,6 @@ where
             _ = tokio::time::sleep(retry.min(max_wait.saturating_sub(started.elapsed()))) => {}
         }
     }
-}
-
-pub(crate) fn start_if_enabled(state: &AppState) {
-    if !state.config.wiki.sync.enabled
-        || state
-            .wiki_sync_scheduler_started
-            .swap(true, Ordering::AcqRel)
-    {
-        return;
-    }
-    let state = state.clone();
-    tokio::spawn(async move {
-        let opener = state.clone();
-        let wiki = tokio::task::spawn_blocking(move || opener.get_or_init_wiki())
-            .await
-            .ok()
-            .flatten();
-        let Some(wiki) = wiki else {
-            warn!("Wiki sync enabled but the Wiki could not be opened");
-            return;
-        };
-        let config = state.config.wiki.sync.to_sync_config();
-        let sync_wiki = wiki.clone();
-        match tokio::task::spawn_blocking(move || sync_wiki.sync().configure(config)).await {
-            Ok(Ok(())) => {}
-            Ok(Err(error)) => {
-                warn!(kind = ?error.kind(), "Wiki sync configuration failed");
-                return;
-            }
-            Err(error) => {
-                warn!(error = %error, "Wiki sync configuration worker failed");
-                return;
-            }
-        }
-        let service = WikiSyncService::new(
-            wiki,
-            Arc::clone(&state.knowledge_write_gate),
-            state.orchestrator.clone(),
-            state.lifecycle.stopping().clone(),
-            git::COMMAND_TIMEOUT,
-        );
-        let _ = state.wiki_sync_service.set(Arc::clone(&service));
-        let config = &state.config.wiki.sync;
-        service.start_scheduler(
-            Duration::from_secs(config.debounce_sec),
-            Duration::from_secs(config.interval_min.saturating_mul(60)),
-        );
-    });
 }
 
 #[cfg(test)]

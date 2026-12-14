@@ -5,17 +5,21 @@ use serde::Serialize;
 use wiki::{DisabledReason, SyncError, SyncReport, SyncStatus};
 
 #[derive(Serialize)]
-struct SyncConfigurationView<'a> {
-    remote_url: &'a str,
-    branch: &'a str,
+struct SyncConfigurationView {
+    remote_url: String,
+    branch: String,
     auto: bool,
     interval_min: u64,
+    /// `[wiki.sync]` in TOML enables sync; the web shows it read-only.
+    managed_by_config: bool,
 }
 
 #[derive(Serialize)]
-struct SyncView<'a> {
+struct SyncView {
     status: SyncStatus,
-    configuration: SyncConfigurationView<'a>,
+    configuration: SyncConfigurationView,
+    /// The public half of the generated key, for web-managed sync only.
+    deploy_key: Option<crate::app::wiki_sync::PublicKey>,
 }
 
 pub(in crate::app::admin) async fn knowledge_sync(
@@ -25,7 +29,14 @@ pub(in crate::app::admin) async fn knowledge_sync(
     if open_wiki(&state).await.is_none() {
         return knowledge_unavailable(&req);
     }
-    let config = &state.config.wiki.sync;
+    let control = &state.wiki_sync;
+    let config = control.effective();
+    let managed_by_config = control.managed_by_config();
+    let shows_remote = if managed_by_config {
+        config.enabled
+    } else {
+        control.saved().is_some()
+    };
     let status = if !config.enabled {
         SyncStatus::Disabled {
             reason: DisabledReason::NotConfigured,
@@ -42,15 +53,19 @@ pub(in crate::app::admin) async fn knowledge_sync(
     };
     Json(SyncView {
         status,
+        deploy_key: (!managed_by_config)
+            .then(|| control.deploy_key().public())
+            .flatten(),
         configuration: SyncConfigurationView {
-            remote_url: if config.enabled {
-                &config.remote_url
+            remote_url: if shows_remote {
+                config.remote_url
             } else {
-                ""
+                String::new()
             },
-            branch: &config.branch,
+            branch: config.branch,
             auto: config.enabled,
             interval_min: config.interval_min,
+            managed_by_config,
         },
     })
     .into_response()
@@ -63,7 +78,7 @@ pub(in crate::app::admin) async fn knowledge_sync_now(
     if open_wiki(&state).await.is_none() {
         return knowledge_unavailable(&req);
     }
-    if !state.config.wiki.sync.enabled {
+    if !state.wiki_sync.effective().enabled {
         return error(&req, StatusCode::CONFLICT, "sync_disabled");
     }
     let Some(service) = state.wiki_sync_service.get().cloned() else {
@@ -82,7 +97,7 @@ pub(in crate::app::admin) async fn knowledge_sync_now(
     }
 }
 
-fn sync_error(req: &Request, error_value: SyncError) -> Response {
+pub(super) fn sync_error(req: &Request, error_value: SyncError) -> Response {
     let code = match error_value.kind() {
         wiki::SyncErrorKind::GitMissing => "sync_no_git",
         wiki::SyncErrorKind::ReadOnly => "sync_read_only",

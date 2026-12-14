@@ -137,9 +137,6 @@ jwt_secret = "knowledge-test-jwt-signing-secret-0123456789"
         std::time::Duration::from_secs(60),
     );
     assert!(state.wiki_sync_service.set(Arc::clone(&service)).is_ok());
-    state
-        .wiki_sync_scheduler_started
-        .store(true, std::sync::atomic::Ordering::Release);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let gate = Arc::clone(&state.knowledge_write_gate);

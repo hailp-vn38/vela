@@ -213,10 +213,22 @@ fn knowledge_routes(gate: Arc<super::super::KnowledgeWriteGate>) -> Router<AppSt
 fn wiki_sync_routes() -> Router<AppState> {
     // The sync handler takes the write side of KnowledgeWriteGate itself. Excluding it from the
     // normal request writer middleware prevents acquiring a read guard before the write guard.
-    Router::new().route(
-        "/knowledge/sync",
-        get(knowledge::knowledge_sync).post(knowledge::knowledge_sync_now),
-    )
+    Router::new()
+        .route(
+            "/knowledge/sync",
+            get(knowledge::knowledge_sync)
+                .post(knowledge::knowledge_sync_now)
+                .put(knowledge::knowledge_sync_configure)
+                .delete(knowledge::knowledge_sync_disable),
+        )
+        .route(
+            "/knowledge/sync/deploy-key",
+            axum::routing::post(knowledge::knowledge_sync_deploy_key),
+        )
+        .route(
+            "/knowledge/sync/test",
+            axum::routing::post(knowledge::knowledge_sync_test),
+        )
 }
 
 fn background_routes() -> Router<AppState> {
