@@ -4,7 +4,7 @@
 mod answer_graph;
 mod ask;
 mod conversations;
-mod events;
+pub(in crate::app) mod events;
 mod graph;
 mod memory;
 mod page_info;

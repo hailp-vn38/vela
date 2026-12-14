@@ -628,6 +628,21 @@ async fn next_sse_event(resp: &mut reqwest::Response, buffer: &mut String, event
     }
 }
 
+async fn open_knowledge_events(
+    client: &reqwest::Client,
+    base: &str,
+    web_token: &str,
+) -> reqwest::Response {
+    let response = client
+        .get(format!("{base}/knowledge/events"))
+        .bearer_auth(web_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    response
+}
+
 #[tokio::test]
 async fn knowledge_events_pushes_a_change_after_a_page_is_created() {
     let (base, temp_root, handle) = fixture_server().await;
@@ -687,6 +702,177 @@ async fn knowledge_events_pushes_a_change_after_a_page_is_created() {
         "unexpected paths: {paths:?}"
     );
 
+    handle.abort();
+    let _ = std::fs::remove_dir_all(temp_root);
+}
+
+#[tokio::test]
+async fn knowledge_events_broadcasts_one_vault_change_to_both_connections() {
+    let (base, temp_root, handle) = fixture_server().await;
+    let web_token = admin_web_token::admin_web_token(
+        &reqwest::Client::new(),
+        base.trim_end_matches("/api/admin"),
+    )
+    .await;
+    let client = reqwest::Client::new();
+    let mut first = open_knowledge_events(&client, &base, &web_token).await;
+    let mut first_buffer = String::new();
+    next_sse_event(&mut first, &mut first_buffer, "ready").await;
+    let mut second = open_knowledge_events(&client, &base, &web_token).await;
+    let mut second_buffer = String::new();
+    next_sse_event(&mut second, &mut second_buffer, "ready").await;
+
+    std::fs::write(
+        temp_root.join("vault/wiki/concepts/shared-change.md"),
+        "# Shared change\n",
+    )
+    .unwrap();
+
+    for (events, buffer) in [
+        (&mut first, &mut first_buffer),
+        (&mut second, &mut second_buffer),
+    ] {
+        let data: Value =
+            serde_json::from_str(&next_sse_event(events, buffer, "knowledge_changed").await)
+                .unwrap();
+        assert!(
+            data["paths"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|path| { path.as_str() == Some("wiki/concepts/shared-change.md") })
+        );
+    }
+
+    drop(first);
+    drop(second);
+    handle.abort();
+    let _ = std::fs::remove_dir_all(temp_root);
+}
+
+#[tokio::test]
+async fn knowledge_events_settles_several_file_changes_into_one_event() {
+    let (base, temp_root, handle) = fixture_server().await;
+    let web_token = admin_web_token::admin_web_token(
+        &reqwest::Client::new(),
+        base.trim_end_matches("/api/admin"),
+    )
+    .await;
+    let client = reqwest::Client::new();
+    let mut events = open_knowledge_events(&client, &base, &web_token).await;
+    let mut buffer = String::new();
+    next_sse_event(&mut events, &mut buffer, "ready").await;
+
+    std::fs::write(
+        temp_root.join("vault/wiki/concepts/settled-first.md"),
+        "# First\n",
+    )
+    .unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    std::fs::write(
+        temp_root.join("vault/wiki/concepts/settled-second.md"),
+        "# Second\n",
+    )
+    .unwrap();
+
+    let data: Value =
+        serde_json::from_str(&next_sse_event(&mut events, &mut buffer, "knowledge_changed").await)
+            .unwrap();
+    let paths: Vec<&str> = data["paths"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    assert!(
+        paths.contains(&"wiki/concepts/settled-first.md"),
+        "{paths:?}"
+    );
+    assert!(
+        paths.contains(&"wiki/concepts/settled-second.md"),
+        "{paths:?}"
+    );
+
+    drop(events);
+    handle.abort();
+    let _ = std::fs::remove_dir_all(temp_root);
+}
+
+#[tokio::test]
+async fn knowledge_events_truncates_large_change_sets() {
+    let (base, temp_root, handle) = fixture_server().await;
+    let staged_dir = temp_root.join("vault/wiki/concepts/.bulk-stage");
+    std::fs::create_dir_all(&staged_dir).unwrap();
+    for index in 0..=200 {
+        std::fs::write(
+            staged_dir.join(format!("bulk-{index:03}.md")),
+            "# Bulk change\n",
+        )
+        .unwrap();
+    }
+    let web_token = admin_web_token::admin_web_token(
+        &reqwest::Client::new(),
+        base.trim_end_matches("/api/admin"),
+    )
+    .await;
+    let client = reqwest::Client::new();
+    let mut events = open_knowledge_events(&client, &base, &web_token).await;
+    let mut buffer = String::new();
+    next_sse_event(&mut events, &mut buffer, "ready").await;
+    std::fs::rename(staged_dir, temp_root.join("vault/wiki/concepts/bulk")).unwrap();
+
+    let data: Value =
+        serde_json::from_str(&next_sse_event(&mut events, &mut buffer, "knowledge_changed").await)
+            .unwrap();
+    assert_eq!(data["paths"].as_array().unwrap().len(), 200);
+    assert_eq!(data["truncated"], true);
+
+    drop(events);
+    handle.abort();
+    let _ = std::fs::remove_dir_all(temp_root);
+}
+
+#[tokio::test]
+async fn knowledge_events_new_connection_only_receives_changes_after_ready() {
+    let (base, temp_root, handle) = fixture_server().await;
+    std::fs::write(
+        temp_root.join("vault/wiki/concepts/before-connect.md"),
+        "# Before connect\n",
+    )
+    .unwrap();
+    let web_token = admin_web_token::admin_web_token(
+        &reqwest::Client::new(),
+        base.trim_end_matches("/api/admin"),
+    )
+    .await;
+    let client = reqwest::Client::new();
+    let mut events = open_knowledge_events(&client, &base, &web_token).await;
+    let mut buffer = String::new();
+    next_sse_event(&mut events, &mut buffer, "ready").await;
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(500), events.chunk())
+            .await
+            .is_err(),
+        "a change from before the connection was replayed"
+    );
+
+    std::fs::write(
+        temp_root.join("vault/wiki/concepts/after-ready.md"),
+        "# After ready\n",
+    )
+    .unwrap();
+    let data: Value =
+        serde_json::from_str(&next_sse_event(&mut events, &mut buffer, "knowledge_changed").await)
+            .unwrap();
+    assert!(
+        data["paths"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|path| { path.as_str() == Some("wiki/concepts/after-ready.md") })
+    );
+
+    drop(events);
     handle.abort();
     let _ = std::fs::remove_dir_all(temp_root);
 }
