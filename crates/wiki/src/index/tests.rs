@@ -216,21 +216,26 @@ fn index_updates_removed_links_and_deletes_document_links() {
     let wiki = open_with(dir.path(), &Arc::new(FakeEmbedder::new("fake")));
     write(dir.path(), "wiki/links.md", "# Links\n[[keep]]\n");
     wiki.notice_external(["wiki/links.md"]).unwrap();
-    {
-        let conn = index_db(dir.path());
-        let links: Vec<String> = conn
-            .prepare(
-                "SELECT raw_target FROM document_links
-                 WHERE document_id = (SELECT id FROM documents WHERE rel_path = ?1)
-                 ORDER BY raw_target",
-            )
-            .unwrap()
-            .query_map(["wiki/links.md"], |row| row.get(0))
-            .unwrap()
-            .collect::<Result<_, _>>()
-            .unwrap();
-        assert_eq!(links, ["keep"]);
-    }
+    let conn = index_db(dir.path());
+    let document_id: i64 = conn
+        .query_row(
+            "SELECT id FROM documents WHERE rel_path = ?1",
+            ["wiki/links.md"],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let links: Vec<String> = conn
+        .prepare(
+            "SELECT raw_target FROM document_links
+             WHERE document_id = ?1
+             ORDER BY raw_target",
+        )
+        .unwrap()
+        .query_map([document_id], |row| row.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(links, ["keep"]);
 
     std::fs::remove_file(dir.path().join("wiki/links.md")).unwrap();
     wiki.notice_external(["wiki/links.md"]).unwrap();
@@ -244,9 +249,8 @@ fn index_updates_removed_links_and_deletes_document_links() {
         .unwrap();
     let links: i64 = conn
         .query_row(
-            "SELECT count(*) FROM document_links WHERE document_id IN
-             (SELECT id FROM documents WHERE rel_path = ?1)",
-            ["wiki/links.md"],
+            "SELECT count(*) FROM document_links WHERE document_id = ?1",
+            [document_id],
             |row| row.get(0),
         )
         .unwrap();
