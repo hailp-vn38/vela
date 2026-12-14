@@ -104,6 +104,31 @@ fn sync_removes_deleted_documents_and_preserves_remaining_documents() {
 }
 
 #[test]
+fn generation_advances_with_document_upserts_and_removals() {
+    let dir = TempDir::new().unwrap();
+    let index = crate::index::Index::open(
+        dir.path(),
+        true,
+        Arc::new(crate::LocalNgramEmbedder::default()),
+    )
+    .unwrap();
+    let initial = index.generation().unwrap();
+
+    write(dir.path(), "wiki/a.md", "# Alpha\nfirst version");
+    index.reindex_paths(&["wiki/a.md".into()]).unwrap();
+    let after_upsert = index.generation().unwrap();
+    assert_eq!(after_upsert, initial + 1);
+
+    std::fs::remove_file(dir.path().join("wiki/a.md")).unwrap();
+    index.reindex_paths(&["wiki/a.md".into()]).unwrap();
+    let after_remove = index.generation().unwrap();
+    assert_eq!(after_remove, after_upsert + 1);
+
+    index.reindex_paths(&["wiki/a.md".into()]).unwrap();
+    assert_eq!(index.generation().unwrap(), after_remove);
+}
+
+#[test]
 fn write_updates_index_of_that_file() {
     let dir = TempDir::new().unwrap();
     let wiki = open_with(dir.path(), &Arc::new(FakeEmbedder::new("fake")));

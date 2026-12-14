@@ -34,7 +34,7 @@ pub(crate) struct FileState<'a> {
     pub mtime_ms: i64,
 }
 
-pub(crate) fn remove_document(conn: &Connection, rel_path: &str) -> Result<(), WikiError> {
+fn delete_document_rows(conn: &Connection, rel_path: &str) -> Result<bool, WikiError> {
     let id: Option<i64> = conn
         .query_row(
             "SELECT id FROM documents WHERE rel_path = ?1",
@@ -46,6 +46,23 @@ pub(crate) fn remove_document(conn: &Connection, rel_path: &str) -> Result<(), W
         conn.execute("DELETE FROM documents_fts WHERE rowid = ?1", [id])?;
         conn.execute("DELETE FROM documents WHERE id = ?1", [id])?;
     }
+    Ok(id.is_some())
+}
+
+fn advance_generation(conn: &Connection) -> Result<(), WikiError> {
+    conn.execute(
+        "UPDATE meta SET value = CAST(value AS INTEGER) + 1 WHERE key = 'generation'",
+        [],
+    )?;
+    Ok(())
+}
+
+pub(crate) fn remove_document(conn: &Connection, rel_path: &str) -> Result<(), WikiError> {
+    let tx = conn.unchecked_transaction()?;
+    if delete_document_rows(&tx, rel_path)? {
+        advance_generation(&tx)?;
+    }
+    tx.commit()?;
     Ok(())
 }
 
@@ -83,7 +100,7 @@ pub(crate) fn upsert_document(conn: &Connection, file: &FileState<'_>) -> Result
     )
     .to_string();
     let tx = conn.unchecked_transaction()?;
-    remove_document(&tx, file.rel_path)?;
+    delete_document_rows(&tx, file.rel_path)?;
     tx.execute(
         "INSERT INTO documents (rel_path, collection, title, raw_body, content_hash, byte_size, mtime_ms,
                                needs_embedding, frontmatter_json, raw_yaml, tags, frontmatter_tags)
@@ -123,6 +140,7 @@ pub(crate) fn upsert_document(conn: &Connection, file: &FileState<'_>) -> Result
     if !system_page {
         index_search_and_chunks(&tx, id, &parsed)?;
     }
+    advance_generation(&tx)?;
     tx.commit()?;
     Ok(())
 }

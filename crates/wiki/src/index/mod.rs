@@ -63,6 +63,18 @@ impl Index {
             .map_err(|_| WikiError::Index("index connection poisoned".into()))
     }
 
+    pub(crate) fn generation(&self) -> Result<i64, WikiError> {
+        let conn = self.conn()?;
+        let value: String = conn.query_row(
+            "SELECT value FROM meta WHERE key = 'generation'",
+            [],
+            |row| row.get(0),
+        )?;
+        value
+            .parse()
+            .map_err(|error| WikiError::Index(format!("invalid index generation: {error}")))
+    }
+
     pub(crate) fn embedder(&self) -> &Arc<dyn EmbeddingProvider> {
         &self.embedder
     }

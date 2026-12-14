@@ -7,44 +7,112 @@ mod resolve;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use data::build_edges;
 pub use data::{GraphData, GraphEdge, GraphNode};
-pub(crate) use data::{build_edges, canonical_path};
 pub(crate) use resolve::Resolver;
 
 use crate::WikiError;
 use crate::corpus::Corpus;
 use crate::vault::Files;
+#[cfg(test)]
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+pub(crate) struct GraphCache {
+    data: Mutex<Option<(i64, Arc<GraphSnapshot>)>>,
+    #[cfg(test)]
+    build_count: AtomicUsize,
+}
+
+struct GraphSnapshot {
+    data: Arc<GraphData>,
+    resolver: Resolver<'static>,
+}
+
+impl GraphCache {
+    pub(crate) fn new() -> Self {
+        Self {
+            data: Mutex::new(None),
+            #[cfg(test)]
+            build_count: AtomicUsize::new(0),
+        }
+    }
+
+    #[cfg(test)]
+    fn record_build(&self) {
+        self.build_count.fetch_add(1, Ordering::Relaxed);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn build_count(&self) -> usize {
+        self.build_count.load(Ordering::Relaxed)
+    }
+}
 
 #[derive(Clone, Copy)]
 pub struct Graph<'a> {
     files: Files<'a>,
+    cache: &'a GraphCache,
 }
 
 impl<'a> Graph<'a> {
-    pub(crate) fn new(files: Files<'a>) -> Self {
-        Self { files }
+    pub(crate) fn new(files: Files<'a>, cache: &'a GraphCache) -> Self {
+        Self { files, cache }
     }
 
-    fn corpus(&self) -> Result<Corpus, WikiError> {
-        Corpus::load(&self.files)
+    fn snapshot(&self) -> Result<Arc<GraphSnapshot>, WikiError> {
+        let index = self.files.index();
+        loop {
+            index.sync()?;
+            let generation = index.generation()?;
+            let mut cached = self
+                .cache
+                .data
+                .lock()
+                .map_err(|_| WikiError::Index("graph cache poisoned".into()))?;
+            if let Some((cached_generation, data)) = cached.as_ref()
+                && *cached_generation == generation
+            {
+                return Ok(Arc::clone(data));
+            }
+
+            let corpus = Corpus::load(&self.files)?;
+            let resolver = Resolver::owned(&corpus.docs);
+            let data = Arc::new(data::graph_data_with_resolver(&corpus.docs, &resolver)?);
+            let snapshot = Arc::new(GraphSnapshot { data, resolver });
+            #[cfg(test)]
+            self.cache.record_build();
+            if index.generation()? == generation {
+                *cached = Some((generation, Arc::clone(&snapshot)));
+                return Ok(snapshot);
+            }
+        }
     }
 
     /// Links that point at `path` (a vault-relative path, with or without `.md`).
     pub fn backlinks(&self, path: &str) -> Result<Vec<GraphEdge>, WikiError> {
-        let corpus = self.corpus()?;
-        let target = canonical_path(&corpus.docs, path);
-        let mut edges = build_edges(&corpus.docs);
-        edges.retain(|edge| edge.resolved_rel_path.as_deref() == Some(target.as_str()));
-        Ok(edges)
+        let snapshot = self.snapshot()?;
+        let data = &snapshot.data;
+        let target = data::canonical_graph_path(&data, path);
+        Ok(data
+            .edges
+            .iter()
+            .filter(|edge| edge.resolved_rel_path.as_deref() == Some(target.as_str()))
+            .cloned()
+            .collect())
     }
 
     /// Links written in `path`.
     pub fn outgoing(&self, path: &str) -> Result<Vec<GraphEdge>, WikiError> {
-        let corpus = self.corpus()?;
-        let source = canonical_path(&corpus.docs, path);
-        let mut edges = build_edges(&corpus.docs);
-        edges.retain(|edge| edge.source_rel_path == source);
-        Ok(edges)
+        let snapshot = self.snapshot()?;
+        let data = &snapshot.data;
+        let source = data::canonical_graph_path(&data, path);
+        Ok(data
+            .edges
+            .iter()
+            .filter(|edge| edge.source_rel_path == source)
+            .cloned()
+            .collect())
     }
 
     /// Wiki pages (system pages excepted) no other non-system page links to.
@@ -61,8 +129,12 @@ impl<'a> Graph<'a> {
     /// Nodes, edges and unresolved targets. With `focus`, only that page and
     /// the pages it links to or that link to it.
     pub fn data(&self, focus: Option<&str>) -> Result<GraphData, WikiError> {
-        let corpus = self.corpus()?;
-        data::graph_data(&corpus.docs, focus)
+        let snapshot = self.snapshot()?;
+        let data = &snapshot.data;
+        Ok(focus.map_or_else(
+            || (**data).clone(),
+            |focus| data::focused_graph_data(data, focus),
+        ))
     }
 
     /// Resolve `[[target]]` (brackets optional) as written in `from`; returns the vault-relative path.
@@ -78,9 +150,7 @@ impl<'a> Graph<'a> {
             .unwrap_or(trimmed);
         let before_alias = inner.split('|').next().unwrap_or(inner);
         let spec = before_alias.split('#').next().unwrap_or(before_alias);
-        let corpus = self.corpus()?;
-        Ok(Resolver::new(&corpus.docs)
-            .resolve(spec, from)
-            .map(|doc| doc.path.clone()))
+        let snapshot = self.snapshot()?;
+        Ok(snapshot.resolver.resolve(spec, from).map(str::to_owned))
     }
 }

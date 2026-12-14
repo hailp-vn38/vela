@@ -1,4 +1,4 @@
-use crate::graph::Graph;
+use crate::graph::{Graph, GraphCache};
 use crate::index::Index;
 use crate::maintain::Maintain;
 use crate::search::Search;
@@ -16,6 +16,7 @@ pub struct Wiki {
     vault: Arc<Vault>,
     sync: Arc<SyncState>,
     index: Arc<Index>,
+    graph_cache: Arc<GraphCache>,
 }
 
 pub struct WikiBuilder {
@@ -59,7 +60,7 @@ impl Wiki {
 
     /// Backlinks, outgoing links, orphans and graph data.
     pub fn graph(&self) -> Graph<'_> {
-        Graph::new(self.files())
+        Graph::new(self.files(), &self.graph_cache)
     }
 
     /// Refresh, lint, ingest state, `index.md`, `log.md` and `SCHEMA.md`.
@@ -81,6 +82,11 @@ impl Wiki {
     #[cfg(test)]
     pub(crate) fn index_total_changes(&self) -> u64 {
         self.index.total_changes()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn graph_build_count(&self) -> usize {
+        self.graph_cache.build_count()
     }
 
     /// The wiki's tool catalog; cheap to clone and `'static`.
@@ -142,6 +148,7 @@ impl WikiBuilder {
             vault: Arc::new(vault),
             sync: Arc::new(sync),
             index,
+            graph_cache: Arc::new(GraphCache::new()),
         })
     }
 }

@@ -49,6 +49,10 @@ pub struct GraphData {
 
 pub(crate) fn build_edges(docs: &[Doc]) -> Vec<GraphEdge> {
     let resolver = Resolver::new(docs);
+    build_edges_with_resolver(docs, &resolver)
+}
+
+pub(super) fn build_edges_with_resolver(docs: &[Doc], resolver: &Resolver<'_>) -> Vec<GraphEdge> {
     let mut edges = Vec::new();
     for doc in docs {
         for link in &doc.links {
@@ -61,7 +65,7 @@ pub(crate) fn build_edges(docs: &[Doc]) -> Vec<GraphEdge> {
                 link_type: link.link_type.as_str().to_string(),
                 resolved_rel_path: resolver
                     .resolve(&link.target_path_spec, Some(&doc.path))
-                    .map(|target| target.path.clone()),
+                    .map(str::to_owned),
                 line_number: link.line_number,
             });
         }
@@ -69,34 +73,93 @@ pub(crate) fn build_edges(docs: &[Doc]) -> Vec<GraphEdge> {
     edges
 }
 
-/// The vault path a caller means: exact path, path without `.md`, scoped path or file stem.
-pub(crate) fn canonical_path(docs: &[Doc], input: &str) -> String {
+pub(crate) fn canonical_graph_path(data: &GraphData, input: &str) -> String {
     let input = input.trim().replace('\\', "/");
     let with_md = if input.ends_with(".md") {
         input.clone()
     } else {
         format!("{input}.md")
     };
-    docs.iter()
-        .filter(|doc| {
-            doc.path == input
-                || doc.path == with_md
-                || doc.scoped == input
-                || doc.scoped == with_md
-                || doc.stem().eq_ignore_ascii_case(&input)
+    data.nodes
+        .iter()
+        .filter(|node| {
+            let scope_prefix = match node.collection {
+                Scope::Wiki => "wiki/",
+                Scope::Raw => "sources/",
+                Scope::All => "",
+            };
+            let scoped = node
+                .rel_path
+                .strip_prefix(scope_prefix)
+                .unwrap_or(&node.rel_path);
+            node.rel_path == input
+                || node.rel_path == with_md
+                || scoped == input
+                || scoped == with_md
+                || node.label.eq_ignore_ascii_case(&input)
         })
-        .min_by_key(|doc| {
+        .min_by_key(|node| {
             (
-                doc.path != input && doc.path != with_md,
-                !doc.is_wiki,
-                doc.path.len(),
+                node.rel_path != input && node.rel_path != with_md,
+                node.collection != Scope::Wiki,
+                node.rel_path.len(),
             )
         })
-        .map_or(input, |doc| doc.path.clone())
+        .map_or(input, |node| node.rel_path.clone())
 }
 
-pub(super) fn graph_data(docs: &[Doc], focus: Option<&str>) -> Result<GraphData, WikiError> {
-    let all_edges = build_edges(docs);
+pub(crate) fn focused_graph_data(data: &GraphData, focus: &str) -> GraphData {
+    let center = canonical_graph_path(data, focus);
+    let mut keep = HashSet::from([center.clone()]);
+    for edge in &data.edges {
+        let Some(target) = edge.resolved_rel_path.as_ref() else {
+            continue;
+        };
+        if edge.source_rel_path == center {
+            keep.insert(target.clone());
+        } else if *target == center {
+            keep.insert(edge.source_rel_path.clone());
+        }
+    }
+    let wanted = |path: &str| keep.contains(path);
+    let nodes = data
+        .nodes
+        .iter()
+        .filter(|node| wanted(&node.rel_path))
+        .cloned()
+        .collect();
+    let edges: Vec<GraphEdge> = data
+        .edges
+        .iter()
+        .filter(|edge| {
+            wanted(&edge.source_rel_path)
+                && match &edge.resolved_rel_path {
+                    Some(target) => wanted(target),
+                    None => edge.source_rel_path == center,
+                }
+        })
+        .cloned()
+        .collect();
+    let mut unresolved_targets: Vec<String> = edges
+        .iter()
+        .filter(|edge| edge.resolved_rel_path.is_none())
+        .map(|edge| edge.target_path_spec.clone())
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+    unresolved_targets.sort();
+    GraphData {
+        nodes,
+        edges,
+        unresolved_targets,
+    }
+}
+
+pub(super) fn graph_data_with_resolver(
+    docs: &[Doc],
+    resolver: &Resolver<'_>,
+) -> Result<GraphData, WikiError> {
+    let all_edges = build_edges_with_resolver(docs, resolver);
     let system: HashSet<&str> = docs
         .iter()
         .filter(|doc| doc.is_system())
@@ -114,26 +177,8 @@ pub(super) fn graph_data(docs: &[Doc], focus: Option<&str>) -> Result<GraphData,
         }
     }
 
-    let keep: Option<HashSet<String>> = focus.map(|focus| {
-        let center = canonical_path(docs, focus);
-        let mut set = HashSet::from([center.clone()]);
-        for edge in &all_edges {
-            let Some(target) = edge.resolved_rel_path.as_ref() else {
-                continue;
-            };
-            if edge.source_rel_path == center {
-                set.insert(target.clone());
-            } else if *target == center {
-                set.insert(edge.source_rel_path.clone());
-            }
-        }
-        set
-    });
-    let wanted = |path: &str| keep.as_ref().is_none_or(|set| set.contains(path));
-
     let nodes = docs
         .iter()
-        .filter(|doc| wanted(&doc.path))
         .map(|doc| {
             let inbound_degree = inbound.get(doc.path.as_str()).copied().unwrap_or(0);
             GraphNode {
@@ -150,17 +195,7 @@ pub(super) fn graph_data(docs: &[Doc], focus: Option<&str>) -> Result<GraphData,
         })
         .collect();
 
-    let center = focus.map(|focus| canonical_path(docs, focus));
-    let edges: Vec<GraphEdge> = all_edges
-        .into_iter()
-        .filter(|edge| {
-            wanted(&edge.source_rel_path)
-                && match &edge.resolved_rel_path {
-                    Some(target) => wanted(target),
-                    None => center.as_ref().is_none_or(|c| *c == edge.source_rel_path),
-                }
-        })
-        .collect();
+    let edges = all_edges;
     let mut unresolved_targets: Vec<String> = edges
         .iter()
         .filter(|edge| edge.resolved_rel_path.is_none())

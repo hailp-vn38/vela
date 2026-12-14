@@ -29,23 +29,34 @@ fn wiki_scale_benchmark() {
     let wiki = Wiki::builder(WikiConfig::new(temp.path())).open().unwrap();
     let second_open = started.elapsed();
 
-    let graph_data = measure(|| wiki.graph().data(None).unwrap());
     let backlinks = measure(|| {
         wiki.graph()
             .backlinks("wiki/entities/entity-000.md")
             .unwrap()
     });
+    let backlinks_cached = measure(|| {
+        wiki.graph()
+            .backlinks("wiki/entities/entity-000.md")
+            .unwrap()
+    });
+
+    drop(wiki);
+    let wiki = Wiki::builder(WikiConfig::new(temp.path())).open().unwrap();
+    let graph_data = measure(|| wiki.graph().data(None).unwrap());
+    let graph_data_cached = measure(|| wiki.graph().data(None).unwrap());
     let status = measure(|| wiki.maintain().status().unwrap());
     let lint = measure(|| wiki.maintain().lint().unwrap());
 
     println!(
-        "WIKI_SCALE_BENCH files={FILE_COUNT} os={} arch={} first_open={} second_open={} graph_data={} backlinks={} status={} lint={}",
+        "WIKI_SCALE_BENCH files={FILE_COUNT} os={} arch={} first_open={} second_open={} graph_data={} graph_data_cached={} backlinks={} backlinks_cached={} status={} lint={}",
         env::consts::OS,
         env::consts::ARCH,
         format_duration(first_open),
         format_duration(second_open),
         format_duration(graph_data),
+        format_duration(graph_data_cached),
         format_duration(backlinks),
+        format_duration(backlinks_cached),
         format_duration(status),
         format_duration(lint),
     );

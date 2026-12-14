@@ -1,5 +1,6 @@
 use crate::{Wiki, WikiConfig};
 use std::path::Path;
+use std::sync::Arc;
 use tempfile::TempDir;
 
 fn open(root: &Path) -> Wiki {
@@ -102,6 +103,129 @@ fn data_reports_unresolved_targets_and_degrees() {
         .unwrap();
     assert_eq!(rust.inbound_degree, 2);
     assert_eq!(rust.label, "rust");
+}
+
+#[test]
+fn graph_data_is_reused_while_the_index_generation_is_stable() {
+    let dir = TempDir::new().unwrap();
+    let wiki = seeded(dir.path());
+
+    let first = wiki.graph().data(None).unwrap();
+    assert_eq!(wiki.graph_build_count(), 1);
+
+    let clone = wiki.clone();
+    let second = clone.graph().data(None).unwrap();
+    assert_eq!(first.nodes.len(), second.nodes.len());
+    assert_eq!(first.edges.len(), second.edges.len());
+    assert_eq!(wiki.graph_build_count(), 1);
+}
+
+#[test]
+fn graph_cache_invalidates_after_an_external_vault_edit() {
+    let dir = TempDir::new().unwrap();
+    let wiki = open(dir.path());
+    wiki.files()
+        .write("wiki/links.md", "# Links\n", None)
+        .unwrap();
+    wiki.files()
+        .write("wiki/target.md", "# Target\n", None)
+        .unwrap();
+    wiki.graph().data(None).unwrap();
+    assert_eq!(wiki.graph_build_count(), 1);
+
+    std::fs::write(
+        dir.path().join("wiki/links.md"),
+        "# Links\n\nThis now links to [[target]].\n",
+    )
+    .unwrap();
+
+    let backlinks = wiki.graph().backlinks("wiki/target.md").unwrap();
+    assert!(
+        backlinks
+            .iter()
+            .any(|edge| edge.source_rel_path == "wiki/links.md")
+    );
+    assert_eq!(wiki.graph_build_count(), 2);
+}
+
+#[test]
+fn another_database_writer_invalidates_the_graph_cache() {
+    let dir = TempDir::new().unwrap();
+    let wiki = open(dir.path());
+    wiki.files()
+        .write("wiki/links.md", "# Links\n", None)
+        .unwrap();
+    wiki.files()
+        .write("wiki/target.md", "# Target\n", None)
+        .unwrap();
+    wiki.graph().data(None).unwrap();
+    assert_eq!(wiki.graph_build_count(), 1);
+
+    std::fs::write(
+        dir.path().join("wiki/links.md"),
+        "# Links\n\nA second process added [[target]].\n",
+    )
+    .unwrap();
+    let _second_writer = crate::index::Index::open(
+        dir.path(),
+        true,
+        Arc::new(crate::LocalNgramEmbedder::default()),
+    )
+    .unwrap();
+
+    let backlinks = wiki.graph().backlinks("wiki/target.md").unwrap();
+    assert!(
+        backlinks
+            .iter()
+            .any(|edge| edge.source_rel_path == "wiki/links.md")
+    );
+    assert_eq!(wiki.graph_build_count(), 2);
+}
+
+#[test]
+fn resolve_wikilink_reuses_and_invalidates_cached_resolver_metadata() {
+    let dir = TempDir::new().unwrap();
+    let wiki = open(dir.path());
+    wiki.files()
+        .write(
+            "wiki/entities/rust.md",
+            "---\ntitle: Rust\naliases: [OldName]\n---\n# Rust\n",
+            None,
+        )
+        .unwrap();
+
+    assert_eq!(
+        wiki.graph()
+            .resolve_wikilink("[[OldName]]", None)
+            .unwrap()
+            .as_deref(),
+        Some("wiki/entities/rust.md")
+    );
+    assert_eq!(wiki.graph_build_count(), 1);
+    let clone = wiki.clone();
+    assert_eq!(
+        clone
+            .graph()
+            .resolve_wikilink("[[OldName]]", None)
+            .unwrap()
+            .as_deref(),
+        Some("wiki/entities/rust.md")
+    );
+    assert_eq!(wiki.graph_build_count(), 1);
+
+    std::fs::write(
+        dir.path().join("wiki/entities/rust.md"),
+        "---\ntitle: Rust\naliases: [NewName]\n---\n# Rust\nChanged body for a new file size.\n",
+    )
+    .unwrap();
+    assert_eq!(
+        wiki.graph()
+            .resolve_wikilink("[[NewName]]", None)
+            .unwrap()
+            .as_deref(),
+        Some("wiki/entities/rust.md")
+    );
+    assert_eq!(wiki.graph_build_count(), 2);
 }
 
 #[test]
