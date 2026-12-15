@@ -1,5 +1,7 @@
 use super::*;
 
+mod gateway_model_template;
+
 #[tokio::test]
 async fn migration_removes_function_calling_flag_from_stored_providers() {
     let database = Database::connect(&crate::config::DatabaseConfig {
@@ -29,13 +31,13 @@ async fn migration_removes_function_calling_flag_from_stored_providers() {
         sqlx::query("INSERT INTO providers (key,name,type,adapter,config_json,created_at,updated_at) VALUES (?,?,'llm',?,?,1,1)")
             .bind(key).bind(key).bind(adapter).bind(config.to_string()).execute(database.pool()).await.unwrap();
     }
-    let migration = include_str!("../../../migrations/0116_remove_function_calling_flag.sql");
+    let migration = include_str!("../../../../migrations/0116_remove_function_calling_flag.sql");
     sqlx::raw_sql(migration)
         .execute(database.pool())
         .await
         .unwrap();
     let migration_flags =
-        include_str!("../../../migrations/0135_remove_agent_job_provider_flags.sql");
+        include_str!("../../../../migrations/0135_remove_agent_job_provider_flags.sql");
     sqlx::raw_sql(migration_flags)
         .execute(database.pool())
         .await
@@ -390,7 +392,7 @@ async fn migration_converts_edge_tts_rate_percent_to_speed_percent() {
         sqlx::query("INSERT INTO providers (key,name,type,adapter,config_json,created_at,updated_at) VALUES (?,?,'tts','edge_tts',?,1,1)")
             .bind(key).bind(key).bind(config.to_string()).execute(database.pool()).await.unwrap();
     }
-    let migration = include_str!("../../../migrations/0148_edge_tts_speed_percent.sql");
+    let migration = include_str!("../../../../migrations/0148_edge_tts_speed_percent.sql");
     sqlx::raw_sql(migration)
         .execute(database.pool())
         .await

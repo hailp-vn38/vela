@@ -1,3 +1,4 @@
+mod gateway_models;
 mod replace;
 mod upsert_core;
 mod upsert_extensions;

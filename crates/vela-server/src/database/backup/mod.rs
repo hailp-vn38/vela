@@ -2,14 +2,14 @@
 
 mod bundle;
 mod codec;
+mod gateway_model_row;
 mod importer;
 mod inspector;
 #[cfg(test)]
-pub(crate) mod llm_gateway_models_tests;
-#[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 pub(crate) use bundle::*;
+pub(crate) use gateway_model_row::BackupLlmGatewayModelRow;
 
 use crate::database::{Database, secrets::SecretResolver};
 use serde::{Deserialize, Serialize};

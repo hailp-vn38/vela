@@ -317,9 +317,6 @@ impl Database {
 
 #[cfg(test)]
 mod tests;
-#[cfg(test)]
-#[path = "gateway_model_template_tests.rs"]
-mod gateway_model_template_tests;
 /// Desired provider copied out of SQLite before runtime construction.  It contains no resolved
 /// credential and is deliberately independent from the read-only runtime catalog.
 #[derive(Clone, PartialEq, Eq)]

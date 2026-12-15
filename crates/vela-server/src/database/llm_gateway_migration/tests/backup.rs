@@ -5,7 +5,7 @@ use super::super::{MigrationSources, migrate};
 use super::fixtures::provider_count;
 use crate::database::backup::{
     ImportMode,
-    llm_gateway_models_tests::{cleanup_db_file, export_json, import, model_rows, open_temp_db},
+    tests::support::{cleanup_db_file, export_json, import, model_rows, open_temp_db},
 };
 
 #[tokio::test]

@@ -1,4 +1,4 @@
-use super::*;
+use super::super::*;
 use crate::{
     config::{DatabaseConfig, OrchestratorSectionConfig},
     providers::config_catalog::ProviderRef,

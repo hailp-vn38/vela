@@ -938,3 +938,6 @@ async fn json_and_sqlite_roundtrip_preserve_revisions_web_assistant_and_constrai
     cleanup_db_file(&src_path);
     cleanup_db_file(&dst_path);
 }
+
+mod llm_gateway_models;
+pub(crate) mod support;
