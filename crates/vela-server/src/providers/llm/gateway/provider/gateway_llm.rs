@@ -77,10 +77,9 @@ impl GatewayLlmProvider {
     ) -> Result<GatewayCallStream, GatewayCallError> {
         match &self.backend {
             Backend::Muse(provider) => Ok(GatewayCallStream {
-                events: provider
-                    .stream(request.clone())
-                    .await
-                    .map_err(|error| gateway_call_error_from_llm(error, &self.config.gateway_binding))?,
+                events: provider.stream(request.clone()).await.map_err(|error| {
+                    gateway_call_error_from_llm(error, &self.config.gateway_binding)
+                })?,
                 account_key: None,
                 detail_sink: new_call_detail_sink(),
             }),
@@ -186,7 +185,9 @@ impl LlmProvider for GatewayLlmProvider {
                     LlmError::from(error)
                 })
             }
-            other => Err(LlmError::UnsupportedCapability(other.required_tag().as_str())),
+            other => Err(LlmError::UnsupportedCapability(
+                other.required_tag().as_str(),
+            )),
         }
     }
 }

@@ -675,6 +675,7 @@ fn registered_adapters_expose_credentials_only_for_authenticated_remote_provider
             temperature_percent: None,
             tags: Vec::new(),
             muse_options: None,
+            gateway_model: None,
         };
         assert_eq!(
             registry

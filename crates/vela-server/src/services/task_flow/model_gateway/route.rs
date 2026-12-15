@@ -48,7 +48,10 @@ impl Route {
             let route = GatewayModelRoute::new(model, entry, context)
                 .map(|route| Self::GatewayModel(Box::new(route)))
                 .unwrap_or(Self::Unavailable);
-            (serde_json::json!(["gateway", model.to_string(), endpoint]), route)
+            (
+                serde_json::json!(["gateway", model.to_string(), endpoint]),
+                route,
+            )
         } else {
             let identity = serde_json::json!([entry.adapter, entry.model, endpoint, binding]);
             let route = if binding.is_some() {

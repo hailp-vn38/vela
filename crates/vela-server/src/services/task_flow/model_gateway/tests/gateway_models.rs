@@ -188,7 +188,10 @@ async fn g1_gateway_ref_sends_the_request_the_legacy_line_sends() {
 
     let upstream = captured.lock().unwrap();
     assert_eq!(upstream.len(), 2, "both routes reach the upstream");
-    assert_eq!(upstream[0], upstream[1], "the gateway ref sends the same request");
+    assert_eq!(
+        upstream[0], upstream[1],
+        "the gateway ref sends the same request"
+    );
     assert_eq!(upstream[1].1["model"], "gpt-test");
 }
 

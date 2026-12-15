@@ -64,15 +64,14 @@ impl ResolvedLlmProvider {
     }
 
     pub fn is_muse_provider(&self) -> bool {
-        self.gateway_model
-            .as_ref()
-            .is_some_and(|model| model.vendor() == crate::services::llm_gateway::GatewayVendor::Muse)
-            || matches!(
-                self.gateway_binding,
-                Some(crate::services::llm_gateway::GatewayBinding::Pool(
-                    crate::services::llm_gateway::GatewayVendor::Muse
-                ))
-            )
+        self.gateway_model.as_ref().is_some_and(|model| {
+            model.vendor() == crate::services::llm_gateway::GatewayVendor::Muse
+        }) || matches!(
+            self.gateway_binding,
+            Some(crate::services::llm_gateway::GatewayBinding::Pool(
+                crate::services::llm_gateway::GatewayVendor::Muse
+            ))
+        )
     }
 
     /// The gateway configuration of a `gateway:` entry, built from its catalog values. Catalog
@@ -253,9 +252,11 @@ impl ResolvedLlmProvider {
     ) -> Result<Box<dyn crate::providers::LlmProvider>, crate::providers::LlmError> {
         if let Some(model) = &self.gateway_model {
             let config = self.gateway_config(model);
-            return Ok(Box::new(
-                crate::providers::llm::GatewayLlmProvider::new(model, &config, build_context)?,
-            ));
+            return Ok(Box::new(crate::providers::llm::GatewayLlmProvider::new(
+                model,
+                &config,
+                build_context,
+            )?));
         }
         let max_tokens = Some(self.clamped_max_tokens());
         let context_limit_tokens = Some(self.clamped_context_limit_tokens());
