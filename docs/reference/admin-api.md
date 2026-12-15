@@ -70,7 +70,6 @@ Xem [live-testing](../api/live-testing.md).
 | POST | `/llm-gateway/pools/{vendor}/models` | Thêm model |
 | PATCH, DELETE | `/llm-gateway/pools/{vendor}/models/{provider_key}` | Sửa/xóa model |
 | GET | `/llm-gateway/accounts` | Tài khoản |
-| POST | `/llm-gateway/accounts/cookie-import` | Nhập tài khoản bằng cookie |
 | PATCH, DELETE | `/llm-gateway/accounts/{account_key}` | Sửa/xóa |
 | POST | `/llm-gateway/accounts/{account_key}/refresh` | Làm mới token |
 | GET, POST | `/llm-gateway/accounts/{account_key}/quota` | Đọc/làm mới quota |
