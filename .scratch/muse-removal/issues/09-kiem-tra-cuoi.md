@@ -71,4 +71,59 @@ Exit 0. Có 3 warning do removal tạo ra (đều có trên base `a6689d75` đư
 
 Ghi chú: `muse-removal/t09` chứa commit `76f53e85` và commit ticket. Chúng chưa vào `feat/muse-removal`. Ticket 07 vẫn ghi `Status: ready-for-agent` trên integration branch, dù libs đã sạch.
 
+## Answer (kiểm tra lần 2)
+
+**Kết luận: checks 1, 2 và 6 đạt, ticket giữ `Status: resolved`.** Checks 3 và 4 còn finding, nhưng đều nằm ở file mà thay đổi này không chạm vào (pre-existing). Không sửa code trong lần kiểm tra này.
+
+Commit kiểm tra: `4bcddfba` (trùng HEAD của `feat/muse-removal`). Worktree: `.claude/worktrees/muse-t10`, branch `muse-removal/t10`. Log và file tạm nằm trong `/private/tmp/claude-501/s/621992352362/scratchpad`, không nằm trong repo.
+
+### 1. `scripts/agent-test.sh full`
+- Lần 1: FAIL, exit 101, 494 s. Không phải test lỗi: binary test `vela_server-657bcdb6e812ead4` biến mất khỏi target dir dùng chung `~/.cache/ai-agent-voice-target` ("No such file or directory"). Nguyên nhân khả dĩ là `scripts/prune-target-artifacts.py`, chạy sau mọi lệnh cargo của mọi worktree, đã xoá generation cũ của `vela_server` đang được test dùng. Không chạy `targeted` vì đây không phải lỗi timing.
+- Lần 2 (chạy lại `full` một lần): PASS, exit 0, 791 s.
+- Lệnh: `AGENT_TEST_LOG_DIR=<scratch>/logs scripts/agent-test.sh full`
+
+### 2. Web
+- Cài dependency trước vì worktree chưa có `node_modules`: `npm ci` ở root (workspace, 308 package).
+- `scripts/agent-test.sh web test`: PASS (138 file, 869 test). `web typecheck`: PASS. `web build`: PASS.
+
+### 3. Format
+- `scripts/agent-test.sh run -- cargo fmt --all -- --check`: exit 1, 27 file khác format.
+- Đối chiếu với `git diff --name-only a6689d75...HEAD`: không file nào trong 27 file nằm trong thay đổi. Đều pre-existing, không sửa.
+
+### 4. Clippy
+- Lệnh đúng spec, `-- -D warnings`: FAIL, exit 101, dừng ở `crates/llm-gateway/src/wire/http.rs:21:5` (thiếu `impl Default` cho `ActivityThrottle`). File này không nằm trong thay đổi. Cargo dừng ở llm-gateway nên các crate phụ thuộc chưa được kiểm.
+- Chạy bổ sung không `-D` để thấy đủ finding: `scripts/agent-test.sh run -- sh -c "cargo clippy --workspace --all-targets --all-features > <scratch>/check4-clippy-warn.txt 2>&1"`, exit 0, 4 finding trong 3 file, đều không nằm trong thay đổi:
+  - `crates/llm-gateway/src/wire/http.rs:21` (Default)
+  - `crates/vela-server/src/database/llm_gateway_migration/tests/fixtures.rs:93` và `:117` (empty line after doc comment)
+  - `crates/vela-server/src/app/inference_api/tests/chat_tests.rs:705` (map của identity)
+- Pre-existing: 4.
+
+### 5. Grep `git grep -i muse`
+- Worktree `muse-t10`: 595 hit. Trong danh sách cho phép: 540 (`.scratch/` 460, `docs/adr/` 48, migration 0139/0140/0152 là 11, migration 0155 là 16, CHECK `'muse'` là 2 trong `crates/llm-gateway/src/tests/fixtures.rs`, link tên file ADR 0134 là 3). Ngoài danh sách: 55 (ticket cũ ghi 37).
+- Hit mới so với 37 của ticket này:
+  - `crates/vela-server/src/database/muse_removal_tests.rs`: 37 (trước 22), tăng 15.
+  - `crates/vela-server/src/database/llm_gateway_migration/tests/rows.rs`: 5 (trước 4), thêm dòng 31 (`mu/muse-chat`).
+  - `crates/vela-server/src/database/llm_gateway_migration/tests/aliases.rs:26`: mới, tên test.
+  - `crates/vela-server/src/services/task_flow/tools/media/types/video.rs:11`: mới, comment.
+  - Không đổi: `fixtures.rs` 4, `database/mod.rs` 1, `task_flow/tests.rs` 6.
+- Libs, 4 worktree (`orchestrator_task_rs`, `orchestrator_task_rs-task-recipes-integration`, `orchestrator_agent_rs`, `orchestrator_agent_rs-task-recipes-integration`): 0 hit.
+
+### 6. DB thật, trên bản sao
+- Bản sao ở `<scratch>/check6/run/`: `data/server/voice-agent.db` cùng `-wal`/`-shm`, `data/orchestrator-store/` (có `agent_settings.json` cũ còn `cloud_worker` và `muse_task`), các thư mục dữ liệu khác. `models/` là symlink chỉ đọc. Bản sao `config.toml` đã: bỏ `[browser.trusted]`; `[device_push] enabled = false`; trỏ các endpoint browser, orchestrator và LLM tới `127.0.0.1` ở các port chết 9, 19, 29. Lần thử đầu lỗi `browser.crawl and browser.site_auth must use different endpoints` do tôi đặt cùng một port; đã sửa trên bản sao.
+- Build: `scripts/agent-test.sh run -- cargo build -p vela-server --bin vela-server`. Binary được copy sang `<scratch>/check6/bin/vela-server`.
+- Chạy: `cd <run> && VELA_CONFIG=<run>/config.toml <scratch>/check6/bin/vela-server`.
+- Kết quả trên bản sao:
+  - `_sqlx_migrations`: `155|1|remove muse` (success).
+  - `llm_gateway_accounts` vendor `muse`: 0. `llm_gateway_models` vendor `muse`: 0. Provider Muse: 0.
+  - Alias `mu/`: 0. Lưu ý: bản sao không có alias `mu/` ngay từ đầu, nên mục này không được kiểm thực sự.
+  - Server chạy được hơn 2 phút, lắng nghe `127.0.0.1:8000`, log không có panic hay ERROR. Dừng bằng SIGTERM. `PRAGMA integrity_check`: ok.
+  - File thật (`voice-agent.db`, `-wal`, `-shm`, `agent_settings.json`, `orchestrator.db`, `config.toml`): stat không đổi trước và sau khi chạy.
+- Sub-agent `cloud_worker`: chưa thấy trên API. Không đăng nhập admin API vì cần Admin Password, và tôi không nhập mật khẩu. Bản sao `agent_settings.json` vẫn có `cloud_worker` (1) và `muse_task` (2), đúng thiết kế vì resolution bỏ qua. Việc bỏ qua được kiểm bằng test `stored_muse_settings_are_dropped_on_load_without_error`, pass trong full lần 2.
+- Log có WARN `llm gateway migration left agent settings refs that name no migrated provider refs=3`. Không chặn startup, nhưng `agent_settings.json` còn tham chiếu Muse, cần ghi nhận.
+- Chưa kiểm: tạo video qua provider khác (không nằm trong check 6).
+
+### Trạng thái
+- Checks 1, 2, 6 đạt, nên `Status: resolved`. Check 3 và 4 chỉ là pre-existing, không chặn.
+- Điều còn mở, không chặn: danh sách sub-agent không được đọc trực tiếp từ server đang chạy.
+
 ## Comments
