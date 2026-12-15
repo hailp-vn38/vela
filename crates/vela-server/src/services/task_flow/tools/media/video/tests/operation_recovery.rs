@@ -176,16 +176,6 @@ async fn planned_shutdown_resumes_video_create_without_cancelling_operation() {
             _: &VideoGenerationRequest,
             ctx: &MediaCallContext,
         ) -> Result<GeneratedVideoPayload, MediaBackendError> {
-            ctx.journal
-                .as_ref()
-                .unwrap()
-                .advance(orchestrator::OperationUpdate {
-                    status: Some(orchestrator::ToolOperationStatus::Running),
-                    remote_session_id: Some("render-during-shutdown".into()),
-                    ..Default::default()
-                })
-                .await
-                .unwrap();
             self.started.notify_one();
             ctx.cancel.token().cancelled().await;
             Err(MediaBackendError::new(
@@ -247,6 +237,19 @@ async fn planned_shutdown_resumes_video_create_without_cancelling_operation() {
     let sid = o.sessions().create(&caller, "media_agent").await.unwrap();
     let turn = o.sessions().submit(&caller, &sid, "render").await.unwrap();
     tokio::time::timeout(Duration::from_secs(5), backend.started.notified())
+        .await
+        .unwrap();
+    // The render has reached the provider and recorded its remote session before the shutdown.
+    let op_id = o.operations().list().await.unwrap()[0].operation.id.clone();
+    o.operations()
+        .update(
+            &op_id,
+            orchestrator::OperationUpdate {
+                status: Some(orchestrator::ToolOperationStatus::Running),
+                remote_session_id: Some("render-during-shutdown".into()),
+                ..Default::default()
+            },
+        )
         .await
         .unwrap();
     o.shutdown().await.unwrap();

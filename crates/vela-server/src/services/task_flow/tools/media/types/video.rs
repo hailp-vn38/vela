@@ -1,7 +1,5 @@
 //! Request/payload/error types for the video tools and `CatalogMediaBackend`.
 
-use std::sync::Arc;
-
 use serde::{Deserialize, Serialize};
 
 use super::ReferenceImageInput;
@@ -21,7 +19,6 @@ pub enum SubmittingReconciliation {
 pub struct MediaCallContext {
     pub cancel: orchestrator::CancelSignal,
     pub operation: Option<orchestrator::ToolOperation>,
-    pub journal: Option<Arc<dyn super::super::video::VideoOperationJournal>>,
 }
 
 impl std::fmt::Debug for MediaCallContext {
@@ -29,7 +26,6 @@ impl std::fmt::Debug for MediaCallContext {
         f.debug_struct("MediaCallContext")
             .field("cancel", &self.cancel)
             .field("operation", &self.operation)
-            .field("has_journal", &self.journal.is_some())
             .finish()
     }
 }

@@ -1,8 +1,6 @@
 //! Dispatch of a `video_create` call against the durable `tool_operations` journal:
 //! decide submit / resume / download (or replay a finished operation) and run the backend.
 
-use std::sync::Arc;
-
 use orchestrator::{
     CODE_TOOL_RETRY_LATER, CancelReason, OperationUpdate, ToolContext, ToolError, ToolOperation,
     ToolOperationStatus, ToolOutcome,
@@ -10,7 +8,7 @@ use orchestrator::{
 use serde_json::{Value, json};
 
 use super::backend::VideoGeneratorBackend;
-use super::journal::{VideoOperationJournal, journal_outcome_unknown, operation_can_resume_later};
+use super::journal::{journal_outcome_unknown, operation_can_resume_later};
 use crate::services::task_flow::tools::media::types::{
     GeneratedVideoPayload, MediaCallContext, SubmittingReconciliation, VideoGenerationRequest,
     VideoProviderConstraints,
@@ -115,7 +113,6 @@ pub(super) async fn resolve_action(
                     let probe_ctx = MediaCallContext {
                         cancel: ctx.cancel_signal().clone(),
                         operation: Some(op.clone()),
-                        journal: Some(Arc::new(ctx.clone())),
                     };
                     let Some(before) = op.user_turns_before else {
                         return Err(host_tool_err(
@@ -170,7 +167,6 @@ pub(super) async fn run_backend(
     let call_ctx = MediaCallContext {
         cancel: ctx.cancel_signal().clone(),
         operation: op_for_ctx,
-        journal: has_op_store.then(|| Arc::new(ctx.clone()) as Arc<dyn VideoOperationJournal>),
     };
     let backend_fut = async {
         match action {
