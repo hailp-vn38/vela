@@ -450,6 +450,18 @@ async fn delete_alias(h: &Harness, model_id: i64) -> StatusCode {
         .status()
 }
 
+async fn delete_gateway_model(h: &Harness, id: i64) -> (StatusCode, Value) {
+    let resp = reqwest::Client::new()
+        .delete(format!("{}/api/admin/llm-gateway/models/{id}", h.root))
+        .bearer_auth(&h.web_token)
+        .send()
+        .await
+        .unwrap();
+    let status = resp.status();
+    let body = resp.json::<Value>().await.unwrap_or(Value::Null);
+    (status, body)
+}
+
 async fn get_v1_model(h: &Harness, secret: &str, id: &str) -> (StatusCode, Value) {
     let resp = reqwest::Client::new()
         .get(format!("{}/v1/models/{id}", h.root))
@@ -583,6 +595,29 @@ async fn deleting_gateway_model_cascades_its_alias_out_of_catalog() {
         .await
         .unwrap();
     assert_eq!(aliases, 0);
+}
+
+/// The admin delete refuses a model that an alias points at, so the alias is never lost silently.
+/// It goes through once the alias is removed.
+#[tokio::test]
+async fn admin_delete_of_an_aliased_model_is_refused_until_the_alias_goes() {
+    let h = spawn(true).await;
+    let id = insert_gateway_model(&h.pool, "gm/m", true, &["chat"]).await;
+    assert_eq!(put_alias(&h, id, "flash").await.0, StatusCode::OK);
+
+    let (status, body) = delete_gateway_model(&h, id).await;
+
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["error"]["code"], "gateway_model_aliased");
+    assert_eq!(body["error"]["aliases"], json!(["flash"]));
+    let aliases: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM inference_api_aliases")
+        .fetch_one(&h.pool)
+        .await
+        .unwrap();
+    assert_eq!(aliases, 1);
+
+    assert_eq!(delete_alias(&h, id).await, StatusCode::NO_CONTENT);
+    assert_eq!(delete_gateway_model(&h, id).await.0, StatusCode::OK);
 }
 
 #[tokio::test]

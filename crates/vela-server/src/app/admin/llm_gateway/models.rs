@@ -30,6 +30,19 @@ async fn bound_templates(state: &AppState, model_ref: &str) -> Result<Vec<String
     .map_err(|_| GatewayError::DatabaseUnavailable)
 }
 
+/// Aliases that point at this model ref. An aliased model cannot be deleted: the alias row would
+/// go with it.
+async fn aliases_of(state: &AppState, model_ref: &str) -> Result<Vec<String>, GatewayError> {
+    let Some(database) = state.database.as_deref() else {
+        return Err(GatewayError::DatabaseUnavailable);
+    };
+    sqlx::query_scalar("SELECT alias FROM inference_api_aliases WHERE model_ref = ? ORDER BY alias")
+        .bind(model_ref)
+        .fetch_all(database.pool())
+        .await
+        .map_err(|_| GatewayError::DatabaseUnavailable)
+}
+
 pub(in crate::app::admin) async fn list_models(
     State(state): State<AppState>,
     request: Request,
@@ -108,6 +121,13 @@ pub(in crate::app::admin) async fn delete_model(
     };
     if !templates.is_empty() {
         return gateway_error(&request, GatewayError::PoolModelInUse(templates));
+    }
+    let aliases = match aliases_of(&state, &row.settings.model_ref.to_string()).await {
+        Ok(aliases) => aliases,
+        Err(err) => return gateway_error(&request, err),
+    };
+    if !aliases.is_empty() {
+        return gateway_error(&request, GatewayError::ModelAliased(aliases));
     }
     match models(&state).delete(row_id).await {
         Ok(()) => {

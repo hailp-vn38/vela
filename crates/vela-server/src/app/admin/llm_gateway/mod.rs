@@ -55,6 +55,17 @@ fn gateway_error(request: &Request, err: GatewayError) -> Response {
             })),
         )
             .into_response(),
+        GatewayError::ModelAliased(aliases) => (
+            StatusCode::CONFLICT,
+            Json(serde_json::json!({
+                "error": {
+                    "code": code,
+                    "aliases": aliases,
+                    "request_id": id(request),
+                }
+            })),
+        )
+            .into_response(),
         GatewayError::AccountCoolingDown => error(request, StatusCode::TOO_MANY_REQUESTS, code),
         GatewayError::AccountDisabled | GatewayError::AccountReauthRequired => {
             error(request, StatusCode::CONFLICT, code)

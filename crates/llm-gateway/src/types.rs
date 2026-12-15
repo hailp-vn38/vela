@@ -1290,6 +1290,9 @@ pub enum GatewayError {
     PoolModelNotFound,
     #[error("gateway_pool_model_in_use")]
     PoolModelInUse(Vec<String>),
+    /// The model still has an Inference API alias, which the delete would drop silently.
+    #[error("gateway_model_aliased")]
+    ModelAliased(Vec<String>),
     #[error("database_unavailable")]
     DatabaseUnavailable,
     #[error("validation_failed")]
@@ -1316,6 +1319,7 @@ impl GatewayError {
             Self::AccountInUse(_) => "gateway_account_in_use",
             Self::PoolModelNotFound => "gateway_pool_model_not_found",
             Self::PoolModelInUse(_) => "gateway_pool_model_in_use",
+            Self::ModelAliased(_) => "gateway_model_aliased",
             Self::DatabaseUnavailable => "database_unavailable",
             Self::ValidationFailed => "validation_failed",
         }
