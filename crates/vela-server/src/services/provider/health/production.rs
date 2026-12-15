@@ -110,6 +110,8 @@ impl ProductionProber {
                 .snapshot(&self.config)
                 .ok()
                 .map(|snapshot| (snapshot, true)),
+            // A gateway ref names a catalog row, not a provider row that can be inspected.
+            ProviderOrigin::Gateway => None,
             ProviderOrigin::Database => {
                 let database = self.database.as_ref()?;
                 let row = provider_by(database, &provider.key).await.ok()?;
@@ -184,6 +186,7 @@ impl ProductionProber {
                 },
                 revision: desired.revision,
             }),
+            ProviderOrigin::Gateway => return ProbeOutcome::Unsupported { detail: None },
         };
         runtime_state_outcome(inspection.desired_state)
     }

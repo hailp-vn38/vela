@@ -10,6 +10,8 @@ use serde::Serialize;
 pub(crate) enum ProviderOrigin {
     Database,
     Config,
+    /// `gateway:<model ref>`: a row of `llm_gateway_models`, not a `providers` row.
+    Gateway,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub(crate) struct ProviderRef {
@@ -19,6 +21,17 @@ pub(crate) struct ProviderRef {
 }
 impl ProviderRef {
     pub fn parse(input: &str, expected_kind: Option<&str>) -> Result<Self, ()> {
+        if let Some(rest) = input.strip_prefix("gateway:") {
+            if expected_kind.is_some_and(|expected| expected != "llm") {
+                return Err(());
+            }
+            let model_ref = crate::services::llm_gateway::ModelRef::parse(rest).map_err(|_| ())?;
+            return Ok(Self {
+                origin: ProviderOrigin::Gateway,
+                kind: "llm".into(),
+                key: model_ref.to_string(),
+            });
+        }
         let (origin, kind, key) = if let Some(rest) = input.strip_prefix("config:") {
             let (kind, key) = rest.split_once(':').ok_or(())?;
             if !["vad", "asr", "llm", "tts", "speaker"].contains(&kind)
@@ -50,6 +63,7 @@ impl ProviderRef {
         match self.origin {
             ProviderOrigin::Database => self.key.clone(),
             ProviderOrigin::Config => format!("config:{}:{}", self.kind, self.key),
+            ProviderOrigin::Gateway => format!("gateway:{}", self.key),
         }
     }
     pub fn snapshot(&self, config: &AppConfig) -> Result<DesiredProvider, ()> {

@@ -222,6 +222,11 @@ impl Database {
                 }
                 ("config", None, Some(reference.key.as_str()))
             }
+            // `template_provider_bindings` has no gateway source yet, so a gateway ref cannot be
+            // bound to a template.
+            crate::providers::config_catalog::ProviderOrigin::Gateway => {
+                return Err(WriteError::Invalid("invalid_provider"));
+            }
         };
         let time = crate::database::unix_seconds().unwrap_or_default();
         let changed = sqlx::query(
