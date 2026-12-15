@@ -12,7 +12,8 @@ use super::{
 };
 
 /// The tables the gateway reads, as the vela-server migrations leave them: `providers` (0001,
-/// only the columns the gateway queries) and `llm_gateway_accounts` (0138, 0139, 0140).
+/// only the columns the gateway queries), `llm_gateway_accounts` (0138, 0139, 0140) and
+/// `llm_gateway_models` (0152).
 const TEST_SCHEMA: &str = "
 CREATE TABLE providers (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -46,6 +47,31 @@ CREATE TABLE llm_gateway_accounts (
 
 CREATE INDEX idx_llm_gateway_accounts_vendor_enabled
     ON llm_gateway_accounts (vendor, enabled, priority ASC, id ASC);
+
+CREATE TABLE llm_gateway_models (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    model_ref TEXT NOT NULL UNIQUE,
+    vendor TEXT NOT NULL CHECK (
+        vendor IN ('anthropic', 'openai_codex', 'gemini', 'github_copilot', 'muse')
+    ),
+    model TEXT NOT NULL CHECK (length(model) BETWEEN 1 AND 256),
+    display_name TEXT NOT NULL CHECK (length(display_name) BETWEEN 1 AND 256),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+    tags_json TEXT NOT NULL,
+    context_limit_tokens INTEGER CHECK (context_limit_tokens IS NULL OR context_limit_tokens > 0),
+    max_tokens INTEGER CHECK (max_tokens IS NULL OR max_tokens > 0),
+    reasoning_effort TEXT,
+    temperature_percent INTEGER CHECK (
+        temperature_percent IS NULL OR temperature_percent BETWEEN 0 AND 200
+    ),
+    timeout_profile TEXT,
+    first_byte_ms INTEGER CHECK (first_byte_ms IS NULL OR first_byte_ms > 0),
+    idle_ms INTEGER CHECK (idle_ms IS NULL OR idle_ms > 0),
+    max_total_ms INTEGER CHECK (max_total_ms IS NULL OR max_total_ms > 0),
+    options_json TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
 ";
 
 /// In-memory SQLite holding the gateway schema. One connection, so every query sees one database.
@@ -92,6 +118,7 @@ mod account_lifecycle;
 mod gateway_call;
 mod invariants;
 mod model_ref;
+mod models;
 mod muse_runtime;
 mod oauth;
 mod quotas;

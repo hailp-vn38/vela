@@ -58,6 +58,15 @@ impl ModelRef {
         &self.model
     }
 
+    pub fn account(&self) -> Option<&str> {
+        self.account.as_deref()
+    }
+
+    /// The `llm_gateway_models` key: this ref without `@account`.
+    pub(crate) fn model_key(&self) -> String {
+        format!("{}/{}", short_code(self.vendor), self.model)
+    }
+
     pub fn binding(&self) -> GatewayBinding {
         match &self.account {
             Some(account_key) => GatewayBinding::Account(account_key.clone()),
@@ -68,7 +77,7 @@ impl ModelRef {
 
 impl fmt::Display for ModelRef {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}/{}", short_code(self.vendor), self.model)?;
+        f.write_str(&self.model_key())?;
         if let Some(account) = &self.account {
             write!(f, "@{account}")?;
         }
