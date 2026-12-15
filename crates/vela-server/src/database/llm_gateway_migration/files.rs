@@ -46,6 +46,13 @@ pub(super) fn rewrite_agent_settings(store_dir: &Path, ref_map: &BTreeMap<String
         }
     };
     let changed = rewrite_refs_in_json(&mut value, ref_map);
+    let left = count_llm_refs(&value);
+    if left > 0 {
+        tracing::warn!(
+            refs = left,
+            "llm gateway migration left agent settings refs that name no migrated provider"
+        );
+    }
     if changed == 0 {
         return 0;
     }
@@ -61,6 +68,16 @@ pub(super) fn rewrite_agent_settings(store_dir: &Path, ref_map: &BTreeMap<String
         return 0;
     }
     changed
+}
+
+/// Strings that still name a legacy `llm_<key>` provider row.
+fn count_llm_refs(value: &Value) -> usize {
+    match value {
+        Value::String(text) => usize::from(text.starts_with("llm_")),
+        Value::Array(items) => items.iter().map(count_llm_refs).sum(),
+        Value::Object(fields) => fields.values().map(count_llm_refs).sum(),
+        _ => 0,
+    }
 }
 
 pub(super) async fn rewrite_orchestrator_runs(
