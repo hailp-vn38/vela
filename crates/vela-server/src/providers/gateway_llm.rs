@@ -16,7 +16,7 @@ use crate::providers::{
     },
 };
 use ::llm_gateway::{
-    CallMode, Gateway, GatewayBinding, GatewayCallError, GatewayCallStream, GatewayModels,
+    CallMode, Gateway, GatewayCallError, GatewayCallStream, GatewayModels,
     GatewayVendor, ModelRef, wire::new_call_detail_sink,
 };
 
@@ -134,7 +134,7 @@ impl GatewayLlmProvider {
                     events: provider
                         .stream(request.clone())
                         .await
-                        .map_err(|error| gateway_call_error_from_llm(error, &self.config.binding))?,
+                        .map_err(|error| GatewayCallError::from_llm_error(error, &self.config.binding))?,
                     account_key: None,
                     detail_sink: new_call_detail_sink(),
                 })
@@ -311,26 +311,6 @@ pub(crate) fn log_gateway_call_error(error: &GatewayCallError) {
             detail = error.detail.as_deref().unwrap_or_default(),
             "LLM Gateway call failed"
         );
-    }
-}
-
-fn gateway_call_error_from_llm(error: LlmError, binding: &GatewayBinding) -> GatewayCallError {
-    use ::llm_gateway::{FailureKind, GatewayCallErrorKind};
-
-    let kind = match error {
-        LlmError::RateLimited { retry_after_secs } => FailureKind::RateLimited { retry_after_secs },
-        LlmError::Unauthorized => FailureKind::Unauthorized,
-        LlmError::Transient => FailureKind::Transient,
-        LlmError::Rejected | LlmError::UnsupportedCapability(_) => FailureKind::Rejected,
-        LlmError::ToolOutcomeUnknown | LlmError::Failed | LlmError::Timeout => FailureKind::Fatal,
-    };
-    GatewayCallError {
-        kind: GatewayCallErrorKind::Attempt(kind),
-        account_key: match binding {
-            GatewayBinding::Account(account_key) => Some(account_key.clone()),
-            GatewayBinding::Pool(_) => None,
-        },
-        detail: None,
     }
 }
 

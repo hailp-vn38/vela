@@ -21,11 +21,11 @@ pub(crate) struct ProviderRef {
 }
 impl ProviderRef {
     pub fn parse(input: &str, expected_kind: Option<&str>) -> Result<Self, ()> {
-        if let Some(rest) = input.strip_prefix("gateway:") {
+        if input.starts_with(super::gateway_model::GATEWAY_PREFIX) {
             if expected_kind.is_some_and(|expected| expected != "llm") {
                 return Err(());
             }
-            let model_ref = llm_gateway::ModelRef::parse(rest).map_err(|_| ())?;
+            let model_ref = super::gateway_model::parse_gateway_key(input).ok_or(())?;
             return Ok(Self {
                 origin: ProviderOrigin::Gateway,
                 kind: "llm".into(),
@@ -63,7 +63,9 @@ impl ProviderRef {
         match self.origin {
             ProviderOrigin::Database => self.key.clone(),
             ProviderOrigin::Config => format!("config:{}:{}", self.kind, self.key),
-            ProviderOrigin::Gateway => format!("gateway:{}", self.key),
+            ProviderOrigin::Gateway => {
+                format!("{}{}", super::gateway_model::GATEWAY_PREFIX, self.key)
+            }
         }
     }
     pub fn snapshot(&self, config: &AppConfig) -> Result<DesiredProvider, ()> {

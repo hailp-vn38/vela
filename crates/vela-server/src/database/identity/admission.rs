@@ -311,7 +311,8 @@ impl Database {
             credential,
         ) in bindings
         {
-            if provider_key.starts_with("config:") || provider_key.starts_with("gateway:") {
+            if provider_key.starts_with("config:")
+                || provider_key.starts_with(crate::providers::gateway_model::GATEWAY_PREFIX) {
                 snapshot_bytes =
                     snapshot_bytes.saturating_add(provider_key.len() + provider_type.len());
                 if snapshot_bytes > 2 * 1024 * 1024 {

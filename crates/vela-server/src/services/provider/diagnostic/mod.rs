@@ -10,7 +10,6 @@ use std::{
 
 #[cfg(test)]
 use crate::providers::ProviderType;
-use ::llm_gateway::{GatewayModels, ModelRef};
 use crate::{
     database::{Database, DesiredProvider},
     providers::{DatabaseRuntimeSnapshot, DatabaseRuntimeStatus, RuntimeCatalog},
@@ -20,6 +19,7 @@ use crate::{
 };
 
 mod execution;
+mod gateway;
 mod runners;
 mod speaker;
 mod types;
@@ -98,32 +98,6 @@ impl ProviderDiagnosticService {
     pub fn with_config(mut self, config: Arc<crate::config::AppConfig>) -> Self {
         self.config = Some(config);
         self
-    }
-
-    /// The snapshot of a `gateway:<model ref>` ref, built from its `llm_gateway_models` row. A
-    /// pinned ref (`@account`) is not a catalog model and a disabled row is refused.
-    async fn gateway_snapshot(
-        &self,
-        key: &str,
-    ) -> Result<DesiredProvider, ProviderDiagnosticRequestError> {
-        let database = self
-            .database
-            .as_ref()
-            .ok_or(ProviderDiagnosticRequestError::DatabaseUnavailable)?;
-        let model = key
-            .strip_prefix("gateway:")
-            .and_then(|raw| ModelRef::parse(raw).ok())
-            .filter(|model| model.account().is_none())
-            .ok_or(ProviderDiagnosticRequestError::NotFound)?;
-        let row = GatewayModels::new(Some(database.pool().clone()))
-            .get(&model)
-            .await
-            .map_err(|_| ProviderDiagnosticRequestError::DatabaseUnavailable)?
-            .ok_or(ProviderDiagnosticRequestError::NotFound)?;
-        if !row.settings.enabled {
-            return Err(ProviderDiagnosticRequestError::Disabled);
-        }
-        Ok(crate::providers::gateway_model::gateway_model_snapshot(&row))
     }
 
     async fn request_snapshot(

@@ -55,7 +55,7 @@ pub(super) fn gateway_model_entry(
             account_concurrency,
         });
     ResolvedLlmProvider {
-        provider_ref: format!("gateway:{model_ref}"),
+        provider_ref: crate::providers::gateway_model::gateway_model_key(&model_ref),
         name: settings.display_name.clone(),
         source: "gateway",
         adapter: "gateway".to_owned(),

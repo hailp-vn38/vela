@@ -28,11 +28,17 @@ use ::llm_gateway::{GatewayModel, ModelRef};
 /// The adapter name of a gateway model's snapshot. It is not a `providers` adapter.
 pub(crate) const GATEWAY_MODEL_ADAPTER: &str = "gateway";
 
-const GATEWAY_PREFIX: &str = "gateway:";
+/// The prefix of every gateway model's provider ref.
+pub(crate) const GATEWAY_PREFIX: &str = "gateway:";
 
 /// The provider key of a model: `gateway:<canonical model ref>`.
 pub(crate) fn gateway_model_key(model: &ModelRef) -> String {
     format!("{GATEWAY_PREFIX}{model}")
+}
+
+/// The model ref a `gateway:<model ref>` key names. `None` for any other key.
+pub(crate) fn parse_gateway_key(key: &str) -> Option<ModelRef> {
+    ModelRef::parse(key.strip_prefix(GATEWAY_PREFIX)?).ok()
 }
 
 /// The call config of a row. The facade reads limits and generation defaults from the row on each
@@ -92,11 +98,8 @@ pub(crate) fn materialize_gateway_model(
     quota: ProviderRuntimeAdmission,
     runtime: &ProviderMaterializationContext<'_>,
 ) -> Result<RuntimeCatalog, DatabaseRuntimeFailure> {
-    let model_ref = snapshot
-        .key
-        .strip_prefix(GATEWAY_PREFIX)
-        .ok_or(DatabaseRuntimeFailure::Configuration)
-        .and_then(|raw| ModelRef::parse(raw).map_err(|_| DatabaseRuntimeFailure::Configuration))?;
+    let model_ref =
+        parse_gateway_key(&snapshot.key).ok_or(DatabaseRuntimeFailure::Configuration)?;
     let config: GatewayModelConfig = serde_json::from_str(&snapshot.config_json)
         .map_err(|_| DatabaseRuntimeFailure::Configuration)?;
     let provider = GatewayLlmProvider::new(&model_ref, &config, runtime.build_context)
