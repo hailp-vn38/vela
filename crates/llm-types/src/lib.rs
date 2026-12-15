@@ -1,4 +1,19 @@
-//! LLM capability tag vocabulary shared by configuration, the LLM gateway and providers.
+//! LLM capability tag vocabulary shared by configuration, the LLM gateway and providers,
+//! plus the request, event, output and error types that the LLM wire uses.
+
+mod error;
+mod event;
+mod media;
+mod output;
+mod request;
+
+pub use error::LlmError;
+pub use event::{LlmEvent, LlmEventStream, TokenUsage};
+pub use media::{LlmDiagnosticMedia, MediaPart, ReferenceImage};
+pub use output::LlmOutput;
+pub use request::{
+    ChatMessage, GenerationOverrides, LlmRequest, ToolCall, ToolDefinition, UsageSource,
+};
 
 pub const LLM_CAPABILITY_TAGS: &[&str] = &[
     "chat",
