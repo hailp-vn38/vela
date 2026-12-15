@@ -11,8 +11,8 @@ use crate::services::task_flow::tools::media::image::default_generate;
 use crate::services::task_flow::tools::media::tts::default_synthesize;
 use crate::services::task_flow::tools::media::types::{
     GeneratedImagePayload, GeneratedVideoClip, GeneratedVideoPayload, ImageGenerationRequest,
-    MediaBackendError, MediaCallContext, SubmittingReconciliation, SynthesizedAudioPayload,
-    TtsProviderConstraints, TtsSynthesisRequest, VideoGenerationRequest, VideoProviderConstraints,
+    MediaBackendError, MediaCallContext, SynthesizedAudioPayload, TtsProviderConstraints,
+    TtsSynthesisRequest, VideoGenerationRequest, VideoProviderConstraints,
 };
 use crate::services::task_flow::tools::media::video::{
     DefaultVideoGeneratorBackend, VideoGeneratorBackend, inspect_mp4_duration_secs,
@@ -427,28 +427,6 @@ impl VideoGeneratorBackend for CatalogMediaBackend {
             output,
         )
         .map_err(MediaBackendError::from)
-    }
-
-    async fn reconcile_submitting(
-        &self,
-        _req: &VideoGenerationRequest,
-        _op: &orchestrator::ToolOperation,
-        _ctx: &MediaCallContext,
-    ) -> SubmittingReconciliation {
-        SubmittingReconciliation::Unreadable
-    }
-
-    async fn resume_video(
-        &self,
-        _req: &VideoGenerationRequest,
-        _op: &orchestrator::ToolOperation,
-        _ctx: &MediaCallContext,
-    ) -> Result<GeneratedVideoPayload, MediaBackendError> {
-        Err(MediaBackendError::new(
-            "TOOL_OUTCOME_UNKNOWN",
-            "video provider does not support resuming an in-flight operation",
-            false,
-        ))
     }
 }
 

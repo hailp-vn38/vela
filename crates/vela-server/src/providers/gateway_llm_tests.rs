@@ -294,11 +294,6 @@ async fn a_replacement_account_of_another_vendor_is_rejected_by_the_gateway_mode
         .cloned()
         .expect("the Anthropic account");
     let mut recorded = records.accounts.remove(&account_key).unwrap();
-    records
-        .accounts
-        .insert(account_key.clone(), recorded.clone());
-    records.rebuild_vendor_index();
-    leases.replace_records(records);
 
     let model = ModelRef::parse(&format!("cc/{CLAUDE}@{account_key}")).expect("ref");
     let provider = GatewayLlmProvider::new(
