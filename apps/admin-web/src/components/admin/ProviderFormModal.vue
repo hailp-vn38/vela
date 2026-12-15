@@ -6,7 +6,7 @@ import { llmGatewayApi } from '@/api/llm-gateway'
 import { providerAdaptersApi } from '@/api/provider-adapters'
 import type {
   GatewayAccountView,
-  GatewayPoolModelView,
+  GatewayModelView,
   GatewayVendorInfo,
 } from '@/api/types/llm-gateway'
 import type { ProviderAdapter } from '@/api/types/providers'
@@ -65,15 +65,10 @@ const authSource = ref<AuthSourceMode>('static_api_key')
 const gatewayVendors = ref<GatewayVendorInfo[]>([])
 const gatewayAccounts = ref<GatewayAccountView[]>([])
 
-const supportsGatewayBinding = computed(
-  () => form.adapter === 'openai' || form.adapter === 'llm_gateway',
-)
+// Providers no longer bind a gateway pool or account: models come from llm_gateway_models.
+const supportsGatewayBinding = computed(() => false)
 
-const isUsingGateway = computed(
-  () =>
-    form.adapter === 'llm_gateway' ||
-    (supportsGatewayBinding.value && authSource.value !== 'static_api_key'),
-)
+const isUsingGateway = computed(() => false)
 
 const KNOWN_GATEWAY_VENDORS = [
   'anthropic',
@@ -99,7 +94,7 @@ function resolveVendorForBinding(binding: string): string {
   return ''
 }
 
-function poolModelsForVendor(vendorId: string): GatewayPoolModelView[] {
+function poolModelsForVendor(vendorId: string): GatewayModelView[] {
   if (!vendorId) return []
   const vendorInfo = gatewayVendors.value.find((v) => v.vendor === vendorId)
   const seen = new Set<string>()
@@ -111,7 +106,7 @@ function poolModelsForVendor(vendorId: string): GatewayPoolModelView[] {
   })
 }
 
-const currentVendorPoolModels = computed<GatewayPoolModelView[]>(() => {
+const currentVendorPoolModels = computed<GatewayModelView[]>(() => {
   if (!isUsingGateway.value) return []
   const binding =
     typeof form.configJson.gateway_binding === 'string'
@@ -180,7 +175,7 @@ async function loadGatewayData() {
 
 function applyPoolModelDefaultsToObject(
   target: Record<string, unknown>,
-  poolModel: GatewayPoolModelView,
+  poolModel: GatewayModelView,
 ) {
   target.model = poolModel.model
   if (Array.isArray(poolModel.tags) && poolModel.tags.length > 0) {
@@ -199,9 +194,6 @@ function applyPoolModelDefaultsToObject(
   }
   if (poolModel.temperature_percent !== undefined) {
     target.temperature_percent = poolModel.temperature_percent
-  }
-  if (poolModel.timeout_ms !== undefined) {
-    target.timeout_ms = poolModel.timeout_ms
   }
 }
 

@@ -2,6 +2,9 @@
 //! without `@account`, so a ref that pins an account uses the same row as the pool ref.
 
 mod validate;
+mod view;
+
+pub use view::{GatewayModelRequest, GatewayModelView};
 
 use sqlx::SqlitePool;
 

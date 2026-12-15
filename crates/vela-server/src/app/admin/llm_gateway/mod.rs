@@ -1,6 +1,7 @@
 //! Admin HTTP endpoints for the Internal LLM Gateway (`/api/admin/llm-gateway/*`).
 
 mod accounts;
+mod models;
 mod oauth;
 mod pools;
 #[cfg(test)]
@@ -13,9 +14,8 @@ pub(super) use accounts::{
 pub(super) use oauth::{
     complete_oauth_session, import_cookie_account, oauth_callback, poll_oauth_session, start_oauth,
 };
-pub(super) use pools::{
-    create_pool_model, delete_pool_model, get_pool_detail, list_vendors, patch_pool_model,
-};
+pub(super) use models::{create_model, delete_model, list_models, replace_model};
+pub(super) use pools::{get_pool_detail, list_vendors};
 
 use super::*;
 use crate::services::llm_gateway::GatewayError;

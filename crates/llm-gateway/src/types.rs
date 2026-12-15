@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
 
+use crate::GatewayModelView;
 use secrets::secrets::SecretString;
 use secrets::{
     credentials,
@@ -1090,36 +1091,6 @@ pub struct GatewayVendorModelPreset {
     pub default_timeout_ms: Option<u64>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct GatewayPoolModelView {
-    #[serde(skip)]
-    pub id: i64,
-    pub provider_key: String,
-    pub display_name: String,
-    pub vendor: GatewayVendor,
-    pub adapter: String,
-    pub gateway_binding: GatewayBinding,
-    pub binding_mode: String,
-    pub model: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub base_url: Option<String>,
-    pub enabled: bool,
-    pub revision: i64,
-    pub tags: Vec<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reasoning_effort: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub max_tokens: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub context_limit_tokens: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub temperature_percent: Option<u16>,
-    pub timeout_ms: u64,
-    pub template_usage_count: i64,
-    pub created_at: i64,
-    pub updated_at: i64,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GatewayVendorInfo {
     pub vendor: GatewayVendor,
@@ -1133,7 +1104,7 @@ pub struct GatewayVendorInfo {
     #[serde(default)]
     pub model_count: usize,
     #[serde(default)]
-    pub models: Vec<GatewayPoolModelView>,
+    pub models: Vec<GatewayModelView>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -1149,7 +1120,7 @@ pub struct GatewayPoolDetailView {
     pub reauth_required_accounts: usize,
     pub disabled_accounts: usize,
     pub accounts: Vec<GatewayAccountView>,
-    pub models: Vec<GatewayPoolModelView>,
+    pub models: Vec<GatewayModelView>,
     pub preset_models: &'static [GatewayVendorModelPreset],
 }
 
@@ -1272,52 +1243,6 @@ where
     D: serde::Deserializer<'de>,
 {
     Option::<T>::deserialize(deserializer).map(Some)
-}
-
-#[derive(Debug, Clone, Default, Deserialize)]
-pub struct CreatePoolModelRequest {
-    pub model: String,
-    #[serde(default, alias = "name")]
-    pub display_name: Option<String>,
-    #[serde(default)]
-    pub gateway_binding: Option<GatewayBinding>,
-    #[serde(default)]
-    pub base_url: Option<String>,
-    #[serde(default)]
-    pub tags: Option<Vec<String>>,
-    #[serde(default)]
-    pub reasoning_effort: Option<String>,
-    #[serde(default)]
-    pub max_tokens: Option<u32>,
-    #[serde(default)]
-    pub context_limit_tokens: Option<u32>,
-    #[serde(default)]
-    pub temperature_percent: Option<u16>,
-    #[serde(default)]
-    pub timeout_ms: Option<u64>,
-    #[serde(default)]
-    pub enabled: Option<bool>,
-}
-
-#[derive(Debug, Clone, Default, Deserialize)]
-pub struct UpdatePoolModelPatch {
-    pub model: Option<String>,
-    #[serde(default, alias = "name")]
-    pub display_name: Option<String>,
-    pub gateway_binding: Option<GatewayBinding>,
-    #[serde(default, deserialize_with = "deserialize_double_option")]
-    pub base_url: Option<Option<String>>,
-    pub tags: Option<Vec<String>>,
-    #[serde(default, deserialize_with = "deserialize_double_option")]
-    pub reasoning_effort: Option<Option<String>>,
-    #[serde(default, deserialize_with = "deserialize_double_option")]
-    pub max_tokens: Option<Option<u32>>,
-    #[serde(default, deserialize_with = "deserialize_double_option")]
-    pub context_limit_tokens: Option<Option<u32>>,
-    #[serde(default, deserialize_with = "deserialize_double_option")]
-    pub temperature_percent: Option<Option<u16>>,
-    pub timeout_ms: Option<u64>,
-    pub enabled: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]

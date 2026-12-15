@@ -27,11 +27,11 @@ export interface CreatedInferenceApiKey {
 }
 
 export interface InferenceApiModel {
+  id: number
   model_id: string
   alias: string | null
   vendor: GatewayVendor
   model: string
-  provider_key: string
   display_name: string
   enabled: boolean
   tags: string[]

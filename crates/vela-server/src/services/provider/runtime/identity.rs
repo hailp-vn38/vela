@@ -5,6 +5,8 @@ pub enum ProviderIdentity {
     Database(i64),
     Draft(uuid::Uuid),
     Deployment { kind: String, key: String },
+    /// A `llm_gateway_models` row, served under its `gateway:<model ref>` key.
+    Gateway(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -17,6 +19,13 @@ impl ProviderVersion {
     pub fn database(id: i64, revision: i64) -> Self {
         Self {
             identity: ProviderIdentity::Database(id),
+            revision,
+        }
+    }
+
+    pub fn gateway(key: String, revision: i64) -> Self {
+        Self {
+            identity: ProviderIdentity::Gateway(key),
             revision,
         }
     }

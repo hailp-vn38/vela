@@ -7,7 +7,7 @@ import { formatApiError } from '@/api/errors'
 import { llmGatewayApi } from '@/api/llm-gateway'
 import type {
   GatewayAccountView,
-  GatewayPoolModelView,
+  GatewayModelView,
   GatewayVendor,
   GatewayVendorInfo,
 } from '@/api/types/llm-gateway'
@@ -34,7 +34,7 @@ interface PoolSummaryCard {
   activeAccounts: number
   totalAccounts: number
   issueCount: number
-  models: GatewayPoolModelView[]
+  models: GatewayModelView[]
   tags: string[]
 }
 

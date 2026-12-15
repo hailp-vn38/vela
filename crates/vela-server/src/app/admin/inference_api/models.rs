@@ -4,11 +4,11 @@ use serde_json::Value;
 
 pub(super) fn model_view(model: &ApiModel) -> Value {
     serde_json::json!({
+        "id": model.row.id,
         "model_id": model.model_id,
         "alias": model.alias,
         "vendor": model.vendor.as_str(),
         "model": model.model,
-        "provider_key": model.provider_key,
         "display_name": model.display_name,
         "enabled": true,
         "tags": model.tags,

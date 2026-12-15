@@ -337,6 +337,9 @@ pub(crate) fn materialize_provider_from_artifacts(
     source: ProviderSource,
     runtime: &ProviderMaterializationContext<'_>,
 ) -> Result<RuntimeCatalog, DatabaseRuntimeFailure> {
+    if row.adapter == crate::providers::gateway_model::GATEWAY_MODEL_ADAPTER {
+        return crate::providers::gateway_model::materialize_gateway_model(row, quota, runtime);
+    }
     let mut loaded = empty_loaded();
     materialize_one_from_source(
         config,

@@ -15,7 +15,9 @@ mod llm_error;
 mod model_ref;
 mod store;
 
-pub use catalog::{GatewayModel, GatewayModelSettings, GatewayModels};
+pub use catalog::{
+    GatewayModel, GatewayModelRequest, GatewayModelSettings, GatewayModelView, GatewayModels,
+};
 pub use gateway::{CallMode, CallOptions, Gateway, GatewayCallStream, http_client};
 pub use model_ref::{ModelRef, ModelRefError};
 
@@ -28,12 +30,12 @@ pub use hub::{
 };
 pub use leases::GatewayLeases;
 pub use types::{
-    CreatePoolModelRequest, GatewayAccountQuota, GatewayAccountStatus, GatewayAccountView,
+    GatewayAccountQuota, GatewayAccountStatus, GatewayAccountView,
     GatewayBinding, GatewayBoundProviderRef, GatewayCallOutcome, GatewayError, GatewayLease,
-    GatewayPoolDetailView, GatewayPoolModelView, GatewayQuotaWindow, GatewayVendor,
+    GatewayPoolDetailView, GatewayQuotaWindow, GatewayVendor,
     GatewayVendorInfo, GatewayVendorModelPreset, ImportCookieAccountRequest,
     OAuthCallbackSubmission, OAuthLoginChallenge, OAuthLoginMode, OAuthPollStatus,
-    OAuthTokenBundle, StartOAuthLoginRequest, UpdateGatewayAccountPatch, UpdatePoolModelPatch,
+    OAuthTokenBundle, StartOAuthLoginRequest, UpdateGatewayAccountPatch,
     VendorQuotaSnapshot, valid_account_key,
 };
 #[cfg(any(test, feature = "test-support"))]

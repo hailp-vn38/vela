@@ -4,6 +4,10 @@ use crate::{
     database::{Database, credentials::CredentialCipher, secrets::SecretResolver},
     lifecycle::RuntimeLifecycle,
     providers::ProviderSet,
+    services::{
+        inference_api::InferenceError,
+        llm_gateway::{GatewayModelSettings, GatewayModels, ModelRef},
+    },
 };
 use reqwest::StatusCode;
 use serde_json::{Value, json};
@@ -37,7 +41,7 @@ async fn spawn(inference_api_enabled: bool) -> Harness {
     spawn_with(inference_api_enabled, None).await
 }
 
-/// `provider` attaches a runtime whose only Pool Model answers through that fake provider.
+/// `provider` attaches a runtime that answers every model through that fake provider.
 async fn spawn_with(
     inference_api_enabled: bool,
     provider: Option<Arc<dyn crate::providers::llm::LlmProvider>>,
@@ -122,18 +126,25 @@ async fn create_key(h: &Harness, name: &str) -> (i64, String) {
     )
 }
 
-async fn insert_pool_model(pool: &sqlx::SqlitePool, key: &str, config: Value, enabled: bool) {
-    sqlx::query(
-        "INSERT INTO providers (key, name, type, adapter, config_json, enabled, revision, created_at, updated_at) \
-         VALUES (?, ?, 'llm', 'llm_gateway', ?, ?, 1, 1, 1)",
-    )
-    .bind(key)
-    .bind(key)
-    .bind(config.to_string())
-    .bind(i64::from(enabled))
-    .execute(pool)
-    .await
-    .unwrap();
+/// One `llm_gateway_models` row, written through the catalog so it passes the same checks as
+/// the admin API. Returns its id.
+async fn insert_gateway_model(
+    pool: &sqlx::SqlitePool,
+    model_ref: &str,
+    enabled: bool,
+    tags: &[&str],
+) -> i64 {
+    let mut settings = GatewayModelSettings::new(
+        ModelRef::parse(model_ref).unwrap(),
+        model_ref.to_owned(),
+    );
+    settings.enabled = enabled;
+    settings.tags = tags.iter().map(|tag| (*tag).to_owned()).collect();
+    GatewayModels::new(Some(pool.clone()))
+        .create(settings)
+        .await
+        .unwrap()
+        .id
 }
 
 async fn list_models(h: &Harness, secret: &str) -> (StatusCode, Value) {
@@ -168,34 +179,16 @@ async fn flag_off_does_not_mount_v1() {
 }
 
 #[tokio::test]
-async fn created_key_lists_only_enabled_chat_pool_models() {
+async fn created_key_lists_only_enabled_chat_gateway_models() {
     let h = spawn(true).await;
-    insert_pool_model(
-        &h.pool,
-        "anthropic_chat",
-        json!({"gateway_binding": "pool:anthropic", "model": "claude-sonnet-4.5", "tags": ["chat"]}),
-        true,
-    )
-    .await;
-    insert_pool_model(
-        &h.pool,
-        "anthropic_embed",
-        json!({"gateway_binding": "pool:anthropic", "model": "embed-1", "tags": ["embedding"]}),
-        true,
-    )
-    .await;
-    insert_pool_model(
-        &h.pool,
-        "anthropic_off",
-        json!({"gateway_binding": "pool:anthropic", "model": "old", "tags": ["chat"]}),
-        false,
-    )
-    .await;
+    insert_gateway_model(&h.pool, "cc/claude-sonnet-4.5", true, &["chat"]).await;
+    insert_gateway_model(&h.pool, "cc/embed-1", true, &["embedding"]).await;
+    insert_gateway_model(&h.pool, "cc/old", false, &["chat"]).await;
     let (_, secret) = create_key(&h, "machine").await;
     let (status, body) = list_models(&h, &secret).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["object"], "list");
-    assert_eq!(model_ids(&body), vec!["anthropic/claude-sonnet-4.5"]);
+    assert_eq!(model_ids(&body), vec!["cc/claude-sonnet-4.5"]);
     assert_eq!(body["data"][0]["object"], "model");
     assert_eq!(body["data"][0]["owned_by"], "anthropic");
 }
@@ -234,13 +227,7 @@ async fn auth_missing_wrong_or_duplicate_bearer_is_401_openai_error() {
 #[tokio::test]
 async fn get_model_by_id_returns_entry_or_model_not_found() {
     let h = spawn(true).await;
-    insert_pool_model(
-        &h.pool,
-        "gemini_chat",
-        json!({"gateway_binding": "pool:gemini", "model": "gemini-2.5-pro", "tags": ["chat"]}),
-        true,
-    )
-    .await;
+    insert_gateway_model(&h.pool, "gm/gemini-2.5-pro", true, &["chat"]).await;
     let (_, secret) = create_key(&h, "machine").await;
     let client = reqwest::Client::new();
     let ok = client
@@ -251,7 +238,7 @@ async fn get_model_by_id_returns_entry_or_model_not_found() {
         .unwrap();
     assert_eq!(ok.status(), StatusCode::OK);
     let body: Value = ok.json().await.unwrap();
-    assert_eq!(body["id"], "gemini/gemini-2.5-pro");
+    assert_eq!(body["id"], "gm/gemini-2.5-pro");
 
     let missing = client
         .get(format!("{}/v1/models/gemini/nope", h.root))
@@ -344,54 +331,38 @@ async fn patch_with_stale_revision_is_409() {
 }
 
 #[tokio::test]
-async fn c5_catalog_follows_direct_provider_update() {
+async fn c5_catalog_follows_direct_model_update() {
     let h = spawn(true).await;
-    insert_pool_model(
-        &h.pool,
-        "openai_codex_chat",
-        json!({"gateway_binding": "pool:openai_codex", "model": "gpt-5", "tags": ["chat"]}),
-        true,
-    )
-    .await;
+    let id = insert_gateway_model(&h.pool, "cx/gpt-5", true, &["chat"]).await;
     let (_, secret) = create_key(&h, "machine").await;
     let (_, body) = list_models(&h, &secret).await;
-    assert_eq!(model_ids(&body), vec!["openai_codex/gpt-5"]);
+    assert_eq!(model_ids(&body), vec!["cx/gpt-5"]);
 
-    // Changed behind the gateway's back, as the shared Providers page does: disable and bump revision.
-    sqlx::query("UPDATE providers SET enabled = 0, revision = revision + 1, updated_at = 2 WHERE key = 'openai_codex_chat'")
+    // Changed behind the gateway's back: disable the row without any other bookkeeping.
+    sqlx::query("UPDATE llm_gateway_models SET enabled = 0, updated_at = 2 WHERE id = ?")
+        .bind(id)
         .execute(&h.pool)
         .await
         .unwrap();
     let (_, body) = list_models(&h, &secret).await;
     assert!(model_ids(&body).is_empty());
 
-    insert_pool_model(
-        &h.pool,
-        "gemini_new",
-        json!({"gateway_binding": "pool:gemini", "model": "gemini-2.5-flash", "tags": ["chat"]}),
-        true,
-    )
-    .await;
+    insert_gateway_model(&h.pool, "gm/gemini-2.5-flash", true, &["chat"]).await;
     let (_, body) = list_models(&h, &secret).await;
-    assert_eq!(model_ids(&body), vec!["gemini/gemini-2.5-flash"]);
+    assert_eq!(model_ids(&body), vec!["gm/gemini-2.5-flash"]);
 }
 
 #[tokio::test]
 async fn c5_catalog_follows_raw_tag_edit_without_revision_bump() {
     let h = spawn(true).await;
-    insert_pool_model(
-        &h.pool,
-        "openai_codex_chat",
-        json!({"gateway_binding": "pool:openai_codex", "model": "gpt-5", "tags": ["chat"]}),
-        true,
-    )
-    .await;
+    let id = insert_gateway_model(&h.pool, "cx/gpt-5", true, &["chat"]).await;
     let (_, secret) = create_key(&h, "machine").await;
     let (_, body) = list_models(&h, &secret).await;
-    assert_eq!(model_ids(&body), vec!["openai_codex/gpt-5"]);
+    assert_eq!(model_ids(&body), vec!["cx/gpt-5"]);
 
-    sqlx::query("UPDATE providers SET config_json = ? WHERE key = 'openai_codex_chat'")
-        .bind(json!({"gateway_binding": "pool:openai_codex", "model": "gpt-5", "tags": ["embedding"]}).to_string())
+    sqlx::query("UPDATE llm_gateway_models SET tags_json = ? WHERE id = ?")
+        .bind(json!(["embedding"]).to_string())
+        .bind(id)
         .execute(&h.pool)
         .await
         .unwrap();
@@ -450,10 +421,10 @@ async fn c7_secret_is_returned_only_by_create() {
     assert_eq!(stored[0].0, &secret[..12]);
 }
 
-async fn put_alias(h: &Harness, provider_key: &str, alias: &str) -> (StatusCode, Value) {
+async fn put_alias(h: &Harness, model_id: i64, alias: &str) -> (StatusCode, Value) {
     let resp = reqwest::Client::new()
         .put(format!(
-            "{}/api/admin/inference-api/models/{provider_key}/alias",
+            "{}/api/admin/inference-api/models/{model_id}/alias",
             h.root
         ))
         .bearer_auth(&h.web_token)
@@ -466,10 +437,10 @@ async fn put_alias(h: &Harness, provider_key: &str, alias: &str) -> (StatusCode,
     (status, body)
 }
 
-async fn delete_alias(h: &Harness, provider_key: &str) -> StatusCode {
+async fn delete_alias(h: &Harness, model_id: i64) -> StatusCode {
     reqwest::Client::new()
         .delete(format!(
-            "{}/api/admin/inference-api/models/{provider_key}/alias",
+            "{}/api/admin/inference-api/models/{model_id}/alias",
             h.root
         ))
         .bearer_auth(&h.web_token)
@@ -491,141 +462,113 @@ async fn get_v1_model(h: &Harness, secret: &str, id: &str) -> (StatusCode, Value
     (status, body)
 }
 
-fn chat_pool_model(pool: &str, model: &str) -> Value {
-    json!({"gateway_binding": format!("pool:{pool}"), "model": model, "tags": ["chat"]})
-}
-
 #[tokio::test]
 async fn alias_resolves_and_is_listed_next_to_model_id() {
     let h = spawn(true).await;
-    insert_pool_model(
-        &h.pool,
-        "anthropic_sonnet",
-        chat_pool_model("anthropic", "claude-sonnet-4.5"),
-        true,
-    )
-    .await;
-    let (_, secret) = create_key(&h, "machine").await;
-
-    let (status, body) = put_alias(&h, "anthropic_sonnet", "sonnet").await;
+    let id = insert_gateway_model(&h.pool, "cc/claude-sonnet-4.5", true, &["chat"]).await;
+    let (status, body) = put_alias(&h, id, "sonnet").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["model"]["alias"], "sonnet");
-    assert_eq!(body["model"]["model_id"], "anthropic/claude-sonnet-4.5");
+    assert_eq!(body["model"]["model_id"], "cc/claude-sonnet-4.5");
 
+    let (_, secret) = create_key(&h, "machine").await;
     let (_, body) = list_models(&h, &secret).await;
-    assert_eq!(
-        model_ids(&body),
-        vec!["anthropic/claude-sonnet-4.5", "sonnet"]
-    );
-    let alias_entry = body["data"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|m| m["id"] == "sonnet")
-        .unwrap();
-    assert_eq!(alias_entry["owned_by"], "anthropic");
-
+    assert_eq!(model_ids(&body), vec!["cc/claude-sonnet-4.5", "sonnet"]);
     let (status, body) = get_v1_model(&h, &secret, "sonnet").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["id"], "sonnet");
-    let (status, body) = get_v1_model(&h, &secret, "claude-sonnet-4.5").await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["id"], "anthropic/claude-sonnet-4.5");
 }
 
 #[tokio::test]
-async fn bare_name_resolves_when_unique_and_is_ambiguous_across_vendors() {
+async fn every_spelling_of_a_model_resolves_to_its_canonical_id() {
     let h = spawn(true).await;
-    insert_pool_model(
-        &h.pool,
-        "a_x",
-        chat_pool_model("anthropic", "shared-x"),
-        true,
-    )
-    .await;
-    insert_pool_model(
-        &h.pool,
-        "o_x",
-        chat_pool_model("openai_codex", "shared-x"),
-        true,
-    )
-    .await;
-    insert_pool_model(&h.pool, "g_y", chat_pool_model("gemini", "only-y"), true).await;
-    let (_, secret) = create_key(&h, "machine").await;
+    let id = insert_gateway_model(&h.pool, "cx/gpt-6-luna", true, &["chat"]).await;
+    assert_eq!(put_alias(&h, id, "luna").await.0, StatusCode::OK);
+    for requested in [
+        "cx/gpt-6-luna",
+        "openai_codex/gpt-6-luna",
+        "CX/gpt-6-luna",
+        "luna",
+    ] {
+        let model = h.api.resolve(requested).await.unwrap();
+        assert_eq!(model.model_id, "cx/gpt-6-luna", "{requested}");
+    }
+}
 
-    let (status, body) = get_v1_model(&h, &secret, "only-y").await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["id"], "gemini/only-y");
-
-    let (status, body) = get_v1_model(&h, &secret, "shared-x").await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(body["error"]["code"], "ambiguous_model");
-    let message = body["error"]["message"].as_str().unwrap();
-    assert!(message.contains("anthropic/shared-x"), "{message}");
-    assert!(message.contains("openai_codex/shared-x"), "{message}");
+#[tokio::test]
+async fn names_that_do_not_name_an_exposed_model_are_not_found() {
+    let h = spawn(true).await;
+    insert_gateway_model(&h.pool, "gm/only-y", true, &["chat"]).await;
+    insert_gateway_model(&h.pool, "cc/shared-x", true, &["chat"]).await;
+    for requested in ["only-y", "xx/only-y", "gm/other", "gm/only-y@acct", ""] {
+        assert_eq!(
+            h.api.resolve(requested).await.unwrap_err(),
+            InferenceError::ModelNotFound,
+            "{requested}"
+        );
+    }
+    assert_eq!(
+        h.api.resolve("gemini/only-y").await.unwrap().model_id,
+        "gm/only-y"
+    );
 }
 
 #[tokio::test]
 async fn alias_validation_and_conflicts_are_rejected() {
     let h = spawn(true).await;
-    insert_pool_model(&h.pool, "p1", chat_pool_model("anthropic", "m1"), true).await;
-    insert_pool_model(&h.pool, "p2", chat_pool_model("gemini", "m2"), true).await;
+    let p1 = insert_gateway_model(&h.pool, "cc/m1", true, &["chat"]).await;
+    let p2 = insert_gateway_model(&h.pool, "gm/m2", true, &["chat"]).await;
 
     for bad in ["Sonnet", "a/b", "-start", "has space", ""] {
-        let (status, body) = put_alias(&h, "p1", bad).await;
+        let (status, body) = put_alias(&h, p1, bad).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "alias {bad:?}");
         assert_eq!(body["error"]["code"], "invalid_alias");
     }
     let too_long = "a".repeat(65);
     assert_eq!(
-        put_alias(&h, "p1", &too_long).await.0,
+        put_alias(&h, p1, &too_long).await.0,
         StatusCode::UNPROCESSABLE_ENTITY
     );
 
-    assert_eq!(put_alias(&h, "p1", "fast").await.0, StatusCode::OK);
-    let (status, body) = put_alias(&h, "p2", "fast").await;
+    assert_eq!(put_alias(&h, p1, "fast").await.0, StatusCode::OK);
+    let (status, body) = put_alias(&h, p2, "fast").await;
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(body["error"]["code"], "alias_conflict");
 
-    // One alias per Pool Model: setting a new one replaces the old.
-    assert_eq!(put_alias(&h, "p1", "quick").await.0, StatusCode::OK);
+    // One alias per model: setting a new one replaces the old.
+    assert_eq!(put_alias(&h, p1, "quick").await.0, StatusCode::OK);
     let (_, secret) = create_key(&h, "machine").await;
     let (_, body) = list_models(&h, &secret).await;
-    assert_eq!(model_ids(&body), vec!["anthropic/m1", "gemini/m2", "quick"]);
+    assert_eq!(model_ids(&body), vec!["cc/m1", "gm/m2", "quick"]);
 }
 
 #[tokio::test]
-async fn alias_on_unexposed_pool_model_is_404_and_delete_removes_it() {
+async fn alias_on_unexposed_model_is_404_and_delete_removes_it() {
     let h = spawn(true).await;
-    insert_pool_model(
-        &h.pool,
-        "hidden",
-        json!({"gateway_binding": "account:abc", "model": "m", "tags": ["chat"]}),
-        true,
-    )
-    .await;
-    insert_pool_model(&h.pool, "shown", chat_pool_model("gemini", "m"), true).await;
+    let hidden = insert_gateway_model(&h.pool, "cc/hidden", false, &["chat"]).await;
+    let shown = insert_gateway_model(&h.pool, "gm/m", true, &["chat"]).await;
 
-    let (status, body) = put_alias(&h, "hidden", "nope").await;
+    let (status, body) = put_alias(&h, hidden, "nope").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(body["error"]["code"], "model_not_found");
 
-    assert_eq!(put_alias(&h, "shown", "flash").await.0, StatusCode::OK);
-    assert_eq!(delete_alias(&h, "shown").await, StatusCode::NO_CONTENT);
+    assert_eq!(put_alias(&h, shown, "flash").await.0, StatusCode::OK);
+    assert_eq!(delete_alias(&h, shown).await, StatusCode::NO_CONTENT);
     let (_, secret) = create_key(&h, "machine").await;
     let (_, body) = list_models(&h, &secret).await;
-    assert_eq!(model_ids(&body), vec!["gemini/m"]);
+    assert_eq!(model_ids(&body), vec!["gm/m"]);
 }
 
 #[tokio::test]
-async fn deleting_pool_model_cascades_its_alias_out_of_catalog() {
+async fn deleting_gateway_model_cascades_its_alias_out_of_catalog() {
     let h = spawn(true).await;
-    insert_pool_model(&h.pool, "gone", chat_pool_model("gemini", "m"), true).await;
-    assert_eq!(put_alias(&h, "gone", "flash").await.0, StatusCode::OK);
+    let id = insert_gateway_model(&h.pool, "gm/m", true, &["chat"]).await;
+    assert_eq!(put_alias(&h, id, "flash").await.0, StatusCode::OK);
     let (_, secret) = create_key(&h, "machine").await;
     assert_eq!(model_ids(&list_models(&h, &secret).await.1).len(), 2);
 
-    sqlx::query("DELETE FROM providers WHERE key = 'gone'")
+    sqlx::query("DELETE FROM llm_gateway_models WHERE id = ?")
+        .bind(id)
         .execute(&h.pool)
         .await
         .unwrap();
@@ -635,14 +578,19 @@ async fn deleting_pool_model_cascades_its_alias_out_of_catalog() {
         get_v1_model(&h, &secret, "flash").await.0,
         StatusCode::NOT_FOUND
     );
+    let aliases: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM inference_api_aliases")
+        .fetch_one(&h.pool)
+        .await
+        .unwrap();
+    assert_eq!(aliases, 0);
 }
 
 #[tokio::test]
 async fn alias_set_and_delete_are_audited() {
     let h = spawn(true).await;
-    insert_pool_model(&h.pool, "audited", chat_pool_model("gemini", "m"), true).await;
-    assert_eq!(put_alias(&h, "audited", "aud").await.0, StatusCode::OK);
-    assert_eq!(delete_alias(&h, "audited").await, StatusCode::NO_CONTENT);
+    let id = insert_gateway_model(&h.pool, "gm/m", true, &["chat"]).await;
+    assert_eq!(put_alias(&h, id, "aud").await.0, StatusCode::OK);
+    assert_eq!(delete_alias(&h, id).await, StatusCode::NO_CONTENT);
     let actions: Vec<String> = sqlx::query_scalar(
         "SELECT action FROM admin_audit_events WHERE resource_type = 'inference_api_alias' ORDER BY id",
     )
@@ -655,7 +603,7 @@ async fn alias_set_and_delete_are_audited() {
 #[tokio::test]
 async fn admin_models_lists_exposed_catalog_with_alias() {
     let h = spawn(true).await;
-    insert_pool_model(&h.pool, "listed", chat_pool_model("gemini", "m"), true).await;
+    let id = insert_gateway_model(&h.pool, "gm/m", true, &["chat"]).await;
     let resp = reqwest::Client::new()
         .get(format!("{}/api/admin/inference-api/models", h.root))
         .bearer_auth(&h.web_token)
@@ -666,8 +614,8 @@ async fn admin_models_lists_exposed_catalog_with_alias() {
     let body: Value = resp.json().await.unwrap();
     let models = body["models"].as_array().unwrap();
     assert_eq!(models.len(), 1);
-    assert_eq!(models[0]["model_id"], "gemini/m");
-    assert_eq!(models[0]["provider_key"], "listed");
+    assert_eq!(models[0]["id"], id);
+    assert_eq!(models[0]["model_id"], "gm/m");
     assert!(models[0]["alias"].is_null());
     assert_eq!(models[0]["tags"], json!(["chat"]));
 }

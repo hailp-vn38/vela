@@ -1073,7 +1073,6 @@ impl AppState {
         ));
         let inference_api = Arc::new(crate::services::inference_api::InferenceApi::new(
             database.clone(),
-            Arc::clone(&llm_gateway_hub),
             lifecycle.stopping().clone(),
         ));
         lifecycle.observe_inference_api(&inference_api);

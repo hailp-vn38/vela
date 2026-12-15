@@ -2,6 +2,8 @@ import type {
   GatewayAccountQuota,
   GatewayAccountStatus,
   GatewayAccountView,
+  GatewayModelInput,
+  GatewayModelView,
   GatewayQuotaWindow,
   GatewayVendor,
   OAuthLoginMode,
@@ -149,4 +151,27 @@ export function maskedCredentialSummary(acc: GatewayAccountView): string {
     parts.push(`v${meta.key_version}`)
   }
   return parts.join(' · ')
+}
+
+/** The body that replaces a model row: its current values with `patch` applied. */
+export function modelInputOf(
+  model: GatewayModelView,
+  patch: Partial<GatewayModelInput> = {},
+): GatewayModelInput {
+  return {
+    model_ref: model.model_ref,
+    display_name: model.display_name,
+    enabled: model.enabled,
+    tags: model.tags,
+    context_limit_tokens: model.context_limit_tokens ?? null,
+    max_tokens: model.max_tokens ?? null,
+    reasoning_effort: model.reasoning_effort ?? null,
+    temperature_percent: model.temperature_percent ?? null,
+    timeout_profile: model.timeout_profile ?? null,
+    first_byte_ms: model.first_byte_ms ?? null,
+    idle_ms: model.idle_ms ?? null,
+    max_total_ms: model.max_total_ms ?? null,
+    options: model.options ?? null,
+    ...patch,
+  }
 }
