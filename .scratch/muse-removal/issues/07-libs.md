@@ -1,6 +1,6 @@
 # 07: Dọn Muse trong repo `libs`
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: none
 
@@ -23,5 +23,19 @@ Làm cho cả bản gốc lẫn bản `*-task-recipes-integration`:
 
 - Chạy test của từng crate đã sửa. Trong `AI_Agent_Voice_rust`, chạy qua `scripts/agent-test.sh`.
 - `git grep -i muse` trong từng repo con của `libs` không còn kết quả.
+
+## Answer
+
+Đã làm, mỗi repo một nhánh mới, không đổi nhánh đang checkout của bạn:
+
+- `AI_Agent_Voice_rust` (trên `feat/muse-removal`): commit `ce486189`, sửa `crates/orchestrator/tests/m5_recovery/resumable_tools.rs` và `m2_tool_loop/cases.rs`. Đã merge vào integration branch.
+- `libs/orchestrator_task_rs`, nhánh `feat/muse-removal` từ `main`: `8ce8793`.
+- `libs/orchestrator_task_rs-task-recipes-integration`, nhánh `feat/muse-removal-task-recipes` từ `feat/task-recipes`: `5c01102`.
+- `libs/orchestrator_agent_rs`, nhánh `feat/muse-removal` từ `main`: `46d7a93`.
+- `libs/orchestrator_agent_rs-task-recipes-integration`, nhánh `feat/muse-removal-task-recipes` từ `feat/task-recipes`: `4de7fb0`.
+
+Kết quả: `git grep -i muse` trong 4 nhánh libs không còn hit. Test của từng crate đã sửa đều pass (theo báo cáo của subagent thực hiện). Số dòng trong bản integration khác ticket (ví dụ `m2_tools_skills.rs` ở 1158/1185), nên các sửa được áp theo nội dung.
+
+Chưa làm: các nhánh libs này chưa được merge vào `main` và `feat/task-recipes`. Checkout hiện tại của bạn trong `libs` vẫn còn chữ Muse, cho đến khi bạn quyết định merge.
 
 ## Comments
