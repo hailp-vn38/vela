@@ -19,14 +19,12 @@ use super::GatewayLlmProvider;
 use crate::providers::{
     ProviderBuildContext,
     gateway_model_config::GatewayModelConfig,
-    llm::{
-        GenerationOverrides, LlmCapabilityTag, LlmError, LlmProvider, LlmRequest,
-    },
+    llm::{GenerationOverrides, LlmCapabilityTag, LlmError, LlmProvider, LlmRequest},
     test_hub::create_test_hub_with_pool,
 };
 use ::llm_gateway::{
-    CallMode, Gateway, GatewayModelSettings, GatewayModels, GatewayVendor, LlmGatewayHub,
-    ModelRef, OAuthCallbackSubmission, StartOAuthLoginRequest,
+    CallMode, Gateway, GatewayModelSettings, GatewayModels, GatewayVendor, LlmGatewayHub, ModelRef,
+    OAuthCallbackSubmission, StartOAuthLoginRequest,
 };
 
 pub(super) const CLAUDE: &str = "claude-sonnet-4-20250514";

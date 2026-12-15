@@ -19,6 +19,8 @@ pub(crate) mod llm_gateway_migration;
 pub mod llm_usage;
 mod mcp;
 pub(crate) mod memory_index;
+#[cfg(test)]
+mod muse_removal_tests;
 mod mutations;
 pub(crate) mod notification_hub;
 pub mod notifications;
@@ -30,8 +32,6 @@ pub(crate) mod templates;
 pub(crate) mod wiki_conversations;
 #[cfg(test)]
 mod wiki_conversations_tests;
-#[cfg(test)]
-mod muse_removal_tests;
 
 pub use identity::{admission, device_enrollments};
 pub(crate) use identity::{agents, devices};

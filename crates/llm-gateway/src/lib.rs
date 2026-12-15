@@ -29,18 +29,17 @@ pub use model_ref::{ModelRef, ModelRefError};
 mod tests;
 
 pub use hub::{
-    AttemptFailure, FailureKind, GatewayCallError, GatewayCallErrorKind, GatewayCallOk,
-    GatewayPin, GatewayPinSource, LlmGatewayHub, NoLease,
+    AttemptFailure, FailureKind, GatewayCallError, GatewayCallErrorKind, GatewayCallOk, GatewayPin,
+    GatewayPinSource, LlmGatewayHub, NoLease,
 };
 pub use leases::GatewayLeases;
 pub use types::{
-    GatewayAccountQuota, GatewayAccountStatus, GatewayAccountView,
-    GatewayBinding, GatewayBoundProviderRef, GatewayCallOutcome, GatewayError, GatewayLease,
-    GatewayPoolDetailView, GatewayQuotaWindow, GatewayVendor,
-    GatewayVendorInfo, GatewayVendorModelPreset,
+    GatewayAccountQuota, GatewayAccountStatus, GatewayAccountView, GatewayBinding,
+    GatewayBoundProviderRef, GatewayCallOutcome, GatewayError, GatewayLease, GatewayPoolDetailView,
+    GatewayQuotaWindow, GatewayVendor, GatewayVendorInfo, GatewayVendorModelPreset,
     OAuthCallbackSubmission, OAuthLoginChallenge, OAuthLoginMode, OAuthPollStatus,
-    OAuthTokenBundle, StartOAuthLoginRequest, UpdateGatewayAccountPatch,
-    VendorQuotaSnapshot, valid_account_key,
+    OAuthTokenBundle, StartOAuthLoginRequest, UpdateGatewayAccountPatch, VendorQuotaSnapshot,
+    valid_account_key,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use vendors::FakeOAuthVendorDriver;

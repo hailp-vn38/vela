@@ -79,9 +79,7 @@ pub(crate) fn gateway_model_snapshot(row: &GatewayModel) -> DesiredProvider {
         adapter: GATEWAY_MODEL_ADAPTER.to_owned(),
         config_json,
         secret_ref: None,
-        revision: i64::try_from(hasher.finish() >> 1)
-            .unwrap_or(1)
-            .max(1),
+        revision: i64::try_from(hasher.finish() >> 1).unwrap_or(1).max(1),
     }
 }
 

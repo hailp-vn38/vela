@@ -21,6 +21,6 @@ pub(crate) use files::rewrite_refs_in_json;
 pub(crate) use legacy_config::legacy_llm_instance_error;
 pub(crate) use pins::StoredPins;
 pub(crate) use report::{MigrationError, MigrationReport, MigrationSources, SkippedRow};
-pub(crate) use run::migrate;
 #[cfg(test)]
 pub(crate) use retire::drop_orphaned_aliases;
+pub(crate) use run::migrate;

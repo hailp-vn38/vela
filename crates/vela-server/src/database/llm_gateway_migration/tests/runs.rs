@@ -31,8 +31,24 @@ async fn g4_bad_row_is_kept_and_logged() {
     let database = database().await;
     let pool = database.pool();
     let temp = tempfile::tempdir().expect("temp dir");
-    seed_provider(pool, 40, "llm_bad", "Broken", "llm_gateway", r#"{"gateway_binding":"pool:nope","model":"x"}"#).await;
-    seed_provider(pool, 16, "llm_gem", "Gemini 3.8 Flash", "llm_gateway", GEMINI).await;
+    seed_provider(
+        pool,
+        40,
+        "llm_bad",
+        "Broken",
+        "llm_gateway",
+        r#"{"gateway_binding":"pool:nope","model":"x"}"#,
+    )
+    .await;
+    seed_provider(
+        pool,
+        16,
+        "llm_gem",
+        "Gemini 3.8 Flash",
+        "llm_gateway",
+        GEMINI,
+    )
+    .await;
     sqlx::query("UPDATE background_settings SET orchestrator_llm_provider = 'llm_bad', worker_llm_provider = 'llm_gem' WHERE singleton = 1")
         .execute(pool)
         .await
@@ -62,7 +78,15 @@ async fn g4_a_store_file_that_cannot_be_updated_keeps_the_rows_for_the_next_run(
     let database = database().await;
     let pool = database.pool();
     let temp = tempfile::tempdir().expect("temp dir");
-    seed_provider(pool, 16, "llm_gem", "Gemini 3.8 Flash", "llm_gateway", GEMINI).await;
+    seed_provider(
+        pool,
+        16,
+        "llm_gem",
+        "Gemini 3.8 Flash",
+        "llm_gateway",
+        GEMINI,
+    )
+    .await;
     let settings = temp.path().join("agent_settings.json");
     std::fs::write(&settings, "{ not json").expect("unreadable agent settings");
 
@@ -73,8 +97,11 @@ async fn g4_a_store_file_that_cannot_be_updated_keeps_the_rows_for_the_next_run(
     assert!(first.retire_deferred);
     assert_eq!(provider_count(pool, "llm_gem").await, 1);
 
-    std::fs::write(&settings, json!({ "worker_llm_provider": "llm_gem" }).to_string())
-        .expect("readable agent settings");
+    std::fs::write(
+        &settings,
+        json!({ "worker_llm_provider": "llm_gem" }).to_string(),
+    )
+    .expect("readable agent settings");
     let second = migrate(pool, &sources(temp.path(), None))
         .await
         .expect("second run");
@@ -84,7 +111,10 @@ async fn g4_a_store_file_that_cannot_be_updated_keeps_the_rows_for_the_next_run(
     let moved: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&settings).expect("agent settings"))
             .expect("agent settings json");
-    assert_eq!(moved["worker_llm_provider"], "gateway:gm/gemini-3.8-flash-tiered");
+    assert_eq!(
+        moved["worker_llm_provider"],
+        "gateway:gm/gemini-3.8-flash-tiered"
+    );
     assert_eq!(provider_count(pool, "llm_gem").await, 0);
 
     let third = migrate(pool, &sources(temp.path(), None))

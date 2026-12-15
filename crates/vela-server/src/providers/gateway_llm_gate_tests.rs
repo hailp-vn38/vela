@@ -38,7 +38,9 @@ async fn g5_disabled_model_is_refused_before_upstream() {
         .expect("provider");
 
     assert!(matches!(
-        provider.stream(LlmRequest::text_turn("hi".to_owned())).await,
+        provider
+            .stream(LlmRequest::text_turn("hi".to_owned()))
+            .await,
         Err(LlmError::Rejected)
     ));
     assert!(

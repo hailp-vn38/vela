@@ -1,10 +1,8 @@
 //! Agent catalog entries for `llm_gateway_models`: one `gateway:<model ref>` entry per enabled row.
 
 use crate::{
-    app::AppState,
-    config::OrchestratorSectionConfig,
-    providers::llm::timeout::TimeoutProfile,
-    };
+    app::AppState, config::OrchestratorSectionConfig, providers::llm::timeout::TimeoutProfile,
+};
 use ::llm_gateway::{GatewayModel, GatewayModels};
 
 use super::ResolvedLlmProvider;

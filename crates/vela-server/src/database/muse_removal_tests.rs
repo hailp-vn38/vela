@@ -109,15 +109,24 @@ async fn migration_pool() -> SqlitePool {
 }
 
 async fn texts(pool: &SqlitePool, sql: &str) -> Vec<String> {
-    sqlx::query_scalar(sql).fetch_all(pool).await.expect("text query")
+    sqlx::query_scalar(sql)
+        .fetch_all(pool)
+        .await
+        .expect("text query")
 }
 
 async fn ints(pool: &SqlitePool, sql: &str) -> Vec<i64> {
-    sqlx::query_scalar(sql).fetch_all(pool).await.expect("integer query")
+    sqlx::query_scalar(sql)
+        .fetch_all(pool)
+        .await
+        .expect("integer query")
 }
 
 async fn count(pool: &SqlitePool, sql: &str) -> i64 {
-    sqlx::query_scalar(sql).fetch_one(pool).await.expect("count query")
+    sqlx::query_scalar(sql)
+        .fetch_one(pool)
+        .await
+        .expect("count query")
 }
 
 /// The Muse rows that 0155 deletes or clears, checked on either schema of the alias table. The
@@ -128,19 +137,35 @@ async fn assert_muse_rows_removed(pool: &SqlitePool) {
         ["gemini_account", "gemini_pool"]
     );
     assert_eq!(
-        texts(pool, "SELECT account_key FROM llm_gateway_accounts ORDER BY account_key").await,
+        texts(
+            pool,
+            "SELECT account_key FROM llm_gateway_accounts ORDER BY account_key"
+        )
+        .await,
         ["gemini_main"]
     );
     assert_eq!(
-        texts(pool, "SELECT model_ref FROM llm_gateway_models ORDER BY model_ref").await,
+        texts(
+            pool,
+            "SELECT model_ref FROM llm_gateway_models ORDER BY model_ref"
+        )
+        .await,
         ["gm/gemini-3.8-flash-tiered"]
     );
     assert_eq!(
-        ints(pool, "SELECT template_id FROM template_provider_bindings ORDER BY template_id").await,
+        ints(
+            pool,
+            "SELECT template_id FROM template_provider_bindings ORDER BY template_id"
+        )
+        .await,
         [4, 5]
     );
     assert_eq!(
-        texts(pool, "SELECT embedding_space FROM speaker_voiceprints ORDER BY embedding_space").await,
+        texts(
+            pool,
+            "SELECT embedding_space FROM speaker_voiceprints ORDER BY embedding_space"
+        )
+        .await,
         ["space-builtin"]
     );
     assert_eq!(
@@ -151,7 +176,10 @@ async fn assert_muse_rows_removed(pool: &SqlitePool) {
         .await,
         1
     );
-    assert_eq!(count(pool, "SELECT COUNT(*) FROM pragma_foreign_key_check").await, 0);
+    assert_eq!(
+        count(pool, "SELECT COUNT(*) FROM pragma_foreign_key_check").await,
+        0
+    );
 }
 
 #[tokio::test]
@@ -161,17 +189,29 @@ async fn remove_muse_migration_deletes_muse_rows_only() {
         .run(&pool)
         .await
         .expect("migrations before 0155");
-    sqlx::raw_sql(MUSE_ROWS).execute(&pool).await.expect("muse fixture");
-    sqlx::raw_sql(PRE_RETIRE_ALIASES).execute(&pool).await.expect("pre-retire aliases");
+    sqlx::raw_sql(MUSE_ROWS)
+        .execute(&pool)
+        .await
+        .expect("muse fixture");
+    sqlx::raw_sql(PRE_RETIRE_ALIASES)
+        .execute(&pool)
+        .await
+        .expect("pre-retire aliases");
 
     MIGRATOR.run(&pool).await.expect("migrations through 0155");
     // Startup runs the gateway migration after the migrator, and its first step drops the alias
     // that 0155 left naming a deleted Muse provider.
-    drop_orphaned_aliases(&pool).await.expect("orphaned aliases");
+    drop_orphaned_aliases(&pool)
+        .await
+        .expect("orphaned aliases");
 
     assert_muse_rows_removed(&pool).await;
     assert_eq!(
-        texts(&pool, "SELECT alias FROM inference_api_aliases ORDER BY alias").await,
+        texts(
+            &pool,
+            "SELECT alias FROM inference_api_aliases ORDER BY alias"
+        )
+        .await,
         ["gemini-model", "gemini-pool"]
     );
 }
@@ -186,9 +226,15 @@ async fn remove_muse_migration_runs_on_the_schema_after_retire() {
     // The gateway migration that runs at startup rebuilds the alias table without `provider_id`.
     // The table is empty here, so the rebuild gives the schema the real database holds.
     let store = tempfile::tempdir().expect("temp dir");
-    migrate(&pool, &MigrationSources { store_dir: store.path(), news_db: None })
-        .await
-        .expect("gateway migration");
+    migrate(
+        &pool,
+        &MigrationSources {
+            store_dir: store.path(),
+            news_db: None,
+        },
+    )
+    .await
+    .expect("gateway migration");
     assert_eq!(
         count(
             &pool,
@@ -197,14 +243,24 @@ async fn remove_muse_migration_runs_on_the_schema_after_retire() {
         .await,
         0
     );
-    sqlx::raw_sql(MUSE_ROWS).execute(&pool).await.expect("muse fixture");
-    sqlx::raw_sql(POST_RETIRE_ALIASES).execute(&pool).await.expect("post-retire aliases");
+    sqlx::raw_sql(MUSE_ROWS)
+        .execute(&pool)
+        .await
+        .expect("muse fixture");
+    sqlx::raw_sql(POST_RETIRE_ALIASES)
+        .execute(&pool)
+        .await
+        .expect("post-retire aliases");
 
     MIGRATOR.run(&pool).await.expect("migrations through 0155");
 
     assert_muse_rows_removed(&pool).await;
     assert_eq!(
-        texts(&pool, "SELECT alias FROM inference_api_aliases ORDER BY alias").await,
+        texts(
+            &pool,
+            "SELECT alias FROM inference_api_aliases ORDER BY alias"
+        )
+        .await,
         ["gemini-model"]
     );
 }

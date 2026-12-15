@@ -13,9 +13,7 @@ use std::{collections::BTreeMap, sync::Arc};
 use async_trait::async_trait;
 use serde_json::Value;
 
-use super::types::{
-    GatewayError, GatewayVendor, OAuthTokenBundle, VendorQuotaSnapshot,
-};
+use super::types::{GatewayError, GatewayVendor, OAuthTokenBundle, VendorQuotaSnapshot};
 
 pub(crate) fn parse_reset_timestamp(val: Option<&Value>) -> Option<i64> {
     let val = val?;

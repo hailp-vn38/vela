@@ -6,7 +6,8 @@ use super::support::{cleanup_db_file, export_json, import, model_rows, open_temp
 use ::llm_gateway::{GatewayModelSettings, GatewayModels, ModelRef};
 
 fn settings(model: &str, display: &str, tags: &[&str]) -> GatewayModelSettings {
-    let mut settings = GatewayModelSettings::new(ModelRef::parse(model).expect("ref"), display.to_owned());
+    let mut settings =
+        GatewayModelSettings::new(ModelRef::parse(model).expect("ref"), display.to_owned());
     settings.tags = tags.iter().map(|tag| (*tag).to_owned()).collect();
     settings
 }
@@ -16,7 +17,11 @@ async fn llm_gateway_models_survive_export_and_import_unchanged() {
     let (src, src_path) = open_temp_db("roundtrip-src").await;
     let (dst, dst_path) = open_temp_db("roundtrip-dst").await;
     let models = GatewayModels::new(Some(src.pool().clone()));
-    let mut luna = settings("cx/gpt-6-luna", "GPT-6 Luna", &["chat", "reasoning", "vision"]);
+    let mut luna = settings(
+        "cx/gpt-6-luna",
+        "GPT-6 Luna",
+        &["chat", "reasoning", "vision"],
+    );
     luna.max_tokens = Some(128_000);
     luna.context_limit_tokens = Some(1_050_000);
     luna.reasoning_effort = Some("high".to_owned());
@@ -29,7 +34,9 @@ async fn llm_gateway_models_survive_export_and_import_unchanged() {
     let before = model_rows(&src).await;
 
     let payload = export_json(&src).await;
-    import(&dst, &payload, ImportMode::Merge).await.expect("import");
+    import(&dst, &payload, ImportMode::Merge)
+        .await
+        .expect("import");
 
     assert_eq!(model_rows(&dst).await, before);
     assert_eq!(before.len(), 2);
@@ -51,7 +58,9 @@ async fn replace_import_drops_model_rows_the_backup_does_not_hold() {
         .expect("target model");
     let payload = export_json(&src).await;
 
-    import(&dst, &payload, ImportMode::Replace).await.expect("replace import");
+    import(&dst, &payload, ImportMode::Replace)
+        .await
+        .expect("replace import");
 
     assert_eq!(model_rows(&dst).await, model_rows(&src).await);
     cleanup_db_file(&src_path);

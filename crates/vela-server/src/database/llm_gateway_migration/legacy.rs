@@ -10,7 +10,10 @@ use sqlx::SqlitePool;
 
 use super::{
     SkippedRow,
-    legacy_row::{LLM_GATEWAY_ADAPTER, LegacyGatewayConfig, LegacyOpenAiConfig, delegates_credentials_to_gateway},
+    legacy_row::{
+        LLM_GATEWAY_ADAPTER, LegacyGatewayConfig, LegacyOpenAiConfig,
+        delegates_credentials_to_gateway,
+    },
 };
 use crate::{
     config::defaults::default_llm_timeout_ms,
@@ -131,7 +134,8 @@ impl Collected {
         enabled: bool,
         accounts: &BTreeMap<String, String>,
     ) {
-        let converted = fields.and_then(|fields| convert(&legacy_key, fields, display, enabled, accounts));
+        let converted =
+            fields.and_then(|fields| convert(&legacy_key, fields, display, enabled, accounts));
         match converted {
             Ok(row) => self.rows.push(row),
             Err(reason) => self.skip(&legacy_key, &reason),
@@ -205,7 +209,9 @@ fn convert(
     settings.max_tokens = fields.max_tokens;
     settings.reasoning_effort = fields.reasoning_effort;
     settings.temperature_percent = fields.temperature_percent;
-    settings.timeout_profile = fields.timeout_profile.map(|profile| profile.as_str().to_owned());
+    settings.timeout_profile = fields
+        .timeout_profile
+        .map(|profile| profile.as_str().to_owned());
     settings.first_byte_ms = narrow(fields.first_byte_ms, "first_byte_ms")?;
     settings.idle_ms = narrow(fields.idle_ms, "idle_ms")?;
     settings.max_total_ms = narrow(max_total_ms, "max_total_ms")?;
@@ -237,8 +243,8 @@ fn binding_refs(
             let vendor = accounts
                 .get(account_key)
                 .ok_or_else(|| format!("account {account_key} does not exist"))?;
-            let model_ref = ModelRef::parse(&format!("{vendor}/{model}"))
-                .map_err(|error| error.to_string())?;
+            let model_ref =
+                ModelRef::parse(&format!("{vendor}/{model}")).map_err(|error| error.to_string())?;
             let pinned = ModelRef::parse(&format!("{model_ref}@{account_key}"))
                 .map_err(|error| error.to_string())?;
             Ok((model_ref, pinned))

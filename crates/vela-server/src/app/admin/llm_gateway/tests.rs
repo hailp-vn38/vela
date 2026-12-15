@@ -7,9 +7,7 @@ use crate::{
     lifecycle::RuntimeLifecycle,
     providers::ProviderSet,
 };
-use ::llm_gateway::{
-    FakeOAuthVendorDriver, GatewayVendor, LlmGatewayHub, OAuthVendorDriver,
-};
+use ::llm_gateway::{FakeOAuthVendorDriver, GatewayVendor, LlmGatewayHub, OAuthVendorDriver};
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, sync::Arc};
@@ -66,7 +64,8 @@ jwt_secret = "llm-gateway-test-jwt-signing-secret-0123456789"
         None,
     );
     let hub = Arc::new(
-        LlmGatewayHub::with_drivers(Some(pool.clone()), resolver, drivers).with_pin_source(Arc::new(pins)),
+        LlmGatewayHub::with_drivers(Some(pool.clone()), resolver, drivers)
+            .with_pin_source(Arc::new(pins)),
     );
     state.llm_gateway_hub = Arc::clone(&hub);
 
@@ -79,7 +78,13 @@ jwt_secret = "llm-gateway-test-jwt-signing-secret-0123456789"
     let handle = tokio::spawn(async move {
         axum::serve(listener, router).await.unwrap();
     });
-    (format!("http://{addr}/api/admin"), hub, temp_dir, handle, pool)
+    (
+        format!("http://{addr}/api/admin"),
+        hub,
+        temp_dir,
+        handle,
+        pool,
+    )
 }
 
 #[tokio::test]
@@ -338,7 +343,10 @@ async fn admin_llm_gateway_routes_and_provider_binding_lifecycle() {
         replaced_model_body["model"]["model_ref"],
         "cc/claude-opus-4-20250514"
     );
-    assert_eq!(replaced_model_body["model"]["display_name"], "Claude Opus 4 Pool");
+    assert_eq!(
+        replaced_model_body["model"]["display_name"],
+        "Claude Opus 4 Pool"
+    );
     assert_eq!(replaced_model_body["model"]["enabled"], false);
     assert!(replaced_model_body["model"]["max_tokens"].is_null());
 

@@ -7,7 +7,7 @@ use crate::{
         AsrInstanceConfig, LlmInstanceConfig, RuntimeConfig, TtsInstanceConfig, VadInstanceConfig,
     },
     providers::{AsrProvider, LlmProvider, ProviderLoadError, TtsProvider, VadProvider},
-    };
+};
 use ::llm_gateway::{GatewayLeases, LlmGatewayHub};
 
 /// Runtime dependencies needed when an adapter builds an LLM provider.

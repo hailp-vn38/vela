@@ -8,6 +8,9 @@ use super::ReferenceImageInput;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SubmittingReconciliation {
     /// Đọc được `/chat/history` của `remote_session_id`: trả tổng số `message.user` hiện có.
+    // Only tests build this now that the Muse chat-history reconcile is gone. Removing it also
+    // drops the orchestrator's `user_turns_before` baseline, which is a separate change.
+    #[allow(dead_code)]
     RemoteUserTurns(u32),
     /// Không đọc được history hoặc provider không hỗ trợ đối soát.
     Unreadable,

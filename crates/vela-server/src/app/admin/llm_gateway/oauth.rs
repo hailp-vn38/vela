@@ -5,8 +5,7 @@ use std::sync::{
 
 use super::{gateway_error, *};
 use ::llm_gateway::{
-    GatewayVendor, OAuthCallbackSubmission, OAuthPollStatus,
-    StartOAuthLoginRequest,
+    GatewayVendor, OAuthCallbackSubmission, OAuthPollStatus, StartOAuthLoginRequest,
 };
 
 #[derive(Debug, Default, Deserialize)]

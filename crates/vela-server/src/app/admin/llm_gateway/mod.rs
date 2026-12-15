@@ -11,10 +11,8 @@ pub(super) use accounts::{
     clear_account_cooldown, delete_account, get_account_quota, list_accounts, list_quotas,
     patch_account, refresh_account, refresh_account_quota,
 };
-pub(super) use oauth::{
-    complete_oauth_session, oauth_callback, poll_oauth_session, start_oauth,
-};
 pub(super) use models::{create_model, delete_model, list_models, replace_model};
+pub(super) use oauth::{complete_oauth_session, oauth_callback, poll_oauth_session, start_oauth};
 pub(super) use pools::{get_pool_detail, list_vendors};
 
 use super::*;

@@ -1,7 +1,5 @@
 use super::*;
-use crate::{
-    providers::llm::timeout::TimeoutProfile,
-    };
+use crate::providers::llm::timeout::TimeoutProfile;
 use ::llm_gateway::{GatewayModelSettings, ModelRef};
 
 fn row(model_ref: &str, options_json: Option<&str>) -> GatewayModel {

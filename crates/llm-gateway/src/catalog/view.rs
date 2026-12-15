@@ -111,7 +111,8 @@ impl GatewayModelRequest {
     /// Checks the ref and builds the row settings. A ref with `@account` is refused: the catalog
     /// holds models, and accounts are chosen per call by their pool.
     pub fn into_settings(self) -> Result<GatewayModelSettings, GatewayError> {
-        let model_ref = ModelRef::parse(&self.model_ref).map_err(|_| GatewayError::ValidationFailed)?;
+        let model_ref =
+            ModelRef::parse(&self.model_ref).map_err(|_| GatewayError::ValidationFailed)?;
         if model_ref.account().is_some() {
             return Err(GatewayError::ValidationFailed);
         }

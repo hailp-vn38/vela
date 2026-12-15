@@ -19,9 +19,8 @@ use super::{
     types::{
         GatewayAccountQuota, GatewayAccountStatus, GatewayAccountView, GatewayBinding,
         GatewayBoundProviderRef, GatewayError, GatewayLease, GatewayVendor, GatewayVendorInfo,
-        OAuthCallbackSubmission, OAuthLoginChallenge, OAuthLoginMode,
-        OAuthPollStatus, OAuthTokenBundle, StartOAuthLoginRequest, UpdateGatewayAccountPatch,
-        valid_account_key,
+        OAuthCallbackSubmission, OAuthLoginChallenge, OAuthLoginMode, OAuthPollStatus,
+        OAuthTokenBundle, StartOAuthLoginRequest, UpdateGatewayAccountPatch, valid_account_key,
     },
     vendors::{
         DevicePollOutcome, ExchangedOAuthAccount, OAuthVendorDriver, default_vendor_drivers,
@@ -173,7 +172,7 @@ mod quotas;
 mod refresh;
 mod runtime_credentials;
 
-pub use pins::{GatewayPin, GatewayPinSource};
 pub use call::{
     AttemptFailure, FailureKind, GatewayCallError, GatewayCallErrorKind, GatewayCallOk, NoLease,
 };
+pub use pins::{GatewayPin, GatewayPinSource};

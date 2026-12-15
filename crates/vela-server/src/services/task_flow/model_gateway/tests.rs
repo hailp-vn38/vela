@@ -284,9 +284,7 @@ async fn error_codes_keep_provider_prefix() {
 
 #[test]
 fn gateway_route_errors_keep_provider_prefix() {
-    use llm_gateway::{
-        FailureKind, GatewayCallError, GatewayCallErrorKind, NoLease,
-    };
+    use llm_gateway::{FailureKind, GatewayCallError, GatewayCallErrorKind, NoLease};
     for (kind, code) in [
         // The pool cools an account down only after a rate-limited call.
         (

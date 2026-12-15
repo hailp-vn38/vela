@@ -9,8 +9,8 @@ use url::Url;
 
 use super::{
     AttemptFailure, FailureKind, FakeOAuthVendorDriver, GatewayAccountStatus, GatewayBinding,
-    GatewayCallErrorKind, GatewayCallOutcome, GatewayError, GatewayVendor, LlmGatewayHub,
-    NoLease, OAuthCallbackSubmission, OAuthLoginMode, OAuthPollStatus, OAuthVendorDriver,
+    GatewayCallErrorKind, GatewayCallOutcome, GatewayError, GatewayVendor, LlmGatewayHub, NoLease,
+    OAuthCallbackSubmission, OAuthLoginMode, OAuthPollStatus, OAuthVendorDriver,
     StartOAuthLoginRequest, UpdateGatewayAccountPatch,
 };
 

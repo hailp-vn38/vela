@@ -2,12 +2,12 @@
 
 use serde_json::Value;
 
-pub(crate) mod timeout;
 pub(crate) mod metered;
 pub(crate) mod openai;
 pub(crate) mod opencode_free;
 #[cfg(feature = "qualification-providers")]
 pub mod qualification;
+pub(crate) mod timeout;
 
 pub use llm_types::{
     ChatMessage, GenerationOverrides, LLM_CAPABILITY_TAGS, LlmCapabilityTag, LlmDiagnosticMedia,

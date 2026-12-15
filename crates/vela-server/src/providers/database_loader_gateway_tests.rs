@@ -2,7 +2,7 @@ use super::materialize_gateway_entries;
 use crate::{
     config::AppConfig,
     providers::{ProviderBuildContext, loader::LoadedProviders},
-    services::{task_flow::ResolvedLlmProvider},
+    services::task_flow::ResolvedLlmProvider,
 };
 use ::llm_gateway::ModelRef;
 

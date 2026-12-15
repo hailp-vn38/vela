@@ -367,7 +367,8 @@ async fn materialized_state(
     lifecycle: Arc<RuntimeLifecycle>,
     injected: Option<Arc<ProviderSet>>,
 ) -> Result<AppState, BootstrapError> {
-    let gateway = super::gateway_wiring::GatewayWiring::new(&database, &secret_resolver, &config).await;
+    let gateway =
+        super::gateway_wiring::GatewayWiring::new(&database, &secret_resolver, &config).await;
     let (plan, rows) = read_load_plan(&config, &database).await?;
     let resolver = Arc::clone(&secret_resolver);
     let metering = gateway.metering.clone();
@@ -440,7 +441,8 @@ async fn managed_state(
         .provider_runtime
         .clone()
         .ok_or(ProviderStartupFailure::RuntimeManager)?;
-    let gateway = super::gateway_wiring::GatewayWiring::new(&database, &secret_resolver, &config).await;
+    let gateway =
+        super::gateway_wiring::GatewayWiring::new(&database, &secret_resolver, &config).await;
     let mut state = AppState::new_with_database_runtime_snapshot_resolver_usage_and_gateway(
         config.clone(),
         LoadedProviders::default(),

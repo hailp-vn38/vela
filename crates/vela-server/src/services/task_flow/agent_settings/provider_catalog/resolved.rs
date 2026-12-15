@@ -212,11 +212,13 @@ impl ResolvedLlmProvider {
     ) -> Result<Box<dyn crate::providers::LlmProvider>, crate::providers::LlmError> {
         if let Some(model) = &self.gateway_model {
             let config = self.gateway_config(model);
-            return Ok(Box::new(crate::providers::gateway_llm::GatewayLlmProvider::new(
-                model,
-                &config,
-                build_context,
-            )?));
+            return Ok(Box::new(
+                crate::providers::gateway_llm::GatewayLlmProvider::new(
+                    model,
+                    &config,
+                    build_context,
+                )?,
+            ));
         }
         let max_tokens = Some(self.clamped_max_tokens());
         let context_limit_tokens = Some(self.clamped_context_limit_tokens());
