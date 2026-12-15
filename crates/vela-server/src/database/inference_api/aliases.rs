@@ -33,8 +33,8 @@ impl Database {
         }
         let time = crate::database::unix_seconds().unwrap_or_default();
         sqlx::query(
-            "INSERT INTO inference_api_aliases (alias, provider_id, model_ref, created_at) \
-             VALUES (?, NULL, ?, ?) \
+            "INSERT INTO inference_api_aliases (alias, model_ref, created_at) \
+             VALUES (?, ?, ?) \
              ON CONFLICT(model_ref) DO UPDATE SET alias = excluded.alias, created_at = excluded.created_at",
         )
         .bind(alias)

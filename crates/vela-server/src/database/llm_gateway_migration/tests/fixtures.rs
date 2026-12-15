@@ -79,6 +79,14 @@ pub(super) async fn model_row(pool: &SqlitePool, model_ref: &str) -> Option<(Str
     .expect("model query")
 }
 
+pub(super) async fn provider_count(pool: &SqlitePool, key: &str) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM providers WHERE key = ?")
+        .bind(key)
+        .fetch_one(pool)
+        .await
+        .expect("provider count")
+}
+
 pub(super) async fn provider_enabled(pool: &SqlitePool, key: &str) -> i64 {
     sqlx::query_scalar("SELECT enabled FROM providers WHERE key = ?")
         .bind(key)
@@ -97,7 +105,7 @@ pub(super) async fn snapshot(pool: &SqlitePool, store: &Path) -> Vec<String> {
         "SELECT quote(orchestrator_llm_provider)||'|'||quote(worker_llm_provider) FROM background_settings",
         "SELECT quote(analysis_provider_ref) FROM knowledge_processing_settings",
         "SELECT quote(provider_source)||'|'||quote(provider_id)||'|'||quote(config_provider_key) FROM template_provider_bindings ORDER BY id",
-        "SELECT quote(alias)||'|'||quote(provider_id)||'|'||quote(model_ref) FROM inference_api_aliases ORDER BY alias",
+        "SELECT quote(alias)||'|'||quote(model_ref) FROM inference_api_aliases ORDER BY alias",
         "SELECT quote(model_id)||'|'||quote(requests) FROM inference_api_usage_hourly ORDER BY model_id",
         "SELECT quote(provider_key)||'|'||quote(provider_id)||'|'||quote(model)||'|'||quote(requests) FROM llm_usage_hourly ORDER BY provider_key, model",
     ] {

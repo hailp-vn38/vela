@@ -8,6 +8,7 @@ mod legacy_config;
 mod models;
 mod pins;
 mod refs;
+mod retire;
 mod usage;
 
 #[cfg(test)]
@@ -82,5 +83,6 @@ pub(crate) async fn migrate(
     report.changes +=
         files::rewrite_orchestrator_runs(sources.store_dir, &report.ref_map).await;
     report.changes += files::rewrite_news_settings(sources.news_db, &report.ref_map).await;
+    report.changes += retire::retire_converted_rows(pool, &report.ref_map).await?;
     Ok(report)
 }

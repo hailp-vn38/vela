@@ -88,7 +88,7 @@ async fn old_ref_is_rewritten_in_every_stored_place() {
         .await
         .expect("news value");
     assert_eq!(news_value, gem);
-    assert_eq!(provider_enabled(pool, "llm_gem").await, 0);
+    assert_eq!(provider_count(pool, "llm_gem").await, 0);
     assert_eq!(provider_enabled(pool, "llm_plain").await, 1);
     let catalog = gateway_model_entries(&database, &OrchestratorSectionConfig::default()).await;
     assert!(catalog.iter().any(|entry| entry.provider_ref == gem));

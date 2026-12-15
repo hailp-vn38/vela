@@ -738,8 +738,8 @@ async fn g2_every_spelling_of_a_model_calls_the_same_gateway_model() {
     let h = spawn_with(true, Some(provider)).await;
     insert_gateway_model(&h.pool, "cx/gpt-6-luna", true, &["chat"]).await;
     sqlx::query(
-        "INSERT INTO inference_api_aliases (alias, provider_id, model_ref, created_at) \
-         VALUES ('luna', NULL, 'cx/gpt-6-luna', 1)",
+        "INSERT INTO inference_api_aliases (alias, model_ref, created_at) \
+         VALUES ('luna', 'cx/gpt-6-luna', 1)",
     )
     .execute(&h.pool)
     .await
