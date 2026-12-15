@@ -32,6 +32,7 @@ impl AppConfig {
         let path = path.as_ref();
         let text = fs::read_to_string(path)?;
         reject_removed_admin_key(&text)?;
+        reject_legacy_llm_instances(&text)?;
         let mut config: Self = toml::from_str(&text)?;
         config.resolve_agent(path)?;
         config.resolve_environment(path)?;
@@ -290,6 +291,12 @@ fn apply_device_push_password_overrides(
     if let Some(password) = client_password.filter(|value| !value.trim().is_empty()) {
         config.client_password = crate::config::SecretString::new(password);
     }
+}
+
+/// An `llm` instance of the retired gateway shape stops startup, and the error names it.
+fn reject_legacy_llm_instances(text: &str) -> Result<(), ConfigError> {
+    crate::database::llm_gateway_migration::legacy_llm_instance_error(text)
+        .map_or(Ok(()), |message| Err(ConfigError::Validation(message)))
 }
 
 /// The static Admin bearer setting was removed; a config that still carries it must be fixed by

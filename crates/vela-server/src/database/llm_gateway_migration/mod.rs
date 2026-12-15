@@ -4,6 +4,7 @@
 
 mod files;
 mod legacy;
+mod legacy_config;
 mod models;
 mod pins;
 mod refs;
@@ -13,6 +14,7 @@ mod usage;
 mod tests;
 
 pub(crate) use files::rewrite_refs_in_json;
+pub(crate) use legacy_config::legacy_llm_instance_error;
 pub(crate) use pins::StoredPins;
 
 use std::{collections::BTreeMap, path::Path};

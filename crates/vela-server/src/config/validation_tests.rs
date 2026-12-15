@@ -417,3 +417,46 @@ library = "runtime/onnxruntime/{foreign}"
     );
     let _ = fs::remove_dir_all(dir);
 }
+
+#[test]
+fn a_legacy_llm_gateway_instance_stops_startup_and_names_the_instance() {
+    let error = reject_legacy_llm_instances(
+        r#"
+[providers.llm.instances.mu_legacy]
+adapter = "llm_gateway"
+model = "muse-all"
+"#,
+    )
+    .expect_err("the legacy adapter is refused");
+    let message = error.to_string();
+    assert!(message.contains("mu_legacy"), "{message}");
+    assert!(message.contains("llm_gateway_models"), "{message}");
+}
+
+#[test]
+fn a_gateway_binding_on_an_openai_instance_stops_startup_and_names_the_instance() {
+    let error = reject_legacy_llm_instances(
+        r#"
+[providers.llm.instances.openai_bound]
+adapter = "openai"
+model = "gpt-4o-mini"
+gateway_binding = "pool:github_copilot"
+"#,
+    )
+    .expect_err("the gateway binding is refused");
+    let message = error.to_string();
+    assert!(message.contains("openai_bound"), "{message}");
+    assert!(message.contains("llm_gateway_models"), "{message}");
+}
+
+#[test]
+fn a_plain_openai_instance_passes_the_legacy_check() {
+    reject_legacy_llm_instances(
+        r#"
+[providers.llm.instances.openai_primary]
+adapter = "openai"
+model = "gpt-4o-mini"
+"#,
+    )
+    .expect("a plain openai instance is not legacy");
+}
