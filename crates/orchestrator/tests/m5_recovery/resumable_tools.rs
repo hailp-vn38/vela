@@ -34,7 +34,7 @@ async fn resumable_recovered_not_blocked() {
                 .unwrap()
                 .push(cur.as_ref().map(|op| op.status.as_str().to_string()));
             if cur.is_none() {
-                ctx.operation().begin(9999999999, "muse").await?;
+                ctx.operation().begin(9999999999, "video_engine").await?;
             }
             ctx.operation()
                 .advance(orchestrator::OperationUpdate {
@@ -102,7 +102,7 @@ async fn resumable_recovered_not_blocked() {
         s1.finish().await;
         sqlx::query(
             "INSERT INTO tool_operations(id, invocation_id, provider_ref, status, deadline_at) \
-             VALUES('op-res-1', 'inv-res-1', 'muse', 'running', 9999999999)",
+             VALUES('op-res-1', 'inv-res-1', 'video_engine', 'running', 9999999999)",
         )
         .execute(&mut c)
         .await
@@ -178,7 +178,7 @@ async fn shutdown_preserves_resumable_invocation_for_restart() {
                 .unwrap()
                 .push(ctx.scope().invocation_id.clone());
             if ctx.operation().current().await?.is_none() {
-                ctx.operation().begin(9999999999, "muse").await?;
+                ctx.operation().begin(9999999999, "video_engine").await?;
                 ctx.cancel_token().cancelled().await;
                 return Err(ToolError {
                     code: "CANCELLED".into(),
@@ -259,7 +259,7 @@ impl HostTool for UncertainVideo {
         }
     }
     async fn execute(&self, ctx: ToolContext, _: Value) -> Result<ToolOutcome, ToolError> {
-        ctx.operation().begin(9999999999, "muse").await?;
+        ctx.operation().begin(9999999999, "video_engine").await?;
         if self.panic {
             panic!("lost provider connection");
         }
