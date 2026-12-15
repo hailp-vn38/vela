@@ -148,7 +148,7 @@ async fn g1_facade_request_matches_provider_request() {
         strict_completion: false,
     };
     let mut facade_stream = gateway
-        .open_chat(&binding, &request, &options)
+        .open_chat_on_binding(&binding, &request, &options)
         .await
         .expect("facade call")
         .events;

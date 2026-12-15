@@ -1,15 +1,50 @@
 use llm_types::LlmRequest;
 
 use crate::{
-    AttemptFailure, FailureKind, GatewayBinding, GatewayCallError, GatewayCallErrorKind,
+    AttemptFailure, FailureKind, GatewayBinding, GatewayCallError, GatewayCallErrorKind, ModelRef,
     wire::{WireCtx, adapter_for, new_call_detail_sink},
 };
 
 use super::{CallOptions, Gateway, GatewayCallStream, refused_before_lease};
 
 impl Gateway {
-    /// Opens a chat stream on `binding`, failing over between the accounts it resolves to.
+    /// Opens a chat stream on a model from `llm_gateway_models`. A model that is missing,
+    /// disabled or unreadable is refused before any account is leased (G5). A ref with
+    /// `@account` must name an account of the model's vendor.
     pub async fn open_chat(
+        &self,
+        model: &ModelRef,
+        request: &LlmRequest,
+    ) -> Result<GatewayCallStream, GatewayCallError> {
+        let options = self
+            .options_for(model)
+            .await
+            .ok_or_else(refused_before_lease)?;
+        self.open_chat_on_binding(&model.binding(), request, &options)
+            .await
+    }
+
+    async fn options_for(&self, model: &ModelRef) -> Option<CallOptions> {
+        match self.models.get(model).await {
+            Ok(Some(row)) if row.settings.enabled => Some(CallOptions::from_model(&row)),
+            Ok(Some(_)) => {
+                refuse_model(model, "disabled");
+                None
+            }
+            Ok(None) => {
+                refuse_model(model, "unknown");
+                None
+            }
+            Err(_) => {
+                refuse_model(model, "catalog_unavailable");
+                None
+            }
+        }
+    }
+
+    /// Opens a chat stream on `binding` with options the caller resolved. Used by providers
+    /// that still take their model from their own config; the catalog is not consulted.
+    pub async fn open_chat_on_binding(
         &self,
         binding: &GatewayBinding,
         request: &LlmRequest,
@@ -62,4 +97,13 @@ impl Gateway {
                 error
             })
     }
+}
+
+fn refuse_model(model: &ModelRef, reason: &'static str) {
+    tracing::warn!(
+        event = "llm_gateway_model_refused",
+        model_ref = %model,
+        reason,
+        "LLM Gateway refused a model ref that the catalog does not serve"
+    );
 }

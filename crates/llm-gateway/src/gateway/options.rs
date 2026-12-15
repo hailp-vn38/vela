@@ -1,6 +1,6 @@
 use url::Url;
 
-use crate::GatewayVendor;
+use crate::{GatewayModel, GatewayVendor};
 
 /// Parameters for one upstream call on a model, resolved by the caller: the model's configured
 /// values after any per-request overrides have been applied.
@@ -18,6 +18,19 @@ pub struct CallOptions {
 }
 
 impl CallOptions {
+    /// Options for a call on a catalog row. The row's vendor is the one the call is bound to.
+    pub(crate) fn from_model(row: &GatewayModel) -> Self {
+        Self {
+            bound_vendor: row.settings.model_ref.vendor(),
+            model: row.settings.model_ref.model().to_owned(),
+            base_url: None,
+            max_tokens: row.settings.max_tokens,
+            temperature_percent: row.settings.temperature_percent,
+            reasoning_effort: row.settings.reasoning_effort.clone(),
+            strict_completion: false,
+        }
+    }
+
     /// Endpoint for a lease of `vendor`, without a trailing slash.
     pub(crate) fn endpoint_for(&self, vendor: GatewayVendor) -> &str {
         self.base_url

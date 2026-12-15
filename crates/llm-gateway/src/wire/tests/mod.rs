@@ -80,7 +80,7 @@ impl WireHarness {
             ..self.options.clone()
         };
         self.gateway
-            .open_chat(&self.binding, request, &options)
+            .open_chat_on_binding(&self.binding, request, &options)
             .await
     }
 
