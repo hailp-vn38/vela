@@ -1,8 +1,8 @@
 use serde_json::{Value, json};
 
-use super::{ChatMessage, TokenUsage, ToolDefinition};
+use crate::{ChatMessage, TokenUsage, ToolDefinition};
 
-pub(super) fn response_input(messages: &[ChatMessage]) -> (Vec<String>, Vec<Value>) {
+pub fn response_input(messages: &[ChatMessage]) -> (Vec<String>, Vec<Value>) {
     let mut system_parts = Vec::new();
     let mut input = Vec::new();
 
@@ -67,7 +67,7 @@ pub(super) fn response_input(messages: &[ChatMessage]) -> (Vec<String>, Vec<Valu
     (system_parts, input)
 }
 
-pub(super) fn response_tools(tools: &[ToolDefinition]) -> Vec<Value> {
+pub fn response_tools(tools: &[ToolDefinition]) -> Vec<Value> {
     tools
         .iter()
         .filter(|t| !t.name.trim().is_empty())
@@ -99,7 +99,7 @@ fn normalize_tool_parameters(params: &Value) -> Value {
     })
 }
 
-pub(super) fn parse_response_usage(response: &Value) -> Option<TokenUsage> {
+pub fn parse_response_usage(response: &Value) -> Option<TokenUsage> {
     let usage = response.get("usage")?;
     Some(TokenUsage {
         input_tokens: usage.get("input_tokens")?.as_u64()?,

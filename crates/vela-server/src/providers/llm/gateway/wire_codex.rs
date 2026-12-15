@@ -5,10 +5,11 @@ use futures_util::stream::poll_fn;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
+use llm_types::responses_input::{parse_response_usage, response_input, response_tools};
+
 use crate::{
     providers::llm::{
         LlmError, LlmEvent, LlmEventStream, LlmOutput, LlmRequest, ToolCall, collect_chat_stream,
-        responses_input::{parse_response_usage, response_input, response_tools},
     },
     services::llm_gateway::GatewayLease,
 };

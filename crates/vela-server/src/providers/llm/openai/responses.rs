@@ -5,10 +5,10 @@ use futures_util::{StreamExt, stream};
 use serde_json::{Value, json};
 use url::Url;
 
+use llm_types::responses_input::{parse_response_usage, response_input, response_tools};
+
 use crate::providers::llm::{
-    LlmError, LlmEvent, LlmEventStream, LlmRequest, ToolCall,
-    gateway::provider::drain_next_sse_line,
-    responses_input::{parse_response_usage, response_input, response_tools},
+    LlmError, LlmEvent, LlmEventStream, LlmRequest, ToolCall, gateway::provider::drain_next_sse_line,
 };
 
 use super::errors::classify_status;

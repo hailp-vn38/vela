@@ -1,4 +1,27 @@
-use crate::media::{LlmDiagnosticMedia, MediaPart, sniff_media_mime_type};
+use futures_util::StreamExt;
+
+use crate::{
+    LlmError, LlmEvent, LlmEventStream,
+    media::{LlmDiagnosticMedia, MediaPart, sniff_media_mime_type},
+};
+
+/// Drains a chat event stream into its final text. Tool calls and empty text are rejected.
+pub async fn collect_chat_stream(mut stream: LlmEventStream) -> Result<LlmOutput, LlmError> {
+    let mut text = String::new();
+    while let Some(item) = stream.next().await {
+        match item? {
+            LlmEvent::Activity => {}
+            LlmEvent::TextDelta(delta) => text.push_str(&delta),
+            LlmEvent::ToolCall(_) => return Err(LlmError::Rejected),
+            LlmEvent::Usage(_) => {}
+            LlmEvent::Finished => break,
+        }
+    }
+    if text.trim().is_empty() {
+        return Err(LlmError::Rejected);
+    }
+    Ok(LlmOutput::Text(text))
+}
 
 /// Normalized output across all non-streaming LLM capability operations.
 #[derive(Clone, Debug, PartialEq)]
