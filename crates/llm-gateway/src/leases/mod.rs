@@ -235,6 +235,11 @@ impl GatewayLeases {
         }
     }
 
+    /// The `llm_gateway_models` catalog of this pool. Every read fails when the hub has no database.
+    pub fn models(&self) -> crate::GatewayModels {
+        crate::GatewayModels::new(self.pool.clone())
+    }
+
     pub fn probe(&self, binding: &GatewayBinding) -> Result<(), NoLease> {
         self.select(binding, &HashSet::new(), LeaseMode::Normal, false)
             .map(|_| ())

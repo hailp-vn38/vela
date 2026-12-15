@@ -90,6 +90,27 @@ impl GatewayModels {
             .transpose()
     }
 
+    /// The row for `model` when the catalog serves it: present, enabled and readable. Any other
+    /// case logs a warning that names the ref and returns `None`, so the caller refuses the call
+    /// before any account is leased (G5).
+    pub async fn served(&self, model: &ModelRef) -> Option<GatewayModel> {
+        match self.get(model).await {
+            Ok(Some(row)) if row.settings.enabled => Some(row),
+            Ok(Some(_)) => {
+                refuse_model(model, "disabled");
+                None
+            }
+            Ok(None) => {
+                refuse_model(model, "unknown");
+                None
+            }
+            Err(_) => {
+                refuse_model(model, "catalog_unavailable");
+                None
+            }
+        }
+    }
+
     pub async fn create(
         &self,
         mut settings: GatewayModelSettings,
@@ -188,4 +209,14 @@ fn database_error(error: sqlx::Error) -> GatewayError {
 
 fn now_seconds() -> i64 {
     unix_seconds().unwrap_or(0)
+}
+
+/// Logs why the catalog refused `model`. The warning names the ref, so an operator can find it.
+fn refuse_model(model: &ModelRef, reason: &'static str) {
+    tracing::warn!(
+        event = "llm_gateway_model_refused",
+        model_ref = %model,
+        reason,
+        "LLM Gateway refused a model ref that the catalog does not serve"
+    );
 }

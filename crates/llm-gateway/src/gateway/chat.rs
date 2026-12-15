@@ -15,7 +15,7 @@ impl Gateway {
         request: &LlmRequest,
         mode: CallMode,
     ) -> Result<GatewayCallStream, GatewayCallError> {
-        let row = self.served_row(model).await.ok_or_else(refused_model)?;
+        let row = self.models.served(model).await.ok_or_else(refused_model)?;
         let options = self.options_for(&row, request.generation.as_ref(), mode);
         self.open_chat_on_binding(&model.binding(), request, &options)
             .await
@@ -30,29 +30,10 @@ impl Gateway {
         image: &[u8],
         mime: &str,
     ) -> Result<llm_types::LlmOutput, GatewayCallError> {
-        let row = self.served_row(model).await.ok_or_else(refused_model)?;
+        let row = self.models.served(model).await.ok_or_else(refused_model)?;
         let options = self.options_for(&row, None, CallMode::default());
         self.vision(&model.binding(), prompt, image, mime, &options)
             .await
-    }
-
-    /// The catalog row for `model`, when the catalog serves it: enabled and readable.
-    async fn served_row(&self, model: &ModelRef) -> Option<GatewayModel> {
-        match self.models.get(model).await {
-            Ok(Some(row)) if row.settings.enabled => Some(row),
-            Ok(Some(_)) => {
-                refuse_model(model, "disabled");
-                None
-            }
-            Ok(None) => {
-                refuse_model(model, "unknown");
-                None
-            }
-            Err(_) => {
-                refuse_model(model, "catalog_unavailable");
-                None
-            }
-        }
     }
 
     fn options_for(
@@ -91,13 +72,4 @@ impl Gateway {
                 error
             })
     }
-}
-
-fn refuse_model(model: &ModelRef, reason: &'static str) {
-    tracing::warn!(
-        event = "llm_gateway_model_refused",
-        model_ref = %model,
-        reason,
-        "LLM Gateway refused a model ref that the catalog does not serve"
-    );
 }
