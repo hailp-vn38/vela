@@ -37,22 +37,26 @@ Quản lý: `GET /llm-gateway/accounts`, `PATCH/DELETE /accounts/{account_key}`,
 
 ## 5. Pool và model
 
-Mỗi vendor có một **pool** gồm các tài khoản. Thêm model vào pool: `POST /llm-gateway/pools/{vendor}/models`, sửa/xóa `…/models/{provider_key}`. Mỗi model là một Provider LLM với adapter `llm_gateway`.
+Mỗi vendor có một **pool** gồm các tài khoản; xem pool và model của vendor tại `GET /llm-gateway/pools/{vendor}`.
 
-Binding trong cấu hình provider (credential-free):
+Model dùng qua gateway là một dòng trong `llm_gateway_models`, định danh bằng **Model Ref** `<vendor>/<model>` với mã vendor ngắn: `cc` (Anthropic), `cx` (OpenAI Codex), `gm` (Gemini), `gh` (GitHub Copilot), `mu` (Muse). Ví dụ: `cx/gpt-6-luna`. Model Ref có thể kèm `@<account_key>` để ghim một tài khoản; vendor của tài khoản phải trùng vendor trong ref.
 
-| `gateway_binding` | Ý nghĩa |
+| Model Ref | Ý nghĩa |
 | --- | --- |
-| `account:<account_key>` | Luôn dùng một tài khoản |
-| `pool:<vendor>` | Chọn tài khoản khỏe trong pool, failover khi lỗi |
+| `<vendor>/<model>` | Gọi qua pool của vendor: chọn tài khoản khỏe, failover khi lỗi |
+| `<vendor>/<model>@<account_key>` | Luôn dùng một tài khoản |
 
-Cấu hình `openai` có `gateway_binding` cũng đi qua gateway nội bộ. Sau đó dùng Provider như mọi LLM khác: bind vào Template hoặc đặt `[provider_defaults].llm`.
+Quản lý model qua Admin API: `GET|POST /llm-gateway/models`, `PUT|DELETE /llm-gateway/models/{id}` (`{id}` là id của dòng). `PUT` thay toàn bộ dòng, kể cả trạng thái bật/tắt. Model tắt không gọi được: lời gọi bị từ chối trước khi tới upstream.
+
+Agent, template, tin tức, knowledge và cài đặt nền chọn model bằng provider ref `gateway:<model ref>`, ví dụ `gateway:cx/gpt-6-luna`. Ref này chỉ đọc cấu hình từ `llm_gateway_models`, không đọc bảng `providers` hay file config. Dùng model trong Inference API: xem [inference-api](../api/inference-api.md).
+
+Cấu hình `openai` (adapter của provider thường) không còn nhận gateway binding; dùng model gateway bằng provider ref `gateway:<model ref>`.
 
 ## 6. Cách gateway chọn và phục hồi
 
 - Chọn tài khoản trong RAM (`0 ms`) từ snapshot đã giải mã sẵn; không truy cập database ở đường gọi.
 - Làm mới token **ngoài luồng** (single-flight, margin gia hạn 30 phút với Muse), tài khoản Muse cookie tự thoát `reauth_required` tạm thời, lỗi gia hạn tạm thời vào cooldown 60 giây.
-- Khi gọi lỗi **trước khi phát token**: `401` → làm mới đúng một lần rồi thử lại tài khoản đó; với `pool:` thì xoay sang tối đa `MAX_POOL_FAILOVER_ATTEMPTS` tài khoản khỏe khi gặp `401`, `429` hoặc lỗi transport tạm thời.
+- Khi gọi lỗi **trước khi phát token**: `401` → làm mới đúng một lần rồi thử lại tài khoản đó; với model ref không ghim tài khoản thì xoay sang tối đa `MAX_POOL_FAILOVER_ATTEMPTS` tài khoản khỏe khi gặp `401`, `429` hoặc lỗi transport tạm thời.
 - Sau khi đã phát token thì **không retry** (giữ tính xác định của stream, [ADR 0023](../adr/0023-zero-provider-retries.md)).
 - Trạng thái cooldown/unauthorized chỉ nằm trong RAM; ADR 0156 đề xuất tách riêng khỏi bản ghi DB.
 
@@ -66,7 +70,7 @@ Cấu hình `openai` có `gateway_binding` cũng đi qua gateway nội bộ. Sau
 | Sau import backup sang deployment khác khóa | Credential không đọc được; gateway account chuyển `reauth_required`, kết nối lại |
 | Lượng dùng | `GET /llm-usage`, `/providers/{key}/usage` |
 
-Backup: bảng `llm_gateway_accounts` nằm trong System Backup, credential vẫn mã hóa ([backup](../operations/backup-restore-upgrade.md)).
+Backup: bảng `llm_gateway_accounts` và `llm_gateway_models` nằm trong System Backup; credential vẫn mã hóa ([backup](../operations/backup-restore-upgrade.md)). Nhập một backup cũ sẽ chạy lại migration dữ liệu, nên ref cũ được chuyển sang `gateway:<model ref>`.
 
 ## 8. Bảo mật
 

@@ -306,7 +306,7 @@ Thao tác quên chỉ xử lý dữ liệu trong Memory Vault; không xóa Dialo
 
 ## LLM Gateway
 
-Trong Studio, vào **LLM Gateway** để kết nối tài khoản, quản lý pool và model. Provider dùng adapter `llm_gateway` với `gateway_binding = "account:<account_key>"` hoặc `"pool:<vendor>"`; các cấu hình OpenAI có gateway binding cũng đi qua gateway nội bộ. Token tài khoản được mã hóa, nên cần chuẩn bị khóa credential trước.
+Trong Studio, vào **LLM Gateway** để kết nối tài khoản, quản lý pool và model. Mỗi model là một Model Ref như `cx/gpt-6-luna` (có thể ghim tài khoản bằng `@<account_key>`), và được chọn trong agent, template hay Inference API bằng provider ref `gateway:<model ref>`. Token tài khoản được mã hóa, nên cần chuẩn bị khóa credential trước.
 
 Gateway dùng snapshot tài khoản trong RAM, làm mới token nền và failover có giới hạn trước khi stream phát nội dung. Đây là runtime nội bộ cho voice/Jobs, không mở một proxy `/v1` công khai. API quản trị nằm dưới `/api/admin/llm-gateway/*`. Xem [ADR 0130](docs/adr/0130-internal-llm-gateway-oauth-account-pools.md).
 
