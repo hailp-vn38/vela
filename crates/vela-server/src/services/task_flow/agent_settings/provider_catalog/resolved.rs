@@ -4,8 +4,6 @@ use crate::config::SecretString;
 use crate::providers::ProviderType;
 use crate::services::task_flow::tools::media::types::VideoProviderConstraints;
 
-use super::MuseCatalogOptions;
-
 #[derive(Clone, Debug)]
 pub struct ResolvedLlmProvider {
     pub provider_ref: String,
@@ -26,7 +24,6 @@ pub struct ResolvedLlmProvider {
     pub reasoning_effort: Option<String>,
     pub temperature_percent: Option<u16>,
     pub tags: Vec<String>,
-    pub muse_options: Option<MuseCatalogOptions>,
     /// The `llm_gateway_models` row this entry serves, for `gateway:<model ref>` entries.
     pub gateway_model: Option<llm_gateway::ModelRef>,
 }
@@ -54,12 +51,6 @@ impl ResolvedLlmProvider {
             || crate::database::secrets::adapter_supports_credential(&self.adapter)
     }
 
-    pub fn is_muse_provider(&self) -> bool {
-        self.gateway_model.as_ref().is_some_and(|model| {
-            model.vendor() == llm_gateway::GatewayVendor::Muse
-        })
-    }
-
     /// The gateway configuration of a `gateway:` entry, built from its catalog values. Catalog
     /// rows carry no base URL, so `base_url` is empty and the vendor default applies.
     pub(crate) fn gateway_config(
@@ -82,24 +73,12 @@ impl ResolvedLlmProvider {
             reasoning_effort: self.reasoning_effort.clone(),
             temperature_percent: self.temperature_percent,
             tags: Some(self.tags.clone()),
-            account_concurrency: self.muse_options.as_ref().map(|o| o.account_concurrency),
         }
     }
 
     pub fn video_constraints(&self) -> VideoProviderConstraints {
         let label = format!("{} (model: {})", self.name, self.model);
-        if self.is_muse_provider() {
-            VideoProviderConstraints {
-                provider_label: label,
-                max_clip_duration_secs: 10,
-                max_clips_per_call: 6,
-                max_total_duration_secs: 120,
-                provider_guidance: "Generates MP4 video with built-in voiceover/narration audio and burned-in subtitles directly from `prompt` (do NOT call `tts_synthesize` for video requests, and do NOT split `prompt` into 10-second sub-prompts). \
-                    Pass a single unified video `prompt` and the target `duration_secs` (up to 120s; longer videos are produced in sequential batches of up to 60s and merged for you). \
-                    When `duration_secs` exceeds the 10-second single-clip generation limit, `video_create` automatically merges the generated segments into a single continuous primary MP4 artifact."
-                    .to_owned(),
-            }
-        } else if self.adapter.eq_ignore_ascii_case("openai") {
+        if self.adapter.eq_ignore_ascii_case("openai") {
             VideoProviderConstraints {
                 provider_label: label,
                 max_clip_duration_secs: 10,
@@ -293,13 +272,11 @@ impl ResolvedLlmProvider {
     }
 
     pub fn resolved_limits(&self) -> orchestrator::RequestLimits {
-        let default_profile = if self.is_muse_provider() {
-            crate::providers::llm::timeout::TimeoutProfile::Agentic
-        } else {
-            crate::providers::llm::timeout::TimeoutProfile::Standard
-        };
         crate::providers::llm::timeout::resolve(
-            Some(self.timeout_profile.unwrap_or(default_profile)),
+            Some(
+                self.timeout_profile
+                    .unwrap_or(crate::providers::llm::timeout::TimeoutProfile::Standard),
+            ),
             crate::providers::llm::timeout::CustomLimits {
                 first_byte_ms: self.first_byte_ms,
                 idle_ms: self.idle_ms,

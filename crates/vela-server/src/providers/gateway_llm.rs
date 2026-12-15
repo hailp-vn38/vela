@@ -1,6 +1,6 @@
-//! The provider for `gateway:<model ref>`. A Muse model is served by `MuseProvider`; every other
-//! vendor goes through the `llm_gateway` facade, which reads the model's catalog row on each call.
-//! Both paths refuse a model the catalog does not serve before any upstream call (G5).
+//! The provider for `gateway:<model ref>`. Every call goes through the `llm_gateway` facade, which
+//! reads the model's catalog row on each call and refuses a model the catalog does not serve
+//! before any upstream call (G5).
 
 use std::{sync::Arc, time::Duration};
 
@@ -8,17 +8,11 @@ use crate::providers::{
     ProviderBuildContext,
     gateway_model_config::GatewayModelConfig,
     llm::{
-        AgentTaskError, AgentTaskProvider, AgentTurnOutput, AgentTurnRequest, DurableMediaProvider,
         LlmCapabilityTag, LlmError, LlmEventStream, LlmOperation, LlmOutput, LlmProvider,
-        LlmRequest, OperationJournal, OperationState, capability_tags_support, collect_chat_stream,
-        effective_capability_tags,
-        muse::{client::MuseVmTransport, provider::MuseProvider},
+        LlmRequest, capability_tags_support, collect_chat_stream, effective_capability_tags,
     },
 };
-use ::llm_gateway::{
-    CallMode, Gateway, GatewayCallError, GatewayCallStream, GatewayModels,
-    GatewayVendor, ModelRef, wire::new_call_detail_sink,
-};
+use ::llm_gateway::{CallMode, Gateway, GatewayCallError, GatewayCallStream, ModelRef};
 
 const ADAPTER: &str = "gateway";
 
@@ -28,19 +22,12 @@ pub(crate) fn gateway_read_timeout(config: &GatewayModelConfig) -> Duration {
     limits.first_byte.max(limits.idle) + Duration::from_secs(30)
 }
 
-enum Backend {
-    Muse(Box<MuseProvider>),
-    Facade(Gateway),
-}
-
 /// One provider type for every `gateway:` ref. It is built once per model ref.
 pub struct GatewayLlmProvider {
     model: ModelRef,
     config: GatewayModelConfig,
     tags: Vec<LlmCapabilityTag>,
-    backend: Backend,
-    /// Reads the model's catalog row before a Muse call. The facade reads it for the other vendors.
-    catalog: GatewayModels,
+    gateway: Gateway,
 }
 
 impl GatewayLlmProvider {
@@ -51,67 +38,17 @@ impl GatewayLlmProvider {
         config: &GatewayModelConfig,
         context: &ProviderBuildContext,
     ) -> Result<Self, LlmError> {
-        Self::build(model, config, context, None)
-    }
-
-    /// Builds a Muse provider whose connections go through `transport`, so a test can count them.
-    #[cfg(test)]
-    pub(crate) fn new_with_muse_transport(
-        model: &ModelRef,
-        config: &GatewayModelConfig,
-        context: &ProviderBuildContext,
-        transport: Arc<dyn MuseVmTransport>,
-    ) -> Result<Self, LlmError> {
-        Self::build(model, config, context, Some(transport))
-    }
-
-    fn build(
-        model: &ModelRef,
-        config: &GatewayModelConfig,
-        context: &ProviderBuildContext,
-        muse_transport: Option<Arc<dyn MuseVmTransport>>,
-    ) -> Result<Self, LlmError> {
         if !config.valid() {
             return Err(LlmError::Failed);
         }
-        let leases = Arc::clone(&context.gateway);
-        let catalog = leases.models();
-        let backend = if model.vendor() == GatewayVendor::Muse {
-            Backend::Muse(Box::new(MuseProvider::new(
-                config,
-                leases,
-                ADAPTER,
-                muse_transport,
-                Arc::clone(&context.persist_muse_runtime_credential),
-            )?))
-        } else {
-            let gateway = Gateway::new(leases, gateway_read_timeout(config))?
-                .with_endpoint(config.base_url.clone());
-            Backend::Facade(gateway)
-        };
+        let gateway = Gateway::new(Arc::clone(&context.gateway), gateway_read_timeout(config))?
+            .with_endpoint(config.base_url.clone());
         Ok(Self {
             model: model.clone(),
             config: config.clone(),
             tags: effective_capability_tags(config.tags.as_deref()),
-            backend,
-            catalog,
+            gateway,
         })
-    }
-
-    /// Refuses a model the catalog does not serve (G5). Called before every Muse call.
-    async fn ensure_served(&self) -> Result<(), LlmError> {
-        self.catalog
-            .served(&self.model)
-            .await
-            .map(|_| ())
-            .ok_or(LlmError::Rejected)
-    }
-
-    fn muse(&self) -> Option<&MuseProvider> {
-        match &self.backend {
-            Backend::Muse(provider) => Some(provider),
-            Backend::Facade(_) => None,
-        }
     }
 
     /// Opens the upstream stream for the agent route. Errors keep their gateway classification,
@@ -121,26 +58,7 @@ impl GatewayLlmProvider {
         request: &LlmRequest,
         mode: CallMode,
     ) -> Result<GatewayCallStream, GatewayCallError> {
-        match &self.backend {
-            Backend::Muse(provider) => {
-                if self.catalog.served(&self.model).await.is_none() {
-                    return Err(GatewayCallError {
-                        kind: ::llm_gateway::GatewayCallErrorKind::Refused,
-                        account_key: None,
-                        detail: None,
-                    });
-                }
-                Ok(GatewayCallStream {
-                    events: provider
-                        .stream(request.clone())
-                        .await
-                        .map_err(|error| GatewayCallError::from_llm_error(error, &self.config.binding))?,
-                    account_key: None,
-                    detail_sink: new_call_detail_sink(),
-                })
-            }
-            Backend::Facade(gateway) => gateway.open_chat(&self.model, request, mode).await,
-        }
+        self.gateway.open_chat(&self.model, request, mode).await
     }
 
     async fn open_chat_stream(
@@ -165,19 +83,8 @@ impl GatewayLlmProvider {
 
 #[async_trait::async_trait]
 impl LlmProvider for GatewayLlmProvider {
-    fn agent_task(&self) -> Option<&dyn AgentTaskProvider> {
-        self.muse().map(|_| self as &dyn AgentTaskProvider)
-    }
-
-    fn durable_media(&self) -> Option<&dyn DurableMediaProvider> {
-        self.muse().map(|_| self as &dyn DurableMediaProvider)
-    }
-
     fn supports_tools(&self) -> bool {
-        match &self.backend {
-            Backend::Muse(provider) => provider.supports_tools(),
-            Backend::Facade(_) => true,
-        }
+        true
     }
 
     fn adapter(&self) -> &'static str {
@@ -194,26 +101,11 @@ impl LlmProvider for GatewayLlmProvider {
     }
 
     async fn stream(&self, request: LlmRequest) -> Result<LlmEventStream, LlmError> {
-        match &self.backend {
-            Backend::Muse(provider) => {
-                self.ensure_served().await?;
-                provider.stream(request).await
-            }
-            Backend::Facade(_) => {
-                self.ensure_tag(LlmCapabilityTag::Chat)?;
-                self.open_chat_stream(request, false).await
-            }
-        }
+        self.ensure_tag(LlmCapabilityTag::Chat)?;
+        self.open_chat_stream(request, false).await
     }
 
     async fn execute_operation(&self, operation: LlmOperation) -> Result<LlmOutput, LlmError> {
-        let gateway = match &self.backend {
-            Backend::Muse(provider) => {
-                self.ensure_served().await?;
-                return provider.execute_operation(operation).await;
-            }
-            Backend::Facade(gateway) => gateway,
-        };
         match operation {
             LlmOperation::Chat { request, reasoning } => {
                 let required = if reasoning {
@@ -233,7 +125,8 @@ impl LlmProvider for GatewayLlmProvider {
                 self.ensure_tag(LlmCapabilityTag::Vision)?;
                 tokio::time::timeout(
                     self.config.resolved_limits().max_total,
-                    gateway.vision_model(&self.model, &prompt, &image_bytes, &mime_type),
+                    self.gateway
+                        .vision_model(&self.model, &prompt, &image_bytes, &mime_type),
                 )
                 .await
                 .map_err(|_| LlmError::Timeout)?
@@ -246,60 +139,6 @@ impl LlmProvider for GatewayLlmProvider {
                 other.required_tag().as_str(),
             )),
         }
-    }
-}
-
-/// The agent task and the durable media of a Muse model are reached through this provider, so
-/// each call checks the catalog first. Only a Muse model exposes them (see `agent_task`).
-#[async_trait::async_trait]
-impl AgentTaskProvider for GatewayLlmProvider {
-    async fn run_turn(
-        &self,
-        request: &AgentTurnRequest,
-        journal: &dyn OperationJournal,
-        progress: &(dyn for<'a> Fn(&'a str) + Send + Sync),
-    ) -> Result<AgentTurnOutput, AgentTaskError> {
-        let Some(muse) = self.muse() else {
-            return Err(AgentTaskError::Rejected(
-                "this model has no agent task".to_owned(),
-            ));
-        };
-        if self.ensure_served().await.is_err() {
-            return Err(AgentTaskError::Rejected(
-                "the gateway does not serve this model".to_owned(),
-            ));
-        }
-        muse.run_turn(request, journal, progress).await
-    }
-}
-
-#[async_trait::async_trait]
-impl DurableMediaProvider for GatewayLlmProvider {
-    async fn submit(
-        &self,
-        op: &LlmOperation,
-        existing: Option<&orchestrator::ToolOperation>,
-        io: &dyn OperationJournal,
-    ) -> Result<LlmOutput, LlmError> {
-        let muse = self.muse().ok_or(LlmError::Rejected)?;
-        self.ensure_served().await?;
-        muse.submit(op, existing, io).await
-    }
-
-    async fn reconcile_submitting(&self, op: &orchestrator::ToolOperation) -> Option<u32> {
-        let muse = self.muse()?;
-        self.ensure_served().await.ok()?;
-        muse.reconcile_submitting(op).await
-    }
-
-    async fn resume(
-        &self,
-        state: &OperationState,
-        io: &dyn OperationJournal,
-    ) -> Result<LlmOutput, LlmError> {
-        let muse = self.muse().ok_or(LlmError::Rejected)?;
-        self.ensure_served().await?;
-        muse.resume(state, io).await
     }
 }
 

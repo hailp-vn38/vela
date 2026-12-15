@@ -25,7 +25,6 @@ fn resolved_llm_provider_exposes_capability_tags_and_enforces_agent_compatibilit
         reasoning_effort: None,
         temperature_percent: None,
         tags: vec!["chat".into(), "vision".into()],
-        muse_options: None,
         gateway_model: None,
     };
     let image_only_provider = ResolvedLlmProvider {
@@ -46,7 +45,6 @@ fn resolved_llm_provider_exposes_capability_tags_and_enforces_agent_compatibilit
         reasoning_effort: None,
         temperature_percent: None,
         tags: vec!["image".into()],
-        muse_options: None,
         gateway_model: None,
     };
 
@@ -89,7 +87,6 @@ fn resolved_llm_provider_exposes_capability_tags_and_enforces_agent_compatibilit
         reasoning_effort: None,
         temperature_percent: None,
         tags: vec!["video".into()],
-        muse_options: None,
         gateway_model: None,
     };
     let audio_only_provider = ResolvedLlmProvider {
@@ -110,7 +107,6 @@ fn resolved_llm_provider_exposes_capability_tags_and_enforces_agent_compatibilit
         reasoning_effort: None,
         temperature_percent: None,
         tags: vec!["audio".into()],
-        muse_options: None,
         gateway_model: None,
     };
     let mut catalog = catalog;
@@ -384,125 +380,12 @@ fn resolved_llm_provider_exposes_capability_tags_and_enforces_agent_compatibilit
 }
 
 #[test]
-fn muse_gateway_model_in_catalog_supports_media_and_custom_executor() {
-    use std::collections::BTreeMap;
-
-    // 1. A `gateway:mu/*` entry in the Task Flow catalog exposes `image` & `video` and is served
-    // by Muse (never by a plain OpenAI or API-key route).
+fn multi_part_video_output_becomes_one_clip_per_part() {
+    // A two-part media output becomes two clips, with the duration each MP4 header reports
+    // (parsed via `inspect_mp4_duration_secs`), and the assistant message is kept.
     let cfg = OrchestratorSectionConfig::default();
-    let chat_prov = default_orchestrator_provider(&cfg);
-    let muse_prov = ResolvedLlmProvider {
-        provider_ref: "gateway:mu/muse-image".into(),
-        name: "Muse Media".into(),
-        source: "gateway",
-        adapter: "gateway".into(),
-        model: "muse-image".into(),
-        base_url: "https://muse.ai".into(),
-        api_key: None,
-        timeout_ms: 300_000,
-        timeout_profile: None,
-        first_byte_ms: None,
-        idle_ms: None,
-        max_total_ms: None,
-        max_tokens: 4_096,
-        context_limit_tokens: 128_000,
-        reasoning_effort: None,
-        temperature_percent: None,
-        tags: vec!["image".into(), "video".into()],
-        muse_options: Some(
-            crate::services::task_flow::agent_settings::MuseCatalogOptions {
-                account_concurrency: 2,
-            },
-        ),
-        gateway_model: Some(llm_gateway::ModelRef::parse("mu/muse-image").expect("model ref")),
-    };
+    let constraints = default_orchestrator_provider(&cfg).video_constraints();
 
-    assert!(muse_prov.supports_tag("image"));
-    assert!(muse_prov.supports_tag("video"));
-    assert!(!muse_prov.supports_tag("chat"));
-    assert!(muse_prov.is_muse_provider());
-    let muse_vc = muse_prov.video_constraints();
-    assert_eq!(muse_vc.max_clip_duration_secs, 10);
-    assert_eq!(muse_vc.max_clips_per_call, 6);
-    assert_eq!(muse_vc.max_total_duration_secs, 120);
-    assert!(muse_vc.provider_guidance.contains("automatically merges"));
-
-    let openai_vc = chat_prov.video_constraints();
-    assert_eq!(openai_vc.max_clip_duration_secs, 10);
-    assert_eq!(openai_vc.max_clips_per_call, 1);
-    assert_eq!(openai_vc.max_total_duration_secs, 10);
-
-    let catalog = vec![chat_prov, muse_prov];
-    let mut agents = BTreeMap::new();
-    agents.insert(
-        "media_creator".to_owned(),
-        AgentConfigOverride {
-            enabled: true,
-            provider_ref: Some("gateway:mu/muse-image".to_owned()),
-            tool_providers: Some(BTreeMap::from([
-                (
-                    "image_create".to_owned(),
-                    "gateway:mu/muse-image".to_owned(),
-                ),
-                (
-                    "video_create".to_owned(),
-                    "gateway:mu/muse-image".to_owned(),
-                ),
-            ])),
-            ..Default::default()
-        },
-    );
-    assert!(
-        validate_agent_overrides(
-            DEFAULT_ORCHESTRATOR_PROVIDER_REF,
-            DEFAULT_ORCHESTRATOR_PROVIDER_REF,
-            &agents,
-            &catalog,
-        )
-        .is_ok()
-    );
-
-    let settings = PersistedBackgroundSettings {
-        orchestrator_llm_provider: DEFAULT_ORCHESTRATOR_PROVIDER_REF.into(),
-        worker_llm_provider: DEFAULT_ORCHESTRATOR_PROVIDER_REF.into(),
-        agents,
-        ..Default::default()
-    };
-    let defs = build_agent_definitions(&cfg, &settings, &catalog);
-    let gateway = model_gateway::ServerModelGateway::new(
-        &catalog,
-        &crate::providers::ProviderBuildContext::isolated(),
-        None,
-        None,
-    );
-    assert!(
-        orchestrator::ModelGateway::providers(&gateway)
-            .iter()
-            .any(|p| p.id == "gateway:mu/muse-image"),
-        "the Muse gateway model is registered in the server gateway"
-    );
-    let media_def = defs.iter().find(|d| d.id == "media_creator").unwrap();
-    assert_eq!(media_def.provider_id, DEFAULT_ORCHESTRATOR_PROVIDER_REF);
-    assert!(
-        media_def
-            .description
-            .contains("[Active video_create provider: Muse Media (model: muse-image); max 10s/clip, up to 6 clip(s) = 120s per call; auto-merges multi-clip outputs into a single primary MP4]")
-    );
-    let proc_spec = crate::services::task_flow::find_agent_spec("media_processor").unwrap();
-    assert!(proc_spec.default_allowed_tools.contains(&"video_concat"));
-    assert!(proc_spec.available_tools.contains(&"video_concat"));
-
-    let backend = CatalogMediaBackend::from_catalog(catalog).with_settings(settings);
-    let backend_vc =
-        crate::services::task_flow::tools::media::video::VideoGeneratorBackend::video_constraints(
-            &backend,
-        );
-    assert_eq!(backend_vc.max_clip_duration_secs, 10);
-    assert_eq!(backend_vc.max_clips_per_call, 6);
-    assert_eq!(backend_vc.max_total_duration_secs, 120);
-
-    // 3. Verify `build_generated_video_payload` converts multi-part `LlmOutput::Media` + `assistant_message`
-    // into `GeneratedVideoPayload` with accurate clip durations parsed via `inspect_mp4_duration_secs`.
     let mut mvhd_10s = Vec::new();
     let mvhd_body_len = 4 + 8 + 4 + 4; // version/flags + creation/modification + timescale + duration
     let mvhd_box_len = (8 + mvhd_body_len) as u32;
@@ -542,8 +425,8 @@ fn muse_gateway_model_in_catalog_supports_media_and_custom_executor() {
             first_frame: None,
             continuation_key: None,
         },
-        "gateway:mu/muse-image",
-        &backend_vc,
+        "gateway:vd/video-model",
+        &constraints,
         1280,
         720,
         20,

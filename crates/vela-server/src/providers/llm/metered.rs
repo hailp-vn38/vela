@@ -9,8 +9,8 @@ use crate::{
         LlmCapabilityTag,
         config_catalog::ProviderRef,
         llm::{
-            AgentTaskProvider, DurableMediaProvider, LlmError, LlmEvent, LlmEventStream,
-            LlmOperation, LlmOutput, LlmProvider, LlmRequest, TokenUsage,
+            LlmError, LlmEvent, LlmEventStream, LlmOperation, LlmOutput, LlmProvider, LlmRequest,
+            TokenUsage,
         },
     },
     services::{
@@ -161,14 +161,6 @@ fn elapsed_millis(started: Instant) -> u32 {
 
 #[async_trait::async_trait]
 impl LlmProvider for MeteredLlm {
-    fn agent_task(&self) -> Option<&dyn AgentTaskProvider> {
-        self.inner.agent_task()
-    }
-
-    fn durable_media(&self) -> Option<&dyn DurableMediaProvider> {
-        self.inner.durable_media()
-    }
-
     fn supports_tools(&self) -> bool {
         self.inner.supports_tools()
     }

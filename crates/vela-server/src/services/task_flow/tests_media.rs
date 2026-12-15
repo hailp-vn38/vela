@@ -70,7 +70,6 @@ async fn catalog_media_backend_and_reasoning_tag_wire_provider_capabilities() {
         reasoning_effort: None,
         temperature_percent: None,
         tags: vec!["reasoning".into()],
-        muse_options: None,
         gateway_model: None,
     };
     let media_provider = ResolvedLlmProvider {
@@ -91,7 +90,6 @@ async fn catalog_media_backend_and_reasoning_tag_wire_provider_capabilities() {
         reasoning_effort: None,
         temperature_percent: None,
         tags: vec!["image".into(), "video".into(), "audio".into()],
-        muse_options: None,
         gateway_model: None,
     };
 
@@ -211,7 +209,6 @@ async fn catalog_media_backend_and_reasoning_tag_wire_provider_capabilities() {
         reasoning_effort: None,
         temperature_percent: None,
         tags: vec!["tts".into()],
-        muse_options: None,
         gateway_model: None,
     };
     let tts_backend = CatalogMediaBackend::from_catalog(vec![server_tts_provider])
@@ -328,7 +325,6 @@ async fn asr_provider_catalog_validation_and_server_asr_transcribe_backend() {
         reasoning_effort: None,
         temperature_percent: None,
         tags: vec!["tts".into()],
-        muse_options: None,
         gateway_model: None,
     };
     let asr_prov = ResolvedLlmProvider {
@@ -349,7 +345,6 @@ async fn asr_provider_catalog_validation_and_server_asr_transcribe_backend() {
         reasoning_effort: None,
         temperature_percent: None,
         tags: vec!["asr".into()],
-        muse_options: None,
         gateway_model: None,
     };
 
@@ -591,7 +586,6 @@ fn tts_constraints_and_voice_resolution_across_all_adapters() {
         reasoning_effort: None,
         temperature_percent: None,
         tags: vec!["tts".into()],
-        muse_options: None,
         gateway_model: None,
     };
 
@@ -813,7 +807,6 @@ async fn server_tts_runtime_synthesizes_with_female_voice_override_when_bound_to
         reasoning_effort: None,
         temperature_percent: None,
         tags: vec!["tts".into()],
-        muse_options: None,
         gateway_model: None,
     };
 
@@ -889,7 +882,6 @@ async fn server_tts_runtime_synthesizes_with_female_voice_override_when_bound_to
         reasoning_effort: None,
         temperature_percent: None,
         tags: vec!["tts".into()],
-        muse_options: None,
         gateway_model: None,
     };
 
@@ -950,7 +942,6 @@ async fn server_tts_runtime_synthesizes_with_female_voice_override_when_bound_to
         reasoning_effort: None,
         temperature_percent: None,
         tags: vec!["tts".into()],
-        muse_options: None,
         gateway_model: None,
     };
     let readiness_backend = CatalogMediaBackend::from_catalog(vec![readiness_prov])

@@ -1,15 +1,13 @@
 //! Agent catalog entries for `llm_gateway_models`: one `gateway:<model ref>` entry per enabled row.
 
-use serde_json::Value;
-
 use crate::{
     app::AppState,
     config::OrchestratorSectionConfig,
     providers::llm::timeout::TimeoutProfile,
     };
-use ::llm_gateway::{GatewayModel, GatewayModels, GatewayVendor};
+use ::llm_gateway::{GatewayModel, GatewayModels};
 
-use super::{MuseCatalogOptions, ResolvedLlmProvider};
+use super::ResolvedLlmProvider;
 
 /// The catalog entries for the enabled rows of `llm_gateway_models`. Without a database there are
 /// none.
@@ -48,12 +46,6 @@ pub(super) fn gateway_model_entry(
 ) -> ResolvedLlmProvider {
     let settings = &model.settings;
     let model_ref = settings.model_ref.clone();
-    let muse_options = (model_ref.vendor() == GatewayVendor::Muse)
-        .then(|| muse_account_concurrency(settings.options_json.as_deref()))
-        .flatten()
-        .map(|account_concurrency| MuseCatalogOptions {
-            account_concurrency,
-        });
     ResolvedLlmProvider {
         provider_ref: crate::providers::gateway_model::gateway_model_key(&model_ref),
         name: settings.display_name.clone(),
@@ -77,15 +69,8 @@ pub(super) fn gateway_model_entry(
         reasoning_effort: settings.reasoning_effort.clone(),
         temperature_percent: settings.temperature_percent,
         tags: settings.tags.clone(),
-        muse_options,
         gateway_model: Some(model_ref),
     }
-}
-
-/// `account_concurrency` from a Muse row's `options_json`, when the row sets it.
-fn muse_account_concurrency(options_json: Option<&str>) -> Option<usize> {
-    let options: Value = serde_json::from_str(options_json?).ok()?;
-    usize::try_from(options.get("account_concurrency")?.as_u64()?).ok()
 }
 
 #[cfg(test)]

@@ -38,7 +38,6 @@ fn registry_exposes_only_adapters_compiled_into_the_binary() {
         "sensevoice_sherpa_offline"
     );
     assert_eq!(registry.llm_factory("openai").unwrap().adapter(), "openai");
-    assert!(registry.llm_factory("muse").is_err());
     assert!(registry.llm_factory("llm_gateway").is_err());
     assert_eq!(
         registry.tts_factory("zerotts_onnx").unwrap().adapter(),
@@ -670,7 +669,6 @@ fn registered_adapters_expose_credentials_only_for_authenticated_remote_provider
             reasoning_effort: None,
             temperature_percent: None,
             tags: Vec::new(),
-            muse_options: None,
             gateway_model: None,
         };
         assert_eq!(

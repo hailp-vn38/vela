@@ -43,7 +43,6 @@ fn gateway_entry(model_ref: &str) -> ResolvedLlmProvider {
         reasoning_effort: None,
         temperature_percent: None,
         tags: vec!["chat".into()],
-        muse_options: None,
         gateway_model: Some(model),
     }
 }

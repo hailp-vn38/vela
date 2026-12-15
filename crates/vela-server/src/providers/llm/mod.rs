@@ -2,8 +2,6 @@
 
 use serde_json::Value;
 
-mod agent_task_files;
-pub(crate) mod muse;
 pub(crate) mod timeout;
 pub(crate) mod metered;
 pub(crate) mod openai;
@@ -11,7 +9,6 @@ pub(crate) mod opencode_free;
 #[cfg(feature = "qualification-providers")]
 pub mod qualification;
 
-pub(crate) use agent_task_files::supported_agent_task_file;
 pub use llm_types::{
     ChatMessage, GenerationOverrides, LLM_CAPABILITY_TAGS, LlmCapabilityTag, LlmDiagnosticMedia,
     LlmError, LlmEvent, LlmEventStream, LlmOutput, LlmRequest, MediaPart, ReferenceImage,
@@ -196,129 +193,7 @@ impl LlmOperation {
 }
 
 #[async_trait::async_trait]
-pub trait OperationJournal: Send + Sync {
-    async fn record(&self, update: orchestrator::OperationUpdate) -> Result<(), LlmError>;
-}
-
-#[derive(Clone, Debug)]
-pub struct OperationState {
-    pub operation: orchestrator::ToolOperation,
-    pub prompt: String,
-    pub width: u32,
-    pub height: u32,
-    pub duration_secs: u32,
-    pub first_frame: Option<ReferenceImage>,
-    pub continuation_key: Option<String>,
-}
-
-#[async_trait::async_trait]
-pub trait DurableMediaProvider: Send + Sync {
-    async fn submit(
-        &self,
-        op: &LlmOperation,
-        existing: Option<&orchestrator::ToolOperation>,
-        io: &dyn OperationJournal,
-    ) -> Result<LlmOutput, LlmError>;
-
-    async fn reconcile_submitting(&self, op: &orchestrator::ToolOperation) -> Option<u32>;
-
-    async fn resume(
-        &self,
-        state: &OperationState,
-        io: &dyn OperationJournal,
-    ) -> Result<LlmOutput, LlmError>;
-}
-
-pub const MUSE_TASK_KEY_PREFIX: &str = "muse_task:";
-
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum AgentOutputKind {
-    #[default]
-    Message,
-    Markdown,
-    Files,
-}
-
-#[derive(Clone, Debug)]
-pub enum AgentTurnAction {
-    Send {
-        prompt: String,
-        output: AgentOutputKind,
-        filename: Option<String>,
-    },
-    Collect {
-        output: AgentOutputKind,
-        filename: Option<String>,
-    },
-}
-
-#[derive(Clone, Debug)]
-pub struct AgentTurnRequest {
-    pub session_key: String,
-    pub action: AgentTurnAction,
-    pub operation: orchestrator::ToolOperation,
-    pub wait_slice: std::time::Duration,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AgentTurnOutput {
-    pub turn: u32,
-    pub message: String,
-    pub files: Vec<AgentFile>,
-    pub files_missing: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AgentFile {
-    pub filename: String,
-    pub mime_type: String,
-    pub bytes: Vec<u8>,
-    pub source_path: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum AgentTaskError {
-    #[error("{0}")]
-    RetryLater(String),
-    #[error("remote outcome unknown")]
-    OutcomeUnknown,
-    #[error("previous turn is still running")]
-    Busy,
-    #[error("no Muse session")]
-    NoSession,
-    #[error("Muse session lost")]
-    SessionLost,
-    #[error("Muse task stalled")]
-    Stalled { partial: Option<String> },
-    #[error("Muse task timed out")]
-    Timeout { partial: Option<String> },
-    #[error("provider requires reauthentication")]
-    NeedsReauth,
-    #[error("{0}")]
-    Rejected(String),
-}
-
-#[async_trait::async_trait]
-pub trait AgentTaskProvider: Send + Sync {
-    async fn run_turn(
-        &self,
-        request: &AgentTurnRequest,
-        journal: &dyn OperationJournal,
-        progress: &(dyn for<'a> Fn(&'a str) + Send + Sync),
-    ) -> Result<AgentTurnOutput, AgentTaskError>;
-}
-
-#[async_trait::async_trait]
 pub trait LlmProvider: Send + Sync {
-    fn agent_task(&self) -> Option<&dyn AgentTaskProvider> {
-        None
-    }
-
-    fn durable_media(&self) -> Option<&dyn DurableMediaProvider> {
-        None
-    }
-
     fn supports_tools(&self) -> bool {
         false
     }

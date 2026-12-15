@@ -56,8 +56,8 @@ pub fn admin_provider_adapter_matches_kind(kind: &str, adapter: &str) -> bool {
 pub use error::{AsrError, ProviderLoadError, VadError};
 pub use factory::{AsrFactory, LlmFactory, ProviderBuildContext, TtsFactory, VadFactory};
 pub use llm::{
-    DurableMediaProvider, LlmCapabilityTag, LlmError, LlmEvent, LlmOperation, LlmOutput,
-    LlmProvider, MAX_REFERENCE_IMAGES, MediaPart, OperationJournal, OperationState, ReferenceImage,
+    LlmCapabilityTag, LlmError, LlmEvent, LlmOperation, LlmOutput, LlmProvider,
+    MAX_REFERENCE_IMAGES, MediaPart, ReferenceImage,
 };
 pub(crate) use loader::{LoadedProviders, load_local_with_metering, vad_timing};
 

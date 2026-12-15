@@ -42,7 +42,7 @@ pub(crate) fn parse_gateway_key(key: &str) -> Option<ModelRef> {
 }
 
 /// The call config of a row. The facade reads limits and generation defaults from the row on each
-/// call, so only the timeouts, tags and Muse concurrency are set here.
+/// call, so only the timeouts and tags are set here.
 pub(crate) fn gateway_model_config(row: &GatewayModel) -> GatewayModelConfig {
     let settings = &row.settings;
     GatewayModelConfig {
@@ -62,12 +62,6 @@ pub(crate) fn gateway_model_config(row: &GatewayModel) -> GatewayModelConfig {
         reasoning_effort: settings.reasoning_effort.clone(),
         temperature_percent: settings.temperature_percent,
         tags: Some(settings.tags.clone()),
-        account_concurrency: settings
-            .options_json
-            .as_deref()
-            .and_then(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
-            .and_then(|options| options.get("account_concurrency")?.as_u64())
-            .and_then(|value| usize::try_from(value).ok()),
     }
 }
 

@@ -43,9 +43,6 @@ pub struct GatewayModelConfig {
     pub temperature_percent: Option<u16>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tags: Option<Vec<String>>,
-    /// Maximum concurrent browser tabs per Muse account (1..=8, default: 2).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub account_concurrency: Option<usize>,
 }
 
 impl GatewayModelConfig {
@@ -93,9 +90,6 @@ impl GatewayModelConfig {
                 },
                 self.timeout_ms,
             )
-            && self
-                .account_concurrency
-                .is_none_or(|c| (1..=8).contains(&c))
             && valid_generation_bounds(
                 self.max_tokens,
                 self.context_limit_tokens,

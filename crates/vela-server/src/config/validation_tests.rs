@@ -424,7 +424,7 @@ fn a_legacy_llm_gateway_instance_stops_startup_and_names_the_instance() {
         r#"
 [providers.llm.instances.mu_legacy]
 adapter = "llm_gateway"
-model = "muse-all"
+model = "gpt-5.3-codex"
 "#,
     )
     .expect_err("the legacy adapter is refused");

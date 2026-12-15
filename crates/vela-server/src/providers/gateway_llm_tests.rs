@@ -15,7 +15,7 @@ use futures_util::StreamExt;
 use tokio::net::TcpListener;
 use url::Url;
 
-use super::{Backend, GatewayLlmProvider};
+use super::GatewayLlmProvider;
 use crate::providers::{
     ProviderBuildContext,
     gateway_model_config::GatewayModelConfig,
@@ -25,9 +25,8 @@ use crate::providers::{
     test_hub::create_test_hub_with_pool,
 };
 use ::llm_gateway::{
-    CallMode, Gateway, GatewayModelSettings, GatewayModels, GatewayVendor,
-    ImportCookieAccountRequest, LlmGatewayHub, ModelRef, OAuthCallbackSubmission,
-    StartOAuthLoginRequest,
+    CallMode, Gateway, GatewayModelSettings, GatewayModels, GatewayVendor, LlmGatewayHub,
+    ModelRef, OAuthCallbackSubmission, StartOAuthLoginRequest,
 };
 
 pub(super) const CLAUDE: &str = "claude-sonnet-4-20250514";
@@ -41,11 +40,7 @@ const ANTHROPIC_SSE: &str = concat!(
     "data: {\"type\":\"message_stop\"}\n\n"
 );
 
-pub(super) fn config(
-    model: &ModelRef,
-    tags: &[&str],
-    account_concurrency: Option<usize>,
-) -> GatewayModelConfig {
+pub(super) fn config(model: &ModelRef, tags: &[&str]) -> GatewayModelConfig {
     GatewayModelConfig {
         binding: model.binding(),
         model: model.model().to_owned(),
@@ -60,7 +55,6 @@ pub(super) fn config(
         reasoning_effort: None,
         temperature_percent: None,
         tags: Some(tags.iter().map(|tag| (*tag).to_owned()).collect()),
-        account_concurrency,
     }
 }
 
@@ -190,33 +184,13 @@ async fn start_recording_upstream(calls: Arc<Mutex<Vec<Recorded>>>) -> Url {
 }
 
 #[test]
-fn muse_model_is_built_as_muse_with_its_account_concurrency() {
-    let model = ModelRef::parse("mu/muse-image").expect("model ref");
-    let config = config(&model, &["chat", "vision", "image", "video"], Some(3));
-
-    let provider = GatewayLlmProvider::new(&model, &config, &ProviderBuildContext::isolated())
-        .expect("muse provider");
-
-    let Backend::Muse(muse) = &provider.backend else {
-        panic!("a mu/* ref is served by MuseProvider");
-    };
-    assert_eq!(muse.config.account_concurrency, Some(3));
-    assert!(provider.agent_task().is_some());
-    assert!(provider.durable_media().is_some());
-    assert!(provider.supports_tag(LlmCapabilityTag::Image));
-}
-
-#[test]
-fn other_vendors_call_the_facade_and_have_no_muse_task_or_media() {
+fn gateway_model_is_served_by_the_facade_with_its_tags() {
     let model = ModelRef::parse("cx/gpt-6-luna").expect("model ref");
-    let config = config(&model, &["chat"], None);
+    let config = config(&model, &["chat"]);
 
     let provider = GatewayLlmProvider::new(&model, &config, &ProviderBuildContext::isolated())
         .expect("facade provider");
 
-    assert!(matches!(provider.backend, Backend::Facade(_)));
-    assert!(provider.agent_task().is_none());
-    assert!(provider.durable_media().is_none());
     assert!(provider.supports_tag(LlmCapabilityTag::Chat));
     assert!(!provider.supports_tag(LlmCapabilityTag::Audio));
 }
@@ -235,7 +209,7 @@ async fn g1_gateway_model_call_sends_the_row_model_and_limits_upstream() {
         base_url: Some(base_url.clone()),
         max_tokens: Some(512),
         tags: Some(vec!["chat".to_owned()]),
-        ..config(&model, &["chat"], None)
+        ..config(&model, &["chat"])
     };
     let provider = GatewayLlmProvider::new(&model, &config, &ProviderBuildContext::from_hub(&hub))
         .expect("provider");
@@ -278,7 +252,7 @@ async fn gateway_model_generation_overrides_are_clamped_once_in_upstream_body() 
         base_url: Some(base_url),
         max_tokens: Some(512),
         temperature_percent: Some(40),
-        ..config(&model, &["chat"], None)
+        ..config(&model, &["chat"])
     };
     let provider = GatewayLlmProvider::new(&model, &config, &ProviderBuildContext::from_hub(&hub))
         .expect("provider");
@@ -311,42 +285,39 @@ async fn gateway_model_generation_overrides_are_clamped_once_in_upstream_body() 
 #[tokio::test]
 async fn a_replacement_account_of_another_vendor_is_rejected_by_the_gateway_model() {
     let hub = hub_serving_claude().await;
-    let account = hub
-        .import_cookie_account(ImportCookieAccountRequest {
-            vendor: GatewayVendor::Muse,
-            label: "Gateway model vendor lock".to_owned(),
-            cookies: "hatch_sess=s1; hatch_gw=g1; hatch_vml=v1; hatch_native_auth_device=d1"
-                .to_owned(),
-        })
-        .await
-        .expect("import test account");
+    anthropic_account(&hub, "vendor_lock").await;
     let leases = hub.leases();
     // The account is recorded as Anthropic, which is the vendor the model is bound to.
     let mut records = leases.records_snapshot();
-    let mut recorded = records.accounts.remove(&account.account_key).unwrap();
-    recorded.vendor = GatewayVendor::Anthropic;
+    let account_key = records
+        .accounts
+        .keys()
+        .next()
+        .cloned()
+        .expect("the Anthropic account");
+    let mut recorded = records.accounts.remove(&account_key).unwrap();
     records
         .accounts
-        .insert(account.account_key.clone(), recorded.clone());
+        .insert(account_key.clone(), recorded.clone());
     records.rebuild_vendor_index();
     leases.replace_records(records);
 
-    let model = ModelRef::parse(&format!("cc/{CLAUDE}@{}", account.account_key)).expect("ref");
+    let model = ModelRef::parse(&format!("cc/{CLAUDE}@{account_key}")).expect("ref");
     let provider = GatewayLlmProvider::new(
         &model,
-        &config(&model, &["chat"], None),
+        &config(&model, &["chat"]),
         &ProviderBuildContext::from_hub(&hub),
     )
     .expect("provider bound to the Anthropic account");
 
     // The account is swapped for one of another vendor after the provider is built.
     let mut records = leases.records_snapshot();
-    records.accounts.remove(&account.account_key);
+    records.accounts.remove(&account_key);
     records.rebuild_vendor_index();
     leases.replace_records(records);
     recorded.vendor = GatewayVendor::Gemini;
     let mut records = ::llm_gateway::GatewayRecords::default();
-    records.accounts.insert(account.account_key, recorded);
+    records.accounts.insert(account_key, recorded);
     records.rebuild_vendor_index();
     leases.replace_records(records);
 

@@ -63,7 +63,7 @@ impl VideoGeneratorBackend for MultiClipTestVideoBackend {
             width,
             height,
             duration_secs: self.clip_durations.iter().sum(),
-            provider: "pool:muse".to_string(),
+            provider: "pool:video".to_string(),
             clips,
             provider_message: self.provider_message.clone(),
         })

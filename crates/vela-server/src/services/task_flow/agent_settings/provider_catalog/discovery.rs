@@ -135,7 +135,6 @@ fn collect_config_llm_providers(
                     reasoning_effort: openai.reasoning_effort.clone(),
                     temperature_percent: openai.temperature_percent,
                     tags: crate::providers::llm::effective_llm_tags(openai.tags.as_deref()),
-                    muse_options: None,
                     gateway_model: None,
                 });
             }
@@ -163,7 +162,6 @@ fn collect_config_llm_providers(
                     reasoning_effort: free.reasoning_effort.clone(),
                     temperature_percent: free.temperature_percent,
                     tags: crate::providers::llm::effective_llm_tags(free.tags.as_deref()),
-                    muse_options: None,
                     gateway_model: None,
                 });
             }
@@ -273,7 +271,6 @@ async fn collect_db_llm_providers(
             reasoning_effort,
             temperature_percent,
             tags,
-            muse_options: None,
             gateway_model: None,
         });
     }

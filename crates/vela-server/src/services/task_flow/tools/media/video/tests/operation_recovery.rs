@@ -61,7 +61,7 @@ async fn kill_between_batches() {
         SubmittingReconciliation::Unreadable,
     ));
     let vid_tool = VideoCreateTool::new(backend.clone()).into_host_tool();
-    let batch_paths = json!(["/tmp/muse-batch-0.mp4"]).to_string();
+    let batch_paths = json!(["/tmp/video-batch-0.mp4"]).to_string();
     let session_id = seed_crashed_video_invocation(
         &store_dir,
         &prompt_path,

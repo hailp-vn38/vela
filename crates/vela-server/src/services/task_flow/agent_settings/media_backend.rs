@@ -15,8 +15,8 @@ use crate::services::task_flow::tools::media::types::{
     TtsProviderConstraints, TtsSynthesisRequest, VideoGenerationRequest, VideoProviderConstraints,
 };
 use crate::services::task_flow::tools::media::video::{
-    DefaultVideoGeneratorBackend, VideoGeneratorBackend, VideoOperationJournal,
-    inspect_mp4_duration_secs, normalize_video_stem,
+    DefaultVideoGeneratorBackend, VideoGeneratorBackend, inspect_mp4_duration_secs,
+    normalize_video_stem,
 };
 
 static LIVE_MEDIA_CATALOG: std::sync::OnceLock<
@@ -358,24 +358,6 @@ fn map_llm_error_to_media_backend_error(err: crate::providers::LlmError) -> Medi
     }
 }
 
-struct CatalogJournalBridge(Option<std::sync::Arc<dyn VideoOperationJournal>>);
-
-#[async_trait::async_trait]
-impl crate::providers::OperationJournal for CatalogJournalBridge {
-    async fn record(
-        &self,
-        update: orchestrator::OperationUpdate,
-    ) -> Result<(), crate::providers::LlmError> {
-        if let Some(ref inner) = self.0 {
-            inner
-                .advance(update)
-                .await
-                .map_err(|_| crate::providers::LlmError::ToolOutcomeUnknown)?;
-        }
-        Ok(())
-    }
-}
-
 #[async_trait::async_trait]
 impl VideoGeneratorBackend for CatalogMediaBackend {
     fn video_constraints(&self) -> VideoProviderConstraints {
@@ -424,16 +406,7 @@ impl VideoGeneratorBackend for CatalogMediaBackend {
             first_frame,
             continuation_key: req.continuation_key.clone(),
         };
-        let journal_bridge = CatalogJournalBridge(ctx.journal.clone());
-        let invoke_fut = async {
-            if let Some(durable) = provider.durable_media() {
-                durable
-                    .submit(&llm_op, ctx.operation.as_ref(), &journal_bridge)
-                    .await
-            } else {
-                provider.invoke(llm_op).await
-            }
-        };
+        let invoke_fut = provider.invoke(llm_op);
         let output = tokio::select! {
             res = invoke_fut => res.map_err(map_llm_error_to_media_backend_error)?,
             () = ctx.cancel.token().cancelled() => {
@@ -459,89 +432,23 @@ impl VideoGeneratorBackend for CatalogMediaBackend {
     async fn reconcile_submitting(
         &self,
         _req: &VideoGenerationRequest,
-        op: &orchestrator::ToolOperation,
+        _op: &orchestrator::ToolOperation,
         _ctx: &MediaCallContext,
     ) -> SubmittingReconciliation {
-        let Some(resolved) = self.select_provider("video_create", "video") else {
-            return SubmittingReconciliation::Unreadable;
-        };
-        let Ok(provider) = resolved.to_llm_provider_with_context(&self.provider_build_context)
-        else {
-            return SubmittingReconciliation::Unreadable;
-        };
-        let Some(durable) = provider.durable_media() else {
-            return SubmittingReconciliation::Unreadable;
-        };
-        match durable.reconcile_submitting(op).await {
-            Some(remote_turns) => SubmittingReconciliation::RemoteUserTurns(remote_turns),
-            None => SubmittingReconciliation::Unreadable,
-        }
+        SubmittingReconciliation::Unreadable
     }
 
     async fn resume_video(
         &self,
-        req: &VideoGenerationRequest,
-        op: &orchestrator::ToolOperation,
-        ctx: &MediaCallContext,
+        _req: &VideoGenerationRequest,
+        _op: &orchestrator::ToolOperation,
+        _ctx: &MediaCallContext,
     ) -> Result<GeneratedVideoPayload, MediaBackendError> {
-        let Some(resolved) = self.select_provider("video_create", "video") else {
-            return Err(MediaBackendError::new(
-                "TOOL_OUTCOME_UNKNOWN",
-                "no video provider available to resume in-flight operation",
-                false,
-            ));
-        };
-        let constraints = resolved.video_constraints();
-        let (width, height) = req.effective_dimensions();
-        let duration_secs = req.duration_secs.max(1);
-        let provider = resolved
-            .to_llm_provider_with_context(&self.provider_build_context)
-            .map_err(|e| MediaBackendError::new("VIDEO_GENERATION_FAILED", e.to_string(), false))?;
-        let Some(durable) = provider.durable_media() else {
-            return Err(MediaBackendError::new(
-                "TOOL_OUTCOME_UNKNOWN",
-                "video provider does not support resuming an in-flight operation",
-                false,
-            ));
-        };
-        let first_frame = req
-            .first_frame
-            .as_ref()
-            .map(|img| crate::providers::ReferenceImage {
-                bytes: img.bytes.clone(),
-                mime_type: img.mime_type.clone(),
-            });
-        let state = crate::providers::OperationState {
-            operation: op.clone(),
-            prompt: req.prompt.clone(),
-            width,
-            height,
-            duration_secs,
-            first_frame,
-            continuation_key: req.continuation_key.clone(),
-        };
-        let journal_bridge = CatalogJournalBridge(ctx.journal.clone());
-        let resume_fut = durable.resume(&state, &journal_bridge);
-        let output = tokio::select! {
-            res = resume_fut => res.map_err(map_llm_error_to_media_backend_error)?,
-            () = ctx.cancel.token().cancelled() => {
-                return Err(MediaBackendError::new(
-                    "CANCELLED",
-                    "video generation was cancelled before the provider finished",
-                    false,
-                ));
-            }
-        };
-        build_generated_video_payload(
-            req,
-            &resolved.provider_ref,
-            &constraints,
-            width,
-            height,
-            duration_secs,
-            output,
-        )
-        .map_err(MediaBackendError::from)
+        Err(MediaBackendError::new(
+            "TOOL_OUTCOME_UNKNOWN",
+            "video provider does not support resuming an in-flight operation",
+            false,
+        ))
     }
 }
 

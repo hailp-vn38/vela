@@ -15,7 +15,7 @@ async fn video_create_auto_merges_multiple_clips_into_primary_mp4_and_video_conc
 
     let backend = Arc::new(MultiClipTestVideoBackend {
         constraints: Mutex::new(VideoProviderConstraints {
-            provider_label: "Muse Web Gateway (model: muse-video)".to_string(),
+            provider_label: "Video Gateway (model: video-model)".to_string(),
             max_clip_duration_secs: 10,
             max_clips_per_call: 6,
             max_total_duration_secs: 60,
@@ -36,7 +36,7 @@ async fn video_create_auto_merges_multiple_clips_into_primary_mp4_and_video_conc
 
     let gw = ScriptedGateway::with_provider("test");
     gw.push_tool_calls(
-        "Generating 60s video via Muse",
+        "Generating 60s video via the video provider",
         vec![(
             "call_vid_60s",
             "video_create",
@@ -256,7 +256,7 @@ async fn video_create_falls_back_to_requires_concat_when_concat_backend_fails() 
 
     let backend = Arc::new(MultiClipTestVideoBackend {
         constraints: Mutex::new(VideoProviderConstraints {
-            provider_label: "Muse Web Gateway (model: muse-video)".to_string(),
+            provider_label: "Video Gateway (model: video-model)".to_string(),
             max_clip_duration_secs: 10,
             max_clips_per_call: 2,
             max_total_duration_secs: 20,

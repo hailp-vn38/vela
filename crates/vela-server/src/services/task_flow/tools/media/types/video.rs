@@ -111,7 +111,7 @@ impl VideoGenerationRequest {
 /// Giới hạn thời lượng và số lượng clip theo provider hiện hành của công cụ `video_create`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VideoProviderConstraints {
-    /// Nhãn hiển thị của provider/adapter đang kích hoạt (ví dụ: `"Muse Web Gateway (model: muse-video)"`).
+    /// Nhãn hiển thị của provider/adapter đang kích hoạt (ví dụ: `"Video Gateway (model: video-model)"`).
     pub provider_label: String,
     /// Thời lượng tối đa (giây) của MỘT video clip đơn lẻ do provider tạo ra.
     pub max_clip_duration_secs: u32,

@@ -19,36 +19,6 @@ fn row(model_ref: &str, options_json: Option<&str>) -> GatewayModel {
 }
 
 #[test]
-fn muse_row_takes_account_concurrency_from_options_json() {
-    let orch = OrchestratorSectionConfig::default();
-
-    let entry = gateway_model_entry(
-        &row("mu/muse-image", Some(r#"{"account_concurrency":3}"#)),
-        &orch,
-    );
-
-    assert_eq!(entry.provider_ref, "gateway:mu/muse-image");
-    assert_eq!(
-        entry.muse_options.as_ref().map(|o| o.account_concurrency),
-        Some(3)
-    );
-    assert!(entry.is_muse_provider());
-}
-
-#[test]
-fn non_muse_row_is_not_muse_even_with_options_json() {
-    let orch = OrchestratorSectionConfig::default();
-
-    let entry = gateway_model_entry(
-        &row("cx/gpt-6-luna", Some(r#"{"account_concurrency":3}"#)),
-        &orch,
-    );
-
-    assert!(entry.muse_options.is_none());
-    assert!(!entry.is_muse_provider());
-}
-
-#[test]
 fn row_limits_and_tags_replace_the_orchestrator_defaults() {
     let orch = OrchestratorSectionConfig::default();
     let mut model = row("cx/gpt-6-luna", None);
