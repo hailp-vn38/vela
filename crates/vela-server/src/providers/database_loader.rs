@@ -14,7 +14,7 @@ use crate::{
         secrets::{SecretRef, SecretResolver},
     },
     providers::{
-        LoadedVad, ProviderCatalog, RuntimeCatalog, TtsSelection,
+        LlmProvider, LoadedVad, ProviderCatalog, RuntimeCatalog, TtsSelection,
         capacity::{CapacityKind, CapacityPlan, WorkerPool},
         compiled_provider_adapter_registry,
         config_catalog::ProviderRef,
@@ -351,6 +351,44 @@ pub(crate) fn materialize_provider_from_artifacts(
         runtime,
     )?;
     Ok(loaded.runtimes)
+}
+
+/// Adds the runtime of each `gateway:<model ref>` catalog entry, so background, knowledge and
+/// voice lookups resolve the ref. A gateway model is a `llm_gateway_models` row rather than a
+/// `providers` row, so its metering carries no provider id.
+pub(crate) fn materialize_gateway_entries(
+    entries: &[crate::services::task_flow::ResolvedLlmProvider],
+    config: &AppConfig,
+    build_context: &crate::providers::factory::ProviderBuildContext,
+    metering: Option<&MeteringDeps>,
+    loaded: &mut LoadedProviders,
+) {
+    for entry in entries.iter().filter(|entry| entry.gateway_model.is_some()) {
+        let Ok(provider_ref) = ProviderRef::parse(&entry.provider_ref, Some("llm")) else {
+            continue;
+        };
+        let Ok(provider) = entry.to_llm_provider_with_context(build_context) else {
+            continue;
+        };
+        let provider: Arc<dyn LlmProvider> = Arc::from(provider);
+        let provider = match metering {
+            Some(deps) => meter_llm(provider, provider_ref, None, entry.model.as_str(), deps),
+            None => provider,
+        };
+        let admission = CapacityPlan::new(config).admission(CapacityKind::Llm);
+        loaded.runtimes.llm.insert(
+            entry.provider_ref.clone(),
+            Arc::new(LlmRuntime::new_with_admission(
+                Arc::clone(&provider),
+                admission,
+                Duration::from_millis(entry.timeout_ms),
+            )),
+        );
+        loaded
+            .providers
+            .llm
+            .insert(entry.provider_ref.clone(), provider);
+    }
 }
 
 fn materialize_one(
@@ -715,6 +753,10 @@ fn asr_worker_config(config: &AppConfig, physical: Option<usize>) -> WorkerRunti
 fn tts_worker_config(config: &AppConfig, physical: Option<usize>) -> WorkerRuntimeConfig {
     CapacityPlan::new(config).worker(WorkerPool::Tts, physical)
 }
+
+#[cfg(test)]
+#[path = "database_loader_gateway_tests.rs"]
+mod gateway_tests;
 
 #[cfg(test)]
 mod tests {

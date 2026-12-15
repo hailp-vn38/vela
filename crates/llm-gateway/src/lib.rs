@@ -16,7 +16,7 @@ mod model_ref;
 mod store;
 
 pub use catalog::{GatewayModel, GatewayModelSettings, GatewayModels};
-pub use gateway::{CallOptions, Gateway, GatewayCallStream, http_client};
+pub use gateway::{CallMode, CallOptions, Gateway, GatewayCallStream, http_client};
 pub use model_ref::{ModelRef, ModelRefError};
 
 #[cfg(test)]

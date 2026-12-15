@@ -1,4 +1,5 @@
 mod chat;
+mod gateway_llm;
 mod late_bound;
 mod muse_ops;
 mod muse_provider;
@@ -57,6 +58,7 @@ pub struct GatewayHttpProvider {
     pub(super) tags: Vec<LlmCapabilityTag>,
 }
 
+pub use gateway_llm::GatewayLlmProvider;
 pub use late_bound::LateBoundGatewayProvider;
 pub use muse_provider::MuseProvider;
 

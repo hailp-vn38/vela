@@ -84,6 +84,40 @@ pub struct GenerationOverrides {
     pub reasoning_effort: Option<String>,
 }
 
+pub const REASONING_EFFORTS: &[&str] = &["low", "medium", "high"];
+
+/// Merges per-request overrides into the Pool Model generation config. Max tokens are capped
+/// by the pool's `max_tokens` and `context_limit_tokens`; temperature is capped at 200;
+/// unknown reasoning efforts are ignored.
+pub fn effective_generation(
+    pool: GenerationOverrides,
+    context_limit_tokens: Option<u32>,
+    overrides: Option<&GenerationOverrides>,
+) -> GenerationOverrides {
+    let Some(overrides) = overrides else {
+        return pool;
+    };
+    let max_tokens = overrides.max_tokens.map_or(pool.max_tokens, |requested| {
+        let capped = pool.max_tokens.map_or(requested, |cfg| requested.min(cfg));
+        let capped = context_limit_tokens.map_or(capped, |limit| capped.min(limit));
+        Some(capped.max(1))
+    });
+    let temperature_percent = overrides
+        .temperature_percent
+        .map(|pct| pct.min(200))
+        .or(pool.temperature_percent);
+    let reasoning_effort = overrides
+        .reasoning_effort
+        .clone()
+        .filter(|effort| REASONING_EFFORTS.contains(&effort.as_str()))
+        .or(pool.reasoning_effort);
+    GenerationOverrides {
+        max_tokens,
+        temperature_percent,
+        reasoning_effort,
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct LlmRequest {
     pub messages: Vec<ChatMessage>,

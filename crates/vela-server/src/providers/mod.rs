@@ -30,11 +30,13 @@ pub mod vad;
 pub use asr::{AsrEvent, AsrProvider, AsrResult, AsrSession, AsrTimedSegment};
 pub use assets::{Asset, AssetError, VoiceAsset};
 pub use catalog::{ProviderCatalog, ProviderLookupError};
-pub(crate) use database_loader::materialize_database_providers_with_context_and_metering;
 pub use database_loader::{
     DatabaseMaterialization, DatabaseRuntimeFailure, DatabaseRuntimeSnapshot, DatabaseRuntimeState,
     DatabaseRuntimeStatus, RequiredProviderUnavailable, materialize_database_providers,
     materialize_provider, materialize_provider_with_admission,
+};
+pub(crate) use database_loader::{
+    materialize_database_providers_with_context_and_metering, materialize_gateway_entries,
 };
 pub use descriptor::{AdapterSummary, ProviderDescriptor, ProviderType};
 pub use inspector::{DiscoveredCapabilities, ProviderInspectError};

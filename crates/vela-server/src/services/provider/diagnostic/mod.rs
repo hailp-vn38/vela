@@ -162,6 +162,10 @@ impl ProviderDiagnosticService {
             crate::providers::config_catalog::ProviderOrigin::Database => {
                 manager.acquire_until(snapshot.clone(), deadline).await?
             }
+            // A gateway ref has no provider row to diagnose; `request_snapshot` already refused it.
+            crate::providers::config_catalog::ProviderOrigin::Gateway => {
+                return Err(ProviderDiagnosticRequestError::NotFound);
+            }
         };
         let registry = lease.runtimes().ok_or(RuntimeError::Unavailable)?;
         let runtime_snapshot = DatabaseRuntimeSnapshot::from_states([(

@@ -15,12 +15,15 @@ use super::{
     super::agent_settings::ResolvedLlmProvider,
     convert::llm_request,
     direct::DirectRoute,
-    gateway::{GatewayRoute, call_error},
+    gateway::{GatewayModelRoute, GatewayRoute, call_error, model_call_error},
     observe::CallFailure,
 };
 
 pub(super) enum Route {
+    /// A legacy `llm_gateway` row bound to a pool or account.
     Gateway(Box<GatewayRoute>),
+    /// A `gateway:<model ref>` entry.
+    GatewayModel(Box<GatewayModelRoute>),
     Direct(DirectRoute),
     Unavailable,
 }
@@ -41,18 +44,29 @@ impl Route {
             url.set_fragment(None);
             url
         });
-        let fingerprint = serde_json::json!([entry.adapter, entry.model, endpoint, binding]);
-        let fingerprint = super::super::skills::sha256_hex(fingerprint.to_string().as_bytes());
-        let provider = ModelProvider::new(entry.provider_ref.clone(), fingerprint);
-        let route = if binding.is_some() {
-            GatewayRoute::new(entry, context)
-                .map(|route| Self::Gateway(Box::new(route)))
-                .unwrap_or(Self::Unavailable)
+        let (identity, route) = if let Some(model) = &entry.gateway_model {
+            let route = GatewayModelRoute::new(model, entry, context)
+                .map(|route| Self::GatewayModel(Box::new(route)))
+                .unwrap_or(Self::Unavailable);
+            (
+                serde_json::json!(["gateway", model.to_string(), endpoint]),
+                route,
+            )
         } else {
-            DirectRoute::new(entry)
-                .map(Self::Direct)
-                .unwrap_or(Self::Unavailable)
+            let identity = serde_json::json!([entry.adapter, entry.model, endpoint, binding]);
+            let route = if binding.is_some() {
+                GatewayRoute::new(entry, context)
+                    .map(|route| Self::Gateway(Box::new(route)))
+                    .unwrap_or(Self::Unavailable)
+            } else {
+                DirectRoute::new(entry)
+                    .map(Self::Direct)
+                    .unwrap_or(Self::Unavailable)
+            };
+            (identity, route)
         };
+        let fingerprint = super::super::skills::sha256_hex(identity.to_string().as_bytes());
+        let provider = ModelProvider::new(entry.provider_ref.clone(), fingerprint);
         (provider, route)
     }
 
@@ -77,6 +91,10 @@ impl Route {
                     .await
                     .map_err(call_error)
             }
+            Self::GatewayModel(route) => route
+                .open(&llm_request(request))
+                .await
+                .map_err(model_call_error),
             Self::Direct(route) => {
                 let events = route
                     .open(http, request.model_id.trim(), llm_request(request))

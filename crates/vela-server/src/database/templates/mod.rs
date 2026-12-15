@@ -222,6 +222,27 @@ impl Database {
                 }
                 ("config", None, Some(reference.key.as_str()))
             }
+            crate::providers::config_catalog::ProviderOrigin::Gateway => {
+                // The catalog row is keyed by the model ref without `@account`.
+                let model_key = reference.key.split('@').next().unwrap_or_default();
+                let (enabled, tags_json): (i64, String) = sqlx::query_as(
+                    "SELECT enabled,tags_json FROM llm_gateway_models WHERE model_ref=?",
+                )
+                .bind(model_key)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(WriteError::Sql)?
+                .ok_or(WriteError::Invalid("invalid_provider"))?;
+                if provider_type != "llm" || enabled != 1 {
+                    return Err(WriteError::Invalid("invalid_provider"));
+                }
+                crate::providers::llm::validate_template_provider_capability(
+                    "llm",
+                    &format!("{{\"tags\":{tags_json}}}"),
+                )
+                .map_err(WriteError::Invalid)?;
+                ("gateway", None, Some(reference.key.as_str()))
+            }
         };
         let time = crate::database::unix_seconds().unwrap_or_default();
         let changed = sqlx::query(

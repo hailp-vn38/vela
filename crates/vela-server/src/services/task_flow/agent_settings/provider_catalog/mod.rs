@@ -2,6 +2,7 @@
 //! `[providers.tts.instances]`, resident TTS runtimes, and the SQLite `providers` table.
 
 mod discovery;
+mod gateway_models;
 mod resolved;
 mod speech;
 
@@ -11,6 +12,7 @@ use super::DEFAULT_ORCHESTRATOR_PROVIDER_REF;
 use super::specs::{AgentSpec, find_agent_spec};
 
 pub use discovery::resolve_llm_provider_catalog;
+pub use gateway_models::gateway_model_entries;
 pub use resolved::ResolvedLlmProvider;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -62,5 +64,6 @@ pub fn default_orchestrator_provider(cfg: &OrchestratorSectionConfig) -> Resolve
         temperature_percent: None,
         tags: vec!["chat".to_owned()],
         muse_options: None,
+        gateway_model: None,
     }
 }

@@ -14,7 +14,7 @@ use crate::{
     GatewayVendor, wire::CallDetailSink,
 };
 
-pub use options::CallOptions;
+pub use options::{CallMode, CallOptions};
 
 /// HTTP entry point for gateway calls. Build one per provider, so its client carries that
 /// provider's read timeout.
@@ -22,6 +22,9 @@ pub struct Gateway {
     leases: Arc<GatewayLeases>,
     models: GatewayModels,
     http: reqwest::Client,
+    /// Endpoint every call on this facade uses instead of the vendor default. `None` in
+    /// production: catalog rows carry no base URL.
+    endpoint: Option<url::Url>,
 }
 
 /// An open chat stream and the account that serves it.
@@ -55,7 +58,14 @@ impl Gateway {
             leases,
             models,
             http: http_client(read_timeout)?,
+            endpoint: None,
         })
+    }
+
+    /// Sends every call on this facade to `endpoint` instead of the vendor's default URL.
+    pub fn with_endpoint(mut self, endpoint: Option<url::Url>) -> Self {
+        self.endpoint = endpoint;
+        self
     }
 
     /// Refuses a call when `binding` no longer resolves to the vendor the caller was bound to.

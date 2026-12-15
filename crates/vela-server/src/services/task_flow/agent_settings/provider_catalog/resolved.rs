@@ -28,6 +28,8 @@ pub struct ResolvedLlmProvider {
     pub temperature_percent: Option<u16>,
     pub tags: Vec<String>,
     pub muse_options: Option<MuseCatalogOptions>,
+    /// The `llm_gateway_models` row this entry serves, for `gateway:<model ref>` entries.
+    pub gateway_model: Option<crate::services::llm_gateway::ModelRef>,
 }
 
 impl ResolvedLlmProvider {
@@ -48,6 +50,7 @@ impl ResolvedLlmProvider {
     pub fn requires_api_key(&self) -> bool {
         if self.adapter == "llm_gateway"
             || self.gateway_binding().is_some()
+            || self.gateway_model.is_some()
             || self.is_asr_adapter()
         {
             return false;
@@ -61,16 +64,42 @@ impl ResolvedLlmProvider {
     }
 
     pub fn is_muse_provider(&self) -> bool {
-        self.muse_options.is_some()
-            || self.provider_ref.eq_ignore_ascii_case("pool:muse")
-            || self.adapter.eq_ignore_ascii_case("muse")
-            || self.model.to_ascii_lowercase().starts_with("muse")
-            || matches!(
-                self.gateway_binding,
-                Some(crate::services::llm_gateway::GatewayBinding::Pool(
-                    crate::services::llm_gateway::GatewayVendor::Muse
-                ))
-            )
+        self.gateway_model.as_ref().is_some_and(|model| {
+            model.vendor() == crate::services::llm_gateway::GatewayVendor::Muse
+        }) || matches!(
+            self.gateway_binding,
+            Some(crate::services::llm_gateway::GatewayBinding::Pool(
+                crate::services::llm_gateway::GatewayVendor::Muse
+            ))
+        )
+    }
+
+    /// The gateway configuration of a `gateway:` entry, built from its catalog values. Catalog
+    /// rows carry no base URL, so `base_url` is empty and the vendor default applies.
+    pub(crate) fn gateway_config(
+        &self,
+        model: &crate::services::llm_gateway::ModelRef,
+    ) -> crate::providers::llm::LlmGatewayConfig {
+        crate::providers::llm::LlmGatewayConfig {
+            gateway_binding: model.binding(),
+            model: model.model().to_owned(),
+            base_url: (!self.base_url.trim().is_empty())
+                .then(|| url::Url::parse(&self.base_url).ok())
+                .flatten(),
+            timeout_ms: self.timeout_ms.max(1_000),
+            timeout_profile: self.timeout_profile,
+            first_byte_ms: self.first_byte_ms,
+            idle_ms: self.idle_ms,
+            max_total_ms: self.max_total_ms,
+            max_tokens: Some(self.clamped_max_tokens()),
+            context_limit_tokens: Some(self.clamped_context_limit_tokens()),
+            reasoning_effort: self.reasoning_effort.clone(),
+            temperature_percent: self.temperature_percent,
+            tags: Some(self.tags.clone()),
+            account_concurrency: self.muse_options.as_ref().map(|o| o.account_concurrency),
+            cdp_port: None,
+            headless: None,
+        }
     }
 
     pub fn video_constraints(&self) -> VideoProviderConstraints {
@@ -221,6 +250,14 @@ impl ResolvedLlmProvider {
         &self,
         build_context: &crate::providers::ProviderBuildContext,
     ) -> Result<Box<dyn crate::providers::LlmProvider>, crate::providers::LlmError> {
+        if let Some(model) = &self.gateway_model {
+            let config = self.gateway_config(model);
+            return Ok(Box::new(crate::providers::llm::GatewayLlmProvider::new(
+                model,
+                &config,
+                build_context,
+            )?));
+        }
         let max_tokens = Some(self.clamped_max_tokens());
         let context_limit_tokens = Some(self.clamped_context_limit_tokens());
         match self.adapter.as_str() {

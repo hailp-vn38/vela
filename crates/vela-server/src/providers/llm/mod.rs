@@ -12,8 +12,8 @@ pub mod qualification;
 
 pub(crate) use agent_task_files::supported_agent_task_file;
 pub use gateway::{
-    GatewayHttpProvider, GatewayProvider, LateBoundGatewayProvider, LlmGatewayConfig,
-    LlmGatewayProvider, MuseProvider,
+    GatewayHttpProvider, GatewayLlmProvider, GatewayProvider, LateBoundGatewayProvider,
+    LlmGatewayConfig, LlmGatewayProvider, MuseProvider,
 };
 
 pub use llm_types::{
@@ -22,8 +22,7 @@ pub use llm_types::{
     TokenUsage, ToolCall, ToolDefinition, UsageSource, capability_tags_support,
     collect_chat_stream, effective_capability_tags, effective_llm_tags, valid_llm_tags,
 };
-
-pub(crate) const REASONING_EFFORTS: &[&str] = &["low", "medium", "high"];
+pub(crate) use llm_types::{REASONING_EFFORTS, effective_generation};
 
 const DIAGNOSTIC_PNG_1X1: &[u8] = &[
     0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
@@ -111,38 +110,6 @@ pub(crate) fn valid_generation_bounds(
         && context_limit_tokens.is_none_or(|v| (4_096..=2_000_000).contains(&v))
         && reasoning_effort.is_none_or(|v| REASONING_EFFORTS.contains(&v))
         && temperature_percent.is_none_or(|v| v <= 200)
-}
-
-/// Merges per-request overrides into the Pool Model generation config. Max tokens are capped
-/// by the pool's `max_tokens` and `context_limit_tokens`; temperature is capped at 200;
-/// unknown reasoning efforts are ignored.
-pub(crate) fn effective_generation(
-    pool: GenerationOverrides,
-    context_limit_tokens: Option<u32>,
-    overrides: Option<&GenerationOverrides>,
-) -> GenerationOverrides {
-    let Some(overrides) = overrides else {
-        return pool;
-    };
-    let max_tokens = overrides.max_tokens.map_or(pool.max_tokens, |requested| {
-        let capped = pool.max_tokens.map_or(requested, |cfg| requested.min(cfg));
-        let capped = context_limit_tokens.map_or(capped, |limit| capped.min(limit));
-        Some(capped.max(1))
-    });
-    let temperature_percent = overrides
-        .temperature_percent
-        .map(|pct| pct.min(200))
-        .or(pool.temperature_percent);
-    let reasoning_effort = overrides
-        .reasoning_effort
-        .clone()
-        .filter(|effort| REASONING_EFFORTS.contains(&effort.as_str()))
-        .or(pool.reasoning_effort);
-    GenerationOverrides {
-        max_tokens,
-        temperature_percent,
-        reasoning_effort,
-    }
 }
 
 /// Số lượng ảnh tham chiếu tối đa được đính kèm trong một yêu cầu sinh ảnh.

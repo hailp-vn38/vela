@@ -115,6 +115,7 @@ pub(crate) async fn test_hub_with_fakes() -> (
 
 mod account_health;
 mod account_lifecycle;
+mod call_options;
 mod gateway_call;
 mod invariants;
 mod model_gate;

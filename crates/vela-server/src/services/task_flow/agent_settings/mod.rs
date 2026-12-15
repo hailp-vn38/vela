@@ -25,7 +25,7 @@ pub use persistence::{
 };
 pub use provider_catalog::{
     MuseCatalogOptions, ResolvedLlmProvider, default_orchestrator_provider, find_provider_by_tag,
-    resolve_llm_provider_catalog,
+    gateway_model_entries, resolve_llm_provider_catalog,
 };
 pub(crate) use resolution::build_agent_definitions_with_skills;
 pub use resolution::project_agents_json_with_skills;

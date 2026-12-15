@@ -28,6 +28,7 @@ pub async fn resolve_llm_provider_catalog(state: &AppState) -> Vec<ResolvedLlmPr
 
     // 2. Database LLM providers (`providers` table where `type='llm' AND enabled=1`)
     collect_db_llm_providers(state, orch_cfg, &mut out).await;
+    super::gateway_models::collect_gateway_models(state, orch_cfg, &mut out).await;
 
     // 3–5. Deployment config, database, and resident TTS providers
     append_speech_provider_group(
@@ -153,6 +154,7 @@ fn collect_config_llm_providers(
                     temperature_percent: openai.temperature_percent,
                     tags: crate::providers::llm::effective_llm_tags(openai.tags.as_deref()),
                     muse_options: None,
+                    gateway_model: None,
                 });
             }
             LlmInstanceConfig::OpenCodeFree(free) => {
@@ -181,6 +183,7 @@ fn collect_config_llm_providers(
                     temperature_percent: free.temperature_percent,
                     tags: crate::providers::llm::effective_llm_tags(free.tags.as_deref()),
                     muse_options: None,
+                    gateway_model: None,
                 });
             }
             LlmInstanceConfig::LlmGateway(gw) => {
@@ -231,6 +234,7 @@ fn collect_config_llm_providers(
                     temperature_percent: gw.temperature_percent,
                     tags,
                     muse_options,
+                    gateway_model: None,
                 });
             }
             #[cfg(feature = "qualification-providers")]
@@ -375,6 +379,7 @@ async fn collect_db_llm_providers(
             temperature_percent,
             tags,
             muse_options,
+            gateway_model: None,
         });
     }
 }

@@ -72,6 +72,7 @@ async fn catalog_media_backend_and_reasoning_tag_wire_provider_capabilities() {
         temperature_percent: None,
         tags: vec!["reasoning".into()],
         muse_options: None,
+        gateway_model: None,
     };
     let media_provider = ResolvedLlmProvider {
         provider_ref: "llm_media".into(),
@@ -93,6 +94,7 @@ async fn catalog_media_backend_and_reasoning_tag_wire_provider_capabilities() {
         temperature_percent: None,
         tags: vec!["image".into(), "video".into(), "audio".into()],
         muse_options: None,
+        gateway_model: None,
     };
 
     let catalog = vec![reasoning_provider, media_provider];
@@ -213,6 +215,7 @@ async fn catalog_media_backend_and_reasoning_tag_wire_provider_capabilities() {
         temperature_percent: None,
         tags: vec!["tts".into()],
         muse_options: None,
+        gateway_model: None,
     };
     let tts_backend = CatalogMediaBackend::from_catalog(vec![server_tts_provider])
         .with_tts_runtime("tts_vieneu_local", tts_runtime.clone());
@@ -330,6 +333,7 @@ async fn asr_provider_catalog_validation_and_server_asr_transcribe_backend() {
         temperature_percent: None,
         tags: vec!["tts".into()],
         muse_options: None,
+        gateway_model: None,
     };
     let asr_prov = ResolvedLlmProvider {
         provider_ref: "config:asr:zipformer_vi".into(),
@@ -351,6 +355,7 @@ async fn asr_provider_catalog_validation_and_server_asr_transcribe_backend() {
         temperature_percent: None,
         tags: vec!["asr".into()],
         muse_options: None,
+        gateway_model: None,
     };
 
     assert!(asr_prov.is_asr_adapter());
@@ -593,6 +598,7 @@ fn tts_constraints_and_voice_resolution_across_all_adapters() {
         temperature_percent: None,
         tags: vec!["tts".into()],
         muse_options: None,
+        gateway_model: None,
     };
 
     // 1. VieNeu v3 Turbo (25 voices: 11 female, 14 male) configured with male default `hai_dang`
@@ -815,6 +821,7 @@ async fn server_tts_runtime_synthesizes_with_female_voice_override_when_bound_to
         temperature_percent: None,
         tags: vec!["tts".into()],
         muse_options: None,
+        gateway_model: None,
     };
 
     let turbo_backend = CatalogMediaBackend::from_catalog(vec![turbo_prov])
@@ -891,6 +898,7 @@ async fn server_tts_runtime_synthesizes_with_female_voice_override_when_bound_to
         temperature_percent: None,
         tags: vec!["tts".into()],
         muse_options: None,
+        gateway_model: None,
     };
 
     let nano_backend = CatalogMediaBackend::from_catalog(vec![nano_prov])
@@ -952,6 +960,7 @@ async fn server_tts_runtime_synthesizes_with_female_voice_override_when_bound_to
         temperature_percent: None,
         tags: vec!["tts".into()],
         muse_options: None,
+        gateway_model: None,
     };
     let readiness_backend = CatalogMediaBackend::from_catalog(vec![readiness_prov])
         .with_tts_runtime("tts_vieneu_readiness", readiness_runtime.clone());
