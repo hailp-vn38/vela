@@ -61,6 +61,7 @@ pub(super) fn call_error(error: GatewayCallError) -> super::observe::CallFailure
         GatewayCallErrorKind::Attempt(FailureKind::Rejected) => {
             (GatewayError::InvalidRequest, None)
         }
+        GatewayCallErrorKind::Refused => (GatewayError::NotConfigured, None),
     };
     // OAuth wire errors may quote arbitrary upstream bodies. Only surface the classified kind.
     super::observe::CallFailure::new(
@@ -70,19 +71,13 @@ pub(super) fn call_error(error: GatewayCallError) -> super::observe::CallFailure
     )
 }
 
-/// A refusal before any account is leased means the catalog does not serve the model (G5), so
-/// the agent sees the provider as unavailable.
+/// A refusal of a model the catalog does not serve (G5) makes the agent see the provider as
+/// unavailable. Any other refusal, such as a pinned account that is gone, is a plain call error.
 pub(super) fn model_call_error(error: GatewayCallError) -> super::observe::CallFailure {
-    use ::llm_gateway::{FailureKind, GatewayCallErrorKind};
+    use ::llm_gateway::GatewayCallErrorKind;
     use orchestrator::GatewayError;
 
-    let refused_before_lease = error.account_key.is_none()
-        && error.detail.is_none()
-        && matches!(
-            error.kind,
-            GatewayCallErrorKind::Attempt(FailureKind::Rejected)
-        );
-    if refused_before_lease {
+    if matches!(error.kind, GatewayCallErrorKind::Refused) {
         return super::observe::CallFailure::new(GatewayError::NotConfigured, None, None);
     }
     call_error(error)

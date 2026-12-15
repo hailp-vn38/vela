@@ -2,9 +2,7 @@ use llm_types::LlmRequest;
 
 use crate::{GatewayBinding, GatewayCallError, GatewayCallErrorKind, GatewayModel, ModelRef};
 
-use super::{
-    CallMode, CallOptions, Gateway, GatewayCallStream, call::ChatCall, refused_before_lease,
-};
+use super::{CallMode, CallOptions, Gateway, GatewayCallStream, call::ChatCall, refused_model};
 
 impl Gateway {
     /// Opens a chat stream on a model from `llm_gateway_models`. The row's values, with the
@@ -17,7 +15,7 @@ impl Gateway {
         request: &LlmRequest,
         mode: CallMode,
     ) -> Result<GatewayCallStream, GatewayCallError> {
-        let row = self.served_row(model).await.ok_or_else(refused_before_lease)?;
+        let row = self.served_row(model).await.ok_or_else(refused_model)?;
         let options = self.options_for(&row, request.generation.as_ref(), mode);
         self.open_chat_on_binding(&model.binding(), request, &options)
             .await
@@ -32,7 +30,7 @@ impl Gateway {
         image: &[u8],
         mime: &str,
     ) -> Result<llm_types::LlmOutput, GatewayCallError> {
-        let row = self.served_row(model).await.ok_or_else(refused_before_lease)?;
+        let row = self.served_row(model).await.ok_or_else(refused_model)?;
         let options = self.options_for(&row, None, CallMode::default());
         self.vision(&model.binding(), prompt, image, mime, &options)
             .await

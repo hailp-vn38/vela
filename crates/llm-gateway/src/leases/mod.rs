@@ -783,6 +783,9 @@ pub enum NoLease {
 pub enum GatewayCallErrorKind {
     NoLease(NoLease),
     Attempt(FailureKind),
+    /// The catalog does not serve the model (missing, disabled or unreadable), so no account was
+    /// leased and no upstream call was made (G5).
+    Refused,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

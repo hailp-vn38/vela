@@ -12,7 +12,8 @@ impl From<GatewayCallError> for LlmError {
             GatewayCallErrorKind::NoLease(NoLease::NeedsReauth)
             | GatewayCallErrorKind::Attempt(FailureKind::Unauthorized) => LlmError::Unauthorized,
             GatewayCallErrorKind::NoLease(NoLease::Unavailable)
-            | GatewayCallErrorKind::Attempt(FailureKind::Rejected) => LlmError::Rejected,
+            | GatewayCallErrorKind::Attempt(FailureKind::Rejected)
+            | GatewayCallErrorKind::Refused => LlmError::Rejected,
             GatewayCallErrorKind::Attempt(FailureKind::RateLimited { retry_after_secs }) => {
                 LlmError::RateLimited { retry_after_secs }
             }

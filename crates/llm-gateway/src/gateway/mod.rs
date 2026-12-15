@@ -100,3 +100,13 @@ fn refused_before_lease() -> GatewayCallError {
         detail: None,
     }
 }
+
+/// Refusal of a model the catalog does not serve (G5). Typed apart from `refused_before_lease`,
+/// so callers can tell it from a vendor mismatch.
+fn refused_model() -> GatewayCallError {
+    GatewayCallError {
+        kind: GatewayCallErrorKind::Refused,
+        account_key: None,
+        detail: None,
+    }
+}
