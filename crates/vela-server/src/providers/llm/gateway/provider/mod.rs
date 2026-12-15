@@ -19,17 +19,18 @@ use crate::{
             LlmRequest, capability_tags_support, collect_chat_stream, effective_capability_tags,
         },
     },
-    services::llm_gateway::{CallOptions, Gateway, GatewayBinding, GatewayLeases, GatewayVendor},
-};
+    };
+use ::llm_gateway::{CallOptions, Gateway, GatewayBinding, GatewayLeases, GatewayVendor};
 
 use super::config::{ADAPTER_NAME, LlmGatewayConfig};
 
-pub(crate) use crate::services::llm_gateway::{FailureKind, GatewayCallStream};
+use ::llm_gateway::{FailureKind, GatewayCallStream};
 
-pub(crate) use crate::services::llm_gateway::wire::{
+pub(crate) use ::llm_gateway::wire::{
     ActivityThrottle, drain_next_sse_line, new_call_detail_sink, record_call_detail,
     take_call_detail,
 };
+use ::llm_gateway::wire;
 
 /// Read timeout for the HTTP client: the longer of first-byte and idle, plus a 30 s margin.
 fn gateway_read_timeout(config: &LlmGatewayConfig) -> Duration {
@@ -38,7 +39,7 @@ fn gateway_read_timeout(config: &LlmGatewayConfig) -> Duration {
 }
 
 fn build_gateway_http_client(config: &LlmGatewayConfig) -> Result<reqwest::Client, LlmError> {
-    crate::services::llm_gateway::http_client(gateway_read_timeout(config))
+    llm_gateway::http_client(gateway_read_timeout(config))
 }
 
 fn default_tags_for_config(config: &LlmGatewayConfig) -> Vec<LlmCapabilityTag> {
@@ -70,7 +71,7 @@ pub enum GatewayProvider {
 
 pub type LlmGatewayProvider = GatewayProvider;
 
-pub(crate) fn log_gateway_call_error(error: &crate::services::llm_gateway::GatewayCallError) {
+pub(crate) fn log_gateway_call_error(error: &llm_gateway::GatewayCallError) {
     if error.detail.is_some() {
         tracing::warn!(
             event = "llm_gateway_call_failed",
@@ -84,8 +85,8 @@ pub(crate) fn log_gateway_call_error(error: &crate::services::llm_gateway::Gatew
 fn gateway_call_error_from_llm(
     error: LlmError,
     binding: &GatewayBinding,
-) -> crate::services::llm_gateway::GatewayCallError {
-    use crate::services::llm_gateway::{GatewayCallError, GatewayCallErrorKind};
+) -> llm_gateway::GatewayCallError {
+    use ::llm_gateway::{GatewayCallError, GatewayCallErrorKind};
 
     let kind = match error {
         LlmError::RateLimited { retry_after_secs } => FailureKind::RateLimited { retry_after_secs },
@@ -217,7 +218,7 @@ impl GatewayProvider {
         effective_cfg: &LlmGatewayConfig,
         request: &LlmRequest,
         strict_completion: bool,
-    ) -> Result<GatewayCallStream, crate::services::llm_gateway::GatewayCallError> {
+    ) -> Result<GatewayCallStream, llm_gateway::GatewayCallError> {
         match self {
             Self::Http(provider) => {
                 provider

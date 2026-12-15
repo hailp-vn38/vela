@@ -12,7 +12,7 @@ use super::harness::{
 use crate::providers::llm::{
     ChatMessage, LlmEvent, LlmOperation, LlmOutput, LlmProvider, LlmRequest,
 };
-use crate::services::llm_gateway::{
+use llm_gateway::{
     AttemptFailure, FailureKind, GatewayBinding, GatewayCallErrorKind, GatewayError, GatewayVendor,
 };
 

@@ -12,8 +12,8 @@ use crate::{
         DurableMediaProvider, LlmCapabilityTag, LlmError, LlmEventStream, LlmOperation, LlmOutput,
         LlmProvider, LlmRequest, MAX_REFERENCE_IMAGES, collect_chat_stream,
     },
-    services::llm_gateway::{GatewayBinding, GatewayLeases, GatewayVendor},
-};
+    };
+use ::llm_gateway::{GatewayBinding, GatewayLeases, GatewayVendor};
 
 use super::super::{
     config::LlmGatewayConfig,
@@ -33,7 +33,7 @@ pub struct MuseProvider {
     pub(super) leases: Arc<GatewayLeases>,
     #[cfg(test)]
     pub(in crate::providers::llm::gateway) hub:
-        Option<Arc<crate::services::llm_gateway::LlmGatewayHub>>,
+        Option<Arc<llm_gateway::LlmGatewayHub>>,
     pub(super) http: reqwest::Client,
     pub(super) tags: Vec<LlmCapabilityTag>,
     pub(super) muse_transport: Option<Arc<dyn MuseVmTransport>>,
@@ -258,7 +258,7 @@ impl LlmProvider for MuseProvider {
 
 #[cfg(test)]
 impl MuseProvider {
-    pub(crate) fn test_hub(&self) -> &Arc<crate::services::llm_gateway::LlmGatewayHub> {
+    pub(crate) fn test_hub(&self) -> &Arc<llm_gateway::LlmGatewayHub> {
         self.hub
             .as_ref()
             .expect("test constructor injects the fixture hub")

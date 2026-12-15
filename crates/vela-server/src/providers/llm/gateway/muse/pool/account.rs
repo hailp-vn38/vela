@@ -6,7 +6,7 @@ use super::types::{
     ConversationTurn, HOT_SESSION_IDLE_TTL, HotConversation, MAX_CONCURRENT_OPS_PER_ACCOUNT,
     MAX_HOT_SESSIONS_PER_ACCOUNT, QUOTA_COOLDOWN, TRANSIENT_COOLDOWN, UpstreamFailureKind,
 };
-use crate::services::llm_gateway::vendors::muse::config::{
+use llm_gateway::vendors::muse::config::{
     MuseAccountCredential, has_required_cookies,
 };
 

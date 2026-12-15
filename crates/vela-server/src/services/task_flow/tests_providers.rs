@@ -418,8 +418,8 @@ fn muse_gateway_provider_in_catalog_supports_media_and_custom_executor() {
         model: "muse-image".into(),
         base_url: "https://muse.ai".into(),
         api_key: None,
-        gateway_binding: Some(crate::services::llm_gateway::GatewayBinding::Pool(
-            crate::services::llm_gateway::GatewayVendor::Muse,
+        gateway_binding: Some(llm_gateway::GatewayBinding::Pool(
+            llm_gateway::GatewayVendor::Muse,
         )),
         timeout_ms: 300_000,
         timeout_profile: None,

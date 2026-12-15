@@ -6,7 +6,7 @@ use super::harness::{
 use crate::providers::llm::{
     AgentTaskError, AgentTaskProvider, AgentTurnOutput, AgentTurnRequest, OperationJournal,
 };
-use crate::services::llm_gateway::{GatewayBinding, GatewayVendor};
+use llm_gateway::{GatewayBinding, GatewayVendor};
 use crate::services::task_flow::muse_task::{
     MuseTaskTool,
     closer::SubagentMuseCloser,

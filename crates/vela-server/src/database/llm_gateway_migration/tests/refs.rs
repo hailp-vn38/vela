@@ -11,10 +11,10 @@ use crate::{
     providers::config_catalog::ProviderRef,
     services::{
         inference_api::InferenceApi,
-        llm_gateway::{GatewayModels, ModelRef},
         task_flow::gateway_model_entries,
     },
 };
+use ::llm_gateway::{GatewayModels, ModelRef};
 use tokio_util::sync::CancellationToken;
 
 #[tokio::test]

@@ -6,7 +6,7 @@ pub(super) const HOT_SESSION_IDLE_TTL: Duration = Duration::from_secs(15 * 60);
 pub(super) const QUOTA_COOLDOWN: Duration = Duration::from_secs(30 * 60);
 pub(super) const TRANSIENT_COOLDOWN: Duration = Duration::from_secs(15);
 
-pub(crate) use crate::services::llm_gateway::vendors::muse::UpstreamFailureKind;
+pub(crate) use llm_gateway::vendors::muse::UpstreamFailureKind;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ConversationTurn {

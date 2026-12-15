@@ -4,9 +4,9 @@ use crate::{
         ProviderBuildContext,
         database_loader::ProviderMaterializationContext,
     },
-    services::llm_gateway::{GatewayModel, GatewayModelSettings, ModelRef},
     workers::ProviderRuntimeAdmission,
 };
+use ::llm_gateway::{GatewayModel, GatewayModelSettings, ModelRef};
 
 fn row(id: i64, model_ref: &str) -> GatewayModel {
     GatewayModel {

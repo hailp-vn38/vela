@@ -25,7 +25,7 @@ impl ProviderRef {
             if expected_kind.is_some_and(|expected| expected != "llm") {
                 return Err(());
             }
-            let model_ref = crate::services::llm_gateway::ModelRef::parse(rest).map_err(|_| ())?;
+            let model_ref = llm_gateway::ModelRef::parse(rest).map_err(|_| ())?;
             return Ok(Self {
                 origin: ProviderOrigin::Gateway,
                 kind: "llm".into(),

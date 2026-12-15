@@ -5,11 +5,10 @@ use crate::{
         ProviderBuildContext,
         llm::{
             GatewayLlmProvider, LlmError, LlmGatewayProvider, LlmRequest,
-            gateway::provider::GatewayCallStream,
         },
     },
-    services::llm_gateway::{CallMode, GatewayCallError, ModelRef},
 };
+use ::llm_gateway::{CallMode, GatewayCallError, GatewayCallStream, ModelRef};
 
 /// Route for a `gateway:` entry. The facade reads the model's catalog row on every call.
 pub(in crate::services::task_flow) struct GatewayModelRoute {
@@ -58,7 +57,7 @@ impl GatewayRoute {
         let default_for_binding = build_context
             .gateway
             .vendor_of(&gateway_binding)
-            .unwrap_or(crate::services::llm_gateway::GatewayVendor::OpenaiCodex)
+            .unwrap_or(llm_gateway::GatewayVendor::OpenaiCodex)
             .default_base_url();
         let default_openai = crate::config::defaults::default_openai_base_url();
         let base_url = (!resolved.base_url.trim().is_empty())
@@ -111,7 +110,7 @@ impl GatewayRoute {
 }
 
 pub(super) fn call_error(error: GatewayCallError) -> super::observe::CallFailure {
-    use crate::services::llm_gateway::{FailureKind, GatewayCallErrorKind, NoLease};
+    use ::llm_gateway::{FailureKind, GatewayCallErrorKind, NoLease};
     use crate::services::provider::health::HealthSignalKind;
     use orchestrator::GatewayError;
 
@@ -151,7 +150,7 @@ pub(super) fn call_error(error: GatewayCallError) -> super::observe::CallFailure
 /// A refusal before any account is leased means the catalog does not serve the model (G5), so
 /// the agent sees the provider as unavailable.
 pub(super) fn model_call_error(error: GatewayCallError) -> super::observe::CallFailure {
-    use crate::services::llm_gateway::{FailureKind, GatewayCallErrorKind};
+    use ::llm_gateway::{FailureKind, GatewayCallErrorKind};
     use orchestrator::GatewayError;
 
     let refused_before_lease = error.account_key.is_none()

@@ -6,8 +6,8 @@ use crate::{
     app::AppState,
     config::OrchestratorSectionConfig,
     providers::llm::gateway::TimeoutProfile,
-    services::llm_gateway::{GatewayModel, GatewayModels, GatewayVendor},
-};
+    };
+use ::llm_gateway::{GatewayModel, GatewayModels, GatewayVendor};
 
 use super::{MuseCatalogOptions, ResolvedLlmProvider};
 

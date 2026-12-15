@@ -8,7 +8,7 @@ use super::muse_provider::MuseProvider;
 use crate::providers::llm::{
     AgentTaskError, AgentTaskProvider, AgentTurnOutput, AgentTurnRequest, OperationJournal,
 };
-use crate::services::llm_gateway::{
+use llm_gateway::{
     AttemptFailure, FailureKind, GatewayCallErrorKind, GatewayLease, GatewayVendor, NoLease,
 };
 
@@ -69,7 +69,7 @@ impl AgentTaskProvider for MuseProvider {
             .clone()
             .or_else(|| job.account_hint());
         if let Some(key) = pinned.as_ref() {
-            self.ensure_muse_vendor(&crate::services::llm_gateway::GatewayBinding::Account(
+            self.ensure_muse_vendor(&llm_gateway::GatewayBinding::Account(
                 key.clone(),
             ))
             .map_err(|_| AgentTaskError::Rejected("Muse account vendor changed".into()))?;

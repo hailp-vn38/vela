@@ -3,10 +3,10 @@ use crate::{
     config::{DatabaseConfig, OrchestratorSectionConfig},
     providers::config_catalog::ProviderRef,
     services::{
-        llm_gateway::{GatewayModelSettings, GatewayModels, ModelRef},
         task_flow::gateway_model_entries,
     },
 };
+use ::llm_gateway::{GatewayModelSettings, GatewayModels, ModelRef};
 
 async fn database_with_template() -> Database {
     let database = Database::connect(&DatabaseConfig {

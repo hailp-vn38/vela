@@ -19,7 +19,7 @@ use crate::config::DatabaseConfig;
 use crate::database::Database;
 use crate::database::credentials::CredentialCipher;
 use crate::providers::llm::gateway::{LlmGatewayConfig, MuseProvider};
-use crate::services::llm_gateway::{
+use llm_gateway::{
     FakeOAuthVendorDriver, GatewayBinding, GatewayVendor, ImportCookieAccountRequest,
     LlmGatewayHub, OAuthVendorDriver,
 };
@@ -566,7 +566,7 @@ pub(super) async fn build_gateway_muse_provider(
         let priority = 100i64.saturating_sub(idx as i64 * 10);
         hub.update_account(
             &acc.account_key,
-            crate::services::llm_gateway::UpdateGatewayAccountPatch {
+            llm_gateway::UpdateGatewayAccountPatch {
                 label: None,
                 enabled: None,
                 priority: Some(priority),

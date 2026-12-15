@@ -16,11 +16,11 @@ use crate::{
     config::DatabaseConfig,
     database::{Database, credentials::CredentialCipher},
     providers::llm::{LlmError, LlmEvent, LlmOperation, LlmProvider, LlmRequest},
-    services::llm_gateway::{
+    };
+use ::llm_gateway::{
         FakeOAuthVendorDriver, GatewayBinding, GatewayVendor, ImportCookieAccountRequest,
         LlmGatewayHub, OAuthCallbackSubmission, OAuthVendorDriver, StartOAuthLoginRequest,
-    },
-};
+    };
 
 use super::{
     GatewayHttpProvider, GatewayProvider, LlmGatewayConfig, LlmGatewayProvider, MuseProvider,
@@ -600,7 +600,7 @@ async fn llm_gateway_provider_executes_muse_chat_vision_image_video_and_rotates_
         .expect("acc1");
     hub.update_account(
         &acc1.account_key,
-        crate::services::llm_gateway::UpdateGatewayAccountPatch {
+        llm_gateway::UpdateGatewayAccountPatch {
             label: None,
             enabled: None,
             priority: Some(10),
@@ -950,7 +950,7 @@ async fn late_bound_account_reloads_into_muse_provider_and_calls_it() {
         .await
         .expect("import Muse account");
     let leases = hub.leases();
-    leases.replace_records(crate::services::llm_gateway::leases::GatewayRecords::default());
+    leases.replace_records(llm_gateway::leases::GatewayRecords::default());
 
     let fake_account = FakeVmAccount::new(vec![FakeStreamTurn::chat_reply(
         vec!["Muse response"],
@@ -1019,7 +1019,7 @@ async fn account_binding_rejects_a_replacement_account_with_another_vendor() {
     records.rebuild_vendor_index();
     leases.replace_records(records);
     recreated.vendor = GatewayVendor::Gemini;
-    let mut records = crate::services::llm_gateway::leases::GatewayRecords::default();
+    let mut records = llm_gateway::leases::GatewayRecords::default();
     records.accounts.insert(account.account_key, recreated);
     records.rebuild_vendor_index();
     leases.replace_records(records);

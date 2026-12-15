@@ -22,14 +22,14 @@ use crate::{
         ProviderBuildContext, config_catalog::ProviderRef, llm::metered::LlmOutcomeObserver,
     },
     services::{
-        llm_gateway::{
-            FakeOAuthVendorDriver, GatewayBinding, GatewayVendor, LlmGatewayHub, OAuthVendorDriver,
-            StartOAuthLoginRequest,
-        },
         llm_usage::{LlmUsageLedger, UsageBucket, UsageFilter},
         provider::health::{HealthSignal, HealthSignalKind},
     },
 };
+use ::llm_gateway::{
+            FakeOAuthVendorDriver, GatewayBinding, GatewayVendor, LlmGatewayHub, OAuthVendorDriver,
+            StartOAuthLoginRequest,
+        };
 
 use super::{TEXT_STREAM, TOOL_STREAM, build, provider, request, serve, sse_router};
 

@@ -2,9 +2,9 @@ use std::sync::Arc;
 
 use super::super::client::{MuseVmClient, MuseVmTransport, VmError};
 use super::{SharedMusePool, UpstreamFailureKind};
-use crate::services::llm_gateway::vendors::muse::browser_bootstrap::extract_wss_via_browser;
-use crate::services::llm_gateway::vendors::muse::config::{SITE_URL, format_cookie_header};
-use crate::services::llm_gateway::vendors::muse::credentials::{
+use llm_gateway::vendors::muse::browser_bootstrap::extract_wss_via_browser;
+use llm_gateway::vendors::muse::config::{SITE_URL, format_cookie_header};
+use llm_gateway::vendors::muse::credentials::{
     WSS_EXPIRY_BUFFER_SECS, fetch_wss_from_cookie_http, is_wss_valid,
 };
 

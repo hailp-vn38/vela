@@ -953,8 +953,8 @@ mod tests {
             serde_json::from_value(normalized).expect("normalized Gateway config");
         assert_eq!(gateway.base_url, None);
         assert_eq!(
-            gateway.endpoint_for(crate::services::llm_gateway::GatewayVendor::OpenaiCodex),
-            crate::services::llm_gateway::GatewayVendor::OpenaiCodex.default_base_url()
+            gateway.endpoint_for(llm_gateway::GatewayVendor::OpenaiCodex),
+            llm_gateway::GatewayVendor::OpenaiCodex.default_base_url()
         );
     }
 }

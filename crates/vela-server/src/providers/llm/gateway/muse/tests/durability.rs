@@ -10,7 +10,7 @@ use crate::providers::llm::gateway::MuseProvider;
 use crate::providers::llm::{
     DurableMediaProvider, LlmError, LlmOperation, OperationJournal, OperationState,
 };
-use crate::services::llm_gateway::{GatewayBinding, GatewayVendor};
+use llm_gateway::{GatewayBinding, GatewayVendor};
 use orchestrator::{OperationUpdate, ToolOperation, ToolOperationStatus};
 
 #[derive(Default)]

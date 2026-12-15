@@ -4,10 +4,8 @@ use orchestrator::{
     strip_thinking_blocks,
 };
 
-use crate::providers::llm::{
-    LlmEvent, TokenUsage,
-    gateway::provider::{GatewayCallStream, take_call_detail},
-};
+use crate::providers::llm::{LlmEvent, TokenUsage};
+use ::llm_gateway::{GatewayCallStream, wire::take_call_detail};
 
 use super::{observe::CallFailure, thinking::ThinkStreamFilter};
 

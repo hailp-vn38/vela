@@ -5,11 +5,11 @@ use crate::{
         ProviderBuildContext,
         llm::{
             LlmError,
-            gateway::provider::{GatewayCallStream, new_call_detail_sink},
         },
     },
     services::provider::health::HealthSignalKind,
 };
+use ::llm_gateway::{GatewayCallStream, wire::new_call_detail_sink};
 
 use super::{
     super::agent_settings::ResolvedLlmProvider,

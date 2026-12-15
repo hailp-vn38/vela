@@ -391,7 +391,7 @@ fn start_provider_health_scheduler(state: &AppState) {
 /// built so database providers resolve credentials through the same hub the runtime uses.
 struct GatewayWiring {
     usage_ledger: Arc<crate::services::llm_usage::LlmUsageLedger>,
-    hub: Arc<crate::services::llm_gateway::LlmGatewayHub>,
+    hub: Arc<llm_gateway::LlmGatewayHub>,
     build_context: ProviderBuildContext,
     metering: crate::providers::llm::metered::MeteringDeps,
     health_target: ProviderHealthTarget,
@@ -417,7 +417,7 @@ impl GatewayWiring {
             news_database_path(&config.database.url),
         );
         let hub = Arc::new(
-            crate::services::llm_gateway::LlmGatewayHub::new(
+            llm_gateway::LlmGatewayHub::new(
                 Some(database.pool().clone()),
                 Arc::clone(secret_resolver),
             )

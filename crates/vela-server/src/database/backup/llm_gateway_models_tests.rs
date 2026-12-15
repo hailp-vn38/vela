@@ -5,8 +5,8 @@ use super::*;
 use crate::{
     config::DatabaseConfig,
     database::{Database, credentials::CredentialCipher, llm_gateway_migration},
-    services::llm_gateway::{GatewayModelSettings, GatewayModels, ModelRef},
-};
+    };
+use ::llm_gateway::{GatewayModelSettings, GatewayModels, ModelRef};
 use std::collections::BTreeMap;
 
 fn cleanup_db_file(path: &std::path::Path) {

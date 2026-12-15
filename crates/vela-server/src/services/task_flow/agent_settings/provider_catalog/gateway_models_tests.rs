@@ -1,8 +1,8 @@
 use super::*;
 use crate::{
     providers::llm::gateway::TimeoutProfile,
-    services::llm_gateway::{GatewayModelSettings, ModelRef},
-};
+    };
+use ::llm_gateway::{GatewayModelSettings, ModelRef};
 
 fn row(model_ref: &str, options_json: Option<&str>) -> GatewayModel {
     let mut settings = GatewayModelSettings::new(

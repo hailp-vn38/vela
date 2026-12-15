@@ -9,13 +9,13 @@ use crate::{
         AsrInstanceConfig, LlmInstanceConfig, RuntimeConfig, TtsInstanceConfig, VadInstanceConfig,
     },
     providers::{AsrProvider, LlmProvider, ProviderLoadError, TtsProvider, VadProvider},
-    services::llm_gateway::{GatewayLeases, LlmGatewayHub},
-};
+    };
+use ::llm_gateway::{GatewayLeases, LlmGatewayHub};
 
 pub(crate) type PersistMuseRuntimeCredential = Arc<
     dyn Fn(
             String,
-            crate::services::llm_gateway::vendors::muse::config::MuseAccountCredential,
+            llm_gateway::vendors::muse::config::MuseAccountCredential,
             Option<String>,
         ) -> BoxFuture<'static, ()>
         + Send

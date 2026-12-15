@@ -11,8 +11,8 @@ use crate::{
             LlmRequest, capability_tags_support, collect_chat_stream, effective_capability_tags,
         },
     },
-    services::llm_gateway::{CallMode, Gateway, GatewayCallError, GatewayVendor, ModelRef},
-};
+    };
+use ::llm_gateway::{CallMode, Gateway, GatewayCallError, GatewayVendor, ModelRef};
 
 use super::super::config::LlmGatewayConfig;
 use super::{

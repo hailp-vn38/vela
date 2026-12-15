@@ -2,8 +2,8 @@ use crate::{
     providers::llm::{
         GenerationOverrides, LlmError, LlmEventStream, LlmRequest, effective_generation,
     },
-    services::llm_gateway::GatewayCallError,
-};
+    };
+use ::llm_gateway::GatewayCallError;
 
 use super::super::config::LlmGatewayConfig;
 use super::{GatewayCallStream, GatewayHttpProvider, log_gateway_call_error};

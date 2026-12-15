@@ -1,7 +1,7 @@
 use crate::{
     providers::{ProviderBuildContext, llm::LlmCapabilityTag, llm::LlmProvider},
-    services::llm_gateway::ModelRef,
-};
+    };
+use ::llm_gateway::ModelRef;
 
 use super::super::super::config::LlmGatewayConfig;
 use super::{Backend, GatewayLlmProvider};

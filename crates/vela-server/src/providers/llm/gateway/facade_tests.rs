@@ -18,11 +18,11 @@ use url::Url;
 
 use crate::{
     providers::llm::{LlmProvider, LlmRequest},
-    services::llm_gateway::{
+    };
+use ::llm_gateway::{
         CallOptions, Gateway, GatewayBinding, GatewayVendor, OAuthCallbackSubmission,
         StartOAuthLoginRequest,
-    },
-};
+    };
 
 use super::{GatewayHttpProvider, LlmGatewayConfig, tests::create_test_hub};
 

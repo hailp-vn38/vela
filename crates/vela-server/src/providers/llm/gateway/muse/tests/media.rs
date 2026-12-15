@@ -964,8 +964,8 @@ async fn restart_restores_job_session() {
 
     let account_key = provider
         .test_hub()
-        .acquire_lease(&crate::services::llm_gateway::GatewayBinding::Pool(
-            crate::services::llm_gateway::GatewayVendor::Muse,
+        .acquire_lease(&llm_gateway::GatewayBinding::Pool(
+            llm_gateway::GatewayVendor::Muse,
         ))
         .expect("lease")
         .account_key;

@@ -13,11 +13,11 @@ use crate::{
         DurableMediaProvider, LlmCapabilityTag, LlmError, LlmEvent, LlmEventStream, LlmOperation,
         LlmOutput, LlmProvider, LlmRequest, OperationJournal, OperationState, ReferenceImage,
     },
-    services::llm_gateway::{
+    };
+use ::llm_gateway::{
         AttemptFailure, FailureKind, GatewayBinding, GatewayCallError, GatewayCallErrorKind,
         GatewayLease, GatewayVendor, NoLease,
-    },
-};
+    };
 
 use super::super::{
     config::LlmGatewayConfig,

@@ -2,7 +2,7 @@
 //! tagged `chat`. A snapshot is reused until a row or an alias changes.
 
 use super::InferenceError;
-use crate::services::llm_gateway::{GatewayModel, GatewayModels, GatewayVendor};
+use llm_gateway::{GatewayModel, GatewayModels, GatewayVendor};
 use sqlx::SqlitePool;
 use std::collections::{HashMap, hash_map::DefaultHasher};
 use std::hash::{Hash, Hasher};

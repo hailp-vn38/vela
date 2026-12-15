@@ -14,7 +14,7 @@ use crate::providers::llm::{
     AgentOutputKind, AgentTaskError, AgentTurnAction, AgentTurnRequest, LlmError, LlmGatewayConfig,
     LlmProvider, MuseProvider, OperationJournal,
 };
-use crate::services::llm_gateway::LlmGatewayHub;
+use llm_gateway::LlmGatewayHub;
 
 struct ProbeJournal {
     operation: Mutex<ToolOperation>,

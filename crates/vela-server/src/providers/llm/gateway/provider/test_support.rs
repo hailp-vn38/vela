@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use crate::{
     providers::{factory::ProviderBuildContext, llm::LlmError},
-    services::llm_gateway::LlmGatewayHub,
-};
+    };
+use ::llm_gateway::LlmGatewayHub;
 
 use super::super::muse::client::MuseVmTransport;
 use super::{ADAPTER_NAME, GatewayHttpProvider, GatewayProvider, LlmGatewayConfig, MuseProvider};

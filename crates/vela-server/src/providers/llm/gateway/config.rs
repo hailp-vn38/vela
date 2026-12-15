@@ -8,8 +8,8 @@ use url::Url;
 use crate::{
     config::defaults::default_llm_timeout_ms,
     providers::llm::{valid_generation_bounds, valid_llm_tags},
-    services::llm_gateway::{GatewayBinding, GatewayVendor},
-};
+    };
+use ::llm_gateway::{GatewayBinding, GatewayVendor};
 
 pub const ADAPTER_NAME: &str = "llm_gateway";
 

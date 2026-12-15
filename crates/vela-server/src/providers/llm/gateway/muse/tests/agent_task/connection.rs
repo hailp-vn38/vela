@@ -1,5 +1,5 @@
 use super::*;
-use crate::services::llm_gateway::{GatewayBinding, GatewayCallOutcome, GatewayVendor};
+use llm_gateway::{GatewayBinding, GatewayCallOutcome, GatewayVendor};
 
 #[tokio::test]
 async fn agent_task_gateway_maps_pool_reauth_to_needs_reauth() {
@@ -108,7 +108,7 @@ async fn agent_task_gateway_pinned_auth_failure_never_selects_another_account() 
     replay(&mut saved, &journal);
     provider.test_hub().report_outcome(
         saved.operation.account_key.as_deref().unwrap(),
-        crate::services::llm_gateway::GatewayCallOutcome::Unauthorized,
+        llm_gateway::GatewayCallOutcome::Unauthorized,
     );
     assert_eq!(
         provider
@@ -187,7 +187,7 @@ async fn agent_task_gateway_quota_cooldown_collects_on_pinned_account() {
     replay(&mut req, &journal);
     provider.test_hub().report_outcome(
         req.operation.account_key.as_deref().unwrap(),
-        crate::services::llm_gateway::GatewayCallOutcome::RateLimited {
+        llm_gateway::GatewayCallOutcome::RateLimited {
             retry_after_secs: Some(3600),
         },
     );

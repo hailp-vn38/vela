@@ -7,8 +7,8 @@ use crate::{
         LlmOperation, LlmOutput, LlmProvider, LlmRequest, capability_tags_support,
         effective_capability_tags,
     },
-    services::llm_gateway::{GatewayBinding, GatewayLeases, GatewayVendor},
-};
+    };
+use ::llm_gateway::{GatewayBinding, GatewayLeases, GatewayVendor};
 
 use super::super::config::LlmGatewayConfig;
 use super::{GatewayHttpProvider, muse_provider::MuseProvider};
@@ -129,8 +129,8 @@ impl LateBoundGatewayProvider {
         effective_cfg: &LlmGatewayConfig,
         request: &LlmRequest,
         strict_completion: bool,
-    ) -> Result<super::GatewayCallStream, crate::services::llm_gateway::GatewayCallError> {
-        use crate::services::llm_gateway::{GatewayCallError, GatewayCallErrorKind, NoLease};
+    ) -> Result<super::GatewayCallStream, llm_gateway::GatewayCallError> {
+        use ::llm_gateway::{GatewayCallError, GatewayCallErrorKind, NoLease};
 
         let bound = self.bind().map_err(|error| {
             super::gateway_call_error_from_llm(error, &effective_cfg.gateway_binding)

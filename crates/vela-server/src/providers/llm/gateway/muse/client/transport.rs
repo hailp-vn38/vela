@@ -135,7 +135,7 @@ impl MuseVmTransport for WsNoiseVmTransport {
         req.headers_mut().insert(
             "User-Agent",
             HeaderValue::from_static(
-                crate::services::llm_gateway::vendors::muse::credentials::DEFAULT_USER_AGENT,
+                llm_gateway::vendors::muse::credentials::DEFAULT_USER_AGENT,
             ),
         );
 

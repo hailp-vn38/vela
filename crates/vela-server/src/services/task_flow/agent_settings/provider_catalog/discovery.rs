@@ -8,13 +8,13 @@ use super::{MuseCatalogOptions, ResolvedLlmProvider, default_orchestrator_provid
 
 fn gateway_base_url(
     state: &AppState,
-    binding: &crate::services::llm_gateway::GatewayBinding,
+    binding: &llm_gateway::GatewayBinding,
 ) -> String {
     state
         .provider_build_context
         .gateway
         .vendor_of(binding)
-        .unwrap_or(crate::services::llm_gateway::GatewayVendor::OpenaiCodex)
+        .unwrap_or(llm_gateway::GatewayVendor::OpenaiCodex)
         .default_base_url()
         .to_owned()
 }
@@ -195,8 +195,8 @@ fn collect_config_llm_providers(
                 let tags = if gw.tags.is_none()
                     && matches!(
                         &gw.gateway_binding,
-                        crate::services::llm_gateway::GatewayBinding::Pool(
-                            crate::services::llm_gateway::GatewayVendor::Muse
+                        llm_gateway::GatewayBinding::Pool(
+                            llm_gateway::GatewayVendor::Muse
                         )
                     ) {
                     vec![
@@ -304,7 +304,7 @@ async fn collect_db_llm_providers(
                 let parsed_binding = parsed
                     .get("gateway_binding")
                     .and_then(Value::as_str)
-                    .and_then(|s| crate::services::llm_gateway::GatewayBinding::parse(s).ok());
+                    .and_then(|s| llm_gateway::GatewayBinding::parse(s).ok());
                 let url = parsed
                     .get("base_url")
                     .and_then(Value::as_str)
@@ -326,7 +326,7 @@ async fn collect_db_llm_providers(
                 let Some(binding) = parsed
                     .get("gateway_binding")
                     .and_then(Value::as_str)
-                    .and_then(|s| crate::services::llm_gateway::GatewayBinding::parse(s).ok())
+                    .and_then(|s| llm_gateway::GatewayBinding::parse(s).ok())
                 else {
                     continue;
                 };

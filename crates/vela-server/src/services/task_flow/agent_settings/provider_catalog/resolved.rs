@@ -16,7 +16,7 @@ pub struct ResolvedLlmProvider {
     pub base_url: String,
     /// Wrapped in [`SecretString`] so `Debug` output is always redacted (`[REDACTED]`).
     pub api_key: Option<SecretString>,
-    pub gateway_binding: Option<crate::services::llm_gateway::GatewayBinding>,
+    pub gateway_binding: Option<llm_gateway::GatewayBinding>,
     pub timeout_ms: u64,
     pub timeout_profile: Option<crate::providers::llm::gateway::TimeoutProfile>,
     pub first_byte_ms: Option<u64>,
@@ -29,7 +29,7 @@ pub struct ResolvedLlmProvider {
     pub tags: Vec<String>,
     pub muse_options: Option<MuseCatalogOptions>,
     /// The `llm_gateway_models` row this entry serves, for `gateway:<model ref>` entries.
-    pub gateway_model: Option<crate::services::llm_gateway::ModelRef>,
+    pub gateway_model: Option<llm_gateway::ModelRef>,
 }
 
 impl ResolvedLlmProvider {
@@ -59,17 +59,17 @@ impl ResolvedLlmProvider {
             || crate::database::secrets::adapter_supports_credential(&self.adapter)
     }
 
-    pub fn gateway_binding(&self) -> Option<crate::services::llm_gateway::GatewayBinding> {
+    pub fn gateway_binding(&self) -> Option<llm_gateway::GatewayBinding> {
         self.gateway_binding.clone()
     }
 
     pub fn is_muse_provider(&self) -> bool {
         self.gateway_model.as_ref().is_some_and(|model| {
-            model.vendor() == crate::services::llm_gateway::GatewayVendor::Muse
+            model.vendor() == llm_gateway::GatewayVendor::Muse
         }) || matches!(
             self.gateway_binding,
-            Some(crate::services::llm_gateway::GatewayBinding::Pool(
-                crate::services::llm_gateway::GatewayVendor::Muse
+            Some(llm_gateway::GatewayBinding::Pool(
+                llm_gateway::GatewayVendor::Muse
             ))
         )
     }
@@ -78,7 +78,7 @@ impl ResolvedLlmProvider {
     /// rows carry no base URL, so `base_url` is empty and the vendor default applies.
     pub(crate) fn gateway_config(
         &self,
-        model: &crate::services::llm_gateway::ModelRef,
+        model: &llm_gateway::ModelRef,
     ) -> crate::providers::llm::LlmGatewayConfig {
         crate::providers::llm::LlmGatewayConfig {
             gateway_binding: model.binding(),

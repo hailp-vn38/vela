@@ -22,8 +22,8 @@ use crate::{
         },
         openai::config::OpenAiConfig,
     },
-    services::llm_gateway::{GatewayBinding, GatewayModelSettings, GatewayVendor, ModelRef},
-};
+    };
+use ::llm_gateway::{GatewayBinding, GatewayModelSettings, GatewayVendor, ModelRef};
 
 const LLM_GATEWAY_ADAPTER: &str = "llm_gateway";
 const MUSE_TAGS: [&str; 4] = ["chat", "vision", "image", "video"];

@@ -22,9 +22,9 @@ use crate::{
             metered::meter_llm,
         },
     },
-    services::llm_gateway::{GatewayModel, ModelRef},
     workers::{LlmRuntime, ProviderRuntimeAdmission},
 };
+use ::llm_gateway::{GatewayModel, ModelRef};
 
 /// The adapter name of a gateway model's snapshot. It is not a `providers` adapter.
 pub(crate) const GATEWAY_MODEL_ADAPTER: &str = "gateway";

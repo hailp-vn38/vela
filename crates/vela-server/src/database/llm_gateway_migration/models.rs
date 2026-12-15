@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use sqlx::SqlitePool;
 
 use super::{MigrationError, MigrationReport, legacy::LegacyRow};
-use crate::services::llm_gateway::GatewayModels;
+use llm_gateway::GatewayModels;
 
 pub(super) async fn write_models(
     pool: &SqlitePool,

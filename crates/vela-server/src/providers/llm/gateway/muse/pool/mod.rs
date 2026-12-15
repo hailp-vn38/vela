@@ -27,7 +27,7 @@ pub(crate) use self::lease::VmOperationLease;
 pub(crate) use self::types::{ConversationTurn, HotConversation, UpstreamFailureKind};
 use super::client::{MuseVmTransport, WsNoiseVmTransport};
 use crate::providers::{ProviderBuildContext, factory::PersistMuseRuntimeCredential};
-use crate::services::llm_gateway::vendors::muse::config::{MuseAccountCredential, parse_accounts};
+use llm_gateway::vendors::muse::config::{MuseAccountCredential, parse_accounts};
 
 pub(super) struct PoolState {
     pub(super) accounts: Vec<MuseAccountState>,

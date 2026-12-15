@@ -14,12 +14,12 @@ use crate::{
         registry::HealthProbe,
     },
     services::{
-        llm_gateway::{GatewayBinding, GatewayLeases},
         provider_runtime::{
             ProviderIdentity, ProviderRuntimeManager, ProviderVersion, RuntimeState,
         },
     },
 };
+use ::llm_gateway::{GatewayBinding, GatewayLeases};
 
 use super::{HealthSignalKind, ProbeOutcome, Prober};
 
@@ -238,24 +238,24 @@ fn runtime_state_outcome(state: RuntimeState) -> ProbeOutcome {
 }
 
 #[cfg(test)]
-fn gateway_failure_kind(error: &crate::services::llm_gateway::GatewayError) -> HealthSignalKind {
+fn gateway_failure_kind(error: &llm_gateway::GatewayError) -> HealthSignalKind {
     match error {
-        crate::services::llm_gateway::GatewayError::AccountReauthRequired
-        | crate::services::llm_gateway::GatewayError::CredentialInvalid => {
+        llm_gateway::GatewayError::AccountReauthRequired
+        | llm_gateway::GatewayError::CredentialInvalid => {
             HealthSignalKind::Unauthorized
         }
-        crate::services::llm_gateway::GatewayError::AccountCoolingDown => {
+        llm_gateway::GatewayError::AccountCoolingDown => {
             HealthSignalKind::RateLimited
         }
         _ => HealthSignalKind::UpstreamError,
     }
 }
 
-fn gateway_lease_failure_kind(error: &crate::services::llm_gateway::NoLease) -> HealthSignalKind {
+fn gateway_lease_failure_kind(error: &llm_gateway::NoLease) -> HealthSignalKind {
     match error {
-        crate::services::llm_gateway::NoLease::NeedsReauth => HealthSignalKind::Unauthorized,
-        crate::services::llm_gateway::NoLease::CoolingDown => HealthSignalKind::RateLimited,
-        crate::services::llm_gateway::NoLease::Unavailable => HealthSignalKind::UpstreamError,
+        llm_gateway::NoLease::NeedsReauth => HealthSignalKind::Unauthorized,
+        llm_gateway::NoLease::CoolingDown => HealthSignalKind::RateLimited,
+        llm_gateway::NoLease::Unavailable => HealthSignalKind::UpstreamError,
     }
 }
 

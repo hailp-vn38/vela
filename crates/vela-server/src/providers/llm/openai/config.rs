@@ -36,7 +36,7 @@ pub struct OpenAiConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tags: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub gateway_binding: Option<crate::services::llm_gateway::GatewayBinding>,
+    pub gateway_binding: Option<llm_gateway::GatewayBinding>,
 }
 
 impl Default for OpenAiConfig {
@@ -114,7 +114,7 @@ struct DesiredOpenAiConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     tags: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    gateway_binding: Option<crate::services::llm_gateway::GatewayBinding>,
+    gateway_binding: Option<llm_gateway::GatewayBinding>,
 }
 
 fn desired_timeout_ms() -> u64 {

@@ -384,7 +384,7 @@ async fn delete_remote_session(
             let Ok(lease) = leases.pin(&session.account_key) else {
                 return false;
             };
-            if lease.vendor != crate::services::llm_gateway::GatewayVendor::Muse {
+            if lease.vendor != llm_gateway::GatewayVendor::Muse {
                 return false;
             }
             super::SharedMusePool::for_gateway_lease_with_context(

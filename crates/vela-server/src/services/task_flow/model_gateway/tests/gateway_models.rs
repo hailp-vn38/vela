@@ -25,14 +25,14 @@ use crate::{
     database::{Database, credentials::CredentialCipher},
     providers::ProviderBuildContext,
     services::{
-        llm_gateway::{
-            FakeOAuthVendorDriver, GatewayBinding, GatewayModelSettings, GatewayModels,
-            GatewayVendor, LlmGatewayHub, ModelRef, OAuthCallbackSubmission, OAuthVendorDriver,
-            StartOAuthLoginRequest,
-        },
         task_flow::agent_settings::ResolvedLlmProvider,
     },
 };
+use ::llm_gateway::{
+            FakeOAuthVendorDriver, GatewayBinding, GatewayModelSettings, GatewayModels,
+            GatewayVendor, LlmGatewayHub, ModelRef, OAuthCallbackSubmission, OAuthVendorDriver,
+            StartOAuthLoginRequest,
+        };
 
 use super::super::ServerModelGateway;
 use super::{provider, request};

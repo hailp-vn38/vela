@@ -6,9 +6,9 @@ use crate::{
     database::{Database, credentials::CredentialCipher, secrets::SecretResolver},
     lifecycle::RuntimeLifecycle,
     providers::ProviderSet,
-    services::llm_gateway::{
-        FakeOAuthVendorDriver, GatewayVendor, LlmGatewayHub, OAuthVendorDriver,
-    },
+};
+use ::llm_gateway::{
+    FakeOAuthVendorDriver, GatewayVendor, LlmGatewayHub, OAuthVendorDriver,
 };
 use reqwest::StatusCode;
 use serde_json::{Value, json};
