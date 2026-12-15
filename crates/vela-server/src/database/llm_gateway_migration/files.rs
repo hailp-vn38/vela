@@ -1,0 +1,137 @@
+//! Provider refs stored outside the server database: `agent_settings.json` in the orchestrator
+//! store, the `agent_runs` history of `orchestrator.db`, and the news database. Each file is
+//! optional; a missing or unreadable one is logged and left alone.
+
+use std::{collections::BTreeMap, path::Path};
+
+use serde_json::Value;
+use sqlx::{ConnectOptions, Connection, SqliteConnection, sqlite::SqliteConnectOptions};
+
+pub(super) const AGENT_SETTINGS_FILE_NAME: &str = "agent_settings.json";
+const ORCHESTRATOR_DB_FILE: &str = "orchestrator.db";
+
+/// Replaces every string value that equals a legacy ref. Returns how many values changed. Only
+/// whole values match, so text that merely contains a ref is left alone.
+pub(crate) fn rewrite_refs_in_json(value: &mut Value, ref_map: &BTreeMap<String, String>) -> usize {
+    match value {
+        Value::String(text) => match ref_map.get(text.as_str()) {
+            Some(replacement) => {
+                *text = replacement.clone();
+                1
+            }
+            None => 0,
+        },
+        Value::Array(items) => items
+            .iter_mut()
+            .map(|item| rewrite_refs_in_json(item, ref_map))
+            .sum(),
+        Value::Object(fields) => fields
+            .values_mut()
+            .map(|field| rewrite_refs_in_json(field, ref_map))
+            .sum(),
+        _ => 0,
+    }
+}
+
+pub(super) fn rewrite_agent_settings(store_dir: &Path, ref_map: &BTreeMap<String, String>) -> usize {
+    let path = store_dir.join(AGENT_SETTINGS_FILE_NAME);
+    let Ok(raw) = std::fs::read_to_string(&path) else {
+        return 0;
+    };
+    let mut value: Value = match serde_json::from_str(&raw) {
+        Ok(value) => value,
+        Err(error) => {
+            tracing::warn!(error = %error, "llm gateway migration could not read agent settings");
+            return 0;
+        }
+    };
+    let changed = rewrite_refs_in_json(&mut value, ref_map);
+    if changed == 0 {
+        return 0;
+    }
+    let body = match serde_json::to_string_pretty(&value) {
+        Ok(body) => body,
+        Err(error) => {
+            tracing::warn!(error = %error, "llm gateway migration could not encode agent settings");
+            return 0;
+        }
+    };
+    if let Err(error) = std::fs::write(&path, body) {
+        tracing::warn!(error = %error, "llm gateway migration could not write agent settings");
+        return 0;
+    }
+    changed
+}
+
+pub(super) async fn rewrite_orchestrator_runs(
+    store_dir: &Path,
+    ref_map: &BTreeMap<String, String>,
+) -> usize {
+    let path = store_dir.join(ORCHESTRATOR_DB_FILE);
+    if !path.is_file() {
+        return 0;
+    }
+    let Some(mut connection) = open_existing(&path).await else {
+        return 0;
+    };
+    let mut changes = 0;
+    for (legacy, provider_ref) in ref_map {
+        let result = sqlx::query("UPDATE agent_runs SET provider_id = ? WHERE provider_id = ?")
+            .bind(provider_ref)
+            .bind(legacy)
+            .execute(&mut connection)
+            .await;
+        match result {
+            Ok(done) => changes += done.rows_affected() as usize,
+            Err(error) => {
+                tracing::warn!(error = %error, "llm gateway migration could not update run history");
+                break;
+            }
+        }
+    }
+    let _ = connection.close().await;
+    changes
+}
+
+pub(super) async fn rewrite_news_settings(
+    news_db: Option<&Path>,
+    ref_map: &BTreeMap<String, String>,
+) -> usize {
+    let Some(path) = news_db.filter(|path| path.is_file()) else {
+        return 0;
+    };
+    let Some(mut connection) = open_existing(path).await else {
+        return 0;
+    };
+    let mut changes = 0;
+    for (legacy, provider_ref) in ref_map {
+        let result = sqlx::query("UPDATE settings SET value = ? WHERE key = 'llm_provider' AND value = ?")
+            .bind(provider_ref)
+            .bind(legacy)
+            .execute(&mut connection)
+            .await;
+        match result {
+            Ok(done) => changes += done.rows_affected() as usize,
+            Err(error) => {
+                tracing::warn!(error = %error, "llm gateway migration could not update news settings");
+                break;
+            }
+        }
+    }
+    let _ = connection.close().await;
+    changes
+}
+
+/// Opens an existing SQLite file without creating it.
+async fn open_existing(path: &Path) -> Option<SqliteConnection> {
+    let options = SqliteConnectOptions::new()
+        .filename(path)
+        .create_if_missing(false);
+    match options.connect().await {
+        Ok(connection) => Some(connection),
+        Err(error) => {
+            tracing::warn!(error = %error, "llm gateway migration could not open a store file");
+            None
+        }
+    }
+}
