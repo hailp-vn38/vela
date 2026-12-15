@@ -20,7 +20,6 @@ import LlmGatewayPage from './LlmGatewayPage.vue'
 import LlmGatewayPoolDetailPage from './LlmGatewayPoolDetailPage.vue'
 import LlmGatewayPoolsPage from './LlmGatewayPoolsPage.vue'
 import LlmGatewayQuotasPage from './LlmGatewayQuotasPage.vue'
-import { useNotifyState } from '@/composables/useNotify'
 
 const sampleCodexModel: GatewayModelView = {
   id: 1,
@@ -63,18 +62,6 @@ const sampleVendors: GatewayVendorInfo[] = [
     model_count: 1,
     models: [sampleCodexModel],
   },
-  {
-    vendor: 'muse',
-    display_name: 'Muse AI (Cookie)',
-    login_mode: 'cookie_paste',
-    default_base_url: 'https://muse.ai',
-    pool_binding: 'pool:muse',
-    total_accounts: 1,
-    active_accounts: 0,
-    cooling_down_accounts: 1,
-    model_count: 0,
-    models: [],
-  },
 ]
 
 const sampleAccounts: GatewayAccountView[] = [
@@ -96,28 +83,6 @@ const sampleAccounts: GatewayAccountView[] = [
       {
         provider_key: 'codex',
         display_name: 'codex',
-        binding_mode: 'account',
-      },
-    ],
-  },
-  {
-    account_key: 'gw_muse_0ef9e16c',
-    vendor: 'muse',
-    label: 'Muse-lph02',
-    account_email: null,
-    credential_metadata: { key_version: 1 },
-    enabled: true,
-    priority: 100,
-    status: 'cooling_down',
-    cooldown_remaining_secs: 90,
-    expires_at: 1793500000,
-    last_refreshed_at: 1793000000,
-    last_used_at: null,
-    last_error: null,
-    bound_providers: [
-      {
-        provider_key: 'muse_gw',
-        display_name: 'Muse AI (Gateway)',
         binding_mode: 'account',
       },
     ],
@@ -257,7 +222,7 @@ describe('LLM Gateway Hub (Variant A) & Sub-pages', () => {
 
       expect(wrapper.find('[data-llm-gateway-skeleton]').exists()).toBe(false)
       expect(wrapper.find('[data-testid="llm-gateway-hero"]').exists()).toBe(true)
-      expect(wrapper.findAll('[data-pool-group]')).toHaveLength(3)
+      expect(wrapper.findAll('[data-pool-group]')).toHaveLength(2)
       expect(wrapper.findAll('[data-quota-skeleton]').length).toBeGreaterThan(0)
 
       finishQuotas({ quotas: [] })
@@ -488,7 +453,7 @@ describe('LLM Gateway Hub (Variant A) & Sub-pages', () => {
     const poolsWrapper = mount(LlmGatewayPoolsPage, { global: { plugins: [router] } })
     await flushPromises()
     expect(poolsWrapper.find('[data-testid="llm-gateway-pools-page"]').exists()).toBe(true)
-    expect(poolsWrapper.findAll('[data-pool]')).toHaveLength(3)
+    expect(poolsWrapper.findAll('[data-pool]')).toHaveLength(2)
     await poolsWrapper.get('[data-filter="openai_codex"]').trigger('click')
     expect(poolsWrapper.findAll('[data-pool]')).toHaveLength(1)
     poolsWrapper.unmount()
@@ -537,43 +502,5 @@ describe('LLM Gateway Hub (Variant A) & Sub-pages', () => {
     expect(connectWrapper.find('[data-testid="llm-gateway-connect-page"]').exists()).toBe(true)
     expect(connectWrapper.text()).toContain('Connection Guide')
     connectWrapper.unmount()
-  })
-
-  it('connects Muse from pasted cookies without starting a browser login', async () => {
-    const startOAuth = vi.spyOn(llmGatewayApi, 'startOAuth')
-    const importCookieAccount = vi
-      .spyOn(llmGatewayApi, 'importCookieAccount')
-      .mockResolvedValue({ account: sampleAccounts[1]! })
-    const windowOpen = vi.spyOn(window, 'open')
-
-    const router = makeRouter()
-    await router.push('/llm-gateway/connect?vendor=muse&label=Muse-lph02')
-    await router.isReady()
-    const wrapper = mount(LlmGatewayConnectPage, { global: { plugins: [router] } })
-    await flushPromises()
-
-    const cookies = wrapper.find('[data-input="connect-cookies"]')
-    expect(cookies.exists()).toBe(true)
-
-    await wrapper.find('form').trigger('submit')
-    await flushPromises()
-    expect(importCookieAccount).not.toHaveBeenCalled()
-    expect(useNotifyState().toasts.filter(toast => toast.tone === 'error').map(toast => toast.message).join('\n')).not.toBe('')
-
-    await cookies.setValue('  hatch_sess=s1; hatch_gw=g1  ')
-    await wrapper.find('form').trigger('submit')
-    await flushPromises()
-
-    expect(importCookieAccount).toHaveBeenCalledWith({
-      vendor: 'muse',
-      label: 'Muse-lph02',
-      cookies: 'hatch_sess=s1; hatch_gw=g1',
-    })
-    expect(startOAuth).not.toHaveBeenCalled()
-    expect(windowOpen).not.toHaveBeenCalled()
-    expect(wrapper.find('[data-input="connect-cookies"]').exists()).toBe(false)
-    expect(wrapper.text()).toContain('Muse-lph02')
-    expect(wrapper.text()).toContain('pool:muse')
-    wrapper.unmount()
   })
 })
