@@ -458,6 +458,7 @@ jwt_secret = "gw-draft-test-jwt-signing-secret-0123456789"
         temperature_percent: None,
         tags: vec!["chat".to_owned()],
         muse_options: None,
+        gateway_model: None,
     };
     let usage_db = Database::connect(&DatabaseConfig {
         url: "sqlite::memory:".into(),
@@ -488,6 +489,7 @@ jwt_secret = "gw-draft-test-jwt-signing-secret-0123456789"
         temperature_percent: None,
         tags: vec!["chat".to_owned()],
         muse_options: None,
+        gateway_model: None,
     };
     let gateway = crate::services::task_flow::ServerModelGateway::new(
         &[resolved_codex, resolved_claude],

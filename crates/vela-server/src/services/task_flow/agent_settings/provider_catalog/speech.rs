@@ -38,6 +38,7 @@ pub(super) async fn append_speech_provider_group(
             temperature_percent: None,
             tags: vec![kind.to_owned()],
             muse_options: None,
+            gateway_model: None,
         });
     }
 
@@ -72,6 +73,7 @@ pub(super) async fn append_speech_provider_group(
                 temperature_percent: None,
                 tags: vec![kind.to_owned()],
                 muse_options: None,
+                gateway_model: None,
             });
         }
     }
@@ -112,6 +114,7 @@ pub(super) async fn append_speech_provider_group(
             temperature_percent: None,
             tags: vec![kind.to_owned()],
             muse_options: None,
+            gateway_model: None,
         });
     }
 }

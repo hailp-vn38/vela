@@ -2,6 +2,7 @@
 //! `[providers.tts.instances]`, resident TTS runtimes, and the SQLite `providers` table.
 
 mod discovery;
+mod gateway_models;
 mod resolved;
 mod speech;
 
@@ -62,5 +63,6 @@ pub fn default_orchestrator_provider(cfg: &OrchestratorSectionConfig) -> Resolve
         temperature_percent: None,
         tags: vec!["chat".to_owned()],
         muse_options: None,
+        gateway_model: None,
     }
 }

@@ -27,6 +27,7 @@ fn resolved_llm_provider_exposes_capability_tags_and_enforces_agent_compatibilit
         temperature_percent: None,
         tags: vec!["chat".into(), "vision".into()],
         muse_options: None,
+        gateway_model: None,
     };
     let image_only_provider = ResolvedLlmProvider {
         provider_ref: "llm_image".into(),
@@ -48,6 +49,7 @@ fn resolved_llm_provider_exposes_capability_tags_and_enforces_agent_compatibilit
         temperature_percent: None,
         tags: vec!["image".into()],
         muse_options: None,
+        gateway_model: None,
     };
 
     let summary = chat_provider.to_json_summary();
@@ -91,6 +93,7 @@ fn resolved_llm_provider_exposes_capability_tags_and_enforces_agent_compatibilit
         temperature_percent: None,
         tags: vec!["video".into()],
         muse_options: None,
+        gateway_model: None,
     };
     let audio_only_provider = ResolvedLlmProvider {
         provider_ref: "llm_audio".into(),
@@ -112,6 +115,7 @@ fn resolved_llm_provider_exposes_capability_tags_and_enforces_agent_compatibilit
         temperature_percent: None,
         tags: vec!["audio".into()],
         muse_options: None,
+        gateway_model: None,
     };
     let mut catalog = catalog;
     catalog.push(video_only_provider);
@@ -432,6 +436,7 @@ fn muse_gateway_provider_in_catalog_supports_media_and_custom_executor() {
                 account_concurrency: 2,
             },
         ),
+        gateway_model: None,
     };
 
     assert!(muse_prov.supports_tag("image"));
