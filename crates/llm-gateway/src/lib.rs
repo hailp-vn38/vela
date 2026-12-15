@@ -11,9 +11,11 @@ pub mod wire;
 
 mod clock;
 mod llm_error;
+mod model_ref;
 mod store;
 
 pub use gateway::{CallOptions, Gateway, GatewayCallStream, http_client};
+pub use model_ref::{ModelRef, ModelRefError};
 
 #[cfg(test)]
 mod tests;

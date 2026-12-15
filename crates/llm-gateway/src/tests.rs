@@ -91,6 +91,7 @@ mod account_health;
 mod account_lifecycle;
 mod gateway_call;
 mod invariants;
+mod model_ref;
 mod muse_runtime;
 mod oauth;
 mod quotas;
