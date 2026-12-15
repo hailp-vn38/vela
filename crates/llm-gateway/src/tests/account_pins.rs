@@ -1,19 +1,20 @@
 use super::*;
-use crate::{GatewayPinSource, GatewayPinnedModel, ModelRef};
+use crate::{GatewayPin, GatewayPinSource};
 
 /// A pin source that returns a fixed list, as vela-server does from its stored refs.
-struct FixedPins(Vec<GatewayPinnedModel>);
+struct FixedPins(Vec<GatewayPin>);
 
 #[async_trait::async_trait]
 impl GatewayPinSource for FixedPins {
-    async fn pinned_models(&self) -> Vec<GatewayPinnedModel> {
+    async fn pins(&self) -> Vec<GatewayPin> {
         self.0.clone()
     }
 }
 
-fn pinned(model_ref: &str, display_name: &str) -> GatewayPinnedModel {
-    GatewayPinnedModel {
-        model_ref: ModelRef::parse(model_ref).expect("model ref"),
+fn pin(account_key: &str, provider_key: &str, display_name: &str) -> GatewayPin {
+    GatewayPin {
+        account_key: account_key.to_owned(),
+        provider_key: provider_key.to_owned(),
         display_name: display_name.to_owned(),
     }
 }
@@ -47,11 +48,12 @@ async fn account_screen_lists_only_the_gateway_refs_that_pin_it() {
         .await
         .expect("account");
     let other_account = format!("{}_other", account.account_key);
+    let own_ref = format!("gateway:cx/gpt-6-luna@{}", account.account_key);
     let hub = hub.with_pin_source(Arc::new(FixedPins(vec![
-        pinned(&format!("cx/gpt-6-luna@{}", account.account_key), "GPT-6 Luna"),
-        pinned(&format!("cx/gpt-6-luna@{}", account.account_key), "GPT-6 Luna"),
-        pinned("cx/gpt-5.6-luna", "GPT-5.6 Luna"),
-        pinned(&format!("cx/gpt-5.6-luna@{other_account}"), "GPT-5.6 Luna"),
+        pin(&account.account_key, &own_ref, "GPT-6 Luna"),
+        pin(&account.account_key, &own_ref, "GPT-6 Luna"),
+        pin(&other_account, "gateway:cx/gpt-5.6-luna@other", "GPT-5.6 Luna"),
+        pin(&account.account_key, "llm_legacy_pinned", "Legacy row"),
     ])));
 
     let views = hub
@@ -74,9 +76,11 @@ async fn account_screen_lists_only_the_gateway_refs_that_pin_it() {
             )
         })
         .collect();
-    let expected_key = format!("gateway:cx/gpt-6-luna@{}", account.account_key);
     assert_eq!(
         bound,
-        vec![(expected_key, "GPT-6 Luna".to_owned(), "account".to_owned())]
+        vec![
+            (own_ref, "GPT-6 Luna".to_owned(), "account".to_owned()),
+            ("llm_legacy_pinned".to_owned(), "Legacy row".to_owned(), "account".to_owned()),
+        ]
     );
 }

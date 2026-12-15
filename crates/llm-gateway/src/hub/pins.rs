@@ -1,19 +1,20 @@
-//! Pinned refs: the `gateway:<model ref>@<account>` refs that stored settings name. The account
-//! screen lists them. The crate does not read those settings (G3); vela-server supplies them.
+//! Pins: the provider refs that pin an account, which the account screen lists and the account
+//! delete guard counts. The crate does not read the settings that name them (G3); vela-server
+//! supplies them.
 
 use async_trait::async_trait;
 
-use crate::ModelRef;
-
-/// A model ref that a stored setting pins to an account, with the model's display name.
+/// One provider ref that pins an account, with the ref's display name.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GatewayPinnedModel {
-    pub model_ref: ModelRef,
+pub struct GatewayPin {
+    pub account_key: String,
+    /// The ref as the server shows it, for example `gateway:cx/gpt-6-luna@<account>`.
+    pub provider_key: String,
     pub display_name: String,
 }
 
-/// Lists the pinned refs. Without a source the hub lists no pins.
+/// Lists the pins. Without a source the hub lists none.
 #[async_trait]
 pub trait GatewayPinSource: Send + Sync {
-    async fn pinned_models(&self) -> Vec<GatewayPinnedModel>;
+    async fn pins(&self) -> Vec<GatewayPin>;
 }

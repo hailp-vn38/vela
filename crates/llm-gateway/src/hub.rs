@@ -175,7 +175,7 @@ mod quotas;
 mod refresh;
 mod runtime_credentials;
 
-pub use pins::{GatewayPinSource, GatewayPinnedModel};
+pub use pins::{GatewayPin, GatewayPinSource};
 pub use call::{
     AttemptFailure, FailureKind, GatewayCallError, GatewayCallErrorKind, GatewayCallOk, NoLease,
 };

@@ -112,8 +112,7 @@ impl LlmGatewayHub {
         }
     }
 
-    /// The `account:<key>` groups of the account screen: each pinned ref lists under the account
-    /// it pins. Refs without `@account` pin nothing and are not listed.
+    /// The `account:<key>` groups of the account screen: each pin lists under the account it pins.
     pub(super) async fn load_bound_providers(
         &self,
     ) -> HashMap<String, Vec<GatewayBoundProviderRef>> {
@@ -121,18 +120,14 @@ impl LlmGatewayHub {
         let Some(source) = &self.pins else {
             return map;
         };
-        for pinned in source.pinned_models().await {
-            let Some(account_key) = pinned.model_ref.account() else {
-                continue;
-            };
-            let provider_key = format!("gateway:{}", pinned.model_ref);
-            let entries = map.entry(format!("account:{account_key}")).or_default();
-            if entries.iter().any(|entry| entry.provider_key == provider_key) {
+        for pin in source.pins().await {
+            let entries = map.entry(format!("account:{}", pin.account_key)).or_default();
+            if entries.iter().any(|entry| entry.provider_key == pin.provider_key) {
                 continue;
             }
             entries.push(GatewayBoundProviderRef {
-                provider_key,
-                display_name: pinned.display_name,
+                provider_key: pin.provider_key,
+                display_name: pin.display_name,
                 binding_mode: "account".to_owned(),
             });
         }
