@@ -337,3 +337,7 @@ fn gateway_call_error_from_llm(error: LlmError, binding: &GatewayBinding) -> Gat
 #[cfg(test)]
 #[path = "gateway_llm_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "gateway_llm_gate_tests.rs"]
+mod gate_tests;

@@ -1,13 +1,15 @@
 use std::{
-    sync::{
-        Arc, Mutex,
-        atomic::{AtomicUsize, Ordering},
-    },
+    sync::{Arc, Mutex},
     time::Duration,
 };
 
 use axum::{
-    Router, body::Bytes, extract::State, http::StatusCode, response::IntoResponse, routing::post,
+    Router,
+    body::Bytes,
+    extract::State,
+    http::{HeaderMap, StatusCode, Uri},
+    response::IntoResponse,
+    routing::post,
 };
 use futures_util::StreamExt;
 use tokio::net::TcpListener;
@@ -18,19 +20,17 @@ use crate::providers::{
     ProviderBuildContext,
     gateway_model_config::GatewayModelConfig,
     llm::{
-        AgentOutputKind, AgentTaskError, AgentTurnAction, AgentTurnRequest, GenerationOverrides,
-        LlmCapabilityTag, LlmError, LlmOperation, LlmProvider, LlmRequest, OperationJournal,
-        muse::client::{MuseVmReceiver, MuseVmSender, MuseVmTransport, VmError},
+        GenerationOverrides, LlmCapabilityTag, LlmError, LlmProvider, LlmRequest,
     },
     test_hub::create_test_hub_with_pool,
 };
-use orchestrator::{OperationUpdate, ToolOperation, ToolOperationStatus};
 use ::llm_gateway::{
-    GatewayModelSettings, GatewayModels, GatewayVendor, ImportCookieAccountRequest, LlmGatewayHub,
-    ModelRef, OAuthCallbackSubmission, StartOAuthLoginRequest,
+    CallMode, Gateway, GatewayModelSettings, GatewayModels, GatewayVendor,
+    ImportCookieAccountRequest, LlmGatewayHub, ModelRef, OAuthCallbackSubmission,
+    StartOAuthLoginRequest,
 };
 
-const CLAUDE: &str = "claude-sonnet-4-20250514";
+pub(super) const CLAUDE: &str = "claude-sonnet-4-20250514";
 
 const ANTHROPIC_SSE: &str = concat!(
     "event: message_start\n",
@@ -41,7 +41,7 @@ const ANTHROPIC_SSE: &str = concat!(
     "data: {\"type\":\"message_stop\"}\n\n"
 );
 
-fn config(
+pub(super) fn config(
     model: &ModelRef,
     tags: &[&str],
     account_concurrency: Option<usize>,
@@ -65,7 +65,7 @@ fn config(
 }
 
 /// Seeds one catalog row and returns the hub that serves it.
-async fn hub_with_row(settings: GatewayModelSettings) -> Arc<LlmGatewayHub> {
+pub(super) async fn hub_with_row(settings: GatewayModelSettings) -> Arc<LlmGatewayHub> {
     let (hub, pool) = create_test_hub_with_pool().await;
     GatewayModels::new(Some(pool))
         .create(settings)
@@ -88,26 +88,8 @@ async fn hub_serving_claude() -> Arc<LlmGatewayHub> {
     .await
 }
 
-/// A Muse transport that counts its connection attempts and refuses each one.
-struct CountingMuseTransport {
-    connects: Arc<AtomicUsize>,
-}
-
-#[async_trait::async_trait]
-impl MuseVmTransport for CountingMuseTransport {
-    async fn connect(
-        &self,
-        _wss_url: &str,
-    ) -> Result<(Box<dyn MuseVmSender>, Box<dyn MuseVmReceiver>), VmError> {
-        self.connects.fetch_add(1, Ordering::SeqCst);
-        Err(VmError::Transport(
-            "test transport refuses every connection".to_owned(),
-        ))
-    }
-}
-
 /// Logs one Anthropic account into the hub, so a call can lease it.
-async fn anthropic_account(hub: &LlmGatewayHub, code: &str) {
+pub(super) async fn anthropic_account(hub: &LlmGatewayHub, code: &str) {
     let challenge = hub
         .start_oauth_login(StartOAuthLoginRequest {
             vendor: GatewayVendor::Anthropic,
@@ -128,7 +110,7 @@ async fn anthropic_account(hub: &LlmGatewayHub, code: &str) {
 }
 
 /// A fake Anthropic upstream that records every request body it receives.
-async fn start_upstream(bodies: Arc<Mutex<Vec<serde_json::Value>>>) -> Url {
+pub(super) async fn start_upstream(bodies: Arc<Mutex<Vec<serde_json::Value>>>) -> Url {
     let app = Router::new()
         .route(
             "/v1/messages",
@@ -148,6 +130,57 @@ async fn start_upstream(bodies: Arc<Mutex<Vec<serde_json::Value>>>) -> Url {
             ),
         )
         .with_state(bodies);
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    Url::parse(&format!("http://{addr}/v1")).expect("upstream url")
+}
+
+/// One request the fake upstream received: its path, sorted headers and JSON body.
+#[derive(Clone)]
+struct Recorded {
+    path: String,
+    headers: Vec<(String, String)>,
+    body: serde_json::Value,
+}
+
+/// A fake Anthropic upstream that records the path, headers and body of every request.
+async fn start_recording_upstream(calls: Arc<Mutex<Vec<Recorded>>>) -> Url {
+    let app = Router::new()
+        .route(
+            "/v1/messages",
+            post(
+                |State(calls): State<Arc<Mutex<Vec<Recorded>>>>,
+                 uri: Uri,
+                 headers: HeaderMap,
+                 body: Bytes| async move {
+                    let mut headers: Vec<(String, String)> = headers
+                        .iter()
+                        .map(|(name, value)| {
+                            (
+                                name.as_str().to_owned(),
+                                value.to_str().unwrap_or_default().to_owned(),
+                            )
+                        })
+                        .collect();
+                    headers.sort();
+                    calls.lock().expect("capture lock").push(Recorded {
+                        path: uri.path().to_owned(),
+                        headers,
+                        body: serde_json::from_slice(&body).expect("upstream JSON body"),
+                    });
+                    (
+                        StatusCode::OK,
+                        [("content-type", "text/event-stream")],
+                        ANTHROPIC_SSE,
+                    )
+                        .into_response()
+                },
+            ),
+        )
+        .with_state(calls);
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
     let addr = listener.local_addr().expect("addr");
     tokio::spawn(async move {
@@ -188,34 +221,50 @@ fn other_vendors_call_the_facade_and_have_no_muse_task_or_media() {
     assert!(!provider.supports_tag(LlmCapabilityTag::Audio));
 }
 
-/// G1: a `gateway:` call sends the row's model and output cap upstream, as the wire tests expect.
-/// The literal values come from the row, not from the caller.
+/// G1: a `gateway:` call sends the same request through the provider as straight through the
+/// facade: the same endpoint, headers and body. The model and output cap are the row's literal
+/// values, not the caller's.
 #[tokio::test]
 async fn g1_gateway_model_call_sends_the_row_model_and_limits_upstream() {
     let hub = hub_serving_claude().await;
     anthropic_account(&hub, "g1_code").await;
-    let bodies = Arc::new(Mutex::new(Vec::new()));
-    let base_url = start_upstream(Arc::clone(&bodies)).await;
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let base_url = start_recording_upstream(Arc::clone(&calls)).await;
     let model = ModelRef::parse(&format!("cc/{CLAUDE}")).expect("model ref");
     let config = GatewayModelConfig {
-        base_url: Some(base_url),
+        base_url: Some(base_url.clone()),
         max_tokens: Some(512),
         tags: Some(vec!["chat".to_owned()]),
         ..config(&model, &["chat"], None)
     };
     let provider = GatewayLlmProvider::new(&model, &config, &ProviderBuildContext::from_hub(&hub))
         .expect("provider");
+    let facade = Gateway::new(hub.leases(), Duration::from_secs(30))
+        .expect("facade")
+        .with_endpoint(Some(base_url));
+    let request = LlmRequest::text_turn("hi".to_owned());
 
     let mut stream = provider
-        .stream(LlmRequest::text_turn("hi".to_owned()))
+        .stream(request.clone())
         .await
         .expect("provider call");
     while stream.next().await.is_some() {}
+    let mut direct = facade
+        .open_chat(&model, &request, CallMode::default())
+        .await
+        .expect("facade call")
+        .events;
+    while direct.next().await.is_some() {}
 
-    let upstream = bodies.lock().expect("capture lock");
-    assert_eq!(upstream.len(), 1, "the call reaches the upstream once");
-    assert_eq!(upstream[0]["model"], CLAUDE);
-    assert_eq!(upstream[0]["max_tokens"], 512);
+    let calls = calls.lock().expect("capture lock").clone();
+    assert_eq!(calls.len(), 2, "each path reaches the upstream once");
+    let (via_provider, via_facade) = (&calls[0], &calls[1]);
+    assert_eq!(via_provider.path, "/v1/messages");
+    assert_eq!(via_provider.path, via_facade.path, "the same endpoint");
+    assert_eq!(via_provider.headers, via_facade.headers, "the same headers");
+    assert_eq!(via_provider.body, via_facade.body, "the same body");
+    assert_eq!(via_provider.body["model"], CLAUDE);
+    assert_eq!(via_provider.body["max_tokens"], 512);
 }
 
 #[tokio::test]
@@ -307,140 +356,4 @@ async fn a_replacement_account_of_another_vendor_is_rejected_by_the_gateway_mode
             .await,
         Err(LlmError::Rejected)
     ));
-}
-
-/// G5 for Muse: a disabled model is refused before any Muse connection, on both entry points.
-#[tokio::test]
-async fn g5_disabled_muse_model_is_refused_before_the_muse_transport() {
-    let model = ModelRef::parse("mu/muse-chat").expect("model ref");
-    let hub = hub_with_row(GatewayModelSettings {
-        enabled: false,
-        ..GatewayModelSettings::new(model.clone(), "Muse chat".to_owned())
-    })
-    .await;
-    let connects = Arc::new(AtomicUsize::new(0));
-    let transport = Arc::new(CountingMuseTransport {
-        connects: Arc::clone(&connects),
-    });
-    let provider = GatewayLlmProvider::new_with_muse_transport(
-        &model,
-        &config(&model, &["chat"], None),
-        &ProviderBuildContext::from_hub(&hub),
-        transport,
-    )
-    .expect("muse provider");
-
-    assert!(matches!(
-        provider
-            .stream(LlmRequest::text_turn("hi".to_owned()))
-            .await,
-        Err(LlmError::Rejected)
-    ));
-    assert!(matches!(
-        provider
-            .execute_operation(LlmOperation::Chat {
-                request: LlmRequest::text_turn("hi".to_owned()),
-                reasoning: false,
-            })
-            .await,
-        Err(LlmError::Rejected)
-    ));
-    let media = provider.durable_media().expect("a Muse model exposes durable media");
-    let video = LlmOperation::VideoGeneration {
-        prompt: "a cat".to_owned(),
-        width: 640,
-        height: 360,
-        duration_secs: 4,
-        first_frame: None,
-        continuation_key: None,
-    };
-    assert!(matches!(
-        media.submit(&video, None, &NullJournal).await,
-        Err(LlmError::Rejected)
-    ));
-    let task = provider.agent_task().expect("a Muse model exposes its agent task");
-    let progress = |_: &str| {};
-    assert!(matches!(
-        task.run_turn(&refused_turn(), &NullJournal, &progress).await,
-        Err(AgentTaskError::Rejected(_))
-    ));
-    assert_eq!(
-        connects.load(Ordering::SeqCst),
-        0,
-        "a refused model never reaches the Muse transport"
-    );
-}
-
-/// A journal that accepts every update, for calls that must be refused before writing to it.
-struct NullJournal;
-
-#[async_trait::async_trait]
-impl OperationJournal for NullJournal {
-    async fn record(&self, _update: OperationUpdate) -> Result<(), LlmError> {
-        Ok(())
-    }
-}
-
-fn refused_turn() -> AgentTurnRequest {
-    AgentTurnRequest {
-        session_key: "g5_refused".to_owned(),
-        action: AgentTurnAction::Send {
-            prompt: "hi".to_owned(),
-            output: AgentOutputKind::Message,
-            filename: None,
-        },
-        wait_slice: Duration::from_secs(60),
-        operation: ToolOperation {
-            id: "g5-op".to_owned(),
-            invocation_id: "g5-inv".to_owned(),
-            provider_ref: None,
-            account_key: None,
-            remote_session_id: None,
-            continuation_key: None,
-            batch_index: 0,
-            repairs_used: 0,
-            batch_paths_json: None,
-            user_turns_before: None,
-            request_json: Some("{}".to_owned()),
-            status: ToolOperationStatus::Submitting,
-            artifact_ids_json: None,
-            result_json: None,
-            remote_deleted_at: None,
-            last_activity_at: 0,
-            deadline_at: i64::MAX,
-            created_at: 0,
-        },
-    }
-}
-
-/// G5 for the other vendors: a disabled model is refused before the facade leases an account, so
-/// the upstream never sees the call.
-#[tokio::test]
-async fn g5_disabled_model_is_refused_before_upstream() {
-    let model = ModelRef::parse(&format!("cc/{CLAUDE}")).expect("model ref");
-    let hub = hub_with_row(GatewayModelSettings {
-        enabled: false,
-        ..GatewayModelSettings::new(model.clone(), "Claude gateway model".to_owned())
-    })
-    .await;
-    anthropic_account(&hub, "g5_disabled").await;
-    let bodies = Arc::new(Mutex::new(Vec::new()));
-    let base_url = start_upstream(Arc::clone(&bodies)).await;
-    let config = GatewayModelConfig {
-        base_url: Some(base_url),
-        ..config(&model, &["chat"], None)
-    };
-    let provider = GatewayLlmProvider::new(&model, &config, &ProviderBuildContext::from_hub(&hub))
-        .expect("provider");
-
-    assert!(matches!(
-        provider
-            .stream(LlmRequest::text_turn("hi".to_owned()))
-            .await,
-        Err(LlmError::Rejected)
-    ));
-    assert!(
-        bodies.lock().expect("capture lock").is_empty(),
-        "a refused model reaches no upstream"
-    );
 }
