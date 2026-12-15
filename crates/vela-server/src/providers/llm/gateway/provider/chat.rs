@@ -17,7 +17,7 @@ impl GatewayHttpProvider {
     ) -> Result<GatewayCallStream, GatewayCallError> {
         let options = self.call_options(effective_cfg, strict_completion);
         self.gateway
-            .open_chat(&effective_cfg.gateway_binding, request, &options)
+            .open_chat_on_binding(&effective_cfg.gateway_binding, request, &options)
             .await
     }
 

@@ -10,8 +10,8 @@ use std::{sync::Arc, time::Duration};
 use llm_types::{LlmError, LlmEventStream};
 
 use crate::{
-    GatewayBinding, GatewayCallError, GatewayCallErrorKind, GatewayLeases, GatewayVendor,
-    wire::CallDetailSink,
+    GatewayBinding, GatewayCallError, GatewayCallErrorKind, GatewayLeases, GatewayModels,
+    GatewayVendor, wire::CallDetailSink,
 };
 
 pub use options::CallOptions;
@@ -20,6 +20,7 @@ pub use options::CallOptions;
 /// provider's read timeout.
 pub struct Gateway {
     leases: Arc<GatewayLeases>,
+    models: GatewayModels,
     http: reqwest::Client,
 }
 
@@ -49,8 +50,10 @@ pub fn http_client(read_timeout: Duration) -> Result<reqwest::Client, LlmError> 
 
 impl Gateway {
     pub fn new(leases: Arc<GatewayLeases>, read_timeout: Duration) -> Result<Self, LlmError> {
+        let models = GatewayModels::new(leases.pool.clone());
         Ok(Self {
             leases,
+            models,
             http: http_client(read_timeout)?,
         })
     }

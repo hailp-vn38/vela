@@ -117,6 +117,7 @@ mod account_health;
 mod account_lifecycle;
 mod gateway_call;
 mod invariants;
+mod model_gate;
 mod model_ref;
 mod models;
 mod muse_runtime;
