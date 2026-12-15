@@ -23,6 +23,7 @@ mod runtime_catalog;
 mod set;
 #[cfg(test)]
 pub(crate) mod test_hub;
+#[cfg(test)]
 pub(crate) mod test_support;
 
 pub mod asr;
