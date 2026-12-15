@@ -23,6 +23,52 @@ async fn column_names(pool: &sqlx::SqlitePool, table: &str) -> Vec<String> {
 }
 
 #[tokio::test]
+async fn an_alias_left_without_its_provider_by_the_muse_removal_is_dropped_before_the_rebuild() {
+    let database = database().await;
+    let pool = database.pool();
+    let temp = tempfile::tempdir().expect("temp dir");
+    seed_provider(pool, 8, "llm_gone", "Gone", "openai", r#"{"model":"x"}"#).await;
+    sqlx::query(
+        "INSERT INTO inference_api_aliases (alias, provider_id, created_at) VALUES ('stale', 8, 1)",
+    )
+    .execute(pool)
+    .await
+    .expect("alias");
+    // 0155 deletes a Muse provider with foreign keys off, so the alias keeps a provider_id that
+    // names no row and no model ref.
+    sqlx::query("PRAGMA foreign_keys = OFF")
+        .execute(pool)
+        .await
+        .expect("foreign keys off");
+    sqlx::query("DELETE FROM providers WHERE id = 8")
+        .execute(pool)
+        .await
+        .expect("provider delete");
+    sqlx::query("PRAGMA foreign_keys = ON")
+        .execute(pool)
+        .await
+        .expect("foreign keys on");
+
+    migrate(pool, &sources(temp.path(), None))
+        .await
+        .expect("run");
+
+    assert!(
+        !column_names(pool, "inference_api_aliases")
+            .await
+            .contains(&"provider_id".to_owned()),
+        "the rebuild waited for the orphaned alias"
+    );
+    assert_eq!(alias_model_ref(pool, "stale").await, None);
+    let stale: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM inference_api_aliases WHERE alias = 'stale'")
+            .fetch_one(pool)
+            .await
+            .expect("stale alias count");
+    assert_eq!(stale, 0);
+}
+
+#[tokio::test]
 async fn aliases_are_rebuilt_on_model_ref_and_the_migrated_rows_are_deleted() {
     let database = database().await;
     let pool = database.pool();

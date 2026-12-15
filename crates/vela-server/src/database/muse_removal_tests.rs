@@ -10,14 +10,18 @@ use sqlx::{
     sqlite::{SqliteConnectOptions, SqlitePoolOptions},
 };
 
-use super::MIGRATOR;
+use super::{
+    MIGRATOR,
+    llm_gateway_migration::{MigrationSources, drop_orphaned_aliases, migrate},
+};
 
 /// The newest migration before the Muse removal.
 const BEFORE_MUSE_REMOVAL: i64 = 154;
 
 /// Muse rows next to Gemini rows, in every table that names a provider, a gateway model or a
-/// gateway account. Every foreign key holds, so the fixture is a state the server can reach.
-const FIXTURE: &str = r#"
+/// gateway account. Every foreign key holds, so the fixture is a state the server can reach. The
+/// alias rows differ by schema and are added separately.
+const MUSE_ROWS: &str = r#"
 INSERT INTO llm_gateway_accounts (account_key, vendor, label, credential_json, created_at, updated_at) VALUES
     ('muse_main', 'muse', 'Muse', '{}', 1, 1),
     ('gemini_main', 'gemini', 'Gemini', '{}', 1, 1);
@@ -47,12 +51,6 @@ INSERT INTO template_provider_bindings (template_id, provider_type, provider_sou
     (4, 'llm', 'database', 4, NULL, 1, 1),
     (5, 'llm', 'gateway', NULL, 'gm/gemini-3.8-flash-tiered', 1, 1);
 
-INSERT INTO inference_api_aliases (alias, provider_id, model_ref, created_at) VALUES
-    ('muse-account', 2, NULL, 1),
-    ('muse-model', NULL, 'mu/muse-all', 1),
-    ('gemini-pool', 4, NULL, 1),
-    ('gemini-model', NULL, 'gm/gemini-3.8-flash-tiered', 1);
-
 INSERT INTO speakers (id, key, name, created_at, updated_at) VALUES (1, 'alice', 'Alice', 1, 1);
 
 INSERT INTO speaker_voiceprints (speaker_id, embedding_space, provider_id, provider_key, dims, vector, sample_count, browser_validation_status, enrolled_at, updated_at) VALUES
@@ -61,6 +59,23 @@ INSERT INTO speaker_voiceprints (speaker_id, embedding_space, provider_id, provi
 
 INSERT INTO speaker_enrollment_drafts (id, speaker_id, embedding_space, provider_id, provider_key, provider_revision, runtime_id, sample_rate, status, base_speaker_revision, created_at, expires_at) VALUES
     ('draft-muse', 1, 'space-muse', 1, 'muse_pool', 1, 'runtime', 16000, 'collecting', 1, 1, 100);
+"#;
+
+/// The aliases before the retire rebuild: `provider_id` is still a column, and `model_ref` may be
+/// unset. An alias bound to a Muse provider can only be found through `provider_id`.
+const PRE_RETIRE_ALIASES: &str = r#"
+INSERT INTO inference_api_aliases (alias, provider_id, model_ref, created_at) VALUES
+    ('muse-account', 2, NULL, 1),
+    ('muse-model', NULL, 'mu/muse-all', 1),
+    ('gemini-pool', 4, NULL, 1),
+    ('gemini-model', NULL, 'gm/gemini-3.8-flash-tiered', 1);
+"#;
+
+/// The aliases after the retire rebuild: every alias names a model ref, and none has `provider_id`.
+const POST_RETIRE_ALIASES: &str = r#"
+INSERT INTO inference_api_aliases (alias, model_ref, created_at) VALUES
+    ('muse-model', 'mu/muse-all', 1),
+    ('gemini-model', 'gm/gemini-3.8-flash-tiered', 1);
 "#;
 
 /// The migrator with only the migrations up to `version`, as the server had them before 0155.
@@ -105,6 +120,40 @@ async fn count(pool: &SqlitePool, sql: &str) -> i64 {
     sqlx::query_scalar(sql).fetch_one(pool).await.expect("count query")
 }
 
+/// The Muse rows that 0155 deletes or clears, checked on either schema of the alias table. The
+/// rows of other vendors must still be there.
+async fn assert_muse_rows_removed(pool: &SqlitePool) {
+    assert_eq!(
+        texts(pool, "SELECT key FROM providers ORDER BY key").await,
+        ["gemini_account", "gemini_pool"]
+    );
+    assert_eq!(
+        texts(pool, "SELECT account_key FROM llm_gateway_accounts ORDER BY account_key").await,
+        ["gemini_main"]
+    );
+    assert_eq!(
+        texts(pool, "SELECT model_ref FROM llm_gateway_models ORDER BY model_ref").await,
+        ["gm/gemini-3.8-flash-tiered"]
+    );
+    assert_eq!(
+        ints(pool, "SELECT template_id FROM template_provider_bindings ORDER BY template_id").await,
+        [4, 5]
+    );
+    assert_eq!(
+        texts(pool, "SELECT embedding_space FROM speaker_voiceprints ORDER BY embedding_space").await,
+        ["space-builtin"]
+    );
+    assert_eq!(
+        count(
+            pool,
+            "SELECT COUNT(*) FROM speaker_enrollment_drafts WHERE id = 'draft-muse' AND provider_id IS NULL",
+        )
+        .await,
+        1
+    );
+    assert_eq!(count(pool, "SELECT COUNT(*) FROM pragma_foreign_key_check").await, 0);
+}
+
 #[tokio::test]
 async fn remove_muse_migration_deletes_muse_rows_only() {
     let pool = migration_pool().await;
@@ -112,41 +161,50 @@ async fn remove_muse_migration_deletes_muse_rows_only() {
         .run(&pool)
         .await
         .expect("migrations before 0155");
-    sqlx::raw_sql(FIXTURE).execute(&pool).await.expect("muse fixture");
+    sqlx::raw_sql(MUSE_ROWS).execute(&pool).await.expect("muse fixture");
+    sqlx::raw_sql(PRE_RETIRE_ALIASES).execute(&pool).await.expect("pre-retire aliases");
 
     MIGRATOR.run(&pool).await.expect("migrations through 0155");
+    // Startup runs the gateway migration after the migrator, and its first step drops the alias
+    // that 0155 left naming a deleted Muse provider.
+    drop_orphaned_aliases(&pool).await.expect("orphaned aliases");
 
-    assert_eq!(
-        texts(&pool, "SELECT key FROM providers ORDER BY key").await,
-        ["gemini_account", "gemini_pool"]
-    );
-    assert_eq!(
-        texts(&pool, "SELECT account_key FROM llm_gateway_accounts ORDER BY account_key").await,
-        ["gemini_main"]
-    );
-    assert_eq!(
-        texts(&pool, "SELECT model_ref FROM llm_gateway_models ORDER BY model_ref").await,
-        ["gm/gemini-3.8-flash-tiered"]
-    );
-    assert_eq!(
-        ints(&pool, "SELECT template_id FROM template_provider_bindings ORDER BY template_id").await,
-        [4, 5]
-    );
+    assert_muse_rows_removed(&pool).await;
     assert_eq!(
         texts(&pool, "SELECT alias FROM inference_api_aliases ORDER BY alias").await,
         ["gemini-model", "gemini-pool"]
     );
-    assert_eq!(
-        texts(&pool, "SELECT embedding_space FROM speaker_voiceprints ORDER BY embedding_space").await,
-        ["space-builtin"]
-    );
+}
+
+#[tokio::test]
+async fn remove_muse_migration_runs_on_the_schema_after_retire() {
+    let pool = migration_pool().await;
+    migrator_up_to(BEFORE_MUSE_REMOVAL)
+        .run(&pool)
+        .await
+        .expect("migrations before 0155");
+    // The gateway migration that runs at startup rebuilds the alias table without `provider_id`.
+    // The table is empty here, so the rebuild gives the schema the real database holds.
+    let store = tempfile::tempdir().expect("temp dir");
+    migrate(&pool, &MigrationSources { store_dir: store.path(), news_db: None })
+        .await
+        .expect("gateway migration");
     assert_eq!(
         count(
             &pool,
-            "SELECT COUNT(*) FROM speaker_enrollment_drafts WHERE id = 'draft-muse' AND provider_id IS NULL",
+            "SELECT COUNT(*) FROM pragma_table_info('inference_api_aliases') WHERE name = 'provider_id'",
         )
         .await,
-        1
+        0
     );
-    assert_eq!(count(&pool, "SELECT COUNT(*) FROM pragma_foreign_key_check").await, 0);
+    sqlx::raw_sql(MUSE_ROWS).execute(&pool).await.expect("muse fixture");
+    sqlx::raw_sql(POST_RETIRE_ALIASES).execute(&pool).await.expect("post-retire aliases");
+
+    MIGRATOR.run(&pool).await.expect("migrations through 0155");
+
+    assert_muse_rows_removed(&pool).await;
+    assert_eq!(
+        texts(&pool, "SELECT alias FROM inference_api_aliases ORDER BY alias").await,
+        ["gemini-model"]
+    );
 }

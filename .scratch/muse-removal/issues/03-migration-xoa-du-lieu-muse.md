@@ -53,4 +53,30 @@ Chưa làm / chưa kiểm chứng:
 - `speaker_quick_captures.provider_id` không có FK, không xử lý.
 - Chưa chạy `scripts/agent-test.sh full`, chưa chạy clippy.
 
+### Sửa lỗi `no such column: provider_id` trên DB thật (fix1)
+
+Nguyên nhân: DB thật đã qua retire (`llm_gateway_migration/retire.rs`), nên `inference_api_aliases` không còn cột `provider_id`. Câu `DELETE FROM inference_api_aliases WHERE provider_id IN (...)` của 0155 lỗi ngay. Test cũ không bắt được vì fixture dừng ở 0154 và không chạy retire.
+
+Lựa chọn: không làm được hoàn toàn bằng SQL. SQLite không có lệnh có điều kiện theo sự tồn tại của cột. Còn trên DB trước retire, alias gắn provider Muse có `model_ref` NULL, nên SQL không tìm được alias đó sau khi provider bị xoá. Vì vậy:
+
+- `0155_remove_muse.sql`: bỏ câu xoá alias theo `provider_id`. Mọi thứ khác giữ nguyên.
+- `retire.rs::drop_orphaned_aliases`: chạy đầu `migrate()` (`run.rs`). Kiểm tra `pragma_table_info` trước, không có cột thì không làm gì. Có cột thì xoá alias có `provider_id` không trỏ tới dòng nào trong `providers`. Đây là đúng việc `ON DELETE CASCADE` đáng lẽ làm, vì 0155 xoá provider với FK tắt. Chạy trước bước rebuild để alias mồ côi không giữ rebuild lại.
+- Hệ quả: 0155 đổi nội dung file, nên checksum của migration đổi. Chỉ ảnh hưởng DB đã áp 0155 bản cũ thành công, mà theo kiểm tra thì bản cũ không chạy được trên DB đã retire. Chưa biết có DB nào khác đã áp thành công không.
+
+Test (đã thấy đỏ trước khi sửa):
+- `remove_muse_migration_runs_on_the_schema_after_retire` (`muse_removal_tests.rs`): schema sau retire. Đỏ với `no such column: provider_id` (đúng lỗi của DB thật). Xanh sau khi bỏ câu SQL.
+- `remove_muse_migration_deletes_muse_rows_only`: schema trước retire, giữ nguyên các assert cũ. Sau khi bỏ câu SQL thì đỏ (alias mồ côi, FK check = 1). Xanh khi thêm bước `drop_orphaned_aliases` (đúng thứ tự khi khởi động).
+- `an_alias_left_without_its_provider_by_the_muse_removal_is_dropped_before_the_rebuild` (`llm_gateway_migration/tests/aliases.rs`): đỏ với "the rebuild waited for the orphaned alias". Xanh sau khi nối bước Rust vào `migrate()`.
+
+Kết quả:
+- `targeted muse_removal vela-server`: PASS, 3 test.
+- `targeted llm_gateway_migration vela-server`: PASS, 18 test.
+- `targeted database_bootstrap vela-server`: PASS, 12 test.
+
+Kiểm chứng trên bản sao DB thật (ngoài repo, không ghi file gốc):
+- Sao chép `data/server/voice-agent.db`, `-wal`, `-shm` và `data/orchestrator-store` vào thư mục scratch. File gốc giữ nguyên (mtime không đổi).
+- Boot binary build từ nhánh `muse-removal/fix1`, cwd là thư mục scratch, config là bản sao của `config.toml` với các thay đổi: bỏ section `[browser.trusted]`, tắt `device_push`, đổi port bind sang `18765`, đặt `[browser.news]` về `127.0.0.1:9`. Config thật vẫn còn `[browser.trusted]`; người dùng cần tự xoá theo mục 2 của ticket 09.
+- Kết quả: migrator áp 0155 thành công (`_sqlx_migrations` `success=1`). Migration gateway khởi động xong (`changes=0`). Tài khoản Muse 1 → 0. Model Muse 1 → 0. Alias `mu/…` 0. Provider không đổi (8, không có provider Muse). Model Gemini còn 2, alias `new` còn trỏ `gm/gemini-3.8-flash-tiered`. `pragma_foreign_key_check` trống.
+- Server đã dừng sau khi kiểm tra.
+
 ## Comments

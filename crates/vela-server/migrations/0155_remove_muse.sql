@@ -23,9 +23,9 @@ DELETE FROM speaker_voiceprints WHERE provider_id IN (SELECT id FROM muse_provid
 -- speaker_enrollment_drafts.provider_id is SET NULL.
 UPDATE speaker_enrollment_drafts SET provider_id = NULL
 WHERE provider_id IN (SELECT id FROM muse_provider_ids);
--- inference_api_aliases.provider_id is CASCADE.
-DELETE FROM inference_api_aliases WHERE provider_id IN (SELECT id FROM muse_provider_ids);
-
+-- inference_api_aliases.provider_id is CASCADE, but the retire rebuild drops that column, and SQL
+-- cannot test for a column that may be absent. The aliases this delete leaves without a provider
+-- are dropped by drop_orphaned_aliases (llm_gateway_migration/retire.rs) at startup.
 DELETE FROM providers WHERE id IN (SELECT id FROM muse_provider_ids);
 
 -- Bindings and aliases that point at a Muse model. Muse model refs start with 'mu/'.

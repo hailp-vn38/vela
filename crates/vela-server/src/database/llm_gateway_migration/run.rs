@@ -11,6 +11,8 @@ pub(crate) async fn migrate(
     sources: &MigrationSources<'_>,
 ) -> Result<MigrationReport, MigrationError> {
     let mut report = MigrationReport::default();
+    // First, so an alias that 0155 left without a provider cannot hold the alias rebuild back.
+    report.changes += retire::drop_orphaned_aliases(pool).await?;
     let accounts = legacy::account_vendors(pool).await?;
     let collected = legacy::collect(pool, &accounts).await?;
     for skipped in &collected.skipped {
