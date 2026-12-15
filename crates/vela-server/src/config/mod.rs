@@ -84,7 +84,7 @@ impl AppConfig {
     /// `"vision"` capability tag, or (3) the first lexicographically ordered LLM instance carrying
     /// the `"vision"` capability tag.
     pub fn effective_vision_llm_id(&self) -> Option<&str> {
-        use crate::providers::llm::LlmCapabilityTag;
+        use llm_types::LlmCapabilityTag;
         if let Some(id) = self.provider_defaults.vision.as_deref() {
             return Some(id);
         }

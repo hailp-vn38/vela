@@ -21,16 +21,12 @@ pub use gateway::{
     LlmGatewayProvider, MuseProvider,
 };
 
+pub use llm_types::{
+    LLM_CAPABILITY_TAGS, LlmCapabilityTag, capability_tags_support, effective_capability_tags,
+    effective_llm_tags, valid_llm_tags,
+};
+
 pub(crate) const REASONING_EFFORTS: &[&str] = &["low", "medium", "high"];
-pub const LLM_CAPABILITY_TAGS: &[&str] = &[
-    "chat",
-    "vision",
-    "image",
-    "video",
-    "audio",
-    "reasoning",
-    "embedding",
-];
 
 const DIAGNOSTIC_PNG_1X1: &[u8] = &[
     0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
@@ -39,91 +35,6 @@ const DIAGNOSTIC_PNG_1X1: &[u8] = &[
     0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
     0x42, 0x60, 0x82,
 ];
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum LlmCapabilityTag {
-    Chat,
-    Vision,
-    Image,
-    Video,
-    Audio,
-    Reasoning,
-    Embedding,
-}
-
-impl LlmCapabilityTag {
-    pub const fn as_str(&self) -> &'static str {
-        match self {
-            Self::Chat => "chat",
-            Self::Vision => "vision",
-            Self::Image => "image",
-            Self::Video => "video",
-            Self::Audio => "audio",
-            Self::Reasoning => "reasoning",
-            Self::Embedding => "embedding",
-        }
-    }
-
-    pub fn parse(value: &str) -> Option<Self> {
-        match value.trim() {
-            "chat" => Some(Self::Chat),
-            "vision" => Some(Self::Vision),
-            "image" => Some(Self::Image),
-            "video" => Some(Self::Video),
-            "audio" | "tts" | "TTS" => Some(Self::Audio),
-            "reasoning" => Some(Self::Reasoning),
-            "embedding" => Some(Self::Embedding),
-            _ => None,
-        }
-    }
-}
-
-pub fn effective_capability_tags(tags: Option<&[String]>) -> Vec<LlmCapabilityTag> {
-    let parsed: Vec<LlmCapabilityTag> = tags
-        .unwrap_or(&[])
-        .iter()
-        .filter_map(|tag| LlmCapabilityTag::parse(tag))
-        .collect();
-    if parsed.is_empty() {
-        vec![LlmCapabilityTag::Chat]
-    } else {
-        parsed
-    }
-}
-
-pub fn capability_tags_support(tags: &[LlmCapabilityTag], tag: LlmCapabilityTag) -> bool {
-    tags.contains(&tag)
-        || (tag == LlmCapabilityTag::Chat && tags.contains(&LlmCapabilityTag::Reasoning))
-}
-
-pub fn valid_llm_tags(tags: Option<&[String]>) -> bool {
-    let Some(tags) = tags else {
-        return true;
-    };
-    if tags.is_empty() || tags.len() > LLM_CAPABILITY_TAGS.len() {
-        return false;
-    }
-    for (idx, tag) in tags.iter().enumerate() {
-        let Some(parsed) = LlmCapabilityTag::parse(tag) else {
-            return false;
-        };
-        if tags[..idx]
-            .iter()
-            .any(|earlier| earlier == tag || LlmCapabilityTag::parse(earlier) == Some(parsed))
-        {
-            return false;
-        }
-    }
-    true
-}
-
-pub fn effective_llm_tags(tags: Option<&[String]>) -> Vec<String> {
-    match tags {
-        Some(list) if !list.is_empty() => list.to_vec(),
-        _ => vec!["chat".to_owned()],
-    }
-}
 
 pub fn llm_config_tags(config_json: &str) -> Vec<String> {
     let Ok(parsed) = serde_json::from_str::<Value>(config_json) else {

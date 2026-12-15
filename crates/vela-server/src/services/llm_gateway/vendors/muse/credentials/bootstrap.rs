@@ -1,7 +1,7 @@
 use reqwest::header::{CONTENT_TYPE, COOKIE, ORIGIN, REFERER, USER_AGENT};
 use serde_json::{Value, json};
 
-use super::super::pool::UpstreamFailureKind;
+use super::super::UpstreamFailureKind;
 use super::{BootstrappedMuseSession, DEFAULT_USER_AGENT, build_wss_url, merge_set_cookies};
 
 #[derive(Debug, Clone, Default)]

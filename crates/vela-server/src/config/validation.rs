@@ -1007,16 +1007,18 @@ fn validate_vision(config: &AppConfig) -> Result<(), ConfigError> {
     if let Some(binding) = config.provider_defaults.vision.as_deref() {
         require_instance("VISION", binding, &config.providers.llm.instances)?;
         let instance = &config.providers.llm.instances[binding];
-        if !instance.supports_tag(crate::providers::llm::LlmCapabilityTag::Vision) {
+        if !instance.supports_tag(llm_types::LlmCapabilityTag::Vision) {
             return Err(ConfigError::Validation(format!(
                 "LLM instance `{binding}` bound as default Vision provider must include capability tag `vision`"
             )));
         }
     } else if vision.enabled {
-        let any_llm_supports_vision =
-            config.providers.llm.instances.values().any(|instance| {
-                instance.supports_tag(crate::providers::llm::LlmCapabilityTag::Vision)
-            });
+        let any_llm_supports_vision = config
+            .providers
+            .llm
+            .instances
+            .values()
+            .any(|instance| instance.supports_tag(llm_types::LlmCapabilityTag::Vision));
         if !any_llm_supports_vision {
             return Err(ConfigError::Validation(
                 "vision.enabled requires an LLM provider instance with capability tag `vision`"

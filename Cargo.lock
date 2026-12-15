@@ -2301,6 +2301,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "llm-types"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "lock_api"
 version = "0.4.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5378,6 +5385,7 @@ dependencies = [
  "jsonschema",
  "libc",
  "llm",
+ "llm-types",
  "lopdf",
  "md-5 0.10.6",
  "ndarray",

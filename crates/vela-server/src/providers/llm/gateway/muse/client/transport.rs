@@ -134,7 +134,9 @@ impl MuseVmTransport for WsNoiseVmTransport {
             .insert("Origin", HeaderValue::from_static("https://muse.ai"));
         req.headers_mut().insert(
             "User-Agent",
-            HeaderValue::from_static(super::super::credentials::DEFAULT_USER_AGENT),
+            HeaderValue::from_static(
+                crate::services::llm_gateway::vendors::muse::credentials::DEFAULT_USER_AGENT,
+            ),
         );
 
         let mut ws_config = WebSocketConfig::default();

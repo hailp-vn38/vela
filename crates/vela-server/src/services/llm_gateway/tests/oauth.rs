@@ -405,8 +405,8 @@ async fn llm_gateway_muse_cookie_paste_rejects_login_flow_and_renews_session() {
     use serde_json::json;
     use tokio::net::TcpListener;
 
-    use crate::providers::llm::gateway::muse::config::parse_accounts;
     use crate::services::llm_gateway::vendors::muse::MuseOAuthDriver;
+    use crate::services::llm_gateway::vendors::muse::config::parse_accounts;
 
     let db = Database::connect(&DatabaseConfig {
         url: "sqlite::memory:".into(),

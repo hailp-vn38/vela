@@ -63,7 +63,7 @@ impl GatewayHttpProvider {
             .await
             .map_err(|error| {
                 log_gateway_call_error(&error);
-                GatewayCallError::into_llm_error(error)
+                LlmError::from(error)
             })
     }
 }

@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use browser::{Browser, BrowserAvailability, BrowserRole, CookieParam, SessionRequest, WaitUntil};
 
-use crate::providers::llm::gateway::muse::pool::UpstreamFailureKind;
+use super::UpstreamFailureKind;
 
 use super::{
     config::{COOKIE_DOMAIN, NEW_THREAD_URL, SITE_URL, format_cookie_header},

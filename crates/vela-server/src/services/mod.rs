@@ -8,6 +8,7 @@ pub mod memory;
 pub(crate) mod news;
 pub mod notification_hub;
 pub mod notifications;
+pub mod pool_models;
 pub mod provider;
 pub mod system;
 pub mod task_flow;

@@ -6,25 +6,37 @@ use uuid::Uuid;
 
 use crate::{
     database::unix_seconds,
-    providers::llm::gateway::muse::{
-        browser_bootstrap::extract_wss_via_browser,
-        config::{
-            MuseAccountCredential, NEW_THREAD_URL, SESSION_API_URL, SITE_URL, VM_WAKE_API_URL,
-            format_cookie_header, has_required_cookies, parse_accounts, parse_cookie_header,
-        },
-        credentials::{
-            WSS_EXPIRY_BUFFER_SECS, fetch_wss_from_cookie_http, get_wss_expiry_unix_secs,
-            is_wss_valid, merge_set_cookies, parse_session_json, request_hatch_token_with_retry,
-        },
-        pool::UpstreamFailureKind,
-    },
     services::llm_gateway::types::{
         GatewayError, GatewayQuotaWindow, GatewayVendor, OAuthTokenBundle, VendorQuotaSnapshot,
     },
 };
 use browser::{self, Browser};
 
+use self::{
+    browser_bootstrap::extract_wss_via_browser,
+    config::{
+        MuseAccountCredential, NEW_THREAD_URL, SESSION_API_URL, SITE_URL, VM_WAKE_API_URL,
+        format_cookie_header, has_required_cookies, parse_accounts, parse_cookie_header,
+    },
+    credentials::{
+        WSS_EXPIRY_BUFFER_SECS, fetch_wss_from_cookie_http, get_wss_expiry_unix_secs, is_wss_valid,
+        merge_set_cookies, parse_session_json, request_hatch_token_with_retry,
+    },
+};
 use super::{ExchangedOAuthAccount, OAuthVendorDriver};
+
+pub(crate) mod browser_bootstrap;
+pub mod config;
+pub mod credentials;
+
+/// How the Muse upstream rejected a request: shared by credential renewal here and by the
+/// provider's VM pool.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum UpstreamFailureKind {
+    QuotaExceeded,
+    AuthInvalid,
+    Transient,
+}
 
 const DEFAULT_MUSE_RENEWAL_INTERVAL_SECS: i64 = 6 * 3600;
 

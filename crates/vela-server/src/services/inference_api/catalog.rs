@@ -77,7 +77,7 @@ async fn load_models(
         .map_err(|_| InferenceError::Internal)?
         .into_iter()
         .collect();
-    let views = hub
+    let views = crate::services::pool_models::PoolModels::new(hub, Some(pool))
         .load_pool_models(None)
         .await
         .map_err(|_| InferenceError::Internal)?;

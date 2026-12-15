@@ -1,8 +1,21 @@
 use super::{gateway_error, *};
-use crate::services::llm_gateway::{CreatePoolModelRequest, GatewayVendor, UpdatePoolModelPatch};
+use crate::services::{
+    llm_gateway::{CreatePoolModelRequest, GatewayVendor, UpdatePoolModelPatch},
+    pool_models::PoolModels,
+};
+
+fn pool_models(state: &AppState) -> PoolModels<'_> {
+    PoolModels::new(
+        &state.llm_gateway_hub,
+        state
+            .database
+            .as_deref()
+            .map(crate::database::Database::pool),
+    )
+}
 
 pub(in crate::app::admin) async fn list_vendors(State(state): State<AppState>) -> Response {
-    let vendors = state.llm_gateway_hub.list_vendors_detailed().await;
+    let vendors = pool_models(&state).list_vendors_detailed().await;
     Json(serde_json::json!({ "vendors": vendors })).into_response()
 }
 
@@ -14,7 +27,7 @@ pub(in crate::app::admin) async fn get_pool_detail(
     let Some(vendor) = GatewayVendor::parse(&vendor_raw) else {
         return error(&request, StatusCode::BAD_REQUEST, "invalid_vendor");
     };
-    match state.llm_gateway_hub.get_pool_detail(vendor).await {
+    match pool_models(&state).get_pool_detail(vendor).await {
         Ok(pool) => Json(serde_json::json!({ "pool": pool })).into_response(),
         Err(err) => gateway_error(&request, err),
     }
@@ -32,8 +45,7 @@ pub(in crate::app::admin) async fn create_pool_model(
         Ok(v) => v,
         Err(e) => return e,
     };
-    match state
-        .llm_gateway_hub
+    match pool_models(&state)
         .create_pool_model(vendor, body, id(&request))
         .await
     {
@@ -61,8 +73,7 @@ pub(in crate::app::admin) async fn patch_pool_model(
         Ok(v) => v,
         Err(e) => return e,
     };
-    match state
-        .llm_gateway_hub
+    match pool_models(&state)
         .update_pool_model(vendor, &provider_key, body, id(&request))
         .await
     {
@@ -85,8 +96,7 @@ pub(in crate::app::admin) async fn delete_pool_model(
     let Some(vendor) = GatewayVendor::parse(&vendor_raw) else {
         return error(&request, StatusCode::BAD_REQUEST, "invalid_vendor");
     };
-    match state
-        .llm_gateway_hub
+    match pool_models(&state)
         .delete_pool_model(vendor, &provider_key, id(&request))
         .await
     {

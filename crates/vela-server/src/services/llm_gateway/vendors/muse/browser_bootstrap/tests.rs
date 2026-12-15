@@ -7,9 +7,9 @@ use browser::{
     testing::{FakeBrowser, FakeCall},
 };
 
-use crate::{
-    providers::llm::gateway::muse::{config::parse_accounts, pool::UpstreamFailureKind},
-    services::llm_gateway::vendors::{OAuthVendorDriver, muse::MuseOAuthDriver},
+use crate::services::llm_gateway::vendors::{
+    OAuthVendorDriver,
+    muse::{MuseOAuthDriver, UpstreamFailureKind, config::parse_accounts},
 };
 
 use super::extract_wss_via_browser;

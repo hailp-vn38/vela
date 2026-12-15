@@ -14,7 +14,6 @@ use sqlx::SqlitePool;
 use crate::{
     config::SecretString,
     database::{secrets::SecretResolver, unix_seconds},
-    providers::llm::LlmError,
 };
 
 use super::{
@@ -25,6 +24,7 @@ use super::{
     vendors::{ExchangedOAuthAccount, OAuthVendorDriver},
 };
 
+const MAX_POOL_FAILOVER_ATTEMPTS: usize = 4;
 const DEFAULT_COOLDOWN_SECS: u64 = 60;
 const MIN_COOLDOWN_SECS: u64 = 15;
 const MAX_COOLDOWN_SECS: u64 = 600;
@@ -553,7 +553,7 @@ impl GatewayLeases {
     {
         let is_pool = matches!(binding, GatewayBinding::Pool(_));
         let max_attempts = if is_pool {
-            crate::providers::llm::gateway::MAX_POOL_FAILOVER_ATTEMPTS
+            MAX_POOL_FAILOVER_ATTEMPTS
         } else {
             1
         };
@@ -791,25 +791,6 @@ pub struct GatewayCallError {
     pub kind: GatewayCallErrorKind,
     pub account_key: Option<String>,
     pub detail: Option<String>,
-}
-
-impl GatewayCallError {
-    pub fn into_llm_error(self) -> LlmError {
-        match self.kind {
-            GatewayCallErrorKind::NoLease(NoLease::CoolingDown) => LlmError::RateLimited {
-                retry_after_secs: None,
-            },
-            GatewayCallErrorKind::NoLease(NoLease::NeedsReauth)
-            | GatewayCallErrorKind::Attempt(FailureKind::Unauthorized) => LlmError::Unauthorized,
-            GatewayCallErrorKind::NoLease(NoLease::Unavailable)
-            | GatewayCallErrorKind::Attempt(FailureKind::Rejected) => LlmError::Rejected,
-            GatewayCallErrorKind::Attempt(FailureKind::RateLimited { retry_after_secs }) => {
-                LlmError::RateLimited { retry_after_secs }
-            }
-            GatewayCallErrorKind::Attempt(FailureKind::Transient) => LlmError::Transient,
-            GatewayCallErrorKind::Attempt(FailureKind::Fatal) => LlmError::Failed,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

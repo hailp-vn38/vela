@@ -298,4 +298,56 @@ impl LlmGatewayHub {
             .remove(account_key);
         Ok(())
     }
+
+    pub fn list_vendors(&self) -> Vec<GatewayVendorInfo> {
+        let now = Instant::now();
+        let guard = self
+            .leases
+            .records
+            .read()
+            .unwrap_or_else(|p| p.into_inner());
+        let health = self.leases.health.read().unwrap_or_else(|p| p.into_inner());
+        GatewayVendor::ALL
+            .into_iter()
+            .map(|vendor| {
+                let vendor_accounts: Vec<&LoadedGatewayAccount> = guard
+                    .accounts
+                    .values()
+                    .filter(|a| a.vendor == vendor)
+                    .collect();
+                let total_accounts = vendor_accounts.len();
+                let cooling_down_accounts = vendor_accounts
+                    .iter()
+                    .filter(|a| {
+                        health
+                            .get(&a.account_key)
+                            .is_some_and(|state| state.cooldown_remaining_secs(now) > 0)
+                    })
+                    .count();
+                let active_accounts = vendor_accounts
+                    .iter()
+                    .filter(|a| {
+                        a.enabled
+                            && a.status == GatewayAccountStatus::Active
+                            && a.bundle.is_some()
+                            && health.get(&a.account_key).is_none_or(|state| {
+                                !state.needs_reauth(a) && state.cooldown_remaining_secs(now) == 0
+                            })
+                    })
+                    .count();
+                GatewayVendorInfo {
+                    vendor,
+                    display_name: vendor.display_name().to_owned(),
+                    login_mode: vendor.login_mode(),
+                    default_base_url: vendor.default_base_url().to_owned(),
+                    pool_binding: GatewayBinding::Pool(vendor),
+                    total_accounts,
+                    active_accounts,
+                    cooling_down_accounts,
+                    model_count: 0,
+                    models: Vec::new(),
+                }
+            })
+            .collect()
+    }
 }

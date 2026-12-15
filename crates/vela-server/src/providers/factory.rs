@@ -15,7 +15,7 @@ use crate::{
 pub(crate) type PersistMuseRuntimeCredential = Arc<
     dyn Fn(
             String,
-            crate::providers::llm::gateway::muse::config::MuseAccountCredential,
+            crate::services::llm_gateway::vendors::muse::config::MuseAccountCredential,
             Option<String>,
         ) -> BoxFuture<'static, ()>
         + Send

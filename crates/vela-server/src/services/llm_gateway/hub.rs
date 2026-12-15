@@ -16,11 +16,10 @@ use super::{
         generate_state_token, parse_oauth_callback_submission,
     },
     types::{
-        CreatePoolModelRequest, GatewayAccountQuota, GatewayAccountStatus, GatewayAccountView,
-        GatewayBinding, GatewayBoundProviderRef, GatewayError, GatewayLease, GatewayPoolDetailView,
-        GatewayPoolModelView, GatewayVendor, GatewayVendorInfo, ImportCookieAccountRequest,
-        OAuthCallbackSubmission, OAuthLoginChallenge, OAuthLoginMode, OAuthPollStatus,
-        OAuthTokenBundle, StartOAuthLoginRequest, UpdateGatewayAccountPatch, UpdatePoolModelPatch,
+        GatewayAccountQuota, GatewayAccountStatus, GatewayAccountView, GatewayBinding,
+        GatewayBoundProviderRef, GatewayError, GatewayLease, GatewayVendor, GatewayVendorInfo,
+        ImportCookieAccountRequest, OAuthCallbackSubmission, OAuthLoginChallenge, OAuthLoginMode,
+        OAuthPollStatus, OAuthTokenBundle, StartOAuthLoginRequest, UpdateGatewayAccountPatch,
         valid_account_key,
     },
     vendors::{
@@ -161,7 +160,6 @@ mod accounts;
 mod call;
 mod lease;
 mod oauth;
-mod pools;
 mod quotas;
 mod refresh;
 mod runtime_credentials;

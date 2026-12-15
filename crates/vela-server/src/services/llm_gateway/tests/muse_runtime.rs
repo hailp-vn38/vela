@@ -13,7 +13,7 @@ async fn llm_gateway_muse_auto_refresh_multi_tier_fallback_and_watchdog_recovery
     use tokio::net::TcpListener;
 
     use super::super::vendors::muse::MuseOAuthDriver;
-    use crate::providers::llm::gateway::muse::config::parse_accounts;
+    use crate::services::llm_gateway::vendors::muse::config::parse_accounts;
 
     // Mode 0: /api/session returns 200 with nested `vms: [{"id": "vm_nested_01"}]` (no top-level endpointUrl)
     //         and /api/hatch/token mints a fresh wss token with timeout:1893456000.

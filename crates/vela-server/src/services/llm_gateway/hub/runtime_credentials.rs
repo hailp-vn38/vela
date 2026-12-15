@@ -49,7 +49,7 @@ impl LlmGatewayHub {
     pub(crate) async fn persist_muse_runtime_credential(
         &self,
         account_key: &str,
-        cred: crate::providers::llm::gateway::muse::config::MuseAccountCredential,
+        cred: crate::services::llm_gateway::vendors::muse::config::MuseAccountCredential,
         discovered_email: Option<String>,
     ) {
         let is_muse = {

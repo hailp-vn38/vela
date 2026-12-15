@@ -341,3 +341,6 @@ pub(crate) fn is_wss_valid(wss_url: &str, buffer_secs: u64) -> bool {
         None => true,
     }
 }
+
+#[cfg(test)]
+mod tests;

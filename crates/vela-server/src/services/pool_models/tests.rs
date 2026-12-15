@@ -1,11 +1,32 @@
+use std::sync::Arc;
+
+use crate::{
+    config::DatabaseConfig,
+    database::{Database, credentials::CredentialCipher, secrets::SecretResolver},
+};
+
 use super::*;
+
+async fn test_hub() -> (LlmGatewayHub, Database) {
+    let db = Database::connect(&DatabaseConfig {
+        url: "sqlite::memory:".into(),
+        max_connections: 1,
+        ..Default::default()
+    })
+    .await
+    .expect("in-memory sqlite connect");
+    let cipher: Arc<dyn SecretResolver> =
+        Arc::new(CredentialCipher::new(1, &[0x42; 32]).expect("cipher"));
+    (LlmGatewayHub::new(Some(db.pool().clone()), cipher), db)
+}
 
 #[tokio::test]
 async fn llm_gateway_pool_detail_and_model_crud_lifecycle() {
-    let (hub, _fakes, db) = test_hub_with_fakes().await;
+    let (hub, db) = test_hub().await;
+    let models = PoolModels::new(&hub, Some(db.pool()));
 
     // 1. Inspect empty pool detail for OpenAI Codex -> includes preset_models
-    let detail_initial = hub
+    let detail_initial = models
         .get_pool_detail(GatewayVendor::OpenaiCodex)
         .await
         .expect("get_pool_detail");
@@ -44,7 +65,7 @@ async fn llm_gateway_pool_detail_and_model_crud_lifecycle() {
     }
 
     // 2. Add a model to the OpenAI Codex pool using preset defaults
-    let created = hub
+    let created = models
         .create_pool_model(
             GatewayVendor::OpenaiCodex,
             CreatePoolModelRequest {
@@ -93,7 +114,7 @@ async fn llm_gateway_pool_detail_and_model_crud_lifecycle() {
     assert!(created.enabled);
 
     // 3. Verify list_vendors_detailed reflects model_count = 1
-    let vendors = hub.list_vendors_detailed().await;
+    let vendors = models.list_vendors_detailed().await;
     let codex_info = vendors
         .iter()
         .find(|v| v.vendor == GatewayVendor::OpenaiCodex)
@@ -102,7 +123,7 @@ async fn llm_gateway_pool_detail_and_model_crud_lifecycle() {
     assert_eq!(codex_info.models[0].provider_key, created.provider_key);
 
     // 4. Edit model parameters in the pool
-    let updated = hub
+    let updated = models
         .update_pool_model(
             GatewayVendor::OpenaiCodex,
             &created.provider_key,
@@ -134,7 +155,7 @@ async fn llm_gateway_pool_detail_and_model_crud_lifecycle() {
     assert_eq!(updated.revision, 2);
 
     // Cross-vendor guard: cannot update/delete OpenAI Codex model via Anthropic pool endpoint
-    let wrong_vendor = hub
+    let wrong_vendor = models
         .delete_pool_model(
             GatewayVendor::Anthropic,
             &created.provider_key,
@@ -172,13 +193,13 @@ async fn llm_gateway_pool_detail_and_model_crud_lifecycle() {
     .await
     .expect("insert template binding");
 
-    let detail_bound = hub
+    let detail_bound = models
         .get_pool_detail(GatewayVendor::OpenaiCodex)
         .await
         .expect("detail bound");
     assert_eq!(detail_bound.models[0].template_usage_count, 1);
 
-    let in_use_err = hub
+    let in_use_err = models
         .delete_pool_model(
             GatewayVendor::OpenaiCodex,
             &created.provider_key,
@@ -198,7 +219,7 @@ async fn llm_gateway_pool_detail_and_model_crud_lifecycle() {
         .await
         .expect("delete binding");
 
-    let deleted = hub
+    let deleted = models
         .delete_pool_model(
             GatewayVendor::OpenaiCodex,
             &created.provider_key,
@@ -217,7 +238,7 @@ async fn llm_gateway_pool_detail_and_model_crud_lifecycle() {
     .expect("audit count");
     assert_eq!(audit_count, 3);
 
-    let detail_after = hub
+    let detail_after = models
         .get_pool_detail(GatewayVendor::OpenaiCodex)
         .await
         .expect("detail after delete");

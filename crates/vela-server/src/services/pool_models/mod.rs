@@ -1,60 +1,35 @@
-use super::*;
+//! Pool Models: `llm_gateway` provider rows bound to an Internal LLM Gateway pool or account.
+//! Registering them is provider configuration, so it sits above both the gateway hub and
+//! `providers`; the hub only answers which vendor a binding belongs to.
 
-impl LlmGatewayHub {
-    pub fn list_vendors(&self) -> Vec<GatewayVendorInfo> {
-        let now = Instant::now();
-        let guard = self
-            .leases
-            .records
-            .read()
-            .unwrap_or_else(|p| p.into_inner());
-        let health = self.leases.health.read().unwrap_or_else(|p| p.into_inner());
-        GatewayVendor::ALL
-            .into_iter()
-            .map(|vendor| {
-                let vendor_accounts: Vec<&LoadedGatewayAccount> = guard
-                    .accounts
-                    .values()
-                    .filter(|a| a.vendor == vendor)
-                    .collect();
-                let total_accounts = vendor_accounts.len();
-                let cooling_down_accounts = vendor_accounts
-                    .iter()
-                    .filter(|a| {
-                        health
-                            .get(&a.account_key)
-                            .is_some_and(|state| state.cooldown_remaining_secs(now) > 0)
-                    })
-                    .count();
-                let active_accounts = vendor_accounts
-                    .iter()
-                    .filter(|a| {
-                        a.enabled
-                            && a.status == GatewayAccountStatus::Active
-                            && a.bundle.is_some()
-                            && health.get(&a.account_key).is_none_or(|state| {
-                                !state.needs_reauth(a) && state.cooldown_remaining_secs(now) == 0
-                            })
-                    })
-                    .count();
-                GatewayVendorInfo {
-                    vendor,
-                    display_name: vendor.display_name().to_owned(),
-                    login_mode: vendor.login_mode(),
-                    default_base_url: vendor.default_base_url().to_owned(),
-                    pool_binding: GatewayBinding::Pool(vendor),
-                    total_accounts,
-                    active_accounts,
-                    cooling_down_accounts,
-                    model_count: 0,
-                    models: Vec::new(),
-                }
-            })
-            .collect()
+use serde_json::Value;
+use sqlx::SqlitePool;
+
+use crate::{
+    database::unix_seconds,
+    services::llm_gateway::{
+        CreatePoolModelRequest, GatewayAccountStatus, GatewayBinding, GatewayError,
+        GatewayPoolDetailView, GatewayPoolModelView, GatewayVendor, GatewayVendorInfo,
+        LlmGatewayHub, UpdatePoolModelPatch,
+    },
+};
+
+#[cfg(test)]
+mod tests;
+
+/// Pool Model operations over the provider table, checked against the hub's accounts.
+pub struct PoolModels<'a> {
+    hub: &'a LlmGatewayHub,
+    pool: Option<&'a SqlitePool>,
+}
+
+impl<'a> PoolModels<'a> {
+    pub fn new(hub: &'a LlmGatewayHub, pool: Option<&'a SqlitePool>) -> Self {
+        Self { hub, pool }
     }
 
     pub async fn list_vendors_detailed(&self) -> Vec<GatewayVendorInfo> {
-        let mut vendors = self.list_vendors();
+        let mut vendors = self.hub.list_vendors();
         let all_models = self.load_pool_models(None).await.unwrap_or_default();
         for info in &mut vendors {
             let vendor_models: Vec<GatewayPoolModelView> = all_models
@@ -72,7 +47,7 @@ impl LlmGatewayHub {
         &self,
         vendor: GatewayVendor,
     ) -> Result<GatewayPoolDetailView, GatewayError> {
-        let accounts = self.list_accounts(Some(vendor)).await?;
+        let accounts = self.hub.list_accounts(Some(vendor)).await?;
         let models = self.load_pool_models(Some(vendor)).await?;
         let total_accounts = accounts.len();
         let active_accounts = accounts
@@ -119,7 +94,7 @@ impl LlmGatewayHub {
         req: CreatePoolModelRequest,
         request_id: &str,
     ) -> Result<GatewayPoolModelView, GatewayError> {
-        let Some(pool) = &self.pool else {
+        let Some(pool) = self.pool else {
             return Err(GatewayError::DatabaseUnavailable);
         };
         let model_trimmed = req.model.trim();
@@ -166,7 +141,7 @@ impl LlmGatewayHub {
 
         let tags = match req.tags {
             Some(t) => {
-                if !crate::providers::llm::valid_llm_tags(Some(&t)) {
+                if !llm_types::valid_llm_tags(Some(&t)) {
                     return Err(GatewayError::ValidationFailed);
                 }
                 Some(t)
@@ -282,7 +257,7 @@ impl LlmGatewayHub {
         patch: UpdatePoolModelPatch,
         request_id: &str,
     ) -> Result<GatewayPoolModelView, GatewayError> {
-        let Some(pool) = &self.pool else {
+        let Some(pool) = self.pool else {
             return Err(GatewayError::DatabaseUnavailable);
         };
         let (provider_id, mut name, adapter, config_json, old_enabled, old_revision) =
@@ -340,7 +315,7 @@ impl LlmGatewayHub {
         }
 
         if let Some(tags) = patch.tags {
-            if !crate::providers::llm::valid_llm_tags(Some(&tags)) {
+            if !llm_types::valid_llm_tags(Some(&tags)) {
                 return Err(GatewayError::ValidationFailed);
             }
             config_obj.insert(
@@ -451,7 +426,7 @@ impl LlmGatewayHub {
         provider_key: &str,
         request_id: &str,
     ) -> Result<bool, GatewayError> {
-        let Some(pool) = &self.pool else {
+        let Some(pool) = self.pool else {
             return Err(GatewayError::DatabaseUnavailable);
         };
         let (provider_id, config_json, old_revision) =
@@ -504,7 +479,7 @@ impl LlmGatewayHub {
         Ok(deleted)
     }
 
-    pub(super) async fn get_pool_model(
+    async fn get_pool_model(
         &self,
         vendor: GatewayVendor,
         provider_key: &str,
@@ -520,7 +495,7 @@ impl LlmGatewayHub {
         &self,
         vendor_filter: Option<GatewayVendor>,
     ) -> Result<Vec<GatewayPoolModelView>, GatewayError> {
-        let Some(pool) = &self.pool else {
+        let Some(pool) = self.pool else {
             return Ok(Vec::new());
         };
         let rows = crate::database::llm_gateway::pools::list_models(pool)
@@ -616,27 +591,21 @@ impl LlmGatewayHub {
         Ok(models)
     }
 
-    pub(super) fn resolve_binding_vendor(
+    fn resolve_binding_vendor(
         &self,
         binding: &GatewayBinding,
     ) -> Option<(GatewayVendor, &'static str)> {
-        match binding {
-            GatewayBinding::Pool(vendor) => Some((*vendor, "pool")),
-            GatewayBinding::Account(account_key) => {
-                let guard = self
-                    .leases
-                    .records
-                    .read()
-                    .unwrap_or_else(|p| p.into_inner());
-                guard
-                    .accounts
-                    .get(account_key)
-                    .map(|acc| (acc.vendor, "account"))
-            }
-        }
+        let mode = match binding {
+            GatewayBinding::Pool(_) => "pool",
+            GatewayBinding::Account(_) => "account",
+        };
+        self.hub
+            .leases()
+            .vendor_of(binding)
+            .map(|vendor| (vendor, mode))
     }
 
-    pub(super) fn ensure_config_belongs_to_vendor(
+    fn ensure_config_belongs_to_vendor(
         &self,
         config_val: &Value,
         expected_vendor: GatewayVendor,
@@ -657,35 +626,20 @@ impl LlmGatewayHub {
         Ok(())
     }
 
-    pub(super) fn validate_binding_belongs_to_vendor(
+    fn validate_binding_belongs_to_vendor(
         &self,
         binding: &GatewayBinding,
         expected_vendor: GatewayVendor,
     ) -> Result<(), GatewayError> {
-        match binding {
-            GatewayBinding::Pool(vendor) => {
-                if *vendor == expected_vendor {
-                    Ok(())
-                } else {
-                    Err(GatewayError::InvalidBinding)
-                }
-            }
-            GatewayBinding::Account(account_key) => {
-                let guard = self
-                    .leases
-                    .records
-                    .read()
-                    .unwrap_or_else(|p| p.into_inner());
-                let acc = guard
-                    .accounts
-                    .get(account_key)
-                    .ok_or(GatewayError::AccountNotFound)?;
-                if acc.vendor == expected_vendor {
-                    Ok(())
-                } else {
-                    Err(GatewayError::InvalidBinding)
-                }
-            }
+        let vendor = self
+            .hub
+            .leases()
+            .vendor_of(binding)
+            .ok_or(GatewayError::AccountNotFound)?;
+        if vendor == expected_vendor {
+            Ok(())
+        } else {
+            Err(GatewayError::InvalidBinding)
         }
     }
 }

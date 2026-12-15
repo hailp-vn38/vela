@@ -161,21 +161,19 @@ impl LlmInstanceConfig {
             Self::QualificationLlm(_) => unreachable!("qualification LLM has no OpenAI config"),
         }
     }
-    pub fn supports_tag(&self, tag: crate::providers::llm::LlmCapabilityTag) -> bool {
+    pub fn supports_tag(&self, tag: llm_types::LlmCapabilityTag) -> bool {
         let tags = match self {
-            Self::Openai(config) => {
-                crate::providers::llm::effective_capability_tags(config.tags.as_deref())
-            }
+            Self::Openai(config) => llm_types::effective_capability_tags(config.tags.as_deref()),
             Self::OpenCodeFree(config) => {
-                crate::providers::llm::effective_capability_tags(config.tags.as_deref())
+                llm_types::effective_capability_tags(config.tags.as_deref())
             }
             Self::LlmGateway(config) => {
-                crate::providers::llm::effective_capability_tags(config.tags.as_deref())
+                llm_types::effective_capability_tags(config.tags.as_deref())
             }
             #[cfg(feature = "qualification-providers")]
-            Self::QualificationLlm(_) => vec![crate::providers::llm::LlmCapabilityTag::Chat],
+            Self::QualificationLlm(_) => vec![llm_types::LlmCapabilityTag::Chat],
         };
-        crate::providers::llm::capability_tags_support(&tags, tag)
+        llm_types::capability_tags_support(&tags, tag)
     }
 }
 

@@ -1,7 +1,4 @@
-pub(crate) mod browser_bootstrap;
 pub mod client;
-pub mod config;
-pub mod credentials;
 pub mod noise;
 pub mod pool;
 pub mod proto;

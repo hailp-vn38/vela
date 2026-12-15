@@ -47,6 +47,7 @@ opus2.workspace = true
 orchestrator = { path = "../orchestrator" }
 news = { path = "../news" }
 browser = { path = "../browser" }
+llm-types = { path = "../llm-types" }
 ort.workspace = true
 reqwest.workspace = true
 scraper.workspace = true

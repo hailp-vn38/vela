@@ -82,7 +82,7 @@ fn call_error_into_llm_error(
             "Muse gateway lease unavailable"
         );
     }
-    workflow_failure.map_or_else(|| error.into_llm_error(), WorkflowFailure::into_llm_error)
+    workflow_failure.map_or_else(|| LlmError::from(error), WorkflowFailure::into_llm_error)
 }
 
 impl MuseProvider {
