@@ -43,6 +43,9 @@ const reasoningEffort = ref('')
 const maxTokens = ref<string | number>(8192)
 const contextLimitTokens = ref<string | number>(128000)
 const temperaturePercent = ref<string | number>('')
+const firstByteMs = ref<string | number>('')
+const idleMs = ref<string | number>('')
+const maxTotalMs = ref<string | number>('')
 const enabled = ref(true)
 
 const loading = ref(true)
@@ -111,6 +114,9 @@ function populateFromExisting(m: GatewayModelView) {
     m.context_limit_tokens != null ? String(m.context_limit_tokens) : ''
   temperaturePercent.value =
     m.temperature_percent != null ? String(m.temperature_percent) : ''
+  firstByteMs.value = m.first_byte_ms != null ? String(m.first_byte_ms) : ''
+  idleMs.value = m.idle_ms != null ? String(m.idle_ms) : ''
+  maxTotalMs.value = m.max_total_ms != null ? String(m.max_total_ms) : ''
   enabled.value = m.enabled
 }
 
@@ -198,6 +204,12 @@ async function saveModel() {
     max_tokens: parseOptionalInt(maxTokens.value),
     context_limit_tokens: parseOptionalInt(contextLimitTokens.value),
     temperature_percent: parseOptionalInt(temperaturePercent.value),
+    first_byte_ms: parseOptionalInt(firstByteMs.value),
+    idle_ms: parseOptionalInt(idleMs.value),
+    max_total_ms: parseOptionalInt(maxTotalMs.value),
+    // Not edited here, but a PUT replaces the whole row, so keep what the row already holds.
+    timeout_profile: existingModel.value?.timeout_profile ?? null,
+    options: existingModel.value?.options ?? null,
     enabled: enabled.value,
   }
 
@@ -444,6 +456,42 @@ onMounted(() => {
                 type="number"
                 min="0"
                 max="200"
+                class="admin-input text-xs"
+              />
+            </label>
+
+            <label class="block space-y-1">
+              <span class="text-xs font-semibold">First-byte timeout (ms)</span>
+              <input
+                v-model="firstByteMs"
+                data-testid="pool-model-first-byte-input"
+                data-model-field="first_byte"
+                type="number"
+                min="1"
+                class="admin-input text-xs"
+              />
+            </label>
+
+            <label class="block space-y-1">
+              <span class="text-xs font-semibold">Idle timeout (ms)</span>
+              <input
+                v-model="idleMs"
+                data-testid="pool-model-idle-input"
+                data-model-field="idle"
+                type="number"
+                min="1"
+                class="admin-input text-xs"
+              />
+            </label>
+
+            <label class="block space-y-1">
+              <span class="text-xs font-semibold">Max total time (ms)</span>
+              <input
+                v-model="maxTotalMs"
+                data-testid="pool-model-max-total-input"
+                data-model-field="max_total"
+                type="number"
+                min="1"
                 class="admin-input text-xs"
               />
             </label>
