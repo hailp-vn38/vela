@@ -46,7 +46,7 @@ Ba bí mật `auth.token`, `api.jwt_secret`, khóa JWT System MCP **phải khác
 
 **Runtime**
 - Docker: chạy UID không phải root khi có thể (`APP_UID`/`APP_GID`), image không chứa secret, mount file khóa chỉ đọc.
-- Browser: mỗi role CDP (`crawl`, `site_auth`, `trusted`) chạy container riêng, network `internal`, chặn mạng private; chỉ role `trusted` mới nên có quyền cao.
+- Browser: mỗi role CDP (`crawl`, `site_auth`) chạy container riêng, network `internal`, chặn mạng private.
 - SQLite: một process, filesystem local, quyền thư mục `data/` chỉ cho user chạy server.
 - Giữ `deployment.profile` đúng với mục đích (mẫu `development-noncommercial`).
 

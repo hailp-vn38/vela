@@ -147,7 +147,7 @@ Agent chuyên biệt cấp con được Root Orchestrator ủy quyền qua công
 _Avoid_: registered Vela, Plugin Installation, Root Orchestrator
 
 **Built-in Sub-Agent**:
-Sub-Agent chuyên biệt chuẩn do hệ thống cung cấp sẵn kèm phạm vi công cụ, kỹ năng và chỉ dẫn mặc định; Admin có thể bật/tắt, tùy chỉnh cấu hình hoặc khôi phục về mặc định nhưng không thể xóa bỏ.
+Sub-Agent chuyên biệt chuẩn do hệ thống cung cấp sẵn kèm phạm vi công cụ, kỹ năng và chỉ dẫn mặc định; Admin có thể bật/tắt, tùy chỉnh cấu hình hoặc khôi phục về mặc định nhưng không thể xóa bỏ. Chỉ bản phát hành mới gỡ được một Built-in (như `cloud_worker`); cấu hình đã lưu của nó bị bỏ khi tải.
 _Avoid_: Custom Sub-Agent, Root Orchestrator, hardcoded worker
 
 **Custom Sub-Agent**:
@@ -446,7 +446,7 @@ _Avoid_: Gateway Account status, Provider Health
 Phiên đăng nhập tạm thời được khởi tạo khi Admin bắt đầu luồng ủy quyền OAuth trên trình duyệt (qua mã PKCE hoặc mã thiết bị), tồn tại cho đến khi đổi thành công thành một Gateway Account hoặc hết hạn._Avoid_: Admin Session, Voice Session, Gateway Account
 
 **Job Session**:
-Phiên làm việc từ xa trên nhà cung cấp tác nhân, giữ ngữ cảnh qua nhiều lượt công cụ trên cùng Gateway Account. Phạm vi sở hữu có thể là Background Task đối với video hoặc Agent Session của Sub-Agent đối với công việc cloud; kết thúc phạm vi đó cũng kết thúc phiên.
+Phiên làm việc từ xa trên nhà cung cấp tác nhân, giữ ngữ cảnh qua nhiều lượt công cụ trên cùng Gateway Account. Phạm vi sở hữu là Background Task đối với công việc video; kết thúc phạm vi đó cũng kết thúc phiên.
 _Avoid_: Agent Session, Voice Session, single-call operation session
 
 **Continuation Key**:

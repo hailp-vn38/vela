@@ -138,6 +138,8 @@ Xem [device-push-mqtt-setup.md](../device-push-mqtt-setup.md).
 | `[provider_health]` | `enabled` | `true` | Probe miễn phí chỉ khi provider đang bind hoặc có traffic LLM gần đây |
 | | `used_interval`, `stale_after`, `usage_window` | `5m`, `15m`, `24h` | |
 
+Section `[browser.trusted]` đã bị gỡ: `config.toml` còn section này phải xóa trước khi nâng cấp, vì server từ chối khởi động.
+
 ## `[audio]`, `[websocket]`, `[limits]`
 
 | Mục | Khóa | Mẫu | Ý nghĩa |
