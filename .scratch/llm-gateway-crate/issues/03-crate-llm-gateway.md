@@ -41,5 +41,5 @@ Xem spec: [Crate `llm-gateway`](../spec.md#crate-llm-gateway) và mục 7.4–7.
 - **Visibility wire.** `wire::record_call_detail` không còn re-export, vì không ai dùng qua re-export. **Lệch khỏi brief:** `GatewayCallStream.detail_sink`, `new_call_detail_sink`, `take_call_detail`, `drain_next_sse_line`, `ActivityThrottle`, `http_client` vẫn `pub`, vì `vela-server` dùng (`route.rs`, `collect.rs`, `gateway_llm.rs`, `openai/responses.rs`, `muse_ops.rs`, `muse_provider.rs`). Brief nói không có caller ngoài crate là sai với các mục này.
 - **Tên `as_config_string`.** Không xóa: hàm vẫn được `Display`, serde (`From<GatewayBinding> for String`) và thông báo lỗi lease dùng. Đổi tên thành `to_binding_string`; doc không còn trích `config_json.gateway_binding`.
 - **Nhánh `pool:` chết** trong `to_account_view` đã bỏ. `load_bound_providers` chỉ tạo khóa `account:`, nên nhánh này không bao giờ khớp.
-- **G3.** Test `g3_manifests_do_not_depend_on_vela_server` kiểm cả manifest `llm-types` và `secrets`.
+- **G3.** Test `g3_manifests_depend_only_on_allowed_workspace_crates` kiểm cả manifest `llm-types` và `secrets`: mỗi crate chỉ phụ thuộc các crate workspace được phép.
 - **Còn lại (theo dõi sau):** `leases/mod.rs` (807 dòng) đã quá 400 dòng trước đợt này, cần tách submodule.
