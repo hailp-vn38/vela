@@ -1,10 +1,6 @@
 //! Vendor-neutral LLM streaming boundary.
 
-use std::pin::Pin;
-
-use futures_util::Stream;
 use serde_json::Value;
-use thiserror::Error;
 
 mod agent_task_files;
 pub(crate) mod gateway;
@@ -22,8 +18,10 @@ pub use gateway::{
 };
 
 pub use llm_types::{
-    LLM_CAPABILITY_TAGS, LlmCapabilityTag, capability_tags_support, effective_capability_tags,
-    effective_llm_tags, valid_llm_tags,
+    ChatMessage, GenerationOverrides, LLM_CAPABILITY_TAGS, LlmCapabilityTag, LlmDiagnosticMedia,
+    LlmError, LlmEvent, LlmEventStream, LlmOutput, LlmRequest, MediaPart, ReferenceImage,
+    TokenUsage, ToolCall, ToolDefinition, UsageSource, capability_tags_support,
+    effective_capability_tags, effective_llm_tags, valid_llm_tags,
 };
 
 pub(crate) const REASONING_EFFORTS: &[&str] = &["low", "medium", "high"];
@@ -148,175 +146,8 @@ pub(crate) fn effective_generation(
     }
 }
 
-pub type LlmEventStream = Pin<Box<dyn Stream<Item = Result<LlmEvent, LlmError>> + Send>>;
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum LlmEvent {
-    Activity,
-    TextDelta(String),
-    ToolCall(ToolCall),
-    /// Token counts reported by the upstream, emitted at most once before `Finished`.
-    /// If this event is absent, usage is unknown; it must not be interpreted as zero.
-    Usage(TokenUsage),
-    Finished,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct TokenUsage {
-    pub input_tokens: u64,
-    pub output_tokens: u64,
-    pub cached_input_tokens: Option<u64>,
-    pub reasoning_tokens: Option<u64>,
-}
-
-/// Call-site category used to attribute token telemetry without retaining request content.
-#[derive(
-    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize,
-)]
-#[serde(rename_all = "snake_case")]
-pub enum UsageSource {
-    Voice,
-    Job,
-    WikiChat,
-    Memory,
-    Diagnostic,
-    InferenceApi,
-    #[default]
-    Other,
-}
-
-impl UsageSource {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Voice => "voice",
-            Self::Job => "job",
-            Self::WikiChat => "wiki_chat",
-            Self::Memory => "memory",
-            Self::Diagnostic => "diagnostic",
-            Self::InferenceApi => "inference_api",
-            Self::Other => "other",
-        }
-    }
-
-    pub fn parse(value: &str) -> Option<Self> {
-        match value {
-            "voice" => Some(Self::Voice),
-            "job" => Some(Self::Job),
-            "wiki_chat" => Some(Self::WikiChat),
-            "memory" => Some(Self::Memory),
-            "diagnostic" => Some(Self::Diagnostic),
-            "inference_api" => Some(Self::InferenceApi),
-            "other" => Some(Self::Other),
-            _ => None,
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
-pub enum ChatMessage {
-    System {
-        content: String,
-    },
-    User {
-        content: String,
-    },
-    AssistantText {
-        content: String,
-    },
-    AssistantToolCalls {
-        calls: Vec<ToolCall>,
-    },
-    ToolResult {
-        tool_call_id: String,
-        content: String,
-    },
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct ToolDefinition {
-    pub name: String,
-    pub description: String,
-    pub parameters: Value,
-}
-
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct ToolCall {
-    pub id: String,
-    pub name: String,
-    pub arguments: Value,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct GenerationOverrides {
-    pub max_tokens: Option<u32>,
-    pub temperature_percent: Option<u16>,
-    pub reasoning_effort: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct LlmRequest {
-    pub messages: Vec<ChatMessage>,
-    pub tools: Vec<ToolDefinition>,
-    /// Per-request overrides merged into the Pool Model config once, inside the provider.
-    pub generation: Option<GenerationOverrides>,
-    /// Source attribution for metadata-only usage telemetry.
-    pub usage_source: UsageSource,
-}
-
-impl LlmRequest {
-    pub fn text_turn(text: String) -> Self {
-        Self {
-            messages: vec![ChatMessage::User { content: text }],
-            tools: Vec::new(),
-            generation: None,
-            usage_source: UsageSource::Other,
-        }
-    }
-
-    pub fn with_usage_source(mut self, source: UsageSource) -> Self {
-        self.usage_source = source;
-        self
-    }
-}
-
-impl From<String> for LlmRequest {
-    fn from(value: String) -> Self {
-        Self::text_turn(value)
-    }
-}
-
-impl From<&str> for LlmRequest {
-    fn from(value: &str) -> Self {
-        Self::text_turn(value.to_owned())
-    }
-}
-
 /// Số lượng ảnh tham chiếu tối đa được đính kèm trong một yêu cầu sinh ảnh.
 pub const MAX_REFERENCE_IMAGES: usize = 4;
-
-/// Ảnh đầu vào đã được xác thực MIME và giải mã thành byte nguyên bản.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct ReferenceImage {
-    pub bytes: Vec<u8>,
-    pub mime_type: String,
-}
-
-impl ReferenceImage {
-    /// Chuẩn hóa MIME từ magic bytes (`image/png`, `image/jpeg`, `image/webp`, `image/gif`).
-    pub fn from_bytes(bytes: Vec<u8>, fallback_mime: &str) -> Result<Self, LlmError> {
-        if bytes.is_empty() {
-            return Err(LlmError::Rejected);
-        }
-        let mime = sniff_media_mime_type(&bytes, fallback_mime);
-        if !mime.starts_with("image/") {
-            return Err(LlmError::Rejected);
-        }
-        Ok(Self {
-            bytes,
-            mime_type: mime.to_owned(),
-        })
-    }
-}
 
 /// Unified single-shot operation envelope across all non-streaming LLM capability tags.
 #[derive(Clone, Debug, PartialEq)]
@@ -424,146 +255,6 @@ impl LlmOperation {
             LlmCapabilityTag::Embedding => Self::Embedding {
                 inputs: vec![prompt],
             },
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct LlmDiagnosticMedia {
-    pub mime_type: String,
-    pub data_url: String,
-}
-
-pub(crate) fn sniff_media_mime_type<'a>(bytes: &[u8], fallback: &'a str) -> &'a str {
-    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-        "image/png"
-    } else if bytes.starts_with(b"\xff\xd8\xff") {
-        "image/jpeg"
-    } else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
-        "image/webp"
-    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
-        "image/gif"
-    } else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WAVE" {
-        "audio/wav"
-    } else if bytes.len() >= 8 && &bytes[4..8] == b"ftyp" {
-        "video/mp4"
-    } else {
-        fallback
-    }
-}
-
-/// Individual binary media part returned by a multi-clip/multi-asset LLM media operation.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct MediaPart {
-    pub bytes: Vec<u8>,
-    pub mime_type: String,
-}
-
-/// Normalized output across all non-streaming LLM capability operations.
-#[derive(Clone, Debug, PartialEq)]
-pub enum LlmOutput {
-    Text(String),
-    Media {
-        bytes: Vec<u8>,
-        mime_type: String,
-        extra_parts: Vec<MediaPart>,
-        assistant_message: Option<String>,
-    },
-    Embeddings {
-        vectors: Vec<Vec<f32>>,
-        dimensions: usize,
-    },
-}
-
-impl LlmOutput {
-    pub fn single_media(bytes: Vec<u8>, mime_type: impl Into<String>) -> Self {
-        Self::Media {
-            bytes,
-            mime_type: mime_type.into(),
-            extra_parts: Vec::new(),
-            assistant_message: None,
-        }
-    }
-
-    pub fn from_media_parts(
-        mut parts: Vec<MediaPart>,
-        assistant_message: Option<String>,
-    ) -> Option<Self> {
-        if parts.is_empty() {
-            return None;
-        }
-        let first = parts.remove(0);
-        Some(Self::Media {
-            bytes: first.bytes,
-            mime_type: first.mime_type,
-            extra_parts: parts,
-            assistant_message,
-        })
-    }
-
-    pub fn into_media_parts(self) -> Option<(Vec<MediaPart>, Option<String>)> {
-        match self {
-            Self::Media {
-                bytes,
-                mime_type,
-                extra_parts,
-                assistant_message,
-            } => {
-                let mut all = Vec::with_capacity(1 + extra_parts.len());
-                all.push(MediaPart { bytes, mime_type });
-                all.extend(extra_parts);
-                Some((all, assistant_message))
-            }
-            _ => None,
-        }
-    }
-
-    pub fn diagnostic_summary(&self) -> String {
-        match self {
-            Self::Text(text) => text.clone(),
-            Self::Media {
-                bytes,
-                mime_type,
-                extra_parts,
-                ..
-            } => {
-                if extra_parts.is_empty() {
-                    format!("Generated {mime_type} ({} bytes)", bytes.len())
-                } else {
-                    let total_bytes: usize =
-                        bytes.len() + extra_parts.iter().map(|p| p.bytes.len()).sum::<usize>();
-                    format!(
-                        "Generated {} {mime_type} clip(s) ({total_bytes} bytes total)",
-                        1 + extra_parts.len()
-                    )
-                }
-            }
-            Self::Embeddings {
-                vectors,
-                dimensions,
-            } => {
-                format!(
-                    "Embedded {} input(s) (dimensions={dimensions})",
-                    vectors.len()
-                )
-            }
-        }
-    }
-
-    pub fn diagnostic_media(&self) -> Option<LlmDiagnosticMedia> {
-        use base64::{Engine as _, engine::general_purpose::STANDARD};
-        match self {
-            Self::Media {
-                bytes, mime_type, ..
-            } if !bytes.is_empty() => {
-                let detected_mime = sniff_media_mime_type(bytes, mime_type);
-                let data_url = format!("data:{detected_mime};base64,{}", STANDARD.encode(bytes));
-                Some(LlmDiagnosticMedia {
-                    mime_type: detected_mime.to_owned(),
-                    data_url,
-                })
-            }
-            _ => None,
         }
     }
 }
@@ -736,43 +427,6 @@ pub trait LlmProvider: Send + Sync {
             LlmOperation::Chat { request, .. } => self.complete(&request).map(LlmOutput::Text),
             _ => Err(LlmError::UnsupportedCapability(op.required_tag().as_str())),
         }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Error)]
-pub enum LlmError {
-    #[error("the durable tool outcome needs reconciliation")]
-    ToolOutcomeUnknown,
-    #[error("LLM completion failed")]
-    Failed,
-    /// A terminal provider response definitively rejected or failed to produce usable output.
-    #[error("LLM returned a terminal invalid response")]
-    Rejected,
-    #[error("LLM provider does not support capability tag `{0}`")]
-    UnsupportedCapability(&'static str),
-    #[error("LLM provider rate limited (retry_after_secs={retry_after_secs:?})")]
-    RateLimited { retry_after_secs: Option<u64> },
-    /// A terminal temporary upstream failure; ambiguous outcomes use Failed/Timeout instead.
-    #[error("LLM provider transient upstream error")]
-    Transient,
-    /// The provider did not finish before its deadline; the work may still complete upstream.
-    #[error("LLM operation timed out")]
-    Timeout,
-    #[error("LLM provider authentication failed")]
-    Unauthorized,
-}
-
-impl LlmError {
-    /// True when the upstream definitively answered, so no cancellation ACK is pending.
-    pub(crate) fn is_terminal_response(&self) -> bool {
-        matches!(
-            self,
-            Self::Rejected
-                | Self::UnsupportedCapability(_)
-                | Self::Unauthorized
-                | Self::RateLimited { .. }
-                | Self::Transient
-        )
     }
 }
 
