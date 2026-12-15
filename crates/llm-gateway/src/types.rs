@@ -894,8 +894,9 @@ impl fmt::Display for GatewayVendor {
     }
 }
 
-/// Strongly-typed non-secret binding stored in `config_json.gateway_binding`
-/// (`"account:<account_key>"` or `"pool:<vendor>"`).
+/// The account or vendor pool a gateway call leases from. Its text form is `"account:<account_key>"`
+/// or `"pool:<vendor>"`, which `parse` reads back. A model ref names it: `@<account>` pins an
+/// account, and a ref without one uses the vendor pool.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub enum GatewayBinding {
@@ -920,7 +921,7 @@ impl GatewayBinding {
         Err(GatewayError::InvalidBinding)
     }
 
-    pub fn as_config_string(&self) -> String {
+    pub fn to_binding_string(&self) -> String {
         match self {
             Self::Account(key) => format!("account:{key}"),
             Self::Pool(vendor) => format!("pool:{}", vendor.as_str()),
@@ -930,7 +931,7 @@ impl GatewayBinding {
 
 impl fmt::Display for GatewayBinding {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.as_config_string())
+        f.write_str(&self.to_binding_string())
     }
 }
 
@@ -952,7 +953,7 @@ impl TryFrom<String> for GatewayBinding {
 
 impl From<GatewayBinding> for String {
     fn from(binding: GatewayBinding) -> Self {
-        binding.as_config_string()
+        binding.to_binding_string()
     }
 }
 

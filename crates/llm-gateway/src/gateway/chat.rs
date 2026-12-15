@@ -119,7 +119,7 @@ impl Gateway {
                 if let GatewayCallErrorKind::NoLease(kind) = error.kind {
                     error.detail = Some(format!(
                         "no active OAuth account lease available for gateway binding '{}' ({kind:?})",
-                        binding.as_config_string()
+                        binding.to_binding_string()
                     ));
                 }
                 error
