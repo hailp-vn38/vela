@@ -1,6 +1,6 @@
 # Inference API
 
-Inference API cho phép client bên ngoài (OpenAI SDK, Cursor, LangChain, `curl`) dùng chính các Pool Model của LLM Gateway. Server nói wire format OpenAI dưới `/v1`: Chat Completions, Responses (stateless) và Models.
+Inference API cho phép client bên ngoài (OpenAI SDK, Cursor, LangChain, `curl`) dùng chính các Gateway Model của LLM Gateway (dòng trong `llm_gateway_models`). Server nói wire format OpenAI dưới `/v1`: Chat Completions, Responses (stateless) và Models.
 
 Quyết định kiến trúc: [ADR 0160](../adr/0160-inference-api.md).
 
@@ -40,22 +40,24 @@ Key có toàn quyền gọi mọi model đang lộ ra trên `/v1`. Key không c�
 
 ## 3. Model id và alias
 
-Mỗi Pool Model đang `enabled`, có binding `pool:<vendor>` và có tag `chat` được lộ ra với **API Model Id**:
+Mỗi Gateway Model đang `enabled` và có tag `chat` được lộ ra với **API Model Id**, là Model Ref dạng chuẩn `<vendor>/<model>` với mã vendor ngắn:
 
 ```
-<vendor>/<model>        ví dụ: openai/gpt-oss-120b
+cx/gpt-6-luna           ví dụ API Model Id
 ```
 
-Admin có thể đặt thêm **API Model Alias** cho một Pool Model (ví dụ `smart`). Quy tắc alias:
+Client có thể gửi tên dài (`openai_codex/gpt-6-luna`); server đưa về cùng dạng chuẩn và gọi cùng một model. Tên có `@<account_key>` trả `404 model_not_found`.
+
+Admin có thể đặt thêm **API Model Alias** cho một Gateway Model (ví dụ `smart`). Quy tắc alias:
 
 - Khớp `[a-z0-9][a-z0-9._-]{0,63}`, không chứa `/`.
 - Không được trùng một API Model Id đang có.
-- Một Pool Model có tối đa một alias.
+- Một Gateway Model có tối đa một alias.
 
-Đặt alias trên Admin Web (**Inference API → Tổng quan**, cột Models) hoặc:
+Đặt alias trên Admin Web (**Inference API → Tổng quan**, cột Models) hoặc gọi API với `{id}` là id số của dòng model (trường `id` trong `GET /api/admin/llm-gateway/models`):
 
 ```bash
-curl -s -X PUT "$BASE/api/admin/inference-api/models/$PROVIDER_KEY/alias" \
+curl -s -X PUT "$BASE/api/admin/inference-api/models/$MODEL_ID/alias" \
   -H "Authorization: Bearer $ADMIN_WEB_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"alias": "smart"}'
@@ -66,10 +68,9 @@ curl -s -X PUT "$BASE/api/admin/inference-api/models/$PROVIDER_KEY/alias" \
 Khi client gửi `model`, server thử theo thứ tự:
 
 1. Alias khớp chính xác.
-2. API Model Id `vendor/model` khớp chính xác.
-3. Tên trần (`model`, không có vendor) khớp đúng một model.
+2. Model Ref (dạng chuẩn hoặc tên dài) khớp một Gateway Model đang bật có tag `chat`.
 
-Nếu tên trần khớp nhiều model, server trả `400 ambiguous_model` và liệt kê id trong `message`. Nếu không khớp gì, server trả `404 model_not_found`.
+Tên trần (không có vendor, ví dụ `gpt-6-luna`) không được resolve. Không khớp gì thì server trả `404 model_not_found`.
 
 `GET /v1/models` liệt kê mọi API Model Id và alias hiện có. Model đã tắt, đã xoá hoặc mất tag `chat` không xuất hiện.
 
@@ -211,10 +212,9 @@ Mọi lỗi trả JSON theo kiểu OpenAI: `{"error": {"message", "type", "code"
 | 400 | `invalid_request_error` | `unsupported_parameter` | Tham số không hỗ trợ (ví dụ `n > 1`, `previous_response_id`, `store: true`) |
 | 400 | `invalid_request_error` | `unsupported_content` | Ảnh hoặc phần content không phải text |
 | 400 | `invalid_request_error` | `unsupported_tool` | Tool built-in của Responses (`web_search`, `file_search`, ...) |
-| 400 | `invalid_request_error` | `ambiguous_model` | Tên trần khớp nhiều model; `message` liệt kê id |
-| 404 | `invalid_request_error` | `model_not_found` | Không có model nào khớp |
+| 404 | `invalid_request_error` | `model_not_found` | Không có Gateway Model nào khớp (kể cả tên trần) |
 | 413 | `invalid_request_error` | `request_too_large` | Body vượt 4 MiB |
-| 429 | `rate_limit_error` | `rate_limited` | Pool hết lease hoặc bị rate limit; có `Retry-After` nếu biết |
+| 429 | `rate_limit_error` | `rate_limited` | Hết lease của vendor hoặc bị rate limit; có `Retry-After` nếu biết |
 | 503 | `server_error` | `model_unavailable` | Không có lease, provider chưa sẵn sàng, upstream từ chối |
 | 502 | `server_error` | `upstream_error` | Lỗi upstream khác |
 | 500 | `server_error` | `internal_error` | Lỗi nội bộ |
@@ -229,7 +229,7 @@ Quy tắc khi stream:
 - **Không hỗ trợ ảnh** trong message (`image_url`, `input_image`); trả 400 `unsupported_content`.
 - **Responses là stateless.** Không có `store`, `previous_response_id`, và client phải gửi lại toàn bộ lịch sử hội thoại.
 - **Không có** `/v1/embeddings`, `/v1/audio/*`, `/v1/images/*`, `/v1/completions` cũ, files, batches, assistants.
-- **Không failover giữa các pool.** Alias và `vendor/model` trỏ đúng một Pool Model; lỗi pool được trả thẳng cho client.
+- **Không failover sang model khác.** Alias và Model Ref trỏ đúng một Gateway Model; lỗi được trả thẳng cho client. Việc chuyển tài khoản trong pool của vendor vẫn xảy ra như với mọi lời gọi gateway.
 - **Không có quota theo key.** Không có rate limit hay hạn mức token riêng cho từng key; key toàn quyền trên tài nguyên pool.
 - Usage được ghi theo key và model theo giờ, xem trên Admin Web (**Inference API → Usage**) hoặc `GET /api/admin/inference-api/usage`.
 
