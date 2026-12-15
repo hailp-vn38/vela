@@ -402,13 +402,6 @@ function applyDefaultBaseUrlForBinding(binding: string) {
     'https://api.openai.com/v1',
     'https://api.anthropic.com/v1',
   ])
-  const adapterId = descriptor.value?.adapter || selectedAdapterId.value
-  if (adapterId === 'llm_gateway') {
-    if (currentBaseUrl && knownVendorUrls.has(currentBaseUrl)) {
-      delete form.config.base_url
-    }
-    return
-  }
   if (currentBaseUrl && !knownVendorUrls.has(currentBaseUrl)) return
   const vendorInfo = gatewayVendors.value.find((v) => v.vendor === vendorId)
   if (vendorInfo?.default_base_url) {
@@ -633,19 +626,7 @@ function applyAdapterDefaults(adapterId: string, schemaFields: ProviderConfigFie
     }
   }
   form.config = nextConfig
-  if (adapterId === 'llm_gateway') {
-    authSource.value = 'gateway_pool'
-    const vendorWithModels =
-      gatewayVendors.value.find((v) => (v.models?.length ?? 0) > 0) ?? gatewayVendors.value[0]
-    const defaultBinding =
-      vendorWithModels?.pool_binding ??
-      (typeof form.config.gateway_binding === 'string' && form.config.gateway_binding
-        ? form.config.gateway_binding
-        : 'pool:anthropic')
-    updateGatewayBinding(defaultBinding)
-  } else {
-    authSource.value = 'static_api_key'
-  }
+  authSource.value = 'static_api_key'
 }
 
 function invalidatePendingRequests() {
@@ -784,10 +765,7 @@ async function loadAdapters(autoSelectFirst = true) {
   form.apiKey = ''
   form.config = {}
   try {
-    // The LLM Gateway adapter is retired here: its models are rows of llm_gateway_models now.
-    const items = (await providerAdaptersApi.list(requestedType)).filter(
-      (item) => item.adapter !== 'llm_gateway',
-    )
+    const items = await providerAdaptersApi.list(requestedType)
     if (version !== requestVersion || requestedType !== type.value) return
     adapters.value = items
     adapterLoading.value = false
