@@ -1,10 +1,10 @@
-//! The event stream of one Inference API call. Dropping it drops the upstream stream (C1) and
-//! records the call's usage exactly once, whether it succeeded, failed or was dropped (C2).
+//! The event stream of one Inference API call. It holds the Pool Model lease until it ends (C1)
+//! and records the call's usage exactly once, whether it succeeded, failed or was dropped (C2).
 
 use super::usage::InferenceUsageLedger;
 use crate::{
     providers::llm::{LlmError, LlmEvent, LlmEventStream, TokenUsage},
-    services::llm_usage::UsageOutcome,
+    services::{llm_usage::UsageOutcome, provider::runtime::ResourceLease},
 };
 use futures_util::Stream;
 use std::{
@@ -14,18 +14,20 @@ use std::{
 };
 
 pub struct InferenceStream {
-    // Fields drop in order: the upstream stream goes first, then the usage record.
+    // Fields drop in order: the upstream stream goes first, then the usage record, then the lease.
     events: LlmEventStream,
     usage: UsageRecorder,
     tokens: Option<TokenUsage>,
+    _lease: ResourceLease,
 }
 
 impl InferenceStream {
-    pub(super) fn new(events: LlmEventStream, usage: UsageRecorder) -> Self {
+    pub(super) fn new(events: LlmEventStream, lease: ResourceLease, usage: UsageRecorder) -> Self {
         Self {
             events,
             usage,
             tokens: None,
+            _lease: lease,
         }
     }
 }

@@ -851,6 +851,7 @@ impl AppState {
         manager: Arc<crate::services::provider_runtime::ProviderRuntimeManager>,
     ) -> Self {
         self.lifecycle.observe_provider_runtime(&manager);
+        self.inference_api.attach_runtime(Arc::clone(&manager));
         // Cold materialization must admit atomically against active voice/enrollment work,
         // so the manager shares the one deployment-wide pilot envelope.
         manager.set_pilot_admission(self.pilot_admission.clone());
@@ -1072,7 +1073,6 @@ impl AppState {
         ));
         let inference_api = Arc::new(crate::services::inference_api::InferenceApi::new(
             database.clone(),
-            Arc::clone(&llm_gateway_hub),
             lifecycle.stopping().clone(),
         ));
         lifecycle.observe_inference_api(&inference_api);

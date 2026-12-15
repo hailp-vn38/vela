@@ -6,20 +6,16 @@
 pub(crate) mod catalog;
 pub(crate) mod invoke;
 pub(crate) mod keys;
-mod source;
 pub(crate) mod stream;
 pub(crate) mod usage;
 
-pub use source::ModelProviderSource;
-
 use crate::database::Database;
-use crate::providers::ProviderBuildContext;
 use crate::providers::llm::LlmError;
-use crate::services::llm_gateway::{LlmGatewayHub, ModelRef};
+use crate::services::llm_gateway::ModelRef;
 use crate::services::llm_usage::UsageFlushWorker;
+use crate::services::provider::runtime::ProviderRuntimeManager;
 use catalog::{ApiModel, CatalogCache};
 use keys::KeyCache;
-use source::GatewayModelSource;
 use sqlx::SqlitePool;
 use std::sync::{Arc, OnceLock};
 use tokio_util::sync::CancellationToken;
@@ -58,21 +54,15 @@ pub struct InferenceApi {
     database: Option<Database>,
     keys: KeyCache,
     catalog: CatalogCache,
+    /// Set once the provider runtime manager is attached. Calls need it to acquire a lease.
+    runtime: OnceLock<Arc<ProviderRuntimeManager>>,
     usage: Option<Arc<InferenceUsageLedger>>,
     // Dropping the worker aborts its flush loop, so the handle lives as long as the API does.
     _usage_flush: Option<UsageFlushWorker>,
-    /// Builds the provider of each call. Production builds it from the model's row; a test attaches
-    /// its own through `attach_model_source`.
-    default_source: Arc<dyn ModelProviderSource>,
-    source: OnceLock<Arc<dyn ModelProviderSource>>,
 }
 
 impl InferenceApi {
-    pub fn new(
-        database: Option<Database>,
-        hub: Arc<LlmGatewayHub>,
-        stopping: CancellationToken,
-    ) -> Self {
+    pub fn new(database: Option<Database>, stopping: CancellationToken) -> Self {
         let usage = database
             .clone()
             .map(|database| Arc::new(InferenceUsageLedger::new(database)));
@@ -83,20 +73,15 @@ impl InferenceApi {
             database,
             keys: KeyCache::default(),
             catalog: CatalogCache::default(),
+            runtime: OnceLock::new(),
             usage,
             _usage_flush: usage_flush,
-            default_source: Arc::new(GatewayModelSource::new(ProviderBuildContext::from_hub(&hub))),
-            source: OnceLock::new(),
         }
     }
 
-    /// Replaces the provider source. Only the first attach takes effect.
-    pub(crate) fn attach_model_source(&self, source: Arc<dyn ModelProviderSource>) {
-        let _ = self.source.set(source);
-    }
-
-    fn model_source(&self) -> &dyn ModelProviderSource {
-        self.source.get().unwrap_or(&self.default_source).as_ref()
+    /// Attaches the provider runtime manager. Runs once, when the server wires its runtimes.
+    pub(crate) fn attach_runtime(&self, manager: Arc<ProviderRuntimeManager>) {
+        let _ = self.runtime.set(manager);
     }
 
     fn pool(&self) -> Result<&SqlitePool, InferenceError> {

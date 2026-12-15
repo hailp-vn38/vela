@@ -1,0 +1,130 @@
+//! The runtime of one `llm_gateway_models` row. The Inference API acquires it through the provider
+//! runtime manager, like every other LLM runtime, under the key `gateway:<model ref>`. A row has no
+//! `providers` entry, so its snapshot is built from the row. Its revision fingerprints the row's
+//! key and settings, so an edit materializes a fresh runtime.
+
+use std::{
+    collections::hash_map::DefaultHasher,
+    hash::{Hash, Hasher},
+    sync::Arc,
+    time::Duration,
+};
+
+use crate::{
+    config::defaults::default_llm_timeout_ms,
+    database::DesiredProvider,
+    providers::{
+        LlmProvider, RuntimeCatalog,
+        config_catalog::ProviderRef,
+        database_loader::{DatabaseRuntimeFailure, ProviderMaterializationContext},
+        llm::{
+            GatewayLlmProvider, LlmGatewayConfig, gateway::TimeoutProfile,
+            metered::meter_llm,
+        },
+    },
+    services::llm_gateway::{GatewayModel, ModelRef},
+    workers::{LlmRuntime, ProviderRuntimeAdmission},
+};
+
+/// The adapter name of a gateway model's snapshot. It is not a `providers` adapter.
+pub(crate) const GATEWAY_MODEL_ADAPTER: &str = "gateway";
+
+const GATEWAY_PREFIX: &str = "gateway:";
+
+/// The provider key of a model: `gateway:<canonical model ref>`.
+pub(crate) fn gateway_model_key(model: &ModelRef) -> String {
+    format!("{GATEWAY_PREFIX}{model}")
+}
+
+/// The call config of a row. The facade reads limits and generation defaults from the row on each
+/// call, so only the timeouts, tags and Muse concurrency are set here.
+pub(crate) fn gateway_model_config(row: &GatewayModel) -> LlmGatewayConfig {
+    let settings = &row.settings;
+    LlmGatewayConfig {
+        gateway_binding: settings.model_ref.binding(),
+        model: settings.model_ref.model().to_owned(),
+        base_url: None,
+        timeout_ms: default_llm_timeout_ms(),
+        timeout_profile: settings
+            .timeout_profile
+            .as_deref()
+            .and_then(TimeoutProfile::parse),
+        first_byte_ms: settings.first_byte_ms.map(u64::from),
+        idle_ms: settings.idle_ms.map(u64::from),
+        max_total_ms: settings.max_total_ms.map(u64::from),
+        max_tokens: settings.max_tokens,
+        context_limit_tokens: settings.context_limit_tokens,
+        reasoning_effort: settings.reasoning_effort.clone(),
+        temperature_percent: settings.temperature_percent,
+        tags: Some(settings.tags.clone()),
+        account_concurrency: settings
+            .options_json
+            .as_deref()
+            .and_then(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+            .and_then(|options| options.get("account_concurrency")?.as_u64())
+            .and_then(|value| usize::try_from(value).ok()),
+        cdp_port: None,
+        headless: None,
+    }
+}
+
+/// The desired-provider snapshot of a row, as the runtime manager keys it.
+pub(crate) fn gateway_model_snapshot(row: &GatewayModel) -> DesiredProvider {
+    let key = gateway_model_key(&row.settings.model_ref);
+    let config_json = serde_json::to_string(&gateway_model_config(row)).unwrap_or_default();
+    let mut hasher = DefaultHasher::new();
+    key.hash(&mut hasher);
+    config_json.hash(&mut hasher);
+    DesiredProvider {
+        id: row.id,
+        key,
+        kind: "llm".to_owned(),
+        adapter: GATEWAY_MODEL_ADAPTER.to_owned(),
+        config_json,
+        secret_ref: None,
+        revision: i64::try_from(hasher.finish() >> 1)
+            .unwrap_or(1)
+            .max(1),
+    }
+}
+
+/// Builds the LLM runtime of a gateway snapshot, admitted like the other LLM runtimes, under the
+/// snapshot's key.
+pub(crate) fn materialize_gateway_model(
+    snapshot: &DesiredProvider,
+    quota: ProviderRuntimeAdmission,
+    runtime: &ProviderMaterializationContext<'_>,
+) -> Result<RuntimeCatalog, DatabaseRuntimeFailure> {
+    let model_ref = snapshot
+        .key
+        .strip_prefix(GATEWAY_PREFIX)
+        .ok_or(DatabaseRuntimeFailure::Configuration)
+        .and_then(|raw| ModelRef::parse(raw).map_err(|_| DatabaseRuntimeFailure::Configuration))?;
+    let config: LlmGatewayConfig = serde_json::from_str(&snapshot.config_json)
+        .map_err(|_| DatabaseRuntimeFailure::Configuration)?;
+    let provider = GatewayLlmProvider::new(&model_ref, &config, runtime.build_context)
+        .map_err(|_| DatabaseRuntimeFailure::Configuration)?;
+    let provider: Arc<dyn LlmProvider> = Arc::new(provider);
+    let provider = match runtime.metering {
+        Some(deps) => {
+            let provider_ref = ProviderRef::parse(&snapshot.key, Some("llm"))
+                .map_err(|_| DatabaseRuntimeFailure::Configuration)?;
+            meter_llm(provider, provider_ref, None, model_ref.model(), deps)
+        }
+        None => provider,
+    };
+    let mut catalog = RuntimeCatalog::default();
+    catalog.llm.insert(
+        snapshot.key.clone(),
+        Arc::new(LlmRuntime::new_with_admission(
+            provider,
+            quota,
+            Duration::from_millis(config.timeout_ms),
+        )),
+    );
+    Ok(catalog)
+}
+
+#[cfg(test)]
+#[path = "gateway_model_tests.rs"]
+mod tests;

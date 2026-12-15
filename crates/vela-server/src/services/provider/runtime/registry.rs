@@ -376,6 +376,21 @@ impl ProviderRuntimeManager {
             .await
     }
 
+    /// Acquires the runtime of a `llm_gateway_models` row. The snapshot is built from the row, and
+    /// its revision is a fingerprint of the row's settings, so an edit gets a fresh runtime.
+    pub async fn acquire_gateway_until(
+        self: &Arc<Self>,
+        snapshot: DesiredProvider,
+        deadline: Instant,
+    ) -> Result<ResourceLease, RuntimeError> {
+        if !valid_snapshot(&snapshot) || snapshot.id <= 0 {
+            return Err(RuntimeError::Configuration);
+        }
+        let version = ProviderVersion::gateway(snapshot.key.clone(), snapshot.revision);
+        self.acquire_admitted(snapshot, version, deadline, Admission::explicit())
+            .await
+    }
+
     pub async fn acquire_deployment_until(
         self: &Arc<Self>,
         snapshot: DesiredProvider,

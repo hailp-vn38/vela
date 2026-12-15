@@ -26,6 +26,8 @@ struct Harness {
     handle: tokio::task::JoinHandle<()>,
     /// The same service the HTTP layer uses, for seam-2 checks.
     api: Arc<crate::services::inference_api::InferenceApi>,
+    /// The runtime manager attached by `spawn_with`, when a provider was given.
+    runtime: Option<Arc<crate::services::provider_runtime::ProviderRuntimeManager>>,
 }
 
 impl Drop for Harness {
@@ -39,7 +41,7 @@ async fn spawn(inference_api_enabled: bool) -> Harness {
     spawn_with(inference_api_enabled, None).await
 }
 
-/// `provider` answers every gateway model through that fake provider.
+/// `provider` attaches a runtime that answers every model through that fake provider.
 async fn spawn_with(
     inference_api_enabled: bool,
     provider: Option<Arc<dyn crate::providers::llm::LlmProvider>>,
@@ -79,10 +81,12 @@ inference_api_enabled = {inference_api_enabled}
         resolver,
         lifecycle,
     );
+    let state = match provider {
+        Some(provider) => state.with_runtime_manager(chat_tests::manager(provider)),
+        None => state,
+    };
     let api = Arc::clone(&state.inference_api);
-    if let Some(provider) = provider {
-        api.attach_model_source(Arc::new(chat_tests::FixedSource::new(provider)));
-    }
+    let runtime = state.provider_runtime_manager.clone();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     if let Some(database) = state.database.as_ref() {
@@ -102,6 +106,7 @@ inference_api_enabled = {inference_api_enabled}
         temp_dir,
         handle,
         api,
+        runtime,
     }
 }
 

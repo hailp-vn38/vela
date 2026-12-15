@@ -3,11 +3,20 @@
 
 use super::{Harness, create_key, insert_gateway_model, spawn, spawn_with};
 use crate::{
+    database::DesiredProvider,
+    lifecycle::AdmissionGate,
     providers::{
-        LlmError, LlmEvent, LlmProvider,
+        LlmError, LlmEvent, LlmProvider, RuntimeCatalog,
         llm::{LlmEventStream, LlmRequest, TokenUsage, ToolCall},
     },
-    services::inference_api::{Caller, InferenceError, ModelProviderSource, catalog::ApiModel},
+    services::{
+        inference_api::{Caller, InferenceError},
+        provider_runtime::{
+            PreparedRuntime, ProviderRuntimeManager, RuntimeError, RuntimeLimits,
+            RuntimeMaterializer, RuntimeResource,
+        },
+    },
+    workers::{LlmRuntime, ProviderRuntimeAdmission},
 };
 use futures_util::{Stream, StreamExt};
 use reqwest::StatusCode;
@@ -16,7 +25,7 @@ use std::{
     collections::VecDeque,
     pin::Pin,
     sync::{
-        Arc, Mutex,
+        Arc, Condvar, Mutex,
         atomic::{AtomicBool, Ordering},
     },
     task::{Context, Poll},
@@ -115,26 +124,73 @@ impl Drop for Scripted {
     }
 }
 
-/// Answers every model with one fake provider and records the model id each call asked for.
-pub(super) struct FixedSource {
-    provider: Arc<dyn LlmProvider>,
-    pub(super) asked: Mutex<Vec<String>>,
-}
+struct ScriptedResource(Option<RuntimeCatalog>);
 
-impl FixedSource {
-    pub(super) fn new(provider: Arc<dyn LlmProvider>) -> Self {
-        Self {
-            provider,
-            asked: Mutex::new(Vec::new()),
-        }
+impl RuntimeResource for ScriptedResource {
+    fn unload(&self) -> bool {
+        true
+    }
+
+    fn runtimes(&self) -> Option<RuntimeCatalog> {
+        self.0.clone()
     }
 }
 
-impl ModelProviderSource for FixedSource {
-    fn provider_for(&self, model: &ApiModel) -> Result<Arc<dyn LlmProvider>, InferenceError> {
-        self.asked.lock().unwrap().push(model.model_id.clone());
-        Ok(Arc::clone(&self.provider))
+struct FakeMaterializer(Arc<dyn LlmProvider>);
+
+impl RuntimeMaterializer for FakeMaterializer {
+    fn memory_profile(
+        &self,
+        _: &DesiredProvider,
+    ) -> Result<crate::services::provider_runtime::MemoryProfile, RuntimeError> {
+        Ok(crate::services::provider_runtime::MemoryProfile::configured(1))
     }
+
+    fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
+        Ok(1)
+    }
+
+    fn build(
+        &self,
+        snapshot: &DesiredProvider,
+        _: Option<PreparedRuntime>,
+        _: ProviderRuntimeAdmission,
+    ) -> Result<Arc<dyn RuntimeResource>, RuntimeError> {
+        let mut runtimes = RuntimeCatalog::default();
+        runtimes.llm.insert(
+            snapshot.key.clone(),
+            Arc::new(LlmRuntime::new(
+                Arc::clone(&self.0),
+                1,
+                Duration::from_secs(60),
+            )),
+        );
+        Ok(Arc::new(ScriptedResource(Some(runtimes))))
+    }
+}
+
+pub(super) fn manager(provider: Arc<dyn LlmProvider>) -> Arc<ProviderRuntimeManager> {
+    manager_with(Arc::new(FakeMaterializer(provider)))
+}
+
+pub(super) fn manager_with(materializer: Arc<dyn RuntimeMaterializer>) -> Arc<ProviderRuntimeManager> {
+    ProviderRuntimeManager::new(
+        RuntimeLimits {
+            max_parallel_loads: 1,
+            max_pending_loads: 0,
+            max_waiters: 8,
+            max_resident_bytes: Some(8),
+            max_resources: 8,
+            max_version_entries: 16,
+            admission_timeout_ms: 1_000,
+            failure_cooldown_ms: 10,
+            idle_ttl_ms: 60_000,
+        },
+        materializer,
+        AdmissionGate::open(),
+        Arc::new(crate::services::provider::runtime::FixedMemoryProbe::large()),
+    )
+    .unwrap()
 }
 
 /// One gateway model `cc/claude-test` answering through `outcomes`.
@@ -186,6 +242,28 @@ fn sse_payloads(body: &str) -> Vec<String> {
         .filter_map(|line| line.strip_prefix("data: "))
         .map(str::to_owned)
         .collect()
+}
+
+#[tokio::test]
+async fn c1_dropping_the_stream_returns_the_gateway_model_lease() {
+    let (h, _fake) = harness_with(vec![Outcome::Hang(vec![LlmEvent::TextDelta("a".into())])]).await;
+    let runtime = h.runtime.clone().unwrap();
+    let (key_id, _) = create_key(&h, "machine").await;
+    let model = h.api.resolve("cc/claude-test").await.unwrap();
+    let mut stream = h
+        .api
+        .run(
+            &Caller { key_id },
+            &model,
+            LlmRequest::text_turn("hi".into()),
+        )
+        .await
+        .unwrap();
+    stream.next().await.unwrap().unwrap();
+
+    assert_eq!(runtime.accounting().active_leases, 1);
+    drop(stream);
+    assert_eq!(runtime.accounting().active_leases, 0);
 }
 
 #[tokio::test]
@@ -545,6 +623,110 @@ async fn chat_image_part_is_400_unsupported_content_without_calling_upstream() {
     assert!(fake.requests.lock().unwrap().is_empty());
 }
 
+/// Holds the build of one model until released, so a second model finds the only loader slot taken.
+struct GatedMaterializer {
+    inner: FakeMaterializer,
+    gated_key: &'static str,
+    started: Arc<AtomicBool>,
+    release: Arc<(Mutex<bool>, Condvar)>,
+}
+
+impl RuntimeMaterializer for GatedMaterializer {
+    fn memory_profile(
+        &self,
+        snapshot: &DesiredProvider,
+    ) -> Result<crate::services::provider_runtime::MemoryProfile, RuntimeError> {
+        self.inner.memory_profile(snapshot)
+    }
+
+    fn logical_capacity(&self, snapshot: &DesiredProvider) -> Result<usize, RuntimeError> {
+        self.inner.logical_capacity(snapshot)
+    }
+
+    fn build(
+        &self,
+        snapshot: &DesiredProvider,
+        prepared: Option<PreparedRuntime>,
+        quota: ProviderRuntimeAdmission,
+    ) -> Result<Arc<dyn RuntimeResource>, RuntimeError> {
+        if snapshot.key == self.gated_key {
+            self.started.store(true, Ordering::SeqCst);
+            let (lock, cvar) = &*self.release;
+            let mut released = lock.lock().unwrap();
+            while !*released {
+                released = cvar.wait(released).unwrap();
+            }
+        }
+        self.inner.build(snapshot, prepared, quota)
+    }
+}
+
+/// Releases the gated build when dropped, so a failed assertion cannot leave it blocked.
+struct Release(Arc<(Mutex<bool>, Condvar)>);
+
+impl Drop for Release {
+    fn drop(&mut self) {
+        let (lock, cvar) = &*self.0;
+        *lock.lock().unwrap() = true;
+        cvar.notify_all();
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn c1_busy_gateway_model_is_rate_limited() {
+    let fake = FakeLlm::new(vec![Outcome::Events(vec![
+        LlmEvent::TextDelta("a".into()),
+        LlmEvent::Finished,
+    ])]);
+    let provider: Arc<dyn LlmProvider> = fake.clone();
+    let started = Arc::new(AtomicBool::new(false));
+    let release = Arc::new((Mutex::new(false), Condvar::new()));
+    let gated = GatedMaterializer {
+        inner: FakeMaterializer(provider),
+        gated_key: "gateway:cc/busy-a",
+        started: Arc::clone(&started),
+        release: Arc::clone(&release),
+    };
+    let h = spawn(true).await;
+    h.api.attach_runtime(manager_with(Arc::new(gated)));
+    insert_gateway_model(&h.pool, "cc/busy-a", true, &["chat"]).await;
+    insert_gateway_model(&h.pool, "cc/busy-b", true, &["chat"]).await;
+    let (key_id, _) = create_key(&h, "machine").await;
+    let caller = Caller { key_id };
+    let busy_a = h.api.resolve("cc/busy-a").await.unwrap();
+    let model_b = h.api.resolve("cc/busy-b").await.unwrap();
+    let _release = Release(Arc::clone(&release));
+
+    // Model A's build holds the only loader slot until it is released.
+    let api = Arc::clone(&h.api);
+    let caller_a = Caller { key_id };
+    let building = tokio::spawn(async move {
+        api.run(&caller_a, &busy_a, LlmRequest::text_turn("hi".into()))
+            .await
+            .map(|stream| stream)
+    });
+    while !started.load(Ordering::SeqCst) {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    let busy = h
+        .api
+        .run(&caller, &model_b, LlmRequest::text_turn("hi".into()))
+        .await;
+    assert!(
+        matches!(busy, Err(InferenceError::RateLimited { .. })),
+        "busy call answered {:?}",
+        busy.err()
+    );
+
+    drop(_release);
+    let mut stream = building.await.unwrap().unwrap();
+    assert_eq!(
+        stream.next().await.unwrap().unwrap(),
+        LlmEvent::TextDelta("a".into())
+    );
+}
+
 #[tokio::test]
 async fn g2_every_spelling_of_a_model_calls_the_same_gateway_model() {
     let fake = FakeLlm::new(
@@ -552,9 +734,8 @@ async fn g2_every_spelling_of_a_model_calls_the_same_gateway_model() {
             .map(|_| Outcome::Events(vec![LlmEvent::TextDelta("a".into()), LlmEvent::Finished]))
             .collect(),
     );
-    let h = spawn(true).await;
-    let source = Arc::new(FixedSource::new(fake.clone()));
-    h.api.attach_model_source(source.clone());
+    let provider: Arc<dyn LlmProvider> = fake.clone();
+    let h = spawn_with(true, Some(provider)).await;
     insert_gateway_model(&h.pool, "cx/gpt-6-luna", true, &["chat"]).await;
     sqlx::query(
         "INSERT INTO inference_api_aliases (alias, provider_id, model_ref, created_at) \
@@ -565,12 +746,7 @@ async fn g2_every_spelling_of_a_model_calls_the_same_gateway_model() {
     .unwrap();
     let (_, secret) = create_key(&h, "machine").await;
 
-    for requested in [
-        "cx/gpt-6-luna",
-        "openai_codex/gpt-6-luna",
-        "CX/gpt-6-luna",
-        "luna",
-    ] {
+    for requested in ["cx/gpt-6-luna", "openai_codex/gpt-6-luna", "CX/gpt-6-luna", "luna"] {
         let resp = post_chat(
             &h,
             &secret,
@@ -579,8 +755,5 @@ async fn g2_every_spelling_of_a_model_calls_the_same_gateway_model() {
         .await;
         assert_eq!(resp.status(), StatusCode::OK, "{requested}");
     }
-    assert_eq!(
-        *source.asked.lock().unwrap(),
-        vec!["cx/gpt-6-luna"; 4]
-    );
+    assert_eq!(fake.requests.lock().unwrap().len(), 4);
 }

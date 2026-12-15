@@ -6,6 +6,7 @@ pub mod capacity;
 mod catalog;
 pub(crate) mod chillaudio_task;
 pub(crate) mod config_catalog;
+pub(crate) mod gateway_model;
 mod database_loader;
 mod descriptor;
 mod error;
