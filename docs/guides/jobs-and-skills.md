@@ -113,9 +113,9 @@ Nội dung Markdown: cổng điều kiện, quy trình, giới hạn cứng, ví
 4. Gán skill cho Sub-Agent cần dùng (Admin Sub-Agent catalog, [ADR 0129](../adr/0129-admin-managed-subagent-catalog.md)).
 5. Thử bằng một Job nhỏ; kiểm tra sự kiện trong timeline.
 
-## 7. Sub-Agent và Muse Task
+## 7. Sub-Agent
 
-Sub-Agent catalog do Admin quản lý (`POST/DELETE /background/agents`). `cloud_worker` của `daily_root` có tool `muse_task` cho công việc cloud dài, **mặc định tắt**; Admin chọn Muse provider cho tool rồi bật agent. Nội dung gửi sang Muse là dữ liệu chuyển ra dịch vụ bên thứ ba, không tự đính kèm Memory/Wiki. Xem [llm-gateway](llm-gateway.md#9-muse-task), [muse-task-settings-upgrade](../muse-task-settings-upgrade.md), [ADR 0137](../adr/0137-subagent-owned-muse-task-sessions.md).
+Sub-Agent catalog do Admin quản lý (`POST/DELETE /background/agents`).
 
 ## 8. Reminders
 

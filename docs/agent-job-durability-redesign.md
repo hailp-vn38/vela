@@ -4,7 +4,7 @@ Cập nhật: 2026-10-31
 
 > **Thiết kế gốc, cập nhật trạng thái 2026-11-01.** Phần “Hiện trạng” và các bảng lỗi bên dưới ghi nhận thời điểm phân tích, trước các sửa đổi độ bền. Khi triển khai, dùng hướng dẫn hiện hành (tài liệu đã gỡ), đặc biệt mục “Điều chỉnh so với thiết kế” và “Trạng thái triển khai”; không dùng các bảng này để kết luận lỗi vẫn tồn tại.
 
-Đợt sửa Muse video sau job `eb0a5434` đã thêm session theo job, sửa thời lượng trong session, chia lô, lỗi timeout riêng và dừng `video_create` khi hủy, nhưng chỉ trong một process. Chi tiết ở hướng dẫn triển khai (tài liệu đã gỡ). Các bảng bằng chứng bên dưới mô tả trạng thái lúc phân tích, kèm ghi chú nơi đã thay đổi.
+Đợt sửa video sau job `eb0a5434` đã thêm session theo job, sửa thời lượng trong session, chia lô, lỗi timeout riêng và dừng `video_create` khi hủy, nhưng chỉ trong một process. Chi tiết ở hướng dẫn triển khai (tài liệu đã gỡ). Các bảng bằng chứng bên dưới mô tả trạng thái lúc phân tích, kèm ghi chú nơi đã thay đổi.
 
 ## Tóm tắt
 
@@ -44,17 +44,13 @@ Hệ thống đã lưu bền tiến độ khá tốt, nhưng lại coi lỗi t�
 | Timeout là trạng thái kết thúc | Run `timed_out`, job `failed`, `output_preview` rỗng | `runtime/terminal.rs:43` |
 | Không retry khi timeout | Chỉ retry khi tràn context | `runtime/model.rs:81` |
 | Reqwest cũng có deadline tổng | Cùng giá trị `timeout_ms`, tính cả lúc đọc body | `provider/mod.rs:108` |
-| Muse bị coi như một request LLM | Luồng chat có 120s; video thành công đã mất 192–344s | `workflow/chat/mod.rs:158` |
-| Hết giờ là mất video | Lease bị drop thì xóa session Muse. Nay session được giữ trong process, nhưng restart vẫn mất | `pool/lease.rs:79` |
-| Hủy không tới Muse | Root hủy ở giây 780, tool chạy thêm 778s. Nay `video_create` tự dừng, nhưng Muse vẫn không nhận lệnh hủy và session chưa được xóa | `executor/dispatch.rs:113` |
 | Lỗi bị làm mờ | Video 900s chỉ còn `LLM completion failed`. Nay có `TimedOut` và chuỗi `TIMEOUT:`, chưa có mã lỗi riêng | `workflow/mod.rs:29` |
-| Task chạy mồ côi | Task không bị abort, có thể báo `Success` cho hub | `provider/muse_ops.rs:102` |
 
 ### Diễn biến job `c79757ba`
 
 | Thời điểm | Sự kiện | Thời gian | Kết quả |
 | --- | --- | --- | --- |
-| T+9s | `agent_search` (Muse) lần 1 | 120s | Timeout |
+| T+9s | `agent_search` lần 1 | 120s | Timeout |
 | T+129s | Root resume subagent | 4s | OK |
 | T+133s | `agent_search` lần 2 | 104s | OK, 5.548 token output |
 | T+237s | Root `gpt-5.6-luna` tổng hợp | 60s | Timeout, job failed |
@@ -72,7 +68,6 @@ Mục tiêu là job nền chạy nhiều giờ mà không chết vì lỗi tạm
 | Provider treo hoặc timeout | Tự thử lại bước đó, các bước trước giữ nguyên |
 | 429, hết account tạm thời, lỗi mạng | Job chuyển sang chờ, hết thời gian chờ thì chạy tiếp |
 | Stream đang có dữ liệu | Không bị cắt cho tới giới hạn tổng |
-| Muse đang báo còn hoạt động | Không bị coi là treo |
 | Server restart hoặc crash | Job tự resume khi khởi động; video đang chạy được poll tiếp |
 | Subagent lỗi | Cha nhận kết quả có cấu trúc và phần đã làm |
 | Người dùng hủy | Cả cây agent và việc trên provider đều dừng, trong thời gian ân hạn |
@@ -101,8 +96,8 @@ flowchart TD
     Root --> Sub["Subagent: deadline kế thừa từ cha"]
     Sub --> Req["Request LLM: watchdog<br/>byte đầu, idle, giới hạn tổng"]
     Sub --> Tool["Tool: theo từng loại<br/>video dùng submit và poll"]
-    Req --> LLM["LLM provider<br/>GPT, Gemini, Muse chat"]
-    Tool --> Long["Provider việc dài<br/>Muse: tạo video, tạo ảnh"]
+    Req --> LLM["LLM provider<br/>GPT, Gemini"]
+    Tool --> Long["Provider việc dài<br/>tạo video, tạo ảnh"]
     Sup["Supervisor<br/>tới next_attempt_at thì tạo attempt mới<br/>restart: resume run, nối lại tool_operations"] --> Job
     Sup --> Store[("Lưu trữ bền<br/>transcript, agent_runs,<br/>tool_operations, llm_attempts")]
     Root --> Store
@@ -129,20 +124,17 @@ Mỗi cơ chế dưới đây dùng lại nền tảng có sẵn khi có thể. 
 
 Watchdog nằm ở `gateway/client.rs` và là nơi duy nhất quyết định timeout của request.
 
-| Giới hạn | LLM thường | Muse chat | Mã lỗi |
-| --- | --- | --- | --- |
-| Chờ byte đầu | 120s | 180s | `PROVIDER_STALLED` |
-| Idle giữa hai tín hiệu | 90s | 180s | `PROVIDER_STALLED` |
-| Giới hạn tổng | 10 phút | 30 phút | `REQUEST_LIMIT_EXCEEDED` |
+| Giới hạn | LLM thường | Mã lỗi |
+| --- | --- | --- |
+| Chờ byte đầu | 120s | `PROVIDER_STALLED` |
+| Idle giữa hai tín hiệu | 90s | `PROVIDER_STALLED` |
+| Giới hạn tổng | 10 phút | `REQUEST_LIMIT_EXCEEDED` |
 
 Thay đổi cần làm:
 
 - Thêm `StreamEvent::Activity`. Event này chỉ gia hạn watchdog, không ghi vào transcript.
 - `wire_codex.rs` phát `Activity` cho mọi event SSE, kể cả reasoning. Nếu không, model `high` sẽ bị coi là treo khi đang suy nghĩ.
-- Workflow Muse phát `Activity` từ `agent.status`, `task.*` và `has_active_tool_task`.
 - Reqwest ở `provider/mod.rs:108` đổi từ `.timeout()` sang `connect_timeout` và `read_timeout`.
-- Bỏ deadline riêng của Muse chat. `chat/mod.rs:364` trả lỗi khi lượt chưa hoàn tất, không trả text cụt như thành công.
-- Task của `spawn_muse_chat_stream` được abort khi stream bị drop, qua `AbortOnDrop`.
 
 Nếu một bước chạm giới hạn tổng hai lần, retry nguyên trạng sẽ lại thất bại. Runtime thêm message `synthetic` yêu cầu model chia nhỏ đầu ra, ví dụ viết báo cáo qua tool theo từng phần.
 
@@ -164,8 +156,7 @@ Có hai vòng retry:
 1. **Vòng nhanh, trong run:** thêm vào `runtime/model.rs:81`, tối đa 2 lần, sau 5s và 30s. An toàn vì chỉ response hoàn tất mới được commit và sinh tool call.
 2. **Vòng bền, qua `waiting_retry`:** kết thúc attempt hiện tại, lưu `next_attempt_at`, nhả slot root. Supervisor tạo attempt mới cùng `turn_id` với `resume_attempt + 1`.
 
-Thời gian chờ là 1, 5, 15 phút, rồi 30 phút mỗi lần, giới hạn bởi `max_resume_attempts` và ngân sách. Quota của Muse có cooldown 3600s, nên job chờ qua được mà không chết.
-
+Thời gian chờ là 1, 5, 15 phút, rồi 30 phút mỗi lần, giới hạn bởi `max_resume_attempts` và ngân sách.
 ```mermaid
 stateDiagram-v2
     [*] --> running
@@ -212,7 +203,7 @@ Tới 80% ngân sách, agent nhận message `synthetic` yêu cầu chốt kết 
 2. Gửi yêu cầu, lưu `remote_session_id` và `account_key`, chuyển sang `running`.
 3. Poll `/chat/history` theo `remote_session_id` tới khi có file hoặc hết hạn.
 4. Tải file, commit artifact, ghi kết quả vào invocation.
-5. Giữ session Muse cho các lần gọi sau của job. Session chỉ bị xóa khi job kết thúc hoặc hết TTL.
+5. Giữ session từ xa cho các lần gọi sau của job. Session chỉ bị xóa khi job kết thúc hoặc hết TTL.
 
 Một video có thể gồm nhiều lượt trong cùng session: chia lô cho video trên 60s và nhắc bổ sung khi video thiếu. Trạng thái bền phải lưu đang ở lô nào và file của các lô đã xong. Nhiều operation của một job dùng chung `remote_session_id`.
 
@@ -224,12 +215,12 @@ Khi restart, recovery tìm operation dở và xử lý theo trạng thái:
 | `downloading` | Tải lại file |
 | `submitting` | Không rõ đã gửi chưa: đối soát nếu có thể, nếu không thì xử lý theo câu hỏi mở về gửi lại |
 
-Failover chỉ được chạy khi không còn operation nào đang sống, và dùng chung `deadline_at` thay vì cấp 900s mới mỗi lần. Timeout của Muse thành `LlmError::Timeout` (code hiện đặt tên `TimedOut`, sẽ đổi ở giai đoạn 2), để job hiện được `VIDEO_GENERATION_TIMEOUT`.
+Failover chỉ được chạy khi không còn operation nào đang sống, và dùng chung `deadline_at` thay vì cấp 900s mới mỗi lần. Timeout của provider việc dài thành `LlmError::Timeout` (code hiện đặt tên `TimedOut`, sẽ đổi ở giai đoạn 2), để job hiện được `VIDEO_GENERATION_TIMEOUT`.
 
 ### Hủy
 
 - Runtime truyền `CancellationToken` xuống `media_backend` và `run_media_turn_once`.
-- Khi người dùng hủy job: gọi cancel của Muse nếu có, rồi xóa session và đánh dấu operation `cancelled`. Hủy một lần gọi tool mà job còn chạy, hoặc shutdown, thì giữ session.
+- Khi người dùng hủy job: gọi cancel của provider nếu có, rồi xóa session và đánh dấu operation `cancelled`. Hủy một lần gọi tool mà job còn chạy, hoặc shutdown, thì giữ session.
 - Sau 30s ân hạn mà tool chưa dừng thì runtime abort và ghi trạng thái rõ ràng, không chờ hết 900s như hiện tại.
 
 ## Dữ liệu, cấu hình và quan sát
@@ -261,7 +252,7 @@ SQLite không sửa được CHECK tại chỗ, nên migration `agent_runs` ph�
 }
 ```
 
-Ba profile có sẵn là `interactive` cho voice, `standard` cho LLM thường và `agentic` cho Muse. Form ở `ProviderFormModal.vue` chọn profile trước và chỉ hiện ba trường trên khi tùy chỉnh.
+Ba profile có sẵn là `interactive` cho voice, `standard` cho LLM thường và `agentic` cho tác vụ dài. Form ở `ProviderFormModal.vue` chọn profile trước và chỉ hiện ba trường trên khi tùy chỉnh.
 
 ### Giao diện job
 
@@ -277,7 +268,7 @@ Ba profile có sẵn là `interactive` cho voice, `standard` cho LLM thường v
 | Số lần retry và resume theo mã lỗi | Provider nào gây sự cố |
 | Tỉ lệ job hoàn thành sau resume | Thiết kế có cứu được job không |
 | Job ở `waiting` quá lâu | Phát hiện job bị kẹt |
-| Số operation mồ côi, session Muse chưa xóa | Rò rỉ quota |
+| Số operation mồ côi, session từ xa chưa xóa | Rò rỉ quota |
 
 ## Lộ trình và kiểm thử
 
@@ -285,10 +276,10 @@ Triển khai sáu giai đoạn, việc ít rủi ro làm trước. Giai đoạn 
 
 | Giai đoạn | Nội dung | Điều kiện hoàn thành |
 | --- | --- | --- |
-| 0. Cấu hình tạm | Đặt GPT-5.6-luna 300s, Muse chat 600s | Không còn job đứt ở mốc 60s |
+| 0. Cấu hình tạm | Đặt GPT-5.6-luna 300s | Không còn job đứt ở mốc 60s |
 | 1. Watchdog | Idle timeout, `Activity`, profile, bỏ deadline trùng, sửa text cụt, abort task mồ côi, `llm_attempts` | Stream chậm nhưng đều vượt 60s vẫn xong; stream treo bị cắt đúng mức idle |
 | 2. Retry bền | Phân loại lỗi, retry nhanh, `waiting_retry`, trạng thái trên UI, kết quả subagent có cấu trúc | Timeout ở bước tổng hợp không làm chạy lại subagent |
-| 3. Hủy và lỗi rõ ràng | Truyền hủy xuống Muse, mã lỗi rõ, xóa session khi job kết thúc | Hủy dừng video trong 30s, job kết thúc không để lại session |
+| 3. Hủy và lỗi rõ ràng | Truyền hủy xuống provider, mã lỗi rõ, xóa session khi job kết thúc | Hủy dừng video trong 30s, job kết thúc không để lại session |
 | 4. Video bền | `tool_operations`, submit và poll, nối lại khi restart | Kill server giữa lúc render, khởi động lại vẫn có video |
 | 5. Ngân sách | Ngân sách job, truyền xuống con, phần dự trữ, deadline mềm | Hết ngân sách vẫn có kết quả từng phần |
 
@@ -310,12 +301,9 @@ Test chạy qua `scripts/agent-test.sh`, theo chính sách của repo.
 
 ## Rủi ro và câu hỏi mở
 
-Rủi ro lớn nhất là khả năng nối lại session Muse: video bền phụ thuộc vào điều này và nó chưa được kiểm chứng.
-
 | Rủi ro | Giảm thiểu |
 | --- | --- |
-| Session Muse không sống qua khi đứt kết nối | Làm spike trước giai đoạn 4; nếu thất bại thì chỉ giữ được kết nối trong một process |
-| Retry làm tốn quota | Giới hạn số lần theo provider; Muse retry nhanh tối đa 1 lần |
+| Retry làm tốn quota | Giới hạn số lần theo provider |
 | Heartbeat giả giữ request treo mãi | Giới hạn tổng luôn áp dụng, kể cả khi còn `Activity` |
 | Job chờ mãi không ai biết | Ngân sách tổng 24 giờ, có cảnh báo job chờ lâu |
 | Retry bước lớn lặp lại cùng một lỗi | Sau hai lần chạm giới hạn tổng, yêu cầu chia nhỏ đầu ra |
@@ -324,10 +312,6 @@ Rủi ro lớn nhất là khả năng nối lại session Muse: video bền ph�
 
 ### Câu hỏi mở
 
-- [ ] Muse có API hủy lượt chat không? Mới thấy capability `chat_cancel`, chưa thấy endpoint trong code và `reference/`.
-- [ ] Session Muse còn sống bao lâu sau khi WebSocket đứt, và có cần cùng account không?
 - [ ] Crash ở `submitting` thì tự gửi lại hay chờ người quyết định?
-- [ ] 900s fail của video là do Muse còn render hay do không nhận ra video đã xong? Cần log mức cao hơn để kết luận.
+- [ ] 900s fail của video là do provider còn render hay do không nhận ra video đã xong? Cần log mức cao hơn để kết luận.
 - [ ] Provider có tiếp tục tính quota khi client bỏ ngang lượt không?
-- [ ] Giới hạn 6 clip của Muse tính theo từng lượt hay theo session? Chia lô đang giả định theo lượt.
-- [ ] Muse có dùng lại clip cũ khi được nhắc tiếp trong cùng session không? Vòng sửa thời lượng đang giả định có.

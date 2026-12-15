@@ -118,13 +118,13 @@ Tách crate chỉ rút ngắn thời gian khi **file hay sửa nằm ở crate n
    - Cho `database` gọi validate qua trait/registry do tầng trên tiêm vào, thay vì gọi thẳng `providers::*`.
    - Chuyển `ResidentRuntime` từ `workers` sang `providers`, hoặc đổi chiều phụ thuộc.
    - ~~Đặt `llm_gateway` dưới `providers/llm` và cắt 4 chỗ phụ thuộc ngược.~~ **Đã xong** (mục 7.2).
-4. ~~Tách crate `llm-gateway` (mục 7.1).~~ **Đã xong** (ADR 0169): crate `crates/llm-gateway`; adapter `llm_gateway` và `gateway_binding` đã gỡ, `providers/llm/gateway` đổi tên thành `providers/llm/muse`.
+4. ~~Tách crate `llm-gateway` (mục 7.1).~~ **Đã xong** (ADR 0169): crate `crates/llm-gateway`; adapter `llm_gateway` và `gateway_binding` đã gỡ.
 5. Tách `providers` (hoặc tách riêng `providers-llm` / `providers-tts`).
 6. Đo lại bằng các kịch bản ở mục 1 sau mỗi bước, giữ lại số liệu để so sánh.
 
 ## 7. Chỗ đặt LLM Gateway sau khi tách
 
-Kết luận: gateway đã tách thành crate `crates/llm-gateway` (ADR 0169). Trong `vela-server` còn lại `providers/gateway_llm.rs` (provider `gateway:<model ref>`) và `providers/llm/muse/` (Muse). Adapter `llm_gateway` và `gateway_binding` đã gỡ; dữ liệu cũ được migrate khi khởi động.
+Kết luận: gateway đã tách thành crate `crates/llm-gateway` (ADR 0169). Trong `vela-server` còn lại `providers/gateway_llm.rs` (provider `gateway:<model ref>`). Adapter `llm_gateway` và `gateway_binding` đã gỡ; dữ liệu cũ được migrate khi khởi động.
 
 ### 7.1. Phân tầng sau khi tách
 
@@ -132,7 +132,7 @@ Kết luận: gateway đã tách thành crate `crates/llm-gateway` (ADR 0169). T
 llm-types      kiểu LLM dùng chung: LlmRequest, LlmEvent, LlmError, LlmCapabilityTag…
 secrets        SecretRef, SecretValue, SecretResolver, CredentialCipher, SecretString
 llm-gateway    tài khoản, lease, OAuth, wire HTTP, ModelRef, llm_gateway_models (repo và catalog), Gateway (open_chat, vision)
-vela-server    providers (openai, tts, asr, GatewayLlmProvider, Muse), task_flow, inference_api, app/admin
+vela-server    providers (openai, tts, asr, GatewayLlmProvider), task_flow, inference_api, app/admin
 ```
 
 `llm-gateway` chỉ phụ thuộc `llm-types`, `secrets`, `browser` và crate ngoài; `llm-types` và `secrets` không phụ thuộc crate nào của workspace. Đây là ràng buộc G3 của spec. Test `g3_manifests_depend_only_on_allowed_workspace_crates` đọc mọi bảng dependency (cả dev và target) của ba manifest và từ chối bất kỳ crate workspace nào ngoài danh sách cho phép.
@@ -144,14 +144,13 @@ vela-server    providers (openai, tts, asr, GatewayLlmProvider, Muse), task_flow
 | a | `GatewayCallError::into_llm_error` trong `leases` dùng `providers::llm::LlmError` | Thay bằng `impl From<GatewayCallError> for LlmError` trong `providers/llm/gateway/provider/mod.rs`. Gateway không còn biết `LlmError` |
 | b | `MAX_POOL_FAILOVER_ATTEMPTS` khai báo ở providers, được `leases` dùng | Chuyển vào `services/llm_gateway/leases/mod.rs`, cạnh `run` |
 | c | `hub/pools.rs` dựng `LlmGatewayConfig`, gọi `valid_llm_tags`/`llm_config_tags`, ghi `provider_config` và audit | Chuyển thành module `services/pool_models` (`PoolModels::new(&hub, pool)`), nằm trên cả hub lẫn providers. Các tag dùng chung chuyển sang crate `llm-types` |
-| d | Phần credential của Muse nằm trong providers nhưng driver ở gateway dùng | `config.rs`, `credentials/`, `browser_bootstrap` chuyển sang `services/llm_gateway/vendors/muse/`. Providers giữ `client`, `noise`, `proto`, `pool`, `workflow` |
 
 Bảng này ghi lại các chỗ đã cắt trước khi tách crate; các phần còn lại được xử lý theo ADR 0169.
 
 ### 7.3. Đã làm khi gỡ adapter (ADR 0169)
 
 - `services/llm_gateway` là crate `crates/llm-gateway`; không còn re-export `services::llm_gateway`.
-- `providers/llm/gateway` đổi tên thành `providers/llm/muse`. Phần còn lại của module gateway (HTTP adapter, `GatewayHttpProvider`, `LateBoundGatewayProvider`, `LlmGatewayProvider`, `LlmGatewayConfig`, descriptor) đã xóa.
+- `providers/llm/gateway` đã xóa, kể cả HTTP adapter, `GatewayHttpProvider`, `LateBoundGatewayProvider`, `LlmGatewayProvider`, `LlmGatewayConfig` và descriptor.
 - `GatewayModelConfig` (`providers/gateway_model_config.rs`) thay `LlmGatewayConfig` cho provider `gateway:`. Trường `gateway_binding` thành `binding`. Đã bỏ `cdp_port` và `headless` (không ai đọc). `base_url` chỉ còn là seam cho test: trường này `#[serde(skip)]`, nên không đọc và không ghi vào config lưu trữ.
 - `TimeoutProfile`, `CustomLimits`, `resolve`, `valid_timeout_bounds` chuyển sang `providers/llm/timeout.rs`, vì `openai` cũng dùng.
 - Migration đọc hàng cũ bằng bản sao đóng băng trong `database/llm_gateway_migration/legacy_row.rs`.
@@ -160,7 +159,7 @@ Bảng này ghi lại các chỗ đã cắt trước khi tách crate; các phầ
 
 - Một lần chạy đổi ref ở DB và ở ba nơi ngoài DB (`agent_settings.json`, `orchestrator.db`, news settings), rồi mới xoá các dòng `providers` đã chuyển. Nếu một file ngoài DB tồn tại mà không đọc, parse hoặc ghi được, lần chạy đặt `retire_deferred` và **giữ nguyên các dòng cũ**. Lần chạy sau còn ánh xạ `llm_<key>` để đổi nốt ref, rồi mới xoá.
 - Khi nhiều dòng cùng model ref, dòng đang bật thắng dòng đã tắt; giữa các dòng cùng trạng thái, id nhỏ nhất thắng.
-- `max_total_ms` của một dòng không đặt profile được so với profile mặc định của vendor (Muse là Agentic 1800 s, các vendor khác Standard 600 s), qua `vendor_default_timeout_profile`. Hàm này cũng là mặc định của runtime, nên migration không rút ngắn timeout.
+- `max_total_ms` của một dòng không đặt profile được so với profile mặc định của vendor, qua `vendor_default_timeout_profile`. Hàm này cũng là mặc định của runtime, nên migration không rút ngắn timeout.
 - Sau khi nhập backup, migration chạy lại. Nếu lỗi, báo cáo import có một cảnh báo và lần khởi động sau chạy lại.
 - Ref `config:llm:<key>` không còn được migrate: khởi động từ chối config cũ trước khi migration chạy (D23, ticket 09).
 

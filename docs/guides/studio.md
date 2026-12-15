@@ -22,7 +22,7 @@ Vela Studio (`apps/admin-web`) là giao diện quản trị Vue 3. Tài liệu n
 | Agents | `/agents`, `/agents/:id` | Persona, Template mặc định, MCP, tool allow-list, speaker policy, reminder policy | [mcp](mcp.md), [speaker-recognition](speaker-recognition.md) |
 | Templates | `/templates`, `/templates/:id` | Gói provider binding VAD/ASR/LLM/TTS/speaker | [providers](providers.md) |
 | Providers | `/providers`, `/providers/create`, `/providers/:key` | Tạo, test, health, usage provider | [providers](providers.md) |
-| LLM Gateway | `/llm-gateway` (`pools`, `accounts`, `models`, `quotas`, `connect`) | Tài khoản OAuth/Muse, pool, model, quota | [llm-gateway](llm-gateway.md) |
+| LLM Gateway | `/llm-gateway` (`pools`, `accounts`, `models`, `quotas`, `connect`) | Tài khoản OAuth, pool, model, quota | [llm-gateway](llm-gateway.md) |
 | Inference API | `/inference-api` (`keys`, `usage`) | API key và alias model cho client ngoài | [inference-api](../api/inference-api.md) |
 | External MCP | `/mcp`, `/mcp/:key` | Khai báo, test, discover server MCP | [mcp](mcp.md) |
 | Speakers | `/speakers`, `/speakers/:key` | Hồ sơ người nói, enrollment | [speaker-recognition](speaker-recognition.md) |

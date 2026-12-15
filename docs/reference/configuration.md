@@ -134,7 +134,7 @@ Xem [device-push-mqtt-setup.md](../device-push-mqtt-setup.md).
 | `[shutdown]` | `grace_ms` | `15000` | Thời gian drain kết nối khi tắt |
 | `[browser]` | `max_sessions` | `4` | Số browser session đồng thời |
 | | `acquire_timeout_secs` | `10` | Chờ lấy session |
-| `[browser.crawl]`, `[browser.site_auth]`, `[browser.trusted]` | `kind`, `endpoint` | `connect`, `http://127.0.0.1:9222/9223/9224` | Role browser; chỉ nối tới endpoint CDP do bên ngoài quản lý |
+| `[browser.crawl]`, `[browser.site_auth]` | `kind`, `endpoint` | `connect`, `http://127.0.0.1:9222/9223` | Role browser; chỉ nối tới endpoint CDP do bên ngoài quản lý |
 | `[provider_health]` | `enabled` | `true` | Probe miễn phí chỉ khi provider đang bind hoặc có traffic LLM gần đây |
 | | `used_interval`, `stale_after`, `usage_window` | `5m`, `15m`, `24h` | |
 

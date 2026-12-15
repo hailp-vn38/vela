@@ -8,7 +8,7 @@
 - Server **chỉ kết nối** tới endpoint do bên ngoài quản lý (`kind = "connect"`); không tự spawn trình duyệt.
 - Không có Chromium dự phòng, không có chế độ stealth hay vượt captcha.
 
-## 2. Ba role
+## 2. Hai role
 
 Mỗi role là một ranh giới chính sách và một browser process riêng:
 
@@ -16,9 +16,6 @@ Mỗi role là một ranh giới chính sách và một browser process riêng:
 | --- | --- | --- | --- |
 | `crawl` | Tải trang công khai cần render | **Không bao giờ** mang cookie | `allowed_hosts` không hợp lệ ở role này |
 | `site_auth` | Crawl có đăng nhập (form, cookie import) | Có, theo từng flow | Bắt buộc có `allowed_hosts`; cookie ngoài `allowed_hosts` bị từ chối |
-| `trusted` | Fallback lấy WebSocket URL của Muse khi Cloudflare chặn HTTP | Chỉ cho mục đích Muse | Chỉ bật khi thực sự cần ([llm-gateway](llm-gateway.md)) |
-
-Cookie của Muse không nằm cùng process với web lạ. Muse **không** đăng nhập bằng trình duyệt: chỉ import cookie.
 
 ## 3. Cấu hình
 
@@ -34,10 +31,6 @@ endpoint = "http://127.0.0.1:9222"
 [browser.site_auth]
 kind = "connect"
 endpoint = "http://127.0.0.1:9223"
-
-[browser.trusted]
-kind = "connect"
-endpoint = "http://127.0.0.1:9224"
 ```
 
 Role chưa cấu hình báo `Unavailable` (không lỗi khởi động). `max_sessions` giới hạn số session đồng thời; `acquire_timeout_secs` là thời gian chờ lấy session.
@@ -57,7 +50,6 @@ Mã nghiệp vụ không cầm CDP trực tiếp; nó gọi lớp `fetch_rendere
 | Tool agent `fetch_rendered_html` | Leo thang khi `fetch_html` trả trang rỗng vì cần JS. Chỉ dùng cho URL nguyên văn; browser `crawl` không khả dụng thì báo lỗi, không lặng lẽ fallback ([skill web-fetch-policy](jobs-and-skills.md#6-skills)) |
 | Crawl Flow `render = "when_empty"` | [web-crawl](web-crawl.md) |
 | `site_auth` | Điền form đăng nhập, lưu cookie jar mã hóa |
-| Muse fallback | Chỉ đọc WebSocket URL của Hatch VM |
 
 `SessionRequest` gồm `role`, `cookies`, `block_resources` (ảnh, media, font) và `allowed_hosts`. `WaitUntil`: `Committed`, `DomContentLoaded`, `Load`. Kết quả tải trang có `http_status` và `final_url`.
 

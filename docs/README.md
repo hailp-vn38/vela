@@ -30,7 +30,7 @@
 | [Device: admission và enrollment](guides/device-enrollment-and-admission.md) | Thêm Device, mã sáu chữ số, OTA |
 | [Nhận dạng người nói](guides/speaker-recognition.md) | `off`/`observe`, đăng ký, giới hạn |
 | [Providers](guides/providers.md) | Adapter, nguồn config/database, binding, test |
-| [LLM Gateway](guides/llm-gateway.md) | Pool tài khoản OAuth, Muse |
+| [LLM Gateway](guides/llm-gateway.md) | Pool tài khoản OAuth |
 | [Jobs, Recipes, Skills](guides/jobs-and-skills.md) | Tác vụ nền, Task Recipe, viết skill |
 | [Knowledge Wiki](guides/knowledge-wiki.md) | Vault, Auto-Flow, Wiki Chat, git sync |
 | [Memory](guides/memory.md) | Memory Vault theo Device |
@@ -44,7 +44,7 @@
 
 | Chủ đề | Tài liệu |
 | --- | --- |
-| Tác vụ nền, Skills | [Flow 16](flows/16-task-flow-multi-kind-artifacts.md), [Task recipes](task-recipes-baseline.md), [Muse task](muse-task-tool-design.md), [ADR 0127](adr/0127-orchestrator-flow-task-and-wiki-runtime.md) |
+| Tác vụ nền, Skills | [Flow 16](flows/16-task-flow-multi-kind-artifacts.md), [Task recipes](task-recipes-baseline.md), [ADR 0127](adr/0127-orchestrator-flow-task-and-wiki-runtime.md) |
 | Knowledge Wiki | [docs/knowledge/](archive/knowledge-v3/README.md), [LLM Wiki](llm-wiki.md), [Wiki chat API](api/knowledge-wiki-chat.md), [Git sync](api/knowledge-git-sync.md) |
 | Obsidian | [docs/obsidian-plugin/](obsidian-plugin/README.md) |
 | Memory | [Memory implementation guide](archive/javis-memory-system-implementation-guide.md), [ADR 0135](adr/0135-memory-core-runtime.md) |

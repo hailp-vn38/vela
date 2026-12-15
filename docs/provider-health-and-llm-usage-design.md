@@ -115,7 +115,7 @@ pub enum HealthProbe {
 | Adapter | Probe | Tốn token |
 |---|---|---|
 | `openai` (OpenAI-compatible) | `GET {base_url}/models` có Bearer. Thành công khi 2xx. Nếu có danh sách thì kiểm cả model đã cấu hình. | 0 |
-| `llm_gateway` (anthropic/codex/gemini/copilot/muse) | Kiểm pool trong RAM: có account nào lease được không (không `NeedsReauth`, không cooling down). Không gọi mạng. Chi tiết: `services/llm_gateway`. | 0 |
+| `llm_gateway` (anthropic/codex/gemini/copilot) | Kiểm pool trong RAM: có account nào lease được không (không `NeedsReauth`, không cooling down). Không gọi mạng. Chi tiết: `services/llm_gateway`. | 0 |
 | `opencode_free` | `GET` models/endpoint tương đương | 0 |
 | Remote TTS Service | `GET /health` của service | 0 |
 | VAD/ASR/TTS/Speaker local | `LocalRuntime`: `Ready → Up`, `Failed/Quarantined → Down`, `Cold/Queued/Loading → Unknown(RuntimeNotLoaded)` | 0 |
@@ -197,7 +197,6 @@ pub(crate) struct MeteredLlm {
 ```
 
 - Bọc **một lần** ở nơi Provider Catalog hoặc Provider Runtime Manager trả ra LLM runtime. Diagnostic cũng đi qua đây. Nhờ vậy nút "Test LLM" đồng thời cập nhật health (`source: Manual`).
-- `agent_task()` và `durable_media()` được ủy quyền nguyên vẹn. Usage của Muse agent session nằm ngoài phạm vi v1, sẽ đo nếu upstream có báo.
 - `gateway_executor.rs` đọc `LlmEvent::Usage` để điền `ModelResponse.usage` và tự ghi Ledger vì executor gọi `LlmGatewayProvider` cụ thể. Executor này chỉ phục vụ Orchestrator Job. WikiChat Admin Ask chạy qua `LlmRuntime` đã bọc `MeteredLlm` và gán `UsageSource::WikiChat`.
 
 **Nguồn sử dụng (source attribution).** Decorator không biết ai đang gọi. Vì vậy thêm một field vào `LlmRequest`:

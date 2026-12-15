@@ -14,7 +14,7 @@ Các quyết định kiến trúc (Architecture Decision Record) của project, 
 
 Trạng thái được trích tự động từ dòng "Status" của từng file và chuẩn hóa; khi cần chính xác, đọc dòng đó trong ADR. **Runtime hiện hành của Task, Wiki và Reminder theo [ADR 0127](0127-orchestrator-flow-task-and-wiki-runtime.md)**, thay thế phần lớn các ADR về Job/plugin cũ (0093–0126). [ADR 0166](0166-orchestrator-wiki-workspace-crates.md) và [ADR 0167](0167-autoflow-one-task-per-source.md) đã được chấp nhận để thay runtime này, chưa triển khai (hiệu lực khi mã chuyển xong).
 
-Thêm ADR mới: tạo `NNNN-tên-ngắn.md` với số kế tiếp (hiện cao nhất là 0169), có tiêu đề `# ADR NNNN — …`, dòng `Status:` và phần Decision/Consequences.
+Thêm ADR mới: tạo `NNNN-tên-ngắn.md` với số kế tiếp (hiện cao nhất là 0170), có tiêu đề `# ADR NNNN — …`, dòng `Status:` và phần Decision/Consequences.
 
 ## Nền tảng và kiến trúc
 
@@ -98,7 +98,8 @@ Thêm ADR mới: tạo `NNNN-tên-ngắn.md` với số kế tiếp (hiện cao 
 | [0156](0156-gateway-call-owns-refresh-and-failover.md) | Gateway Call sở hữu refresh và failover | Đề xuất |  |
 | [0160](0160-inference-api.md) | Inference API: mở Pool Model cho client ngoài theo wire format OpenAI | Chấp nhận | Đổi Pool Model thành Gateway Model: xem 0169 |
 | [0165](0165-adaptive-provider-runtime-memory-admission.md) | Provider Runtime Manager tự học bộ nhớ, không cần bảng estimate trong config | Chấp nhận |  |
-| [0169](0169-llm-gateway-crate-and-single-provider.md) | LLM Gateway là một crate và một provider; model ref `<vendor>/<model>` | Chấp nhận |  |
+| [0169](0169-llm-gateway-crate-and-single-provider.md) | LLM Gateway là một crate và một provider; model ref `<vendor>/<model>` | Chấp nhận | Vendor `mu` và mục 8 về Muse: xem 0170 |
+| [0170](0170-remove-muse.md) | Gỡ bỏ Muse khỏi project: `cloud_worker`, trait và role chỉ Muse dùng, migration xoá dữ liệu Muse | Chấp nhận | Thay phần Muse của 0134, 0137 |
 
 ## Device, enrollment, reminder, push
 
@@ -172,9 +173,9 @@ Thêm ADR mới: tạo `NNNN-tên-ngắn.md` với số kế tiếp (hiện cao 
 | [0128](0128-admin-managed-job-skill-catalog.md) | Admin-Managed Job Skill Catalog with Built-in Defaults and Single-Owner Agent Grants | Chấp nhận |  |
 | [0129](0129-admin-managed-subagent-catalog.md) | Admin-Managed Sub-Agent Catalog with Built-in Specs and Custom Sub-Agents per Flow | Chấp nhận | Sẽ được sửa bởi 0166, 0167 khi triển khai |
 | [0133](0133-durable-waiting-retry-and-job-budgets.md) | Durable Waiting Retry, Error Classification, and Job Budgets for Background Tasks | Chấp nhận |  |
-| [0134](0134-resumable-tool-operations-and-job-muse-sessions.md) | Resumable Tool Operations and Per-Job Muse Sessions | Chấp nhận |  |
+| [0134](0134-resumable-tool-operations-and-job-muse-sessions.md) | Resumable Tool Operations and Per-Job Muse Sessions | Chấp nhận (một phần bị thay) | 0170 |
 | [0136](0136-collection-ledger-and-bounded-autoflow-batches.md) | Collection Ledger and Bounded Auto-Flow Batches | Chấp nhận | Sẽ bị thay một phần bởi 0167 khi triển khai |
-| [0137](0137-subagent-owned-muse-task-sessions.md) | Sub-Agent sở hữu phiên Muse Task | Chấp nhận |  |
+| [0137](0137-subagent-owned-muse-task-sessions.md) | Sub-Agent sở hữu phiên Muse Task | Đã thay thế | 0170 |
 | [0140](0140-server-owned-task-recipes.md) | Server-Owned Task Recipes | Chấp nhận | Sẽ được sửa bởi 0166 khi triển khai |
 | [0142](0142-single-skill-discovery-and-builtin-skill-upgrades.md) | Một cách quét Skill Catalog và nâng cấp Built-in Job Skill theo Skill Base Version | Chấp nhận |  |
 | [0143](0143-required-job-skills-preloaded-into-agent-prompts.md) | Required Job Skill được nạp sẵn vào system prompt của Built-in Sub-Agent | Chấp nhận | Sẽ được sửa bởi 0166 khi triển khai |

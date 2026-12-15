@@ -1,6 +1,7 @@
 # ADR 0137 — Sub-Agent sở hữu phiên Muse Task
 
 Status: Accepted, 2026-11-02.
+Superseded by 0170 (phần Muse): [ADR 0170](0170-remove-muse.md).
 Extends: [ADR 0129](0129-admin-managed-subagent-catalog.md), [ADR 0130](0130-internal-llm-gateway-oauth-account-pools.md), [ADR 0133](0133-durable-waiting-retry-and-job-budgets.md), [ADR 0134](0134-resumable-tool-operations-and-job-muse-sessions.md), [ADR 0136](0136-collection-ledger-and-bounded-autoflow-batches.md).
 
 `muse_task` là Host Tool resumable dành cho `cloud_worker` của `daily_root`, mặc định tắt. Mỗi Agent Session của con sở hữu một Job Session và Gateway Account đã ghim; Continuation Key là `muse_task:<Agent Session ID của con>`. Đây là phần mở rộng phạm vi của ADR 0134: phiên video vẫn thuộc Background Task; phiên Muse Task kết thúc theo con, không giữ tới hết root và không dùng chung với video. Chọn phạm vi này để hai con không lẫn ngữ cảnh và để kết thúc một nhiệm vụ có ranh giới dọn tài nguyên rõ ràng.

@@ -6,7 +6,7 @@ LLM Gateway là runtime **nội bộ** cho phép Provider LLM dùng tài khoản
 
 - Muốn dùng gói thuê bao/tài khoản thay vì API key trả theo token, hoặc gom nhiều tài khoản để chia tải và chịu lỗi.
 - Cần failover giữa tài khoản khi gặp 401/429 **trước khi** có token đầu tiên được phát.
-- Dùng cho voice LLM, Jobs, tác vụ Muse.
+- Dùng cho voice LLM và Jobs.
 
 Nếu chỉ có API key thường, dùng adapter `openai` trực tiếp ([providers](providers.md)).
 
@@ -18,8 +18,6 @@ Nếu chỉ có API key thường, dùng adapter `openai` trực tiếp ([provid
 | `openai_codex` | OAuth | |
 | `gemini` | OAuth | |
 | `github_copilot` | OAuth (device/poll) | |
-| `muse` | **Dán cookie phiên** (`cookie_paste`) | Không có đăng nhập tương tác; cookie bị upstream báo unauthorized sẽ bị từ chối ngay khi nhập; upstream không tới được thì vẫn nhập được và sẽ gia hạn sau |
-
 Danh sách: `GET /api/admin/llm-gateway/vendors`.
 
 ## 3. Chuẩn bị
@@ -31,15 +29,13 @@ Danh sách: `GET /api/admin/llm-gateway/vendors`.
 
 **OAuth:** chọn vendor → bắt đầu (`POST /llm-gateway/oauth/start`) → hoàn tất đăng nhập ở trình duyệt (callback `GET /llm-gateway/oauth/callback`, hoặc `…/sessions/{id}/complete`; thiết bị dùng `…/poll`).
 
-**Muse:** `POST /llm-gateway/accounts/cookie-import` với cookie phiên. Gateway tự gia hạn session và URL WebSocket Hatch VM nền; trình duyệt headless chỉ dùng để đọc URL WebSocket, không bao giờ để đăng nhập.
-
 Quản lý: `GET /llm-gateway/accounts`, `PATCH/DELETE /accounts/{account_key}`, `POST …/refresh` (làm mới token), `GET|POST …/quota`, `POST …/clear-cooldown`, `GET /llm-gateway/quotas`.
 
 ## 5. Pool và model
 
 Mỗi vendor có một **pool** gồm các tài khoản; xem pool và model của vendor tại `GET /llm-gateway/pools/{vendor}`.
 
-Model dùng qua gateway là một dòng trong `llm_gateway_models`, định danh bằng **Model Ref** `<vendor>/<model>` với mã vendor ngắn: `cc` (Anthropic), `cx` (OpenAI Codex), `gm` (Gemini), `gh` (GitHub Copilot), `mu` (Muse). Ví dụ: `cx/gpt-6-luna`. Model Ref có thể kèm `@<account_key>` để ghim một tài khoản; vendor của tài khoản phải trùng vendor trong ref.
+Model dùng qua gateway là một dòng trong `llm_gateway_models`, định danh bằng **Model Ref** `<vendor>/<model>` với mã vendor ngắn: `cc` (Anthropic), `cx` (OpenAI Codex), `gm` (Gemini), `gh` (GitHub Copilot). Ví dụ: `cx/gpt-6-luna`. Model Ref có thể kèm `@<account_key>` để ghim một tài khoản; vendor của tài khoản phải trùng vendor trong ref.
 
 | Model Ref | Ý nghĩa |
 | --- | --- |
@@ -55,7 +51,7 @@ Cấu hình `openai` (adapter của provider thường) không còn nhận gatew
 ## 6. Cách gateway chọn và phục hồi
 
 - Chọn tài khoản trong RAM (`0 ms`) từ snapshot đã giải mã sẵn; không truy cập database ở đường gọi.
-- Làm mới token **ngoài luồng** (single-flight, margin gia hạn 30 phút với Muse), tài khoản Muse cookie tự thoát `reauth_required` tạm thời, lỗi gia hạn tạm thời vào cooldown 60 giây.
+- Làm mới token **ngoài luồng** (single-flight), lỗi gia hạn tạm thời vào cooldown 60 giây.
 - Khi gọi lỗi **trước khi phát token**: `401` → làm mới đúng một lần rồi thử lại tài khoản đó; với model ref không ghim tài khoản thì xoay sang tối đa `MAX_POOL_FAILOVER_ATTEMPTS` tài khoản khỏe khi gặp `401`, `429` hoặc lỗi transport tạm thời.
 - Sau khi đã phát token thì **không retry** (giữ tính xác định của stream, [ADR 0023](../adr/0023-zero-provider-retries.md)).
 - Trạng thái cooldown/unauthorized chỉ nằm trong RAM; ADR 0156 đề xuất tách riêng khỏi bản ghi DB.
@@ -64,7 +60,7 @@ Cấu hình `openai` (adapter của provider thường) không còn nhận gatew
 
 | Dấu hiệu | Xử lý |
 | --- | --- |
-| Tài khoản `reauth_required` | Đăng nhập lại (OAuth) hoặc dán cookie mới (Muse) |
+| Tài khoản `reauth_required` | Đăng nhập lại (OAuth) |
 | Hết quota / 429 | Xem `GET /llm-gateway/quotas`; thêm tài khoản vào pool; chờ cooldown hoặc `clear-cooldown` |
 | Mọi tài khoản trong pool bị cooldown | Provider lỗi; xem `providers/health` |
 | Sau import backup sang deployment khác khóa | Credential không đọc được; gateway account chuyển `reauth_required`, kết nối lại |
@@ -78,7 +74,3 @@ Backup: bảng `llm_gateway_accounts` và `llm_gateway_models` nằm trong Syste
 - Gateway không có endpoint proxy công khai nên không thể bị dùng làm relay từ ngoài.
 - Cookie/phiên của tài khoản thật tương đương mật khẩu: giữ quyền Admin chặt, bật HTTPS ([security-hardening](../operations/security-hardening.md)).
 - Tuân thủ điều khoản của nhà cung cấp khi dùng tài khoản thuê bao qua gateway.
-
-## 9. Muse Task
-
-Tác vụ nền dùng Muse (`cloud_worker`) có runbook riêng và báo cáo validation: [muse-task-runbook](../providers/muse-task-runbook.md), [muse-task-settings-upgrade](../muse-task-settings-upgrade.md), [muse-task-tool-design](../muse-task-tool-design.md).
