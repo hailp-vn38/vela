@@ -1,6 +1,6 @@
 # 02: Crate `secrets`
 
-Status: ready-for-agent
+Status: resolved
 
 **What to build:** Crate `crates/secrets` chứa phần thuần của `database/security/secrets.rs` và `database/security/credentials.rs`, cùng với `SecretString` từ `config/providers.rs`. `database` và `config` re-export lại.
 

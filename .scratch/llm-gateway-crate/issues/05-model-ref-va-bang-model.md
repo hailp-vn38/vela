@@ -1,6 +1,6 @@
 # 05: `ModelRef` và bảng `llm_gateway_models`
 
-Status: ready-for-agent
+Status: resolved
 
 **What to build:** Kiểu `ModelRef` (`<mã>/<model>[@<account>]`) và danh mục model `GatewayModels` trong crate, đọc và ghi bảng `llm_gateway_models`. Facade `Gateway` nhận `ModelRef` và tự lấy `CallOptions` từ danh mục.
 

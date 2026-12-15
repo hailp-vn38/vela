@@ -1,6 +1,6 @@
 # 09: Gỡ adapter `llm_gateway` cũ và cập nhật tài liệu
 
-Status: ready-for-agent
+Status: resolved
 
 **What to build:** Bỏ adapter `llm_gateway` khỏi registry, bỏ `gateway_binding` ở mọi nơi trong `vela-server`, xoá các dòng provider cũ đã tắt ở issue 08, và cập nhật tài liệu.
 

@@ -1,6 +1,6 @@
 # 01: Các kiểu LLM xuống `llm-types`
 
-Status: ready-for-agent
+Status: resolved
 
 **What to build:** Các kiểu dữ liệu mà wire dùng (`LlmRequest`, `LlmEvent`, `LlmEventStream`, `LlmError`, `LlmOutput`, `ToolCall` và các kiểu con) chuyển từ `vela-server/src/providers/llm/mod.rs` sang crate `llm-types`. Hành vi không đổi.
 

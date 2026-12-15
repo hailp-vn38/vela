@@ -1,6 +1,6 @@
 # 03: Crate `llm-gateway` từ `services/llm_gateway`
 
-Status: ready-for-agent
+Status: resolved
 
 **What to build:** `services/llm_gateway` trở thành `crates/llm-gateway`, kèm repo `database/llm_gateway/accounts.rs`, truy vấn `list_llm_configs` và `unix_seconds`. `vela-server` giữ `services::llm_gateway` làm re-export.
 

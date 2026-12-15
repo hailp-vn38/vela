@@ -1,6 +1,6 @@
 # 08: Migration dữ liệu cũ
 
-Status: ready-for-agent
+Status: resolved
 
 **What to build:** Khi khởi động, dữ liệu cũ chuyển sang mô hình mới. Mỗi dòng `providers`, và mỗi instance trong file config, có adapter `llm_gateway` hoặc adapter `openai` có `gateway_binding`, trở thành một dòng `llm_gateway_models`. Mọi provider ref trỏ tới chúng (key của dòng `providers`, `config:llm:<key>`) được đổi sang `gateway:<model ref>`. Alias và usage của Inference API được đổi sang `model_ref`. Backup chứa `llm_gateway_models`, và nhập backup cũ cũng được chuyển.
 

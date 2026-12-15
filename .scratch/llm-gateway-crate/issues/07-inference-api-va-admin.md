@@ -1,6 +1,6 @@
 # 07: Inference API và admin dùng danh mục model
 
-Status: ready-for-agent
+Status: resolved
 
 **What to build:** Inference API liệt kê và gọi model theo model ref. Admin quản lý model gateway qua `llm_gateway_models` thay vì qua bảng `providers`.
 

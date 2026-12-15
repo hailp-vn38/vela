@@ -1,6 +1,6 @@
 # 04: Wire HTTP và facade `Gateway` vào crate
 
-Status: ready-for-agent
+Status: resolved
 
 **What to build:** Các adapter wire (`anthropic`, `codex`, `gemini`, `openai`/copilot) và phần HTTP của provider gateway chuyển vào `llm_gateway::wire`. Crate có facade `Gateway::{open_chat, vision}` nhận `GatewayBinding` và `CallOptions`. Trong `vela-server`, `GatewayHttpProvider` và `LateBoundGatewayProvider` gọi qua facade này. Hành vi không đổi.
 

@@ -1,6 +1,6 @@
 # 06: Provider `gateway:` duy nhất ở vela-server
 
-Status: ready-for-agent
+Status: resolved
 
 **What to build:** Provider ref `gateway:<model ref>` resolve được ở mọi nơi chọn LLM. Tất cả đi qua một `GatewayLlmProvider`: `mu/*` chuyển sang Muse, các vendor khác gọi `Gateway`. Agent chọn được các model gateway trong catalog.
 
