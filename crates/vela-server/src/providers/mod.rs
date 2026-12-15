@@ -6,7 +6,9 @@ pub mod capacity;
 mod catalog;
 pub(crate) mod chillaudio_task;
 pub(crate) mod config_catalog;
+pub(crate) mod gateway_llm;
 pub(crate) mod gateway_model;
+pub(crate) mod gateway_model_config;
 mod database_loader;
 mod descriptor;
 mod error;
@@ -20,6 +22,7 @@ pub mod registry;
 mod runtime_catalog;
 mod set;
 #[cfg(test)]
+pub(crate) mod test_hub;
 pub(crate) mod test_support;
 
 pub mod asr;

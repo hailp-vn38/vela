@@ -15,7 +15,6 @@ fn resolved_llm_provider_exposes_capability_tags_and_enforces_agent_compatibilit
         model: "gpt-4o".into(),
         base_url: "https://api.example.com/v1".into(),
         api_key: None,
-        gateway_binding: None,
         timeout_ms: 30_000,
         timeout_profile: None,
         first_byte_ms: None,
@@ -37,7 +36,6 @@ fn resolved_llm_provider_exposes_capability_tags_and_enforces_agent_compatibilit
         model: "flux-1".into(),
         base_url: "https://api.example.com/v1".into(),
         api_key: None,
-        gateway_binding: None,
         timeout_ms: 30_000,
         timeout_profile: None,
         first_byte_ms: None,
@@ -81,7 +79,6 @@ fn resolved_llm_provider_exposes_capability_tags_and_enforces_agent_compatibilit
         model: "sora-1".into(),
         base_url: "https://api.example.com/v1".into(),
         api_key: None,
-        gateway_binding: None,
         timeout_ms: 60_000,
         timeout_profile: None,
         first_byte_ms: None,
@@ -103,7 +100,6 @@ fn resolved_llm_provider_exposes_capability_tags_and_enforces_agent_compatibilit
         model: "tts-1".into(),
         base_url: "https://api.example.com/v1".into(),
         api_key: None,
-        gateway_binding: None,
         timeout_ms: 30_000,
         timeout_profile: None,
         first_byte_ms: None,
@@ -388,39 +384,21 @@ fn resolved_llm_provider_exposes_capability_tags_and_enforces_agent_compatibilit
 }
 
 #[test]
-fn muse_gateway_provider_in_catalog_supports_media_and_custom_executor() {
+fn muse_gateway_model_in_catalog_supports_media_and_custom_executor() {
     use std::collections::BTreeMap;
 
-    // 1. Standalone `muse` adapter is removed; Muse is configured via `llm_gateway` (`pool:muse`)
-    let valid_json = r#"{"gateway_binding":"pool:muse","model":"muse-image","account_concurrency":2,"cdp_port":19222,"headless":true,"tags":["image","video"]}"#;
-    assert!(crate::database::provider_config::validate_raw("muse", valid_json).is_err());
-    let canonical = crate::database::provider_config::validate_raw("llm_gateway", valid_json)
-        .expect("valid llm_gateway muse config_json");
-    assert!(canonical.contains("pool:muse"));
-    assert!(canonical.contains("muse-image"));
-    assert!(!canonical.contains("cdp_port"));
-    assert!(!canonical.contains("headless"));
-
-    // Rejects embedded credentials in `config_json`
-    let with_secret =
-        r#"{"gateway_binding":"pool:muse","model":"muse-image","api_key":"secret_token"}"#;
-    assert!(crate::database::provider_config::validate_raw("llm_gateway", with_secret).is_err());
-
-    // 2. Verify `llm_gateway` bound to `pool:muse` in Task Flow catalog exposes `image` & `video`
-    // and uses `ProviderAuth::CustomExecutor` (never `ProviderAuth::ApiKey` or plain OpenAI).
+    // 1. A `gateway:mu/*` entry in the Task Flow catalog exposes `image` & `video` and is served
+    // by Muse (never by a plain OpenAI or API-key route).
     let cfg = OrchestratorSectionConfig::default();
     let chat_prov = default_orchestrator_provider(&cfg);
     let muse_prov = ResolvedLlmProvider {
-        provider_ref: "muse_media".into(),
+        provider_ref: "gateway:mu/muse-image".into(),
         name: "Muse Media".into(),
-        source: "database",
-        adapter: "llm_gateway".into(),
+        source: "gateway",
+        adapter: "gateway".into(),
         model: "muse-image".into(),
         base_url: "https://muse.ai".into(),
         api_key: None,
-        gateway_binding: Some(llm_gateway::GatewayBinding::Pool(
-            llm_gateway::GatewayVendor::Muse,
-        )),
         timeout_ms: 300_000,
         timeout_profile: None,
         first_byte_ms: None,
@@ -436,7 +414,7 @@ fn muse_gateway_provider_in_catalog_supports_media_and_custom_executor() {
                 account_concurrency: 2,
             },
         ),
-        gateway_model: None,
+        gateway_model: Some(llm_gateway::ModelRef::parse("mu/muse-image").expect("model ref")),
     };
 
     assert!(muse_prov.supports_tag("image"));
@@ -460,10 +438,16 @@ fn muse_gateway_provider_in_catalog_supports_media_and_custom_executor() {
         "media_creator".to_owned(),
         AgentConfigOverride {
             enabled: true,
-            provider_ref: Some("muse_media".to_owned()),
+            provider_ref: Some("gateway:mu/muse-image".to_owned()),
             tool_providers: Some(BTreeMap::from([
-                ("image_create".to_owned(), "muse_media".to_owned()),
-                ("video_create".to_owned(), "muse_media".to_owned()),
+                (
+                    "image_create".to_owned(),
+                    "gateway:mu/muse-image".to_owned(),
+                ),
+                (
+                    "video_create".to_owned(),
+                    "gateway:mu/muse-image".to_owned(),
+                ),
             ])),
             ..Default::default()
         },
@@ -494,8 +478,8 @@ fn muse_gateway_provider_in_catalog_supports_media_and_custom_executor() {
     assert!(
         orchestrator::ModelGateway::providers(&gateway)
             .iter()
-            .any(|p| p.id == "muse_media"),
-        "muse_media registered in the server gateway"
+            .any(|p| p.id == "gateway:mu/muse-image"),
+        "the Muse gateway model is registered in the server gateway"
     );
     let media_def = defs.iter().find(|d| d.id == "media_creator").unwrap();
     assert_eq!(media_def.provider_id, DEFAULT_ORCHESTRATOR_PROVIDER_REF);
@@ -558,7 +542,7 @@ fn muse_gateway_provider_in_catalog_supports_media_and_custom_executor() {
             first_frame: None,
             continuation_key: None,
         },
-        "muse_media",
+        "gateway:mu/muse-image",
         &backend_vc,
         1280,
         720,
@@ -575,50 +559,6 @@ fn muse_gateway_provider_in_catalog_supports_media_and_custom_executor() {
     assert_eq!(
         multi_payload.provider_message.as_deref(),
         Some("Scene 1 (0-10s)\n\nScene 2 (10-20s)")
-    );
-}
-
-#[tokio::test]
-async fn account_concurrency_alone_keeps_muse_options_in_provider_catalog() {
-    let mut config: crate::config::AppConfig = toml::from_str(
-        r#"
-        [server]
-        bind = "127.0.0.1:0"
-        public_ws_url = "ws://127.0.0.1:0/voice/v1/"
-
-        [provider_defaults]
-        vad = "vad"
-        asr = "asr"
-        llm = "muse"
-        tts = "tts"
-        "#,
-    )
-    .unwrap();
-    let gateway: crate::config::LlmGatewayConfig = serde_json::from_value(serde_json::json!({
-        "gateway_binding": "pool:muse",
-        "model": "muse-chat",
-        "account_concurrency": 3,
-    }))
-    .unwrap();
-    config.providers.llm.instances.insert(
-        "muse".to_owned(),
-        crate::config::LlmInstanceConfig::LlmGateway(gateway),
-    );
-
-    let state = crate::app::AppState::new(config, crate::providers::LoadedProviders::default());
-    let catalog = crate::services::task_flow::resolve_llm_provider_catalog(&state).await;
-    let muse = catalog
-        .iter()
-        .find(|provider| provider.provider_ref == "config:llm:muse")
-        .expect("configured Muse provider");
-
-    assert_eq!(
-        muse.muse_options,
-        Some(
-            crate::services::task_flow::agent_settings::MuseCatalogOptions {
-                account_concurrency: 3,
-            }
-        )
     );
 }
 

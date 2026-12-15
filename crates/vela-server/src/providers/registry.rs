@@ -24,8 +24,6 @@ pub(crate) type RemoteHealthProbe = for<'a> fn(HealthProbeRequest<'a>) -> Health
 #[derive(Clone, Copy)]
 pub(crate) enum HealthProbe {
     Remote(RemoteHealthProbe),
-    /// Checks whether the in-memory OAuth gateway can issue a lease without network I/O.
-    LlmGatewayPool,
     LocalRuntime,
     None,
 }
@@ -324,7 +322,6 @@ static REGISTRATIONS: &[ProviderAdapterRegistration] = &[
     super::asr::chillaudio_task::descriptor::REGISTRATION,
     super::llm::openai::descriptor::REGISTRATION,
     super::llm::opencode_free::REGISTRATION,
-    super::llm::gateway::descriptor::REGISTRATION,
     super::tts::zerotts::descriptor::REGISTRATION,
     super::tts::chillaudio::descriptor::REGISTRATION,
     super::tts::chillaudio_task::descriptor::REGISTRATION,

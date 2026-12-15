@@ -449,14 +449,9 @@ fn materialize_one_from_source(
         &config.runtime,
     )
     .map_err(|_| DatabaseRuntimeFailure::Configuration)?;
-    let uses_gateway_binding =
-        super::llm::gateway::delegates_credentials_to_gateway(&row.adapter, &value);
-    if row.adapter == "llm_gateway" && row.secret_ref.is_some() {
-        return Err(DatabaseRuntimeFailure::Configuration);
-    }
-    let secret = match (&row.secret_ref, uses_gateway_binding) {
-        (_, true) | (None, false) => None,
-        (Some(reference), false) => Some(
+    let secret = match &row.secret_ref {
+        None => None,
+        Some(reference) => Some(
             secrets
                 .resolve(
                     &SecretRef::parse(reference.clone())
@@ -679,7 +674,6 @@ fn llm_instance_model(instance: &LlmInstanceConfig) -> &str {
     match instance {
         LlmInstanceConfig::Openai(config) => &config.model,
         LlmInstanceConfig::OpenCodeFree(config) => &config.model,
-        LlmInstanceConfig::LlmGateway(config) => &config.model,
         #[cfg(feature = "qualification-providers")]
         LlmInstanceConfig::QualificationLlm(_) => "qualification",
     }
@@ -809,18 +803,6 @@ mod tests {
         }
     }
 
-    fn gateway_row(config_json: &str) -> DesiredProvider {
-        DesiredProvider {
-            id: 8,
-            key: "db-gateway".into(),
-            kind: "llm".into(),
-            adapter: "llm_gateway".into(),
-            config_json: config_json.into(),
-            secret_ref: None,
-            revision: 1,
-        }
-    }
-
     fn plan(requirement: ProviderLoadRequirement) -> ProviderLoadPlan {
         let key = "db-llm".to_owned();
         match requirement {
@@ -925,36 +907,6 @@ mod tests {
         assert_eq!(
             materialization.runtime_state("db-llm", 3).failure,
             Some(DatabaseRuntimeFailure::Configuration)
-        );
-    }
-
-    #[test]
-    fn database_loader_normalizes_persisted_legacy_gateway_endpoint_to_vendor_default() {
-        let row = gateway_row(
-            r#"{"gateway_binding":"pool:openai_codex","model":"gpt-5.3-codex","base_url":"https://api.openai.com/v1"}"#,
-        );
-        let materialization = materialize_database_providers(
-            &config(),
-            vec![row.clone()],
-            &ProviderLoadPlan::new([row.key.clone()], []),
-            &EnvSecretResolver,
-        )
-        .expect("a persisted legacy gateway endpoint remains loadable");
-        assert_eq!(
-            materialization.runtime_state(&row.key, row.revision).status,
-            DatabaseRuntimeStatus::Loaded
-        );
-
-        // The loader's canonical database path clears the old OpenAI endpoint, so calls resolve
-        // the selected lease vendor's current default endpoint.
-        let normalized = desired_value(&row, ProviderSource::Database)
-            .expect("stored config passes through gateway normalization");
-        let gateway: crate::providers::llm::LlmGatewayConfig =
-            serde_json::from_value(normalized).expect("normalized Gateway config");
-        assert_eq!(gateway.base_url, None);
-        assert_eq!(
-            gateway.endpoint_for(llm_gateway::GatewayVendor::OpenaiCodex),
-            llm_gateway::GatewayVendor::OpenaiCodex.default_base_url()
         );
     }
 }

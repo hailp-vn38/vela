@@ -2,7 +2,9 @@
 //! part of the migration.
 
 mod aliases;
+mod backup;
 mod fixtures;
+mod legacy_config;
 mod refs;
 mod rows;
 mod runs;

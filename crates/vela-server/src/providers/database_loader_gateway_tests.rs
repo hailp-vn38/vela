@@ -33,7 +33,6 @@ fn gateway_entry(model_ref: &str) -> ResolvedLlmProvider {
         model: model.model().to_owned(),
         base_url: String::new(),
         api_key: None,
-        gateway_binding: None,
         timeout_ms: 30_000,
         timeout_profile: None,
         first_byte_ms: None,

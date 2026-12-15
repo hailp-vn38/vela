@@ -5,6 +5,7 @@
 mod files;
 mod legacy;
 mod legacy_config;
+mod legacy_row;
 mod models;
 mod pins;
 mod refs;
@@ -22,14 +23,11 @@ use std::{collections::BTreeMap, path::Path};
 
 use sqlx::SqlitePool;
 
-use crate::config::LlmInstanceConfig;
-
-/// Where the migration finds the data it moves: the orchestrator store, the news database (absent
-/// for an in-memory database), and the `llm` instances of the config file.
+/// Where the migration finds the data it moves: the orchestrator store, and the news database
+/// (absent for an in-memory database).
 pub(crate) struct MigrationSources<'a> {
     pub(crate) store_dir: &'a Path,
     pub(crate) news_db: Option<&'a Path>,
-    pub(crate) llm_instances: &'a BTreeMap<String, LlmInstanceConfig>,
 }
 
 /// What one run did. `changes` counts every row or value the run rewrote, so zero means nothing
@@ -66,7 +64,7 @@ pub(crate) async fn migrate(
 ) -> Result<MigrationReport, MigrationError> {
     let mut report = MigrationReport::default();
     let accounts = legacy::account_vendors(pool).await?;
-    let collected = legacy::collect(pool, sources.llm_instances, &accounts).await?;
+    let collected = legacy::collect(pool, &accounts).await?;
     for skipped in &collected.skipped {
         tracing::warn!(
             legacy_ref = %skipped.key,

@@ -1,8 +1,6 @@
 //! The alias rebuild and the delete of the migrated legacy rows. The rebuild runs first, so the
 //! delete cannot cascade into an alias, and both wait until every alias has its model ref.
 
-use std::collections::BTreeMap;
-
 use super::super::migrate;
 use super::fixtures::*;
 
@@ -36,9 +34,8 @@ async fn aliases_are_rebuilt_on_model_ref_and_the_migrated_rows_are_deleted() {
     .execute(pool)
     .await
     .expect("alias");
-    let instances = BTreeMap::new();
 
-    migrate(pool, &sources(temp.path(), None, &instances))
+    migrate(pool, &sources(temp.path(), None))
         .await
         .expect("run");
 
@@ -87,9 +84,8 @@ async fn while_an_alias_is_unmapped_nothing_is_rebuilt_or_deleted() {
         .await
         .expect("alias");
     }
-    let instances = BTreeMap::new();
 
-    migrate(pool, &sources(temp.path(), None, &instances))
+    migrate(pool, &sources(temp.path(), None))
         .await
         .expect("run");
 
@@ -119,12 +115,11 @@ async fn a_run_after_the_delete_changes_nothing_and_the_alias_still_resolves() {
     .execute(pool)
     .await
     .expect("alias");
-    let instances = BTreeMap::new();
-    migrate(pool, &sources(temp.path(), None, &instances))
+    migrate(pool, &sources(temp.path(), None))
         .await
         .expect("first run");
 
-    let second = migrate(pool, &sources(temp.path(), None, &instances))
+    let second = migrate(pool, &sources(temp.path(), None))
         .await
         .expect("second run");
 
@@ -152,9 +147,8 @@ async fn a_row_a_restricting_reference_still_names_is_kept_and_the_others_are_de
         .execute(pool)
         .await
         .expect("binding");
-    let instances = BTreeMap::new();
 
-    migrate(pool, &sources(temp.path(), None, &instances))
+    migrate(pool, &sources(temp.path(), None))
         .await
         .expect("the run finishes");
 
@@ -168,8 +162,7 @@ async fn an_alias_can_be_set_after_the_rebuild_and_resolves() {
     let pool = database.pool();
     let temp = tempfile::tempdir().expect("temp dir");
     seed_provider(pool, 7, "llm_gemini", "Gemini", "llm_gateway", GEMINI).await;
-    let instances = BTreeMap::new();
-    migrate(pool, &sources(temp.path(), None, &instances))
+    migrate(pool, &sources(temp.path(), None))
         .await
         .expect("run");
     let model_id: i64 = sqlx::query_scalar("SELECT id FROM llm_gateway_models WHERE model_ref = ?")

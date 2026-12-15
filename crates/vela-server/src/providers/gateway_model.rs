@@ -17,10 +17,9 @@ use crate::{
         LlmProvider, RuntimeCatalog,
         config_catalog::ProviderRef,
         database_loader::{DatabaseRuntimeFailure, ProviderMaterializationContext},
-        llm::{
-            GatewayLlmProvider, LlmGatewayConfig, gateway::TimeoutProfile,
-            metered::meter_llm,
-        },
+        gateway_llm::GatewayLlmProvider,
+        gateway_model_config::GatewayModelConfig,
+        llm::{metered::meter_llm, timeout::TimeoutProfile},
     },
     workers::{LlmRuntime, ProviderRuntimeAdmission},
 };
@@ -38,10 +37,10 @@ pub(crate) fn gateway_model_key(model: &ModelRef) -> String {
 
 /// The call config of a row. The facade reads limits and generation defaults from the row on each
 /// call, so only the timeouts, tags and Muse concurrency are set here.
-pub(crate) fn gateway_model_config(row: &GatewayModel) -> LlmGatewayConfig {
+pub(crate) fn gateway_model_config(row: &GatewayModel) -> GatewayModelConfig {
     let settings = &row.settings;
-    LlmGatewayConfig {
-        gateway_binding: settings.model_ref.binding(),
+    GatewayModelConfig {
+        binding: settings.model_ref.binding(),
         model: settings.model_ref.model().to_owned(),
         base_url: None,
         timeout_ms: default_llm_timeout_ms(),
@@ -63,8 +62,6 @@ pub(crate) fn gateway_model_config(row: &GatewayModel) -> LlmGatewayConfig {
             .and_then(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
             .and_then(|options| options.get("account_concurrency")?.as_u64())
             .and_then(|value| usize::try_from(value).ok()),
-        cdp_port: None,
-        headless: None,
     }
 }
 
@@ -100,7 +97,7 @@ pub(crate) fn materialize_gateway_model(
         .strip_prefix(GATEWAY_PREFIX)
         .ok_or(DatabaseRuntimeFailure::Configuration)
         .and_then(|raw| ModelRef::parse(raw).map_err(|_| DatabaseRuntimeFailure::Configuration))?;
-    let config: LlmGatewayConfig = serde_json::from_str(&snapshot.config_json)
+    let config: GatewayModelConfig = serde_json::from_str(&snapshot.config_json)
         .map_err(|_| DatabaseRuntimeFailure::Configuration)?;
     let provider = GatewayLlmProvider::new(&model_ref, &config, runtime.build_context)
         .map_err(|_| DatabaseRuntimeFailure::Configuration)?;

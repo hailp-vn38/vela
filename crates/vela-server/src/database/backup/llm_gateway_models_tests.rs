@@ -4,18 +4,17 @@
 use super::*;
 use crate::{
     config::DatabaseConfig,
-    database::{Database, credentials::CredentialCipher, llm_gateway_migration},
+    database::{Database, credentials::CredentialCipher},
     };
 use ::llm_gateway::{GatewayModelSettings, GatewayModels, ModelRef};
-use std::collections::BTreeMap;
 
-fn cleanup_db_file(path: &std::path::Path) {
+pub(crate) fn cleanup_db_file(path: &std::path::Path) {
     for suffix in ["", "-wal", "-shm"] {
         let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
     }
 }
 
-async fn open_temp_db(label: &str) -> (Database, std::path::PathBuf) {
+pub(crate) async fn open_temp_db(label: &str) -> (Database, std::path::PathBuf) {
     let path = std::env::temp_dir().join(format!(
         "vela-gateway-models-{label}-{}.db",
         uuid::Uuid::new_v4()
@@ -37,7 +36,7 @@ fn cipher() -> CredentialCipher {
     CredentialCipher::new(1, &[0x21; 32]).expect("cipher")
 }
 
-async fn export_json(db: &Database) -> Vec<u8> {
+pub(crate) async fn export_json(db: &Database) -> Vec<u8> {
     db.export_backup(ExportBackupRequest {
         format: BackupFormat::Json,
         scope: BackupScope::Full,
@@ -48,7 +47,7 @@ async fn export_json(db: &Database) -> Vec<u8> {
     .bytes
 }
 
-async fn import(
+pub(crate) async fn import(
     db: &Database,
     payload: &[u8],
     mode: ImportMode,
@@ -67,7 +66,7 @@ async fn import(
     .await
 }
 
-async fn model_rows(db: &Database) -> Vec<String> {
+pub(crate) async fn model_rows(db: &Database) -> Vec<String> {
     sqlx::query_scalar(
         "SELECT quote(model_ref)||'|'||quote(vendor)||'|'||quote(model)||'|'||quote(display_name)||'|'||\
          quote(enabled)||'|'||quote(tags_json)||'|'||quote(context_limit_tokens)||'|'||quote(max_tokens)||'|'||\
@@ -108,46 +107,6 @@ async fn llm_gateway_models_survive_export_and_import_unchanged() {
 
     assert_eq!(model_rows(&dst).await, before);
     assert_eq!(before.len(), 2);
-    cleanup_db_file(&src_path);
-    cleanup_db_file(&dst_path);
-}
-
-#[tokio::test]
-async fn old_backup_with_legacy_gateway_rows_gets_model_rows_after_the_migration() {
-    let (src, src_path) = open_temp_db("legacy-src").await;
-    let (dst, dst_path) = open_temp_db("legacy-dst").await;
-    let store = tempfile::tempdir().expect("store dir");
-    sqlx::query(
-        "INSERT INTO providers (key, name, type, adapter, config_json, enabled, revision, created_at, updated_at) \
-         VALUES ('llm_old', 'Old GPT', 'llm', 'llm_gateway', \
-         '{\"gateway_binding\":\"pool:openai_codex\",\"model\":\"gpt-6-luna\",\"tags\":[\"chat\"]}', 1, 1, 1, 1)",
-    )
-    .execute(src.pool())
-    .await
-    .expect("legacy row");
-    let payload = export_json(&src).await;
-
-    import(&dst, &payload, ImportMode::Merge).await.expect("import");
-    assert!(model_rows(&dst).await.is_empty());
-    llm_gateway_migration::migrate(
-        dst.pool(),
-        &llm_gateway_migration::MigrationSources {
-            store_dir: store.path(),
-            news_db: None,
-            llm_instances: &BTreeMap::new(),
-        },
-    )
-    .await
-    .expect("migration after import");
-
-    let rows = model_rows(&dst).await;
-    assert_eq!(rows.len(), 1);
-    assert!(rows[0].starts_with("'cx/gpt-6-luna'|'openai_codex'|'gpt-6-luna'|'Old GPT'|1|'[\"chat\"]'"));
-    let enabled: i64 = sqlx::query_scalar("SELECT enabled FROM providers WHERE key = 'llm_old'")
-        .fetch_one(dst.pool())
-        .await
-        .expect("provider");
-    assert_eq!(enabled, 0);
     cleanup_db_file(&src_path);
     cleanup_db_file(&dst_path);
 }

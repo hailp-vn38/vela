@@ -5,7 +5,7 @@ mod codec;
 mod importer;
 mod inspector;
 #[cfg(test)]
-mod llm_gateway_models_tests;
+pub(crate) mod llm_gateway_models_tests;
 #[cfg(test)]
 mod tests;
 

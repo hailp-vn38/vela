@@ -52,7 +52,6 @@ pub fn default_orchestrator_provider(cfg: &OrchestratorSectionConfig) -> Resolve
         model: cfg.model.clone(),
         base_url: cfg.endpoint.clone(),
         api_key: (!cfg.api_key.trim().is_empty()).then(|| SecretString::new(cfg.api_key.clone())),
-        gateway_binding: None,
         timeout_ms: cfg.request_timeout_ms,
         timeout_profile: None,
         first_byte_ms: None,

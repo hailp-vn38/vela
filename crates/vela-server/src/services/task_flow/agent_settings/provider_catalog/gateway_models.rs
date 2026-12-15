@@ -5,7 +5,7 @@ use serde_json::Value;
 use crate::{
     app::AppState,
     config::OrchestratorSectionConfig,
-    providers::llm::gateway::TimeoutProfile,
+    providers::llm::timeout::TimeoutProfile,
     };
 use ::llm_gateway::{GatewayModel, GatewayModels, GatewayVendor};
 
@@ -62,7 +62,6 @@ pub(super) fn gateway_model_entry(
         model: model_ref.model().to_owned(),
         base_url: String::new(),
         api_key: None,
-        gateway_binding: None,
         timeout_ms: orch_cfg.request_timeout_ms,
         timeout_profile: settings
             .timeout_profile

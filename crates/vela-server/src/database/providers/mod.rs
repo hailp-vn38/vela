@@ -318,8 +318,8 @@ impl Database {
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
-#[path = "gateway_binding_tests.rs"]
-mod gateway_binding_tests;
+#[path = "gateway_model_template_tests.rs"]
+mod gateway_model_template_tests;
 /// Desired provider copied out of SQLite before runtime construction.  It contains no resolved
 /// credential and is deliberately independent from the read-only runtime catalog.
 #[derive(Clone, PartialEq, Eq)]
@@ -358,7 +358,7 @@ impl Database {
                     let secret_ref = credentials::reference(
                         &format!("provider:{key}"),
                         credential.as_deref(),
-                        secrets::provider_secret_env_for_config(&key, &adapter, &config_json),
+                        secrets::provider_secret_env(&key, &adapter),
                     );
                     DesiredProvider {
                         id,
@@ -393,11 +393,7 @@ impl Database {
                 let secret_ref = crate::database::credentials::reference(
                     &format!("provider:{key}"),
                     credential.as_deref(),
-                    crate::database::secrets::provider_secret_env_for_config(
-                        &key,
-                        &adapter,
-                        &config_json,
-                    ),
+                    crate::database::secrets::provider_secret_env(&key, &adapter),
                 );
                 Some(DesiredProvider {
                     id,

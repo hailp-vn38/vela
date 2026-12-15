@@ -289,7 +289,6 @@ pub(super) async fn migrate_llm_gateway(
     let sources = crate::database::llm_gateway_migration::MigrationSources {
         store_dir: &config.orchestrator.store_dir,
         news_db: news_db.as_deref(),
-        llm_instances: &config.providers.llm.instances,
     };
     let report = crate::database::llm_gateway_migration::migrate(database.pool(), &sources)
         .await

@@ -1,4 +1,4 @@
-//! Reads the legacy gateway rows (`providers` rows and config instances) and turns each into the
+//! Reads the legacy gateway rows (`providers` rows) and turns each into the
 //! settings of the `llm_gateway_models` row it becomes. A row that cannot be converted is reported
 //! as skipped; the other rows still convert.
 
@@ -8,24 +8,16 @@ use llm_types::LlmCapabilityTag;
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 
-use super::SkippedRow;
+use super::{
+    SkippedRow,
+    legacy_row::{LLM_GATEWAY_ADAPTER, LegacyGatewayConfig, LegacyOpenAiConfig, delegates_credentials_to_gateway},
+};
 use crate::{
-    config::{
-        LlmInstanceConfig,
-        defaults::{default_llm_timeout_ms, default_openai_base_url},
-    },
-    providers::llm::{
-        LlmGatewayConfig,
-        gateway::{
-            TimeoutProfile,
-            config::{CustomLimits, delegates_credentials_to_gateway, resolve},
-        },
-        openai::config::OpenAiConfig,
-    },
-    };
+    config::defaults::default_llm_timeout_ms,
+    providers::llm::timeout::{CustomLimits, TimeoutProfile, resolve},
+};
 use ::llm_gateway::{GatewayBinding, GatewayModelSettings, GatewayVendor, ModelRef};
 
-const LLM_GATEWAY_ADAPTER: &str = "llm_gateway";
 const MUSE_TAGS: [&str; 4] = ["chat", "vision", "image", "video"];
 
 /// The settings a legacy gateway row carries, in one shape for both sources.
@@ -79,7 +71,6 @@ pub(super) async fn account_vendors(
 /// that order. Rows with ids are read first, so the lowest id wins a shared model ref later.
 pub(super) async fn collect(
     pool: &SqlitePool,
-    instances: &BTreeMap<String, LlmInstanceConfig>,
     accounts: &BTreeMap<String, String>,
 ) -> Result<Collected, sqlx::Error> {
     let mut collected = Collected::default();
@@ -98,7 +89,7 @@ pub(super) async fn collect(
         }
         let legacy_key = key.clone();
         let fields = if adapter == LLM_GATEWAY_ADAPTER {
-            serde_json::from_value::<LlmGatewayConfig>(value.clone())
+            serde_json::from_value::<LegacyGatewayConfig>(value.clone())
                 .map(|cfg| {
                     let base_url_set = cfg.base_url.is_some();
                     fields_from_llm_gateway(cfg, base_url_set)
@@ -109,7 +100,7 @@ pub(super) async fn collect(
                 .get("base_url")
                 .and_then(Value::as_str)
                 .is_some_and(|url| !url.trim().is_empty());
-            serde_json::from_value::<OpenAiConfig>(value.clone())
+            serde_json::from_value::<LegacyOpenAiConfig>(value.clone())
                 .map_err(|error| error.to_string())
                 .and_then(|cfg| {
                     fields_from_openai(cfg, base_url_set)
@@ -122,22 +113,6 @@ pub(super) async fn collect(
             Some(name)
         };
         collected.push(legacy_key, fields, display, enabled != 0, accounts);
-    }
-    for (key, instance) in instances {
-        let fields = match instance {
-            LlmInstanceConfig::LlmGateway(cfg) => {
-                let base_url_set = cfg.base_url.is_some();
-                Ok(fields_from_llm_gateway(cfg.clone(), base_url_set))
-            }
-            LlmInstanceConfig::Openai(cfg) if cfg.gateway_binding.is_some() => {
-                let default = default_openai_base_url();
-                let base_url_set = cfg.base_url != default;
-                fields_from_openai(cfg.clone(), base_url_set)
-                    .ok_or_else(|| "gateway_binding is missing".to_owned())
-            }
-            _ => continue,
-        };
-        collected.push(format!("config:llm:{key}"), fields, Some(key.clone()), true, accounts);
     }
     Ok(collected)
 }
@@ -166,7 +141,7 @@ impl Collected {
     }
 }
 
-fn fields_from_llm_gateway(cfg: LlmGatewayConfig, base_url_set: bool) -> GatewayFields {
+fn fields_from_llm_gateway(cfg: LegacyGatewayConfig, base_url_set: bool) -> GatewayFields {
     GatewayFields {
         binding: cfg.gateway_binding,
         model: cfg.model,
@@ -186,7 +161,7 @@ fn fields_from_llm_gateway(cfg: LlmGatewayConfig, base_url_set: bool) -> Gateway
 }
 
 /// An `openai` row or instance counts only when it carries a `gateway_binding`.
-fn fields_from_openai(cfg: OpenAiConfig, base_url_set: bool) -> Option<GatewayFields> {
+fn fields_from_openai(cfg: LegacyOpenAiConfig, base_url_set: bool) -> Option<GatewayFields> {
     Some(GatewayFields {
         binding: cfg.gateway_binding?,
         model: cfg.model,

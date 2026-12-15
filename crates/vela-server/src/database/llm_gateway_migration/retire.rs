@@ -7,7 +7,6 @@ use std::collections::BTreeMap;
 
 use sqlx::{Sqlite, SqlitePool, Transaction};
 
-const CONFIG_PREFIX: &str = "config:llm:";
 /// SQLite reports a restricting foreign key with an extended code that varies by build, so the
 /// message is the stable test.
 const FOREIGN_KEY_VIOLATION: &str = "FOREIGN KEY constraint failed";
@@ -83,7 +82,7 @@ async fn delete_converted_rows(
     ref_map: &BTreeMap<String, String>,
 ) -> Result<usize, sqlx::Error> {
     let mut changes = 0;
-    for legacy in ref_map.keys().filter(|key| !key.starts_with(CONFIG_PREFIX)) {
+    for legacy in ref_map.keys() {
         match sqlx::query("DELETE FROM providers WHERE key = ?")
             .bind(legacy)
             .execute(&mut **tx)

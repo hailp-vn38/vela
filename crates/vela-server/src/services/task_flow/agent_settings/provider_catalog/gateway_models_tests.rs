@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    providers::llm::gateway::TimeoutProfile,
+    providers::llm::timeout::TimeoutProfile,
     };
 use ::llm_gateway::{GatewayModelSettings, ModelRef};
 
@@ -72,5 +72,4 @@ fn row_limits_and_tags_replace_the_orchestrator_defaults() {
         entry.gateway_model.as_ref().map(ToString::to_string),
         Some("cx/gpt-6-luna".to_owned())
     );
-    assert_eq!(entry.gateway_binding, None);
 }

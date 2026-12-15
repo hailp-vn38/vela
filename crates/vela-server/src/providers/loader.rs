@@ -277,7 +277,6 @@ fn llm_instance_model(instance: &crate::config::LlmInstanceConfig) -> &str {
     match instance {
         LlmInstanceConfig::Openai(config) => &config.model,
         LlmInstanceConfig::OpenCodeFree(config) => &config.model,
-        LlmInstanceConfig::LlmGateway(config) => &config.model,
         #[cfg(feature = "qualification-providers")]
         LlmInstanceConfig::QualificationLlm(_) => "qualification",
     }

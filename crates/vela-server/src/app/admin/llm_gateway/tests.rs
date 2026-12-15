@@ -19,6 +19,7 @@ async fn spawn_gateway_admin_server() -> (
     Arc<LlmGatewayHub>,
     std::path::PathBuf,
     tokio::task::JoinHandle<()>,
+    sqlx::SqlitePool,
 ) {
     let temp_dir =
         std::env::temp_dir().join(format!("llm-gateway-admin-test-{}", uuid::Uuid::new_v4()));
@@ -65,7 +66,7 @@ jwt_secret = "llm-gateway-test-jwt-signing-secret-0123456789"
         None,
     );
     let hub = Arc::new(
-        LlmGatewayHub::with_drivers(Some(pool), resolver, drivers).with_pin_source(Arc::new(pins)),
+        LlmGatewayHub::with_drivers(Some(pool.clone()), resolver, drivers).with_pin_source(Arc::new(pins)),
     );
     state.llm_gateway_hub = Arc::clone(&hub);
 
@@ -78,12 +79,12 @@ jwt_secret = "llm-gateway-test-jwt-signing-secret-0123456789"
     let handle = tokio::spawn(async move {
         axum::serve(listener, router).await.unwrap();
     });
-    (format!("http://{addr}/api/admin"), hub, temp_dir, handle)
+    (format!("http://{addr}/api/admin"), hub, temp_dir, handle, pool)
 }
 
 #[tokio::test]
 async fn admin_llm_gateway_routes_and_provider_binding_lifecycle() {
-    let (base, _hub, temp_dir, handle) = spawn_gateway_admin_server().await;
+    let (base, _hub, temp_dir, handle, pool) = spawn_gateway_admin_server().await;
     let web_token = admin_web_token::admin_web_token(
         &reqwest::Client::new(),
         base.trim_end_matches("/api/admin"),
@@ -300,51 +301,13 @@ async fn admin_llm_gateway_routes_and_provider_binding_lifecycle() {
     let list_quotas_body: Value = list_quotas_resp.json().await.unwrap();
     assert_eq!(list_quotas_body["quotas"].as_array().unwrap().len(), 1);
 
-    // 4. Create an `openai` provider with Static API Key, then switch to `gateway_binding`
-    let create_prov = client
-        .post(format!("{base}/providers"))
-        .bearer_auth(&web_token)
-        .json(&json!({
-            "name": "OpenAI Main",
-            "type": "llm",
-            "adapter": "openai",
-            "config_json": {
-                "base_url": "https://api.openai.com/v1",
-                "model": "gpt-4.1-mini"
-            },
-            "api_key": "sk-static-key-9999"
-        }))
-        .send()
+    // 4. A gateway model that names the account pins it: the account cannot be deleted (409)
+    //    while the pin stands, and the delete succeeds once the pin is cleared.
+    sqlx::query("UPDATE background_settings SET worker_llm_provider = ? WHERE singleton = 1")
+        .bind(format!("gateway:cx/gpt-6-luna@{account_key}"))
+        .execute(&pool)
         .await
         .unwrap();
-    assert_eq!(create_prov.status(), StatusCode::CREATED);
-    let created_prov: Value = create_prov.json().await.unwrap();
-    let prov_key = created_prov["key"].as_str().unwrap().to_owned();
-    assert!(created_prov["credential"].is_object());
-    assert!(created_prov["credential_env"].is_string());
-
-    // Switch provider to OAuth Gateway Account (1-1) -> clears credential & credential_env
-    let patch_prov = client
-        .patch(format!("{base}/providers/{prov_key}"))
-        .bearer_auth(&web_token)
-        .header("if-match", "\"1\"")
-        .json(&json!({
-            "config_json": {
-                "base_url": "https://api.openai.com/v1",
-                "model": "gpt-4.1-mini",
-                "gateway_binding": format!("account:{account_key}")
-            },
-            "api_key": null
-        }))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(patch_prov.status(), StatusCode::OK);
-    let updated_prov: Value = patch_prov.json().await.unwrap();
-    assert!(updated_prov["credential"].is_null());
-    assert!(updated_prov["credential_env"].is_null());
-
-    // 5. DELETE /llm-gateway/accounts/{account_key} while bound returns 409 Conflict
     let del_conflict = client
         .delete(format!("{base}/llm-gateway/accounts/{account_key}"))
         .bearer_auth(&web_token)
@@ -355,23 +318,11 @@ async fn admin_llm_gateway_routes_and_provider_binding_lifecycle() {
     let conflict_body: Value = del_conflict.json().await.unwrap();
     assert_eq!(conflict_body["error"]["code"], "gateway_account_in_use");
 
-    // Switch provider to pool binding `pool:openai_codex`, then delete account succeeds
-    let patch_pool = client
-        .patch(format!("{base}/providers/{prov_key}"))
-        .bearer_auth(&web_token)
-        .header("if-match", "\"2\"")
-        .json(&json!({
-            "config_json": {
-                "base_url": "https://api.openai.com/v1",
-                "model": "gpt-4.1-mini",
-                "gateway_binding": "pool:openai_codex"
-            }
-        }))
-        .send()
+    sqlx::query("UPDATE background_settings SET worker_llm_provider = ? WHERE singleton = 1")
+        .bind("gateway:cx/gpt-6-luna")
+        .execute(&pool)
         .await
         .unwrap();
-    assert_eq!(patch_pool.status(), StatusCode::OK);
-
     let del_ok = client
         .delete(format!("{base}/llm-gateway/accounts/{account_key}"))
         .bearer_auth(&web_token)
@@ -382,7 +333,7 @@ async fn admin_llm_gateway_routes_and_provider_binding_lifecycle() {
     let del_body: Value = del_ok.json().await.unwrap();
     assert_eq!(del_body["deleted"], true);
 
-    // 6. Pool detail lists model rows only; the legacy `prov_key` provider is not a model row.
+    // 6. Pool detail lists model rows only.
     let pool_resp = client
         .get(format!("{base}/llm-gateway/pools/openai_codex"))
         .bearer_auth(&web_token)

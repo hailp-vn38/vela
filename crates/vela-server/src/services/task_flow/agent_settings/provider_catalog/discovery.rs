@@ -4,20 +4,7 @@ use crate::app::AppState;
 use crate::config::{LlmInstanceConfig, OrchestratorSectionConfig, SecretString};
 
 use super::speech::append_speech_provider_group;
-use super::{MuseCatalogOptions, ResolvedLlmProvider, default_orchestrator_provider};
-
-fn gateway_base_url(
-    state: &AppState,
-    binding: &llm_gateway::GatewayBinding,
-) -> String {
-    state
-        .provider_build_context
-        .gateway
-        .vendor_of(binding)
-        .unwrap_or(llm_gateway::GatewayVendor::OpenaiCodex)
-        .default_base_url()
-        .to_owned()
-}
+use super::{ResolvedLlmProvider, default_orchestrator_provider};
 
 pub async fn resolve_llm_provider_catalog(state: &AppState) -> Vec<ResolvedLlmProvider> {
     let orch_cfg = &state.config.orchestrator;
@@ -125,12 +112,8 @@ fn collect_config_llm_providers(
         let provider_ref = format!("config:llm:{key}");
         match instance {
             LlmInstanceConfig::Openai(openai) => {
-                let api_key = if openai.gateway_binding.is_some() {
-                    None
-                } else {
-                    (!openai.api_key.expose().trim().is_empty())
-                        .then(|| SecretString::new(openai.api_key.expose().to_owned()))
-                };
+                let api_key = (!openai.api_key.expose().trim().is_empty())
+                    .then(|| SecretString::new(openai.api_key.expose().to_owned()));
                 out.push(ResolvedLlmProvider {
                     provider_ref,
                     name: format!("{key} ({})", openai.model),
@@ -139,7 +122,6 @@ fn collect_config_llm_providers(
                     model: openai.model.clone(),
                     base_url: openai.base_url.to_string(),
                     api_key,
-                    gateway_binding: openai.gateway_binding.clone(),
                     timeout_ms: openai.timeout_ms,
                     timeout_profile: openai.timeout_profile,
                     first_byte_ms: openai.first_byte_ms,
@@ -168,7 +150,6 @@ fn collect_config_llm_providers(
                     api_key: Some(SecretString::new(
                         crate::providers::llm::opencode_free::PUBLIC_KEY,
                     )),
-                    gateway_binding: None,
                     timeout_ms: free.timeout_ms,
                     timeout_profile: None,
                     first_byte_ms: None,
@@ -183,57 +164,6 @@ fn collect_config_llm_providers(
                     temperature_percent: free.temperature_percent,
                     tags: crate::providers::llm::effective_llm_tags(free.tags.as_deref()),
                     muse_options: None,
-                    gateway_model: None,
-                });
-            }
-            LlmInstanceConfig::LlmGateway(gw) => {
-                let base_url = gw
-                    .base_url
-                    .as_ref()
-                    .map(ToString::to_string)
-                    .unwrap_or_else(|| gateway_base_url(state, &gw.gateway_binding));
-                let tags = if gw.tags.is_none()
-                    && matches!(
-                        &gw.gateway_binding,
-                        llm_gateway::GatewayBinding::Pool(
-                            llm_gateway::GatewayVendor::Muse
-                        )
-                    ) {
-                    vec![
-                        "chat".to_owned(),
-                        "vision".to_owned(),
-                        "image".to_owned(),
-                        "video".to_owned(),
-                    ]
-                } else {
-                    crate::providers::llm::effective_llm_tags(gw.tags.as_deref())
-                };
-                let muse_options = gw.account_concurrency.map(|_| MuseCatalogOptions {
-                    account_concurrency: gw.effective_account_concurrency(),
-                });
-                out.push(ResolvedLlmProvider {
-                    provider_ref,
-                    name: format!("{key} ({})", gw.model),
-                    source: "config",
-                    adapter: "llm_gateway".to_owned(),
-                    model: gw.model.clone(),
-                    base_url,
-                    api_key: None,
-                    gateway_binding: Some(gw.gateway_binding.clone()),
-                    timeout_ms: gw.timeout_ms,
-                    timeout_profile: gw.timeout_profile,
-                    first_byte_ms: gw.first_byte_ms,
-                    idle_ms: gw.idle_ms,
-                    max_total_ms: gw.max_total_ms,
-                    max_tokens: gw.max_tokens.unwrap_or(orch_cfg.max_output_tokens),
-                    context_limit_tokens: gw
-                        .context_limit_tokens
-                        .map(|v| v as usize)
-                        .unwrap_or(orch_cfg.context_limit_tokens),
-                    reasoning_effort: gw.reasoning_effort.clone(),
-                    temperature_percent: gw.temperature_percent,
-                    tags,
-                    muse_options,
                     gateway_model: None,
                 });
             }
@@ -276,7 +206,7 @@ async fn collect_db_llm_providers(
         let timeout_profile = parsed
             .get("timeout_profile")
             .and_then(Value::as_str)
-            .and_then(crate::providers::llm::gateway::TimeoutProfile::parse);
+            .and_then(crate::providers::llm::timeout::TimeoutProfile::parse);
         let first_byte_ms = parsed.get("first_byte_ms").and_then(Value::as_u64);
         let idle_ms = parsed.get("idle_ms").and_then(Value::as_u64);
         let max_total_ms = parsed.get("max_total_ms").and_then(Value::as_u64);
@@ -299,60 +229,26 @@ async fn collect_db_llm_providers(
             .and_then(Value::as_u64)
             .and_then(|v| u16::try_from(v).ok());
 
-        let (base_url, api_key, gateway_binding, muse_options) = match adapter.as_str() {
+        let (base_url, api_key) = match adapter.as_str() {
             "openai" => {
-                let parsed_binding = parsed
-                    .get("gateway_binding")
-                    .and_then(Value::as_str)
-                    .and_then(|s| llm_gateway::GatewayBinding::parse(s).ok());
-                let url = parsed
+                let Some(url) = parsed
                     .get("base_url")
                     .and_then(Value::as_str)
                     .map(str::trim)
                     .filter(|s| !s.is_empty())
                     .map(str::to_owned)
-                    .or_else(|| parsed_binding.as_ref().map(|b| gateway_base_url(state, b)));
-                let Some(url) = url else {
-                    continue;
-                };
-                let resolved_key = if parsed_binding.is_some() {
-                    None
-                } else {
-                    resolve_db_provider_secret(state, &key, &adapter, credential_json.as_deref())
-                };
-                (url, resolved_key, parsed_binding, None)
-            }
-            "llm_gateway" => {
-                let Some(binding) = parsed
-                    .get("gateway_binding")
-                    .and_then(Value::as_str)
-                    .and_then(|s| llm_gateway::GatewayBinding::parse(s).ok())
                 else {
                     continue;
                 };
-                let url = parsed
-                    .get("base_url")
-                    .and_then(Value::as_str)
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(str::to_owned)
-                    .unwrap_or_else(|| gateway_base_url(state, &binding));
-                let account_concurrency = parsed
-                    .get("account_concurrency")
-                    .and_then(Value::as_u64)
-                    .and_then(|v| usize::try_from(v).ok());
-                let muse_opts = account_concurrency.map(|account_concurrency| MuseCatalogOptions {
-                    account_concurrency,
-                });
-                (url, None, Some(binding), muse_opts)
+                let resolved_key =
+                    resolve_db_provider_secret(state, &key, &adapter, credential_json.as_deref());
+                (url, resolved_key)
             }
             "opencode_free" => (
                 crate::providers::llm::opencode_free::BASE_URL.to_owned(),
                 Some(SecretString::new(
                     crate::providers::llm::opencode_free::PUBLIC_KEY,
                 )),
-                None,
-                None,
             ),
             _ => continue,
         };
@@ -367,7 +263,6 @@ async fn collect_db_llm_providers(
             model,
             base_url,
             api_key,
-            gateway_binding,
             timeout_ms,
             timeout_profile,
             first_byte_ms,
@@ -378,7 +273,7 @@ async fn collect_db_llm_providers(
             reasoning_effort,
             temperature_percent,
             tags,
-            muse_options,
+            muse_options: None,
             gateway_model: None,
         });
     }
