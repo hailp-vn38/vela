@@ -5,6 +5,8 @@ pub mod provider;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod facade_tests;
 
 pub use config::{
     CustomLimits, LlmGatewayConfig, TIMEOUT_PROFILES, TimeoutProfile,
