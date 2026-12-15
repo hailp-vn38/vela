@@ -13,7 +13,8 @@ pub use event::{LlmEvent, LlmEventStream, TokenUsage};
 pub use media::{LlmDiagnosticMedia, MediaPart, ReferenceImage};
 pub use output::{LlmOutput, collect_chat_stream};
 pub use request::{
-    ChatMessage, GenerationOverrides, LlmRequest, ToolCall, ToolDefinition, UsageSource,
+    ChatMessage, GenerationOverrides, LlmRequest, REASONING_EFFORTS, ToolCall, ToolDefinition,
+    UsageSource, effective_generation,
 };
 
 pub const LLM_CAPABILITY_TAGS: &[&str] = &[
