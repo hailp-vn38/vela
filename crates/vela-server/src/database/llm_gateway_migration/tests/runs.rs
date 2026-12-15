@@ -20,7 +20,7 @@ async fn g4_migration_is_idempotent() {
         .await
         .expect("second run");
 
-    assert_eq!(first.models_created, 3);
+    assert_eq!(first.models_created, 2);
     assert_eq!(second.models_created, 0);
     assert_eq!(second.changes, 0);
     assert_eq!(snapshot(pool, temp.path()).await, after_first);

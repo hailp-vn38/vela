@@ -6,21 +6,21 @@ use super::super::{StoredPins, migrate};
 use super::fixtures::*;
 use llm_gateway::GatewayPin;
 
+/// The Muse vendor is gone, so a legacy row that binds it is skipped and writes no model row.
 #[tokio::test]
-async fn muse_row_without_tags_gets_the_muse_defaults() {
+async fn legacy_muse_row_is_skipped() {
     let database = database().await;
     let pool = database.pool();
     let temp = tempfile::tempdir().expect("temp dir");
     seed_provider(pool, 30, "llm_mu3", "Muse Chat", "llm_gateway", r#"{"gateway_binding":"pool:muse","model":"muse-chat"}"#).await;
 
-    migrate(pool, &sources(temp.path(), None))
+    let report = migrate(pool, &sources(temp.path(), None))
         .await
         .expect("run");
 
-    assert_eq!(
-        model_row(pool, "mu/muse-chat").await,
-        Some(("Muse Chat".to_owned(), 1, r#"["chat","vision","image","video"]"#.to_owned()))
-    );
+    assert_eq!(report.skipped.len(), 1);
+    assert_eq!(report.skipped[0].key, "llm_mu3");
+    assert_eq!(model_row(pool, "mu/muse-chat").await, None);
 }
 
 #[tokio::test]
@@ -28,19 +28,20 @@ async fn duplicate_model_refs_keep_the_lowest_id_and_both_refs_move() {
     let database = database().await;
     let pool = database.pool();
     let temp = tempfile::tempdir().expect("temp dir");
-    seed_legacy(pool, temp.path()).await;
+    seed_provider(pool, 30, "llm_gem_a", "Gemini A", "llm_gateway", GEMINI).await;
+    seed_provider(pool, 31, "llm_gem_b", "Gemini B", "llm_gateway", GEMINI).await;
 
     let report = migrate(pool, &sources(temp.path(), None))
         .await
         .expect("run");
 
-    assert_eq!(report.duplicates, vec!["llm_mu2".to_owned()]);
+    assert_eq!(report.duplicates, vec!["llm_gem_b".to_owned()]);
     assert_eq!(
-        model_row(pool, "mu/muse-all").await.map(|row| row.0),
-        Some("Muse All".to_owned())
+        model_row(pool, "gm/gemini-3.8-flash-tiered").await.map(|row| row.0),
+        Some("Gemini A".to_owned())
     );
-    assert_eq!(report.ref_map["llm_mu2"], "gateway:mu/muse-all");
-    assert_eq!(report.ref_map["llm_mu1"], "gateway:mu/muse-all");
+    assert_eq!(report.ref_map["llm_gem_a"], "gateway:gm/gemini-3.8-flash-tiered");
+    assert_eq!(report.ref_map["llm_gem_b"], "gateway:gm/gemini-3.8-flash-tiered");
 }
 
 #[tokio::test]
@@ -91,27 +92,6 @@ async fn an_enabled_row_keeps_a_shared_model_ref_over_a_disabled_lower_id_row() 
         .await
         .expect("model row");
     assert_eq!((display_name.as_str(), enabled), ("Enabled Gemini", 1));
-}
-
-/// A Muse model without a timeout profile runs with the agentic limits, so a legacy timeout under
-/// the agentic base does not become a shorter `max_total_ms`.
-#[tokio::test]
-async fn a_muse_legacy_timeout_under_the_agentic_base_keeps_the_default_limit() {
-    let database = database().await;
-    let pool = database.pool();
-    let temp = tempfile::tempdir().expect("temp dir");
-    seed_provider(pool, 80, "llm_mu_slow", "Muse slow", "llm_gateway", r#"{"gateway_binding":"pool:muse","model":"muse-slow","timeout_ms":900000}"#).await;
-
-    migrate(pool, &sources(temp.path(), None))
-        .await
-        .expect("run");
-
-    let max_total: Option<i64> =
-        sqlx::query_scalar("SELECT max_total_ms FROM llm_gateway_models WHERE model_ref = 'mu/muse-slow'")
-            .fetch_one(pool)
-            .await
-            .expect("max total");
-    assert_eq!(max_total, None);
 }
 
 #[tokio::test]

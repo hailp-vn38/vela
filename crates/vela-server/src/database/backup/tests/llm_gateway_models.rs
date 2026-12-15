@@ -22,10 +22,10 @@ async fn llm_gateway_models_survive_export_and_import_unchanged() {
     luna.reasoning_effort = Some("high".to_owned());
     luna.timeout_profile = Some("agentic".to_owned());
     models.create(luna).await.expect("luna");
-    let mut muse = settings("mu/muse-all", "Muse", &["chat", "vision", "image", "video"]);
-    muse.options_json = Some(r#"{"account_concurrency":4}"#.to_owned());
-    muse.enabled = false;
-    models.create(muse).await.expect("muse");
+    let mut copilot = settings("gh/gpt-4o-mini", "Copilot Mini", &["chat"]);
+    copilot.options_json = Some("{}".to_owned());
+    copilot.enabled = false;
+    models.create(copilot).await.expect("copilot");
     let before = model_rows(&src).await;
 
     let payload = export_json(&src).await;

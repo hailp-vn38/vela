@@ -49,10 +49,10 @@ fn model_ref_rejects_malformed_input() {
 
 #[test]
 fn model_ref_binds_pool_or_pinned_account() {
-    let pool = ModelRef::parse("mu/muse-model").expect("pool ref");
+    let pool = ModelRef::parse("gm/gemini-model").expect("pool ref");
     let pinned = ModelRef::parse("cx/gpt-6-luna@codex_main").expect("pinned ref");
 
-    assert_eq!(pool.binding(), GatewayBinding::Pool(GatewayVendor::Muse));
+    assert_eq!(pool.binding(), GatewayBinding::Pool(GatewayVendor::Gemini));
     assert_eq!(
         pinned.binding(),
         GatewayBinding::Account("codex_main".to_owned())

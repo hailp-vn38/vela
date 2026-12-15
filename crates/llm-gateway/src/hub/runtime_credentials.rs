@@ -42,38 +42,6 @@ impl LlmGatewayHub {
         }
     }
 
-    pub async fn persist_muse_runtime_credential(
-        &self,
-        account_key: &str,
-        cred: crate::vendors::muse::config::MuseAccountCredential,
-        discovered_email: Option<String>,
-    ) {
-        let is_muse = {
-            let guard = self
-                .leases
-                .records
-                .read()
-                .unwrap_or_else(|p| p.into_inner());
-            guard
-                .accounts
-                .get(account_key)
-                .is_some_and(|acc| acc.vendor == GatewayVendor::Muse)
-        };
-        if !is_muse {
-            return;
-        }
-        let Ok(exchanged) = super::super::vendors::muse::MuseOAuthDriver::build_exchanged_account(
-            cred,
-            discovered_email,
-        ) else {
-            return;
-        };
-        let _ = self
-            .leases
-            .persist_refreshed_bundle(account_key, GatewayVendor::Muse, exchanged)
-            .await;
-    }
-
     pub async fn clear_cooldown(
         &self,
         account_key: &str,

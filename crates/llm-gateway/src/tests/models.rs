@@ -44,43 +44,34 @@ async fn llm_gateway_models_rejects_unknown_tag() {
 }
 
 #[tokio::test]
-async fn llm_gateway_models_checks_options_by_vendor() {
+async fn llm_gateway_models_accept_only_an_empty_options_object() {
     let models = GatewayModels::new(Some(test_pool().await));
-    let muse = |model: &str, options: &str| {
+    let with_options = |model: &str, options: &str| {
         let mut input = settings(model);
         input.options_json = Some(options.to_owned());
         input
     };
 
-    for (index, valid) in [
-        r#"{"account_concurrency":1}"#,
-        r#"{"account_concurrency":8}"#,
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let model = format!("mu/muse-valid-{index}");
-        assert!(models.create(muse(&model, valid)).await.is_ok(), "{valid}");
-    }
+    assert!(
+        models
+            .create(with_options("cx/gpt-6-luna", "{}"))
+            .await
+            .is_ok()
+    );
     for invalid in [
-        r#"{"account_concurrency":0}"#,
-        r#"{"account_concurrency":9}"#,
+        r#"{"account_concurrency":2}"#,
         r#"{"other":1}"#,
+        "[]",
         "not json",
     ] {
         assert_eq!(
-            models.create(muse("mu/muse-invalid", invalid)).await,
+            models
+                .create(with_options("gm/gemini-3-pro", invalid))
+                .await,
             Err(GatewayError::ValidationFailed),
             "{invalid}"
         );
     }
-
-    let mut codex = settings("cx/gpt-6-luna");
-    codex.options_json = Some(r#"{"account_concurrency":2}"#.to_owned());
-    assert_eq!(
-        models.create(codex).await,
-        Err(GatewayError::ValidationFailed)
-    );
 }
 
 #[tokio::test]

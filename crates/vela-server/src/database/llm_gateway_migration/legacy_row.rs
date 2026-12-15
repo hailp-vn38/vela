@@ -48,8 +48,9 @@ pub(super) struct LegacyGatewayConfig {
     #[serde(default)]
     pub(super) tags: Option<Vec<String>>,
     #[serde(default)]
+    #[allow(dead_code)]
     pub(super) account_concurrency: Option<usize>,
-    // Accepted so a legacy Muse row still parses; gateway models have no browser settings.
+    // Accepted so a legacy row that still carries browser settings parses; gateway models have none.
     #[serde(default)]
     #[allow(dead_code)]
     pub(super) cdp_port: Option<u16>,

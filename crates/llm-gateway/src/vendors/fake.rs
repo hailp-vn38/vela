@@ -108,14 +108,6 @@ impl OAuthVendorDriver for FakeOAuthVendorDriver {
         Ok(url.to_string())
     }
 
-    async fn import_cookie_session(
-        &self,
-        raw_cookies: &str,
-    ) -> Result<ExchangedOAuthAccount, GatewayError> {
-        self.exchange_pkce_code(raw_cookies, "", "fake_verifier", "")
-            .await
-    }
-
     async fn exchange_pkce_code(
         &self,
         code: &str,
@@ -196,11 +188,7 @@ impl OAuthVendorDriver for FakeOAuthVendorDriver {
         {
             return Err(err);
         }
-        let access_token = if self.vendor == GatewayVendor::Muse {
-            format!("{}; refreshed_seq={seq}", current.access_token)
-        } else {
-            format!("tok_refreshed_{}_{seq}", self.vendor.as_str())
-        };
+        let access_token = format!("tok_refreshed_{}_{seq}", self.vendor.as_str());
         Ok(ExchangedOAuthAccount {
             bundle: OAuthTokenBundle {
                 access_token,
@@ -268,7 +256,6 @@ impl OAuthVendorDriver for FakeOAuthVendorDriver {
                 "User-Agent".to_owned(),
                 gemini::ANTIGRAVITY_USER_AGENT.to_owned(),
             )],
-            GatewayVendor::Muse => Vec::new(),
             GatewayVendor::GithubCopilot => vec![
                 ("Editor-Version".to_owned(), "vscode/1.96.0".to_owned()),
                 (

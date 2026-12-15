@@ -37,7 +37,7 @@ pub use types::{
     GatewayAccountQuota, GatewayAccountStatus, GatewayAccountView,
     GatewayBinding, GatewayBoundProviderRef, GatewayCallOutcome, GatewayError, GatewayLease,
     GatewayPoolDetailView, GatewayQuotaWindow, GatewayVendor,
-    GatewayVendorInfo, GatewayVendorModelPreset, ImportCookieAccountRequest,
+    GatewayVendorInfo, GatewayVendorModelPreset,
     OAuthCallbackSubmission, OAuthLoginChallenge, OAuthLoginMode, OAuthPollStatus,
     OAuthTokenBundle, StartOAuthLoginRequest, UpdateGatewayAccountPatch,
     VendorQuotaSnapshot, valid_account_key,

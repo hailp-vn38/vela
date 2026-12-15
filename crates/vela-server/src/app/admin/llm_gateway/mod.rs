@@ -12,7 +12,7 @@ pub(super) use accounts::{
     patch_account, refresh_account, refresh_account_quota,
 };
 pub(super) use oauth::{
-    complete_oauth_session, import_cookie_account, oauth_callback, poll_oauth_session, start_oauth,
+    complete_oauth_session, oauth_callback, poll_oauth_session, start_oauth,
 };
 pub(super) use models::{create_model, delete_model, list_models, replace_model};
 pub(super) use pools::{get_pool_detail, list_vendors};

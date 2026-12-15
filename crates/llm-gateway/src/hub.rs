@@ -19,7 +19,7 @@ use super::{
     types::{
         GatewayAccountQuota, GatewayAccountStatus, GatewayAccountView, GatewayBinding,
         GatewayBoundProviderRef, GatewayError, GatewayLease, GatewayVendor, GatewayVendorInfo,
-        ImportCookieAccountRequest, OAuthCallbackSubmission, OAuthLoginChallenge, OAuthLoginMode,
+        OAuthCallbackSubmission, OAuthLoginChallenge, OAuthLoginMode,
         OAuthPollStatus, OAuthTokenBundle, StartOAuthLoginRequest, UpdateGatewayAccountPatch,
         valid_account_key,
     },
@@ -29,7 +29,6 @@ use super::{
 };
 
 const QUOTA_CACHE_TTL_SECS: i64 = 60;
-const MAX_PASTED_COOKIES_BYTES: usize = 256 * 1024;
 
 pub(crate) use super::leases::{AccountHealth, GatewayRecords, LoadedGatewayAccount};
 

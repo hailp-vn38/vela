@@ -1,12 +1,12 @@
 //! Invariant guards that need no database.
 
-/// The workspace crates each manifest may depend on (G3). `llm-gateway` builds on `llm-types`,
-/// `secrets` and `browser`; the two crates it builds on depend on no workspace crate.
+/// The workspace crates each manifest may depend on (G3). `llm-gateway` builds on `llm-types` and
+/// `secrets`; the two crates it builds on depend on no workspace crate.
 const ALLOWED: [(&str, &str, &[&str]); 3] = [
     (
         "llm-gateway",
         include_str!("../../Cargo.toml"),
-        &["llm-types", "secrets", "browser"],
+        &["llm-types", "secrets"],
     ),
     (
         "llm-types",

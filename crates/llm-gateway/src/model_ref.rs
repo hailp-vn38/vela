@@ -92,7 +92,6 @@ const fn short_code(vendor: GatewayVendor) -> &'static str {
         GatewayVendor::OpenaiCodex => "cx",
         GatewayVendor::Gemini => "gm",
         GatewayVendor::GithubCopilot => "gh",
-        GatewayVendor::Muse => "mu",
     }
 }
 

@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use llm_types::LlmCapabilityTag;
-use serde_json::{Value, json};
+use serde_json::Value;
 use sqlx::SqlitePool;
 
 use super::{
@@ -14,14 +14,9 @@ use super::{
 };
 use crate::{
     config::defaults::default_llm_timeout_ms,
-    providers::{
-        gateway_model_config::vendor_default_timeout_profile,
-        llm::timeout::{CustomLimits, TimeoutProfile, resolve},
-    },
+    providers::llm::timeout::{CustomLimits, TimeoutProfile, resolve},
 };
-use ::llm_gateway::{GatewayBinding, GatewayModelSettings, GatewayVendor, ModelRef};
-
-const MUSE_TAGS: [&str; 4] = ["chat", "vision", "image", "video"];
+use ::llm_gateway::{GatewayBinding, GatewayModelSettings, ModelRef};
 
 /// The settings a legacy gateway row carries, in one shape for both adapters.
 #[derive(Debug, Clone)]
@@ -39,7 +34,6 @@ pub(super) struct GatewayFields {
     reasoning_effort: Option<String>,
     temperature_percent: Option<u16>,
     tags: Option<Vec<String>>,
-    account_concurrency: Option<usize>,
 }
 
 /// A legacy row converted to the `llm_gateway_models` settings it becomes.
@@ -160,7 +154,6 @@ fn fields_from_llm_gateway(cfg: LegacyGatewayConfig, base_url_set: bool) -> Gate
         reasoning_effort: cfg.reasoning_effort,
         temperature_percent: cfg.temperature_percent,
         tags: cfg.tags,
-        account_concurrency: cfg.account_concurrency,
     }
 }
 
@@ -180,7 +173,6 @@ fn fields_from_openai(cfg: LegacyOpenAiConfig, base_url_set: bool) -> Option<Gat
         reasoning_effort: cfg.reasoning_effort,
         temperature_percent: cfg.temperature_percent,
         tags: cfg.tags,
-        account_concurrency: None,
     })
 }
 
@@ -192,7 +184,6 @@ fn convert(
     accounts: &BTreeMap<String, String>,
 ) -> Result<LegacyRow, String> {
     let (model_ref, pinned_ref) = binding_refs(&fields.binding, &fields.model, accounts)?;
-    let vendor = model_ref.vendor();
     let display_name = display.unwrap_or_else(|| model_ref.to_string());
     let custom = CustomLimits {
         first_byte_ms: fields.first_byte_ms,
@@ -200,11 +191,7 @@ fn convert(
         max_total_ms: fields.max_total_ms,
     };
     // The profile the legacy row ran with, and the one the model row runs with when it names none.
-    let profile = Some(
-        fields
-            .timeout_profile
-            .unwrap_or_else(|| vendor_default_timeout_profile(vendor)),
-    );
+    let profile = Some(fields.timeout_profile.unwrap_or(TimeoutProfile::Standard));
     let max_total_ms = fields.max_total_ms.or_else(|| {
         // The legacy `timeout_ms` raised `max_total` only above the profile's base; keep that case.
         let legacy = resolve(profile, custom, fields.timeout_ms).max_total;
@@ -213,7 +200,7 @@ fn convert(
     });
     let mut settings = GatewayModelSettings::new(model_ref.clone(), display_name);
     settings.enabled = enabled;
-    settings.tags = effective_tags(vendor, fields.tags.as_deref());
+    settings.tags = effective_tags(fields.tags.as_deref());
     settings.context_limit_tokens = fields.context_limit_tokens;
     settings.max_tokens = fields.max_tokens;
     settings.reasoning_effort = fields.reasoning_effort;
@@ -222,12 +209,6 @@ fn convert(
     settings.first_byte_ms = narrow(fields.first_byte_ms, "first_byte_ms")?;
     settings.idle_ms = narrow(fields.idle_ms, "idle_ms")?;
     settings.max_total_ms = narrow(max_total_ms, "max_total_ms")?;
-    settings.options_json = match (vendor, fields.account_concurrency) {
-        (GatewayVendor::Muse, Some(concurrency)) => {
-            Some(json!({ "account_concurrency": concurrency }).to_string())
-        }
-        _ => None,
-    };
     Ok(LegacyRow {
         legacy_key: legacy_key.to_owned(),
         settings,
@@ -266,7 +247,7 @@ fn binding_refs(
 }
 
 /// The tags the row serves: its own valid tags, or the vendor default when it has none.
-fn effective_tags(vendor: GatewayVendor, tags: Option<&[String]>) -> Vec<String> {
+fn effective_tags(tags: Option<&[String]>) -> Vec<String> {
     let mut parsed: Vec<String> = Vec::new();
     for tag in tags.unwrap_or_default() {
         if let Some(tag) = LlmCapabilityTag::parse(tag) {
@@ -278,8 +259,6 @@ fn effective_tags(vendor: GatewayVendor, tags: Option<&[String]>) -> Vec<String>
     }
     if !parsed.is_empty() {
         parsed
-    } else if vendor == GatewayVendor::Muse {
-        MUSE_TAGS.iter().map(|tag| (*tag).to_owned()).collect()
     } else {
         vec!["chat".to_owned()]
     }

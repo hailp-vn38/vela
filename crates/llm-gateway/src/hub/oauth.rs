@@ -84,31 +84,7 @@ impl LlmGatewayHub {
                     expires_in_secs: ttl.as_secs(),
                 })
             }
-            OAuthLoginMode::CookiePaste => Err(GatewayError::ValidationFailed),
         }
-    }
-
-    /// Creates an account directly from pasted session cookies; there is no login session to poll.
-    pub async fn import_cookie_account(
-        &self,
-        req: ImportCookieAccountRequest,
-    ) -> Result<GatewayAccountView, GatewayError> {
-        let label = req.label.trim();
-        if label.is_empty()
-            || label.len() > 256
-            || req.vendor.login_mode() != OAuthLoginMode::CookiePaste
-        {
-            return Err(GatewayError::ValidationFailed);
-        }
-        let cookies = req.cookies.trim();
-        if cookies.is_empty() || cookies.len() > MAX_PASTED_COOKIES_BYTES {
-            return Err(GatewayError::OAuthCallbackInvalid);
-        }
-        let exchanged = self
-            .driver_for(req.vendor)?
-            .import_cookie_session(cookies)
-            .await?;
-        self.save_new_account(req.vendor, label, exchanged).await
     }
 
     pub async fn complete_oauth_login(

@@ -4,16 +4,10 @@ use crate::{
 };
 
 #[test]
-fn adapter_lookup_covers_http_vendors_and_excludes_muse() {
-    for vendor in [
-        GatewayVendor::Anthropic,
-        GatewayVendor::OpenaiCodex,
-        GatewayVendor::Gemini,
-        GatewayVendor::GithubCopilot,
-    ] {
-        assert!(adapter_for(vendor).is_some());
+fn adapter_lookup_covers_every_vendor() {
+    for vendor in GatewayVendor::ALL {
+        assert!(adapter_for(vendor).is_some(), "{vendor}");
     }
-    assert!(adapter_for(GatewayVendor::Muse).is_none());
 }
 
 #[test]

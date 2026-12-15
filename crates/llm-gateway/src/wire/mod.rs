@@ -61,7 +61,6 @@ pub(crate) fn adapter_for(vendor: GatewayVendor) -> Option<&'static dyn WireAdap
         GatewayVendor::OpenaiCodex => Some(&CODEX),
         GatewayVendor::Gemini => Some(&GEMINI),
         GatewayVendor::GithubCopilot => Some(&COPILOT),
-        GatewayVendor::Muse => None,
     }
 }
 

@@ -1,7 +1,6 @@
 pub mod anthropic;
 pub mod gemini;
 pub mod github_copilot;
-pub mod muse;
 pub mod openai_codex;
 
 #[cfg(any(test, feature = "test-support"))]
@@ -131,16 +130,6 @@ pub trait OAuthVendorDriver: Send + Sync {
         ))
     }
 
-    /// Builds an account from pasted session cookies for `OAuthLoginMode::CookiePaste` vendors.
-    async fn import_cookie_session(
-        &self,
-        _raw_cookies: &str,
-    ) -> Result<ExchangedOAuthAccount, GatewayError> {
-        Err(GatewayError::OAuthExchangeFailed(
-            "cookie_import_not_supported_for_vendor".to_owned(),
-        ))
-    }
-
     async fn start_device_flow(&self) -> Result<DeviceCodeGrant, GatewayError> {
         Err(GatewayError::OAuthExchangeFailed(
             "device_flow_not_supported_for_vendor".to_owned(),
@@ -221,6 +210,5 @@ pub fn default_vendor_drivers() -> BTreeMap<GatewayVendor, Arc<dyn OAuthVendorDr
         GatewayVendor::GithubCopilot,
         Arc::new(github_copilot::GithubCopilotOAuthDriver::new()),
     );
-    map.insert(GatewayVendor::Muse, Arc::new(muse::MuseOAuthDriver::new()));
     map
 }

@@ -19,16 +19,14 @@ pub enum GatewayVendor {
     OpenaiCodex,
     Gemini,
     GithubCopilot,
-    Muse,
 }
 
 impl GatewayVendor {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 4] = [
         Self::Anthropic,
         Self::OpenaiCodex,
         Self::Gemini,
         Self::GithubCopilot,
-        Self::Muse,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -37,7 +35,6 @@ impl GatewayVendor {
             Self::OpenaiCodex => "openai_codex",
             Self::Gemini => "gemini",
             Self::GithubCopilot => "github_copilot",
-            Self::Muse => "muse",
         }
     }
 
@@ -47,7 +44,6 @@ impl GatewayVendor {
             Self::OpenaiCodex => "OpenAI Codex (ChatGPT)",
             Self::Gemini => "Google Gemini",
             Self::GithubCopilot => "GitHub Copilot",
-            Self::Muse => "Muse AI (Cookie)",
         }
     }
 
@@ -57,7 +53,6 @@ impl GatewayVendor {
             Self::OpenaiCodex => "https://chatgpt.com/backend-api/codex",
             Self::Gemini => "https://daily-cloudcode-pa.googleapis.com/v1internal",
             Self::GithubCopilot => "https://api.githubcopilot.com",
-            Self::Muse => "https://muse.ai",
         }
     }
 
@@ -65,7 +60,6 @@ impl GatewayVendor {
         match self {
             Self::Anthropic | Self::OpenaiCodex | Self::Gemini => OAuthLoginMode::Pkce,
             Self::GithubCopilot => OAuthLoginMode::DeviceCode,
-            Self::Muse => OAuthLoginMode::CookiePaste,
         }
     }
 
@@ -75,7 +69,6 @@ impl GatewayVendor {
             "openai_codex" => Some(Self::OpenaiCodex),
             "gemini" => Some(Self::Gemini),
             "github_copilot" => Some(Self::GithubCopilot),
-            "muse" => Some(Self::Muse),
             _ => None,
         }
     }
@@ -838,52 +831,6 @@ impl GatewayVendor {
                     default_timeout_ms: Some(60_000),
                 },
             ],
-            Self::Muse => &[
-                GatewayVendorModelPreset {
-                    model: "muse-chat",
-                    display_name: "Muse Chat (Multimodal)",
-                    tags: &["chat", "vision"],
-                    supports_reasoning_effort: false,
-                    default_max_tokens: Some(4096),
-                    default_context_limit_tokens: Some(128_000),
-                    default_reasoning_effort: None,
-                    default_temperature_percent: None,
-                    default_timeout_ms: Some(90_000),
-                },
-                GatewayVendorModelPreset {
-                    model: "muse-all",
-                    display_name: "Muse All-in-One (Chat + Image + Video)",
-                    tags: &["chat", "vision", "image", "video"],
-                    supports_reasoning_effort: false,
-                    default_max_tokens: Some(4096),
-                    default_context_limit_tokens: Some(128_000),
-                    default_reasoning_effort: None,
-                    default_temperature_percent: None,
-                    default_timeout_ms: Some(300_000),
-                },
-                GatewayVendorModelPreset {
-                    model: "muse-image",
-                    display_name: "Muse Image Generation",
-                    tags: &["image"],
-                    supports_reasoning_effort: false,
-                    default_max_tokens: None,
-                    default_context_limit_tokens: None,
-                    default_reasoning_effort: None,
-                    default_temperature_percent: None,
-                    default_timeout_ms: Some(120_000),
-                },
-                GatewayVendorModelPreset {
-                    model: "muse-video",
-                    display_name: "Muse Video Generation",
-                    tags: &["video"],
-                    supports_reasoning_effort: false,
-                    default_max_tokens: None,
-                    default_context_limit_tokens: None,
-                    default_reasoning_effort: None,
-                    default_temperature_percent: None,
-                    default_timeout_ms: Some(300_000),
-                },
-            ],
         }
     }
 }
@@ -1071,7 +1018,6 @@ pub enum GatewayCallOutcome {
 pub enum OAuthLoginMode {
     Pkce,
     DeviceCode,
-    CookiePaste,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -1201,14 +1147,6 @@ pub struct StartOAuthLoginRequest {
     pub label: String,
     #[serde(default)]
     pub redirect_uri: Option<String>,
-}
-
-/// Pasted session cookies are secret, so this type deliberately has no `Debug`.
-#[derive(Deserialize)]
-pub struct ImportCookieAccountRequest {
-    pub vendor: GatewayVendor,
-    pub label: String,
-    pub cookies: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

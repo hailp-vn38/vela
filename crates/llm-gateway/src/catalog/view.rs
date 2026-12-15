@@ -33,7 +33,7 @@ pub struct GatewayModelView {
     pub idle_ms: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_total_ms: Option<u32>,
-    /// Vendor options as a JSON object. Only Muse reads `account_concurrency`.
+    /// Vendor options as a JSON object. No vendor reads an option, so it is empty.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub options: Option<Value>,
     pub created_at: i64,

@@ -12,7 +12,7 @@ use crate::{
         valid_generation_bounds, valid_llm_tags,
     },
 };
-use ::llm_gateway::{GatewayBinding, GatewayVendor};
+use ::llm_gateway::GatewayBinding;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -47,10 +47,7 @@ pub struct GatewayModelConfig {
 
 impl GatewayModelConfig {
     pub fn default_timeout_profile(&self) -> TimeoutProfile {
-        match &self.binding {
-            GatewayBinding::Pool(vendor) => vendor_default_timeout_profile(*vendor),
-            GatewayBinding::Account(_) => TimeoutProfile::Standard,
-        }
+        TimeoutProfile::Standard
     }
 
     pub fn resolved_limits(&self) -> RequestLimits {
@@ -103,13 +100,3 @@ impl GatewayModelConfig {
 #[cfg(test)]
 #[path = "gateway_model_config_tests.rs"]
 mod tests;
-
-/// The timeout profile a gateway model of `vendor` uses when its row names none. A Muse call runs
-/// a whole browser task, so it gets the agentic limits.
-pub(crate) fn vendor_default_timeout_profile(vendor: GatewayVendor) -> TimeoutProfile {
-    if vendor == GatewayVendor::Muse {
-        TimeoutProfile::Agentic
-    } else {
-        TimeoutProfile::Standard
-    }
-}
