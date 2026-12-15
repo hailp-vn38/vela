@@ -2301,6 +2301,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "llm-gateway"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "base64 0.22.1",
+ "browser",
+ "chrono",
+ "http",
+ "llm-types",
+ "reqwest 0.13.5",
+ "ring",
+ "secrets",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "sqlx",
+ "thiserror 2.0.20",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "llm-types"
 version = "0.1.0"
 dependencies = [
@@ -5401,6 +5427,7 @@ dependencies = [
  "jsonschema",
  "libc",
  "llm",
+ "llm-gateway",
  "llm-types",
  "lopdf",
  "md-5 0.10.6",

@@ -14,6 +14,8 @@ use crate::{
     },
 };
 
+mod store;
+
 #[cfg(test)]
 mod tests;
 
@@ -217,9 +219,9 @@ impl<'a> PoolModels<'a> {
             .begin()
             .await
             .map_err(|_| GatewayError::DatabaseUnavailable)?;
-        let provider_id = crate::database::llm_gateway::pools::insert_model(
+        let provider_id = store::insert_model(
             &mut tx,
-            crate::database::llm_gateway::pools::NewModel {
+            store::NewModel {
                 key: &provider_key,
                 name: &display_name,
                 config_json: &validated_config,
@@ -261,7 +263,7 @@ impl<'a> PoolModels<'a> {
             return Err(GatewayError::DatabaseUnavailable);
         };
         let (provider_id, mut name, adapter, config_json, old_enabled, old_revision) =
-            crate::database::llm_gateway::pools::find_model(pool, provider_key)
+            store::find_model(pool, provider_key)
                 .await
                 .map_err(|_| GatewayError::DatabaseUnavailable)?
                 .ok_or(GatewayError::PoolModelNotFound)?;
@@ -387,10 +389,10 @@ impl<'a> PoolModels<'a> {
             .begin()
             .await
             .map_err(|_| GatewayError::DatabaseUnavailable)?;
-        crate::database::llm_gateway::pools::update_model(
+        store::update_model(
             &mut tx,
             provider_id,
-            crate::database::llm_gateway::pools::ModelUpdate {
+            store::ModelUpdate {
                 name: &name,
                 config_json: &validated_config,
                 enabled: next_enabled,
@@ -430,7 +432,7 @@ impl<'a> PoolModels<'a> {
             return Err(GatewayError::DatabaseUnavailable);
         };
         let (provider_id, config_json, old_revision) =
-            crate::database::llm_gateway::pools::find_model_for_delete(pool, provider_key)
+            store::find_model_for_delete(pool, provider_key)
                 .await
                 .map_err(|_| GatewayError::DatabaseUnavailable)?
                 .ok_or(GatewayError::PoolModelNotFound)?;
@@ -443,17 +445,16 @@ impl<'a> PoolModels<'a> {
             .begin_with("BEGIN IMMEDIATE")
             .await
             .map_err(|_| GatewayError::DatabaseUnavailable)?;
-        let bound_templates =
-            crate::database::llm_gateway::pools::bound_template_keys(&mut tx, provider_id)
-                .await
-                .map_err(|_| GatewayError::DatabaseUnavailable)?;
+        let bound_templates = store::bound_template_keys(&mut tx, provider_id)
+            .await
+            .map_err(|_| GatewayError::DatabaseUnavailable)?;
 
         if !bound_templates.is_empty() {
             let _ = tx.rollback().await;
             return Err(GatewayError::PoolModelInUse(bound_templates));
         }
 
-        let deleted = crate::database::llm_gateway::pools::delete_model(&mut tx, provider_id)
+        let deleted = store::delete_model(&mut tx, provider_id)
             .await
             .map_err(|_| GatewayError::DatabaseUnavailable)?;
 
@@ -498,7 +499,7 @@ impl<'a> PoolModels<'a> {
         let Some(pool) = self.pool else {
             return Ok(Vec::new());
         };
-        let rows = crate::database::llm_gateway::pools::list_models(pool)
+        let rows = store::list_models(pool)
             .await
             .map_err(|_| GatewayError::DatabaseUnavailable)?;
 

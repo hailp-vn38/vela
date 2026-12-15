@@ -19,10 +19,7 @@ use crate::{
             LlmRequest, capability_tags_support, collect_chat_stream, effective_capability_tags,
         },
     },
-    services::llm_gateway::{
-        GatewayBinding, GatewayCallError, GatewayCallErrorKind, GatewayLeases, GatewayVendor,
-        NoLease,
-    },
+    services::llm_gateway::{GatewayBinding, GatewayLeases, GatewayVendor},
 };
 
 use super::config::{ADAPTER_NAME, LlmGatewayConfig};
@@ -34,25 +31,6 @@ pub(crate) use wire::{
     extract_sse_error_detail, new_call_detail_sink, next_chunk, parse_tool_arguments,
     record_call_detail, summarize_error_body, take_call_detail,
 };
-
-impl From<GatewayCallError> for LlmError {
-    fn from(error: GatewayCallError) -> Self {
-        match error.kind {
-            GatewayCallErrorKind::NoLease(NoLease::CoolingDown) => LlmError::RateLimited {
-                retry_after_secs: None,
-            },
-            GatewayCallErrorKind::NoLease(NoLease::NeedsReauth)
-            | GatewayCallErrorKind::Attempt(FailureKind::Unauthorized) => LlmError::Unauthorized,
-            GatewayCallErrorKind::NoLease(NoLease::Unavailable)
-            | GatewayCallErrorKind::Attempt(FailureKind::Rejected) => LlmError::Rejected,
-            GatewayCallErrorKind::Attempt(FailureKind::RateLimited { retry_after_secs }) => {
-                LlmError::RateLimited { retry_after_secs }
-            }
-            GatewayCallErrorKind::Attempt(FailureKind::Transient) => LlmError::Transient,
-            GatewayCallErrorKind::Attempt(FailureKind::Fatal) => LlmError::Failed,
-        }
-    }
-}
 
 fn build_gateway_http_client(config: &LlmGatewayConfig) -> Result<reqwest::Client, LlmError> {
     let limits = config.resolved_limits();

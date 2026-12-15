@@ -1,0 +1,36 @@
+//! Internal LLM Gateway hub managing OAuth 2.0 accounts (Anthropic, OpenAI Codex, Gemini, GitHub Copilot),
+//! out-of-band proactive token renewal, and zero-SQL in-RAM lease acquisition (ADR-0130).
+
+pub mod hub;
+pub mod leases;
+pub mod oauth_flow;
+pub mod types;
+pub mod vendors;
+
+mod clock;
+mod llm_error;
+mod store;
+
+#[cfg(test)]
+mod tests;
+
+pub use hub::{
+    AttemptFailure, FailureKind, GatewayCallError, GatewayCallErrorKind, GatewayCallOk,
+    LlmGatewayHub, NoLease,
+};
+pub use leases::GatewayLeases;
+pub use types::{
+    CreatePoolModelRequest, GatewayAccountQuota, GatewayAccountStatus, GatewayAccountView,
+    GatewayBinding, GatewayBoundProviderRef, GatewayCallOutcome, GatewayError, GatewayLease,
+    GatewayPoolDetailView, GatewayPoolModelView, GatewayQuotaWindow, GatewayVendor,
+    GatewayVendorInfo, GatewayVendorModelPreset, ImportCookieAccountRequest,
+    OAuthCallbackSubmission, OAuthLoginChallenge, OAuthLoginMode, OAuthPollStatus,
+    OAuthTokenBundle, StartOAuthLoginRequest, UpdateGatewayAccountPatch, UpdatePoolModelPatch,
+    VendorQuotaSnapshot, valid_account_key,
+};
+#[cfg(any(test, feature = "test-support"))]
+pub use vendors::FakeOAuthVendorDriver;
+pub use vendors::{
+    DeviceCodeGrant, DevicePollOutcome, ExchangedOAuthAccount, OAuthVendorDriver,
+    default_vendor_drivers,
+};
