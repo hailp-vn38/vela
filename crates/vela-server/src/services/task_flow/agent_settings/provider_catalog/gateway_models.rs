@@ -11,24 +11,33 @@ use crate::{
 
 use super::{MuseCatalogOptions, ResolvedLlmProvider};
 
-/// Adds the enabled rows of `llm_gateway_models` to `out`. Without a database there are none.
+/// The catalog entries for the enabled rows of `llm_gateway_models`. Without a database there are
+/// none.
+pub async fn gateway_model_entries(
+    database: &crate::database::Database,
+    orch_cfg: &OrchestratorSectionConfig,
+) -> Vec<ResolvedLlmProvider> {
+    let Ok(models) = GatewayModels::new(Some(database.pool().clone()))
+        .list()
+        .await
+    else {
+        return Vec::new();
+    };
+    models
+        .iter()
+        .filter(|model| model.settings.enabled)
+        .map(|model| gateway_model_entry(model, orch_cfg))
+        .collect()
+}
+
 pub(super) async fn collect_gateway_models(
     state: &AppState,
     orch_cfg: &OrchestratorSectionConfig,
     out: &mut Vec<ResolvedLlmProvider>,
 ) {
-    let Some(database) = &state.database else {
-        return;
-    };
-    let Ok(models) = GatewayModels::new(Some(database.pool().clone())).list().await else {
-        return;
-    };
-    out.extend(
-        models
-            .iter()
-            .filter(|model| model.settings.enabled)
-            .map(|model| gateway_model_entry(model, orch_cfg)),
-    );
+    if let Some(database) = &state.database {
+        out.extend(gateway_model_entries(database, orch_cfg).await);
+    }
 }
 
 /// The catalog entry for one row. Its limits and tags come from the row; the timeout fallback and

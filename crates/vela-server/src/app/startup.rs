@@ -408,9 +408,11 @@ async fn materialized_state(
     let resolver = Arc::clone(&secret_resolver);
     let metering = gateway.metering.clone();
     let build_context = gateway.build_context.clone();
+    let gateway_entries =
+        crate::services::task_flow::gateway_model_entries(&database, &config.orchestrator).await;
     // Model loading blocks; keep it off the reactor.
     let (config, loaded, materialization) = tokio::task::spawn_blocking(move || {
-        let (config, base) = match injected {
+        let (config, mut base) = match injected {
             Some(providers) => state::loaded_from_provider_set(config, &providers)
                 .map_err(|error| BootstrapError::WorkerRuntime(error.to_string()))?,
             None => {
@@ -423,6 +425,13 @@ async fn materialized_state(
                 (config, base)
             }
         };
+        crate::providers::materialize_gateway_entries(
+            &gateway_entries,
+            &config,
+            &build_context,
+            Some(&metering),
+            &mut base,
+        );
         let (loaded, materialization) = apply_load_plan_with_metering(
             &config,
             base,
