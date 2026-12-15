@@ -51,6 +51,9 @@ fn map_gateway_call_error(error: GatewayCallErrorKind) -> AgentTaskError {
         GatewayCallErrorKind::Attempt(FailureKind::Rejected | FailureKind::Fatal) => {
             AgentTaskError::Rejected("Muse gateway request failed".into())
         }
+        GatewayCallErrorKind::Refused => {
+            AgentTaskError::Rejected("Muse gateway does not serve the model".into())
+        }
     }
 }
 

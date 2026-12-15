@@ -89,16 +89,22 @@ async fn test_database() -> Database {
     .unwrap()
 }
 
-/// A hub with one logged-in codex account, backed by the fake vendor driver.
-async fn codex_hub(database: &Database) -> Arc<LlmGatewayHub> {
+/// A hub with no account at all, backed by the fake codex driver.
+async fn empty_codex_hub(database: &Database) -> Arc<LlmGatewayHub> {
     let vendor = GatewayVendor::OpenaiCodex;
     let driver = Arc::new(FakeOAuthVendorDriver::new(vendor));
     let drivers = BTreeMap::from([(vendor, driver as Arc<dyn OAuthVendorDriver>)]);
-    let hub = Arc::new(LlmGatewayHub::with_drivers(
+    Arc::new(LlmGatewayHub::with_drivers(
         Some(database.pool().clone()),
         Arc::new(CredentialCipher::new(1, &[0x42; 32]).unwrap()),
         drivers,
-    ));
+    ))
+}
+
+/// A hub with one logged-in codex account, backed by the fake vendor driver.
+async fn codex_hub(database: &Database) -> Arc<LlmGatewayHub> {
+    let vendor = GatewayVendor::OpenaiCodex;
+    let hub = empty_codex_hub(database).await;
     let challenge = hub
         .start_oauth_login(StartOAuthLoginRequest {
             vendor,
@@ -192,5 +198,114 @@ async fn g5_gateway_ref_outside_the_catalog_is_unavailable_without_upstream() {
         .unwrap_err();
 
     assert_eq!(error, GatewayError::NotConfigured);
+    assert!(captured.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_disabled_gateway_model_is_unavailable_without_upstream() {
+    let database = test_database().await;
+    let hub = codex_hub(&database).await;
+    GatewayModels::new(Some(database.pool().clone()))
+        .create(GatewayModelSettings {
+            enabled: false,
+            ..GatewayModelSettings::new(
+                ModelRef::parse("cx/gpt-test").unwrap(),
+                "GPT test".to_owned(),
+            )
+        })
+        .await
+        .unwrap();
+    let captured = Captured::default();
+    let base_url = codex_upstream(Arc::clone(&captured)).await;
+    let gateway = ServerModelGateway::new(
+        &[gateway_entry(base_url, "cx/gpt-test")],
+        &ProviderBuildContext::from_hub(&hub),
+        None,
+        None,
+    );
+    let mut disabled_request = request();
+    disabled_request.provider_id = "gateway:cx/gpt-test".into();
+    disabled_request.model_id = "gpt-test".into();
+
+    let error = gateway
+        .complete(&disabled_request, &CancellationToken::new(), &|_| {})
+        .await
+        .unwrap_err();
+
+    assert_eq!(error, GatewayError::NotConfigured);
+    assert!(captured.lock().unwrap().is_empty());
+}
+
+/// A ref that pins an account the hub does not hold is refused by the vendor check, not by the
+/// catalog. That refusal keeps the mapping of a rejected gateway call (`InvalidRequest`).
+#[tokio::test]
+async fn a_pinned_account_that_is_gone_keeps_the_rejected_call_mapping() {
+    let database = test_database().await;
+    let hub = codex_hub(&database).await;
+    GatewayModels::new(Some(database.pool().clone()))
+        .create(GatewayModelSettings {
+            max_tokens: Some(512),
+            ..GatewayModelSettings::new(
+                ModelRef::parse("cx/gpt-test").unwrap(),
+                "GPT test".to_owned(),
+            )
+        })
+        .await
+        .unwrap();
+    let captured = Captured::default();
+    let base_url = codex_upstream(Arc::clone(&captured)).await;
+    let gateway = ServerModelGateway::new(
+        &[gateway_entry(base_url, "cx/gpt-test@missing_acct")],
+        &ProviderBuildContext::from_hub(&hub),
+        None,
+        None,
+    );
+    let mut pinned_request = request();
+    pinned_request.provider_id = "gateway:cx/gpt-test@missing_acct".into();
+    pinned_request.model_id = "gpt-test".into();
+
+    let error = gateway
+        .complete(&pinned_request, &CancellationToken::new(), &|_| {})
+        .await
+        .unwrap_err();
+
+    assert_eq!(error, GatewayError::InvalidRequest);
+    assert!(captured.lock().unwrap().is_empty());
+}
+
+/// A pool with no account has nothing to lease. It fails at the lease, as it always has, so it
+/// maps to `Provider`.
+#[tokio::test]
+async fn a_pool_with_no_account_keeps_the_provider_mapping() {
+    let database = test_database().await;
+    let hub = empty_codex_hub(&database).await;
+    GatewayModels::new(Some(database.pool().clone()))
+        .create(GatewayModelSettings {
+            max_tokens: Some(512),
+            ..GatewayModelSettings::new(
+                ModelRef::parse("cx/gpt-test").unwrap(),
+                "GPT test".to_owned(),
+            )
+        })
+        .await
+        .unwrap();
+    let captured = Captured::default();
+    let base_url = codex_upstream(Arc::clone(&captured)).await;
+    let gateway = ServerModelGateway::new(
+        &[gateway_entry(base_url, "cx/gpt-test")],
+        &ProviderBuildContext::from_hub(&hub),
+        None,
+        None,
+    );
+    let mut pool_request = request();
+    pool_request.provider_id = "gateway:cx/gpt-test".into();
+    pool_request.model_id = "gpt-test".into();
+
+    let error = gateway
+        .complete(&pool_request, &CancellationToken::new(), &|_| {})
+        .await
+        .unwrap_err();
+
+    assert_eq!(error, GatewayError::Provider);
     assert!(captured.lock().unwrap().is_empty());
 }

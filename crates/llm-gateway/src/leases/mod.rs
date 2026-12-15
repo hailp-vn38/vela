@@ -139,7 +139,7 @@ pub struct GatewayLeases {
     pub(crate) pool: Option<SqlitePool>,
     pub(crate) secret_resolver: Arc<dyn SecretResolver>,
     pub(crate) drivers: BTreeMap<GatewayVendor, Arc<dyn OAuthVendorDriver>>,
-    pub records: RwLock<GatewayRecords>,
+    pub(crate) records: RwLock<GatewayRecords>,
     pub(crate) health: RwLock<HashMap<String, AccountHealth>>,
     pub(crate) quotas: RwLock<HashMap<String, GatewayAccountQuota>>,
     pub(crate) refresh_locks: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
@@ -184,7 +184,23 @@ impl GatewayLeases {
             .clone()
     }
 
-    pub fn replace_records(&self, mut next: GatewayRecords) {
+    /// Replaces the account records. Test seams of `vela-server` swap accounts through it.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn replace_records(&self, next: GatewayRecords) {
+        self.install_records(next);
+    }
+
+    /// A copy of the account records, for test seams.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn records_snapshot(&self) -> GatewayRecords {
+        self.records
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
+    }
+
+    /// Installs a fresh account snapshot, as the hub does on every reload.
+    pub(crate) fn install_records(&self, mut next: GatewayRecords) {
         next.rebuild_vendor_index();
         let mut records = self.records.write().unwrap_or_else(|p| p.into_inner());
         let mut health = self.health.write().unwrap_or_else(|p| p.into_inner());
@@ -217,6 +233,11 @@ impl GatewayLeases {
                 .get(account_key)
                 .map(|account| account.vendor),
         }
+    }
+
+    /// The `llm_gateway_models` catalog of this pool. Every read fails when the hub has no database.
+    pub fn models(&self) -> crate::GatewayModels {
+        crate::GatewayModels::new(self.pool.clone())
     }
 
     pub fn probe(&self, binding: &GatewayBinding) -> Result<(), NoLease> {
@@ -767,6 +788,9 @@ pub enum NoLease {
 pub enum GatewayCallErrorKind {
     NoLease(NoLease),
     Attempt(FailureKind),
+    /// The catalog does not serve the model (missing, disabled or unreadable), so no account was
+    /// leased and no upstream call was made (G5).
+    Refused,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

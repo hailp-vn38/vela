@@ -118,7 +118,7 @@ const sampleAccounts: GatewayAccountView[] = [
       {
         provider_key: 'muse_gw',
         display_name: 'Muse AI (Gateway)',
-        binding_mode: 'pool',
+        binding_mode: 'account',
       },
     ],
   },
@@ -406,6 +406,55 @@ describe('LLM Gateway Hub (Variant A) & Sub-pages', () => {
         model_ref: 'openai_codex/gpt-5.3-codex',
         display_name: 'GPT-5.3 Codex Updated',
         temperature_percent: 75,
+      }),
+    )
+    editEditorWrapper.unmount()
+  })
+
+  it('keeps the timeout limits of a model across an edit', async () => {
+    const timedModel: GatewayModelView = {
+      ...sampleCodexModel,
+      first_byte_ms: 45000,
+      idle_ms: 60000,
+      max_total_ms: 900000,
+      timeout_profile: 'long',
+    }
+    vi.spyOn(llmGatewayApi, 'listVendors').mockResolvedValueOnce({
+      vendors: sampleVendors.map((vendor) =>
+        vendor.vendor === 'openai_codex' ? { ...vendor, models: [timedModel] } : vendor,
+      ),
+    })
+    const updateModelSpy = vi
+      .spyOn(llmGatewayApi, 'replaceModel')
+      .mockResolvedValue({ model: timedModel })
+    const router = makeRouter()
+    await router.push('/llm-gateway/models/1?vendor=openai_codex')
+    await router.isReady()
+    await flushPromises()
+    const editEditorWrapper = mount(LlmGatewayModelEditorPage, {
+      global: {
+        plugins: [router],
+        stubs: { Teleport: true },
+      },
+    })
+    await flushPromises()
+
+    const valueOf = (testId: string) =>
+      (editEditorWrapper.get(`[data-testid="${testId}"]`).element as HTMLInputElement).value
+    expect(valueOf('pool-model-first-byte-input')).toBe('45000')
+    expect(valueOf('pool-model-idle-input')).toBe('60000')
+    expect(valueOf('pool-model-max-total-input')).toBe('900000')
+
+    await editEditorWrapper.get('[data-testid="pool-model-idle-input"]').setValue('30000')
+    await editEditorWrapper.get('[data-testid="pool-model-form"]').trigger('submit.prevent')
+    await flushPromises()
+    expect(updateModelSpy).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({
+        first_byte_ms: 45000,
+        idle_ms: 30000,
+        max_total_ms: 900000,
+        timeout_profile: 'long',
       }),
     )
     editEditorWrapper.unmount()

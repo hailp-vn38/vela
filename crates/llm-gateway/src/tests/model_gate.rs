@@ -34,11 +34,7 @@ async fn login_account(hub: &crate::LlmGatewayHub, vendor: GatewayVendor, label:
 
 /// Refused before any account was leased, so the call never reached an upstream.
 fn assert_refused_before_lease(error: &GatewayCallError) {
-    assert_eq!(
-        error.kind,
-        GatewayCallErrorKind::Attempt(FailureKind::Rejected),
-        "{error:?}"
-    );
+    assert_eq!(error.kind, GatewayCallErrorKind::Refused, "{error:?}");
     assert_eq!(error.account_key, None, "{error:?}");
     assert_eq!(error.detail, None, "{error:?}");
     assert_eq!(LlmError::from(error.clone()), LlmError::Rejected);
@@ -100,7 +96,14 @@ async fn g5_account_vendor_mismatch_is_rejected() {
         .await
         .expect_err("account of another vendor is refused");
 
-    assert_refused_before_lease(&error);
+    // The vendor check is not a catalog refusal, so it keeps the rejected-call kind.
+    assert_eq!(
+        error.kind,
+        GatewayCallErrorKind::Attempt(FailureKind::Rejected),
+        "{error:?}"
+    );
+    assert_eq!(error.account_key, None, "{error:?}");
+    assert_eq!(LlmError::from(error), LlmError::Rejected);
 }
 
 #[test]

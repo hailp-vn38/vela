@@ -161,7 +161,7 @@ impl LlmGatewayHub {
         }
         next_snapshot.rebuild_vendor_index();
 
-        self.leases.replace_records(next_snapshot);
+        self.leases.install_records(next_snapshot);
         Ok(())
     }
 }

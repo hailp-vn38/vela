@@ -27,12 +27,13 @@ LLM Gateway nằm trong `vela-server` ở hai nơi: `services/llm_gateway` (tài
 5. Inference API nhận model ref dạng chuẩn; tên dài và alias vẫn gọi đúng model. Bảng `inference_api_aliases` trỏ tới `model_ref` (UNIQUE, khóa ngoại tới `llm_gateway_models`), không còn `provider_id`.
 6. Dữ liệu cũ được migrate khi khởi động, bằng Rust, sau khi sqlx đã chạy. Bước này chuyển các dòng `providers` và ref sang model ref, rồi trong cùng một transaction: dựng lại `inference_api_aliases` với `model_ref NOT NULL`, sau đó mới xóa các dòng đã chuyển. Không dùng SQL vì sqlx chạy trước khi `model_ref` được điền, nên một bảng dựng lại bằng SQL sẽ làm hỏng alias của DB cũ. Khi còn alias chưa có `model_ref`, cả hai bước chờ, và dòng cũ được giữ lại.
 7. File config còn instance `llm_gateway`, hoặc `openai` có `gateway_binding`, làm dừng khởi động. Lỗi nêu tên instance và yêu cầu chuyển model vào `llm_gateway_models`.
-8. Muse chưa chuyển vào crate. Các trait `AgentTaskProvider` và `DurableMediaProvider` còn ở `vela-server`, và crate không được phụ thuộc ngược lên đó. Muse chuyển sau khi hai trait này xuống crate.
+8. Muse được tách làm hai phần. Phần credential và đăng nhập (`crates/llm-gateway/src/vendors/muse`: cấu hình, bootstrap phiên trình duyệt, credential) đã nằm trong crate. Phần provider (`MuseProvider`, workflow, noise, proto) vẫn ở `vela-server`, tại `providers/llm/muse`, vì các trait `AgentTaskProvider` và `DurableMediaProvider` còn ở `vela-server` và crate không được phụ thuộc ngược lên đó. Phần provider chuyển sau khi hai trait này xuống crate.
 
 ## Consequences
 
 - Sửa wire hoặc lease chỉ biên dịch lại `llm-gateway` và các crate phía trên. Số đo nằm trong [đánh giá tách crate](../vela-server-build-split-assessment.md), mục "Cách đo lại".
-- Mỗi ref có một nguồn cấu hình là `llm_gateway_models`. Model thêm hoặc sửa khi đang chạy có hiệu lực ở catalog agent và Inference API. Runtime nền (`ProviderCatalog`) chỉ dựng lúc khởi động.
+- Mỗi ref có một nguồn cấu hình là `llm_gateway_models`. Model thêm hoặc sửa khi đang chạy có hiệu lực ở catalog agent, Inference API, runtime nền và knowledge: runtime `gateway:` được dựng từ dòng ở lần dùng đầu tiên qua `ProviderRuntimeManager`, nên không cần khởi động lại. Model tắt bị từ chối ở mỗi lời gọi (G5), kể cả khi runtime đã dựng trước đó.
+- Xóa model đang có alias Inference API bị từ chối (409), để alias không mất lặng lẽ. Chỉ lần nhập backup kiểu `replace` mới xóa theo cascade.
 - Một dòng cũ không chuyển được (ví dụ tài khoản đã mất) được ghi log và giữ nguyên trong bảng, nhưng sau khi adapter bị gỡ thì không còn gọi được. File config có instance cũ phải được chuyển bằng tay trước khi khởi động.
 - Backup chứa `llm_gateway_models`. Nhập một backup cũ sẽ chạy lại migration.
 - Chi tiết kỹ thuật nằm trong `.scratch/llm-gateway-crate/spec.md`.

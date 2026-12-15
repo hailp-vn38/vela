@@ -1,7 +1,15 @@
-use std::sync::{Arc, Mutex};
+use std::{
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 use axum::{
-    Router, body::Bytes, extract::State, http::StatusCode, response::IntoResponse, routing::post,
+    Router,
+    body::Bytes,
+    extract::State,
+    http::{HeaderMap, StatusCode, Uri},
+    response::IntoResponse,
+    routing::post,
 };
 use futures_util::StreamExt;
 use tokio::net::TcpListener;
@@ -11,15 +19,18 @@ use super::{Backend, GatewayLlmProvider};
 use crate::providers::{
     ProviderBuildContext,
     gateway_model_config::GatewayModelConfig,
-    llm::{GenerationOverrides, LlmCapabilityTag, LlmError, LlmProvider, LlmRequest},
+    llm::{
+        GenerationOverrides, LlmCapabilityTag, LlmError, LlmProvider, LlmRequest,
+    },
     test_hub::create_test_hub_with_pool,
 };
 use ::llm_gateway::{
-    GatewayModelSettings, GatewayModels, GatewayVendor, ImportCookieAccountRequest, LlmGatewayHub,
-    ModelRef, OAuthCallbackSubmission, StartOAuthLoginRequest,
+    CallMode, Gateway, GatewayModelSettings, GatewayModels, GatewayVendor,
+    ImportCookieAccountRequest, LlmGatewayHub, ModelRef, OAuthCallbackSubmission,
+    StartOAuthLoginRequest,
 };
 
-const CLAUDE: &str = "claude-sonnet-4-20250514";
+pub(super) const CLAUDE: &str = "claude-sonnet-4-20250514";
 
 const ANTHROPIC_SSE: &str = concat!(
     "event: message_start\n",
@@ -30,7 +41,7 @@ const ANTHROPIC_SSE: &str = concat!(
     "data: {\"type\":\"message_stop\"}\n\n"
 );
 
-fn config(
+pub(super) fn config(
     model: &ModelRef,
     tags: &[&str],
     account_concurrency: Option<usize>,
@@ -53,26 +64,32 @@ fn config(
     }
 }
 
-/// Seeds the catalog row of the Claude model that the facade serves, and returns the hub. The
-/// facade reads the output cap and the temperature from the row, not from the provider config.
-async fn hub_serving_claude() -> Arc<LlmGatewayHub> {
+/// Seeds one catalog row and returns the hub that serves it.
+pub(super) async fn hub_with_row(settings: GatewayModelSettings) -> Arc<LlmGatewayHub> {
     let (hub, pool) = create_test_hub_with_pool().await;
     GatewayModels::new(Some(pool))
-        .create(GatewayModelSettings {
-            max_tokens: Some(512),
-            temperature_percent: Some(40),
-            ..GatewayModelSettings::new(
-                ModelRef::parse(&format!("cc/{CLAUDE}")).expect("model ref"),
-                "Claude gateway model".to_owned(),
-            )
-        })
+        .create(settings)
         .await
         .expect("model row");
     hub
 }
 
+/// Seeds the catalog row of the Claude model that the facade serves, and returns the hub. The
+/// facade reads the output cap and the temperature from the row, not from the provider config.
+async fn hub_serving_claude() -> Arc<LlmGatewayHub> {
+    hub_with_row(GatewayModelSettings {
+        max_tokens: Some(512),
+        temperature_percent: Some(40),
+        ..GatewayModelSettings::new(
+            ModelRef::parse(&format!("cc/{CLAUDE}")).expect("model ref"),
+            "Claude gateway model".to_owned(),
+        )
+    })
+    .await
+}
+
 /// Logs one Anthropic account into the hub, so a call can lease it.
-async fn anthropic_account(hub: &LlmGatewayHub, code: &str) {
+pub(super) async fn anthropic_account(hub: &LlmGatewayHub, code: &str) {
     let challenge = hub
         .start_oauth_login(StartOAuthLoginRequest {
             vendor: GatewayVendor::Anthropic,
@@ -93,7 +110,7 @@ async fn anthropic_account(hub: &LlmGatewayHub, code: &str) {
 }
 
 /// A fake Anthropic upstream that records every request body it receives.
-async fn start_upstream(bodies: Arc<Mutex<Vec<serde_json::Value>>>) -> Url {
+pub(super) async fn start_upstream(bodies: Arc<Mutex<Vec<serde_json::Value>>>) -> Url {
     let app = Router::new()
         .route(
             "/v1/messages",
@@ -113,6 +130,57 @@ async fn start_upstream(bodies: Arc<Mutex<Vec<serde_json::Value>>>) -> Url {
             ),
         )
         .with_state(bodies);
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    Url::parse(&format!("http://{addr}/v1")).expect("upstream url")
+}
+
+/// One request the fake upstream received: its path, sorted headers and JSON body.
+#[derive(Clone)]
+struct Recorded {
+    path: String,
+    headers: Vec<(String, String)>,
+    body: serde_json::Value,
+}
+
+/// A fake Anthropic upstream that records the path, headers and body of every request.
+async fn start_recording_upstream(calls: Arc<Mutex<Vec<Recorded>>>) -> Url {
+    let app = Router::new()
+        .route(
+            "/v1/messages",
+            post(
+                |State(calls): State<Arc<Mutex<Vec<Recorded>>>>,
+                 uri: Uri,
+                 headers: HeaderMap,
+                 body: Bytes| async move {
+                    let mut headers: Vec<(String, String)> = headers
+                        .iter()
+                        .map(|(name, value)| {
+                            (
+                                name.as_str().to_owned(),
+                                value.to_str().unwrap_or_default().to_owned(),
+                            )
+                        })
+                        .collect();
+                    headers.sort();
+                    calls.lock().expect("capture lock").push(Recorded {
+                        path: uri.path().to_owned(),
+                        headers,
+                        body: serde_json::from_slice(&body).expect("upstream JSON body"),
+                    });
+                    (
+                        StatusCode::OK,
+                        [("content-type", "text/event-stream")],
+                        ANTHROPIC_SSE,
+                    )
+                        .into_response()
+                },
+            ),
+        )
+        .with_state(calls);
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
     let addr = listener.local_addr().expect("addr");
     tokio::spawn(async move {
@@ -153,34 +221,50 @@ fn other_vendors_call_the_facade_and_have_no_muse_task_or_media() {
     assert!(!provider.supports_tag(LlmCapabilityTag::Audio));
 }
 
-/// G1: a `gateway:` call sends the row's model and output cap upstream, as the wire tests expect.
-/// The literal values come from the row, not from the caller.
+/// G1: a `gateway:` call sends the same request through the provider as straight through the
+/// facade: the same endpoint, headers and body. The model and output cap are the row's literal
+/// values, not the caller's.
 #[tokio::test]
 async fn g1_gateway_model_call_sends_the_row_model_and_limits_upstream() {
     let hub = hub_serving_claude().await;
     anthropic_account(&hub, "g1_code").await;
-    let bodies = Arc::new(Mutex::new(Vec::new()));
-    let base_url = start_upstream(Arc::clone(&bodies)).await;
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let base_url = start_recording_upstream(Arc::clone(&calls)).await;
     let model = ModelRef::parse(&format!("cc/{CLAUDE}")).expect("model ref");
     let config = GatewayModelConfig {
-        base_url: Some(base_url),
+        base_url: Some(base_url.clone()),
         max_tokens: Some(512),
         tags: Some(vec!["chat".to_owned()]),
         ..config(&model, &["chat"], None)
     };
     let provider = GatewayLlmProvider::new(&model, &config, &ProviderBuildContext::from_hub(&hub))
         .expect("provider");
+    let facade = Gateway::new(hub.leases(), Duration::from_secs(30))
+        .expect("facade")
+        .with_endpoint(Some(base_url));
+    let request = LlmRequest::text_turn("hi".to_owned());
 
     let mut stream = provider
-        .stream(LlmRequest::text_turn("hi".to_owned()))
+        .stream(request.clone())
         .await
         .expect("provider call");
     while stream.next().await.is_some() {}
+    let mut direct = facade
+        .open_chat(&model, &request, CallMode::default())
+        .await
+        .expect("facade call")
+        .events;
+    while direct.next().await.is_some() {}
 
-    let upstream = bodies.lock().expect("capture lock");
-    assert_eq!(upstream.len(), 1, "the call reaches the upstream once");
-    assert_eq!(upstream[0]["model"], CLAUDE);
-    assert_eq!(upstream[0]["max_tokens"], 512);
+    let calls = calls.lock().expect("capture lock").clone();
+    assert_eq!(calls.len(), 2, "each path reaches the upstream once");
+    let (via_provider, via_facade) = (&calls[0], &calls[1]);
+    assert_eq!(via_provider.path, "/v1/messages");
+    assert_eq!(via_provider.path, via_facade.path, "the same endpoint");
+    assert_eq!(via_provider.headers, via_facade.headers, "the same headers");
+    assert_eq!(via_provider.body, via_facade.body, "the same body");
+    assert_eq!(via_provider.body["model"], CLAUDE);
+    assert_eq!(via_provider.body["max_tokens"], 512);
 }
 
 #[tokio::test]
@@ -238,7 +322,7 @@ async fn a_replacement_account_of_another_vendor_is_rejected_by_the_gateway_mode
         .expect("import test account");
     let leases = hub.leases();
     // The account is recorded as Anthropic, which is the vendor the model is bound to.
-    let mut records = leases.records.read().unwrap().clone();
+    let mut records = leases.records_snapshot();
     let mut recorded = records.accounts.remove(&account.account_key).unwrap();
     recorded.vendor = GatewayVendor::Anthropic;
     records
@@ -256,12 +340,12 @@ async fn a_replacement_account_of_another_vendor_is_rejected_by_the_gateway_mode
     .expect("provider bound to the Anthropic account");
 
     // The account is swapped for one of another vendor after the provider is built.
-    let mut records = leases.records.read().unwrap().clone();
+    let mut records = leases.records_snapshot();
     records.accounts.remove(&account.account_key);
     records.rebuild_vendor_index();
     leases.replace_records(records);
     recorded.vendor = GatewayVendor::Gemini;
-    let mut records = ::llm_gateway::leases::GatewayRecords::default();
+    let mut records = ::llm_gateway::GatewayRecords::default();
     records.accounts.insert(account.account_key, recorded);
     records.rebuild_vendor_index();
     leases.replace_records(records);

@@ -10,6 +10,7 @@ use std::{
 
 #[cfg(test)]
 use crate::providers::ProviderType;
+use ::llm_gateway::{GatewayModels, ModelRef};
 use crate::{
     database::{Database, DesiredProvider},
     providers::{DatabaseRuntimeSnapshot, DatabaseRuntimeStatus, RuntimeCatalog},
@@ -99,6 +100,32 @@ impl ProviderDiagnosticService {
         self
     }
 
+    /// The snapshot of a `gateway:<model ref>` ref, built from its `llm_gateway_models` row. A
+    /// pinned ref (`@account`) is not a catalog model and a disabled row is refused.
+    async fn gateway_snapshot(
+        &self,
+        key: &str,
+    ) -> Result<DesiredProvider, ProviderDiagnosticRequestError> {
+        let database = self
+            .database
+            .as_ref()
+            .ok_or(ProviderDiagnosticRequestError::DatabaseUnavailable)?;
+        let model = key
+            .strip_prefix("gateway:")
+            .and_then(|raw| ModelRef::parse(raw).ok())
+            .filter(|model| model.account().is_none())
+            .ok_or(ProviderDiagnosticRequestError::NotFound)?;
+        let row = GatewayModels::new(Some(database.pool().clone()))
+            .get(&model)
+            .await
+            .map_err(|_| ProviderDiagnosticRequestError::DatabaseUnavailable)?
+            .ok_or(ProviderDiagnosticRequestError::NotFound)?;
+        if !row.settings.enabled {
+            return Err(ProviderDiagnosticRequestError::Disabled);
+        }
+        Ok(crate::providers::gateway_model::gateway_model_snapshot(&row))
+    }
+
     async fn request_snapshot(
         &self,
         key: &str,
@@ -146,13 +173,18 @@ impl ProviderDiagnosticService {
         key: &str,
         kind: &str,
     ) -> Result<Self, ProviderDiagnosticRequestError> {
-        let snapshot = self.request_snapshot(key, kind).await?;
+        let reference = crate::providers::config_catalog::ProviderRef::parse(key, Some(kind))
+            .map_err(|_| ProviderDiagnosticRequestError::TypeMismatch)?;
+        let snapshot = match reference.origin {
+            crate::providers::config_catalog::ProviderOrigin::Gateway => {
+                self.gateway_snapshot(key).await?
+            }
+            _ => self.request_snapshot(key, kind).await?,
+        };
         let admission = self.limiter.try_acquire()?;
         let manager = self.manager.as_ref().expect("managed path checked");
         let test_deadline = tokio::time::Instant::now() + self.execution_timeout;
         let deadline = manager.admission_deadline().min(test_deadline);
-        let reference = crate::providers::config_catalog::ProviderRef::parse(key, Some(kind))
-            .map_err(|_| ProviderDiagnosticRequestError::TypeMismatch)?;
         let lease = match reference.origin {
             crate::providers::config_catalog::ProviderOrigin::Config => {
                 manager
@@ -162,9 +194,12 @@ impl ProviderDiagnosticService {
             crate::providers::config_catalog::ProviderOrigin::Database => {
                 manager.acquire_until(snapshot.clone(), deadline).await?
             }
-            // A gateway ref has no provider row to diagnose; `request_snapshot` already refused it.
+            // The runtime is built from the catalog row on first use, so a model added after
+            // startup needs no restart.
             crate::providers::config_catalog::ProviderOrigin::Gateway => {
-                return Err(ProviderDiagnosticRequestError::NotFound);
+                manager
+                    .acquire_gateway_until(snapshot.clone(), deadline)
+                    .await?
             }
         };
         let registry = lease.runtimes().ok_or(RuntimeError::Unavailable)?;
@@ -266,5 +301,7 @@ impl ProviderDiagnosticService {
     }
 }
 
+#[cfg(test)]
+mod gateway_tests;
 #[cfg(test)]
 mod tests;

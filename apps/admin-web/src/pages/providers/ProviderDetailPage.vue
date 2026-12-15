@@ -302,9 +302,6 @@ function save(payload: {
   if (!provider.value || isConfigProvider.value) return
   const current = provider.value
   const nextConfig = payload.configJson ?? config.value
-  const hasGatewayBinding =
-    payload.adapter === 'llm_gateway' ||
-    (typeof nextConfig.gateway_binding === 'string' && nextConfig.gateway_binding.trim().length > 0)
   void mutate(() =>
     providersApi.update(
       current.key,
@@ -313,7 +310,7 @@ function save(payload: {
         adapter: payload.adapter,
         config_json: nextConfig,
         enabled: payload.status !== 'disabled',
-        ...(hasGatewayBinding || payload.apiKey === null
+        ...(payload.apiKey === null
           ? { api_key: null }
           : payload.apiKey
             ? { api_key: payload.apiKey }

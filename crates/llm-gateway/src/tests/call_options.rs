@@ -109,3 +109,40 @@ fn strict_completion_comes_from_the_mode() {
     assert!(CallOptions::from_model(&row, None, strict).strict_completion);
     assert!(!CallOptions::from_model(&row, None, CallMode::default()).strict_completion);
 }
+
+/// The agent route merged overrides as they came, before the gateway provider took over. That law
+/// stays on the route: no cap at the row's max or context limit, and no effort check.
+#[test]
+fn route_overrides_replace_the_row_without_a_cap() {
+    let row = row("gm/gemini-3-pro", |s| {
+        s.max_tokens = Some(512);
+        s.context_limit_tokens = Some(1_000);
+    });
+    let request = overrides(Some(5_000), None, None);
+    let verbatim = CallMode {
+        verbatim_overrides: true,
+        ..CallMode::default()
+    };
+
+    let route = CallOptions::from_model(&row, Some(&request), verbatim);
+    let capped = CallOptions::from_model(&row, Some(&request), CallMode::default());
+
+    assert_eq!(route.max_tokens, Some(5_000));
+    assert_eq!(capped.max_tokens, Some(512));
+}
+
+#[test]
+fn route_overrides_keep_an_effort_the_row_would_not_accept() {
+    let row = row("gm/gemini-3-pro", |s| s.reasoning_effort = Some("low".to_owned()));
+    let request = overrides(None, None, Some("bogus"));
+    let verbatim = CallMode {
+        verbatim_overrides: true,
+        ..CallMode::default()
+    };
+
+    let route = CallOptions::from_model(&row, Some(&request), verbatim);
+    let checked = CallOptions::from_model(&row, Some(&request), CallMode::default());
+
+    assert_eq!(route.reasoning_effort.as_deref(), Some("bogus"));
+    assert_eq!(checked.reasoning_effort.as_deref(), Some("low"));
+}

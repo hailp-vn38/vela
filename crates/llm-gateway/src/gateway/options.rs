@@ -10,6 +10,9 @@ pub struct CallMode {
     pub strict_completion: bool,
     /// Use `medium` reasoning when neither the row nor the request names an effort.
     pub force_reasoning: bool,
+    /// Merge the request's overrides as the agent route did: each one replaces the row's value, with
+    /// no cap at the row's limits and no effort check. Otherwise `effective_generation` merges them.
+    pub verbatim_overrides: bool,
 }
 
 /// Parameters for one upstream call on a model, resolved by the caller: the model's configured
@@ -40,7 +43,11 @@ impl CallOptions {
             temperature_percent: row.settings.temperature_percent,
             reasoning_effort: row.settings.reasoning_effort.clone(),
         };
-        let merged = effective_generation(pool, row.settings.context_limit_tokens, overrides);
+        let merged = if mode.verbatim_overrides {
+            verbatim_generation(pool, overrides)
+        } else {
+            effective_generation(pool, row.settings.context_limit_tokens, overrides)
+        };
         let reasoning_effort = merged
             .reasoning_effort
             .or_else(|| mode.force_reasoning.then(|| "medium".to_owned()));
@@ -61,5 +68,23 @@ impl CallOptions {
             .as_ref()
             .map(|url| url.as_str().trim_end_matches('/'))
             .unwrap_or_else(|| vendor.default_base_url())
+    }
+}
+
+/// The agent route's merge: each override replaces the row's value as it is.
+fn verbatim_generation(
+    pool: GenerationOverrides,
+    overrides: Option<&GenerationOverrides>,
+) -> GenerationOverrides {
+    let Some(overrides) = overrides else {
+        return pool;
+    };
+    GenerationOverrides {
+        max_tokens: overrides.max_tokens.or(pool.max_tokens),
+        temperature_percent: overrides.temperature_percent.or(pool.temperature_percent),
+        reasoning_effort: overrides
+            .reasoning_effort
+            .clone()
+            .or(pool.reasoning_effort),
     }
 }

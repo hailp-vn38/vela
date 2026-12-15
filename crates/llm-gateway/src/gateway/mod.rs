@@ -1,6 +1,7 @@
 //! Facade for LLM calls on a gateway binding. A provider builds one `Gateway` and calls
 //! `open_chat` or `vision` on it; account selection, failover and the wire stay behind it.
 
+mod call;
 mod chat;
 mod options;
 mod vision;
@@ -95,6 +96,16 @@ impl Gateway {
 fn refused_before_lease() -> GatewayCallError {
     GatewayCallError {
         kind: GatewayCallErrorKind::Attempt(crate::FailureKind::Rejected),
+        account_key: None,
+        detail: None,
+    }
+}
+
+/// Refusal of a model the catalog does not serve (G5). Typed apart from `refused_before_lease`,
+/// so callers can tell it from a vendor mismatch.
+fn refused_model() -> GatewayCallError {
+    GatewayCallError {
+        kind: GatewayCallErrorKind::Refused,
         account_key: None,
         detail: None,
     }

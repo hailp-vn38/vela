@@ -28,3 +28,7 @@ Xem spec: [Crate `secrets`](../spec.md#crate-secrets) và mục 7.5 bước 1 c�
 - Test: chuyển test `mcp_credentials_*` sang `crates/secrets/src/secrets_tests.rs`. Test `provider_credentials_*` giữ inline (`deployment_name_tests`) trong `vela-server/src/database/security/secrets.rs`: đưa ra file `_tests.rs` riêng làm guard `tests/provider_registry.rs` (`tts_adapter_names_are_confined_to_adapter_owned_sources`) quét thấy tên `chillaudio_ws`, vì guard chỉ bỏ qua `mod {}` inline dưới `#[cfg(test)]`. Thêm 3 test đặc trưng hành vi (redaction Debug, `SecretRef::parse`, từ chối tên env chữ thường) vào `secrets_tests.rs`.
 - `SecretRef::as_str` cũng thành `pub`, vì `services/provider/test_credentials.rs` gọi nó.
 - Số file đổi ngoài các lệnh move và manifest: chỉ 5 file trong `vela-server` (`database/security/mod.rs`, `database/security/secrets.rs`, `config/providers.rs`, `config/defaults.rs`, `providers/llm/openai/config.rs`). Không file nào khác phải sửa đường dẫn.
+
+### Review llm-gateway-crate (theo dõi sau)
+
+- **`SecretString` bị trùng** giữa crate `secrets` và crate `browser`. Ghi nhận như việc theo dõi sau; đợt review này không đổi.

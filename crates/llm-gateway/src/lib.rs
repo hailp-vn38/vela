@@ -3,7 +3,6 @@
 
 pub mod gateway;
 pub mod hub;
-pub mod leases;
 pub mod oauth_flow;
 pub mod types;
 pub mod vendors;
@@ -11,9 +10,14 @@ pub mod wire;
 
 mod catalog;
 mod clock;
+mod leases;
 mod llm_error;
 mod model_ref;
 mod store;
+
+/// The account snapshot a test seam swaps in. Production code never names it.
+#[cfg(any(test, feature = "test-support"))]
+pub use leases::GatewayRecords;
 
 pub use catalog::{
     GatewayModel, GatewayModelRequest, GatewayModelSettings, GatewayModelView, GatewayModels,
