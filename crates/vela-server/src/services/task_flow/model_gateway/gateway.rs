@@ -3,10 +3,43 @@ use crate::{
     config::LlmGatewayConfig,
     providers::{
         ProviderBuildContext,
-        llm::{LlmError, LlmGatewayProvider, LlmRequest, gateway::provider::GatewayCallStream},
+        llm::{
+            GatewayLlmProvider, LlmError, LlmGatewayProvider, LlmRequest,
+            gateway::provider::GatewayCallStream,
+        },
     },
-    services::llm_gateway::GatewayCallError,
+    services::llm_gateway::{CallMode, GatewayCallError, ModelRef},
 };
+
+/// Route for a `gateway:` entry. The facade reads the model's catalog row on every call.
+pub(in crate::services::task_flow) struct GatewayModelRoute {
+    provider: GatewayLlmProvider,
+}
+
+impl GatewayModelRoute {
+    pub(in crate::services::task_flow) fn new(
+        model: &ModelRef,
+        resolved: &ResolvedLlmProvider,
+        build_context: &ProviderBuildContext,
+    ) -> Result<Self, LlmError> {
+        let config = resolved.gateway_config(model);
+        Ok(Self {
+            provider: GatewayLlmProvider::new(model, &config, build_context)?,
+        })
+    }
+
+    /// The agent route is strict: a stream that ends before its completion is a failure.
+    pub(in crate::services::task_flow) async fn open(
+        &self,
+        request: &LlmRequest,
+    ) -> Result<GatewayCallStream, GatewayCallError> {
+        let mode = CallMode {
+            strict_completion: true,
+            ..CallMode::default()
+        };
+        self.provider.open_chat_stream_call(request, mode).await
+    }
+}
 
 /// Lease-backed transport for providers bound to an LLM gateway.
 pub(in crate::services::task_flow) struct GatewayRoute {
@@ -113,4 +146,22 @@ pub(super) fn call_error(error: GatewayCallError) -> super::observe::CallFailure
         health,
         Some(format!("gateway call failed ({:?})", error.kind)),
     )
+}
+
+/// A refusal before any account is leased means the catalog does not serve the model (G5), so
+/// the agent sees the provider as unavailable.
+pub(super) fn model_call_error(error: GatewayCallError) -> super::observe::CallFailure {
+    use crate::services::llm_gateway::{FailureKind, GatewayCallErrorKind};
+    use orchestrator::GatewayError;
+
+    let refused_before_lease = error.account_key.is_none()
+        && error.detail.is_none()
+        && matches!(
+            error.kind,
+            GatewayCallErrorKind::Attempt(FailureKind::Rejected)
+        );
+    if refused_before_lease {
+        return super::observe::CallFailure::new(GatewayError::NotConfigured, None, None);
+    }
+    call_error(error)
 }

@@ -32,6 +32,7 @@ pub(crate) fn provider(base_url: String) -> ResolvedLlmProvider {
         temperature_percent: None,
         tags: vec!["chat".into()],
         muse_options: None,
+        gateway_model: None,
     }
 }
 
@@ -358,4 +359,5 @@ fn providers_fingerprint_changes_with_endpoint() {
     assert_ne!(third[0].fingerprint, gateway.providers()[0].fingerprint);
 }
 
+mod gateway_models;
 mod runtime;
