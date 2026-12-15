@@ -5,10 +5,6 @@ use std::{collections::BTreeMap, sync::Arc};
 use crate::database::{Database, credentials::CredentialCipher};
 use ::llm_gateway::{FakeOAuthVendorDriver, GatewayVendor, LlmGatewayHub, OAuthVendorDriver};
 
-pub(crate) async fn create_test_hub() -> Arc<LlmGatewayHub> {
-    create_test_hub_with_pool().await.0
-}
-
 /// The hub and the pool it reads the model catalog from.
 pub(crate) async fn create_test_hub_with_pool() -> (Arc<LlmGatewayHub>, sqlx::SqlitePool) {
     let db = Database::connect(&crate::config::DatabaseConfig {
