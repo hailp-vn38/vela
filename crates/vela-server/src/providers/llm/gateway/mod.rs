@@ -13,6 +13,6 @@ pub use config::{
     delegates_credentials_to_gateway, resolve, valid_timeout_bounds,
 };
 pub use provider::{
-    GatewayHttpProvider, GatewayProvider, LateBoundGatewayProvider, LlmGatewayProvider,
-    MuseProvider,
+    GatewayHttpProvider, GatewayLlmProvider, GatewayProvider, LateBoundGatewayProvider,
+    LlmGatewayProvider, MuseProvider,
 };

@@ -12,8 +12,8 @@ pub mod qualification;
 
 pub(crate) use agent_task_files::supported_agent_task_file;
 pub use gateway::{
-    GatewayHttpProvider, GatewayProvider, LateBoundGatewayProvider, LlmGatewayConfig,
-    LlmGatewayProvider, MuseProvider,
+    GatewayHttpProvider, GatewayLlmProvider, GatewayProvider, LateBoundGatewayProvider,
+    LlmGatewayConfig, LlmGatewayProvider, MuseProvider,
 };
 
 pub use llm_types::{
