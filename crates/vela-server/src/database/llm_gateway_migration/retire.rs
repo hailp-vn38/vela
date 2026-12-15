@@ -25,10 +25,10 @@ pub(super) async fn retire_converted_rows(
     Ok(changes)
 }
 
-/// Drops the aliases whose `provider_id` names no provider row. Muse removal (0155) deletes
-/// providers with foreign keys off, so an alias that named one keeps a `provider_id` that names
-/// nothing: the row `ON DELETE CASCADE` would have removed. Once the rebuild has dropped the column
-/// there is nothing to do, so the check comes first.
+/// Drops the aliases whose `provider_id` names no provider row. The provider-removal migration
+/// (0155) deletes providers with foreign keys off, so an alias that named one keeps a
+/// `provider_id` that names nothing: the row `ON DELETE CASCADE` would have removed. Once the
+/// rebuild has dropped the column there is nothing to do, so the check comes first.
 pub(crate) async fn drop_orphaned_aliases(pool: &SqlitePool) -> Result<usize, sqlx::Error> {
     let has_provider_id: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM pragma_table_info('inference_api_aliases') WHERE name = 'provider_id'",

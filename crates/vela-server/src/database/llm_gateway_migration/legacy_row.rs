@@ -47,6 +47,7 @@ pub(super) struct LegacyGatewayConfig {
     pub(super) temperature_percent: Option<u16>,
     #[serde(default)]
     pub(super) tags: Option<Vec<String>>,
+    // Kept so deny_unknown_fields still accepts legacy rows that carry account_concurrency.
     #[serde(default)]
     #[allow(dead_code)]
     pub(super) account_concurrency: Option<usize>,

@@ -34,8 +34,8 @@ async fn an_alias_left_without_its_provider_by_the_muse_removal_is_dropped_befor
     .execute(pool)
     .await
     .expect("alias");
-    // 0155 deletes a Muse provider with foreign keys off, so the alias keeps a provider_id that
-    // names no row and no model ref.
+    // 0155 deletes a provider of a removed vendor with foreign keys off, so the alias keeps a
+    // provider_id that names no row and no model ref.
     sqlx::query("PRAGMA foreign_keys = OFF")
         .execute(pool)
         .await

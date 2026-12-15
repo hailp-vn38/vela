@@ -252,7 +252,7 @@ fn binding_refs(
     }
 }
 
-/// The tags the row serves: its own valid tags, or the vendor default when it has none.
+/// The tags the row serves: its own valid tags, or `chat` when it has none.
 fn effective_tags(tags: Option<&[String]>) -> Vec<String> {
     let mut parsed: Vec<String> = Vec::new();
     for tag in tags.unwrap_or_default() {
