@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use zeroize::Zeroizing;
 
-use crate::database::secrets::{
+use crate::secrets::{
     EnvSecretResolver, SecretRef, SecretResolveError, SecretResolver, SecretValue,
 };
 

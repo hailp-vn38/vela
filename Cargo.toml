@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/vela-server", "crates/browser", "crates/web-crawl", "crates/orchestrator", "crates/wiki", "crates/news", "crates/llm-types"]
+members = ["crates/vela-server", "crates/browser", "crates/web-crawl", "crates/orchestrator", "crates/wiki", "crates/news", "crates/llm-types", "crates/secrets"]
 resolver = "2"
 
 [workspace.package]

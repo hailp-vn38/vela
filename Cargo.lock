@@ -3939,6 +3939,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "secrets"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "ring",
+ "serde",
+ "serde_json",
+ "uuid",
+ "zeroize",
+]
+
+[[package]]
 name = "security-framework"
 version = "3.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5405,6 +5417,7 @@ dependencies = [
  "rustls-native-certs",
  "scraper",
  "sea-g2p-rs",
+ "secrets",
  "serde",
  "serde_json",
  "serde_yaml",

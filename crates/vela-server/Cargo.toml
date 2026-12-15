@@ -48,6 +48,7 @@ orchestrator = { path = "../orchestrator" }
 news = { path = "../news" }
 browser = { path = "../browser" }
 llm-types = { path = "../llm-types" }
+secrets = { path = "../secrets" }
 ort.workspace = true
 reqwest.workspace = true
 scraper.workspace = true

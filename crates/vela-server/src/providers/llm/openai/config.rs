@@ -42,7 +42,7 @@ pub struct OpenAiConfig {
 impl Default for OpenAiConfig {
     fn default() -> Self {
         Self {
-            api_key: SecretString(String::new()),
+            api_key: SecretString::default(),
             base_url: default_openai_base_url(),
             model: default_openai_model(),
             timeout_ms: default_llm_timeout_ms(),
