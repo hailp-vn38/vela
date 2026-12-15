@@ -108,6 +108,16 @@ async fn migration_pool() -> SqlitePool {
         .expect("in-memory database")
 }
 
+/// A migration connection with the migrations before 0155 applied.
+async fn pool_before_muse_removal() -> SqlitePool {
+    let pool = migration_pool().await;
+    migrator_up_to(BEFORE_MUSE_REMOVAL)
+        .run(&pool)
+        .await
+        .expect("migrations before 0155");
+    pool
+}
+
 async fn texts(pool: &SqlitePool, sql: &str) -> Vec<String> {
     sqlx::query_scalar(sql)
         .fetch_all(pool)
@@ -184,11 +194,7 @@ async fn assert_muse_rows_removed(pool: &SqlitePool) {
 
 #[tokio::test]
 async fn remove_muse_migration_deletes_muse_rows_only() {
-    let pool = migration_pool().await;
-    migrator_up_to(BEFORE_MUSE_REMOVAL)
-        .run(&pool)
-        .await
-        .expect("migrations before 0155");
+    let pool = pool_before_muse_removal().await;
     sqlx::raw_sql(MUSE_ROWS)
         .execute(&pool)
         .await
@@ -218,11 +224,7 @@ async fn remove_muse_migration_deletes_muse_rows_only() {
 
 #[tokio::test]
 async fn remove_muse_migration_runs_on_the_schema_after_retire() {
-    let pool = migration_pool().await;
-    migrator_up_to(BEFORE_MUSE_REMOVAL)
-        .run(&pool)
-        .await
-        .expect("migrations before 0155");
+    let pool = pool_before_muse_removal().await;
     // The gateway migration that runs at startup rebuilds the alias table without `provider_id`.
     // The table is empty here, so the rebuild gives the schema the real database holds.
     let store = tempfile::tempdir().expect("temp dir");
