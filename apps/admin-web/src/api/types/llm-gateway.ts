@@ -23,24 +23,23 @@ export interface GatewayVendorModelPreset {
   default_timeout_ms?: number | null
 }
 
-export interface GatewayPoolModelView {
-  provider_key: string
-  display_name: string
+export interface GatewayModelView {
+  id: number
+  model_ref: string
   vendor: GatewayVendor
-  adapter: string
-  gateway_binding: string
-  binding_mode: string
   model: string
-  base_url?: string | null
+  display_name: string
   enabled: boolean
-  revision: number
   tags: string[]
-  reasoning_effort?: string | null
-  max_tokens?: number | null
   context_limit_tokens?: number | null
+  max_tokens?: number | null
+  reasoning_effort?: string | null
   temperature_percent?: number | null
-  timeout_ms: number
-  template_usage_count: number
+  timeout_profile?: string | null
+  first_byte_ms?: number | null
+  idle_ms?: number | null
+  max_total_ms?: number | null
+  options?: Record<string, unknown> | null
   created_at: number
   updated_at: number
 }
@@ -55,7 +54,7 @@ export interface GatewayVendorInfo {
   active_accounts: number
   cooling_down_accounts: number
   model_count?: number
-  models?: GatewayPoolModelView[]
+  models?: GatewayModelView[]
 }
 
 export interface GatewayPoolDetailView {
@@ -70,7 +69,7 @@ export interface GatewayPoolDetailView {
   reauth_required_accounts: number
   disabled_accounts: number
   accounts: GatewayAccountView[]
-  models: GatewayPoolModelView[]
+  models: GatewayModelView[]
   preset_models: GatewayVendorModelPreset[]
 }
 
@@ -157,30 +156,18 @@ export interface UpdateGatewayAccountInput {
   priority?: number
 }
 
-export interface CreatePoolModelInput {
-  model: string
+export interface GatewayModelInput {
+  model_ref: string
   display_name?: string
-  gateway_binding?: string
-  base_url?: string | null
-  tags?: string[]
-  reasoning_effort?: string | null
-  max_tokens?: number | null
-  context_limit_tokens?: number | null
-  temperature_percent?: number | null
-  timeout_ms?: number
   enabled?: boolean
-}
-
-export interface UpdatePoolModelInput {
-  model?: string
-  display_name?: string
-  gateway_binding?: string
-  base_url?: string | null
   tags?: string[]
-  reasoning_effort?: string | null
-  max_tokens?: number | null
   context_limit_tokens?: number | null
+  max_tokens?: number | null
+  reasoning_effort?: string | null
   temperature_percent?: number | null
-  timeout_ms?: number
-  enabled?: boolean
+  timeout_profile?: string | null
+  first_byte_ms?: number | null
+  idle_ms?: number | null
+  max_total_ms?: number | null
+  options?: Record<string, unknown> | null
 }

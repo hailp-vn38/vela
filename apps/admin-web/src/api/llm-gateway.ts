@@ -1,10 +1,10 @@
 import { jsonRequest, requestJson, withQuery } from './client'
 import type {
-  CreatePoolModelInput,
   GatewayAccountQuota,
   GatewayAccountView,
+  GatewayModelInput,
+  GatewayModelView,
   GatewayPoolDetailView,
-  GatewayPoolModelView,
   GatewayVendor,
   GatewayVendorInfo,
   ImportCookieAccountInput,
@@ -13,7 +13,6 @@ import type {
   OAuthPollStatus,
   StartOAuthLoginInput,
   UpdateGatewayAccountInput,
-  UpdatePoolModelInput,
 } from './types/llm-gateway'
 
 const basePath = '/api/admin/llm-gateway'
@@ -26,8 +25,8 @@ function poolPath(vendor: GatewayVendor): string {
   return `${basePath}/pools/${encodeURIComponent(vendor)}`
 }
 
-function poolModelPath(vendor: GatewayVendor, providerKey: string): string {
-  return `${poolPath(vendor)}/models/${encodeURIComponent(providerKey)}`
+function modelPath(id: number): string {
+  return `${basePath}/models/${id}`
 }
 
 function sessionPath(sessionId: string): string {
@@ -41,31 +40,25 @@ export const llmGatewayApi = {
   getPoolDetail(vendor: GatewayVendor, signal?: AbortSignal) {
     return requestJson<{ pool: GatewayPoolDetailView }>(poolPath(vendor), {}, { signal })
   },
-  createPoolModel(vendor: GatewayVendor, input: CreatePoolModelInput, signal?: AbortSignal) {
-    return requestJson<{ model: GatewayPoolModelView }>(
-      `${poolPath(vendor)}/models`,
+  listModels(signal?: AbortSignal) {
+    return requestJson<{ models: GatewayModelView[] }>(`${basePath}/models`, {}, { signal })
+  },
+  createModel(input: GatewayModelInput, signal?: AbortSignal) {
+    return requestJson<{ model: GatewayModelView }>(
+      `${basePath}/models`,
       jsonRequest('POST', input),
       { signal },
     )
   },
-  updatePoolModel(
-    vendor: GatewayVendor,
-    providerKey: string,
-    input: UpdatePoolModelInput,
-    signal?: AbortSignal,
-  ) {
-    return requestJson<{ model: GatewayPoolModelView }>(
-      poolModelPath(vendor, providerKey),
-      jsonRequest('PATCH', input),
+  replaceModel(id: number, input: GatewayModelInput, signal?: AbortSignal) {
+    return requestJson<{ model: GatewayModelView }>(
+      modelPath(id),
+      jsonRequest('PUT', input),
       { signal },
     )
   },
-  deletePoolModel(vendor: GatewayVendor, providerKey: string, signal?: AbortSignal) {
-    return requestJson<{ deleted: boolean }>(
-      poolModelPath(vendor, providerKey),
-      { method: 'DELETE' },
-      { signal },
-    )
+  deleteModel(id: number, signal?: AbortSignal) {
+    return requestJson<{ deleted: boolean }>(modelPath(id), { method: 'DELETE' }, { signal })
   },
   listAccounts(vendor?: GatewayVendor, signal?: AbortSignal) {
     return requestJson<{ accounts: GatewayAccountView[] }>(

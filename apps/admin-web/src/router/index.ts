@@ -243,7 +243,7 @@ const routes: RouteRecordRaw[] = [
     meta: { titleKey: 'llmGateway.modelPage.createTitle' },
   },
   {
-    path: '/llm-gateway/models/:providerKey',
+    path: '/llm-gateway/models/:modelId',
     name: 'llm-gateway-model',
     component: () => import('@/pages/gateway/LlmGatewayModelEditorPage.vue'),
     meta: { titleKey: 'llmGateway.modelsPage.title' },

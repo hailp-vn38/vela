@@ -24,7 +24,7 @@ import { llmGatewayApi } from '@/api/llm-gateway'
 import { providerAdaptersApi } from '@/api/provider-adapters'
 import type {
   GatewayAccountView,
-  GatewayPoolModelView,
+  GatewayModelView,
   GatewayVendorInfo,
 } from '@/api/types/llm-gateway'
 import type { ProviderAdapter, ProviderConfigField } from '@/api/types/providers'
@@ -93,21 +93,6 @@ const ADAPTER_CATALOG_META: Record<string, AdapterPresentation> = {
     placeholders: {
       base_url: 'https://api.openai.com/v1',
       model: 'gpt-4.1-mini',
-      timeout_ms: '60000',
-    },
-  },
-  llm_gateway: {
-    name: 'LLM Gateway (OAuth / Cookie Pool)',
-    detail: 'OAuth 2.0 & Cookie · Claude, Codex, Gemini, Copilot, Muse AI',
-    mode: 'Cloud',
-    cap: ['Streaming', 'Tool calling', 'Vision', 'Image / Video (Muse)'],
-    defaults: {
-      gateway_binding: 'pool:anthropic',
-      timeout_ms: 60000,
-    },
-    placeholders: {
-      model: 'claude-sonnet-4-20250514 / gpt-5.6-terra / gemini-2.5-pro / muse-chat / muse-image / muse-video',
-      gateway_binding: 'pool:anthropic / pool:openai_codex / pool:muse',
       timeout_ms: '60000',
     },
   },
@@ -305,15 +290,10 @@ const gatewayVendors = ref<GatewayVendorInfo[]>([])
 const gatewayAccounts = ref<GatewayAccountView[]>([])
 const gatewayLoginOpen = ref(false)
 
-const supportsGatewayBinding = computed(() => {
-  const id = descriptor.value?.adapter || selectedAdapterId.value
-  return id === 'openai' || id === 'llm_gateway'
-})
+// Providers no longer bind a gateway pool or account: models come from llm_gateway_models.
+const supportsGatewayBinding = computed(() => false)
 
-const isUsingGateway = computed(() => {
-  const id = descriptor.value?.adapter || selectedAdapterId.value
-  return id === 'llm_gateway' || (supportsGatewayBinding.value && authSource.value !== 'static_api_key')
-})
+const isUsingGateway = computed(() => false)
 
 const KNOWN_GATEWAY_VENDORS = ['anthropic', 'openai_codex', 'gemini', 'github_copilot', 'muse']
 
@@ -333,12 +313,12 @@ function resolveVendorForBinding(binding: string): string {
   return ''
 }
 
-function poolModelsForVendor(vendorId: string): GatewayPoolModelView[] {
+function poolModelsForVendor(vendorId: string): GatewayModelView[] {
   if (!vendorId) return []
   const vendor = gatewayVendors.value.find((v) => v.vendor === vendorId)
   if (!vendor || !Array.isArray(vendor.models)) return []
   const seen = new Set<string>()
-  const result: GatewayPoolModelView[] = []
+  const result: GatewayModelView[] = []
   for (const m of vendor.models) {
     if (m.model && !seen.has(m.model)) {
       seen.add(m.model)
@@ -348,12 +328,12 @@ function poolModelsForVendor(vendorId: string): GatewayPoolModelView[] {
   return result
 }
 
-const currentVendorPoolModels = computed<GatewayPoolModelView[]>(() => {
+const currentVendorPoolModels = computed<GatewayModelView[]>(() => {
   const binding = typeof form.config.gateway_binding === 'string' ? form.config.gateway_binding : ''
   return poolModelsForVendor(resolveVendorForBinding(binding))
 })
 
-function applyPoolModelToConfig(poolModel: GatewayPoolModelView) {
+function applyPoolModelToConfig(poolModel: GatewayModelView) {
   form.config.model = poolModel.model
   if (Array.isArray(poolModel.tags) && poolModel.tags.length > 0) {
     form.config.tags = [...poolModel.tags]
@@ -371,9 +351,6 @@ function applyPoolModelToConfig(poolModel: GatewayPoolModelView) {
   }
   if (poolModel.temperature_percent !== undefined) {
     form.config.temperature_percent = poolModel.temperature_percent
-  }
-  if (poolModel.timeout_ms !== undefined) {
-    form.config.timeout_ms = poolModel.timeout_ms
   }
 }
 
@@ -807,7 +784,10 @@ async function loadAdapters(autoSelectFirst = true) {
   form.apiKey = ''
   form.config = {}
   try {
-    const items = await providerAdaptersApi.list(requestedType)
+    // The LLM Gateway adapter is retired here: its models are rows of llm_gateway_models now.
+    const items = (await providerAdaptersApi.list(requestedType)).filter(
+      (item) => item.adapter !== 'llm_gateway',
+    )
     if (version !== requestVersion || requestedType !== type.value) return
     adapters.value = items
     adapterLoading.value = false

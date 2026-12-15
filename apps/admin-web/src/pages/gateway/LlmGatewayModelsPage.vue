@@ -6,7 +6,7 @@ import { useRouter } from 'vue-router'
 import { formatApiError } from '@/api/errors'
 import { llmGatewayApi } from '@/api/llm-gateway'
 import type {
-  GatewayPoolModelView,
+  GatewayModelView,
   GatewayVendor,
   GatewayVendorInfo,
 } from '@/api/types/llm-gateway'
@@ -20,21 +20,14 @@ const router = useRouter()
 const { t } = useI18n()
 
 const vendors = ref<GatewayVendorInfo[]>([])
+const models = ref<GatewayModelView[]>([])
 const searchQuery = ref('')
 const vendorFilter = ref<'all' | GatewayVendor>('all')
 const loading = ref(true)
 const errorMessage = ref('')
 useErrorToast(() => errorMessage.value, { retry: () => load() })
 
-const allModels = computed<GatewayPoolModelView[]>(() => {
-  const list: GatewayPoolModelView[] = []
-  for (const v of vendors.value) {
-    for (const m of v.models ?? []) {
-      list.push(m)
-    }
-  }
-  return list
-})
+const allModels = computed<GatewayModelView[]>(() => models.value)
 
 const filteredModels = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
@@ -46,9 +39,9 @@ const filteredModels = computed(() => {
     const haystack = [
       m.model,
       m.display_name,
-      m.provider_key,
+      m.id,
       m.vendor,
-      m.gateway_binding,
+      m.model_ref,
       ...m.tags,
     ]
       .join(' ')
@@ -61,8 +54,12 @@ async function load() {
   loading.value = true
   errorMessage.value = ''
   try {
-    const res = await llmGatewayApi.listVendors()
-    vendors.value = res.vendors
+    const [vendorRes, modelRes] = await Promise.all([
+      llmGatewayApi.listVendors(),
+      llmGatewayApi.listModels(),
+    ])
+    vendors.value = vendorRes.vendors
+    models.value = modelRes.models
   } catch (cause) {
     errorMessage.value = formatApiError(cause)
   } finally {
@@ -70,10 +67,10 @@ async function load() {
   }
 }
 
-function goEditModel(m: GatewayPoolModelView) {
+function goEditModel(m: GatewayModelView) {
   void router.push({
     name: 'llm-gateway-model',
-    params: { providerKey: m.provider_key },
+    params: { modelId: m.id },
     query: { vendor: m.vendor, from: 'models' },
   })
 }
@@ -137,18 +134,17 @@ onMounted(() => {
           <thead class="border-b border-border/60 bg-surface/30 text-[11px] uppercase text-muted-foreground">
             <tr>
               <th class="px-4 py-2.5 font-semibold">MODEL</th>
-              <th class="px-4 py-2.5 font-semibold">BINDING</th>
+              <th class="px-4 py-2.5 font-semibold">MODEL REF</th>
               <th class="px-4 py-2.5 font-semibold">CAPABILITY TAGS</th>
               <th class="px-4 py-2.5 font-semibold">STATUS</th>
-              <th class="px-4 py-2.5 font-semibold">USED BY</th>
               <th class="px-4 py-2.5 text-right font-semibold" />
             </tr>
           </thead>
           <tbody class="divide-y divide-border/60">
             <tr
               v-for="m in filteredModels"
-              :key="m.provider_key"
-              :data-model="m.provider_key"
+              :key="m.id"
+              :data-model="m.id"
               role="button"
               tabindex="0"
               class="cursor-pointer transition-colors hover:bg-accent/25"
@@ -161,7 +157,7 @@ onMounted(() => {
                 <div class="font-mono text-[11px] text-muted-foreground">{{ m.model }}</div>
               </td>
               <td class="px-4 py-2.5 align-middle font-mono text-[11px]">
-                {{ m.gateway_binding }}
+                {{ m.model_ref }}
               </td>
               <td class="px-4 py-2.5 align-middle">
                 <div class="flex flex-wrap gap-1">
@@ -192,7 +188,6 @@ onMounted(() => {
                   {{ m.enabled ? 'Enabled' : 'Disabled' }}
                 </span>
               </td>
-              <td class="px-4 py-2.5 align-middle">{{ m.template_usage_count }} templates</td>
               <td class="px-4 py-2.5 text-right align-middle">
                 <Button
                   variant="outline"

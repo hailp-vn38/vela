@@ -12,11 +12,11 @@ import InferenceApiPage from './InferenceApiPage.vue'
 const enabledStatus: InferenceApiStatus = { enabled: true, base_path: '/v1', key_count: 1, model_count: 1 }
 
 const codexModel: InferenceApiModel = {
-  model_id: 'openai_codex/gpt-5.3-codex',
+  id: 1,
+  model_id: 'cx/gpt-5.3-codex',
   alias: null,
   vendor: 'openai_codex',
   model: 'gpt-5.3-codex',
-  provider_key: 'llm_codex_pool_1',
   display_name: 'GPT-5.3 Codex',
   enabled: true,
   tags: ['chat', 'reasoning'],
@@ -114,7 +114,7 @@ describe('Inference API overview', () => {
     expect(wrapper.text()).toContain('42')
     expect(wrapper.get('[data-quickstart="curl"]').text()).toContain(`${base}/chat/completions`)
     expect(wrapper.get('[data-quickstart="curl"]').text()).toContain('$INFERENCE_API_KEY')
-    expect(wrapper.get('[data-quickstart="curl"]').text()).toContain('openai_codex/gpt-5.3-codex')
+    expect(wrapper.get('[data-quickstart="curl"]').text()).toContain('cx/gpt-5.3-codex')
 
     await wrapper.findAll('[role="tab"]').find((tab) => tab.text() === 'Python')!.trigger('click')
     expect(wrapper.get('[data-quickstart="python"]').text()).toContain('from openai import OpenAI')
@@ -189,7 +189,7 @@ describe('Inference API overview', () => {
       })
       const { wrapper } = await mountPage()
 
-      await wrapper.get('[data-action="set-alias"][data-provider-key="llm_codex_pool_1"]').trigger('click')
+      await wrapper.get('[data-action="set-alias"][data-model-id="1"]').trigger('click')
       const input = wrapper.get('[data-alias-input]')
 
       await input.setValue('Bad Alias!')
@@ -203,9 +203,9 @@ describe('Inference API overview', () => {
       await wrapper.get('[data-alias-input]').trigger('keydown', { key: 'Enter' })
       await flushPromises()
 
-      expect(setAlias).toHaveBeenCalledWith('llm_codex_pool_1', 'smart')
+      expect(setAlias).toHaveBeenCalledWith(1, 'smart')
       expect(wrapper.find('[data-alias-input]').exists()).toBe(false)
-      expect(wrapper.get('[data-alias-chip="llm_codex_pool_1"]').text()).toContain('smart')
+      expect(wrapper.get('[data-alias-chip="1"]').text()).toContain('smart')
       wrapper.unmount()
     })
 
@@ -216,7 +216,7 @@ describe('Inference API overview', () => {
       )
       const { wrapper } = await mountPage()
 
-      await wrapper.get('[data-action="set-alias"][data-provider-key="llm_codex_pool_1"]').trigger('click')
+      await wrapper.get('[data-action="set-alias"][data-model-id="1"]').trigger('click')
       await wrapper.get('[data-alias-input]').setValue('smart')
       await wrapper.get('[data-alias-input]').trigger('keydown', { key: 'Enter' })
       await flushPromises()
@@ -231,7 +231,7 @@ describe('Inference API overview', () => {
       const setAlias = vi.spyOn(inferenceApi, 'setAlias')
       const { wrapper } = await mountPage()
 
-      await wrapper.get('[data-action="set-alias"][data-provider-key="llm_codex_pool_1"]').trigger('click')
+      await wrapper.get('[data-action="set-alias"][data-model-id="1"]').trigger('click')
       await wrapper.get('[data-alias-input]').setValue('smart')
       await wrapper.get('[data-alias-input]').trigger('keydown', { key: 'Escape' })
 
@@ -246,7 +246,7 @@ describe('Inference API overview', () => {
     const deleteAlias = vi.spyOn(inferenceApi, 'deleteAlias').mockResolvedValue(undefined)
     const { wrapper } = await mountPage()
 
-    await wrapper.get('[data-model-actions="llm_codex_pool_1"] button').trigger('click')
+    await wrapper.get('[data-model-actions="1"] button').trigger('click')
     await wrapper.get('[data-action="remove-alias"]').trigger('click')
     expect(deleteAlias).not.toHaveBeenCalled()
     expect(wrapper.text()).toContain('smart')
@@ -255,8 +255,8 @@ describe('Inference API overview', () => {
     expect(confirm).toBeDefined()
     await confirm!.trigger('click')
     await flushPromises()
-    expect(deleteAlias).toHaveBeenCalledWith('llm_codex_pool_1')
-    expect(wrapper.find('[data-alias-chip="llm_codex_pool_1"]').exists()).toBe(false)
+    expect(deleteAlias).toHaveBeenCalledWith(1)
+    expect(wrapper.find('[data-alias-chip="1"]').exists()).toBe(false)
     wrapper.unmount()
   })
 })

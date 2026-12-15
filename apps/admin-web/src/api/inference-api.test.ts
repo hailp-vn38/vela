@@ -58,23 +58,23 @@ it('revokes a key with DELETE', async () => {
   )
 })
 
-it('lists models and encodes provider keys in alias routes', async () => {
+it('lists models and addresses alias routes by model row id', async () => {
   requestJson.mockResolvedValueOnce({ models: [] })
   await inferenceApi.listModels()
   expect(requestJson).toHaveBeenLastCalledWith('/api/admin/inference-api/models', {}, { signal: undefined })
 
   requestJson.mockResolvedValueOnce({ model: { alias: 'smart' } })
-  await inferenceApi.setAlias('llm codex/1', 'smart')
+  await inferenceApi.setAlias(7, 'smart')
   expect(requestJson).toHaveBeenLastCalledWith(
-    '/api/admin/inference-api/models/llm%20codex%2F1/alias',
+    '/api/admin/inference-api/models/7/alias',
     { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ alias: 'smart' }) },
     { signal: undefined },
   )
 
   requestJson.mockResolvedValueOnce(undefined)
-  await inferenceApi.deleteAlias('llm codex/1')
+  await inferenceApi.deleteAlias(7)
   expect(requestJson).toHaveBeenLastCalledWith(
-    '/api/admin/inference-api/models/llm%20codex%2F1/alias',
+    '/api/admin/inference-api/models/7/alias',
     { method: 'DELETE' },
     { signal: undefined },
   )

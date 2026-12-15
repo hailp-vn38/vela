@@ -105,15 +105,15 @@ async function loadRequests() {
 }
 
 function replaceModel(next: InferenceApiModel) {
-  models.value = models.value.map((model) => (model.provider_key === next.provider_key ? next : model))
+  models.value = models.value.map((model) => (model.id === next.id ? next : model))
 }
 
 // Alias editing
 
-const editingKey = ref<string | null>(null)
+const editingKey = ref<number | null>(null)
 const aliasDraft = ref('')
 const aliasServerError = ref('')
-const savingKey = ref<string | null>(null)
+const savingKey = ref<number | null>(null)
 
 const aliasDraftValid = computed(() => isValidAlias(aliasDraft.value))
 const aliasMessage = computed(() => {
@@ -123,7 +123,7 @@ const aliasMessage = computed(() => {
 })
 
 function startAliasEdit(model: InferenceApiModel) {
-  editingKey.value = model.provider_key
+  editingKey.value = model.id
   aliasDraft.value = model.alias ?? ''
   aliasServerError.value = ''
 }
@@ -147,10 +147,10 @@ function aliasErrorText(cause: unknown): string {
 
 async function saveAlias(model: InferenceApiModel) {
   if (!aliasDraftValid.value || savingKey.value) return
-  savingKey.value = model.provider_key
+  savingKey.value = model.id
   aliasServerError.value = ''
   try {
-    const res = await inferenceApi.setAlias(model.provider_key, aliasDraft.value)
+    const res = await inferenceApi.setAlias(model.id, aliasDraft.value)
     replaceModel(res.model)
     cancelAliasEdit()
     notify.success(t('inferenceApi.alias.saved'))
@@ -187,7 +187,7 @@ async function removeAlias() {
   if (!model) return
   pendingRemoval.value = null
   try {
-    await inferenceApi.deleteAlias(model.provider_key)
+    await inferenceApi.deleteAlias(model.id)
     replaceModel({ ...model, alias: null })
     notify.success(t('inferenceApi.alias.removed'))
   } catch (cause) {
@@ -196,7 +196,7 @@ async function removeAlias() {
 }
 
 function openPool(model: InferenceApiModel) {
-  void router.push({ name: 'llm-gateway-model', params: { providerKey: model.provider_key } })
+  void router.push({ name: 'llm-gateway-model', params: { modelId: model.id } })
 }
 
 // Create key
@@ -328,7 +328,7 @@ onMounted(() => {
           <ul v-else class="divide-y divide-border/60">
             <li
               v-for="model in models"
-              :key="model.provider_key"
+              :key="model.id"
               :data-model-id="model.model_id"
               class="grid gap-2 px-4 py-3 text-xs md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.6fr)_minmax(0,1.2fr)_auto] md:items-center md:gap-3"
             >
@@ -349,14 +349,14 @@ onMounted(() => {
               </div>
 
               <div class="min-w-0">
-                <template v-if="editingKey === model.provider_key">
+                <template v-if="editingKey === model.id">
                   <div class="flex items-center gap-1.5">
                     <input
                       v-focus
                       data-alias-input
                       :value="aliasDraft"
                       :placeholder="t('inferenceApi.alias.placeholder')"
-                      :disabled="savingKey === model.provider_key"
+                      :disabled="savingKey === model.id"
                       :aria-invalid="aliasDraft !== '' && !aliasDraftValid"
                       aria-label="Alias"
                       class="h-7 min-w-0 flex-1 rounded-md border bg-background px-2 font-mono text-xs"
@@ -368,7 +368,7 @@ onMounted(() => {
                       type="button"
                       data-action="save-alias"
                       :aria-label="t('inferenceApi.alias.save')"
-                      :disabled="!aliasDraftValid || savingKey === model.provider_key"
+                      :disabled="!aliasDraftValid || savingKey === model.id"
                       class="inline-flex size-7 items-center justify-center rounded-md border border-border text-success disabled:opacity-40"
                       @click="saveAlias(model)"
                     >
@@ -387,7 +387,7 @@ onMounted(() => {
                   <p v-if="aliasMessage" data-alias-error class="mt-1 text-[11px] text-danger">{{ aliasMessage }}</p>
                 </template>
                 <template v-else-if="model.alias">
-                  <span :data-alias-chip="model.provider_key" class="inline-flex max-w-full items-center rounded border border-studio-violet/30 bg-studio-violet/10 px-1.5 py-0.5 font-mono text-[11px] text-studio-violet">
+                  <span :data-alias-chip="model.id" class="inline-flex max-w-full items-center rounded border border-studio-violet/30 bg-studio-violet/10 px-1.5 py-0.5 font-mono text-[11px] text-studio-violet">
                     {{ model.alias }}
                   </span>
                 </template>
@@ -395,7 +395,7 @@ onMounted(() => {
                   v-else
                   type="button"
                   data-action="set-alias"
-                  :data-provider-key="model.provider_key"
+                  :data-model-id="model.id"
                   class="text-xs font-medium text-muted-foreground hover:text-foreground"
                   @click="startAliasEdit(model)"
                 >
@@ -403,7 +403,7 @@ onMounted(() => {
                 </button>
               </div>
 
-              <ActionMenu :label="t('inferenceApi.models.actions')" :data-model-actions="model.provider_key" class="justify-self-end">
+              <ActionMenu :label="t('inferenceApi.models.actions')" :data-model-actions="model.id" class="justify-self-end">
                 <template #trigger>
                   <MoreHorizontal class="size-4" aria-hidden="true" />
                 </template>
