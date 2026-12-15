@@ -1,6 +1,7 @@
 //! Facade for LLM calls on a gateway binding. A provider builds one `Gateway` and calls
 //! `open_chat` or `vision` on it; account selection, failover and the wire stay behind it.
 
+mod call;
 mod chat;
 mod options;
 mod vision;
