@@ -2,7 +2,6 @@ pub mod crawl;
 pub mod device;
 pub mod device_push;
 pub mod inference_api;
-pub mod llm_gateway;
 pub mod llm_usage;
 pub mod memory;
 pub(crate) mod news;
@@ -13,6 +12,7 @@ pub mod provider;
 pub mod system;
 pub mod task_flow;
 
+pub use ::llm_gateway;
 pub use device::{active_sessions as active_device_sessions, enrollment as device_enrollment};
 pub use notifications::reminder_scheduler;
 pub(crate) use provider::test_credentials;
