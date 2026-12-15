@@ -47,7 +47,6 @@ impl BrowserRuntimeConfig {
         );
         for (role, endpoint) in [
             (BrowserRole::Crawl, &config.crawl),
-            (BrowserRole::Trusted, &config.trusted),
             (BrowserRole::SiteAuth, &config.site_auth),
             (BrowserRole::News, &config.news),
         ] {

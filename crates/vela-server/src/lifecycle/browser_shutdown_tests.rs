@@ -10,12 +10,12 @@ use browser::{
 async fn browser_shutdown_stops_acquisition_then_closes_tracked_sessions() {
     let fake = FakeBrowser::new();
     let config = BrowserRuntimeConfig::new(2, Duration::from_secs(1))
-        .with_adapter(BrowserRole::Trusted, Arc::new(fake.clone()));
+        .with_adapter(BrowserRole::Crawl, Arc::new(fake.clone()));
     let (browser, control) = local_runtime(config);
     let lifecycle = RuntimeLifecycle::new(Duration::from_secs(1));
     lifecycle.observe_browser_runtime(&control);
     let request = SessionRequest {
-        role: BrowserRole::Trusted,
+        role: BrowserRole::Crawl,
         cookies: Vec::new(),
         block_resources: Vec::new(),
         allowed_hosts: Vec::new(),

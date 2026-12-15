@@ -95,11 +95,11 @@ async fn browser_unconfigured_role_is_unavailable() {
     let runtime = runtime(&fake, 1);
 
     assert!(matches!(
-        runtime.availability(BrowserRole::Trusted),
+        runtime.availability(BrowserRole::News),
         super::BrowserAvailability::Unavailable { .. }
     ));
     assert!(matches!(
-        runtime.open_session(request(BrowserRole::Trusted)).await,
+        runtime.open_session(request(BrowserRole::News)).await,
         Err(BrowserError::Unavailable(_))
     ));
     assert!(fake.calls().is_empty());
@@ -321,7 +321,7 @@ fn browser_shared_registry_is_unavailable_before_init_and_ignores_later_init() {
     assert!(registry.init(BrowserRuntimeConfig::default()));
     assert!(!registry.init(BrowserRuntimeConfig::default()));
     assert!(matches!(
-        registry.shared().availability(BrowserRole::Trusted),
+        registry.shared().availability(BrowserRole::News),
         super::BrowserAvailability::Unavailable { .. }
     ));
 }
@@ -335,7 +335,6 @@ fn browser_runtime_config_builds_adapters_for_configured_roles() {
             kind: "connect".into(),
             endpoint: "http://localhost:9222".into(),
         }),
-        trusted: None,
         site_auth: None,
         news: Some(crate::BrowserEndpointConfig {
             kind: "connect".into(),
@@ -353,7 +352,7 @@ fn browser_runtime_config_builds_adapters_for_configured_roles() {
         BrowserAvailability::Available
     );
     assert!(matches!(
-        runtime.availability(BrowserRole::Trusted),
+        runtime.availability(BrowserRole::SiteAuth),
         BrowserAvailability::Unavailable { .. }
     ));
 }
@@ -364,7 +363,6 @@ fn browser_runtime_config_builds_site_auth_adapter() {
         max_sessions: 2,
         acquire_timeout_secs: 3,
         crawl: None,
-        trusted: None,
         site_auth: Some(crate::BrowserEndpointConfig {
             kind: "connect".into(),
             endpoint: "http://localhost:9223".into(),

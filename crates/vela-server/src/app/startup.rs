@@ -158,10 +158,7 @@ impl Startup {
         let browser_runtime = BrowserRuntimeConfig::from_browser_config(&config.browser)
             .map_err(BootstrapError::WorkerRuntime)?;
         let browser_control = browser::init_with_control(browser_runtime);
-        if config.browser.crawl.is_some()
-            || config.browser.trusted.is_some()
-            || config.browser.site_auth.is_some()
-        {
+        if config.browser.crawl.is_some() || config.browser.site_auth.is_some() {
             lifecycle.observe_browser_runtime(&browser_control);
         }
         let database = Database::connect(&config.database).await?;

@@ -106,7 +106,7 @@ async fn enable_lifecycle_events(socket: &mut TestSocket) {
 
 fn request() -> SessionRequest {
     SessionRequest {
-        role: BrowserRole::Trusted,
+        role: BrowserRole::Crawl,
         cookies: Vec::new(),
         block_resources: Vec::new(),
         allowed_hosts: Vec::new(),
