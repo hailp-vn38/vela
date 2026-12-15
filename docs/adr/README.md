@@ -14,7 +14,7 @@ Các quyết định kiến trúc (Architecture Decision Record) của project, 
 
 Trạng thái được trích tự động từ dòng "Status" của từng file và chuẩn hóa; khi cần chính xác, đọc dòng đó trong ADR. **Runtime hiện hành của Task, Wiki và Reminder theo [ADR 0127](0127-orchestrator-flow-task-and-wiki-runtime.md)**, thay thế phần lớn các ADR về Job/plugin cũ (0093–0126). [ADR 0166](0166-orchestrator-wiki-workspace-crates.md) và [ADR 0167](0167-autoflow-one-task-per-source.md) đã được chấp nhận để thay runtime này, chưa triển khai (hiệu lực khi mã chuyển xong).
 
-Thêm ADR mới: tạo `NNNN-tên-ngắn.md` với số kế tiếp (hiện cao nhất là 0168), có tiêu đề `# ADR NNNN — …`, dòng `Status:` và phần Decision/Consequences.
+Thêm ADR mới: tạo `NNNN-tên-ngắn.md` với số kế tiếp (hiện cao nhất là 0169), có tiêu đề `# ADR NNNN — …`, dòng `Status:` và phần Decision/Consequences.
 
 ## Nền tảng và kiến trúc
 
@@ -89,15 +89,16 @@ Thêm ADR mới: tạo `NNNN-tên-ngắn.md` với số kế tiếp (hiện cao 
 | [0086](0086-source-qualified-template-provider-bindings.md) | Source-qualified Template Provider bindings | Chấp nhận |  |
 | [0096](0096-background-llm-with-voice-reservation.md) | Two global Background LLM Providers with Voice capacity reservation | Chấp nhận |  |
 | [0099](0099-agent-job-responses-provider-routing.md) | Workload-aware OpenAI LLM routing: Voice Chat, Agent Job Responses | Chấp nhận |  |
-| [0130](0130-internal-llm-gateway-oauth-account-pools.md) | Internal LLM Gateway with OAuth Account Pools and Out-of-Band Snapshot Renewal | Chấp nhận | 0156 |
+| [0130](0130-internal-llm-gateway-oauth-account-pools.md) | Internal LLM Gateway with OAuth Account Pools and Out-of-Band Snapshot Renewal | Chấp nhận | 0156; adapter và binding thay bởi 0169 |
 | [0132](0132-single-watchdog-three-limit-timeout-model.md) | Single Watchdog with Three-Limit Request Timeout Model | Chấp nhận |  |
 | [0151](0151-in-memory-provider-health-and-usage-based-probe-schedule.md) | Provider Health trong RAM và lịch Probe theo mức sử dụng | Chấp nhận |  |
 | [0152](0152-llm-usage-ledger-hourly-aggregates.md) | LLM Usage Ledger theo bucket giờ | Chấp nhận |  |
 | [0154](0154-shared-slot-core-for-pinned-workers.md) | Lõi slot chung cho worker ASR và VAD có pin | Chấp nhận |  |
 | [0155](0155-bounded-admission-wait-for-voice.md) | Admission Wait có hạn cho Voice | Chấp nhận |  |
 | [0156](0156-gateway-call-owns-refresh-and-failover.md) | Gateway Call sở hữu refresh và failover | Đề xuất |  |
-| [0160](0160-inference-api.md) | Inference API: mở Pool Model cho client ngoài theo wire format OpenAI | Chấp nhận |  |
+| [0160](0160-inference-api.md) | Inference API: mở Pool Model cho client ngoài theo wire format OpenAI | Chấp nhận | Đổi Pool Model thành Gateway Model: xem 0169 |
 | [0165](0165-adaptive-provider-runtime-memory-admission.md) | Provider Runtime Manager tự học bộ nhớ, không cần bảng estimate trong config | Chấp nhận |  |
+| [0169](0169-llm-gateway-crate-and-single-provider.md) | LLM Gateway là một crate và một provider; model ref `<vendor>/<model>` | Chấp nhận |  |
 
 ## Device, enrollment, reminder, push
 
