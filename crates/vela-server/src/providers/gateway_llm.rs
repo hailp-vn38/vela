@@ -151,6 +151,7 @@ impl GatewayLlmProvider {
         let mode = CallMode {
             strict_completion: false,
             force_reasoning,
+            ..CallMode::default()
         };
         self.open_chat_stream_call(&request, mode)
             .await
