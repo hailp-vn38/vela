@@ -53,6 +53,7 @@ Admin có thể đặt thêm **API Model Alias** cho một Gateway Model (ví d�
 - Khớp `[a-z0-9][a-z0-9._-]{0,63}`, không chứa `/`.
 - Không được trùng một API Model Id đang có.
 - Một Gateway Model có tối đa một alias.
+- Xóa Gateway Model đang có alias bị từ chối với `409 gateway_model_aliased`; body liệt kê alias trong `error.aliases`. Xóa alias trước, rồi xóa model.
 
 Đặt alias trên Admin Web (**Inference API → Tổng quan**, cột Models) hoặc gọi API với `{id}` là id số của dòng model (trường `id` trong `GET /api/admin/llm-gateway/models`):
 

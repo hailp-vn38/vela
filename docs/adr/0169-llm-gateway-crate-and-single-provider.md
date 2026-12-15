@@ -32,7 +32,8 @@ LLM Gateway nằm trong `vela-server` ở hai nơi: `services/llm_gateway` (tài
 ## Consequences
 
 - Sửa wire hoặc lease chỉ biên dịch lại `llm-gateway` và các crate phía trên. Số đo nằm trong [đánh giá tách crate](../vela-server-build-split-assessment.md), mục "Cách đo lại".
-- Mỗi ref có một nguồn cấu hình là `llm_gateway_models`. Model thêm hoặc sửa khi đang chạy có hiệu lực ở catalog agent và Inference API. Runtime nền (`ProviderCatalog`) chỉ dựng lúc khởi động.
+- Mỗi ref có một nguồn cấu hình là `llm_gateway_models`. Model thêm hoặc sửa khi đang chạy có hiệu lực ở catalog agent, Inference API, runtime nền và knowledge: runtime `gateway:` được dựng từ dòng ở lần dùng đầu tiên qua `ProviderRuntimeManager`, nên không cần khởi động lại. Model tắt bị từ chối ở mỗi lời gọi (G5), kể cả khi runtime đã dựng trước đó.
+- Xóa model đang có alias Inference API bị từ chối (409), để alias không mất lặng lẽ. Chỉ lần nhập backup kiểu `replace` mới xóa theo cascade.
 - Một dòng cũ không chuyển được (ví dụ tài khoản đã mất) được ghi log và giữ nguyên trong bảng, nhưng sau khi adapter bị gỡ thì không còn gọi được. File config có instance cũ phải được chuyển bằng tay trước khi khởi động.
 - Backup chứa `llm_gateway_models`. Nhập một backup cũ sẽ chạy lại migration.
 - Chi tiết kỹ thuật nằm trong `.scratch/llm-gateway-crate/spec.md`.

@@ -46,7 +46,7 @@ Model dùng qua gateway là một dòng trong `llm_gateway_models`, định danh
 | `<vendor>/<model>` | Gọi qua pool của vendor: chọn tài khoản khỏe, failover khi lỗi |
 | `<vendor>/<model>@<account_key>` | Luôn dùng một tài khoản |
 
-Quản lý model qua Admin API: `GET|POST /llm-gateway/models`, `PUT|DELETE /llm-gateway/models/{id}` (`{id}` là id của dòng). `PUT` thay toàn bộ dòng, kể cả trạng thái bật/tắt. Model tắt không gọi được: lời gọi bị từ chối trước khi tới upstream.
+Quản lý model qua Admin API: `GET|POST /llm-gateway/models`, `PUT|DELETE /llm-gateway/models/{id}` (`{id}` là id của dòng). `PUT` thay toàn bộ dòng, kể cả trạng thái bật/tắt. Model tắt không gọi được: lời gọi bị từ chối trước khi tới upstream. Xóa model đang có alias Inference API bị từ chối với `409 gateway_model_aliased`; xóa alias trước.
 
 Agent, template, tin tức, knowledge và cài đặt nền chọn model bằng provider ref `gateway:<model ref>`, ví dụ `gateway:cx/gpt-6-luna`. Ref này chỉ đọc cấu hình từ `llm_gateway_models`, không đọc bảng `providers` hay file config. Dùng model trong Inference API: xem [inference-api](../api/inference-api.md).
 
