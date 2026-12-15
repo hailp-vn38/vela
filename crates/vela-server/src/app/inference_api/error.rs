@@ -26,16 +26,6 @@ pub(super) fn body(cause: &InferenceError) -> (StatusCode, Value) {
             "The requested model does not exist.".to_owned(),
             None,
         ),
-        InferenceError::AmbiguousModel(ids) => (
-            StatusCode::BAD_REQUEST,
-            "invalid_request_error",
-            "ambiguous_model",
-            format!(
-                "The model name matches several models. Use one of: {}.",
-                ids.join(", ")
-            ),
-            None,
-        ),
         InferenceError::InvalidRequest { param } => (
             StatusCode::BAD_REQUEST,
             "invalid_request_error",

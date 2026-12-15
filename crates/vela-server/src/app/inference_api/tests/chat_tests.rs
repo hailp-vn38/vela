@@ -1,22 +1,13 @@
 //! `POST /v1/chat/completions` through a fake provider behind the real runtime manager, with
 //! real SQLite and real HTTP. Seam 2 (`InferenceApi::run`) and seam 3 (HTTP) live here.
 
-use super::{Harness, chat_pool_model, create_key, insert_pool_model, spawn_with};
+use super::{Harness, create_key, insert_gateway_model, spawn, spawn_with};
 use crate::{
-    database::DesiredProvider,
-    lifecycle::AdmissionGate,
     providers::{
-        LlmError, LlmEvent, LlmProvider, RuntimeCatalog,
+        LlmError, LlmEvent, LlmProvider,
         llm::{LlmEventStream, LlmRequest, TokenUsage, ToolCall},
     },
-    services::{
-        inference_api::Caller,
-        provider_runtime::{
-            PreparedRuntime, ProviderRuntimeManager, RuntimeError, RuntimeLimits,
-            RuntimeMaterializer, RuntimeResource,
-        },
-    },
-    workers::{LlmRuntime, ProviderRuntimeAdmission},
+    services::inference_api::{Caller, InferenceError, ModelProviderSource, catalog::ApiModel},
 };
 use futures_util::{Stream, StreamExt};
 use reqwest::StatusCode;
@@ -124,83 +115,34 @@ impl Drop for Scripted {
     }
 }
 
-struct ScriptedResource(Option<RuntimeCatalog>);
+/// Answers every model with one fake provider and records the model id each call asked for.
+pub(super) struct FixedSource {
+    provider: Arc<dyn LlmProvider>,
+    pub(super) asked: Mutex<Vec<String>>,
+}
 
-impl RuntimeResource for ScriptedResource {
-    fn unload(&self) -> bool {
-        true
-    }
-
-    fn runtimes(&self) -> Option<RuntimeCatalog> {
-        self.0.clone()
+impl FixedSource {
+    pub(super) fn new(provider: Arc<dyn LlmProvider>) -> Self {
+        Self {
+            provider,
+            asked: Mutex::new(Vec::new()),
+        }
     }
 }
 
-struct FakeMaterializer(Arc<dyn LlmProvider>);
-
-impl RuntimeMaterializer for FakeMaterializer {
-    fn memory_profile(
-        &self,
-        _: &DesiredProvider,
-    ) -> Result<crate::services::provider_runtime::MemoryProfile, RuntimeError> {
-        Ok(crate::services::provider_runtime::MemoryProfile::configured(1))
-    }
-
-    fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
-        Ok(1)
-    }
-
-    fn build(
-        &self,
-        snapshot: &DesiredProvider,
-        _: Option<PreparedRuntime>,
-        _: ProviderRuntimeAdmission,
-    ) -> Result<Arc<dyn RuntimeResource>, RuntimeError> {
-        let mut runtimes = RuntimeCatalog::default();
-        runtimes.llm.insert(
-            snapshot.key.clone(),
-            Arc::new(LlmRuntime::new(
-                Arc::clone(&self.0),
-                1,
-                Duration::from_secs(60),
-            )),
-        );
-        Ok(Arc::new(ScriptedResource(Some(runtimes))))
+impl ModelProviderSource for FixedSource {
+    fn provider_for(&self, model: &ApiModel) -> Result<Arc<dyn LlmProvider>, InferenceError> {
+        self.asked.lock().unwrap().push(model.model_id.clone());
+        Ok(Arc::clone(&self.provider))
     }
 }
 
-pub(super) fn manager(provider: Arc<dyn LlmProvider>) -> Arc<ProviderRuntimeManager> {
-    ProviderRuntimeManager::new(
-        RuntimeLimits {
-            max_parallel_loads: 1,
-            max_pending_loads: 0,
-            max_waiters: 8,
-            max_resident_bytes: Some(8),
-            max_resources: 8,
-            max_version_entries: 16,
-            admission_timeout_ms: 1_000,
-            failure_cooldown_ms: 10,
-            idle_ttl_ms: 60_000,
-        },
-        Arc::new(FakeMaterializer(provider)),
-        AdmissionGate::open(),
-        Arc::new(crate::services::provider::runtime::FixedMemoryProbe::large()),
-    )
-    .unwrap()
-}
-
-/// One Pool Model `anthropic/claude-test` answering through `outcomes`.
+/// One gateway model `cc/claude-test` answering through `outcomes`.
 pub(super) async fn harness_with(outcomes: Vec<Outcome>) -> (Harness, Arc<FakeLlm>) {
     let fake = FakeLlm::new(outcomes);
     let provider: Arc<dyn LlmProvider> = fake.clone();
     let h = spawn_with(true, Some(provider)).await;
-    insert_pool_model(
-        &h.pool,
-        "anthropic_claude",
-        chat_pool_model("anthropic", "claude-test"),
-        true,
-    )
-    .await;
+    insert_gateway_model(&h.pool, "cc/claude-test", true, &["chat"]).await;
     (h, fake)
 }
 
@@ -235,7 +177,7 @@ async fn post_chat(h: &Harness, secret: &str, body: Value) -> reqwest::Response 
 }
 
 fn user_turn(text: &str) -> Value {
-    json!({"model": "anthropic/claude-test", "messages": [{"role": "user", "content": text}]})
+    json!({"model": "cc/claude-test", "messages": [{"role": "user", "content": text}]})
 }
 
 /// Frames of an SSE body, each `data:` payload in order.
@@ -247,32 +189,10 @@ fn sse_payloads(body: &str) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn c1_dropping_the_stream_returns_the_pool_model_lease() {
-    let (h, _fake) = harness_with(vec![Outcome::Hang(vec![LlmEvent::TextDelta("a".into())])]).await;
-    let runtime = h.runtime.clone().unwrap();
-    let (key_id, _) = create_key(&h, "machine").await;
-    let model = h.api.resolve("anthropic/claude-test").await.unwrap();
-    let mut stream = h
-        .api
-        .run(
-            &Caller { key_id },
-            &model,
-            LlmRequest::text_turn("hi".into()),
-        )
-        .await
-        .unwrap();
-    stream.next().await.unwrap().unwrap();
-
-    assert_eq!(runtime.accounting().active_leases, 1);
-    drop(stream);
-    assert_eq!(runtime.accounting().active_leases, 0);
-}
-
-#[tokio::test]
 async fn c1_upstream_stream_is_dropped_with_the_inference_stream() {
     let (h, fake) = harness_with(vec![Outcome::Hang(vec![LlmEvent::TextDelta("a".into())])]).await;
     let (key_id, _) = create_key(&h, "machine").await;
-    let model = h.api.resolve("anthropic/claude-test").await.unwrap();
+    let model = h.api.resolve("cc/claude-test").await.unwrap();
     let mut stream = h
         .api
         .run(
@@ -301,7 +221,7 @@ async fn c2_usage_recorded_once_on_success() {
     ])])
     .await;
     let (key_id, _) = create_key(&h, "machine").await;
-    let model = h.api.resolve("anthropic/claude-test").await.unwrap();
+    let model = h.api.resolve("cc/claude-test").await.unwrap();
     let mut stream = h
         .api
         .run(
@@ -319,7 +239,7 @@ async fn c2_usage_recorded_once_on_success() {
     h.api.flush_usage().await.unwrap();
     assert_eq!(
         usage_totals(&h.pool).await,
-        vec![("anthropic/claude-test".into(), 1, 0, 0, 7)]
+        vec![("cc/claude-test".into(), 1, 0, 0, 7)]
     );
 }
 
@@ -327,7 +247,7 @@ async fn c2_usage_recorded_once_on_success() {
 async fn c2_usage_recorded_once_on_client_disconnect() {
     let (h, _fake) = harness_with(vec![Outcome::Hang(vec![LlmEvent::TextDelta("a".into())])]).await;
     let (key_id, _) = create_key(&h, "machine").await;
-    let model = h.api.resolve("anthropic/claude-test").await.unwrap();
+    let model = h.api.resolve("cc/claude-test").await.unwrap();
     let mut stream = h
         .api
         .run(
@@ -343,7 +263,7 @@ async fn c2_usage_recorded_once_on_client_disconnect() {
     h.api.flush_usage().await.unwrap();
     assert_eq!(
         usage_totals(&h.pool).await,
-        vec![("anthropic/claude-test".into(), 1, 1, 0, 0)]
+        vec![("cc/claude-test".into(), 1, 1, 0, 0)]
     );
 }
 
@@ -351,7 +271,7 @@ async fn c2_usage_recorded_once_on_client_disconnect() {
 async fn c2_usage_recorded_once_when_upstream_fails_before_first_event() {
     let (h, _fake) = harness_with(vec![Outcome::FailBefore(LlmError::Failed)]).await;
     let (key_id, _) = create_key(&h, "machine").await;
-    let model = h.api.resolve("anthropic/claude-test").await.unwrap();
+    let model = h.api.resolve("cc/claude-test").await.unwrap();
 
     let started = h
         .api
@@ -366,7 +286,7 @@ async fn c2_usage_recorded_once_when_upstream_fails_before_first_event() {
     h.api.flush_usage().await.unwrap();
     assert_eq!(
         usage_totals(&h.pool).await,
-        vec![("anthropic/claude-test".into(), 1, 1, 0, 0)]
+        vec![("cc/claude-test".into(), 1, 1, 0, 0)]
     );
 }
 
@@ -378,7 +298,7 @@ async fn c2_missing_upstream_usage_is_unknown_not_zero() {
     ])])
     .await;
     let (key_id, _) = create_key(&h, "machine").await;
-    let model = h.api.resolve("anthropic/claude-test").await.unwrap();
+    let model = h.api.resolve("cc/claude-test").await.unwrap();
     let mut stream = h
         .api
         .run(
@@ -396,7 +316,7 @@ async fn c2_missing_upstream_usage_is_unknown_not_zero() {
     h.api.flush_usage().await.unwrap();
     assert_eq!(
         usage_totals(&h.pool).await,
-        vec![("anthropic/claude-test".into(), 1, 0, 1, 0)]
+        vec![("cc/claude-test".into(), 1, 0, 1, 0)]
     );
 }
 
@@ -415,7 +335,7 @@ async fn chat_non_stream_answers_with_chat_completion_and_counts_usage_once() {
     assert!(resp.headers().get("x-request-id").is_some());
     let body: Value = resp.json().await.unwrap();
     assert_eq!(body["object"], "chat.completion");
-    assert_eq!(body["model"], "anthropic/claude-test");
+    assert_eq!(body["model"], "cc/claude-test");
     assert_eq!(body["choices"][0]["message"]["content"], "Hello");
     assert_eq!(body["choices"][0]["finish_reason"], "stop");
     assert_eq!(body["usage"]["total_tokens"], 10);
@@ -427,7 +347,7 @@ async fn chat_non_stream_answers_with_chat_completion_and_counts_usage_once() {
     h.api.flush_usage().await.unwrap();
     assert_eq!(
         usage_totals(&h.pool).await,
-        vec![("anthropic/claude-test".into(), 1, 0, 0, 7)]
+        vec![("cc/claude-test".into(), 1, 0, 0, 7)]
     );
 }
 
@@ -456,7 +376,7 @@ async fn chat_tool_call_round_trip_sends_the_tool_result_back() {
         &h,
         &secret,
         json!({
-            "model": "anthropic/claude-test",
+            "model": "cc/claude-test",
             "messages": [{"role": "user", "content": "weather?"}],
             "tools": [weather_tool],
         }),
@@ -470,7 +390,7 @@ async fn chat_tool_call_round_trip_sends_the_tool_result_back() {
     );
 
     let second = post_chat(&h, &secret, json!({
-        "model": "anthropic/claude-test",
+        "model": "cc/claude-test",
         "messages": [
             {"role": "user", "content": "weather?"},
             {"role": "assistant", "content": null, "tool_calls": [
@@ -516,7 +436,7 @@ async fn chat_stream_sse_parses_chunks_and_ends_with_done() {
         &h,
         &secret,
         json!({
-            "model": "anthropic/claude-test",
+            "model": "cc/claude-test",
             "stream": true,
             "messages": [{"role": "user", "content": "hi"}],
         }),
@@ -589,7 +509,7 @@ async fn c3_failure_after_first_event_keeps_status_200_and_reports_in_stream() {
         &h,
         &secret,
         json!({
-            "model": "anthropic/claude-test",
+            "model": "cc/claude-test",
             "stream": true,
             "messages": [{"role": "user", "content": "hi"}],
         }),
@@ -612,7 +532,7 @@ async fn chat_image_part_is_400_unsupported_content_without_calling_upstream() {
         &h,
         &secret,
         json!({
-            "model": "anthropic/claude-test",
+            "model": "cc/claude-test",
             "messages": [{"role": "user", "content": [
                 {"type": "image_url", "image_url": {"url": "https://example.test/a.png"}}
             ]}],
@@ -623,4 +543,44 @@ async fn chat_image_part_is_400_unsupported_content_without_calling_upstream() {
     let body: Value = resp.json().await.unwrap();
     assert_eq!(body["error"]["code"], "unsupported_content");
     assert!(fake.requests.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn g2_every_spelling_of_a_model_calls_the_same_gateway_model() {
+    let fake = FakeLlm::new(
+        (0..4)
+            .map(|_| Outcome::Events(vec![LlmEvent::TextDelta("a".into()), LlmEvent::Finished]))
+            .collect(),
+    );
+    let h = spawn(true).await;
+    let source = Arc::new(FixedSource::new(fake.clone()));
+    h.api.attach_model_source(source.clone());
+    insert_gateway_model(&h.pool, "cx/gpt-6-luna", true, &["chat"]).await;
+    sqlx::query(
+        "INSERT INTO inference_api_aliases (alias, provider_id, model_ref, created_at) \
+         VALUES ('luna', NULL, 'cx/gpt-6-luna', 1)",
+    )
+    .execute(&h.pool)
+    .await
+    .unwrap();
+    let (_, secret) = create_key(&h, "machine").await;
+
+    for requested in [
+        "cx/gpt-6-luna",
+        "openai_codex/gpt-6-luna",
+        "CX/gpt-6-luna",
+        "luna",
+    ] {
+        let resp = post_chat(
+            &h,
+            &secret,
+            json!({"model": requested, "messages": [{"role": "user", "content": "hi"}]}),
+        )
+        .await;
+        assert_eq!(resp.status(), StatusCode::OK, "{requested}");
+    }
+    assert_eq!(
+        *source.asked.lock().unwrap(),
+        vec!["cx/gpt-6-luna"; 4]
+    );
 }

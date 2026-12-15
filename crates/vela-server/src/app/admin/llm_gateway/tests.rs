@@ -374,8 +374,7 @@ async fn admin_llm_gateway_routes_and_provider_binding_lifecycle() {
     let del_body: Value = del_ok.json().await.unwrap();
     assert_eq!(del_body["deleted"], true);
 
-    // 6. Pool Detail & Pool Model CRUD via HTTP routes
-    // (`GET /llm-gateway/pools/openai_codex` already contains the `prov_key` provider from step 5)
+    // 6. Pool detail lists model rows only; the legacy `prov_key` provider is not a model row.
     let pool_resp = client
         .get(format!("{base}/llm-gateway/pools/openai_codex"))
         .bearer_auth(&web_token)
@@ -385,7 +384,7 @@ async fn admin_llm_gateway_routes_and_provider_binding_lifecycle() {
     assert_eq!(pool_resp.status(), StatusCode::OK);
     let pool_body: Value = pool_resp.json().await.unwrap();
     assert_eq!(pool_body["pool"]["vendor"], "openai_codex");
-    assert_eq!(pool_body["pool"]["models"].as_array().unwrap().len(), 1);
+    assert_eq!(pool_body["pool"]["models"].as_array().unwrap().len(), 0);
     assert!(
         !pool_body["pool"]["preset_models"]
             .as_array()
@@ -393,17 +392,16 @@ async fn admin_llm_gateway_routes_and_provider_binding_lifecycle() {
             .is_empty()
     );
 
-    // Add a new model directly into the Anthropic pool
+    // Create a model row, addressed by its id afterwards.
     let create_model_resp = client
-        .post(format!("{base}/llm-gateway/pools/anthropic/models"))
+        .post(format!("{base}/llm-gateway/models"))
         .bearer_auth(&web_token)
         .json(&json!({
-            "model": "claude-sonnet-4-20250514",
+            "model_ref": "cc/claude-sonnet-4-20250514",
             "display_name": "Claude Sonnet 4 Pool",
             "tags": ["chat", "reasoning", "vision"],
             "max_tokens": 8192,
             "context_limit_tokens": 200000,
-            "timeout_ms": 60000,
             "enabled": true
         }))
         .send()
@@ -411,55 +409,46 @@ async fn admin_llm_gateway_routes_and_provider_binding_lifecycle() {
         .unwrap();
     assert_eq!(create_model_resp.status(), StatusCode::CREATED);
     let created_model_body: Value = create_model_resp.json().await.unwrap();
-    let anthropic_model_key = created_model_body["model"]["provider_key"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let model_id = created_model_body["model"]["id"].as_i64().unwrap();
     assert_eq!(
-        created_model_body["model"]["gateway_binding"],
-        "pool:anthropic"
+        created_model_body["model"]["model_ref"],
+        "cc/claude-sonnet-4-20250514"
     );
-    assert_eq!(
-        created_model_body["model"]["model"],
-        "claude-sonnet-4-20250514"
-    );
+    assert_eq!(created_model_body["model"]["vendor"], "anthropic");
     assert_eq!(created_model_body["model"]["max_tokens"], 8192);
 
-    // Edit the model in the Anthropic pool
-    let patch_model_resp = client
-        .patch(format!(
-            "{base}/llm-gateway/pools/anthropic/models/{anthropic_model_key}"
-        ))
+    // Replace the row: a new ref, name and state under the same id.
+    let replace_model_resp = client
+        .put(format!("{base}/llm-gateway/models/{model_id}"))
         .bearer_auth(&web_token)
         .json(&json!({
-            "model": "claude-opus-4-20250514",
+            "model_ref": "cc/claude-opus-4-20250514",
             "display_name": "Claude Opus 4 Pool",
-            "max_tokens": null,
+            "tags": ["chat"],
             "enabled": false
         }))
         .send()
         .await
         .unwrap();
-    assert_eq!(patch_model_resp.status(), StatusCode::OK);
-    let patched_model_body: Value = patch_model_resp.json().await.unwrap();
+    assert_eq!(replace_model_resp.status(), StatusCode::OK);
+    let replaced_model_body: Value = replace_model_resp.json().await.unwrap();
+    assert_eq!(replaced_model_body["model"]["id"], model_id);
     assert_eq!(
-        patched_model_body["model"]["model"],
-        "claude-opus-4-20250514"
+        replaced_model_body["model"]["model_ref"],
+        "cc/claude-opus-4-20250514"
     );
-    assert_eq!(
-        patched_model_body["model"]["display_name"],
-        "Claude Opus 4 Pool"
-    );
-    assert!(patched_model_body["model"]["max_tokens"].is_null());
-    assert_eq!(patched_model_body["model"]["enabled"], false);
+    assert_eq!(replaced_model_body["model"]["display_name"], "Claude Opus 4 Pool");
+    assert_eq!(replaced_model_body["model"]["enabled"], false);
+    assert!(replaced_model_body["model"]["max_tokens"].is_null());
 
-    // Re-enable the Anthropic pool model so it can be bound to a template
+    // Re-enable the model so it can be bound to a template.
     let reenable_model_resp = client
-        .patch(format!(
-            "{base}/llm-gateway/pools/anthropic/models/{anthropic_model_key}"
-        ))
+        .put(format!("{base}/llm-gateway/models/{model_id}"))
         .bearer_auth(&web_token)
         .json(&json!({
+            "model_ref": "cc/claude-opus-4-20250514",
+            "display_name": "Claude Opus 4 Pool",
+            "tags": ["chat"],
             "enabled": true
         }))
         .send()
@@ -467,7 +456,7 @@ async fn admin_llm_gateway_routes_and_provider_binding_lifecycle() {
         .unwrap();
     assert_eq!(reenable_model_resp.status(), StatusCode::OK);
 
-    // Bind a template to the Anthropic pool model and verify DELETE returns 409 Conflict (gateway_pool_model_in_use)
+    // Bind a template to the model and verify DELETE returns 409 Conflict (gateway_pool_model_in_use).
     let create_tpl_resp = client
         .post(format!("{base}/templates"))
         .bearer_auth(&web_token)
@@ -487,7 +476,7 @@ async fn admin_llm_gateway_routes_and_provider_binding_lifecycle() {
         .bearer_auth(&web_token)
         .header("if-match", "\"1\"")
         .json(&json!({
-            "provider_key": anthropic_model_key
+            "provider_key": "gateway:cc/claude-opus-4-20250514"
         }))
         .send()
         .await
@@ -495,9 +484,7 @@ async fn admin_llm_gateway_routes_and_provider_binding_lifecycle() {
     assert_eq!(bind_tpl_resp.status(), StatusCode::OK);
 
     let delete_in_use_resp = client
-        .delete(format!(
-            "{base}/llm-gateway/pools/anthropic/models/{anthropic_model_key}"
-        ))
+        .delete(format!("{base}/llm-gateway/models/{model_id}"))
         .bearer_auth(&web_token)
         .send()
         .await
@@ -522,11 +509,9 @@ async fn admin_llm_gateway_routes_and_provider_binding_lifecycle() {
         .unwrap();
     assert_eq!(unbind_tpl_resp.status(), StatusCode::OK);
 
-    // Delete the model from the Anthropic pool after unbinding
+    // Delete the model after unbinding.
     let delete_model_resp = client
-        .delete(format!(
-            "{base}/llm-gateway/pools/anthropic/models/{anthropic_model_key}"
-        ))
+        .delete(format!("{base}/llm-gateway/models/{model_id}"))
         .bearer_auth(&web_token)
         .send()
         .await
