@@ -7,9 +7,15 @@ use serde_json::Value;
 use super::super::migrate;
 use super::fixtures::*;
 use crate::{
+    config::OrchestratorSectionConfig,
     providers::config_catalog::ProviderRef,
-    services::llm_gateway::{GatewayModels, ModelRef},
+    services::{
+        inference_api::InferenceApi,
+        llm_gateway::{GatewayModels, ModelRef},
+        task_flow::gateway_model_entries,
+    },
 };
+use tokio_util::sync::CancellationToken;
 
 #[tokio::test]
 async fn old_ref_is_rewritten_in_every_stored_place() {
@@ -84,6 +90,8 @@ async fn old_ref_is_rewritten_in_every_stored_place() {
     assert_eq!(news_value, gem);
     assert_eq!(provider_enabled(pool, "llm_gem").await, 0);
     assert_eq!(provider_enabled(pool, "llm_plain").await, 1);
+    let catalog = gateway_model_entries(&database, &OrchestratorSectionConfig::default()).await;
+    assert!(catalog.iter().any(|entry| entry.provider_ref == gem));
 }
 
 #[tokio::test]
@@ -109,6 +117,8 @@ async fn config_gateway_instance_ref_is_rewritten_and_plain_instance_is_not() {
             .expect("background");
     assert_eq!(orchestrator, "config:llm:plain");
     assert_eq!(worker, "gateway:cx/gpt-6-luna");
+    let catalog = gateway_model_entries(&database, &OrchestratorSectionConfig::default()).await;
+    assert!(catalog.iter().any(|entry| entry.provider_ref == worker));
     assert_eq!(
         model_row(pool, "cx/gpt-6-luna").await,
         Some(("cfg_gw".to_owned(), 1, r#"["chat"]"#.to_owned()))
@@ -159,6 +169,9 @@ async fn alias_keeps_its_model_and_usage_follows_the_canonical_ref() {
         .await
         .expect("llm usage");
     assert_eq!(llm, ("gateway:cx/gpt-6-luna".to_owned(), None, 1));
+    let api = InferenceApi::new(Some(database.clone()), CancellationToken::new());
+    let resolved = api.resolve("gpt6").await.expect("the alias still resolves");
+    assert_eq!(resolved.model_id, "cx/gpt-6-luna");
     let model = GatewayModels::new(Some(pool.clone()))
         .get(&ModelRef::parse("cx/gpt-6-luna").expect("ref"))
         .await
