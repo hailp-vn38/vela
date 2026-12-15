@@ -58,7 +58,15 @@ jwt_secret = "llm-gateway-test-jwt-signing-secret-0123456789"
     for vendor in GatewayVendor::ALL {
         drivers.insert(vendor, Arc::new(FakeOAuthVendorDriver::new(vendor)));
     }
-    let hub = Arc::new(LlmGatewayHub::with_drivers(Some(pool), resolver, drivers));
+    // The server's own wiring: account pins come from the stored refs and legacy bindings.
+    let pins = crate::database::llm_gateway_migration::StoredPins::new(
+        pool.clone(),
+        temp_dir.join("store"),
+        None,
+    );
+    let hub = Arc::new(
+        LlmGatewayHub::with_drivers(Some(pool), resolver, drivers).with_pin_source(Arc::new(pins)),
+    );
     state.llm_gateway_hub = Arc::clone(&hub);
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

@@ -1,5 +1,6 @@
-//! The refs that pin an account, as the account screen lists them. They are read from the same
-//! places that the migration rewrites.
+//! The provider refs that pin an account. The account screen lists them and the account delete
+//! guard counts them. Stored settings name the migrated refs; enabled legacy rows still bind an
+//! account until issue 09 removes the adapter. A migrated row is disabled, so it is not counted twice.
 
 use std::{
     collections::BTreeSet,
@@ -11,7 +12,7 @@ use serde_json::Value;
 use sqlx::SqlitePool;
 
 use super::files::AGENT_SETTINGS_FILE_NAME;
-use crate::services::llm_gateway::{GatewayModels, GatewayPinSource, GatewayPinnedModel, ModelRef};
+use crate::services::llm_gateway::{GatewayModels, GatewayPin, GatewayPinSource, ModelRef};
 
 pub(crate) struct StoredPins {
     pool: SqlitePool,
@@ -31,33 +32,40 @@ impl StoredPins {
 
 #[async_trait]
 impl GatewayPinSource for StoredPins {
-    async fn pinned_models(&self) -> Vec<GatewayPinnedModel> {
+    async fn pins(&self) -> Vec<GatewayPin> {
         let models = GatewayModels::new(Some(self.pool.clone()));
-        let mut pinned = Vec::new();
-        for reference in stored_gateway_refs(&self.pool, &self.store_dir, self.news_db.as_deref()).await {
+        let mut pins = Vec::new();
+        let refs = stored_gateway_refs(&self.pool, &self.store_dir, self.news_db.as_deref()).await;
+        for reference in refs {
             let Ok(model_ref) = ModelRef::parse(&reference) else {
                 continue;
             };
-            if model_ref.account().is_none() {
+            let Some(account_key) = model_ref.account().map(str::to_owned) else {
                 continue;
-            }
+            };
             let display_name = match models.get(&model_ref).await {
                 Ok(Some(model)) => model.settings.display_name,
                 _ => model_ref.to_string(),
             };
-            pinned.push(GatewayPinnedModel {
-                model_ref,
+            pins.push(GatewayPin {
+                account_key,
+                provider_key: format!("gateway:{model_ref}"),
                 display_name,
             });
         }
-        pinned
+        pins.extend(legacy_account_rows(&self.pool).await);
+        pins
     }
 }
 
 /// Every `gateway:` ref that the stored settings name, without the prefix, sorted and unique.
-async fn stored_gateway_refs(pool: &SqlitePool, store_dir: &Path, news_db: Option<&Path>) -> BTreeSet<String> {
+async fn stored_gateway_refs(
+    pool: &SqlitePool,
+    store_dir: &Path,
+    news_db: Option<&Path>,
+) -> BTreeSet<String> {
     let mut refs = BTreeSet::new();
-    let rows: Vec<Option<String>> = sqlx::query_scalar(
+    let settings: Vec<Option<String>> = sqlx::query_scalar(
         "SELECT orchestrator_llm_provider FROM background_settings \
          UNION ALL SELECT worker_llm_provider FROM background_settings \
          UNION ALL SELECT analysis_provider_ref FROM knowledge_processing_settings",
@@ -65,7 +73,7 @@ async fn stored_gateway_refs(pool: &SqlitePool, store_dir: &Path, news_db: Optio
     .fetch_all(pool)
     .await
     .unwrap_or_default();
-    refs.extend(rows.into_iter().flatten());
+    refs.extend(settings.into_iter().flatten());
     let bindings: Vec<String> = sqlx::query_scalar(
         "SELECT config_provider_key FROM template_provider_bindings WHERE provider_source = 'gateway'",
     )
@@ -77,7 +85,7 @@ async fn stored_gateway_refs(pool: &SqlitePool, store_dir: &Path, news_db: Optio
         .ok()
         .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
     {
-        collect_strings(&raw, &mut refs);
+        collect_gateway_strings(&raw, &mut refs);
     }
     if let Some(news) = news_db.filter(|path| path.is_file()) {
         refs.extend(news_llm_provider(news).await);
@@ -87,13 +95,17 @@ async fn stored_gateway_refs(pool: &SqlitePool, store_dir: &Path, news_db: Optio
         .collect()
 }
 
-fn collect_strings(value: &Value, refs: &mut BTreeSet<String>) {
+fn collect_gateway_strings(value: &Value, refs: &mut BTreeSet<String>) {
     match value {
         Value::String(text) if text.starts_with("gateway:") => {
             refs.insert(text.clone());
         }
-        Value::Array(items) => items.iter().for_each(|item| collect_strings(item, refs)),
-        Value::Object(fields) => fields.values().for_each(|field| collect_strings(field, refs)),
+        Value::Array(items) => items
+            .iter()
+            .for_each(|item| collect_gateway_strings(item, refs)),
+        Value::Object(fields) => fields
+            .values()
+            .for_each(|field| collect_gateway_strings(field, refs)),
         _ => {}
     }
 }
@@ -111,4 +123,26 @@ async fn news_llm_provider(path: &Path) -> Option<String> {
         .await
         .ok()
         .flatten()
+}
+
+/// Enabled legacy `providers` rows that still bind an account, with their own key and name.
+async fn legacy_account_rows(pool: &SqlitePool) -> Vec<GatewayPin> {
+    let rows: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT key, name, config_json FROM providers WHERE type = 'llm' AND enabled = 1",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap_or_default();
+    rows.into_iter()
+        .filter_map(|(key, name, config_json)| {
+            let value: Value = serde_json::from_str(&config_json).ok()?;
+            let binding = value.get("gateway_binding")?.as_str()?;
+            let account_key = binding.trim().strip_prefix("account:")?.to_owned();
+            Some(GatewayPin {
+                account_key,
+                provider_key: key,
+                display_name: name,
+            })
+        })
+        .collect()
 }

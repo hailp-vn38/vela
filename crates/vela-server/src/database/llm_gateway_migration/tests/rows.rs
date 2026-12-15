@@ -6,6 +6,7 @@ use serde_json::json;
 
 use super::super::{StoredPins, migrate};
 use super::fixtures::*;
+use crate::services::llm_gateway::GatewayPin;
 
 #[tokio::test]
 async fn muse_row_without_tags_gets_the_muse_defaults() {
@@ -104,8 +105,22 @@ async fn account_bound_row_pins_its_ref_and_the_pin_source_lists_it() {
     assert!(model_row(pool, "cx/gpt-7-pin").await.is_some());
 
     let pins = StoredPins::new(pool.clone(), temp.path().to_path_buf(), None);
-    let listed = crate::services::llm_gateway::GatewayPinSource::pinned_models(&pins).await;
-    assert_eq!(listed.len(), 1);
-    assert_eq!(listed[0].model_ref.to_string(), "cx/gpt-7-pin@gw_codex_one");
-    assert_eq!(listed[0].display_name, "Pinned GPT");
+    let listed = crate::services::llm_gateway::GatewayPinSource::pins(&pins).await;
+    assert_eq!(
+        listed,
+        vec![GatewayPin {
+            account_key: "gw_codex_one".to_owned(),
+            provider_key: "gateway:cx/gpt-7-pin@gw_codex_one".to_owned(),
+            display_name: "Pinned GPT".to_owned(),
+        }]
+    );
+
+    // A legacy row that binds the account and is still enabled is listed under its own key.
+    seed_provider(pool, 51, "llm_live", "Live row", "llm_gateway", r#"{"gateway_binding":"account:gw_codex_one","model":"gpt-8","tags":["chat"]}"#).await;
+    let listed = crate::services::llm_gateway::GatewayPinSource::pins(&pins).await;
+    assert!(listed.contains(&GatewayPin {
+        account_key: "gw_codex_one".to_owned(),
+        provider_key: "llm_live".to_owned(),
+        display_name: "Live row".to_owned(),
+    }));
 }
