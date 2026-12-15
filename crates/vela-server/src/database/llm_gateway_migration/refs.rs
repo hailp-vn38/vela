@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use sqlx::{Sqlite, SqlitePool, Transaction};
 
 use super::files::rewrite_refs_in_json;
+use crate::providers::gateway_model::parse_gateway_key;
 
 /// Returns the number of rows and values changed.
 pub(super) async fn rewrite_database_refs(
@@ -15,8 +16,10 @@ pub(super) async fn rewrite_database_refs(
     let mut tx = pool.begin().await?;
     let mut changes = 0;
     for (legacy, provider_ref) in ref_map {
-        let bare = provider_ref.strip_prefix("gateway:").unwrap_or(provider_ref);
-        let model_key = bare.split('@').next().unwrap_or(bare);
+        let Some(model) = parse_gateway_key(provider_ref) else {
+            continue;
+        };
+        let (bare, model_key) = (model.to_string(), model.model_key());
         changes += rewrite_settings(&mut tx, legacy, provider_ref).await?;
         let Some(provider_id) =
             sqlx::query_scalar::<_, i64>("SELECT id FROM providers WHERE key = ?")
@@ -30,7 +33,7 @@ pub(super) async fn rewrite_database_refs(
             "UPDATE template_provider_bindings SET provider_source = 'gateway', provider_id = NULL, config_provider_key = ? \
              WHERE provider_source = 'database' AND provider_type = 'llm' AND provider_id = ?",
         )
-        .bind(bare)
+        .bind(&bare)
         .bind(provider_id)
         .execute(&mut *tx)
         .await?
@@ -40,9 +43,9 @@ pub(super) async fn rewrite_database_refs(
              WHERE provider_id = ? AND model_ref IS NULL \
                AND NOT EXISTS (SELECT 1 FROM inference_api_aliases WHERE model_ref = ?)",
         )
-        .bind(model_key)
+        .bind(&model_key)
         .bind(provider_id)
-        .bind(model_key)
+        .bind(&model_key)
         .execute(&mut *tx)
         .await?
         .rows_affected();

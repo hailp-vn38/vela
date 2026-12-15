@@ -19,7 +19,7 @@ impl LlmFactory for OpenAiFactory {
     fn build(
         &self,
         config: &LlmInstanceConfig,
-        context: &ProviderBuildContext,
+        _context: &ProviderBuildContext,
     ) -> Result<Arc<dyn LlmProvider>, ProviderLoadError> {
         #[allow(irrefutable_let_patterns)] // Qualification builds add another LLM variant.
         let LlmInstanceConfig::Openai(options) = config else {

@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 use sqlx::SqlitePool;
 
 use super::{MigrationError, MigrationReport, legacy::LegacyRow};
+use crate::providers::gateway_model::gateway_model_key;
 use llm_gateway::GatewayModels;
 
 pub(super) async fn write_models(
@@ -22,7 +23,7 @@ pub(super) async fn write_models(
             tracing::warn!(
                 legacy_ref = %row.legacy_key,
                 model_ref = %model_key,
-                "llm gateway migration: duplicate model ref, the lower-id row keeps the settings"
+                "llm gateway migration: duplicate model ref, the row read first keeps the settings"
             );
             report.duplicates.push(row.legacy_key.clone());
             link(report, &row);
@@ -72,6 +73,6 @@ fn link(report: &mut MigrationReport, row: &LegacyRow) {
     }
     report.ref_map.insert(
         row.legacy_key.clone(),
-        format!("gateway:{}", row.pinned_ref),
+        gateway_model_key(&row.pinned_ref),
     );
 }

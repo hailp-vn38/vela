@@ -19,7 +19,6 @@ use crate::{
         },
     },
 };
-use ::llm_gateway::{GatewayBinding, GatewayLeases};
 
 use super::{HealthSignalKind, ProbeOutcome, Prober};
 
@@ -27,7 +26,6 @@ pub(crate) struct ProductionProber {
     config: Arc<AppConfig>,
     database: Option<Arc<Database>>,
     secret_resolver: Arc<dyn SecretResolver>,
-    gateway: Arc<GatewayLeases>,
     runtime_manager: Option<Arc<ProviderRuntimeManager>>,
     client: reqwest::Client,
 }
@@ -37,7 +35,6 @@ impl ProductionProber {
         config: Arc<AppConfig>,
         database: Option<Arc<Database>>,
         secret_resolver: Arc<dyn SecretResolver>,
-        gateway: Arc<GatewayLeases>,
         runtime_manager: Option<Arc<ProviderRuntimeManager>>,
     ) -> Self {
         let client = reqwest::Client::builder()
@@ -48,7 +45,6 @@ impl ProductionProber {
             config,
             database,
             secret_resolver,
-            gateway,
             runtime_manager,
             client,
         }
@@ -221,14 +217,6 @@ fn gateway_failure_kind(error: &llm_gateway::GatewayError) -> HealthSignalKind {
             HealthSignalKind::RateLimited
         }
         _ => HealthSignalKind::UpstreamError,
-    }
-}
-
-fn gateway_lease_failure_kind(error: &llm_gateway::NoLease) -> HealthSignalKind {
-    match error {
-        llm_gateway::NoLease::NeedsReauth => HealthSignalKind::Unauthorized,
-        llm_gateway::NoLease::CoolingDown => HealthSignalKind::RateLimited,
-        llm_gateway::NoLease::Unavailable => HealthSignalKind::UpstreamError,
     }
 }
 

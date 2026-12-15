@@ -12,6 +12,7 @@ use serde_json::Value;
 use sqlx::SqlitePool;
 
 use super::files::AGENT_SETTINGS_FILE_NAME;
+use crate::providers::gateway_model::{GATEWAY_PREFIX, gateway_model_key};
 use llm_gateway::{GatewayModels, GatewayPin, GatewayPinSource, ModelRef};
 
 pub(crate) struct StoredPins {
@@ -49,7 +50,7 @@ impl GatewayPinSource for StoredPins {
             };
             pins.push(GatewayPin {
                 account_key,
-                provider_key: format!("gateway:{model_ref}"),
+                provider_key: gateway_model_key(&model_ref),
                 display_name,
             });
         }
@@ -80,7 +81,7 @@ async fn stored_gateway_refs(
     .fetch_all(pool)
     .await
     .unwrap_or_default();
-    refs.extend(bindings.into_iter().map(|key| format!("gateway:{key}")));
+    refs.extend(bindings.into_iter().map(|key| format!("{GATEWAY_PREFIX}{key}")));
     if let Some(raw) = std::fs::read_to_string(store_dir.join(AGENT_SETTINGS_FILE_NAME))
         .ok()
         .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
@@ -91,13 +92,13 @@ async fn stored_gateway_refs(
         refs.extend(news_llm_provider(news).await);
     }
     refs.into_iter()
-        .filter_map(|reference| reference.strip_prefix("gateway:").map(str::to_owned))
+        .filter_map(|reference| reference.strip_prefix(GATEWAY_PREFIX).map(str::to_owned))
         .collect()
 }
 
 fn collect_gateway_strings(value: &Value, refs: &mut BTreeSet<String>) {
     match value {
-        Value::String(text) if text.starts_with("gateway:") => {
+        Value::String(text) if text.starts_with(GATEWAY_PREFIX) => {
             refs.insert(text.clone());
         }
         Value::Array(items) => items

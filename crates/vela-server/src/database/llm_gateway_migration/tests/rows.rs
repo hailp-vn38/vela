@@ -71,6 +71,50 @@ async fn base_url_is_dropped_and_a_long_legacy_timeout_stays_as_max_total() {
 }
 
 #[tokio::test]
+async fn an_enabled_row_keeps_a_shared_model_ref_over_a_disabled_lower_id_row() {
+    let database = database().await;
+    let pool = database.pool();
+    let temp = tempfile::tempdir().expect("temp dir");
+    seed_provider(pool, 70, "llm_off", "Disabled Gemini", "llm_gateway", GEMINI).await;
+    seed_provider(pool, 71, "llm_on", "Enabled Gemini", "llm_gateway", GEMINI).await;
+    sqlx::query("UPDATE providers SET enabled = 0 WHERE key = 'llm_off'")
+        .execute(pool)
+        .await
+        .expect("disable the lower-id row");
+
+    let report = migrate(pool, &sources(temp.path(), None))
+        .await
+        .expect("run");
+
+    assert_eq!(report.duplicates, vec!["llm_off".to_owned()]);
+    let (display_name, enabled, _) = model_row(pool, "gm/gemini-3.8-flash-tiered")
+        .await
+        .expect("model row");
+    assert_eq!((display_name.as_str(), enabled), ("Enabled Gemini", 1));
+}
+
+/// A Muse model without a timeout profile runs with the agentic limits, so a legacy timeout under
+/// the agentic base does not become a shorter `max_total_ms`.
+#[tokio::test]
+async fn a_muse_legacy_timeout_under_the_agentic_base_keeps_the_default_limit() {
+    let database = database().await;
+    let pool = database.pool();
+    let temp = tempfile::tempdir().expect("temp dir");
+    seed_provider(pool, 80, "llm_mu_slow", "Muse slow", "llm_gateway", r#"{"gateway_binding":"pool:muse","model":"muse-slow","timeout_ms":900000}"#).await;
+
+    migrate(pool, &sources(temp.path(), None))
+        .await
+        .expect("run");
+
+    let max_total: Option<i64> =
+        sqlx::query_scalar("SELECT max_total_ms FROM llm_gateway_models WHERE model_ref = 'mu/muse-slow'")
+            .fetch_one(pool)
+            .await
+            .expect("max total");
+    assert_eq!(max_total, None);
+}
+
+#[tokio::test]
 async fn account_bound_row_pins_its_ref_and_the_pin_source_lists_it() {
     let database = database().await;
     let pool = database.pool();

@@ -318,7 +318,7 @@ impl ResolvedLlmProvider {
         if self.supports_tag("agent_task") {
             tags.push("agent_task".to_owned());
         }
-        let mut out = json!({
+        json!({
             "ref": self.provider_ref,
             "name": self.name,
             "source": self.source,
@@ -331,7 +331,6 @@ impl ResolvedLlmProvider {
             "reasoning_effort": self.reasoning_effort,
             "temperature_percent": self.temperature_percent,
             "tags": tags,
-        });
-        out
+        })
     }
 }

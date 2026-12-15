@@ -19,8 +19,9 @@ use ::llm_gateway::{GatewayBinding, GatewayVendor};
 pub struct GatewayModelConfig {
     pub binding: GatewayBinding,
     pub model: String,
-    /// Test seam for the upstream endpoint. Production models carry no base URL.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Test seam for the upstream endpoint. It is never read from or written to a stored config,
+    /// so a production model has no base URL.
+    #[serde(skip)]
     pub base_url: Option<Url>,
     #[serde(default = "default_llm_timeout_ms")]
     pub timeout_ms: u64,
@@ -49,12 +50,9 @@ pub struct GatewayModelConfig {
 
 impl GatewayModelConfig {
     pub fn default_timeout_profile(&self) -> TimeoutProfile {
-        if matches!(&self.binding, GatewayBinding::Pool(GatewayVendor::Muse))
-            || self.model.trim().to_ascii_lowercase().starts_with("muse")
-        {
-            TimeoutProfile::Agentic
-        } else {
-            TimeoutProfile::Standard
+        match &self.binding {
+            GatewayBinding::Pool(vendor) => vendor_default_timeout_profile(*vendor),
+            GatewayBinding::Account(_) => TimeoutProfile::Standard,
         }
     }
 
@@ -106,12 +104,18 @@ impl GatewayModelConfig {
             )
             && valid_llm_tags(self.tags.as_deref())
     }
-
-    pub fn effective_account_concurrency(&self) -> usize {
-        self.account_concurrency.unwrap_or(2).clamp(1, 8)
-    }
 }
 
 #[cfg(test)]
 #[path = "gateway_model_config_tests.rs"]
 mod tests;
+
+/// The timeout profile a gateway model of `vendor` uses when its row names none. A Muse call runs
+/// a whole browser task, so it gets the agentic limits.
+pub(crate) fn vendor_default_timeout_profile(vendor: GatewayVendor) -> TimeoutProfile {
+    if vendor == GatewayVendor::Muse {
+        TimeoutProfile::Agentic
+    } else {
+        TimeoutProfile::Standard
+    }
+}

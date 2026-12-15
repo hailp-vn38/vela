@@ -14,13 +14,16 @@ use super::{
 };
 use crate::{
     config::defaults::default_llm_timeout_ms,
-    providers::llm::timeout::{CustomLimits, TimeoutProfile, resolve},
+    providers::{
+        gateway_model_config::vendor_default_timeout_profile,
+        llm::timeout::{CustomLimits, TimeoutProfile, resolve},
+    },
 };
 use ::llm_gateway::{GatewayBinding, GatewayModelSettings, GatewayVendor, ModelRef};
 
 const MUSE_TAGS: [&str; 4] = ["chat", "vision", "image", "video"];
 
-/// The settings a legacy gateway row carries, in one shape for both sources.
+/// The settings a legacy gateway row carries, in one shape for both adapters.
 #[derive(Debug, Clone)]
 pub(super) struct GatewayFields {
     binding: GatewayBinding,
@@ -41,7 +44,7 @@ pub(super) struct GatewayFields {
 
 /// A legacy row converted to the `llm_gateway_models` settings it becomes.
 pub(super) struct LegacyRow {
-    /// `llm_<key>` for a `providers` row, `config:llm:<key>` for a config instance.
+    /// `llm_<key>`, the key of the `providers` row.
     pub(super) legacy_key: String,
     /// The model row. Its `model_ref` never carries `@account`.
     pub(super) settings: GatewayModelSettings,
@@ -67,15 +70,16 @@ pub(super) async fn account_vendors(
     Ok(rows.into_iter().collect())
 }
 
-/// Every `providers` row that delegates to the gateway, then every gateway config instance, in
-/// that order. Rows with ids are read first, so the lowest id wins a shared model ref later.
+/// Every `providers` row that delegates to the gateway. Enabled rows are read first, then by id, so
+/// when rows share a model ref an enabled row keeps the settings over a disabled one, and among
+/// equals the lowest id does.
 pub(super) async fn collect(
     pool: &SqlitePool,
     accounts: &BTreeMap<String, String>,
 ) -> Result<Collected, sqlx::Error> {
     let mut collected = Collected::default();
     let rows: Vec<(i64, String, String, String, String, i64)> = sqlx::query_as(
-        "SELECT id, key, name, adapter, config_json, enabled FROM providers WHERE type = 'llm' ORDER BY id",
+        "SELECT id, key, name, adapter, config_json, enabled FROM providers WHERE type = 'llm' ORDER BY enabled DESC, id",
     )
     .fetch_all(pool)
     .await?;
@@ -195,10 +199,16 @@ fn convert(
         idle_ms: fields.idle_ms,
         max_total_ms: fields.max_total_ms,
     };
+    // The profile the legacy row ran with, and the one the model row runs with when it names none.
+    let profile = Some(
+        fields
+            .timeout_profile
+            .unwrap_or_else(|| vendor_default_timeout_profile(vendor)),
+    );
     let max_total_ms = fields.max_total_ms.or_else(|| {
         // The legacy `timeout_ms` raised `max_total` only above the profile's base; keep that case.
-        let legacy = resolve(fields.timeout_profile, custom, fields.timeout_ms).max_total;
-        let default = resolve(fields.timeout_profile, custom, default_llm_timeout_ms()).max_total;
+        let legacy = resolve(profile, custom, fields.timeout_ms).max_total;
+        let default = resolve(profile, custom, default_llm_timeout_ms()).max_total;
         (legacy != default).then(|| u64::try_from(legacy.as_millis()).unwrap_or(u64::MAX))
     });
     let mut settings = GatewayModelSettings::new(model_ref.clone(), display_name);

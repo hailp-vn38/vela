@@ -6,7 +6,6 @@ use super::super::migrate;
 use super::fixtures::*;
 use crate::{
     config::OrchestratorSectionConfig,
-    providers::config_catalog::ProviderRef,
     services::{
         inference_api::InferenceApi,
         task_flow::gateway_model_entries,

@@ -165,7 +165,7 @@ impl Startup {
             lifecycle.observe_browser_runtime(&browser_control);
         }
         let database = Database::connect(&config.database).await?;
-        migrate_llm_gateway(&database, &config).await?;
+        super::gateway_wiring::migrate_llm_gateway(&database, &config).await?;
         recover_wiki_conversations(&database).await?;
         let mut state = match providers {
             ProviderSource::Injected(providers) => {
@@ -279,33 +279,6 @@ fn prepare_news(state: &mut AppState) -> Result<(), BootstrapError> {
     Ok(())
 }
 
-/// Moves the legacy gateway rows and their provider refs to the model catalog. It runs before any
-/// provider is read, and a second run changes nothing.
-pub(super) async fn migrate_llm_gateway(
-    database: &Database,
-    config: &AppConfig,
-) -> Result<crate::database::llm_gateway_migration::MigrationReport, BootstrapError> {
-    let news_db = news_database_path(&config.database.url);
-    let sources = crate::database::llm_gateway_migration::MigrationSources {
-        store_dir: &config.orchestrator.store_dir,
-        news_db: news_db.as_deref(),
-    };
-    let report = crate::database::llm_gateway_migration::migrate(database.pool(), &sources)
-        .await
-        .map_err(|error| {
-            tracing::error!(error = %error, "llm gateway migration failed");
-            BootstrapError::StartupTask("llm_gateway_migration")
-        })?;
-    tracing::info!(
-        models_created = report.models_created,
-        models_existing = report.models_existing,
-        changes = report.changes,
-        skipped = report.skipped.len(),
-        "llm gateway migration finished"
-    );
-    Ok(report)
-}
-
 pub(super) fn news_database_path(database_url: &str) -> Option<PathBuf> {
     let sqlite_url = database_url
         .trim_start_matches("sqlite://")
@@ -388,52 +361,6 @@ fn start_provider_health_scheduler(state: &AppState) {
 
 /// LLM metering, the gateway hub and the provider build context, wired before any provider is
 /// built so database providers resolve credentials through the same hub the runtime uses.
-struct GatewayWiring {
-    usage_ledger: Arc<crate::services::llm_usage::LlmUsageLedger>,
-    hub: Arc<llm_gateway::LlmGatewayHub>,
-    build_context: ProviderBuildContext,
-    metering: crate::providers::llm::metered::MeteringDeps,
-    health_target: ProviderHealthTarget,
-}
-
-impl GatewayWiring {
-    async fn new(
-        database: &Database,
-        secret_resolver: &Arc<dyn SecretResolver>,
-        config: &AppConfig,
-    ) -> Self {
-        let usage_ledger = Arc::new(crate::services::llm_usage::LlmUsageLedger::new(
-            database.clone(),
-        ));
-        let (health_target, health_observer) = provider_health_observer_bridge();
-        let metering = crate::providers::llm::metered::MeteringDeps::with_observer(
-            Arc::clone(&usage_ledger),
-            health_observer,
-        );
-        let pins = crate::database::llm_gateway_migration::StoredPins::new(
-            database.pool().clone(),
-            config.orchestrator.store_dir.clone(),
-            news_database_path(&config.database.url),
-        );
-        let hub = Arc::new(
-            llm_gateway::LlmGatewayHub::new(
-                Some(database.pool().clone()),
-                Arc::clone(secret_resolver),
-            )
-            .with_pin_source(Arc::new(pins)),
-        );
-        let _ = hub.reload_snapshot().await;
-        let build_context = ProviderBuildContext::from_hub(&hub);
-        Self {
-            usage_ledger,
-            hub,
-            build_context,
-            metering,
-            health_target,
-        }
-    }
-}
-
 /// Builds providers in-process: the injected set or the deployment's local providers, then folds
 /// in the database Provider Load Plan.
 async fn materialized_state(
@@ -443,7 +370,7 @@ async fn materialized_state(
     lifecycle: Arc<RuntimeLifecycle>,
     injected: Option<Arc<ProviderSet>>,
 ) -> Result<AppState, BootstrapError> {
-    let gateway = GatewayWiring::new(&database, &secret_resolver, &config).await;
+    let gateway = super::gateway_wiring::GatewayWiring::new(&database, &secret_resolver, &config).await;
     let (plan, rows) = read_load_plan(&config, &database).await?;
     let resolver = Arc::clone(&secret_resolver);
     let metering = gateway.metering.clone();
@@ -516,7 +443,7 @@ async fn managed_state(
         .provider_runtime
         .clone()
         .ok_or(ProviderStartupFailure::RuntimeManager)?;
-    let gateway = GatewayWiring::new(&database, &secret_resolver, &config).await;
+    let gateway = super::gateway_wiring::GatewayWiring::new(&database, &secret_resolver, &config).await;
     let mut state = AppState::new_with_database_runtime_snapshot_resolver_usage_and_gateway(
         config.clone(),
         LoadedProviders::default(),
@@ -614,12 +541,12 @@ async fn recover_wiki_conversations(database: &Database) -> Result<(), Bootstrap
         .map_err(|_| DatabaseError::Unavailable.into())
 }
 
-type ProviderHealthTarget =
+pub(super) type ProviderHealthTarget =
     Arc<std::sync::Mutex<Option<crate::services::provider::health::ProviderHealth>>>;
 
 /// Provider metering needs a health observer before `AppState` (which owns `ProviderHealth`)
 /// exists; the bridge forwards to it once bound.
-fn provider_health_observer_bridge() -> (
+pub(super) fn provider_health_observer_bridge() -> (
     ProviderHealthTarget,
     Arc<dyn crate::providers::llm::metered::LlmOutcomeObserver>,
 ) {

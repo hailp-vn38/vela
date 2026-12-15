@@ -32,7 +32,9 @@ pub(crate) mod admin;
 mod assistant;
 #[cfg(test)]
 mod device_presence_ingest_tests;
+mod backup_import;
 mod enrollment;
+mod gateway_wiring;
 mod inference_api;
 mod knowledge_write_gate;
 pub(crate) mod mcp_server;

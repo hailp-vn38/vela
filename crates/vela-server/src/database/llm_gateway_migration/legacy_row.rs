@@ -49,9 +49,12 @@ pub(super) struct LegacyGatewayConfig {
     pub(super) tags: Option<Vec<String>>,
     #[serde(default)]
     pub(super) account_concurrency: Option<usize>,
+    // Accepted so a legacy Muse row still parses; gateway models have no browser settings.
     #[serde(default)]
+    #[allow(dead_code)]
     pub(super) cdp_port: Option<u16>,
     #[serde(default)]
+    #[allow(dead_code)]
     pub(super) headless: Option<bool>,
 }
 
@@ -59,9 +62,13 @@ pub(super) struct LegacyGatewayConfig {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct LegacyOpenAiConfig {
+    // Accepted so a legacy row still parses. The gateway holds the credentials, and `legacy`
+    // reads whether a base URL was set from the raw JSON.
     #[serde(default)]
+    #[allow(dead_code)]
     pub(super) api_key: Option<IgnoredAny>,
     #[serde(default = "default_openai_base_url")]
+    #[allow(dead_code)]
     pub(super) base_url: Url,
     #[serde(default = "default_openai_model")]
     pub(super) model: String,
