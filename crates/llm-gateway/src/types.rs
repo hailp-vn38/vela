@@ -1238,14 +1238,6 @@ pub enum OAuthPollStatus {
     Failed { error: String },
 }
 
-fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
-where
-    T: Deserialize<'de>,
-    D: serde::Deserializer<'de>,
-{
-    Option::<T>::deserialize(deserializer).map(Some)
-}
-
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct UpdateGatewayAccountPatch {
     #[serde(alias = "display_name")]

@@ -63,7 +63,7 @@ impl ModelRef {
     }
 
     /// The `llm_gateway_models` key: this ref without `@account`.
-    pub(crate) fn model_key(&self) -> String {
+    pub fn model_key(&self) -> String {
         format!("{}/{}", short_code(self.vendor), self.model)
     }
 

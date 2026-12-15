@@ -46,7 +46,7 @@ pub struct LoadedGatewayAccount {
 }
 
 impl LoadedGatewayAccount {
-    pub fn credential_fingerprint(&self) -> CredentialFingerprint {
+    pub(crate) fn credential_fingerprint(&self) -> CredentialFingerprint {
         let bundle = self.bundle.as_ref();
         let refresh_token = bundle.and_then(|bundle| bundle.refresh_token.as_deref());
         let upstream_token = bundle.and_then(|bundle| bundle.upstream_oauth_token.as_deref());

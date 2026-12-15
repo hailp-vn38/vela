@@ -4,7 +4,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-use serde_json::Value;
 use sqlx::SqlitePool;
 use tokio_util::sync::CancellationToken;
 
