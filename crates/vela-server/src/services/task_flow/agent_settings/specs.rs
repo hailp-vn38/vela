@@ -476,7 +476,9 @@ pub fn valid_custom_subagent_id(id: &str) -> bool {
     if find_agent_spec(id).is_some() {
         return false;
     }
-    !matches!(id, "subagent" | "skill" | "default" | "all")
+    // `cloud_worker` is a removed built-in. It stays reserved so a sub-agent created with that id
+    // is not dropped on the next load.
+    !matches!(id, "subagent" | "skill" | "default" | "all" | "cloud_worker")
 }
 
 /// Returns whether a root agent is user/Voice-routable (`spec.user_routable`).

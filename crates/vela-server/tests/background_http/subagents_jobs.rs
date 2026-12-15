@@ -149,6 +149,27 @@ skills_dir = "{}"
         "invalid_agent_id"
     );
 
+    // `cloud_worker` is a removed built-in. It stays reserved so a sub-agent with that id cannot be
+    // created and then dropped on the next load.
+    let retired_id = client
+        .post(format!("{base}/background/agents"))
+        .bearer_auth(&web_token)
+        .header("If-Match", "\"2\"")
+        .json(&json!({
+            "id": "cloud_worker",
+            "flow_id": "daily",
+            "description": "Reuses the removed built-in id",
+            "system_prompt": "Reuse"
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(retired_id.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        retired_id.json::<Value>().await.unwrap()["error"]["code"],
+        "invalid_agent_id"
+    );
+
     let bad_wiki_tool = client
         .post(format!("{base}/background/agents"))
         .bearer_auth(&web_token)

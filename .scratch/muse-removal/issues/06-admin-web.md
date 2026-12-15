@@ -39,5 +39,6 @@ Spec: [muse-removal](../spec.md)
   - `api/errors.ts` vẫn có thông báo mã lỗi nhắc "cookie" (`invalid_token_bundle`, `oauth_exchange_failed`, `oauth_callback_invalid`). Để nguyên vì không rõ mã nào backend còn trả.
   - `docs/api.md` câu "Không có cookie-auth flow trong client" vẫn đúng, không sửa.
   - Chưa chạy `web e2e` và chưa kiểm tra trên trình duyệt. Ticket chỉ yêu cầu type-check, test và build.
+- Fix round 2 (mục G): **lệch so với ticket.** `cloud_worker` được đưa lại vào `RESERVED_IDS` (đã bỏ ở trên), để khớp server: `valid_custom_subagent_id` nay từ chối id này khi tạo sub-agent (400 `invalid_agent_id`), nên không thể tạo một sub-agent mà lần tải sau sẽ bị bỏ. Có test server (`tests/background_http/subagents_jobs.rs`) và test admin-web mới `pages/background/SubagentCreateModal.test.ts` (2 test, PASS).
 
 ## Comments
