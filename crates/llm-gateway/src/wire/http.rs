@@ -52,7 +52,7 @@ pub fn new_call_detail_sink() -> CallDetailSink {
     Arc::new(Mutex::new(None))
 }
 
-pub fn record_call_detail(slot: &CallDetailSink, detail: impl Into<String>) {
+pub(crate) fn record_call_detail(slot: &CallDetailSink, detail: impl Into<String>) {
     let text = detail.into();
     let trimmed = text.trim();
     if !trimmed.is_empty() {

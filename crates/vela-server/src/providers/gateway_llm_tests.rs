@@ -238,7 +238,7 @@ async fn a_replacement_account_of_another_vendor_is_rejected_by_the_gateway_mode
         .expect("import test account");
     let leases = hub.leases();
     // The account is recorded as Anthropic, which is the vendor the model is bound to.
-    let mut records = leases.records.read().unwrap().clone();
+    let mut records = leases.records_snapshot();
     let mut recorded = records.accounts.remove(&account.account_key).unwrap();
     recorded.vendor = GatewayVendor::Anthropic;
     records
@@ -256,12 +256,12 @@ async fn a_replacement_account_of_another_vendor_is_rejected_by_the_gateway_mode
     .expect("provider bound to the Anthropic account");
 
     // The account is swapped for one of another vendor after the provider is built.
-    let mut records = leases.records.read().unwrap().clone();
+    let mut records = leases.records_snapshot();
     records.accounts.remove(&account.account_key);
     records.rebuild_vendor_index();
     leases.replace_records(records);
     recorded.vendor = GatewayVendor::Gemini;
-    let mut records = ::llm_gateway::leases::GatewayRecords::default();
+    let mut records = ::llm_gateway::GatewayRecords::default();
     records.accounts.insert(account.account_key, recorded);
     records.rebuild_vendor_index();
     leases.replace_records(records);
