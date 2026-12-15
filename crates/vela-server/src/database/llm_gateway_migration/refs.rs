@@ -49,7 +49,7 @@ pub(super) async fn rewrite_database_refs(
         .execute(&mut *tx)
         .await?
         .rows_affected() as usize;
-        changes += sqlx::query(
+        let moved = sqlx::query(
             "UPDATE inference_api_aliases SET model_ref = ? \
              WHERE provider_id = ? AND model_ref IS NULL \
                AND NOT EXISTS (SELECT 1 FROM inference_api_aliases WHERE model_ref = ?)",
@@ -59,7 +59,23 @@ pub(super) async fn rewrite_database_refs(
         .bind(model_key)
         .execute(&mut *tx)
         .await?
-        .rows_affected() as usize;
+        .rows_affected();
+        changes += moved as usize;
+        if moved == 0 {
+            let kept: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM inference_api_aliases WHERE provider_id = ? AND model_ref IS NULL",
+            )
+            .bind(provider_id)
+            .fetch_one(&mut *tx)
+            .await?;
+            if kept > 0 {
+                tracing::warn!(
+                    legacy_ref = %legacy,
+                    model_ref = %model_key,
+                    "llm gateway migration left an API model alias unset: its model already has one"
+                );
+            }
+        }
         changes += sqlx::query("UPDATE providers SET enabled = 0 WHERE id = ? AND enabled = 1")
             .bind(provider_id)
             .execute(&mut *tx)
