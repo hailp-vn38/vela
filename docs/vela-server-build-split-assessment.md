@@ -135,7 +135,7 @@ llm-gateway    tài khoản, lease, OAuth, wire HTTP, ModelRef, llm_gateway_mode
 vela-server    providers (openai, tts, asr, GatewayLlmProvider, Muse), task_flow, inference_api, app/admin
 ```
 
-`llm-gateway` chỉ phụ thuộc `llm-types`, `secrets`, `browser` và crate ngoài. Đây là ràng buộc G3 của spec; nó được kiểm bằng `Cargo.toml` của crate.
+`llm-gateway` chỉ phụ thuộc `llm-types`, `secrets`, `browser` và crate ngoài; `llm-types` và `secrets` không phụ thuộc crate nào của workspace. Đây là ràng buộc G3 của spec. Test `g3_manifests_depend_only_on_allowed_workspace_crates` đọc mọi bảng dependency (cả dev và target) của ba manifest và từ chối bất kỳ crate workspace nào ngoài danh sách cho phép.
 
 ### 7.2. Các chỗ phụ thuộc ngược đã cắt (2026-12-14)
 
@@ -152,9 +152,25 @@ Bảng này ghi lại các chỗ đã cắt trước khi tách crate; các phầ
 
 - `services/llm_gateway` là crate `crates/llm-gateway`; không còn re-export `services::llm_gateway`.
 - `providers/llm/gateway` đổi tên thành `providers/llm/muse`. Phần còn lại của module gateway (HTTP adapter, `GatewayHttpProvider`, `LateBoundGatewayProvider`, `LlmGatewayProvider`, `LlmGatewayConfig`, descriptor) đã xóa.
-- `GatewayModelConfig` (`providers/gateway_model_config.rs`) thay `LlmGatewayConfig` cho provider `gateway:`. Trường `gateway_binding` thành `binding`. Đã bỏ `cdp_port` và `headless` (không ai đọc); `base_url` giữ lại làm seam cho test.
+- `GatewayModelConfig` (`providers/gateway_model_config.rs`) thay `LlmGatewayConfig` cho provider `gateway:`. Trường `gateway_binding` thành `binding`. Đã bỏ `cdp_port` và `headless` (không ai đọc). `base_url` chỉ còn là seam cho test: trường này `#[serde(skip)]`, nên không đọc và không ghi vào config lưu trữ.
 - `TimeoutProfile`, `CustomLimits`, `resolve`, `valid_timeout_bounds` chuyển sang `providers/llm/timeout.rs`, vì `openai` cũng dùng.
 - Migration đọc hàng cũ bằng bản sao đóng băng trong `database/llm_gateway_migration/legacy_row.rs`.
+
+### 7.4. Hành vi của migration sau vòng review (2026-12-15)
+
+- Một lần chạy đổi ref ở DB và ở ba nơi ngoài DB (`agent_settings.json`, `orchestrator.db`, news settings), rồi mới xoá các dòng `providers` đã chuyển. Nếu một file ngoài DB tồn tại mà không đọc, parse hoặc ghi được, lần chạy đặt `retire_deferred` và **giữ nguyên các dòng cũ**. Lần chạy sau còn ánh xạ `llm_<key>` để đổi nốt ref, rồi mới xoá.
+- Khi nhiều dòng cùng model ref, dòng đang bật thắng dòng đã tắt; giữa các dòng cùng trạng thái, id nhỏ nhất thắng.
+- `max_total_ms` của một dòng không đặt profile được so với profile mặc định của vendor (Muse là Agentic 1800 s, các vendor khác Standard 600 s), qua `vendor_default_timeout_profile`. Hàm này cũng là mặc định của runtime, nên migration không rút ngắn timeout.
+- Sau khi nhập backup, migration chạy lại. Nếu lỗi, báo cáo import có một cảnh báo và lần khởi động sau chạy lại.
+- Ref `config:llm:<key>` không còn được migrate: khởi động từ chối config cũ trước khi migration chạy (D23, ticket 09).
+
+### 7.5. Bố cục module sau vòng review
+
+- `llm-gateway`: `catalog/` (`model.rs`, `models.rs`, `validate.rs`, `view.rs`), `gateway/` (`facade.rs`, `call.rs`, `chat.rs`, `vision.rs`, `options.rs`) và `vendors/fake.rs` (driver giả cho test) đều để `mod.rs` chỉ khai báo và re-export. Test nằm ở `tests/mod.rs` cùng `tests/fixtures.rs`.
+- `vela-server/app`: `gateway_wiring.rs` (hub, pin source, chạy migration khi khởi động và sau import) và `backup_import.rs` (companion settings của backup). Nhờ đó `startup.rs` còn 973 dòng (trước 997) và `state.rs` 1344 dòng (trước 1424).
+- `vela-server/database/llm_gateway_migration`: `run.rs` (một lần chạy) và `report.rs` (kiểu báo cáo).
+- Ref `gateway:<model ref>` được đọc ở một chỗ: `GATEWAY_PREFIX`, `gateway_model_key` và `parse_gateway_key` trong `providers/gateway_model.rs`. Phần `@account` đi qua `ModelRef::model_key`.
+- Chưa tách: `services/provider/runtime/registry.rs` vẫn 1568 dòng (trước 1553), vì `acquire_gateway_until` dùng các hàm private của registry. Việc tách phải chia lại cả file, nên làm thành thay đổi riêng.
 
 ## Cách đo lại
 
