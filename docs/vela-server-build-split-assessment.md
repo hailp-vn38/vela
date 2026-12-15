@@ -170,7 +170,7 @@ Bảng này ghi lại các chỗ đã cắt trước khi tách crate; các phầ
 - `vela-server/app`: `gateway_wiring.rs` (hub, pin source, chạy migration khi khởi động và sau import) và `backup_import.rs` (companion settings của backup). Nhờ đó `startup.rs` còn 973 dòng (trước 997) và `state.rs` 1344 dòng (trước 1424).
 - `vela-server/database/llm_gateway_migration`: `run.rs` (một lần chạy) và `report.rs` (kiểu báo cáo).
 - Ref `gateway:<model ref>` được đọc ở một chỗ: `GATEWAY_PREFIX`, `gateway_model_key` và `parse_gateway_key` trong `providers/gateway_model.rs`. Phần `@account` đi qua `ModelRef::model_key`.
-- Chưa tách: `services/provider/runtime/registry.rs` vẫn 1568 dòng (trước 1553), vì `acquire_gateway_until` dùng các hàm private của registry. Việc tách phải chia lại cả file, nên làm thành thay đổi riêng.
+- `services/provider/runtime/registry.rs` đã tách thành `registry/` (`acquire`, `admit`, `build`, `complete`, `construct`, `drain`, `inspect`, `state`, và `mod.rs` 66 dòng); file lớn nhất là 296 dòng. `acquire_gateway_until` nằm trong `registry/acquire.rs`.
 
 ## Cách đo lại
 
