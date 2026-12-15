@@ -112,37 +112,29 @@ impl LlmGatewayHub {
         }
     }
 
+    /// The `account:<key>` groups of the account screen: each pinned ref lists under the account
+    /// it pins. Refs without `@account` pin nothing and are not listed.
     pub(super) async fn load_bound_providers(
         &self,
     ) -> HashMap<String, Vec<GatewayBoundProviderRef>> {
         let mut map: HashMap<String, Vec<GatewayBoundProviderRef>> = HashMap::new();
-        let Some(pool) = &self.pool else {
+        let Some(source) = &self.pins else {
             return map;
         };
-        let Ok(rows) = crate::store::providers::list_llm_configs(pool).await else {
-            return map;
-        };
-        for (key, name, config_json) in rows {
-            let Ok(val) = serde_json::from_str::<Value>(&config_json) else {
+        for pinned in source.pinned_models().await {
+            let Some(account_key) = pinned.model_ref.account() else {
                 continue;
             };
-            let Some(binding_raw) = val.get("gateway_binding").and_then(Value::as_str) else {
+            let provider_key = format!("gateway:{}", pinned.model_ref);
+            let entries = map.entry(format!("account:{account_key}")).or_default();
+            if entries.iter().any(|entry| entry.provider_key == provider_key) {
                 continue;
-            };
-            let Ok(binding) = GatewayBinding::parse(binding_raw) else {
-                continue;
-            };
-            let (canonical, mode) = match &binding {
-                GatewayBinding::Account(_) => (binding.as_config_string(), "account"),
-                GatewayBinding::Pool(_) => (binding.as_config_string(), "pool"),
-            };
-            map.entry(canonical)
-                .or_default()
-                .push(GatewayBoundProviderRef {
-                    provider_key: key,
-                    display_name: name,
-                    binding_mode: mode.to_owned(),
-                });
+            }
+            entries.push(GatewayBoundProviderRef {
+                provider_key,
+                display_name: pinned.display_name,
+                binding_mode: "account".to_owned(),
+            });
         }
         map
     }

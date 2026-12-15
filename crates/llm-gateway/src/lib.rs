@@ -26,7 +26,7 @@ mod tests;
 
 pub use hub::{
     AttemptFailure, FailureKind, GatewayCallError, GatewayCallErrorKind, GatewayCallOk,
-    LlmGatewayHub, NoLease,
+    GatewayPinSource, GatewayPinnedModel, LlmGatewayHub, NoLease,
 };
 pub use leases::GatewayLeases;
 pub use types::{
