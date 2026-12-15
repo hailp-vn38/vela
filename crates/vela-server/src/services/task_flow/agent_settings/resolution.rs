@@ -9,7 +9,6 @@ use crate::config::OrchestratorSectionConfig;
 use crate::services::task_flow::skills::SkillCatalogSnapshot;
 #[cfg(test)]
 use crate::services::task_flow::skills::catalog_snapshot_blocking;
-use crate::services::task_flow::workspace_seed::daily_root_prompt_with_routing_guidance;
 
 use super::media_backend::resolve_media_tool_provider;
 use super::persistence::PersistedBackgroundSettings;
@@ -183,7 +182,6 @@ fn resolve_effective_agents(
                 if !allowed_skills.is_empty() && !tools.iter().any(|t| t == "skill") {
                     tools.insert(0, "skill".to_owned());
                 }
-                ensure_muse_output_readable(&mut tools);
                 tools
             };
             let allowed_subagents: Vec<String> = if spec.mode == AgentMode::Primary {
@@ -223,18 +221,8 @@ fn resolve_effective_agents(
                 .and_then(|o| o.system_prompt.as_deref())
                 .map(str::trim)
                 .filter(|s| !s.is_empty());
-            let is_default_prompt = configured_prompt.is_none();
-            let base_prompt = configured_prompt.unwrap_or(spec.default_prompt);
-            let system_prompt = if spec.id == "daily_root" && is_default_prompt {
-                daily_root_prompt_with_routing_guidance(base_prompt)
-            } else {
-                base_prompt.to_owned()
-            };
-            let default_system_prompt = if spec.id == "daily_root" {
-                daily_root_prompt_with_routing_guidance(spec.default_prompt)
-            } else {
-                spec.default_prompt.to_owned()
-            };
+            let system_prompt = configured_prompt.unwrap_or(spec.default_prompt).to_owned();
+            let default_system_prompt = spec.default_prompt.to_owned();
 
             ResolvedAgentSettings {
                 id: spec.id.to_owned(),
@@ -343,14 +331,6 @@ fn resolve_effective_agents(
     }
 
     out
-}
-
-/// `muse_task` returns only a preview of long messages, so its full output must stay readable
-/// even when a saved tool list predates `artifact_read`.
-fn ensure_muse_output_readable(tools: &mut Vec<String>) {
-    if tools.iter().any(|t| t == "muse_task") && !tools.iter().any(|t| t == "artifact_read") {
-        tools.push("artifact_read".to_owned());
-    }
 }
 
 /// Synchronous wrapper for tests; runtime callers pass a snapshot from [`catalog_snapshot`].
@@ -562,21 +542,4 @@ pub fn project_agents_json_with_skills(
             })
         })
         .collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::ensure_muse_output_readable;
-
-    #[test]
-    fn saved_muse_tool_list_gains_artifact_read_once() {
-        let mut tools = vec!["muse_task".to_owned()];
-        ensure_muse_output_readable(&mut tools);
-        ensure_muse_output_readable(&mut tools);
-        assert_eq!(tools, ["muse_task", "artifact_read"]);
-
-        let mut tools = vec!["fetch_html".to_owned()];
-        ensure_muse_output_readable(&mut tools);
-        assert_eq!(tools, ["fetch_html"]);
-    }
 }

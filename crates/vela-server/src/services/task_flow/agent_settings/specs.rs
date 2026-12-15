@@ -35,7 +35,6 @@ pub struct AgentSpec {
 impl AgentSpec {
     pub const fn allowed_capability_tags(&self) -> &'static [&'static str] {
         match self.id.as_bytes() {
-            b"cloud_worker" => &["chat", "reasoning", "agent_task"],
             b"media_creator" => &["chat", "reasoning", "image", "video"],
             b"media_processor" => &["chat", "reasoning", "tts", "asr", "audio"],
             _ => &["chat", "reasoning"],
@@ -46,7 +45,6 @@ impl AgentSpec {
     /// (e.g. `"image_create"` -> `"image"`, `"video_create"` -> `"video"`, `"tts_synthesize"` -> `"tts"`, `"asr_transcribe"` -> `"asr"`).
     pub const fn tool_capability_tags(&self) -> &'static [(&'static str, &'static str)] {
         match self.id.as_bytes() {
-            b"cloud_worker" => &[("muse_task", "agent_task")],
             b"media_creator" => &[("image_create", "image"), ("video_create", "video")],
             b"media_processor" => &[("tts_synthesize", "tts"), ("asr_transcribe", "asr")],
             _ => &[],
@@ -181,7 +179,6 @@ pub const AGENT_SPECS: &[AgentSpec] = &[
             "media_creator",
             "media_processor",
             "reminder_planner",
-            "cloud_worker",
         ],
     },
     AgentSpec {
@@ -297,22 +294,6 @@ pub const AGENT_SPECS: &[AgentSpec] = &[
         available_tools: REMINDER_PLANNER_TOOLS,
         default_allowed_skills: &["daily-task-reminder"],
         suggested_skills: &["daily-task-reminder"],
-        default_subagents: &[],
-    },
-    AgentSpec {
-        id: "cloud_worker",
-        flow_id: "daily",
-        parent_id: Some("daily_root"),
-        mode: AgentMode::Subagent,
-        user_routable: false,
-        default_enabled: false,
-        default_description: "Use-once cloud specialist for long research and reports through Muse. Completes all send/collect turns before ending; follow-up requires a new Sub-Agent with explicit context. Available only for Chat/API tasks, never Voice tasks.",
-        default_prompt: prompts::CLOUD_WORKER,
-        default_steps: 20,
-        default_allowed_tools: &["muse_task", "artifact_read"],
-        available_tools: &["muse_task", "artifact_read"],
-        default_allowed_skills: &[],
-        suggested_skills: &[],
         default_subagents: &[],
     },
     // === Flow 2: Automated Karpathy LLM Wiki Pipeline (`wiki_root`) ===

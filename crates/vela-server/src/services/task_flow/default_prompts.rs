@@ -5,7 +5,6 @@
 //! that is a verbatim copy of the old default is recognised and dropped.
 
 pub(crate) const DAILY_ROOT: &str = include_str!("../../../prompts/daily_root.md");
-pub(crate) const CLOUD_WORKER: &str = include_str!("../../../prompts/cloud_worker.md");
 pub(crate) const WIKI_ROOT: &str = include_str!("../../../prompts/wiki_root.md");
 pub(crate) const WIKI_INGESTOR: &str = include_str!("../../../prompts/wiki_ingestor.md");
 pub(crate) const WIKI_CURATOR: &str = include_str!("../../../prompts/wiki_curator.md");

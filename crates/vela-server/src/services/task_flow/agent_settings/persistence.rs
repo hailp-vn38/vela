@@ -11,14 +11,15 @@ use super::DEFAULT_ORCHESTRATOR_PROVIDER_REF;
 use super::specs::{
     AGENT_SPECS, custom_subagent_flow_policy, find_agent_spec, valid_custom_subagent_id,
 };
-use crate::services::task_flow::workspace_seed::{
-    BUILTIN_SKILLS, daily_root_prompt_with_routing_guidance,
-};
+use crate::services::task_flow::workspace_seed::BUILTIN_SKILLS;
 
 const AGENT_SETTINGS_FILE: &str = "agent_settings.json";
 const REQUIRED_JOB_SKILLS_OPEN: &str = "<required_job_skills>";
 const REQUIRED_JOB_SKILLS_CLOSE: &str = "</required_job_skills>";
 const REQUIRED_SKILL_MAX_BYTES: usize = 1024 * 1024;
+/// Built-in agents removed from the product. A saved override for one is dropped on load, so
+/// resolution and the prompts never see it.
+const RETIRED_AGENT_IDS: &[&str] = &["cloud_worker"];
 
 /// SHA-256 (of the trimmed text) of earlier default prompts, per agent id. The Admin form saves the
 /// prompt it shows, so an unedited copy of an old default would otherwise pin that default forever.
@@ -315,6 +316,9 @@ pub fn load_persisted_settings(store_dir: &Path) -> Option<PersistedBackgroundSe
     }
 
     settings.agents.retain(|id, ovr| {
+        if RETIRED_AGENT_IDS.contains(&id.as_str()) {
+            return false;
+        }
         if let Some(spec) = find_agent_spec(id) {
             ovr.flow_id = None;
             if let Some(ref mut tools) = ovr.allowed_tools {
@@ -400,21 +404,8 @@ fn format_active_subagents_block(
     } else {
         lines.join("\n")
     };
-    let cloud_guard = if flow_id == "daily" {
-        "\nLong-running cloud research is only for Chat/API tasks. Never delegate it for Task source Voice, whose Job Budget is five minutes. Follow-up after a use-once cloud Sub-Agent ends requires a new Sub-Agent with explicit context.\n"
-    } else {
-        ""
-    };
-    let cloud_worker_rules = if lines
-        .iter()
-        .any(|line| line.starts_with("- `cloud_worker`"))
-    {
-        "When delegating to `cloud_worker`:\n- List every requested goal and its order before the first delegation. For example, \"A sau khi hoàn thành tiếp với B\" means A first, then B.\n- Use one new `cloud_worker` per goal, and wait for each to finish before starting the next.\n- Do not add constraints the user did not ask for, such as forbidding artifacts.\n- Say a goal or earlier work is done only if a Sub-Agent result in this session shows it.\n- In the final answer, report each goal's outcome, include the returned artifact IDs and source URLs, keep reported data limitations, and say the content comes from an external service.\n- Muse sessions are kept by default. Tell `cloud_worker` to delete its session only when the user explicitly asks for that.\n"
-    } else {
-        ""
-    };
     format!(
-        "\n\n<active_subagents>\nCurrently enabled subagents you may delegate to via the `subagent` tool (`agent` parameter):\n{body}\nDo NOT delegate to any subagent not listed in <active_subagents>.\n{cloud_guard}{cloud_worker_rules}</active_subagents>\n"
+        "\n\n<active_subagents>\nCurrently enabled subagents you may delegate to via the `subagent` tool (`agent` parameter):\n{body}\nDo NOT delegate to any subagent not listed in <active_subagents>.\n</active_subagents>\n"
     )
 }
 
@@ -440,16 +431,11 @@ pub fn composed_agent_prompts(
             .and_then(|o| o.system_prompt.as_deref())
             .map(str::trim)
             .filter(|s| !s.is_empty());
-        let is_default_prompt = configured_prompt.is_none();
         let base_prompt = configured_prompt.unwrap_or(spec.default_prompt);
         if spec.mode == AgentMode::Primary {
             // The discovery block is server-owned. Old saved prompts may contain a snapshot;
             // replace that block while preserving the Admin's surrounding custom instructions.
-            let mut prompt = if spec.id == "daily_root" && is_default_prompt {
-                daily_root_prompt_with_routing_guidance(base_prompt)
-            } else {
-                base_prompt.to_owned()
-            };
+            let mut prompt = base_prompt.to_owned();
             while let Some(start) = prompt.find("<active_subagents>") {
                 let Some(relative_end) = prompt[start..].find("</active_subagents>") else {
                     break;

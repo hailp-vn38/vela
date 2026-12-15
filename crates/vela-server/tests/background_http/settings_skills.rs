@@ -220,22 +220,7 @@ prompts_dir = "{}"
     let created_tts_provider: Value = created_tts_resp.json().await.unwrap();
     let db_tts_key = created_tts_provider["key"].as_str().unwrap().to_owned();
 
-    let created_muse = client
-        .post(format!("{base}/llm-gateway/models"))
-        .bearer_auth(&web_token)
-        .json(&json!({
-            "model_ref": "mu/muse",
-            "display_name": "Muse Cloud",
-            "tags": ["chat", "vision", "image", "video"],
-            "enabled": true
-        }))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(created_muse.status(), StatusCode::CREATED);
-    let muse_key = "gateway:mu/muse".to_owned();
-
-    // 2. Fetch GET /api/admin/background/settings and verify provider catalog + 11 agents
+    // 2. Fetch GET /api/admin/background/settings and verify provider catalog + 10 agents
     let initial: Value = client
         .get(format!("{base}/background/settings"))
         .bearer_auth(&web_token)
@@ -275,32 +260,9 @@ prompts_dir = "{}"
     assert_eq!(db_tts_entry["adapter"], "vieneu");
     assert_eq!(db_tts_entry["tags"], json!(["tts"]));
 
-    assert!(
-        llm_providers.iter().find(|p| p["ref"] == muse_key).unwrap()["tags"]
-            .as_array()
-            .unwrap()
-            .contains(&json!("agent_task"))
-    );
-    assert!(
-        !db_entry["tags"]
-            .as_array()
-            .unwrap()
-            .contains(&json!("agent_task"))
-    );
-
     let agents = initial["agents"].as_array().unwrap();
-    assert_eq!(agents.len(), 11);
-    let cloud_worker = agents.iter().find(|a| a["id"] == "cloud_worker").unwrap();
-    assert_eq!(cloud_worker["enabled"], false);
-    assert_eq!(cloud_worker["default_enabled"], false);
-    assert_eq!(
-        cloud_worker["available_tools"],
-        json!(["muse_task", "artifact_read"])
-    );
-    assert_eq!(
-        cloud_worker["tool_capability_tags"]["muse_task"],
-        "agent_task"
-    );
+    assert_eq!(agents.len(), 10);
+    assert!(agents.iter().all(|a| a["id"] != "cloud_worker"));
     let daily_root = agents.iter().find(|a| a["id"] == "daily_root").unwrap();
     assert!(
         !daily_root["allowed_subagents"]
@@ -342,10 +304,6 @@ prompts_dir = "{}"
                 "media_creator": {
                     "enabled": false
                 },
-                "cloud_worker": {
-                    "enabled": true,
-                    "tool_providers": {"muse_task": muse_key}
-                },
                 "media_processor": {
                     "enabled": true,
                     "tool_providers": {
@@ -363,16 +321,6 @@ prompts_dir = "{}"
     assert_eq!(updated["worker_llm_provider"], db_provider_key);
 
     let updated_agents = updated["agents"].as_array().unwrap();
-    let cloud_worker = updated_agents
-        .iter()
-        .find(|a| a["id"] == "cloud_worker")
-        .unwrap();
-    assert_eq!(cloud_worker["enabled"], true);
-    assert_eq!(cloud_worker["tool_providers"]["muse_task"], muse_key);
-    assert_eq!(
-        cloud_worker["effective_tool_providers"]["muse_task"],
-        muse_key
-    );
     let media_processor = updated_agents
         .iter()
         .find(|a| a["id"] == "media_processor")
@@ -415,19 +363,6 @@ prompts_dir = "{}"
         !daily_subs.iter().any(|s| s == "media_creator"),
         "disabled subagent media_creator must be removed from daily_root.allowed_subagents"
     );
-
-    assert!(daily_subs.contains(&json!("cloud_worker")));
-    let rejected_cloud_provider = client
-        .put(format!("{base}/background/settings"))
-        .bearer_auth(&web_token)
-        .header("If-Match", "\"2\"")
-        .json(&json!({"enabled": true, "agents": {"cloud_worker": {
-            "enabled": true, "tool_providers": {"muse_task": db_provider_key}
-        }}}))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(rejected_cloud_provider.status(), StatusCode::BAD_REQUEST);
 
     // 4. Reject invalid provider_ref or disabling a primary root agent
     let bad_provider = client

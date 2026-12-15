@@ -1,6 +1,6 @@
 # 01: Gỡ tool `muse_task` và sub-agent `cloud_worker`
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: 03
 
@@ -24,5 +24,30 @@ Spec: [muse-removal](../spec.md)
 ## Kiểm tra
 
 - Chạy test có chọn lọc cho `task_flow` và `background_http` bằng `scripts/agent-test.sh`.
+
+## Answer
+
+- Xoá `task_flow/muse_task/` và `prompts/cloud_worker.md`. `task_flow/mod.rs`: bỏ `mod muse_task`, đăng ký `MuseTaskTool`, `SubagentMuseCloser`, lời gọi restore, khối release theo `TaskTerminal` (cùng `TERMINAL_RELEASE_*` và `release_terminal_job_sessions_with_context`). Vòng sweep 5 phút chỉ còn `sweep_stale()`; hàm `spawn_job_session_reaper` giữ tên, bỏ tham số `provider_build_context`.
+- `specs.rs`: xoá spec `cloud_worker`, tag và cặp `muse_task`; xoá `cloud_worker` khỏi `default_subagents` của `daily_root`.
+- `resolution.rs`: xoá `ensure_muse_output_readable` và test của nó. Prompt `daily_root` không còn nối routing guidance.
+- `media_backend.rs`: xoá `agent_task_provider`, bỏ `agent_task` khỏi danh sách tag. `provider_catalog/resolved.rs`: bỏ nhánh `agent_task` trong `supports_tag` và `to_json_summary`.
+- `persistence.rs`: xoá `cloud_guard` và `cloud_worker_rules`, bỏ `daily_root_prompt_with_routing_guidance`. Thêm `RETIRED_AGENT_IDS = ["cloud_worker"]`: `load_persisted_settings` bỏ override của agent đã gỡ, nên resolution, projection và khối `<active_subagents>` không thấy nó. Chọn load thay vì resolution vì vòng custom-subagent và khối prompt đều đọc `settings.agents`. `muse_task` trong `allowed_tools` đã bị lọc theo `available_tools` ở load và resolution.
+- `workspace_seed.rs`: xoá `DAILY_ROOT_TASK_ROUTING_GUIDANCE` và hàm nối guidance. `default_prompts.rs`: xoá `CLOUD_WORKER`.
+- Test: thêm `stored_muse_settings_are_dropped_on_load_without_error` (`task_flow/tests.rs`). Sửa `task_flow/tests.rs`: viết lại test routing, xoá 3 test prompt cloud/Muse, đếm projection 13→12, bỏ `cloud_worker` khỏi danh sách `default_subagents`. Sửa `tests/background_http/settings_skills.rs`: bỏ bước `cloud_worker` và model `mu/muse`, đếm agent 11→10. `tests_providers.rs` không có tham chiếu cloud/`muse_task` nên không sửa.
+- Ngoài danh sách ticket, cần để test xanh: `tests/background_http/subagents_jobs.rs` (đếm agent 11→10, 12→11, 11→10); `provider_catalog/gateway_models_tests.rs` (bỏ 2 assertion `agent_task`); `providers/llm/muse/tests/closer.rs` (xoá, import `muse_task`) và `tests/mod.rs` (bỏ `mod closer`); `providers/llm/muse/tests/durability.rs` (xoá test `terminal_release_waits_for_the_active_run...` cùng `RenderGate`/`RenderTool`).
+
+Test đã chạy (qua `scripts/agent-test.sh`):
+- `targeted stored_muse_settings_are_dropped_on_load_without_error vela-server`: đỏ trước khi thêm guard/gỡ spec (assert `!loaded.agents.contains_key("cloud_worker")`), xanh sau: PASS.
+- `targeted task_flow vela-server`: PASS. Lib filter: 178 passed, 0 failed.
+- `targeted background_http vela-server`: PASS, 16 passed.
+- `run -- cargo check --tests -p vela-server`: PASS, 0 lỗi biên dịch (mọi test target).
+- rustfmt: các file đã sửa không thêm diff so với HEAD.
+
+Chưa làm / chưa kiểm chứng:
+- Cảnh báo dead code trong `providers/llm/muse/` (re-export ở `pool/mod.rs`, `sweep_idle_job_sessions_with_context`, `forget_job_session`, `delete_attempts`/`gate_delete`/`set_delete_failure_status`): do ticket 02 xoá module.
+- `OLD_DEFAULT_PROMPTS` còn 4 mục hash `cloud_worker` (lịch sử, không đụng tới).
+- Chưa kiểm chứng prompt `daily_root` đã lưu trong `agent_settings.json` mà còn khối "Long-running task routing": khối đó vẫn nằm nguyên trong prompt đã lưu.
+- File vượt 400 dòng từ trước, chưa tách vì ngoài scope: `settings_skills.rs`, `media_backend.rs` (691), `tests.rs` (700), `persistence.rs` (609), `resolution.rs` (548). `task_flow/mod.rs` còn 358 dòng.
+- Không chạy `scripts/agent-test.sh full` hay `package`, không chạy clippy, không kiểm tra admin-web (ticket 06).
 
 ## Comments

@@ -33,7 +33,6 @@ fn muse_row_takes_account_concurrency_from_options_json() {
         Some(3)
     );
     assert!(entry.is_muse_provider());
-    assert!(entry.supports_tag("agent_task"));
 }
 
 #[test]
@@ -47,7 +46,6 @@ fn non_muse_row_is_not_muse_even_with_options_json() {
 
     assert!(entry.muse_options.is_none());
     assert!(!entry.is_muse_provider());
-    assert!(!entry.supports_tag("agent_task"));
 }
 
 #[test]
