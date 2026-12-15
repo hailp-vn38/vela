@@ -5,6 +5,8 @@ mod codec;
 mod importer;
 mod inspector;
 #[cfg(test)]
+mod llm_gateway_models_tests;
+#[cfg(test)]
 mod tests;
 
 pub(crate) use bundle::*;

@@ -229,6 +229,7 @@ pub(super) async fn export_bundle_from_pool(
     let speaker_calibration_catalog = fetch_speaker_calibration_catalog(pool).await?;
     let speaker_calibration_evidence = fetch_speaker_calibration_evidence(pool).await?;
     let llm_gateway_accounts = fetch_llm_gateway_accounts(pool).await?;
+    let llm_gateway_models = fetch_llm_gateway_models(pool).await?;
     let notification_settings_state = fetch_notification_settings(pool).await?;
     let notification_channel_configs = fetch_notification_channels(pool).await?;
     let system_mcp_grants = fetch_system_mcp_grants(pool).await?;
@@ -274,6 +275,7 @@ pub(super) async fn export_bundle_from_pool(
         speaker_calibration_catalog,
         speaker_calibration_evidence,
         llm_gateway_accounts,
+        llm_gateway_models,
         notification_settings_state,
         notification_channel_configs,
         system_mcp_grants,
