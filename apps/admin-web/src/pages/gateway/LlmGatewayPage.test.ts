@@ -118,7 +118,7 @@ const sampleAccounts: GatewayAccountView[] = [
       {
         provider_key: 'muse_gw',
         display_name: 'Muse AI (Gateway)',
-        binding_mode: 'pool',
+        binding_mode: 'account',
       },
     ],
   },

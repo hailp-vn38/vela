@@ -75,13 +75,10 @@ impl LlmGatewayHub {
         bound_map: &HashMap<String, Vec<GatewayBoundProviderRef>>,
         quota: Option<GatewayAccountQuota>,
     ) -> GatewayAccountView {
-        let mut bound = bound_map
+        let bound = bound_map
             .get(&format!("account:{}", acc.account_key))
             .cloned()
             .unwrap_or_default();
-        if let Some(pool_bound) = bound_map.get(&format!("pool:{}", acc.vendor.as_str())) {
-            bound.extend(pool_bound.iter().cloned());
-        }
         let observed_unauthorized = health.is_some_and(|state| state.needs_reauth(acc));
         GatewayAccountView {
             account_key: acc.account_key.clone(),
