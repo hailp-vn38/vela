@@ -228,3 +228,24 @@ Làm theo mục 7.5 bước 1 của tài liệu đánh giá. `adapter_supports_c
 | 09 | [Gỡ adapter `llm_gateway` cũ và cập nhật tài liệu](issues/09-go-adapter-cu-va-tai-lieu.md) | 07, 08 |
 
 ## Comments
+
+### Review llm-gateway-crate (nhánh `feat/llm-gateway-review-fixes`)
+
+Đã sửa (mỗi mục một commit; chi tiết trong Comments của từng ticket):
+
+- **Tài liệu.** API Inference, hướng dẫn gateway, providers, README, CONTEXT, architecture, ADR 0169 mục 8, tham chiếu "mục 7.5" trong tài liệu đánh giá.
+- **G5 cho Muse.** Model tắt không gọi được cả qua Muse (`stream`, `execute_operation`, route agent, `run_turn`, `submit`, `resume`). Test `g5_disabled_muse_model_is_refused_before_the_muse_transport` và `g5_disabled_model_is_refused_before_upstream`.
+- **Model thêm sau khởi động.** Runtime `gateway:` được dựng ở lần dùng đầu qua `ProviderRuntimeManager` cho knowledge chat và kiểm tra nền (test `a_gateway_model_created_after_startup_is_acquired_without_restart`).
+- **Test.** G6 (`g6_gateway_ref_reads_only_the_model_catalog`), G3 mở rộng sang `llm-types` và `secrets`, G1 so sánh endpoint, header và body giữa đường provider và facade.
+- **Test-support.** `GatewayRecords` và `replace_records` gate sau feature; `leases` thành module riêng tư.
+- **Override của route agent.** Khôi phục luật cũ (không kẹp, không kiểm effort), `CallMode.verbatim_overrides`.
+- **Refusal.** `GatewayCallErrorKind::Refused` cho catalog refusal. Kiểm vendor giữ `Attempt(Rejected)`.
+- **Xóa model có alias.** `409 gateway_model_aliased`.
+- **Editor.** Khôi phục ba ô timeout; giữ `timeout_profile` và `options` khi lưu.
+- **Code chết và trùng lặp.** Nhánh `pool:` chết; `as_config_string` đổi tên thành `to_binding_string`; chat và vision dùng chung `run_wire_call`; UI `llm_gateway` chết trong `ProviderCreatePage` và `ProviderDetailPage`; key i18n `conceptDesc` đổi nội dung.
+
+Quyết định của chủ dự án (ghi nhận, không đổi hành vi): tên trần vẫn bị loại bỏ (`404 model_not_found`); dòng không chuyển được vẫn bị bỏ qua có cảnh báo và khởi động vẫn chạy.
+
+Chưa làm (theo dõi sau): khối `supportsGatewayBinding` chết trong `ProviderCreatePage.vue` và `ProviderFormModal.vue`; `SecretString` trùng giữa `secrets` và `browser`; `leases/mod.rs` (807 dòng), `wire/codex.rs` (717), `wire/gemini.rs` (690), `app/inference_api/tests.rs` (656) vượt 400 dòng từ trước đợt này; đường không có `ProviderRuntimeManager` vẫn dùng catalog lúc khởi động.
+
+Lệch khỏi brief, đã kiểm trong code: (1) pool không có tài khoản vốn đã ra `Provider`, va chạm thật là ref ghim `@account` không có tài khoản; (2) `GatewayCallStream.detail_sink` và các helper wire còn lại được vela-server dùng, nên giữ `pub`; (3) không gate được `GatewayRecords` bằng `#[cfg]` vì production dùng nó, nên dùng cách module riêng tư và re-export có điều kiện.

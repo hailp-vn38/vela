@@ -37,3 +37,10 @@ Xem spec: [Wire và `Gateway`](../spec.md#wire-và-gateway). Invariant G1, G3.
 - G1: không có golden trước khi đổi, vì khi test được viết provider đã đi qua facade. `g1_facade_request_matches_provider_request` so sánh request upstream của đường `GatewayHttpProvider` với đường `Gateway::open_chat` cùng model, binding và tài khoản. So sánh gồm mọi header (đã sắp xếp) và body JSON. Test còn khẳng định `model` và `max_tokens` bằng literal. Vì cả hai đường đều qua facade, test chủ yếu kiểm tra ánh xạ từ `LlmGatewayConfig` sang `CallOptions`.
 - Thay đổi ngoài ticket, cần cho G3: `collect_chat_stream` và `responses_input` chuyển xuống `llm-types` (commit 51dd4e3c). Crate wire không được phụ thuộc vela-server.
 - Kết quả trước khi format và trước vòng chạy cuối: `package llm-gateway` 57 pass; `targeted wire::tests llm-gateway` 14 pass; `g1_facade_request_matches_provider_request` 1 pass; `package vela-server` PASS (772 s). Sau đó có một vòng chỉ format bằng rustfmt, và chạy lại hai lệnh package trên cây cuối.
+
+### Review llm-gateway-crate (đợt sửa lỗi review)
+
+- **Trùng lặp chat và vision.** `gateway/call.rs` thêm `Gateway::run_wire_call` và trait `WireOp` (`ChatCall`, `VisionCall`). Cả `open_chat_on_binding` và `vision` đi qua một đường: kiểm binding, lease, kiểm vendor của lease, dựng `WireCtx`. Hành vi giữ nguyên: chat dùng `opts.strict_completion`, vision luôn `false`. Test `llm-gateway` 75 pass trước và sau khi đổi.
+- **G1 (mở rộng).** `g1_gateway_model_call_sends_the_row_model_and_limits_upstream` (vela-server) gửi cùng một lời gọi qua provider và qua facade trực tiếp, tới một upstream ghi lại path, header và body. Test so sánh endpoint, header (đã sắp xếp) và body, rồi khẳng định `model` và `max_tokens` bằng literal (`CLAUDE`, `512`). Hai đường đều qua facade nên so sánh chủ yếu kiểm ánh xạ từ row sang `CallOptions`.
+- **Tách file test.** `gateway_llm_tests.rs` còn dưới 400 dòng; G5 và G6 chuyển sang `gateway_llm_gate_tests.rs`.
+- **Còn lại (theo dõi sau):** `wire/codex.rs` (717 dòng), `wire/gemini.rs` (690), `wire/anthropic.rs` (409), `wire/tests/gemini.rs` (483) vẫn vượt 400 dòng như đã ghi ở trên.

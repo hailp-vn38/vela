@@ -84,3 +84,12 @@ Bản sao được tạo từ snapshot mỗi lần chạy, không mở `data/`. 
 - Commit trên nhánh `feat/llm-gateway-ticket-09`: đổi cấu hình (`config guard`), migration + alias writer, đổi import sang crate `llm_gateway` (không đổi hành vi), gỡ adapter + đổi tên `muse`, tài liệu (ADR 0169, glossary, AGENTS.md, chỉ mục ADR), và cập nhật tài liệu đánh giá.
 - Admin web còn code chết (`supportsGatewayBinding` luôn `false`, các nhánh `llm_gateway`/`gateway_binding` trong `ProviderFormModal.vue`, `ProviderCreatePage.vue`, `ProviderDetailPage.vue` và test). Ticket 07 ghi là xóa ở ticket này, nhưng acceptance và phạm vi ticket là `vela-server`; để làm như follow-up riêng, không đổi hành vi UI ở ticket này.
 - Nhánh `feat/llm-gateway-crate` chưa tiến thêm kể từ `f99b6ffb`, nên bước merge là no-op.
+
+### Review llm-gateway-crate (đợt sửa lỗi review)
+
+- **UI adapter cũ đã gỡ** trong `ProviderCreatePage.vue` (nhánh `llm_gateway` ở chọn base URL và mặc định adapter, bộ lọc danh sách adapter) và `ProviderDetailPage.vue` (`hasGatewayBinding`, chỉ còn `payload.apiKey`). Không có thay đổi hành vi với provider hợp lệ, vì server không còn trả adapter `llm_gateway`.
+- **Key i18n.** `llmGateway.poolPage.conceptDesc` còn được `LlmGatewayPoolDetailPage.vue` dùng, nên giữ key và chỉ đổi nội dung (en và vi) để không còn nhắc `gateway_binding`.
+- **Còn lại (theo dõi sau, chưa làm trong đợt này):** `ProviderCreatePage.vue` còn khối `supportsGatewayBinding` (luôn `false`), `updateGatewayBinding` và các trường `gateway_binding` trong template; `ProviderFormModal.vue` còn cờ tương tự và test của nó. Đây là code chết, nhưng nằm ngoài danh sách sửa của đợt này; làm riêng.
+- **ADR 0169 mục 8** đã sửa: phần credential Muse đã nằm trong crate (`vendors/muse`), phần provider vẫn ở `vela-server`. Tham chiếu "mục 7.5" trong tài liệu đánh giá đổi thành mục 7.1.
+- **Heuristic Muse trong `llm_config_tags`** đã bỏ từ ticket 09 (đã kiểm lại trong code).
+- **Quyết định của chủ dự án.** Dòng cũ không chuyển được vẫn bị bỏ qua có cảnh báo, khởi động vẫn chạy (xem ticket 08).

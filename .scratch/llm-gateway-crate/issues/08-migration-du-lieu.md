@@ -120,3 +120,9 @@ Xem spec: [Danh mục model](../spec.md#danh-mục-model-llm_gateway_models-crat
 - `package llm-gateway`: 75 pass. `check llm-gateway`: PASS. `check vela-server`: PASS.
 - `package vela-server`: PASS (774s), chạy trên cây commit `1f586777`.
 - Ghi chú về bản sao DB dev: `data/` gốc chưa bị ghi. Lần khởi động server kế tiếp từ thư mục gốc repo sẽ migrate DB thật (`data/server/voice-agent.db`), `agent_settings.json`, `orchestrator.db` và `news.sqlite`. Nên sao lưu trước.
+
+### Review llm-gateway-crate (đợt sửa lỗi review)
+
+- **Quyết định của chủ dự án (ghi nhận, không đổi hành vi).** Dòng không chuyển được vẫn bị bỏ qua, có cảnh báo trong log, và khởi động vẫn tiếp tục (G4). Không đổi code.
+- **Ref cấu hình `config:llm:<key>`.** Tick chấp nhận cho "config refs" trong ticket này đã cũ sau quyết định của ticket 09: ticket 09 gỡ nguồn instance, và migration không còn xử lý instance cấu hình. Giữ nguyên hành vi hiện tại; tick này không còn áp dụng.
+- **Import `replace` vẫn cascade alias của model bị xóa.** Đúng như D17. Chỉ đường xóa model của admin bị chặn bởi alias (ticket 07).

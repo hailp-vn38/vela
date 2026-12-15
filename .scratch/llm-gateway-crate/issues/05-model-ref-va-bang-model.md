@@ -45,3 +45,8 @@ Xem spec: [Model ref](../spec.md#model-ref), [Danh mục model](../spec.md#danh-
 - `ModelRef::parse`: vendor nhận mã hoặc tên dài, không phân biệt hoa thường, không cắt khoảng trắng. Model giữ nguyên hoa thường và `/`, tối đa 256 ký tự, không có khoảng trắng. Account dùng `valid_account_key`. Lỗi là `ModelRefError`.
 - Test mới: `tests/model_ref.rs` (4), `tests/models.rs` (4), `tests/model_gate.rs` (3 G5 và 1 mapping). `package llm-gateway`: 69 pass. `g1_facade_request_matches_provider_request` ở vela-server pass sau khi đổi tên.
 - Đã có trước ticket này, không sửa: cảnh báo `private_interfaces` về `CredentialFingerprint` ở `leases/mod.rs:49`.
+
+### Review llm-gateway-crate (đợt sửa lỗi review)
+
+- **Kiểm danh mục trong crate.** `GatewayModels::served(&ModelRef)` là chỗ duy nhất quyết định "dòng có được phục vụ không" (có, bật, đọc được). Facade và `GatewayLlmProvider` (đường Muse) cùng dùng hàm này, nên cảnh báo `llm_gateway_model_refused` luôn nêu model ref.
+- **Accessor mới.** `GatewayLeases::models()` trả `GatewayModels` trên cùng pool; `vela-server` dùng nó để dựng catalog cho đường Muse.
