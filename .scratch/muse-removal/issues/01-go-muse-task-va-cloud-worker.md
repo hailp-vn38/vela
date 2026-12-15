@@ -49,5 +49,6 @@ Chưa làm / chưa kiểm chứng:
 - Chưa kiểm chứng prompt `daily_root` đã lưu trong `agent_settings.json` mà còn khối "Long-running task routing": khối đó vẫn nằm nguyên trong prompt đã lưu.
 - File vượt 400 dòng từ trước, chưa tách vì ngoài scope: `settings_skills.rs`, `media_backend.rs` (691), `tests.rs` (700), `persistence.rs` (609), `resolution.rs` (548). `task_flow/mod.rs` còn 358 dòng.
 - Không chạy `scripts/agent-test.sh full` hay `package`, không chạy clippy, không kiểm tra admin-web (ticket 06).
+- Fix round 2 (mục H): thêm `a85f740242db11f18f61a215d1e04b53744c3c11b8f4a08b9c9c185e291499af` vào `OLD_DEFAULT_PROMPTS` (`daily_root` mặc định cộng khối routing `cloud_worker`). Hash đầy đủ được tính lại từ `prompts/daily_root.md` ở commit `0b9d03b7^` cộng khối routing cũ, khớp tiền tố `a85f7402` của bản đã lưu. Test: `daily_root_with_the_retired_routing_block_is_an_old_default` (`task_flow/tests/default_prompts.rs`). Không thêm hash nào khác.
 
 ## Comments

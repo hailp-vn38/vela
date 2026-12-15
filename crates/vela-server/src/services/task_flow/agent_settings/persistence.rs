@@ -59,6 +59,11 @@ const OLD_DEFAULT_PROMPTS: &[(&str, &str)] = &[
         "cloud_worker",
         "fe6931bc2cd38beb7659a8fd673c0058e88a1e8e7a0d06c770dde024050a5eb1",
     ),
+    // The `daily_root` default with the cloud_worker routing block appended.
+    (
+        "daily_root",
+        "a85f740242db11f18f61a215d1e04b53744c3c11b8f4a08b9c9c185e291499af",
+    ),
     (
         "wiki_root",
         "0f3610372418748097aa3d60c0507d0b96f37477561cc25b994112f3300c0dae",

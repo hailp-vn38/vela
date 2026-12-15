@@ -15,6 +15,18 @@ fn default_prompt_matches_previous_constant() {
     }
 }
 
+/// The routing block that was appended to the `daily_root` default before cloud_worker was removed.
+const RETIRED_ROUTING_GUIDANCE: &str = "## Long-running task routing\nDo not delegate long research or report tasks to Voice-sourced Tasks, which have a five-minute Job Budget. Delegate those tasks to `cloud_worker` only for Chat/API Tasks.";
+
+#[test]
+fn daily_root_with_the_retired_routing_block_is_an_old_default() {
+    let stored = format!(
+        "{}\n\n{RETIRED_ROUTING_GUIDANCE}",
+        default_prompt("daily_root").unwrap()
+    );
+    assert!(is_old_default_prompt("daily_root", &stored));
+}
+
 #[test]
 fn unknown_agent_has_no_default_prompt() {
     assert_eq!(default_prompt("no_such_agent"), None);
