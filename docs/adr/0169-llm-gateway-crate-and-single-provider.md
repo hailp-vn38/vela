@@ -27,7 +27,7 @@ LLM Gateway nằm trong `vela-server` ở hai nơi: `services/llm_gateway` (tài
 5. Inference API nhận model ref dạng chuẩn; tên dài và alias vẫn gọi đúng model. Bảng `inference_api_aliases` trỏ tới `model_ref` (UNIQUE, khóa ngoại tới `llm_gateway_models`), không còn `provider_id`.
 6. Dữ liệu cũ được migrate khi khởi động, bằng Rust, sau khi sqlx đã chạy. Bước này chuyển các dòng `providers` và ref sang model ref, rồi trong cùng một transaction: dựng lại `inference_api_aliases` với `model_ref NOT NULL`, sau đó mới xóa các dòng đã chuyển. Không dùng SQL vì sqlx chạy trước khi `model_ref` được điền, nên một bảng dựng lại bằng SQL sẽ làm hỏng alias của DB cũ. Khi còn alias chưa có `model_ref`, cả hai bước chờ, và dòng cũ được giữ lại.
 7. File config còn instance `llm_gateway`, hoặc `openai` có `gateway_binding`, làm dừng khởi động. Lỗi nêu tên instance và yêu cầu chuyển model vào `llm_gateway_models`.
-8. Muse chưa chuyển vào crate. Các trait `AgentTaskProvider` và `DurableMediaProvider` còn ở `vela-server`, và crate không được phụ thuộc ngược lên đó. Muse chuyển sau khi hai trait này xuống crate.
+8. Muse được tách làm hai phần. Phần credential và đăng nhập (`crates/llm-gateway/src/vendors/muse`: cấu hình, bootstrap phiên trình duyệt, credential) đã nằm trong crate. Phần provider (`MuseProvider`, workflow, noise, proto) vẫn ở `vela-server`, tại `providers/llm/muse`, vì các trait `AgentTaskProvider` và `DurableMediaProvider` còn ở `vela-server` và crate không được phụ thuộc ngược lên đó. Phần provider chuyển sau khi hai trait này xuống crate.
 
 ## Consequences
 

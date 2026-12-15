@@ -118,7 +118,7 @@ Tách crate chỉ rút ngắn thời gian khi **file hay sửa nằm ở crate n
    - Cho `database` gọi validate qua trait/registry do tầng trên tiêm vào, thay vì gọi thẳng `providers::*`.
    - Chuyển `ResidentRuntime` từ `workers` sang `providers`, hoặc đổi chiều phụ thuộc.
    - ~~Đặt `llm_gateway` dưới `providers/llm` và cắt 4 chỗ phụ thuộc ngược.~~ **Đã xong** (mục 7.2).
-4. ~~Tách crate `llm-gateway` (mục 7.5).~~ **Đã xong** (ADR 0169): crate `crates/llm-gateway`; adapter `llm_gateway` và `gateway_binding` đã gỡ, `providers/llm/gateway` đổi tên thành `providers/llm/muse`.
+4. ~~Tách crate `llm-gateway` (mục 7.1).~~ **Đã xong** (ADR 0169): crate `crates/llm-gateway`; adapter `llm_gateway` và `gateway_binding` đã gỡ, `providers/llm/gateway` đổi tên thành `providers/llm/muse`.
 5. Tách `providers` (hoặc tách riêng `providers-llm` / `providers-tts`).
 6. Đo lại bằng các kịch bản ở mục 1 sau mỗi bước, giữ lại số liệu để so sánh.
 
