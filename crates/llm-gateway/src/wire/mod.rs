@@ -13,7 +13,6 @@ use crate::{AttemptFailure, FailureKind, GatewayLease, GatewayVendor, gateway::C
 pub use http::{
     ActivityThrottle, CallDetailSink, drain_next_sse_line, new_call_detail_sink, take_call_detail,
 };
-pub(crate) use http::record_call_detail;
 
 pub(crate) struct WireCtx<'a> {
     pub http: &'a reqwest::Client,
