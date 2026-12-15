@@ -6,7 +6,6 @@ mod muse_task;
 #[cfg(test)]
 mod test_support;
 mod vision;
-mod wire;
 
 use std::{sync::Arc, time::Duration};
 
@@ -19,27 +18,26 @@ use crate::{
             LlmRequest, capability_tags_support, collect_chat_stream, effective_capability_tags,
         },
     },
-    services::llm_gateway::{GatewayBinding, GatewayLeases, GatewayVendor},
+    services::llm_gateway::{CallOptions, Gateway, GatewayBinding, GatewayLeases, GatewayVendor},
 };
 
 use super::config::{ADAPTER_NAME, LlmGatewayConfig};
 
-pub(crate) use crate::services::llm_gateway::FailureKind;
+pub(crate) use crate::services::llm_gateway::{FailureKind, GatewayCallStream};
 
-pub(crate) use wire::{
-    ActivityThrottle, CallDetailSink, apply_lease_headers, check_wire_status, drain_next_sse_line,
-    extract_sse_error_detail, new_call_detail_sink, next_chunk, parse_tool_arguments,
-    record_call_detail, summarize_error_body, take_call_detail,
+pub(crate) use crate::services::llm_gateway::wire::{
+    ActivityThrottle, drain_next_sse_line, new_call_detail_sink, record_call_detail,
+    take_call_detail,
 };
 
-fn build_gateway_http_client(config: &LlmGatewayConfig) -> Result<reqwest::Client, LlmError> {
+/// Read timeout for the HTTP client: the longer of first-byte and idle, plus a 30 s margin.
+fn gateway_read_timeout(config: &LlmGatewayConfig) -> Duration {
     let limits = config.resolved_limits();
-    let read_timeout = limits.first_byte.max(limits.idle) + Duration::from_secs(30);
-    reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(15))
-        .read_timeout(read_timeout)
-        .build()
-        .map_err(|_| LlmError::Failed)
+    limits.first_byte.max(limits.idle) + Duration::from_secs(30)
+}
+
+fn build_gateway_http_client(config: &LlmGatewayConfig) -> Result<reqwest::Client, LlmError> {
+    crate::services::llm_gateway::http_client(gateway_read_timeout(config))
 }
 
 fn default_tags_for_config(config: &LlmGatewayConfig) -> Vec<LlmCapabilityTag> {
@@ -54,11 +52,8 @@ fn default_tags_for_config(config: &LlmGatewayConfig) -> Vec<LlmCapabilityTag> {
 pub struct GatewayHttpProvider {
     pub(super) adapter_name: &'static str,
     pub(super) config: LlmGatewayConfig,
-    pub(super) leases: Arc<GatewayLeases>,
     pub(super) bound_vendor: GatewayVendor,
-    /// Wire adapter selected once from `bound_vendor` when the provider is built.
-    pub(super) wire: &'static dyn super::wire::WireAdapter,
-    pub(super) http: reqwest::Client,
+    pub(super) gateway: Gateway,
     pub(super) tags: Vec<LlmCapabilityTag>,
 }
 
@@ -72,12 +67,6 @@ pub enum GatewayProvider {
 }
 
 pub type LlmGatewayProvider = GatewayProvider;
-
-pub(crate) struct GatewayCallStream {
-    pub(crate) events: crate::providers::llm::LlmEventStream,
-    pub(crate) account_key: Option<String>,
-    pub(crate) detail_sink: CallDetailSink,
-}
 
 pub(crate) fn log_gateway_call_error(error: &crate::services::llm_gateway::GatewayCallError) {
     if error.detail.is_some() {
@@ -113,14 +102,6 @@ fn gateway_call_error_from_llm(
     }
 }
 
-impl std::fmt::Debug for GatewayCallStream {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("GatewayCallStream")
-            .field("account_key", &self.account_key)
-            .finish_non_exhaustive()
-    }
-}
-
 impl std::fmt::Debug for GatewayHttpProvider {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("GatewayHttpProvider")
@@ -140,37 +121,39 @@ impl GatewayHttpProvider {
         if !config.valid() {
             return Err(LlmError::Failed);
         }
-        let wire = super::wire::adapter_for(bound_vendor).ok_or(LlmError::Failed)?;
         let mut config = config.clone();
         config.normalize_endpoint_for(bound_vendor);
-        let http = build_gateway_http_client(&config)?;
+        let gateway = Gateway::new(leases, gateway_read_timeout(&config))?;
         let tags = default_tags_for_config(&config);
         Ok(Self {
             adapter_name,
             config,
-            leases,
             bound_vendor,
-            wire,
-            http,
+            gateway,
             tags,
         })
     }
 
     pub(super) fn ensure_bound_vendor(&self) -> Result<(), LlmError> {
-        let current = self.leases.vendor_of(&self.config.gateway_binding);
-        if current == Some(self.bound_vendor) {
-            return Ok(());
+        self.gateway
+            .ensure_bound_vendor(&self.config.gateway_binding, self.bound_vendor)
+    }
+
+    /// Call options for `cfg`, this provider's config with any request overrides already applied.
+    pub(super) fn call_options(
+        &self,
+        cfg: &LlmGatewayConfig,
+        strict_completion: bool,
+    ) -> CallOptions {
+        CallOptions {
+            bound_vendor: self.bound_vendor,
+            model: cfg.model.clone(),
+            base_url: cfg.base_url.clone(),
+            max_tokens: cfg.max_tokens,
+            temperature_percent: cfg.temperature_percent,
+            reasoning_effort: cfg.reasoning_effort.clone(),
+            strict_completion,
         }
-        if let GatewayBinding::Account(account_key) = &self.config.gateway_binding {
-            tracing::warn!(
-                event = "llm_gateway_vendor_binding_changed",
-                account_key,
-                bound_vendor = ?self.bound_vendor,
-                current_vendor = ?current,
-                "Gateway provider remains bound to its original account vendor"
-            );
-        }
-        Err(LlmError::Rejected)
     }
 }
 

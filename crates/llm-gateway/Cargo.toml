@@ -14,7 +14,9 @@ test-support = []
 async-trait.workspace = true
 base64.workspace = true
 browser = { path = "../browser" }
+bytes = "1"
 chrono.workspace = true
+futures-util.workspace = true
 http.workspace = true
 llm-types = { path = "../llm-types" }
 reqwest.workspace = true

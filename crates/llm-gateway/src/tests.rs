@@ -62,7 +62,7 @@ async fn test_pool() -> SqlitePool {
     pool
 }
 
-async fn test_hub_with_fakes() -> (
+pub(crate) async fn test_hub_with_fakes() -> (
     Arc<LlmGatewayHub>,
     BTreeMap<GatewayVendor, Arc<FakeOAuthVendorDriver>>,
     SqlitePool,

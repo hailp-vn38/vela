@@ -5,22 +5,16 @@ use futures_util::stream::poll_fn;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
-use llm_types::responses_input::{parse_response_usage, response_input, response_tools};
-
-use crate::{
-    providers::llm::{
-        LlmError, LlmEvent, LlmEventStream, LlmOutput, LlmRequest, ToolCall, collect_chat_stream,
-    },
-    services::llm_gateway::GatewayLease,
+use llm_types::{
+    LlmError, LlmEvent, LlmEventStream, LlmOutput, LlmRequest, ToolCall, collect_chat_stream,
+    responses_input::{parse_response_usage, response_input, response_tools},
 };
 
-use super::{
-    config::LlmGatewayConfig,
-    provider::{
-        CallDetailSink, FailureKind, apply_lease_headers, drain_next_sse_line,
-        extract_sse_error_detail, parse_tool_arguments, record_call_detail, summarize_error_body,
-    },
+use super::http::{
+    CallDetailSink, apply_lease_headers, drain_next_sse_line, extract_sse_error_detail,
+    parse_tool_arguments, record_call_detail, summarize_error_body,
 };
+use crate::{FailureKind, GatewayLease, gateway::CallOptions};
 
 const DEFAULT_CODEX_INSTRUCTIONS: &str = "You are a helpful assistant.";
 const DEFAULT_CODEX_FALLBACK_MODEL: &str = "gpt-5.6-terra";
@@ -63,7 +57,7 @@ pub(crate) fn normalize_codex_model(raw_model: &str) -> (String, Option<String>)
 fn build_responses_body(
     model: &str,
     model_effort: Option<&str>,
-    config: &LlmGatewayConfig,
+    config: &CallOptions,
     request: &LlmRequest,
     override_input: Option<Vec<Value>>,
 ) -> Value {
@@ -145,10 +139,7 @@ async fn check_codex_response_status(
             summary
         ),
     );
-    Err(super::wire::classify_codex_status(
-        status.as_u16(),
-        retry_after,
-    ))
+    Err(super::classify_codex_status(status.as_u16(), retry_after))
 }
 
 async fn send_codex_responses_request(
@@ -284,18 +275,18 @@ fn extract_message_item_text(item: &Value) -> String {
 }
 
 pub(crate) async fn open_sse_stream(
-    ctx: &super::wire::WireCtx<'_>,
+    ctx: &super::WireCtx<'_>,
     request: &LlmRequest,
 ) -> Result<LlmEventStream, FailureKind> {
     open_sse_stream_internal(ctx, request, None).await
 }
 
 async fn open_sse_stream_internal(
-    ctx: &super::wire::WireCtx<'_>,
+    ctx: &super::WireCtx<'_>,
     request: &LlmRequest,
     override_input: Option<Vec<Value>>,
 ) -> Result<LlmEventStream, FailureKind> {
-    let super::wire::WireCtx {
+    let super::WireCtx {
         http,
         endpoint: endpoint_base,
         lease,
@@ -325,10 +316,10 @@ async fn open_sse_stream_internal(
         let mut next_tool_index: u64 = 0;
         let mut emitted_text = false;
         let mut seen_events: Vec<String> = Vec::new();
-        let mut activity = super::provider::ActivityThrottle::new();
+        let mut activity = super::http::ActivityThrottle::new();
 
         loop {
-            let Some(chunk) = super::provider::next_chunk(&tx, &mut resp).await else {
+            let Some(chunk) = super::http::next_chunk(&tx, &mut resp).await else {
                 return;
             };
             let chunk_opt = match chunk {
@@ -691,7 +682,7 @@ async fn open_sse_stream_internal(
 }
 
 pub(crate) async fn execute_vision(
-    ctx: &super::wire::WireCtx<'_>,
+    ctx: &super::WireCtx<'_>,
     prompt: &str,
     image_bytes: &[u8],
     mime_type: &str,
@@ -722,41 +713,5 @@ pub(crate) async fn execute_vision(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn drain_next_sse_line_reassembles_multibyte_utf8_across_chunks() {
-        let full_line = "data: {\"type\":\"response.output_text.delta\",\"delta\":\"Mesut Özil — Đội tuyển Đức\"}\n";
-        let bytes = full_line.as_bytes();
-        // Split right inside the 2-byte UTF-8 sequence for 'Ö' (0xC3 0x96) and 3-byte 'Đ' / 'ệ'
-        let mut raw_buf = Vec::new();
-        for b in bytes {
-            raw_buf.push(*b);
-            if *b != b'\n' {
-                assert!(drain_next_sse_line(&mut raw_buf).is_none());
-            }
-        }
-        let line = drain_next_sse_line(&mut raw_buf).expect("complete SSE line");
-        assert!(raw_buf.is_empty());
-        assert_eq!(
-            line,
-            "data: {\"type\":\"response.output_text.delta\",\"delta\":\"Mesut Özil — Đội tuyển Đức\"}"
-        );
-    }
-
-    #[test]
-    fn extract_message_item_text_reads_done_item_content() {
-        let item = json!({
-            "type": "message",
-            "role": "assistant",
-            "content": [
-                { "type": "output_text", "text": "Mesut Özil sinh ngày 15/10/1988." }
-            ]
-        });
-        assert_eq!(
-            extract_message_item_text(&item),
-            "Mesut Özil sinh ngày 15/10/1988."
-        );
-    }
-}
+#[path = "codex_tests.rs"]
+mod tests;
