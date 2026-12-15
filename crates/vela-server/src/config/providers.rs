@@ -102,24 +102,7 @@ impl CampPlusConfig {
     }
 }
 
-#[derive(Clone, Default, Deserialize)]
-pub struct SecretString(pub(crate) String);
-
-#[allow(dead_code)]
-impl SecretString {
-    pub fn new(value: impl Into<String>) -> Self {
-        Self(value.into())
-    }
-    pub(crate) fn expose(&self) -> &str {
-        &self.0
-    }
-}
-
-impl std::fmt::Debug for SecretString {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("[REDACTED]")
-    }
-}
+pub use ::secrets::secrets::SecretString;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "adapter", rename_all = "snake_case")]
