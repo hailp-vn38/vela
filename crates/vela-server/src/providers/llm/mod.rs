@@ -9,7 +9,6 @@ pub(crate) mod openai;
 pub(crate) mod opencode_free;
 #[cfg(feature = "qualification-providers")]
 pub mod qualification;
-mod responses_input;
 
 pub(crate) use agent_task_files::supported_agent_task_file;
 pub use gateway::{
@@ -21,7 +20,7 @@ pub use llm_types::{
     ChatMessage, GenerationOverrides, LLM_CAPABILITY_TAGS, LlmCapabilityTag, LlmDiagnosticMedia,
     LlmError, LlmEvent, LlmEventStream, LlmOutput, LlmRequest, MediaPart, ReferenceImage,
     TokenUsage, ToolCall, ToolDefinition, UsageSource, capability_tags_support,
-    effective_capability_tags, effective_llm_tags, valid_llm_tags,
+    collect_chat_stream, effective_capability_tags, effective_llm_tags, valid_llm_tags,
 };
 
 pub(crate) const REASONING_EFFORTS: &[&str] = &["low", "medium", "high"];
@@ -439,24 +438,6 @@ impl LlmProvider for UnavailableLlm {
 }
 
 pub(crate) use openai::provider::ConfiguredOpenAiLlm;
-
-pub(crate) async fn collect_chat_stream(mut stream: LlmEventStream) -> Result<LlmOutput, LlmError> {
-    use futures_util::StreamExt;
-    let mut text = String::new();
-    while let Some(item) = stream.next().await {
-        match item? {
-            LlmEvent::Activity => {}
-            LlmEvent::TextDelta(delta) => text.push_str(&delta),
-            LlmEvent::ToolCall(_) => return Err(LlmError::Rejected),
-            LlmEvent::Usage(_) => {}
-            LlmEvent::Finished => break,
-        }
-    }
-    if text.trim().is_empty() {
-        return Err(LlmError::Rejected);
-    }
-    Ok(LlmOutput::Text(text))
-}
 
 /// Maps the OpenAI Responses stream used by the `openai` adapter, retaining usage
 /// metadata that the `llm` crate's tool-stream adapter drops.

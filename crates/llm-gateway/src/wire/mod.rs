@@ -1,18 +1,25 @@
-use crate::{
-    providers::llm::{LlmEventStream, LlmOutput, LlmRequest},
-    services::llm_gateway::{AttemptFailure, FailureKind, GatewayLease, GatewayVendor},
-};
+mod anthropic;
+mod codex;
+mod gemini;
+mod http;
+mod openai;
+#[cfg(test)]
+mod tests;
 
-use super::{
-    config::LlmGatewayConfig,
-    provider::{CallDetailSink, take_call_detail},
+use llm_types::{LlmEventStream, LlmOutput, LlmRequest};
+
+use crate::{AttemptFailure, FailureKind, GatewayLease, GatewayVendor, gateway::CallOptions};
+
+pub use http::{
+    ActivityThrottle, CallDetailSink, drain_next_sse_line, new_call_detail_sink,
+    record_call_detail, take_call_detail,
 };
 
 pub(crate) struct WireCtx<'a> {
     pub http: &'a reqwest::Client,
     pub endpoint: &'a str,
     pub lease: &'a GatewayLease,
-    pub cfg: &'a LlmGatewayConfig,
+    pub cfg: &'a CallOptions,
     pub detail_sink: &'a CallDetailSink,
     pub strict_completion: bool,
 }
@@ -81,7 +88,7 @@ impl WireAdapter for AnthropicAdapter {
         ctx: &WireCtx<'_>,
         request: &LlmRequest,
     ) -> Result<LlmEventStream, AttemptFailure> {
-        let result = super::wire_anthropic::open_sse_stream(
+        let result = anthropic::open_sse_stream(
             ctx.http,
             ctx.endpoint,
             ctx.lease,
@@ -101,7 +108,7 @@ impl WireAdapter for AnthropicAdapter {
         image: &[u8],
         mime: &str,
     ) -> Result<LlmOutput, AttemptFailure> {
-        let result = super::wire_anthropic::execute_vision(ctx, prompt, image, mime).await;
+        let result = anthropic::execute_vision(ctx, prompt, image, mime).await;
         with_detail(result, ctx.detail_sink)
     }
 }
@@ -113,7 +120,7 @@ impl WireAdapter for CodexAdapter {
         ctx: &WireCtx<'_>,
         request: &LlmRequest,
     ) -> Result<LlmEventStream, AttemptFailure> {
-        let result = super::wire_codex::open_sse_stream(ctx, request).await;
+        let result = codex::open_sse_stream(ctx, request).await;
         with_detail(result, ctx.detail_sink)
     }
 
@@ -124,7 +131,7 @@ impl WireAdapter for CodexAdapter {
         image: &[u8],
         mime: &str,
     ) -> Result<LlmOutput, AttemptFailure> {
-        let result = super::wire_codex::execute_vision(ctx, prompt, image, mime).await;
+        let result = codex::execute_vision(ctx, prompt, image, mime).await;
         with_detail(result, ctx.detail_sink)
     }
 }
@@ -136,7 +143,7 @@ impl WireAdapter for GeminiAdapter {
         ctx: &WireCtx<'_>,
         request: &LlmRequest,
     ) -> Result<LlmEventStream, AttemptFailure> {
-        let result = super::wire_gemini::open_sse_stream(
+        let result = gemini::open_sse_stream(
             ctx.http,
             ctx.endpoint,
             ctx.lease,
@@ -156,7 +163,7 @@ impl WireAdapter for GeminiAdapter {
         image: &[u8],
         mime: &str,
     ) -> Result<LlmOutput, AttemptFailure> {
-        let result = super::wire_gemini::execute_vision(ctx, prompt, image, mime).await;
+        let result = gemini::execute_vision(ctx, prompt, image, mime).await;
         with_detail(result, ctx.detail_sink)
     }
 }
@@ -168,7 +175,7 @@ impl WireAdapter for CopilotAdapter {
         ctx: &WireCtx<'_>,
         request: &LlmRequest,
     ) -> Result<LlmEventStream, AttemptFailure> {
-        let result = super::wire_openai::open_sse_stream(
+        let result = openai::open_sse_stream(
             ctx.http,
             ctx.endpoint,
             ctx.lease,
@@ -188,7 +195,7 @@ impl WireAdapter for CopilotAdapter {
         image: &[u8],
         mime: &str,
     ) -> Result<LlmOutput, AttemptFailure> {
-        let result = super::wire_openai::execute_vision(ctx, prompt, image, mime).await;
+        let result = openai::execute_vision(ctx, prompt, image, mime).await;
         with_detail(result, ctx.detail_sink)
     }
 }
@@ -212,114 +219,5 @@ pub(crate) fn classify_gemini_status(status: u16, retry_after_secs: Option<u64>)
     match status {
         403 => FailureKind::Rejected,
         _ => classify_default_status(status, retry_after_secs),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use crate::services::llm_gateway::FailureKind;
-
-    use super::{
-        adapter_for, classify_codex_status, classify_default_status, classify_gemini_status,
-    };
-
-    #[test]
-    fn adapter_lookup_covers_http_vendors_and_excludes_muse() {
-        for vendor in [
-            crate::services::llm_gateway::GatewayVendor::Anthropic,
-            crate::services::llm_gateway::GatewayVendor::OpenaiCodex,
-            crate::services::llm_gateway::GatewayVendor::Gemini,
-            crate::services::llm_gateway::GatewayVendor::GithubCopilot,
-        ] {
-            assert!(adapter_for(vendor).is_some());
-        }
-        assert!(adapter_for(crate::services::llm_gateway::GatewayVendor::Muse).is_none());
-    }
-
-    #[test]
-    fn anthropic_and_copilot_status_matrix_matches_existing_http_semantics() {
-        for adapter_name in ["anthropic", "copilot"] {
-            assert_eq!(
-                classify_default_status(401, None),
-                FailureKind::Unauthorized,
-                "{adapter_name}"
-            );
-            assert_eq!(
-                classify_default_status(403, None),
-                FailureKind::Unauthorized,
-                "{adapter_name}"
-            );
-            assert_eq!(
-                classify_default_status(408, None),
-                FailureKind::Fatal,
-                "{adapter_name}"
-            );
-            assert_eq!(
-                classify_default_status(429, Some(30)),
-                FailureKind::RateLimited {
-                    retry_after_secs: Some(30)
-                },
-                "{adapter_name} with retry-after"
-            );
-            assert_eq!(
-                classify_default_status(429, None),
-                FailureKind::RateLimited {
-                    retry_after_secs: None
-                },
-                "{adapter_name} without retry-after"
-            );
-            assert_eq!(
-                classify_default_status(500, None),
-                FailureKind::Transient,
-                "{adapter_name}"
-            );
-            assert_eq!(
-                classify_default_status(400, None),
-                FailureKind::Rejected,
-                "{adapter_name}"
-            );
-        }
-    }
-
-    #[test]
-    fn codex_status_matrix_preserves_its_authentication_semantics() {
-        assert_eq!(classify_codex_status(401, None), FailureKind::Unauthorized);
-        assert_eq!(classify_codex_status(403, None), FailureKind::Unauthorized);
-        assert_eq!(classify_codex_status(408, None), FailureKind::Fatal);
-        assert_eq!(
-            classify_codex_status(429, Some(30)),
-            FailureKind::RateLimited {
-                retry_after_secs: Some(30)
-            }
-        );
-        assert_eq!(
-            classify_codex_status(429, None),
-            FailureKind::RateLimited {
-                retry_after_secs: None
-            }
-        );
-        assert_eq!(classify_codex_status(500, None), FailureKind::Transient);
-        assert_eq!(classify_codex_status(400, None), FailureKind::Rejected);
-    }
-
-    #[test]
-    fn gemini_403_remains_rejected_while_other_statuses_use_default_policy() {
-        assert_eq!(classify_gemini_status(401, None), FailureKind::Unauthorized);
-        assert_eq!(classify_gemini_status(403, None), FailureKind::Rejected);
-        assert_eq!(classify_gemini_status(408, None), FailureKind::Fatal);
-        assert_eq!(
-            classify_gemini_status(429, Some(30)),
-            FailureKind::RateLimited {
-                retry_after_secs: Some(30)
-            }
-        );
-        assert_eq!(
-            classify_gemini_status(429, None),
-            FailureKind::RateLimited {
-                retry_after_secs: None
-            }
-        );
-        assert_eq!(classify_gemini_status(500, None), FailureKind::Transient);
-        assert_eq!(classify_gemini_status(400, None), FailureKind::Rejected);
     }
 }

@@ -2,14 +2,11 @@ pub mod config;
 pub mod descriptor;
 pub(crate) mod muse;
 pub mod provider;
-mod wire;
-mod wire_anthropic;
-mod wire_codex;
-mod wire_gemini;
-mod wire_openai;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod facade_tests;
 
 pub use config::{
     CustomLimits, LlmGatewayConfig, TIMEOUT_PROFILES, TimeoutProfile,

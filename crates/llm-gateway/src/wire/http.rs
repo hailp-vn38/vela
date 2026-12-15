@@ -6,23 +6,23 @@ use std::{
 use serde_json::{Value, json};
 use tokio::{sync::mpsc, time::Instant};
 
-use crate::{
-    providers::llm::{LlmError, LlmEvent},
-    services::llm_gateway::{FailureKind, GatewayLease},
-};
+use bytes::Bytes;
+use llm_types::{LlmError, LlmEvent};
 
-pub(crate) type CallDetailSink = Arc<Mutex<Option<String>>>;
+use crate::{FailureKind, GatewayLease};
 
-pub(crate) struct ActivityThrottle {
+pub type CallDetailSink = Arc<Mutex<Option<String>>>;
+
+pub struct ActivityThrottle {
     last_emitted: Option<Instant>,
 }
 
 impl ActivityThrottle {
-    pub(crate) fn new() -> Self {
+    pub fn new() -> Self {
         Self { last_emitted: None }
     }
 
-    pub(crate) fn maybe_emit(&mut self, tx: &mpsc::UnboundedSender<Result<LlmEvent, LlmError>>) {
+    pub fn maybe_emit(&mut self, tx: &mpsc::UnboundedSender<Result<LlmEvent, LlmError>>) {
         let now = Instant::now();
         let should_emit = match self.last_emitted {
             None => true,
@@ -40,7 +40,7 @@ impl ActivityThrottle {
 pub(crate) async fn next_chunk(
     tx: &mpsc::UnboundedSender<Result<LlmEvent, LlmError>>,
     resp: &mut reqwest::Response,
-) -> Option<reqwest::Result<Option<axum::body::Bytes>>> {
+) -> Option<reqwest::Result<Option<Bytes>>> {
     tokio::select! {
         biased;
         () = tx.closed() => None,
@@ -48,11 +48,11 @@ pub(crate) async fn next_chunk(
     }
 }
 
-pub(crate) fn new_call_detail_sink() -> CallDetailSink {
+pub fn new_call_detail_sink() -> CallDetailSink {
     Arc::new(Mutex::new(None))
 }
 
-pub(crate) fn record_call_detail(slot: &CallDetailSink, detail: impl Into<String>) {
+pub fn record_call_detail(slot: &CallDetailSink, detail: impl Into<String>) {
     let text = detail.into();
     let trimmed = text.trim();
     if !trimmed.is_empty() {
@@ -60,14 +60,14 @@ pub(crate) fn record_call_detail(slot: &CallDetailSink, detail: impl Into<String
     }
 }
 
-pub(crate) fn take_call_detail(slot: &CallDetailSink) -> Option<String> {
+pub fn take_call_detail(slot: &CallDetailSink) -> Option<String> {
     slot.lock().unwrap_or_else(|p| p.into_inner()).take()
 }
 
 /// Drains a single `\n`-terminated SSE line from a raw byte buffer and decodes it as UTF-8.
 /// Buffering raw bytes until `b'\n'` (`0x0A`) ensures multi-byte UTF-8 characters (such as
 /// Vietnamese diacritics or `Ö`) split across HTTP/2 DATA frames never fail UTF-8 decoding.
-pub(crate) fn drain_next_sse_line(raw_buf: &mut Vec<u8>) -> Option<String> {
+pub fn drain_next_sse_line(raw_buf: &mut Vec<u8>) -> Option<String> {
     let newline_pos = raw_buf.iter().position(|&b| b == b'\n')?;
     let line_bytes: Vec<u8> = raw_buf.drain(..=newline_pos).collect();
     Some(String::from_utf8_lossy(&line_bytes).trim().to_owned())
@@ -180,10 +180,7 @@ pub(crate) async fn check_wire_status(
             model
         ),
     );
-    Err(super::super::wire::classify_default_status(
-        status.as_u16(),
-        retry_after,
-    ))
+    Err(super::classify_default_status(status.as_u16(), retry_after))
 }
 
 pub(crate) fn parse_tool_arguments(raw: &str) -> Result<Value, LlmError> {

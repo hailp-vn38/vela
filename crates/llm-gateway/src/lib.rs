@@ -1,15 +1,19 @@
 //! Internal LLM Gateway hub managing OAuth 2.0 accounts (Anthropic, OpenAI Codex, Gemini, GitHub Copilot),
 //! out-of-band proactive token renewal, and zero-SQL in-RAM lease acquisition (ADR-0130).
 
+pub mod gateway;
 pub mod hub;
 pub mod leases;
 pub mod oauth_flow;
 pub mod types;
 pub mod vendors;
+pub mod wire;
 
 mod clock;
 mod llm_error;
 mod store;
+
+pub use gateway::{CallOptions, Gateway, GatewayCallStream, http_client};
 
 #[cfg(test)]
 mod tests;

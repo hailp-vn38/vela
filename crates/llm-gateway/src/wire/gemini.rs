@@ -5,21 +5,17 @@ use futures_util::stream::poll_fn;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
-use crate::{
-    database::unix_seconds,
-    providers::llm::{
-        ChatMessage, LlmError, LlmEvent, LlmEventStream, LlmOutput, LlmRequest, TokenUsage,
-        ToolCall,
-    },
-    services::llm_gateway::{GatewayLease, vendors::gemini::ANTIGRAVITY_USER_AGENT},
+use llm_types::{
+    ChatMessage, LlmError, LlmEvent, LlmEventStream, LlmOutput, LlmRequest, TokenUsage, ToolCall,
 };
 
-use super::{
-    config::LlmGatewayConfig,
-    provider::{
-        CallDetailSink, FailureKind, apply_lease_headers, drain_next_sse_line, record_call_detail,
-        summarize_error_body,
-    },
+use super::http::{
+    CallDetailSink, apply_lease_headers, drain_next_sse_line, record_call_detail,
+    summarize_error_body,
+};
+use crate::{
+    FailureKind, GatewayLease, clock::unix_seconds, gateway::CallOptions,
+    vendors::gemini::ANTIGRAVITY_USER_AGENT,
 };
 
 const DAILY_CLOUDCODE_BASE: &str = "https://daily-cloudcode-pa.googleapis.com/v1internal";
@@ -174,7 +170,7 @@ fn push_or_merge_parts(contents: &mut Vec<Value>, role: &str, mut parts: Vec<Val
 
 fn build_gemini_envelope(
     lease: &GatewayLease,
-    config: &LlmGatewayConfig,
+    config: &CallOptions,
     request: &LlmRequest,
     override_contents: Option<Vec<Value>>,
 ) -> Value {
@@ -346,7 +342,7 @@ fn build_gemini_envelope(
 /// Maps a non-success Cloud Code status. 403 is a project/eligibility rejection here, not an
 /// expired token, so it must not trigger the OAuth refresh path.
 fn gemini_wire_error(status: u16, retry_after_secs: Option<u64>) -> FailureKind {
-    super::wire::classify_gemini_status(status, retry_after_secs)
+    super::classify_gemini_status(status, retry_after_secs)
 }
 
 async fn send_gemini_request(
@@ -515,7 +511,7 @@ pub(crate) async fn open_sse_stream(
     http: &reqwest::Client,
     endpoint_base: &str,
     lease: &GatewayLease,
-    config: &LlmGatewayConfig,
+    config: &CallOptions,
     request: &LlmRequest,
     err_slot: &CallDetailSink,
     strict_completion: bool,
@@ -537,11 +533,11 @@ pub(crate) async fn open_sse_stream(
         let mut raw_buf: Vec<u8> = Vec::new();
         let mut tool_seq = 0u64;
         let mut usage = None;
-        let mut activity = super::provider::ActivityThrottle::new();
+        let mut activity = super::http::ActivityThrottle::new();
 
         let mut finished = false;
         loop {
-            let Some(chunk) = super::provider::next_chunk(&tx, &mut resp).await else {
+            let Some(chunk) = super::http::next_chunk(&tx, &mut resp).await else {
                 return;
             };
             let chunk_opt = match chunk {
@@ -630,7 +626,7 @@ pub(crate) async fn open_sse_stream(
 
 #[allow(clippy::too_many_arguments)] // Mirrors the other wire adapters' execute_vision signature.
 pub(crate) async fn execute_vision(
-    ctx: &super::wire::WireCtx<'_>,
+    ctx: &super::WireCtx<'_>,
     prompt: &str,
     image_bytes: &[u8],
     mime_type: &str,

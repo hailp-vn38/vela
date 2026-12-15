@@ -6,11 +6,12 @@ mod event;
 mod media;
 mod output;
 mod request;
+pub mod responses_input;
 
 pub use error::LlmError;
 pub use event::{LlmEvent, LlmEventStream, TokenUsage};
 pub use media::{LlmDiagnosticMedia, MediaPart, ReferenceImage};
-pub use output::LlmOutput;
+pub use output::{LlmOutput, collect_chat_stream};
 pub use request::{
     ChatMessage, GenerationOverrides, LlmRequest, ToolCall, ToolDefinition, UsageSource,
 };

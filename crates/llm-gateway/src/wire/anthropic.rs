@@ -5,21 +5,15 @@ use futures_util::stream::poll_fn;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
-use crate::{
-    providers::llm::{
-        ChatMessage, LlmError, LlmEvent, LlmEventStream, LlmOutput, LlmRequest, TokenUsage,
-        ToolCall,
-    },
-    services::llm_gateway::GatewayLease,
+use llm_types::{
+    ChatMessage, LlmError, LlmEvent, LlmEventStream, LlmOutput, LlmRequest, TokenUsage, ToolCall,
 };
 
-use super::{
-    config::LlmGatewayConfig,
-    provider::{
-        CallDetailSink, FailureKind, apply_lease_headers, check_wire_status, drain_next_sse_line,
-        parse_tool_arguments, record_call_detail,
-    },
+use super::http::{
+    CallDetailSink, apply_lease_headers, check_wire_status, drain_next_sse_line,
+    parse_tool_arguments, record_call_detail,
 };
+use crate::{FailureKind, GatewayLease, gateway::CallOptions};
 
 fn emit_anthropic_tool_call(
     idx: u64,
@@ -67,7 +61,7 @@ pub(crate) async fn open_sse_stream(
     http: &reqwest::Client,
     endpoint_base: &str,
     lease: &GatewayLease,
-    config: &LlmGatewayConfig,
+    config: &CallOptions,
     request: &LlmRequest,
     detail_sink: &CallDetailSink,
     strict_completion: bool,
@@ -202,10 +196,10 @@ pub(crate) async fn open_sse_stream(
         let mut input_tokens = None;
         let mut output_tokens = None;
         let mut cached_input_tokens = None;
-        let mut activity = super::provider::ActivityThrottle::new();
+        let mut activity = super::http::ActivityThrottle::new();
 
         loop {
-            let Some(chunk) = super::provider::next_chunk(&tx, &mut resp).await else {
+            let Some(chunk) = super::http::next_chunk(&tx, &mut resp).await else {
                 return;
             };
             let chunk_opt = match chunk {
@@ -352,7 +346,7 @@ pub(crate) async fn open_sse_stream(
 }
 
 pub(crate) async fn execute_vision(
-    ctx: &super::wire::WireCtx<'_>,
+    ctx: &super::WireCtx<'_>,
     prompt: &str,
     image_bytes: &[u8],
     mime_type: &str,
