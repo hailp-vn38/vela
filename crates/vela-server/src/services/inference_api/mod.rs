@@ -11,7 +11,7 @@ pub(crate) mod usage;
 
 use crate::database::Database;
 use crate::providers::llm::LlmError;
-use crate::services::llm_gateway::ModelRef;
+use llm_gateway::ModelRef;
 use crate::services::llm_usage::UsageFlushWorker;
 use crate::services::provider::runtime::ProviderRuntimeManager;
 use catalog::{ApiModel, CatalogCache};

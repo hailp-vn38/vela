@@ -16,21 +16,6 @@ pub fn provider_secret_env(key: &str, adapter: &str) -> Option<String> {
     Some(format!("VOICE_PROVIDER_{}_API_KEY", env_key(key)?))
 }
 
-/// Fallback environment credential for remote provider adapters, suppressing the fallback when
-/// an `"openai"` provider row delegates credentials via `gateway_binding`.
-pub fn provider_secret_env_for_config(
-    key: &str,
-    adapter: &str,
-    config_json: &str,
-) -> Option<String> {
-    if serde_json::from_str::<serde_json::Value>(config_json).is_ok_and(|v| {
-        crate::providers::llm::gateway::delegates_credentials_to_gateway(adapter, &v)
-    }) {
-        return None;
-    }
-    provider_secret_env(key, adapter)
-}
-
 #[cfg(test)]
 mod deployment_name_tests {
     use super::*;

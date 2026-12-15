@@ -1,5 +1,5 @@
 use super::{gateway_error, *};
-use crate::services::llm_gateway::{GatewayVendor, UpdateGatewayAccountPatch};
+use ::llm_gateway::{GatewayVendor, UpdateGatewayAccountPatch};
 
 #[derive(Debug, Default, Deserialize)]
 pub(in crate::app::admin) struct ListAccountsQuery {

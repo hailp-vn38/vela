@@ -38,7 +38,7 @@ fn provider_health_local_runtime_states_map_to_ready_failed_or_not_loaded() {
 
 #[test]
 fn provider_health_gateway_pool_errors_map_without_network_or_account_details() {
-    use crate::services::llm_gateway::GatewayError;
+    use llm_gateway::GatewayError;
     assert_eq!(
         gateway_failure_kind(&GatewayError::AccountReauthRequired),
         HealthSignalKind::Unauthorized

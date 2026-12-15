@@ -3,7 +3,8 @@
 use serde_json::Value;
 
 mod agent_task_files;
-pub(crate) mod gateway;
+pub(crate) mod muse;
+pub(crate) mod timeout;
 pub(crate) mod metered;
 pub(crate) mod openai;
 pub(crate) mod opencode_free;
@@ -11,11 +12,6 @@ pub(crate) mod opencode_free;
 pub mod qualification;
 
 pub(crate) use agent_task_files::supported_agent_task_file;
-pub use gateway::{
-    GatewayHttpProvider, GatewayLlmProvider, GatewayProvider, LateBoundGatewayProvider,
-    LlmGatewayConfig, LlmGatewayProvider, MuseProvider,
-};
-
 pub use llm_types::{
     ChatMessage, GenerationOverrides, LLM_CAPABILITY_TAGS, LlmCapabilityTag, LlmDiagnosticMedia,
     LlmError, LlmEvent, LlmEventStream, LlmOutput, LlmRequest, MediaPart, ReferenceImage,
@@ -36,25 +32,8 @@ pub fn llm_config_tags(config_json: &str) -> Vec<String> {
     let Ok(parsed) = serde_json::from_str::<Value>(config_json) else {
         return vec!["chat".to_owned()];
     };
-    let is_muse_gateway = parsed
-        .get("gateway_binding")
-        .and_then(Value::as_str)
-        .is_some_and(|b| b.trim() == "pool:muse")
-        || parsed
-            .get("model")
-            .and_then(Value::as_str)
-            .is_some_and(|m| m.trim().starts_with("muse-"));
     let Some(arr) = parsed.get("tags").and_then(Value::as_array) else {
-        return if is_muse_gateway {
-            vec![
-                "chat".to_owned(),
-                "vision".to_owned(),
-                "image".to_owned(),
-                "video".to_owned(),
-            ]
-        } else {
-            vec!["chat".to_owned()]
-        };
+        return vec!["chat".to_owned()];
     };
     let tags: Vec<String> = arr
         .iter()
@@ -63,16 +42,7 @@ pub fn llm_config_tags(config_json: &str) -> Vec<String> {
         .map(str::to_owned)
         .collect();
     if tags.is_empty() {
-        if is_muse_gateway {
-            vec![
-                "chat".to_owned(),
-                "vision".to_owned(),
-                "image".to_owned(),
-                "video".to_owned(),
-            ]
-        } else {
-            vec!["chat".to_owned()]
-        }
+        vec!["chat".to_owned()]
     } else {
         tags
     }

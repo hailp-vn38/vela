@@ -76,7 +76,7 @@ impl Default for AdminTaskControlState {
 /// Application-owned state. Production sessions resolve a fixed runtime snapshot from catalogs.
 pub(crate) struct GatewayRuntimeDependencies {
     pub usage_ledger: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,
-    pub hub: Arc<crate::services::llm_gateway::LlmGatewayHub>,
+    pub hub: Arc<llm_gateway::LlmGatewayHub>,
 }
 
 #[derive(Clone)]
@@ -109,7 +109,7 @@ pub struct AppState {
     pub device_presence: Arc<crate::services::device::presence::DevicePresence>,
     /// Set by `app::start_background`: every long-lived task belongs to state at most once.
     pub(crate) background_started: Arc<std::sync::atomic::AtomicBool>,
-    pub llm_gateway_hub: Arc<crate::services::llm_gateway::LlmGatewayHub>,
+    pub llm_gateway_hub: Arc<llm_gateway::LlmGatewayHub>,
     pub(crate) inference_api: Arc<crate::services::inference_api::InferenceApi>,
     pub(crate) provider_build_context: Arc<crate::providers::ProviderBuildContext>,
     /// Process-local provider health observations shared by Admin and provider traffic.
@@ -970,7 +970,7 @@ impl AppState {
         lifecycle: Arc<RuntimeLifecycle>,
         usage_ledger: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,
     ) -> Self {
-        let hub = crate::services::llm_gateway::LlmGatewayHub::new(
+        let hub = llm_gateway::LlmGatewayHub::new(
             database.as_ref().map(|db| db.pool().clone()),
             Arc::clone(&secret_resolver),
         );

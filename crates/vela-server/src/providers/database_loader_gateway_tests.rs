@@ -2,8 +2,9 @@ use super::materialize_gateway_entries;
 use crate::{
     config::AppConfig,
     providers::{ProviderBuildContext, loader::LoadedProviders},
-    services::{llm_gateway::ModelRef, task_flow::ResolvedLlmProvider},
+    services::{task_flow::ResolvedLlmProvider},
 };
+use ::llm_gateway::ModelRef;
 
 fn config() -> AppConfig {
     toml::from_str(
@@ -32,7 +33,6 @@ fn gateway_entry(model_ref: &str) -> ResolvedLlmProvider {
         model: model.model().to_owned(),
         base_url: String::new(),
         api_key: None,
-        gateway_binding: None,
         timeout_ms: 30_000,
         timeout_profile: None,
         first_byte_ms: None,

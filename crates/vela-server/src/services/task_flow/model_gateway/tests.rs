@@ -20,7 +20,6 @@ pub(crate) fn provider(base_url: String) -> ResolvedLlmProvider {
         model: "mock-model".into(),
         base_url,
         api_key: Some(SecretString::new("test-token")),
-        gateway_binding: None,
         timeout_ms: 30_000,
         timeout_profile: None,
         first_byte_ms: None,
@@ -286,7 +285,7 @@ async fn error_codes_keep_provider_prefix() {
 
 #[test]
 fn gateway_route_errors_keep_provider_prefix() {
-    use crate::services::llm_gateway::{
+    use llm_gateway::{
         FailureKind, GatewayCallError, GatewayCallErrorKind, NoLease,
     };
     for (kind, code) in [
@@ -352,11 +351,6 @@ fn providers_fingerprint_changes_with_endpoint() {
     gateway.reload(&[entry.clone()]);
     let third = gateway.providers();
     assert_ne!(second[0].fingerprint, third[0].fingerprint);
-    entry.gateway_binding = Some(crate::services::llm_gateway::GatewayBinding::Pool(
-        crate::services::llm_gateway::GatewayVendor::GithubCopilot,
-    ));
-    gateway.reload(&[entry]);
-    assert_ne!(third[0].fingerprint, gateway.providers()[0].fingerprint);
 }
 
 mod gateway_models;

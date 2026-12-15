@@ -335,7 +335,7 @@ async fn init_orchestrator(
     );
     let _ = recipe_start_orchestrator.set(orchestrator.clone());
     if let Ok(ops) = orchestrator.operations().list().await {
-        crate::providers::llm::gateway::muse::pool::restore_job_sessions_from_operations(&ops)
+        crate::providers::llm::muse::pool::restore_job_sessions_from_operations(&ops)
             .await;
     }
 
@@ -385,7 +385,7 @@ pub(crate) async fn release_terminal_job_sessions_with_context(
     }
     for summary in ops.iter().filter(of_job) {
         if let Some(sid) =
-            crate::providers::llm::gateway::muse::pool::release_recorded_job_session_with_context(
+            crate::providers::llm::muse::pool::release_recorded_job_session_with_context(
                 &summary.operation,
                 Some(provider_build_context),
             )
@@ -394,7 +394,7 @@ pub(crate) async fn release_terminal_job_sessions_with_context(
             let _ = orchestrator.sessions().mark_remote_deleted(&sid).await;
         }
     }
-    if let Some(sid) = crate::providers::llm::gateway::muse::pool::release_job_session_with_context(
+    if let Some(sid) = crate::providers::llm::muse::pool::release_job_session_with_context(
         session_id,
         provider_build_context,
     )
@@ -467,7 +467,7 @@ pub(crate) fn spawn_job_session_reaper(
                         .filter(|summary| summary.root_has_active_work)
                         .filter_map(|summary| summary.operation.continuation_key.clone())
                         .collect();
-                    for sid in crate::providers::llm::gateway::muse::pool::sweep_idle_job_sessions_with_context(
+                    for sid in crate::providers::llm::muse::pool::sweep_idle_job_sessions_with_context(
                         &protected,
                         Some(&context_sweep),
                     )
@@ -479,7 +479,7 @@ pub(crate) fn spawn_job_session_reaper(
                         if !summary.root_has_active_work
                             && !summary.operation.continuation_key.as_deref().is_some_and(|key| key.starts_with(crate::providers::llm::MUSE_TASK_KEY_PREFIX))
                             && summary.operation.remote_deleted_at.is_none()
-                            && let Some(sid) = crate::providers::llm::gateway::muse::pool::release_recorded_job_session_with_context(&summary.operation, Some(&context_sweep)).await
+                            && let Some(sid) = crate::providers::llm::muse::pool::release_recorded_job_session_with_context(&summary.operation, Some(&context_sweep)).await
                         {
                             let _ = orch_sweep.sessions().mark_remote_deleted(&sid).await;
                         }

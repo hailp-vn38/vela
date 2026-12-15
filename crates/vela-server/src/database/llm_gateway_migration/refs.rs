@@ -1,13 +1,11 @@
-//! Rewrites the provider refs the database stores, in one transaction. A migrated `providers` row
-//! is disabled, not deleted, so it stays available as a way back (issue 09 removes it).
+//! Rewrites the provider refs the database stores, in one transaction. A migrated `providers` row is
+//! disabled here; `retire` deletes it later in the same run, once every ref has moved.
 
 use std::collections::BTreeMap;
 
 use sqlx::{Sqlite, SqlitePool, Transaction};
 
 use super::files::rewrite_refs_in_json;
-
-const CONFIG_PREFIX: &str = "config:llm:";
 
 /// Returns the number of rows and values changed.
 pub(super) async fn rewrite_database_refs(
@@ -20,18 +18,6 @@ pub(super) async fn rewrite_database_refs(
         let bare = provider_ref.strip_prefix("gateway:").unwrap_or(provider_ref);
         let model_key = bare.split('@').next().unwrap_or(bare);
         changes += rewrite_settings(&mut tx, legacy, provider_ref).await?;
-        if let Some(instance) = legacy.strip_prefix(CONFIG_PREFIX) {
-            changes += sqlx::query(
-                "UPDATE template_provider_bindings SET provider_source = 'gateway', provider_id = NULL, config_provider_key = ? \
-                 WHERE provider_source = 'config' AND provider_type = 'llm' AND config_provider_key = ?",
-            )
-            .bind(bare)
-            .bind(instance)
-            .execute(&mut *tx)
-            .await?
-            .rows_affected() as usize;
-            continue;
-        }
         let Some(provider_id) =
             sqlx::query_scalar::<_, i64>("SELECT id FROM providers WHERE key = ?")
                 .bind(legacy)

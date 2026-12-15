@@ -1,7 +1,5 @@
 //! Every stored place that names a legacy ref is rewritten to the `gateway:` ref.
 
-use std::collections::BTreeMap;
-
 use serde_json::Value;
 
 use super::super::migrate;
@@ -11,10 +9,10 @@ use crate::{
     providers::config_catalog::ProviderRef,
     services::{
         inference_api::InferenceApi,
-        llm_gateway::{GatewayModels, ModelRef},
         task_flow::gateway_model_entries,
     },
 };
+use ::llm_gateway::{GatewayModels, ModelRef};
 use tokio_util::sync::CancellationToken;
 
 #[tokio::test]
@@ -36,9 +34,8 @@ async fn old_ref_is_rewritten_in_every_stored_place() {
         .await
         .expect("news setting");
     news_pool.close().await;
-    let instances = config_instances();
 
-    migrate(pool, &sources(temp.path(), Some(&news), &instances))
+    migrate(pool, &sources(temp.path(), Some(&news)))
         .await
         .expect("run");
 
@@ -49,7 +46,7 @@ async fn old_ref_is_rewritten_in_every_stored_place() {
             .await
             .expect("background");
     assert_eq!(orchestrator, gem);
-    assert_eq!(worker, "gateway:cx/gpt-6-luna");
+    assert_eq!(worker, gem);
     let analysis: String = sqlx::query_scalar("SELECT analysis_provider_ref FROM knowledge_processing_settings WHERE singleton = 1")
         .fetch_one(pool)
         .await
@@ -80,7 +77,7 @@ async fn old_ref_is_rewritten_in_every_stored_place() {
     )
     .expect("settings json");
     assert_eq!(file["orchestrator_llm_provider"], gem);
-    assert_eq!(file["worker_llm_provider"], "gateway:cx/gpt-6-luna");
+    assert_eq!(file["worker_llm_provider"], gem);
     assert_eq!(file["agents"]["daily_root"]["provider_ref"], gem);
     assert_eq!(file["agents"]["agent_search"]["provider_ref"], "llm_missing");
     let news_value: String = sqlx::query_scalar("SELECT value FROM settings WHERE key = 'llm_provider'")
@@ -88,42 +85,10 @@ async fn old_ref_is_rewritten_in_every_stored_place() {
         .await
         .expect("news value");
     assert_eq!(news_value, gem);
-    assert_eq!(provider_enabled(pool, "llm_gem").await, 0);
+    assert_eq!(provider_count(pool, "llm_gem").await, 0);
     assert_eq!(provider_enabled(pool, "llm_plain").await, 1);
     let catalog = gateway_model_entries(&database, &OrchestratorSectionConfig::default()).await;
     assert!(catalog.iter().any(|entry| entry.provider_ref == gem));
-}
-
-#[tokio::test]
-async fn config_gateway_instance_ref_is_rewritten_and_plain_instance_is_not() {
-    let database = database().await;
-    let pool = database.pool();
-    let temp = tempfile::tempdir().expect("temp dir");
-    sqlx::query("UPDATE background_settings SET orchestrator_llm_provider = 'config:llm:plain', worker_llm_provider = 'config:llm:cfg_gw' WHERE singleton = 1")
-        .execute(pool)
-        .await
-        .expect("background settings");
-    let instances = config_instances();
-
-    let report = migrate(pool, &sources(temp.path(), None, &instances))
-        .await
-        .expect("run");
-
-    assert_eq!(report.models_created, 1);
-    let (orchestrator, worker): (String, String) =
-        sqlx::query_as("SELECT orchestrator_llm_provider, worker_llm_provider FROM background_settings WHERE singleton = 1")
-            .fetch_one(pool)
-            .await
-            .expect("background");
-    assert_eq!(orchestrator, "config:llm:plain");
-    assert_eq!(worker, "gateway:cx/gpt-6-luna");
-    let catalog = gateway_model_entries(&database, &OrchestratorSectionConfig::default()).await;
-    assert!(catalog.iter().any(|entry| entry.provider_ref == worker));
-    assert_eq!(
-        model_row(pool, "cx/gpt-6-luna").await,
-        Some(("cfg_gw".to_owned(), 1, r#"["chat"]"#.to_owned()))
-    );
-    assert!(ProviderRef::parse(&worker, Some("llm")).is_ok());
 }
 
 #[tokio::test]
@@ -148,9 +113,8 @@ async fn alias_keeps_its_model_and_usage_follows_the_canonical_ref() {
         .execute(pool)
         .await
         .expect("llm usage");
-    let instances = BTreeMap::new();
 
-    migrate(pool, &sources(temp.path(), None, &instances))
+    migrate(pool, &sources(temp.path(), None))
         .await
         .expect("run");
 

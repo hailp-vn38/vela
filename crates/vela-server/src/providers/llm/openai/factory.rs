@@ -5,7 +5,7 @@ use crate::{
     providers::{
         LlmProvider, ProviderLoadError,
         factory::{LlmFactory, ProviderBuildContext},
-        llm::{gateway::LlmGatewayProvider, openai::provider::ConfiguredOpenAiLlm},
+        llm::openai::provider::ConfiguredOpenAiLlm,
     },
 };
 
@@ -31,15 +31,6 @@ impl LlmFactory for OpenAiFactory {
             return Err(ProviderLoadError::Configuration(
                 "OpenAI model is required".into(),
             ));
-        }
-        if options.gateway_binding.is_some() {
-            return LlmGatewayProvider::from_openai_config_with_context(options, context)
-                .map(|provider| Arc::new(provider) as Arc<dyn LlmProvider>)
-                .map_err(|_| {
-                    ProviderLoadError::Provider(
-                        "OpenAI gateway provider initialization failed".into(),
-                    )
-                });
         }
         Ok(Arc::new(
             ConfiguredOpenAiLlm::from_config(options).map_err(|_| {

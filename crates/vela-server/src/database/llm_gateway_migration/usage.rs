@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use sqlx::SqlitePool;
 
-use crate::services::llm_gateway::ModelRef;
+use llm_gateway::ModelRef;
 
 /// Returns the number of rows changed.
 pub(super) async fn canonicalize_inference_usage(pool: &SqlitePool) -> Result<usize, sqlx::Error> {

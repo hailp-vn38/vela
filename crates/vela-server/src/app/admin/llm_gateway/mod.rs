@@ -18,7 +18,7 @@ pub(super) use models::{create_model, delete_model, list_models, replace_model};
 pub(super) use pools::{get_pool_detail, list_vendors};
 
 use super::*;
-use crate::services::llm_gateway::GatewayError;
+use ::llm_gateway::GatewayError;
 
 fn gateway_error(request: &Request, err: GatewayError) -> Response {
     let code = err.code();

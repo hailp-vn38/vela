@@ -12,7 +12,7 @@ use serde_json::Value;
 use sqlx::SqlitePool;
 
 use super::files::AGENT_SETTINGS_FILE_NAME;
-use crate::services::llm_gateway::{GatewayModels, GatewayPin, GatewayPinSource, ModelRef};
+use llm_gateway::{GatewayModels, GatewayPin, GatewayPinSource, ModelRef};
 
 pub(crate) struct StoredPins {
     pool: SqlitePool,

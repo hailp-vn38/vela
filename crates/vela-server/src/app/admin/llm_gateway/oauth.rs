@@ -4,7 +4,7 @@ use std::sync::{
 };
 
 use super::{gateway_error, *};
-use crate::services::llm_gateway::{
+use ::llm_gateway::{
     GatewayVendor, ImportCookieAccountRequest, OAuthCallbackSubmission, OAuthPollStatus,
     StartOAuthLoginRequest,
 };

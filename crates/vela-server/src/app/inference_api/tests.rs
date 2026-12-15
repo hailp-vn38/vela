@@ -6,9 +6,9 @@ use crate::{
     providers::ProviderSet,
     services::{
         inference_api::InferenceError,
-        llm_gateway::{GatewayModelSettings, GatewayModels, ModelRef},
-    },
+        },
 };
+use ::llm_gateway::{GatewayModelSettings, GatewayModels, ModelRef};
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 use std::sync::Arc;

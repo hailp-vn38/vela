@@ -414,8 +414,16 @@ _Avoid_: Provider Instance, static API key, Admin User, OAuthAccount
 Tập hợp các Gateway Account đang bật và không nằm trong thời gian tạm nghỉ do giới hạn tốc độ của cùng một nhà cung cấp, cho phép phân phối lượt gọi luân phiên và chuyển đổi dự phòng có giới hạn trước khi phát dữ liệu giữa nhiều tài khoản.
 _Avoid_: Provider Runtime Pool, unbounded retry loop, AccountPool
 
+**Model Ref**:
+Tên dạng chuẩn của một model gateway, dạng `<vendor>/<model>` với mã vendor ngắn `cc` (Anthropic), `cx` (OpenAI Codex), `gm` (Gemini), `gh` (GitHub Copilot), `mu` (Muse), và có thể kèm `@<account_key>` để ghim một Gateway Account. Khóa của dòng `llm_gateway_models`; phần sau `gateway:` trong provider ref. Tên dài như `openai_codex/gpt-6-luna` được parse ra cùng dạng chuẩn.
+_Avoid_: provider key, pool ref, API Model Id, Gateway Binding
+
+**Gateway Model**:
+Một dòng của `llm_gateway_models`: một Model Ref kèm trạng thái bật/tắt, tag, giới hạn token và timeout. Mọi nơi chọn LLM và Inference API trỏ tới nó bằng provider ref `gateway:<model ref>`.
+_Avoid_: Pool Model, provider row, Provider Instance
+
 **Gateway Binding**:
-Tham chiếu phi bí mật trên cấu hình của một Provider Instance liên kết nó với một Gateway Account cụ thể hoặc một Gateway Account Pool thay vì sử dụng khóa API tĩnh.
+Tham chiếu phi bí mật gắn một model với một Gateway Account cụ thể hoặc một Gateway Account Pool, thay vì khóa API tĩnh. Trong code là kiểu `GatewayBinding`, mã hóa trong Model Ref (`@<account_key>` hoặc chỉ vendor). Provider Instance không còn mang binding: adapter `llm_gateway` đã bị gỡ.
 _Avoid_: Secret Reference, inline credential, OAuth token
 
 **Gateway Lease**:
@@ -451,7 +459,7 @@ _Avoid_: Agent Session, Voice Session, single-call operation session
 _Avoid_: remote session ID, tool invocation ID, turn ID
 
 **Inference API**:
-Bề mặt HTTP công khai dưới `/v1` cho client bên ngoài gọi các Pool Model của Internal LLM Gateway theo wire format OpenAI (Chat Completions, Responses dạng stateless). Tắt mặc định, xác thực bằng Inference API Key, tách khỏi Admin API.
+Bề mặt HTTP công khai dưới `/v1` cho client bên ngoài gọi các Gateway Model của Internal LLM Gateway theo wire format OpenAI (Chat Completions, Responses dạng stateless). Tắt mặc định, xác thực bằng Inference API Key, tách khỏi Admin API.
 _Avoid_: OpenAI API, OpenAI-compatible API, Public API, Admin API
 
 **Inference API Key**:
@@ -459,11 +467,11 @@ Credential cho máy để gọi Inference API, dạng `vela-sk-…`, chỉ hiệ
 _Avoid_: static API key, Admin Web Token, Resource Credential, Gateway Account token
 
 **API Model Id**:
-Tên model mà client gửi trong field `model` của Inference API, dạng `<vendor>/<model>` (ví dụ `anthropic/claude-sonnet-4.5`), trỏ tới đúng một Pool Model đang bật có tag `chat`. Tên trần chỉ được chấp nhận khi khớp đúng một Pool Model.
+Tên model mà client gửi trong field `model` của Inference API, dạng `<vendor>/<model>` (ví dụ `anthropic/claude-sonnet-4.5`), trỏ tới đúng một Gateway Model đang bật có tag `chat`. Tên trần chỉ được chấp nhận khi khớp đúng một Gateway Model.
 _Avoid_: provider key, Gateway Binding, model preset
 
 **API Model Alias**:
-Tên ngắn, unique do Admin đặt cho một Pool Model (ví dụ `smart`), dùng thay cho API Model Id. Một alias trỏ tới đúng một Pool Model; không failover sang pool khác.
+Tên ngắn, unique do Admin đặt cho một Gateway Model (ví dụ `smart`), dùng thay cho API Model Id. Một alias trỏ tới đúng một Gateway Model; không failover sang model khác.
 _Avoid_: model group, fallback chain, routing rule
 
 ## Database Backup & Transactional Restore

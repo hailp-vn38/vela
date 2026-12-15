@@ -1,14 +1,14 @@
 //! Fixtures shared by the migration tests: a migrated database, legacy rows, and the rows the
 //! migration leaves behind.
 
-use std::{collections::BTreeMap, path::Path};
+use std::path::Path;
 
 use serde_json::json;
 use sqlx::SqlitePool;
 
 use super::super::MigrationSources;
 use crate::{
-    config::{DatabaseConfig, LlmInstanceConfig},
+    config::DatabaseConfig,
     database::Database,
 };
 
@@ -57,15 +57,10 @@ pub(super) async fn seed_account(pool: &SqlitePool, account_key: &str, vendor: &
     .expect("account row");
 }
 
-pub(super) fn sources<'a>(
-    store: &'a Path,
-    news: Option<&'a Path>,
-    instances: &'a BTreeMap<String, LlmInstanceConfig>,
-) -> MigrationSources<'a> {
+pub(super) fn sources<'a>(store: &'a Path, news: Option<&'a Path>) -> MigrationSources<'a> {
     MigrationSources {
         store_dir: store,
         news_db: news,
-        llm_instances: instances,
     }
 }
 
@@ -77,6 +72,14 @@ pub(super) async fn model_row(pool: &SqlitePool, model_ref: &str) -> Option<(Str
     .fetch_optional(pool)
     .await
     .expect("model query")
+}
+
+pub(super) async fn provider_count(pool: &SqlitePool, key: &str) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM providers WHERE key = ?")
+        .bind(key)
+        .fetch_one(pool)
+        .await
+        .expect("provider count")
 }
 
 pub(super) async fn provider_enabled(pool: &SqlitePool, key: &str) -> i64 {
@@ -97,7 +100,7 @@ pub(super) async fn snapshot(pool: &SqlitePool, store: &Path) -> Vec<String> {
         "SELECT quote(orchestrator_llm_provider)||'|'||quote(worker_llm_provider) FROM background_settings",
         "SELECT quote(analysis_provider_ref) FROM knowledge_processing_settings",
         "SELECT quote(provider_source)||'|'||quote(provider_id)||'|'||quote(config_provider_key) FROM template_provider_bindings ORDER BY id",
-        "SELECT quote(alias)||'|'||quote(provider_id)||'|'||quote(model_ref) FROM inference_api_aliases ORDER BY alias",
+        "SELECT quote(alias)||'|'||quote(model_ref) FROM inference_api_aliases ORDER BY alias",
         "SELECT quote(model_id)||'|'||quote(requests) FROM inference_api_usage_hourly ORDER BY model_id",
         "SELECT quote(provider_key)||'|'||quote(provider_id)||'|'||quote(model)||'|'||quote(requests) FROM llm_usage_hourly ORDER BY provider_key, model",
     ] {
@@ -119,7 +122,7 @@ pub(super) async fn seed_legacy(pool: &SqlitePool, store: &Path) {
     seed_provider(pool, 20, "llm_mu1", "Muse All", "llm_gateway", MUSE_ALL).await;
     seed_provider(pool, 21, "llm_mu2", "Muse", "llm_gateway", MUSE_ALL_DUPLICATE).await;
     seed_provider(pool, 22, "llm_plain", "DeepSeek", "openai", r#"{"base_url":"https://x.example/v1","model":"deepseek","tags":["chat"]}"#).await;
-    sqlx::query("UPDATE background_settings SET orchestrator_llm_provider = 'llm_gem', worker_llm_provider = 'config:llm:cfg_gw' WHERE singleton = 1")
+    sqlx::query("UPDATE background_settings SET orchestrator_llm_provider = 'llm_gem', worker_llm_provider = 'llm_gem' WHERE singleton = 1")
         .execute(pool)
         .await
         .expect("background settings");
@@ -156,7 +159,7 @@ pub(super) async fn seed_legacy(pool: &SqlitePool, store: &Path) {
         store.join("agent_settings.json"),
         json!({
             "orchestrator_llm_provider": "llm_gem",
-            "worker_llm_provider": "config:llm:cfg_gw",
+            "worker_llm_provider": "llm_gem",
             "wiki_chat_llm_provider": null,
             "agents": {
                 "daily_root": { "provider_ref": "llm_gem" },
@@ -168,18 +171,3 @@ pub(super) async fn seed_legacy(pool: &SqlitePool, store: &Path) {
     .expect("agent settings");
 }
 
-pub(super) fn config_instances() -> BTreeMap<String, LlmInstanceConfig> {
-    let gateway: LlmInstanceConfig = serde_json::from_value(json!({
-        "adapter": "llm_gateway",
-        "gateway_binding": "pool:openai_codex",
-        "model": "gpt-6-luna",
-    }))
-    .expect("gateway instance");
-    let plain: LlmInstanceConfig = serde_json::from_value(json!({
-        "adapter": "openai",
-        "base_url": "https://api.openai.com/v1",
-        "model": "model-name",
-    }))
-    .expect("plain instance");
-    BTreeMap::from([("cfg_gw".to_owned(), gateway), ("plain".to_owned(), plain)])
-}

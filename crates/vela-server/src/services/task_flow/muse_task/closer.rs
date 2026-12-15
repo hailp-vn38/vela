@@ -51,7 +51,7 @@ pub(crate) fn decide_closure(latest: Option<&RunSummary>, root_active: bool) -> 
 #[path = "closer_tests.rs"]
 mod tests;
 
-use crate::providers::llm::{MUSE_TASK_KEY_PREFIX, gateway::muse::pool};
+use crate::providers::llm::{MUSE_TASK_KEY_PREFIX, muse::pool};
 use orchestrator::{
     CallerContext, Orchestrator, OrchestratorError, PageRequest, ToolOperationSummary,
 };

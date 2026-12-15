@@ -22,14 +22,14 @@ use crate::{
         ProviderBuildContext, config_catalog::ProviderRef, llm::metered::LlmOutcomeObserver,
     },
     services::{
-        llm_gateway::{
-            FakeOAuthVendorDriver, GatewayBinding, GatewayVendor, LlmGatewayHub, OAuthVendorDriver,
-            StartOAuthLoginRequest,
-        },
         llm_usage::{LlmUsageLedger, UsageBucket, UsageFilter},
         provider::health::{HealthSignal, HealthSignalKind},
     },
 };
+use ::llm_gateway::{
+            FakeOAuthVendorDriver, GatewayModelSettings, GatewayModels, GatewayVendor,
+            LlmGatewayHub, ModelRef, OAuthVendorDriver, StartOAuthLoginRequest,
+        };
 
 use super::{TEXT_STREAM, TOOL_STREAM, build, provider, request, serve, sse_router};
 
@@ -46,7 +46,7 @@ impl LlmOutcomeObserver for Observed {
 }
 
 #[tokio::test]
-async fn gateway_route_uses_lease_and_records_usage() {
+async fn gateway_model_route_uses_lease_and_records_usage() {
     let database = test_database().await;
     let vendor = GatewayVendor::GithubCopilot;
     let driver = Arc::new(FakeOAuthVendorDriver::new(vendor));
@@ -66,6 +66,11 @@ async fn gateway_route_uses_lease_and_records_usage() {
         .await
         .unwrap();
     hub.poll_oauth_login(&challenge.session_id).await.unwrap();
+    let model = ModelRef::parse("gh/gpt-test").unwrap();
+    GatewayModels::new(Some(database.pool().clone()))
+        .create(GatewayModelSettings::new(model.clone(), "GPT test".to_owned()))
+        .await
+        .unwrap();
 
     let calls = Arc::new(AtomicUsize::new(0));
     let seen = Arc::clone(&calls);
@@ -86,9 +91,11 @@ async fn gateway_route_uses_lease_and_records_usage() {
         }
     }));
     let mut entry = provider(serve(app).await);
-    entry.adapter = "llm_gateway".into();
+    entry.provider_ref = format!("gateway:{model}");
+    entry.adapter = "gateway".into();
     entry.api_key = None;
-    entry.gateway_binding = Some(GatewayBinding::Pool(vendor));
+    entry.model = model.model().to_owned();
+    entry.gateway_model = Some(model.clone());
     let ledger = Arc::new(LlmUsageLedger::new(database));
     let observed = Arc::new(Observed::default());
     let gateway = super::super::ServerModelGateway::new(
@@ -97,7 +104,8 @@ async fn gateway_route_uses_lease_and_records_usage() {
         Some(ledger.clone()),
         Some(observed.clone()),
     );
-    let request = request();
+    let mut request = request();
+    request.provider_id = format!("gateway:{model}");
     let completed = gateway
         .complete(&request, &CancellationToken::new(), &|_| {})
         .await

@@ -233,7 +233,6 @@ pub fn prepare(
                 crate::config::LlmInstanceConfig::OpenCodeFree(config) => {
                     Some(config.model.clone())
                 }
-                crate::config::LlmInstanceConfig::LlmGateway(config) => Some(config.model.clone()),
                 #[cfg(feature = "qualification-providers")]
                 crate::config::LlmInstanceConfig::QualificationLlm(_) => None,
             };

@@ -12,7 +12,6 @@ pub mod provider;
 pub mod system;
 pub mod task_flow;
 
-pub use ::llm_gateway;
 pub use device::{active_sessions as active_device_sessions, enrollment as device_enrollment};
 pub use notifications::reminder_scheduler;
 pub(crate) use provider::test_credentials;

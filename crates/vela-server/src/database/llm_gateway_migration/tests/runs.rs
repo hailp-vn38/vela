@@ -1,7 +1,5 @@
 //! Idempotency (G4) and bad-row handling of the migration.
 
-use std::collections::BTreeMap;
-
 use super::super::migrate;
 use super::fixtures::*;
 
@@ -11,17 +9,16 @@ async fn g4_migration_is_idempotent() {
     let pool = database.pool();
     let temp = tempfile::tempdir().expect("temp dir");
     seed_legacy(pool, temp.path()).await;
-    let instances = config_instances();
-    let first = migrate(pool, &sources(temp.path(), None, &instances))
+    let first = migrate(pool, &sources(temp.path(), None))
         .await
         .expect("first run");
     let after_first = snapshot(pool, temp.path()).await;
 
-    let second = migrate(pool, &sources(temp.path(), None, &instances))
+    let second = migrate(pool, &sources(temp.path(), None))
         .await
         .expect("second run");
 
-    assert_eq!(first.models_created, 4);
+    assert_eq!(first.models_created, 3);
     assert_eq!(second.models_created, 0);
     assert_eq!(second.changes, 0);
     assert_eq!(snapshot(pool, temp.path()).await, after_first);
@@ -38,9 +35,8 @@ async fn g4_bad_row_is_kept_and_logged() {
         .execute(pool)
         .await
         .expect("background settings");
-    let instances = BTreeMap::new();
 
-    let report = migrate(pool, &sources(temp.path(), None, &instances))
+    let report = migrate(pool, &sources(temp.path(), None))
         .await
         .expect("run");
 

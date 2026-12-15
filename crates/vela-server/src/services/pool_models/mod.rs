@@ -3,7 +3,7 @@
 
 use sqlx::SqlitePool;
 
-use crate::services::llm_gateway::{
+use llm_gateway::{
     GatewayAccountStatus, GatewayBinding, GatewayError, GatewayModelView, GatewayModels,
     GatewayPoolDetailView, GatewayVendor, GatewayVendorInfo, LlmGatewayHub,
 };

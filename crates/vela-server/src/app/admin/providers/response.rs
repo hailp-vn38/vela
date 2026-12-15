@@ -22,11 +22,8 @@ pub(super) fn provider_response(
         crate::providers::DatabaseRuntimeStatus::Unavailable => "unavailable",
         crate::providers::DatabaseRuntimeStatus::Loaded => "loaded",
     };
-    let credential_env = crate::database::secrets::provider_secret_env_for_config(
-        &provider.key,
-        &provider.adapter,
-        &provider.config_json,
-    );
+    let credential_env =
+        crate::database::secrets::provider_secret_env(&provider.key, &provider.adapter);
     let credential = crate::database::credentials::metadata(provider.credential_json.as_deref());
     let mut response = serde_json::to_value(provider).expect("Provider is serializable");
     response["credential"] = credential;
@@ -101,11 +98,8 @@ pub(super) fn managed_provider_response(provider: Provider, state: &AppState) ->
         RuntimeState::Failed | RuntimeState::Quarantined => "unavailable",
         _ => "not_loaded",
     };
-    let credential_env = crate::database::secrets::provider_secret_env_for_config(
-        &provider.key,
-        &provider.adapter,
-        &provider.config_json,
-    );
+    let credential_env =
+        crate::database::secrets::provider_secret_env(&provider.key, &provider.adapter);
     let credential = crate::database::credentials::metadata(provider.credential_json.as_deref());
     let mut response = serde_json::to_value(provider).expect("Provider is serializable");
     response["credential"] = credential;

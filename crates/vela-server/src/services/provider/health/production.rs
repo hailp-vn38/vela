@@ -14,12 +14,12 @@ use crate::{
         registry::HealthProbe,
     },
     services::{
-        llm_gateway::{GatewayBinding, GatewayLeases},
         provider_runtime::{
             ProviderIdentity, ProviderRuntimeManager, ProviderVersion, RuntimeState,
         },
     },
 };
+use ::llm_gateway::{GatewayBinding, GatewayLeases};
 
 use super::{HealthSignalKind, ProbeOutcome, Prober};
 
@@ -82,7 +82,6 @@ impl ProductionProber {
                 detail: Some("probe_unsupported".into()),
             },
             HealthProbe::LocalRuntime => self.probe_local_runtime(provider, &desired),
-            HealthProbe::LlmGatewayPool => self.probe_gateway(&config),
             HealthProbe::Remote(probe) => {
                 let credential = match self.resolve_credential(provider, &desired) {
                     Ok(credential) => credential,
@@ -115,11 +114,7 @@ impl ProductionProber {
             ProviderOrigin::Database => {
                 let database = self.database.as_ref()?;
                 let row = provider_by(database, &provider.key).await.ok()?;
-                let fallback = crate::database::secrets::provider_secret_env_for_config(
-                    &row.key,
-                    &row.adapter,
-                    &row.config_json,
-                );
+                let fallback = crate::database::secrets::provider_secret_env(&row.key, &row.adapter);
                 let secret_ref = credentials::reference(
                     &format!("provider:{}", row.key),
                     row.credential_json.as_deref(),
@@ -191,28 +186,6 @@ impl ProductionProber {
         runtime_state_outcome(inspection.desired_state)
     }
 
-    fn probe_gateway(&self, config: &Value) -> ProbeOutcome {
-        let Some(binding) = config
-            .get("gateway_binding")
-            .cloned()
-            .and_then(|value| serde_json::from_value::<GatewayBinding>(value).ok())
-        else {
-            return ProbeOutcome::Unsupported {
-                detail: Some("invalid_gateway_binding".into()),
-            };
-        };
-        match self.gateway.probe(&binding) {
-            Ok(()) => ProbeOutcome::Success {
-                latency_ms: Some(0),
-                detail: None,
-            },
-            Err(error) => ProbeOutcome::Failure {
-                kind: gateway_lease_failure_kind(&error),
-                latency_ms: Some(0),
-                detail: None,
-            },
-        }
-    }
 }
 
 fn runtime_state_outcome(state: RuntimeState) -> ProbeOutcome {
@@ -238,24 +211,24 @@ fn runtime_state_outcome(state: RuntimeState) -> ProbeOutcome {
 }
 
 #[cfg(test)]
-fn gateway_failure_kind(error: &crate::services::llm_gateway::GatewayError) -> HealthSignalKind {
+fn gateway_failure_kind(error: &llm_gateway::GatewayError) -> HealthSignalKind {
     match error {
-        crate::services::llm_gateway::GatewayError::AccountReauthRequired
-        | crate::services::llm_gateway::GatewayError::CredentialInvalid => {
+        llm_gateway::GatewayError::AccountReauthRequired
+        | llm_gateway::GatewayError::CredentialInvalid => {
             HealthSignalKind::Unauthorized
         }
-        crate::services::llm_gateway::GatewayError::AccountCoolingDown => {
+        llm_gateway::GatewayError::AccountCoolingDown => {
             HealthSignalKind::RateLimited
         }
         _ => HealthSignalKind::UpstreamError,
     }
 }
 
-fn gateway_lease_failure_kind(error: &crate::services::llm_gateway::NoLease) -> HealthSignalKind {
+fn gateway_lease_failure_kind(error: &llm_gateway::NoLease) -> HealthSignalKind {
     match error {
-        crate::services::llm_gateway::NoLease::NeedsReauth => HealthSignalKind::Unauthorized,
-        crate::services::llm_gateway::NoLease::CoolingDown => HealthSignalKind::RateLimited,
-        crate::services::llm_gateway::NoLease::Unavailable => HealthSignalKind::UpstreamError,
+        llm_gateway::NoLease::NeedsReauth => HealthSignalKind::Unauthorized,
+        llm_gateway::NoLease::CoolingDown => HealthSignalKind::RateLimited,
+        llm_gateway::NoLease::Unavailable => HealthSignalKind::UpstreamError,
     }
 }
 

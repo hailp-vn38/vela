@@ -1,6 +1,5 @@
-//! `gateway:<model ref>` agent routes. A ref sends the same upstream request as the legacy
-//! `llm_gateway` line for the same model (G1), and a model the catalog does not serve never
-//! reaches upstream (G5).
+//! `gateway:<model ref>` agent routes. A ref sends the row's model upstream (G1), and a model the
+//! catalog does not serve never reaches upstream (G5).
 
 use std::{
     collections::BTreeMap,
@@ -25,14 +24,14 @@ use crate::{
     database::{Database, credentials::CredentialCipher},
     providers::ProviderBuildContext,
     services::{
-        llm_gateway::{
-            FakeOAuthVendorDriver, GatewayBinding, GatewayModelSettings, GatewayModels,
-            GatewayVendor, LlmGatewayHub, ModelRef, OAuthCallbackSubmission, OAuthVendorDriver,
-            StartOAuthLoginRequest,
-        },
         task_flow::agent_settings::ResolvedLlmProvider,
     },
 };
+use ::llm_gateway::{
+            FakeOAuthVendorDriver, GatewayModelSettings, GatewayModels,
+            GatewayVendor, LlmGatewayHub, ModelRef, OAuthCallbackSubmission, OAuthVendorDriver,
+            StartOAuthLoginRequest,
+        };
 
 use super::super::ServerModelGateway;
 use super::{provider, request};
@@ -120,18 +119,6 @@ async fn codex_hub(database: &Database) -> Arc<LlmGatewayHub> {
     hub
 }
 
-/// The legacy line: an `llm_gateway` row bound to the codex pool.
-fn legacy_entry(base_url: String) -> ResolvedLlmProvider {
-    let mut entry = provider(base_url);
-    entry.provider_ref = "legacy:codex".into();
-    entry.adapter = "llm_gateway".into();
-    entry.api_key = None;
-    entry.model = "gpt-test".into();
-    entry.gateway_binding = Some(GatewayBinding::Pool(GatewayVendor::OpenaiCodex));
-    entry.max_tokens = 512;
-    entry
-}
-
 /// The same model as a `gateway:` entry, as the catalog lists it.
 fn gateway_entry(base_url: String, model_ref: &str) -> ResolvedLlmProvider {
     let model = ModelRef::parse(model_ref).unwrap();
@@ -140,14 +127,13 @@ fn gateway_entry(base_url: String, model_ref: &str) -> ResolvedLlmProvider {
     entry.adapter = "gateway".into();
     entry.api_key = None;
     entry.model = model.model().to_owned();
-    entry.gateway_binding = None;
     entry.gateway_model = Some(model);
     entry.max_tokens = 512;
     entry
 }
 
 #[tokio::test]
-async fn g1_gateway_ref_sends_the_request_the_legacy_line_sends() {
+async fn g1_gateway_ref_sends_the_row_model_upstream() {
     let database = test_database().await;
     let hub = codex_hub(&database).await;
     GatewayModels::new(Some(database.pool().clone()))
@@ -163,36 +149,24 @@ async fn g1_gateway_ref_sends_the_request_the_legacy_line_sends() {
     let captured = Captured::default();
     let base_url = codex_upstream(Arc::clone(&captured)).await;
     let context = ProviderBuildContext::from_hub(&hub);
-    let legacy = ServerModelGateway::new(&[legacy_entry(base_url.clone())], &context, None, None);
     let gateway = ServerModelGateway::new(
         &[gateway_entry(base_url, "cx/gpt-test")],
         &context,
         None,
         None,
     );
-    let mut legacy_request = request();
-    legacy_request.provider_id = "legacy:codex".into();
-    legacy_request.model_id = "gpt-test".into();
     let mut gateway_request = request();
     gateway_request.provider_id = "gateway:cx/gpt-test".into();
     gateway_request.model_id = "gpt-test".into();
 
-    legacy
-        .complete(&legacy_request, &CancellationToken::new(), &|_| {})
-        .await
-        .unwrap();
     gateway
         .complete(&gateway_request, &CancellationToken::new(), &|_| {})
         .await
         .unwrap();
 
     let upstream = captured.lock().unwrap();
-    assert_eq!(upstream.len(), 2, "both routes reach the upstream");
-    assert_eq!(
-        upstream[0], upstream[1],
-        "the gateway ref sends the same request"
-    );
-    assert_eq!(upstream[1].1["model"], "gpt-test");
+    assert_eq!(upstream.len(), 1, "the call reaches the upstream once");
+    assert_eq!(upstream[0].1["model"], "gpt-test");
 }
 
 #[tokio::test]

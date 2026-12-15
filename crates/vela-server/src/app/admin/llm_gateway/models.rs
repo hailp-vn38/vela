@@ -1,7 +1,7 @@
 //! CRUD of `llm_gateway_models`, the models the gateway serves. Rows are addressed by id.
 
 use super::{gateway_error, *};
-use crate::services::llm_gateway::{GatewayError, GatewayModelRequest, GatewayModelView, GatewayModels};
+use ::llm_gateway::{GatewayError, GatewayModelRequest, GatewayModelView, GatewayModels};
 
 fn models(state: &AppState) -> GatewayModels {
     GatewayModels::new(

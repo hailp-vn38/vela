@@ -289,7 +289,6 @@ pub(super) async fn migrate_llm_gateway(
     let sources = crate::database::llm_gateway_migration::MigrationSources {
         store_dir: &config.orchestrator.store_dir,
         news_db: news_db.as_deref(),
-        llm_instances: &config.providers.llm.instances,
     };
     let report = crate::database::llm_gateway_migration::migrate(database.pool(), &sources)
         .await
@@ -391,7 +390,7 @@ fn start_provider_health_scheduler(state: &AppState) {
 /// built so database providers resolve credentials through the same hub the runtime uses.
 struct GatewayWiring {
     usage_ledger: Arc<crate::services::llm_usage::LlmUsageLedger>,
-    hub: Arc<crate::services::llm_gateway::LlmGatewayHub>,
+    hub: Arc<llm_gateway::LlmGatewayHub>,
     build_context: ProviderBuildContext,
     metering: crate::providers::llm::metered::MeteringDeps,
     health_target: ProviderHealthTarget,
@@ -417,7 +416,7 @@ impl GatewayWiring {
             news_database_path(&config.database.url),
         );
         let hub = Arc::new(
-            crate::services::llm_gateway::LlmGatewayHub::new(
+            llm_gateway::LlmGatewayHub::new(
                 Some(database.pool().clone()),
                 Arc::clone(secret_resolver),
             )

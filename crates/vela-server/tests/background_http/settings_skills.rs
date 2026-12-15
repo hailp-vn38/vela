@@ -221,22 +221,19 @@ prompts_dir = "{}"
     let db_tts_key = created_tts_provider["key"].as_str().unwrap().to_owned();
 
     let created_muse = client
-        .post(format!("{base}/providers"))
+        .post(format!("{base}/llm-gateway/models"))
         .bearer_auth(&web_token)
         .json(&json!({
-            "name": "Muse Cloud",
-            "type": "llm",
-            "adapter": "llm_gateway",
-            "config_json": {"gateway_binding": "pool:muse", "model": "muse"}
+            "model_ref": "mu/muse",
+            "display_name": "Muse Cloud",
+            "tags": ["chat", "vision", "image", "video"],
+            "enabled": true
         }))
         .send()
         .await
         .unwrap();
     assert_eq!(created_muse.status(), StatusCode::CREATED);
-    let muse_key = created_muse.json::<Value>().await.unwrap()["key"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let muse_key = "gateway:mu/muse".to_owned();
 
     // 2. Fetch GET /api/admin/background/settings and verify provider catalog + 11 agents
     let initial: Value = client
