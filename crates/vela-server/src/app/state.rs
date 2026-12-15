@@ -352,6 +352,18 @@ impl AppState {
     ) {
         outcome.report.applied_background_settings = false;
         outcome.report.applied_knowledge_mcp_settings = false;
+        // A backup can carry legacy gateway rows and refs. Move them the same way startup does,
+        // and move the companion settings of the backup with the same refs.
+        let ref_map = match self.database.as_deref() {
+            Some(database) => super::startup::migrate_llm_gateway(database, &self.config)
+                .await
+                .map(|report| report.ref_map)
+                .unwrap_or_default(),
+            None => Default::default(),
+        };
+        if let Some(background) = outcome.companion_settings.background_settings.as_mut() {
+            crate::database::llm_gateway_migration::rewrite_refs_in_json(background, &ref_map);
+        }
         if outcome.effective_scope == crate::database::backup::BackupScope::Full {
             let store_dir = &self.config.orchestrator.store_dir;
             if let Some(ref bg_val) = outcome.companion_settings.background_settings
@@ -958,10 +970,21 @@ impl AppState {
         lifecycle: Arc<RuntimeLifecycle>,
         usage_ledger: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,
     ) -> Self {
-        let llm_gateway_hub = Arc::new(crate::services::llm_gateway::LlmGatewayHub::new(
+        let hub = crate::services::llm_gateway::LlmGatewayHub::new(
             database.as_ref().map(|db| db.pool().clone()),
             Arc::clone(&secret_resolver),
-        ));
+        );
+        let hub = match database.as_ref() {
+            Some(database) => hub.with_pin_source(Arc::new(
+                crate::database::llm_gateway_migration::StoredPins::new(
+                    database.pool().clone(),
+                    config.orchestrator.store_dir.clone(),
+                    super::startup::news_database_path(&config.database.url),
+                ),
+            )),
+            None => hub,
+        };
+        let llm_gateway_hub = Arc::new(hub);
         Self::new_with_database_runtime_snapshot_resolver_usage_and_gateway(
             config,
             loaded,

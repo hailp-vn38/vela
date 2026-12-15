@@ -15,6 +15,7 @@ pub(crate) mod device_presence;
 pub mod history;
 mod identity;
 pub(crate) mod inference_api;
+pub(crate) mod llm_gateway_migration;
 pub mod llm_usage;
 mod mcp;
 pub(crate) mod memory_index;

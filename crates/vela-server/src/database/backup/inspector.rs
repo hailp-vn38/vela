@@ -359,6 +359,15 @@ pub(super) async fn inspect_bundle(
                 .map(|r| r.account_key.clone())
                 .collect::<HashSet<String>>(),
         ),
+        (
+            "llm_gateway_models",
+            "SELECT model_ref FROM llm_gateway_models",
+            bundle
+                .llm_gateway_models
+                .iter()
+                .map(|r| r.model_ref.clone())
+                .collect::<HashSet<String>>(),
+        ),
     ] {
         let existing = fetch_key_set(pool, sql).await?;
         add_resource(

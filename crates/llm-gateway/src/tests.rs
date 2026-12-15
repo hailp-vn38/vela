@@ -11,18 +11,9 @@ use super::{
     OAuthPollStatus, OAuthVendorDriver, StartOAuthLoginRequest, UpdateGatewayAccountPatch,
 };
 
-/// The tables the gateway reads, as the vela-server migrations leave them: `providers` (0001,
-/// only the columns the gateway queries), `llm_gateway_accounts` (0138, 0139, 0140) and
-/// `llm_gateway_models` (0152).
+/// The tables the gateway reads, as the vela-server migrations leave them:
+/// `llm_gateway_accounts` (0138, 0139, 0140) and `llm_gateway_models` (0152).
 const TEST_SCHEMA: &str = "
-CREATE TABLE providers (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    key TEXT NOT NULL UNIQUE,
-    name TEXT NOT NULL,
-    type TEXT NOT NULL,
-    config_json TEXT NOT NULL
-);
-
 CREATE TABLE llm_gateway_accounts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     account_key TEXT NOT NULL UNIQUE CHECK (length(account_key) BETWEEN 3 AND 128),
@@ -115,6 +106,7 @@ pub(crate) async fn test_hub_with_fakes() -> (
 
 mod account_health;
 mod account_lifecycle;
+mod account_pins;
 mod call_options;
 mod gateway_call;
 mod invariants;
@@ -125,4 +117,3 @@ mod muse_runtime;
 mod oauth;
 mod quotas;
 mod refresh_failures;
-mod store;

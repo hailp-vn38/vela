@@ -571,6 +571,25 @@ async fn prune_agents_templates_and_providers(
         }
     }
 
+    let keep_models: HashSet<&str> = bundle
+        .llm_gateway_models
+        .iter()
+        .map(|m| m.model_ref.as_str())
+        .collect();
+    let existing_models = sqlx::query("SELECT id, model_ref FROM llm_gateway_models")
+        .fetch_all(&mut **tx)
+        .await?;
+    for row in existing_models {
+        let id: i64 = row.get("id");
+        let key: String = row.get("model_ref");
+        if !keep_models.contains(key.as_str()) {
+            sqlx::query("DELETE FROM llm_gateway_models WHERE id = ?")
+                .bind(id)
+                .execute(&mut **tx)
+                .await?;
+        }
+    }
+
     let keep_channels: HashSet<&str> = bundle
         .notification_channel_configs
         .iter()

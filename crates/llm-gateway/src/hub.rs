@@ -40,6 +40,7 @@ pub struct LlmGatewayHub {
     drivers: BTreeMap<GatewayVendor, Arc<dyn OAuthVendorDriver>>,
     leases: Arc<super::leases::GatewayLeases>,
     sessions: Mutex<HashMap<String, OAuthLoginSession>>,
+    pins: Option<Arc<dyn GatewayPinSource>>,
 }
 
 impl std::fmt::Debug for LlmGatewayHub {
@@ -71,7 +72,14 @@ impl LlmGatewayHub {
             drivers,
             leases,
             sessions: Mutex::new(HashMap::new()),
+            pins: None,
         }
+    }
+
+    /// Sets where the account screen reads the refs that pin an account.
+    pub fn with_pin_source(mut self, source: Arc<dyn GatewayPinSource>) -> Self {
+        self.pins = Some(source);
+        self
     }
 
     fn driver_for(
@@ -162,10 +170,12 @@ mod accounts;
 mod call;
 mod lease;
 mod oauth;
+mod pins;
 mod quotas;
 mod refresh;
 mod runtime_credentials;
 
+pub use pins::{GatewayPin, GatewayPinSource};
 pub use call::{
     AttemptFailure, FailureKind, GatewayCallError, GatewayCallErrorKind, GatewayCallOk, NoLease,
 };
