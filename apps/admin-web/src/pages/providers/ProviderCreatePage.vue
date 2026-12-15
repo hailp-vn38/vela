@@ -295,7 +295,7 @@ const supportsGatewayBinding = computed(() => false)
 
 const isUsingGateway = computed(() => false)
 
-const KNOWN_GATEWAY_VENDORS = ['anthropic', 'openai_codex', 'gemini', 'github_copilot', 'muse']
+const KNOWN_GATEWAY_VENDORS = ['anthropic', 'openai_codex', 'gemini', 'github_copilot']
 
 function resolveVendorForBinding(binding: string): string {
   if (binding.startsWith('account:')) {

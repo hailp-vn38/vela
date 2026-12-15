@@ -75,7 +75,6 @@ const KNOWN_GATEWAY_VENDORS = [
   'openai_codex',
   'gemini',
   'github_copilot',
-  'muse',
 ] as const
 
 function resolveVendorForBinding(binding: string): string {
