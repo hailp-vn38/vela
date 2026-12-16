@@ -70,8 +70,12 @@ pub enum ProviderStartupFailure {
     RequiredUnavailable { provider_key: String },
     #[error("provider runtime manager could not be built")]
     RuntimeManager,
-    #[error("startup provider {kind}/{key} could not be made resident")]
-    StartupProvider { kind: String, key: String },
+    #[error("startup provider {kind}/{key} could not be made resident ({cause})")]
+    StartupProvider {
+        kind: String,
+        key: String,
+        cause: &'static str,
+    },
     #[error("prewarm template selection could not be read")]
     PrewarmSelection,
 }
@@ -481,19 +485,20 @@ async fn managed_state(
     let startup_deadline =
         tokio::time::Instant::now() + Duration::from_millis(runtime_config.startup_timeout_ms);
     for (kind, key) in startup_providers(&config) {
-        let failure = || ProviderStartupFailure::StartupProvider {
+        let failure = |cause: &'static str| ProviderStartupFailure::StartupProvider {
             kind: kind.clone(),
             key: key.clone(),
+            cause,
         };
         let snapshot = crate::providers::deployment_provider_snapshot(&config, &kind, &key)
-            .map_err(|_| failure())?;
+            .map_err(|_| failure("provider_snapshot_invalid"))?;
         let lease = manager
             .acquire_deployment_until(snapshot, startup_deadline)
             .await
-            .map_err(|_| failure())?;
+            .map_err(|error| failure(error.code()))?;
         manager
             .retain_deployment(lease.version())
-            .map_err(|_| failure())?;
+            .map_err(|error| failure(error.code()))?;
         drop(lease);
     }
     if let (Some(database), Some(prewarm)) = (&state.database, &state.provider_prewarm) {
