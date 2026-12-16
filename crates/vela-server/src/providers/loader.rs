@@ -313,6 +313,10 @@ fn tts_binding(instance: &crate::config::TtsInstanceConfig) -> TtsSelection {
             voice: config.voice.clone(),
             language: config.language.clone(),
         },
+        crate::config::TtsInstanceConfig::BambuOnnx(config) => TtsSelection::Voice {
+            voice: config.voice.clone(),
+            language: config.language.clone(),
+        },
         _ => TtsSelection::Default,
     }
 }
@@ -333,6 +337,7 @@ fn deployment_tts_replicas(
         TtsInstanceConfig::KokoroViOnnx(config) => serde_json::to_value(config).ok()?,
         TtsInstanceConfig::KokoroViLiteOnnx(config) => serde_json::to_value(config).ok()?,
         TtsInstanceConfig::VifastttsOnnx(config) => serde_json::to_value(config).ok()?,
+        TtsInstanceConfig::BambuOnnx(config) => serde_json::to_value(config).ok()?,
         #[cfg(feature = "qualification-providers")]
         TtsInstanceConfig::QualificationTts(config) => serde_json::to_value(config).ok()?,
     };

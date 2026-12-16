@@ -188,6 +188,7 @@ Mỗi instance có `adapter` và tham số riêng:
 | TTS | `kokoro_vi_onnx` | `voice`, `language`, `speed_percent`, `preload` |
 | TTS | `kokoro_vi_lite_onnx` | như trên |
 | TTS | `vifasttts_onnx` | `voice`, `language`, `speed_percent`, `preload` |
+| TTS | `bambu_onnx` | `voice` (mặc định `vi_nu2_bac`), `language`, `speed_percent`, `preload` |
 
 Tốc độ TTS dùng chung `speed_percent` (100 = tốc độ tự nhiên). `pitch_hz` chỉ có ở `edge_tts`. `zerotts_onnx`, `chillaudio_ws`, `chillaudio_task_tts` và VieNeu Turbo không chỉnh được tốc độ.
 

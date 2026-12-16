@@ -59,6 +59,11 @@ async fn provider_adapter_descriptors_and_bootstrap_discovery_are_public_read_on
             "adapter": "vifasttts_onnx",
             "type": "tts",
             "display_name": "ViFastTts Ngọc Huyền ONNX"
+        },
+        {
+            "adapter": "bambu_onnx",
+            "type": "tts",
+            "display_name": "Bambu Breeze ONNX"
         }
     ]);
     if cfg!(feature = "qualification-providers") {

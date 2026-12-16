@@ -11,6 +11,7 @@ pub use crate::providers::{
     },
     llm::{openai::config::OpenAiConfig, opencode_free::OpenCodeFreeConfig},
     tts::{
+        bambu::config::BambuOnnxConfig,
         chillaudio::config::ChillAudioWsConfig,
         chillaudio_task::config::ChillAudioTaskTtsConfig,
         edge_tts::config::EdgeTtsConfig,
@@ -175,6 +176,8 @@ pub enum TtsInstanceConfig {
     KokoroViLiteOnnx(KokoroViLiteOnnxConfig),
     #[serde(rename = "vifasttts_onnx")]
     VifastttsOnnx(VifastttsOnnxConfig),
+    #[serde(rename = "bambu_onnx")]
+    BambuOnnx(BambuOnnxConfig),
     #[cfg(feature = "qualification-providers")]
     QualificationTts(QualificationConfig),
 }
@@ -190,6 +193,7 @@ impl TtsInstanceConfig {
             Self::KokoroViOnnx(_) => "kokoro_vi_onnx",
             Self::KokoroViLiteOnnx(_) => "kokoro_vi_lite_onnx",
             Self::VifastttsOnnx(_) => "vifasttts_onnx",
+            Self::BambuOnnx(_) => "bambu_onnx",
             #[cfg(feature = "qualification-providers")]
             Self::QualificationTts(_) => "qualification_tts",
         }
@@ -204,6 +208,7 @@ impl TtsInstanceConfig {
             Self::KokoroViOnnx(config) => config.preload,
             Self::KokoroViLiteOnnx(config) => config.preload,
             Self::VifastttsOnnx(config) => config.preload,
+            Self::BambuOnnx(config) => config.preload,
             #[cfg(feature = "qualification-providers")]
             Self::QualificationTts(_) => false,
         }

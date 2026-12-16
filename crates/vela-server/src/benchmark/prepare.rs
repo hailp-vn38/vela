@@ -352,6 +352,10 @@ fn tts_selection(instance: &TtsInstanceConfig) -> TtsSelection {
             voice: config.voice.clone(),
             language: config.language.clone(),
         },
+        TtsInstanceConfig::BambuOnnx(config) => TtsSelection::Voice {
+            voice: config.voice.clone(),
+            language: config.language.clone(),
+        },
         _ => TtsSelection::Default,
     }
 }

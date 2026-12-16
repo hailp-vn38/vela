@@ -5422,6 +5422,7 @@ dependencies = [
  "crc32fast",
  "cron",
  "ego-tree",
+ "fancy-regex 0.16.2",
  "futures-util",
  "hound",
  "http",

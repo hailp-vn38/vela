@@ -330,6 +330,7 @@ static REGISTRATIONS: &[ProviderAdapterRegistration] = &[
     super::tts::kokoro_vi::descriptor::REGISTRATION,
     super::tts::kokoro_vi_lite::descriptor::REGISTRATION,
     super::tts::vifasttts::descriptor::REGISTRATION,
+    super::tts::bambu::descriptor::REGISTRATION,
 ];
 
 pub fn compiled_provider_adapter_registry() -> &'static ProviderAdapterRegistry {

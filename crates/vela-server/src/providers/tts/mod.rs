@@ -7,6 +7,7 @@ use crate::audio::PcmF32Mono;
 use std::sync::atomic::AtomicBool;
 use thiserror::Error;
 
+pub mod bambu;
 pub(crate) mod chillaudio;
 pub(crate) mod chillaudio_task;
 pub mod edge_tts;

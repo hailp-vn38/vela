@@ -256,6 +256,17 @@ token = "set-deployment-token-here"
 # speed_percent = 100
 # preload = false
 
+# Local Bambu Breeze (Vietnamese StyleTTS 2 fine-tuned from Kokoro, 325 MB of ONNX graphs).
+# Voices: vi_nu2_bac, vi_nu1_bac, vi_nu4_bac, vi_nu6_nam (female); vi_nam1_bac, vi_nam2_bac,
+# vi_nam4_bac, vi_nam10_bac, vi_nam7_nam, vi_nam8_nam (male); _bac Northern, _nam Southern.
+# Model Preparation downloads the pinned graphs, voices and the SEA-G2P dictionary; no sidecar.
+# [providers.tts.instances.bambu]
+# adapter = "bambu_onnx"
+# voice = "vi_nu2_bac"
+# language = "vi-VN"
+# speed_percent = 100
+# preload = false
+
 # --- Vision ------------------------------------------------------------------
 
 [vision]
@@ -274,7 +285,7 @@ advertise_via_mcp = false
 # where models live or where they come from.
 [runtime.onnx]
 library = "runtime/onnxruntime/libonnxruntime.dylib"
-# Off by default. When set, Silero, Kokoro, VieNeu, ZeroTTS and ViFastTTS sessions share one
+# Off by default. When set, Silero, Kokoro, Bambu, VieNeu, ZeroTTS and ViFastTTS sessions share one
 # intra-op pool of this many threads and ignore their [runtime.onnx.threads] entries.
 # sherpa-onnx adapters (Zipformer, Gipformer, SenseVoice, CAM++) keep their own threads.
 # Measure on the deployment host before enabling. Requires a restart.
@@ -292,6 +303,8 @@ vieneu = 2
 kokoro_vi_onnx = 2
 kokoro_vi_lite_onnx = 2
 vifasttts_onnx = 2
+# The model card measured 4 threads as the fastest on CPU (8 was slower).
+bambu_onnx = 4
 
 [runtime.chillaudio]
 # ws_url = "wss://your-deployment-chillaudio-endpoint.example/ws"
@@ -326,6 +339,7 @@ timeout_ms = 12000
 # kokoro_vi_onnx = 3221225472
 # kokoro_vi_lite_onnx = 536870912
 # vifasttts_onnx = 536870912
+# bambu_onnx = 1073741824
 # ZeroTTS: 2 streaming workers peaked at 2729220 KiB RSS in a short development smoke test.
 # Reservation covers the whole configured pool; requalify when widening it.
 # zerotts_onnx = 4294967296

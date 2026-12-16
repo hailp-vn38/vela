@@ -198,6 +198,21 @@ const ADAPTER_CATALOG_META: Record<string, AdapterPresentation> = {
       speed_percent: '100',
     },
   },
+  bambu_onnx: {
+    name: 'Bambu Breeze ONNX',
+    detail: 'Offline Vietnamese StyleTTS 2 · 10 voices · 325 MB',
+    mode: 'Local',
+    cap: ['Offline', 'Voice'],
+    defaults: {
+      voice: 'vi_nu2_bac',
+      language: 'vi-VN',
+      speed_percent: 100,
+    },
+    placeholders: {
+      voice: 'vi_nu2_bac, vi_nam7_nam…',
+      speed_percent: '100',
+    },
+  },
   zipformer_sherpa: {
     name: 'Zipformer Sherpa',
     detail: 'Vietnamese ASR · local streaming',

@@ -183,6 +183,15 @@ pub(crate) fn default_kokoro_vi_lite_voice() -> String {
 pub(crate) fn default_kokoro_vi_lite_speed_percent() -> u16 {
     100
 }
+pub(crate) fn default_bambu_model() -> String {
+    "bambu_breeze_v1".into()
+}
+pub(crate) fn default_bambu_voice() -> String {
+    "vi_nu2_bac".into()
+}
+pub(crate) fn default_bambu_speed_percent() -> u16 {
+    100
+}
 pub(crate) fn default_vifasttts_model() -> String {
     "vifasttts_ngochuyen_small".into()
 }

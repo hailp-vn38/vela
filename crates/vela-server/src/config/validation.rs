@@ -965,6 +965,11 @@ fn validate_providers(config: &AppConfig) -> Result<(), ConfigError> {
                     "ViFastTts instance `{id}` has invalid model, voice, language, threads, or speed"
                 )));
             }
+            TtsInstanceConfig::BambuOnnx(tts) if !tts.valid_selection() => {
+                return Err(ConfigError::Validation(format!(
+                    "Bambu Breeze instance `{id}` has invalid model, voice, language, threads, or speed"
+                )));
+            }
             #[cfg(feature = "qualification-providers")]
             TtsInstanceConfig::QualificationTts(_) => {}
             _ => {}

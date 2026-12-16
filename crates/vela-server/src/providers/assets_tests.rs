@@ -130,7 +130,7 @@ fn preparation_finds_builtin_speaker_through_local_registration_fallback() {
 fn every_local_registration_uses_the_same_directory_as_its_model_paths() {
     let root = Path::new(MODELS_ROOT);
     let registry = crate::providers::compiled_provider_adapter_registry();
-    let expected_paths: [(&str, ModelDirFn); 9] = [
+    let expected_paths: [(&str, ModelDirFn); 10] = [
         (
             crate::providers::asr::gipformer::assets::DIRECTORY,
             crate::providers::asr::gipformer::assets::model_dir,
@@ -146,6 +146,10 @@ fn every_local_registration_uses_the_same_directory_as_its_model_paths() {
         (
             crate::providers::vad::silero::assets::DIRECTORY,
             crate::providers::vad::silero::assets::model_dir,
+        ),
+        (
+            crate::providers::tts::bambu::assets::DIRECTORY,
+            crate::providers::tts::bambu::assets::model_dir,
         ),
         (
             crate::providers::tts::kokoro_vi::assets::DIRECTORY,

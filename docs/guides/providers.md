@@ -19,6 +19,7 @@ Provider là adapter thực thi một năng lực: **VAD, ASR, LLM, TTS** (và `
 | TTS | `kokoro_vi_onnx` | local | Model Preparation tải voicepack và từ điển SEA-G2P |
 | TTS | `kokoro_vi_lite_onnx` | local | 9 MB, không sidecar |
 | TTS | `vifasttts_onnx` | local | Pure-Rust CPU |
+| TTS | `bambu_onnx` | local | Bambu Breeze (StyleTTS 2, fine-tune Kokoro), 10 giọng Bắc/Nam, 325 MB, không sidecar |
 | TTS | `chillaudio_ws` | remote | Cần `token` và `[runtime.chillaudio].ws_url`; không qua Model Preparation |
 | TTS | `chillaudio_task_tts` | remote | 127 giọng, 10 ngôn ngữ qua HTTP task API; không cần token |
 | TTS | `edge_tts` | remote | Giọng Microsoft Edge Read Aloud (142 locale) |

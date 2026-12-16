@@ -117,6 +117,7 @@ fn admin_adapter_descriptors_are_bounded_unique_and_cover_the_active_tts_adapter
     assert!(adapters.contains("kokoro_vi_onnx"));
     assert!(adapters.contains("kokoro_vi_lite_onnx"));
     assert!(adapters.contains("vifasttts_onnx"));
+    assert!(adapters.contains("bambu_onnx"));
     let factory_adapters: HashSet<_> = compiled_provider_adapter_registry()
         .admin_adapters()
         .map(|(_, adapter)| adapter)
@@ -368,6 +369,7 @@ fn tts_adapter_owner(adapter: &str) -> Option<&'static str> {
         "kokoro_vi_onnx" => Some("kokoro_vi"),
         "kokoro_vi_lite_onnx" => Some("kokoro_vi_lite"),
         "vifasttts_onnx" => Some("vifasttts"),
+        "bambu_onnx" => Some("bambu"),
         "qualification_tts" => Some("qualification_tts"),
         _ => None,
     }
@@ -800,6 +802,16 @@ fn native_adapters_register_their_model_threads_and_physical_plan() {
             }),
         ),
         (
+            "bambu_onnx",
+            "bambu_breeze_v1",
+            4,
+            serde_json::json!({
+                "model":"bambu_breeze_v1",
+                "voice":"vi_nu2_bac",
+                "language":"vi-VN"
+            }),
+        ),
+        (
             "vieneu",
             "vieneu_v3_turbo_fp32",
             2,
@@ -889,6 +901,7 @@ fn descriptors_expose_only_user_configuration_and_typed_decoding_choices() {
                 | "kokoro_vi_onnx"
                 | "kokoro_vi_lite_onnx"
                 | "vifasttts_onnx"
+                | "bambu_onnx"
                 | "zipformer_sherpa"
                 | "gipformer_sherpa_offline"
                 | "sensevoice_sherpa_offline"
@@ -959,6 +972,13 @@ fn every_advertised_local_voice_is_an_installed_voice_asset() {
                 .map(|voice| voice.id)
                 .collect::<Vec<_>>(),
         ),
+        (
+            "bambu_onnx",
+            vela_server::providers::tts::bambu::assets::VOICES
+                .iter()
+                .map(|voice| voice.id)
+                .collect::<Vec<_>>(),
+        ),
     ] {
         let descriptor = compiled_provider_adapter_registry().get(adapter).unwrap();
         let advertised: HashSet<_> = descriptor
@@ -1011,6 +1031,7 @@ fn every_local_adapter_pins_an_immutable_upstream_revision() {
         "kokoro_vi_onnx",
         "kokoro_vi_lite_onnx",
         "vifasttts_onnx",
+        "bambu_onnx",
     ] {
         let revision = compiled_provider_adapter_registry()
             .local(adapter)
@@ -1199,6 +1220,11 @@ fn every_registration_validates_valid_and_rejects_invalid_configuration() {
         (
             "vifasttts_onnx",
             json!({"voice":voice_for("vifasttts_onnx")}),
+            json!({"unknown":true}),
+        ),
+        (
+            "bambu_onnx",
+            json!({"voice":voice_for("bambu_onnx")}),
             json!({"unknown":true}),
         ),
         (
