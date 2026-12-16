@@ -321,3 +321,49 @@ async fn a_replacement_account_of_another_vendor_is_rejected_by_the_gateway_mode
         Err(LlmError::Rejected)
     ));
 }
+
+/// A one-shot chat on a gateway model ends at the model's `max_total`, as a vision call does,
+/// even while the upstream has not answered yet.
+#[tokio::test]
+async fn a_chat_operation_stops_at_the_model_max_total() {
+    let hub = hub_serving_claude().await;
+    anthropic_account(&hub, "max_total").await;
+    let app = Router::new().route(
+        "/v1/messages",
+        post(|| async {
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            (
+                StatusCode::OK,
+                [("content-type", "text/event-stream")],
+                ANTHROPIC_SSE,
+            )
+        }),
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    let model = ModelRef::parse(&format!("cc/{CLAUDE}")).expect("model ref");
+    let config = GatewayModelConfig {
+        base_url: Some(Url::parse(&format!("http://{addr}/v1")).expect("upstream url")),
+        timeout_profile: Some(crate::providers::llm::timeout::TimeoutProfile::Custom),
+        first_byte_ms: Some(1_000),
+        idle_ms: Some(1_000),
+        max_total_ms: Some(1_000),
+        ..config(&model, &["chat"])
+    };
+    let provider = GatewayLlmProvider::new(&model, &config, &ProviderBuildContext::from_hub(&hub))
+        .expect("provider");
+
+    let started = std::time::Instant::now();
+    let result = provider
+        .execute_operation(crate::providers::llm::LlmOperation::Chat {
+            request: LlmRequest::text_turn("slow".to_owned()),
+            reasoning: false,
+        })
+        .await;
+
+    assert!(matches!(result, Err(LlmError::Timeout)), "{result:?}");
+    assert!(started.elapsed() < Duration::from_secs(4));
+}

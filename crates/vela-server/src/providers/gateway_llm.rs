@@ -106,6 +106,18 @@ impl LlmProvider for GatewayLlmProvider {
     }
 
     async fn execute_operation(&self, operation: LlmOperation) -> Result<LlmOutput, LlmError> {
+        // HTTP has only connect and read timeouts, so the operation's total deadline is here.
+        tokio::time::timeout(
+            self.config.resolved_limits().max_total,
+            self.run_operation(operation),
+        )
+        .await
+        .map_err(|_| LlmError::Timeout)?
+    }
+}
+
+impl GatewayLlmProvider {
+    async fn run_operation(&self, operation: LlmOperation) -> Result<LlmOutput, LlmError> {
         match operation {
             LlmOperation::Chat { request, reasoning } => {
                 let required = if reasoning {
@@ -123,17 +135,13 @@ impl LlmProvider for GatewayLlmProvider {
                 mime_type,
             } => {
                 self.ensure_tag(LlmCapabilityTag::Vision)?;
-                tokio::time::timeout(
-                    self.config.resolved_limits().max_total,
-                    self.gateway
-                        .vision_model(&self.model, &prompt, &image_bytes, &mime_type),
-                )
-                .await
-                .map_err(|_| LlmError::Timeout)?
-                .map_err(|error| {
-                    log_gateway_call_error(&error);
-                    LlmError::from(error)
-                })
+                self.gateway
+                    .vision_model(&self.model, &prompt, &image_bytes, &mime_type)
+                    .await
+                    .map_err(|error| {
+                        log_gateway_call_error(&error);
+                        LlmError::from(error)
+                    })
             }
             other => Err(LlmError::UnsupportedCapability(
                 other.required_tag().as_str(),
