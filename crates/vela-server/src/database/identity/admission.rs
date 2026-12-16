@@ -312,9 +312,8 @@ impl Database {
             credential,
         ) in bindings
         {
-            if provider_key.starts_with("config:")
-                || provider_key.starts_with(crate::providers::gateway_model::GATEWAY_PREFIX)
-            {
+            let gateway = provider_key.starts_with(crate::providers::gateway_model::GATEWAY_PREFIX);
+            if gateway || provider_key.starts_with("config:") {
                 snapshot_bytes =
                     snapshot_bytes.saturating_add(provider_key.len() + provider_type.len());
                 if snapshot_bytes > 2 * 1024 * 1024 {
@@ -327,7 +326,9 @@ impl Database {
                     assignment.bindings.push(AdmittedProviderBinding {
                         provider_type,
                         provider_key,
-                        provider_enabled: true,
+                        // A gateway binding stays refused until `attach_gateway_snapshots` finds
+                        // its served row, so a binding is never enabled without its snapshot.
+                        provider_enabled: !gateway,
                         snapshot: None,
                     });
                 }
@@ -387,8 +388,9 @@ impl Database {
         Ok(assignments)
     }
 
-    /// Gives each `gateway:<model ref>` binding the snapshot of its `llm_gateway_models` row. A
-    /// missing or disabled model leaves the binding disabled, so admission refuses it.
+    /// Enables each `gateway:<model ref>` binding whose `llm_gateway_models` row is served, with
+    /// that row's snapshot. A missing or disabled model leaves the binding disabled, so admission
+    /// refuses it.
     async fn attach_gateway_snapshots(
         &self,
         assignments: &mut [AdmittedAssignment],
@@ -409,11 +411,12 @@ impl Database {
                 .map_err(|_| DeviceAdmissionError::Unavailable)?
             {
                 Some(row) if row.settings.enabled => {
+                    binding.provider_enabled = true;
                     binding.snapshot = Some(Arc::new(
                         crate::providers::gateway_model::gateway_model_snapshot(&row),
                     ));
                 }
-                _ => binding.provider_enabled = false,
+                _ => {}
             }
         }
         Ok(())
