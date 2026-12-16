@@ -180,11 +180,12 @@ pub(super) async fn list_providers(
         Ok(value) => value,
         Err(()) => return error(&request, StatusCode::BAD_REQUEST, "invalid_query"),
     };
-    let config_items: Vec<_> =
+    let mut config_items: Vec<_> =
         crate::providers::config_catalog::deployment_snapshots(&state.config)
             .iter()
             .map(crate::providers::config_catalog::public_provider)
             .collect();
+    config_items.extend(crate::providers::config_catalog::gateway_public_providers(database).await);
     let config_json = serde_json::to_string(&config_items).expect("public catalog is serializable");
 
     let Some(health_filter) = health_filter else {
