@@ -2,9 +2,7 @@ use super::super::*;
 use crate::{
     config::{DatabaseConfig, OrchestratorSectionConfig},
     providers::config_catalog::ProviderRef,
-    services::{
-        task_flow::gateway_model_entries,
-    },
+    services::task_flow::gateway_model_entries,
 };
 use ::llm_gateway::{GatewayModelSettings, GatewayModels, ModelRef};
 

@@ -4,7 +4,10 @@
 pub enum ProviderIdentity {
     Database(i64),
     Draft(uuid::Uuid),
-    Deployment { kind: String, key: String },
+    Deployment {
+        kind: String,
+        key: String,
+    },
     /// A `llm_gateway_models` row, served under its `gateway:<model ref>` key.
     Gateway(String),
 }

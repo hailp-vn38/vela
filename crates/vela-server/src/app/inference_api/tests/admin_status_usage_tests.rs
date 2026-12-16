@@ -87,18 +87,9 @@ async fn usage_totals_by_key_and_model_follow_http_requests() {
     insert_gateway_model(&h.pool, "cc/claude-other", true, &["chat"]).await;
     let (key_a, secret_a) = create_key(&h, "alpha").await;
     let (key_b, secret_b) = create_key(&h, "beta").await;
-    assert_eq!(
-        chat(&h, &secret_a, "cc/claude-test").await,
-        StatusCode::OK
-    );
-    assert_eq!(
-        chat(&h, &secret_a, "cc/claude-test").await,
-        StatusCode::OK
-    );
-    assert_eq!(
-        chat(&h, &secret_b, "cc/claude-other").await,
-        StatusCode::OK
-    );
+    assert_eq!(chat(&h, &secret_a, "cc/claude-test").await, StatusCode::OK);
+    assert_eq!(chat(&h, &secret_a, "cc/claude-test").await, StatusCode::OK);
+    assert_eq!(chat(&h, &secret_b, "cc/claude-other").await, StatusCode::OK);
 
     let (status, body) = admin_get(&h, "/usage?range=24h").await;
     assert_eq!(status, StatusCode::OK);
@@ -125,10 +116,7 @@ async fn usage_totals_by_key_and_model_follow_http_requests() {
     let (_, body) = admin_get(&h, &format!("/usage?range=24h&key_id={key_b}")).await;
     assert_eq!(body["usage"]["totals"]["requests"], 1);
     assert_eq!(body["usage"]["by_key"].as_array().unwrap().len(), 1);
-    assert_eq!(
-        body["usage"]["by_model"][0]["model_id"],
-        "cc/claude-other"
-    );
+    assert_eq!(body["usage"]["by_model"][0]["model_id"], "cc/claude-other");
 
     let (status, _) = admin_get(&h, "/usage?range=24h&key_id=999999").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
@@ -141,10 +129,7 @@ async fn revoked_key_keeps_its_usage_marked_revoked() {
     let h = spawn_with(true, Some(provider)).await;
     insert_gateway_model(&h.pool, "cc/claude-test", true, &["chat"]).await;
     let (key_id, secret) = create_key(&h, "gone").await;
-    assert_eq!(
-        chat(&h, &secret, "cc/claude-test").await,
-        StatusCode::OK
-    );
+    assert_eq!(chat(&h, &secret, "cc/claude-test").await, StatusCode::OK);
     let resp = reqwest::Client::new()
         .delete(format!("{}/api/admin/inference-api/keys/{key_id}", h.root))
         .bearer_auth(&h.web_token)

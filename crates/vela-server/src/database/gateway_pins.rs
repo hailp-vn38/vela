@@ -80,7 +80,11 @@ async fn stored_gateway_refs(
     .fetch_all(pool)
     .await
     .unwrap_or_default();
-    refs.extend(bindings.into_iter().map(|key| format!("{GATEWAY_PREFIX}{key}")));
+    refs.extend(
+        bindings
+            .into_iter()
+            .map(|key| format!("{GATEWAY_PREFIX}{key}")),
+    );
     if let Some(raw) = std::fs::read_to_string(store_dir.join(AGENT_SETTINGS_FILE_NAME))
         .ok()
         .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())

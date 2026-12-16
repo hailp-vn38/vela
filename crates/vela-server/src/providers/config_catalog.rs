@@ -123,7 +123,9 @@ pub(crate) fn public_provider(snapshot: &DesiredProvider) -> Provider {
 }
 /// The listing entry of each enabled `llm_gateway_models` row, keyed `gateway:<model ref>`, so
 /// pickers that read the provider list (templates) can bind it.
-pub(crate) async fn gateway_public_providers(database: &crate::database::Database) -> Vec<Provider> {
+pub(crate) async fn gateway_public_providers(
+    database: &crate::database::Database,
+) -> Vec<Provider> {
     let Ok(models) = ::llm_gateway::GatewayModels::new(Some(database.pool().clone()))
         .list()
         .await

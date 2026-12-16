@@ -173,7 +173,9 @@ pub(super) fn manager(provider: Arc<dyn LlmProvider>) -> Arc<ProviderRuntimeMana
     manager_with(Arc::new(FakeMaterializer(provider)))
 }
 
-pub(super) fn manager_with(materializer: Arc<dyn RuntimeMaterializer>) -> Arc<ProviderRuntimeManager> {
+pub(super) fn manager_with(
+    materializer: Arc<dyn RuntimeMaterializer>,
+) -> Arc<ProviderRuntimeManager> {
     ProviderRuntimeManager::new(
         RuntimeLimits {
             max_parallel_loads: 1,
@@ -746,7 +748,12 @@ async fn g2_every_spelling_of_a_model_calls_the_same_gateway_model() {
     .unwrap();
     let (_, secret) = create_key(&h, "machine").await;
 
-    for requested in ["cx/gpt-6-luna", "openai_codex/gpt-6-luna", "CX/gpt-6-luna", "luna"] {
+    for requested in [
+        "cx/gpt-6-luna",
+        "openai_codex/gpt-6-luna",
+        "CX/gpt-6-luna",
+        "luna",
+    ] {
         let resp = post_chat(
             &h,
             &secret,

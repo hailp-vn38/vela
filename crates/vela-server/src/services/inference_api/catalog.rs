@@ -33,7 +33,10 @@ pub(super) struct CatalogCache {
 }
 
 impl CatalogCache {
-    pub(super) async fn models(&self, pool: &SqlitePool) -> Result<Arc<Vec<ApiModel>>, InferenceError> {
+    pub(super) async fn models(
+        &self,
+        pool: &SqlitePool,
+    ) -> Result<Arc<Vec<ApiModel>>, InferenceError> {
         let rows = GatewayModels::new(Some(pool.clone()))
             .list()
             .await

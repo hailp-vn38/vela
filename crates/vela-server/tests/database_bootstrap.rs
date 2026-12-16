@@ -304,4 +304,3 @@ async fn database_parent_that_is_a_file_fails_before_boot() {
     assert_eq!(fs::read(&path).unwrap(), b"not a directory");
     fs::remove_file(path).unwrap();
 }
-

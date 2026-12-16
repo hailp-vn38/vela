@@ -3,16 +3,10 @@
 
 use std::sync::Arc;
 
-use super::startup::{
-    ProviderHealthTarget, news_database_path, provider_health_observer_bridge,
-};
+use super::startup::{ProviderHealthTarget, news_database_path, provider_health_observer_bridge};
 use crate::{
     config::AppConfig,
-    database::{
-        Database,
-        gateway_pins::StoredPins,
-        secrets::SecretResolver,
-    },
+    database::{Database, gateway_pins::StoredPins, secrets::SecretResolver},
     providers::{ProviderBuildContext, llm::metered::MeteringDeps},
     services::llm_usage::LlmUsageLedger,
 };

@@ -27,9 +27,9 @@ use crate::{
     },
 };
 use ::llm_gateway::{
-            FakeOAuthVendorDriver, GatewayModelSettings, GatewayModels, GatewayVendor,
-            LlmGatewayHub, ModelRef, OAuthVendorDriver, StartOAuthLoginRequest,
-        };
+    FakeOAuthVendorDriver, GatewayModelSettings, GatewayModels, GatewayVendor, LlmGatewayHub,
+    ModelRef, OAuthVendorDriver, StartOAuthLoginRequest,
+};
 
 use super::{TEXT_STREAM, TOOL_STREAM, build, provider, request, serve, sse_router};
 
@@ -68,7 +68,10 @@ async fn gateway_model_route_uses_lease_and_records_usage() {
     hub.poll_oauth_login(&challenge.session_id).await.unwrap();
     let model = ModelRef::parse("gh/gpt-test").unwrap();
     GatewayModels::new(Some(database.pool().clone()))
-        .create(GatewayModelSettings::new(model.clone(), "GPT test".to_owned()))
+        .create(GatewayModelSettings::new(
+            model.clone(),
+            "GPT test".to_owned(),
+        ))
         .await
         .unwrap();
 

@@ -466,9 +466,7 @@ pub(super) async fn patch_provider(
             }
         }
         Some(_) => return error(&request, StatusCode::BAD_REQUEST, "credential_invalid"),
-        None if crate::database::secrets::adapter_supports_credential(&adapter) => {
-            old_credential
-        }
+        None if crate::database::secrets::adapter_supports_credential(&adapter) => old_credential,
         None => None,
     };
     let enabled = match body.enabled.value() {

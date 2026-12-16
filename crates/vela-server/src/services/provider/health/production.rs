@@ -13,10 +13,8 @@ use crate::{
         config_catalog::{ProviderOrigin, ProviderRef},
         registry::HealthProbe,
     },
-    services::{
-        provider_runtime::{
-            ProviderIdentity, ProviderRuntimeManager, ProviderVersion, RuntimeState,
-        },
+    services::provider_runtime::{
+        ProviderIdentity, ProviderRuntimeManager, ProviderVersion, RuntimeState,
     },
 };
 
@@ -110,7 +108,8 @@ impl ProductionProber {
             ProviderOrigin::Database => {
                 let database = self.database.as_ref()?;
                 let row = provider_by(database, &provider.key).await.ok()?;
-                let fallback = crate::database::secrets::provider_secret_env(&row.key, &row.adapter);
+                let fallback =
+                    crate::database::secrets::provider_secret_env(&row.key, &row.adapter);
                 let secret_ref = credentials::reference(
                     &format!("provider:{}", row.key),
                     row.credential_json.as_deref(),
@@ -181,7 +180,6 @@ impl ProductionProber {
         };
         runtime_state_outcome(inspection.desired_state)
     }
-
 }
 
 fn runtime_state_outcome(state: RuntimeState) -> ProbeOutcome {
@@ -210,12 +208,8 @@ fn runtime_state_outcome(state: RuntimeState) -> ProbeOutcome {
 fn gateway_failure_kind(error: &llm_gateway::GatewayError) -> HealthSignalKind {
     match error {
         llm_gateway::GatewayError::AccountReauthRequired
-        | llm_gateway::GatewayError::CredentialInvalid => {
-            HealthSignalKind::Unauthorized
-        }
-        llm_gateway::GatewayError::AccountCoolingDown => {
-            HealthSignalKind::RateLimited
-        }
+        | llm_gateway::GatewayError::CredentialInvalid => HealthSignalKind::Unauthorized,
+        llm_gateway::GatewayError::AccountCoolingDown => HealthSignalKind::RateLimited,
         _ => HealthSignalKind::UpstreamError,
     }
 }

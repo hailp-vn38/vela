@@ -11,11 +11,11 @@ pub(crate) mod usage;
 
 use crate::database::Database;
 use crate::providers::llm::LlmError;
-use llm_gateway::ModelRef;
 use crate::services::llm_usage::UsageFlushWorker;
 use crate::services::provider::runtime::ProviderRuntimeManager;
 use catalog::{ApiModel, CatalogCache};
 use keys::KeyCache;
+use llm_gateway::ModelRef;
 use sqlx::SqlitePool;
 use std::sync::{Arc, OnceLock};
 use tokio_util::sync::CancellationToken;

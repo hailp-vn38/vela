@@ -1,6 +1,9 @@
 use orchestrator::{GatewayError, ModelProvider, ModelRequest};
 
-use crate::{providers::ProviderBuildContext, providers::llm::LlmError, services::provider::health::HealthSignalKind};
+use crate::{
+    providers::ProviderBuildContext, providers::llm::LlmError,
+    services::provider::health::HealthSignalKind,
+};
 use ::llm_gateway::{GatewayCallStream, wire::new_call_detail_sink};
 
 use super::{

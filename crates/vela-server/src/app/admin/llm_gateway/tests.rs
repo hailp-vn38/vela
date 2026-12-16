@@ -58,11 +58,8 @@ jwt_secret = "llm-gateway-test-jwt-signing-secret-0123456789"
         drivers.insert(vendor, Arc::new(FakeOAuthVendorDriver::new(vendor)));
     }
     // The server's own wiring: account pins come from the stored refs.
-    let pins = crate::database::gateway_pins::StoredPins::new(
-        pool.clone(),
-        temp_dir.join("store"),
-        None,
-    );
+    let pins =
+        crate::database::gateway_pins::StoredPins::new(pool.clone(), temp_dir.join("store"), None);
     let hub = Arc::new(
         LlmGatewayHub::with_drivers(Some(pool.clone()), resolver, drivers)
             .with_pin_source(Arc::new(pins)),

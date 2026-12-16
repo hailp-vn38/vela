@@ -1,6 +1,6 @@
 use super::{gateway_error, *};
-use ::llm_gateway::GatewayVendor;
 use crate::services::pool_models::PoolModels;
+use ::llm_gateway::GatewayVendor;
 
 fn pool_models(state: &AppState) -> PoolModels<'_> {
     PoolModels::new(

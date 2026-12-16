@@ -5,9 +5,9 @@ use std::{
 };
 use url::Url;
 
+mod legacy_llm;
 mod memory;
 mod orchestrator_wiki;
-mod legacy_llm;
 mod validation;
 pub use browser::{BrowserConfig, BrowserEndpointConfig};
 pub use memory::MemorySectionConfig;

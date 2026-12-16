@@ -133,11 +133,12 @@ async fn a_gateway_model_created_after_startup_is_acquired_without_restart() {
         .await
         .unwrap();
 
-    let acquired = service
-        .managed_llm_provider("gateway:cc/claude-test")
-        .await;
+    let acquired = service.managed_llm_provider("gateway:cc/claude-test").await;
 
-    assert!(acquired.is_ok(), "a model created after startup is callable");
+    assert!(
+        acquired.is_ok(),
+        "a model created after startup is callable"
+    );
 }
 
 #[tokio::test]

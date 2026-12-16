@@ -4,9 +4,7 @@ use crate::{
     database::{Database, credentials::CredentialCipher, secrets::SecretResolver},
     lifecycle::RuntimeLifecycle,
     providers::ProviderSet,
-    services::{
-        inference_api::InferenceError,
-        },
+    services::inference_api::InferenceError,
 };
 use ::llm_gateway::{GatewayModelSettings, GatewayModels, ModelRef};
 use reqwest::StatusCode;
@@ -134,10 +132,8 @@ async fn insert_gateway_model(
     enabled: bool,
     tags: &[&str],
 ) -> i64 {
-    let mut settings = GatewayModelSettings::new(
-        ModelRef::parse(model_ref).unwrap(),
-        model_ref.to_owned(),
-    );
+    let mut settings =
+        GatewayModelSettings::new(ModelRef::parse(model_ref).unwrap(), model_ref.to_owned());
     settings.enabled = enabled;
     settings.tags = tags.iter().map(|tag| (*tag).to_owned()).collect();
     GatewayModels::new(Some(pool.clone()))
