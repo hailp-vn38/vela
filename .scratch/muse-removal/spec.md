@@ -1,6 +1,6 @@
 # Gỡ bỏ Muse khỏi project
 
-Status: ready-for-agent
+Status: resolved
 
 ## Problem Statement
 
