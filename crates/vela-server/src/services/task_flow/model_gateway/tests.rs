@@ -307,9 +307,10 @@ fn gateway_route_errors_keep_provider_prefix() {
             GatewayCallErrorKind::Attempt(FailureKind::Transient),
             "PROVIDER_UNAVAILABLE",
         ),
+        // An unreadable answer is a protocol failure, as it is on a direct route.
         (
             GatewayCallErrorKind::Attempt(FailureKind::Fatal),
-            "PROVIDER_UNAVAILABLE",
+            "PROVIDER_PROTOCOL_ERROR",
         ),
         (
             GatewayCallErrorKind::Attempt(FailureKind::RateLimited {
@@ -329,6 +330,38 @@ fn gateway_route_errors_keep_provider_prefix() {
         });
         assert_eq!(failure.error.code(), code, "{kind:?}");
         assert!(!failure.detail.unwrap().contains("upstream body"));
+    }
+}
+
+/// The agent route and the `gateway:` provider read one classification of a gateway failure, so
+/// a failure sends the same health signal whichever path made the call.
+#[test]
+fn gateway_failures_send_the_same_health_signal_on_both_paths() {
+    use crate::providers::llm::{LlmError, metered::classify};
+    use llm_gateway::{FailureKind, GatewayCallError, GatewayCallErrorKind, NoLease};
+    for kind in [
+        GatewayCallErrorKind::NoLease(NoLease::CoolingDown),
+        GatewayCallErrorKind::NoLease(NoLease::NeedsReauth),
+        GatewayCallErrorKind::NoLease(NoLease::Unavailable),
+        GatewayCallErrorKind::Attempt(FailureKind::Unauthorized),
+        GatewayCallErrorKind::Attempt(FailureKind::Transient),
+        GatewayCallErrorKind::Attempt(FailureKind::Fatal),
+        GatewayCallErrorKind::Attempt(FailureKind::RateLimited {
+            retry_after_secs: None,
+        }),
+        GatewayCallErrorKind::Attempt(FailureKind::Rejected),
+    ] {
+        let error = GatewayCallError {
+            kind,
+            account_key: None,
+            detail: None,
+        };
+        let provider = classify(&LlmError::from(error.clone()));
+        assert_eq!(
+            super::gateway::call_error(error).health,
+            provider,
+            "{kind:?}"
+        );
     }
 }
 

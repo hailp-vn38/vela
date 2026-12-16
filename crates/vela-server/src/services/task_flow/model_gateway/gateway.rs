@@ -1,5 +1,9 @@
 use super::super::agent_settings::ResolvedLlmProvider;
-use crate::providers::{ProviderBuildContext, gateway_llm::GatewayLlmProvider, llm::{LlmError, LlmRequest}};
+use crate::providers::{
+    ProviderBuildContext,
+    gateway_llm::GatewayLlmProvider,
+    llm::{LlmError, LlmRequest},
+};
 use ::llm_gateway::{CallMode, GatewayCallError, GatewayCallStream, ModelRef};
 
 /// Route for a `gateway:` entry. The facade reads the model's catalog row on every call.
@@ -34,43 +38,14 @@ impl GatewayModelRoute {
     }
 }
 
+/// The agent route's failure for a gateway error. It reads the one classification the
+/// `gateway:` provider reads too (`LlmError::from`), so both send the same health signal.
 pub(super) fn call_error(error: GatewayCallError) -> super::observe::CallFailure {
-    use ::llm_gateway::{FailureKind, GatewayCallErrorKind, NoLease};
-    use crate::services::provider::health::HealthSignalKind;
-    use orchestrator::GatewayError;
-
-    let (kind, health) = match error.kind {
-        GatewayCallErrorKind::NoLease(NoLease::CoolingDown) => (
-            GatewayError::RateLimited {
-                retry_after_secs: None,
-            },
-            Some(HealthSignalKind::RateLimited),
-        ),
-        GatewayCallErrorKind::NoLease(NoLease::NeedsReauth)
-        | GatewayCallErrorKind::Attempt(FailureKind::Unauthorized) => {
-            (GatewayError::Auth, Some(HealthSignalKind::Unauthorized))
-        }
-        GatewayCallErrorKind::NoLease(NoLease::Unavailable)
-        | GatewayCallErrorKind::Attempt(FailureKind::Transient) => (
-            GatewayError::Provider,
-            Some(HealthSignalKind::UpstreamError),
-        ),
-        GatewayCallErrorKind::Attempt(FailureKind::Fatal) => (GatewayError::Provider, None),
-        GatewayCallErrorKind::Attempt(FailureKind::RateLimited { retry_after_secs }) => (
-            GatewayError::RateLimited { retry_after_secs },
-            Some(HealthSignalKind::RateLimited),
-        ),
-        GatewayCallErrorKind::Attempt(FailureKind::Rejected) => {
-            (GatewayError::InvalidRequest, None)
-        }
-        GatewayCallErrorKind::Refused => (GatewayError::NotConfigured, None),
-    };
+    let kind = error.kind;
+    let mut failure = super::observe::CallFailure::from(LlmError::from(error));
     // OAuth wire errors may quote arbitrary upstream bodies. Only surface the classified kind.
-    super::observe::CallFailure::new(
-        kind,
-        health,
-        Some(format!("gateway call failed ({:?})", error.kind)),
-    )
+    failure.detail = Some(format!("gateway call failed ({kind:?})"));
+    failure
 }
 
 /// A refusal of a model the catalog does not serve (G5) makes the agent see the provider as
