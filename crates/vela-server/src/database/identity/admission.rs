@@ -183,8 +183,9 @@ impl Database {
             );
             return Err(DeviceAdmissionError::Denied);
         }
-        let assignments = self.assignment_graph(agent_id, &mut transaction).await?;
+        let mut assignments = self.assignment_graph(agent_id, &mut transaction).await?;
         transaction.commit().await.map_err(map_sqlx_error)?;
+        self.attach_gateway_snapshots(&mut assignments).await?;
         info!(
             device_db_id,
             agent_id,
@@ -312,7 +313,8 @@ impl Database {
         ) in bindings
         {
             if provider_key.starts_with("config:")
-                || provider_key.starts_with(crate::providers::gateway_model::GATEWAY_PREFIX) {
+                || provider_key.starts_with(crate::providers::gateway_model::GATEWAY_PREFIX)
+            {
                 snapshot_bytes =
                     snapshot_bytes.saturating_add(provider_key.len() + provider_type.len());
                 if snapshot_bytes > 2 * 1024 * 1024 {
@@ -383,6 +385,38 @@ impl Database {
             });
         }
         Ok(assignments)
+    }
+
+    /// Gives each `gateway:<model ref>` binding the snapshot of its `llm_gateway_models` row. A
+    /// missing or disabled model leaves the binding disabled, so admission refuses it.
+    async fn attach_gateway_snapshots(
+        &self,
+        assignments: &mut [AdmittedAssignment],
+    ) -> Result<(), DeviceAdmissionError> {
+        let models = ::llm_gateway::GatewayModels::new(Some(self.pool.clone()));
+        for binding in assignments
+            .iter_mut()
+            .flat_map(|assignment| assignment.bindings.iter_mut())
+        {
+            let Some(model) =
+                crate::providers::gateway_model::parse_gateway_key(&binding.provider_key)
+            else {
+                continue;
+            };
+            match models
+                .get(&model)
+                .await
+                .map_err(|_| DeviceAdmissionError::Unavailable)?
+            {
+                Some(row) if row.settings.enabled => {
+                    binding.snapshot = Some(Arc::new(
+                        crate::providers::gateway_model::gateway_model_snapshot(&row),
+                    ));
+                }
+                _ => binding.provider_enabled = false,
+            }
+        }
+        Ok(())
     }
 
     async fn auto_register_and_admit(
