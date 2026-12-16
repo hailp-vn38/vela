@@ -6,9 +6,9 @@ use llm_types::{LlmError, LlmRequest};
 
 use super::test_hub_with_fakes;
 use crate::{
-    CallMode, CallOptions, FailureKind, Gateway, GatewayCallError, GatewayCallErrorKind, GatewayModel,
-    GatewayModelSettings, GatewayModels, GatewayVendor, ModelRef, OAuthCallbackSubmission,
-    StartOAuthLoginRequest,
+    CallMode, CallOptions, FailureKind, Gateway, GatewayCallError, GatewayCallErrorKind,
+    GatewayModel, GatewayModelSettings, GatewayModels, GatewayVendor, ModelRef,
+    OAuthCallbackSubmission, StartOAuthLoginRequest,
 };
 
 async fn login_account(hub: &crate::LlmGatewayHub, vendor: GatewayVendor, label: &str) -> String {
@@ -73,7 +73,11 @@ async fn g5_disabled_model_is_rejected_without_upstream_call() {
     let model = ModelRef::parse("cx/gpt-6-luna").expect("model ref");
 
     let error = gateway
-        .open_chat(&model, &LlmRequest::text_turn("hi".to_owned()), CallMode::default())
+        .open_chat(
+            &model,
+            &LlmRequest::text_turn("hi".to_owned()),
+            CallMode::default(),
+        )
         .await
         .expect_err("disabled model is refused");
 
@@ -92,7 +96,11 @@ async fn g5_account_vendor_mismatch_is_rejected() {
     let model = ModelRef::parse(&format!("cx/gpt-6-luna@{account_key}")).expect("pinned ref");
 
     let error = gateway
-        .open_chat(&model, &LlmRequest::text_turn("hi".to_owned()), CallMode::default())
+        .open_chat(
+            &model,
+            &LlmRequest::text_turn("hi".to_owned()),
+            CallMode::default(),
+        )
         .await
         .expect_err("account of another vendor is refused");
 

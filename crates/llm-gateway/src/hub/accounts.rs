@@ -118,8 +118,13 @@ impl LlmGatewayHub {
             return map;
         };
         for pin in source.pins().await {
-            let entries = map.entry(format!("account:{}", pin.account_key)).or_default();
-            if entries.iter().any(|entry| entry.provider_key == pin.provider_key) {
+            let entries = map
+                .entry(format!("account:{}", pin.account_key))
+                .or_default();
+            if entries
+                .iter()
+                .any(|entry| entry.provider_key == pin.provider_key)
+            {
                 continue;
             }
             entries.push(GatewayBoundProviderRef {

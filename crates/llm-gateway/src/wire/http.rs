@@ -13,6 +13,7 @@ use crate::{FailureKind, GatewayLease};
 
 pub type CallDetailSink = Arc<Mutex<Option<String>>>;
 
+#[derive(Default)]
 pub struct ActivityThrottle {
     last_emitted: Option<Instant>,
 }

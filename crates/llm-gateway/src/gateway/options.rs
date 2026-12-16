@@ -82,9 +82,6 @@ fn verbatim_generation(
     GenerationOverrides {
         max_tokens: overrides.max_tokens.or(pool.max_tokens),
         temperature_percent: overrides.temperature_percent.or(pool.temperature_percent),
-        reasoning_effort: overrides
-            .reasoning_effort
-            .clone()
-            .or(pool.reasoning_effort),
+        reasoning_effort: overrides.reasoning_effort.clone().or(pool.reasoning_effort),
     }
 }

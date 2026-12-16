@@ -19,7 +19,11 @@ fn row(model_ref: &str, edit: impl FnOnce(&mut GatewayModelSettings)) -> Gateway
     }
 }
 
-fn overrides(max_tokens: Option<u32>, temperature: Option<u16>, effort: Option<&str>) -> GenerationOverrides {
+fn overrides(
+    max_tokens: Option<u32>,
+    temperature: Option<u16>,
+    effort: Option<&str>,
+) -> GenerationOverrides {
     GenerationOverrides {
         max_tokens,
         temperature_percent: temperature,
@@ -74,7 +78,9 @@ fn request_max_tokens_is_capped_by_the_row() {
 
 #[test]
 fn invalid_request_effort_falls_back_to_the_row() {
-    let row = row("cx/gpt-6-luna", |s| s.reasoning_effort = Some("medium".to_owned()));
+    let row = row("cx/gpt-6-luna", |s| {
+        s.reasoning_effort = Some("medium".to_owned())
+    });
     let request = overrides(None, None, Some("extreme"));
 
     let options = CallOptions::from_model(&row, Some(&request), CallMode::default());
@@ -85,7 +91,9 @@ fn invalid_request_effort_falls_back_to_the_row() {
 #[test]
 fn force_reasoning_fills_only_an_empty_effort() {
     let empty = row("cx/gpt-6-luna", |_| {});
-    let set = row("cx/gpt-6-luna", |s| s.reasoning_effort = Some("high".to_owned()));
+    let set = row("cx/gpt-6-luna", |s| {
+        s.reasoning_effort = Some("high".to_owned())
+    });
     let force = CallMode {
         force_reasoning: true,
         ..CallMode::default()
@@ -133,7 +141,9 @@ fn route_overrides_replace_the_row_without_a_cap() {
 
 #[test]
 fn route_overrides_keep_an_effort_the_row_would_not_accept() {
-    let row = row("gm/gemini-3-pro", |s| s.reasoning_effort = Some("low".to_owned()));
+    let row = row("gm/gemini-3-pro", |s| {
+        s.reasoning_effort = Some("low".to_owned())
+    });
     let request = overrides(None, None, Some("bogus"));
     let verbatim = CallMode {
         verbatim_overrides: true,

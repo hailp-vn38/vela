@@ -52,7 +52,11 @@ async fn account_screen_lists_only_the_gateway_refs_that_pin_it() {
     let hub = hub.with_pin_source(Arc::new(FixedPins(vec![
         pin(&account.account_key, &own_ref, "GPT-6 Luna"),
         pin(&account.account_key, &own_ref, "GPT-6 Luna"),
-        pin(&other_account, "gateway:cx/gpt-5.6-luna@other", "GPT-5.6 Luna"),
+        pin(
+            &other_account,
+            "gateway:cx/gpt-5.6-luna@other",
+            "GPT-5.6 Luna",
+        ),
         pin(&account.account_key, "llm_legacy_pinned", "Legacy row"),
     ])));
 
@@ -80,7 +84,11 @@ async fn account_screen_lists_only_the_gateway_refs_that_pin_it() {
         bound,
         vec![
             (own_ref, "GPT-6 Luna".to_owned(), "account".to_owned()),
-            ("llm_legacy_pinned".to_owned(), "Legacy row".to_owned(), "account".to_owned()),
+            (
+                "llm_legacy_pinned".to_owned(),
+                "Legacy row".to_owned(),
+                "account".to_owned()
+            ),
         ]
     );
 }

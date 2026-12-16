@@ -705,7 +705,6 @@ async fn c1_busy_gateway_model_is_rate_limited() {
     let building = tokio::spawn(async move {
         api.run(&caller_a, &busy_a, LlmRequest::text_turn("hi".into()))
             .await
-            .map(|stream| stream)
     });
     while !started.load(Ordering::SeqCst) {
         tokio::time::sleep(Duration::from_millis(10)).await;
