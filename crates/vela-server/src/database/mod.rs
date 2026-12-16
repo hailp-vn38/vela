@@ -15,12 +15,10 @@ pub(crate) mod device_presence;
 pub mod history;
 mod identity;
 pub(crate) mod inference_api;
-pub(crate) mod llm_gateway_migration;
+pub(crate) mod gateway_pins;
 pub mod llm_usage;
 mod mcp;
 pub(crate) mod memory_index;
-#[cfg(test)]
-mod muse_removal_tests;
 mod mutations;
 pub(crate) mod notification_hub;
 pub mod notifications;

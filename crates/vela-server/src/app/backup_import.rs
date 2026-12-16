@@ -30,12 +30,6 @@ impl AppState {
     ) {
         outcome.report.applied_background_settings = false;
         outcome.report.applied_knowledge_mcp_settings = false;
-        super::gateway_wiring::migrate_after_backup_import(
-            self.database.as_deref(),
-            &self.config,
-            outcome,
-        )
-        .await;
         if outcome.effective_scope == crate::database::backup::BackupScope::Full {
             let store_dir = &self.config.orchestrator.store_dir;
             if let Some(ref bg_val) = outcome.companion_settings.background_settings

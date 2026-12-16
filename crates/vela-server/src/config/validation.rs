@@ -295,7 +295,7 @@ fn apply_device_push_password_overrides(
 
 /// An `llm` instance of the retired gateway shape stops startup, and the error names it.
 fn reject_legacy_llm_instances(text: &str) -> Result<(), ConfigError> {
-    crate::database::llm_gateway_migration::legacy_llm_instance_error(text)
+    super::legacy_llm::legacy_llm_instance_error(text)
         .map_or(Ok(()), |message| Err(ConfigError::Validation(message)))
 }
 

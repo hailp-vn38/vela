@@ -162,7 +162,6 @@ impl Startup {
             lifecycle.observe_browser_runtime(&browser_control);
         }
         let database = Database::connect(&config.database).await?;
-        super::gateway_wiring::migrate_llm_gateway(&database, &config).await?;
         recover_wiki_conversations(&database).await?;
         let mut state = match providers {
             ProviderSource::Injected(providers) => {

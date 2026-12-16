@@ -1,6 +1,5 @@
 //! The provider refs that pin an account. The account screen lists them and the account delete
-//! guard counts them. Stored settings name the migrated refs; enabled legacy rows still bind an
-//! account until issue 09 removes the adapter. A migrated row is disabled, so it is not counted twice.
+//! guard counts them.
 
 use std::{
     collections::BTreeSet,
@@ -11,9 +10,10 @@ use async_trait::async_trait;
 use serde_json::Value;
 use sqlx::SqlitePool;
 
-use super::files::AGENT_SETTINGS_FILE_NAME;
 use crate::providers::gateway_model::{GATEWAY_PREFIX, gateway_model_key};
 use llm_gateway::{GatewayModels, GatewayPin, GatewayPinSource, ModelRef};
+
+const AGENT_SETTINGS_FILE_NAME: &str = "agent_settings.json";
 
 pub(crate) struct StoredPins {
     pool: SqlitePool,
@@ -54,7 +54,6 @@ impl GatewayPinSource for StoredPins {
                 display_name,
             });
         }
-        pins.extend(legacy_account_rows(&self.pool).await);
         pins
     }
 }
@@ -124,26 +123,4 @@ async fn news_llm_provider(path: &Path) -> Option<String> {
         .await
         .ok()
         .flatten()
-}
-
-/// Enabled legacy `providers` rows that still bind an account, with their own key and name.
-async fn legacy_account_rows(pool: &SqlitePool) -> Vec<GatewayPin> {
-    let rows: Vec<(String, String, String)> = sqlx::query_as(
-        "SELECT key, name, config_json FROM providers WHERE type = 'llm' AND enabled = 1",
-    )
-    .fetch_all(pool)
-    .await
-    .unwrap_or_default();
-    rows.into_iter()
-        .filter_map(|(key, name, config_json)| {
-            let value: Value = serde_json::from_str(&config_json).ok()?;
-            let binding = value.get("gateway_binding")?.as_str()?;
-            let account_key = binding.trim().strip_prefix("account:")?.to_owned();
-            Some(GatewayPin {
-                account_key,
-                provider_key: key,
-                display_name: name,
-            })
-        })
-        .collect()
 }
