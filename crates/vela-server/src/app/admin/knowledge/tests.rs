@@ -1295,17 +1295,26 @@ async fn knowledge_graph_query_scale_benchmark() {
         .unwrap();
     }
 
-    // Index the generated fixture without warming the server's graph cache.
-    let indexed = ::wiki::Wiki::builder(::wiki::WikiConfig::new(vault.clone()))
-        .open()
-        .unwrap();
-    drop(indexed);
     let web_token = admin_web_token::admin_web_token(
         &reqwest::Client::new(),
         base.trim_end_matches("/api/admin"),
     )
     .await;
     let client = reqwest::Client::new();
+
+    // Index the fixture through the server's own wiki, without warming its graph cache. A
+    // second `Wiki` on this root would be a reader that indexes into a temporary file.
+    let started = std::time::Instant::now();
+    let indexed = client
+        .get(format!("{base}/knowledge/index"))
+        .bearer_auth(&web_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(indexed.status(), StatusCode::OK);
+    let indexed: Value = indexed.json().await.unwrap();
+    assert!(indexed["wiki_count"].as_u64().unwrap() >= FILE_COUNT as u64);
+    let index_elapsed = started.elapsed();
     let url = format!("{base}/knowledge/graph?scope=query&q=needlepoint");
 
     let started = std::time::Instant::now();
@@ -1331,9 +1340,10 @@ async fn knowledge_graph_query_scale_benchmark() {
     let cached_elapsed = started.elapsed();
 
     println!(
-        "WIKI_SCALE_QUERY_BENCH files={FILE_COUNT} os={} arch={} cold={} cached={}",
+        "WIKI_SCALE_QUERY_BENCH files={FILE_COUNT} os={} arch={} index={} cold={} cached={}",
         std::env::consts::OS,
         std::env::consts::ARCH,
+        index_elapsed.as_secs_f64(),
         cold_elapsed.as_secs_f64(),
         cached_elapsed.as_secs_f64(),
     );

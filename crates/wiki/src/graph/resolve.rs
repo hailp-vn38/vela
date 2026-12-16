@@ -2,6 +2,7 @@
 
 use crate::corpus::Doc;
 use std::borrow::Cow;
+use std::collections::HashMap;
 
 struct Candidate<'a> {
     path: Cow<'a, str>,
@@ -16,6 +17,10 @@ struct Candidate<'a> {
 
 pub(crate) struct Resolver<'a> {
     candidates: Vec<Candidate<'a>>,
+    /// Candidate positions by lowercase file name, stem and alias. Every lookup
+    /// below can only match a candidate filed under one of these keys, so it
+    /// filters a few candidates instead of the whole vault.
+    by_key: HashMap<String, Vec<usize>>,
 }
 
 impl<'a> Resolver<'a> {
@@ -24,7 +29,7 @@ impl<'a> Resolver<'a> {
             .iter()
             .map(|doc| Candidate::new(doc, Cow::Borrowed(doc.path.as_str())))
             .collect();
-        Self { candidates }
+        Self::with_candidates(candidates)
     }
 
     pub(crate) fn owned(docs: &[Doc]) -> Resolver<'static> {
@@ -32,7 +37,40 @@ impl<'a> Resolver<'a> {
             .iter()
             .map(|doc| Candidate::new(doc, Cow::Owned(doc.path.clone())))
             .collect();
-        Resolver { candidates }
+        Resolver::with_candidates(candidates)
+    }
+
+    fn with_candidates(candidates: Vec<Candidate<'a>>) -> Self {
+        let mut by_key: HashMap<String, Vec<usize>> = HashMap::new();
+        for (position, candidate) in candidates.iter().enumerate() {
+            let keys = [&candidate.name_lower, &candidate.stem_lower]
+                .into_iter()
+                .chain(&candidate.aliases_lower);
+            for key in keys {
+                by_key.entry(key.clone()).or_default().push(position);
+            }
+        }
+        Self { candidates, by_key }
+    }
+
+    /// Candidates filed under either key, in document order: `by_path` keeps the
+    /// first of equally ranked matches.
+    fn keyed(
+        &self,
+        first: &str,
+        second: &str,
+    ) -> impl Iterator<Item = &Candidate<'a>> + use<'_, 'a> {
+        let mut positions: Vec<usize> = [first, second]
+            .into_iter()
+            .filter_map(|key| self.by_key.get(key))
+            .flatten()
+            .copied()
+            .collect();
+        positions.sort_unstable();
+        positions.dedup();
+        positions
+            .into_iter()
+            .map(|position| &self.candidates[position])
     }
 
     /// Resolve a link target (before `#` and `|`) written in `from` to a document.
@@ -62,8 +100,10 @@ impl<'a> Resolver<'a> {
 
     fn by_path(&self, spec: &str, spec_md: &str) -> Option<&Candidate<'a>> {
         let suffix = format!("/{spec_md}");
-        self.candidates
-            .iter()
+        // A path match ends in the candidate's file name.
+        let spec_name = spec.rsplit('/').next().unwrap_or(spec);
+        let spec_md_name = spec_md.rsplit('/').next().unwrap_or(spec_md);
+        self.keyed(spec_name, spec_md_name)
             .filter(|c| {
                 [spec, spec_md].contains(&c.rel_lower.as_str())
                     || [spec, spec_md].contains(&c.scoped_lower.as_str())
@@ -84,8 +124,7 @@ impl<'a> Resolver<'a> {
         if leaf_stem.is_empty() {
             return None;
         }
-        self.candidates
-            .iter()
+        self.keyed(leaf_stem, leaf)
             .filter(|c| {
                 c.is_wiki
                     && c.scoped_lower.starts_with(prefix)
@@ -107,8 +146,7 @@ impl<'a> Resolver<'a> {
         let source_parent = from
             .and_then(|path| path.rsplit_once('/'))
             .map_or("", |(parent, _)| parent);
-        self.candidates
-            .iter()
+        self.keyed(stem_query, spec)
             .filter(|c| {
                 c.stem_lower == stem_query
                     || c.name_lower == spec
@@ -154,3 +192,7 @@ impl<'a> Candidate<'a> {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "resolve_tests.rs"]
+mod tests;
