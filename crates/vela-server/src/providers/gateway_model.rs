@@ -11,15 +11,17 @@ use std::{
 };
 
 use crate::{
-    config::defaults::default_llm_timeout_ms,
+    config::{AppConfig, defaults::default_llm_timeout_ms},
     database::DesiredProvider,
     providers::{
         LlmProvider, RuntimeCatalog,
+        capacity::{CapacityKind, CapacityPlan},
         config_catalog::ProviderRef,
         database_loader::{DatabaseRuntimeFailure, ProviderMaterializationContext},
         gateway_llm::GatewayLlmProvider,
         gateway_model_config::GatewayModelConfig,
         llm::{metered::meter_llm, timeout::TimeoutProfile},
+        loader::LoadedProviders,
     },
     workers::{LlmRuntime, ProviderRuntimeAdmission},
 };
@@ -115,6 +117,29 @@ pub(crate) fn materialize_gateway_model(
         )),
     );
     Ok(catalog)
+}
+
+/// Startup without the runtime manager: builds the runtime of every enabled row into `loaded`,
+/// through `materialize_gateway_model`, so a ref gets the same runtime in both startup modes. A
+/// row that does not build is left out.
+pub(crate) fn materialize_gateway_models(
+    rows: &[GatewayModel],
+    config: &AppConfig,
+    runtime: &ProviderMaterializationContext<'_>,
+    loaded: &mut LoadedProviders,
+) {
+    for row in rows.iter().filter(|row| row.settings.enabled) {
+        let admission = CapacityPlan::new(config).admission(CapacityKind::Llm);
+        let Ok(catalog) =
+            materialize_gateway_model(&gateway_model_snapshot(row), admission, runtime)
+        else {
+            continue;
+        };
+        for (key, llm) in catalog.llm {
+            loaded.providers.llm.insert(key.clone(), llm.provider());
+            loaded.runtimes.llm.insert(key, llm);
+        }
+    }
 }
 
 #[cfg(test)]

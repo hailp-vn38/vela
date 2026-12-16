@@ -1,8 +1,12 @@
-use super::{GATEWAY_MODEL_ADAPTER, gateway_model_snapshot, materialize_gateway_model};
+use super::{
+    GATEWAY_MODEL_ADAPTER, gateway_model_snapshot, materialize_gateway_model,
+    materialize_gateway_models,
+};
 use crate::{
+    config::AppConfig,
     providers::{
-        ProviderBuildContext,
-        database_loader::ProviderMaterializationContext,
+        ProviderBuildContext, database_loader::ProviderMaterializationContext,
+        loader::LoadedProviders,
     },
     workers::ProviderRuntimeAdmission,
 };
@@ -49,4 +53,46 @@ fn a_changed_row_gets_a_new_revision() {
     let after = gateway_model_snapshot(&edited);
     assert_eq!(before.key, after.key);
     assert_ne!(before.revision, after.revision);
+}
+
+fn app_config() -> AppConfig {
+    toml::from_str(
+        r#"
+        [server]
+        bind = "127.0.0.1:0"
+        public_ws_url = "ws://127.0.0.1:0/voice/v1/"
+
+        [provider_defaults]
+        vad = "vad"
+        asr = "asr"
+        llm = "llm"
+        tts = "tts"
+        "#,
+    )
+    .unwrap()
+}
+
+/// Startup without the runtime manager builds each enabled row the way the manager builds it,
+/// so the ref resolves to the same runtime in both startup modes.
+#[test]
+fn startup_registers_the_runtime_of_each_enabled_row_under_its_ref() {
+    let mut disabled = row(8, "cc/claude-off");
+    disabled.settings.enabled = false;
+    let context = ProviderBuildContext::isolated();
+    let mut loaded = LoadedProviders::default();
+
+    materialize_gateway_models(
+        &[row(7, "cx/gpt-6-luna"), disabled],
+        &app_config(),
+        &ProviderMaterializationContext {
+            build_context: &context,
+            metering: None,
+        },
+        &mut loaded,
+    );
+
+    assert!(loaded.providers.llm.contains_key("gateway:cx/gpt-6-luna"));
+    assert!(loaded.runtimes.llm.contains_key("gateway:cx/gpt-6-luna"));
+    assert!(!loaded.providers.llm.contains_key("gateway:cc/claude-off"));
+    assert!(!loaded.runtimes.llm.contains_key("gateway:cc/claude-off"));
 }
