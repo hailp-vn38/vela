@@ -4,9 +4,14 @@ use super::Index;
 use super::store::{FileState, remove_document, upsert_document};
 use crate::WikiError;
 use crate::vault::Revision;
+use rusqlite::{Connection, Transaction, TransactionBehavior};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::time::UNIX_EPOCH;
+
+/// Files written per transaction. One commit per batch instead of one per file; another
+/// process that wants to write waits for one batch at most.
+const WRITE_BATCH: usize = 256;
 
 fn mtime_ms(metadata: &std::fs::Metadata) -> i64 {
     metadata
@@ -54,32 +59,30 @@ impl Index {
             .query_map([], |row| Ok((row.get(0)?, (row.get(1)?, row.get(2)?))))?
             .collect::<Result<_, _>>()?;
         drop(stmt);
-        for (rel, mtime, size) in &on_disk {
-            if stored.get(rel) == Some(&(*mtime, *size as i64)) {
-                continue;
-            }
-            self.index_from_disk(&conn, rel)?;
-        }
+        let changed: Vec<&str> = on_disk
+            .iter()
+            .filter(|(rel, mtime, size)| stored.get(rel) != Some(&(*mtime, *size as i64)))
+            .map(|(rel, _, _)| rel.as_str())
+            .collect();
+        in_batches(&conn, &changed, |tx, rel| self.index_from_disk(tx, rel))?;
         let on_disk_paths: HashSet<&str> =
             on_disk.iter().map(|(path, _, _)| path.as_str()).collect();
-        for rel in stored.keys() {
-            if !on_disk_paths.contains(rel.as_str()) {
-                remove_document(&conn, rel)?;
-            }
-        }
-        Ok(())
+        let gone: Vec<&str> = stored
+            .keys()
+            .map(String::as_str)
+            .filter(|rel| !on_disk_paths.contains(rel))
+            .collect();
+        in_batches(&conn, &gone, remove_document)
     }
 
     /// Re-read exactly these vault-relative paths; a missing file loses its rows.
     pub(crate) fn reindex_paths(&self, paths: &[String]) -> Result<(), WikiError> {
         let conn = self.conn()?;
-        for rel in paths {
-            self.index_from_disk(&conn, rel)?;
-        }
-        Ok(())
+        let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
+        in_batches(&conn, &paths, |tx, rel| self.index_from_disk(tx, rel))
     }
 
-    fn index_from_disk(&self, conn: &rusqlite::Connection, rel: &str) -> Result<(), WikiError> {
+    fn index_from_disk(&self, conn: &Connection, rel: &str) -> Result<(), WikiError> {
         let path = self.root.join(rel);
         let bytes = match std::fs::read(&path) {
             Ok(bytes) => bytes,
@@ -117,4 +120,21 @@ impl Index {
             },
         )
     }
+}
+
+/// Run `write` for each path, `WRITE_BATCH` paths per transaction. The transaction takes the
+/// write lock up front, so a batch never fails half-way because another process wrote first.
+fn in_batches(
+    conn: &Connection,
+    paths: &[&str],
+    mut write: impl FnMut(&Connection, &str) -> Result<(), WikiError>,
+) -> Result<(), WikiError> {
+    for batch in paths.chunks(WRITE_BATCH) {
+        let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
+        for rel in batch {
+            write(&tx, rel)?;
+        }
+        tx.commit()?;
+    }
+    Ok(())
 }

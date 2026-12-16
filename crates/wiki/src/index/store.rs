@@ -1,4 +1,5 @@
-//! Writing one document (or its removal) into the index.
+//! Writing one document (or its removal) into the index. The caller runs each
+//! write inside a transaction, so a batch of files commits once.
 
 use crate::WikiError;
 use crate::markdown::{
@@ -69,16 +70,14 @@ fn advance_generation(conn: &Connection) -> Result<(), WikiError> {
     Ok(())
 }
 
-pub(crate) fn remove_document(conn: &Connection, rel_path: &str) -> Result<(), WikiError> {
-    let tx = conn.unchecked_transaction()?;
-    if delete_document_rows(&tx, rel_path)? {
-        advance_generation(&tx)?;
+pub(crate) fn remove_document(tx: &Connection, rel_path: &str) -> Result<(), WikiError> {
+    if delete_document_rows(tx, rel_path)? {
+        advance_generation(tx)?;
     }
-    tx.commit()?;
     Ok(())
 }
 
-pub(crate) fn upsert_document(conn: &Connection, file: &FileState<'_>) -> Result<(), WikiError> {
+pub(crate) fn upsert_document(tx: &Connection, file: &FileState<'_>) -> Result<(), WikiError> {
     let stem = file
         .rel_path
         .rsplit('/')
@@ -111,8 +110,7 @@ pub(crate) fn upsert_document(conn: &Connection, file: &FileState<'_>) -> Result
             .collect(),
     )
     .to_string();
-    let tx = conn.unchecked_transaction()?;
-    delete_document_rows(&tx, file.rel_path)?;
+    delete_document_rows(tx, file.rel_path)?;
     tx.execute(
         "INSERT INTO documents (rel_path, collection, title, raw_body, content_hash, byte_size, mtime_ms,
                                needs_embedding, frontmatter_json, raw_yaml, tags, frontmatter_tags)
@@ -150,15 +148,13 @@ pub(crate) fn upsert_document(conn: &Connection, file: &FileState<'_>) -> Result
         )?;
     }
     if !system_page {
-        index_search_and_chunks(&tx, id, &parsed)?;
+        index_search_and_chunks(tx, id, &parsed)?;
     }
-    advance_generation(&tx)?;
-    tx.commit()?;
-    Ok(())
+    advance_generation(tx)
 }
 
 fn index_search_and_chunks(
-    tx: &rusqlite::Transaction<'_>,
+    tx: &Connection,
     id: i64,
     parsed: &crate::markdown::ParsedMarkdownDoc,
 ) -> Result<(), WikiError> {

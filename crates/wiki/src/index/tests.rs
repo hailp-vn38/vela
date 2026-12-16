@@ -129,6 +129,42 @@ fn generation_advances_with_document_upserts_and_removals() {
 }
 
 #[test]
+fn sync_writes_and_removes_more_files_than_one_write_batch() {
+    const FILES: usize = 600;
+    let dir = TempDir::new().unwrap();
+    let index = crate::index::Index::open(
+        dir.path(),
+        true,
+        Arc::new(crate::LocalNgramEmbedder::default()),
+    )
+    .unwrap();
+    let count = |index: &crate::index::Index| -> i64 {
+        index
+            .conn()
+            .unwrap()
+            .query_row("SELECT COUNT(*) FROM documents", [], |row| row.get(0))
+            .unwrap()
+    };
+    let initial = index.generation().unwrap();
+
+    for n in 0..FILES {
+        write(
+            dir.path(),
+            &format!("wiki/p/{n:03}.md"),
+            &format!("# Page {n}\n"),
+        );
+    }
+    index.sync().unwrap();
+    assert_eq!(count(&index), FILES as i64);
+    assert_eq!(index.generation().unwrap(), initial + FILES as i64);
+
+    std::fs::remove_dir_all(dir.path().join("wiki/p")).unwrap();
+    index.sync().unwrap();
+    assert_eq!(count(&index), 0);
+    assert_eq!(index.generation().unwrap(), initial + 2 * FILES as i64);
+}
+
+#[test]
 fn write_updates_index_of_that_file() {
     let dir = TempDir::new().unwrap();
     let wiki = open_with(dir.path(), &Arc::new(FakeEmbedder::new("fake")));
