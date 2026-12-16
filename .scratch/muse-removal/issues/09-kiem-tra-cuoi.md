@@ -126,4 +126,12 @@ Commit kiểm tra: `4bcddfba` (trùng HEAD của `feat/muse-removal`). Worktree:
 - Checks 1, 2, 6 đạt, nên `Status: resolved`. Check 3 và 4 chỉ là pre-existing, không chặn.
 - Điều còn mở, không chặn: danh sách sub-agent không được đọc trực tiếp từ server đang chạy.
 
+## Answer (kiểm tra lần 3, 2026-12-16)
+
+**Kết luận: spec đạt tiêu chí hoàn thành.**
+
+- Grep: ngoài migration, ADR, `.scratch/` và CHECK, `git grep -i muse` chỉ còn ở test hồi quy cần dữ liệu Muse cũ. Spec đã bổ sung ngoại lệ này. Ba link tới tên file ADR 0134 đã đổi thành chữ thường. `cloud_worker` không còn trong code (commit a03b4656).
+- `scripts/agent-test.sh full`: PASS (906 s). Web test pass ở commit a03b4656.
+- Dữ liệu thật: `config.toml` không còn `[browser.trusted]`. `agent_settings.json` không còn `cloud_worker`. Prompt đã lưu của `media_creator` có câu "on Muse" đã được bỏ; bản sao lưu là `agent_settings.json.bak-muse-removal`. Cần khởi động lại server đang chạy để nạp file này.
+
 ## Comments

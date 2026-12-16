@@ -28,7 +28,7 @@ Không dùng tên file hiển thị làm storage key. Không tự đọc đườ
 
 ## Recovery, chờ và ngân sách
 
-Trạng thái Task và Agent Run do runtime quyết định. Chính sách hiện hành nằm ở [ADR 0133](../adr/0133-durable-waiting-retry-and-job-budgets.md), [ADR 0134](../adr/0134-resumable-tool-operations-and-job-muse-sessions.md) và hướng dẫn độ bền Job (tài liệu đã gỡ).
+Trạng thái Task và Agent Run do runtime quyết định. Chính sách hiện hành nằm ở [ADR 0133](../adr/0133-durable-waiting-retry-and-job-budgets.md), ADR 0134 (`docs/adr/`) và hướng dẫn độ bền Job (tài liệu đã gỡ).
 
 Retry/restart không đặt lại ngân sách của cùng một turn. Tool có tác dụng phụ chưa rõ kết quả không được chạy lại mù; tool Resumable phải đối soát từ journal. Task Follow-up là yêu cầu mới và có ngân sách mới. Run chờ được lưu bền, còn Task hết ngân sách ánh xạ sang `stopped` và giữ kết quả từng phần.
 

@@ -239,7 +239,7 @@ Device chưa đăng ký có Enrollment Session riêng để hiển thị và ph�
 
 - `daily_root` điều phối tác vụ tương tác, thu thập nguồn và báo cáo; `wiki_root` phụ trách biên soạn/duy trì Wiki từ nguồn local.
 - WorkspaceToolKit cung cấp công cụ Wiki, báo cáo Markdown, HTML/PDF/YouTube, media và reminders theo quyền từng agent. Backend ảnh/video, ASR/TTS và CLI ngoài cần được chuẩn bị cho công cụ tương ứng; chẳng hạn YouTube cần `yt-dlp` trên `PATH` (image Docker production đã có sẵn yt-dlp, FFmpeg và Deno).
-- Runtime có trạng thái chờ retry/chờ người dùng và ngân sách mỗi lượt; tác vụ có side effect không rõ kết quả không được tự động chạy lại như một yêu cầu mới. Chi tiết: [ADR 0133](docs/adr/0133-durable-waiting-retry-and-job-budgets.md), [ADR 0134](docs/adr/0134-resumable-tool-operations-and-job-muse-sessions.md).
+- Runtime có trạng thái chờ retry/chờ người dùng và ngân sách mỗi lượt; tác vụ có side effect không rõ kết quả không được tự động chạy lại như một yêu cầu mới. Chi tiết: [ADR 0133](docs/adr/0133-durable-waiting-retry-and-job-budgets.md), ADR 0134 (`docs/adr/`).
 
 Runtime hiện tại thay thế Job engine và plugin runner cũ: không còn quy trình build/upload/activate plugin ZIP hay các route `/api/admin/plugins*`, `/api/admin/core-plugins*`. Các route `/api/admin/jobs*` và `/api/admin/background/settings` tiếp tục phục vụ Studio. Xem [ADR 0127](docs/adr/0127-orchestrator-flow-task-and-wiki-runtime.md), [catalog Skills](docs/adr/0128-admin-managed-job-skill-catalog.md) và [sub-agents](docs/adr/0129-admin-managed-subagent-catalog.md).
 

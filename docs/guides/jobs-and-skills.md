@@ -59,7 +59,7 @@ Từ giọng nói, agent dùng các builtin `task_create`, `task_followup`, `tas
 - Run chờ (retry hoặc chờ người dùng) được lưu bền.
 - Task nguồn Voice có ngân sách ngắn (năm phút); công việc dài nên tạo từ Studio/API.
 
-Tham khảo: [ADR 0133](../adr/0133-durable-waiting-retry-and-job-budgets.md), [ADR 0134](../adr/0134-resumable-tool-operations-and-job-muse-sessions.md), [agent-job-durability-redesign](../agent-job-durability-redesign.md).
+Tham khảo: [ADR 0133](../adr/0133-durable-waiting-retry-and-job-budgets.md), ADR 0134 (`docs/adr/`), [agent-job-durability-redesign](../agent-job-durability-redesign.md).
 
 ## 5. Task Recipes
 

@@ -43,6 +43,6 @@ Ticket 03 làm đầu tiên. Migration chỉ xoá dữ liệu, nên chạy đư�
 
 ## Tiêu chí hoàn thành
 
-- `git grep -i muse` trong `AI_Agent_Voice_rust` và trong từng repo con của `libs` (mỗi thư mục con là một git repo riêng) chỉ còn ở: migration cũ (0139/0140/0152), migration xoá dữ liệu mới, ADR, `.scratch/` lịch sử và CHECK constraint.
+- `git grep -i muse` trong `AI_Agent_Voice_rust` và trong từng repo con của `libs` (mỗi thư mục con là một git repo riêng) chỉ còn ở: migration cũ (0139/0140/0152), migration xoá dữ liệu mới, ADR, `.scratch/` lịch sử, CHECK constraint và test hồi quy cần dữ liệu Muse cũ (test của migration 0155, bước bỏ dòng legacy `pool:muse`, và settings cũ còn `muse_task`). Bổ sung 2026-12-16 khi kiểm tra cuối.
 - `scripts/agent-test.sh` chạy toàn workspace đều pass; build admin-web và test pass.
 - Một DB thật có dữ liệu Muse khởi động được sau migration. Không còn tài khoản, model hay provider Muse, và cũng không còn sub-agent `cloud_worker`.
