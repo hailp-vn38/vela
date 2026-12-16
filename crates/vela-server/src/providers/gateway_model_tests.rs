@@ -1,0 +1,98 @@
+use super::{
+    GATEWAY_MODEL_ADAPTER, gateway_model_snapshot, materialize_gateway_model,
+    materialize_gateway_models,
+};
+use crate::{
+    config::AppConfig,
+    providers::{
+        ProviderBuildContext, database_loader::ProviderMaterializationContext,
+        loader::LoadedProviders,
+    },
+    workers::ProviderRuntimeAdmission,
+};
+use ::llm_gateway::{GatewayModel, GatewayModelSettings, ModelRef};
+
+fn row(id: i64, model_ref: &str) -> GatewayModel {
+    GatewayModel {
+        id,
+        settings: GatewayModelSettings::new(
+            ModelRef::parse(model_ref).unwrap(),
+            "GPT-6 Luna".to_owned(),
+        ),
+        created_at: 1,
+        updated_at: 1,
+    }
+}
+
+#[test]
+fn gateway_snapshot_materializes_its_llm_runtime_under_the_gateway_key() {
+    let snapshot = gateway_model_snapshot(&row(7, "openai_codex/gpt-6-luna"));
+    assert_eq!(snapshot.key, "gateway:cx/gpt-6-luna");
+    assert_eq!(snapshot.adapter, GATEWAY_MODEL_ADAPTER);
+    assert_eq!(snapshot.id, 7);
+    assert!(snapshot.revision > 0);
+
+    let context = ProviderBuildContext::isolated();
+    let catalog = materialize_gateway_model(
+        &snapshot,
+        ProviderRuntimeAdmission::new(1, 1),
+        &ProviderMaterializationContext {
+            build_context: &context,
+            metering: None,
+        },
+    )
+    .unwrap();
+    assert!(catalog.llm.contains_key("gateway:cx/gpt-6-luna"));
+}
+
+#[test]
+fn a_changed_row_gets_a_new_revision() {
+    let mut edited = row(7, "cx/gpt-6-luna");
+    let before = gateway_model_snapshot(&edited);
+    edited.settings.max_tokens = Some(4096);
+    let after = gateway_model_snapshot(&edited);
+    assert_eq!(before.key, after.key);
+    assert_ne!(before.revision, after.revision);
+}
+
+fn app_config() -> AppConfig {
+    toml::from_str(
+        r#"
+        [server]
+        bind = "127.0.0.1:0"
+        public_ws_url = "ws://127.0.0.1:0/voice/v1/"
+
+        [provider_defaults]
+        vad = "vad"
+        asr = "asr"
+        llm = "llm"
+        tts = "tts"
+        "#,
+    )
+    .unwrap()
+}
+
+/// Startup without the runtime manager builds each enabled row the way the manager builds it,
+/// so the ref resolves to the same runtime in both startup modes.
+#[test]
+fn startup_registers_the_runtime_of_each_enabled_row_under_its_ref() {
+    let mut disabled = row(8, "cc/claude-off");
+    disabled.settings.enabled = false;
+    let context = ProviderBuildContext::isolated();
+    let mut loaded = LoadedProviders::default();
+
+    materialize_gateway_models(
+        &[row(7, "cx/gpt-6-luna"), disabled],
+        &app_config(),
+        &ProviderMaterializationContext {
+            build_context: &context,
+            metering: None,
+        },
+        &mut loaded,
+    );
+
+    assert!(loaded.providers.llm.contains_key("gateway:cx/gpt-6-luna"));
+    assert!(loaded.runtimes.llm.contains_key("gateway:cx/gpt-6-luna"));
+    assert!(!loaded.providers.llm.contains_key("gateway:cc/claude-off"));
+    assert!(!loaded.runtimes.llm.contains_key("gateway:cc/claude-off"));
+}

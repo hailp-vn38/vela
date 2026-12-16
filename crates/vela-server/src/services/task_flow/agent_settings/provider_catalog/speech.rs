@@ -26,7 +26,6 @@ pub(super) async fn append_speech_provider_group(
             model,
             base_url,
             api_key: None,
-            gateway_binding: None,
             timeout_ms,
             timeout_profile: None,
             first_byte_ms: None,
@@ -37,7 +36,7 @@ pub(super) async fn append_speech_provider_group(
             reasoning_effort: None,
             temperature_percent: None,
             tags: vec![kind.to_owned()],
-            muse_options: None,
+            gateway_model: None,
         });
     }
 
@@ -60,7 +59,6 @@ pub(super) async fn append_speech_provider_group(
                 model,
                 base_url,
                 api_key,
-                gateway_binding: None,
                 timeout_ms,
                 timeout_profile: None,
                 first_byte_ms: None,
@@ -71,7 +69,7 @@ pub(super) async fn append_speech_provider_group(
                 reasoning_effort: None,
                 temperature_percent: None,
                 tags: vec![kind.to_owned()],
-                muse_options: None,
+                gateway_model: None,
             });
         }
     }
@@ -100,7 +98,6 @@ pub(super) async fn append_speech_provider_group(
             model,
             base_url: String::new(),
             api_key: None,
-            gateway_binding: None,
             timeout_ms,
             timeout_profile: None,
             first_byte_ms: None,
@@ -111,7 +108,7 @@ pub(super) async fn append_speech_provider_group(
             reasoning_effort: None,
             temperature_percent: None,
             tags: vec![kind.to_owned()],
-            muse_options: None,
+            gateway_model: None,
         });
     }
 }

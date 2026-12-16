@@ -1,4 +1,4 @@
-//! `run`: one Gateway Call against a Pool Model, returned as an `InferenceStream`.
+//! `run`: one Gateway Call against a gateway model, returned as an `InferenceStream`.
 
 use super::{
     Caller, InferenceApi, InferenceError,
@@ -6,16 +6,16 @@ use super::{
     stream::{InferenceStream, UsageRecorder},
 };
 use crate::{
-    providers::llm::{LlmError, LlmEventStream, LlmRequest, UsageSource},
-    services::provider::{
-        SnapshotError, desired_provider_by_key,
-        runtime::{ResourceLease, RuntimeError},
+    providers::{
+        gateway_model::gateway_model_snapshot,
+        llm::{LlmError, LlmEventStream, LlmRequest, UsageSource},
     },
+    services::provider::runtime::{ResourceLease, RuntimeError},
 };
 
 impl InferenceApi {
-    /// Runs one request against the model's Pool Model. Every failure after the caller is known
-    /// counts once as a failed call for that key (C2), because the recorder drops with it.
+    /// Runs one request against the model. Every failure after the caller is known counts once as
+    /// a failed call for that key (C2), because the recorder drops with it.
     pub async fn run(
         &self,
         caller: &Caller,
@@ -31,23 +31,23 @@ impl InferenceApi {
         Ok(InferenceStream::new(events, lease, recorder))
     }
 
+    /// Acquires the model's runtime through the runtime manager, so a busy model is refused
+    /// by admission, then starts the call on it.
     async fn start(
         &self,
         model: &ApiModel,
         req: LlmRequest,
     ) -> Result<(ResourceLease, LlmEventStream), InferenceError> {
-        let database = self.database.as_ref().ok_or(InferenceError::Internal)?;
         let runtime = self.runtime.get().ok_or(InferenceError::Unavailable)?;
-        let snapshot = desired_provider_by_key(database, &model.provider_key, Some("llm"))
-            .await
-            .map_err(snapshot_error)?;
+        let snapshot = gateway_model_snapshot(&model.row);
+        let key = snapshot.key.clone();
         let lease = runtime
-            .acquire_until(snapshot, runtime.admission_deadline())
+            .acquire_gateway_until(snapshot, runtime.admission_deadline())
             .await
             .map_err(map_runtime_error)?;
         let provider = lease
             .runtimes()
-            .and_then(|runtimes| runtimes.llm(&model.provider_key).ok())
+            .and_then(|runtimes| runtimes.llm(&key).ok())
             .map(|runtime| runtime.provider())
             .ok_or(InferenceError::Unavailable)?;
         let events = provider.stream(req).await.map_err(map_llm_error)?;
@@ -63,14 +63,7 @@ impl InferenceApi {
     }
 }
 
-fn snapshot_error(error: SnapshotError) -> InferenceError {
-    match error {
-        SnapshotError::Database => InferenceError::Internal,
-        _ => InferenceError::Unavailable,
-    }
-}
-
-/// A busy pool has no lease to hand out, so the client gets a rate limit. Other runtime
+/// A busy model has no lease to hand out, so the client gets a rate limit. Other runtime
 /// failures are not the client's to retry against a specific limit and stay `model_unavailable`.
 fn map_runtime_error(error: RuntimeError) -> InferenceError {
     match error {
@@ -95,7 +88,6 @@ pub(crate) fn map_llm_error(error: LlmError) -> InferenceError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::services::provider::runtime::RuntimeError;
 
     #[test]
     fn busy_runtime_maps_to_rate_limited_and_other_runtime_errors_to_unavailable() {

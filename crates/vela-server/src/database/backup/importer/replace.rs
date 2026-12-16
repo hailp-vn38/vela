@@ -571,6 +571,8 @@ async fn prune_agents_templates_and_providers(
         }
     }
 
+    super::gateway_models::prune_gateway_models(tx, bundle).await?;
+
     let keep_channels: HashSet<&str> = bundle
         .notification_channel_configs
         .iter()

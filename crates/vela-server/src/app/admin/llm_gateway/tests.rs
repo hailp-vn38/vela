@@ -6,10 +6,8 @@ use crate::{
     database::{Database, credentials::CredentialCipher, secrets::SecretResolver},
     lifecycle::RuntimeLifecycle,
     providers::ProviderSet,
-    services::llm_gateway::{
-        FakeOAuthVendorDriver, GatewayVendor, LlmGatewayHub, OAuthVendorDriver,
-    },
 };
+use ::llm_gateway::{FakeOAuthVendorDriver, GatewayVendor, LlmGatewayHub, OAuthVendorDriver};
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, sync::Arc};
@@ -19,6 +17,7 @@ async fn spawn_gateway_admin_server() -> (
     Arc<LlmGatewayHub>,
     std::path::PathBuf,
     tokio::task::JoinHandle<()>,
+    sqlx::SqlitePool,
 ) {
     let temp_dir =
         std::env::temp_dir().join(format!("llm-gateway-admin-test-{}", uuid::Uuid::new_v4()));
@@ -58,7 +57,13 @@ jwt_secret = "llm-gateway-test-jwt-signing-secret-0123456789"
     for vendor in GatewayVendor::ALL {
         drivers.insert(vendor, Arc::new(FakeOAuthVendorDriver::new(vendor)));
     }
-    let hub = Arc::new(LlmGatewayHub::with_drivers(Some(pool), resolver, drivers));
+    // The server's own wiring: account pins come from the stored refs.
+    let pins =
+        crate::database::gateway_pins::StoredPins::new(pool.clone(), temp_dir.join("store"), None);
+    let hub = Arc::new(
+        LlmGatewayHub::with_drivers(Some(pool.clone()), resolver, drivers)
+            .with_pin_source(Arc::new(pins)),
+    );
     state.llm_gateway_hub = Arc::clone(&hub);
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -70,12 +75,18 @@ jwt_secret = "llm-gateway-test-jwt-signing-secret-0123456789"
     let handle = tokio::spawn(async move {
         axum::serve(listener, router).await.unwrap();
     });
-    (format!("http://{addr}/api/admin"), hub, temp_dir, handle)
+    (
+        format!("http://{addr}/api/admin"),
+        hub,
+        temp_dir,
+        handle,
+        pool,
+    )
 }
 
 #[tokio::test]
 async fn admin_llm_gateway_routes_and_provider_binding_lifecycle() {
-    let (base, _hub, temp_dir, handle) = spawn_gateway_admin_server().await;
+    let (base, _hub, temp_dir, handle, pool) = spawn_gateway_admin_server().await;
     let web_token = admin_web_token::admin_web_token(
         &reqwest::Client::new(),
         base.trim_end_matches("/api/admin"),
@@ -83,7 +94,7 @@ async fn admin_llm_gateway_routes_and_provider_binding_lifecycle() {
     .await;
     let client = reqwest::Client::new();
 
-    // 1. GET /llm-gateway/vendors returns all 5 supported vendors
+    // 1. GET /llm-gateway/vendors returns all 4 supported vendors
     let vendors_resp = client
         .get(format!("{base}/llm-gateway/vendors"))
         .bearer_auth(&web_token)
@@ -93,65 +104,7 @@ async fn admin_llm_gateway_routes_and_provider_binding_lifecycle() {
     assert_eq!(vendors_resp.status(), StatusCode::OK);
     let vendors_body: Value = vendors_resp.json().await.unwrap();
     let vendors = vendors_body["vendors"].as_array().unwrap();
-    assert_eq!(vendors.len(), 5);
-
-    let muse = vendors.iter().find(|v| v["vendor"] == "muse").unwrap();
-    assert_eq!(muse["login_mode"], "cookie_paste");
-
-    // Muse connects through pasted cookies only, never through an OAuth session.
-    let muse_start = client
-        .post(format!("{base}/llm-gateway/oauth/start"))
-        .bearer_auth(&web_token)
-        .json(&json!({ "vendor": "muse", "label": "Muse Browser Login" }))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(muse_start.status(), StatusCode::BAD_REQUEST);
-
-    let cookie_import_unauth = client
-        .post(format!("{base}/llm-gateway/accounts/cookie-import"))
-        .json(&json!({ "vendor": "muse", "label": "Muse", "cookies": "hatch_sess=s" }))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(cookie_import_unauth.status(), StatusCode::UNAUTHORIZED);
-
-    let cookie_import_wrong_vendor = client
-        .post(format!("{base}/llm-gateway/accounts/cookie-import"))
-        .bearer_auth(&web_token)
-        .json(&json!({ "vendor": "anthropic", "label": "Claude", "cookies": "a=b" }))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(cookie_import_wrong_vendor.status(), StatusCode::BAD_REQUEST);
-
-    let cookie_import = client
-        .post(format!("{base}/llm-gateway/accounts/cookie-import"))
-        .bearer_auth(&web_token)
-        .json(&json!({
-            "vendor": "muse",
-            "label": "Muse Cookie #1",
-            "cookies": "hatch_sess=s1; hatch_gw=g1; hatch_vml=v1; hatch_native_auth_device=d1"
-        }))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(cookie_import.status(), StatusCode::OK);
-    let cookie_import_body: Value = cookie_import.json().await.unwrap();
-    assert_eq!(cookie_import_body["account"]["vendor"], "muse");
-    assert_eq!(cookie_import_body["account"]["label"], "Muse Cookie #1");
-    assert!(!cookie_import_body.to_string().contains("hatch_sess"));
-    let muse_account_key = cookie_import_body["account"]["account_key"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let muse_delete = client
-        .delete(format!("{base}/llm-gateway/accounts/{muse_account_key}"))
-        .bearer_auth(&web_token)
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(muse_delete.status(), StatusCode::OK);
+    assert_eq!(vendors.len(), 4);
 
     // 2. Start OAuth login via POST /llm-gateway/oauth/start and complete via GET /llm-gateway/oauth/callback (browser redirect without Bearer header)
     let start_resp = client
@@ -292,51 +245,13 @@ async fn admin_llm_gateway_routes_and_provider_binding_lifecycle() {
     let list_quotas_body: Value = list_quotas_resp.json().await.unwrap();
     assert_eq!(list_quotas_body["quotas"].as_array().unwrap().len(), 1);
 
-    // 4. Create an `openai` provider with Static API Key, then switch to `gateway_binding`
-    let create_prov = client
-        .post(format!("{base}/providers"))
-        .bearer_auth(&web_token)
-        .json(&json!({
-            "name": "OpenAI Main",
-            "type": "llm",
-            "adapter": "openai",
-            "config_json": {
-                "base_url": "https://api.openai.com/v1",
-                "model": "gpt-4.1-mini"
-            },
-            "api_key": "sk-static-key-9999"
-        }))
-        .send()
+    // 4. A gateway model that names the account pins it: the account cannot be deleted (409)
+    //    while the pin stands, and the delete succeeds once the pin is cleared.
+    sqlx::query("UPDATE background_settings SET worker_llm_provider = ? WHERE singleton = 1")
+        .bind(format!("gateway:cx/gpt-6-luna@{account_key}"))
+        .execute(&pool)
         .await
         .unwrap();
-    assert_eq!(create_prov.status(), StatusCode::CREATED);
-    let created_prov: Value = create_prov.json().await.unwrap();
-    let prov_key = created_prov["key"].as_str().unwrap().to_owned();
-    assert!(created_prov["credential"].is_object());
-    assert!(created_prov["credential_env"].is_string());
-
-    // Switch provider to OAuth Gateway Account (1-1) -> clears credential & credential_env
-    let patch_prov = client
-        .patch(format!("{base}/providers/{prov_key}"))
-        .bearer_auth(&web_token)
-        .header("if-match", "\"1\"")
-        .json(&json!({
-            "config_json": {
-                "base_url": "https://api.openai.com/v1",
-                "model": "gpt-4.1-mini",
-                "gateway_binding": format!("account:{account_key}")
-            },
-            "api_key": null
-        }))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(patch_prov.status(), StatusCode::OK);
-    let updated_prov: Value = patch_prov.json().await.unwrap();
-    assert!(updated_prov["credential"].is_null());
-    assert!(updated_prov["credential_env"].is_null());
-
-    // 5. DELETE /llm-gateway/accounts/{account_key} while bound returns 409 Conflict
     let del_conflict = client
         .delete(format!("{base}/llm-gateway/accounts/{account_key}"))
         .bearer_auth(&web_token)
@@ -347,23 +262,11 @@ async fn admin_llm_gateway_routes_and_provider_binding_lifecycle() {
     let conflict_body: Value = del_conflict.json().await.unwrap();
     assert_eq!(conflict_body["error"]["code"], "gateway_account_in_use");
 
-    // Switch provider to pool binding `pool:openai_codex`, then delete account succeeds
-    let patch_pool = client
-        .patch(format!("{base}/providers/{prov_key}"))
-        .bearer_auth(&web_token)
-        .header("if-match", "\"2\"")
-        .json(&json!({
-            "config_json": {
-                "base_url": "https://api.openai.com/v1",
-                "model": "gpt-4.1-mini",
-                "gateway_binding": "pool:openai_codex"
-            }
-        }))
-        .send()
+    sqlx::query("UPDATE background_settings SET worker_llm_provider = ? WHERE singleton = 1")
+        .bind("gateway:cx/gpt-6-luna")
+        .execute(&pool)
         .await
         .unwrap();
-    assert_eq!(patch_pool.status(), StatusCode::OK);
-
     let del_ok = client
         .delete(format!("{base}/llm-gateway/accounts/{account_key}"))
         .bearer_auth(&web_token)
@@ -374,8 +277,7 @@ async fn admin_llm_gateway_routes_and_provider_binding_lifecycle() {
     let del_body: Value = del_ok.json().await.unwrap();
     assert_eq!(del_body["deleted"], true);
 
-    // 6. Pool Detail & Pool Model CRUD via HTTP routes
-    // (`GET /llm-gateway/pools/openai_codex` already contains the `prov_key` provider from step 5)
+    // 6. Pool detail lists model rows only.
     let pool_resp = client
         .get(format!("{base}/llm-gateway/pools/openai_codex"))
         .bearer_auth(&web_token)
@@ -385,7 +287,7 @@ async fn admin_llm_gateway_routes_and_provider_binding_lifecycle() {
     assert_eq!(pool_resp.status(), StatusCode::OK);
     let pool_body: Value = pool_resp.json().await.unwrap();
     assert_eq!(pool_body["pool"]["vendor"], "openai_codex");
-    assert_eq!(pool_body["pool"]["models"].as_array().unwrap().len(), 1);
+    assert_eq!(pool_body["pool"]["models"].as_array().unwrap().len(), 0);
     assert!(
         !pool_body["pool"]["preset_models"]
             .as_array()
@@ -393,17 +295,16 @@ async fn admin_llm_gateway_routes_and_provider_binding_lifecycle() {
             .is_empty()
     );
 
-    // Add a new model directly into the Anthropic pool
+    // Create a model row, addressed by its id afterwards.
     let create_model_resp = client
-        .post(format!("{base}/llm-gateway/pools/anthropic/models"))
+        .post(format!("{base}/llm-gateway/models"))
         .bearer_auth(&web_token)
         .json(&json!({
-            "model": "claude-sonnet-4-20250514",
+            "model_ref": "cc/claude-sonnet-4-20250514",
             "display_name": "Claude Sonnet 4 Pool",
             "tags": ["chat", "reasoning", "vision"],
             "max_tokens": 8192,
             "context_limit_tokens": 200000,
-            "timeout_ms": 60000,
             "enabled": true
         }))
         .send()
@@ -411,55 +312,49 @@ async fn admin_llm_gateway_routes_and_provider_binding_lifecycle() {
         .unwrap();
     assert_eq!(create_model_resp.status(), StatusCode::CREATED);
     let created_model_body: Value = create_model_resp.json().await.unwrap();
-    let anthropic_model_key = created_model_body["model"]["provider_key"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let model_id = created_model_body["model"]["id"].as_i64().unwrap();
     assert_eq!(
-        created_model_body["model"]["gateway_binding"],
-        "pool:anthropic"
+        created_model_body["model"]["model_ref"],
+        "cc/claude-sonnet-4-20250514"
     );
-    assert_eq!(
-        created_model_body["model"]["model"],
-        "claude-sonnet-4-20250514"
-    );
+    assert_eq!(created_model_body["model"]["vendor"], "anthropic");
     assert_eq!(created_model_body["model"]["max_tokens"], 8192);
 
-    // Edit the model in the Anthropic pool
-    let patch_model_resp = client
-        .patch(format!(
-            "{base}/llm-gateway/pools/anthropic/models/{anthropic_model_key}"
-        ))
+    // Replace the row: a new ref, name and state under the same id.
+    let replace_model_resp = client
+        .put(format!("{base}/llm-gateway/models/{model_id}"))
         .bearer_auth(&web_token)
         .json(&json!({
-            "model": "claude-opus-4-20250514",
+            "model_ref": "cc/claude-opus-4-20250514",
             "display_name": "Claude Opus 4 Pool",
-            "max_tokens": null,
+            "tags": ["chat"],
             "enabled": false
         }))
         .send()
         .await
         .unwrap();
-    assert_eq!(patch_model_resp.status(), StatusCode::OK);
-    let patched_model_body: Value = patch_model_resp.json().await.unwrap();
+    assert_eq!(replace_model_resp.status(), StatusCode::OK);
+    let replaced_model_body: Value = replace_model_resp.json().await.unwrap();
+    assert_eq!(replaced_model_body["model"]["id"], model_id);
     assert_eq!(
-        patched_model_body["model"]["model"],
-        "claude-opus-4-20250514"
+        replaced_model_body["model"]["model_ref"],
+        "cc/claude-opus-4-20250514"
     );
     assert_eq!(
-        patched_model_body["model"]["display_name"],
+        replaced_model_body["model"]["display_name"],
         "Claude Opus 4 Pool"
     );
-    assert!(patched_model_body["model"]["max_tokens"].is_null());
-    assert_eq!(patched_model_body["model"]["enabled"], false);
+    assert_eq!(replaced_model_body["model"]["enabled"], false);
+    assert!(replaced_model_body["model"]["max_tokens"].is_null());
 
-    // Re-enable the Anthropic pool model so it can be bound to a template
+    // Re-enable the model so it can be bound to a template.
     let reenable_model_resp = client
-        .patch(format!(
-            "{base}/llm-gateway/pools/anthropic/models/{anthropic_model_key}"
-        ))
+        .put(format!("{base}/llm-gateway/models/{model_id}"))
         .bearer_auth(&web_token)
         .json(&json!({
+            "model_ref": "cc/claude-opus-4-20250514",
+            "display_name": "Claude Opus 4 Pool",
+            "tags": ["chat"],
             "enabled": true
         }))
         .send()
@@ -467,7 +362,7 @@ async fn admin_llm_gateway_routes_and_provider_binding_lifecycle() {
         .unwrap();
     assert_eq!(reenable_model_resp.status(), StatusCode::OK);
 
-    // Bind a template to the Anthropic pool model and verify DELETE returns 409 Conflict (gateway_pool_model_in_use)
+    // Bind a template to the model and verify DELETE returns 409 Conflict (gateway_pool_model_in_use).
     let create_tpl_resp = client
         .post(format!("{base}/templates"))
         .bearer_auth(&web_token)
@@ -487,7 +382,7 @@ async fn admin_llm_gateway_routes_and_provider_binding_lifecycle() {
         .bearer_auth(&web_token)
         .header("if-match", "\"1\"")
         .json(&json!({
-            "provider_key": anthropic_model_key
+            "provider_key": "gateway:cc/claude-opus-4-20250514"
         }))
         .send()
         .await
@@ -495,9 +390,7 @@ async fn admin_llm_gateway_routes_and_provider_binding_lifecycle() {
     assert_eq!(bind_tpl_resp.status(), StatusCode::OK);
 
     let delete_in_use_resp = client
-        .delete(format!(
-            "{base}/llm-gateway/pools/anthropic/models/{anthropic_model_key}"
-        ))
+        .delete(format!("{base}/llm-gateway/models/{model_id}"))
         .bearer_auth(&web_token)
         .send()
         .await
@@ -522,11 +415,9 @@ async fn admin_llm_gateway_routes_and_provider_binding_lifecycle() {
         .unwrap();
     assert_eq!(unbind_tpl_resp.status(), StatusCode::OK);
 
-    // Delete the model from the Anthropic pool after unbinding
+    // Delete the model after unbinding.
     let delete_model_resp = client
-        .delete(format!(
-            "{base}/llm-gateway/pools/anthropic/models/{anthropic_model_key}"
-        ))
+        .delete(format!("{base}/llm-gateway/models/{model_id}"))
         .bearer_auth(&web_token)
         .send()
         .await

@@ -1,21 +1,8 @@
 //! Durable `tool_operations` journal helpers for `video_create`.
 
-use orchestrator::{OperationUpdate, ToolContext, ToolError, ToolOperation, ToolOperationStatus};
+use orchestrator::{ToolError, ToolOperation, ToolOperationStatus};
 
 use crate::services::task_flow::tools::host_tool_err;
-
-/// Giao diện ghi nhật ký tiến trình bền vững vào bảng `tool_operations` của `Orchestrator`.
-#[async_trait::async_trait]
-pub trait VideoOperationJournal: Send + Sync {
-    async fn advance(&self, update: OperationUpdate) -> Result<(), ToolError>;
-}
-
-#[async_trait::async_trait]
-impl VideoOperationJournal for ToolContext {
-    async fn advance(&self, update: OperationUpdate) -> Result<(), ToolError> {
-        self.operation().advance(update).await
-    }
-}
 
 /// Lỗi đọc/ghi journal không chứng minh upstream đã từ chối (ADR 0134): giữ invocation để đối soát.
 pub(super) fn journal_outcome_unknown(err: ToolError) -> ToolError {

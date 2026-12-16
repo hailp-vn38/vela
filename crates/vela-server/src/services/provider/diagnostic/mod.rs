@@ -19,6 +19,7 @@ use crate::{
 };
 
 mod execution;
+mod gateway;
 mod runners;
 mod speaker;
 mod types;
@@ -146,13 +147,18 @@ impl ProviderDiagnosticService {
         key: &str,
         kind: &str,
     ) -> Result<Self, ProviderDiagnosticRequestError> {
-        let snapshot = self.request_snapshot(key, kind).await?;
+        let reference = crate::providers::config_catalog::ProviderRef::parse(key, Some(kind))
+            .map_err(|_| ProviderDiagnosticRequestError::TypeMismatch)?;
+        let snapshot = match reference.origin {
+            crate::providers::config_catalog::ProviderOrigin::Gateway => {
+                self.gateway_snapshot(key).await?
+            }
+            _ => self.request_snapshot(key, kind).await?,
+        };
         let admission = self.limiter.try_acquire()?;
         let manager = self.manager.as_ref().expect("managed path checked");
         let test_deadline = tokio::time::Instant::now() + self.execution_timeout;
         let deadline = manager.admission_deadline().min(test_deadline);
-        let reference = crate::providers::config_catalog::ProviderRef::parse(key, Some(kind))
-            .map_err(|_| ProviderDiagnosticRequestError::TypeMismatch)?;
         let lease = match reference.origin {
             crate::providers::config_catalog::ProviderOrigin::Config => {
                 manager
@@ -161,6 +167,13 @@ impl ProviderDiagnosticService {
             }
             crate::providers::config_catalog::ProviderOrigin::Database => {
                 manager.acquire_until(snapshot.clone(), deadline).await?
+            }
+            // The runtime is built from the catalog row on first use, so a model added after
+            // startup needs no restart.
+            crate::providers::config_catalog::ProviderOrigin::Gateway => {
+                manager
+                    .acquire_gateway_until(snapshot.clone(), deadline)
+                    .await?
             }
         };
         let registry = lease.runtimes().ok_or(RuntimeError::Unavailable)?;
@@ -262,5 +275,7 @@ impl ProviderDiagnosticService {
     }
 }
 
+#[cfg(test)]
+mod gateway_tests;
 #[cfg(test)]
 mod tests;

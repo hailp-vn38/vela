@@ -64,7 +64,7 @@ fn inference_api_routes() -> Router<AppState> {
         )
         .route("/inference-api/models", get(inference_api::list_models))
         .route(
-            "/inference-api/models/{provider_key}/alias",
+            "/inference-api/models/{id}/alias",
             put(inference_api::set_alias).delete(inference_api::delete_alias),
         )
 }
@@ -586,19 +586,14 @@ fn provider_and_gateway_routes() -> Router<AppState> {
             get(llm_gateway::get_pool_detail),
         )
         .route(
-            "/llm-gateway/pools/{vendor}/models",
-            axum::routing::post(llm_gateway::create_pool_model),
+            "/llm-gateway/models",
+            get(llm_gateway::list_models).post(llm_gateway::create_model),
         )
         .route(
-            "/llm-gateway/pools/{vendor}/models/{provider_key}",
-            axum::routing::patch(llm_gateway::patch_pool_model)
-                .delete(llm_gateway::delete_pool_model),
+            "/llm-gateway/models/{id}",
+            axum::routing::put(llm_gateway::replace_model).delete(llm_gateway::delete_model),
         )
         .route("/llm-gateway/accounts", get(llm_gateway::list_accounts))
-        .route(
-            "/llm-gateway/accounts/cookie-import",
-            axum::routing::post(llm_gateway::import_cookie_account),
-        )
         .route("/llm-gateway/quotas", get(llm_gateway::list_quotas))
         .route(
             "/llm-gateway/oauth/start",

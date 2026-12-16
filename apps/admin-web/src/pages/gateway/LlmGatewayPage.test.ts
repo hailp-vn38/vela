@@ -6,7 +6,7 @@ import { llmGatewayApi } from '@/api/llm-gateway'
 import type {
   GatewayAccountView,
   GatewayPoolDetailView,
-  GatewayPoolModelView,
+  GatewayModelView,
   GatewayVendorInfo,
 } from '@/api/types/llm-gateway'
 import { setLocale } from '@/composables/useI18n'
@@ -20,25 +20,19 @@ import LlmGatewayPage from './LlmGatewayPage.vue'
 import LlmGatewayPoolDetailPage from './LlmGatewayPoolDetailPage.vue'
 import LlmGatewayPoolsPage from './LlmGatewayPoolsPage.vue'
 import LlmGatewayQuotasPage from './LlmGatewayQuotasPage.vue'
-import { useNotifyState } from '@/composables/useNotify'
 
-const sampleCodexModel: GatewayPoolModelView = {
-  provider_key: 'llm_codex_pool_1',
+const sampleCodexModel: GatewayModelView = {
+  id: 1,
+  model_ref: 'cx/gpt-5.3-codex',
   display_name: 'GPT-5.3 Codex',
   vendor: 'openai_codex',
-  adapter: 'llm_gateway',
-  gateway_binding: 'pool:openai_codex',
-  binding_mode: 'pool',
   model: 'gpt-5.3-codex',
   enabled: true,
-  revision: 1,
   tags: ['chat', 'reasoning', 'vision'],
   reasoning_effort: 'high',
   max_tokens: 8192,
   context_limit_tokens: 200000,
   temperature_percent: null,
-  timeout_ms: 60000,
-  template_usage_count: 0,
   created_at: 1793000000,
   updated_at: 1793000000,
 }
@@ -68,18 +62,6 @@ const sampleVendors: GatewayVendorInfo[] = [
     model_count: 1,
     models: [sampleCodexModel],
   },
-  {
-    vendor: 'muse',
-    display_name: 'Muse AI (Cookie)',
-    login_mode: 'cookie_paste',
-    default_base_url: 'https://muse.ai',
-    pool_binding: 'pool:muse',
-    total_accounts: 1,
-    active_accounts: 0,
-    cooling_down_accounts: 1,
-    model_count: 0,
-    models: [],
-  },
 ]
 
 const sampleAccounts: GatewayAccountView[] = [
@@ -102,28 +84,6 @@ const sampleAccounts: GatewayAccountView[] = [
         provider_key: 'codex',
         display_name: 'codex',
         binding_mode: 'account',
-      },
-    ],
-  },
-  {
-    account_key: 'gw_muse_0ef9e16c',
-    vendor: 'muse',
-    label: 'Muse-lph02',
-    account_email: null,
-    credential_metadata: { key_version: 1 },
-    enabled: true,
-    priority: 100,
-    status: 'cooling_down',
-    cooldown_remaining_secs: 90,
-    expires_at: 1793500000,
-    last_refreshed_at: 1793000000,
-    last_used_at: null,
-    last_error: null,
-    bound_providers: [
-      {
-        provider_key: 'muse_gw',
-        display_name: 'Muse AI (Gateway)',
-        binding_mode: 'pool',
       },
     ],
   },
@@ -188,7 +148,7 @@ function makeRouter() {
         component: LlmGatewayModelEditorPage,
       },
       {
-        path: '/llm-gateway/models/:providerKey',
+        path: '/llm-gateway/models/:modelId',
         name: 'llm-gateway-model',
         component: LlmGatewayModelEditorPage,
       },
@@ -212,6 +172,7 @@ describe('LLM Gateway Hub (Variant A) & Sub-pages', () => {
     setLocale('vi')
     vi.restoreAllMocks()
     vi.spyOn(llmGatewayApi, 'listVendors').mockResolvedValue({ vendors: sampleVendors })
+    vi.spyOn(llmGatewayApi, 'listModels').mockResolvedValue({ models: [sampleCodexModel] })
     vi.spyOn(llmGatewayApi, 'listAccounts').mockResolvedValue({ accounts: sampleAccounts })
     vi.spyOn(llmGatewayApi, 'listQuotas').mockResolvedValue({ quotas: [] })
     vi.spyOn(llmGatewayApi, 'getPoolDetail').mockResolvedValue({ pool: samplePoolDetail })
@@ -261,7 +222,7 @@ describe('LLM Gateway Hub (Variant A) & Sub-pages', () => {
 
       expect(wrapper.find('[data-llm-gateway-skeleton]').exists()).toBe(false)
       expect(wrapper.find('[data-testid="llm-gateway-hero"]').exists()).toBe(true)
-      expect(wrapper.findAll('[data-pool-group]')).toHaveLength(3)
+      expect(wrapper.findAll('[data-pool-group]')).toHaveLength(2)
       expect(wrapper.findAll('[data-quota-skeleton]').length).toBeGreaterThan(0)
 
       finishQuotas({ quotas: [] })
@@ -285,17 +246,18 @@ describe('LLM Gateway Hub (Variant A) & Sub-pages', () => {
 
   it('supports Pool Detail tabs, Model Editor creation from Preset and editing, and deleting models', async () => {
     const createModelSpy = vi
-      .spyOn(llmGatewayApi, 'createPoolModel')
+      .spyOn(llmGatewayApi, 'createModel')
       .mockResolvedValue({
         model: {
           ...sampleCodexModel,
-          provider_key: 'llm_codex_pool_2',
+          id: 2,
+          model_ref: 'cx/gpt-5.6-terra',
           model: 'gpt-5.6-terra',
           display_name: 'GPT-5.6 Terra (Codex)',
         },
       })
     const updateModelSpy = vi
-      .spyOn(llmGatewayApi, 'updatePoolModel')
+      .spyOn(llmGatewayApi, 'replaceModel')
       .mockResolvedValue({
         model: {
           ...sampleCodexModel,
@@ -303,7 +265,7 @@ describe('LLM Gateway Hub (Variant A) & Sub-pages', () => {
         },
       })
     const deleteModelSpy = vi
-      .spyOn(llmGatewayApi, 'deletePoolModel')
+      .spyOn(llmGatewayApi, 'deleteModel')
       .mockResolvedValue({ deleted: true })
 
     const router = makeRouter()
@@ -328,17 +290,18 @@ describe('LLM Gateway Hub (Variant A) & Sub-pages', () => {
     // Switch to Pool Models tab and toggle / delete model
     await poolWrapper.get('[data-pool-tab="models"]').trigger('click')
     await flushPromises()
-    expect(poolWrapper.get('[data-pool-model-row="llm_codex_pool_1"]').text()).toContain(
+    expect(poolWrapper.get('[data-pool-model-row="1"]').text()).toContain(
       'gpt-5.3-codex',
     )
 
-    await poolWrapper.get('[data-toggle-pool-model="llm_codex_pool_1"]').trigger('click')
+    await poolWrapper.get('[data-toggle-pool-model="1"]').trigger('click')
     await flushPromises()
-    expect(updateModelSpy).toHaveBeenCalledWith('openai_codex', 'llm_codex_pool_1', {
-      enabled: false,
-    })
+    expect(updateModelSpy).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({ model_ref: 'cx/gpt-5.3-codex', enabled: false }),
+    )
 
-    await poolWrapper.get('[data-delete-pool-model="llm_codex_pool_1"]').trigger('click')
+    await poolWrapper.get('[data-delete-pool-model="1"]').trigger('click')
     await flushPromises()
     const confirmButtons = poolWrapper
       .findAll('button')
@@ -346,7 +309,7 @@ describe('LLM Gateway Hub (Variant A) & Sub-pages', () => {
     expect(confirmButtons.length).toBeGreaterThan(0)
     await confirmButtons[confirmButtons.length - 1]!.trigger('click')
     await flushPromises()
-    expect(deleteModelSpy).toHaveBeenCalledWith('openai_codex', 'llm_codex_pool_1')
+    expect(deleteModelSpy).toHaveBeenCalledWith(1)
 
     // Switch to Presets tab and click a preset card to navigate to Model Editor create page
     await poolWrapper.get('[data-pool-tab="presets"]').trigger('click')
@@ -374,22 +337,19 @@ describe('LLM Gateway Hub (Variant A) & Sub-pages', () => {
     await createEditorWrapper.get('[data-testid="pool-model-form"]').trigger('submit.prevent')
     await flushPromises()
     expect(createModelSpy).toHaveBeenCalledWith(
-      'openai_codex',
       expect.objectContaining({
-        model: 'gpt-5.6-terra',
+        model_ref: 'openai_codex/gpt-5.6-terra',
         display_name: 'GPT-5.6 Terra (Codex)',
-        gateway_binding: 'pool:openai_codex',
         tags: ['chat', 'reasoning', 'vision'],
         reasoning_effort: 'high',
         max_tokens: 128000,
         context_limit_tokens: 1050000,
-        timeout_ms: 90000,
       }),
     )
     createEditorWrapper.unmount()
 
-    // Mount Model Editor in edit mode for llm_codex_pool_1
-    await router.push('/llm-gateway/models/llm_codex_pool_1?vendor=openai_codex')
+    // Mount Model Editor in edit mode for model row 1
+    await router.push('/llm-gateway/models/1?vendor=openai_codex')
     await flushPromises()
     const editEditorWrapper = mount(LlmGatewayModelEditorPage, {
       global: {
@@ -402,20 +362,64 @@ describe('LLM Gateway Hub (Variant A) & Sub-pages', () => {
     await editEditorWrapper
       .get('[data-testid="pool-model-name-input"]')
       .setValue('GPT-5.3 Codex Updated')
-    await editEditorWrapper
-      .get('[data-testid="pool-model-base-url-input"]')
-      .setValue('https://proxy.example.com/v1')
     await editEditorWrapper.get('[data-testid="pool-model-temperature-input"]').setValue('75')
     await editEditorWrapper.get('[data-testid="pool-model-form"]').trigger('submit.prevent')
     await flushPromises()
     expect(updateModelSpy).toHaveBeenCalledWith(
-      'openai_codex',
-      'llm_codex_pool_1',
+      1,
       expect.objectContaining({
-        model: 'gpt-5.3-codex',
+        model_ref: 'openai_codex/gpt-5.3-codex',
         display_name: 'GPT-5.3 Codex Updated',
-        base_url: 'https://proxy.example.com/v1',
         temperature_percent: 75,
+      }),
+    )
+    editEditorWrapper.unmount()
+  })
+
+  it('keeps the timeout limits of a model across an edit', async () => {
+    const timedModel: GatewayModelView = {
+      ...sampleCodexModel,
+      first_byte_ms: 45000,
+      idle_ms: 60000,
+      max_total_ms: 900000,
+      timeout_profile: 'long',
+    }
+    vi.spyOn(llmGatewayApi, 'listVendors').mockResolvedValueOnce({
+      vendors: sampleVendors.map((vendor) =>
+        vendor.vendor === 'openai_codex' ? { ...vendor, models: [timedModel] } : vendor,
+      ),
+    })
+    const updateModelSpy = vi
+      .spyOn(llmGatewayApi, 'replaceModel')
+      .mockResolvedValue({ model: timedModel })
+    const router = makeRouter()
+    await router.push('/llm-gateway/models/1?vendor=openai_codex')
+    await router.isReady()
+    await flushPromises()
+    const editEditorWrapper = mount(LlmGatewayModelEditorPage, {
+      global: {
+        plugins: [router],
+        stubs: { Teleport: true },
+      },
+    })
+    await flushPromises()
+
+    const valueOf = (testId: string) =>
+      (editEditorWrapper.get(`[data-testid="${testId}"]`).element as HTMLInputElement).value
+    expect(valueOf('pool-model-first-byte-input')).toBe('45000')
+    expect(valueOf('pool-model-idle-input')).toBe('60000')
+    expect(valueOf('pool-model-max-total-input')).toBe('900000')
+
+    await editEditorWrapper.get('[data-testid="pool-model-idle-input"]').setValue('30000')
+    await editEditorWrapper.get('[data-testid="pool-model-form"]').trigger('submit.prevent')
+    await flushPromises()
+    expect(updateModelSpy).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({
+        first_byte_ms: 45000,
+        idle_ms: 30000,
+        max_total_ms: 900000,
+        timeout_profile: 'long',
       }),
     )
     editEditorWrapper.unmount()
@@ -449,7 +453,7 @@ describe('LLM Gateway Hub (Variant A) & Sub-pages', () => {
     const poolsWrapper = mount(LlmGatewayPoolsPage, { global: { plugins: [router] } })
     await flushPromises()
     expect(poolsWrapper.find('[data-testid="llm-gateway-pools-page"]').exists()).toBe(true)
-    expect(poolsWrapper.findAll('[data-pool]')).toHaveLength(3)
+    expect(poolsWrapper.findAll('[data-pool]')).toHaveLength(2)
     await poolsWrapper.get('[data-filter="openai_codex"]').trigger('click')
     expect(poolsWrapper.findAll('[data-pool]')).toHaveLength(1)
     poolsWrapper.unmount()
@@ -498,43 +502,5 @@ describe('LLM Gateway Hub (Variant A) & Sub-pages', () => {
     expect(connectWrapper.find('[data-testid="llm-gateway-connect-page"]').exists()).toBe(true)
     expect(connectWrapper.text()).toContain('Connection Guide')
     connectWrapper.unmount()
-  })
-
-  it('connects Muse from pasted cookies without starting a browser login', async () => {
-    const startOAuth = vi.spyOn(llmGatewayApi, 'startOAuth')
-    const importCookieAccount = vi
-      .spyOn(llmGatewayApi, 'importCookieAccount')
-      .mockResolvedValue({ account: sampleAccounts[1]! })
-    const windowOpen = vi.spyOn(window, 'open')
-
-    const router = makeRouter()
-    await router.push('/llm-gateway/connect?vendor=muse&label=Muse-lph02')
-    await router.isReady()
-    const wrapper = mount(LlmGatewayConnectPage, { global: { plugins: [router] } })
-    await flushPromises()
-
-    const cookies = wrapper.find('[data-input="connect-cookies"]')
-    expect(cookies.exists()).toBe(true)
-
-    await wrapper.find('form').trigger('submit')
-    await flushPromises()
-    expect(importCookieAccount).not.toHaveBeenCalled()
-    expect(useNotifyState().toasts.filter(toast => toast.tone === 'error').map(toast => toast.message).join('\n')).not.toBe('')
-
-    await cookies.setValue('  hatch_sess=s1; hatch_gw=g1  ')
-    await wrapper.find('form').trigger('submit')
-    await flushPromises()
-
-    expect(importCookieAccount).toHaveBeenCalledWith({
-      vendor: 'muse',
-      label: 'Muse-lph02',
-      cookies: 'hatch_sess=s1; hatch_gw=g1',
-    })
-    expect(startOAuth).not.toHaveBeenCalled()
-    expect(windowOpen).not.toHaveBeenCalled()
-    expect(wrapper.find('[data-input="connect-cookies"]').exists()).toBe(false)
-    expect(wrapper.text()).toContain('Muse-lph02')
-    expect(wrapper.text()).toContain('pool:muse')
-    wrapper.unmount()
   })
 })

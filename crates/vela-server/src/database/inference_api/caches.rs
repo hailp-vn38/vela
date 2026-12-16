@@ -1,28 +1,14 @@
 //! Reads behind the Inference API's in-memory key and model caches.
 use sqlx::SqlitePool;
 
-/// Fingerprint inputs of the model catalog: every `llm` provider and every alias, one per line.
-pub(crate) async fn catalog_version_inputs(pool: &SqlitePool) -> sqlx::Result<(String, String)> {
-    let providers: String = sqlx::query_scalar(
-        "SELECT COALESCE(group_concat(key || ':' || revision || ':' || enabled || ':' || config_json, char(10)), '') \
-         FROM (SELECT key, revision, enabled, config_json FROM providers WHERE type = 'llm' ORDER BY key)",
+/// model_ref, alias, for the aliases of gateway models. Aliases of legacy provider rows have no
+/// model ref yet and are skipped.
+pub(crate) async fn aliases(pool: &SqlitePool) -> sqlx::Result<Vec<(String, String)>> {
+    sqlx::query_as(
+        "SELECT model_ref, alias FROM inference_api_aliases WHERE model_ref IS NOT NULL ORDER BY alias",
     )
-    .fetch_one(pool)
-    .await?;
-    let aliases: String = sqlx::query_scalar(
-        "SELECT COALESCE(group_concat(alias || ':' || provider_id || ':' || created_at, char(10)), '') \
-         FROM (SELECT alias, provider_id, created_at FROM inference_api_aliases ORDER BY alias)",
-    )
-    .fetch_one(pool)
-    .await?;
-    Ok((providers, aliases))
-}
-
-/// provider_id, alias.
-pub(crate) async fn aliases(pool: &SqlitePool) -> sqlx::Result<Vec<(i64, String)>> {
-    sqlx::query_as("SELECT provider_id, alias FROM inference_api_aliases")
-        .fetch_all(pool)
-        .await
+    .fetch_all(pool)
+    .await
 }
 
 /// key_hash, id, enabled.

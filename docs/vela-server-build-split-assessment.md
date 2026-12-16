@@ -16,6 +16,24 @@ Nhận xét:
 - Sửa một dòng mất ~7–9s cho `check` và ~17s cho `build`. Khoảng 4s trong đó là link lại 4 binary: `vela-server`, `provider-bench`, `provider-runtime-bench`, `zerotts-core-check`.
 - Khi lặp code, dùng `cargo check`, hoặc `cargo build --bin vela-server` để không link 3 bin bench/check.
 
+### Đo lại sau khi gỡ adapter `llm_gateway` (2026-12-15, ADR 0169)
+
+Đo trên cây cuối của nhánh `feat/llm-gateway-ticket-09`, cùng máy và cùng profile `dev`, theo mục "Cách đo lại" (file đo là `crates/vela-server/src/config/validation.rs`).
+
+| Kịch bản | Thời gian (real) |
+|---|---|
+| `touch` `crates/vela-server/src/config/validation.rs`, `cargo check -p vela-server` | **10,31 s** |
+| `touch` `crates/vela-server/src/config/validation.rs`, `cargo build -p vela-server` | **17,62 s** |
+| `touch` `crates/llm-gateway/src/wire/openai.rs`, `cargo check -p vela-server` | **10,37 s** |
+| `touch` `crates/llm-gateway/src/wire/openai.rs`, `cargo build -p vela-server` | **14,65 s** |
+
+Nhận xét:
+
+- Sửa một file trong `vela-server` vẫn biên dịch lại cả lib của `vela-server`. Tách crate chưa làm giảm chi phí này, vì `vela-server` vẫn là một crate lớn.
+- Sửa wire của `llm-gateway` cũng chạy `check` của `vela-server` ở mức ~10 s, vì crate phụ thuộc phải được kiểm lại. Khác biệt có ở `build` (14,65 s so với 17,62 s), nhưng số đo chỉ có một lần chạy, không đủ để kết luận.
+- Số "7–9 s check, ~17 s build" ở trên được đo khi `browser` còn nằm trong `vela-server`. Số mới không so trực tiếp được với số cũ, vì vậy đây là mốc đo lại chứ không phải bằng chứng về tốc độ.
+- Lợi ích thực của tách crate, theo kết quả trên, là chưa đủ để tăng tốc vòng lặp sửa `vela-server`. Bước tiếp theo nếu cần tăng tốc là tách `providers` (mục 6, bước 5).
+
 ## 2. Kích thước module (dòng code `src/`, tổng ~238k, trong đó ~34k là tests)
 
 | Module | Dòng | Module con lớn |
@@ -100,24 +118,24 @@ Tách crate chỉ rút ngắn thời gian khi **file hay sửa nằm ở crate n
    - Cho `database` gọi validate qua trait/registry do tầng trên tiêm vào, thay vì gọi thẳng `providers::*`.
    - Chuyển `ResidentRuntime` từ `workers` sang `providers`, hoặc đổi chiều phụ thuộc.
    - ~~Đặt `llm_gateway` dưới `providers/llm` và cắt 4 chỗ phụ thuộc ngược.~~ **Đã xong** (mục 7.2).
-4. Tách crate `llm-gateway` (mục 7.5).
+4. ~~Tách crate `llm-gateway` (mục 7.1).~~ **Đã xong** (ADR 0169): crate `crates/llm-gateway`; adapter `llm_gateway` và `gateway_binding` đã gỡ.
 5. Tách `providers` (hoặc tách riêng `providers-llm` / `providers-tts`).
 6. Đo lại bằng các kịch bản ở mục 1 sau mỗi bước, giữ lại số liệu để so sánh.
 
-## 7. Chỗ đặt `llm_gateway` so với `providers/llm`
+## 7. Chỗ đặt LLM Gateway sau khi tách
 
-Kết luận: **`llm_gateway` nằm dưới, `providers` phụ thuộc vào nó**. Không cần tách cùng lúc. Chiều providers → gateway là chiều đúng. Các chỗ đi theo chiều ngược lại đã được cắt (mục 7.2): hiện `services/llm_gateway` không còn tham chiếu nào tới `crate::providers`.
+Kết luận: gateway đã tách thành crate `crates/llm-gateway` (ADR 0169). Trong `vela-server` còn lại `providers/gateway_llm.rs` (provider `gateway:<model ref>`). Adapter `llm_gateway` và `gateway_binding` đã gỡ; dữ liệu cũ được migrate khi khởi động.
 
-### 7.1. Hai module khác nhau
+### 7.1. Phân tầng sau khi tách
 
-- `services/llm_gateway` quản lý tài khoản và credential: OAuth, refresh, quota, account. Nó cũng chứa phần lease nằm trong RAM (`GatewayLeases`).
-- `providers/llm/gateway` lo phần wire: `wire_anthropic`, `wire_codex`, `wire_gemini`, `wire_openai`, Muse provider, late-bound provider.
+```
+llm-types      kiểu LLM dùng chung: LlmRequest, LlmEvent, LlmError, LlmCapabilityTag…
+secrets        SecretRef, SecretValue, SecretResolver, CredentialCipher, SecretString
+llm-gateway    tài khoản, lease, OAuth, wire HTTP, ModelRef, llm_gateway_models (repo và catalog), Gateway (open_chat, vision)
+vela-server    providers (openai, tts, asr, GatewayLlmProvider), task_flow, inference_api, app/admin
+```
 
-Phía providers chỉ dùng một interface nhỏ: `GatewayLeases::{run, run_pinned, pin, vendor_of, probe}` cùng các kiểu `GatewayBinding`, `GatewayVendor`, `GatewayLease`, `FailureKind`, `AttemptFailure`, `GatewayCallError`. Phía sau `run(binding, attempt)` là việc chọn tài khoản, failover, cooldown, khóa refresh và ghi kết quả. Đây là deep module và là seam cần giữ. Mỗi vendor có 2 adapter ở seam này: driver ở gateway và wire ở providers.
-
-Callback `persist_muse_runtime_credential` được truyền vào qua `ProviderBuildContext` (`providers/factory.rs`), nên providers không tự tạo hub.
-
-Interface rộng của `LlmGatewayHub` (accounts, OAuth, quotas) chỉ phục vụ `app/admin`.
+`llm-gateway` chỉ phụ thuộc `llm-types`, `secrets`, `browser` và crate ngoài; `llm-types` và `secrets` không phụ thuộc crate nào của workspace. Đây là ràng buộc G3 của spec. Test `g3_manifests_depend_only_on_allowed_workspace_crates` đọc mọi bảng dependency (cả dev và target) của ba manifest và từ chối bất kỳ crate workspace nào ngoài danh sách cho phép.
 
 ### 7.2. Các chỗ phụ thuộc ngược đã cắt (2026-12-14)
 
@@ -125,66 +143,41 @@ Interface rộng của `LlmGatewayHub` (accounts, OAuth, quotas) chỉ phục v�
 |---|---|---|
 | a | `GatewayCallError::into_llm_error` trong `leases` dùng `providers::llm::LlmError` | Thay bằng `impl From<GatewayCallError> for LlmError` trong `providers/llm/gateway/provider/mod.rs`. Gateway không còn biết `LlmError` |
 | b | `MAX_POOL_FAILOVER_ATTEMPTS` khai báo ở providers, được `leases` dùng | Chuyển vào `services/llm_gateway/leases/mod.rs`, cạnh `run` |
-| c | `hub/pools.rs` dựng `LlmGatewayConfig`, gọi `valid_llm_tags`/`llm_config_tags`, ghi `provider_config` và audit | Chuyển thành module `services/pool_models` (`PoolModels::new(&hub, pool)`), nằm trên cả hub lẫn providers. Module này chỉ hỏi hub qua `hub.leases().vendor_of()` và `hub.list_vendors()`/`list_accounts()`. Các tag dùng chung chuyển sang crate `llm-types` |
-| d | Phần credential của Muse nằm trong providers nhưng driver ở gateway dùng | `config.rs`, `credentials/`, `browser_bootstrap` chuyển sang `services/llm_gateway/vendors/muse/`. `UpstreamFailureKind` định nghĩa ở đó, `providers/.../muse/pool/types.rs` re-export lại. Providers giữ `client`, `noise`, `proto`, `pool`, `workflow` |
+| c | `hub/pools.rs` dựng `LlmGatewayConfig`, gọi `valid_llm_tags`/`llm_config_tags`, ghi `provider_config` và audit | Chuyển thành module `services/pool_models` (`PoolModels::new(&hub, pool)`), nằm trên cả hub lẫn providers. Các tag dùng chung chuyển sang crate `llm-types` |
 
-`llm_config_tags` vẫn ở `providers::llm` vì nó đọc config JSON của provider và biết về Muse (`pool:muse`, tiền tố `muse-`).
+Bảng này ghi lại các chỗ đã cắt trước khi tách crate; các phần còn lại được xử lý theo ADR 0169.
 
-### 7.3. Phân tầng hiện tại và mục tiêu
+### 7.3. Đã làm khi gỡ adapter (ADR 0169)
 
-```
-llm-types        LlmCapabilityTag + các hàm tag              (đã là crate)
-secrets          SecretRef/SecretValue/SecretResolver, CredentialCipher, SecretString   (đề xuất)
-llm-gateway      types, leases, hub, vendors (gồm credential Muse), repo accounts       (đề xuất)
-providers        wire adapters, Muse wire, openai, tts, asr…
-vela-server      pool_models, app/admin, inference_api, task_flow…
-```
+- `services/llm_gateway` là crate `crates/llm-gateway`; không còn re-export `services::llm_gateway`.
+- `providers/llm/gateway` đã xóa, kể cả HTTP adapter, `GatewayHttpProvider`, `LateBoundGatewayProvider`, `LlmGatewayProvider`, `LlmGatewayConfig` và descriptor.
+- `GatewayModelConfig` (`providers/gateway_model_config.rs`) thay `LlmGatewayConfig` cho provider `gateway:`. Trường `gateway_binding` thành `binding`. Đã bỏ `cdp_port` và `headless` (không ai đọc). `base_url` chỉ còn là seam cho test: trường này `#[serde(skip)]`, nên không đọc và không ghi vào config lưu trữ.
+- `TimeoutProfile`, `CustomLimits`, `resolve`, `valid_timeout_bounds` chuyển sang `providers/llm/timeout.rs`, vì `openai` cũng dùng.
+- Migration đọc hàng cũ bằng bản sao đóng băng trong `database/llm_gateway_migration/legacy_row.rs`.
 
-### 7.4. Phụ thuộc còn lại của `services/llm_gateway` (đo sau khi cắt)
+### 7.4. Hành vi của migration sau vòng review (2026-12-15)
 
-Không tính tests: ~8,1k dòng. Tests: ~2,5k dòng.
+- Một lần chạy đổi ref ở DB và ở ba nơi ngoài DB (`agent_settings.json`, `orchestrator.db`, news settings), rồi mới xoá các dòng `providers` đã chuyển. Nếu một file ngoài DB tồn tại mà không đọc, parse hoặc ghi được, lần chạy đặt `retire_deferred` và **giữ nguyên các dòng cũ**. Lần chạy sau còn ánh xạ `llm_<key>` để đổi nốt ref, rồi mới xoá.
+- Khi nhiều dòng cùng model ref, dòng đang bật thắng dòng đã tắt; giữa các dòng cùng trạng thái, id nhỏ nhất thắng.
+- `max_total_ms` của một dòng không đặt profile được so với profile mặc định của vendor, qua `vendor_default_timeout_profile`. Hàm này cũng là mặc định của runtime, nên migration không rút ngắn timeout.
+- Sau khi nhập backup, migration chạy lại. Nếu lỗi, báo cáo import có một cảnh báo và lần khởi động sau chạy lại.
+- Ref `config:llm:<key>` không còn được migrate: khởi động từ chối config cũ trước khi migration chạy (D23, ticket 09).
 
-| Phụ thuộc | Số lần | Ghi chú |
-|---|---|---|
-| `database::llm_gateway::accounts` | 10 | Repo bảng `llm_gateway_accounts` (~165 dòng). Chỉ gateway dùng |
-| `database::llm_gateway::pools::list_llm_configs` | 1 | `hub/accounts.rs::load_bound_providers` đọc bảng `providers` để biết provider nào đang bind vào account. Dùng cho view tài khoản và để chặn xoá tài khoản đang được dùng (`AccountInUse`) |
-| `database::unix_seconds` | 8 | Hàm nhỏ |
-| `database::secrets::{SecretRef, SecretValue, SecretResolver}` | 5 | Trait và kiểu giá trị. Hub đã nhận `Arc<dyn SecretResolver>` từ ngoài |
-| `database::credentials::metadata` | 1 | Hàm thuần trên JSON credential |
-| `config::SecretString` | 1 | Newtype che giá trị khi `Debug` |
-| `database::audit` | 0 | Đã hết sau khi chuyển pool model ra ngoài |
-| `database::provider_config` | 0 | Đã hết sau khi chuyển pool model ra ngoài |
+### 7.5. Bố cục module sau vòng review
 
-Crate ngoài cần có: `browser` (đã là crate), `reqwest`, `sqlx`, `ring`, `sha2`, `url`, `uuid`, `async-trait`, `tokio`, `tokio-util`, `base64`, `serde`, `serde_json`, `thiserror`.
-
-Phía người dùng `llm_gateway`: `providers/llm/gateway` (wire, Muse), `providers/{factory,database_loader}.rs`, `services/{pool_models,inference_api,task_flow,provider/health}`, `app/{state,startup,admin/llm_gateway}`. Tất cả đều nằm trên, đúng chiều.
-
-### 7.5. Đề xuất tách crate `llm-gateway`
-
-Làm theo thứ tự, mỗi bước giữ nguyên hành vi và chạy test trước và sau.
-
-1. **Tạo crate `secrets`** từ phần thuần của `database/security/secrets.rs` và `database/security/credentials.rs`: `SecretRef`, `SecretValue`, `SecretResolveError`, `SecretResolver`, `EnvSecretResolver`, `CredentialCipher`, `credentials::metadata`/`reference`/`valid_input`. Chuyển `SecretString` từ `config/providers.rs` vào đây. `database` và `config` re-export lại để ~70 file đang dùng không phải sửa.
-   - Phải giữ lại trong `vela-server`: `adapter_supports_credential`, `provider_secret_env`, `provider_secret_env_for_config`. Các hàm này gọi `providers::compiled_provider_adapter_registry` và `delegates_credentials_to_gateway`, thuộc về vòng `providers ↔ database`.
-2. **Xử lý `load_bound_providers`**. Có hai cách:
-   - *Đơn giản (đề xuất)*: chuyển truy vấn `list_llm_configs` vào repo của crate `llm-gateway`. Crate chỉ phụ thuộc vào schema bảng `providers`, không phụ thuộc code `vela-server`. Bảng `llm_gateway_accounts` cũng đang phụ thuộc schema như vậy, vì migration nằm ở `vela-server`.
-   - *Sạch hơn*: hub nhận một seam `BoundProviderLookup` khi khởi tạo (adapter thật đọc bảng `providers`, adapter giả trong test). Hoặc chuyển phần gắn `bound_providers` vào view và phần chặn xoá lên `PoolModels`, giống cách `list_vendors_detailed` đã làm. Cách này đổi interface `delete_account`, nên chỉ làm khi cần.
-3. **Chuyển repo `database/llm_gateway/accounts.rs` vào crate**. `database/llm_gateway/pools.rs` (trừ `list_llm_configs`) đi theo `services/pool_models`, vì nó thao tác trên bảng `providers`.
-4. **Chép `unix_seconds`** vào crate, hoặc đặt vào `secrets`/một crate tiện ích nếu crate khác cũng cần.
-5. **Chuyển `services/llm_gateway` thành `crates/llm-gateway`**. `vela-server` giữ `pub use llm_gateway as ...` tại `services::llm_gateway` trong giai đoạn chuyển tiếp, để các đường dẫn `crate::services::llm_gateway::*` không phải sửa cùng lúc.
-   - Các kiểu view của pool model (`CreatePoolModelRequest`, `UpdatePoolModelPatch`, `GatewayPoolModelView`, `GatewayPoolDetailView`) đang nằm trong `llm_gateway::types`. Chúng chỉ là dữ liệu serde, không tạo vòng. Có thể để nguyên, hoặc chuyển sang `pool_models` nếu tách `models` khỏi `GatewayVendorInfo`.
-   - Test của `providers/llm/gateway` đang dùng `FakeOAuthVendorDriver`, `GatewayRecords` (hiện là `pub(crate)`) và `GatewayLeases::replace_records`. Sau khi tách, các phần này cần `pub` sau feature `test-support`, giống crate `browser`.
-6. **Đo lại** theo mục 1.
-
-Lợi ích dự kiến: `llm_gateway` ít sửa (16 commit/90 ngày) và nằm dưới `providers/llm` (50 commit). Sau khi tách, sửa wire của provider không biên dịch lại gateway (~8k dòng). Crate gateway chỉ biên dịch lại khi chính nó hoặc `secrets`/`llm-types` thay đổi. Phần `vela-server` nhỏ đi tương ứng.
-
-`services/provider` (runtime, health, diagnostic) dùng `providers` nên nằm phía trên. Phần này chưa phân tích kỹ.
+- `llm-gateway`: `catalog/` (`model.rs`, `models.rs`, `validate.rs`, `view.rs`), `gateway/` (`facade.rs`, `call.rs`, `chat.rs`, `vision.rs`, `options.rs`) và `vendors/fake.rs` (driver giả cho test) đều để `mod.rs` chỉ khai báo và re-export. Test nằm ở `tests/mod.rs` cùng `tests/fixtures.rs`.
+- `vela-server/app`: `gateway_wiring.rs` (hub, pin source, chạy migration khi khởi động và sau import) và `backup_import.rs` (companion settings của backup). Nhờ đó `startup.rs` còn 973 dòng (trước 997) và `state.rs` 1344 dòng (trước 1424).
+- `vela-server/database/llm_gateway_migration`: `run.rs` (một lần chạy) và `report.rs` (kiểu báo cáo).
+- Ref `gateway:<model ref>` được đọc ở một chỗ: `GATEWAY_PREFIX`, `gateway_model_key` và `parse_gateway_key` trong `providers/gateway_model.rs`. Phần `@account` đi qua `ModelRef::model_key`.
+- `services/provider/runtime/registry.rs` đã tách thành `registry/` (`acquire`, `admit`, `build`, `complete`, `construct`, `drain`, `inspect`, `state`, và `mod.rs` 66 dòng); file lớn nhất là 296 dòng. `acquire_gateway_until` nằm trong `registry/acquire.rs`.
 
 ## Cách đo lại
 
 ```bash
 scripts/agent-test.sh run -- cargo build -p vela-server --timings
-touch crates/vela-server/src/browser/mod.rs && time scripts/agent-test.sh run -- cargo check -p vela-server
-touch crates/vela-server/src/browser/mod.rs && time scripts/agent-test.sh run -- cargo build -p vela-server
+touch crates/vela-server/src/config/validation.rs && time scripts/agent-test.sh run -- cargo check -p vela-server
+touch crates/vela-server/src/config/validation.rs && time scripts/agent-test.sh run -- cargo build -p vela-server
+touch crates/llm-gateway/src/wire/openai.rs && time scripts/agent-test.sh run -- cargo check -p vela-server
 ```
 
 Báo cáo timings nằm trong `~/.cache/ai-agent-voice-target/cargo-timings/`.

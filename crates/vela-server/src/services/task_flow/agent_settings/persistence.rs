@@ -11,9 +11,7 @@ use super::DEFAULT_ORCHESTRATOR_PROVIDER_REF;
 use super::specs::{
     AGENT_SPECS, custom_subagent_flow_policy, find_agent_spec, valid_custom_subagent_id,
 };
-use crate::services::task_flow::workspace_seed::{
-    BUILTIN_SKILLS, daily_root_prompt_with_routing_guidance,
-};
+use crate::services::task_flow::workspace_seed::BUILTIN_SKILLS;
 
 const AGENT_SETTINGS_FILE: &str = "agent_settings.json";
 const REQUIRED_JOB_SKILLS_OPEN: &str = "<required_job_skills>";
@@ -25,23 +23,11 @@ const REQUIRED_SKILL_MAX_BYTES: usize = 1024 * 1024;
 /// A prompt override that equals one of these is dropped on load. Changing a default prompt in
 /// `prompts/<id>.md` means adding the hash of the previous text here in the same commit.
 ///
-/// Sources: `cloud_worker` — three earlier releases; `wiki_ingestor`/`wiki_curator` — llm-wiki-rs
+/// Sources: `wiki_ingestor`/`wiki_curator` — llm-wiki-rs
 /// `src/prompts/subagents.rs` at commit f9f05179 on `main` (before Required Job Skills were
 /// preloaded); the rest — the prompts in orchestrator-flow 0.6.1 / llm-wiki-rs 0.2.3, the last
 /// ones that came from the libraries.
 const OLD_DEFAULT_PROMPTS: &[(&str, &str)] = &[
-    (
-        "cloud_worker",
-        "fde64e70d90917fd1b8c40b5bc653b4690f2da843c724b255c7345be71eacac7",
-    ),
-    (
-        "cloud_worker",
-        "94f78b0e8afab5f8c9d35cca7410046da155ed8587ec4dee4634cb5032f97810",
-    ),
-    (
-        "cloud_worker",
-        "19a0f19656f7fa03aa67ab1f086cf5e96ad1815141df1229a9148a4ced49ee69",
-    ),
     (
         "wiki_ingestor",
         "21e00cf28da2c2cf6f1bd4b68a376be335479a21ee06a73fc41437824a703a40",
@@ -54,9 +40,10 @@ const OLD_DEFAULT_PROMPTS: &[(&str, &str)] = &[
         "daily_root",
         "46f22195d915da1d60775c2dc6317e30707c0386263b531935941b6aab0be329",
     ),
+    // The `daily_root` default with the retired long-running task routing block appended.
     (
-        "cloud_worker",
-        "fe6931bc2cd38beb7659a8fd673c0058e88a1e8e7a0d06c770dde024050a5eb1",
+        "daily_root",
+        "a85f740242db11f18f61a215d1e04b53744c3c11b8f4a08b9c9c185e291499af",
     ),
     (
         "wiki_root",
@@ -400,21 +387,8 @@ fn format_active_subagents_block(
     } else {
         lines.join("\n")
     };
-    let cloud_guard = if flow_id == "daily" {
-        "\nLong-running cloud research is only for Chat/API tasks. Never delegate it for Task source Voice, whose Job Budget is five minutes. Follow-up after a use-once cloud Sub-Agent ends requires a new Sub-Agent with explicit context.\n"
-    } else {
-        ""
-    };
-    let cloud_worker_rules = if lines
-        .iter()
-        .any(|line| line.starts_with("- `cloud_worker`"))
-    {
-        "When delegating to `cloud_worker`:\n- List every requested goal and its order before the first delegation. For example, \"A sau khi hoàn thành tiếp với B\" means A first, then B.\n- Use one new `cloud_worker` per goal, and wait for each to finish before starting the next.\n- Do not add constraints the user did not ask for, such as forbidding artifacts.\n- Say a goal or earlier work is done only if a Sub-Agent result in this session shows it.\n- In the final answer, report each goal's outcome, include the returned artifact IDs and source URLs, keep reported data limitations, and say the content comes from an external service.\n- Muse sessions are kept by default. Tell `cloud_worker` to delete its session only when the user explicitly asks for that.\n"
-    } else {
-        ""
-    };
     format!(
-        "\n\n<active_subagents>\nCurrently enabled subagents you may delegate to via the `subagent` tool (`agent` parameter):\n{body}\nDo NOT delegate to any subagent not listed in <active_subagents>.\n{cloud_guard}{cloud_worker_rules}</active_subagents>\n"
+        "\n\n<active_subagents>\nCurrently enabled subagents you may delegate to via the `subagent` tool (`agent` parameter):\n{body}\nDo NOT delegate to any subagent not listed in <active_subagents>.\n</active_subagents>\n"
     )
 }
 
@@ -440,16 +414,11 @@ pub fn composed_agent_prompts(
             .and_then(|o| o.system_prompt.as_deref())
             .map(str::trim)
             .filter(|s| !s.is_empty());
-        let is_default_prompt = configured_prompt.is_none();
         let base_prompt = configured_prompt.unwrap_or(spec.default_prompt);
         if spec.mode == AgentMode::Primary {
             // The discovery block is server-owned. Old saved prompts may contain a snapshot;
             // replace that block while preserving the Admin's surrounding custom instructions.
-            let mut prompt = if spec.id == "daily_root" && is_default_prompt {
-                daily_root_prompt_with_routing_guidance(base_prompt)
-            } else {
-                base_prompt.to_owned()
-            };
+            let mut prompt = base_prompt.to_owned();
             while let Some(start) = prompt.find("<active_subagents>") {
                 let Some(relative_end) = prompt[start..].find("</active_subagents>") else {
                     break;

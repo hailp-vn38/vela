@@ -4,7 +4,7 @@ use url::Url;
 
 #[cfg(test)]
 use crate::config::SecretString;
-use crate::providers::llm::gateway::{CustomLimits, resolve, valid_timeout_bounds};
+use crate::providers::llm::timeout::{CustomLimits, resolve, valid_timeout_bounds};
 use crate::providers::llm::{
     LlmCapabilityTag, LlmError, LlmEventStream, LlmOperation, LlmOutput, LlmProvider, LlmRequest,
     effective_capability_tags, openai::config::OpenAiConfig, valid_generation_bounds,

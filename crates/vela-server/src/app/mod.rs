@@ -30,9 +30,11 @@ use uuid::Uuid;
 
 pub(crate) mod admin;
 mod assistant;
+mod backup_import;
 #[cfg(test)]
 mod device_presence_ingest_tests;
 mod enrollment;
+mod gateway_wiring;
 mod inference_api;
 mod knowledge_write_gate;
 pub(crate) mod mcp_server;

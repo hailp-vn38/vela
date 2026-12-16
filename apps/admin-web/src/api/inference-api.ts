@@ -15,8 +15,8 @@ function keyPath(id: string): string {
   return `${basePath}/keys/${encodeURIComponent(id)}`
 }
 
-function aliasPath(providerKey: string): string {
-  return `${basePath}/models/${encodeURIComponent(providerKey)}/alias`
+function aliasPath(modelId: number): string {
+  return `${basePath}/models/${modelId}/alias`
 }
 
 export const inferenceApi = {
@@ -42,15 +42,15 @@ export const inferenceApi = {
   listModels(signal?: AbortSignal) {
     return requestJson<{ models: InferenceApiModel[] }>(`${basePath}/models`, {}, { signal })
   },
-  setAlias(providerKey: string, alias: string, signal?: AbortSignal) {
+  setAlias(modelId: number, alias: string, signal?: AbortSignal) {
     return requestJson<{ model: InferenceApiModel }>(
-      aliasPath(providerKey),
+      aliasPath(modelId),
       jsonRequest('PUT', { alias }),
       { signal },
     )
   },
-  deleteAlias(providerKey: string, signal?: AbortSignal) {
-    return requestJson<void>(aliasPath(providerKey), { method: 'DELETE' }, { signal })
+  deleteAlias(modelId: number, signal?: AbortSignal) {
+    return requestJson<void>(aliasPath(modelId), { method: 'DELETE' }, { signal })
   },
   async usage(
     params: { range: LlmUsageRange; bucket: LlmUsageBucket; keyId?: string },

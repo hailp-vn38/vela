@@ -1,7 +1,7 @@
 //! Inference API: the deep module behind `/v1` and the Inference API Admin surface.
 //!
-//! Callers authenticate with an Inference API Key, list the Pool Models that are exposed,
-//! resolve a requested model name to one of them and run a call through the Pool Model.
+//! Callers authenticate with an Inference API Key, list the gateway models that are exposed,
+//! resolve a requested model name to one of them and run a call through it.
 
 pub(crate) mod catalog;
 pub(crate) mod invoke;
@@ -11,11 +11,11 @@ pub(crate) mod usage;
 
 use crate::database::Database;
 use crate::providers::llm::LlmError;
-use crate::services::llm_gateway::LlmGatewayHub;
 use crate::services::llm_usage::UsageFlushWorker;
 use crate::services::provider::runtime::ProviderRuntimeManager;
 use catalog::{ApiModel, CatalogCache};
 use keys::KeyCache;
+use llm_gateway::ModelRef;
 use sqlx::SqlitePool;
 use std::sync::{Arc, OnceLock};
 use tokio_util::sync::CancellationToken;
@@ -31,8 +31,6 @@ pub struct Caller {
 pub enum InferenceError {
     InvalidApiKey,
     ModelNotFound,
-    /// The bare name matches several models. Holds their API Model Ids, sorted.
-    AmbiguousModel(Vec<String>),
     /// The body is not valid JSON or a field has the wrong shape. `param` names the field.
     InvalidRequest {
         param: Option<&'static str>,
@@ -43,7 +41,7 @@ pub enum InferenceError {
         param: Option<&'static str>,
     },
     RequestTooLarge,
-    /// No Pool Model capacity or provider not ready. Retryable.
+    /// No model capacity or provider not ready. Retryable.
     Unavailable,
     RateLimited {
         retry_after_secs: Option<u64>,
@@ -54,7 +52,6 @@ pub enum InferenceError {
 
 pub struct InferenceApi {
     database: Option<Database>,
-    hub: Arc<LlmGatewayHub>,
     keys: KeyCache,
     catalog: CatalogCache,
     /// Set once the provider runtime manager is attached. Calls need it to acquire a lease.
@@ -65,11 +62,7 @@ pub struct InferenceApi {
 }
 
 impl InferenceApi {
-    pub fn new(
-        database: Option<Database>,
-        hub: Arc<LlmGatewayHub>,
-        stopping: CancellationToken,
-    ) -> Self {
+    pub fn new(database: Option<Database>, stopping: CancellationToken) -> Self {
         let usage = database
             .clone()
             .map(|database| Arc::new(InferenceUsageLedger::new(database)));
@@ -78,7 +71,6 @@ impl InferenceApi {
             .map(|ledger| ledger.start_flush_worker(stopping));
         Self {
             database,
-            hub,
             keys: KeyCache::default(),
             catalog: CatalogCache::default(),
             runtime: OnceLock::new(),
@@ -105,12 +97,12 @@ impl InferenceApi {
     }
 
     pub async fn models(&self) -> Result<Vec<ApiModel>, InferenceError> {
-        let models = self.catalog.models(self.pool()?, &self.hub).await?;
+        let models = self.catalog.models(self.pool()?).await?;
         Ok(models.as_ref().clone())
     }
 
-    /// Resolves a requested model name, trying in order: an exact alias, an exact
-    /// `vendor/model`, then a bare model name that matches exactly one model.
+    /// Resolves a requested model name: first an exact alias, then a model ref in any spelling
+    /// (`cx/…`, `openai_codex/…`) that the catalog exposes. A ref with `@account` is not exposed.
     pub async fn resolve(&self, requested: &str) -> Result<ApiModel, InferenceError> {
         let models = self.models().await?;
         resolve_in(&models, requested)
@@ -131,20 +123,14 @@ fn resolve_in(models: &[ApiModel], requested: &str) -> Result<ApiModel, Inferenc
     {
         return Ok(model.clone());
     }
-    if let Some(model) = models.iter().find(|model| model.model_id == requested) {
-        return Ok(model.clone());
+    let model_ref = ModelRef::parse(requested).map_err(|_| InferenceError::ModelNotFound)?;
+    if model_ref.account().is_some() {
+        return Err(InferenceError::ModelNotFound);
     }
-    let mut matches: Vec<&ApiModel> = models
+    let canonical = model_ref.to_string();
+    models
         .iter()
-        .filter(|model| model.model == requested)
-        .collect();
-    match matches.len() {
-        0 => Err(InferenceError::ModelNotFound),
-        1 => Ok(matches.remove(0).clone()),
-        _ => {
-            let mut ids: Vec<String> = matches.iter().map(|m| m.model_id.clone()).collect();
-            ids.sort();
-            Err(InferenceError::AmbiguousModel(ids))
-        }
-    }
+        .find(|model| model.model_id == canonical)
+        .cloned()
+        .ok_or(InferenceError::ModelNotFound)
 }

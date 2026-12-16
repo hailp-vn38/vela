@@ -165,6 +165,42 @@ pub(super) async fn fetch_speaker_calibration_evidence(
         .collect())
 }
 
+pub(super) async fn fetch_llm_gateway_models(
+    pool: &SqlitePool,
+) -> Result<Vec<BackupLlmGatewayModelRow>, BackupError> {
+    let rows = sqlx::query(
+        "SELECT model_ref, vendor, model, display_name, enabled, tags_json,
+                context_limit_tokens, max_tokens, reasoning_effort, temperature_percent,
+                timeout_profile, first_byte_ms, idle_ms, max_total_ms, options_json,
+                created_at, updated_at
+         FROM llm_gateway_models ORDER BY model_ref ASC",
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| BackupLlmGatewayModelRow {
+            model_ref: r.get("model_ref"),
+            vendor: r.get("vendor"),
+            model: r.get("model"),
+            display_name: r.get("display_name"),
+            enabled: r.get("enabled"),
+            tags_json: r.get("tags_json"),
+            context_limit_tokens: r.get("context_limit_tokens"),
+            max_tokens: r.get("max_tokens"),
+            reasoning_effort: r.get("reasoning_effort"),
+            temperature_percent: r.get("temperature_percent"),
+            timeout_profile: r.get("timeout_profile"),
+            first_byte_ms: r.get("first_byte_ms"),
+            idle_ms: r.get("idle_ms"),
+            max_total_ms: r.get("max_total_ms"),
+            options_json: r.get("options_json"),
+            created_at: r.get("created_at"),
+            updated_at: r.get("updated_at"),
+        })
+        .collect())
+}
+
 pub(super) async fn fetch_llm_gateway_accounts(
     pool: &SqlitePool,
 ) -> Result<Vec<BackupLlmGatewayAccountRow>, BackupError> {

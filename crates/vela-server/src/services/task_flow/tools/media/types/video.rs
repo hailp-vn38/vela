@@ -1,7 +1,5 @@
 //! Request/payload/error types for the video tools and `CatalogMediaBackend`.
 
-use std::sync::Arc;
-
 use serde::{Deserialize, Serialize};
 
 use super::ReferenceImageInput;
@@ -9,7 +7,9 @@ use super::ReferenceImageInput;
 /// Kết quả đối soát một bản ghi `tool_operations` đang ở trạng thái `submitting`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SubmittingReconciliation {
-    /// Đọc được `/chat/history` của `remote_session_id`: trả tổng số `message.user` hiện có.
+    /// Provider đếm được tổng số lượt user của phiên từ xa. Không backend nào còn trả biến thể
+    /// này; chỉ test dựng nó. Gỡ nó kéo theo baseline `user_turns_before` của orchestrator.
+    #[allow(dead_code)]
     RemoteUserTurns(u32),
     /// Không đọc được history hoặc provider không hỗ trợ đối soát.
     Unreadable,
@@ -21,7 +21,6 @@ pub enum SubmittingReconciliation {
 pub struct MediaCallContext {
     pub cancel: orchestrator::CancelSignal,
     pub operation: Option<orchestrator::ToolOperation>,
-    pub journal: Option<Arc<dyn super::super::video::VideoOperationJournal>>,
 }
 
 impl std::fmt::Debug for MediaCallContext {
@@ -29,7 +28,6 @@ impl std::fmt::Debug for MediaCallContext {
         f.debug_struct("MediaCallContext")
             .field("cancel", &self.cancel)
             .field("operation", &self.operation)
-            .field("has_journal", &self.journal.is_some())
             .finish()
     }
 }
@@ -111,7 +109,7 @@ impl VideoGenerationRequest {
 /// Giới hạn thời lượng và số lượng clip theo provider hiện hành của công cụ `video_create`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VideoProviderConstraints {
-    /// Nhãn hiển thị của provider/adapter đang kích hoạt (ví dụ: `"Muse Web Gateway (model: muse-video)"`).
+    /// Nhãn hiển thị của provider/adapter đang kích hoạt (ví dụ: `"Video Gateway (model: video-model)"`).
     pub provider_label: String,
     /// Thời lượng tối đa (giây) của MỘT video clip đơn lẻ do provider tạo ra.
     pub max_clip_duration_secs: u32,

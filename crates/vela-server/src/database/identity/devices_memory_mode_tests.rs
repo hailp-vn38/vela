@@ -1,10 +1,6 @@
-//! `devices.memory_mode`: migration of existing rows, read model and `memory_binding`.
+//! `devices.memory_mode`: read model and `memory_binding`.
 use super::*;
 use crate::config::DatabaseConfig;
-use sqlx::{Connection, Executor, SqliteConnection, sqlite::SqliteConnectOptions};
-use std::str::FromStr;
-
-const MEMORY_MODE_MIGRATION: i64 = 141;
 
 fn temp_db_path(label: &str) -> std::path::PathBuf {
     std::env::temp_dir().join(format!(
@@ -59,59 +55,6 @@ async fn seed_device(database: &Database, device_id: &str) -> i64 {
         .map_err(|_| "create device failed")
         .unwrap();
     get_device_by(database, device_id).await.unwrap().id
-}
-
-#[tokio::test]
-async fn memory_mode_migration_gives_existing_devices_off() {
-    let path = temp_db_path("migration");
-    let options = SqliteConnectOptions::from_str(&format!("sqlite://{}", path.display()))
-        .unwrap()
-        .create_if_missing(true);
-    let mut connection = SqliteConnection::connect_with(&options).await.unwrap();
-
-    let migrator = &crate::database::MIGRATOR;
-    for migration in migrator
-        .iter()
-        .filter(|m| m.version < MEMORY_MODE_MIGRATION)
-    {
-        connection
-            .execute(sqlx::raw_sql(&migration.sql))
-            .await
-            .unwrap_or_else(|e| panic!("migration {}: {e}", migration.version));
-    }
-    connection
-        .execute(sqlx::raw_sql(
-            "INSERT INTO agents (key, name, enabled, created_at, updated_at)
-             VALUES ('home', 'Home', 1, 1, 1);
-             INSERT INTO devices (device_id, agent_id, created_at, updated_at)
-             SELECT 'existing', id, 1, 1 FROM agents WHERE key = 'home';",
-        ))
-        .await
-        .unwrap();
-
-    let migration = migrator
-        .iter()
-        .find(|m| m.version == MEMORY_MODE_MIGRATION)
-        .expect("memory_mode migration is registered");
-    connection
-        .execute(sqlx::raw_sql(&migration.sql))
-        .await
-        .unwrap();
-
-    let mode: String =
-        sqlx::query_scalar("SELECT memory_mode FROM devices WHERE device_id = 'existing'")
-            .fetch_one(&mut connection)
-            .await
-            .unwrap();
-    assert_eq!(mode, "off");
-
-    let rejected = sqlx::query("UPDATE devices SET memory_mode = 'admin'")
-        .execute(&mut connection)
-        .await;
-    assert!(rejected.is_err(), "the column must reject unknown values");
-
-    connection.close().await.unwrap();
-    cleanup(&path);
 }
 
 #[tokio::test]

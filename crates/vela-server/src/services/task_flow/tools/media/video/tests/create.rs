@@ -4,7 +4,7 @@ use super::*;
 fn video_create_descriptor_reflects_dynamic_provider_constraints() {
     let backend = Arc::new(MultiClipTestVideoBackend {
         constraints: Mutex::new(VideoProviderConstraints {
-            provider_label: "Muse Web Gateway (model: muse-video)".to_string(),
+            provider_label: "Video Gateway (model: video-model)".to_string(),
             max_clip_duration_secs: 10,
             max_clips_per_call: 6,
             max_total_duration_secs: 60,
@@ -19,7 +19,7 @@ fn video_create_descriptor_reflects_dynamic_provider_constraints() {
     let d1 = tool.descriptor();
     assert!(
         d1.description
-            .contains("Muse Web Gateway (model: muse-video)")
+            .contains("Video Gateway (model: video-model)")
     );
     assert!(d1.description.contains("max_clip_duration_secs=10s"));
     assert!(d1.description.contains("max_clips_per_call=6"));

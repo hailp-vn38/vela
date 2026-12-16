@@ -9,7 +9,7 @@ import type {
   GatewayAccountQuota,
   GatewayAccountView,
   GatewayPoolDetailView,
-  GatewayPoolModelView,
+  GatewayModelView,
   GatewayVendor,
 } from '@/api/types/llm-gateway'
 import ConfirmDialog from '@/components/admin/ConfirmDialog.vue'
@@ -21,6 +21,7 @@ import { useI18n } from '@/composables/useI18n'
 import { useErrorToast } from '@/composables/useNotify'
 import {
   loginModeLabel,
+  modelInputOf,
   primaryQuotaPercent,
   quotaBarColorClass,
   statusBadgeClass,
@@ -39,12 +40,12 @@ const poolDetail = ref<GatewayPoolDetailView | null>(null)
 const quotasByAccount = ref<Record<string, GatewayAccountQuota>>({})
 const activeTab = ref<'accounts' | 'models' | 'presets' | 'config'>('accounts')
 const loading = ref(true)
-const busyKey = ref<string | null>(null)
+const busyKey = ref<number | null>(null)
 const errorMessage = ref('')
 useErrorToast(() => errorMessage.value, { retry: () => load() })
 
 const deleteModelOpen = ref(false)
-const deletingModel = ref<GatewayPoolModelView | null>(null)
+const deletingModel = ref<GatewayModelView | null>(null)
 
 function statusLabel(acc: GatewayAccountView): string {
   switch (acc.status) {
@@ -86,14 +87,12 @@ async function load() {
   }
 }
 
-async function toggleModelEnabled(m: GatewayPoolModelView) {
+async function toggleModelEnabled(m: GatewayModelView) {
   if (!poolDetail.value) return
-  busyKey.value = m.provider_key
+  busyKey.value = m.id
   errorMessage.value = ''
   try {
-    await llmGatewayApi.updatePoolModel(poolDetail.value.vendor, m.provider_key, {
-      enabled: !m.enabled,
-    })
+    await llmGatewayApi.replaceModel(m.id, modelInputOf(m, { enabled: !m.enabled }))
     await load()
   } catch (cause) {
     errorMessage.value = formatApiError(cause)
@@ -102,7 +101,7 @@ async function toggleModelEnabled(m: GatewayPoolModelView) {
   }
 }
 
-function promptDeleteModel(m: GatewayPoolModelView) {
+function promptDeleteModel(m: GatewayModelView) {
   deletingModel.value = m
   deleteModelOpen.value = true
 }
@@ -110,10 +109,10 @@ function promptDeleteModel(m: GatewayPoolModelView) {
 async function confirmDeleteModel() {
   if (!deletingModel.value || !poolDetail.value) return
   const target = deletingModel.value
-  busyKey.value = target.provider_key
+  busyKey.value = target.id
   errorMessage.value = ''
   try {
-    await llmGatewayApi.deletePoolModel(poolDetail.value.vendor, target.provider_key)
+    await llmGatewayApi.deleteModel(target.id)
     deleteModelOpen.value = false
     deletingModel.value = null
     await load()
@@ -128,10 +127,10 @@ function goAccount(accountKey: string) {
   void router.push({ name: 'llm-gateway-account', params: { accountKey } })
 }
 
-function goEditModel(providerKey: string) {
+function goEditModel(modelId: number) {
   void router.push({
     name: 'llm-gateway-model',
-    params: { providerKey },
+    params: { modelId },
     query: { vendor: vendorParam.value },
   })
 }
@@ -425,32 +424,31 @@ onMounted(() => {
             <thead class="border-b border-border/60 bg-surface/30 text-[11px] uppercase text-muted-foreground">
               <tr>
                 <th class="px-4 py-2.5 font-semibold">MODEL</th>
-                <th class="px-4 py-2.5 font-semibold">BINDING</th>
+                <th class="px-4 py-2.5 font-semibold">MODEL REF</th>
                 <th class="px-4 py-2.5 font-semibold">CAPABILITY TAGS</th>
                 <th class="px-4 py-2.5 font-semibold">STATUS</th>
-                <th class="px-4 py-2.5 font-semibold">USED BY</th>
                 <th class="px-4 py-2.5 text-right font-semibold" />
               </tr>
             </thead>
             <tbody class="divide-y divide-border/60">
               <tr
                 v-for="m in poolDetail.models"
-                :key="m.provider_key"
-                :data-model="m.provider_key"
-                :data-pool-model-row="m.provider_key"
+                :key="m.id"
+                :data-model="m.id"
+                :data-pool-model-row="m.id"
                 role="button"
                 tabindex="0"
                 class="cursor-pointer transition-colors hover:bg-accent/25"
-                @click="goEditModel(m.provider_key)"
-                @keydown.enter.prevent="goEditModel(m.provider_key)"
-                @keydown.space.prevent="goEditModel(m.provider_key)"
+                @click="goEditModel(m.id)"
+                @keydown.enter.prevent="goEditModel(m.id)"
+                @keydown.space.prevent="goEditModel(m.id)"
               >
                 <td class="px-4 py-2.5 align-middle">
                   <div class="font-bold text-foreground">{{ m.display_name }}</div>
                   <div class="font-mono text-[11px] text-muted-foreground">{{ m.model }}</div>
                 </td>
                 <td class="px-4 py-2.5 align-middle font-mono text-[11px]">
-                  {{ m.gateway_binding }}
+                  {{ m.model_ref }}
                 </td>
                 <td class="px-4 py-2.5 align-middle">
                   <div class="flex flex-wrap gap-1">
@@ -481,17 +479,14 @@ onMounted(() => {
                     {{ m.enabled ? 'Enabled' : 'Disabled' }}
                   </span>
                 </td>
-                <td class="px-4 py-2.5 align-middle">
-                  {{ m.template_usage_count }} templates
-                </td>
                 <td class="px-4 py-2.5 text-right align-middle">
                   <div class="inline-flex items-center justify-end gap-1" @click.stop>
                     <Button
                       variant="outline"
                       size="sm"
                       class="h-7 px-2 text-xs"
-                      :data-edit-pool-model="m.provider_key"
-                      @click="goEditModel(m.provider_key)"
+                      :data-edit-pool-model="m.id"
+                      @click="goEditModel(m.id)"
                     >
                       Cấu hình
                       <ChevronRight class="size-3.5" aria-hidden="true" />
@@ -500,8 +495,8 @@ onMounted(() => {
                       variant="outline"
                       size="sm"
                       class="h-7 px-2 text-xs"
-                      :data-toggle-pool-model="m.provider_key"
-                      :disabled="busyKey === m.provider_key"
+                      :data-toggle-pool-model="m.id"
+                      :disabled="busyKey === m.id"
                       @click="toggleModelEnabled(m)"
                     >
                       {{ m.enabled ? t('llmGateway.disable') : t('llmGateway.enable') }}
@@ -510,8 +505,8 @@ onMounted(() => {
                       variant="ghost"
                       size="sm"
                       class="h-7 px-2 text-xs text-danger"
-                      :data-delete-pool-model="m.provider_key"
-                      :disabled="busyKey === m.provider_key || m.template_usage_count > 0"
+                      :data-delete-pool-model="m.id"
+                      :disabled="busyKey === m.id"
                       @click="promptDeleteModel(m)"
                     >
                       <Trash2 class="size-3.5" aria-hidden="true" />
@@ -640,7 +635,7 @@ onMounted(() => {
       :title="t('llmGateway.modelDelete.title')"
       :description="
         deletingModel
-          ? `${deletingModel.display_name} (${deletingModel.model} · ${deletingModel.provider_key})`
+          ? `${deletingModel.display_name} (${deletingModel.model_ref})`
           : ''
       "
       :confirm-label="t('llmGateway.modelDelete.confirm')"

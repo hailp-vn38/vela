@@ -37,7 +37,6 @@ const selectedVendor = ref<GatewayVendor>('openai_codex')
 const label = ref('')
 const challenge = ref<OAuthLoginChallenge | null>(null)
 const callbackInput = ref('')
-const cookieInput = ref('')
 const completedAccount = ref<GatewayAccountView | null>(null)
 const starting = ref(false)
 const completing = ref(false)
@@ -52,8 +51,6 @@ let authPopup: Window | null = null
 const activeVendorInfo = computed(() =>
   props.vendors.find((item) => item.vendor === selectedVendor.value),
 )
-
-const isCookieVendor = computed(() => activeVendorInfo.value?.login_mode === 'cookie_paste')
 
 function closeAuthPopup() {
   if (authPopup && !authPopup.closed) {
@@ -82,7 +79,6 @@ function resetState() {
   label.value = ''
   challenge.value = null
   callbackInput.value = ''
-  cookieInput.value = ''
   completedAccount.value = null
   starting.value = false
   completing.value = false
@@ -191,38 +187,10 @@ function buildRedirectUri(vendor: GatewayVendor): string {
   return `http://localhost:${appPort}/api/admin/llm-gateway/oauth/callback`
 }
 
-async function handleImportCookies(trimmedLabel: string) {
-  const cookies = cookieInput.value.trim()
-  if (!cookies) {
-    errorMessage.value = t('llmGateway.oauthModal.cookieRequired')
-    return
-  }
-  starting.value = true
-  errorMessage.value = ''
-  try {
-    const res = await llmGatewayApi.importCookieAccount({
-      vendor: selectedVendor.value,
-      label: trimmedLabel,
-      cookies,
-    })
-    cookieInput.value = ''
-    completedAccount.value = res.account
-    emit('completed', res.account)
-  } catch (cause) {
-    errorMessage.value = formatApiError(cause)
-  } finally {
-    starting.value = false
-  }
-}
-
 async function handleStartOAuth() {
   const trimmedLabel = label.value.trim()
   if (!trimmedLabel) {
     errorMessage.value = t('llmGateway.editModal.labelRequired')
-    return
-  }
-  if (isCookieVendor.value) {
-    await handleImportCookies(trimmedLabel)
     return
   }
   starting.value = true
@@ -383,7 +351,7 @@ onBeforeUnmount(() => {
               <div class="flex w-full items-center justify-between gap-2">
                 <span class="font-semibold text-sm">{{ v.display_name }}</span>
                 <Badge variant="outline" class="font-mono text-[10px]">
-                  {{ v.login_mode === 'cookie_paste' ? 'Cookie' : v.login_mode === 'device_code' ? 'Device Code' : 'PKCE' }}
+                  {{ v.login_mode === 'device_code' ? 'Device Code' : 'PKCE' }}
                 </Badge>
               </div>
               <span class="mt-1 font-mono text-xs text-muted-foreground">{{ v.pool_binding }}</span>
@@ -405,22 +373,6 @@ onBeforeUnmount(() => {
           </small>
         </label>
 
-        <label v-if="isCookieVendor" class="block space-y-1.5">
-          <span class="text-sm font-medium">{{ t('llmGateway.oauthModal.cookieLabel') }} <span class="text-danger">*</span></span>
-          <textarea
-            v-model="cookieInput"
-            data-input="oauth-cookies"
-            rows="5"
-            class="admin-input min-h-28 font-mono text-xs"
-            autocomplete="off"
-            spellcheck="false"
-            placeholder="hatch_sess=...; hatch_gw=...; hatch_vml=...; hatch_native_auth_device=..."
-          />
-          <small class="block text-xs text-muted-foreground">
-            {{ t('llmGateway.oauthModal.cookieHint') }}
-          </small>
-        </label>
-
         <div
           v-if="activeVendorInfo"
           class="rounded-lg border border-border/70 bg-surface/60 px-3.5 py-2.5 text-xs text-muted-foreground"
@@ -436,9 +388,7 @@ onBeforeUnmount(() => {
             {{
               starting
                 ? t('llmGateway.oauthModal.starting')
-                : isCookieVendor
-                  ? t('llmGateway.oauthModal.cookieSubmit')
-                  : t('llmGateway.oauthModal.startBtn')
+                : t('llmGateway.oauthModal.startBtn')
             }}
           </Button>
         </div>

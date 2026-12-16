@@ -38,11 +38,7 @@ fn registry_exposes_only_adapters_compiled_into_the_binary() {
         "sensevoice_sherpa_offline"
     );
     assert_eq!(registry.llm_factory("openai").unwrap().adapter(), "openai");
-    assert!(registry.llm_factory("muse").is_err());
-    assert_eq!(
-        registry.llm_factory("llm_gateway").unwrap().adapter(),
-        "llm_gateway"
-    );
+    assert!(registry.llm_factory("llm_gateway").is_err());
     assert_eq!(
         registry.tts_factory("zerotts_onnx").unwrap().adapter(),
         "zerotts_onnx"
@@ -663,7 +659,6 @@ fn registered_adapters_expose_credentials_only_for_authenticated_remote_provider
             model: String::new(),
             base_url: String::new(),
             api_key: None,
-            gateway_binding: None,
             timeout_ms: 1_000,
             timeout_profile: None,
             first_byte_ms: None,
@@ -674,7 +669,7 @@ fn registered_adapters_expose_credentials_only_for_authenticated_remote_provider
             reasoning_effort: None,
             temperature_percent: None,
             tags: Vec::new(),
-            muse_options: None,
+            gateway_model: None,
         };
         assert_eq!(
             registry
@@ -1172,11 +1167,6 @@ fn every_registration_validates_valid_and_rejects_invalid_configuration() {
             "opencode_free",
             json!({"model":"nemotron-3-ultra-free"}),
             json!({"model":"claude-opus-4-5"}),
-        ),
-        (
-            "llm_gateway",
-            json!({"gateway_binding":"pool:anthropic"}),
-            json!({"gateway_binding":"pool:unknown"}),
         ),
         ("silero_onnx", json!({}), json!({"unknown":true})),
         ("zipformer_sherpa", json!({}), json!({"unknown":true})),

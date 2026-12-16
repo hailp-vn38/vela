@@ -70,8 +70,12 @@ pub enum ProviderStartupFailure {
     RequiredUnavailable { provider_key: String },
     #[error("provider runtime manager could not be built")]
     RuntimeManager,
-    #[error("startup provider {kind}/{key} could not be made resident")]
-    StartupProvider { kind: String, key: String },
+    #[error("startup provider {kind}/{key} could not be made resident ({cause})")]
+    StartupProvider {
+        kind: String,
+        key: String,
+        cause: &'static str,
+    },
     #[error("prewarm template selection could not be read")]
     PrewarmSelection,
 }
@@ -158,10 +162,7 @@ impl Startup {
         let browser_runtime = BrowserRuntimeConfig::from_browser_config(&config.browser)
             .map_err(BootstrapError::WorkerRuntime)?;
         let browser_control = browser::init_with_control(browser_runtime);
-        if config.browser.crawl.is_some()
-            || config.browser.trusted.is_some()
-            || config.browser.site_auth.is_some()
-        {
+        if config.browser.crawl.is_some() || config.browser.site_auth.is_some() {
             lifecycle.observe_browser_runtime(&browser_control);
         }
         let database = Database::connect(&config.database).await?;
@@ -278,7 +279,7 @@ fn prepare_news(state: &mut AppState) -> Result<(), BootstrapError> {
     Ok(())
 }
 
-fn news_database_path(database_url: &str) -> Option<PathBuf> {
+pub(super) fn news_database_path(database_url: &str) -> Option<PathBuf> {
     let sqlite_url = database_url
         .trim_start_matches("sqlite://")
         .trim_start_matches("sqlite:");
@@ -360,40 +361,6 @@ fn start_provider_health_scheduler(state: &AppState) {
 
 /// LLM metering, the gateway hub and the provider build context, wired before any provider is
 /// built so database providers resolve credentials through the same hub the runtime uses.
-struct GatewayWiring {
-    usage_ledger: Arc<crate::services::llm_usage::LlmUsageLedger>,
-    hub: Arc<crate::services::llm_gateway::LlmGatewayHub>,
-    build_context: ProviderBuildContext,
-    metering: crate::providers::llm::metered::MeteringDeps,
-    health_target: ProviderHealthTarget,
-}
-
-impl GatewayWiring {
-    async fn new(database: &Database, secret_resolver: &Arc<dyn SecretResolver>) -> Self {
-        let usage_ledger = Arc::new(crate::services::llm_usage::LlmUsageLedger::new(
-            database.clone(),
-        ));
-        let (health_target, health_observer) = provider_health_observer_bridge();
-        let metering = crate::providers::llm::metered::MeteringDeps::with_observer(
-            Arc::clone(&usage_ledger),
-            health_observer,
-        );
-        let hub = Arc::new(crate::services::llm_gateway::LlmGatewayHub::new(
-            Some(database.pool().clone()),
-            Arc::clone(secret_resolver),
-        ));
-        let _ = hub.reload_snapshot().await;
-        let build_context = ProviderBuildContext::from_hub(&hub);
-        Self {
-            usage_ledger,
-            hub,
-            build_context,
-            metering,
-            health_target,
-        }
-    }
-}
-
 /// Builds providers in-process: the injected set or the deployment's local providers, then folds
 /// in the database Provider Load Plan.
 async fn materialized_state(
@@ -403,14 +370,19 @@ async fn materialized_state(
     lifecycle: Arc<RuntimeLifecycle>,
     injected: Option<Arc<ProviderSet>>,
 ) -> Result<AppState, BootstrapError> {
-    let gateway = GatewayWiring::new(&database, &secret_resolver).await;
+    let gateway =
+        super::gateway_wiring::GatewayWiring::new(&database, &secret_resolver, &config).await;
     let (plan, rows) = read_load_plan(&config, &database).await?;
     let resolver = Arc::clone(&secret_resolver);
     let metering = gateway.metering.clone();
     let build_context = gateway.build_context.clone();
+    let gateway_models = ::llm_gateway::GatewayModels::new(Some(database.pool().clone()))
+        .list()
+        .await
+        .unwrap_or_default();
     // Model loading blocks; keep it off the reactor.
     let (config, loaded, materialization) = tokio::task::spawn_blocking(move || {
-        let (config, base) = match injected {
+        let (config, mut base) = match injected {
             Some(providers) => state::loaded_from_provider_set(config, &providers)
                 .map_err(|error| BootstrapError::WorkerRuntime(error.to_string()))?,
             None => {
@@ -423,6 +395,15 @@ async fn materialized_state(
                 (config, base)
             }
         };
+        crate::providers::gateway_model::materialize_gateway_models(
+            &gateway_models,
+            &config,
+            &crate::providers::ProviderMaterializationContext {
+                build_context: &build_context,
+                metering: Some(&metering),
+            },
+            &mut base,
+        );
         let (loaded, materialization) = apply_load_plan_with_metering(
             &config,
             base,
@@ -467,7 +448,8 @@ async fn managed_state(
         .provider_runtime
         .clone()
         .ok_or(ProviderStartupFailure::RuntimeManager)?;
-    let gateway = GatewayWiring::new(&database, &secret_resolver).await;
+    let gateway =
+        super::gateway_wiring::GatewayWiring::new(&database, &secret_resolver, &config).await;
     let mut state = AppState::new_with_database_runtime_snapshot_resolver_usage_and_gateway(
         config.clone(),
         LoadedProviders::default(),
@@ -507,19 +489,20 @@ async fn managed_state(
     let startup_deadline =
         tokio::time::Instant::now() + Duration::from_millis(runtime_config.startup_timeout_ms);
     for (kind, key) in startup_providers(&config) {
-        let failure = || ProviderStartupFailure::StartupProvider {
+        let failure = |cause: &'static str| ProviderStartupFailure::StartupProvider {
             kind: kind.clone(),
             key: key.clone(),
+            cause,
         };
         let snapshot = crate::providers::deployment_provider_snapshot(&config, &kind, &key)
-            .map_err(|_| failure())?;
+            .map_err(|_| failure("provider_snapshot_invalid"))?;
         let lease = manager
             .acquire_deployment_until(snapshot, startup_deadline)
             .await
-            .map_err(|_| failure())?;
+            .map_err(|error| failure(error.code()))?;
         manager
             .retain_deployment(lease.version())
-            .map_err(|_| failure())?;
+            .map_err(|error| failure(error.code()))?;
         drop(lease);
     }
     if let (Some(database), Some(prewarm)) = (&state.database, &state.provider_prewarm) {
@@ -565,12 +548,12 @@ async fn recover_wiki_conversations(database: &Database) -> Result<(), Bootstrap
         .map_err(|_| DatabaseError::Unavailable.into())
 }
 
-type ProviderHealthTarget =
+pub(super) type ProviderHealthTarget =
     Arc<std::sync::Mutex<Option<crate::services::provider::health::ProviderHealth>>>;
 
 /// Provider metering needs a health observer before `AppState` (which owns `ProviderHealth`)
 /// exists; the bridge forwards to it once bound.
-fn provider_health_observer_bridge() -> (
+pub(super) fn provider_health_observer_bridge() -> (
     ProviderHealthTarget,
     Arc<dyn crate::providers::llm::metered::LlmOutcomeObserver>,
 ) {

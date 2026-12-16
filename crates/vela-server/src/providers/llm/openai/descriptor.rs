@@ -41,7 +41,7 @@ const FIELDS: &[ProviderConfigField] = &[
     select_field(
         "timeout_profile",
         "Timeout profile",
-        crate::providers::llm::gateway::TIMEOUT_PROFILES,
+        crate::providers::llm::timeout::TIMEOUT_PROFILES,
     ),
     field(
         "first_byte_ms",
@@ -105,16 +105,6 @@ const FIELDS: &[ProviderConfigField] = &[
         None,
     ),
     multi_select_field("tags", "Capability tags", LLM_CAPABILITY_TAGS),
-    field(
-        "gateway_binding",
-        "OAuth Gateway Binding (optional: account:<key> or pool:<vendor>)",
-        ConfigFieldType::String,
-        false,
-        None,
-        None,
-        None,
-        Some(160),
-    ),
 ];
 pub static DESCRIPTOR: ProviderDescriptor = ProviderDescriptor {
     adapter: "openai",

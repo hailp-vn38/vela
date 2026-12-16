@@ -67,39 +67,28 @@ pub(super) async fn create_provider(State(state): State<AppState>, request: Requ
         Err(_) => return error(&request, StatusCode::BAD_REQUEST, "provider_config_invalid"),
     };
     let provider_key = generate_provider_key(&body.kind);
-    let has_gateway_binding = crate::providers::llm::gateway::delegates_credentials_to_gateway(
-        &body.adapter,
-        &body.config_json,
-    );
-    let credential = if has_gateway_binding {
-        if body.api_key.is_some() {
-            return error(&request, StatusCode::BAD_REQUEST, "credential_invalid");
-        }
-        None
-    } else {
-        match body.api_key {
-            Some(value) => {
-                if !crate::database::secrets::adapter_supports_credential(&body.adapter)
-                    || !crate::database::credentials::valid_input(&value)
-                {
-                    return error(&request, StatusCode::BAD_REQUEST, "credential_invalid");
-                }
-                match state
-                    .secret_resolver
-                    .seal(&value, &format!("provider:{provider_key}"))
-                {
-                    Ok(record) => Some(record),
-                    Err(_) => {
-                        return error(
-                            &request,
-                            StatusCode::SERVICE_UNAVAILABLE,
-                            "credential_storage_unavailable",
-                        );
-                    }
+    let credential = match body.api_key {
+        Some(value) => {
+            if !crate::database::secrets::adapter_supports_credential(&body.adapter)
+                || !crate::database::credentials::valid_input(&value)
+            {
+                return error(&request, StatusCode::BAD_REQUEST, "credential_invalid");
+            }
+            match state
+                .secret_resolver
+                .seal(&value, &format!("provider:{provider_key}"))
+            {
+                Ok(record) => Some(record),
+                Err(_) => {
+                    return error(
+                        &request,
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        "credential_storage_unavailable",
+                    );
                 }
             }
-            None => None,
         }
+        None => None,
     };
     let database = match database(&state) {
         Ok(v) => v,
@@ -191,11 +180,12 @@ pub(super) async fn list_providers(
         Ok(value) => value,
         Err(()) => return error(&request, StatusCode::BAD_REQUEST, "invalid_query"),
     };
-    let config_items: Vec<_> =
+    let mut config_items: Vec<_> =
         crate::providers::config_catalog::deployment_snapshots(&state.config)
             .iter()
             .map(crate::providers::config_catalog::public_provider)
             .collect();
+    config_items.extend(crate::providers::config_catalog::gateway_public_providers(database).await);
     let config_json = serde_json::to_string(&config_items).expect("public catalog is serializable");
 
     let Some(health_filter) = health_filter else {
@@ -456,39 +446,28 @@ pub(super) async fn patch_provider(
         Ok(v) => v,
         Err(_) => return error(&request, StatusCode::BAD_REQUEST, "provider_config_invalid"),
     };
-    let has_gateway_binding =
-        crate::providers::llm::gateway::delegates_credentials_to_gateway(&adapter, &config_value);
-    let credential = if has_gateway_binding {
-        match body.api_key.value() {
-            None | Some(None) => None,
-            Some(Some(_)) => return error(&request, StatusCode::BAD_REQUEST, "credential_invalid"),
-        }
-    } else {
-        match body.api_key.value() {
-            Some(Some(value))
-                if crate::database::secrets::adapter_supports_credential(&adapter)
-                    && crate::database::credentials::valid_input(&value) =>
+    let credential = match body.api_key.value() {
+        Some(Some(value))
+            if crate::database::secrets::adapter_supports_credential(&adapter)
+                && crate::database::credentials::valid_input(&value) =>
+        {
+            match state
+                .secret_resolver
+                .seal(&value, &format!("provider:{key}"))
             {
-                match state
-                    .secret_resolver
-                    .seal(&value, &format!("provider:{key}"))
-                {
-                    Ok(record) => Some(record),
-                    Err(_) => {
-                        return error(
-                            &request,
-                            StatusCode::SERVICE_UNAVAILABLE,
-                            "credential_storage_unavailable",
-                        );
-                    }
+                Ok(record) => Some(record),
+                Err(_) => {
+                    return error(
+                        &request,
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        "credential_storage_unavailable",
+                    );
                 }
             }
-            Some(_) => return error(&request, StatusCode::BAD_REQUEST, "credential_invalid"),
-            None if crate::database::secrets::adapter_supports_credential(&adapter) => {
-                old_credential
-            }
-            None => None,
         }
+        Some(_) => return error(&request, StatusCode::BAD_REQUEST, "credential_invalid"),
+        None if crate::database::secrets::adapter_supports_credential(&adapter) => old_credential,
+        None => None,
     };
     let enabled = match body.enabled.value() {
         Some(Some(v)) => i64::from(v),

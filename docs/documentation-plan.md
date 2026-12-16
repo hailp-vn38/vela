@@ -55,6 +55,6 @@ Cập nhật: 2026-11-30. Danh sách tài liệu cần có để project hoàn c
 ## Dọn tài liệu cũ (đã thực hiện 2026-11-30)
 
 - Đã chuyển vào [archive/](archive/README.md): 7 tài liệu Plugin/Job V3 (flow 11, 12, 13-core-tts, 15 và 3 file `core-*-v3-implementation`), 13 tài liệu Knowledge V3 (gồm flow 13-knowledge-v3 và README cũ của `docs/knowledge/`), và `javis-memory-system-implementation-guide.md`. Link trong repo đã được cập nhật.
-- Đã sửa `README.md` gốc (bỏ `vendor/`, trỏ tới mục lục docs), `flows/README.md` (đánh số lại), dòng trạng thái cũ của `muse-task-tool-*`, `wiki-chat-graph-implementation`, `web-crawl-design`, `chromium-browser-module-implementation-guide`.
+- Đã sửa `README.md` gốc (bỏ `vendor/`, trỏ tới mục lục docs), `flows/README.md` (đánh số lại), dòng trạng thái cũ của `wiki-chat-graph-implementation`, `web-crawl-design`, `chromium-browser-module-implementation-guide`.
 - Link tới các tài liệu đã bị xóa từ trước (`voice_reminders_*`, `memory-core-*`, `agent-job-durability-implementation-guide`, `*-catalog-and-web-management-*`) đã chuyển thành văn bản thường kèm "(tài liệu đã gỡ)".
 - Chưa làm: gộp `*-redesign.md` và các file đánh giá thiết kế (`mcp-flow-design-review`, `ws-voice-flow-design-review`) vào ADR; `docs/testing/README.md` còn nhắc `scripts/test-module.sh` không tồn tại.

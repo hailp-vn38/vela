@@ -40,11 +40,7 @@ pub(crate) async fn desired_provider_by_key(
     let secret_ref = crate::database::credentials::reference(
         &format!("provider:{provider_key}"),
         credential.as_deref(),
-        crate::database::secrets::provider_secret_env_for_config(
-            &provider_key,
-            &adapter,
-            &config_json,
-        ),
+        crate::database::secrets::provider_secret_env(&provider_key, &adapter),
     );
     Ok(DesiredProvider {
         id,

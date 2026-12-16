@@ -159,7 +159,7 @@ Số liệu lấy từ lần đo C. Đây là ghi nhận để đối chiếu, c
 - Mẫu nhỏ: 19 câu, 2 lượt mỗi câu, một provider, một vault. Tỷ lệ phần trăm chỉ mang tính định hướng, và chênh lệch 1 đến 2 lượt giữa các lần đo không có ý nghĩa.
 - Một người chấm, câu hỏi do chính người chấm soạn từ wiki, nên dễ hơn câu hỏi thật của người dùng. Người chấm cũng biết đang chấm lần đo nào.
 - Nhánh chỉ trang nhận trang đúng và ngắn, nên 15/15 là mức trần, không phải kỳ vọng thực tế.
-- Binary của lần B và C được build từ working tree, có kèm các thay đổi Muse của một phiên khác. Các thay đổi đó không nằm trong đường đi của Wiki Chat, nhưng các lần đo không hoàn toàn trùng với một commit cụ thể.
+- Binary của lần B và C được build từ working tree, có kèm các thay đổi của một phiên khác. Các thay đổi đó không nằm trong đường đi của Wiki Chat, nhưng các lần đo không hoàn toàn trùng với một commit cụ thể.
 - Chưa kiểm hiệu ứng của bản sửa `bound_result_chars` trên Knowledge MCP và tool wiki của voice session bằng lượt thật, chỉ có test tự động.
 - Chưa đánh giá các provider khác.
 

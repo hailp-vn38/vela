@@ -141,7 +141,7 @@ let wiki = Wiki::builder(WikiConfig::new(vault_dir))
 | `tasks()` | Tạo (có `dedupe_key`), get, list theo filter, cancel; dùng cho voice tool, Admin và auto-flow | `TaskManager::create_task`, `get_task_any_scope`, `list_all_tasks` |
 | `schedules()` | Reminder, cron | API schedule của `TaskManager` |
 | `sessions()` | Tạo session cho job Admin, đánh dấu session từ xa đã xóa, đọc `RunSummary`/`RunStatus` cho Admin | `create_session`, `mark_remote_session_deleted` |
-| `operations()` | Liệt kê và cập nhật tool chạy dài (`ToolOperation`, `OperationUpdate`), muse gateway dùng nhiều | `list_tool_operations` |
+| `operations()` | Liệt kê và cập nhật tool chạy dài (`ToolOperation`, `OperationUpdate`) | `list_tool_operations` |
 | `artifacts()` | Đưa file đầu vào (`ArtifactInput`) và đọc artifact ra Admin | API artifact của agent |
 | `skills()` | Quét, kiểm tra id, đọc `SkillDocument` | `SkillDocument`, `valid_skill_id` |
 | `subscribe()`, `snapshot()` | Feed Task/run cho Admin và auto-flow | `TaskManager::subscribe`, feed của agent |
@@ -155,7 +155,7 @@ Prompt sản phẩm thuộc server; hai crate chỉ giữ phần prompt thuộc 
 
 | Phần | Chủ sở hữu | Cách làm |
 |---|---|---|
-| Prompt mặc định của agent (daily_root, wiki_root, ingestor, curator, researcher, media…) | Server | File `crates/vela-server/prompts/<agent_id>.md`, nhúng bằng `include_str!` như `builtin-skills/`. Thay các hằng `*_PROMPT` của flow, llm-wiki và `CLOUD_WORKER_PROMPT` trong `workspace_seed.rs` |
+| Prompt mặc định của agent (daily_root, wiki_root, ingestor, curator, researcher, media…) | Server | File `crates/vela-server/prompts/<agent_id>.md`, nhúng bằng `include_str!` như `builtin-skills/`. Thay các hằng `*_PROMPT` của flow, llm-wiki trong `workspace_seed.rs` |
 | Bản sửa của Admin và bước ghép (`<active_subagents>`, `<required_job_skills>`, routing của daily_root) | Server | Giữ nguyên trong `services/task_flow/agent_settings/` |
 | Base instructions có version, khung ghép base → agent → `<available_skills>` | `orchestrator` | Giữ trong module `run` (prompt builder) |
 | Quét và nạp skill | `orchestrator` (module `skill`) | Nội dung skill vẫn ở `builtin-skills/` của server |

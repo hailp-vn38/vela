@@ -40,7 +40,6 @@ impl std::fmt::Debug for SecretString {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum BrowserRole {
     Crawl,
-    Trusted,
     SiteAuth,
     News,
 }

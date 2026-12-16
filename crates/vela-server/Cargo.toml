@@ -48,6 +48,8 @@ orchestrator = { path = "../orchestrator" }
 news = { path = "../news" }
 browser = { path = "../browser" }
 llm-types = { path = "../llm-types" }
+llm-gateway = { path = "../llm-gateway" }
+secrets = { path = "../secrets" }
 ort.workspace = true
 reqwest.workspace = true
 scraper.workspace = true
@@ -92,6 +94,7 @@ rustls-native-certs = "0.8"
 orchestrator = { path = "../orchestrator", features = ["test-support"] }
 news = { path = "../news", features = ["test-support"] }
 browser = { path = "../browser", features = ["test-support"] }
+llm-gateway = { path = "../llm-gateway", features = ["test-support"] }
 reqwest.workspace = true
 # `test-util` gives the paused clock `docs/testing/00-test-strategy.md` requires for time-dependent
 # tests. It is test-only: the shipped binary keeps the real clock.

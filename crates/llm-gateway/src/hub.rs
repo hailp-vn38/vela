@@ -1,0 +1,178 @@
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
+
+use sqlx::SqlitePool;
+use tokio_util::sync::CancellationToken;
+
+use secrets::{credentials, secrets::SecretResolver};
+
+use crate::clock::unix_seconds;
+
+use super::{
+    oauth_flow::{
+        OAUTH_SESSION_TTL, OAuthLoginSession, OAuthSessionFlowState, generate_pkce_pair,
+        generate_state_token, parse_oauth_callback_submission,
+    },
+    types::{
+        GatewayAccountQuota, GatewayAccountStatus, GatewayAccountView, GatewayBinding,
+        GatewayBoundProviderRef, GatewayError, GatewayLease, GatewayVendor, GatewayVendorInfo,
+        OAuthCallbackSubmission, OAuthLoginChallenge, OAuthLoginMode, OAuthPollStatus,
+        OAuthTokenBundle, StartOAuthLoginRequest, UpdateGatewayAccountPatch, valid_account_key,
+    },
+    vendors::{
+        DevicePollOutcome, ExchangedOAuthAccount, OAuthVendorDriver, default_vendor_drivers,
+    },
+};
+
+const QUOTA_CACHE_TTL_SECS: i64 = 60;
+
+pub(crate) use super::leases::{AccountHealth, GatewayRecords, LoadedGatewayAccount};
+
+pub struct LlmGatewayHub {
+    pool: Option<SqlitePool>,
+    secret_resolver: Arc<dyn SecretResolver>,
+    drivers: BTreeMap<GatewayVendor, Arc<dyn OAuthVendorDriver>>,
+    leases: Arc<super::leases::GatewayLeases>,
+    sessions: Mutex<HashMap<String, OAuthLoginSession>>,
+    pins: Option<Arc<dyn GatewayPinSource>>,
+}
+
+impl std::fmt::Debug for LlmGatewayHub {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LlmGatewayHub")
+            .field("has_pool", &self.pool.is_some())
+            .finish()
+    }
+}
+
+impl LlmGatewayHub {
+    pub fn new(pool: Option<SqlitePool>, secret_resolver: Arc<dyn SecretResolver>) -> Self {
+        Self::with_drivers(pool, secret_resolver, default_vendor_drivers())
+    }
+
+    pub fn with_drivers(
+        pool: Option<SqlitePool>,
+        secret_resolver: Arc<dyn SecretResolver>,
+        drivers: BTreeMap<GatewayVendor, Arc<dyn OAuthVendorDriver>>,
+    ) -> Self {
+        let leases = Arc::new(super::leases::GatewayLeases::new(
+            pool.clone(),
+            secret_resolver.clone(),
+            drivers.clone(),
+        ));
+        Self {
+            pool,
+            secret_resolver,
+            drivers,
+            leases,
+            sessions: Mutex::new(HashMap::new()),
+            pins: None,
+        }
+    }
+
+    /// Sets where the account screen reads the refs that pin an account.
+    pub fn with_pin_source(mut self, source: Arc<dyn GatewayPinSource>) -> Self {
+        self.pins = Some(source);
+        self
+    }
+
+    fn driver_for(
+        &self,
+        vendor: GatewayVendor,
+    ) -> Result<&Arc<dyn OAuthVendorDriver>, GatewayError> {
+        self.drivers
+            .get(&vendor)
+            .ok_or_else(|| GatewayError::OAuthExchangeFailed("driver_missing".to_owned()))
+    }
+
+    pub(crate) fn refresh_lock_for(&self, account_key: &str) -> Arc<tokio::sync::Mutex<()>> {
+        self.leases.refresh_lock_for(account_key)
+    }
+
+    /// Reloads the in-RAM `GatewayRuntimeSnapshot` from SQLite `llm_gateway_accounts`,
+    /// decrypting `credential_json` out-of-band so hot-path `acquire_lease` performs zero SQL/decryption.
+    pub async fn reload_snapshot(&self) -> Result<(), GatewayError> {
+        let Some(pool) = &self.pool else {
+            return Ok(());
+        };
+
+        let rows = crate::store::accounts::list(pool)
+            .await
+            .map_err(|_| GatewayError::DatabaseUnavailable)?;
+
+        let mut next_snapshot = GatewayRecords::default();
+        for (
+            account_key,
+            vendor_str,
+            label,
+            account_email,
+            credential_json,
+            expires_at,
+            enabled_int,
+            priority,
+            status_str,
+            last_error,
+            last_refreshed_at,
+            last_used_at,
+        ) in rows
+        {
+            let Some(vendor) = GatewayVendor::parse(&vendor_str) else {
+                continue;
+            };
+            let bundle = OAuthTokenBundle::open(
+                self.secret_resolver.as_ref(),
+                &account_key,
+                &credential_json,
+            )
+            .ok();
+            let extra_headers = match (&bundle, self.drivers.get(&vendor)) {
+                (Some(b), Some(drv)) => drv.extra_headers_for(b),
+                _ => Vec::new(),
+            };
+            let mut status = GatewayAccountStatus::parse(&status_str);
+            if bundle.is_none() && status == GatewayAccountStatus::Active {
+                status = GatewayAccountStatus::ReauthRequired;
+            }
+            next_snapshot.accounts.insert(
+                account_key.clone(),
+                LoadedGatewayAccount {
+                    account_key,
+                    vendor,
+                    label,
+                    account_email,
+                    credential_json,
+                    bundle,
+                    extra_headers,
+                    expires_at,
+                    enabled: enabled_int != 0,
+                    priority,
+                    status,
+                    last_error,
+                    last_refreshed_at,
+                    last_used_at,
+                },
+            );
+        }
+        next_snapshot.rebuild_vendor_index();
+
+        self.leases.install_records(next_snapshot);
+        Ok(())
+    }
+}
+
+mod accounts;
+mod call;
+mod lease;
+mod oauth;
+mod pins;
+mod quotas;
+mod refresh;
+mod runtime_credentials;
+
+pub use call::{
+    AttemptFailure, FailureKind, GatewayCallError, GatewayCallErrorKind, GatewayCallOk, NoLease,
+};
+pub use pins::{GatewayPin, GatewayPinSource};

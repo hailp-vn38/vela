@@ -233,7 +233,7 @@ async fn serve_cdp(mut socket: WebSocket, state: Arc<FakeState>, connection_numb
 
 fn request() -> SessionRequest {
     SessionRequest {
-        role: BrowserRole::Trusted,
+        role: BrowserRole::Crawl,
         cookies: Vec::new(),
         block_resources: Vec::new(),
         allowed_hosts: Vec::new(),

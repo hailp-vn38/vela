@@ -1,4 +1,4 @@
-use super::{BackupCompanionSettings, BackupScope};
+use super::{BackupCompanionSettings, BackupLlmGatewayModelRow, BackupScope};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -45,6 +45,8 @@ pub(crate) struct DatabaseBackupBundle {
     pub speaker_calibration_evidence: Vec<BackupSpeakerCalibrationEvidenceRow>,
     #[serde(default)]
     pub llm_gateway_accounts: Vec<BackupLlmGatewayAccountRow>,
+    #[serde(default)]
+    pub llm_gateway_models: Vec<BackupLlmGatewayModelRow>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notification_settings_state: Option<BackupNotificationSettingsRow>,
     #[serde(default)]

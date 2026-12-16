@@ -1,32 +1,21 @@
 //! Vendor-neutral LLM streaming boundary.
 
-use std::pin::Pin;
-
-use futures_util::Stream;
 use serde_json::Value;
-use thiserror::Error;
 
-mod agent_task_files;
-pub(crate) mod gateway;
 pub(crate) mod metered;
 pub(crate) mod openai;
 pub(crate) mod opencode_free;
 #[cfg(feature = "qualification-providers")]
 pub mod qualification;
-mod responses_input;
-
-pub(crate) use agent_task_files::supported_agent_task_file;
-pub use gateway::{
-    GatewayHttpProvider, GatewayProvider, LateBoundGatewayProvider, LlmGatewayConfig,
-    LlmGatewayProvider, MuseProvider,
-};
+pub(crate) mod timeout;
 
 pub use llm_types::{
-    LLM_CAPABILITY_TAGS, LlmCapabilityTag, capability_tags_support, effective_capability_tags,
-    effective_llm_tags, valid_llm_tags,
+    ChatMessage, GenerationOverrides, LLM_CAPABILITY_TAGS, LlmCapabilityTag, LlmDiagnosticMedia,
+    LlmError, LlmEvent, LlmEventStream, LlmOutput, LlmRequest, MediaPart, ReferenceImage,
+    TokenUsage, ToolCall, ToolDefinition, UsageSource, capability_tags_support,
+    collect_chat_stream, effective_capability_tags, effective_llm_tags, valid_llm_tags,
 };
-
-pub(crate) const REASONING_EFFORTS: &[&str] = &["low", "medium", "high"];
+pub(crate) use llm_types::{REASONING_EFFORTS, effective_generation};
 
 const DIAGNOSTIC_PNG_1X1: &[u8] = &[
     0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
@@ -40,25 +29,8 @@ pub fn llm_config_tags(config_json: &str) -> Vec<String> {
     let Ok(parsed) = serde_json::from_str::<Value>(config_json) else {
         return vec!["chat".to_owned()];
     };
-    let is_muse_gateway = parsed
-        .get("gateway_binding")
-        .and_then(Value::as_str)
-        .is_some_and(|b| b.trim() == "pool:muse")
-        || parsed
-            .get("model")
-            .and_then(Value::as_str)
-            .is_some_and(|m| m.trim().starts_with("muse-"));
     let Some(arr) = parsed.get("tags").and_then(Value::as_array) else {
-        return if is_muse_gateway {
-            vec![
-                "chat".to_owned(),
-                "vision".to_owned(),
-                "image".to_owned(),
-                "video".to_owned(),
-            ]
-        } else {
-            vec!["chat".to_owned()]
-        };
+        return vec!["chat".to_owned()];
     };
     let tags: Vec<String> = arr
         .iter()
@@ -67,16 +39,7 @@ pub fn llm_config_tags(config_json: &str) -> Vec<String> {
         .map(str::to_owned)
         .collect();
     if tags.is_empty() {
-        if is_muse_gateway {
-            vec![
-                "chat".to_owned(),
-                "vision".to_owned(),
-                "image".to_owned(),
-                "video".to_owned(),
-            ]
-        } else {
-            vec!["chat".to_owned()]
-        }
+        vec!["chat".to_owned()]
     } else {
         tags
     }
@@ -116,207 +79,8 @@ pub(crate) fn valid_generation_bounds(
         && temperature_percent.is_none_or(|v| v <= 200)
 }
 
-/// Merges per-request overrides into the Pool Model generation config. Max tokens are capped
-/// by the pool's `max_tokens` and `context_limit_tokens`; temperature is capped at 200;
-/// unknown reasoning efforts are ignored.
-pub(crate) fn effective_generation(
-    pool: GenerationOverrides,
-    context_limit_tokens: Option<u32>,
-    overrides: Option<&GenerationOverrides>,
-) -> GenerationOverrides {
-    let Some(overrides) = overrides else {
-        return pool;
-    };
-    let max_tokens = overrides.max_tokens.map_or(pool.max_tokens, |requested| {
-        let capped = pool.max_tokens.map_or(requested, |cfg| requested.min(cfg));
-        let capped = context_limit_tokens.map_or(capped, |limit| capped.min(limit));
-        Some(capped.max(1))
-    });
-    let temperature_percent = overrides
-        .temperature_percent
-        .map(|pct| pct.min(200))
-        .or(pool.temperature_percent);
-    let reasoning_effort = overrides
-        .reasoning_effort
-        .clone()
-        .filter(|effort| REASONING_EFFORTS.contains(&effort.as_str()))
-        .or(pool.reasoning_effort);
-    GenerationOverrides {
-        max_tokens,
-        temperature_percent,
-        reasoning_effort,
-    }
-}
-
-pub type LlmEventStream = Pin<Box<dyn Stream<Item = Result<LlmEvent, LlmError>> + Send>>;
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum LlmEvent {
-    Activity,
-    TextDelta(String),
-    ToolCall(ToolCall),
-    /// Token counts reported by the upstream, emitted at most once before `Finished`.
-    /// If this event is absent, usage is unknown; it must not be interpreted as zero.
-    Usage(TokenUsage),
-    Finished,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct TokenUsage {
-    pub input_tokens: u64,
-    pub output_tokens: u64,
-    pub cached_input_tokens: Option<u64>,
-    pub reasoning_tokens: Option<u64>,
-}
-
-/// Call-site category used to attribute token telemetry without retaining request content.
-#[derive(
-    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize,
-)]
-#[serde(rename_all = "snake_case")]
-pub enum UsageSource {
-    Voice,
-    Job,
-    WikiChat,
-    Memory,
-    Diagnostic,
-    InferenceApi,
-    #[default]
-    Other,
-}
-
-impl UsageSource {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Voice => "voice",
-            Self::Job => "job",
-            Self::WikiChat => "wiki_chat",
-            Self::Memory => "memory",
-            Self::Diagnostic => "diagnostic",
-            Self::InferenceApi => "inference_api",
-            Self::Other => "other",
-        }
-    }
-
-    pub fn parse(value: &str) -> Option<Self> {
-        match value {
-            "voice" => Some(Self::Voice),
-            "job" => Some(Self::Job),
-            "wiki_chat" => Some(Self::WikiChat),
-            "memory" => Some(Self::Memory),
-            "diagnostic" => Some(Self::Diagnostic),
-            "inference_api" => Some(Self::InferenceApi),
-            "other" => Some(Self::Other),
-            _ => None,
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
-pub enum ChatMessage {
-    System {
-        content: String,
-    },
-    User {
-        content: String,
-    },
-    AssistantText {
-        content: String,
-    },
-    AssistantToolCalls {
-        calls: Vec<ToolCall>,
-    },
-    ToolResult {
-        tool_call_id: String,
-        content: String,
-    },
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct ToolDefinition {
-    pub name: String,
-    pub description: String,
-    pub parameters: Value,
-}
-
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct ToolCall {
-    pub id: String,
-    pub name: String,
-    pub arguments: Value,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct GenerationOverrides {
-    pub max_tokens: Option<u32>,
-    pub temperature_percent: Option<u16>,
-    pub reasoning_effort: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct LlmRequest {
-    pub messages: Vec<ChatMessage>,
-    pub tools: Vec<ToolDefinition>,
-    /// Per-request overrides merged into the Pool Model config once, inside the provider.
-    pub generation: Option<GenerationOverrides>,
-    /// Source attribution for metadata-only usage telemetry.
-    pub usage_source: UsageSource,
-}
-
-impl LlmRequest {
-    pub fn text_turn(text: String) -> Self {
-        Self {
-            messages: vec![ChatMessage::User { content: text }],
-            tools: Vec::new(),
-            generation: None,
-            usage_source: UsageSource::Other,
-        }
-    }
-
-    pub fn with_usage_source(mut self, source: UsageSource) -> Self {
-        self.usage_source = source;
-        self
-    }
-}
-
-impl From<String> for LlmRequest {
-    fn from(value: String) -> Self {
-        Self::text_turn(value)
-    }
-}
-
-impl From<&str> for LlmRequest {
-    fn from(value: &str) -> Self {
-        Self::text_turn(value.to_owned())
-    }
-}
-
 /// Số lượng ảnh tham chiếu tối đa được đính kèm trong một yêu cầu sinh ảnh.
 pub const MAX_REFERENCE_IMAGES: usize = 4;
-
-/// Ảnh đầu vào đã được xác thực MIME và giải mã thành byte nguyên bản.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct ReferenceImage {
-    pub bytes: Vec<u8>,
-    pub mime_type: String,
-}
-
-impl ReferenceImage {
-    /// Chuẩn hóa MIME từ magic bytes (`image/png`, `image/jpeg`, `image/webp`, `image/gif`).
-    pub fn from_bytes(bytes: Vec<u8>, fallback_mime: &str) -> Result<Self, LlmError> {
-        if bytes.is_empty() {
-            return Err(LlmError::Rejected);
-        }
-        let mime = sniff_media_mime_type(&bytes, fallback_mime);
-        if !mime.starts_with("image/") {
-            return Err(LlmError::Rejected);
-        }
-        Ok(Self {
-            bytes,
-            mime_type: mime.to_owned(),
-        })
-    }
-}
 
 /// Unified single-shot operation envelope across all non-streaming LLM capability tags.
 #[derive(Clone, Debug, PartialEq)]
@@ -428,270 +192,8 @@ impl LlmOperation {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct LlmDiagnosticMedia {
-    pub mime_type: String,
-    pub data_url: String,
-}
-
-pub(crate) fn sniff_media_mime_type<'a>(bytes: &[u8], fallback: &'a str) -> &'a str {
-    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-        "image/png"
-    } else if bytes.starts_with(b"\xff\xd8\xff") {
-        "image/jpeg"
-    } else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
-        "image/webp"
-    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
-        "image/gif"
-    } else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WAVE" {
-        "audio/wav"
-    } else if bytes.len() >= 8 && &bytes[4..8] == b"ftyp" {
-        "video/mp4"
-    } else {
-        fallback
-    }
-}
-
-/// Individual binary media part returned by a multi-clip/multi-asset LLM media operation.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct MediaPart {
-    pub bytes: Vec<u8>,
-    pub mime_type: String,
-}
-
-/// Normalized output across all non-streaming LLM capability operations.
-#[derive(Clone, Debug, PartialEq)]
-pub enum LlmOutput {
-    Text(String),
-    Media {
-        bytes: Vec<u8>,
-        mime_type: String,
-        extra_parts: Vec<MediaPart>,
-        assistant_message: Option<String>,
-    },
-    Embeddings {
-        vectors: Vec<Vec<f32>>,
-        dimensions: usize,
-    },
-}
-
-impl LlmOutput {
-    pub fn single_media(bytes: Vec<u8>, mime_type: impl Into<String>) -> Self {
-        Self::Media {
-            bytes,
-            mime_type: mime_type.into(),
-            extra_parts: Vec::new(),
-            assistant_message: None,
-        }
-    }
-
-    pub fn from_media_parts(
-        mut parts: Vec<MediaPart>,
-        assistant_message: Option<String>,
-    ) -> Option<Self> {
-        if parts.is_empty() {
-            return None;
-        }
-        let first = parts.remove(0);
-        Some(Self::Media {
-            bytes: first.bytes,
-            mime_type: first.mime_type,
-            extra_parts: parts,
-            assistant_message,
-        })
-    }
-
-    pub fn into_media_parts(self) -> Option<(Vec<MediaPart>, Option<String>)> {
-        match self {
-            Self::Media {
-                bytes,
-                mime_type,
-                extra_parts,
-                assistant_message,
-            } => {
-                let mut all = Vec::with_capacity(1 + extra_parts.len());
-                all.push(MediaPart { bytes, mime_type });
-                all.extend(extra_parts);
-                Some((all, assistant_message))
-            }
-            _ => None,
-        }
-    }
-
-    pub fn diagnostic_summary(&self) -> String {
-        match self {
-            Self::Text(text) => text.clone(),
-            Self::Media {
-                bytes,
-                mime_type,
-                extra_parts,
-                ..
-            } => {
-                if extra_parts.is_empty() {
-                    format!("Generated {mime_type} ({} bytes)", bytes.len())
-                } else {
-                    let total_bytes: usize =
-                        bytes.len() + extra_parts.iter().map(|p| p.bytes.len()).sum::<usize>();
-                    format!(
-                        "Generated {} {mime_type} clip(s) ({total_bytes} bytes total)",
-                        1 + extra_parts.len()
-                    )
-                }
-            }
-            Self::Embeddings {
-                vectors,
-                dimensions,
-            } => {
-                format!(
-                    "Embedded {} input(s) (dimensions={dimensions})",
-                    vectors.len()
-                )
-            }
-        }
-    }
-
-    pub fn diagnostic_media(&self) -> Option<LlmDiagnosticMedia> {
-        use base64::{Engine as _, engine::general_purpose::STANDARD};
-        match self {
-            Self::Media {
-                bytes, mime_type, ..
-            } if !bytes.is_empty() => {
-                let detected_mime = sniff_media_mime_type(bytes, mime_type);
-                let data_url = format!("data:{detected_mime};base64,{}", STANDARD.encode(bytes));
-                Some(LlmDiagnosticMedia {
-                    mime_type: detected_mime.to_owned(),
-                    data_url,
-                })
-            }
-            _ => None,
-        }
-    }
-}
-
-#[async_trait::async_trait]
-pub trait OperationJournal: Send + Sync {
-    async fn record(&self, update: orchestrator::OperationUpdate) -> Result<(), LlmError>;
-}
-
-#[derive(Clone, Debug)]
-pub struct OperationState {
-    pub operation: orchestrator::ToolOperation,
-    pub prompt: String,
-    pub width: u32,
-    pub height: u32,
-    pub duration_secs: u32,
-    pub first_frame: Option<ReferenceImage>,
-    pub continuation_key: Option<String>,
-}
-
-#[async_trait::async_trait]
-pub trait DurableMediaProvider: Send + Sync {
-    async fn submit(
-        &self,
-        op: &LlmOperation,
-        existing: Option<&orchestrator::ToolOperation>,
-        io: &dyn OperationJournal,
-    ) -> Result<LlmOutput, LlmError>;
-
-    async fn reconcile_submitting(&self, op: &orchestrator::ToolOperation) -> Option<u32>;
-
-    async fn resume(
-        &self,
-        state: &OperationState,
-        io: &dyn OperationJournal,
-    ) -> Result<LlmOutput, LlmError>;
-}
-
-pub const MUSE_TASK_KEY_PREFIX: &str = "muse_task:";
-
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum AgentOutputKind {
-    #[default]
-    Message,
-    Markdown,
-    Files,
-}
-
-#[derive(Clone, Debug)]
-pub enum AgentTurnAction {
-    Send {
-        prompt: String,
-        output: AgentOutputKind,
-        filename: Option<String>,
-    },
-    Collect {
-        output: AgentOutputKind,
-        filename: Option<String>,
-    },
-}
-
-#[derive(Clone, Debug)]
-pub struct AgentTurnRequest {
-    pub session_key: String,
-    pub action: AgentTurnAction,
-    pub operation: orchestrator::ToolOperation,
-    pub wait_slice: std::time::Duration,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AgentTurnOutput {
-    pub turn: u32,
-    pub message: String,
-    pub files: Vec<AgentFile>,
-    pub files_missing: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AgentFile {
-    pub filename: String,
-    pub mime_type: String,
-    pub bytes: Vec<u8>,
-    pub source_path: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum AgentTaskError {
-    #[error("{0}")]
-    RetryLater(String),
-    #[error("remote outcome unknown")]
-    OutcomeUnknown,
-    #[error("previous turn is still running")]
-    Busy,
-    #[error("no Muse session")]
-    NoSession,
-    #[error("Muse session lost")]
-    SessionLost,
-    #[error("Muse task stalled")]
-    Stalled { partial: Option<String> },
-    #[error("Muse task timed out")]
-    Timeout { partial: Option<String> },
-    #[error("provider requires reauthentication")]
-    NeedsReauth,
-    #[error("{0}")]
-    Rejected(String),
-}
-
-#[async_trait::async_trait]
-pub trait AgentTaskProvider: Send + Sync {
-    async fn run_turn(
-        &self,
-        request: &AgentTurnRequest,
-        journal: &dyn OperationJournal,
-        progress: &(dyn for<'a> Fn(&'a str) + Send + Sync),
-    ) -> Result<AgentTurnOutput, AgentTaskError>;
-}
-
 #[async_trait::async_trait]
 pub trait LlmProvider: Send + Sync {
-    fn agent_task(&self) -> Option<&dyn AgentTaskProvider> {
-        None
-    }
-
-    fn durable_media(&self) -> Option<&dyn DurableMediaProvider> {
-        None
-    }
-
     fn supports_tools(&self) -> bool {
         false
     }
@@ -739,43 +241,6 @@ pub trait LlmProvider: Send + Sync {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Error)]
-pub enum LlmError {
-    #[error("the durable tool outcome needs reconciliation")]
-    ToolOutcomeUnknown,
-    #[error("LLM completion failed")]
-    Failed,
-    /// A terminal provider response definitively rejected or failed to produce usable output.
-    #[error("LLM returned a terminal invalid response")]
-    Rejected,
-    #[error("LLM provider does not support capability tag `{0}`")]
-    UnsupportedCapability(&'static str),
-    #[error("LLM provider rate limited (retry_after_secs={retry_after_secs:?})")]
-    RateLimited { retry_after_secs: Option<u64> },
-    /// A terminal temporary upstream failure; ambiguous outcomes use Failed/Timeout instead.
-    #[error("LLM provider transient upstream error")]
-    Transient,
-    /// The provider did not finish before its deadline; the work may still complete upstream.
-    #[error("LLM operation timed out")]
-    Timeout,
-    #[error("LLM provider authentication failed")]
-    Unauthorized,
-}
-
-impl LlmError {
-    /// True when the upstream definitively answered, so no cancellation ACK is pending.
-    pub(crate) fn is_terminal_response(&self) -> bool {
-        matches!(
-            self,
-            Self::Rejected
-                | Self::UnsupportedCapability(_)
-                | Self::Unauthorized
-                | Self::RateLimited { .. }
-                | Self::Transient
-        )
-    }
-}
-
 pub struct UnavailableLlm;
 
 impl LlmProvider for UnavailableLlm {
@@ -785,24 +250,6 @@ impl LlmProvider for UnavailableLlm {
 }
 
 pub(crate) use openai::provider::ConfiguredOpenAiLlm;
-
-pub(crate) async fn collect_chat_stream(mut stream: LlmEventStream) -> Result<LlmOutput, LlmError> {
-    use futures_util::StreamExt;
-    let mut text = String::new();
-    while let Some(item) = stream.next().await {
-        match item? {
-            LlmEvent::Activity => {}
-            LlmEvent::TextDelta(delta) => text.push_str(&delta),
-            LlmEvent::ToolCall(_) => return Err(LlmError::Rejected),
-            LlmEvent::Usage(_) => {}
-            LlmEvent::Finished => break,
-        }
-    }
-    if text.trim().is_empty() {
-        return Err(LlmError::Rejected);
-    }
-    Ok(LlmOutput::Text(text))
-}
 
 /// Maps the OpenAI Responses stream used by the `openai` adapter, retaining usage
 /// metadata that the `llm` crate's tool-stream adapter drops.

@@ -242,7 +242,7 @@ async fn tool_executor_definitions_and_prepare_reflect_live_descriptor_changes()
     let env = Env::new();
     let gw = ScriptedGateway::new();
     let state = Arc::new(Mutex::new((
-        "Active provider: muse (max 10s/clip)".to_owned(),
+        "Active provider: video_engine (max 10s/clip)".to_owned(),
         vec!["clip10".to_owned()],
     )));
     let dyn_tool: Arc<dyn orchestrator::HostTool> = Arc::new(DynamicSchemaTool {
@@ -273,7 +273,7 @@ async fn tool_executor_definitions_and_prepare_reflect_live_descriptor_changes()
         .unwrap();
     assert_eq!(
         advertised.description,
-        "Active provider: muse (max 10s/clip)"
+        "Active provider: video_engine (max 10s/clip)"
     );
 
     // Switch constraints at runtime without rebuilding the orchestrator.

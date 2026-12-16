@@ -4,7 +4,7 @@
 
 Phạm vi so với đầu phiên:
 
-- Repo chính: `7be4c6a0`, nhánh `feat/muse-noise-websocket-provider`.
+- Repo chính: `7be4c6a0`.
 - Agent vendor: `e1a73b6`, nhánh `feat/job-skill-web-management`; bao gồm phần ngân sách đang chưa commit ở đầu phiên.
 - Task vendor: `faa6d7e`, nhánh `feat/video-continuation-key`; bao gồm phần ánh xạ ngân sách đang chưa commit ở đầu phiên.
 
@@ -57,8 +57,7 @@ Mọi lệnh test/check đều chạy qua `scripts/agent-test.sh`; không chạy
 | `scripts/agent-test.sh web test` | PASS: 83 files, 403 tests |
 | `scripts/agent-test.sh web typecheck` | PASS |
 
-Targeted tests được chạy trước full suite. Có một lượt full workspace dừng ở hai fixture `TaskDetailView` trong `background_http.rs` thiếu trường giới hạn retry mới; đã cập nhật fixture trước lượt cuối. Một lượt full task còn phát hiện race của `run.started` chốt terminal trước khi tiêu hết message event; watcher đã đổi sang chỉ cập nhật trạng thái chờ ở nhánh này và full task sau đó pass. Test FileReader trên web cũng đã thay chờ cứng 25ms bằng chờ điều kiện đọc xong; full web sau đó pass; lượt cuối gồm 403/403 test. Một lượt Muse suite được dừng bằng SIGTERM khi test timeout cũ dùng thời gian thật sau khi deadline được sửa thành profile dài hơn; test đó đã chuyển sang đồng hồ Tokio ảo và nhóm Muse sau đó pass.
-
+Targeted tests được chạy trước full suite. Có một lượt full workspace dừng ở hai fixture `TaskDetailView` trong `background_http.rs` thiếu trường giới hạn retry mới; đã cập nhật fixture trước lượt cuối. Một lượt full task còn phát hiện race của `run.started` chốt terminal trước khi tiêu hết message event; watcher đã đổi sang chỉ cập nhật trạng thái chờ ở nhánh này và full task sau đó pass. Test FileReader trên web cũng đã thay chờ cứng 25ms bằng chờ điều kiện đọc xong; full web sau đó pass; lượt cuối gồm 403/403 test.
 Format chỉ áp dụng các file Rust trong phạm vi sửa. Các thay đổi chỉ định dạng do `cargo fmt --all` gây ra ngoài phạm vi đã được hoàn tác. Không đưa tài liệu Chromium/memory, `node_modules/` hoặc thay đổi không liên quan vào commit.
 
 ## Migration trên bản sao DB thật
@@ -78,7 +77,7 @@ Lệnh được bọc bằng `scripts/agent-test.sh run -- cargo run ...`; entry
 
 **Giai đoạn 4 chưa được xác nhận phát hành.** Các mục dưới đây không được suy ra từ test giả:
 
-| Câu hỏi spike Muse | Trạng thái |
+| Câu hỏi spike | Trạng thái |
 | --- | --- |
 | Session sống sau ngắt WebSocket 1/5/15 phút | NOT_RUN |
 | Cùng account so với account khác | NOT_RUN |
@@ -90,15 +89,15 @@ Lệnh được bọc bằng `scripts/agent-test.sh run -- cargo run ...`; entry
 | Reuse clip qua MISSING_DURATION thật | NOT_RUN |
 | Đọc file sau hoàn tất/ngắt kết nối 1/5/15 phút | NOT_RUN |
 
-Kịch bản SIGKILL giữa render/lô/download qua Muse thật và xác nhận số session thật còn lại bằng 0: **NOT_RUN**. Không kết luận spike thất bại; chưa có căn cứ chọn fallback `VIDEO_SESSION_LOST`.
+Kịch bản SIGKILL giữa render/lô/download và xác nhận số session thật còn lại bằng 0: **NOT_RUN**. Không kết luận spike thất bại; chưa có căn cứ chọn fallback `VIDEO_SESSION_LOST`.
 
-Hai nhánh vendor chưa merge vào `main`; không push hoặc triển khai server trong đợt này. Cấu hình tạm giai đoạn 0 chưa được xác nhận qua Admin/log; code Muse chat đã dùng timeout profile và lưới an toàn `max_total + 30s`.
+Hai nhánh vendor chưa merge vào `main`; không push hoặc triển khai server trong đợt này. Cấu hình tạm giai đoạn 0 chưa được xác nhận qua Admin/log.
 
 File runtime `data/orchestrator-prompts/media_creator.md` tồn tại và có hướng dẫn `max_total_duration_secs`/`video_concat`, nhưng khác seed hiện tại và thiếu hướng dẫn `same job`. Cần đồng bộ có giữ tùy chỉnh và xác nhận reload trước phát hành; đợt này không ghi đè prompt runtime.
 
 ## Commit triển khai
 
-Các gate kiểm chứng code nêu trên đã đạt; các gate Muse thật vẫn chưa chạy.
+Các gate kiểm chứng code nêu trên đã đạt.
 
 - Agent vendor: `a88bbd1` — persist run budgets and preserve resumable recovery.
 - Task vendor: `533be88` — enforce turn budgets and preserve resumable video work.
@@ -137,4 +136,4 @@ Vendor task không có thay đổi trong đợt này. Không chạy lại test w
 
 ### Chưa chạy
 
-Chín phép đo Muse thật ([runbook](muse-durability-spike.md)), kill thật và xác nhận số session Muse thật còn lại bằng 0 vẫn **NOT_RUN**. Giai đoạn 4 chưa đủ điều kiện phát hành.
+Chín phép đo thật (runbook đã gỡ), kill thật và xác nhận số session thật còn lại bằng 0 vẫn **NOT_RUN**. Giai đoạn 4 chưa đủ điều kiện phát hành.

@@ -55,7 +55,7 @@ skills_dir = "{}"
         .unwrap();
     assert_eq!(initial["revision"], 1);
     let initial_agents = initial["agents"].as_array().unwrap();
-    assert_eq!(initial_agents.len(), 11);
+    assert_eq!(initial_agents.len(), 10);
     assert!(initial_agents.iter().all(|a| a["is_builtin"] == true));
 
     // 2. Create a Custom Sub-Agent in Flow 1 (`daily`) via POST /api/admin/background/agents
@@ -80,7 +80,7 @@ skills_dir = "{}"
     let after_create: Value = create_resp.json().await.unwrap();
     assert_eq!(after_create["revision"], 2);
     let agents = after_create["agents"].as_array().unwrap();
-    assert_eq!(agents.len(), 12);
+    assert_eq!(agents.len(), 11);
     let custom = agents
         .iter()
         .find(|a| a["id"] == "custom_arxiv_digest")
@@ -234,7 +234,7 @@ skills_dir = "{}"
     assert_eq!(del_custom.status(), StatusCode::OK);
     let after_del: Value = del_custom.json().await.unwrap();
     assert_eq!(after_del["revision"], 4);
-    assert_eq!(after_del["agents"].as_array().unwrap().len(), 11);
+    assert_eq!(after_del["agents"].as_array().unwrap().len(), 10);
     assert!(!prompts_dir.join("custom_arxiv_digest.md").exists());
 
     server.abort();

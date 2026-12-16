@@ -1,14 +1,14 @@
 # Module Chromium dùng chung — phương án thiết kế và triển khai
 
-> **Trạng thái:** thiết kế gốc (2026-10-31); module `browser` đã triển khai (chỉ obscura, ba role `crawl`/`trusted`/`site_auth`). Hướng dẫn hiện hành: [guides/browser-module.md](guides/browser-module.md). Mục 14 thắng khi mâu thuẫn.
+> **Trạng thái:** thiết kế gốc (2026-10-31); module `browser` đã triển khai (chỉ obscura, role `crawl`/`site_auth`). Hướng dẫn hiện hành: [guides/browser-module.md](guides/browser-module.md). Mục 14 thắng khi mâu thuẫn.
 >
 > **Mức kiểm chứng:** Phần hiện trạng được rút ra từ đọc code và chưa tái hiện khi chạy. Phần triển khai Docker chưa được thử trên homelab; các giả định cần xác minh nằm ở [Phase 0](#phase-0--poc-trên-homelab).
 >
 > **Môi trường đích:** Homelab Debian chạy `compose.prod.yaml`; máy dev macOS.
 >
-> **Bổ sung 2026-11-25:** engine đổi thành **chỉ obscura**, bỏ role `Interactive` và `LaunchedBrowser`, Muse chỉ đăng nhập bằng import cookie, thêm role `SiteAuth` cho [crawl theo lịch](web-crawl-design.md). Chi tiết ở [mục 14](#14-bổ-sung-2026-11-25-chỉ-dùng-obscura-muse-chỉ-import-cookie). Khi mục 14 khác các mục trước, mục 14 thắng. Tracker: [`.scratch/browser-module/`](../.scratch/browser-module/spec.md).
+> **Bổ sung 2026-11-25:** engine đổi thành **chỉ obscura**, bỏ role `Interactive` và `LaunchedBrowser`, thêm role `SiteAuth` cho [crawl theo lịch](web-crawl-design.md). Chi tiết ở [mục 14](#14-bổ-sung-2026-11-25-chỉ-dùng-obscura). Khi mục 14 khác các mục trước, mục 14 thắng. Tracker: [`.scratch/browser-module/`](../.scratch/browser-module/spec.md).
 >
-> **Số dòng trong tài liệu** ghi tại thời điểm 2026-10-31 và đã lệch (ví dụ `muse/pool/mod.rs:100` nay ở khoảng dòng 145). Khi làm, tìm lại bằng grep.
+> **Số dòng trong tài liệu** ghi tại thời điểm 2026-10-31 và đã lệch. Khi làm, tìm lại bằng grep.
 
 Thuật ngữ thiết kế (module, interface, seam, adapter, depth) dùng theo nghĩa của skill `codebase-design`.
 
@@ -20,11 +20,10 @@ Thuật ngữ thiết kế (module, interface, seam, adapter, depth) dùng theo 
 | Chromium chạy ở đâu trên production? | Container riêng, không nằm trong image server |
 | Server điều khiển Chromium thế nào? | CDP qua Docker network nội bộ |
 | Máy dev chạy thế nào? | Server tự spawn Chromium cục bộ |
-| Tách crawl và Muse thế nào? | Hai browser process riêng. Cookie Muse không nằm cùng process với web lạ |
 | Tool crawl dùng browser thế nào? | Qua `fetch_rendered`, không bao giờ cầm CDP |
 | Có dùng `--no-sandbox` khi crawl không? | Không. Nếu không bật được sandbox thì dừng và xem lại phương án |
 
-**Mục đích sử dụng:** fallback lấy WSS của Muse (tier 3 khi gia hạn phiên), cùng các tool crawl. **Muse chỉ đăng nhập bằng import cookie** (`POST /api/admin/llm-gateway/accounts/cookie-import`); browser không bao giờ dùng để đăng nhập Muse (xem [mục 14.1](#141-quyết-định)).
+**Mục đích sử dụng:** các tool crawl (xem [mục 14.1](#141-quyết-định)).
 
 **Ngoài phạm vi:**
 - Screenshot, PDF, nhiều tab trong một session.
@@ -38,28 +37,20 @@ Thuật ngữ thiết kế (module, interface, seam, adapter, depth) dùng theo 
 
 ### 2.1. Nơi đang dùng Chromium
 
-| Caller | Mục đích | Vị trí |
-|---|---|---|
-| `SharedMusePool` | Fallback lấy WSS khi HTTP thất bại | `providers/llm/gateway/muse/pool/connect.rs:84` |
-| `MuseOAuthDriver::verify_and_renew_session` | Tier 3 khi gia hạn phiên | `services/llm_gateway/vendors/muse.rs:227` |
-| ~~`MuseOAuthDriver::poll_pkce_session`~~ | ~~Login tương tác, bắt cookie~~ — **đã gỡ khỏi code**; Muse chỉ import cookie | — |
+Caller còn lại trong server là `fetch_rendered` (tool `fetch_rendered_html`). Crate `news` cũng dùng module này. Các caller của vendor đã gỡ theo ADR 0170 không còn tồn tại.
 
-Phần tái dùng được là `muse/cdp/session.rs`, `muse/cdp/engine.rs` và hai trait trong `muse/cdp/mod.rs`. **Chưa có fake adapter** (kiểm 2026-11-25): test đi nhánh `#[cfg(test)]` đặt engine là `None`, nên tier 3 chưa có test nào. Riêng `muse/cdp/bootstrap.rs` chứa logic của Muse nên ở lại Muse.
+**Chưa có fake adapter** (kiểm 2026-11-25): test đi nhánh `#[cfg(test)]` đặt engine là `None`.
 
 ### 2.2. Vấn đề cần giải quyết
 
 | # | Vấn đề | Vị trí | Hậu quả |
 |---|---|---|---|
-| 1 | Mỗi pool tạo một `CdpBrowserEngine(19222)`, driver tạo thêm một engine cùng cổng | `muse/pool/mod.rs:100`, `vendors/muse.rs:64` | Engine mới kết nối xoá mọi context nó không sở hữu (`cdp/engine.rs:157`), có thể giết phiên đang chạy của engine khác |
-| 2 | Chromium do engine đã spawn nó giữ, với `kill_on_drop` | `cdp/engine.rs:84`, `muse/pool/mod.rs:92` | Xoay credential làm drop pool cũ, có thể kill Chromium đang được engine khác dùng |
-| 3 | Gắn vào bất kỳ process nào nghe trên cổng | `cdp/engine.rs:73`, `:250` | Cookie phiên có thể bị gửi cho process lạ. Thêm vào đó là `--remote-allow-origins=*` và profile ở đường dẫn temp đoán được |
-| 4 | Sự kiện CDP bị bỏ, `navigate` không chờ load | `cdp/session.rs:59`, `cdp/bootstrap.rs:79-83` | JS có thể chạy khi trang chưa load xong, kể cả trang challenge |
-| 5 | `cdp_port`, `headless` không có tác dụng | `gateway/config.rs:135`, `gateway/descriptor.rs:128` | UI cho chỉnh nhưng engine dùng hằng số 19222/19223 |
-| 6 | Image production không có Chromium | `docker/server.Dockerfile:32` | Trong Docker, fallback luôn lỗi (login tương tác không còn: Muse chỉ import cookie) |
-| 7 | Shutdown không đóng Chromium | `lifecycle.rs:363` | Engine nằm trong static nên có thể để lại process mồ côi, lần chạy sau gắn lại vào đó |
-| 8 | ~~Login bỏ dở không được dọn~~ (không còn: login tương tác đã gỡ) | `vendors/muse.rs:49-50`, `vendors/mod.rs` | Tab treo, `login_unavailable_states` chỉ tăng; `OAuthVendorDriver` không có hàm huỷ |
-| 9 | Không có test nào chạy `CdpSession`/`CdpBrowserEngine`, stderr bị bỏ, không giới hạn tab | `cdp/engine.rs:87` | Lỗi Chromium thật khó chẩn đoán, có thể lấn RAM của luồng voice |
-| 10 | `#[cfg(test)]` rẽ nhánh trong constructor production | `muse/pool/mod.rs:96-103`, `vendors/muse.rs:62-74` | Code production và test đi theo hai đường khác nhau |
+| 1 | Gắn vào bất kỳ process nào nghe trên cổng | `cdp/engine.rs:73`, `:250` | Cookie phiên có thể bị gửi cho process lạ. Thêm vào đó là `--remote-allow-origins=*` và profile ở đường dẫn temp đoán được |
+| 2 | Sự kiện CDP bị bỏ, `navigate` không chờ load | `cdp/session.rs:59`, `cdp/bootstrap.rs:79-83` | JS có thể chạy khi trang chưa load xong, kể cả trang challenge |
+| 3 | `cdp_port`, `headless` không có tác dụng | `gateway/config.rs:135`, `gateway/descriptor.rs:128` | UI cho chỉnh nhưng engine dùng hằng số 19222/19223 |
+| 4 | Image production không có Chromium | `docker/server.Dockerfile:32` | Trong Docker, fallback luôn lỗi |
+| 5 | Shutdown không đóng Chromium | `lifecycle.rs:363` | Engine nằm trong static nên có thể để lại process mồ côi, lần chạy sau gắn lại vào đó |
+| 6 | Không có test nào chạy `CdpSession`/`CdpBrowserEngine`, stderr bị bỏ, không giới hạn tab | `cdp/engine.rs:87` | Lỗi Chromium thật khó chẩn đoán, có thể lấn RAM của luồng voice |
 
 ### 2.3. Các ràng buộc phát hiện được
 
@@ -95,16 +86,13 @@ Crawl nghĩa là liên tục chạy code không đáng tin, nên các tiêu chí
 ```mermaid
 flowchart LR
     subgraph server["Container server"]
-        M["Muse: bootstrap, OAuth driver"] --> S["browser::shared()"]
         T["Tool fetch_rendered_html"] --> F["browser::crawl::fetch_rendered"]
         F --> S
         S --> R["BrowserRuntime"]
         R --> C["ConnectedBrowser"]
     end
     C -- "CDP qua browser-cdp" --> BC["Container browser-crawl"]
-    C -- "CDP qua browser-cdp" --> BM["Container browser-muse (profile tuỳ chọn)"]
     BC -- "browser-egress" --> I["Internet"]
-    BM -- "browser-egress" --> I
 ```
 
 Cấu trúc module:
@@ -120,7 +108,7 @@ crates/vela-server/src/browser/
 └── crawl.rs       # fetch_rendered: chính sách URL, giới hạn, trả HTML
 ```
 
-`cdp.rs` là internal seam: không caller nào ngoài module được dùng trực tiếp. Muse giữ `bootstrap.rs` vì nó biết về `__HATCH_GATEWAY_INIT__`. Module `browser` không biết gì về Muse.
+`cdp.rs` là internal seam: không caller nào ngoài module được dùng trực tiếp.
 
 ## 5. Interface
 
@@ -129,8 +117,6 @@ crates/vela-server/src/browser/
 pub enum BrowserRole {
     /// Mở web không đáng tin. Không bao giờ chứa cookie của người dùng.
     Crawl,
-    /// Chỉ mở site đã biết, được phép mang cookie (Muse fallback).
-    Trusted,
     /// Có cửa sổ để người dùng đăng nhập. Chỉ có ở máy dev.
     Interactive,
 }
@@ -251,14 +237,14 @@ Plugin crawl sau này gọi qua server, không nhận CDP. ADR 0101 coi plugin l
 
 ### 6.3. Crawl nhiều trang
 
-Đã thiết kế ở [web-crawl-design.md](web-crawl-design.md). Phần module `browser` cần thêm để phục vụ nó nằm ở [mục 14](#14-bổ-sung-2026-11-25-chỉ-dùng-obscura-muse-chỉ-import-cookie).
+Đã thiết kế ở [web-crawl-design.md](web-crawl-design.md). Phần module `browser` cần thêm để phục vụ nó nằm ở [mục 14](#14-bổ-sung-2026-11-25-chỉ-dùng-obscura).
 
 ## 7. Implementation bên trong module
 
 ### 7.1. `BrowserRuntime`
 
 - Một instance duy nhất cho toàn process, truy cập qua `browser::shared()` theo mẫu `OnceLock` của `SystemLogHub::global()`, vì `default_vendor_drivers()` và `GLOBAL_POOLS` đều là global.
-- `browser::init(config)` gọi trong `app::Startup` (ADR 0158). Khi chưa init, `shared()` trả về bản `Unavailable`. Gọi `init` lần nữa không panic, lần đầu thắng, vì test dựng app nhiều lần trong một process. Nhờ đó xoá được các nhánh `#[cfg(test)]` (lỗi 10), test vẫn truyền fake qua constructor.
+- `browser::init(config)` gọi trong `app::Startup` (ADR 0158). Khi chưa init, `shared()` trả về bản `Unavailable`. Gọi `init` lần nữa không panic, lần đầu thắng, vì test dựng app nhiều lần trong một process. Nhờ đó xoá được các nhánh `#[cfg(test)]`, test vẫn truyền fake qua constructor.
 - Giữ `Semaphore` theo `max_sessions`; hết chỗ sau `acquire_timeout` thì trả `Busy`.
 - `shutdown()` gọi từ `RuntimeLifecycle::shutdown` (`lifecycle.rs:363`).
 
@@ -271,7 +257,7 @@ Plugin crawl sau này gọi qua server, không nhận CDP. ADR 0101 coi plugin l
 
 ### 7.3. `LaunchedBrowser` (máy dev)
 
-- Bật bằng `--remote-debugging-port=0`, đọc `DevToolsActivePort` trong profile để lấy cổng. Cách này loại bỏ xung đột cổng và việc gắn vào process lạ (lỗi 1, 3).
+- Bật bằng `--remote-debugging-port=0`, đọc `DevToolsActivePort` trong profile để lấy cổng. Cách này loại bỏ việc gắn vào process lạ (lỗi 1).
 - Profile riêng mỗi lần chạy, quyền `0700`, xoá khi đóng. Không xoá lock file của profile khác.
 - Bỏ `--remote-allow-origins=*`, vì client Rust không gửi `Origin`. Cần xác nhận khi chạy thử.
 - Theo dõi `Child`: phát hiện process chết sớm, giữ phần cuối stderr để đưa vào `Unavailable`.
@@ -296,11 +282,6 @@ acquire_timeout_secs = 10
 kind = "connect"
 endpoint = "http://browser-crawl:9222"
 
-# Chỉ bật khi Cloudflare thực sự chặn fallback HTTP của Muse
-# [browser.trusted]
-# kind = "connect"
-# endpoint = "http://browser-muse:9222"
-
 # Máy dev
 # [browser.interactive]
 # kind = "launch"
@@ -311,16 +292,14 @@ endpoint = "http://browser-crawl:9222"
 
 Role không được cấu hình sẽ là `Unavailable`. `CHROMIUM_PATH` vẫn được dùng làm giá trị ghi đè cho `launch`.
 
-**Tách role `Trusted` khỏi `Crawl`:** không có cấu hình nào cho phép hai role trỏ về cùng một endpoint; `init` báo lỗi nếu gặp.
+**Hai role không chung endpoint:** không có cấu hình nào cho phép hai role trỏ về cùng một endpoint; `init` báo lỗi nếu gặp.
 
 ### 8.1. Gỡ `cdp_port` và `headless`
 
 Do `deny_unknown_fields`, phải làm theo hai bước:
 
-1. **Bản đầu:** giữ hai field trong `LlmGatewayConfig` với `#[serde(default, skip_serializing)]` và bỏ qua giá trị. Gỡ `effective_cdp_port`/`effective_headless` và điều kiện `cdp_port >= 1024` trong validate ở `gateway/config.rs`; gỡ khỏi `gateway/descriptor.rs` (Admin UI render form từ đây), `MuseCatalogOptions`, `provider_catalog/discovery.rs`, `provider_catalog/resolved.rs`, `agent_settings/gateway_executor.rs`, `services/llm_gateway/hub/pools.rs`, `gateway/provider/mod.rs`, `vendors/muse.rs`, và các test.
+1. **Bản đầu:** giữ hai field trong `LlmGatewayConfig` với `#[serde(default, skip_serializing)]` và bỏ qua giá trị. Gỡ `effective_cdp_port`/`effective_headless` và điều kiện `cdp_port >= 1024` trong validate ở `gateway/config.rs`; gỡ khỏi `gateway/descriptor.rs` (Admin UI render form từ đây), `provider_catalog/discovery.rs`, `provider_catalog/resolved.rs`, `agent_settings/gateway_executor.rs`, `services/llm_gateway/hub/pools.rs`, `gateway/provider/mod.rs`, và các test.
 2. **Bản sau:** khi `config_json` đã được ghi lại không còn hai field, xoá hẳn khỏi struct.
-
-**Cần kiểm tra:** `provider_catalog/resolved.rs:72` dùng `muse_options.is_some()`, và `discovery.rs:197` tính giá trị này một phần từ `cdp_port`/`headless`. Khi gỡ phải giữ nguyên hành vi với provider chỉ đặt `account_concurrency`.
 
 ## 9. Triển khai trên homelab
 
@@ -367,15 +346,6 @@ services:
         ipv4_address: 172.30.51.10
       browser-egress: {}
 
-  browser-muse:
-    <<: *browser
-    profiles: [muse-browser]
-    mem_limit: 1g
-    networks:
-      browser-cdp:
-        ipv4_address: 172.30.51.11
-      browser-egress: {}
-
 networks:
   browser-cdp:
     internal: true
@@ -401,29 +371,15 @@ done
 
 # Browser không được chủ động mở kết nối sang server; server gọi browser vẫn được
 iptables -I DOCKER-USER -s 172.30.51.10 -d 172.30.51.2 -m conntrack --ctstate NEW -j DROP
-iptables -I DOCKER-USER -s 172.30.51.11 -d 172.30.51.2 -m conntrack --ctstate NEW -j DROP
 ```
 
 Rule phải được lưu qua reboot, ví dụ bằng `iptables-persistent` hoặc một systemd unit chạy sau Docker. Rule thứ hai chỉ có hiệu lực khi lưu lượng cùng bridge đi qua iptables (`br_netfilter`), nên bắt buộc phải kiểm chứng ở Phase 0.
 
 **Rủi ro đã biết:** `fetch_html` hiện gọi `curl` ngay trong container server, không đi qua các lớp này. Tôi không thấy dấu hiệu chặn IP private khi lọc nhanh `tools/web.rs`, nhưng chưa đọc hết file. Đây là rủi ro SSRF sẵn có, nằm ngoài phạm vi tài liệu này.
 
-### 9.4. Login Muse trên homelab
+## 10. Thay đổi phía provider (đã gỡ)
 
-**Thay bằng mục 14.1:** Muse chỉ đăng nhập bằng import cookie ở mọi môi trường (homelab lẫn máy dev). Admin dán cookie `hatch_sess`, `hatch_gw`, `hatch_vml`, `hatch_native_auth_device` hoặc JSON export từ Cookie-Editor; hint trong Admin Web (`llmGateway.oauthModal.cookieHint`) đã nói đúng như vậy. Không còn luồng mở cửa sổ, không còn vấn đề hint sai.
-
-## 10. Thay đổi phía Muse
-
-| Vị trí | Thay đổi |
-|---|---|
-| `muse/cdp/` | Xoá; `bootstrap.rs` chuyển thành `muse/browser_bootstrap.rs` |
-| `extract_wss_via_chromium` | Nhận `&dyn Browser`, dùng role `Trusted`, `WaitUntil::Load`, thu gọn phần dọn dẹp về `session.close()` |
-| `muse/pool/mod.rs:96-103` | Bỏ tạo engine; dùng `browser::shared()`, fake truyền qua `new_with_options` |
-| `vendors/muse.rs:36-40, 62-74` | Bỏ hằng số cổng và hai engine |
-| ~~`login_pages`, `login_unavailable_states`, `abandon_pkce_session`~~ | **Bỏ khỏi phạm vi:** login tương tác của Muse đã gỡ, Muse chỉ import cookie. Role `Interactive` không còn |
-| Test tier 3 | Chưa có; viết mới qua fake của module `browser` |
-
-Khi `Trusted` chưa cấu hình, tier 3 báo `Unavailable` và đi theo nhánh lỗi sẵn có của tier này. Log một lần rõ ràng là fallback đang tắt.
+Các thay đổi phía provider đã làm theo ADR 0170; mục này không còn việc cần làm.
 
 ## 11. Kiểm thử
 
@@ -431,7 +387,7 @@ Mọi lần chạy đều qua `scripts/agent-test.sh`; chạy `targeted` trướ
 
 | Tầng | Cách kiểm | Nội dung |
 |---|---|---|
-| Caller của `Browser` | Fake adapter, trong bộ nhớ | Luồng Muse, `fetch_rendered`, xử lý từng `BrowserError`, chính sách URL |
+| Caller của `Browser` | Fake adapter, trong bộ nhớ | `fetch_rendered`, xử lý từng `BrowserError`, chính sách URL |
 | `BrowserRuntime` | Fake adapter | Giới hạn session, `Busy`, role chưa cấu hình, invariant cookie của `Crawl` |
 | `cdp.rs` | WebSocket server giả trong test | Ghép response, timeout, đóng kết nối, sự kiện |
 | Hai adapter | Chromium thật và HTTP server local | Load thật, status, cookie, cô lập giữa hai session, chặn resource, crash rồi phục hồi, shutdown không sót process |
@@ -464,15 +420,14 @@ Sau Phase 0, ghi quyết định thành ADR mới trong `docs/adr/` và cập nh
 
 - Tạo module với interface mới và fake adapter, chuyển `CdpSession`.
 - `LaunchedBrowser` thay `CdpBrowserEngine`.
-- Muse dùng `browser::shared()`, xoá `muse/cdp/`.
-- **Xong khi:** test Muse qua fake đều pass, toàn process chỉ còn một runtime. Giải quyết lỗi 1, 2, 3, 7, 10.
+- **Xong khi:** test qua fake đều pass, toàn process chỉ còn một runtime. Giải quyết lỗi 1 và 5.
 
 ### Phase 2 — Sự kiện CDP và `ConnectedBrowser`
 
-- Thêm sự kiện, `WaitUntil`, `PageLoad`, sửa bootstrap Muse.
+- Thêm sự kiện, `WaitUntil`, `PageLoad`.
 - Thêm `ConnectedBrowser`, phần `[browser]` trong config, gắn vào `RuntimeLifecycle`.
 - Đưa Dockerfile và compose từ PoC vào repo.
-- **Xong khi:** test Chromium thật pass với cả hai adapter. Giải quyết lỗi 4, 6, 9.
+- **Xong khi:** test Chromium thật pass với cả hai adapter. Giải quyết lỗi 2, 4, 6.
 
 ### Phase 3 — Lớp crawl
 
@@ -482,8 +437,8 @@ Sau Phase 0, ghi quyết định thành ADR mới trong `docs/adr/` và cập nh
 ### Phase 4 — Dọn cấu hình và UI
 
 - Gỡ `cdp_port`/`headless` theo [mục 8.1](#81-gỡ-cdp_port-và-headless).
-- Thêm `abandon_pkce_session`, Admin UI hiển thị theo `availability`, sửa hint i18n.
-- **Xong khi:** `config_json` cũ vẫn đọc được. Giải quyết lỗi 5 (lỗi 8 không còn vì không có login tương tác).
+- Admin UI hiển thị theo `availability`, sửa hint i18n.
+- **Xong khi:** `config_json` cũ vẫn đọc được. Giải quyết lỗi 3.
 
 Phase 3 và Phase 4 độc lập nhau, có thể đổi thứ tự.
 
@@ -497,24 +452,21 @@ Phase 3 và Phase 4 độc lập nhau, có thể đổi thứ tự.
 | Trang độc tốn CPU hoặc RAM | Thấp | Giới hạn của container, timeout và `max_sessions` |
 | Debian bookworm không có đúng gói như dự kiến | Thấp | Phát hiện ngay khi build ở Phase 0 |
 
-## 14. Bổ sung 2026-11-25: chỉ dùng obscura, Muse chỉ import cookie
+## 14. Bổ sung 2026-11-25: chỉ dùng obscura
 
-Phần này **thay** các quyết định ở mục 1–13 về engine, role `Interactive`, `LaunchedBrowser`, image Chromium và login tương tác của Muse. Phần còn lại (interface, runtime, `ConnectedBrowser`, network, firewall, lớp crawl) giữ nguyên.
+Phần này **thay** các quyết định ở mục 1–13 về engine, role `Interactive`, `LaunchedBrowser`, image Chromium và login tương tác. Phần còn lại (interface, runtime, `ConnectedBrowser`, network, firewall, lớp crawl) giữ nguyên.
 
 ### 14.1. Quyết định
 
 | Câu hỏi | Quyết định |
 |---|---|
 | Engine | **Chỉ obscura** (`obscura serve`), cho mọi role. Không dùng Chromium |
-| Role | `Crawl`, `Trusted` (Muse), `SiteAuth` (crawl có đăng nhập). **Bỏ `Interactive`** |
-| Muse đăng nhập thế nào? | **Chỉ import cookie** qua `import_cookie_session` (đã có trong code). Không có login tương tác |
+| Role | `Crawl`, `SiteAuth` (crawl có đăng nhập). **Bỏ `Interactive`** |
 | Crawl Flow có cửa sổ đăng nhập không? | Không. `captured_cookies` chỉ bằng import cookie (xem [web-crawl-design.md](web-crawl-design.md)) |
 | Adapter | Chỉ `ConnectedBrowser` + fake. **Bỏ `LaunchedBrowser`** |
 | Máy dev | Chạy obscura bằng Docker (service trong `compose.yaml`) hoặc binary, server nối qua `kind = "connect"` |
 | Sandbox | Obscura không có sandbox đa process như Chromium. **Container là lớp cô lập duy nhất**, chấp nhận bằng ADR ở Phase 0 |
 | Tên engine trong code/config | Không có. Code và config chỉ có role và endpoint; tên obscura chỉ xuất hiện trong Dockerfile/compose |
-
-**Hiện trạng đã khác mục 2 và 10:** `login_pages`, `login_unavailable_states` và `poll_pkce_session` của Muse đã không còn trong code. Muse hiện chỉ dùng `CdpBrowserEngine` cho fallback tier 3 (`extract_wss_via_chromium`) và pool.
 
 ### 14.2. Phần bị thay ở mục 1–13
 
@@ -525,7 +477,6 @@ Phần này **thay** các quyết định ở mục 1–13 về engine, role `In
 | 5 | `BrowserRole::Interactive` | Bỏ |
 | 7.3 | `LaunchedBrowser` | Bỏ. Seam `Browser` vẫn là seam thật với hai adapter: `ConnectedBrowser` và fake |
 | 8 | `[browser.interactive]`, `kind = "launch"`, `CHROMIUM_PATH` | Bỏ; chỉ `kind = "connect"` |
-| 9.4 | Login Muse bằng dán cookie trên homelab | Áp dụng cho mọi môi trường |
 | 10 | `login_pages`, `abandon_pkce_session`, `login_unavailable_states` | Không còn việc gì: code đã gỡ |
 | 11 | Test Chromium thật qua `BROWSER_TEST_EXECUTABLE` | Test qua `BROWSER_TEST_ENDPOINT` trỏ tới obscura |
 | 12 Phase 0 #2 | Kiểm `chrome://sandbox` | Kiểm cứng hoá container (14.4) |
@@ -536,8 +487,6 @@ Phần này **thay** các quyết định ở mục 1–13 về engine, role `In
 pub enum BrowserRole {
     /// Mở web không đáng tin. Không bao giờ chứa cookie.
     Crawl,
-    /// Chỉ mở site đã biết, được mang cookie (Muse fallback).
-    Trusted,
     /// Mở site đã khai báo trong một Crawl Flow, được mang cookie của flow đó.
     SiteAuth,
 }
@@ -581,7 +530,7 @@ pub enum BrowserError {
 }
 ```
 
-`cookies()` dùng dạng này ngay từ Phase 1 để Muse chỉ chuyển một lần; Muse chuyển `Vec<BrowserCookie>` về map tên → giá trị ở phía Muse. `SecretString` là kiểu sẵn có ở `config/providers.rs`. `call_function` và `cookies()` đầy đủ có caller là `site_auth` của crawl (login `form`, lưu cookie jar).
+`cookies()` dùng dạng này ngay từ Phase 1. `SecretString` là kiểu sẵn có ở `config/providers.rs`. `call_function` và `cookies()` đầy đủ có caller là `site_auth` của crawl (login `form`, lưu cookie jar).
 
 ### 14.4. Container obscura
 
@@ -603,7 +552,7 @@ ENTRYPOINT ["/usr/local/bin/obscura", "serve", "--port", "9222"]
 1. User không phải root, `read_only: true`, `tmpfs` cho thư mục tạm, `cap_drop: [ALL]`, `security_opt: [no-new-privileges:true]`, seccomp mặc định của Docker.
 2. Không mount secret, `data/`, socket Docker hay thư mục nào của server.
 3. Network và firewall ở mục 9.2–9.3 giữ nguyên cho mọi container browser.
-4. Mỗi role một container (`browser-crawl`, `browser-site-auth`, `browser-muse`); không hai role chung endpoint.
+4. Mỗi role một container (`browser-crawl`, `browser-site-auth`); không hai role chung endpoint.
 5. Giới hạn `mem_limit`, `cpus`, `pids_limit` chốt bằng số đo ở Phase 0.
 6. Pin image theo digest; nâng phiên bản obscura là một thay đổi có review, chạy lại script kiểm tra Phase 0 và bộ test browser thật.
 
@@ -619,7 +568,6 @@ ENTRYPOINT ["/usr/local/bin/obscura", "serve", "--port", "9222"]
 
 | Rủi ro | Mức | Cách xử lý |
 |---|---|---|
-| Fallback tier 3 của Muse (Cloudflare) không qua được trên obscura | Trung bình | Kiểm ở Phase 0. Không qua thì `Trusted` coi như không cấu hình: tier 3 báo `Unavailable` theo nhánh lỗi sẵn có, Muse dựa vào HTTP và import cookie |
 | CDP của obscura lệch chuẩn ở chỗ module cần (context, cookie, lifecycle, `Fetch`) | Trung bình | Kiểm ở Phase 0. Xử lý trong `cdp.rs`/`ConnectedBrowser` bằng dò khả năng, không rẽ nhánh theo tên engine |
 | Lỗ hổng trong V8 hay obscura, không có sandbox đa process | Trung bình | Điều kiện container ở 14.4, firewall, nâng phiên bản có kiểm |
 | Obscura là dự án 0.1.x, có thể đổi hành vi | Trung bình | Pin digest, bộ test browser thật chạy được với endpoint |
@@ -639,19 +587,14 @@ endpoint = "http://browser-crawl:9222"
 [browser.site_auth]
 kind = "connect"
 endpoint = "http://browser-site-auth:9222"
-
-# Chỉ bật khi cần fallback tier 3 của Muse
-# [browser.trusted]
-# kind = "connect"
-# endpoint = "http://browser-muse:9222"
 ```
 
 Máy dev dùng cùng cấu hình, endpoint trỏ tới container obscura trong `compose.yaml` hoặc `http://127.0.0.1:<port>` khi chạy binary.
 
 ### 14.8. Lộ trình sau bổ sung
 
-- **Phase 0:** PoC obscura: CDP, cứng hoá container, firewall, RAM, Muse bootstrap trên obscura. Ghi ADR.
-- **Phase 1:** interface, runtime, fake, `cdp.rs`, `ConnectedBrowser`; chuyển Muse sang `browser::shared()`, xoá `muse/cdp/`.
+- **Phase 0:** PoC obscura: CDP, cứng hoá container, firewall, RAM. Ghi ADR.
+- **Phase 1:** interface, runtime, fake, `cdp.rs`, `ConnectedBrowser`.
 - **Phase 2:** `WaitUntil`/`PageLoad`, image và compose, test với endpoint thật.
 - **Phase 3:** `fetch_rendered` và tool `fetch_rendered_html`.
 - **Phase 4:** gỡ `cdp_port`/`headless`.

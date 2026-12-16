@@ -355,7 +355,7 @@ impl Database {
                     let secret_ref = credentials::reference(
                         &format!("provider:{key}"),
                         credential.as_deref(),
-                        secrets::provider_secret_env_for_config(&key, &adapter, &config_json),
+                        secrets::provider_secret_env(&key, &adapter),
                     );
                     DesiredProvider {
                         id,
@@ -390,11 +390,7 @@ impl Database {
                 let secret_ref = crate::database::credentials::reference(
                     &format!("provider:{key}"),
                     credential.as_deref(),
-                    crate::database::secrets::provider_secret_env_for_config(
-                        &key,
-                        &adapter,
-                        &config_json,
-                    ),
+                    crate::database::secrets::provider_secret_env(&key, &adapter),
                 );
                 Some(DesiredProvider {
                     id,

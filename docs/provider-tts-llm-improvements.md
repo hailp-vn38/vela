@@ -332,5 +332,5 @@ Mọi adapter TTS chạy qua cùng một bộ contract test; `chillaudio_ws`, `v
 ## Ngoài phạm vi
 
 - Provider ASR, VAD và Speaker. Chúng dùng chung registry nên hưởng lợi từ mục 4, nhưng tài liệu này không đánh giá interface của chúng.
-- Nội bộ `llm_gateway` (Muse, OAuth, account pool).
+- Nội bộ `llm_gateway` (OAuth, account pool).
 - Thay đổi chính sách retry. ADR 0023 và ADR 0133 giữ nguyên; mục 1 chỉ làm cho adapter `openai` cung cấp đúng đầu vào cho chính sách đã có.

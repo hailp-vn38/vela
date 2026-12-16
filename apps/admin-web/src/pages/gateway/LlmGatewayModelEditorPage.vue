@@ -6,9 +6,9 @@ import { useRoute, useRouter } from 'vue-router'
 import { formatApiError } from '@/api/errors'
 import { llmGatewayApi } from '@/api/llm-gateway'
 import type {
-  GatewayAccountView,
+  GatewayModelInput,
+  GatewayModelView,
   GatewayPoolDetailView,
-  GatewayPoolModelView,
   GatewayVendor,
   GatewayVendorInfo,
   GatewayVendorModelPreset,
@@ -26,29 +26,26 @@ const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
 
-const providerKeyParam = computed(() =>
-  route.params.providerKey ? String(route.params.providerKey) : '',
-)
+const modelIdParam = computed(() => (route.params.modelId ? String(route.params.modelId) : ''))
 const isCreateMode = computed(
-  () => route.name === 'llm-gateway-model-create' || !providerKeyParam.value,
+  () => route.name === 'llm-gateway-model-create' || !modelIdParam.value,
 )
 
 const vendors = ref<GatewayVendorInfo[]>([])
-const accounts = ref<GatewayAccountView[]>([])
 const poolDetailsByVendor = ref<Partial<Record<GatewayVendor, GatewayPoolDetailView>>>({})
-const existingModel = ref<GatewayPoolModelView | null>(null)
+const existingModel = ref<GatewayModelView | null>(null)
 
 const selectedVendor = ref<GatewayVendor>('openai_codex')
 const modelId = ref('')
 const displayName = ref('')
-const gatewayBinding = ref('pool:openai_codex')
-const baseUrl = ref('')
 const tags = ref<string[]>(['chat'])
 const reasoningEffort = ref('')
 const maxTokens = ref<string | number>(8192)
 const contextLimitTokens = ref<string | number>(128000)
 const temperaturePercent = ref<string | number>('')
-const timeoutMs = ref<number>(60000)
+const firstByteMs = ref<string | number>('')
+const idleMs = ref<string | number>('')
+const maxTotalMs = ref<string | number>('')
 const enabled = ref(true)
 
 const loading = ref(true)
@@ -59,10 +56,6 @@ useErrorToast(() => errorMessage.value, { retry: () => load() })
 
 const vendorInfo = computed(
   () => vendors.value.find((v) => v.vendor === selectedVendor.value) ?? null,
-)
-
-const vendorAccounts = computed(() =>
-  accounts.value.filter((a) => a.vendor === selectedVendor.value),
 )
 
 const currentPresets = computed<GatewayVendorModelPreset[]>(
@@ -83,7 +76,6 @@ function applyPreset(preset: GatewayVendorModelPreset) {
     preset.default_temperature_percent != null
       ? String(preset.default_temperature_percent)
       : ''
-  timeoutMs.value = preset.default_timeout_ms ?? 60000
 }
 
 function toggleTag(tag: string) {
@@ -110,13 +102,11 @@ async function ensurePoolDetail(vendor: GatewayVendor) {
   }
 }
 
-function populateFromExisting(m: GatewayPoolModelView) {
+function populateFromExisting(m: GatewayModelView) {
   existingModel.value = m
   selectedVendor.value = m.vendor
   modelId.value = m.model
   displayName.value = m.display_name
-  gatewayBinding.value = m.gateway_binding
-  baseUrl.value = m.base_url ?? ''
   tags.value = m.tags.length ? [...m.tags] : ['chat']
   reasoningEffort.value = m.reasoning_effort ?? ''
   maxTokens.value = m.max_tokens != null ? String(m.max_tokens) : ''
@@ -124,7 +114,9 @@ function populateFromExisting(m: GatewayPoolModelView) {
     m.context_limit_tokens != null ? String(m.context_limit_tokens) : ''
   temperaturePercent.value =
     m.temperature_percent != null ? String(m.temperature_percent) : ''
-  timeoutMs.value = m.timeout_ms || 60000
+  firstByteMs.value = m.first_byte_ms != null ? String(m.first_byte_ms) : ''
+  idleMs.value = m.idle_ms != null ? String(m.idle_ms) : ''
+  maxTotalMs.value = m.max_total_ms != null ? String(m.max_total_ms) : ''
   enabled.value = m.enabled
 }
 
@@ -132,12 +124,8 @@ async function load() {
   loading.value = true
   errorMessage.value = ''
   try {
-    const [vendorRes, accountRes] = await Promise.all([
-      llmGatewayApi.listVendors(),
-      llmGatewayApi.listAccounts(),
-    ])
+    const vendorRes = await llmGatewayApi.listVendors()
     vendors.value = vendorRes.vendors
-    accounts.value = accountRes.accounts
 
     const queryVendor = String(route.query.vendor || '') as GatewayVendor
     if (isCreateMode.value) {
@@ -146,7 +134,6 @@ async function load() {
         vendorRes.vendors[0]?.vendor ??
         'openai_codex'
       selectedVendor.value = initialVendor
-      gatewayBinding.value = `pool:${initialVendor}`
       const detail = await ensurePoolDetail(initialVendor)
       const presetQuery = String(route.query.preset || '').trim()
       if (presetQuery && detail) {
@@ -159,11 +146,10 @@ async function load() {
         }
       }
     } else {
-      let found: GatewayPoolModelView | null = null
+      const rowId = Number(modelIdParam.value)
+      let found: GatewayModelView | null = null
       for (const v of vendorRes.vendors) {
-        const match = (v.models ?? []).find(
-          (m) => m.provider_key === providerKeyParam.value,
-        )
+        const match = (v.models ?? []).find((m) => m.id === rowId)
         if (match) {
           found = match
           break
@@ -171,8 +157,7 @@ async function load() {
       }
       if (!found && queryVendor) {
         const detail = await ensurePoolDetail(queryVendor)
-        found =
-          detail?.models.find((m) => m.provider_key === providerKeyParam.value) ?? null
+        found = detail?.models.find((m) => m.id === rowId) ?? null
       }
       if (found) {
         populateFromExisting(found)
@@ -188,7 +173,6 @@ async function load() {
 
 function onVendorChange() {
   if (!isCreateMode.value) return
-  gatewayBinding.value = `pool:${selectedVendor.value}`
   void ensurePoolDetail(selectedVendor.value)
 }
 
@@ -212,29 +196,28 @@ async function saveModel() {
 
   saving.value = true
   errorMessage.value = ''
-  const payload = {
-    model: trimmedModel,
+  const payload: GatewayModelInput = {
+    model_ref: `${selectedVendor.value}/${trimmedModel}`,
     display_name: displayName.value.trim() || trimmedModel,
-    gateway_binding: gatewayBinding.value.trim() || `pool:${selectedVendor.value}`,
-    base_url: baseUrl.value.trim() || null,
     tags: tags.value,
     reasoning_effort: reasoningEffort.value.trim() || null,
     max_tokens: parseOptionalInt(maxTokens.value),
     context_limit_tokens: parseOptionalInt(contextLimitTokens.value),
     temperature_percent: parseOptionalInt(temperaturePercent.value),
-    timeout_ms: Number(timeoutMs.value) || 60000,
+    first_byte_ms: parseOptionalInt(firstByteMs.value),
+    idle_ms: parseOptionalInt(idleMs.value),
+    max_total_ms: parseOptionalInt(maxTotalMs.value),
+    // Not edited here, but a PUT replaces the whole row, so keep what the row already holds.
+    timeout_profile: existingModel.value?.timeout_profile ?? null,
+    options: existingModel.value?.options ?? null,
     enabled: enabled.value,
   }
 
   try {
     if (isCreateMode.value) {
-      await llmGatewayApi.createPoolModel(selectedVendor.value, payload)
+      await llmGatewayApi.createModel(payload)
     } else if (existingModel.value) {
-      await llmGatewayApi.updatePoolModel(
-        selectedVendor.value,
-        existingModel.value.provider_key,
-        payload,
-      )
+      await llmGatewayApi.replaceModel(existingModel.value.id, payload)
     }
     goBack()
   } catch (cause) {
@@ -249,10 +232,7 @@ async function confirmDeleteModel() {
   saving.value = true
   errorMessage.value = ''
   try {
-    await llmGatewayApi.deletePoolModel(
-      existingModel.value.vendor,
-      existingModel.value.provider_key,
-    )
+    await llmGatewayApi.deleteModel(existingModel.value.id)
     deleteOpen.value = false
     goBack()
   } catch (cause) {
@@ -280,7 +260,7 @@ function goBack() {
 }
 
 watch(
-  () => [route.name, route.params.providerKey, route.query.vendor, route.query.preset],
+  () => [route.name, route.params.modelId, route.query.vendor, route.query.preset],
   () => {
     void load()
   },
@@ -395,23 +375,6 @@ onMounted(() => {
               />
             </label>
 
-            <label class="block space-y-1">
-              <span class="text-xs font-semibold">Gateway Binding</span>
-              <select
-                v-model="gatewayBinding"
-                data-model-field="binding"
-                class="admin-input font-mono text-xs"
-              >
-                <option :value="`pool:${selectedVendor}`">pool:{{ selectedVendor }}</option>
-                <option
-                  v-for="acc in vendorAccounts"
-                  :key="acc.account_key"
-                  :value="`account:${acc.account_key}`"
-                >
-                  account:{{ acc.account_key }} ({{ acc.label }})
-                </option>
-              </select>
-            </label>
           </div>
 
           <div class="h-px bg-border/60" />
@@ -498,26 +461,41 @@ onMounted(() => {
             </label>
 
             <label class="block space-y-1">
-              <span class="text-xs font-semibold">Timeout (ms)</span>
+              <span class="text-xs font-semibold">First-byte timeout (ms)</span>
               <input
-                v-model.number="timeoutMs"
-                data-model-field="timeout"
+                v-model="firstByteMs"
+                data-testid="pool-model-first-byte-input"
+                data-model-field="first_byte"
                 type="number"
-                min="1000"
+                min="1"
                 class="admin-input text-xs"
               />
             </label>
 
             <label class="block space-y-1">
-              <span class="text-xs font-semibold">{{ t('llmGateway.modelModal.baseUrl') }}</span>
+              <span class="text-xs font-semibold">Idle timeout (ms)</span>
               <input
-                v-model="baseUrl"
-                data-testid="pool-model-base-url-input"
-                data-model-field="baseUrl"
-                class="admin-input font-mono text-xs"
-                :placeholder="t('llmGateway.modelModal.baseUrlPlaceholder')"
+                v-model="idleMs"
+                data-testid="pool-model-idle-input"
+                data-model-field="idle"
+                type="number"
+                min="1"
+                class="admin-input text-xs"
               />
             </label>
+
+            <label class="block space-y-1">
+              <span class="text-xs font-semibold">Max total time (ms)</span>
+              <input
+                v-model="maxTotalMs"
+                data-testid="pool-model-max-total-input"
+                data-model-field="max_total"
+                type="number"
+                min="1"
+                class="admin-input text-xs"
+              />
+            </label>
+
           </div>
         </section>
       </div>
@@ -564,12 +542,8 @@ onMounted(() => {
                 <dd class="text-foreground">{{ vendorInfo?.display_name || selectedVendor }}</dd>
               </div>
               <div class="flex items-center justify-between py-2">
-                <dt class="text-muted-foreground">Binding</dt>
-                <dd class="font-mono text-foreground">{{ gatewayBinding }}</dd>
-              </div>
-              <div class="flex items-center justify-between py-2">
-                <dt class="text-muted-foreground">Template usage</dt>
-                <dd class="text-foreground">{{ existingModel?.template_usage_count ?? 0 }}</dd>
+                <dt class="text-muted-foreground">Model ref</dt>
+                <dd class="font-mono text-foreground">{{ existingModel?.model_ref ?? `${selectedVendor}/${modelId}` }}</dd>
               </div>
             </dl>
 
@@ -591,7 +565,7 @@ onMounted(() => {
               size="sm"
               class="w-full border-danger/30 text-danger hover:bg-danger/10"
               data-action="ask-delete-model"
-              :disabled="saving || existingModel.template_usage_count > 0"
+              :disabled="saving"
               @click="deleteOpen = true"
             >
               <Trash2 class="size-4" aria-hidden="true" />
@@ -614,7 +588,7 @@ onMounted(() => {
       :title="t('llmGateway.modelDelete.title')"
       :description="
         existingModel
-          ? `${existingModel.display_name} (${existingModel.model} · ${existingModel.provider_key})`
+          ? `${existingModel.display_name} (${existingModel.model_ref})`
           : ''
       "
       :confirm-label="t('llmGateway.modelDelete.confirm')"

@@ -82,7 +82,7 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 
 ## Library crates
 
-`crates/orchestrator` (agent and Task runtime), `crates/wiki` (vault, index, sync, wiki tools), and `crates/news` (RSS collection and article details) are workspace crates: change and test them directly. Build the `wiki-mcp` binary with `cargo build -p wiki --features mcp --bin wiki-mcp`.
+`crates/orchestrator` (agent and Task runtime), `crates/wiki` (vault, index, sync, wiki tools), `crates/news` (RSS collection and article details), and `crates/llm-gateway` (LLM Gateway accounts, leases, wire HTTP, the `llm_gateway_models` catalog and the `Gateway` facade) are workspace crates: change and test them directly. Build the `wiki-mcp` binary with `cargo build -p wiki --features mcp --bin wiki-mcp`.
 
 ### Issue tracker
 

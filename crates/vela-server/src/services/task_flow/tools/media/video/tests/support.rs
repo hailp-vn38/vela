@@ -37,7 +37,7 @@ impl DurablePhase4Backend {
             width,
             height,
             duration_secs: dur,
-            provider: "muse".to_string(),
+            provider: "video-provider".to_string(),
             clips: vec![GeneratedVideoClip {
                 filename: req.filename.clone(),
                 mime_type: "video/mp4".to_string(),
@@ -279,7 +279,7 @@ pub(super) async fn seed_crashed_video_invocation(
     sqlx::query(
         "INSERT INTO tool_operations(id, invocation_id, provider_ref, remote_session_id, \
          continuation_key, batch_index, batch_paths_json, user_turns_before, status, result_json, deadline_at) \
-         VALUES('op-vid-1', 'inv-vid-1', 'muse', ?1, ?2, ?3, ?4, ?5, ?6, ?7, 9999999999)",
+         VALUES('op-vid-1', 'inv-vid-1', 'video-provider', ?1, ?2, ?3, ?4, ?5, ?6, ?7, 9999999999)",
     )
     .bind(remote_session_id)
     .bind(&session_id)

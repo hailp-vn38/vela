@@ -1,26 +1,22 @@
 use orchestrator::{GatewayError, ModelProvider, ModelRequest};
 
 use crate::{
-    providers::{
-        ProviderBuildContext,
-        llm::{
-            LlmError,
-            gateway::provider::{GatewayCallStream, new_call_detail_sink},
-        },
-    },
+    providers::ProviderBuildContext, providers::llm::LlmError,
     services::provider::health::HealthSignalKind,
 };
+use ::llm_gateway::{GatewayCallStream, wire::new_call_detail_sink};
 
 use super::{
     super::agent_settings::ResolvedLlmProvider,
     convert::llm_request,
     direct::DirectRoute,
-    gateway::{GatewayRoute, call_error},
+    gateway::{GatewayModelRoute, model_call_error},
     observe::CallFailure,
 };
 
 pub(super) enum Route {
-    Gateway(Box<GatewayRoute>),
+    /// A `gateway:<model ref>` entry.
+    GatewayModel(Box<GatewayModelRoute>),
     Direct(DirectRoute),
     Unavailable,
 }
@@ -30,9 +26,6 @@ impl Route {
         entry: &ResolvedLlmProvider,
         context: &ProviderBuildContext,
     ) -> (ModelProvider, Self) {
-        let binding = entry
-            .gateway_binding()
-            .map(|binding| binding.as_config_string());
         let endpoint = url::Url::parse(&entry.base_url).ok().map(|mut url| {
             // User information and query credentials are outside the route identity.
             let _ = url.set_username("");
@@ -41,18 +34,30 @@ impl Route {
             url.set_fragment(None);
             url
         });
-        let fingerprint = serde_json::json!([entry.adapter, entry.model, endpoint, binding]);
-        let fingerprint = super::super::skills::sha256_hex(fingerprint.to_string().as_bytes());
-        let provider = ModelProvider::new(entry.provider_ref.clone(), fingerprint);
-        let route = if binding.is_some() {
-            GatewayRoute::new(entry, context)
-                .map(|route| Self::Gateway(Box::new(route)))
-                .unwrap_or(Self::Unavailable)
+        let (identity, route) = if let Some(model) = &entry.gateway_model {
+            let route = GatewayModelRoute::new(model, entry, context)
+                .map(|route| Self::GatewayModel(Box::new(route)))
+                .unwrap_or(Self::Unavailable);
+            (
+                serde_json::json!(["gateway", model.to_string(), endpoint]),
+                route,
+            )
         } else {
-            DirectRoute::new(entry)
+            // The fourth element was the legacy gateway binding. It is always null now, and stays so
+            // that the identity of a direct route is unchanged.
+            let identity = serde_json::json!([
+                entry.adapter,
+                entry.model,
+                endpoint,
+                serde_json::Value::Null
+            ]);
+            let route = DirectRoute::new(entry)
                 .map(Self::Direct)
-                .unwrap_or(Self::Unavailable)
+                .unwrap_or(Self::Unavailable);
+            (identity, route)
         };
+        let fingerprint = super::super::skills::sha256_hex(identity.to_string().as_bytes());
+        let provider = ModelProvider::new(entry.provider_ref.clone(), fingerprint);
         (provider, route)
     }
 
@@ -62,21 +67,10 @@ impl Route {
         request: &ModelRequest,
     ) -> Result<GatewayCallStream, CallFailure> {
         match self {
-            Self::Gateway(route) => {
-                let mut config = route.config.clone();
-                let mut wire_request = llm_request(request);
-                let generation = wire_request.generation.take().unwrap_or_default();
-                config.model = request.model_id.trim().to_owned();
-                config.max_tokens = generation.max_tokens.or(config.max_tokens);
-                config.reasoning_effort = generation.reasoning_effort.or(config.reasoning_effort);
-                config.temperature_percent = generation
-                    .temperature_percent
-                    .or(config.temperature_percent);
-                route
-                    .open(&config, &wire_request, true)
-                    .await
-                    .map_err(call_error)
-            }
+            Self::GatewayModel(route) => route
+                .open(&llm_request(request))
+                .await
+                .map_err(model_call_error),
             Self::Direct(route) => {
                 let events = route
                     .open(http, request.model_id.trim(), llm_request(request))

@@ -57,7 +57,7 @@ async fn c2_responses_usage_recorded_once_non_stream() {
     let resp = post_responses(
         &h,
         &secret,
-        json!({"model": "anthropic/claude-test", "input": "hi"}),
+        json!({"model": "cc/claude-test", "input": "hi"}),
     )
     .await;
     assert_eq!(resp.status(), StatusCode::OK);
@@ -71,7 +71,7 @@ async fn c2_responses_usage_recorded_once_non_stream() {
     h.api.flush_usage().await.unwrap();
     assert_eq!(
         usage_totals(&h.pool).await,
-        vec![("anthropic/claude-test".into(), 1, 0, 0, 7)]
+        vec![("cc/claude-test".into(), 1, 0, 0, 7)]
     );
 }
 
@@ -89,7 +89,7 @@ async fn responses_stream_frames_carry_event_names_and_sequence_numbers() {
         &h,
         &secret,
         json!({
-            "model": "anthropic/claude-test",
+            "model": "cc/claude-test",
             "stream": true,
             "input": "hi",
         }),
@@ -131,7 +131,7 @@ async fn responses_tool_call_round_trip_sends_the_function_output_back() {
         &h,
         &secret,
         json!({
-            "model": "anthropic/claude-test",
+            "model": "cc/claude-test",
             "input": "weather?",
             "tools": [weather_tool],
         }),
@@ -144,7 +144,7 @@ async fn responses_tool_call_round_trip_sends_the_function_output_back() {
     assert_eq!(first["output"][0]["call_id"], "call_1");
 
     let second: Value = post_responses(&h, &secret, json!({
-        "model": "anthropic/claude-test",
+        "model": "cc/claude-test",
         "input": [
             {"type": "message", "role": "user", "content": "weather?"},
             {"type": "function_call", "call_id": "call_1", "name": "get_weather", "arguments": "{\"city\":\"Hanoi\"}"},
@@ -186,7 +186,7 @@ async fn c3_responses_failure_before_first_byte_is_http_status_with_openai_error
     let limited = post_responses(
         &h,
         &secret,
-        json!({"model": "anthropic/claude-test", "input": "a"}),
+        json!({"model": "cc/claude-test", "input": "a"}),
     )
     .await;
     assert_eq!(limited.status(), StatusCode::TOO_MANY_REQUESTS);
@@ -197,7 +197,7 @@ async fn c3_responses_failure_before_first_byte_is_http_status_with_openai_error
     let rejected = post_responses(
         &h,
         &secret,
-        json!({"model": "anthropic/claude-test", "input": "b"}),
+        json!({"model": "cc/claude-test", "input": "b"}),
     )
     .await;
     assert_eq!(rejected.status(), StatusCode::SERVICE_UNAVAILABLE);
@@ -218,7 +218,7 @@ async fn c3_responses_failure_after_first_byte_is_failed_frame_with_status_200()
         &h,
         &secret,
         json!({
-            "model": "anthropic/claude-test",
+            "model": "cc/claude-test",
             "stream": true,
             "input": "hi",
         }),
@@ -262,7 +262,7 @@ async fn responses_stateful_or_builtin_requests_are_400_without_calling_upstream
     ];
 
     for (extra, code, param) in cases {
-        let mut body = json!({"model": "anthropic/claude-test"});
+        let mut body = json!({"model": "cc/claude-test"});
         body.as_object_mut()
             .unwrap()
             .extend(extra.as_object().unwrap().clone());

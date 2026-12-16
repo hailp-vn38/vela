@@ -7,6 +7,7 @@ use super::{
 };
 use serde::Serialize;
 use sqlx::{FromRow, QueryBuilder, Sqlite, SqlitePool};
+mod gateway_binding;
 mod relationships;
 #[derive(Serialize, FromRow)]
 pub(crate) struct Template {
@@ -221,6 +222,11 @@ impl Database {
                     return Err(WriteError::Invalid("invalid_provider"));
                 }
                 ("config", None, Some(reference.key.as_str()))
+            }
+            crate::providers::config_catalog::ProviderOrigin::Gateway => {
+                gateway_binding::check_gateway_model(&mut tx, provider_type, &reference.key)
+                    .await?;
+                ("gateway", None, Some(reference.key.as_str()))
             }
         };
         let time = crate::database::unix_seconds().unwrap_or_default();

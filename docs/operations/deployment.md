@@ -100,7 +100,7 @@ Image production có `ffmpeg`, `ffprobe`, `yt-dlp`, `deno` ghim phiên bản và
 
 ## 4. Browser (crawl, site auth)
 
-Bản Docker không kèm trình duyệt. Module browser chỉ nối tới endpoint CDP do bạn tự chạy: đặt `[browser.crawl]`, `[browser.site_auth]`, `[browser.trusted]` với `kind = "connect"` và `endpoint`. Role chưa cấu hình báo `Unavailable`. Không mở cổng CDP ra mạng: CDP không có xác thực.
+Bản Docker không kèm trình duyệt. Module browser chỉ nối tới endpoint CDP do bạn tự chạy: đặt `[browser.crawl]`, `[browser.site_auth]` với `kind = "connect"` và `endpoint`. Role chưa cấu hình báo `Unavailable`. Không mở cổng CDP ra mạng: CDP không có xác thực. Nếu `config.toml` còn section `[browser.trusted]`, xóa section đó trước khi nâng cấp, vì server từ chối khởi động.
 
 ## 5. Device Push (MQTT, tùy chọn)
 

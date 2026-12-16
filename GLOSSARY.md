@@ -135,7 +135,7 @@ Cấu hình quản trị có phiên bản quyết định việc bật/tắt th�
 _Avoid_: Agent Template, Voice Profile, Plugin Value Settings
 
 **Agent Configuration**:
-Định nghĩa chuyên môn do server sở hữu cho từng Root Orchestrator (`daily_root`, `wiki_root`) và các Sub-Agent chuyên biệt (`source_collector`, `wiki_researcher`, `report_stager`, `media_creator`, `media_processor`, `reminder_planner`, `wiki_ingestor`, `wiki_curator`, `cloud_worker`), bao gồm chỉ dẫn hệ thống, giới hạn bước và tập công cụ/kỹ năng hợp lệ.
+Định nghĩa chuyên môn do server sở hữu cho từng Root Orchestrator (`daily_root`, `wiki_root`) và các Sub-Agent chuyên biệt (`source_collector`, `wiki_researcher`, `report_stager`, `media_creator`, `media_processor`, `reminder_planner`, `wiki_ingestor`, `wiki_curator`), bao gồm chỉ dẫn hệ thống, giới hạn bước và tập công cụ/kỹ năng hợp lệ.
 _Avoid_: Agent Run, Vela, requester-provided executable code
 
 **Root Orchestrator**:
@@ -147,12 +147,8 @@ Agent chuyên biệt cấp con được Root Orchestrator ủy quyền qua công
 _Avoid_: registered Vela, Plugin Installation, Root Orchestrator
 
 **Built-in Sub-Agent**:
-Sub-Agent chuyên biệt chuẩn do hệ thống cung cấp sẵn kèm phạm vi công cụ, kỹ năng và chỉ dẫn mặc định; Admin có thể bật/tắt, tùy chỉnh cấu hình hoặc khôi phục về mặc định nhưng không thể xóa bỏ.
+Sub-Agent chuyên biệt chuẩn do hệ thống cung cấp sẵn kèm phạm vi công cụ, kỹ năng và chỉ dẫn mặc định; Admin có thể bật/tắt, tùy chỉnh cấu hình hoặc khôi phục về mặc định nhưng không thể xóa bỏ. Chỉ bản phát hành mới gỡ được một Built-in; cấu hình đã lưu của nó bị bỏ khi tải.
 _Avoid_: Custom Sub-Agent, Root Orchestrator, hardcoded worker
-
-**Cloud Worker**:
-Built-in Sub-Agent chuyên nhận công việc dài trên dịch vụ tác nhân cloud, giữ ngữ cảnh riêng trong nhiệm vụ và bàn giao message cùng Job Artifact cho cha trước khi kết thúc. Nhiệm vụ hỏi thêm sau khi kết thúc thuộc một Sub-Agent mới với ngữ cảnh được cha cung cấp.
-_Avoid_: Root Orchestrator, shared Muse chat, permanent assistant
 
 **Custom Sub-Agent**:
 Sub-Agent chuyên biệt do Admin tự định nghĩa thêm cho một Flow, được cấp tập công cụ và kỹ năng con trong phạm vi của Flow đó và có thể bật/tắt, chỉnh sửa hoặc xóa bỏ hoàn toàn khỏi hệ thống.
@@ -407,15 +403,23 @@ _Avoid_: Job Change Signal, Live Log Stream, readiness probe
 ## Internal LLM Gateway & OAuth Accounts
 
 **Gateway Account**:
-Một tài khoản nhà cung cấp mô hình ngôn ngữ đã được xác thực qua OAuth 2.0 hoặc phiên máy ảo/cookie ủy quyền (như Claude, OpenAI Codex, Google Gemini, GitHub Copilot, hoặc Meta Muse AI) do Admin quản lý độc lập với từng Provider Instance, có vòng đời làm mới phiên xác thực và trạng thái sẵn sàng riêng.
+Một tài khoản nhà cung cấp mô hình ngôn ngữ đã được xác thực qua OAuth 2.0 (như Claude, OpenAI Codex, Google Gemini hoặc GitHub Copilot) do Admin quản lý độc lập với từng Provider Instance, có vòng đời làm mới phiên xác thực và trạng thái sẵn sàng riêng.
 _Avoid_: Provider Instance, static API key, Admin User, OAuthAccount
 
 **Gateway Account Pool**:
 Tập hợp các Gateway Account đang bật và không nằm trong thời gian tạm nghỉ do giới hạn tốc độ của cùng một nhà cung cấp, cho phép phân phối lượt gọi luân phiên và chuyển đổi dự phòng có giới hạn trước khi phát dữ liệu giữa nhiều tài khoản.
 _Avoid_: Provider Runtime Pool, unbounded retry loop, AccountPool
 
+**Model Ref**:
+Tên dạng chuẩn của một model gateway, dạng `<vendor>/<model>` với mã vendor ngắn `cc` (Anthropic), `cx` (OpenAI Codex), `gm` (Gemini), `gh` (GitHub Copilot) và có thể kèm `@<account_key>` để ghim một Gateway Account. Khóa của dòng `llm_gateway_models`; phần sau `gateway:` trong provider ref. Tên dài như `openai_codex/gpt-6-luna` được parse ra cùng dạng chuẩn.
+_Avoid_: provider key, pool ref, API Model Id, Gateway Binding
+
+**Gateway Model**:
+Một dòng của `llm_gateway_models`: một Model Ref kèm trạng thái bật/tắt, tag, giới hạn token và timeout. Mọi nơi chọn LLM và Inference API trỏ tới nó bằng provider ref `gateway:<model ref>`.
+_Avoid_: Pool Model, provider row, Provider Instance
+
 **Gateway Binding**:
-Tham chiếu phi bí mật trên cấu hình của một Provider Instance liên kết nó với một Gateway Account cụ thể hoặc một Gateway Account Pool thay vì sử dụng khóa API tĩnh.
+Tham chiếu phi bí mật gắn một model với một Gateway Account cụ thể hoặc một Gateway Account Pool, thay vì khóa API tĩnh. Trong code là kiểu `GatewayBinding`, mã hóa trong Model Ref (`@<account_key>` hoặc chỉ vendor). Provider Instance không còn mang binding: adapter `llm_gateway` đã bị gỡ.
 _Avoid_: Secret Reference, inline credential, OAuth token
 
 **Gateway Lease**:
@@ -439,11 +443,10 @@ Tình trạng của một Gateway Account do gateway quan sát được từ cá
 _Avoid_: Gateway Account status, Provider Health
 
 **OAuth Login Session**:
-Phiên đăng nhập tạm thời được khởi tạo khi Admin bắt đầu luồng ủy quyền OAuth trên trình duyệt (qua mã PKCE hoặc mã thiết bị), tồn tại cho đến khi đổi thành công thành một Gateway Account hoặc hết hạn. Muse không có OAuth Login Session: tài khoản Muse chỉ được kết nối bằng cách import cookie (`cookie_paste`), không có đăng nhập tương tác.
-_Avoid_: Admin Session, Voice Session, Gateway Account
+Phiên đăng nhập tạm thời được khởi tạo khi Admin bắt đầu luồng ủy quyền OAuth trên trình duyệt (qua mã PKCE hoặc mã thiết bị), tồn tại cho đến khi đổi thành công thành một Gateway Account hoặc hết hạn._Avoid_: Admin Session, Voice Session, Gateway Account
 
 **Job Session**:
-Phiên làm việc từ xa trên nhà cung cấp tác nhân, giữ ngữ cảnh qua nhiều lượt công cụ trên cùng Gateway Account. Phạm vi sở hữu có thể là Background Task đối với video hoặc Agent Session của Sub-Agent đối với công việc cloud; kết thúc phạm vi đó cũng kết thúc phiên.
+Phiên làm việc từ xa trên nhà cung cấp tác nhân, giữ ngữ cảnh qua nhiều lượt công cụ trên cùng Gateway Account. Phạm vi sở hữu là Background Task đối với công việc video; kết thúc phạm vi đó cũng kết thúc phiên.
 _Avoid_: Agent Session, Voice Session, single-call operation session
 
 **Continuation Key**:
@@ -451,7 +454,7 @@ _Avoid_: Agent Session, Voice Session, single-call operation session
 _Avoid_: remote session ID, tool invocation ID, turn ID
 
 **Inference API**:
-Bề mặt HTTP công khai dưới `/v1` cho client bên ngoài gọi các Pool Model của Internal LLM Gateway theo wire format OpenAI (Chat Completions, Responses dạng stateless). Tắt mặc định, xác thực bằng Inference API Key, tách khỏi Admin API.
+Bề mặt HTTP công khai dưới `/v1` cho client bên ngoài gọi các Gateway Model của Internal LLM Gateway theo wire format OpenAI (Chat Completions, Responses dạng stateless). Tắt mặc định, xác thực bằng Inference API Key, tách khỏi Admin API.
 _Avoid_: OpenAI API, OpenAI-compatible API, Public API, Admin API
 
 **Inference API Key**:
@@ -459,11 +462,11 @@ Credential cho máy để gọi Inference API, dạng `vela-sk-…`, chỉ hiệ
 _Avoid_: static API key, Admin Web Token, Resource Credential, Gateway Account token
 
 **API Model Id**:
-Tên model mà client gửi trong field `model` của Inference API, dạng `<vendor>/<model>` (ví dụ `anthropic/claude-sonnet-4.5`), trỏ tới đúng một Pool Model đang bật có tag `chat`. Tên trần chỉ được chấp nhận khi khớp đúng một Pool Model.
+Tên model mà client gửi trong field `model` của Inference API, dạng `<vendor>/<model>` (ví dụ `anthropic/claude-sonnet-4.5`), trỏ tới đúng một Gateway Model đang bật có tag `chat`. Tên trần chỉ được chấp nhận khi khớp đúng một Gateway Model.
 _Avoid_: provider key, Gateway Binding, model preset
 
 **API Model Alias**:
-Tên ngắn, unique do Admin đặt cho một Pool Model (ví dụ `smart`), dùng thay cho API Model Id. Một alias trỏ tới đúng một Pool Model; không failover sang pool khác.
+Tên ngắn, unique do Admin đặt cho một Gateway Model (ví dụ `smart`), dùng thay cho API Model Id. Một alias trỏ tới đúng một Gateway Model; không failover sang model khác.
 _Avoid_: model group, fallback chain, routing rule
 
 ## Database Backup & Transactional Restore

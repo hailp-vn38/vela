@@ -190,9 +190,17 @@ async fn llm_usage_failed_flush_keeps_pending_buckets_for_the_next_attempt() {
         .expect("remove table to cause one flush failure");
     assert!(ledger.flush().await.is_err());
 
-    sqlx::raw_sql(include_str!(
-        "../../../migrations/0145_llm_usage_hourly.sql"
-    ))
+    sqlx::raw_sql(
+        "CREATE TABLE llm_usage_hourly (
+            provider_key TEXT NOT NULL, provider_id INTEGER, model TEXT NOT NULL,
+            source TEXT NOT NULL, hour_start INTEGER NOT NULL,
+            requests INTEGER NOT NULL DEFAULT 0, failed_requests INTEGER NOT NULL DEFAULT 0,
+            usage_unknown INTEGER NOT NULL DEFAULT 0, input_tokens INTEGER NOT NULL DEFAULT 0,
+            output_tokens INTEGER NOT NULL DEFAULT 0, cached_input_tokens INTEGER NOT NULL DEFAULT 0,
+            reasoning_tokens INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (provider_key, model, source, hour_start)
+        ) WITHOUT ROWID",
+    )
     .execute(database.pool())
     .await
     .expect("restore usage table");

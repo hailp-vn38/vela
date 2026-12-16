@@ -60,7 +60,6 @@ async fn catalog_media_backend_and_reasoning_tag_wire_provider_capabilities() {
         model: "o3-mini".into(),
         base_url: base_url.clone(),
         api_key: Some(SecretString::new("sk-reasoner")),
-        gateway_binding: None,
         timeout_ms: 10_000,
         timeout_profile: None,
         first_byte_ms: None,
@@ -71,7 +70,7 @@ async fn catalog_media_backend_and_reasoning_tag_wire_provider_capabilities() {
         reasoning_effort: None,
         temperature_percent: None,
         tags: vec!["reasoning".into()],
-        muse_options: None,
+        gateway_model: None,
     };
     let media_provider = ResolvedLlmProvider {
         provider_ref: "llm_media".into(),
@@ -81,7 +80,6 @@ async fn catalog_media_backend_and_reasoning_tag_wire_provider_capabilities() {
         model: "gpt-omni-media".into(),
         base_url,
         api_key: Some(SecretString::new("sk-media")),
-        gateway_binding: None,
         timeout_ms: 10_000,
         timeout_profile: None,
         first_byte_ms: None,
@@ -92,7 +90,7 @@ async fn catalog_media_backend_and_reasoning_tag_wire_provider_capabilities() {
         reasoning_effort: None,
         temperature_percent: None,
         tags: vec!["image".into(), "video".into(), "audio".into()],
-        muse_options: None,
+        gateway_model: None,
     };
 
     let catalog = vec![reasoning_provider, media_provider];
@@ -201,7 +199,6 @@ async fn catalog_media_backend_and_reasoning_tag_wire_provider_capabilities() {
         model: "Binh".into(),
         base_url: String::new(),
         api_key: None,
-        gateway_binding: None,
         timeout_ms: 15_000,
         timeout_profile: None,
         first_byte_ms: None,
@@ -212,7 +209,7 @@ async fn catalog_media_backend_and_reasoning_tag_wire_provider_capabilities() {
         reasoning_effort: None,
         temperature_percent: None,
         tags: vec!["tts".into()],
-        muse_options: None,
+        gateway_model: None,
     };
     let tts_backend = CatalogMediaBackend::from_catalog(vec![server_tts_provider])
         .with_tts_runtime("tts_vieneu_local", tts_runtime.clone());
@@ -318,7 +315,6 @@ async fn asr_provider_catalog_validation_and_server_asr_transcribe_backend() {
         model: "Binh".into(),
         base_url: String::new(),
         api_key: None,
-        gateway_binding: None,
         timeout_ms: 15_000,
         timeout_profile: None,
         first_byte_ms: None,
@@ -329,7 +325,7 @@ async fn asr_provider_catalog_validation_and_server_asr_transcribe_backend() {
         reasoning_effort: None,
         temperature_percent: None,
         tags: vec!["tts".into()],
-        muse_options: None,
+        gateway_model: None,
     };
     let asr_prov = ResolvedLlmProvider {
         provider_ref: "config:asr:zipformer_vi".into(),
@@ -339,7 +335,6 @@ async fn asr_provider_catalog_validation_and_server_asr_transcribe_backend() {
         model: "zipformer-vi-30m".into(),
         base_url: String::new(),
         api_key: None,
-        gateway_binding: None,
         timeout_ms: 15_000,
         timeout_profile: None,
         first_byte_ms: None,
@@ -350,7 +345,7 @@ async fn asr_provider_catalog_validation_and_server_asr_transcribe_backend() {
         reasoning_effort: None,
         temperature_percent: None,
         tags: vec!["asr".into()],
-        muse_options: None,
+        gateway_model: None,
     };
 
     assert!(asr_prov.is_asr_adapter());
@@ -581,7 +576,6 @@ fn tts_constraints_and_voice_resolution_across_all_adapters() {
         model: model.to_owned(),
         base_url: String::new(),
         api_key: None,
-        gateway_binding: None,
         timeout_ms: 15_000,
         timeout_profile: None,
         first_byte_ms: None,
@@ -592,7 +586,7 @@ fn tts_constraints_and_voice_resolution_across_all_adapters() {
         reasoning_effort: None,
         temperature_percent: None,
         tags: vec!["tts".into()],
-        muse_options: None,
+        gateway_model: None,
     };
 
     // 1. VieNeu v3 Turbo (25 voices: 11 female, 14 male) configured with male default `hai_dang`
@@ -803,7 +797,6 @@ async fn server_tts_runtime_synthesizes_with_female_voice_override_when_bound_to
         model: "vieneu_v3_turbo_fp32:hai_dang".into(),
         base_url: String::new(),
         api_key: None,
-        gateway_binding: None,
         timeout_ms: 15_000,
         timeout_profile: None,
         first_byte_ms: None,
@@ -814,7 +807,7 @@ async fn server_tts_runtime_synthesizes_with_female_voice_override_when_bound_to
         reasoning_effort: None,
         temperature_percent: None,
         tags: vec!["tts".into()],
-        muse_options: None,
+        gateway_model: None,
     };
 
     let turbo_backend = CatalogMediaBackend::from_catalog(vec![turbo_prov])
@@ -879,7 +872,6 @@ async fn server_tts_runtime_synthesizes_with_female_voice_override_when_bound_to
         model: "vieneu".into(),
         base_url: String::new(),
         api_key: None,
-        gateway_binding: None,
         timeout_ms: 15_000,
         timeout_profile: None,
         first_byte_ms: None,
@@ -890,7 +882,7 @@ async fn server_tts_runtime_synthesizes_with_female_voice_override_when_bound_to
         reasoning_effort: None,
         temperature_percent: None,
         tags: vec!["tts".into()],
-        muse_options: None,
+        gateway_model: None,
     };
 
     let nano_backend = CatalogMediaBackend::from_catalog(vec![nano_prov])
@@ -940,7 +932,6 @@ async fn server_tts_runtime_synthesizes_with_female_voice_override_when_bound_to
         model: "vieneu_v3_turbo_fp32:mai_anh".into(),
         base_url: String::new(),
         api_key: None,
-        gateway_binding: None,
         timeout_ms: 15_000,
         timeout_profile: None,
         first_byte_ms: None,
@@ -951,7 +942,7 @@ async fn server_tts_runtime_synthesizes_with_female_voice_override_when_bound_to
         reasoning_effort: None,
         temperature_percent: None,
         tags: vec!["tts".into()],
-        muse_options: None,
+        gateway_model: None,
     };
     let readiness_backend = CatalogMediaBackend::from_catalog(vec![readiness_prov])
         .with_tts_runtime("tts_vieneu_readiness", readiness_runtime.clone());

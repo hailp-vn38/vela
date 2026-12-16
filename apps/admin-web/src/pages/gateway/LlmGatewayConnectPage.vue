@@ -28,7 +28,6 @@ const selectedVendor = ref<GatewayVendor>('openai_codex')
 const label = ref('')
 const challenge = ref<OAuthLoginChallenge | null>(null)
 const callbackInput = ref('')
-const cookieInput = ref('')
 const completedAccount = ref<GatewayAccountView | null>(null)
 const starting = ref(false)
 const completing = ref(false)
@@ -49,8 +48,6 @@ const currentStep = computed<1 | 2 | 3>(() => {
 const activeVendorInfo = computed(
   () => vendors.value.find((item) => item.vendor === selectedVendor.value) ?? null,
 )
-
-const isCookieVendor = computed(() => activeVendorInfo.value?.login_mode === 'cookie_paste')
 
 function closeAuthPopup() {
   if (authPopup && !authPopup.closed) {
@@ -144,37 +141,10 @@ function buildRedirectUri(vendor: GatewayVendor): string {
   return `http://localhost:${appPort}/api/admin/llm-gateway/oauth/callback`
 }
 
-async function handleImportCookies(trimmedLabel: string) {
-  const cookies = cookieInput.value.trim()
-  if (!cookies) {
-    errorMessage.value = t('llmGateway.oauthModal.cookieRequired')
-    return
-  }
-  starting.value = true
-  errorMessage.value = ''
-  try {
-    const res = await llmGatewayApi.importCookieAccount({
-      vendor: selectedVendor.value,
-      label: trimmedLabel,
-      cookies,
-    })
-    cookieInput.value = ''
-    completedAccount.value = res.account
-  } catch (cause) {
-    errorMessage.value = formatApiError(cause)
-  } finally {
-    starting.value = false
-  }
-}
-
 async function handleStartOAuth() {
   const trimmedLabel = label.value.trim()
   if (!trimmedLabel) {
     errorMessage.value = t('llmGateway.editModal.labelRequired')
-    return
-  }
-  if (isCookieVendor.value) {
-    await handleImportCookies(trimmedLabel)
     return
   }
   starting.value = true
@@ -423,24 +393,6 @@ onBeforeUnmount(() => {
               />
             </label>
 
-            <label v-if="isCookieVendor" class="block space-y-1.5">
-              <span class="text-xs font-semibold">
-                {{ t('llmGateway.oauthModal.cookieLabel') }} *
-              </span>
-              <textarea
-                v-model="cookieInput"
-                data-input="connect-cookies"
-                rows="5"
-                class="admin-input min-h-28 font-mono text-xs"
-                autocomplete="off"
-                spellcheck="false"
-                placeholder="hatch_sess=...; hatch_gw=...; hatch_vml=...; hatch_native_auth_device=..."
-              />
-              <small class="block text-xs text-muted-foreground">
-                {{ t('llmGateway.oauthModal.cookieHint') }}
-              </small>
-            </label>
-
             <p v-if="activeVendorInfo" class="text-xs text-muted-foreground">
               OAuth Mode:
               <strong class="text-foreground">{{ loginModeLabel(activeVendorInfo.login_mode) }}</strong>
@@ -459,9 +411,7 @@ onBeforeUnmount(() => {
                 {{
                   starting
                     ? t('llmGateway.oauthModal.starting')
-                    : isCookieVendor
-                      ? t('llmGateway.oauthModal.cookieSubmit')
-                      : t('llmGateway.oauthModal.startBtn')
+                    : t('llmGateway.oauthModal.startBtn')
                 }}
                 <ArrowRight class="size-4" aria-hidden="true" />
               </Button>
@@ -662,11 +612,9 @@ onBeforeUnmount(() => {
               <div class="font-bold text-foreground">Step 2 · Authorize</div>
               <p class="mt-0.5 text-muted-foreground">
                 {{
-                  isCookieVendor
-                    ? 'Dán cookie từ trình duyệt đã đăng nhập; Gateway kiểm tra phiên rồi lưu ngay.'
-                    : activeVendorInfo?.login_mode === 'device_code'
-                      ? 'Sử dụng GitHub Device Code flow.'
-                      : 'Mở link và nhập callback code qua PKCE flow.'
+                  activeVendorInfo?.login_mode === 'device_code'
+                    ? 'Sử dụng GitHub Device Code flow.'
+                    : 'Mở link và nhập callback code qua PKCE flow.'
                 }}
               </p>
             </div>

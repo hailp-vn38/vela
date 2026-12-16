@@ -43,10 +43,19 @@ fn browser_config_rejects_duplicate_normalized_role_endpoints() {
     let config = config(
         "max_sessions = 2\n\
          [browser.crawl]\nkind = \"connect\"\nendpoint = \"http://LOCALHOST:80\"\n\
-         [browser.trusted]\nkind = \"connect\"\nendpoint = \"http://localhost/other-path\"",
+         [browser.news]\nkind = \"connect\"\nendpoint = \"http://localhost/other-path\"",
     );
 
     assert!(config.validate().is_err());
+}
+
+#[test]
+fn browser_config_rejects_removed_trusted_role() {
+    let parsed = toml::from_str::<BrowserConfig>(
+        "[trusted]\nkind = \"connect\"\nendpoint = \"http://127.0.0.1:9224\"",
+    );
+
+    assert!(parsed.is_err());
 }
 
 #[test]

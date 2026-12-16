@@ -18,7 +18,7 @@ pub struct OpenAiConfig {
     #[serde(default = "default_llm_timeout_ms")]
     pub timeout_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub timeout_profile: Option<crate::providers::llm::gateway::TimeoutProfile>,
+    pub timeout_profile: Option<crate::providers::llm::timeout::TimeoutProfile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_byte_ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -35,14 +35,12 @@ pub struct OpenAiConfig {
     pub temperature_percent: Option<u16>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tags: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub gateway_binding: Option<crate::services::llm_gateway::GatewayBinding>,
 }
 
 impl Default for OpenAiConfig {
     fn default() -> Self {
         Self {
-            api_key: SecretString(String::new()),
+            api_key: SecretString::default(),
             base_url: default_openai_base_url(),
             model: default_openai_model(),
             timeout_ms: default_llm_timeout_ms(),
@@ -55,7 +53,6 @@ impl Default for OpenAiConfig {
             reasoning_effort: None,
             temperature_percent: None,
             tags: None,
-            gateway_binding: None,
         }
     }
 }
@@ -68,9 +65,9 @@ pub(crate) fn validate_config(
             && !config.model.is_empty()
             && config.model.len() <= 256
             && (1..=600_000).contains(&config.timeout_ms)
-            && crate::providers::llm::gateway::valid_timeout_bounds(
+            && crate::providers::llm::timeout::valid_timeout_bounds(
                 config.timeout_profile,
-                crate::providers::llm::gateway::CustomLimits {
+                crate::providers::llm::timeout::CustomLimits {
                     first_byte_ms: config.first_byte_ms,
                     idle_ms: config.idle_ms,
                     max_total_ms: config.max_total_ms,
@@ -96,7 +93,7 @@ struct DesiredOpenAiConfig {
     #[serde(default = "desired_timeout_ms")]
     timeout_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    timeout_profile: Option<crate::providers::llm::gateway::TimeoutProfile>,
+    timeout_profile: Option<crate::providers::llm::timeout::TimeoutProfile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     first_byte_ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -113,8 +110,6 @@ struct DesiredOpenAiConfig {
     temperature_percent: Option<u16>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     tags: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    gateway_binding: Option<crate::services::llm_gateway::GatewayBinding>,
 }
 
 fn desired_timeout_ms() -> u64 {

@@ -7,11 +7,12 @@ use crate::database::{
 };
 
 impl Database {
-    /// Sets the alias of a Pool Model, replacing its previous one. An alias held by another Pool
-    /// Model is a conflict.
+    /// Sets the alias of a gateway model by its model ref, replacing its previous one. An alias
+    /// held by another model is a conflict. `model_id` is the `llm_gateway_models` row, for audit.
     pub(crate) async fn set_inference_api_alias(
         &self,
-        provider_id: i64,
+        model_ref: &str,
+        model_id: i64,
         alias: &str,
         request_id: &str,
     ) -> Result<(), WriteError> {
@@ -20,23 +21,24 @@ impl Database {
             .begin()
             .await
             .map_err(|_| WriteError::Unavailable)?;
-        let holder: Option<i64> =
-            sqlx::query_scalar("SELECT provider_id FROM inference_api_aliases WHERE alias = ?")
+        let holder: Option<String> =
+            sqlx::query_scalar("SELECT model_ref FROM inference_api_aliases WHERE alias = ?")
                 .bind(alias)
                 .fetch_optional(&mut *tx)
                 .await
                 .map_err(|_| WriteError::Unavailable)?;
-        if holder.is_some_and(|owner| owner != provider_id) {
+        if holder.is_some_and(|owner| owner != model_ref) {
             let _ = tx.rollback().await;
             return Err(WriteError::Conflict("alias_conflict"));
         }
         let time = crate::database::unix_seconds().unwrap_or_default();
         sqlx::query(
-            "INSERT INTO inference_api_aliases (alias, provider_id, created_at) VALUES (?, ?, ?) \
-             ON CONFLICT(provider_id) DO UPDATE SET alias = excluded.alias, created_at = excluded.created_at",
+            "INSERT INTO inference_api_aliases (alias, model_ref, created_at) \
+             VALUES (?, ?, ?) \
+             ON CONFLICT(model_ref) DO UPDATE SET alias = excluded.alias, created_at = excluded.created_at",
         )
         .bind(alias)
-        .bind(provider_id)
+        .bind(model_ref)
         .bind(time)
         .execute(&mut *tx)
         .await
@@ -45,7 +47,7 @@ impl Database {
             &mut *tx,
             request_id,
             "inference_api_alias",
-            Some(provider_id),
+            Some(model_id),
             "set",
             None,
             None,
@@ -57,10 +59,11 @@ impl Database {
         tx.commit().await.map_err(|_| WriteError::Unavailable)
     }
 
-    /// Removes the alias of a Pool Model. Removing when none is set succeeds without an audit row.
+    /// Removes the alias of a gateway model. Removing when none is set succeeds without an audit row.
     pub(crate) async fn delete_inference_api_alias(
         &self,
-        provider_id: i64,
+        model_ref: &str,
+        model_id: i64,
         request_id: &str,
     ) -> Result<(), WriteError> {
         let mut tx = self
@@ -68,8 +71,8 @@ impl Database {
             .begin()
             .await
             .map_err(|_| WriteError::Unavailable)?;
-        let removed = sqlx::query("DELETE FROM inference_api_aliases WHERE provider_id = ?")
-            .bind(provider_id)
+        let removed = sqlx::query("DELETE FROM inference_api_aliases WHERE model_ref = ?")
+            .bind(model_ref)
             .execute(&mut *tx)
             .await
             .map_err(|_| WriteError::Unavailable)?
@@ -82,7 +85,7 @@ impl Database {
             &mut *tx,
             request_id,
             "inference_api_alias",
-            Some(provider_id),
+            Some(model_id),
             "delete",
             None,
             None,

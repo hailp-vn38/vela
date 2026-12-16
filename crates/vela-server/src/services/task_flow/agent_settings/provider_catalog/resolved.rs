@@ -4,8 +4,6 @@ use crate::config::SecretString;
 use crate::providers::ProviderType;
 use crate::services::task_flow::tools::media::types::VideoProviderConstraints;
 
-use super::MuseCatalogOptions;
-
 #[derive(Clone, Debug)]
 pub struct ResolvedLlmProvider {
     pub provider_ref: String,
@@ -16,9 +14,8 @@ pub struct ResolvedLlmProvider {
     pub base_url: String,
     /// Wrapped in [`SecretString`] so `Debug` output is always redacted (`[REDACTED]`).
     pub api_key: Option<SecretString>,
-    pub gateway_binding: Option<crate::services::llm_gateway::GatewayBinding>,
     pub timeout_ms: u64,
-    pub timeout_profile: Option<crate::providers::llm::gateway::TimeoutProfile>,
+    pub timeout_profile: Option<crate::providers::llm::timeout::TimeoutProfile>,
     pub first_byte_ms: Option<u64>,
     pub idle_ms: Option<u64>,
     pub max_total_ms: Option<u64>,
@@ -27,7 +24,8 @@ pub struct ResolvedLlmProvider {
     pub reasoning_effort: Option<String>,
     pub temperature_percent: Option<u16>,
     pub tags: Vec<String>,
-    pub muse_options: Option<MuseCatalogOptions>,
+    /// The `llm_gateway_models` row this entry serves, for `gateway:<model ref>` entries.
+    pub gateway_model: Option<llm_gateway::ModelRef>,
 }
 
 impl ResolvedLlmProvider {
@@ -46,47 +44,41 @@ impl ResolvedLlmProvider {
     }
 
     pub fn requires_api_key(&self) -> bool {
-        if self.adapter == "llm_gateway"
-            || self.gateway_binding().is_some()
-            || self.is_asr_adapter()
-        {
+        if self.gateway_model.is_some() || self.is_asr_adapter() {
             return false;
         }
         !self.is_tts_adapter()
             || crate::database::secrets::adapter_supports_credential(&self.adapter)
     }
 
-    pub fn gateway_binding(&self) -> Option<crate::services::llm_gateway::GatewayBinding> {
-        self.gateway_binding.clone()
-    }
-
-    pub fn is_muse_provider(&self) -> bool {
-        self.muse_options.is_some()
-            || self.provider_ref.eq_ignore_ascii_case("pool:muse")
-            || self.adapter.eq_ignore_ascii_case("muse")
-            || self.model.to_ascii_lowercase().starts_with("muse")
-            || matches!(
-                self.gateway_binding,
-                Some(crate::services::llm_gateway::GatewayBinding::Pool(
-                    crate::services::llm_gateway::GatewayVendor::Muse
-                ))
-            )
+    /// The gateway configuration of a `gateway:` entry, built from its catalog values. Catalog
+    /// rows carry no base URL, so `base_url` is empty and the vendor default applies.
+    pub(crate) fn gateway_config(
+        &self,
+        model: &llm_gateway::ModelRef,
+    ) -> crate::providers::gateway_model_config::GatewayModelConfig {
+        crate::providers::gateway_model_config::GatewayModelConfig {
+            binding: model.binding(),
+            model: model.model().to_owned(),
+            base_url: (!self.base_url.trim().is_empty())
+                .then(|| url::Url::parse(&self.base_url).ok())
+                .flatten(),
+            timeout_ms: self.timeout_ms.max(1_000),
+            timeout_profile: self.timeout_profile,
+            first_byte_ms: self.first_byte_ms,
+            idle_ms: self.idle_ms,
+            max_total_ms: self.max_total_ms,
+            max_tokens: Some(self.clamped_max_tokens()),
+            context_limit_tokens: Some(self.clamped_context_limit_tokens()),
+            reasoning_effort: self.reasoning_effort.clone(),
+            temperature_percent: self.temperature_percent,
+            tags: Some(self.tags.clone()),
+        }
     }
 
     pub fn video_constraints(&self) -> VideoProviderConstraints {
         let label = format!("{} (model: {})", self.name, self.model);
-        if self.is_muse_provider() {
-            VideoProviderConstraints {
-                provider_label: label,
-                max_clip_duration_secs: 10,
-                max_clips_per_call: 6,
-                max_total_duration_secs: 120,
-                provider_guidance: "Generates MP4 video with built-in voiceover/narration audio and burned-in subtitles directly from `prompt` (do NOT call `tts_synthesize` for video requests, and do NOT split `prompt` into 10-second sub-prompts). \
-                    Pass a single unified video `prompt` and the target `duration_secs` (up to 120s; longer videos are produced in sequential batches of up to 60s and merged for you). \
-                    When `duration_secs` exceeds the 10-second single-clip generation limit, `video_create` automatically merges the generated segments into a single continuous primary MP4 artifact."
-                    .to_owned(),
-            }
-        } else if self.adapter.eq_ignore_ascii_case("openai") {
+        if self.adapter.eq_ignore_ascii_case("openai") {
             VideoProviderConstraints {
                 provider_label: label,
                 max_clip_duration_secs: 10,
@@ -171,9 +163,6 @@ impl ResolvedLlmProvider {
 
     pub fn supports_tag(&self, tag: &str) -> bool {
         let normalized = tag.trim().to_ascii_lowercase();
-        if normalized == "agent_task" {
-            return self.is_muse_provider();
-        }
         if normalized == "asr" {
             if self.is_asr_adapter() {
                 return true;
@@ -221,21 +210,27 @@ impl ResolvedLlmProvider {
         &self,
         build_context: &crate::providers::ProviderBuildContext,
     ) -> Result<Box<dyn crate::providers::LlmProvider>, crate::providers::LlmError> {
+        if let Some(model) = &self.gateway_model {
+            let config = self.gateway_config(model);
+            return Ok(Box::new(
+                crate::providers::gateway_llm::GatewayLlmProvider::new(
+                    model,
+                    &config,
+                    build_context,
+                )?,
+            ));
+        }
         let max_tokens = Some(self.clamped_max_tokens());
         let context_limit_tokens = Some(self.clamped_context_limit_tokens());
         match self.adapter.as_str() {
             "openai" => {
                 let base_url = url::Url::parse(&self.base_url)
                     .map_err(|_| crate::providers::LlmError::Failed)?;
-                let gateway_binding = self.gateway_binding();
-                let api_key = if gateway_binding.is_some() {
-                    crate::config::SecretString::default()
-                } else {
-                    self.api_key
-                        .as_ref()
-                        .map(|k| crate::config::SecretString::new(k.expose()))
-                        .unwrap_or_default()
-                };
+                let api_key = self
+                    .api_key
+                    .as_ref()
+                    .map(|k| crate::config::SecretString::new(k.expose()))
+                    .unwrap_or_default();
                 let (bare_model, _) =
                     crate::providers::tts::voice_catalog::split_adapter_model_and_voice(
                         &self.adapter,
@@ -255,51 +250,9 @@ impl ResolvedLlmProvider {
                     reasoning_effort: self.reasoning_effort.clone(),
                     temperature_percent: self.temperature_percent,
                     tags: Some(self.tags.clone()),
-                    gateway_binding,
                 };
-                if cfg.gateway_binding.is_some() {
-                    return Ok(Box::new(
-                        crate::providers::llm::LlmGatewayProvider::from_openai_config_with_context(
-                            &cfg,
-                            build_context,
-                        )?,
-                    ));
-                }
                 Ok(Box::new(
                     crate::providers::llm::ConfiguredOpenAiLlm::from_config(&cfg)?,
-                ))
-            }
-            "llm_gateway" => {
-                let Some(gateway_binding) = self.gateway_binding() else {
-                    return Err(crate::providers::LlmError::Failed);
-                };
-                let base_url = (!self.base_url.trim().is_empty())
-                    .then(|| url::Url::parse(&self.base_url))
-                    .transpose()
-                    .map_err(|_| crate::providers::LlmError::Failed)?;
-                let cfg = crate::config::LlmGatewayConfig {
-                    gateway_binding,
-                    model: self.model.clone(),
-                    base_url,
-                    timeout_ms: self.timeout_ms.max(1_000),
-                    timeout_profile: self.timeout_profile,
-                    first_byte_ms: self.first_byte_ms,
-                    idle_ms: self.idle_ms,
-                    max_total_ms: self.max_total_ms,
-                    max_tokens,
-                    context_limit_tokens,
-                    reasoning_effort: self.reasoning_effort.clone(),
-                    temperature_percent: self.temperature_percent,
-                    tags: Some(self.tags.clone()),
-                    account_concurrency: self.muse_options.as_ref().map(|o| o.account_concurrency),
-                    cdp_port: None,
-                    headless: None,
-                };
-                Ok(Box::new(
-                    crate::providers::llm::LlmGatewayProvider::from_config_with_context(
-                        &cfg,
-                        build_context,
-                    )?,
                 ))
             }
             "opencode_free" => {
@@ -321,14 +274,12 @@ impl ResolvedLlmProvider {
     }
 
     pub fn resolved_limits(&self) -> orchestrator::RequestLimits {
-        let default_profile = if self.is_muse_provider() {
-            crate::providers::llm::gateway::TimeoutProfile::Agentic
-        } else {
-            crate::providers::llm::gateway::TimeoutProfile::Standard
-        };
-        crate::providers::llm::gateway::resolve(
-            Some(self.timeout_profile.unwrap_or(default_profile)),
-            crate::providers::llm::gateway::CustomLimits {
+        crate::providers::llm::timeout::resolve(
+            Some(
+                self.timeout_profile
+                    .unwrap_or(crate::providers::llm::timeout::TimeoutProfile::Standard),
+            ),
+            crate::providers::llm::timeout::CustomLimits {
                 first_byte_ms: self.first_byte_ms,
                 idle_ms: self.idle_ms,
                 max_total_ms: self.max_total_ms,
@@ -338,12 +289,7 @@ impl ResolvedLlmProvider {
     }
 
     pub fn to_json_summary(&self) -> Value {
-        let mut tags = self.tags.clone();
-        tags.retain(|tag| !tag.trim().eq_ignore_ascii_case("agent_task"));
-        if self.supports_tag("agent_task") {
-            tags.push("agent_task".to_owned());
-        }
-        let mut out = json!({
+        json!({
             "ref": self.provider_ref,
             "name": self.name,
             "source": self.source,
@@ -355,11 +301,7 @@ impl ResolvedLlmProvider {
             "context_limit_tokens": self.context_limit_tokens,
             "reasoning_effort": self.reasoning_effort,
             "temperature_percent": self.temperature_percent,
-            "tags": tags,
-        });
-        if let Some(binding) = self.gateway_binding() {
-            out["gateway_binding"] = json!(binding.as_config_string());
-        }
-        out
+            "tags": self.tags,
+        })
     }
 }

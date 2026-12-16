@@ -19,7 +19,7 @@ Thuật ngữ thiết kế (module, interface, seam, adapter, depth, leverage, l
 | Đăng nhập do ai lo? | Module `services/crawl/site_auth` trong server. Engine chỉ nhận tín hiệu `AuthRequired` |
 | Render JavaScript? | Qua module `browser` (đã thiết kế ở [chromium-browser-module-implementation-guide.md](chromium-browser-module-implementation-guide.md), mục 14). Engine duy nhất là obscura, cho cả `Crawl` và `SiteAuth` |
 | Link obscura vào làm thư viện? | Không. Chạy như container riêng, nói chuyện qua CDP |
-| Có cửa sổ đăng nhập tay không? | Không. `captured_cookies` chỉ lấy cookie bằng import, giống cách Muse đăng nhập |
+| Có cửa sổ đăng nhập tay không? | Không. `captured_cookies` chỉ lấy cookie bằng import. |
 
 **Ngoài phạm vi:**
 - Che giấu automation, stealth, vượt captcha. Site có captcha thì dùng `captured_cookies`, để người thật đăng nhập.
@@ -69,7 +69,7 @@ flowchart LR
     PUB --> SW["sources_watch → Auto-Flow"]
 ```
 
-Phụ thuộc chỉ đi một chiều: `vela-server → web-crawl`. Module `browser` ở lại server vì Muse cũng dùng nó, nên adapter render nằm ở server và implement trait của crate.
+Phụ thuộc chỉ đi một chiều: `vela-server → web-crawl`. Module `browser` ở lại server (`fetch_rendered` vẫn dùng nó), nên adapter render nằm ở server và implement trait của crate.
 
 ### 3.1. Cấu trúc file
 
@@ -328,7 +328,7 @@ DSL chỉ có bốn kiểu `auth` và không có danh sách bước tự do. Sit
 | `captured_cookies` | Người dùng đăng nhập trên trình duyệt của mình rồi import cookie qua Admin API (JSON kiểu DevTools/extension hoặc cookies.txt). Server lưu cookie jar đã mã hoá | `needs_login` + thông báo, chờ người dùng import cookie mới |
 | `form` | Server điền form login bằng `BrowserSession` role `SiteAuth`, lấy tên đăng nhập và mật khẩu từ `crawl_flows.credential`, rồi lưu cookie jar | Tự đăng nhập lại **một lần**; vẫn lỗi thì `needs_login` |
 
-Không có đăng nhập tương tác: obscura là headless và hệ thống không dùng Chromium. Đây cũng là cách Muse đăng nhập (`import_cookie_session`). Site có 2FA hoặc captcha dùng `captured_cookies`.
+Không có đăng nhập tương tác: obscura là headless và hệ thống không dùng Chromium. Site có 2FA hoặc captcha dùng `captured_cookies`.
 
 ### 6.2. Interface
 
@@ -371,7 +371,7 @@ Thêm vào `BrowserRole` của module `browser`:
 SiteAuth,
 ```
 
-- Chạy process hoặc container riêng, không chung với `Crawl` (web lạ) hay `Trusted` (Muse).
+- Chạy process hoặc container riêng, không chung với `Crawl` (web lạ).
 - Mỗi lần chạy flow mở một session riêng (một browser context), nên cookie giữa các flow không lẫn nhau.
 - `SessionRequest` của role này bắt buộc có `allowed_hosts`. Session từ chối điều hướng hoặc request ra host khác. Nếu obscura hỗ trợ domain `Fetch` (ticket 01 kiểm chứng) thì chặn ở mức request; nếu không thì ít nhất chặn ở mức điều hướng và ghi rõ hạn chế này.
 

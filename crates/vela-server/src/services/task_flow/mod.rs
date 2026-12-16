@@ -12,7 +12,6 @@ pub(crate) mod media_links;
 pub(crate) use media_links::normalize_media_markdown_links;
 mod memory_tools;
 pub(crate) mod model_gateway;
-pub(crate) mod muse_task;
 mod projections;
 mod recipe_agents;
 mod recipe_start;
@@ -54,11 +53,12 @@ pub use agent_settings::{
     DEFAULT_ORCHESTRATOR_PROVIDER_REF, DEFAULT_USER_ROOT_AGENT_ID, PersistedBackgroundSettings,
     ResolvedLlmProvider, SubagentMutationError, WIKI_AUTOFLOW_ROOT_AGENT_ID,
     create_custom_subagent, custom_subagent_flow_policy, default_orchestrator_provider,
-    delete_custom_subagent, find_agent_spec, find_tool_owner_spec, is_user_routable_root_agent,
-    load_persisted_settings, normalize_user_target_agent, project_agents_json_with_skills,
-    required_job_skills, resolve_llm_provider_catalog, save_persisted_settings,
-    sync_orchestrator_from_state, valid_custom_subagent_id, validate_agent_overrides_with_skills,
-    validate_settings_change, write_agent_prompts, write_agent_prompts_with_skills_dir,
+    delete_custom_subagent, find_agent_spec, find_tool_owner_spec, gateway_model_entries,
+    is_user_routable_root_agent, load_persisted_settings, normalize_user_target_agent,
+    project_agents_json_with_skills, required_job_skills, resolve_llm_provider_catalog,
+    save_persisted_settings, sync_orchestrator_from_state, valid_custom_subagent_id,
+    validate_agent_overrides_with_skills, validate_settings_change, write_agent_prompts,
+    write_agent_prompts_with_skills_dir,
 };
 #[cfg(test)]
 pub(crate) use agent_settings::{build_agent_definitions, project_agents_json};
@@ -311,12 +311,6 @@ async fn init_orchestrator(
     orch_cfg.runtime.tool_output_cap_bytes = (read_budget.max_window_chars * 3 / 2).max(24 * 1024);
     orch_cfg.runtime.max_concurrent_root_runs = cfg.max_concurrent_root_runs;
 
-    host_tools.push(Arc::new(muse_task::MuseTaskTool::new(
-        media_backend,
-        orch_cfg.runtime.artifact_max_bytes,
-        orch_cfg.runtime.tool_output_cap_bytes,
-    )));
-
     let gateway = Arc::new(ServerModelGateway::new(
         catalog,
         &provider_build_context,
@@ -333,12 +327,8 @@ async fn init_orchestrator(
             .await?,
     );
     let _ = recipe_start_orchestrator.set(orchestrator.clone());
-    if let Ok(ops) = orchestrator.operations().list().await {
-        crate::providers::llm::gateway::muse::pool::restore_job_sessions_from_operations(&ops)
-            .await;
-    }
 
-    spawn_job_session_reaper(&orchestrator, Arc::clone(&provider_build_context));
+    spawn_job_session_reaper(&orchestrator);
     let autoflow = ledger.map(|ledger| {
         autoflow::AutoFlow {
             orchestrator: Arc::clone(&orchestrator),
@@ -350,140 +340,18 @@ async fn init_orchestrator(
         }
         .spawn()
     });
-    muse_task::closer::SubagentMuseCloser::spawn_with_context(
-        &orchestrator,
-        Arc::clone(&provider_build_context),
-    );
-
     Ok((orchestrator, gateway, autoflow))
 }
 
-const TERMINAL_RELEASE_INTERVAL: Duration = Duration::from_secs(2);
-/// 40s: dài hơn ân hạn hủy 30s của tool. Quá mức này thì giao lại cho sweep 5 phút.
-const TERMINAL_RELEASE_ATTEMPTS: u32 = 20;
-
-/// Xóa Job Session của một Background Task đã kết thúc. Trả `false` khi còn run đang hoạt động
-/// hoặc chưa đọc được operation, để bên gọi thử lại.
-pub(crate) async fn release_terminal_job_sessions_with_context(
-    orchestrator: &Orchestrator,
-    session_id: &str,
-    provider_build_context: &crate::providers::ProviderBuildContext,
-) -> bool {
-    let Ok(ops) = orchestrator.operations().list().await else {
-        return false;
-    };
-    let of_job = |summary: &&orchestrator::ToolOperationSummary| {
-        summary.operation.continuation_key.as_deref() == Some(session_id)
-    };
-    if ops
-        .iter()
-        .filter(of_job)
-        .any(|summary| summary.root_has_active_work)
-    {
-        return false;
-    }
-    for summary in ops.iter().filter(of_job) {
-        if let Some(sid) =
-            crate::providers::llm::gateway::muse::pool::release_recorded_job_session_with_context(
-                &summary.operation,
-                Some(provider_build_context),
-            )
-            .await
-        {
-            let _ = orchestrator.sessions().mark_remote_deleted(&sid).await;
-        }
-    }
-    if let Some(sid) = crate::providers::llm::gateway::muse::pool::release_job_session_with_context(
-        session_id,
-        provider_build_context,
-    )
-    .await
-    {
-        let _ = orchestrator.sessions().mark_remote_deleted(&sid).await;
-    }
-    true
-}
-
-pub(crate) fn spawn_job_session_reaper(
-    orchestrator: &Arc<Orchestrator>,
-    provider_build_context: Arc<crate::providers::ProviderBuildContext>,
-) {
-    let mut sub = orchestrator.tasks().subscribe_all();
+pub(crate) fn spawn_job_session_reaper(orchestrator: &Arc<Orchestrator>) {
     if let Ok(handle) = tokio::runtime::Handle::try_current() {
-        let orch_events = Arc::clone(orchestrator);
-        let build_context = Arc::clone(&provider_build_context);
-        handle.spawn(async move {
-            while let Some(item) = sub.recv().await {
-                if let orchestrator::FeedItem::Task(orchestrator::TaskEvent::Terminal { task }) =
-                    item
-                {
-                    let is_shutdown = task.status == orchestrator::TaskStatus::Interrupted
-                        && task.error_code.as_deref() == Some("SHUTTING_DOWN");
-                    if is_shutdown
-                        || release_terminal_job_sessions_with_context(
-                            &orch_events,
-                            &task.session_id,
-                            &build_context,
-                        )
-                        .await
-                    {
-                        continue;
-                    }
-                    // `TaskTerminal` của hủy phát trước khi run dừng hẳn và không có sự kiện thứ
-                    // hai, nên phải thử lại tới hết ân hạn thay vì đợi sweep 5 phút.
-                    let orch_retry = Arc::clone(&orch_events);
-                    let context_retry = Arc::clone(&build_context);
-                    let session_id = task.session_id.clone();
-                    tokio::spawn(async move {
-                        for _ in 0..TERMINAL_RELEASE_ATTEMPTS {
-                            tokio::time::sleep(TERMINAL_RELEASE_INTERVAL).await;
-                            if release_terminal_job_sessions_with_context(
-                                &orch_retry,
-                                &session_id,
-                                &context_retry,
-                            )
-                            .await
-                            {
-                                return;
-                            }
-                        }
-                    });
-                }
-            }
-        });
-
         let orch_sweep = Arc::clone(orchestrator);
-        let context_sweep = Arc::clone(&provider_build_context);
         handle.spawn(async move {
             let mut interval = tokio::time::interval(Duration::from_secs(300));
             interval.tick().await;
             loop {
                 interval.tick().await;
                 let _ = orch_sweep.operations().sweep_stale().await;
-                if let Ok(ops) = orch_sweep.operations().list().await {
-                    let protected = ops
-                        .iter()
-                        .filter(|summary| summary.root_has_active_work)
-                        .filter_map(|summary| summary.operation.continuation_key.clone())
-                        .collect();
-                    for sid in crate::providers::llm::gateway::muse::pool::sweep_idle_job_sessions_with_context(
-                        &protected,
-                        Some(&context_sweep),
-                    )
-                    .await
-                    {
-                        let _ = orch_sweep.sessions().mark_remote_deleted(&sid).await;
-                    }
-                    for summary in ops {
-                        if !summary.root_has_active_work
-                            && !summary.operation.continuation_key.as_deref().is_some_and(|key| key.starts_with(crate::providers::llm::MUSE_TASK_KEY_PREFIX))
-                            && summary.operation.remote_deleted_at.is_none()
-                            && let Some(sid) = crate::providers::llm::gateway::muse::pool::release_recorded_job_session_with_context(&summary.operation, Some(&context_sweep)).await
-                        {
-                            let _ = orch_sweep.sessions().mark_remote_deleted(&sid).await;
-                        }
-                    }
-                }
             }
         });
     }

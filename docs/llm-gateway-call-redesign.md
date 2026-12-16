@@ -13,7 +13,6 @@ Luồng hiện tại của `LlmGatewayProvider`:
 LlmProvider::stream / execute_operation
  └─ open_chat_stream_with_config            provider/chat.rs
      ├─ hub.acquire_lease(binding)
-     ├─ vendor == Muse → spawn_muse_chat_stream   (vòng lặp riêng)
      └─ for attempt in 0..MAX_POOL_FAILOVER_ATTEMPTS
           ├─ resolve_endpoint_for
           ├─ dispatch_chat_wire → match vendor → wire_xxx::open_sse_stream
@@ -28,16 +27,12 @@ Interface của `LlmGatewayHub` mà caller phải học gồm `acquire_lease`, `
 |---|---|
 | `provider/chat.rs` | bản tham chiếu |
 | `provider/vision.rs` | mọi lỗi `acquire_lease` thành `Rejected`; hết lượt failover cũng trả `Rejected`, mất `RateLimited`/`Unauthorized` |
-| `provider/muse_ops.rs::spawn_muse_chat_stream` | failover không kiểm tra account mới khác account cũ |
-| `provider/muse_ops.rs::execute_muse_with_auth_refresh_and_failover` | như trên |
-| `provider/muse_task.rs` | không refresh, không failover; lỗi lease đều thành `Rejected` |
 
 Các vấn đề khác:
 
-- **Chọn wire bằng `match lease.vendor`** lặp ở chat và vision, có nhánh `Muse => unreachable!()`. Signature giữa các wire lệch nhau. Cách phân loại HTTP status vừa nằm trong `check_wire_status` dùng chung, vừa bị Gemini và Codex viết lại.
-- **Nhận diện Muse bị rải rác**: các check `Pool(Muse) || model.starts_with("muse-")` lặp ở `default_tags_for_config`, `agent_task`, `durable_media`, `supports_tools` và `execute_operation`. `supports_tools` trả `true` cho binding `account:<key>` của một account Muse, trong khi `agent_task` nhận ra account đó là Muse.
+- **Chọn wire bằng `match lease.vendor`** lặp ở chat và vision. Signature giữa các wire lệch nhau. Cách phân loại HTTP status vừa nằm trong `check_wire_status` dùng chung, vừa bị Gemini và Codex viết lại.
 - **`last_error_detail`** là slot dùng chung trên một provider được chia sẻ qua `Arc`, bị xoá ở đầu mỗi lần gọi. Hai lần gọi song song có thể đọc nhầm chi tiết lỗi của nhau. `services/task_flow/agent_settings/gateway_executor.rs` đọc slot này sau mỗi lần gọi.
-- **`SharedGatewayHub::global()`** là service locator. Hub mặc định không có DB. `app/mod.rs` gọi `set_global` sau khi `apply_load_plan_with_metering` đã chạy, nên tính đúng đắn phụ thuộc vào việc provider gateway được build lười, sau thời điểm đó. Ràng buộc này không được ghi ở đâu. Muse pool (`muse/pool/connect.rs`, `muse/pool/job_sessions.rs`) và `task_flow` cũng tự lấy global.
+- **`SharedGatewayHub::global()`** là service locator. Hub mặc định không có DB. `app/mod.rs` gọi `set_global` sau khi `apply_load_plan_with_metering` đã chạy, nên tính đúng đắn phụ thuộc vào việc provider gateway được build lười, sau thời điểm đó. Ràng buộc này không được ghi ở đâu. `task_flow` cũng tự lấy global.
 - **Trạng thái runtime nằm chung với bản ghi DB**: `reload_snapshot` phải tự chép cooldown cũ sang snapshot mới. `report_outcome(Unauthorized)` chỉ ghi trong RAM, nên bị lần reload sau ghi đè bằng `status` trong DB, làm một account vừa bị 401 trở lại `Active`.
 - **Hub gộp control plane và data plane**: OAuth login, CRUD account/pool, quota, proactive refresh và lease cùng nằm trên một struct. Provider chỉ cần phần data plane.
 
@@ -56,7 +51,6 @@ services::llm_gateway
 providers::llm::gateway
 ├─ wire/          trait WireAdapter + anthropic, codex, gemini, copilot
 ├─ http.rs        GatewayHttpProvider: LlmProvider
-├─ muse/          MuseProvider: LlmProvider + AgentTaskProvider + DurableMediaProvider
 └─ factory.rs     xác định vendor một lần lúc build, rồi dựng provider tương ứng
 ```
 
@@ -115,8 +109,6 @@ Giới hạn số lượt vẫn là `MAX_POOL_FAILOVER_ATTEMPTS = 4` cho pool v�
 **Commit theo từng loại caller:**
 
 - HTTP wire: `open_sse_stream` chỉ trả `Ok(stream)` sau khi status đã được kiểm tra, nên mọi lỗi trả về từ `attempt` đều chưa commit. Lỗi giữa stream đi theo terminal path (ADR-0023).
-- Muse chat stream: `run` chạy bên trong task đã spawn; `committed = emitted_delta`.
-- Muse media và vision: `committed = started_running`.
 
 Map sang `LlmError` diễn ra ở đúng một hàm `GatewayCallError::into_llm_error`, giữ bảng map hiện có của `WireError::into_llm_error`.
 
@@ -144,14 +136,11 @@ pub(crate) trait WireAdapter: Send + Sync {
 - Chi tiết lỗi đi trong `AttemptFailure.detail`. Không adapter nào nhận `ErrorDetailSlot`.
 - Có 4 adapter, nên đây là seam thật.
 
-## 5. Hai provider thay cho một
+## 5. Factory dựng provider theo vendor
 
-Factory hỏi `GatewayLeases::vendor_of(binding)` một lần:
+Factory hỏi `GatewayLeases::vendor_of(binding)` một lần, rồi dựng `GatewayHttpProvider { leases, adapter: Arc<dyn WireAdapter> }` cho mọi vendor.
 
-- `Muse` → `MuseProvider`: luôn có tag Chat/Vision/Image/Video, `supports_tools = false`, có `agent_task` và `durable_media`, giữ quy tắc "text rỗng thì `Rejected`".
-- Vendor khác → `GatewayHttpProvider { leases, adapter: Arc<dyn WireAdapter> }`.
-
-Mọi nhánh `starts_with("muse-")` đều bị xoá. Riêng `from_openai_config` (adapter `"openai"` có `gateway_binding`) vẫn dựng `GatewayHttpProvider` với `adapter_name = "openai"`.
+`from_openai_config` (adapter `"openai"` có `gateway_binding`) vẫn dựng `GatewayHttpProvider` với `adapter_name = "openai"`.
 
 Binding `account:<key>` mà lúc build chưa biết vendor (lúc boot, provider được build trước khi hub nạp snapshot) dùng `LateBoundGatewayProvider`. Mỗi lời gọi và mỗi câu hỏi capability, nó đọc `vendor_of` trong RAM; lần đầu biết vendor, nó dựng provider thật một lần rồi uỷ quyền. Khi chưa biết vendor, lời gọi trả `Rejected` như `AccountNotFound` hiện nay, và tag lấy từ config. Trả lỗi build bị loại, vì lỗi build provider bắt buộc chặn server khởi động. Chi tiết ở Q1 của spec.
 
@@ -166,7 +155,7 @@ Binding `account:<key>` mà lúc build chưa biết vendor (lúc boot, provider 
 
 - `LlmGatewayHub` (control plane) giữ `Arc<GatewayLeases>`, ghi records qua `GatewayLeases::replace_records` và gọi refresh qua cùng khoá single-flight.
 - `ProviderBuildContext { gateway: Arc<GatewayLeases>, … }` được truyền vào `LlmFactory::build`. Có 4 impl `LlmFactory` cần đổi signature.
-- Xoá `SharedGatewayHub`. Muse pool nhận một handle để lưu credential mới phát hiện (`persist_muse_runtime_credential`), thay vì tự lấy global.
+- Xoá `SharedGatewayHub`.
 
 ## 8. Endpoint
 
@@ -186,9 +175,6 @@ Sau khi có test ở tầng `run`, các test retry trùng lặp ở tầng provi
 ## 10. Thay đổi hành vi có chủ đích
 
 1. Vision giữ loại lỗi (`RateLimited`, `Unauthorized`, cooldown, reauth) thay vì luôn `Rejected`.
-2. Muse failover chỉ đổi sang account khác.
-3. Lỗi lease trong `muse_task` map nhất quán: `NeedsReauth` → `AgentTaskError::NeedsReauth`, `CoolingDown` → `RetryLater`, còn lại → `Rejected`.
-4. Account đã bị 401 vẫn ở trạng thái cần xác thực lại qua reload, cho tới khi credential đổi hoặc Admin thao tác.
-5. `supports_tools` của binding `account:<key>` trỏ tới account Muse trả `false`.
+2. Account đã bị 401 vẫn ở trạng thái cần xác thực lại qua reload, cho tới khi credential đổi hoặc Admin thao tác.
 
 Mọi thứ khác giữ nguyên hành vi, bao gồm giới hạn lượt, cooldown 15–600 s, single-flight refresh và wire format.

@@ -3,7 +3,7 @@ use super::{ProfileSource, ProfileUnavailable, profile::MAX_TEMPLATE_PROMPT_BYTE
 use crate::{
     config::EffectiveProviderBindings,
     database::{AdmittedAssignment, DesiredProvider},
-    providers::{ResolvedAgentRuntimes, RuntimeCatalog},
+    providers::{ResolvedAgentRuntimes, RuntimeCatalog, gateway_model::GATEWAY_MODEL_ADAPTER},
     services::provider_runtime::{
         ProviderRuntimeManager, ProviderVersion, ResourceLease, RuntimeError,
     },
@@ -155,7 +155,13 @@ impl ConfiguredTemplateProfile {
         let mut versions: Vec<_> = self
             .snapshots
             .iter()
-            .map(|row| ProviderVersion::database(row.id, row.revision))
+            .map(|row| {
+                if row.adapter == GATEWAY_MODEL_ADAPTER {
+                    ProviderVersion::gateway(row.key.clone(), row.revision)
+                } else {
+                    ProviderVersion::database(row.id, row.revision)
+                }
+            })
             .collect();
         versions.extend(self.deployment_snapshots.iter().map(|row| ProviderVersion {
             identity: crate::services::provider_runtime::ProviderIdentity::Deployment {
@@ -176,9 +182,14 @@ impl ConfiguredTemplateProfile {
         let mut leases = Vec::with_capacity(5);
         let mut catalog = RuntimeCatalog::default();
         for snapshot in &self.snapshots {
-            let lease = manager
-                .acquire_until(snapshot.as_ref().clone(), deadline)
-                .await?;
+            let snapshot_owned = snapshot.as_ref().clone();
+            let lease = if snapshot.adapter == GATEWAY_MODEL_ADAPTER {
+                manager
+                    .acquire_gateway_until(snapshot_owned, deadline)
+                    .await?
+            } else {
+                manager.acquire_until(snapshot_owned, deadline).await?
+            };
             log_provider_loaded(snapshot);
             let resident = lease.runtimes().ok_or(RuntimeError::Unavailable)?;
             catalog.vad.extend(resident.vad);

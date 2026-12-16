@@ -1,0 +1,36 @@
+[package]
+name = "llm-gateway"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[features]
+# Opens the fakes and registry seams that downstream provider tests drive.
+test-support = []
+
+[dependencies]
+async-trait.workspace = true
+base64.workspace = true
+bytes = "1"
+chrono.workspace = true
+futures-util.workspace = true
+http.workspace = true
+llm-types = { path = "../llm-types" }
+reqwest.workspace = true
+ring.workspace = true
+secrets = { path = "../secrets" }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+url.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+axum.workspace = true

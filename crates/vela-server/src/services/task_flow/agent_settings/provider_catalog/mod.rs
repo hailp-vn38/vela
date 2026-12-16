@@ -2,6 +2,7 @@
 //! `[providers.tts.instances]`, resident TTS runtimes, and the SQLite `providers` table.
 
 mod discovery;
+mod gateway_models;
 mod resolved;
 mod speech;
 
@@ -11,20 +12,8 @@ use super::DEFAULT_ORCHESTRATOR_PROVIDER_REF;
 use super::specs::{AgentSpec, find_agent_spec};
 
 pub use discovery::resolve_llm_provider_catalog;
+pub use gateway_models::gateway_model_entries;
 pub use resolved::ResolvedLlmProvider;
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct MuseCatalogOptions {
-    pub account_concurrency: usize,
-}
-
-impl Default for MuseCatalogOptions {
-    fn default() -> Self {
-        Self {
-            account_concurrency: 2,
-        }
-    }
-}
 
 pub fn find_provider_by_tag<'a>(
     catalog: &'a [ResolvedLlmProvider],
@@ -50,7 +39,6 @@ pub fn default_orchestrator_provider(cfg: &OrchestratorSectionConfig) -> Resolve
         model: cfg.model.clone(),
         base_url: cfg.endpoint.clone(),
         api_key: (!cfg.api_key.trim().is_empty()).then(|| SecretString::new(cfg.api_key.clone())),
-        gateway_binding: None,
         timeout_ms: cfg.request_timeout_ms,
         timeout_profile: None,
         first_byte_ms: None,
@@ -61,6 +49,6 @@ pub fn default_orchestrator_provider(cfg: &OrchestratorSectionConfig) -> Resolve
         reasoning_effort: None,
         temperature_percent: None,
         tags: vec!["chat".to_owned()],
-        muse_options: None,
+        gateway_model: None,
     }
 }

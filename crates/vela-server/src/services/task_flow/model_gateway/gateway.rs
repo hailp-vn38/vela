@@ -1,116 +1,61 @@
 use super::super::agent_settings::ResolvedLlmProvider;
-use crate::{
-    config::LlmGatewayConfig,
-    providers::{
-        ProviderBuildContext,
-        llm::{LlmError, LlmGatewayProvider, LlmRequest, gateway::provider::GatewayCallStream},
-    },
-    services::llm_gateway::GatewayCallError,
+use crate::providers::{
+    ProviderBuildContext,
+    gateway_llm::GatewayLlmProvider,
+    llm::{LlmError, LlmRequest},
 };
+use ::llm_gateway::{CallMode, GatewayCallError, GatewayCallStream, ModelRef};
 
-/// Lease-backed transport for providers bound to an LLM gateway.
-pub(in crate::services::task_flow) struct GatewayRoute {
-    pub(super) config: LlmGatewayConfig,
-    provider: LlmGatewayProvider,
+/// Route for a `gateway:` entry. The facade reads the model's catalog row on every call.
+pub(in crate::services::task_flow) struct GatewayModelRoute {
+    provider: GatewayLlmProvider,
 }
 
-impl GatewayRoute {
+impl GatewayModelRoute {
     pub(in crate::services::task_flow) fn new(
+        model: &ModelRef,
         resolved: &ResolvedLlmProvider,
         build_context: &ProviderBuildContext,
     ) -> Result<Self, LlmError> {
-        let Some(gateway_binding) = resolved.gateway_binding() else {
-            return Err(LlmError::Failed);
-        };
-        let default_for_binding = build_context
-            .gateway
-            .vendor_of(&gateway_binding)
-            .unwrap_or(crate::services::llm_gateway::GatewayVendor::OpenaiCodex)
-            .default_base_url();
-        let default_openai = crate::config::defaults::default_openai_base_url();
-        let base_url = (!resolved.base_url.trim().is_empty())
-            .then(|| url::Url::parse(&resolved.base_url))
-            .transpose()
-            .map_err(|_| LlmError::Failed)?
-            .filter(|u| {
-                let trimmed = u.as_str().trim_end_matches('/');
-                trimmed != default_for_binding.trim_end_matches('/')
-                    && !(resolved.adapter == "openai" && *u == default_openai)
-            });
-        let base_config = LlmGatewayConfig {
-            gateway_binding: gateway_binding.clone(),
-            model: resolved.model.clone(),
-            base_url,
-            timeout_ms: resolved.timeout_ms.max(1_000),
-            timeout_profile: resolved.timeout_profile,
-            first_byte_ms: resolved.first_byte_ms,
-            idle_ms: resolved.idle_ms,
-            max_total_ms: resolved.max_total_ms,
-            max_tokens: Some(resolved.clamped_max_tokens()),
-            context_limit_tokens: Some(resolved.clamped_context_limit_tokens()),
-            reasoning_effort: resolved.reasoning_effort.clone(),
-            temperature_percent: resolved.temperature_percent,
-            tags: Some(resolved.tags.clone()),
-            account_concurrency: resolved
-                .muse_options
-                .as_ref()
-                .map(|o| o.account_concurrency),
-            cdp_port: None,
-            headless: None,
-        };
-        let provider = LlmGatewayProvider::from_config_with_context(&base_config, build_context)?;
+        let config = resolved.gateway_config(model);
         Ok(Self {
-            config: base_config,
-            provider,
+            provider: GatewayLlmProvider::new(model, &config, build_context)?,
         })
     }
 
+    /// The agent route is strict: a stream that ends before its completion is a failure. It also
+    /// merges the request's overrides verbatim, as the route did before the gateway provider.
     pub(in crate::services::task_flow) async fn open(
         &self,
-        config: &LlmGatewayConfig,
         request: &LlmRequest,
-        strict_completion: bool,
     ) -> Result<GatewayCallStream, GatewayCallError> {
-        self.provider
-            .open_chat_stream_call(config, request, strict_completion)
-            .await
+        let mode = CallMode {
+            strict_completion: true,
+            verbatim_overrides: true,
+            ..CallMode::default()
+        };
+        self.provider.open_chat_stream_call(request, mode).await
     }
 }
 
+/// The agent route's failure for a gateway error. It reads the one classification the
+/// `gateway:` provider reads too (`LlmError::from`), so both send the same health signal.
 pub(super) fn call_error(error: GatewayCallError) -> super::observe::CallFailure {
-    use crate::services::llm_gateway::{FailureKind, GatewayCallErrorKind, NoLease};
-    use crate::services::provider::health::HealthSignalKind;
+    let kind = error.kind;
+    let mut failure = super::observe::CallFailure::from(LlmError::from(error));
+    // OAuth wire errors may quote arbitrary upstream bodies. Only surface the classified kind.
+    failure.detail = Some(format!("gateway call failed ({kind:?})"));
+    failure
+}
+
+/// A refusal of a model the catalog does not serve (G5) makes the agent see the provider as
+/// unavailable. Any other refusal, such as a pinned account that is gone, is a plain call error.
+pub(super) fn model_call_error(error: GatewayCallError) -> super::observe::CallFailure {
+    use ::llm_gateway::GatewayCallErrorKind;
     use orchestrator::GatewayError;
 
-    let (kind, health) = match error.kind {
-        GatewayCallErrorKind::NoLease(NoLease::CoolingDown) => (
-            GatewayError::RateLimited {
-                retry_after_secs: None,
-            },
-            Some(HealthSignalKind::RateLimited),
-        ),
-        GatewayCallErrorKind::NoLease(NoLease::NeedsReauth)
-        | GatewayCallErrorKind::Attempt(FailureKind::Unauthorized) => {
-            (GatewayError::Auth, Some(HealthSignalKind::Unauthorized))
-        }
-        GatewayCallErrorKind::NoLease(NoLease::Unavailable)
-        | GatewayCallErrorKind::Attempt(FailureKind::Transient) => (
-            GatewayError::Provider,
-            Some(HealthSignalKind::UpstreamError),
-        ),
-        GatewayCallErrorKind::Attempt(FailureKind::Fatal) => (GatewayError::Provider, None),
-        GatewayCallErrorKind::Attempt(FailureKind::RateLimited { retry_after_secs }) => (
-            GatewayError::RateLimited { retry_after_secs },
-            Some(HealthSignalKind::RateLimited),
-        ),
-        GatewayCallErrorKind::Attempt(FailureKind::Rejected) => {
-            (GatewayError::InvalidRequest, None)
-        }
-    };
-    // OAuth wire errors may quote arbitrary upstream bodies. Only surface the classified kind.
-    super::observe::CallFailure::new(
-        kind,
-        health,
-        Some(format!("gateway call failed ({:?})", error.kind)),
-    )
+    if matches!(error.kind, GatewayCallErrorKind::Refused) {
+        return super::observe::CallFailure::new(GatewayError::NotConfigured, None, None);
+    }
+    call_error(error)
 }

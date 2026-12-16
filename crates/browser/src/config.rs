@@ -11,8 +11,6 @@ pub struct BrowserConfig {
     #[serde(default)]
     pub crawl: Option<BrowserEndpointConfig>,
     #[serde(default)]
-    pub trusted: Option<BrowserEndpointConfig>,
-    #[serde(default)]
     pub site_auth: Option<BrowserEndpointConfig>,
     #[serde(default)]
     pub news: Option<BrowserEndpointConfig>,
@@ -31,7 +29,6 @@ impl Default for BrowserConfig {
             max_sessions: default_max_sessions(),
             acquire_timeout_secs: default_acquire_timeout_secs(),
             crawl: None,
-            trusted: None,
             site_auth: None,
             news: None,
         }
@@ -58,7 +55,6 @@ impl BrowserConfig {
         let mut endpoints = Vec::new();
         for (role, endpoint) in [
             ("crawl", &self.crawl),
-            ("trusted", &self.trusted),
             ("site_auth", &self.site_auth),
             ("news", &self.news),
         ] {

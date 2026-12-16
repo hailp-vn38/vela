@@ -288,6 +288,8 @@ pub(super) async fn upsert_gateway_and_system_settings(
         .await?;
     }
 
+    super::gateway_models::upsert_gateway_models(tx, bundle).await?;
+
     if let Some(ref ns) = bundle.notification_settings_state {
         sqlx::query(
             "INSERT INTO notification_settings_state (id, revision, web_ui_toast_enabled, retention_days, updated_at_ms)

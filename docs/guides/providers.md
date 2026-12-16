@@ -11,9 +11,9 @@ Provider là adapter thực thi một năng lực: **VAD, ASR, LLM, TTS** (và `
 | ASR | `gipformer_sherpa_offline` | local | Offline: đệm PCM, giải mã một lần ở cuối câu |
 | ASR | `sensevoice_sherpa_offline` | local | Đa ngôn ngữ (auto, en, zh, ja, ko, yue), INT8 |
 | ASR | `chillaudio_task_asr` | remote | 10 ngôn ngữ (`language`, mặc định `vi-VN`); đệm PCM, upload một lần ở cuối câu; không cần token |
-| LLM | `openai` | remote | Tương thích OpenAI; cũng đi qua gateway nếu có `gateway_binding` |
+| LLM | `openai` | remote | Tương thích OpenAI, dùng API key trực tiếp |
 | LLM | `opencode_free` | remote | Xem [opencode-free](../providers/opencode-free.md) |
-| LLM | `llm_gateway` | nội bộ | Pool tài khoản OAuth ([llm-gateway](llm-gateway.md)) |
+| LLM | `gateway:<model ref>` | nội bộ | Model qua tài khoản OAuth của LLM Gateway ([llm-gateway](llm-gateway.md)); không có dòng `providers` |
 | TTS | `zerotts_onnx` | local | `delivery_mode`, `preload` |
 | TTS | `vieneu` | local CPU | Model Preparation tải asset |
 | TTS | `kokoro_vi_onnx` | local | Model Preparation tải voicepack và từ điển SEA-G2P |

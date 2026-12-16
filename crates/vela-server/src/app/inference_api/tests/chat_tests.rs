@@ -1,7 +1,7 @@
 //! `POST /v1/chat/completions` through a fake provider behind the real runtime manager, with
 //! real SQLite and real HTTP. Seam 2 (`InferenceApi::run`) and seam 3 (HTTP) live here.
 
-use super::{Harness, chat_pool_model, create_key, insert_pool_model, spawn_with};
+use super::{Harness, create_key, insert_gateway_model, spawn, spawn_with};
 use crate::{
     database::DesiredProvider,
     lifecycle::AdmissionGate,
@@ -10,7 +10,7 @@ use crate::{
         llm::{LlmEventStream, LlmRequest, TokenUsage, ToolCall},
     },
     services::{
-        inference_api::Caller,
+        inference_api::{Caller, InferenceError},
         provider_runtime::{
             PreparedRuntime, ProviderRuntimeManager, RuntimeError, RuntimeLimits,
             RuntimeMaterializer, RuntimeResource,
@@ -25,7 +25,7 @@ use std::{
     collections::VecDeque,
     pin::Pin,
     sync::{
-        Arc, Mutex,
+        Arc, Condvar, Mutex,
         atomic::{AtomicBool, Ordering},
     },
     task::{Context, Poll},
@@ -170,6 +170,12 @@ impl RuntimeMaterializer for FakeMaterializer {
 }
 
 pub(super) fn manager(provider: Arc<dyn LlmProvider>) -> Arc<ProviderRuntimeManager> {
+    manager_with(Arc::new(FakeMaterializer(provider)))
+}
+
+pub(super) fn manager_with(
+    materializer: Arc<dyn RuntimeMaterializer>,
+) -> Arc<ProviderRuntimeManager> {
     ProviderRuntimeManager::new(
         RuntimeLimits {
             max_parallel_loads: 1,
@@ -182,25 +188,19 @@ pub(super) fn manager(provider: Arc<dyn LlmProvider>) -> Arc<ProviderRuntimeMana
             failure_cooldown_ms: 10,
             idle_ttl_ms: 60_000,
         },
-        Arc::new(FakeMaterializer(provider)),
+        materializer,
         AdmissionGate::open(),
         Arc::new(crate::services::provider::runtime::FixedMemoryProbe::large()),
     )
     .unwrap()
 }
 
-/// One Pool Model `anthropic/claude-test` answering through `outcomes`.
+/// One gateway model `cc/claude-test` answering through `outcomes`.
 pub(super) async fn harness_with(outcomes: Vec<Outcome>) -> (Harness, Arc<FakeLlm>) {
     let fake = FakeLlm::new(outcomes);
     let provider: Arc<dyn LlmProvider> = fake.clone();
     let h = spawn_with(true, Some(provider)).await;
-    insert_pool_model(
-        &h.pool,
-        "anthropic_claude",
-        chat_pool_model("anthropic", "claude-test"),
-        true,
-    )
-    .await;
+    insert_gateway_model(&h.pool, "cc/claude-test", true, &["chat"]).await;
     (h, fake)
 }
 
@@ -235,7 +235,7 @@ async fn post_chat(h: &Harness, secret: &str, body: Value) -> reqwest::Response 
 }
 
 fn user_turn(text: &str) -> Value {
-    json!({"model": "anthropic/claude-test", "messages": [{"role": "user", "content": text}]})
+    json!({"model": "cc/claude-test", "messages": [{"role": "user", "content": text}]})
 }
 
 /// Frames of an SSE body, each `data:` payload in order.
@@ -247,11 +247,11 @@ fn sse_payloads(body: &str) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn c1_dropping_the_stream_returns_the_pool_model_lease() {
+async fn c1_dropping_the_stream_returns_the_gateway_model_lease() {
     let (h, _fake) = harness_with(vec![Outcome::Hang(vec![LlmEvent::TextDelta("a".into())])]).await;
     let runtime = h.runtime.clone().unwrap();
     let (key_id, _) = create_key(&h, "machine").await;
-    let model = h.api.resolve("anthropic/claude-test").await.unwrap();
+    let model = h.api.resolve("cc/claude-test").await.unwrap();
     let mut stream = h
         .api
         .run(
@@ -272,7 +272,7 @@ async fn c1_dropping_the_stream_returns_the_pool_model_lease() {
 async fn c1_upstream_stream_is_dropped_with_the_inference_stream() {
     let (h, fake) = harness_with(vec![Outcome::Hang(vec![LlmEvent::TextDelta("a".into())])]).await;
     let (key_id, _) = create_key(&h, "machine").await;
-    let model = h.api.resolve("anthropic/claude-test").await.unwrap();
+    let model = h.api.resolve("cc/claude-test").await.unwrap();
     let mut stream = h
         .api
         .run(
@@ -301,7 +301,7 @@ async fn c2_usage_recorded_once_on_success() {
     ])])
     .await;
     let (key_id, _) = create_key(&h, "machine").await;
-    let model = h.api.resolve("anthropic/claude-test").await.unwrap();
+    let model = h.api.resolve("cc/claude-test").await.unwrap();
     let mut stream = h
         .api
         .run(
@@ -319,7 +319,7 @@ async fn c2_usage_recorded_once_on_success() {
     h.api.flush_usage().await.unwrap();
     assert_eq!(
         usage_totals(&h.pool).await,
-        vec![("anthropic/claude-test".into(), 1, 0, 0, 7)]
+        vec![("cc/claude-test".into(), 1, 0, 0, 7)]
     );
 }
 
@@ -327,7 +327,7 @@ async fn c2_usage_recorded_once_on_success() {
 async fn c2_usage_recorded_once_on_client_disconnect() {
     let (h, _fake) = harness_with(vec![Outcome::Hang(vec![LlmEvent::TextDelta("a".into())])]).await;
     let (key_id, _) = create_key(&h, "machine").await;
-    let model = h.api.resolve("anthropic/claude-test").await.unwrap();
+    let model = h.api.resolve("cc/claude-test").await.unwrap();
     let mut stream = h
         .api
         .run(
@@ -343,7 +343,7 @@ async fn c2_usage_recorded_once_on_client_disconnect() {
     h.api.flush_usage().await.unwrap();
     assert_eq!(
         usage_totals(&h.pool).await,
-        vec![("anthropic/claude-test".into(), 1, 1, 0, 0)]
+        vec![("cc/claude-test".into(), 1, 1, 0, 0)]
     );
 }
 
@@ -351,7 +351,7 @@ async fn c2_usage_recorded_once_on_client_disconnect() {
 async fn c2_usage_recorded_once_when_upstream_fails_before_first_event() {
     let (h, _fake) = harness_with(vec![Outcome::FailBefore(LlmError::Failed)]).await;
     let (key_id, _) = create_key(&h, "machine").await;
-    let model = h.api.resolve("anthropic/claude-test").await.unwrap();
+    let model = h.api.resolve("cc/claude-test").await.unwrap();
 
     let started = h
         .api
@@ -366,7 +366,7 @@ async fn c2_usage_recorded_once_when_upstream_fails_before_first_event() {
     h.api.flush_usage().await.unwrap();
     assert_eq!(
         usage_totals(&h.pool).await,
-        vec![("anthropic/claude-test".into(), 1, 1, 0, 0)]
+        vec![("cc/claude-test".into(), 1, 1, 0, 0)]
     );
 }
 
@@ -378,7 +378,7 @@ async fn c2_missing_upstream_usage_is_unknown_not_zero() {
     ])])
     .await;
     let (key_id, _) = create_key(&h, "machine").await;
-    let model = h.api.resolve("anthropic/claude-test").await.unwrap();
+    let model = h.api.resolve("cc/claude-test").await.unwrap();
     let mut stream = h
         .api
         .run(
@@ -396,7 +396,7 @@ async fn c2_missing_upstream_usage_is_unknown_not_zero() {
     h.api.flush_usage().await.unwrap();
     assert_eq!(
         usage_totals(&h.pool).await,
-        vec![("anthropic/claude-test".into(), 1, 0, 1, 0)]
+        vec![("cc/claude-test".into(), 1, 0, 1, 0)]
     );
 }
 
@@ -415,7 +415,7 @@ async fn chat_non_stream_answers_with_chat_completion_and_counts_usage_once() {
     assert!(resp.headers().get("x-request-id").is_some());
     let body: Value = resp.json().await.unwrap();
     assert_eq!(body["object"], "chat.completion");
-    assert_eq!(body["model"], "anthropic/claude-test");
+    assert_eq!(body["model"], "cc/claude-test");
     assert_eq!(body["choices"][0]["message"]["content"], "Hello");
     assert_eq!(body["choices"][0]["finish_reason"], "stop");
     assert_eq!(body["usage"]["total_tokens"], 10);
@@ -427,7 +427,7 @@ async fn chat_non_stream_answers_with_chat_completion_and_counts_usage_once() {
     h.api.flush_usage().await.unwrap();
     assert_eq!(
         usage_totals(&h.pool).await,
-        vec![("anthropic/claude-test".into(), 1, 0, 0, 7)]
+        vec![("cc/claude-test".into(), 1, 0, 0, 7)]
     );
 }
 
@@ -456,7 +456,7 @@ async fn chat_tool_call_round_trip_sends_the_tool_result_back() {
         &h,
         &secret,
         json!({
-            "model": "anthropic/claude-test",
+            "model": "cc/claude-test",
             "messages": [{"role": "user", "content": "weather?"}],
             "tools": [weather_tool],
         }),
@@ -470,7 +470,7 @@ async fn chat_tool_call_round_trip_sends_the_tool_result_back() {
     );
 
     let second = post_chat(&h, &secret, json!({
-        "model": "anthropic/claude-test",
+        "model": "cc/claude-test",
         "messages": [
             {"role": "user", "content": "weather?"},
             {"role": "assistant", "content": null, "tool_calls": [
@@ -516,7 +516,7 @@ async fn chat_stream_sse_parses_chunks_and_ends_with_done() {
         &h,
         &secret,
         json!({
-            "model": "anthropic/claude-test",
+            "model": "cc/claude-test",
             "stream": true,
             "messages": [{"role": "user", "content": "hi"}],
         }),
@@ -589,7 +589,7 @@ async fn c3_failure_after_first_event_keeps_status_200_and_reports_in_stream() {
         &h,
         &secret,
         json!({
-            "model": "anthropic/claude-test",
+            "model": "cc/claude-test",
             "stream": true,
             "messages": [{"role": "user", "content": "hi"}],
         }),
@@ -612,7 +612,7 @@ async fn chat_image_part_is_400_unsupported_content_without_calling_upstream() {
         &h,
         &secret,
         json!({
-            "model": "anthropic/claude-test",
+            "model": "cc/claude-test",
             "messages": [{"role": "user", "content": [
                 {"type": "image_url", "image_url": {"url": "https://example.test/a.png"}}
             ]}],
@@ -623,4 +623,143 @@ async fn chat_image_part_is_400_unsupported_content_without_calling_upstream() {
     let body: Value = resp.json().await.unwrap();
     assert_eq!(body["error"]["code"], "unsupported_content");
     assert!(fake.requests.lock().unwrap().is_empty());
+}
+
+/// Holds the build of one model until released, so a second model finds the only loader slot taken.
+struct GatedMaterializer {
+    inner: FakeMaterializer,
+    gated_key: &'static str,
+    started: Arc<AtomicBool>,
+    release: Arc<(Mutex<bool>, Condvar)>,
+}
+
+impl RuntimeMaterializer for GatedMaterializer {
+    fn memory_profile(
+        &self,
+        snapshot: &DesiredProvider,
+    ) -> Result<crate::services::provider_runtime::MemoryProfile, RuntimeError> {
+        self.inner.memory_profile(snapshot)
+    }
+
+    fn logical_capacity(&self, snapshot: &DesiredProvider) -> Result<usize, RuntimeError> {
+        self.inner.logical_capacity(snapshot)
+    }
+
+    fn build(
+        &self,
+        snapshot: &DesiredProvider,
+        prepared: Option<PreparedRuntime>,
+        quota: ProviderRuntimeAdmission,
+    ) -> Result<Arc<dyn RuntimeResource>, RuntimeError> {
+        if snapshot.key == self.gated_key {
+            self.started.store(true, Ordering::SeqCst);
+            let (lock, cvar) = &*self.release;
+            let mut released = lock.lock().unwrap();
+            while !*released {
+                released = cvar.wait(released).unwrap();
+            }
+        }
+        self.inner.build(snapshot, prepared, quota)
+    }
+}
+
+/// Releases the gated build when dropped, so a failed assertion cannot leave it blocked.
+struct Release(Arc<(Mutex<bool>, Condvar)>);
+
+impl Drop for Release {
+    fn drop(&mut self) {
+        let (lock, cvar) = &*self.0;
+        *lock.lock().unwrap() = true;
+        cvar.notify_all();
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn c1_busy_gateway_model_is_rate_limited() {
+    let fake = FakeLlm::new(vec![Outcome::Events(vec![
+        LlmEvent::TextDelta("a".into()),
+        LlmEvent::Finished,
+    ])]);
+    let provider: Arc<dyn LlmProvider> = fake.clone();
+    let started = Arc::new(AtomicBool::new(false));
+    let release = Arc::new((Mutex::new(false), Condvar::new()));
+    let gated = GatedMaterializer {
+        inner: FakeMaterializer(provider),
+        gated_key: "gateway:cc/busy-a",
+        started: Arc::clone(&started),
+        release: Arc::clone(&release),
+    };
+    let h = spawn(true).await;
+    h.api.attach_runtime(manager_with(Arc::new(gated)));
+    insert_gateway_model(&h.pool, "cc/busy-a", true, &["chat"]).await;
+    insert_gateway_model(&h.pool, "cc/busy-b", true, &["chat"]).await;
+    let (key_id, _) = create_key(&h, "machine").await;
+    let caller = Caller { key_id };
+    let busy_a = h.api.resolve("cc/busy-a").await.unwrap();
+    let model_b = h.api.resolve("cc/busy-b").await.unwrap();
+    let _release = Release(Arc::clone(&release));
+
+    // Model A's build holds the only loader slot until it is released.
+    let api = Arc::clone(&h.api);
+    let caller_a = Caller { key_id };
+    let building = tokio::spawn(async move {
+        api.run(&caller_a, &busy_a, LlmRequest::text_turn("hi".into()))
+            .await
+    });
+    while !started.load(Ordering::SeqCst) {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    let busy = h
+        .api
+        .run(&caller, &model_b, LlmRequest::text_turn("hi".into()))
+        .await;
+    assert!(
+        matches!(busy, Err(InferenceError::RateLimited { .. })),
+        "busy call answered {:?}",
+        busy.err()
+    );
+
+    drop(_release);
+    let mut stream = building.await.unwrap().unwrap();
+    assert_eq!(
+        stream.next().await.unwrap().unwrap(),
+        LlmEvent::TextDelta("a".into())
+    );
+}
+
+#[tokio::test]
+async fn g2_every_spelling_of_a_model_calls_the_same_gateway_model() {
+    let fake = FakeLlm::new(
+        (0..4)
+            .map(|_| Outcome::Events(vec![LlmEvent::TextDelta("a".into()), LlmEvent::Finished]))
+            .collect(),
+    );
+    let provider: Arc<dyn LlmProvider> = fake.clone();
+    let h = spawn_with(true, Some(provider)).await;
+    insert_gateway_model(&h.pool, "cx/gpt-6-luna", true, &["chat"]).await;
+    sqlx::query(
+        "INSERT INTO inference_api_aliases (alias, model_ref, created_at) \
+         VALUES ('luna', 'cx/gpt-6-luna', 1)",
+    )
+    .execute(&h.pool)
+    .await
+    .unwrap();
+    let (_, secret) = create_key(&h, "machine").await;
+
+    for requested in [
+        "cx/gpt-6-luna",
+        "openai_codex/gpt-6-luna",
+        "CX/gpt-6-luna",
+        "luna",
+    ] {
+        let resp = post_chat(
+            &h,
+            &secret,
+            json!({"model": requested, "messages": [{"role": "user", "content": "hi"}]}),
+        )
+        .await;
+        assert_eq!(resp.status(), StatusCode::OK, "{requested}");
+    }
+    assert_eq!(fake.requests.lock().unwrap().len(), 4);
 }

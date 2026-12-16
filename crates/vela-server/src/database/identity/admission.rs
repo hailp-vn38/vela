@@ -183,8 +183,9 @@ impl Database {
             );
             return Err(DeviceAdmissionError::Denied);
         }
-        let assignments = self.assignment_graph(agent_id, &mut transaction).await?;
+        let mut assignments = self.assignment_graph(agent_id, &mut transaction).await?;
         transaction.commit().await.map_err(map_sqlx_error)?;
+        self.attach_gateway_snapshots(&mut assignments).await?;
         info!(
             device_db_id,
             agent_id,
@@ -250,7 +251,7 @@ impl Database {
             return Err(DeviceAdmissionError::Unavailable);
         }
         let bindings = sqlx::query_as::<_, (i64, String, i64, String, i64, String, String, String, i64, Option<String>)>(
-            "SELECT b.template_id, b.provider_type, coalesce(p.id,0), CASE WHEN b.provider_source='config' THEN 'config:'||b.provider_type||':'||b.config_provider_key ELSE p.key END, CASE WHEN b.provider_source='config' THEN 1 ELSE p.enabled END, coalesce(p.type,b.provider_type), coalesce(p.adapter,''), coalesce(p.config_json,''), coalesce(p.revision,1), p.credential_json \
+            "SELECT b.template_id, b.provider_type, coalesce(p.id,0), CASE WHEN b.provider_source='config' THEN 'config:'||b.provider_type||':'||b.config_provider_key WHEN b.provider_source='gateway' THEN 'gateway:'||b.config_provider_key ELSE p.key END, CASE WHEN b.provider_source IN ('config','gateway') THEN 1 ELSE p.enabled END, coalesce(p.type,b.provider_type), coalesce(p.adapter,''), coalesce(p.config_json,''), coalesce(p.revision,1), p.credential_json \
              FROM template_provider_bindings b \
              LEFT JOIN providers p ON b.provider_source='database' AND p.id = b.provider_id \
              WHERE b.template_id IN (SELECT template_id FROM agent_template_assignments \
@@ -311,7 +312,8 @@ impl Database {
             credential,
         ) in bindings
         {
-            if provider_key.starts_with("config:") {
+            let gateway = provider_key.starts_with(crate::providers::gateway_model::GATEWAY_PREFIX);
+            if gateway || provider_key.starts_with("config:") {
                 snapshot_bytes =
                     snapshot_bytes.saturating_add(provider_key.len() + provider_type.len());
                 if snapshot_bytes > 2 * 1024 * 1024 {
@@ -324,7 +326,9 @@ impl Database {
                     assignment.bindings.push(AdmittedProviderBinding {
                         provider_type,
                         provider_key,
-                        provider_enabled: true,
+                        // A gateway binding stays refused until `attach_gateway_snapshots` finds
+                        // its served row, so a binding is never enabled without its snapshot.
+                        provider_enabled: !gateway,
                         snapshot: None,
                     });
                 }
@@ -382,6 +386,40 @@ impl Database {
             });
         }
         Ok(assignments)
+    }
+
+    /// Enables each `gateway:<model ref>` binding whose `llm_gateway_models` row is served, with
+    /// that row's snapshot. A missing or disabled model leaves the binding disabled, so admission
+    /// refuses it.
+    async fn attach_gateway_snapshots(
+        &self,
+        assignments: &mut [AdmittedAssignment],
+    ) -> Result<(), DeviceAdmissionError> {
+        let models = ::llm_gateway::GatewayModels::new(Some(self.pool.clone()));
+        for binding in assignments
+            .iter_mut()
+            .flat_map(|assignment| assignment.bindings.iter_mut())
+        {
+            let Some(model) =
+                crate::providers::gateway_model::parse_gateway_key(&binding.provider_key)
+            else {
+                continue;
+            };
+            match models
+                .get(&model)
+                .await
+                .map_err(|_| DeviceAdmissionError::Unavailable)?
+            {
+                Some(row) if row.settings.enabled => {
+                    binding.provider_enabled = true;
+                    binding.snapshot = Some(Arc::new(
+                        crate::providers::gateway_model::gateway_model_snapshot(&row),
+                    ));
+                }
+                _ => {}
+            }
+        }
+        Ok(())
     }
 
     async fn auto_register_and_admit(

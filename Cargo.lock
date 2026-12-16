@@ -2301,10 +2301,41 @@ dependencies = [
 ]
 
 [[package]]
+name = "llm-gateway"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "base64 0.22.1",
+ "bytes",
+ "chrono",
+ "futures-util",
+ "http",
+ "llm-types",
+ "reqwest 0.13.5",
+ "ring",
+ "secrets",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "sqlx",
+ "thiserror 2.0.20",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "llm-types"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
+ "futures-util",
  "serde",
+ "serde_json",
+ "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -3939,6 +3970,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "secrets"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "ring",
+ "serde",
+ "serde_json",
+ "uuid",
+ "zeroize",
+]
+
+[[package]]
 name = "security-framework"
 version = "3.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5385,6 +5428,7 @@ dependencies = [
  "jsonschema",
  "libc",
  "llm",
+ "llm-gateway",
  "llm-types",
  "lopdf",
  "md-5 0.10.6",
@@ -5405,6 +5449,7 @@ dependencies = [
  "rustls-native-certs",
  "scraper",
  "sea-g2p-rs",
+ "secrets",
  "serde",
  "serde_json",
  "serde_yaml",

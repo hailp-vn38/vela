@@ -20,7 +20,6 @@ pub(crate) fn provider(base_url: String) -> ResolvedLlmProvider {
         model: "mock-model".into(),
         base_url,
         api_key: Some(SecretString::new("test-token")),
-        gateway_binding: None,
         timeout_ms: 30_000,
         timeout_profile: None,
         first_byte_ms: None,
@@ -31,7 +30,7 @@ pub(crate) fn provider(base_url: String) -> ResolvedLlmProvider {
         reasoning_effort: None,
         temperature_percent: None,
         tags: vec!["chat".into()],
-        muse_options: None,
+        gateway_model: None,
     }
 }
 
@@ -285,9 +284,7 @@ async fn error_codes_keep_provider_prefix() {
 
 #[test]
 fn gateway_route_errors_keep_provider_prefix() {
-    use crate::services::llm_gateway::{
-        FailureKind, GatewayCallError, GatewayCallErrorKind, NoLease,
-    };
+    use llm_gateway::{FailureKind, GatewayCallError, GatewayCallErrorKind, NoLease};
     for (kind, code) in [
         // The pool cools an account down only after a rate-limited call.
         (
@@ -310,9 +307,10 @@ fn gateway_route_errors_keep_provider_prefix() {
             GatewayCallErrorKind::Attempt(FailureKind::Transient),
             "PROVIDER_UNAVAILABLE",
         ),
+        // An unreadable answer is a protocol failure, as it is on a direct route.
         (
             GatewayCallErrorKind::Attempt(FailureKind::Fatal),
-            "PROVIDER_UNAVAILABLE",
+            "PROVIDER_PROTOCOL_ERROR",
         ),
         (
             GatewayCallErrorKind::Attempt(FailureKind::RateLimited {
@@ -335,6 +333,38 @@ fn gateway_route_errors_keep_provider_prefix() {
     }
 }
 
+/// The agent route and the `gateway:` provider read one classification of a gateway failure, so
+/// a failure sends the same health signal whichever path made the call.
+#[test]
+fn gateway_failures_send_the_same_health_signal_on_both_paths() {
+    use crate::providers::llm::{LlmError, metered::classify};
+    use llm_gateway::{FailureKind, GatewayCallError, GatewayCallErrorKind, NoLease};
+    for kind in [
+        GatewayCallErrorKind::NoLease(NoLease::CoolingDown),
+        GatewayCallErrorKind::NoLease(NoLease::NeedsReauth),
+        GatewayCallErrorKind::NoLease(NoLease::Unavailable),
+        GatewayCallErrorKind::Attempt(FailureKind::Unauthorized),
+        GatewayCallErrorKind::Attempt(FailureKind::Transient),
+        GatewayCallErrorKind::Attempt(FailureKind::Fatal),
+        GatewayCallErrorKind::Attempt(FailureKind::RateLimited {
+            retry_after_secs: None,
+        }),
+        GatewayCallErrorKind::Attempt(FailureKind::Rejected),
+    ] {
+        let error = GatewayCallError {
+            kind,
+            account_key: None,
+            detail: None,
+        };
+        let provider = classify(&LlmError::from(error.clone()));
+        assert_eq!(
+            super::gateway::call_error(error).health,
+            provider,
+            "{kind:?}"
+        );
+    }
+}
+
 #[test]
 fn providers_fingerprint_changes_with_endpoint() {
     let mut entry = provider("https://a.example/v1".into());
@@ -351,11 +381,7 @@ fn providers_fingerprint_changes_with_endpoint() {
     gateway.reload(&[entry.clone()]);
     let third = gateway.providers();
     assert_ne!(second[0].fingerprint, third[0].fingerprint);
-    entry.gateway_binding = Some(crate::services::llm_gateway::GatewayBinding::Pool(
-        crate::services::llm_gateway::GatewayVendor::GithubCopilot,
-    ));
-    gateway.reload(&[entry]);
-    assert_ne!(third[0].fingerprint, gateway.providers()[0].fingerprint);
 }
 
+mod gateway_models;
 mod runtime;

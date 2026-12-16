@@ -15,7 +15,6 @@ fn resolved_llm_provider_exposes_capability_tags_and_enforces_agent_compatibilit
         model: "gpt-4o".into(),
         base_url: "https://api.example.com/v1".into(),
         api_key: None,
-        gateway_binding: None,
         timeout_ms: 30_000,
         timeout_profile: None,
         first_byte_ms: None,
@@ -26,7 +25,7 @@ fn resolved_llm_provider_exposes_capability_tags_and_enforces_agent_compatibilit
         reasoning_effort: None,
         temperature_percent: None,
         tags: vec!["chat".into(), "vision".into()],
-        muse_options: None,
+        gateway_model: None,
     };
     let image_only_provider = ResolvedLlmProvider {
         provider_ref: "llm_image".into(),
@@ -36,7 +35,6 @@ fn resolved_llm_provider_exposes_capability_tags_and_enforces_agent_compatibilit
         model: "flux-1".into(),
         base_url: "https://api.example.com/v1".into(),
         api_key: None,
-        gateway_binding: None,
         timeout_ms: 30_000,
         timeout_profile: None,
         first_byte_ms: None,
@@ -47,7 +45,7 @@ fn resolved_llm_provider_exposes_capability_tags_and_enforces_agent_compatibilit
         reasoning_effort: None,
         temperature_percent: None,
         tags: vec!["image".into()],
-        muse_options: None,
+        gateway_model: None,
     };
 
     let summary = chat_provider.to_json_summary();
@@ -79,7 +77,6 @@ fn resolved_llm_provider_exposes_capability_tags_and_enforces_agent_compatibilit
         model: "sora-1".into(),
         base_url: "https://api.example.com/v1".into(),
         api_key: None,
-        gateway_binding: None,
         timeout_ms: 60_000,
         timeout_profile: None,
         first_byte_ms: None,
@@ -90,7 +87,7 @@ fn resolved_llm_provider_exposes_capability_tags_and_enforces_agent_compatibilit
         reasoning_effort: None,
         temperature_percent: None,
         tags: vec!["video".into()],
-        muse_options: None,
+        gateway_model: None,
     };
     let audio_only_provider = ResolvedLlmProvider {
         provider_ref: "llm_audio".into(),
@@ -100,7 +97,6 @@ fn resolved_llm_provider_exposes_capability_tags_and_enforces_agent_compatibilit
         model: "tts-1".into(),
         base_url: "https://api.example.com/v1".into(),
         api_key: None,
-        gateway_binding: None,
         timeout_ms: 30_000,
         timeout_profile: None,
         first_byte_ms: None,
@@ -111,7 +107,7 @@ fn resolved_llm_provider_exposes_capability_tags_and_enforces_agent_compatibilit
         reasoning_effort: None,
         temperature_percent: None,
         tags: vec!["audio".into()],
-        muse_options: None,
+        gateway_model: None,
     };
     let mut catalog = catalog;
     catalog.push(video_only_provider);
@@ -384,136 +380,12 @@ fn resolved_llm_provider_exposes_capability_tags_and_enforces_agent_compatibilit
 }
 
 #[test]
-fn muse_gateway_provider_in_catalog_supports_media_and_custom_executor() {
-    use std::collections::BTreeMap;
-
-    // 1. Standalone `muse` adapter is removed; Muse is configured via `llm_gateway` (`pool:muse`)
-    let valid_json = r#"{"gateway_binding":"pool:muse","model":"muse-image","account_concurrency":2,"cdp_port":19222,"headless":true,"tags":["image","video"]}"#;
-    assert!(crate::database::provider_config::validate_raw("muse", valid_json).is_err());
-    let canonical = crate::database::provider_config::validate_raw("llm_gateway", valid_json)
-        .expect("valid llm_gateway muse config_json");
-    assert!(canonical.contains("pool:muse"));
-    assert!(canonical.contains("muse-image"));
-    assert!(!canonical.contains("cdp_port"));
-    assert!(!canonical.contains("headless"));
-
-    // Rejects embedded credentials in `config_json`
-    let with_secret =
-        r#"{"gateway_binding":"pool:muse","model":"muse-image","api_key":"secret_token"}"#;
-    assert!(crate::database::provider_config::validate_raw("llm_gateway", with_secret).is_err());
-
-    // 2. Verify `llm_gateway` bound to `pool:muse` in Task Flow catalog exposes `image` & `video`
-    // and uses `ProviderAuth::CustomExecutor` (never `ProviderAuth::ApiKey` or plain OpenAI).
+fn multi_part_video_output_becomes_one_clip_per_part() {
+    // A two-part media output becomes two clips, with the duration each MP4 header reports
+    // (parsed via `inspect_mp4_duration_secs`), and the assistant message is kept.
     let cfg = OrchestratorSectionConfig::default();
-    let chat_prov = default_orchestrator_provider(&cfg);
-    let muse_prov = ResolvedLlmProvider {
-        provider_ref: "muse_media".into(),
-        name: "Muse Media".into(),
-        source: "database",
-        adapter: "llm_gateway".into(),
-        model: "muse-image".into(),
-        base_url: "https://muse.ai".into(),
-        api_key: None,
-        gateway_binding: Some(crate::services::llm_gateway::GatewayBinding::Pool(
-            crate::services::llm_gateway::GatewayVendor::Muse,
-        )),
-        timeout_ms: 300_000,
-        timeout_profile: None,
-        first_byte_ms: None,
-        idle_ms: None,
-        max_total_ms: None,
-        max_tokens: 4_096,
-        context_limit_tokens: 128_000,
-        reasoning_effort: None,
-        temperature_percent: None,
-        tags: vec!["image".into(), "video".into()],
-        muse_options: Some(
-            crate::services::task_flow::agent_settings::MuseCatalogOptions {
-                account_concurrency: 2,
-            },
-        ),
-    };
+    let constraints = default_orchestrator_provider(&cfg).video_constraints();
 
-    assert!(muse_prov.supports_tag("image"));
-    assert!(muse_prov.supports_tag("video"));
-    assert!(!muse_prov.supports_tag("chat"));
-    assert!(muse_prov.is_muse_provider());
-    let muse_vc = muse_prov.video_constraints();
-    assert_eq!(muse_vc.max_clip_duration_secs, 10);
-    assert_eq!(muse_vc.max_clips_per_call, 6);
-    assert_eq!(muse_vc.max_total_duration_secs, 120);
-    assert!(muse_vc.provider_guidance.contains("automatically merges"));
-
-    let openai_vc = chat_prov.video_constraints();
-    assert_eq!(openai_vc.max_clip_duration_secs, 10);
-    assert_eq!(openai_vc.max_clips_per_call, 1);
-    assert_eq!(openai_vc.max_total_duration_secs, 10);
-
-    let catalog = vec![chat_prov, muse_prov];
-    let mut agents = BTreeMap::new();
-    agents.insert(
-        "media_creator".to_owned(),
-        AgentConfigOverride {
-            enabled: true,
-            provider_ref: Some("muse_media".to_owned()),
-            tool_providers: Some(BTreeMap::from([
-                ("image_create".to_owned(), "muse_media".to_owned()),
-                ("video_create".to_owned(), "muse_media".to_owned()),
-            ])),
-            ..Default::default()
-        },
-    );
-    assert!(
-        validate_agent_overrides(
-            DEFAULT_ORCHESTRATOR_PROVIDER_REF,
-            DEFAULT_ORCHESTRATOR_PROVIDER_REF,
-            &agents,
-            &catalog,
-        )
-        .is_ok()
-    );
-
-    let settings = PersistedBackgroundSettings {
-        orchestrator_llm_provider: DEFAULT_ORCHESTRATOR_PROVIDER_REF.into(),
-        worker_llm_provider: DEFAULT_ORCHESTRATOR_PROVIDER_REF.into(),
-        agents,
-        ..Default::default()
-    };
-    let defs = build_agent_definitions(&cfg, &settings, &catalog);
-    let gateway = model_gateway::ServerModelGateway::new(
-        &catalog,
-        &crate::providers::ProviderBuildContext::isolated(),
-        None,
-        None,
-    );
-    assert!(
-        orchestrator::ModelGateway::providers(&gateway)
-            .iter()
-            .any(|p| p.id == "muse_media"),
-        "muse_media registered in the server gateway"
-    );
-    let media_def = defs.iter().find(|d| d.id == "media_creator").unwrap();
-    assert_eq!(media_def.provider_id, DEFAULT_ORCHESTRATOR_PROVIDER_REF);
-    assert!(
-        media_def
-            .description
-            .contains("[Active video_create provider: Muse Media (model: muse-image); max 10s/clip, up to 6 clip(s) = 120s per call; auto-merges multi-clip outputs into a single primary MP4]")
-    );
-    let proc_spec = crate::services::task_flow::find_agent_spec("media_processor").unwrap();
-    assert!(proc_spec.default_allowed_tools.contains(&"video_concat"));
-    assert!(proc_spec.available_tools.contains(&"video_concat"));
-
-    let backend = CatalogMediaBackend::from_catalog(catalog).with_settings(settings);
-    let backend_vc =
-        crate::services::task_flow::tools::media::video::VideoGeneratorBackend::video_constraints(
-            &backend,
-        );
-    assert_eq!(backend_vc.max_clip_duration_secs, 10);
-    assert_eq!(backend_vc.max_clips_per_call, 6);
-    assert_eq!(backend_vc.max_total_duration_secs, 120);
-
-    // 3. Verify `build_generated_video_payload` converts multi-part `LlmOutput::Media` + `assistant_message`
-    // into `GeneratedVideoPayload` with accurate clip durations parsed via `inspect_mp4_duration_secs`.
     let mut mvhd_10s = Vec::new();
     let mvhd_body_len = 4 + 8 + 4 + 4; // version/flags + creation/modification + timescale + duration
     let mvhd_box_len = (8 + mvhd_body_len) as u32;
@@ -553,8 +425,8 @@ fn muse_gateway_provider_in_catalog_supports_media_and_custom_executor() {
             first_frame: None,
             continuation_key: None,
         },
-        "muse_media",
-        &backend_vc,
+        "gateway:vd/video-model",
+        &constraints,
         1280,
         720,
         20,
@@ -570,50 +442,6 @@ fn muse_gateway_provider_in_catalog_supports_media_and_custom_executor() {
     assert_eq!(
         multi_payload.provider_message.as_deref(),
         Some("Scene 1 (0-10s)\n\nScene 2 (10-20s)")
-    );
-}
-
-#[tokio::test]
-async fn account_concurrency_alone_keeps_muse_options_in_provider_catalog() {
-    let mut config: crate::config::AppConfig = toml::from_str(
-        r#"
-        [server]
-        bind = "127.0.0.1:0"
-        public_ws_url = "ws://127.0.0.1:0/voice/v1/"
-
-        [provider_defaults]
-        vad = "vad"
-        asr = "asr"
-        llm = "muse"
-        tts = "tts"
-        "#,
-    )
-    .unwrap();
-    let gateway: crate::config::LlmGatewayConfig = serde_json::from_value(serde_json::json!({
-        "gateway_binding": "pool:muse",
-        "model": "muse-chat",
-        "account_concurrency": 3,
-    }))
-    .unwrap();
-    config.providers.llm.instances.insert(
-        "muse".to_owned(),
-        crate::config::LlmInstanceConfig::LlmGateway(gateway),
-    );
-
-    let state = crate::app::AppState::new(config, crate::providers::LoadedProviders::default());
-    let catalog = crate::services::task_flow::resolve_llm_provider_catalog(&state).await;
-    let muse = catalog
-        .iter()
-        .find(|provider| provider.provider_ref == "config:llm:muse")
-        .expect("configured Muse provider");
-
-    assert_eq!(
-        muse.muse_options,
-        Some(
-            crate::services::task_flow::agent_settings::MuseCatalogOptions {
-                account_concurrency: 3,
-            }
-        )
     );
 }
 
