@@ -147,7 +147,7 @@ Agent chuyên biệt cấp con được Root Orchestrator ủy quyền qua công
 _Avoid_: registered Vela, Plugin Installation, Root Orchestrator
 
 **Built-in Sub-Agent**:
-Sub-Agent chuyên biệt chuẩn do hệ thống cung cấp sẵn kèm phạm vi công cụ, kỹ năng và chỉ dẫn mặc định; Admin có thể bật/tắt, tùy chỉnh cấu hình hoặc khôi phục về mặc định nhưng không thể xóa bỏ. Chỉ bản phát hành mới gỡ được một Built-in (như `cloud_worker`); cấu hình đã lưu của nó bị bỏ khi tải.
+Sub-Agent chuyên biệt chuẩn do hệ thống cung cấp sẵn kèm phạm vi công cụ, kỹ năng và chỉ dẫn mặc định; Admin có thể bật/tắt, tùy chỉnh cấu hình hoặc khôi phục về mặc định nhưng không thể xóa bỏ. Chỉ bản phát hành mới gỡ được một Built-in; cấu hình đã lưu của nó bị bỏ khi tải.
 _Avoid_: Custom Sub-Agent, Root Orchestrator, hardcoded worker
 
 **Custom Sub-Agent**:

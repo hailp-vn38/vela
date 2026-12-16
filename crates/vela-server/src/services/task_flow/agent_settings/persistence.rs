@@ -17,32 +17,17 @@ const AGENT_SETTINGS_FILE: &str = "agent_settings.json";
 const REQUIRED_JOB_SKILLS_OPEN: &str = "<required_job_skills>";
 const REQUIRED_JOB_SKILLS_CLOSE: &str = "</required_job_skills>";
 const REQUIRED_SKILL_MAX_BYTES: usize = 1024 * 1024;
-/// Built-in agents removed from the product. A saved override for one is dropped on load, so
-/// resolution and the prompts never see it.
-const RETIRED_AGENT_IDS: &[&str] = &["cloud_worker"];
 
 /// SHA-256 (of the trimmed text) of earlier default prompts, per agent id. The Admin form saves the
 /// prompt it shows, so an unedited copy of an old default would otherwise pin that default forever.
 /// A prompt override that equals one of these is dropped on load. Changing a default prompt in
 /// `prompts/<id>.md` means adding the hash of the previous text here in the same commit.
 ///
-/// Sources: `cloud_worker` — three earlier releases; `wiki_ingestor`/`wiki_curator` — llm-wiki-rs
+/// Sources: `wiki_ingestor`/`wiki_curator` — llm-wiki-rs
 /// `src/prompts/subagents.rs` at commit f9f05179 on `main` (before Required Job Skills were
 /// preloaded); the rest — the prompts in orchestrator-flow 0.6.1 / llm-wiki-rs 0.2.3, the last
 /// ones that came from the libraries.
 const OLD_DEFAULT_PROMPTS: &[(&str, &str)] = &[
-    (
-        "cloud_worker",
-        "fde64e70d90917fd1b8c40b5bc653b4690f2da843c724b255c7345be71eacac7",
-    ),
-    (
-        "cloud_worker",
-        "94f78b0e8afab5f8c9d35cca7410046da155ed8587ec4dee4634cb5032f97810",
-    ),
-    (
-        "cloud_worker",
-        "19a0f19656f7fa03aa67ab1f086cf5e96ad1815141df1229a9148a4ced49ee69",
-    ),
     (
         "wiki_ingestor",
         "21e00cf28da2c2cf6f1bd4b68a376be335479a21ee06a73fc41437824a703a40",
@@ -55,11 +40,7 @@ const OLD_DEFAULT_PROMPTS: &[(&str, &str)] = &[
         "daily_root",
         "46f22195d915da1d60775c2dc6317e30707c0386263b531935941b6aab0be329",
     ),
-    (
-        "cloud_worker",
-        "fe6931bc2cd38beb7659a8fd673c0058e88a1e8e7a0d06c770dde024050a5eb1",
-    ),
-    // The `daily_root` default with the cloud_worker routing block appended.
+    // The `daily_root` default with the retired long-running task routing block appended.
     (
         "daily_root",
         "a85f740242db11f18f61a215d1e04b53744c3c11b8f4a08b9c9c185e291499af",
@@ -321,9 +302,6 @@ pub fn load_persisted_settings(store_dir: &Path) -> Option<PersistedBackgroundSe
     }
 
     settings.agents.retain(|id, ovr| {
-        if RETIRED_AGENT_IDS.contains(&id.as_str()) {
-            return false;
-        }
         if let Some(spec) = find_agent_spec(id) {
             ovr.flow_id = None;
             if let Some(ref mut tools) = ovr.allowed_tools {

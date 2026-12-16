@@ -456,7 +456,6 @@ fn daily_root_default_prompt_is_seeded_verbatim_and_a_custom_prompt_replaces_it(
     ensure_prompts_and_skills(&prompts_dir, None).unwrap();
     let seeded = std::fs::read_to_string(prompts_dir.join("daily_root.md")).unwrap();
     assert_eq!(seeded, prompt("daily_root"));
-    assert!(!seeded.contains("cloud_worker"));
 
     let mut settings = PersistedBackgroundSettings::default();
     write_agent_prompts(&prompts_dir, &settings).unwrap();
@@ -658,40 +657,17 @@ fn stored_muse_settings_are_dropped_on_load_without_error() {
         r#"{
             "revision": 3,
             "agents": {
-                "source_collector": {"allowed_tools": ["muse_task", "fetch_html"]},
-                "cloud_worker": {
-                    "enabled": true,
-                    "flow_id": "daily",
-                    "description": "stale",
-                    "system_prompt": "stale",
-                    "tool_providers": {"muse_task": "gateway:mu/muse"},
-                    "allowed_tools": ["muse_task", "artifact_read"]
-                }
+                "source_collector": {"allowed_tools": ["muse_task", "fetch_html"]}
             }
         }"#,
     )
     .unwrap();
 
     let loaded = load_persisted_settings(&store).expect("stored settings still load");
-    assert!(!loaded.agents.contains_key("cloud_worker"));
 
     let cfg = OrchestratorSectionConfig::default();
     let catalog = vec![default_orchestrator_provider(&cfg)];
-    let definitions = build_agent_definitions(&cfg, &loaded, &catalog);
-    assert!(definitions.iter().all(|def| def.id != "cloud_worker"));
-
     let projected = project_agents_json(&cfg, &loaded, &catalog);
-    assert!(projected.iter().all(|agent| agent["id"] != "cloud_worker"));
-    let root = projected
-        .iter()
-        .find(|agent| agent["id"] == "daily_root")
-        .unwrap();
-    assert!(
-        !root["allowed_subagents"]
-            .as_array()
-            .unwrap()
-            .contains(&serde_json::json!("cloud_worker"))
-    );
     let collector = projected
         .iter()
         .find(|agent| agent["id"] == "source_collector")

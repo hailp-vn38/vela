@@ -54,13 +54,13 @@ static CODEX: CodexAdapter = CodexAdapter;
 static GEMINI: GeminiAdapter = GeminiAdapter;
 static COPILOT: CopilotAdapter = CopilotAdapter;
 
-/// Selects the adapter for an HTTP vendor; the provider calls this once when it is built.
-pub(crate) fn adapter_for(vendor: GatewayVendor) -> Option<&'static dyn WireAdapter> {
+/// Selects the adapter for a vendor; the provider calls this once when it is built.
+pub(crate) fn adapter_for(vendor: GatewayVendor) -> &'static dyn WireAdapter {
     match vendor {
-        GatewayVendor::Anthropic => Some(&ANTHROPIC),
-        GatewayVendor::OpenaiCodex => Some(&CODEX),
-        GatewayVendor::Gemini => Some(&GEMINI),
-        GatewayVendor::GithubCopilot => Some(&COPILOT),
+        GatewayVendor::Anthropic => &ANTHROPIC,
+        GatewayVendor::OpenaiCodex => &CODEX,
+        GatewayVendor::Gemini => &GEMINI,
+        GatewayVendor::GithubCopilot => &COPILOT,
     }
 }
 

@@ -30,12 +30,7 @@ pub(super) async fn retire_converted_rows(
 /// `provider_id` that names nothing: the row `ON DELETE CASCADE` would have removed. Once the
 /// rebuild has dropped the column there is nothing to do, so the check comes first.
 pub(crate) async fn drop_orphaned_aliases(pool: &SqlitePool) -> Result<usize, sqlx::Error> {
-    let has_provider_id: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM pragma_table_info('inference_api_aliases') WHERE name = 'provider_id'",
-    )
-    .fetch_one(pool)
-    .await?;
-    if has_provider_id == 0 {
+    if !aliases_have_provider_id(pool).await? {
         return Ok(0);
     }
     let result = sqlx::query(
@@ -47,18 +42,26 @@ pub(crate) async fn drop_orphaned_aliases(pool: &SqlitePool) -> Result<usize, sq
     Ok(result.rows_affected() as usize)
 }
 
+/// Whether `inference_api_aliases` still has the `provider_id` column the rebuild drops.
+async fn aliases_have_provider_id<'e, E>(executor: E) -> Result<bool, sqlx::Error>
+where
+    E: sqlx::Executor<'e, Database = Sqlite>,
+{
+    let count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pragma_table_info('inference_api_aliases') WHERE name = 'provider_id'",
+    )
+    .fetch_one(executor)
+    .await?;
+    Ok(count > 0)
+}
+
 /// Rebuilds `inference_api_aliases` on `model_ref`. Returns `false` when it waits for an unmapped
 /// alias. Returns `true` when the table is ready, whether it was just rebuilt or already was.
 async fn rebuild_aliases(
     tx: &mut Transaction<'_, Sqlite>,
     changes: &mut usize,
 ) -> Result<bool, sqlx::Error> {
-    let has_provider_id: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM pragma_table_info('inference_api_aliases') WHERE name = 'provider_id'",
-    )
-    .fetch_one(&mut **tx)
-    .await?;
-    if has_provider_id == 0 {
+    if !aliases_have_provider_id(&mut **tx).await? {
         return Ok(true);
     }
     let unmapped: i64 =

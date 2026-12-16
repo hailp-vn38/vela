@@ -71,7 +71,7 @@ impl Gateway {
     ) -> Result<GatewayCallOk<(O::Output, CallDetailSink)>, GatewayCallError> {
         self.ensure_bound_vendor(binding, opts.bound_vendor)
             .map_err(|_| refused_before_lease())?;
-        let wire = adapter_for(opts.bound_vendor).ok_or_else(refused_before_lease)?;
+        let wire = adapter_for(opts.bound_vendor);
         self.leases
             .run(binding, |lease| {
                 let endpoint = opts.endpoint_for(lease.vendor).to_owned();

@@ -262,14 +262,6 @@ prompts_dir = "{}"
 
     let agents = initial["agents"].as_array().unwrap();
     assert_eq!(agents.len(), 10);
-    assert!(agents.iter().all(|a| a["id"] != "cloud_worker"));
-    let daily_root = agents.iter().find(|a| a["id"] == "daily_root").unwrap();
-    assert!(
-        !daily_root["allowed_subagents"]
-            .as_array()
-            .unwrap()
-            .contains(&json!("cloud_worker"))
-    );
     let initial_collector = agents
         .iter()
         .find(|a| a["id"] == "source_collector")

@@ -1,14 +1,7 @@
 use crate::{
-    FailureKind, GatewayVendor,
-    wire::{adapter_for, classify_codex_status, classify_default_status, classify_gemini_status},
+    FailureKind,
+    wire::{classify_codex_status, classify_default_status, classify_gemini_status},
 };
-
-#[test]
-fn adapter_lookup_covers_every_vendor() {
-    for vendor in GatewayVendor::ALL {
-        assert!(adapter_for(vendor).is_some(), "{vendor}");
-    }
-}
 
 #[test]
 fn anthropic_and_copilot_status_matrix_matches_existing_http_semantics() {
