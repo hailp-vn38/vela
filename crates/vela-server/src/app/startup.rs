@@ -496,10 +496,21 @@ async fn managed_state(
         };
         let snapshot = crate::providers::deployment_provider_snapshot(&config, &kind, &key)
             .map_err(|_| failure("provider_snapshot_invalid"))?;
-        let lease = manager
-            .acquire_deployment_until(snapshot, startup_deadline)
-            .await
-            .map_err(|error| failure(error.code()))?;
+        // OS memory can dip briefly (another build, page-out); retry until the startup deadline.
+        let lease = loop {
+            match manager
+                .acquire_deployment_until(snapshot.clone(), startup_deadline)
+                .await
+            {
+                Err(crate::services::provider_runtime::RuntimeError::MemoryPressure)
+                    if tokio::time::Instant::now() + Duration::from_secs(2) < startup_deadline =>
+                {
+                    warn!(%kind, %key, "startup provider waits for free memory");
+                    tokio::time::sleep(Duration::from_secs(2)).await;
+                }
+                result => break result.map_err(|error| failure(error.code()))?,
+            }
+        };
         manager
             .retain_deployment(lease.version())
             .map_err(|error| failure(error.code()))?;
