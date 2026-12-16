@@ -1,6 +1,6 @@
 # 09: `/knowledge/events` dùng một vòng kiểm tra chung
 
-Status: ready-for-agent
+Status: resolved
 Spec: ../spec.md (user story 6)
 Thiết kế: docs/knowledge/wiki-scale-optimization.md#giai-đoạn-3-đọc-và-hiển-thị-chỉ-admin
 
@@ -24,7 +24,7 @@ Hiện mỗi kết nối SSE cứ 1 giây lại `stat` toàn bộ `wiki/`, `sour
 - [x] Test: hơn `MAX_PATHS` path → `truncated: true`.
 - [x] Test: kết nối mở sau một thay đổi không nhận lại thay đổi đó, nhưng nhận thay đổi xảy ra sau `ready`.
 - [x] Không còn vòng poll theo từng kết nối.
-- [ ] `scripts/agent-test.sh` cho `vela-server` PASS.
+- [x] `scripts/agent-test.sh` cho `vela-server` PASS.
 
 ## Comments
 
@@ -32,3 +32,5 @@ Hiện mỗi kết nối SSE cứ 1 giây lại `stat` toàn bộ `wiki/`, `sour
 - The default `scripts/agent-test.sh package vela-server` run failed in that unrelated `transcript_archive` test with SQLite `table topics already exists`. The integrated package gate remains pending a serialized full package run after the other server ticket is integrated.
 - Serialized full package attempt completed 1,451/1,465 library tests (14 ignored), plus earlier integration groups including the Knowledge event tests, with no failures. It was stopped at `config_audio::application_rejects_missing_local_model_artifacts_before_binding` after it opened HTTPS connections and downloaded `local_frame_decode.onnx.part`; this real-model gate is opt-in per `docs/testing/00-test-strategy.md`. The partial model and test SQLite files were removed. Full package acceptance remains unverified.
 - Review follow-up: an event with no paths and `truncated: false` means only the index changed; the UI refreshes graph and health without reloading the tree. A client resync sends `truncated: true`. `concurrent_sync_post_returns_conflict` now claims the sync slot directly, since Git sync holds the write gate only while merging; targeted `admin::knowledge` (56) PASS.
+
+- 2026-12-16: `scripts/agent-test.sh run -- cargo test --quiet -p vela-server -- --skip application_rejects_missing_local_model_artifacts_before_binding` PASS (exit 0, 618 s), trên nhánh có thêm ticket 12 và ghi index theo lô. Test bị bỏ tải model TTS thật qua HTTPS, là gate opt-in theo `docs/testing/00-test-strategy.md`. Đóng ticket.

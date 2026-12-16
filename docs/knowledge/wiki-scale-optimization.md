@@ -2,7 +2,7 @@
 
 Đề xuất nâng cấp cách đọc, nạp và tìm kiếm của wiki khi vault có hàng nghìn file trở lên. Áp dụng cho crate `wiki`, cho Knowledge MCP và auto-flow trong `vela-server`, cho binary `wiki-mcp`, và cho trang Knowledge trên admin-web.
 
-Trạng thái: đã triển khai các ticket 01–10. Ticket 11 vẫn chờ ngưỡng 100 nghìn chunk; ticket 12 chờ triage cold latency của Admin graph `scope=query`.
+Trạng thái: đã triển khai các ticket 01–10 và 12. Ticket 11 vẫn chờ ngưỡng 100 nghìn chunk.
 
 ## Hiện trạng
 
@@ -130,26 +130,33 @@ Trước giai đoạn 1, nên đo thời gian `graph().data`, `maintain().status
 - Vault mẫu: 5.000 file Markdown — 500 nguồn, 250 entity, 250 concept, 1.500 trang tóm tắt nguồn và 2.500 synthesis.
 - Lệnh: `WIKI_SCALE_BENCH=1 scripts/agent-test.sh targeted wiki_scale_benchmark wiki`.
 
-| Thao tác | Trước giai đoạn 1 | Sau ticket 04, trước FTS | Sau giai đoạn 1 (ticket 06) | Sau ticket 07 |
-|---|---:|---:|---:|---:|
-| `Wiki::open` lần đầu | 1.802 s | 1.743 s | 1.799 s | 2.057 s |
-| `Wiki::open` lần hai, index không đổi | 0.101 s | 0.025 s | 0.024 s | 0.025 s |
-| `graph().data` cold | 1.422 s | 1.072 s | 1.085 s | 1.166 s |
-| `graph().data` cache-hit | — | — | — | 0.026 s |
-| `graph().backlinks` cold | 1.369 s | 1.063 s | 1.078 s | 1.291 s |
-| `graph().backlinks` cache-hit | — | — | — | 0.025 s |
-| `maintain().status()` | 0.365 s | 0.054 s | 0.055 s | 0.056 s |
-| `maintain().lint()` | 3.358 s | 2.955 s | 1.227 s | 1.216 s |
+| Thao tác | Trước giai đoạn 1 | Sau ticket 04, trước FTS | Sau giai đoạn 1 (ticket 06) | Sau ticket 07 | Sau ticket 12 | Ghi index theo lô |
+|---|---:|---:|---:|---:|---:|---:|
+| `Wiki::open` lần đầu | 1.802 s | 1.743 s | 1.799 s | 2.057 s | 2.135 s | 0.736 s |
+| `Wiki::open` lần hai, index không đổi | 0.101 s | 0.025 s | 0.024 s | 0.025 s | 0.026 s | 0.027 s |
+| `graph().data` cold | 1.422 s | 1.072 s | 1.085 s | 1.166 s | 0.086 s | 0.082 s |
+| `graph().data` cache-hit | — | — | — | 0.026 s | 0.027 s | 0.026 s |
+| `graph().backlinks` cold | 1.369 s | 1.063 s | 1.078 s | 1.291 s | 0.084 s | 0.083 s |
+| `graph().backlinks` cache-hit | — | — | — | 0.025 s | 0.026 s | 0.026 s |
+| `maintain().status()` | 0.365 s | 0.054 s | 0.055 s | 0.056 s | 0.057 s | 0.058 s |
+| `maintain().lint()` | 3.358 s | 2.955 s | 1.227 s | 1.216 s | 0.220 s | 0.206 s |
 
 Sau giai đoạn 1, graph cold mất khoảng 1.08 s. Sau ticket 07, cache-hit còn khoảng 0.025 s cho `data` và `backlinks`. Cold `backlinks` đo 1.291 s vì lần đầu cũng dựng đủ `GraphData`; mốc này gồm chi phí tạo node degrees cho cache. `maintain().lint()` là 1.216 s, gần mốc 1.227 s sau giai đoạn 1. Benchmark dùng fixture 5.000 file trên macOS/aarch64; backlinks cold/cache-hit được đo trên một `Wiki`, sau đó mở `Wiki` mới để đo data cold/cache-hit.
 
+Sau ticket 12, `Resolver` ([resolve.rs](../../crates/wiki/src/graph/resolve.rs)) tra ứng viên qua bảng băm theo tên file, stem và alias viết thường, thay cho quét toàn bộ tài liệu ở mỗi liên kết (5.000 liên kết × 5.000 trang). Graph cold và backlinks cold còn khoảng 0.085 s; `lint` dựng cạnh bằng cùng resolver nên còn 0.220 s. Thứ tự ưu tiên khi nhiều trang cùng khớp giữ nguyên, có test riêng trong `resolve_tests.rs`.
+
+Cột "Ghi index theo lô": `Index::sync` và `reindex_paths` ghi 256 file trong một transaction `IMMEDIATE` ([sync.rs](../../crates/wiki/src/index/sync.rs)), thay cho một transaction (và một lần commit) cho mỗi file. Đánh index lần đầu 5.000 file giảm từ 2.135 s xuống 0.736 s; phần còn lại chủ yếu là parse và chia chunk. Một tiến trình khác muốn ghi (ví dụ `wiki-mcp`) chờ tối đa một lô. Nếu một file lỗi giữa chừng, cả lô đó rollback và lần `sync` sau làm lại.
+
 ### Admin graph chế độ `scope=query`
 
-Đo trực tiếp endpoint sau ticket 07 bằng `WIKI_SCALE_BENCH=1 scripts/agent-test.sh run -- bash -o pipefail -c 'cargo test --quiet -p vela-server --lib knowledge_graph_query_scale_benchmark -- --nocapture | tee /tmp/wiki-scale-query-benchmark.log'`. Fixture gồm 5.000 trang wiki có liên kết vòng; phép đo tính cả hybrid search, tạo response và serialize JSON.
+Đo trực tiếp endpoint bằng `WIKI_SCALE_BENCH=1 scripts/agent-test.sh run -- bash -o pipefail -c 'cargo test --quiet -p vela-server --lib knowledge_graph_query_scale_benchmark -- --nocapture | tee /tmp/wiki-scale-query-benchmark.log'`. Fixture gồm 5.000 trang wiki có liên kết vòng; phép đo tính cả hybrid search, tạo response và serialize JSON. Build test (debug).
 
-| Thao tác | Thời gian |
-|---|---:|
-| Request đầu, graph cache lạnh | 3.347 s |
-| Request kế tiếp, graph cache nóng | 0.054 s |
+Mốc 3.347 s đo sau ticket 07 gộp cả việc server đánh index 5.000 file mới: benchmark dựng index trước bằng một `Wiki` thứ hai trên cùng root, nhưng `Wiki` đó là reader nên ghi vào index tạm. Từ ticket 12, benchmark dựng index qua `GET /knowledge/index` của chính server (đồng bộ index và chạy lint, không chạm graph cache), rồi mới đo graph.
 
-Cold route vẫn mất hơn 3 giây dù các request sau nhanh. Ticket 12 được mở để triage đường cold của endpoint; ticket này chưa đổi cách query graph.
+| Thao tác | Trước ticket 12 | Sau ticket 12 |
+|---|---:|---:|
+| `GET /knowledge/index` (đồng bộ 5.000 file mới và lint) | 3.278 s | 2.173 s |
+| Request đầu, graph cache lạnh | 1.161 s | 0.105 s |
+| Request kế tiếp, graph cache nóng | 0.045 s | 0.049 s |
+
+Hai cột đo cùng benchmark đã sửa, cùng máy. Phần còn lại của đường cold là đồng bộ index khi nhiều file đổi trên đĩa (ví dụ sau Git sync); chi phí này thuộc `Index::sync`, không thuộc graph.
