@@ -27,6 +27,11 @@ use crate::{audio::PcmF32Mono, config::EdgeTtsConfig};
 
 const EDGE_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0";
 const EDGE_ORIGIN: &str = "chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold";
+/// The service rejects an SSML request whose escaped text is longer than this.
+const MAX_SSML_TEXT_BYTES: usize = 4096;
+/// Retries when the service closes the connection before sending any audio.
+const MAX_RETRIES: u32 = 2;
+const RETRY_DELAY: Duration = Duration::from_secs(1);
 
 pub(crate) struct EdgeTtsProvider {
     config: EdgeTtsConfig,
@@ -162,10 +167,40 @@ pub(crate) fn format_pitch_hz(pitch_hz: i16) -> String {
     format!("{pitch_hz:+0}Hz")
 }
 
-pub(crate) fn build_ssml(config: &EdgeTtsConfig, raw_text: &str) -> Result<String, TtsError> {
+/// Splits escaped text into chunks of at most `max_bytes`, preferring a newline, then a
+/// space, and never cutting a character or an XML entity.
+pub(crate) fn split_text_by_byte_length(text: &str, max_bytes: usize) -> Vec<&str> {
+    let mut chunks = Vec::new();
+    let mut rest = text.trim();
+    while rest.len() > max_bytes {
+        let window = &rest[..rest.floor_char_boundary(max_bytes)];
+        let mut split_at = window
+            .rfind('\n')
+            .or_else(|| window.rfind(' '))
+            .unwrap_or(window.len());
+        if let Some(amp) = rest[..split_at].rfind('&')
+            && !rest[amp..split_at].contains(';')
+        {
+            split_at = amp;
+        }
+        if split_at == 0 {
+            split_at = window.len();
+        }
+        let chunk = rest[..split_at].trim();
+        if !chunk.is_empty() {
+            chunks.push(chunk);
+        }
+        rest = rest[split_at..].trim_start();
+    }
+    if !rest.is_empty() {
+        chunks.push(rest);
+    }
+    chunks
+}
+
+pub(crate) fn build_ssml(config: &EdgeTtsConfig, escaped: &str) -> Result<String, TtsError> {
     let canonical_voice = canonical_voice_name(&config.voice)
         .ok_or_else(|| TtsError::UnsupportedVoice(config.voice.clone()))?;
-    let escaped = escape_xml_text(&sanitize_input_text(raw_text));
     let pitch = format_pitch_hz(config.pitch_hz);
     let rate = format_rate_percent(config.speed_percent);
     Ok(format!(
@@ -260,103 +295,144 @@ async fn fetch_mp3(
     text: &str,
     cancelled: &AtomicBool,
 ) -> Result<Vec<u8>, TtsError> {
-    let trimmed = sanitize_input_text(text);
-    if trimmed.trim().is_empty() {
+    let escaped = escape_xml_text(&sanitize_input_text(text));
+    let chunks = split_text_by_byte_length(&escaped, MAX_SSML_TEXT_BYTES);
+    if chunks.is_empty() {
         return Err(TtsError::RemoteTask);
     }
-    let ssml = build_ssml(config, trimmed.trim())?;
     let operation = async {
-        let mut ws = connect_edge_ws(config).await?;
-        let speech_config_frame = format!(
-            "X-Timestamp:{ts}\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n{{\"context\":{{\"synthesis\":{{\"audio\":{{\"metadataoptions\":{{\"sentenceBoundaryEnabled\":\"true\",\"wordBoundaryEnabled\":\"false\"}},\"outputFormat\":\"audio-24khz-48kbitrate-mono-mp3\"}}}}}}}}\r\n",
-            ts = edge_timestamp()
-        );
-        ws.send(Message::Text(speech_config_frame.into()))
-            .await
-            .map_err(|_| TtsError::RemoteConnection)?;
-
-        let request_id = Uuid::new_v4().simple().to_string();
-        let ssml_frame = format!(
-            "X-RequestId:{request_id}\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:{ts}Z\r\nPath:ssml\r\n\r\n{ssml}",
-            ts = edge_timestamp()
-        );
-        ws.send(Message::Text(ssml_frame.into()))
-            .await
-            .map_err(|_| TtsError::RemoteConnection)?;
-
         let mut audio = Vec::new();
-        loop {
-            tokio::select! {
-                message = ws.next() => match message {
-                    Some(Ok(Message::Binary(bytes))) => {
-                        if bytes.len() < 2 {
-                            return Err(TtsError::RemoteTask);
-                        }
-                        let header_len = u16::from_be_bytes([bytes[0], bytes[1]]) as usize;
-                        if 2 + header_len > bytes.len() {
-                            return Err(TtsError::RemoteTask);
-                        }
-                        let headers = parse_header_lines(&bytes[2..2 + header_len]);
-                        let body = &bytes[2 + header_len..];
-                        if headers.get("path").map(String::as_str) != Some("audio") {
-                            return Err(TtsError::RemoteTask);
-                        }
-                        match headers.get("content-type").map(String::as_str) {
-                            Some("audio/mpeg") => {
-                                if body.is_empty() {
-                                    return Err(TtsError::RemoteTask);
-                                }
-                                audio.extend_from_slice(body);
-                            }
-                            None => {
-                                if !body.is_empty() {
-                                    return Err(TtsError::RemoteTask);
-                                }
-                            }
-                            Some(_) => return Err(TtsError::RemoteTask),
-                        }
-                    }
-                    Some(Ok(Message::Text(frame))) => {
-                        let Some((header_part, _body_part)) = frame.split_once("\r\n\r\n") else {
-                            return Err(TtsError::RemoteTask);
-                        };
-                        let headers = parse_header_lines(header_part.as_bytes());
-                        match headers.get("path").map(String::as_str) {
-                            Some("turn.end") => {
-                                let _ = ws.close(None).await;
-                                break;
-                            }
-                            Some("response" | "turn.start" | "audio.metadata") => {}
-                            _ => return Err(TtsError::RemoteTask),
-                        }
-                    }
-                    Some(Ok(Message::Ping(payload))) => {
-                        ws.send(Message::Pong(payload))
-                            .await
-                            .map_err(|_| TtsError::RemoteConnection)?;
-                    }
-                    Some(Ok(Message::Close(_))) | None | Some(Err(_)) => {
-                        return Err(TtsError::RemoteConnection);
-                    }
-                    _ => {}
-                },
-                _ = tokio::time::sleep(Duration::from_millis(25)) => {
-                    if cancelled.load(Ordering::Acquire) {
-                        let _ = ws.close(None).await;
-                        return Err(TtsError::Failed);
-                    }
+        for chunk in chunks {
+            let ssml = build_ssml(config, chunk)?;
+            let mut retries = 0;
+            loop {
+                if let Some(chunk_audio) = fetch_turn(config, &ssml, cancelled).await? {
+                    audio.extend(chunk_audio);
+                    break;
                 }
+                if retries >= MAX_RETRIES {
+                    return Err(TtsError::RemoteConnection);
+                }
+                cancellable_sleep(RETRY_DELAY * 2u32.pow(retries), cancelled).await?;
+                retries += 1;
             }
         }
-        if audio.is_empty() {
-            Err(TtsError::RemoteTask)
-        } else {
-            Ok(audio)
-        }
+        Ok(audio)
     };
     tokio::time::timeout(Duration::from_millis(config.timeout_ms), operation)
         .await
         .map_err(|_| TtsError::RemoteTimeout)?
+}
+
+async fn cancellable_sleep(delay: Duration, cancelled: &AtomicBool) -> Result<(), TtsError> {
+    let deadline = tokio::time::Instant::now() + delay;
+    while tokio::time::Instant::now() < deadline {
+        if cancelled.load(Ordering::Acquire) {
+            return Err(TtsError::Failed);
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    Ok(())
+}
+
+/// Runs one SSML request on a new connection. `Ok(None)` means the service closed the
+/// connection before sending any audio, which is safe to retry.
+async fn fetch_turn(
+    config: &EdgeTtsConfig,
+    ssml: &str,
+    cancelled: &AtomicBool,
+) -> Result<Option<Vec<u8>>, TtsError> {
+    let mut ws = connect_edge_ws(config).await?;
+    let speech_config_frame = format!(
+        "X-Timestamp:{ts}\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n{{\"context\":{{\"synthesis\":{{\"audio\":{{\"metadataoptions\":{{\"sentenceBoundaryEnabled\":\"true\",\"wordBoundaryEnabled\":\"false\"}},\"outputFormat\":\"audio-24khz-48kbitrate-mono-mp3\"}}}}}}}}\r\n",
+        ts = edge_timestamp()
+    );
+    ws.send(Message::Text(speech_config_frame.into()))
+        .await
+        .map_err(|_| TtsError::RemoteConnection)?;
+
+    let request_id = Uuid::new_v4().simple().to_string();
+    let ssml_frame = format!(
+        "X-RequestId:{request_id}\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:{ts}Z\r\nPath:ssml\r\n\r\n{ssml}",
+        ts = edge_timestamp()
+    );
+    ws.send(Message::Text(ssml_frame.into()))
+        .await
+        .map_err(|_| TtsError::RemoteConnection)?;
+
+    let mut audio = Vec::new();
+    loop {
+        tokio::select! {
+            message = ws.next() => match message {
+                Some(Ok(Message::Binary(bytes))) => {
+                    if bytes.len() < 2 {
+                        return Err(TtsError::RemoteTask);
+                    }
+                    let header_len = u16::from_be_bytes([bytes[0], bytes[1]]) as usize;
+                    if 2 + header_len > bytes.len() {
+                        return Err(TtsError::RemoteTask);
+                    }
+                    let headers = parse_header_lines(&bytes[2..2 + header_len]);
+                    let body = &bytes[2 + header_len..];
+                    if headers.get("path").map(String::as_str) != Some("audio") {
+                        return Err(TtsError::RemoteTask);
+                    }
+                    match headers.get("content-type").map(String::as_str) {
+                        Some("audio/mpeg") => {
+                            if body.is_empty() {
+                                return Err(TtsError::RemoteTask);
+                            }
+                            audio.extend_from_slice(body);
+                        }
+                        None => {
+                            if !body.is_empty() {
+                                return Err(TtsError::RemoteTask);
+                            }
+                        }
+                        Some(_) => return Err(TtsError::RemoteTask),
+                    }
+                }
+                Some(Ok(Message::Text(frame))) => {
+                    let Some((header_part, _body_part)) = frame.split_once("\r\n\r\n") else {
+                        return Err(TtsError::RemoteTask);
+                    };
+                    let headers = parse_header_lines(header_part.as_bytes());
+                    match headers.get("path").map(String::as_str) {
+                        Some("turn.end") => {
+                            let _ = ws.close(None).await;
+                            break;
+                        }
+                        Some("response" | "turn.start" | "audio.metadata") => {}
+                        _ => return Err(TtsError::RemoteTask),
+                    }
+                }
+                Some(Ok(Message::Ping(payload))) => {
+                    ws.send(Message::Pong(payload))
+                        .await
+                        .map_err(|_| TtsError::RemoteConnection)?;
+                }
+                Some(Ok(Message::Close(_))) | None | Some(Err(_)) => {
+                    return if audio.is_empty() {
+                        Ok(None)
+                    } else {
+                        Err(TtsError::RemoteConnection)
+                    };
+                }
+                _ => {}
+            },
+            _ = tokio::time::sleep(Duration::from_millis(25)) => {
+                if cancelled.load(Ordering::Acquire) {
+                    let _ = ws.close(None).await;
+                    return Err(TtsError::Failed);
+                }
+            }
+        }
+    }
+    if audio.is_empty() {
+        Err(TtsError::RemoteTask)
+    } else {
+        Ok(Some(audio))
+    }
 }
 
 fn decode_mp3(bytes: Vec<u8>) -> Result<PcmF32Mono, TtsError> {
@@ -426,7 +502,10 @@ mod tests {
     #[test]
     fn ssml_escapes_xml_and_formats_rate_and_pitch() {
         let cfg = sample_config();
-        let ssml = build_ssml(&cfg, "Xin chào 5 < 10 & 'AI' \"Voice\"\x0b!").unwrap();
+        let escaped = escape_xml_text(&sanitize_input_text(
+            "Xin chào 5 < 10 & 'AI' \"Voice\"\x0b!",
+        ));
+        let ssml = build_ssml(&cfg, &escaped).unwrap();
         assert!(ssml.contains("xml:lang='vi-VN'"));
         assert!(
             ssml.contains(
@@ -435,6 +514,57 @@ mod tests {
         );
         assert!(ssml.contains("<prosody pitch='-5Hz' rate='+15%' volume='+0%'>"));
         assert!(ssml.contains("Xin chào 5 &lt; 10 &amp; &apos;AI&apos; &quot;Voice&quot; !"));
+    }
+
+    #[test]
+    fn split_prefers_newline_then_space_and_keeps_entities_and_chars_whole() {
+        assert_eq!(
+            split_text_by_byte_length("aaa bbb\nccc ddd", 12),
+            ["aaa bbb", "ccc ddd"]
+        );
+        assert_eq!(split_text_by_byte_length("aaaa bbbb", 6), ["aaaa", "bbbb"]);
+        assert_eq!(
+            split_text_by_byte_length("ab&amp;cd", 5),
+            ["ab", "&amp;", "cd"]
+        );
+        assert_eq!(split_text_by_byte_length("ààà", 3), ["à", "à", "à"]);
+        assert!(split_text_by_byte_length("  ", 10).is_empty());
+    }
+
+    #[tokio::test]
+    #[allow(clippy::result_large_err)]
+    async fn fetch_retries_when_connection_closes_before_audio() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            for step in 0..2 {
+                let (stream, _) = listener.accept().await.unwrap();
+                let mut ws = accept_hdr_async(stream, |_req: &Request, resp: Response| Ok(resp))
+                    .await
+                    .unwrap();
+                let _cfg_msg = ws.next().await.unwrap().unwrap();
+                let _ssml_msg = ws.next().await.unwrap().unwrap();
+                if step == 0 {
+                    ws.close(None).await.unwrap();
+                    continue;
+                }
+                let headers = b"Content-Type:audio/mpeg\r\nPath:audio\r\n";
+                let mut frame = (headers.len() as u16).to_be_bytes().to_vec();
+                frame.extend_from_slice(headers);
+                frame.extend_from_slice(b"MP3");
+                ws.send(Message::Binary(frame.into())).await.unwrap();
+                ws.send(Message::Text("Path:turn.end\r\n\r\n{}".into()))
+                    .await
+                    .unwrap();
+            }
+        });
+
+        let mut cfg = sample_config();
+        cfg.ws_url = format!("ws://{addr}/edge/v1").parse().unwrap();
+        let cancelled = AtomicBool::new(false);
+        let mp3 = fetch_mp3(&cfg, "Xin chào", &cancelled).await.unwrap();
+        assert_eq!(mp3, b"MP3");
+        server.await.unwrap();
     }
 
     #[test]
