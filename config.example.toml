@@ -303,7 +303,9 @@ vieneu = 2
 kokoro_vi_onnx = 2
 kokoro_vi_lite_onnx = 2
 vifasttts_onnx = 2
-# The model card measured 4 threads as the fastest on CPU (8 was slower).
+# The model card measured 4 threads as the fastest on CPU (8 was slower). Keep threads at or
+# below the host's performance cores divided by tts_concurrency; see
+# docs/providers/bambu-tts-performance-2026-12-17.md.
 bambu_onnx = 4
 
 [runtime.chillaudio]
