@@ -1,32 +1,50 @@
-//! The event stream of one Inference API call. It holds the Pool Model lease until it ends (C1)
-//! and records the call's usage exactly once, whether it succeeded, failed or was dropped (C2).
+//! The event stream of one Inference API call. It holds the Pool Model lease and a Background slot
+//! until it ends (C1), cuts the call when the row's Request Limits pass (ADR 0132), and records the
+//! call's usage exactly once, whether it succeeded, failed or was dropped (C2).
 
-use super::usage::InferenceUsageLedger;
+use super::{usage::InferenceUsageLedger, watchdog::Watchdog};
 use crate::{
     providers::llm::{LlmError, LlmEvent, LlmEventStream, TokenUsage},
     services::{llm_usage::UsageOutcome, provider::runtime::ResourceLease},
+    workers::ProviderCapacityPermit,
 };
 use futures_util::Stream;
 use std::{
+    future::Future,
     pin::Pin,
     sync::Arc,
     task::{Context, Poll},
 };
+use tokio::time::Sleep;
 
 pub struct InferenceStream {
-    // Fields drop in order: the upstream stream goes first, then the usage record, then the lease.
+    // Fields drop in order: the upstream stream goes first, then the usage record, then the
+    // Background slot and the lease.
     events: LlmEventStream,
     usage: UsageRecorder,
     tokens: Option<TokenUsage>,
+    watchdog: Watchdog,
+    timer: Pin<Box<Sleep>>,
+    _permit: ProviderCapacityPermit,
     _lease: ResourceLease,
 }
 
 impl InferenceStream {
-    pub(super) fn new(events: LlmEventStream, lease: ResourceLease, usage: UsageRecorder) -> Self {
+    pub(super) fn new(
+        events: LlmEventStream,
+        watchdog: Watchdog,
+        lease: ResourceLease,
+        permit: ProviderCapacityPermit,
+        usage: UsageRecorder,
+    ) -> Self {
+        let timer = Box::pin(tokio::time::sleep_until(watchdog.deadline()));
         Self {
             events,
             usage,
             tokens: None,
+            watchdog,
+            timer,
+            _permit: permit,
             _lease: lease,
         }
     }
@@ -39,6 +57,8 @@ impl Stream for InferenceStream {
         let this = self.get_mut();
         match this.events.as_mut().poll_next(cx) {
             Poll::Ready(Some(Ok(event))) => {
+                this.watchdog.record_event();
+                this.timer.as_mut().reset(this.watchdog.deadline());
                 match &event {
                     LlmEvent::Usage(usage) => this.tokens = Some(usage.clone()),
                     LlmEvent::Finished => {
@@ -56,7 +76,13 @@ impl Stream for InferenceStream {
                 this.usage.finish(UsageOutcome::Failed);
                 Poll::Ready(None)
             }
-            Poll::Pending => Poll::Pending,
+            Poll::Pending => {
+                if this.timer.as_mut().poll(cx).is_ready() {
+                    this.usage.finish(UsageOutcome::Failed);
+                    return Poll::Ready(Some(Err(LlmError::Timeout)));
+                }
+                Poll::Pending
+            }
         }
     }
 }

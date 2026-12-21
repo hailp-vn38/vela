@@ -9,7 +9,7 @@ fn gateway_error(
     records: &GatewayRecords,
 ) -> GatewayError {
     match error {
-        NoLease::CoolingDown => GatewayError::AccountCoolingDown,
+        NoLease::CoolingDown { .. } => GatewayError::AccountCoolingDown,
         NoLease::NeedsReauth => GatewayError::AccountReauthRequired,
         NoLease::Unavailable => match binding {
             GatewayBinding::Account(key) => match records.accounts.get(key) {
@@ -37,7 +37,7 @@ impl LlmGatewayHub {
 
     pub fn health_probe(&self, binding: &GatewayBinding) -> Result<(), GatewayError> {
         self.leases.probe(binding).map_err(|error| match error {
-            NoLease::CoolingDown => GatewayError::AccountCoolingDown,
+            NoLease::CoolingDown { .. } => GatewayError::AccountCoolingDown,
             NoLease::NeedsReauth => GatewayError::AccountReauthRequired,
             NoLease::Unavailable => gateway_error(
                 error,

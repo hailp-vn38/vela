@@ -365,9 +365,69 @@ async fn gateway_call_c10_empty_ready_pool_returns_cooling_down_without_calling_
         .expect_err("no ready lease");
 
     assert_eq!(attempts.load(Ordering::SeqCst), 0);
+    // The cooldown was seeded for 30 s, so the remaining time is 29 or 30 whole seconds.
+    assert!(
+        matches!(
+            error.kind,
+            GatewayCallErrorKind::NoLease(NoLease::CoolingDown {
+                retry_after_secs: Some(29..=30)
+            })
+        ),
+        "unexpected kind: {:?}",
+        error.kind
+    );
+}
+
+#[tokio::test]
+async fn gateway_call_cooling_down_pool_reports_the_shortest_remaining_cooldown() {
+    let (hub, _, _) = test_hub_with_fakes().await;
+    let long = login_account(&hub, GatewayVendor::OpenaiCodex, "cooling-long").await;
+    let short = login_account(&hub, GatewayVendor::OpenaiCodex, "cooling-short").await;
+    for (account_key, secs) in [(&long, 120), (&short, 40)] {
+        hub.run(&GatewayBinding::Account(account_key.clone()), |_| async {
+            Err::<(), _>(failure(FailureKind::RateLimited {
+                retry_after_secs: Some(secs),
+            }))
+        })
+        .await
+        .expect_err("seed cooldown");
+    }
+
+    let error = hub
+        .run(
+            &GatewayBinding::Pool(GatewayVendor::OpenaiCodex),
+            |_| async { Ok::<_, AttemptFailure>(()) },
+        )
+        .await
+        .expect_err("no ready lease");
+
+    assert!(
+        matches!(
+            error.kind,
+            GatewayCallErrorKind::NoLease(NoLease::CoolingDown {
+                retry_after_secs: Some(39..=40)
+            })
+        ),
+        "unexpected kind: {:?}",
+        error.kind
+    );
+}
+
+#[test]
+fn a_cooling_down_lease_reaches_the_llm_error_with_its_retry_time() {
+    let error = crate::GatewayCallError {
+        kind: GatewayCallErrorKind::NoLease(NoLease::CoolingDown {
+            retry_after_secs: Some(12),
+        }),
+        account_key: None,
+        detail: None,
+    };
+
     assert_eq!(
-        error.kind,
-        GatewayCallErrorKind::NoLease(NoLease::CoolingDown)
+        llm_types::LlmError::from(error),
+        llm_types::LlmError::RateLimited {
+            retry_after_secs: Some(12)
+        }
     );
 }
 

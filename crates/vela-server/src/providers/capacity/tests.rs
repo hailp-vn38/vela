@@ -240,3 +240,45 @@ fn adapters_declare_whether_they_run_on_the_onnx_runtime_environment() {
         assert!(!local_uses_onnx_runtime(adapter), "{adapter}");
     }
 }
+
+#[test]
+fn inference_api_with_fewer_than_three_llm_slots_is_reported() {
+    let host = HostBudget { cores: 64 };
+    let inference_api = |llm_concurrency: usize| {
+        config(&format!(
+            "[api]\nenabled = true\ninference_api_enabled = true\n[limits]\nllm_concurrency = {llm_concurrency}\n"
+        ))
+    };
+    for llm_concurrency in [1, 2] {
+        assert!(
+            CapacityPlan::for_host(&inference_api(llm_concurrency), host)
+                .warnings()
+                .contains(&CapacityWarning::InferenceApiConcurrency { llm_concurrency }),
+            "llm_concurrency = {llm_concurrency}"
+        );
+    }
+    assert!(
+        !CapacityPlan::for_host(&inference_api(3), host)
+            .warnings()
+            .iter()
+            .any(|warning| matches!(warning, CapacityWarning::InferenceApiConcurrency { .. })),
+        "three LLM slots leave /v1 two"
+    );
+}
+
+#[test]
+fn inference_api_off_is_not_reported_whatever_the_llm_concurrency() {
+    let plan = CapacityPlan::for_host(
+        &config(
+            "[api]\nenabled = true\ninference_api_enabled = false\n[limits]\nllm_concurrency = 1\n",
+        ),
+        HostBudget { cores: 64 },
+    );
+
+    assert!(
+        !plan
+            .warnings()
+            .iter()
+            .any(|warning| matches!(warning, CapacityWarning::InferenceApiConcurrency { .. }))
+    );
+}

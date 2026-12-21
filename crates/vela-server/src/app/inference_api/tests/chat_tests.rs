@@ -19,6 +19,7 @@ use crate::{
     workers::{LlmRuntime, ProviderRuntimeAdmission},
 };
 use futures_util::{Stream, StreamExt};
+use orchestrator::RequestLimits;
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 use std::{
@@ -136,7 +137,13 @@ impl RuntimeResource for ScriptedResource {
     }
 }
 
-struct FakeMaterializer(Arc<dyn LlmProvider>);
+/// Builds every model's runtime over one fake provider, admitted against the manager's quota.
+/// `capacity` is the model's `llm_concurrency`; `global` is the process-wide LLM quota, if any.
+struct FakeMaterializer {
+    provider: Arc<dyn LlmProvider>,
+    capacity: usize,
+    global: Option<usize>,
+}
 
 impl RuntimeMaterializer for FakeMaterializer {
     fn memory_profile(
@@ -147,22 +154,26 @@ impl RuntimeMaterializer for FakeMaterializer {
     }
 
     fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
-        Ok(1)
+        Ok(self.capacity)
+    }
+
+    fn global_capacity(&self, _: &DesiredProvider) -> Result<Option<usize>, RuntimeError> {
+        Ok(self.global)
     }
 
     fn build(
         &self,
         snapshot: &DesiredProvider,
         _: Option<PreparedRuntime>,
-        _: ProviderRuntimeAdmission,
+        quota: ProviderRuntimeAdmission,
     ) -> Result<Arc<dyn RuntimeResource>, RuntimeError> {
         let mut runtimes = RuntimeCatalog::default();
         runtimes.llm.insert(
             snapshot.key.clone(),
-            Arc::new(LlmRuntime::new(
-                Arc::clone(&self.0),
-                1,
-                Duration::from_secs(60),
+            Arc::new(LlmRuntime::new_with_limits(
+                Arc::clone(&self.provider),
+                quota,
+                RequestLimits::uniform(Duration::from_secs(60)),
             )),
         );
         Ok(Arc::new(ScriptedResource(Some(runtimes))))
@@ -170,7 +181,21 @@ impl RuntimeMaterializer for FakeMaterializer {
 }
 
 pub(super) fn manager(provider: Arc<dyn LlmProvider>) -> Arc<ProviderRuntimeManager> {
-    manager_with(Arc::new(FakeMaterializer(provider)))
+    manager_sized(provider, 2, None)
+}
+
+/// A manager whose models have `capacity` slots each (`limits.llm_concurrency`), and whose
+/// models share `global` slots when given.
+pub(super) fn manager_sized(
+    provider: Arc<dyn LlmProvider>,
+    capacity: usize,
+    global: Option<usize>,
+) -> Arc<ProviderRuntimeManager> {
+    manager_with(Arc::new(FakeMaterializer {
+        provider,
+        capacity,
+        global,
+    }))
 }
 
 pub(super) fn manager_with(
@@ -684,7 +709,11 @@ async fn c1_busy_gateway_model_is_rate_limited() {
     let started = Arc::new(AtomicBool::new(false));
     let release = Arc::new((Mutex::new(false), Condvar::new()));
     let gated = GatedMaterializer {
-        inner: FakeMaterializer(provider),
+        inner: FakeMaterializer {
+            provider,
+            capacity: 2,
+            global: None,
+        },
         gated_key: "gateway:cc/busy-a",
         started: Arc::clone(&started),
         release: Arc::clone(&release),

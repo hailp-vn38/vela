@@ -288,7 +288,9 @@ fn gateway_route_errors_keep_provider_prefix() {
     for (kind, code) in [
         // The pool cools an account down only after a rate-limited call.
         (
-            GatewayCallErrorKind::NoLease(NoLease::CoolingDown),
+            GatewayCallErrorKind::NoLease(NoLease::CoolingDown {
+                retry_after_secs: None,
+            }),
             "PROVIDER_RATE_LIMITED",
         ),
         (
@@ -340,7 +342,9 @@ fn gateway_failures_send_the_same_health_signal_on_both_paths() {
     use crate::providers::llm::{LlmError, metered::classify};
     use llm_gateway::{FailureKind, GatewayCallError, GatewayCallErrorKind, NoLease};
     for kind in [
-        GatewayCallErrorKind::NoLease(NoLease::CoolingDown),
+        GatewayCallErrorKind::NoLease(NoLease::CoolingDown {
+            retry_after_secs: None,
+        }),
         GatewayCallErrorKind::NoLease(NoLease::NeedsReauth),
         GatewayCallErrorKind::NoLease(NoLease::Unavailable),
         GatewayCallErrorKind::Attempt(FailureKind::Unauthorized),

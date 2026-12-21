@@ -210,7 +210,7 @@ fn runtime_state_outcome(state: RuntimeState) -> ProbeOutcome {
 /// account at all is unreachable.
 fn gateway_lease_failure(error: NoLease) -> HealthSignalKind {
     match error {
-        NoLease::CoolingDown => HealthSignalKind::RateLimited,
+        NoLease::CoolingDown { .. } => HealthSignalKind::RateLimited,
         NoLease::NeedsReauth => HealthSignalKind::Unauthorized,
         NoLease::Unavailable => HealthSignalKind::Unreachable,
     }

@@ -113,7 +113,8 @@ Những phần đúng và cần giữ:
 
 Các điểm dưới đây là trạng thái hiện tại, không phải invariant. Một số sẽ đổi theo các bước ở mục 4.
 
-- **Giới hạn số call đồng thời không dùng chung.** Voice xin permit cho từng call qua `LlmRuntime::start_or_wait`. Inference API gọi thẳng `provider.stream` mà không xin permit (bước 12).
+- **Giới hạn số call đồng thời dùng chung.** Voice xin permit `Voice` cho từng call qua `LlmRuntime::start_or_wait`. Inference API xin permit `Background` qua `LlmRuntime::admit_background` và giữ permit cùng lease tới khi stream kết thúc (bước 12). `/v1` không bao giờ dùng chỗ dành cho Voice. Hệ quả với mặc định `llm_concurrency = 2` nằm ở [api/inference-api.md](api/inference-api.md), mục 5.1.
+- **Inference API có giới hạn thời gian theo row.** Watchdog trong `InferenceStream` áp `config.resolved_limits()` của row (bước 10, phần Inference API). Hết giới hạn thì stream kết thúc bằng lỗi `Timeout`.
 - **Health của `gateway:<ref>` có hai nguồn.** Trên đường Voice và Inference API, nguồn duy nhất là `meter_llm`. Agent route ghi health riêng qua `Observers`.
 - **Catalog được đọc nhiều lần mỗi request.** `CatalogCache::models` đọc mọi row và alias để so fingerprint. `Gateway::open_chat` đọc lại row qua `served`. Model bị tắt giữa hai lần đọc trả `503 model_unavailable`, không phải `404` (bước 8).
 - **Stream bị cắt vẫn được tính là xong** với Voice và Inference API, trái với invariant 6 (bước 9).
@@ -126,12 +127,15 @@ Lỗi đi qua ba tầng: `GatewayCallError` → `LlmError` (`llm_gateway::llm_er
 |---|---|---|---|
 | `RuntimeError::Busy` (admission) | | 429 `rate_limited` | |
 | `RuntimeError` khác | | 503 `model_unavailable` | |
-| `NoLease::CoolingDown` | `RateLimited { None }` | 429, không có `Retry-After` | degraded |
+| Hết Background slot (`try_admit`, Voice còn giữ chỗ) | | 429 `rate_limited` | |
+| Không có Background slot (`llm_concurrency = 1`) | | 503 `model_unavailable` | |
+| `NoLease::CoolingDown { retry_after_secs }` (cooldown nhỏ nhất của binding) | `RateLimited { retry_after }` | 429 + `Retry-After` | degraded |
 | Upstream 429 | `RateLimited { retry_after }` | 429 + `Retry-After` | degraded |
 | `Refused` (model không được serve), upstream 4xx khác | `Rejected` | 503 `model_unavailable` | |
-| `NoLease::NeedsReauth`, upstream 401 sau refresh | `Unauthorized` | 502 `upstream_error` | down |
+| `NoLease::NeedsReauth`, upstream 401 sau refresh | `Unauthorized` | 503 `model_unavailable` | down |
 | `NoLease::Unavailable`, upstream 5xx, lỗi mạng | `Transient` | 502 `upstream_error` | degraded, rồi down sau 2 lần |
 | `Fatal`, timeout | `Failed`, `Timeout` | 502 `upstream_error` | |
+| Vượt giới hạn thời gian của row (watchdog của Inference API) | `Timeout` | 502 `upstream_error` | không (usage ghi `Failed`) |
 
 Voice không dùng bảng này. `run_operation` gộp mọi lỗi thành `LlmFailureReason::OpenStream` hoặc `Stream`, còn timeout tổng thì thành `TimedOut` (bước 11).
 

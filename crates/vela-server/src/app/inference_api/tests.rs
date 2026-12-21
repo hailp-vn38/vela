@@ -12,9 +12,11 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 
 mod admin_status_usage_tests;
+mod admission_tests;
 mod chat_tests;
-mod truncation_tests;
 mod responses_tests;
+mod truncation_tests;
+mod watchdog_tests;
 
 struct Harness {
     /// Server root, e.g. `http://127.0.0.1:port`.
@@ -44,6 +46,14 @@ async fn spawn(inference_api_enabled: bool) -> Harness {
 async fn spawn_with(
     inference_api_enabled: bool,
     provider: Option<Arc<dyn crate::providers::llm::LlmProvider>>,
+) -> Harness {
+    spawn_with_manager(inference_api_enabled, provider.map(chat_tests::manager)).await
+}
+
+/// `manager` is the runtime manager the server runs with, when a test needs its own capacity.
+async fn spawn_with_manager(
+    inference_api_enabled: bool,
+    manager: Option<Arc<crate::services::provider_runtime::ProviderRuntimeManager>>,
 ) -> Harness {
     let temp_dir =
         std::env::temp_dir().join(format!("inference-api-test-{}", uuid::Uuid::new_v4()));
@@ -75,8 +85,8 @@ inference_api_enabled = {inference_api_enabled}
         resolver,
         lifecycle,
     );
-    let state = match provider {
-        Some(provider) => state.with_runtime_manager(chat_tests::manager(provider)),
+    let state = match manager {
+        Some(manager) => state.with_runtime_manager(manager),
         None => state,
     };
     let api = Arc::clone(&state.inference_api);

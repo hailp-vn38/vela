@@ -40,7 +40,9 @@ fn provider_health_local_runtime_states_map_to_ready_failed_or_not_loaded() {
 fn provider_health_gateway_lease_errors_map_to_health_reasons() {
     use llm_gateway::NoLease;
     assert_eq!(
-        gateway_lease_failure(NoLease::CoolingDown),
+        gateway_lease_failure(NoLease::CoolingDown {
+            retry_after_secs: Some(30)
+        }),
         HealthSignalKind::RateLimited
     );
     assert_eq!(

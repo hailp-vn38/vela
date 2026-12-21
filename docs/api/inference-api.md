@@ -215,15 +215,35 @@ Mọi lỗi trả JSON theo kiểu OpenAI: `{"error": {"message", "type", "code"
 | 400 | `invalid_request_error` | `unsupported_tool` | Tool built-in của Responses (`web_search`, `file_search`, ...) |
 | 404 | `invalid_request_error` | `model_not_found` | Không có Gateway Model nào khớp (kể cả tên trần) |
 | 413 | `invalid_request_error` | `request_too_large` | Body vượt 4 MiB |
-| 429 | `rate_limit_error` | `rate_limited` | Model đang chạy hết số call đồng thời cho phép; mọi account của pool đang cooldown; upstream trả 429. Có `Retry-After` khi upstream cho biết |
-| 503 | `server_error` | `model_unavailable` | Runtime của model chưa sẵn sàng; model bị tắt hoặc xoá giữa lúc resolve và lúc gọi; upstream từ chối request (4xx khác) |
-| 502 | `server_error` | `upstream_error` | Pool không còn account nào dùng được; account cần đăng nhập lại; upstream 401 sau khi refresh; 5xx, lỗi mạng, timeout |
+| 429 | `rate_limit_error` | `rate_limited` | Hết chỗ đồng thời cho `/v1` (mục 5.1); mọi account của pool đang cooldown; upstream trả 429. Có `Retry-After` khi biết số giây |
+| 503 | `server_error` | `model_unavailable` | Runtime của model chưa sẵn sàng; model bị tắt hoặc xoá giữa lúc resolve và lúc gọi; upstream từ chối request (4xx khác); account của gateway cần đăng nhập lại; `limits.llm_concurrency = 1`, khi `/v1` không bao giờ có chỗ |
+| 502 | `server_error` | `upstream_error` | Pool không còn account nào dùng được; upstream 5xx, lỗi mạng; stream bị cắt trước khi upstream báo xong; vượt giới hạn thời gian của model (mục 5.2) |
 | 500 | `server_error` | `internal_error` | Lỗi nội bộ |
+
+`Retry-After` là số giây cooldown còn lại của account, ngắn nhất trong các account của pool. Client chờ đúng số giây đó rồi thử lại. Lỗi 429 không có `Retry-After` thì backoff theo cách thông thường. Lỗi 503 `model_unavailable` không có `Retry-After`: thử lại không giúp gì cho đến khi server hoặc account được sửa.
 
 Quy tắc khi stream:
 
 - Lỗi xảy ra **trước byte đầu tiên** được trả đúng HTTP status và JSON lỗi như trên.
 - Lỗi xảy ra **sau byte đầu tiên** không đổi status (vẫn 200). Chat Completions gửi một frame `data:` chứa JSON lỗi (cùng dạng `{"error": ...}`), rồi `data: [DONE]`. Responses gửi event `response.failed` có `response.error {code, message}`. Client phải đọc đến hết stream để biết kết quả.
+
+### 5.1. Giới hạn đồng thời
+
+Toàn server có `limits.llm_concurrency` chỗ cho LLM (mặc định **2**). Các chỗ này dùng chung cho mọi Gateway Model và mọi LLM provider khác. Voice luôn giữ một chỗ, nên `/v1` chỉ dùng phần còn lại:
+
+- Số stream `/v1` đang chạy cùng lúc trên **cả server** tối đa là `llm_concurrency - 1`. Với mặc định, chỉ có **một** stream `/v1` tại một thời điểm, cho mọi model cộng lại.
+- Một Voice LLM call đang chạy hoặc đang chờ chỗ làm `/v1` nhận `429 rate_limited`, kể cả khi `/v1` chưa có stream nào.
+- Một stream `/v1` đang mở làm Voice còn một chỗ thay vì hai. Voice vẫn vào ngay chỗ đó.
+- Stream giữ chỗ tới khi kết thúc, hoặc tới khi client ngắt kết nối.
+- Với `limits.llm_concurrency = 1`, Voice dùng hết quota và `/v1` không bao giờ có chỗ. Mọi request nhận `503 model_unavailable`.
+
+Cách tăng: đặt `limits.llm_concurrency = 3` (hoặc cao hơn) trong `config.toml`, rồi khởi động lại server. Khi đó `/v1` có `llm_concurrency - 1` chỗ và Voice vẫn giữ một chỗ. Giá trị này cũng nới quota của mọi LLM provider khác trên server. Khi `api.inference_api_enabled = true` mà `llm_concurrency < 3`, server ghi một cảnh báo lúc khởi động.
+
+### 5.2. Giới hạn thời gian của một stream
+
+Mỗi Gateway Model có ba giới hạn trong dòng cấu hình: `first_byte` (chờ byte đầu tiên, tính cả lúc mở kết nối upstream), `idle` (khoảng lặng tối đa giữa hai sự kiện) và `max_total` (tổng thời gian của một request). Không đặt giá trị thì dùng profile Standard: 120 s, 90 s và 600 s.
+
+Khi vượt một giới hạn, server dừng stream và báo `upstream_error`, theo quy tắc ở trên: trước byte đầu tiên là HTTP `502`, sau đó là frame lỗi rồi `[DONE]`. Mọi sự kiện từ upstream đều reset `idle`, kể cả sự kiện không có chữ. Vì vậy một upstream vẫn gửi sự kiện đều đặn không bị cắt trước `max_total`.
 
 ## 6. Giới hạn của bản này
 

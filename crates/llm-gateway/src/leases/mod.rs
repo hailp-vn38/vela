@@ -342,7 +342,7 @@ impl GatewayLeases {
         account_key: &str,
     ) -> Result<GatewayLease, GatewayError> {
         self.pin(account_key).map_err(|error| match error {
-            NoLease::CoolingDown => GatewayError::AccountCoolingDown,
+            NoLease::CoolingDown { .. } => GatewayError::AccountCoolingDown,
             NoLease::NeedsReauth => GatewayError::AccountReauthRequired,
             NoLease::Unavailable => GatewayError::AccountNotFound,
         })
@@ -683,12 +683,15 @@ fn select<'a>(context: &SelectionContext<'a>) -> Result<&'a LoadedGatewayAccount
                 return Err(NoLease::NeedsReauth);
             }
             if matches!(context.mode, LeaseMode::Normal)
-                && context
+                && let Some(retry_after_secs) = context
                     .health
                     .get(account_key)
-                    .is_some_and(|state| state.cooldown_remaining_secs(context.now) > 0)
+                    .map(|state| state.cooldown_remaining_secs(context.now))
+                    .filter(|secs| *secs > 0)
             {
-                return Err(NoLease::CoolingDown);
+                return Err(NoLease::CoolingDown {
+                    retry_after_secs: Some(retry_after_secs),
+                });
             }
             if context.excluded.contains(account_key) {
                 return Err(NoLease::Unavailable);
@@ -716,20 +719,25 @@ fn select<'a>(context: &SelectionContext<'a>) -> Result<&'a LoadedGatewayAccount
                             && account.status != GatewayAccountStatus::Disabled
                     })
                     .collect();
-                if accounts.iter().any(|account| {
-                    account.status == GatewayAccountStatus::Active
-                        && account.bundle.is_some()
-                        && !context
-                            .health
-                            .get(&account.account_key)
-                            .is_some_and(|state| state.needs_reauth(account))
-                        && matches!(context.mode, LeaseMode::Normal)
-                        && context
-                            .health
-                            .get(&account.account_key)
-                            .is_some_and(|state| state.cooldown_remaining_secs(context.now) > 0)
-                }) {
-                    return Err(NoLease::CoolingDown);
+                let shortest_cooldown = accounts
+                    .iter()
+                    .filter(|account| {
+                        account.status == GatewayAccountStatus::Active
+                            && account.bundle.is_some()
+                            && !context
+                                .health
+                                .get(&account.account_key)
+                                .is_some_and(|state| state.needs_reauth(account))
+                            && matches!(context.mode, LeaseMode::Normal)
+                    })
+                    .filter_map(|account| context.health.get(&account.account_key))
+                    .map(|state| state.cooldown_remaining_secs(context.now))
+                    .filter(|secs| *secs > 0)
+                    .min();
+                if let Some(retry_after_secs) = shortest_cooldown {
+                    return Err(NoLease::CoolingDown {
+                        retry_after_secs: Some(retry_after_secs),
+                    });
                 }
                 if accounts.iter().any(|account| {
                     account.status == GatewayAccountStatus::ReauthRequired
@@ -779,7 +787,11 @@ pub struct AttemptFailure {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoLease {
-    CoolingDown,
+    /// Every account that could serve the binding is cooling down. `retry_after_secs` is the
+    /// shortest remaining cooldown among them.
+    CoolingDown {
+        retry_after_secs: Option<u64>,
+    },
     NeedsReauth,
     Unavailable,
 }

@@ -7,9 +7,9 @@ use crate::{FailureKind, GatewayBinding, GatewayCallError, GatewayCallErrorKind,
 impl From<GatewayCallError> for LlmError {
     fn from(error: GatewayCallError) -> Self {
         match error.kind {
-            GatewayCallErrorKind::NoLease(NoLease::CoolingDown) => LlmError::RateLimited {
-                retry_after_secs: None,
-            },
+            GatewayCallErrorKind::NoLease(NoLease::CoolingDown { retry_after_secs }) => {
+                LlmError::RateLimited { retry_after_secs }
+            }
             GatewayCallErrorKind::NoLease(NoLease::NeedsReauth)
             | GatewayCallErrorKind::Attempt(FailureKind::Unauthorized) => LlmError::Unauthorized,
             GatewayCallErrorKind::Attempt(FailureKind::Rejected)

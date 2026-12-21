@@ -71,6 +71,8 @@ impl HostBudget {
 pub enum CapacityWarning {
     /// TTS keeps more resident native workers than the process-wide TTS quota can ever use.
     TtsPoolExceedsConcurrency { pool: usize, concurrency: usize },
+    /// Inference API is on, but Voice's reserved slot leaves `/v1` fewer than two LLM slots.
+    InferenceApiConcurrency { llm_concurrency: usize },
 }
 
 impl fmt::Display for CapacityWarning {
@@ -80,6 +82,12 @@ impl fmt::Display for CapacityWarning {
                 f,
                 "workers.tts.max_workers = {pool} keeps resident workers that \
                  limits.tts_concurrency = {concurrency} never admits"
+            ),
+            Self::InferenceApiConcurrency { llm_concurrency } => write!(
+                f,
+                "api.inference_api_enabled is on but limits.llm_concurrency = {llm_concurrency}: \
+                 /v1 can run {} stream(s) at a time across all gateway models, and Voice keeps one slot",
+                llm_concurrency.saturating_sub(1)
             ),
         }
     }
@@ -107,6 +115,7 @@ pub struct CapacityPlan {
     asr: WorkerRuntimeConfig,
     tts: WorkerRuntimeConfig,
     llm_concurrency: usize,
+    inference_api_enabled: bool,
     tts_concurrency: usize,
     voice_admission_wait_ms: u64,
     tts_replicas: TtsReplicaPolicy,
@@ -150,6 +159,7 @@ impl CapacityPlan {
             asr,
             tts,
             llm_concurrency: config.limits.llm_concurrency,
+            inference_api_enabled: config.api.enabled && config.api.inference_api_enabled,
             tts_concurrency: config.limits.tts_concurrency,
             voice_admission_wait_ms: config.limits.voice_admission_wait_ms,
             tts_replicas: workers.tts.replicas,
@@ -259,6 +269,11 @@ impl CapacityPlan {
             warnings.push(CapacityWarning::TtsPoolExceedsConcurrency {
                 pool: self.tts.max_workers,
                 concurrency: self.tts_concurrency,
+            });
+        }
+        if self.inference_api_enabled && self.llm_concurrency < 3 {
+            warnings.push(CapacityWarning::InferenceApiConcurrency {
+                llm_concurrency: self.llm_concurrency,
             });
         }
         warnings

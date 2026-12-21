@@ -460,6 +460,22 @@ impl LlmRuntime {
         self.admission.try_admit(ProviderWorkloadClass::Diagnostic)
     }
 
+    /// Whether Background work can ever be admitted here. It is `false` when the Voice reservation
+    /// takes the whole quota (`llm_concurrency = 1`), so a retry could never succeed.
+    pub fn has_background_capacity(&self) -> bool {
+        self.admission.has_background_capacity()
+    }
+
+    /// Acquires one Background slot for an Inference API call. It never takes the capacity kept for
+    /// Voice, and it is refused while a Voice operation waits for capacity.
+    pub fn admit_background(&self) -> Result<ProviderCapacityPermit, ProviderAdmissionError> {
+        let _state = self.cancellations.lock().expect("LLM cancellations lock");
+        if self.closed.load(Ordering::Acquire) {
+            return Err(ProviderAdmissionError::Capacity);
+        }
+        self.admission.try_admit(ProviderWorkloadClass::Background)
+    }
+
     /// Builds an operation for the already-materialized provider. Capacity is admitted by
     /// `ProviderDiagnosticService`, so constructing this value neither starts a request nor
     /// changes the runtime.
