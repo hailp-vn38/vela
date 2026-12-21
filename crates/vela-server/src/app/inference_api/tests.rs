@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 mod admin_status_usage_tests;
 mod chat_tests;
+mod truncation_tests;
 mod responses_tests;
 
 struct Harness {

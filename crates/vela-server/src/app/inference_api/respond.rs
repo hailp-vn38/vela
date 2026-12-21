@@ -8,7 +8,7 @@ use super::{
 };
 use crate::{
     app::admin::id,
-    providers::llm::LlmEvent,
+    providers::llm::{LlmError, LlmEvent},
     services::inference_api::{
         Caller, InferenceError, invoke::map_llm_error, stream::InferenceStream,
     },
@@ -69,6 +69,11 @@ pub(super) async fn incoming(request: Request) -> Result<Incoming, Response> {
     }
 }
 
+/// The error for an upstream stream that closed before `Finished`: the answer is cut, not complete.
+fn truncated() -> InferenceError {
+    InferenceError::Upstream(LlmError::Transient)
+}
+
 /// `into_object` gives the single JSON answer when the client did not ask for a stream.
 pub(super) async fn respond<E: FrameEncoder + Send + 'static>(
     events: InferenceStream,
@@ -80,15 +85,20 @@ pub(super) async fn respond<E: FrameEncoder + Send + 'static>(
     let mut events = events;
     let mut encoder = encoder;
     if !streaming {
+        let mut finished = false;
         while let Some(item) = events.next().await {
             match item {
                 Ok(event) => {
+                    finished |= matches!(event, LlmEvent::Finished);
                     encoder.push(event);
                 }
                 Err(error) => {
                     return error::response_for_id(request_id, map_llm_error(error));
                 }
             }
+        }
+        if !finished {
+            return error::response_for_id(request_id, truncated());
         }
         return with_request_id(Json(into_object(encoder)).into_response(), request_id);
     }
@@ -106,11 +116,7 @@ pub(super) async fn respond<E: FrameEncoder + Send + 'static>(
             return error::response_for_id(request_id, map_llm_error(error));
         }
         Some(Ok(event)) => pump.accept(event),
-        None => {
-            pump.done = true;
-            let frames = pump.encoder.finish();
-            pump.pending.extend(frames);
-        }
+        None => return error::response_for_id(request_id, truncated()),
     }
     let body = stream::unfold(pump, |mut pump| async move {
         loop {
@@ -129,7 +135,7 @@ pub(super) async fn respond<E: FrameEncoder + Send + 'static>(
                 }
                 None => {
                     pump.done = true;
-                    let frames = pump.encoder.finish();
+                    let frames = pump.encoder.fail(&truncated());
                     pump.pending.extend(frames);
                 }
             }

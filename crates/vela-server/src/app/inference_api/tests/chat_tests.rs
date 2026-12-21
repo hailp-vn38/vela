@@ -224,7 +224,7 @@ pub(super) async fn usage_totals(pool: &sqlx::SqlitePool) -> Vec<(String, i64, i
     .unwrap()
 }
 
-async fn post_chat(h: &Harness, secret: &str, body: Value) -> reqwest::Response {
+pub(super) async fn post_chat(h: &Harness, secret: &str, body: Value) -> reqwest::Response {
     reqwest::Client::new()
         .post(format!("{}/v1/chat/completions", h.root))
         .bearer_auth(secret)
@@ -239,7 +239,7 @@ fn user_turn(text: &str) -> Value {
 }
 
 /// Frames of an SSE body, each `data:` payload in order.
-fn sse_payloads(body: &str) -> Vec<String> {
+pub(super) fn sse_payloads(body: &str) -> Vec<String> {
     body.lines()
         .filter_map(|line| line.strip_prefix("data: "))
         .map(str::to_owned)
