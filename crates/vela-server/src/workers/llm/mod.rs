@@ -366,7 +366,6 @@ impl LlmRuntime {
         );
         tokio::spawn(
             async move {
-                let started_at = Instant::now();
                 let route = routes
                     .lock()
                     .expect("LLM routes lock")

@@ -85,11 +85,14 @@ async fn runtime_routes_domain_events_and_releases_permit_after_terminal() {
 #[tokio::test]
 async fn runtime_routes_typed_tool_call_without_a_retry() {
     let runtime = LlmRuntime::new(
-        Arc::new(EventProvider(vec![Ok(LlmEvent::ToolCall(ToolCall {
-            id: "call-1".into(),
-            name: "test_echo".into(),
-            arguments: serde_json::json!({"text":"x"}),
-        }))])),
+        Arc::new(EventProvider(vec![
+            Ok(LlmEvent::ToolCall(ToolCall {
+                id: "call-1".into(),
+                name: "test_echo".into(),
+                arguments: serde_json::json!({"text":"x"}),
+            })),
+            Ok(LlmEvent::Finished),
+        ])),
         1,
         Duration::from_secs(1),
     );
