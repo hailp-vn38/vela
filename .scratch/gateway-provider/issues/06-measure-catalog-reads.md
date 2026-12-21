@@ -1,6 +1,6 @@
 # 06: Đo số lần đọc catalog mỗi call; chỉ thêm snapshot khi cần
 
-Status: ready-for-agent
+Status: resolved
 Spec: ../spec.md (user story 33)
 Thiết kế: docs/gateway-provider-implementation.md, bước 8
 

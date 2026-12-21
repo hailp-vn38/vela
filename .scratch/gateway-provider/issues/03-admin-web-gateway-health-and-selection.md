@@ -1,6 +1,6 @@
 # 03: Admin Web — health của Gateway Model, lý do option không dùng được, tags cho model ngoài preset
 
-Status: ready-for-agent
+Status: resolved
 Spec: ../spec.md (user stories 17–27)
 Thiết kế: docs/gateway-provider-implementation.md, bước 1, 2, 3
 

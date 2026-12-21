@@ -1,6 +1,6 @@
 # 01: Stream bị cắt là lỗi; Voice biết lý do lỗi và có trần timeout
 
-Status: ready-for-agent
+Status: resolved
 Spec: ../spec.md (user stories 1–3, 5–8, 34; story 4 ngoài phạm vi)
 Thiết kế: docs/gateway-provider-implementation.md, bước 9, 10 (phần Voice), 11
 

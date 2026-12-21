@@ -1,6 +1,6 @@
 # 04: Thu hẹp interface của `Gateway`, xoá nhóm ghim account, một luật gộp tham số
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: 01
 Spec: ../spec.md (user stories 28–32)
 Thiết kế: docs/gateway-provider-implementation.md, bước 5, 6; Q2, Q4 (đã quyết định)

@@ -1,6 +1,6 @@
 # 02: Inference API — mã lỗi, permit `Background`, watchdog
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: 01
 Spec: ../spec.md (user stories 9–16)
 Thiết kế: docs/gateway-provider-implementation.md, bước 4, 12, 10 (phần Inference API)
