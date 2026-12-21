@@ -205,10 +205,7 @@ pub(in crate::app::admin) async fn save_settings(
                 Err(_) => return error(&request, StatusCode::BAD_REQUEST, "invalid_provider"),
             }
         } else {
-            let key = provider_ref
-                .strip_prefix("config:llm:")
-                .unwrap_or(provider_ref);
-            match state.providers.llm(key) {
+            match state.providers.llm(provider_ref) {
                 Ok(provider) => provider,
                 Err(_) => return error(&request, StatusCode::BAD_REQUEST, "invalid_provider"),
             }

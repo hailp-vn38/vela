@@ -48,12 +48,11 @@ mod wiki_sync;
 pub(crate) mod admin_web_token;
 
 pub(crate) use knowledge_write_gate::{KnowledgeWriteGate, gate_knowledge_writes};
-pub use startup::{
-    BootstrapError, ProviderStartupFailure, Startup, bootstrap_with_providers, start_background,
-    startup_providers,
-};
 #[cfg(test)]
 use startup::prepare_device_push;
+pub use startup::{
+    BootstrapError, ProviderStartupFailure, Startup, bootstrap_with_providers, start_background,
+};
 pub(crate) use state::GatewayRuntimeDependencies;
 pub use state::{AppState, SessionProfileAdmissionError};
 #[cfg(test)]

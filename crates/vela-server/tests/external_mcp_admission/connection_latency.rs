@@ -106,7 +106,14 @@ async fn gated_voice(
     );
     let runtimes = fixture
         .runtimes
-        .resolve(&fixture.config.provider_defaults.effective_bindings())
+        .resolve(&vela_server::config::EffectiveProviderBindings {
+            vad: "test".into(),
+            asr: "test".into(),
+            llm: "test".into(),
+            tts: "test".into(),
+            vision: None,
+            speaker: None,
+        })
         .unwrap();
     let (entered, entered_rx) = tokio::sync::mpsc::unbounded_channel();
     let (release, release_rx) = std::sync::mpsc::channel();

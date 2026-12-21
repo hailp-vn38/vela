@@ -17,7 +17,6 @@ pub(crate) struct SystemStatus {
     pub runtimes: Arc<RuntimeCatalog>,
     pub required_providers: EffectiveProviderBindings,
     pub startup_complete: bool,
-    pub managed_deployment: bool,
 }
 
 impl SystemStatus {
@@ -58,7 +57,7 @@ impl SystemStatus {
         Readiness::Ready
     }
 
-    /// Whether a provider instance this deployment's own server defaults require is missing.
+    /// Whether an injected test provider the fallback defaults name is missing.
     ///
     /// This is a map lookup against the already-loaded RuntimeCatalog.  It prepares nothing, opens
     /// no model and resolves no secret — a required provider that could not be materialized never
@@ -66,24 +65,17 @@ impl SystemStatus {
     /// way.
     fn required_runtime_missing(&self) -> bool {
         let providers = &self.required_providers;
-        if [&providers.vad, &providers.asr, &providers.llm, &providers.tts]
-            .iter()
-            .all(|key| key.is_empty())
+        if [
+            &providers.vad,
+            &providers.asr,
+            &providers.llm,
+            &providers.tts,
+        ]
+        .iter()
+        .all(|key| key.is_empty())
         {
-            // No file defaults: server defaults live in the database and load per session.
+            // A deployment keeps its defaults in the database; they load per session.
             return false;
-        }
-        if let Some(manager) = &self.provider_runtime_manager
-            && self.managed_deployment
-        {
-            return [
-                ("vad", &providers.vad),
-                ("asr", &providers.asr),
-                ("llm", &providers.llm),
-                ("tts", &providers.tts),
-            ]
-            .into_iter()
-            .any(|(kind, key)| !manager.deployment_ready(kind, key));
         }
         self.runtimes.resolve(providers).is_err()
     }

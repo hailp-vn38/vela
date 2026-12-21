@@ -18,11 +18,11 @@ cp config.example.toml config.toml
 
 Sửa `config.toml`:
 
-1. `[providers.llm.instances.openai_primary]`: điền `api_key`, `base_url`, `model`.
-2. `[providers.tts.instances.chillaudio_default]`: điền `token` và `[runtime.chillaudio].ws_url`, hoặc chọn TTS local trong `[provider_defaults].tts` (ví dụ `zerotts_maichi`).
-3. `[runtime.onnx].library`: đường dẫn tới ONNX Runtime của máy bạn.
-4. `[api]`: `enabled = true` và `jwt_secret` ngẫu nhiên từ 32 ký tự (`openssl rand -hex 32`).
-5. (Tùy chọn) `[auth].token`: bearer token cho client voice. Rỗng nghĩa là không kiểm bearer.
+1. `[runtime.onnx].library`: đường dẫn tới ONNX Runtime của máy bạn.
+2. `[api]`: `enabled = true` và `jwt_secret` ngẫu nhiên từ 32 ký tự (`openssl rand -hex 32`).
+3. (Tùy chọn) `[auth].token`: bearer token cho client voice. Rỗng nghĩa là không kiểm bearer.
+
+File config không khai báo provider. Sau khi server chạy, vào Studio: tải model cho adapter local ở trang Models, tạo provider VAD, ASR, LLM, TTS ở trang Providers, rồi chọn provider mặc định cho từng loại ở mục *Server default providers* ([providers](guides/providers.md)).
 
 Tham chiếu từng khóa: [configuration.md](reference/configuration.md). Nếu chỉ muốn thử voice, đặt `[orchestrator].enabled = false`; để `true` thì điền `endpoint`, `api_key`, `model` cho tác vụ nền.
 
@@ -67,7 +67,7 @@ Mở `http://127.0.0.1:5173`, đăng nhập bằng Admin Password mặc định 
 
 Database trống không có Agent hay Device; khi enrollment tắt, Device chưa đăng ký bị từ chối (HTTP 403).
 
-1. Trong Studio tạo **Agent** (enabled), tùy chọn gắn **Template** và provider bindings; slot chưa bind dùng `[provider_defaults]`.
+1. Trong Studio tạo **Agent** (enabled), tùy chọn gắn **Template** và provider bindings; slot chưa bind dùng provider mặc định của server (trang Providers).
 2. Thêm **Device** với Device ID đúng bằng giá trị client gửi trong header `Device-Id`, gán Agent, enabled.
 
 Muốn Device tự đăng ký bằng mã sáu chữ số, bật enrollment (xem [Device enrollment trong README](../README.md#device-enrollment) và [ADR 0074](adr/0074-websocket-enrollment-session.md)).

@@ -13,7 +13,7 @@ use super::ServerModelGateway;
 
 pub(crate) fn provider(base_url: String) -> ResolvedLlmProvider {
     ResolvedLlmProvider {
-        provider_ref: "config:llm:test".into(),
+        provider_ref: "test".into(),
         name: "Test".into(),
         source: "config",
         adapter: "openai".into(),
@@ -36,7 +36,7 @@ pub(crate) fn provider(base_url: String) -> ResolvedLlmProvider {
 
 pub(super) fn request() -> ModelRequest {
     ModelRequest {
-        provider_id: "config:llm:test".into(),
+        provider_id: "test".into(),
         model_id: "mock-model".into(),
         system: "You are helpful.".into(),
         messages: vec![ModelMessage::text(ModelRole::User, "Hello")],

@@ -23,11 +23,6 @@ async fn draft_inference_uses_real_factories_without_saved_rows_or_readiness_cha
 [server]
 bind = "127.0.0.1:0"
 public_ws_url = "ws://127.0.0.1:0/voice/v1/"
-[provider_defaults]
-vad = "test"
-asr = "test"
-llm = "test"
-tts = "test"
 [database]
 url = "sqlite://{}"
 [api]

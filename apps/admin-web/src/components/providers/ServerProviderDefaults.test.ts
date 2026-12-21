@@ -21,10 +21,10 @@ const provider = (id: string, type: ProviderInstance['type'], status: ProviderIn
   ({ id, name: id, type, adapter: 'edge_tts', model: '', description: '', status }) as ProviderInstance
 
 const items = [
-  { type: 'vad', provider_key: null, config_default: 'config:vad:silero' },
-  { type: 'asr', provider_key: null, config_default: null },
-  { type: 'llm', provider_key: null, config_default: null },
-  { type: 'tts', provider_key: 'tts-a', config_default: null },
+  { type: 'vad', provider_key: null },
+  { type: 'asr', provider_key: null },
+  { type: 'llm', provider_key: null },
+  { type: 'tts', provider_key: 'tts-a' },
 ]
 
 describe('ServerProviderDefaults', () => {
@@ -35,19 +35,19 @@ describe('ServerProviderDefaults', () => {
     api.clear.mockReset().mockResolvedValue(undefined)
   })
 
-  it('shows each type, the config fallback and only enabled providers of that type', async () => {
+  it('shows each type, an empty default and only enabled providers of that type', async () => {
     const wrapper = mount(ServerProviderDefaults, {
       props: { providers: [provider('tts-a', 'tts'), provider('tts-off', 'tts', 'disabled'), provider('asr-a', 'asr')] },
     })
     await flushPromises()
     expect(wrapper.findAll('[data-default-type]')).toHaveLength(4)
-    expect(wrapper.find('[data-default-type="vad"]').text()).toContain('Config file: config:vad:silero')
+    expect(wrapper.find('[data-default-type="vad"]').text()).toContain('No default')
     const tts = wrapper.findAllComponents({ name: 'ProviderSelect' })[3]!
     expect(tts.props('options').map((option: { id: string }) => option.id)).toEqual(['tts-a'])
     expect(tts.props('modelValue')).toBe('tts-a')
   })
 
-  it('stores a choice and clears it back to the config fallback', async () => {
+  it('stores a choice and clears it', async () => {
     const wrapper = mount(ServerProviderDefaults, { props: { providers: [provider('asr-a', 'asr')] } })
     await flushPromises()
     const selects = wrapper.findAllComponents({ name: 'ProviderSelect' })

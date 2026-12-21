@@ -8,9 +8,10 @@ use crate::{
 /// Provider types that have a server default.
 pub(crate) const DEFAULT_TYPES: [&str; 4] = ["vad", "asr", "llm", "tts"];
 
-/// The stored default as the same source-qualified reference a Template binding uses: a database
-/// provider key, `config:<type>:<key>` or `gateway:<model ref>`.
-pub(crate) const REFERENCE_SQL: &str = "CASE WHEN d.provider_source='config' THEN 'config:'||d.provider_type||':'||d.config_provider_key WHEN d.provider_source='gateway' THEN 'gateway:'||d.config_provider_key ELSE p.key END";
+/// The stored default as the same reference a Template binding uses: a database provider key or
+/// `gateway:<model ref>`.
+pub(crate) const REFERENCE_SQL: &str =
+    "CASE WHEN d.provider_source='gateway' THEN 'gateway:'||d.config_provider_key ELSE p.key END";
 
 impl Database {
     /// `(provider type, reference)` for every type that has a default stored.
@@ -28,8 +29,7 @@ impl Database {
     }
 
     /// Stores `reference` as the default of `provider_type`, checked exactly like a Template
-    /// binding: an enabled database provider of that type, a config instance key, or a served
-    /// Gateway Model for `llm`.
+    /// binding: an enabled database provider of that type, or a served Gateway Model for `llm`.
     pub(crate) async fn set_server_provider_default(
         &self,
         provider_type: &str,
@@ -61,7 +61,7 @@ impl Database {
         tx.commit().await.map_err(|_| WriteError::Unavailable)
     }
 
-    /// Removes the stored default, so the type falls back to the config file's default.
+    /// Removes the stored default of `provider_type`.
     pub(crate) async fn clear_server_provider_default(
         &self,
         provider_type: &str,
@@ -91,22 +91,25 @@ impl Database {
     }
 }
 
+/// Type, reference, provider id, enabled, adapter, config, revision and credential of one default.
+type DefaultRow = (
+    String,
+    String,
+    i64,
+    i64,
+    String,
+    String,
+    i64,
+    Option<String>,
+);
+
 /// The stored defaults as admission bindings, read inside the admission transaction. A database
 /// default carries its snapshot (None when its persisted config is invalid, so admission refuses
-/// it); config and Gateway defaults carry none here, as Template bindings do.
+/// it); a Gateway default carries none here, as a Template binding does.
 pub(crate) async fn admitted_server_defaults(
     transaction: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
 ) -> Result<Vec<crate::database::admission::AdmittedProviderBinding>, sqlx::Error> {
-    let rows: Vec<(
-        String,
-        String,
-        i64,
-        i64,
-        String,
-        String,
-        i64,
-        Option<String>,
-    )> = sqlx::query_as(&format!(
+    let rows: Vec<DefaultRow> = sqlx::query_as(&format!(
         "SELECT d.provider_type, {REFERENCE_SQL}, coalesce(p.id,0), \
              CASE WHEN d.provider_source='database' THEN p.enabled ELSE 1 END, \
              coalesce(p.adapter,''), coalesce(p.config_json,''), coalesce(p.revision,1), \

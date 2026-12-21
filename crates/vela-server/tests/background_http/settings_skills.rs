@@ -36,11 +36,6 @@ async fn startup_upgrades_known_legacy_built_in_skill_and_preserves_admin_conten
 [server]
 bind = "127.0.0.1:0"
 public_ws_url = "ws://127.0.0.1:0/voice/v1/"
-[provider_defaults]
-vad = "test"
-asr = "test"
-llm = "test"
-tts = "test"
 [database]
 url = "sqlite://{}"
 [api]
@@ -147,11 +142,6 @@ async fn background_settings_integrates_llm_providers_and_configures_subagents()
 [server]
 bind = "127.0.0.1:0"
 public_ws_url = "ws://127.0.0.1:0/voice/v1/"
-[provider_defaults]
-vad = "test"
-asr = "test"
-llm = "test"
-tts = "test"
 [database]
 url = "sqlite://{}"
 [api]
@@ -423,11 +413,6 @@ async fn saved_untouched_wiki_default_prompts_follow_new_required_skill_prompts(
 [server]
 bind = "127.0.0.1:0"
 public_ws_url = "ws://127.0.0.1:0/voice/v1/"
-[provider_defaults]
-vad = "test"
-asr = "test"
-llm = "test"
-tts = "test"
 [database]
 url = "sqlite://{}"
 [api]
@@ -537,11 +522,6 @@ async fn background_skills_crud_etag_preconditions_and_agent_visibility() {
 [server]
 bind = "127.0.0.1:0"
 public_ws_url = "ws://127.0.0.1:0/voice/v1/"
-[provider_defaults]
-vad = "test"
-asr = "test"
-llm = "test"
-tts = "test"
 [database]
 url = "sqlite://{}"
 [api]
@@ -1121,11 +1101,6 @@ async fn malformed_skill_files_do_not_block_startup_settings_or_provider_saves()
 [server]
 bind = "127.0.0.1:0"
 public_ws_url = "ws://127.0.0.1:0/voice/v1/"
-[provider_defaults]
-vad = "test"
-asr = "test"
-llm = "test"
-tts = "test"
 [database]
 url = "sqlite://{}"
 [api]
@@ -1430,11 +1405,6 @@ async fn no_configured_skill_directory_has_empty_admin_catalog() {
 [server]
 bind = "127.0.0.1:0"
 public_ws_url = "ws://127.0.0.1:0/voice/v1/"
-[provider_defaults]
-vad = "test"
-asr = "test"
-llm = "test"
-tts = "test"
 [database]
 url = "sqlite://{}"
 [api]
@@ -1492,11 +1462,6 @@ async fn background_skill_tool_requirements_warn_without_granting_tools() {
 [server]
 bind = "127.0.0.1:0"
 public_ws_url = "ws://127.0.0.1:0/voice/v1/"
-[provider_defaults]
-vad = "test"
-asr = "test"
-llm = "test"
-tts = "test"
 [database]
 url = "sqlite://{}"
 [api]
@@ -1771,11 +1736,6 @@ async fn background_settings_save_survives_deleted_provider_refs() {
 [server]
 bind = "127.0.0.1:0"
 public_ws_url = "ws://127.0.0.1:0/voice/v1/"
-[provider_defaults]
-vad = "test"
-asr = "test"
-llm = "test"
-tts = "test"
 [database]
 url = "sqlite://{}"
 [api]
@@ -1903,11 +1863,6 @@ async fn background_skill_summary_reports_default_updates_separately_from_edits(
 [server]
 bind = "127.0.0.1:0"
 public_ws_url = "ws://127.0.0.1:0/voice/v1/"
-[provider_defaults]
-vad = "test"
-asr = "test"
-llm = "test"
-tts = "test"
 [database]
 url = "sqlite://{}"
 [api]

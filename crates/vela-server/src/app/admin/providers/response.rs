@@ -49,17 +49,18 @@ pub(super) fn provider_response(
 
 pub(super) fn managed_provider_response(provider: Provider, state: &AppState) -> Value {
     let provider_key = provider.key.clone();
+    // A row without a database id is a Gateway Model listed beside the providers; it is
+    // read-only here and edited on the LLM Gateway pages.
     if provider.id == 0 {
         let reference = crate::providers::config_catalog::ProviderRef::parse(&provider.key, None)
             .expect("catalog reference");
         let runtime = state.provider_runtime_manager.as_ref().map(|manager| {
-            manager.inspect_version(&crate::services::provider_runtime::ProviderVersion {
-                identity: crate::services::provider_runtime::ProviderIdentity::Deployment {
-                    kind: reference.kind,
-                    key: reference.key,
-                },
-                revision: provider.revision,
-            })
+            manager.inspect_version(
+                &crate::services::provider_runtime::ProviderVersion::gateway(
+                    reference.key,
+                    provider.revision,
+                ),
+            )
         });
         use crate::services::provider_runtime::RuntimeState;
         let ready = runtime
@@ -71,7 +72,7 @@ pub(super) fn managed_provider_response(provider: Provider, state: &AppState) ->
             _ => "not_loaded",
         };
         let mut response = serde_json::to_value(provider).expect("Provider is serializable");
-        response["source"] = Value::String("config".into());
+        response["source"] = Value::String("gateway".into());
         response["credential_env"] = Value::Null;
         response["credential"] = crate::database::credentials::metadata(None);
         response["runtime_status"] = Value::String(status.into());

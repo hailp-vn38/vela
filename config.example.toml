@@ -121,20 +121,12 @@ keepalive_seconds = 60
 presence_interval_seconds = 60 # 0 disables Presence Beat; otherwise minimum 15 seconds
 
 # =============================================================================
-# 4. Providers: defaults, health and instances (VAD, ASR, LLM, TTS, Vision)
+# 4. Providers: health and vision
 # =============================================================================
 
-[provider_defaults]
-# Server-wide fallback providers. A Template may override each slot independently;
-# an absent Template binding uses the corresponding provider declared here.
-vad = "silero_default"
-asr = "gipformer_vi"
-# asr = "sensevoice_multi"
-llm = "openai_primary"
-tts = "chillaudio_default"
-# Optional LLM instance ID (with capability tag "vision") used when [vision].enabled is true.
-# If omitted, the server uses the default LLM or the first LLM instance tagged with "vision".
-# vision = "openai_primary"
+# Providers, their default per type and their model files are managed on the Admin web
+# (Providers and Models pages) and stored in the database. This file no longer declares them:
+# a [providers] or [provider_defaults] section stops the server with an error.
 
 # Provider Health performs free probes only while a provider is bound or has recent LLM traffic.
 [provider_health]
@@ -142,130 +134,6 @@ enabled = true
 used_interval = "5m"
 stale_after = "15m"
 usage_window = "24h"
-
-# --- VAD ---------------------------------------------------------------------
-
-[providers.vad.instances.silero_default]
-adapter = "silero_onnx"
-min_speech_ms = 180
-end_silence_ms = 600
-pre_roll_ms = 300
-speech_threshold = 0.50
-exit_threshold = 0.35
-
-# --- ASR ---------------------------------------------------------------------
-
-[providers.asr.instances.zipformer_vi]
-adapter = "zipformer_sherpa"
-decoding_method = "greedy_search"
-
-# Gipformer is an offline ASR candidate: PCM is buffered during capture and
-# decoded once at utterance end. Keep Zipformer as the application default
-# until a local qualification benchmark supports changing it.
-[providers.asr.instances.gipformer_vi]
-adapter = "gipformer_sherpa_offline"
-decoding_method = "modified_beam_search"
-max_active_paths = 4
-
-# SenseVoiceSmall is an offline multilingual ASR adapter (Auto, English, Mandarin,
-# Japanese, Korean, Cantonese) running on sherpa-onnx INT8.
-[providers.asr.instances.sensevoice_multi]
-adapter = "sensevoice_sherpa_offline"
-language = "auto"
-use_itn = true
-
-# Remote multilingual ASR over the ChillAudio task API (no token). PCM is buffered
-# during capture and uploaded once at utterance end. Languages: vi-VN, en-US,
-# zh-CN, ja-JP, th-TH, id-ID, es-ES, pt-BR, fr-FR, de-DE.
-# [providers.asr.instances.chillaudio_task_asr_default]
-# adapter = "chillaudio_task_asr"
-# language = "vi-VN"
-
-# --- LLM ---------------------------------------------------------------------
-
-[providers.llm.instances.openai_primary]
-adapter = "openai"
-api_key = ""
-base_url = "https://api.openai.com/v1"
-model = "model-name"
-
-# --- TTS ---------------------------------------------------------------------
-
-[providers.tts.instances.zerotts_maichi]
-adapter = "zerotts_onnx"
-voice = "maichi"
-delivery_mode = "stream"
-# Set preload = true to retain ZeroTTS before bind even with a different TTS default.
-
-# Remote ChillAudio is a separate configured instance. Agent binding selects it
-# without changing another provider block; it does not use Model Preparation.
-[providers.tts.instances.chillaudio_default]
-adapter = "chillaudio_ws"
-token = "set-deployment-token-here"
-# voice = "BV421_vivn_streaming"
-
-# Remote ChillAudio task TTS over HTTP (no token): 127 voices in 10 languages.
-# `language` is optional and inferred from the voice when omitted.
-# [providers.tts.instances.chillaudio_task_default]
-# adapter = "chillaudio_task_tts"
-# voice = "BV421_vivn_streaming"
-# preload = false
-
-# Remote Microsoft Edge Read Aloud neural TTS over WebSocket (142 locales, 322 voices).
-# [providers.tts.instances.edge_tts_default]
-# adapter = "edge_tts"
-# voice = "vi-VN-HoaiMyNeural"
-# language = "vi-VN"
-# speed_percent = 100  # 50-200, 100 = natural speed
-# pitch_hz = 0         # -50..50 Hz offset; Edge TTS only
-# preload = false
-
-# Native VieNeu v3 Turbo (CPU FP32). Model Preparation installs the pinned assets.
-# To select it, set [provider_defaults].tts = "vieneu_default".
-# [providers.tts.instances.vieneu_default]
-# adapter = "vieneu"
-# voice = "hai_dang"
-# language = "vi-VN"
-# speed_percent = 100  # Nano only: 50-200; Turbo must stay at 100
-# preload = false
-
-# Local Vietnamese Kokoro. Model Preparation acquires and converts all pinned
-# voicepacks and downloads the SEA-G2P dictionary; no sidecar.
-# [providers.tts.instances.kokoro_vi]
-# adapter = "kokoro_vi_onnx"
-# voice = "diem_trinh"
-# language = "vi-VN"
-# speed_percent = 100
-# preload = false
-
-# Local Kokoro Vietnamese Lite (9 MB graph, voices diem_trinh / duc_duy). Model
-# Preparation downloads the pinned graph and the SEA-G2P dictionary; no sidecar.
-# [providers.tts.instances.kokoro_vi_lite]
-# adapter = "kokoro_vi_lite_onnx"
-# voice = "diem_trinh"
-# language = "vi-VN"
-# speed_percent = 100
-# preload = false
-
-# Local Pure-Rust ViFastTts Ngọc Huyền Small (CPU FP32). Model Preparation
-# downloads the pinned acoustic.onnx and vocoder.onnx artifacts automatically.
-# [providers.tts.instances.vifasttts_default]
-# adapter = "vifasttts_onnx"
-# voice = "ngoc_huyen"
-# language = "vi-VN"
-# speed_percent = 100
-# preload = false
-
-# Local Bambu Breeze (Vietnamese StyleTTS 2 fine-tuned from Kokoro, 325 MB of ONNX graphs).
-# Voices: vi_nu2_bac, vi_nu1_bac, vi_nu4_bac, vi_nu6_nam (female); vi_nam1_bac, vi_nam2_bac,
-# vi_nam4_bac, vi_nam10_bac, vi_nam7_nam, vi_nam8_nam (male); _bac Northern, _nam Southern.
-# Model Preparation downloads the pinned graphs, voices and the SEA-G2P dictionary; no sidecar.
-# [providers.tts.instances.bambu]
-# adapter = "bambu_onnx"
-# voice = "vi_nu2_bac"
-# language = "vi-VN"
-# speed_percent = 100
-# preload = false
 
 # --- Vision ------------------------------------------------------------------
 

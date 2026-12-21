@@ -83,7 +83,8 @@ preload = true
     );
     // Use the documented `vieneu_default` shape rather than the git-ignored local `config.toml`,
     // so the test passes on any checkout.
-    let app_config: AppConfig = toml::from_str(DOCUMENTED_VIENEU_DEFAULT_CONFIG).unwrap();
+    let app_config: vela_server::config::DeclaredProviders =
+        toml::from_str(DOCUMENTED_VIENEU_DEFAULT_CONFIG).unwrap();
     let configured = app_config
         .providers
         .tts

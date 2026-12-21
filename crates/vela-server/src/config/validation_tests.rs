@@ -8,12 +8,6 @@ fn config(extra: &str) -> AppConfig {
 bind = "127.0.0.1:0"
 public_ws_url = "ws://127.0.0.1:0/voice/v1/"
 
-[provider_defaults]
-vad = "vad"
-asr = "asr"
-llm = "llm"
-tts = "tts"
-
 [database]
 url = "sqlite://data/vela.db"
 {extra}
@@ -446,20 +440,21 @@ model = "gpt-4o-mini"
 }
 
 #[test]
-fn a_config_without_provider_sections_is_valid() {
-    let config: AppConfig = toml::from_str(
-        r#"
-[server]
-bind = "127.0.0.1:0"
-public_ws_url = "ws://127.0.0.1:0/voice/v1/"
+fn a_server_config_that_still_declares_providers_is_refused_with_a_fix() {
+    assert!(reject_file_providers("[server]\nbind = \"127.0.0.1:0\"\n").is_ok());
+    for section in ["providers.llm.instances.primary", "provider_defaults"] {
+        let error = reject_file_providers(&format!("[{section}]\n"))
+            .expect_err("provider sections are no longer read from the server config");
+        let message = error.to_string();
+        assert!(message.contains("Admin web"), "{message}");
+    }
+}
 
-[database]
-url = "sqlite://data/vela.db"
-"#,
-    )
-    .expect("provider sections are optional");
-    assert!(config.provider_defaults.llm.is_empty());
-    assert!(validate_providers(&config).is_ok());
-    // A file default still has to name an instance of this file.
-    assert!(validate_providers(&self::config("")).is_err());
+#[test]
+fn benchmark_defaults_must_name_a_declared_instance() {
+    let config = config("");
+    assert!(validate_providers(&config, &DeclaredProviders::default()).is_ok());
+    let declared: DeclaredProviders =
+        toml::from_str("[provider_defaults]\nllm = \"missing\"\n").expect("declared providers");
+    assert!(validate_providers(&config, &declared).is_err());
 }

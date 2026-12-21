@@ -36,7 +36,7 @@ const props = withDefaults(
   { initialType: 'llm', providers: () => [], usageCount: 0 },
 )
 
-const isReadOnly = computed(() => props.provider?.source === 'config')
+const isReadOnly = computed(() => props.provider?.source === 'gateway')
 
 const open = defineModel<boolean>({ required: true })
 const emit = defineEmits<{

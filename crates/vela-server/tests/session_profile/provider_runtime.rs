@@ -74,7 +74,14 @@ impl vela_server::services::provider_runtime::RuntimeMaterializer for ManagedFix
         );
         let runtimes = state
             .runtimes
-            .resolve(&state.config.provider_defaults.effective_bindings())
+            .resolve(&vela_server::config::EffectiveProviderBindings {
+                vad: "test".into(),
+                asr: "test".into(),
+                llm: "test".into(),
+                tts: "test".into(),
+                vision: None,
+                speaker: None,
+            })
             .unwrap();
         self.supervisor.observe(runtimes.asr.supervised());
         self.supervisor.observe(runtimes.vad.supervised());
@@ -93,121 +100,6 @@ impl vela_server::services::provider_runtime::RuntimeMaterializer for ManagedFix
             ),
         )))
     }
-}
-
-#[tokio::test]
-async fn managed_template_acquires_deployment_runtimes_for_missing_slots() {
-    use vela_server::{
-        database::{AdmittedAssignment, AdmittedProviderBinding, DesiredProvider},
-        services::provider_runtime::{ProviderRuntimeManager, RuntimeLimits},
-        session::{ManagedSessionProfileInput, resolve_managed_session_profile},
-    };
-
-    let state = AppState::from_provider_set(
-        config("127.0.0.1:0".parse().unwrap(), database_url()),
-        Arc::new(ProviderSet::with_all(
-            Arc::new(SilentVad),
-            Arc::new(FinalAsr),
-            Arc::new(EchoLlm {
-                label: "default-llm",
-            }),
-            Arc::new(ShortTts),
-        )),
-    )
-    .with_model_inventory(
-        vela_server::services::provider::model_packages::ModelInventory::AllInstalled,
-    );
-    let mut profile_config = state.config.as_ref().clone();
-    profile_config.provider_defaults.vad = "server_vad".into();
-    profile_config.provider_defaults.asr = "server_asr".into();
-    profile_config.provider_defaults.llm = "openai_primary".into();
-    profile_config.provider_defaults.tts = "server_tts".into();
-    let builds = Arc::new(Mutex::new(Vec::new()));
-    let manager = ProviderRuntimeManager::new(
-        RuntimeLimits {
-            max_parallel_loads: 1,
-            max_pending_loads: 0,
-            max_waiters: 8,
-            max_resident_bytes: Some(8),
-            max_resources: 8,
-            max_version_entries: 8,
-            admission_timeout_ms: 2000,
-            failure_cooldown_ms: 10,
-            idle_ttl_ms: 1000,
-        },
-        Arc::new(ManagedFixtureBuilder {
-            config: profile_config.clone(),
-            builds: builds.clone(),
-            supervisor: state.worker_supervisor.clone(),
-        }),
-        state.admission_gate().clone(),
-        Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
-    )
-    .unwrap();
-    let provider = |id: i64, kind: &str, key: &str| DesiredProvider {
-        id,
-        key: key.into(),
-        kind: kind.into(),
-        adapter: "fixture".into(),
-        revision: 1,
-        config_json: "{}".into(),
-        secret_ref: None,
-    };
-    let assignment = AdmittedAssignment {
-        template_id: 1,
-        template_key: "partial".into(),
-        template_name: "Partial".into(),
-        language: "vi-VN".into(),
-        prompt: TEMPLATE_PROMPT_V1.into(),
-        template_enabled: true,
-        template_revision: 1,
-        is_default: true,
-        assignment_enabled: true,
-        bindings: [("asr", "db_asr", 1), ("tts", "db_tts", 2)]
-            .map(|(kind, key, id)| AdmittedProviderBinding {
-                provider_type: kind.into(),
-                provider_key: key.into(),
-                provider_enabled: true,
-                snapshot: Some(Arc::new(provider(id, kind, key))),
-            })
-            .to_vec(),
-    };
-    let deployment = [
-        provider(0, "vad", "server_vad"),
-        provider(0, "llm", "openai_primary"),
-    ];
-    let profile = resolve_managed_session_profile(ManagedSessionProfileInput {
-        device_db_id: 2,
-        template_override_id: None,
-        agent_id: 1,
-        agent_key: "home",
-        assignments: &[assignment],
-        config: &profile_config,
-        manager: &manager,
-        deployment_snapshots: &deployment,
-    })
-    .await
-    .unwrap();
-    assert_eq!(profile.providers.vad, "server_vad");
-    assert_eq!(profile.providers.asr, "db_asr");
-    assert_eq!(profile.providers.llm, "openai_primary");
-    assert_eq!(profile.providers.tts, "db_tts");
-    assert!(profile.selected_runtimes.is_some());
-    let actual = builds
-        .lock()
-        .unwrap()
-        .iter()
-        .map(|build| build.3.clone())
-        .collect::<std::collections::BTreeSet<_>>();
-    assert_eq!(
-        actual,
-        std::collections::BTreeSet::from([
-            "server_vad".to_owned(),
-            "db_asr".to_owned(),
-            "openai_primary".to_owned(),
-            "db_tts".to_owned(),
-        ])
-    );
 }
 
 #[tokio::test]

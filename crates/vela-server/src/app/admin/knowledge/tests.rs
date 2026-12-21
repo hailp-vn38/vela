@@ -18,11 +18,6 @@ async fn fixture_server() -> (String, std::path::PathBuf, tokio::task::JoinHandl
 [server]
 bind = "127.0.0.1:0"
 public_ws_url = "ws://127.0.0.1:0/voice/v1/"
-[provider_defaults]
-vad = "test"
-asr = "test"
-llm = "test"
-tts = "test"
 [api]
 enabled = true
 jwt_secret = "knowledge-test-jwt-signing-secret-0123456789"
@@ -101,11 +96,6 @@ async fn sync_sse_fixture_server() -> (
 [server]
 bind = "127.0.0.1:0"
 public_ws_url = "ws://127.0.0.1:0/voice/v1/"
-[provider_defaults]
-vad = "test"
-asr = "test"
-llm = "test"
-tts = "test"
 [api]
 enabled = true
 jwt_secret = "knowledge-test-jwt-signing-secret-0123456789"
@@ -165,11 +155,6 @@ async fn graph_cap_fixture_server() -> (String, std::path::PathBuf, tokio::task:
 [server]
 bind = "127.0.0.1:0"
 public_ws_url = "ws://127.0.0.1:0/voice/v1/"
-[provider_defaults]
-vad = "test"
-asr = "test"
-llm = "test"
-tts = "test"
 [api]
 enabled = true
 jwt_secret = "knowledge-test-jwt-signing-secret-0123456789"
@@ -507,11 +492,6 @@ async fn knowledge_search_evaluates_real_vault_ranking_and_noise_filtering() {
 [server]
 bind = "127.0.0.1:0"
 public_ws_url = "ws://127.0.0.1:0/voice/v1/"
-[provider_defaults]
-vad = "test"
-asr = "test"
-llm = "test"
-tts = "test"
 [api]
 enabled = true
 jwt_secret = "knowledge-test-jwt-signing-secret-0123456789"

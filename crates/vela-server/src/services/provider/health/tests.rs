@@ -53,7 +53,7 @@ impl Prober for FakeProber {
 
 fn provider(key: &str) -> ProviderRef {
     ProviderRef {
-        origin: ProviderOrigin::Config,
+        origin: ProviderOrigin::Database,
         kind: "llm".into(),
         key: key.into(),
     }

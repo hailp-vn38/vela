@@ -128,12 +128,12 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-it.each(['config', 'database', undefined])('shows the Config tag on detail only for config providers (source=%s)', async (source) => {
+it.each(['gateway', 'database', undefined])('shows the Gateway tag on detail only for Gateway models (source=%s)', async (source) => {
   api.get.mockResolvedValue({ ...fixture, source })
   const wrapper = render()
   await flushPromises()
-  expect(wrapper.findComponent(Badge).exists()).toBe(source === 'config')
-  if (source === 'config') expect(wrapper.getComponent(Badge).text()).toBe('Config')
+  expect(wrapper.findComponent(Badge).exists()).toBe(source === 'gateway')
+  if (source === 'gateway') expect(wrapper.getComponent(Badge).text()).toBe('Gateway')
   wrapper.unmount()
 })
 
@@ -181,7 +181,7 @@ it('enables Prepare only on explicit click and prevents deletion while bound', a
 })
 
 it.each(['cold', 'ready'])('config mutations stay disabled when runtime is %s', async (state) => {
-  api.get.mockResolvedValue({ ...fixture, key: 'config:llm:primary', source: 'config', config_json: '{}', runtime: { ...fixture.runtime, desired_state: state } })
+  api.get.mockResolvedValue({ ...fixture, key: 'gateway:cx/gpt-6-luna', source: 'gateway', config_json: '{}', runtime: { ...fixture.runtime, desired_state: state } })
   const wrapper = render()
   await flushPromises()
   const mutations = wrapper.findAll('button').filter((button) => /Edit|Disable|Delete/.test(button.text()))

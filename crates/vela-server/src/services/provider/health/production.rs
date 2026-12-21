@@ -3,7 +3,6 @@ use std::{future::Future, pin::Pin, sync::Arc, time::Duration};
 use serde_json::Value;
 
 use crate::{
-    config::AppConfig,
     database::{
         Database, DesiredProvider, credentials,
         providers::provider_by,
@@ -13,15 +12,12 @@ use crate::{
         config_catalog::{ProviderOrigin, ProviderRef},
         registry::HealthProbe,
     },
-    services::provider_runtime::{
-        ProviderIdentity, ProviderRuntimeManager, ProviderVersion, RuntimeState,
-    },
+    services::provider_runtime::{ProviderRuntimeManager, RuntimeState},
 };
 
 use super::{HealthSignalKind, ProbeOutcome, Prober};
 
 pub(crate) struct ProductionProber {
-    config: Arc<AppConfig>,
     database: Option<Arc<Database>>,
     secret_resolver: Arc<dyn SecretResolver>,
     runtime_manager: Option<Arc<ProviderRuntimeManager>>,
@@ -30,7 +26,6 @@ pub(crate) struct ProductionProber {
 
 impl ProductionProber {
     pub(crate) fn new(
-        config: Arc<AppConfig>,
         database: Option<Arc<Database>>,
         secret_resolver: Arc<dyn SecretResolver>,
         runtime_manager: Option<Arc<ProviderRuntimeManager>>,
@@ -40,7 +35,6 @@ impl ProductionProber {
             .build()
             .unwrap_or_default();
         Self {
-            config,
             database,
             secret_resolver,
             runtime_manager,
@@ -77,7 +71,7 @@ impl ProductionProber {
             },
             HealthProbe::LocalRuntime => self.probe_local_runtime(provider, &desired),
             HealthProbe::Remote(probe) => {
-                let credential = match self.resolve_credential(provider, &desired) {
+                let credential = match self.resolve_credential(&desired) {
                     Ok(credential) => credential,
                     Err(()) => {
                         return ProbeOutcome::Unsupported {
@@ -99,10 +93,6 @@ impl ProductionProber {
 
     async fn desired_provider(&self, provider: &ProviderRef) -> Option<(DesiredProvider, bool)> {
         match provider.origin {
-            ProviderOrigin::Config => provider
-                .snapshot(&self.config)
-                .ok()
-                .map(|snapshot| (snapshot, true)),
             // A gateway ref names a catalog row, not a provider row that can be inspected.
             ProviderOrigin::Gateway => None,
             ProviderOrigin::Database => {
@@ -131,11 +121,7 @@ impl ProductionProber {
         }
     }
 
-    fn resolve_credential(
-        &self,
-        provider: &ProviderRef,
-        desired: &DesiredProvider,
-    ) -> Result<Option<SecretValue>, ()> {
+    fn resolve_credential(&self, desired: &DesiredProvider) -> Result<Option<SecretValue>, ()> {
         if let Some(reference) = desired.secret_ref.as_deref() {
             let reference = SecretRef::parse(reference.to_owned()).map_err(|_| ())?;
             return self
@@ -143,14 +129,6 @@ impl ProductionProber {
                 .resolve(&reference)
                 .map(Some)
                 .map_err(|_| ());
-        }
-        if provider.origin == ProviderOrigin::Config
-            && desired.adapter == "openai"
-            && let Some(crate::config::LlmInstanceConfig::Openai(instance)) =
-                self.config.providers.llm.instances.get(&provider.key)
-            && !instance.api_key.expose().is_empty()
-        {
-            return Ok(Some(SecretValue::new(instance.api_key.expose().to_owned())));
         }
         Ok(None)
     }
@@ -169,13 +147,6 @@ impl ProductionProber {
         };
         let inspection = match provider.origin {
             ProviderOrigin::Database => manager.inspect(desired.id, desired.revision),
-            ProviderOrigin::Config => manager.inspect_version(&ProviderVersion {
-                identity: ProviderIdentity::Deployment {
-                    kind: provider.kind.clone(),
-                    key: provider.key.clone(),
-                },
-                revision: desired.revision,
-            }),
             ProviderOrigin::Gateway => return ProbeOutcome::Unsupported { detail: None },
         };
         runtime_state_outcome(inspection.desired_state)

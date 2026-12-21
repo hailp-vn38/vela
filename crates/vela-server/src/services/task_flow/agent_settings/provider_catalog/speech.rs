@@ -12,34 +12,8 @@ pub(super) async fn append_speech_provider_group(
     out: &mut Vec<ResolvedLlmProvider>,
     kind: &str,
     timeout_ms: u64,
-    mut config_entries: Vec<(String, String, Value)>,
     mut runtime_entries: Vec<(String, String)>,
 ) {
-    config_entries.sort_by(|a, b| a.0.cmp(&b.0));
-    for (key, adapter, serialized) in config_entries {
-        let (model, base_url) = extract_speech_model_and_url(kind, &adapter, &serialized);
-        out.push(ResolvedLlmProvider {
-            provider_ref: format!("config:{kind}:{key}"),
-            name: format!("{key} ({model})"),
-            source: "config",
-            adapter,
-            model,
-            base_url,
-            api_key: None,
-            timeout_ms,
-            timeout_profile: None,
-            first_byte_ms: None,
-            idle_ms: None,
-            max_total_ms: None,
-            max_tokens: orch_cfg.max_output_tokens,
-            context_limit_tokens: orch_cfg.context_limit_tokens,
-            reasoning_effort: None,
-            temperature_percent: None,
-            tags: vec![kind.to_owned()],
-            gateway_model: None,
-        });
-    }
-
     if let Some(database) = &state.database
         && let Ok(rows) = crate::database::providers::enabled::of_type(database.pool(), kind).await
     {
@@ -83,11 +57,7 @@ pub(super) async fn append_speech_provider_group(
         if adapter == "unavailable" {
             continue;
         }
-        let config_ref = format!("config:{kind}:{key}");
-        if out
-            .iter()
-            .any(|p| p.provider_ref == key || p.provider_ref == config_ref)
-        {
+        if out.iter().any(|p| p.provider_ref == key) {
             continue;
         }
         out.push(ResolvedLlmProvider {

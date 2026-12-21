@@ -68,7 +68,7 @@ curl -fsSL https://github.com/hailp-vn38/vela/releases/latest/download/install.s
 
 ### 2. Cấu hình
 
-Sửa `~/vela/docker/config.prod.toml`: khóa API và tên model của LLM provider (`[providers.llm.instances.openai_primary]`), kiểm tra `server.public_ws_url` là địa chỉ Device trong LAN truy cập được. Áp dụng:
+Sửa `~/vela/docker/config.prod.toml`: kiểm tra `server.public_ws_url` là địa chỉ Device trong LAN truy cập được. Áp dụng:
 
 ```bash
 cd ~/vela
@@ -132,8 +132,7 @@ cp config.example.toml config.toml
 
 Chỉnh `config.toml` trước khi chạy:
 
-- `[provider_defaults]` chọn instance VAD/ASR/LLM/TTS đã khai báo trong `[providers.<kind>.instances.<id>]`. Mẫu hiện chọn Silero, Gipformer, OpenAI và ChillAudio.
-- Điền LLM `api_key`, `base_url`, `model` và TTS token/endpoint phù hợp; giá trị placeholder trong mẫu chưa đủ để trò chuyện.
+- File config không khai báo provider. Sau khi server chạy, tải model, tạo provider VAD/ASR/LLM/TTS và chọn provider mặc định trên Studio ([providers](docs/guides/providers.md)).
 - Sửa `[runtime.onnx].library` theo hệ điều hành và thư viện đã cài.
 - Đặt `[api].enabled = true` và `[api].jwt_secret` ngẫu nhiên, tối thiểu 32 ký tự (khác `[auth].token` và khoá JWT của System MCP; ghi đè bằng `VOICE_ADMIN_JWT_SECRET`) để dùng Studio hoặc Admin API. `scripts/install.sh` tự sinh giá trị này. Database mới có Admin Password mặc định `admin`; Studio buộc đổi ngay lần đăng nhập đầu. Nâng cấp từ bản cũ: xem [ghi chú nâng cấp đăng nhập Admin](docs/admin-password-login-upgrade.md).
 - `[auth].token` là bearer token cho voice, độc lập với Admin Web Token và `jwt_secret`. Giá trị rỗng tắt voice bearer authentication nhưng vẫn yêu cầu Device admission.
@@ -166,7 +165,7 @@ curl --fail http://127.0.0.1:8000/ready
 
 Startup chuẩn bị model của **mọi provider local khai báo trong TOML**, kể cả provider không mặc định. File thiếu được tải vào `models/<KIND>/<provider>`; file đã có và khác 0 byte được dùng lại, không kiểm checksum. Provider remote không tải model. ZeroTTS chuẩn bị toàn bộ voice được hỗ trợ.
 
-Sau đó server dựng runtime của các provider mặc định, Vision khi bật và TTS có `preload = true`; Provider Runtime Manager hỗ trợ materialize provider khi cần nếu được cấu hình. Lần chạy đầu có thể tải model lớn và mất nhiều thời gian. Không cài được assets hoặc không dựng được runtime bắt buộc sẽ làm startup fail trước khi phục vụ request. Xem [quyết định về model assets](docs/adr/0076-provider-owned-model-assets.md).
+Server không tải model lúc start: model của provider local được tải trên trang Models của Studio, và runtime provider được dựng khi cần. Với database trống, server vẫn start; session Voice nhận 503 cho tới khi có provider và provider mặc định. Xem [ADR 0171](docs/adr/0171-web-managed-models-and-providers.md).
 
 ### 3. Chạy Vela Studio và provision Device
 

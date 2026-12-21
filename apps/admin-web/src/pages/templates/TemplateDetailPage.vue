@@ -81,7 +81,7 @@ function openProvider(provider: ProviderInstance) {
 }
 
 function editProvider(provider: ProviderInstance) {
-  if (provider.source === 'config') return
+  if (provider.source === 'gateway') return
   editingProvider.value = provider
   providerDetailOpen.value = false
   providerEditOpen.value = true
@@ -96,7 +96,7 @@ function saveEditedProvider(payload: {
   status: ProviderInstance['status']
   endpoint?: string
 }) {
-  if (!editingProvider.value || editingProvider.value.source === 'config') return
+  if (!editingProvider.value || editingProvider.value.source === 'gateway') return
   const { type: _type, ...patch } = payload
   store.updateProvider(editingProvider.value.id, patch)
 }

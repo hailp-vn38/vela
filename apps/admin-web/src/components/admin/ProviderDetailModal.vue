@@ -73,7 +73,7 @@ watch(
           <button type="button" :aria-pressed="activePanel === 'usage'" @click="activePanel = 'usage'"><Layers3 :size="14" aria-hidden="true" />{{ t('providers.templateUsage') }}<small>{{ usage.length }}</small></button>
           <button type="button" :aria-pressed="activePanel === 'test'" @click="activePanel = 'test'"><FlaskConical :size="14" aria-hidden="true" />{{ t('providers.testAction') }}</button>
         </nav>
-        <p class="instance-source"><LockKeyhole v-if="provider.source === 'config'" :size="14" /><Server v-else :size="14" />{{ t(provider.source === 'config' ? 'providers.studio.readOnly' : 'providerInstance.catalogSource') }}</p>
+        <p class="instance-source"><LockKeyhole v-if="provider.source === 'gateway'" :size="14" /><Server v-else :size="14" />{{ t(provider.source === 'gateway' ? 'providers.studio.readOnly' : 'providerInstance.catalogSource') }}</p>
       </aside>
       <div class="instance-content">
         <section v-show="activePanel === 'overview'" class="instance-panel">
@@ -100,7 +100,7 @@ watch(
         </section>
       </div>
     </div>
-    <template #footer><div class="instance-footer"><p>{{ provider?.id }}</p><div class="flex gap-2"><Button variant="ghost" @click="open = false">{{ t('common.close') }}</Button><Button v-if="provider" :disabled="provider.source === 'config'" @click="provider.source !== 'config' && emit('edit', provider)"><Pencil class="size-3.5" aria-hidden="true" />{{ t('common.edit') }}</Button></div></div></template>
+    <template #footer><div class="instance-footer"><p>{{ provider?.id }}</p><div class="flex gap-2"><Button variant="ghost" @click="open = false">{{ t('common.close') }}</Button><Button v-if="provider" :disabled="provider.source === 'gateway'" @click="provider.source !== 'gateway' && emit('edit', provider)"><Pencil class="size-3.5" aria-hidden="true" />{{ t('common.edit') }}</Button></div></div></template>
   </BaseModal>
 </template>
 

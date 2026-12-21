@@ -32,8 +32,8 @@ use vela_server::{
     audio::PcmF32Mono,
     config::{
         AppConfig, AudioConfig, AuthConfig, BargeInConfig, DeploymentConfig, LimitsConfig,
-        LlmConfig, ProvidersConfig, RuntimeConfig, ServerConfig, SileroOnnxConfig,
-        SpeechOutputConfig, TtsConfig, VadInstanceConfig, WebsocketConfig, WorkersConfig,
+        LlmConfig, RuntimeConfig, ServerConfig, SileroOnnxConfig, SpeechOutputConfig, TtsConfig,
+        VadInstanceConfig, WebsocketConfig, WorkersConfig,
     },
     providers::{
         AsrError, AsrEvent, AsrProvider, AsrResult, AsrSession, LlmError, LlmProvider, ProviderSet,
@@ -192,15 +192,6 @@ async fn start(outcome: AsrOutcome) -> (String, JoinHandle<()>) {
 async fn start_pilot(outcome: AsrOutcome, pilot: bool) -> (String, JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    let mut providers_config = ProvidersConfig::default();
-    providers_config.vad.instances.insert(
-        "test".into(),
-        VadInstanceConfig::SileroOnnx(SileroOnnxConfig {
-            min_speech_ms: 32,
-            end_silence_ms: 32,
-            ..Default::default()
-        }),
-    );
     let config = AppConfig {
         orchestrator: Default::default(),
         wiki: Default::default(),
@@ -216,14 +207,6 @@ async fn start_pilot(outcome: AsrOutcome, pilot: bool) -> (String, JoinHandle<()
         audio: AudioConfig::default(),
         websocket: WebsocketConfig::default(),
         limits: LimitsConfig::default(),
-        provider_defaults: vela_server::config::ProviderDefaultsConfig {
-            vad: "test".into(),
-            asr: "test".into(),
-            llm: "test".into(),
-            tts: "test".into(),
-            vision: None,
-        },
-        providers: providers_config,
         workers: WorkersConfig::default(),
         deployment: DeploymentConfig {
             speaker_pilot: pilot,
@@ -247,10 +230,13 @@ async fn start_pilot(outcome: AsrOutcome, pilot: bool) -> (String, JoinHandle<()
         effective_agent: vela_server::config::EffectiveAgentConfig::default(),
         device_push: Default::default(),
     };
-    let providers = Arc::new(ProviderSet::with_vad(
-        Arc::new(SpeechThenSilenceVad),
-        Arc::new(DeterministicAsr(outcome)),
-    ));
+    let providers = Arc::new(
+        ProviderSet::with_vad(
+            Arc::new(SpeechThenSilenceVad),
+            Arc::new(DeterministicAsr(outcome)),
+        )
+        .with_vad_timing(fast_vad()),
+    );
     let app: Router = support::router(config, providers).await;
     let task = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     (format!("http://{address}"), task)
@@ -259,15 +245,6 @@ async fn start_pilot(outcome: AsrOutcome, pilot: bool) -> (String, JoinHandle<()
 async fn start_barge_in() -> (String, JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    let mut providers_config = ProvidersConfig::default();
-    providers_config.vad.instances.insert(
-        "test".into(),
-        VadInstanceConfig::SileroOnnx(SileroOnnxConfig {
-            min_speech_ms: 32,
-            end_silence_ms: 32,
-            ..Default::default()
-        }),
-    );
     let config = AppConfig {
         orchestrator: Default::default(),
         wiki: Default::default(),
@@ -283,14 +260,6 @@ async fn start_barge_in() -> (String, JoinHandle<()>) {
         audio: AudioConfig::default(),
         websocket: WebsocketConfig::default(),
         limits: LimitsConfig::default(),
-        provider_defaults: vela_server::config::ProviderDefaultsConfig {
-            vad: "test".into(),
-            asr: "test".into(),
-            llm: "test".into(),
-            tts: "test".into(),
-            vision: None,
-        },
-        providers: providers_config,
         workers: WorkersConfig::default(),
         deployment: DeploymentConfig {
             speaker_pilot: true,
@@ -317,12 +286,15 @@ async fn start_barge_in() -> (String, JoinHandle<()>) {
         effective_agent: vela_server::config::EffectiveAgentConfig::default(),
         device_push: Default::default(),
     };
-    let providers = Arc::new(ProviderSet::with_all(
-        Arc::new(SpeechThenSilenceVad),
-        Arc::new(TwoTurnAsr(Arc::new(AtomicUsize::new(0)))),
-        Arc::new(DeterministicLlm),
-        Arc::new(LongTts),
-    ));
+    let providers = Arc::new(
+        ProviderSet::with_all(
+            Arc::new(SpeechThenSilenceVad),
+            Arc::new(TwoTurnAsr(Arc::new(AtomicUsize::new(0)))),
+            Arc::new(DeterministicLlm),
+            Arc::new(LongTts),
+        )
+        .with_vad_timing(fast_vad()),
+    );
     let app: Router = support::router(config, providers).await;
     let task = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     (format!("http://{address}"), task)
@@ -839,4 +811,13 @@ async fn pilot_auto_abort_retains_armed_slot_until_disconnect_cleanup() {
             .any(|f| f["type"] == "stt" && f["text"] == "after armed cleanup")
     );
     task.abort();
+}
+
+/// Short VAD timing so scripted speech ends after a few frames.
+fn fast_vad() -> VadInstanceConfig {
+    VadInstanceConfig::SileroOnnx(SileroOnnxConfig {
+        min_speech_ms: 32,
+        end_silence_ms: 32,
+        ..Default::default()
+    })
 }

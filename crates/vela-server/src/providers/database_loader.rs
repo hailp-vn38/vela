@@ -191,7 +191,7 @@ fn load_one(
     let (status, outcome) = match requirement {
         ProviderLoadRequirement::Unbound => (
             DatabaseRuntimeStatus::NotLoaded,
-            desired_value(row, ProviderSource::Database).map(|_| ()),
+            desired_value(row).map(|_| ()),
         ),
         ProviderLoadRequirement::Required | ProviderLoadRequirement::Optional => (
             DatabaseRuntimeStatus::Loaded,
@@ -319,7 +319,6 @@ pub(crate) fn materialize_provider_with_context_and_admission(
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ProviderSource {
     Database,
-    Deployment,
     Draft,
 }
 
@@ -365,11 +364,7 @@ fn materialize_one(
     build_context: &crate::providers::factory::ProviderBuildContext,
     metering: Option<&MeteringDeps>,
 ) -> Result<(), DatabaseRuntimeFailure> {
-    let source = if row.id == 0 {
-        ProviderSource::Deployment
-    } else {
-        ProviderSource::Database
-    };
+    let source = ProviderSource::Database;
     materialize_one_from_source(
         config,
         row,
@@ -407,7 +402,7 @@ fn materialize_one_from_source(
     let MaterializeCapacity { quota, physical } = capacity;
     let mut value = super::factory_support::effective_local_config(
         &row.adapter,
-        desired_value(row, source)?,
+        desired_value(row)?,
         &config.runtime,
     )
     .map_err(|_| DatabaseRuntimeFailure::Configuration)?;
@@ -447,17 +442,7 @@ fn materialize_one_from_source(
         }
         "vad" => {
             reject_secret(row, secret.as_ref())?;
-            let instance: VadInstanceConfig = if source == ProviderSource::Deployment {
-                config
-                    .providers
-                    .vad
-                    .instances
-                    .get(&row.key)
-                    .cloned()
-                    .ok_or(())?
-            } else {
-                typed_instance(&mut value, &row.adapter, None)?
-            };
+            let instance: VadInstanceConfig = typed_instance(&mut value, &row.adapter, None)?;
             let factory = registry.vad_factory(instance.adapter()).map_err(|_| ())?;
             let provider = factory.build(&instance, &config.runtime).map_err(|_| ())?;
             let (segmenter, pre_roll_samples) = vad_timing(&instance);
@@ -507,21 +492,11 @@ fn materialize_one_from_source(
             loaded.providers.asr.insert(row.key.clone(), provider);
         }
         "llm" => {
-            let instance: LlmInstanceConfig = if source == ProviderSource::Deployment {
-                config
-                    .providers
-                    .llm
-                    .instances
-                    .get(&row.key)
-                    .cloned()
-                    .ok_or(())?
-            } else {
-                typed_instance(
-                    &mut value,
-                    &row.adapter,
-                    secret.as_ref().map(|value| value.expose()),
-                )?
-            };
+            let instance: LlmInstanceConfig = typed_instance(
+                &mut value,
+                &row.adapter,
+                secret.as_ref().map(|value| value.expose()),
+            )?;
             let timeout = Duration::from_millis(instance.timeout_ms());
             let provider = registry
                 .llm_factory(instance.adapter())
@@ -530,12 +505,7 @@ fn materialize_one_from_source(
                 .map_err(|_| ())?;
             let provider = match metering {
                 Some(deps) => {
-                    let ref_key = if source == ProviderSource::Deployment {
-                        format!("config:llm:{}", row.key)
-                    } else {
-                        row.key.clone()
-                    };
-                    let provider_ref = ProviderRef::parse(&ref_key, Some("llm"))
+                    let provider_ref = ProviderRef::parse(&row.key, Some("llm"))
                         .map_err(|_| DatabaseRuntimeFailure::Configuration)?;
                     let provider_id = (source == ProviderSource::Database).then_some(row.id);
                     meter_llm(
@@ -559,17 +529,7 @@ fn materialize_one_from_source(
             loaded.providers.llm.insert(row.key.clone(), provider);
         }
         "tts" => {
-            let instance = if source == ProviderSource::Deployment {
-                config
-                    .providers
-                    .tts
-                    .instances
-                    .get(&row.key)
-                    .cloned()
-                    .ok_or(())?
-            } else {
-                typed_tts_instance(&mut value, &row.adapter, secret.as_ref())?
-            };
+            let instance = typed_tts_instance(&mut value, &row.adapter, secret.as_ref())?;
             let factory = registry.tts_factory(instance.adapter()).map_err(|_| ())?;
             let provider = factory.build(&instance, &config.runtime).map_err(|_| ())?;
             loaded.runtimes.tts.insert(
@@ -645,22 +605,12 @@ fn llm_instance_model(instance: &LlmInstanceConfig) -> &str {
     }
 }
 
-fn desired_value(
-    row: &DesiredProvider,
-    source: ProviderSource,
-) -> Result<Value, DatabaseRuntimeFailure> {
+fn desired_value(row: &DesiredProvider) -> Result<Value, DatabaseRuntimeFailure> {
     if !crate::providers::compiled_provider_adapter_registry()
         .get(&row.adapter)
         .is_some_and(|descriptor| descriptor.provider_type.as_str() == row.kind)
     {
         return Err(DatabaseRuntimeFailure::Configuration);
-    }
-    if source == ProviderSource::Deployment {
-        if row.config_json.len() > provider_config::MAX_PROVIDER_CONFIG_BYTES {
-            return Err(DatabaseRuntimeFailure::Configuration);
-        }
-        return serde_json::from_str(&row.config_json)
-            .map_err(|_| DatabaseRuntimeFailure::Configuration);
     }
     let raw = provider_config::validate_raw(&row.adapter, &row.config_json)
         .map_err(|_| DatabaseRuntimeFailure::Configuration)?;
@@ -743,11 +693,6 @@ mod tests {
             bind = "127.0.0.1:0"
             public_ws_url = "ws://127.0.0.1:0/voice/v1/"
 
-            [provider_defaults]
-            vad = "vad"
-            asr = "asr"
-            llm = "llm"
-            tts = "tts"
             "#,
         )
         .unwrap()

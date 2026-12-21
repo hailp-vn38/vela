@@ -258,6 +258,7 @@ async fn update_settings(State(state): State<AppState>, request: Request) -> Res
     if let Some(provider) = patch.llm_provider.as_deref().map(str::trim)
         && !provider.is_empty()
         && !llm_choices(&state)
+            .await
             .iter()
             .any(|choice| choice.key == provider)
     {
@@ -273,21 +274,16 @@ async fn list_llm_providers(State(state): State<AppState>, request: Request) -> 
     if state.news.is_none() {
         return unavailable(&request);
     }
-    Json(llm_choices(&state)).into_response()
+    Json(llm_choices(&state).await).into_response()
 }
 
-fn llm_choices(state: &AppState) -> Vec<crate::services::news::llm::NewsLlmChoice> {
-    state
-        .model_gateway
-        .as_ref()
-        .map_or_else(Vec::new, |gateway| {
-            crate::services::news::llm::news_llm_choices(
-                gateway,
-                &crate::services::news::llm::default_provider_ref(
-                    &state.config.provider_defaults.llm,
-                ),
-            )
-        })
+async fn llm_choices(state: &AppState) -> Vec<crate::services::news::llm::NewsLlmChoice> {
+    let Some(gateway) = state.model_gateway.as_ref() else {
+        return Vec::new();
+    };
+    let default_ref =
+        crate::services::news::llm::default_provider_ref(state.database.as_deref()).await;
+    crate::services::news::llm::news_llm_choices(gateway, &default_ref)
 }
 
 fn unavailable(request: &Request) -> Response {

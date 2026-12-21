@@ -8,7 +8,6 @@ pub use std::{
 };
 
 pub use vela_server::{
-    app::startup_providers,
     config::{
         AppConfig, ProviderRuntimeConfig, TtsInstanceConfig, ZeroTtsDeliveryMode, ZeroTtsOnnxConfig,
     },
@@ -19,7 +18,7 @@ pub use vela_server::{
     lifecycle::AdmissionGate,
     providers::{
         DatabaseRuntimeFailure, DiagnosticRuntimeKind, compiled_provider_adapter_registry,
-        configured_physical_replicas, deployment_provider_snapshot, materialize_provider,
+        configured_physical_replicas, materialize_provider,
     },
     services::{
         provider_diagnostic::ProviderDiagnosticOperation,
@@ -46,11 +45,6 @@ pub fn config() -> AppConfig {
 [server]
 bind="127.0.0.1:0"
 public_ws_url="ws://127.0.0.1:0/voice/v1/"
-[provider_defaults]
-vad="vad"
-asr="asr"
-llm="llm"
-tts="tts"
 "#,
     )
     .unwrap()
@@ -127,15 +121,6 @@ pub fn zerotts_config() -> AppConfig {
 [server]
 bind="127.0.0.1:0"
 public_ws_url="ws://127.0.0.1:0/voice/v1/"
-[provider_defaults]
-vad="vad"
-asr="asr"
-llm="llm"
-tts="tts"
-[providers.tts.instances.zerotts_maichi]
-adapter="zerotts_onnx"
-voice="maichi"
-delivery_mode="stream"
 "#,
     )
     .unwrap();

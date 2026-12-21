@@ -1,5 +1,4 @@
 use std::{
-    collections::BTreeMap,
     fs,
     net::SocketAddr,
     path::PathBuf,
@@ -8,12 +7,10 @@ use std::{
 };
 use url::Url;
 use vela_server::config::{
-    AppConfig, AsrInstanceConfig, AsrProvidersConfig, AudioConfig, AuthConfig, BargeInConfig,
-    DeploymentConfig, EffectiveAgentConfig, GipformerSherpaOfflineConfig, LimitsConfig, LlmConfig,
-    LlmInstanceConfig, LlmProvidersConfig, OpenAiConfig, ProviderDefaultsConfig, ProvidersConfig,
-    RuntimeConfig, SenseVoiceSherpaOfflineConfig, ServerConfig, SileroOnnxConfig,
-    SpeechOutputConfig, TtsConfig, TtsInstanceConfig, TtsProvidersConfig, VadInstanceConfig,
-    VadProvidersConfig, WebsocketConfig, WorkersConfig, ZeroTtsOnnxConfig, ZipformerSherpaConfig,
+    AppConfig, AudioConfig, AuthConfig, BargeInConfig, DeploymentConfig, EffectiveAgentConfig,
+    GipformerSherpaOfflineConfig, LimitsConfig, LlmConfig, RuntimeConfig,
+    SenseVoiceSherpaOfflineConfig, ServerConfig, SpeechOutputConfig, TtsConfig, WebsocketConfig,
+    WorkersConfig,
 };
 use vela_server::{
     app::AppState,
@@ -57,40 +54,6 @@ fn valid_config() -> AppConfig {
         audio: AudioConfig::default(),
         websocket: WebsocketConfig::default(),
         limits: LimitsConfig::default(),
-        provider_defaults: ProviderDefaultsConfig {
-            vad: "vad".into(),
-            asr: "asr".into(),
-            llm: "llm".into(),
-            tts: "tts".into(),
-            vision: None,
-        },
-        providers: ProvidersConfig {
-            vad: VadProvidersConfig {
-                instances: BTreeMap::from([(
-                    "vad".into(),
-                    VadInstanceConfig::SileroOnnx(SileroOnnxConfig::default()),
-                )]),
-            },
-            asr: AsrProvidersConfig {
-                instances: BTreeMap::from([(
-                    "asr".into(),
-                    AsrInstanceConfig::ZipformerSherpa(ZipformerSherpaConfig::default()),
-                )]),
-            },
-            llm: LlmProvidersConfig {
-                instances: BTreeMap::from([(
-                    "llm".into(),
-                    LlmInstanceConfig::Openai(OpenAiConfig::default()),
-                )]),
-            },
-            tts: TtsProvidersConfig {
-                instances: BTreeMap::from([(
-                    "tts".into(),
-                    TtsInstanceConfig::ZeroTtsOnnx(ZeroTtsOnnxConfig::default()),
-                )]),
-            },
-            speaker: vela_server::config::SpeakerProvidersConfig::default(),
-        },
         workers: WorkersConfig::default(),
         deployment: DeploymentConfig::default(),
         runtime: RuntimeConfig::default(),
@@ -113,16 +76,44 @@ fn valid_config() -> AppConfig {
     }
 }
 
-fn load_catalog_config(extra: &str) -> Result<AppConfig, vela_server::config::ConfigError> {
+/// Writes a config file with `body` and loads it with `load`.
+fn load_file<T>(
+    body: &str,
+    load: impl FnOnce(&std::path::Path) -> Result<T, vela_server::config::ConfigError>,
+) -> Result<T, vela_server::config::ConfigError> {
     static NEXT_CONFIG: AtomicU64 = AtomicU64::new(0);
     let path = PathBuf::from(format!(
         "/tmp/vela-catalog-{}-{}.toml",
         std::process::id(),
         NEXT_CONFIG.fetch_add(1, Ordering::Relaxed)
     ));
-    fs::write(
-        &path,
-        format!(
+    fs::write(&path, body).unwrap();
+    let result = load(&path);
+    let _ = fs::remove_file(path);
+    result
+}
+
+fn load_catalog_config(extra: &str) -> Result<AppConfig, vela_server::config::ConfigError> {
+    load_file(
+        &format!(
+            r#"
+[server]
+bind = "127.0.0.1:8000"
+public_ws_url = "ws://127.0.0.1:8000/voice/v1/"
+
+{extra}
+"#
+        ),
+        |path| AppConfig::load(path),
+    )
+}
+
+/// A benchmark config: the server config plus the providers only the benchmark declares.
+fn load_benchmark_providers(
+    extra: &str,
+) -> Result<vela_server::config::DeclaredProviders, vela_server::config::ConfigError> {
+    load_file(
+        &format!(
             r#"
 [server]
 bind = "127.0.0.1:8000"
@@ -147,18 +138,21 @@ model = "test-model"
 [providers.tts.instances.tts_a]
 adapter = "zerotts_onnx"
 
-[providers.tts.instances.tts_b]
-adapter = "zerotts_onnx"
-voice = "maichi"
-
 {extra}
 "#
         ),
+        |path| {
+            AppConfig::load_for_benchmark(path, vela_server::config::BenchmarkTarget::AsrProvider)
+                .map(|(_, declared)| declared)
+        },
     )
-    .unwrap();
-    let result = AppConfig::load(&path);
-    let _ = fs::remove_file(path);
-    result
+}
+
+#[test]
+fn a_server_config_with_provider_sections_is_refused() {
+    let error =
+        load_catalog_config("[providers.llm.instances.primary]\nadapter = 'openai'").unwrap_err();
+    assert!(error.to_string().contains("Admin web"), "{error}");
 }
 
 #[test]
@@ -258,18 +252,6 @@ fn config_rejects_shutdown_grace_outside_the_bounded_drain_window() {
 }
 
 #[test]
-fn validation_rejects_a_missing_default() {
-    let mut config = valid_config();
-    config.provider_defaults.tts = "missing".into();
-    let error = config.validate().unwrap_err();
-    assert!(
-        error
-            .to_string()
-            .contains("default TTS provider `missing` does not exist")
-    );
-}
-
-#[test]
 fn audio_limit_is_converted_to_an_exact_frame_capacity() {
     let config = valid_config();
     assert_eq!(config.max_capture_frames(), 500);
@@ -277,21 +259,8 @@ fn audio_limit_is_converted_to_an_exact_frame_capacity() {
 }
 
 #[test]
-fn catalog_instances_keep_typed_adapter_options() {
-    let config = valid_config();
-    assert_eq!(
-        config.providers.vad.instances["vad"].adapter(),
-        "silero_onnx"
-    );
-    assert_eq!(
-        config.providers.asr.instances["asr"].model(),
-        "zipformer_vi_streaming"
-    );
-}
-
-#[test]
 fn config_accepts_multiple_asr_instances_with_different_adapters() {
-    let config = load_catalog_config(
+    let config = load_benchmark_providers(
         r#"
 [providers.asr.instances.gipformer_vi]
 adapter = "gipformer_sherpa_offline"
@@ -344,7 +313,7 @@ model = "gipformer15_vi_int8"
 quantization = "int8"
 "#,
     ] {
-        assert!(load_catalog_config(extra).is_err());
+        assert!(load_benchmark_providers(extra).is_err());
     }
 }
 
@@ -366,7 +335,7 @@ fn sensevoice_config_defaults_and_validation_work_across_multilingual_options() 
     assert!(config.use_itn);
     assert_eq!(config.num_threads, 4);
 
-    let full = load_catalog_config(
+    let full = load_benchmark_providers(
         r#"
 [providers.asr.instances.sensevoice_multi]
 adapter = "sensevoice_sherpa_offline"
@@ -397,7 +366,7 @@ adapter = "sensevoice_sherpa_offline"
 model = ""
 "#,
     ] {
-        assert!(load_catalog_config(invalid).is_err());
+        assert!(load_benchmark_providers(invalid).is_err());
     }
 }
 
@@ -455,25 +424,14 @@ fn phase_four_delivery_capacity_and_speech_bounds_fail_fast() {
 }
 
 #[test]
-#[allow(irrefutable_let_patterns)]
 fn private_network_http_llm_endpoint_is_allowed_but_public_http_is_rejected() {
-    let mut config = valid_config();
-    {
-        let LlmInstanceConfig::Openai(openai) =
-            config.providers.llm.instances.get_mut("llm").unwrap()
-        else {
-            panic!("expected OpenAI fixture");
-        };
-        openai.base_url = Url::parse("http://192.168.1.158:20128/v1").unwrap();
-    }
-    assert!(config.validate().is_ok());
-
-    let LlmInstanceConfig::Openai(openai) = config.providers.llm.instances.get_mut("llm").unwrap()
-    else {
-        panic!("expected OpenAI fixture");
+    let lan = |base_url: &str| {
+        format!(
+            "[providers.llm.instances.lan]\nadapter = 'openai'\nmodel = 'm'\nbase_url = '{base_url}'\n"
+        )
     };
-    openai.base_url = Url::parse("http://example.test/v1").unwrap();
-    assert!(config.validate().is_err());
+    assert!(load_benchmark_providers(&lan("http://192.168.1.158:20128/v1")).is_ok());
+    assert!(load_benchmark_providers(&lan("http://example.test/v1")).is_err());
 }
 
 #[test]
@@ -501,7 +459,14 @@ fn application_builds_each_worker_runtime_from_its_own_config() {
     let state = AppState::from_provider_set(config, Arc::new(ProviderSet::unavailable()));
     let resolved = state
         .runtimes
-        .resolve(&state.config.provider_defaults.effective_bindings())
+        .resolve(&vela_server::config::EffectiveProviderBindings {
+            vad: "test".into(),
+            asr: "test".into(),
+            llm: "test".into(),
+            tts: "test".into(),
+            vision: None,
+            speaker: None,
+        })
         .unwrap();
     let asr = resolved.asr.runtime_config();
     let vad = resolved.vad.runtime_config();
@@ -513,18 +478,6 @@ fn application_builds_each_worker_runtime_from_its_own_config() {
     assert_eq!(vad.command_capacity, 4);
     assert_eq!(vad.final_timeout.as_millis(), 800);
     assert_eq!(vad.cleanup_grace.as_millis(), 250);
-}
-
-#[tokio::test]
-async fn application_rejects_missing_local_model_artifacts_before_binding() {
-    let mut config = valid_config();
-    config.database.url = format!(
-        "sqlite://{}",
-        std::env::temp_dir()
-            .join(format!("vela-model-{}.db", uuid::Uuid::new_v4()))
-            .display()
-    );
-    assert!(vela_server::app::Startup::new(config).run().await.is_err());
 }
 
 struct FakeTtsWorker;

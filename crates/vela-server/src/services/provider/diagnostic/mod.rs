@@ -108,19 +108,11 @@ impl ProviderDiagnosticService {
         if let Some(snapshot) = &self.managed_target {
             return Ok(snapshot.clone());
         }
-        let reference = crate::providers::config_catalog::ProviderRef::parse(
+        crate::providers::config_catalog::ProviderRef::parse(
             key,
             (!kind.is_empty()).then_some(kind),
         )
         .map_err(|_| ProviderDiagnosticRequestError::TypeMismatch)?;
-        if reference.origin == crate::providers::config_catalog::ProviderOrigin::Config {
-            if self.manager.is_none() {
-                return Err(ProviderDiagnosticRequestError::ConfigManagerRequired);
-            }
-            return reference
-                .snapshot(self.config.as_deref().ok_or(RuntimeError::Configuration)?)
-                .map_err(|_| ProviderDiagnosticRequestError::NotFound);
-        }
         let database = self
             .database
             .as_ref()
@@ -160,11 +152,6 @@ impl ProviderDiagnosticService {
         let test_deadline = tokio::time::Instant::now() + self.execution_timeout;
         let deadline = manager.admission_deadline().min(test_deadline);
         let lease = match reference.origin {
-            crate::providers::config_catalog::ProviderOrigin::Config => {
-                manager
-                    .acquire_deployment_until(snapshot.clone(), deadline)
-                    .await?
-            }
             crate::providers::config_catalog::ProviderOrigin::Database => {
                 manager.acquire_until(snapshot.clone(), deadline).await?
             }

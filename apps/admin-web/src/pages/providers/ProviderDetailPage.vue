@@ -60,7 +60,7 @@ const loadingBindings = ref(false)
 const busy = ref(false)
 const error = ref('')
 useErrorToast(() => error.value, { retry: () => load() })
-const isConfigProvider = computed(() => provider.value?.source === 'config')
+const isGatewayModel = computed(() => provider.value?.source === 'gateway')
 const editOpen = ref(false)
 const deleteOpen = ref(false)
 let loadController: AbortController | undefined
@@ -279,7 +279,7 @@ async function mutate(action: () => Promise<unknown>) {
 }
 
 function toggleEnabled() {
-  if (!provider.value || isConfigProvider.value) return
+  if (!provider.value || isGatewayModel.value) return
   const current = provider.value
   void mutate(() => providersApi.update(current.key, { enabled: !enabled.value }, current.revision))
 }
@@ -299,7 +299,7 @@ function save(payload: {
   apiKey?: string | null
   configJson?: Record<string, unknown>
 }) {
-  if (!provider.value || isConfigProvider.value) return
+  if (!provider.value || isGatewayModel.value) return
   const current = provider.value
   const nextConfig = payload.configJson ?? config.value
   void mutate(() =>
@@ -323,7 +323,7 @@ function save(payload: {
 async function remove() {
   if (
     !provider.value ||
-    isConfigProvider.value ||
+    isGatewayModel.value ||
     !bindingsLoaded.value ||
     bindingTotal.value > 0 ||
     busy.value
@@ -373,7 +373,7 @@ onBeforeUnmount(() => {
       <template v-if="provider" #meta>
         <span class="hero-code"><code class="px-0.5 py-1">{{ provider.adapter }}</code></span>
         <span class="hero-code"><code class="px-0.5 py-1">{{ provider.key }}</code></span>
-        <Badge v-if="isConfigProvider" variant="outline" class="border-white/40 bg-white/10 text-white">Config</Badge>
+        <Badge v-if="isGatewayModel" variant="outline" class="border-white/40 bg-white/10 text-white">Gateway</Badge>
       </template>
       <template #actions>
         <span
@@ -394,7 +394,7 @@ onBeforeUnmount(() => {
 
         <button type="button" class="hero-ghost"
           v-if="provider"
-          :disabled="busy || isConfigProvider"
+          :disabled="busy || isGatewayModel"
           @click="editOpen = true"
         >
           <Pencil class="size-3.5" aria-hidden="true" />
@@ -403,7 +403,7 @@ onBeforeUnmount(() => {
 
         <button type="button" class="hero-ghost"
           v-if="provider"
-          :disabled="busy || isConfigProvider"
+          :disabled="busy || isGatewayModel"
           @click="toggleEnabled"
         >
           {{ enabled ? t('providerDetail.disable') : t('providerDetail.enable') }}
@@ -411,7 +411,7 @@ onBeforeUnmount(() => {
 
         <button type="button" class="hero-ghost"
           v-if="provider"
-          :disabled="busy || isConfigProvider || !bindingsLoaded || bindingTotal > 0"
+          :disabled="busy || isGatewayModel || !bindingsLoaded || bindingTotal > 0"
           @click="deleteOpen = true"
         >
           <Trash2 class="size-3.5" aria-hidden="true" />
@@ -623,7 +623,7 @@ onBeforeUnmount(() => {
                 </div>
                 <div class="flex items-center justify-between gap-3 py-2">
                   <dt class="text-muted-foreground">Source</dt>
-                  <dd class="font-mono">{{ isConfigProvider ? 'Config (read-only)' : 'Database' }}</dd>
+                  <dd class="font-mono">{{ isGatewayModel ? 'Config (read-only)' : 'Database' }}</dd>
                 </div>
               </dl>
             </section>
@@ -759,18 +759,18 @@ onBeforeUnmount(() => {
               <span
                 class="rounded-full border px-2 py-0.5 text-[11px] font-medium"
                 :class="
-                  isConfigProvider
+                  isGatewayModel
                     ? 'border-border/70 bg-muted/40 text-muted-foreground'
                     : 'border-primary/30 bg-primary/10 text-primary'
                 "
               >
-                {{ isConfigProvider ? 'Read only' : 'Editable' }}
+                {{ isGatewayModel ? 'Read only' : 'Editable' }}
               </span>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                :disabled="busy || isConfigProvider"
+                :disabled="busy || isGatewayModel"
                 @click="editOpen = true"
               >
                 <Pencil class="size-3.5" aria-hidden="true" />
@@ -805,7 +805,7 @@ onBeforeUnmount(() => {
             <div
               class="flex items-start gap-2 rounded-lg border p-3 text-xs"
               :class="
-                isConfigProvider
+                isGatewayModel
                   ? 'border-warning/40 bg-warning/10 text-warning'
                   : 'border-border/70 bg-muted/30 text-muted-foreground'
               "
@@ -813,7 +813,7 @@ onBeforeUnmount(() => {
               <ShieldAlert class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
               <span>
                 {{
-                  isConfigProvider
+                  isGatewayModel
                     ? t('providerDetail.configOwnershipConfig')
                     : t('providerDetail.configOwnershipDb')
                 }}
@@ -1052,7 +1052,7 @@ onBeforeUnmount(() => {
           <div
             class="flex items-start gap-2 rounded-lg border p-3 text-xs"
             :class="
-              bindingTotal > 0 || isConfigProvider
+              bindingTotal > 0 || isGatewayModel
                 ? 'border-warning/40 bg-warning/10 text-warning'
                 : 'border-border/70 bg-muted/30 text-muted-foreground'
             "
@@ -1062,7 +1062,7 @@ onBeforeUnmount(() => {
               {{
                 bindingTotal > 0
                   ? t('providerDetail.deleteGuard')
-                  : isConfigProvider
+                  : isGatewayModel
                     ? t('providerDetail.configOwnershipConfig')
                     : t('providerDelete.unused')
               }}
@@ -1076,7 +1076,7 @@ onBeforeUnmount(() => {
             </div>
             <div class="flex items-center justify-between gap-3 py-2">
               <dt class="text-muted-foreground">{{ t('providerDetail.deletionAllowed') }}</dt>
-              <dd class="font-mono">{{ !bindingTotal && !isConfigProvider ? 'Yes' : 'No' }}</dd>
+              <dd class="font-mono">{{ !bindingTotal && !isGatewayModel ? 'Yes' : 'No' }}</dd>
             </div>
           </dl>
         </section>
@@ -1084,7 +1084,7 @@ onBeforeUnmount(() => {
     </template>
 
     <ProviderFormModal
-      v-if="editableProvider && !isConfigProvider"
+      v-if="editableProvider && !isGatewayModel"
       v-model="editOpen"
       :provider="editableProvider"
       @save="save"

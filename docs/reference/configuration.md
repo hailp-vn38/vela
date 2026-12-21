@@ -158,19 +158,15 @@ Section `[browser.trusted]` đã bị gỡ: `config.toml` còn section này ph�
 | | `llm_concurrency`, `tts_concurrency` | `2`, `2` | Đồng thời cho voice |
 | | `voice_admission_wait_ms` | `1000` | Chờ capacity provider; `0` là fail-fast ([ADR 0155](../adr/0155-bounded-admission-wait-for-voice.md)) |
 
-## `[provider_defaults]` và `[providers.<kind>.instances.<id>]`
+## Provider và provider mặc định
 
-`[provider_defaults]` chọn instance mặc định cho từng slot; Template có thể ghi đè từng slot.
+File config không khai báo provider. Provider, provider mặc định của từng loại (`vad`, `asr`, `llm`, `tts`) và gói model được quản lý trên Admin web và lưu trong DB ([ADR 0171](../adr/0171-web-managed-models-and-providers.md)). File còn mục `[providers]` hoặc `[provider_defaults]` thì server báo lỗi và dừng: xóa hai mục đó, tạo lại provider trên web và chọn mặc định.
 
-| Khóa | Mẫu |
-| --- | --- |
-| `vad` | `silero_default` |
-| `asr` | `gipformer_vi` (lựa chọn khác: `sensevoice_multi`) |
-| `llm` | `openai_primary` |
-| `tts` | `chillaudio_default` |
-| `vision` | tùy chọn; instance LLM có tag `vision`. Nếu bỏ qua, dùng LLM mặc định hoặc instance đầu tiên có tag đó |
+Vision dùng runtime LLM đã nạp đầu tiên có tag `vision`.
 
-Mỗi instance có `adapter` và tham số riêng:
+Công cụ benchmark vẫn đọc `[providers.<kind>.instances.<id>]` và `[provider_defaults]` trong file config riêng của benchmark.
+
+Mỗi provider có `adapter` và tham số riêng (trên web là cấu hình của provider):
 
 | Loại | `adapter` | Tham số chính |
 | --- | --- | --- |
@@ -192,7 +188,7 @@ Mỗi instance có `adapter` và tham số riêng:
 
 Tốc độ TTS dùng chung `speed_percent` (100 = tốc độ tự nhiên). `pitch_hz` chỉ có ở `edge_tts`. `zerotts_onnx`, `chillaudio_ws`, `chillaudio_task_tts` và VieNeu Turbo không chỉnh được tốc độ.
 
-Startup chuẩn bị model cho mọi provider local khai báo (file thiếu được tải vào `models/<KIND>/<provider>`, file đã có khác 0 byte được dùng lại, không kiểm checksum). `preload = true` giữ runtime TTS trước khi bind kể cả khi không phải mặc định, đổi thời gian boot và RAM lấy tránh cold load. Danh sách adapter đầy đủ theo [ADR 0043](../adr/0043-compile-time-provider-registry.md).
+Server không tải model lúc start: gói model của adapter local được tải trên trang Models của Admin web, và chỉ tạo được provider local khi gói đã có. Danh sách adapter đầy đủ theo [ADR 0043](../adr/0043-compile-time-provider-registry.md).
 
 ## `[vision]`
 

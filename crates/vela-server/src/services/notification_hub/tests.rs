@@ -486,11 +486,6 @@ async fn admin_http_endpoints_and_sse_stream_work_end_to_end() {
 [server]
 bind = "127.0.0.1:0"
 public_ws_url = "ws://127.0.0.1:0/voice/v1/"
-[provider_defaults]
-vad = "test"
-asr = "test"
-llm = "test"
-tts = "test"
 [api]
 enabled = true
 jwt_secret = "notif-test-jwt-signing-secret-0123456789"

@@ -58,11 +58,6 @@ public_ws_url="ws://127.0.0.1:0/voice/v1/"
 enabled={enabled}
 [auth]
 token="{token}"
-[provider_defaults]
-vad="test"
-asr="test"
-llm="test"
-tts="test"
 [database]
 url="sqlite://{}"
 [api]

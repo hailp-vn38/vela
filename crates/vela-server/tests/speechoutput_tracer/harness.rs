@@ -33,8 +33,7 @@ pub use tokio_tungstenite::{
 pub use url::Url;
 pub use vela_server::config::{
     AppConfig, AudioConfig, AuthConfig, BargeInConfig, DeploymentConfig, LimitsConfig, LlmConfig,
-    ProvidersConfig, RuntimeConfig, ServerConfig, SpeechOutputConfig, TtsConfig, WebsocketConfig,
-    WorkersConfig,
+    RuntimeConfig, ServerConfig, SpeechOutputConfig, TtsConfig, WebsocketConfig, WorkersConfig,
 };
 pub use vela_server::{
     audio::{DownlinkOpusEncoder, DownlinkPcmFrame, Pcm16Mono, PcmF32Mono},
@@ -388,14 +387,6 @@ pub async fn start_router_with_limits(
         audio: AudioConfig::default(),
         websocket: WebsocketConfig::default(),
         limits,
-        provider_defaults: vela_server::config::ProviderDefaultsConfig {
-            vad: "test".into(),
-            asr: "test".into(),
-            llm: "test".into(),
-            tts: "test".into(),
-            vision: None,
-        },
-        providers: ProvidersConfig::default(),
         workers: WorkersConfig::default(),
         deployment: DeploymentConfig::default(),
         runtime: RuntimeConfig::default(),

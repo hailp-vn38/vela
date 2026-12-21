@@ -396,12 +396,6 @@ pub(crate) async fn binding_source<'a>(
                 .map_err(WriteError::Invalid)?;
             ("database", Some(id), None)
         }
-        crate::providers::config_catalog::ProviderOrigin::Config => {
-            if reference.kind != provider_type {
-                return Err(WriteError::Invalid("invalid_provider"));
-            }
-            ("config", None, Some(reference.key.as_str()))
-        }
         crate::providers::config_catalog::ProviderOrigin::Gateway => {
             gateway_binding::check_gateway_model(tx, provider_type, &reference.key).await?;
             ("gateway", None, Some(reference.key.as_str()))

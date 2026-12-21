@@ -72,11 +72,7 @@ onMounted(load)
           :kind="item.type"
           :options="candidates(item.type)"
           value-key="id"
-          :placeholder="
-            item.config_default
-              ? t('providerDefaults.fromConfig', { key: item.config_default })
-              : t('providerDefaults.none')
-          "
+          :placeholder="t('providerDefaults.none')"
           placeholder-value=""
           :disabled="saving === item.type"
           :aria-label="item.type"

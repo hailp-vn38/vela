@@ -17,12 +17,22 @@ pub(crate) struct NewsLlmChoice {
     pub(crate) is_default: bool,
 }
 
-/// Provider ref of the server's default LLM (`provider_defaults.llm`).
-pub(crate) fn default_provider_ref(default_llm: &str) -> String {
-    format!("config:llm:{default_llm}")
+/// Provider ref of the server's default LLM, as stored on the Admin web (ADR 0171); empty when
+/// none is stored.
+pub(crate) async fn default_provider_ref(database: Option<&crate::database::Database>) -> String {
+    let Some(database) = database else {
+        return String::new();
+    };
+    database
+        .server_provider_defaults()
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .find_map(|(kind, reference)| (kind == "llm").then_some(reference))
+        .unwrap_or_default()
 }
 
-/// Chat LLMs from config and the database, as last loaded into the gateway.
+/// Chat LLMs from the database and the LLM Gateway, as last loaded into the gateway.
 pub(crate) fn news_llm_choices(
     gateway: &ServerModelGateway,
     default_ref: &str,
@@ -44,18 +54,44 @@ fn choices_from(models: Vec<ChatModel>, default_ref: &str) -> Vec<NewsLlmChoice>
 
 type ChatModels = Arc<dyn Fn() -> Vec<ChatModel> + Send + Sync>;
 
+/// Where the LLM used when no provider is named comes from.
+enum DefaultLlm {
+    /// The server default stored in the database, read on every call so a change applies at once.
+    Stored(Option<crate::database::Database>),
+    #[cfg(test)]
+    Fixed(String),
+}
+
+impl DefaultLlm {
+    async fn provider_ref(&self) -> String {
+        match self {
+            Self::Stored(database) => default_provider_ref(database.as_ref()).await,
+            #[cfg(test)]
+            Self::Fixed(reference) => reference.clone(),
+        }
+    }
+}
+
 pub(crate) struct NewsLlm {
     gateway: Arc<dyn ModelGateway>,
     chat_models: ChatModels,
-    default_ref: String,
+    default_llm: DefaultLlm,
 }
 
 impl NewsLlm {
-    pub(crate) fn new(gateway: Arc<ServerModelGateway>, default_ref: String) -> Self {
+    pub(crate) fn new(
+        gateway: Arc<ServerModelGateway>,
+        database: Option<crate::database::Database>,
+    ) -> Self {
         let models = Arc::clone(&gateway);
-        Self::with_models(gateway, Arc::new(move || models.chat_models()), default_ref)
+        Self {
+            gateway,
+            chat_models: Arc::new(move || models.chat_models()),
+            default_llm: DefaultLlm::Stored(database),
+        }
     }
 
+    #[cfg(test)]
     fn with_models(
         gateway: Arc<dyn ModelGateway>,
         chat_models: ChatModels,
@@ -64,7 +100,7 @@ impl NewsLlm {
         Self {
             gateway,
             chat_models,
-            default_ref,
+            default_llm: DefaultLlm::Fixed(default_ref),
         }
     }
 }
@@ -72,12 +108,13 @@ impl NewsLlm {
 #[async_trait::async_trait]
 impl Llm for NewsLlm {
     async fn complete(&self, provider: &str, system: &str, user: &str) -> Result<String, LlmError> {
+        let default_ref = self.default_llm.provider_ref().await;
         let wanted = if provider.is_empty() {
-            self.default_ref.as_str()
+            default_ref.as_str()
         } else {
             provider
         };
-        let choice = choices_from((self.chat_models)(), &self.default_ref)
+        let choice = choices_from((self.chat_models)(), &default_ref)
             .into_iter()
             .find(|choice| choice.key == wanted)
             .ok_or_else(|| LlmError(format!("news LLM provider `{wanted}` is not available")))?;

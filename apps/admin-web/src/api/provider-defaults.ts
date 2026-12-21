@@ -6,8 +6,6 @@ export interface ServerProviderDefault {
   type: DefaultProviderType
   /** The stored default as a provider reference, or null when none is stored. */
   provider_key: string | null
-  /** The config file's default for this type, used while none is stored. */
-  config_default: string | null
 }
 
 const defaultsPath = '/api/admin/provider-defaults'

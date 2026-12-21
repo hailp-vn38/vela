@@ -62,11 +62,6 @@ fn app_config() -> AppConfig {
         bind = "127.0.0.1:0"
         public_ws_url = "ws://127.0.0.1:0/voice/v1/"
 
-        [provider_defaults]
-        vad = "vad"
-        asr = "asr"
-        llm = "llm"
-        tts = "tts"
         "#,
     )
     .unwrap()

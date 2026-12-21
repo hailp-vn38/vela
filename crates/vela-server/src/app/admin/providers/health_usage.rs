@@ -129,17 +129,6 @@ pub(super) async fn resolve_provider(
     state: &AppState,
     key: &str,
 ) -> Result<(Provider, ProviderRef), ResolveProviderError> {
-    if key.starts_with("config:") {
-        let provider_ref =
-            ProviderRef::parse(key, None).map_err(|()| ResolveProviderError::NotFound)?;
-        let snapshot = provider_ref
-            .snapshot(&state.config)
-            .map_err(|()| ResolveProviderError::NotFound)?;
-        return Ok((
-            crate::providers::config_catalog::public_provider(&snapshot),
-            provider_ref,
-        ));
-    }
     let database = state
         .database
         .as_deref()

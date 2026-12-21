@@ -143,8 +143,6 @@ INSERT INTO server_provider_defaults (provider_type,provider_source,provider_id,
 SELECT 'tts','database',id,1 FROM providers WHERE key='tts-default';
 INSERT INTO server_provider_defaults (provider_type,provider_source,provider_id,updated_at)
 SELECT 'llm','database',id,1 FROM providers WHERE key='llm';
-INSERT INTO server_provider_defaults (provider_type,provider_source,config_provider_key,updated_at)
-VALUES ('vad','config','silero',1);
 "#,
     )
     .execute(db.pool())
@@ -164,15 +162,8 @@ VALUES ('vad','config','silero',1);
             )
         })
         .collect();
-    // The Template's own llm binding wins; the defaults fill tts and vad.
-    assert_eq!(
-        types,
-        [
-            ("llm", "llm"),
-            ("tts", "tts-default"),
-            ("vad", "config:vad:silero")
-        ]
-    );
+    // The Template's own llm binding wins; the default fills tts; vad has no default.
+    assert_eq!(types, [("llm", "llm"), ("tts", "tts-default")]);
     let tts = graph
         .server_defaults
         .iter()
@@ -192,5 +183,5 @@ VALUES ('vad','config','silero',1);
         .await
         .unwrap();
     assert!(graph.assignments.is_empty());
-    assert_eq!(graph.server_defaults.len(), 3);
+    assert_eq!(graph.server_defaults.len(), 2);
 }

@@ -50,11 +50,6 @@ async fn admin_http_backup_export_inspect_and_import_roundtrip_companion_setting
         [server]
         bind = "127.0.0.1:0"
         public_ws_url = "ws://127.0.0.1:0/ws"
-        [provider_defaults]
-        vad = "test"
-        asr = "test"
-        llm = "test"
-        tts = "test"
         "#,
     )
     .unwrap();
@@ -134,11 +129,6 @@ async fn system_live_requires_admin_auth_and_emits_initial_snapshot() {
         [server]
         bind = "127.0.0.1:0"
         public_ws_url = "ws://127.0.0.1:0/ws"
-        [provider_defaults]
-        vad = "test"
-        asr = "test"
-        llm = "test"
-        tts = "test"
         [api]
         enabled = true
         jwt_secret = "system-live-test-jwt-signing-secret-0123456789"

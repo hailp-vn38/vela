@@ -183,8 +183,8 @@ const statusDotClass = computed(() => {
             {{ t('providers.templatesShort', { count: usageCount }) }}
           </button>
 
-          <Badge v-if="provider.source === 'config'" variant="outline" class="px-1.5 py-0 text-[10px]">
-            Config
+          <Badge v-if="provider.source === 'gateway'" variant="outline" class="px-1.5 py-0 text-[10px]">
+            Gateway
           </Badge>
         </div>
       </div>

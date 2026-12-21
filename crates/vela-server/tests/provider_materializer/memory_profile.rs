@@ -74,19 +74,6 @@ fn fingerprint_tracks_threads_and_physical_capacity_but_not_provider_key() {
 }
 
 #[test]
-fn local_adapter_outside_deployment_config_is_refused() {
-    let factory = zerotts_factory_with(|_| {}, HashMap::new());
-    let mut row = zerotts_provider(1, "a", "maichi", "stream");
-    row.kind = "asr".into();
-    row.adapter = "gipformer_sherpa_offline".into();
-    row.config_json = "{}".into();
-    assert!(matches!(
-        factory.memory_profile(&row),
-        Err(RuntimeError::Configuration)
-    ));
-}
-
-#[test]
 fn every_compiled_local_adapter_declares_a_default_estimate() {
     for (adapter, local) in compiled_provider_adapter_registry().local_adapters() {
         assert!(local.default_peak_bytes_per_replica > 0, "{adapter}");

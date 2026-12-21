@@ -57,7 +57,7 @@ pub use llm::{
     LlmCapabilityTag, LlmError, LlmEvent, LlmOperation, LlmOutput, LlmProvider,
     MAX_REFERENCE_IMAGES, MediaPart, ReferenceImage,
 };
-pub(crate) use loader::{LoadedProviders, load_local_with_metering, vad_timing};
+pub(crate) use loader::{LoadedProviders, vad_timing};
 
 pub use factory_support::local_model_identity;
 pub use local_runtime::{LocalRuntimeAdapter, configured_physical_replicas};
@@ -74,9 +74,6 @@ pub use tts::{
     TtsDiagnosticRequest, TtsError, TtsProvider, TtsSelection, TtsSynthesisRequest, TtsWorker,
 };
 pub use vad::{VadInput, VadProbability, VadProvider, VadSession};
-
-mod deployment_snapshot;
-pub use deployment_snapshot::deployment_provider_snapshot;
 
 pub(crate) use database_loader::{
     ProviderMaterializationContext, ProviderSource, materialize_provider_from_artifacts,

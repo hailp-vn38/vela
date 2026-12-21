@@ -71,7 +71,7 @@ fn registry_exposes_only_adapters_compiled_into_the_binary() {
 
 #[test]
 fn catalog_config_keeps_secrets_redacted_and_options_scoped_to_each_instance() {
-    let config: AppConfig = toml::from_str(
+    let config: vela_server::config::DeclaredProviders = toml::from_str(
         r#"
 [server]
 bind = "127.0.0.1:8000"
@@ -1054,7 +1054,9 @@ fn native_transducers_accept_every_advertised_decoding_method() {
         config::{AsrInstanceConfig, TransducerDecodingMethod},
     };
     let path = std::env::var("PROVIDER_QUALIFICATION_CONFIG").expect("qualification config");
-    let mut config = AppConfig::parse_and_resolve(&path).expect("valid deployment configuration");
+    let (mut config, declared) =
+        AppConfig::load_for_benchmark(&path, vela_server::config::BenchmarkTarget::AsrProvider)
+            .expect("valid qualification configuration");
     // The model root is an internal constant relative to the working directory, so the gate runs
     // from the deployment directory that holds `models/`.
     let deployment_root = std::path::Path::new(&path).parent().unwrap();
@@ -1063,7 +1065,7 @@ fn native_transducers_accept_every_advertised_decoding_method() {
     }
     std::env::set_current_dir(deployment_root).expect("enter the deployment directory");
     for adapter in ["zipformer_sherpa", "gipformer_sherpa_offline"] {
-        let instance = config
+        let instance = declared
             .providers
             .asr
             .instances

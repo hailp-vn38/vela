@@ -266,7 +266,7 @@ impl Database {
             return Err(DeviceAdmissionError::Unavailable);
         }
         let bindings = sqlx::query_as::<_, (i64, String, i64, String, i64, String, String, String, i64, Option<String>)>(
-            "SELECT b.template_id, b.provider_type, coalesce(p.id,0), CASE WHEN b.provider_source='config' THEN 'config:'||b.provider_type||':'||b.config_provider_key WHEN b.provider_source='gateway' THEN 'gateway:'||b.config_provider_key ELSE p.key END, CASE WHEN b.provider_source IN ('config','gateway') THEN 1 ELSE p.enabled END, coalesce(p.type,b.provider_type), coalesce(p.adapter,''), coalesce(p.config_json,''), coalesce(p.revision,1), p.credential_json \
+            "SELECT b.template_id, b.provider_type, coalesce(p.id,0), CASE WHEN b.provider_source='gateway' THEN 'gateway:'||b.config_provider_key ELSE p.key END, CASE WHEN b.provider_source='gateway' THEN 1 ELSE p.enabled END, coalesce(p.type,b.provider_type), coalesce(p.adapter,''), coalesce(p.config_json,''), coalesce(p.revision,1), p.credential_json \
              FROM template_provider_bindings b \
              LEFT JOIN providers p ON b.provider_source='database' AND p.id = b.provider_id \
              WHERE b.template_id IN (SELECT template_id FROM agent_template_assignments \
@@ -328,7 +328,7 @@ impl Database {
         ) in bindings
         {
             let gateway = provider_key.starts_with(crate::providers::gateway_model::GATEWAY_PREFIX);
-            if gateway || provider_key.starts_with("config:") {
+            if gateway {
                 snapshot_bytes =
                     snapshot_bytes.saturating_add(provider_key.len() + provider_type.len());
                 if snapshot_bytes > 2 * 1024 * 1024 {
@@ -468,7 +468,7 @@ impl Database {
 }
 
 /// A Template that leaves a type unbound uses the server default of that type, so a default
-/// chosen on the web applies wherever the config file's `[provider_defaults]` applied before.
+/// stored on the Admin web applies to every Template slot left empty.
 fn fill_unbound_types(
     assignments: &mut [AdmittedAssignment],
     defaults: &[AdmittedProviderBinding],

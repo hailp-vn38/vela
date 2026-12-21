@@ -1,4 +1,4 @@
-use super::AppConfig;
+use super::{AppConfig, DeclaredProviders};
 use std::{fs, net::IpAddr, path::Path, str::FromStr};
 use thiserror::Error;
 
@@ -33,6 +33,7 @@ impl AppConfig {
         let text = fs::read_to_string(path)?;
         reject_removed_admin_key(&text)?;
         reject_legacy_llm_instances(&text)?;
+        reject_file_providers(&text)?;
         let mut config: Self = toml::from_str(&text)?;
         config.resolve_agent(path)?;
         config.resolve_environment(path)?;
@@ -167,30 +168,36 @@ impl AppConfig {
         {
             self.wiki.mcp.write_token = token;
         }
-        for (id, instance) in &mut self.providers.llm.instances {
-            if let crate::config::LlmInstanceConfig::Openai(openai) = instance {
-                apply_provider_env_secret(id, "openai", &mut openai.api_key);
-            }
-        }
-        for (id, instance) in &mut self.providers.tts.instances {
-            instance.apply_provider_env_secret(id);
-        }
         Ok(())
     }
 
+    /// A benchmark config file still declares the providers it measures: the server config and
+    /// the `[providers]` and `[provider_defaults]` sections, which only the benchmark reads.
     pub fn load_for_benchmark(
         path: impl AsRef<Path>,
         target: BenchmarkTarget,
-    ) -> Result<Self, ConfigError> {
-        let config = Self::parse_and_resolve(path)?;
-        config.validate_for_benchmark(target)?;
-        Ok(config)
+    ) -> Result<(Self, DeclaredProviders), ConfigError> {
+        let path = path.as_ref();
+        let text = fs::read_to_string(path)?;
+        reject_removed_admin_key(&text)?;
+        reject_legacy_llm_instances(&text)?;
+        let mut config: Self = toml::from_str(&text)?;
+        let mut declared: DeclaredProviders = toml::from_str(&text)?;
+        config.resolve_agent(path)?;
+        config.resolve_environment(path)?;
+        declared.apply_env_secrets();
+        config.validate_for_benchmark(&declared, target)?;
+        Ok((config, declared))
     }
 
-    pub fn validate_for_benchmark(&self, target: BenchmarkTarget) -> Result<(), ConfigError> {
+    pub fn validate_for_benchmark(
+        &self,
+        declared: &DeclaredProviders,
+        target: BenchmarkTarget,
+    ) -> Result<(), ConfigError> {
         validate_deployment(self)?;
         validate_browser(self)?;
-        validate_providers(self)?;
+        validate_providers(self, declared)?;
         match target {
             BenchmarkTarget::AsrProvider
             | BenchmarkTarget::LlmProvider
@@ -218,10 +225,10 @@ impl AppConfig {
         validate_audio(self)?;
         validate_capacity(self)?;
         validate_workers(self)?;
-        validate_providers(self)?;
         validate_speech_output(self)?;
         validate_deployment(self)?;
         validate_browser(self)?;
+        validate_vision(self)?;
         validate_database(self)?;
         validate_provider_health(&self.provider_health)?;
         validate_admin_api(self)?;
@@ -741,10 +748,10 @@ fn validate_workers(config: &AppConfig) -> Result<(), ConfigError> {
         .map_err(|error| ConfigError::Validation(error.to_string()))
 }
 
-fn validate_providers(config: &AppConfig) -> Result<(), ConfigError> {
+fn validate_providers(config: &AppConfig, declared: &DeclaredProviders) -> Result<(), ConfigError> {
     use crate::config::{LlmInstanceConfig, TtsInstanceConfig};
     let registry = crate::providers::compiled_provider_adapter_registry();
-    for (id, instance) in &config.providers.vad.instances {
+    for (id, instance) in &declared.providers.vad.instances {
         validate_instance_id(id)?;
         registry.vad_factory(instance.adapter()).map_err(|_| {
             ConfigError::Validation(format!(
@@ -796,7 +803,7 @@ fn validate_providers(config: &AppConfig) -> Result<(), ConfigError> {
             "invalid server-owned provider runtime configuration".into(),
         ));
     }
-    for (id, instance) in &config.providers.asr.instances {
+    for (id, instance) in &declared.providers.asr.instances {
         validate_instance_id(id)?;
         registry.asr_factory(instance.adapter()).map_err(|_| {
             ConfigError::Validation(format!(
@@ -846,7 +853,7 @@ fn validate_providers(config: &AppConfig) -> Result<(), ConfigError> {
             _ => {}
         }
     }
-    for (id, instance) in &config.providers.llm.instances {
+    for (id, instance) in &declared.providers.llm.instances {
         validate_instance_id(id)?;
         registry.llm_factory(instance.adapter()).map_err(|_| {
             ConfigError::Validation(format!(
@@ -892,7 +899,7 @@ fn validate_providers(config: &AppConfig) -> Result<(), ConfigError> {
             LlmInstanceConfig::QualificationLlm(_) => {}
         }
     }
-    for (id, instance) in &config.providers.tts.instances {
+    for (id, instance) in &declared.providers.tts.instances {
         validate_instance_id(id)?;
         registry.tts_factory(instance.adapter()).map_err(|_| {
             ConfigError::Validation(format!(
@@ -975,28 +982,28 @@ fn validate_providers(config: &AppConfig) -> Result<(), ConfigError> {
             _ => {}
         }
     }
-    let defaults = &config.provider_defaults;
+    let defaults = &declared.provider_defaults;
     require_instance(
         "default VAD",
         &defaults.vad,
-        &config.providers.vad.instances,
+        &declared.providers.vad.instances,
     )?;
     require_instance(
         "default ASR",
         &defaults.asr,
-        &config.providers.asr.instances,
+        &declared.providers.asr.instances,
     )?;
     require_instance(
         "default LLM",
         &defaults.llm,
-        &config.providers.llm.instances,
+        &declared.providers.llm.instances,
     )?;
     require_instance(
         "default TTS",
         &defaults.tts,
-        &config.providers.tts.instances,
+        &declared.providers.tts.instances,
     )?;
-    validate_vision(config)
+    Ok(())
 }
 
 fn validate_vision(config: &AppConfig) -> Result<(), ConfigError> {
@@ -1009,28 +1016,6 @@ fn validate_vision(config: &AppConfig) -> Result<(), ConfigError> {
         return Err(ConfigError::Validation(
             "Vision image and question limits must be within supported bounds".into(),
         ));
-    }
-    if let Some(binding) = config.provider_defaults.vision.as_deref() {
-        require_instance("VISION", binding, &config.providers.llm.instances)?;
-        let instance = &config.providers.llm.instances[binding];
-        if !instance.supports_tag(llm_types::LlmCapabilityTag::Vision) {
-            return Err(ConfigError::Validation(format!(
-                "LLM instance `{binding}` bound as default Vision provider must include capability tag `vision`"
-            )));
-        }
-    } else if vision.enabled {
-        let any_llm_supports_vision = config
-            .providers
-            .llm
-            .instances
-            .values()
-            .any(|instance| instance.supports_tag(llm_types::LlmCapabilityTag::Vision));
-        if !any_llm_supports_vision {
-            return Err(ConfigError::Validation(
-                "vision.enabled requires an LLM provider instance with capability tag `vision`"
-                    .into(),
-            ));
-        }
     }
     if !vision.enabled {
         return Ok(());
@@ -1114,3 +1099,30 @@ fn validate_deployment(config: &AppConfig) -> Result<(), ConfigError> {
 #[cfg(test)]
 #[path = "validation_tests.rs"]
 mod tests;
+
+/// Providers and their defaults live in the database (ADR 0171). A server config that still
+/// declares them is refused, so nothing in the file is silently ignored.
+fn reject_file_providers(text: &str) -> Result<(), ConfigError> {
+    let root = toml::from_str::<toml::Table>(text).unwrap_or_default();
+    for section in ["providers", "provider_defaults"] {
+        if root.contains_key(section) {
+            return Err(ConfigError::Validation(format!(
+                "[{section}] was removed from the server config: providers and their defaults are managed on the Admin web; delete the section"
+            )));
+        }
+    }
+    Ok(())
+}
+
+impl DeclaredProviders {
+    fn apply_env_secrets(&mut self) {
+        for (id, instance) in &mut self.providers.llm.instances {
+            if let crate::config::LlmInstanceConfig::Openai(openai) = instance {
+                apply_provider_env_secret(id, "openai", &mut openai.api_key);
+            }
+        }
+        for (id, instance) in &mut self.providers.tts.instances {
+            instance.apply_provider_env_secret(id);
+        }
+    }
+}

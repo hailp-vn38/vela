@@ -17,8 +17,8 @@ use vela_server::{
     app::{AppState, router_with_state},
     config::{
         AppConfig, AudioConfig, AuthConfig, BargeInConfig, DeploymentConfig, LimitsConfig,
-        LlmConfig, ProvidersConfig, RuntimeConfig, ServerConfig, SpeechOutputConfig, TtsConfig,
-        WebsocketConfig, WorkersConfig,
+        LlmConfig, RuntimeConfig, ServerConfig, SpeechOutputConfig, TtsConfig, WebsocketConfig,
+        WorkersConfig,
     },
     providers::ProviderSet,
 };
@@ -81,14 +81,6 @@ async fn start_with_state(
             ..WebsocketConfig::default()
         },
         limits: LimitsConfig::default(),
-        provider_defaults: vela_server::config::ProviderDefaultsConfig {
-            vad: "test".into(),
-            asr: "test".into(),
-            llm: "test".into(),
-            tts: "test".into(),
-            vision: None,
-        },
-        providers: ProvidersConfig::default(),
         workers: WorkersConfig::default(),
         deployment: DeploymentConfig::default(),
         runtime: RuntimeConfig::default(),

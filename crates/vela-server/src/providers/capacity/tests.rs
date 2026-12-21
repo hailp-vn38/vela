@@ -7,11 +7,6 @@ fn config(extra: &str) -> AppConfig {
 bind = "127.0.0.1:0"
 public_ws_url = "ws://127.0.0.1:0/voice/v1/"
 
-[provider_defaults]
-vad = "vad"
-asr = "asr"
-llm = "llm"
-tts = "tts"
 {extra}
 "#
     ))
@@ -31,18 +26,6 @@ silero_onnx = 1
 zipformer_sherpa = 2
 zerotts_onnx = 3
 
-[providers.vad.instances.vad]
-adapter = "silero_onnx"
-
-[providers.asr.instances.asr]
-adapter = "zipformer_sherpa"
-
-[providers.tts.instances.tts]
-adapter = "zerotts_onnx"
-voice = "maichi"
-
-[providers.tts.instances.remote]
-adapter = "edge_tts"
 "#;
 
 #[test]
@@ -163,26 +146,6 @@ fn validation_rejects_any_zero_worker_capacity_or_timeout() {
 }
 
 #[test]
-fn thread_demand_counts_each_local_instance_at_its_pool_width_and_ignores_remote_ones() {
-    let config = config(LOCAL_PROVIDERS);
-    // VAD 4 x 1 + ASR 2 x 2 + ZeroTTS 2 x 3; Edge TTS runs remotely.
-    let demand = 4 + 4 + 6;
-
-    assert!(
-        CapacityPlan::for_host(&config, HostBudget { cores: demand })
-            .warnings()
-            .is_empty()
-    );
-    assert_eq!(
-        CapacityPlan::for_host(&config, HostBudget { cores: demand - 1 }).warnings(),
-        vec![CapacityWarning::ThreadOversubscription {
-            demand,
-            cores: demand - 1
-        }]
-    );
-}
-
-#[test]
 fn a_tts_pool_wider_than_the_process_quota_is_reported() {
     let plan = CapacityPlan::for_host(
         &config("[workers.tts]\nmax_workers = 4\n[limits]\ntts_concurrency = 2\n"),
@@ -228,14 +191,6 @@ fn host_budget_policy_narrows_only_local_tts_pools_to_what_the_cores_can_run() {
     // At least one session survives on a host smaller than one session.
     let tiny = CapacityPlan::for_host(&config, HostBudget { cores: 2 });
     assert_eq!(tiny.physical(CapacityKind::Tts, "zerotts_onnx", follows), 1);
-    // Thread demand counts the narrowed pool: VAD 4 + ASR 4 + ZeroTTS 2 x 3.
-    assert_eq!(
-        plan.warnings(),
-        vec![CapacityWarning::ThreadOversubscription {
-            demand: 14,
-            cores: 7
-        }]
-    );
 }
 
 #[test]
@@ -249,26 +204,6 @@ fn logical_replicas_remain_the_default() {
             PhysicalCapacity::FollowsLogicalCapacity
         ),
         2
-    );
-}
-
-#[test]
-fn a_shared_onnx_runtime_pool_caps_the_demand_of_its_adapters_only() {
-    let shared = format!("{LOCAL_PROVIDERS}\n").replace(
-        "[runtime.onnx.threads]",
-        "[runtime.onnx]\nshared_pool_threads = 3\n[runtime.onnx.threads]",
-    );
-    let config = config(&shared);
-    // Silero 4 and ZeroTTS 6 share a 3-thread pool; sherpa ASR keeps its own 4.
-    let plan = CapacityPlan::for_host(&config, HostBudget { cores: 6 });
-
-    assert!(plan.validate().is_ok());
-    assert_eq!(
-        plan.warnings(),
-        vec![CapacityWarning::ThreadOversubscription {
-            demand: 7,
-            cores: 6
-        }]
     );
 }
 

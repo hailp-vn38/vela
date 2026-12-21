@@ -34,12 +34,6 @@ pub struct AppConfig {
     pub websocket: WebsocketConfig,
     #[serde(default)]
     pub limits: LimitsConfig,
-    /// Optional: server defaults are chosen on the Admin web (ADR 0171). An empty key means
-    /// this file sets no default for that type.
-    #[serde(default)]
-    pub provider_defaults: ProviderDefaultsConfig,
-    #[serde(default)]
-    pub providers: ProvidersConfig,
     #[serde(default)]
     pub workers: WorkersConfig,
     #[serde(default)]
@@ -82,41 +76,6 @@ pub struct AppConfig {
     pub effective_agent: EffectiveAgentConfig,
 }
 
-impl AppConfig {
-    /// Resolves the effective Vision LLM provider instance key at the configuration boundary:
-    /// (1) explicit `provider_defaults.vision`, (2) `provider_defaults.llm` if it carries the
-    /// `"vision"` capability tag, or (3) the first lexicographically ordered LLM instance carrying
-    /// the `"vision"` capability tag.
-    pub fn effective_vision_llm_id(&self) -> Option<&str> {
-        use llm_types::LlmCapabilityTag;
-        if let Some(id) = self.provider_defaults.vision.as_deref() {
-            return Some(id);
-        }
-        if self
-            .providers
-            .llm
-            .instances
-            .get(&self.provider_defaults.llm)
-            .is_some_and(|instance| instance.supports_tag(LlmCapabilityTag::Vision))
-        {
-            return Some(self.provider_defaults.llm.as_str());
-        }
-        let mut candidates: Vec<&str> = self
-            .providers
-            .llm
-            .instances
-            .iter()
-            .filter_map(|(id, instance)| {
-                instance
-                    .supports_tag(LlmCapabilityTag::Vision)
-                    .then_some(id.as_str())
-            })
-            .collect();
-        candidates.sort_unstable();
-        candidates.into_iter().next()
-    }
-}
-
 pub const DEFAULT_AGENT_NAME: &str = "Mây";
 pub const DEFAULT_AGENT_LANGUAGE: &str = "vi-VN";
 pub const DEFAULT_AGENT_PERSONA: &str = "\
@@ -140,6 +99,16 @@ pub struct AgentConfig {
     pub language: Option<String>,
     pub prompt_template: Option<PathBuf>,
     pub persona: Option<String>,
+}
+
+/// Provider instances a benchmark config file declares. The server keeps providers and their
+/// defaults in the database only (ADR 0171); only the benchmark CLI reads these sections.
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct DeclaredProviders {
+    #[serde(default)]
+    pub provider_defaults: ProviderDefaultsConfig,
+    #[serde(default)]
+    pub providers: ProvidersConfig,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -170,7 +139,7 @@ impl ProviderDefaultsConfig {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct EffectiveProviderBindings {
     pub vad: String,
     pub asr: String,

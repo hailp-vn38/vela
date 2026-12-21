@@ -116,7 +116,15 @@ async fn production_manager_materializer_owns_remote_runtime_and_acknowledged_un
 async fn native_gipformer_single_frame_finishes_without_foreign_exception() {
     let path = std::env::var("PROVIDER_QUALIFICATION_CONFIG").expect("qualification config");
     let config = AppConfig::parse_and_resolve(path).expect("qualification config valid");
-    let row = deployment_provider_snapshot(&config, "asr", "gipformer_vi").unwrap();
+    let row = DesiredProvider {
+        id: 1,
+        key: "gipformer_vi".into(),
+        kind: "asr".into(),
+        adapter: "gipformer_sherpa_offline".into(),
+        config_json: r#"{"model":"gipformer15_vi_int8"}"#.into(),
+        secret_ref: None,
+        revision: 1,
+    };
     let catalog = materialize_provider(&config, &row, &Secrets(AtomicUsize::new(0))).unwrap();
     for samples in [1, 960, 16_000] {
         let mut operation = catalog

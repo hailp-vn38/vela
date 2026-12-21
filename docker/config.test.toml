@@ -18,22 +18,3 @@ url = "sqlite://data/server/vela.db"
 # skills directory must live under the mounted data/ volume like every other orchestrator path.
 [orchestrator]
 skills_dir = "data/skills"
-
-[provider_defaults]
-vad = "test_vad"
-asr = "test_asr"
-llm = "test_llm"
-tts = "test_tts"
-
-[providers.vad.instances.test_vad]
-adapter = "qualification_vad"
-
-[providers.asr.instances.test_asr]
-adapter = "qualification_asr"
-
-[providers.llm.instances.test_llm]
-adapter = "qualification_llm"
-
-[providers.tts.instances.test_tts]
-adapter = "qualification_tts"
-

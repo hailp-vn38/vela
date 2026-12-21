@@ -49,17 +49,16 @@ impl Database {
     ) -> Result<Vec<HealthProviderRow>, DatabaseError> {
         let rows = sqlx::query_as::<_, (String, String, i64, i64)>(
             "WITH used_keys(provider_key) AS (
-                 SELECT DISTINCT CASE
-                     WHEN b.provider_source = 'config' THEN 'config:' || b.provider_type || ':' || b.config_provider_key
-                     ELSE p.key
-                 END
+                 SELECT DISTINCT p.key
                  FROM template_provider_bindings b
                  JOIN agent_templates t ON t.id = b.template_id AND t.enabled = 1
                  JOIN agent_template_assignments assignment ON assignment.template_id = t.id AND assignment.enabled = 1
                  JOIN agents a ON a.id = assignment.agent_id AND a.enabled = 1
                  LEFT JOIN providers p ON b.provider_source = 'database' AND p.id = b.provider_id
-                 WHERE (b.provider_source = 'config' AND b.config_provider_key IS NOT NULL)
-                    OR (b.provider_source = 'database' AND p.enabled = 1)
+                 WHERE b.provider_source = 'database' AND p.enabled = 1
+                 UNION
+                 SELECT p.key FROM server_provider_defaults d
+                 JOIN providers p ON d.provider_source = 'database' AND p.id = d.provider_id
                  UNION
                  SELECT orchestrator_llm_provider FROM background_settings
                  WHERE singleton = 1 AND enabled = 1 AND orchestrator_llm_provider IS NOT NULL
@@ -490,30 +489,4 @@ fn catalog_query(config: &str, query: &str) -> QueryBuilder<'static, Sqlite> {
     );
     builder.push_bind(config.to_owned()).push(")) ").push(query);
     builder
-}
-
-impl Database {
-    pub(crate) async fn config_provider_templates(
-        &self,
-        kind: &str,
-        key: &str,
-        page: u32,
-        size: u32,
-    ) -> Result<(i64, Vec<(String, String, String, i64)>), sqlx::Error> {
-        let total = sqlx::query_scalar("SELECT COUNT(*) FROM template_provider_bindings WHERE provider_source='config' AND provider_type=? AND config_provider_key=?")
-            .bind(kind).bind(key).fetch_one(&self.pool).await?;
-        let rows = sqlx::query_as("SELECT t.key,t.name,b.provider_type,t.enabled FROM template_provider_bindings b JOIN agent_templates t ON t.id=b.template_id WHERE b.provider_source='config' AND b.provider_type=? AND b.config_provider_key=? ORDER BY t.key LIMIT ? OFFSET ?")
-            .bind(kind).bind(key).bind(i64::from(size)).bind((i64::from(page)-1)*i64::from(size)).fetch_all(&self.pool).await?;
-        Ok((total, rows))
-    }
-}
-
-impl Database {
-    pub(crate) async fn config_prewarm_bindings(
-        &self,
-        template_id: i64,
-    ) -> Result<Vec<(String, String, i64)>, sqlx::Error> {
-        sqlx::query_as("SELECT b.provider_type,'config:'||b.provider_type||':'||b.config_provider_key,1 FROM template_provider_bindings b JOIN agent_templates t ON t.id=b.template_id WHERE b.provider_source='config' AND t.enabled=1 AND b.template_id=? ORDER BY b.provider_type LIMIT 5")
-            .bind(template_id).fetch_all(&self.pool).await
-    }
 }

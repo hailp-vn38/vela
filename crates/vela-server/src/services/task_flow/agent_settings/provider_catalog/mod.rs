@@ -1,5 +1,5 @@
-//! LLM and TTS provider catalog discovery from `[orchestrator]`, `[providers.llm.instances]`,
-//! `[providers.tts.instances]`, resident TTS runtimes, and the SQLite `providers` table.
+//! LLM and TTS provider catalog discovery from `[orchestrator]`, the SQLite `providers` table,
+//! Gateway Models and resident TTS runtimes.
 
 mod discovery;
 mod gateway_models;

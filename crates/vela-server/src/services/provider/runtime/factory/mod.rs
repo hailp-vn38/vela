@@ -150,35 +150,12 @@ impl RuntimeMaterializer for FactoryMaterializer {
     }
 
     fn memory_profile(&self, snapshot: &DesiredProvider) -> Result<MemoryProfile, RuntimeError> {
-        // Local requests use exactly the deployment-owned execution settings that were
-        // qualified. DB configuration cannot widen a model or thread envelope.
+        // Local requests use the deployment-owned execution settings. DB configuration cannot
+        // widen the thread envelope.
         let is_local = self.local_runtime_plan(snapshot)?.is_some();
         if is_local {
-            let allowed = match snapshot.kind.as_str() {
-                "speaker" => snapshot.adapter == "campplus_sherpa",
-                "vad" => self
-                    .config
-                    .providers
-                    .vad
-                    .instances
-                    .values()
-                    .any(|instance| instance.adapter() == snapshot.adapter),
-                "asr" => self
-                    .config
-                    .providers
-                    .asr
-                    .instances
-                    .values()
-                    .any(|instance| instance.adapter() == snapshot.adapter),
-                "tts" => self
-                    .config
-                    .providers
-                    .tts
-                    .instances
-                    .values()
-                    .any(|instance| instance.adapter() == snapshot.adapter),
-                _ => false,
-            };
+            // Any compiled local adapter may run; the deployment still owns its thread envelope.
+            let allowed = snapshot.kind != "speaker" || snapshot.adapter == "campplus_sherpa";
             if !allowed
                 || !(1..=128).contains(&self.config.runtime.onnx.threads_for(&snapshot.adapter))
             {
@@ -251,12 +228,13 @@ impl RuntimeMaterializer for FactoryMaterializer {
         prepared: Option<PreparedRuntime>,
         quota: ProviderRuntimeAdmission,
     ) -> Result<Arc<dyn RuntimeResource>, RuntimeError> {
-        let source = if snapshot.id == 0 {
-            crate::providers::ProviderSource::Deployment
-        } else {
-            crate::providers::ProviderSource::Database
-        };
-        self.build_source(snapshot, prepared, quota, source, self.secrets.as_ref())
+        self.build_source(
+            snapshot,
+            prepared,
+            quota,
+            crate::providers::ProviderSource::Database,
+            self.secrets.as_ref(),
+        )
     }
     fn build_draft(
         &self,
@@ -283,17 +261,6 @@ impl FactoryMaterializer {
         source: crate::providers::ProviderSource,
         secrets: &dyn SecretResolver,
     ) -> Result<Arc<dyn RuntimeResource>, RuntimeError> {
-        if source == crate::providers::ProviderSource::Deployment
-            && crate::providers::deployment_provider_snapshot(
-                &self.config,
-                &snapshot.kind,
-                &snapshot.key,
-            )
-            .map_err(|_| RuntimeError::Configuration)?
-                != *snapshot
-        {
-            return Err(RuntimeError::Configuration);
-        }
         // Preparation has already ensured the provider's files. `build` only resolves their paths,
         // so a materialization never downloads or re-verifies the same model twice.
         let mut timings = MaterializationTimings::default();

@@ -324,16 +324,8 @@ impl ServerMediaRuntimeBridge {
         pcm: PcmF32Mono,
     ) -> Result<MediaAsrTranscript, String> {
         let spans = split_pcm_into_asr_segment_spans(&pcm);
-        let bare_key = provider_ref
-            .strip_prefix("config:asr:")
-            .unwrap_or(provider_ref);
-
         // 1. Resident ASR runtime in `self.runtimes.asr`
-        if let Some(runtime) = self
-            .runtimes()
-            .asr
-            .get(provider_ref)
-            .or_else(|| self.runtimes().asr.get(bare_key))
+        if let Some(runtime) = self.runtimes().asr.get(provider_ref)
             && runtime.adapter() != "unavailable"
         {
             return Self::transcribe_segments_with_runtime(runtime, spans).await;

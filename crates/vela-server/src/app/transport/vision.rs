@@ -183,7 +183,6 @@ pub async fn post_handler(
                 event = "vision_request_completed",
                 outcome = "success",
                 elapsed_ms,
-                vision_provider_instance = ?state.config.provider_defaults.vision,
                 vision_adapter = runtime.provider().adapter(),
                 device_id,
                 client_id,

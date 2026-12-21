@@ -20,8 +20,8 @@ use vela_server::{
     app::bootstrap_with_providers,
     config::{
         AppConfig, AudioConfig, AuthConfig, BargeInConfig, DatabaseConfig, DeploymentConfig,
-        LimitsConfig, LlmConfig, ProvidersConfig, RuntimeConfig, ServerConfig, SpeechOutputConfig,
-        TtsConfig, WebsocketConfig, WorkersConfig,
+        LimitsConfig, LlmConfig, RuntimeConfig, ServerConfig, SpeechOutputConfig, TtsConfig,
+        WebsocketConfig, WorkersConfig,
     },
     providers::ProviderSet,
 };
@@ -53,14 +53,6 @@ fn config(address: std::net::SocketAddr, database_url: String) -> AppConfig {
         audio: AudioConfig::default(),
         websocket: WebsocketConfig::default(),
         limits: LimitsConfig::default(),
-        provider_defaults: vela_server::config::ProviderDefaultsConfig {
-            vad: "test".into(),
-            asr: "test".into(),
-            llm: "test".into(),
-            tts: "test".into(),
-            vision: None,
-        },
-        providers: ProvidersConfig::default(),
         workers: WorkersConfig::default(),
         deployment: DeploymentConfig::default(),
         runtime: RuntimeConfig::default(),

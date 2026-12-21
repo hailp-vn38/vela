@@ -1,7 +1,7 @@
 use serde_json::Value;
 
 use crate::app::AppState;
-use crate::config::{LlmInstanceConfig, OrchestratorSectionConfig, SecretString};
+use crate::config::{OrchestratorSectionConfig, SecretString};
 
 use super::speech::append_speech_provider_group;
 use super::{ResolvedLlmProvider, default_orchestrator_provider};
@@ -10,34 +10,17 @@ pub async fn resolve_llm_provider_catalog(state: &AppState) -> Vec<ResolvedLlmPr
     let orch_cfg = &state.config.orchestrator;
     let mut out = vec![default_orchestrator_provider(orch_cfg)];
 
-    // 1. Deployment config LLM instances (`config:llm:<key>`)
-    collect_config_llm_providers(state, orch_cfg, &mut out);
-
     // 2. Database LLM providers (`providers` table where `type='llm' AND enabled=1`)
     collect_db_llm_providers(state, orch_cfg, &mut out).await;
     super::gateway_models::collect_gateway_models(state, orch_cfg, &mut out).await;
 
-    // 3–5. Deployment config, database, and resident TTS providers
+    // 3–5. Database and resident TTS providers
     append_speech_provider_group(
         state,
         orch_cfg,
         &mut out,
         "tts",
         state.config.tts.timeout_ms,
-        state
-            .config
-            .providers
-            .tts
-            .instances
-            .iter()
-            .map(|(k, v)| {
-                (
-                    k.clone(),
-                    v.adapter().to_owned(),
-                    serde_json::to_value(v).unwrap_or(Value::Null),
-                )
-            })
-            .collect(),
         state
             .runtimes
             .tts
@@ -65,27 +48,13 @@ pub async fn resolve_llm_provider_catalog(state: &AppState) -> Vec<ResolvedLlmPr
     )
     .await;
 
-    // 6–8. Deployment config, database, and resident ASR providers
+    // 6–8. Database and resident ASR providers
     append_speech_provider_group(
         state,
         orch_cfg,
         &mut out,
         "asr",
         state.config.workers.asr.final_timeout_ms,
-        state
-            .config
-            .providers
-            .asr
-            .instances
-            .iter()
-            .map(|(k, v)| {
-                (
-                    k.clone(),
-                    v.adapter().to_owned(),
-                    serde_json::to_value(v).unwrap_or(Value::Null),
-                )
-            })
-            .collect(),
         state
             .runtimes
             .asr
@@ -96,79 +65,6 @@ pub async fn resolve_llm_provider_catalog(state: &AppState) -> Vec<ResolvedLlmPr
     .await;
 
     out
-}
-
-fn collect_config_llm_providers(
-    state: &AppState,
-    orch_cfg: &OrchestratorSectionConfig,
-    out: &mut Vec<ResolvedLlmProvider>,
-) {
-    let mut config_keys: Vec<&String> = state.config.providers.llm.instances.keys().collect();
-    config_keys.sort();
-    for key in config_keys {
-        let Some(instance) = state.config.providers.llm.instances.get(key) else {
-            continue;
-        };
-        let provider_ref = format!("config:llm:{key}");
-        match instance {
-            LlmInstanceConfig::Openai(openai) => {
-                let api_key = (!openai.api_key.expose().trim().is_empty())
-                    .then(|| SecretString::new(openai.api_key.expose().to_owned()));
-                out.push(ResolvedLlmProvider {
-                    provider_ref,
-                    name: format!("{key} ({})", openai.model),
-                    source: "config",
-                    adapter: "openai".to_owned(),
-                    model: openai.model.clone(),
-                    base_url: openai.base_url.to_string(),
-                    api_key,
-                    timeout_ms: openai.timeout_ms,
-                    timeout_profile: openai.timeout_profile,
-                    first_byte_ms: openai.first_byte_ms,
-                    idle_ms: openai.idle_ms,
-                    max_total_ms: openai.max_total_ms,
-                    max_tokens: openai.max_tokens.unwrap_or(orch_cfg.max_output_tokens),
-                    context_limit_tokens: openai
-                        .context_limit_tokens
-                        .map(|v| v as usize)
-                        .unwrap_or(orch_cfg.context_limit_tokens),
-                    reasoning_effort: openai.reasoning_effort.clone(),
-                    temperature_percent: openai.temperature_percent,
-                    tags: crate::providers::llm::effective_llm_tags(openai.tags.as_deref()),
-                    gateway_model: None,
-                });
-            }
-            LlmInstanceConfig::OpenCodeFree(free) => {
-                out.push(ResolvedLlmProvider {
-                    provider_ref,
-                    name: format!("{key} ({})", free.model),
-                    source: "config",
-                    adapter: "opencode_free".to_owned(),
-                    model: free.model.clone(),
-                    base_url: crate::providers::llm::opencode_free::BASE_URL.to_owned(),
-                    api_key: Some(SecretString::new(
-                        crate::providers::llm::opencode_free::PUBLIC_KEY,
-                    )),
-                    timeout_ms: free.timeout_ms,
-                    timeout_profile: None,
-                    first_byte_ms: None,
-                    idle_ms: None,
-                    max_total_ms: None,
-                    max_tokens: free.max_tokens.unwrap_or(orch_cfg.max_output_tokens),
-                    context_limit_tokens: free
-                        .context_limit_tokens
-                        .map(|v| v as usize)
-                        .unwrap_or(orch_cfg.context_limit_tokens),
-                    reasoning_effort: free.reasoning_effort.clone(),
-                    temperature_percent: free.temperature_percent,
-                    tags: crate::providers::llm::effective_llm_tags(free.tags.as_deref()),
-                    gateway_model: None,
-                });
-            }
-            #[cfg(feature = "qualification-providers")]
-            LlmInstanceConfig::QualificationLlm(_) => {}
-        }
-    }
 }
 
 async fn collect_db_llm_providers(

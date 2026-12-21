@@ -72,7 +72,7 @@ describe('useProviderHealth', () => {
   })
 
   it('loads a REST health snapshot when System Live has no health field', async () => {
-    const rest = snapshot({ 'config:llm:backup': entry('backup', 'degraded') })
+    const rest = snapshot({ 'backup': entry('backup', 'degraded') })
     mocks.health.mockResolvedValue(rest)
     mocks.liveSnapshot.value = { v: 1, provider_health: undefined }
     const mounted = mountComposable()
@@ -81,7 +81,7 @@ describe('useProviderHealth', () => {
 
     expect(mocks.health).toHaveBeenCalledOnce()
     expect(mounted.value().snapshot.value).toEqual(rest)
-    expect(mounted.value().isSelectable('config:llm:backup')).toBe(true)
+    expect(mounted.value().isSelectable('backup')).toBe(true)
     mounted.wrapper.unmount()
   })
 

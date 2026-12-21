@@ -47,7 +47,7 @@ describe('Provider edit draft credential selection', () => {
 
 it('locks config edits and submit while keeping the saved diagnostic available', async () => {
   const wrapper = mount(ProviderFormModal, {
-    props: { modelValue: true, provider: { ...provider, id: 'config:llm:primary', source: 'config', configJson: {} } },
+    props: { modelValue: true, provider: { ...provider, id: 'gateway:cx/gpt-6-luna', source: 'gateway', configJson: {} } },
     global: { stubs: { ...stubs, ProviderTestPanel: true } },
   })
   for (const control of wrapper.findAll('input, select, button[type="submit"]')) {
@@ -56,7 +56,7 @@ it('locks config edits and submit while keeping the saved diagnostic available',
   await wrapper.get('form').trigger('submit')
   expect(wrapper.emitted('save')).toBeUndefined()
   const test = wrapper.getComponent(ProviderTestPanel)
-  expect(test.props('savedKey')).toBe('config:llm:primary')
+  expect(test.props('savedKey')).toBe('gateway:cx/gpt-6-luna')
   expect(test.props('draft')).toBeUndefined()
 })
 

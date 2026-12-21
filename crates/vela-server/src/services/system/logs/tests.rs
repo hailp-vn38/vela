@@ -270,11 +270,6 @@ async fn system_mcp_get_logs_and_audit_logs_query_boundaries() {
 [server]
 bind="127.0.0.1:0"
 public_ws_url="ws://127.0.0.1:0/voice/v1/"
-[provider_defaults]
-vad="test"
-asr="test"
-llm="test"
-tts="test"
 [system_mcp]
 enabled=true
 [api]

@@ -66,43 +66,10 @@ acquire_timeout_secs = 10
 [runtime.onnx]
 library = "/app/runtime/onnxruntime/libonnxruntime.so"
 
-[provider_defaults]
-vad = "silero_default"
-asr = "gipformer_vi"
-llm = "openai_primary"
-tts = "zerotts_maichi"
-
-[providers.vad.instances.silero_default]
-adapter = "silero_onnx"
-
-[providers.asr.instances.gipformer_vi]
-adapter = "gipformer_sherpa_offline"
-decoding_method = "modified_beam_search"
-max_active_paths = 4
-
-[providers.asr.instances.sensevoice_multi]
-adapter = "sensevoice_sherpa_offline"
-language = "auto"
-use_itn = true
-
-[providers.llm.instances.openai_primary]
-adapter = "openai"
-api_key = "REPLACE_WITH_PROVIDER_KEY"
-base_url = "https://api.openai.com/v1"
-model = "REPLACE_WITH_MODEL_NAME"
-
-[providers.tts.instances.zerotts_maichi]
-adapter = "zerotts_onnx"
-voice = "maichi"
-delivery_mode = "stream"
-# Keep ZeroTTS resident even when another provider is the TTS default.
-preload = true
-
 [mcp.external]
 # Keep optional discovery within 500 ms; slow servers contribute no tools to this session.
 per_server_resolution_timeout_ms = 400
 overall_resolution_budget_ms = 500
-
 
 # Background tasks (optional). The image's /app is read-only for the app user,
 # so keep every orchestrator path under the mounted data/ directory.

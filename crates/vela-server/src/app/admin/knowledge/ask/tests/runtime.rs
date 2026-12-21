@@ -350,7 +350,7 @@ async fn chat_settings_reject_provider_without_tool_support() {
         .header("if-match", "\"1\"")
         .json(&serde_json::json!({
             "enabled": true,
-            "wiki_chat_llm_provider": "config:llm:test"
+            "wiki_chat_llm_provider": "test"
         }))
         .send()
         .await

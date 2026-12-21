@@ -61,11 +61,6 @@ fn test_config() -> AppConfig {
         [server]
         bind = "127.0.0.1:0"
         public_ws_url = "ws://127.0.0.1:0/ws"
-        [provider_defaults]
-        vad = "test"
-        asr = "test"
-        llm = "test"
-        tts = "test"
         [api]
         enabled = true
         jwt_secret = "system-live-session-test-jwt-signing-secret"

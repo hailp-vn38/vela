@@ -12,8 +12,6 @@ async fn admin_api_provider_health_is_additive_filterable_and_manual_check_is_au
         &database_uri,
         Arc::new(vela_server::database::secrets::EnvSecretResolver),
         r#"
-[providers.vad.instances.health_probe]
-adapter = "silero_onnx"
 "#,
     )
     .await;
@@ -55,16 +53,6 @@ adapter = "silero_onnx"
     assert_eq!(checked["provider"]["key"], key);
     assert_eq!(checked["status"], "unknown");
 
-    let config_check = client
-        .post(format!("{providers}/config:vad:health_probe/health/check"))
-        .bearer_auth(&web_token)
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(config_check.status(), StatusCode::OK);
-    let config_checked: Value = config_check.json().await.unwrap();
-    assert_eq!(config_checked["provider"]["key"], "health_probe");
-
     let snapshot = client
         .get(format!("{providers}/health"))
         .bearer_auth(&web_token)
@@ -74,7 +62,6 @@ adapter = "silero_onnx"
     assert_eq!(snapshot.status(), StatusCode::OK);
     let snapshot: Value = snapshot.json().await.unwrap();
     assert!(snapshot["entries"].get(&key).is_some());
-    assert!(snapshot["entries"].get("config:vad:health_probe").is_some());
 
     let filtered = client
         .get(format!("{providers}?health=unknown"))
@@ -86,13 +73,7 @@ adapter = "silero_onnx"
     let filtered: Value = filtered.json().await.unwrap();
     let filtered_items = filtered["items"].as_array().unwrap();
     assert_eq!(filtered["total"], filtered_items.len());
-    assert!(filtered_items.len() >= 2);
     assert!(filtered_items.iter().any(|item| item["key"] == key));
-    assert!(
-        filtered_items
-            .iter()
-            .any(|item| item["key"] == "config:vad:health_probe")
-    );
     assert!(
         filtered_items
             .iter()

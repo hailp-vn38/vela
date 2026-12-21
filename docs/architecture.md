@@ -115,7 +115,7 @@ Khóa mã hóa credential (AES-256-GCM) nằm ngoài SQLite. Xem [ADR 0083](adr/
 
 ## 7. Mở rộng
 
-- **Provider mới:** thêm adapter vào registry biên dịch sẵn ([ADR 0043](adr/0043-compile-time-provider-registry.md), [ADR 0068](adr/0068-compile-time-qualification-providers.md)), khai báo `[providers.<kind>.instances.<id>]`, đo bằng benchmark ([ADR 0159](adr/0159-single-provider-benchmark-module.md)).
+- **Provider mới:** thêm adapter vào registry biên dịch sẵn ([ADR 0043](adr/0043-compile-time-provider-registry.md), [ADR 0068](adr/0068-compile-time-qualification-providers.md)), tạo provider trên Studio, đo bằng benchmark ([ADR 0159](adr/0159-single-provider-benchmark-module.md)).
 - **Tool mới:** builtin trong `tools/builtin.rs` hoặc qua MCP (Device/External); quy định allow-list trong [tool-allowlist](api/tool-allowlist.md).
 - **Skill mới:** thư mục Markdown trong `skills/` ([ADR 0142](adr/0142-single-skill-discovery-and-builtin-skill-upgrades.md)).
 

@@ -73,7 +73,7 @@ fn request(source: UsageSource) -> LlmRequest {
 fn metered(inner: Arc<dyn LlmProvider>, deps: &MeteringDeps) -> MeteredLlm {
     MeteredLlm::new(
         inner,
-        ProviderRef::parse("config:llm:metered_test", Some("llm")).unwrap(),
+        ProviderRef::parse("metered_test", Some("llm")).unwrap(),
         None,
         Arc::<str>::from("gpt-test"),
         deps.clone(),
@@ -190,11 +190,8 @@ async fn provider_health_metered_llm_reports_success_and_classified_provider_fai
     assert_eq!(
         *observed.lock().unwrap(),
         vec![
-            ("config:llm:metered_test".into(), HealthSignalKind::Success),
-            (
-                "config:llm:metered_test".into(),
-                HealthSignalKind::Unauthorized
-            ),
+            ("metered_test".into(), HealthSignalKind::Success),
+            ("metered_test".into(), HealthSignalKind::Unauthorized),
         ]
     );
 }

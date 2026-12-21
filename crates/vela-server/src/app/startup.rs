@@ -332,11 +332,9 @@ pub(super) fn news_database_path(database_url: &str) -> Option<PathBuf> {
 
 fn configured_news_llm(state: &AppState) -> Option<Arc<dyn news::Llm>> {
     let gateway = state.model_gateway.clone()?;
-    let default_ref =
-        crate::services::news::llm::default_provider_ref(&state.config.provider_defaults.llm);
     Some(Arc::new(crate::services::news::llm::NewsLlm::new(
         gateway,
-        default_ref,
+        state.database.as_deref().cloned(),
     )))
 }
 
@@ -392,7 +390,7 @@ async fn materialized_state(
 ) -> Result<AppState, BootstrapError> {
     let gateway =
         super::gateway_wiring::GatewayWiring::new(&database, &secret_resolver, &config).await;
-    let (plan, rows) = read_load_plan(&config, &database).await?;
+    let (plan, rows) = read_load_plan(&database).await?;
     let resolver = Arc::clone(&secret_resolver);
     let metering = gateway.metering.clone();
     let build_context = gateway.build_context.clone();
@@ -400,20 +398,14 @@ async fn materialized_state(
         .list()
         .await
         .unwrap_or_default();
+    let injected_set = injected.is_some();
     // Model loading blocks; keep it off the reactor.
     let (config, loaded, materialization) = tokio::task::spawn_blocking(move || {
-        let (config, mut base) = match injected {
-            Some(providers) => state::loaded_from_provider_set(config, &providers)
+        // Providers live in the database; only a test injects an already-built set.
+        let mut base = match injected {
+            Some(providers) => state::loaded_from_provider_set(&config, &providers)
                 .map_err(|error| BootstrapError::WorkerRuntime(error.to_string()))?,
-            None => {
-                let base = crate::providers::load_local_with_metering(
-                    &config,
-                    Some(&metering),
-                    &build_context,
-                )
-                .map_err(|_| ProviderStartupFailure::LocalLoad)?;
-                (config, base)
-            }
+            None => LoadedProviders::default(),
         };
         crate::providers::gateway_model::materialize_gateway_models(
             &gateway_models,
@@ -438,7 +430,7 @@ async fn materialized_state(
     })
     .await
     .map_err(|_| BootstrapError::StartupTask("provider_load"))??;
-    let state = AppState::new_with_database_runtime_snapshot_resolver_usage_and_gateway(
+    let mut state = AppState::new_with_database_runtime_snapshot_resolver_usage_and_gateway(
         config,
         loaded,
         Some(database),
@@ -450,6 +442,9 @@ async fn materialized_state(
             hub: gateway.hub,
         },
     );
+    if injected_set {
+        state.fallback_defaults = state::injected_defaults();
+    }
     bind_provider_health_observer(gateway.health_target, &state);
     let _ = state.llm_gateway_hub.reload_snapshot().await;
     Ok(state)
@@ -506,36 +501,6 @@ async fn managed_state(
     manager.warn_overrides_above_budget(&runtime_config.estimated_peak_bytes);
     state = state.with_runtime_manager(manager.clone());
     bind_provider_health_observer(gateway.health_target, &state);
-    let startup_deadline =
-        tokio::time::Instant::now() + Duration::from_millis(runtime_config.startup_timeout_ms);
-    for (kind, key) in startup_providers(&config) {
-        let failure = |cause: &'static str| ProviderStartupFailure::StartupProvider {
-            kind: kind.clone(),
-            key: key.clone(),
-            cause,
-        };
-        let snapshot = crate::providers::deployment_provider_snapshot(&config, &kind, &key)
-            .map_err(|_| failure("provider_snapshot_invalid"))?;
-        // OS memory can dip briefly (another build, page-out); retry until the startup deadline.
-        let lease = loop {
-            match manager
-                .acquire_deployment_until(snapshot.clone(), startup_deadline)
-                .await
-            {
-                Err(crate::services::provider_runtime::RuntimeError::MemoryPressure)
-                    if tokio::time::Instant::now() + Duration::from_secs(2) < startup_deadline =>
-                {
-                    warn!(%kind, %key, "startup provider waits for free memory");
-                    tokio::time::sleep(Duration::from_secs(2)).await;
-                }
-                result => break result.map_err(|error| failure(error.code()))?,
-            }
-        };
-        manager
-            .retain_deployment(lease.version())
-            .map_err(|error| failure(error.code()))?;
-        drop(lease);
-    }
     if let (Some(database), Some(prewarm)) = (&state.database, &state.provider_prewarm) {
         let selected: Vec<(i64,)> = database
             .selected_prewarm_templates()
@@ -597,36 +562,6 @@ fn bind_provider_health_observer(target: ProviderHealthTarget, state: &AppState)
     if let Ok(mut guard) = target.lock() {
         *guard = Some(state.provider_health.clone());
     }
-}
-
-/// Providers that must be ready before the server binds.
-///
-/// The deployment defaults for every kind, plus any TTS instance that asked to be preloaded. Each
-/// one is acquired here so its model files are installed and its runtime is resident: a deployment
-/// starts into a known-good state rather than making the first request pay for a download. A
-/// provider that fails to materialize is a startup failure, not a deferred surprise.
-pub fn startup_providers(config: &AppConfig) -> std::collections::BTreeSet<(String, String)> {
-    let defaults = &config.provider_defaults;
-    let mut required: std::collections::BTreeSet<(String, String)> = [
-        ("vad", &defaults.vad),
-        ("asr", &defaults.asr),
-        ("llm", &defaults.llm),
-        ("tts", &defaults.tts),
-    ]
-    .into_iter()
-    .map(|(kind, key)| (kind.to_owned(), key.clone()))
-    .collect();
-    if config.vision.enabled
-        && let Some(key) = config.effective_vision_llm_id()
-    {
-        required.insert(("llm".to_owned(), key.to_owned()));
-    }
-    for (key, instance) in &config.providers.tts.instances {
-        if instance.preload() {
-            required.insert(("tts".to_owned(), key.clone()));
-        }
-    }
-    required
 }
 
 /// Memory is never a condition for starting: a vault that cannot open leaves `memory_core` empty.
@@ -803,7 +738,9 @@ async fn prepare_builtin_speaker(state: &mut AppState) {
     let threads = state.config.runtime.onnx.threads_for("campplus_sherpa");
     // Models are downloaded on the Admin web only (ADR 0171); without them the engine stays off
     // until the next start.
-    if crate::providers::assets::models_installed(crate::providers::speaker::ADAPTER_ID) != Some(true) {
+    if crate::providers::assets::models_installed(crate::providers::speaker::ADAPTER_ID)
+        != Some(true)
+    {
         warn!(
             subsystem = "voice.speaker",
             event = "builtin_speaker_model_missing",
@@ -844,16 +781,13 @@ async fn prepare_builtin_speaker(state: &mut AppState) {
     }
 }
 
-/// Derives the Provider Load Plan from the persisted graph plus the deployment's server provider
-/// defaults.  Requirements never come from `AppConfig::effective_agent`, whose overrides describe
+/// Derives the Provider Load Plan from the persisted graph plus the server provider defaults
+/// stored in the database.  Requirements never come from `AppConfig::effective_agent`, whose overrides describe
 /// a single process-local agent rather than database intent.
 async fn read_load_plan(
-    config: &AppConfig,
     database: &Database,
 ) -> Result<(ProviderLoadPlan, Vec<DesiredProvider>), BootstrapError> {
-    let plan = database
-        .provider_load_plan(&config.provider_defaults)
-        .await?;
+    let plan = database.provider_load_plan().await?;
     let rows = database.enabled_provider_rows().await?;
     Ok((plan, rows))
 }

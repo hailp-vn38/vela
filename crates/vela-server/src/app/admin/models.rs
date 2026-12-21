@@ -88,59 +88,13 @@ fn respond(request: &Request, result: Result<PackageStatus, PackageError>) -> Re
     }
 }
 
-/// Database providers and file-configured instances built on `adapter`.
+/// Database providers built on `adapter`.
 async fn used_by(state: &AppState, adapter: &str) -> Result<Vec<String>, ()> {
     let database = state.database.as_ref().ok_or(())?;
-    let mut keys = database
+    database
         .provider_keys_using_adapter(adapter)
         .await
-        .map_err(|_| ())?;
-    let providers = &state.config.providers;
-    let mut configured = |kind: &str, instances: Vec<(&String, &'static str)>| {
-        keys.extend(
-            instances
-                .into_iter()
-                .filter(|(_, instance_adapter)| *instance_adapter == adapter)
-                .map(|(key, _)| format!("config:{kind}:{key}")),
-        );
-    };
-    configured(
-        "vad",
-        providers
-            .vad
-            .instances
-            .iter()
-            .map(|(k, i)| (k, i.adapter()))
-            .collect(),
-    );
-    configured(
-        "asr",
-        providers
-            .asr
-            .instances
-            .iter()
-            .map(|(k, i)| (k, i.adapter()))
-            .collect(),
-    );
-    configured(
-        "tts",
-        providers
-            .tts
-            .instances
-            .iter()
-            .map(|(k, i)| (k, i.adapter()))
-            .collect(),
-    );
-    configured(
-        "speaker",
-        providers
-            .speaker
-            .instances
-            .iter()
-            .map(|(k, i)| (k, i.adapter()))
-            .collect(),
-    );
-    Ok(keys)
+        .map_err(|_| ())
 }
 
 fn unavailable(request: &Request) -> Response {

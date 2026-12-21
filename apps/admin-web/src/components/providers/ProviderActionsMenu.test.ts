@@ -6,7 +6,7 @@ import ProviderActionsMenu from './ProviderActionsMenu.vue'
 import PipelineActionsMenu from '@/components/pipeline/ProviderActionsMenu.vue'
 import ProviderDetailModal from '@/components/admin/ProviderDetailModal.vue'
 
-const provider = { id: 'config:llm:primary', name: 'Config', source: 'config' as const, type: 'llm' as const, adapter: 'openai', model: '', description: '', status: 'ready' as const }
+const provider = { id: 'gateway:cx/gpt-6-luna', name: 'Gateway', source: 'gateway' as const, type: 'llm' as const, adapter: 'openai', model: '', description: '', status: 'ready' as const }
 const global = { stubs: {
   ActionMenu: { template: '<div><slot /></div>' },
   MenuItem: { props: ['disabled'], emits: ['select'], template: `<button :disabled="disabled" @click="$emit('select')"><slot /></button>` },

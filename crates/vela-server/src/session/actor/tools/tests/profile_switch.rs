@@ -80,6 +80,7 @@ fn a_switch_that_keeps_the_capture_runtimes_leaves_their_leases_open() {
         ],
         &deployment(),
         &catalog,
+        &defaults(),
     )
     .expect("the default template resolves against the loaded catalog");
     let admitted = profile.into_admitted_profile();

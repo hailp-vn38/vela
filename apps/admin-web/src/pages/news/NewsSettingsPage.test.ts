@@ -35,7 +35,7 @@ describe('NewsSettingsPage.vue', () => {
     ])
     vi.mocked(newsApi.topics).mockResolvedValue([{ id: 5, slug: 'world', name: 'World' }])
     vi.mocked(newsApi.settings).mockResolvedValue({ refresh_times: ['06:00', '18:00'], timezone: 'UTC', target_language: 'vi', llm_enabled: true, llm_provider: '' })
-    vi.mocked(newsApi.llmProviders).mockResolvedValue([{ key: 'config:llm:openai_primary', name: 'openai_primary', model: 'gpt-x', is_default: true }, { key: 'backup', name: 'Backup', model: 'small', is_default: false }])
+    vi.mocked(newsApi.llmProviders).mockResolvedValue([{ key: 'openai_primary', name: 'openai_primary', model: 'gpt-x', is_default: true }, { key: 'backup', name: 'Backup', model: 'small', is_default: false }])
     vi.mocked(newsApi.updateSource).mockResolvedValue({ id: 3, name: 'Vela News', rss_url: 'https://news.example/feed', topic_id: 5, language: 'en', enabled: true, translate: 'auto', fetch_detail: true, content_selector: 'main', created_at: 1 })
     vi.mocked(newsApi.updateTopic).mockResolvedValue({ id: 5, slug: 'world', name: 'World News' })
     vi.mocked(newsApi.updateSettings).mockResolvedValue({ refresh_times: ['07:30'], timezone: 'Asia/Ho_Chi_Minh', target_language: 'vi', llm_enabled: false, llm_provider: 'backup' })

@@ -1,12 +1,10 @@
 //! Startup partition of database providers into required, optional and unbound sets.
 //!
 //! The plan is derived from the persisted Device → Agent → Template → Provider graph plus the
-//! deployment's server provider defaults.  It never consults `AppConfig::effective_agent`,
+//! server provider defaults stored in the database.  It never consults `AppConfig::effective_agent`,
 //! because a per-deployment agent override is not evidence that a database provider is needed.
 
 use std::collections::BTreeSet;
-
-use crate::config::ProviderDefaultsConfig;
 
 use crate::database::{Database, DatabaseError};
 
@@ -45,24 +43,6 @@ impl ProviderLoadPlan {
         plan
     }
 
-    /// Plan for a deployment whose database holds no provider rows: only the server provider
-    /// defaults are required, and they are already materialized by the local loader.
-    pub fn from_server_defaults(defaults: &ProviderDefaultsConfig) -> Self {
-        Self::new(
-            [
-                defaults.vad.as_str(),
-                defaults.asr.as_str(),
-                defaults.llm.as_str(),
-                defaults.tts.as_str(),
-                defaults.vision.as_deref().unwrap_or(""),
-            ]
-            .into_iter()
-            .filter(|key| !key.is_empty())
-            .map(str::to_owned),
-            [],
-        )
-    }
-
     pub fn requirement(&self, key: &str) -> ProviderLoadRequirement {
         if self.required.contains(key) {
             ProviderLoadRequirement::Required
@@ -90,10 +70,7 @@ impl Database {
     /// Reads the persisted graph once, before any runtime is constructed.  Two unions are enough:
     /// a provider referenced by an enabled Agent default Template is required, and one reachable
     /// only through enabled non-default assignments is an optional switch candidate.
-    pub async fn provider_load_plan(
-        &self,
-        defaults: &ProviderDefaultsConfig,
-    ) -> Result<ProviderLoadPlan, DatabaseError> {
+    pub async fn provider_load_plan(&self) -> Result<ProviderLoadPlan, DatabaseError> {
         let referenced = sqlx::query_as::<_, (String, i64)>(
             "SELECT DISTINCT p.key, ata.is_default \
              FROM template_provider_bindings b \
@@ -101,18 +78,16 @@ impl Database {
              JOIN agent_templates t ON t.id = b.template_id \
              JOIN agent_template_assignments ata ON ata.template_id = t.id \
              JOIN agents a ON a.id = ata.agent_id \
-             WHERE p.enabled = 1 AND t.enabled = 1 AND ata.enabled = 1 AND a.enabled = 1",
+             WHERE p.enabled = 1 AND t.enabled = 1 AND ata.enabled = 1 AND a.enabled = 1 \
+             UNION SELECT p.key, 1 FROM server_provider_defaults d \
+             JOIN providers p ON d.provider_source='database' AND p.id = d.provider_id \
+             WHERE p.enabled = 1",
         )
         .fetch_all(&self.pool)
         .await
         .map_err(crate::database::map_sqlx_error)?;
 
-        let plan = ProviderLoadPlan::from_server_defaults(defaults);
-        let mut required = plan
-            .required_keys()
-            .iter()
-            .cloned()
-            .collect::<Vec<String>>();
+        let mut required = Vec::new();
         let mut optional = Vec::new();
         for (key, is_default) in referenced {
             if is_default == 1 {
@@ -129,24 +104,15 @@ impl Database {
 mod tests {
     use super::*;
 
-    fn defaults() -> ProviderDefaultsConfig {
-        ProviderDefaultsConfig {
-            vad: "silero_default".into(),
-            asr: "gipformer_vi".into(),
-            llm: "openai_primary".into(),
-            tts: "zerotts_maichi".into(),
-            vision: None,
-        }
-    }
-
     #[test]
-    fn server_defaults_are_required_and_never_optional() {
-        let plan = ProviderLoadPlan::from_server_defaults(&defaults());
+    fn a_key_both_required_and_optional_is_required() {
+        let plan =
+            ProviderLoadPlan::new(["primary".to_owned()], ["primary".into(), "spare".into()]);
         assert_eq!(
-            plan.requirement("silero_default"),
+            plan.requirement("primary"),
             ProviderLoadRequirement::Required
         );
-        assert!(plan.optional_keys().is_empty());
+        assert_eq!(plan.requirement("spare"), ProviderLoadRequirement::Optional);
         assert_eq!(
             plan.requirement("unbound"),
             ProviderLoadRequirement::Unbound

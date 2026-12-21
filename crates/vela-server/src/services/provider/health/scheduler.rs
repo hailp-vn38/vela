@@ -12,10 +12,7 @@ use tokio_util::sync::CancellationToken;
 use crate::{
     config::AppConfig,
     database::Database,
-    providers::{
-        config_catalog::{ProviderOrigin, ProviderRef},
-        deployment_provider_snapshot,
-    },
+    providers::config_catalog::{ProviderOrigin, ProviderRef},
     services::{
         llm_usage::LlmUsageLedger,
         provider::health::{HealthSnapshot, HealthSource, HealthStatus, ProviderHealth},
@@ -241,17 +238,6 @@ async fn catalog_snapshot(
             catalog.push((provider, row.enabled));
         }
     }
-    for snapshot in crate::providers::config_catalog::deployment_snapshots(config) {
-        let provider = ProviderRef::parse(
-            &format!("config:{}:{}", snapshot.kind, snapshot.key),
-            Some(&snapshot.kind),
-        )
-        .map_err(|_| ())?;
-        if is_config_default(config, &snapshot.kind, &snapshot.key) {
-            active.insert(provider.public_key());
-        }
-        catalog.push((provider, true));
-    }
     if let Some(ledger) = ledger {
         let since = unix_seconds(SystemTime::now()).saturating_sub(
             i64::try_from(
@@ -266,20 +252,6 @@ async fn catalog_snapshot(
         active.extend(ledger.provider_keys_since(since).await.map_err(|_| ())?);
     }
     Ok((catalog, active))
-}
-
-fn is_config_default(config: &AppConfig, kind: &str, key: &str) -> bool {
-    let configured = match kind {
-        "llm" => {
-            config.provider_defaults.llm == key
-                || config.provider_defaults.vision.as_deref() == Some(key)
-        }
-        "vad" => config.provider_defaults.vad == key,
-        "asr" => config.provider_defaults.asr == key,
-        "tts" => config.provider_defaults.tts == key,
-        _ => false,
-    };
-    configured && deployment_provider_snapshot(config, kind, key).is_ok()
 }
 
 fn entry_is_stale(
@@ -356,7 +328,7 @@ mod tests {
     ) -> HealthEntry {
         HealthEntry {
             provider: ProviderRef {
-                origin: ProviderOrigin::Config,
+                origin: ProviderOrigin::Database,
                 kind: "llm".into(),
                 key: "primary".into(),
             },
@@ -373,7 +345,7 @@ mod tests {
     #[test]
     fn provider_health_active_schedule_uses_five_minute_interval_with_twenty_percent_jitter() {
         let provider = ProviderRef {
-            origin: ProviderOrigin::Config,
+            origin: ProviderOrigin::Database,
             kind: "llm".into(),
             key: "primary".into(),
         };

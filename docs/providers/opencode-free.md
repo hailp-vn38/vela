@@ -19,19 +19,7 @@ OpenCode also documents `https://opencode.ai/inference/openai/v1/chat/completion
 - All existing LLM request, generation-cancellation, timeout and quota boundaries remain in effect.
 - Tool calling uses the existing OpenAI-compatible bridge. A free upstream model may not support tools; this is deliberately *not* advertised as a universal capability.
 
-## Deployment configuration
-
-```toml
-[provider_defaults]
-llm = "opencode"
-
-[providers.llm.instances.opencode]
-adapter = "opencode_free"
-model = "nemotron-3-ultra-free"
-timeout_ms = 60000
-```
-
-Configure the other defaults as normal; this snippet only shows the LLM slot. When the provider runtime manager is enabled, no memory estimate is needed for this adapter: a remote adapter reserves 64 MiB by default.
+When the provider runtime manager is enabled, no memory estimate is needed for this adapter: a remote adapter reserves 64 MiB by default.
 
 ## Database / Admin Web
 

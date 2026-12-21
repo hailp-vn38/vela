@@ -53,15 +53,21 @@ fn deployment() -> AppConfig {
             [server]
             bind = "127.0.0.1:0"
             public_ws_url = "ws://127.0.0.1:0/voice/v1/"
-
-            [provider_defaults]
-            vad = "vad"
-            asr = "asr"
-            llm = "llm"
-            tts = "tts"
             "#,
     )
     .expect("the fixture configuration is valid")
+}
+
+/// The server defaults every Template fixture falls back to.
+fn defaults() -> EffectiveProviderBindings {
+    EffectiveProviderBindings {
+        vad: "vad".to_owned(),
+        asr: "asr".to_owned(),
+        llm: "llm".to_owned(),
+        tts: "tts".to_owned(),
+        vision: None,
+        speaker: None,
+    }
 }
 
 fn worker() -> WorkerRuntimeConfig {
@@ -180,6 +186,7 @@ pub(super) fn admitted_actor(catalog: &RuntimeCatalog) -> SessionActor {
         ],
         &deployment(),
         catalog,
+        &defaults(),
     )
     .expect("the default template resolves against the loaded catalog");
     let admitted = profile.into_admitted_profile();
@@ -312,6 +319,7 @@ pub(super) fn session_with_external_mcp(external_mcp: SessionExternalMcp) -> Ses
         &[candidate(1, "primary", "primary prompt", "llm", "vad")],
         &deployment(),
         &catalog,
+        &defaults(),
     )
     .expect("the default template resolves against the loaded catalog");
     let admitted = profile
@@ -776,19 +784,6 @@ fn switch_manager(
         Arc::new(crate::services::provider::runtime::FixedMemoryProbe::large()),
     )
     .unwrap()
-}
-
-struct SwitchSpeaker;
-impl crate::providers::speaker::SpeakerProvider for SwitchSpeaker {
-    fn dimension(&self) -> usize {
-        2
-    }
-    fn extract(
-        &mut self,
-        _: &crate::audio::PcmF32Mono,
-    ) -> Result<Vec<f32>, crate::providers::speaker::SpeakerError> {
-        Ok(vec![1.0, 0.0])
-    }
 }
 
 mod external_mcp;

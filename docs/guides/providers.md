@@ -27,54 +27,37 @@ Provider là adapter thực thi một năng lực: **VAD, ASR, LLM, TTS** (và `
 
 Registry được biên dịch sẵn vào binary ([ADR 0043](../adr/0043-compile-time-provider-registry.md)): thêm adapter mới cần build lại. Xem danh mục và khả năng thực tế qua `GET /api/admin/provider-adapters`.
 
-## 2. Hai nguồn provider
+## 2. Provider nằm trong DB
 
-| Nguồn | Khai báo ở | Sửa ở đâu | Khóa |
-| --- | --- | --- | --- |
-| `config` | `[providers.<kind>.instances.<id>]` trong `config.toml` | File cấu hình, cần restart | `config:<kind>:<id>` |
-| `database` | Studio / `POST /providers` | Studio, áp dụng không restart | khóa do bạn đặt |
+Provider được tạo và sửa trên Studio (hoặc `POST /providers`), lưu trong DB và áp dụng không cần restart. File config không khai báo provider ([ADR 0171](../adr/0171-web-managed-models-and-providers.md)).
 
-- Provider `config` là **chỉ đọc** trong Admin (sửa/xóa trả 409 `config_provider_readonly`). Credential và endpoint không bao giờ được trả về.
-- Provider `database` có credential mã hóa; cần khóa credential trước ([deployment](../operations/deployment.md), [security](../operations/security-hardening.md)).
-- Binding tới provider `config` yêu cầu bật `provider_runtime` (managed mode).
+- Credential của provider được mã hóa; cần khóa credential trước ([deployment](../operations/deployment.md), [security](../operations/security-hardening.md)). Credential và endpoint không bao giờ được trả về.
+- Model Gateway hiện trong danh sách provider LLM với khóa `gateway:<model>`, chỉ đọc ở đây và được sửa trên trang LLM Gateway.
 
 ## 3. Cách chọn provider cho một cuộc hội thoại
 
 Thứ tự ưu tiên khi admit một phiên:
 
 1. **Template binding**: `PUT /templates/{key}/providers/{kind}` với `{"provider_key": "…"}` và header `If-Match: "<revision>"`.
-2. Slot chưa bind: dùng **`[provider_defaults]`** (vad/asr/llm/tts).
+2. Slot chưa bind: dùng **provider mặc định của server**, chọn ở mục *Server default providers* trên trang Providers (`PUT /provider-defaults/{type}`).
 3. Slot speaker chưa bind: không có speaker.
 
-Binding tới provider đã biến mất thì phiên mới bị **từ chối** (fail closed); chỉ slot chưa bind mới thừa hưởng mặc định. Device có thể ghi đè Template riêng; Agent có Template mặc định.
+Binding tới provider đã biến mất thì phiên mới bị **từ chối** (fail closed); chỉ slot chưa bind mới thừa hưởng mặc định. Device có thể ghi đè Template riêng; Agent có Template mặc định. Không tắt hoặc xóa được provider đang là mặc định.
 
-## 4. Thêm provider mới (cấu hình)
+## 4. Thêm provider mới
 
-Ví dụ LLM trong `config.toml`:
+Studio: Providers → Add → chọn adapter; điền cấu hình và credential; dùng **Test** trước khi lưu ("draft" test chạy trên bản nháp chưa lưu). Adapter local chỉ chọn được khi gói model của nó đã được tải trên trang Models. Tham số từng adapter: [configuration.md](../reference/configuration.md#provider-và-provider-mặc-định).
 
-```toml
-[providers.llm.instances.openai_primary]
-adapter  = "openai"
-api_key  = ""          # điền khóa; hoặc dùng provider database để mã hóa
-base_url = "https://api.openai.com/v1"
-model    = "model-name"
-
-[provider_defaults]
-llm = "openai_primary"
-```
-
-TTS local: đặt `adapter`, `voice`, `preload` tùy ý; `[workers.tts].max_workers ≥ 2` mới bật Background TTS. Tham số từng adapter: [configuration.md](../reference/configuration.md#providersinstances).
-
-Qua Studio: Providers → Add → chọn adapter; điền cấu hình và credential; dùng **Test** trước khi lưu ("draft" test chạy trên bản nháp chưa lưu).
+TTS local: `[workers.tts].max_workers ≥ 2` mới bật Background TTS.
 
 ## 5. Model assets
 
 Mỗi provider local sở hữu asset của nó ([ADR 0076](../adr/0076-provider-owned-model-assets.md)):
 
-- Khi khởi động, server tải file thiếu vào `models/<KIND>/<provider>` cho **mọi provider local được khai báo**, kể cả không mặc định; file đã có và khác 0 byte được tái dùng, không kiểm checksum.
+- Gói model của mỗi adapter local được tải trên trang Models của Admin web, kèm tiến độ; server không tải model lúc start ([ADR 0171](../adr/0171-web-managed-models-and-providers.md)).
 - Provider remote không tải gì.
-- Không chuẩn bị được asset hoặc dựng runtime bắt buộc thì startup thất bại.
-- `POST /providers/{key}/prepare` chuẩn bị chủ động; `preload = true` giữ TTS nóng trước bind.
+- Thiếu file model thì provider đó không nạp được cho tới khi tải lại; server vẫn start.
+- `POST /providers/{key}/prepare` nạp runtime chủ động.
 
 ## 6. Kiểm thử
 

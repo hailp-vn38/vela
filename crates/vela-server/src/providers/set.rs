@@ -1,5 +1,7 @@
 use std::sync::Arc;
 
+use crate::config::{SileroOnnxConfig, VadInstanceConfig};
+
 use crate::providers::{
     AsrError, AsrProvider, AsrSession, LlmProvider, TtsProvider, VadProvider, asr::UnavailableAsr,
     llm::UnavailableLlm, tts::UnavailableTts, vad::UnavailableVad,
@@ -11,6 +13,7 @@ pub struct ProviderSet {
     vad: Arc<dyn VadProvider>,
     llm: Arc<dyn LlmProvider>,
     tts: Arc<dyn TtsProvider>,
+    vad_timing: VadInstanceConfig,
 }
 
 impl ProviderSet {
@@ -29,7 +32,21 @@ impl ProviderSet {
         llm: Arc<dyn LlmProvider>,
         tts: Arc<dyn TtsProvider>,
     ) -> Self {
-        Self { asr, vad, llm, tts }
+        Self {
+            asr,
+            vad,
+            llm,
+            tts,
+            vad_timing: VadInstanceConfig::SileroOnnx(SileroOnnxConfig::default()),
+        }
+    }
+    /// Segments speech with the timing of `vad` instead of the Silero defaults.
+    pub fn with_vad_timing(mut self, vad: VadInstanceConfig) -> Self {
+        self.vad_timing = vad;
+        self
+    }
+    pub(crate) fn vad_timing(&self) -> &VadInstanceConfig {
+        &self.vad_timing
     }
     pub fn open_asr(&self) -> Result<Box<dyn AsrSession>, AsrError> {
         self.asr.open()

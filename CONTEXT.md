@@ -299,7 +299,7 @@ An asset download writes to `<target>.part`, checks for non-zero size, then atom
 _Avoid_: partial final file, unlocked concurrent download
 
 **Typed Provider Configuration**:
-Configuration selecting an adapter through `[providers.<kind>].adapter` and placing concrete configuration under a table with the adapter's name; startup accepts only a table matching an adapter compiled into the binary.
+Configuration selecting an adapter through `adapter` and placing the adapter's own options beside it, as a provider's stored configuration or a benchmark's `[providers.<kind>.instances.<id>]` table; only an adapter compiled into the binary is accepted.
 _Avoid_: adapter_config table, compatibility parser, runtime provider discovery
 
 **Worker Runtime Configuration**:

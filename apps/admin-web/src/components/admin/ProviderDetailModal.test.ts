@@ -14,7 +14,7 @@ const provider: ProviderInstance = {
   credential: { id: 'cred', masked_key: 'sk-***abcd', key_version: 1, status: 'active' },
 }
 
-async function page(extra: { source?: 'config'; focusTest?: boolean } = {}) {
+async function page(extra: { source?: 'gateway'; focusTest?: boolean } = {}) {
   setLocale('en')
   const router = createRouter({ history: createMemoryHistory(), routes: [
     { path: '/', component: { template: '<div />' } },
@@ -62,7 +62,7 @@ describe('Provider instance inspection', () => {
   })
 
   it('keeps server-managed instances locked while allowing saved diagnostics', async () => {
-    const { wrapper } = await page({ source: 'config' })
+    const { wrapper } = await page({ source: 'gateway' })
     try {
       const edit = wrapper.findAll('button').find((item) => item.text() === 'Edit')!
       expect(edit.attributes('disabled')).toBeDefined()

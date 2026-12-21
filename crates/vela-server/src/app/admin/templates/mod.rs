@@ -265,24 +265,6 @@ pub(super) async fn bind_template_provider(
         Ok(value) => value,
         Err(()) => return error(&request, StatusCode::BAD_REQUEST, "invalid_provider"),
     };
-    if reference.origin == crate::providers::config_catalog::ProviderOrigin::Config {
-        let Ok(snapshot) = reference.snapshot(&state.config) else {
-            return error(&request, StatusCode::BAD_REQUEST, "invalid_provider");
-        };
-        if let Err(code) = crate::providers::llm::validate_template_provider_capability(
-            &provider_type,
-            &snapshot.config_json,
-        ) {
-            return error(&request, StatusCode::BAD_REQUEST, code);
-        }
-        if state.provider_runtime_manager.is_none() {
-            return error(
-                &request,
-                StatusCode::CONFLICT,
-                "config_provider_requires_managed_runtime",
-            );
-        }
-    }
     let template_id = match database
         .bind_template_provider(&key, &provider_type, &reference, expected, id(&request))
         .await

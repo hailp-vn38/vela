@@ -1,7 +1,7 @@
 use crate::{
-    config::{AppConfig, SileroOnnxConfig, VadInstanceConfig},
+    config::AppConfig,
     database::{
-        Database, DesiredProvider, DeviceAdmissionError, EnrollmentCleaner,
+        Database, DeviceAdmissionError, EnrollmentCleaner,
         history::{HistoryArchive, HistoryWriter, HistoryWriterMetrics, TranscriptCapture},
         secrets::{EnvSecretResolver, SecretResolver},
     },
@@ -138,7 +138,10 @@ pub struct AppState {
     /// Identity of this process incarnation, pinned into enrollment drafts as provenance so a
     /// restart can detect a stale runtime and repin a still-compatible draft.
     pub runtime_id: String,
-    pub(crate) deployment_snapshots: Vec<DesiredProvider>,
+    /// Providers a session falls back to when neither its Template nor a stored server default
+    /// names one. Empty in a deployment, where defaults live in the database (ADR 0171); an
+    /// injected test ProviderSet points every type at its single `test` instance.
+    pub(crate) fallback_defaults: crate::config::EffectiveProviderBindings,
     pub(crate) provider_prewarm: Option<Arc<crate::services::provider_prewarm::ProviderPrewarm>>,
     pub config: Arc<AppConfig>,
     pub providers: Arc<ProviderCatalog>,
@@ -354,11 +357,10 @@ impl AppState {
             provider_runtime_manager: self.provider_runtime_manager.clone(),
             database_runtime_snapshot: self.database_runtime_snapshot.clone(),
             runtimes: self.runtimes.clone(),
-            required_providers: self.config.provider_defaults.effective_bindings(),
+            required_providers: self.fallback_defaults.clone(),
             startup_complete: !(enrollment.enabled
                 && enrollment.transport == crate::config::EnrollmentTransport::Websocket
                 && self.enrollment_runtime.is_none()),
-            managed_deployment: !self.deployment_snapshots.is_empty(),
         }
     }
 
@@ -374,37 +376,18 @@ impl AppState {
         }))
     }
 
+    /// The first loaded LLM runtime, by key, that carries the `vision` capability tag.
     pub fn bound_vision_runtime(&self) -> Option<Arc<LlmRuntime>> {
         use crate::providers::LlmCapabilityTag;
-        let resolve = |id: &str| -> Option<Arc<LlmRuntime>> {
-            let runtime = self
-                .provider_runtime_manager
-                .as_ref()
-                .and_then(|manager| manager.deployment_llm_runtime(id))
-                .or_else(|| self.runtimes.llm(id).ok())?;
+        let mut keys: Vec<&str> = self.runtimes.llm.keys().map(String::as_str).collect();
+        keys.sort_unstable();
+        keys.into_iter().find_map(|id| {
+            let runtime = self.runtimes.llm(id).ok()?;
             runtime
                 .provider()
                 .supports_tag(LlmCapabilityTag::Vision)
                 .then_some(runtime)
-        };
-        if let Some(runtime) = self
-            .config
-            .provider_defaults
-            .vision
-            .as_deref()
-            .and_then(resolve)
-        {
-            return Some(runtime);
-        }
-        if let Some(runtime) = resolve(&self.config.provider_defaults.llm) {
-            return Some(runtime);
-        }
-        if let Some(runtime) = self.config.effective_vision_llm_id().and_then(resolve) {
-            return Some(runtime);
-        }
-        let mut keys: Vec<&str> = self.runtimes.llm.keys().map(String::as_str).collect();
-        keys.sort_unstable();
-        keys.into_iter().find_map(resolve)
+        })
     }
 
     /// Deterministic public-HTTP seam: it injects only the already-built Vision LLM runtime,
@@ -419,7 +402,6 @@ impl AppState {
         let instance_id = instance_id.into();
         let config = Arc::make_mut(&mut self.config);
         config.vision.enabled = true;
-        config.provider_defaults.vision = Some(instance_id.clone());
         Arc::make_mut(&mut self.runtimes).llm.insert(
             instance_id,
             Arc::new(LlmRuntime::new(provider, concurrency, timeout)),
@@ -678,7 +660,6 @@ impl AppState {
                         assignments: &graph.assignments,
                         config: &self.config,
                         manager,
-                        deployment_snapshots: &self.deployment_snapshots,
                     },
                 )
                 .await
@@ -692,6 +673,7 @@ impl AppState {
                     &graph.assignments,
                     &self.config,
                     &self.runtimes,
+                    &self.session_defaults(&graph.server_defaults),
                 )
                 .map_err(|ProfileUnavailable| SessionProfileAdmissionError::ProfileUnavailable)?
             };
@@ -706,17 +688,39 @@ impl AppState {
         Ok(profile.with_external_mcp(external_mcp))
     }
 
+    /// The fallback defaults with each stored server default in place of its type.
+    fn session_defaults(
+        &self,
+        stored: &[crate::database::admission::AdmittedProviderBinding],
+    ) -> crate::config::EffectiveProviderBindings {
+        let mut defaults = self.fallback_defaults.clone();
+        for binding in stored {
+            let Some((key, _)) = server_default_slot(binding) else {
+                continue;
+            };
+            match binding.provider_type.as_str() {
+                "vad" => defaults.vad = key,
+                "asr" => defaults.asr = key,
+                "llm" => defaults.llm = key,
+                "tts" => defaults.tts = key,
+                _ => {}
+            }
+        }
+        defaults
+    }
+
     async fn prepare_server_default(
         &self,
         mut profile: EffectiveSessionProfile,
         defaults: &[crate::database::admission::AdmittedProviderBinding],
     ) -> Result<EffectiveSessionProfile, SessionProfileAdmissionError> {
+        // Without a runtime manager the providers are already loaded and resolved by key.
         if !matches!(profile.source, crate::session::ProfileSource::ServerDefault)
-            || (self.deployment_snapshots.is_empty() && defaults.is_empty())
+            || defaults.is_empty()
+            || self.provider_runtime_manager.is_none()
         {
             return Ok(profile);
         }
-        // A default stored in the database replaces the config file's default of its type.
         let mut stored = Vec::with_capacity(defaults.len());
         for binding in defaults {
             let (key, snapshot) = server_default_slot(binding)
@@ -729,9 +733,7 @@ impl AppState {
                 _ => continue,
             };
             slot.clone_from(&key);
-            if let Some(snapshot) = snapshot {
-                stored.push((binding.provider_type.as_str(), snapshot));
-            }
+            stored.push((binding.provider_type.as_str(), snapshot));
         }
         let manager = self
             .provider_runtime_manager
@@ -740,29 +742,18 @@ impl AppState {
         let deadline = manager.admission_deadline();
         let mut catalog = RuntimeCatalog::default();
         let mut leases = Vec::with_capacity(4);
-        for (kind, key) in [
-            ("vad", &profile.providers.vad),
-            ("asr", &profile.providers.asr),
-            ("llm", &profile.providers.llm),
-            ("tts", &profile.providers.tts),
-        ] {
+        // Every type needs a stored default: the database is the only source of providers.
+        for kind in ["vad", "asr", "llm", "tts"] {
+            let (_, snapshot) = stored
+                .iter()
+                .find(|(slot, _)| *slot == kind)
+                .ok_or(SessionProfileAdmissionError::ProfileUnavailable)?;
+            let snapshot = snapshot.as_ref().clone();
             let lease =
-                if let Some((_, snapshot)) = stored.iter().find(|(slot, _)| *slot == kind) {
-                    let snapshot = snapshot.as_ref().clone();
-                    if snapshot.adapter == crate::providers::gateway_model::GATEWAY_MODEL_ADAPTER {
-                        manager.acquire_gateway_until(snapshot, deadline).await
-                    } else {
-                        manager.acquire_until(snapshot, deadline).await
-                    }
+                if snapshot.adapter == crate::providers::gateway_model::GATEWAY_MODEL_ADAPTER {
+                    manager.acquire_gateway_until(snapshot, deadline).await
                 } else {
-                    let snapshot = self
-                        .deployment_snapshots
-                        .iter()
-                        .find(|row| row.kind == kind && row.key == *key)
-                        .ok_or(SessionProfileAdmissionError::ProfileUnavailable)?;
-                    manager
-                        .acquire_deployment_until(snapshot.clone(), deadline)
-                        .await
+                    manager.acquire_until(snapshot, deadline).await
                 }
                 .map_err(SessionProfileAdmissionError::Runtime)?;
             let resident = lease
@@ -821,18 +812,11 @@ impl AppState {
             .with_runtime_manager(Arc::clone(&manager)),
         );
         self.provider_prewarm = self.database.as_ref().and_then(|database| {
-            crate::services::provider_prewarm::ProviderPrewarm::start(
-                database.clone(),
-                &manager,
-                self.config.clone(),
-            )
+            crate::services::provider_prewarm::ProviderPrewarm::start(database.clone(), &manager)
         });
-        self.deployment_snapshots =
-            crate::providers::config_catalog::deployment_snapshots(&self.config);
         self.provider_runtime_manager = Some(manager);
         self.provider_health = crate::services::provider::health::ProviderHealth::new(Arc::new(
             crate::services::provider::health::ProductionProber::new(
-                Arc::clone(&self.config),
                 self.database.clone(),
                 Arc::clone(&self.secret_resolver),
                 self.provider_runtime_manager.clone(),
@@ -1031,7 +1015,6 @@ impl AppState {
         lifecycle.observe_inference_api(&inference_api);
         let provider_health = crate::services::provider::health::ProviderHealth::new(Arc::new(
             crate::services::provider::health::ProductionProber::new(
-                Arc::clone(&config),
                 database.clone().map(Arc::new),
                 Arc::clone(&secret_resolver),
                 None,
@@ -1096,7 +1079,7 @@ impl AppState {
             web_assistant: Arc::new(Default::default()),
             admin_auth,
             runtime_id: format!("vela-server-{}", uuid::Uuid::new_v4()),
-            deployment_snapshots: Vec::new(),
+            fallback_defaults: crate::config::EffectiveProviderBindings::default(),
             provider_prewarm: None,
             active_turn_limiter: Arc::new(ActiveTurnLimiter::new(config.limits.max_active_turns)),
             pilot_admission,
@@ -1244,16 +1227,18 @@ impl AppState {
         secret_resolver: Arc<dyn SecretResolver>,
         lifecycle: Arc<RuntimeLifecycle>,
     ) -> Self {
-        let (config, loaded) = loaded_from_provider_set(config, &providers)
+        let loaded = loaded_from_provider_set(&config, &providers)
             .expect("test provider set must use a valid worker runtime configuration");
-        Self::new_with_database_runtime_snapshot_resolver_and_shutdown(
+        let mut state = Self::new_with_database_runtime_snapshot_resolver_and_shutdown(
             config,
             loaded,
             database,
             None,
             secret_resolver,
             lifecycle,
-        )
+        );
+        state.fallback_defaults = injected_defaults();
+        state
     }
 }
 
@@ -1310,28 +1295,34 @@ fn shared_external_mcp(
     }
 }
 
+/// Key of the single instance an injected ProviderSet is published under.
+const INJECTED_PROVIDER_KEY: &str = "test";
+
+/// Every type falls back to the injected `test` instance.
+pub(super) fn injected_defaults() -> crate::config::EffectiveProviderBindings {
+    let id = INJECTED_PROVIDER_KEY.to_owned();
+    crate::config::EffectiveProviderBindings {
+        vad: id.clone(),
+        asr: id.clone(),
+        llm: id.clone(),
+        tts: id,
+        vision: None,
+        speaker: None,
+    }
+}
+
 /// Publishes an injected ProviderSet as already-loaded runtime under the single `test` instance
 /// id.  Deterministic routers use it so no model is ever prepared in a test process.
 pub(super) fn loaded_from_provider_set(
-    mut config: AppConfig,
+    config: &AppConfig,
     providers: &ProviderSet,
-) -> Result<(AppConfig, LoadedProviders), WorkerRuntimeConstructionError> {
-    let id = "test".to_owned();
-    config.provider_defaults.vad = id.clone();
-    config.provider_defaults.asr = id.clone();
-    config.provider_defaults.llm = id.clone();
-    config.provider_defaults.tts = id.clone();
-    config
-        .providers
-        .vad
-        .instances
-        .entry(id.clone())
-        .or_insert_with(|| VadInstanceConfig::SileroOnnx(SileroOnnxConfig::default()));
+) -> Result<LoadedProviders, WorkerRuntimeConstructionError> {
+    let id = INJECTED_PROVIDER_KEY.to_owned();
     let vad = providers.vad_provider();
     let asr = providers.asr_provider();
     let llm = providers.llm_provider();
     let tts = providers.tts_provider();
-    let capacity = crate::providers::capacity::CapacityPlan::new(&config);
+    let capacity = crate::providers::capacity::CapacityPlan::new(config);
     let vad_runtime = Arc::new(VadWorkerRuntime::on_demand(
         Arc::clone(&vad),
         capacity.worker(WorkerPool::Vad, None),
@@ -1349,32 +1340,29 @@ pub(super) fn loaded_from_provider_set(
         Arc::clone(&tts),
         capacity.worker(WorkerPool::Tts, None),
     )?);
-    let (segmenter, pre_roll) = crate::providers::vad_timing(&config.providers.vad.instances[&id]);
-    Ok((
-        config,
-        LoadedProviders {
-            providers: ProviderCatalog {
-                vad: HashMap::from([(id.clone(), vad)]),
-                asr: HashMap::from([(id.clone(), asr)]),
-                llm: HashMap::from([(id.clone(), llm)]),
-                tts: HashMap::from([(id.clone(), tts)]),
-            },
-            runtimes: RuntimeCatalog {
-                speaker: HashMap::new(),
-                vad: HashMap::from([(
-                    id.clone(),
-                    crate::providers::LoadedVad {
-                        runtime: vad_runtime,
-                        segmenter,
-                        pre_roll_samples: pre_roll,
-                    },
-                )]),
-                asr: HashMap::from([(id.clone(), asr_runtime)]),
-                llm: HashMap::from([(id.clone(), llm_runtime)]),
-                tts: HashMap::from([(id, tts_runtime)]),
-            },
+    let (segmenter, pre_roll) = crate::providers::vad_timing(providers.vad_timing());
+    Ok(LoadedProviders {
+        providers: ProviderCatalog {
+            vad: HashMap::from([(id.clone(), vad)]),
+            asr: HashMap::from([(id.clone(), asr)]),
+            llm: HashMap::from([(id.clone(), llm)]),
+            tts: HashMap::from([(id.clone(), tts)]),
         },
-    ))
+        runtimes: RuntimeCatalog {
+            speaker: HashMap::new(),
+            vad: HashMap::from([(
+                id.clone(),
+                crate::providers::LoadedVad {
+                    runtime: vad_runtime,
+                    segmenter,
+                    pre_roll_samples: pre_roll,
+                },
+            )]),
+            asr: HashMap::from([(id.clone(), asr_runtime)]),
+            llm: HashMap::from([(id.clone(), llm_runtime)]),
+            tts: HashMap::from([(id, tts_runtime)]),
+        },
+    })
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -1387,22 +1375,13 @@ pub(super) enum WorkerRuntimeConstructionError {
     Tts(#[from] crate::workers::TtsWorkerError),
 }
 
-/// The profile key and, for a database or Gateway default, the snapshot to acquire. A config
-/// default resolves through the deployment snapshots under its plain key. None refuses admission.
+/// The profile key and snapshot of a stored default. None refuses admission.
 fn server_default_slot(
     binding: &crate::database::admission::AdmittedProviderBinding,
-) -> Option<(String, Option<Arc<crate::database::DesiredProvider>>)> {
-    if !binding.provider_enabled {
-        return None;
-    }
-    if let Some(snapshot) = &binding.snapshot {
-        return Some((snapshot.key.clone(), Some(Arc::clone(snapshot))));
-    }
-    let reference = crate::providers::config_catalog::ProviderRef::parse(
-        &binding.provider_key,
-        Some(&binding.provider_type),
-    )
-    .ok()?;
-    (reference.origin == crate::providers::config_catalog::ProviderOrigin::Config)
-        .then_some((reference.key, None))
+) -> Option<(String, Arc<crate::database::DesiredProvider>)> {
+    let snapshot = binding
+        .snapshot
+        .as_ref()
+        .filter(|_| binding.provider_enabled)?;
+    Some((snapshot.key.clone(), Arc::clone(snapshot)))
 }

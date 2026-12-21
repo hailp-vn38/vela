@@ -12,9 +12,8 @@ use vela_server::{
     app::{BootstrapError, ProviderStartupFailure, Startup, bootstrap_with_providers},
     config::{
         AdminApiConfig, AppConfig, AudioConfig, AuthConfig, BargeInConfig, DatabaseConfig,
-        DeploymentConfig, LimitsConfig, LlmConfig, McpConfig, ProviderDefaultsConfig,
-        ProvidersConfig, RuntimeConfig, ServerConfig, SpeechOutputConfig, TtsConfig, VisionConfig,
-        WebsocketConfig, WorkersConfig,
+        DeploymentConfig, LimitsConfig, LlmConfig, McpConfig, RuntimeConfig, ServerConfig,
+        SpeechOutputConfig, TtsConfig, VisionConfig, WebsocketConfig, WorkersConfig,
     },
     database::{
         Database,
@@ -53,14 +52,6 @@ fn config(url: String) -> AppConfig {
         audio: AudioConfig::default(),
         websocket: WebsocketConfig::default(),
         limits: LimitsConfig::default(),
-        provider_defaults: ProviderDefaultsConfig {
-            vad: "test".into(),
-            asr: "test".into(),
-            llm: "test".into(),
-            tts: "test".into(),
-            vision: None,
-        },
-        providers: ProvidersConfig::default(),
         workers: WorkersConfig::default(),
         deployment: DeploymentConfig::default(),
         runtime: RuntimeConfig::default(),

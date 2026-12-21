@@ -29,8 +29,6 @@ struct DefaultItem {
     kind: &'static str,
     /// The stored default as a provider reference, or null when none is stored.
     provider_key: Option<String>,
-    /// The config file's default for this type, used while none is stored.
-    config_default: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -46,7 +44,6 @@ async fn list_defaults(State(state): State<AppState>, request: Request) -> Respo
     let Ok(stored) = database.server_provider_defaults().await else {
         return unavailable(&request);
     };
-    let file = state.config.provider_defaults.effective_bindings();
     let items: Vec<DefaultItem> = DEFAULT_TYPES
         .into_iter()
         .map(|kind| DefaultItem {
@@ -55,14 +52,6 @@ async fn list_defaults(State(state): State<AppState>, request: Request) -> Respo
                 .iter()
                 .find(|(stored_kind, _)| stored_kind == kind)
                 .map(|(_, key)| key.clone()),
-            config_default: Some(match kind {
-                "vad" => &file.vad,
-                "asr" => &file.asr,
-                "llm" => &file.llm,
-                _ => &file.tts,
-            })
-            .filter(|key| !key.is_empty())
-            .map(|key| format!("config:{kind}:{key}")),
         })
         .collect();
     Json(serde_json::json!({ "items": items })).into_response()

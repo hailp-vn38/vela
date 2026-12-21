@@ -1,9 +1,9 @@
 //! Offline native pool readiness measurement; run under an OS peak-RSS measurement tool.
 use std::{sync::Arc, time::Instant};
 use vela_server::{
-    config::AppConfig,
-    database::secrets::EnvSecretResolver,
-    providers::{compiled_provider_adapter_registry, deployment_provider_snapshot},
+    config::{AppConfig, BenchmarkTarget, DeclaredProviders},
+    database::{DesiredProvider, secrets::EnvSecretResolver},
+    providers::compiled_provider_adapter_registry,
     services::provider_runtime::{FactoryMaterializer, RuntimeMaterializer},
     workers::WorkerSupervisor,
 };
@@ -33,6 +33,37 @@ fn resident_bytes() -> u64 {
     output.parse::<u64>().unwrap_or(0).saturating_mul(1024)
 }
 
+/// The provider the qualification config declares under `[providers.<kind>.instances.<key>]`, as
+/// the credential-free snapshot a database row would give.
+fn declared_snapshot(
+    declared: &DeclaredProviders,
+    kind: &str,
+    key: &str,
+) -> Option<DesiredProvider> {
+    let providers = &declared.providers;
+    let value = match kind {
+        "speaker" => serde_json::to_value(providers.speaker.instances.get(key)?),
+        "vad" => serde_json::to_value(providers.vad.instances.get(key)?),
+        "asr" => serde_json::to_value(providers.asr.instances.get(key)?),
+        "llm" => serde_json::to_value(providers.llm.instances.get(key)?),
+        "tts" => serde_json::to_value(providers.tts.instances.get(key)?),
+        _ => return None,
+    }
+    .ok()?;
+    let mut object = value.as_object()?.clone();
+    let adapter = object.remove("adapter")?.as_str()?.to_owned();
+    object.remove("preload");
+    Some(DesiredProvider {
+        id: 0,
+        key: key.into(),
+        kind: kind.into(),
+        adapter,
+        config_json: serde_json::to_string(&object).ok()?,
+        secret_ref: None,
+        revision: 1,
+    })
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = parse_args(std::env::args().skip(1))?;
     let mut positional = args.positional.iter();
@@ -41,10 +72,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let key = positional.next().expect("validated positional arguments");
     let client_only = args.client_only;
     let hold_ms = args.hold_ms;
-    let config =
-        AppConfig::parse_and_resolve(config_path).map_err(|_| "invalid qualification config")?;
-    let snapshot = deployment_provider_snapshot(&config, kind, key)
-        .map_err(|_| "invalid qualification provider")?;
+    let target = match kind.as_str() {
+        "vad" => BenchmarkTarget::VadProvider,
+        "llm" => BenchmarkTarget::LlmProvider,
+        "tts" => BenchmarkTarget::TtsProvider,
+        _ => BenchmarkTarget::AsrProvider,
+    };
+    let (config, declared) = AppConfig::load_for_benchmark(config_path, target)
+        .map_err(|_| "invalid qualification config")?;
+    let snapshot =
+        declared_snapshot(&declared, kind, key).ok_or("invalid qualification provider")?;
     if !client_only
         && compiled_provider_adapter_registry()
             .registration(&snapshot.adapter)

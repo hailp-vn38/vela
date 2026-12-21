@@ -49,45 +49,6 @@ fn one_materialization_ensures_its_provider_assets() {
     );
 }
 
-/// Startup acquires the deployment default of every kind, so a deployment enters a known-good
-/// state: every default provider has its model files installed and its runtime resident before the
-/// server binds. It does not verify checksums or scan the model directory to do so.
-#[test]
-fn startup_materializes_every_deployment_default() {
-    let mut config = zerotts_config();
-    let selected = startup_providers(&config);
-
-    let defaults = &config.provider_defaults;
-    for (kind, key) in [
-        ("vad", &defaults.vad),
-        ("asr", &defaults.asr),
-        ("llm", &defaults.llm),
-        ("tts", &defaults.tts),
-    ] {
-        assert!(
-            selected.contains(&(kind.to_owned(), key.clone())),
-            "startup must materialize the default {kind} provider",
-        );
-    }
-
-    // A TTS instance that did not ask to be preloaded is not startup's business.
-    assert_eq!(selected.len(), 4, "only the four defaults: {selected:?}");
-
-    config.providers.tts.instances.insert(
-        "zerotts_hamy".into(),
-        TtsInstanceConfig::ZeroTtsOnnx(ZeroTtsOnnxConfig {
-            voice: "hamy".into(),
-            preload: true,
-            ..Default::default()
-        }),
-    );
-
-    assert!(
-        startup_providers(&config).contains(&("tts".to_owned(), "zerotts_hamy".to_owned())),
-        "an explicitly preloaded TTS instance must also be ready before binding",
-    );
-}
-
 /// Preparing a remote provider reports nothing to prepare and never enters the asset layer.
 #[test]
 fn preparing_a_remote_provider_does_not_enter_the_asset_layer() {

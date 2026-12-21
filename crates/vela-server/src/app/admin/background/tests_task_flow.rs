@@ -30,7 +30,7 @@ async fn fixture() -> Fixture {
     let temp = std::env::temp_dir().join(format!("admin-task-flow-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&temp).unwrap();
     let config: AppConfig = toml::from_str(&format!(
-        "[server]\nbind='127.0.0.1:0'\npublic_ws_url='ws://127.0.0.1:0/voice/v1/'\n[database]\nurl='sqlite://{}?mode=rwc'\n[provider_defaults]\nvad='test'\nasr='test'\nllm='test'\ntts='test'\n[api]\nenabled=true\njwt_secret='task-flow-test-jwt-signing-secret-0123456789'\n",
+        "[server]\nbind='127.0.0.1:0'\npublic_ws_url='ws://127.0.0.1:0/voice/v1/'\n[database]\nurl='sqlite://{}?mode=rwc'\n[api]\nenabled=true\njwt_secret='task-flow-test-jwt-signing-secret-0123456789'\n",
         temp.join("server.db").display()
     ))
     .unwrap();

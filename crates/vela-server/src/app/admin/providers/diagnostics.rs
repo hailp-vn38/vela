@@ -73,7 +73,7 @@ pub(in crate::app::admin) async fn test_vad_provider(
         Err(value) => return request_error_response(&request, value),
     };
     Json(serde_json::json!({
-        "source": if diagnostic.provider_key.starts_with("config:") { "config" } else { "database" },
+        "source": "database",
         "provider_key": diagnostic.provider_key,
         "type": "vad",
         "status": "success",
@@ -124,7 +124,7 @@ pub(in crate::app::admin) async fn test_llm_provider(
         result["media"] = serde_json::json!(media);
     }
     Json(serde_json::json!({
-        "source": if diagnostic.provider_key.starts_with("config:") { "config" } else { "database" },
+        "source": "database",
         "provider_key": diagnostic.provider_key,
         "type": "llm",
         "status": "success",
@@ -179,14 +179,9 @@ pub(in crate::app::admin) async fn test_tts_provider(
         Err(error_value) => return request_error_response(&request, error_value),
     };
     let mut response = diagnostic.wav.into_response();
-    response.headers_mut().insert(
-        "x-provider-source",
-        HeaderValue::from_static(if diagnostic.provider_key.starts_with("config:") {
-            "config"
-        } else {
-            "database"
-        }),
-    );
+    response
+        .headers_mut()
+        .insert("x-provider-source", HeaderValue::from_static("database"));
     let headers = response.headers_mut();
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("audio/wav"));
     headers.insert(
@@ -269,7 +264,7 @@ pub(in crate::app::admin) async fn test_asr_provider(
             serde_json::json!(started.elapsed().as_secs_f64() / (duration_ms as f64 / 1_000.0));
     }
     Json(serde_json::json!({
-        "source": if diagnostic.provider_key.starts_with("config:") { "config" } else { "database" },
+        "source": "database",
         "provider_key": diagnostic.provider_key,
         "type": "asr",
         "status": "success",
@@ -411,34 +406,6 @@ pub(in crate::app::admin) async fn prepare_provider(
         Ok(value) => value,
         Err(response) => return response,
     };
-    if key.starts_with("config:") {
-        let snapshot = match crate::providers::config_catalog::ProviderRef::parse(&key, None)
-            .and_then(|r| r.snapshot(&state.config))
-        {
-            Ok(snapshot) => snapshot,
-            Err(()) => return error(&request, StatusCode::BAD_REQUEST, "invalid_provider"),
-        };
-        let Some(manager) = &state.provider_runtime_manager else {
-            return error(
-                &request,
-                StatusCode::CONFLICT,
-                "config_provider_requires_managed_runtime",
-            );
-        };
-        return match manager
-            .acquire_deployment_until(snapshot.clone(), manager.admission_deadline())
-            .await
-        {
-            Ok(lease) => Json(serde_json::json!({
-                "provider_key": key, "desired_revision": snapshot.revision,
-                "runtime": manager.inspect_version(lease.version()),
-            }))
-            .into_response(),
-            Err(cause) => {
-                request_error_response(&request, ProviderDiagnosticRequestError::Runtime(cause))
-            }
-        };
-    }
     match state.provider_diagnostics.prepare(&key).await {
         Ok(prepared) => {
             let status = if prepared.runtime.desired_state

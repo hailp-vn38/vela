@@ -232,7 +232,7 @@ function openDetail(provider: ProviderInstance) {
 }
 
 function openEdit(provider: ProviderInstance) {
-  if (provider.source === 'config') return
+  if (provider.source === 'gateway') return
   editingProvider.value = provider
 }
 
@@ -252,7 +252,7 @@ function saveProvider(payload: {
   apiKey?: string | null
   configJson?: Record<string, unknown>
 }) {
-  if (!editingProvider.value || editingProvider.value.source === 'config') return
+  if (!editingProvider.value || editingProvider.value.source === 'gateway') return
   // The type of an existing instance is fixed: its bindings already rely on it.
   const { type: _type, ...patch } = payload
   store.updateProvider(editingProvider.value.id, patch)
@@ -308,7 +308,7 @@ async function pingProvider(key: string) {
 }
 
 function confirmDelete() {
-  if (!deleteTarget.value || deleteTarget.value.source === 'config') return
+  if (!deleteTarget.value || deleteTarget.value.source === 'gateway') return
   store.deleteProvider(deleteTarget.value.id)
   deleteTarget.value = undefined
 }

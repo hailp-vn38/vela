@@ -136,18 +136,6 @@ pub(super) async fn get_provider(
         Ok(v) => v,
         Err(e) => return e,
     };
-    if key.starts_with("config:") {
-        return match crate::providers::config_catalog::ProviderRef::parse(&key, None)
-            .and_then(|r| r.snapshot(&state.config))
-        {
-            Ok(snapshot) => Json(managed_provider_response(
-                crate::providers::config_catalog::public_provider(&snapshot),
-                &state,
-            ))
-            .into_response(),
-            Err(()) => error(&request, StatusCode::NOT_FOUND, "invalid_provider"),
-        };
-    }
     match crate::database::providers::provider_by(database, &key).await {
         Ok(v) => Json(managed_provider_response(v, &state)).into_response(),
         Err(sqlx::Error::RowNotFound) => error(&request, StatusCode::NOT_FOUND, "not_found"),
@@ -183,13 +171,9 @@ pub(super) async fn list_providers(
         Ok(value) => value,
         Err(()) => return error(&request, StatusCode::BAD_REQUEST, "invalid_query"),
     };
-    let mut config_items: Vec<_> =
-        crate::providers::config_catalog::deployment_snapshots(&state.config)
-            .iter()
-            .map(crate::providers::config_catalog::public_provider)
-            .collect();
-    config_items.extend(crate::providers::config_catalog::gateway_public_providers(database).await);
-    let config_json = serde_json::to_string(&config_items).expect("public catalog is serializable");
+    let gateway_items = crate::providers::config_catalog::gateway_public_providers(database).await;
+    let config_json =
+        serde_json::to_string(&gateway_items).expect("public catalog is serializable");
 
     let Some(health_filter) = health_filter else {
         return match database
@@ -320,19 +304,7 @@ pub(super) async fn list_provider_templates(
         Ok(v) => v,
         Err(e) => return e,
     };
-    let (revision, result) = if provider_key.starts_with("config:") {
-        let reference =
-            match crate::providers::config_catalog::ProviderRef::parse(&provider_key, None) {
-                Ok(reference) if reference.snapshot(&state.config).is_ok() => reference,
-                _ => return error(&request, StatusCode::NOT_FOUND, "invalid_provider"),
-            };
-        (
-            1,
-            database
-                .config_provider_templates(&reference.kind, &reference.key, page, page_size)
-                .await,
-        )
-    } else {
+    let (revision, result) = {
         let provider = match crate::database::providers::provider_by(database, &provider_key).await
         {
             Ok(provider) => provider,
@@ -374,9 +346,6 @@ pub(super) async fn patch_provider(
     Path(key): Path<String>,
     request: Request,
 ) -> Response {
-    if key.starts_with("config:") {
-        return error(&request, StatusCode::CONFLICT, "config_provider_readonly");
-    }
     let (request, body): (_, PatchProvider) = match json(request).await {
         Ok(v) => v,
         Err(e) => return e,

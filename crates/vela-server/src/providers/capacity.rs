@@ -69,9 +69,6 @@ impl HostBudget {
 /// A configuration that runs, but not the way the operator probably intends.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CapacityWarning {
-    /// Local inference may run more compute threads at once than the host has cores, counting
-    /// every configured local instance as loaded.
-    ThreadOversubscription { demand: usize, cores: usize },
     /// TTS keeps more resident native workers than the process-wide TTS quota can ever use.
     TtsPoolExceedsConcurrency { pool: usize, concurrency: usize },
 }
@@ -79,11 +76,6 @@ pub enum CapacityWarning {
 impl fmt::Display for CapacityWarning {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::ThreadOversubscription { demand, cores } => write!(
-                f,
-                "configured local providers can run {demand} ONNX threads at once on {cores} cores; \
-                 lower workers.*.max_workers or runtime.onnx.threads"
-            ),
             Self::TtsPoolExceedsConcurrency { pool, concurrency } => write!(
                 f,
                 "workers.tts.max_workers = {pool} keeps resident workers that \
@@ -120,8 +112,6 @@ pub struct CapacityPlan {
     tts_replicas: TtsReplicaPolicy,
     onnx: OnnxRuntimeConfig,
     host: HostBudget,
-    /// Adapters of every configured deployment instance, by worker pool.
-    instances: Vec<(WorkerPool, &'static str)>,
 }
 
 impl CapacityPlan {
@@ -155,27 +145,6 @@ impl CapacityPlan {
             final_timeout: Duration::from_millis(config.tts.timeout_ms),
             cleanup_grace: Duration::from_millis(workers.tts.cleanup_grace_ms),
         };
-        let providers = &config.providers;
-        let instances = providers
-            .vad
-            .instances
-            .values()
-            .map(|instance| (WorkerPool::Vad, instance.adapter()))
-            .chain(
-                providers
-                    .asr
-                    .instances
-                    .values()
-                    .map(|instance| (WorkerPool::Asr, instance.adapter())),
-            )
-            .chain(
-                providers
-                    .tts
-                    .instances
-                    .values()
-                    .map(|instance| (WorkerPool::Tts, instance.adapter())),
-            )
-            .collect();
         Self {
             vad,
             asr,
@@ -186,7 +155,6 @@ impl CapacityPlan {
             tts_replicas: workers.tts.replicas,
             onnx: config.runtime.onnx.clone(),
             host,
-            instances,
         }
     }
 
@@ -287,13 +255,6 @@ impl CapacityPlan {
     /// Configurations that run but waste resources on this host.
     pub fn warnings(&self) -> Vec<CapacityWarning> {
         let mut warnings = Vec::new();
-        let demand = self.local_thread_demand();
-        if demand > self.host.cores {
-            warnings.push(CapacityWarning::ThreadOversubscription {
-                demand,
-                cores: self.host.cores,
-            });
-        }
         if self.tts.max_workers > self.tts_concurrency {
             warnings.push(CapacityWarning::TtsPoolExceedsConcurrency {
                 pool: self.tts.max_workers,
@@ -316,39 +277,6 @@ impl CapacityPlan {
         usize::try_from(self.onnx.threads_for(adapter))
             .ok()
             .filter(|threads| *threads > 0)
-    }
-
-    /// Upper bound of concurrent ONNX threads if every configured local instance is loaded. With
-    /// a shared ONNX Runtime pool, those adapters together never use more than the pool.
-    fn local_thread_demand(&self) -> usize {
-        let (shared, own) = self
-            .instances
-            .iter()
-            .filter_map(|(pool, adapter)| {
-                let threads = self.local_threads(adapter)?;
-                let kind = match pool {
-                    WorkerPool::Vad => CapacityKind::Vad,
-                    WorkerPool::Asr => CapacityKind::Asr,
-                    WorkerPool::Tts => CapacityKind::Tts,
-                };
-                let width = self.physical(kind, adapter, PhysicalCapacity::FollowsLogicalCapacity);
-                Some((
-                    crate::providers::local_uses_onnx_runtime(adapter),
-                    width.saturating_mul(threads),
-                ))
-            })
-            .fold((0_usize, 0_usize), |(shared, own), (ort, demand)| {
-                if ort {
-                    (shared.saturating_add(demand), own)
-                } else {
-                    (shared, own.saturating_add(demand))
-                }
-            });
-        let shared = match self.onnx.shared_pool_threads {
-            Some(pool) => shared.min(pool),
-            None => shared,
-        };
-        shared.saturating_add(own)
     }
 }
 

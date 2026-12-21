@@ -24,7 +24,7 @@ Quy tắc kết quả khi Device kết nối:
 
 ## 2. Cách A: tạo Device thủ công (đơn giản nhất)
 
-1. Studio → Agents: tạo Agent, enabled. Gắn Template và provider bindings nếu cần; slot trống dùng `[provider_defaults]`.
+1. Studio → Agents: tạo Agent, enabled. Gắn Template và provider bindings nếu cần; slot trống dùng provider mặc định của server (trang Providers).
 2. Studio → Devices → Thêm Device: nhập **Device ID đúng bằng giá trị client gửi**, chọn Agent, enabled. Tùy chọn: tên, mô tả, `template_key` ghi đè Template, `memory_mode`.
 3. Client kết nối `ws://<host>/voice/v1/` với `Protocol-Version: 1`, `Device-Id`, `Client-Id` và bearer nếu `auth.token` được đặt ([protocol](../reference/websocket-protocol-v1.md)).
 

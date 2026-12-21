@@ -17,7 +17,6 @@ pub struct ConfiguredTemplateProfile {
     pub(in crate::session) system_prompt: String,
     pub(in crate::session) providers: EffectiveProviderBindings,
     snapshots: Vec<Arc<DesiredProvider>>,
-    deployment_snapshots: Vec<DesiredProvider>,
 }
 pub struct PreparedTemplateProfile {
     pub configuration: ConfiguredTemplateProfile,
@@ -25,22 +24,9 @@ pub struct PreparedTemplateProfile {
     pub leases: Vec<ResourceLease>,
 }
 impl ConfiguredTemplateProfile {
+    /// Every type comes from a database or Gateway binding; admission has already filled the
+    /// types a Template leaves unbound with the stored server defaults (ADR 0171).
     pub fn from_assignment(assignment: &AdmittedAssignment) -> Result<Self, ProfileUnavailable> {
-        Self::from_assignment_internal(assignment, None)
-    }
-
-    pub fn from_assignment_with_defaults(
-        assignment: &AdmittedAssignment,
-        defaults: &EffectiveProviderBindings,
-        deployment: &[DesiredProvider],
-    ) -> Result<Self, ProfileUnavailable> {
-        Self::from_assignment_internal(assignment, Some((defaults, deployment)))
-    }
-
-    fn from_assignment_internal(
-        assignment: &AdmittedAssignment,
-        fallback: Option<(&EffectiveProviderBindings, &[DesiredProvider])>,
-    ) -> Result<Self, ProfileUnavailable> {
         if !assignment.assignment_enabled
             || !assignment.template_enabled
             || assignment.language.trim().is_empty()
@@ -50,41 +36,9 @@ impl ConfiguredTemplateProfile {
             return Err(ProfileUnavailable);
         }
         let mut snapshots = BTreeMap::new();
-        let mut deployment_snapshots = Vec::new();
-        let mut explicit_deployment = BTreeMap::new();
         for binding in &assignment.bindings {
-            if snapshots.contains_key(binding.provider_type.as_str())
-                || explicit_deployment.contains_key(binding.provider_type.as_str())
-            {
+            if snapshots.contains_key(binding.provider_type.as_str()) || !binding.provider_enabled {
                 return Err(ProfileUnavailable);
-            }
-            if !binding.provider_enabled {
-                return Err(ProfileUnavailable);
-            }
-            let reference = crate::providers::config_catalog::ProviderRef::parse(
-                &binding.provider_key,
-                Some(&binding.provider_type),
-            )
-            .map_err(|_| ProfileUnavailable)?;
-            if reference.origin == crate::providers::config_catalog::ProviderOrigin::Config {
-                let (_, deployment) = fallback.ok_or(ProfileUnavailable)?;
-                let snapshot = deployment
-                    .iter()
-                    .find(|row| {
-                        row.kind == reference.kind
-                            && row.key == reference.key
-                            && row.id == 0
-                            && row.revision > 0
-                    })
-                    .ok_or(ProfileUnavailable)?;
-                if explicit_deployment
-                    .insert(snapshot.kind.as_str(), snapshot.key.clone())
-                    .is_some()
-                {
-                    return Err(ProfileUnavailable);
-                }
-                deployment_snapshots.push(snapshot.clone());
-                continue;
             }
             let snapshot = binding.snapshot.as_ref().ok_or(ProfileUnavailable)?;
             if snapshot.id <= 0
@@ -99,35 +53,19 @@ impl ConfiguredTemplateProfile {
                 return Err(ProfileUnavailable);
             }
         }
-        let mut key = |kind: &str, default: Option<&str>| {
-            if let Some(key) = explicit_deployment.get(kind) {
-                return Ok(key.clone());
-            }
-            if let Some(row) = snapshots.get(kind) {
-                return Ok(row.key.clone());
-            }
-            let (_, deployment) = fallback.ok_or(ProfileUnavailable)?;
-            let key = default
-                .filter(|key| !key.is_empty())
-                .ok_or(ProfileUnavailable)?;
-            let snapshot = deployment
-                .iter()
-                .find(|row| row.kind == kind && row.key == key)
-                .ok_or(ProfileUnavailable)?;
-            deployment_snapshots.push(snapshot.clone());
-            Ok(key.to_owned())
-        };
-        let defaults = fallback.map(|(defaults, _)| defaults);
-        let providers = EffectiveProviderBindings {
-            vad: key("vad", defaults.map(|value| value.vad.as_str()))?,
-            asr: key("asr", defaults.map(|value| value.asr.as_str()))?,
-            llm: key("llm", defaults.map(|value| value.llm.as_str()))?,
-            tts: key("tts", defaults.map(|value| value.tts.as_str()))?,
-            vision: None,
-            speaker: snapshots
-                .get("speaker")
+        let key = |kind: &str| {
+            snapshots
+                .get(kind)
                 .map(|row| row.key.clone())
-                .or_else(|| explicit_deployment.get("speaker").cloned()),
+                .ok_or(ProfileUnavailable)
+        };
+        let providers = EffectiveProviderBindings {
+            vad: key("vad")?,
+            asr: key("asr")?,
+            llm: key("llm")?,
+            tts: key("tts")?,
+            vision: None,
+            speaker: snapshots.get("speaker").map(|row| row.key.clone()),
         };
         Ok(Self {
             source: ProfileSource::Template {
@@ -140,7 +78,6 @@ impl ConfiguredTemplateProfile {
             system_prompt: assignment.prompt.clone(),
             providers,
             snapshots: snapshots.into_values().collect(),
-            deployment_snapshots,
         })
     }
     pub fn template_key(&self) -> &str {
@@ -152,8 +89,7 @@ impl ConfiguredTemplateProfile {
         }
     }
     pub fn provider_versions(&self) -> Vec<ProviderVersion> {
-        let mut versions: Vec<_> = self
-            .snapshots
+        self.snapshots
             .iter()
             .map(|row| {
                 if row.adapter == GATEWAY_MODEL_ADAPTER {
@@ -162,15 +98,7 @@ impl ConfiguredTemplateProfile {
                     ProviderVersion::database(row.id, row.revision)
                 }
             })
-            .collect();
-        versions.extend(self.deployment_snapshots.iter().map(|row| ProviderVersion {
-            identity: crate::services::provider_runtime::ProviderIdentity::Deployment {
-                kind: row.kind.clone(),
-                key: row.key.clone(),
-            },
-            revision: row.revision,
-        }));
-        versions
+            .collect()
     }
     /// All four slots use one admission deadline. Failure drops every acquired lease before
     /// returning, leaving the current profile untouched. Only the manager may retain warm cache.
@@ -190,19 +118,6 @@ impl ConfiguredTemplateProfile {
             } else {
                 manager.acquire_until(snapshot_owned, deadline).await?
             };
-            log_provider_loaded(snapshot);
-            let resident = lease.runtimes().ok_or(RuntimeError::Unavailable)?;
-            catalog.vad.extend(resident.vad);
-            catalog.asr.extend(resident.asr);
-            catalog.llm.extend(resident.llm);
-            catalog.tts.extend(resident.tts);
-            catalog.speaker.extend(resident.speaker);
-            leases.push(lease);
-        }
-        for snapshot in &self.deployment_snapshots {
-            let lease = manager
-                .acquire_deployment_until(snapshot.clone(), deadline)
-                .await?;
             log_provider_loaded(snapshot);
             let resident = lease.runtimes().ok_or(RuntimeError::Unavailable)?;
             catalog.vad.extend(resident.vad);

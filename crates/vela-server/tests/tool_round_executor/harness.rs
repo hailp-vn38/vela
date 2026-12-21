@@ -507,15 +507,6 @@ pub fn config_with_external(
     external: ExternalMcpConfig,
 ) -> AppConfig {
     let address: SocketAddr = ([127, 0, 0, 1], 0).into();
-    let mut providers = ProvidersConfig::default();
-    providers.vad.instances.insert(
-        "test".into(),
-        VadInstanceConfig::SileroOnnx(SileroOnnxConfig {
-            min_speech_ms: 32,
-            end_silence_ms: 32,
-            ..Default::default()
-        }),
-    );
     AppConfig {
         orchestrator: Default::default(),
         wiki: Default::default(),
@@ -531,14 +522,6 @@ pub fn config_with_external(
         audio: AudioConfig::default(),
         websocket: WebsocketConfig::default(),
         limits: LimitsConfig::default(),
-        provider_defaults: ProviderDefaultsConfig {
-            vad: "test".into(),
-            asr: "test".into(),
-            llm: "test".into(),
-            tts: "test".into(),
-            vision: None,
-        },
-        providers,
         workers: WorkersConfig::default(),
         deployment: DeploymentConfig::default(),
         runtime: RuntimeConfig::default(),
@@ -596,12 +579,15 @@ pub async fn start(mut app_config: AppConfig, llm: ScriptedLlm) -> Voice {
     crate::admin_auth::seed_default_admin_password(database.pool()).await;
     let state = AppState::from_provider_set_with_database_resolver_and_shutdown(
         app_config,
-        Arc::new(ProviderSet::with_all(
-            Arc::new(SilentVad),
-            Arc::new(FinalAsr),
-            Arc::new(llm),
-            Arc::new(ShortTts),
-        )),
+        Arc::new(
+            ProviderSet::with_all(
+                Arc::new(SilentVad),
+                Arc::new(FinalAsr),
+                Arc::new(llm),
+                Arc::new(ShortTts),
+            )
+            .with_vad_timing(fast_vad()),
+        ),
         Some(database),
         Arc::new(ConstantSecrets(Some("s3cr3t-bearer".into()))),
         vela_server::lifecycle::RuntimeLifecycle::new(std::time::Duration::from_millis(1_024)),
@@ -1010,4 +996,13 @@ pub fn assistant_call_ids(messages: &[ChatMessage]) -> Vec<Vec<String>> {
             _ => None,
         })
         .collect()
+}
+
+/// Short VAD timing so scripted speech ends after a few frames.
+fn fast_vad() -> VadInstanceConfig {
+    VadInstanceConfig::SileroOnnx(SileroOnnxConfig {
+        min_speech_ms: 32,
+        end_silence_ms: 32,
+        ..Default::default()
+    })
 }

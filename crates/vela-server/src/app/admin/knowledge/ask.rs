@@ -252,10 +252,7 @@ pub(in crate::app::admin) async fn knowledge_ask(
             Err(_) => return error(&request, StatusCode::SERVICE_UNAVAILABLE, "provider_failed"),
         }
     } else {
-        let key = provider_ref
-            .strip_prefix("config:llm:")
-            .unwrap_or(&provider_ref);
-        let provider = match state.providers.llm(key) {
+        let provider = match state.providers.llm(&provider_ref) {
             Ok(provider) => provider,
             Err(_) => return error(&request, StatusCode::SERVICE_UNAVAILABLE, "provider_failed"),
         };
@@ -1581,21 +1578,11 @@ mod tests {
 [server]
 bind = "127.0.0.1:0"
 public_ws_url = "ws://127.0.0.1:0/voice/v1/"
-[provider_defaults]
-vad = "test"
-asr = "test"
-llm = "test"
-tts = "test"
 [api]
 enabled = true
 jwt_secret = "wiki-chat-test-jwt-signing-secret-0123456789"
 [wiki.mcp]
 enabled = false
-[providers.llm.instances.test]
-adapter = "openai"
-api_key = "test-key"
-base_url = "https://api.openai.com/v1"
-model = "fake"
 "#,
         )
         .unwrap();
@@ -1615,6 +1602,15 @@ model = "fake"
         };
         if let Some(database) = database.as_ref() {
             admin_web_token::seed_default_admin_password(database.pool()).await;
+            // The chat provider the settings pick from; its runtime is the injected `test` LLM.
+            sqlx::query(
+                "INSERT INTO providers (key,name,type,adapter,config_json,created_at,updated_at) \
+                 VALUES ('test','Test','llm','openai',?,1,1)",
+            )
+            .bind(r#"{"base_url":"https://api.openai.com/v1","model":"fake"}"#)
+            .execute(database.pool())
+            .await
+            .unwrap();
         }
         let mut state = AppState::from_provider_set_with_database(config, providers, database);
         Arc::make_mut(&mut state.config).wiki.vault_dir = temp_root.join("vault");
@@ -1684,21 +1680,11 @@ model = "fake"
 [server]
 bind = "127.0.0.1:0"
 public_ws_url = "ws://127.0.0.1:0/voice/v1/"
-[provider_defaults]
-vad = "test"
-asr = "test"
-llm = "test"
-tts = "test"
 [api]
 enabled = true
 jwt_secret = "wiki-chat-test-jwt-signing-secret-0123456789"
 [wiki.mcp]
 enabled = false
-[providers.llm.instances.test]
-adapter = "openai"
-api_key = "test-key"
-base_url = "https://api.openai.com/v1"
-model = "fake"
 "#,
         )
         .unwrap();
@@ -1710,6 +1696,14 @@ model = "fake"
         ));
         let database = test_database(&temp_root).await;
         admin_web_token::seed_default_admin_password(database.pool()).await;
+        sqlx::query(
+            "INSERT INTO providers (key,name,type,adapter,config_json,created_at,updated_at) \
+             VALUES ('managed_chat','Managed chat','llm','openai',?,1,1)",
+        )
+        .bind(r#"{"base_url":"https://api.openai.com/v1","model":"fake"}"#)
+        .execute(database.pool())
+        .await
+        .unwrap();
         let mut state =
             AppState::from_provider_set_with_database(config, providers, Some(database));
         Arc::make_mut(&mut state.config).wiki.vault_dir = temp_root.join("vault");
@@ -1767,19 +1761,9 @@ model = "fake"
             [server]
             bind = "127.0.0.1:0"
             public_ws_url = "ws://127.0.0.1:0/voice/v1/"
-            [provider_defaults]
-            vad = "test"
-            asr = "test"
-            llm = "managed_chat"
-            tts = "test"
             [api]
             enabled = true
             jwt_secret = "wiki-chat-test-jwt-signing-secret-0123456789"
-            [providers.llm.instances.managed_chat]
-            adapter = "openai"
-            api_key = "test-key"
-            base_url = "https://api.openai.com/v1"
-            model = "fake"
             "#,
         )
         .unwrap();
@@ -1811,6 +1795,14 @@ model = "fake"
             std::env::temp_dir().join(format!("wiki-chat-managed-{}", uuid::Uuid::new_v4()));
         let database = test_database(&temp_root).await;
         admin_web_token::seed_default_admin_password(database.pool()).await;
+        sqlx::query(
+            "INSERT INTO providers (key,name,type,adapter,config_json,created_at,updated_at) \
+             VALUES ('managed_chat','Managed chat','llm','openai',?,1,1)",
+        )
+        .bind(r#"{"base_url":"https://api.openai.com/v1","model":"fake"}"#)
+        .execute(database.pool())
+        .await
+        .unwrap();
         let mut state =
             AppState::from_provider_set_with_database(config, providers, Some(database))
                 .with_runtime_manager(manager);
@@ -1821,7 +1813,7 @@ model = "fake"
             .lock()
             .unwrap()
             .background_settings
-            .wiki_chat_llm_provider = Some("config:llm:managed_chat".into());
+            .wiki_chat_llm_provider = Some("managed_chat".into());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let router = router_with_state(state);

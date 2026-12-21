@@ -12,11 +12,6 @@ async fn background_custom_subagents_crud_flow_isolation_and_concurrency() {
 [server]
 bind = "127.0.0.1:0"
 public_ws_url = "ws://127.0.0.1:0/voice/v1/"
-[provider_defaults]
-vad = "test"
-asr = "test"
-llm = "test"
-tts = "test"
 [database]
 url = "sqlite://{}"
 [api]
@@ -253,11 +248,6 @@ async fn post_jobs_accepts_wav_attachment_over_256kib_validates_idempotency_and_
 [server]
 bind = "127.0.0.1:0"
 public_ws_url = "ws://127.0.0.1:0/voice/v1/"
-[provider_defaults]
-vad = "test"
-asr = "test"
-llm = "test"
-tts = "test"
 [database]
 url = "sqlite://{}"
 [api]
@@ -491,11 +481,6 @@ async fn admin_http_batch_delete_jobs_removes_selected_tasks_and_validates_paylo
 [server]
 bind = "127.0.0.1:0"
 public_ws_url = "ws://127.0.0.1:0/voice/v1/"
-[provider_defaults]
-vad = "test"
-asr = "test"
-llm = "test"
-tts = "test"
 [database]
 url = "sqlite://{}"
 [api]
@@ -629,11 +614,6 @@ async fn batch_durability_routes_are_authenticated_and_fail_closed_without_a_tas
 [server]
 bind = "127.0.0.1:0"
 public_ws_url = "ws://127.0.0.1:0/voice/v1/"
-[provider_defaults]
-vad = "test"
-asr = "test"
-llm = "test"
-tts = "test"
 [database]
 url = "sqlite://{}"
 [api]

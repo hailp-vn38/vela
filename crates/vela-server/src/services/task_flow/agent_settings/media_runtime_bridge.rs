@@ -4,7 +4,6 @@ use crate::app::AppState;
 
 #[derive(Clone, Default)]
 pub(crate) struct ServerMediaRuntimeBridge {
-    config: Option<std::sync::Arc<crate::config::AppConfig>>,
     database: Option<std::sync::Arc<crate::database::Database>>,
     runtimes: std::sync::Arc<crate::providers::RuntimeCatalog>,
     runtime_manager:
@@ -14,7 +13,6 @@ pub(crate) struct ServerMediaRuntimeBridge {
 impl ServerMediaRuntimeBridge {
     pub(crate) fn from_state(state: &AppState) -> Self {
         Self {
-            config: Some(std::sync::Arc::clone(&state.config)),
             database: state.database.clone(),
             runtimes: std::sync::Arc::clone(&state.runtimes),
             runtime_manager: state.provider_runtime_manager.clone(),
@@ -43,13 +41,9 @@ impl ServerMediaRuntimeBridge {
         &self,
         provider_ref: &str,
     ) -> Option<&std::sync::Arc<crate::workers::TtsWorkerRuntime>> {
-        let bare_key = provider_ref
-            .strip_prefix("config:tts:")
-            .unwrap_or(provider_ref);
         self.runtimes
             .tts
             .get(provider_ref)
-            .or_else(|| self.runtimes.tts.get(bare_key))
             .filter(|r| r.provider().adapter() != "unavailable")
     }
 
@@ -93,17 +87,10 @@ impl ServerMediaRuntimeBridge {
             .resolve_desired_provider(expected_kind, label, provider_ref)
             .await?;
         let deadline = manager.admission_deadline();
-        let lease = if desired.id == 0 {
-            manager
-                .acquire_deployment_until(desired.clone(), deadline)
-                .await
-                .map_err(|e| format!("{label} deployment runtime lease failed: {e}"))?
-        } else {
-            manager
-                .acquire_until(desired.clone(), deadline)
-                .await
-                .map_err(|e| format!("{label} database runtime lease failed: {e}"))?
-        };
+        let lease = manager
+            .acquire_until(desired.clone(), deadline)
+            .await
+            .map_err(|e| format!("{label} database runtime lease failed: {e}"))?;
         Ok((desired, lease))
     }
 
@@ -113,25 +100,6 @@ impl ServerMediaRuntimeBridge {
         label: &str,
         provider_ref: &str,
     ) -> Result<crate::database::DesiredProvider, String> {
-        let prefix = format!("config:{expected_kind}:");
-        let config_key = provider_ref.strip_prefix(&prefix).or_else(|| {
-            self.config.as_ref().and_then(|c| {
-                let has_key = match expected_kind {
-                    "tts" => c.providers.tts.instances.contains_key(provider_ref),
-                    "asr" => c.providers.asr.instances.contains_key(provider_ref),
-                    _ => false,
-                };
-                has_key.then_some(provider_ref)
-            })
-        });
-        if let Some(key) = config_key {
-            let config = self
-                .config
-                .as_deref()
-                .ok_or_else(|| format!("deployment config unavailable for {label} lookup"))?;
-            return crate::providers::deployment_provider_snapshot(config, expected_kind, key)
-                .map_err(|_| format!("config {label} provider `{provider_ref}` not found"));
-        }
         let database = self
             .database
             .as_ref()

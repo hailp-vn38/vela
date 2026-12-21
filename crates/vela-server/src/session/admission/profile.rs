@@ -218,7 +218,11 @@ pub struct ProfileUnavailable;
 
 impl EffectiveSessionProfile {
     /// The deployment's own agent configuration, used whenever no database Template applies.
-    pub fn server_default(config: &AppConfig) -> Result<Self, ProfileUnavailable> {
+    /// `providers` names the fallback defaults; a deployment fills them from the database later.
+    pub fn server_default(
+        config: &AppConfig,
+        providers: &EffectiveProviderBindings,
+    ) -> Result<Self, ProfileUnavailable> {
         let agent = config.effective_agent();
         Ok(Self {
             selected_runtimes: None,
@@ -228,7 +232,7 @@ impl EffectiveSessionProfile {
             source: ProfileSource::ServerDefault,
             language: agent.language.clone(),
             system_prompt: prompt::render_system(agent).map_err(|_| ProfileUnavailable)?,
-            providers: config.provider_defaults.effective_bindings(),
+            providers: providers.clone(),
             revision: 1,
             // An Agent without assignments must not advertise a switch capability it cannot honor.
             switch_catalog: TemplateSwitchCatalog::default(),
@@ -288,6 +292,7 @@ pub fn resolve_effective_session_profile(
     assignments: &[AdmittedAssignment],
     config: &AppConfig,
     runtimes: &RuntimeCatalog,
+    defaults: &EffectiveProviderBindings,
 ) -> Result<EffectiveSessionProfile, ProfileUnavailable> {
     resolve_effective_session_profile_with_override(
         device_db_id,
@@ -297,10 +302,12 @@ pub fn resolve_effective_session_profile(
         assignments,
         config,
         runtimes,
+        defaults,
     )
 }
 
 /// Same immutable resolution seam with the admitted Device's optional Template selection.
+#[allow(clippy::too_many_arguments)]
 pub fn resolve_effective_session_profile_with_override(
     device_db_id: i64,
     template_override_id: Option<i64>,
@@ -309,9 +316,10 @@ pub fn resolve_effective_session_profile_with_override(
     assignments: &[AdmittedAssignment],
     config: &AppConfig,
     runtimes: &RuntimeCatalog,
+    defaults: &EffectiveProviderBindings,
 ) -> Result<EffectiveSessionProfile, ProfileUnavailable> {
     if uses_server_defaults(template_override_id, assignments) {
-        let mut profile = EffectiveSessionProfile::server_default(config)?;
+        let mut profile = EffectiveSessionProfile::server_default(config, defaults)?;
         profile.device_db_id = device_db_id;
         profile.agent_id = agent_id;
         profile.agent_key = agent_key.to_owned();
@@ -338,8 +346,7 @@ pub fn resolve_effective_session_profile_with_override(
         );
         return Err(ProfileUnavailable);
     };
-    let defaults = config.provider_defaults.effective_bindings();
-    let active = resolve_template(default, runtimes, &defaults).map_err(|error| {
+    let active = resolve_template(default, runtimes, defaults).map_err(|error| {
         warn!(
             agent_key,
             template_key = %default.template_key,
@@ -351,7 +358,7 @@ pub fn resolve_effective_session_profile_with_override(
 
     let mut switch_catalog = TemplateSwitchCatalog::default();
     for assignment in assignments.iter().filter(|entry| entry.assignment_enabled) {
-        match resolve_template(assignment, runtimes, &defaults) {
+        match resolve_template(assignment, runtimes, defaults) {
             Ok(candidate) => switch_catalog.insert(candidate),
             Err(reason) => warn!(
                 agent_key,
@@ -487,14 +494,20 @@ mod tests {
             bind = "127.0.0.1:0"
             public_ws_url = "ws://127.0.0.1:0/voice/v1/"
 
-            [provider_defaults]
-            vad = "vad"
-            asr = "asr"
-            llm = "llm"
-            tts = "tts"
             "#,
         )
         .unwrap()
+    }
+
+    fn defaults() -> EffectiveProviderBindings {
+        EffectiveProviderBindings {
+            vad: "vad".into(),
+            asr: "asr".into(),
+            llm: "llm".into(),
+            tts: "tts".into(),
+            vision: None,
+            speaker: None,
+        }
     }
 
     fn assignment(default: bool, enabled: bool, bindings: Vec<(&str, &str)>) -> AdmittedAssignment {
@@ -538,6 +551,7 @@ mod tests {
             &[assignment(true, false, full_bindings())],
             &config(),
             &RuntimeCatalog::default(),
+            &defaults(),
         )
         .expect("a soft-unlinked agent keeps deployment defaults");
         assert_eq!(server_defaults.source, ProfileSource::ServerDefault);
@@ -551,6 +565,7 @@ mod tests {
             &[assignment(true, false, full_bindings())],
             &config(),
             &RuntimeCatalog::default(),
+            &defaults(),
         );
         assert_eq!(stale_override.err(), Some(ProfileUnavailable));
     }
@@ -564,6 +579,7 @@ mod tests {
             &[assignment(true, true, full_bindings())],
             &config(),
             &RuntimeCatalog::default(),
+            &defaults(),
         );
         assert_eq!(profile.err(), Some(ProfileUnavailable));
     }
@@ -573,12 +589,7 @@ mod tests {
         let mut oversized = assignment(true, true, full_bindings());
         oversized.prompt = "p".repeat(MAX_TEMPLATE_PROMPT_BYTES + 1);
         assert_eq!(
-            resolve_template(
-                &oversized,
-                &RuntimeCatalog::default(),
-                &config().provider_defaults.effective_bindings(),
-            )
-            .unwrap_err(),
+            resolve_template(&oversized, &RuntimeCatalog::default(), &defaults(),).unwrap_err(),
             TemplateCandidateError::PromptInvalid
         );
     }
@@ -607,12 +618,7 @@ mod tests {
             provider_enabled: true,
             snapshot: None,
         });
-        let profile = resolve_template(
-            &with_speaker,
-            &loaded_catalog(),
-            &config().provider_defaults.effective_bindings(),
-        )
-        .unwrap();
+        let profile = resolve_template(&with_speaker, &loaded_catalog(), &defaults()).unwrap();
         assert_eq!(profile.providers.speaker.as_deref(), Some("speaker"));
         assert!(profile.runtimes.speaker.is_some());
     }
@@ -622,7 +628,7 @@ mod tests {
         let profile = resolve_template(
             &assignment(true, true, full_bindings()),
             &loaded_catalog(),
-            &config().provider_defaults.effective_bindings(),
+            &defaults(),
         )
         .unwrap();
         assert_eq!(profile.providers.speaker, None);
@@ -639,12 +645,7 @@ mod tests {
             snapshot: None,
         });
         assert_eq!(
-            resolve_template(
-                &with_speaker,
-                &loaded_catalog(),
-                &config().provider_defaults.effective_bindings(),
-            )
-            .err(),
+            resolve_template(&with_speaker, &loaded_catalog(), &defaults(),).err(),
             Some(TemplateCandidateError::RuntimeMissing)
         );
     }
@@ -798,6 +799,7 @@ mod tests {
             ],
             &config(),
             &loaded_catalog(),
+            &defaults(),
         )
         .expect("a valid default template still admits the session");
         let keys = profile
@@ -828,6 +830,7 @@ mod tests {
             ],
             &config(),
             &loaded_catalog(),
+            &defaults(),
         )
         .expect("a valid default template still admits the session");
         assert!(
@@ -851,6 +854,7 @@ mod tests {
             &[named(1, "primary", true, true), usable],
             &config(),
             &loaded_catalog(),
+            &defaults(),
         )
         .expect("a valid default template still admits the session");
         let admitted = profile.into_admitted_profile();
@@ -887,6 +891,7 @@ mod tests {
             &[named(1, "primary", true, true)],
             &config(),
             &loaded_catalog(),
+            &defaults(),
         )
         .expect("the default template has every binding loaded");
         assert_eq!(profile.system_prompt, "stored system prompt");
@@ -926,7 +931,6 @@ pub struct ManagedSessionProfileInput<'a> {
     pub assignments: &'a [AdmittedAssignment],
     pub config: &'a AppConfig,
     pub manager: &'a Arc<ProviderRuntimeManager>,
-    pub deployment_snapshots: &'a [crate::database::DesiredProvider],
 }
 
 /// Acquires only the selected template; all switch candidates retain immutable configuration.
@@ -941,10 +945,10 @@ pub async fn resolve_managed_session_profile(
         assignments,
         config,
         manager,
-        deployment_snapshots,
     } = input;
     if uses_server_defaults(template_override_id, assignments) {
-        let mut profile = EffectiveSessionProfile::server_default(config)
+        // The stored server defaults fill the providers when the session is prepared.
+        let mut profile = EffectiveSessionProfile::server_default(config, &Default::default())
             .map_err(|_| RuntimeError::Configuration)?;
         profile.device_db_id = device_db_id;
         profile.agent_id = agent_id;
@@ -967,26 +971,14 @@ pub async fn resolve_managed_session_profile(
         );
         return Err(RuntimeError::Configuration);
     };
-    let defaults = config.provider_defaults.effective_bindings();
-    let configuration = ConfiguredTemplateProfile::from_assignment_with_defaults(
-        selected,
-        &defaults,
-        deployment_snapshots,
-    )
-    .map_err(|_| RuntimeError::Configuration)?;
+    let configuration = ConfiguredTemplateProfile::from_assignment(selected)
+        .map_err(|_| RuntimeError::Configuration)?;
     let prepared = configuration
         .prepare(manager, manager.admission_deadline())
         .await?;
     let cold = assignments
         .iter()
-        .filter_map(|assignment| {
-            ConfiguredTemplateProfile::from_assignment_with_defaults(
-                assignment,
-                &defaults,
-                deployment_snapshots,
-            )
-            .ok()
-        })
+        .filter_map(|assignment| ConfiguredTemplateProfile::from_assignment(assignment).ok())
         .collect();
     Ok(EffectiveSessionProfile {
         selected_runtimes: Some(prepared.runtimes),

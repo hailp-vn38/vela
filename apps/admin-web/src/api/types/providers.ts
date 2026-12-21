@@ -32,7 +32,7 @@ export type HealthReason =
 export type HealthSource = 'probe' | 'traffic' | 'manual'
 
 export interface ProviderRef {
-  origin: 'database' | 'config'
+  origin: 'database' | 'gateway'
   kind: TemplateProviderType
   key: string
 }
@@ -54,7 +54,7 @@ export interface ProviderHealthSnapshot {
 }
 
 export interface AdminProvider {
-  source?: 'database' | 'config'
+  source?: 'database' | 'gateway'
   credential?: CredentialMetadata | null
   id: number
   key: string

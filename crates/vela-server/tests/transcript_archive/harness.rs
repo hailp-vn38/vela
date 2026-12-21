@@ -33,10 +33,9 @@ pub use vela_server::{
     app::{AppState, router_with_state},
     config::{
         AdminApiConfig, AppConfig, AudioConfig, AuthConfig, BargeInConfig, DatabaseConfig,
-        DatabaseHistoryConfig, DeploymentConfig, LimitsConfig, LlmConfig, McpConfig,
-        ProviderDefaultsConfig, ProvidersConfig, RuntimeConfig, SecretString, ServerConfig,
-        SileroOnnxConfig, SpeechOutputConfig, TtsConfig, VadInstanceConfig, VisionConfig,
-        WebsocketConfig, WorkersConfig,
+        DatabaseHistoryConfig, DeploymentConfig, LimitsConfig, LlmConfig, McpConfig, RuntimeConfig,
+        SecretString, ServerConfig, SileroOnnxConfig, SpeechOutputConfig, TtsConfig,
+        VadInstanceConfig, VisionConfig, WebsocketConfig, WorkersConfig,
     },
     database::{Database, history::HistoryWriterMetrics},
     providers::{
@@ -240,15 +239,6 @@ pub fn database_url() -> String {
 }
 
 pub fn config(url: String, history: DatabaseHistoryConfig) -> AppConfig {
-    let mut providers = ProvidersConfig::default();
-    providers.vad.instances.insert(
-        "test".into(),
-        VadInstanceConfig::SileroOnnx(SileroOnnxConfig {
-            min_speech_ms: 32,
-            end_silence_ms: 32,
-            ..Default::default()
-        }),
-    );
     let mut config = AppConfig {
         orchestrator: Default::default(),
         wiki: Default::default(),
@@ -264,14 +254,6 @@ pub fn config(url: String, history: DatabaseHistoryConfig) -> AppConfig {
         audio: AudioConfig::default(),
         websocket: WebsocketConfig::default(),
         limits: LimitsConfig::default(),
-        provider_defaults: ProviderDefaultsConfig {
-            vad: "test".into(),
-            asr: "test".into(),
-            llm: "test".into(),
-            tts: "test".into(),
-            vision: None,
-        },
-        providers,
         workers: WorkersConfig::default(),
         deployment: DeploymentConfig::default(),
         runtime: RuntimeConfig::default(),
@@ -333,12 +315,15 @@ pub async fn start_prepared(llm: Arc<ScriptLlm>, history: DatabaseHistoryConfig)
     let shared_llm: Arc<dyn LlmProvider> = llm.clone();
     let router = vela_server::app::bootstrap_with_providers(
         app_config,
-        Arc::new(ProviderSet::with_all(
-            Arc::new(SilentVad),
-            Arc::new(FinalAsr),
-            shared_llm,
-            Arc::new(ShortTts),
-        )),
+        Arc::new(
+            ProviderSet::with_all(
+                Arc::new(SilentVad),
+                Arc::new(FinalAsr),
+                shared_llm,
+                Arc::new(ShortTts),
+            )
+            .with_vad_timing(fast_vad()),
+        ),
     )
     .await
     .unwrap();
@@ -369,12 +354,15 @@ pub async fn start_with_database(
     let shared_llm: Arc<dyn LlmProvider> = llm.clone();
     let state = AppState::from_provider_set_with_database(
         app_config,
-        Arc::new(ProviderSet::with_all(
-            Arc::new(SilentVad),
-            Arc::new(FinalAsr),
-            shared_llm,
-            Arc::new(ShortTts),
-        )),
+        Arc::new(
+            ProviderSet::with_all(
+                Arc::new(SilentVad),
+                Arc::new(FinalAsr),
+                shared_llm,
+                Arc::new(ShortTts),
+            )
+            .with_vad_timing(fast_vad()),
+        ),
         Some(database),
     );
     let metrics = state.history_metrics();
@@ -682,4 +670,13 @@ pub fn roles_and_texts(rows: &[Row]) -> Vec<(String, String)> {
     rows.iter()
         .map(|row| (row.role.clone(), row.text.clone()))
         .collect()
+}
+
+/// Short VAD timing so scripted speech ends after a few frames.
+fn fast_vad() -> VadInstanceConfig {
+    VadInstanceConfig::SileroOnnx(SileroOnnxConfig {
+        min_speech_ms: 32,
+        end_silence_ms: 32,
+        ..Default::default()
+    })
 }

@@ -33,14 +33,12 @@ impl ResolvedLlmProvider {
         crate::providers::compiled_provider_adapter_registry()
             .get(&self.adapter)
             .is_some_and(|descriptor| descriptor.provider_type == ProviderType::Tts)
-            || self.provider_ref.starts_with("config:tts:")
     }
 
     pub fn is_asr_adapter(&self) -> bool {
         crate::providers::compiled_provider_adapter_registry()
             .get(&self.adapter)
             .is_some_and(|descriptor| descriptor.provider_type == ProviderType::Asr)
-            || self.provider_ref.starts_with("config:asr:")
     }
 
     pub fn requires_api_key(&self) -> bool {

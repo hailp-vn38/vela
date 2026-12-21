@@ -92,16 +92,16 @@ pub fn prepare(
     if workload.items.is_empty() {
         return Err(Category::Workload);
     }
-    let config = AppConfig::load_for_benchmark(config_path, target.config_target())
+    let (config, declared) = AppConfig::load_for_benchmark(config_path, target.config_target())
         .map_err(|_| Category::Config)?;
 
     match target {
         Target::TtsProvider | Target::TtsDelivery => {
-            let instance = config
+            let instance = declared
                 .providers
                 .tts
                 .instances
-                .get(&config.provider_defaults.tts)
+                .get(&declared.provider_defaults.tts)
                 .ok_or(Category::Config)?;
             let factory = registry
                 .tts_factory(instance.adapter())
@@ -145,11 +145,11 @@ pub fn prepare(
             })
         }
         Target::Asr { feed } => {
-            let instance = config
+            let instance = declared
                 .providers
                 .asr
                 .instances
-                .get(&config.provider_defaults.asr)
+                .get(&declared.provider_defaults.asr)
                 .ok_or(Category::Config)?;
             let factory = registry
                 .asr_factory(instance.adapter())
@@ -184,11 +184,11 @@ pub fn prepare(
             })
         }
         Target::Vad => {
-            let instance = config
+            let instance = declared
                 .providers
                 .vad
                 .instances
-                .get(&config.provider_defaults.vad)
+                .get(&declared.provider_defaults.vad)
                 .ok_or(Category::Config)?;
             let factory = registry
                 .vad_factory(instance.adapter())
@@ -219,11 +219,11 @@ pub fn prepare(
             })
         }
         Target::Llm => {
-            let instance = config
+            let instance = declared
                 .providers
                 .llm
                 .instances
-                .get(&config.provider_defaults.llm)
+                .get(&declared.provider_defaults.llm)
                 .ok_or(Category::Config)?;
             let factory = registry
                 .llm_factory(instance.adapter())

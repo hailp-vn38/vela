@@ -72,8 +72,8 @@ describe('admin store', () => {
   })
 
   it('rejects config mutations before requests or template unlink', async () => {
-    const key = 'config:llm:primary'
-    providersApi.listAll.mockResolvedValue({ items: [{ id: 0, key, name: 'Config', source: 'config', type: 'llm', adapter: 'openai', config_json: '{}', enabled: 1, revision: 1 }] })
+    const key = 'gateway:cx/gpt-6-luna'
+    providersApi.listAll.mockResolvedValue({ items: [{ id: 0, key, name: 'Gateway', source: 'gateway', type: 'llm', adapter: 'openai', config_json: '{}', enabled: 1, revision: 1 }] })
     templatesApi.providers.mockResolvedValue({ bindings: { llm: key }, revision: 1 })
     const store = useAdminStore()
     await store.loadAll()
@@ -98,7 +98,7 @@ describe('admin store', () => {
     }, 1)
   })
 
-  it.each(['config', 'database', undefined])('shows the Config tag only for config providers (source=%s)', async (source) => {
+  it.each(['gateway', 'database', undefined])('shows the Gateway tag only for Gateway models (source=%s)', async (source) => {
     providersApi.listAll.mockResolvedValue({ items: [{
       key: 'llm_primary', name: 'LLM', type: 'llm', adapter: 'openai', source,
       config_json: '{}', enabled: 1, revision: 1, runtime_status: 'not_loaded',
@@ -109,8 +109,8 @@ describe('admin store', () => {
       props: { provider: store.getProvider('llm_primary')!, usage: [] },
       global: { stubs: { ProviderActionsMenu: true } },
     })
-    expect(wrapper.findComponent(Badge).exists()).toBe(source === 'config')
-    if (source === 'config') expect(wrapper.getComponent(Badge).text()).toBe('Config')
+    expect(wrapper.findComponent(Badge).exists()).toBe(source === 'gateway')
+    if (source === 'gateway') expect(wrapper.getComponent(Badge).text()).toBe('Gateway')
     wrapper.unmount()
   })
 

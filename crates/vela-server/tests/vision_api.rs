@@ -240,14 +240,13 @@ async fn pilot_serializes_vision_requests_even_with_provider_capacity_two() {
 }
 
 #[tokio::test]
-async fn vision_api_falls_back_to_default_llm_with_vision_tag_when_vision_default_omitted() {
+async fn vision_api_uses_a_loaded_llm_with_the_vision_tag() {
     let mut config = AppConfig::parse_and_resolve(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../config.example.toml"
     ))
     .unwrap();
     config.vision.enabled = true;
-    config.provider_defaults.vision = None;
     let state = AppState::from_provider_set(config, Arc::new(ProviderSet::unavailable()))
         .with_llm_runtime_for_test("test", Arc::new(EchoVision), 1, Duration::from_secs(1));
     let (base, task) = spawn(router_with_state(state)).await;
