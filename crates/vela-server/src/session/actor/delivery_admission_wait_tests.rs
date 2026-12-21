@@ -56,7 +56,7 @@ impl LlmProvider for PendingLlm {
     }
 }
 
-fn actor_with_runtimes(
+pub(super) fn actor_with_runtimes(
     runtime: Arc<LlmRuntime>,
     tts: Arc<TtsWorkerRuntime>,
 ) -> (SessionActor, mpsc::Receiver<OutboundMessage>) {
@@ -106,7 +106,7 @@ fn actor_with_llm(runtime: Arc<LlmRuntime>) -> (SessionActor, mpsc::Receiver<Out
     actor_with_runtimes(runtime, tts)
 }
 
-fn set_test_llm_messages(actor: &mut SessionActor) {
+pub(super) fn set_test_llm_messages(actor: &mut SessionActor) {
     actor.llm_messages = vec![
         ChatMessage::System {
             content: "test system prompt".into(),

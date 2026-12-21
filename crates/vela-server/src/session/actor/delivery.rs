@@ -5,6 +5,10 @@ use crate::protocol::downlink::{DirectSpeechSource, TranscriptFrame, TtsFrame};
 #[path = "delivery_admission_wait_tests.rs"]
 mod admission_wait_tests;
 
+#[cfg(test)]
+#[path = "delivery_cut_turn_tests.rs"]
+mod cut_turn_tests;
+
 impl SessionActor {
     /// Logs and records one admission event at the LLM or TTS seam (issue 06). Immediate grants
     /// are never reported; cancelled waits are dropped before they report anything (W4).
