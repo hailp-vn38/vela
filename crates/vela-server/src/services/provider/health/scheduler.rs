@@ -9,6 +9,7 @@ use std::{
 use tokio::{task::JoinSet, time::Instant};
 use tokio_util::sync::CancellationToken;
 
+use super::gateway_catalog::gateway_catalog;
 use crate::{
     config::AppConfig,
     database::Database,
@@ -237,6 +238,9 @@ async fn catalog_snapshot(
             }
             catalog.push((provider, row.enabled));
         }
+        let (gateway_entries, gateway_active) = gateway_catalog(database).await?;
+        catalog.extend(gateway_entries);
+        active.extend(gateway_active);
     }
     if let Some(ledger) = ledger {
         let since = unix_seconds(SystemTime::now()).saturating_sub(

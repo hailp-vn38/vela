@@ -820,6 +820,7 @@ impl AppState {
                 self.database.clone(),
                 Arc::clone(&self.secret_resolver),
                 self.provider_runtime_manager.clone(),
+                self.llm_gateway_hub.leases(),
             ),
         ));
         self
@@ -1018,6 +1019,7 @@ impl AppState {
                 database.clone().map(Arc::new),
                 Arc::clone(&secret_resolver),
                 None,
+                llm_gateway_hub.leases(),
             ),
         ));
         let admin_auth = Arc::new(super::admin::auth::AdminAuthState::from_config(&config));

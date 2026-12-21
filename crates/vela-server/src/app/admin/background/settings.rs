@@ -2,9 +2,9 @@ use super::*;
 use crate::services::task_flow::{
     AgentConfigOverride, CreateCustomSubagentInput, DEFAULT_ORCHESTRATOR_PROVIDER_REF,
     PersistedBackgroundSettings, SubagentMutationError, create_custom_subagent,
-    delete_custom_subagent, find_agent_spec, project_agents_json_with_skills,
-    resolve_llm_provider_catalog, save_persisted_settings, skills, sync_orchestrator_from_state,
-    validate_settings_change,
+    delete_custom_subagent, disabled_gateway_entries, find_agent_spec,
+    project_agents_json_with_skills, resolve_llm_provider_catalog, save_persisted_settings, skills,
+    sync_orchestrator_from_state, validate_settings_change,
 };
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -19,16 +19,30 @@ async fn build_settings_json(
         .enabled
         .unwrap_or(state.config.orchestrator.enabled && runtime_ready);
     let catalog = resolve_llm_provider_catalog(state).await;
+    let disabled = match &state.database {
+        Some(database) => disabled_gateway_entries(database, &state.config.orchestrator).await,
+        None => Vec::new(),
+    };
+    let retained_refs: Vec<String> = disabled.iter().map(|p| p.provider_ref.clone()).collect();
+    // A saved choice stays shown while it is in the catalog, even without the chat tag, or is a
+    // disabled Gateway Model. Routing still falls back for both.
     let valid_ref = |pref: &str| -> String {
-        catalog
-            .iter()
-            .find(|p| p.provider_ref == pref && p.supports_tag("chat"))
-            .map(|p| p.provider_ref.clone())
-            .unwrap_or_else(|| DEFAULT_ORCHESTRATOR_PROVIDER_REF.to_owned())
+        let known = catalog.iter().any(|p| p.provider_ref == pref)
+            || retained_refs.iter().any(|r| r == pref);
+        if known {
+            pref.to_owned()
+        } else {
+            DEFAULT_ORCHESTRATOR_PROVIDER_REF.to_owned()
+        }
     };
     let orchestrator_llm_provider = valid_ref(&settings.orchestrator_llm_provider);
     let worker_llm_provider = valid_ref(&settings.worker_llm_provider);
-    let llm_providers: Vec<Value> = catalog.iter().map(|p| p.to_json_summary()).collect();
+    let mut llm_providers: Vec<Value> = catalog.iter().map(|p| p.to_json_summary()).collect();
+    llm_providers.extend(disabled.iter().map(|p| {
+        let mut summary = p.to_json_summary();
+        summary["disabled"] = serde_json::json!(true);
+        summary
+    }));
     let chat_providers: Vec<Value> = catalog
         .iter()
         .filter(|p| p.supports_tag("chat"))
@@ -43,8 +57,13 @@ async fn build_settings_json(
         state.config.orchestrator.skills_dir.as_deref(),
     )
     .await;
-    let agents =
-        project_agents_json_with_skills(&state.config.orchestrator, settings, &catalog, &skills);
+    let agents = project_agents_json_with_skills(
+        &state.config.orchestrator,
+        settings,
+        &catalog,
+        &retained_refs,
+        &skills,
+    );
     let skills_list = skills::list(state).await.unwrap_or_default();
     let available_agents = state
         .orchestrator

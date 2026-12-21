@@ -58,13 +58,37 @@ export function allowedCapabilityTagsForAgent(agent: BackgroundAgentConfig | nul
   return BUILTIN_CAPABILITY_FALLBACKS[agent.id]?.allowedTags ?? ['chat', 'reasoning']
 }
 
+/** A provider option; `missing_tags` is set only on a kept selection that lacks a required tag. */
+export type ProviderOption = BackgroundProviderOption & { missing_tags?: string[] }
+
+/**
+ * The options that satisfy `requiredTags`, plus the selected one even when it does not: a saved
+ * choice must stay visible so the admin can see why it is not usable.
+ */
+function providerOptionsWithSelection(
+  providers: BackgroundProviderOption[],
+  requiredTags: string[],
+  selectedRef: string | null | undefined,
+): ProviderOption[] {
+  return providers.flatMap((option): ProviderOption[] => {
+    if (providerSupportsAnyTag(option, requiredTags)) return [option]
+    if (!selectedRef || option.ref !== selectedRef) return []
+    const missingTags = requiredTags.filter(tag => !providerSupportsAnyTag(option, [tag]))
+    return [{ ...option, missing_tags: missingTags }]
+  })
+}
+
 export function providerOptionsForAgent(
   providers: BackgroundProviderOption[],
   agent: BackgroundAgentConfig | null,
-): BackgroundProviderOption[] {
+  selectedRef?: string | null,
+): ProviderOption[] {
   if (!agent) return chatProviderOptions(providers)
-  const allowedTags = allowedCapabilityTagsForAgent(agent)
-  return providers.filter(option => providerSupportsAnyTag(option, allowedTags))
+  return providerOptionsWithSelection(
+    providers,
+    allowedCapabilityTagsForAgent(agent),
+    selectedRef,
+  )
 }
 
 export function toolCapabilityEntries(
@@ -80,8 +104,9 @@ export function toolCapabilityEntries(
 export function providerOptionsForTag(
   providers: BackgroundProviderOption[],
   tag: string,
-): BackgroundProviderOption[] {
-  return providers.filter(option => providerSupportsAnyTag(option, [tag]))
+  selectedRef?: string | null,
+): ProviderOption[] {
+  return providerOptionsWithSelection(providers, [tag], selectedRef)
 }
 
 export function formatProviderOptionLabel(option: BackgroundProviderOption): string {

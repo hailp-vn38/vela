@@ -6,6 +6,8 @@ mod skills;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_gateway_providers;
+#[cfg(test)]
 mod tests_recipe;
 #[cfg(test)]
 mod tests_task_flow;

@@ -35,6 +35,7 @@ import type {
 import DetailHeader from '@/components/admin/DetailHeader.vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import GatewayModelEditLink from '@/components/providers/GatewayModelEditLink.vue'
 import ProviderSelect from '@/components/providers/ProviderSelect.vue'
 import { useI18n } from '@/composables/useI18n'
 import { useErrorToast, useSuccessToast } from '@/composables/useNotify'
@@ -46,6 +47,7 @@ import {
   domainToolsForAgent,
   findProvider,
   formatProviderOptionLabel,
+  type ProviderOption,
   isAgentCustomizedFromDefault,
   isAgentDirty,
   normalizeToolProviders,
@@ -180,8 +182,18 @@ const defaultDomainTools = computed(() =>
 const capabilityEntries = computed(() => toolCapabilityEntries(agentSpec.value))
 const allowedCapabilityTags = computed(() => allowedCapabilityTagsForAgent(agentSpec.value))
 const agentProviderOptions = computed(() =>
-  providerOptionsForAgent(providerOptions.value, agentSpec.value),
+  providerOptionsForAgent(providerOptions.value, agentSpec.value, form.value.provider_ref),
 )
+/** The selected gateway choice when it is switched off or lacks a tag: the edit link is due. */
+function gatewayRefNeedingEdit(ref: string | null, options: ProviderOption[]): string | null {
+  const option = options.find(candidate => candidate.ref === ref)
+  if (option?.source !== 'gateway') return null
+  return option.disabled === true || (option.missing_tags?.length ?? 0) > 0 ? option.ref : null
+}
+function toolProviderEditRef(toolName: string, requiredTag: string): string | null {
+  const ref = form.value.tool_providers[toolName] || null
+  return gatewayRefNeedingEdit(ref, providerOptionsForTag(providerOptions.value, requiredTag, ref))
+}
 
 const fallbackProviderRef = computed(() => {
   if (!settings.value || !agentSpec.value) return null
@@ -802,6 +814,10 @@ onBeforeUnmount(() => controller?.abort())
                   data-agent-provider
                   :disabled="saving"
                 />
+                <GatewayModelEditLink
+                  :provider-ref="gatewayRefNeedingEdit(form.provider_ref, agentProviderOptions)"
+                  class="inline-block"
+                />
               </label>
 
               <div class="space-y-1.5">
@@ -1107,7 +1123,7 @@ onBeforeUnmount(() => controller?.abort())
                     <ProviderSelect
                       v-model="form.tool_providers[toolName]"
                       kind="llm"
-                      :options="providerOptionsForTag(providerOptions, requiredTag)"
+                      :options="providerOptionsForTag(providerOptions, requiredTag, form.tool_providers[toolName])"
                       value-key="ref"
                       :placeholder="`${t('jobUi.autoToolProvider')} (${requiredTag})`"
                       placeholder-value=""
@@ -1115,6 +1131,7 @@ onBeforeUnmount(() => controller?.abort())
                       class="admin-input h-8 text-xs"
                       :disabled="saving"
                     />
+                    <GatewayModelEditLink :provider-ref="toolProviderEditRef(toolName, requiredTag)" />
                   </div>
                 </div>
               </div>

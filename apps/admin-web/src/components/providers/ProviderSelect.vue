@@ -20,6 +20,7 @@ interface ProviderSelectOption {
   tags?: unknown
   source?: string
   disabled?: boolean
+  missing_tags?: unknown
 }
 
 const props = withDefaults(defineProps<{
@@ -83,6 +84,22 @@ const selectedLabel = computed(() => {
 })
 
 function optionLabel(option: ProviderSelectOption, value: string) {
+  return `${baseOptionLabel(option, value)}${stateSuffix(option)}`
+}
+
+/** Why the option cannot be used as it is: switched off, or missing a tag the agent needs. */
+function stateSuffix(option: ProviderSelectOption) {
+  const missingTags = Array.isArray(option.missing_tags)
+    ? option.missing_tags.filter((tag): tag is string => typeof tag === 'string')
+    : []
+  const reasons = [
+    option.disabled === true ? t('providerSelect.disabledSuffix') : null,
+    missingTags.length ? t('providerSelect.missingTags', { tags: missingTags.join(', ') }) : null,
+  ].filter((reason): reason is string => reason !== null)
+  return reasons.map(reason => ` · ${reason}`).join('')
+}
+
+function baseOptionLabel(option: ProviderSelectOption, value: string) {
   if (typeof option.label === 'string') return option.label
   const name = typeof option.name === 'string' ? option.name : value
   const model = typeof option.model === 'string' ? option.model : ''

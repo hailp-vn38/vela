@@ -24,8 +24,8 @@ pub use persistence::{
     write_agent_prompts_with_skills_dir,
 };
 pub use provider_catalog::{
-    ResolvedLlmProvider, default_orchestrator_provider, find_provider_by_tag,
-    gateway_model_entries, resolve_llm_provider_catalog,
+    ResolvedLlmProvider, default_orchestrator_provider, disabled_gateway_entries,
+    find_provider_by_tag, gateway_model_entries, resolve_llm_provider_catalog,
 };
 pub(crate) use resolution::build_agent_definitions_with_skills;
 pub use resolution::project_agents_json_with_skills;

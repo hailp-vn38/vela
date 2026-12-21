@@ -181,11 +181,12 @@ pub fn validate_settings_change(
     catalog: &[ResolvedLlmProvider],
     skill_ids: &BTreeSet<String>,
 ) -> Result<(), &'static str> {
-    let is_stale = |next: &str, previous: Option<&str>| {
-        previous == Some(next) && !catalog.iter().any(|p| p.provider_ref == next.trim())
-    };
+    // A ref that is kept as it was is not checked again: it may name a disabled Gateway Model, or a
+    // provider that lost a tag, and an unrelated save must not fail on it. Only a new choice is
+    // validated, against the routing catalog.
+    let is_unchanged = |next: &str, previous: Option<&str>| previous == Some(next);
     let global_ref = |next: &str, previous: &str| {
-        if is_stale(next, Some(previous)) {
+        if is_unchanged(next, Some(previous)) {
             DEFAULT_ORCHESTRATOR_PROVIDER_REF.to_owned()
         } else {
             next.to_owned()
@@ -198,14 +199,14 @@ pub fn validate_settings_change(
         if ovr
             .provider_ref
             .as_deref()
-            .is_some_and(|r| is_stale(r, previous.and_then(|p| p.provider_ref.as_deref())))
+            .is_some_and(|r| is_unchanged(r, previous.and_then(|p| p.provider_ref.as_deref())))
         {
             ovr.provider_ref = None;
         }
         if let Some(tools) = ovr.tool_providers.as_mut() {
             let previous_tools = previous.and_then(|p| p.tool_providers.as_ref());
             tools.retain(|tool, r| {
-                !is_stale(
+                !is_unchanged(
                     r,
                     previous_tools.and_then(|m| m.get(tool)).map(String::as_str),
                 )
