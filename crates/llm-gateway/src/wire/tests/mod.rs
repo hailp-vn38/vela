@@ -15,7 +15,8 @@ use llm_types::{LlmError, LlmEventStream, LlmOutput, LlmRequest};
 use url::Url;
 
 use crate::{
-    CallOptions, Gateway, GatewayBinding, GatewayCallError, GatewayCallStream, LlmGatewayHub,
+    Gateway, GatewayBinding, GatewayCallError, GatewayCallStream, LlmGatewayHub,
+    gateway::CallOptions,
 };
 
 /// Read timeout a provider derives from its default limits (first byte 120 s, idle 90 s).
@@ -59,13 +60,12 @@ impl WireHarness {
                 max_tokens: config.max_tokens,
                 temperature_percent: config.temperature_percent,
                 reasoning_effort: config.reasoning_effort.clone(),
-                strict_completion: false,
             },
         }
     }
 
     async fn stream(&self, request: LlmRequest) -> Result<LlmEventStream, LlmError> {
-        self.open_chat_stream_call(&request, false)
+        self.open_chat_stream_call(&request)
             .await
             .map(|stream| stream.events)
             .map_err(LlmError::from)
@@ -74,14 +74,9 @@ impl WireHarness {
     async fn open_chat_stream_call(
         &self,
         request: &LlmRequest,
-        strict_completion: bool,
     ) -> Result<GatewayCallStream, GatewayCallError> {
-        let options = CallOptions {
-            strict_completion,
-            ..self.options.clone()
-        };
         self.gateway
-            .open_chat_on_binding(&self.binding, request, &options)
+            .open_chat_on_binding(&self.binding, request, &self.options)
             .await
     }
 

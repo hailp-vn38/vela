@@ -70,11 +70,7 @@ impl GatewayLlmProvider {
         request: LlmRequest,
         force_reasoning: bool,
     ) -> Result<LlmEventStream, LlmError> {
-        let mode = CallMode {
-            strict_completion: true,
-            force_reasoning,
-            ..CallMode::default()
-        };
+        let mode = CallMode { force_reasoning };
         let call = self
             .open_chat_stream_call(&request, mode)
             .await
@@ -82,7 +78,7 @@ impl GatewayLlmProvider {
                 log_gateway_call_error(&error);
                 LlmError::from(error)
             })?;
-        Ok(require_finished(call.events, call.detail_sink))
+        Ok(require_finished(call))
     }
 }
 

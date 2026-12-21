@@ -8,24 +8,22 @@ use std::{
 };
 
 use futures_util::Stream;
-use llm_gateway::wire::{CallDetailSink, take_call_detail};
+use llm_gateway::GatewayCallStream;
 
 use crate::providers::llm::{LlmError, LlmEvent, LlmEventStream};
 
 /// Wraps an upstream stream so that closing it before `Finished` yields `Err(Transient)`.
-/// `detail` is the wire's sink for the upstream's own error text, which goes to the log only.
-pub(crate) fn require_finished(events: LlmEventStream, detail: CallDetailSink) -> LlmEventStream {
+/// The call's failure detail, which the upstream may have written, goes to the log only.
+pub(crate) fn require_finished(call: GatewayCallStream) -> LlmEventStream {
     Box::pin(RequireFinished {
-        events,
-        detail,
+        call,
         finished: false,
         done: false,
     })
 }
 
 struct RequireFinished {
-    events: LlmEventStream,
-    detail: CallDetailSink,
+    call: GatewayCallStream,
     finished: bool,
     done: bool,
 }
@@ -38,7 +36,7 @@ impl Stream for RequireFinished {
         if this.done {
             return Poll::Ready(None);
         }
-        match this.events.as_mut().poll_next(cx) {
+        match this.call.events.as_mut().poll_next(cx) {
             Poll::Ready(Some(Ok(event))) => {
                 this.finished |= matches!(event, LlmEvent::Finished);
                 Poll::Ready(Some(Ok(event)))
@@ -52,7 +50,7 @@ impl Stream for RequireFinished {
                 if this.finished {
                     return Poll::Ready(None);
                 }
-                let detail = take_call_detail(&this.detail).unwrap_or_default();
+                let detail = this.call.failure_detail().unwrap_or_default();
                 tracing::warn!(
                     subsystem = "voice.llm",
                     event = "gateway_stream_truncated",

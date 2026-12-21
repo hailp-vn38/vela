@@ -1,7 +1,7 @@
 use super::*;
 use crate::leases::{GatewayLeases, NoLease};
 #[cfg(any(test, feature = "test-support"))]
-use crate::types::GatewayCallOutcome;
+use crate::types::{GatewayCallOutcome, GatewayLease};
 
 fn gateway_error(
     error: NoLease,
@@ -64,32 +64,6 @@ impl LlmGatewayHub {
                     .unwrap_or_else(|p| p.into_inner()),
             )
         })
-    }
-
-    pub fn acquire_account_for_polling(
-        &self,
-        account_key: &str,
-    ) -> Result<GatewayLease, GatewayError> {
-        self.leases
-            .acquire_account_for_polling(account_key)
-            .map_err(|error| {
-                if error == GatewayError::AccountNotFound
-                    && self
-                        .leases
-                        .records
-                        .read()
-                        .unwrap_or_else(|p| p.into_inner())
-                        .accounts
-                        .get(account_key)
-                        .is_some_and(|account| {
-                            !account.enabled || account.status == GatewayAccountStatus::Disabled
-                        })
-                {
-                    GatewayError::AccountDisabled
-                } else {
-                    error
-                }
-            })
     }
 
     #[cfg(any(test, feature = "test-support"))]

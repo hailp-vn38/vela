@@ -5,7 +5,7 @@ use orchestrator::{
 };
 
 use crate::providers::llm::{LlmEvent, TokenUsage};
-use ::llm_gateway::{GatewayCallStream, wire::take_call_detail};
+use ::llm_gateway::GatewayCallStream;
 
 use super::{observe::CallFailure, thinking::ThinkStreamFilter};
 
@@ -27,7 +27,7 @@ pub(super) async fn collect(
         deadline = tokio::time::Instant::now() + request.limits.idle;
         let event = item.map_err(|error| {
             let mut failure = CallFailure::from(error);
-            failure.detail = take_call_detail(&wire.detail_sink).or_else(|| {
+            failure.detail = wire.failure_detail().or_else(|| {
                 (failure.error == GatewayError::Protocol).then(|| {
                     "model response is invalid or contains malformed tool arguments".into()
                 })

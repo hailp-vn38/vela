@@ -3,7 +3,9 @@
 
 use llm_types::GenerationOverrides;
 
-use crate::{CallMode, CallOptions, GatewayModel, GatewayModelSettings, GatewayVendor, ModelRef};
+use crate::{
+    CallMode, GatewayModel, GatewayModelSettings, GatewayVendor, ModelRef, gateway::CallOptions,
+};
 
 fn row(model_ref: &str, edit: impl FnOnce(&mut GatewayModelSettings)) -> GatewayModel {
     let mut settings = GatewayModelSettings::new(
@@ -47,7 +49,6 @@ fn row_supplies_every_option_when_the_request_overrides_nothing() {
     assert_eq!(options.max_tokens, Some(8192));
     assert_eq!(options.temperature_percent, Some(70));
     assert_eq!(options.reasoning_effort.as_deref(), Some("high"));
-    assert!(!options.strict_completion);
 }
 
 #[test]
@@ -106,53 +107,42 @@ fn force_reasoning_fills_only_an_empty_effort() {
     assert_eq!(kept.reasoning_effort.as_deref(), Some("high"));
 }
 
+/// The agent route merges through the same rule as every caller, so its output cap follows the row.
 #[test]
-fn strict_completion_comes_from_the_mode() {
-    let row = row("cx/gpt-6-luna", |_| {});
-    let strict = CallMode {
-        strict_completion: true,
-        ..CallMode::default()
-    };
-
-    assert!(CallOptions::from_model(&row, None, strict).strict_completion);
-    assert!(!CallOptions::from_model(&row, None, CallMode::default()).strict_completion);
-}
-
-/// The agent route merged overrides as they came, before the gateway provider took over. That law
-/// stays on the route: no cap at the row's max or context limit, and no effort check.
-#[test]
-fn route_overrides_replace_the_row_without_a_cap() {
+fn agent_route_max_output_tokens_is_capped_by_the_row_max_tokens() {
     let row = row("gm/gemini-3-pro", |s| {
         s.max_tokens = Some(512);
         s.context_limit_tokens = Some(1_000);
     });
     let request = overrides(Some(5_000), None, None);
-    let verbatim = CallMode {
-        verbatim_overrides: true,
-        ..CallMode::default()
-    };
 
-    let route = CallOptions::from_model(&row, Some(&request), verbatim);
-    let capped = CallOptions::from_model(&row, Some(&request), CallMode::default());
+    let options = CallOptions::from_model(&row, Some(&request), CallMode::default());
 
-    assert_eq!(route.max_tokens, Some(5_000));
-    assert_eq!(capped.max_tokens, Some(512));
+    assert_eq!(options.max_tokens, Some(512));
 }
 
 #[test]
-fn route_overrides_keep_an_effort_the_row_would_not_accept() {
+fn agent_route_max_output_tokens_is_capped_by_the_row_context_limit() {
     let row = row("gm/gemini-3-pro", |s| {
-        s.reasoning_effort = Some("low".to_owned())
+        s.context_limit_tokens = Some(1_000);
     });
-    let request = overrides(None, None, Some("bogus"));
-    let verbatim = CallMode {
-        verbatim_overrides: true,
-        ..CallMode::default()
-    };
+    let request = overrides(Some(5_000), None, None);
 
-    let route = CallOptions::from_model(&row, Some(&request), verbatim);
-    let checked = CallOptions::from_model(&row, Some(&request), CallMode::default());
+    let options = CallOptions::from_model(&row, Some(&request), CallMode::default());
 
-    assert_eq!(route.reasoning_effort.as_deref(), Some("bogus"));
-    assert_eq!(checked.reasoning_effort.as_deref(), Some("low"));
+    assert_eq!(options.max_tokens, Some(1_000));
+}
+
+#[test]
+fn agent_route_temperature_and_effort_override_the_row() {
+    let row = row("gm/gemini-3-pro", |s| {
+        s.temperature_percent = Some(70);
+        s.reasoning_effort = Some("low".to_owned());
+    });
+    let request = overrides(None, Some(150), Some("high"));
+
+    let options = CallOptions::from_model(&row, Some(&request), CallMode::default());
+
+    assert_eq!(options.temperature_percent, Some(150));
+    assert_eq!(options.reasoning_effort.as_deref(), Some("high"));
 }

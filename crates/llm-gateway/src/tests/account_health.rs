@@ -50,6 +50,7 @@ async fn observe_unauthorized_without_refresh(
     hub.reload_snapshot().await.expect("reload credential");
 
     let result = hub
+        .leases()
         .run(
             &GatewayBinding::Account(account_key.to_owned()),
             |_| async {

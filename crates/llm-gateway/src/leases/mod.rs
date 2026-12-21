@@ -241,27 +241,13 @@ impl GatewayLeases {
     }
 
     pub fn probe(&self, binding: &GatewayBinding) -> Result<(), NoLease> {
-        self.select(binding, &HashSet::new(), LeaseMode::Normal, false)
-            .map(|_| ())
-    }
-
-    /// Pins one account for a durable session. It deliberately ignores quota/rate-limit cooldown,
-    /// while still refusing disabled or reauthentication-required credentials.
-    pub fn pin(&self, account_key: &str) -> Result<GatewayLease, NoLease> {
-        self.select(
-            &GatewayBinding::Account(account_key.to_owned()),
-            &HashSet::new(),
-            LeaseMode::Polling,
-            false,
-        )
-        .and_then(|record| record.lease().map_err(|_| NoLease::NeedsReauth))
+        self.select(binding, &HashSet::new(), false).map(|_| ())
     }
 
     fn select(
         &self,
         binding: &GatewayBinding,
         excluded: &HashSet<String>,
-        mode: LeaseMode,
         advance: bool,
     ) -> Result<LoadedGatewayAccount, NoLease> {
         let now = Instant::now();
@@ -290,13 +276,12 @@ impl GatewayLeases {
             cursor,
             now,
             excluded,
-            mode,
         };
         select(&context).cloned()
     }
 
     pub(crate) fn acquire_lease(&self, binding: &GatewayBinding) -> Result<GatewayLease, NoLease> {
-        self.select(binding, &HashSet::new(), LeaseMode::Normal, true)
+        self.select(binding, &HashSet::new(), true)
             .and_then(|record| record.lease().map_err(|_| NoLease::NeedsReauth))
     }
 
@@ -305,7 +290,7 @@ impl GatewayLeases {
         binding: &GatewayBinding,
         excluded: &HashSet<String>,
     ) -> Result<GatewayLease, NoLease> {
-        self.select(binding, excluded, LeaseMode::Normal, true)
+        self.select(binding, excluded, true)
             .and_then(|record| record.lease().map_err(|_| NoLease::NeedsReauth))
     }
 
@@ -335,17 +320,6 @@ impl GatewayLeases {
                 state.last_error = Some("upstream_unauthorized".to_owned());
             }
         }
-    }
-
-    pub(crate) fn acquire_account_for_polling(
-        &self,
-        account_key: &str,
-    ) -> Result<GatewayLease, GatewayError> {
-        self.pin(account_key).map_err(|error| match error {
-            NoLease::CoolingDown { .. } => GatewayError::AccountCoolingDown,
-            NoLease::NeedsReauth => GatewayError::AccountReauthRequired,
-            NoLease::Unavailable => GatewayError::AccountNotFound,
-        })
     }
 
     pub(crate) fn driver_for(
@@ -526,25 +500,6 @@ impl GatewayLeases {
         self.run_from_lease(binding, lease, attempt).await
     }
 
-    /// Runs one committed durable operation on the account already pinned by its session.
-    ///
-    /// Pinning bypasses quota cooldown while still refusing disabled or reauthentication-required
-    /// accounts. The attempt uses the same result reporting and committed-attempt policy as
-    /// `run`; account bindings never refresh or fail over after the durable operation begins.
-    pub async fn run_pinned<T, F, Fut>(
-        &self,
-        account_key: &str,
-        attempt: F,
-    ) -> Result<GatewayCallOk<T>, GatewayCallError>
-    where
-        F: FnMut(GatewayLease) -> Fut,
-        Fut: Future<Output = Result<T, AttemptFailure>>,
-    {
-        let binding = GatewayBinding::Account(account_key.to_owned());
-        let lease = self.pin(account_key).map_err(no_lease_error)?;
-        self.run_from_lease(&binding, lease, attempt).await
-    }
-
     async fn run_from_lease<T, F, Fut>(
         &self,
         binding: &GatewayBinding,
@@ -630,12 +585,6 @@ fn no_lease_error(error: NoLease) -> GatewayCallError {
     }
 }
 
-#[derive(Clone, Copy)]
-pub(crate) enum LeaseMode {
-    Normal,
-    Polling,
-}
-
 pub(crate) struct SelectionContext<'a> {
     pub records: &'a GatewayRecords,
     pub health: &'a HashMap<String, AccountHealth>,
@@ -644,7 +593,6 @@ pub(crate) struct SelectionContext<'a> {
     pub cursor: usize,
     pub now: Instant,
     pub excluded: &'a HashSet<String>,
-    pub mode: LeaseMode,
 }
 
 fn select<'a>(context: &SelectionContext<'a>) -> Result<&'a LoadedGatewayAccount, NoLease> {
@@ -660,8 +608,7 @@ fn select<'a>(context: &SelectionContext<'a>) -> Result<&'a LoadedGatewayAccount
         if health.is_some_and(|state| state.needs_reauth(account)) {
             return false;
         }
-        matches!(context.mode, LeaseMode::Polling)
-            || health.is_none_or(|state| state.cooldown_remaining_secs(context.now) == 0)
+        health.is_none_or(|state| state.cooldown_remaining_secs(context.now) == 0)
     };
     match context.binding {
         GatewayBinding::Account(account_key) => {
@@ -682,12 +629,11 @@ fn select<'a>(context: &SelectionContext<'a>) -> Result<&'a LoadedGatewayAccount
             {
                 return Err(NoLease::NeedsReauth);
             }
-            if matches!(context.mode, LeaseMode::Normal)
-                && let Some(retry_after_secs) = context
-                    .health
-                    .get(account_key)
-                    .map(|state| state.cooldown_remaining_secs(context.now))
-                    .filter(|secs| *secs > 0)
+            if let Some(retry_after_secs) = context
+                .health
+                .get(account_key)
+                .map(|state| state.cooldown_remaining_secs(context.now))
+                .filter(|secs| *secs > 0)
             {
                 return Err(NoLease::CoolingDown {
                     retry_after_secs: Some(retry_after_secs),
@@ -728,7 +674,6 @@ fn select<'a>(context: &SelectionContext<'a>) -> Result<&'a LoadedGatewayAccount
                                 .health
                                 .get(&account.account_key)
                                 .is_some_and(|state| state.needs_reauth(account))
-                            && matches!(context.mode, LeaseMode::Normal)
                     })
                     .filter_map(|account| context.health.get(&account.account_key))
                     .map(|state| state.cooldown_remaining_secs(context.now))
