@@ -48,7 +48,7 @@
 | Knowledge Wiki | [docs/knowledge/](archive/knowledge-v3/README.md), [LLM Wiki](llm-wiki.md), [Wiki chat API](api/knowledge-wiki-chat.md), [Git sync](api/knowledge-git-sync.md) |
 | Obsidian | [docs/obsidian-plugin/](obsidian-plugin/README.md) |
 | Memory | [Memory implementation guide](archive/javis-memory-system-implementation-guide.md), [ADR 0135](adr/0135-memory-core-runtime.md) |
-| LLM Gateway | [LLM gateway redesign](llm-gateway-call-redesign.md), [ADR 0130](adr/0130-internal-llm-gateway-oauth-account-pools.md) |
+| LLM Gateway | [LLM gateway redesign](llm-gateway-call-redesign.md), [ADR 0130](adr/0130-internal-llm-gateway-oauth-account-pools.md), [Provider gateway: luồng và triển khai](gateway-provider-implementation.md), [Inference API](api/inference-api.md) |
 | MCP | [Device MCP](flows/07-device-mcp.md), [MCP redesign](mcp-redesign.md), [System MCP](api/system-mcp.md) |
 | Web crawl, browser | [Web crawl design](web-crawl-design.md), [Browser module](chromium-browser-module-implementation-guide.md) |
 | Push, nhắc nhở | [Device push MQTT](device-push-mqtt-setup.md), [Device presence](api/device-presence.md) |

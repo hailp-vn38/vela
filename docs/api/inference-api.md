@@ -215,9 +215,9 @@ Mọi lỗi trả JSON theo kiểu OpenAI: `{"error": {"message", "type", "code"
 | 400 | `invalid_request_error` | `unsupported_tool` | Tool built-in của Responses (`web_search`, `file_search`, ...) |
 | 404 | `invalid_request_error` | `model_not_found` | Không có Gateway Model nào khớp (kể cả tên trần) |
 | 413 | `invalid_request_error` | `request_too_large` | Body vượt 4 MiB |
-| 429 | `rate_limit_error` | `rate_limited` | Hết lease của vendor hoặc bị rate limit; có `Retry-After` nếu biết |
-| 503 | `server_error` | `model_unavailable` | Không có lease, provider chưa sẵn sàng, upstream từ chối |
-| 502 | `server_error` | `upstream_error` | Lỗi upstream khác |
+| 429 | `rate_limit_error` | `rate_limited` | Model đang chạy hết số call đồng thời cho phép; mọi account của pool đang cooldown; upstream trả 429. Có `Retry-After` khi upstream cho biết |
+| 503 | `server_error` | `model_unavailable` | Runtime của model chưa sẵn sàng; model bị tắt hoặc xoá giữa lúc resolve và lúc gọi; upstream từ chối request (4xx khác) |
+| 502 | `server_error` | `upstream_error` | Pool không còn account nào dùng được; account cần đăng nhập lại; upstream 401 sau khi refresh; 5xx, lỗi mạng, timeout |
 | 500 | `server_error` | `internal_error` | Lỗi nội bộ |
 
 Quy tắc khi stream:
@@ -240,3 +240,19 @@ Quy tắc khi stream:
 - Đặt tên key theo thiết bị hoặc ứng dụng để dễ thu hồi.
 - Chỉ gửi qua HTTPS khi không chạy trong mạng nội bộ tin cậy.
 - Database Backup Bundle không chứa key. Database Snapshot chỉ chứa hash của key.
+
+## 8. Tham số sinh theo request
+
+Client gửi được ba tham số. Server gộp chúng với giá trị của Gateway Model (`llm_gateway_models`) bằng `effective_generation`:
+
+| Tham số client | Chat Completions | Responses | Gộp với Gateway Model |
+|---|---|---|---|
+| Số token tối đa | `max_completion_tokens`, nếu không có thì `max_tokens` | `max_output_tokens` | Lấy giá trị nhỏ hơn giữa giá trị client gửi, `max_tokens` và `context_limit_tokens` của model |
+| Nhiệt độ | `temperature` (0–2) | `temperature` (0–2) | Đổi sang phần trăm, tối đa 200; không gửi thì dùng giá trị của model |
+| Mức reasoning | `reasoning_effort` | `reasoning.effort` | Chỉ nhận `low`, `medium`, `high`; giá trị khác bị bỏ qua và dùng giá trị của model |
+
+Giá trị sai kiểu (ví dụ `max_tokens: 0`, `temperature: 3`) trả `400 invalid_request` với `param` là tên field.
+
+## 9. Luồng xử lý bên trong
+
+Luồng từ `/v1` xuống wire của vendor, các invariant, bảng lỗi theo từng tầng và kế hoạch sửa nằm ở [Provider `gateway:<ref>`: luồng hiện tại và kế hoạch triển khai](../gateway-provider-implementation.md).
