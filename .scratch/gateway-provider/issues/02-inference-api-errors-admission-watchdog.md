@@ -22,14 +22,16 @@ Gộp ba bước vì cùng đụng `services/inference_api` (`invoke.rs`, `strea
 - `LlmRuntime::admit_background()` theo mẫu `admit_diagnostic`, gọi `try_admit(ProviderWorkloadClass::Background)`.
 - `InferenceApi::start` xin permit trước `stream`; `InferenceStream` giữ permit cùng `ResourceLease`, trả cả hai khi kết thúc hoặc bị drop.
 - Hết permit → `429 rate_limited`. Không có background capacity (`llm_concurrency = 1`) → `503 model_unavailable`.
+- Cần biết: `try_admit(Background)` tính `used = voice + diagnostic` trên quota theo model và quota chung của loại LLM. Với `llm_concurrency = 2`, một Voice LLM call đang chạy ở bất kỳ đâu làm `/v1` nhận 429; một stream `/v1` đang mở làm Voice còn 1 chỗ thay vì 2. Đây là hành vi mong muốn (Voice luôn còn chỗ), nhưng phải ghi trong tài liệu.
 - `CapacityWarning` lúc khởi động khi `api.inference_api_enabled` và `llm_concurrency < 3` (=1: `/v1` không chạy được; =2: chỉ 1 stream trên cả server).
 - Giữ mặc định `llm_concurrency = 2` (giả định của spec).
 
 **Bước 10, phần Inference API: watchdog.**
 - `InferenceStream` áp nguyên `config.resolved_limits()` của row; `Activity` tính là hoạt động. Hết giới hạn → stream kết thúc bằng lỗi `Timeout` theo đường lỗi giữa stream.
+- Watchdog nằm trên `meter_llm`, nên timeout này không thành health signal của provider; usage vẫn ghi `Failed`. Chấp nhận, không sửa `meter_llm`.
 
 **Tài liệu.**
-- `docs/api/inference-api.md`: bảng mã lỗi mới, `Retry-After`, giới hạn đồng thời theo `llm_concurrency` và cách tăng.
+- `docs/api/inference-api.md`: bảng mã lỗi mới, `Retry-After`, giới hạn đồng thời theo `llm_concurrency`, việc `/v1` nhận 429 khi có Voice LLM call đang chạy (với mặc định 2), và cách tăng.
 - `docs/gateway-provider-implementation.md`: cập nhật mục 2.1 và mục 3.
 
 ## Test
@@ -37,6 +39,7 @@ Gộp ba bước vì cùng đụng `services/inference_api` (`invoke.rs`, `strea
 - Pool cooldown → `429` có `Retry-After`; `NeedsReauth`/401 sau refresh → `503 model_unavailable`.
 - Quota `total = 2`: một stream `/v1` đang mở thì request thứ hai nhận 429, Voice vẫn vào ngay.
 - Có Voice đang chờ thì `/v1` bị từ chối.
+- Quota `total = 2`, một Voice LLM call đang chạy (không chờ) thì `/v1` nhận 429.
 - `llm_concurrency = 1` → `/v1` nhận 503 và có warning lúc khởi động.
 - Hai Gateway Model, `llm_concurrency = 2`: stream trên model A đang mở thì request trên model B nhận 429 (quota chung).
 - Permit được trả khi client ngắt kết nối giữa stream.

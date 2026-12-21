@@ -18,7 +18,12 @@ Gộp ba bước vì cùng phục vụ việc chọn provider trên Admin Web. P
 - Nếu ticket 02 đã đổi `NoLease::CoolingDown` thành struct variant thì match theo dạng mới.
 
 **Bước 2: dropdown nói lý do.**
-- `app/admin/background/settings.rs`: thêm row gateway đang tắt vào `llm_providers` với `"disabled": true`, chỉ ở JSON cho web. `resolve_llm_provider_catalog`, `valid_ref`, routing của `ServerModelGateway` giữ nguyên.
+- `app/admin/background/settings.rs`: thêm row gateway đang tắt vào `llm_providers` với `"disabled": true`, chỉ ở JSON cho web. `resolve_llm_provider_catalog` và routing của `ServerModelGateway` giữ nguyên.
+- Giữ lựa chọn đang lưu trong JSON. Hiện nó bị thay trước khi tới web, nên chỉ thêm row tắt vào `llm_providers` thì dropdown vẫn không thấy option đang chọn:
+  - `valid_ref` (`settings.rs`) đổi ref không có trong catalog hoặc thiếu tag `chat` thành `DEFAULT_ORCHESTRATOR_PROVIDER_REF`.
+  - `project_agents_json_with_skills` (`services/task_flow/agent_settings/resolution.rs`) bỏ ref không `in_catalog` (cả provider của agent lẫn `tool_providers`).
+  - Đổi: hai projection này trả ref đang lưu khi nó là row gateway đang tắt, hoặc có trong catalog nhưng thiếu tag; ref không tồn tại vẫn rơi về mặc định như cũ. Chỉ projection cho web đổi; `resolve_effective_agents` và routing không đổi, nên row tắt vẫn không được gọi.
+  - Kiểm tra web: lưu lại form mà không đổi gì thì ghi đúng ref đang lưu (không tự đổi sang mặc định, cũng không làm hỏng validate lúc lưu).
 - `api/types/agent-jobs.ts`: `BackgroundProviderOption.disabled?: boolean`.
 - `backgroundAgentUtils.ts`: `providerOptionsForAgent`/`providerOptionsForTag` giữ option đang chọn dù thiếu tag, kèm `missing_tags: string[]`.
 - `ProviderSelect.vue`: hậu tố "đã tắt" / "thiếu tag `<tag>`"; khoá i18n en + vi trong `i18n/provider-select.ts`.
@@ -30,7 +35,7 @@ Gộp ba bước vì cùng phục vụ việc chọn provider trên Admin Web. P
 ## Test
 
 - `production_tests.rs`: hàm map `NoLease` → outcome (hub không DB, `GatewayRecords` giả của `test-support`); nhánh đọc row (không có row, row tắt, row bật tới `probe`) bằng DB test theo mẫu `services/provider/diagnostic/gateway_tests.rs`.
-- Rust test cho settings: row tắt có `disabled: true`, và vẫn không hợp lệ cho `valid_ref`.
+- Rust test cho settings: row tắt có `disabled: true`; agent (và orchestrator/worker) đang chọn row tắt hoặc row thiếu tag thì JSON vẫn trả ref đó; ref không tồn tại rơi về mặc định; routing (`resolve_effective_agents`) với row tắt vẫn ra ref mặc định.
 - Vitest: `backgroundAgentUtils` (option đang chọn thiếu tag vẫn còn, có `missing_tags`); `ProviderSelect.test.ts` (nhãn đã tắt, thiếu tag); `LlmGatewayModelEditorPage` (ngoài preset khoá Lưu tới khi chạm tags; preset lưu ngay).
 
 ```bash
