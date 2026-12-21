@@ -201,7 +201,7 @@ impl Database {
             .begin_with("BEGIN IMMEDIATE")
             .await
             .map_err(|_| WriteError::Unavailable)?;
-        let (provider_source, provider_id, config_key) =
+        let (provider_source, provider_id, gateway_ref) =
             binding_source(&mut tx, provider_type, reference).await?;
         let time = crate::database::unix_seconds().unwrap_or_default();
         let changed = sqlx::query(
@@ -216,8 +216,8 @@ impl Database {
         if changed.rows_affected() != 1 {
             return Err(WriteError::Conflict("revision_conflict"));
         }
-        sqlx::query("INSERT INTO template_provider_bindings (template_id,provider_type,provider_source,provider_id,config_provider_key,created_at,updated_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(template_id,provider_type) DO UPDATE SET provider_source=excluded.provider_source,provider_id=excluded.provider_id,config_provider_key=excluded.config_provider_key,updated_at=excluded.updated_at")
-            .bind(template.id).bind(provider_type).bind(provider_source).bind(provider_id).bind(config_key).bind(time).bind(time)
+        sqlx::query("INSERT INTO template_provider_bindings (template_id,provider_type,provider_source,provider_id,gateway_model_ref,created_at,updated_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(template_id,provider_type) DO UPDATE SET provider_source=excluded.provider_source,provider_id=excluded.provider_id,gateway_model_ref=excluded.gateway_model_ref,updated_at=excluded.updated_at")
+            .bind(template.id).bind(provider_type).bind(provider_source).bind(provider_id).bind(gateway_ref).bind(time).bind(time)
             .execute(&mut *tx).await.map_err(WriteError::Sql)?;
         audit(
             &mut *tx,

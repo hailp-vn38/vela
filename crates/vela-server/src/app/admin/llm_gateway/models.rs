@@ -21,7 +21,7 @@ async fn bound_templates(state: &AppState, model_ref: &str) -> Result<Vec<String
         "SELECT t.key \
          FROM template_provider_bindings b \
          JOIN agent_templates t ON t.id = b.template_id \
-         WHERE b.provider_source = 'gateway' AND b.config_provider_key = ? \
+         WHERE b.provider_source = 'gateway' AND b.gateway_model_ref = ? \
          ORDER BY t.key ASC",
     )
     .bind(model_ref)
@@ -39,7 +39,7 @@ async fn is_server_default(state: &AppState, model_ref: &str) -> Result<bool, Ga
     sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM server_provider_defaults \
          WHERE provider_source = 'gateway' \
-         AND (config_provider_key = ?1 OR substr(config_provider_key, 1, length(?1) + 1) = ?1 || '@'))",
+         AND (gateway_model_ref = ?1 OR substr(gateway_model_ref, 1, length(?1) + 1) = ?1 || '@'))",
     )
     .bind(model_ref)
     .fetch_one(database.pool())

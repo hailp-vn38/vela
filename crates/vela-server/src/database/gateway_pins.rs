@@ -75,7 +75,7 @@ async fn stored_gateway_refs(
     .unwrap_or_default();
     refs.extend(settings.into_iter().flatten());
     let bindings: Vec<String> = sqlx::query_scalar(
-        "SELECT config_provider_key FROM template_provider_bindings WHERE provider_source = 'gateway'",
+        "SELECT gateway_model_ref FROM template_provider_bindings WHERE provider_source = 'gateway'",
     )
     .fetch_all(pool)
     .await

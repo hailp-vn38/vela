@@ -14,7 +14,9 @@ Template relationship reads return the bound keys; a binding to a disabled Provi
 
 Vision has no default of its own: it uses the first loaded LLM runtime, by key, that carries the `vision` tag.
 
-Migration `0003_drop_config_provider_refs.sql` deletes Template bindings and server defaults that referenced the removed `config` source.
+The schema has no `config` source: a binding or a default names a database provider (`provider_id`) or a Gateway Model (`gateway_model_ref`). A database from before ADR 0171 is not migrated; start from a new one.
+
+A Gateway Model that is the `llm` default cannot be deleted (409 `provider_is_default`). A backup import clears a default that it leaves pointing at a disabled provider or a missing Gateway Model.
 
 ## Provider Health and LLM Usage
 

@@ -860,15 +860,25 @@ CREATE TABLE template_provider_bindings (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     template_id INTEGER NOT NULL REFERENCES agent_templates(id) ON DELETE CASCADE,
     provider_type TEXT NOT NULL CHECK (provider_type IN ('vad','asr','llm','tts','speaker')),
-    provider_source TEXT NOT NULL DEFAULT 'database' CHECK (provider_source IN ('database','config','gateway')),
+    provider_source TEXT NOT NULL DEFAULT 'database' CHECK (provider_source IN ('database','gateway')),
     provider_id INTEGER REFERENCES providers(id) ON DELETE RESTRICT,
-    config_provider_key TEXT,
+    gateway_model_ref TEXT,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
     UNIQUE(template_id,provider_type),
-    CHECK ((provider_source='database' AND provider_id IS NOT NULL AND config_provider_key IS NULL)
-        OR (provider_source='config' AND provider_id IS NULL AND config_provider_key IS NOT NULL AND length(config_provider_key)>0)
-        OR (provider_source='gateway' AND provider_type='llm' AND provider_id IS NULL AND config_provider_key IS NOT NULL AND length(config_provider_key)>0))
+    CHECK ((provider_source='database' AND provider_id IS NOT NULL AND gateway_model_ref IS NULL)
+        OR (provider_source='gateway' AND provider_type='llm' AND provider_id IS NULL AND gateway_model_ref IS NOT NULL AND length(gateway_model_ref)>0))
+);
+-- Server provider defaults chosen on the Admin web (ADR 0171): one per provider type, a database
+-- provider or, for llm, a Gateway Model.
+CREATE TABLE server_provider_defaults (
+    provider_type TEXT PRIMARY KEY CHECK (provider_type IN ('vad','asr','llm','tts')),
+    provider_source TEXT NOT NULL CHECK (provider_source IN ('database','gateway')),
+    provider_id INTEGER REFERENCES providers(id) ON DELETE RESTRICT,
+    gateway_model_ref TEXT,
+    updated_at INTEGER NOT NULL,
+    CHECK ((provider_source='database' AND provider_id IS NOT NULL AND gateway_model_ref IS NULL)
+        OR (provider_source='gateway' AND provider_type='llm' AND provider_id IS NULL AND gateway_model_ref IS NOT NULL AND length(gateway_model_ref)>0))
 );
 CREATE TABLE IF NOT EXISTS "inference_api_aliases" (
     alias TEXT PRIMARY KEY,

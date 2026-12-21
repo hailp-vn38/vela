@@ -18,7 +18,7 @@ use thiserror::Error;
 
 pub const MAX_BACKUP_BODY_BYTES: usize = 64 * 1024 * 1024;
 pub(crate) const SQLITE_MAGIC_HEADER: &[u8; 16] = b"SQLite format 3\0";
-pub(crate) const BUNDLE_SCHEMA_VERSION: u32 = 1;
+pub(crate) const BUNDLE_SCHEMA_VERSION: u32 = 2;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

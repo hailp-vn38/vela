@@ -26,7 +26,7 @@ Hai nguồn provider dùng chung adapter registry, chung `provider_config::valid
 
 1. Quản lý gói model trên web (mục 1–4, trừ phần bỏ tải lúc start vì provider trong file còn dùng).
 2. Provider mặc định trong DB (mục 6). Trong lúc file config còn `[provider_defaults]`, loại chưa có dòng trong bảng dùng mặc định của file, và mặc định còn trỏ được tới provider `config:`.
-3. Bỏ provider trong file config và bỏ tải model lúc start (mục 3, 5). Migration `0003` xóa các binding Template và mặc định trỏ tới nguồn `config`.
+3. Bỏ provider trong file config và bỏ tải model lúc start (mục 3, 5). Schema bỏ hẳn nguồn `config` (gộp vào `0001_initial.sql`, cột `gateway_model_ref`); DB cũ không được nâng cấp.
 4. Helper test, file config và docker, tài liệu.
 
 ## Consequences
@@ -34,5 +34,5 @@ Hai nguồn provider dùng chung adapter registry, chung `provider_config::valid
 - Cài mới với DB trống: server vẫn start; session Voice nhận 503 cho tới khi admin tải model, tạo provider và chọn mặc định.
 - Provider mặc định thiếu model lúc start không làm server dừng: provider đó không khả dụng và Provider Health báo thiếu model.
 - Ai xóa file model bằng tay thì provider dùng gói đó không nạp được cho tới khi tải lại trên web.
-- Nâng cấp từ bản cũ: xóa `[providers]` và `[provider_defaults]` khỏi config, tạo lại provider trên web và chọn mặc định. Thư mục `models/` đã mount sẵn được nhận ngay, không phải tải lại.
+- Nâng cấp từ bản cũ: tạo DB mới (DB cũ không được migrate), xóa `[providers]` và `[provider_defaults]` khỏi config, tạo lại provider trên web và chọn mặc định. Thư mục `models/` đã mount sẵn được nhận ngay, không phải tải lại.
 - `[orchestrator]` của background agent không thuộc ADR này.

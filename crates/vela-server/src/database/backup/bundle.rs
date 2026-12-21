@@ -94,7 +94,7 @@ pub(crate) struct BackupTemplateProviderBindingRow {
     pub provider_type: String,
     pub provider_source: String,
     pub provider_key: Option<String>,
-    pub config_provider_key: Option<String>,
+    pub gateway_model_ref: Option<String>,
     pub created_at: i64,
     pub updated_at: i64,
 }

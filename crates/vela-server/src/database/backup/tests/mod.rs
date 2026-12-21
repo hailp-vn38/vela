@@ -486,7 +486,7 @@ async fn memory_mode_keeps_bundle_schema_version_one() {
     let value: serde_json::Value =
         serde_json::from_slice(&export_full(&src, BackupFormat::Json).await).unwrap();
 
-    assert_eq!(value["schema_version"], 1);
+    assert_eq!(value["schema_version"], 2);
     let devices = value["devices"].as_array().unwrap();
     let read = devices
         .iter()

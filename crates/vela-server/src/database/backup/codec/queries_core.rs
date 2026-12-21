@@ -55,7 +55,7 @@ pub(super) async fn fetch_template_provider_bindings(
 ) -> Result<Vec<BackupTemplateProviderBindingRow>, BackupError> {
     let rows = sqlx::query(
         "SELECT t.key AS template_key, b.provider_type, b.provider_source, p.key AS provider_key,
-                b.config_provider_key, b.created_at, b.updated_at
+                b.gateway_model_ref, b.created_at, b.updated_at
          FROM template_provider_bindings b
          JOIN agent_templates t ON t.id = b.template_id
          LEFT JOIN providers p ON p.id = b.provider_id
@@ -70,7 +70,7 @@ pub(super) async fn fetch_template_provider_bindings(
             provider_type: r.get("provider_type"),
             provider_source: r.get("provider_source"),
             provider_key: r.get("provider_key"),
-            config_provider_key: r.get("config_provider_key"),
+            gateway_model_ref: r.get("gateway_model_ref"),
             created_at: r.get("created_at"),
             updated_at: r.get("updated_at"),
         })

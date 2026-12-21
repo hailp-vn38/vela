@@ -11,7 +11,7 @@ pub(crate) const DEFAULT_TYPES: [&str; 4] = ["vad", "asr", "llm", "tts"];
 /// The stored default as the same reference a Template binding uses: a database provider key or
 /// `gateway:<model ref>`.
 pub(crate) const REFERENCE_SQL: &str =
-    "CASE WHEN d.provider_source='gateway' THEN 'gateway:'||d.config_provider_key ELSE p.key END";
+    "CASE WHEN d.provider_source='gateway' THEN 'gateway:'||d.gateway_model_ref ELSE p.key END";
 
 impl Database {
     /// `(provider type, reference)` for every type that has a default stored.
@@ -40,20 +40,20 @@ impl Database {
             .begin_with("BEGIN IMMEDIATE")
             .await
             .map_err(|_| WriteError::Unavailable)?;
-        let (source, provider_id, config_key) =
+        let (source, provider_id, gateway_ref) =
             crate::database::templates::binding_source(&mut tx, provider_type, reference).await?;
         sqlx::query(
             "INSERT INTO server_provider_defaults \
-             (provider_type,provider_source,provider_id,config_provider_key,updated_at) \
+             (provider_type,provider_source,provider_id,gateway_model_ref,updated_at) \
              VALUES (?,?,?,?,?) \
              ON CONFLICT(provider_type) DO UPDATE SET provider_source=excluded.provider_source, \
-             provider_id=excluded.provider_id, config_provider_key=excluded.config_provider_key, \
+             provider_id=excluded.provider_id, gateway_model_ref=excluded.gateway_model_ref, \
              updated_at=excluded.updated_at",
         )
         .bind(provider_type)
         .bind(source)
         .bind(provider_id)
-        .bind(config_key)
+        .bind(gateway_ref)
         .bind(crate::database::unix_seconds().unwrap_or_default())
         .execute(&mut *tx)
         .await

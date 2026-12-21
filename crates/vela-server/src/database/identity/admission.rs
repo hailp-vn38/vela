@@ -237,7 +237,7 @@ impl Database {
             "SELECT COALESCE((SELECT SUM(length(CAST(t.key AS BLOB)) + length(CAST(t.name AS BLOB)) + \
                     length(CAST(t.language AS BLOB)) + length(CAST(t.prompt AS BLOB))) \
                 FROM agent_template_assignments ata JOIN agent_templates t ON t.id=ata.template_id \
-                WHERE ata.agent_id=? AND ata.enabled=1),0) + COALESCE((SELECT SUM(length(CAST(coalesce(b.config_provider_key,p.key) AS BLOB)) + \
+                WHERE ata.agent_id=? AND ata.enabled=1),0) + COALESCE((SELECT SUM(length(CAST(coalesce(b.gateway_model_ref,p.key) AS BLOB)) + \
                     length(CAST(b.provider_type AS BLOB)) + coalesce(length(CAST(p.adapter AS BLOB)),0) + \
                     coalesce(length(CAST(p.config_json AS BLOB)),0)) \
                 FROM template_provider_bindings b LEFT JOIN providers p ON b.provider_source='database' AND p.id=b.provider_id \
@@ -266,7 +266,7 @@ impl Database {
             return Err(DeviceAdmissionError::Unavailable);
         }
         let bindings = sqlx::query_as::<_, (i64, String, i64, String, i64, String, String, String, i64, Option<String>)>(
-            "SELECT b.template_id, b.provider_type, coalesce(p.id,0), CASE WHEN b.provider_source='gateway' THEN 'gateway:'||b.config_provider_key ELSE p.key END, CASE WHEN b.provider_source='gateway' THEN 1 ELSE p.enabled END, coalesce(p.type,b.provider_type), coalesce(p.adapter,''), coalesce(p.config_json,''), coalesce(p.revision,1), p.credential_json \
+            "SELECT b.template_id, b.provider_type, coalesce(p.id,0), CASE WHEN b.provider_source='gateway' THEN 'gateway:'||b.gateway_model_ref ELSE p.key END, CASE WHEN b.provider_source='gateway' THEN 1 ELSE p.enabled END, coalesce(p.type,b.provider_type), coalesce(p.adapter,''), coalesce(p.config_json,''), coalesce(p.revision,1), p.credential_json \
              FROM template_provider_bindings b \
              LEFT JOIN providers p ON b.provider_source='database' AND p.id = b.provider_id \
              WHERE b.template_id IN (SELECT template_id FROM agent_template_assignments \

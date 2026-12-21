@@ -138,7 +138,7 @@ pub(super) async fn upsert_providers_and_templates(
                 b.template_key
             )));
         };
-        let (provider_id, config_key) = if b.provider_source == "database" {
+        let (provider_id, gateway_ref) = if b.provider_source == "database" {
             let pkey = b.provider_key.as_deref().ok_or_else(|| {
                 BackupError::InvalidReference(format!(
                     "template_provider_binding:{}:{}",
@@ -150,23 +150,23 @@ pub(super) async fn upsert_providers_and_templates(
                 .ok_or_else(|| BackupError::InvalidReference(format!("provider:{pkey}")))?;
             (Some(pid), None)
         } else {
-            (None, b.config_provider_key.clone())
+            (None, b.gateway_model_ref.clone())
         };
         sqlx::query(
             "INSERT INTO template_provider_bindings
-             (template_id, provider_type, provider_source, provider_id, config_provider_key, created_at, updated_at)
+             (template_id, provider_type, provider_source, provider_id, gateway_model_ref, created_at, updated_at)
              VALUES (?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT(template_id, provider_type) DO UPDATE SET
                  provider_source = excluded.provider_source,
                  provider_id = excluded.provider_id,
-                 config_provider_key = excluded.config_provider_key,
+                 gateway_model_ref = excluded.gateway_model_ref,
                  updated_at = excluded.updated_at",
         )
         .bind(tid)
         .bind(&b.provider_type)
         .bind(&b.provider_source)
         .bind(provider_id)
-        .bind(config_key)
+        .bind(gateway_ref)
         .bind(b.created_at.max(1))
         .bind(now)
         .execute(&mut **tx)
