@@ -68,6 +68,9 @@ impl vela_server::services::provider_runtime::RuntimeMaterializer for ManagedFix
                 }),
                 Arc::new(ShortTts),
             )),
+        )
+        .with_model_inventory(
+            vela_server::services::provider::model_packages::ModelInventory::AllInstalled,
         );
         let runtimes = state
             .runtimes
@@ -110,6 +113,9 @@ async fn managed_template_acquires_deployment_runtimes_for_missing_slots() {
             }),
             Arc::new(ShortTts),
         )),
+    )
+    .with_model_inventory(
+        vela_server::services::provider::model_packages::ModelInventory::AllInstalled,
     );
     let mut profile_config = state.config.as_ref().clone();
     profile_config.provider_defaults.vad = "server_vad".into();

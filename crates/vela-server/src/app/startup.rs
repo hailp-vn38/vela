@@ -46,8 +46,6 @@ pub enum BootstrapError {
     Provider(ProviderStartupFailure),
     #[error("worker_runtime_startup_failed: {0}")]
     WorkerRuntime(String),
-    #[error("provider_models_startup_failed: {0}")]
-    ProviderModels(#[from] crate::providers::assets::ModelPreparationError),
     #[error("startup_task_failed: {0}")]
     StartupTask(&'static str),
     #[error("enrollment_prompt_startup_failed: prepare 24kHz mono PCM16 WAV assets")]
@@ -107,6 +105,7 @@ pub struct Startup {
     lifecycle: Option<Arc<RuntimeLifecycle>>,
     secret_resolver: Arc<dyn SecretResolver>,
     providers: ProviderSource,
+    model_inventory: Option<crate::services::provider::model_packages::ModelInventory>,
 }
 
 impl Startup {
@@ -116,7 +115,18 @@ impl Startup {
             lifecycle: None,
             secret_resolver: Arc::new(EnvSecretResolver),
             providers: ProviderSource::Deployment,
+            model_inventory: None,
         }
+    }
+
+    /// Where Model Packages live instead of `models/` in the working directory, or that every
+    /// package counts as downloaded. Tests use it so they never depend on this host's model files.
+    pub fn with_model_inventory(
+        mut self,
+        inventory: crate::services::provider::model_packages::ModelInventory,
+    ) -> Self {
+        self.model_inventory = Some(inventory);
+        self
     }
 
     /// Use a lifecycle the caller owns, so the process owner drives the same ordered shutdown the
@@ -145,6 +155,7 @@ impl Startup {
             lifecycle,
             secret_resolver,
             providers,
+            model_inventory,
         } = self;
         // The injected set replaces the config's provider declarations (defaults point at it), so
         // only a deployment config is a complete, checkable description of what will load.
@@ -179,7 +190,6 @@ impl Startup {
                 .await?
             }
             ProviderSource::Deployment => {
-                prepare_declared_assets(&config).await?;
                 let mut state = if config.provider_runtime.is_some() {
                     managed_state(config, database, secret_resolver, lifecycle).await?
                 } else {
@@ -189,6 +199,9 @@ impl Startup {
                 state
             }
         };
+        if let Some(inventory) = model_inventory {
+            state = state.with_model_inventory(inventory);
+        }
         prepare_services(&mut state).await?;
         prepare_news(&mut state)?;
         super::wire_services(&mut state);
@@ -209,12 +222,19 @@ impl Startup {
     }
 }
 
-/// Startup with injected providers and every other default. The common test entry point.
+/// Startup with injected providers, every Model Package counted as downloaded, and every other
+/// default. The common test entry point.
 pub async fn bootstrap_with_providers(
     config: AppConfig,
     providers: Arc<ProviderSet>,
 ) -> Result<Router, BootstrapError> {
-    Startup::new(config).with_providers(providers).run().await
+    Startup::new(config)
+        .with_providers(providers)
+        .with_model_inventory(
+            crate::services::provider::model_packages::ModelInventory::AllInstalled,
+        )
+        .run()
+        .await
 }
 
 /// Starts every long-lived task the application owns. Idempotent per `AppState`: clones share the
@@ -540,16 +560,6 @@ async fn prepare_services(state: &mut AppState) -> Result<(), BootstrapError> {
     Ok(())
 }
 
-async fn prepare_declared_assets(config: &AppConfig) -> Result<(), BootstrapError> {
-    // Every declared local provider gets its model files on disk before the server binds. Files
-    // already present are reused, so this costs nothing after the first start.
-    let declared = config.clone();
-    tokio::task::spawn_blocking(move || ensure_declared_assets(&declared))
-        .await
-        .map_err(|_| BootstrapError::StartupTask("model_preparation"))??;
-    Ok(())
-}
-
 async fn recover_wiki_conversations(database: &Database) -> Result<(), BootstrapError> {
     let now_ms = crate::database::unix_seconds()
         .unwrap_or_default()
@@ -587,70 +597,6 @@ fn bind_provider_health_observer(target: ProviderHealthTarget, state: &AppState)
     if let Ok(mut guard) = target.lock() {
         *guard = Some(state.provider_health.clone());
     }
-}
-
-/// Installs the model files of every local provider the deployment declares.
-///
-/// This is the whole of startup's model handling: each provider knows its own files, and a file
-/// that exists with content is reused without a request. Nothing is scanned, hashed or checksummed,
-/// and a provider that publishes no files — every remote adapter — is skipped.
-///
-/// A declared provider whose files cannot be installed is a startup failure. The operator asked
-/// for that model by configuring it, so finding out at boot beats discovering it on a request.
-fn ensure_declared_assets(
-    config: &AppConfig,
-) -> Result<(), crate::providers::assets::ModelPreparationError> {
-    ensure_declared_assets_with(config, crate::providers::assets::prepare_models)
-}
-
-pub(super) fn ensure_declared_assets_with(
-    config: &AppConfig,
-    mut prepare: impl FnMut(
-        &str,
-    ) -> Result<
-        crate::providers::assets::ModelPreparation,
-        crate::providers::assets::ModelPreparationError,
-    >,
-) -> Result<(), crate::providers::assets::ModelPreparationError> {
-    let mut ensured: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
-    for adapter in configured_local_adapters(config) {
-        // Several instances may share one adapter; one ensure covers them all.
-        if !ensured.insert(adapter) {
-            continue;
-        }
-        prepare(adapter)?;
-    }
-    Ok(())
-}
-
-/// Adapters of every provider instance the deployment configures, deduplicated by adapter.
-fn configured_local_adapters(config: &AppConfig) -> Vec<&'static str> {
-    let mut adapters: Vec<&'static str> = config
-        .providers
-        .vad
-        .instances
-        .values()
-        .map(|instance| instance.adapter())
-        .chain(
-            config
-                .providers
-                .asr
-                .instances
-                .values()
-                .map(|instance| instance.adapter()),
-        )
-        .chain(
-            config
-                .providers
-                .tts
-                .instances
-                .values()
-                .map(|instance| instance.adapter()),
-        )
-        .collect();
-    adapters.sort_unstable();
-    adapters.dedup();
-    adapters
 }
 
 /// Providers that must be ready before the server binds.
@@ -855,9 +801,17 @@ pub(super) async fn prepare_device_push(state: &AppState) -> Result<(), Bootstra
 /// its failure must not take down the ordinary voice pipeline.
 async fn prepare_builtin_speaker(state: &mut AppState) {
     let threads = state.config.runtime.onnx.threads_for("campplus_sherpa");
+    // Models are downloaded on the Admin web only (ADR 0171); without them the engine stays off
+    // until the next start.
+    if crate::providers::assets::models_installed(crate::providers::speaker::ADAPTER_ID) != Some(true) {
+        warn!(
+            subsystem = "voice.speaker",
+            event = "builtin_speaker_model_missing",
+            "builtin speaker engine off: its model is not downloaded"
+        );
+        return;
+    }
     let built = tokio::task::spawn_blocking(move || {
-        crate::providers::assets::prepare_models(crate::providers::speaker::ADAPTER_ID)
-            .map_err(|_| crate::providers::speaker::SpeakerError::Unavailable)?;
         let extractor = crate::providers::speaker::build(threads)?;
         crate::workers::SpeakerRuntime::new(
             extractor,

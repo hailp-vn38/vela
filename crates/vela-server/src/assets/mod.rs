@@ -2,4 +2,4 @@
 
 mod download;
 
-pub use download::HttpAssetAcquirer;
+pub use download::{DownloadObserver, HttpAssetAcquirer, download};

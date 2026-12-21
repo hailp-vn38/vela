@@ -127,6 +127,8 @@ export interface ProviderAdapter {
   secret_ref?: boolean
   discovery?: { models?: string; voices?: string; languages?: string }
   supports_discovery?: boolean
+  /** `false` until the adapter's local model is downloaded; absent or `null` for remote adapters. */
+  model_installed?: boolean | null
 }
 
 export interface ProviderAdapterListResponse {

@@ -80,6 +80,9 @@ pub struct DeviceAdmissionGraph {
     /// Enabled assignment rows only. Soft-unlinked rows remain in SQLite for audit/history but
     /// are outside the Voice admission graph.
     pub assignments: Vec<AdmittedAssignment>,
+    /// Server provider defaults stored in the database (ADR 0171), one per type at most. They
+    /// already fill each assignment's unbound types; an Agent without Templates uses them directly.
+    pub server_defaults: Vec<AdmittedProviderBinding>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -184,8 +187,19 @@ impl Database {
             return Err(DeviceAdmissionError::Denied);
         }
         let mut assignments = self.assignment_graph(agent_id, &mut transaction).await?;
+        let mut server_defaults =
+            crate::database::providers::server_defaults::admitted_server_defaults(&mut transaction)
+                .await
+                .map_err(map_sqlx_error)?;
         transaction.commit().await.map_err(map_sqlx_error)?;
-        self.attach_gateway_snapshots(&mut assignments).await?;
+        self.attach_gateway_snapshots(
+            assignments
+                .iter_mut()
+                .flat_map(|assignment| assignment.bindings.iter_mut())
+                .chain(server_defaults.iter_mut()),
+        )
+        .await?;
+        fill_unbound_types(&mut assignments, &server_defaults);
         info!(
             device_db_id,
             agent_id,
@@ -200,6 +214,7 @@ impl Database {
             template_override_id,
             agent: AdmittedAgent { id: agent_id, key },
             assignments,
+            server_defaults,
         }))
     }
 
@@ -393,13 +408,10 @@ impl Database {
     /// refuses it.
     async fn attach_gateway_snapshots(
         &self,
-        assignments: &mut [AdmittedAssignment],
+        bindings: impl Iterator<Item = &mut AdmittedProviderBinding>,
     ) -> Result<(), DeviceAdmissionError> {
         let models = ::llm_gateway::GatewayModels::new(Some(self.pool.clone()));
-        for binding in assignments
-            .iter_mut()
-            .flat_map(|assignment| assignment.bindings.iter_mut())
-        {
+        for binding in bindings {
             let Some(model) =
                 crate::providers::gateway_model::parse_gateway_key(&binding.provider_key)
             else {
@@ -452,6 +464,25 @@ impl Database {
         self.find_admission(device_id)
             .await?
             .ok_or(DeviceAdmissionError::Denied)
+    }
+}
+
+/// A Template that leaves a type unbound uses the server default of that type, so a default
+/// chosen on the web applies wherever the config file's `[provider_defaults]` applied before.
+fn fill_unbound_types(
+    assignments: &mut [AdmittedAssignment],
+    defaults: &[AdmittedProviderBinding],
+) {
+    for assignment in assignments {
+        for default in defaults {
+            if !assignment
+                .bindings
+                .iter()
+                .any(|binding| binding.provider_type == default.provider_type)
+            {
+                assignment.bindings.push(default.clone());
+            }
+        }
     }
 }
 

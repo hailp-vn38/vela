@@ -743,9 +743,14 @@ function capabilityValues(source: ProviderConfigField['enum_source']): unknown[]
     : []
 }
 
+/** A local adapter whose model is not downloaded cannot back a provider yet (ADR 0171). */
+function modelMissing(adapter?: ProviderAdapter): boolean {
+  return adapter?.model_installed === false
+}
+
 async function chooseAdapter(adapter: ProviderAdapter, forceReset = false) {
   const adapterId = adapter.adapter?.trim()
-  if (!adapterId) return
+  if (!adapterId || modelMissing(adapter)) return
   if (!forceReset && selectedAdapterId.value === adapterId && descriptor.value?.adapter === adapterId) {
     return
   }
@@ -784,8 +789,9 @@ async function loadAdapters(autoSelectFirst = true) {
     if (version !== requestVersion || requestedType !== type.value) return
     adapters.value = items
     adapterLoading.value = false
-    if (autoSelectFirst && items.length > 0 && items[0]?.adapter) {
-      await chooseAdapter(items[0], true)
+    const firstReady = items.find((item) => item.adapter && !modelMissing(item))
+    if (autoSelectFirst && firstReady) {
+      await chooseAdapter(firstReady, true)
     }
   } catch (cause) {
     if (version === requestVersion && requestedType === type.value) {
@@ -1291,13 +1297,19 @@ void loadGatewayOptions()
             <div v-else-if="!adapters.length" class="note">
               Không có adapter tương thích.
             </div>
-            <div v-else class="adapter-grid" role="group" aria-label="Adapter khả dụng">
+            <div v-if="adapters.some(modelMissing)" class="note mb12" data-model-required>
+              Adapter ghi "Chưa tải model" phải tải model trước khi tạo provider.
+              <RouterLink to="/models">Mở trang Model</RouterLink>
+            </div>
+            <div v-if="adapters.length" class="adapter-grid" role="group" aria-label="Adapter khả dụng">
               <button
                 v-for="ad in adapters"
                 :key="ad.adapter"
                 type="button"
                 class="adapter-tile"
-                :class="{ selected: selectedAdapterId === ad.adapter }"
+                :class="{ selected: selectedAdapterId === ad.adapter, 'model-missing': modelMissing(ad) }"
+                :disabled="modelMissing(ad)"
+                :aria-disabled="modelMissing(ad)"
                 data-action="adapter"
                 :data-value="ad.adapter"
                 @click="chooseAdapter(ad)"
@@ -1311,6 +1323,7 @@ void loadGatewayOptions()
                 <div class="adapter-desc">{{ adapterDetail(ad) }}</div>
                 <div class="flex gap6 mt12">
                   <span class="badge">{{ adapterMode(ad.adapter) }}</span>
+                  <span v-if="modelMissing(ad)" class="badge" data-model-missing>Chưa tải model</span>
                   <span v-for="cap in adapterCaps(ad)" :key="cap" class="badge">{{ cap }}</span>
                 </div>
               </button>
@@ -2520,6 +2533,15 @@ pre {
 
 .adapter-tile:hover {
   border-color: var(--violet);
+}
+
+.adapter-tile.model-missing {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.adapter-tile.model-missing:hover {
+  border-color: var(--border);
 }
 
 .adapter-tile.selected {

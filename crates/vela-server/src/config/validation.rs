@@ -1071,7 +1071,8 @@ fn require_instance<T>(
     id: &str,
     instances: &std::collections::BTreeMap<String, T>,
 ) -> Result<(), ConfigError> {
-    if instances.contains_key(id) {
+    // An empty key sets no file default; the Admin web chooses it instead (ADR 0171).
+    if id.is_empty() || instances.contains_key(id) {
         Ok(())
     } else {
         Err(ConfigError::Validation(format!(

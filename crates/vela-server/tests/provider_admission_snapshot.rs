@@ -130,3 +130,67 @@ async fn admission_marks_invalid_persisted_provider_config_unusable_without_copy
         .unwrap();
     assert!(graph.assignments[0].bindings[0].snapshot.is_none());
 }
+
+#[tokio::test]
+async fn a_stored_server_default_fills_unbound_template_types_and_agents_without_templates() {
+    let db = database().await;
+    provision(&db).await;
+    sqlx::raw_sql(
+        r#"
+INSERT INTO providers (key,name,type,adapter,config_json,created_at,updated_at)
+VALUES ('tts-default','TTS','tts','edge_tts','{}',1,1);
+INSERT INTO server_provider_defaults (provider_type,provider_source,provider_id,updated_at)
+SELECT 'tts','database',id,1 FROM providers WHERE key='tts-default';
+INSERT INTO server_provider_defaults (provider_type,provider_source,provider_id,updated_at)
+SELECT 'llm','database',id,1 FROM providers WHERE key='llm';
+INSERT INTO server_provider_defaults (provider_type,provider_source,config_provider_key,updated_at)
+VALUES ('vad','config','silero',1);
+"#,
+    )
+    .execute(db.pool())
+    .await
+    .unwrap();
+    let graph = db
+        .admit_device("device", &DatabaseDevicesConfig::default())
+        .await
+        .unwrap();
+    let types: Vec<(&str, &str)> = graph.assignments[0]
+        .bindings
+        .iter()
+        .map(|binding| {
+            (
+                binding.provider_type.as_str(),
+                binding.provider_key.as_str(),
+            )
+        })
+        .collect();
+    // The Template's own llm binding wins; the defaults fill tts and vad.
+    assert_eq!(
+        types,
+        [
+            ("llm", "llm"),
+            ("tts", "tts-default"),
+            ("vad", "config:vad:silero")
+        ]
+    );
+    let tts = graph
+        .server_defaults
+        .iter()
+        .find(|b| b.provider_type == "tts")
+        .unwrap();
+    assert!(tts.provider_enabled);
+    assert_eq!(tts.snapshot.as_ref().unwrap().adapter, "edge_tts");
+
+    sqlx::raw_sql(
+        "DELETE FROM template_provider_bindings; DELETE FROM agent_template_assignments;",
+    )
+    .execute(db.pool())
+    .await
+    .unwrap();
+    let graph = db
+        .admit_device("device", &DatabaseDevicesConfig::default())
+        .await
+        .unwrap();
+    assert!(graph.assignments.is_empty());
+    assert_eq!(graph.server_defaults.len(), 3);
+}

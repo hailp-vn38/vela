@@ -66,6 +66,13 @@ impl SystemStatus {
     /// way.
     fn required_runtime_missing(&self) -> bool {
         let providers = &self.required_providers;
+        if [&providers.vad, &providers.asr, &providers.llm, &providers.tts]
+            .iter()
+            .all(|key| key.is_empty())
+        {
+            // No file defaults: server defaults live in the database and load per session.
+            return false;
+        }
         if let Some(manager) = &self.provider_runtime_manager
             && self.managed_deployment
         {

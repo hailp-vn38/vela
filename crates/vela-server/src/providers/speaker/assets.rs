@@ -23,6 +23,10 @@ impl ProviderAssetManager for CampPlusAssets {
         ensure_assets_into(acquirer, root)
     }
 
+    fn installed(&self, root: &Path) -> bool {
+        required(root, MODEL.path).is_ok()
+    }
+
     fn revision(&self) -> &'static str {
         MODEL_REVISION
     }

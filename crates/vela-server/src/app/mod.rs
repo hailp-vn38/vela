@@ -38,8 +38,6 @@ mod gateway_wiring;
 mod inference_api;
 mod knowledge_write_gate;
 pub(crate) mod mcp_server;
-#[cfg(test)]
-mod provider_model_preparation_tests;
 mod startup;
 mod state;
 mod transport;
@@ -55,7 +53,7 @@ pub use startup::{
     startup_providers,
 };
 #[cfg(test)]
-use startup::{ensure_declared_assets_with, prepare_device_push};
+use startup::prepare_device_push;
 pub(crate) use state::GatewayRuntimeDependencies;
 pub use state::{AppState, SessionProfileAdmissionError};
 #[cfg(test)]

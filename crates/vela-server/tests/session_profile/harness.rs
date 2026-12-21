@@ -370,6 +370,9 @@ pub async fn start_with_llm(
             Arc::new(ShortTts),
         )),
         Some(session_db),
+    )
+    .with_model_inventory(
+        vela_server::services::provider::model_packages::ModelInventory::AllInstalled,
     );
     let state = extend(state);
     let task = tokio::spawn(async move {

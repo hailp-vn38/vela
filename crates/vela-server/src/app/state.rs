@@ -114,6 +114,8 @@ pub struct AppState {
     pub(crate) provider_build_context: Arc<crate::providers::ProviderBuildContext>,
     /// Process-local provider health observations shared by Admin and provider traffic.
     pub(crate) provider_health: crate::services::provider::health::ProviderHealth,
+    /// Model Packages downloaded from the Admin web (ADR 0171).
+    pub(crate) model_packages: Arc<crate::services::provider::model_packages::ModelPackages>,
     /// Metadata-only token counters, shared by all materialized LLM adapters.
     pub(crate) llm_usage: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,
     /// The periodic flush worker is held with application state and cancelled by lifecycle.
@@ -693,7 +695,8 @@ impl AppState {
                 )
                 .map_err(|ProfileUnavailable| SessionProfileAdmissionError::ProfileUnavailable)?
             };
-            self.prepare_server_default(profile).await
+            self.prepare_server_default(profile, &graph.server_defaults)
+                .await
         };
         let discover = async {
             Ok::<_, SessionProfileAdmissionError>(self.resolve_external_mcp(graph.agent.id).await)
@@ -706,11 +709,29 @@ impl AppState {
     async fn prepare_server_default(
         &self,
         mut profile: EffectiveSessionProfile,
+        defaults: &[crate::database::admission::AdmittedProviderBinding],
     ) -> Result<EffectiveSessionProfile, SessionProfileAdmissionError> {
         if !matches!(profile.source, crate::session::ProfileSource::ServerDefault)
-            || self.deployment_snapshots.is_empty()
+            || (self.deployment_snapshots.is_empty() && defaults.is_empty())
         {
             return Ok(profile);
+        }
+        // A default stored in the database replaces the config file's default of its type.
+        let mut stored = Vec::with_capacity(defaults.len());
+        for binding in defaults {
+            let (key, snapshot) = server_default_slot(binding)
+                .ok_or(SessionProfileAdmissionError::ProfileUnavailable)?;
+            let slot = match binding.provider_type.as_str() {
+                "vad" => &mut profile.providers.vad,
+                "asr" => &mut profile.providers.asr,
+                "llm" => &mut profile.providers.llm,
+                "tts" => &mut profile.providers.tts,
+                _ => continue,
+            };
+            slot.clone_from(&key);
+            if let Some(snapshot) = snapshot {
+                stored.push((binding.provider_type.as_str(), snapshot));
+            }
         }
         let manager = self
             .provider_runtime_manager
@@ -725,14 +746,24 @@ impl AppState {
             ("llm", &profile.providers.llm),
             ("tts", &profile.providers.tts),
         ] {
-            let snapshot = self
-                .deployment_snapshots
-                .iter()
-                .find(|row| row.kind == kind && row.key == *key)
-                .ok_or(SessionProfileAdmissionError::ProfileUnavailable)?;
-            let lease = manager
-                .acquire_deployment_until(snapshot.clone(), deadline)
-                .await
+            let lease =
+                if let Some((_, snapshot)) = stored.iter().find(|(slot, _)| *slot == kind) {
+                    let snapshot = snapshot.as_ref().clone();
+                    if snapshot.adapter == crate::providers::gateway_model::GATEWAY_MODEL_ADAPTER {
+                        manager.acquire_gateway_until(snapshot, deadline).await
+                    } else {
+                        manager.acquire_until(snapshot, deadline).await
+                    }
+                } else {
+                    let snapshot = self
+                        .deployment_snapshots
+                        .iter()
+                        .find(|row| row.kind == kind && row.key == *key)
+                        .ok_or(SessionProfileAdmissionError::ProfileUnavailable)?;
+                    manager
+                        .acquire_deployment_until(snapshot.clone(), deadline)
+                        .await
+                }
                 .map_err(SessionProfileAdmissionError::Runtime)?;
             let resident = lease
                 .runtimes()
@@ -1050,6 +1081,7 @@ impl AppState {
             inference_api,
             provider_build_context,
             provider_health,
+            model_packages: Arc::default(),
             llm_usage,
             _llm_usage_flush_worker: llm_usage_flush_worker,
             notification_hub,
@@ -1188,6 +1220,18 @@ impl AppState {
             Arc::new(EnvSecretResolver),
             lifecycle,
         )
+    }
+
+    /// Reads Model Packages from `inventory` instead of `models/`. Tests use it so they never
+    /// depend on this host's model files.
+    pub fn with_model_inventory(
+        mut self,
+        inventory: crate::services::provider::model_packages::ModelInventory,
+    ) -> Self {
+        self.model_packages = Arc::new(
+            crate::services::provider::model_packages::ModelPackages::from_inventory(inventory),
+        );
+        self
     }
 
     /// Same seam for deployments that own secret resolution.  External MCP resolves its
@@ -1341,4 +1385,24 @@ pub(super) enum WorkerRuntimeConstructionError {
     Vad(#[from] crate::workers::VadWorkerError),
     #[error(transparent)]
     Tts(#[from] crate::workers::TtsWorkerError),
+}
+
+/// The profile key and, for a database or Gateway default, the snapshot to acquire. A config
+/// default resolves through the deployment snapshots under its plain key. None refuses admission.
+fn server_default_slot(
+    binding: &crate::database::admission::AdmittedProviderBinding,
+) -> Option<(String, Option<Arc<crate::database::DesiredProvider>>)> {
+    if !binding.provider_enabled {
+        return None;
+    }
+    if let Some(snapshot) = &binding.snapshot {
+        return Some((snapshot.key.clone(), Some(Arc::clone(snapshot))));
+    }
+    let reference = crate::providers::config_catalog::ProviderRef::parse(
+        &binding.provider_key,
+        Some(&binding.provider_type),
+    )
+    .ok()?;
+    (reference.origin == crate::providers::config_catalog::ProviderOrigin::Config)
+        .then_some((reference.key, None))
 }

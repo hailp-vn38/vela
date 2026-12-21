@@ -45,6 +45,9 @@ vi.mock('@/api/providers', () => ({
   providersApi: providersApiMock,
 }))
 vi.mock('@/api/llm-usage', () => ({ llmUsageApi: usageApi }))
+vi.mock('@/api/provider-defaults', () => ({
+  providerDefaultsApi: { list: vi.fn().mockResolvedValue([]), set: vi.fn(), clear: vi.fn() },
+}))
 vi.mock('@/composables/useProviderHealth', () => ({
   useProviderHealth: () => ({
     healthOf: (key: string) => providerHealth.entries[key] ?? null,

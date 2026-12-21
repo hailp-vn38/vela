@@ -444,3 +444,22 @@ model = "gpt-4o-mini"
     )
     .expect("a plain openai instance is not legacy");
 }
+
+#[test]
+fn a_config_without_provider_sections_is_valid() {
+    let config: AppConfig = toml::from_str(
+        r#"
+[server]
+bind = "127.0.0.1:0"
+public_ws_url = "ws://127.0.0.1:0/voice/v1/"
+
+[database]
+url = "sqlite://data/vela.db"
+"#,
+    )
+    .expect("provider sections are optional");
+    assert!(config.provider_defaults.llm.is_empty());
+    assert!(validate_providers(&config).is_ok());
+    // A file default still has to name an instance of this file.
+    assert!(validate_providers(&self::config("")).is_err());
+}

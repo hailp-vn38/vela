@@ -2,6 +2,7 @@
 pub mod config;
 pub(crate) mod enabled;
 pub mod load_plan;
+pub(crate) mod server_defaults;
 
 use crate::database::{
     Database, DatabaseError,
@@ -369,6 +370,20 @@ impl Database {
                 },
             )
             .collect())
+    }
+}
+impl Database {
+    /// Keys of every provider row, enabled or not, built on `adapter`. A Model Package these
+    /// rows use must not be removed (ADR 0171).
+    pub(crate) async fn provider_keys_using_adapter(
+        &self,
+        adapter: &str,
+    ) -> Result<Vec<String>, DatabaseError> {
+        sqlx::query_scalar("SELECT key FROM providers WHERE adapter=? ORDER BY key")
+            .bind(adapter)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(map_sqlx_error)
     }
 }
 impl Database {

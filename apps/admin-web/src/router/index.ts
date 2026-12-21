@@ -201,6 +201,12 @@ const routes: RouteRecordRaw[] = [
     meta: { titleKey: 'nav.providers' },
   },
   {
+    path: '/models',
+    name: 'models',
+    component: () => import('@/pages/model-packages/ModelsPage.vue'),
+    meta: { titleKey: 'nav.models' },
+  },
+  {
     path: '/llm-gateway',
     name: 'llm-gateway',
     component: () => import('@/pages/gateway/LlmGatewayPage.vue'),

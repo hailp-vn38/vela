@@ -14,7 +14,17 @@ struct BootstrapRequest {
     saved_credential: Option<crate::services::test_credentials::SavedCredential>,
 }
 
+#[derive(serde::Serialize)]
+struct AdapterListItem {
+    #[serde(flatten)]
+    summary: AdapterSummary,
+    /// `None` for adapters without local model files; `Some(false)` until the Model Package is
+    /// downloaded, and no provider can be created on it before then (ADR 0171).
+    model_installed: Option<bool>,
+}
+
 pub(in crate::app::admin) async fn list_provider_adapters(
+    State(state): State<AppState>,
     RawQuery(query): RawQuery,
     request: Request,
 ) -> Response {
@@ -23,7 +33,13 @@ pub(in crate::app::admin) async fn list_provider_adapters(
         Err(()) => return error(&request, StatusCode::BAD_REQUEST, "validation_failed"),
     };
     let registry = compiled_provider_adapter_registry();
-    let items: Vec<AdapterSummary> = registry.list(provider_type).map(Into::into).collect();
+    let items: Vec<AdapterListItem> = registry
+        .list(provider_type)
+        .map(|descriptor| AdapterListItem {
+            model_installed: state.model_packages.installed(descriptor.adapter),
+            summary: descriptor.into(),
+        })
+        .collect();
     Json(serde_json::json!({"items": items})).into_response()
 }
 

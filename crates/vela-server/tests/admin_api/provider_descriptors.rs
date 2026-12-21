@@ -23,47 +23,56 @@ async fn provider_adapter_descriptors_and_bootstrap_discovery_are_public_read_on
         {
             "adapter": "zerotts_onnx",
             "type": "tts",
-            "display_name": "ZeroTTS"
+            "display_name": "ZeroTTS",
+            "model_installed": true
         },
         {
             "adapter": "chillaudio_ws",
             "type": "tts",
-            "display_name": "ChillAudio WebSocket"
+            "display_name": "ChillAudio WebSocket",
+            "model_installed": null
         },
         {
             "adapter": "chillaudio_task_tts",
             "type": "tts",
-            "display_name": "ChillAudio Task TTS"
+            "display_name": "ChillAudio Task TTS",
+            "model_installed": null
         },
         {
             "adapter": "edge_tts",
             "type": "tts",
-            "display_name": "Microsoft Edge TTS"
+            "display_name": "Microsoft Edge TTS",
+            "model_installed": null
         },
         {
             "adapter": "vieneu",
             "type": "tts",
-            "display_name": "VieNeu v3 Turbo Native"
+            "display_name": "VieNeu v3 Turbo Native",
+            "model_installed": true
         },
         {
             "adapter": "kokoro_vi_onnx",
             "type": "tts",
-            "display_name": "Kokoro Vietnamese ONNX"
+            "display_name": "Kokoro Vietnamese ONNX",
+            "model_installed": true
         },
         {
             "adapter": "kokoro_vi_lite_onnx",
             "type": "tts",
-            "display_name": "Kokoro Vietnamese Lite ONNX"
+            "display_name": "Kokoro Vietnamese Lite ONNX",
+            "model_installed": true
         },
         {
             "adapter": "vifasttts_onnx",
             "type": "tts",
-            "display_name": "ViFastTts Ngọc Huyền ONNX"
+            "display_name": "ViFastTts Ngọc Huyền ONNX",
+            "model_installed": true
         },
         {
             "adapter": "bambu_onnx",
             "type": "tts",
-            "display_name": "Bambu Breeze ONNX"
+            "display_name": "Bambu Breeze ONNX",
+            "model_installed": true
         }
     ]);
     if cfg!(feature = "qualification-providers") {
@@ -72,7 +81,8 @@ async fn provider_adapter_descriptors_and_bootstrap_discovery_are_public_read_on
             serde_json::json!({
                 "adapter": "qualification_tts",
                 "type": "tts",
-                "display_name": "Qualification TTS"
+                "display_name": "Qualification TTS",
+                "model_installed": null
             }),
         );
     }

@@ -29,6 +29,27 @@ pub(crate) fn local_runtime_adapter(adapter: &str) -> Option<&'static dyn LocalR
     local_registration(adapter).map(|local| local.planner)
 }
 
+/// Every adapter that loads model files from this host, with the descriptor that names it.
+pub(crate) fn local_model_packages() -> Vec<(
+    &'static crate::providers::ProviderDescriptor,
+    &'static dyn ProviderAssetManager,
+)> {
+    let registry = compiled_provider_adapter_registry();
+    let mut packages: Vec<_> = registry
+        .local_adapters()
+        .filter_map(|(adapter, local)| {
+            registry
+                .get(adapter)
+                .map(|descriptor| (descriptor, local.assets))
+        })
+        .collect();
+    packages.push((
+        &super::speaker::descriptor::DESCRIPTOR,
+        super::speaker::local::LOCAL_REGISTRATION.assets,
+    ));
+    packages
+}
+
 pub(crate) fn local_asset_manager(adapter: &str) -> Option<&'static dyn ProviderAssetManager> {
     local_registration(adapter).map(|local| local.assets)
 }

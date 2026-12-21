@@ -308,6 +308,9 @@ async fn a_closed_database_pool_degrades_admission_to_coarse_503() {
             Arc::new(ShortTts),
         )),
         Some(database),
+    )
+    .with_model_inventory(
+        vela_server::services::provider::model_packages::ModelInventory::AllInstalled,
     );
     let task = tokio::spawn(async move {
         axum::serve(listener, vela_server::app::router_with_state(state))

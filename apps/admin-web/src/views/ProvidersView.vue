@@ -15,6 +15,7 @@ import ProviderFormModal from '@/components/admin/ProviderFormModal.vue'
 import LinkProviderTemplateDialog from '@/components/providers/LinkProviderTemplateDialog.vue'
 import ProviderCatalogCard from '@/components/providers/ProviderCatalogCard.vue'
 import ProviderTypeTabs from '@/components/providers/ProviderTypeTabs.vue'
+import ServerProviderDefaults from '@/components/providers/ServerProviderDefaults.vue'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/composables/useI18n'
 import { useProviderHealth } from '@/composables/useProviderHealth'
@@ -330,6 +331,8 @@ const heroStats = computed(() => [
         <button type="button" class="hero-primary" data-provider-create :aria-label="t('providers.create')" @click="openCreate()"><Plus :size="16" aria-hidden="true" />{{ t('providers.create') }}</button>
       </template>
     </DirectoryHero>
+
+    <ServerProviderDefaults :providers="store.providers" />
 
     <!-- Type Tabs + Capability Tags + Filter Toolbar -->
     <div class="space-y-2.5">

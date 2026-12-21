@@ -19,6 +19,24 @@ const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(900);
 
 pub struct HttpAssetAcquirer;
 
+/// Watches one file transfer. The download calls it after every chunk, so both methods must be
+/// cheap.
+pub trait DownloadObserver: Send + Sync {
+    /// Bytes of the current file written so far, and its `Content-Length` when known.
+    fn progress(&self, downloaded_bytes: u64, expected_bytes: Option<u64>);
+    /// A `true` stops the transfer with [`AssetError::Cancelled`], without retrying.
+    fn cancelled(&self) -> bool;
+}
+
+struct Unobserved;
+
+impl DownloadObserver for Unobserved {
+    fn progress(&self, _: u64, _: Option<u64>) {}
+    fn cancelled(&self) -> bool {
+        false
+    }
+}
+
 struct AttemptError {
     error: AssetError,
     retryable: bool,
@@ -26,43 +44,53 @@ struct AttemptError {
 
 impl AssetAcquirer for HttpAssetAcquirer {
     fn acquire(&self, url: &str, destination: &Path) -> Result<(), AssetError> {
-        let url = reqwest::Url::parse(url)
-            .map_err(|_| AssetError::Download("invalid asset URL".into()))?;
-        if !matches!(url.scheme(), "http" | "https") {
-            return Err(AssetError::Download("asset URL must use HTTP(S)".into()));
-        }
-        let client = reqwest::blocking::Client::builder()
-            .connect_timeout(CONNECT_TIMEOUT)
-            .timeout(DOWNLOAD_TIMEOUT)
-            .build()
-            .map_err(|error| AssetError::Download(error.without_url().to_string()))?;
-        for attempt in 1..=ATTEMPTS {
-            match acquire_once(&client, &url, destination) {
-                Ok(()) => return Ok(()),
-                Err(failure) => {
-                    // Restart from zero on every attempt: resuming a partial body would require
-                    // trusting state this layer does not track.
-                    let _ = fs::remove_file(destination);
-                    if !failure.retryable || attempt == ATTEMPTS {
-                        return Err(failure.error);
-                    }
-                    tracing::warn!(
-                        attempt,
-                        max_attempts = ATTEMPTS,
-                        "provider asset download interrupted; retrying"
-                    );
-                    std::thread::sleep(Duration::from_secs(u64::from(attempt)));
+        download(url, destination, &Unobserved)
+    }
+}
+
+/// Downloads `url` to `destination`, reporting each chunk to `observer`.
+pub fn download(
+    url: &str,
+    destination: &Path,
+    observer: &dyn DownloadObserver,
+) -> Result<(), AssetError> {
+    let url =
+        reqwest::Url::parse(url).map_err(|_| AssetError::Download("invalid asset URL".into()))?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return Err(AssetError::Download("asset URL must use HTTP(S)".into()));
+    }
+    let client = reqwest::blocking::Client::builder()
+        .connect_timeout(CONNECT_TIMEOUT)
+        .timeout(DOWNLOAD_TIMEOUT)
+        .build()
+        .map_err(|error| AssetError::Download(error.without_url().to_string()))?;
+    for attempt in 1..=ATTEMPTS {
+        match acquire_once(&client, &url, destination, observer) {
+            Ok(()) => return Ok(()),
+            Err(failure) => {
+                // Restart from zero on every attempt: resuming a partial body would require
+                // trusting state this layer does not track.
+                let _ = fs::remove_file(destination);
+                if !failure.retryable || attempt == ATTEMPTS {
+                    return Err(failure.error);
                 }
+                tracing::warn!(
+                    attempt,
+                    max_attempts = ATTEMPTS,
+                    "provider asset download interrupted; retrying"
+                );
+                std::thread::sleep(Duration::from_secs(u64::from(attempt)));
             }
         }
-        unreachable!("the final attempt always returns")
     }
+    unreachable!("the final attempt always returns")
 }
 
 fn acquire_once(
     client: &reqwest::blocking::Client,
     url: &reqwest::Url,
     destination: &Path,
+    observer: &dyn DownloadObserver,
 ) -> Result<(), AttemptError> {
     let mut response = client
         .get(url.clone())
@@ -93,6 +121,13 @@ fn acquire_once(
         }
         file.write_all(&buffer[..count]).map_err(file_error)?;
         downloaded_bytes += count as u64;
+        observer.progress(downloaded_bytes, expected_bytes);
+        if observer.cancelled() {
+            return Err(AttemptError {
+                error: AssetError::Cancelled,
+                retryable: false,
+            });
+        }
         if progress.elapsed() >= Duration::from_secs(5) {
             let progress_percent = expected_bytes
                 .filter(|expected| *expected > 0)

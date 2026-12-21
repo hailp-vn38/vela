@@ -1,4 +1,4 @@
-import { BookOpen, Bot, Boxes, Braces, ClipboardList, Cpu, LayoutDashboard, Network, Newspaper, Server } from '@lucide/vue'
+import { BookOpen, Bot, Boxes, Braces, ClipboardList, Cpu, HardDrive, LayoutDashboard, Network, Newspaper, Server } from '@lucide/vue'
 
 import type { MessageKey } from '@/i18n/messages'
 
@@ -28,6 +28,7 @@ export const navigationGroups = [
     label: 'nav.group.infrastructure',
     items: [
       { label: 'nav.providers', to: '/providers', icon: Boxes },
+      { label: 'nav.models', to: '/models', icon: HardDrive },
       { label: 'nav.llmGateway', to: '/llm-gateway', icon: Network },
       { label: 'nav.inferenceApi', to: '/inference-api', icon: Braces },
       { label: 'nav.system', to: '/system', icon: Server },

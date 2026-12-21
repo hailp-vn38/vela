@@ -66,6 +66,10 @@ impl ProviderAssetManager for VifastttsAssetManager {
         ensure_assets_into(acquirer, root)
     }
 
+    fn installed(&self, root: &Path) -> bool {
+        resolve_assets_from(root).is_ok()
+    }
+
     fn revision(&self) -> &'static str {
         MODEL_REVISION
     }

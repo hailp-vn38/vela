@@ -62,6 +62,9 @@ pub(super) async fn create_provider(State(state): State<AppState>, request: Requ
     {
         return error(&request, StatusCode::BAD_REQUEST, "validation_failed");
     }
+    if state.model_packages.installed(&body.adapter) == Some(false) {
+        return error(&request, StatusCode::CONFLICT, "model_not_installed");
+    }
     let config = match provider_config::validate(&body.adapter, &body.config_json) {
         Ok(v) => v,
         Err(_) => return error(&request, StatusCode::BAD_REQUEST, "provider_config_invalid"),
@@ -429,10 +432,13 @@ pub(super) async fn patch_provider(
     let adapter = match body.adapter.value() {
         Some(Some(v)) if !v.is_empty() => v,
         Some(_) => return error(&request, StatusCode::BAD_REQUEST, "validation_failed"),
-        None => old_adapter,
+        None => old_adapter.clone(),
     };
     if !adapter_matches_kind(&kind, &adapter) {
         return error(&request, StatusCode::BAD_REQUEST, "provider_config_invalid");
+    }
+    if adapter != old_adapter && state.model_packages.installed(&adapter) == Some(false) {
+        return error(&request, StatusCode::CONFLICT, "model_not_installed");
     }
     let config_value = match body.config_json.value() {
         Some(Some(v)) => v,
@@ -474,6 +480,19 @@ pub(super) async fn patch_provider(
         Some(None) => return error(&request, StatusCode::BAD_REQUEST, "validation_failed"),
         None => old_enabled,
     };
+    if enabled == 0 && old_enabled == 1 {
+        match database.is_server_default_provider(&key).await {
+            Ok(false) => {}
+            Ok(true) => return error(&request, StatusCode::CONFLICT, "provider_is_default"),
+            Err(_) => {
+                return error(
+                    &request,
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "database_unavailable",
+                );
+            }
+        }
+    }
     if let Err(cause) = database
         .update_provider(
             provider_id,

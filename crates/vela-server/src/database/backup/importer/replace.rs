@@ -545,6 +545,11 @@ async fn prune_agents_templates_and_providers(
         let pid: i64 = row.get("id");
         let key: String = row.get("key");
         if !keep_providers.contains(key.as_str()) {
+            // A removed default falls back to the config file's default for its type.
+            sqlx::query("DELETE FROM server_provider_defaults WHERE provider_id = ?")
+                .bind(pid)
+                .execute(&mut **tx)
+                .await?;
             sqlx::query("DELETE FROM providers WHERE id = ?")
                 .bind(pid)
                 .execute(&mut **tx)

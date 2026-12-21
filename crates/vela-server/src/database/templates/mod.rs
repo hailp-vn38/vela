@@ -201,34 +201,8 @@ impl Database {
             .begin_with("BEGIN IMMEDIATE")
             .await
             .map_err(|_| WriteError::Unavailable)?;
-        let (provider_source, provider_id, config_key) = match reference.origin {
-            crate::providers::config_catalog::ProviderOrigin::Database => {
-                let (id, kind, enabled, config_json): (i64, String, i64, String) =
-                    sqlx::query_as("SELECT id,type,enabled,config_json FROM providers WHERE key=?")
-                        .bind(&reference.key)
-                        .fetch_optional(&mut *tx)
-                        .await
-                        .map_err(WriteError::Sql)?
-                        .ok_or(WriteError::Invalid("invalid_provider"))?;
-                if kind != provider_type || enabled != 1 {
-                    return Err(WriteError::Invalid("invalid_provider"));
-                }
-                crate::providers::llm::validate_template_provider_capability(&kind, &config_json)
-                    .map_err(WriteError::Invalid)?;
-                ("database", Some(id), None)
-            }
-            crate::providers::config_catalog::ProviderOrigin::Config => {
-                if reference.kind != provider_type {
-                    return Err(WriteError::Invalid("invalid_provider"));
-                }
-                ("config", None, Some(reference.key.as_str()))
-            }
-            crate::providers::config_catalog::ProviderOrigin::Gateway => {
-                gateway_binding::check_gateway_model(&mut tx, provider_type, &reference.key)
-                    .await?;
-                ("gateway", None, Some(reference.key.as_str()))
-            }
-        };
+        let (provider_source, provider_id, config_key) =
+            binding_source(&mut tx, provider_type, reference).await?;
         let time = crate::database::unix_seconds().unwrap_or_default();
         let changed = sqlx::query(
             "UPDATE agent_templates SET revision=revision+1,updated_at=? WHERE id=? AND revision=?",
@@ -396,4 +370,41 @@ impl Database {
             .push_bind(i64::from((page - 1) * size));
         Ok((total, builder.build_query_as().fetch_all(&self.pool).await?))
     }
+}
+
+/// Checks that `reference` can back a `provider_type` slot and returns how it is stored: source,
+/// database provider id, and config or Gateway key. Shared by Template bindings and server
+/// provider defaults.
+pub(crate) async fn binding_source<'a>(
+    tx: &mut sqlx::Transaction<'_, Sqlite>,
+    provider_type: &str,
+    reference: &'a crate::providers::config_catalog::ProviderRef,
+) -> Result<(&'static str, Option<i64>, Option<&'a str>), WriteError> {
+    Ok(match reference.origin {
+        crate::providers::config_catalog::ProviderOrigin::Database => {
+            let (id, kind, enabled, config_json): (i64, String, i64, String) =
+                sqlx::query_as("SELECT id,type,enabled,config_json FROM providers WHERE key=?")
+                    .bind(&reference.key)
+                    .fetch_optional(&mut **tx)
+                    .await
+                    .map_err(WriteError::Sql)?
+                    .ok_or(WriteError::Invalid("invalid_provider"))?;
+            if kind != provider_type || enabled != 1 {
+                return Err(WriteError::Invalid("invalid_provider"));
+            }
+            crate::providers::llm::validate_template_provider_capability(&kind, &config_json)
+                .map_err(WriteError::Invalid)?;
+            ("database", Some(id), None)
+        }
+        crate::providers::config_catalog::ProviderOrigin::Config => {
+            if reference.kind != provider_type {
+                return Err(WriteError::Invalid("invalid_provider"));
+            }
+            ("config", None, Some(reference.key.as_str()))
+        }
+        crate::providers::config_catalog::ProviderOrigin::Gateway => {
+            gateway_binding::check_gateway_model(tx, provider_type, &reference.key).await?;
+            ("gateway", None, Some(reference.key.as_str()))
+        }
+    })
 }

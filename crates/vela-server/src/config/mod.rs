@@ -34,6 +34,9 @@ pub struct AppConfig {
     pub websocket: WebsocketConfig,
     #[serde(default)]
     pub limits: LimitsConfig,
+    /// Optional: server defaults are chosen on the Admin web (ADR 0171). An empty key means
+    /// this file sets no default for that type.
+    #[serde(default)]
     pub provider_defaults: ProviderDefaultsConfig,
     #[serde(default)]
     pub providers: ProvidersConfig,
@@ -139,12 +142,16 @@ pub struct AgentConfig {
     pub persona: Option<String>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProviderDefaultsConfig {
+    #[serde(default)]
     pub vad: String,
+    #[serde(default)]
     pub asr: String,
+    #[serde(default)]
     pub llm: String,
+    #[serde(default)]
     pub tts: String,
     #[serde(default)]
     pub vision: Option<String>,

@@ -14,7 +14,7 @@ Các quyết định kiến trúc (Architecture Decision Record) của project, 
 
 Trạng thái được trích tự động từ dòng "Status" của từng file và chuẩn hóa; khi cần chính xác, đọc dòng đó trong ADR. **Runtime hiện hành của Task, Wiki và Reminder theo [ADR 0127](0127-orchestrator-flow-task-and-wiki-runtime.md)**, thay thế phần lớn các ADR về Job/plugin cũ (0093–0126). [ADR 0166](0166-orchestrator-wiki-workspace-crates.md) và [ADR 0167](0167-autoflow-one-task-per-source.md) đã được chấp nhận để thay runtime này, chưa triển khai (hiệu lực khi mã chuyển xong).
 
-Thêm ADR mới: tạo `NNNN-tên-ngắn.md` với số kế tiếp (hiện cao nhất là 0170), có tiêu đề `# ADR NNNN — …`, dòng `Status:` và phần Decision/Consequences.
+Thêm ADR mới: tạo `NNNN-tên-ngắn.md` với số kế tiếp (hiện cao nhất là 0171), có tiêu đề `# ADR NNNN — …`, dòng `Status:` và phần Decision/Consequences.
 
 ## Nền tảng và kiến trúc
 
@@ -85,7 +85,7 @@ Thêm ADR mới: tạo `NNNN-tên-ngắn.md` với số kế tiếp (hiện cao 
 | [0044](0044-pinned-startup-model-preparation.md) | Model Preparation đã pin tại startup | Đã thay thế | 0076 |
 | [0047](0047-tts-provider-benchmark-boundaries.md) | TTS Provider Benchmark tách cold, steady và canonical delivery boundary | Đã thay thế | 0159 |
 | [0071](0071-versioned-provider-runtime-manager.md) | Versioned Provider Runtime Manager | Chấp nhận | Memory reservation và admission theo bộ nhớ: xem 0165 |
-| [0076](0076-provider-owned-model-assets.md) | Provider owns its model assets | Chấp nhận (một phần bị thay) | 0044 |
+| [0076](0076-provider-owned-model-assets.md) | Provider owns its model assets | Chấp nhận (một phần bị thay) | 0044; nơi gọi tải model: xem 0171 |
 | [0086](0086-source-qualified-template-provider-bindings.md) | Source-qualified Template Provider bindings | Chấp nhận |  |
 | [0096](0096-background-llm-with-voice-reservation.md) | Two global Background LLM Providers with Voice capacity reservation | Chấp nhận |  |
 | [0099](0099-agent-job-responses-provider-routing.md) | Workload-aware OpenAI LLM routing: Voice Chat, Agent Job Responses | Chấp nhận |  |
@@ -100,6 +100,7 @@ Thêm ADR mới: tạo `NNNN-tên-ngắn.md` với số kế tiếp (hiện cao 
 | [0165](0165-adaptive-provider-runtime-memory-admission.md) | Provider Runtime Manager tự học bộ nhớ, không cần bảng estimate trong config | Chấp nhận |  |
 | [0169](0169-llm-gateway-crate-and-single-provider.md) | LLM Gateway là một crate và một provider; model ref `<vendor>/<model>` | Chấp nhận | Vendor `mu` và mục 8 về Muse: xem 0170 |
 | [0170](0170-remove-muse.md) | Gỡ bỏ Muse khỏi project: `cloud_worker`, trait và role chỉ Muse dùng, migration xoá dữ liệu Muse | Chấp nhận | Thay phần Muse của 0134, 0137 |
+| [0171](0171-web-managed-models-and-providers.md) | Model, provider và provider mặc định quản lý trên web; bỏ provider khỏi file config | Chấp nhận, chưa triển khai | Thay một phần 0073, 0076 |
 
 ## Device, enrollment, reminder, push
 
@@ -107,7 +108,7 @@ Thêm ADR mới: tạo `NNNN-tên-ngắn.md` với số kế tiếp (hiện cao 
 | --- | --- | --- | --- |
 | [0049](0049-database-backed-device-admission.md) | Database-backed Device Admission là explicit | Chấp nhận (một phần bị thay) | 0073 |
 | [0072](0072-sqlite-device-enrollment.md) | SQLite Device Enrollment và OTA pending contract | Chấp nhận (một phần bị thay) | 0073 |
-| [0073](0073-required-database-and-device-admission.md) | Database và Device admission luôn bật | Chấp nhận (một phần bị thay) | 0049 |
+| [0073](0073-required-database-and-device-admission.md) | Database và Device admission luôn bật | Chấp nhận (một phần bị thay) | 0049; server defaults: xem 0171 |
 | [0074](0074-websocket-enrollment-session.md) | Enrollment Session qua WebSocket | Chấp nhận |  |
 | [0087](0087-device-owned-durable-reminders.md) | Device sở hữu Reminder bền vững, scheduler thuộc application | Chấp nhận |  |
 | [0089](0089-reminder-snapshot-sync-and-device-wake.md) | Firmware cache lịch có ACK bền vững và một wake timer | Chấp nhận |  |

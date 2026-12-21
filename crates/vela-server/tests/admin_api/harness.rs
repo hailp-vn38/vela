@@ -28,6 +28,7 @@ pub use vela_server::{
         VadProvider, VadSession,
         llm::{ChatMessage, LlmRequest},
     },
+    services::provider::model_packages::ModelInventory,
     workers::WorkerRuntimeConfig,
 };
 
@@ -273,6 +274,23 @@ pub async fn server_with_extra_config(
     resolver: Arc<dyn vela_server::database::secrets::SecretResolver>,
     extra_toml: &str,
 ) -> (String, tokio::task::JoinHandle<()>) {
+    server_with_model_inventory(
+        api_enabled,
+        database_uri,
+        resolver,
+        extra_toml,
+        ModelInventory::AllInstalled,
+    )
+    .await
+}
+
+pub async fn server_with_model_inventory(
+    api_enabled: bool,
+    database_uri: &str,
+    resolver: Arc<dyn vela_server::database::secrets::SecretResolver>,
+    extra_toml: &str,
+    model_inventory: ModelInventory,
+) -> (String, tokio::task::JoinHandle<()>) {
     let config_path =
         std::env::temp_dir().join(format!("vela-admin-{}.toml", uuid::Uuid::new_v4()));
     fs::write(
@@ -303,6 +321,7 @@ jwt_secret = "admin-harness-signing-secret-0123456789"
     let router = Startup::new(config)
         .with_providers(Arc::new(ProviderSet::unavailable()))
         .with_secret_resolver(resolver)
+        .with_model_inventory(model_inventory)
         .run()
         .await
         .unwrap();
@@ -388,7 +407,8 @@ jwt_secret = "admin-harness-signing-secret-0123456789"
         config.clone(),
         Arc::new(ProviderSet::unavailable()),
         Some(Database::connect(&config.database).await.unwrap()),
-    );
+    )
+    .with_model_inventory(ModelInventory::AllInstalled);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let base = format!("http://{address}");
@@ -463,6 +483,7 @@ allowed_hosts = ["mcp.example.test"]
         Arc::new(ProviderSet::unavailable()),
         database,
     )
+    .with_model_inventory(ModelInventory::AllInstalled)
     .with_database_llm_runtime_for_test(
         instance_id,
         Arc::new(DiagnosticLlm {
@@ -524,6 +545,7 @@ allowed_hosts = ["mcp.example.test"]
         Arc::new(ProviderSet::unavailable()),
         database,
     )
+    .with_model_inventory(ModelInventory::AllInstalled)
     .with_database_tts_runtime_for_test(
         instance_id,
         Arc::new(DiagnosticTts {
@@ -586,6 +608,7 @@ allowed_hosts = ["mcp.example.test"]
         Arc::new(ProviderSet::unavailable()),
         database,
     )
+    .with_model_inventory(ModelInventory::AllInstalled)
     .with_database_asr_runtime_for_test(
         instance_id,
         Arc::new(DiagnosticAsr {
@@ -650,6 +673,7 @@ jwt_secret = "admin-harness-signing-secret-0123456789"
         Arc::new(ProviderSet::unavailable()),
         database,
     )
+    .with_model_inventory(ModelInventory::AllInstalled)
     .with_database_vad_runtime_for_test(
         instance_id,
         Arc::new(DiagnosticVad {

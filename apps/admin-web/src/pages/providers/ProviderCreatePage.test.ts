@@ -256,4 +256,30 @@ describe('ProviderCreatePage (Variant A wizard)', () => {
   })
 
 
+  it('greys out adapters whose model is not downloaded and selects the first ready one', async () => {
+    adaptersApi.list.mockResolvedValue([
+      { adapter: 'zerotts_onnx', type: 'tts', display_name: 'ZeroTTS', model_installed: false },
+      { adapter: 'edge_tts', type: 'tts', display_name: 'Edge TTS', model_installed: null },
+    ])
+    adaptersApi.get.mockResolvedValue({ adapter: 'edge_tts', type: 'tts', display_name: 'Edge TTS', config_schema: { fields: [] } })
+
+    const router = buildRouter()
+    router.addRoute({ path: '/models', name: 'models', component: { template: '<div>Models</div>' } })
+    await router.push('/providers/create?type=tts')
+    await router.isReady()
+    const wrapper = mount(defineComponent({ components: { RouterView }, template: '<RouterView />' }), {
+      global: { plugins: [router], stubs: { ProviderTestPanel: true } },
+    })
+    await flushPromises()
+
+    const missing = wrapper.get('.adapter-tile[data-value="zerotts_onnx"]')
+    expect(missing.attributes('disabled')).toBeDefined()
+    expect(missing.find('[data-model-missing]').exists()).toBe(true)
+    expect(wrapper.find('[data-model-required] a').attributes('href')).toBe('/models')
+    expect(wrapper.get('.adapter-tile.selected').attributes('data-value')).toBe('edge_tts')
+
+    await missing.trigger('click')
+    expect(adaptersApi.get).not.toHaveBeenCalledWith('zerotts_onnx')
+    wrapper.unmount()
+  })
 })

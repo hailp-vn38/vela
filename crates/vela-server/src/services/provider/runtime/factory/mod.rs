@@ -128,7 +128,7 @@ impl RuntimeMaterializer for FactoryMaterializer {
         self.resource_key_for(snapshot)
     }
 
-    /// Downloads whatever the provider is missing, then reports only what preparation established.
+    /// Checks that the provider's model files are on disk; it never downloads them (ADR 0171).
     /// Which files those are belongs to the provider's own asset manager, so this never matches on
     /// an adapter name.
     fn prepare_artifacts(
@@ -138,15 +138,13 @@ impl RuntimeMaterializer for FactoryMaterializer {
         if self.local_runtime_plan(snapshot)?.is_none() {
             return Ok(Some(PreparedRuntime::Remote));
         }
-        let span = tracing::info_span!("provider_assets", provider_key = %snapshot.key);
-        let _entered = span.enter();
-        let ensure = match crate::providers::assets::prepare_models(&snapshot.adapter) {
-            Ok(crate::providers::assets::ModelPreparation::Ready { duration }) => duration,
-            Ok(crate::providers::assets::ModelPreparation::NotRequired) => {
-                return Err(RuntimeError::Configuration);
-            }
-            Err(_) => return Err(RuntimeError::ArtifactsNotReady),
-        };
+        let started = std::time::Instant::now();
+        match crate::providers::assets::models_installed(&snapshot.adapter) {
+            Some(true) => {}
+            Some(false) => return Err(RuntimeError::ArtifactsNotReady),
+            None => return Err(RuntimeError::Configuration),
+        }
+        let ensure = started.elapsed();
         self.asset_ensures.fetch_add(1, Ordering::Relaxed);
         Ok(Some(PreparedRuntime::Local { ensure }))
     }

@@ -273,6 +273,10 @@ impl ProviderAssetManager for VieneuNativeAssetManager {
     fn ensure_into(&self, acquirer: &dyn AssetAcquirer, root: &Path) -> Result<(), AssetError> {
         ensure_assets_into(acquirer, root)
     }
+    fn installed(&self, root: &Path) -> bool {
+        resolve_assets_from(root).is_ok()
+    }
+
     fn revision(&self) -> &'static str {
         ASSET_REVISION
     }

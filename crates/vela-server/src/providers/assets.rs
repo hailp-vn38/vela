@@ -49,6 +49,8 @@ pub enum AssetError {
     Transform(String),
     #[error("provider asset is missing: {0}")]
     Missing(PathBuf),
+    #[error("provider asset download was cancelled")]
+    Cancelled,
 }
 
 /// A file counts as ready when it exists as a regular file with content. No checksum, no mtime,
@@ -78,6 +80,9 @@ pub trait ProviderAssetManager: Send + Sync {
     /// Downloads every missing file this provider needs under `root`.
     fn ensure_into(&self, acquirer: &dyn AssetAcquirer, root: &Path) -> Result<(), AssetError>;
 
+    /// Whether every file under `root` is already ready. Reads metadata only and never downloads.
+    fn installed(&self, root: &Path) -> bool;
+
     /// The pinned upstream revision these files come from. Two deployments on different revisions
     /// must not share one physical runtime, so this participates in resource identity.
     fn revision(&self) -> &'static str;
@@ -104,6 +109,21 @@ pub struct ModelPreparationError {
 /// Blocking: callers must use a blocking or dedicated native thread.
 pub fn prepare_models(adapter: &str) -> Result<ModelPreparation, ModelPreparationError> {
     prepare_models_in(http_acquirer(), Path::new(MODELS_ROOT), adapter)
+}
+
+/// Whether the model files `adapter` declares are already on disk. `None` when the adapter
+/// declares no local model files. Never downloads.
+pub fn models_installed(adapter: &str) -> Option<bool> {
+    models_installed_in(Path::new(MODELS_ROOT), adapter)
+}
+
+pub(crate) fn models_installed_in(models_root: &Path, adapter: &str) -> Option<bool> {
+    let local = crate::providers::local_runtime::local_registration(adapter)?;
+    Some(
+        local
+            .assets
+            .installed(&models_root.join(local.assets.directory())),
+    )
 }
 
 pub(crate) fn prepare_models_in(
