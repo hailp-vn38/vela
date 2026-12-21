@@ -7,6 +7,7 @@ mod gemini;
 mod http;
 mod openai;
 mod status;
+mod strict;
 
 use std::{sync::Arc, time::Duration};
 
