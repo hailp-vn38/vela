@@ -1,0 +1,50 @@
+# 03: Admin Web — health của Gateway Model, lý do option không dùng được, tags cho model ngoài preset
+
+Status: ready-for-agent
+Spec: ../spec.md (user stories 17–27)
+Thiết kế: docs/gateway-provider-implementation.md, bước 1, 2, 3
+
+Gộp ba bước vì cùng phục vụ việc chọn provider trên Admin Web. Phần Rust (`provider::health`, `admin::background`) là một vòng build `vela-server`; phần web là một vòng Vitest. Không đổi interface của gateway, làm song song với 01/02 được.
+
+## Phạm vi
+
+**Bước 1: probe health từ trạng thái lease.**
+- Kiểm tra trước: `sync_catalog` nhận ref `gateway:` và truyền đúng cờ `enabled`; nếu không, sửa luôn.
+- `ProductionProber::new` nhận `Arc<GatewayLeases>` (hai chỗ gọi trong `app/state.rs`; lấy từ `hub.leases()` hoặc `ProviderBuildContext.gateway`).
+- Nhánh `ProviderOrigin::Gateway` đặt đầu `probe_provider`, trước `desired_provider`; bỏ nhánh `Gateway => Unsupported` cũ không còn tới được.
+- Đọc row bằng `GatewayModels::get` (không `served`). Không có row → `Unsupported("provider_configuration_unavailable")`; row tắt → `Unsupported("provider_disabled")`; row bật → `GatewayLeases::probe(&model.binding())`:
+  `Ok` → `Success { latency_ms: None, detail: Some("lease_available") }`; `CoolingDown` → `Failure { RateLimited }`; `NeedsReauth` → `Failure { Unauthorized }`; `Unavailable` → `Failure { Unreachable }`.
+- Thay `gateway_failure_kind` (chỉ có khi test) bằng hàm map production `NoLease` → `HealthSignalKind`.
+- Nếu ticket 02 đã đổi `NoLease::CoolingDown` thành struct variant thì match theo dạng mới.
+
+**Bước 2: dropdown nói lý do.**
+- `app/admin/background/settings.rs`: thêm row gateway đang tắt vào `llm_providers` với `"disabled": true`, chỉ ở JSON cho web. `resolve_llm_provider_catalog`, `valid_ref`, routing của `ServerModelGateway` giữ nguyên.
+- `api/types/agent-jobs.ts`: `BackgroundProviderOption.disabled?: boolean`.
+- `backgroundAgentUtils.ts`: `providerOptionsForAgent`/`providerOptionsForTag` giữ option đang chọn dù thiếu tag, kèm `missing_tags: string[]`.
+- `ProviderSelect.vue`: hậu tố "đã tắt" / "thiếu tag `<tag>`"; khoá i18n en + vi trong `i18n/provider-select.ts`.
+- `BackgroundAgentDetailPage.vue`: option đang chọn là gateway và bị tắt/thiếu tag thì hiện link sang `LlmGatewayModelEditorPage` của row đó. Các màn khác chỉ được nhãn mới.
+
+**Bước 3: model ngoài preset.**
+- `LlmGatewayModelEditorPage.vue`: `isPresetModel`; khi tạo và ngoài preset thì hiện cảnh báo dưới Capability Tags; `tagsConfirmed` thành `true` khi `toggleTag` hoặc tick ô xác nhận; khoá Lưu khi `isCreateMode && !isPresetModel && !tagsConfirmed`. Không đoán tag, không đổi chế độ sửa.
+
+## Test
+
+- `production_tests.rs`: hàm map `NoLease` → outcome (hub không DB, `GatewayRecords` giả của `test-support`); nhánh đọc row (không có row, row tắt, row bật tới `probe`) bằng DB test theo mẫu `services/provider/diagnostic/gateway_tests.rs`.
+- Rust test cho settings: row tắt có `disabled: true`, và vẫn không hợp lệ cho `valid_ref`.
+- Vitest: `backgroundAgentUtils` (option đang chọn thiếu tag vẫn còn, có `missing_tags`); `ProviderSelect.test.ts` (nhãn đã tắt, thiếu tag); `LlmGatewayModelEditorPage` (ngoài preset khoá Lưu tới khi chạm tags; preset lưu ngay).
+
+```bash
+scripts/agent-test.sh targeted provider::health vela-server
+scripts/agent-test.sh targeted admin::background vela-server
+scripts/agent-test.sh web test
+scripts/agent-test.sh web typecheck
+scripts/agent-test.sh check
+```
+
+## Tiêu chí xong
+
+- [ ] Gateway Model có account `Active` hiện "● Hoạt động" trong `ProviderSelect` mà không cần call trước; account cần đăng nhập lại hiện `down` với reason `unauthorized`; row tắt hiện `provider_disabled`.
+- [ ] Tắt một Gateway Model đang được agent dùng: dropdown hiện "tên model (model) · đã tắt" kèm link sửa. Bỏ tag `chat`: hiện "thiếu tag `chat`".
+- [ ] Tạo model ngoài preset không lưu được khi chưa xác nhận tags.
+
+## Comments
