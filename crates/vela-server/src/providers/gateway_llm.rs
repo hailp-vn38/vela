@@ -82,7 +82,7 @@ impl GatewayLlmProvider {
                 log_gateway_call_error(&error);
                 LlmError::from(error)
             })?;
-        Ok(require_finished(call.events, call.detail_sink))
+        Ok(require_finished(call))
     }
 }
 

@@ -15,7 +15,8 @@ use llm_types::{LlmError, LlmEventStream, LlmOutput, LlmRequest};
 use url::Url;
 
 use crate::{
-    CallOptions, Gateway, GatewayBinding, GatewayCallError, GatewayCallStream, LlmGatewayHub,
+    Gateway, GatewayBinding, GatewayCallError, GatewayCallStream, LlmGatewayHub,
+    gateway::CallOptions,
 };
 
 /// Read timeout a provider derives from its default limits (first byte 120 s, idle 90 s).

@@ -3,7 +3,9 @@
 
 use llm_types::GenerationOverrides;
 
-use crate::{CallMode, CallOptions, GatewayModel, GatewayModelSettings, GatewayVendor, ModelRef};
+use crate::{
+    CallMode, GatewayModel, GatewayModelSettings, GatewayVendor, ModelRef, gateway::CallOptions,
+};
 
 fn row(model_ref: &str, edit: impl FnOnce(&mut GatewayModelSettings)) -> GatewayModel {
     let mut settings = GatewayModelSettings::new(

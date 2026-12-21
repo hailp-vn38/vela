@@ -7,7 +7,8 @@ use llm_types::{LlmError, LlmEventStream};
 
 use crate::{
     GatewayBinding, GatewayCallError, GatewayCallErrorKind, GatewayLeases, GatewayModels,
-    GatewayVendor, wire::CallDetailSink,
+    GatewayVendor,
+    wire::{CallDetailSink, new_call_detail_sink, take_call_detail},
 };
 
 /// HTTP entry point for gateway calls. Build one per provider, so its client carries that
@@ -25,7 +26,24 @@ pub struct Gateway {
 pub struct GatewayCallStream {
     pub events: LlmEventStream,
     pub account_key: Option<String>,
-    pub detail_sink: CallDetailSink,
+    pub(super) detail: CallDetailSink,
+}
+
+impl GatewayCallStream {
+    /// A stream that did not go through a gateway call, so it has no failure detail to report.
+    pub fn direct(events: LlmEventStream) -> Self {
+        Self {
+            events,
+            account_key: None,
+            detail: new_call_detail_sink(),
+        }
+    }
+
+    /// Takes the upstream's own text for the failure that ended this stream, if it has one. Only
+    /// the log may carry it: it can quote an upstream body.
+    pub fn failure_detail(&self) -> Option<String> {
+        take_call_detail(&self.detail)
+    }
 }
 
 impl std::fmt::Debug for GatewayCallStream {
@@ -37,7 +55,7 @@ impl std::fmt::Debug for GatewayCallStream {
 }
 
 /// HTTP client for gateway calls: 15 s to connect, and `read_timeout` between reads.
-pub fn http_client(read_timeout: Duration) -> Result<reqwest::Client, LlmError> {
+pub(crate) fn http_client(read_timeout: Duration) -> Result<reqwest::Client, LlmError> {
     reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(15))
         .read_timeout(read_timeout)
@@ -63,7 +81,7 @@ impl Gateway {
     }
 
     /// Refuses a call when `binding` no longer resolves to the vendor the caller was bound to.
-    pub fn ensure_bound_vendor(
+    pub(crate) fn ensure_bound_vendor(
         &self,
         binding: &GatewayBinding,
         bound_vendor: GatewayVendor,

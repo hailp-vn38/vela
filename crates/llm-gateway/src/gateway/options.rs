@@ -18,7 +18,7 @@ pub struct CallMode {
 /// Parameters for one upstream call on a model, resolved by the caller: the model's configured
 /// values after any per-request overrides have been applied.
 #[derive(Clone, Debug)]
-pub struct CallOptions {
+pub(crate) struct CallOptions {
     /// Vendor the caller was bound to when it was built. A lease from any other vendor is refused.
     pub bound_vendor: GatewayVendor,
     pub model: String,

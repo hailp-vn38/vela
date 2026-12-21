@@ -9,5 +9,6 @@ mod vision;
 
 use facade::{refused_before_lease, refused_model};
 
-pub use facade::{Gateway, GatewayCallStream, http_client};
-pub use options::{CallMode, CallOptions};
+pub use facade::{Gateway, GatewayCallStream};
+pub use options::CallMode;
+pub(crate) use options::CallOptions;

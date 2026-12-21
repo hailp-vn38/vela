@@ -49,7 +49,7 @@ impl Gateway {
 
     /// Opens a chat stream on `binding` with options the caller resolved. Used by providers
     /// that still take their model from their own config; the catalog is not consulted.
-    pub async fn open_chat_on_binding(
+    pub(crate) async fn open_chat_on_binding(
         &self,
         binding: &GatewayBinding,
         request: &LlmRequest,
@@ -60,7 +60,7 @@ impl Gateway {
             .map(|outcome| GatewayCallStream {
                 events: outcome.value.0,
                 account_key: Some(outcome.account_key),
-                detail_sink: outcome.value.1,
+                detail: outcome.value.1,
             })
             .map_err(|mut error| {
                 if let GatewayCallErrorKind::NoLease(kind) = error.kind {

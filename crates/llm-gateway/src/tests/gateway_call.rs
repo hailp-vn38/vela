@@ -44,6 +44,7 @@ async fn gateway_call_c1_account_success_returns_lease_account_and_healthy_state
     let account_key = login_account(&hub, GatewayVendor::OpenaiCodex, "c1").await;
 
     let result = hub
+        .leases()
         .run(&GatewayBinding::Account(account_key.clone()), |_| async {
             Ok::<_, AttemptFailure>("ok")
         })
@@ -67,6 +68,7 @@ async fn gateway_call_c2_unauthorized_refreshes_once_and_retries_with_new_token(
     let tokens = Arc::new(AsyncMutex::new(Vec::new()));
 
     let result = hub
+        .leases()
         .run(&GatewayBinding::Account(account_key), |lease| {
             let call = calls.fetch_add(1, Ordering::SeqCst);
             let tokens = Arc::clone(&tokens);
@@ -99,6 +101,7 @@ async fn gateway_call_c3_second_unauthorized_requires_reauth_without_second_refr
     let account_key = login_account(&hub, GatewayVendor::OpenaiCodex, "c3").await;
 
     let error = hub
+        .leases()
         .run(&GatewayBinding::Account(account_key.clone()), |_| async {
             Err::<(), _>(failure(FailureKind::Unauthorized))
         })
@@ -126,6 +129,7 @@ async fn gateway_call_c4_committed_unauthorized_is_not_refreshed() {
     committed.committed = true;
 
     let error = hub
+        .leases()
         .run(&GatewayBinding::Account(account_key), |_| async {
             Err::<(), _>(committed.clone())
         })
@@ -155,11 +159,12 @@ async fn gateway_call_run_pinned_bypasses_cooldown_and_reports_committed_unautho
     });
     rate_limited.committed = true;
 
-    hub.run(&GatewayBinding::Account(account_key.clone()), |_| async {
-        Err::<(), _>(rate_limited.clone())
-    })
-    .await
-    .expect_err("first durable attempt cools down the account");
+    hub.leases()
+        .run(&GatewayBinding::Account(account_key.clone()), |_| async {
+            Err::<(), _>(rate_limited.clone())
+        })
+        .await
+        .expect_err("first durable attempt cools down the account");
     assert_eq!(
         hub.health_probe(&GatewayBinding::Account(account_key.clone())),
         Err(GatewayError::AccountCoolingDown)
@@ -195,6 +200,7 @@ async fn gateway_call_c5_rate_limited_account_cools_down_and_pool_fails_over_to_
     let attempted = Arc::new(AsyncMutex::new(Vec::new()));
 
     let result = hub
+        .leases()
         .run(&binding, |lease| {
             let attempted = Arc::clone(&attempted);
             async move {
@@ -235,6 +241,7 @@ async fn gateway_call_c6_pool_with_no_other_ready_account_returns_last_transient
     let attempts = AtomicUsize::new(0);
 
     let error = hub
+        .leases()
         .run(
             &GatewayBinding::Pool(GatewayVendor::OpenaiCodex),
             |_| async {
@@ -261,6 +268,7 @@ async fn gateway_call_c7_pool_attempts_are_bounded_by_max_failover_attempts() {
     let attempted = Arc::new(AsyncMutex::new(Vec::new()));
 
     let error = hub
+        .leases()
         .run(&GatewayBinding::Pool(GatewayVendor::OpenaiCodex), |lease| {
             let attempted = Arc::clone(&attempted);
             async move {
@@ -296,6 +304,7 @@ async fn gateway_call_c8_committed_transient_failure_does_not_fail_over() {
     committed.committed = true;
 
     let error = hub
+        .leases()
         .run(&GatewayBinding::Pool(GatewayVendor::OpenaiCodex), |_| {
             attempts.fetch_add(1, Ordering::SeqCst);
             let committed = committed.clone();
@@ -319,6 +328,7 @@ async fn gateway_call_c9_fatal_failure_does_not_fail_over() {
     let attempts = AtomicUsize::new(0);
 
     let error = hub
+        .leases()
         .run(
             &GatewayBinding::Pool(GatewayVendor::OpenaiCodex),
             |_| async {
@@ -340,20 +350,22 @@ async fn gateway_call_c9_fatal_failure_does_not_fail_over() {
 async fn gateway_call_c10_empty_ready_pool_returns_cooling_down_without_calling_attempt() {
     let (hub, _, _) = test_hub_with_fakes().await;
     let account_key = login_account(&hub, GatewayVendor::OpenaiCodex, "c10").await;
-    hub.run(&GatewayBinding::Account(account_key), |_| async {
-        Err::<(), _>(AttemptFailure {
-            kind: FailureKind::RateLimited {
-                retry_after_secs: Some(30),
-            },
-            committed: false,
-            detail: None,
+    hub.leases()
+        .run(&GatewayBinding::Account(account_key), |_| async {
+            Err::<(), _>(AttemptFailure {
+                kind: FailureKind::RateLimited {
+                    retry_after_secs: Some(30),
+                },
+                committed: false,
+                detail: None,
+            })
         })
-    })
-    .await
-    .expect_err("seed cooldown");
+        .await
+        .expect_err("seed cooldown");
     let attempts = AtomicUsize::new(0);
 
     let error = hub
+        .leases()
         .run(
             &GatewayBinding::Pool(GatewayVendor::OpenaiCodex),
             |_| async {
@@ -387,19 +399,20 @@ async fn gateway_call_c11_concurrent_unauthorized_calls_share_one_refresh() {
         let first_attempts = Arc::clone(&first_attempts);
         let barrier = Arc::clone(&barrier);
         calls.push(tokio::spawn(async move {
-            hub.run(&binding, |_| {
-                let first_attempts = Arc::clone(&first_attempts);
-                let barrier = Arc::clone(&barrier);
-                async move {
-                    if first_attempts.fetch_add(1, Ordering::SeqCst) < 2 {
-                        barrier.wait().await;
-                        Err(failure(FailureKind::Unauthorized))
-                    } else {
-                        Ok(())
+            hub.leases()
+                .run(&binding, |_| {
+                    let first_attempts = Arc::clone(&first_attempts);
+                    let barrier = Arc::clone(&barrier);
+                    async move {
+                        if first_attempts.fetch_add(1, Ordering::SeqCst) < 2 {
+                            barrier.wait().await;
+                            Err(failure(FailureKind::Unauthorized))
+                        } else {
+                            Ok(())
+                        }
                     }
-                }
-            })
-            .await
+                })
+                .await
         }));
     }
     for call in calls {
@@ -418,6 +431,7 @@ async fn gateway_call_c12_final_attempt_error_keeps_detail_and_account_key() {
     let last = Arc::new(AsyncMutex::new(None));
 
     let error = hub
+        .leases()
         .run(&GatewayBinding::Pool(GatewayVendor::OpenaiCodex), |lease| {
             let last = Arc::clone(&last);
             async move {

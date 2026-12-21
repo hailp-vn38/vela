@@ -4,7 +4,7 @@ use crate::{
     providers::ProviderBuildContext, providers::llm::LlmError,
     services::provider::health::HealthSignalKind,
 };
-use ::llm_gateway::{GatewayCallStream, wire::new_call_detail_sink};
+use ::llm_gateway::GatewayCallStream;
 
 use super::{
     super::agent_settings::ResolvedLlmProvider,
@@ -76,11 +76,7 @@ impl Route {
                     .open(http, request.model_id.trim(), llm_request(request))
                     .await
                     .map_err(CallFailure::from)?;
-                Ok(GatewayCallStream {
-                    events,
-                    account_key: None,
-                    detail_sink: new_call_detail_sink(),
-                })
+                Ok(GatewayCallStream::direct(events))
             }
             Self::Unavailable => Err(CallFailure::new(GatewayError::NotConfigured, None, None)),
         }

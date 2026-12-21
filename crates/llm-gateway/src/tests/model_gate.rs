@@ -6,9 +6,9 @@ use llm_types::{LlmError, LlmRequest};
 
 use super::test_hub_with_fakes;
 use crate::{
-    CallMode, CallOptions, FailureKind, Gateway, GatewayCallError, GatewayCallErrorKind,
-    GatewayModel, GatewayModelSettings, GatewayModels, GatewayVendor, ModelRef,
-    OAuthCallbackSubmission, StartOAuthLoginRequest,
+    CallMode, FailureKind, Gateway, GatewayCallError, GatewayCallErrorKind, GatewayModel,
+    GatewayModelSettings, GatewayModels, GatewayVendor, ModelRef, OAuthCallbackSubmission,
+    StartOAuthLoginRequest, gateway::CallOptions,
 };
 
 async fn login_account(hub: &crate::LlmGatewayHub, vendor: GatewayVendor, label: &str) -> String {

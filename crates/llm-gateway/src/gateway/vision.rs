@@ -6,7 +6,7 @@ use super::{CallOptions, Gateway, call::VisionCall};
 
 impl Gateway {
     /// Runs one vision call on `binding`, failing over between the accounts it resolves to.
-    pub async fn vision(
+    pub(crate) async fn vision(
         &self,
         binding: &GatewayBinding,
         prompt: &str,
