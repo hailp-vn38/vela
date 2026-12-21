@@ -25,7 +25,6 @@ pub struct Gateway {
 /// An open chat stream and the account that serves it.
 pub struct GatewayCallStream {
     pub events: LlmEventStream,
-    pub account_key: Option<String>,
     pub(super) detail: CallDetailSink,
 }
 
@@ -34,7 +33,6 @@ impl GatewayCallStream {
     pub fn direct(events: LlmEventStream) -> Self {
         Self {
             events,
-            account_key: None,
             detail: new_call_detail_sink(),
         }
     }
@@ -48,9 +46,7 @@ impl GatewayCallStream {
 
 impl std::fmt::Debug for GatewayCallStream {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("GatewayCallStream")
-            .field("account_key", &self.account_key)
-            .finish_non_exhaustive()
+        f.debug_struct("GatewayCallStream").finish_non_exhaustive()
     }
 }
 

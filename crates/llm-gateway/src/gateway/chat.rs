@@ -59,7 +59,6 @@ impl Gateway {
             .await
             .map(|outcome| GatewayCallStream {
                 events: outcome.value.0,
-                account_key: Some(outcome.account_key),
                 detail: outcome.value.1,
             })
             .map_err(|mut error| {
