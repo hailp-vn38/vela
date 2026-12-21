@@ -445,14 +445,6 @@ _Avoid_: Gateway Account status, Provider Health
 **OAuth Login Session**:
 Phiên đăng nhập tạm thời được khởi tạo khi Admin bắt đầu luồng ủy quyền OAuth trên trình duyệt (qua mã PKCE hoặc mã thiết bị), tồn tại cho đến khi đổi thành công thành một Gateway Account hoặc hết hạn._Avoid_: Admin Session, Voice Session, Gateway Account
 
-**Job Session**:
-Phiên làm việc từ xa trên nhà cung cấp tác nhân, giữ ngữ cảnh qua nhiều lượt công cụ trên cùng Gateway Account. Phạm vi sở hữu là Background Task đối với công việc video; kết thúc phạm vi đó cũng kết thúc phiên.
-_Avoid_: Agent Session, Voice Session, single-call operation session
-
-**Continuation Key**:
-Định danh ổn định của phạm vi sở hữu công việc từ xa, gắn các lần gọi công cụ kế tiếp với cùng Job Session và Gateway Account đã ghim; mỗi loại công việc và mỗi phiên Sub-Agent có phạm vi riêng.
-_Avoid_: remote session ID, tool invocation ID, turn ID
-
 **Inference API**:
 Bề mặt HTTP công khai dưới `/v1` cho client bên ngoài gọi các Gateway Model của Internal LLM Gateway theo wire format OpenAI (Chat Completions, Responses dạng stateless). Tắt mặc định, xác thực bằng Inference API Key, tách khỏi Admin API.
 _Avoid_: OpenAI API, OpenAI-compatible API, Public API, Admin API

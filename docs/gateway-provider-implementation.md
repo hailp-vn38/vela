@@ -1,6 +1,6 @@
 # Provider `gateway:<ref>`: luồng hiện tại và kế hoạch triển khai
 
-Status: proposed, 2026-12-21. Chưa có ADR hay ticket.
+Status: proposed, 2026-12-21. Spec và tickets: `.scratch/gateway-provider/`.
 Liên quan: [ADR 0169](adr/0169-llm-gateway-crate-and-single-provider.md) (một provider cho gateway), [ADR 0156](adr/0156-gateway-call-owns-refresh-and-failover.md) (Gateway Call), [ADR 0160](adr/0160-inference-api.md), [hướng dẫn Inference API](api/inference-api.md), [Provider health & usage](provider-health-and-llm-usage-design.md).
 
 Tài liệu này gom mọi thứ cần để triển khai: luồng hiện tại, các invariant phải giữ, bảng lỗi, các bước triển khai cùng thứ tự làm, và các quyết định còn mở. Hướng dẫn cho client của `/v1` nằm ở [api/inference-api.md](api/inference-api.md).
@@ -114,7 +114,7 @@ Những phần đúng và cần giữ:
 Các điểm dưới đây là trạng thái hiện tại, không phải invariant. Một số sẽ đổi theo các bước ở mục 4.
 
 - **Giới hạn số call đồng thời không dùng chung.** Voice xin permit cho từng call qua `LlmRuntime::start_or_wait`. Inference API gọi thẳng `provider.stream` mà không xin permit (bước 12).
-- **Health của `gateway:<ref>` có hai nguồn.** Trên đường Voice và Inference API, nguồn duy nhất là `meter_llm`. Agent route ghi health riêng qua `Observers` (bước 7).
+- **Health của `gateway:<ref>` có hai nguồn.** Trên đường Voice và Inference API, nguồn duy nhất là `meter_llm`. Agent route ghi health riêng qua `Observers`.
 - **Catalog được đọc nhiều lần mỗi request.** `CatalogCache::models` đọc mọi row và alias để so fingerprint. `Gateway::open_chat` đọc lại row qua `served`. Model bị tắt giữa hai lần đọc trả `503 model_unavailable`, không phải `404` (bước 8).
 - **Stream bị cắt vẫn được tính là xong** với Voice và Inference API, trái với invariant 6 (bước 9).
 
@@ -150,7 +150,7 @@ Mỗi bước là một commit, hoặc một nhóm commit nhỏ. Mọi test ch�
 | 2. Voice | 10, 11 | Timeout và lý do lỗi của Voice | 11 sau 9 (dùng `Truncated`) |
 | 3. Admin Web | 1, 2, 3 | Hiển thị trên Admin Web. Không đổi interface của gateway, làm song song được | |
 | 4. Inference API | 4, 12 | Lỗi và admission của Inference API | |
-| 5. Refactor | 5, 6, 7, 8 | Bước 6 và 7 cần chọn hướng trước (mục 5) | 6 sau 9; 7 sau 5 và 12 |
+| 5. Refactor | 5, 6, 8 | Không còn quyết định nào chặn (Q2, Q4 đã chốt). Bước 7 không làm | 6 sau 9 |
 
 Số dòng trong tài liệu này có thể lệch theo thời gian. Khi lệch, tìm theo tên hàm đi kèm.
 
@@ -265,7 +265,7 @@ Thử xoá những thứ sau khỏi interface public. Không caller nào ngoài 
 | `open_chat_on_binding`, `vision(binding, opts)`, `CallOptions`, `ensure_bound_vendor`, `http_client` | Chỉ `gateway/chat.rs` dùng | `pub(crate)`; bỏ khỏi `pub use` trong `lib.rs` |
 | `GatewayCallStream.detail_sink`, `wire::take_call_detail`, `wire::new_call_detail_sink` | Agent route tự rút chi tiết lỗi (`task_flow/model_gateway/collect.rs`) và tự dựng sink rỗng cho direct route (`route.rs`) | Sink thành field riêng; thêm `GatewayCallStream::failure_detail()` và một constructor cho stream không qua gateway; `wire` thành `pub(crate)` |
 | `LlmGatewayHub::run` (`hub/call.rs`) | Chỉ chuyển tiếp sang `leases.run`. Không có caller trong production; `src/tests/gateway_call.rs` gọi nó ở 3 test | Xoá; các test đó gọi thẳng `hub.leases().run` |
-| Các hàm ghim account: `GatewayLeases::pin`, `run_pinned`, `acquire_account_for_polling` (ở `leases` và `hub`), field `GatewayCallStream.account_key` | Không có caller trong production; `src/tests/gateway_call.rs` có 1 test cho `run_pinned` | Quyết định riêng (Q4, mục 5) |
+| Các hàm ghim account: `GatewayLeases::pin`, `run_pinned`, `acquire_account_for_polling` (ở `leases` và `hub`), field `GatewayCallStream.account_key` | Không có caller trong production; `src/tests/gateway_call.rs` có 1 test cho `run_pinned`. Người dùng duy nhất dự kiến (Job Session của Muse) đã bị gỡ bởi ADR 0170 | Xoá cả nhóm và test của nó (Q4). Sửa [ADR 0156](adr/0156-gateway-call-owns-refresh-and-failover.md) mục 5 (bỏ `run_pinned`, `pin` khỏi danh sách interface) trong cùng commit |
 
 Không đổi hành vi. Interface còn lại của data plane là `Gateway::new`, `with_endpoint`, `open_chat(ModelRef, …)`, `vision_model(ModelRef, …)`.
 
@@ -292,24 +292,22 @@ Khác biệt thực tế giữa hai luật nhỏ hơn tên gọi. Agent route (`
 
 Sau bước 9, mọi caller đều chạy strict, nên `strict_completion` bỏ được khỏi `CallMode` và luôn bật trong gateway. Ngoại lệ là chỗ gọi `vision`, vốn không dùng stream.
 
-Cần chọn hướng trước (mục 5). Các file liên quan: `gateway/options.rs`, `providers/gateway_llm.rs`, `task_flow/model_gateway/gateway.rs`, `tests/call_options.rs`.
+Hướng đã chọn (Q2): dùng `effective_generation` cho mọi caller, bỏ `verbatim_overrides` và `verbatim_generation`. Sau bước 9, `CallMode` chỉ còn `force_reasoning`. Các file liên quan: `gateway/options.rs`, `providers/gateway_llm.rs`, `task_flow/model_gateway/gateway.rs`, `tests/call_options.rs`.
 
-### Bước 7. Agent route đi qua runtime manager
+**Kiểm tra trước khi làm.** Liệt kê các row `llm_gateway_models` mà agent route đang dùng và có `max_tokens` hoặc `context_limit_tokens` đặt thấp có chủ ý. Với các row đó, trần của row sẽ bắt đầu cắt `max_output_tokens` của agent. Nếu có, nâng trần của row trước khi đổi luật.
 
-**Vấn đề.** `GatewayModelRoute::new` tự dựng `GatewayLlmProvider`. Agent route vì vậy không chịu admission của `LlmRuntime` và không qua `meter_llm`. Usage và health được ghi bởi `Observers` (`task_flow/model_gateway/observe.rs`).
+### Bước 7. Agent route đi qua runtime manager (không làm)
 
-**Thay đổi dự kiến.** Agent route lấy runtime bằng `acquire_gateway_until`, giống Voice và Inference API, và xin permit `Background` như Inference API ở bước 12.
+**Ý định ban đầu.** `GatewayModelRoute::new` tự dựng `GatewayLlmProvider`, nên agent route không chịu admission của `LlmRuntime` và không qua `meter_llm`. Đề xuất là cho nó lấy runtime bằng `acquire_gateway_until`, giống Voice và Inference API, rồi bỏ phần usage và health của `Observers`.
 
-**Phải cân nhắc trước khi làm.**
+**Quyết định (Q3): không làm.** Chi phí lớn hơn lợi ích:
 
-- **Admission.** Agent route sẽ tranh chung quota toàn server với `/v1` (bước 12, "Hệ quả với cấu hình mặc định"). Với `llm_concurrency = 2` mặc định, agent job và `/v1` cộng lại chỉ còn 1 chỗ. Hiện nay agent route không bị giới hạn gì ở tầng này. Bước này vì vậy chỉ nên làm cùng hoặc sau quyết định về `llm_concurrency` ở bước 12.
-- **Health và usage.** Lý do "hai đoạn code cho cùng một việc" yếu hơn vẻ ngoài:
-  - `Observers` ngắn (khoảng 90 dòng) và đã dùng chung cách phân loại với `meter_llm` (`metered::classify`).
-  - `Observers` vẫn phải giữ cho Direct route.
-  - `Observers` ghi cả những lỗi mà `meter_llm` không thấy: timeout của watchdog phía agent và `CallFailure::protocol`. Bỏ `Observers` cho route gateway thì mất các signal này, trừ khi chuyển chúng sang chỗ khác.
-- **Chi tiết lỗi.** `LlmRuntime` chỉ trả `Arc<dyn LlmProvider>`, nên mất chi tiết lỗi mà `collect.rs` đọc qua `take_call_detail`. Đây là thứ duy nhất cần giữ lại (Q3). `GatewayCallStream.account_key` thì không cần: không code production nào đọc nó (Q4).
+- **Admission làm hẹp quota.** Agent route sẽ tranh quota toàn server với `/v1` (bước 12, "Hệ quả với cấu hình mặc định"). Với `llm_concurrency = 2` mặc định, agent job và `/v1` cộng lại chỉ còn 1 chỗ, trong khi hiện nay agent route không bị giới hạn ở tầng này.
+- **Lợi ích về mã nguồn gần như bằng 0.** `Observers` ngắn (khoảng 90 dòng), đã dùng chung cách phân loại với `meter_llm` (`metered::classify`), và vẫn phải giữ cho Direct route.
+- **Mất tín hiệu.** `Observers` ghi cả những lỗi mà `meter_llm` không thấy: timeout của watchdog phía agent và `CallFailure::protocol`.
+- **Mất chi tiết lỗi.** `collect.rs` đặt `failure.detail` từ `take_call_detail`, và `model_gateway/mod.rs` lưu nó theo task (`details.store_for_current_task`). `LlmRuntime` chỉ trả `Arc<dyn LlmProvider>`, nên đi qua nó là mất chi tiết này. Giữ lại thì phải mở rộng trait chung của mọi LLM provider, hoặc để runtime giữ kiểu cụ thể của `GatewayLlmProvider`.
 
-**Điều kiện.** Làm sau bước 5 và sau bước 12.
+Nếu sau này vẫn cần admission cho agent route, cách rẻ nhất là xin permit `Background` trực tiếp trong `GatewayModelRoute`, không đi qua `LlmRuntime`. Cách đó giữ nguyên `Observers` và `detail_sink`.
 
 ### Bước 8. Số lần đọc catalog mỗi call
 
@@ -491,9 +489,6 @@ scripts/agent-test.sh targeted capacity vela-server
 | # | Câu hỏi | Lựa chọn | Ảnh hưởng |
 |---|---|---|---|
 | Q1 | Bước 4: `NoLease::Unavailable` có tách khỏi `Transient` không? Lỗi này chỉ xảy ra lúc lấy lease lần đầu, khi binding không có account nào được cấu hình hoặc bật. Khi failover đã thử hết account, `run` trả lỗi của lần thử cuối, không phải `Unavailable`. Đây là lỗi cấu hình, nên 503 đúng nghĩa hơn 502 | (a) Giữ 502. (b) Thêm biến thể `LlmError` mới để Inference API trả 503 | (b) đụng 9 file đang match `LlmError::Transient` và cách phân loại health. Ưu tiên thấp: sau bước 1, Admin Web đã hiện trạng thái này qua probe (`Unavailable` → `Unreachable`) |
-| Q2 | Bước 6: luật gộp tham số của agent route | (a) Dùng `effective_generation`, bỏ `verbatim_overrides`. (b) Giữ hành vi, đổi thành `enum CallIntent { Stream, Operation { reasoning }, Agent }` | (a) chỉ đổi một hành vi: `max_output_tokens` của agent bị giới hạn theo `max_tokens` và `context_limit_tokens` của row (bước 6) |
-| Q3 | Bước 7: cách giữ chi tiết lỗi của wire khi đi qua `LlmRuntime` | (a) Thêm vào `LlmProvider` một đường trả `GatewayCallStream`. (b) Runtime giữ được `GatewayLlmProvider` có kiểu cụ thể | (a) mở rộng trait chung của mọi LLM provider. `account_key` không cần giữ (Q4) |
-| Q4 | Các hàm ghim account không có caller trong production: `GatewayLeases::pin`, `run_pinned`, `acquire_account_for_polling` (ở `leases` và `hub`), field `GatewayCallStream.account_key`. Không code production nào ghi `account_key: Some(…)` cho tool operation, nên việc ghim account cho Job Session hiện chưa có trong code | Xoá cả nhóm, hoặc giữ cả nhóm cho Job Session sau này | Quyết định cho cả nhóm cùng lúc. Xoá thì xoá luôn test `run_pinned` trong `src/tests/gateway_call.rs` |
 
 Đã quyết định:
 
@@ -502,6 +497,9 @@ scripts/agent-test.sh targeted capacity vela-server
 | Q5 | Voice dùng timeout của row nguyên vẹn, hay có trần riêng? | Trần riêng: `first_byte` = min(row, 30 s), `idle` = min(row, 30 s), `max_total` = min(row, 60 s); `Activity` không được tính là hoạt động | Bước 10 |
 | Q6 | Có dành riêng capacity cho Voice trên runtime của gateway không? | Có, bằng cơ chế sẵn có: Inference API xin permit `Background`, vốn không bao giờ chiếm chỗ dành cho Voice | Bước 12. Với `llm_concurrency` mặc định (2), `/v1` chỉ còn 1 chỗ trên cả server |
 | Q7 | Codex `response.incomplete` là lỗi hay là kết thúc hợp lệ? | Lỗi, như strict hiện nay | Bước 9. Client không gây ra trường hợp này bằng `max_tokens`, vì wire codex không gửi `max_output_tokens` |
+| Q2 | Luật gộp tham số của agent route | Dùng `effective_generation` cho mọi caller, bỏ `verbatim_overrides`. Không dùng `CallIntent`: sau bước 9, `CallMode` chỉ còn một cờ | Bước 6. Đổi duy nhất: `max_output_tokens` của agent bị giới hạn theo row. Đúng thiết kế, vì Voice và `/v1` đã bị giới hạn như vậy; agent route là ngoại lệ duy nhất vượt được trần |
+| Q3 | Cách giữ chi tiết lỗi khi agent route đi qua `LlmRuntime` | Không đi qua `LlmRuntime`: bỏ bước 7 | Bước 7. Không mở rộng trait `LlmProvider`, không đổi `Observers` |
+| Q4 | Các hàm ghim account không có caller | Xoá cả nhóm: `pin`, `run_pinned`, `acquire_account_for_polling` (cả hai bản), `GatewayCallStream.account_key`, cùng test `run_pinned` | Bước 5. Người dùng duy nhất là Job Session của Muse, đã bị gỡ bởi [ADR 0170](adr/0170-remove-muse.md). Phải sửa ADR 0156 mục 5 cùng commit. Dựng lại sau này rẻ: `pin` chỉ là `select` ở `LeaseMode::Polling` |
 
 ## 6. Ngoài phạm vi
 
@@ -509,4 +507,5 @@ scripts/agent-test.sh targeted capacity vela-server
 - Failover giữa các model hoặc giữa các pool (ADR 0160, Considered Options).
 - Quota hoặc rate limit theo Inference API Key.
 - `/v1` không bao giờ trả `finish_reason: length`. `openai_chat.rs` chỉ trả `stop` hoặc `tool_calls`, kể cả khi anthropic báo `stop_reason: max_tokens` hay gemini báo `finishReason: MAX_TOKENS`. Sửa việc này cần thêm lý do dừng vào `LlmEvent::Finished` cho mọi wire.
+- `continuation_key` trong `LlmOperation::VideoGeneration` không còn provider nào đọc: provider `openai` bỏ qua nó (`..`), còn `gateway:` không hỗ trợ video. Nó được truyền xuyên suốt từ `video/create.rs` qua `media_backend.rs`. ADR 0170 cố ý giữ lại các cột liên quan của orchestrator (`remote_session_id`, `continuation_key`), nên đây là việc dọn riêng.
 - Wire codex bỏ qua `max_tokens`: `build_responses_body` không gửi `max_output_tokens` lên upstream.
