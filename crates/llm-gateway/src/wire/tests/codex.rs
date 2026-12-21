@@ -155,8 +155,8 @@ async fn concurrent_gateway_calls_keep_their_own_error_details() {
     let first_request = LlmRequest::text_turn("A".to_owned());
     let second_request = LlmRequest::text_turn("B".to_owned());
     let (first, second) = tokio::join!(
-        provider.open_chat_stream_call(&first_request, false),
-        provider.open_chat_stream_call(&second_request, false),
+        provider.open_chat_stream_call(&first_request),
+        provider.open_chat_stream_call(&second_request),
     );
     let first_detail = first
         .expect_err("first call is rejected")

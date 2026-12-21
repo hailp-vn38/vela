@@ -18,7 +18,7 @@ use super::{
     },
     types::{
         GatewayAccountQuota, GatewayAccountStatus, GatewayAccountView, GatewayBinding,
-        GatewayBoundProviderRef, GatewayError, GatewayLease, GatewayVendor, GatewayVendorInfo,
+        GatewayBoundProviderRef, GatewayError, GatewayVendor, GatewayVendorInfo,
         OAuthCallbackSubmission, OAuthLoginChallenge, OAuthLoginMode, OAuthPollStatus,
         OAuthTokenBundle, StartOAuthLoginRequest, UpdateGatewayAccountPatch, valid_account_key,
     },

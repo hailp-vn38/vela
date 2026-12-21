@@ -64,7 +64,7 @@ async fn strict_events(
     };
     let harness = WireHarness::new(hub, &config);
     let call = harness
-        .open_chat_stream_call(&LlmRequest::text_turn("hello".to_owned()), true)
+        .open_chat_stream_call(&LlmRequest::text_turn("hello".to_owned()))
         .await
         .expect("open strict stream");
     call.events.collect().await

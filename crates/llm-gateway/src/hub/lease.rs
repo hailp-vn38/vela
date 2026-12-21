@@ -1,7 +1,7 @@
 use super::*;
 use crate::leases::{GatewayLeases, NoLease};
 #[cfg(any(test, feature = "test-support"))]
-use crate::types::GatewayCallOutcome;
+use crate::types::{GatewayCallOutcome, GatewayLease};
 
 fn gateway_error(
     error: NoLease,

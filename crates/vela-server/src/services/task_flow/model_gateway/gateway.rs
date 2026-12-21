@@ -23,18 +23,15 @@ impl GatewayModelRoute {
         })
     }
 
-    /// The agent route is strict: a stream that ends before its completion is a failure. It also
-    /// merges the request's overrides verbatim, as the route did before the gateway provider.
+    /// Opens the agent route's stream. Like every gateway chat call, it is strict: a stream that
+    /// ends before its completion is a failure.
     pub(in crate::services::task_flow) async fn open(
         &self,
         request: &LlmRequest,
     ) -> Result<GatewayCallStream, GatewayCallError> {
-        let mode = CallMode {
-            strict_completion: true,
-            verbatim_overrides: true,
-            ..CallMode::default()
-        };
-        self.provider.open_chat_stream_call(request, mode).await
+        self.provider
+            .open_chat_stream_call(request, CallMode::default())
+            .await
     }
 }
 

@@ -55,7 +55,8 @@ impl Gateway {
         request: &LlmRequest,
         opts: &CallOptions,
     ) -> Result<GatewayCallStream, GatewayCallError> {
-        self.run_wire_call(binding, opts, opts.strict_completion, &ChatCall { request })
+        // Every chat stream is strict: one that ends before the upstream's completion is a failure.
+        self.run_wire_call(binding, opts, true, &ChatCall { request })
             .await
             .map(|outcome| GatewayCallStream {
                 events: outcome.value.0,

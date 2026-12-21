@@ -49,3 +49,6 @@ scripts/agent-test.sh check
 - [ ] `CallMode` chỉ còn `force_reasoning`; không còn `verbatim_generation`.
 
 ## Comments
+
+- Bước 6, kiểm tra trước (chỉ đọc `data/server/voice-agent.db`, bảng `llm_gateway_models`): có 2 row (`gm/gemini-4-argon-high`, `gm/gemini-4-hydrogen-medium`), đều `max_tokens` = 65000 và `context_limit_tokens` = 1000000. Không row nào đặt trần thấp, nên luật gộp mới không cắt `max_output_tokens` của agent route. Chưa kiểm tra DB triển khai khác (nếu có): cần xác nhận trước khi merge.
+- Bước 6: wire test gemini cũ dựng fixture không có `finishReason`; ở chế độ strict (luôn bật cho chat) stream đó bị coi là bị cắt. Đã thêm `finishReason: STOP` vào chunk cuối của fixture, không đổi assertion.

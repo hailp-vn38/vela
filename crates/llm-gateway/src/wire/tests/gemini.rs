@@ -118,9 +118,9 @@ async fn llm_gateway_gemini_antigravity_streams_tools_vision_and_auto_refreshes_
                     let sse_with_usage = concat!(
                         "data: {\"response\":{\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"internal thinking...\",\"thought\":true}]}}]}}\n\n",
                         "data: {\"response\":{\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"Xin chào từ \"}]}}]}}\n\n",
-                        "data: {\"response\":{\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"Gemini 3.8 Flash!\"},{\"functionCall\":{\"id\":\"call_order_1\",\"name\":\"lookup_order\",\"args\":{\"order_id\":\"ORD-99\"}}}]}}],\"usageMetadata\":{\"promptTokenCount\":52,\"candidatesTokenCount\":11,\"cachedContentTokenCount\":20,\"thoughtsTokenCount\":3}}}\n\n"
+                        "data: {\"response\":{\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"Gemini 3.8 Flash!\"},{\"functionCall\":{\"id\":\"call_order_1\",\"name\":\"lookup_order\",\"args\":{\"order_id\":\"ORD-99\"}}}]},\"finishReason\":\"STOP\"}],\"usageMetadata\":{\"promptTokenCount\":52,\"candidatesTokenCount\":11,\"cachedContentTokenCount\":20,\"thoughtsTokenCount\":3}}}\n\n"
                     );
-                    let sse_without_usage = "data: {\"response\":{\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"Xin chào từ Gemini 3.8 Flash!\"}]}}]}}\n\n";
+                    let sse_without_usage = "data: {\"response\":{\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"Xin chào từ Gemini 3.8 Flash!\"}]},\"finishReason\":\"STOP\"}]}}\n\n";
                     let sse = if call_no == 2 {
                         sse_with_usage
                     } else {
