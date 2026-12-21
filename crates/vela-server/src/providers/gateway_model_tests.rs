@@ -68,6 +68,27 @@ fn a_row_tighter_than_the_voice_cap_keeps_its_own_limit() {
     assert_eq!(limits.idle, Duration::from_secs(30));
 }
 
+/// `timeout_ms` accepts up to 600 s, but Voice never waits longer than 60 s in total.
+#[test]
+fn a_row_with_a_long_timeout_still_gives_voice_a_60_second_total() {
+    let mut config = gateway_model_config(&row(7, "cx/gpt-6-luna"));
+    config.timeout_ms = 300_000;
+
+    let limits = voice_limits(&config);
+
+    assert_eq!(limits.max_total, Duration::from_secs(60));
+}
+
+#[test]
+fn a_row_tighter_than_60_seconds_keeps_its_own_total() {
+    let mut model = row(7, "cx/gpt-6-luna");
+    model.settings.max_total_ms = Some(20_000);
+
+    let limits = voice_limits(&gateway_model_config(&model));
+
+    assert_eq!(limits.max_total, Duration::from_secs(20));
+}
+
 #[test]
 fn a_changed_row_gets_a_new_revision() {
     let mut edited = row(7, "cx/gpt-6-luna");

@@ -21,6 +21,15 @@ enum Phase {
     Stream,
 }
 
+impl Phase {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Open => "open",
+            Self::Stream => "stream",
+        }
+    }
+}
+
 fn failure_reason(error: &LlmError, phase: Phase) -> LlmFailureReason {
     match error {
         LlmError::RateLimited { .. } => LlmFailureReason::RateLimited,
@@ -39,7 +48,7 @@ fn failure_reason(error: &LlmError, phase: Phase) -> LlmFailureReason {
 fn failed(
     identity: &WorkerIdentity,
     reason: LlmFailureReason,
-    phase: &'static str,
+    phase: Phase,
     started_at: Instant,
 ) -> LlmRuntimeEvent {
     tracing::warn!(
@@ -47,13 +56,50 @@ fn failed(
         event = "llm_stream_failed",
         outcome = "failure",
         reason = reason.as_str(),
-        phase = phase,
+        phase = phase.as_str(),
         duration_ms = started_at.elapsed().as_millis() as u64,
         "LLM stream failed"
     );
     LlmRuntimeEvent::Failed {
         identity: identity.clone(),
         reason,
+    }
+}
+
+/// Records a text or tool call as progress: `idle` counts from it, and the first one fixes the
+/// time to first token.
+fn note_progress(
+    last_progress_at: &mut Option<Instant>,
+    ttft_ms: &mut Option<u64>,
+    started_at: Instant,
+) {
+    *last_progress_at = Some(Instant::now());
+    if ttft_ms.is_none() {
+        *ttft_ms = Some(started_at.elapsed().as_millis() as u64);
+    }
+}
+
+/// Hands a progress event to the session. The session holds events back while its speech output
+/// is full, so the send can wait for as long as the session does not read. The wait is bounded by
+/// `max_total_at` and is not upstream silence, so `idle` does not apply to it.
+async fn hand_over(
+    route: &mpsc::Sender<LlmRuntimeEvent>,
+    event: LlmRuntimeEvent,
+    identity: &WorkerIdentity,
+    started_at: Instant,
+    max_total_at: Instant,
+) -> Result<(), LlmRuntimeEvent> {
+    match tokio::time::timeout_at(max_total_at, route.send(event)).await {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(_session_gone)) => Err(LlmRuntimeEvent::Cancelled {
+            identity: identity.clone(),
+        }),
+        Err(_deadline) => Err(failed(
+            identity,
+            LlmFailureReason::TimedOut,
+            Phase::Stream,
+            started_at,
+        )),
     }
 }
 
@@ -77,13 +123,18 @@ pub(super) async fn run_operation(
     };
     let mut stream = match opened {
         Err(_elapsed) => {
-            return failed(&identity, LlmFailureReason::TimedOut, "open", started_at);
+            return failed(
+                &identity,
+                LlmFailureReason::TimedOut,
+                Phase::Open,
+                started_at,
+            );
         }
         Ok(Err(error)) => {
             return failed(
                 &identity,
                 failure_reason(&error, Phase::Open),
-                "open",
+                Phase::Open,
                 started_at,
             );
         }
@@ -104,42 +155,39 @@ pub(super) async fn run_operation(
             item = tokio::time::timeout_at(due, stream.next()) => item,
         };
         let Ok(item) = item else {
-            return failed(&identity, LlmFailureReason::TimedOut, "stream", started_at);
+            return failed(
+                &identity,
+                LlmFailureReason::TimedOut,
+                Phase::Stream,
+                started_at,
+            );
         };
         match item {
             Some(Ok(LlmEvent::Activity)) | Some(Ok(LlmEvent::Usage(_))) => {}
             Some(Ok(LlmEvent::TextDelta(text))) => {
-                last_progress_at = Some(Instant::now());
-                if ttft_ms.is_none() {
-                    ttft_ms = Some(started_at.elapsed().as_millis() as u64);
-                }
-                if route
-                    .send(LlmRuntimeEvent::TextDelta {
-                        identity: identity.clone(),
-                        text,
-                    })
-                    .await
-                    .is_err()
+                let event = LlmRuntimeEvent::TextDelta {
+                    identity: identity.clone(),
+                    text,
+                };
+                if let Err(terminal) =
+                    hand_over(&route, event, &identity, started_at, max_total_at).await
                 {
-                    return LlmRuntimeEvent::Cancelled { identity };
+                    return terminal;
                 }
+                note_progress(&mut last_progress_at, &mut ttft_ms, started_at);
             }
             Some(Ok(LlmEvent::ToolCall(call))) => {
-                last_progress_at = Some(Instant::now());
-                if ttft_ms.is_none() {
-                    ttft_ms = Some(started_at.elapsed().as_millis() as u64);
+                let event = LlmRuntimeEvent::ToolCall {
+                    identity: identity.clone(),
+                    call,
+                };
+                if let Err(terminal) =
+                    hand_over(&route, event, &identity, started_at, max_total_at).await
+                {
+                    return terminal;
                 }
                 tool_calls = tool_calls.saturating_add(1);
-                if route
-                    .send(LlmRuntimeEvent::ToolCall {
-                        identity: identity.clone(),
-                        call,
-                    })
-                    .await
-                    .is_err()
-                {
-                    return LlmRuntimeEvent::Cancelled { identity };
-                }
+                note_progress(&mut last_progress_at, &mut ttft_ms, started_at);
             }
             Some(Ok(LlmEvent::Finished)) => {
                 let duration_ms = started_at.elapsed().as_millis() as u64;
@@ -155,12 +203,19 @@ pub(super) async fn run_operation(
                 return LlmRuntimeEvent::Finished { identity };
             }
             // The stream closed without `Finished`: the answer is cut, not complete.
-            None => return failed(&identity, LlmFailureReason::Truncated, "stream", started_at),
+            None => {
+                return failed(
+                    &identity,
+                    LlmFailureReason::Truncated,
+                    Phase::Stream,
+                    started_at,
+                );
+            }
             Some(Err(error)) => {
                 return failed(
                     &identity,
                     failure_reason(&error, Phase::Stream),
-                    "stream",
+                    Phase::Stream,
                     started_at,
                 );
             }

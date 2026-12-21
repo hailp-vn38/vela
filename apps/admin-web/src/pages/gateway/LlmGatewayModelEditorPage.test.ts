@@ -123,6 +123,28 @@ describe('LlmGatewayModelEditorPage: tags of a model outside the presets', () =>
     wrapper.unmount()
   })
 
+  it('locks Save again when the model ID changes after its tags were confirmed', async () => {
+    const createModel = vi.spyOn(llmGatewayApi, 'createModel').mockResolvedValue({
+      model: {} as never,
+    })
+    const wrapper = await mountCreate()
+    await wrapper.get('[data-testid="pool-model-id-input"]').setValue('gpt-custom')
+    await flushPromises()
+    await wrapper.get('[data-tags-confirm]').setValue(true)
+    await flushPromises()
+    expect(wrapper.get('[data-action="save-model"]').attributes('disabled')).toBeUndefined()
+
+    await wrapper.get('[data-testid="pool-model-id-input"]').setValue('gpt-other')
+    await flushPromises()
+
+    expect(wrapper.find('[data-tags-warning]').exists()).toBe(true)
+    expect(wrapper.get('[data-action="save-model"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('[data-testid="pool-model-form"]').trigger('submit')
+    await flushPromises()
+    expect(createModel).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
   it('saves a preset model at once, without asking for its tags', async () => {
     const createModel = vi.spyOn(llmGatewayApi, 'createModel').mockResolvedValue({
       model: {} as never,

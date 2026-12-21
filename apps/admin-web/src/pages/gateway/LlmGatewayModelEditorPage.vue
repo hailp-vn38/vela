@@ -70,6 +70,10 @@ const isPresetModel = computed(() =>
 const tagsLocked = computed(
   () => isCreateMode.value && !isPresetModel.value && !tagsConfirmed.value,
 )
+// Confirmation belongs to the model ID it was given for: a new ID needs its own confirmation.
+watch(modelId, () => {
+  if (isCreateMode.value) tagsConfirmed.value = false
+})
 
 function applyPreset(preset: GatewayVendorModelPreset) {
   modelId.value = preset.model

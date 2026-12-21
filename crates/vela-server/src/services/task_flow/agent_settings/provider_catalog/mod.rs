@@ -22,6 +22,16 @@ pub fn find_provider_by_tag<'a>(
     catalog.iter().find(|p| p.supports_tag(tag))
 }
 
+/// Whether a saved provider ref may still be shown as a choice: a provider in `catalog`, or a
+/// disabled Gateway Model (`retained_refs`), which routing never picks.
+pub fn is_known_provider_ref(
+    catalog: &[ResolvedLlmProvider],
+    retained_refs: &[String],
+    pref: &str,
+) -> bool {
+    catalog.iter().any(|p| p.provider_ref == pref) || retained_refs.iter().any(|r| r == pref)
+}
+
 pub(crate) fn agent_supports_provider(agent_id: &str, provider: &ResolvedLlmProvider) -> bool {
     let allowed = find_agent_spec(agent_id).map_or(
         &["chat", "reasoning"][..],

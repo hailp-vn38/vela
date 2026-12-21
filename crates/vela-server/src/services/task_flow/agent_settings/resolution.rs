@@ -14,7 +14,7 @@ use super::media_backend::resolve_media_tool_provider;
 use super::persistence::PersistedBackgroundSettings;
 use super::provider_catalog::{
     ResolvedLlmProvider, agent_supports_provider, default_orchestrator_provider,
-    find_provider_by_tag,
+    find_provider_by_tag, is_known_provider_ref,
 };
 use super::specs::{AGENT_SPECS, required_job_skills};
 
@@ -450,9 +450,7 @@ pub fn project_agents_json_with_skills(
 ) -> Vec<Value> {
     // Refs to providers no longer in the catalog resolve to a fallback at runtime, so they are
     // not shown as the agent's selection.
-    let in_catalog = |pref: &str| {
-        catalog.iter().any(|p| p.provider_ref == pref) || retained_refs.iter().any(|r| r == pref)
-    };
+    let in_catalog = |pref: &str| is_known_provider_ref(catalog, retained_refs, pref);
     let skill_tool_requirements = &skills.tool_requirements;
     resolve_effective_agents(cfg, settings, catalog, skills)
         .into_iter()

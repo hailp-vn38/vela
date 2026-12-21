@@ -132,3 +132,51 @@ async fn enabled_gateway_row_without_an_account_is_probed_from_leases() {
         }
     );
 }
+
+/// A prober over a gateway hub with one logged-in Anthropic account and an enabled Claude row.
+async fn prober_with_an_active_account() -> ProductionProber {
+    use llm_gateway::{
+        GatewayModelSettings, GatewayModels, GatewayVendor, ModelRef, OAuthCallbackSubmission,
+        StartOAuthLoginRequest,
+    };
+    let (hub, pool) = crate::providers::test_hub::create_test_hub_with_pool().await;
+    GatewayModels::new(Some(pool))
+        .create(GatewayModelSettings::new(
+            ModelRef::parse("cc/claude-test").unwrap(),
+            "Claude test".to_owned(),
+        ))
+        .await
+        .unwrap();
+    let challenge = hub
+        .start_oauth_login(StartOAuthLoginRequest {
+            vendor: GatewayVendor::Anthropic,
+            label: "Claude test".to_owned(),
+            redirect_uri: None,
+        })
+        .await
+        .unwrap();
+    hub.complete_oauth_login(
+        &challenge.session_id,
+        OAuthCallbackSubmission {
+            callback_url_or_code: "code".to_owned(),
+            state: None,
+        },
+    )
+    .await
+    .unwrap();
+    let cipher =
+        Arc::new(crate::database::credentials::CredentialCipher::new(1, &[0x42; 32]).unwrap());
+    ProductionProber::new(None, cipher, None, hub.leases())
+}
+
+#[tokio::test]
+async fn enabled_gateway_row_with_an_active_account_is_available() {
+    let outcome = Prober::probe(&prober_with_an_active_account().await, &gateway_ref()).await;
+    assert_eq!(
+        outcome,
+        ProbeOutcome::Success {
+            latency_ms: None,
+            detail: Some("lease_available".into()),
+        }
+    );
+}

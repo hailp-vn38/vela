@@ -1,4 +1,4 @@
-//! The event stream of one Inference API call. It holds the Pool Model lease and a Background slot
+//! The event stream of one Inference API call. It holds the Gateway Model lease and a Background slot
 //! until it ends (C1), cuts the call when the row's Request Limits pass (ADR 0132), and records the
 //! call's usage exactly once, whether it succeeded, failed or was dropped (C2).
 

@@ -1,14 +1,10 @@
 use super::super::agent_settings::ResolvedLlmProvider;
-use crate::providers::{
-    ProviderBuildContext,
-    gateway_llm::GatewayLlmProvider,
-    llm::{LlmError, LlmRequest},
-};
-use ::llm_gateway::{CallMode, GatewayCallError, GatewayCallStream, ModelRef};
+use crate::providers::{ProviderBuildContext, gateway_llm::GatewayLlmProvider, llm::LlmError};
+use ::llm_gateway::{GatewayCallError, ModelRef};
 
 /// Route for a `gateway:` entry. The facade reads the model's catalog row on every call.
 pub(in crate::services::task_flow) struct GatewayModelRoute {
-    provider: GatewayLlmProvider,
+    pub(super) provider: GatewayLlmProvider,
 }
 
 impl GatewayModelRoute {
@@ -21,17 +17,6 @@ impl GatewayModelRoute {
         Ok(Self {
             provider: GatewayLlmProvider::new(model, &config, build_context)?,
         })
-    }
-
-    /// Opens the agent route's stream. Like every gateway chat call, it is strict: a stream that
-    /// ends before its completion is a failure.
-    pub(in crate::services::task_flow) async fn open(
-        &self,
-        request: &LlmRequest,
-    ) -> Result<GatewayCallStream, GatewayCallError> {
-        self.provider
-            .open_chat_stream_call(request, CallMode::default())
-            .await
     }
 }
 

@@ -2,7 +2,7 @@ use super::*;
 use crate::services::task_flow::{
     AgentConfigOverride, CreateCustomSubagentInput, DEFAULT_ORCHESTRATOR_PROVIDER_REF,
     PersistedBackgroundSettings, SubagentMutationError, create_custom_subagent,
-    delete_custom_subagent, disabled_gateway_entries, find_agent_spec,
+    delete_custom_subagent, disabled_gateway_entries, find_agent_spec, is_known_provider_ref,
     project_agents_json_with_skills, resolve_llm_provider_catalog, save_persisted_settings, skills,
     sync_orchestrator_from_state, validate_settings_change,
 };
@@ -27,9 +27,7 @@ async fn build_settings_json(
     // A saved choice stays shown while it is in the catalog, even without the chat tag, or is a
     // disabled Gateway Model. Routing still falls back for both.
     let valid_ref = |pref: &str| -> String {
-        let known = catalog.iter().any(|p| p.provider_ref == pref)
-            || retained_refs.iter().any(|r| r == pref);
-        if known {
+        if is_known_provider_ref(&catalog, &retained_refs, pref) {
             pref.to_owned()
         } else {
             DEFAULT_ORCHESTRATOR_PROVIDER_REF.to_owned()

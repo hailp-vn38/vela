@@ -4,7 +4,7 @@ use crate::{
     providers::ProviderBuildContext, providers::llm::LlmError,
     services::provider::health::HealthSignalKind,
 };
-use ::llm_gateway::GatewayCallStream;
+use ::llm_gateway::{CallMode, GatewayCallStream};
 
 use super::{
     super::agent_settings::ResolvedLlmProvider,
@@ -68,7 +68,8 @@ impl Route {
     ) -> Result<GatewayCallStream, CallFailure> {
         match self {
             Self::GatewayModel(route) => route
-                .open(&llm_request(request))
+                .provider
+                .open_chat_stream_call(&llm_request(request), CallMode::default())
                 .await
                 .map_err(model_call_error),
             Self::Direct(route) => {

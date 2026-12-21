@@ -306,3 +306,25 @@ async fn an_upstream_rate_limit_answers_429_with_retry_after() {
     assert_eq!(resp.status(), StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(resp.headers()["retry-after"], "30");
 }
+
+/// A pool whose every account is cooling down fails the call with `CoolingDown`; the provider
+/// reports it as `RateLimited`, and `/v1` answers 429 with the cooldown as `Retry-After`.
+#[tokio::test]
+async fn a_pool_in_cooldown_answers_v1_429_with_retry_after() {
+    use ::llm_gateway::{GatewayCallError, GatewayCallErrorKind, NoLease};
+    let cooldown = GatewayCallError {
+        kind: GatewayCallErrorKind::NoLease(NoLease::CoolingDown {
+            retry_after_secs: Some(42),
+        }),
+        account_key: None,
+        detail: None,
+    };
+    let h = sized(vec![Outcome::FailBefore(cooldown.into())], 2, None).await;
+    let (_, secret) = create_key(&h, "machine").await;
+
+    let resp = post_chat(&h, &secret, turn()).await;
+
+    assert_eq!(resp.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(resp.headers()["retry-after"], "42");
+    assert_eq!(error_code(resp).await.1, "rate_limited");
+}

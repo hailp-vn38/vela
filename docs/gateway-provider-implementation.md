@@ -381,12 +381,12 @@ scripts/agent-test.sh targeted inference_api vela-server
 |---|---|---|
 | `first_byte` | min(row, 30 s) | profile `Interactive` (`providers/llm/timeout.rs`) |
 | `idle` | min(row, 30 s) | profile `Interactive` |
-| `max_total` | min(row, 60 s) | deadline hiện tại của worker (`default_llm_timeout_ms`) |
+| `max_total` | min(row, `timeout_ms`, 60 s) | hằng số `VOICE_MAX_TOTAL` (`providers/gateway_model.rs`) |
 
 Lý do:
 
 - ADR 0132 đã quyết định Voice giữ deadline phản hồi của tầng worker. Row thì dùng chung với agent route và Inference API: profile Standard cho tổng 600 s, Agentic cho 1 800 s. Nới theo row sẽ làm một người đang đứng nghe phải chờ tới 10 phút.
-- Hai trần đều lấy từ giá trị đã có (profile `Interactive`, deadline 60 s của worker), nên không thêm hằng số mới. Voice cũng không bao giờ phải chờ lâu hơn hiện nay.
+- Trần `first_byte`/`idle` lấy từ profile `Interactive`. Trần tổng là `VOICE_MAX_TOTAL` = 60 s, vì `timeout_ms` của row cho tới 600 s nên không thể dùng làm trần một mình. Voice cũng không bao giờ phải chờ lâu hơn hiện nay.
 - Hai phương án bị loại:
   - Dùng nguyên row: lý do như trên.
   - Chỉ giữ tổng 60 s: upstream treo vẫn bắt người dùng chờ đủ 60 s.
@@ -396,8 +396,8 @@ Hệ quả cần biết: model reasoning cần hơn 30 s mới ra token đầu t
 **Thay đổi.**
 
 - `LlmRuntime` giữ `RequestLimits` thay cho một `Duration`. Provider khác giữ hành vi cũ: `first_byte = idle = max_total = timeout_ms`.
-- `materialize_gateway_model` tính limits của Voice theo bảng trên. Trần lấy bằng `resolve(Some(TimeoutProfile::Interactive), CustomLimits::default(), 0)`, rồi lấy min với `config.resolved_limits()`; riêng `max_total` lấy thêm min với `config.timeout_ms`.
-- `run_operation` áp ba giới hạn, thay cho `tokio::time::timeout` đang bọc ngoài nó trong `start_with_permit` (một watchdog). `first_byte` và `max_total` tính từ trước `provider.stream()`, nên gồm cả refresh và failover lúc mở stream. `LlmRuntime::invoke` dùng `max_total`. Hết `first_byte` mà chưa có `TextDelta` hoặc `ToolCall` thì `Failed { TimedOut }`. Khoảng lặng giữa hai event như vậy vượt `idle` thì cũng `Failed { TimedOut }`. `Activity` **không** được tính là có hoạt động (ADR 0132: Voice bỏ qua `Activity` để giữ deadline phản hồi).
+- `materialize_gateway_model` tính limits của Voice theo bảng trên. Trần lấy bằng `resolve(Some(TimeoutProfile::Interactive), CustomLimits::default(), 0)`, rồi lấy min với `config.resolved_limits()`; riêng `max_total` lấy thêm min với `config.timeout_ms` và `VOICE_MAX_TOTAL` (60 s).
+- `run_operation` áp ba giới hạn, thay cho `tokio::time::timeout` đang bọc ngoài nó trong `start_with_permit` (một watchdog). `first_byte` và `max_total` tính từ trước `provider.stream()`, nên gồm cả refresh và failover lúc mở stream. `LlmRuntime::invoke` dùng `max_total`. Việc gửi event cho session cũng chờ tới `max_total`: session giữ event khi speech output đầy, nên không để `route.send` chờ vô hạn; `idle` không áp lên lúc gửi vì khi đó stream không được đọc. Hết `first_byte` mà chưa có `TextDelta` hoặc `ToolCall` thì `Failed { TimedOut }`. Khoảng lặng giữa hai event như vậy vượt `idle` thì cũng `Failed { TimedOut }`. `Activity` **không** được tính là có hoạt động (ADR 0132: Voice bỏ qua `Activity` để giữ deadline phản hồi).
 - Inference API không phải Voice, nên dùng nguyên `config.resolved_limits()` của row. Watchdog đặt trong `InferenceStream`, và ở đây `Activity` có được tính là hoạt động, giống agent route. Hết giới hạn thì stream kết thúc bằng lỗi `Timeout`, đi theo đường lỗi giữa stream.
 
 **Test.**

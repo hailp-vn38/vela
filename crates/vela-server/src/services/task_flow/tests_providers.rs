@@ -558,3 +558,71 @@ fn load_persisted_settings_migrates_legacy_media_creator_tts_and_asr_tool_provid
 
     let _ = std::fs::remove_dir_all(&temp_dir);
 }
+
+/// A saved per-tool provider stays shown when it is a disabled Gateway Model (`retained_refs`) or a
+/// catalog provider that lacks the tool's tag. A ref in neither is dropped.
+#[test]
+fn a_disabled_or_untagged_tool_provider_stays_saved_for_its_tool() {
+    use std::collections::BTreeMap;
+
+    let chat_provider = ResolvedLlmProvider {
+        provider_ref: "llm_chat".into(),
+        name: "GPT-4o".into(),
+        source: "database",
+        adapter: "openai".into(),
+        model: "gpt-4o".into(),
+        base_url: "https://api.example.com/v1".into(),
+        api_key: None,
+        timeout_ms: 30_000,
+        timeout_profile: None,
+        first_byte_ms: None,
+        idle_ms: None,
+        max_total_ms: None,
+        max_tokens: 4_096,
+        context_limit_tokens: 128_000,
+        reasoning_effort: None,
+        temperature_percent: None,
+        tags: vec!["chat".into()],
+        gateway_model: None,
+    };
+    let overrides = BTreeMap::from([(
+        "media_creator".to_owned(),
+        AgentConfigOverride {
+            enabled: true,
+            provider_ref: Some("llm_chat".to_owned()),
+            tool_providers: Some(BTreeMap::from([
+                ("image_create".to_owned(), "gateway:cc/off".to_owned()),
+                ("video_create".to_owned(), "llm_chat".to_owned()),
+                ("tts_synthesize".to_owned(), "gateway:cc/gone".to_owned()),
+            ])),
+            ..Default::default()
+        },
+    )]);
+    let settings = PersistedBackgroundSettings {
+        orchestrator_llm_provider: "llm_chat".into(),
+        worker_llm_provider: "llm_chat".into(),
+        agents: overrides,
+        ..Default::default()
+    };
+    let skills = crate::services::task_flow::skills::catalog_snapshot_blocking(None);
+
+    let projected = crate::services::task_flow::project_agents_json_with_skills(
+        &crate::config::OrchestratorSectionConfig::default(),
+        &settings,
+        &[chat_provider],
+        &["gateway:cc/off".to_owned()],
+        &skills,
+    );
+
+    let media = projected
+        .iter()
+        .find(|a| a["id"] == "media_creator")
+        .unwrap();
+    assert_eq!(
+        media["tool_providers"],
+        serde_json::json!({
+            "image_create": "gateway:cc/off",
+            "video_create": "llm_chat",
+        })
+    );
+}

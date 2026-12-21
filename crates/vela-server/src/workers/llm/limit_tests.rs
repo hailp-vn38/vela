@@ -195,6 +195,38 @@ async fn endless_deltas_are_cut_at_max_total() {
     assert_ended_at(elapsed, 26);
 }
 
+/// The session holds events back while its speech output is full, so a send can wait. That wait
+/// is inside the operation: it ends at `max_total`, not when the session reads again.
+#[tokio::test(start_paused = true)]
+async fn a_session_that_stops_reading_cannot_hold_the_operation_past_max_total() {
+    let (route, _session_queue) = tokio::sync::mpsc::channel(1);
+    let identity = WorkerIdentity::new("session", 1, 1);
+    route
+        .send(LlmRuntimeEvent::Cancelled {
+            identity: identity.clone(),
+        })
+        .await
+        .expect("the queue has room for one event");
+    let started = tokio::time::Instant::now();
+
+    let terminal = tokio::time::timeout(
+        Duration::from_secs(120),
+        run_operation(
+            upstream(Duration::ZERO, None, text_then_silence),
+            identity,
+            LlmRequest::text_turn("hello".into()),
+            CancellationToken::new(),
+            route,
+            limits(10, 10, 26),
+        ),
+    )
+    .await
+    .expect("the operation ends before the test's own deadline");
+
+    assert_eq!(failed_reason(terminal), LlmFailureReason::TimedOut);
+    assert_ended_at(started.elapsed(), 26);
+}
+
 #[tokio::test(start_paused = true)]
 async fn an_open_slower_than_first_byte_fails_at_first_byte() {
     let (event, elapsed) = run_voice(

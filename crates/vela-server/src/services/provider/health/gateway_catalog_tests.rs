@@ -71,3 +71,47 @@ async fn a_row_named_by_a_server_default_or_background_setting_is_active() {
     assert!(active.contains("gateway:cx/background-model"));
     assert!(!active.contains("gateway:gm/idle-model"));
 }
+
+#[tokio::test]
+async fn a_row_bound_by_an_enabled_template_is_active() {
+    let database = test_database().await;
+    create_row(&database, "cc/template-model", true).await;
+    create_row(&database, "cx/unbound-model", true).await;
+    let pool = database.pool();
+    sqlx::query(
+        "INSERT INTO agent_templates (key, name, language, prompt, created_at, updated_at) \
+         VALUES ('gateway-test', 'Gateway test', 'en', 'prompt', 0, 0)",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO agents (key, name, enabled, created_at, updated_at) \
+         VALUES ('gateway-test-agent', 'Gateway test agent', 1, 0, 0)",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO agent_template_assignments (agent_id, template_id, enabled, created_at) \
+         SELECT a.id, t.id, 1, 0 FROM agents a, agent_templates t \
+         WHERE a.key = 'gateway-test-agent' AND t.key = 'gateway-test'",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO template_provider_bindings \
+         (template_id, provider_type, provider_source, provider_id, gateway_model_ref, created_at, updated_at) \
+         SELECT t.id, 'llm', 'gateway', NULL, 'cc/template-model', 0, 0 \
+         FROM agent_templates t WHERE t.key = 'gateway-test'",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+
+    let (_, active) = gateway_catalog(&database).await.unwrap();
+
+    assert!(active.contains("gateway:cc/template-model"));
+    assert!(!active.contains("gateway:cx/unbound-model"));
+}

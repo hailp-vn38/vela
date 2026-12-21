@@ -89,15 +89,22 @@ pub(crate) fn gateway_model_snapshot(row: &GatewayModel) -> DesiredProvider {
     }
 }
 
+/// Voice never waits longer than this for one round, whatever the row allows (spec story 3).
+const VOICE_MAX_TOTAL: Duration = Duration::from_secs(60);
+
 /// The limits of a Voice turn on a row (ADR 0132, Q5). The row may only tighten the Interactive
-/// profile's `first_byte` and `idle`, and the worker deadline `timeout_ms` for `max_total`.
+/// profile's `first_byte` and `idle`, and `max_total` is capped by both the row's `timeout_ms`
+/// and `VOICE_MAX_TOTAL`.
 fn voice_limits(config: &GatewayModelConfig) -> RequestLimits {
     let row = config.resolved_limits();
     let cap = resolve(Some(TimeoutProfile::Interactive), CustomLimits::default(), 0);
     RequestLimits {
         first_byte: row.first_byte.min(cap.first_byte),
         idle: row.idle.min(cap.idle),
-        max_total: row.max_total.min(Duration::from_millis(config.timeout_ms)),
+        max_total: row
+            .max_total
+            .min(Duration::from_millis(config.timeout_ms))
+            .min(VOICE_MAX_TOTAL),
         fast_retries: row.fast_retries,
     }
 }
