@@ -8,6 +8,7 @@ use std::{
 };
 
 use futures_util::StreamExt;
+use orchestrator::RequestLimits;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument;
@@ -109,6 +110,28 @@ pub enum LlmFailureReason {
     OpenStream,
     Stream,
     TimedOut,
+    RateLimited,
+    Unauthorized,
+    Rejected,
+    Transient,
+    /// The stream closed before the provider reported that it had finished.
+    Truncated,
+}
+
+impl LlmFailureReason {
+    /// The reason as the `llm_stream_failed` log names it.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::OpenStream => "open_stream",
+            Self::Stream => "stream",
+            Self::TimedOut => "timed_out",
+            Self::RateLimited => "rate_limited",
+            Self::Unauthorized => "unauthorized",
+            Self::Rejected => "rejected",
+            Self::Transient => "transient",
+            Self::Truncated => "truncated",
+        }
+    }
 }
 
 /// Identity-tagged LLM outcomes consumed only by the owning Voice Session.
@@ -140,7 +163,7 @@ pub struct LlmRuntime {
     closed: Arc<AtomicBool>,
     provider: Arc<dyn LlmProvider>,
     admission: ProviderRuntimeAdmission,
-    timeout: Duration,
+    limits: RequestLimits,
     routes: Arc<Mutex<HashMap<String, mpsc::Sender<LlmRuntimeEvent>>>>,
     cancellations: Arc<Mutex<HashMap<WorkerIdentity, CancellationToken>>>,
 }
@@ -219,11 +242,20 @@ impl LlmRuntime {
         admission: ProviderRuntimeAdmission,
         timeout: Duration,
     ) -> Self {
+        Self::new_with_limits(provider, admission, RequestLimits::uniform(timeout))
+    }
+
+    /// Builds a runtime whose operations run under their own Request Limits.
+    pub(crate) fn new_with_limits(
+        provider: Arc<dyn LlmProvider>,
+        admission: ProviderRuntimeAdmission,
+        limits: RequestLimits,
+    ) -> Self {
         Self {
             closed: Arc::new(AtomicBool::new(false)),
             provider,
             admission,
-            timeout,
+            limits,
             routes: Arc::new(Mutex::new(HashMap::new())),
             cancellations: Arc::new(Mutex::new(HashMap::new())),
         }
@@ -325,7 +357,7 @@ impl LlmRuntime {
         let provider = Arc::clone(&self.provider);
         let routes = Arc::clone(&self.routes);
         let cancellations = Arc::clone(&self.cancellations);
-        let timeout = self.timeout;
+        let limits = self.limits;
         let turn_span = tracing::info_span!(
             "voice_turn",
             session_id = %identity.session(),
@@ -341,31 +373,15 @@ impl LlmRuntime {
                     .get(identity.session())
                     .cloned();
                 let terminal = if let Some(route) = &route {
-                    tokio::time::timeout(
-                        timeout,
-                        run_operation(
-                            provider,
-                            identity.clone(),
-                            request,
-                            cancellation,
-                            route.clone(),
-                        ),
+                    run_operation(
+                        provider,
+                        identity.clone(),
+                        request,
+                        cancellation,
+                        route.clone(),
+                        limits,
                     )
                     .await
-                    .unwrap_or_else(|_| {
-                        tracing::warn!(
-                            subsystem = "voice.llm",
-                            event = "llm_stream_failed",
-                            outcome = "failure",
-                            reason = ?LlmFailureReason::TimedOut,
-                            duration_ms = started_at.elapsed().as_millis() as u64,
-                            "LLM stream timed out"
-                        );
-                        LlmRuntimeEvent::Failed {
-                            identity: identity.clone(),
-                            reason: LlmFailureReason::TimedOut,
-                        }
-                    })
                 } else {
                     LlmRuntimeEvent::Cancelled {
                         identity: identity.clone(),
@@ -399,7 +415,7 @@ impl LlmRuntime {
     }
 
     /// Executes a bounded single-shot operation under Voice workload capacity and the runtime's
-    /// configured timeout.
+    /// `max_total`.
     pub async fn invoke(
         &self,
         op: LlmOperation,
@@ -416,7 +432,7 @@ impl LlmRuntime {
                 .try_admit(ProviderWorkloadClass::Voice)
                 .map_err(|_| LlmInvokeError::Overloaded)?
         };
-        let result = tokio::time::timeout(self.timeout, self.provider.invoke(op)).await;
+        let result = tokio::time::timeout(self.limits.max_total, self.provider.invoke(op)).await;
         drop(permit);
         match result {
             Ok(Ok(output)) => Ok(output),
@@ -535,7 +551,14 @@ impl ProviderDiagnosticOperation for LlmDiagnosticOperation {
                     Some(Ok(LlmEvent::ToolCall(_))) => {
                         return Err(ProviderDiagnosticOperationError::InvalidResponse);
                     }
-                    Some(Ok(LlmEvent::Finished)) | None => return Ok(text),
+                    Some(Ok(LlmEvent::Finished)) => return Ok(text),
+                    None => {
+                        // The stream closed without `Finished`: the answer is cut, not complete.
+                        self.terminal_acknowledged = true;
+                        return Err(ProviderDiagnosticOperationError::Failed(
+                            (&LlmError::Transient).into(),
+                        ));
+                    }
                     Some(Err(error)) => {
                         self.terminal_acknowledged = error.is_terminal_response();
                         return Err(ProviderDiagnosticOperationError::Failed((&error).into()));
@@ -572,3 +595,6 @@ fn ensure_tokio_runtime() -> Result<(), LlmStartError> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod limit_tests;

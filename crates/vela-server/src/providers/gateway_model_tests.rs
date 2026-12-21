@@ -1,6 +1,8 @@
+use std::time::Duration;
+
 use super::{
-    GATEWAY_MODEL_ADAPTER, gateway_model_snapshot, materialize_gateway_model,
-    materialize_gateway_models,
+    GATEWAY_MODEL_ADAPTER, gateway_model_config, gateway_model_snapshot,
+    materialize_gateway_model, materialize_gateway_models, voice_limits,
 };
 use crate::{
     config::AppConfig,
@@ -43,6 +45,27 @@ fn gateway_snapshot_materializes_its_llm_runtime_under_the_gateway_key() {
     )
     .unwrap();
     assert!(catalog.llm.contains_key("gateway:cx/gpt-6-luna"));
+}
+
+/// Voice takes a Standard row's limits capped at 30 s to first byte and idle, and 60 s in total.
+#[test]
+fn a_standard_row_gives_voice_30_30_and_60_second_limits() {
+    let limits = voice_limits(&gateway_model_config(&row(7, "cx/gpt-6-luna")));
+
+    assert_eq!(limits.first_byte, Duration::from_secs(30));
+    assert_eq!(limits.idle, Duration::from_secs(30));
+    assert_eq!(limits.max_total, Duration::from_secs(60));
+}
+
+#[test]
+fn a_row_tighter_than_the_voice_cap_keeps_its_own_limit() {
+    let mut model = row(7, "cx/gpt-6-luna");
+    model.settings.first_byte_ms = Some(10_000);
+
+    let limits = voice_limits(&gateway_model_config(&model));
+
+    assert_eq!(limits.first_byte, Duration::from_secs(10));
+    assert_eq!(limits.idle, Duration::from_secs(30));
 }
 
 #[test]

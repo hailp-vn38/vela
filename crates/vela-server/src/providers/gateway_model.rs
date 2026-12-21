@@ -20,12 +20,16 @@ use crate::{
         database_loader::{DatabaseRuntimeFailure, ProviderMaterializationContext},
         gateway_llm::GatewayLlmProvider,
         gateway_model_config::GatewayModelConfig,
-        llm::{metered::meter_llm, timeout::TimeoutProfile},
+        llm::{
+            metered::meter_llm,
+            timeout::{CustomLimits, TimeoutProfile, resolve},
+        },
         loader::LoadedProviders,
     },
     workers::{LlmRuntime, ProviderRuntimeAdmission},
 };
 use ::llm_gateway::{GatewayModel, ModelRef};
+use orchestrator::RequestLimits;
 
 /// The adapter name of a gateway model's snapshot. It is not a `providers` adapter.
 pub(crate) const GATEWAY_MODEL_ADAPTER: &str = "gateway";
@@ -85,6 +89,19 @@ pub(crate) fn gateway_model_snapshot(row: &GatewayModel) -> DesiredProvider {
     }
 }
 
+/// The limits of a Voice turn on a row (ADR 0132, Q5). The row may only tighten the Interactive
+/// profile's `first_byte` and `idle`, and the worker deadline `timeout_ms` for `max_total`.
+fn voice_limits(config: &GatewayModelConfig) -> RequestLimits {
+    let row = config.resolved_limits();
+    let cap = resolve(Some(TimeoutProfile::Interactive), CustomLimits::default(), 0);
+    RequestLimits {
+        first_byte: row.first_byte.min(cap.first_byte),
+        idle: row.idle.min(cap.idle),
+        max_total: row.max_total.min(Duration::from_millis(config.timeout_ms)),
+        fast_retries: row.fast_retries,
+    }
+}
+
 /// Builds the LLM runtime of a gateway snapshot, admitted like the other LLM runtimes, under the
 /// snapshot's key.
 pub(crate) fn materialize_gateway_model(
@@ -110,10 +127,10 @@ pub(crate) fn materialize_gateway_model(
     let mut catalog = RuntimeCatalog::default();
     catalog.llm.insert(
         snapshot.key.clone(),
-        Arc::new(LlmRuntime::new_with_admission(
+        Arc::new(LlmRuntime::new_with_limits(
             provider,
             quota,
-            Duration::from_millis(config.timeout_ms),
+            voice_limits(&config),
         )),
     );
     Ok(catalog)
