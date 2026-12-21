@@ -172,12 +172,12 @@ pub(super) async fn list_providers(
         Err(()) => return error(&request, StatusCode::BAD_REQUEST, "invalid_query"),
     };
     let gateway_items = crate::providers::config_catalog::gateway_public_providers(database).await;
-    let config_json =
+    let gateway_json =
         serde_json::to_string(&gateway_items).expect("public catalog is serializable");
 
     let Some(health_filter) = health_filter else {
         return match database
-            .list_providers(&filters, query.sort.as_deref(), page, size, &config_json)
+            .list_providers(&filters, query.sort.as_deref(), page, size, &gateway_json)
             .await
         {
             Ok(result) => Json(serde_json::json!({"items":result.items.into_iter().map(|item| managed_provider_response(item, &state)).collect::<Vec<_>>(),"page":page,"page_size":size,"max_page_size":PAGE_MAX,"total":result.total,"total_pages":provider_total_pages(result.total, size),"facets":result.facets})).into_response(),
@@ -185,7 +185,7 @@ pub(super) async fn list_providers(
         };
     };
 
-    // Health is process-local, so apply it after the database and deployment catalogs have been
+    // Health is process-local, so apply it after the database and Gateway catalogs have been
     // combined. Read each bounded database page until the filtered total can be computed exactly.
     let mut all_items = Vec::new();
     let mut current_page = 1;
@@ -197,7 +197,7 @@ pub(super) async fn list_providers(
                 query.sort.as_deref(),
                 current_page,
                 PAGE_MAX,
-                &config_json,
+                &gateway_json,
             )
             .await
         {
@@ -449,19 +449,6 @@ pub(super) async fn patch_provider(
         Some(None) => return error(&request, StatusCode::BAD_REQUEST, "validation_failed"),
         None => old_enabled,
     };
-    if enabled == 0 && old_enabled == 1 {
-        match database.is_server_default_provider(&key).await {
-            Ok(false) => {}
-            Ok(true) => return error(&request, StatusCode::CONFLICT, "provider_is_default"),
-            Err(_) => {
-                return error(
-                    &request,
-                    StatusCode::SERVICE_UNAVAILABLE,
-                    "database_unavailable",
-                );
-            }
-        }
-    }
     if let Err(cause) = database
         .update_provider(
             provider_id,

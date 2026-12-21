@@ -87,9 +87,7 @@ impl ProviderRuntimeManager {
                     let mut idle_aliases: Vec<_> = registry
                         .entries
                         .iter()
-                        .filter(|(v, e)| {
-                            **v != e.owner && !e.retained && e.leases == 0 && e.waiters == 0
-                        })
+                        .filter(|(v, e)| **v != e.owner && e.leases == 0 && e.waiters == 0)
                         .map(|(v, e)| (v.clone(), e.idle_since))
                         .collect();
                     idle_aliases.sort_by_key(|(_, idle)| *idle);
@@ -117,8 +115,7 @@ impl ProviderRuntimeManager {
                         })
                     })
                     .map(|(_, entry)| entry.alias());
-                if let Some(mut alias) = shared {
-                    alias.retained = registry.retained_deployments.contains(&version);
+                if let Some(alias) = shared {
                     registry.entries.insert(version.clone(), alias);
                     None
                 } else {
@@ -184,13 +181,11 @@ impl ProviderRuntimeManager {
                     registry.next_generation += 1;
                     let (changed, _) = watch::channel(RuntimeState::Queued);
                     registry.reserved_bytes += bytes;
-                    let retained = registry.retained_deployments.contains(&version);
                     registry.entries.insert(
                         version.clone(),
                         Entry {
                             owner: version.clone(),
                             resource_key: resource_key.clone(),
-                            retained,
                             physical_admission: None,
                             health_flags: Vec::new(),
                             capabilities: None,

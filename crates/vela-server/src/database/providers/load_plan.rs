@@ -11,11 +11,12 @@ use crate::database::{Database, DatabaseError};
 /// How startup must treat one database provider instance.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProviderLoadRequirement {
-    /// Referenced by a server provider default or an enabled Agent default Template.  A
-    /// configuration, secret or runtime failure blocks startup before the listener binds.
+    /// Referenced by an enabled Agent default Template.  A configuration, secret or runtime
+    /// failure blocks startup before the listener binds.
     Required,
-    /// Referenced only by an enabled non-default Template assignment.  A failure leaves the
-    /// runtime unavailable and excludes that candidate without blocking boot.
+    /// Referenced only by a server provider default or an enabled non-default Template
+    /// assignment.  A failure, such as a missing model, leaves the runtime unavailable without
+    /// blocking boot (ADR 0171).
     Optional,
     /// Not referenced by any enabled assignment.  Configuration is still validated so Admin
     /// inspection is honest, but no secret is resolved and no runtime is built.
@@ -56,20 +57,12 @@ impl ProviderLoadPlan {
     pub fn is_required(&self, key: &str) -> bool {
         self.requirement(key) == ProviderLoadRequirement::Required
     }
-
-    pub fn required_keys(&self) -> &BTreeSet<String> {
-        &self.required
-    }
-
-    pub fn optional_keys(&self) -> &BTreeSet<String> {
-        &self.optional
-    }
 }
 
 impl Database {
-    /// Reads the persisted graph once, before any runtime is constructed.  Two unions are enough:
-    /// a provider referenced by an enabled Agent default Template is required, and one reachable
-    /// only through enabled non-default assignments is an optional switch candidate.
+    /// Reads the persisted graph once, before any runtime is constructed.  A provider referenced
+    /// by an enabled Agent default Template is required; one reachable only through a server
+    /// default or an enabled non-default assignment is optional.
     pub async fn provider_load_plan(&self) -> Result<ProviderLoadPlan, DatabaseError> {
         let referenced = sqlx::query_as::<_, (String, i64)>(
             "SELECT DISTINCT p.key, ata.is_default \
@@ -79,7 +72,7 @@ impl Database {
              JOIN agent_template_assignments ata ON ata.template_id = t.id \
              JOIN agents a ON a.id = ata.agent_id \
              WHERE p.enabled = 1 AND t.enabled = 1 AND ata.enabled = 1 AND a.enabled = 1 \
-             UNION SELECT p.key, 1 FROM server_provider_defaults d \
+             UNION SELECT p.key, 0 FROM server_provider_defaults d \
              JOIN providers p ON d.provider_source='database' AND p.id = d.provider_id \
              WHERE p.enabled = 1",
         )

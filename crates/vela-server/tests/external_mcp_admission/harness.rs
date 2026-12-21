@@ -35,9 +35,8 @@ pub use vela_server::{
     config::{
         AppConfig, AudioConfig, AuthConfig, BargeInConfig, DatabaseConfig, DeploymentConfig,
         ExternalMcpConfig, ExternalMcpLimitsConfig, ExternalMcpNetworkConfig, LimitsConfig,
-        LlmConfig, McpConfig, ProviderDefaultsConfig, ProvidersConfig, RuntimeConfig, ServerConfig,
-        SileroOnnxConfig, SpeechOutputConfig, TtsConfig, VadInstanceConfig, VisionConfig,
-        WebsocketConfig, WorkersConfig,
+        LlmConfig, McpConfig, RuntimeConfig, ServerConfig, SileroOnnxConfig, SpeechOutputConfig,
+        TtsConfig, VadInstanceConfig, VisionConfig, WebsocketConfig, WorkersConfig,
     },
     database::{
         Database,

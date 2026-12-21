@@ -4,8 +4,8 @@ use crate::{
     providers::{ProviderCatalog, RuntimeCatalog},
 };
 
-/// One millisecond of VAD timing is exactly 16 samples at the 16 kHz capture rate, so the
-/// a database provider describes segmentation in milliseconds.
+/// One millisecond of VAD timing is exactly 16 samples at the 16 kHz capture rate, so a
+/// database provider describes segmentation in milliseconds.
 pub(crate) fn vad_timing(instance: &VadInstanceConfig) -> (VadSegmenterConfig, u64) {
     #[allow(irrefutable_let_patterns)] // Qualification builds add another VAD variant.
     let VadInstanceConfig::SileroOnnx(config) = instance else {
@@ -37,7 +37,7 @@ pub struct LoadedProviders {
 }
 
 impl LoadedProviders {
-    /// A database instance key that the deployment already loaded can never be resolved
+    /// A database provider key that an injected provider already uses can never be resolved
     /// unambiguously, so the plan rejects it before any credential is resolved.
     pub(crate) fn has_loaded_key(&self, kind: &str, key: &str) -> bool {
         match kind {
@@ -51,8 +51,8 @@ impl LoadedProviders {
 }
 
 impl LoadedProviders {
-    /// Database instance keys must never replace a deployment-selected instance.  Ticket 07 can
-    /// resolve DB bindings only when this startup snapshot has an unambiguous runtime.
+    /// Database provider keys must never replace an injected provider, so a binding always
+    /// resolves to one unambiguous runtime.
     pub(crate) fn extend_database_without_collisions(&mut self, other: Self) -> Vec<String> {
         let mut collisions = Vec::new();
         for (key, provider) in other.providers.vad {

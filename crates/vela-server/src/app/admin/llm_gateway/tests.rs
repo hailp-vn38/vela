@@ -410,6 +410,32 @@ async fn admin_llm_gateway_routes_and_provider_binding_lifecycle() {
         .unwrap();
     assert_eq!(unbind_tpl_resp.status(), StatusCode::OK);
 
+    // A model that is the server default for `llm` cannot be deleted either.
+    let set_default_resp = client
+        .put(format!("{base}/provider-defaults/llm"))
+        .bearer_auth(&web_token)
+        .json(&json!({ "provider_key": "gateway:cc/claude-opus-4-20250514" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(set_default_resp.status(), StatusCode::NO_CONTENT);
+    let delete_default_resp = client
+        .delete(format!("{base}/llm-gateway/models/{model_id}"))
+        .bearer_auth(&web_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(delete_default_resp.status(), StatusCode::CONFLICT);
+    let delete_default_body: Value = delete_default_resp.json().await.unwrap();
+    assert_eq!(delete_default_body["error"]["code"], "provider_is_default");
+    let clear_default_resp = client
+        .delete(format!("{base}/provider-defaults/llm"))
+        .bearer_auth(&web_token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(clear_default_resp.status(), StatusCode::NO_CONTENT);
+
     // Delete the model after unbinding.
     let delete_model_resp = client
         .delete(format!("{base}/llm-gateway/models/{model_id}"))

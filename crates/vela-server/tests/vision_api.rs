@@ -258,3 +258,143 @@ async fn vision_api_uses_a_loaded_llm_with_the_vision_tag() {
     );
     task.abort();
 }
+
+/// Builds every database LLM provider as `EchoVision`, the way the runtime manager would.
+struct VisionMaterializer;
+
+struct VisionResource(vela_server::providers::RuntimeCatalog);
+
+impl vela_server::services::provider_runtime::RuntimeResource for VisionResource {
+    fn unload(&self) -> bool {
+        true
+    }
+    fn runtimes(&self) -> Option<vela_server::providers::RuntimeCatalog> {
+        Some(self.0.clone())
+    }
+}
+
+impl vela_server::services::provider_runtime::RuntimeMaterializer for VisionMaterializer {
+    fn memory_profile(
+        &self,
+        _: &vela_server::database::DesiredProvider,
+    ) -> Result<
+        vela_server::services::provider_runtime::MemoryProfile,
+        vela_server::services::provider_runtime::RuntimeError,
+    > {
+        Ok(vela_server::services::provider_runtime::MemoryProfile::configured(1))
+    }
+    fn logical_capacity(
+        &self,
+        _: &vela_server::database::DesiredProvider,
+    ) -> Result<usize, vela_server::services::provider_runtime::RuntimeError> {
+        Ok(1)
+    }
+    fn build(
+        &self,
+        row: &vela_server::database::DesiredProvider,
+        _: Option<vela_server::services::provider_runtime::PreparedRuntime>,
+        _: vela_server::workers::ProviderRuntimeAdmission,
+    ) -> Result<
+        Arc<dyn vela_server::services::provider_runtime::RuntimeResource>,
+        vela_server::services::provider_runtime::RuntimeError,
+    > {
+        let config = AppConfig::parse_and_resolve(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../config.example.toml"
+        ))
+        .unwrap();
+        let state = AppState::from_provider_set(
+            config,
+            Arc::new(ProviderSet::with_llm_tts(
+                Arc::new(EchoVision),
+                Arc::new(vela_server::providers::tts::UnavailableTts),
+            )),
+        );
+        let runtimes = state
+            .runtimes
+            .resolve(&vela_server::config::EffectiveProviderBindings {
+                vad: "test".into(),
+                asr: "test".into(),
+                llm: "test".into(),
+                tts: "test".into(),
+                speaker: None,
+            })
+            .unwrap();
+        Ok(Arc::new(VisionResource(
+            vela_server::providers::RuntimeCatalog::single_provider(
+                vela_server::providers::DiagnosticRuntimeKind::Llm,
+                row.key.clone(),
+                &runtimes,
+            ),
+        )))
+    }
+}
+
+#[tokio::test]
+async fn vision_api_acquires_a_database_llm_with_the_vision_tag_through_the_runtime_manager() {
+    use vela_server::services::provider_runtime::{ProviderRuntimeManager, RuntimeLimits};
+    let mut config = AppConfig::parse_and_resolve(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../config.example.toml"
+    ))
+    .unwrap();
+    config.vision.enabled = true;
+    config.database.url = format!(
+        "sqlite://{}",
+        std::env::temp_dir()
+            .join(format!("vela-vision-{}", uuid::Uuid::new_v4()))
+            .join("vela.db")
+            .display()
+    );
+    let database = vela_server::database::Database::connect(&config.database)
+        .await
+        .unwrap();
+    for (key, tags) in [
+        ("a_chat", r#"["chat"]"#),
+        ("b_vision", r#"["chat","vision"]"#),
+    ] {
+        sqlx::query(
+            "INSERT INTO providers (key,name,type,adapter,config_json,enabled,created_at,updated_at) \
+             VALUES (?, ?, 'llm', 'openai', ?, 1, 1, 1)",
+        )
+        .bind(key)
+        .bind(key)
+        .bind(format!(
+            r#"{{"base_url":"https://api.example.test/v1","model":"m","tags":{tags}}}"#
+        ))
+        .execute(database.pool())
+        .await
+        .unwrap();
+    }
+    let state = AppState::from_provider_set_with_database(
+        config,
+        Arc::new(ProviderSet::unavailable()),
+        Some(database),
+    );
+    let manager = ProviderRuntimeManager::new(
+        RuntimeLimits {
+            max_parallel_loads: 1,
+            max_pending_loads: 0,
+            max_waiters: 4,
+            max_resident_bytes: Some(16),
+            max_resources: 4,
+            max_version_entries: 8,
+            admission_timeout_ms: 2000,
+            failure_cooldown_ms: 10,
+            idle_ttl_ms: 1000,
+        },
+        Arc::new(VisionMaterializer),
+        state.admission_gate().clone(),
+        Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
+    )
+    .unwrap();
+    let state = state.with_runtime_manager(manager);
+    let (base, task) = spawn(router_with_state(state)).await;
+    let response = explain(&base).await;
+    assert_eq!(response.status(), reqwest::StatusCode::OK);
+    assert_eq!(
+        response.json::<serde_json::Value>().await.unwrap()["response"],
+        "image/jpeg:4"
+    );
+    task.abort();
+}

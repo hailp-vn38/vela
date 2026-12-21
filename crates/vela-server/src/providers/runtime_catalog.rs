@@ -414,7 +414,6 @@ mod tests {
                 asr: "asr_a".into(),
                 llm: "llm_a".into(),
                 tts: "tts_b".into(),
-                vision: None,
                 speaker: None,
             })
             .unwrap();
@@ -430,7 +429,6 @@ mod tests {
             asr: "asr_a".into(),
             llm: "llm_a".into(),
             tts: "tts_b".into(),
-            vision: None,
             speaker: None,
         }) else {
             panic!("an unloaded VAD runtime cannot admit a session");

@@ -91,7 +91,6 @@ fn a_switch_that_keeps_the_capture_runtimes_leaves_their_leases_open() {
             asr: "asr".to_owned(),
             llm: "llm".to_owned(),
             tts: "tts".to_owned(),
-            vision: None,
             speaker: None,
         })
         .expect("the default bindings resolve");

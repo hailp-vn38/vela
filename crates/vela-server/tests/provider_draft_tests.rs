@@ -222,13 +222,9 @@ jwt_secret = "draft-test-signing-secret-0123456789"
         .json()
         .await
         .unwrap();
-    // Only the config-declared provider exists: drafts left no saved row behind.
+    // Drafts left no saved row behind.
     assert!(
-        providers["items"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|item| item["source"] == "config" && item["key"] == "config:vad:test"),
+        providers["items"].as_array().unwrap().is_empty(),
         "{providers}"
     );
     assert_eq!(manager.accounting().active_leases, quarantined);

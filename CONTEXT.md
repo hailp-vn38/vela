@@ -283,12 +283,20 @@ The `assets.rs` module beside a local provider declares the authoritative pinned
 _Avoid_: model manifest, artifact registry, database asset row
 
 **Provider Asset Manager**:
-The part of Provider Adapter Registration that declares the provider's model directory and ensures its files through `directory()` and `ensure_into(acquirer, root)`. Boot, Provider Runtime Manager, built-in Speaker preparation, and provider-bench all use `prepare_models(adapter)` as the single entry point; Provider Factory then resolves paths and builds without downloading.
+The part of Provider Adapter Registration that declares the provider's model directory, reports through `installed(root)` whether every file is present, and ensures its files through `directory()` and `ensure_into(acquirer, root)`. Only Model Package downloads on the Admin web and provider-bench fetch files; boot, Provider Runtime Manager and built-in Speaker preparation only check that they are installed, and Provider Factory then resolves paths and builds without downloading (ADR 0171).
 _Avoid_: provider download, startup model scan, asset framework
 
 **Provider Model Preparation**:
-The blocking operation `prepare_models(adapter)` that looks up the adapter's local Provider Asset Manager, including built-in Speaker, and ensures its declared files using the shared model root and acquisition policy. It returns `NotRequired` when no local assets are declared, `Ready` with the elapsed duration when the files are ready, or an error that retains the adapter name and underlying asset failure. It is safe to call repeatedly; already-ready files are reused. `provider-bench` calls `prepare_models` for every benchmark target and includes the elapsed duration in its cold measurements.
+The blocking operation `prepare_models(adapter)` that looks up the adapter's local Provider Asset Manager, including built-in Speaker, and ensures its declared files using the shared model root and acquisition policy. It returns `NotRequired` when no local assets are declared, `Ready` with the elapsed duration when the files are ready, or an error that retains the adapter name and underlying asset failure. It is safe to call repeatedly; already-ready files are reused. `provider-bench` calls `prepare_models` for every benchmark target and includes the elapsed duration in its cold measurements; it is the only caller (ADR 0171).
 _Avoid_: model loader, asset service
+
+**Model Package**:
+The model files of one local adapter, in `models/<dir>` at its Provider Asset Declaration's pinned revision. The disk is the source of truth: a package is installed when every declared file is present. Admins download, cancel and delete packages on the Admin web; a download job lives in memory only. A local provider can be created only once its package is installed, and a package cannot be deleted while a provider uses its adapter (ADR 0171).
+_Avoid_: model bundle, asset download job table
+
+**Server Provider Default**:
+The provider the server uses for one of `vad`, `asr`, `llm` or `tts` when an Agent has no Template or its Template leaves that type unbound. Stored in the database (`server_provider_defaults`), chosen on the Admin web, and read in the admission transaction, so a change applies to new sessions only. It names an enabled database provider or, for `llm`, a Gateway Model; such a provider cannot be disabled or deleted. Vision has no default (ADR 0171).
+_Avoid_: provider_defaults config section, deployment default
 
 **Provider Asset**:
 A model file required by a provider and declared in its Provider Asset Declaration. It is ready when it is a regular file with a size greater than 0 — no checksum, fingerprint, or ONNX parsing. Runtime initialization confirms whether the model can be loaded.

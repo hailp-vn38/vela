@@ -86,18 +86,18 @@ impl From<ProviderStartupFailure> for BootstrapError {
 
 /// Where startup gets provider runtimes. This is the startup seam: everything else is shared.
 enum ProviderSource {
-    /// The deployment's own providers: model files are installed first, then runtimes are built
-    /// locally or, with `[provider_runtime]`, by the managed runtime.
-    Deployment,
+    /// The providers stored in the database, built from Model Packages already on disk: at start
+    /// or, with `[provider_runtime]`, on demand by the managed runtime.
+    Database,
     /// Providers the caller already built. Nothing is downloaded or loaded from disk.
     Injected(Arc<ProviderSet>),
 }
 
-/// Builds the application. Defaults: deployment providers, environment secrets and a lifecycle
+/// Builds the application. Defaults: database providers, environment secrets and a lifecycle
 /// derived from the config's shutdown grace.
 ///
 /// Order is fixed and is the interface's main promise: config validation (no side effects; for
-/// deployment providers) →
+/// database providers) →
 /// database open and migrate → interrupted wiki conversations recovered → providers → services →
 /// background tasks → router. Any failure happens before a listener could bind.
 pub struct Startup {
@@ -114,7 +114,7 @@ impl Startup {
             config,
             lifecycle: None,
             secret_resolver: Arc::new(EnvSecretResolver),
-            providers: ProviderSource::Deployment,
+            providers: ProviderSource::Database,
             model_inventory: None,
         }
     }
@@ -142,8 +142,8 @@ impl Startup {
         self
     }
 
-    /// Use already-built providers. They stand in for the config's provider section, so config
-    /// validation, model preparation and the builtin speaker are skipped.
+    /// Use already-built providers alongside the database ones, so config validation and the
+    /// builtin speaker are skipped.
     pub fn with_providers(mut self, providers: Arc<ProviderSet>) -> Self {
         self.providers = ProviderSource::Injected(providers);
         self
@@ -157,9 +157,9 @@ impl Startup {
             providers,
             model_inventory,
         } = self;
-        // The injected set replaces the config's provider declarations (defaults point at it), so
-        // only a deployment config is a complete, checkable description of what will load.
-        if matches!(providers, ProviderSource::Deployment) {
+        // An injected set comes from a test, so only a production start validates the whole
+        // config.
+        if matches!(providers, ProviderSource::Database) {
             config.validate()?;
         } else {
             config
@@ -189,7 +189,7 @@ impl Startup {
                 )
                 .await?
             }
-            ProviderSource::Deployment => {
+            ProviderSource::Database => {
                 let mut state = if config.provider_runtime.is_some() {
                     managed_state(config, database, secret_resolver, lifecycle).await?
                 } else {
@@ -379,8 +379,7 @@ fn start_provider_health_scheduler(state: &AppState) {
 
 /// LLM metering, the gateway hub and the provider build context, wired before any provider is
 /// built so database providers resolve credentials through the same hub the runtime uses.
-/// Builds providers in-process: the injected set or the deployment's local providers, then folds
-/// in the database Provider Load Plan.
+/// Builds providers in-process: the injected set, if any, then the database Provider Load Plan.
 async fn materialized_state(
     config: AppConfig,
     database: Database,
@@ -794,8 +793,8 @@ async fn read_load_plan(
 
 /// Folds the plan's database runtimes into the already-loaded snapshot.
 ///
-/// A required provider whose key the deployment already occupies can never be resolved
-/// unambiguously, so it is rejected before any credential is resolved or any model is prepared.
+/// A required provider whose key an injected provider already occupies can never be resolved
+/// unambiguously, so it is rejected before any credential is resolved.
 /// An optional collision is just an optional failure: the database instance stays unavailable and
 /// its dependent non-default candidate is excluded, while boot continues.
 fn apply_load_plan_with_metering(

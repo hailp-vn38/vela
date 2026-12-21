@@ -56,7 +56,6 @@ fn a_session_without_a_catalog_is_never_offered_the_switch_tool() {
             asr: "asr".to_owned(),
             llm: "llm".to_owned(),
             tts: "tts".to_owned(),
-            vision: None,
             speaker: None,
         })
         .expect("the default bindings resolve");

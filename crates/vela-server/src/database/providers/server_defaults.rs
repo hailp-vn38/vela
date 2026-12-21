@@ -73,22 +73,6 @@ impl Database {
             .map(|_| ())
             .map_err(map_sqlx_error)
     }
-
-    /// Whether the database provider `key` is a server default; such a provider cannot be
-    /// disabled.
-    pub(crate) async fn is_server_default_provider(
-        &self,
-        key: &str,
-    ) -> Result<bool, DatabaseError> {
-        sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM server_provider_defaults d JOIN providers p \
-             ON d.provider_source='database' AND p.id=d.provider_id WHERE p.key=?)",
-        )
-        .bind(key)
-        .fetch_one(&self.pool)
-        .await
-        .map_err(map_sqlx_error)
-    }
 }
 
 /// Type, reference, provider id, enabled, adapter, config, revision and credential of one default.

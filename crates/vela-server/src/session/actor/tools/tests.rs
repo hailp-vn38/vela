@@ -65,7 +65,6 @@ fn defaults() -> EffectiveProviderBindings {
         asr: "asr".to_owned(),
         llm: "llm".to_owned(),
         tts: "tts".to_owned(),
-        vision: None,
         speaker: None,
     }
 }
@@ -197,7 +196,6 @@ pub(super) fn admitted_actor(catalog: &RuntimeCatalog) -> SessionActor {
             asr: "asr".to_owned(),
             llm: "llm".to_owned(),
             tts: "tts".to_owned(),
-            vision: None,
             speaker: None,
         })
         .expect("the default bindings resolve");
@@ -331,7 +329,6 @@ pub(super) fn session_with_external_mcp(external_mcp: SessionExternalMcp) -> Ses
             asr: "asr".to_owned(),
             llm: "llm".to_owned(),
             tts: "tts".to_owned(),
-            vision: None,
             speaker: None,
         })
         .expect("the default bindings resolve");

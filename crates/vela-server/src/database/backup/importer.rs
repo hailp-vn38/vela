@@ -142,6 +142,18 @@ pub(super) async fn import_bundle(
         .await?;
     }
 
+    // A server default names an enabled provider or an enabled Gateway model (ADR 0171). The
+    // bundle carries no defaults, so one the import leaves pointing elsewhere is cleared.
+    sqlx::query(
+        "DELETE FROM server_provider_defaults WHERE \
+         (provider_source = 'database' AND provider_id NOT IN (SELECT id FROM providers WHERE enabled = 1)) \
+         OR (provider_source = 'gateway' AND NOT EXISTS (SELECT 1 FROM llm_gateway_models m \
+             WHERE m.enabled = 1 AND (config_provider_key = m.model_ref \
+             OR substr(config_provider_key, 1, length(m.model_ref) + 1) = m.model_ref || '@')))",
+    )
+    .execute(&mut *tx)
+    .await?;
+
     if !touched.speaker_ids.is_empty() {
         speaker_catalog_touched = true;
     }

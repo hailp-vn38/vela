@@ -227,7 +227,7 @@ Migration (`crates/vela-server/migrations/0145_llm_usage_hourly.sql`, forward-on
 
 ```sql
 CREATE TABLE llm_usage_hourly (
-  provider_key        TEXT    NOT NULL,   -- ProviderRef::public_key(): "key" hoặc "config:llm:key"
+  provider_key        TEXT    NOT NULL,   -- ProviderRef::public_key(): "key" hoặc "gateway:<model ref>"
   provider_id         INTEGER,            -- NULL cho Config Provider; không FK → xoá provider không bị chặn (ADR 0070)
   model               TEXT    NOT NULL,
   source              TEXT    NOT NULL,   -- voice|job|wiki_chat|memory|diagnostic|other

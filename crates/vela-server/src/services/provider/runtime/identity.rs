@@ -1,13 +1,8 @@
 /// Exact desired version. Database ids are AUTOINCREMENT and never accepted in Admin input.
-/// Deployment identities occupy a separate namespace.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum ProviderIdentity {
     Database(i64),
     Draft(uuid::Uuid),
-    Deployment {
-        kind: String,
-        key: String,
-    },
     /// A `llm_gateway_models` row, served under its `gateway:<model ref>` key.
     Gateway(String),
 }

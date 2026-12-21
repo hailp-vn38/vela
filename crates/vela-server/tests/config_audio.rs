@@ -464,7 +464,6 @@ fn application_builds_each_worker_runtime_from_its_own_config() {
             asr: "test".into(),
             llm: "test".into(),
             tts: "test".into(),
-            vision: None,
             speaker: None,
         })
         .unwrap();

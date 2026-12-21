@@ -39,19 +39,6 @@ impl ProviderRuntimeManager {
             .await
     }
 
-    pub async fn acquire_deployment_until(
-        self: &Arc<Self>,
-        snapshot: DesiredProvider,
-        deadline: Instant,
-    ) -> Result<ResourceLease, RuntimeError> {
-        if !valid_snapshot(&snapshot) || snapshot.id != 0 {
-            return Err(RuntimeError::Configuration);
-        }
-        let version = deployment_version(&snapshot);
-        self.acquire_admitted(snapshot, version, deadline, Admission::explicit())
-            .await
-    }
-
     pub async fn acquire_draft_until(
         self: &Arc<Self>,
         snapshot: DesiredProvider,
@@ -133,7 +120,7 @@ impl ProviderRuntimeManager {
         self: &Arc<Self>,
         snapshot: DesiredProvider,
     ) -> Result<ResourceLease, RuntimeError> {
-        if !valid_snapshot(&snapshot) {
+        if !valid_snapshot(&snapshot) || snapshot.id == 0 {
             return Err(RuntimeError::Configuration);
         }
         if self.accounting().waiters > 0 {
@@ -144,11 +131,7 @@ impl ProviderRuntimeManager {
             .clone()
             .try_acquire_owned()
             .map_err(|_| RuntimeError::Busy)?;
-        let version = if snapshot.id == 0 {
-            deployment_version(&snapshot)
-        } else {
-            ProviderVersion::database(snapshot.id, snapshot.revision)
-        };
+        let version = ProviderVersion::database(snapshot.id, snapshot.revision);
         let admission = Admission {
             preclaimed_load: Some(load),
             draft_secrets: None,

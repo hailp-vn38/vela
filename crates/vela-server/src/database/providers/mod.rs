@@ -221,6 +221,22 @@ impl Database {
             let _ = tx.rollback().await;
             return Err(WriteError::Conflict("revision_conflict"));
         }
+        // Checked after the write, while this transaction holds the write lock: a server default
+        // cannot be disabled (ADR 0171).
+        if changes.enabled == 0 {
+            let is_default: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM server_provider_defaults \
+                 WHERE provider_source='database' AND provider_id=?)",
+            )
+            .bind(provider_id)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(|_| WriteError::Unavailable)?;
+            if is_default {
+                let _ = tx.rollback().await;
+                return Err(WriteError::Conflict("provider_is_default"));
+            }
+        }
         if audit(
             &mut *tx,
             request_id,
@@ -249,7 +265,7 @@ impl Database {
         sort: Option<&str>,
         page: u32,
         size: u32,
-        config_providers: &str,
+        gateway_providers: &str,
     ) -> Result<ProviderPage, sqlx::Error> {
         let mut tx = self.pool.begin().await?;
         let order = match sort.unwrap_or("key") {
@@ -258,10 +274,10 @@ impl Database {
             "-name" => "name DESC, key ASC",
             _ => "key ASC",
         };
-        let mut count = catalog_query(config_providers, "SELECT COUNT(*) FROM catalog");
+        let mut count = catalog_query(gateway_providers, "SELECT COUNT(*) FROM catalog");
         append_provider_filters(&mut count, filters, true);
         let total = count.build_query_scalar().fetch_one(&mut *tx).await?;
-        let mut counts = catalog_query(config_providers, "SELECT type,COUNT(*) FROM catalog");
+        let mut counts = catalog_query(gateway_providers, "SELECT type,COUNT(*) FROM catalog");
         append_provider_filters(&mut counts, filters, false);
         counts.push(" GROUP BY type");
         let counts: Vec<(String, i64)> = counts.build_query_as().fetch_all(&mut *tx).await?;
@@ -281,7 +297,7 @@ impl Database {
             .collect();
         let facets = Value::Object(facets);
         let mut builder = catalog_query(
-            config_providers,
+            gateway_providers,
             "SELECT id,key,name,type AS kind,adapter,config_json,enabled,revision,created_at,updated_at,credential_json FROM catalog",
         );
         append_provider_filters(&mut builder, filters, true);
@@ -483,10 +499,14 @@ impl Database {
     }
 }
 
-fn catalog_query(config: &str, query: &str) -> QueryBuilder<'static, Sqlite> {
+/// The provider rows plus the Gateway models, given as a JSON array, as one `catalog` view.
+fn catalog_query(gateway_providers: &str, query: &str) -> QueryBuilder<'static, Sqlite> {
     let mut builder = QueryBuilder::new(
         "WITH catalog AS (SELECT id,key,name,type,adapter,config_json,enabled,revision,created_at,updated_at,credential_json FROM providers UNION ALL SELECT 0,json_extract(value,'$.key'),json_extract(value,'$.name'),json_extract(value,'$.type'),json_extract(value,'$.adapter'),'{}',1,1,0,0,NULL FROM json_each(",
     );
-    builder.push_bind(config.to_owned()).push(")) ").push(query);
+    builder
+        .push_bind(gateway_providers.to_owned())
+        .push(")) ")
+        .push(query);
     builder
 }

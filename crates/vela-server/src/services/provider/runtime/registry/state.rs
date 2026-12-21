@@ -19,9 +19,6 @@ pub(super) struct Registry {
     pub(super) entries: HashMap<ProviderVersion, Entry>,
     pub(super) evicted:
         std::collections::VecDeque<(Option<super::super::ResourceKey>, ProviderVersion)>,
-    /// Deployment versions retained for the process lifetime. Kept apart from entries so a
-    /// default that was drained after quarantine is retained again once it is rebuilt.
-    pub(super) retained_deployments: std::collections::HashSet<ProviderVersion>,
     pub(super) next_generation: u64,
     pub(super) reserved_bytes: u64,
     pub(super) build_attempts: u64,
@@ -70,7 +67,6 @@ impl Registry {
 pub(super) struct Entry {
     pub(super) owner: ProviderVersion,
     pub(super) resource_key: Option<super::super::ResourceKey>,
-    pub(super) retained: bool,
     pub(super) physical_admission: Option<ProviderRuntimeAdmission>,
     pub(super) health_flags: Vec<Arc<std::sync::atomic::AtomicBool>>,
     pub(super) capabilities: Option<serde_json::Value>,
@@ -92,7 +88,6 @@ impl Entry {
         Self {
             owner: self.owner.clone(),
             resource_key: self.resource_key.clone(),
-            retained: false,
             physical_admission: self.physical_admission.clone(),
             health_flags: self.health_flags.clone(),
             capabilities: self.capabilities.clone(),
@@ -180,16 +175,6 @@ pub(super) fn valid_snapshot(snapshot: &DesiredProvider) -> bool {
         && snapshot.id >= 0
         && snapshot.revision > 0
         && (snapshot.id != 0 || snapshot.revision == 1)
-}
-
-pub(super) fn deployment_version(snapshot: &DesiredProvider) -> ProviderVersion {
-    ProviderVersion {
-        identity: super::super::ProviderIdentity::Deployment {
-            kind: snapshot.kind.clone(),
-            key: snapshot.key.clone(),
-        },
-        revision: snapshot.revision,
-    }
 }
 
 pub(super) fn bounded_snapshot(snapshot: &DesiredProvider) -> bool {

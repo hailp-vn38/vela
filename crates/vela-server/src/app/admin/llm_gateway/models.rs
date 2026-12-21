@@ -30,6 +30,23 @@ async fn bound_templates(state: &AppState, model_ref: &str) -> Result<Vec<String
     .map_err(|_| GatewayError::DatabaseUnavailable)
 }
 
+/// Whether this model, with or without a pinned account, is the server default for `llm`
+/// (ADR 0171); such a model cannot be deleted.
+async fn is_server_default(state: &AppState, model_ref: &str) -> Result<bool, GatewayError> {
+    let Some(database) = state.database.as_deref() else {
+        return Err(GatewayError::DatabaseUnavailable);
+    };
+    sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM server_provider_defaults \
+         WHERE provider_source = 'gateway' \
+         AND (config_provider_key = ?1 OR substr(config_provider_key, 1, length(?1) + 1) = ?1 || '@'))",
+    )
+    .bind(model_ref)
+    .fetch_one(database.pool())
+    .await
+    .map_err(|_| GatewayError::DatabaseUnavailable)
+}
+
 /// Aliases that point at this model ref. An aliased model cannot be deleted: the alias row would
 /// go with it.
 async fn aliases_of(state: &AppState, model_ref: &str) -> Result<Vec<String>, GatewayError> {
@@ -121,6 +138,11 @@ pub(in crate::app::admin) async fn delete_model(
     };
     if !templates.is_empty() {
         return gateway_error(&request, GatewayError::PoolModelInUse(templates));
+    }
+    match is_server_default(&state, &row.settings.model_ref.to_string()).await {
+        Ok(false) => {}
+        Ok(true) => return error(&request, StatusCode::CONFLICT, "provider_is_default"),
+        Err(err) => return gateway_error(&request, err),
     }
     let aliases = match aliases_of(&state, &row.settings.model_ref.to_string()).await {
         Ok(aliases) => aliases,

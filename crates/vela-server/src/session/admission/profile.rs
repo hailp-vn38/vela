@@ -173,7 +173,6 @@ impl ActiveTemplateProfile {
                 asr: String::new(),
                 llm: String::new(),
                 tts: String::new(),
-                vision: None,
                 speaker: None,
             },
             revision: 1,
@@ -433,7 +432,6 @@ fn resolve_template(
         asr: bound_key(bound.get("asr").copied(), &defaults.asr)?,
         llm: bound_key(bound.get("llm").copied(), &defaults.llm)?,
         tts: bound_key(bound.get("tts").copied(), &defaults.tts)?,
-        vision: None,
         speaker: bound.get("speaker").map(|key| (*key).to_owned()),
     };
     // One resolution proves all four slots resolve to runtimes this process actually loaded, and
@@ -505,7 +503,6 @@ mod tests {
             asr: "asr".into(),
             llm: "llm".into(),
             tts: "tts".into(),
-            vision: None,
             speaker: None,
         }
     }
@@ -602,7 +599,6 @@ mod tests {
             asr: "asr".into(),
             llm: "llm".into(),
             tts: "tts".into(),
-            vision: None,
             speaker: None,
         };
         let profile = resolve_template(&partial, &loaded_catalog(), &defaults).unwrap();

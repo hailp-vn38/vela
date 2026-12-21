@@ -122,21 +122,6 @@ pub struct ProviderDefaultsConfig {
     pub llm: String,
     #[serde(default)]
     pub tts: String,
-    #[serde(default)]
-    pub vision: Option<String>,
-}
-
-impl ProviderDefaultsConfig {
-    pub fn effective_bindings(&self) -> EffectiveProviderBindings {
-        EffectiveProviderBindings {
-            vad: self.vad.clone(),
-            asr: self.asr.clone(),
-            llm: self.llm.clone(),
-            tts: self.tts.clone(),
-            vision: self.vision.clone(),
-            speaker: None,
-        }
-    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -145,7 +130,6 @@ pub struct EffectiveProviderBindings {
     pub asr: String,
     pub llm: String,
     pub tts: String,
-    pub vision: Option<String>,
     /// Optional Template Speaker slot. There is no deployment default: `None` means the Voice
     /// Session runs without speaker recognition, never an implicit fallback provider.
     pub speaker: Option<String>,

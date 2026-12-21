@@ -260,6 +260,33 @@ async fn a_required_default_template_provider_failure_refuses_to_start() {
 }
 
 #[tokio::test]
+async fn a_server_default_provider_failure_starts_and_reports_unavailable() {
+    let url = database_url();
+    let pool = seeded(url.clone()).await;
+    let provider = insert_provider(
+        &pool,
+        "db_llm",
+        VALID_LLM_CONFIG,
+        Some("VELA_TEST_ABSENT_SECRET"),
+        true,
+    )
+    .await;
+    sqlx::query(
+        "INSERT INTO server_provider_defaults (provider_type,provider_source,provider_id,updated_at) \
+         VALUES ('llm','database',?,1)",
+    )
+    .bind(provider)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (base, task) = serve(url).await;
+    let view = provider_view(&base, "db_llm").await;
+    assert_eq!(view["runtime_status"], "unavailable", "{view}");
+    task.abort();
+}
+
+#[tokio::test]
 async fn an_optional_non_default_provider_failure_starts_and_reports_unavailable() {
     let url = database_url();
     let pool = seeded(url.clone()).await;

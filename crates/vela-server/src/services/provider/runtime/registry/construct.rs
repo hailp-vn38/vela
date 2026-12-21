@@ -54,7 +54,6 @@ impl ProviderRuntimeManager {
             registry: Mutex::new(Registry {
                 entries: HashMap::new(),
                 evicted: Default::default(),
-                retained_deployments: Default::default(),
                 next_generation: 1,
                 reserved_bytes: 0,
                 build_attempts: 0,

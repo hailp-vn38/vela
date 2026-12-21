@@ -197,6 +197,7 @@ impl AppConfig {
     ) -> Result<(), ConfigError> {
         validate_deployment(self)?;
         validate_browser(self)?;
+        validate_runtime(self)?;
         validate_providers(self, declared)?;
         match target {
             BenchmarkTarget::AsrProvider
@@ -228,6 +229,7 @@ impl AppConfig {
         validate_speech_output(self)?;
         validate_deployment(self)?;
         validate_browser(self)?;
+        validate_runtime(self)?;
         validate_vision(self)?;
         validate_database(self)?;
         validate_provider_health(&self.provider_health)?;
@@ -748,6 +750,38 @@ fn validate_workers(config: &AppConfig) -> Result<(), ConfigError> {
         .map_err(|error| ConfigError::Validation(error.to_string()))
 }
 
+/// Checks `[runtime]`, the settings the server owns for every provider of an adapter.
+fn validate_runtime(config: &AppConfig) -> Result<(), ConfigError> {
+    if config
+        .runtime
+        .onnx
+        .threads
+        .iter()
+        .any(|(adapter, threads)| {
+            crate::providers::local_model_identity(adapter).is_none()
+                || !(1..=128).contains(threads)
+        })
+        || config.runtime.chillaudio.ws_url.scheme() != "wss"
+        || config.runtime.chillaudio.ws_url.host_str().is_none()
+        || !(1..=120_000).contains(&config.runtime.chillaudio.timeout_ms)
+        || config.runtime.edge_tts.ws_url.scheme() != "wss"
+        || config.runtime.edge_tts.ws_url.host_str().is_none()
+        || config
+            .runtime
+            .edge_tts
+            .trusted_client_token
+            .trim()
+            .is_empty()
+        || config.runtime.edge_tts.sec_ms_gec_version.trim().is_empty()
+        || !(1..=120_000).contains(&config.runtime.edge_tts.timeout_ms)
+    {
+        return Err(ConfigError::Validation(
+            "invalid server-owned provider runtime configuration".into(),
+        ));
+    }
+    Ok(())
+}
+
 fn validate_providers(config: &AppConfig, declared: &DeclaredProviders) -> Result<(), ConfigError> {
     use crate::config::{LlmInstanceConfig, TtsInstanceConfig};
     let registry = crate::providers::compiled_provider_adapter_registry();
@@ -775,33 +809,6 @@ fn validate_providers(config: &AppConfig, declared: &DeclaredProviders) -> Resul
                 "VAD instance `{id}` has invalid thresholds, durations, or model identity"
             )));
         }
-    }
-    if config
-        .runtime
-        .onnx
-        .threads
-        .iter()
-        .any(|(adapter, threads)| {
-            crate::providers::local_model_identity(adapter).is_none()
-                || !(1..=128).contains(threads)
-        })
-        || config.runtime.chillaudio.ws_url.scheme() != "wss"
-        || config.runtime.chillaudio.ws_url.host_str().is_none()
-        || !(1..=120_000).contains(&config.runtime.chillaudio.timeout_ms)
-        || config.runtime.edge_tts.ws_url.scheme() != "wss"
-        || config.runtime.edge_tts.ws_url.host_str().is_none()
-        || config
-            .runtime
-            .edge_tts
-            .trusted_client_token
-            .trim()
-            .is_empty()
-        || config.runtime.edge_tts.sec_ms_gec_version.trim().is_empty()
-        || !(1..=120_000).contains(&config.runtime.edge_tts.timeout_ms)
-    {
-        return Err(ConfigError::Validation(
-            "invalid server-owned provider runtime configuration".into(),
-        ));
     }
     for (id, instance) in &declared.providers.asr.instances {
         validate_instance_id(id)?;

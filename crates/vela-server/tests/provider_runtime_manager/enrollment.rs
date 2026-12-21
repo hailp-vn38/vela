@@ -95,7 +95,7 @@ async fn cold_preparation_keeps_envelope_after_waiter_timeout_until_late_complet
 }
 
 #[tokio::test]
-async fn draft_versions_are_isolated_from_database_and_deployment_and_bounded() {
+async fn draft_versions_are_isolated_from_database_and_bounded() {
     use vela_server::database::secrets::{EnvSecretResolver, SecretResolver};
     struct DraftBuilder;
     impl RuntimeMaterializer for DraftBuilder {
@@ -114,7 +114,7 @@ async fn draft_versions_are_isolated_from_database_and_deployment_and_bounded() 
             _: Option<PreparedRuntime>,
             _: vela_server::workers::ProviderRuntimeAdmission,
         ) -> Result<Arc<dyn RuntimeResource>, RuntimeError> {
-            panic!("draft must not use saved/deployment build")
+            panic!("draft must not use the saved build")
         }
         fn build_draft(
             &self,
@@ -180,45 +180,6 @@ async fn draft_versions_are_isolated_from_database_and_deployment_and_bounded() 
         assert!(manager.accounting().version_entries <= 2);
         assert!(manager.accounting().reserved_bytes <= 20);
     }
-}
-
-#[tokio::test]
-async fn deployment_acquisition_evicts_idle_database_provider_under_memory_pressure() {
-    let count = Arc::new(AtomicUsize::new(0));
-    let manager = ProviderRuntimeManager::new(
-        RuntimeLimits {
-            max_parallel_loads: 1,
-            max_pending_loads: 2,
-            max_waiters: 8,
-            max_resident_bytes: Some(10),
-            max_resources: 1,
-            max_version_entries: 4,
-            admission_timeout_ms: 1000,
-            failure_cooldown_ms: 100,
-            idle_ttl_ms: 60_000,
-        },
-        Arc::new(Builder(count.clone())),
-        AdmissionGate::open(),
-        Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
-    )
-    .unwrap();
-
-    let db_lease = manager.acquire(snapshot(1)).await.unwrap();
-    drop(db_lease);
-
-    let mut deployment = snapshot(1);
-    deployment.id = 0;
-    deployment.key = "deploy-llm".into();
-    let deploy_lease = manager
-        .acquire_deployment_until(deployment, manager.admission_deadline())
-        .await
-        .expect("deployment provider should evict idle DB provider under pressure");
-    assert_eq!(
-        manager.state(&ProviderVersion::database(1, 1)),
-        vela_server::services::provider_runtime::RuntimeState::Cold
-    );
-    assert_eq!(count.load(Ordering::SeqCst), 2);
-    drop(deploy_lease);
 }
 
 #[tokio::test]

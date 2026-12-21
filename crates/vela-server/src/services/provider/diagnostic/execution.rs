@@ -129,20 +129,6 @@ impl ProviderDiagnosticService {
         if self._managed_lease.as_ref().is_some_and(|lease| {
             matches!(
                 lease.version().identity,
-                crate::services::provider_runtime::ProviderIdentity::Deployment { .. }
-            )
-        }) {
-            return ProviderDiagnosticRuntimeMetadata {
-                tested_provider_id: None,
-                tested_revision: Some(1),
-                tested_runtime: DatabaseRuntimeStatus::Loaded,
-                runtime_matches_desired: true,
-                requires_restart: false,
-            };
-        }
-        if self._managed_lease.as_ref().is_some_and(|lease| {
-            matches!(
-                lease.version().identity,
                 crate::services::provider_runtime::ProviderIdentity::Draft(_)
             )
         }) {

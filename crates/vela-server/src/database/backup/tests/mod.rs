@@ -940,4 +940,5 @@ async fn json_and_sqlite_roundtrip_preserve_revisions_web_assistant_and_constrai
 }
 
 mod llm_gateway_models;
+mod server_defaults;
 pub(crate) mod support;

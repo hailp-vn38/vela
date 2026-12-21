@@ -79,7 +79,6 @@ impl vela_server::services::provider_runtime::RuntimeMaterializer for ManagedFix
                 asr: "test".into(),
                 llm: "test".into(),
                 tts: "test".into(),
-                vision: None,
                 speaker: None,
             })
             .unwrap();

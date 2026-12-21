@@ -111,7 +111,6 @@ async fn gated_voice(
             asr: "test".into(),
             llm: "test".into(),
             tts: "test".into(),
-            vision: None,
             speaker: None,
         })
         .unwrap();

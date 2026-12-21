@@ -1,58 +1,7 @@
-//! Read-only views and deployment retention.
+//! Read-only views.
 use super::*;
 
 impl ProviderRuntimeManager {
-    pub fn retain_deployment(&self, version: &ProviderVersion) -> Result<(), RuntimeError> {
-        if !matches!(
-            version.identity,
-            super::super::ProviderIdentity::Deployment { .. }
-        ) {
-            return Err(RuntimeError::Configuration);
-        }
-        let mut registry = self.registry.lock().expect("runtime registry poisoned");
-        let entry = registry
-            .entries
-            .get_mut(version)
-            .ok_or(RuntimeError::Unavailable)?;
-        if entry.state != RuntimeState::Ready || !entry.healthy() {
-            return Err(RuntimeError::Unavailable);
-        }
-        entry.retained = true;
-        registry.retained_deployments.insert(version.clone());
-        Ok(())
-    }
-    pub fn deployment_ready(&self, kind: &str, key: &str) -> bool {
-        let version = ProviderVersion {
-            identity: super::super::ProviderIdentity::Deployment {
-                kind: kind.into(),
-                key: key.into(),
-            },
-            revision: 1,
-        };
-        self.registry
-            .lock()
-            .expect("runtime registry poisoned")
-            .entries
-            .get(&version)
-            .is_some_and(|entry| entry.state == RuntimeState::Ready && entry.healthy())
-    }
-
-    pub fn deployment_llm_runtime(&self, key: &str) -> Option<Arc<crate::workers::LlmRuntime>> {
-        let version = ProviderVersion {
-            identity: super::super::ProviderIdentity::Deployment {
-                kind: "llm".into(),
-                key: key.into(),
-            },
-            revision: 1,
-        };
-        let registry = self.registry.lock().expect("runtime registry poisoned");
-        let entry = registry
-            .entries
-            .get(&version)
-            .filter(|entry| entry.state == RuntimeState::Ready && entry.healthy())?;
-        entry.resource.as_ref()?.runtimes()?.llm.get(key).cloned()
-    }
-
     pub fn admission_deadline(&self) -> Instant {
         Instant::now() + Duration::from_millis(self.limits.admission_timeout_ms)
     }

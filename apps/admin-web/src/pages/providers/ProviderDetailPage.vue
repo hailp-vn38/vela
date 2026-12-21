@@ -623,7 +623,7 @@ onBeforeUnmount(() => {
                 </div>
                 <div class="flex items-center justify-between gap-3 py-2">
                   <dt class="text-muted-foreground">Source</dt>
-                  <dd class="font-mono">{{ isGatewayModel ? 'Config (read-only)' : 'Database' }}</dd>
+                  <dd class="font-mono">{{ isGatewayModel ? 'LLM Gateway (read-only)' : 'Database' }}</dd>
                 </div>
               </dl>
             </section>

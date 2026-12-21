@@ -1298,8 +1298,8 @@ void loadGatewayOptions()
               Không có adapter tương thích.
             </div>
             <div v-if="adapters.some(modelMissing)" class="note mb12" data-model-required>
-              Adapter ghi "Chưa tải model" phải tải model trước khi tạo provider.
-              <RouterLink to="/models">Mở trang Model</RouterLink>
+              {{ t('models.adapterRequired') }}
+              <RouterLink to="/models">{{ t('models.open') }}</RouterLink>
             </div>
             <div v-if="adapters.length" class="adapter-grid" role="group" aria-label="Adapter khả dụng">
               <button
@@ -1323,7 +1323,7 @@ void loadGatewayOptions()
                 <div class="adapter-desc">{{ adapterDetail(ad) }}</div>
                 <div class="flex gap6 mt12">
                   <span class="badge">{{ adapterMode(ad.adapter) }}</span>
-                  <span v-if="modelMissing(ad)" class="badge" data-model-missing>Chưa tải model</span>
+                  <span v-if="modelMissing(ad)" class="badge" data-model-missing>{{ t('models.adapterMissing') }}</span>
                   <span v-for="cap in adapterCaps(ad)" :key="cap" class="badge">{{ cap }}</span>
                 </div>
               </button>

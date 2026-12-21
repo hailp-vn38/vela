@@ -26,9 +26,6 @@ impl ProviderRuntimeManager {
             .entries
             .iter()
             .filter(|(version, entry)| {
-                // Retention keeps a usable default resident; a quarantined one is useless, so
-                // it drains and the next acquisition rebuilds and retains it again.
-                let quarantined = entry.state == RuntimeState::Quarantined;
                 **version == entry.owner
                     && entry
                         .resource
@@ -43,7 +40,6 @@ impl ProviderRuntimeManager {
                         .all(|alias| {
                             alias.leases == 0
                                 && alias.waiters == 0
-                                && (!alias.retained || quarantined || self.stopping.is_cancelled())
                                 && (!expired_only
                                     || now.duration_since(alias.idle_since)
                                         >= Duration::from_millis(self.limits.idle_ttl_ms))

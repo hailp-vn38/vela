@@ -136,7 +136,7 @@ URL nguồn (`rss_url`, `test_feed`) do người dùng nhập và link bài lấ
 
 1. Vòng lịch bắt đầu lượt (đến giờ, hoặc có yêu cầu `refresh()`), tạo `runs`. Yêu cầu `refresh()` đến trong lúc lượt đang chạy được gộp vào lượt đó.
 2. Duyệt **lần lượt** từng nguồn đang bật: tải RSS (timeout từng nguồn, User-Agent trung thực dạng `NewsHub/<version>`; The Guardian trả 403 với User-Agent giả trình duyệt), chuẩn hóa, chèn bài mới. Nguồn lỗi được ghi vào `stats_json` rồi chuyển nguồn kế.
-3. Nếu có `Llm` và `llm_enabled`: dịch bằng provider `llm_provider` (provider ref của một LLM chat trong config hoặc database; rỗng là `config:llm:<provider_defaults.llm>`), dịch các tiêu đề cần dịch mà chưa có bản dịch theo `target_language` hiện tại, theo lô 20, kể cả tiêu đề còn sót từ lượt trước.
+3. Nếu có `Llm` và `llm_enabled`: dịch bằng provider `llm_provider` (provider ref của một LLM chat trong database hoặc LLM Gateway; rỗng là Server Provider Default của `llm`), dịch các tiêu đề cần dịch mà chưa có bản dịch theo `target_language` hiện tại, theo lô 20, kể cả tiêu đề còn sót từ lượt trước.
 4. Xóa `article_details` quá 7 ngày và `articles` quá 90 ngày; đóng `runs`.
 
 Khi khởi động, lượt nào còn `running` được đánh dấu `aborted`.

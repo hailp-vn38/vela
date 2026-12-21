@@ -182,16 +182,17 @@ impl ModelPackages {
     pub(crate) fn remove(&self, adapter: &str) -> Result<PackageStatus, PackageError> {
         let package = find(adapter).ok_or(PackageError::NotFound)?;
         {
+            // Held through the delete, so a download cannot start into a directory being removed.
             let mut jobs = lock(&self.jobs);
             if jobs.get(package.adapter).is_some_and(|job| job.running()) {
                 return Err(PackageError::Busy);
             }
             jobs.remove(package.adapter);
-        }
-        match std::fs::remove_dir_all(self.directory(&package)) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(_) => return Err(PackageError::Disk),
+            match std::fs::remove_dir_all(self.directory(&package)) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(_) => return Err(PackageError::Disk),
+            }
         }
         Ok(self.describe(&package))
     }

@@ -23,6 +23,41 @@ pub fn body_limit(max_image: usize, max_question: usize) -> DefaultBodyLimit {
             .saturating_add(128 * 1024),
     )
 }
+/// The Vision runtime (ADR 0171): the first loaded LLM runtime, by key, tagged `vision`; with a
+/// runtime manager, the first enabled database LLM provider, by key, tagged `vision`, held by a
+/// lease for the request.
+async fn vision_runtime(
+    state: &AppState,
+) -> Option<(
+    std::sync::Arc<crate::workers::LlmRuntime>,
+    Option<crate::services::provider_runtime::ResourceLease>,
+)> {
+    if let Some(runtime) = state.bound_vision_runtime() {
+        return Some((runtime, None));
+    }
+    let manager = state.provider_runtime_manager.as_ref()?;
+    let mut candidates: Vec<_> = state
+        .database
+        .as_ref()?
+        .enabled_provider_rows()
+        .await
+        .ok()?
+        .into_iter()
+        .filter(|row| {
+            row.kind == "llm"
+                && crate::providers::llm::llm_config_supports_tag(&row.config_json, "vision")
+        })
+        .collect();
+    candidates.sort_by(|left, right| left.key.cmp(&right.key));
+    let desired = candidates.into_iter().next()?;
+    let lease = manager
+        .acquire_until(desired.clone(), manager.admission_deadline())
+        .await
+        .ok()?;
+    let runtime = lease.runtimes()?.llm.get(&desired.key).cloned()?;
+    Some((runtime, Some(lease)))
+}
+
 #[derive(serde::Serialize)]
 struct Failure {
     success: bool,
@@ -159,7 +194,7 @@ pub async fn post_handler(
         question_bytes = question.len(),
         "vision request accepted"
     );
-    let Some(runtime) = state.bound_vision_runtime() else {
+    let Some((runtime, _lease)) = vision_runtime(&state).await else {
         return failure(StatusCode::SERVICE_UNAVAILABLE, "vision is not configured");
     };
     // ponytail: Vision is remote-only; add native acknowledgement ownership before a native adapter.

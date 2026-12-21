@@ -458,3 +458,10 @@ fn benchmark_defaults_must_name_a_declared_instance() {
         toml::from_str("[provider_defaults]\nllm = \"missing\"\n").expect("declared providers");
     assert!(validate_providers(&config, &declared).is_err());
 }
+
+#[test]
+fn the_server_validates_runtime_settings_without_declared_providers() {
+    assert!(validate_runtime(&config("")).is_ok());
+    let insecure = config("[runtime.edge_tts]\nws_url = \"ws://speech.example/edge\"\n");
+    assert!(validate_runtime(&insecure).is_err());
+}

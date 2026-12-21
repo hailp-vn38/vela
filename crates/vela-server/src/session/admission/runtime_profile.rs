@@ -64,7 +64,6 @@ impl ConfiguredTemplateProfile {
             asr: key("asr")?,
             llm: key("llm")?,
             tts: key("tts")?,
-            vision: None,
             speaker: snapshots.get("speaker").map(|row| row.key.clone()),
         };
         Ok(Self {

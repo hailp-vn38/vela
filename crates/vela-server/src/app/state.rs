@@ -1306,7 +1306,6 @@ pub(super) fn injected_defaults() -> crate::config::EffectiveProviderBindings {
         asr: id.clone(),
         llm: id.clone(),
         tts: id,
-        vision: None,
         speaker: None,
     }
 }

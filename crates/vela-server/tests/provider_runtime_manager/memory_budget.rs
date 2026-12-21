@@ -325,23 +325,15 @@ async fn m6_pressure_drain_error_ends_cycle_and_next_cycle_runs() {
 }
 
 #[tokio::test]
-async fn m6_pressure_skips_leased_and_retained() {
+async fn m6_pressure_skips_leased() {
     let health = Arc::new(std::sync::atomic::AtomicBool::new(true));
     let probe = probe_with_available(Some(1 << 40));
     let manager = os_manager(Arc::new(HealthBuilder(health)), probe.clone());
-    let mut deployment = snapshot(1);
-    deployment.id = 0;
-    let retained = manager
-        .acquire_deployment_until(deployment, manager.admission_deadline())
-        .await
-        .unwrap();
-    manager.retain_deployment(retained.version()).unwrap();
-    drop(retained);
     let leased = manager.acquire(snapshot(2)).await.unwrap();
     probe.set_available(Some(LOW));
     assert_eq!(manager.relieve_memory_pressure().await, 0);
     assert_eq!(pressure_evictions(&manager), 0);
-    assert_eq!(manager.accounting().reserved_bytes, 20);
+    assert_eq!(manager.accounting().reserved_bytes, 10);
     drop(leased);
 }
 
