@@ -512,3 +512,20 @@ scripts/agent-test.sh targeted capacity vela-server
 - `/v1` không bao giờ trả `finish_reason: length`. `openai_chat.rs` chỉ trả `stop` hoặc `tool_calls`, kể cả khi anthropic báo `stop_reason: max_tokens` hay gemini báo `finishReason: MAX_TOKENS`. Sửa việc này cần thêm lý do dừng vào `LlmEvent::Finished` cho mọi wire.
 - `continuation_key` trong `LlmOperation::VideoGeneration` không còn provider nào đọc: provider `openai` bỏ qua nó (`..`), còn `gateway:` không hỗ trợ video. Nó được truyền xuyên suốt từ `video/create.rs` qua `media_backend.rs`. ADR 0170 cố ý giữ lại các cột liên quan của orchestrator (`remote_session_id`, `continuation_key`), nên đây là việc dọn riêng.
 - Wire codex bỏ qua `max_tokens`: `build_responses_body` không gửi `max_output_tokens` lên upstream.
+
+## 7. Số đo số lần đọc catalog (bước 8, ticket 06)
+
+Đo 2026-12-21 trên Apple M1 Pro, 8 CPU, 16 GB RAM, macOS 27.0. SQLite file thật, migrate bằng `Database::connect` của vela-server. Benchmark tạm, không commit. Mỗi số là trung bình 2000 lần gọi sau 200 lần khởi động. DB ở page cache nóng, không có tải đồng thời.
+
+| Số row `llm_gateway_models` | `GatewayModels::served` (Voice, mỗi round) | `InferenceApi::models()` (`CatalogCache`, mỗi call `/v1`) | `GatewayModels::list()` |
+|---|---|---|---|
+| 5 | 84 µs | 211 µs | 127 µs |
+| 200 | 84 µs | 2,6 ms | 2,2 ms |
+
+Kết luận: **không làm snapshot**, không đổi `CatalogCache`, không đổi doc `lib.rs`.
+
+- `served` là một lần tra theo unique key. Chi phí ~84 µs không phụ thuộc số row. Thời gian tới token đầu tiên của một round LLM qua mạng thường vài trăm ms (ước lượng, không đo ở đây), nên `served` dưới 0,1%.
+- `CatalogCache::models` với catalog thực tế (vài row) là ~0,2 ms, dưới 0,1% cùng ngưỡng đó. Với 200 row là 2,6 ms, khoảng 1%. Một deployment thực tế không có catalog cỡ đó.
+- Phần lớn chi phí của `CatalogCache::models` nằm ở `list()` và ở fingerprint `format!("{rows:?}")`, không ở tra SQL. Nếu catalog lớn lên, chỗ đáng xem là fingerprint, không phải snapshot.
+
+Giới hạn: không đo TTFT thật (không có upstream trong phép đo); so sánh dựa trên ước lượng. Không đo dưới tải đồng thời.
