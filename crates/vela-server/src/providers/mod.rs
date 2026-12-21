@@ -12,6 +12,7 @@ mod error;
 mod factory;
 mod factory_support;
 pub(crate) mod gateway_llm;
+pub(crate) mod gateway_strict_stream;
 pub(crate) mod gateway_model;
 pub(crate) mod gateway_model_config;
 pub(crate) mod health_probes;

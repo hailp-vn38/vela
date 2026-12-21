@@ -14,6 +14,8 @@ use crate::providers::{
 };
 use ::llm_gateway::{CallMode, Gateway, GatewayCallError, GatewayCallStream, ModelRef};
 
+use super::gateway_strict_stream::require_finished;
+
 const ADAPTER: &str = "gateway";
 
 /// Read timeout for the HTTP client: the longer of first-byte and idle, plus a 30 s margin.
@@ -61,23 +63,26 @@ impl GatewayLlmProvider {
         self.gateway.open_chat(&self.model, request, mode).await
     }
 
+    /// Opens a chat stream that fails, rather than ends, when the upstream closes before it
+    /// finishes.
     async fn open_chat_stream(
         &self,
         request: LlmRequest,
         force_reasoning: bool,
     ) -> Result<LlmEventStream, LlmError> {
         let mode = CallMode {
-            strict_completion: false,
+            strict_completion: true,
             force_reasoning,
             ..CallMode::default()
         };
-        self.open_chat_stream_call(&request, mode)
+        let call = self
+            .open_chat_stream_call(&request, mode)
             .await
-            .map(|stream| stream.events)
             .map_err(|error| {
                 log_gateway_call_error(&error);
                 LlmError::from(error)
-            })
+            })?;
+        Ok(require_finished(call.events, call.detail_sink))
     }
 }
 
@@ -168,3 +173,7 @@ mod tests;
 #[cfg(test)]
 #[path = "gateway_llm_gate_tests.rs"]
 mod gate_tests;
+
+#[cfg(test)]
+#[path = "gateway_llm_truncation_tests.rs"]
+mod truncation_tests;

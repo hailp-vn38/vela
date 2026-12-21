@@ -68,7 +68,7 @@ pub(super) async fn hub_with_row(settings: GatewayModelSettings) -> Arc<LlmGatew
 
 /// Seeds the catalog row of the Claude model that the facade serves, and returns the hub. The
 /// facade reads the output cap and the temperature from the row, not from the provider config.
-async fn hub_serving_claude() -> Arc<LlmGatewayHub> {
+pub(super) async fn hub_serving_claude() -> Arc<LlmGatewayHub> {
     hub_with_row(GatewayModelSettings {
         max_tokens: Some(512),
         temperature_percent: Some(40),
