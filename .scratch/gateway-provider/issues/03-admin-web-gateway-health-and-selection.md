@@ -56,3 +56,5 @@ scripts/agent-test.sh check
 - [ ] Tạo model ngoài preset không lưu được khi chưa xác nhận tags.
 
 ## Comments
+
+- Quyết định (người dùng xác nhận): `validation.rs` giữ `is_unchanged`. Ref không đổi so với lần lưu trước bỏ qua kiểm tra validate, kể cả ref còn trong catalog. Giữ để không chặn lưu lại cấu hình cũ.
