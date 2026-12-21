@@ -44,8 +44,6 @@ pub(crate) trait FrameEncoder {
     fn push(&mut self, event: LlmEvent) -> Vec<Frame>;
     /// Ends the stream with an error after bytes were sent.
     fn fail(&mut self, cause: &InferenceError) -> Vec<Frame>;
-    /// Ends a stream that closed without `Finished`. A no-op once the stream is closed.
-    fn finish(&mut self) -> Vec<Frame>;
 }
 
 /// Plain text, or an array of text parts whose `type` is one of `part_types`, joined by

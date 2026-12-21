@@ -431,10 +431,6 @@ impl FrameEncoder for Encoder {
         frames.push(self.frame("response.failed", json!({"response": response})));
         frames
     }
-
-    fn finish(&mut self) -> Vec<Frame> {
-        self.close()
-    }
 }
 
 fn new_id(prefix: &str) -> String {
@@ -498,7 +494,6 @@ mod tests {
             .into_iter()
             .flat_map(|event| encoder.push(event))
             .collect();
-        frames.extend(encoder.finish());
         frames
     }
 
@@ -649,7 +644,7 @@ mod tests {
         let failed = payloads(&frames).pop().unwrap();
         assert_eq!(failed["response"]["status"], "failed");
         assert_eq!(failed["response"]["error"]["code"], "upstream_error");
-        assert!(encoder.finish().is_empty());
+        assert!(encoder.push(LlmEvent::Finished).is_empty());
     }
 
     #[test]

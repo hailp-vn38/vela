@@ -255,11 +255,6 @@ impl Encoder {
         ]
     }
 
-    /// Closes a stream that ended without `Finished`. A no-op once the stream is closed.
-    pub(crate) fn finish(&mut self) -> Vec<Frame> {
-        self.close()
-    }
-
     pub(crate) fn into_object(self) -> Value {
         let finish_reason = self.finish_reason();
         let content = if self.text.is_empty() && !self.calls.is_empty() {
@@ -364,9 +359,6 @@ impl FrameEncoder for Encoder {
         Encoder::fail(self, cause)
     }
 
-    fn finish(&mut self) -> Vec<Frame> {
-        Encoder::finish(self)
-    }
 }
 
 fn done_frame() -> Frame {
@@ -599,7 +591,6 @@ mod tests {
         for event in sample_events() {
             frames.extend(encoder.push(event));
         }
-        frames.extend(encoder.finish());
 
         assert_eq!(frames.last().unwrap().data, "[DONE]");
         let chunks = data_of(&frames);
