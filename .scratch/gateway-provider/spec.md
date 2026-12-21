@@ -3,7 +3,7 @@
 Status: ready-for-agent
 
 Thiết kế chi tiết (luồng hiện tại, bảng lỗi, từng bước, số dòng code): `docs/gateway-provider-implementation.md`. Spec này dùng số bước của tài liệu đó ("bước 9", …) để tham chiếu.
-Liên quan: ADR 0169, ADR 0156, ADR 0160, ADR 0132, ADR 0170, ADR-0023, ADR-0031.
+Liên quan: ADR 0169, ADR 0156, ADR 0160, ADR 0132, ADR 0170, ADR 0171, ADR-0023, ADR-0031.
 
 ## Problem Statement
 
@@ -110,6 +110,7 @@ Các quyết định Q5, Q6, Q7 trong tài liệu thiết kế đã chốt và �
 **Health của Gateway Model (bước 1).**
 - `ProductionProber` nhận `Arc<GatewayLeases>`; nhánh `ProviderOrigin::Gateway` đặt đầu `probe_provider`, đọc row bằng `GatewayModels::get` (không dùng `served`).
 - Không có row → `Unsupported("provider_configuration_unavailable")`; row tắt → `Unsupported("provider_disabled")`; row bật → `GatewayLeases::probe`, map `Ok`/`CoolingDown`/`NeedsReauth`/`Unavailable` → `Success("lease_available")`/`RateLimited`/`Unauthorized`/`Unreachable`. Hàm map production thay cho `gateway_failure_kind` chỉ có khi test.
+- Catalog health (`catalog_snapshot` trong `provider/health/scheduler.rs`) hiện chỉ đọc bảng `providers` qua `Database::provider_health_catalog`, nên ref `gateway:` không bao giờ vào `sync_catalog` và không được probe. Thêm row `llm_gateway_models` (kèm cờ `enabled`) vào catalog; đánh dấu đang dùng khi row được binding Template nguồn `gateway`, `server_provider_defaults` nguồn `gateway` (cột `gateway_model_ref`, ADR 0171) hoặc background settings trỏ tới.
 - Signal từ traffic vẫn ghi đè kết quả probe.
 
 **Dropdown provider (bước 2).**

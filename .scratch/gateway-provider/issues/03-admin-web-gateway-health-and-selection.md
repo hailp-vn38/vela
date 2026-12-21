@@ -9,9 +9,11 @@ Gộp ba bước vì cùng phục vụ việc chọn provider trên Admin Web. P
 ## Phạm vi
 
 **Bước 1: probe health từ trạng thái lease.**
-- Kiểm tra trước: `sync_catalog` nhận ref `gateway:` và truyền đúng cờ `enabled`; nếu không, sửa luôn.
+- Đưa Gateway Model vào catalog health. Hiện `catalog_snapshot` (`provider/health/scheduler.rs`, dùng cho cả `sync_catalog_now`) chỉ đọc bảng `providers` qua `Database::provider_health_catalog`, nên ref `gateway:` không bao giờ được probe và luôn hiện "Chưa rõ":
+  - Thêm mỗi row `llm_gateway_models` thành `ProviderRef { origin: Gateway, kind: "llm", key }` với cờ `enabled` của row.
+  - Đưa vào tập `active` khi row đang được dùng: binding Template nguồn `gateway` (`template_provider_bindings.gateway_model_ref`, Template/Agent bật), `server_provider_defaults` nguồn `gateway` (ADR 0171; ref có thể mang `@account`), hoặc `background_settings` trỏ tới. Có thể mở rộng truy vấn `provider_health_catalog` hoặc thêm một truy vấn riêng cho gateway.
 - `ProductionProber::new` nhận `Arc<GatewayLeases>` (hai chỗ gọi trong `app/state.rs`; lấy từ `hub.leases()` hoặc `ProviderBuildContext.gateway`).
-- Nhánh `ProviderOrigin::Gateway` đặt đầu `probe_provider`, trước `desired_provider`; bỏ nhánh `Gateway => Unsupported` cũ không còn tới được.
+- Nhánh `ProviderOrigin::Gateway` đặt đầu `probe_provider`, trước `desired_provider`; bỏ các nhánh `Gateway` cũ không còn tới được (`desired_provider` trả `None`, `probe_local_runtime` trả `Unsupported`).
 - Đọc row bằng `GatewayModels::get` (không `served`). Không có row → `Unsupported("provider_configuration_unavailable")`; row tắt → `Unsupported("provider_disabled")`; row bật → `GatewayLeases::probe(&model.binding())`:
   `Ok` → `Success { latency_ms: None, detail: Some("lease_available") }`; `CoolingDown` → `Failure { RateLimited }`; `NeedsReauth` → `Failure { Unauthorized }`; `Unavailable` → `Failure { Unreachable }`.
 - Thay `gateway_failure_kind` (chỉ có khi test) bằng hàm map production `NoLease` → `HealthSignalKind`.
@@ -34,6 +36,7 @@ Gộp ba bước vì cùng phục vụ việc chọn provider trên Admin Web. P
 
 ## Test
 
+- `scheduler`: catalog có row gateway với đúng cờ `enabled`; row là server default nguồn `gateway` hoặc được Template bind thì nằm trong `active`.
 - `production_tests.rs`: hàm map `NoLease` → outcome (hub không DB, `GatewayRecords` giả của `test-support`); nhánh đọc row (không có row, row tắt, row bật tới `probe`) bằng DB test theo mẫu `services/provider/diagnostic/gateway_tests.rs`.
 - Rust test cho settings: row tắt có `disabled: true`; agent (và orchestrator/worker) đang chọn row tắt hoặc row thiếu tag thì JSON vẫn trả ref đó; ref không tồn tại rơi về mặc định; routing (`resolve_effective_agents`) với row tắt vẫn ra ref mặc định.
 - Vitest: `backgroundAgentUtils` (option đang chọn thiếu tag vẫn còn, có `missing_tags`); `ProviderSelect.test.ts` (nhãn đã tắt, thiếu tag); `LlmGatewayModelEditorPage` (ngoài preset khoá Lưu tới khi chạm tags; preset lưu ngay).

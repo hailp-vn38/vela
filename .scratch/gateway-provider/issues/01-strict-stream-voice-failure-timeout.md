@@ -32,7 +32,7 @@ Một stream của `gateway:<ref>` chỉ thành công khi upstream báo xong. Vo
 - `first_byte` và `max_total` tính từ trước `provider.stream()` (gồm lấy lease, refresh, failover lúc mở stream).
 - Một watchdog (ADR 0132): bỏ `tokio::time::timeout(timeout, run_operation(..))` trong `start_with_permit`, ba giới hạn nằm trong `run_operation`. Log timeout giữ event `llm_stream_failed` với reason `timed_out`.
 - `LlmRuntime::invoke` dùng `max_total` thay cho `self.timeout`.
-- Các chỗ dựng `LlmRuntime::new(.., Duration)` (khoảng 12 chỗ: `app/state.rs`, `providers/loader.rs`, `providers/database_loader.rs`, `session/…`, tests) giữ chữ ký nhận `Duration` và tự đổi thành `RequestLimits` đều; chỉ `materialize_gateway_model` truyền limits riêng (thêm một constructor, không sửa mọi chỗ gọi).
+- Các constructor nhận `Duration` (`new`, `new_with_voice_reservation`, `new_with_admission`) giữ chữ ký và tự đổi thành `RequestLimits` đều. Chỗ gọi ngoài test: `LlmRuntime::new` ở `app/state.rs`, `app/admin/knowledge/ask.rs`, `session/admission/profile.rs`, `session/actor/construct.rs`; `new_with_admission` ở `providers/gateway_model.rs` (`materialize_gateway_model`) và `providers/database_loader.rs` (provider LLM trong DB). Chỉ `materialize_gateway_model` truyền limits riêng: thêm một constructor nhận `RequestLimits` cùng admission, không sửa mọi chỗ gọi.
 - Phần watchdog của Inference API thuộc ticket 02.
 
 ## Test
