@@ -436,18 +436,23 @@ pub fn project_agents_json(
     catalog: &[ResolvedLlmProvider],
 ) -> Vec<Value> {
     let skills = catalog_snapshot_blocking(cfg.skills_dir.as_deref());
-    project_agents_json_with_skills(cfg, settings, catalog, &skills)
+    project_agents_json_with_skills(cfg, settings, catalog, &[], &skills)
 }
 
+/// `retained_refs` are the disabled Gateway Model refs: outside `catalog`, so routing never picks
+/// them, but still shown as an agent's saved selection.
 pub fn project_agents_json_with_skills(
     cfg: &OrchestratorSectionConfig,
     settings: &PersistedBackgroundSettings,
     catalog: &[ResolvedLlmProvider],
+    retained_refs: &[String],
     skills: &SkillCatalogSnapshot,
 ) -> Vec<Value> {
     // Refs to providers no longer in the catalog resolve to a fallback at runtime, so they are
     // not shown as the agent's selection.
-    let in_catalog = |pref: &str| catalog.iter().any(|p| p.provider_ref == pref);
+    let in_catalog = |pref: &str| {
+        catalog.iter().any(|p| p.provider_ref == pref) || retained_refs.iter().any(|r| r == pref)
+    };
     let skill_tool_requirements = &skills.tool_requirements;
     resolve_effective_agents(cfg, settings, catalog, skills)
         .into_iter()

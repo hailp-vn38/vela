@@ -53,12 +53,12 @@ pub use agent_settings::{
     DEFAULT_ORCHESTRATOR_PROVIDER_REF, DEFAULT_USER_ROOT_AGENT_ID, PersistedBackgroundSettings,
     ResolvedLlmProvider, SubagentMutationError, WIKI_AUTOFLOW_ROOT_AGENT_ID,
     create_custom_subagent, custom_subagent_flow_policy, default_orchestrator_provider,
-    delete_custom_subagent, find_agent_spec, find_tool_owner_spec, gateway_model_entries,
-    is_user_routable_root_agent, load_persisted_settings, normalize_user_target_agent,
-    project_agents_json_with_skills, required_job_skills, resolve_llm_provider_catalog,
-    save_persisted_settings, sync_orchestrator_from_state, valid_custom_subagent_id,
-    validate_agent_overrides_with_skills, validate_settings_change, write_agent_prompts,
-    write_agent_prompts_with_skills_dir,
+    delete_custom_subagent, disabled_gateway_entries, find_agent_spec, find_tool_owner_spec,
+    gateway_model_entries, is_user_routable_root_agent, load_persisted_settings,
+    normalize_user_target_agent, project_agents_json_with_skills, required_job_skills,
+    resolve_llm_provider_catalog, save_persisted_settings, sync_orchestrator_from_state,
+    valid_custom_subagent_id, validate_agent_overrides_with_skills, validate_settings_change,
+    write_agent_prompts, write_agent_prompts_with_skills_dir,
 };
 #[cfg(test)]
 pub(crate) use agent_settings::{build_agent_definitions, project_agents_json};

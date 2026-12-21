@@ -1,6 +1,7 @@
 //! Provider desired-state reads and atomic audited mutations; runtime work stays in services.
 pub mod config;
 pub(crate) mod enabled;
+pub(crate) mod gateway_health;
 pub mod load_plan;
 pub(crate) mod server_defaults;
 

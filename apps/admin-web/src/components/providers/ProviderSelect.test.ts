@@ -107,4 +107,22 @@ describe('ProviderSelect', () => {
     await wrapper.get('select').setValue('up')
     expect(wrapper.emitted('update:modelValue')).toEqual([['up']])
   })
+
+  it('says why a saved gateway choice cannot be used', () => {
+    const gatewayOptions = [
+      { id: 'gw-off', name: 'Claude', model: 'claude-x', tags: ['chat'], source: 'gateway', disabled: true },
+      { id: 'gw-tag', name: 'Codex', tags: ['vision'], source: 'gateway', missing_tags: ['chat'] },
+    ]
+    const wrapper = mount(ProviderSelect, {
+      props: { kind: 'llm', modelValue: 'gw-off', options: gatewayOptions, valueKey: 'id' },
+    })
+    expect(wrapper.get('option[value="gw-off"]').text()).toContain('Claude (claude-x) [chat] · gateway · disabled')
+    expect(wrapper.get('option[value="gw-off"]').attributes('disabled')).toBeDefined()
+
+    wrapper.unmount()
+    const missing = mount(ProviderSelect, {
+      props: { kind: 'llm', modelValue: 'gw-tag', options: gatewayOptions, valueKey: 'id' },
+    })
+    expect(missing.get('option[value="gw-tag"]').text()).toContain('Codex [vision] · gateway · missing tag chat')
+  })
 })

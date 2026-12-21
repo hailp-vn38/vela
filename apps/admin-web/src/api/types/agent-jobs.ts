@@ -3,7 +3,9 @@ import type { KnowledgeCurrentState } from './knowledge-processing'
 export interface BackgroundProviderOption {
   ref: string
   name: string
-  source: 'config' | 'database'
+  source: 'config' | 'database' | 'gateway'
+  /** A Gateway Model that is switched off: listed so a saved choice stays visible, never routed. */
+  disabled?: boolean
   adapter?: string
   model?: string
   tags?: string[]

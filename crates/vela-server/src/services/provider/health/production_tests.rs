@@ -37,18 +37,96 @@ fn provider_health_local_runtime_states_map_to_ready_failed_or_not_loaded() {
 }
 
 #[test]
-fn provider_health_gateway_pool_errors_map_without_network_or_account_details() {
-    use llm_gateway::GatewayError;
+fn provider_health_gateway_lease_errors_map_to_health_reasons() {
+    use llm_gateway::NoLease;
     assert_eq!(
-        gateway_failure_kind(&GatewayError::AccountReauthRequired),
-        HealthSignalKind::Unauthorized
-    );
-    assert_eq!(
-        gateway_failure_kind(&GatewayError::AccountCoolingDown),
+        gateway_lease_failure(NoLease::CoolingDown),
         HealthSignalKind::RateLimited
     );
     assert_eq!(
-        gateway_failure_kind(&GatewayError::PoolExhausted),
-        HealthSignalKind::UpstreamError
+        gateway_lease_failure(NoLease::NeedsReauth),
+        HealthSignalKind::Unauthorized
+    );
+    assert_eq!(
+        gateway_lease_failure(NoLease::Unavailable),
+        HealthSignalKind::Unreachable
+    );
+}
+
+async fn test_database() -> Arc<Database> {
+    Arc::new(
+        Database::connect(&crate::config::DatabaseConfig {
+            url: "sqlite::memory:".into(),
+            max_connections: 1,
+            ..Default::default()
+        })
+        .await
+        .unwrap(),
+    )
+}
+
+/// A prober whose gateway hub reads the same database, with no accounts.
+fn gateway_prober(database: Arc<Database>) -> ProductionProber {
+    let cipher =
+        Arc::new(crate::database::credentials::CredentialCipher::new(1, &[0x42; 32]).unwrap());
+    let hub = llm_gateway::LlmGatewayHub::new(Some(database.pool().clone()), cipher.clone());
+    ProductionProber::new(Some(database), cipher, None, hub.leases())
+}
+
+fn gateway_ref() -> ProviderRef {
+    ProviderRef::parse("gateway:cc/claude-test", Some("llm")).unwrap()
+}
+
+async fn create_gateway_row(database: &Database, enabled: bool) {
+    use llm_gateway::{GatewayModelSettings, GatewayModels, ModelRef};
+    GatewayModels::new(Some(database.pool().clone()))
+        .create(GatewayModelSettings {
+            enabled,
+            ..GatewayModelSettings::new(
+                ModelRef::parse("cc/claude-test").unwrap(),
+                "Claude test".to_owned(),
+            )
+        })
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn gateway_ref_without_a_row_has_no_configuration() {
+    let database = test_database().await;
+    let outcome = Prober::probe(&gateway_prober(database), &gateway_ref()).await;
+    assert_eq!(
+        outcome,
+        ProbeOutcome::Unsupported {
+            detail: Some("provider_configuration_unavailable".into()),
+        }
+    );
+}
+
+#[tokio::test]
+async fn disabled_gateway_row_is_reported_as_disabled() {
+    let database = test_database().await;
+    create_gateway_row(&database, false).await;
+    let outcome = Prober::probe(&gateway_prober(database), &gateway_ref()).await;
+    assert_eq!(
+        outcome,
+        ProbeOutcome::Unsupported {
+            detail: Some("provider_disabled".into()),
+        }
+    );
+}
+
+#[tokio::test]
+async fn enabled_gateway_row_without_an_account_is_probed_from_leases() {
+    let database = test_database().await;
+    create_gateway_row(&database, true).await;
+    let outcome = Prober::probe(&gateway_prober(database), &gateway_ref()).await;
+    assert_eq!(
+        outcome,
+        ProbeOutcome::Failure {
+            kind: HealthSignalKind::Unreachable,
+            latency_ms: None,
+            detail: None,
+        }
     );
 }

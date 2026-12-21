@@ -1,5 +1,6 @@
 use std::{future::Future, pin::Pin, sync::Arc, time::Duration};
 
+use llm_gateway::{GatewayLeases, ModelRef, NoLease};
 use serde_json::Value;
 
 use crate::{
@@ -21,6 +22,7 @@ pub(crate) struct ProductionProber {
     database: Option<Arc<Database>>,
     secret_resolver: Arc<dyn SecretResolver>,
     runtime_manager: Option<Arc<ProviderRuntimeManager>>,
+    gateway: Arc<GatewayLeases>,
     client: reqwest::Client,
 }
 
@@ -29,6 +31,7 @@ impl ProductionProber {
         database: Option<Arc<Database>>,
         secret_resolver: Arc<dyn SecretResolver>,
         runtime_manager: Option<Arc<ProviderRuntimeManager>>,
+        gateway: Arc<GatewayLeases>,
     ) -> Self {
         let client = reqwest::Client::builder()
             .timeout(Duration::from_secs(5))
@@ -38,11 +41,15 @@ impl ProductionProber {
             database,
             secret_resolver,
             runtime_manager,
+            gateway,
             client,
         }
     }
 
     async fn probe_provider(&self, provider: &ProviderRef) -> ProbeOutcome {
+        if provider.origin == ProviderOrigin::Gateway {
+            return self.probe_gateway(provider).await;
+        }
         let Some((desired, enabled)) = self.desired_provider(provider).await else {
             return ProbeOutcome::Unsupported {
                 detail: Some("provider_configuration_unavailable".into()),
@@ -69,7 +76,7 @@ impl ProductionProber {
             HealthProbe::None => ProbeOutcome::Unsupported {
                 detail: Some("probe_unsupported".into()),
             },
-            HealthProbe::LocalRuntime => self.probe_local_runtime(provider, &desired),
+            HealthProbe::LocalRuntime => self.probe_local_runtime(&desired),
             HealthProbe::Remote(probe) => {
                 let credential = match self.resolve_credential(&desired) {
                     Ok(credential) => credential,
@@ -91,9 +98,40 @@ impl ProductionProber {
         }
     }
 
+    /// A gateway ref names an `llm_gateway_models` row. Its probe reads the row, then asks the lease
+    /// pool whether an account can serve it now. Whether the upstream answers is left to traffic.
+    async fn probe_gateway(&self, provider: &ProviderRef) -> ProbeOutcome {
+        let models = self.gateway.models();
+        let row = match ModelRef::parse(&provider.key) {
+            Ok(model) => models.get(&model).await.ok().flatten(),
+            Err(_) => None,
+        };
+        let Some(row) = row else {
+            return ProbeOutcome::Unsupported {
+                detail: Some("provider_configuration_unavailable".into()),
+            };
+        };
+        if !row.settings.enabled {
+            return ProbeOutcome::Unsupported {
+                detail: Some("provider_disabled".into()),
+            };
+        }
+        match self.gateway.probe(&row.settings.model_ref.binding()) {
+            Ok(()) => ProbeOutcome::Success {
+                latency_ms: None,
+                detail: Some("lease_available".into()),
+            },
+            Err(error) => ProbeOutcome::Failure {
+                kind: gateway_lease_failure(error),
+                latency_ms: None,
+                detail: None,
+            },
+        }
+    }
+
     async fn desired_provider(&self, provider: &ProviderRef) -> Option<(DesiredProvider, bool)> {
         match provider.origin {
-            // A gateway ref names a catalog row, not a provider row that can be inspected.
+            // Gateway refs are probed by `probe_gateway`; only database providers have a row here.
             ProviderOrigin::Gateway => None,
             ProviderOrigin::Database => {
                 let database = self.database.as_ref()?;
@@ -133,11 +171,7 @@ impl ProductionProber {
         Ok(None)
     }
 
-    fn probe_local_runtime(
-        &self,
-        provider: &ProviderRef,
-        desired: &DesiredProvider,
-    ) -> ProbeOutcome {
+    fn probe_local_runtime(&self, desired: &DesiredProvider) -> ProbeOutcome {
         let Some(manager) = &self.runtime_manager else {
             return ProbeOutcome::Failure {
                 kind: HealthSignalKind::RuntimeNotLoaded,
@@ -145,10 +179,7 @@ impl ProductionProber {
                 detail: None,
             };
         };
-        let inspection = match provider.origin {
-            ProviderOrigin::Database => manager.inspect(desired.id, desired.revision),
-            ProviderOrigin::Gateway => return ProbeOutcome::Unsupported { detail: None },
-        };
+        let inspection = manager.inspect(desired.id, desired.revision);
         runtime_state_outcome(inspection.desired_state)
     }
 }
@@ -175,13 +206,13 @@ fn runtime_state_outcome(state: RuntimeState) -> ProbeOutcome {
     }
 }
 
-#[cfg(test)]
-fn gateway_failure_kind(error: &llm_gateway::GatewayError) -> HealthSignalKind {
+/// A pool that cannot lease an account says why: cooling down is degraded, reauth is down, and no
+/// account at all is unreachable.
+fn gateway_lease_failure(error: NoLease) -> HealthSignalKind {
     match error {
-        llm_gateway::GatewayError::AccountReauthRequired
-        | llm_gateway::GatewayError::CredentialInvalid => HealthSignalKind::Unauthorized,
-        llm_gateway::GatewayError::AccountCoolingDown => HealthSignalKind::RateLimited,
-        _ => HealthSignalKind::UpstreamError,
+        NoLease::CoolingDown => HealthSignalKind::RateLimited,
+        NoLease::NeedsReauth => HealthSignalKind::Unauthorized,
+        NoLease::Unavailable => HealthSignalKind::Unreachable,
     }
 }
 

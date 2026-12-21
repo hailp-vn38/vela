@@ -12,6 +12,7 @@ use std::{
 };
 use tokio::sync::watch;
 
+mod gateway_catalog;
 mod production;
 mod scheduler;
 

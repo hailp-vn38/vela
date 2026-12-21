@@ -47,6 +47,8 @@ const firstByteMs = ref<string | number>('')
 const idleMs = ref<string | number>('')
 const maxTotalMs = ref<string | number>('')
 const enabled = ref(true)
+// A model typed outside the presets has no known tags: create asks the admin to confirm them.
+const tagsConfirmed = ref(false)
 
 const loading = ref(true)
 const saving = ref(false)
@@ -60,6 +62,13 @@ const vendorInfo = computed(
 
 const currentPresets = computed<GatewayVendorModelPreset[]>(
   () => poolDetailsByVendor.value[selectedVendor.value]?.preset_models ?? [],
+)
+
+const isPresetModel = computed(() =>
+  currentPresets.value.some((preset) => preset.model === modelId.value.trim()),
+)
+const tagsLocked = computed(
+  () => isCreateMode.value && !isPresetModel.value && !tagsConfirmed.value,
 )
 
 function applyPreset(preset: GatewayVendorModelPreset) {
@@ -79,6 +88,7 @@ function applyPreset(preset: GatewayVendorModelPreset) {
 }
 
 function toggleTag(tag: string) {
+  tagsConfirmed.value = true
   if (tags.value.includes(tag)) {
     if (tags.value.length > 1) {
       tags.value = tags.value.filter((item) => item !== tag)
@@ -193,6 +203,10 @@ async function saveModel() {
     errorMessage.value = t('llmGateway.modelModal.tagsRequired')
     return
   }
+  if (tagsLocked.value) {
+    errorMessage.value = t('llmGateway.modelPage.tagsUnconfirmed')
+    return
+  }
 
   saving.value = true
   errorMessage.value = ''
@@ -278,7 +292,7 @@ onMounted(() => {
       <template #actions>
         <button type="button" class="hero-primary"
           data-action="save-model"
-          :disabled="saving"
+          :disabled="saving || tagsLocked"
           @click="saveModel"
         >
           <Check class="size-4" aria-hidden="true" />
@@ -398,6 +412,13 @@ onMounted(() => {
               >
                 {{ tag }}
               </button>
+            </div>
+            <div v-if="isCreateMode && !isPresetModel" class="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs" data-tags-warning>
+              <p class="text-foreground">{{ t('llmGateway.modelPage.unknownPresetWarning') }}</p>
+              <label class="flex items-center gap-2 text-muted-foreground">
+                <input v-model="tagsConfirmed" type="checkbox" class="accent-primary" data-tags-confirm />
+                {{ t('llmGateway.modelPage.unknownPresetConfirm') }}
+              </label>
             </div>
           </div>
         </section>
@@ -552,7 +573,7 @@ onMounted(() => {
               size="sm"
               class="w-full"
               data-testid="pool-model-submit"
-              :disabled="saving"
+              :disabled="saving || tagsLocked"
             >
               <Check class="size-4" aria-hidden="true" />
               {{ t('llmGateway.modelPage.saveBtn') }}

@@ -12,7 +12,7 @@ use super::DEFAULT_ORCHESTRATOR_PROVIDER_REF;
 use super::specs::{AgentSpec, find_agent_spec};
 
 pub use discovery::resolve_llm_provider_catalog;
-pub use gateway_models::gateway_model_entries;
+pub use gateway_models::{disabled_gateway_entries, gateway_model_entries};
 pub use resolved::ResolvedLlmProvider;
 
 pub fn find_provider_by_tag<'a>(
