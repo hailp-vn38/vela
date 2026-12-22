@@ -1,0 +1,306 @@
+# Giao diện đã chốt
+
+Đặc tả để triển khai giao diện mới của panel 720x720. Chốt ngày 22/12/2026.
+
+**Đã triển khai** mọi màn ở mục 2, mới kiểm trên bản sim. Phần chưa có dữ liệu thật thì chạy bằng [chế độ demo](phat-trien.md#chế-độ-demo). **Chưa đo trên bo.**
+
+- Mẫu tương tác: mở [`giao-dien/mau.html`](giao-dien/mau.html) bằng trình duyệt. Mỗi nút dưới màn hình thay cho một câu nói. Font icon tải từ mạng.
+- Thiết lập ban đầu và màn chờ: [`giao-dien/thiet-lap-cho.html`](giao-dien/thiet-lap-cho.html), mở kèm `?m=<tên màn>`, ví dụ `?m=wifi`.
+- Ảnh trong [`giao-dien/anh/`](giao-dien/anh) đúng tỉ lệ 1:1 với màn hình, dùng để so với ảnh chụp từ sim hoặc bo.
+- Ảnh và tài liệu lệch nhau thì theo `mau.html`. Sửa mẫu xong chạy `docs/giao-dien/chup.sh` để xuất lại ảnh.
+- Tên bài hát, lời nhắc, nhiệt độ, tên mạng trong ảnh đều là dữ liệu mẫu.
+
+## 1. Nguyên tắc
+
+1. **Điều khiển bằng giọng nói.** Màn hình để nhìn. Ngoài các màn thiết lập, chỉ chạm được: nút cài đặt, nút quay lại, ô nhạc (mở màn nhạc), các cột và ô trong Cài đặt, và nút micro khi đã tắt từ đánh thức.
+2. **Cả màn hình trả lời bằng hình.** Lời đáp đã có giọng đọc, chữ chỉ là phụ đề nhỏ.
+3. **Orb chỉ hiện khi đang thoại**, nổi trên mọi màn, không nằm trong khung. Lúc rảnh không có Orb.
+4. **Chỉ dùng màu phẳng.** Màn 18 bit sẽ lộ sọc nếu dùng dải chuyển màu.
+5. **Không có dữ liệu thì ẩn**, không hiện ô trống.
+
+## 2. Các màn
+
+### Màn chính
+
+| Chiều mưa | Ngày nắng | Đêm |
+| --- | --- | --- |
+| ![](giao-dien/anh/01-chinh-chieu-mua.png) | ![](giao-dien/anh/02-chinh-ngay-nang.png) | ![](giao-dien/anh/03-chinh-dem.png) |
+
+| Không có nhạc | Chỉ có nhạc | Không có gì |
+| --- | --- | --- |
+| ![](giao-dien/anh/04-chinh-khong-nhac.png) | ![](giao-dien/anh/05-chinh-chi-nhac.png) | ![](giao-dien/anh/06-chinh-trong.png) |
+
+### Nhạc, cài đặt, và khi tắt "Alexa"
+
+| Nhạc | Cài đặt | Tắt từ đánh thức: micro hiện ở header |
+| --- | --- | --- |
+| ![](giao-dien/anh/08-nhac.png) | ![](giao-dien/anh/09-cai-dat.png) | ![](giao-dien/anh/07-chinh-tat-alexa.png) |
+
+Màn cài đặt khi tắt từ đánh thức: [ảnh](giao-dien/anh/10-cai-dat-tat-alexa.png). Màn nhạc và cài đặt đặt nút micro ở góc phải trên, x = 624.
+
+### Thoại
+
+| Đang nghe | Đang nghĩ | Thoại trên màn khác |
+| --- | --- | --- |
+| ![](giao-dien/anh/11-thoai-nghe.png) | ![](giao-dien/anh/12-thoai-nghi.png) | ![](giao-dien/anh/16-thoai-tren-nhac.png) |
+
+| Trả lời thời tiết | Trả lời hẹn giờ | Trả lời âm lượng |
+| --- | --- | --- |
+| ![](giao-dien/anh/13-tra-loi-thoi-tiet.png) | ![](giao-dien/anh/14-tra-loi-hen-gio.png) | ![](giao-dien/anh/15-tra-loi-am-luong.png) |
+
+### Thiết lập ban đầu
+
+Mỗi bước trời sáng thêm một nấc, con thuyền tiến dần tới chỗ của nó trên màn chính. Bắt đầu khi panel chưa có địa chỉ server.
+
+| 1. Xin chào | 2. Chọn Wi-Fi | Nhập mật khẩu |
+| --- | --- | --- |
+| ![](giao-dien/anh/17-xin-chao.png) | ![](giao-dien/anh/18-chon-wifi.png) | ![](giao-dien/anh/19-mat-khau.png) |
+
+| Sai mật khẩu | Đang kết nối | 3. Địa chỉ server |
+| --- | --- | --- |
+| ![](giao-dien/anh/20-sai-mat-khau.png) | ![](giao-dien/anh/21-dang-noi.png) | ![](giao-dien/anh/22-server.png) |
+
+| Không tìm thấy server | 4. Mã đăng ký | 5. Xong |
+| --- | --- | --- |
+| ![](giao-dien/anh/23-server-loi.png) | ![](giao-dien/anh/24-ma-dang-ky.png) | ![](giao-dien/anh/25-xong.png) |
+
+- Màn Wi-Fi và Server trong Cài đặt dùng chung các màn này, có thêm nút quay lại, Device ID và phiên bản. Mạng đang dùng tô xanh: lúc thiết lập, chạm vào nó để đi tiếp; trong Cài đặt, chạm vào nó để quên mạng.
+- Mật khẩu ẩn sẵn, chạm con mắt để hiện. Phím `abc` đổi bàn phím số sang bàn phím chữ.
+- Địa chỉ server được thử ngay khi nhập. Không nối được thì giữ địa chỉ cũ.
+- Màn mã tự sang "Xong rồi" khi mã được nhập trên trang quản trị. Chạm màn hình để rời đi. Màn này cũng tự mở khi gọi trợ lý mà thiết bị chưa đăng ký.
+
+### Màn chờ
+
+Bật sau 60 giây không dùng. Chạm hoặc gọi trợ lý thì trở về màn đang mở.
+
+| Chiều, 17:00–22:00 | Ngày, 6:00–17:00 | Đêm, 22:00–6:00 |
+| --- | --- | --- |
+| ![](giao-dien/anh/26-cho-chieu.png) | ![](giao-dien/anh/27-cho-ngay.png) | ![](giao-dien/anh/28-cho-dem.png) |
+
+| Đang hẹn giờ | Đang phát nhạc |
+| --- | --- |
+| ![](giao-dien/anh/29-cho-hen-gio.png) | ![](giao-dien/anh/30-cho-nhac.png) |
+
+- Đang hẹn giờ được ưu tiên hơn nhạc. Mực nước là phần thời gian còn lại.
+- Có lời nhắc thì hiện chuông và giờ nhắc ở góc phải dưới.
+- Đèn nền tối đa 30 %, ban đêm 10 %. Mức người dùng chọn thấp hơn thì giữ mức đó.
+- Chữ số cỡ 440, baseline 336 và 690, x = 26, giãn chữ −20. Mặt nước ở y = 560.
+
+## 3. Kích thước
+
+Nhãn trong ảnh ghi `x,y rộng×cao` theo px màn hình.
+
+| Màn chính | Nhạc |
+| --- | --- |
+| ![](giao-dien/anh/do-chinh.png) | ![](giao-dien/anh/do-nhac.png) |
+
+| Cài đặt | Thoại |
+| --- | --- |
+| ![](giao-dien/anh/do-cai-dat.png) | ![](giao-dien/anh/do-thoai.png) |
+
+### Chữ
+
+Font duy nhất: `fonts/Montserrat-Medium.ttf`. LVGL và trình duyệt tính chiều cao dòng khác nhau, nên **đặt chữ theo đường chân chữ (baseline)**, đừng chép tọa độ `y` của khung.
+
+| Chữ | Cỡ | x | Baseline y | Ghi chú |
+| --- | --- | --- | --- | --- |
+| Giờ, số trả lời lớn | 206 | 32 | 246 | giãn chữ −9 px |
+| Ngày, nhãn trả lời | 30 | 40 | 304 | |
+| Tên mạng, mô tả thời tiết | 24 | | | nằm trong header |
+| Nhiệt độ | 42 | | | thời tiết canh phải tại x = 612, có micro thì 536 |
+| Tên bài trong ô nhạc | 42 | 50 | 488, 538 | tối đa hai dòng, rộng 230 |
+| Ca sĩ trong ô nhạc | 24 | 50 | | cách đáy ô 26 |
+| Số trong ô nhỏ / ô lớn | 50 / 64 | ô + 22 | | ô lớn: khi không có nhạc |
+| Nhãn trong ô nhỏ / ô lớn | 24 / 28 | ô + 22 | | |
+| Tên bài ở màn nhạc | 72 | 40 | 548 | giãn chữ −2 px |
+| Ca sĩ ở màn nhạc | 30 | 42 | 608 | |
+| Tiêu đề cài đặt | 34 | 92 | 63 | |
+| Phần trăm ở cài đặt | 52 | giữa cột | 181 | |
+| Câu người dùng nói | 24 | giữa màn | 643 | độ đục 78 % |
+| Lời đáp | 30 | 60 đến 660 | 686 | |
+
+### Khu ô ở màn chính
+
+Vùng `24,424` đến `696,696`, khe 14, bo góc 28.
+
+| Đang có | Bố cục |
+| --- | --- |
+| Nhạc và cả hai ô nhỏ | nhạc 394×272; bên phải hai ô 264×129 xếp dọc |
+| Nhạc và một ô nhỏ | nhạc 394×272; ô kia 264×272 |
+| Chỉ nhạc | nhạc 672×272 |
+| Lời nhắc và hẹn giờ | hai ô 329×272 đặt cạnh nhau |
+| Chỉ một trong hai | một ô 672×272 |
+| Không có gì | bỏ cả khu, chỉ còn cảnh |
+
+- **Ô lời nhắc:** chỉ hiện mục gần nhất.
+- **Ô hẹn giờ:** nền màu tối, phần màu sáng phủ từ trái sang, rộng = thời gian còn lại / tổng. Cập nhật mỗi giây.
+- **Đĩa trong ô nhạc:** bán kính 138, tâm cách mép phải ô 44 px, cách mép trên 136 px, cắt theo ô.
+
+### Đĩa nhạc
+
+Vẽ theo bán kính `r`: đĩa `#1a1530`; ba vành `#3a3158` ở 0,88 r, 0,76 r, 0,64 r, nét 0,018 r; nhãn giữa 0,5 r chia hai màu theo đường lượn; lỗ giữa 0,07 r. Ở màn nhạc: tâm `490,222`, r = 292, tràn ra ngoài màn.
+
+### Icon
+
+| Icon | Cỡ | Mã MDI | Trong `mdi-subset.ttf` |
+| --- | --- | --- | --- |
+| `wifi` | 34, ở cài đặt 44 | F05A9 | có |
+| `brightness-6` | 56 | F00DF | có |
+| `cog-outline` | 42 | F08BB | có |
+| `microphone` | 42, ở cài đặt 44 | F036C | có |
+| `chevron-left` | 42 | F0141 | có |
+| `volume-high` | 56 | F057E | có |
+| `server` | 44 | F048B | có |
+
+## 4. Màu
+
+### Dùng chung
+
+| Vai trò | Mã |
+| --- | --- |
+| Nền tối, chữ trên ô sáng | `#1a1530` |
+| Chữ sáng | `#fff3e2` |
+| Ô lời nhắc | `#ffc15a` |
+| Ô hẹn giờ: còn lại / đã trôi | `#7fe0b8` / `#4b9c80` |
+| Ô cài đặt: tắt, nền cột / bật, cột âm lượng | `#30294f` / `#8fd3ff` |
+| Cột độ sáng | `#ffc15a` |
+| Lớp phủ khi thoại | `#0b0920` |
+| Trả lời hẹn giờ / âm lượng | `#23785d` / `#2468a6` |
+| Bài mẫu 1: nền, màu phụ | `#c23a3f`, `#ffc15a` |
+| Bài mẫu 2: nền, màu phụ | `#1c6b80`, `#f2e3c4` |
+
+### Cảnh nền
+
+Bốn ảnh nền đã tách sẵn, không có chữ, ô hay mưa:
+
+| Chiều | Ngày | Đêm | Ngày mưa |
+| --- | --- | --- | --- |
+| ![](giao-dien/nen/chieu.png) | ![](giao-dien/nen/ngay.png) | ![](giao-dien/nen/dem.png) | ![](giao-dien/nen/ngay-mua.png) |
+| chữ `#fff3e2` | chữ `#ffffff` | chữ `#dbe2ff` | chữ `#ffffff` |
+
+Nên nhúng ảnh có sẵn thay vì vẽ lại cảnh lúc chạy. Mỗi ảnh giải nén ra 720×720×4 = 2,07 MB, chỉ cần giữ một ảnh trong RAM.
+
+**Mưa** là lớp riêng phủ lên cảnh: 54 vạch, mỗi vạch lệch `−5,+23` px, nét 3 px, `#ffd9cf` độ đục 50 %, trôi `−26,+120` px mỗi giây. Firmware vẽ 25 hình/giây và chỉ làm mới vùng quanh từng vạch. Ở màn chính, mưa nằm dưới chữ và ô.
+
+Cách chọn cảnh (đề xuất, cần duyệt vì mẫu mới có bốn trường hợp):
+
+| Thời điểm | Trời quang | Có mây | Mưa |
+| --- | --- | --- | --- |
+| Ban ngày | Ngày | Ngày mưa, không vạch mưa | Ngày mưa + mưa |
+| Gần hoàng hôn | Chiều | Chiều | Chiều + mưa |
+| Ban đêm | Đêm | Đêm | Đêm + mưa |
+
+## 5. Thoại
+
+```mermaid
+stateDiagram-v2
+    [*] --> Rảnh
+    Rảnh --> Nghe: "Alexa" hoặc nút micro
+    Nghe --> Nghĩ: có chữ ASR
+    Nghĩ --> TrảLời: bắt đầu TTS
+    TrảLời --> Nghe: đọc xong, phiên còn mở
+    Nghe --> Rảnh: phiên kết thúc
+```
+
+| Trạng thái firmware | Orb (màu chính, màu phụ) | Dòng nhỏ | Dòng lời đáp |
+| --- | --- | --- | --- |
+| `VOICE_IDLE` | ẩn | ẩn | ẩn |
+| `VOICE_LISTENING` | `#8fd3ff`, `#ff8d5c` | "Đang nghe" | trống |
+| `VOICE_THINKING` | `#a78bff`, `#8fd3ff` | câu ASR | trống |
+| `VOICE_SPEAKING` | `#ff8d5c`, `#ffc15a` | câu ASR | lời đáp |
+
+Mẫu kết thúc sau một lượt cho dễ xem. Firmware thật nghe tiếp cho tới khi phiên đóng, xem [kien-truc.md](kien-truc.md#một-phiên-thoại).
+
+### Lớp phủ và nội dung
+
+Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ tối, Orb, phụ đề.
+
+| Tình huống | Lớp phủ | Nội dung |
+| --- | --- | --- |
+| Thoại ở màn chính | 35 % | ẩn khu ô, giữ giờ và cảnh |
+| Thoại ở màn nhạc, cài đặt | 84 % | màn đang mở mờ phía sau |
+| Trả lời bằng hình | 0 % | cảnh đổi, hoặc lớp trả lời phủ kín |
+
+### Trả lời bằng hình
+
+| Câu hỏi | Màn hình |
+| --- | --- |
+| Thời tiết | đổi sang cảnh tương ứng; chỗ giờ hiện nhiệt độ, chỗ ngày hiện tóm tắt |
+| Âm lượng | nền `#1a1530`, màu dâng từ mức cũ lên mức mới trong 0,9 giây, số phần trăm lớn |
+| Hẹn giờ | màu dâng kín màn, số phút lớn, nhãn là tên hẹn giờ |
+| Nhạc, mở màn | chuyển sang màn đó |
+| Câu khác | giữ màn hiện tại, chỉ có Orb và phụ đề |
+
+### Orb
+
+- Tâm `360,540`, bán kính 48. Bay lên từ `y = 780`, bán kính 26. Tốc độ tiến về đích 7 lần mỗi giây, tức khoảng 0,4 giây là tới nơi. Kết thúc thì đi ngược lại.
+- Trong quả cầu là màu chính, bên trên có bốn lớp sóng: màu phụ, `#fff3e2`, `#6a3f9c`, `#1a1530`. Nghiêng −0,25 rad; lúc nghĩ thì xoay liên tục.
+- Ba quầng quanh Orb dùng màu chính, độ đục 45 %, 24 %, 13 % từ trong ra, mép gợn theo biên độ.
+- Biên độ 0 đến 1 điều khiển sóng và quầng: lúc nghe theo mức micro, lúc trả lời theo mức loa, lúc nghĩ khoảng 0,14. Mẫu dùng số giả lập.
+- Công thức chính xác: hàm `frame()` và `ring()` trong `mau.html`.
+- Vùng phải vẽ lại mỗi khung khoảng 180×180 px quanh tâm Orb.
+
+### Phụ đề
+
+- Lời đáp hiện dần từng chữ từ trái sang phải. Chữ vượt x = 660 thì cả dòng trượt sang trái 0,28 giây, chữ mới luôn ở mép phải.
+- Mẫu hiện 270 ms mỗi tiếng. Server chỉ gửi chữ theo câu (`tts:sentence_start`), không có mốc từng chữ, nên firmware phải ước lượng và bắt lại nhịp ở đầu mỗi câu.
+- Chữ ASR chỉ tới sau khi nói xong câu, vì vậy lúc nghe chỉ có Orb phản ứng.
+
+## 6. Gắn vào firmware
+
+| Phần | Nằm ở | Tình trạng |
+| --- | --- | --- |
+| Màn chính, header riêng | `home.c` | xong, thay `chat.c` |
+| Cảnh nền, mưa, chọn cảnh | `scene.c`; ảnh nhúng thẳng từ `docs/giao-dien/nen/` | xong |
+| Khu ô, đĩa nhạc | `tiles.c`, `disc.c`; dữ liệu ở `home_data.h` | xong, chưa có nguồn dữ liệu thật |
+| Lớp thoại, phụ đề, thông báo lỗi | `talk.c`, `orb.c` | xong |
+| Mức micro, mức loa cho Orb | `voice_level()` | xong |
+| Cài đặt | `settings.c` | xong, nối dữ liệu thật; Device ID và phiên bản chuyển sang màn Server |
+| Nhạc | `music.c` | xong, chỉ có dữ liệu demo |
+| Trả lời bằng hình | `answer.c` | xong, mới được gọi từ demo |
+| Kịch bản demo | `demo.c` | bật bằng `VELA_DEMO` |
+| Xin chào, mã đăng ký, xong | `setup.c`; mảnh dùng chung ở `setup_parts.c` | xong |
+| Wi-Fi, địa chỉ server | `wifi_screen.c`, `server_screen.c`, `keyboard.c` | xong |
+| Màn chờ | `screensaver.c` | xong; hẹn giờ, nhạc, lời nhắc mới có dữ liệu demo |
+
+`fonts_make()` nhớ tối đa 32 cỡ chữ, `icon_font()` nhớ 24 cỡ.
+
+### Dữ liệu còn thiếu
+
+| Cần hiện | Tình trạng |
+| --- | --- |
+| Giờ, ngày, tên Wi-Fi, âm lượng, độ sáng, chữ ASR và lời đáp | có sẵn |
+| Lời nhắc | server có, firmware chưa nhận. Bản đồng bộ chỉ có giờ, **không có nội dung**, và chỉ gửi trong phiên thoại |
+| Thời tiết | chưa có nguồn cho panel, có demo |
+| Hẹn giờ | ô đếm ngược chạy thật, chưa có nơi đặt giờ và chuông báo |
+| Nhạc | chưa có nguồn phát, có demo |
+| Đổi âm lượng, mở màn, hẹn giờ bằng giọng nói | server có Device MCP, firmware chưa hỗ trợ |
+
+Theo nguyên tắc 5, phần chưa có dữ liệu thì ẩn. Vì vậy có thể dựng giao diện trước, nối dữ liệu sau. Chưa có thời tiết thì chọn cảnh theo giờ, coi như trời quang, và ẩn nhiệt độ.
+
+## 7. Thứ tự làm
+
+| Bước | Xong khi |
+| --- | --- |
+| 1. Icon, cỡ font, ảnh nền | sim hiện đủ bảy icon và bốn cảnh |
+| 2. Màn chính, đủ sáu bố cục ô | ảnh chụp sim khớp `01` đến `07` |
+| 3. Lớp thoại: Orb, phụ đề, lớp phủ | chạy hết một phiên với `tests/mock_server.py` ở cả ba màn |
+| 4. Đo trên bo | mỗi khung dưới 18 ms khi Orb và mưa cùng chạy, tiếng không giật |
+| 5. Cài đặt, nhạc | khớp `08` đến `10` |
+| 6. Device MCP, rồi trả lời bằng hình | khớp `13` đến `15` |
+
+Bước 4 làm sớm vì Orb và mưa là phần tốn CPU nhất trên chip một nhân, và chưa ai đo. Không đạt thì giảm theo thứ tự: bớt vạch mưa, hạ Orb còn 24 khung/giây, dùng chuỗi ảnh Orb vẽ sẵn.
+
+Chụp màn hình sim và bo: xem [phat-trien.md](phat-trien.md#chụp-màn-hình-và-giả-lập-chạm-trên-bo).
+
+## 8. Chưa chốt
+
+| Vấn đề | Đề xuất |
+| --- | --- |
+| Ngắt lời khi máy đang nói. Micro tắt lúc loa phát nên không gọi "Alexa" được | chạm bất kỳ đâu trên màn hình (đang làm vậy) |
+| Trạng thái `VOICE_CONNECTING` | Orb màu nghe, dòng nhỏ ghi "Đang kết nối" (đang làm vậy) |
+| Báo lỗi, mất mạng lúc thoại | tạm hiện trong khung tối ở đáy màn, chạm để tắt, tự ẩn sau 60 giây; cần thiết kế thêm |
+| Lối vào màn Wi-Fi và server | chạm ô Wi-Fi, ô Server trong Cài đặt (đang làm vậy) |
+| Mở lại từ đánh thức khi đã tắt | nói qua nút micro, hoặc chạm ô "Alexa" trong Cài đặt (đang làm vậy) |
+| Màn lúc đến giờ nhắc | cần thiết kế thêm |
+| Chữ số 440 px của màn chờ | chưa đo bộ nhớ và tốc độ vẽ trên bo; mỗi giây hẹn giờ vẽ lại hai chữ số |

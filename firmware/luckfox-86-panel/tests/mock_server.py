@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Server giả cho Voice Protocol V1 (chỉ dùng thư viện chuẩn): kiểm tra firmware mà không cần vela-server.
 Phát lại chính tiếng vừa nói. Device-Id "denied" → 403, "code" → mã đăng ký,
+"claim"/"wsclaim" → lần đầu đưa mã qua OTA / qua phiên thoại, lần sau đã được nhận,
 "slow" → kết nối chậm và tiếng nói lúc đó phải còn đủ, gửi dần; "mute" → không bao giờ trả lời.
 Thoát mã 1 nếu client vi phạm giao thức.  Dùng: mock_server.py [cổng]"""
 import base64, hashlib, json, os, socketserver, struct, sys, time
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
 FRAMES_PER_TURN = 12
+seen = set()              # thiết bị "claim"/"wsclaim" đã được đưa mã
 
 
 def violation(why):
@@ -44,7 +46,8 @@ class Handler(socketserver.StreamRequestHandler):
         status, body = "200 OK", {"server_time": {"timestamp": 0}, "firmware": {"version": "", "url": ""}}
         if device == "denied":
             status, body = "403 Forbidden", {"error": "device_not_admitted"}
-        elif device == "code":
+        elif device == "code" or (device == "claim" and device not in seen):
+            seen.add(device)
             body["activation"] = {"code": "123456", "challenge": "x", "timeout_ms": 30000}
         else:
             body["websocket"] = {"url": "ws://127.0.0.1:%d/voice/v1/" % PORT, "token": "secret"}
@@ -79,6 +82,12 @@ class Handler(socketserver.StreamRequestHandler):
         if op != 1 or hello["type"] != "hello" or hello["audio_params"]["sample_rate"] != 16000:
             violation("hello sai")
         self.text(type="hello", transport="websocket", session_id='s"1')
+        if device == "wsclaim" and device not in seen:
+            seen.add(device)
+            self.text(type="stt", session_id='s"1', text="Mã kết nối: 654321. Mở web, chọn Agent → Thêm thiết bị và nhập mã này.")
+            time.sleep(1)
+            self.send(8, struct.pack(">H", 1000))
+            return
         listening, heard, turn, speaking = False, [], 0, False
         while True:
             op, data = self.recv()

@@ -1,10 +1,13 @@
 #ifdef APP_SIM
 /* Bản chạy thử trên máy tính: cửa sổ SDL2 720x720, chuột thay cảm ứng.
  * VELA_SHOT=f.raw: chụp màn hình (BGRX) sau VELA_SHOT_MS (mặc định 1500) rồi thoát.
+ * Phím 1..9: diễn một câu thoại ở chế độ demo (VELA_DEMO, xem demo.h).
  * VELA_TAP=1: tự chạm nút micro lúc khởi động. */
 #include "hal.h"
+#include "demo.h"
 #include "lvgl.h"
 #include "voice.h"
+#include <SDL2/SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -33,8 +36,21 @@ static void shot(lv_timer_t *t)
     exit(0);
 }
 
+/* Phím 1..9: diễn câu tương ứng ở chế độ demo */
+static void keys(lv_timer_t *t)
+{
+    (void)t;
+    static int held;
+    const Uint8 *down = SDL_GetKeyboardState(NULL);
+    int now = 0;
+    for (int i = 0; i < 9; i++) if (down[SDL_SCANCODE_1 + i]) now = i + 1;
+    if (now && now != held) demo_play(now);
+    held = now;
+}
+
 void hal_debug_init(void)
 {
+    lv_timer_create(keys, 30, NULL);
     if (getenv("VELA_TAP")) voice_tap();
     const char *ms = getenv("VELA_SHOT_MS");
     if (getenv("VELA_SHOT")) lv_timer_create(shot, ms ? (uint32_t)atoi(ms) : 1500, NULL);

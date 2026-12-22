@@ -1,0 +1,76 @@
+#!/bin/bash
+# Xuất lại toàn bộ ảnh từ mau.html và thiet-lap-cho.html (cần Chrome và mạng để tải font icon). Dùng:
+#   docs/giao-dien/chup.sh            tất cả
+#   docs/giao-dien/chup.sh anh/do     chỉ các ảnh có tên bắt đầu như vậy
+set -u
+cd "$(dirname "$0")"
+export CHROME="${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}" DIR="$PWD" TMP_SHOT="$(mktemp -d)"
+trap 'rm -rf "$TMP_SHOT"' EXIT
+mkdir -p anh nen
+one() {
+    # Chrome có thể ghi ảnh xong mà không thoát: có ảnh thì tự dừng nó
+    local p="$TMP_SHOT/${1//\//_}" out pid page=mau.html size=720,720
+    case "$2" in m=*) page=thiet-lap-cho.html ;; esac
+    case "$2" in m=thuyen) size=90,90 ;; esac
+    out="$p.png"
+    "$CHROME" --headless=new --user-data-dir="$p" --hide-scrollbars --force-device-scale-factor=1 --window-size=$size --default-background-color=00000000 \
+        --virtual-time-budget=2500 --screenshot="$out" "file://$DIR/$page?s=1&$2" >"$p.log" 2>&1 &
+    pid=$!
+    for _ in $(seq 100); do
+        grep -q "written to file" "$p.log" && break
+        kill -0 $pid 2>/dev/null || break
+        sleep 0.2
+    done
+    kill $pid 2>/dev/null
+    wait $pid 2>/dev/null
+    if [ -s "$out" ]; then mv "$out" "$DIR/$1.png"; else echo "lỗi: $1"; return 1; fi
+}
+export -f one
+grep "^${1:-}" <<'LIST' | xargs -P 5 -L 1 bash -c 'one "$0" "$1"'
+anh/01-chinh-chieu-mua canh=dusk
+anh/02-chinh-ngay-nang canh=day
+anh/03-chinh-dem canh=night
+anh/04-chinh-khong-nhac canh=dusk&khongnhac
+anh/05-chinh-chi-nhac canh=day&khongnhacnho&khonghen
+anh/06-chinh-trong canh=night&khongnhac&khongnhacnho&khonghen
+anh/07-chinh-tat-alexa canh=dusk&tatwake
+anh/08-nhac man=music
+anh/09-cai-dat man=set
+anh/10-cai-dat-tat-alexa man=set&tatwake
+anh/11-thoai-nghe thoai=listen
+anh/12-thoai-nghi thoai=think
+anh/13-tra-loi-thoi-tiet thoai=speak&cau=0
+anh/14-tra-loi-hen-gio thoai=speak&cau=1
+anh/15-tra-loi-am-luong thoai=speak&cau=2
+anh/16-thoai-tren-nhac man=music&thoai=listen
+anh/17-xin-chao m=chao
+anh/18-chon-wifi m=wifi
+anh/19-mat-khau m=pw
+anh/20-sai-mat-khau m=pwsai
+anh/21-dang-noi m=noi
+anh/22-server m=server
+anh/23-server-loi m=serversai
+anh/24-ma-dang-ky m=ma
+anh/25-xong m=xong
+anh/26-cho-chieu m=cho_chieu
+anh/27-cho-ngay m=cho_ngay
+anh/28-cho-dem m=cho_dem
+anh/29-cho-hen-gio m=cho_hen
+anh/30-cho-nhac m=cho_nhac
+anh/do-chinh canh=dusk&tatwake&do
+anh/do-nhac man=music&do
+anh/do-cai-dat man=set&do
+anh/do-thoai thoai=speak&cau=0&do
+nen/chieu canh=dusk&nen
+nen/ngay canh=day&nen
+nen/dem canh=night&nen
+nen/ngay-mua mai&nen
+nen/tl-chao m=chao&nen
+nen/tl-wifi m=wifi&nen
+nen/tl-mat-khau m=pw&nen
+nen/tl-noi m=noi&nen
+nen/tl-server m=server&nen
+nen/tl-noi-server m=noiserver&nen
+nen/tl-ma m=ma&nen
+nen/thuyen m=thuyen
+LIST

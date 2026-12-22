@@ -74,18 +74,24 @@ if(PLATFORM STREQUAL "board")
 endif()
 add_library(lvgl STATIC ${LVGL_SRC})
 target_include_directories(lvgl PUBLIC ${LVGL_DIR} ${CMAKE_CURRENT_SOURCE_DIR})
-target_compile_definitions(lvgl PUBLIC LV_CONF_INCLUDE_SIMPLE)
+target_compile_definitions(lvgl PUBLIC LV_CONF_INCLUDE_SIMPLE LV_INV_BUF_SIZE=96)   # 96: mưa làm mới từng vạch, đừng vẽ lại cả màn
 target_compile_options(lvgl PRIVATE -w)
 
-# Nhúng font thành mảng C
+# Nhúng font và ảnh nền thành mảng C
 set(FONT_C ${CMAKE_CURRENT_BINARY_DIR}/font_data.c)
 file(WRITE ${FONT_C} "#include <stddef.h>\n")
-foreach(pair "font_ttf:Montserrat-Medium.ttf" "icon_ttf:mdi-subset.ttf")
+foreach(pair "font_ttf:fonts/Montserrat-Medium.ttf" "icon_ttf:fonts/mdi-subset.ttf"
+  "scene_dusk:docs/giao-dien/nen/chieu.png" "scene_day:docs/giao-dien/nen/ngay.png"
+  "scene_night:docs/giao-dien/nen/dem.png" "scene_wet:docs/giao-dien/nen/ngay-mua.png"
+  "setup_hello:docs/giao-dien/nen/tl-chao.png" "setup_wifi:docs/giao-dien/nen/tl-wifi.png"
+  "setup_pass:docs/giao-dien/nen/tl-mat-khau.png" "setup_sail:docs/giao-dien/nen/tl-noi.png"
+  "setup_server:docs/giao-dien/nen/tl-server.png" "setup_sail2:docs/giao-dien/nen/tl-noi-server.png"
+  "setup_code:docs/giao-dien/nen/tl-ma.png" "boat:docs/giao-dien/nen/thuyen.png")
   string(REPLACE ":" ";" pair ${pair})
   list(GET pair 0 name)
-  list(GET pair 1 ttf)
-  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/fonts/${ttf})
-  file(READ fonts/${ttf} hex HEX)
+  list(GET pair 1 file)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/${file})
+  file(READ ${file} hex HEX)
   string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," bytes "${hex}")
   file(APPEND ${FONT_C} "const unsigned char ${name}_data[] = {${bytes}};\nconst size_t ${name}_size = sizeof(${name}_data);\n")
 endforeach()

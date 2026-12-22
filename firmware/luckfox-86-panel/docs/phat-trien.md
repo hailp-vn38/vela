@@ -60,10 +60,11 @@ Bản cho bo build bằng GCC ARM của Debian với `-static`, nên không cầ
 | Biến | Bản | Tác dụng |
 | --- | --- | --- |
 | `VELA_SERVER=host:cổng` | mọi bản | thay địa chỉ server đã lưu |
-| `VELA_OPEN=settings\|wifi\|server` | sim, bo | mở thẳng một màn |
+| `VELA_OPEN=music\|settings\|wifi\|server\|setup` | sim, bo | mở thẳng một màn |
 | `VELA_WIFI_PW=1` | sim, bo | vào màn Wi-Fi là mở luôn ô mật khẩu |
 | `VELA_DEVICE_ID` | sim, test | thay Device ID |
 | `VELA_TAP=1` | sim | tự chạm nút lúc khởi động |
+| `VELA_DEMO=mua,nhac,viec,hengio` | sim, bo | [chế độ demo](#chế-độ-demo) |
 | `VELA_SHOT=f.raw` | sim | chụp màn hình rồi thoát |
 | `VELA_SHOT_MS` | sim | chờ bao lâu mới chụp, mặc định 1500 |
 
@@ -81,21 +82,54 @@ Thử từ đánh thức với file ghi âm (WAV 16 kHz mono S16), in ra thời 
 ./build-test/test_wake_word ghi-am.wav
 ```
 
+## Thử thiết lập ban đầu
+
+Chạy sim khi chưa đặt địa chỉ server, hoặc ép mở:
+
+```bash
+VELA_OPEN=setup ./build-sim/vela-panel
+```
+
+Wi-Fi trên sim là giả, mật khẩu đúng là `12345678`. Để có server, chạy `python3 tests/mock_server.py 8000` rồi nhập `127.0.0.1`. Thêm `VELA_DEVICE_ID=wsclaim` để thấy màn mã rồi tự được nhận, `code` để ở lại màn mã, `denied` để bị từ chối.
+
+## Chế độ demo
+
+Xem các màn chưa có dữ liệu thật mà không cần server:
+
+```bash
+VELA_DEMO=mua,nhac,viec,hengio ./build-sim/vela-panel
+```
+
+Giá trị là các từ cách nhau bằng dấu phẩy: thời tiết `mua`, `may` hoặc `nang`; `nhac`; `viec` (lời nhắc); `hengio`; `cau1`…`cau9` (diễn ngay câu đó). Bấm nút micro để diễn lần lượt, trên sim bấm phím 1–9 để chọn câu:
+
+| Phím | Câu | Màn hình |
+| --- | --- | --- |
+| 1 | Mai trời có mưa không? | cảnh ngày mai |
+| 2 | Hẹn giờ mười phút | màu dâng kín màn, thêm ô hẹn giờ |
+| 3 | Tăng âm lượng lên | cột màu dâng tới mức mới |
+| 4 | Mở bài khác đi | màn nhạc |
+| 5 | Tắt nhạc | về màn chính, bỏ ô nhạc |
+| 6 | Mở cài đặt | màn cài đặt |
+| 7, 8 | Tắt, bật từ đánh thức | đổi thật và được lưu lại |
+| 9 | Về màn chính | màn chính |
+
+Kịch bản nằm ở `src/ui/demo.c`. Không đặt `VELA_DEMO` thì không phần nào của nó chạy.
+
 ## Thêm một màn
 
-1. Tạo `src/ui/<ten>.c`, cuối file khai báo `const screen_t screen_<ten> = { .title = "...", .create = create, .destroy = destroy };`.
+1. Tạo `src/ui/<ten>.c`, cuối file khai báo `const screen_t screen_<ten> = { .create = create, .destroy = destroy };`.
 2. Thêm tên vào dòng `extern` trong `src/ui/screens.h`.
 3. Mở bằng `screen_open(&screen_<ten>)`. CMake gom file theo mẫu, nên chạy lại script build là đủ.
 
 Quy tắc:
 
-- Nội dung bắt đầu từ `y = STATUS_H` (52), phía trên là thanh trạng thái.
+- Màn tự vẽ cả phần đầu, nút góc dùng `header_btn`.
 - `lv_timer` tự tạo thì xóa trong `destroy()`. Object do khung tự xóa.
 - Chỉ luồng chính gọi `lv_*`. Việc chậm (mạng, đọc thiết bị) đặt ở luồng khác.
-- Dùng `lbl`, `box`, `text_btn`, `icon_btn` trong `widgets.h` và màu trong `theme.h`.
+- Dùng `lbl`, `text_at`, `box` trong `widgets.h`; màn có nền cảnh và nút lớn thì dùng các hàm trong `setup.h`.
 - Chữ nhỏ nhất 20 px (`FONT_SMALL`). Chữ tràn thì rút gọn câu, không thu nhỏ font.
 
-`server_screen.c` là ví dụ ngắn nhất. Font icon đã cắt gọn: chỉ dùng được các tên có trong `src/platform/icons_table.c`.
+`music.c` là ví dụ ngắn. Font icon đã cắt gọn: chỉ dùng được các tên có trong `src/platform/icons_table.c`.
 
 ## Chụp màn hình và giả lập chạm trên bo
 

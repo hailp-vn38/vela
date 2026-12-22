@@ -6,6 +6,8 @@
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
 static voice_state_t state;
 static char notice[256];
+static voice_link_t link_state;
+static char link_text[256];
 static voice_line_t lines[VOICE_LOG];
 static int head, count;
 static uint32_t version, next_id;
@@ -52,6 +54,26 @@ void model_notice(const char *text)
     utf8_append(notice, sizeof(notice), text);
     version++;
     pthread_mutex_unlock(&mu);
+}
+
+void model_link(voice_link_t l, const char *text)
+{
+    pthread_mutex_lock(&mu);
+    if (link_state != l || strcmp(link_text, text)) {
+        link_state = l;
+        snprintf(link_text, sizeof(link_text), "%s", text);
+        version++;
+    }
+    pthread_mutex_unlock(&mu);
+}
+
+voice_link_t voice_link(char *text, size_t cap)
+{
+    pthread_mutex_lock(&mu);
+    voice_link_t l = link_state;
+    if (text) snprintf(text, cap, "%s", link_text);
+    pthread_mutex_unlock(&mu);
+    return l;
 }
 
 void model_add(bool from_user, const char *text)

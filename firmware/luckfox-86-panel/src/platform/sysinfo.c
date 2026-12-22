@@ -61,14 +61,6 @@ int sysinfo_wifi_link(char *ssid, int len, int *dbm, float *tx_mbit)
 #endif
 }
 
-int sysinfo_wifi_level(void)
-{
-    int dbm = 0;
-    if (!sysinfo_wifi_link(NULL, 0, &dbm, NULL)) return -1;
-    if (dbm == 0) return 2;
-    return dbm > -60 ? 3 : dbm > -70 ? 2 : dbm > -80 ? 1 : 0;
-}
-
 int sysinfo_ip(const char *ifname, char *out, int len)
 {
     struct ifaddrs *ifa, *i;

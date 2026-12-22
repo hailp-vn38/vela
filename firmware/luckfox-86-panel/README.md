@@ -43,6 +43,7 @@ tests/run.sh                                      # test lõi thoại với serv
 | --- | --- |
 | [docs/phan-cung.md](docs/phan-cung.md) | thông số, bảng chân, đầu nối, nguồn, âm thanh, mạng, cảnh báo |
 | [docs/kien-truc.md](docs/kien-truc.md) | các luồng, phiên thoại, âm thanh, hiển thị, dữ liệu lưu trên bo |
+| [docs/giao-dien.md](docs/giao-dien.md) | giao diện đã chốt: ảnh các màn, kích thước, màu, Orb, phần nào đã triển khai |
 | [docs/phat-trien.md](docs/phat-trien.md) | môi trường, vòng lặp làm việc, biến môi trường, thêm màn, chụp màn hình bo |
 | [docs/go-loi.md](docs/go-loi.md) | tra lỗi theo hiện tượng, cứu bo |
 

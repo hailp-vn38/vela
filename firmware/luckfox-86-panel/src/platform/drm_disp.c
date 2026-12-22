@@ -13,6 +13,7 @@
  *     chứa ảnh của 2 khung trước) từ shadow sang bộ đệm ẩn, gọi PAGE_FLIP, chờ sự kiện flip.
  * Lớp hiển thị duy nhất của VOP nhận XRGB8888 (XR24) - đúng định dạng 32 bit của LVGL. */
 #include "drm_disp.h"
+#include "src/display/lv_display_private.h"
 #include "src/misc/lv_area_private.h"
 #include <drm/drm.h>
 #include <errno.h>
@@ -27,7 +28,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define MAX_AREAS 32
+#define MAX_AREAS LV_INV_BUF_SIZE
 
 typedef struct { uint32_t handle, fb_id, pitch; uint64_t size; uint8_t *map; } dumb_t;
 

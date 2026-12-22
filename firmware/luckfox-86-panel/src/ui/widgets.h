@@ -6,7 +6,16 @@
 #include "lvgl.h"
 #include "theme.h"
 lv_obj_t *lbl(lv_obj_t *p, const lv_font_t *f, lv_color_t c, int x, int y, const char *t);
+/* như lbl, nhưng đặt theo đường chân chữ */
+lv_obj_t *text_at(lv_obj_t *p, const lv_font_t *f, lv_color_t c, int x, int baseline, const char *t);
 lv_obj_t *box(lv_obj_t *p, int w, int h, lv_color_t bg);
-lv_obj_t *icon_btn(lv_obj_t *p, const char *icon, lv_color_t bg, lv_color_t fg, int size, lv_event_cb_t cb);
-lv_obj_t *text_btn(lv_obj_t *p, const char *text, int w, lv_event_cb_t cb);
+/* bỏ màu riêng của nhãn: lấy theo màu chữ của khung chứa */
+lv_obj_t *ink(lv_obj_t *l);
+/* nút icon 84x84 không nền ở đầu màn */
+lv_obj_t *header_btn(lv_obj_t *p, int x, int y, const char *icon, lv_event_cb_t cb);
+/* nút micro để gọi khi đã tắt từ đánh thức; gọi update định kỳ, trả true nếu nút đang hiện */
+lv_obj_t *wake_mic(lv_obj_t *p, int x);
+bool wake_mic_update(lv_obj_t *b);
+/* trong sự kiện vẽ: tô một phần của object bo góc, góc của object vẫn bo đúng */
+void draw_part(lv_event_t *e, lv_color_t color, int radius, const lv_area_t *part);
 #endif

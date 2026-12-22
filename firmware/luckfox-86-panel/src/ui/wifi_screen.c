@@ -1,365 +1,267 @@
-/* Màn Wi-Fi (Cài đặt → Wi-Fi), theo ui/src/app/wifi_app.c của luckfox-86-panel-ui (MIT).
- * Giống điện thoại: thẻ mạng đang dùng ở trên, danh sách mạng xung quanh (mạnh -> yếu) bên dưới.
- *   - Chạm mạng mở hoặc mạng đã lưu: kết nối ngay.
- *   - Chạm mạng có khóa chưa lưu: hộp nhập mật khẩu + bàn phím (nút mắt để hiện mật khẩu).
- *   - Nhấn giữ mạng đã lưu (hoặc chạm mạng đang dùng): hỏi "Quên mạng".
- * Mọi lệnh wpa_cli chạy ở luồng nền (platform/wifi.c); timer 200 ms đọc kết quả khi wifi_version() đổi. */
+/* Màn Wi-Fi, dùng cả lúc thiết lập ban đầu và trong Cài đặt (ý tưởng luồng: ui/src/app/wifi_app.c của luckfox-86-panel-ui, MIT).
+ *   - Chạm mạng mở hoặc mạng đã lưu: kết nối ngay. Mạng có khóa chưa lưu: nhập mật khẩu.
+ *   - Chạm mạng đang dùng: lúc thiết lập thì đi tiếp, trong Cài đặt thì hỏi quên mạng. Nhấn giữ mạng đã lưu cũng hỏi quên.
+ * Mỗi trang (danh sách, mật khẩu, đang nối, quên mạng) dựng lại cả màn. Lệnh wpa_cli chạy ở luồng nền (platform/wifi.c);
+ * timer 200 ms đọc kết quả khi wifi_version() đổi. */
 #include "keyboard.h"
 #include "screens.h"
-#include "widgets.h"
+#include "setup.h"
 #include "wifi.h"
+#include "widgets.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-static lv_obj_t *root_obj, *cur_card, *list, *spin, *refresh_btn;
-static lv_obj_t *overlay;                 /* hộp thoại đang mở (mật khẩu / đang kết nối / quên mạng) */
-static lv_obj_t *ov_msg, *ov_spin, *ta, *eye_lbl;
+extern const unsigned char setup_wifi_data[], setup_pass_data[], setup_sail_data[];
+extern const size_t setup_wifi_size, setup_pass_size, setup_sail_size;
+
+#define ROW  lv_color_hex(0x332e63)
+#define KEY  lv_color_hex(0x17143a)
+#define SKY  lv_color_hex(0x8fd3ff)
+#define DARK lv_color_hex(0x1a1530)
+#define PASS_MIN 8                            /* WPA-PSK: 8-63 ký tự */
+
+typedef enum { PAGE_LIST, PAGE_PASS, PAGE_SAIL, PAGE_FORGET } page_t;
+
+static lv_obj_t *root_obj, *list, *refresh_btn, *ta, *go_btn, *eye_lbl;
 static lv_timer_t *timer;
-static uint32_t seen = (uint32_t)-1;
+static page_t page;
+static uint32_t seen;
 static wifi_net_t nets[WIFI_MAX_NETS];
 static int n_nets;
-static char sel_ssid[WIFI_SSID_MAX];     /* mạng đang thao tác */
-static bool waiting;                      /* đã gửi lệnh kết nối, chờ kết quả */
-static uint32_t result_at;                /* thời điểm hiện kết quả (để tự đóng) */
-static bool result_ok;
+static char sel_ssid[WIFI_SSID_MAX], note[96];            /* mạng đang thao tác; dòng báo lỗi ở trang danh sách */
+static bool wrong_pass;
 
-#define C_ROW  lv_color_hex(0x1c2138)
+static void build(void *unused);
 
-static const char *sig_icon(int dbm, bool lock)
+/* Dựng trang sau khi sự kiện hiện tại xong: nút đang bấm nằm trên trang sắp bị xóa */
+static void open_page(page_t p) { page = p; lv_async_call(build, NULL); }
+
+static void connect(const char *psk)
 {
-    static char buf[40];
-    int lv = dbm >= -55 ? 4 : dbm >= -65 ? 3 : dbm >= -75 ? 2 : 1;
-    snprintf(buf, sizeof(buf), "wifi-strength-%d%s", lv, lock ? "-lock" : "");
-    return buf;
-}
-
-/* ---------- hộp thoại ---------- */
-static void ov_close(void)
-{
-    if (overlay) { lv_obj_delete(overlay); overlay = NULL; }
-    ov_msg = ov_spin = ta = eye_lbl = NULL;
-}
-
-static lv_obj_t *ov_open(void)
-{
-    ov_close();
-    overlay = lv_obj_create(root_obj);
-    lv_obj_remove_style_all(overlay);
-    lv_obj_set_pos(overlay, 0, STATUS_H);
-    lv_obj_set_size(overlay, 720, 720 - STATUS_H);
-    lv_obj_set_style_bg_opa(overlay, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(overlay, lv_color_hex(0x0a0d18), 0);
-    lv_obj_add_flag(overlay, LV_OBJ_FLAG_CLICKABLE);       /* chặn chạm xuống danh sách bên dưới */
-    lv_obj_remove_flag(overlay, LV_OBJ_FLAG_SCROLLABLE);
-    return overlay;
-}
-
-static void show_progress(const char *text)
-{
-    lv_obj_t *o = ov_open();
-    ov_spin = lv_spinner_create(o);
-    lv_obj_set_size(ov_spin, 110, 110);
-    lv_obj_align(ov_spin, LV_ALIGN_CENTER, 0, -80);
-    lv_obj_set_style_arc_color(ov_spin, C_ACCENT, LV_PART_INDICATOR);
-    lv_obj_set_style_arc_color(ov_spin, C_LINE, 0);
-    lv_obj_set_style_arc_width(ov_spin, 10, 0);
-    lv_obj_set_style_arc_width(ov_spin, 10, LV_PART_INDICATOR);
-    ov_msg = lbl(o, FONT_BODY, C_TEXT, 0, 0, text);
-    lv_obj_set_width(ov_msg, 640);
-    lv_obj_set_style_text_align(ov_msg, LV_TEXT_ALIGN_CENTER, 0);
-    lv_label_set_long_mode(ov_msg, LV_LABEL_LONG_WRAP);
-    lv_obj_align(ov_msg, LV_ALIGN_CENTER, 0, 50);
-}
-
-static void do_connect(const char *psk)
-{
-    char t[120];
-    snprintf(t, sizeof(t), "Đang kết nối %s…", sel_ssid);
-    show_progress(t);
-    waiting = true;
+    note[0] = 0;
     wifi_connect(sel_ssid, psk);
+    open_page(PAGE_SAIL);
 }
 
-/* màu viền + quầng của ô mật khẩu (xanh = đang nhập, đỏ = lỗi); đặt cả cho FOCUSED để theme không đè */
-static void ta_mark(lv_color_t c)
+static void to_list(lv_event_t *e) { (void)e; open_page(PAGE_LIST); }
+
+static void page_title(const char *text)
 {
-    if (!ta) return;
-    lv_obj_set_style_border_color(ta, c, 0);
-    lv_obj_set_style_border_color(ta, c, LV_STATE_FOCUSED);
-    lv_obj_set_style_shadow_color(ta, c, 0);
-    lv_obj_set_style_shadow_color(ta, c, LV_STATE_FOCUSED);
+    header_btn(root_obj, 8, 8, "chevron-left", to_list);
+    lv_obj_t *t = setup_text(root_obj, 92, 55, text);
+    lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
+    lv_obj_set_size(t, 604, FONT_TITLE->line_height);
 }
 
-static void pw_ok(lv_event_t *e)
+/* ---------- mật khẩu ---------- */
+
+static void pass_go(lv_event_t *e)
 {
     (void)e;
-    if (!ta) return;
-    const char *p = lv_textarea_get_text(ta);
-    size_t n = strlen(p);
-    if (n < 8 || n > 63) {                       /* WPA-PSK: 8-63 ký tự */
-        ta_mark(C_BAD);
-        return;
-    }
     char psk[72];
-    snprintf(psk, sizeof(psk), "%s", p);
-    do_connect(psk);
+    snprintf(psk, sizeof(psk), "%s", lv_textarea_get_text(ta));
+    if (strlen(psk) < PASS_MIN) return;
+    connect(psk);
     memset(psk, 0, sizeof(psk));
 }
 
-static void pw_cancel(lv_event_t *e) { (void)e; ov_close(); }
-
-static void pw_eye(lv_event_t *e)
+static void pass_changed(lv_event_t *e)
 {
     (void)e;
-    if (!ta) return;
+    bool ok = strlen(lv_textarea_get_text(ta)) >= PASS_MIN;
+    lv_obj_set_style_bg_color(go_btn, ok ? lv_color_hex(0xffc15a) : ROW, 0);
+    lv_obj_set_style_text_color(go_btn, ok ? DARK : lv_color_hex(0x8f88bd), 0);
+}
+
+static void pass_eye(lv_event_t *e)
+{
+    (void)e;
     bool hidden = lv_textarea_get_password_mode(ta);
     lv_textarea_set_password_mode(ta, !hidden);
-    lv_label_set_text(eye_lbl, icon_utf8(hidden ? "eye-off" : "eye"));
+    lv_label_set_text(eye_lbl, icon_utf8(hidden ? "eye" : "eye-off"));
 }
 
-static void kb_event(lv_event_t *e)
+static void build_pass(void)
 {
-    lv_event_code_t c = lv_event_get_code(e);
-    if (c == LV_EVENT_READY) pw_ok(e);
-    else if (c == LV_EVENT_CANCEL) pw_cancel(e);
-}
-
-static void ta_changed(lv_event_t *e)
-{
-    (void)e;
-    if (!ta) return;
-    ta_mark(C_ACCENT);                                /* hết báo lỗi: về viền focus */
-}
-
-static void show_password(void)
-{
-    lv_obj_t *o = ov_open();
-    lv_obj_t *t = lbl(o, FONT_SMALL, C_DIM, 24, 16, "Nhập mật khẩu Wi-Fi");
-    (void)t;
-    lv_obj_t *s = lbl(o, FONT_TITLE, C_TEXT, 24, 44, sel_ssid);
-    lv_label_set_long_mode(s, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(s, 520);
-    icon_btn(o, "close", C_PANEL, C_TEXT, 64, pw_cancel);
-    lv_obj_align(lv_obj_get_child(o, -1), LV_ALIGN_TOP_RIGHT, -20, 16);
-
-    ta = lv_textarea_create(o);
-    lv_obj_set_pos(ta, 24, 100);
-    lv_obj_set_size(ta, 588, 72);
-    lv_textarea_set_one_line(ta, true);
+    char t[120];
+    snprintf(t, sizeof(t), "Mật khẩu của %s", sel_ssid);
+    setup_backdrop(root_obj, setup_pass_data, setup_pass_size);
+    page_title(wrong_pass ? "Sai mật khẩu, nhập lại nhé" : t);
+    ta = setup_input(root_obj, 112, 548, 104, 40, wrong_pass);
+    lv_obj_set_style_pad_right(ta, 92, 0);
     lv_textarea_set_password_mode(ta, true);
     lv_textarea_set_password_show_time(ta, 800);
     lv_textarea_set_max_length(ta, 63);
-    lv_textarea_set_placeholder_text(ta, "Mật khẩu (8-63 ký tự)");
-    textarea_style(ta);
-    lv_obj_set_style_shadow_width(ta, 16, 0);                        /* quầng sáng nhẹ quanh ô */
-    lv_obj_set_style_shadow_opa(ta, LV_OPA_50, 0);
-    ta_mark(C_ACCENT);                                               /* viền xanh = đang nhập */
-    lv_obj_add_event_cb(ta, ta_changed, LV_EVENT_VALUE_CHANGED, NULL);
-
-    lv_obj_t *eye = icon_btn(o, "eye", C_PANEL, C_TEXT, 72, pw_eye);
-    lv_obj_set_pos(eye, 624, 100);
+    lv_textarea_set_placeholder_text(ta, "Từ 8 ký tự");
+    lv_obj_t *eye = header_btn(root_obj, 486, 122, "eye-off", pass_eye);
+    lv_obj_set_style_text_color(eye, wrong_pass ? SETUP_INK : DARK, 0);
     eye_lbl = lv_obj_get_child(eye, 0);
-
-    lv_obj_align(text_btn(o, "Kết nối", 300, pw_ok), LV_ALIGN_TOP_MID, 0, 192);
-
-    lv_obj_t *kb = keyboard_create(o, ta);
-    lv_obj_add_event_cb(kb, kb_event, LV_EVENT_READY, NULL);
-    lv_obj_add_event_cb(kb, kb_event, LV_EVENT_CANCEL, NULL);
+    go_btn = setup_button(root_obj, 588, 112, 108, 104, ROW, pass_go);
+    lv_obj_center(ink(lbl(go_btn, icon_font(50), DARK, 0, 0, icon_utf8("arrow-right"))));
+    pass_changed(NULL);
+    lv_obj_add_event_cb(ta, pass_changed, LV_EVENT_VALUE_CHANGED, NULL);
+    keyboard_create(root_obj, ta, ROW, lv_color_hex(0x28245a), KEY);
 }
 
-static void forget_yes(lv_event_t *e)
+/* ---------- quên mạng ---------- */
+
+static void forget(lv_event_t *e)
 {
     (void)e;
     wifi_forget(sel_ssid);
-    ov_close();
-    lv_obj_remove_flag(spin, LV_OBJ_FLAG_HIDDEN);
+    open_page(PAGE_LIST);
 }
 
-static void show_forget(void)
+static void build_forget(void)
 {
-    lv_obj_t *o = ov_open();
-    lv_obj_t *ic = lbl(o, icon_font(96), C_ACCENT, 0, 0, icon_utf8("wifi"));
-    lv_obj_align(ic, LV_ALIGN_CENTER, 0, -150);
-    lv_obj_t *t = lbl(o, FONT_TITLE, C_TEXT, 0, 0, "");
-    lv_label_set_text_fmt(t, "Quên mạng \"%s\"?", sel_ssid);
-    lv_obj_set_width(t, 640);
-    lv_label_set_long_mode(t, LV_LABEL_LONG_WRAP);
-    lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_align(t, LV_ALIGN_CENTER, 0, -40);
-    lv_obj_t *d = lbl(o, FONT_SMALL, C_DIM, 0, 0, "Bảng sẽ xóa mật khẩu đã lưu của mạng này.");
-    lv_obj_align(d, LV_ALIGN_CENTER, 0, 10);
-    lv_obj_t *no = icon_btn(o, "close", C_PANEL, C_TEXT, 96, pw_cancel);
-    lv_obj_align(no, LV_ALIGN_CENTER, -90, 130);
-    lv_obj_t *yes = icon_btn(o, "check-circle", C_BAD, lv_color_hex(0x1a0b0b), 96, forget_yes);
-    lv_obj_align(yes, LV_ALIGN_CENTER, 90, 130);
+    setup_backdrop(root_obj, setup_pass_data, setup_pass_size);
+    page_title("Quên mạng này?");
+    setup_title(root_obj, 54, 38, 180, sel_ssid);
+    setup_text(root_obj, 40, 350, "Mật khẩu đã lưu sẽ bị xóa.");
+    lv_obj_t *no = setup_button(root_obj, 24, 592, 329, 104, ROW, to_list);
+    lv_obj_center(lbl(no, fonts_make(36), SETUP_INK, 0, 0, "Giữ lại"));
+    lv_obj_t *yes = setup_button(root_obj, 367, 592, 329, 104, SETUP_RED, forget);
+    lv_obj_center(lbl(yes, fonts_make(36), SETUP_INK, 0, 0, "Quên mạng"));
 }
 
 /* ---------- danh sách ---------- */
+
 static void row_click(lv_event_t *e)
 {
-    int i = (int)(intptr_t)lv_event_get_user_data(e);
-    if (i < 0 || i >= n_nets) return;
-    const wifi_net_t *n = &nets[i];
+    const wifi_net_t *n = &nets[(int)(intptr_t)lv_event_get_user_data(e)];
     snprintf(sel_ssid, sizeof(sel_ssid), "%s", n->ssid);
-    if (n->current) show_forget();
-    else if (!n->secured || n->saved) do_connect(NULL);
-    else show_password();
+    wrong_pass = false;
+    if (n->current && setup_running()) screen_open(&screen_server);
+    else if (n->current) open_page(PAGE_FORGET);
+    else if (!n->secured || n->saved) connect(NULL);
+    else open_page(PAGE_PASS);
 }
 
 static void row_long(lv_event_t *e)
 {
-    int i = (int)(intptr_t)lv_event_get_user_data(e);
-    if (i < 0 || i >= n_nets || !nets[i].saved) return;
-    snprintf(sel_ssid, sizeof(sel_ssid), "%s", nets[i].ssid);
-    show_forget();
-    lv_indev_wait_release(lv_indev_active());   /* nhả tay không thành cú chạm vào hộp thoại */
+    const wifi_net_t *n = &nets[(int)(intptr_t)lv_event_get_user_data(e)];
+    if (!n->saved) return;
+    snprintf(sel_ssid, sizeof(sel_ssid), "%s", n->ssid);
+    open_page(PAGE_FORGET);
+    lv_indev_wait_release(lv_indev_active());   /* nhả tay không thành cú chạm vào trang mới */
 }
 
-static void build_current(const wifi_status_t *st)
+static void add_row(int i, const char *ip)
 {
-    lv_obj_clean(cur_card);
-    if (st->connected) {
-        lbl(cur_card, icon_font(56), C_ACCENT, 20, 20, icon_utf8(sig_icon(st->signal ? st->signal : -60, false)));
-        lv_obj_t *s = lbl(cur_card, FONT_TITLE, C_TEXT, 96, 18, st->ssid);
-        lv_label_set_long_mode(s, LV_LABEL_LONG_DOT);
-        lv_obj_set_width(s, 560);
-        lv_obj_t *d = lbl(cur_card, FONT_SMALL, C_GOOD, 96, 60, "");
-        if (st->ip[0]) lv_label_set_text_fmt(d, "Đã kết nối · IP %s · %d dBm", st->ip, st->signal);
-        else lv_label_set_text(d, "Đã kết nối · đang xin IP…");
-    } else {
-        lbl(cur_card, icon_font(56), C_DIM, 20, 20, icon_utf8("wifi-strength-outline"));
-        lbl(cur_card, FONT_TITLE, C_TEXT, 96, 18, "Chưa kết nối");
-        lbl(cur_card, FONT_SMALL, C_DIM, 96, 60, "Chạm một mạng bên dưới để kết nối");
-    }
+    const wifi_net_t *n = &nets[i];
+    int dbm = n->signal;
+    char icon[24];
+    snprintf(icon, sizeof(icon), "wifi-strength-%d", dbm >= -55 ? 4 : dbm >= -65 ? 3 : dbm >= -75 ? 2 : 1);
+    lv_color_t text = n->current ? DARK : SETUP_INK;
+    lv_obj_t *r = box(list, 672, 92, n->current ? SKY : ROW);
+    lv_obj_set_style_radius(r, 28, 0);
+    lv_obj_set_style_opa(r, LV_OPA_70, LV_STATE_PRESSED);
+    lv_obj_add_flag(r, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(r, row_click, LV_EVENT_SHORT_CLICKED, (void *)(intptr_t)i);
+    lv_obj_add_event_cb(r, row_long, LV_EVENT_LONG_PRESSED, (void *)(intptr_t)i);
+    lv_obj_align(lbl(r, icon_font(44), n->current ? DARK : SKY, 0, 0, icon_utf8(icon)), LV_ALIGN_LEFT_MID, 28, 0);
+    lv_font_t *f = fonts_make(32);
+    lv_obj_t *s = lbl(r, f, text, 0, 0, n->ssid);
+    lv_label_set_long_mode(s, LV_LABEL_LONG_DOT);
+    lv_obj_set_size(s, n->current ? 350 : 490, f->line_height);
+    lv_obj_align(s, LV_ALIGN_LEFT_MID, 96, 0);
+    lv_obj_t *end = n->current ? lbl(r, FONT_BODY, text, 0, 0, ip[0] ? ip : "Đang dùng")
+                  : n->saved ? lbl(r, FONT_BODY, text, 0, 0, "Đã lưu")
+                  : n->secured ? lbl(r, icon_font(30), text, 0, 0, icon_utf8("lock")) : NULL;
+    if (!end) return;
+    lv_obj_set_style_text_opa(end, n->current ? LV_OPA_COVER : LV_OPA_60, 0);
+    lv_obj_align(end, LV_ALIGN_RIGHT_MID, -28, 0);
 }
 
-static void build_list(void)
+static void fill_list(const wifi_status_t *st, bool scanning)
 {
     int32_t y = lv_obj_get_scroll_y(list);
     lv_obj_clean(list);
-    int shown = 0;
-    for (int i = 0; i < n_nets; i++) {
-        const wifi_net_t *n = &nets[i];
-        lv_obj_t *r = box(list, 680, 84, C_ROW);
-        lv_obj_add_flag(r, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_set_style_bg_color(r, lv_color_hex(0x2a3152), LV_STATE_PRESSED);
-        if (n->current) { lv_obj_set_style_border_width(r, 2, 0); lv_obj_set_style_border_color(r, C_ACCENT, 0); }
-        lv_obj_add_event_cb(r, row_click, LV_EVENT_SHORT_CLICKED, (void *)(intptr_t)i);
-        lv_obj_add_event_cb(r, row_long, LV_EVENT_LONG_PRESSED, (void *)(intptr_t)i);
-        lv_obj_t *ic = lbl(r, icon_font(44), n->current ? C_ACCENT : C_TEXT, 20, 18, icon_utf8(sig_icon(n->signal, n->secured)));
-        (void)ic;
-        lv_obj_t *s = lbl(r, FONT_BODY, C_TEXT, 84, 12, n->ssid);
-        lv_label_set_long_mode(s, LV_LABEL_LONG_DOT);
-        lv_obj_set_width(s, 520);
-        lv_obj_t *d = lbl(r, FONT_SMALL, n->current ? C_GOOD : C_DIM, 84, 46, "");
-        lv_label_set_text_fmt(d, "%s%s · %d dBm", n->current ? "Đang dùng" : n->saved ? "Đã lưu" : n->secured ? "Có mật khẩu" : "Mạng mở",
-                              n->freq > 4000 ? " · 5 GHz" : "", n->signal);
-        lv_obj_t *ch = lbl(r, icon_font(36), C_DIM, 628, 24, icon_utf8("chevron-right"));
-        (void)ch;
-        shown++;
-    }
-    if (!shown) {
-        wifi_op_t op; wifi_get(NULL, 0, NULL, &op, NULL, 0);
-        lbl(list, FONT_BODY, C_DIM, 0, 0, op == WIFI_SCANNING ? "Đang quét mạng xung quanh…" : "Không thấy mạng nào. Chạm nút làm mới.");
-    }
+    for (int i = 0; i < n_nets; i++) add_row(i, st->ip);
+    if (!n_nets) setup_text(list, 0, 0, scanning ? "Đang tìm mạng quanh đây" : "Không thấy mạng nào");
     lv_obj_update_layout(list);
     lv_obj_scroll_to_y(list, y, LV_ANIM_OFF);
+    lv_obj_set_style_opa(refresh_btn, scanning ? LV_OPA_40 : LV_OPA_COVER, 0);
 }
 
-static void refresh_click(lv_event_t *e)
+static void rescan(lv_event_t *e) { (void)e; wifi_scan(); }
+static void leave(lv_event_t *e) { (void)e; screen_open(&screen_settings); }
+
+static void build_list(void)
 {
-    (void)e;
-    wifi_scan();
-    lv_obj_remove_flag(spin, LV_OBJ_FLAG_HIDDEN);
+    bool back = !setup_running();
+    setup_backdrop(root_obj, setup_wifi_data, setup_wifi_size);
+    if (back) header_btn(root_obj, 8, 40, "chevron-left", leave);
+    lv_obj_set_width(setup_title(root_obj, 76, back ? 88 : 36, 117, "Chọn Wi-Fi"), 530);
+    if (note[0]) setup_text(root_obj, back ? 92 : 42, 168, note);
+    refresh_btn = header_btn(root_obj, 624, 0, "refresh", rescan);
+
+    list = lv_obj_create(root_obj);
+    lv_obj_remove_style_all(list);
+    lv_obj_set_pos(list, 0, 264);
+    lv_obj_set_size(list, 720, 456);
+    lv_obj_set_style_pad_hor(list, 24, 0);
+    lv_obj_set_style_pad_ver(list, 12, 0);
+    lv_obj_set_style_pad_row(list, 12, 0);
+    lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_scroll_dir(list, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_OFF);
+}
+
+/* ---------- */
+
+static void sync(void)
+{
+    wifi_status_t st;
+    wifi_op_t op;
+    char msg[128];
+    seen = wifi_version();
+    n_nets = wifi_get(nets, WIFI_MAX_NETS, &st, &op, msg, sizeof(msg));
+    if (page == PAGE_LIST) fill_list(&st, op == WIFI_SCANNING);
+    if (page != PAGE_SAIL || (op != WIFI_OK && op != WIFI_FAIL)) return;
+    wifi_clear_result();
+    if (op == WIFI_OK && setup_running()) { screen_open(&screen_server); return; }
+    wrong_pass = op == WIFI_FAIL && strstr(msg, "Sai mật khẩu");
+    if (op == WIFI_FAIL) snprintf(note, sizeof(note), "%s", msg);
+    open_page(wrong_pass ? PAGE_PASS : PAGE_LIST);
+}
+
+static void build(void *unused)
+{
+    (void)unused;
+    if (!root_obj) return;                    /* đã rời màn này */
+    lv_obj_clean(root_obj);
+    if (page == PAGE_PASS) build_pass();
+    else if (page == PAGE_SAIL) setup_sail(root_obj, setup_sail_data, setup_sail_size, 0x15122f, 0xff8d5c, sel_ssid, "Đang kết nối Wi-Fi");
+    else if (page == PAGE_FORGET) build_forget();
+    else build_list();
+    sync();
 }
 
 static void tick(lv_timer_t *t)
 {
     (void)t;
-    if (result_at && lv_tick_elaps(result_at) > (result_ok ? 1800u : 2600u)) {   /* tự đóng thông báo kết quả */
-        result_at = 0;
-        ov_close();
-    }
-    uint32_t v = wifi_version();
-    if (v == seen) return;
-    seen = v;
-    wifi_status_t st; wifi_op_t op; char msg[128];
-    n_nets = wifi_get(nets, WIFI_MAX_NETS, &st, &op, msg, sizeof(msg));
-    if (op == WIFI_SCANNING || op == WIFI_CONNECTING) lv_obj_remove_flag(spin, LV_OBJ_FLAG_HIDDEN);
-    else lv_obj_add_flag(spin, LV_OBJ_FLAG_HIDDEN);
-    build_current(&st);
-    if (op != WIFI_CONNECTING) build_list();
-    if (waiting && (op == WIFI_OK || op == WIFI_FAIL)) {        /* có kết quả kết nối */
-        waiting = false;
-        result_ok = op == WIFI_OK;
-        bool wrong_pw = !result_ok && strstr(msg, "Sai mật khẩu");
-        wifi_clear_result();
-        if (wrong_pw) {                                         /* mở lại hộp mật khẩu, báo đỏ */
-            show_password();
-            lv_textarea_set_placeholder_text(ta, "Sai mật khẩu, nhập lại");
-            ta_mark(C_BAD);
-            lv_obj_set_style_text_color(ta, C_BAD, LV_PART_TEXTAREA_PLACEHOLDER);
-            return;
-        }
-        if (ov_spin) lv_obj_add_flag(ov_spin, LV_OBJ_FLAG_HIDDEN);
-        if (ov_msg) {
-            lv_label_set_text(ov_msg, msg);
-            lv_obj_set_style_text_color(ov_msg, result_ok ? C_GOOD : C_BAD, 0);
-            lv_obj_t *ic = lbl(overlay, icon_font(110), result_ok ? C_GOOD : C_BAD, 0, 0,
-                               icon_utf8(result_ok ? "check-circle" : "alert-circle"));
-            lv_obj_align(ic, LV_ALIGN_CENTER, 0, -80);
-        }
-        result_at = lv_tick_get();
-    }
+    if (wifi_version() != seen) sync();
 }
 
-static void wf_create(lv_obj_t *root)
+static void create(lv_obj_t *root)
 {
     root_obj = root;
-    lv_obj_t *title = lbl(root, FONT_TITLE, C_TEXT, 24, STATUS_H + 14, "Wi-Fi");
-    (void)title;
-    spin = lv_spinner_create(root);
-    lv_obj_set_size(spin, 44, 44);
-    lv_obj_set_pos(spin, 560, STATUS_H + 12);
-    lv_obj_set_style_arc_color(spin, C_ACCENT, LV_PART_INDICATOR);
-    lv_obj_set_style_arc_color(spin, C_LINE, 0);
-    lv_obj_set_style_arc_width(spin, 6, 0);
-    lv_obj_set_style_arc_width(spin, 6, LV_PART_INDICATOR);
-    refresh_btn = icon_btn(root, "refresh", C_PANEL, C_TEXT, 64, refresh_click);
-    lv_obj_set_pos(refresh_btn, 632, STATUS_H + 2);
-
-    cur_card = box(root, 680, 104, C_PANEL);
-    lv_obj_set_pos(cur_card, 20, STATUS_H + 76);
-    lv_obj_remove_flag(cur_card, LV_OBJ_FLAG_CLICKABLE);
-
-    lbl(root, FONT_SMALL, C_DIM, 24, STATUS_H + 194, "Mạng xung quanh · nhấn giữ mạng đã lưu để quên");
-
-    list = lv_obj_create(root);
-    lv_obj_remove_style_all(list);
-    lv_obj_set_pos(list, 0, STATUS_H + 226);
-    lv_obj_set_size(list, 720, 720 - STATUS_H - 226);
-    lv_obj_set_style_pad_hor(list, 20, 0);
-    lv_obj_set_style_pad_bottom(list, 16, 0);
-    lv_obj_set_style_pad_row(list, 10, 0);
-    lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_scroll_dir(list, LV_DIR_VER);
-    lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_ACTIVE);
-
-    seen = (uint32_t)-1;
-    waiting = false; result_at = 0; overlay = NULL;
-    wifi_set_active(true);                    /* quét ngay + cập nhật trạng thái mỗi 3 s */
+    note[0] = 0;
+    page = PAGE_LIST;
+    wifi_clear_result();
+    wifi_set_active(true);                    /* quét ngay, cập nhật trạng thái mỗi 3 giây */
+    if (getenv("VELA_WIFI_PW")) { snprintf(sel_ssid, sizeof(sel_ssid), "Nhà mình"); page = PAGE_PASS; }   /* chụp màn hình thử */
+    build(NULL);
     timer = lv_timer_create(tick, 200, NULL);
-    tick(NULL);
-    if (getenv("VELA_WIFI_PW")) { snprintf(sel_ssid, sizeof(sel_ssid), "MyWiFi"); show_password(); }   /* chụp màn hình thử */
 }
 
-static void wf_destroy(void)
+static void destroy(void)
 {
     wifi_set_active(false);
-    if (timer) { lv_timer_delete(timer); timer = NULL; }
-    overlay = NULL; ov_msg = ov_spin = ta = eye_lbl = NULL;
-    list = cur_card = spin = refresh_btn = root_obj = NULL;
+    lv_timer_delete(timer);
+    root_obj = NULL;
 }
 
-const screen_t screen_wifi = { .title = "Wi-Fi", .create = wf_create, .destroy = wf_destroy };
+const screen_t screen_wifi = { .create = create, .destroy = destroy };

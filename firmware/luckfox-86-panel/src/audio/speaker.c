@@ -16,7 +16,7 @@ static uint8_t ring[RING][OPUS_PACKET_MAX];
 static int ring_len[RING], head, count;
 static bool ended = true, playing;
 static unsigned generation;                   /* tăng khi abort: luồng phát bỏ gói đang cầm */
-static atomic_int volume = -1;
+static atomic_int volume = -1, level;
 static void (*done)(void);
 
 static void scale(int16_t *s, int n)
@@ -52,10 +52,12 @@ static void play_turn(OpusDecoder *dec, unsigned gen)
     for (int n; (n = next_packet(gen, pkt)) > 0; ) {
         int s = opus_decode(dec, pkt, n, pcm, SPK_FRAME * 2, 0);
         if (s <= 0 || !ok) continue;          /* loa hỏng: vẫn rút hết hàng đợi để phiên không kẹt */
+        level = pcm_level(pcm, s);            /* trước khi chỉnh âm lượng */
         scale(pcm, s);
         ok = pcm_out_write(pcm, s);
     }
     pcm_out_close();
+    level = 0;
 }
 
 static void *speaker_thread(void *arg)
@@ -130,6 +132,8 @@ bool speaker_idle(void)
     pthread_mutex_unlock(&mu);
     return idle;
 }
+
+int speaker_level(void) { return level; }
 
 int speaker_volume(void)
 {

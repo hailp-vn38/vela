@@ -1,4 +1,7 @@
 #include "widgets.h"
+#include "demo.h"
+#include "screens.h"
+#include "voice.h"
 
 lv_obj_t *lbl(lv_obj_t *p, const lv_font_t *f, lv_color_t c, int x, int y, const char *t)
 {
@@ -8,6 +11,11 @@ lv_obj_t *lbl(lv_obj_t *p, const lv_font_t *f, lv_color_t c, int x, int y, const
     lv_label_set_text(l, t ? t : "");
     lv_obj_set_pos(l, x, y);
     return l;
+}
+
+lv_obj_t *text_at(lv_obj_t *p, const lv_font_t *f, lv_color_t c, int x, int baseline, const char *t)
+{
+    return lbl(p, f, c, x, baseline - (f->line_height - f->base_line), t);
 }
 
 lv_obj_t *box(lv_obj_t *p, int w, int h, lv_color_t bg)
@@ -22,24 +30,56 @@ lv_obj_t *box(lv_obj_t *p, int w, int h, lv_color_t bg)
     return o;
 }
 
-lv_obj_t *icon_btn(lv_obj_t *p, const char *icon, lv_color_t bg, lv_color_t fg, int size, lv_event_cb_t cb)
+lv_obj_t *ink(lv_obj_t *l)
 {
-    lv_obj_t *b = box(p, size, size, bg);
-    lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_color(b, lv_color_lighten(bg, 40), LV_STATE_PRESSED);
-    lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_center(lbl(b, icon_font(size / 2 + 6), fg, 0, 0, icon_utf8(icon)));
-    if (cb) lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_remove_local_style_prop(l, LV_STYLE_TEXT_COLOR, 0);
+    return l;
+}
+
+lv_obj_t *header_btn(lv_obj_t *p, int x, int y, const char *icon, lv_event_cb_t cb)
+{
+    lv_obj_t *b = lv_obj_create(p);
+    lv_obj_remove_style_all(b);
+    lv_obj_set_size(b, 84, 84);
+    lv_obj_set_pos(b, x, y);
+    lv_obj_remove_flag(b, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_opa(b, LV_OPA_50, LV_STATE_PRESSED);
+    lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_center(ink(lbl(b, icon_font(42), C_TEXT, 0, 0, icon_utf8(icon))));
     return b;
 }
 
-lv_obj_t *text_btn(lv_obj_t *p, const char *text, int w, lv_event_cb_t cb)
+static void call(lv_event_t *e) { (void)e; talk_call(); }
+
+lv_obj_t *wake_mic(lv_obj_t *p, int x)
 {
-    lv_obj_t *b = box(p, w, 64, C_ACCENT);
-    lv_obj_set_style_radius(b, 12, 0);
-    lv_obj_set_style_bg_color(b, lv_color_lighten(C_ACCENT, 60), LV_STATE_PRESSED);
-    lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, NULL);
-    lv_obj_center(lbl(b, FONT_BODY, lv_color_hex(0x0b1020), 0, 0, text));
+    lv_obj_t *b = header_btn(p, x, 0, "microphone", call);
+    wake_mic_update(b);
     return b;
+}
+
+bool wake_mic_update(lv_obj_t *b)
+{
+    bool on = !voice_wake_enabled() || demo_on();                    /* demo: luôn cần chỗ bấm để diễn */
+    if (on == lv_obj_has_flag(b, LV_OBJ_FLAG_HIDDEN)) {
+        if (on) lv_obj_remove_flag(b, LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_add_flag(b, LV_OBJ_FLAG_HIDDEN);
+    }
+    return on;
+}
+
+void draw_part(lv_event_t *e, lv_color_t color, int radius, const lv_area_t *part)
+{
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a, old = layer->_clip_area;
+    lv_area_t clip = { LV_MAX(part->x1, old.x1), LV_MAX(part->y1, old.y1), LV_MIN(part->x2, old.x2), LV_MIN(part->y2, old.y2) };
+    if (clip.x1 > clip.x2 || clip.y1 > clip.y2) return;
+    lv_draw_rect_dsc_t d;
+    lv_draw_rect_dsc_init(&d);
+    d.bg_color = color;
+    d.radius = radius;
+    lv_obj_get_coords(lv_event_get_target_obj(e), &a);
+    layer->_clip_area = clip;
+    lv_draw_rect(layer, &d, &a);
+    layer->_clip_area = old;
 }

@@ -3,7 +3,7 @@
 extern const unsigned char font_ttf_data[];
 extern const size_t font_ttf_size;
 
-lv_font_t *FONT_SMALL, *FONT_BODY, *FONT_TITLE, *FONT_BIG;
+lv_font_t *FONT_SMALL, *FONT_BODY, *FONT_TITLE;
 
 /* Bọc font TTF: mã trong vùng Private Use (LV_SYMBOL_* = U+F000..F8FF) trả về "không có"
  * ngay để LVGL dùng font fallback; tránh tiny_ttf in "cache not allocated" mỗi lần vẽ. */
@@ -34,14 +34,14 @@ static const lv_font_t *builtin_for(int px)
 
 lv_font_t *icon_font(int px)
 {
-    static struct { int px; lv_font_t *f; } cache[12];
-    for (int i = 0; i < 12; i++) if (cache[i].px == px) return cache[i].f;
+    static struct { int px; lv_font_t *f; } cache[24];
+    for (int i = 0; i < 24; i++) if (cache[i].px == px) return cache[i].f;
     lv_font_t *f = lv_tiny_ttf_create_data(icon_ttf_data, icon_ttf_size, px);
     if (!f) return (lv_font_t *)builtin_for(px);
     icon_get_dsc = f->get_glyph_dsc;
     f->get_glyph_dsc = icon_dsc;
     f->fallback = builtin_for(px);
-    for (int i = 0; i < 12; i++) if (!cache[i].px) { cache[i].px = px; cache[i].f = f; break; }
+    for (int i = 0; i < 24; i++) if (!cache[i].px) { cache[i].px = px; cache[i].f = f; break; }
     return f;
 }
 
@@ -61,8 +61,14 @@ void fonts_init(void)
     FONT_SMALL = make(20, &lv_font_montserrat_20);
     FONT_BODY  = make(24, &lv_font_montserrat_24);
     FONT_TITLE = make(30, &lv_font_montserrat_28);
-    FONT_BIG   = make(40, &lv_font_montserrat_40);
 }
 
-lv_font_t *fonts_make(int px) { return make(px, &lv_font_montserrat_40); }
+lv_font_t *fonts_make(int px)
+{
+    static struct { int px; lv_font_t *f; } cache[32];
+    int i = 0;
+    while (i < 31 && cache[i].px && cache[i].px != px) i++;
+    if (cache[i].px != px) { cache[i].px = px; cache[i].f = make(px, &lv_font_montserrat_40); }
+    return cache[i].f;
+}
 

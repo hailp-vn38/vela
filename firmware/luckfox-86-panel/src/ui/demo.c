@@ -1,0 +1,170 @@
+#include "demo.h"
+#include "answer.h"
+#include "home_data.h"
+#include "model.h"
+#include "screens.h"
+#include "speaker.h"
+#include "voice.h"
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define SONGS 2
+#define SCENES 9
+
+static const struct { const char *title, *artist; uint32_t color, accent; int length; } SONG[SONGS] = {
+    { "Đêm trên vịnh", "Sóng Đêm", 0xc23a3f, 0xffc15a, 256 },
+    { "Gió mùa về", "Mây Trắng", 0x1c6b80, 0xf2e3c4, 214 },
+};
+
+static bool enabled;
+static int song, next, playing = -1;
+static uint32_t started;
+
+/* ---- dữ liệu mẫu ---- */
+
+static void weather(int temp, sky_t sky, const char *text)
+{
+    home_data.weather.on = true;
+    home_data.weather.temp = temp;
+    home_data.weather.sky = sky;
+    lv_strcpy(home_data.weather.text, text);
+}
+
+static void play_song(int n, int played)
+{
+    song = n % SONGS;
+    home_data.music.on = true;
+    home_data.music.color = SONG[song].color;
+    home_data.music.accent = SONG[song].accent;
+    home_data.music.start = time(NULL) - played;
+    home_data.music.length = SONG[song].length;
+    lv_strcpy(home_data.music.title, SONG[song].title);
+    lv_strcpy(home_data.music.artist, SONG[song].artist);
+}
+
+static void count_down(int left, int total)
+{
+    home_data.countdown.on = true;
+    home_data.countdown.end = time(NULL) + left;
+    home_data.countdown.total = total;
+    lv_strcpy(home_data.countdown.text, "Luộc trứng");
+}
+
+/* ---- các phiên thoại diễn sẵn: việc làm khi bắt đầu trả lời ---- */
+
+static void do_weather(void)
+{
+    home_data.forecast.temp = 22;
+    home_data.forecast.sky = SKY_RAIN;
+    lv_strcpy(home_data.forecast.day, "Ngày mai");
+    lv_strcpy(home_data.forecast.text, "Sáng mưa nhỏ, trưa tạnh");
+    answer_forecast();
+}
+
+static void do_timer(void) { count_down(600, 600); answer_level("10:00", "Luộc trứng", 0x23785d, 0, 100); }
+
+static void do_volume(void)
+{
+    char pct[8];
+    int from = speaker_volume(), to = from >= 100 ? 30 : LV_MIN(from + 15, 100);
+    speaker_set_volume(to, false);
+    lv_snprintf(pct, sizeof(pct), "%d%%", to);
+    answer_level(pct, "Âm lượng", 0x2468a6, from, to);
+}
+
+static void do_next_song(void) { play_song(song + 1, 0); screen_open(&screen_music); }
+static void do_stop_music(void) { home_data.music.on = false; screen_open(&screen_home); }
+static void do_settings(void) { screen_open(&screen_settings); }
+static void do_wake_off(void) { voice_set_wake(false); }
+static void do_wake_on(void) { voice_set_wake(true); }
+static void do_home(void) { screen_open(&screen_home); }
+
+static const struct { const char *ask, *reply; void (*act)(void); } SCENE[SCENES] = {
+    { "Mai trời có mưa không?", "Sáng mai có mưa nhỏ, đến trưa thì tạnh. Bạn nhớ mang theo ô.", do_weather },
+    { "Hẹn giờ mười phút luộc trứng", "Được rồi, mười phút nữa mình gọi bạn.", do_timer },
+    { "Tăng âm lượng lên", "Mình chỉnh âm lượng rồi nhé.", do_volume },
+    { "Mở bài khác đi", "Mình mở bài khác nhé.", do_next_song },
+    { "Tắt nhạc", "Mình tắt nhạc rồi.", do_stop_music },
+    { "Mở cài đặt", "Đây là phần cài đặt.", do_settings },
+    { "Tắt từ đánh thức", "Muốn gọi mình, bạn bấm micro ở góc trên nhé.", do_wake_off },
+    { "Bật từ đánh thức", "Từ giờ bạn cứ gọi Alexa.", do_wake_on },
+    { "Về màn chính", "Vâng.", do_home },
+};
+
+static int words(const char *s)
+{
+    int n = 1;
+    for (; *s; s++) n += *s == ' ';
+    return n;
+}
+
+static void stop(void)
+{
+    playing = -1;
+    model_state(VOICE_IDLE);
+}
+
+static void tick(lv_timer_t *t)
+{
+    (void)t;
+    if (home_data.music.on && time(NULL) - home_data.music.start >= home_data.music.length) play_song(song + 1, 0);
+    if (playing < 0) return;
+    uint32_t ms = lv_tick_elaps(started);
+    voice_state_t s = voice_get(NULL, 0);
+    if (s == VOICE_LISTENING && ms >= 2000) {
+        model_add(true, SCENE[playing].ask);
+        model_state(VOICE_THINKING);
+    } else if (s == VOICE_THINKING && ms >= 3100) {
+        model_add(false, SCENE[playing].reply);
+        model_state(VOICE_SPEAKING);
+        SCENE[playing].act();
+    } else if (s == VOICE_SPEAKING && ms >= 4600 + 270 * (uint32_t)words(SCENE[playing].reply)) stop();
+}
+
+void demo_play(int n)
+{
+    if (!enabled || n < 1 || n > SCENES || (playing < 0 && voice_get(NULL, 0) != VOICE_IDLE)) return;
+    playing = n - 1;
+    next = n % SCENES;
+    started = lv_tick_get();
+    model_notice("");
+    model_state(VOICE_LISTENING);
+}
+
+bool demo_call(void)
+{
+    if (!enabled || (playing < 0 && voice_get(NULL, 0) != VOICE_IDLE)) return false;
+    if (playing >= 0) stop();
+    else demo_play(next + 1);
+    return true;
+}
+
+bool demo_on(void) { return enabled; }
+
+int demo_level(void)
+{
+    if (playing < 0) return -1;
+    float t = (float)lv_tick_elaps(started);
+    return (int)(35 + 60 * fabsf(sinf(t / 170) * sinf(t / 410)));
+}
+
+void demo_init(const char *what)
+{
+    if (!what) return;
+    enabled = true;
+    if (strstr(what, "mua")) weather(19, SKY_RAIN, "Mưa nhỏ");
+    if (strstr(what, "may")) weather(22, SKY_CLOUDY, "Nhiều mây");
+    if (strstr(what, "nang")) weather(27, SKY_CLEAR, "Trời nắng");
+    if (strstr(what, "nhac")) play_song(0, 100);
+    if (strstr(what, "viec")) {
+        home_data.reminder.on = true;
+        lv_strcpy(home_data.reminder.at, "18:00");
+        lv_strcpy(home_data.reminder.text, "Uống thuốc");
+    }
+    if (strstr(what, "hengio")) count_down(473, 600);
+    lv_timer_create(tick, 50, NULL);
+    const char *scene = strstr(what, "cau");
+    if (scene) demo_play(atoi(scene + 3));
+}

@@ -9,6 +9,8 @@
 #define MIC_FRAME (MIC_RATE * 60 / 1000)      /* 60 ms, theo WebSocket Voice Protocol V1 */
 #define SPK_FRAME (SPK_RATE * 60 / 1000)
 
+int  pcm_level(const int16_t *s, int n);     /* độ to 0..100, cho Orb (mic.c) */
+
 bool pcm_out_open(void);
 bool pcm_out_write(const int16_t *s, int n);  /* chặn theo nhịp phát; false = thiết bị hỏng hoặc bị ngắt */
 void pcm_out_close(void);                     /* chờ phát hết rồi đóng */

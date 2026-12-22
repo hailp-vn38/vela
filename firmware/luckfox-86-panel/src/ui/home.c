@@ -1,0 +1,110 @@
+/* Màn chính: cảnh vịnh đổi theo giờ và thời tiết, giờ lớn, các ô nhạc / lời nhắc / hẹn giờ.
+ * Thiết kế: docs/giao-dien.md. Lúc thoại, lớp thoại (talk.c) nổi lên trên và khu ô tạm ẩn. */
+#include "home_data.h"
+#include "screens.h"
+#include "sysinfo.h"
+#include "tiles.h"
+#include "voice.h"
+#include "widgets.h"
+
+static lv_obj_t *wifi_icon, *wifi_name, *temp_lbl, *sky_lbl, *mic_btn, *time_lbl, *date_lbl;
+static lv_timer_t *timer;
+
+static void set_text(lv_obj_t *l, const char *t)
+{
+    if (lv_strcmp(lv_label_get_text(l), t)) lv_label_set_text(l, t);
+}
+
+static void show(lv_obj_t *o, bool on)
+{
+    if (on == !lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) return;
+    if (on) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void update_clock(lv_obj_t *root)
+{
+    static const char *const DAY[] = { "Chủ nhật", "Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy" };
+    time_t now = time(NULL);
+    struct tm tm;
+    char text[48];
+    localtime_r(&now, &tm);
+    bool known = tm.tm_year + 1900 >= 2024;                          /* chưa có giờ NTP/RTC thì để trống */
+    bool ahead = home_data.forecast.on;                              /* đang trả lời thời tiết: cả màn là dự báo */
+    if (ahead) lv_snprintf(text, sizeof(text), "%d°", home_data.forecast.temp);
+    else lv_snprintf(text, sizeof(text), "%02d:%02d", tm.tm_hour, tm.tm_min);
+    set_text(time_lbl, known || ahead ? text : "--:--");
+    lv_snprintf(text, sizeof(text), "%s, %d tháng %d", DAY[tm.tm_wday], tm.tm_mday, tm.tm_mon + 1);
+    set_text(date_lbl, ahead ? home_data.forecast.text : known ? text : "");
+
+    sky_t sky = ahead ? home_data.forecast.sky : home_data.weather.on ? home_data.weather.sky : SKY_CLEAR;
+    scene_t s = scene_for(known && !ahead ? tm.tm_hour : 12, sky);
+    scene_set(s, sky == SKY_RAIN);
+    if (!lv_color_eq(lv_obj_get_style_text_color(root, 0), scene_ink(s))) lv_obj_set_style_text_color(root, scene_ink(s), 0);
+}
+
+static void update_header(void)
+{
+    char text[64];
+    bool wifi = sysinfo_wifi_link(text, sizeof(text), NULL, NULL);
+    set_text(wifi_icon, icon_utf8(wifi ? "wifi" : "wifi-off"));
+    set_text(wifi_name, wifi ? text : "Chưa có mạng");
+
+    bool mic = wake_mic_update(mic_btn), ahead = home_data.forecast.on;
+    show(temp_lbl, home_data.weather.on && !ahead);
+    show(sky_lbl, home_data.weather.on || ahead);
+    if (!home_data.weather.on && !ahead) return;
+    set_text(sky_lbl, ahead ? home_data.forecast.day : home_data.weather.text);
+    lv_snprintf(text, sizeof(text), "%d°", home_data.weather.temp);
+    set_text(temp_lbl, text);
+    lv_obj_update_layout(sky_lbl);
+    int right = mic ? 536 : 612, sky_w = lv_obj_get_width(sky_lbl);
+    lv_obj_set_x(sky_lbl, right - sky_w);
+    lv_obj_set_x(temp_lbl, right - sky_w - 10 - lv_obj_get_width(temp_lbl));
+}
+
+static void tick(lv_timer_t *t)
+{
+    static uint32_t last;
+    static bool ahead;
+    bool talking = voice_get(NULL, 0) != VOICE_IDLE;
+    if (!t || lv_tick_elaps(last) >= 500 || ahead != home_data.forecast.on) {
+        ahead = home_data.forecast.on;
+        last = lv_tick_get();
+        update_clock(lv_obj_get_parent(time_lbl));
+        update_header();
+    }
+    bool any = tiles_update();
+    tiles_show(!talking);
+    scene_cover(any && !talking);
+}
+
+static void open_settings(lv_event_t *e) { (void)e; screen_open(&screen_settings); }
+
+static void create(lv_obj_t *root)
+{
+    scene_create(root);
+    wifi_icon = ink(lbl(root, icon_font(34), C_TEXT, 40, 20, ""));
+    wifi_name = ink(text_at(root, FONT_BODY, C_TEXT, 86, 46, ""));
+    lv_label_set_long_mode(wifi_name, LV_LABEL_LONG_DOT);
+    lv_obj_set_size(wifi_name, 230, FONT_BODY->line_height);
+    temp_lbl = ink(text_at(root, fonts_make(42), C_TEXT, 0, 56, ""));
+    sky_lbl = ink(text_at(root, FONT_BODY, C_TEXT, 0, 52, ""));
+    mic_btn = wake_mic(root, 544);
+    header_btn(root, 624, 0, "cog-outline", open_settings);
+    time_lbl = ink(text_at(root, fonts_make(206), C_TEXT, 32, 246, ""));
+    lv_obj_set_style_text_letter_space(time_lbl, -9, 0);
+    date_lbl = ink(text_at(root, FONT_TITLE, C_TEXT, 40, 304, ""));
+    tiles_create(root);
+    tick(NULL);
+    timer = lv_timer_create(tick, 100, NULL);
+}
+
+static void destroy(void)
+{
+    lv_timer_delete(timer);
+    tiles_destroy();
+    scene_destroy();
+}
+
+const screen_t screen_home = { .create = create, .destroy = destroy };

@@ -19,5 +19,11 @@ void voice_set_wake(bool on);
 uint32_t voice_version(void);
 /* notice: thông báo/lỗi gần nhất, rỗng nếu không có */
 voice_state_t voice_get(char *notice, size_t cap);
+/* Kiểm tra server đã lưu: có nối được không, thiết bị đã được nhận chưa. Còn chờ nhập mã thì tự hỏi lại tới khi
+ * được nhận (LINK_OK) hoặc gọi voice_check(false). Phiên thoại gặp mã đăng ký cũng tự chuyển sang trạng thái này. */
+typedef enum { LINK_NONE, LINK_CHECKING, LINK_CODE, LINK_OK, LINK_FAIL } voice_link_t;
+void voice_check(bool on);
+voice_link_t voice_link(char *text, size_t cap);   /* text: mã đăng ký, hoặc câu báo lỗi */
+int voice_level(void);                        /* 0..100: tiếng người nói lúc nghe, tiếng máy lúc trả lời */
 int voice_lines(voice_line_t *out);           /* chép tối đa VOICE_LOG dòng, cũ → mới */
 #endif

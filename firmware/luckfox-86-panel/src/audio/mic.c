@@ -1,8 +1,10 @@
 #include "mic.h"
 #include "pcm.h"
 #include "wake_word.h"
+#include <math.h>
 #include <opus.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <string.h>
 
 #define RING 84                               /* ~5 giây, đủ cho lúc kết nối sau từ đánh thức; đầy thì bỏ gói cũ nhất */
@@ -13,7 +15,18 @@ static uint8_t ring[RING][OPUS_PACKET_MAX];
 static int ring_len[RING], head, count;
 static mic_mode_t mode;
 static bool woken, failed, capturing;
+static atomic_int level;
 static void (*notify)(void);
+
+int pcm_level(const int16_t *s, int n)
+{
+    float sum = 1;
+    for (int i = 0; i < n; i++) sum += (float)s[i] * s[i];
+    float db = 10 * log10f(sum / (float)n) - 90;                      /* so với mức lớn nhất */
+    return db < -50 ? 0 : db > -10 ? 100 : (int)((db + 50) * 2.5f);
+}
+
+int mic_level(void) { return level; }
 
 static mic_mode_t current(void)
 {
@@ -60,10 +73,12 @@ static void capture(OpusEncoder *enc)
             if (wake_word_feed(pcm, MIC_FRAME)) woke_up();
             continue;
         }
+        level = pcm_level(pcm, MIC_FRAME);
         int n = opus_encode(enc, pcm, MIC_FRAME, pkt, sizeof(pkt));
         if (n > 0) push(pkt, n);
     }
     pcm_in_close();
+    level = 0;
     if (!ok) {
         pthread_mutex_lock(&mu);
         failed = mode != MIC_OFF;

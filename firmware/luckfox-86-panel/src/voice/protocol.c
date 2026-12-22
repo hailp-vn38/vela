@@ -76,6 +76,17 @@ int ota_parse(const char *json, ota_t *o)
     return ok && (o->ws_url[0] || o->code[0]) ? 0 : -1;
 }
 
+bool enroll_code(const char *stt, char *code, size_t cap)
+{
+    static const char HEAD[] = "Mã kết nối: ";
+    if (strncmp(stt, HEAD, sizeof(HEAD) - 1)) return false;
+    stt += sizeof(HEAD) - 1;
+    size_t n = strspn(stt, "0123456789");
+    if (n < 4 || n >= cap) return false;
+    snprintf(code, cap, "%.*s", (int)n, stt);
+    return true;
+}
+
 void utf8_append(char *dst, size_t cap, const char *s)
 {
     size_t have = strlen(dst), n = strlen(s), room = cap - have - 1;

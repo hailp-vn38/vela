@@ -23,6 +23,8 @@
 #ifndef WAKE_QUIET_S               /* test đặt ngắn lại */
 #define WAKE_QUIET_S     15       /* được đánh thức mà chưa nghe ra câu nào: nhiều khả năng là nhầm */
 #endif
+#define CODE_WAIT_S      3        /* mở được phiên rồi, chờ xem server có gửi mã đăng ký không */
+#define CHECK_EVERY_S    3        /* chờ nhập mã: hỏi lại server */
 #define SEND_BURST       4        /* gói mỗi lượt: tiếng giữ lại lúc kết nối phải gửi dần, hàng đợi VAD của server chỉ 32 gói */
 #define MIC_RETRY_S      30       /* micro hỏng lúc rảnh: chờ rồi mới thử lại */
 
@@ -36,12 +38,15 @@ typedef struct {
 } session_t;
 
 static int wake[2];               /* pipe đánh thức poll: chạm nút, gói micro, loa phát xong */
-static atomic_bool tapped, wake_on;
+static atomic_bool tapped, wake_on, checking;
 
 static void wake_up(void) { (void)!write(wake[1], "", 1); }
 static void drain_wake(void) { char b[64]; while (read(wake[0], b, sizeof(b)) > 0) {} }
+int voice_level(void) { return model_current() == VOICE_SPEAKING ? speaker_level() : mic_level(); }
+
 void voice_tap(void) { tapped = true; wake_up(); }
 bool voice_wake_enabled(void) { return wake_on; }
+void voice_check(bool on) { model_link(on ? LINK_CHECKING : LINK_NONE, ""); checking = on; wake_up(); }
 void voice_set_wake(bool on) { wake_on = on; store_set_int("wake_word", on); wake_up(); }
 
 static time_t now_s(void)
@@ -60,25 +65,21 @@ static const char *reject_text(int status)
 }
 
 /* ---------- mở phiên ---------- */
-static bool fetch_ota(const char *addr, ota_t *ota)
+/* Trả câu báo lỗi, NULL nếu ota dùng được */
+static const char *fetch_ota(ota_t *ota)
 {
-    char url[SERVER_MAX + 40], headers[300], reply[8192];
+    char addr[SERVER_MAX], url[SERVER_MAX + 40], headers[300], reply[8192];
     url_t u;
-    if (server_ota_url(addr, url, sizeof(url)) || url_parse(url, &u)) { model_notice("Địa chỉ server không hợp lệ."); return false; }
+    server_address(addr, sizeof(addr));
+    if (!addr[0]) return "Chưa đặt địa chỉ server. Mở Cài đặt → Server.";
+    if (server_ota_url(addr, url, sizeof(url)) || url_parse(url, &u)) return "Địa chỉ server không hợp lệ.";
     snprintf(headers, sizeof(headers), "Device-Id: %s\r\nClient-Id: %s\r\n", device_id(), device_client_id());
     int st = http_post_json(&u, headers, "{\"application\":{\"version\":\"" FIRMWARE_VERSION "\"},"
                             "\"board\":{\"type\":\"luckfox-86-panel\",\"name\":\"luckfox-86-panel-1408\"}}",
                             reply, sizeof(reply), NET_TIMEOUT_MS);
-    if (st < 0) { model_notice("Không kết nối được tới server. Kiểm tra Wi-Fi và địa chỉ server."); return false; }
-    if (st != 200) { model_notice(reject_text(st)); return false; }
-    if (ota_parse(reply, ota)) { model_notice("Phản hồi của server không hợp lệ."); return false; }
-    if (!ota->ws_url[0]) {
-        char t[160];
-        snprintf(t, sizeof(t), "Mã đăng ký: %s. Nhập mã này trong trang quản trị rồi chạm lại.", ota->code);
-        model_notice(t);
-        return false;
-    }
-    return true;
+    if (st < 0) return "Không kết nối được tới server. Kiểm tra Wi-Fi và địa chỉ server.";
+    if (st != 200) return reject_text(st);
+    return ota_parse(reply, ota) ? "Phản hồi của server không hợp lệ." : NULL;
 }
 
 static bool wait_hello(session_t *s)
@@ -95,24 +96,61 @@ static bool wait_hello(session_t *s)
     return false;
 }
 
-static bool open_session(session_t *s)
+/* Trả câu báo lỗi, NULL nếu đã mở được phiên hoặc server đưa mã đăng ký (code khác rỗng) */
+static const char *open_session(session_t *s, char *code, size_t cap)
 {
-    char addr[SERVER_MAX], headers[900];
+    char headers[900];
     ota_t ota;
     url_t u;
-    server_address(addr, sizeof(addr));
-    if (!addr[0]) { model_notice("Chưa đặt địa chỉ server. Mở Cài đặt → Server."); return false; }
-    if (!fetch_ota(addr, &ota)) return false;
-    if (url_parse(ota.ws_url, &u) || strcmp(u.scheme, "ws")) { model_notice("Server trả địa chỉ không hỗ trợ (chỉ dùng được ws://)."); return false; }
+    const char *err = fetch_ota(&ota);
+    if (err) return err;
+    if (!ota.ws_url[0]) { snprintf(code, cap, "%s", ota.code); return NULL; }
+    if (url_parse(ota.ws_url, &u) || strcmp(u.scheme, "ws")) return "Server trả địa chỉ không hỗ trợ (chỉ dùng được ws://).";
     int n = snprintf(headers, sizeof(headers), "Protocol-Version: 1\r\nDevice-Id: %s\r\nClient-Id: %s\r\n", device_id(), device_client_id());
     if (ota.token[0]) snprintf(headers + n, sizeof(headers) - (size_t)n, "Authorization: Bearer %s\r\n", ota.token);
     int st = ws_connect(&s->ws, &u, headers, NET_TIMEOUT_MS);
-    if (st) { model_notice(st > 0 ? reject_text(st) : "Không mở được kết nối thoại tới server."); return false; }
-    if (ws_send(&s->ws, WS_TEXT, HELLO_JSON, strlen(HELLO_JSON)) || !wait_hello(s)) {
-        if (!tapped) model_notice("Server không mở được phiên thoại.");
-        return false;
+    if (st) return st > 0 ? reject_text(st) : "Không mở được kết nối thoại tới server.";
+    if (ws_send(&s->ws, WS_TEXT, HELLO_JSON, strlen(HELLO_JSON)) || !wait_hello(s)) return "Server không mở được phiên thoại.";
+    return NULL;
+}
+
+/* ---------- kiểm tra server, chờ nhập mã đăng ký ---------- */
+
+/* Thiết bị chưa đăng ký vẫn mở được phiên, rồi server gửi mã trong đó. Thiết bị đã đăng ký thì không có dòng nào tới.
+ * false = server đóng kết nối */
+static bool wait_code(session_t *s, char *code, size_t cap)
+{
+    time_t end = now_s() + CODE_WAIT_S;
+    while (now_s() < end && checking) {
+        int type = ws_recv(&s->ws, 200);
+        msg_t m;
+        if (type == WS_CLOSED) return false;
+        if (type != WS_TEXT) continue;
+        msg_parse((char *)s->ws.buf, &m);
+        if (m.type == MSG_STT && enroll_code(m.text, code, cap)) return true;
     }
     return true;
+}
+
+static void check_server(void)
+{
+    static session_t s;
+    char code[32] = "";
+    memset(&s, 0, sizeof(s));
+    s.ws.fd = -1;
+    bool had_code = voice_link(NULL, 0) == LINK_CODE;
+    if (!had_code) model_link(LINK_CHECKING, "");
+    const char *err = open_session(&s, code, sizeof(code));
+    if (!err && !code[0] && !wait_code(&s, code, sizeof(code))) err = "Server vừa mở phiên đã đóng lại.";
+    if (checking && code[0]) {
+        model_link(LINK_CODE, code);
+        while (checking && s.ws.fd >= 0 && ws_recv(&s.ws, 500) != WS_CLOSED) {}   /* server đóng khi mã được nhập hoặc hết hạn */
+    } else if (checking && !(err && had_code)) {                /* đang chờ nhập mã mà rớt mạng: giữ mã, lát nữa hỏi lại */
+        model_link(err ? LINK_FAIL : LINK_OK, err ? err : "");
+        checking = false;
+    }
+    ws_close(&s.ws);
+    if (!checking && voice_link(NULL, 0) == LINK_CODE) model_link(LINK_NONE, "");
 }
 
 /* ---------- trong phiên ---------- */
@@ -136,10 +174,12 @@ static bool listen_again(session_t *s)
 static void on_text(session_t *s)
 {
     msg_t m;
+    char code[32];
     msg_parse((char *)s->ws.buf, &m);
     if (m.type != MSG_IGNORED) s->last_activity = now_s();
     switch (m.type) {
     case MSG_STT:
+        if (enroll_code(m.text, code, sizeof(code))) { model_link(LINK_CODE, code); checking = true; break; }
         s->quiet_limit = QUIET_LIMIT_S;
         model_add(true, m.text);
         model_state(VOICE_THINKING);          /* micro vẫn gửi: nếu lượt lỗi, server đã tự nghe lại */
@@ -199,6 +239,7 @@ static void converse(session_t *s)
                 return;
             }
             if (type == WS_TEXT) on_text(s);
+            if (checking) return;              /* chưa đăng ký: sang chờ nhập mã */
             if (type == WS_BINARY && !s->discard && model_current() == VOICE_SPEAKING) speaker_push(s->ws.buf, (int)s->ws.len);
         }
         if (s->resume && speaker_idle() && !listen_again(s)) return;
@@ -211,13 +252,20 @@ static void converse(session_t *s)
 static bool wait_start(bool has_wake_word)
 {
     bool armed = false;
-    time_t retry_at = 0;
+    time_t retry_at = 0, check_at = 0;
     for (;;) {
-        bool want = has_wake_word && wake_on;
+        if (checking && now_s() >= check_at) {
+            mic_set(MIC_OFF);
+            armed = false;
+            check_server();
+            check_at = now_s() + CHECK_EVERY_S;
+        }
+        if (!checking) check_at = 0;
+        bool want = has_wake_word && wake_on && !checking;
         if (armed && !want) { mic_set(MIC_OFF); armed = false; }
         if (!armed && want && speaker_idle() && now_s() >= retry_at) { mic_set(MIC_WAKE); armed = true; }
         struct pollfd p = { .fd = wake[0], .events = POLLIN };
-        poll(&p, 1, want && !armed ? 1000 : -1);
+        poll(&p, 1, checking || (want && !armed) ? 1000 : -1);
         drain_wake();
         if (atomic_exchange(&tapped, false)) { mic_set(MIC_OFF); return false; }
         if (!armed) continue;
@@ -239,7 +287,11 @@ static void *session_thread(void *arg)
         s.ws.fd = -1;
         model_notice("");
         model_state(VOICE_CONNECTING);
-        if (open_session(&s)) converse(&s);
+        char code[32] = "";
+        const char *err = open_session(&s, code, sizeof(code));
+        if (code[0]) checking = true;
+        else if (!err) converse(&s);
+        else if (!tapped) model_notice(err);
         tapped = false;                        /* chạm trong lúc đang nối = hủy */
         mic_set(MIC_OFF);
         speaker_abort();

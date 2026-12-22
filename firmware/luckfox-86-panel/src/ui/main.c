@@ -1,7 +1,9 @@
 #include "backlight.h"
+#include "demo.h"
 #include "fonts.h"
 #include "hal.h"
 #include "screens.h"
+#include "setup.h"
 #include "sysinfo.h"
 #include "voice.h"
 #include "wifi.h"
@@ -20,12 +22,15 @@ int main(void)
     screens_init();
     screensaver_init();
     backlight_init();
+    demo_init(getenv("VELA_DEMO"));
     hal_debug_init();
 
-    const char *open = getenv("VELA_OPEN");           /* mở thẳng một màn để thử: settings, wifi, server */
+    const char *open = getenv("VELA_OPEN");           /* mở thẳng một màn để thử: music, settings, wifi, server, setup */
+    if (open && !strcmp(open, "music")) screen_open(&screen_music);
     if (open && !strcmp(open, "settings")) screen_open(&screen_settings);
     if (open && !strcmp(open, "wifi")) screen_open(&screen_wifi);
     if (open && !strcmp(open, "server")) screen_open(&screen_server);
+    if (open ? !strcmp(open, "setup") : setup_needed()) screen_open(&screen_hello);
 
     for (;;) {
         uint32_t ms = lv_timer_handler();

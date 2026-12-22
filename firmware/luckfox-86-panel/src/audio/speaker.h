@@ -10,6 +10,7 @@ void speaker_end(void);                       /* đã nhận đủ gói của l�
 void speaker_abort(void);                     /* bỏ lượt đang phát ngay */
 bool speaker_idle(void);                      /* không còn gì để phát */
 
+int  speaker_level(void);                     /* độ to 0..100 của tiếng đang phát */
 int  speaker_volume(void);                    /* 0..100 */
 void speaker_set_volume(int pct, bool save);
 #endif

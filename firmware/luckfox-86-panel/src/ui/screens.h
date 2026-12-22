@@ -1,21 +1,24 @@
-/* Mỗi màn là một screen_t. root phủ 720x720; thanh trạng thái chiếm STATUS_H px trên cùng (layer_top). */
+/* Mỗi màn là một screen_t, tự vẽ cả phần đầu trên root 720x720 */
 #ifndef SCREENS_H
 #define SCREENS_H
 #include "lvgl.h"
 
 typedef struct {
-    const char *title;                        /* NULL = màn chính (không có nút quay lại) */
     void (*create)(lv_obj_t *root);
     void (*destroy)(void);                    /* xóa timer; object do khung tự xóa */
 } screen_t;
 
-extern const screen_t screen_chat, screen_settings, screen_wifi, screen_server;
+extern const screen_t screen_home, screen_music, screen_settings, screen_wifi, screen_server;
+extern const screen_t screen_hello, screen_code, screen_done;      /* thiết lập ban đầu, xem setup.h */
 
 void screens_init(void);
 void screen_open(const screen_t *s);
+bool screen_is(const screen_t *s);
+
+void talk_init(void);                         /* lớp thoại nổi trên mọi màn */
+void talk_call(void);                         /* bấm micro, hoặc chạm lúc đang thoại */
 
 void screensaver_init(void);
 void screensaver_hide(void);
-int  screensaver_idle(void);                  /* giây */
-void screensaver_set_idle(int seconds);
+bool screensaver_active(void);
 #endif

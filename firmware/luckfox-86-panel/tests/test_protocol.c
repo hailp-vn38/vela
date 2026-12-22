@@ -48,6 +48,14 @@ static void ota(void)
     CHECK(ota_parse("<html>", &o));
 }
 
+static void enroll(void)
+{
+    char c[32] = "";
+    CHECK(enroll_code("Mã kết nối: 048213. Mở web, chọn Agent → Thêm thiết bị và nhập mã này.", c, sizeof(c)) && !strcmp(c, "048213"));
+    CHECK(!enroll_code("Mã kết nối đã hết hạn. Hãy mở lại kết nối để lấy mã mới.", c, sizeof(c)));
+    CHECK(!enroll_code("Mấy giờ rồi", c, sizeof(c)));
+}
+
 static void utf8(void)
 {
     char b[6] = "ab";
@@ -59,7 +67,7 @@ static void utf8(void)
 
 int main(void)
 {
-    urls(); messages(); ota(); utf8();
+    urls(); messages(); ota(); enroll(); utf8();
     printf(fails ? "%d lỗi\n" : "protocol: ok\n", fails);
     return fails != 0;
 }

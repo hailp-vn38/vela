@@ -1,44 +1,234 @@
-/* Màn chờ: đồng hồ trên nền đen, giảm độ sáng. Chạm để thoát; lần chạm đó không lọt xuống màn bên dưới. */
+/* Màn chờ: giờ và phút xếp hai tầng, mặt nước cắt ngang làm chữ đổi màu. Đang hẹn giờ thì cả màn là đồng hồ đếm ngược,
+ * nước rút dần; đang có nhạc thì là đĩa than. Chạm để thoát; lần chạm đó không lọt xuống màn bên dưới. */
 #include "backlight.h"
+#include "disc.h"
+#include "home_data.h"
 #include "screens.h"
+#include "setup.h"
 #include "storage.h"
 #include "widgets.h"
-#include <time.h>
+#include <string.h>
 
 #define SAVER_BRIGHTNESS 30
+#define NIGHT_BRIGHTNESS 10
+#define SEA 560                               /* mực nước khi không hẹn giờ */
+#define DISC 550
+
+typedef struct { uint32_t sky, ring[2], sun; int x, y, r; uint32_t sea, ink, deep; } look_t;
+static const look_t DUSK  = { 0x2a1f52, { 0x43286a, 0x6b3275 }, 0xd9654f, 500, 470, 140, 0x1a1438, 0xffe3c4, 0x7d5a8e };
+static const look_t DAY   = { 0x0f5288, { 0x1a659c, 0x2f7fb2 }, 0xf2c24e, 530, 210, 140, 0x0c3f5e, 0xffffff, 0x6fb2cf };
+static const look_t NIGHT = { 0x000000, { 0 }, 0x2b2a3d, 560, 180, 96, 0x05060f, 0x8a4a2c, 0x4a2a22 };
+static const look_t COUNT = { 0x123a30, { 0 }, 0, 0, 0, 0, 0x57b893, 0x7fe0b8, 0x0e3329 };
 
 static int idle_s;
-static lv_obj_t *cover, *clock_lbl, *date_lbl;
+static const look_t *look;
+static lv_obj_t *cover, *digits, *half[2], *num[2][2], *bell, *bell_at, *sand, *clock_small;
+static lv_obj_t *music, *disc, *music_clock, *music_title;
+static uint32_t *disc_px, disc_color;
+static lv_image_dsc_t dsc;
 
-int screensaver_idle(void) { return idle_s; }
-void screensaver_set_idle(int s) { idle_s = s; store_set_int("idle_seconds", s); }
-
-static void draw_time(void)
+static void show(lv_obj_t *o, bool on)
 {
-    static const char *const DAY[] = { "Chủ nhật", "Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy" };
-    time_t now = time(NULL);
-    struct tm tm;
-    localtime_r(&now, &tm);
-    lv_label_set_text_fmt(clock_lbl, "%02d:%02d", tm.tm_hour, tm.tm_min);
-    lv_label_set_text_fmt(date_lbl, "%s, %d tháng %d", DAY[tm.tm_wday], tm.tm_mday, tm.tm_mon + 1);
+    if (on == !lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) return;
+    if (on) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
 }
+
+static void set_text(lv_obj_t *l, const char *t)
+{
+    if (strcmp(lv_label_get_text(l), t)) lv_label_set_text(l, t);
+}
+
+static void circle(lv_layer_t *layer, int r, uint32_t color)
+{
+    lv_draw_rect_dsc_t d;
+    lv_draw_rect_dsc_init(&d);
+    d.radius = LV_RADIUS_CIRCLE;
+    d.bg_color = lv_color_hex(color);
+    lv_area_t a = { look->x - r, look->y - r, look->x + r - 1, look->y + r - 1 };
+    lv_draw_rect(layer, &d, &a);
+}
+
+static void draw_sky(lv_event_t *e)
+{
+    lv_layer_t *layer = lv_event_get_layer(e);
+    if (!look) return;
+    if (look->ring[0]) { circle(layer, 330, look->ring[0]); circle(layer, 230, look->ring[1]); }
+    if (look->r) circle(layer, look->r, look->sun);
+}
+
+/* ---- đồng hồ và hẹn giờ ---- */
+
+static void set_look(const look_t *l)
+{
+    if (l == look) return;
+    look = l;
+    lv_obj_set_style_bg_color(digits, lv_color_hex(l->sky), 0);
+    lv_obj_set_style_bg_color(half[1], lv_color_hex(l->sea), 0);
+    for (int i = 0; i < 2; i++)
+        for (int k = 0; k < 2; k++) lv_obj_set_style_text_color(num[i][k], lv_color_hex(i ? l->deep : l->ink), 0);
+    lv_obj_invalidate(digits);
+    int want = l == &NIGHT ? NIGHT_BRIGHTNESS : SAVER_BRIGHTNESS;
+    backlight_apply(LV_MIN(backlight_get(), want));
+}
+
+static void set_level(int y)
+{
+    static int level = -1;
+    if (y == level) return;
+    level = y;
+    const int base[2] = { 336, 690 };
+    lv_font_t *f = fonts_make(440);
+    lv_obj_set_height(half[0], y);
+    lv_obj_set_pos(half[1], 0, y);
+    lv_obj_set_height(half[1], 720 - y);
+    for (int k = 0; k < 2; k++) lv_obj_set_y(num[1][k], base[k] - (f->line_height - f->base_line) - y);
+}
+
+static void set_digits(const char *a, const char *b)
+{
+    for (int i = 0; i < 2; i++) { set_text(num[i][0], a); set_text(num[i][1], b); }
+}
+
+static void draw_countdown(int left, const char *now)
+{
+    char a[8], b[8];
+    bool hours = left >= 6000;                /* từ 100 phút: giờ và phút */
+    lv_snprintf(a, sizeof(a), "%02d", hours ? left / 3600 : left / 60);
+    lv_snprintf(b, sizeof(b), "%02d", hours ? left / 60 % 60 : left % 60);
+    int total = LV_MAX(home_data.countdown.total, 1);
+    set_look(&COUNT);
+    set_level(720 - 720 * LV_MIN(left, total) / total);
+    set_digits(a, b);
+    set_text(clock_small, now);
+}
+
+static void draw_clock(const struct tm *tm, bool known)
+{
+    char a[8] = "--", b[8] = "--";
+    if (known) {
+        lv_snprintf(a, sizeof(a), "%02d", tm->tm_hour);
+        lv_snprintf(b, sizeof(b), "%02d", tm->tm_min);
+    }
+    int h = known ? tm->tm_hour : 12;
+    set_look(h >= 22 || h < 6 ? &NIGHT : h >= 17 ? &DUSK : &DAY);
+    set_level(SEA);
+    set_digits(a, b);
+    set_text(bell_at, home_data.reminder.at);
+}
+
+/* ---- đĩa than ---- */
+
+static uint32_t dim(uint32_t c, int pct)
+{
+    return (c >> 16 & 255) * pct / 100 << 16 | (c >> 8 & 255) * pct / 100 << 8 | (c & 255) * pct / 100;
+}
+
+static void draw_music(const char *now)
+{
+    set_text(music_clock, now);
+    set_text(music_title, home_data.music.title);
+    if (disc_px && disc_color == home_data.music.color) return;
+    if (!disc_px) disc_px = lv_malloc(DISC * DISC * 4);
+    if (!disc_px) return;
+    dsc.data = (uint8_t *)disc_px;
+    disc_color = home_data.music.color;
+    disc_render(disc_px, DISC, DISC, DISC - 80, DISC - 80, 470, dim(disc_color, 65), dim(home_data.music.accent, 78), 0);
+    lv_image_set_src(disc, &dsc);
+    lv_obj_set_style_bg_color(music, lv_color_hex(dim(disc_color, 65)), 0);
+    lv_obj_invalidate(music);
+}
+
+/* ---- bật, tắt ---- */
+
+static void refresh(void)
+{
+    time_t t = time(NULL);
+    struct tm tm;
+    char now[8] = "--:--";
+    localtime_r(&t, &tm);
+    bool known = tm.tm_year + 1900 >= 2024;    /* chưa có giờ NTP/RTC */
+    if (known) lv_snprintf(now, sizeof(now), "%02d:%02d", tm.tm_hour, tm.tm_min);
+    int left = home_data.countdown.on && home_data.countdown.end > t ? (int)(home_data.countdown.end - t) : 0;
+    bool disc_on = !left && home_data.music.on;
+    show(digits, !disc_on);
+    show(music, disc_on);
+    show(sand, left);
+    show(clock_small, left);
+    show(bell, !left && home_data.reminder.on);
+    show(bell_at, !left && home_data.reminder.on);
+    if (left) draw_countdown(left, now);
+    else if (disc_on) draw_music(now);
+    else draw_clock(&tm, known);
+}
+
+bool screensaver_active(void) { return !lv_obj_has_flag(cover, LV_OBJ_FLAG_HIDDEN); }
 
 void screensaver_hide(void)
 {
-    lv_obj_add_flag(cover, LV_OBJ_FLAG_HIDDEN);
+    if (!screensaver_active()) return;
+    show(cover, false);
+    lv_free(disc_px);
+    disc_px = NULL;
+    look = NULL;
     backlight_apply(backlight_get());
 }
+
 static void hide(lv_event_t *e) { (void)e; screensaver_hide(); }
 
 static void tick(lv_timer_t *t)
 {
     (void)t;
-    if (!lv_obj_has_flag(cover, LV_OBJ_FLAG_HIDDEN)) { draw_time(); return; }
-    if (lv_display_get_inactive_time(NULL) < (uint32_t)idle_s * 1000) return;
-    draw_time();
-    lv_obj_remove_flag(cover, LV_OBJ_FLAG_HIDDEN);
-    int b = backlight_get();
-    backlight_apply(b < SAVER_BRIGHTNESS ? b : SAVER_BRIGHTNESS);
+    if (screensaver_active()) { refresh(); return; }
+    if (setup_running() || lv_display_get_inactive_time(NULL) < (uint32_t)idle_s * 1000) return;
+    backlight_apply(LV_MIN(backlight_get(), SAVER_BRIGHTNESS));
+    refresh();
+    show(cover, true);
+}
+
+static lv_obj_t *layer(lv_obj_t *p, int h)
+{
+    lv_obj_t *o = box(p, 720, h, lv_color_black());
+    lv_obj_set_style_radius(o, 0, 0);
+    lv_obj_remove_flag(o, LV_OBJ_FLAG_CLICKABLE);
+    return o;
+}
+
+static void create_digits(void)
+{
+    digits = layer(cover, 720);
+    lv_obj_add_event_cb(digits, draw_sky, LV_EVENT_DRAW_MAIN_END, NULL);
+    for (int i = 0; i < 2; i++) {
+        half[i] = layer(digits, 720);
+        for (int k = 0; k < 2; k++) {
+            num[i][k] = text_at(half[i], fonts_make(440), lv_color_white(), 26, k ? 690 : 336, "");
+            lv_obj_set_style_text_letter_space(num[i][k], -20, 0);
+        }
+    }
+    lv_obj_set_style_bg_opa(half[0], 0, 0);
+    lv_color_t amber = lv_color_hex(0xffc15a), deep = lv_color_hex(COUNT.deep);
+    bell = lbl(digits, icon_font(40), amber, 0, 0, icon_utf8("bell"));
+    lv_obj_align(bell, LV_ALIGN_TOP_RIGHT, -51, 614);
+    bell_at = text_at(digits, FONT_TITLE, amber, 0, 684, "");
+    lv_obj_align(bell_at, LV_ALIGN_TOP_RIGHT, -32, lv_obj_get_style_y(bell_at, 0));
+    sand = lbl(digits, icon_font(76), lv_color_hex(COUNT.ink), 612, 32, icon_utf8("timer-sand"));
+    clock_small = text_at(digits, FONT_TITLE, deep, 0, 682, "");
+    lv_obj_align(clock_small, LV_ALIGN_TOP_RIGHT, -32, lv_obj_get_style_y(clock_small, 0));
+}
+
+static void create_music(void)
+{
+    lv_color_t ink = lv_color_hex(0xffe3c4);
+    music = layer(cover, 720);
+    dsc = (lv_image_dsc_t){ .header = { .magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_XRGB8888, .w = DISC, .h = DISC, .stride = DISC * 4 },
+                            .data_size = DISC * DISC * 4 };
+    disc = lv_image_create(music);
+    lv_obj_set_pos(disc, 720 - DISC, 720 - DISC);
+    music_clock = text_at(music, fonts_make(206), ink, 30, 198, "");
+    lv_obj_set_style_text_letter_space(music_clock, -9, 0);
+    music_title = text_at(music, FONT_TITLE, ink, 38, 265, "");
+    lv_label_set_long_mode(music_title, LV_LABEL_LONG_DOT);
+    lv_obj_set_size(music_title, 300, FONT_TITLE->line_height);
 }
 
 void screensaver_init(void)
@@ -49,9 +239,7 @@ void screensaver_init(void)
     lv_obj_set_style_radius(cover, 0, 0);
     lv_obj_add_flag(cover, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_event_cb(cover, hide, LV_EVENT_CLICKED, NULL);
-    clock_lbl = lbl(cover, fonts_make(170), C_TEXT, 0, 0, "");
-    lv_obj_align(clock_lbl, LV_ALIGN_CENTER, 0, -40);
-    date_lbl = lbl(cover, FONT_BIG, C_DIM, 0, 0, "");
-    lv_obj_align(date_lbl, LV_ALIGN_CENTER, 0, 90);
-    lv_timer_create(tick, 500, NULL);
+    create_digits();
+    create_music();
+    lv_timer_create(tick, 250, NULL);
 }

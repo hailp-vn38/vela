@@ -63,6 +63,14 @@ static void expect_notice(const char *part)
     reach(VOICE_IDLE, "về trạng thái rảnh sau lỗi");
 }
 
+static void expect_link(voice_link_t want, const char *part)
+{
+    char t[256] = "";
+    for (int i = 0; i < 2000; i++) { if (voice_link(t, sizeof(t)) == want && strstr(t, part)) return; usleep(5000); }
+    printf("FAIL: chờ link %d \"%s\", đang là %d \"%s\"\n", want, part, voice_link(NULL, 0), t);
+    exit(1);
+}
+
 int main(void)
 {
     static voice_line_t lines[VOICE_LOG];
@@ -114,7 +122,15 @@ int main(void)
     setenv("VELA_DEVICE_ID", "denied", 1);
     voice_tap(); expect_notice("chưa cho phép");
     setenv("VELA_DEVICE_ID", "code", 1);
-    voice_tap(); expect_notice("123456");
+    voice_tap(); expect_link(LINK_CODE, "123456");           /* phiên gặp mã: chuyển sang chờ nhập mã */
+    voice_check(false);
+    expect_link(LINK_NONE, "");
+    setenv("VELA_DEVICE_ID", "claim", 1);                     /* mã qua OTA, lần hỏi sau thì đã được nhận */
+    voice_check(true); expect_link(LINK_CODE, "123456"); expect_link(LINK_OK, "");
+    setenv("VELA_DEVICE_ID", "wsclaim", 1);                   /* mã qua phiên thoại */
+    voice_check(true); expect_link(LINK_CODE, "654321"); expect_link(LINK_OK, "");
+    setenv("VELA_DEVICE_ID", "denied", 1);
+    voice_check(true); expect_link(LINK_FAIL, "chưa cho phép");
     setenv("VELA_SERVER", "127.0.0.1:1", 1);
     voice_tap(); expect_notice("Không kết nối được");
     puts("session: ok");
