@@ -12,7 +12,7 @@ async function render(path: string, collapsed: boolean) {
   // Keep detail records flat, as in the application, and exercise the real RouterLink.
   const routes = [
     ...navigationGroups.flatMap(group => group.items.map(item => ({ path: item.to, component }))),
-    ...['/templates', '/speakers', '/mcp', '/memory', '/agents/:id', '/templates/:id', '/devices/:id', '/speakers/:id', '/providers/:id', '/mcp/:id', '/jobs/:id', '/jobs/settings/agents/:id', '/llm-gateway/accounts/:id'].map(path => ({ path, component })),
+    ...['/templates', '/speakers', '/mcp', '/memory', '/models', '/agents/:id', '/templates/:id', '/devices/:id', '/speakers/:id', '/providers/:id', '/mcp/:id', '/jobs/:id', '/jobs/settings/agents/:id', '/llm-gateway/accounts/:id'].map(path => ({ path, component })),
     { path: '/providers/create', alias: '/providers/new', component },
     { path: '/system/monitor', alias: '/system/resources', component },
     { path: '/system/mcp', alias: '/mcp-system', component },
@@ -36,7 +36,7 @@ const cases = [
   ['/jobs/settings/agents/worker', '/jobs'], ['/llm-gateway/accounts/main', '/llm-gateway'],
   ['/system/mcp', '/system'], ['/system/resources', '/system'], ['/mcp-system', '/system'],
   ['/notifications', '/system'], ['/logs', '/system'], ['/knowledge?file=wiki%2Fnote.md', '/knowledge'],
-  ['/templates', '/agents'], ['/speakers', '/agents'], ['/mcp', '/agents'], ['/memory?device=d1', '/devices'],
+  ['/templates', '/agents'], ['/speakers', '/agents'], ['/mcp', '/agents'], ['/memory?device=d1', '/devices'], ['/models', '/providers'],
 ] as const
 
 for (const collapsed of [false, true]) {

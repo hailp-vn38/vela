@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Activity, Check, Layers, Link2, Plus, Search, X } from '@lucide/vue'
+import { Activity, Check, HardDrive, Layers, Link2, Plus, Search, X } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -329,6 +329,7 @@ const heroStats = computed(() => [
     <DirectoryHero tone="providers" :eyebrow="t('providers.eyebrow')" :title="t('providers.title')" :intro="t('providers.description')" :stats="heroStats">
       <template #actions>
         <button type="button" class="hero-primary" data-provider-create :aria-label="t('providers.create')" @click="openCreate()"><Plus :size="16" aria-hidden="true" />{{ t('providers.create') }}</button>
+        <RouterLink to="/models" class="hero-ghost" data-provider-models><HardDrive :size="16" aria-hidden="true" />{{ t('nav.models') }}</RouterLink>
       </template>
     </DirectoryHero>
 

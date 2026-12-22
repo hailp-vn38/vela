@@ -187,6 +187,7 @@ it('sends the selected health filter to the server and shows the health badge', 
     global: { plugins: [router], stubs: { ProviderCreateDrawer: true, ProviderFormModal: true, LinkProviderTemplateDialog: true, ConfirmDialog: true } },
   })
   try {
+    expect(wrapper.get('[data-provider-models]').attributes('href')).toBe('/models')
     await wrapper.get('[data-health-filter]').setValue('down')
     await flushPromises()
     expect(providersApiMock.listAll).toHaveBeenCalledWith({ health: 'down' }, expect.any(AbortSignal))

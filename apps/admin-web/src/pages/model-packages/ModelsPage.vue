@@ -103,7 +103,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="space-y-5">
-    <DirectoryHero tone="providers" :eyebrow="t('models.eyebrow')" :title="t('models.title')" :intro="t('models.description')" :stats="heroStats" />
+    <DirectoryHero tone="providers" :eyebrow="t('models.eyebrow')" :title="t('models.title')" :intro="t('models.description')" :stats="heroStats" :back="{ to: { name: 'providers' }, label: t('nav.providers') }" />
 
     <p v-if="error" class="rounded-lg border border-danger/30 bg-danger/10 p-3 text-sm text-danger" role="alert">{{ error }}</p>
     <p v-if="loading" class="text-sm text-muted-foreground">{{ t('models.loading') }}</p>
