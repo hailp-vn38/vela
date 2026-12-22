@@ -452,6 +452,7 @@ onMounted(() => {
               </TabsContent>
             </Tabs>
             <p v-if="models.length === 0" class="text-[11px] text-muted-foreground">{{ t('inferenceApi.quickstart.noModel') }}</p>
+            <RouterLink :to="{ name: 'inference-api-reference' }" class="inline-block text-xs font-semibold text-foreground underline underline-offset-2">{{ t('inferenceApi.docs.open') }}</RouterLink>
           </section>
         </div>
       </div>

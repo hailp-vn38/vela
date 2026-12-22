@@ -69,6 +69,8 @@ Tên trần (không có vendor, ví dụ `gpt-6-luna`) không được resolve. 
 
 ## 4. Ví dụ
 
+Admin Web có bản tra cứu tương tác ở **Inference API → API**: từng endpoint, tham số và ví dụ đã điền sẵn base URL và model của server.
+
 Đặt base URL và key:
 
 ```bash

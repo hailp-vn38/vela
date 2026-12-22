@@ -5,6 +5,7 @@ const { t } = useI18n()
 
 const sections = [
   { name: 'inference-api', label: 'inferenceApi.tabs.overview' },
+  { name: 'inference-api-reference', label: 'inferenceApi.tabs.reference' },
   { name: 'inference-api-keys', label: 'inferenceApi.tabs.keys' },
   { name: 'inference-api-usage', label: 'inferenceApi.tabs.usage' },
 ] as const

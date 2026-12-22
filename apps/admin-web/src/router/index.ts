@@ -272,6 +272,12 @@ const routes: RouteRecordRaw[] = [
     meta: { titleKey: 'nav.inferenceApi' },
   },
   {
+    path: '/inference-api/reference',
+    name: 'inference-api-reference',
+    component: () => import('@/pages/inference-api/InferenceApiReferencePage.vue'),
+    meta: { titleKey: 'nav.inferenceApi' },
+  },
+  {
     path: '/inference-api/keys',
     name: 'inference-api-keys',
     component: () => import('@/pages/inference-api/InferenceApiKeysPage.vue'),

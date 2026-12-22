@@ -62,6 +62,7 @@ function makeRouter() {
       { path: '/inference-api', name: 'inference-api', component: InferenceApiPage },
       { path: '/inference-api/keys', name: 'inference-api-keys', component: stub },
       { path: '/inference-api/usage', name: 'inference-api-usage', component: stub },
+      { path: '/inference-api/reference', name: 'inference-api-reference', component: stub },
       { path: '/llm-gateway/pools', name: 'llm-gateway-pools', component: stub },
       { path: '/llm-gateway/models/new', name: 'llm-gateway-model-create', component: stub },
       { path: '/llm-gateway/models/:providerKey', name: 'llm-gateway-model', component: stub },

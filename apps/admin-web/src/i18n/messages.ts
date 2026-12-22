@@ -9,6 +9,7 @@ import { systemPageMessages } from './system-pages'
 import { systemSettingsMessages } from './system-settings'
 import { providerUsageMessages } from './provider-usage'
 import { inferenceApiMessages } from './inference-api'
+import { inferenceApiReferenceMessages } from './inference-api-reference'
 
 export interface PluralMessage {
   one: string
@@ -25,6 +26,7 @@ export const en = {
   ...systemPageMessages.en,
   ...providerUsageMessages.en,
   ...inferenceApiMessages.en,
+  ...inferenceApiReferenceMessages.en,
 
 
 
@@ -2715,6 +2717,7 @@ export const vi: Record<MessageKey, MessageValue> = {
   ...systemPageMessages.vi,
   ...providerUsageMessages.vi,
   ...inferenceApiMessages.vi,
+  ...inferenceApiReferenceMessages.vi,
 
 
 

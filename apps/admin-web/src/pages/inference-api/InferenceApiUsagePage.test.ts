@@ -46,6 +46,7 @@ function makeRouter() {
     routes: [
       { path: '/inference-api', name: 'inference-api', component: stub },
       { path: '/inference-api/usage', name: 'inference-api-usage', component: InferenceApiUsagePage },
+      { path: '/inference-api/reference', name: 'inference-api-reference', component: stub },
       { path: '/inference-api/keys', name: 'inference-api-keys', component: stub },
     ],
   })

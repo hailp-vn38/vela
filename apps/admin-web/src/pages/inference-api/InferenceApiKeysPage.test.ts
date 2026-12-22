@@ -39,6 +39,7 @@ function makeRouter() {
       { path: '/inference-api', name: 'inference-api', component: stub },
       { path: '/inference-api/keys', name: 'inference-api-keys', component: InferenceApiKeysPage },
       { path: '/inference-api/usage', name: 'inference-api-usage', component: stub },
+      { path: '/inference-api/reference', name: 'inference-api-reference', component: stub },
     ],
   })
 }

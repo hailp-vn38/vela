@@ -7,7 +7,7 @@ const usage = {
   series: [], by_key: [], by_model: [],
 }
 
-test('Sidebar opens the Inference API overview, keys and usage pages', async ({ page }) => {
+test('Sidebar opens the Inference API overview, reference, keys and usage pages', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 })
   await mockSystem(page)
   await page.route('**/api/admin/inference-api/**', async route => {
@@ -23,6 +23,9 @@ test('Sidebar opens the Inference API overview, keys and usage pages', async ({ 
   await page.locator('a[href="/inference-api"]').first().click()
   await page.waitForURL('**/inference-api')
   await expect(page.getByRole('heading', { name: 'Inference API' }).first()).toBeVisible()
+
+  await page.locator('a[href="/inference-api/reference"]').first().click()
+  await page.waitForURL('**/inference-api/reference')
 
   await page.locator('a[href="/inference-api/keys"]').first().click()
   await page.waitForURL('**/inference-api/keys')
