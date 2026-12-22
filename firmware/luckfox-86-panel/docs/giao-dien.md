@@ -14,6 +14,7 @@
 - Màn lời nhắc: [`giao-dien/loi-nhac.html`](giao-dien/loi-nhac.html), chạm thử được bằng chuột.
 - Khám phá và danh sách nhạc: [`giao-dien/kham-pha.html`](giao-dien/kham-pha.html), kéo và chạm thử được bằng chuột.
 - Lời bài hát: [`giao-dien/loi-bai-hat.html`](giao-dien/loi-bai-hat.html), kéo và chạm thử được bằng chuột.
+- Loa Bluetooth: [`giao-dien/loa.html`](giao-dien/loa.html), kéo và chạm thử được bằng chuột.
 - Chuyển màn: [`giao-dien/chuyen-man.html`](giao-dien/chuyen-man.html), chạm thử được bằng chuột.
 - Ảnh trong [`giao-dien/anh/`](giao-dien/anh) đúng tỉ lệ 1:1 với màn hình, dùng để so với ảnh chụp từ sim hoặc bo.
 - Ảnh và tài liệu lệch nhau thì theo `mau.html`. Sửa mẫu xong chạy `docs/giao-dien/chup.sh` để xuất lại ảnh.
@@ -216,6 +217,43 @@ Chạy với nhạc thật; các ảnh dưới chụp ở chế độ demo nên 
 - Đang mở lời và đang phát thì không vào màn chờ. Tạm dừng thì vẫn nghỉ như thường.
 - Đang mở lời mà chuyển sang bài không có lời thì hiện "Bài này không có lời".
 - Lời lấy qua `lyrics_now()`: [LRCLIB hoặc YouTube Music](kien-truc.md#nhạc), ở demo là lời mẫu. Đang tải thì hiện "Đang tìm lời". Tối đa 200 câu, 400 dòng.
+
+### Loa Bluetooth
+
+**Giao diện đã dựng, chỉ chạy ở [chế độ demo](phat-trien.md#chế-độ-demo).** Panel chưa nối được loa thật, nên ngoài demo thì nút loa và ô loa đều ẩn. Mẫu bấm thử: [`giao-dien/loa.html`](giao-dien/loa.html). Tên loa là dữ liệu mẫu.
+
+| Nút loa ở màn nhạc | Đang tìm | Chọn loa |
+| --- | --- | --- |
+| ![](giao-dien/anh/c1-nut-loa.png) | ![](giao-dien/anh/c2-dang-tim-loa.png) | ![](giao-dien/anh/c3-thay-loa.png) |
+
+| Danh sách đủ | Đang nối | Đã nối |
+| --- | --- | --- |
+| ![](giao-dien/anh/c4-danh-sach-loa.png) | ![](giao-dien/anh/c5-dang-noi-loa.png) | ![](giao-dien/anh/c6-da-noi-loa.png) |
+
+| Màn nhạc khi đã nối | Nối hỏng | Không thấy loa |
+| --- | --- | --- |
+| ![](giao-dien/anh/c7-nhac-ra-loa.png) | ![](giao-dien/anh/c8-noi-loa-hong.png) | ![](giao-dien/anh/c9-khong-thay-loa.png) |
+
+| Mất loa giữa bài | Lối vào từ Hệ thống |
+| --- | --- |
+| ![](giao-dien/anh/c10-mat-loa.png) | ![](giao-dien/anh/c11-he-thong-loa.png) |
+
+- Thử trên sim: `VELA_DEMO=nhac VELA_OPEN=speaker`. "Loa bếp" cố ý nối hỏng lần đầu. Thay `nhac` bằng `nhac,loa` (đã nối sẵn), `nhac,loamat` (mất loa sau 3 giây) hoặc `nhac,loakhong` (không thấy loa nào).
+- Cái đĩa ở đáy là panel. Loa sóng mạnh nằm vòng trong, sóng yếu nằm vòng ngoài; trái hay phải không có nghĩa gì. Vàng là loa đã từng nối, xanh là loa mới.
+- Hình chỉ chứa năm loa sóng mạnh nhất, còn lại mở bằng nút "+3 loa". Chỉ hiện thiết bị tự khai là loa hoặc tai nghe.
+- Lúc tìm, ba vòng sáng lần lượt, mỗi 450 ms đổi một vòng, không vẽ liên tục.
+- Đã nối: mặt nước là âm lượng của loa, kéo lên xuống để chỉnh, tách với âm lượng panel.
+- **Chỉ nhạc ra loa Bluetooth.** Giọng trợ lý, chuông và báo thức vẫn ở loa panel.
+- Mất loa thì nhạc tạm dừng rồi hỏi, không tự phát to ở panel. Chọn "Phát ở panel" hoặc nối lại được thì nhạc chạy tiếp.
+- Sóng báo nối hỏng và mất loa nằm dưới lớp thoại và lời nhắc, tự đóng sau 60 giây. Chạm ngoài nút cũng đóng.
+- Trạng thái lấy qua `speakers.h`. Khi có trình Bluetooth thật thì thay phần thân `speakers.c`.
+
+Phần kỹ thuật phải thử trên bo trước khi nối loa thật:
+
+- Loa thường nhận nhạc qua Bluetooth Classic (A2DP), không phải BLE. Giao diện vì vậy ghi "Bluetooth".
+- Chưa biết ảnh hệ thống của bo có sẵn BlueZ và bluez-alsa hay phải build thêm.
+- Wi-Fi của bo chỉ có băng 2,4 GHz, chung băng với Bluetooth: nhạc vừa tải vừa phát có thể giật.
+- [Khử vọng](am-thanh-song-cong.md) lấy tham chiếu từ loa panel, nên không khử được tiếng loa Bluetooth. Gọi "Alexa" lúc loa đó đang phát có thể khó hơn.
 
 ### Hệ thống
 
@@ -554,6 +592,7 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 | Thời tiết | xong, lấy từ Open-Meteo: `net/weather.c`, `forecast.c`, `weather_screen.c`, `place_screen.c`. Câu trả lời bằng giọng nói vẫn do server lo, có thể lệch số |
 | Hẹn giờ | đặt được ở màn hẹn giờ, màn ghim và bằng giọng nói; hết giờ có chuông |
 | Tin tức | server có, firmware chưa nhận; mới có số tin trong demo |
+| Loa Bluetooth | mới có giao diện, dữ liệu mẫu |
 | Khám phá và danh sách nhạc | xong, trừ nhóm Đã nghe |
 | Đổi âm lượng, mở màn, hẹn giờ bằng giọng nói | xong, qua [tool cho trợ lý](tool-thiet-bi.md) |
 

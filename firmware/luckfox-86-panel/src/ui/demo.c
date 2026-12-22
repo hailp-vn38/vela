@@ -9,6 +9,7 @@
 #include "reminder.h"
 #include "screens.h"
 #include "speaker.h"
+#include "speakers.h"
 #include "voice.h"
 #include "voice_demo.h"
 #include <math.h>
@@ -217,6 +218,7 @@ void demo_init(const char *what)
     if (strstr(what, "may")) forecast_demo(22, SKY_CLOUDY);
     if (strstr(what, "nang")) forecast_demo(27, SKY_CLEAR);
     if (strstr(what, "nhac")) play_song(0, 100);
+    speakers_demo(what);
     if (strstr(what, "tin")) { home_data.news.on = true; home_data.news.count = 12; }
     if (strstr(what, "viec")) {
         int n = atoi(strstr(what, "viec") + 4);

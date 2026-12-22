@@ -8,6 +8,7 @@
 #include "scene.h"
 #include "screens.h"
 #include "setup.h"
+#include "speakers.h"
 #include "sysinfo.h"
 #include "voice.h"
 #include "wake_word.h"
@@ -41,6 +42,7 @@ static const tier_t TIER[TIERS] = {
 typedef struct {
     int tier, idle, dbm, mem;
     bool wifi, wake, chime;
+    int speaker;                              /* loa Bluetooth đang dùng, -1: không có */
     voice_link_t link;
     power_state_t power;
     char ssid[WIFI_SSID_MAX], ip[20], server[SERVER_MAX], place[64], clock[40], zone[16], uptime[32];
@@ -94,6 +96,7 @@ static void read_view(view_t *v)
     v->power = power_state();
     wifi_get(NULL, 0, &st, NULL, NULL, 0);
     v->wifi = st.connected;
+    v->speaker = speakers()->on;
     if (v->wifi) snprintf(v->ssid, sizeof(v->ssid), "%s", st.ssid);
     forecast_place(v->place, sizeof(v->place));
     if (tier == NET && v->wifi) {
@@ -252,6 +255,7 @@ static void refresh(void) { lv_timer_ready(timer); }                 /* dựng l
 static void back(lv_event_t *e) { (void)e; if (tier == NONE) screen_back(); else { tier = NONE; refresh(); } }
 static void pick_tier(lv_event_t *e) { int i = (int)(intptr_t)lv_event_get_user_data(e); tier = i == tier ? NONE : i; refresh(); }
 static void open_wifi(lv_event_t *e) { (void)e; screen_open(&screen_wifi); }
+static void open_speaker(lv_event_t *e) { (void)e; screen_open(&screen_speaker); }
 static void open_server(lv_event_t *e) { (void)e; screen_open(&screen_server); }
 static void open_place(lv_event_t *e) { (void)e; place_open(&screen_system); }
 static void toggle_wake(lv_event_t *e) { (void)e; voice_set_wake(!voice_wake_enabled()); refresh(); }
@@ -304,18 +308,32 @@ static void hold_btn(lv_event_t *e)
 
 /* ---- trong từng tầng; y: dưới tên tầng ---- */
 
+static void half_tile(int x, int y, const char *icon, const char *name, const char *value, lv_event_cb_t cb)
+{
+    lv_obj_t *o = tile(x, y, 329, 128, TIER[tier].tile, TIER[tier].ink, cb, 0);
+    sign(o, 54, 20, 37, icon);
+    note(o, 88, 71, name);
+    clip_to(word(o, 30, 88, 105, value), 225);
+}
+
 static void build_net(int y)
 {
     const view_t *v = &shown;
     int bars = v->dbm >= -55 ? 4 : v->dbm >= -65 ? 3 : v->dbm >= -75 ? 2 : 1;
+    bool pair = speakers()->ready;            /* có Bluetooth: ô Wi-Fi nhường nửa phải cho ô loa */
+    if (pair) half_tile(367, y, "speaker-bluetooth", "Loa Bluetooth", v->speaker < 0 ? "Chưa nối" : speaker_at(v->speaker)->name, open_speaker);
+    if (!v->wifi && pair) { half_tile(24, y, "wifi-off", "Chưa kết nối", "Chọn Wi-Fi", open_wifi); return; }
     if (!v->wifi) { link_tile(y, "wifi-off", "Chưa kết nối", "Chọn Wi-Fi", open_wifi); return; }
     static const char *const NAME[] = { "Đang nối, sóng yếu", "Đang nối, sóng vừa", "Đang nối, sóng khá", "Đang nối, sóng mạnh" };
     char t[24];
     snprintf(t, sizeof(t), "wifi-strength-%d", bars);
-    link_tile(y, t, NAME[bars - 1], v->ssid, open_wifi);
+    char name[40];
+    snprintf(name, sizeof(name), "Wi-Fi, %s", NAME[bars - 1] + sizeof("Đang nối, ") - 1);
+    if (pair) half_tile(24, y, t, name, v->ssid, open_wifi);
+    else link_tile(y, t, NAME[bars - 1], v->ssid, open_wifi);
     fact(48, y + 150, "Địa chỉ IP", v->ip[0] ? v->ip : "Đang chờ");
     snprintf(t, sizeof(t), "%d dBm", v->dbm);
-    fact(360, y + 150, "Cường độ sóng", t);
+    fact(pair ? 391 : 360, y + 150, "Cường độ sóng", t);
 }
 
 static void build_voice(int y)
@@ -445,13 +463,6 @@ static void build(void)
     lv_obj_remove_flag(page, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_style_text_color(page, lv_color_hex(TIER[tier].ink), 0);
     INSIDE[tier](top_of(tier) + 88);
-}
-
-static bool finger_down(void)
-{
-    for (lv_indev_t *i = lv_indev_get_next(NULL); i; i = lv_indev_get_next(i))
-        if (lv_indev_get_state(i) == LV_INDEV_STATE_PRESSED) return true;
-    return false;
 }
 
 static void tick(lv_timer_t *t)

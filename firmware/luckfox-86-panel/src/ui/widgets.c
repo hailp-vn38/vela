@@ -66,6 +66,13 @@ void show(lv_obj_t *o, bool on)
     else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
 }
 
+bool finger_down(void)
+{
+    for (lv_indev_t *i = lv_indev_get_next(NULL); i; i = lv_indev_get_next(i))
+        if (lv_indev_get_state(i) == LV_INDEV_STATE_PRESSED) return true;
+    return false;
+}
+
 lv_anim_t *animate(lv_obj_t *o, lv_anim_exec_xcb_t cb, int32_t from, int32_t to, uint32_t ms)
 {
     lv_anim_t a;

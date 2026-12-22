@@ -68,6 +68,7 @@ void screens_init(void)
     lv_obj_remove_flag(root, LV_OBJ_FLAG_SCROLLABLE);
     path[0].screen = &screen_home;
     open_async((void *)&screen_home);
+    speaker_wave_init();
     answer_init();
     alert_init();
     fault_init();

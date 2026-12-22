@@ -4,6 +4,7 @@
 #include "lyrics.h"
 #include "music_parts.h"
 #include "screens.h"
+#include "speakers.h"
 #include "widgets.h"
 #include <string.h>
 
@@ -15,7 +16,7 @@
 #define BAR_W 640
 #define OFF 128                               /* xáo trộn, lặp: mờ khi tắt */
 
-static lv_obj_t *page, *disc, *title, *artist, *progress, *knob, *clock_lbl, *play, *shuffle, *repeat, *mic_btn, *words_btn;
+static lv_obj_t *page, *disc, *title, *artist, *progress, *knob, *clock_lbl, *play, *shuffle, *repeat, *mic_btn, *words_btn, *speaker_btn, *speaker_lbl;
 static int seek = -1;                         /* giây đang kéo tới; -1: không kéo */
 static lv_timer_t *timer;
 static uint32_t *px;
@@ -31,6 +32,22 @@ static void show_progress(void)
     if (w == lv_obj_get_style_width(progress, 0)) return;
     lv_obj_set_width(progress, w);
     lv_obj_set_x(knob, BAR_X + w - 13);
+}
+
+/* Nút loa Bluetooth: đang dùng loa nào thì sáng lên và ghi tên loa đó */
+static void show_speaker(void)
+{
+    const speakers_t *s = speakers();
+    const char *name = s->on >= 0 ? speaker_at(s->on)->name : "";
+    lv_obj_set_x(speaker_btn, lv_obj_has_flag(words_btn, LV_OBJ_FLAG_HIDDEN) ? 40 : 188);
+    if (!strcmp(lv_label_get_text(speaker_lbl), name) && lv_obj_get_style_width(speaker_btn, 0) > 0) return;
+    const lv_font_t *f = lv_obj_get_style_text_font(speaker_lbl, 0);
+    int w = LV_MIN(lv_text_get_width(name, lv_strlen(name), f, 0) + 1, 240);
+    lv_obj_set_size(speaker_lbl, w, f->line_height);
+    set_text(speaker_lbl, name);
+    lv_obj_set_width(speaker_btn, name[0] ? 68 + w + 26 : 84);
+    lv_obj_set_style_bg_color(speaker_btn, name[0] ? MUSIC_INK : MUSIC_DARK, 0);
+    lv_obj_set_style_text_color(speaker_btn, name[0] ? MUSIC_DARK : MUSIC_INK, 0);
 }
 
 static void tick(lv_timer_t *t)
@@ -49,6 +66,7 @@ static void tick(lv_timer_t *t)
     set_text(artist, home_data.music.artist);
     show_progress();
     show(words_btn, lyrics_now());
+    show_speaker();
     set_text(play, icon_utf8(home_data.music.paused ? "play" : "pause"));
     lv_obj_set_style_text_color(play, lv_color_hex(color), 0);
     lv_obj_set_style_text_opa(shuffle, home_data.music.shuffle ? LV_OPA_COVER : OFF, 0);
@@ -58,6 +76,7 @@ static void tick(lv_timer_t *t)
 static void back(lv_event_t *e) { (void)e; screen_back(); }
 static void queue(lv_event_t *e) { (void)e; const album_t *a = library_playing(); if (a) list_open(a); }
 static void open_lyrics(lv_event_t *e) { (void)e; if (lyrics_now()) screen_open(&screen_lyrics); }
+static void open_speaker(lv_event_t *e) { (void)e; screen_open(&screen_speaker); }
 static void find(lv_event_t *e) { (void)e; screen_open(&screen_music_search); }
 
 static lv_obj_t *bar(uint32_t c, lv_opa_t opa)
@@ -147,6 +166,17 @@ static void create(lv_obj_t *root)
     lv_obj_add_event_cb(words_btn, open_lyrics, LV_EVENT_CLICKED, NULL);
     lbl(words_btn, icon_font(36), ink, 22, 16, icon_utf8("format-quote-close"));
     lbl(words_btn, fonts_make(28), ink, 66, (68 - fonts_make(28)->line_height) / 2, "Lời");
+    speaker_btn = box(page, 0, 68, MUSIC_DARK);
+    lv_obj_set_y(speaker_btn, 336);
+    lv_obj_set_style_radius(speaker_btn, 34, 0);
+    lv_obj_set_style_opa(speaker_btn, LV_OPA_50, LV_STATE_PRESSED);
+    lv_obj_add_event_cb(speaker_btn, open_speaker, LV_EVENT_CLICKED, NULL);
+    show(speaker_btn, speakers()->ready);
+    lbl(speaker_btn, icon_font(38), ink, 23, 15, icon_utf8("speaker-bluetooth"));
+    lv_obj_remove_local_style_prop(lv_obj_get_child(speaker_btn, 0), LV_STYLE_TEXT_COLOR, 0);
+    speaker_lbl = lbl(speaker_btn, fonts_make(28), ink, 68, (68 - fonts_make(28)->line_height) / 2, "");
+    lv_obj_remove_local_style_prop(speaker_lbl, LV_STYLE_TEXT_COLOR, 0);
+    lv_label_set_long_mode(speaker_lbl, LV_LABEL_LONG_DOT);
     lv_font_t *big = fonts_make(72);
     title = text_at(page, big, ink, 40, 488, "");
     lv_obj_set_style_text_letter_space(title, -2, 0);

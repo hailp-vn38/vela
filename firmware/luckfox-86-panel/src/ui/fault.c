@@ -9,7 +9,7 @@
 #include "widgets.h"
 #include "wifi.h"
 
-#define HIGH 322                              /* đỉnh quầng Orb khi sóng cao, sóng thấp */
+#define HIGH FAULT_HIGH                            /* đỉnh quầng Orb khi sóng cao, sóng thấp */
 #define LOW 442
 #define HIGH_MS 60000
 #define LOW_MS 8000
@@ -83,7 +83,7 @@ static void press(lv_event_t *e)
 }
 
 /* Dải đỉnh sóng, và phần thân bên dưới nó */
-static void water(const unsigned char *png, size_t size, int y, int h, uint32_t color)
+static void water(lv_obj_t *wave, const unsigned char *png, size_t size, int y, int h, uint32_t color)
 {
     lv_obj_t *top = setup_picture(wave, png, size, true);
     lv_obj_set_y(top, y);
@@ -95,7 +95,7 @@ static void water(const unsigned char *png, size_t size, int y, int h, uint32_t 
     lv_obj_remove_flag(body, LV_OBJ_FLAG_CLICKABLE);
 }
 
-static void disc(int size, int y, lv_opa_t opa)
+static void disc(lv_obj_t *wave, int size, int y, lv_opa_t opa)
 {
     lv_obj_t *o = box(wave, size, size, SETUP_INK);
     lv_obj_set_style_radius(o, LV_RADIUS_CIRCLE, 0);
@@ -112,6 +112,28 @@ static lv_obj_t *centered(lv_obj_t *l, int w)
     return l;
 }
 
+lv_obj_t *fault_wave(lv_obj_t *cover, int top, const char *sign, const char *name, const char *text)
+{
+    lv_obj_t *wave = lv_obj_create(cover);
+    lv_obj_remove_style_all(wave);
+    lv_obj_set_size(wave, 720, 720 - top);
+    lv_obj_remove_flag(wave, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    water(wave, wave_back_data, wave_back_size, 35, 30, 0x7d2430);
+    disc(wave, 124, 0, 56);                         /* quầng 22 % */
+    disc(wave, 96, 14, LV_OPA_COVER);
+    water(wave, wave_front_data, wave_front_size, 85, 26, 0xc23a3f);
+    lv_obj_t *icon = lbl(wave, icon_font(46), lv_color_hex(0x1a1530), 0, 0, icon_utf8(sign));
+    lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, 52 - icon_font(46)->line_height / 2);
+    lv_obj_t *title = centered(text_at(wave, fonts_make(48), SETUP_INK, 0, 167, name), 720);
+    lv_obj_set_style_text_letter_space(title, -1, 0);
+    lv_font_t *font = fonts_make(28);
+    lv_obj_t *t = centered(text_at(wave, font, SETUP_INK, 0, 210, text), 640);
+    lv_obj_set_style_text_line_space(t, 36 - font->line_height, 0);
+    lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
+    lv_obj_set_height(t, 36 + font->line_height);
+    return wave;
+}
+
 static void open_wave(voice_fault_t f)
 {
     char text[256];
@@ -119,25 +141,9 @@ static void open_wave(voice_fault_t f)
     lv_anim_delete(wave, set_y);
     lv_obj_clean(cover);
     int top = look->button ? HIGH : LOW;
-    wave = lv_obj_create(cover);
-    lv_obj_remove_style_all(wave);
-    lv_obj_set_size(wave, 720, 720 - top);
-    lv_obj_remove_flag(wave, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
-    water(wave_back_data, wave_back_size, 35, 30, 0x7d2430);
-    disc(124, 0, 56);                         /* quầng 22 % */
-    disc(96, 14, LV_OPA_COVER);
-    water(wave_front_data, wave_front_size, 85, 26, 0xc23a3f);
-    lv_obj_t *icon = lbl(wave, icon_font(46), lv_color_hex(0x1a1530), 0, 0, icon_utf8(look->icon));
-    lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, 52 - icon_font(46)->line_height / 2);
-    lv_obj_t *title = centered(text_at(wave, fonts_make(48), SETUP_INK, 0, 167, look->title), 720);
-    lv_obj_set_style_text_letter_space(title, -1, 0);
     if (look->text) lv_snprintf(text, sizeof(text), "%s", look->text);
     else detail(f, text, sizeof(text));
-    lv_font_t *font = fonts_make(28);
-    lv_obj_t *t = centered(text_at(wave, font, SETUP_INK, 0, 210, text), 640);
-    lv_obj_set_style_text_line_space(t, 36 - font->line_height, 0);
-    lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
-    lv_obj_set_height(t, 36 + font->line_height);
+    wave = fault_wave(cover, top, look->icon, look->title, text);
     if (look->button) {
         lv_obj_t *b = setup_button(wave, 24, 592 - top, 672, 104, SETUP_INK, press);
         lv_obj_set_style_radius(b, 36, 0);

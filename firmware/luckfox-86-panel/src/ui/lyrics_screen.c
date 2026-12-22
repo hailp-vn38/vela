@@ -109,16 +109,6 @@ static void rect(lv_layer_t *l, int x, int y, int w, int h, int radius, lv_color
     lv_draw_rect(l, &d, &a);
 }
 
-static void triangle(lv_layer_t *l, int x, const int p[6], lv_color_t c)
-{
-    lv_draw_triangle_dsc_t d;
-    lv_draw_triangle_dsc_init(&d);
-    d.bg_color = c;
-    d.bg_opa = LV_OPA_COVER;
-    for (int i = 0; i < 3; i++) { d.p[i].x = x + p[2 * i]; d.p[i].y = SEA + p[2 * i + 1]; }
-    lv_draw_triangle(l, &d);
-}
-
 static void words_at(lv_layer_t *l, const char *t, int y, lv_color_t c)
 {
     lv_draw_label_dsc_t d;
@@ -170,18 +160,8 @@ static void draw(lv_event_t *e)
     }
     l->_clip_area = old;
     if (old.y2 < SEA - 54) return;
-    triangle(l, boat, (int[]){ -2, -49, -2, -11, -21, -11 }, MUSIC_INK);
-    triangle(l, boat, (int[]){ 3, -41, 19, -11, 3, -11 }, lv_color_hex(home_data.music.accent));
-    triangle(l, boat, (int[]){ -26, -7, 26, -7, 19, 6 }, lv_color_hex(0x7259c9));
-    triangle(l, boat, (int[]){ -26, -7, 19, 6, -19, 6 }, lv_color_hex(0x7259c9));
-    lv_draw_image_dsc_t d;
-    lv_draw_image_dsc_init(&d);
-    d.src = wave_strip();
-    d.recolor = MUSIC_DARK;
-    d.recolor_opa = LV_OPA_COVER;
-    lv_area_t a = { 0, SEA - WAVE_H / 2, WAVE_W - 1, SEA + WAVE_H / 2 - 1 };
-    lv_draw_image(l, &d, &a);
-    rect(l, 0, SEA + WAVE_H / 2, 720, 720 - SEA - WAVE_H / 2, 0, MUSIC_DARK);
+    draw_boat(l, boat, SEA, lv_color_hex(home_data.music.accent));
+    draw_sea(l, SEA);
 }
 
 static void redraw(int x, int y, int w, int h)

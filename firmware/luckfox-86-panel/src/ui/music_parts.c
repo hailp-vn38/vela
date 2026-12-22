@@ -114,6 +114,40 @@ lv_obj_t *cover_picture(lv_obj_t *p, int x, int y, const album_t *a, bool small)
     return img;
 }
 
+static void triangle(lv_layer_t *l, int x, int y, const int p[6], lv_color_t c)
+{
+    lv_draw_triangle_dsc_t d;
+    lv_draw_triangle_dsc_init(&d);
+    d.bg_color = c;
+    d.bg_opa = LV_OPA_COVER;
+    for (int i = 0; i < 3; i++) { d.p[i].x = x + p[2 * i]; d.p[i].y = y + p[2 * i + 1]; }
+    lv_draw_triangle(l, &d);
+}
+
+void draw_boat(lv_layer_t *l, int x, int sea, lv_color_t sail)
+{
+    triangle(l, x, sea, (int[]){ -2, -49, -2, -11, -21, -11 }, MUSIC_INK);
+    triangle(l, x, sea, (int[]){ 3, -41, 19, -11, 3, -11 }, sail);
+    triangle(l, x, sea, (int[]){ -26, -7, 26, -7, 19, 6 }, lv_color_hex(0x7259c9));
+    triangle(l, x, sea, (int[]){ -26, -7, 19, 6, -19, 6 }, lv_color_hex(0x7259c9));
+}
+
+void draw_sea(lv_layer_t *l, int sea)
+{
+    lv_draw_image_dsc_t d;
+    lv_draw_image_dsc_init(&d);
+    d.src = wave_strip();
+    d.recolor = MUSIC_DARK;
+    d.recolor_opa = LV_OPA_COVER;
+    lv_area_t a = { 0, sea - WAVE_H / 2, WAVE_W - 1, sea + WAVE_H / 2 - 1 };
+    lv_draw_image(l, &d, &a);
+    lv_draw_rect_dsc_t r;
+    lv_draw_rect_dsc_init(&r);
+    r.bg_color = MUSIC_DARK;
+    a = (lv_area_t){ 0, sea + WAVE_H / 2, 719, 719 };
+    lv_draw_rect(l, &r, &a);
+}
+
 /* ---- thanh đang phát ---- */
 
 static void open_player(lv_event_t *e) { (void)e; screen_open(&screen_music); }

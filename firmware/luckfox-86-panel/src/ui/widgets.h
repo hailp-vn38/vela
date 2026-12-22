@@ -12,6 +12,7 @@ lv_obj_t *text_at(lv_obj_t *p, const lv_font_t *f, lv_color_t c, int x, int base
 lv_obj_t *fit_text(lv_obj_t *p, int px, lv_color_t c, int x, int y, int w, int h, const char *t);
 void set_text(lv_obj_t *l, const char *t);     /* chỉ vẽ lại khi chữ đổi; l có thể NULL */
 void show(lv_obj_t *o, bool on);
+bool finger_down(void);                       /* ngón tay còn trên màn: khoan dựng lại, kẻo mất cú chạm */
 /* Chạy cb(o, from → to); trả về để đặt thêm đường cong hoặc việc làm khi xong */
 lv_anim_t *animate(lv_obj_t *o, lv_anim_exec_xcb_t cb, int32_t from, int32_t to, uint32_t ms);
 void set_opa(void *o, int32_t v);              /* cb cho animate: độ đậm nền */
