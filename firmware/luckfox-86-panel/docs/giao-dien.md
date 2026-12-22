@@ -21,7 +21,7 @@
 
 ## 1. Nguyên tắc
 
-1. **Điều khiển bằng giọng nói.** Màn hình để nhìn. Ngoài màn ứng dụng, màn ghim, các màn thiết lập, màn nhắc và sóng báo lỗi, chỉ chạm được: nút cài đặt, nút quay lại, ô nhạc, ô lời nhắc và ô hẹn giờ (mở màn tương ứng), nhiệt độ (mở màn thời tiết), dòng ngày (mở màn lịch), màn thời tiết, màn hẹn giờ, màn lịch, màn lời nhắc, các nút ở màn nhạc, các cột và ô trong Cài đặt, và nút micro khi đã tắt từ đánh thức.
+1. **Điều khiển bằng giọng nói.** Màn hình để nhìn. Ngoài màn ứng dụng, màn ghim, các màn thiết lập, màn nhắc và sóng báo lỗi, chỉ chạm được: nút cài đặt, nút quay lại, ô nhạc, ô lời nhắc và ô hẹn giờ (mở màn tương ứng), nút dừng ở ô nhạc, nhiệt độ (mở màn thời tiết), dòng ngày (mở màn lịch), màn thời tiết, màn hẹn giờ, màn lịch, màn lời nhắc, các nút ở màn nhạc, các cột và ô trong Cài đặt, và nút micro khi đã tắt từ đánh thức.
 2. **Cả màn hình trả lời bằng hình.** Lời đáp đã có giọng đọc, chữ chỉ là phụ đề nhỏ.
 3. **Orb chỉ hiện khi đang thoại**, nổi trên mọi màn, không nằm trong khung. Lúc rảnh không có Orb.
 4. **Chỉ dùng màu phẳng.** Màn 18 bit sẽ lộ sọc nếu dùng dải chuyển màu.
@@ -347,7 +347,7 @@ Font duy nhất: `fonts/Montserrat-Medium.ttf`. LVGL và trình duyệt tính ch
 | Tên mạng, mô tả thời tiết | 24 | | | nằm trong header |
 | Nhiệt độ | 42 | | | thời tiết canh phải tại x = 612, có micro thì 536 |
 | Tên bài trong ô nhạc | 42 | 50 | 488, 538 | tối đa hai dòng, rộng 230 |
-| Ca sĩ trong ô nhạc | 24 | 50 | | cách đáy ô 26 |
+| Ca sĩ trong ô nhạc | 24 | 50 | 524 hoặc 572 | ngay dưới tên bài một hoặc hai dòng |
 | Số trong ô nhỏ / ô lớn | 50 / 64 | ô + 22 | | ô lớn: khi không có nhạc |
 | Nhãn trong ô nhỏ / ô lớn | 24 / 28 | ô + 22 | | |
 | Tên bài ở màn nhạc | 72 | 40 | 488 | giãn chữ −2 px |
@@ -373,6 +373,7 @@ Vùng `24,424` đến `696,696`, khe 14, bo góc 28.
 
 - **Ô lời nhắc:** chỉ hiện mục gần nhất; không phải hôm nay thì ghi ngày trước nội dung, ví dụ "Mai: Mang ô đi làm". Chạm để mở màn lời nhắc.
 - **Ô hẹn giờ:** nền màu tối, phần màu sáng phủ từ trái sang, rộng = thời gian còn lại / tổng. Cập nhật mỗi giây.
+- **Ô nhạc:** nút tròn 84 px ở `24,166` trong ô để dừng hoặc phát tiếp, vùng chạm rộng thêm 12 px mỗi bên; chạm chỗ khác trong ô thì mở màn nhạc. Tên ca sĩ nằm ngay dưới tên bài.
 - **Đĩa trong ô nhạc:** bán kính 138, tâm cách mép phải ô 44 px, cách mép trên 136 px, cắt theo ô.
 
 ### Đĩa nhạc

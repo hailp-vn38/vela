@@ -15,7 +15,7 @@
 
 home_data_t home_data;
 
-static lv_obj_t *area, *count_tile, *count_lbl;
+static lv_obj_t *area, *count_tile, *count_lbl, *play_icon;
 static home_data_t shown;
 static bool fresh;
 static char count_name[80];                   /* rỗng: không hẹn giờ */
@@ -33,6 +33,7 @@ static lv_obj_t *tile(int x, int y, int w, int h, lv_color_t bg)
 }
 
 static void open_music(lv_event_t *e) { (void)e; screen_open(&screen_music); }
+static void pause_music(lv_event_t *e) { (void)e; music_command(MUSIC_PAUSE, 0); }
 static void open_timer(lv_event_t *e) { (void)e; screen_open(&screen_timer); }
 static void open_reminder(lv_event_t *e) { (void)e; screen_open(&screen_reminder); }
 
@@ -53,13 +54,24 @@ static void music_tile(int w)
     music_label(d, dw - 44, 136, 69, 100);
 
     lv_font_t *f = fonts_make(42);
+    lv_point_t size;
+    lv_text_get_size(&size, home_data.music.title, f, 0, 0, 230, LV_TEXT_FLAG_NONE);
     lv_obj_t *t = text_at(o, f, lv_color_hex(0xfff3e2), 26, 64, home_data.music.title);
     lv_obj_set_style_text_line_space(t, 50 - f->line_height, 0);
     lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
     lv_obj_set_size(t, 230, 50 + f->line_height);
-    t = text_at(o, FONT_BODY, lv_color_hex(0xfff3e2), 26, 240, home_data.music.artist);
+    t = text_at(o, FONT_BODY, lv_color_hex(0xfff3e2), 26, size.y > f->line_height ? 148 : 100, home_data.music.artist);
     lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
     lv_obj_set_size(t, w - dw - 40, FONT_BODY->line_height);
+
+    lv_obj_t *b = box(o, 84, 84, lv_color_hex(0xfff3e2));
+    lv_obj_set_pos(b, 24, 166);
+    lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_opa(b, LV_OPA_50, LV_STATE_PRESSED);
+    lv_obj_set_ext_click_area(b, 12);         /* chạm hơi trượt thì vẫn là nút, không mở màn nhạc */
+    lv_obj_add_event_cb(b, pause_music, LV_EVENT_CLICKED, NULL);
+    play_icon = lbl(b, icon_font(56), lv_color_hex(color), 0, 0, icon_utf8(home_data.music.paused ? "play" : "pause"));
+    lv_obj_center(play_icon);
 }
 
 /* Số ở trên, nhãn ở dưới; ô rộng (không có nhạc) dùng chữ lớn hơn */
@@ -89,7 +101,7 @@ static void draw_left(lv_event_t *e)
 static void clear(void)
 {
     lv_obj_clean(area);
-    count_tile = NULL;
+    count_tile = play_icon = NULL;
     lv_free(disc_px);
     disc_px = NULL;
 }
@@ -137,6 +149,10 @@ bool tiles_update(void)
     char name[80], at[8], text[sizeof(rem_text)];
     read_reminder(at, text, sizeof(text));
     countdown_name(next, name, sizeof(name));
+    if (shown.music.paused != home_data.music.paused) {      /* chỉ đổi icon, khỏi vẽ lại đĩa */
+        shown.music.paused = home_data.music.paused;
+        if (play_icon) set_text(play_icon, icon_utf8(home_data.music.paused ? "play" : "pause"));
+    }
     if (!fresh || memcmp(&shown, &home_data, sizeof(shown)) || strcmp(name, count_name) || strcmp(at, rem_at) || strcmp(text, rem_text)) {
         lv_strcpy(rem_at, at);
         lv_strcpy(rem_text, text);
