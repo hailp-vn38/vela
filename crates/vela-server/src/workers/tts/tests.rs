@@ -1154,3 +1154,58 @@ async fn a_panicked_worker_leaves_the_pool_usable_and_unloadable() {
         assert!(runtime.shutdown_acknowledged());
     }
 }
+
+/// Panics while synthesizing, and again when the retired worker is destroyed.
+struct DropPanickingTts;
+impl TtsProvider for DropPanickingTts {
+    fn adapter(&self) -> &'static str {
+        "drop-panicking"
+    }
+    fn open_worker(&self) -> Result<Box<dyn crate::providers::TtsWorker>, TtsError> {
+        Ok(Box::new(DropPanickingWorker))
+    }
+    fn validate_diagnostic(&self, _: &TtsDiagnosticRequest) -> Result<(), TtsError> {
+        Ok(())
+    }
+}
+struct DropPanickingWorker;
+impl Drop for DropPanickingWorker {
+    fn drop(&mut self) {
+        panic!("fake native destructor panic");
+    }
+}
+impl crate::providers::TtsWorker for DropPanickingWorker {
+    fn synthesize(
+        &mut self,
+        _: &TtsSynthesisRequest,
+        _: &AtomicBool,
+        _: &mut dyn FnMut(PcmF32Mono) -> Result<(), TtsError>,
+    ) -> Result<(), TtsError> {
+        panic!("fake native panic")
+    }
+    fn reset(&mut self) -> Result<(), TtsError> {
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn a_panicking_destructor_neither_blocks_the_pool_nor_acknowledges_shutdown() {
+    let runtime = TtsWorkerRuntime::retained(
+        Arc::new(DropPanickingTts),
+        WorkerRuntimeConfig {
+            max_workers: 1,
+            voice_reserved_capacity: 1,
+            ..WorkerRuntimeConfig::default()
+        },
+    )
+    .unwrap();
+    let lease = runtime.start("hello".into()).unwrap();
+    assert!(matches!(
+        next_terminal(&runtime, lease).await,
+        TtsWorkerEvent::Failed(_)
+    ));
+    tokio::time::timeout(Duration::from_secs(2), runtime.wait_pilot_work_idle())
+        .await
+        .expect("the retired worker acknowledges its reset");
+    assert!(!runtime.shutdown_acknowledged());
+}

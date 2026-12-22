@@ -1,5 +1,5 @@
 use std::{
-    panic::{AssertUnwindSafe, catch_unwind},
+    panic::{AssertUnwindSafe, catch_unwind, resume_unwind},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -172,6 +172,12 @@ pub(super) fn worker_loop(
                 let reusable = matches!(reset, Ok(Ok(())));
                 if !reusable {
                     healthy.store(false, Ordering::Release);
+                    tracing::error!(
+                        subsystem = "voice.tts",
+                        event = "native_worker_reset_failed",
+                        panicked = reset.is_err(),
+                        "native TTS worker failed to reset and was retired"
+                    );
                 }
                 pending.store(false, Ordering::Release);
                 notify.notify_waiters();
@@ -258,9 +264,10 @@ pub(super) fn worker_loop(
 }
 
 /// Destroys an unusable native worker and keeps acknowledging resets until shutdown, so the
-/// release of its last operation cannot leave the pool pending forever.
+/// release of its last operation cannot leave the pool pending forever. A panicking destructor
+/// still fails the thread's join, so shutdown never reports that cleanup as acknowledged.
 fn retire(worker: Box<dyn TtsWorker>, commands: &mpsc::Receiver<WorkerCommand>) {
-    drop(worker);
+    let dropped = catch_unwind(AssertUnwindSafe(|| drop(worker)));
     while let Ok(command) = commands.recv() {
         match command {
             WorkerCommand::Shutdown => break,
@@ -271,6 +278,9 @@ fn retire(worker: Box<dyn TtsWorker>, commands: &mpsc::Receiver<WorkerCommand>) 
             // Dropping the event sender reports the operation as failed.
             WorkerCommand::Start { .. } => {}
         }
+    }
+    if let Err(panic) = dropped {
+        resume_unwind(panic);
     }
 }
 
