@@ -16,17 +16,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define SONGS 4
 #define SCENES 9
 
-static const struct { const char *title, *artist; uint32_t color, accent; int length; } SONG[SONGS] = {
-    { "Đêm trên vịnh", "Sóng Đêm", 0xc23a3f, 0xffc15a, 256 },
-    { "Gió mùa về", "Mây Trắng", 0x1c6b80, 0xf2e3c4, 214 },
-    { "Phố không ngủ", "Đèn Vàng", 0x6a3f9c, 0xff8d5c, 188 },
-    { "Hạ về", "Nắng Sớm", 0x23785d, 0xffd65e, 231 },
-};
-
 static bool enabled;
+static const album_t *list;                    /* danh sách đang phát; song: bài thứ mấy trong đó */
 static int song, next, playing = -1;
 static uint32_t started;
 
@@ -34,19 +27,20 @@ static uint32_t started;
 
 static void play_song(int n, int played)
 {
-    song = n % SONGS;
+    song = n % list->count;
+    const song_t *s = &library_song[list->songs[song]];
     home_data.music.on = true;
-    home_data.music.color = SONG[song].color;
-    home_data.music.accent = SONG[song].accent;
+    home_data.music.color = s->color;
+    home_data.music.accent = s->accent;
     home_data.music.start = time(NULL) - played;
-    home_data.music.length = SONG[song].length;
+    home_data.music.length = s->length;
     home_data.music.paused = 0;
-    lv_strcpy(home_data.music.title, SONG[song].title);
-    lv_strcpy(home_data.music.artist, SONG[song].artist);
+    lv_strlcpy(home_data.music.title, s->title, sizeof(home_data.music.title));
+    lv_strlcpy(home_data.music.artist, s->artist, sizeof(home_data.music.artist));
 }
 
 /* Xáo trộn: bài bất kỳ khác bài đang phát */
-static int next_song(void) { return song + (home_data.music.shuffle ? 1 + rand() % (SONGS - 1) : 1); }
+static int next_song(void) { return song + (home_data.music.shuffle ? 1 + rand() % (list->count - 1) : 1); }
 
 static void count_down(int left, int total, const char *text)
 {
@@ -150,7 +144,7 @@ void demo_music(music_cmd_t cmd, int at)
     time_t now = time(NULL);
     switch (cmd) {
     case MUSIC_NEXT: play_song(next_song(), 0); break;
-    case MUSIC_PREV: play_song(music_played() > 3 ? song : song + SONGS - 1, 0); break;      /* đang giữa bài: nghe lại từ đầu */
+    case MUSIC_PREV: play_song(music_played() > 3 ? song : song + list->count - 1, 0); break;      /* đang giữa bài: nghe lại từ đầu */
     case MUSIC_SHUFFLE: home_data.music.shuffle = !home_data.music.shuffle; break;
     case MUSIC_REPEAT: home_data.music.repeat = !home_data.music.repeat; break;
     case MUSIC_SEEK: home_data.music.start = (home_data.music.paused ? home_data.music.paused : now) - at; break;
@@ -159,6 +153,20 @@ void demo_music(music_cmd_t cmd, int at)
         home_data.music.paused = home_data.music.paused ? 0 : now;
         break;
     }
+}
+
+void demo_play_list(const album_t *l, int at)
+{
+    if (!enabled) return;
+    list = l;
+    play_song(at, 0);
+}
+
+const album_t *demo_list(int *at)
+{
+    if (!enabled || !home_data.music.on) return NULL;
+    if (at) *at = song;
+    return list;
 }
 
 void demo_event(char what)
@@ -204,6 +212,7 @@ void demo_init(const char *what)
 {
     if (!what) return;
     enabled = true;
+    list = library_first;
     if (strstr(what, "mua")) forecast_demo(19, SKY_RAIN);
     if (strstr(what, "may")) forecast_demo(22, SKY_CLOUDY);
     if (strstr(what, "nang")) forecast_demo(27, SKY_CLEAR);

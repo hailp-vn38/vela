@@ -12,6 +12,7 @@
 - Màn hẹn giờ: [`giao-dien/hen-gio.html`](giao-dien/hen-gio.html), kéo thử được bằng chuột.
 - Màn lịch: [`giao-dien/lich.html`](giao-dien/lich.html), vuốt thử được bằng chuột.
 - Màn lời nhắc: [`giao-dien/loi-nhac.html`](giao-dien/loi-nhac.html), chạm thử được bằng chuột.
+- Khám phá và danh sách nhạc: [`giao-dien/kham-pha.html`](giao-dien/kham-pha.html), kéo và chạm thử được bằng chuột.
 - Chuyển màn: [`giao-dien/chuyen-man.html`](giao-dien/chuyen-man.html), chạm thử được bằng chuột.
 - Ảnh trong [`giao-dien/anh/`](giao-dien/anh) đúng tỉ lệ 1:1 với màn hình, dùng để so với ảnh chụp từ sim hoặc bo.
 - Ảnh và tài liệu lệch nhau thì theo `mau.html`. Sửa mẫu xong chạy `docs/giao-dien/chup.sh` để xuất lại ảnh.
@@ -167,6 +168,31 @@ Mỗi việc là một dải màu tràn viền. Việc gần nhất cao nhất, 
 | ![](giao-dien/anh/08-nhac.png) | ![](giao-dien/anh/88-cai-dat-nhanh.png) | ![](giao-dien/anh/07-chinh-tat-alexa.png) |
 
 Đây là cài đặt nhanh; phần chi tiết nằm ở [Hệ thống](#hệ-thống), mở bằng ô cuối. Ảnh `09` và `10` là bản cũ, lúc ô thứ ba còn là Server. Màn nhạc và cài đặt đặt nút micro ở góc phải trên, x = 624.
+
+### Khám phá và danh sách nhạc
+
+**Mới có giao diện.** Màn Khám phá và Danh sách chỉ chạy ở [chế độ demo](phat-trien.md#chế-độ-demo), tên bài và danh sách đều là dữ liệu mẫu. Mẫu bấm thử: [`giao-dien/kham-pha.html`](giao-dien/kham-pha.html).
+
+| Khám phá | Thịnh hành | Nghệ sĩ |
+| --- | --- | --- |
+| ![](giao-dien/anh/90-kham-pha.png) | ![](giao-dien/anh/91-kham-pha-thinh-hanh.png) | ![](giao-dien/anh/92-kham-pha-nghe-si.png) |
+
+| Danh sách | Đã cuộn | Danh sách của nghệ sĩ |
+| --- | --- | --- |
+| ![](giao-dien/anh/95-danh-sach.png) | ![](giao-dien/anh/96-danh-sach-cuon.png) | ![](giao-dien/anh/97-danh-sach-nghe-si.png) |
+
+| Đang kéo | Không có nhạc đang phát | Không tải được |
+| --- | --- | --- |
+| ![](giao-dien/anh/93-kham-pha-dang-keo.png) | ![](giao-dien/anh/94-kham-pha-khong-nhac.png) | ![](giao-dien/anh/99-kham-pha-loi.png) |
+
+- **Khám phá** là kệ đĩa kéo ngang. Đĩa than trượt ra khỏi bìa đang chọn, nền đổi sang màu của bìa đó.
+- Chạm bìa để mở danh sách; ở Thịnh hành thì phát luôn bài đó. Nút tròn phát ngay mà không cần mở.
+- Bốn nhóm: Gợi ý, Thịnh hành, Nghệ sĩ, Đã nghe. Nhóm nào trống thì ẩn.
+- Mở bằng nhà Nhạc ở màn ứng dụng, hoặc `VELA_OPEN=music-explore`.
+- Có bảy bìa vẽ sẵn bằng hình phẳng (`assets/nen/bia-*.png`), không dùng ảnh bìa thật. Bìa ở Thịnh hành là số thứ hạng.
+- **Danh sách:** chạm một bài để phát. Bài đang phát có nền sáng. Cuộn thì phần đầu thu lại còn tên.
+- Thanh đang phát cao 84 ở đáy hai màn, chạm để mở màn nhạc; không có nhạc thì ẩn.
+- [Màn nhạc](giao-dien/anh/98-nhac-co-danh-sach.png) thêm nút ở x = 624 để xem danh sách đang phát, micro dời sang x = 184.
 
 ### Hệ thống
 
@@ -468,6 +494,7 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 | Lời nhắc | `reminder.c` (dữ liệu, lặp lại, lưu; tối đa 16), `reminder_screen.c` | xong, lưu và reo ngay trên panel |
 | Lịch | `lunar.c` (âm lịch, can chi, ngày lễ), `calendar_screen.c` | xong |
 | Nhạc | `music.c` | xong, chỉ có dữ liệu demo |
+| Khám phá, danh sách nhạc | `music_explore.c`, `music_list.c`; thanh đang phát, đĩa và bìa ở `music_parts.c` | xong phần giao diện; dữ liệu mẫu ở `library.c` |
 | Trả lời bằng hình | `answer.c` | xong, mới được gọi từ demo |
 | Kịch bản demo | `demo.c` | bật bằng `VELA_DEMO` |
 | Xin chào, mã đăng ký, xong | `setup.c`; mảnh dùng chung ở `setup_parts.c` | xong |

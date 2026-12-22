@@ -1,5 +1,6 @@
 #include "apps.h"
 #include "countdown.h"
+#include "demo.h"
 #include "forecast.h"
 #include "home_data.h"
 #include "lunar.h"
@@ -19,7 +20,7 @@
 
 typedef enum { GABLE, STEPS, ARCH, SHED } roof_t;
 
-static void open_music(void) { screen_open(&screen_music); }
+static void open_music(void) { screen_open(&screen_explore); }
 static void open_settings(void) { screen_open(&screen_settings); }
 static void open_reminder(void) { screen_open(&screen_reminder); }
 static void open_calendar(void) { screen_open(&screen_calendar); }
@@ -43,7 +44,7 @@ static bool status(int i, char *text, size_t cap)
 {
     text[0] = 0;
     switch (i) {
-    case 0: lv_strlcpy(text, home_data.music.title, cap); return home_data.music.on;
+    case 0: lv_strlcpy(text, home_data.music.title, cap); return demo_on();      /* kho nhạc mới có ở chế độ demo */
     case 1:
         if (home_data.weather.on) lv_snprintf(text, cap, "%d° %s", home_data.weather.temp, home_data.weather.text);
         else lv_strlcpy(text, forecast_place(text, cap) ? "Chưa có số" : "Chọn nơi", cap);
@@ -160,8 +161,8 @@ static void build(int mask)
         int col = rear ? k : k - back, cols = rear ? back : n - back, wall = cols > 3 ? NARROW : WALL;
         int x = (720 - cols * (wall + GAP) + GAP) / 2 + col * (wall + GAP);
         status(i, text, sizeof(text));
-        if (rear) house(i, x, 92 - STEP[col], wall, 344, text[0] || i == 3);
-        else house(i, x, 424 + STEP[col], wall, 668, text[0] || i == 3 || i == 4);
+        if (rear) house(i, x, 92 - STEP[col], wall, 344, text[0] || i == 0 || i == 3);
+        else house(i, x, 424 + STEP[col], wall, 668, text[0] || i == 0 || i == 3 || i == 4);
         k++;
     }
     if (!back) return;
@@ -180,6 +181,7 @@ void apps_update(void)
     for (int i = 0; i < COUNT; i++) {
         if (!live[i]) continue;
         status(i, text, sizeof(text));
+        if (i == 0 && !text[0]) lv_strcpy(text, "Khám phá");
         if (i == 4 && !text[0]) lv_strcpy(text, "Chưa đặt");
         if (i == 3 && !text[0]) lv_strcpy(text, "Chưa có");
         if (strcmp(text, lv_label_get_text(live[i]))) lv_label_set_text(live[i], text);

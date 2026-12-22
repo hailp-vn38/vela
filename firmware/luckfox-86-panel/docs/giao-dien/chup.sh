@@ -1,5 +1,5 @@
 #!/bin/bash
-# Xuất lại toàn bộ ảnh từ mau.html, thiet-lap-cho.html, nhac-loi.html, ba-man.html, thoi-tiet.html, hen-gio.html, loi-nhac.html, lich.html và he-thong.html (cần Chrome và mạng để tải font icon). Dùng:
+# Xuất lại toàn bộ ảnh từ mau.html, thiet-lap-cho.html, nhac-loi.html, ba-man.html, thoi-tiet.html, hen-gio.html, loi-nhac.html, lich.html, he-thong.html và kham-pha.html (cần Chrome và mạng để tải font icon). Dùng:
 #   docs/giao-dien/chup.sh            tất cả
 #   docs/giao-dien/chup.sh anh/do     chỉ các ảnh có tên bắt đầu như vậy
 set -u
@@ -19,7 +19,8 @@ one() {
     case "$1" in anh/6[2-9]*) page=loi-nhac.html ;; esac
     case "$1" in anh/7*) page=lich.html ;; esac
     case "$1" in anh/8*) page=he-thong.html ;; esac
-    case "$1" in nen/thuyen) size=90,90 ;; nen/hg-thuyen) size=132,132 ;; nen/nl-chuong) size=264,264 ;; nen/nl-dong-ho) size=250,250 ;; nen/nl-song1) size=720,30 ;; nen/nl-song2) size=720,26 ;; nen/doi1) size=720,206 ;; nen/doi2) size=220,76 ;; esac
+    case "$1" in anh/9*|nen/bia*) page=kham-pha.html ;; esac
+    case "$1" in nen/thuyen) size=90,90 ;; nen/hg-thuyen) size=132,132 ;; nen/nl-chuong) size=264,264 ;; nen/nl-dong-ho) size=250,250 ;; nen/nl-song1) size=720,30 ;; nen/nl-song2) size=720,26 ;; nen/doi1) size=720,206 ;; nen/doi2) size=220,76 ;; nen/bia-nho*) size=216,216 ;; nen/bia*) size=320,320 ;; esac
     out="$p.png"
     "$CHROME" --headless=new --user-data-dir="$p" --hide-scrollbars --force-device-scale-factor=1 --window-size=$size --default-background-color=00000000 \
         --virtual-time-budget=2500 --screenshot="$out" "file://$DIR/$page?s=1&$2" >"$p.log" 2>&1 &
@@ -122,6 +123,16 @@ anh/85-he-thong-thiet-bi mo=4
 anh/86-he-thong-dang-giu mo=4&nut=reset&giu=60
 anh/87-he-thong-tat-alexa mo=1&tat
 anh/88-cai-dat-nhanh nhanh
+anh/90-kham-pha tab=0
+anh/91-kham-pha-thinh-hanh tab=1&i=1
+anh/92-kham-pha-nghe-si tab=2
+anh/93-kham-pha-dang-keo tab=0&i=2.45
+anh/94-kham-pha-khong-nhac tab=0&i=4&im
+anh/95-danh-sach i=1&ds
+anh/96-danh-sach-cuon i=1&ds&cuon=300
+anh/97-danh-sach-nghe-si tab=2&i=1&ds&im
+anh/98-nhac-co-danh-sach phat
+anh/99-kham-pha-loi loi&im
 anh/do-chinh canh=dusk&tatwake&do
 anh/do-nhac man=music&do
 anh/do-cai-dat man=set&do
@@ -145,4 +156,18 @@ nen/nl-song1 m=song1
 nen/nl-song2 m=song2
 nen/doi1 doi1
 nen/doi2 doi2
+nen/bia-1 bia=1&co=320
+nen/bia-nho-1 bia=1&co=216
+nen/bia-2 bia=2&co=320
+nen/bia-nho-2 bia=2&co=216
+nen/bia-3 bia=3&co=320
+nen/bia-nho-3 bia=3&co=216
+nen/bia-4 bia=4&co=320
+nen/bia-nho-4 bia=4&co=216
+nen/bia-5 bia=5&co=320
+nen/bia-nho-5 bia=5&co=216
+nen/bia-6 bia=6&co=320
+nen/bia-nho-6 bia=6&co=216
+nen/bia-7 bia=7&co=320
+nen/bia-nho-7 bia=7&co=216
 LIST

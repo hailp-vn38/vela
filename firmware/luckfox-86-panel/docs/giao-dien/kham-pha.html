@@ -1,0 +1,85 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Mẫu khám phá và danh sách nhạc</title>
+<!-- Kéo ngang kệ đĩa, chạm bìa để mở danh sách. Xuất ảnh: ?s kèm tab=0..3, i=<đĩa đang chọn, nhận số lẻ khi đang kéo>, ds (mở danh sách), cuon=<px>, phat (màn phát), im (không có nhạc), tat (đã tắt Alexa), tai (đang tải), loi (không tải được), bia=1..7&co=<cỡ> (riêng một bìa, để nhúng vào firmware). -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/css/materialdesignicons.min.css">
+<style>
+@font-face{font-family:M;src:url(../../fonts/Montserrat-Medium.ttf)}
+*{box-sizing:border-box;margin:0}body{font:500 16px/1.4 M,sans-serif;color:#333;background:#fff;display:flex;flex-direction:column;align-items:center;gap:12px;padding:12px}
+body.shot{padding:0;display:block}.shot #tip{display:none}.shot #fit{border-radius:0;width:720px;height:720px}
+#fit{width:min(96vw,88vh,720px);aspect-ratio:1;position:relative;overflow:hidden;border-radius:16px;touch-action:none}
+#p{position:absolute;left:0;top:0;width:720px;height:720px;transform-origin:0 0;overflow:hidden;user-select:none;font-size:24px;line-height:1.2;color:#fff3e2}
+.a{position:absolute;white-space:nowrap}i{line-height:1;display:block}i::before{font-size:inherit!important;line-height:1!important}[data-b]{cursor:pointer}
+.e{overflow:hidden;text-overflow:ellipsis}.c{display:flex;align-items:center;justify-content:center}svg{display:block}
+</style><div id="fit"><div id="p"></div></div><div id="tip">Kéo ngang để lật đĩa, chạm bìa để xem danh sách, chạm thanh dưới để mở màn phát.</div>
+<script>
+const P=document.getElementById('p'),Q=new URLSearchParams(location.search),shot=Q.has('s');if(shot)document.body.classList.add('shot');
+let K=1;const size=()=>{K=document.getElementById('fit').clientWidth/720;P.style.transform=`scale(${K})`};new ResizeObserver(size).observe(document.getElementById('fit'));size();
+const I=(n,s)=>`<i class="mdi mdi-${n}" style="font-size:${s}px"></i>`,D='#1a1530',W='#fff3e2';
+const mmss=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+const wave=(y,c,n=5,h=5)=>{const w=100/n;let d=`M0 100V${y}`;for(let k=0;k<n;k++)d+=`q${w/4} ${-h} ${w/2} 0t${w/2} 0`;return `<path d="${d}V100Z" fill="${c}"/>`};
+const R=(x,y,w,h,c)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`,C=(x,y,r,c)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`,G=(p,c)=>`<path d="M${p}Z" fill="${c}"/>`;
+// bìa đĩa: chỉ có hình tròn, chữ nhật, tam giác và sóng; f: nền bìa, a, b: hai màu hình
+const ART={
+ sun:(f,a,b)=>R(0,0,100,100,f)+C(50,56,30,a)+wave(58,b)+wave(74,D),
+ rain:(f,a,b)=>R(0,0,100,100,f)+[[14,8],[34,30],[54,4],[74,24],[90,6],[20,54],[62,46],[84,58]].map(([x,y])=>`<path d="M${x} ${y}l-7 20" stroke="${a}" stroke-width="5" stroke-linecap="round"/>`).join('')+G('22 82a28 28 0 0 1 56 0',b)+R(48.5,80,3,14,D)+wave(94,D),
+ hill:(f,a,b)=>R(0,0,100,100,f)+C(72,28,13,b)+G('-10 100L34 36L78 100',a)+G('36 100L74 56L112 100',D)+G('34 36L44.300 51L36 56L30 50L24 51',W),
+ moon:(f,a,b)=>R(0,0,100,100,f)+C(46,44,28,a)+C(58,36,25,f)+C(80,18,2.5,a)+C(16,16,2,a)+C(84,54,2,a)+wave(76,b)+wave(88,D),
+ bars:(f,a,b)=>R(0,0,100,100,f)+[34,62,86,48,72,28].map((h,i)=>R(8+i*14.6,100-h,11,h,i%2?b:a)).join(''),
+ cup:(f,a,b)=>R(0,0,100,100,f)+C(50,50,38,b)+C(50,50,28,W)+C(50,50,22,a)+C(43,45,4,f)+C(52,55,3,f)+R(76,45,20,10,W),
+ fire:(f,a,b)=>R(0,0,100,100,f)+G('50 12L84 86H16',a)+G('50 42L69 86H31',b)+R(8,86,84,14,D),
+};
+// [tên, dòng phụ, hình, nền trang, nền bìa, màu a, màu b]
+const LISTS=[['Chiều mưa ở nhà','Gợi ý cho hôm nay','rain','#235f96','#8fd3ff','#2b70ab','#c23a3f'],['Đêm trên vịnh','Sóng Đêm','moon','#4b3a9c','#38296b','#ffc15a','#a78bff'],['Cà phê sáng','Nhẹ nhàng, không lời','cup','#a8452f','#ffc15a','#8b3c2d','#ff8d5c'],['Lên núi','Nhạc đi đường','hill','#1f6e5a','#7fe0b8','#1f6e5a','#ffc15a'],['Hoàng hôn','Acoustic','sun','#8f2730','#ff8d5c','#ffe8a8','#c23a3f'],['Chạy bộ','Nhịp nhanh','bars','#5d3a86','#a78bff','#1a1530','#ffc15a'],['Lửa trại','Hát cùng nhau','fire','#93401f','#38296b','#ff8d5c','#ffc15a']];
+const S=[['Đêm trên vịnh','Sóng Đêm',256,'#c23a3f','#ffc15a'],['Phố sau mưa','Hiên Nhà',221,'#235f96','#8fd3ff'],['Chuyến tàu cuối','Mây Lang Thang',305,'#5d3a86','#a78bff'],['Ngủ quên trên đồi','Hiên Nhà',198,'#1f6e5a','#7fe0b8'],['Bài hát viết cho những ngày chưa kịp về nhà','Người Gác Đèn',274,'#a8452f','#ffc15a'],['Mùa gió','Sóng Đêm',233,'#235f96','#fff3e2'],['Tách trà nguội','Mây Lang Thang',187,'#93401f','#ff8d5c'],['Hải đăng','Người Gác Đèn',242,'#8f2730','#8fd3ff'],['Tiếng ve','Hiên Nhà',209,'#1f6e5a','#ffe8a8'],['Ngày mai trời nắng','Sóng Đêm',215,'#a8452f','#ffe8a8']];
+const TAB=['Gợi ý','Thịnh hành','Nghệ sĩ','Đã nghe'];
+const ALL=S.map((_,i)=>i);
+const list=l=>({k:'list',n:l[0],sub:l[1]+', '+S.length+' bài',ids:ALL,art:ART[l[2]](l[4],l[5],l[6]),bg:l[3]});
+const DATA=[LISTS.map(list),
+ S.map((s,i)=>({k:'song',n:s[0],sub:s[1],song:i,ids:ALL,bg:s[3],art:R(0,0,100,100,s[4])+`<text x="50" y="72" text-anchor="middle" font-family="M" font-size="64.4" letter-spacing="-4" fill="${D}">${i+1}</text>`})),
+ [['Sóng Đêm','#c23a3f','#ffc15a'],['Hiên Nhà','#1f6e5a','#7fe0b8'],['Mây Lang Thang','#5d3a86','#a78bff'],['Người Gác Đèn','#235f96','#8fd3ff']].map(a=>[a,ALL.filter(i=>S[i][1]==a[0])]).map(([a,ids])=>({k:'artist',n:a[0],ids,sub:'Nghệ sĩ, '+ids.length+' bài',bg:a[1],acc:a[2]})),
+ [4,1,0].map(i=>list(LISTS[i]))];
+// đĩa than: cùng công thức với đĩa ở màn phát
+const disc=(d,c,a,x=0,y=0)=>`<svg class="a" style="left:${x}px;top:${y}px" width="${d}" height="${d}" viewBox="-100 -100 200 200">${C(0,0,100,D)}${[88,76,64].map(r=>`<circle r="${r}" fill="none" stroke="#3a3158" stroke-width="1.8"/>`).join('')}${C(0,0,50,a)}<path d="M-50 0Q-25 20 0 0T50 0A50 50 0 0 1 -50 0Z" fill="${c}"/>${C(0,0,7,D)}</svg>`;
+const sleeve=(it,s,x,y)=>`<svg class="a" style="left:${x}px;top:${y}px;border-radius:${s>240?20:14}px" width="${s}" height="${s}" viewBox="0 0 100 100">${it.art}</svg>`;
+const wait=Q.has('tai'),fail=Q.has('loi');let scr=Q.has('phat')?'play':Q.has('ds')?'list':'find',tab=+(Q.get('tab')||0),pos=+(Q.get('i')||0),top_=+(Q.get('cuon')||0),from='find',cur=0,on=!Q.has('im'),paused=false,shuf=false,open=DATA[tab][Math.round(pos)],playing=DATA[0][1],at=100;
+const btn=(b,x,y,ic,s=42,w=84)=>`<div class="a c" data-b="${b}" style="left:${x}px;top:${y}px;width:${w}px;height:84px">${I(ic,s)}</div>`;
+const mic=Q.has('tat'),head=t=>btn('back',8,8,'chevron-left')+`<div class="a" style="left:92px;top:30px;font-size:34px;line-height:42px">${t}</div>`+btn('',624,8,'magnify')+(mic?btn('',532,8,'microphone'):'');
+const mini=()=>{if(!on)return'';const s=S[cur];return `<div class="a" data-b="play" style="left:0;top:636px;width:720px;height:84px;background:#30294f"><div class="a" style="left:0;top:0;height:4px;width:${720*at/s[2]}px;background:${W}"></div>${disc(60,s[3],s[4],24,14)}<div class="a e" style="left:104px;top:13px;width:420px;font-size:28px;line-height:34px">${s[0]}</div><div class="a e" style="left:104px;top:47px;width:420px;font-size:22px;line-height:28px;opacity:.7">${s[1]}</div>${btn('pause',536,2,paused?'play':'pause',48)}${btn('next',628,2,'skip-next',48)}</div>`};
+function find(){const L=DATA[tab],n=Math.max(0,Math.min(L.length-1,Math.round(pos))),it=L[n],dy=on?0:34,Y=176+dy;let r='';
+ const none=wait||fail;
+ for(let i=L.length-1;i>=0;i--){const d=i-pos,x=40+d*344+Math.max(0,Math.min(1,d))*100;if(x>720||x<-430)continue;const o=L[i];
+  if(none){if(i<3)r+=`<div class="a" style="left:${40+i*344}px;top:${Y}px;width:320px;height:320px;border-radius:20px;background:#30294f"></div>`;continue}
+  const out=100*Math.max(0,1-Math.abs(d));
+  r+=`<div data-b="it${i}" class="a" style="left:${x}px;top:${Y}px;width:320px;height:320px">${o.k=='artist'?disc(320,o.bg,o.acc):(out>1?disc(300,o.k=='song'?S[o.song][3]:o.bg,o.k=='song'?S[o.song][4]:W,10+out,10):'')+sleeve(o,320,0,0)}</div>`}
+ P.innerHTML=`<div class="a" style="inset:0;background:${none?'#241c46':it.bg}"></div>`+head('Khám phá')+`<div class="a" style="left:24px;top:${100+dy/3}px;display:flex;gap:8px">${TAB.map((t,i)=>`<div data-b="tab${i}" style="height:56px;padding:0 24px;border-radius:28px;font-size:26px;line-height:56px;${i==tab?`background:${W};color:${D}`:'opacity:.8'}">${t}</div>`).join('')}</div>`+r
+ +`<div class="a e" style="left:40px;top:${512+dy*1.3}px;width:520px;font-size:48px;line-height:60px;letter-spacing:-1px">${fail?'Chưa tải được nhạc':wait?'Đang tìm nhạc':it.n}</div><div class="a e" style="left:42px;top:${576+dy*1.3}px;width:510px;font-size:24px;line-height:30px;opacity:.8">${fail?'Kiểm tra Wi-Fi rồi thử lại':wait?'':it.sub}</div>`
+ +(wait?'':`<div class="a c" data-b="${fail?'':'go'}" style="left:584px;top:${514+dy*1.3}px;width:96px;height:96px;border-radius:48px;background:${W};color:${fail?D:it.bg}">${I(fail?'refresh':'play',56)}</div>`)+mini()}
+const H=332,ROW=92;
+const maxTop=()=>Math.max(0,H+open.ids.length*ROW-(on?636:720));
+function lst(){const o=open;top_=Math.max(0,Math.min(maxTop(),top_));const here=on&&playing==o;let r='';const small=top_>H-92-40;
+ o.ids.forEach((n,i)=>{const s=S[n],y=H+i*ROW-top_;if(y>720||y<-ROW)return;const me=here&&n==cur;
+  r+=`<div data-b="row${i}" class="a" style="left:0;top:${y}px;width:720px;height:${ROW}px;${me?`background:${W};color:${D}`:''}"><div class="a c" style="left:28px;top:0;width:52px;height:92px;font-size:28px;${me?'':'opacity:.6'}">${me?`<svg width="34" height="34">${[[0,14],[9,30],[18,20],[27,26]].map(([x,h])=>R(x,34-h,6,h,D)).join('')}</svg>`:i+1}</div><div class="a e" style="left:100px;top:14px;width:480px;font-size:30px;line-height:36px">${s[0]}</div><div class="a e" style="left:100px;top:51px;width:480px;font-size:22px;line-height:28px;opacity:.7">${s[1]}</div><div class="a" style="right:32px;top:32px;font-size:24px;line-height:28px;opacity:.7">${mmss(s[2])}</div></div>`});
+ const y=-top_;
+ P.innerHTML=`<div class="a" style="inset:0;background:${D}"></div>`+r+`<div class="a" style="left:0;top:0;width:720px;height:${Math.max(92,H-top_)}px;background:${o.bg};overflow:hidden">`
+ +(small?'':`${o.k=='artist'?disc(224,o.bg,o.acc,464,92+y):disc(204,o.k=='song'?o.bg:'#3a3158',W,416,98+y)+sleeve(o,216,472,92+y)}
+ <div class="a" style="left:40px;top:${96+y}px;width:${o.k=='artist'?380:366}px;height:104px;display:flex;align-items:flex-end"><div style="white-space:normal;font-size:44px;line-height:52px;letter-spacing:-1px;max-height:104px;overflow:hidden">${o.n}</div></div><div class="a e" style="left:41px;top:${204+y}px;width:360px;line-height:30px;opacity:.8">${o.sub}</div>
+ <div class="a c" data-b="${here?'pause':'all'}" style="left:40px;top:${246+y}px;width:164px;height:68px;border-radius:34px;background:${W};color:${D};font-size:28px;gap:8px">${I(here&&!paused?'pause':'play',38)}${here&&!paused?'Dừng':'Phát'}</div><div class="a c" data-b="shuf" style="left:220px;top:${246+y}px;width:84px;height:68px;border-radius:34px;background:${shuf?W:D};color:${shuf?D:W}">${I('shuffle-variant',36)}</div>`)
+ +`<div class="a" style="left:0;top:0;width:${small?720:92}px;height:92px;${small?`background:${o.bg}`:''}"></div>`+btn('back',8,8,'chevron-left')+(small?`<div class="a e" style="left:92px;top:30px;width:520px;font-size:34px;line-height:42px">${o.n}</div>`:'')+(mic?btn('',624,8,'microphone'):'')+`</div>`+mini()}
+function play(){const s=S[cur],w=640*at/s[2];
+ P.innerHTML=`<div class="a" style="inset:0;background:${s[3]}"></div>${disc(584,s[3],s[4],198,-128)}${btn('back',8,8,'chevron-left')}${btn('',96,8,'magnify')}${mic?btn('',184,8,'microphone'):''}${btn('queue',624,8,'playlist-music',46)}
+ <div class="a e" style="left:40px;top:420px;width:640px;font-size:72px;line-height:88px;letter-spacing:-2px">${s[0]}</div><div class="a" style="left:42px;top:508px;font-size:30px;line-height:36px">${s[1]}</div><div class="a" style="right:40px;top:511px;line-height:30px">${mmss(at)} / ${mmss(s[2])}</div>
+ <div class="a" style="left:40px;top:570px;width:640px;height:10px;border-radius:5px;background:#1a153073"></div><div class="a" style="left:40px;top:570px;width:${w}px;height:10px;border-radius:5px;background:${W}"></div><div class="a" style="left:${27+w}px;top:562px;width:26px;height:26px;border-radius:13px;background:${W}"></div>
+ <div class="a" style="left:310px;top:602px;width:100px;height:100px;border-radius:50px;background:${W}"></div>`+[['shuf',84,'shuffle-variant',40,shuf?1:.5],['prev',212,'skip-previous',64,1],['pause',360,paused?'play':'pause',64,1],['next',508,'skip-next',64,1],['',636,'repeat',40,.5]].map(([b,x,ic,z,o])=>`<div class="a c" data-b="${b}" style="left:${x-50}px;top:602px;width:100px;height:100px;opacity:${o};color:${b=='pause'?s[3]:W}">${I(ic,z)}</div>`).join('')}
+if(Q.has('bia')){const l=LISTS[Q.get('bia')-1],z=+Q.get('co');P.innerHTML=sleeve({art:ART[l[2]](l[4],l[5],l[6])},z,0,0);document.body.style.background=document.getElementById('fit').style.background='none';throw 0}
+const draw=()=>(scr=='find'?find:scr=='list'?lst:play)();draw();
+const start=(l,i)=>{playing=l;cur=l.ids[i];on=true;paused=false;at=0};
+let back=[];const go=s=>{back.push(scr);scr=s};
+function act(b){if(b.startsWith('tab')){tab=+b[3];pos=0}else if(b.startsWith('it')){const i=+b.slice(2);if(i!=Math.round(pos))return snap(i);const o=DATA[tab][i];if(o.k=='song')start(playing.k=='song'?playing:o,o.song);else{open=o;top_=0;go('list')}}
+ else if(b=='go'){const o=DATA[tab][Math.round(pos)];start(o,o.k=='song'?o.song:0)}else if(b=='all')start(open,0);else if(b.startsWith('row'))start(open,+b.slice(3));else if(b=='shuf')shuf=!shuf;else if(b=='pause')paused=!paused;
+ else if(b=='next'||b=='prev'){const q=playing.ids;cur=q[(q.indexOf(cur)+(b=='next'?1:q.length-1))%q.length];at=0}else if(b=='play')go('play');else if(b=='queue'){open=playing.k=='song'?{...playing,n:'Thịnh hành',sub:S.length+' bài',k:'list'}:playing;playing=open;top_=Math.max(0,H+(playing.ids.indexOf(cur)-1)*ROW-92);go('list')}else if(b=='back')scr=back.pop()||'find';draw()}
+let g=null,an;function snap(to){cancelAnimationFrame(an);const a=pos,t0=performance.now();const f=()=>{const t=Math.min(1,(performance.now()-t0)/220);pos=a+(to-a)*(1-(1-t)**3);draw();if(t<1)an=requestAnimationFrame(f)};f()}
+P.onpointerdown=e=>{cancelAnimationFrame(an);const b=e.target.closest('[data-b]');g={b:b&&b.dataset.b,x:e.clientX,y:e.clientY,p:pos,t:top_,m:false,l:e.clientX,v:0};P.setPointerCapture(e.pointerId)};
+P.onpointermove=e=>{if(!g)return;const dx=(e.clientX-g.x)/K,dy=(e.clientY-g.y)/K;if(Math.abs(dx)>10||Math.abs(dy)>10)g.m=true;if(!g.m)return;
+ if(scr=='find'){g.v=(e.clientX-g.l)/K;g.l=e.clientX;pos=Math.max(-.2,Math.min(DATA[tab].length-.8,g.p-dx/344));draw()}else if(scr=='list'){top_=g.t-dy;draw()}};
+P.onpointerup=P.onpointercancel=()=>{const h=g;g=null;if(!h)return;if(h.m){if(scr=='find')snap(Math.max(0,Math.min(DATA[tab].length-1,Math.round(pos-(Math.abs(h.v)>4?Math.sign(h.v)*.4:0)))))}else if(h.b)act(h.b)};
+if(!shot)setInterval(()=>{if(on&&!paused&&!g){at=(at+1)%S[cur][2];if(scr!='find'||pos==Math.round(pos))draw()}},1000);
+</script></html>

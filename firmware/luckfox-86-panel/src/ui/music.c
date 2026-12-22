@@ -2,6 +2,7 @@
 #include "demo.h"
 #include "disc.h"
 #include "home_data.h"
+#include "music_parts.h"
 #include "screens.h"
 #include "widgets.h"
 #include <string.h>
@@ -52,7 +53,8 @@ static void tick(lv_timer_t *t)
     lv_obj_set_style_text_opa(repeat, home_data.music.repeat ? LV_OPA_COVER : OFF, 0);
 }
 
-static void back(lv_event_t *e) { (void)e; screen_open(&screen_home); }
+static void back(lv_event_t *e) { (void)e; screen_back(); }
+static void queue(lv_event_t *e) { (void)e; const album_t *a = demo_list(NULL); if (a) list_open(a); }
 
 static lv_obj_t *bar(uint32_t c, lv_opa_t opa)
 {
@@ -144,7 +146,9 @@ static void create(lv_obj_t *root)
     lv_obj_set_style_text_align(clock_lbl, LV_TEXT_ALIGN_RIGHT, 0);
     create_controls(ink);
     header_btn(page, 8, 8, "chevron-left", back);
-    mic_btn = wake_mic(page, 624);
+    header_btn(page, 624, 8, "playlist-music", queue);
+    mic_btn = wake_mic(page, 184);
+    lv_obj_set_y(mic_btn, 8);
     color = ~0u;
     tick(NULL);
     timer = lv_timer_create(tick, 200, NULL);

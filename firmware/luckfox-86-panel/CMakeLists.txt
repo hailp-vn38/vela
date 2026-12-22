@@ -100,6 +100,9 @@ target_compile_options(lvgl PRIVATE -w)
 # Nhúng font và ảnh nền thành mảng C
 set(FONT_C ${CMAKE_CURRENT_BINARY_DIR}/font_data.c)
 file(WRITE ${FONT_C} "#include <stddef.h>\n")
+foreach(n RANGE 1 7)                       # bìa đĩa ở màn Khám phá và Danh sách
+  list(APPEND COVERS "cover_${n}:assets/nen/bia-${n}.png" "cover_small_${n}:assets/nen/bia-nho-${n}.png")
+endforeach()
 foreach(pair "font_ttf:fonts/Montserrat-Medium.ttf" "icon_ttf:fonts/mdi-subset.ttf"
   "scene_dusk:assets/nen/chieu.png" "scene_day:assets/nen/ngay.png"
   "scene_night:assets/nen/dem.png" "scene_wet:assets/nen/ngay-mua.png"
@@ -110,7 +113,7 @@ foreach(pair "font_ttf:fonts/Montserrat-Medium.ttf" "icon_ttf:fonts/mdi-subset.t
   "bell:assets/nen/nl-chuong.png" "hourglass:assets/nen/nl-dong-ho.png"
   "wave_back:assets/nen/nl-song1.png" "wave_front:assets/nen/nl-song2.png"
   "timer_boat:assets/nen/hg-thuyen.png"
-  "hill_left:assets/nen/doi1.png" "hill_right:assets/nen/doi2.png")
+  "hill_left:assets/nen/doi1.png" "hill_right:assets/nen/doi2.png" ${COVERS})
   string(REPLACE ":" ";" pair ${pair})
   list(GET pair 0 name)
   list(GET pair 1 file)

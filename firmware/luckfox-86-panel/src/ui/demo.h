@@ -3,6 +3,7 @@
 #ifndef DEMO_H
 #define DEMO_H
 #include "home_data.h"
+#include "library.h"
 #include <stdbool.h>
 
 /* what: các từ mua|may|nang, nhac, viec | viec1..viec7 (số lời nhắc), hengio | hengio2 | hengio3, tin, cau1..cau9 (diễn ngay câu đó),
@@ -13,5 +14,7 @@ bool demo_call(void);                         /* diễn câu kế tiếp, hoặc
 void demo_play(int n);                        /* 1..9 */
 void demo_event(char what);                   /* r, d: đến giờ nhắc (ngắn, dài); t: hết giờ hẹn; l: lỗi kế tiếp */
 void demo_music(music_cmd_t cmd, int at);     /* giả làm trình phát; at: giây, cho MUSIC_SEEK */
+void demo_play_list(const album_t *list, int at);      /* at: bài thứ mấy trong danh sách, từ 0 */
+const album_t *demo_list(int *at);            /* danh sách đang phát; NULL: không có nhạc, hoặc không ở chế độ demo */
 int  demo_level(void);                        /* mức tiếng giả 0..100; -1 nếu không đang diễn */
 #endif
