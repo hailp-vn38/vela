@@ -612,26 +612,24 @@ impl crate::services::provider_runtime::RuntimeResource for SwitchResource {
     }
 }
 impl crate::services::provider_runtime::RuntimeMaterializer for SwitchBuilder {
-    fn memory_profile(
+    fn plan(
         &self,
         _: &crate::database::DesiredProvider,
     ) -> Result<
-        crate::services::provider_runtime::MemoryProfile,
+        crate::services::provider_runtime::RuntimePlan,
         crate::services::provider_runtime::RuntimeError,
     > {
-        Ok(crate::services::provider_runtime::MemoryProfile::configured(1))
-    }
-    fn logical_capacity(
-        &self,
-        _: &crate::database::DesiredProvider,
-    ) -> Result<usize, crate::services::provider_runtime::RuntimeError> {
-        Ok(1)
+        Ok(crate::services::provider_runtime::RuntimePlan::isolated(
+            crate::services::provider_runtime::MemoryProfile::configured(1),
+            1,
+        ))
     }
     fn build(
         &self,
         snapshot: &crate::database::DesiredProvider,
         _: Option<crate::services::provider_runtime::PreparedRuntime>,
         _: crate::workers::ProviderRuntimeAdmission,
+        _: Option<&dyn crate::database::secrets::SecretResolver>,
     ) -> Result<
         Arc<dyn crate::services::provider_runtime::RuntimeResource>,
         crate::services::provider_runtime::RuntimeError,
@@ -730,26 +728,24 @@ struct HeldSwitchBuilder {
     release: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
 }
 impl crate::services::provider_runtime::RuntimeMaterializer for HeldSwitchBuilder {
-    fn memory_profile(
+    fn plan(
         &self,
         _: &crate::database::DesiredProvider,
     ) -> Result<
-        crate::services::provider_runtime::MemoryProfile,
+        crate::services::provider_runtime::RuntimePlan,
         crate::services::provider_runtime::RuntimeError,
     > {
-        Ok(crate::services::provider_runtime::MemoryProfile::configured(1))
-    }
-    fn logical_capacity(
-        &self,
-        _: &crate::database::DesiredProvider,
-    ) -> Result<usize, crate::services::provider_runtime::RuntimeError> {
-        Ok(1)
+        Ok(crate::services::provider_runtime::RuntimePlan::isolated(
+            crate::services::provider_runtime::MemoryProfile::configured(1),
+            1,
+        ))
     }
     fn build(
         &self,
         _: &crate::database::DesiredProvider,
         _: Option<crate::services::provider_runtime::PreparedRuntime>,
         _: crate::workers::ProviderRuntimeAdmission,
+        _: Option<&dyn crate::database::secrets::SecretResolver>,
     ) -> Result<
         Arc<dyn crate::services::provider_runtime::RuntimeResource>,
         crate::services::provider_runtime::RuntimeError,

@@ -195,7 +195,6 @@ pub(super) async fn admit(
     headers: &HeaderMap,
     query: &WebsocketQuery,
     connect_started: Instant,
-    metrics: Option<Arc<RuntimeMetrics>>,
 ) -> Result<Admission, Rejection> {
     if !state.admission_gate().is_open() {
         return Err(Rejection::ShuttingDown);
@@ -249,9 +248,7 @@ pub(super) async fn admit(
     };
     // A row re-read under the guard that is no longer the Web Assistant releases it here.
     let publication = assistant_connection.as_ref().and(publication);
-    let routing_timer = metrics
-        .as_ref()
-        .map(|metrics| metrics.timer(RuntimePhase::WsRouting));
+    let routing_timer = state.session_metrics.timer(SessionStage::WsRouting);
     match crate::app::enrollment::route(state, device_id, client_id).await {
         Ok(crate::app::enrollment::Route::Voice) => {}
         Ok(crate::app::enrollment::Route::Pending(connection)) => {
@@ -333,9 +330,7 @@ pub(super) async fn admit(
         // The immutable, Agent-scoped candidate snapshot, resolved before the upgrade closure
         // owns state.
         async {
-            let _speaker_timer = metrics
-                .as_ref()
-                .map(|metrics| metrics.timer(RuntimePhase::WsSpeaker));
+            let _speaker_timer = state.session_metrics.timer(SessionStage::WsSpeaker);
             resolve_speaker_observe(state, &profile, config).await
         },
     );
@@ -365,7 +360,7 @@ pub(super) async fn admit(
         speaker_observe,
         admission_gate: Arc::clone(state.admission_gate()),
         connect_started,
-        metrics,
+        metrics: state.session_metrics.clone(),
         assistant_connection,
         system_mcp,
         reminder_tools,

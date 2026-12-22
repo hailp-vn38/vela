@@ -18,7 +18,7 @@ pub use identity::{ProviderIdentity, ProviderVersion, ResourceKey};
 pub use lease::ResourceLease;
 pub use materialize::{
     MaterializationTimings, MemoryProfile, PreparedRuntime, REMOTE_DEFAULT_BYTES,
-    RuntimeMaterializer, RuntimeResource,
+    RuntimeMaterializer, RuntimePlan, RuntimeResource,
 };
 pub use memory::{
     FixedMemoryProbe, MemoryProbe, OsMemoryProbe, PRESSURE_CHECK_INTERVAL, PRESSURE_FLOOR_BYTES,
@@ -28,7 +28,4 @@ pub use registry::ProviderRuntimeManager;
 pub use status::{RuntimeAccounting, RuntimeError, RuntimeInspection, RuntimeState};
 
 mod metrics;
-pub use metrics::{
-    RuntimeCounter, RuntimeMetrics, RuntimePhase, RuntimeTimer, VoiceAdmissionEvent,
-    VoiceAdmissionOutcome, VoiceAdmissionWorkload,
-};
+pub use metrics::{RuntimeCounter, RuntimeMetrics, RuntimePhase};

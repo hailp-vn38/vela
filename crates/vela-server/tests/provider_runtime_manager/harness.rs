@@ -2,6 +2,7 @@ use std::sync::{
     Arc,
     atomic::{AtomicUsize, Ordering},
 };
+use vela_server::session::PilotAdmission;
 pub use vela_server::{
     database::DesiredProvider,
     lifecycle::AdmissionGate,
@@ -20,20 +21,23 @@ impl RuntimeResource for Resource {
 
 pub struct Builder(pub Arc<AtomicUsize>);
 impl RuntimeMaterializer for Builder {
-    fn memory_profile(
+    fn plan(
         &self,
         _: &DesiredProvider,
-    ) -> Result<vela_server::services::provider_runtime::MemoryProfile, RuntimeError> {
-        Ok(vela_server::services::provider_runtime::MemoryProfile::configured(10))
-    }
-    fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
-        Ok(2)
+    ) -> Result<vela_server::services::provider_runtime::RuntimePlan, RuntimeError> {
+        Ok(
+            vela_server::services::provider_runtime::RuntimePlan::isolated(
+                vela_server::services::provider_runtime::MemoryProfile::configured(10),
+                2,
+            ),
+        )
     }
     fn build(
         &self,
         _: &DesiredProvider,
         _: Option<PreparedRuntime>,
         _: vela_server::workers::ProviderRuntimeAdmission,
+        _: Option<&dyn vela_server::database::secrets::SecretResolver>,
     ) -> Result<Arc<dyn RuntimeResource>, RuntimeError> {
         self.0.fetch_add(1, Ordering::SeqCst);
         Ok(Arc::new(Resource))
@@ -53,7 +57,14 @@ pub fn snapshot(revision: i64) -> DesiredProvider {
 }
 
 pub fn manager(count: Arc<AtomicUsize>) -> Arc<ProviderRuntimeManager> {
-    ProviderRuntimeManager::new(
+    manager_with_pilot(count, PilotAdmission::new(false))
+}
+
+fn manager_with_pilot(
+    count: Arc<AtomicUsize>,
+    pilot: PilotAdmission,
+) -> Arc<ProviderRuntimeManager> {
+    ProviderRuntimeManager::with_estimate_store(
         RuntimeLimits {
             max_parallel_loads: 1,
             max_pending_loads: 4,
@@ -68,6 +79,8 @@ pub fn manager(count: Arc<AtomicUsize>) -> Arc<ProviderRuntimeManager> {
         Arc::new(Builder(count)),
         AdmissionGate::open(),
         Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
+        Arc::new(vela_server::services::provider_runtime::MemoryEstimateStore::default()),
+        pilot,
     )
     .unwrap()
 }
@@ -77,20 +90,23 @@ pub struct BlockingBuilder {
     pub release: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
 }
 impl RuntimeMaterializer for BlockingBuilder {
-    fn memory_profile(
+    fn plan(
         &self,
         _: &DesiredProvider,
-    ) -> Result<vela_server::services::provider_runtime::MemoryProfile, RuntimeError> {
-        Ok(vela_server::services::provider_runtime::MemoryProfile::configured(40))
-    }
-    fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
-        Ok(2)
+    ) -> Result<vela_server::services::provider_runtime::RuntimePlan, RuntimeError> {
+        Ok(
+            vela_server::services::provider_runtime::RuntimePlan::isolated(
+                vela_server::services::provider_runtime::MemoryProfile::configured(40),
+                2,
+            ),
+        )
     }
     fn build(
         &self,
         _: &DesiredProvider,
         _: Option<PreparedRuntime>,
         _: vela_server::workers::ProviderRuntimeAdmission,
+        _: Option<&dyn vela_server::database::secrets::SecretResolver>,
     ) -> Result<Arc<dyn RuntimeResource>, RuntimeError> {
         self.entered.send(()).unwrap();
         self.release.lock().unwrap().recv().unwrap();
@@ -100,20 +116,23 @@ impl RuntimeMaterializer for BlockingBuilder {
 
 pub struct FailureBuilder(pub Arc<AtomicUsize>, pub RuntimeError);
 impl RuntimeMaterializer for FailureBuilder {
-    fn memory_profile(
+    fn plan(
         &self,
         _: &DesiredProvider,
-    ) -> Result<vela_server::services::provider_runtime::MemoryProfile, RuntimeError> {
-        Ok(vela_server::services::provider_runtime::MemoryProfile::configured(10))
-    }
-    fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
-        Ok(2)
+    ) -> Result<vela_server::services::provider_runtime::RuntimePlan, RuntimeError> {
+        Ok(
+            vela_server::services::provider_runtime::RuntimePlan::isolated(
+                vela_server::services::provider_runtime::MemoryProfile::configured(10),
+                2,
+            ),
+        )
     }
     fn build(
         &self,
         _: &DesiredProvider,
         _: Option<PreparedRuntime>,
         _: vela_server::workers::ProviderRuntimeAdmission,
+        _: Option<&dyn vela_server::database::secrets::SecretResolver>,
     ) -> Result<Arc<dyn RuntimeResource>, RuntimeError> {
         self.0.fetch_add(1, Ordering::SeqCst);
         Err(self.1)
@@ -145,20 +164,23 @@ pub fn failure_manager(
 
 pub struct QuotaBuilder(pub std::sync::Mutex<Vec<vela_server::workers::ProviderRuntimeAdmission>>);
 impl RuntimeMaterializer for QuotaBuilder {
-    fn memory_profile(
+    fn plan(
         &self,
         _: &DesiredProvider,
-    ) -> Result<vela_server::services::provider_runtime::MemoryProfile, RuntimeError> {
-        Ok(vela_server::services::provider_runtime::MemoryProfile::configured(10))
-    }
-    fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
-        Ok(2)
+    ) -> Result<vela_server::services::provider_runtime::RuntimePlan, RuntimeError> {
+        Ok(
+            vela_server::services::provider_runtime::RuntimePlan::isolated(
+                vela_server::services::provider_runtime::MemoryProfile::configured(10),
+                2,
+            ),
+        )
     }
     fn build(
         &self,
         _: &DesiredProvider,
         _: Option<PreparedRuntime>,
         quota: vela_server::workers::ProviderRuntimeAdmission,
+        _: Option<&dyn vela_server::database::secrets::SecretResolver>,
     ) -> Result<Arc<dyn RuntimeResource>, RuntimeError> {
         self.0.lock().unwrap().push(quota);
         Ok(Arc::new(Resource))
@@ -179,20 +201,23 @@ impl RuntimeResource for DrainingResource {
 
 pub struct DrainingBuilder(pub Arc<DrainingResource>);
 impl RuntimeMaterializer for DrainingBuilder {
-    fn memory_profile(
+    fn plan(
         &self,
         _: &DesiredProvider,
-    ) -> Result<vela_server::services::provider_runtime::MemoryProfile, RuntimeError> {
-        Ok(vela_server::services::provider_runtime::MemoryProfile::configured(10))
-    }
-    fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
-        Ok(2)
+    ) -> Result<vela_server::services::provider_runtime::RuntimePlan, RuntimeError> {
+        Ok(
+            vela_server::services::provider_runtime::RuntimePlan::isolated(
+                vela_server::services::provider_runtime::MemoryProfile::configured(10),
+                2,
+            ),
+        )
     }
     fn build(
         &self,
         _: &DesiredProvider,
         _: Option<PreparedRuntime>,
         _: vela_server::workers::ProviderRuntimeAdmission,
+        _: Option<&dyn vela_server::database::secrets::SecretResolver>,
     ) -> Result<Arc<dyn RuntimeResource>, RuntimeError> {
         Ok(self.0.clone())
     }
@@ -210,20 +235,23 @@ impl RuntimeResource for HealthResource {
 
 pub struct HealthBuilder(pub Arc<std::sync::atomic::AtomicBool>);
 impl RuntimeMaterializer for HealthBuilder {
-    fn memory_profile(
+    fn plan(
         &self,
         _: &DesiredProvider,
-    ) -> Result<vela_server::services::provider_runtime::MemoryProfile, RuntimeError> {
-        Ok(vela_server::services::provider_runtime::MemoryProfile::configured(10))
-    }
-    fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
-        Ok(2)
+    ) -> Result<vela_server::services::provider_runtime::RuntimePlan, RuntimeError> {
+        Ok(
+            vela_server::services::provider_runtime::RuntimePlan::isolated(
+                vela_server::services::provider_runtime::MemoryProfile::configured(10),
+                2,
+            ),
+        )
     }
     fn build(
         &self,
         _: &DesiredProvider,
         _: Option<PreparedRuntime>,
         _: vela_server::workers::ProviderRuntimeAdmission,
+        _: Option<&dyn vela_server::database::secrets::SecretResolver>,
     ) -> Result<Arc<dyn RuntimeResource>, RuntimeError> {
         Ok(Arc::new(HealthResource(self.0.clone())))
     }
@@ -231,28 +259,26 @@ impl RuntimeMaterializer for HealthBuilder {
 
 pub struct SharedBuilder(pub Arc<AtomicUsize>);
 impl RuntimeMaterializer for SharedBuilder {
-    fn resource_key(
+    fn plan(
         &self,
         _: &DesiredProvider,
-    ) -> Result<Option<vela_server::services::provider_runtime::ResourceKey>, RuntimeError> {
-        Ok(Some(vela_server::services::provider_runtime::ResourceKey(
-            [1; 32],
-        )))
-    }
-    fn memory_profile(
-        &self,
-        _: &DesiredProvider,
-    ) -> Result<vela_server::services::provider_runtime::MemoryProfile, RuntimeError> {
-        Ok(vela_server::services::provider_runtime::MemoryProfile::configured(10))
-    }
-    fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
-        Ok(2)
+    ) -> Result<vela_server::services::provider_runtime::RuntimePlan, RuntimeError> {
+        Ok(vela_server::services::provider_runtime::RuntimePlan {
+            resource_key: Some(vela_server::services::provider_runtime::ResourceKey(
+                [1; 32],
+            )),
+            ..vela_server::services::provider_runtime::RuntimePlan::isolated(
+                vela_server::services::provider_runtime::MemoryProfile::configured(10),
+                2,
+            )
+        })
     }
     fn build(
         &self,
         _: &DesiredProvider,
         _: Option<PreparedRuntime>,
         _: vela_server::workers::ProviderRuntimeAdmission,
+        _: Option<&dyn vela_server::database::secrets::SecretResolver>,
     ) -> Result<Arc<dyn RuntimeResource>, RuntimeError> {
         self.0.fetch_add(1, Ordering::SeqCst);
         Ok(Arc::new(Resource))
@@ -278,28 +304,26 @@ pub struct InvalidMetadataBuilder {
     pub panic: bool,
 }
 impl RuntimeMaterializer for InvalidMetadataBuilder {
-    fn resource_key(
+    fn plan(
         &self,
         _: &DesiredProvider,
-    ) -> Result<Option<vela_server::services::provider_runtime::ResourceKey>, RuntimeError> {
-        Ok(Some(vela_server::services::provider_runtime::ResourceKey(
-            [1; 32],
-        )))
-    }
-    fn memory_profile(
-        &self,
-        _: &DesiredProvider,
-    ) -> Result<vela_server::services::provider_runtime::MemoryProfile, RuntimeError> {
-        Ok(vela_server::services::provider_runtime::MemoryProfile::configured(10))
-    }
-    fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
-        Ok(2)
+    ) -> Result<vela_server::services::provider_runtime::RuntimePlan, RuntimeError> {
+        Ok(vela_server::services::provider_runtime::RuntimePlan {
+            resource_key: Some(vela_server::services::provider_runtime::ResourceKey(
+                [1; 32],
+            )),
+            ..vela_server::services::provider_runtime::RuntimePlan::isolated(
+                vela_server::services::provider_runtime::MemoryProfile::configured(10),
+                2,
+            )
+        })
     }
     fn build(
         &self,
         _: &DesiredProvider,
         _: Option<PreparedRuntime>,
         _: vela_server::workers::ProviderRuntimeAdmission,
+        _: Option<&dyn vela_server::database::secrets::SecretResolver>,
     ) -> Result<Arc<dyn RuntimeResource>, RuntimeError> {
         Ok(Arc::new(InvalidMetadataResource { panic: self.panic }))
     }
@@ -310,20 +334,23 @@ pub struct GatedBuilder {
     pub release: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
 }
 impl RuntimeMaterializer for GatedBuilder {
-    fn memory_profile(
+    fn plan(
         &self,
         _: &DesiredProvider,
-    ) -> Result<vela_server::services::provider_runtime::MemoryProfile, RuntimeError> {
-        Ok(vela_server::services::provider_runtime::MemoryProfile::configured(10))
-    }
-    fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
-        Ok(2)
+    ) -> Result<vela_server::services::provider_runtime::RuntimePlan, RuntimeError> {
+        Ok(
+            vela_server::services::provider_runtime::RuntimePlan::isolated(
+                vela_server::services::provider_runtime::MemoryProfile::configured(10),
+                2,
+            ),
+        )
     }
     fn build(
         &self,
         _: &DesiredProvider,
         _: Option<PreparedRuntime>,
         _: vela_server::workers::ProviderRuntimeAdmission,
+        _: Option<&dyn vela_server::database::secrets::SecretResolver>,
     ) -> Result<Arc<dyn RuntimeResource>, RuntimeError> {
         self.entered.send(()).unwrap();
         self.release.lock().unwrap().recv().unwrap();
@@ -334,8 +361,9 @@ impl RuntimeMaterializer for GatedBuilder {
 pub fn gated_manager(
     entered: tokio::sync::mpsc::UnboundedSender<()>,
     release: std::sync::mpsc::Receiver<()>,
+    pilot: PilotAdmission,
 ) -> Arc<ProviderRuntimeManager> {
-    ProviderRuntimeManager::new(
+    ProviderRuntimeManager::with_estimate_store(
         RuntimeLimits {
             max_parallel_loads: 1,
             max_pending_loads: 0,
@@ -353,20 +381,15 @@ pub fn gated_manager(
         }),
         AdmissionGate::open(),
         Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
+        Arc::new(vela_server::services::provider_runtime::MemoryEstimateStore::default()),
+        pilot,
     )
     .unwrap()
 }
 
-pub fn pilot_manager(
-    count: Arc<AtomicUsize>,
-) -> (
-    Arc<ProviderRuntimeManager>,
-    Arc<vela_server::session::pilot::PilotAdmission>,
-) {
-    let manager = manager(count);
-    let pilot = Arc::new(vela_server::session::pilot::PilotAdmission::new(true));
-    manager.set_pilot_admission((*pilot).clone());
-    (manager, pilot)
+pub fn pilot_manager(count: Arc<AtomicUsize>) -> (Arc<ProviderRuntimeManager>, PilotAdmission) {
+    let pilot = PilotAdmission::new(true);
+    (manager_with_pilot(count, pilot.clone()), pilot)
 }
 
 /// A resource whose native work has not finished yet: `unload` would fail until `ready` is set.
@@ -386,20 +409,23 @@ impl RuntimeResource for GatedUnloadResource {
 
 pub struct GatedUnloadBuilder(pub Arc<GatedUnloadResource>);
 impl RuntimeMaterializer for GatedUnloadBuilder {
-    fn memory_profile(
+    fn plan(
         &self,
         _: &DesiredProvider,
-    ) -> Result<vela_server::services::provider_runtime::MemoryProfile, RuntimeError> {
-        Ok(vela_server::services::provider_runtime::MemoryProfile::configured(10))
-    }
-    fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
-        Ok(2)
+    ) -> Result<vela_server::services::provider_runtime::RuntimePlan, RuntimeError> {
+        Ok(
+            vela_server::services::provider_runtime::RuntimePlan::isolated(
+                vela_server::services::provider_runtime::MemoryProfile::configured(10),
+                2,
+            ),
+        )
     }
     fn build(
         &self,
         _: &DesiredProvider,
         _: Option<PreparedRuntime>,
         _: vela_server::workers::ProviderRuntimeAdmission,
+        _: Option<&dyn vela_server::database::secrets::SecretResolver>,
     ) -> Result<Arc<dyn RuntimeResource>, RuntimeError> {
         Ok(self.0.clone())
     }

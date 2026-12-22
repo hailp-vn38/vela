@@ -66,9 +66,9 @@ async fn a_different_zerotts_delivery_mode_builds_a_second_physical_runtime() {
 fn zerotts_physical_replica_count_follows_configured_tts_workers() {
     let builder = zerotts_factory(4);
     let row = zerotts_provider(1, "tts-maichi", "maichi", "stream");
-    assert_eq!(builder.logical_capacity(&row).unwrap(), 4);
+    assert_eq!(builder.plan(&row).unwrap().logical_capacity, 4);
     assert_eq!(
-        builder.physical_capacity(&row).unwrap(),
+        builder.plan(&row).unwrap().physical_capacity,
         4,
         "the configured pool must leave native capacity beyond the Voice reservation"
     );

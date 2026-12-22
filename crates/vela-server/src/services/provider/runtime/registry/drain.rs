@@ -5,7 +5,7 @@ use super::*;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in super::super) enum DrainScope {
     Idle,
-    /// Idle for at least `idle_ttl_ms`.
+    /// Idle for at least `idle_ttl_ms`, or quarantined: nobody can be waiting to reuse that one.
     Expired,
     /// Idle and holding a local model; unloading a remote client frees almost no RAM.
     IdleLocal,
@@ -20,91 +20,75 @@ impl ProviderRuntimeManager {
         let mut registry = self.registry.lock().expect("runtime registry poisoned");
         let now = Instant::now();
         // Health is observed here too, so an unhealthy resource nobody acquires still drains.
-        // Aliases share the owner's health flags, so checking owners covers every alias.
         let unhealthy: Vec<_> = registry
-            .entries
+            .resources
             .iter()
-            .filter(|(version, entry)| {
-                **version == entry.owner && entry.state == RuntimeState::Ready && !entry.healthy()
-            })
-            .map(|(version, _)| version.clone())
+            .filter(|(_, resource)| resource.turned_unhealthy())
+            .map(|(id, _)| *id)
             .collect();
-        for owner in &unhealthy {
-            registry.quarantine(owner, "unhealthy");
+        for id in unhealthy {
+            registry.quarantine(id, "unhealthy");
         }
         let mut candidates: Vec<_> = registry
-            .entries
+            .resources
             .iter()
-            .filter(|(version, entry)| self.drainable(&registry, version, entry, scope, now))
-            .map(|(version, owner_entry)| {
-                let idle = registry
-                    .entries
-                    .values()
-                    .filter(|entry| entry.owner == *version)
-                    .map(|entry| entry.idle_since)
-                    .max()
-                    .expect("owner exists");
-                (
-                    version.clone(),
-                    owner_entry.state == RuntimeState::Quarantined,
-                    idle,
-                )
+            .filter(|(id, resource)| self.drainable(&registry, **id, resource, scope, now))
+            .map(|(id, resource)| {
+                let idle = registry.users(*id).map(|version| version.idle_since).max();
+                (resource.state == RuntimeState::Quarantined, idle, *id)
             })
             .collect();
-        candidates.sort_by_key(|(_, quarantined, idle)| (*quarantined, *idle));
+        candidates.sort_unstable();
         if let Some(limit) = max_drains {
             candidates.truncate(limit);
         }
-        let mut drains = Vec::with_capacity(candidates.len());
-        for (version, _, _) in candidates {
-            let entry = registry.entries.get(&version).expect("owner exists");
-            let drain = IdleDrain {
-                version: version.clone(),
-                generation: entry.generation,
-                resource: entry.resource.clone().expect("resource exists"),
-            };
-            for alias in registry
-                .entries
-                .values_mut()
-                .filter(|entry| entry.owner == version)
-            {
-                alias.state = RuntimeState::Draining;
-                alias.unload_running = true;
-                alias.changed.send_replace(RuntimeState::Draining);
-            }
-            drains.push(drain);
-        }
-        drains
+        candidates
+            .into_iter()
+            .map(|(_, _, id)| registry.begin_drain(id))
+            .collect()
     }
 
-    /// Whether `entry` owns a resource nobody uses that `scope` allows unloading.
+    /// The drain of the quarantined resource behind `version`, if nobody uses it any more. Its
+    /// version is refused while it stays resident, so an acquisition starts by clearing it.
+    pub(in super::super) fn begin_recovery(&self, version: &ProviderVersion) -> Option<IdleDrain> {
+        let mut registry = self.registry.lock().expect("runtime registry poisoned");
+        let id = registry.versions.get(version)?.resource;
+        if registry.resources[&id].turned_unhealthy() {
+            registry.quarantine(id, "unhealthy");
+        }
+        let resource = &registry.resources[&id];
+        let recoverable = resource.state == RuntimeState::Quarantined
+            && self.drainable(&registry, id, resource, DrainScope::Idle, Instant::now());
+        recoverable.then(|| registry.begin_drain(id))
+    }
+
+    /// Whether the resource is one nobody uses and `scope` allows unloading.
     fn drainable(
         &self,
         registry: &Registry,
-        version: &ProviderVersion,
-        entry: &Entry,
+        id: ResourceId,
+        resource: &Resource,
         scope: DrainScope,
         now: Instant,
     ) -> bool {
-        *version == entry.owner
-            && entry
-                .resource
+        let idle_ttl = Duration::from_millis(self.limits.idle_ttl_ms);
+        !resource.unload_running
+            && matches!(
+                resource.state,
+                RuntimeState::Ready | RuntimeState::Quarantined
+            )
+            && (scope != DrainScope::IdleLocal || resource.key.is_some())
+            && registry.users(id).all(|version| {
+                version.unused()
+                    && (scope != DrainScope::Expired
+                        || resource.state == RuntimeState::Quarantined
+                        || now.duration_since(version.idle_since) >= idle_ttl)
+            })
+            // Last: this asks the resource itself, whose locks a running unload holds.
+            && resource
+                .native
                 .as_ref()
-                .is_some_and(|resource| resource.unload_ready())
-            && !entry.unload_running
-            && matches!(entry.state, RuntimeState::Ready | RuntimeState::Quarantined)
-            && (scope != DrainScope::IdleLocal || entry.resource_key.is_some())
-            && registry
-                .entries
-                .values()
-                .filter(|alias| alias.owner == *version)
-                .all(|alias| {
-                    alias.leases == 0
-                        && alias.waiters == 0
-                        && (scope != DrainScope::Expired
-                            || now.duration_since(alias.idle_since)
-                                >= Duration::from_millis(self.limits.idle_ttl_ms))
-                })
+                .is_some_and(|native| native.unload_ready())
     }
 
     /// Bytes reserved by idle local runtimes, the most that unloading all of them can free.
@@ -112,75 +96,50 @@ impl ProviderRuntimeManager {
         let registry = self.registry.lock().expect("runtime registry poisoned");
         let now = Instant::now();
         registry
-            .entries
+            .resources
             .iter()
-            .filter(|(version, entry)| {
-                self.drainable(&registry, version, entry, DrainScope::IdleLocal, now)
+            .filter(|(id, resource)| {
+                self.drainable(&registry, **id, resource, DrainScope::IdleLocal, now)
             })
-            .map(|(_, entry)| entry.bytes)
+            .map(|(_, resource)| resource.bytes)
             .sum()
     }
 
-    pub(in super::super) fn finish_drain(
-        &self,
-        version: &ProviderVersion,
-        generation: u64,
-        acknowledged: bool,
-    ) {
+    pub(in super::super) fn finish_drain(&self, id: ResourceId, acknowledged: bool) {
         let mut registry = self.registry.lock().expect("runtime registry poisoned");
-        let Some(entry) = registry.entries.get_mut(version) else {
-            return;
-        };
-        if entry.generation != generation {
-            return;
-        }
-        if !acknowledged {
-            let now = Instant::now();
-            for entry in registry
-                .entries
-                .values_mut()
-                .filter(|entry| entry.owner == *version)
-            {
-                entry.unload_running = false;
-                entry.idle_since = now;
+        if acknowledged {
+            let Some(resource) = registry.remove(id) else {
+                return;
+            };
+            if registry.evicted.len() >= self.limits.max_version_entries {
+                registry.evicted.pop_front();
             }
-            registry.quarantine(version, "unload_failed");
-            return;
+            registry
+                .evicted
+                .push_back((resource.key, resource.built_for));
+            self.metrics
+                .increment(super::super::RuntimeCounter::Eviction);
+        } else if let Some(resource) = registry.resources.get_mut(&id) {
+            resource.unload_running = false;
+            registry.quarantine(id, "unload_failed");
         }
-        let bytes = entry.bytes;
-        let key = entry.resource_key.clone();
-        if registry.evicted.len() >= self.limits.max_version_entries {
-            registry.evicted.pop_front();
-        }
-        registry.evicted.push_back((key, version.clone()));
-        registry.entries.retain(|_, entry| {
-            if entry.owner == *version {
-                entry.changed.send_replace(RuntimeState::Cold);
-                false
-            } else {
-                true
-            }
-        });
-        registry.reserved_bytes -= bytes;
-        self.metrics
-            .increment(super::super::RuntimeCounter::Eviction);
     }
 
-    pub(in super::super) fn drain_timeout(&self, version: &ProviderVersion, generation: u64) {
+    /// The caller stopped waiting; the unload itself still runs and may acknowledge later.
+    pub(in super::super) fn drain_timeout(&self, id: ResourceId) {
         let mut registry = self.registry.lock().expect("runtime registry poisoned");
-        // Aliases copy their owner's generation, so fencing on the owner covers them.
-        let running = registry
-            .entries
-            .get(version)
-            .is_some_and(|entry| entry.generation == generation && entry.unload_running);
-        if running {
-            registry.quarantine(version, "unload_timeout");
+        if registry
+            .resources
+            .get(&id)
+            .is_some_and(|resource| resource.unload_running)
+        {
+            registry.quarantine(id, "unload_timeout");
         }
     }
 
     /// Whether every remaining reservation belongs to a quarantined build nothing can unload.
     pub(in super::super) fn only_unreclaimable_reserved(&self) -> bool {
         let registry = self.registry.lock().expect("runtime registry poisoned");
-        registry.reserved_bytes == registry.unreclaimable_bytes()
+        registry.reserved_bytes() == registry.unreclaimable_bytes()
     }
 }

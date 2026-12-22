@@ -1,6 +1,9 @@
-use super::RuntimeError;
+use super::{ResourceKey, RuntimeError};
 use crate::workers::ProviderRuntimeAdmission;
-use crate::{database::DesiredProvider, providers::RuntimeCatalog};
+use crate::{
+    database::{DesiredProvider, secrets::SecretResolver},
+    providers::RuntimeCatalog,
+};
 use std::{sync::Arc, time::Duration};
 
 /// Wall-clock cost of each materialization stage, captured by the builder that retained the
@@ -9,7 +12,6 @@ use std::{sync::Arc, time::Duration};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct MaterializationTimings {
     pub artifact_prepare: Duration,
-    pub artifact_verify: Duration,
     pub provider_contract: Duration,
 }
 
@@ -43,6 +45,34 @@ impl MemoryProfile {
     }
 }
 
+/// What a materializer would build for one snapshot, derived from metadata alone.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RuntimePlan {
+    /// Explicit opt-in to share a backing pool. None conservatively isolates versions.
+    pub resource_key: Option<ResourceKey>,
+    pub memory: MemoryProfile,
+    pub logical_capacity: usize,
+    /// Backing native topology owned by one materialization. It equals the logical capacity for
+    /// adapters that hold no resident per-worker native state; adapters with fixed replica topology
+    /// set it so application concurrency cannot multiply native resources.
+    pub physical_capacity: usize,
+    /// Width shared by every provider of the same kind.
+    pub global_capacity: Option<usize>,
+}
+
+impl RuntimePlan {
+    /// A runtime no other version shares, as wide as its logical capacity.
+    pub fn isolated(memory: MemoryProfile, capacity: usize) -> Self {
+        Self {
+            resource_key: None,
+            memory,
+            logical_capacity: capacity,
+            physical_capacity: capacity,
+            global_capacity: None,
+        }
+    }
+}
+
 /// What preparation established before `build` runs.
 ///
 /// Preparation ensures the provider's files exist; `build` then resolves their paths and constructs
@@ -64,25 +94,9 @@ pub enum PreparedRuntime {
 /// must be reported as Quarantined so the memory reservation stays accounted and the version is
 /// refused. Loader capacity returns once `build` itself has returned.
 pub trait RuntimeMaterializer: Send + Sync {
-    /// Explicit opt-in to share a backing pool. None conservatively isolates versions.
-    fn resource_key(
-        &self,
-        _: &DesiredProvider,
-    ) -> Result<Option<super::ResourceKey>, RuntimeError> {
-        Ok(None)
-    }
-    /// Inputs to the memory estimate. Metadata only: no native work, no credential resolution.
-    fn memory_profile(&self, snapshot: &DesiredProvider) -> Result<MemoryProfile, RuntimeError>;
-    fn logical_capacity(&self, snapshot: &DesiredProvider) -> Result<usize, RuntimeError>;
-    /// Backing native topology owned by one materialization. Defaults to the logical capacity for
-    /// adapters that hold no resident per-worker native state; adapters with fixed replica
-    /// topology override it so application concurrency cannot multiply native resources.
-    fn physical_capacity(&self, snapshot: &DesiredProvider) -> Result<usize, RuntimeError> {
-        self.logical_capacity(snapshot)
-    }
-    fn global_capacity(&self, _: &DesiredProvider) -> Result<Option<usize>, RuntimeError> {
-        Ok(None)
-    }
+    /// Everything admission needs to know before building. Metadata only: no native work, no
+    /// credential resolution.
+    fn plan(&self, snapshot: &DesiredProvider) -> Result<RuntimePlan, RuntimeError>;
     /// Optional artifact preparation runs inside the same bounded, accounted speculative build.
     /// Whatever it resolves is handed to `build`, so preparation is never repeated there. `None`
     /// means preparation did not run for this build.
@@ -92,24 +106,17 @@ pub trait RuntimeMaterializer: Send + Sync {
     ) -> Result<Option<PreparedRuntime>, RuntimeError> {
         Ok(None)
     }
-    /// Request-scoped credentials remain owned by the manager's native attempt.
-    fn build_draft(
-        &self,
-        snapshot: &DesiredProvider,
-        prepared: Option<PreparedRuntime>,
-        quota: ProviderRuntimeAdmission,
-        secrets: &dyn crate::database::secrets::SecretResolver,
-    ) -> Result<Arc<dyn RuntimeResource>, RuntimeError> {
-        let _ = (snapshot, prepared, quota, secrets);
-        Err(RuntimeError::Configuration)
-    }
     /// `prepared` carries whatever `prepare_artifacts` already resolved. A build that receives
     /// `None` must resolve the model itself, but may still reuse an already-trusted process result.
+    ///
+    /// `draft_secrets` is set only for an unsaved draft: its credentials belong to that request and
+    /// replace the materializer's own resolver.
     fn build(
         &self,
         snapshot: &DesiredProvider,
         prepared: Option<PreparedRuntime>,
         quota: ProviderRuntimeAdmission,
+        draft_secrets: Option<&dyn SecretResolver>,
     ) -> Result<Arc<dyn RuntimeResource>, RuntimeError>;
 }
 

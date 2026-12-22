@@ -187,26 +187,26 @@ pub struct QualificationSpeakerFactory {
 }
 
 impl vela_server::services::provider_runtime::RuntimeMaterializer for QualificationSpeakerFactory {
-    fn memory_profile(
+    fn plan(
         &self,
         _: &vela_server::database::DesiredProvider,
     ) -> Result<
-        vela_server::services::provider_runtime::MemoryProfile,
+        vela_server::services::provider_runtime::RuntimePlan,
         vela_server::services::provider_runtime::RuntimeError,
     > {
-        Ok(vela_server::services::provider_runtime::MemoryProfile::configured(1))
-    }
-    fn logical_capacity(
-        &self,
-        _: &vela_server::database::DesiredProvider,
-    ) -> Result<usize, vela_server::services::provider_runtime::RuntimeError> {
-        Ok(1)
+        Ok(
+            vela_server::services::provider_runtime::RuntimePlan::isolated(
+                vela_server::services::provider_runtime::MemoryProfile::configured(1),
+                1,
+            ),
+        )
     }
     fn build(
         &self,
         _snapshot: &vela_server::database::DesiredProvider,
         _: Option<vela_server::services::provider_runtime::PreparedRuntime>,
         quota: vela_server::workers::ProviderRuntimeAdmission,
+        _: Option<&dyn vela_server::database::secrets::SecretResolver>,
     ) -> Result<
         Arc<dyn vela_server::services::provider_runtime::RuntimeResource>,
         vela_server::services::provider_runtime::RuntimeError,

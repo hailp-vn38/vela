@@ -40,7 +40,7 @@ pub(super) struct OpenSession<'a> {
     pub(super) features: crate::session::SessionFeatures,
     pub(super) closes: &'a SessionCloseSet,
     /// Ends when ServerHello has entered the control lane.
-    pub(super) hello_init_timer: Option<crate::services::provider_runtime::RuntimeTimer>,
+    pub(super) hello_init_timer: crate::telemetry::duration::DurationTimer,
     pub(super) socket_started: Instant,
 }
 
@@ -113,7 +113,7 @@ impl VoiceSession {
         }
         let (pipeline_writer_done, pipeline_writer_terminal) = tokio::sync::watch::channel(false);
         let actor = actor
-            .with_runtime_metrics(metrics.clone())
+            .with_session_metrics(metrics.clone())
             .with_direct_session_closes(closes.tokens())
             .with_direct_metadata(features.direct_metadata)
             .with_client_direct_speech(

@@ -3,6 +3,7 @@ mod admission;
 mod features;
 pub(crate) mod interaction;
 mod memory;
+mod metrics;
 pub(crate) mod speaker;
 mod speech_output;
 
@@ -24,6 +25,7 @@ pub use interaction::{
 };
 pub use interaction::{GenerationGate, SessionEvent, SessionPhase, TurnId};
 pub use memory::SessionMemory;
+pub use metrics::{SessionMetrics, SessionStage};
 pub use speaker::{
     OBSERVE_VERIFY_THRESHOLD, ObserveCandidate, ObserveDiagnostic, ObserveIdentity, ObservePlan,
     ObserveResolution, ObserveScore, SpeakerContext, SpeakerObserve, SpeakerPolicyMode,
@@ -31,6 +33,7 @@ pub use speaker::{
 };
 
 // Transitional module paths keep intra-crate callers stable while responsibilities live below.
+pub(crate) use admission::acquire_agent_runtimes;
 pub use admission::pilot;
 pub(crate) use admission::profile;
 pub(crate) use interaction::prompt;

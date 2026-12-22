@@ -1,5 +1,5 @@
 use super::super::*;
-use crate::services::provider_runtime::{RuntimeMetrics, RuntimePhase};
+use crate::session::{SessionMetrics, SessionStage};
 use std::time::Instant;
 use tracing::Instrument;
 
@@ -25,21 +25,14 @@ pub(crate) async fn handler(
     upgrade: WebSocketUpgrade,
 ) -> Response {
     let connect_started = Instant::now();
-    let metrics = state
-        .provider_runtime_manager
-        .as_ref()
-        .map(|manager| manager.metrics().clone());
-    let _pre_upgrade_timer = metrics
-        .as_ref()
-        .map(|metrics| metrics.timer(RuntimePhase::WsPreUpgrade));
+    let _pre_upgrade_timer = state.session_metrics.timer(SessionStage::WsPreUpgrade);
     let config = state.live_config();
     let bearer_auth_enabled = !config.auth.token.is_empty();
     // Registered before anything else happens, so the drain can observe and close a connection
     // even if it never reaches the handshake.  The handle is moved into the socket task, which is
     // what keeps this connection counted for exactly as long as it exists.
     let drain = state.register_session();
-    let admission = match admission::admit(&state, &headers, &query, connect_started, metrics).await
-    {
+    let admission = match admission::admit(&state, &headers, &query, connect_started).await {
         Ok(admission) => admission,
         Err(rejection) => {
             rejection.log(bearer_auth_enabled);
@@ -164,7 +157,7 @@ struct SocketRuntimes {
     session_wiki: Option<Arc<crate::tools::knowledge_mcp::KnowledgeMcp>>,
     assistant_connection: Option<super::super::assistant::Connection>,
     connect_started: Instant,
-    metrics: Option<Arc<RuntimeMetrics>>,
+    metrics: Arc<SessionMetrics>,
     asr: Arc<AsrWorkerRuntime>,
     vad: Arc<VadWorkerRuntime>,
     llm: Arc<LlmRuntime>,

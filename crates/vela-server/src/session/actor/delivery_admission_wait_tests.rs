@@ -125,12 +125,12 @@ async fn llm_wait_grant_emits_structured_events_and_updates_exported_histogram()
         Duration::from_secs(30),
     ));
     let (mut actor, _) = actor_with_llm(Arc::clone(&runtime));
-    let metrics = Arc::new(crate::services::provider_runtime::RuntimeMetrics::default());
+    let metrics = Arc::new(crate::session::SessionMetrics::default());
     let hub = Arc::new(crate::services::system_logs::SystemLogHub::with_capacity(
         32, 16,
     ));
     actor = actor
-        .with_runtime_metrics(Some(Arc::clone(&metrics)))
+        .with_session_metrics(Arc::clone(&metrics))
         .with_voice_admission_wait(Some(Duration::from_secs(1)));
     let mut events = runtime.register_session("wait-session", 8);
     let held_identity = WorkerIdentity::new("wait-session", 90, 90);
@@ -266,12 +266,12 @@ fn tts_wait_grant_records_s1_sample_after_capacity_is_released() {
         std::thread::yield_now();
     }
     let (mut actor, _control) = actor_with_runtimes(llm, Arc::clone(&tts));
-    let metrics = Arc::new(crate::services::provider_runtime::RuntimeMetrics::default());
+    let metrics = Arc::new(crate::session::SessionMetrics::default());
     let hub = Arc::new(crate::services::system_logs::SystemLogHub::with_capacity(
         32, 16,
     ));
     actor = actor
-        .with_runtime_metrics(Some(Arc::clone(&metrics)))
+        .with_session_metrics(Arc::clone(&metrics))
         .with_voice_admission_wait(Some(Duration::from_secs(1)));
     actor.begin_active_turn().expect("turn admitted");
     actor
@@ -463,11 +463,11 @@ fn actor_refuses_expired_tts_wait_without_starting_playback() {
         std::thread::yield_now();
     }
     let (mut actor, mut control) = actor_with_runtimes(llm, Arc::clone(&tts));
-    let metrics = Arc::new(crate::services::provider_runtime::RuntimeMetrics::default());
+    let metrics = Arc::new(crate::session::SessionMetrics::default());
     let hub = Arc::new(crate::services::system_logs::SystemLogHub::with_capacity(
         32, 16,
     ));
-    actor = actor.with_runtime_metrics(Some(Arc::clone(&metrics)));
+    actor = actor.with_session_metrics(Arc::clone(&metrics));
     actor = actor.with_voice_admission_wait(Some(Duration::from_millis(10)));
     actor.begin_active_turn().expect("turn admitted");
     actor
@@ -632,12 +632,12 @@ async fn actor_refuses_expired_llm_wait_through_the_start_failure_path() {
         Duration::from_secs(30),
     ));
     let (mut actor, _) = actor_with_llm(Arc::clone(&runtime));
-    let metrics = Arc::new(crate::services::provider_runtime::RuntimeMetrics::default());
+    let metrics = Arc::new(crate::session::SessionMetrics::default());
     let hub = Arc::new(crate::services::system_logs::SystemLogHub::with_capacity(
         32, 16,
     ));
     actor = actor
-        .with_runtime_metrics(Some(Arc::clone(&metrics)))
+        .with_session_metrics(Arc::clone(&metrics))
         .with_voice_admission_wait(Some(Duration::from_millis(10)));
     let held_cancellation = CancellationToken::new();
     runtime
@@ -716,12 +716,12 @@ fn actor_barge_in_drops_tts_wait_without_capacity_refusal() {
         std::thread::yield_now();
     }
     let (mut actor, _control) = actor_with_runtimes(llm, Arc::clone(&tts));
-    let metrics = Arc::new(crate::services::provider_runtime::RuntimeMetrics::default());
+    let metrics = Arc::new(crate::session::SessionMetrics::default());
     let hub = Arc::new(crate::services::system_logs::SystemLogHub::with_capacity(
         32, 16,
     ));
     actor = actor
-        .with_runtime_metrics(Some(Arc::clone(&metrics)))
+        .with_session_metrics(Arc::clone(&metrics))
         .with_voice_admission_wait(Some(Duration::from_secs(1)));
     actor.begin_active_turn().expect("turn admitted");
     actor

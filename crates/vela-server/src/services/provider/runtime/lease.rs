@@ -1,4 +1,4 @@
-use super::{ProviderRuntimeManager, ProviderVersion, RuntimeResource};
+use super::{ProviderRuntimeManager, ProviderVersion, RuntimeResource, registry::ResourceId};
 use std::sync::Arc;
 
 /// Clones share one lease lifetime; each independent acquire gets its own registry lease.
@@ -9,8 +9,8 @@ pub(super) struct LeaseLifetime {
     pub snapshot: crate::database::DesiredProvider,
     pub quota: crate::workers::ProviderRuntimeAdmission,
     pub version: ProviderVersion,
-    pub generation: u64,
-    pub resource: Arc<dyn RuntimeResource>,
+    pub id: ResourceId,
+    pub native: Arc<dyn RuntimeResource>,
 }
 impl ResourceLease {
     pub fn version(&self) -> &ProviderVersion {
@@ -19,7 +19,7 @@ impl ResourceLease {
     /// Runtime handles must remain accompanied by this lease while they can be used.
     pub fn runtimes(&self) -> Option<crate::providers::RuntimeCatalog> {
         self.0
-            .resource
+            .native
             .runtimes_for(&self.0.snapshot, self.0.quota.clone())
     }
 }
@@ -32,6 +32,6 @@ impl std::fmt::Debug for ResourceLease {
 }
 impl Drop for LeaseLifetime {
     fn drop(&mut self) {
-        self.manager.release(&self.version, self.generation);
+        self.manager.release(&self.version, self.id);
     }
 }

@@ -45,7 +45,7 @@ impl InferenceApi {
         let snapshot = gateway_model_snapshot(&model.row);
         let key = snapshot.key.clone();
         let lease = runtime
-            .acquire_gateway_until(snapshot, runtime.admission_deadline())
+            .acquire_until(snapshot, runtime.admission_deadline())
             .await
             .map_err(map_runtime_error)?;
         let llm = lease

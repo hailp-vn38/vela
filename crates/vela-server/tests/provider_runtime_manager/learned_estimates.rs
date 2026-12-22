@@ -44,23 +44,29 @@ impl MeasuredBuilder {
 }
 
 impl RuntimeMaterializer for MeasuredBuilder {
-    fn memory_profile(&self, snapshot: &DesiredProvider) -> Result<MemoryProfile, RuntimeError> {
-        Ok(MemoryProfile {
-            configured_bytes: self.configured,
-            fingerprint: self
-                .fingerprinted
-                .then(|| format!("fp-{}", snapshot.adapter)),
-            default_bytes: self.default_bytes,
-        })
-    }
-    fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
-        Ok(2)
+    fn plan(
+        &self,
+        snapshot: &DesiredProvider,
+    ) -> Result<vela_server::services::provider_runtime::RuntimePlan, RuntimeError> {
+        Ok(
+            vela_server::services::provider_runtime::RuntimePlan::isolated(
+                MemoryProfile {
+                    configured_bytes: self.configured,
+                    fingerprint: self
+                        .fingerprinted
+                        .then(|| format!("fp-{}", snapshot.adapter)),
+                    default_bytes: self.default_bytes,
+                },
+                2,
+            ),
+        )
     }
     fn build(
         &self,
         snapshot: &DesiredProvider,
         _: Option<PreparedRuntime>,
         _: vela_server::workers::ProviderRuntimeAdmission,
+        _: Option<&dyn vela_server::database::secrets::SecretResolver>,
     ) -> Result<Arc<dyn RuntimeResource>, RuntimeError> {
         if let Some(entered) = &self.entered {
             entered.send(snapshot.adapter.clone()).unwrap();
@@ -110,6 +116,7 @@ fn manager_with(
         AdmissionGate::open(),
         probe,
         store,
+        vela_server::session::PilotAdmission::new(false),
     )
     .unwrap()
 }

@@ -1,6 +1,6 @@
 use super::{
-    ProviderVersion, ResourceLease, RuntimeAccounting, RuntimeError, RuntimeLimits,
-    RuntimeMaterializer, RuntimeResource, RuntimeState, lease::LeaseLifetime,
+    ProviderVersion, ResourceKey, ResourceLease, RuntimeAccounting, RuntimeError, RuntimeLimits,
+    RuntimeMaterializer, RuntimePlan, RuntimeResource, RuntimeState, lease::LeaseLifetime,
 };
 use crate::{
     database::DesiredProvider,
@@ -26,9 +26,12 @@ mod complete;
 mod construct;
 mod drain;
 mod inspect;
+mod placement;
 mod state;
 
 pub(super) use drain::DrainScope;
+use placement::{Demand, Placement};
+pub(super) use state::ResourceId;
 use state::*;
 
 pub struct ProviderRuntimeManager {
@@ -50,8 +53,8 @@ pub struct ProviderRuntimeManager {
     waiters: Arc<Semaphore>,
     registry: Mutex<Registry>,
     // Cold materialization admits against active voice/enrollment work through this
-    // deployment-wide envelope. Unset (tests, pilot disabled) means no gating.
-    pilot: std::sync::OnceLock<PilotAdmission>,
+    // deployment-wide envelope. A disabled envelope admits everything.
+    pilot: PilotAdmission,
 }
 impl std::fmt::Debug for ProviderRuntimeManager {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -61,7 +64,6 @@ impl std::fmt::Debug for ProviderRuntimeManager {
 }
 
 pub(super) struct IdleDrain {
-    pub version: ProviderVersion,
-    pub generation: u64,
-    pub resource: Arc<dyn RuntimeResource>,
+    pub id: ResourceId,
+    pub native: Arc<dyn RuntimeResource>,
 }

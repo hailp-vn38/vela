@@ -19,9 +19,7 @@ use crate::{
         llm::{ChatMessage, ToolCall},
         tts::UnavailableTts,
     },
-    services::provider_runtime::{
-        VoiceAdmissionEvent, VoiceAdmissionOutcome, VoiceAdmissionWorkload,
-    },
+    session::metrics::{VoiceAdmissionEvent, VoiceAdmissionOutcome, VoiceAdmissionWorkload},
     tools::{
         catalog::SessionToolCatalog,
         device_mcp::DeviceMcpLink,
@@ -111,7 +109,7 @@ pub struct SessionActor {
     llm_operation: Option<WorkerIdentity>,
     pending_llm_start: Option<PendingLlmStart>,
     voice_admission_wait: Option<Duration>,
-    runtime_metrics: Option<std::sync::Arc<crate::services::provider_runtime::RuntimeMetrics>>,
+    metrics: std::sync::Arc<crate::session::SessionMetrics>,
     /// LLM or direct text not yet inside SpeechOutput; see [`LlmTextBacklog`].
     llm_backlog: LlmTextBacklog,
     generated_response: String,

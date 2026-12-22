@@ -55,9 +55,8 @@ impl SessionActor {
                 "Voice provider capacity refused"
             ),
         }
-        if let Some(metrics) = &self.runtime_metrics {
-            metrics.observe_voice_admission_wait(workload, outcome, waited_ms);
-        }
+        self.metrics
+            .observe_voice_admission_wait(workload, outcome, waited_ms);
     }
 
     fn record_tts_admission_events(&mut self) {

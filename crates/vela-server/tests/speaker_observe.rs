@@ -75,15 +75,16 @@ struct FixedSpeakerFactory {
 }
 
 impl RuntimeMaterializer for FixedSpeakerFactory {
-    fn memory_profile(
+    fn plan(
         &self,
         _: &DesiredProvider,
-    ) -> Result<vela_server::services::provider_runtime::MemoryProfile, RuntimeError> {
-        Ok(vela_server::services::provider_runtime::MemoryProfile::configured(1))
-    }
-
-    fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
-        Ok(1)
+    ) -> Result<vela_server::services::provider_runtime::RuntimePlan, RuntimeError> {
+        Ok(
+            vela_server::services::provider_runtime::RuntimePlan::isolated(
+                vela_server::services::provider_runtime::MemoryProfile::configured(1),
+                1,
+            ),
+        )
     }
 
     fn build(
@@ -91,6 +92,7 @@ impl RuntimeMaterializer for FixedSpeakerFactory {
         _: &DesiredProvider,
         _: Option<PreparedRuntime>,
         quota: ProviderRuntimeAdmission,
+        _: Option<&dyn vela_server::database::secrets::SecretResolver>,
     ) -> Result<Arc<dyn RuntimeResource>, RuntimeError> {
         let fail = Arc::new(AtomicBool::new(false));
         let provider = FixedSpeaker { fail: fail.clone() };

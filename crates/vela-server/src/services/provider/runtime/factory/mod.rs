@@ -1,6 +1,6 @@
 use super::{
     MaterializationTimings, MemoryProfile, PreparedRuntime, REMOTE_DEFAULT_BYTES, RuntimeError,
-    RuntimeMaterializer, RuntimeResource,
+    RuntimeMaterializer, RuntimePlan, RuntimeResource,
 };
 use crate::{
     config::AppConfig,
@@ -121,11 +121,79 @@ impl FactoryMaterializer {
     }
 }
 impl RuntimeMaterializer for FactoryMaterializer {
-    fn resource_key(
-        &self,
-        snapshot: &DesiredProvider,
-    ) -> Result<Option<super::ResourceKey>, RuntimeError> {
-        self.resource_key_for(snapshot)
+    /// Local requests use the deployment-owned execution settings; DB configuration cannot widen the
+    /// thread envelope. The snapshot is parsed once here, because every acquisition plans.
+    fn plan(&self, snapshot: &DesiredProvider) -> Result<RuntimePlan, RuntimeError> {
+        let kind = capacity_kind(snapshot)?;
+        let capacities = CapacityPlan::new(&self.config);
+        let logical_capacity = capacities.logical(kind);
+        if logical_capacity == 0 {
+            return Err(RuntimeError::Configuration);
+        }
+        let adapter = snapshot.adapter.as_str();
+        let configured_bytes = self.estimates.get(adapter).copied();
+        let global_capacity = Some(capacities.global(kind));
+        let Some(local) = crate::providers::local_runtime_adapter(adapter) else {
+            return Ok(RuntimePlan {
+                global_capacity,
+                ..RuntimePlan::isolated(
+                    MemoryProfile {
+                        configured_bytes,
+                        fingerprint: None,
+                        default_bytes: REMOTE_DEFAULT_BYTES,
+                    },
+                    logical_capacity,
+                )
+            });
+        };
+        // Any compiled local adapter may run; the deployment still owns its thread envelope.
+        let threads = self.config.runtime.onnx.threads_for(adapter);
+        if (snapshot.kind == "speaker" && adapter != "campplus_sherpa")
+            || !(1..=128).contains(&threads)
+        {
+            return Err(RuntimeError::Configuration);
+        }
+        let effective = self.effective_config(snapshot)?;
+        let local = local
+            .physical_plan(effective.clone())
+            .map_err(|_| RuntimeError::Configuration)?;
+        let physical_capacity = capacities.physical(kind, adapter, local.physical_capacity());
+        let asset_revision = crate::providers::local_asset_manager(adapter)
+            .ok_or(RuntimeError::Configuration)?
+            .revision();
+        let default_bytes = crate::providers::local_default_peak_bytes_per_replica(adapter)
+            .and_then(|per_replica| per_replica.checked_mul(physical_capacity as u64))
+            .ok_or(RuntimeError::Configuration)?;
+        let fingerprint = memory_fingerprint(&MemoryFingerprintInputs {
+            adapter,
+            model_identity: crate::providers::local_model_identity(adapter)
+                .ok_or(RuntimeError::Configuration)?,
+            asset_revision,
+            // Without `preserve_model_selection` this is always the pinned model identity.
+            model: effective.get("model").and_then(|model| model.as_str()),
+            threads,
+            physical_capacity,
+            shared_pool_threads: crate::providers::local_uses_onnx_runtime(adapter)
+                .then_some(self.config.runtime.onnx.shared_pool_threads)
+                .flatten(),
+        });
+        Ok(RuntimePlan {
+            resource_key: self.resource_key(
+                snapshot,
+                &local,
+                asset_revision,
+                threads,
+                logical_capacity,
+            )?,
+            memory: MemoryProfile {
+                configured_bytes,
+                fingerprint: Some(fingerprint),
+                default_bytes,
+            },
+            logical_capacity,
+            physical_capacity,
+            global_capacity,
+        })
     }
 
     /// Checks that the provider's model files are on disk; it never downloads them (ADR 0171).
@@ -135,7 +203,7 @@ impl RuntimeMaterializer for FactoryMaterializer {
         &self,
         snapshot: &DesiredProvider,
     ) -> Result<Option<PreparedRuntime>, RuntimeError> {
-        if self.local_runtime_plan(snapshot)?.is_none() {
+        if crate::providers::local_runtime_adapter(&snapshot.adapter).is_none() {
             return Ok(Some(PreparedRuntime::Remote));
         }
         let started = std::time::Instant::now();
@@ -149,117 +217,12 @@ impl RuntimeMaterializer for FactoryMaterializer {
         Ok(Some(PreparedRuntime::Local { ensure }))
     }
 
-    fn memory_profile(&self, snapshot: &DesiredProvider) -> Result<MemoryProfile, RuntimeError> {
-        // Local requests use the deployment-owned execution settings. DB configuration cannot
-        // widen the thread envelope.
-        let is_local = self.local_runtime_plan(snapshot)?.is_some();
-        if is_local {
-            // Any compiled local adapter may run; the deployment still owns its thread envelope.
-            let allowed = snapshot.kind != "speaker" || snapshot.adapter == "campplus_sherpa";
-            if !allowed
-                || !(1..=128).contains(&self.config.runtime.onnx.threads_for(&snapshot.adapter))
-            {
-                return Err(RuntimeError::Configuration);
-            }
-        }
-        let configured_bytes = self.estimates.get(&snapshot.adapter).copied();
-        if !is_local {
-            return Ok(MemoryProfile {
-                configured_bytes,
-                fingerprint: None,
-                default_bytes: REMOTE_DEFAULT_BYTES,
-            });
-        }
-        let adapter = snapshot.adapter.as_str();
-        let physical = self.physical_capacity(snapshot)?;
-        let per_replica = crate::providers::local_default_peak_bytes_per_replica(adapter)
-            .ok_or(RuntimeError::Configuration)?;
-        let default_bytes = per_replica
-            .checked_mul(physical as u64)
-            .ok_or(RuntimeError::Configuration)?;
-        let effective = self.effective_config(snapshot)?;
-        let fingerprint = memory_fingerprint(&MemoryFingerprintInputs {
-            adapter,
-            model_identity: crate::providers::local_model_identity(adapter)
-                .ok_or(RuntimeError::Configuration)?,
-            asset_revision: crate::providers::local_asset_manager(adapter)
-                .ok_or(RuntimeError::Configuration)?
-                .revision(),
-            // Without `preserve_model_selection` this is always the pinned model identity.
-            model: effective.get("model").and_then(|model| model.as_str()),
-            threads: self.config.runtime.onnx.threads_for(adapter),
-            physical_capacity: physical,
-            shared_pool_threads: crate::providers::local_uses_onnx_runtime(adapter)
-                .then_some(self.config.runtime.onnx.shared_pool_threads)
-                .flatten(),
-        });
-        Ok(MemoryProfile {
-            configured_bytes,
-            fingerprint: Some(fingerprint),
-            default_bytes,
-        })
-    }
-    fn logical_capacity(&self, snapshot: &DesiredProvider) -> Result<usize, RuntimeError> {
-        let capacity = CapacityPlan::new(&self.config).logical(capacity_kind(snapshot)?);
-        if capacity == 0 {
-            return Err(RuntimeError::Configuration);
-        }
-        Ok(capacity)
-    }
-    fn physical_capacity(&self, snapshot: &DesiredProvider) -> Result<usize, RuntimeError> {
-        let Some(plan) = self.local_runtime_plan(snapshot)? else {
-            return self.logical_capacity(snapshot);
-        };
-        self.logical_capacity(snapshot)?;
-        Ok(CapacityPlan::new(&self.config).physical(
-            capacity_kind(snapshot)?,
-            &snapshot.adapter,
-            plan.physical_capacity(),
-        ))
-    }
-    fn global_capacity(&self, snapshot: &DesiredProvider) -> Result<Option<usize>, RuntimeError> {
-        Ok(Some(
-            CapacityPlan::new(&self.config).global(capacity_kind(snapshot)?),
-        ))
-    }
     fn build(
         &self,
         snapshot: &DesiredProvider,
         prepared: Option<PreparedRuntime>,
         quota: ProviderRuntimeAdmission,
-    ) -> Result<Arc<dyn RuntimeResource>, RuntimeError> {
-        self.build_source(
-            snapshot,
-            prepared,
-            quota,
-            crate::providers::ProviderSource::Database,
-            self.secrets.as_ref(),
-        )
-    }
-    fn build_draft(
-        &self,
-        snapshot: &DesiredProvider,
-        prepared: Option<PreparedRuntime>,
-        quota: ProviderRuntimeAdmission,
-        secrets: &dyn SecretResolver,
-    ) -> Result<Arc<dyn RuntimeResource>, RuntimeError> {
-        self.build_source(
-            snapshot,
-            prepared,
-            quota,
-            crate::providers::ProviderSource::Draft,
-            secrets,
-        )
-    }
-}
-impl FactoryMaterializer {
-    fn build_source(
-        &self,
-        snapshot: &DesiredProvider,
-        prepared: Option<PreparedRuntime>,
-        quota: ProviderRuntimeAdmission,
-        source: crate::providers::ProviderSource,
-        secrets: &dyn SecretResolver,
+        draft_secrets: Option<&dyn SecretResolver>,
     ) -> Result<Arc<dyn RuntimeResource>, RuntimeError> {
         // Preparation has already ensured the provider's files. `build` only resolves their paths,
         // so a materialization never downloads or re-verifies the same model twice.
@@ -267,8 +230,14 @@ impl FactoryMaterializer {
         if let Some(PreparedRuntime::Local { ensure }) = prepared {
             timings.artifact_prepare = ensure;
         }
-        let resource_key = self.resource_key_for(snapshot)?;
-        let physical_capacity = self.physical_capacity(snapshot)?;
+        let plan = self.plan(snapshot)?;
+        let (source, secrets) = match draft_secrets {
+            Some(secrets) => (crate::providers::ProviderSource::Draft, secrets),
+            None => (
+                crate::providers::ProviderSource::Database,
+                self.secrets.as_ref(),
+            ),
+        };
         let contract_started = Instant::now();
         let runtime_context = crate::providers::ProviderMaterializationContext {
             build_context: &self.provider_build_context,
@@ -279,7 +248,7 @@ impl FactoryMaterializer {
             snapshot,
             secrets,
             quota.clone(),
-            physical_capacity,
+            plan.physical_capacity,
             source,
             &runtime_context,
         )
@@ -320,7 +289,7 @@ impl FactoryMaterializer {
             "provider runtime materialized"
         );
         Ok(Arc::new(OwnedRuntimeResource {
-            resource_key,
+            resource_key: plan.resource_key,
             physical_admission: quota,
             readiness,
             health_flags,
@@ -441,20 +410,6 @@ fn vad_timing(snapshot: &DesiredProvider) -> Option<(crate::audio::VadSegmenterC
 }
 
 impl FactoryMaterializer {
-    fn local_runtime_plan(
-        &self,
-        snapshot: &DesiredProvider,
-    ) -> Result<Option<super::LocalRuntimePlan>, RuntimeError> {
-        let Some(adapter) = crate::providers::local_runtime_adapter(&snapshot.adapter) else {
-            return Ok(None);
-        };
-        let effective = self.effective_config(snapshot)?;
-        adapter
-            .physical_plan(effective)
-            .map(Some)
-            .map_err(|_| RuntimeError::Configuration)
-    }
-
     fn effective_config(
         &self,
         snapshot: &DesiredProvider,
@@ -474,28 +429,25 @@ impl FactoryMaterializer {
     /// Derived from the adapter's pinned model revision and its execution settings, never from
     /// hashing model files: two deployments on the same revision share a runtime, and a revision
     /// bump produces a different key without anything having to read the model.
-    fn resource_key_for(
+    fn resource_key(
         &self,
         snapshot: &DesiredProvider,
+        local: &super::LocalRuntimePlan,
+        revision: &'static str,
+        threads: i32,
+        logical_capacity: usize,
     ) -> Result<Option<super::ResourceKey>, RuntimeError> {
         // Authenticated clients are isolated until the resolver provides credential generations.
         if snapshot.secret_ref.is_some() {
             return Ok(None);
         }
-        let Some(plan) = self.local_runtime_plan(snapshot)? else {
-            return Ok(None);
-        };
-        let revision = crate::providers::local_asset_manager(&snapshot.adapter)
-            .ok_or(RuntimeError::Configuration)?
-            .revision();
         // Execution binaries are immutable for the lifetime of this process, so their identities
         // were captured once at construction. Re-hashing them per build would read the same
         // unchanged bytes again; replacing a runtime binary requires a server restart.
         let onnx = self.onnx_fingerprint.ok_or(RuntimeError::Configuration)?;
-        let threads = usize::try_from(self.config.runtime.onnx.threads_for(&snapshot.adapter))
-            .map_err(|_| RuntimeError::Configuration)?;
-        let capacity = self.logical_capacity(snapshot)?;
-        plan.resource_key(revision, onnx, threads, capacity)
+        let threads = usize::try_from(threads).map_err(|_| RuntimeError::Configuration)?;
+        local
+            .resource_key(revision, onnx, threads, logical_capacity)
             .map(Some)
             .map_err(|_| RuntimeError::Configuration)
     }

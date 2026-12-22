@@ -36,7 +36,7 @@ async fn runtime_of(h: &Harness, model: &ApiModel) -> (ResourceLease, Arc<LlmRun
     let snapshot = crate::providers::gateway_model::gateway_model_snapshot(&model.row);
     let key = snapshot.key.clone();
     let lease = manager
-        .acquire_gateway_until(snapshot, manager.admission_deadline())
+        .acquire_until(snapshot, manager.admission_deadline())
         .await
         .expect("lease");
     let runtime = lease

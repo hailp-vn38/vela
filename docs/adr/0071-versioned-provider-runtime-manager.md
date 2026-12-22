@@ -22,6 +22,10 @@ Manager owns singleflight, bounded loaders/queue/waiters/metadata và estimated 
 
 Build trả Quarantined (cleanup không chắc chắn) giữ memory reservation và từ chối đúng version đó suốt process, nhưng trả lại load slot và attempt slot ngay khi `build` đã return, để provider/revision khác vẫn materialize được mà không cần restart. Shutdown kết thúc sớm (trả `false`) khi chỉ còn các reservation không thể thu hồi đó. Deployment default được retain mà bị unhealthy/quarantined vẫn được drain; sau unload acknowledgement, lần acquire kế tiếp build lại và tự retain lại. Acquire gặp version đang Draining thì chờ: unload xong thì admit lại, unload thất bại thì trả Quarantined.
 
+Resource unhealthy hoặc quarantined mà không còn lease thì không chờ `idle_ttl_ms`: lần acquire kế tiếp của đúng version đó, hoặc lần quét định kỳ, sẽ unload nó ngay rồi build lại. Unload chưa được acknowledge thì vẫn quarantined và được thử lại. Acquire suy đoán (prewarm) không kích hoạt việc này.
+
+Registry có hai bảng: Resource (một backing resource: trạng thái, reservation, health) và Version (ai đang dùng resource đó: lease, waiter, thời điểm rảnh). Nhiều ProviderVersion cùng Runtime Resource Key trỏ vào một Resource, nên trạng thái và bộ nhớ chỉ được ghi một chỗ. Quyết định dùng chung, build mới hay từ chối là một hàm chỉ đọc registry (`registry/placement.rs`). Materializer trả mọi metadata cần cho admission trong một `RuntimePlan`; build đã lưu và build draft đi chung một đường, draft chỉ khác ở secret resolver kèm theo request.
+
 GET/readiness không load model hoặc resolve credential. Diagnostics snapshot một desired revision, acquire exact runtime và trả safe provenance. Hot-supported provider không dùng restart làm remediation. Artifacts publish atomic theo immutable fingerprints, không overwrite file đang dùng. D3 tách operation settings khỏi engine chỉ khi adapter và audio/isolation evidence chứng minh reuse an toàn.
 
 ## Supersession

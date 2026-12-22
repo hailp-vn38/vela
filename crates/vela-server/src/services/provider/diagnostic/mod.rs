@@ -153,18 +153,9 @@ impl ProviderDiagnosticService {
         let manager = self.manager.as_ref().expect("managed path checked");
         let test_deadline = tokio::time::Instant::now() + self.execution_timeout;
         let deadline = manager.admission_deadline().min(test_deadline);
-        let lease = match reference.origin {
-            crate::providers::config_catalog::ProviderOrigin::Database => {
-                manager.acquire_until(snapshot.clone(), deadline).await?
-            }
-            // The runtime is built from the catalog row on first use, so a model added after
-            // startup needs no restart.
-            crate::providers::config_catalog::ProviderOrigin::Gateway => {
-                manager
-                    .acquire_gateway_until(snapshot.clone(), deadline)
-                    .await?
-            }
-        };
+        // The runtime is built from the stored row on first use, so a provider or model added
+        // after startup needs no restart.
+        let lease = manager.acquire_until(snapshot.clone(), deadline).await?;
         let registry = lease.runtimes().ok_or(RuntimeError::Unavailable)?;
         let runtime_snapshot = DatabaseRuntimeSnapshot::from_states([(
             snapshot.key.clone(),
@@ -233,8 +224,7 @@ impl ProviderDiagnosticService {
             .manager
             .as_ref()
             .ok_or(ProviderDiagnosticError::RuntimeNotLoaded)?;
-        let gateway = key.starts_with(crate::providers::gateway_model::GATEWAY_PREFIX);
-        let snapshot = if gateway {
+        let snapshot = if key.starts_with(crate::providers::gateway_model::GATEWAY_PREFIX) {
             self.gateway_snapshot(key).await?
         } else {
             self.request_snapshot(key, "").await?
@@ -243,20 +233,8 @@ impl ProviderDiagnosticService {
         let deadline = manager
             .admission_deadline()
             .min(tokio::time::Instant::now() + Duration::from_millis(25));
-        let (result, version) = if gateway {
-            (
-                manager
-                    .acquire_gateway_until(snapshot.clone(), deadline)
-                    .await,
-                ProviderVersion::gateway(snapshot.key.clone(), snapshot.revision),
-            )
-        } else {
-            (
-                manager.acquire_until(snapshot.clone(), deadline).await,
-                ProviderVersion::database(snapshot.id, snapshot.revision),
-            )
-        };
-        let runtime = manager.inspect_version(&version);
+        let result = manager.acquire_until(snapshot.clone(), deadline).await;
+        let runtime = manager.inspect_version(&ProviderVersion::of(&snapshot));
         match result {
             Ok(lease) => drop(lease),
             Err(RuntimeError::Timeout)

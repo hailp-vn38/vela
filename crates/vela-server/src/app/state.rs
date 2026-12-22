@@ -155,6 +155,7 @@ pub struct AppState {
     pub worker_supervisor: Arc<WorkerSupervisor>,
     pub active_turn_limiter: Arc<ActiveTurnLimiter>,
     pub pilot_admission: crate::session::pilot::PilotAdmission,
+    pub session_metrics: Arc<crate::session::SessionMetrics>,
     /// Required for a ready application. None represents incomplete injected state and fails closed.
     pub database: Option<Arc<Database>>,
     pub database_runtime_snapshot: Option<Arc<DatabaseRuntimeSnapshot>>,
@@ -363,6 +364,7 @@ impl AppState {
             started_at: self.started_at,
             lifecycle: self.lifecycle.clone(),
             provider_runtime_manager: self.provider_runtime_manager.clone(),
+            session_metrics: self.session_metrics.clone(),
             database_runtime_snapshot: self.database_runtime_snapshot.clone(),
             runtimes: self.runtimes.clone(),
             required_providers: self.fallback_defaults.clone(),
@@ -622,11 +624,9 @@ impl AppState {
         &self,
         device_id: &str,
     ) -> Result<EffectiveSessionProfile, SessionProfileAdmissionError> {
-        let _admission_timer = self.provider_runtime_manager.as_ref().map(|manager| {
-            manager
-                .metrics()
-                .timer(crate::services::provider_runtime::RuntimePhase::WsAdmission)
-        });
+        let _admission_timer = self
+            .session_metrics
+            .timer(crate::session::SessionStage::WsAdmission);
         if !self.lifecycle.gate().is_open() {
             // The application has stopped accepting work.  This is checked here rather than only
             // at the WebSocket boundary so that no caller can start a database admission after
@@ -637,11 +637,9 @@ impl AppState {
             .database
             .as_ref()
             .ok_or(SessionProfileAdmissionError::AdmissionUnavailable)?;
-        let snapshot_timer = self.provider_runtime_manager.as_ref().map(|manager| {
-            manager
-                .metrics()
-                .timer(crate::services::provider_runtime::RuntimePhase::Snapshot)
-        });
+        let snapshot_timer = self
+            .session_metrics
+            .timer(crate::session::SessionStage::Snapshot);
         let graph = database
             .admit_device(device_id, &self.config.database.devices)
             .await
@@ -653,11 +651,9 @@ impl AppState {
             })?;
         drop(snapshot_timer);
         let prepare = async {
-            let _runtime_timer = self.provider_runtime_manager.as_ref().map(|manager| {
-                manager
-                    .metrics()
-                    .timer(crate::services::provider_runtime::RuntimePhase::WsRuntime)
-            });
+            let _runtime_timer = self
+                .session_metrics
+                .timer(crate::session::SessionStage::WsRuntime);
             let profile = if let Some(manager) = &self.provider_runtime_manager {
                 crate::session::resolve_managed_session_profile(
                     crate::session::ManagedSessionProfileInput {
@@ -747,37 +743,26 @@ impl AppState {
             .provider_runtime_manager
             .as_ref()
             .ok_or(SessionProfileAdmissionError::ProfileUnavailable)?;
-        let deadline = manager.admission_deadline();
-        let mut catalog = RuntimeCatalog::default();
-        let mut leases = Vec::with_capacity(4);
         // Every type needs a stored default: the database is the only source of providers.
-        for kind in ["vad", "asr", "llm", "tts"] {
-            let (_, snapshot) = stored
-                .iter()
-                .find(|(slot, _)| *slot == kind)
-                .ok_or(SessionProfileAdmissionError::ProfileUnavailable)?;
-            let snapshot = snapshot.as_ref().clone();
-            let lease =
-                if snapshot.adapter == crate::providers::gateway_model::GATEWAY_MODEL_ADAPTER {
-                    manager.acquire_gateway_until(snapshot, deadline).await
-                } else {
-                    manager.acquire_until(snapshot, deadline).await
-                }
-                .map_err(SessionProfileAdmissionError::Runtime)?;
-            let resident = lease
-                .runtimes()
-                .ok_or(SessionProfileAdmissionError::ProfileUnavailable)?;
-            catalog.vad.extend(resident.vad);
-            catalog.asr.extend(resident.asr);
-            catalog.llm.extend(resident.llm);
-            catalog.tts.extend(resident.tts);
-            leases.push(lease);
-        }
-        profile.selected_runtimes = Some(
-            catalog
-                .resolve(&profile.providers)
-                .map_err(|_| SessionProfileAdmissionError::ProfileUnavailable)?,
-        );
+        let snapshots = ["vad", "asr", "llm", "tts"]
+            .into_iter()
+            .map(|kind| {
+                stored
+                    .iter()
+                    .find(|(slot, _)| *slot == kind)
+                    .map(|(_, snapshot)| Arc::clone(snapshot))
+            })
+            .collect::<Option<Vec<_>>>()
+            .ok_or(SessionProfileAdmissionError::ProfileUnavailable)?;
+        let (runtimes, leases) = crate::session::acquire_agent_runtimes(
+            manager,
+            &snapshots,
+            &profile.providers,
+            manager.admission_deadline(),
+        )
+        .await
+        .map_err(SessionProfileAdmissionError::Runtime)?;
+        profile.selected_runtimes = Some(runtimes);
         profile.switch_catalog.hold_runtime_leases(leases);
         Ok(profile)
     }
@@ -786,11 +771,9 @@ impl AppState {
     ///
     /// The service owns External MCP rules; this application boundary keeps only the phase timer.
     async fn resolve_external_mcp(&self, agent_id: i64) -> SessionExternalMcp {
-        let _timer = self.provider_runtime_manager.as_ref().map(|manager| {
-            manager
-                .metrics()
-                .timer(crate::services::provider_runtime::RuntimePhase::WsExternalMcp)
-        });
+        let _timer = self
+            .session_metrics
+            .timer(crate::session::SessionStage::WsExternalMcp);
         match &self.external_mcp_admission {
             Some(admission) => admission.admit(agent_id).await,
             None => SessionExternalMcp::default(),
@@ -804,9 +787,6 @@ impl AppState {
     ) -> Self {
         self.lifecycle.observe_provider_runtime(&manager);
         self.inference_api.attach_runtime(Arc::clone(&manager));
-        // Cold materialization must admit atomically against active voice/enrollment work,
-        // so the manager shares the one deployment-wide pilot envelope.
-        manager.set_pilot_admission(self.pilot_admission.clone());
         self.provider_diagnostics = Arc::new(
             ProviderDiagnosticService::new(
                 Arc::clone(&self.runtimes),
@@ -1092,6 +1072,7 @@ impl AppState {
             provider_prewarm: None,
             active_turn_limiter: Arc::new(ActiveTurnLimiter::new(config.limits.max_active_turns)),
             pilot_admission,
+            session_metrics: Arc::default(),
             config,
             system_settings: Arc::default(),
             providers: Arc::new(loaded.providers),

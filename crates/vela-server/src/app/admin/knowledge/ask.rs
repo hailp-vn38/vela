@@ -1464,20 +1464,21 @@ mod tests {
 
     struct ScriptedMaterializer(Arc<dyn LlmProvider>);
     impl RuntimeMaterializer for ScriptedMaterializer {
-        fn memory_profile(
+        fn plan(
             &self,
             _: &DesiredProvider,
-        ) -> Result<crate::services::provider_runtime::MemoryProfile, RuntimeError> {
-            Ok(crate::services::provider_runtime::MemoryProfile::configured(1))
-        }
-        fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
-            Ok(1)
+        ) -> Result<crate::services::provider_runtime::RuntimePlan, RuntimeError> {
+            Ok(crate::services::provider_runtime::RuntimePlan::isolated(
+                crate::services::provider_runtime::MemoryProfile::configured(1),
+                1,
+            ))
         }
         fn build(
             &self,
             snapshot: &DesiredProvider,
             _: Option<crate::services::provider_runtime::PreparedRuntime>,
             _: ProviderRuntimeAdmission,
+            _: Option<&dyn crate::database::secrets::SecretResolver>,
         ) -> Result<Arc<dyn RuntimeResource>, RuntimeError> {
             let mut runtimes = RuntimeCatalog::default();
             runtimes.llm.insert(

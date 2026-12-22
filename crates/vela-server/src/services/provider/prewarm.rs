@@ -97,9 +97,7 @@ impl ProviderPrewarm {
         for snapshot in rows {
             let key = match manager.prewarm_resource_key(&snapshot) {
                 Ok(Some(resource)) => PrewarmKey::Resource(resource),
-                Ok(None) => {
-                    PrewarmKey::Version(ProviderVersion::database(snapshot.id, snapshot.revision))
-                }
+                Ok(None) => PrewarmKey::Version(ProviderVersion::of(&snapshot)),
                 Err(_) => {
                     self.metrics.increment(
                         crate::services::provider_runtime::RuntimeCounter::ObsoleteIntent,

@@ -10,6 +10,7 @@ impl ProviderRuntimeManager {
         self.acquire_until(snapshot, deadline).await
     }
 
+    /// Acquires the runtime of a stored provider: a `providers` row or a Gateway Model.
     /// Caller stages share this overall deadline. The native attempt outlives cancelled waiters.
     pub async fn acquire_until(
         self: &Arc<Self>,
@@ -19,22 +20,7 @@ impl ProviderRuntimeManager {
         if !valid_snapshot(&snapshot) || snapshot.id == 0 {
             return Err(RuntimeError::Configuration);
         }
-        let version = ProviderVersion::database(snapshot.id, snapshot.revision);
-        self.acquire_admitted(snapshot, version, deadline, Admission::explicit())
-            .await
-    }
-
-    /// Acquires the runtime of a `llm_gateway_models` row. The snapshot is built from the row, and
-    /// its revision is a fingerprint of the row's settings, so an edit gets a fresh runtime.
-    pub async fn acquire_gateway_until(
-        self: &Arc<Self>,
-        snapshot: DesiredProvider,
-        deadline: Instant,
-    ) -> Result<ResourceLease, RuntimeError> {
-        if !valid_snapshot(&snapshot) || snapshot.id <= 0 {
-            return Err(RuntimeError::Configuration);
-        }
-        let version = ProviderVersion::gateway(snapshot.key.clone(), snapshot.revision);
+        let version = ProviderVersion::of(&snapshot);
         self.acquire_admitted(snapshot, version, deadline, Admission::explicit())
             .await
     }
@@ -71,6 +57,10 @@ impl ProviderRuntimeManager {
         deadline: Instant,
         mut admission: Admission,
     ) -> Result<ResourceLease, RuntimeError> {
+        // Speculation never unloads anything to make its own admission possible.
+        if admission.evict_on_pressure {
+            self.recover_until(&version, deadline).await;
+        }
         let mut last_error = RuntimeError::MemoryPressure;
         // Each pressure round evicts one of at most max_resources resources; the extra rounds
         // allow a re-admission after a drain. The shared deadline bounds every pass regardless.
@@ -116,7 +106,7 @@ impl ProviderRuntimeManager {
         &self,
         snapshot: &DesiredProvider,
     ) -> Result<Option<super::super::ResourceKey>, RuntimeError> {
-        self.builder.resource_key(snapshot)
+        Ok(self.builder.plan(snapshot)?.resource_key)
     }
     pub(crate) fn stopping_token(&self) -> CancellationToken {
         self.stopping.clone()
@@ -138,7 +128,7 @@ impl ProviderRuntimeManager {
             .clone()
             .try_acquire_owned()
             .map_err(|_| RuntimeError::Busy)?;
-        let version = ProviderVersion::database(snapshot.id, snapshot.revision);
+        let version = ProviderVersion::of(&snapshot);
         let admission = Admission {
             preclaimed_load: Some(load),
             draft_secrets: None,

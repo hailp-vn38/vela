@@ -2,7 +2,8 @@
 use super::*;
 
 impl ProviderRuntimeManager {
-    /// A manager whose learned estimates live only in this process.
+    /// A manager whose learned estimates live only in this process and whose builds never compete
+    /// with voice or enrollment.
     pub fn new(
         limits: RuntimeLimits,
         builder: Arc<dyn RuntimeMaterializer>,
@@ -15,15 +16,19 @@ impl ProviderRuntimeManager {
             gate,
             probe,
             Arc::new(super::super::MemoryEstimateStore::default()),
+            PilotAdmission::new(false),
         )
     }
 
+    /// `pilot` is the deployment-wide envelope that voice and enrollment also use: under it, a build
+    /// only starts while both are idle, and both stay busy until the attempt is terminal.
     pub fn with_estimate_store(
         limits: RuntimeLimits,
         builder: Arc<dyn RuntimeMaterializer>,
         gate: Arc<AdmissionGate>,
         probe: Arc<dyn super::super::MemoryProbe>,
         store: Arc<dyn super::super::EstimateStore>,
+        pilot: PilotAdmission,
     ) -> Result<Arc<Self>, RuntimeError> {
         limits.validate()?;
         if probe.limit_bytes().is_none() {
@@ -50,16 +55,8 @@ impl ProviderRuntimeManager {
             builder,
             gate,
             stopping: CancellationToken::new(),
-            pilot: std::sync::OnceLock::new(),
-            registry: Mutex::new(Registry {
-                entries: HashMap::new(),
-                evicted: Default::default(),
-                next_generation: 1,
-                reserved_bytes: 0,
-                build_attempts: 0,
-                quotas: HashMap::new(),
-                global_quotas: HashMap::new(),
-            }),
+            pilot,
+            registry: Mutex::default(),
         });
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
             let weak = Arc::downgrade(&manager);
@@ -167,12 +164,5 @@ impl ProviderRuntimeManager {
                 );
             }
         }
-    }
-
-    /// Attach the deployment-wide pilot envelope. Cold materialization then admits
-    /// atomically against active voice/enrollment work: a build only starts while both
-    /// are idle, and both stay busy until the attempt reaches its terminal state.
-    pub fn set_pilot_admission(&self, pilot: PilotAdmission) {
-        let _ = self.pilot.set(pilot);
     }
 }

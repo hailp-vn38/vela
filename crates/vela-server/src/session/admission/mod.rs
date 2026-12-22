@@ -9,4 +9,5 @@ pub use profile::{
     TemplateSwitchCatalog, resolve_effective_session_profile,
     resolve_effective_session_profile_with_override, resolve_managed_session_profile,
 };
+pub(crate) use runtime_profile::acquire_agent_runtimes;
 pub use runtime_profile::{ConfiguredTemplateProfile, PreparedTemplateProfile};

@@ -25,20 +25,23 @@ impl RuntimeResource for Resource {
     }
 }
 impl RuntimeMaterializer for GatedMaterializer {
-    fn memory_profile(
+    fn plan(
         &self,
         _: &DesiredProvider,
-    ) -> Result<vela_server::services::provider_runtime::MemoryProfile, RuntimeError> {
-        Ok(vela_server::services::provider_runtime::MemoryProfile::configured(1))
-    }
-    fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
-        Ok(1)
+    ) -> Result<vela_server::services::provider_runtime::RuntimePlan, RuntimeError> {
+        Ok(
+            vela_server::services::provider_runtime::RuntimePlan::isolated(
+                vela_server::services::provider_runtime::MemoryProfile::configured(1),
+                1,
+            ),
+        )
     }
     fn build(
         &self,
         row: &DesiredProvider,
         _: Option<PreparedRuntime>,
         _: ProviderRuntimeAdmission,
+        _: Option<&dyn vela_server::database::secrets::SecretResolver>,
     ) -> Result<Arc<dyn RuntimeResource>, RuntimeError> {
         let kind = match row.kind.as_str() {
             "asr" => {
@@ -191,13 +194,7 @@ async fn websocket_discovers_mcp_while_selected_runtime_is_still_cold() {
         .unwrap();
     let hello: serde_json::Value = serde_json::from_str(hello.to_text().unwrap()).unwrap();
     assert_eq!(hello["type"], "hello");
-    let metrics = voice
-        .state
-        .provider_runtime_manager
-        .as_ref()
-        .unwrap()
-        .metrics()
-        .clone();
+    let metrics = voice.state.session_metrics.clone();
     timeout(Duration::from_secs(1), async {
         while metrics.snapshot()["duration_ms"]["phases"]["ws_connect"]["count"] != 1 {
             tokio::task::yield_now().await;

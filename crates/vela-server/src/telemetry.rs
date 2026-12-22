@@ -6,6 +6,8 @@
 //! destination, a header value, a credential, a protocol session id, a tool argument or a tool
 //! result could become a label: those are not parameters here at all.
 
+pub(crate) mod duration;
+
 use std::{
     sync::{Arc, Mutex},
     time::Duration,

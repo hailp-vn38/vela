@@ -3,7 +3,7 @@ use super::{ProfileSource, ProfileUnavailable, profile::MAX_TEMPLATE_PROMPT_BYTE
 use crate::{
     config::EffectiveProviderBindings,
     database::{AdmittedAssignment, DesiredProvider},
-    providers::{ResolvedAgentRuntimes, RuntimeCatalog, gateway_model::GATEWAY_MODEL_ADAPTER},
+    providers::{ResolvedAgentRuntimes, RuntimeCatalog},
     services::provider_runtime::{
         ProviderRuntimeManager, ProviderVersion, ResourceLease, RuntimeError,
     },
@@ -90,13 +90,7 @@ impl ConfiguredTemplateProfile {
     pub fn provider_versions(&self) -> Vec<ProviderVersion> {
         self.snapshots
             .iter()
-            .map(|row| {
-                if row.adapter == GATEWAY_MODEL_ADAPTER {
-                    ProviderVersion::gateway(row.key.clone(), row.revision)
-                } else {
-                    ProviderVersion::database(row.id, row.revision)
-                }
-            })
+            .map(|row| ProviderVersion::of(row))
             .collect()
     }
     /// All four slots use one admission deadline. Failure drops every acquired lease before
@@ -106,35 +100,44 @@ impl ConfiguredTemplateProfile {
         manager: &Arc<ProviderRuntimeManager>,
         deadline: tokio::time::Instant,
     ) -> Result<PreparedTemplateProfile, RuntimeError> {
-        let mut leases = Vec::with_capacity(5);
-        let mut catalog = RuntimeCatalog::default();
-        for snapshot in &self.snapshots {
-            let snapshot_owned = snapshot.as_ref().clone();
-            let lease = if snapshot.adapter == GATEWAY_MODEL_ADAPTER {
-                manager
-                    .acquire_gateway_until(snapshot_owned, deadline)
-                    .await?
-            } else {
-                manager.acquire_until(snapshot_owned, deadline).await?
-            };
-            log_provider_loaded(snapshot);
-            let resident = lease.runtimes().ok_or(RuntimeError::Unavailable)?;
-            catalog.vad.extend(resident.vad);
-            catalog.asr.extend(resident.asr);
-            catalog.llm.extend(resident.llm);
-            catalog.tts.extend(resident.tts);
-            catalog.speaker.extend(resident.speaker);
-            leases.push(lease);
-        }
-        let runtimes = catalog
-            .resolve(&self.providers)
-            .map_err(|_| RuntimeError::Unavailable)?;
+        let (runtimes, leases) =
+            acquire_agent_runtimes(manager, &self.snapshots, &self.providers, deadline).await?;
         Ok(PreparedTemplateProfile {
             configuration: self.clone(),
             runtimes,
             leases,
         })
     }
+}
+
+/// Acquires every slot of one agent under a shared deadline and resolves `providers` against them.
+/// The runtimes stay usable only while the returned leases are held. A failure drops the leases
+/// acquired so far.
+pub(crate) async fn acquire_agent_runtimes(
+    manager: &Arc<ProviderRuntimeManager>,
+    snapshots: &[Arc<DesiredProvider>],
+    providers: &EffectiveProviderBindings,
+    deadline: tokio::time::Instant,
+) -> Result<(ResolvedAgentRuntimes, Vec<ResourceLease>), RuntimeError> {
+    let mut leases = Vec::with_capacity(snapshots.len());
+    let mut catalog = RuntimeCatalog::default();
+    for snapshot in snapshots {
+        let lease = manager
+            .acquire_until(snapshot.as_ref().clone(), deadline)
+            .await?;
+        log_provider_loaded(snapshot);
+        let resident = lease.runtimes().ok_or(RuntimeError::Unavailable)?;
+        catalog.vad.extend(resident.vad);
+        catalog.asr.extend(resident.asr);
+        catalog.llm.extend(resident.llm);
+        catalog.tts.extend(resident.tts);
+        catalog.speaker.extend(resident.speaker);
+        leases.push(lease);
+    }
+    let runtimes = catalog
+        .resolve(providers)
+        .map_err(|_| RuntimeError::Unavailable)?;
+    Ok((runtimes, leases))
 }
 
 /// Names the provider a Voice Session just acquired, by type and configured name.

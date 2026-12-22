@@ -17,10 +17,7 @@ pub(super) async fn handle_socket(
     // place in the drain registry, and dropping it early would un-count a live session.
     let (mut sender, mut receiver) = socket.split();
     let write_timeout = Duration::from_millis(config.websocket.write_timeout_ms);
-    let hello_wait_timer = runtimes
-        .metrics
-        .as_ref()
-        .map(|metrics| metrics.timer(RuntimePhase::WsHelloWait));
+    let hello_wait_timer = runtimes.metrics.timer(SessionStage::WsHelloWait);
     let first = tokio::select! {
         reason = closes.cancelled() => {
             // No Voice Session exists yet, so there is nothing to drain: close directly.
@@ -36,10 +33,7 @@ pub(super) async fn handle_socket(
         first = timeout(Duration::from_millis(config.server.hello_timeout_ms), next_application_frame(&mut receiver)) => first,
     };
     drop(hello_wait_timer);
-    let hello_init_timer = runtimes
-        .metrics
-        .as_ref()
-        .map(|metrics| metrics.timer(RuntimePhase::WsHelloInit));
+    let hello_init_timer = runtimes.metrics.timer(SessionStage::WsHelloInit);
     let hello = match first {
         Ok(Some(Ok(message))) => message,
         _ => {

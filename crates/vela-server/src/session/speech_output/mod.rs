@@ -9,7 +9,7 @@ use crate::config::SpeechOutputConfig;
 use crate::{
     audio::{CanonicalDownlinkPipeline, MAX_DOWNLINK_OPUS_PACKET_BYTES, PcmF32Mono},
     providers::TtsProvider,
-    services::provider_runtime::{VoiceAdmissionEvent, VoiceAdmissionOutcome},
+    session::metrics::{VoiceAdmissionEvent, VoiceAdmissionOutcome},
     workers::{
         TtsLease, TtsStreamId, TtsStreamStart, TtsStreamStartPoll, TtsStreamStartWait,
         TtsWorkerEvent, TtsWorkerRuntime,

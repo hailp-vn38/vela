@@ -125,7 +125,7 @@ impl Drop for Scripted {
     }
 }
 
-struct ScriptedResource(Option<RuntimeCatalog>);
+pub(super) struct ScriptedResource(pub(super) Option<RuntimeCatalog>);
 
 impl RuntimeResource for ScriptedResource {
     fn unload(&self) -> bool {
@@ -146,19 +146,17 @@ struct FakeMaterializer {
 }
 
 impl RuntimeMaterializer for FakeMaterializer {
-    fn memory_profile(
+    fn plan(
         &self,
         _: &DesiredProvider,
-    ) -> Result<crate::services::provider_runtime::MemoryProfile, RuntimeError> {
-        Ok(crate::services::provider_runtime::MemoryProfile::configured(1))
-    }
-
-    fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
-        Ok(self.capacity)
-    }
-
-    fn global_capacity(&self, _: &DesiredProvider) -> Result<Option<usize>, RuntimeError> {
-        Ok(self.global)
+    ) -> Result<crate::services::provider_runtime::RuntimePlan, RuntimeError> {
+        Ok(crate::services::provider_runtime::RuntimePlan {
+            global_capacity: self.global,
+            ..crate::services::provider_runtime::RuntimePlan::isolated(
+                crate::services::provider_runtime::MemoryProfile::configured(1),
+                self.capacity,
+            )
+        })
     }
 
     fn build(
@@ -166,6 +164,7 @@ impl RuntimeMaterializer for FakeMaterializer {
         snapshot: &DesiredProvider,
         _: Option<PreparedRuntime>,
         quota: ProviderRuntimeAdmission,
+        _: Option<&dyn crate::database::secrets::SecretResolver>,
     ) -> Result<Arc<dyn RuntimeResource>, RuntimeError> {
         let mut runtimes = RuntimeCatalog::default();
         runtimes.llm.insert(
@@ -659,15 +658,11 @@ struct GatedMaterializer {
 }
 
 impl RuntimeMaterializer for GatedMaterializer {
-    fn memory_profile(
+    fn plan(
         &self,
         snapshot: &DesiredProvider,
-    ) -> Result<crate::services::provider_runtime::MemoryProfile, RuntimeError> {
-        self.inner.memory_profile(snapshot)
-    }
-
-    fn logical_capacity(&self, snapshot: &DesiredProvider) -> Result<usize, RuntimeError> {
-        self.inner.logical_capacity(snapshot)
+    ) -> Result<crate::services::provider_runtime::RuntimePlan, RuntimeError> {
+        self.inner.plan(snapshot)
     }
 
     fn build(
@@ -675,6 +670,7 @@ impl RuntimeMaterializer for GatedMaterializer {
         snapshot: &DesiredProvider,
         prepared: Option<PreparedRuntime>,
         quota: ProviderRuntimeAdmission,
+        secrets: Option<&dyn crate::database::secrets::SecretResolver>,
     ) -> Result<Arc<dyn RuntimeResource>, RuntimeError> {
         if snapshot.key == self.gated_key {
             self.started.store(true, Ordering::SeqCst);
@@ -684,7 +680,7 @@ impl RuntimeMaterializer for GatedMaterializer {
                 released = cvar.wait(released).unwrap();
             }
         }
-        self.inner.build(snapshot, prepared, quota)
+        self.inner.build(snapshot, prepared, quota, secrets)
     }
 }
 

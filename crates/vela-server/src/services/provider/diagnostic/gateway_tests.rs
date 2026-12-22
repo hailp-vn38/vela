@@ -54,12 +54,14 @@ impl RuntimeResource for Resource {
 struct ChatMaterializer;
 
 impl RuntimeMaterializer for ChatMaterializer {
-    fn memory_profile(&self, _: &DesiredProvider) -> Result<MemoryProfile, RuntimeError> {
-        Ok(MemoryProfile::configured(1))
-    }
-
-    fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
-        Ok(1)
+    fn plan(
+        &self,
+        _: &DesiredProvider,
+    ) -> Result<crate::services::provider_runtime::RuntimePlan, RuntimeError> {
+        Ok(crate::services::provider_runtime::RuntimePlan::isolated(
+            MemoryProfile::configured(1),
+            1,
+        ))
     }
 
     fn build(
@@ -67,6 +69,7 @@ impl RuntimeMaterializer for ChatMaterializer {
         snapshot: &DesiredProvider,
         _: Option<PreparedRuntime>,
         _: ProviderRuntimeAdmission,
+        _: Option<&dyn crate::database::secrets::SecretResolver>,
     ) -> Result<Arc<dyn RuntimeResource>, RuntimeError> {
         let mut runtimes = RuntimeCatalog::default();
         runtimes.llm.insert(

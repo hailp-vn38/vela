@@ -26,26 +26,26 @@ impl vela_server::services::provider_runtime::RuntimeResource for ManagedFixture
 }
 
 impl vela_server::services::provider_runtime::RuntimeMaterializer for ManagedFixtureBuilder {
-    fn memory_profile(
+    fn plan(
         &self,
         _: &vela_server::database::DesiredProvider,
     ) -> Result<
-        vela_server::services::provider_runtime::MemoryProfile,
+        vela_server::services::provider_runtime::RuntimePlan,
         vela_server::services::provider_runtime::RuntimeError,
     > {
-        Ok(vela_server::services::provider_runtime::MemoryProfile::configured(1))
-    }
-    fn logical_capacity(
-        &self,
-        _: &vela_server::database::DesiredProvider,
-    ) -> Result<usize, vela_server::services::provider_runtime::RuntimeError> {
-        Ok(8)
+        Ok(
+            vela_server::services::provider_runtime::RuntimePlan::isolated(
+                vela_server::services::provider_runtime::MemoryProfile::configured(1),
+                8,
+            ),
+        )
     }
     fn build(
         &self,
         row: &vela_server::database::DesiredProvider,
         _: Option<vela_server::services::provider_runtime::PreparedRuntime>,
         _: vela_server::workers::ProviderRuntimeAdmission,
+        _: Option<&dyn vela_server::database::secrets::SecretResolver>,
     ) -> Result<
         Arc<dyn vela_server::services::provider_runtime::RuntimeResource>,
         vela_server::services::provider_runtime::RuntimeError,
@@ -380,33 +380,33 @@ struct PrepareGateBuilder {
 }
 
 impl vela_server::services::provider_runtime::RuntimeMaterializer for PrepareGateBuilder {
-    fn memory_profile(
+    fn plan(
         &self,
         _: &vela_server::database::DesiredProvider,
     ) -> Result<
-        vela_server::services::provider_runtime::MemoryProfile,
+        vela_server::services::provider_runtime::RuntimePlan,
         vela_server::services::provider_runtime::RuntimeError,
     > {
-        Ok(vela_server::services::provider_runtime::MemoryProfile::configured(1))
-    }
-    fn logical_capacity(
-        &self,
-        _: &vela_server::database::DesiredProvider,
-    ) -> Result<usize, vela_server::services::provider_runtime::RuntimeError> {
-        Ok(2)
+        Ok(
+            vela_server::services::provider_runtime::RuntimePlan::isolated(
+                vela_server::services::provider_runtime::MemoryProfile::configured(1),
+                2,
+            ),
+        )
     }
     fn build(
         &self,
         row: &vela_server::database::DesiredProvider,
         prepared: Option<vela_server::services::provider_runtime::PreparedRuntime>,
         quota: vela_server::workers::ProviderRuntimeAdmission,
+        secrets: Option<&dyn vela_server::database::secrets::SecretResolver>,
     ) -> Result<
         Arc<dyn vela_server::services::provider_runtime::RuntimeResource>,
         vela_server::services::provider_runtime::RuntimeError,
     > {
         self.entered.send(()).unwrap();
         self.release.lock().unwrap().recv().unwrap();
-        self.inner.build(row, prepared, quota)
+        self.inner.build(row, prepared, quota, secrets)
     }
 }
 

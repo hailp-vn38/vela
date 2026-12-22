@@ -98,7 +98,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         [(snapshot.adapter.clone(), u64::MAX)].into_iter().collect(),
         supervisor,
     )?;
-    let physical_capacity = builder.physical_capacity(&snapshot)?;
+    let physical_capacity = builder.plan(&snapshot)?.physical_capacity;
     // Mirror the manager: prepare inside the measured window, then hand the result to build.
     let started = Instant::now();
     let prepared = builder.prepare_artifacts(&snapshot)?;
@@ -108,6 +108,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         &snapshot,
         prepared,
         vela_server::workers::ProviderRuntimeAdmission::new(physical_capacity, 1),
+        None,
     )?;
     let ready_ms = started.elapsed().as_secs_f64() * 1000.0;
     let timings = resource.materialization_timings();

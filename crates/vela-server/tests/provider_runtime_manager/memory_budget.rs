@@ -193,29 +193,27 @@ impl RuntimeResource for LocalResource {
     }
 }
 impl RuntimeMaterializer for LocalBuilder {
-    fn resource_key(
+    fn plan(
         &self,
         snapshot: &DesiredProvider,
-    ) -> Result<Option<vela_server::services::provider_runtime::ResourceKey>, RuntimeError> {
+    ) -> Result<vela_server::services::provider_runtime::RuntimePlan, RuntimeError> {
         let revision = u8::try_from(snapshot.revision).unwrap();
-        Ok(Some(vela_server::services::provider_runtime::ResourceKey(
-            [revision; 32],
-        )))
-    }
-    fn memory_profile(
-        &self,
-        _: &DesiredProvider,
-    ) -> Result<vela_server::services::provider_runtime::MemoryProfile, RuntimeError> {
-        Ok(vela_server::services::provider_runtime::MemoryProfile::configured(10))
-    }
-    fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
-        Ok(2)
+        Ok(vela_server::services::provider_runtime::RuntimePlan {
+            resource_key: Some(vela_server::services::provider_runtime::ResourceKey(
+                [revision; 32],
+            )),
+            ..vela_server::services::provider_runtime::RuntimePlan::isolated(
+                vela_server::services::provider_runtime::MemoryProfile::configured(10),
+                2,
+            )
+        })
     }
     fn build(
         &self,
         _: &DesiredProvider,
         _: Option<PreparedRuntime>,
         _: vela_server::workers::ProviderRuntimeAdmission,
+        _: Option<&dyn vela_server::database::secrets::SecretResolver>,
     ) -> Result<Arc<dyn RuntimeResource>, RuntimeError> {
         Ok(Arc::new(LocalResource {
             probe: self.probe.clone(),
@@ -383,20 +381,23 @@ impl RuntimeResource for StuckResource {
 }
 struct StuckBuilder;
 impl RuntimeMaterializer for StuckBuilder {
-    fn memory_profile(
+    fn plan(
         &self,
         _: &DesiredProvider,
-    ) -> Result<vela_server::services::provider_runtime::MemoryProfile, RuntimeError> {
-        Ok(vela_server::services::provider_runtime::MemoryProfile::configured(10))
-    }
-    fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
-        Ok(2)
+    ) -> Result<vela_server::services::provider_runtime::RuntimePlan, RuntimeError> {
+        Ok(
+            vela_server::services::provider_runtime::RuntimePlan::isolated(
+                vela_server::services::provider_runtime::MemoryProfile::configured(10),
+                2,
+            ),
+        )
     }
     fn build(
         &self,
         _: &DesiredProvider,
         _: Option<PreparedRuntime>,
         _: vela_server::workers::ProviderRuntimeAdmission,
+        _: Option<&dyn vela_server::database::secrets::SecretResolver>,
     ) -> Result<Arc<dyn RuntimeResource>, RuntimeError> {
         Ok(Arc::new(StuckResource))
     }

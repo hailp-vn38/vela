@@ -220,7 +220,7 @@ impl SessionActor {
             llm_operation: None,
             pending_llm_start: None,
             voice_admission_wait: None,
-            runtime_metrics: None,
+            metrics: Default::default(),
             llm_backlog: LlmTextBacklog::default(),
             generated_response: String::new(),
             // Nothing has been generated yet, so no text can be the model's yet either.
@@ -517,11 +517,11 @@ impl SessionActor {
         self
     }
 
-    pub(crate) fn with_runtime_metrics(
+    pub(crate) fn with_session_metrics(
         mut self,
-        metrics: Option<std::sync::Arc<crate::services::provider_runtime::RuntimeMetrics>>,
+        metrics: std::sync::Arc<crate::session::SessionMetrics>,
     ) -> Self {
-        self.runtime_metrics = metrics;
+        self.metrics = metrics;
         self
     }
 

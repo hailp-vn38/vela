@@ -5,6 +5,7 @@ use crate::{
     lifecycle::{Readiness, RuntimeLifecycle},
     providers::{DatabaseRuntimeSnapshot, RuntimeCatalog},
     services::provider_runtime::ProviderRuntimeManager,
+    session::SessionMetrics,
 };
 use std::{sync::Arc, time::Instant};
 
@@ -13,6 +14,7 @@ pub(crate) struct SystemStatus {
     pub started_at: Instant,
     pub lifecycle: Arc<RuntimeLifecycle>,
     pub provider_runtime_manager: Option<Arc<ProviderRuntimeManager>>,
+    pub session_metrics: Arc<SessionMetrics>,
     pub database_runtime_snapshot: Option<Arc<DatabaseRuntimeSnapshot>>,
     pub runtimes: Arc<RuntimeCatalog>,
     pub required_providers: EffectiveProviderBindings,
@@ -80,6 +82,14 @@ impl SystemStatus {
         self.runtimes.resolve(providers).is_err()
     }
 
+    /// Session metrics are published inside the provider runtime's, where dashboards read them.
+    fn provider_runtime(&self) -> Option<serde_json::Value> {
+        let manager = self.provider_runtime_manager.as_ref()?;
+        let mut metrics = manager.metrics().snapshot();
+        merge(&mut metrics, self.session_metrics.snapshot());
+        Some(serde_json::json!({"accounting": manager.accounting(), "metrics": metrics}))
+    }
+
     pub async fn summary(&self) -> Result<serde_json::Value, sqlx::Error> {
         let database = self.database.as_ref().ok_or(sqlx::Error::PoolClosed)?;
         let database_reachable = database.is_reachable().await.is_ok();
@@ -90,7 +100,7 @@ impl SystemStatus {
         };
         if database_status == "unavailable" {
             return Ok(
-                serde_json::json!({"status":self.readiness_with_database_reachability(Some(false)).await.as_str(),"version":env!("CARGO_PKG_VERSION"),"uptime_seconds":self.started_at.elapsed().as_secs(),"database":{"enabled":true,"status":"unavailable"},"providers":{"configured":null,"loaded":null,"stale":null,"failed":null},"sessions":{"active":self.lifecycle.drain().active()},"provider_runtime":self.provider_runtime_manager.as_ref().map(|manager|serde_json::json!({"accounting":manager.accounting(),"metrics":manager.metrics().snapshot()}))}),
+                serde_json::json!({"status":self.readiness_with_database_reachability(Some(false)).await.as_str(),"version":env!("CARGO_PKG_VERSION"),"uptime_seconds":self.started_at.elapsed().as_secs(),"database":{"enabled":true,"status":"unavailable"},"providers":{"configured":null,"loaded":null,"stale":null,"failed":null},"sessions":{"active":self.lifecycle.drain().active()},"provider_runtime":self.provider_runtime()}),
             );
         }
         let tracked = self
@@ -126,7 +136,19 @@ impl SystemStatus {
             stale = (configured as u64).saturating_sub(loaded + failed);
         }
         Ok(
-            serde_json::json!({"status":self.readiness_with_database_reachability(Some(true)).await.as_str(),"version":env!("CARGO_PKG_VERSION"),"uptime_seconds":self.started_at.elapsed().as_secs(),"database":{"enabled":true,"status":database_status},"providers":{"configured":configured,"loaded":loaded,"stale":stale,"failed":failed},"sessions":{"active":self.lifecycle.drain().active()},"provider_runtime":self.provider_runtime_manager.as_ref().map(|manager|serde_json::json!({"accounting":manager.accounting(),"metrics":manager.metrics().snapshot()}))}),
+            serde_json::json!({"status":self.readiness_with_database_reachability(Some(true)).await.as_str(),"version":env!("CARGO_PKG_VERSION"),"uptime_seconds":self.started_at.elapsed().as_secs(),"database":{"enabled":true,"status":database_status},"providers":{"configured":configured,"loaded":loaded,"stale":stale,"failed":failed},"sessions":{"active":self.lifecycle.drain().active()},"provider_runtime":self.provider_runtime()}),
         )
+    }
+}
+
+/// Adds `from` to `into`, descending into objects both have.
+fn merge(into: &mut serde_json::Value, from: serde_json::Value) {
+    match (into, from) {
+        (serde_json::Value::Object(into), serde_json::Value::Object(from)) => {
+            for (key, value) in from {
+                merge(into.entry(key).or_insert(serde_json::Value::Null), value);
+            }
+        }
+        (into, from) => *into = from,
     }
 }

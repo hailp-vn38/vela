@@ -2,21 +2,18 @@
 use super::*;
 
 impl ProviderRuntimeManager {
-    #[allow(clippy::too_many_arguments)] // cold_permit releases the pilot on terminal ack.
+    /// Publishes the outcome of one native attempt and returns whether its resource is Ready.
     pub(super) fn complete(
         &self,
-        version: &ProviderVersion,
-        generation: u64,
-        outcome: Result<Arc<dyn RuntimeResource>, RuntimeError>,
-        load: Option<OwnedSemaphorePermit>,
-        attempt: Option<OwnedSemaphorePermit>,
+        id: ResourceId,
         started: Instant,
-        cold_permit: Option<PilotPermit>,
-    ) {
-        // Terminal acknowledgement: the cold-preparation right is released before the
-        // terminal state is published, so a waiter that observes Ready/Failed also
-        // observes a free pilot (no window where voice sees a stale busy).
-        drop(cold_permit);
+        mut permits: Option<AttemptPermits>,
+        outcome: Result<Arc<dyn RuntimeResource>, RuntimeError>,
+    ) -> bool {
+        // The cold-preparation right is released before the terminal state is published, so a
+        // waiter that observes Ready/Failed also observes a free pilot (no window where voice
+        // sees a stale busy).
+        drop(permits.as_mut().and_then(|permits| permits.cold.take()));
         let metadata = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             outcome.as_ref().ok().map(|resource| {
                 (
@@ -53,10 +50,6 @@ impl ProviderRuntimeManager {
                 timings.artifact_prepare,
             );
             self.metrics.observe(
-                super::super::RuntimePhase::ArtifactVerify,
-                timings.artifact_verify,
-            );
-            self.metrics.observe(
                 super::super::RuntimePhase::ProviderContract,
                 timings.provider_contract,
             );
@@ -64,96 +57,61 @@ impl ProviderRuntimeManager {
         self.metrics
             .observe(super::super::RuntimePhase::RuntimeTotal, started.elapsed());
         let mut registry = self.registry.lock().expect("runtime registry poisoned");
-        let Some(entry) = registry.entries.get_mut(version) else {
-            return;
+        let Some(resource) = registry.resources.get_mut(&id) else {
+            return false;
         };
-        if entry.generation != generation {
-            return;
-        }
-        let mut released = 0;
+        let mut counter = super::super::RuntimeCounter::BuildFailure;
         match outcome {
-            Ok(resource) => {
-                let invalid =
-                    metadata_failed || (actual_key.is_some() && actual_key != entry.resource_key);
-                self.metrics.increment(if invalid {
-                    super::super::RuntimeCounter::BuildFailure
+            Ok(native) => {
+                resource.physical_admission = physical_admission;
+                resource.health_flags = health_flags;
+                resource.capabilities = capabilities;
+                resource.native = Some(native);
+                if metadata_failed || (actual_key.is_some() && actual_key != resource.key) {
+                    resource.quarantine("invalid_metadata");
                 } else {
-                    super::super::RuntimeCounter::BuildSuccess
-                });
-                entry.physical_admission = physical_admission;
-                entry.health_flags = health_flags;
-                entry.capabilities = capabilities;
-                entry.resource = Some(resource);
-                entry.state = if invalid {
-                    log_quarantine(version, "invalid_metadata");
-                    entry.error = Some(RuntimeError::Quarantined);
-                    RuntimeState::Quarantined
-                } else {
-                    RuntimeState::Ready
-                };
-                entry.idle_since = Instant::now();
+                    counter = super::super::RuntimeCounter::BuildSuccess;
+                    resource.state = RuntimeState::Ready;
+                }
             }
-            Err(RuntimeError::Quarantined) => {
-                // Cleanup is uncertain, so the reservation stays and this version is refused.
-                // The attempt itself has returned, so its loader capacity is released below
-                // and other providers or revisions can still be materialized.
-                log_quarantine(version, "build_uncleaned");
-                self.metrics
-                    .increment(super::super::RuntimeCounter::BuildFailure);
-                entry.state = RuntimeState::Quarantined;
-                entry.error = Some(RuntimeError::Quarantined);
-            }
+            // Cleanup is uncertain, so the reservation stays and this version is refused. The
+            // attempt itself has returned, so its loader capacity is released below and other
+            // providers or revisions can still be materialized.
+            Err(RuntimeError::Quarantined) => resource.quarantine("build_uncleaned"),
             Err(error) => {
-                self.metrics
-                    .increment(super::super::RuntimeCounter::BuildFailure);
-                entry.state = RuntimeState::Failed;
-                entry.error = Some(error);
-                entry.retry_at =
+                resource.state = RuntimeState::Failed;
+                resource.error = Some(error);
+                resource.retry_at =
                     Instant::now() + Duration::from_millis(self.limits.failure_cooldown_ms);
-                released = entry.bytes;
-                entry.bytes = 0;
+                resource.bytes = 0;
             }
         }
+        self.metrics.increment(counter);
         // Return completed native-attempt capacity before publishing its terminal state.
         // A woken admission may immediately acquire the next cold provider with no queue.
         // Keep this inside the registry lock so Ready cannot be observed before release.
-        drop(load);
-        drop(attempt);
-        entry.changed.send_replace(entry.state);
-        let metadata = (
-            entry.state,
-            entry.resource.clone(),
-            entry.error,
-            entry.retry_at,
-            entry.capabilities.clone(),
-            entry.health_flags.clone(),
-            entry.physical_admission.clone(),
-        );
-        for (_, alias) in registry
-            .entries
-            .iter_mut()
-            .filter(|(candidate, entry)| **candidate != *version && entry.owner == *version)
+        drop(permits);
+        resource.publish();
+        let ready = resource.state == RuntimeState::Ready;
+        let now = Instant::now();
+        for version in registry
+            .versions
+            .values_mut()
+            .filter(|version| version.resource == id)
         {
-            alias.state = metadata.0;
-            alias.resource = metadata.1.clone();
-            alias.error = metadata.2;
-            alias.retry_at = metadata.3;
-            alias.capabilities = metadata.4.clone();
-            alias.health_flags = metadata.5.clone();
-            alias.physical_admission = metadata.6.clone();
-            alias.changed.send_replace(alias.state);
+            version.idle_since = now;
         }
-        registry.reserved_bytes -= released;
+        ready
     }
 
-    pub(in super::super) fn release(&self, version: &ProviderVersion, generation: u64) {
+    pub(in super::super) fn release(&self, version: &ProviderVersion, id: ResourceId) {
         let mut registry = self.registry.lock().expect("runtime registry poisoned");
-        if let Some(entry) = registry.entries.get_mut(version)
-            && entry.generation == generation
+        if let Some(version) = registry.versions.get_mut(version)
+            && version.resource == id
         {
-            entry.leases -= 1;
-            if entry.leases == 0 {
-                entry.idle_since = Instant::now();
+            version.leases -= 1;
+            if version.leases == 0 {
+                version.idle_since = Instant::now();
             }
         }
     }

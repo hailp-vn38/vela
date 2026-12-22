@@ -17,7 +17,7 @@ pub(super) struct WriterLanes {
 
 /// Connection timing reported once, when ServerHello has actually been sent.
 pub(super) struct HelloTelemetry {
-    pub(super) metrics: Option<Arc<RuntimeMetrics>>,
+    pub(super) metrics: Arc<SessionMetrics>,
     pub(super) connect_started: Instant,
     pub(super) socket_started: Instant,
     pub(super) hello_queued: Instant,
@@ -270,10 +270,9 @@ impl WebSocketWriter {
 
     fn report_connected(&self) {
         let hello = &self.hello;
-        if let Some(metrics) = &hello.metrics {
-            metrics.observe(RuntimePhase::WsHelloSend, hello.hello_queued.elapsed());
-            metrics.observe(RuntimePhase::WsConnect, hello.connect_started.elapsed());
-        }
+        let metrics = &hello.metrics;
+        metrics.observe(SessionStage::WsHelloSend, hello.hello_queued.elapsed());
+        metrics.observe(SessionStage::WsConnect, hello.connect_started.elapsed());
         info!(
             event = "ws_connected",
             outcome = "success",

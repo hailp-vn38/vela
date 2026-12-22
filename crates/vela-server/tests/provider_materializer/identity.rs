@@ -21,24 +21,27 @@ fn native_resource_identity_normalizes_defaults_and_isolates_execution_and_crede
         config_json: r#"{}"#.into(),
         secret_ref: None,
     };
-    let first = builder.resource_key(&row).unwrap().unwrap();
+    let first = builder.plan(&row).unwrap().resource_key.unwrap();
     row.config_json =
         vela_server::database::provider_config::validate_raw(&row.adapter, &row.config_json)
             .unwrap();
     row.id = 2;
     row.key = "b".into();
     row.revision = 99;
-    assert_eq!(builder.resource_key(&row).unwrap(), Some(first.clone()));
+    assert_eq!(
+        builder.plan(&row).unwrap().resource_key,
+        Some(first.clone())
+    );
     let mut value: serde_json::Value = serde_json::from_str(&row.config_json).unwrap();
     value["num_threads"] = serde_json::json!(2);
     row.config_json = value.to_string();
     assert!(
-        builder.resource_key(&row).is_err(),
+        builder.plan(&row).is_err(),
         "DB thread override must be rejected"
     );
     value.as_object_mut().unwrap().remove("num_threads");
     row.config_json = value.to_string();
-    assert_eq!(builder.resource_key(&row).unwrap(), Some(first));
+    assert_eq!(builder.plan(&row).unwrap().resource_key, Some(first));
     cfg.runtime
         .onnx
         .threads
@@ -51,12 +54,12 @@ fn native_resource_identity_normalizes_defaults_and_isolates_execution_and_crede
     )
     .unwrap();
     assert_ne!(
-        other.resource_key(&row).unwrap(),
-        builder.resource_key(&row).unwrap(),
+        other.plan(&row).unwrap().resource_key,
+        builder.plan(&row).unwrap().resource_key,
         "server execution settings must isolate backing resources"
     );
     row.secret_ref = Some("CREDENTIAL".into());
-    assert!(builder.resource_key(&row).unwrap().is_none());
+    assert!(builder.plan(&row).unwrap().resource_key.is_none());
 }
 
 #[test]
@@ -80,22 +83,22 @@ fn sensevoice_resource_identity_normalizes_defaults_and_isolates_language_itn_an
         config_json: r#"{}"#.into(),
         secret_ref: None,
     };
-    let default_key = builder.resource_key(&row).unwrap().unwrap();
+    let default_key = builder.plan(&row).unwrap().resource_key.unwrap();
     row.config_json = r#"{"language":"auto","use_itn":true}"#.into();
     assert_eq!(
-        builder.resource_key(&row).unwrap(),
+        builder.plan(&row).unwrap().resource_key,
         Some(default_key.clone())
     );
 
     row.config_json = r#"{"language":"en","use_itn":true}"#.into();
-    let en_key = builder.resource_key(&row).unwrap().unwrap();
+    let en_key = builder.plan(&row).unwrap().resource_key.unwrap();
     assert_ne!(
         en_key, default_key,
         "language changes the SenseVoice recognizer config"
     );
 
     row.config_json = r#"{"language":"en","use_itn":false}"#.into();
-    let no_itn_key = builder.resource_key(&row).unwrap().unwrap();
+    let no_itn_key = builder.plan(&row).unwrap().resource_key.unwrap();
     assert_ne!(
         no_itn_key, en_key,
         "use_itn changes the SenseVoice recognizer config"
@@ -103,13 +106,13 @@ fn sensevoice_resource_identity_normalizes_defaults_and_isolates_language_itn_an
 
     row.config_json = r#"{"language":"fr","use_itn":true}"#.into();
     assert!(
-        builder.resource_key(&row).is_err(),
+        builder.plan(&row).is_err(),
         "unsupported language must be rejected"
     );
 
     row.config_json = r#"{"language":"auto","use_itn":true,"num_threads":2}"#.into();
     assert!(
-        builder.resource_key(&row).is_err(),
+        builder.plan(&row).is_err(),
         "DB thread override must be rejected"
     );
 }
@@ -139,19 +142,22 @@ fn zerotts_resource_identity_shares_voices_but_isolates_delivery_mode() {
     };
 
     let maichi = builder
-        .resource_key(&row("maichi", "maichi", "stream"))
-        .unwrap();
+        .plan(&row("maichi", "maichi", "stream"))
+        .unwrap()
+        .resource_key;
     let baotrang = builder
-        .resource_key(&row("baotrang", "baotrang", "stream"))
-        .unwrap();
+        .plan(&row("baotrang", "baotrang", "stream"))
+        .unwrap()
+        .resource_key;
     let file = builder
-        .resource_key(&row("maichi-file", "maichi", "file"))
-        .unwrap();
+        .plan(&row("maichi-file", "maichi", "file"))
+        .unwrap()
+        .resource_key;
     assert_eq!(maichi, baotrang);
     assert_ne!(maichi, file);
     assert!(
         builder
-            .resource_key(&row("unsupported", "not-a-zerotts-voice", "stream"))
+            .plan(&row("unsupported", "not-a-zerotts-voice", "stream"))
             .is_err()
     );
 }
@@ -185,54 +191,60 @@ fn local_runtime_identity_uses_adapter_owned_physical_specs() {
     };
 
     let silero_a = builder
-        .resource_key(&row(
+        .plan(&row(
             "vad",
             "silero_onnx",
             r#"{"speech_threshold":0.5,"end_silence_ms":400}"#,
         ))
-        .unwrap();
+        .unwrap()
+        .resource_key;
     let silero_b = builder
-        .resource_key(&row(
+        .plan(&row(
             "vad",
             "silero_onnx",
             r#"{"speech_threshold":0.7,"end_silence_ms":800}"#,
         ))
-        .unwrap();
+        .unwrap()
+        .resource_key;
     assert_eq!(silero_a, silero_b, "VAD endpoint policy is a logical view");
 
     let zipformer_greedy = builder
-        .resource_key(&row(
+        .plan(&row(
             "asr",
             "zipformer_sherpa",
             r#"{"decoding_method":"greedy_search"}"#,
         ))
-        .unwrap();
+        .unwrap()
+        .resource_key;
     let zipformer_beam = builder
-        .resource_key(&row(
+        .plan(&row(
             "asr",
             "zipformer_sherpa",
             r#"{"decoding_method":"modified_beam_search"}"#,
         ))
-        .unwrap();
+        .unwrap()
+        .resource_key;
     assert_ne!(
         zipformer_greedy, zipformer_beam,
         "Zipformer constructs a recognizer with its decoding method"
     );
 
     let gipformer_small_beam = builder
-        .resource_key(&row(
+        .plan(&row(
             "asr",
             "gipformer_sherpa_offline",
             r#"{"max_active_paths":4}"#,
         ))
-        .unwrap();
+        .unwrap()
+        .resource_key;
     let gipformer_large_beam = builder
-        .resource_key(&row(
+        .plan(&row(
             "asr",
             "gipformer_sherpa_offline",
             r#"{"max_active_paths":8}"#,
         ))
-        .unwrap();
+        .unwrap()
+        .resource_key;
     assert_ne!(
         gipformer_small_beam, gipformer_large_beam,
         "Gipformer constructs a recognizer with max_active_paths"
@@ -299,9 +311,9 @@ fn native_resource_identity_uses_execution_content_not_only_its_path() {
         )
         .unwrap()
     };
-    let first = build(cfg.clone()).resource_key(&row).unwrap();
+    let first = build(cfg.clone()).plan(&row).unwrap().resource_key;
     std::fs::write(&path, b"execution-two").unwrap();
-    let second = build(cfg).resource_key(&row).unwrap();
+    let second = build(cfg).plan(&row).unwrap().resource_key;
     std::fs::remove_file(path).unwrap();
     assert_ne!(first, second);
 }

@@ -1,4 +1,7 @@
-use super::{ProviderRuntimeManager, RuntimeError, registry::DrainScope};
+use super::{
+    ProviderRuntimeManager, ProviderVersion, RuntimeError,
+    registry::{DrainScope, IdleDrain},
+};
 use std::sync::Arc;
 use tokio::time::{Instant, timeout_at};
 
@@ -21,11 +24,31 @@ impl ProviderRuntimeManager {
         scope: DrainScope,
         max_drains: Option<usize>,
     ) -> Result<usize, RuntimeError> {
+        self.unload_until(deadline, self.begin_drains(scope, max_drains))
+            .await
+    }
+
+    /// Clears an unused quarantined resource so its version can be built again. A failure leaves
+    /// it quarantined, which the following admission reports.
+    pub(super) async fn recover_until(
+        self: &Arc<Self>,
+        version: &ProviderVersion,
+        deadline: Instant,
+    ) {
+        if let Some(drain) = self.begin_recovery(version) {
+            let _ = self.unload_until(deadline, vec![drain]).await;
+        }
+    }
+
+    async fn unload_until(
+        self: &Arc<Self>,
+        deadline: Instant,
+        drains: Vec<IdleDrain>,
+    ) -> Result<usize, RuntimeError> {
         let mut draining = Vec::new();
-        for drain in self.begin_drains(scope, max_drains) {
+        for drain in drains {
             let manager = Arc::clone(self);
-            let version = drain.version.clone();
-            let generation = drain.generation;
+            let IdleDrain { id, native } = drain;
             let (complete, task) = tokio::sync::oneshot::channel();
             let runtime = tokio::runtime::Handle::current();
             let spawn = std::thread::Builder::new()
@@ -34,25 +57,23 @@ impl ProviderRuntimeManager {
                     let _context = runtime.enter();
                     let _timer = manager.metrics().timer(super::RuntimePhase::Unload);
                     let acknowledged =
-                        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                            drain.resource.unload()
-                        }))
-                        .unwrap_or(false);
-                    manager.finish_drain(&version, generation, acknowledged);
+                        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| native.unload()))
+                            .unwrap_or(false);
+                    manager.finish_drain(id, acknowledged);
                     let _ = complete.send(acknowledged);
                 });
             if spawn.is_err() {
-                self.finish_drain(&drain.version, generation, false);
+                self.finish_drain(id, false);
             }
-            draining.push((drain.version, generation, task));
+            draining.push((id, task));
         }
         let mut acknowledged = 0;
-        for (version, generation, task) in draining {
+        for (id, task) in draining {
             match timeout_at(deadline, task).await {
                 Ok(Ok(true)) => acknowledged += 1,
                 Ok(_) => return Err(RuntimeError::Quarantined),
                 Err(_) => {
-                    self.drain_timeout(&version, generation);
+                    self.drain_timeout(id);
                     return Err(RuntimeError::Timeout);
                 }
             }

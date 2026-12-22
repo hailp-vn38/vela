@@ -13,7 +13,7 @@ Tài liệu này gom mọi thứ cần để triển khai: luồng hiện tại,
 Voice Session ──┐  session/admission/runtime_profile.rs
 Inference API ──┤  services/inference_api/invoke.rs
                 ▼
-  ProviderRuntimeManager::acquire_gateway_until(snapshot "gateway:<ref>")
+  ProviderRuntimeManager::acquire_until(snapshot "gateway:<ref>")
     → LlmRuntime (admission) → meter_llm(GatewayLlmProvider)
         → Gateway::open_chat(model, request, CallMode)
 
@@ -42,7 +42,7 @@ POST /v1/chat/completions | /v1/responses            app/inference_api/
   translate::<format>::decode(body) → (model_id, LlmRequest, options)
   InferenceApi::resolve(model_id)                    alias → Model Ref → ApiModel
   InferenceApi::run(caller, model, request)          services/inference_api/
-    acquire_gateway_until(snapshot) → ResourceLease + LlmRuntime
+    acquire_until(snapshot) → ResourceLease + LlmRuntime
     provider.stream(request) → Gateway::open_chat(…, CallMode::default())
     → InferenceStream (giữ lease, ghi usage theo key đúng một lần)
   respond::respond(events, Encoder, stream?)         JSON hoặc SSE
@@ -71,7 +71,7 @@ database/identity/admission.rs  attach_gateway_snapshots
   binding "gateway:<ref>" của template → GatewayModels::get(ref)
   row bật → gateway_model_snapshot(row)   (revision = fingerprint của row)
 session/admission/runtime_profile.rs  prepare
-  acquire_gateway_until(snapshot) → ResourceLease, giữ suốt Voice Session
+  acquire_until(snapshot) → ResourceLease, giữ suốt Voice Session
   → LlmRuntime(meter_llm(GatewayLlmProvider)), timeout = config.timeout_ms (luôn 60 s)
 ```
 
@@ -102,7 +102,7 @@ Những phần đúng và cần giữ:
 
 ## 2. Invariant phải giữ
 
-1. **Voice và Inference API dùng chung runtime.** Cả hai gọi `acquire_gateway_until` với identity `gateway:<ref>` và revision là fingerprint của row. Cùng row thì cùng runtime.
+1. **Voice và Inference API dùng chung runtime.** Cả hai gọi `acquire_until` với identity `gateway:<ref>` và revision là fingerprint của row. Cùng row thì cùng runtime.
 2. **Lease giữ tới khi stream kết thúc.** `InferenceStream` sở hữu `ResourceLease`. Client ngắt kết nối thì stream bị drop, lease được trả, usage ghi `Failed`.
 3. **Usage của Inference API ghi hai nơi.** `inference_api_usage_hourly` ghi theo key và model (`UsageRecorder`). `llm_usage_hourly` ghi theo provider với `UsageSource::InferenceApi` (`meter_llm`).
 4. **Không retry ngoài gateway.** Failover giữa các account trong pool là việc của `GatewayLeases::run` (ADR 0156). Không caller nào thử lại hay đổi model.
@@ -303,7 +303,7 @@ Hướng đã chọn (Q2): dùng `effective_generation` cho mọi caller, bỏ `
 
 ### Bước 7. Agent route đi qua runtime manager (không làm)
 
-**Ý định ban đầu.** `GatewayModelRoute::new` tự dựng `GatewayLlmProvider`, nên agent route không chịu admission của `LlmRuntime` và không qua `meter_llm`. Đề xuất là cho nó lấy runtime bằng `acquire_gateway_until`, giống Voice và Inference API, rồi bỏ phần usage và health của `Observers`.
+**Ý định ban đầu.** `GatewayModelRoute::new` tự dựng `GatewayLlmProvider`, nên agent route không chịu admission của `LlmRuntime` và không qua `meter_llm`. Đề xuất là cho nó lấy runtime bằng `acquire_until`, giống Voice và Inference API, rồi bỏ phần usage và health của `Observers`.
 
 **Quyết định (Q3): không làm.** Chi phí lớn hơn lợi ích:
 
@@ -436,7 +436,7 @@ scripts/agent-test.sh targeted session::actor vela-server
 
 ### Bước 12. Inference API xin permit của `LlmRuntime`
 
-**Vấn đề.** Voice xin permit cho từng call (`start_or_wait`, `ProviderWorkloadClass::Voice`). Inference API lấy `runtime.provider()` rồi gọi thẳng `stream` (`services/inference_api/invoke.rs`), không xin permit. `RuntimeError::Busy` của `acquire_gateway_until` là hàng chờ của runtime manager, không phải giới hạn số call. Vì vậy số request `/v1` chạy đồng thời không có giới hạn nào.
+**Vấn đề.** Voice xin permit cho từng call (`start_or_wait`, `ProviderWorkloadClass::Voice`). Inference API lấy `runtime.provider()` rồi gọi thẳng `stream` (`services/inference_api/invoke.rs`), không xin permit. `RuntimeError::Busy` của `acquire_until` là hàng chờ của runtime manager, không phải giới hạn số call. Vì vậy số request `/v1` chạy đồng thời không có giới hạn nào.
 
 Lease của gateway **không** độc quyền. `GatewayLeases::select` không đếm số call đang chạy trên một account, nên nhiều call dùng chung một account cùng lúc được. `NoLease` chỉ đến từ trạng thái của account: cooldown, cần đăng nhập lại, hoặc bị tắt. Rủi ro thật là:
 

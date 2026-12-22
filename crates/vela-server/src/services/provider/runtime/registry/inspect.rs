@@ -20,36 +20,32 @@ impl ProviderRuntimeManager {
     ) -> super::super::RuntimeInspection {
         let desired_revision = version.revision;
         let registry = self.registry.lock().expect("runtime registry poisoned");
-        let desired = registry.entries.get(version);
+        let desired = registry.resource_of(version);
         let mut ready_revisions: Vec<_> = registry
-            .entries
+            .versions
             .iter()
             .filter(|(candidate, entry)| {
                 candidate.identity == version.identity
-                    && entry.state == RuntimeState::Ready
-                    && entry.healthy()
+                    && registry.resources[&entry.resource].usable()
             })
             .map(|(version, _)| version.revision)
             .collect();
         ready_revisions.sort_unstable();
+        let unhealthy = desired.is_some_and(Resource::turned_unhealthy);
         super::super::RuntimeInspection {
             desired_revision,
-            desired_state: desired.map_or(RuntimeState::Cold, |entry| {
-                if entry.state == RuntimeState::Ready && !entry.healthy() {
-                    RuntimeState::Quarantined
-                } else {
-                    entry.state
-                }
-            }),
+            desired_state: match desired {
+                _ if unhealthy => RuntimeState::Quarantined,
+                Some(resource) => resource.state,
+                None => RuntimeState::Cold,
+            },
             ready_revisions,
             can_prepare: self.gate.is_open() && !self.stopping.is_cancelled(),
-            failure_code: desired.and_then(|entry| {
-                if entry.state == RuntimeState::Ready && !entry.healthy() {
-                    Some(RuntimeError::Quarantined.to_string())
-                } else {
-                    entry.error.map(|error| error.to_string())
-                }
-            }),
+            failure_code: if unhealthy {
+                Some(RuntimeError::Quarantined.to_string())
+            } else {
+                desired.and_then(|resource| resource.error.map(|error| error.to_string()))
+            },
         }
     }
 
@@ -63,10 +59,9 @@ impl ProviderRuntimeManager {
     ) -> Option<serde_json::Value> {
         let registry = self.registry.lock().expect("runtime registry poisoned");
         registry
-            .entries
-            .get(version)
-            .filter(|entry| entry.state == RuntimeState::Ready && entry.healthy())
-            .and_then(|entry| entry.capabilities.clone())
+            .resource_of(version)
+            .filter(|resource| resource.usable())
+            .and_then(|resource| resource.capabilities.clone())
     }
 
     pub fn close(&self) {
@@ -78,9 +73,8 @@ impl ProviderRuntimeManager {
         self.registry
             .lock()
             .expect("runtime registry poisoned")
-            .entries
-            .get(version)
-            .map_or(RuntimeState::Cold, |entry| entry.state)
+            .resource_of(version)
+            .map_or(RuntimeState::Cold, |resource| resource.state)
     }
     pub fn metrics(&self) -> &Arc<super::super::RuntimeMetrics> {
         &self.metrics
@@ -90,7 +84,7 @@ impl ProviderRuntimeManager {
     pub(crate) fn tracked_database_ids(&self) -> Vec<i64> {
         let registry = self.registry.lock().expect("runtime registry poisoned");
         let mut ids: Vec<_> = registry
-            .entries
+            .versions
             .keys()
             .filter_map(|version| match version.identity {
                 super::super::ProviderIdentity::Database(id) => Some(id),
@@ -105,7 +99,7 @@ impl ProviderRuntimeManager {
         let available_bytes = self.probe.available_bytes();
         let registry = self.registry.lock().expect("runtime registry poisoned");
         RuntimeAccounting {
-            version_entries: registry.entries.len(),
+            version_entries: registry.versions.len(),
             logical_inference_usage: registry
                 .quotas
                 .values()
@@ -117,45 +111,25 @@ impl ProviderRuntimeManager {
                 .map(|(_, quota)| quota.view_usage())
                 .sum(),
             physical_inference_usage: registry
-                .entries
-                .iter()
-                .filter(|(version, entry)| **version == entry.owner)
-                .filter_map(|(_, entry)| entry.physical_admission.as_ref())
+                .resources
+                .values()
+                .filter_map(|resource| resource.physical_admission.as_ref())
                 .map(|quota| quota.view_usage())
                 .sum(),
             available_bytes,
-            reserved_build_bytes: registry
-                .entries
-                .values()
-                .filter(|entry| matches!(entry.state, RuntimeState::Queued | RuntimeState::Loading))
-                .map(|entry| entry.bytes)
-                .sum(),
-            draining_bytes: registry
-                .entries
-                .values()
-                .filter(|entry| entry.state == RuntimeState::Draining)
-                .map(|entry| entry.bytes)
-                .sum(),
-            quarantined_bytes: registry
-                .entries
-                .values()
-                .filter(|entry| entry.state == RuntimeState::Quarantined)
-                .map(|entry| entry.bytes)
-                .sum(),
-            reserved_bytes: registry.reserved_bytes,
+            reserved_build_bytes: registry.bytes_in(&[RuntimeState::Queued, RuntimeState::Loading]),
+            draining_bytes: registry.bytes_in(&[RuntimeState::Draining]),
+            quarantined_bytes: registry.bytes_in(&[RuntimeState::Quarantined]),
+            reserved_bytes: registry.reserved_bytes(),
             budget_bytes: self.budget_bytes,
             learned_estimates: self
                 .learned
                 .lock()
                 .expect("learned estimates poisoned")
                 .len(),
-            resources: registry
-                .entries
-                .values()
-                .filter(|entry| entry.bytes > 0)
-                .count(),
-            active_leases: registry.entries.values().map(|entry| entry.leases).sum(),
-            waiters: registry.entries.values().map(|entry| entry.waiters).sum(),
+            resources: registry.reserved_resources(),
+            active_leases: registry.versions.values().map(|entry| entry.leases).sum(),
+            waiters: registry.versions.values().map(|entry| entry.waiters).sum(),
             build_attempts: registry.build_attempts,
         }
     }

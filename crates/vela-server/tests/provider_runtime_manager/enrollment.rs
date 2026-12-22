@@ -43,9 +43,8 @@ async fn ready_backing_runtime_hot_acquire_keeps_capacity_while_voice_holds_enve
 async fn cold_start_holds_the_envelope_until_terminal_so_voice_sees_busy() {
     let (entered, mut entered_rx) = tokio::sync::mpsc::unbounded_channel();
     let (release, release_rx) = std::sync::mpsc::channel();
-    let manager = gated_manager(entered, release_rx);
-    let pilot = Arc::new(vela_server::session::pilot::PilotAdmission::new(true));
-    manager.set_pilot_admission((*pilot).clone());
+    let pilot = vela_server::session::PilotAdmission::new(true);
+    let manager = gated_manager(entered, release_rx, pilot.clone());
 
     let cold = {
         let manager = manager.clone();
@@ -70,9 +69,8 @@ async fn cold_start_holds_the_envelope_until_terminal_so_voice_sees_busy() {
 async fn cold_preparation_keeps_envelope_after_waiter_timeout_until_late_completion() {
     let (entered, mut entered_rx) = tokio::sync::mpsc::unbounded_channel();
     let (release, release_rx) = std::sync::mpsc::channel();
-    let manager = gated_manager(entered, release_rx);
-    let pilot = Arc::new(vela_server::session::pilot::PilotAdmission::new(true));
-    manager.set_pilot_admission((*pilot).clone());
+    let pilot = vela_server::session::PilotAdmission::new(true);
+    let manager = gated_manager(entered, release_rx, pilot.clone());
 
     let caller = {
         let manager = manager.clone();
@@ -96,33 +94,31 @@ async fn cold_preparation_keeps_envelope_after_waiter_timeout_until_late_complet
 
 #[tokio::test]
 async fn draft_versions_are_isolated_from_database_and_bounded() {
-    use vela_server::database::secrets::{EnvSecretResolver, SecretResolver};
+    use vela_server::database::secrets::EnvSecretResolver;
     struct DraftBuilder;
     impl RuntimeMaterializer for DraftBuilder {
-        fn memory_profile(
+        fn plan(
             &self,
             _: &DesiredProvider,
-        ) -> Result<vela_server::services::provider_runtime::MemoryProfile, RuntimeError> {
-            Ok(vela_server::services::provider_runtime::MemoryProfile::configured(10))
-        }
-        fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
-            Ok(2)
+        ) -> Result<vela_server::services::provider_runtime::RuntimePlan, RuntimeError> {
+            Ok(
+                vela_server::services::provider_runtime::RuntimePlan::isolated(
+                    vela_server::services::provider_runtime::MemoryProfile::configured(10),
+                    2,
+                ),
+            )
         }
         fn build(
             &self,
             _: &DesiredProvider,
             _: Option<PreparedRuntime>,
             _: vela_server::workers::ProviderRuntimeAdmission,
+            draft_secrets: Option<&dyn vela_server::database::secrets::SecretResolver>,
         ) -> Result<Arc<dyn RuntimeResource>, RuntimeError> {
-            panic!("draft must not use the saved build")
-        }
-        fn build_draft(
-            &self,
-            _: &DesiredProvider,
-            _: Option<PreparedRuntime>,
-            _: vela_server::workers::ProviderRuntimeAdmission,
-            _: &dyn SecretResolver,
-        ) -> Result<Arc<dyn RuntimeResource>, RuntimeError> {
+            assert!(
+                draft_secrets.is_some(),
+                "a draft brings its own credentials"
+            );
             Ok(Arc::new(Resource))
         }
     }
@@ -219,23 +215,24 @@ async fn sibling_version_does_not_alias_failed_draining_or_quarantined_owner_wit
         drain_release: Option<Arc<std::sync::Mutex<std::sync::mpsc::Receiver<()>>>>,
     }
     impl RuntimeMaterializer for SharedStateBuilder {
-        fn resource_key(&self, _: &DesiredProvider) -> Result<Option<ResourceKey>, RuntimeError> {
-            Ok(Some(ResourceKey([9_u8; 32])))
-        }
-        fn memory_profile(
+        fn plan(
             &self,
             _: &DesiredProvider,
-        ) -> Result<vela_server::services::provider_runtime::MemoryProfile, RuntimeError> {
-            Ok(vela_server::services::provider_runtime::MemoryProfile::configured(10))
-        }
-        fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
-            Ok(2)
+        ) -> Result<vela_server::services::provider_runtime::RuntimePlan, RuntimeError> {
+            Ok(vela_server::services::provider_runtime::RuntimePlan {
+                resource_key: Some(ResourceKey([9_u8; 32])),
+                ..vela_server::services::provider_runtime::RuntimePlan::isolated(
+                    vela_server::services::provider_runtime::MemoryProfile::configured(10),
+                    2,
+                )
+            })
         }
         fn build(
             &self,
             _: &DesiredProvider,
             _: Option<PreparedRuntime>,
             _: vela_server::workers::ProviderRuntimeAdmission,
+            _: Option<&dyn vela_server::database::secrets::SecretResolver>,
         ) -> Result<Arc<dyn RuntimeResource>, RuntimeError> {
             let attempt = self.builds.fetch_add(1, Ordering::SeqCst);
             if self.fail_first && attempt == 0 {

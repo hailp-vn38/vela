@@ -146,10 +146,11 @@ impl SessionActor {
                 .clone();
             let (sender, completion) = tokio::sync::oneshot::channel();
             let deadline = manager.admission_deadline();
+            let timer = self
+                .metrics
+                .timer(crate::session::SessionStage::SwitchPrepare);
             runtime.spawn(async move {
-                let _timer = manager
-                    .metrics()
-                    .timer(crate::services::provider_runtime::RuntimePhase::SwitchPrepare);
+                let _timer = timer;
                 let result = tokio::select! {
                     biased;
                     _ = cancellation.cancelled() => return,
@@ -207,12 +208,8 @@ impl SessionActor {
             Err(tokio::sync::oneshot::error::TryRecvError::Empty) => return,
             Err(_) => Err(crate::services::provider_runtime::RuntimeError::Unavailable),
         };
-        if result.is_err()
-            && let Some(manager) = &self.switch_catalog.manager
-        {
-            manager
-                .metrics()
-                .increment(crate::services::provider_runtime::RuntimeCounter::SwitchFailure);
+        if result.is_err() {
+            self.metrics.switch_failed();
         }
         let pending = self
             .template_prepare
@@ -274,12 +271,9 @@ impl SessionActor {
             self.complete_recognition();
             return;
         }
-        if let (Some(started), Some(manager)) = (
-            self.managed_switch_started.take(),
-            self.switch_catalog.manager.as_ref(),
-        ) {
-            manager.metrics().observe(
-                crate::services::provider_runtime::RuntimePhase::SwitchCommit,
+        if let Some(started) = self.managed_switch_started.take() {
+            self.metrics.observe(
+                crate::session::SessionStage::SwitchCommit,
                 started.elapsed(),
             );
         }

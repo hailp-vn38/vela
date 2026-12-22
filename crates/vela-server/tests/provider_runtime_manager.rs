@@ -26,3 +26,6 @@ mod memory_budget;
 
 #[path = "provider_runtime_manager/learned_estimates.rs"]
 mod learned_estimates;
+
+#[path = "provider_runtime_manager/recovery.rs"]
+mod recovery;

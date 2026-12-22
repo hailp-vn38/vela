@@ -1,107 +1,189 @@
-//! Registry bookkeeping types and snapshot validation helpers.
+//! Registry bookkeeping: which native resources exist and which provider versions use them.
 use super::*;
 
-/// Quarantine is sticky for the process lifetime and refuses every later admission of the
-/// version, so each transition is logged once with the provider and why; without it the operator
-/// sees only `provider_runtime_quarantined` at the session boundary.
-pub(super) fn log_quarantine(version: &ProviderVersion, cause: &'static str) {
-    tracing::warn!(
-        subsystem = "provider.runtime",
-        event = "provider_runtime_quarantined",
-        provider = ?version.identity,
-        revision = version.revision,
-        cause,
-        "provider runtime quarantined until process restart"
-    );
-}
+/// Names one native resource for its whole life. Never reused, so it also fences completions and
+/// releases that arrive after the resource was replaced.
+pub(in super::super) type ResourceId = u64;
 
+/// Every version points at exactly one resource and every resource has at least one version.
+/// Versions whose plans carry the same key share a resource.
 pub(super) struct Registry {
-    pub(super) entries: HashMap<ProviderVersion, Entry>,
-    pub(super) evicted:
-        std::collections::VecDeque<(Option<super::super::ResourceKey>, ProviderVersion)>,
-    pub(super) next_generation: u64,
-    pub(super) reserved_bytes: u64,
+    pub(super) resources: HashMap<ResourceId, Resource>,
+    pub(super) versions: HashMap<ProviderVersion, Version>,
+    pub(super) evicted: std::collections::VecDeque<(Option<ResourceKey>, ProviderVersion)>,
+    pub(super) next_id: ResourceId,
     pub(super) build_attempts: u64,
     // Capacities are process-wide configuration, so an identity or kind never changes width
     // across revisions; a mismatch is a configuration error rather than a resize.
     pub(super) quotas: HashMap<super::super::ProviderIdentity, (usize, ProviderRuntimeAdmission)>,
     pub(super) global_quotas: HashMap<String, (usize, ProviderRuntimeAdmission)>,
 }
+impl Default for Registry {
+    fn default() -> Self {
+        Self {
+            resources: HashMap::new(),
+            versions: HashMap::new(),
+            evicted: Default::default(),
+            next_id: 1,
+            build_attempts: 0,
+            quotas: HashMap::new(),
+            global_quotas: HashMap::new(),
+        }
+    }
+}
 impl Registry {
-    /// Quarantine a backing resource as one unit: its owner and every alias sharing it.
-    pub(super) fn quarantine(&mut self, owner: &ProviderVersion, cause: &'static str) {
-        // A quarantined resource is drained again (and on shutdown, repeatedly); only the
-        // transition is worth a log line.
-        if self
-            .entries
-            .get(owner)
-            .is_some_and(|entry| entry.state != RuntimeState::Quarantined)
-        {
-            log_quarantine(owner, cause);
+    pub(super) fn resource_of(&self, version: &ProviderVersion) -> Option<&Resource> {
+        let version = self.versions.get(version)?;
+        self.resources.get(&version.resource)
+    }
+    pub(super) fn users(&self, id: ResourceId) -> impl Iterator<Item = &Version> {
+        self.versions
+            .values()
+            .filter(move |version| version.resource == id)
+    }
+    /// Registers a build that is about to start, together with its first version.
+    pub(super) fn insert_queued(
+        &mut self,
+        version: ProviderVersion,
+        key: Option<ResourceKey>,
+        bytes: u64,
+        now: Instant,
+    ) {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.resources
+            .insert(id, Resource::queued(version.clone(), key, bytes, now));
+        self.attach(version, id, now);
+    }
+    pub(super) fn attach(&mut self, version: ProviderVersion, id: ResourceId, now: Instant) {
+        self.versions.insert(
+            version,
+            Version {
+                resource: id,
+                leases: 0,
+                waiters: 0,
+                idle_since: now,
+            },
+        );
+    }
+    /// Waiters observe the closed state channel and admit their version again.
+    pub(super) fn remove(&mut self, id: ResourceId) -> Option<Resource> {
+        self.versions.retain(|_, version| version.resource != id);
+        self.resources.remove(&id)
+    }
+    /// Forgets failed builds past their cooldown, and the quotas of identities no longer present.
+    pub(super) fn expire(&mut self, now: Instant) {
+        let expired: Vec<_> = self
+            .resources
+            .iter()
+            .filter(|(id, resource)| {
+                resource.state == RuntimeState::Failed
+                    && now >= resource.retry_at
+                    && self.users(**id).all(|version| version.waiters == 0)
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        for id in expired {
+            self.remove(id);
         }
-        for entry in self
-            .entries
-            .values_mut()
-            .filter(|entry| entry.owner == *owner)
-        {
-            entry.state = RuntimeState::Quarantined;
-            entry.error = Some(RuntimeError::Quarantined);
-            entry.changed.send_replace(RuntimeState::Quarantined);
+        let identities: std::collections::HashSet<_> = self
+            .versions
+            .keys()
+            .map(|version| version.identity.clone())
+            .collect();
+        self.quotas
+            .retain(|identity, _| identities.contains(identity));
+    }
+    /// Refuses the resource to every version that uses it.
+    pub(super) fn quarantine(&mut self, id: ResourceId, cause: &'static str) {
+        if let Some(resource) = self.resources.get_mut(&id) {
+            resource.quarantine(cause);
+            resource.publish();
         }
+    }
+    /// Marks the resource as draining, so no acquisition joins before the unload ends.
+    pub(super) fn begin_drain(&mut self, id: ResourceId) -> IdleDrain {
+        let resource = self.resources.get_mut(&id).expect("drain candidate exists");
+        resource.state = RuntimeState::Draining;
+        resource.unload_running = true;
+        resource.publish();
+        IdleDrain {
+            id,
+            native: resource.native.clone().expect("drain candidate is built"),
+        }
+    }
+    /// Conservative peak estimates of everything not yet acknowledged as unloaded.
+    pub(super) fn reserved_bytes(&self) -> u64 {
+        self.resources.values().map(|resource| resource.bytes).sum()
+    }
+    pub(super) fn bytes_in(&self, states: &[RuntimeState]) -> u64 {
+        self.resources
+            .values()
+            .filter(|resource| states.contains(&resource.state))
+            .map(|resource| resource.bytes)
+            .sum()
+    }
+    /// Resources that hold a reservation; a failed build has returned its own.
+    pub(super) fn reserved_resources(&self) -> usize {
+        self.resources
+            .values()
+            .filter(|resource| resource.bytes > 0)
+            .count()
     }
     /// Reservations held by quarantined builds that produced no resource. Nothing can unload
     /// them, so they stay accounted but no drain will ever return them. A resource whose unload
-    /// failed or timed out still holds a resource and may yet acknowledge, so it is not counted.
+    /// failed or timed out may yet acknowledge, so it is not counted.
     pub(super) fn unreclaimable_bytes(&self) -> u64 {
-        self.entries
-            .iter()
-            .filter(|(version, entry)| {
-                **version == entry.owner
-                    && entry.state == RuntimeState::Quarantined
-                    && entry.resource.is_none()
+        self.resources
+            .values()
+            .filter(|resource| {
+                resource.state == RuntimeState::Quarantined && resource.native.is_none()
             })
-            .map(|(_, entry)| entry.bytes)
+            .map(|resource| resource.bytes)
             .sum()
     }
 }
-pub(super) struct Entry {
-    pub(super) owner: ProviderVersion,
-    pub(super) resource_key: Option<super::super::ResourceKey>,
+
+/// One native resource, from its queued build until its unload is acknowledged.
+pub(super) struct Resource {
+    /// The version whose acquisition started the build; it names the resource in logs.
+    pub(super) built_for: ProviderVersion,
+    pub(super) key: Option<ResourceKey>,
+    pub(super) state: RuntimeState,
+    pub(super) error: Option<RuntimeError>,
+    changed: watch::Sender<RuntimeState>,
+    pub(super) native: Option<Arc<dyn RuntimeResource>>,
     pub(super) physical_admission: Option<ProviderRuntimeAdmission>,
     pub(super) health_flags: Vec<Arc<std::sync::atomic::AtomicBool>>,
     pub(super) capabilities: Option<serde_json::Value>,
-    pub(super) generation: u64,
-    pub(super) state: RuntimeState,
-    pub(super) changed: watch::Sender<RuntimeState>,
-    pub(super) resource: Option<Arc<dyn RuntimeResource>>,
-    pub(super) error: Option<RuntimeError>,
     pub(super) bytes: u64,
-    pub(super) leases: usize,
-    pub(super) waiters: usize,
-    pub(super) idle_since: Instant,
+    pub(super) queued_at: Instant,
     pub(super) retry_at: Instant,
     pub(super) unload_running: bool,
+    quarantine_logged: bool,
 }
-impl Entry {
-    pub(super) fn alias(&self) -> Self {
-        let (changed, _) = watch::channel(self.state);
+impl Resource {
+    fn queued(
+        built_for: ProviderVersion,
+        key: Option<ResourceKey>,
+        bytes: u64,
+        now: Instant,
+    ) -> Self {
         Self {
-            owner: self.owner.clone(),
-            resource_key: self.resource_key.clone(),
-            physical_admission: self.physical_admission.clone(),
-            health_flags: self.health_flags.clone(),
-            capabilities: self.capabilities.clone(),
-            generation: self.generation,
-            state: self.state,
-            changed,
-            resource: self.resource.clone(),
-            error: self.error,
-            bytes: 0,
-            leases: 0,
-            waiters: 0,
-            idle_since: Instant::now(),
-            retry_at: self.retry_at,
-            unload_running: self.unload_running,
+            built_for,
+            key,
+            state: RuntimeState::Queued,
+            error: None,
+            changed: watch::channel(RuntimeState::Queued).0,
+            native: None,
+            physical_admission: None,
+            health_flags: Vec::new(),
+            capabilities: None,
+            bytes,
+            queued_at: now,
+            retry_at: now,
+            unload_running: false,
+            quarantine_logged: false,
         }
     }
     pub(super) fn healthy(&self) -> bool {
@@ -109,11 +191,58 @@ impl Entry {
             .iter()
             .all(|flag| flag.load(std::sync::atomic::Ordering::Acquire))
     }
+    pub(super) fn usable(&self) -> bool {
+        self.state == RuntimeState::Ready && self.healthy()
+    }
+    /// Ready according to the registry, but its worker reported a failure since.
+    pub(super) fn turned_unhealthy(&self) -> bool {
+        self.state == RuntimeState::Ready && !self.healthy()
+    }
+    pub(super) fn subscribe(&self) -> watch::Receiver<RuntimeState> {
+        self.changed.subscribe()
+    }
+    /// Wakes every waiter to look at the current state.
+    pub(super) fn publish(&self) {
+        self.changed.send_replace(self.state);
+    }
+    /// Quarantine refuses the resource until it acknowledges an unload, or for the process
+    /// lifetime when the build left nothing to unload. It is logged once per resource with the
+    /// provider and why, because unloads are retried; without it the operator sees only
+    /// `provider_runtime_quarantined` at the session boundary.
+    pub(super) fn quarantine(&mut self, cause: &'static str) {
+        self.state = RuntimeState::Quarantined;
+        self.error = Some(RuntimeError::Quarantined);
+        if std::mem::replace(&mut self.quarantine_logged, true) {
+            return;
+        }
+        tracing::warn!(
+            subsystem = "provider.runtime",
+            event = "provider_runtime_quarantined",
+            provider = ?self.built_for.identity,
+            revision = self.built_for.revision,
+            cause,
+            "provider runtime quarantined until it is unloaded"
+        );
+    }
 }
+
+/// Who is using a resource under one exact provider version.
+pub(super) struct Version {
+    pub(super) resource: ResourceId,
+    pub(super) leases: usize,
+    pub(super) waiters: usize,
+    pub(super) idle_since: Instant,
+}
+impl Version {
+    pub(super) fn unused(&self) -> bool {
+        self.leases == 0 && self.waiters == 0
+    }
+}
+
 pub(super) struct Waiter {
     pub(super) manager: Arc<ProviderRuntimeManager>,
     pub(super) version: ProviderVersion,
-    pub(super) generation: u64,
+    pub(super) resource: ResourceId,
     pub(super) _capacity: OwnedSemaphorePermit,
 }
 impl Drop for Waiter {
@@ -123,12 +252,21 @@ impl Drop for Waiter {
             .registry
             .lock()
             .expect("runtime registry poisoned");
-        if let Some(entry) = registry.entries.get_mut(&self.version)
-            && entry.generation == self.generation
+        if let Some(version) = registry.versions.get_mut(&self.version)
+            && version.resource == self.resource
         {
-            entry.waiters -= 1;
+            version.waiters -= 1;
         }
     }
+}
+
+/// Capacity one native attempt holds until its terminal acknowledgement.
+pub(super) struct AttemptPermits {
+    pub(super) _attempt: OwnedSemaphorePermit,
+    /// Claimed up front by speculation, otherwise when the build leaves the queue.
+    pub(super) load: Option<OwnedSemaphorePermit>,
+    /// Taken when the outcome is known, before it is published.
+    pub(super) cold: Option<PilotPermit>,
 }
 
 /// What a build needs to turn its RSS growth into a learned estimate.

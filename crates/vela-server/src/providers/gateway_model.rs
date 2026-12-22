@@ -71,7 +71,8 @@ pub(crate) fn gateway_model_config(row: &GatewayModel) -> GatewayModelConfig {
     }
 }
 
-/// The desired-provider snapshot of a row, as the runtime manager keys it.
+/// The desired-provider snapshot of a row, as the runtime manager keys it. The revision is a
+/// fingerprint of the row's settings, so an edit gets a fresh runtime.
 pub(crate) fn gateway_model_snapshot(row: &GatewayModel) -> DesiredProvider {
     let key = gateway_model_key(&row.settings.model_ref);
     let config_json = serde_json::to_string(&gateway_model_config(row)).unwrap_or_default();

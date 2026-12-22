@@ -486,6 +486,7 @@ async fn managed_state(
         lifecycle.gate().clone(),
         Arc::new(crate::services::provider::runtime::OsMemoryProbe),
         estimates,
+        state.pilot_admission.clone(),
     )
     .map_err(|_| ProviderStartupFailure::RuntimeManager)?;
     manager.warn_overrides_above_budget(&runtime_config.estimated_peak_bytes);

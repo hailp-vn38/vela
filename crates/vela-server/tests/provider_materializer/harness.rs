@@ -59,32 +59,18 @@ pub struct CountingLocalFactory {
 }
 
 impl RuntimeMaterializer for CountingLocalFactory {
-    fn resource_key(
+    fn plan(
         &self,
         snapshot: &DesiredProvider,
-    ) -> Result<Option<ResourceKey>, RuntimeError> {
-        self.inner.resource_key(snapshot)
-    }
-    fn memory_profile(
-        &self,
-        snapshot: &DesiredProvider,
-    ) -> Result<vela_server::services::provider_runtime::MemoryProfile, RuntimeError> {
-        self.inner.memory_profile(snapshot)
-    }
-    fn logical_capacity(&self, snapshot: &DesiredProvider) -> Result<usize, RuntimeError> {
-        self.inner.logical_capacity(snapshot)
-    }
-    fn physical_capacity(&self, snapshot: &DesiredProvider) -> Result<usize, RuntimeError> {
-        self.inner.physical_capacity(snapshot)
-    }
-    fn global_capacity(&self, snapshot: &DesiredProvider) -> Result<Option<usize>, RuntimeError> {
-        self.inner.global_capacity(snapshot)
+    ) -> Result<vela_server::services::provider_runtime::RuntimePlan, RuntimeError> {
+        self.inner.plan(snapshot)
     }
     fn build(
         &self,
         _: &DesiredProvider,
         _: Option<PreparedRuntime>,
         quota: ProviderRuntimeAdmission,
+        _: Option<&dyn vela_server::database::secrets::SecretResolver>,
     ) -> Result<Arc<dyn RuntimeResource>, RuntimeError> {
         self.builds.fetch_add(1, Ordering::SeqCst);
         self.quotas.lock().unwrap().push(quota);

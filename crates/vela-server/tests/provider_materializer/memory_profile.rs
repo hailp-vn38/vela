@@ -18,8 +18,9 @@ fn remote_provider(key: &str) -> DesiredProvider {
 fn m7_configured_estimate_wins() {
     let factory = zerotts_factory_with(|_| {}, HashMap::from([("zerotts_onnx".into(), 123 * MIB)]));
     let profile = factory
-        .memory_profile(&zerotts_provider(1, "a", "maichi", "stream"))
-        .unwrap();
+        .plan(&zerotts_provider(1, "a", "maichi", "stream"))
+        .unwrap()
+        .memory;
     assert_eq!(profile.configured_bytes, Some(123 * MIB));
     assert_eq!(profile.estimate_bytes(), 123 * MIB);
 }
@@ -28,9 +29,9 @@ fn m7_configured_estimate_wins() {
 fn local_adapter_without_config_row_defaults_to_per_replica_estimate_times_physical_capacity() {
     let factory = zerotts_factory_with(|_| {}, HashMap::new());
     let row = zerotts_provider(1, "a", "maichi", "stream");
-    let physical = factory.physical_capacity(&row).unwrap() as u64;
+    let physical = factory.plan(&row).unwrap().physical_capacity as u64;
     assert_eq!(physical, 2, "default ZeroTTS pool is two workers");
-    let profile = factory.memory_profile(&row).unwrap();
+    let profile = factory.plan(&row).unwrap().memory;
     assert_eq!(profile.configured_bytes, None);
     // 1.5 GiB per replica for ZeroTTS.
     assert_eq!(profile.default_bytes, 1536 * MIB * 2);
@@ -40,7 +41,7 @@ fn local_adapter_without_config_row_defaults_to_per_replica_estimate_times_physi
 #[test]
 fn m9_remote_adapter_has_no_fingerprint() {
     let factory = zerotts_factory_with(|_| {}, HashMap::new());
-    let profile = factory.memory_profile(&remote_provider("r")).unwrap();
+    let profile = factory.plan(&remote_provider("r")).unwrap().memory;
     assert_eq!(profile.fingerprint, None);
     assert_eq!(profile.estimate_bytes(), 64 * MIB);
 }
@@ -49,8 +50,9 @@ fn m9_remote_adapter_has_no_fingerprint() {
 fn fingerprint_tracks_threads_and_physical_capacity_but_not_provider_key() {
     let fingerprint = |mutate: fn(&mut AppConfig), key: &str| {
         zerotts_factory_with(mutate, HashMap::new())
-            .memory_profile(&zerotts_provider(1, key, "maichi", "stream"))
+            .plan(&zerotts_provider(1, key, "maichi", "stream"))
             .unwrap()
+            .memory
             .fingerprint
             .expect("local adapter has a fingerprint")
     };

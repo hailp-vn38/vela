@@ -264,7 +264,7 @@ fn only_capacity_refusals_are_reported_as_admission_refused() {
     use super::{SpeechOutput, SpeechOutputError, SpeechOutputEvent};
     use crate::{
         providers::{TtsError, TtsProvider, TtsSynthesisRequest, TtsWorker},
-        services::provider_runtime::{VoiceAdmissionEvent, VoiceAdmissionOutcome},
+        session::metrics::{VoiceAdmissionEvent, VoiceAdmissionOutcome},
         workers::{TtsWorkerEvent, TtsWorkerRuntime, WorkerRuntimeConfig},
     };
     use std::{
