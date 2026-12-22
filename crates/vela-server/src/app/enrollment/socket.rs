@@ -40,7 +40,8 @@ pub(in crate::app) async fn run(
 ) {
     let stopping = state.lifecycle.stopping().clone();
     let drain = registration.close_signal();
-    let config = &state.config.database.devices.enrollment;
+    let config = state.live_config();
+    let config = &config.database.devices.enrollment;
     let remaining = connection
         .pending
         .expires_at

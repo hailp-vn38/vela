@@ -154,13 +154,7 @@ Khi khởi động, lượt nào còn `running` được đánh dấu `aborted`.
 
 ## 6. Lightpanda
 
-- Role mới `BrowserRole::News` trong `crate::browser`, cấu hình:
-
-  ```toml
-  [browser.news]
-  kind = "connect"
-  endpoint = "ws://127.0.0.1:9222/"
-  ```
+- Role mới `BrowserRole::News` trong `crate::browser`. Endpoint đặt ở **Hệ thống → Cài đặt hệ thống** → *Endpoint trình duyệt*.
 
 - Role `News` giống `Crawl`: không cookie, `allowed_hosts` rỗng (policy chỉ cho `allowed_hosts` ở `SiteAuth`).
 - `PageSource` của vela mở session role `News`, `navigate` với `WaitUntil::Load`, kiểm status và địa chỉ (mục 3.2, 4.1), lấy Markdown, rồi đóng session.

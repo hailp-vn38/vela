@@ -9,8 +9,8 @@ Tài liệu cho người vận hành. Chính sách báo lỗ hổng: [SECURITY.m
 | Voice WS `/voice/v1/` (Device vật lý) | Header `Authorization: Bearer <token>` + Device phải được admit từ database | `[auth].token` |
 | Voice WS (Studio Assistant, Virtual Device) | Ticket một lần (hết hạn 30 giây) + Origin tin cậy, **không** fallback sang bearer | `POST /api/admin/assistant/ws-ticket` |
 | Admin API `/api/admin/*` | `Authorization: Bearer <Admin Web Token>` (JWT HS256) | `[api].enabled`, `api.jwt_secret`, `api.token_ttl_secs` (mặc định 7 ngày) |
-| Inference API `/v1` | API key do Admin tạo | `api.inference_api_enabled` |
-| System MCP | JWT riêng, quyền do Admin cấp | `[system_mcp]`, `VOICE_SYSTEM_MCP_JWT_KEY` |
+| Inference API `/v1` | API key do Admin tạo | **Hệ thống → Cài đặt hệ thống** → *Inference API* |
+| System MCP | JWT riêng, quyền do Admin cấp | **Hệ thống → Cài đặt hệ thống** → *System MCP*, `VOICE_SYSTEM_MCP_JWT_KEY` |
 | Knowledge MCP `/mcp/knowledge` | `Authorization: Bearer` hoặc `X-API-Key`; token đọc/ghi tách biệt | `[wiki.mcp]` |
 | OTA `/voice/ota/` | Công khai, nhưng trả kết quả theo trạng thái admission của Device | Enrollment |
 
@@ -40,7 +40,7 @@ Ba bí mật `auth.token`, `api.jwt_secret`, khóa JWT System MCP **phải khác
 - Log và audit không chứa token hay credential; đừng dán `secrets.env` vào ticket/issue.
 
 **Dữ liệu và riêng tư**
-- Transcript mặc định tắt (`database.history.enabled = false`). Bật thì đặt `retention_days`; có thể xóa theo phạm vi qua `POST /api/admin/history/purge`.
+- Transcript mặc định tắt. Bật ở **Hệ thống → Cài đặt hệ thống** → *Lưu hội thoại* thì đặt luôn số ngày giữ; có thể xóa theo phạm vi qua `POST /api/admin/history/purge`.
 - Memory mặc định tắt và chỉ hiệu lực khi bật cả deployment và Device (`memory_mode`).
 - Backup chứa dữ liệu hội thoại và credential mã hóa: bảo vệ như database gốc.
 
@@ -48,7 +48,6 @@ Ba bí mật `auth.token`, `api.jwt_secret`, khóa JWT System MCP **phải khác
 - Docker: chạy UID không phải root khi có thể (`APP_UID`/`APP_GID`), image không chứa secret, mount file khóa chỉ đọc.
 - Browser: mỗi role CDP (`crawl`, `site_auth`) chạy container riêng, network `internal`, chặn mạng private.
 - SQLite: một process, filesystem local, quyền thư mục `data/` chỉ cho user chạy server.
-- Giữ `deployment.profile` đúng với mục đích (mẫu `development-noncommercial`).
 
 ## 3. Mã đóng kết nối liên quan bảo mật
 

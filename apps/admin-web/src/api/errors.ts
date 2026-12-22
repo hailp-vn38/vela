@@ -105,7 +105,7 @@ export function formatApiError(error: unknown): string {
     contract_conflict: 'Tool contract đã thay đổi; cần tải lại observation trước khi duyệt.',
     device_required: 'Hãy chọn một Device.',
     device_not_found: 'Không tìm thấy Device.',
-    memory_disabled: 'Memory đang tắt trong cấu hình server ([memory].enabled).',
+    memory_disabled: 'Memory đang tắt. Bật trong Hệ thống > Cài đặt hệ thống.',
     memory_unavailable: 'Kho Memory hiện không khả dụng.',
     memory_revision_conflict: 'Dữ liệu đã thay đổi; hãy tải lại rồi thử lại.',
     memory_not_found: 'Không tìm thấy thông tin, hoặc thông tin đang bị cách ly.',

@@ -2,8 +2,6 @@ export type QuickstartLanguage = 'curl' | 'python' | 'node'
 
 export const QUICKSTART_LANGUAGES: readonly QuickstartLanguage[] = ['curl', 'python', 'node']
 
-export const CONFIG_SNIPPET = '[api]\ninference_api_enabled = true'
-
 /** Same rule the server enforces for API Model Alias. */
 const ALIAS_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/
 

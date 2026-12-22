@@ -19,11 +19,10 @@ Jobs là công việc chạy ngoài lượt hội thoại: nghiên cứu, thu th
 
 ## 2. Bật và cấu hình
 
-Cần `[orchestrator].enabled = true` và một LLM. Agent nền dùng LLM chọn ở Jobs → Settings; chưa chọn thì dùng LLM mặc định của server ([providers](providers.md)):
+Bật *Agent nền* ở **Hệ thống → Cài đặt hệ thống** (cần khởi động lại) và có một LLM. Agent nền dùng LLM chọn ở Jobs → Settings; chưa chọn thì dùng LLM mặc định của server ([providers](providers.md)):
 
 ```toml
 [orchestrator]
-enabled  = true
 skills_dir = "skills"
 default_timezone = "Asia/Ho_Chi_Minh"
 max_concurrent_root_runs = 4
@@ -122,7 +121,7 @@ Reminder của Device chạy qua `ReminderCoordinator` trong `vela.db` (không q
 
 | Triệu chứng | Kiểm tra |
 | --- | --- |
-| Không tạo được Job | `orchestrator.enabled`, LLM mặc định của server hoặc LLM chọn ở Jobs → Settings |
+| Không tạo được Job | *Agent nền* đã bật chưa, LLM mặc định của server hoặc LLM chọn ở Jobs → Settings |
 | Server báo không lấy được khóa sở hữu | Có process khác đang dùng `tasks_store_dir` |
 | Job dừng `stopped` | Hết ngân sách; gửi follow-up |
 | Tool YouTube/media lỗi | Thiếu `yt-dlp`/`ffmpeg` trong `PATH` |

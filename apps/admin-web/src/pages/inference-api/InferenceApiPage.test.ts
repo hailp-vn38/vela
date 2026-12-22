@@ -122,12 +122,10 @@ describe('Inference API overview', () => {
     wrapper.unmount()
   })
 
-  it('shows the disabled banner with the config snippet only while the API is off', async () => {
+  it('shows the disabled banner with a link to System settings only while the API is off', async () => {
     mockLoaded({ status: { ...enabledStatus, enabled: false } })
     const off = await mountPage()
-    expect(off.wrapper.get('[data-testid="inference-api-disabled-banner"]').text()).toContain(
-      'inference_api_enabled = true',
-    )
+    expect(off.wrapper.get('[data-testid="inference-api-disabled-banner"] a').attributes('href')).toBe('/system/settings')
     off.wrapper.unmount()
 
     mockLoaded()

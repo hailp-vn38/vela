@@ -143,7 +143,9 @@ pub struct AppState {
     /// injected test ProviderSet points every type at its single `test` instance.
     pub(crate) fallback_defaults: crate::config::EffectiveProviderBindings,
     pub(crate) provider_prewarm: Option<Arc<crate::services::provider_prewarm::ProviderPrewarm>>,
+    /// The config this process started with; see [`AppState::live_config`].
     pub config: Arc<AppConfig>,
+    pub(crate) system_settings: Arc<crate::services::system::settings::SystemSettingsControl>,
     pub providers: Arc<ProviderCatalog>,
     pub runtimes: Arc<RuntimeCatalog>,
     /// One process-owned CAM++ extractor shared by enrollment and voice sessions.
@@ -173,7 +175,9 @@ pub struct AppState {
     /// task, but terminal retention must remain bounded when enrollment is enabled.
     pub enrollment_cleaner: Option<Arc<EnrollmentCleaner>>,
     /// Static prompt assets and independent capacity for connections awaiting an Enrollment Claim.
-    pub enrollment_runtime: Option<Arc<crate::services::device_enrollment::EnrollmentRuntime>>,
+    /// Filled at startup, or when WebSocket enrollment is turned on from the Admin web.
+    pub enrollment_runtime:
+        Arc<std::sync::OnceLock<Arc<crate::services::device_enrollment::EnrollmentRuntime>>>,
     /// The application-owned lifecycle: one admission/work gate, the drain registry, and the
     /// ordered shutdown that uses them.  A session holds nothing of it but its own registration.
     pub lifecycle: Arc<RuntimeLifecycle>,
@@ -348,8 +352,14 @@ impl AppState {
         self.system_status().readiness().await
     }
 
+    /// The config new sessions and requests use: `config` with the System settings saved since.
+    pub(crate) fn live_config(&self) -> Arc<AppConfig> {
+        self.system_settings.live_config(&self.config)
+    }
+
     pub(crate) fn system_status(&self) -> crate::services::system_status::SystemStatus {
-        let enrollment = &self.config.database.devices.enrollment;
+        let config = self.live_config();
+        let enrollment = &config.database.devices.enrollment;
         crate::services::system_status::SystemStatus {
             database: self.database.clone(),
             started_at: self.started_at,
@@ -360,7 +370,7 @@ impl AppState {
             required_providers: self.fallback_defaults.clone(),
             startup_complete: !(enrollment.enabled
                 && enrollment.transport == crate::config::EnrollmentTransport::Websocket
-                && self.enrollment_runtime.is_none()),
+                && self.enrollment_runtime.get().is_none()),
         }
     }
 
@@ -975,14 +985,13 @@ impl AppState {
         if let Some(ledger) = &llm_usage {
             lifecycle.observe_llm_usage(ledger);
         }
-        let enrollment_cleaner = database.as_ref().and_then(|database| {
-            config.database.devices.enrollment.enabled.then(|| {
-                Arc::new(EnrollmentCleaner::start(
-                    database,
-                    &config.database.devices.enrollment,
-                    lifecycle.stopping().clone(),
-                ))
-            })
+        // Runs with enrollment off too: it can be turned on from the Admin web at any time.
+        let enrollment_cleaner = database.as_ref().map(|database| {
+            Arc::new(EnrollmentCleaner::start(
+                database,
+                &config.database.devices.enrollment,
+                lifecycle.stopping().clone(),
+            ))
         });
         let config = Arc::new(config);
         let runtimes = Arc::new(loaded.runtimes);
@@ -1086,6 +1095,7 @@ impl AppState {
             active_turn_limiter: Arc::new(ActiveTurnLimiter::new(config.limits.max_active_turns)),
             pilot_admission,
             config,
+            system_settings: Arc::default(),
             providers: Arc::new(loaded.providers),
             runtimes,
             speaker_runtime: None,
@@ -1099,7 +1109,7 @@ impl AppState {
             external_mcp_admission,
             history,
             enrollment_cleaner,
-            enrollment_runtime: None,
+            enrollment_runtime: Arc::default(),
             lifecycle,
             writer_outcome_probe: None,
         };

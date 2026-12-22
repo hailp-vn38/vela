@@ -371,7 +371,7 @@ jwt_secret="logs-test-jwt-signing-secret-0123456789"
         true,
         state.system_status(),
         state.system_metrics.clone(),
-        16_384,
+        || 16_384,
     )
     .with_system_logs(Arc::clone(&hub));
     let ctx = SystemToolContext {

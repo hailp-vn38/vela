@@ -316,6 +316,12 @@ const routes: RouteRecordRaw[] = [
     meta: { titleKey: 'system.hub.runtimeTitle' },
   },
   {
+    path: '/system/settings',
+    name: 'system-settings',
+    component: () => import('@/pages/system/SystemSettingsPage.vue'),
+    meta: { titleKey: 'system.settings.title' },
+  },
+  {
     path: '/system/assistant',
     name: 'system-assistant',
     component: () => import('@/pages/system/SystemAssistantPage.vue'),

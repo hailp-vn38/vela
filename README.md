@@ -136,8 +136,7 @@ Chỉnh `config.toml` trước khi chạy:
 - Sửa `[runtime.onnx].library` theo hệ điều hành và thư viện đã cài.
 - Đặt `[api].enabled = true` và `[api].jwt_secret` ngẫu nhiên, tối thiểu 32 ký tự (khác `[auth].token` và khoá JWT của System MCP; ghi đè bằng `VOICE_ADMIN_JWT_SECRET`) để dùng Studio hoặc Admin API. `scripts/install.sh` tự sinh giá trị này. Database mới có Admin Password mặc định `admin`; Studio buộc đổi ngay lần đăng nhập đầu. Nâng cấp từ bản cũ: xem [ghi chú nâng cấp đăng nhập Admin](docs/admin-password-login-upgrade.md).
 - `[auth].token` là bearer token cho voice, độc lập với Admin Web Token và `jwt_secret`. Giá trị rỗng tắt voice bearer authentication nhưng vẫn yêu cầu Device admission.
-- Mẫu bật `[orchestrator].enabled = true`: tác vụ nền dùng LLM mặc định của server, hoặc LLM chọn ở Jobs → Settings. Đặt `enabled = false` nếu chỉ chạy voice.
-- `[wiki]`, `[wiki.mcp]`, `[memory]` và `[system_mcp]` là các phần bật riêng; không bật tất cả chỉ để khởi động voice.
+- Tính năng, hội thoại, đăng ký thiết bị, Device Push, endpoint trình duyệt và lưu hội thoại được đặt trong Studio ở **Hệ thống → Cài đặt hệ thống**, không đặt trong file. Mọi tính năng ở đó tắt sẵn, gồm agent nền (Jobs), Wiki, Memory, System MCP; không cần bật để chạy voice.
 
 Database mặc định của server nằm tại `data/server/vela.db` và database của News nằm tại `data/news/news.sqlite`. Ứng dụng tự tạo thư mục cha trước khi mở các file SQLite. SQLite V1 dành cho **một process trên filesystem local**. SQLite V1 không hỗ trợ NFS/SMB hoặc nhiều process cùng ghi. Hai key cũ `database.enabled` và `database.devices.admission_enabled` không còn được chấp nhận.
 
@@ -211,22 +210,15 @@ File được nạp khi khởi động và ưu tiên hơn khóa môi trường. 
 
 Enrollment là opt-in, cần Admin API bật và `database.devices.auto_register = false`. Với WebSocket enrollment, cần 11 WAV tiếng Việt; repo có sẵn trong `assets/enrollment/vi-VN/`.
 
-Sau đó đặt các giá trị sau trong bảng `[database.devices.enrollment]` hiện có:
+Sau đó bật *Đăng ký thiết bị* ở **Hệ thống → Cài đặt hệ thống**, chọn cách nhận mã WebSocket. Không cần khởi động lại.
 
-```toml
-[database.devices.enrollment]
-enabled = true
-transport = "websocket"
-prompt_assets_dir = "assets/enrollment/vi-VN"
-```
-
-Device chưa đăng ký có Enrollment Session riêng để hiển thị và phát mã sáu chữ số; kết nối này không chạy conversational providers, MCP hoặc transcript. Claim mã qua Admin API/Studio để gán Device vào Agent. Sau claim, client cần kết nối WS lại để bắt đầu Voice Session. Missing/invalid audio assets làm startup fail. Đặt `transport = "ota"` để dùng activation/polling thay vì WS onboarding; xem [ADR 0074](docs/adr/0074-websocket-enrollment-session.md).
+Device chưa đăng ký có Enrollment Session riêng để hiển thị và phát mã sáu chữ số; kết nối này không chạy conversational providers, MCP hoặc transcript. Claim mã qua Admin API/Studio để gán Device vào Agent. Sau claim, client cần kết nối WS lại để bắt đầu Voice Session. Thiếu hoặc sai file WAV thì không lưu được cài đặt này. Chọn cách nhận mã OTA để dùng activation/polling thay vì WS onboarding; xem [ADR 0074](docs/adr/0074-websocket-enrollment-session.md).
 
 ## MCP, transcript và giới hạn triển khai
 
 - **Device MCP:** khi `mcp.enabled = true`, các tool hợp lệ, không mơ hồ từ discovery hoàn chỉnh được công bố cho Voice Session của chính Device đó.
 - **External MCP:** khai báo server, bind vào Agent, thực hiện discovery rồi duyệt tool theo contract quan sát được. Discovery không tự cấp quyền; tool nhạy cảm vẫn bị chặn vì chưa có Independent Confirmation. Xem [tool allowlist](docs/api/tool-allowlist.md).
-- **Transcript:** `[database.history].enabled = false` theo mặc định. Bật capture để lưu transcript; tắt capture không tắt retention của dữ liệu đã lưu. Dialogue History của Voice Session vẫn ở RAM.
+- **Transcript:** tắt theo mặc định; bật ở **Hệ thống → Cài đặt hệ thống**. Bật capture để lưu transcript; tắt capture không tắt retention của dữ liệu đã lưu. Dialogue History của Voice Session vẫn ở RAM.
 - **Speaker:** `observe` chỉ điều chỉnh prompt của lượt hiện tại. Bật `[deployment].speaker_pilot = true` để giới hạn một voice pipeline xử lý trong toàn process; các socket idle vẫn có thể kết nối.
 - **Network:** V1 hướng tới trusted LAN. Khi cấu hình client ở máy khác, sửa `server.bind` và `server.public_ws_url` theo địa chỉ thực tế. Triển khai qua Internet cần WSS/reverse proxy/VPN và token; Provider credential submission trong production cần HTTPS termination.
 
@@ -244,7 +236,7 @@ Runtime hiện tại thay thế Job engine và plugin runner cũ: không còn qu
 
 ### Knowledge Wiki
 
-`[wiki].vault_dir` chọn vault Markdown. Bật `[wiki].enabled` để dùng Wiki độc lập; khi Orchestrator bật, runtime cũng mở WikiEngine để phục vụ toolkit. Wiki Auto-Flow theo dõi nguồn Markdown mới trong `sources/`, biên soạn sang `wiki/`, cập nhật tổng hợp và chạy lint.
+`[wiki].vault_dir` chọn vault Markdown. Bật *Knowledge Wiki* ở **Hệ thống → Cài đặt hệ thống** để dùng Wiki độc lập; khi Orchestrator bật, runtime cũng mở WikiEngine để phục vụ toolkit. Wiki Auto-Flow theo dõi nguồn Markdown mới trong `sources/`, biên soạn sang `wiki/`, cập nhật tổng hợp và chạy lint.
 
 Để client agent truy cập Knowledge, bật `[wiki.mcp].enabled` và đặt token riêng (`token` hoặc `read_token`/`write_token`). Endpoint mặc định là `/mcp/knowledge`, hỗ trợ `Authorization: Bearer <token>` hoặc `X-API-Key`. Cấu hình quyền ghi qua `allow_write`; Knowledge MCP không dùng admin bearer token thay cho token riêng.
 
@@ -295,7 +287,7 @@ Wiki Sync commit vault và pull/push định kỳ lên một repository Git qua 
 
 ### Memory theo Device
 
-Bật `[memory].enabled = true`, chọn `vault_dir`, sau đó chọn `memory_mode` cho từng Device trong Studio: `off` (tắt), `read` (chỉ đọc), `read_write` (đọc và ghi). Memory Vault tách khỏi Wiki; Memory Fact được lưu có chủ đích có thể đi vào prompt của LLM. Phân vùng theo Device không thay thế xác thực trên mạng không tin cậy.
+Bật *Memory* ở **Hệ thống → Cài đặt hệ thống**, chọn `[memory].vault_dir` trong file nếu cần, sau đó chọn `memory_mode` cho từng Device trong Studio: `off` (tắt), `read` (chỉ đọc), `read_write` (đọc và ghi). Memory Vault tách khỏi Wiki; Memory Fact được lưu có chủ đích có thể đi vào prompt của LLM. Phân vùng theo Device không thay thế xác thực trên mạng không tin cậy.
 
 Thao tác quên chỉ xử lý dữ liệu trong Memory Vault; không xóa Dialogue History, transcript, lịch sử Task hoặc dữ liệu phía provider. Tính năng tự học/ghi nhớ suy diễn không được bật ngầm. Xem [ADR 0135](docs/adr/0135-memory-core-runtime.md).
 

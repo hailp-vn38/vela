@@ -31,7 +31,8 @@ struct AuthState {
     permits: Arc<tokio::sync::Semaphore>,
 }
 pub(super) fn router(state: &AppState) -> Router<AppState> {
-    let sys = if state.config.system_mcp.http.enabled
+    let sys = if state.config.system_mcp.enabled
+        && state.config.system_mcp.http.enabled
         && let Ok(verifier) = auth::Verifier::new(&state.config)
     {
         authenticated_router(state, verifier)

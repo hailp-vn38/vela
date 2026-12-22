@@ -23,21 +23,15 @@ Mỗi role là một ranh giới chính sách và một browser process riêng:
 [browser]
 max_sessions = 4
 acquire_timeout_secs = 10
-
-[browser.crawl]
-kind = "connect"
-endpoint = "http://127.0.0.1:9222"
-
-[browser.site_auth]
-kind = "connect"
-endpoint = "http://127.0.0.1:9223"
 ```
+
+Endpoint của từng role (ví dụ `http://127.0.0.1:9222`) đặt ở **Hệ thống → Cài đặt hệ thống** → *Endpoint trình duyệt*, có hiệu lực sau khi khởi động lại; hai role không dùng chung một endpoint.
 
 Role chưa cấu hình báo `Unavailable` (không lỗi khởi động). `max_sessions` giới hạn số session đồng thời; `acquire_timeout_secs` là thời gian chờ lấy session.
 
 ## 4. Chạy browser
 
-Repo không còn kèm container trình duyệt. Tự chạy một trình duyệt có CDP cho mỗi role (mỗi role một endpoint riêng), chỉ mở trên loopback hoặc mạng nội bộ, rồi đặt `[browser.<role>]` với `kind = "connect"` và `endpoint`. CDP không có xác thực: không publish cổng ra ngoài.
+Repo không còn kèm container trình duyệt. Tự chạy một trình duyệt có CDP cho mỗi role (mỗi role một endpoint riêng), chỉ mở trên loopback hoặc mạng nội bộ, rồi nhập endpoint ở **Hệ thống → Cài đặt hệ thống**. CDP không có xác thực: không publish cổng ra ngoài.
 
 Triển khai chi tiết: [deployment](../operations/deployment.md#4-browser-crawl-site-auth).
 

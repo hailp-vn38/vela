@@ -3,7 +3,8 @@
 use super::{
     AppState, MAX_ASR_TEST_BODY, agents, auth, authenticate, background, deletion, devices,
     history, inference_api, knowledge, llm_gateway, mcp, models, news, notifications,
-    provider_defaults, providers, request_id, speakers, system, templates, transport,
+    provider_defaults, providers, request_id, speakers, system, system_settings, templates,
+    transport,
 };
 use axum::{
     Router,
@@ -31,6 +32,7 @@ pub(in crate::app) fn router(state: AppState) -> Router<AppState> {
         .merge(news::routes())
         .merge(models::routes())
         .merge(provider_defaults::routes())
+        .merge(system_settings::routes())
         .merge(knowledge_routes(Arc::clone(&state.knowledge_write_gate)))
         .merge(wiki_sync_routes())
         .merge(background_routes())

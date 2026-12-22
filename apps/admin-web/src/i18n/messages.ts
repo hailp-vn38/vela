@@ -6,6 +6,7 @@ import { knowledgeMessages } from '@vela/knowledge-ui'
 import { providerSelectMessages } from './provider-select'
 import { systemHubMessages } from './system-hub'
 import { systemPageMessages } from './system-pages'
+import { systemSettingsMessages } from './system-settings'
 import { providerUsageMessages } from './provider-usage'
 import { inferenceApiMessages } from './inference-api'
 
@@ -20,6 +21,7 @@ export const en = {
   ...knowledgeMessages.en,
   ...providerSelectMessages.en,
   ...systemHubMessages.en,
+  ...systemSettingsMessages.en,
   ...systemPageMessages.en,
   ...providerUsageMessages.en,
   ...inferenceApiMessages.en,
@@ -1140,7 +1142,7 @@ export const en = {
   'systemMcp.off': 'Disabled',
   'systemMcp.status': 'Status',
   'systemMcp.description': "Grant tools to Studio Assistant. Changes require a separate Admin confirmation.",
-  'systemMcp.disabled': "System MCP is disabled by deployment configuration.",
+  'systemMcp.disabled': "System MCP is off. Turn it on under System settings.",
   'systemMcp.system_read': "Read system status and resources",
   'systemMcp.mcp_read': "Read MCP metadata",
   'systemMcp.mcp_discover': "Discover MCP tools",
@@ -2741,6 +2743,7 @@ export const vi: Record<MessageKey, MessageValue> = {
   ...knowledgeMessages.vi,
   ...providerSelectMessages.vi,
   ...systemHubMessages.vi,
+  ...systemSettingsMessages.vi,
   ...systemPageMessages.vi,
   ...providerUsageMessages.vi,
   ...inferenceApiMessages.vi,
@@ -3861,7 +3864,7 @@ export const vi: Record<MessageKey, MessageValue> = {
   'systemMcp.off': 'Tắt',
   'systemMcp.status': 'Trạng thái',
   'systemMcp.description': "Cấp quyền công cụ cho Studio Assistant. Thay đổi cần Admin xác nhận riêng.",
-  'systemMcp.disabled': "System MCP đang tắt trong cấu hình triển khai.",
+  'systemMcp.disabled': "System MCP đang tắt. Bật trong Cài đặt hệ thống.",
   'systemMcp.system_read': "Đọc trạng thái và tài nguyên hệ thống",
   'systemMcp.mcp_read': "Đọc thông tin MCP",
   'systemMcp.mcp_discover': "Khám phá công cụ MCP",

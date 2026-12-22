@@ -62,7 +62,8 @@ pub(super) fn with_etag(response: Response, revision: i64) -> Response {
 
 /// GET /speaker-recognition — the server-owned CAM++ extractor and capture limits.
 pub(super) async fn summary(State(state): State<AppState>, _request: Request) -> Response {
-    let config = &state.config.speaker_recognition;
+    let config = state.live_config();
+    let config = &config.speaker_recognition;
     let enrollment = &config.enrollment;
     let runtime = state.speaker_runtime.as_ref();
     Json(json!({

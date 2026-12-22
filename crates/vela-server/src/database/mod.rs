@@ -26,6 +26,7 @@ pub mod provider_runtime_estimates;
 pub(crate) mod providers;
 mod security;
 pub(crate) mod speakers;
+pub(crate) mod system_settings;
 pub(crate) mod templates;
 pub(crate) mod wiki_conversations;
 #[cfg(test)]

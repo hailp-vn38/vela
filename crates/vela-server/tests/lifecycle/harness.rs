@@ -51,7 +51,7 @@ pub fn config(url: String) -> AppConfig {
         workers: WorkersConfig::default(),
         deployment: DeploymentConfig::default(),
         runtime: RuntimeConfig::default(),
-        provider_runtime: None,
+        provider_runtime: Default::default(),
         llm: LlmConfig::default(),
         tts: TtsConfig::default(),
         speech_output: SpeechOutputConfig::default(),

@@ -136,7 +136,7 @@ WebSocket handshake does not guarantee success of the current Agent turn.
 
 ## Read-only System MCP
 
-`[system_mcp] enabled = false` is the default deployment ceiling. Set `enabled = true`
+*System MCP* in **System → System settings** is the deployment ceiling, off by default. Turn it on, restart the server
 and reconnect Studio Assistant to publish six read tools: `system_get_status`,
 `system_get_resources`, `mcp_list_servers`, `mcp_get_server`, `mcp_list_tools`, and
 `mcp_get_agent_bindings`. Only an origin-bound ticket admitted to the managed Virtual
@@ -157,7 +157,7 @@ executes External MCP tools.
 contracts marked `current=false`. `allowed` describes current contract approval;
 `sensitive` is separate, and these fields do not assert that a tool is callable.
 `mcp_get_agent_bindings` returns at most 100 bindings with both binding/server enabled
-states, or a bounded error. All outputs are subject to `llm.max_tool_result_chars`;
+states, or a bounded error. All outputs are subject to the longest tool result in System settings;
 oversized results fail with `tool_result_too_large`, and server lists can be requested
 with a smaller page. An unavailable/stale OS resource snapshot returns a typed error.
 

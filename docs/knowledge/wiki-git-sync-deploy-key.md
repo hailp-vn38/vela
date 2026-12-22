@@ -45,7 +45,7 @@ debounce_sec = 30
 max_file_mb = 50
 ```
 
-Đảm bảo `[wiki]` cũng bật và `vault_dir` trỏ tới vault cần đồng bộ. Sau khi thay đổi config hoặc khóa, khởi động lại server để áp dụng. URL remote không được chứa token hoặc mật khẩu.
+Đảm bảo `[wiki].vault_dir` trỏ tới vault cần đồng bộ. Sau khi thay đổi config hoặc khóa, khởi động lại server để áp dụng. URL remote không được chứa token hoặc mật khẩu.
 
 Để xác nhận runtime image có Git, OpenSSH và có thể đẩy vào bare repository mà không cần mạng, chạy:
 

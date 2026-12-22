@@ -525,7 +525,7 @@ pub fn config_with_external(
         workers: WorkersConfig::default(),
         deployment: DeploymentConfig::default(),
         runtime: RuntimeConfig::default(),
-        provider_runtime: None,
+        provider_runtime: Default::default(),
         provider_health: Default::default(),
         llm: LlmConfig {
             tools,

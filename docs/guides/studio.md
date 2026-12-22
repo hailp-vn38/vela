@@ -30,7 +30,7 @@ Vela Studio (`apps/admin-web`) là giao diện quản trị Vue 3. Tài liệu n
 | Cài đặt Jobs | `/jobs/settings` (`runtime`, `providers`, `agents`, `skills`) | Runtime nền, provider, Sub-Agent, Skills | [jobs-and-skills](jobs-and-skills.md) |
 | Knowledge | `/knowledge` | Cây Wiki, soạn trang, đồ thị, Wiki Chat, sync git | [knowledge-wiki](knowledge-wiki.md) |
 | Memory | `/memory` | Fact theo Device | [memory](memory.md) |
-| System | `/system` (`monitor`, `runtime`, `assistant`, `backup`, `transport`, `mcp`, `notifications`, `security`, `logs`) | Giám sát, runtime provider, Studio Assistant, backup, thông báo, bảo mật, log | [operations/](../operations/) |
+| System | `/system` (`settings`, `monitor`, `runtime`, `assistant`, `backup`, `transport`, `mcp`, `notifications`, `security`, `logs`) | Cài đặt hệ thống, giám sát, runtime provider, Studio Assistant, backup, thông báo, bảo mật, log | [operations/](../operations/) |
 
 Thanh bên gom các mục trên; trang không tồn tại chuyển về `/overview`.
 
@@ -54,7 +54,7 @@ Thanh bên gom các mục trên; trang không tồn tại chuyển về `/overvi
 **Jobs → Tạo job** (Tự do hoặc chọn Recipe) → vào `/jobs/:id` xem cây thực thi, sự kiện, follow-up, tải artifact.
 
 ### 3.5. Xây Wiki
-**Knowledge**: bật `[wiki].enabled`, tải nguồn lên `sources/`, theo dõi Auto-Flow, hỏi bằng Wiki Chat (cần đặt LLM Wiki Chat trong cài đặt Jobs).
+**Knowledge**: bật *Knowledge Wiki* ở **Hệ thống → Cài đặt hệ thống**, tải nguồn lên `sources/`, theo dõi Auto-Flow, hỏi bằng Wiki Chat (cần đặt LLM Wiki Chat trong cài đặt Jobs).
 
 ### 3.6. Sao lưu và khôi phục
 **System → Backup**: xuất bundle/snapshot, kiểm tra (inspect), nhập. Nhớ sao chép riêng khóa credential, Wiki/Memory vault và Task store ([backup](../operations/backup-restore-upgrade.md)).

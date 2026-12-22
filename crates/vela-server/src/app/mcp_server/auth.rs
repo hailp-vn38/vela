@@ -38,8 +38,7 @@ impl Verifier {
     }
     pub(super) fn from_key(config: &AppConfig, key: &str) -> Result<Self, ()> {
         let http = &config.system_mcp.http;
-        if !config.system_mcp.enabled
-            || key.len() < 32
+        if key.len() < 32
             || key == config.api.jwt_secret.expose().trim()
             || key == config.auth.token
             || !valid_https(&http.issuer, false)

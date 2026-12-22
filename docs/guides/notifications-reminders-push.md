@@ -76,10 +76,9 @@ Cho Device **đang thức nhưng không có WebSocket** nhận biết khi nào c
 - Firmware ngắt kênh push trong lúc có Voice Session và nối lại khi phiên đóng.
 - Tắt mặc định; khi tắt, OTA/scheduler/đồng bộ giữ nguyên hành vi cũ.
 
-**Cấu hình:** hai tài khoản broker tĩnh (một cho server, một chung cho Device và Web Assistant). Đầy đủ khóa: [configuration.md](../reference/configuration.md#device_push) và [device-push-mqtt-setup.md](../device-push-mqtt-setup.md) (HiveMQ Cloud, Mosquitto, ACL).
+**Cấu hình** (**Hệ thống → Cài đặt hệ thống** → *Device Push*, cần khởi động lại): hai tài khoản broker tĩnh (một cho server, một chung cho Device và Web Assistant). Đầy đủ khóa: [configuration.md](../reference/configuration.md#cài-đặt-trên-admin-web) và [device-push-mqtt-setup.md](../device-push-mqtt-setup.md) (HiveMQ Cloud, Mosquitto, ACL).
 
 ```toml
-[device_push]
 enabled = true
 broker_url = "mqtts://<host>:8883"
 broker_username = "vela-server"      # password: VOICE_DEVICE_PUSH_BROKER_PASSWORD
@@ -110,7 +109,7 @@ Chạy broker: profile Compose `push` (Mosquitto) hoặc broker ngoài ([deploym
 | --- | --- |
 | Reminder không phát | Agent chưa `reminders_enabled`; Device chưa online và chưa bật Device Push; xem trạng thái đồng bộ mục đó |
 | Reminder `expired` | Quá 3 lần thử hoặc trễ > 24 giờ; kiểm tra `reminder.played` có về không |
-| Device không nhận Wake Signal | `device_push.enabled`; credential/ACL broker; firmware nối lại sau phiên; `endpoint` đúng cổng TLS |
+| Device không nhận Wake Signal | Device Push đã bật chưa; credential/ACL broker; firmware nối lại sau phiên; `endpoint` đúng cổng TLS |
 | OTA không có khối `push` | Tính năng tắt hoặc Device chưa đăng ký |
 | Không gửi được Telegram/Zalo | Token kênh, dùng `…/channels/{channel}/test`; trạng thái outbox `failed` |
 | Presence luôn `unknown` | Device Push tắt hoặc firmware chưa gửi Presence Beat |

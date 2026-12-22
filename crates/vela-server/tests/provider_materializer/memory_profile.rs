@@ -99,6 +99,6 @@ idle_ttl_ms=600000
     )
     .unwrap();
     assert!(runtime.estimated_peak_bytes.is_empty());
-    config.provider_runtime = Some(runtime);
+    config.provider_runtime = runtime;
     config.validate().unwrap();
 }

@@ -4,7 +4,7 @@ System MCP exposes bounded, secret-free system and External MCP management infor
 
 ## Studio Assistant grants
 
-`[system_mcp] enabled = false` is the deployment ceiling. Enable it to opt in. One revisioned database record controls `system_read`, `mcp_read`, `mcp_discover`, and `mcp_manage_request`. On first use, the two read grants inherit the deployment flag; discovery and proposals default to false. Later deployment changes never overwrite this record.
+*System MCP* in **System → System settings** is the deployment ceiling. It is off by default; turn it on and restart the server to opt in. One revisioned database record controls `system_read`, `mcp_read`, `mcp_discover`, and `mcp_manage_request`. On first use, the two read grants inherit the deployment flag; discovery and proposals default to false. Later deployment changes never overwrite this record.
 
 System → Studio Assistant → System MCP edits these grants through authenticated Admin HTTP. Revoking a grant closes affected Voice Sessions and prevents further calls. New grants require reconnecting to receive a new catalog. Physical Devices never receive these tools.
 
@@ -32,9 +32,6 @@ Both POST routes require Admin bearer and trusted Origin before touching the reg
 The HTTP route is absent by default. Opt in with a dedicated key supplied through `VOICE_SYSTEM_MCP_JWT_KEY` (at least 32 random bytes encoded as a secret string, distinct from Admin and Voice tokens):
 
 ```toml
-[system_mcp]
-enabled = true
-
 [system_mcp.http]
 enabled = true
 issuer = "https://auth.example.com"

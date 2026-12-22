@@ -66,7 +66,7 @@ public_ws_url="ws://127.0.0.1:0/voice/v1/"
             enabled,
             state.system_status(),
             state.system_metrics.clone(),
-            max_result_chars,
+            move || max_result_chars,
         )),
         context,
         db,

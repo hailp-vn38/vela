@@ -73,7 +73,7 @@ Kết quả test không tự thay đổi binding hay duyệt tool. Các nguyên 
 
 ## 7. Provider Runtime Manager
 
-Bộ quản lý runtime có giới hạn (`[provider_runtime]`, tùy chọn) nạp provider theo nhu cầu với giới hạn bộ nhớ, hàng chờ và TTL nhàn rỗi; cần đo từng adapter trên máy thật trước khi bật ([configuration.md](../reference/configuration.md#provider_runtime-tùy-chọn)). Có nó, test provider cold/unbound và binding config instance mới hoạt động. Phiên giữ phiên bản provider chính xác từ lúc admit đến hết phiên, nên đổi cấu hình chỉ áp dụng cho phiên mới.
+Bộ quản lý runtime luôn bật, nạp provider theo nhu cầu với giới hạn bộ nhớ, hàng chờ và TTL nhàn rỗi; `[provider_runtime]` chỉ để ghi đè giới hạn ([configuration.md](../reference/configuration.md#provider_runtime-tùy-chọn)). Nhờ đó test provider cold/unbound và binding config instance mới hoạt động. Phiên giữ phiên bản provider chính xác từ lúc admit đến hết phiên, nên đổi cấu hình chỉ áp dụng cho phiên mới.
 
 ## 8. Giới hạn chạy đồng thời
 

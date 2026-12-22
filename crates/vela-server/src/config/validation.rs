@@ -23,6 +23,8 @@ pub enum BenchmarkTarget {
 
 impl AppConfig {
     pub fn load(path: impl AsRef<Path>) -> Result<Self, ConfigError> {
+        let path = path.as_ref();
+        super::moved::reject_moved_keys(&fs::read_to_string(path)?)?;
         let config = Self::parse_and_resolve(path)?;
         config.validate()?;
         Ok(config)
@@ -104,18 +106,11 @@ impl AppConfig {
                 }
             };
         }
-        if let Ok(enabled) = std::env::var("VOICE_INFERENCE_API_ENABLED")
-            && !enabled.trim().is_empty()
-        {
-            self.api.inference_api_enabled = match enabled.trim() {
-                "true" | "1" => true,
-                "false" | "0" => false,
-                _ => {
-                    return Err(ConfigError::Validation(
-                        "invalid VOICE_INFERENCE_API_ENABLED".into(),
-                    ));
-                }
-            };
+        if std::env::var_os("VOICE_INFERENCE_API_ENABLED").is_some() {
+            tracing::warn!(
+                deprecated_env = "VOICE_INFERENCE_API_ENABLED",
+                "VOICE_INFERENCE_API_ENABLED is no longer used; turn the Inference API on under System settings on the Admin web"
+            );
         }
         if let Ok(secret) = std::env::var("VOICE_ADMIN_JWT_SECRET")
             && !secret.is_empty()
@@ -238,35 +233,68 @@ impl AppConfig {
         validate_speaker_recognition(self)?;
         validate_shutdown(self)?;
         crate::app::mcp_server::validate(self)?;
-        if let Some(runtime) = &self.provider_runtime {
-            if !(1000..=120_000).contains(&runtime.startup_timeout_ms) {
-                return Err(ConfigError::Validation(
-                    "invalid provider startup timeout".into(),
-                ));
-            }
-            runtime
-                .limits
-                .validate()
-                .map_err(|_| ConfigError::Validation("invalid provider runtime limits".into()))?;
-            if runtime.estimated_peak_bytes.len() > 64
-                || runtime.estimated_peak_bytes.values().any(|bytes| {
-                    *bytes == 0
-                        || runtime
-                            .limits
-                            .max_resident_bytes
-                            .is_some_and(|cap| *bytes > cap)
-                })
-            {
-                return Err(ConfigError::Validation(
-                    "invalid provider runtime measured estimates".into(),
-                ));
-            }
+        let runtime = &self.provider_runtime;
+        runtime
+            .limits
+            .validate()
+            .map_err(|_| ConfigError::Validation("invalid provider runtime limits".into()))?;
+        if runtime.estimated_peak_bytes.len() > 64
+            || runtime.estimated_peak_bytes.values().any(|bytes| {
+                *bytes == 0
+                    || runtime
+                        .limits
+                        .max_resident_bytes
+                        .is_some_and(|cap| *bytes > cap)
+            })
+        {
+            return Err(ConfigError::Validation(
+                "invalid provider runtime measured estimates".into(),
+            ));
         }
         Ok(())
     }
 
     pub fn max_capture_frames(&self) -> usize {
-        (self.audio.max_utterance_ms / u64::from(self.audio.frame_ms)) as usize
+        (self.audio.max_utterance_ms / crate::config::AUDIO_FRAME_MS) as usize
+    }
+}
+
+/// The checks a System settings section can break, run on the config with the section applied.
+pub(super) fn validate_section(
+    config: &AppConfig,
+    section: super::system_settings::Section,
+) -> Result<(), ConfigError> {
+    use super::system_settings::Section;
+    let invalid = |message: &str| Err(ConfigError::Validation(message.into()));
+    match section {
+        Section::Conversation => {
+            if !(1..=500).contains(&config.llm.max_history_messages)
+                || !(256..=100_000).contains(&config.llm.max_tool_result_chars)
+                || config.mcp.tool_policy.len() > 64
+            {
+                return invalid(
+                    "history must be 1..=500 messages, a tool result 256..=100000 characters and tool policies at most 64",
+                );
+            }
+            validate_capacity(config)
+        }
+        Section::Speaker => validate_speaker_recognition(config),
+        Section::DeviceEnrollment | Section::History => validate_database(config),
+        Section::DevicePush => validate_device_push(config),
+        Section::Browser => validate_browser(config),
+        Section::Features => {
+            if !config.orchestrator.valid() {
+                return invalid("invalid Orchestrator configuration");
+            }
+            if !config.wiki.valid() {
+                return invalid("invalid Wiki configuration");
+            }
+            if !config.memory.valid() {
+                return invalid("invalid Memory configuration");
+            }
+            validate_vision(config)?;
+            crate::app::mcp_server::validate(config)
+        }
     }
 }
 
@@ -374,20 +402,16 @@ fn validate_speaker_recognition(config: &AppConfig) -> Result<(), ConfigError> {
         || speaker.similarity_threshold == 0.0
         || !(1..=4096).contains(&speaker.max_speakers)
         || !(1..=256).contains(&speaker.max_candidates_per_agent)
-        || !(1..=16).contains(&speaker.max_voiceprint_spaces_per_speaker)
     {
         return Err(ConfigError::Validation(
             "speaker_recognition bounds are invalid".into(),
         ));
     }
     let enrollment = &speaker.enrollment;
-    if !(1..=8).contains(&enrollment.min_samples)
-        || !(enrollment.min_samples..=8).contains(&enrollment.max_samples)
-        || !(500..=60_000).contains(&enrollment.min_clip_ms)
+    if !(500..=60_000).contains(&enrollment.min_clip_ms)
         || !(enrollment.min_clip_ms..=60_000).contains(&enrollment.max_clip_ms)
         || !(250..=60_000).contains(&enrollment.min_speech_ms)
         || enrollment.min_speech_ms > enrollment.max_clip_ms
-        || !(60_000..=86_400_000).contains(&enrollment.ttl_ms)
         || !(1..=256).contains(&enrollment.max_open_enrollments)
         || !(16 * 1024..=4 * 1024 * 1024).contains(&enrollment.max_audio_body_bytes)
     {
@@ -484,20 +508,20 @@ fn validate_database(config: &AppConfig) -> Result<(), ConfigError> {
                     .into(),
             ));
         }
-        if !(60..=3_600).contains(&enrollment.code_ttl_seconds)
-            || !(enrollment.code_ttl_seconds..=604_800).contains(&enrollment.retention_seconds)
-            || !(10..=3_600).contains(&enrollment.cleanup_interval_seconds)
-            || !(1..=10_000).contains(&enrollment.max_pending)
-            || !(1..=128).contains(&enrollment.ws_max_connections)
-            || !(30..=600).contains(&enrollment.ws_timeout_seconds)
-            || !(1_000..=10_000).contains(&enrollment.ws_poll_interval_ms)
-            || !(30..=300).contains(&enrollment.ws_prompt_repeat_seconds)
-            || enrollment.prompt_assets_dir.as_os_str().is_empty()
-        {
-            return Err(ConfigError::Validation(
-                "database.devices.enrollment bounds are invalid".into(),
-            ));
-        }
+    }
+    if !(60..=3_600).contains(&enrollment.code_ttl_seconds)
+        || !(enrollment.code_ttl_seconds..=604_800).contains(&enrollment.retention_seconds)
+        || !(10..=3_600).contains(&enrollment.cleanup_interval_seconds)
+        || !(1..=10_000).contains(&enrollment.max_pending)
+        || !(1..=128).contains(&enrollment.ws_max_connections)
+        || !(30..=600).contains(&enrollment.ws_timeout_seconds)
+        || !(1_000..=10_000).contains(&enrollment.ws_poll_interval_ms)
+        || !(30..=300).contains(&enrollment.ws_prompt_repeat_seconds)
+        || enrollment.prompt_assets_dir.as_os_str().is_empty()
+    {
+        return Err(ConfigError::Validation(
+            "database.devices.enrollment bounds are invalid".into(),
+        ));
     }
     // Retention is a property of the archive rather than of capture, so its bounds hold whether
     // capture is on or off.  `0` is refused alongside an out-of-range value: an unbounded
@@ -598,22 +622,13 @@ fn validate_transport(config: &AppConfig) -> Result<(), ConfigError> {
 
 fn validate_audio(config: &AppConfig) -> Result<(), ConfigError> {
     let audio = &config.audio;
-    if audio.input_sample_rate != 16_000
-        || audio.output_sample_rate != 24_000
-        || audio.channels != 1
-        || audio.frame_ms != 60
-    {
-        return Err(ConfigError::Validation(
-            "V1 requires canonical audio: uplink 16 kHz, downlink 24 kHz, mono, 60 ms".into(),
-        ));
-    }
     if !(1_000..=120_000).contains(&audio.max_utterance_ms)
         || !audio
             .max_utterance_ms
-            .is_multiple_of(u64::from(audio.frame_ms))
+            .is_multiple_of(crate::config::AUDIO_FRAME_MS)
     {
         return Err(ConfigError::Validation(
-            "audio.max_utterance_ms must be 1000..=120000 and divisible by frame_ms".into(),
+            "audio.max_utterance_ms must be 1000..=120000 and divisible by the 60 ms frame".into(),
         ));
     }
     Ok(())
@@ -1090,11 +1105,6 @@ fn validate_speech_output(config: &AppConfig) -> Result<(), ConfigError> {
 }
 
 fn validate_deployment(config: &AppConfig) -> Result<(), ConfigError> {
-    if config.deployment.profile.is_empty() {
-        return Err(ConfigError::Validation(
-            "deployment profile must be set".into(),
-        ));
-    }
     if config.runtime.onnx.library.as_os_str().is_empty() {
         return Err(ConfigError::Validation(
             "runtime.onnx.library must be set".into(),

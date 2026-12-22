@@ -1,4 +1,4 @@
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::{
     net::SocketAddr,
     path::{Path, PathBuf},
@@ -7,7 +7,9 @@ use url::Url;
 
 mod legacy_llm;
 mod memory;
+mod moved;
 mod orchestrator_wiki;
+pub(crate) mod system_settings;
 mod validation;
 pub use browser::{BrowserConfig, BrowserEndpointConfig};
 pub use memory::MemorySectionConfig;
@@ -41,7 +43,7 @@ pub struct AppConfig {
     #[serde(default)]
     pub runtime: RuntimeConfig,
     #[serde(default)]
-    pub provider_runtime: Option<ProviderRuntimeConfig>,
+    pub provider_runtime: ProviderRuntimeConfig,
     #[serde(default)]
     pub provider_health: ProviderHealthConfig,
     #[serde(default)]
@@ -149,17 +151,11 @@ pub struct SpeakerRecognitionConfig {
     pub max_speakers: usize,
     #[serde(default = "default_speaker_max_candidates_per_agent")]
     pub max_candidates_per_agent: usize,
-    #[serde(default = "default_speaker_max_voiceprint_spaces")]
-    pub max_voiceprint_spaces_per_speaker: usize,
     #[serde(default)]
     pub enrollment: SpeakerEnrollmentConfig,
     /// Live WS quality and ASR/Speaker join, independent of Enrollment quality.
     #[serde(default)]
     pub observe: SpeakerObserveConfig,
-    /// Fixed deployment path of the calibration catalog reloaded by the Admin route. Never
-    /// supplied per request; absent means reloads report `speaker_catalog_unavailable`.
-    #[serde(default)]
-    pub calibration_source: Option<PathBuf>,
 }
 
 impl Default for SpeakerRecognitionConfig {
@@ -168,10 +164,8 @@ impl Default for SpeakerRecognitionConfig {
             similarity_threshold: default_speaker_similarity_threshold(),
             max_speakers: default_speaker_max_speakers(),
             max_candidates_per_agent: default_speaker_max_candidates_per_agent(),
-            max_voiceprint_spaces_per_speaker: default_speaker_max_voiceprint_spaces(),
             enrollment: SpeakerEnrollmentConfig::default(),
             observe: SpeakerObserveConfig::default(),
-            calibration_source: None,
         }
     }
 }
@@ -205,10 +199,6 @@ impl Default for SpeakerObserveConfig {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SpeakerEnrollmentConfig {
-    #[serde(default = "default_speaker_min_samples")]
-    pub min_samples: usize,
-    #[serde(default = "default_speaker_max_samples")]
-    pub max_samples: usize,
     #[serde(default = "default_speaker_min_clip_ms")]
     pub min_clip_ms: u64,
     #[serde(default = "default_speaker_max_clip_ms")]
@@ -218,9 +208,6 @@ pub struct SpeakerEnrollmentConfig {
     /// Longest window the extractor will consume; the speechiest span of a longer clip is used.
     #[serde(default = "default_speaker_max_window_ms")]
     pub max_window_ms: u64,
-    /// Draft lifetime. Expired drafts are swept at startup and every five minutes.
-    #[serde(default = "default_speaker_enrollment_ttl_ms")]
-    pub ttl_ms: u64,
     /// Process-wide cap on open (collecting) drafts.
     #[serde(default = "default_speaker_max_open_enrollments")]
     pub max_open_enrollments: usize,
@@ -232,13 +219,10 @@ pub struct SpeakerEnrollmentConfig {
 impl Default for SpeakerEnrollmentConfig {
     fn default() -> Self {
         Self {
-            min_samples: default_speaker_min_samples(),
-            max_samples: default_speaker_max_samples(),
             min_clip_ms: default_speaker_min_clip_ms(),
             max_clip_ms: default_speaker_max_clip_ms(),
             min_speech_ms: default_speaker_min_speech_ms(),
             max_window_ms: default_speaker_max_window_ms(),
-            ttl_ms: default_speaker_enrollment_ttl_ms(),
             max_open_enrollments: default_speaker_max_open_enrollments(),
             max_audio_body_bytes: default_speaker_max_audio_body_bytes(),
         }
@@ -667,7 +651,7 @@ impl Default for AsrWorkerConfig {
     }
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DeploymentConfig {
     #[serde(default)]
@@ -675,18 +659,6 @@ pub struct DeploymentConfig {
     /// Explicit process-wide one-voice-pipeline pilot admission.
     #[serde(default)]
     pub speaker_pilot: bool,
-    #[serde(default)]
-    pub profile: String,
-}
-
-impl Default for DeploymentConfig {
-    fn default() -> Self {
-        Self {
-            profile: "development-noncommercial".into(),
-            speaker_pilot: false,
-            credential_keys_file: None,
-        }
-    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -849,7 +821,7 @@ pub struct ExternalMcpNetworkConfig {
     pub allowed_hosts: Vec<String>,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum McpResultDelivery {
     #[default]
@@ -858,7 +830,7 @@ pub enum McpResultDelivery {
     Silent,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct McpToolPolicy {
     pub name: String,
@@ -1015,7 +987,7 @@ pub struct EnrollmentConfig {
     pub prompt_assets_dir: PathBuf,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum EnrollmentTransport {
     #[default]
@@ -1260,16 +1232,12 @@ pub struct AuthConfig {
     pub token: String,
 }
 
+/// Frame length of the fixed V1 audio profile (ADR 0021), which is not configurable.
+pub const AUDIO_FRAME_MS: u64 = 60;
+
 #[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct AudioConfig {
-    #[serde(default = "default_input_rate")]
-    pub input_sample_rate: u32,
-    #[serde(default = "default_output_rate")]
-    pub output_sample_rate: u32,
-    #[serde(default = "default_channels")]
-    pub channels: u8,
-    #[serde(default = "default_frame_ms")]
-    pub frame_ms: u16,
     #[serde(default = "default_max_utterance_ms")]
     pub max_utterance_ms: u64,
 }
@@ -1277,10 +1245,6 @@ pub struct AudioConfig {
 impl Default for AudioConfig {
     fn default() -> Self {
         Self {
-            input_sample_rate: default_input_rate(),
-            output_sample_rate: default_output_rate(),
-            channels: default_channels(),
-            frame_ms: default_frame_ms(),
             max_utterance_ms: default_max_utterance_ms(),
         }
     }
@@ -1315,12 +1279,13 @@ impl Default for WebsocketConfig {
 }
 
 #[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct LimitsConfig {
-    #[serde(default = "default_queue_capacity")]
+    #[serde(default = "default_session_event_queue")]
     pub session_event_queue: usize,
     #[serde(default = "default_queue_capacity")]
     pub outbound_control_queue: usize,
-    #[serde(default = "default_queue_capacity")]
+    #[serde(default = "default_urgent_control_queue")]
     pub urgent_control_queue: usize,
     #[serde(default = "default_queue_capacity")]
     pub outbound_audio_queue: usize,
@@ -1337,9 +1302,9 @@ pub struct LimitsConfig {
 impl Default for LimitsConfig {
     fn default() -> Self {
         Self {
-            session_event_queue: default_queue_capacity(),
+            session_event_queue: default_session_event_queue(),
             outbound_control_queue: default_queue_capacity(),
-            urgent_control_queue: default_queue_capacity(),
+            urgent_control_queue: default_urgent_control_queue(),
             outbound_audio_queue: default_queue_capacity(),
             max_active_turns: default_max_active_turns(),
             llm_concurrency: default_llm_concurrency(),
@@ -1378,15 +1343,13 @@ impl Default for VisionConfig {
 
 /// Provider runtime limits and optional per-adapter memory estimate overrides. An adapter
 /// without an override uses the default declared in its registration.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProviderRuntimeConfig {
     #[serde(flatten)]
     pub limits: crate::services::provider_runtime::RuntimeLimits,
     #[serde(default)]
     pub estimated_peak_bytes: std::collections::HashMap<String, u64>,
-    #[serde(default = "default_provider_startup_timeout_ms")]
-    pub startup_timeout_ms: u64,
 }
 
 /// Probe scheduling policy for Provider Health. Durations use compact strings such as `5m`.
@@ -1437,10 +1400,6 @@ fn parse_provider_health_duration(value: &str) -> Option<std::time::Duration> {
         _ => return None,
     };
     (seconds > 0).then(|| std::time::Duration::from_secs(seconds))
-}
-
-fn default_provider_startup_timeout_ms() -> u64 {
-    60_000
 }
 
 fn default_runtime_threads() -> std::collections::BTreeMap<String, i32> {

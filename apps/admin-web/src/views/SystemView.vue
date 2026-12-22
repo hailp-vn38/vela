@@ -15,6 +15,7 @@ import {
   Server,
   RefreshCcw,
   ShieldCheck,
+  SlidersHorizontal,
   Terminal,
   Workflow,
 } from '@lucide/vue'
@@ -118,6 +119,8 @@ const moduleGroups = computed(() => [
   {
     number: '03', title: 'system.deck.operations' as const, description: 'system.deck.operationsDesc' as const,
     modules: [
+      { id: 'settings', testId: 'system-open-settings', icon: SlidersHorizontal, title: 'system.settings.title' as const,
+        description: 'system.settings.cardDesc' as const, detail: '' },
       { id: 'transport', testId: 'system-open-transport', icon: Workflow, title: 'system.deck.transport' as const,
         description: 'system.hub.transportDesc' as const, detail: `Rust / Axum · PID ${current.value?.process.pid ?? '—'}` },
       { id: 'security', testId: 'system-open-security', icon: ShieldCheck, title: 'system.hub.securityTitle' as const,

@@ -276,7 +276,7 @@ Vela $version is $([[ -n $start ]] && echo running || echo ready to start) in $d
   Devices  ws://$host:$port/voice/v1/
 
 Next:
-  1. Edit $dir/docker/config.prod.toml: LLM provider key and model, server.public_ws_url.
+  1. Check server.public_ws_url in $dir/docker/config.prod.toml.
   2. Apply it: cd $dir && docker compose up -d --force-recreate server
   Logs: cd $dir && docker compose logs -f --tail 100
   Back up $dir/docker/credential-keys.json and $dir/data.

@@ -15,7 +15,7 @@ Crawl chạy tất định theo lịch riêng của server, **không tốn lư�
 
 ## 2. Điều kiện
 
-- Bật Wiki (`[wiki].enabled`) để có nơi ghi `sources/crawl/<flow_id>/`.
+- Bật *Knowledge Wiki* ở **Hệ thống → Cài đặt hệ thống** để có nơi ghi `sources/crawl/<flow_id>/`.
 - Nếu flow cần render JS hoặc đăng nhập bằng form: cấu hình role browser `crawl` / `site_auth` (xem [deployment](../operations/deployment.md#4-browser-crawl-site-auth)). Flow `render = "never"` chỉ dùng HTTP, không cần browser.
 - Khóa credential nếu flow có credential.
 
@@ -158,7 +158,7 @@ Ghi nguyên tử (file tạm ẩn rồi rename) để Wiki Auto-Flow không đ�
 | Nhận trang login làm nội dung | Thiếu `login_url`/`verify.not_redirect_to` hoặc `verify` sai |
 | Báo browser `Unavailable` | Role chưa cấu hình hoặc endpoint CDP không với tới |
 | Trang trống | Đổi `render` sang `when_empty`; kiểm `content_selector` |
-| Không có file trong Wiki | `wiki.enabled`, flow `enabled`, xem `crawl_runs` và `stop_reason` |
+| Không có file trong Wiki | Knowledge Wiki đã bật chưa, flow `enabled`, xem `crawl_runs` và `stop_reason` |
 | Bị chặn / quá chậm | Tăng `min_host_delay_ms`; kiểm robots và điều khoản site |
 
 Xem thêm [troubleshooting](../operations/troubleshooting.md).

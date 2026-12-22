@@ -200,7 +200,7 @@ pub(super) async fn admit(
     if !state.admission_gate().is_open() {
         return Err(Rejection::ShuttingDown);
     }
-    let config = &state.config;
+    let config = &state.live_config();
     let (device_id, client_id) = protocol_identity(headers, query)?;
     let assistant_auth = state.web_assistant.clone();
     let mut device = lookup_device(state, device_id).await?;
@@ -487,7 +487,7 @@ async fn resolve_system_mcp(
     Some(crate::tools::host::HostRoute::system(
         core.clone(),
         context,
-        state.config.llm.max_tool_result_chars,
+        state.live_config().llm.max_tool_result_chars,
     ))
 }
 

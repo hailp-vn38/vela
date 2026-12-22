@@ -16,10 +16,9 @@ Broker xác thực hai tài khoản tĩnh do người vận hành quản lý. Br
 
 ## Cấu hình server
 
-Trong `config.toml` khi chạy server native, hoặc `docker/config.prod.toml` khi chạy production bằng Compose:
+Đặt ở **Hệ thống → Cài đặt hệ thống** → *Device Push*, rồi khởi động lại server ([ADR 0173](adr/0173-system-settings-on-the-admin-web.md)). Tên trường dưới đây là tên trong Admin API (`PUT /api/admin/system/settings/device_push`); ví dụ:
 
 ```toml
-[device_push]
 enabled = true
 keepalive_seconds = 60
 presence_interval_seconds = 60
@@ -27,12 +26,12 @@ presence_interval_seconds = 60
 # Login server dùng để publish Wake Signal và subscribe Presence Beat.
 broker_url = "mqtts://cluster.example.hivemq.cloud:8883"
 broker_username = "vela-server"
-# Đặt broker_password bằng VOICE_DEVICE_PUSH_BROKER_PASSWORD.
+# broker_password: nhập trên web, hoặc VOICE_DEVICE_PUSH_BROKER_PASSWORD.
 
 # Login chung được gửi trong OTA và API credential của Web Assistant.
 endpoint = "cluster.example.hivemq.cloud:8883"
 client_username = "vela-device"
-# Đặt client_password bằng VOICE_DEVICE_PUSH_CLIENT_PASSWORD.
+# client_password: nhập trên web, hoặc VOICE_DEVICE_PUSH_CLIENT_PASSWORD.
 web_endpoint = "wss://cluster.example.hivemq.cloud:8884/mqtt"
 ```
 
@@ -49,11 +48,11 @@ web_endpoint = "wss://cluster.example.hivemq.cloud:8884/mqtt"
 | `keepalive_seconds` | Không | Keepalive MQTT, mặc định `60`, hợp lệ trong `10..=3600`. |
 | `presence_interval_seconds` | Không | Chu kỳ Presence Beat, mặc định `60`; `0` tắt Presence Beat, nếu bật phải từ `15` giây trở lên. |
 
-Khi `enabled = true`, thiếu một trong sáu khoá bắt buộc hoặc để trống mật khẩu sẽ làm validation thất bại khi server khởi động. `broker_url` phải dùng scheme `mqtt` hoặc `mqtts` nếu có scheme; TLS luôn xác thực chứng chỉ theo hostname, không có tuỳ chọn bỏ qua kiểm tra.
+Khi `enabled = true`, thiếu một trong sáu khoá bắt buộc hoặc để trống mật khẩu thì không lưu được. `broker_url` phải dùng scheme `mqtt` hoặc `mqtts` nếu có scheme; TLS luôn xác thực chứng chỉ theo hostname, không có tuỳ chọn bỏ qua kiểm tra.
 
 ### Đặt mật khẩu
 
-Đặt hai biến môi trường cho tiến trình server; mật khẩu từ môi trường ghi đè giá trị TOML khi khác rỗng:
+Nhập trên web (được mã hóa trong DB, cần khóa credential), hoặc đặt hai biến môi trường cho tiến trình server. Biến khác rỗng thắng giá trị đã lưu:
 
 ```sh
 export VOICE_DEVICE_PUSH_BROKER_PASSWORD='...'
@@ -64,7 +63,7 @@ Trong production Compose, hai biến nằm trong `docker/secrets.env`, file đư
 
 Nâng cấp từ cấu hình cũ:
 
-1. Xoá `secret = ...` khỏi `[device_push]`; `DevicePushConfig` từ chối khoá này.
+1. Xoá cả mục `[device_push]` khỏi file config; còn mục này thì server không khởi động. Nhập lại các giá trị trên web.
 2. Bỏ `VOICE_DEVICE_PUSH_SECRET`. Nếu biến cũ vẫn còn, server chỉ ghi cảnh báo; biến đó không cấp credential.
 3. Tạo tài khoản broker riêng cho server và client, đặt `broker_username`/`client_username` cùng hai mật khẩu mới.
 4. Cập nhật ACL ở broker để khớp hai tài khoản. Client password mới được cấp ở lần OTA/API credential tiếp theo.
@@ -78,7 +77,7 @@ Nâng cấp từ cấu hình cũ:
 3. Xoá `docker/mosquitto/password_file`, rồi chạy lại `install.sh` với `--dir <thư mục cài> --version <tag đang dùng>`. Script tạo lại hash cho cả hai tài khoản từ các giá trị hiện có trong `docker/secrets.env`.
 4. Khởi động lại server và Mosquitto. Với production Compose: `COMPOSE_PROFILES=push docker compose up -d` trong thư mục cài.
 
-Lần OTA hoặc API credential kế tiếp sẽ gửi password mới cho client. Với HiveMQ Cloud, thay `client_password` ở Access Management và cấu hình server; không có `password_file` để cập nhật.
+Lần OTA hoặc API credential kế tiếp sẽ gửi password mới cho client. Với HiveMQ Cloud, thay `client_password` ở Access Management và ở **Hệ thống → Cài đặt hệ thống**; không có `password_file` để cập nhật.
 
 `presence_interval_seconds` giữ nguyên quy tắc cũ. Chỉ Device vật lý đã đăng ký và đang được cho phép mới được server tính Presence Beat; beat từ Device bị chặn, chưa đăng ký hoặc Web Assistant bị bỏ qua sau lần làm mới chỉ mục kế tiếp (tối đa 30 giây khi có beat).
 
@@ -89,7 +88,7 @@ HiveMQ có hướng dẫn chính thức về [tạo broker và credentials](http
 1. Tạo cluster HiveMQ Cloud và tạo **hai** user/password độc lập: một cho server và một cho client.
 2. Cấu hình quyền theo các topic MQTT dưới đây. Dùng topic filter wildcard `+`; không cấp quyền `#` nếu broker cho phép giới hạn hẹp hơn.
 3. Lấy hostname cluster từ console. HiveMQ Cloud nhận MQTT/TLS trên `8883` và WebSocket/TLS trên `8884` với path `/mqtt`.
-4. Đặt sáu giá trị kết nối trong `[device_push]` như ví dụ ở trên, và đặt password vào hai biến môi trường.
+4. Đặt sáu giá trị kết nối ở **Hệ thống → Cài đặt hệ thống** → *Device Push* như ví dụ ở trên.
 5. Khởi động server bình thường. Có thể chạy native bằng lệnh hiện có, ví dụ `VELA_CONFIG=config.toml cargo run --locked -p vela-server --bin vela-server`; broker không cần địa chỉ hay cổng của server.
 
 | Tài khoản | Quyền cần cấp |

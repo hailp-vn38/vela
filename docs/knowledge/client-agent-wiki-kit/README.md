@@ -44,9 +44,6 @@ client-agent-wiki-kit/
 **Bước 1 — bật MCP trên server** (`config.toml`):
 
 ```toml
-[wiki]
-enabled = true
-
 [wiki.mcp]
 enabled = true
 path = "/mcp/knowledge"

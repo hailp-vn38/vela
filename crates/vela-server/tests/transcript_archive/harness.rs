@@ -257,7 +257,7 @@ pub fn config(url: String, history: DatabaseHistoryConfig) -> AppConfig {
         workers: WorkersConfig::default(),
         deployment: DeploymentConfig::default(),
         runtime: RuntimeConfig::default(),
-        provider_runtime: None,
+        provider_runtime: Default::default(),
         provider_health: Default::default(),
         llm: LlmConfig::default(),
         tts: TtsConfig::default(),

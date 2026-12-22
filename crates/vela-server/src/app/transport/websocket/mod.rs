@@ -32,7 +32,7 @@ pub(crate) async fn handler(
     let _pre_upgrade_timer = metrics
         .as_ref()
         .map(|metrics| metrics.timer(RuntimePhase::WsPreUpgrade));
-    let config = state.config.clone();
+    let config = state.live_config();
     let bearer_auth_enabled = !config.auth.token.is_empty();
     // Registered before anything else happens, so the drain can observe and close a connection
     // even if it never reaches the handshake.  The handle is moved into the socket task, which is

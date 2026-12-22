@@ -1,6 +1,6 @@
 # Tham chiếu cấu hình
 
-Nguồn: [`config.example.toml`](../../config.example.toml) và `crates/vela-server/src/config/`. Cột "Mẫu" là giá trị trong file mẫu, không nhất thiết là mặc định trong mã khi khóa bị bỏ. Khóa không được nhận dạng hoặc đã bị gỡ (ví dụ `database.enabled`, `database.devices.admission_enabled`) làm startup thất bại.
+Nguồn: [`config.example.toml`](../../config.example.toml) và `crates/vela-server/src/config/`. File chỉ cần khai báo giá trị khác mặc định: bắt buộc duy nhất `server.bind` và `server.public_ws_url`. Cột "Mẫu" là mặc định trong mã, trừ khi ghi chú khác. Khóa không được nhận dạng hoặc đã bị gỡ (ví dụ `database.enabled`, `database.devices.admission_enabled`) làm startup thất bại.
 
 Đường dẫn file cấu hình: biến môi trường `VELA_CONFIG`, mặc định `config.toml` ở thư mục chạy. Tên biến `VELA_*` cũ còn được đọc dưới dạng `VOICE_AGENT_*`.
 
@@ -15,17 +15,32 @@ Nguồn: [`config.example.toml`](../../config.example.toml) và `crates/vela-ser
 | `VOICE_DATABASE_URL` | `database.url` |
 | `VOICE_ADMIN_ENABLED` | `api.enabled` (`true`/`false`) |
 | `VOICE_ADMIN_JWT_SECRET` | `api.jwt_secret` |
-| `VOICE_INFERENCE_API_ENABLED` | `api.inference_api_enabled` |
 | `VOICE_ONNX_RUNTIME_LIB` | `runtime.onnx.library` |
 | `VOICE_SYSTEM_MCP_JWT_KEY` | Khóa JWT của System MCP (phải khác `api.jwt_secret`) |
 | `VOICE_WIKI_MCP_ENABLED`, `VOICE_WIKI_MCP_TOKEN`, `VOICE_WIKI_MCP_READ_TOKEN`, `VOICE_WIKI_MCP_WRITE_TOKEN` | `wiki.mcp.*` |
-| `VOICE_DEVICE_PUSH_BROKER_PASSWORD`, `VOICE_DEVICE_PUSH_CLIENT_PASSWORD` | `device_push.broker_password`, `device_push.client_password` |
+| `VOICE_DEVICE_PUSH_BROKER_PASSWORD`, `VOICE_DEVICE_PUSH_CLIENT_PASSWORD` | Hai mật khẩu Device Push; thắng giá trị lưu trên web |
 | `VOICE_ADMISSION_WAIT_MS` | `limits.voice_admission_wait_ms` |
 | `VOICE_CREDENTIAL_KEY_VERSION`, `VOICE_CREDENTIAL_KEY_<n>` | Khóa mã hóa credential (xem `[deployment]`) |
 | `VOICE_NOTIFICATION_ZALO_BOT_TOKEN` | Token kênh thông báo Zalo |
 | `VOICE_MCP_<TÊN>_TOKEN` | Token của External MCP server theo tên |
 
-`VOICE_DEVICE_PUSH_SECRET` không còn dùng; đặt riêng broker và client password. Biến chỉ liệt kê tên đọc được trong mã; kiểm tra `config/validation.rs` khi cần chi tiết.
+`VOICE_INFERENCE_API_ENABLED` không còn tác dụng: bật Inference API trên web. `VOICE_DEVICE_PUSH_SECRET` không còn dùng; đặt riêng broker và client password. Biến chỉ liệt kê tên đọc được trong mã; kiểm tra `config/validation.rs` khi cần chi tiết.
+
+## Cài đặt trên Admin web
+
+Các cài đặt sau nằm ở **Hệ thống → Cài đặt hệ thống** và lưu trong DB ([ADR 0173](../adr/0173-system-settings-on-the-admin-web.md)). File còn khóa cũ của chúng thì server báo lỗi, nêu tên từng khóa và dừng.
+
+| Nhóm | Trường (mặc định) | Có hiệu lực |
+| --- | --- | --- |
+| Hội thoại (`conversation`) | `max_history_messages` (40, 1–500), `max_tool_result_chars` (12000, 256–100000), `max_calls_per_round` (8, 1–32), `max_rounds_per_turn` (4, 1–8), `tool_execution_budget_ms` (30000, 1–120000), `result_delivery` (`llm_then_tts`), `tool_policy` (rỗng) | Phiên mới |
+| Nhận diện người nói (`speaker`) | `similarity_threshold` (0.5), `min_clip_ms` (2000), `max_clip_ms` (10000), `min_speech_ms` (1800) | Ngay |
+| Đăng ký thiết bị (`device_enrollment`) | `enabled` (tắt), `transport` (`websocket`; hoặc `ota`), `code_ttl_seconds` (600, 60–3600) | Ngay |
+| Device Push (`device_push`) | `enabled` (tắt), `endpoint`, `broker_url`, `broker_username`, `client_username`, `web_endpoint` (`/mqtt-ws`), `keepalive_seconds` (60), `presence_interval_seconds` (60; 0 là tắt), hai mật khẩu. Xem [device-push-mqtt-setup.md](../device-push-mqtt-setup.md) | Sau restart |
+| Endpoint trình duyệt (`browser`) | `crawl`, `site_auth`, `news` (rỗng là tắt) | Sau restart |
+| Lưu hội thoại (`history`) | `enabled` (tắt), `retention_days` (30, 1–365; vẫn áp dụng khi tắt lưu) | Sau restart |
+| Tính năng (`features`) | `inference_api`, `vision`, `system_mcp`, `memory`, `wiki`, `orchestrator` (đều tắt) | Sau restart |
+
+Vượt giới hạn tool thì lượt kết thúc, không tạo kết quả tool giả.
 
 ## `[server]`
 
@@ -62,17 +77,14 @@ News tạo `news/news.sqlite` trong thư mục chứa database server. Nếu dat
 
 | Khóa | Mẫu | Ý nghĩa |
 | --- | --- | --- |
-| `enabled` | `false` | Bật enrollment bằng mã sáu chữ số |
-| `code_ttl_seconds` | `600` | Hạn của mã |
 | `retention_seconds` | `86400` | Giữ bản ghi enrollment |
 | `cleanup_interval_seconds` | `60` | Chu kỳ dọn |
 | `max_pending` | `1000` | Số enrollment chờ tối đa |
-| `transport` | `websocket` | `websocket` (có audio hướng dẫn) hoặc `ota` (activation/polling) |
 | `ws_max_connections` | `32` | Số Enrollment Session đồng thời |
 | `ws_timeout_seconds` | `120` | Hạn tuyệt đối mỗi Enrollment Session |
 | `ws_poll_interval_ms` | `2000` | Chu kỳ kiểm tra claim |
 | `ws_prompt_repeat_seconds` | `60` | Lặp lại lời nhắc đọc mã |
-| `prompt_assets_dir` | `assets/enrollment/vi-VN` | Thư mục 11 WAV; thiếu hoặc sai làm startup thất bại. Có sẵn trong repo; xem `assets/enrollment/README.md` |
+| `prompt_assets_dir` | `assets/enrollment/vi-VN` | Thư mục 11 WAV; thiếu hoặc sai thì không bật được enrollment qua WebSocket. Có sẵn trong repo; xem `assets/enrollment/README.md` |
 
 ### `[database.history]`
 
@@ -80,8 +92,6 @@ Transcript lưu trữ. Mặc định tắt: không có writer, queue hay task n�
 
 | Khóa | Mẫu | Ý nghĩa |
 | --- | --- | --- |
-| `enabled` | `false` | Bật ghi transcript |
-| `retention_days` | `30` | Thời gian giữ; thuộc về archive, không phụ thuộc `enabled` |
 | `queue_capacity` | `256` | Số bản ghi writer giữ trước khi bỏ. Bỏ một bản ghi chỉ mất dòng đó, không ảnh hưởng lượt hay kết nối |
 
 ## `[api]`
@@ -89,42 +99,23 @@ Transcript lưu trữ. Mặc định tắt: không có writer, queue hay task n�
 | Khóa | Mẫu | Ý nghĩa |
 | --- | --- | --- |
 | `enabled` | `false` | Mount Admin API `/api/admin/*` và Studio |
-| `inference_api_enabled` | `false` | Mount Inference API `/v1` (cần `enabled`) |
 | `jwt_secret` | `""` | Khóa ký Admin Web Token, tối thiểu 32 ký tự, không trùng `auth.token` hay khóa JWT của System MCP |
 
 Database mới có Admin Password mặc định `admin`, bắt buộc đổi ở lần đăng nhập đầu.
 
 ## `[orchestrator]`
 
-Runtime tác vụ nền (Jobs). Agent nền dùng LLM chọn trên web (Jobs → Settings); chưa chọn thì dùng LLM mặc định của server ([ADR 0172](../adr/0172-background-agents-use-server-default-llm.md)). Còn khóa cũ `endpoint`, `api_key` hoặc `model` thì server báo lỗi và không khởi động. Đặt `enabled = false` nếu chỉ chạy voice.
+Runtime tác vụ nền (Jobs). Agent nền dùng LLM chọn trên web (Jobs → Settings); chưa chọn thì dùng LLM mặc định của server ([ADR 0172](../adr/0172-background-agents-use-server-default-llm.md)). Còn khóa cũ `endpoint`, `api_key` hoặc `model` thì server báo lỗi và không khởi động.
 
 | Khóa | Mẫu | Ý nghĩa |
 | --- | --- | --- |
-| `enabled` | `true` | Bật Jobs |
-| `store_dir`, `reports_dir`, `work_dir`, `prompts_dir` | `data/orchestrator/...` | Thư mục dữ liệu |
+| `store_dir`, `reports_dir`, `work_dir`, `prompts_dir` | `data/orchestrator-store`, `data/reports`, `data/orchestrator-work`, `data/orchestrator-prompts` | Thư mục dữ liệu |
 | `skills_dir` | `skills` | Thư mục Skills Markdown |
 | `default_timezone` | `Asia/Ho_Chi_Minh` | Múi giờ cho lịch |
-| `context_limit_tokens` | `128000` | Ngân sách context của runtime; cũng là giá trị dự phòng khi LLM không khai báo |
-| `max_output_tokens` | `16000` | Token đầu ra tối đa khi LLM không khai báo |
-| `request_timeout_ms` | `120000` | Timeout mỗi request khi LLM không khai báo |
-| `max_concurrent_root_runs` | `4` | Số run gốc đồng thời |
-
-## `[device_push]`
-
-Kênh đẩy tới Device qua MQTT ([ADR 0153](../adr/0153-device-push-static-broker-credentials.md)). Tắt mặc định. Khi bật phải đặt đủ sáu trường kết nối.
-
-| Khóa | Ý nghĩa |
-| --- | --- |
-| `enabled` | Bật (mẫu `false`) |
-| `endpoint` | `host:port` công khai gửi cho Device (TLS thường `:8883`; LAN tin cậy dùng `:1883`) |
-| `broker_url` | `mqtts://...` hoặc `mqtt://host:port` |
-| `broker_username`, `broker_password` | Tài khoản server dùng; password qua `VOICE_DEVICE_PUSH_BROKER_PASSWORD` |
-| `client_username`, `client_password` | Tài khoản chung gửi cho Device và Web Assistant; password qua `VOICE_DEVICE_PUSH_CLIENT_PASSWORD` |
-| `web_endpoint` | Đường dẫn proxy cùng origin hoặc URL `ws://`/`wss://` tuyệt đối (ví dụ `/mqtt-ws`) |
-| `keepalive_seconds` | `60` |
-| `presence_interval_seconds` | `60`; `0` tắt Presence Beat, nếu khác `0` tối thiểu 15 |
-
-Xem [device-push-mqtt-setup.md](../device-push-mqtt-setup.md).
+| `context_limit_tokens` | `200000` | Ngân sách context của runtime; cũng là giá trị dự phòng khi LLM không khai báo |
+| `max_output_tokens` | `16384` | Token đầu ra tối đa khi LLM không khai báo |
+| `request_timeout_ms` | `240000` | Timeout mỗi request khi LLM không khai báo |
+| `max_concurrent_root_runs` | `2` | Số run gốc đồng thời |
 
 ## `[shutdown]`, `[browser]`, `[provider_health]`
 
@@ -133,7 +124,6 @@ Xem [device-push-mqtt-setup.md](../device-push-mqtt-setup.md).
 | `[shutdown]` | `grace_ms` | `15000` | Thời gian drain kết nối khi tắt |
 | `[browser]` | `max_sessions` | `4` | Số browser session đồng thời |
 | | `acquire_timeout_secs` | `10` | Chờ lấy session |
-| `[browser.crawl]`, `[browser.site_auth]` | `kind`, `endpoint` | `connect`, `http://127.0.0.1:9222/9223` | Role browser; chỉ nối tới endpoint CDP do bên ngoài quản lý |
 | `[provider_health]` | `enabled` | `true` | Probe miễn phí chỉ khi provider đang bind hoặc có traffic LLM gần đây |
 | | `used_interval`, `stale_after`, `usage_window` | `5m`, `15m`, `24h` | |
 
@@ -143,11 +133,7 @@ Section `[browser.trusted]` đã bị gỡ: `config.toml` còn section này ph�
 
 | Mục | Khóa | Mẫu | Ý nghĩa |
 | --- | --- | --- | --- |
-| `[audio]` | `input_sample_rate` | `16000` | Uplink (cố định theo V1) |
-| | `output_sample_rate` | `24000` | Downlink |
-| | `channels` | `1` | |
-| | `frame_ms` | `60` | |
-| | `max_utterance_ms` | `30000` | Độ dài một câu nói tối đa |
+| `[audio]` | `max_utterance_ms` | `30000` | Độ dài một câu nói tối đa, chia hết cho 60. Phần còn lại của audio cố định theo V1 ([ADR 0021](../adr/0021-fixed-audio-profile.md)) |
 | `[websocket]` | `max_frame_bytes` | `65536` | Vượt thì đóng `1009` |
 | | `ping_interval_ms` | `0` | Ping từ server; `0` không heartbeat. Nếu đặt phải nhỏ hơn `idle_timeout_ms` |
 | | `idle_timeout_ms` | `300000` | Idle Close `1001`; `0` tắt |
@@ -193,7 +179,6 @@ Server không tải model lúc start: gói model của adapter local được t�
 
 | Khóa | Mẫu | Ý nghĩa |
 | --- | --- | --- |
-| `enabled` | `false` | Bật `/mcp/vision/explain` |
 | `public_url` | `http://127.0.0.1:8000/mcp/vision/explain` | URL công khai cho client |
 | `max_image_bytes` | `5242880` | |
 | `max_question_bytes` | `4096` | |
@@ -225,10 +210,9 @@ CAM++ là runtime tích hợp, không phải provider/Template binding. Kết qu
 
 | Khóa | Mẫu |
 | --- | --- |
-| `similarity_threshold` | `0.5` |
 | `max_speakers`, `max_candidates_per_agent` | `256`, `32` |
 | `observe.min_clip_ms`, `min_speech_ms`, `max_window_ms`, `join_timeout_ms` | `1000`, `800`, `6000`, `10000` |
-| `enrollment.min_clip_ms`, `max_clip_ms`, `min_speech_ms`, `max_window_ms` | `2000`, `10000`, `1800`, `6000` |
+| `enrollment.max_window_ms` | `6000` |
 | `enrollment.max_open_enrollments`, `max_audio_body_bytes` | `16`, `524288` |
 
 ## `[deployment]`
@@ -237,7 +221,6 @@ CAM++ là runtime tích hợp, không phải provider/Template binding. Kết qu
 | --- | --- | --- |
 | `credential_keys_file` | (comment) `docker/credential-keys.json` | File JSON `{current_version, keys:{"1":"<base64 32 byte>"}}`, lưu tách khỏi SQLite, ưu tiên hơn biến môi trường. Tạo khóa: `openssl rand -base64 32`. Mất khóa thì credential đã lưu không dùng được |
 | `speaker_pilot` | `false` | Chỉ một voice pipeline hoạt động toàn process |
-| `profile` | `development-noncommercial` | Profile triển khai |
 
 ## `[runtime.*]`
 
@@ -245,30 +228,23 @@ CAM++ là runtime tích hợp, không phải provider/Template binding. Kết qu
 | --- | --- | --- |
 | `runtime.onnx.library` | `runtime/onnxruntime/libonnxruntime.dylib` | Đường dẫn ONNX Runtime (macOS `.dylib`, Linux `.so`) |
 | `runtime.onnx.shared_pool_threads` | (tắt) | Một pool intra-op chung cho Silero, Kokoro, VieNeu, ZeroTTS, ViFastTTS; cần restart. Đo trước khi bật |
-| `runtime.onnx.threads.<adapter>` | campplus 1, silero 1, zipformer 2, gipformer 4, sensevoice 4, zerotts 2, vieneu 2, kokoro 2/2, vifasttts 2 | Số luồng do server quản lý; Admin không ghi đè được |
+| `runtime.onnx.threads.<adapter>` | campplus 1, silero 1, zipformer 2, gipformer 4, sensevoice 4, zerotts 2, vieneu 2, kokoro 2/2, vifasttts 2, bambu 4 | Số luồng do server quản lý; Admin không ghi đè được |
 | `runtime.chillaudio.ws_url`, `timeout_ms` | `12000` | Endpoint ChillAudio |
 
 ## `[provider_runtime]` (tùy chọn)
 
-Provider Runtime Manager có giới hạn. Ngân sách bộ nhớ resident lấy từ OS: 60% giới hạn RAM của host hoặc cgroup, không vượt `max_resident_bytes` nếu có đặt. OS không đọc được thì dùng `max_resident_bytes`, không có thì 8 GiB. Khi RAM khả dụng thật không đủ, admission evict runtime local idle nếu việc đó đủ bù phần thiếu, nếu không thì từ chối; và một task nền evict runtime idle khi RAM thấp ([ADR 0165](../adr/0165-adaptive-provider-runtime-memory-admission.md)).
+Provider Runtime Manager luôn bật; mục này chỉ để ghi đè giới hạn. Ngân sách bộ nhớ resident lấy từ OS: 60% giới hạn RAM của host hoặc cgroup, không vượt `max_resident_bytes` nếu có đặt. OS không đọc được thì dùng `max_resident_bytes`, không có thì 8 GiB. Khi RAM khả dụng thật không đủ, admission evict runtime local idle nếu việc đó đủ bù phần thiếu, nếu không thì từ chối; và một task nền evict runtime idle khi RAM thấp ([ADR 0165](../adr/0165-adaptive-provider-runtime-memory-admission.md)).
 
-`max_parallel_loads` 1, `max_pending_loads` 8, `max_waiters` 64, `max_resident_bytes` không đặt (theo OS), `max_resources` 16, `max_version_entries` 128, `admission_timeout_ms` 5000, `startup_timeout_ms` 60000, `failure_cooldown_ms` 1000, `idle_ttl_ms` 600000.
+`max_parallel_loads` 1, `max_pending_loads` 8, `max_waiters` 64, `max_resident_bytes` không đặt (theo OS), `max_resources` 16, `max_version_entries` 128, `admission_timeout_ms` 15000, `failure_cooldown_ms` 1000, `idle_ttl_ms` 600000.
 
-Estimate bộ nhớ của mỗi adapter không cần khai báo: adapter local dùng `default_peak_bytes_per_replica` trong registration nhân với số physical replica, adapter remote dùng 64 MiB. `[provider_runtime.estimated_peak_bytes]` là override tùy chọn theo adapter (ví dụ `campplus_sherpa` 256 MiB, `zerotts_onnx` 3 GiB, `vieneu` 3 GiB) và thắng mọi nguồn khác. Để bỏ một giá trị đã học bị sai, đặt override trong bảng này hoặc xóa dòng tương ứng trong bảng `provider_runtime_memory_estimates` rồi khởi động lại. Provider draft inference trong Studio cần manager.
+Estimate bộ nhớ của mỗi adapter không cần khai báo: adapter local dùng `default_peak_bytes_per_replica` trong registration nhân với số physical replica, adapter remote dùng 64 MiB. `[provider_runtime.estimated_peak_bytes]` là override tùy chọn theo adapter (ví dụ `campplus_sherpa` 256 MiB, `zerotts_onnx` 3 GiB, `vieneu` 3 GiB) và thắng mọi nguồn khác. Để bỏ một giá trị đã học bị sai, đặt override trong bảng này hoặc xóa dòng tương ứng trong bảng `provider_runtime_memory_estimates` rồi khởi động lại.
 
-## `[llm]`, `[llm.tools]`, `[agent]`
+## `[agent]`
 
 | Khóa | Mẫu | Ý nghĩa |
 | --- | --- | --- |
-| `llm.max_history_messages` | `40` | Số tin nhắn lịch sử tối đa gửi model |
-| `llm.max_tool_result_chars` | `12000` | Cắt kết quả tool trước khi đưa lại model |
-| `llm.tools.max_calls_per_round` | `8` | Hợp lệ 1–32 |
-| `llm.tools.max_rounds_per_turn` | `4` | Hợp lệ 1–8 |
-| `llm.tools.execution_budget_ms` | `30000` | Hợp lệ 1–120000 |
 | `agent.name`, `language`, `persona` | `Mây`, `vi-VN`, … | Persona mặc định; bỏ `[agent]` để dùng built-in |
 | `agent.prompt_template` | (comment) | Đường dẫn template prompt tùy chỉnh |
-
-Các giới hạn `llm.tools` là trần cứng: `0` hoặc ngoài phạm vi làm startup thất bại, và vượt trần thì kết thúc lượt chứ không tạo kết quả tool giả.
 
 ## `[mcp]`
 
@@ -277,8 +253,6 @@ Các giới hạn `llm.tools` là trần cứng: `0` hoặc ngoài phạm vi là
 | `enabled` | `true` | Device MCP |
 | `call_timeout_ms` | `30000` | |
 | `discovery_timeout_ms` | `10000` | |
-| `result_delivery` | `llm_then_tts` | Kết quả tool quay lại LLM trước khi đọc |
-| `[[mcp.tool_policy]]` | `name`, `result_delivery = "direct_tts"` | Ghi đè theo tên tool; `direct_tts` chỉ đọc text thuần thành công |
 
 ### `[mcp.external]`
 
@@ -295,21 +269,19 @@ Server MCP phía server (Streamable HTTP), gắn vào Agent, snapshot một lầ
 
 Vượt giới hạn catalog thì từ chối, không cắt bớt.
 
-## `[system_mcp]`, `[memory]`, `[wiki]`
+## `[system_mcp.http]`, `[memory]`, `[wiki]`
 
 | Mục | Khóa | Mẫu | Ý nghĩa |
 | --- | --- | --- | --- |
-| `[system_mcp]` | `enabled` | `false` | Công cụ quản trị chỉ đọc cho Studio Assistant |
-| `[memory]` | `enabled` | `false` | Memory Vault theo Device; Device phải opt-in qua `memory_mode` |
-| | `vault_dir` | `data/memory-vault` | |
+| `[system_mcp.http]` | `enabled`, `issuer`, `audience`, `allowed_origins` | `false`, rỗng | System MCP qua HTTP cho client ngoài ([system-mcp](../api/system-mcp.md)) |
+| `[memory]` | `vault_dir` | `data/memory-vault` | Device phải opt-in qua `memory_mode` |
 | | `voice_summary_max_bytes` | `4000` | |
 | | `max_facts_per_scope`, `max_fact_body_chars` | `500`, `2000` | |
-| `[wiki]` | `enabled` | `false` | Knowledge Wiki |
-| | `vault_dir` | `data/wiki-vault` | |
+| `[wiki]` | `vault_dir` | `data/wiki-vault` | |
 | | `template` | `research` | Template vault |
 | `[wiki.sync]` | `enabled` | `false` | Đồng bộ git |
 | | `remote_url`, `branch` | `git@github.com:<owner>/<repo>.git`, `main` | |
-| | `ssh_key_path`, `known_hosts_path` | `docker/wiki-deploy-key`, `docker/github-known-hosts` | |
+| | `ssh_key_path`, `known_hosts_path` | `/app/docker/wiki-deploy-key`, `/app/docker/github-known-hosts` | |
 | | `author_name`, `author_email` | `Vela Server`, `vela@localhost` | |
 | | `interval_min`, `debounce_sec`, `max_file_mb` | `5`, `30`, `50` | |
 | `[wiki.mcp]` | `enabled` | `false` | Endpoint MCP cho client agent |
@@ -317,8 +289,6 @@ Vượt giới hạn catalog thì từ chối, không cắt bớt.
 | | `allow_write` | `true` | |
 | | `token`, `read_token`, `write_token` | (comment) | Xác thực bằng `Authorization: Bearer` hoặc `X-API-Key` |
 | | `max_concurrency`, `call_timeout_ms`, `max_result_chars` | `16`, `30000`, `12000` | |
-
-Không bật tất cả các mục này chỉ để chạy voice.
 
 ## Liên quan
 

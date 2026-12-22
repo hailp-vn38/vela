@@ -48,7 +48,7 @@ pub(crate) async fn handler(State(state): State<AppState>, request: Request) -> 
         }
         Ok(DeviceRegistration::Blocked) => ota_error(StatusCode::FORBIDDEN, "device_not_admitted"),
         Ok(DeviceRegistration::Unknown) => {
-            if !state.config.database.devices.enrollment.enabled {
+            if !state.live_config().database.devices.enrollment.enabled {
                 return ota_error(StatusCode::FORBIDDEN, "device_not_admitted");
             }
             if !state.admission_gate().is_open() {
@@ -59,18 +59,23 @@ pub(crate) async fn handler(State(state): State<AppState>, request: Request) -> 
                 client_id: identity.client_id,
                 metadata_json,
                 now,
-                ttl_seconds: state.config.database.devices.enrollment.code_ttl_seconds,
+                ttl_seconds: state
+                    .live_config()
+                    .database
+                    .devices
+                    .enrollment
+                    .code_ttl_seconds,
                 candidates: (0..8).map(|_| candidate()).collect(),
             };
             match database
                 .get_or_create_enrollment(
                     request,
-                    state.config.database.devices.enrollment.max_pending,
+                    state.live_config().database.devices.enrollment.max_pending,
                 )
                 .await
             {
                 Ok(EnrollmentClaim::Pending(pending)) => {
-                    if state.config.database.devices.enrollment.transport
+                    if state.live_config().database.devices.enrollment.transport
                         == crate::config::EnrollmentTransport::Websocket
                     {
                         return ota_response(&state, &headers, None, OtaGrant::VoiceOnly);
@@ -147,7 +152,7 @@ async fn record_device_ota_seen(
 }
 
 pub(crate) async fn activate(State(state): State<AppState>, request: Request) -> Response {
-    if !state.config.database.devices.enrollment.enabled {
+    if !state.live_config().database.devices.enrollment.enabled {
         return StatusCode::NOT_FOUND.into_response();
     }
     let headers = request.headers().clone();

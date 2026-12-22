@@ -55,7 +55,7 @@ pub(crate) struct SystemMcp {
     status: SystemStatus,
     metrics: Arc<SystemMetrics>,
     logs: Arc<crate::services::system_logs::SystemLogHub>,
-    max_result_chars: usize,
+    max_result_chars: Arc<dyn Fn() -> usize + Send + Sync>,
     discovery: Option<(
         Arc<crate::tools::external_mcp::ExternalMcpManager>,
         Arc<dyn crate::database::secrets::SecretResolver>,
@@ -115,14 +115,14 @@ impl SystemMcp {
         enabled: bool,
         status: SystemStatus,
         metrics: Arc<SystemMetrics>,
-        max_result_chars: usize,
+        max_result_chars: impl Fn() -> usize + Send + Sync + 'static,
     ) -> Self {
         Self {
             enabled,
             status,
             metrics,
             logs: crate::services::system_logs::SystemLogHub::global(),
-            max_result_chars,
+            max_result_chars: Arc::new(max_result_chars),
             discovery: None,
             notification_hub: None,
             pending: proposals::PendingRequests::default(),
@@ -186,7 +186,7 @@ impl SystemMcp {
                 if ctx.revoked.is_cancelled() || !self.status.lifecycle.gate().is_open() {
                     return Err(SystemToolError::Denied);
                 }
-                if value.to_string().chars().count() > self.max_result_chars {
+                if value.to_string().chars().count() > (self.max_result_chars)() {
                     return Err(SystemToolError::ResultTooLarge);
                 }
                 Ok(value)

@@ -3,18 +3,33 @@ use serde::Deserialize;
 
 /// Deployment estimates, never a hard OS RAM guarantee.
 #[derive(Clone, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(default, deny_unknown_fields)]
 pub struct RuntimeLimits {
     pub max_parallel_loads: usize,
     pub max_pending_loads: usize,
     pub max_waiters: usize,
-    #[serde(default)]
     pub max_resident_bytes: Option<u64>,
     pub max_resources: usize,
     pub max_version_entries: usize,
     pub admission_timeout_ms: u64,
     pub failure_cooldown_ms: u64,
     pub idle_ttl_ms: u64,
+}
+
+impl Default for RuntimeLimits {
+    fn default() -> Self {
+        Self {
+            max_parallel_loads: 1,
+            max_pending_loads: 8,
+            max_waiters: 64,
+            max_resident_bytes: None,
+            max_resources: 16,
+            max_version_entries: 128,
+            admission_timeout_ms: 15_000,
+            failure_cooldown_ms: 1_000,
+            idle_ttl_ms: 600_000,
+        }
+    }
 }
 
 impl RuntimeLimits {

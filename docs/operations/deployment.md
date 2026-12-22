@@ -100,14 +100,14 @@ Image production có `ffmpeg`, `ffprobe`, `yt-dlp`, `deno` ghim phiên bản và
 
 ## 4. Browser (crawl, site auth)
 
-Bản Docker không kèm trình duyệt. Module browser chỉ nối tới endpoint CDP do bạn tự chạy: đặt `[browser.crawl]`, `[browser.site_auth]` với `kind = "connect"` và `endpoint`. Role chưa cấu hình báo `Unavailable`. Không mở cổng CDP ra mạng: CDP không có xác thực. Nếu `config.toml` còn section `[browser.trusted]`, xóa section đó trước khi nâng cấp, vì server từ chối khởi động.
+Bản Docker không kèm trình duyệt. Module browser chỉ nối tới endpoint CDP do bạn tự chạy: nhập endpoint ở **Hệ thống → Cài đặt hệ thống** → *Endpoint trình duyệt*. Role chưa cấu hình báo `Unavailable`. Không mở cổng CDP ra mạng: CDP không có xác thực. Nếu `config.toml` còn section `[browser.trusted]`, xóa section đó trước khi nâng cấp, vì server từ chối khởi động.
 
 ## 5. Device Push (MQTT, tùy chọn)
 
-Server và client dùng hai tài khoản broker riêng trong `[device_push]`; password qua `VOICE_DEVICE_PUSH_BROKER_PASSWORD`/`VOICE_DEVICE_PUSH_CLIENT_PASSWORD`.
+Server và client dùng hai tài khoản broker riêng ở **Hệ thống → Cài đặt hệ thống** → *Device Push*; password nhập trên web hoặc qua `VOICE_DEVICE_PUSH_BROKER_PASSWORD`/`VOICE_DEVICE_PUSH_CLIENT_PASSWORD`.
 
 - Broker ngoài (HiveMQ Cloud): `broker_url = "mqtts://<host>:8883"`, `endpoint = "<host>:8883"`, `web_endpoint = "wss://<host>:8884/mqtt"` nếu trình duyệt kết nối trực tiếp. Không cần Docker.
-- Mosquitto trong Compose: `install.sh` đã tạo password/ACL; thêm `COMPOSE_PROFILES=push` vào `.env` rồi `docker compose up -d`. Server nối nội bộ `mqtt://mosquitto:1883`, TLS công khai `8883`.
+- Mosquitto trong Compose: `install.sh` đã tạo password/ACL; thêm `COMPOSE_PROFILES=push` vào `.env` rồi `docker compose up -d`. Trên web đặt địa chỉ broker cho server `mqtt://mosquitto:1883`, tài khoản `vela-server` và `vela-device`; TLS công khai `8883`.
 
 Hướng dẫn đầy đủ: [device-push-mqtt-setup.md](../device-push-mqtt-setup.md).
 

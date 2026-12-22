@@ -28,6 +28,9 @@ mod web_token;
 #[path = "admin_api/reminders.rs"]
 mod reminders;
 
+#[path = "admin_api/system_settings.rs"]
+mod system_settings;
+
 #[path = "admin_api/device_presence.rs"]
 mod device_presence;
 

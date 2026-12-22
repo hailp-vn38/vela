@@ -77,7 +77,8 @@ pub(in crate::app::admin) async fn create_capture(
             return error(&request, StatusCode::BAD_REQUEST, "invalid_audio");
         }
     };
-    let config = &state.config.speaker_recognition.enrollment;
+    let config = state.live_config();
+    let config = &config.speaker_recognition.enrollment;
     let analyzed = match enrollment::analyze(
         &pcm,
         duration_ms,

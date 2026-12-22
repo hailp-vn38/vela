@@ -340,27 +340,8 @@ max_speakers = 0
         validate_speaker_recognition(&config(
             r#"
 [speaker_recognition.enrollment]
-min_samples = 5
-max_samples = 3
-"#
-        ))
-        .is_err()
-    );
-    assert!(
-        validate_speaker_recognition(&config(
-            r#"
-[speaker_recognition.enrollment]
 min_clip_ms = 10_000
 max_clip_ms = 5_000
-"#
-        ))
-        .is_err()
-    );
-    assert!(
-        validate_speaker_recognition(&config(
-            r#"
-[speaker_recognition.enrollment]
-ttl_ms = 1_000
 "#
         ))
         .is_err()
@@ -474,5 +455,171 @@ fn the_orchestrator_section_rejects_llm_connection_keys() {
             toml::from_str::<crate::config::OrchestratorSectionConfig>(&raw).is_err(),
             "{key}"
         );
+    }
+}
+
+#[test]
+fn a_minimal_config_gets_the_tuned_defaults() {
+    let config = config("");
+    config.validate().expect("the defaults are valid");
+    assert_eq!(config.limits.session_event_queue, 64);
+    assert_eq!(config.limits.urgent_control_queue, 8);
+    assert_eq!(config.speaker_recognition.enrollment.min_clip_ms, 2_000);
+    assert_eq!(config.speaker_recognition.enrollment.min_speech_ms, 1_800);
+    assert_eq!(config.provider_runtime.limits.max_resources, 16);
+    assert_eq!(config.provider_runtime.limits.max_resident_bytes, None);
+}
+
+#[test]
+fn removed_keys_stop_startup_and_the_error_names_them() {
+    for (section, line) in [
+        ("audio", "input_sample_rate = 16000"),
+        ("audio", "output_sample_rate = 24000"),
+        ("audio", "channels = 1"),
+        ("audio", "frame_ms = 60"),
+        ("limits", "vision_concurrency = 2"),
+        ("deployment", "profile = \"development-noncommercial\""),
+        ("provider_runtime", "startup_timeout_ms = 60000"),
+        ("speaker_recognition", "calibration_source = \"x\""),
+        ("speaker_recognition.enrollment", "ttl_ms = 1800000"),
+    ] {
+        let text = format!(
+            "[server]\nbind = \"127.0.0.1:0\"\npublic_ws_url = \"ws://127.0.0.1:0/\"\n[{section}]\n{line}\n"
+        );
+        let error = toml::from_str::<AppConfig>(&text)
+            .expect_err(line)
+            .to_string();
+        let key = line.split(' ').next().unwrap();
+        assert!(error.contains(&format!("`{key}`")), "{error}");
+    }
+}
+
+#[test]
+fn keys_moved_to_the_admin_web_stop_startup_and_are_all_named() {
+    let path = std::env::temp_dir().join(format!("vela-moved-{}.toml", uuid::Uuid::new_v4()));
+    let load = |extra: &str| {
+        std::fs::write(
+            &path,
+            format!(
+                "[server]\nbind = \"127.0.0.1:0\"\npublic_ws_url = \"ws://127.0.0.1:0/\"\n{extra}"
+            ),
+        )
+        .unwrap();
+        AppConfig::load(&path).map_err(|error| error.to_string())
+    };
+    load("[wiki]\nvault_dir = \"x\"\n[browser]\nmax_sessions = 2\n[database.history]\nqueue_capacity = 64\n")
+        .expect("technical keys of the same tables stay in the file");
+    let error = load(
+        "[wiki]\nenabled = false\n[device_push]\nkeepalive_seconds = 60\n[llm.tools]\nmax_rounds_per_turn = 2\n",
+    )
+    .unwrap_err();
+    for key in ["wiki.enabled", "device_push", "llm.tools"] {
+        assert!(error.contains(key), "{error}");
+    }
+    let _ = std::fs::remove_file(path);
+}
+
+/// The example with its commented settings switched on. `#key` lines show a default; `# key` and
+/// `# [table]` lines show an optional setting, which only `optional` includes.
+fn example(optional: bool) -> String {
+    let setting = |text: &str| {
+        let key = text.split(" = ").next().unwrap_or_default();
+        text.starts_with('[')
+            || (key.len() < text.len()
+                && key
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.".contains(&b)))
+    };
+    include_str!("../../../../config.example.toml")
+        .lines()
+        .map(|line| match line.strip_prefix('#') {
+            Some(shown) if setting(shown) => shown,
+            Some(rest) if optional && setting(rest.trim_start()) && !rest.starts_with("   ") => {
+                rest.trim_start()
+            }
+            _ => line,
+        })
+        .flat_map(|line| [line, "\n"])
+        .collect()
+}
+
+#[test]
+fn the_example_config_lists_the_real_defaults() {
+    let shown: AppConfig = toml::from_str(&example(false)).unwrap();
+    let defaults: AppConfig = toml::from_str(
+        "[server]\nbind = \"127.0.0.1:8000\"\npublic_ws_url = \"ws://127.0.0.1:8000/voice/v1/\"\n",
+    )
+    .unwrap();
+    // `Debug` hides these two.
+    let hidden = |config: &AppConfig| {
+        let runtime = &config.runtime;
+        let token = runtime.edge_tts.trusted_client_token.clone();
+        (runtime.chillaudio.ws_url.clone(), token)
+    };
+    assert!(hidden(&shown) == hidden(&defaults));
+    let (shown, defaults) = (format!("{shown:#?}"), format!("{defaults:#?}"));
+    let different: Vec<_> = shown
+        .lines()
+        .zip(defaults.lines())
+        .filter(|(shown, default)| shown != default)
+        .collect();
+    assert!(different.is_empty(), "{different:#?}");
+}
+
+/// Every field of `AppConfig` is in the example, apart from those the Admin web owns.
+#[test]
+fn the_example_config_lists_every_key() {
+    let text = example(true);
+    let table: toml::Value = toml::from_str(&text).unwrap();
+    let config: AppConfig = toml::from_str(&text).unwrap();
+    let find = |path: &[&str]| {
+        path.iter()
+            .try_fold(&table, |value, key| value.as_table()?.get(*key))
+    };
+    let mut open: Vec<(usize, &str)> = Vec::new();
+    let mut checked = 0;
+    let mut missing = Vec::new();
+    let printed = format!("{config:#?}");
+    for line in printed.lines() {
+        let field = line.trim_start();
+        let indent = line.len() - field.len();
+        let Some((name, _)) = field.split_once(": ") else {
+            continue;
+        };
+        open.retain(|(outer, _)| *outer < indent);
+        open.push((indent, name));
+        let path: Vec<&str> = open.iter().map(|(_, name)| *name).collect();
+        // `limits` of the provider runtime is flattened, so it is not a key of the file.
+        let path: Vec<&str> = match path.as_slice() {
+            ["provider_runtime", "limits"] | ["effective_agent", ..] => continue,
+            ["provider_runtime", "limits", rest @ ..] => [&["provider_runtime"], rest].concat(),
+            _ => path,
+        };
+        let dotted = path.join(".");
+        let moved = crate::config::moved::MOVED_KEYS
+            .iter()
+            .any(|key| dotted == *key || dotted.starts_with(&format!("{key}.")));
+        // Below a plain value are the insides of a type such as `Url`, not keys.
+        let inside_value = (1..path.len()).any(|n| find(&path[..n]).is_some_and(|v| !v.is_table()));
+        if moved || inside_value || field.starts_with('"') {
+            continue;
+        }
+        checked += 1;
+        if find(&path).is_none() && dotted != "llm" {
+            missing.push(dotted);
+        }
+    }
+    assert!(missing.is_empty(), "{missing:#?}");
+    assert!(checked > 150, "only {checked} keys were read");
+}
+
+#[test]
+fn shipped_configs_carry_no_moved_key() {
+    for text in [
+        include_str!("../../../../config.example.toml"),
+        include_str!("../../../../docker/config.prod.example.toml"),
+        include_str!("../../../../docker/config.test.toml"),
+    ] {
+        crate::config::moved::reject_moved_keys(text).unwrap();
     }
 }

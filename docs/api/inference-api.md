@@ -6,18 +6,10 @@ Quyết định kiến trúc: [ADR 0160](../adr/0160-inference-api.md).
 
 ## 1. Bật Inference API
 
-Inference API cần hai cờ cùng bật trong `config.toml`:
+Cần `api.enabled = true` trong file config (Admin API và Admin Web), rồi bật *Inference API* ở **Hệ thống → Cài đặt hệ thống** và khởi động lại server.
 
-```toml
-[api]
-enabled = true                 # Admin API và Admin Web
-inference_api_enabled = true   # mount /v1; chỉ có hiệu lực khi api.enabled = true
-jwt_secret = "..."             # tối thiểu 32 ký tự
-```
-
-- `inference_api_enabled` mặc định `false`. Có thể đặt qua biến môi trường `VOICE_INFERENCE_API_ENABLED`.
+- Mặc định tắt. Biến môi trường `VOICE_INFERENCE_API_ENABLED` không còn tác dụng.
 - Khi cờ tắt, `/v1/*` trả 404. Admin API `/api/admin/inference-api/*` vẫn có khi `api.enabled = true`, để Admin chuẩn bị key và alias trước khi bật `/v1`.
-- Khởi động lại server sau khi đổi config.
 - `/v1` không bật CORS. Client gọi từ server-side hoặc CLI, không gọi trực tiếp từ trình duyệt.
 
 ## 2. Tạo Inference API Key

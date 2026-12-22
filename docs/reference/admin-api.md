@@ -11,7 +11,7 @@ Danh mục endpoint quản trị, đối chiếu từ `crates/vela-server/src/ap
 - **Phương thức:** `GET` đọc, `POST` tạo/hành động, `PUT` thay thế, `PATCH` cập nhật một phần, `DELETE` xóa.
 - **Thời gian thực (SSE):** `jobs/stream`, `notifications/stream`, `system/logs/stream`, `system/live`, `knowledge/events` (gửi `Accept: text/event-stream`, có keepalive; bị cắt khi token bị thu hồi).
 - **Cache:** các phản hồi nhạy cảm đặt `Cache-Control: no-store`.
-- Việc bật/tắt nhóm phụ thuộc cấu hình: `knowledge/*` cần `[wiki].enabled`, `memory/*` cần `[memory].enabled`, `inference-api/*` cần `api.inference_api_enabled`, v.v.; nhóm tắt trả lỗi thay vì ẩn route (kiểm tra mã lỗi).
+- Việc bật/tắt nhóm phụ thuộc tính năng ở **Hệ thống → Cài đặt hệ thống**: `knowledge/*` cần Knowledge Wiki, `memory/*` cần Memory, v.v.; nhóm tắt trả lỗi thay vì ẩn route (kiểm tra mã lỗi).
 
 ## 2. Xác thực
 
@@ -88,7 +88,7 @@ Xem [live-testing](../api/live-testing.md).
 | GET, PATCH, DELETE | `/devices/{device_id}` | Đọc, sửa, xóa |
 | POST | `/devices/{device_id}/speak` | Đọc nguyên văn qua TTS (1 yêu cầu/giây/Device) |
 | POST | `/device-enrollments/claim` | Claim mã sáu chữ số, gán Device vào Agent |
-| GET | `/history` | Transcript (khi `database.history.enabled`) |
+| GET | `/history` | Transcript |
 | POST | `/history/purge` | Xóa theo phạm vi |
 
 Xem [device-presence](../api/device-presence.md).

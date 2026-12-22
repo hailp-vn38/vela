@@ -16,9 +16,10 @@ Wiki khác [Memory](memory.md): Wiki là tri thức chung của deployment; Memo
 
 ## 2. Bật Wiki
 
+Bật *Knowledge Wiki* ở **Hệ thống → Cài đặt hệ thống**, rồi khởi động lại server. Đường dẫn ở lại file:
+
 ```toml
 [wiki]
-enabled   = true
 vault_dir = "data/wiki-vault"
 template  = "research"
 ```
@@ -98,7 +99,7 @@ Index tìm kiếm là dẫn xuất, dựng lại được: `GET /knowledge/index
 
 | Triệu chứng | Xử lý |
 | --- | --- |
-| Trang Knowledge trống | `wiki.enabled`; `vault_dir` quyền ghi |
+| Trang Knowledge trống | Knowledge Wiki đã bật chưa; `vault_dir` quyền ghi |
 | Auto-Flow không chạy | Orchestrator, LLM, skill hợp lệ ([jobs-and-skills](jobs-and-skills.md)) |
 | Tìm kiếm cũ | `POST /knowledge/index/rebuild` |
 | Sync lỗi | Deploy key, known_hosts, `remote_url`, nhánh; xem mã `sync_*` |

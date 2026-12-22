@@ -260,7 +260,7 @@ describe('System control room & sub-pages', () => {
 
     // Native links provide keyboard navigation and allow opening a detail in a new tab.
     expect(wrapper.get('.resource-link').attributes('href')).toBe('/system/monitor')
-    for (const id of ['assistant', 'mcp', 'notifications', 'backup', 'runtime', 'transport', 'security', 'logs']) {
+    for (const id of ['settings', 'assistant', 'mcp', 'notifications', 'backup', 'runtime', 'transport', 'security', 'logs']) {
       expect(wrapper.get(`[data-system-card="${id}"]`).attributes('href')).toBe(`/system/${id}`)
     }
 

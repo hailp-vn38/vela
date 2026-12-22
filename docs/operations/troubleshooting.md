@@ -69,19 +69,19 @@ Sau handshake:
 | ASR sai ngôn ngữ | Chọn adapter phù hợp (`sensevoice_multi` cho đa ngôn ngữ) |
 | Provider thường bị loại | `replicas = "host_budget"` giới hạn số phiên TTS; hết capacity thì từ chối |
 | External MCP không có tool | Discovery quá `overall_resolution_budget_ms`/`per_server_resolution_timeout_ms`, chưa duyệt tool, host ngoài `allowed_hosts`, hoặc vượt giới hạn catalog (bị từ chối, không cắt) |
-| Tool chạy nhưng không nói kết quả | `mcp.result_delivery`/`tool_policy`; `direct_tts` chỉ đọc text thuần thành công |
-| Lượt bị kết thúc vì tool | Vượt `llm.tools.*`; không có kết quả tool giả khi vượt trần |
+| Tool chạy nhưng không nói kết quả | *Kết quả tool của thiết bị* và ngoại lệ theo tool ở **Hệ thống → Cài đặt hệ thống**; "đọc nguyên kết quả" chỉ đọc text thuần thành công |
+| Lượt bị kết thúc vì tool | Vượt giới hạn tool ở **Hệ thống → Cài đặt hệ thống** → *Hội thoại*; không có kết quả tool giả khi vượt trần |
 | LLM Gateway báo `reauth_required` | Đăng nhập lại tài khoản trong Studio; thường sau import khác khóa |
 
 ## 5. Tác vụ nền, Wiki, Memory, Crawl
 
 | Triệu chứng | Xử lý |
 | --- | --- |
-| Job không chạy | `[orchestrator].enabled`; LLM mặc định của server hoặc LLM chọn ở Jobs → Settings (thiếu cả hai: `MODEL_NOT_CONFIGURED`); `tasks.owner.lock` còn do process cũ giữ |
+| Job không chạy | *Agent nền* chưa bật ở **Hệ thống → Cài đặt hệ thống**; LLM mặc định của server hoặc LLM chọn ở Jobs → Settings (thiếu cả hai: `MODEL_NOT_CONFIGURED`); `tasks.owner.lock` còn do process cũ giữ |
 | Hai process cùng `tasks_store_dir` | Chỉ một owner; dừng bản còn lại |
-| Wiki trống/tìm kiếm cũ | `[wiki].enabled`; `POST /knowledge/index/rebuild` |
+| Wiki trống/tìm kiếm cũ | *Knowledge Wiki* chưa bật ở **Hệ thống → Cài đặt hệ thống**; `POST /knowledge/index/rebuild` |
 | Git sync lỗi | Deploy key (`ssh_key_path`), `known_hosts_path`, quyền `600`, `remote_url`/`branch` ([wiki-git-sync-deploy-key](../knowledge/wiki-git-sync-deploy-key.md)) |
-| Memory không ghi | Phải bật cả `[memory].enabled` và `memory_mode` của Device |
+| Memory không ghi | Phải bật cả *Memory* ở **Hệ thống → Cài đặt hệ thống** và `memory_mode` của Device |
 | Crawl báo `Unavailable` | Role browser chưa cấu hình hoặc không tới được endpoint CDP ([deployment](deployment.md#4-browser-crawl-site-auth)) |
 | Crawl không mở trang nội bộ | Container browser chặn mạng private (có chủ đích) |
 

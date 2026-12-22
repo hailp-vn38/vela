@@ -86,8 +86,8 @@ impl From<ProviderStartupFailure> for BootstrapError {
 
 /// Where startup gets provider runtimes. This is the startup seam: everything else is shared.
 enum ProviderSource {
-    /// The providers stored in the database, built from Model Packages already on disk: at start
-    /// or, with `[provider_runtime]`, on demand by the managed runtime.
+    /// The providers stored in the database, built on demand by the managed runtime from Model
+    /// Packages already on disk.
     Database,
     /// Providers the caller already built. Nothing is downloaded or loaded from disk.
     Injected(Arc<ProviderSet>),
@@ -170,35 +170,33 @@ impl Startup {
         crate::services::crawl::flow::validate_builtin_flows()
             .map_err(|_| BootstrapError::StartupTask("crawl_flow_builtin"))?;
         let lifecycle = lifecycle.unwrap_or_else(|| RuntimeLifecycle::from_config(&config));
+        let database = Database::connect(&config.database).await?;
+        let (config, system_settings) = crate::services::system::settings::load(
+            config,
+            database.system_settings().await?,
+            secret_resolver.as_ref(),
+        );
+        if matches!(providers, ProviderSource::Database) {
+            crate::providers::capacity::CapacityPlan::new(&config).log_warnings();
+        }
         let browser_runtime = BrowserRuntimeConfig::from_browser_config(&config.browser)
             .map_err(BootstrapError::WorkerRuntime)?;
         let browser_control = browser::init_with_control(browser_runtime);
         if config.browser.crawl.is_some() || config.browser.site_auth.is_some() {
             lifecycle.observe_browser_runtime(&browser_control);
         }
-        let database = Database::connect(&config.database).await?;
         recover_wiki_conversations(&database).await?;
         let mut state = match providers {
             ProviderSource::Injected(providers) => {
-                materialized_state(
-                    config,
-                    database,
-                    secret_resolver,
-                    lifecycle,
-                    Some(providers),
-                )
-                .await?
+                materialized_state(config, database, secret_resolver, lifecycle, providers).await?
             }
             ProviderSource::Database => {
-                let mut state = if config.provider_runtime.is_some() {
-                    managed_state(config, database, secret_resolver, lifecycle).await?
-                } else {
-                    materialized_state(config, database, secret_resolver, lifecycle, None).await?
-                };
+                let mut state = managed_state(config, database, secret_resolver, lifecycle).await?;
                 prepare_builtin_speaker(&mut state).await;
                 state
             }
         };
+        state.system_settings = Arc::new(system_settings);
         if let Some(inventory) = model_inventory {
             state = state.with_model_inventory(inventory);
         }
@@ -381,13 +379,13 @@ fn start_provider_health_scheduler(state: &AppState) {
 
 /// LLM metering, the gateway hub and the provider build context, wired before any provider is
 /// built so database providers resolve credentials through the same hub the runtime uses.
-/// Builds providers in-process: the injected set, if any, then the database Provider Load Plan.
+/// Builds providers in-process: the injected set, then the database Provider Load Plan.
 async fn materialized_state(
     config: AppConfig,
     database: Database,
     secret_resolver: Arc<dyn SecretResolver>,
     lifecycle: Arc<RuntimeLifecycle>,
-    injected: Option<Arc<ProviderSet>>,
+    injected: Arc<ProviderSet>,
 ) -> Result<AppState, BootstrapError> {
     let gateway =
         super::gateway_wiring::GatewayWiring::new(&database, &secret_resolver, &config).await;
@@ -399,15 +397,10 @@ async fn materialized_state(
         .list()
         .await
         .unwrap_or_default();
-    let injected_set = injected.is_some();
     // Model loading blocks; keep it off the reactor.
     let (config, loaded, materialization) = tokio::task::spawn_blocking(move || {
-        // Providers live in the database; only a test injects an already-built set.
-        let mut base = match injected {
-            Some(providers) => state::loaded_from_provider_set(&config, &providers)
-                .map_err(|error| BootstrapError::WorkerRuntime(error.to_string()))?,
-            None => LoadedProviders::default(),
-        };
+        let mut base = state::loaded_from_provider_set(&config, &injected)
+            .map_err(|error| BootstrapError::WorkerRuntime(error.to_string()))?;
         crate::providers::gateway_model::materialize_gateway_models(
             &gateway_models,
             &config,
@@ -443,9 +436,7 @@ async fn materialized_state(
             hub: gateway.hub,
         },
     );
-    if injected_set {
-        state.fallback_defaults = state::injected_defaults();
-    }
+    state.fallback_defaults = state::injected_defaults();
     bind_provider_health_observer(gateway.health_target, &state);
     let _ = state.llm_gateway_hub.reload_snapshot().await;
     Ok(state)
@@ -460,10 +451,7 @@ async fn managed_state(
     lifecycle: Arc<RuntimeLifecycle>,
 ) -> Result<AppState, BootstrapError> {
     use crate::services::provider_runtime::{FactoryMaterializer, ProviderRuntimeManager};
-    let runtime_config = config
-        .provider_runtime
-        .clone()
-        .ok_or(ProviderStartupFailure::RuntimeManager)?;
+    let runtime_config = config.provider_runtime.clone();
     let gateway =
         super::gateway_wiring::GatewayWiring::new(&database, &secret_resolver, &config).await;
     let mut state = AppState::new_with_database_runtime_snapshot_resolver_usage_and_gateway(
@@ -707,11 +695,14 @@ async fn prepare_background(state: &mut AppState) -> Result<(), BootstrapError> 
 }
 
 async fn prepare_enrollment(state: &mut AppState) -> Result<(), BootstrapError> {
-    state.enrollment_runtime = crate::services::device_enrollment::EnrollmentRuntime::prepare(
+    let runtime = crate::services::device_enrollment::EnrollmentRuntime::prepare(
         &state.config.database.devices.enrollment,
     )
     .await
     .map_err(|_| BootstrapError::Enrollment)?;
+    if let Some(runtime) = runtime {
+        let _ = state.enrollment_runtime.set(runtime);
+    }
     Ok(())
 }
 

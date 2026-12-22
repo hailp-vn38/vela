@@ -233,7 +233,7 @@ async fn start(tool_was_advertised: Arc<AtomicBool>) -> (String, JoinHandle<()>)
         workers: WorkersConfig::default(),
         deployment: DeploymentConfig::default(),
         runtime: RuntimeConfig::default(),
-        provider_runtime: None,
+        provider_runtime: Default::default(),
         provider_health: Default::default(),
         llm: LlmConfig::default(),
         tts: TtsConfig::default(),

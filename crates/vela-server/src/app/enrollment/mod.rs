@@ -33,7 +33,8 @@ pub(super) async fn route(
     device_id: &str,
     client_id: &str,
 ) -> Result<Route, Box<Response>> {
-    let config = &state.config.database.devices.enrollment;
+    let config = state.live_config();
+    let config = &config.database.devices.enrollment;
     if !config.enabled || config.transport != EnrollmentTransport::Websocket {
         return Ok(Route::Voice);
     }
@@ -52,7 +53,8 @@ pub(super) async fn route(
     }
     let runtime = state
         .enrollment_runtime
-        .clone()
+        .get()
+        .cloned()
         .ok_or_else(|| unavailable("enrollment_prompt_unavailable"))?;
     let permit = runtime
         .try_connection()

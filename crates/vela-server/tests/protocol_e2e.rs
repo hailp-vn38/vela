@@ -213,7 +213,7 @@ async fn start_pilot(outcome: AsrOutcome, pilot: bool) -> (String, JoinHandle<()
             ..DeploymentConfig::default()
         },
         runtime: RuntimeConfig::default(),
-        provider_runtime: None,
+        provider_runtime: Default::default(),
         provider_health: Default::default(),
         llm: LlmConfig::default(),
         tts: TtsConfig::default(),
@@ -266,7 +266,7 @@ async fn start_barge_in() -> (String, JoinHandle<()>) {
             ..DeploymentConfig::default()
         },
         runtime: RuntimeConfig::default(),
-        provider_runtime: None,
+        provider_runtime: Default::default(),
         provider_health: Default::default(),
         llm: LlmConfig::default(),
         tts: TtsConfig::default(),

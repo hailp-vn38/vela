@@ -4,7 +4,7 @@ Memory là các **Fact** ngắn mà trợ lý nhớ riêng cho từng Device (s�
 
 ## 1. Nguyên tắc
 
-- **Mặc định tắt hoàn toàn:** `[memory].enabled = false` và `memory_mode = off` cho mọi Device. Memory chỉ hoạt động khi bật **cả hai**.
+- **Mặc định tắt hoàn toàn:** *Memory* ở **Hệ thống → Cài đặt hệ thống** tắt và `memory_mode = off` cho mọi Device. Memory chỉ hoạt động khi bật **cả hai**.
 - **Một đường ghi duy nhất:** mọi đọc/ghi qua `MemoryCore`; không có tính năng tự học hay ghi nhớ suy diễn ngầm. Suy luận không âm thầm thành Memory.
 - **Vault Markdown riêng theo Device** (`[memory].vault_dir`), tách khỏi Wiki. `MEMORY.md` là bản dẫn xuất.
 - **Fact đã lưu có thể vào prompt của LLM** và do đó được gửi tới provider LLM. Đó là ngoại lệ chủ ý của [ADR 0024](../adr/0024-privacy-by-default.md), chỉ áp dụng cho Fact đã lưu có chủ đích, không áp dụng cho transcript, audio hay nội dung suy ra.
@@ -12,9 +12,10 @@ Memory là các **Fact** ngắn mà trợ lý nhớ riêng cho từng Device (s�
 
 ## 2. Bật
 
+Bật *Memory* ở **Hệ thống → Cài đặt hệ thống**, rồi khởi động lại server. Đường dẫn và giới hạn ở lại file:
+
 ```toml
 [memory]
-enabled   = true
 vault_dir = "data/memory-vault"
 voice_summary_max_bytes   = 4000
 max_facts_per_scope       = 500
@@ -69,7 +70,7 @@ Mọi Device hiện có giữ nguyên hành vi cho tới khi bạn bật từng 
 
 | Triệu chứng | Xử lý |
 | --- | --- |
-| Không nhớ gì | Cần cả `memory.enabled` và `memory_mode` của Device; Memory tắt thì tool đọc trả `memory_disabled` |
+| Không nhớ gì | Cần bật cả *Memory* ở Cài đặt hệ thống và `memory_mode` của Device; Memory tắt thì tool đọc trả `memory_disabled` |
 | Fact quên rồi vẫn quay lại | Mất khóa tombstone, hoặc nhập lại từ file/backup cũ |
 | Tìm không ra | `POST /memory/index/rebuild` |
 | Kẹt `cleanup_pending` | Khởi động lại hoặc chạy reconcile; kiểm tra quyền ghi `vault_dir` |

@@ -1,432 +1,493 @@
-# =============================================================================
-# 1. Server, security and deployment
-# =============================================================================
+# Cấu hình Vela server. File này liệt kê MỌI khóa đặt được trong file config.
+#
+# Cách đọc:
+#   key = ...     đang có hiệu lực, là giá trị bạn thường phải sửa.
+#   #key = ...    khóa đang ở giá trị mặc định. Muốn đổi thì bỏ dấu "#" rồi sửa giá trị.
+#   # key = ...   khóa tùy chọn, mặc định không đặt. Giá trị ghi ở đây chỉ là ví dụ.
+# Đơn vị nằm ở đuôi tên khóa: _ms là mili giây, _bytes là byte, còn _secs, _seconds, _sec là giây.
+#
+# KHÔNG có trong file: các cài đặt sau nằm trên Admin web và lưu trong database. Để khóa của chúng
+# trong file thì server báo lỗi và không khởi động.
+#   Hệ thống > Cài đặt hệ thống (ADR 0173):
+#     - Tính năng: bật/tắt Inference API, Vision, System MCP, Memory, Knowledge Wiki, Agent nền
+#     - Hội thoại: số tin nhắn lịch sử, giới hạn gọi tool, cách đọc kết quả tool
+#     - Nhận diện người nói: ngưỡng giống nhau, độ dài mẫu giọng
+#     - Đăng ký thiết bị: bật/tắt, cách nhận mã, thời hạn của mã
+#     - Device Push: broker MQTT, tài khoản, mật khẩu
+#     - Endpoint trình duyệt; lưu hội thoại và số ngày giữ
+#   Trang Providers và Models (ADR 0171): provider VAD/ASR/LLM/TTS, provider mặc định, tải model.
+#
+# Biến môi trường ghi đè file và phần giải thích thêm: docs/reference/configuration.md.
+
+
+# ==== KẾT NỐI VÀ BẢO MẬT ======================================================================
 
 [server]
+# Địa chỉ và cổng server lắng nghe. "127.0.0.1" chỉ máy này gọi được; "0.0.0.0" cho cả mạng LAN.
 bind = "127.0.0.1:8000"
+# Địa chỉ WebSocket gửi cho thiết bị, phải là địa chỉ thiết bị truy cập được (ws:// hoặc wss://).
 public_ws_url = "ws://127.0.0.1:8000/voice/v1/"
-hello_timeout_ms = 5000
+# Thời gian chờ thiết bị gửi lời chào (hello) sau khi mở kết nối; quá hạn thì đóng.
+#hello_timeout_ms = 5000
+# Các trang web ở máy khác được gọi API, ví dụ ["https://studio.example"]. Trang do chính server
+# này phục vụ và trang chạy trên localhost luôn được phép.
+#trusted_origins = []
 
 [auth]
+# Mật khẩu (bearer token) thiết bị phải gửi khi kết nối thoại. Để rỗng là không kiểm tra token,
+# nhưng thiết bị vẫn phải được đăng ký.
 token = ""
 
-# The Admin API mounts only when api.enabled is true. Admins sign in with the Admin Password and
-# receive an Admin Web Token signed with jwt_secret (at least 32 characters, never reused as
-# auth.token or the System MCP JWT key). Override with VOICE_ADMIN_JWT_SECRET.
 [api]
+# Bật Admin API và trang quản trị web. Tắt thì không vào web để cài đặt được.
 enabled = false
-# Serves the Inference API under /v1 (needs api.enabled). Override with VOICE_INFERENCE_API_ENABLED.
-inference_api_enabled = false
+# Khóa ký phiên đăng nhập Admin: chuỗi ngẫu nhiên từ 32 ký tự, bắt buộc khi enabled = true, không
+# trùng auth.token hay khóa System MCP. Tạo bằng: openssl rand -hex 32
 jwt_secret = ""
+# Thời hạn một lần đăng nhập Admin. Mặc định 7 ngày, tối đa 30 ngày (2592000).
+#token_ttl_secs = 604800
 
-[shutdown]
-grace_ms = 15000
+# Nút "Test" provider trên web.
+[api.provider_tests]
+# Số lần test chạy cùng lúc (1-8).
+#max_concurrency = 2
+# Thời gian tối đa của một lần test (1000-120000).
+#timeout_ms = 90000
+
+# Nút test và dò tool của MCP server trên web.
+[api.mcp_tests]
+# Số lần test chạy cùng lúc (1-8).
+#max_concurrency = 2
+# Thời gian tối đa của một lần test (1000-120000).
+#timeout_ms = 90000
 
 [deployment]
-# Optional JSON key file, stored separately from SQLite; overrides encryption keys from environment.
+# File JSON chứa khóa mã hóa API key và mật khẩu lưu trong database. Cần có khóa thì mới lưu được
+# token trên web; mất file này thì không giải mã lại được. Cách tạo: docs/getting-started.md.
 # credential_keys_file = "docker/credential-keys.json"
-# Explicit pilot: one active voice pipeline process-wide; idle sockets remain connected.
-speaker_pilot = false
-profile = "development-noncommercial"
+# true: cả server chỉ xử lý một luồng thoại tại một thời điểm, dùng khi chạy thử một thiết bị.
+#speaker_pilot = false
 
-# =============================================================================
-# 2. Database
-# =============================================================================
 
-# SQLite is required. The server creates its parent directory before opening the DB.
-# V1 supports one Vela process owning one local filesystem path;
-# NFS/SMB, active-active, and multi-process writers are unsupported.
+# ==== DATABASE VÀ THIẾT BỊ ====================================================================
+
 [database]
+# File SQLite của server. Chỉ dùng ổ đĩa của máy (không NFS/SMB) và chỉ một server mở cùng lúc.
 url = "sqlite://data/server/vela.db"
-max_connections = 5
-busy_timeout_ms = 5000
-migrate_on_start = true
+# Số kết nối đồng thời tới SQLite (1-32).
+#max_connections = 5
+# Thời gian chờ khi database đang bị khóa ghi (1-30000).
+#busy_timeout_ms = 5000
+# Tự nâng cấp cấu trúc database khi khởi động.
+#migrate_on_start = true
 
-# Every WS connection uses database-backed admission. Enrollment remains opt-in and
-# must not be enabled with auto_register.
 [database.devices]
-auto_register = false
+# Tự nhận mọi thiết bị lạ mà không cần mã. Không dùng cùng lúc với Đăng ký thiết bị trên web.
+#auto_register = false
+# Agent gán cho thiết bị tự nhận; bắt buộc khi auto_register = true.
+#auto_register_agent_key = ""
 
+# Giới hạn kỹ thuật của Đăng ký thiết bị bằng mã 6 số (việc bật/tắt nằm trên web).
 [database.devices.enrollment]
-enabled = false
-code_ttl_seconds = 600
-retention_seconds = 86400
-cleanup_interval_seconds = 60
-max_pending = 1000
-transport = "websocket" # "ota" preserves activation/polling without WS onboarding
-ws_max_connections = 32
-ws_timeout_seconds = 120
-ws_poll_interval_ms = 2000
-ws_prompt_repeat_seconds = 60
-# The 11 WAV clips ship in assets/enrollment/vi-VN (see its README).
-prompt_assets_dir = "assets/enrollment/vi-VN"
+# Giữ lại bản ghi đăng ký cũ bao lâu; không ngắn hơn thời hạn của mã, tối đa 7 ngày (604800).
+#retention_seconds = 86400
+# Bao lâu dọn mã hết hạn một lần (10-3600).
+#cleanup_interval_seconds = 60
+# Số thiết bị được chờ nhập mã cùng lúc (1-10000).
+#max_pending = 1000
+# Số thiết bị giữ kết nối để nghe đọc mã cùng lúc (1-128).
+#ws_max_connections = 32
+# Thời gian tối đa một thiết bị giữ kết nối chờ nhập mã (30-600).
+#ws_timeout_seconds = 120
+# Bao lâu kiểm tra một lần xem mã đã được nhập trên web chưa (1000-10000).
+#ws_poll_interval_ms = 2000
+# Bao lâu đọc lại mã một lần (30-300).
+#ws_prompt_repeat_seconds = 60
+# Thư mục chứa 11 file WAV dùng để đọc mã.
+#prompt_assets_dir = "assets/enrollment/vi-VN"
 
-# Persistent Transcript. Capture is off by default: with it off no archival writer, queue or task is
-# started at all, while the retention of an already-captured archive, the Admin API read and the
-# scoped purge all keep working. Retention is a property of the archive, not of capture, so turning
-# capture off never turns existing data into unbounded retention.
 [database.history]
-enabled = false
-retention_days = 30
-# Records the archival writer may hold before it drops one. A dropped record costs the archive that
-# row and nothing else: never a turn, a WebSocket close, or a change to Dialogue History.
-queue_capacity = 256
+# Số bản ghi hội thoại được chờ ghi vào database (1-65536). Đầy thì bỏ bản ghi mới, cuộc nói chuyện
+# không bị ảnh hưởng.
+#queue_capacity = 256
 
-# =============================================================================
-# 3. Device connection: WebSocket, audio, queues, push channel
-# =============================================================================
 
-[websocket]
-max_frame_bytes = 65536
-# Server Ping interval; 0 (default, ADR 0020) sends no heartbeat. When set, it must be shorter
-# than idle_timeout_ms.
-ping_interval_ms = 0
-# Transport idle (ADR 0020): close (1001) a connection with no WebSocket frame received or sent
-# for this long; 0 disables.
-idle_timeout_ms = 300000
-# Upper bound on one WebSocket send to a peer that stopped reading.
-write_timeout_ms = 10000
-
-[audio]
-input_sample_rate = 16000
-output_sample_rate = 24000
-channels = 1
-frame_ms = 60
-max_utterance_ms = 30000
+# ==== HÀNG ĐỢI, GIỚI HẠN ĐỒNG THỜI, KẾT NỐI WEBSOCKET =========================================
 
 [limits]
-session_event_queue = 64
-outbound_control_queue = 32
-urgent_control_queue = 8
-outbound_audio_queue = 32
-llm_concurrency = 2
-tts_concurrency = 2
-# Maximum time a Voice LLM operation or first TTS stream segment waits for provider capacity.
-# Defaults to 1000 ms; set to 0 for fail-fast behavior as in ADR-0009.
-voice_admission_wait_ms = 1000
+# Số lần gọi cùng lúc tới mỗi LLM. Tăng khi nhiều người nói cùng lúc hoặc khi dùng Inference API,
+# vì /v1 chỉ được dùng số này trừ 1 (một chỗ luôn dành cho thoại).
+#llm_concurrency = 2
+# Tổng số lượt tổng hợp giọng nói chạy cùng lúc trên mọi provider TTS.
+#tts_concurrency = 2
+# Số lượt nói được xử lý cùng lúc trên toàn server.
+#max_active_turns = 8
+# Khi provider đang bận, lượt thoại chờ tối đa bao lâu. 0 là báo bận ngay; tối đa 10000.
+#voice_admission_wait_ms = 1000
+# Bốn hàng đợi của mỗi phiên thoại, tính theo số phần tử. Lớn hơn thì chịu được lúc dồn việc tốt hơn
+# nhưng tốn RAM hơn.
+# Sự kiện chờ xử lý trong phiên.
+#session_event_queue = 64
+# Thông điệp điều khiển chờ gửi tới thiết bị.
+#outbound_control_queue = 32
+# Thông điệp khẩn chờ gửi, luôn được gửi trước.
+#urgent_control_queue = 8
+# Gói âm thanh chờ gửi tới thiết bị, được gửi sau cùng.
+#outbound_audio_queue = 32
 
-# Device Push Channel (ADR 0153): registered Devices receive broker credentials in OTA.
-# Off by default. When enabled, set all six connection fields below. Store passwords in env.
-[device_push]
-enabled = false
-# endpoint = "push.example.com:8883"    # public host:port handed to Devices (TLS on 8883);
-#                                       # in a trusted LAN use "<lan-ip>:1883" for plain MQTT
-# broker_url = "mqtts://broker.example.com:8883" # or mqtt://host:port; scheme may be omitted for mqtt
-# broker_username = "vela-server"       # service login used by this server
-# broker_password = ""                  # VOICE_DEVICE_PUSH_BROKER_PASSWORD
-# client_username = "vela-device"       # shared login sent to Device and Web Assistant
-# client_password = ""                  # VOICE_DEVICE_PUSH_CLIENT_PASSWORD
-# web_endpoint = "/mqtt-ws"              # same-origin proxy path or an absolute ws:// / wss:// URL
-keepalive_seconds = 60
-presence_interval_seconds = 60 # 0 disables Presence Beat; otherwise minimum 15 seconds
+[websocket]
+# Kích thước tối đa một gói tin nhận từ thiết bị (4000-1048576). Lớn hơn thì đóng kết nối.
+#max_frame_bytes = 65536
+# Bao lâu server gửi ping một lần để giữ kết nối. 0 là không gửi; nếu đặt phải nhỏ hơn idle_timeout_ms.
+#ping_interval_ms = 0
+# Đóng kết nối khi không có dữ liệu trong bao lâu. 0 là không tự đóng.
+#idle_timeout_ms = 300000
+# Thời gian tối đa cho một lần gửi; thiết bị ngừng nhận quá lâu thì bị đóng kết nối.
+#write_timeout_ms = 10000
 
-# =============================================================================
-# 4. Providers: health and vision
-# =============================================================================
+[shutdown]
+# Khi tắt server, chờ các phiên đang chạy kết thúc tối đa bao lâu (1000-60000).
+#grace_ms = 15000
 
-# Providers, their default per type and their model files are managed on the Admin web
-# (Providers and Models pages) and stored in the database. This file no longer declares them:
-# a [providers] or [provider_defaults] section stops the server with an error.
 
-# Provider Health performs free probes only while a provider is bound or has recent LLM traffic.
-[provider_health]
-enabled = true
-used_interval = "5m"
-stale_after = "15m"
-usage_window = "24h"
+# ==== ÂM THANH VÀ GIỌNG NÓI ===================================================================
 
-# --- Vision ------------------------------------------------------------------
+[audio]
+# Độ dài tối đa một câu người dùng nói (1000-120000, chia hết cho 60).
+#max_utterance_ms = 30000
 
-[vision]
-enabled = false
-# public_url = "http://127.0.0.1:8000/mcp/vision/explain"
-max_image_bytes = 5242880
-max_question_bytes = 4096
-advertise_via_mcp = false
-
-# =============================================================================
-# 5. Runtime and workers: ONNX, remote endpoints, runtime manager, worker pools
-# =============================================================================
-
-# Model files are owned by each provider: it downloads what it is missing into `models/` when the
-# runtime manager materializes it, and reuses whatever is already there. Nothing here configures
-# where models live or where they come from.
-[runtime.onnx]
-library = "runtime/onnxruntime/libonnxruntime.dylib"
-# Off by default. When set, Silero, Kokoro, Bambu, VieNeu, ZeroTTS and ViFastTTS sessions share one
-# intra-op pool of this many threads and ignore their [runtime.onnx.threads] entries.
-# sherpa-onnx adapters (Zipformer, Gipformer, SenseVoice, CAM++) keep their own threads.
-# Measure on the deployment host before enabling. Requires a restart.
-# shared_pool_threads = 8
-
-# Server-owned execution settings. Admin provider JSON cannot override these.
-[runtime.onnx.threads]
-campplus_sherpa = 1
-silero_onnx = 1
-zipformer_sherpa = 2
-gipformer_sherpa_offline = 4
-sensevoice_sherpa_offline = 4
-zerotts_onnx = 2
-vieneu = 2
-kokoro_vi_onnx = 2
-kokoro_vi_lite_onnx = 2
-vifasttts_onnx = 2
-# The model card measured 4 threads as the fastest on CPU (8 was slower). Keep threads at or
-# below the host's performance cores divided by tts_concurrency; see
-# docs/providers/bambu-tts-performance-2026-12-17.md.
-bambu_onnx = 4
-
-[runtime.chillaudio]
-# ws_url = "wss://your-deployment-chillaudio-endpoint.example/ws"
-timeout_ms = 12000
-
-# Optional bounded hot-runtime manager. Enable only after measuring every adapter/model/worker
-# envelope on the deployment host. A measured envelope stays valid for as long as the provider's
-# pinned model revision and execution settings are unchanged; bumping either requires measuring
-# again. See docs/provider-runtime-manager-qualification.md for the development host example and the
-# qualification boundary.
-# [provider_runtime]
-# max_parallel_loads = 1
-# max_pending_loads = 8
-# max_waiters = 64
-# max_resident_bytes = 8589934592
-# max_resources = 16
-# max_version_entries = 128
-# admission_timeout_ms = 5000
-# startup_timeout_ms = 60000
-# failure_cooldown_ms = 1000
-# idle_ttl_ms = 600000
-#
-# Optional per-adapter overrides. Without a row, a local adapter uses the default declared in
-# its registration and a remote adapter uses 64 MiB. A row here wins over every other source.
-# [provider_runtime.estimated_peak_bytes]
-# CAM++: 256 MiB covers this Linux host measurement (115992 KiB peak, threads=1, synthetic 1-6s).
-# Remeasure on the deployment host if you override it.
-# campplus_sherpa = 268435456
-# silero_onnx = 134217728
-# gipformer_sherpa_offline = 536870912
-# sensevoice_sherpa_offline = 805306368
-# kokoro_vi_onnx = 3221225472
-# kokoro_vi_lite_onnx = 536870912
-# vifasttts_onnx = 536870912
-# bambu_onnx = 1073741824
-# ZeroTTS: 2 streaming workers peaked at 2729220 KiB RSS in a short development smoke test.
-# Reservation covers the whole configured pool; requalify when widening it.
-# zerotts_onnx = 3221225472
-# Native VieNeu: allow 1.5 GiB per workers.tts.max_workers (3 GiB for the 2 above).
-# Requalify this whole-pool reservation for your machine and workload.
-# vieneu = 3221225472
-# openai = 67108864
-# opencode_free = 67108864
-# llm_gateway = 67108864
-# chillaudio_ws = 67108864
-# chillaudio_task_tts = 67108864
-# chillaudio_task_asr = 67108864
-# edge_tts = 67108864
-
-[workers.vad]
-max_workers = 4
-command_queue_capacity = 32
-reset_timeout_ms = 15000
-cleanup_grace_ms = 5000
-
-[workers.asr]
-max_workers = 2
-command_queue_capacity = 32
-final_timeout_ms = 15000
-cleanup_grace_ms = 5000
-
-[workers.tts]
-# Native VieNeu and ZeroTTS create this many resident workers; at least 2 enables Background TTS.
-max_workers = 2
-command_queue_capacity = 32
-cleanup_grace_ms = 5000
-# "logical" keeps one native session per max_workers. "host_budget" keeps at most
-# cores / runtime.onnx.threads.<adapter> sessions for local TTS (at least 1), saving memory;
-# TTS work beyond that width is refused like any exhausted capacity.
-# replicas = "logical"
-
-# =============================================================================
-# 6. Speech output and speaker recognition
-# =============================================================================
+# Cho phép người dùng ngắt lời khi loa đang đọc. Phải bật cả hai khóa, và thiết bị phải báo có lọc
+# tiếng vọng (AEC); nếu không, micro sẽ nghe lại tiếng loa.
+[barge_in]
+#enabled = false
+# Tin lời báo của thiết bị rằng nó có lọc tiếng vọng.
+#trust_client_aec_feature = false
 
 [tts]
-# Voice: maximum wait for first/next non-empty PCM; diagnostics: total synthesis budget.
-timeout_ms = 15000
+# Thời gian tối đa chờ TTS trả đoạn âm thanh đầu tiên hoặc đoạn kế tiếp.
+#timeout_ms = 15000
 
+# Cách cắt câu trả lời của LLM thành từng đoạn để đọc sớm. Phải theo thứ tự
+# min_chars <= soft_break_min_chars <= max_chars.
 [speech_output]
-min_chars = 24
-soft_break_min_chars = 48
-max_chars = 160
-pending_segments = 8
+# Đoạn ngắn hơn số ký tự này thì chưa đọc, chờ thêm chữ.
+#min_chars = 24
+# Từ độ dài này được cắt ở chỗ ngắt nhẹ như dấu phẩy.
+#soft_break_min_chars = 48
+# Độ dài tối đa một đoạn; dài hơn thì buộc phải cắt.
+#max_chars = 160
+# Số đoạn được chờ đọc (1-64).
+#pending_segments = 8
 
-# CAM++ is one built-in runtime; not a Provider/Template binding.
-# Similarity is advisory for personalized conversation, never authentication.
+# Giới hạn kỹ thuật của nhận diện người nói (ngưỡng và độ dài mẫu giọng nằm trên web).
 [speaker_recognition]
-similarity_threshold = 0.5
-max_speakers = 256
-max_candidates_per_agent = 32
+# Số hồ sơ người nói tối đa (1-4096).
+#max_speakers = 256
+# Số người nói tối đa gán cho một Agent (1-256).
+#max_candidates_per_agent = 32
 
-[speaker_recognition.observe]
-min_clip_ms = 1000
-min_speech_ms = 800
-max_window_ms = 6000
-join_timeout_ms = 10000
-
+# Khi thu mẫu giọng trên web.
 [speaker_recognition.enrollment]
-min_clip_ms = 2000
-max_clip_ms = 10000
-min_speech_ms = 1800
-max_window_ms = 6000
-max_open_enrollments = 16
-max_audio_body_bytes = 524288
+# Mẫu dài hơn mức này thì chỉ dùng đoạn có nhiều tiếng nói nhất.
+#max_window_ms = 6000
+# Số lần thu mẫu đang mở cùng lúc (1-256).
+#max_open_enrollments = 16
+# Kích thước tối đa một file mẫu WAV (16384-4194304).
+#max_audio_body_bytes = 524288
 
-# =============================================================================
-# 7. LLM conversation and Agent persona
-# =============================================================================
+# Khi nhận diện trong lúc trò chuyện.
+[speaker_recognition.observe]
+# Câu nói ngắn hơn mức này thì không nhận diện (1000-6000).
+#min_clip_ms = 1000
+# Phần có tiếng nói tối thiểu trong câu (250-6000).
+#min_speech_ms = 800
+# Chỉ dùng tối đa chừng này âm thanh để nhận diện (1000-6000).
+#max_window_ms = 6000
+# Thời gian tối đa chờ kết quả nhận diện trước khi trả lời (100-30000).
+#join_timeout_ms = 10000
 
-[llm]
-max_history_messages = 40
-max_tool_result_chars = 12000
 
-# Tool-round Executor caps, applied to Device MCP, External MCP and the builtin
-# actions alike. A cap is checked before the work it bounds, and exceeding one
-# terminalizes the turn: it never produces a synthetic tool result. Every bound is
-# a hard ceiling, so `0` and an out-of-range value both fail startup.
-#   max_calls_per_round  1..=32
-#   max_rounds_per_turn  1..=8   (tool rounds a turn may continue past its first)
-#   execution_budget_ms  1..=120000 (one turn's total tool work, from its first call)
-[llm.tools]
-max_calls_per_round = 8
-max_rounds_per_turn = 4
-execution_budget_ms = 30000
+# ==== WORKER, MODEL VÀ RAM ====================================================================
 
-# Optional: omit [agent] to use the built-in Mây / vi-VN persona and template.
-[agent]
-name = "Mây"
-language = "vi-VN"
-persona = """
-Bạn là Mây, một trợ lý giọng nói tiếng Việt.
-Bạn trả lời tự nhiên, thân thiện và súc tích.
-Ưu tiên nội dung dễ nghe qua loa.
-"""
-# prompt_template = "prompts/custom-voice-assistant.txt"
+# Worker phát hiện tiếng nói (VAD).
+[workers.vad]
+# Số luồng nói mỗi provider VAD xử lý cùng lúc.
+#max_workers = 4
+# Số lệnh chờ của mỗi worker.
+#command_queue_capacity = 32
+# Thời gian tối đa để đưa worker về trạng thái ban đầu trước câu mới.
+#reset_timeout_ms = 15000
+# Khi hủy việc, chờ worker dừng hẳn tối đa bao lâu.
+#cleanup_grace_ms = 5000
 
-# =============================================================================
-# 8. Tools: Device MCP, External MCP, System MCP, browser
-# =============================================================================
+# Worker nhận dạng giọng nói thành chữ (ASR).
+[workers.asr]
+# Số luồng nói mỗi provider ASR xử lý cùng lúc.
+#max_workers = 2
+# Số lệnh chờ của mỗi worker.
+#command_queue_capacity = 32
+# Sau khi người dùng nói xong, chờ kết quả cuối tối đa bao lâu.
+#final_timeout_ms = 15000
+# Khi hủy việc, chờ worker dừng hẳn tối đa bao lâu.
+#cleanup_grace_ms = 5000
 
+# Worker tổng hợp giọng nói (TTS).
+[workers.tts]
+# Số lượt đọc mỗi provider TTS xử lý cùng lúc. Cần từ 2 trở lên để tác vụ nền cũng dùng được TTS.
+#max_workers = 2
+# Số lệnh chờ của mỗi worker.
+#command_queue_capacity = 32
+# Khi hủy việc, chờ worker dừng hẳn tối đa bao lâu.
+#cleanup_grace_ms = 5000
+# Số bản model TTS giữ trong RAM: "logical" là mỗi worker một bản; "host_budget" giới hạn theo số
+# nhân CPU để tiết kiệm RAM, đổi lại dễ báo bận hơn.
+#replicas = "logical"
+
+# Thư viện ONNX Runtime chạy các model trên máy.
+[runtime.onnx]
+# Đường dẫn thư viện: file .dylib trên macOS, .so trên Linux. Không đặt thì chọn theo hệ điều hành
+# trong thư mục runtime/onnxruntime/.
+# library = "runtime/onnxruntime/libonnxruntime.dylib"
+# Cho Silero, Kokoro, VieNeu, ZeroTTS và ViFastTTS dùng chung một nhóm chừng này luồng CPU (1-128)
+# thay cho số luồng riêng bên dưới.
+# shared_pool_threads = 4
+# Số luồng CPU của từng model (1-128). Nhiều luồng thì nhanh hơn nhưng chiếm nhiều CPU hơn.
+# VAD:
+#threads.silero_onnx = 1
+# Nhận diện người nói:
+#threads.campplus_sherpa = 1
+# ASR:
+#threads.zipformer_sherpa = 2
+#threads.gipformer_sherpa_offline = 4
+#threads.sensevoice_sherpa_offline = 4
+# TTS:
+#threads.zerotts_onnx = 2
+#threads.vieneu = 2
+#threads.kokoro_vi_onnx = 2
+#threads.kokoro_vi_lite_onnx = 2
+#threads.vifasttts_onnx = 2
+#threads.bambu_onnx = 4
+
+# Kết nối tới dịch vụ giọng nói ChillAudio.
+[runtime.chillaudio]
+# Địa chỉ dịch vụ (wss://). Chỉ đổi khi dịch vụ đổi địa chỉ.
+#ws_url = "wss://sami-normal-sg.capcutapi.com/internal/api/v1/ws?device_id=7486429558272460289&iid=7486431924195657473&app_id=359289&region=VN&update_version_code=5.7.1.2101&version_code=5.7.1&appKey=ddjeqjLGMn&device_type=macos&device_platform=macos"
+# Thời gian tối đa chờ dịch vụ (1-120000).
+#timeout_ms = 12000
+
+# Kết nối tới dịch vụ giọng nói Edge TTS.
+[runtime.edge_tts]
+# Ba khóa đầu mô phỏng trình duyệt Edge; chỉ đổi khi dịch vụ từ chối kết nối.
+#ws_url = "wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1"
+# Token công khai của trình duyệt Edge, không phải bí mật của bạn.
+#trusted_client_token = "6A5AA1D4EAFF4E9FB37E23D68491D6F4"
+# Phiên bản Edge gửi kèm.
+#sec_ms_gec_version = "2-143.0.3650.75"
+# Thời gian tối đa chờ dịch vụ (1-120000).
+#timeout_ms = 15000
+
+# Nạp và gỡ model khỏi RAM.
+[provider_runtime]
+# Trần RAM cho các model đã nạp. Không đặt thì dùng 60% RAM của máy hoặc container; đặt thì trần là
+# giá trị nhỏ hơn trong hai số. Ví dụ là 8 GiB.
+# max_resident_bytes = 8589934592
+# Gỡ model khỏi RAM khi không ai dùng trong bao lâu (tối đa 86400000). Mặc định 10 phút.
+#idle_ttl_ms = 600000
+# Số provider được giữ sẵn trong RAM cùng lúc (1-256).
+#max_resources = 16
+# Số model được nạp cùng lúc (1-16).
+#max_parallel_loads = 1
+# Số lần nạp được xếp hàng chờ (tối đa 256).
+#max_pending_loads = 8
+# Số yêu cầu được chờ một model nạp xong (1-4096).
+#max_waiters = 64
+# Thời gian tối đa một yêu cầu chờ model sẵn sàng (1-120000).
+#admission_timeout_ms = 15000
+# Nạp lỗi thì chờ bao lâu mới thử lại (1-60000).
+#failure_cooldown_ms = 1000
+# Số phiên bản cấu hình provider server theo dõi (từ max_resources tới 4096).
+#max_version_entries = 128
+
+# RAM ước tính cho từng loại provider, thay cho số server tự đo. Chỉ dùng khi server ước tính sai.
+# [provider_runtime.estimated_peak_bytes]
+# vieneu = 3221225472
+
+# Tự kiểm tra provider có đang hoạt động không. Thời gian viết dạng "30s", "5m", "1h".
+[provider_health]
+#enabled = true
+# Bao lâu kiểm tra một lần với provider đang được dùng (30s-1h).
+#used_interval = "5m"
+# Kết quả kiểm tra cũ hơn mức này thì coi là không còn tin được (1m-24h, không ngắn hơn used_interval).
+#stale_after = "15m"
+# LLM có được gọi trong khoảng này thì coi là đang được dùng (1h-365 ngày).
+#usage_window = "24h"
+
+
+# ==== TOOL VÀ MCP =============================================================================
+
+# Tool do chính thiết bị cung cấp, ví dụ chỉnh âm lượng.
 [mcp]
-enabled = true
-call_timeout_ms = 30000
-discovery_timeout_ms = 10000
-# Every valid unique tool announced by an admitted Device is exposed to that Device session.
-# Tool results normally return to the LLM before final TTS.
-result_delivery = "llm_then_tts"
-# Per-tool overrides use the original MCP wire name. `direct_tts` only speaks
-# successful plain-text results; structured JSON remains silent.
-# [[mcp.tool_policy]]
-# name = "self.audio_speaker.set_volume"
-# result_delivery = "direct_tts"
+# Cho LLM gọi tool của thiết bị.
+#enabled = true
+# Thời gian tối đa một lần gọi tool của thiết bị.
+#call_timeout_ms = 30000
+# Thời gian tối đa hỏi thiết bị danh sách tool.
+#discovery_timeout_ms = 10000
 
-# External MCP is separate from Device MCP: these are server-side Streamable HTTP
-# servers bound to an Agent, snapshotted once at each Voice Session admission.
+# MCP server bên ngoài, khai báo trên web ở trang External MCP.
 [mcp.external]
-per_server_resolution_timeout_ms = 3000
-overall_resolution_budget_ms = 5000
-# Process-global outbound concurrency per MCP server, shared by every session.
-max_concurrent_calls_per_server = 16
+# Thời gian tối đa lấy danh sách tool của một server. Quá hạn thì phiên đó không có tool của server.
+#per_server_resolution_timeout_ms = 3000
+# Tổng thời gian lấy tool của mọi server khi mở phiên; không nhỏ hơn khóa trên. Đây là phần người
+# dùng phải chờ thêm lúc bắt đầu.
+#overall_resolution_budget_ms = 5000
+# Số lần gọi cùng lúc tới một server, tính chung mọi phiên (1-64).
+#max_concurrent_calls_per_server = 16
 
-# Caps are applied at the untrusted catalog boundary and reject rather than truncate.
+# Danh sách tool vượt giới hạn thì bị bỏ cả danh sách, không cắt bớt.
 [mcp.external.limits]
-max_tools_per_server = 128
-max_tools_per_session = 512
-max_tool_schema_bytes = 16384
-max_tool_description_bytes = 4096
-max_external_tool_result_bytes = 16384
-max_pages_per_server = 32
+# Số tool tối đa của một server (1-512).
+#max_tools_per_server = 128
+# Tổng số tool ngoài trong một phiên (1-2048).
+#max_tools_per_session = 512
+# Kích thước tối đa phần mô tả tham số của một tool (1-65536).
+#max_tool_schema_bytes = 16384
+# Kích thước tối đa lời mô tả của một tool (1-16384).
+#max_tool_description_bytes = 4096
+# Kích thước tối đa kết quả một lần gọi tool (1-65536).
+#max_external_tool_result_bytes = 16384
+# Số trang tối đa khi đọc danh sách tool (1-256).
+#max_pages_per_server = 32
 
-# HTTP and HTTPS work by default. Optionally restrict destinations by hostname.
-# An empty allowed_hosts list accepts any host; redirects are never followed.
 [mcp.external.network]
-allowed_hosts = []
+# Chỉ cho phép kết nối tới các tên máy này, ví dụ ["mcp.example.com"]. Rỗng là cho phép mọi nơi.
+#allowed_hosts = []
 
-[system_mcp]
-enabled = false # Read-only tools for authenticated Studio Assistant sessions.
+# Cho ứng dụng bên ngoài dùng System MCP qua HTTP. Cần bật System MCP trên web, đặt biến môi trường
+# VOICE_SYSTEM_MCP_JWT_KEY (từ 32 ký tự), và server.bind phải là 127.0.0.1 đứng sau proxy HTTPS.
+[system_mcp.http]
+#enabled = false
+# Bên cấp token, ví dụ "https://auth.example.com".
+#issuer = ""
+# Địa chỉ công khai của endpoint, ví dụ "https://agent.example.com/mcp/system".
+#audience = ""
+# Các trang web được gọi (tối đa 16). Rỗng là từ chối mọi trình duyệt, chỉ nhận ứng dụng.
+#allowed_origins = []
 
+# Trình duyệt dùng để thu thập web và tin tức (địa chỉ kết nối nằm trên web).
 [browser]
-max_sessions = 4
-acquire_timeout_secs = 10
+# Số phiên trình duyệt mở cùng lúc.
+#max_sessions = 4
+# Thời gian tối đa chờ đến lượt mở phiên.
+#acquire_timeout_secs = 10
 
-# A browser role can only connect to an externally managed CDP endpoint.
-# [browser.crawl]
-# kind = "connect"
-# endpoint = "http://127.0.0.1:9222"
-# [browser.site_auth]
-# kind = "connect"
-# endpoint = "http://127.0.0.1:9223"
-# [browser.news]
-# kind = "connect"
-# endpoint = "http://127.0.0.1:9225"
+# Hỏi đáp về hình ảnh (việc bật/tắt nằm trên web).
+[vision]
+# Địa chỉ công khai thiết bị gửi ảnh tới; đường dẫn phải là /mcp/vision/explain.
+# public_url = "https://voice.example.com/mcp/vision/explain"
+# Tự báo địa chỉ trên cho thiết bị khi kết nối. Cần có public_url và auth.token.
+#advertise_via_mcp = false
+# Kích thước ảnh tối đa. Mặc định 5 MiB, tối đa 10 MiB (10485760).
+#max_image_bytes = 5242880
+# Độ dài tối đa của câu hỏi kèm ảnh.
+#max_question_bytes = 4096
 
-# =============================================================================
-# 9. Orchestrator, Knowledge Wiki and Memory
-# =============================================================================
 
-# Background agents use the server default LLM, or the LLM chosen for them on the web (Jobs settings).
-# The token and timeout keys below apply when the chosen LLM sets no limit of its own.
+# ==== AGENT NỀN, WIKI, MEMORY =================================================================
+
+# Agent nền chạy Jobs và việc theo lịch (việc bật/tắt nằm trên web; LLM chọn ở Jobs > Settings).
 [orchestrator]
-enabled = true
-store_dir = "data/orchestrator-store"
-reports_dir = "data/orchestrator/reports"
-work_dir = "data/orchestrator/work"
-skills_dir = "skills"
-prompts_dir = "data/orchestrator/prompts"
-default_timezone = "Asia/Ho_Chi_Minh"
-context_limit_tokens = 128000
-max_output_tokens = 16000
-request_timeout_ms = 120000
-max_concurrent_root_runs = 4
+# Thư mục dữ liệu Jobs. Mỗi thư mục chỉ một server được dùng.
+#store_dir = "data/orchestrator-store"
+# Thư mục báo cáo Jobs tạo ra.
+#reports_dir = "data/reports"
+# Thư mục làm việc tạm của agent.
+#work_dir = "data/orchestrator-work"
+# Thư mục prompt của các agent.
+#prompts_dir = "data/orchestrator-prompts"
+# Thư mục Skills. Server ghi thêm skill có sẵn vào đây lúc khởi động nên phải ghi được.
+#skills_dir = "skills"
+# Múi giờ dùng cho lịch chạy.
+#default_timezone = "Asia/Ho_Chi_Minh"
+# Số token ngữ cảnh tối đa của một agent (từ 4096).
+#context_limit_tokens = 200000
+# Số token trả lời tối đa mỗi lần gọi khi LLM không khai báo giới hạn (từ 256).
+#max_output_tokens = 16384
+# Thời gian tối đa mỗi lần gọi LLM khi LLM không khai báo (từ 1000).
+#request_timeout_ms = 240000
+# Số Job chạy cùng lúc.
+#max_concurrent_root_runs = 2
 
+# Kho tri thức (việc bật/tắt nằm trên web).
 [wiki]
-enabled = false
-vault_dir = "data/wiki-vault"
-template = "research"
+# Thư mục chứa các trang Markdown.
+#vault_dir = "data/wiki-vault"
+# Mẫu dùng khi tạo kho mới: "research", "reading", "personal", "business" hoặc "general".
+#template = "research"
 
-# Optional Knowledge (LLM Wiki) Streamable HTTP MCP endpoint for client agents.
-# Authenticate via `Authorization: Bearer <token>` or `X-API-Key: <token>`.
-# Environment overrides: VOICE_WIKI_MCP_ENABLED, VOICE_WIKI_MCP_TOKEN,
-# VOICE_WIKI_MCP_READ_TOKEN, VOICE_WIKI_MCP_WRITE_TOKEN.
+# Cho ứng dụng ngoài (Claude Code, Codex...) đọc và ghi kho tri thức. Cài đặt đã lưu trên web ở
+# Tri thức > MCP được ưu tiên hơn mục này.
 [wiki.mcp]
-enabled = false
-path = "/mcp/knowledge"
-allow_write = true
-# token = "replace-with-knowledge-mcp-token"
-# read_token = "replace-with-read-only-token"
-# write_token = "replace-with-read-write-token"
-max_concurrency = 16
-call_timeout_ms = 30000
-max_result_chars = 12000
+#enabled = false
+# Đường dẫn của endpoint, phải bắt đầu bằng /mcp/.
+#path = "/mcp/knowledge"
+# false: mọi token chỉ được đọc.
+#allow_write = true
+# Khi bật phải đặt ít nhất một token (8-512 ký tự, không có khoảng trắng).
+# Token có quyền theo allow_write:
+#token = ""
+# Token chỉ đọc:
+#read_token = ""
+# Token được ghi, phải khác token chỉ đọc:
+#write_token = ""
+# Số yêu cầu xử lý cùng lúc (1-64).
+#max_concurrency = 16
+# Thời gian tối đa một yêu cầu (1000-120000).
+#call_timeout_ms = 30000
+# Độ dài tối đa của một kết quả trả về (512-64000 ký tự).
+#max_result_chars = 12000
 
-# Leave `enabled = false` to set up sync from the admin web (Knowledge > Sync): the server then
-# generates a deploy key in `wiki-sync/` next to `vault_dir`. `enabled = true` manages sync here and
-# makes the web settings read-only.
+# Đồng bộ kho tri thức với GitHub. Nên cài ở Tri thức > Sync trên web. Bật ở đây thì web chỉ còn xem
+# được. Nếu để tắt, địa chỉ, nhánh và chu kỳ lấy từ web.
 [wiki.sync]
-enabled = false
-remote_url = "git@github.com:<owner>/<repo>.git"
-branch = "main"
-ssh_key_path = "docker/wiki-deploy-key"
-known_hosts_path = "docker/github-known-hosts"
-author_name = "Vela Server"
-author_email = "vela@localhost"
-interval_min = 5
-debounce_sec = 30
-max_file_mb = 50
+#enabled = false
+# Địa chỉ repo dạng SSH, ví dụ "git@github.com:<owner>/<repo>.git"; không chứa mật khẩu.
+#remote_url = ""
+# Nhánh dùng để đồng bộ.
+#branch = "main"
+# Khóa SSH của repo; file phải có quyền 600.
+#ssh_key_path = "/app/docker/wiki-deploy-key"
+# File chứa khóa máy chủ GitHub để xác minh kết nối.
+#known_hosts_path = "/app/docker/github-known-hosts"
+# Tên và email ghi trong commit.
+#author_name = "Vela Server"
+#author_email = "vela@localhost"
+# Bao nhiêu phút đồng bộ một lần (1-10080).
+#interval_min = 5
+# Sau khi có thay đổi, chờ yên bao lâu rồi mới đồng bộ (1-3600).
+#debounce_sec = 30
+# Không đồng bộ file lớn hơn số MiB này (1-1024).
+#max_file_mb = 50
 
+# Ghi nhớ riêng cho từng thiết bị (việc bật/tắt nằm trên web, rồi chọn memory_mode ở từng thiết bị).
 [memory]
-# Per-Device Memory Vault, separate from the Wiki. Devices opt in through `memory_mode`.
-enabled = false
-vault_dir = "data/memory-vault"
-voice_summary_max_bytes = 4000
-max_facts_per_scope = 500
-max_fact_body_chars = 2000
+# Thư mục chứa các ghi nhớ, tách khỏi Wiki.
+#vault_dir = "data/memory-vault"
+# Dung lượng tối đa phần ghi nhớ đưa vào prompt khi trò chuyện.
+#voice_summary_max_bytes = 4000
+# Số điều ghi nhớ tối đa của mỗi thiết bị.
+#max_facts_per_scope = 500
+# Độ dài tối đa của một điều ghi nhớ.
+#max_fact_body_chars = 2000
+
+# Tính cách mặc định, chỉ dùng khi phiên không có Template nào. Thường nên đặt Template trên web.
+# [agent]
+# Tên trợ lý.
+# name = "Mây"
+# Ngôn ngữ trả lời.
+# language = "vi-VN"
+# Mô tả tính cách và cách trả lời (tối đa 16 KiB).
+# persona = "Bạn là trợ lý thân thiện, trả lời ngắn gọn."
+# File mẫu prompt riêng (tối đa 64 KiB), đường dẫn tính từ thư mục chứa file config. Phải có
+# {{persona}}; dùng thêm được {{agent_name}}, {{language}}, {{speakers_info}}.
+# prompt_template = "prompts/agent.md"

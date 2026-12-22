@@ -49,9 +49,6 @@ pub(super) fn default_speaker_max_speakers() -> usize {
 pub(super) fn default_speaker_max_candidates_per_agent() -> usize {
     32
 }
-pub(super) fn default_speaker_max_voiceprint_spaces() -> usize {
-    4
-}
 pub(super) fn default_speaker_observe_min_clip_ms() -> u64 {
     1_000
 }
@@ -64,44 +61,23 @@ pub(super) fn default_speaker_observe_max_window_ms() -> u64 {
 pub(super) fn default_speaker_observe_join_timeout_ms() -> u64 {
     10_000
 }
-pub(super) fn default_speaker_min_samples() -> usize {
-    3
-}
-pub(super) fn default_speaker_max_samples() -> usize {
-    5
-}
 pub(super) fn default_speaker_min_clip_ms() -> u64 {
-    5_000
+    2_000
 }
 pub(super) fn default_speaker_max_clip_ms() -> u64 {
     10_000
 }
 pub(super) fn default_speaker_min_speech_ms() -> u64 {
-    3_000
+    1_800
 }
 pub(super) fn default_speaker_max_window_ms() -> u64 {
     6_000
-}
-pub(super) fn default_speaker_enrollment_ttl_ms() -> u64 {
-    1_800_000
 }
 pub(super) fn default_speaker_max_open_enrollments() -> usize {
     16
 }
 pub(super) fn default_speaker_max_audio_body_bytes() -> usize {
     524_288
-}
-pub(super) fn default_input_rate() -> u32 {
-    16_000
-}
-pub(super) fn default_output_rate() -> u32 {
-    24_000
-}
-pub(super) fn default_channels() -> u8 {
-    1
-}
-pub(super) fn default_frame_ms() -> u16 {
-    60
 }
 /// ADR 0020: the server adds no heartbeat by default.
 pub(super) fn default_ws_ping_interval_ms() -> u64 {
@@ -125,6 +101,12 @@ pub(super) fn default_max_utterance_ms() -> u64 {
 }
 pub(super) fn default_queue_capacity() -> usize {
     32
+}
+pub(super) fn default_session_event_queue() -> usize {
+    64
+}
+pub(super) fn default_urgent_control_queue() -> usize {
+    8
 }
 pub(super) fn default_max_active_turns() -> usize {
     8

@@ -16,7 +16,7 @@ pub(in crate::app::admin) async fn claim(
     State(state): State<AppState>,
     request: Request,
 ) -> Response {
-    if !state.config.database.devices.enrollment.enabled {
+    if !state.live_config().database.devices.enrollment.enabled {
         return error(&request, StatusCode::NOT_FOUND, "not_found");
     }
     let (request, body): (_, ClaimEnrollment) = match json(request).await {

@@ -38,16 +38,11 @@ Dùng khi muốn Device tự hiện mã để bạn gán vào Agent từ Studio.
 
 Điều kiện: `api.enabled = true`, `database.devices.auto_register = false`.
 
-```toml
-[database.devices.enrollment]
-enabled = true
-transport = "websocket"                      # hoặc "ota"
-prompt_assets_dir = "assets/enrollment/vi-VN"
-```
+Bật ở **Hệ thống → Cài đặt hệ thống** → *Đăng ký thiết bị* và chọn cách nhận mã. Có hiệu lực ngay, không cần khởi động lại. Các giới hạn kỹ thuật còn lại nằm trong `[database.devices.enrollment]` của file config.
 
 ### Transport `websocket` (mặc định)
 
-1. Cần 11 clip WAV tiếng Việt (thiếu hoặc sai làm server **không khởi động**): repo có sẵn trong `assets/enrollment/vi-VN/`; có thể thay bằng bản ghi âm riêng cùng định dạng ([assets/enrollment/README.md](../../assets/enrollment/README.md)).
+1. Cần 11 clip WAV tiếng Việt (thiếu hoặc sai thì không lưu được cài đặt): repo có sẵn trong `assets/enrollment/vi-VN/`; có thể thay bằng bản ghi âm riêng cùng định dạng ([assets/enrollment/README.md](../../assets/enrollment/README.md)).
 2. Device chưa đăng ký kết nối WS. OTA trả cấu hình WS và không trả activation, để firmware thoát vòng OTA.
 3. Server mở **Enrollment Session**: gửi `hello`, `stt` hiển thị mã, rồi phát giọng đọc mã (`tts:start`, Opus 24 kHz, `tts:stop`). Phiên này không chạy provider hội thoại, MCP hay transcript, không tạo Device.
 4. Bạn nhập mã trong Studio (Devices → Claim) hoặc `POST /api/admin/device-enrollments/claim` với `{code, agent_key, name?, template_key?}`. Claim chạy một transaction: tạo đúng một Device enabled, tiêu thụ mã, ghi audit.
@@ -57,7 +52,7 @@ Giới hạn Enrollment Session:
 
 | Khóa | Mẫu | Ý nghĩa |
 | --- | --- | --- |
-| `code_ttl_seconds` | 600 | Hạn của mã |
+| `code_ttl_seconds` | 600 | Hạn của mã (đặt trên web) |
 | `ws_max_connections` | 32 | Số phiên enrollment đồng thời |
 | `ws_timeout_seconds` | 120 | Hạn tuyệt đối mỗi phiên (bị chặn bởi TTL) |
 | `ws_poll_interval_ms` | 2000 | Chu kỳ server kiểm tra đã claim chưa |

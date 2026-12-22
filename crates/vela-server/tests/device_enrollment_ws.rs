@@ -81,7 +81,7 @@ async fn start() -> Server {
         workers: Default::default(),
         deployment: Default::default(),
         runtime: Default::default(),
-        provider_runtime: None,
+        provider_runtime: Default::default(),
         provider_health: Default::default(),
         llm: Default::default(),
         tts: Default::default(),
@@ -135,7 +135,9 @@ async fn start() -> Server {
         Some(database.clone()),
         lifecycle,
     );
-    state.enrollment_runtime = runtime;
+    if let Some(runtime) = runtime {
+        state.enrollment_runtime = Arc::new(std::sync::OnceLock::from(runtime));
+    }
     let router = router_with_state(state.clone());
     let task = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
     Server {

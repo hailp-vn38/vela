@@ -21,9 +21,10 @@ Giọng khớp vẫn có thể bị replay hoặc giả bằng giọng tổng h�
 
 ## 3. Cấu hình
 
+Ngưỡng giống nhau và độ dài mẫu giọng đặt ở **Hệ thống → Cài đặt hệ thống** → *Nhận diện người nói*, áp dụng ngay. Các giới hạn kỹ thuật nằm trong file:
+
 ```toml
 [speaker_recognition]
-similarity_threshold = 0.5
 max_speakers = 256
 max_candidates_per_agent = 32
 
@@ -34,9 +35,6 @@ max_window_ms = 6000     # Match chỉ đại diện cho cửa sổ tối đa 6 
 join_timeout_ms = 10000
 
 [speaker_recognition.enrollment]
-min_clip_ms = 2000
-max_clip_ms = 10000
-min_speech_ms = 1800
 max_window_ms = 6000
 max_open_enrollments = 16
 max_audio_body_bytes = 524288

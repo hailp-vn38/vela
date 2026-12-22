@@ -143,7 +143,7 @@ async fn native_gipformer_single_frame_finishes_without_foreign_exception() {
 }
 
 #[test]
-fn runtime_configuration_requires_complete_explicit_budget_and_rejects_unknown_fields() {
+fn runtime_configuration_reads_its_budget_and_rejects_unknown_fields() {
     let profile = r#"
 max_parallel_loads=1
 max_pending_loads=8
@@ -171,6 +171,5 @@ silero_onnx=134217728
 fn checkout_example_configuration_parses_without_resolving_or_printing_credentials() {
     let path =
         std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../config.example.toml");
-    let config = AppConfig::parse_and_resolve(path).expect("checkout example config valid");
-    assert!(config.provider_runtime.is_none());
+    AppConfig::parse_and_resolve(path).expect("checkout example config valid");
 }

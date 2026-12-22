@@ -21,6 +21,7 @@ mod providers;
 mod router;
 mod speakers;
 mod system;
+mod system_settings;
 mod templates;
 
 pub use common::Patch;

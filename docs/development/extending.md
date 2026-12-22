@@ -23,7 +23,7 @@ Thêm/bỏ adapter cần build lại và restart; không có plugin lúc chạy.
 1. Định nghĩa `ToolDefinition` (tên, mô tả, JSON schema `additionalProperties: false`) trong `tools/builtin.rs` kèm hằng tên và hàm `is_*_tool_name`.
 2. Nối vào catalog của phiên (`tools/catalog/`, [ADR 0157](../adr/0157-session-tool-catalog-routes-every-tool-call.md)) và bộ thực thi: kết quả theo một hình dạng `ToolResult`, có giới hạn thời gian và đồng thời ([ADR 0148](../adr/0148-uniform-tool-result-and-bounded-async-tool-calls.md), [ADR 0060](../adr/0060-sequential-shared-tool-round-executor.md)).
 3. Cổng quyền: cờ theo Agent/Device nếu cần (ví dụ `memory_mode`, `reminders_enabled`); tool không được lộ khi cổng tắt.
-4. Kết quả tool là dữ liệu không đáng tin, nêu rõ trong mô tả; không để kết quả lộ bí mật. Cắt theo `llm.max_tool_result_chars`.
+4. Kết quả tool là dữ liệu không đáng tin, nêu rõ trong mô tả; không để kết quả lộ bí mật. Cắt theo độ dài tối đa của kết quả tool trong Cài đặt hệ thống.
 5. Test trong `tests/builtin_tools.rs` hoặc test cạnh module; thêm vào [tool-allowlist](../api/tool-allowlist.md) nếu bề mặt Admin đổi.
 
 ## 3. Thêm công cụ cho agent nền (Task)

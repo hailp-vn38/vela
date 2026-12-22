@@ -76,12 +76,16 @@ pub fn router_with_state(mut state: AppState) -> Router {
 /// Derived services the routes read from `AppState`. Idempotent: each is built only when absent
 /// (the System MCP is rebuilt, which is cheap and holds no task).
 pub(crate) fn wire_services(state: &mut AppState) {
+    let (settings, config) = (
+        Arc::clone(&state.system_settings),
+        Arc::clone(&state.config),
+    );
     state.system_mcp = Some(Arc::new(
         crate::tools::system_mcp::SystemMcp::new(
             state.config.system_mcp.enabled,
             state.system_status(),
             state.system_metrics.clone(),
-            state.config.llm.max_tool_result_chars,
+            move || settings.live_config(&config).llm.max_tool_result_chars,
         )
         .with_system_logs(state.system_logs.clone())
         .with_discovery(state.external_mcp.clone(), state.secret_resolver.clone())
