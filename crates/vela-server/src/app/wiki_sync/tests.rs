@@ -92,6 +92,10 @@ async fn sync_times_out_waiting_for_knowledge_writer_and_publishes_timeout_statu
     // load; the gate wait below, bounded by the service timeout, is what is under test.
     let config = wiki::SyncConfig {
         remote_url: Some(remote.to_string_lossy().into_owned()),
+        author: Some(wiki::GitAuthor {
+            name: "Test Server".into(),
+            email: "test@example.invalid".into(),
+        }),
         ..Default::default()
     };
     wiki.sync().configure(config).unwrap();

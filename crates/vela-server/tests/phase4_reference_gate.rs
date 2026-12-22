@@ -15,8 +15,8 @@ use vela_server::{
     audio::PcmF32Mono,
     config::{
         AppConfig, AudioConfig, AuthConfig, DeploymentConfig, LimitsConfig, LlmConfig,
-        OnnxRuntimeConfig, ProvidersConfig, RuntimeConfig, ServerConfig, SpeechOutputConfig,
-        TtsConfig, WebsocketConfig, WorkersConfig,
+        OnnxRuntimeConfig, RuntimeConfig, ServerConfig, SpeechOutputConfig, TtsConfig,
+        WebsocketConfig, WorkersConfig,
     },
     providers::{
         AsrError, AsrEvent, AsrProvider, AsrResult, AsrSession, LlmEvent, LlmProvider, ProviderSet,
