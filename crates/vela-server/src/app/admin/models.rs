@@ -30,7 +30,7 @@ struct ModelItem {
 
 async fn list_models(State(state): State<AppState>, request: Request) -> Response {
     let mut items = Vec::new();
-    for status in state.model_packages.list() {
+    for status in state.model_providers.packages.list() {
         let Ok(used_by) = used_by(&state, status.adapter).await else {
             return unavailable(&request);
         };
@@ -44,7 +44,7 @@ async fn download_model(
     Path(adapter): Path<String>,
     request: Request,
 ) -> Response {
-    respond(&request, state.model_packages.start(&adapter))
+    respond(&request, state.model_providers.packages.start(&adapter))
 }
 
 async fn cancel_model(
@@ -52,7 +52,7 @@ async fn cancel_model(
     Path(adapter): Path<String>,
     request: Request,
 ) -> Response {
-    respond(&request, state.model_packages.cancel(&adapter))
+    respond(&request, state.model_providers.packages.cancel(&adapter))
 }
 
 async fn remove_model(
@@ -60,7 +60,7 @@ async fn remove_model(
     Path(adapter): Path<String>,
     request: Request,
 ) -> Response {
-    if state.model_packages.installed(&adapter).is_none() {
+    if state.model_providers.packages.installed(&adapter).is_none() {
         return common::error(&request, StatusCode::NOT_FOUND, "not_found");
     }
     match used_by(&state, &adapter).await {
@@ -70,7 +70,7 @@ async fn remove_model(
         Ok(_) => {}
         Err(()) => return unavailable(&request),
     }
-    respond(&request, state.model_packages.remove(&adapter))
+    respond(&request, state.model_providers.packages.remove(&adapter))
 }
 
 fn respond(request: &Request, result: Result<PackageStatus, PackageError>) -> Response {

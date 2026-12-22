@@ -243,9 +243,9 @@ fn coordinator(
 ) -> ReminderCoordinator {
     let service = ReminderCoordinator::from_database(
         database.clone(),
-        std::sync::Arc::clone(&state.active_device_sessions),
+        std::sync::Arc::clone(&state.devices.active_sessions),
     )
-    .with_wake_on_due(state.device_push.is_some());
+    .with_wake_on_due(state.devices.push.is_some());
     match agent_scope(request) {
         Some(scope) => service.scoped_to_agent(scope),
         None => service,
@@ -264,9 +264,9 @@ pub(in crate::app::admin) async fn agent_list(
     };
     match ReminderCoordinator::from_database(
         db.clone(),
-        std::sync::Arc::clone(&state.active_device_sessions),
+        std::sync::Arc::clone(&state.devices.active_sessions),
     )
-    .with_wake_on_due(state.device_push.is_some())
+    .with_wake_on_due(state.devices.push.is_some())
     .list_agent(&key, &query)
     .await
     {

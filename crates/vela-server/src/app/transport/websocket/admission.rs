@@ -248,7 +248,7 @@ pub(super) async fn admit(
     };
     // A row re-read under the guard that is no longer the Web Assistant releases it here.
     let publication = assistant_connection.as_ref().and(publication);
-    let routing_timer = state.session_metrics.timer(SessionStage::WsRouting);
+    let routing_timer = state.voice.session_metrics.timer(SessionStage::WsRouting);
     match crate::app::enrollment::route(state, device_id, client_id).await {
         Ok(crate::app::enrollment::Route::Voice) => {}
         Ok(crate::app::enrollment::Route::Pending(connection)) => {
@@ -297,7 +297,7 @@ pub(super) async fn admit(
         .selected_runtimes
         .clone()
         .map(Ok)
-        .unwrap_or_else(|| state.runtimes.resolve(&profile.providers))
+        .unwrap_or_else(|| state.model_providers.runtimes.resolve(&profile.providers))
         .map_err(|error| {
             debug!(%error, "configured provider runtime is unavailable");
             Rejection::ConfiguredRuntimeUnavailable
@@ -330,7 +330,7 @@ pub(super) async fn admit(
         // The immutable, Agent-scoped candidate snapshot, resolved before the upgrade closure
         // owns state.
         async {
-            let _speaker_timer = state.session_metrics.timer(SessionStage::WsSpeaker);
+            let _speaker_timer = state.voice.session_metrics.timer(SessionStage::WsSpeaker);
             resolve_speaker_observe(state, &profile, config).await
         },
     );
@@ -339,7 +339,7 @@ pub(super) async fn admit(
     drop(publication);
     Ok(Admission::Voice(Box::new(SocketRuntimes {
         job_submit: crate::services::task_flow::VoiceTaskSubmit::admitted(
-            state.orchestrator.as_ref(),
+            state.background.orchestrator.as_ref(),
             profile.device_db_id,
             profile.agent_id,
         ),
@@ -351,16 +351,16 @@ pub(super) async fn admit(
             .voice_admission_wait(),
         vad_segmenter: resolved_runtimes.vad_segmenter,
         vad_pre_roll_samples: resolved_runtimes.vad_pre_roll_samples,
-        active_turn_limiter: state.active_turn_limiter.clone(),
-        pilot_admission: state.pilot_admission.clone(),
-        writer_probe: state.writer_outcome_probe.clone(),
+        active_turn_limiter: state.voice.active_turn_limiter.clone(),
+        pilot_admission: state.voice.pilot_admission.clone(),
+        writer_probe: state.voice.writer_outcome_probe.clone(),
         profile,
         session_id,
         transcript,
         speaker_observe,
         admission_gate: Arc::clone(state.admission_gate()),
         connect_started,
-        metrics: state.session_metrics.clone(),
+        metrics: state.voice.session_metrics.clone(),
         assistant_connection,
         system_mcp,
         reminder_tools,
@@ -372,13 +372,14 @@ pub(super) async fn admit(
             .enabled
             .then(|| {
                 state
-                    .knowledge_mcp
+                    .knowledge
+                    .mcp
                     .get()
                     .map(|handles| Arc::clone(&handles.mcp))
             })
             .flatten(),
-        active_device_sessions: state.active_device_sessions.clone(),
-        device_presence: Arc::clone(&state.device_presence),
+        active_device_sessions: state.devices.active_sessions.clone(),
+        device_presence: Arc::clone(&state.devices.presence),
         database: state.database.clone(),
     })))
 }
@@ -460,7 +461,7 @@ async fn resolve_system_mcp(
     if profile.device_db_id <= 0 || profile.agent_id <= 0 {
         return None;
     }
-    let (Some(core), Some(database)) = (&state.system_mcp, &state.database) else {
+    let (Some(core), Some(database)) = (&state.system.mcp, &state.database) else {
         return None;
     };
     let _publication = database.tool_security.publication.read().await;
@@ -506,7 +507,7 @@ async fn resolve_reminder_tools(
     };
     let coordinator = crate::services::notifications::ReminderCoordinator::from_database(
         database.as_ref().clone(),
-        Arc::clone(&state.active_device_sessions),
+        Arc::clone(&state.devices.active_sessions),
     );
     let target = match assistant_connection {
         Some(conn) => crate::services::notifications::SessionReminderTarget::WebAssistant {
@@ -549,7 +550,7 @@ async fn resolve_speaker_observe(
         }
     };
     let enabled = policy == crate::session::SpeakerPolicyMode::Observe;
-    let runtime = state.speaker_runtime.as_ref();
+    let runtime = state.voice.speaker_runtime.as_ref();
     if !enabled || runtime.is_none() {
         info!(
             subsystem = "voice.speaker",

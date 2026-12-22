@@ -81,8 +81,8 @@ async fn recipe_admin_http_lists_validates_and_runs_playlist_recipe() {
         RuntimeLifecycle::from_config(&config),
     );
     Arc::make_mut(&mut state.config).wiki.vault_dir = vault.clone();
-    let _ = state.wiki.set(wiki.clone());
-    let ledger = collection_ledger(&state).expect("database is open");
+    let _ = state.knowledge.wiki.set(wiki.clone());
+    let ledger = collection_ledger(state.database.as_deref()).expect("database is open");
 
     let orchestrator_config = OrchestratorSectionConfig {
         work_dir: temp.join("work"),
@@ -112,7 +112,7 @@ async fn recipe_admin_http_lists_validates_and_runs_playlist_recipe() {
             .await
             .unwrap(),
     );
-    state.orchestrator = Some(Arc::clone(&orchestrator));
+    state.background.orchestrator = Some(Arc::clone(&orchestrator));
     admin_web_token::seed_default_admin_password(state.database.as_ref().unwrap().pool()).await;
     let router = router_with_state(state);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

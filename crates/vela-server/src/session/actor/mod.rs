@@ -1,7 +1,8 @@
 use self::tools::async_call::AsyncCallCompletion;
 use crate::session::{
-    ActiveTemplateProfile, ActiveTurnLimiter, GenerationGate, ObserveDiagnostic, ProfileSource,
-    SessionPhase, SpeakerObserve, SpeechOrigin, TemplateSwitchCatalog, TurnId,
+    ActiveTemplateProfile, ActiveTurnLimiter, AdmittedSessionProfile, GenerationGate,
+    ObserveDiagnostic, ProfileSource, SessionPhase, SpeakerObserve, SpeechOrigin,
+    TemplateSwitchCatalog, TurnId,
     interaction::{ActiveTurnPermit, DialogueHistory, SessionEvent},
     speech_output::{SpeechOutput, SpeechOutputEvent},
 };
@@ -13,12 +14,7 @@ use crate::{
     database::history::{HistoryRole, TranscriptCapture},
     lifecycle::AdmissionGate,
     protocol::{ClientMessage, ListenCommand, ListenMode},
-    providers::{
-        ProviderSet,
-        llm::UnavailableLlm,
-        llm::{ChatMessage, ToolCall},
-        tts::UnavailableTts,
-    },
+    providers::llm::{ChatMessage, ToolCall},
     session::metrics::{VoiceAdmissionEvent, VoiceAdmissionOutcome, VoiceAdmissionWorkload},
     tools::{
         catalog::SessionToolCatalog,
@@ -29,7 +25,7 @@ use crate::{
     workers::{
         AsrCommand, AsrStreamLease, AsrWorkerEvent, AsrWorkerRuntime, LlmRuntime, LlmRuntimeEvent,
         LlmStart, LlmStartPoll, LlmStartWait, TtsWorkerRuntime, VadCommand, VadWorkerEvent,
-        VadWorkerRuntime, WorkerIdentity, WorkerRuntimeConfig,
+        VadWorkerRuntime, WorkerIdentity,
     },
 };
 use std::{
@@ -43,11 +39,16 @@ use tracing::{info, warn};
 
 mod llm_backlog;
 mod retention;
+mod spec;
+#[cfg(test)]
+mod test_setters;
 mod vad_capture;
 mod writer_link;
 
 use llm_backlog::LlmTextBacklog;
 use retention::auto_retention_capacity;
+pub(crate) use spec::{ClientDirectSpeech, SessionReminderLinks, SessionTools, SessionWriter};
+pub use spec::{SessionLanes, SessionLimits, SessionOpenError, SessionSpec};
 use vad_capture::VadCapture;
 use writer_link::{OutcomeDrain, WriterLink};
 
@@ -63,12 +64,6 @@ const LLM_EVENT_CAPACITY: usize = 64;
 /// never queues.  The bound is two only so a completion that arrives between the executor applying
 /// it and starting the next call still has somewhere to land.
 const ASYNC_CALL_CAPACITY: usize = 2;
-
-/// Present only when the client negotiated `features.direct_tts`.
-struct ClientDirectSpeechConfig {
-    device: i64,
-    sessions: std::sync::Arc<crate::services::active_device_sessions::ActiveDeviceSessions>,
-}
 
 /// The only mutable owner of an accepted Voice Session's phase.
 pub struct SessionActor {
@@ -116,7 +111,7 @@ pub struct SessionActor {
     speech_origin: SpeechOrigin,
     direct_request_id: Option<String>,
     direct_metadata: bool,
-    client_direct_speech: Option<ClientDirectSpeechConfig>,
+    client_direct_speech: Option<ClientDirectSpeech>,
     direct_session_closes: Vec<CancellationToken>,
     tts_runtime: std::sync::Arc<TtsWorkerRuntime>,
     speech_output: SpeechOutput,
@@ -139,8 +134,7 @@ pub struct SessionActor {
     /// It must be retried before polling another packet: dropping it creates audible gaps.
     pending_audio: Option<OutboundMessage>,
     client_aec_asserted: bool,
-    barge_in_enabled: bool,
-    trust_client_aec_feature: bool,
+    barge_in: BargeInPolicy,
     mcp: DeviceMcpLink,
     /// One immutable index of every tool definition and route admitted to this session.
     tool_catalog: SessionToolCatalog,
@@ -485,7 +479,6 @@ pub enum WriterEvent {
 
 /// Application-owned runtimes shared by every voice session.
 pub struct SessionRuntimes {
-    pub job_submit: Option<crate::services::task_flow::VoiceTaskSubmit>,
     pub asr: std::sync::Arc<AsrWorkerRuntime>,
     pub vad: std::sync::Arc<VadWorkerRuntime>,
     pub llm: std::sync::Arc<LlmRuntime>,

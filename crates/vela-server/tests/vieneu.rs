@@ -3,10 +3,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use serde_json::json;
 use vela_server::{
     config::{AppConfig, TtsInstanceConfig, VieneuNativeConfig},
-    database::provider_config,
     providers::{
         TtsDiagnosticRequest, TtsError, TtsSelection, TtsSynthesisRequest,
-        compiled_provider_adapter_registry,
+        compiled_provider_adapter_registry, provider_config,
     },
 };
 

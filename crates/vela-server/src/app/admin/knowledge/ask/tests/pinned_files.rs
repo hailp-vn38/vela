@@ -112,28 +112,3 @@ async fn pinned_read_does_not_use_up_the_model_tool_rounds() {
     server.abort();
     let _ = std::fs::remove_dir_all(temp_root);
 }
-
-#[test]
-fn pinned_paths_must_be_vault_pages_within_the_limit() {
-    for bad in [
-        "../secret.md",
-        "wiki/../../secret.md",
-        "/etc/passwd",
-        "logs/app.md",
-        "wiki\\known.md",
-    ] {
-        assert!(pinned_read_calls(vec![bad.to_owned()]).is_err(), "{bad}");
-    }
-    let too_many = (0..=MAX_PINNED_FILES)
-        .map(|index| format!("wiki/page-{index}.md"))
-        .collect();
-    assert!(pinned_read_calls(too_many).is_err());
-    let calls = pinned_read_calls(vec![
-        "wiki/a.md".to_owned(),
-        "sources/b.md".to_owned(),
-        "wiki/a.md".to_owned(),
-    ])
-    .unwrap();
-    assert_eq!(calls.len(), 2);
-    assert_eq!(calls[1].arguments["file"], "sources/b.md");
-}

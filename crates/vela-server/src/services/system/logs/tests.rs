@@ -370,7 +370,7 @@ jwt_secret="logs-test-jwt-signing-secret-0123456789"
     let mcp = crate::tools::system_mcp::SystemMcp::new(
         true,
         state.system_status(),
-        state.system_metrics.clone(),
+        state.system.metrics.clone(),
         || 16_384,
     )
     .with_system_logs(Arc::clone(&hub));

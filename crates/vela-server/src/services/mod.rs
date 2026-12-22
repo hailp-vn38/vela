@@ -11,6 +11,7 @@ pub mod pool_models;
 pub mod provider;
 pub mod system;
 pub mod task_flow;
+pub(crate) mod wiki_chat;
 
 pub use device::{active_sessions as active_device_sessions, enrollment as device_enrollment};
 pub use notifications::reminder_scheduler;

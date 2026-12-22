@@ -17,6 +17,7 @@ pub use std::{
     time::Duration,
 };
 
+pub use super::session_actor::session_actor;
 pub use axum::Router;
 pub use futures_util::{SinkExt, StreamExt};
 pub use opus2::{Channels, Decoder};
@@ -42,7 +43,7 @@ pub use vela_server::{
         AsrError, AsrEvent, AsrProvider, AsrResult, AsrSession, LlmProvider, ProviderSet,
         TtsProvider, VadProvider,
     },
-    session::{OutboundMessage, SessionActor, SessionPhase, TurnId},
+    session::{OutboundMessage, SessionActor, SessionPhase, SessionSpec, TurnId},
 };
 
 pub struct FakeVad;

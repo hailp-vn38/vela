@@ -264,7 +264,7 @@ pub(in crate::app::admin) async fn knowledge_raw_create(
     match written {
         Ok(None) => error(&req, StatusCode::CONFLICT, "file_exists"),
         Ok(Some(page)) => {
-            if let Some(ref notify) = state.autoflow_notify {
+            if let Some(ref notify) = state.background.autoflow_notify {
                 notify.notify_one();
             }
             (
@@ -365,7 +365,7 @@ pub(in crate::app::admin) async fn knowledge_raw_batch_create(
         }
     }
     if !created.is_empty()
-        && let Some(ref notify) = state.autoflow_notify
+        && let Some(ref notify) = state.background.autoflow_notify
     {
         notify.notify_one();
     }

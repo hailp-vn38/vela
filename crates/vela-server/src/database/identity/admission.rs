@@ -368,7 +368,8 @@ impl Database {
                         return Err(DeviceAdmissionError::Unavailable);
                     }
                     let validated =
-                        crate::database::provider_config::validate_raw(&adapter, &config_json).ok();
+                        crate::providers::provider_config::validate_raw(&adapter, &config_json)
+                            .ok();
                     let valid_secret = secret_ref.as_ref().is_none_or(|reference| {
                         crate::database::secrets::SecretRef::parse(reference.clone()).is_ok()
                     });

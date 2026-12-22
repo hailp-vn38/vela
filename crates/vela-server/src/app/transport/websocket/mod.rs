@@ -25,7 +25,10 @@ pub(crate) async fn handler(
     upgrade: WebSocketUpgrade,
 ) -> Response {
     let connect_started = Instant::now();
-    let _pre_upgrade_timer = state.session_metrics.timer(SessionStage::WsPreUpgrade);
+    let _pre_upgrade_timer = state
+        .voice
+        .session_metrics
+        .timer(SessionStage::WsPreUpgrade);
     let config = state.live_config();
     let bearer_auth_enabled = !config.auth.token.is_empty();
     // Registered before anything else happens, so the drain can observe and close a connection

@@ -56,7 +56,7 @@ jwt_secret = "draft-test-signing-secret-0123456789"
             ("openai".into(), 1),
             ("edge_tts".into(), 1),
         ]),
-        state.worker_supervisor.clone(),
+        state.voice.worker_supervisor.clone(),
     )
     .unwrap();
     let manager = ProviderRuntimeManager::new(

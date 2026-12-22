@@ -22,7 +22,7 @@ struct DraftRequest {
 
 fn runner(state: &AppState) -> ProviderTestRunner<'_> {
     ProviderTestRunner {
-        diagnostics: &state.provider_diagnostics,
+        diagnostics: &state.model_providers.diagnostics,
         database: state.database.as_deref(),
         secrets: state.secret_resolver.clone(),
     }

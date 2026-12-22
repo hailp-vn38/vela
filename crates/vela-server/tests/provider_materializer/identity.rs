@@ -23,7 +23,7 @@ fn native_resource_identity_normalizes_defaults_and_isolates_execution_and_crede
     };
     let first = builder.plan(&row).unwrap().resource_key.unwrap();
     row.config_json =
-        vela_server::database::provider_config::validate_raw(&row.adapter, &row.config_json)
+        vela_server::providers::provider_config::validate_raw(&row.adapter, &row.config_json)
             .unwrap();
     row.id = 2;
     row.key = "b".into();

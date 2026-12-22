@@ -51,7 +51,7 @@ Thư viện `llm-wiki-rs`, `orchestrator-agent`, `orchestrator-flow` build từ 
 | `session/` | `SessionActor`, profile hiệu lực, state matrix |
 | `workers/` | Pool VAD/ASR/TTS/speaker, admission, supervision, slot |
 | `providers/` | Registry biên dịch sẵn, factory, health probe, capacity, runtime manager; adapter ASR/LLM/TTS/VAD/speaker |
-| `services/` | `device`, `device_push`, `memory`, `llm_usage`, `notifications`, `notification_hub`, `task_flow`, `crawl`, `inference_api`, `provider`, `system` |
+| `services/` | `device`, `device_push`, `memory`, `llm_usage`, `notifications`, `notification_hub`, `task_flow`, `crawl`, `inference_api`, `provider`, `system`, `wiki_chat` |
 | `tools/` | Builtin tools, Device MCP, External MCP, System MCP, Knowledge MCP, catalog, host, giới hạn |
 | `browser/` | Module CDP: session, crawl, connected, policy ([browser guide](chromium-browser-module-implementation-guide.md)) |
 | `database/` | Truy cập SQLx theo miền: identity, providers, templates, history, mcp, speakers, security, backup, llm_usage, notifications… |

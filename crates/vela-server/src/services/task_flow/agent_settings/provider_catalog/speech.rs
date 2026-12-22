@@ -1,20 +1,20 @@
 use serde_json::Value;
 
-use crate::app::AppState;
 use crate::config::OrchestratorSectionConfig;
+use crate::services::task_flow::TaskFlowContext;
 
 use super::ResolvedLlmProvider;
 use super::discovery::resolve_db_provider_secret;
 
 pub(super) async fn append_speech_provider_group(
-    state: &AppState,
+    context: &TaskFlowContext,
     orch_cfg: &OrchestratorSectionConfig,
     out: &mut Vec<ResolvedLlmProvider>,
     kind: &str,
     timeout_ms: u64,
     mut runtime_entries: Vec<(String, String)>,
 ) {
-    if let Some(database) = &state.database
+    if let Some(database) = &context.database
         && let Ok(rows) = crate::database::providers::enabled::of_type(database.pool(), kind).await
     {
         for (key, name, adapter, config_json, credential_json) in rows {
@@ -24,7 +24,7 @@ pub(super) async fn append_speech_provider_group(
             let parsed = serde_json::from_str::<Value>(&config_json).unwrap_or(Value::Null);
             let (model, base_url) = extract_speech_model_and_url(kind, &adapter, &parsed);
             let api_key =
-                resolve_db_provider_secret(state, &key, &adapter, credential_json.as_deref());
+                resolve_db_provider_secret(context, &key, &adapter, credential_json.as_deref());
             out.push(ResolvedLlmProvider {
                 provider_ref: key,
                 name,

@@ -8,9 +8,10 @@ pub(crate) mod speaker;
 mod speech_output;
 
 pub use actor::{
-    BargeInPolicy, OutboundMessage, SessionActor, SessionRuntimes, WriterEvent, WriterOutcomeProbe,
-    WriterTurnOutcome,
+    BargeInPolicy, OutboundMessage, SessionActor, SessionLanes, SessionLimits, SessionOpenError,
+    SessionRuntimes, SessionSpec, WriterEvent, WriterOutcomeProbe, WriterTurnOutcome,
 };
+pub(crate) use actor::{ClientDirectSpeech, SessionReminderLinks, SessionTools, SessionWriter};
 pub use admission::{
     ActiveTemplateProfile, AdmittedSessionProfile, ConfiguredTemplateProfile,
     EffectiveSessionProfile, ManagedSessionProfileInput, PilotAdmission, PreparedTemplateProfile,

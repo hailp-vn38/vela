@@ -124,7 +124,8 @@ async fn record_device_ota_seen(
     match database.device_row_identity(id).await {
         Ok(Some((device_row_id, kind))) => {
             state
-                .device_presence
+                .devices
+                .presence
                 .record(
                     device_row_id,
                     crate::services::device::presence::DevicePresenceSignal::DeviceOta,
@@ -265,7 +266,7 @@ fn ota_response(
             token: state.config.auth.token.clone(),
         }),
         activation,
-        push: push_device_id.zip(state.device_push.as_ref()).and_then(
+        push: push_device_id.zip(state.devices.push.as_ref()).and_then(
             |((device_id, supports_presence), push)| {
                 push.credentials_for_ota(device_id, supports_presence)
             },

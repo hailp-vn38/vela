@@ -57,7 +57,8 @@ pub(super) fn router(state: &AppState) -> Router<AppState> {
     let service = StreamableHttpService::new(
         move || {
             let core = adapter_state
-                .knowledge_mcp
+                .knowledge
+                .mcp
                 .get()
                 .map(|handles| Arc::clone(&handles.mcp))
                 .expect("knowledge MCP middleware admits only an initialized host");
@@ -92,7 +93,7 @@ async fn authenticate(
     if !auth.state.admission_gate().is_open() {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     }
-    let Some(handles) = auth.state.knowledge_mcp.get() else {
+    let Some(handles) = auth.state.knowledge.mcp.get() else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let core = &handles.mcp;

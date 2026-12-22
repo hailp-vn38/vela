@@ -66,7 +66,7 @@ pub(in crate::app::admin) async fn claim(
         .await
     {
         Ok(device) => {
-            if let Some(prewarm) = &state.provider_prewarm {
+            if let Some(prewarm) = &state.model_providers.prewarm {
                 prewarm.device(&device.device_id).await;
             }
             (StatusCode::CREATED, Json(device)).into_response()

@@ -1,9 +1,8 @@
 use serde_json::json;
 use vela_server::{
     config::{TtsInstanceConfig, VifastttsOnnxConfig},
-    database::provider_config,
     providers::{
-        compiled_provider_adapter_registry,
+        compiled_provider_adapter_registry, provider_config,
         tts::{
             TtsDiagnosticRequest, TtsError, TtsProvider, TtsSelection, TtsSynthesisRequest,
             vifasttts::{

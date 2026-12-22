@@ -82,7 +82,7 @@ fn llm_provider_config_accepts_generation_and_context_bounds() {
             }),
         ),
     ] {
-        let canonical = crate::database::provider_config::validate(adapter, &valid_payload)
+        let canonical = crate::providers::provider_config::validate(adapter, &valid_payload)
             .expect("valid LLM generation bounds should pass");
         let parsed: serde_json::Value = serde_json::from_str(&canonical).unwrap();
         assert_eq!(parsed["timeout_ms"], 300_000);
@@ -134,7 +134,7 @@ fn llm_provider_config_accepts_generation_and_context_bounds() {
         ),
     ] {
         assert!(
-            crate::database::provider_config::validate(adapter, &invalid_payload).is_err(),
+            crate::providers::provider_config::validate(adapter, &invalid_payload).is_err(),
             "expected {adapter} with {invalid_payload} to be rejected"
         );
     }
@@ -192,7 +192,7 @@ fn llm_provider_config_validates_capability_tags_and_defaults_to_chat() {
             serde_json::json!(["chat", "reasoning"]),
         ),
     ] {
-        let canonical = crate::database::provider_config::validate(adapter, &valid_payload)
+        let canonical = crate::providers::provider_config::validate(adapter, &valid_payload)
             .expect("valid LLM capability tags should pass");
         let parsed: serde_json::Value = serde_json::from_str(&canonical).unwrap();
         assert_eq!(parsed["tags"], expected_tags);
@@ -232,7 +232,7 @@ fn llm_provider_config_validates_capability_tags_and_defaults_to_chat() {
         ),
     ] {
         assert!(
-            crate::database::provider_config::validate(adapter, &invalid_payload).is_err(),
+            crate::providers::provider_config::validate(adapter, &invalid_payload).is_err(),
             "expected {adapter} with {invalid_payload} to be rejected"
         );
     }

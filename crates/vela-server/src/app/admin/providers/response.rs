@@ -52,16 +52,20 @@ pub(super) fn managed_provider_response(provider: Provider, state: &AppState) ->
     // A row without a database id is a Gateway Model listed beside the providers; it is
     // read-only here and edited on the LLM Gateway pages.
     if provider.id == 0 {
-        let runtime = state.provider_runtime_manager.as_ref().map(|manager| {
-            let mut runtime = manager.inspect_version(
-                &crate::services::provider_runtime::ProviderVersion::gateway(
-                    provider.key.clone(),
-                    provider.revision,
-                ),
-            );
-            runtime.can_prepare &= provider.enabled != 0;
-            runtime
-        });
+        let runtime = state
+            .model_providers
+            .runtime_manager
+            .as_ref()
+            .map(|manager| {
+                let mut runtime = manager.inspect_version(
+                    &crate::services::provider_runtime::ProviderVersion::gateway(
+                        provider.key.clone(),
+                        provider.revision,
+                    ),
+                );
+                runtime.can_prepare &= provider.enabled != 0;
+                runtime
+            });
         use crate::services::provider_runtime::RuntimeState;
         let ready = runtime
             .as_ref()
@@ -83,9 +87,9 @@ pub(super) fn managed_provider_response(provider: Provider, state: &AppState) ->
         }
         return with_health(response, &provider_key, state);
     }
-    let Some(manager) = &state.provider_runtime_manager else {
+    let Some(manager) = &state.model_providers.runtime_manager else {
         return with_health(
-            provider_response(provider, state.database_runtime_snapshot.as_deref()),
+            provider_response(provider, state.model_providers.database_snapshot.as_deref()),
             &provider_key,
             state,
         );
@@ -115,7 +119,7 @@ pub(super) fn managed_provider_response(provider: Provider, state: &AppState) ->
 }
 
 fn with_health(mut response: Value, provider_key: &str, state: &AppState) -> Value {
-    let snapshot = state.provider_health.snapshot();
+    let snapshot = state.model_providers.health.snapshot();
     let health = snapshot.borrow().entries.get(provider_key).cloned();
     response["health"] = health
         .map(|entry| serde_json::to_value(entry).expect("provider health is serializable"))

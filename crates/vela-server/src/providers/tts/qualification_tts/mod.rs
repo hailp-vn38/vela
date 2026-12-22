@@ -75,8 +75,10 @@ struct DesiredQualificationTtsConfig {}
 
 fn validate_config(
     value: &Value,
-) -> Result<String, crate::database::provider_config::ProviderConfigError> {
-    crate::database::provider_config::canonical::<DesiredQualificationTtsConfig, _>(value, |_| true)
+) -> Result<String, crate::providers::provider_config::ProviderConfigError> {
+    crate::providers::provider_config::canonical::<DesiredQualificationTtsConfig, _>(value, |_| {
+        true
+    })
 }
 pub struct QualificationTts;
 impl TtsProvider for QualificationTts {

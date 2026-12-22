@@ -5,6 +5,9 @@ pub(crate) mod admin_views;
 pub mod agent_settings;
 pub(crate) mod artifact_kind;
 pub(crate) mod autoflow;
+mod background;
+pub(crate) use background::BackgroundControl;
+pub use background::{BackgroundTasks, TaskFlowContext};
 pub mod charts;
 pub(crate) mod default_prompts;
 mod fetch_rendered;
@@ -56,9 +59,9 @@ pub use agent_settings::{
     find_tool_owner_spec, gateway_model_entries, is_known_provider_ref,
     is_user_routable_root_agent, load_persisted_settings, normalize_user_target_agent,
     project_agents_json_with_skills, required_job_skills, resolve_llm_provider_catalog,
-    save_persisted_settings, sync_orchestrator_from_state, unconfigured_provider,
-    valid_custom_subagent_id, validate_agent_overrides_with_skills, validate_settings_change,
-    write_agent_prompts, write_agent_prompts_with_skills_dir,
+    save_persisted_settings, sync_orchestrator, unconfigured_provider, valid_custom_subagent_id,
+    validate_agent_overrides_with_skills, validate_settings_change, write_agent_prompts,
+    write_agent_prompts_with_skills_dir,
 };
 #[cfg(test)]
 pub(crate) use agent_settings::{build_agent_definitions, project_agents_json};

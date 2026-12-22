@@ -32,6 +32,25 @@ use vela_server::{
     workers::{ProviderRuntimeAdmission, SpeakerRuntime},
 };
 
+#[path = "common/session_actor.rs"]
+mod session_actor;
+use session_actor::{session_actor, session_spec};
+
+/// A session admitted with `observe`, on a client that asked for speaker status frames.
+fn observing_actor(
+    session_id: String,
+    control: mpsc::Sender<OutboundMessage>,
+    audio: mpsc::Sender<OutboundMessage>,
+    max_capture_frames: usize,
+    providers: Arc<ProviderSet>,
+    observe: Option<Arc<SpeakerObserve>>,
+) -> SessionActor {
+    let mut spec = session_spec(session_id, control, audio, max_capture_frames, providers);
+    spec.speaker_observe = observe;
+    spec.features.speaker_status = true;
+    SessionActor::new(spec).unwrap()
+}
+
 /// A qualification extractor with a fixed embedding, so scoring is deterministic.
 struct FixedSpeaker {
     /// Flipped after warmup so the runtime loads, then fails every real extraction.
@@ -278,9 +297,14 @@ async fn observe_emits_bounded_state_without_identity_or_score() {
     let (control, mut messages) = mpsc::channel(8);
     let (audio, _) = mpsc::channel(1);
     let providers = providers();
-    let mut actor = SessionActor::new("session".into(), control, audio, CAPTURE_FRAMES, providers)
-        .unwrap()
-        .with_speaker_observe(Some(observe), true);
+    let mut actor = observing_actor(
+        "session".into(),
+        control,
+        audio,
+        CAPTURE_FRAMES,
+        providers,
+        Some(observe),
+    );
 
     actor.on_client_message(ClientMessage::listen(ListenCommand::Start {
         mode: ListenMode::Manual,
@@ -315,9 +339,14 @@ async fn observe_off_emits_no_speaker_frame_and_retains_nothing() {
     let (control, mut messages) = mpsc::channel(8);
     let (audio, _) = mpsc::channel(1);
     let providers = providers();
-    let mut actor = SessionActor::new("session".into(), control, audio, CAPTURE_FRAMES, providers)
-        .unwrap()
-        .with_speaker_observe(None, true);
+    let mut actor = observing_actor(
+        "session".into(),
+        control,
+        audio,
+        CAPTURE_FRAMES,
+        providers,
+        None,
+    );
 
     actor.on_client_message(ClientMessage::listen(ListenCommand::Start {
         mode: ListenMode::Manual,
@@ -336,9 +365,14 @@ async fn observe_unavailable_runtime_does_not_block_core_path() {
     let (control, mut messages) = mpsc::channel(8);
     let (audio, _) = mpsc::channel(1);
     let providers = providers();
-    let mut actor = SessionActor::new("session".into(), control, audio, CAPTURE_FRAMES, providers)
-        .unwrap()
-        .with_speaker_observe(Some(observe), true);
+    let mut actor = observing_actor(
+        "session".into(),
+        control,
+        audio,
+        CAPTURE_FRAMES,
+        providers,
+        Some(observe),
+    );
 
     actor.on_client_message(ClientMessage::listen(ListenCommand::Start {
         mode: ListenMode::Manual,
@@ -367,9 +401,14 @@ async fn observe_turn_verifies_and_commits() {
     let (control, mut messages) = mpsc::channel(8);
     let (audio, _) = mpsc::channel(1);
     let providers = providers();
-    let mut actor = SessionActor::new("session".into(), control, audio, CAPTURE_FRAMES, providers)
-        .unwrap()
-        .with_speaker_observe(Some(observe), true);
+    let mut actor = observing_actor(
+        "session".into(),
+        control,
+        audio,
+        CAPTURE_FRAMES,
+        providers,
+        Some(observe),
+    );
 
     actor.on_client_message(ClientMessage::listen(ListenCommand::Start {
         mode: ListenMode::Manual,
@@ -397,9 +436,14 @@ async fn observe_accepts_detect_without_audio() {
     let (control, mut messages) = mpsc::channel(8);
     let (audio, _) = mpsc::channel(1);
     let providers = providers();
-    let mut actor = SessionActor::new("session".into(), control, audio, CAPTURE_FRAMES, providers)
-        .unwrap()
-        .with_speaker_observe(Some(observe), true);
+    let mut actor = observing_actor(
+        "session".into(),
+        control,
+        audio,
+        CAPTURE_FRAMES,
+        providers,
+        Some(observe),
+    );
 
     actor.on_client_message(ClientMessage::listen(ListenCommand::Start {
         mode: ListenMode::Manual,
@@ -440,7 +484,7 @@ async fn off_session_still_accepts_detect() {
     let (audio, _) = mpsc::channel(1);
     let providers = providers();
     let mut actor =
-        SessionActor::new("session".into(), control, audio, CAPTURE_FRAMES, providers).unwrap();
+        session_actor("session".into(), control, audio, CAPTURE_FRAMES, providers).unwrap();
 
     actor.on_client_message(ClientMessage::listen(ListenCommand::Start {
         mode: ListenMode::Manual,
@@ -461,15 +505,14 @@ async fn revoked_snapshot_closes_the_ingress_loop_before_accepting() {
     let security = observe.security_token();
     let (control, mut messages) = mpsc::channel(8);
     let (audio, _) = mpsc::channel(1);
-    let actor = SessionActor::new(
+    let actor = observing_actor(
         "session".into(),
         control,
         audio,
         CAPTURE_FRAMES,
         providers(),
-    )
-    .unwrap()
-    .with_speaker_observe(Some(observe), true);
+        Some(observe),
+    );
     let (ingress_tx, ingress_rx) = mpsc::channel(8);
     let handle = tokio::spawn(actor.run(ingress_rx));
 

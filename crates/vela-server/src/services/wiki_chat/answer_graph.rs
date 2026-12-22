@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 #[allow(dead_code)] // Read and Cited are populated by the follow-up ask-loop ticket.
-pub(super) enum EvidenceTier {
+pub(crate) enum EvidenceTier {
     Retrieved,
     Read,
     Cited,
@@ -27,12 +27,12 @@ struct EvidenceEntry {
 }
 
 #[derive(Default, Clone, Debug)]
-pub(super) struct Evidence {
+pub(crate) struct Evidence {
     entries: HashMap<String, EvidenceEntry>,
 }
 
 impl Evidence {
-    pub(super) fn record(
+    pub(crate) fn record(
         &mut self,
         rel_path: &str,
         tier: EvidenceTier,
@@ -59,16 +59,16 @@ impl Evidence {
         changed
     }
 
-    pub(super) fn contains(&self, rel_path: &str) -> bool {
+    pub(crate) fn contains(&self, rel_path: &str) -> bool {
         self.entries.contains_key(rel_path)
     }
 }
 
-pub(super) struct AnswerGraphLimits {
+pub(crate) struct AnswerGraphLimits {
     pub max_nodes: usize,
 }
 
-pub(super) fn answer_graph(
+pub(crate) fn answer_graph(
     data: GraphData,
     evidence: &Evidence,
     limits: AnswerGraphLimits,
@@ -177,7 +177,7 @@ pub(super) fn answer_graph(
     })
 }
 
-pub(super) fn aggregate_graph_edges(
+pub(crate) fn aggregate_graph_edges(
     edges: &[::wiki::GraphEdge],
     kept_node_ids: &HashSet<String>,
 ) -> Vec<Value> {

@@ -1126,7 +1126,7 @@ fn opencode_free_model_is_a_text_input_without_a_fixed_catalog() {
 
 #[test]
 fn sensevoice_descriptor_and_desired_config_validation_cover_multilingual_options() {
-    use vela_server::database::provider_config::validate_raw;
+    use vela_server::providers::provider_config::validate_raw;
 
     let registry = compiled_provider_adapter_registry();
     let descriptor = registry.get("sensevoice_sherpa_offline").unwrap();
@@ -1172,7 +1172,7 @@ fn sensevoice_descriptor_and_desired_config_validation_cover_multilingual_option
 #[test]
 fn every_registration_validates_valid_and_rejects_invalid_configuration() {
     use serde_json::{Value, json};
-    use vela_server::database::provider_config::validate;
+    use vela_server::providers::provider_config::validate;
 
     let registry = compiled_provider_adapter_registry();
     let voice_for = |adapter: &str| {

@@ -10,7 +10,7 @@ use crate::{
         AppConfig, AsrInstanceConfig, LlmInstanceConfig, TtsInstanceConfig, VadInstanceConfig,
     },
     database::{
-        DesiredProvider, ProviderLoadPlan, ProviderLoadRequirement, provider_config,
+        DesiredProvider, ProviderLoadPlan, ProviderLoadRequirement,
         secrets::{SecretRef, SecretResolver},
     },
     providers::{
@@ -21,6 +21,7 @@ use crate::{
         llm::metered::{MeteringDeps, meter_llm},
         loader::LoadedProviders,
         loader::vad_timing,
+        provider_config,
     },
     workers::{
         AsrWorkerRuntime, LlmRuntime, ProviderRuntimeAdmission, TtsWorkerRuntime, VadWorkerRuntime,

@@ -2,7 +2,7 @@ use serde_json::Value;
 
 use crate::{
     config::CampPlusConfig,
-    database::provider_config::{ProviderConfigError, canonical},
+    providers::provider_config::{ProviderConfigError, canonical},
 };
 
 pub(crate) fn validate_config(adapter: &str, value: &Value) -> Result<String, ProviderConfigError> {

@@ -112,7 +112,7 @@ async fn clear_default(
 /// Background agents without an LLM of their own run on the default one.
 async fn sync_background_agents(state: &AppState, provider_type: &str) {
     if provider_type == "llm"
-        && let Err(cause) = crate::services::task_flow::sync_orchestrator_from_state(state).await
+        && let Err(cause) = crate::services::task_flow::sync_orchestrator(&state.task_flow()).await
     {
         tracing::warn!(error = %cause, "failed to reconfigure orchestrator after a default LLM change");
     }

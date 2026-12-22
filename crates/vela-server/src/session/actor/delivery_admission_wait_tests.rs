@@ -76,14 +76,13 @@ pub(super) fn actor_with_runtimes(
     );
     let (control, control_rx) = mpsc::channel(8);
     let (audio, _) = mpsc::channel(8);
-    let actor = SessionActor::new_with_runtimes_and_limiter(
+    let actor = SessionActor::new(SessionSpec::minimal(
         "wait-session".into(),
         control,
         audio,
         2,
         20,
         crate::session::SessionRuntimes {
-            job_submit: None,
             asr,
             vad,
             llm: runtime,
@@ -92,7 +91,7 @@ pub(super) fn actor_with_runtimes(
             vad_segmenter_config: VadSegmenterConfig::default(),
             pre_roll_samples: 4_800,
         },
-    )
+    ))
     .expect("actor audio pipeline initializes");
     (actor, control_rx)
 }

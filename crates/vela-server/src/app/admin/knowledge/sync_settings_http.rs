@@ -54,10 +54,10 @@ pub(in crate::app::admin) async fn knowledge_sync_disable(
     State(state): State<AppState>,
     req: Request,
 ) -> Response {
-    if state.wiki_sync.managed_by_config() {
+    if state.knowledge.sync.managed_by_config() {
         return apply_error(&req, ApplyError::ManagedByConfig);
     }
-    let Some(mut input) = state.wiki_sync.saved() else {
+    let Some(mut input) = state.knowledge.sync.saved() else {
         return StatusCode::NO_CONTENT.into_response();
     };
     input.enabled = false;
@@ -75,11 +75,11 @@ pub(in crate::app::admin) async fn knowledge_sync_deploy_key(
         Ok(value) => value,
         Err(response) => return response,
     };
-    if state.wiki_sync.managed_by_config() {
+    if state.knowledge.sync.managed_by_config() {
         return apply_error(&req, ApplyError::ManagedByConfig);
     }
-    let _changing = state.wiki_sync.changing.lock().await;
-    let key = state.wiki_sync.deploy_key();
+    let _changing = state.knowledge.sync.changing.lock().await;
+    let key = state.knowledge.sync.deploy_key();
     let generated = tokio::task::spawn_blocking(move || key.generate(body.rotate)).await;
     match generated {
         Ok(Ok(public)) => Json(public).into_response(),

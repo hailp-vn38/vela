@@ -1,7 +1,8 @@
 //! Agent catalog entries for `llm_gateway_models`: one `gateway:<model ref>` entry per enabled row.
 
 use crate::{
-    app::AppState, config::OrchestratorSectionConfig, providers::llm::timeout::TimeoutProfile,
+    config::OrchestratorSectionConfig, providers::llm::timeout::TimeoutProfile,
+    services::task_flow::TaskFlowContext,
 };
 use ::llm_gateway::{GatewayModel, GatewayModels};
 
@@ -55,11 +56,11 @@ async fn entries_where_enabled(
 }
 
 pub(super) async fn collect_gateway_models(
-    state: &AppState,
+    context: &TaskFlowContext,
     orch_cfg: &OrchestratorSectionConfig,
     out: &mut Vec<ResolvedLlmProvider>,
 ) {
-    if let Some(database) = &state.database {
+    if let Some(database) = &context.database {
         out.extend(gateway_model_entries(database, orch_cfg).await);
     }
 }

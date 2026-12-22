@@ -24,11 +24,10 @@ mod system;
 mod system_settings;
 mod templates;
 
-pub use common::Patch;
 pub(super) use router::router;
 
 use super::AppState;
-use crate::database::{external_mcp_policy, provider_config};
+use crate::{database::external_mcp_policy, patch::Patch, providers::provider_config};
 use axum::{
     Json,
     body::{Body, to_bytes},

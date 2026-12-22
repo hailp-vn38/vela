@@ -108,6 +108,7 @@ async fn gated_voice(
         )),
     );
     let runtimes = fixture
+        .model_providers
         .runtimes
         .resolve(&vela_server::config::EffectiveProviderBindings {
             vad: "test".into(),
@@ -194,7 +195,7 @@ async fn websocket_discovers_mcp_while_selected_runtime_is_still_cold() {
         .unwrap();
     let hello: serde_json::Value = serde_json::from_str(hello.to_text().unwrap()).unwrap();
     assert_eq!(hello["type"], "hello");
-    let metrics = voice.state.session_metrics.clone();
+    let metrics = voice.state.voice.session_metrics.clone();
     timeout(Duration::from_secs(1), async {
         while metrics.snapshot()["duration_ms"]["phases"]["ws_connect"]["count"] != 1 {
             tokio::task::yield_now().await;
@@ -282,7 +283,12 @@ async fn assert_override_warmed(
         .unwrap();
     release.send(()).unwrap();
     assert_eq!(built, "override_asr");
-    let manager = voice.state.provider_runtime_manager.as_ref().unwrap();
+    let manager = voice
+        .state
+        .model_providers
+        .runtime_manager
+        .as_ref()
+        .unwrap();
     timeout(Duration::from_secs(2), async {
         while manager.inspect(5, 1).desired_state
             != vela_server::services::provider_runtime::RuntimeState::Ready

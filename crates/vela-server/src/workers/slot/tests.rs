@@ -109,6 +109,7 @@ enum FakeCommand {
     Push,
     Settle,
     Close,
+    Panic,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -159,6 +160,7 @@ impl WorkerKind for FakeKind {
                 Transition::Arm(DeadlinePurpose::Settle)
             }
             FakeCommand::Settle => Transition::Reject,
+            FakeCommand::Panic => Transition::Keep,
             FakeCommand::Close => Transition::Arm(DeadlinePurpose::Cleanup),
         }
     }
@@ -221,6 +223,7 @@ impl WorkerKind for FakeKind {
                         return Termination::Silent;
                     }
                 }
+                FakeCommand::Panic => panic!("fake native panic"),
                 FakeCommand::Close => {
                     if let Some(gate) = session.gate(false) {
                         gate.wait();
@@ -724,4 +727,63 @@ fn command_after_quarantine_cannot_rearm_and_release_the_slot() {
         Err(crate::workers::ProviderAdmissionError::Capacity)
     ));
     assert!(!runtime.shutdown_acknowledged());
+}
+
+#[test]
+fn a_panicked_on_demand_worker_fails_its_operation_and_frees_the_slot() {
+    let runtime = on_demand(provider());
+    let mut events = runtime.register_session("panic");
+    let lease = open(&runtime, identity("panic", 1));
+    assert!(matches!(
+        next_event(&runtime, &mut events),
+        FakeEvent::Opened(_)
+    ));
+    next_for(&runtime, lease, FakeCommand::Panic);
+    assert_eq!(
+        next_event(&runtime, &mut events),
+        FakeEvent::Failed(identity("panic", 1))
+    );
+
+    let lease = open(&runtime, identity("panic", 2));
+    assert!(matches!(
+        next_event(&runtime, &mut events),
+        FakeEvent::Opened(_)
+    ));
+    next_for(&runtime, lease, FakeCommand::Close);
+    assert!(matches!(
+        next_event(&runtime, &mut events),
+        FakeEvent::Closed(_)
+    ));
+    assert!(shutdown_within_wait(&runtime));
+}
+
+#[test]
+fn a_panicked_retained_worker_marks_the_pool_unhealthy_and_can_unload() {
+    let runtime = retained(provider());
+    let mut events = runtime.register_session("panic");
+    let lease = open(&runtime, identity("panic", 1));
+    assert!(matches!(
+        next_event(&runtime, &mut events),
+        FakeEvent::Opened(_)
+    ));
+    next_for(&runtime, lease, FakeCommand::Panic);
+    assert_eq!(
+        next_event(&runtime, &mut events),
+        FakeEvent::Failed(identity("panic", 1))
+    );
+
+    assert!(!runtime.health_flags()[0].load(std::sync::atomic::Ordering::Acquire));
+    assert!(runtime.pool().unwrap().take().is_none());
+    assert!(shutdown_within_wait(&runtime));
+}
+
+fn shutdown_within_wait(runtime: &SlotRuntime<FakeKind>) -> bool {
+    let deadline = Instant::now() + EVENT_WAIT;
+    while Instant::now() < deadline {
+        if runtime.shutdown_acknowledged() {
+            return true;
+        }
+        thread::yield_now();
+    }
+    false
 }

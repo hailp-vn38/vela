@@ -105,8 +105,8 @@ fn default_speed_percent() -> u16 {
 
 pub(crate) fn validate_config(
     value: &Value,
-) -> Result<String, crate::database::provider_config::ProviderConfigError> {
-    crate::database::provider_config::canonical::<DesiredEdgeTtsConfig, _>(value, |config| {
+) -> Result<String, crate::providers::provider_config::ProviderConfigError> {
+    crate::providers::provider_config::canonical::<DesiredEdgeTtsConfig, _>(value, |config| {
         super::voices::is_valid_voice_and_language(&config.voice, &config.language)
             && (MIN_SPEED_PERCENT..=MAX_SPEED_PERCENT).contains(&config.speed_percent)
             && (MIN_PITCH_HZ..=MAX_PITCH_HZ).contains(&config.pitch_hz)

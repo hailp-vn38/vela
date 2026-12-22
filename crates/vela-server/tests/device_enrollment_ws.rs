@@ -136,7 +136,7 @@ async fn start() -> Server {
         lifecycle,
     );
     if let Some(runtime) = runtime {
-        state.enrollment_runtime = Arc::new(std::sync::OnceLock::from(runtime));
+        state.devices.enrollment_runtime = Arc::new(std::sync::OnceLock::from(runtime));
     }
     let router = router_with_state(state.clone());
     let task = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });

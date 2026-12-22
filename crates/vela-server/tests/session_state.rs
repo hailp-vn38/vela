@@ -5,14 +5,18 @@ use vela_server::{
     audio::{DownlinkOpusEncoder, DownlinkPcmFrame, Pcm16Mono},
     protocol::{ClientMessage, ListenCommand, ListenMode},
     providers::ProviderSet,
-    session::{SessionActor, SessionPhase},
+    session::SessionPhase,
 };
+
+#[path = "common/session_actor.rs"]
+mod session_actor;
+use session_actor::session_actor;
 
 #[tokio::test]
 async fn raw_binary_is_only_accepted_while_listening() {
     let (control, _) = mpsc::channel(1);
     let (audio, _) = mpsc::channel(1);
-    let mut actor = SessionActor::new(
+    let mut actor = session_actor(
         "session".into(),
         control,
         audio,
@@ -46,7 +50,7 @@ async fn raw_binary_is_only_accepted_while_listening() {
 async fn auto_replaces_manual_capture_and_never_falls_back_when_vad_is_unavailable() {
     let (control, mut messages) = mpsc::channel(1);
     let (audio, _) = mpsc::channel(1);
-    let mut actor = SessionActor::new(
+    let mut actor = session_actor(
         "session".into(),
         control,
         audio,
@@ -86,7 +90,7 @@ async fn auto_replaces_manual_capture_and_never_falls_back_when_vad_is_unavailab
 async fn stop_auto_capture_releases_vad_without_closing_the_voice_session() {
     let (control, _) = mpsc::channel(4);
     let (audio, _) = mpsc::channel(4);
-    let mut actor = SessionActor::new(
+    let mut actor = session_actor(
         "session".into(),
         control,
         audio,

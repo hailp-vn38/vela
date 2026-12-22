@@ -1,4 +1,4 @@
-use super::*;
+use super::super::*;
 
 #[test]
 fn system_prompt_adds_built_in_skill_after_fixed_rules() {

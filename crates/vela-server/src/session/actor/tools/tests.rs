@@ -201,14 +201,13 @@ pub(super) fn admitted_actor(catalog: &RuntimeCatalog) -> SessionActor {
         .expect("the default bindings resolve");
     let (control_tx, _control_rx) = mpsc::channel(4);
     let (audio_tx, _audio_rx) = mpsc::channel(4);
-    SessionActor::new_with_runtimes_and_limiter(
+    let mut spec = SessionSpec::minimal(
         "session".to_owned(),
         control_tx,
         audio_tx,
         16,
         20,
         SessionRuntimes {
-            job_submit: None,
             asr: bound.asr,
             vad: bound.vad,
             llm: bound.llm,
@@ -217,10 +216,13 @@ pub(super) fn admitted_actor(catalog: &RuntimeCatalog) -> SessionActor {
             vad_segmenter_config: bound.vad_segmenter,
             pre_roll_samples: bound.vad_pre_roll_samples,
         },
-    )
-    .expect("the session audio runtime initializes")
-    .with_effective_profile(active, switch_catalog, admitted.external_mcp, 4_096)
-    .expect("the admitted prompt is within the bound")
+    );
+    spec.admitted = AdmittedSessionProfile {
+        active,
+        switch_catalog,
+        external_mcp: admitted.external_mcp,
+    };
+    SessionActor::new(spec).expect("the session initializes")
 }
 
 /// A worker lease belongs to the runtime that granted it, so a switch that rebases capture
@@ -334,14 +336,13 @@ pub(super) fn session_with_external_mcp(external_mcp: SessionExternalMcp) -> Ses
         .expect("the default bindings resolve");
     let (control_tx, _control_rx) = mpsc::channel(4);
     let (audio_tx, _audio_rx) = mpsc::channel(4);
-    SessionActor::new_with_runtimes_and_limiter(
+    let mut spec = SessionSpec::minimal(
         "session".to_owned(),
         control_tx,
         audio_tx,
         16,
         20,
         SessionRuntimes {
-            job_submit: None,
             asr: bound.asr,
             vad: bound.vad,
             llm: bound.llm,
@@ -350,15 +351,9 @@ pub(super) fn session_with_external_mcp(external_mcp: SessionExternalMcp) -> Ses
             vad_segmenter_config: bound.vad_segmenter,
             pre_roll_samples: bound.vad_pre_roll_samples,
         },
-    )
-    .expect("the session audio runtime initializes")
-    .with_effective_profile(
-        admitted.active,
-        admitted.switch_catalog,
-        admitted.external_mcp,
-        4_096,
-    )
-    .expect("the admitted prompt is within the bound")
+    );
+    spec.admitted = admitted;
+    SessionActor::new(spec).expect("the session initializes")
 }
 
 // A round that starts after the application closed its gate executes nothing at all.

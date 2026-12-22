@@ -88,7 +88,7 @@ Các vòng phụ thuộc quanh `providers`. Cần cắt các vòng này trước
 | Vòng | Chiều xuôi | Chiều ngược |
 |---|---|---|
 | providers ↔ config | providers dùng `TtsInstanceConfig`, `RuntimeConfig`, `defaults`, `SecretString` (46) | config dùng `llm::LlmCapabilityTag`, `effective_capability_tags`, `local_model_identity` (19) |
-| providers ↔ database | providers dùng `database::provider_config` (47), `secrets` (9) | database dùng `ProviderRef::parse`, `validate_config` của các adapter, `compiled_provider_adapter_registry` (15) |
+| providers ↔ database | providers dùng `secrets` (9); `provider_config` nay nằm trong `providers` | database dùng `ProviderRef::parse`, `validate_config` của các adapter, `compiled_provider_adapter_registry` (15) |
 | providers ↔ services | providers dùng `services::llm_gateway` (41) | services dùng providers 222 lần |
 | providers ↔ workers | providers dùng `workers::ResidentRuntime` (9) | workers dùng `TtsWorker`, `TtsError` (29) |
 

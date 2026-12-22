@@ -27,7 +27,7 @@ pub(in crate::app::admin) async fn list_artifacts(
 ) -> Response {
     let page = query.page.unwrap_or(1).max(1);
     let size = query.page_size.unwrap_or(30).clamp(1, 200);
-    let Some(orch) = state.orchestrator.as_ref() else {
+    let Some(orch) = state.background.orchestrator.as_ref() else {
         return Json(project_artifact_catalog_page(&[], 0, page, size)).into_response();
     };
 

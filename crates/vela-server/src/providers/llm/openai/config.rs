@@ -59,8 +59,8 @@ impl Default for OpenAiConfig {
 
 pub(crate) fn validate_config(
     value: &Value,
-) -> Result<String, crate::database::provider_config::ProviderConfigError> {
-    crate::database::provider_config::canonical::<DesiredOpenAiConfig, _>(value, |config| {
+) -> Result<String, crate::providers::provider_config::ProviderConfigError> {
+    crate::providers::provider_config::canonical::<DesiredOpenAiConfig, _>(value, |config| {
         matches!(config.base_url.scheme(), "http" | "https")
             && !config.model.is_empty()
             && config.model.len() <= 256

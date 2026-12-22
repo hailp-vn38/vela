@@ -4,6 +4,7 @@ use std::sync::{
 };
 use std::time::Duration;
 
+pub use super::session_actor::{session_actor, session_runtimes, session_spec};
 pub use tokio::sync::mpsc;
 pub use vela_server::{
     audio::{DownlinkOpusEncoder, DownlinkPcmFrame, Pcm16Mono, PcmF32Mono, VadSegmenterConfig},
@@ -12,7 +13,7 @@ pub use vela_server::{
         AsrError, AsrEvent, AsrProvider, AsrResult, AsrSession, ProviderSet, VadProvider,
         llm::UnavailableLlm, tts::UnavailableTts,
     },
-    session::{ActiveTurnLimiter, SessionActor, SessionPhase, SessionRuntimes},
+    session::{ActiveTurnLimiter, SessionActor, SessionPhase, SessionRuntimes, SessionSpec},
     workers::{
         AsrWorkerRuntime, LlmRuntime, TtsWorkerRuntime, VadWorkerRuntime, WorkerRuntimeConfig,
     },
@@ -334,14 +335,13 @@ pub fn wait_for_phase(actor: &mut SessionActor, phase: SessionPhase) {
 pub fn auto_actor_with_counting_vad(vad: Arc<VadWorkerRuntime>) -> SessionActor {
     let (control, _) = mpsc::channel(8);
     let (audio, _) = mpsc::channel(1);
-    SessionActor::new_with_runtimes_and_limiter(
+    SessionActor::new(SessionSpec::minimal(
         "auto-counting".into(),
         control,
         audio,
         4,
         20,
         SessionRuntimes {
-            job_submit: None,
             asr: Arc::new(
                 AsrWorkerRuntime::on_demand(
                     Arc::new(FakeAsr {
@@ -362,7 +362,7 @@ pub fn auto_actor_with_counting_vad(vad: Arc<VadWorkerRuntime>) -> SessionActor 
             vad_segmenter_config: VadSegmenterConfig::default(),
             pre_roll_samples: 4_800,
         },
-    )
+    ))
     .unwrap()
 }
 
@@ -379,14 +379,13 @@ pub fn auto_actor_for_duplicate_start(
         final_timeout: Duration::from_secs(1),
         cleanup_grace: Duration::from_secs(1),
     };
-    SessionActor::new_with_runtimes_and_limiter(
+    SessionActor::new(SessionSpec::minimal(
         "duplicate-auto".into(),
         control,
         audio,
         4,
         20,
         SessionRuntimes {
-            job_submit: None,
             asr: Arc::new(
                 AsrWorkerRuntime::on_demand(asr, config.clone())
                     .expect("valid test worker runtime configuration"),
@@ -410,6 +409,6 @@ pub fn auto_actor_for_duplicate_start(
             },
             pre_roll_samples: 0,
         },
-    )
+    ))
     .unwrap()
 }

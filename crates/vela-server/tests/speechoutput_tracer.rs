@@ -8,6 +8,9 @@
 
 mod support;
 
+#[path = "common/session_actor.rs"]
+mod session_actor;
+
 #[path = "speechoutput_tracer/harness.rs"]
 mod harness;
 

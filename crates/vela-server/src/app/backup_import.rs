@@ -45,13 +45,14 @@ impl AppState {
                 );
                 {
                     let mut guard = self
-                        .admin_task_control
+                        .background
+                        .control
                         .lock()
                         .expect("admin_task_control mutex poisoned");
                     guard.background_settings = parsed;
                     guard.background_revision = guard.background_revision.saturating_add(1);
                 }
-                let _ = crate::services::task_flow::sync_orchestrator_from_state(self).await;
+                let _ = crate::services::task_flow::sync_orchestrator(&self.task_flow()).await;
                 outcome.report.applied_background_settings = true;
             }
             if let Some(ref kmcp_val) = outcome.companion_settings.knowledge_mcp_settings
@@ -62,7 +63,7 @@ impl AppState {
                     && std::fs::write(store_dir.join("knowledge_mcp_settings.json"), serialized)
                         .is_ok()
                 {
-                    if let Some(kmcp) = self.knowledge_mcp.get() {
+                    if let Some(kmcp) = self.knowledge.mcp.get() {
                         kmcp.admin.reload_from_disk(&self.config.wiki.mcp);
                     }
                     outcome.report.applied_knowledge_mcp_settings = true;
@@ -71,7 +72,7 @@ impl AppState {
         }
         let _ = self.llm_gateway_hub.reload_snapshot().await;
         self.web_assistant.invalidate();
-        if let (Some(database), Some(prewarm)) = (&self.database, &self.provider_prewarm)
+        if let (Some(database), Some(prewarm)) = (&self.database, &self.model_providers.prewarm)
             && let Ok(selected) = database.selected_prewarm_templates().await
         {
             for (template_id,) in selected {

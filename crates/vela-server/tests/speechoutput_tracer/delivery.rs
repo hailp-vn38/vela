@@ -10,8 +10,7 @@ async fn non_empty_asr_final_delivers_started_canonical_opus_then_one_stop() {
         Arc::new(FakeLlm),
         Arc::new(FakeTts),
     ));
-    let mut actor =
-        SessionActor::new("session".into(), control_tx, audio_tx, 2, providers).unwrap();
+    let mut actor = session_actor("session".into(), control_tx, audio_tx, 2, providers).unwrap();
 
     actor.on_client_message(ClientMessage::listen(ListenCommand::Start {
         mode: ListenMode::Manual,
@@ -64,8 +63,7 @@ async fn full_outbound_audio_queue_retries_every_packet_without_a_gap() {
         Arc::new(FakeLlm),
         Arc::new(LongTts),
     ));
-    let mut actor =
-        SessionActor::new("session".into(), control_tx, audio_tx, 2, providers).unwrap();
+    let mut actor = session_actor("session".into(), control_tx, audio_tx, 2, providers).unwrap();
 
     actor.on_client_message(ClientMessage::listen(ListenCommand::Start {
         mode: ListenMode::Manual,
@@ -132,14 +130,7 @@ async fn explicit_abort_admits_urgent_stop_and_invalidates_queued_turn_payload_u
     let asr: Arc<dyn AsrProvider> = Arc::new(FakeAsr);
     let llm: Arc<dyn LlmProvider> = Arc::new(FakeLlm);
     let tts: Arc<dyn TtsProvider> = Arc::new(LongTts);
-    let providers = Arc::new(ProviderSet::with_all(
-        Arc::clone(&vad),
-        Arc::clone(&asr),
-        Arc::clone(&llm),
-        Arc::clone(&tts),
-    ));
     let runtimes = vela_server::session::SessionRuntimes {
-        job_submit: None,
         asr: Arc::new(
             vela_server::workers::AsrWorkerRuntime::on_demand(
                 asr,
@@ -170,20 +161,17 @@ async fn explicit_abort_admits_urgent_stop_and_invalidates_queued_turn_payload_u
         vad_segmenter_config: vela_server::audio::VadSegmenterConfig::default(),
         pre_roll_samples: 4_800,
     };
-    let mut actor = SessionActor::new_with_runtimes_and_limiter_and_outbound(
+    let mut spec = SessionSpec::minimal(
         "session".into(),
         control_tx.clone(),
-        urgent_tx,
         audio_tx,
-        Arc::clone(&gate),
-        tokio::sync::watch::channel(false).0,
         2,
         20,
         runtimes,
-    )
-    .unwrap()
-    .with_delivery_providers(&providers)
-    .unwrap();
+    );
+    spec.lanes.urgent = urgent_tx;
+    spec.lanes.generation_gate = Arc::clone(&gate);
+    let mut actor = SessionActor::new(spec).unwrap();
 
     actor.on_client_message(ClientMessage::listen(ListenCommand::Start {
         mode: ListenMode::Manual,
@@ -321,8 +309,7 @@ async fn listen_arm_during_delivery_does_not_interrupt_the_active_turn() {
         Arc::new(FakeLlm),
         Arc::new(FakeTts),
     ));
-    let mut actor =
-        SessionActor::new("session".into(), control_tx, audio_tx, 2, providers).unwrap();
+    let mut actor = session_actor("session".into(), control_tx, audio_tx, 2, providers).unwrap();
 
     actor.on_client_message(ClientMessage::listen(ListenCommand::Start {
         mode: ListenMode::Manual,

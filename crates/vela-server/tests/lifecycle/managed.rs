@@ -131,7 +131,7 @@ async fn admin_sse_streams_do_not_hold_graceful_shutdown_past_controlled_close_s
     let mut orchestrator_config =
         orchestrator::OrchestratorConfig::new(temp_root.join("orch-store"));
     orchestrator_config.default_root_agent = Some("root".to_owned());
-    state.orchestrator = Some(Arc::new(
+    state.background.orchestrator = Some(Arc::new(
         orchestrator::Orchestrator::builder(orchestrator_config)
             .gateway(orchestrator::test_support::ScriptedGateway::new())
             .agents(vec![

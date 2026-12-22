@@ -64,7 +64,7 @@ pub(super) async fn create_provider(State(state): State<AppState>, request: Requ
     {
         return error(&request, StatusCode::BAD_REQUEST, "validation_failed");
     }
-    if state.model_packages.installed(&body.adapter) == Some(false) {
+    if state.model_providers.packages.installed(&body.adapter) == Some(false) {
         return error(&request, StatusCode::CONFLICT, "model_not_installed");
     }
     let config = match provider_config::validate(&body.adapter, &body.config_json) {
@@ -117,7 +117,7 @@ pub(super) async fn create_provider(State(state): State<AppState>, request: Requ
     }
     state.sync_provider_health_catalog().await;
     if body.kind == "llm" {
-        let _ = crate::services::task_flow::sync_orchestrator_from_state(&state).await;
+        let _ = crate::services::task_flow::sync_orchestrator(&state.task_flow()).await;
     }
     match crate::database::providers::provider_by(database, &provider_key).await {
         Ok(v) => (
@@ -217,7 +217,7 @@ pub(super) async fn list_providers(
         }
         current_page += 1;
     }
-    let health = state.provider_health.snapshot();
+    let health = state.model_providers.health.snapshot();
     let health = health.borrow().clone();
     all_items.retain(|provider| {
         health
@@ -407,7 +407,7 @@ pub(super) async fn patch_provider(
     if !adapter_matches_kind(&kind, &adapter) {
         return error(&request, StatusCode::BAD_REQUEST, "provider_config_invalid");
     }
-    if adapter != old_adapter && state.model_packages.installed(&adapter) == Some(false) {
+    if adapter != old_adapter && state.model_providers.packages.installed(&adapter) == Some(false) {
         return error(&request, StatusCode::CONFLICT, "model_not_installed");
     }
     let config_value = match body.config_json.value() {
@@ -468,11 +468,11 @@ pub(super) async fn patch_provider(
         return write_error(&request, cause);
     }
     state.sync_provider_health_catalog().await;
-    if let Some(prewarm) = &state.provider_prewarm {
+    if let Some(prewarm) = &state.model_providers.prewarm {
         prewarm.provider(provider_id, expected + 1).await;
     }
     if kind == "llm" {
-        let _ = crate::services::task_flow::sync_orchestrator_from_state(&state).await;
+        let _ = crate::services::task_flow::sync_orchestrator(&state.task_flow()).await;
     }
     let _ = kind; // type is immutable and retained for the provider instance.
     match crate::database::providers::provider_by(database, &key).await {

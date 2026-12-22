@@ -440,8 +440,14 @@ fn application_state_preserves_injected_llm_and_tts_test_providers() {
 
     let state = AppState::from_provider_set(valid_config(), Arc::new(providers));
 
-    assert_eq!(state.providers.llm("test").unwrap().adapter(), "fake_llm");
-    assert_eq!(state.providers.tts("test").unwrap().adapter(), "fake_tts");
+    assert_eq!(
+        state.model_providers.catalog.llm("test").unwrap().adapter(),
+        "fake_llm"
+    );
+    assert_eq!(
+        state.model_providers.catalog.tts("test").unwrap().adapter(),
+        "fake_tts"
+    );
 }
 
 #[test]
@@ -458,6 +464,7 @@ fn application_builds_each_worker_runtime_from_its_own_config() {
 
     let state = AppState::from_provider_set(config, Arc::new(ProviderSet::unavailable()));
     let resolved = state
+        .model_providers
         .runtimes
         .resolve(&vela_server::config::EffectiveProviderBindings {
             vad: "test".into(),

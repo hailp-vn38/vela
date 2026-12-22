@@ -91,7 +91,7 @@ inference_api_enabled = {inference_api_enabled}
         None => state,
     };
     let api = Arc::clone(&state.inference_api);
-    let runtime = state.provider_runtime_manager.clone();
+    let runtime = state.model_providers.runtime_manager.clone();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     if let Some(database) = state.database.as_ref() {

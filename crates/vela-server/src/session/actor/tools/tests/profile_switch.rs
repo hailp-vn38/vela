@@ -96,14 +96,13 @@ fn a_switch_that_keeps_the_capture_runtimes_leaves_their_leases_open() {
         .expect("the default bindings resolve");
     let (control_tx, _control_rx) = mpsc::channel(4);
     let (audio_tx, _audio_rx) = mpsc::channel(4);
-    let mut actor = SessionActor::new_with_runtimes_and_limiter(
+    let mut spec = SessionSpec::minimal(
         "session".to_owned(),
         control_tx,
         audio_tx,
         16,
         20,
         SessionRuntimes {
-            job_submit: None,
             asr: bound.asr,
             vad: bound.vad,
             llm: bound.llm,
@@ -112,10 +111,13 @@ fn a_switch_that_keeps_the_capture_runtimes_leaves_their_leases_open() {
             vad_segmenter_config: bound.vad_segmenter,
             pre_roll_samples: bound.vad_pre_roll_samples,
         },
-    )
-    .expect("the session audio runtime initializes")
-    .with_effective_profile(active, switch_catalog, admitted.external_mcp, 4_096)
-    .expect("the admitted prompt is within the bound");
+    );
+    spec.admitted = AdmittedSessionProfile {
+        active,
+        switch_catalog,
+        external_mcp: admitted.external_mcp,
+    };
+    let mut actor = SessionActor::new(spec).expect("the session initializes");
     actor.start_listening(crate::protocol::ListenMode::Auto);
     let lease = actor.vad.lease();
 

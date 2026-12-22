@@ -9,11 +9,6 @@ use crate::{
 };
 
 impl SessionActor {
-    pub(crate) fn with_tool_status(mut self, enabled: bool) -> Self {
-        self.tool_status = enabled;
-        self
-    }
-
     /// Best-effort status for the current admitted turn. Never hold up a tool call for UI.
     fn emit_tool_status(&self, name: &str, state: &'static str) {
         if !self.tool_status

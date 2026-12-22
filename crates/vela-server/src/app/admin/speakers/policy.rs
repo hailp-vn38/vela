@@ -186,6 +186,7 @@ pub(in crate::app::admin) async fn list_agent_speakers(
         Err(cause) => return agent_error(&request, &cause),
     };
     let space = state
+        .voice
         .speaker_runtime
         .as_ref()
         .map(|runtime| runtime.embedding_space_id().to_owned());

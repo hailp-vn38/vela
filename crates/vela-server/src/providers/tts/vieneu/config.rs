@@ -165,11 +165,11 @@ impl VieneuNativeConfig {
 
 pub(crate) fn validate_config(
     value: &Value,
-) -> Result<String, crate::database::provider_config::ProviderConfigError> {
+) -> Result<String, crate::providers::provider_config::ProviderConfigError> {
     if value.get("num_threads").is_some() {
-        return Err(crate::database::provider_config::ProviderConfigError::Invalid);
+        return Err(crate::providers::provider_config::ProviderConfigError::Invalid);
     }
-    crate::database::provider_config::canonical::<VieneuNativeConfig, _>(value, |config| {
+    crate::providers::provider_config::canonical::<VieneuNativeConfig, _>(value, |config| {
         config.valid_selection()
     })
 }

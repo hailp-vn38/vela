@@ -7,6 +7,7 @@ pub mod benchmark;
 pub mod config;
 pub mod database;
 pub mod lifecycle;
+pub mod patch;
 pub mod protocol;
 pub mod providers;
 mod sentence_segmenter;

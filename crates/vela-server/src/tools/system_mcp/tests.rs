@@ -65,7 +65,7 @@ public_ws_url="ws://127.0.0.1:0/voice/v1/"
         Arc::new(SystemMcp::new(
             enabled,
             state.system_status(),
-            state.system_metrics.clone(),
+            state.system.metrics.clone(),
             move || max_result_chars,
         )),
         context,

@@ -51,16 +51,16 @@ impl ProviderSet {
     pub fn open_asr(&self) -> Result<Box<dyn AsrSession>, AsrError> {
         self.asr.open()
     }
-    pub(crate) fn asr_provider(&self) -> Arc<dyn AsrProvider> {
+    pub fn asr_provider(&self) -> Arc<dyn AsrProvider> {
         Arc::clone(&self.asr)
     }
-    pub(crate) fn vad_provider(&self) -> Arc<dyn VadProvider> {
+    pub fn vad_provider(&self) -> Arc<dyn VadProvider> {
         Arc::clone(&self.vad)
     }
-    pub(crate) fn llm_provider(&self) -> Arc<dyn LlmProvider> {
+    pub fn llm_provider(&self) -> Arc<dyn LlmProvider> {
         Arc::clone(&self.llm)
     }
-    pub(crate) fn tts_provider(&self) -> Arc<dyn TtsProvider> {
+    pub fn tts_provider(&self) -> Arc<dyn TtsProvider> {
         Arc::clone(&self.tts)
     }
     pub fn vad_adapter(&self) -> &'static str {

@@ -340,10 +340,11 @@ pub(in crate::app::admin) async fn knowledge_events(
     });
     let stopping = state.lifecycle.stopping().clone();
     let sync_events = state
-        .wiki_sync_service
+        .knowledge
+        .sync_service
         .get()
         .map(|service| service.subscribe());
-    let subscription = state.knowledge_event_hub.subscribe(roots, stopping.clone());
+    let subscription = state.knowledge.event_hub.subscribe(roots, stopping.clone());
     let messages = futures_util::stream::unfold(
         (true, subscription, stopping, sync_events),
         |(send_ready, mut subscription, stopping, mut sync_events)| async move {

@@ -60,6 +60,28 @@ pub(crate) struct DeviceMcpLink {
 }
 
 impl DeviceMcpLink {
+    /// The link one session starts with: enabled only when both the client and the deployment
+    /// take part in Device MCP.
+    pub(crate) fn admitted(
+        client_advertised: bool,
+        config: &crate::config::McpConfig,
+        vision: Option<VisionCapability>,
+    ) -> Self {
+        Self {
+            enabled: client_advertised && config.enabled,
+            result_delivery: config.result_delivery,
+            tool_delivery: config
+                .tool_policy
+                .iter()
+                .map(|policy| (policy.name.clone(), policy.result_delivery))
+                .collect(),
+            call_timeout: std::time::Duration::from_millis(config.call_timeout_ms),
+            discovery_timeout: std::time::Duration::from_millis(config.discovery_timeout_ms),
+            vision,
+            ..Self::default()
+        }
+    }
+
     pub(crate) fn next_request_id(&mut self) -> Option<McpRequestId> {
         let next = self.next_request_id.checked_add(1)?;
         self.next_request_id = next;

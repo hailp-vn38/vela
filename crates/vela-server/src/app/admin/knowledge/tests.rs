@@ -67,7 +67,7 @@ jwt_secret = "knowledge-test-jwt-signing-secret-0123456789"
     );
     Arc::make_mut(&mut state.config).wiki.vault_dir = temp_root.join("vault");
     Arc::make_mut(&mut state.config).wiki.enabled = true;
-    let _ = state.wiki.set(engine);
+    let _ = state.knowledge.wiki.set(engine);
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -121,15 +121,21 @@ jwt_secret = "knowledge-test-jwt-signing-secret-0123456789"
     let wiki = state.get_or_init_wiki().unwrap();
     let service = crate::app::WikiSyncService::new(
         wiki,
-        Arc::clone(&state.knowledge_write_gate),
+        Arc::clone(&state.knowledge.write_gate),
         None,
         tokio_util::sync::CancellationToken::new(),
         std::time::Duration::from_secs(60),
     );
-    assert!(state.wiki_sync_service.set(Arc::clone(&service)).is_ok());
+    assert!(
+        state
+            .knowledge
+            .sync_service
+            .set(Arc::clone(&service))
+            .is_ok()
+    );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    let gate = Arc::clone(&state.knowledge_write_gate);
+    let gate = Arc::clone(&state.knowledge.write_gate);
     if let Some(database) = state.database.as_ref() {
         admin_web_token::seed_default_admin_password(database.pool()).await;
     }
@@ -214,7 +220,7 @@ jwt_secret = "knowledge-test-jwt-signing-secret-0123456789"
     );
     Arc::make_mut(&mut state.config).wiki.vault_dir = temp_root.join("vault");
     Arc::make_mut(&mut state.config).wiki.enabled = true;
-    let _ = state.wiki.set(engine);
+    let _ = state.knowledge.wiki.set(engine);
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -517,7 +523,7 @@ jwt_secret = "knowledge-test-jwt-signing-secret-0123456789"
     );
     Arc::make_mut(&mut state.config).wiki.vault_dir = temp_root.join("vault");
     Arc::make_mut(&mut state.config).wiki.enabled = true;
-    let _ = state.wiki.set(engine);
+    let _ = state.knowledge.wiki.set(engine);
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();

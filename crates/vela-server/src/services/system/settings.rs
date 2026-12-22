@@ -3,20 +3,20 @@
 //! rest take effect at the next start.
 
 use crate::{
-    app::AppState,
     config::{
         AppConfig, EnrollmentTransport, SecretString,
         system_settings::{Section, SystemSettings},
     },
     database::{
-        credentials,
+        Database, credentials,
         secrets::{SecretRef, SecretResolver, SecretValue},
         system_settings::StoredSystemSettings,
         writes::WriteError,
     },
+    services::device_enrollment::EnrollmentRuntime,
 };
 use serde_json::{Map, Value, json};
-use std::sync::{Arc, LazyLock, RwLock};
+use std::sync::{Arc, LazyLock, OnceLock, RwLock};
 
 /// Differs in every process start, so the web can tell a restarted server from the old one.
 static BOOT_ID: LazyLock<String> = LazyLock::new(|| uuid::Uuid::new_v4().to_string());
@@ -49,6 +49,15 @@ struct Started {
 pub(crate) struct NewPasswords {
     pub broker: Option<SecretValue>,
     pub client: Option<SecretValue>,
+}
+
+/// The parts of the server a save checks against and publishes to.
+pub(crate) struct SaveContext<'a> {
+    /// The config this process runs with.
+    pub config: &'a Arc<AppConfig>,
+    pub database: Option<&'a Database>,
+    pub secret_resolver: &'a dyn SecretResolver,
+    pub enrollment_runtime: &'a OnceLock<Arc<EnrollmentRuntime>>,
 }
 
 pub(crate) enum SaveError {
@@ -253,14 +262,14 @@ impl SystemSettingsControl {
     /// Checks and stores one section, then publishes it when it is live.
     pub(crate) async fn save(
         &self,
-        state: &AppState,
+        context: SaveContext<'_>,
         section: Section,
         value: Value,
         passwords: NewPasswords,
         expected: i64,
         request: &str,
     ) -> Result<StoredSystemSettings, SaveError> {
-        let database = state.database.as_ref().ok_or(WriteError::Unavailable)?;
+        let database = context.database.ok_or(WriteError::Unavailable)?;
         let _saving = self.saving.lock().await;
         let mut stored = database
             .system_settings()
@@ -283,27 +292,31 @@ impl SystemSettingsControl {
                 if !credentials::valid_input(&password) {
                     return Err(WriteError::Invalid("credential_invalid").into());
                 }
-                *record =
-                    Some(state.secret_resolver.seal(&password, scope).map_err(|_| {
-                        WriteError::UnavailableCode("credential_storage_unavailable")
-                    })?);
+                *record = Some(
+                    context
+                        .secret_resolver
+                        .seal(&password, scope)
+                        .map_err(|_| {
+                            WriteError::UnavailableCode("credential_storage_unavailable")
+                        })?,
+                );
             }
         }
 
-        let base = self.base.as_ref().unwrap_or(&state.config);
+        let base = self.base.as_ref().unwrap_or(context.config);
         let settings = SystemSettings::from_config(base)
             .with_section(section, value)
             .ok_or(WriteError::Invalid("validation_failed"))?;
-        let mut candidate = AppConfig::clone(&self.live_config(&state.config));
+        let mut candidate = AppConfig::clone(&self.live_config(context.config));
         if section == Section::DevicePush {
             candidate.device_push = base.device_push.clone();
-            apply_passwords(&mut candidate, &stored, state.secret_resolver.as_ref());
+            apply_passwords(&mut candidate, &stored, context.secret_resolver);
         }
         let candidate = settings
             .checked(section, &candidate)
             .map_err(|error| SaveError::Invalid(error.to_string()))?;
         if section == Section::DeviceEnrollment {
-            prepare_enrollment_prompts(state, &candidate).await?;
+            prepare_enrollment_prompts(context.enrollment_runtime, &candidate).await?;
         }
 
         let mut all = sections(&stored);
@@ -327,21 +340,21 @@ impl SystemSettingsControl {
 
 /// WebSocket enrollment speaks its code, so it cannot turn on without the prompt assets.
 async fn prepare_enrollment_prompts(
-    state: &AppState,
+    enrollment_runtime: &OnceLock<Arc<EnrollmentRuntime>>,
     config: &AppConfig,
 ) -> Result<(), WriteError> {
     let enrollment = &config.database.devices.enrollment;
     if !enrollment.enabled
         || enrollment.transport != EnrollmentTransport::Websocket
-        || state.enrollment_runtime.get().is_some()
+        || enrollment_runtime.get().is_some()
     {
         return Ok(());
     }
-    let runtime = crate::services::device_enrollment::EnrollmentRuntime::prepare(enrollment)
+    let runtime = EnrollmentRuntime::prepare(enrollment)
         .await
         .map_err(|_| WriteError::UnavailableCode("enrollment_prompt_unavailable"))?;
     if let Some(runtime) = runtime {
-        let _ = state.enrollment_runtime.set(runtime);
+        let _ = enrollment_runtime.set(runtime);
     }
     Ok(())
 }

@@ -156,31 +156,6 @@ impl SessionActor {
         self.start_llm_round(true);
     }
 
-    pub(crate) fn with_direct_metadata(mut self, enabled: bool) -> Self {
-        self.direct_metadata = enabled;
-        self
-    }
-
-    pub(crate) fn with_client_direct_speech(
-        mut self,
-        device: i64,
-        enabled: bool,
-        sessions: std::sync::Arc<crate::services::active_device_sessions::ActiveDeviceSessions>,
-    ) -> Self {
-        self.client_direct_speech =
-            enabled.then_some(ClientDirectSpeechConfig { device, sessions });
-        self
-    }
-
-    /// Installs every external close signal of the connection at once.
-    pub(crate) fn with_direct_session_closes(
-        mut self,
-        closes: impl IntoIterator<Item = CancellationToken>,
-    ) -> Self {
-        self.direct_session_closes.extend(closes);
-        self
-    }
-
     /// The `tts` frame for `state`, carrying direct-speech metadata when the client asked for it.
     fn tts_frame(&self, state: &'static str) -> TtsFrame<'_> {
         // `sentence_start` carried no metadata before client direct speech; only that origin adds

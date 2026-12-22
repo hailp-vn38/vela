@@ -34,8 +34,8 @@ impl Default for GipformerSherpaOfflineConfig {
 
 pub(crate) fn validate_config(
     value: &Value,
-) -> Result<String, crate::database::provider_config::ProviderConfigError> {
-    crate::database::provider_config::canonical::<DesiredGipformerConfig, _>(value, |config| {
+) -> Result<String, crate::providers::provider_config::ProviderConfigError> {
+    crate::providers::provider_config::canonical::<DesiredGipformerConfig, _>(value, |config| {
         config.language == "vi-VN" && (1..=10_000).contains(&config.max_active_paths)
     })
 }

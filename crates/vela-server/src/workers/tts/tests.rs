@@ -1071,3 +1071,86 @@ async fn unload_ready_reports_open_streams_without_closing_the_pool() {
     assert!(runtime.unload_ready());
     assert!(runtime.shutdown_acknowledged());
 }
+
+/// Panics on the text "panic", or on the first reset when `on_reset` is set.
+#[derive(Clone)]
+struct PanickingTts {
+    on_reset: bool,
+}
+impl TtsProvider for PanickingTts {
+    fn adapter(&self) -> &'static str {
+        "panicking"
+    }
+    fn open_worker(&self) -> Result<Box<dyn crate::providers::TtsWorker>, TtsError> {
+        Ok(Box::new(self.clone()))
+    }
+    fn validate_diagnostic(&self, _: &TtsDiagnosticRequest) -> Result<(), TtsError> {
+        Ok(())
+    }
+}
+impl crate::providers::TtsWorker for PanickingTts {
+    fn synthesize(
+        &mut self,
+        request: &TtsSynthesisRequest,
+        _: &AtomicBool,
+        _: &mut dyn FnMut(PcmF32Mono) -> Result<(), TtsError>,
+    ) -> Result<(), TtsError> {
+        assert_ne!(request.text, "panic", "fake native panic");
+        Ok(())
+    }
+    fn reset(&mut self) -> Result<(), TtsError> {
+        assert!(!self.on_reset, "fake native reset panic");
+        Ok(())
+    }
+}
+
+async fn next_terminal(runtime: &TtsWorkerRuntime, lease: TtsLease) -> TtsWorkerEvent {
+    tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            match runtime.poll(lease).unwrap() {
+                Some(event) => return event,
+                None => tokio::time::sleep(Duration::from_millis(1)).await,
+            }
+        }
+    })
+    .await
+    .expect("terminal TTS event")
+}
+
+#[tokio::test]
+async fn a_panicked_worker_leaves_the_pool_usable_and_unloadable() {
+    for on_reset in [false, true] {
+        let runtime = TtsWorkerRuntime::retained(
+            Arc::new(PanickingTts { on_reset }),
+            WorkerRuntimeConfig {
+                max_workers: 2,
+                voice_reserved_capacity: 1,
+                ..WorkerRuntimeConfig::default()
+            },
+        )
+        .unwrap();
+        let text = if on_reset { "hello" } else { "panic" };
+        let lease = runtime.start(text.into()).unwrap();
+        let event = next_terminal(&runtime, lease).await;
+        assert_eq!(matches!(event, TtsWorkerEvent::Finished), on_reset);
+        assert_eq!(matches!(event, TtsWorkerEvent::Failed(_)), !on_reset);
+        tokio::time::timeout(Duration::from_secs(2), runtime.wait_pilot_work_idle())
+            .await
+            .expect("the panicked worker acknowledges its reset");
+        let healthy = |flags: Vec<Arc<AtomicBool>>| {
+            flags
+                .iter()
+                .filter(|flag| flag.load(Ordering::Acquire))
+                .count()
+        };
+        assert_eq!(healthy(runtime.health_flags()), 1);
+
+        let lease = runtime.start("hello".into()).unwrap();
+        assert!(matches!(
+            next_terminal(&runtime, lease).await,
+            TtsWorkerEvent::Finished
+        ));
+        runtime.wait_pilot_work_idle().await;
+        assert!(runtime.shutdown_acknowledged());
+    }
+}

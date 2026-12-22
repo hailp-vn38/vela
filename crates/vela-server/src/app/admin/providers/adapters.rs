@@ -36,7 +36,7 @@ pub(in crate::app::admin) async fn list_provider_adapters(
     let items: Vec<AdapterListItem> = registry
         .list(provider_type)
         .map(|descriptor| AdapterListItem {
-            model_installed: state.model_packages.installed(descriptor.adapter),
+            model_installed: state.model_providers.packages.installed(descriptor.adapter),
             summary: descriptor.into(),
         })
         .collect();
@@ -87,7 +87,7 @@ pub(in crate::app::admin) async fn get_provider_capabilities(
         }
         Err(error_value) => return sql_error(&request, &error_value),
     };
-    if let Some(manager) = &state.provider_runtime_manager {
+    if let Some(manager) = &state.model_providers.runtime_manager {
         let Some(capabilities) = manager.ready_capabilities(provider_id, revision) else {
             return error(
                 &request,
@@ -101,7 +101,7 @@ pub(in crate::app::admin) async fn get_provider_capabilities(
                 "tested_revision":revision, "runtime_matches_desired":true, "requires_restart":false }
         })).into_response();
     }
-    let Some(snapshot) = state.database_runtime_snapshot.as_deref() else {
+    let Some(snapshot) = state.model_providers.database_snapshot.as_deref() else {
         return error(
             &request,
             StatusCode::CONFLICT,

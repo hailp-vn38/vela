@@ -198,9 +198,9 @@ impl Startup {
                 state
             }
         };
-        state.system_settings = Arc::new(system_settings);
+        state.system.settings = Arc::new(system_settings);
         if let Some(enrollment) = enrollment {
-            let _ = state.enrollment_runtime.set(enrollment);
+            let _ = state.devices.enrollment_runtime.set(enrollment);
         }
         if let Some(inventory) = model_inventory {
             state = state.with_model_inventory(inventory);
@@ -250,7 +250,8 @@ pub fn start_background(state: &AppState) {
         return;
     }
     state
-        .system_metrics
+        .system
+        .metrics
         .clone()
         .start(state.lifecycle.listening().clone());
     // The stream outlives `listening` until `stopping`, so the snapshot keeps publishing the
@@ -278,9 +279,9 @@ pub fn start_background(state: &AppState) {
     if let Some(database) = state.database.clone() {
         crate::services::reminder_scheduler::start_with_wake(
             crate::database::notifications::DeviceNotifications::new((*database).clone()),
-            state.active_device_sessions.clone(),
+            state.devices.active_sessions.clone(),
             state.notification_hub.clone(),
-            state.device_push.clone(),
+            state.devices.push.clone(),
             state.lifecycle.stopping().clone(),
         );
     }
@@ -334,7 +335,7 @@ pub(super) fn news_database_path(database_url: &str) -> Option<PathBuf> {
 }
 
 fn configured_news_llm(state: &AppState) -> Option<Arc<dyn news::Llm>> {
-    let gateway = state.model_gateway.clone()?;
+    let gateway = state.background.model_gateway.clone()?;
     Some(Arc::new(crate::services::news::llm::NewsLlm::new(
         gateway,
         state.database.as_deref().cloned(),
@@ -342,7 +343,7 @@ fn configured_news_llm(state: &AppState) -> Option<Arc<dyn news::Llm>> {
 }
 
 fn start_provider_health_scheduler(state: &AppState) {
-    let control = Arc::clone(&state.admin_task_control);
+    let control = Arc::clone(&state.background.control);
     let background_enabled = state.config.orchestrator.enabled;
     let extra_active_refs: Arc<dyn Fn() -> Vec<String> + Send + Sync> = Arc::new(move || {
         if !background_enabled {
@@ -369,10 +370,10 @@ fn start_provider_health_scheduler(state: &AppState) {
         refs
     });
     crate::services::provider::health::ProviderHealthScheduler::start(
-        state.provider_health.clone(),
+        state.model_providers.health.clone(),
         Arc::clone(&state.config),
         state.database.clone(),
-        state.llm_usage.clone(),
+        state.model_providers.llm_usage.clone(),
         extra_active_refs,
         state.lifecycle.stopping().clone(),
     );
@@ -437,7 +438,7 @@ async fn materialized_state(
             hub: gateway.hub,
         },
     );
-    state.fallback_defaults = state::injected_defaults();
+    state.model_providers.fallback_defaults = state::injected_defaults();
     bind_provider_health_observer(gateway.health_target, &state);
     let _ = state.llm_gateway_hub.reload_snapshot().await;
     Ok(state)
@@ -471,8 +472,8 @@ async fn managed_state(
         Arc::new(config.clone()),
         secret_resolver,
         runtime_config.estimated_peak_bytes.clone(),
-        state.worker_supervisor.clone(),
-        (*state.provider_build_context).clone(),
+        state.voice.worker_supervisor.clone(),
+        (*state.model_providers.build_context).clone(),
     )
     .map(|builder| builder.with_llm_metering(gateway.metering))
     .map_err(|_| ProviderStartupFailure::RuntimeManager)?;
@@ -486,13 +487,13 @@ async fn managed_state(
         lifecycle.gate().clone(),
         Arc::new(crate::services::provider::runtime::OsMemoryProbe),
         estimates,
-        state.pilot_admission.clone(),
+        state.voice.pilot_admission.clone(),
     )
     .map_err(|_| ProviderStartupFailure::RuntimeManager)?;
     manager.warn_overrides_above_budget(&runtime_config.estimated_peak_bytes);
     state = state.with_runtime_manager(manager.clone());
     bind_provider_health_observer(gateway.health_target, &state);
-    if let (Some(database), Some(prewarm)) = (&state.database, &state.provider_prewarm) {
+    if let (Some(database), Some(prewarm)) = (&state.database, &state.model_providers.prewarm) {
         let selected: Vec<(i64,)> = database
             .selected_prewarm_templates()
             .await
@@ -550,7 +551,7 @@ pub(super) fn provider_health_observer_bridge() -> (
 
 fn bind_provider_health_observer(target: ProviderHealthTarget, state: &AppState) {
     if let Ok(mut guard) = target.lock() {
-        *guard = Some(state.provider_health.clone());
+        *guard = Some(state.model_providers.health.clone());
     }
 }
 
@@ -605,19 +606,21 @@ async fn prepare_background(state: &mut AppState) -> Result<(), BootstrapError> 
         crate::services::task_flow::load_persisted_settings(&state.config.orchestrator.store_dir)
     {
         let mut guard = state
-            .admin_task_control
+            .background
+            .control
             .lock()
             .expect("admin_task_control mutex poisoned");
         guard.background_revision = persisted.revision.max(1);
         guard.background_settings = persisted;
     }
-    crate::services::task_flow::install_server_media_runtime(state);
-    let catalog = crate::services::task_flow::resolve_llm_provider_catalog(state).await;
+    crate::services::task_flow::install_server_media_runtime(&state.task_flow());
+    let catalog =
+        crate::services::task_flow::resolve_llm_provider_catalog(&state.task_flow()).await;
     let memory = crate::services::task_flow::TaskMemoryAccess {
         core: state.memory_core.clone(),
         database: state.database.clone(),
     };
-    let provider_health = state.provider_health.clone();
+    let provider_health = state.model_providers.health.clone();
     let health_observer: Arc<dyn crate::providers::llm::metered::LlmOutcomeObserver> = Arc::new(
         move |provider: &crate::providers::config_catalog::ProviderRef,
               signal: crate::services::provider::health::HealthSignal| {
@@ -636,9 +639,9 @@ async fn prepare_background(state: &mut AppState) -> Result<(), BootstrapError> 
         &catalog,
         memory,
         crate::services::task_flow::LlmObservers {
-            usage_ledger: state.llm_usage.clone(),
+            usage_ledger: state.model_providers.llm_usage.clone(),
             health_observer: Some(health_observer),
-            provider_build_context: Arc::clone(&state.provider_build_context),
+            provider_build_context: Arc::clone(&state.model_providers.build_context),
         },
         wiki,
     )
@@ -649,11 +652,12 @@ async fn prepare_background(state: &mut AppState) -> Result<(), BootstrapError> 
         // other features of the section keep running.
         Err(error)
             if state.config.orchestrator.enabled
-                && state.system_settings.started_with(Section::Features) =>
+                && state.system.settings.started_with(Section::Features) =>
         {
             Arc::make_mut(&mut state.config).orchestrator.enabled = false;
             state
-                .system_settings
+                .system
+                .settings
                 .reject(Section::Features, &state.config, &error.to_string());
             crate::services::task_flow::TaskFlowRuntime {
                 orchestrator: None,
@@ -706,11 +710,11 @@ async fn prepare_background(state: &mut AppState) -> Result<(), BootstrapError> 
             let _ = orch.shutdown().await;
         });
     }
-    state.orchestrator = runtime.orchestrator;
-    state.model_gateway = runtime.model_gateway;
-    state.autoflow_notify = Some(runtime.autoflow_notify);
-    state.autoflow = runtime.autoflow;
-    let _ = crate::services::task_flow::sync_orchestrator_from_state(state).await;
+    state.background.orchestrator = runtime.orchestrator;
+    state.background.model_gateway = runtime.model_gateway;
+    state.background.autoflow_notify = Some(runtime.autoflow_notify);
+    state.background.autoflow = runtime.autoflow;
+    let _ = crate::services::task_flow::sync_orchestrator(&state.task_flow()).await;
     Ok(())
 }
 
@@ -733,7 +737,7 @@ async fn prepare_enrollment(
 /// With `[device_push]` enabled the broker client is mandatory: refuse to start rather than
 /// run with the channel silently off.
 pub(super) async fn prepare_device_push(state: &AppState) -> Result<(), BootstrapError> {
-    let Some(push) = state.device_push.as_ref() else {
+    let Some(push) = state.devices.push.as_ref() else {
         return Ok(());
     };
     push.connect_broker(
@@ -742,7 +746,7 @@ pub(super) async fn prepare_device_push(state: &AppState) -> Result<(), Bootstra
             .database
             .as_ref()
             .map(|database| database.as_ref().clone()),
-        Arc::clone(&state.device_presence),
+        Arc::clone(&state.devices.presence),
     )
     .await
     .map_err(|err| BootstrapError::DevicePush(err.to_string()))
@@ -780,7 +784,7 @@ async fn prepare_builtin_speaker(state: &mut AppState) {
                 embedding_space = %runtime.embedding_space_id(),
                 "builtin speaker engine ready"
             );
-            state.speaker_runtime = Some(Arc::new(runtime));
+            state.voice.speaker_runtime = Some(Arc::new(runtime));
         }
         Ok(Err(err)) => warn!(
             subsystem = "voice.speaker",

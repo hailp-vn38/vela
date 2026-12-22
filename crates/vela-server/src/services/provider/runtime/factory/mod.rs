@@ -417,8 +417,11 @@ impl FactoryMaterializer {
         let raw = if snapshot.id == 0 {
             snapshot.config_json.clone()
         } else {
-            crate::database::provider_config::validate_raw(&snapshot.adapter, &snapshot.config_json)
-                .map_err(|_| RuntimeError::Configuration)?
+            crate::providers::provider_config::validate_raw(
+                &snapshot.adapter,
+                &snapshot.config_json,
+            )
+            .map_err(|_| RuntimeError::Configuration)?
         };
         let value = serde_json::from_str(&raw).map_err(|_| RuntimeError::Configuration)?;
         crate::providers::effective_local_config(&snapshot.adapter, value, &self.config.runtime)

@@ -4,7 +4,7 @@ use super::{AppState, common, id};
 use crate::{
     config::system_settings::Section,
     database::secrets::SecretValue,
-    services::system::settings::{NewPasswords, SaveError},
+    services::system::settings::{NewPasswords, SaveContext, SaveError},
 };
 use axum::{
     Json, Router,
@@ -53,7 +53,7 @@ async fn show(State(state): State<AppState>, request: Request) -> Response {
         Err(response) => return response,
     };
     match database.system_settings().await {
-        Ok(stored) => Json(state.system_settings.view(&state.config, &stored)).into_response(),
+        Ok(stored) => Json(state.system.settings.view(&state.config, &stored)).into_response(),
         Err(_) => common::error(
             &request,
             StatusCode::SERVICE_UNAVAILABLE,
@@ -88,9 +88,15 @@ async fn save(
         client: body.client_password,
     };
     match state
-        .system_settings
+        .system
+        .settings
         .save(
-            &state,
+            SaveContext {
+                config: &state.config,
+                database: state.database.as_deref(),
+                secret_resolver: state.secret_resolver.as_ref(),
+                enrollment_runtime: &state.devices.enrollment_runtime,
+            },
             section,
             body.values,
             passwords,
@@ -99,7 +105,7 @@ async fn save(
         )
         .await
     {
-        Ok(stored) => Json(state.system_settings.view(&state.config, &stored)).into_response(),
+        Ok(stored) => Json(state.system.settings.view(&state.config, &stored)).into_response(),
         Err(SaveError::Write(cause)) => common::write_error(&request, cause),
         Err(SaveError::Invalid(reason)) => (
             StatusCode::BAD_REQUEST,

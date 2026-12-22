@@ -33,7 +33,7 @@ pub(in crate::app) fn router(state: AppState) -> Router<AppState> {
         .merge(models::routes())
         .merge(provider_defaults::routes())
         .merge(system_settings::routes())
-        .merge(knowledge_routes(Arc::clone(&state.knowledge_write_gate)))
+        .merge(knowledge_routes(Arc::clone(&state.knowledge.write_gate)))
         .merge(wiki_sync_routes())
         .merge(background_routes())
         .merge(notification_routes())

@@ -594,7 +594,7 @@ fn resolve_patched_credential(
     secret_resolver: &dyn SecretResolver,
     channel: ExternalChannelKind,
     current_encrypted: Option<String>,
-    patch: crate::app::admin::Patch<SecretValue>,
+    patch: crate::patch::Patch<SecretValue>,
 ) -> Result<Option<String>, NotificationHubError> {
     match patch.value() {
         None => Ok(current_encrypted),

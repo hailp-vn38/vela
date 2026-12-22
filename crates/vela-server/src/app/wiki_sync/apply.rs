@@ -21,14 +21,14 @@ pub(crate) enum ApplyError {
 }
 
 pub(crate) fn start_if_enabled(state: &AppState) {
-    if !state.wiki_sync.effective().enabled || state.wiki_sync_service.get().is_some() {
+    if !state.knowledge.sync.effective().enabled || state.knowledge.sync_service.get().is_some() {
         return;
     }
     let state = state.clone();
     tokio::spawn(async move {
-        let _changing = state.wiki_sync.changing.lock().await;
-        let config = state.wiki_sync.effective();
-        if !config.enabled || state.wiki_sync_service.get().is_some() {
+        let _changing = state.knowledge.sync.changing.lock().await;
+        let config = state.knowledge.sync.effective();
+        if !config.enabled || state.knowledge.sync_service.get().is_some() {
             return;
         }
         let Some(wiki) = open_wiki(&state).await else {
@@ -48,13 +48,13 @@ pub(crate) async fn apply_web_settings(
     state: &AppState,
     input: WebSyncSettings,
 ) -> Result<SyncStatus, ApplyError> {
-    let control = &state.wiki_sync;
+    let control = &state.knowledge.sync;
     if control.managed_by_config() {
         return Err(ApplyError::ManagedByConfig);
     }
     let _changing = control.changing.lock().await;
     let config = control.validate(&input).map_err(ApplyError::Settings)?;
-    let existing = state.wiki_sync_service.get().cloned();
+    let existing = state.knowledge.sync_service.get().cloned();
     let slot = match &existing {
         Some(service) => Some(service.claim_sync_slot().ok_or(ApplyError::InProgress)?),
         None => None,
@@ -109,7 +109,7 @@ pub(crate) async fn test_remote(
     remote_url: String,
     branch: String,
 ) -> Result<bool, ApplyError> {
-    let control = &state.wiki_sync;
+    let control = &state.knowledge.sync;
     if control.managed_by_config() {
         return Err(ApplyError::ManagedByConfig);
     }
@@ -131,11 +131,11 @@ pub(crate) async fn test_remote(
 }
 
 fn start(state: &AppState, wiki: Wiki, config: &WikiSyncConfig) -> Arc<WikiSyncService> {
-    let service = Arc::clone(state.wiki_sync_service.get_or_init(|| {
+    let service = Arc::clone(state.knowledge.sync_service.get_or_init(|| {
         WikiSyncService::new(
             wiki,
-            Arc::clone(&state.knowledge_write_gate),
-            state.orchestrator.clone(),
+            Arc::clone(&state.knowledge.write_gate),
+            state.background.orchestrator.clone(),
             state.lifecycle.stopping().clone(),
             git::COMMAND_TIMEOUT,
         )

@@ -13,6 +13,10 @@
 //! Releasing the writer's shutdown sender before the actor has finished would stop the writer
 //! mid-drain; awaiting the writer before releasing it deadlocks the drain.
 use super::*;
+use crate::session::{
+    ClientDirectSpeech, SessionLanes, SessionLimits, SessionReminderLinks, SessionSpec,
+    SessionTools, SessionWriter,
+};
 use std::ops::ControlFlow;
 
 pub(super) struct VoiceSession {
@@ -77,17 +81,34 @@ impl VoiceSession {
         // The writer reads this to learn the application stopped it. It must outlive
         // SessionActor's own sender and is released only in `close`; see the module docs.
         let writer_shutdown_tx = shutdown_tx.clone();
-        let actor = match SessionActor::new_with_runtimes_and_limiter_and_outbound(
-            session_id.clone(),
-            control_tx.clone(),
-            urgent_tx.clone(),
-            audio_tx,
-            Arc::clone(&generation_gate),
-            shutdown_tx,
-            config.max_capture_frames(),
-            config.llm.max_history_messages,
-            SessionRuntimes {
-                job_submit: runtimes.job_submit,
+        // The reader also watches the writer: once nothing can reach the peer, there is no session
+        // left to read for.
+        let (pipeline_writer_done, writer_stopped) = tokio::sync::watch::channel(false);
+        let active_device_sessions = runtimes.active_device_sessions;
+        // Idle until the session reports something; dropping it on a failed open ends its worker.
+        let reminders = SessionReminders::start(
+            features.reminders,
+            runtimes.database.as_ref(),
+            &active_device_sessions,
+            device_db_id,
+            &session_id,
+            &ingress_tx,
+        );
+        let mut actor = match SessionActor::new(SessionSpec {
+            session_id: session_id.clone(),
+            lanes: SessionLanes {
+                control: control_tx.clone(),
+                urgent: urgent_tx.clone(),
+                audio: audio_tx,
+                generation_gate: Arc::clone(&generation_gate),
+                shutdown: shutdown_tx,
+            },
+            writer: Some(SessionWriter {
+                events: writer_event_rx,
+                terminal: writer_stopped.clone(),
+                probe: writer_probe.clone(),
+            }),
+            runtimes: SessionRuntimes {
                 asr: runtimes.asr,
                 vad: runtimes.vad,
                 llm: runtimes.llm,
@@ -96,10 +117,55 @@ impl VoiceSession {
                 vad_segmenter_config: runtimes.vad_segmenter,
                 pre_roll_samples: runtimes.vad_pre_roll_samples,
             },
-        ) {
+            features,
+            admitted,
+            limits: SessionLimits {
+                max_capture_frames: config.max_capture_frames(),
+                max_history_messages: config.llm.max_history_messages,
+                max_tool_result_chars: config.llm.max_tool_result_chars,
+                tool_rounds: crate::tools::limits::ToolRoundLimits::from_config(&config.llm.tools),
+                switch_ingress_capacity: config.limits.session_event_queue,
+                switch_max_frame_bytes: config.websocket.max_frame_bytes,
+            },
+            speech_output: config.speech_output.clone(),
+            barge_in: crate::session::BargeInPolicy {
+                enabled: config.barge_in.enabled,
+                trust_client_aec_feature: config.barge_in.trust_client_aec_feature,
+            },
+            tools: SessionTools {
+                device_mcp: crate::tools::device_mcp::DeviceMcpLink::admitted(
+                    features.device_mcp,
+                    &config.mcp,
+                    vision_capability(config),
+                ),
+                system_mcp: runtimes.system_mcp,
+                reminder_tools: runtimes.reminder_tools,
+                memory: runtimes.session_memory,
+                wiki: runtimes.session_wiki,
+                job_submit: runtimes.job_submit,
+                job_mailbox: Some(ingress_tx.clone()),
+            },
+            voice_admission_wait: runtimes.voice_admission_wait,
+            pilot_admission: runtimes.pilot_admission,
+            metrics: metrics.clone(),
+            admission_gate: runtimes.admission_gate,
+            client_direct_speech: hello.features.direct_tts.then(|| ClientDirectSpeech {
+                device: device_db_id,
+                sessions: Arc::clone(&active_device_sessions),
+            }),
+            closes: closes.tokens().collect(),
+            transcript: runtimes.transcript,
+            speaker_observe: runtimes.speaker_observe,
+            reminders: SessionReminderLinks {
+                turn_wakeup: features
+                    .reminders
+                    .then(|| Arc::clone(active_device_sessions.scheduler_wakeup())),
+                events: reminders.events(),
+            },
+        }) {
             Ok(actor) => actor,
             Err(error) => {
-                debug!(%error, "failed to initialize session audio runtime");
+                debug!(%error, "failed to initialize the voice session");
                 close_direct(&mut sender, write_timeout, 1011).await;
                 return None;
             }
@@ -111,88 +177,7 @@ impl VoiceSession {
                 "Admitted Agent has no tool-capable Voice LLM"
             );
         }
-        let (pipeline_writer_done, pipeline_writer_terminal) = tokio::sync::watch::channel(false);
-        let actor = actor
-            .with_session_metrics(metrics.clone())
-            .with_direct_session_closes(closes.tokens())
-            .with_direct_metadata(features.direct_metadata)
-            .with_client_direct_speech(
-                device_db_id,
-                hello.features.direct_tts,
-                Arc::clone(&runtimes.active_device_sessions),
-            )
-            .with_turn_status(features.turn_status)
-            .with_tool_status(features.tool_status);
-        // The reader also watches the writer: once nothing can reach the peer, there is no session
-        // left to read for.
-        let writer_stopped = pipeline_writer_terminal.clone();
-        let actor = actor.with_pipeline_writer_terminal(pipeline_writer_terminal);
-        let actor = actor.with_pilot_admission(runtimes.pilot_admission, features.pipeline_status);
         let pipeline_request = actor.pipeline_request_epoch();
-        let actor = actor.with_switch_ingress_limits(
-            config.limits.session_event_queue,
-            config.websocket.max_frame_bytes,
-        );
-        let actor = actor.with_voice_admission_wait(runtimes.voice_admission_wait);
-        let actor = match actor.with_delivery_runtime_config(config.speech_output.clone()) {
-            Ok(actor) => actor,
-            Err(error) => {
-                debug!(%error, "failed to initialize session speech output");
-                close_direct(&mut sender, write_timeout, 1011).await;
-                return None;
-            }
-        };
-        let actor = match actor.with_effective_profile(
-            admitted.active,
-            admitted.switch_catalog,
-            admitted.external_mcp,
-            config.llm.max_tool_result_chars,
-        ) {
-            Ok(actor) => actor,
-            Err(error) => {
-                debug!(%error, "session profile prompt exceeds the system prompt bound");
-                close_direct(&mut sender, write_timeout, 1011).await;
-                return None;
-            }
-        };
-        let active_device_sessions = runtimes.active_device_sessions;
-        let reminders = SessionReminders::start(
-            features.reminders,
-            runtimes.database.as_ref(),
-            &active_device_sessions,
-            device_db_id,
-            &session_id,
-            &ingress_tx,
-        );
-        // Ticket 10: install Observe only when the Agent policy enables it. Best-effort and
-        // admission-time: a resolution/DB failure degrades to `off`, never fails the session.
-        let mut actor = actor
-            .with_system_mcp(runtimes.system_mcp)
-            .with_reminder_tools(runtimes.reminder_tools)
-            .with_session_memory(runtimes.session_memory)
-            .with_session_wiki(runtimes.session_wiki)
-            .with_transcript(runtimes.transcript)
-            .with_speaker_observe(runtimes.speaker_observe.clone(), features.speaker_status)
-            .with_admission_gate(runtimes.admission_gate)
-            .with_reminder_turn_wakeup(
-                features
-                    .reminders
-                    .then(|| Arc::clone(active_device_sessions.scheduler_wakeup())),
-            )
-            .with_reminder_events(reminders.events())
-            .with_client_capabilities(
-                features.client_aec,
-                crate::session::BargeInPolicy {
-                    enabled: config.barge_in.enabled,
-                    trust_client_aec_feature: config.barge_in.trust_client_aec_feature,
-                },
-            )
-            .with_device_mcp(features.device_mcp, &config.mcp, vision_capability(config))
-            .with_tool_round_limits(crate::tools::limits::ToolRoundLimits::from_config(
-                &config.llm.tools,
-            ))
-            .with_writer(writer_event_rx, writer_probe.clone())
-            .with_job_mailbox(ingress_tx.clone());
         let server_hello = serde_json::to_string(&ServerHello::v1(actor.session_id()))
             .expect("ServerHello is serializable");
         if actor.send_control(server_hello).is_err() {

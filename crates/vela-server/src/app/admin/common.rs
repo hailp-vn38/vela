@@ -143,23 +143,6 @@ pub(super) async fn json_with_limit<T: DeserializeOwned>(
     }
 }
 
-#[derive(Debug, Clone, Default, Deserialize)]
-#[serde(untagged)]
-pub enum Patch<T> {
-    Clear(Option<T>),
-    #[default]
-    Absent,
-}
-
-impl<T> Patch<T> {
-    pub fn value(self) -> Option<Option<T>> {
-        match self {
-            Self::Absent => None,
-            Self::Clear(v) => Some(v),
-        }
-    }
-}
-
 #[derive(Deserialize)]
 pub(super) struct PageQuery {
     #[serde(default)]

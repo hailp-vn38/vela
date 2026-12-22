@@ -42,7 +42,7 @@ pub(super) fn router(state: &AppState) -> Router<AppState> {
     sys.merge(knowledge::router(state))
 }
 fn authenticated_router(state: &AppState, verifier: auth::Verifier) -> Router<AppState> {
-    let Some(core) = &state.system_mcp else {
+    let Some(core) = &state.system.mcp else {
         return Router::new();
     };
     let core = core.clone();

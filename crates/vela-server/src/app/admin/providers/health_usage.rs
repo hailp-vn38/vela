@@ -8,7 +8,7 @@ use crate::{
 };
 
 pub(crate) async fn get_health(State(state): State<AppState>) -> Response {
-    let snapshot = state.provider_health.snapshot();
+    let snapshot = state.model_providers.health.snapshot();
     Json(snapshot.borrow().as_ref().clone()).into_response()
 }
 
@@ -24,7 +24,7 @@ pub(crate) async fn check_health(
     if provider.enabled == 0 {
         return error(&request, StatusCode::CONFLICT, "provider_disabled");
     }
-    Json(state.provider_health.check_now(&provider_ref).await).into_response()
+    Json(state.model_providers.health.check_now(&provider_ref).await).into_response()
 }
 
 pub(crate) async fn provider_usage(
@@ -40,7 +40,7 @@ pub(crate) async fn provider_usage(
     if provider.kind != "llm" {
         return error(&request, StatusCode::BAD_REQUEST, "provider_kind_not_llm");
     }
-    let Some(ledger) = state.llm_usage.as_ref() else {
+    let Some(ledger) = state.model_providers.llm_usage.as_ref() else {
         return error(
             &request,
             StatusCode::SERVICE_UNAVAILABLE,
@@ -79,7 +79,7 @@ pub(crate) async fn usage_summary(
     Query(query): Query<RangeQuery>,
     request: Request,
 ) -> Response {
-    let Some(ledger) = state.llm_usage.as_ref() else {
+    let Some(ledger) = state.model_providers.llm_usage.as_ref() else {
         return error(
             &request,
             StatusCode::SERVICE_UNAVAILABLE,

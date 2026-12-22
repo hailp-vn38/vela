@@ -278,7 +278,7 @@ async fn list_llm_providers(State(state): State<AppState>, request: Request) -> 
 }
 
 async fn llm_choices(state: &AppState) -> Vec<crate::services::news::llm::NewsLlmChoice> {
-    let Some(gateway) = state.model_gateway.as_ref() else {
+    let Some(gateway) = state.background.model_gateway.as_ref() else {
         return Vec::new();
     };
     let default_ref =

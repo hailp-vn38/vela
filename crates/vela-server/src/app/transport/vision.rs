@@ -35,7 +35,7 @@ async fn vision_runtime(
     if let Some(runtime) = state.bound_vision_runtime() {
         return Some((runtime, None));
     }
-    let manager = state.provider_runtime_manager.as_ref()?;
+    let manager = state.model_providers.runtime_manager.as_ref()?;
     let mut candidates: Vec<_> = state
         .database
         .as_ref()?
@@ -199,7 +199,7 @@ pub async fn post_handler(
     };
     // ponytail: Vision is remote-only; add native acknowledgement ownership before a native adapter.
     // Keep the process pipeline slot through response/timeout, alongside its own capacity.
-    let Some(_pipeline) = state.pilot_admission.try_voice() else {
+    let Some(_pipeline) = state.voice.pilot_admission.try_voice() else {
         return failure(StatusCode::SERVICE_UNAVAILABLE, "voice pipeline is busy");
     };
     let started = Instant::now();

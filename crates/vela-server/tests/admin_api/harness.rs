@@ -414,9 +414,9 @@ jwt_secret = "admin-harness-signing-secret-0123456789"
     state.database.as_ref().unwrap().pool().close().await;
     if collect {
         let stop = state.lifecycle.listening().clone();
-        let sampler = state.system_metrics.clone().start(stop.clone());
+        let sampler = state.system.metrics.clone().start(stop.clone());
         tokio::time::timeout(Duration::from_secs(3), async {
-            while state.system_metrics.latest().is_none() {
+            while state.system.metrics.latest().is_none() {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
         })

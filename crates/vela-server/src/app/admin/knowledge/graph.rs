@@ -1,7 +1,7 @@
-use super::answer_graph::{
+use super::{blocking, knowledge_unavailable, open_wiki, wiki_error, *};
+use crate::services::wiki_chat::answer_graph::{
     AnswerGraphLimits, Evidence, EvidenceTier, aggregate_graph_edges, answer_graph,
 };
-use super::{blocking, knowledge_unavailable, open_wiki, wiki_error, *};
 use ::wiki::{Scope, SearchMode, SearchQuery};
 use serde::Deserialize;
 use std::collections::HashSet;
@@ -235,7 +235,7 @@ pub(in crate::app::admin) async fn knowledge_rebuild(
         Err(err) => return wiki_error(&req, err),
     };
     if (before.sources, before.pages) != (after.sources, after.pages)
-        && let Some(ref notify) = state.autoflow_notify
+        && let Some(ref notify) = state.background.autoflow_notify
     {
         notify.notify_one();
     }

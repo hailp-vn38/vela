@@ -1,33 +1,33 @@
 use serde_json::Value;
 
-use crate::app::AppState;
 use crate::config::{OrchestratorSectionConfig, SecretString};
+use crate::services::task_flow::TaskFlowContext;
 
 use super::speech::append_speech_provider_group;
 use super::{ResolvedLlmProvider, unconfigured_provider};
 
 /// Every provider agents can use. The first entry is the LLM an agent gets when the Admin web chose
 /// none for it: the server default (ADR 0171), or [`unconfigured_provider`] without a usable one.
-pub async fn resolve_llm_provider_catalog(state: &AppState) -> Vec<ResolvedLlmProvider> {
-    let orch_cfg = &state.config.orchestrator;
+pub async fn resolve_llm_provider_catalog(context: &TaskFlowContext) -> Vec<ResolvedLlmProvider> {
+    let orch_cfg = &context.config.orchestrator;
     let mut out = Vec::new();
 
     // 1. Database LLM providers (`providers` table where `type='llm' AND enabled=1`)
-    collect_db_llm_providers(state, orch_cfg, &mut out).await;
+    collect_db_llm_providers(context, orch_cfg, &mut out).await;
     // 2. Enabled Gateway Models
-    super::gateway_models::collect_gateway_models(state, orch_cfg, &mut out).await;
+    super::gateway_models::collect_gateway_models(context, orch_cfg, &mut out).await;
     let default_ref =
-        crate::services::news::llm::default_provider_ref(state.database.as_deref()).await;
+        crate::services::news::llm::default_provider_ref(context.database.as_deref()).await;
     put_default_first(&mut out, &default_ref, orch_cfg);
 
     // 3–5. Database and resident TTS providers
     append_speech_provider_group(
-        state,
+        context,
         orch_cfg,
         &mut out,
         "tts",
-        state.config.tts.timeout_ms,
-        state
+        context.config.tts.timeout_ms,
+        context
             .runtimes
             .tts
             .iter()
@@ -56,12 +56,12 @@ pub async fn resolve_llm_provider_catalog(state: &AppState) -> Vec<ResolvedLlmPr
 
     // 6–8. Database and resident ASR providers
     append_speech_provider_group(
-        state,
+        context,
         orch_cfg,
         &mut out,
         "asr",
-        state.config.workers.asr.final_timeout_ms,
-        state
+        context.config.workers.asr.final_timeout_ms,
+        context
             .runtimes
             .asr
             .iter()
@@ -87,11 +87,11 @@ fn put_default_first(
 }
 
 async fn collect_db_llm_providers(
-    state: &AppState,
+    context: &TaskFlowContext,
     orch_cfg: &OrchestratorSectionConfig,
     out: &mut Vec<ResolvedLlmProvider>,
 ) {
-    let Some(database) = &state.database else {
+    let Some(database) = &context.database else {
         return;
     };
     let Ok(rows) = crate::database::providers::enabled::of_type(database.pool(), "llm").await
@@ -154,7 +154,7 @@ async fn collect_db_llm_providers(
                     continue;
                 };
                 let resolved_key =
-                    resolve_db_provider_secret(state, &key, &adapter, credential_json.as_deref());
+                    resolve_db_provider_secret(context, &key, &adapter, credential_json.as_deref());
                 (url, resolved_key)
             }
             "opencode_free" => (
@@ -192,7 +192,7 @@ async fn collect_db_llm_providers(
 }
 
 pub(super) fn resolve_db_provider_secret(
-    state: &AppState,
+    context: &TaskFlowContext,
     key: &str,
     adapter: &str,
     credential_json: Option<&str>,
@@ -204,7 +204,7 @@ pub(super) fn resolve_db_provider_secret(
     );
     secret_ref
         .and_then(|r| crate::database::secrets::SecretRef::parse(r).ok())
-        .and_then(|s| state.secret_resolver.resolve(&s).ok())
+        .and_then(|s| context.secret_resolver.resolve(&s).ok())
         .map(|v| v.expose().trim().to_owned())
         .filter(|s| !s.is_empty())
         .map(SecretString::new)

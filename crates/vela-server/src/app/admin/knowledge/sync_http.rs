@@ -29,7 +29,7 @@ pub(in crate::app::admin) async fn knowledge_sync(
     if open_wiki(&state).await.is_none() {
         return knowledge_unavailable(&req);
     }
-    let control = &state.wiki_sync;
+    let control = &state.knowledge.sync;
     let config = control.effective();
     let managed_by_config = control.managed_by_config();
     let shows_remote = if managed_by_config {
@@ -43,7 +43,8 @@ pub(in crate::app::admin) async fn knowledge_sync(
         }
     } else {
         state
-            .wiki_sync_service
+            .knowledge
+            .sync_service
             .get()
             .map(|service| service.status())
             .unwrap_or_else(|| SyncStatus::Error {
@@ -78,10 +79,10 @@ pub(in crate::app::admin) async fn knowledge_sync_now(
     if open_wiki(&state).await.is_none() {
         return knowledge_unavailable(&req);
     }
-    if !state.wiki_sync.effective().enabled {
+    if !state.knowledge.sync.effective().enabled {
         return error(&req, StatusCode::CONFLICT, "sync_disabled");
     }
-    let Some(service) = state.wiki_sync_service.get().cloned() else {
+    let Some(service) = state.knowledge.sync_service.get().cloned() else {
         return error(&req, StatusCode::SERVICE_UNAVAILABLE, "sync_unavailable");
     };
     if service.is_sync_in_progress() {

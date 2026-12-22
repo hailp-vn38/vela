@@ -119,7 +119,7 @@ pub(in crate::app::admin) async fn create_capture(
             );
         }
     };
-    let Some(runtime) = state.speaker_runtime.as_ref() else {
+    let Some(runtime) = state.voice.speaker_runtime.as_ref() else {
         return error(
             &request,
             StatusCode::SERVICE_UNAVAILABLE,
@@ -164,7 +164,7 @@ pub(in crate::app::admin) async fn create_capture(
     if let Err(cause) = database
         .store_speaker_capture(crate::database::speakers::captures::NewCapture {
             id: &id,
-            runtime_id: &state.runtime_id,
+            runtime_id: &state.system.runtime_id,
             embedding_space: &embedding_space_id,
             dimension,
             vector: enrollment::encode_embedding(&vector),
@@ -205,8 +205,9 @@ pub(in crate::app::admin) async fn create_speaker_from_capture(
                 capture_id: &body.capture_id,
                 name: &body.name,
                 description: body.description.as_deref(),
-                runtime_id: &state.runtime_id,
+                runtime_id: &state.system.runtime_id,
                 embedding: state
+                    .voice
                     .speaker_runtime
                     .as_ref()
                     .map(|runtime| (runtime.embedding_space_id(), runtime.dimension())),
@@ -264,7 +265,7 @@ pub(in crate::app::admin) async fn replace_voiceprint(
         Ok(pool) => pool,
         Err(response) => return response,
     };
-    let Some(runtime) = state.speaker_runtime.as_ref() else {
+    let Some(runtime) = state.voice.speaker_runtime.as_ref() else {
         return error(
             &request,
             StatusCode::SERVICE_UNAVAILABLE,
@@ -277,7 +278,7 @@ pub(in crate::app::admin) async fn replace_voiceprint(
             &body.capture_id,
             expected_revision,
             (
-                &state.runtime_id,
+                &state.system.runtime_id,
                 runtime.embedding_space_id(),
                 runtime.dimension(),
             ),

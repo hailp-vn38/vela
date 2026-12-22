@@ -3,6 +3,7 @@
 use std::{
     collections::HashMap,
     marker::PhantomData,
+    panic::{AssertUnwindSafe, catch_unwind},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -310,10 +311,12 @@ impl<K: WorkerKind> SlotRuntime<K> {
 
         let provider = Arc::clone(&self.provider);
         let events = self.events_tx.clone();
-        let deferred_by_pool = self.pool.is_some();
+        let pool = self.pool.clone();
         let completed = options.completed;
         let spawned = state.threads.execute(K::THREAD_NAME, move |busy_guard| {
-            let termination = match retained {
+            // A panic in provider code ends this operation like any other native failure. Without
+            // it the slot would never be released and the runtime could never unload.
+            let termination = catch_unwind(AssertUnwindSafe(|| match retained {
                 Some(mut session) => {
                     let mut emit = |event| events.send(event).is_ok();
                     if !emit(K::opened(identity.clone())) {
@@ -339,9 +342,20 @@ impl<K: WorkerKind> SlotRuntime<K> {
                     }
                     Err(_) => Termination::Immediate(K::failed(identity.clone())),
                 },
-            };
+            }))
+            .unwrap_or_else(|_| {
+                if let Some(pool) = &pool {
+                    pool.mark_unhealthy();
+                }
+                tracing::error!(
+                    subsystem = K::SUBSYSTEM,
+                    event = "native_worker_panicked",
+                    "native worker panicked; its operation failed"
+                );
+                Termination::Immediate(K::failed(identity.clone()))
+            });
 
-            let termination = match (deferred_by_pool, termination) {
+            let termination = match (pool.is_some(), termination) {
                 (true, Termination::Immediate(event)) => Termination::Deferred(event),
                 (_, termination) => termination,
             };

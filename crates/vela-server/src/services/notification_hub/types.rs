@@ -1,4 +1,4 @@
-use crate::{app::admin::Patch, database::secrets::SecretValue};
+use crate::{database::secrets::SecretValue, patch::Patch};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;

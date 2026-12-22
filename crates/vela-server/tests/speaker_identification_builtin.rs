@@ -85,7 +85,7 @@ max_window_ms = 6000
         Arc::new(ProviderSet::unavailable()),
         Some(db),
     );
-    state.speaker_runtime = Some(Arc::new(
+    state.voice.speaker_runtime = Some(Arc::new(
         SpeakerRuntime::new(Box::new(TestEmbedding), ProviderRuntimeAdmission::new(1, 1)).unwrap(),
     ));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

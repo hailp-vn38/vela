@@ -58,7 +58,7 @@ async fn fixture() -> Fixture {
             .await
             .unwrap(),
     );
-    state.orchestrator = Some(Arc::clone(&orchestrator));
+    state.background.orchestrator = Some(Arc::clone(&orchestrator));
     admin_web_token::seed_default_admin_password(state.database.as_ref().unwrap().pool()).await;
     let router = router_with_state(state);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

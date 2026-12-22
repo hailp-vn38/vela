@@ -7,7 +7,7 @@ use std::path::Path;
 use orchestrator::AgentMode;
 use serde::{Deserialize, Serialize};
 
-use crate::app::AppState;
+use crate::services::task_flow::TaskFlowContext;
 
 use super::media_backend::{install_server_media_runtime, update_live_media_catalog};
 use super::persistence::{
@@ -258,19 +258,19 @@ pub enum SubagentMutationError {
 }
 
 async fn persist_and_sync_after_mutation(
-    state: &AppState,
+    context: &TaskFlowContext,
     subagent_id: &str,
     persisted: &PersistedBackgroundSettings,
 ) -> Result<i64, SubagentMutationError> {
-    save_persisted_settings(&state.config.orchestrator.store_dir, persisted)
+    save_persisted_settings(&context.config.orchestrator.store_dir, persisted)
         .map_err(|_| SubagentMutationError::Io)?;
     write_agent_prompts_with_skills_dir(
-        &state.config.orchestrator.prompts_dir,
+        &context.config.orchestrator.prompts_dir,
         persisted,
-        state.config.orchestrator.skills_dir.as_deref(),
+        context.config.orchestrator.skills_dir.as_deref(),
     )
     .map_err(|_| SubagentMutationError::Io)?;
-    if let Err(err) = reconfigure_orchestrator_with_settings(state, persisted).await {
+    if let Err(err) = reconfigure_orchestrator_with_settings(context, persisted).await {
         tracing::warn!(
             error = %err,
             subagent_id = %subagent_id,
@@ -281,7 +281,7 @@ async fn persist_and_sync_after_mutation(
 }
 
 pub async fn create_custom_subagent(
-    state: &AppState,
+    context: &TaskFlowContext,
     expected_revision: i64,
     input: CreateCustomSubagentInput,
 ) -> Result<i64, SubagentMutationError> {
@@ -313,12 +313,13 @@ pub async fn create_custom_subagent(
         system_prompt: Some(input.system_prompt.trim().to_owned()),
     };
 
-    let catalog = resolve_llm_provider_catalog(state).await;
-    let skill_ids = super::super::skills::catalog_ids(state).await;
+    let catalog = resolve_llm_provider_catalog(context).await;
+    let skill_ids = super::super::skills::catalog_ids(context).await;
 
     let persisted = {
-        let mut control = state
-            .admin_task_control
+        let mut control = context
+            .background
+            .control
             .lock()
             .expect("admin_task_control mutex poisoned");
         if control.background_revision != expected_revision {
@@ -351,11 +352,11 @@ pub async fn create_custom_subagent(
         control.background_settings.clone()
     };
 
-    persist_and_sync_after_mutation(state, id, &persisted).await
+    persist_and_sync_after_mutation(context, id, &persisted).await
 }
 
 pub async fn delete_custom_subagent(
-    state: &AppState,
+    context: &TaskFlowContext,
     expected_revision: i64,
     id: &str,
 ) -> Result<i64, SubagentMutationError> {
@@ -368,8 +369,9 @@ pub async fn delete_custom_subagent(
     }
 
     let persisted = {
-        let mut control = state
-            .admin_task_control
+        let mut control = context
+            .background
+            .control
             .lock()
             .expect("admin_task_control mutex poisoned");
         if control.background_revision != expected_revision {
@@ -385,49 +387,50 @@ pub async fn delete_custom_subagent(
         control.background_settings.clone()
     };
 
-    persist_and_sync_after_mutation(state, id, &persisted).await
+    persist_and_sync_after_mutation(context, id, &persisted).await
 }
 
 /// Synchronizes the running `Orchestrator` (if active) with the latest LLM provider catalog
 /// and persisted background agent settings.
-pub async fn sync_orchestrator_from_state(state: &AppState) -> Result<(), String> {
+pub async fn sync_orchestrator(context: &TaskFlowContext) -> Result<(), String> {
     let settings = {
-        let guard = state
-            .admin_task_control
+        let guard = context
+            .background
+            .control
             .lock()
             .expect("admin_task_control mutex poisoned");
         guard.background_settings.clone()
     };
-    if state.orchestrator.is_some()
-        || state.config.orchestrator.prompts_dir != Path::new("data/orchestrator-prompts")
+    if context.background.orchestrator.is_some()
+        || context.config.orchestrator.prompts_dir != Path::new("data/orchestrator-prompts")
     {
         let _ = write_agent_prompts_with_skills_dir(
-            &state.config.orchestrator.prompts_dir,
+            &context.config.orchestrator.prompts_dir,
             &settings,
-            state.config.orchestrator.skills_dir.as_deref(),
+            context.config.orchestrator.skills_dir.as_deref(),
         );
     }
-    reconfigure_orchestrator_with_settings(state, &settings).await
+    reconfigure_orchestrator_with_settings(context, &settings).await
 }
 
 async fn reconfigure_orchestrator_with_settings(
-    state: &AppState,
+    context: &TaskFlowContext,
     settings: &PersistedBackgroundSettings,
 ) -> Result<(), String> {
-    install_server_media_runtime(state);
-    let catalog = resolve_llm_provider_catalog(state).await;
+    install_server_media_runtime(context);
+    let catalog = resolve_llm_provider_catalog(context).await;
     update_live_media_catalog(&catalog, Some(settings));
-    let Some(orch) = state.orchestrator.as_ref() else {
+    let Some(orch) = context.background.orchestrator.as_ref() else {
         return Ok(());
     };
     let skills =
-        super::super::skills::catalog_snapshot(state.config.orchestrator.skills_dir.as_deref())
+        super::super::skills::catalog_snapshot(context.config.orchestrator.skills_dir.as_deref())
             .await;
-    if let Some(gateway) = state.model_gateway.as_ref() {
+    if let Some(gateway) = context.background.model_gateway.as_ref() {
         gateway.reload(&catalog);
     }
     let mut defs = super::resolution::build_agent_definitions_with_skills(
-        &state.config.orchestrator,
+        &context.config.orchestrator,
         settings,
         &catalog,
         &skills,

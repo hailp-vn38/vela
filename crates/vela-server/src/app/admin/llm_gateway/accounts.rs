@@ -148,7 +148,7 @@ pub(in crate::app::admin) async fn patch_account(
         .await
     {
         Ok(account) => {
-            let _ = crate::services::task_flow::sync_orchestrator_from_state(&state).await;
+            let _ = crate::services::task_flow::sync_orchestrator(&state.task_flow()).await;
             Json(serde_json::json!({ "account": account })).into_response()
         }
         Err(err) => gateway_error(&request, err),
@@ -162,7 +162,7 @@ pub(in crate::app::admin) async fn delete_account(
 ) -> Response {
     match state.llm_gateway_hub.delete_account(&account_key).await {
         Ok(()) => {
-            let _ = crate::services::task_flow::sync_orchestrator_from_state(&state).await;
+            let _ = crate::services::task_flow::sync_orchestrator(&state.task_flow()).await;
             Json(serde_json::json!({ "deleted": true })).into_response()
         }
         Err(err) => gateway_error(&request, err),

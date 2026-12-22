@@ -37,8 +37,8 @@ fn default_language() -> String {
 
 pub(crate) fn validate_config(
     value: &Value,
-) -> Result<String, crate::database::provider_config::ProviderConfigError> {
-    crate::database::provider_config::canonical::<DesiredChillAudioConfig, _>(value, |config| {
+) -> Result<String, crate::providers::provider_config::ProviderConfigError> {
+    crate::providers::provider_config::canonical::<DesiredChillAudioConfig, _>(value, |config| {
         super::descriptor::DESCRIPTOR
             .capabilities
             .voices

@@ -163,7 +163,8 @@ fn database_snapshot(
     }) {
         return None;
     }
-    let config_json = crate::database::provider_config::validate_raw(&adapter, config_json).ok()?;
+    let config_json =
+        crate::providers::provider_config::validate_raw(&adapter, config_json).ok()?;
     Some(std::sync::Arc::new(crate::database::DesiredProvider {
         id,
         key: key.to_owned(),

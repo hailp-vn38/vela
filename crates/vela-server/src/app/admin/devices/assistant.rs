@@ -152,7 +152,7 @@ pub(in crate::app::admin) async fn push_credentials(
     if trusted_origin(&state, request.headers()).is_none() {
         return error(&request, StatusCode::FORBIDDEN, "untrusted_origin");
     }
-    let Some(push) = state.device_push.as_ref() else {
+    let Some(push) = state.devices.push.as_ref() else {
         return error(&request, StatusCode::CONFLICT, "device_push_disabled");
     };
     let db = match database(&state) {

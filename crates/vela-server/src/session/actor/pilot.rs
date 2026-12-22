@@ -1,5 +1,5 @@
 use super::*;
-use crate::{session::pilot::PilotAdmission, workers::ResidentRuntime};
+use crate::workers::ResidentRuntime;
 
 #[derive(Clone)]
 struct PipelineRuntimes {
@@ -33,17 +33,6 @@ impl SessionActor {
             tts: std::sync::Arc::clone(&self.tts_runtime),
             llm: std::sync::Arc::clone(&self.llm_runtime),
         }
-    }
-
-    pub fn with_pilot_admission(mut self, admission: PilotAdmission, status: bool) -> Self {
-        self.pilot_admission = admission;
-        self.pipeline_status = status;
-        self
-    }
-
-    pub(crate) fn with_pipeline_writer_terminal(mut self, terminal: watch::Receiver<bool>) -> Self {
-        self.pipeline_writer_terminal = Some(terminal);
-        self
     }
 
     pub(crate) fn pipeline_request_epoch(&self) -> std::sync::Arc<std::sync::atomic::AtomicU64> {

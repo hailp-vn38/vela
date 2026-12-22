@@ -29,6 +29,7 @@ use std::sync::Arc;
 #[allow(clippy::result_large_err)]
 fn require_orchestrator(state: &AppState, req: &Request) -> Result<Arc<Orchestrator>, Response> {
     state
+        .background
         .orchestrator
         .as_ref()
         .cloned()

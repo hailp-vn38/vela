@@ -1,5 +1,4 @@
 //! Provider desired-state reads and atomic audited mutations; runtime work stays in services.
-pub mod config;
 pub(crate) mod enabled;
 pub(crate) mod gateway_health;
 pub mod load_plan;
@@ -424,7 +423,7 @@ impl Database {
             .into_iter()
             .filter_map(|(id, key, kind, adapter, raw, revision, credential)| {
                 let config_json =
-                    crate::database::provider_config::validate_raw(&adapter, &raw).ok()?;
+                    crate::providers::provider_config::validate_raw(&adapter, &raw).ok()?;
                 let secret_ref = crate::database::credentials::reference(
                     &format!("provider:{key}"),
                     credential.as_deref(),

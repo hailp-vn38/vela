@@ -24,7 +24,7 @@ fn accepts_free_chat_ids_and_rejects_paid_and_unsafe_ids() {
 
 #[test]
 fn admin_config_and_deployment_discriminator_are_consistent() {
-    let canonical = crate::database::provider_config::validate(
+    let canonical = crate::providers::provider_config::validate(
         "opencode_free",
         &serde_json::json!({
             "model": "space-bunny-free",
@@ -40,7 +40,7 @@ fn admin_config_and_deployment_discriminator_are_consistent() {
     assert_eq!(instance.adapter(), "opencode_free");
 
     assert!(
-        crate::database::provider_config::validate(
+        crate::providers::provider_config::validate(
             "opencode_free",
             &serde_json::json!({
                 "model": "claude-sonnet-5",
@@ -50,7 +50,7 @@ fn admin_config_and_deployment_discriminator_are_consistent() {
         .is_err()
     );
     assert!(
-        crate::database::provider_config::validate(
+        crate::providers::provider_config::validate(
             "opencode_free",
             &serde_json::json!({
                 "model": "nemotron-3-ultra-free",

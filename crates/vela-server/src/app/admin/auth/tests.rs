@@ -332,7 +332,7 @@ async fn other_admin_sse_routes_end_when_the_token_revision_changes() {
     ));
     let mut orchestrator_config = OrchestratorConfig::new(temp.join("orchestrator"));
     orchestrator_config.default_root_agent = Some("stream_guard_root".to_owned());
-    state.orchestrator = Some(std::sync::Arc::new(
+    state.background.orchestrator = Some(std::sync::Arc::new(
         Orchestrator::builder(orchestrator_config)
             .gateway(ScriptedGateway::new())
             .agents(vec![
@@ -386,7 +386,7 @@ async fn other_admin_sse_routes_end_when_the_token_revision_changes() {
 
     state.lifecycle.stopping().cancel();
     server.abort();
-    if let Some(orchestrator) = state.orchestrator.as_ref() {
+    if let Some(orchestrator) = state.background.orchestrator.as_ref() {
         orchestrator.shutdown().await.unwrap();
     }
     let _ = std::fs::remove_dir_all(temp);

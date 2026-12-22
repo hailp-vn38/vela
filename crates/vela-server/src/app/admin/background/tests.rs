@@ -107,7 +107,7 @@ jwt_secret = "jobs-test-jwt-signing-secret-0123456789"
             .await
             .unwrap(),
     );
-    state.orchestrator = Some(Arc::clone(&task_mgr));
+    state.background.orchestrator = Some(Arc::clone(&task_mgr));
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();

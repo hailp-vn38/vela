@@ -2,7 +2,8 @@
 //! default also as `tts`.
 
 use crate::{
-    database::{DesiredProvider, provider_config},
+    database::DesiredProvider,
+    providers::provider_config,
     services::inference_api::{InferenceApi, InferenceError},
 };
 

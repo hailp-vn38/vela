@@ -67,7 +67,7 @@ impl Fixture {
             resolver,
             RuntimeLifecycle::from_config(&config),
         );
-        let catalog = resolve_llm_provider_catalog(&state).await;
+        let catalog = resolve_llm_provider_catalog(&state.task_flow()).await;
         let runtime = init_from_app_config_with_catalog_and_observers(
             &config,
             &catalog,
@@ -81,8 +81,8 @@ impl Fixture {
         .await
         .expect("the orchestrator starts without a default LLM");
         let orchestrator = runtime.orchestrator.clone().unwrap();
-        state.orchestrator = runtime.orchestrator;
-        state.model_gateway = runtime.model_gateway;
+        state.background.orchestrator = runtime.orchestrator;
+        state.background.model_gateway = runtime.model_gateway;
         admin_web_token::seed_default_admin_password(&pool).await;
         let router = router_with_state(state);
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

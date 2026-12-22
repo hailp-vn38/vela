@@ -10,8 +10,7 @@ async fn streaming_llm_delivers_first_audio_before_eof_and_commits_only_after_dr
         Arc::new(StreamingLlm),
         Arc::new(FakeTts),
     ));
-    let mut actor =
-        SessionActor::new("session".into(), control_tx, audio_tx, 2, providers).unwrap();
+    let mut actor = session_actor("session".into(), control_tx, audio_tx, 2, providers).unwrap();
     actor.on_client_message(ClientMessage::listen(ListenCommand::Start {
         mode: ListenMode::Manual,
     }));
@@ -75,8 +74,7 @@ async fn complete_vietnamese_sentences_announce_once_before_their_audio() {
         }),
         Arc::new(RecordingTts(Arc::clone(&tts_inputs))),
     ));
-    let mut actor =
-        SessionActor::new("session".into(), control_tx, audio_tx, 2, providers).unwrap();
+    let mut actor = session_actor("session".into(), control_tx, audio_tx, 2, providers).unwrap();
     actor.on_client_message(ClientMessage::listen(ListenCommand::Start {
         mode: ListenMode::Manual,
     }));
@@ -156,8 +154,7 @@ async fn full_segment_capacity_pauses_llm_until_all_segments_are_spoken() {
         }),
         Arc::new(FakeTts),
     ));
-    let mut actor =
-        SessionActor::new("session".into(), control_tx, audio_tx, 2, providers).unwrap();
+    let mut actor = session_actor("session".into(), control_tx, audio_tx, 2, providers).unwrap();
     let mut controls_before_overflow = Vec::new();
     actor.on_client_message(ClientMessage::listen(ListenCommand::Start {
         mode: ListenMode::Manual,
@@ -245,8 +242,7 @@ async fn auto_greeting_then_rust_response_drains_on_the_same_session() {
         Arc::new(GreetingThenRustLlm(Arc::clone(&calls))),
         Arc::new(FakeTts),
     ));
-    let mut actor =
-        SessionActor::new("session".into(), control_tx, audio_tx, 2, providers).unwrap();
+    let mut actor = session_actor("session".into(), control_tx, audio_tx, 2, providers).unwrap();
     actor.on_client_message(ClientMessage::listen(ListenCommand::Start {
         mode: ListenMode::Auto,
     }));
@@ -309,8 +305,7 @@ async fn wrapped_long_llm_text_waits_for_speech_segment_capacity() {
         Arc::new(WrappedLongLlm),
         Arc::new(FakeTts),
     ));
-    let mut actor =
-        SessionActor::new("session".into(), control_tx, audio_tx, 2, providers).unwrap();
+    let mut actor = session_actor("session".into(), control_tx, audio_tx, 2, providers).unwrap();
     actor.on_client_message(ClientMessage::listen(ListenCommand::Start {
         mode: ListenMode::Auto,
     }));
@@ -358,8 +353,7 @@ async fn llm_failure_before_audio_emits_no_playback_controls_or_assistant_histor
         Arc::new(FailingLlm),
         Arc::new(FakeTts),
     ));
-    let mut actor =
-        SessionActor::new("session".into(), control_tx, audio_tx, 2, providers).unwrap();
+    let mut actor = session_actor("session".into(), control_tx, audio_tx, 2, providers).unwrap();
     actor.on_client_message(ClientMessage::listen(ListenCommand::Start {
         mode: ListenMode::Manual,
     }));

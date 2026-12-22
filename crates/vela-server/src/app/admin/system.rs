@@ -29,7 +29,7 @@ pub(super) async fn get_system(State(state): State<AppState>, request: Request) 
 }
 
 pub(super) async fn get_resources(State(state): State<AppState>, request: Request) -> Response {
-    let Some(snapshot) = state.system_metrics.latest() else {
+    let Some(snapshot) = state.system.metrics.latest() else {
         return error(
             &request,
             StatusCode::SERVICE_UNAVAILABLE,
@@ -115,7 +115,7 @@ pub(super) async fn get_logs(State(state): State<AppState>, request: Request) ->
         Ok(q) => q,
         Err(_) => return error(&request, StatusCode::BAD_REQUEST, "invalid_query"),
     };
-    let page = match state.system_logs.query(&filter) {
+    let page = match state.system.logs.query(&filter) {
         Ok(page) => page,
         Err(code) => return error(&request, StatusCode::BAD_REQUEST, code),
     };
@@ -132,7 +132,7 @@ pub(super) async fn stream_logs(State(state): State<AppState>, request: Request)
         Ok(q) => q,
         Err(_) => return error(&request, StatusCode::BAD_REQUEST, "invalid_query"),
     };
-    let sub = match state.system_logs.subscribe(&filter) {
+    let sub = match state.system.logs.subscribe(&filter) {
         Ok(sub) => sub,
         Err(code) => return error(&request, StatusCode::BAD_REQUEST, code),
     };

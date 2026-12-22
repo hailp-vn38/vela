@@ -11,7 +11,10 @@ use crate::{
         DatabaseRuntimeSnapshot, LoadedProviders, LoadedVad, ProviderCatalog, ProviderSet,
         RuntimeCatalog,
     },
-    services::provider_diagnostic::{ProviderDiagnosticLimiter, ProviderDiagnosticService},
+    services::{
+        provider_diagnostic::{ProviderDiagnosticLimiter, ProviderDiagnosticService},
+        task_flow::{BackgroundTasks, TaskFlowContext},
+    },
     session::{
         ActiveTurnLimiter, EffectiveSessionProfile, ProfileUnavailable, WriterOutcomeProbe,
         resolve_effective_session_profile_with_override,
@@ -24,52 +27,16 @@ use crate::{
     },
 };
 use std::{
-    collections::{HashMap, VecDeque},
+    collections::HashMap,
     sync::Arc,
     time::{Duration, Instant},
 };
 
-const MAX_IDEMPOTENCY_ENTRIES: usize = 256;
+mod domains;
+mod knowledge;
 
-/// Mutable control-plane state for Admin Background settings and
-/// idempotent job submission keys.
-#[derive(Debug)]
-pub(crate) struct AdminTaskControlState {
-    pub background_settings: crate::services::task_flow::PersistedBackgroundSettings,
-    pub background_revision: i64,
-    /// Maps `Idempotency-Key` -> `(request_fingerprint, task_id)`.
-    pub idempotency_ledger: HashMap<String, (String, String)>,
-    pub idempotency_order: VecDeque<String>,
-}
-
-impl AdminTaskControlState {
-    pub(crate) fn get_idempotent(&self, key: &str) -> Option<(String, String)> {
-        self.idempotency_ledger.get(key).cloned()
-    }
-
-    pub(crate) fn insert_idempotent(&mut self, key: String, fingerprint: String, task_id: String) {
-        if !self.idempotency_ledger.contains_key(&key) {
-            while self.idempotency_order.len() >= MAX_IDEMPOTENCY_ENTRIES {
-                if let Some(evicted) = self.idempotency_order.pop_front() {
-                    self.idempotency_ledger.remove(&evicted);
-                }
-            }
-            self.idempotency_order.push_back(key.clone());
-        }
-        self.idempotency_ledger.insert(key, (fingerprint, task_id));
-    }
-}
-
-impl Default for AdminTaskControlState {
-    fn default() -> Self {
-        Self {
-            background_settings: Default::default(),
-            background_revision: 1,
-            idempotency_ledger: HashMap::new(),
-            idempotency_order: VecDeque::new(),
-        }
-    }
-}
+pub use domains::{DeviceServices, ModelProviders, SystemServices, VoiceServices};
+pub(crate) use knowledge::KnowledgeState;
 
 /// Application-owned state. Production sessions resolve a fixed runtime snapshot from catalogs.
 pub(crate) struct GatewayRuntimeDependencies {
@@ -79,86 +46,29 @@ pub(crate) struct GatewayRuntimeDependencies {
 
 #[derive(Clone)]
 pub struct AppState {
-    /// The single `Wiki` (vault lock owner) shared by Knowledge MCP and Git sync.
-    pub(crate) wiki: Arc<std::sync::OnceLock<wiki::Wiki>>,
-    /// Serializes the first open of `wiki`: a second concurrent open would only get a reader.
-    wiki_open_lock: Arc<std::sync::Mutex<()>>,
-    /// Git sync is initialized once per server lifetime and shared by HTTP/SSE callers.
-    pub(crate) wiki_sync_service: Arc<std::sync::OnceLock<Arc<super::wiki_sync::WikiSyncService>>>,
-    /// Sync settings (TOML or saved from the admin web) and the git auth they choose.
-    pub(crate) wiki_sync: Arc<super::wiki_sync::WikiSyncControl>,
-    /// One shared Knowledge file poller for all Admin SSE connections.
-    pub(super) knowledge_event_hub: Arc<super::admin::knowledge::events::KnowledgeEventHub>,
-    pub(crate) knowledge_write_gate: Arc<super::KnowledgeWriteGate>,
+    pub(crate) knowledge: KnowledgeState,
     /// `None` when `[memory]` is off or the vault could not open; the server runs either way.
     pub memory_core: Option<Arc<crate::services::memory::MemoryCore>>,
-    pub orchestrator: Option<Arc<orchestrator::Orchestrator>>,
-    pub(crate) model_gateway:
-        Option<Arc<crate::services::task_flow::model_gateway::ServerModelGateway>>,
+    pub background: BackgroundTasks,
     pub(crate) news: Option<news::News>,
-    pub autoflow_notify: Option<Arc<tokio::sync::Notify>>,
-    pub(crate) autoflow: Option<crate::services::task_flow::autoflow::AutoFlowHandle>,
-    pub(crate) admin_task_control: Arc<std::sync::Mutex<AdminTaskControlState>>,
-    pub(crate) wiki_chat_admission: Arc<tokio::sync::Semaphore>,
-    pub(crate) skill_write_lock: Arc<tokio::sync::Mutex<()>>,
-    /// Monotonic process-local start marker used only by the safe Admin system summary.
-    pub started_at: Instant,
-    pub active_device_sessions: Arc<crate::services::active_device_sessions::ActiveDeviceSessions>,
-    pub device_presence: Arc<crate::services::device::presence::DevicePresence>,
+    pub system: SystemServices,
+    pub devices: DeviceServices,
     /// Set by `app::start_background`: every long-lived task belongs to state at most once.
     pub(crate) background_started: Arc<std::sync::atomic::AtomicBool>,
     pub llm_gateway_hub: Arc<llm_gateway::LlmGatewayHub>,
     pub(crate) inference_api: Arc<crate::services::inference_api::InferenceApi>,
-    pub(crate) provider_build_context: Arc<crate::providers::ProviderBuildContext>,
-    /// Process-local provider health observations shared by Admin and provider traffic.
-    pub(crate) provider_health: crate::services::provider::health::ProviderHealth,
-    /// Model Packages downloaded from the Admin web (ADR 0171).
-    pub(crate) model_packages: Arc<crate::services::provider::model_packages::ModelPackages>,
-    /// Metadata-only token counters, shared by all materialized LLM adapters.
-    pub(crate) llm_usage: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,
-    /// The periodic flush worker is held with application state and cancelled by lifecycle.
-    pub(crate) _llm_usage_flush_worker: Option<Arc<crate::services::llm_usage::UsageFlushWorker>>,
+    pub model_providers: ModelProviders,
     pub notification_hub: Option<Arc<crate::services::notification_hub::NotificationHub>>,
     /// Crawl execution admission, storage and the optional wiki publisher share one lifetime.
     pub(crate) crawl_service: Arc<std::sync::OnceLock<Arc<crate::services::crawl::CrawlService>>>,
-    /// Present only when `[device_push]` is enabled.
-    pub device_push: Option<Arc<crate::services::device_push::DevicePush>>,
-    pub(crate) system_mcp: Option<Arc<crate::tools::system_mcp::SystemMcp>>,
-    pub(crate) knowledge_mcp:
-        Arc<std::sync::OnceLock<crate::tools::knowledge_mcp::KnowledgeMcpHandles>>,
-    pub system_metrics: Arc<crate::services::system_metrics::SystemMetrics>,
-    pub(crate) system_live:
-        Arc<std::sync::OnceLock<Arc<crate::services::system::live::SystemLive>>>,
-    pub system_logs: Arc<crate::services::system_logs::SystemLogHub>,
     pub(crate) web_assistant: Arc<super::assistant::WebAssistantAuth>,
     /// Admin Password login status mirrored in memory for the Admin token check.
     pub(crate) admin_auth: Arc<super::admin::auth::AdminAuthState>,
-    /// Identity of this process incarnation, pinned into enrollment drafts as provenance so a
-    /// restart can detect a stale runtime and repin a still-compatible draft.
-    pub runtime_id: String,
-    /// Providers a session falls back to when neither its Template nor a stored server default
-    /// names one. Empty in a deployment, where defaults live in the database (ADR 0171); an
-    /// injected test ProviderSet points every type at its single `test` instance.
-    pub(crate) fallback_defaults: crate::config::EffectiveProviderBindings,
-    pub(crate) provider_prewarm: Option<Arc<crate::services::provider_prewarm::ProviderPrewarm>>,
     /// The config this process started with; see [`AppState::live_config`].
     pub config: Arc<AppConfig>,
-    pub(crate) system_settings: Arc<crate::services::system::settings::SystemSettingsControl>,
-    pub providers: Arc<ProviderCatalog>,
-    pub runtimes: Arc<RuntimeCatalog>,
-    /// One process-owned CAM++ extractor shared by enrollment and voice sessions.
-    pub speaker_runtime: Option<Arc<crate::workers::SpeakerRuntime>>,
-    pub provider_runtime_manager:
-        Option<Arc<crate::services::provider_runtime::ProviderRuntimeManager>>,
-    /// One process-wide diagnostic boundary shared by all future Admin provider-test routes.
-    pub provider_diagnostics: Arc<ProviderDiagnosticService>,
-    pub worker_supervisor: Arc<WorkerSupervisor>,
-    pub active_turn_limiter: Arc<ActiveTurnLimiter>,
-    pub pilot_admission: crate::session::pilot::PilotAdmission,
-    pub session_metrics: Arc<crate::session::SessionMetrics>,
+    pub voice: VoiceServices,
     /// Required for a ready application. None represents incomplete injected state and fails closed.
     pub database: Option<Arc<Database>>,
-    pub database_runtime_snapshot: Option<Arc<DatabaseRuntimeSnapshot>>,
     pub secret_resolver: Arc<dyn SecretResolver>,
     /// Application-owned External MCP resolution: one shared transport and one process-global
     /// per-server call limiter for every session.  `None` only when the shared transport could
@@ -167,58 +77,24 @@ pub struct AppState {
     /// Database-side, fail-soft External MCP admission. `None` when the database or the shared
     /// External MCP transport is unavailable.
     pub(crate) external_mcp_admission: Option<ExternalMcpAdmission>,
-    /// The optional Persistent Transcript: the one archival writer every session shares plus the
-    /// retention job. None only in incomplete injected state without the required database.
-    pub history: Option<Arc<HistoryArchive>>,
-    /// Independent from transcript capture: pending enrollment correctness never depends on this
-    /// task, but terminal retention must remain bounded when enrollment is enabled.
-    pub enrollment_cleaner: Option<Arc<EnrollmentCleaner>>,
-    /// Static prompt assets and independent capacity for connections awaiting an Enrollment Claim.
-    /// Filled at startup, or when WebSocket enrollment is turned on from the Admin web.
-    pub enrollment_runtime:
-        Arc<std::sync::OnceLock<Arc<crate::services::device_enrollment::EnrollmentRuntime>>>,
     /// The application-owned lifecycle: one admission/work gate, the drain registry, and the
     /// ordered shutdown that uses them.  A session holds nothing of it but its own registration.
     pub lifecycle: Arc<RuntimeLifecycle>,
-    /// Test-only; see [`WriterOutcomeProbe`]. Production leaves it unset.
-    pub writer_outcome_probe: Option<Arc<dyn WriterOutcomeProbe>>,
-}
-
-/// Opens the shared `Wiki` once, from `[wiki] vault_dir`. Blocking.
-fn open_shared_wiki(
-    cell: &std::sync::OnceLock<wiki::Wiki>,
-    lock: &std::sync::Mutex<()>,
-    config: &AppConfig,
-    sync: &super::wiki_sync::WikiSyncControl,
-) -> Option<wiki::Wiki> {
-    if let Some(wiki) = cell.get() {
-        return Some(wiki.clone());
-    }
-    let _opening = lock
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if let Some(wiki) = cell.get() {
-        return Some(wiki.clone());
-    }
-    let vault_dir = &config.wiki.vault_dir;
-    let remote = sync.remote();
-    let opened = std::fs::create_dir_all(vault_dir)
-        .map_err(|error| wiki::WikiError::Io(error.to_string()))
-        .and_then(|()| {
-            wiki::Wiki::builder(wiki::WikiConfig::new(vault_dir))
-                .remote(Arc::new(remote))
-                .open()
-        });
-    match opened {
-        Ok(opened) => Some(cell.get_or_init(|| opened).clone()),
-        Err(error) => {
-            tracing::warn!(event = "wiki_open_failed", %error, "Shared wiki could not open");
-            None
-        }
-    }
 }
 
 impl AppState {
+    /// The handles `services::task_flow` works with.
+    pub(crate) fn task_flow(&self) -> TaskFlowContext {
+        TaskFlowContext {
+            config: Arc::clone(&self.config),
+            database: self.database.clone(),
+            secret_resolver: Arc::clone(&self.secret_resolver),
+            runtimes: Arc::clone(&self.model_providers.runtimes),
+            runtime_manager: self.model_providers.runtime_manager.clone(),
+            background: self.background.clone(),
+        }
+    }
+
     /// The admission/work gate every new piece of work passes before it starts.
     pub fn admission_gate(&self) -> &Arc<AdmissionGate> {
         self.lifecycle.gate()
@@ -257,19 +133,20 @@ impl AppState {
     pub(crate) fn get_or_init_knowledge_mcp(
         &self,
     ) -> Option<Arc<crate::tools::knowledge_mcp::KnowledgeMcp>> {
-        if let Some(existing) = self.knowledge_mcp.get() {
+        if let Some(existing) = self.knowledge.mcp.get() {
             return Some(Arc::clone(&existing.mcp));
         }
         let wiki = self.get_or_init_wiki()?;
         let built = crate::tools::knowledge_mcp::KnowledgeMcp::from_config_pair(
             wiki,
-            Arc::clone(&self.knowledge_write_gate),
-            self.autoflow_notify.clone(),
+            Arc::clone(&self.knowledge.write_gate),
+            self.background.autoflow_notify.clone(),
             &self.config.wiki.mcp,
             Some(self.config.orchestrator.store_dir.as_path()),
         );
-        let _ = self.knowledge_mcp.set(built);
-        self.knowledge_mcp
+        let _ = self.knowledge.mcp.set(built);
+        self.knowledge
+            .mcp
             .get()
             .map(|handles| Arc::clone(&handles.mcp))
     }
@@ -278,7 +155,8 @@ impl AppState {
         &self,
     ) -> Option<Arc<crate::tools::knowledge_mcp::KnowledgeMcpAdmin>> {
         self.get_or_init_knowledge_mcp()?;
-        self.knowledge_mcp
+        self.knowledge
+            .mcp
             .get()
             .map(|handles| Arc::clone(&handles.admin))
     }
@@ -286,7 +164,7 @@ impl AppState {
     /// Refreshes the in-memory provider health catalog after provider mutations.
     pub(crate) async fn sync_provider_health_catalog(&self) {
         if let Err(()) = crate::services::provider::health::sync_catalog_now(
-            &self.provider_health,
+            &self.model_providers.health,
             &self.config,
             self.database.as_deref(),
         )
@@ -303,7 +181,7 @@ impl AppState {
     /// settings were saved before.
     pub(crate) fn wiki_wanted(&self) -> bool {
         self.config.wiki.enabled
-            || self.wiki_sync.effective().enabled
+            || self.knowledge.sync.effective().enabled
             || self.config.wiki.mcp.enabled
             || crate::tools::knowledge_mcp::persisted_settings_exist(
                 &self.config.orchestrator.store_dir,
@@ -313,24 +191,14 @@ impl AppState {
     /// Opens the shared `Wiki` once, from `[wiki] vault_dir`. Blocking: call from
     /// `spawn_blocking` when on an async task.
     pub(crate) fn get_or_init_wiki(&self) -> Option<wiki::Wiki> {
-        open_shared_wiki(
-            &self.wiki,
-            &self.wiki_open_lock,
-            &self.config,
-            &self.wiki_sync,
-        )
+        self.knowledge.open_wiki(&self.config)
     }
 
     /// The same open as [`Self::get_or_init_wiki`], for a service that opens the wiki only when
-    /// it first needs it. Holds the shared cell, not the state.
+    /// it first needs it. Holds the vault handles, not the state.
     fn wiki_opener(&self) -> impl Fn() -> Option<wiki::Wiki> + Send + Sync + 'static {
-        let (cell, lock, config, sync) = (
-            Arc::clone(&self.wiki),
-            Arc::clone(&self.wiki_open_lock),
-            Arc::clone(&self.config),
-            Arc::clone(&self.wiki_sync),
-        );
-        move || open_shared_wiki(&cell, &lock, &config, &sync)
+        let (knowledge, config) = (self.knowledge.clone(), Arc::clone(&self.config));
+        move || knowledge.open_wiki(&config)
     }
 
     /// Whether this process can accept a *new* Voice connection right now.
@@ -353,7 +221,7 @@ impl AppState {
 
     /// The config new sessions and requests use: `config` with the System settings saved since.
     pub(crate) fn live_config(&self) -> Arc<AppConfig> {
-        self.system_settings.live_config(&self.config)
+        self.system.settings.live_config(&self.config)
     }
 
     pub(crate) fn system_status(&self) -> crate::services::system_status::SystemStatus {
@@ -361,27 +229,27 @@ impl AppState {
         let enrollment = &config.database.devices.enrollment;
         crate::services::system_status::SystemStatus {
             database: self.database.clone(),
-            started_at: self.started_at,
+            started_at: self.system.started_at,
             lifecycle: self.lifecycle.clone(),
-            provider_runtime_manager: self.provider_runtime_manager.clone(),
-            session_metrics: self.session_metrics.clone(),
-            database_runtime_snapshot: self.database_runtime_snapshot.clone(),
-            runtimes: self.runtimes.clone(),
-            required_providers: self.fallback_defaults.clone(),
+            provider_runtime_manager: self.model_providers.runtime_manager.clone(),
+            session_metrics: self.voice.session_metrics.clone(),
+            database_runtime_snapshot: self.model_providers.database_snapshot.clone(),
+            runtimes: self.model_providers.runtimes.clone(),
+            required_providers: self.model_providers.fallback_defaults.clone(),
             startup_complete: !(enrollment.enabled
                 && enrollment.transport == crate::config::EnrollmentTransport::Websocket
-                && self.enrollment_runtime.get().is_none()),
+                && self.devices.enrollment_runtime.get().is_none()),
         }
     }
 
     pub(crate) fn system_live(&self) -> Arc<crate::services::system::live::SystemLive> {
-        Arc::clone(self.system_live.get_or_init(|| {
+        Arc::clone(self.system.live.get_or_init(|| {
             Arc::new(crate::services::system::live::SystemLive::new(
-                self.system_metrics.clone(),
+                self.system.metrics.clone(),
                 Arc::new(crate::services::system::live::SystemStatusAdapter(
                     self.system_status(),
                 )),
-                self.provider_health.clone(),
+                self.model_providers.health.clone(),
             ))
         }))
     }
@@ -389,10 +257,16 @@ impl AppState {
     /// The first loaded LLM runtime, by key, that carries the `vision` capability tag.
     pub fn bound_vision_runtime(&self) -> Option<Arc<LlmRuntime>> {
         use crate::providers::LlmCapabilityTag;
-        let mut keys: Vec<&str> = self.runtimes.llm.keys().map(String::as_str).collect();
+        let mut keys: Vec<&str> = self
+            .model_providers
+            .runtimes
+            .llm
+            .keys()
+            .map(String::as_str)
+            .collect();
         keys.sort_unstable();
         keys.into_iter().find_map(|id| {
-            let runtime = self.runtimes.llm(id).ok()?;
+            let runtime = self.model_providers.runtimes.llm(id).ok()?;
             runtime
                 .provider()
                 .supports_tag(LlmCapabilityTag::Vision)
@@ -412,10 +286,12 @@ impl AppState {
         let instance_id = instance_id.into();
         let config = Arc::make_mut(&mut self.config);
         config.vision.enabled = true;
-        Arc::make_mut(&mut self.runtimes).llm.insert(
-            instance_id,
-            Arc::new(LlmRuntime::new(provider, concurrency, timeout)),
-        );
+        Arc::make_mut(&mut self.model_providers.runtimes)
+            .llm
+            .insert(
+                instance_id,
+                Arc::new(LlmRuntime::new(provider, concurrency, timeout)),
+            );
         self
     }
 
@@ -428,10 +304,12 @@ impl AppState {
         concurrency: usize,
         timeout: Duration,
     ) -> Self {
-        Arc::make_mut(&mut self.runtimes).llm.insert(
-            instance_id.into(),
-            Arc::new(LlmRuntime::new(provider, concurrency, timeout)),
-        );
+        Arc::make_mut(&mut self.model_providers.runtimes)
+            .llm
+            .insert(
+                instance_id.into(),
+                Arc::new(LlmRuntime::new(provider, concurrency, timeout)),
+            );
         self
     }
 
@@ -448,7 +326,7 @@ impl AppState {
     ) -> Self {
         let instance_id = instance_id.into();
         let provider = match (
-            self.llm_usage.as_ref(),
+            self.model_providers.llm_usage.as_ref(),
             crate::providers::config_catalog::ProviderRef::parse(&instance_id, Some("llm")),
         ) {
             (Some(ledger), Ok(provider_ref)) => crate::providers::llm::metered::meter_llm(
@@ -460,29 +338,32 @@ impl AppState {
             ),
             _ => provider,
         };
-        Arc::make_mut(&mut self.runtimes).llm.insert(
-            instance_id.clone(),
-            Arc::new(LlmRuntime::new(provider, concurrency, timeout)),
-        );
-        self.database_runtime_snapshot = Some(Arc::new(DatabaseRuntimeSnapshot::from_states([(
-            instance_id,
-            crate::providers::DatabaseRuntimeState {
-                provider_id: 0,
-                desired_revision,
-                status: crate::providers::DatabaseRuntimeStatus::Loaded,
-                failure: None,
-            },
-        )])));
-        self.provider_diagnostics = Arc::new(
+        Arc::make_mut(&mut self.model_providers.runtimes)
+            .llm
+            .insert(
+                instance_id.clone(),
+                Arc::new(LlmRuntime::new(provider, concurrency, timeout)),
+            );
+        self.model_providers.database_snapshot =
+            Some(Arc::new(DatabaseRuntimeSnapshot::from_states([(
+                instance_id,
+                crate::providers::DatabaseRuntimeState {
+                    provider_id: 0,
+                    desired_revision,
+                    status: crate::providers::DatabaseRuntimeStatus::Loaded,
+                    failure: None,
+                },
+            )])));
+        self.model_providers.diagnostics = Arc::new(
             ProviderDiagnosticService::new(
-                Arc::clone(&self.runtimes),
-                self.database_runtime_snapshot.clone(),
+                Arc::clone(&self.model_providers.runtimes),
+                self.model_providers.database_snapshot.clone(),
                 self.database.clone(),
                 ProviderDiagnosticLimiter::new(self.config.api.provider_tests.max_concurrency),
                 Duration::from_millis(self.config.api.provider_tests.timeout_ms),
             )
             .with_config(Arc::clone(&self.config))
-            .with_pilot_admission(self.pilot_admission.clone()),
+            .with_pilot_admission(self.voice.pilot_admission.clone()),
         );
         self
     }
@@ -497,32 +378,35 @@ impl AppState {
         desired_revision: i64,
     ) -> Self {
         let instance_id = instance_id.into();
-        Arc::make_mut(&mut self.runtimes).tts.insert(
-            instance_id.clone(),
-            Arc::new(
-                TtsWorkerRuntime::retained(provider, worker_config)
-                    .expect("valid test worker runtime configuration"),
-            ),
-        );
-        self.database_runtime_snapshot = Some(Arc::new(DatabaseRuntimeSnapshot::from_states([(
-            instance_id,
-            crate::providers::DatabaseRuntimeState {
-                provider_id: 0,
-                desired_revision,
-                status: crate::providers::DatabaseRuntimeStatus::Loaded,
-                failure: None,
-            },
-        )])));
-        self.provider_diagnostics = Arc::new(
+        Arc::make_mut(&mut self.model_providers.runtimes)
+            .tts
+            .insert(
+                instance_id.clone(),
+                Arc::new(
+                    TtsWorkerRuntime::retained(provider, worker_config)
+                        .expect("valid test worker runtime configuration"),
+                ),
+            );
+        self.model_providers.database_snapshot =
+            Some(Arc::new(DatabaseRuntimeSnapshot::from_states([(
+                instance_id,
+                crate::providers::DatabaseRuntimeState {
+                    provider_id: 0,
+                    desired_revision,
+                    status: crate::providers::DatabaseRuntimeStatus::Loaded,
+                    failure: None,
+                },
+            )])));
+        self.model_providers.diagnostics = Arc::new(
             ProviderDiagnosticService::new(
-                Arc::clone(&self.runtimes),
-                self.database_runtime_snapshot.clone(),
+                Arc::clone(&self.model_providers.runtimes),
+                self.model_providers.database_snapshot.clone(),
                 self.database.clone(),
                 ProviderDiagnosticLimiter::new(self.config.api.provider_tests.max_concurrency),
                 Duration::from_millis(self.config.api.provider_tests.timeout_ms),
             )
             .with_config(Arc::clone(&self.config))
-            .with_pilot_admission(self.pilot_admission.clone()),
+            .with_pilot_admission(self.voice.pilot_admission.clone()),
         );
         self
     }
@@ -537,32 +421,35 @@ impl AppState {
         desired_revision: i64,
     ) -> Self {
         let instance_id = instance_id.into();
-        Arc::make_mut(&mut self.runtimes).asr.insert(
-            instance_id.clone(),
-            Arc::new(
-                AsrWorkerRuntime::on_demand(provider, worker_config)
-                    .expect("valid test worker runtime configuration"),
-            ),
-        );
-        self.database_runtime_snapshot = Some(Arc::new(DatabaseRuntimeSnapshot::from_states([(
-            instance_id,
-            crate::providers::DatabaseRuntimeState {
-                provider_id: 0,
-                desired_revision,
-                status: crate::providers::DatabaseRuntimeStatus::Loaded,
-                failure: None,
-            },
-        )])));
-        self.provider_diagnostics = Arc::new(
+        Arc::make_mut(&mut self.model_providers.runtimes)
+            .asr
+            .insert(
+                instance_id.clone(),
+                Arc::new(
+                    AsrWorkerRuntime::on_demand(provider, worker_config)
+                        .expect("valid test worker runtime configuration"),
+                ),
+            );
+        self.model_providers.database_snapshot =
+            Some(Arc::new(DatabaseRuntimeSnapshot::from_states([(
+                instance_id,
+                crate::providers::DatabaseRuntimeState {
+                    provider_id: 0,
+                    desired_revision,
+                    status: crate::providers::DatabaseRuntimeStatus::Loaded,
+                    failure: None,
+                },
+            )])));
+        self.model_providers.diagnostics = Arc::new(
             ProviderDiagnosticService::new(
-                Arc::clone(&self.runtimes),
-                self.database_runtime_snapshot.clone(),
+                Arc::clone(&self.model_providers.runtimes),
+                self.model_providers.database_snapshot.clone(),
                 self.database.clone(),
                 ProviderDiagnosticLimiter::new(self.config.api.provider_tests.max_concurrency),
                 Duration::from_millis(self.config.api.provider_tests.timeout_ms),
             )
             .with_config(Arc::clone(&self.config))
-            .with_pilot_admission(self.pilot_admission.clone()),
+            .with_pilot_admission(self.voice.pilot_admission.clone()),
         );
         self
     }
@@ -581,34 +468,37 @@ impl AppState {
             crate::workers::VadWorkerRuntime::on_demand(provider, worker_config)
                 .expect("valid test worker runtime configuration"),
         );
-        self.worker_supervisor.observe(runtime.supervised());
-        Arc::make_mut(&mut self.runtimes).vad.insert(
-            instance_id.clone(),
-            LoadedVad {
-                runtime,
-                segmenter: crate::audio::VadSegmenterConfig::default(),
-                pre_roll_samples: 0,
-            },
-        );
-        self.database_runtime_snapshot = Some(Arc::new(DatabaseRuntimeSnapshot::from_states([(
-            instance_id,
-            crate::providers::DatabaseRuntimeState {
-                provider_id: 0,
-                desired_revision,
-                status: crate::providers::DatabaseRuntimeStatus::Loaded,
-                failure: None,
-            },
-        )])));
-        self.provider_diagnostics = Arc::new(
+        self.voice.worker_supervisor.observe(runtime.supervised());
+        Arc::make_mut(&mut self.model_providers.runtimes)
+            .vad
+            .insert(
+                instance_id.clone(),
+                LoadedVad {
+                    runtime,
+                    segmenter: crate::audio::VadSegmenterConfig::default(),
+                    pre_roll_samples: 0,
+                },
+            );
+        self.model_providers.database_snapshot =
+            Some(Arc::new(DatabaseRuntimeSnapshot::from_states([(
+                instance_id,
+                crate::providers::DatabaseRuntimeState {
+                    provider_id: 0,
+                    desired_revision,
+                    status: crate::providers::DatabaseRuntimeStatus::Loaded,
+                    failure: None,
+                },
+            )])));
+        self.model_providers.diagnostics = Arc::new(
             ProviderDiagnosticService::new(
-                Arc::clone(&self.runtimes),
-                self.database_runtime_snapshot.clone(),
+                Arc::clone(&self.model_providers.runtimes),
+                self.model_providers.database_snapshot.clone(),
                 self.database.clone(),
                 ProviderDiagnosticLimiter::new(self.config.api.provider_tests.max_concurrency),
                 Duration::from_millis(self.config.api.provider_tests.timeout_ms),
             )
             .with_config(Arc::clone(&self.config))
-            .with_pilot_admission(self.pilot_admission.clone()),
+            .with_pilot_admission(self.voice.pilot_admission.clone()),
         );
         self
     }
@@ -625,6 +515,7 @@ impl AppState {
         device_id: &str,
     ) -> Result<EffectiveSessionProfile, SessionProfileAdmissionError> {
         let _admission_timer = self
+            .voice
             .session_metrics
             .timer(crate::session::SessionStage::WsAdmission);
         if !self.lifecycle.gate().is_open() {
@@ -638,6 +529,7 @@ impl AppState {
             .as_ref()
             .ok_or(SessionProfileAdmissionError::AdmissionUnavailable)?;
         let snapshot_timer = self
+            .voice
             .session_metrics
             .timer(crate::session::SessionStage::Snapshot);
         let graph = database
@@ -652,9 +544,10 @@ impl AppState {
         drop(snapshot_timer);
         let prepare = async {
             let _runtime_timer = self
+                .voice
                 .session_metrics
                 .timer(crate::session::SessionStage::WsRuntime);
-            let profile = if let Some(manager) = &self.provider_runtime_manager {
+            let profile = if let Some(manager) = &self.model_providers.runtime_manager {
                 crate::session::resolve_managed_session_profile(
                     crate::session::ManagedSessionProfileInput {
                         device_db_id: graph.device_db_id,
@@ -676,7 +569,7 @@ impl AppState {
                     &graph.agent.key,
                     &graph.assignments,
                     &self.config,
-                    &self.runtimes,
+                    &self.model_providers.runtimes,
                     &self.session_defaults(&graph.server_defaults),
                 )
                 .map_err(|ProfileUnavailable| SessionProfileAdmissionError::ProfileUnavailable)?
@@ -697,7 +590,7 @@ impl AppState {
         &self,
         stored: &[crate::database::admission::AdmittedProviderBinding],
     ) -> crate::config::EffectiveProviderBindings {
-        let mut defaults = self.fallback_defaults.clone();
+        let mut defaults = self.model_providers.fallback_defaults.clone();
         for binding in stored {
             let Some((key, _)) = server_default_slot(binding) else {
                 continue;
@@ -721,7 +614,7 @@ impl AppState {
         // Without a runtime manager the providers are already loaded and resolved by key.
         if !matches!(profile.source, crate::session::ProfileSource::ServerDefault)
             || defaults.is_empty()
-            || self.provider_runtime_manager.is_none()
+            || self.model_providers.runtime_manager.is_none()
         {
             return Ok(profile);
         }
@@ -740,7 +633,8 @@ impl AppState {
             stored.push((binding.provider_type.as_str(), snapshot));
         }
         let manager = self
-            .provider_runtime_manager
+            .model_providers
+            .runtime_manager
             .as_ref()
             .ok_or(SessionProfileAdmissionError::ProfileUnavailable)?;
         // Every type needs a stored default: the database is the only source of providers.
@@ -772,6 +666,7 @@ impl AppState {
     /// The service owns External MCP rules; this application boundary keeps only the phase timer.
     async fn resolve_external_mcp(&self, agent_id: i64) -> SessionExternalMcp {
         let _timer = self
+            .voice
             .session_metrics
             .timer(crate::session::SessionStage::WsExternalMcp);
         match &self.external_mcp_admission {
@@ -787,30 +682,30 @@ impl AppState {
     ) -> Self {
         self.lifecycle.observe_provider_runtime(&manager);
         self.inference_api.attach_runtime(Arc::clone(&manager));
-        self.provider_diagnostics = Arc::new(
+        self.model_providers.diagnostics = Arc::new(
             ProviderDiagnosticService::new(
-                Arc::clone(&self.runtimes),
-                self.database_runtime_snapshot.clone(),
+                Arc::clone(&self.model_providers.runtimes),
+                self.model_providers.database_snapshot.clone(),
                 self.database.clone(),
                 ProviderDiagnosticLimiter::new(self.config.api.provider_tests.max_concurrency),
                 Duration::from_millis(self.config.api.provider_tests.timeout_ms),
             )
             .with_config(Arc::clone(&self.config))
-            .with_pilot_admission(self.pilot_admission.clone())
+            .with_pilot_admission(self.voice.pilot_admission.clone())
             .with_runtime_manager(Arc::clone(&manager)),
         );
-        self.provider_prewarm = self.database.as_ref().and_then(|database| {
+        self.model_providers.prewarm = self.database.as_ref().and_then(|database| {
             crate::services::provider_prewarm::ProviderPrewarm::start(database.clone(), &manager)
         });
-        self.provider_runtime_manager = Some(manager);
-        self.provider_health = crate::services::provider::health::ProviderHealth::new(Arc::new(
-            crate::services::provider::health::ProductionProber::new(
+        self.model_providers.runtime_manager = Some(manager);
+        self.model_providers.health = crate::services::provider::health::ProviderHealth::new(
+            Arc::new(crate::services::provider::health::ProductionProber::new(
                 self.database.clone(),
                 Arc::clone(&self.secret_resolver),
-                self.provider_runtime_manager.clone(),
+                self.model_providers.runtime_manager.clone(),
                 self.llm_gateway_hub.leases(),
-            ),
-        ));
+            )),
+        );
         self
     }
 
@@ -1027,70 +922,86 @@ impl AppState {
             ),
         ));
         let state = Self {
-            wiki: Arc::new(std::sync::OnceLock::new()),
-            wiki_open_lock: Arc::new(std::sync::Mutex::new(())),
-            wiki_sync_service: Arc::new(std::sync::OnceLock::new()),
-            wiki_sync: Arc::new(super::wiki_sync::WikiSyncControl::new(
-                &config.wiki.sync,
-                &super::wiki_sync::sync_dir(&config.wiki.vault_dir),
-            )),
-            knowledge_event_hub: Arc::new(super::admin::knowledge::events::KnowledgeEventHub::new()),
-            knowledge_write_gate: Arc::new(super::KnowledgeWriteGate::default()),
+            knowledge: KnowledgeState {
+                wiki: Arc::new(std::sync::OnceLock::new()),
+                wiki_open_lock: Arc::new(std::sync::Mutex::new(())),
+                sync_service: Arc::new(std::sync::OnceLock::new()),
+                sync: Arc::new(super::wiki_sync::WikiSyncControl::new(
+                    &config.wiki.sync,
+                    &super::wiki_sync::sync_dir(&config.wiki.vault_dir),
+                )),
+                event_hub: Arc::new(super::admin::knowledge::events::KnowledgeEventHub::new()),
+                write_gate: Arc::new(super::KnowledgeWriteGate::default()),
+                mcp: Arc::new(std::sync::OnceLock::new()),
+                chat_admission: Arc::new(tokio::sync::Semaphore::new(2)),
+            },
             memory_core: None,
-            orchestrator: None,
-            model_gateway: None,
+            background: BackgroundTasks {
+                orchestrator: None,
+                model_gateway: None,
+                autoflow_notify: None,
+                autoflow: None,
+                control: Arc::new(std::sync::Mutex::new(
+                    crate::services::task_flow::BackgroundControl::default(),
+                )),
+                skill_write_lock: Arc::new(tokio::sync::Mutex::new(())),
+            },
             news: None,
-            autoflow_notify: None,
-            autoflow: None,
-            admin_task_control: Arc::new(std::sync::Mutex::new(AdminTaskControlState::default())),
-            wiki_chat_admission: Arc::new(tokio::sync::Semaphore::new(2)),
-            skill_write_lock: Arc::new(tokio::sync::Mutex::new(())),
-            started_at: Instant::now(),
-            active_device_sessions: Arc::new(Default::default()),
-            device_presence,
+            system: SystemServices {
+                started_at: Instant::now(),
+                runtime_id: format!("vela-server-{}", uuid::Uuid::new_v4()),
+                metrics: Arc::new(crate::services::system_metrics::SystemMetrics::new()),
+                live: Arc::new(std::sync::OnceLock::new()),
+                logs: crate::services::system_logs::SystemLogHub::global(),
+                settings: Arc::default(),
+                mcp: None,
+            },
+            devices: DeviceServices {
+                active_sessions: Arc::new(Default::default()),
+                presence: device_presence,
+                push: crate::services::device_push::DevicePush::from_config(&config.device_push)
+                    .map(Arc::new),
+                enrollment_cleaner,
+                enrollment_runtime: Arc::default(),
+            },
             background_started: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             llm_gateway_hub,
             inference_api,
-            provider_build_context,
-            provider_health,
-            model_packages: Arc::default(),
-            llm_usage,
-            _llm_usage_flush_worker: llm_usage_flush_worker,
+            model_providers: ModelProviders {
+                catalog: Arc::new(loaded.providers),
+                runtimes,
+                runtime_manager: None,
+                database_snapshot: database_runtime_snapshot,
+                fallback_defaults: crate::config::EffectiveProviderBindings::default(),
+                build_context: provider_build_context,
+                diagnostics: provider_diagnostics,
+                prewarm: None,
+                health: provider_health,
+                packages: Arc::default(),
+                llm_usage,
+                _llm_usage_flush_worker: llm_usage_flush_worker,
+            },
             notification_hub,
             crawl_service: Arc::new(std::sync::OnceLock::new()),
-            device_push: crate::services::device_push::DevicePush::from_config(&config.device_push)
-                .map(Arc::new),
-            system_mcp: None,
-            knowledge_mcp: Arc::new(std::sync::OnceLock::new()),
-            system_metrics: Arc::new(crate::services::system_metrics::SystemMetrics::new()),
-            system_live: Arc::new(std::sync::OnceLock::new()),
-            system_logs: crate::services::system_logs::SystemLogHub::global(),
             web_assistant: Arc::new(Default::default()),
             admin_auth,
-            runtime_id: format!("vela-server-{}", uuid::Uuid::new_v4()),
-            fallback_defaults: crate::config::EffectiveProviderBindings::default(),
-            provider_prewarm: None,
-            active_turn_limiter: Arc::new(ActiveTurnLimiter::new(config.limits.max_active_turns)),
-            pilot_admission,
-            session_metrics: Arc::default(),
-            config,
-            system_settings: Arc::default(),
-            providers: Arc::new(loaded.providers),
-            runtimes,
-            speaker_runtime: None,
-            provider_runtime_manager: None,
-            provider_diagnostics,
-            worker_supervisor: supervisor,
+            voice: VoiceServices {
+                worker_supervisor: supervisor,
+                active_turn_limiter: Arc::new(ActiveTurnLimiter::new(
+                    config.limits.max_active_turns,
+                )),
+                pilot_admission,
+                session_metrics: Arc::default(),
+                speaker_runtime: None,
+                history,
+                writer_outcome_probe: None,
+            },
             database: database.map(Arc::new),
-            database_runtime_snapshot,
             secret_resolver,
             external_mcp,
             external_mcp_admission,
-            history,
-            enrollment_cleaner,
-            enrollment_runtime: Arc::default(),
             lifecycle,
-            writer_outcome_probe: None,
+            config,
         };
         // The archive that owns the writer was only just built, so this is the first moment the
         // shutdown sequence can observe whether there is anything left to flush.  A deployment
@@ -1105,7 +1016,7 @@ impl AppState {
         mut self,
         system_logs: Arc<crate::services::system_logs::SystemLogHub>,
     ) -> Self {
-        self.system_logs = system_logs;
+        self.system.logs = system_logs;
         self
     }
 
@@ -1134,7 +1045,10 @@ impl AppState {
     /// `None` covers capture being off or incomplete injected state. A session that cannot
     /// be handed a writer has no way to enqueue a record, which is the whole boundary.
     pub fn history_writer(&self) -> Option<&HistoryWriter> {
-        self.history.as_ref().and_then(|archive| archive.writer())
+        self.voice
+            .history
+            .as_ref()
+            .and_then(|archive| archive.writer())
     }
 
     /// The archival writer's bounded counters, or `None` when there is no writer to count for.  An
@@ -1146,7 +1060,7 @@ impl AppState {
 
     /// Installs the test-only writer outcome probe; see [`WriterOutcomeProbe`].
     pub fn with_writer_outcome_probe(mut self, probe: Arc<dyn WriterOutcomeProbe>) -> Self {
-        self.writer_outcome_probe = Some(probe);
+        self.voice.writer_outcome_probe = Some(probe);
         self
     }
 
@@ -1202,7 +1116,7 @@ impl AppState {
         mut self,
         inventory: crate::services::provider::model_packages::ModelInventory,
     ) -> Self {
-        self.model_packages = Arc::new(
+        self.model_providers.packages = Arc::new(
             crate::services::provider::model_packages::ModelPackages::from_inventory(inventory),
         );
         self
@@ -1228,7 +1142,7 @@ impl AppState {
             secret_resolver,
             lifecycle,
         );
-        state.fallback_defaults = injected_defaults();
+        state.model_providers.fallback_defaults = injected_defaults();
         state
     }
 }

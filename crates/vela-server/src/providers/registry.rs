@@ -3,9 +3,8 @@ use std::{future::Future, pin::Pin};
 use serde_json::{Map, Value};
 
 use crate::{
-    config::RuntimeConfig,
-    database::{provider_config::ProviderConfigError, secrets::SecretValue},
-    services::provider::health::ProbeOutcome,
+    config::RuntimeConfig, database::secrets::SecretValue,
+    providers::provider_config::ProviderConfigError, services::provider::health::ProbeOutcome,
 };
 
 pub(crate) type HealthProbeFuture<'a> = Pin<Box<dyn Future<Output = ProbeOutcome> + Send + 'a>>;

@@ -36,7 +36,10 @@ async fn record_manual_test<T>(
         Err(_) => return,
     };
     if let Ok((_, provider_ref)) = super::health_usage::resolve_provider(state, key).await {
-        state.provider_health.observe_manual(&provider_ref, signal);
+        state
+            .model_providers
+            .health
+            .observe_manual(&provider_ref, signal);
     }
 }
 
@@ -66,7 +69,7 @@ pub(in crate::app::admin) async fn test_vad_provider(
         _ => return error(&request, StatusCode::BAD_REQUEST, "invalid_test_input"),
     }
     let started = Instant::now();
-    let result = state.provider_diagnostics.execute_vad(&key).await;
+    let result = state.model_providers.diagnostics.execute_vad(&key).await;
     record_manual_test(&state, &key, started, &result).await;
     let diagnostic = match result {
         Ok(value) => value,
@@ -111,7 +114,8 @@ pub(in crate::app::admin) async fn test_llm_provider(
     }
     let started = Instant::now();
     let result = state
-        .provider_diagnostics
+        .model_providers
+        .diagnostics
         .execute_llm(&key, body.input)
         .await;
     record_manual_test(&state, &key, started, &result).await;
@@ -163,7 +167,8 @@ pub(in crate::app::admin) async fn test_tts_provider(
     }
     let started = Instant::now();
     let result = state
-        .provider_diagnostics
+        .model_providers
+        .diagnostics
         .execute_tts(
             &key,
             crate::providers::TtsDiagnosticRequest {
@@ -248,7 +253,11 @@ pub(in crate::app::admin) async fn test_asr_provider(
         None => return error(&request, StatusCode::BAD_REQUEST, "invalid_test_input"),
     };
     let started = Instant::now();
-    let result = state.provider_diagnostics.execute_asr(&key, pcm).await;
+    let result = state
+        .model_providers
+        .diagnostics
+        .execute_asr(&key, pcm)
+        .await;
     record_manual_test(&state, &key, started, &result).await;
     let diagnostic = match result {
         Ok(value) => value,
@@ -406,7 +415,7 @@ pub(in crate::app::admin) async fn prepare_provider(
         Ok(value) => value,
         Err(response) => return response,
     };
-    match state.provider_diagnostics.prepare(&key).await {
+    match state.model_providers.diagnostics.prepare(&key).await {
         Ok(prepared) => {
             let status = if prepared.runtime.desired_state
                 == crate::services::provider_runtime::RuntimeState::Ready

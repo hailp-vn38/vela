@@ -5,15 +5,19 @@ use vela_server::{
     audio::{DownlinkOpusEncoder, DownlinkPcmFrame, Pcm16Mono, PcmF32Mono},
     protocol::{ClientMessage, ListenCommand, ListenMode},
     providers::{
-        AsrError, AsrEvent, AsrProvider, AsrResult, AsrSession, VadError, VadInput, VadProbability,
-        VadProvider, VadSession,
+        AsrError, AsrEvent, AsrProvider, AsrResult, AsrSession, ProviderSet, VadError, VadInput,
+        VadProbability, VadProvider, VadSession,
     },
-    session::{OutboundMessage, SessionActor, SessionPhase},
+    session::{OutboundMessage, SessionActor, SessionPhase, SessionRuntimes, SessionSpec},
     workers::{
         AsrWorkerRuntime, VadCaptureCycleId, VadCommand, VadWorkerEvent, VadWorkerRuntime,
         WorkerIdentity, WorkerRuntimeConfig,
     },
 };
+
+#[path = "common/session_actor.rs"]
+mod session_actor;
+use session_actor::session_runtimes;
 
 struct FinalAsr;
 
@@ -141,14 +145,17 @@ fn actor(
     let (control_tx, control_rx) = mpsc::channel(2);
     let (audio_tx, _) = mpsc::channel(1);
     (
-        SessionActor::new_with_history_and_runtime(
+        SessionActor::new(SessionSpec::minimal(
             session.into(),
             control_tx,
             audio_tx,
             2,
             20,
-            runtime,
-        )
+            SessionRuntimes {
+                asr: runtime,
+                ..session_runtimes(&ProviderSet::unavailable())
+            },
+        ))
         .unwrap(),
         control_rx,
     )

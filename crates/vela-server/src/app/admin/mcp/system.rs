@@ -72,7 +72,7 @@ pub(in crate::app::admin) async fn requests(
     if trusted_origin(&state, &headers).is_none() {
         return error(&request, StatusCode::FORBIDDEN, "untrusted_origin");
     }
-    match &state.system_mcp {
+    match &state.system.mcp {
         Some(core) => Json(core.change_requests()).into_response(),
         None => error(
             &request,
@@ -90,7 +90,7 @@ pub(in crate::app::admin) async fn confirm(
     if trusted_origin(&state, request.headers()).is_none() {
         return error(&request, StatusCode::FORBIDDEN, "untrusted_origin");
     }
-    let Some(core) = &state.system_mcp else {
+    let Some(core) = &state.system.mcp else {
         return error(
             &request,
             StatusCode::SERVICE_UNAVAILABLE,
@@ -111,7 +111,7 @@ pub(in crate::app::admin) async fn reject(
     if trusted_origin(&state, request.headers()).is_none() {
         return error(&request, StatusCode::FORBIDDEN, "untrusted_origin");
     }
-    let Some(core) = &state.system_mcp else {
+    let Some(core) = &state.system.mcp else {
         return error(
             &request,
             StatusCode::SERVICE_UNAVAILABLE,

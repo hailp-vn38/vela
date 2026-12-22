@@ -30,14 +30,13 @@ fn auto_cycle_opens_asr_after_speech_start_and_rearms_only_after_reset_done() {
         VadWorkerRuntime::on_demand(Arc::new(BoundaryVad), config)
             .expect("valid test worker runtime configuration"),
     );
-    let mut actor = SessionActor::new_with_runtimes_and_limiter(
+    let mut actor = SessionActor::new(SessionSpec::minimal(
         "auto".into(),
         control,
         audio,
         4,
         20,
         SessionRuntimes {
-            job_submit: None,
             asr,
             vad,
             llm: Arc::new(LlmRuntime::new(
@@ -55,7 +54,7 @@ fn auto_cycle_opens_asr_after_speech_start_and_rearms_only_after_reset_done() {
             },
             pre_roll_samples: 0,
         },
-    )
+    ))
     .unwrap();
     let packet = uplink_packet();
 
@@ -105,14 +104,13 @@ fn auto_retains_pre_roll_and_all_pcm_arrived_while_vad_events_lag() {
         cleanup_grace: Duration::from_secs(1),
     };
     let pushed_samples = Arc::new(AtomicUsize::new(0));
-    let mut actor = SessionActor::new_with_runtimes_and_limiter(
+    let mut actor = SessionActor::new(SessionSpec::minimal(
         "retention".into(),
         control,
         audio,
         4,
         20,
         SessionRuntimes {
-            job_submit: None,
             asr: Arc::new(
                 AsrWorkerRuntime::on_demand(
                     Arc::new(RecordingAsr {
@@ -141,7 +139,7 @@ fn auto_retains_pre_roll_and_all_pcm_arrived_while_vad_events_lag() {
             },
             pre_roll_samples: 480,
         },
-    )
+    ))
     .unwrap();
     let packet = uplink_packet();
 
@@ -178,14 +176,13 @@ fn stale_vad_probability_before_reset_does_not_open_asr_for_the_new_cycle() {
         cleanup_grace: Duration::from_secs(1),
     };
     let pushed_samples = Arc::new(AtomicUsize::new(0));
-    let mut actor = SessionActor::new_with_runtimes_and_limiter(
+    let mut actor = SessionActor::new(SessionSpec::minimal(
         "stale-cycle".into(),
         control,
         audio,
         4,
         20,
         SessionRuntimes {
-            job_submit: None,
             asr: Arc::new(
                 AsrWorkerRuntime::on_demand(
                     Arc::new(RecordingAsr {
@@ -214,7 +211,7 @@ fn stale_vad_probability_before_reset_does_not_open_asr_for_the_new_cycle() {
             },
             pre_roll_samples: 480,
         },
-    )
+    ))
     .unwrap();
     let packet = uplink_packet();
 

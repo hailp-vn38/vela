@@ -87,7 +87,7 @@ pub(in crate::app::admin) async fn create_model(
     };
     match models(&state).create(settings).await {
         Ok(model) => {
-            let _ = crate::services::task_flow::sync_orchestrator_from_state(&state).await;
+            let _ = crate::services::task_flow::sync_orchestrator(&state.task_flow()).await;
             (
                 StatusCode::CREATED,
                 Json(serde_json::json!({ "model": GatewayModelView::from(&model) })),
@@ -113,7 +113,7 @@ pub(in crate::app::admin) async fn replace_model(
     };
     match models(&state).update(row_id, settings).await {
         Ok(model) => {
-            let _ = crate::services::task_flow::sync_orchestrator_from_state(&state).await;
+            let _ = crate::services::task_flow::sync_orchestrator(&state.task_flow()).await;
             Json(serde_json::json!({ "model": GatewayModelView::from(&model) })).into_response()
         }
         Err(err) => gateway_error(&request, err),
@@ -153,7 +153,7 @@ pub(in crate::app::admin) async fn delete_model(
     }
     match models(&state).delete(row_id).await {
         Ok(()) => {
-            let _ = crate::services::task_flow::sync_orchestrator_from_state(&state).await;
+            let _ = crate::services::task_flow::sync_orchestrator(&state.task_flow()).await;
             Json(serde_json::json!({ "deleted": true })).into_response()
         }
         Err(err) => gateway_error(&request, err),

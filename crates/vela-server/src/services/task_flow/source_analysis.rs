@@ -6,14 +6,11 @@ use super::TaskFlowError;
 use super::autoflow::ingest_request;
 use super::autoflow::ledger::CollectionLedger;
 use super::wiki_agents::is_wiki_task;
-use crate::app::AppState;
+use crate::database::Database;
 
 /// Ledger of collected items in `voice-agent.db`, when the database is open.
-pub(crate) fn collection_ledger(state: &AppState) -> Option<CollectionLedger> {
-    state
-        .database
-        .as_ref()
-        .map(|database| CollectionLedger::new(database.pool().clone()))
+pub(crate) fn collection_ledger(database: Option<&Database>) -> Option<CollectionLedger> {
+    database.map(|database| CollectionLedger::new(database.pool().clone()))
 }
 
 /// Starts the auto-flow ingest Task of `source_id`. An unfinished wiki Task is returned instead

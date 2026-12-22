@@ -11,10 +11,6 @@ impl SessionActor {
     pub(crate) fn job_submit_available_without_tool_support(&self) -> bool {
         self.job_submit.is_some() && !self.llm_runtime.supports_tools()
     }
-    pub(crate) fn with_job_mailbox(mut self, mailbox: mpsc::Sender<SessionEvent>) -> Self {
-        self.job_mailbox = Some(mailbox.downgrade());
-        self
-    }
     pub(in super::super) fn execute_task_suite(&mut self, call: ToolCall, budget: Duration) {
         if !self.llm_runtime.supports_tools() {
             self.record_task_suite_result(call, rejection("llm_tool_calls_unavailable"));

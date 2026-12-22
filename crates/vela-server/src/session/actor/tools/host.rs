@@ -8,12 +8,6 @@ use crate::tools::{
 use std::time::Duration;
 
 impl SessionActor {
-    pub(crate) fn with_system_mcp(mut self, system: Option<HostRoute>) -> Self {
-        self.system_mcp = system;
-        self.rebuild_tool_catalog();
-        self
-    }
-
     pub(in super::super) fn dispatch_host_tool(
         &mut self,
         call: ToolCall,

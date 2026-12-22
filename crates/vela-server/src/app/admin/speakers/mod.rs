@@ -65,7 +65,7 @@ pub(super) async fn summary(State(state): State<AppState>, _request: Request) ->
     let config = state.live_config();
     let config = &config.speaker_recognition;
     let enrollment = &config.enrollment;
-    let runtime = state.speaker_runtime.as_ref();
+    let runtime = state.voice.speaker_runtime.as_ref();
     Json(json!({
         "available": runtime.is_some(),
         "embedding_space_id": runtime.map(|runtime| runtime.embedding_space_id()),

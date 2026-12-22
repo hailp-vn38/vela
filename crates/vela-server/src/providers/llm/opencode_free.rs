@@ -75,8 +75,8 @@ impl OpenCodeFreeConfig {
 
 pub(crate) fn validate_config(
     value: &Value,
-) -> Result<String, crate::database::provider_config::ProviderConfigError> {
-    crate::database::provider_config::canonical::<DesiredOpenCodeFreeConfig, _>(value, |config| {
+) -> Result<String, crate::providers::provider_config::ProviderConfigError> {
+    crate::providers::provider_config::canonical::<DesiredOpenCodeFreeConfig, _>(value, |config| {
         valid_free_model_id(&config.model)
             && (1_000..=600_000).contains(&config.timeout_ms)
             && super::valid_generation_bounds(

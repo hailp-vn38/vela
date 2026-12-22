@@ -25,11 +25,11 @@ pub fn validate_raw(adapter: &str, raw: &str) -> Result<String, ProviderConfigEr
     if !shape(&value, 0, &mut 0) || protected(&value) {
         return Err(ProviderConfigError::Invalid);
     }
-    let registry = crate::providers::compiled_provider_adapter_registry();
+    let registry = super::compiled_provider_adapter_registry();
     if registry.registration(adapter).is_some() {
         registry.validate_config(adapter, &value)
     } else {
-        crate::providers::speaker::validate_config(adapter, &value)
+        super::speaker::validate_config(adapter, &value)
     }
 }
 pub(crate) fn canonical<T, F>(value: &Value, valid: F) -> Result<String, ProviderConfigError>

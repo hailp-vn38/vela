@@ -36,8 +36,8 @@ impl ChillAudioTaskTtsConfig {
 
 pub(crate) fn validate_config(
     value: &Value,
-) -> Result<String, crate::database::provider_config::ProviderConfigError> {
-    crate::database::provider_config::canonical::<ChillAudioTaskTtsConfig, _>(
+) -> Result<String, crate::providers::provider_config::ProviderConfigError> {
+    crate::providers::provider_config::canonical::<ChillAudioTaskTtsConfig, _>(
         value,
         ChillAudioTaskTtsConfig::valid_selection,
     )

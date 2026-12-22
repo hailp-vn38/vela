@@ -1,7 +1,6 @@
 //! Admin HTTP handlers for Knowledge and Memory routes backed by `wiki::Wiki`
 //! and `orchestrator::Orchestrator`.
 
-mod answer_graph;
 mod ask;
 mod conversations;
 pub(in crate::app) mod events;
@@ -61,7 +60,7 @@ pub(super) async fn open_wiki(state: &AppState) -> Option<Wiki> {
     if !state.wiki_wanted() {
         return None;
     }
-    if let Some(wiki) = state.wiki.get() {
+    if let Some(wiki) = state.knowledge.wiki.get() {
         return Some(wiki.clone());
     }
     let state = state.clone();
@@ -112,8 +111,8 @@ pub(super) fn sha256_hex(bytes: &[u8]) -> String {
 }
 
 pub(super) async fn trigger_source_analysis(state: &AppState, rel_path: &str, body: &mut Value) {
-    let ledger = crate::services::task_flow::collection_ledger(state);
-    if let Some(ref orch) = state.orchestrator
+    let ledger = crate::services::task_flow::collection_ledger(state.database.as_deref());
+    if let Some(ref orch) = state.background.orchestrator
         && let Ok(task) =
             crate::services::task_flow::submit_wiki_source_analysis(orch, ledger.as_ref(), rel_path)
                 .await
@@ -125,7 +124,7 @@ pub(super) async fn trigger_source_analysis(state: &AppState, rel_path: &str, bo
             "replayed": false,
         });
     }
-    if let Some(ref notify) = state.autoflow_notify {
+    if let Some(ref notify) = state.background.autoflow_notify {
         notify.notify_one();
     }
 }

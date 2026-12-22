@@ -56,7 +56,7 @@ pub(in crate::app::admin) async fn get_skill(
     Path(id): Path<String>,
     request: Request,
 ) -> Response {
-    match skills::get(&state, &id).await {
+    match skills::get(&state.task_flow(), &id).await {
         Ok(detail) => {
             let etag = format!("\"{}\"", detail.summary.etag);
             (StatusCode::OK, [(header::ETAG, etag)], Json(detail)).into_response()
@@ -78,7 +78,7 @@ pub(in crate::app::admin) async fn save_skill(
         Ok(v) => v,
         Err(resp) => return resp,
     };
-    match skills::save(&state, &id, input, precondition).await {
+    match skills::save(&state.task_flow(), &id, input, precondition).await {
         Ok((detail, created)) => {
             let status = if created {
                 StatusCode::CREATED
@@ -100,7 +100,7 @@ pub(in crate::app::admin) async fn delete_skill(
     let Some(expected_etag) = parse_skill_etag(request.headers()) else {
         return error(&request, StatusCode::BAD_REQUEST, "invalid_if_match");
     };
-    match skills::delete(&state, &id, &expected_etag).await {
+    match skills::delete(&state.task_flow(), &id, &expected_etag).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(err) => skill_error_response(&request, err),
     }

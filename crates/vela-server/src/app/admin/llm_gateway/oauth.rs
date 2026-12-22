@@ -114,7 +114,7 @@ pub(in crate::app::admin) async fn oauth_callback(
         .await
     {
         Ok((session_id, account)) => {
-            let _ = crate::services::task_flow::sync_orchestrator_from_state(&state).await;
+            let _ = crate::services::task_flow::sync_orchestrator(&state.task_flow()).await;
             callback_html_response(
                 StatusCode::OK,
                 &serde_json::json!({
@@ -160,7 +160,7 @@ pub(in crate::app::admin) async fn complete_oauth_session(
         .await
     {
         Ok(account) => {
-            let _ = crate::services::task_flow::sync_orchestrator_from_state(&state).await;
+            let _ = crate::services::task_flow::sync_orchestrator(&state.task_flow()).await;
             Json(serde_json::json!({ "account": account })).into_response()
         }
         Err(err) => gateway_error(&request, err),
@@ -175,7 +175,7 @@ pub(in crate::app::admin) async fn poll_oauth_session(
     match state.llm_gateway_hub.poll_oauth_login(&session_id).await {
         Ok(status) => {
             if matches!(status, OAuthPollStatus::Completed { .. }) {
-                let _ = crate::services::task_flow::sync_orchestrator_from_state(&state).await;
+                let _ = crate::services::task_flow::sync_orchestrator(&state.task_flow()).await;
             }
             Json(status).into_response()
         }

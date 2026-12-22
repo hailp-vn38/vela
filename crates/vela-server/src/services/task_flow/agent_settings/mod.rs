@@ -41,6 +41,6 @@ pub use specs::{
 pub use validation::validate_agent_overrides;
 pub use validation::{
     CreateCustomSubagentInput, SubagentMutationError, create_custom_subagent,
-    delete_custom_subagent, sync_orchestrator_from_state, validate_agent_overrides_with_skills,
+    delete_custom_subagent, sync_orchestrator, validate_agent_overrides_with_skills,
     validate_settings_change,
 };

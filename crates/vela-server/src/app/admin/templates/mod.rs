@@ -272,7 +272,7 @@ pub(super) async fn bind_template_provider(
         Ok(value) => value,
         Err(cause) => return write_error(&request, cause),
     };
-    if let Some(prewarm) = &state.provider_prewarm {
+    if let Some(prewarm) = &state.model_providers.prewarm {
         prewarm.template(template_id).await;
     }
     match template_by(database, &key).await {
@@ -301,7 +301,7 @@ pub(super) async fn set_default_template(
         Ok(value) => value,
         Err(cause) => return write_error(&request, cause),
     };
-    if let Some(prewarm) = &state.provider_prewarm {
+    if let Some(prewarm) = &state.model_providers.prewarm {
         prewarm.template(template_id).await;
     }
     match get_agent_by(database, &agent_key).await {

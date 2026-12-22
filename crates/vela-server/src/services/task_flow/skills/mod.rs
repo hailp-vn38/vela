@@ -11,11 +11,11 @@ use orchestrator::{
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::app::AppState;
+use crate::services::task_flow::TaskFlowContext;
 
 use super::agent_settings::{
     AGENT_SPECS, PersistedBackgroundSettings, find_agent_spec, save_persisted_settings,
-    sync_orchestrator_from_state,
+    sync_orchestrator,
 };
 use super::workspace_seed::{
     BUILTIN_SKILLS, builtin_skill_default_has_update, ensure_builtin_skills,
@@ -395,8 +395,8 @@ pub fn catalog_ids_from_dir(skills_dir: Option<&Path>) -> BTreeSet<String> {
 }
 
 /// Returns the sorted set of valid skill IDs currently available in the server's `skills_dir`.
-pub async fn catalog_ids(state: &AppState) -> BTreeSet<String> {
-    scan_catalog_async(state.config.orchestrator.skills_dir.as_deref())
+pub async fn catalog_ids(context: &TaskFlowContext) -> BTreeSet<String> {
+    scan_catalog_async(context.config.orchestrator.skills_dir.as_deref())
         .await
         .valid
         .into_keys()
@@ -484,24 +484,25 @@ fn build_detail(
     }
 }
 
-fn current_settings(state: &AppState) -> PersistedBackgroundSettings {
-    state
-        .admin_task_control
+fn current_settings(context: &TaskFlowContext) -> PersistedBackgroundSettings {
+    context
+        .background
+        .control
         .lock()
         .expect("admin_task_control mutex poisoned")
         .background_settings
         .clone()
 }
 
-pub async fn list(state: &AppState) -> Result<Vec<JobSkillSummary>, SkillCatalogError> {
-    let settings = current_settings(state);
-    let catalog = scan_catalog_async(state.config.orchestrator.skills_dir.as_deref()).await;
+pub async fn list(context: &TaskFlowContext) -> Result<Vec<JobSkillSummary>, SkillCatalogError> {
+    let settings = current_settings(context);
+    let catalog = scan_catalog_async(context.config.orchestrator.skills_dir.as_deref()).await;
     let mut items: Vec<_> = catalog
         .valid
         .into_values()
         .map(|indexed| build_detail(indexed, &settings, false).summary)
         .collect();
-    if let Some(root) = state.config.orchestrator.skills_dir.as_deref() {
+    if let Some(root) = context.config.orchestrator.skills_dir.as_deref() {
         for (id, reason) in catalog.skipped {
             let raw = raw_skipped_skill_file(root, &id).ok();
             let (etag, size_bytes) = raw
@@ -530,11 +531,11 @@ pub async fn list(state: &AppState) -> Result<Vec<JobSkillSummary>, SkillCatalog
     Ok(items)
 }
 
-pub async fn get(state: &AppState, id: &str) -> Result<JobSkillDetail, SkillCatalogError> {
+pub async fn get(context: &TaskFlowContext, id: &str) -> Result<JobSkillDetail, SkillCatalogError> {
     if !valid_skill_id(id) {
         return Err(SkillCatalogError::InvalidId);
     }
-    let Some(skills_dir) = state.config.orchestrator.skills_dir.as_deref() else {
+    let Some(skills_dir) = context.config.orchestrator.skills_dir.as_deref() else {
         return Err(SkillCatalogError::NotFound);
     };
     let catalog = scan_catalog_async(Some(skills_dir)).await;
@@ -551,7 +552,7 @@ pub async fn get(state: &AppState, id: &str) -> Result<JobSkillDetail, SkillCata
             .find(|(skipped_id, _)| skipped_id == id)
             .map(|(_, reason)| reason)
             .unwrap_or_else(|| "invalid skill document".into());
-        let settings = current_settings(state);
+        let settings = current_settings(context);
         let (used_by_agents, suggested_for_agents) = compute_agent_links(id, &[], &settings);
         return Ok(JobSkillDetail {
             summary: JobSkillSummary {
@@ -574,7 +575,7 @@ pub async fn get(state: &AppState, id: &str) -> Result<JobSkillDetail, SkillCata
             default: None,
         });
     };
-    let settings = current_settings(state);
+    let settings = current_settings(context);
     Ok(build_detail(indexed, &settings, true))
 }
 
@@ -638,7 +639,7 @@ fn write_skill_file_with_cleanup(
 }
 
 pub async fn save(
-    state: &AppState,
+    context: &TaskFlowContext,
     id: &str,
     input: SaveJobSkill,
     precondition: Precondition,
@@ -646,7 +647,7 @@ pub async fn save(
     if !valid_skill_id(id) {
         return Err(SkillCatalogError::InvalidId);
     }
-    let Some(skills_dir) = state.config.orchestrator.skills_dir.as_deref() else {
+    let Some(skills_dir) = context.config.orchestrator.skills_dir.as_deref() else {
         return Err(SkillCatalogError::Io);
     };
 
@@ -663,7 +664,7 @@ pub async fn save(
     }
     let verified = SkillDocument::parse(id, &rendered, SKILL_MAX_BYTES).map_err(map_doc_error)?;
 
-    let _write_guard = state.skill_write_lock.lock().await;
+    let _write_guard = context.background.skill_write_lock.lock().await;
     ensure_builtin_skills(skills_dir).map_err(|_| SkillCatalogError::Io)?;
 
     // Ensure no other skill in the catalog declares the same frontmatter `name`
@@ -705,33 +706,33 @@ pub async fn save(
         Ok(())
     })?;
 
-    if let Some(orch) = state.orchestrator.as_ref()
+    if let Some(orch) = context.background.orchestrator.as_ref()
         && let Err(err) = orch.skills().reload().await
     {
         tracing::warn!(error = %err, skill_id = %id, "failed to reload orchestrator skills after save");
     }
-    if let Err(err) = sync_orchestrator_from_state(state).await {
+    if let Err(err) = sync_orchestrator(context).await {
         tracing::warn!(error = %err, skill_id = %id, "failed to reconfigure orchestrator after skill save");
     }
 
     let indexed = read_one_skill_from_dir(skills_dir, id)?;
-    let settings = current_settings(state);
+    let settings = current_settings(context);
     Ok((build_detail(indexed, &settings, true), created))
 }
 
 pub async fn delete(
-    state: &AppState,
+    context: &TaskFlowContext,
     id: &str,
     expected_etag: &str,
 ) -> Result<(), SkillCatalogError> {
     if is_builtin_skill(id) {
         return Err(SkillCatalogError::BuiltinCannotBeDeleted);
     }
-    let Some(skills_dir) = state.config.orchestrator.skills_dir.as_deref() else {
+    let Some(skills_dir) = context.config.orchestrator.skills_dir.as_deref() else {
         return Err(SkillCatalogError::NotFound);
     };
 
-    let _write_guard = state.skill_write_lock.lock().await;
+    let _write_guard = context.background.skill_write_lock.lock().await;
     ensure_builtin_skills(skills_dir).map_err(|_| SkillCatalogError::Io)?;
     if !valid_skill_id(id)
         && !scan_catalog_async(Some(skills_dir))
@@ -751,8 +752,9 @@ pub async fn delete(
 
     // Prune deleted custom skill ID from persisted agent settings if referenced
     let maybe_updated_settings = {
-        let mut guard = state
-            .admin_task_control
+        let mut guard = context
+            .background
+            .control
             .lock()
             .expect("admin_task_control mutex poisoned");
         let mut changed = false;
@@ -773,17 +775,17 @@ pub async fn delete(
     };
     if let Some(updated_settings) = maybe_updated_settings
         && let Err(err) =
-            save_persisted_settings(&state.config.orchestrator.store_dir, &updated_settings)
+            save_persisted_settings(&context.config.orchestrator.store_dir, &updated_settings)
     {
         tracing::warn!(error = %err, skill_id = %id, "failed to persist pruned agent_settings.json after skill delete");
     }
 
-    if let Some(orch) = state.orchestrator.as_ref()
+    if let Some(orch) = context.background.orchestrator.as_ref()
         && let Err(err) = orch.skills().reload().await
     {
         tracing::warn!(error = %err, skill_id = %id, "failed to reload orchestrator skills after delete");
     }
-    if let Err(err) = sync_orchestrator_from_state(state).await {
+    if let Err(err) = sync_orchestrator(context).await {
         tracing::warn!(error = %err, skill_id = %id, "failed to reconfigure orchestrator after skill delete");
     }
 

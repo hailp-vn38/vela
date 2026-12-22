@@ -27,14 +27,13 @@ fn active_turn_capacity_denial_finishes_without_stt_or_history() {
     let (first_audio, _) = mpsc::channel(1);
     let (second_control, mut second_messages) = mpsc::channel(1);
     let (second_audio, _) = mpsc::channel(1);
-    let mut first = SessionActor::new_with_runtimes_and_limiter(
+    let mut first = SessionActor::new(SessionSpec::minimal(
         "first".into(),
         first_control,
         first_audio,
         2,
         20,
         SessionRuntimes {
-            job_submit: None,
             asr: Arc::clone(&runtime),
             vad: Arc::clone(&vad),
             llm: Arc::new(LlmRuntime::new(
@@ -47,16 +46,15 @@ fn active_turn_capacity_denial_finishes_without_stt_or_history() {
             vad_segmenter_config: VadSegmenterConfig::default(),
             pre_roll_samples: 4_800,
         },
-    )
+    ))
     .unwrap();
-    let mut second = SessionActor::new_with_runtimes_and_limiter(
+    let mut second = SessionActor::new(SessionSpec::minimal(
         "second".into(),
         second_control,
         second_audio,
         2,
         20,
         SessionRuntimes {
-            job_submit: None,
             asr: runtime,
             vad,
             llm: Arc::new(LlmRuntime::new(
@@ -69,7 +67,7 @@ fn active_turn_capacity_denial_finishes_without_stt_or_history() {
             vad_segmenter_config: VadSegmenterConfig::default(),
             pre_roll_samples: 4_800,
         },
-    )
+    ))
     .unwrap();
     let packet = uplink_packet();
 
@@ -115,9 +113,19 @@ fn replacement_invalidates_a_late_final_without_emitting_stale_stt() {
     );
     let (control, mut messages) = mpsc::channel(2);
     let (audio, _) = mpsc::channel(1);
-    let mut actor =
-        SessionActor::new_with_runtimes("replacement".into(), control, audio, 2, 20, runtime, vad)
-            .unwrap();
+    let mut actor = SessionActor::new(SessionSpec::minimal(
+        "replacement".into(),
+        control,
+        audio,
+        2,
+        20,
+        SessionRuntimes {
+            asr: runtime,
+            vad,
+            ..session_runtimes(&ProviderSet::unavailable())
+        },
+    ))
+    .unwrap();
     let packet = uplink_packet();
 
     actor.on_client_message(ClientMessage::listen(ListenCommand::Start {

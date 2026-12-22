@@ -62,13 +62,13 @@ presence_interval_seconds = 60
         Some(database.clone()),
         RuntimeLifecycle::from_config(&config),
     );
-    state.device_presence = Arc::new(DevicePresence::new(
+    state.devices.presence = Arc::new(DevicePresence::new(
         Arc::new(SqlitePresenceStore::new(database)),
         clock.clone(),
         Duration::from_secs(60),
     ));
     let publisher = Arc::new(RecordingPublisher::default());
-    state.device_push = Some(Arc::new(
+    state.devices.push = Some(Arc::new(
         DevicePush::with_publisher(&config.device_push, publisher.clone()).unwrap(),
     ));
     prepare_device_push(&state).await.unwrap();

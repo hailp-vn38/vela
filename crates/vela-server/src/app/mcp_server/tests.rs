@@ -64,7 +64,7 @@ jwt_secret="mcp-test-jwt-signing-secret-0123456789"
         Arc::new(ProviderSet::unavailable()),
         Some((*db).clone()),
     );
-    state.system_mcp = Some(core.clone());
+    state.system.mcp = Some(core.clone());
     (state, core, ctx)
 }
 fn client() -> reqwest::Client {

@@ -4,7 +4,7 @@ use crate::services::task_flow::{
     SubagentMutationError, create_custom_subagent, delete_custom_subagent,
     disabled_gateway_entries, find_agent_spec, is_known_provider_ref,
     project_agents_json_with_skills, resolve_llm_provider_catalog, save_persisted_settings, skills,
-    sync_orchestrator_from_state, validate_settings_change,
+    sync_orchestrator, validate_settings_change,
 };
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -14,7 +14,7 @@ async fn build_settings_json(
     settings: &PersistedBackgroundSettings,
     revision: i64,
 ) -> Value {
-    let mut catalog = resolve_llm_provider_catalog(state).await;
+    let mut catalog = resolve_llm_provider_catalog(&state.task_flow()).await;
     // The first entry is the server default LLM, or its stand-in, which is not a choice.
     let default_llm_provider = catalog
         .first()
@@ -60,8 +60,9 @@ async fn build_settings_json(
         &retained_refs,
         &skills,
     );
-    let skills_list = skills::list(state).await.unwrap_or_default();
+    let skills_list = skills::list(&state.task_flow()).await.unwrap_or_default();
     let available_agents = state
+        .background
         .orchestrator
         .as_ref()
         .map(|orch| {
@@ -78,7 +79,7 @@ async fn build_settings_json(
         })
         .unwrap_or_default();
     serde_json::json!({
-        "runtime_ready": state.orchestrator.is_some(),
+        "runtime_ready": state.background.orchestrator.is_some(),
         "orchestrator_llm_provider": orchestrator_llm_provider,
         "worker_llm_provider": worker_llm_provider,
         "default_llm_provider": default_llm_provider,
@@ -98,7 +99,8 @@ pub(in crate::app::admin) async fn settings(
 ) -> Response {
     let (settings, revision) = {
         let guard = state
-            .admin_task_control
+            .background
+            .control
             .lock()
             .expect("admin_task_control mutex poisoned");
         (guard.background_settings.clone(), guard.background_revision)
@@ -133,10 +135,11 @@ pub(in crate::app::admin) async fn save_settings(
         Err(e) => return e,
     };
 
-    let catalog = resolve_llm_provider_catalog(&state).await;
+    let catalog = resolve_llm_provider_catalog(&state.task_flow()).await;
     let current = {
         let guard = state
-            .admin_task_control
+            .background
+            .control
             .lock()
             .expect("admin_task_control mutex poisoned");
         if guard.background_revision != expected_rev {
@@ -163,7 +166,7 @@ pub(in crate::app::admin) async fn save_settings(
             (!value.is_empty()).then(|| value.to_owned())
         })
         .unwrap_or_else(|| current.wiki_chat_llm_provider.clone());
-    let skill_ids = skills::catalog_ids(&state).await;
+    let skill_ids = skills::catalog_ids(&state.task_flow()).await;
     let mut pruned_current_agents = current.agents.clone();
     for ovr in pruned_current_agents.values_mut() {
         if let Some(ref mut allowed) = ovr.allowed_skills {
@@ -207,9 +210,10 @@ pub(in crate::app::admin) async fn save_settings(
         {
             return error(&request, StatusCode::BAD_REQUEST, "invalid_provider");
         }
-        let provider = if state.provider_runtime_manager.is_some() {
+        let provider = if state.model_providers.runtime_manager.is_some() {
             match state
-                .provider_diagnostics
+                .model_providers
+                .diagnostics
                 .managed_llm_provider(provider_ref)
                 .await
             {
@@ -217,7 +221,7 @@ pub(in crate::app::admin) async fn save_settings(
                 Err(_) => return error(&request, StatusCode::BAD_REQUEST, "invalid_provider"),
             }
         } else {
-            match state.providers.llm(provider_ref) {
+            match state.model_providers.catalog.llm(provider_ref) {
                 Ok(provider) => provider,
                 Err(_) => return error(&request, StatusCode::BAD_REQUEST, "invalid_provider"),
             }
@@ -243,7 +247,8 @@ pub(in crate::app::admin) async fn save_settings(
 
     let new_rev = {
         let mut guard = state
-            .admin_task_control
+            .background
+            .control
             .lock()
             .expect("admin_task_control mutex poisoned");
         if guard.background_revision != expected_rev {
@@ -256,7 +261,7 @@ pub(in crate::app::admin) async fn save_settings(
     };
 
     let _ = save_persisted_settings(&state.config.orchestrator.store_dir, &next_settings);
-    if let Err(err) = sync_orchestrator_from_state(&state).await {
+    if let Err(err) = sync_orchestrator(&state.task_flow()).await {
         tracing::warn!(error = %err, "failed to reconfigure orchestrator after background settings update");
     }
 
@@ -314,11 +319,12 @@ pub(in crate::app::admin) async fn create_agent(
         Ok(v) => v,
         Err(e) => return e,
     };
-    match create_custom_subagent(&state, expected_rev, input).await {
+    match create_custom_subagent(&state.task_flow(), expected_rev, input).await {
         Ok(new_rev) => {
             let current = {
                 let guard = state
-                    .admin_task_control
+                    .background
+                    .control
                     .lock()
                     .expect("admin_task_control mutex poisoned");
                 guard.background_settings.clone()
@@ -342,11 +348,12 @@ pub(in crate::app::admin) async fn delete_agent(
         Ok(v) => v,
         Err(e) => return error(&request, StatusCode::BAD_REQUEST, e),
     };
-    match delete_custom_subagent(&state, expected_rev, &id).await {
+    match delete_custom_subagent(&state.task_flow(), expected_rev, &id).await {
         Ok(new_rev) => {
             let current = {
                 let guard = state
-                    .admin_task_control
+                    .background
+                    .control
                     .lock()
                     .expect("admin_task_control mutex poisoned");
                 guard.background_settings.clone()

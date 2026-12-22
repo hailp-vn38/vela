@@ -103,7 +103,7 @@ pub(super) async fn create_device(State(state): State<AppState>, request: Reques
     {
         return write_error(&request, cause);
     }
-    if let Some(prewarm) = &state.provider_prewarm {
+    if let Some(prewarm) = &state.model_providers.prewarm {
         prewarm.device(&body.device_id).await;
     }
     get_device_by(database, &body.device_id)
@@ -135,9 +135,9 @@ pub(super) async fn get_device(
     };
     match get_device_by(database, &device_id).await {
         Ok(v) => {
-            let presence = state.device_presence.get_many(&[v.id]).await;
+            let presence = state.devices.presence.get_many(&[v.id]).await;
             let presence = presence_of(&presence, v.id);
-            let session = state.active_device_sessions.current(v.id);
+            let session = state.devices.active_sessions.current(v.id);
             let ws_online =
                 presence.state == crate::services::device::presence::DevicePresenceState::InSession;
             let mut value = serde_json::to_value(v).expect("device is serializable");
@@ -184,7 +184,7 @@ pub(super) async fn list_devices(
     match rows {
         Ok(items) => {
             let ids = items.iter().map(|item| item.id).collect::<Vec<_>>();
-            let presence = state.device_presence.get_many(&ids).await;
+            let presence = state.devices.presence.get_many(&ids).await;
             let items = items
                 .into_iter()
                 .map(|item| {
@@ -334,7 +334,7 @@ pub(super) async fn patch_device(
         && (old.agent_key != agent_key
             || old.template_key != requested_template_key
             || old.enabled == 0)
-        && let Some(prewarm) = &state.provider_prewarm
+        && let Some(prewarm) = &state.model_providers.prewarm
     {
         prewarm.device(&device_id).await;
     }
@@ -395,7 +395,7 @@ pub(super) async fn speak(
         text: body.text,
         origin: crate::session::SpeechOrigin::AdminDirect,
     };
-    match state.active_device_sessions.speak(device.id, speech).await {
+    match state.devices.active_sessions.speak(device.id, speech).await {
         Ok(()) => (
             StatusCode::ACCEPTED,
             Json(serde_json::json!({ "request_id": request_id, "status": "accepted" })),

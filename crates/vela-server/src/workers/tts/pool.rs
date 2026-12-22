@@ -1,4 +1,5 @@
 use std::{
+    panic::{AssertUnwindSafe, catch_unwind},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -9,7 +10,7 @@ use std::{
 
 use crate::{
     audio::PcmF32Mono,
-    providers::{TtsError, TtsProvider},
+    providers::{TtsError, TtsProvider, TtsWorker},
 };
 
 use super::*;
@@ -167,14 +168,16 @@ pub(super) fn worker_loop(
         match command {
             WorkerCommand::Shutdown => break,
             WorkerCommand::Reset { pending, notify } => {
-                if worker.reset().is_err() {
+                let reset = catch_unwind(AssertUnwindSafe(|| worker.reset()));
+                let reusable = matches!(reset, Ok(Ok(())));
+                if !reusable {
                     healthy.store(false, Ordering::Release);
-                    pending.store(false, Ordering::Release);
-                    notify.notify_waiters();
-                    break;
                 }
                 pending.store(false, Ordering::Release);
                 notify.notify_waiters();
+                if !reusable {
+                    return retire(worker, &commands);
+                }
             }
             WorkerCommand::Start {
                 request,
@@ -193,7 +196,7 @@ pub(super) fn worker_loop(
                     );
                 }
                 let started = Instant::now();
-                let result = match request {
+                let result = catch_unwind(AssertUnwindSafe(|| match request {
                     TtsWorkRequest::Voice(request) => {
                         worker.synthesize(&request, &cancelled, &mut |pcm| {
                             if cancelled.load(Ordering::Acquire) {
@@ -209,7 +212,18 @@ pub(super) fn worker_loop(
                             }
                             send_pcm_until_cancelled(&events, &cancelled, &backpressure, pcm)
                         }),
-                };
+                }));
+                let panicked = result.is_err();
+                if panicked {
+                    // Lowered before the terminal event, so the freed slot cannot pick this worker.
+                    healthy.store(false, Ordering::Release);
+                    tracing::error!(
+                        subsystem = "voice.tts",
+                        event = "native_worker_panicked",
+                        "native TTS worker panicked; its operation failed"
+                    );
+                }
+                let result = result.unwrap_or(Err(TtsError::Failed));
                 let event = if cancelled.load(Ordering::Acquire) {
                     TtsWorkerEvent::Cancelled
                 } else {
@@ -235,7 +249,27 @@ pub(super) fn worker_loop(
                     );
                 }
                 let _ = events.send(event);
+                if panicked {
+                    return retire(worker, &commands);
+                }
             }
+        }
+    }
+}
+
+/// Destroys an unusable native worker and keeps acknowledging resets until shutdown, so the
+/// release of its last operation cannot leave the pool pending forever.
+fn retire(worker: Box<dyn TtsWorker>, commands: &mpsc::Receiver<WorkerCommand>) {
+    drop(worker);
+    while let Ok(command) = commands.recv() {
+        match command {
+            WorkerCommand::Shutdown => break,
+            WorkerCommand::Reset { pending, notify } => {
+                pending.store(false, Ordering::Release);
+                notify.notify_waiters();
+            }
+            // Dropping the event sender reports the operation as failed.
+            WorkerCommand::Start { .. } => {}
         }
     }
 }

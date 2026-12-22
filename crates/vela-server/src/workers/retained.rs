@@ -86,7 +86,7 @@ impl<S: ?Sized + ResettableSession> RetainedPool<S> {
         drop(sessions);
     }
 
-    fn mark_unhealthy(&self) {
+    pub(in crate::workers) fn mark_unhealthy(&self) {
         self.healthy.store(false, Ordering::Release);
     }
 
@@ -95,7 +95,7 @@ impl<S: ?Sized + ResettableSession> RetainedPool<S> {
             subsystem = self.subsystem,
             event = self.degraded_event,
             outcome = "failure",
-            "Retained native session failed reset and marked its pool unhealthy"
+            "Retained native session is not reusable and marked its pool unhealthy"
         );
     }
 }
@@ -138,7 +138,10 @@ impl<S: ?Sized + ResettableSession> Drop for Retained<S> {
         let Some(mut session) = self.session.take() else {
             return;
         };
-        if !self.reset && session.reset_retained().is_err() {
+        if std::thread::panicking() {
+            // The native state is unknown after a panic, so it is neither reset nor reused.
+            self.reusable = false;
+        } else if !self.reset && session.reset_retained().is_err() {
             self.reusable = false;
             self.pool.mark_unhealthy();
         }

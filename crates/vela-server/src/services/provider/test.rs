@@ -6,10 +6,10 @@ use super::{
 use crate::{
     audio::PcmF32Mono,
     database::{
-        Database, DesiredProvider, provider_config,
+        Database, DesiredProvider,
         secrets::{SecretResolver, SecretValue},
     },
-    providers::TtsDiagnosticRequest,
+    providers::{TtsDiagnosticRequest, provider_config},
 };
 use std::sync::Arc;
 

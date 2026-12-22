@@ -73,6 +73,7 @@ impl vela_server::services::provider_runtime::RuntimeMaterializer for ManagedFix
             vela_server::services::provider::model_packages::ModelInventory::AllInstalled,
         );
         let runtimes = state
+            .model_providers
             .runtimes
             .resolve(&vela_server::config::EffectiveProviderBindings {
                 vad: "test".into(),
@@ -127,7 +128,7 @@ async fn public_api_created_provider_is_used_by_new_ws_and_patch_keeps_old_sessi
             Arc::new(ManagedFixtureBuilder {
                 config: state.config.as_ref().clone(),
                 builds: recorded,
-                supervisor: state.worker_supervisor.clone(),
+                supervisor: state.voice.worker_supervisor.clone(),
             }),
             state.admission_gate().clone(),
             Arc::new(vela_server::services::provider::runtime::FixedMemoryProbe::large()),
@@ -436,7 +437,7 @@ async fn prepare_public_api_returns_accepted_then_ready_and_rejects_loader_flood
                 inner: ManagedFixtureBuilder {
                     config: state.config.as_ref().clone(),
                     builds: Arc::new(Mutex::new(vec![])),
-                    supervisor: state.worker_supervisor.clone(),
+                    supervisor: state.voice.worker_supervisor.clone(),
                 },
                 entered,
                 release: Mutex::new(release_rx),

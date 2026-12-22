@@ -61,14 +61,13 @@ fn a_session_without_a_catalog_is_never_offered_the_switch_tool() {
         .expect("the default bindings resolve");
     let (control_tx, _control_rx) = mpsc::channel(4);
     let (audio_tx, _audio_rx) = mpsc::channel(4);
-    let actor = SessionActor::new_with_runtimes_and_limiter(
+    let actor = SessionActor::new(SessionSpec::minimal(
         "session".to_owned(),
         control_tx,
         audio_tx,
         16,
         20,
         SessionRuntimes {
-            job_submit: None,
             asr: bound.asr,
             vad: bound.vad,
             llm: bound.llm,
@@ -77,7 +76,7 @@ fn a_session_without_a_catalog_is_never_offered_the_switch_tool() {
             vad_segmenter_config: bound.vad_segmenter,
             pre_roll_samples: bound.vad_pre_roll_samples,
         },
-    )
+    ))
     .expect("the session audio runtime initializes");
 
     assert!(

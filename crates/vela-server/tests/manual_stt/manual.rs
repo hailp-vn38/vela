@@ -17,7 +17,7 @@ fn manual_final_commits_history_then_enqueues_one_stt_without_partial() {
         }),
     ));
     assert_eq!(providers.vad_adapter(), "fake_vad");
-    let mut actor = SessionActor::new("session".into(), control, audio, 2, providers).unwrap();
+    let mut actor = session_actor("session".into(), control, audio, 2, providers).unwrap();
     let packet = uplink_packet();
 
     actor.on_client_message(ClientMessage::listen(ListenCommand::Start {
@@ -44,7 +44,7 @@ fn manual_empty_final_does_not_commit_or_enqueue_stt() {
     let providers = Arc::new(ProviderSet::new(Arc::new(FakeAsr {
         final_text: "  ".into(),
     })));
-    let mut actor = SessionActor::new("session".into(), control, audio, 2, providers).unwrap();
+    let mut actor = session_actor("session".into(), control, audio, 2, providers).unwrap();
     let packet = uplink_packet();
 
     actor.on_client_message(ClientMessage::listen(ListenCommand::Start {
@@ -64,7 +64,7 @@ fn manual_failed_final_does_not_commit_or_enqueue_stt() {
     let (control, mut messages) = mpsc::channel(1);
     let (audio, _) = mpsc::channel(1);
     let providers = Arc::new(ProviderSet::new(Arc::new(FailingAsr)));
-    let mut actor = SessionActor::new("session".into(), control, audio, 2, providers).unwrap();
+    let mut actor = session_actor("session".into(), control, audio, 2, providers).unwrap();
     let packet = uplink_packet();
 
     actor.on_client_message(ClientMessage::listen(ListenCommand::Start {
@@ -86,8 +86,9 @@ fn dialogue_history_evicts_the_oldest_manual_final_at_its_configured_limit() {
     let providers = Arc::new(ProviderSet::new(Arc::new(FakeAsr {
         final_text: "xin chào".into(),
     })));
-    let mut actor =
-        SessionActor::new_with_history("session".into(), control, audio, 2, providers, 1).unwrap();
+    let mut spec = session_spec("session".into(), control, audio, 2, providers);
+    spec.limits.max_history_messages = 1;
+    let mut actor = SessionActor::new(spec).unwrap();
     let packet = uplink_packet();
 
     for _ in 0..2 {
@@ -110,7 +111,7 @@ fn manual_capture_overflow_stops_feeding_the_asr_stream() {
     let providers = Arc::new(ProviderSet::new(Arc::new(CountingAsr {
         pushed_frames: Arc::clone(&pushed_frames),
     })));
-    let mut actor = SessionActor::new("session".into(), control, audio, 1, providers).unwrap();
+    let mut actor = session_actor("session".into(), control, audio, 1, providers).unwrap();
     let packet = uplink_packet();
 
     actor.on_client_message(ClientMessage::listen(ListenCommand::Start {

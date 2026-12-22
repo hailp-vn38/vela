@@ -311,6 +311,7 @@ impl vela_server::services::provider_runtime::RuntimeMaterializer for VisionMate
             )),
         );
         let runtimes = state
+            .model_providers
             .runtimes
             .resolve(&vela_server::config::EffectiveProviderBindings {
                 vad: "test".into(),

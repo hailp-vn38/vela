@@ -1,6 +1,6 @@
 //! Server-side TTS & ASR runtime bridge (`ServerMediaRuntimeBridge`) for background task media tools.
 
-use crate::app::AppState;
+use crate::services::task_flow::TaskFlowContext;
 
 #[derive(Clone, Default)]
 pub(crate) struct ServerMediaRuntimeBridge {
@@ -11,11 +11,11 @@ pub(crate) struct ServerMediaRuntimeBridge {
 }
 
 impl ServerMediaRuntimeBridge {
-    pub(crate) fn from_state(state: &AppState) -> Self {
+    pub(crate) fn from_context(context: &TaskFlowContext) -> Self {
         Self {
-            database: state.database.clone(),
-            runtimes: std::sync::Arc::clone(&state.runtimes),
-            runtime_manager: state.provider_runtime_manager.clone(),
+            database: context.database.clone(),
+            runtimes: std::sync::Arc::clone(&context.runtimes),
+            runtime_manager: context.runtime_manager.clone(),
         }
     }
 
@@ -180,8 +180,8 @@ pub(crate) static LIVE_SERVER_MEDIA_BRIDGE: std::sync::OnceLock<
     std::sync::Arc<std::sync::RwLock<Option<ServerMediaRuntimeBridge>>>,
 > = std::sync::OnceLock::new();
 
-pub(crate) fn install_server_media_runtime(state: &AppState) {
-    let bridge = ServerMediaRuntimeBridge::from_state(state);
+pub(crate) fn install_server_media_runtime(context: &TaskFlowContext) {
+    let bridge = ServerMediaRuntimeBridge::from_context(context);
     let shared = LIVE_SERVER_MEDIA_BRIDGE
         .get_or_init(|| std::sync::Arc::new(std::sync::RwLock::new(None)))
         .clone();

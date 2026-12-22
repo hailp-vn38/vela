@@ -2,13 +2,13 @@ use crate::app::admin_web_token;
 
 use super::*;
 use crate::{
-    app::admin::Patch,
     config::DatabaseConfig,
     database::{
         Database,
         credentials::CredentialCipher,
         secrets::{SecretRef, SecretResolveError, SecretResolver, SecretValue},
     },
+    patch::Patch,
 };
 use serde_json::json;
 use std::sync::Arc;

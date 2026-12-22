@@ -46,10 +46,10 @@ pub(in crate::app::admin) async fn analyze(
     if open_wiki(&state).await.is_none() {
         return knowledge_unavailable(&req);
     }
-    let Some(ref orch) = state.orchestrator else {
+    let Some(ref orch) = state.background.orchestrator else {
         return error(&req, StatusCode::SERVICE_UNAVAILABLE, "runtime_unavailable");
     };
-    let ledger = crate::services::task_flow::collection_ledger(&state);
+    let ledger = crate::services::task_flow::collection_ledger(state.database.as_deref());
     match crate::services::task_flow::submit_wiki_source_analysis(orch, ledger.as_ref(), &source_id)
         .await
     {
@@ -73,7 +73,7 @@ pub(in crate::app::admin) async fn quarantined_sources(
     State(state): State<AppState>,
     req: Request,
 ) -> Response {
-    let Some(autoflow) = state.autoflow.as_ref() else {
+    let Some(autoflow) = state.background.autoflow.as_ref() else {
         return error(&req, StatusCode::SERVICE_UNAVAILABLE, "runtime_unavailable");
     };
     match autoflow.quarantined_sources().await {
@@ -96,7 +96,7 @@ pub(in crate::app::admin) async fn release_quarantined_source(
         Ok(value) => value,
         Err(error) => return error,
     };
-    let Some(autoflow) = state.autoflow.as_ref() else {
+    let Some(autoflow) = state.background.autoflow.as_ref() else {
         return error(&req, StatusCode::SERVICE_UNAVAILABLE, "runtime_unavailable");
     };
     match autoflow.release(&input.source_rel_path).await {

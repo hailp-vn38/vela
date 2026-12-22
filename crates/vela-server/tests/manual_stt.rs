@@ -6,6 +6,9 @@
 //! - Auto Cycle: VAD speech trigger, pre-roll retention, stale event isolation.
 //! - Turn Control: capacity denial fail-safe, late replacement invalidation.
 
+#[path = "common/session_actor.rs"]
+mod session_actor;
+
 #[path = "manual_stt/harness.rs"]
 mod harness;
 

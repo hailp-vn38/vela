@@ -84,7 +84,7 @@ fn message_json(message: &MessageView) -> Value {
 }
 
 async fn session_runs(state: &AppState, detail: &TaskDetail) -> SessionRuns {
-    let Some(orchestrator) = state.orchestrator.as_deref() else {
+    let Some(orchestrator) = state.background.orchestrator.as_deref() else {
         return SessionRuns::new();
     };
     let caller = CallerContext::new(
@@ -157,7 +157,8 @@ async fn lookup_idempotent_job(
         return Ok(None);
     };
     let existing = state
-        .admin_task_control
+        .background
+        .control
         .lock()
         .expect("admin_task_control mutex poisoned")
         .get_idempotent(key);
@@ -184,7 +185,8 @@ fn store_idempotent_job(
 ) {
     if let Some(key) = key {
         state
-            .admin_task_control
+            .background
+            .control
             .lock()
             .expect("admin_task_control mutex poisoned")
             .insert_idempotent(key, fingerprint, task_id);
@@ -360,7 +362,7 @@ pub(in crate::app::admin) async fn list(
 ) -> Response {
     let page = query.page.unwrap_or(1).max(1);
     let size = query.page_size.unwrap_or(30).clamp(1, 200);
-    let Some(orch) = state.orchestrator.as_ref() else {
+    let Some(orch) = state.background.orchestrator.as_ref() else {
         return Json(serde_json::json!({
             "items": [],
             "total": 0,

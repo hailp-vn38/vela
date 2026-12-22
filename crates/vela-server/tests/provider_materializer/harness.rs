@@ -12,13 +12,13 @@ pub use vela_server::{
         AppConfig, ProviderRuntimeConfig, TtsInstanceConfig, ZeroTtsDeliveryMode, ZeroTtsOnnxConfig,
     },
     database::{
-        DesiredProvider, provider_config,
+        DesiredProvider,
         secrets::{SecretRef, SecretResolveError, SecretResolver, SecretValue},
     },
     lifecycle::AdmissionGate,
     providers::{
         DatabaseRuntimeFailure, DiagnosticRuntimeKind, compiled_provider_adapter_registry,
-        configured_physical_replicas, materialize_provider,
+        configured_physical_replicas, materialize_provider, provider_config,
     },
     services::{
         provider_diagnostic::ProviderDiagnosticOperation,

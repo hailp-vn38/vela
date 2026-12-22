@@ -52,6 +52,7 @@ pub(super) async fn route(
         return Err(unavailable("server_shutting_down"));
     }
     let runtime = state
+        .devices
         .enrollment_runtime
         .get()
         .cloned()

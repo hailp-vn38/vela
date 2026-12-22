@@ -77,17 +77,17 @@ pub fn router_with_state(mut state: AppState) -> Router {
 /// (the System MCP is rebuilt, which is cheap and holds no task).
 pub(crate) fn wire_services(state: &mut AppState) {
     let (settings, config) = (
-        Arc::clone(&state.system_settings),
+        Arc::clone(&state.system.settings),
         Arc::clone(&state.config),
     );
-    state.system_mcp = Some(Arc::new(
+    state.system.mcp = Some(Arc::new(
         crate::tools::system_mcp::SystemMcp::new(
             state.config.system_mcp.enabled,
             state.system_status(),
-            state.system_metrics.clone(),
+            state.system.metrics.clone(),
             move || settings.live_config(&config).llm.max_tool_result_chars,
         )
-        .with_system_logs(state.system_logs.clone())
+        .with_system_logs(state.system.logs.clone())
         .with_discovery(state.external_mcp.clone(), state.secret_resolver.clone())
         .with_notification_hub(state.notification_hub.clone()),
     ));

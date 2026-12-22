@@ -431,7 +431,7 @@ async fn ask_rejects_browser_history_and_invalid_question_retry_combinations() {
         serde_json::json!({ "question": "question", "retry_message_id": "message" }),
         serde_json::json!({ "question": "question", "extra": true }),
         serde_json::json!({}),
-        serde_json::json!({ "question": "x".repeat(MAX_HISTORY_BYTES + 1) }),
+        serde_json::json!({ "question": "x".repeat(crate::services::wiki_chat::MAX_QUESTION_BYTES + 1) }),
     ] {
         let response = client
             .post(format!("{base}/knowledge/ask"))
