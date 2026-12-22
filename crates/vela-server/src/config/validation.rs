@@ -1,4 +1,5 @@
 use super::{AppConfig, DeclaredProviders};
+use crate::providers::capacity::{HostBudget, fit_onnx_threads};
 use std::{fs, net::IpAddr, path::Path, str::FromStr};
 use thiserror::Error;
 
@@ -24,8 +25,10 @@ pub enum BenchmarkTarget {
 impl AppConfig {
     pub fn load(path: impl AsRef<Path>) -> Result<Self, ConfigError> {
         let path = path.as_ref();
-        super::moved::reject_moved_keys(&fs::read_to_string(path)?)?;
-        let config = Self::parse_and_resolve(path)?;
+        let text = fs::read_to_string(path)?;
+        super::moved::reject_moved_keys(&text)?;
+        let mut config = Self::parse_and_resolve(path)?;
+        fit_onnx_threads(&mut config.runtime.onnx, &text, HostBudget::detect());
         config.validate()?;
         Ok(config)
     }
@@ -180,6 +183,8 @@ impl AppConfig {
         let mut declared: DeclaredProviders = toml::from_str(&text)?;
         config.resolve_agent(path)?;
         config.resolve_environment(path)?;
+        // The benchmark measures what the server would run with.
+        fit_onnx_threads(&mut config.runtime.onnx, &text, HostBudget::detect());
         declared.apply_env_secrets();
         config.validate_for_benchmark(&declared, target)?;
         Ok((config, declared))

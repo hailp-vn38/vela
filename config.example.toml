@@ -252,6 +252,7 @@ url = "sqlite://data/server/vela.db"
 # thay cho số luồng riêng bên dưới.
 # shared_pool_threads = 4
 # Số luồng CPU của từng model (1-128). Nhiều luồng thì nhanh hơn nhưng chiếm nhiều CPU hơn.
+# Mục để trống được tự giảm khi server khởi động nếu vượt nửa số nhân CPU; mục ghi ở đây giữ nguyên.
 # VAD:
 #threads.silero_onnx = 1
 # Nhận diện người nói:

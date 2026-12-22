@@ -66,6 +66,28 @@ impl HostBudget {
     }
 }
 
+/// Lowers the ONNX threads of every local adapter that `config_text` leaves unset to half the
+/// host's cores, so ASR and TTS can run at the same time. Never raises a default, and never
+/// touches a value the operator wrote.
+pub(crate) fn fit_onnx_threads(onnx: &mut OnnxRuntimeConfig, config_text: &str, host: HostBudget) {
+    let root = toml::from_str::<toml::Table>(config_text).unwrap_or_default();
+    let written = root
+        .get("runtime")
+        .and_then(|runtime| runtime.get("onnx")?.get("threads")?.as_table());
+    let limit = i32::try_from(host.cores / 2).unwrap_or(i32::MAX).max(1);
+    for (adapter, default) in crate::providers::local_default_thread_map() {
+        if !written.is_some_and(|written| written.contains_key(&adapter)) {
+            onnx.threads.insert(adapter, default.min(limit));
+        }
+    }
+    tracing::info!(
+        event = "onnx_threads_selected",
+        cores = host.cores,
+        threads = ?onnx.threads,
+        "ONNX threads selected for this host"
+    );
+}
+
 /// A configuration that runs, but not the way the operator probably intends.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CapacityWarning {

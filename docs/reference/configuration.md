@@ -228,7 +228,7 @@ CAM++ là runtime tích hợp, không phải provider/Template binding. Kết qu
 | --- | --- | --- |
 | `runtime.onnx.library` | `runtime/onnxruntime/libonnxruntime.dylib` | Đường dẫn ONNX Runtime (macOS `.dylib`, Linux `.so`) |
 | `runtime.onnx.shared_pool_threads` | (tắt) | Một pool intra-op chung cho Silero, Kokoro, VieNeu, ZeroTTS, ViFastTTS; cần restart. Đo trước khi bật |
-| `runtime.onnx.threads.<adapter>` | campplus 1, silero 1, zipformer 2, gipformer 4, sensevoice 4, zerotts 2, vieneu 2, kokoro 2/2, vifasttts 2, bambu 4 | Số luồng do server quản lý; Admin không ghi đè được |
+| `runtime.onnx.threads.<adapter>` | campplus 1, silero 1, zipformer 2, gipformer 4, sensevoice 4, zerotts 2, vieneu 2, kokoro 2/2, vifasttts 2, bambu 4 | Số luồng do server quản lý; Admin không ghi đè được. Mục để trống tối đa bằng nửa số nhân CPU (ít nhất 1); mục đã ghi giữ nguyên. Log `onnx_threads_selected` nêu giá trị đang dùng |
 | `runtime.chillaudio.ws_url`, `timeout_ms` | `12000` | Endpoint ChillAudio |
 
 ## `[provider_runtime]` (tùy chọn)

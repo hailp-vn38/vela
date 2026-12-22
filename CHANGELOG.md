@@ -14,6 +14,7 @@
 - Inference API: cảnh báo lúc khởi động khi bật `/v1` mà `llm_concurrency < 3`.
 
 ### Thay đổi
+- Số luồng ONNX (`runtime.onnx.threads.*`) không ghi trong config được tự giảm lúc khởi động, tối đa bằng nửa số nhân CPU. Máy từ 8 nhân trở lên không đổi.
 - **Cần sửa config:** các cài đặt vận hành chuyển từ file sang Hệ thống → Cài đặt hệ thống trên Admin web; còn khóa cũ trong file thì server không khởi động và nêu tên từng khóa. Giá trị cũ không tự chuyển, hãy ghi lại trước khi xóa rồi nhập trên web. Gồm: `[device_push]`, `[browser.crawl]`, `[browser.site_auth]`, `[browser.news]`, `[llm]`, `mcp.result_delivery`, `mcp.tool_policy`, ngưỡng và độ dài mẫu giọng trong `[speaker_recognition]`, `enabled`/`transport`/`code_ttl_seconds` của enrollment, `enabled`/`retention_days` của `[database.history]`, `api.inference_api_enabled`, và `enabled` của `[vision]`, `[system_mcp]`, `[memory]`, `[wiki]`, `[orchestrator]`. `VOICE_INFERENCE_API_ENABLED` hết tác dụng. Xem [ADR 0173](docs/adr/0173-system-settings-on-the-admin-web.md).
 - Agent nền: chỉ còn một công tắc bật/tắt ở Hệ thống → Cài đặt hệ thống, có hiệu lực sau khi restart. Bỏ trang `/jobs/settings/runtime` và trường `enabled` của `/api/admin/background/settings`. Giá trị `enabled` cũ trong `agent_settings.json` bị bỏ qua, nên server từng tạm dừng ở trang này sẽ nhận Job trở lại; muốn dừng thì tắt Agent nền.
 - Config: `config.example.toml` liệt kê mọi khóa đặt được trong file, kèm giải thích và mặc định; test báo lỗi khi thiếu khóa hoặc sai mặc định.

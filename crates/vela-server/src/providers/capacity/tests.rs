@@ -282,3 +282,48 @@ fn inference_api_off_is_not_reported_whatever_the_llm_concurrency() {
             .any(|warning| matches!(warning, CapacityWarning::InferenceApiConcurrency { .. }))
     );
 }
+
+fn fitted(text: &str, cores: usize) -> OnnxRuntimeConfig {
+    let mut onnx = config(text).runtime.onnx;
+    fit_onnx_threads(&mut onnx, text, HostBudget { cores });
+    onnx
+}
+
+#[test]
+fn unset_onnx_threads_take_at_most_half_the_cores() {
+    for (cores, four_by_default, two_by_default) in [(1, 1, 1), (2, 1, 1), (4, 2, 2), (16, 4, 2)] {
+        let onnx = fitted("", cores);
+        for adapter in [
+            "gipformer_sherpa_offline",
+            "sensevoice_sherpa_offline",
+            "bambu_onnx",
+        ] {
+            assert_eq!(
+                onnx.threads_for(adapter),
+                four_by_default,
+                "{adapter} on {cores}"
+            );
+        }
+        for adapter in ["zipformer_sherpa", "zerotts_onnx", "vieneu"] {
+            assert_eq!(
+                onnx.threads_for(adapter),
+                two_by_default,
+                "{adapter} on {cores}"
+            );
+        }
+        assert_eq!(onnx.threads_for("silero_onnx"), 1);
+    }
+}
+
+#[test]
+fn onnx_threads_written_in_the_file_are_kept_on_a_small_host() {
+    for text in [
+        "[runtime.onnx.threads]\nbambu_onnx = 4\n",
+        "[runtime.onnx]\nthreads.bambu_onnx = 4\n",
+    ] {
+        let onnx = fitted(text, 4);
+
+        assert_eq!(onnx.threads_for("bambu_onnx"), 4);
+        assert_eq!(onnx.threads_for("gipformer_sherpa_offline"), 2);
+    }
+}
