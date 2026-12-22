@@ -1,808 +1,142 @@
 <script setup lang="ts">
-import {
-  Activity,
-  AlertTriangle,
-  ArrowRight,
-  ArrowUpRight,
-  AudioLines,
-  Bot,
-  Boxes,
-  BrainCircuit,
-  CheckCircle2,
-  Clock,
-  Cpu,
-  Database,
-  LayoutTemplate,
-  Library,
-  Mic,
-  MonitorSmartphone,
-  Plug,
-  RefreshCw,
-  Server,
-  Settings2,
-  Sparkles,
-  Volume2,
-  Workflow,
-  XCircle,
-} from '@lucide/vue'
-import { computed, onBeforeUnmount, onMounted, ref, type Component } from 'vue'
+import { RefreshCw } from '@lucide/vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 
-import RadialGauge from '@/components/overview/RadialGauge.vue'
-import Sparkline from '@/components/overview/Sparkline.vue'
-import SystemFreshnessNotice from '@/components/system/SystemFreshnessNotice.vue'
-import { reconnectSystemLive, useSystemLive } from '@/composables/useSystemLive'
+import OverviewAgents from '@/components/overview/OverviewAgents.vue'
+import OverviewAttention from '@/components/overview/OverviewAttention.vue'
+import OverviewServer from '@/components/overview/OverviewServer.vue'
+import OverviewUsage from '@/components/overview/OverviewUsage.vue'
+import { pipelineStages } from '@/components/overview/pipeline'
+import SignalPath from '@/components/overview/SignalPath.vue'
+import { useAttention } from '@/components/overview/useAttention'
+import { localeTag } from '@/components/usage/usageFormat'
 import { useI18n } from '@/composables/useI18n'
-import type { MessageKey } from '@/i18n/messages'
-import type { ProviderType } from '@/domain/admin'
+import { reconnectSystemLive, useSystemLive } from '@/composables/useSystemLive'
+import { formatUptime } from '@/lib/system-metrics'
 import { useAdminStore } from '@/stores/admin'
 import { useAuthStore } from '@/stores/auth'
 
-const CPU_HISTORY = 36
-
-const { t, locale, providerTypeLabel } = useI18n()
+const { t, locale } = useI18n()
 const admin = useAdminStore()
 const auth = useAuthStore()
-const { snapshot: liveSnapshot, cpuHistory, connection, freshness } = useSystemLive()
-const resources = computed(() => liveSnapshot.value?.resources ?? null)
-const status = computed(() => liveSnapshot.value?.status.summary ?? null)
-const visibleCpuHistory = computed(() => cpuHistory.value.slice(-CPU_HISTORY))
+const { snapshot, connection } = useSystemLive()
 
-const countsVisible = computed(() => auth.hasAdminAccess && !admin.loading && !admin.error)
-const dash = '—'
-
-/* ---------- Live snapshot ---------- */
+const status = computed(() => snapshot.value?.status.summary ?? null)
+const activeSessions = computed(() => status.value?.sessions.active ?? null)
+const catalogKnown = computed(() => auth.hasAdminAccess && !admin.loading && !admin.error)
+const stages = computed(() => pipelineStages(admin.providers, admin.templates))
+const attention = useAttention(stages, catalogKnown)
 
 const now = ref(new Date())
-let clockTimer: number | undefined
+let clock: number | undefined
+onMounted(() => { clock = window.setInterval(() => { now.value = new Date() }, 60_000) })
+onBeforeUnmount(() => window.clearInterval(clock))
+const greeting = computed(() => {
+  const hour = now.value.getHours()
+  return t(hour < 12 ? 'overview.greeting.morning' : hour < 18 ? 'overview.greeting.afternoon' : 'overview.greeting.evening')
+})
 
-/* The live snapshot needs no REST refresh; the button reloads the Admin counts and, only while the
-   stream is recovering, forces an immediate reconnect. */
-const refreshingCounts = ref(false)
+/** The page opens with the one thing worth knowing; suggestions alone do not count as trouble. */
+const headline = computed(() => {
+  const problems = attention.value.filter(item => item.tone !== 'info').length
+  if (problems) return t('overview.headline.attention', { count: problems })
+  if (!status.value) return t('overview.headline.checking')
+  return activeSessions.value ? t('overview.headline.talking', { count: activeSessions.value }) : t('overview.headline.quiet')
+})
+const inventory = computed(() => [
+  { to: '/agents', count: admin.agents.length, label: t('nav.agents') },
+  { to: '/devices', count: admin.devices.length, label: t('nav.devices') },
+  { to: '/templates', count: admin.templates.length, label: t('nav.templates') },
+  { to: '/providers', count: admin.providers.length, label: t('nav.providers') },
+])
+const serverFacts = computed(() => {
+  if (!status.value) return []
+  const checkedAt = snapshot.value?.status.checked_at
+  return [
+    t('overview.uptime', { time: formatUptime(status.value.uptime_seconds, t) }),
+    t('overview.version', { version: status.value.version }),
+    ...(checkedAt ? [t('overview.lastChecked', { time: new Date(checkedAt).toLocaleTimeString(localeTag(locale.value)) })] : []),
+  ]
+})
+
+/* The live stream refreshes itself; the button reloads the catalog and usage, and skips the wait of a reconnecting stream. */
+const refreshing = ref(false)
+const refreshKey = ref(0)
 async function refresh() {
   reconnectSystemLive()
-  if (!auth.hasAdminAccess || refreshingCounts.value) return
-  refreshingCounts.value = true
+  if (!auth.hasAdminAccess || refreshing.value) return
+  refreshing.value = true
+  refreshKey.value += 1
   try {
     await admin.refreshAll()
   } finally {
-    refreshingCounts.value = false
+    refreshing.value = false
   }
 }
-
-onMounted(() => {
-  clockTimer = window.setInterval(() => (now.value = new Date()), 60_000)
-})
-
-onBeforeUnmount(() => {
-  window.clearInterval(clockTimer)
-})
-
-/* ---------- Hero ---------- */
-
-const greeting = computed(() => {
-  const hour = now.value.getHours()
-  if (hour < 12) return t('overview.greeting.morning')
-  if (hour < 18) return t('overview.greeting.afternoon')
-  return t('overview.greeting.evening')
-})
-
-type SystemState = 'checking' | 'operational' | 'degraded'
-
-const providerErrors = computed(() => admin.providers.filter((provider) => provider.status === 'error'))
-const systemState = computed<SystemState>(() => {
-  const current = status.value
-  if (!current) return connection.value === 'live' ? 'degraded' : 'checking'
-  if (freshness.value.status !== 'fresh') return 'degraded'
-  if (current.status !== 'ready' || (current.providers.failed ?? 0) > 0 || providerErrors.value.length > 0) return 'degraded'
-  return 'operational'
-})
-
-const stateStyle = computed(() => ({
-  checking: { dot: 'bg-white/70', key: 'overview.state.checking' },
-  operational: { dot: 'bg-emerald-300', key: 'overview.state.operational' },
-  degraded: { dot: 'bg-amber-300', key: 'overview.state.degraded' },
-}[systemState.value] as { dot: string; key: MessageKey }))
-
-const connectionLabel = computed(() => ({
-  live: t('system.deck.live'),
-  connecting: t('system.deck.connecting'),
-  reconnecting: t('system.deck.reconnecting'),
-  paused: t('system.deck.paused'),
-}[connection.value]))
-
-const activeSessions = computed(() => status.value?.sessions.active ?? null)
-
-function formatUptime(seconds: number) {
-  const days = Math.floor(seconds / 86_400)
-  const hours = Math.floor((seconds % 86_400) / 3_600)
-  const minutes = Math.floor((seconds % 3_600) / 60)
-  if (days) return `${days}d ${hours}h`
-  if (hours) return `${hours}h ${minutes}m`
-  return `${minutes}m ${Math.floor(seconds % 60)}s`
-}
-
-const lastChecked = computed(() =>
-  liveSnapshot.value?.status.checked_at
-    ? new Date(liveSnapshot.value.status.checked_at).toLocaleTimeString(locale.value === 'vi' ? 'vi-VN' : 'en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-    : dash,
-)
-
-// Deterministic bar heights so the waveform looks organic without random jitter per render.
-const waveBars = Array.from({ length: 48 }, (_, index) => {
-  const shape = Math.abs(Math.sin(index * 0.55) * 0.6 + Math.sin(index * 1.7) * 0.4)
-  return { height: 18 + shape * 82, delay: (index % 12) * 0.09 }
-})
-
-/* ---------- Stat cards ---------- */
-
-const enabledDevices = computed(() => admin.devices.filter((device) => device.admission === 'enabled').length)
-const providerBreakdown = computed(() => {
-  const counts = { ready: 0, disabled: 0, error: 0 }
-  for (const provider of admin.providers) counts[provider.status] += 1
-  return counts
-})
-const templateLanguages = computed(() => [...new Set(admin.templates.map((template) => template.language).filter(Boolean))].slice(0, 2))
-
-function share(part: number, total: number) {
-  return total > 0 ? `${(part / total) * 100}%` : '0%'
-}
-
-/* ---------- Pipeline ---------- */
-
-const pipelineStages: { type: ProviderType; icon: Component; hint: MessageKey }[] = [
-  { type: 'vad', icon: AudioLines, hint: 'overview.pipeline.vad' },
-  { type: 'asr', icon: Mic, hint: 'overview.pipeline.asr' },
-  { type: 'llm', icon: BrainCircuit, hint: 'overview.pipeline.llm' },
-  { type: 'tts', icon: Volume2, hint: 'overview.pipeline.tts' },
-]
-
-const pipeline = computed(() =>
-  pipelineStages.map((stage) => {
-    const providers = admin.providers.filter((provider) => provider.type === stage.type)
-    const ready = providers.filter((provider) => provider.status === 'ready')
-    return {
-      ...stage,
-      total: providers.length,
-      ready: ready.length,
-      lead: ready[0]?.name ?? providers[0]?.name ?? null,
-      tone: ready.length > 0 ? 'ready' : providers.length > 0 ? 'warning' : 'empty',
-    }
-  }),
-)
-
-/* ---------- Resources ---------- */
-
-function percentage(part: number | null | undefined, total: number | null | undefined) {
-  return part != null && total != null && total > 0 ? (part / total) * 100 : null
-}
-
-function bytes(value: number | null | undefined) {
-  if (value == null || !Number.isFinite(value)) return dash
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  let size = value
-  let unit = 0
-  while (size >= 1024 && unit < units.length - 1) {
-    size /= 1024
-    unit += 1
-  }
-  return `${size.toFixed(size >= 10 || unit === 0 ? 0 : 1)} ${units[unit]}`
-}
-
-const gauges = computed(() => {
-  const snapshot = resources.value
-  const storageUsed = snapshot?.storage.total_bytes != null && snapshot.storage.available_bytes != null
-    ? Math.max(0, snapshot.storage.total_bytes - snapshot.storage.available_bytes)
-    : null
-  return [
-    {
-      key: 'cpu',
-      label: t('overview.resources.cpu'),
-      value: snapshot?.system.cpu_percent ?? null,
-      detail: snapshot?.system.logical_cores != null ? t('overview.resources.cores', { count: snapshot.system.logical_cores }) : undefined,
-    },
-    {
-      key: 'memory',
-      label: t('overview.resources.memory'),
-      value: percentage(snapshot?.system.memory_used_bytes, snapshot?.system.memory_total_bytes),
-      detail: snapshot ? `${bytes(snapshot.system.memory_used_bytes)} / ${bytes(snapshot.system.memory_total_bytes)}` : undefined,
-    },
-    {
-      key: 'storage',
-      label: t('overview.resources.storage'),
-      value: percentage(storageUsed, snapshot?.storage.total_bytes),
-      detail: snapshot ? `${bytes(storageUsed)} / ${bytes(snapshot.storage.total_bytes)}` : undefined,
-    },
-  ]
-})
-
-const processLine = computed(() => {
-  const process = resources.value?.process
-  if (!process) return null
-  const cpu = process.cpu_percent != null ? `${process.cpu_percent.toFixed(1)}%` : dash
-  return t('overview.resources.process', { cpu, rss: bytes(process.rss_bytes) })
-})
-
-/* ---------- Health ---------- */
-
-type Tone = 'ok' | 'warn' | 'bad' | 'muted'
-
-const healthRows = computed(() => {
-  const currentStatus = status.value
-  const count = (value: number | null | undefined, badWhenPositive: boolean): Tone =>
-    value == null ? 'muted' : badWhenPositive && value > 0 ? 'bad' : 'ok'
-  const db = currentStatus?.database
-  const rows: { icon: Component; label: MessageKey; value: string; tone: Tone }[] = [
-    {
-      icon: Server,
-      label: 'overview.health.stream',
-      value: connectionLabel.value,
-      tone: connection.value === 'live' ? 'ok' : 'muted',
-    },
-    {
-      icon: Activity,
-      label: 'overview.health.readiness',
-      value: currentStatus ? (currentStatus.status === 'ready' ? t('overview.ready') : t('overview.notReady')) : dash,
-      tone: !currentStatus ? 'muted' : currentStatus.status === 'ready' ? 'ok' : 'warn',
-    },
-    {
-      icon: Database,
-      label: 'overview.health.database',
-      value: db ? db.status : dash,
-      tone: !db ? 'muted' : /^(ok|ready|healthy|connected|up)$/i.test(db.status) ? 'ok' : db.enabled ? 'warn' : 'muted',
-    },
-    {
-      icon: Boxes,
-      label: 'overview.health.providers',
-      value: currentStatus?.providers.loaded != null
-        ? `${currentStatus.providers.loaded}${currentStatus.providers.configured != null ? ` / ${currentStatus.providers.configured}` : ''}`
-        : dash,
-      tone: count(currentStatus?.providers.loaded, false),
-    },
-    {
-      icon: Clock,
-      label: 'overview.health.stale',
-      value: currentStatus?.providers.stale != null ? String(currentStatus.providers.stale) : dash,
-      tone: currentStatus?.providers.stale ? 'warn' : count(currentStatus?.providers.stale, false),
-    },
-    {
-      icon: XCircle,
-      label: 'overview.health.failed',
-      value: currentStatus?.providers.failed != null ? String(currentStatus.providers.failed) : dash,
-      tone: count(currentStatus?.providers.failed, true),
-    },
-  ]
-  const accounting = currentStatus?.provider_runtime?.accounting
-  if (accounting) {
-    rows.push({
-      icon: Cpu,
-      label: 'overview.health.leases',
-      value: `${accounting.active_leases} · ${bytes(accounting.reserved_bytes)}`,
-      tone: 'ok',
-    })
-  }
-  return rows
-})
-
-const toneDot: Record<Tone, string> = {
-  ok: 'bg-success',
-  warn: 'bg-warning',
-  bad: 'bg-danger',
-  muted: 'bg-muted-foreground/40',
-}
-
-/* ---------- Attention ---------- */
-
-interface AttentionItem {
-  id: string
-  tone: 'bad' | 'warn' | 'info'
-  text: string
-  to: string
-}
-
-const attention = computed<AttentionItem[]>(() => {
-  const items: AttentionItem[] = []
-  if (status.value && status.value.status !== 'ready') {
-    items.push({ id: 'readiness', tone: 'bad', text: t('overview.attention.readiness'), to: '/system' })
-  }
-  const failed = status.value?.providers.failed ?? 0
-  if (failed > 0) items.push({ id: 'failed', tone: 'bad', text: t('overview.attention.providersFailed', { count: failed }), to: '/providers' })
-  for (const provider of providerErrors.value) {
-    items.push({ id: `provider-${provider.id}`, tone: 'bad', text: t('overview.attention.providerError', { name: provider.name }), to: `/providers/${encodeURIComponent(provider.id)}` })
-  }
-  const stale = status.value?.providers.stale ?? 0
-  if (stale > 0) items.push({ id: 'stale', tone: 'warn', text: t('overview.attention.providersStale', { count: stale }), to: '/providers' })
-  if (countsVisible.value) {
-    for (const stage of pipeline.value) {
-      if (stage.ready === 0) {
-        items.push({ id: `stage-${stage.type}`, tone: 'warn', text: t('overview.attention.stageMissing', { stage: stage.type.toUpperCase() }), to: '/providers' })
-      }
-    }
-    for (const agent of admin.agents) {
-      if (admin.devicesForAgent(agent.id).length === 0) {
-        items.push({ id: `agent-${agent.id}`, tone: 'info', text: t('overview.attention.agentNoDevice', { name: agent.name }), to: `/agents/${encodeURIComponent(agent.id)}` })
-      }
-    }
-  }
-  return items
-})
-const ATTENTION_LIMIT = 5
-const visibleAttention = computed(() => attention.value.slice(0, ATTENTION_LIMIT))
-
-const attentionTone = {
-  bad: { icon: XCircle, class: 'text-danger bg-danger/10' },
-  warn: { icon: AlertTriangle, class: 'text-warning bg-warning/10' },
-  info: { icon: Sparkles, class: 'text-studio-violet bg-primary/10' },
-} as const
-
-/* ---------- Agents ---------- */
-
-const AGENT_LIMIT = 5
-const roster = computed(() =>
-  admin.agents.slice(0, AGENT_LIMIT).map((agent) => {
-    const devices = admin.devicesForAgent(agent.id)
-    return {
-      id: agent.id,
-      name: agent.name,
-      initials: agent.name.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase() || '?',
-      hue: [...agent.id].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) % 360, 7),
-      template: admin.getDefaultTemplate(agent.id)?.name ?? null,
-      devices: devices.length,
-      enabled: devices.filter((device) => device.admission === 'enabled').length,
-    }
-  }),
-)
-
-/* ---------- Quick actions ---------- */
-
-const quickActions: { to: string; label: MessageKey; hint: MessageKey; icon: Component }[] = [
-  { to: '/agents', label: 'nav.agents', hint: 'overview.quick.agents', icon: Bot },
-  { to: '/templates', label: 'nav.templates', hint: 'overview.quick.templates', icon: LayoutTemplate },
-  { to: '/devices', label: 'nav.devices', hint: 'overview.quick.devices', icon: MonitorSmartphone },
-  { to: '/providers', label: 'nav.providers', hint: 'overview.quick.providers', icon: Boxes },
-  { to: '/knowledge', label: 'nav.knowledge', hint: 'overview.quick.knowledge', icon: Library },
-  { to: '/jobs', label: 'nav.jobs', hint: 'overview.quick.jobs', icon: Workflow },
-  { to: '/mcp', label: 'nav.mcp', hint: 'overview.quick.mcp', icon: Plug },
-  { to: '/system', label: 'nav.system', hint: 'overview.quick.system', icon: Settings2 },
-]
 </script>
 
 <template>
-  <section class="space-y-6">
-    <!-- Hero -->
-    <header class="overview-hero" aria-labelledby="overview-title">
-      <div class="overview-hero-grid pointer-events-none absolute inset-0" aria-hidden="true" />
-      <div
-        class="overview-wave-field"
-        :class="activeSessions ? 'overview-wave-live' : ''"
-        aria-hidden="true"
-      >
-        <span
-          v-for="(bar, index) in waveBars"
-          :key="index"
-          class="overview-wave-bar flex-1 rounded-full bg-white"
-          :style="{ height: `${bar.height}%`, animationDelay: `${bar.delay}s` }"
-        />
-      </div>
-
-      <div class="overview-hero-row">
-        <div class="overview-hero-copy">
-          <div class="overview-eyebrow-row">
-            <p class="text-xs font-semibold uppercase tracking-[0.2em] text-white/70">{{ t('overview.eyebrow') }}</p>
-            <div class="overview-health" role="status">
-              <span class="relative flex size-1.5">
-                <span v-if="systemState !== 'checking'" class="absolute inline-flex size-full animate-ping rounded-full opacity-75 motion-reduce:animate-none" :class="stateStyle.dot" />
-                <span class="relative inline-flex size-1.5 rounded-full" :class="stateStyle.dot" />
-              </span>
-              {{ t(stateStyle.key) }}
-            </div>
-          </div>
-          <h1 id="overview-title">
-            {{ greeting }} <span aria-hidden="true">👋</span>
-          </h1>
-          <p class="overview-hero-intro">{{ t('overview.description') }}</p>
-        </div>
-
-        <div class="overview-hero-actions">
-          <button
-            type="button"
-            class="inline-flex h-9 items-center gap-2 rounded-full border border-white/30 bg-white/10 px-3.5 text-sm font-medium backdrop-blur transition hover:bg-white/20 disabled:opacity-60"
-            data-testid="overview-refresh"
-            :disabled="refreshingCounts || (!auth.hasAdminAccess && connection !== 'reconnecting')"
-            @click="refresh()"
-          >
-            <RefreshCw
-              class="size-4"
-              :class="refreshingCounts || connection === 'reconnecting' ? 'animate-spin motion-reduce:animate-none' : ''"
-              aria-hidden="true"
-            />
-            {{ t('common.refresh') }}
+  <div class="overview">
+    <header class="opening" :data-split="attention.length > 0">
+      <div>
+        <p class="greeting">{{ greeting }}</p>
+        <h1 aria-live="polite">{{ headline }}</h1>
+        <ul class="inventory" :aria-label="t('overview.inventory')">
+          <li v-for="item in inventory" :key="item.to">
+            <RouterLink :to="item.to"><b>{{ catalogKnown ? item.count : '—' }}</b> {{ item.label }}</RouterLink>
+          </li>
+        </ul>
+        <div class="facts">
+          <span class="stream" :data-connection="connection"><i aria-hidden="true" />{{ t(`system.deck.${connection}`) }}</span>
+          <span v-for="fact in serverFacts" :key="fact">{{ fact }}</span>
+          <button type="button" data-testid="overview-refresh" :disabled="refreshing || (!auth.hasAdminAccess && connection !== 'reconnecting')" @click="refresh">
+            <RefreshCw class="size-3.5" :class="refreshing || connection === 'reconnecting' ? 'animate-spin motion-reduce:animate-none' : ''" aria-hidden="true" />{{ t('common.refresh') }}
           </button>
-          <p class="overview-last-checked">
-            {{ t('overview.lastChecked', { time: lastChecked }) }} · {{ t('system.deck.stream') }}
-          </p>
         </div>
       </div>
-      <dl class="overview-hero-stats">
-        <div>
-          <dt>{{ t('overview.liveSessions') }}</dt>
-          <dd>{{ activeSessions ?? dash }}</dd>
-        </div>
-        <div>
-          <dt>{{ t('overview.uptime') }}</dt>
-          <dd>{{ status ? formatUptime(status.uptime_seconds) : dash }}</dd>
-        </div>
-        <div>
-          <dt>{{ t('overview.version') }}</dt>
-          <dd>{{ status?.version ?? dash }}</dd>
-        </div>
-      </dl>
+      <OverviewAttention v-if="attention.length" :items="attention" />
     </header>
 
-    <!-- Stat cards -->
-    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <RouterLink to="/agents" class="overview-card group">
-        <div class="flex items-center justify-between">
-          <p class="text-sm font-medium text-muted-foreground">{{ t('nav.agents') }}</p>
-          <span class="overview-card-icon"><Bot class="size-5" aria-hidden="true" /></span>
-        </div>
-        <p class="mt-4 text-3xl font-semibold tracking-tight tabular-nums">{{ countsVisible ? admin.agents.length : dash }}</p>
-        <div class="mt-3 flex items-center justify-between gap-2">
-          <p class="text-xs text-muted-foreground">{{ t('overview.registered') }}</p>
-          <div v-if="countsVisible && roster.length" class="flex -space-x-2">
-            <span
-              v-for="agent in roster.slice(0, 4)"
-              :key="agent.id"
-              class="flex size-6 items-center justify-center rounded-full text-[10px] font-semibold text-white ring-2 ring-card"
-              :style="{ background: `hsl(${agent.hue} 65% 52%)` }"
-              :title="agent.name"
-            >{{ agent.initials }}</span>
-          </div>
-        </div>
-      </RouterLink>
+    <SignalPath :stages="stages" :known="catalogKnown" :active-sessions="activeSessions" :health="snapshot?.provider_health ?? null" />
 
-      <RouterLink to="/templates" class="overview-card group">
-        <div class="flex items-center justify-between">
-          <p class="text-sm font-medium text-muted-foreground">{{ t('nav.templates') }}</p>
-          <span class="overview-card-icon"><LayoutTemplate class="size-5" aria-hidden="true" /></span>
-        </div>
-        <p class="mt-4 text-3xl font-semibold tracking-tight tabular-nums">{{ countsVisible ? admin.templates.length : dash }}</p>
-        <div class="mt-3 flex items-center justify-between gap-2">
-          <p class="min-w-0 truncate text-xs text-muted-foreground">{{ t('overview.configurations') }}</p>
-          <div v-if="countsVisible" class="flex shrink-0 gap-1">
-            <span v-for="language in templateLanguages" :key="language" class="max-w-16 truncate rounded-md bg-surface px-1.5 py-0.5 text-[10px] font-semibold uppercase text-muted-foreground" :title="language">{{ language }}</span>
-          </div>
-        </div>
-      </RouterLink>
-
-      <RouterLink to="/devices" class="overview-card group">
-        <div class="flex items-center justify-between">
-          <p class="text-sm font-medium text-muted-foreground">{{ t('nav.devices') }}</p>
-          <span class="overview-card-icon"><MonitorSmartphone class="size-5" aria-hidden="true" /></span>
-        </div>
-        <p class="mt-4 text-3xl font-semibold tracking-tight tabular-nums">{{ countsVisible ? admin.devices.length : dash }}</p>
-        <div class="mt-3 space-y-1.5">
-          <div class="flex h-1.5 overflow-hidden rounded-full bg-muted">
-            <div class="bg-success transition-all duration-700" :style="{ width: countsVisible ? share(enabledDevices, admin.devices.length) : '0%' }" />
-          </div>
-          <p class="text-xs text-muted-foreground">
-            {{ countsVisible ? t('overview.devicesEnabled', { enabled: enabledDevices, disabled: admin.devices.length - enabledDevices }) : dash }}
-          </p>
-        </div>
-      </RouterLink>
-
-      <RouterLink to="/providers" class="overview-card group">
-        <div class="flex items-center justify-between">
-          <p class="text-sm font-medium text-muted-foreground">{{ t('nav.providers') }}</p>
-          <span class="overview-card-icon"><Boxes class="size-5" aria-hidden="true" /></span>
-        </div>
-        <p class="mt-4 text-3xl font-semibold tracking-tight tabular-nums">{{ countsVisible ? admin.providers.length : dash }}</p>
-        <div class="mt-3 space-y-1.5">
-          <div class="flex h-1.5 gap-0.5 overflow-hidden rounded-full bg-muted">
-            <template v-if="countsVisible">
-              <div class="bg-success transition-all duration-700" :style="{ width: share(providerBreakdown.ready, admin.providers.length) }" />
-              <div class="bg-muted-foreground/40 transition-all duration-700" :style="{ width: share(providerBreakdown.disabled, admin.providers.length) }" />
-              <div class="bg-danger transition-all duration-700" :style="{ width: share(providerBreakdown.error, admin.providers.length) }" />
-            </template>
-          </div>
-          <p class="text-xs text-muted-foreground">
-            {{ countsVisible ? t('overview.providersReady', { ready: providerBreakdown.ready, issues: providerBreakdown.error }) : dash }}
-          </p>
-        </div>
-      </RouterLink>
+    <div class="pair">
+      <OverviewAgents :known="catalogKnown" />
+      <OverviewUsage :enabled="auth.hasAdminAccess" :refresh-key="refreshKey" />
     </div>
 
-    <!-- Pipeline + attention -->
-    <div class="grid items-stretch gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(320px,1fr)]">
-      <section class="studio-panel p-5 sm:p-6" aria-labelledby="overview-pipeline-title">
-        <div class="mb-5 flex items-start justify-between gap-4">
-          <div>
-            <h2 id="overview-pipeline-title" class="text-lg font-semibold">{{ t('overview.pipeline.title') }}</h2>
-            <p class="mt-1 text-sm text-muted-foreground">{{ t('overview.pipeline.hint') }}</p>
-          </div>
-          <RouterLink to="/providers" class="inline-flex shrink-0 items-center gap-1 text-sm font-medium text-studio-violet hover:underline">
-            {{ t('nav.providers') }} <ArrowRight class="size-4" aria-hidden="true" />
-          </RouterLink>
-        </div>
-
-        <ol class="grid gap-3 md:grid-cols-4 md:gap-0">
-          <li v-for="(stage, index) in pipeline" :key="stage.type" class="relative flex md:items-center">
-            <div
-              class="relative z-10 w-full rounded-2xl border p-4 transition md:mx-2"
-              :class="{
-                'border-success/40 bg-success/5': stage.tone === 'ready',
-                'border-warning/50 bg-warning/5': stage.tone === 'warning',
-                'border-dashed border-border bg-surface': stage.tone === 'empty',
-              }"
-            >
-              <div class="flex items-center justify-between">
-                <span
-                  class="flex size-9 items-center justify-center rounded-xl"
-                  :class="stage.tone === 'ready' ? 'bg-studio-cyan/15 text-studio-cyan' : stage.tone === 'warning' ? 'bg-warning/15 text-warning' : 'bg-muted text-muted-foreground'"
-                >
-                  <component :is="stage.icon" class="size-5" aria-hidden="true" />
-                </span>
-                <span class="text-xs font-bold tracking-wider text-muted-foreground">{{ stage.type.toUpperCase() }}</span>
-              </div>
-              <p class="mt-3 text-sm font-semibold">{{ providerTypeLabel(stage.type) }}</p>
-              <p class="text-xs text-muted-foreground">{{ t(stage.hint) }}</p>
-              <p class="mt-3 truncate text-xs font-medium" :class="stage.lead ? 'text-foreground' : 'text-muted-foreground'" :title="stage.lead ?? undefined">
-                {{ countsVisible ? (stage.lead ?? t('overview.pipeline.none')) : dash }}
-              </p>
-              <p class="mt-1 text-xs tabular-nums" :class="stage.tone === 'ready' ? 'text-success' : 'text-muted-foreground'">
-                {{ countsVisible ? t('overview.pipeline.ready', { ready: stage.ready, total: stage.total }) : dash }}
-              </p>
-            </div>
-            <div
-              v-if="index < pipeline.length - 1"
-              class="overview-flow absolute top-1/2 -right-2 z-0 hidden h-0.5 w-4 -translate-y-1/2 md:block"
-              aria-hidden="true"
-            />
-          </li>
-        </ol>
-        <p class="mt-5 text-xs text-muted-foreground">{{ t('overview.telemetryNotice') }}</p>
-      </section>
-
-      <section class="studio-panel flex flex-col p-5 sm:p-6" aria-labelledby="overview-attention-title">
-        <div class="mb-4 flex items-start justify-between gap-3">
-          <div>
-            <h2 id="overview-attention-title" class="text-lg font-semibold">{{ t('overview.attention.title') }}</h2>
-            <p class="mt-1 text-sm text-muted-foreground">{{ t('overview.attention.hint') }}</p>
-          </div>
-          <span
-            v-if="attention.length"
-            class="rounded-full bg-danger/10 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-danger"
-          >{{ attention.length }}</span>
-        </div>
-
-        <div v-if="!attention.length" class="flex flex-1 flex-col items-center justify-center rounded-2xl bg-success/5 px-4 py-8 text-center">
-          <span class="flex size-12 items-center justify-center rounded-full bg-success/15 text-success">
-            <CheckCircle2 class="size-6" aria-hidden="true" />
-          </span>
-          <p class="mt-3 font-semibold">{{ t('overview.attention.allClear') }}</p>
-          <p class="mt-1 max-w-xs text-sm text-muted-foreground">{{ t('overview.attention.allClearHint') }}</p>
-        </div>
-
-        <ul v-else class="space-y-2">
-          <li v-for="item in visibleAttention" :key="item.id">
-            <RouterLink :to="item.to" class="group flex items-center gap-3 rounded-xl border border-border/70 px-3 py-2.5 text-sm transition hover:bg-accent">
-              <span class="flex size-8 shrink-0 items-center justify-center rounded-lg" :class="attentionTone[item.tone].class">
-                <component :is="attentionTone[item.tone].icon" class="size-4" aria-hidden="true" />
-              </span>
-              <span class="min-w-0 flex-1 truncate" :title="item.text">{{ item.text }}</span>
-              <ArrowUpRight class="size-4 shrink-0 text-muted-foreground transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5" aria-hidden="true" />
-            </RouterLink>
-          </li>
-          <li v-if="attention.length > ATTENTION_LIMIT" class="px-1 pt-1 text-xs text-muted-foreground">
-            {{ t('overview.attention.more', { count: attention.length - ATTENTION_LIMIT }) }}
-          </li>
-        </ul>
-      </section>
-    </div>
-
-    <!-- Resources + health -->
-    <div class="grid items-stretch gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(300px,1fr)]">
-      <section class="studio-panel p-5 sm:p-6" aria-labelledby="overview-resources-title">
-        <div class="mb-5 flex items-start justify-between gap-4">
-          <div>
-            <h2 id="overview-resources-title" class="text-lg font-semibold">{{ t('overview.resources.title') }}</h2>
-            <p class="mt-1 text-sm text-muted-foreground">{{ t('overview.resources.hint') }}</p>
-          </div>
-          <span v-if="freshness.resources === 'fresh'" class="inline-flex items-center gap-1.5 rounded-full border border-success/40 px-2.5 py-1 text-xs text-success">
-            <span class="size-1.5 animate-pulse rounded-full bg-success" aria-hidden="true" /> {{ t('system.deck.live') }}
-          </span>
-        </div>
-        <SystemFreshnessNotice :freshness="freshness.resources" />
-
-        <template>
-          <div class="grid grid-cols-3 gap-2">
-            <RadialGauge v-for="gauge in gauges" :key="gauge.key" :label="gauge.label" :percentage="gauge.value" :detail="gauge.detail" />
-          </div>
-          <div class="mt-5 rounded-2xl bg-surface p-4">
-            <div class="mb-2 flex items-center justify-between text-xs text-muted-foreground">
-              <span class="font-medium">{{ t('overview.resources.trend') }}</span>
-              <span class="tabular-nums">{{ visibleCpuHistory.length ? `${visibleCpuHistory.at(-1)!.toFixed(1)}%` : dash }}</span>
-            </div>
-            <Sparkline :values="visibleCpuHistory" :label="t('overview.resources.trend')" />
-            <p v-if="processLine" class="mt-2 text-xs text-muted-foreground">{{ processLine }}</p>
-          </div>
-        </template>
-      </section>
-
-      <section class="studio-panel p-5 sm:p-6" aria-labelledby="overview-health-title">
-        <h2 id="overview-health-title" class="text-lg font-semibold">{{ t('overview.health.title') }}</h2>
-        <p class="mt-1 mb-4 text-sm text-muted-foreground">{{ t('overview.health.hint') }}</p>
-        <SystemFreshnessNotice :freshness="freshness.status" />
-        <dl class="divide-y divide-border/70">
-          <div v-for="row in healthRows" :key="row.label" class="flex items-center gap-3 py-2.5">
-            <component :is="row.icon" class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <dt class="flex-1 text-sm">{{ t(row.label) }}</dt>
-            <dd class="flex items-center gap-2 text-sm font-medium tabular-nums">
-              {{ row.value }}
-              <span class="size-2 rounded-full" :class="toneDot[row.tone]" aria-hidden="true" />
-            </dd>
-          </div>
-        </dl>
-      </section>
-    </div>
-
-    <!-- Agents + quick actions -->
-    <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(300px,1fr)]">
-      <section class="studio-panel p-5 sm:p-6" aria-labelledby="overview-agents-title">
-        <div class="mb-4 flex items-start justify-between gap-4">
-          <div>
-            <h2 id="overview-agents-title" class="text-lg font-semibold">{{ t('overview.agents.title') }}</h2>
-            <p class="mt-1 text-sm text-muted-foreground">{{ t('overview.agents.hint') }}</p>
-          </div>
-          <RouterLink to="/agents" class="inline-flex shrink-0 items-center gap-1 text-sm font-medium text-studio-violet hover:underline">
-            {{ t('overview.agents.viewAll') }} <ArrowRight class="size-4" aria-hidden="true" />
-          </RouterLink>
-        </div>
-
-        <div v-if="!countsVisible" class="space-y-2">
-          <div v-for="index in 3" :key="index" class="card-shimmer h-14 rounded-xl bg-surface" />
-        </div>
-        <p v-else-if="!roster.length" class="rounded-xl bg-surface p-6 text-center text-sm text-muted-foreground">{{ t('overview.agents.empty') }}</p>
-        <ul v-else class="space-y-2">
-          <li v-for="agent in roster" :key="agent.id">
-            <RouterLink :to="`/agents/${encodeURIComponent(agent.id)}`" class="group flex items-center gap-3 rounded-xl px-3 py-2.5 transition hover:bg-accent">
-              <span
-                class="flex size-10 shrink-0 items-center justify-center rounded-xl text-sm font-semibold text-white"
-                :style="{ background: `linear-gradient(135deg, hsl(${agent.hue} 70% 55%), hsl(${(agent.hue + 50) % 360} 70% 45%))` }"
-                aria-hidden="true"
-              >{{ agent.initials }}</span>
-              <div class="min-w-0 flex-1">
-                <p class="truncate text-sm font-semibold">{{ agent.name }}</p>
-                <p class="flex items-center gap-1 truncate text-xs text-muted-foreground">
-                  <LayoutTemplate class="size-3 shrink-0" aria-hidden="true" />
-                  {{ agent.template ?? t('overview.agents.noTemplate') }}
-                </p>
-              </div>
-              <span class="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-surface px-2.5 py-1 text-xs tabular-nums text-muted-foreground">
-                <span class="size-1.5 rounded-full" :class="agent.enabled ? 'bg-success' : 'bg-muted-foreground/40'" aria-hidden="true" />
-                {{ t('overview.agents.devices', { count: agent.devices }) }}
-              </span>
-            </RouterLink>
-          </li>
-        </ul>
-      </section>
-
-      <section class="studio-panel p-5 sm:p-6" aria-labelledby="overview-quick-title">
-        <h2 id="overview-quick-title" class="text-lg font-semibold">{{ t('overview.quickActions') }}</h2>
-        <p class="mt-1 mb-4 text-sm text-muted-foreground">{{ t('overview.quickHint') }}</p>
-        <div class="grid grid-cols-2 gap-2">
-          <RouterLink
-            v-for="item in quickActions"
-            :key="item.to"
-            :to="item.to"
-            class="group rounded-xl border border-border/70 p-3 transition hover:-translate-y-0.5 hover:border-studio-violet/40 hover:bg-accent hover:shadow-sm"
-          >
-            <component :is="item.icon" class="size-5 text-studio-violet transition group-hover:scale-110" aria-hidden="true" />
-            <p class="mt-2 text-sm font-semibold">{{ t(item.label) }}</p>
-            <p class="truncate text-xs text-muted-foreground" :title="t(item.hint)">{{ t(item.hint) }}</p>
-          </RouterLink>
-        </div>
-      </section>
-    </div>
-  </section>
+    <OverviewServer />
+  </div>
 </template>
 
 <style scoped>
-@reference "../styles/index.css";
+.overview { display: grid; gap: 48px; padding: 20px 12px 40px; }
+.opening { display: grid; gap: 32px 64px; align-items: end; }
+.opening[data-split="true"] { grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr); }
+.greeting { font-size: 15px; color: var(--muted-foreground); }
+h1 { max-width: 18ch; margin-top: 6px; font-size: clamp(34px, 4.4vw, 60px); font-weight: 600; line-height: 1.08; letter-spacing: -.03em; text-wrap: balance; }
+.inventory { display: flex; flex-wrap: wrap; gap: 6px 26px; margin-top: 22px; font-size: 16px; color: var(--muted-foreground); }
+.inventory b { font-weight: 600; color: var(--foreground); font-variant-numeric: tabular-nums; }
+.inventory a { text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 5px; }
+.inventory a:hover { color: var(--foreground); text-decoration-color: var(--primary); }
+.facts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; margin-top: 16px; font-size: 13px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.stream { display: inline-flex; align-items: center; gap: 8px; }
+.stream i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted-foreground); }
+.stream[data-connection="live"] i { background: var(--success); }
+.stream[data-connection="reconnecting"] i { background: var(--warning); }
+.facts button { display: inline-flex; align-items: center; gap: 6px; padding: 4px 0; font-weight: 500; color: var(--primary); cursor: pointer; }
+.facts button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.facts button:disabled { opacity: .6; cursor: default; }
+.inventory a:focus-visible, .facts button:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; border-radius: 4px; }
+.pair { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(280px, 1fr); gap: 48px 56px; }
 
-.overview-hero {
-  position: relative; isolation: isolate; overflow: hidden; padding: 18px 22px; border-radius: 22px; color: #fff;
-  box-shadow: 0 10px 30px -12px rgb(79 83 224 / 0.6);
-  background:
-    radial-gradient(120% 140% at 0% 0%, rgb(255 255 255 / 0.18), transparent 55%),
-    linear-gradient(125deg, #6944e9 0%, #4f53e0 45%, #0798b9 100%);
-}
+.overview :deep(.overview-heading) { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding-bottom: 12px; }
+.overview :deep(.overview-heading h2) { font-size: 20px; font-weight: 600; letter-spacing: -.02em; }
+.overview :deep(.overview-heading a) { flex: none; font-size: 13px; font-weight: 500; color: var(--primary); }
+.overview :deep(.overview-heading a:hover) { text-decoration: underline; text-underline-offset: 3px; }
 
-.overview-hero-row { position: relative; z-index: 2; display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; }
-.overview-hero-copy { min-width: 0; max-width: 640px; }
-.overview-eyebrow-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
-.overview-health { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border: 1px solid rgb(255 255 255 / 0.1); border-radius: 99px; background: rgb(255 255 255 / 0.1); color: rgb(255 255 255 / 0.85); font-size: 10px; line-height: 1.5; }
-.overview-hero h1 { margin-top: 6px; font-size: clamp(26px, 2.4vw, 32px); line-height: 1.15; font-weight: 600; letter-spacing: -0.025em; }
-.overview-hero-intro { margin-top: 6px; font-size: 14px; line-height: 1.5; color: rgb(255 255 255 / 0.82); }
-.overview-hero-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; flex-shrink: 0; }
-.overview-last-checked { max-width: 320px; font-size: 10px; line-height: 1.6; color: rgb(255 255 255 / 0.65); text-align: right; }
-.overview-hero-stats { position: relative; z-index: 2; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
-.overview-hero-stats > div { min-width: 0; padding: 10px 14px; border: 1px solid rgb(255 255 255 / 0.08); border-radius: 14px; background: rgb(255 255 255 / 0.1); backdrop-filter: blur(8px); }
-.overview-hero-stats dt { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: rgb(255 255 255 / 0.72); }
-.overview-hero-stats dd { margin-top: 3px; font-size: 24px; line-height: 1.2; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.overview-wave-field { position: absolute; z-index: 1; inset: 0 0 0 auto; display: flex; align-items: center; gap: 4px; width: min(70%, 820px); opacity: .2; pointer-events: none; mask-image: linear-gradient(90deg, transparent, #000 70%); }
-@media (max-width: 900px) {
-  .overview-hero-row { flex-direction: column; gap: 16px; }
-  .overview-hero-actions { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
-  .overview-last-checked { text-align: left; }
-}
-@media (max-width: 560px) {
-  .overview-hero { padding: 16px; border-radius: 18px; }
-  .overview-hero-stats { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  .overview-hero-stats > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; }
-  .overview-hero-stats dt { font-size: 10px; letter-spacing: .04em; }
-  .overview-hero-stats dd { margin-top: 0; font-size: 22px; }
-  .overview-wave-field { width: 100%; opacity: .12; }
-}
-
-.overview-hero-grid {
-  background-image:
-    linear-gradient(rgb(255 255 255 / 0.07) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(255 255 255 / 0.07) 1px, transparent 1px);
-  background-size: 32px 32px;
-  mask-image: radial-gradient(ellipse at 80% 20%, black 10%, transparent 70%);
-}
-
-.overview-wave-bar {
-  transform-origin: center;
-  transform: scaleY(0.25);
-  animation: overview-wave 2.8s ease-in-out infinite;
-}
-
-.overview-wave-live .overview-wave-bar {
-  animation-duration: 1.1s;
-}
-
-@keyframes overview-wave {
-  0%, 100% { transform: scaleY(0.2); }
-  50% { transform: scaleY(0.55); }
-}
-
-.overview-wave-live .overview-wave-bar {
-  animation-name: overview-wave-live;
-}
-
-@keyframes overview-wave-live {
-  0%, 100% { transform: scaleY(0.25); }
-  50% { transform: scaleY(1); }
-}
-
-.overview-card {
-  @apply block rounded-2xl border border-border/80 bg-card p-5 text-card-foreground shadow-sm transition;
-}
-
-.overview-card:hover {
-  @apply -translate-y-0.5 border-studio-violet/40 shadow-md;
-}
-
-.overview-card-icon {
-  @apply flex size-10 items-center justify-center rounded-xl bg-primary/10 text-studio-violet transition group-hover:scale-110;
-}
-
-.overview-flow {
-  background-image: linear-gradient(90deg, var(--studio-cyan) 50%, transparent 50%);
-  background-size: 8px 2px;
-  animation: overview-flow 0.8s linear infinite;
-}
-
-@keyframes overview-flow {
-  to { background-position: 8px 0; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .overview-wave-bar,
-  .overview-flow {
-    animation: none !important;
-  }
+@media (max-width: 960px) {
+  .overview { gap: 36px; padding: 12px 4px 32px; }
+  .opening[data-split="true"], .pair { grid-template-columns: minmax(0, 1fr); }
 }
 </style>

@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 
 /** Runs in the page: route.fulfill() always closes the body, but the live stream must stay open to be fresh. */
-function mockSystemLive(snapshot: unknown) {
+export function mockSystemLive(snapshot: unknown) {
   const realFetch = window.fetch
   window.fetch = async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : input, location.href)
