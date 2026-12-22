@@ -1,0 +1,77 @@
+{
+  "contents": [
+    {
+      "musicTwoRowItemRenderer": {
+        "thumbnailRenderer": {
+          "musicThumbnailRenderer": {
+            "thumbnail": {
+              "thumbnails": [
+                {
+                  "url": "https://yt3.googleusercontent.com/agKn6M1hcS51lW5iUq-abtv7xGc9-xCXuvqcMRpwFUFujJqseKJ3k2m_W_IbRHW8h-0JjRCMpg=s192",
+                  "width": 192,
+                  "height": 192
+                },
+                {
+                  "url": "https://yt3.googleusercontent.com/agKn6M1hcS51lW5iUq-abtv7xGc9-xCXuvqcMRpwFUFujJqseKJ3k2m_W_IbRHW8h-0JjRCMpg=s576",
+                  "width": 576,
+                  "height": 576
+                }
+              ]
+            }
+          }
+        },
+        "aspectRatio": "MUSIC_TWO_ROW_ITEM_THUMBNAIL_ASPECT_RATIO_SQUARE",
+        "title": {
+          "runs": [
+            {
+              "text": "20 video thịnh hành tại Việt Nam",
+              "navigationEndpoint": {
+                "browseEndpoint": {
+                  "browseId": "VLOLAK5uy_lEos0zuYBvGC9C0FSGG3pZ6gO4a82P6zg",
+                  "browseEndpointContextSupportedConfigs": {
+                    "browseEndpointContextMusicConfig": {
+                      "pageType": "MUSIC_PAGE_TYPE_PLAYLIST"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "subtitle": {
+          "runs": [
+            {
+              "text": "Bảng xếp hạng"
+            },
+            {
+              "text": " • "
+            },
+            {
+              "text": "Bảng xếp hạng trên YouTube",
+              "navigationEndpoint": {
+                "browseEndpoint": {
+                  "browseId": "FEmusic_charts",
+                  "browseEndpointContextSupportedConfigs": {
+                    "browseEndpointContextMusicConfig": {
+                      "pageType": "MUSIC_PAGE_TYPE_USER_CHANNEL"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "navigationEndpoint": {
+          "browseEndpoint": {
+            "browseId": "VLOLAK5uy_lEos0zuYBvGC9C0FSGG3pZ6gO4a82P6zg",
+            "browseEndpointContextSupportedConfigs": {
+              "browseEndpointContextMusicConfig": {
+                "pageType": "MUSIC_PAGE_TYPE_PLAYLIST"
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

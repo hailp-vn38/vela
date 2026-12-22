@@ -171,7 +171,7 @@ Mỗi việc là một dải màu tràn viền. Việc gần nhất cao nhất, 
 
 ### Khám phá và danh sách nhạc
 
-**Mới có giao diện.** Màn Khám phá và Danh sách chỉ chạy ở [chế độ demo](phat-trien.md#chế-độ-demo), tên bài và danh sách đều là dữ liệu mẫu. Mẫu bấm thử: [`giao-dien/kham-pha.html`](giao-dien/kham-pha.html).
+Dữ liệu lấy từ YouTube Music, tải sẵn từ lúc panel khởi động. Các ảnh dưới chụp ở [chế độ demo](phat-trien.md#chế-độ-demo) nên tên bài và bìa là mẫu. Mẫu bấm thử: [`giao-dien/kham-pha.html`](giao-dien/kham-pha.html).
 
 | Khám phá | Thịnh hành | Nghệ sĩ |
 | --- | --- | --- |
@@ -187,12 +187,13 @@ Mỗi việc là một dải màu tràn viền. Việc gần nhất cao nhất, 
 
 - **Khám phá** là kệ đĩa kéo ngang. Đĩa than trượt ra khỏi bìa đang chọn, nền đổi sang màu của bìa đó.
 - Chạm bìa để mở danh sách; ở Thịnh hành thì phát luôn bài đó. Nút tròn phát ngay mà không cần mở.
-- Bốn nhóm: Gợi ý, Thịnh hành, Nghệ sĩ, Đã nghe. Nhóm nào trống thì ẩn.
-- Mở bằng nhà Nhạc ở màn ứng dụng, hoặc `VELA_OPEN=music-explore`.
-- Có bảy bìa vẽ sẵn bằng hình phẳng (`assets/nen/bia-*.png`), không dùng ảnh bìa thật. Bìa ở Thịnh hành là số thứ hạng.
+- Bốn nhóm: Gợi ý, Thịnh hành, Nghệ sĩ, Đã nghe. Nhóm nào trống thì ẩn. Panel chưa ghi lại bài đã nghe, nên Đã nghe chỉ hiện ở demo.
+- Chưa tải xong thì hiện hai bìa trống. Tải hỏng thì có nút thử lại, và panel tự thử lại mỗi 30 giây. Quá 6 giờ thì tải bản mới khi không ở màn này.
+- Mở bằng nhà Nhạc ở màn ứng dụng, hoặc `VELA_OPEN=music-explore`. Nút kính lúp mở màn tìm bài.
+- Gợi ý dùng ảnh bìa thật, nền lấy màu từ ảnh. Nghệ sĩ là đĩa có ảnh ở giữa. Bìa ở Thịnh hành là số thứ hạng. Bảy bìa vẽ sẵn (`assets/nen/bia-*.png`) chỉ dùng ở demo.
 - **Danh sách:** chạm một bài để phát. Bài đang phát có nền sáng. Cuộn thì phần đầu thu lại còn tên.
 - Thanh đang phát cao 84 ở đáy hai màn, chạm để mở màn nhạc; không có nhạc thì ẩn.
-- [Màn nhạc](giao-dien/anh/98-nhac-co-danh-sach.png) thêm nút ở x = 624 để xem danh sách đang phát, micro dời sang x = 184.
+- [Màn nhạc](giao-dien/anh/98-nhac-co-danh-sach.png) thêm nút ở x = 624 để xem danh sách đang phát, micro dời sang x = 184. Bài phát từ ô tìm kiếm, giọng nói, hoặc bài nối thêm sau khi hết danh sách thì không có danh sách, nên giữ như cũ.
 
 ### Hệ thống
 
@@ -356,6 +357,8 @@ Vùng `24,424` đến `696,696`, khe 14, bo góc 28.
 
 Vẽ theo bán kính `r`: đĩa `#1a1530`; ba vành `#3a3158` ở 0,88 r, 0,76 r, 0,64 r, nét 0,018 r; nhãn giữa 0,5 r chia hai màu theo đường lượn; lỗ giữa 0,07 r. Ở màn nhạc: tâm `490,164`, r = 292, tràn ra ngoài màn.
 
+Có ảnh bìa thì nhãn giữa là ảnh bìa. Nhãn quay khi có tiếng, 12 giây một vòng, và đứng lại khi dừng hoặc khi màn bị che. Áp dụng cho màn nhạc, ô nhạc, màn chờ và thanh đang phát.
+
 ### Nút ở màn nhạc
 
 Năm nút 100×100, tâm y = 652: xáo trộn x = 84, bài trước 212, phát/dừng 360 (nền sáng), bài sau 508, lặp một bài 636. Xáo trộn và lặp mờ 50 % khi tắt.
@@ -363,7 +366,7 @@ Năm nút 100×100, tâm y = 652: xáo trộn x = 84, bài trước 212, phát/d
 - Kéo hoặc chạm thanh tiến độ để tua: vùng chạm cao 56, thả tay mới tua.
 - "Bài trước" sau 3 giây đầu thì nghe lại từ đầu bài.
 - Hết bài thì sang bài kế; đang bật lặp thì phát lại bài đó.
-- Lệnh đi qua `demo_music()`. Khi có trình phát thật thì thay ở đây.
+- Lệnh đi qua `music_command()` trong `music_data.c`: tới trình phát thật, hoặc `demo_music()` ở chế độ demo.
 
 ### Icon
 
@@ -481,7 +484,7 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 | Chuyển màn, vào và ra màn chờ | `bloom.c`, gọi từ `screens.c` và `screensaver.c`; giữ ba ảnh cả màn, khoảng 6 MB, tới khi chạy xong | xong, chưa đo trên bo |
 | Cảnh kéo dài hai bên | `pano.c` | xong |
 | Phố ứng dụng | `apps.c` | xong; Thời tiết, Hẹn giờ và Cài đặt có dữ liệu thật |
-| Màn ghim, chọn ghim | `pins.c`; cột mức `gauge.c` dùng chung với Cài đặt | xong; nút nhạc mới chạy trong demo |
+| Màn ghim, chọn ghim | `pins.c`; cột mức `gauge.c` dùng chung với Cài đặt | xong |
 | Cảnh nền, mưa, chọn cảnh | `scene.c`; ảnh nhúng thẳng từ `assets/nen/` | xong |
 | Khu ô, đĩa nhạc | `tiles.c`, `disc.c`; dữ liệu ở `home_data.h` | xong, chưa có nguồn dữ liệu thật |
 | Lớp thoại, phụ đề | `talk.c`, `orb.c` | xong |
@@ -493,13 +496,13 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 | Hẹn giờ | `countdown.c` (dữ liệu, tối đa ba), `timer_screen.c` | xong |
 | Lời nhắc | `reminder.c` (dữ liệu, lặp lại, lưu; tối đa 16), `reminder_screen.c` | xong, lưu và reo ngay trên panel |
 | Lịch | `lunar.c` (âm lịch, can chi, ngày lễ), `calendar_screen.c` | xong |
-| Nhạc | `music.c` | xong, chỉ có dữ liệu demo |
-| Khám phá, danh sách nhạc | `music_explore.c`, `music_list.c`; thanh đang phát, đĩa và bìa ở `music_parts.c` | xong phần giao diện; dữ liệu mẫu ở `library.c` |
+| Nhạc, tìm bài | `music.c`, `music_search.c`; nối trình phát ở `music_data.c` | xong |
+| Khám phá, danh sách nhạc | `music_explore.c`, `music_list.c`; thanh đang phát, đĩa và bìa ở `music_parts.c` | xong; dữ liệu thật và mẫu ở `library.c` |
 | Trả lời bằng hình | `answer.c` | xong, mới được gọi từ demo |
 | Kịch bản demo | `demo.c` | bật bằng `VELA_DEMO` |
 | Xin chào, mã đăng ký, xong | `setup.c`; mảnh dùng chung ở `setup_parts.c` | xong |
 | Wi-Fi, địa chỉ server | `wifi_screen.c`, `server_screen.c`, `keyboard.c` | xong |
-| Màn chờ | `screensaver.c` | xong; nhạc mới có dữ liệu demo |
+| Màn chờ | `screensaver.c` | xong |
 
 `fonts_make()` nhớ tối đa 40 cỡ chữ, `icon_font()` nhớ 64 cỡ.
 
@@ -512,7 +515,7 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 | Thời tiết | xong, lấy từ Open-Meteo: `net/weather.c`, `forecast.c`, `weather_screen.c`, `place_screen.c`. Câu trả lời bằng giọng nói vẫn do server lo, có thể lệch số |
 | Hẹn giờ | đặt được ở màn hẹn giờ, màn ghim và bằng giọng nói; hết giờ có chuông |
 | Tin tức | server có, firmware chưa nhận; mới có số tin trong demo |
-| Nhạc | chưa có nguồn phát, có demo |
+| Khám phá và danh sách nhạc | xong, trừ nhóm Đã nghe |
 | Đổi âm lượng, mở màn, hẹn giờ bằng giọng nói | xong, qua [tool cho trợ lý](tool-thiet-bi.md) |
 
 Theo nguyên tắc 5, phần chưa có dữ liệu thì ẩn. Vì vậy có thể dựng giao diện trước, nối dữ liệu sau. Chưa chọn nơi hoặc chưa lấy được thời tiết thì chọn cảnh theo giờ, coi như trời quang, và ẩn nhiệt độ.

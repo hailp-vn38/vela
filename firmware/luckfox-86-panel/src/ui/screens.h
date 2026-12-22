@@ -13,7 +13,10 @@ extern const screen_t screen_home, screen_music, screen_settings, screen_wifi, s
 extern const screen_t screen_weather, screen_place, screen_timer, screen_calendar, screen_reminder;
 extern const screen_t screen_system;           /* cài đặt chi tiết; mở bằng system_open() */
 void system_open(void);
-extern const screen_t screen_explore, screen_music_list;      /* khám phá, danh sách bài (mở bằng list_open); hiện chỉ có dữ liệu demo */
+extern const screen_t screen_music_search;     /* gõ tên bài, chọn trong các bài tìm được */
+extern const screen_t screen_explore, screen_music_list;      /* khám phá, danh sách bài (mở bằng list_open) */
+void music_open(void);                        /* màn nhạc; chưa có bài thì mở màn Khám phá */
+void music_search_show(void);                 /* hiện kết quả của player_search() vừa gọi */
 void place_open(const screen_t *from);        /* màn chọn nơi; from: màn quay về, NULL = màn chính */
 void weather_open(void);                      /* màn thời tiết; chưa chọn nơi thì mở màn chọn nơi */
 extern const screen_t screen_pick;             /* chọn ghim, xem pins.h */

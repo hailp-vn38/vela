@@ -19,7 +19,7 @@ static unsigned generation;                   /* tăng khi abort: luồng phát 
 static atomic_int volume = -1, level;
 static void (*done)(void);
 
-static void scale(int16_t *s, int n)
+void speaker_scale(int16_t *s, int n)
 {
     int v = speaker_volume();
     for (int i = 0; i < n; i++) s[i] = (int16_t)(s[i] * v / 100);
@@ -48,12 +48,12 @@ static void play_turn(OpusDecoder *dec, unsigned gen)
     int16_t pcm[SPK_FRAME * 2];               /* Opus cho phép tới 120 ms mỗi gói */
     opus_decoder_ctl(dec, OPUS_RESET_STATE);
     mic_wait_closed();                        /* I2S của bo dùng chung xung nhịp: 16 kHz và 24 kHz không mở cùng lúc được */
-    bool ok = pcm_out_open();
+    bool ok = pcm_out_open(SPK_RATE);
     for (int n; (n = next_packet(gen, pkt)) > 0; ) {
         int s = opus_decode(dec, pkt, n, pcm, SPK_FRAME * 2, 0);
         if (s <= 0 || !ok) continue;          /* loa hỏng: vẫn rút hết hàng đợi để phiên không kẹt */
         level = pcm_level(pcm, s);            /* trước khi chỉnh âm lượng */
-        scale(pcm, s);
+        speaker_scale(pcm, s);
         ok = pcm_out_write(pcm, s);
     }
     pcm_out_close();

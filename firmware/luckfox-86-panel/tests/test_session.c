@@ -1,5 +1,6 @@
 /* Chạy luồng phiên thật với server giả (mock_server.py) và thiết bị âm thanh giả */
 #include "pcm.h"
+#include "player.h"
 #include "storage.h"
 #include "voice.h"
 #include "wake_word.h"
@@ -10,13 +11,13 @@
 #include <string.h>
 #include <unistd.h>
 
-static atomic_int chimes, chime_peak, samples_out, mic_open, mic_broken, both_open;
+static atomic_int chimes, chime_peak, samples_out, out_open, mic_open, mic_broken, both_open;
 static atomic_int say_wake, loud = -1;            /* loud: số khung còn có tiếng, sau đó im lặng; -1 = luôn có tiếng */
 
 /* I2S của bo dùng chung xung nhịp: micro 16 kHz và loa 24 kHz không được mở cùng lúc */
-bool pcm_out_open(void) { if (mic_open) both_open = 1; return true; }
+bool pcm_out_open(int rate) { (void)rate; if (mic_open) both_open = 1; out_open++; return true; }
 bool pcm_out_write(const int16_t *s, int n) { (void)s; samples_out += n; usleep(10000); return true; }
-void pcm_out_close(void) {}
+void pcm_out_close(void) { out_open--; }
 void pcm_out_abort(void) {}
 void pcm_chime(const int16_t *s, int n)
 {
@@ -25,7 +26,7 @@ void pcm_chime(const int16_t *s, int n)
     chime_peak = peak;
     chimes++;
 }
-bool pcm_in_open(void) { mic_open++; return !mic_broken; }
+bool pcm_in_open(void) { if (out_open) both_open = 1; mic_open++; return !mic_broken; }
 void pcm_in_close(void) { mic_open--; }
 bool pcm_in_read(int16_t *s, int n)
 {
@@ -81,6 +82,44 @@ static void expect_link(voice_link_t want, const char *part)
     for (int i = 0; i < 2000; i++) { if (voice_link(t, sizeof(t)) == want && strstr(t, part)) return; usleep(5000); }
     printf("FAIL: chờ link %d \"%s\", đang là %d \"%s\"\n", want, part, voice_link(NULL, 0), t);
     exit(1);
+}
+
+static void hear_music(const char *what)
+{
+    int from = samples_out;
+    for (int i = 0; i < 600 && samples_out < from + MUSIC_RATE / 10; i++) usleep(5000);
+    check(samples_out >= from + MUSIC_RATE / 10 && voice_get(NULL, 0) == VOICE_IDLE, what);
+}
+
+/* Nhạc (fake_music_player.py) nhường loa cho phiên thoại */
+static void music(void)
+{
+    track_t t = { .id = "mua", .title = "mua" };
+    voice_set_wake(true);
+    for (int i = 0; i < 200 && !mic_open; i++) usleep(5000);
+    player_play(&t);
+    hear_music("phát nhạc khi đang chờ từ đánh thức");
+    check(!mic_open, "phát nhạc thì đóng micro");
+    voice_tap();
+    reach(VOICE_LISTENING, "chạm để nói khi đang có nhạc");
+    check(!out_open, "nghe thì nhạc im");
+    reach(VOICE_SPEAKING, "trả lời khi có nhạc đang chờ");
+    player_play_query("nang");
+    reach(VOICE_IDLE, "nhờ mở nhạc thì đọc xong là hết phiên");
+    hear_music("hết phiên thì phát bài vừa nhờ");
+    player_t p;
+    player_get(&p);
+    check(!strcmp(p.track.title, "Bài nang"), "đúng bài vừa nhờ");
+    voice_tap();
+    reach(VOICE_LISTENING, "gọi lần nữa");
+    voice_tap();
+    hear_music("kết thúc phiên thì nhạc phát tiếp");
+    player_stop();
+    for (int i = 0; i < 200 && !mic_open; i++) usleep(5000);
+    check(mic_open == 1, "tắt nhạc thì lại chờ từ đánh thức");
+    voice_set_wake(false);
+    for (int i = 0; i < 200 && mic_open; i++) usleep(5000);
+    check(!both_open, "micro và loa không mở cùng lúc khi có nhạc");
 }
 
 int main(void)
@@ -150,6 +189,8 @@ int main(void)
     voice_tap();
     reach(VOICE_IDLE, "kết thúc phiên có tool");
     unsetenv("VELA_DEVICE_ID");
+
+    music();
 
     mic_broken = 1;
     voice_tap(); expect_notice(FAULT_MIC, "micro");

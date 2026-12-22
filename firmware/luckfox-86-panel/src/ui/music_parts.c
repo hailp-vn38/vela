@@ -1,11 +1,12 @@
 #include "music_parts.h"
-#include "demo.h"
 #include "disc.h"
 #include "home_data.h"
+#include "music_catalog.h"
 #include "screens.h"
 #include "setup.h"
 #include "widgets.h"
 #include <math.h>
+#include <stdio.h>
 
 #define COVER(n) extern const unsigned char cover_##n##_data[], cover_small_##n##_data[]; extern const size_t cover_##n##_size, cover_small_##n##_size;
 COVER(1) COVER(2) COVER(3) COVER(4) COVER(5) COVER(6) COVER(7)
@@ -42,8 +43,70 @@ lv_obj_t *disc_picture(lv_obj_t *p, int x, int y, int d, int from, int w, uint32
     return img;
 }
 
-lv_obj_t *cover_picture(lv_obj_t *p, int x, int y, int cover, bool small)
+/* Ảnh bìa đã tải về, co lại còn side×side; NULL nếu không đọc được */
+static uint32_t *read_art(const char *path, int side)
 {
+    enum { S = CATALOG_ART };
+    FILE *f = path && path[0] ? fopen(path, "rb") : NULL;
+    if (!f) return NULL;
+    uint32_t *all = lv_malloc(S * S * 4), *px = side == S ? all : lv_malloc((size_t)side * side * 4);
+    bool ok = all && px && fread(all, S * S * 4, 1, f) == 1;
+    fclose(f);
+    if (ok && px != all) disc_scale(px, side, all, S);
+    if (px != all) lv_free(all);
+    if (!ok) { lv_free(px); return NULL; }
+    return px;
+}
+
+lv_obj_t *artist_picture(lv_obj_t *p, int x, int y, int d, const album_t *a)
+{
+    lv_obj_t *img = disc_picture(p, x, y, d, 0, d, a->color, a->accent);
+    const lv_image_dsc_t *dsc = lv_image_get_src(img);
+    uint32_t *art = dsc ? read_art(a->art, CATALOG_ART) : NULL;
+    if (art) disc_label((uint32_t *)dsc->data, d, d, (float)d / 2, (float)d / 2, (float)d * 0.36f, art, CATALOG_ART, 0, 100);
+    lv_free(art);
+    return img;
+}
+
+/* Bìa thật: bo góc như các bìa vẽ sẵn */
+static lv_obj_t *art_picture(lv_obj_t *p, const album_t *a, int side)
+{
+    int r = side / 16;
+    uint32_t *px = read_art(a->art, side);
+    lv_image_dsc_t *dsc = px ? lv_malloc(sizeof(*dsc)) : NULL;
+    if (!dsc) {
+        lv_free(px);
+        lv_obj_t *o = box(p, side, side, lv_color_hex(a->accent));
+        lv_obj_set_style_radius(o, r, 0);
+        lv_obj_remove_flag(o, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_center(lbl(o, icon_font(170), MUSIC_DARK, 0, 0, icon_utf8("music")));
+        return o;
+    }
+    for (int j = 0; j < r; j++)
+        for (int i = 0; i < r; i++) {
+            float dx = (float)(r - i) - 0.5f, dy = (float)(r - j) - 0.5f, k = LV_CLAMP(0.0f, (float)r - sqrtf(dx * dx + dy * dy) + 0.5f, 1.0f);
+            uint32_t keep = (uint32_t)(k * 255) << 24 | 0xffffff;
+            px[j * side + i] &= keep;
+            px[j * side + side - 1 - i] &= keep;
+            px[(side - 1 - j) * side + i] &= keep;
+            px[(side - 1 - j) * side + side - 1 - i] &= keep;
+        }
+    *dsc = (lv_image_dsc_t){ .header = { .magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_ARGB8888, .w = side, .h = side, .stride = side * 4 },
+                             .data_size = (uint32_t)(side * side * 4), .data = (uint8_t *)px };
+    lv_obj_t *img = lv_image_create(p);
+    lv_image_set_src(img, dsc);
+    lv_obj_add_event_cb(img, free_disc, LV_EVENT_DELETE, dsc);
+    return img;
+}
+
+lv_obj_t *cover_picture(lv_obj_t *p, int x, int y, const album_t *a, bool small)
+{
+    int cover = a->cover;
+    if (!cover) {
+        lv_obj_t *o = art_picture(p, a, small ? 216 : 320);
+        lv_obj_set_pos(o, x, y);
+        return o;
+    }
 #define ROW(n) { { cover_##n##_data, &cover_##n##_size }, { cover_small_##n##_data, &cover_small_##n##_size } }
     static const struct { const unsigned char *data; const size_t *size; } PNG[7][2] = { ROW(1), ROW(2), ROW(3), ROW(4), ROW(5), ROW(6), ROW(7) };
     lv_obj_t *img = setup_picture(p, PNG[cover - 1][small].data, *PNG[cover - 1][small].size, true);
@@ -57,7 +120,7 @@ static void open_player(lv_event_t *e) { (void)e; screen_open(&screen_music); }
 
 static void press(lv_event_t *e)
 {
-    demo_music((music_cmd_t)(intptr_t)lv_event_get_user_data(e), 0);
+    music_command((music_cmd_t)(intptr_t)lv_event_get_user_data(e), 0);
     minibar_update();
 }
 
@@ -106,6 +169,7 @@ bool minibar_update(void)
         color = home_data.music.color ^ home_data.music.accent << 1;
         if (disc) lv_obj_delete(disc);
         disc = disc_picture(bar, 24, 14, 60, 0, 60, home_data.music.color, home_data.music.accent);
+        music_label(disc, 30, 30, 15, 100);
     }
     int length = LV_MAX(home_data.music.length, 1);
     lv_obj_set_width(line, 720 * LV_CLAMP(0, music_played(), length) / length);

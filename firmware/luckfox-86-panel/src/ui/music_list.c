@@ -1,5 +1,4 @@
 /* Danh sách nhạc: phần đầu có bìa và nút phát, bên dưới là các bài. Cuộn thì phần đầu thu lại còn tên. Thiết kế: docs/giao-dien.md */
-#include "demo.h"
 #include "home_data.h"
 #include "music_parts.h"
 #include "screens.h"
@@ -9,19 +8,12 @@
 #define BAR 92                                /* phần đầu lúc đã thu lại */
 #define ROW 92
 
-static lv_obj_t *page, *view, *name, *play, *play_icon, *play_text, *shuffle, *bars, *bar[4], *mic_btn;
+static lv_obj_t *root, *page, *view, *name, *play, *play_icon, *play_text, *shuffle, *bars, *bar[4], *mic_btn;
 static lv_timer_t *timer;
 static const album_t *album;
 static bool jump;                             /* mở ra thì cuộn tới bài đang phát */
+static int count;                             /* số dòng đang có; -1 đang tải, -2 không tải được */
 static int lit;                               /* dòng đang tô sáng; -1: không có */
-
-/* Bài đang phát nằm ở dòng nào của danh sách này; -1: đang phát thứ khác */
-static int current(void)
-{
-    int at;
-    const album_t *l = demo_list(&at);
-    return l && l->kind == album->kind && !lv_strcmp(l->name, album->name) ? at : -1;
-}
 
 static lv_obj_t *row_of(int i) { return lv_obj_get_child(view, i + 1); }      /* con đầu tiên là phần đầu */
 
@@ -36,7 +28,7 @@ static void light(int i, bool on)
 static void refresh(void)
 {
     static const uint8_t H[4][4] = { { 14, 30, 20, 26 }, { 24, 16, 30, 12 }, { 30, 22, 12, 20 }, { 18, 28, 24, 32 } };
-    int now = current();
+    int now = library_current(album);
     bool playing = now >= 0 && !home_data.music.paused, mix = now >= 0 && home_data.music.shuffle;
     if (now != lit) {
         if (lit >= 0) light(lit, false);
@@ -54,9 +46,15 @@ static void refresh(void)
     lv_obj_set_height(view, minibar_update() ? 720 - MINI_H : 720);
 }
 
+static void build(void);
+
 static void tick(lv_timer_t *t)
 {
     (void)t;
+    if (count != library_count(album)) {      /* các bài vừa tải xong */
+        lv_obj_delete(page);
+        build();
+    }
     wake_mic_update(mic_btn);
     refresh();
 }
@@ -66,25 +64,25 @@ static void scrolled(lv_event_t *e) { (void)e; show(name, lv_obj_get_scroll_y(vi
 
 static void press_row(lv_event_t *e)
 {
-    demo_play_list(album, (int)(intptr_t)lv_event_get_user_data(e));
+    library_play(album, (int)(intptr_t)lv_event_get_user_data(e));
     refresh();
 }
 
 static void press_play(lv_event_t *e)
 {
     (void)e;
-    if (current() >= 0) demo_music(MUSIC_PAUSE, 0);
-    else demo_play_list(album, 0);
+    if (library_current(album) >= 0) music_command(MUSIC_PAUSE, 0);
+    else library_play(album, 0);
     refresh();
 }
 
 static void press_shuffle(lv_event_t *e)
 {
     (void)e;
-    if (current() >= 0) demo_music(MUSIC_SHUFFLE, 0);
-    else {
-        demo_play_list(album, (int)lv_rand(0, (uint32_t)album->count - 1));
-        if (!home_data.music.shuffle) demo_music(MUSIC_SHUFFLE, 0);
+    if (library_current(album) >= 0) music_command(MUSIC_SHUFFLE, 0);
+    else if (count > 0) {
+        if (!home_data.music.shuffle) music_command(MUSIC_SHUFFLE, 0);
+        library_play(album, (int)lv_rand(0, (uint32_t)count - 1));
     }
     refresh();
 }
@@ -103,10 +101,10 @@ static void create_head(void)
 {
     lv_obj_t *h = box(view, 720, HEAD, lv_color_hex(album->color));
     lv_obj_set_style_radius(h, 0, 0);
-    if (album->kind == ALBUM_ARTIST) disc_picture(h, 464, 92, 224, 0, 224, album->color, album->accent);
+    if (album->kind == ALBUM_ARTIST) artist_picture(h, 464, 92, 224, album);
     else {
         disc_picture(h, 416, 98, 204, 0, 70, album->color, album->accent);
-        cover_picture(h, 472, 92, album->cover, true);
+        cover_picture(h, 472, 92, album, true);
     }
     const lv_font_t *f = fonts_make(42);      /* tối đa hai dòng, dòng cuối luôn sát dòng phụ */
     lv_point_t size;
@@ -116,7 +114,10 @@ static void create_head(void)
     lv_obj_set_style_text_letter_space(l, -1, 0);
     lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
     lv_obj_set_size(l, 360, high);
-    lv_obj_set_style_text_opa(text_at(h, FONT_BODY, MUSIC_INK, 41, 226, album->sub), 204, 0);
+    l = text_at(h, FONT_BODY, MUSIC_INK, 41, 226, album->sub);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+    lv_obj_set_size(l, 360, FONT_BODY->line_height);
+    lv_obj_set_style_text_opa(l, 204, 0);
 
     play = pill(h, 40, 164, press_play);
     play_icon = lbl(play, icon_font(40), MUSIC_DARK, 22, 14, "");
@@ -135,7 +136,7 @@ static lv_obj_t *cell(lv_obj_t *p, const lv_font_t *f, int x, int y, int w, cons
 
 static void create_row(int i)
 {
-    const song_t *s = &library_song[album->songs[i]];
+    song_t s = library_song_at(album, i);
     char text[16];
     lv_obj_t *r = box(view, 720, ROW, MUSIC_INK), *l;
     lv_obj_set_pos(r, 0, HEAD + i * ROW);
@@ -146,17 +147,18 @@ static void create_row(int i)
     l = cell(r, fonts_make(28), 28, (ROW - fonts_make(28)->line_height) / 2, 52, text);
     lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_opa(l, 153, 0);
-    cell(r, FONT_TITLE, 100, 42 - (FONT_TITLE->line_height - FONT_TITLE->base_line), 470, s->title);
-    lv_obj_set_style_text_opa(cell(r, fonts_make(22), 100, 73 - (fonts_make(22)->line_height - fonts_make(22)->base_line), 470, s->artist), 179, 0);
-    lv_snprintf(text, sizeof(text), "%d:%02d", s->length / 60, s->length % 60);
+    cell(r, FONT_TITLE, 100, 42 - (FONT_TITLE->line_height - FONT_TITLE->base_line), 470, s.title);
+    lv_obj_set_style_text_opa(cell(r, fonts_make(22), 100, 73 - (fonts_make(22)->line_height - fonts_make(22)->base_line), 470, s.artist), 179, 0);
+    lv_snprintf(text, sizeof(text), s.length ? "%d:%02d" : "", s.length / 60, s.length % 60);
     l = cell(r, FONT_BODY, 588, (ROW - FONT_BODY->line_height) / 2, 100, text);
     lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_RIGHT, 0);
     lv_obj_set_style_text_opa(l, 179, 0);
     light(i, false);
 }
 
-static void create(lv_obj_t *root)
+static void build(void)
 {
+    count = library_count(album);
     page = box(root, 720, 720, MUSIC_DARK);
     lv_obj_set_style_radius(page, 0, 0);
     lv_obj_set_style_text_color(page, MUSIC_INK, 0);
@@ -167,7 +169,8 @@ static void create(lv_obj_t *root)
     lv_obj_remove_flag(view, LV_OBJ_FLAG_SCROLL_ELASTIC);
     lv_obj_add_event_cb(view, scrolled, LV_EVENT_SCROLL, NULL);
     create_head();
-    for (int i = 0; i < album->count; i++) create_row(i);
+    for (int i = 0; i < count; i++) create_row(i);
+    if (count < 0) text_at(view, FONT_TITLE, MUSIC_INK, 40, HEAD + 60, count == -1 ? "Đang tải các bài" : "Chưa tải được, kiểm tra Wi-Fi rồi mở lại");
     bars = box(view, 34, 34, MUSIC_DARK);
     lv_obj_set_x(bars, 37);
     lv_obj_set_style_bg_opa(bars, 0, 0);
@@ -191,9 +194,15 @@ static void create(lv_obj_t *root)
     refresh();
     if (jump && lit > 0) {
         lv_obj_update_layout(view);
-        lv_obj_scroll_to_y(view, LV_MIN(HEAD + (lit - 1) * ROW - BAR, HEAD + album->count * ROW - lv_obj_get_height(view)), LV_ANIM_OFF);
+        lv_obj_scroll_to_y(view, LV_MIN(HEAD + (lit - 1) * ROW - BAR, HEAD + count * ROW - lv_obj_get_height(view)), LV_ANIM_OFF);
     }
     refresh();
+}
+
+static void create(lv_obj_t *parent)
+{
+    root = parent;
+    build();
     timer = lv_timer_create(tick, 200, NULL);
 }
 
@@ -201,8 +210,8 @@ static void destroy(void) { lv_timer_delete(timer); }
 
 void list_open(const album_t *a)
 {
-    album = a;
-    jump = current() >= 0;
+    album = library_open(a);
+    jump = library_current(album) >= 0;
     screen_open(&screen_music_list);
 }
 

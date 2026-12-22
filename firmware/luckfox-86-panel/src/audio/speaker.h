@@ -13,4 +13,5 @@ bool speaker_idle(void);                      /* không còn gì để phát */
 int  speaker_level(void);                     /* độ to 0..100 của tiếng đang phát */
 int  speaker_volume(void);                    /* 0..100 */
 void speaker_set_volume(int pct, bool save);
+void speaker_scale(int16_t *s, int n);        /* chỉnh theo âm lượng */
 #endif

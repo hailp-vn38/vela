@@ -8,6 +8,7 @@
 #include <poll.h>
 #include <pthread.h>
 #include <signal.h>
+#include <stdio.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -73,12 +74,14 @@ void pcm_chime(const int16_t *s, int n)
     pthread_mutex_unlock(&chime_mu);
 }
 
-bool pcm_out_open(void)
+bool pcm_out_open(int rate)
 {
+    char hz[8];
+    snprintf(hz, sizeof(hz), "%d", rate);
     pthread_mutex_lock(&chime_mu);
     chime_stop();
     pthread_mutex_unlock(&chime_mu);
-    char *argv[] = { "aplay", "-q", "-t", "raw", "-f", "S16_LE", "-r", "24000", "-c", "1",
+    char *argv[] = { "aplay", "-q", "-t", "raw", "-f", "S16_LE", "-r", hz, "-c", "1",
                      "--buffer-time=120000", "--period-time=20000", "-", NULL };
     child_t c = spawn(argv, 0);
     if (c.pid) {

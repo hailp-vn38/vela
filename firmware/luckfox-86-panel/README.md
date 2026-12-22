@@ -10,6 +10,7 @@ Cần Docker, và bo cắm USB (`adb`) hoặc cùng mạng (SSH).
 
 ```bash
 scripts/build-board.sh                     # tải thư viện, biên dịch chéo
+scripts/build-music.sh                     # trình phát nhạc, bỏ qua cũng được
 scripts/install.sh                         # qua ADB
 scripts/install.sh --ssh 192.168.1.50      # hoặc qua SSH
 ```

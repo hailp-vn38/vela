@@ -1,6 +1,5 @@
 #include "apps.h"
 #include "countdown.h"
-#include "demo.h"
 #include "forecast.h"
 #include "home_data.h"
 #include "lunar.h"
@@ -44,7 +43,7 @@ static bool status(int i, char *text, size_t cap)
 {
     text[0] = 0;
     switch (i) {
-    case 0: lv_strlcpy(text, home_data.music.title, cap); return demo_on();      /* kho nhạc mới có ở chế độ demo */
+    case 0: lv_strlcpy(text, home_data.music.title, cap); return true;
     case 1:
         if (home_data.weather.on) lv_snprintf(text, cap, "%d° %s", home_data.weather.temp, home_data.weather.text);
         else lv_strlcpy(text, forecast_place(text, cap) ? "Chưa có số" : "Chọn nơi", cap);

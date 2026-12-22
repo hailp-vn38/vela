@@ -5,6 +5,7 @@
 #include "cJSON.h"
 #include "countdown.h"
 #include "lunar.h"
+#include "player.h"
 #include "protocol.h"
 #include "reminder.h"
 #include "speaker.h"
@@ -105,7 +106,7 @@ static char *set_brightness(const cJSON *args)
 /* Các màn trợ lý được mở; id có trong bảng của device_panel.c */
 static const struct { const char *id, *name; } SCREEN[] = {
     { "home", "màn chính" }, { "apps", "màn ứng dụng" }, { "pins", "màn ghim" }, { "weather", "màn thời tiết" }, { "timer", "màn hẹn giờ" },
-    { "calendar", "màn lịch" }, { "reminder", "màn lời nhắc" }, { "settings", "màn cài đặt" } };
+    { "calendar", "màn lịch" }, { "reminder", "màn lời nhắc" }, { "music", "màn nhạc" }, { "settings", "màn cài đặt" } };
 #define SCREENS (sizeof(SCREEN) / sizeof(*SCREEN))
 
 static void add_screens(cJSON *schema)
@@ -141,6 +142,105 @@ static char *set_wake_word(const cJSON *args)
     if (bool_arg(args, "enabled", &on) != ARG_OK) return FAIL("enabled phải là true hoặc false.");
     voice_set_wake(on);
     return say(on ? "Đã bật từ đánh thức." : "Đã tắt từ đánh thức. Muốn gọi thì chạm nút micro trên màn hình.");
+}
+
+/* ---- nhạc ---- */
+
+#define MUSIC_WAIT_S 8                        /* server bỏ một lần gọi tool sau thời gian dài hơn thế này */
+
+/* Tool phải đợi mạng: trả NULL, rồi device_tools_poll() gọi hàm này tới khi có câu trả lời */
+static char *(*waiting)(bool late);
+static struct timespec wait_from;
+static char music_query[96];
+
+static char *wait_for(char *(*poll)(bool late))
+{
+    waiting = poll;
+    clock_gettime(CLOCK_MONOTONIC, &wait_from);
+    return NULL;
+}
+
+static bool music_query_arg(const cJSON *args)
+{
+    const char *given = str_arg(args, "query");
+    music_query[0] = 0;
+    if (given) utf8_append(music_query, sizeof(music_query), given);
+    return music_query[strspn(music_query, " ")];
+}
+
+static char *music_found(bool late)
+{
+    track_t t[PLAYER_FOUND];
+    char length[16];
+    int n = player_found(t);
+    if (n == -1 && !late) return NULL;
+    if (n < 0) return FAIL("Chưa tìm được nhạc, kiểm tra kết nối mạng.");
+    if (!n) return FAIL("Không tìm thấy bài nào cho \"%s\".", music_query);
+    cJSON *o = cJSON_CreateObject(), *list = cJSON_AddArrayToObject(o, "songs");
+    for (int i = 0; i < n; i++) {
+        cJSON *s = cJSON_CreateObject();
+        cJSON_AddNumberToObject(s, "number", i + 1);
+        cJSON_AddStringToObject(s, "title", t[i].title);
+        cJSON_AddStringToObject(s, "artist", t[i].artist);
+        snprintf(length, sizeof(length), "%d:%02d", t[i].seconds / 60, t[i].seconds % 60);
+        if (t[i].seconds) cJSON_AddStringToObject(s, "length", length);
+        cJSON_AddItemToArray(list, s);
+    }
+    return print(o);
+}
+
+static char *search_music(const cJSON *args)
+{
+    if (!music_query_arg(args)) return FAIL("Cần query: tên bài, ca sĩ hoặc loại nhạc.");
+    player_search(music_query);
+    panel_music_found();
+    return wait_for(music_found);
+}
+
+static char *music_chosen(bool late)
+{
+    player_t p;
+    player_get(&p);
+    if (p.error[0]) return FAIL("%s.", p.error);
+    if (!p.on) return FAIL("Nhạc vừa bị tắt trên màn hình.");
+    if (p.track.id[0]) return say("Sẽ phát \"%s\" của %s khi cuộc trò chuyện kết thúc.", p.track.title, p.track.artist);
+    return late ? say("Vẫn đang tìm \"%s\". Tìm được thì sẽ phát khi cuộc trò chuyện kết thúc.", music_query) : NULL;
+}
+
+static char *play_music(const cJSON *args)
+{
+    track_t t[PLAYER_FOUND];
+    int number = 0;
+    arg_t a = int_arg(args, "number", 1, PLAYER_FOUND, &number);
+    if (a != ARG_NONE) {
+        int n = player_found(t);
+        if (n <= 0) return FAIL("Chưa có kết quả tìm nào. Dùng self.music.search trước, hoặc truyền query.");
+        if (a == ARG_BAD || number > n) return FAIL("number phải từ 1 đến %d.", n);
+        player_play(&t[number - 1]);
+        panel_music();
+        return music_chosen(true);
+    }
+    if (!music_query_arg(args)) return FAIL("Cần query (tên bài, ca sĩ hoặc loại nhạc) hoặc number.");
+    player_play_query(music_query);
+    panel_music();
+    return wait_for(music_chosen);
+}
+
+static char *control_music(const cJSON *args)
+{
+    const char *action = str_arg(args, "action");
+    player_t p;
+    player_get(&p);
+    if (!action) action = "";
+    bool resume = !strcmp(action, "resume"), next = !strcmp(action, "next"), previous = !strcmp(action, "previous");
+    if (!resume && !next && !previous && strcmp(action, "pause") && strcmp(action, "stop")) return FAIL("action phải là một trong: pause, resume, next, previous, stop.");
+    if (!p.on) return FAIL("Không có bài nào đang mở. Dùng self.music.play để mở nhạc.");
+    if (next || previous) player_skip(next ? 1 : -1);
+    else if (!strcmp(action, "stop")) player_stop();
+    else player_pause(!resume);
+    if (next) return say("Đã chuyển bài.");
+    if (previous) return say("Đã lùi bài.");
+    return say(resume ? "Nhạc sẽ phát tiếp khi cuộc trò chuyện kết thúc." : !strcmp(action, "stop") ? "Đã tắt nhạc." : "Đã tạm dừng nhạc.");
 }
 
 /* Nối vào câu trả lời khi thay đổi chỉ nằm trong bộ nhớ */
@@ -508,6 +608,15 @@ static char *get_status(const cJSON *args)
     cJSON_AddBoolToObject(wifi, "connected", on);
     if (on) cJSON_AddStringToObject(wifi, "signal", dbm >= -60 ? "strong" : dbm >= -70 ? "medium" : "weak");
     cJSON_AddStringToObject(o, "screen", panel_screen());
+    player_t p;
+    player_get(&p);
+    if (p.on) {
+        cJSON *m = cJSON_AddObjectToObject(o, "music");
+        cJSON_AddStringToObject(m, "title", p.track.title);
+        cJSON_AddStringToObject(m, "artist", p.track.artist);
+        cJSON_AddBoolToObject(m, "paused", p.paused);
+        if (p.error[0]) cJSON_AddStringToObject(m, "problem", p.error);
+    } else cJSON_AddNullToObject(o, "music");
     cJSON *list = cJSON_AddArrayToObject(o, "timers");
     for (int i = 0; i < COUNTDOWNS; i++) {
         if (!countdown[i].on) continue;
@@ -647,7 +756,7 @@ static char *look_up_day(const cJSON *args)
 
 static const struct { const char *name, *description, *schema; char *(*run)(const cJSON *args); } TOOL[] = {
     { "self.get_device_status",
-      "Current state of this panel: volume, brightness, wake word, Wi-Fi signal, open screen, running timers with their ids and seconds left, "
+      "Current state of this panel: volume, brightness, wake word, Wi-Fi signal, open screen, music, running timers with their ids and seconds left, "
       "and any ringing alert. Use it to answer questions about the panel, including how long a timer has left.",
       OBJECT(""), get_status },
     { "self.audio_speaker.set_volume",
@@ -689,6 +798,17 @@ static const struct { const char *name, *description, *schema; char *(*run)(cons
     { "self.wake_word.set_enabled",
       "Turn listening for the wake word on or off. When it is off, the user has to tap the microphone to talk.",
       NEEDS("enabled", BOOL("enabled")), set_wake_word },
+    { "self.music.search",
+      "Search YouTube Music and show up to 5 songs on this panel, without playing. Use it when the user wants to see or choose songs. "
+      "Then call self.music.play with the `number` they pick.",
+      NEEDS("query", STR("query", "Title, artist, or a mood.")), search_music },
+    { "self.music.play",
+      "Play a song on this panel, followed by similar songs. Pass `query` with what the user asked for (title, artist, or a mood) to play the best match, "
+      "or `number` to play a result of self.music.search. "
+      "Music only starts once this conversation ends, so answer in a few words and also call `handle_exit_intent` in the same turn.",
+      OBJECT(STR("query", "For example \\\"Lạc Trôi Sơn Tùng\\\".") "," INT("number", 1, 5)), play_music },
+    { "self.music.control", "Pause, resume, skip or stop the music on this panel. `action`: pause, resume, next, previous, stop. Music is silent while you talk.",
+      NEEDS("action", "\"action\":{\"type\":\"string\",\"enum\":[\"pause\",\"resume\",\"next\",\"previous\",\"stop\"]}"), control_music },
     { "self.weather.get", "Forecast for the place set on this panel: `day` 0 is today, up to 7 days ahead. It cannot look up other places.",
       OBJECT(INT("day", 0, 7)), get_weather },
     { "self.calendar.lookup",
@@ -719,8 +839,19 @@ char *device_tools_run(const char *name, const char *args, bool *error)
     cJSON *a = cJSON_Parse(args);
     char *text = NULL;
     for (size_t i = 0; !text && i < TOOLS; i++) if (!strcmp(name, TOOL[i].name)) text = TOOL[i].run(a);
-    if (!text) text = FAIL("Panel không có tool này.");
+    if (!text && !waiting) text = FAIL("Panel không có tool này.");
     cJSON_Delete(a);
+    *error = failed;
+    return text;
+}
+
+char *device_tools_poll(bool *error)
+{
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    failed = false;
+    char *text = waiting(now.tv_sec - wait_from.tv_sec >= MUSIC_WAIT_S);
+    if (text) waiting = NULL;
     *error = failed;
     return text;
 }

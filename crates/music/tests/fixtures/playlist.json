@@ -1,0 +1,105 @@
+{
+  "header": {
+    "musicResponsiveHeaderRenderer": {
+      "title": {
+        "runs": [
+          {
+            "text": "Tổng hợp Sơn Tùng M-TP"
+          }
+        ]
+      }
+    }
+  },
+  "contents": {
+    "contents": [
+      {
+        "musicShelfRenderer": {
+          "contents": [
+            {
+              "musicResponsiveListItemRenderer": {
+                "thumbnail": {
+                  "musicThumbnailRenderer": {
+                    "thumbnail": {
+                      "thumbnails": [
+                        {
+                          "url": "https://i.ytimg.com/vi/FN7ALfpGxiI/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3kvmn_MojuFWG2YZx-bPhoAdeb4Qw",
+                          "width": 400,
+                          "height": 225
+                        }
+                      ]
+                    }
+                  }
+                },
+                "flexColumns": [
+                  {
+                    "musicResponsiveListItemFlexColumnRenderer": {
+                      "text": {
+                        "runs": [
+                          {
+                            "text": "Nơi này có anh",
+                            "navigationEndpoint": {
+                              "watchEndpoint": {
+                                "videoId": "FN7ALfpGxiI",
+                                "playlistId": "PLW4XEF-pjOXCHSJZf4eYK2P3gOxL6GOsC"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "musicResponsiveListItemFlexColumnRenderer": {
+                      "text": {
+                        "runs": [
+                          {
+                            "text": "Sơn Tùng M-TP",
+                            "navigationEndpoint": {
+                              "browseEndpoint": {
+                                "browseId": "UC3muIvzjhubNpJ4Pn_0kCQw",
+                                "browseEndpointContextSupportedConfigs": {
+                                  "browseEndpointContextMusicConfig": {
+                                    "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "musicResponsiveListItemFlexColumnRenderer": {
+                      "text": {}
+                    }
+                  }
+                ],
+                "fixedColumns": [
+                  {
+                    "musicResponsiveListItemFixedColumnRenderer": {
+                      "text": {
+                        "runs": [
+                          {
+                            "text": "4:39"
+                          }
+                        ]
+                      },
+                      "size": "MUSIC_RESPONSIVE_LIST_ITEM_FIXED_COLUMN_SIZE_SMALL"
+                    }
+                  }
+                ],
+                "playlistItemData": {
+                  "playlistSetVideoId": "56B44F6D10557CC6",
+                  "videoId": "FN7ALfpGxiI",
+                  "voteSortValue": 1767434415
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "continuation": "4qmFsgI0EiRWTFBMVzRYRUYtcGpPWENIU0paZjRlWUsyUDNnT3hMNkdPc0MaDGtnRURDTTBHOEFFQQ%3D%3D"
+}

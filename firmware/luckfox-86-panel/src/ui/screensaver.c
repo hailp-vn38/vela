@@ -140,6 +140,7 @@ static void draw_music(const char *now)
     disc_color = home_data.music.color;
     disc_render(disc_px, DISC, DISC, DISC - 80, DISC - 80, 470, dim(disc_color, 65), dim(home_data.music.accent, 78), 0);
     lv_image_set_src(disc, &dsc);
+    music_label_draw(disc);
     lv_obj_set_style_bg_color(music, lv_color_hex(dim(disc_color, 65)), 0);
     lv_obj_invalidate(music);
 }
@@ -225,6 +226,7 @@ static void put_away(void)
     lv_anim_delete(cover, light);
     lv_free(disc_px);
     disc_px = NULL;
+    dsc.data = NULL;
     look = NULL;
     due_text = NULL;
 }
@@ -311,6 +313,7 @@ static void create_music(void)
                             .data_size = DISC * DISC * 4 };
     disc = lv_image_create(music);
     lv_obj_set_pos(disc, 720 - DISC, 720 - DISC);
+    music_label(disc, DISC - 80, DISC - 80, 235, 70);
     music_clock = text_at(music, fonts_make(206), ink, 30, 198, "");
     lv_obj_set_style_text_letter_space(music_clock, -9, 0);
     music_title = text_at(music, FONT_TITLE, ink, 38, 265, "");

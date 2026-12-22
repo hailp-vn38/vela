@@ -1,0 +1,29 @@
+{
+  "playabilityStatus": { "status": "OK" },
+  "streamingData": {
+    "adaptiveFormats": [
+      {
+        "itag": 139,
+        "url": "https://rr1---sn.googlevideo.com/videoplayback?itag=139",
+        "contentLength": "100000",
+        "approxDurationMs": "212000",
+        "loudnessDb": -1.0
+      },
+      {
+        "itag": 140,
+        "url": "https://rr1---sn.googlevideo.com/videoplayback?itag=140",
+        "contentLength": "200000",
+        "approxDurationMs": "212000",
+        "loudnessDb": -2.0
+      },
+      {
+        "itag": 251,
+        "url": "https://rr1---sn.googlevideo.com/videoplayback?itag=251",
+        "contentLength": "314572",
+        "approxDurationMs": "212000",
+        "loudnessDb": -6.25
+      }
+    ]
+  },
+  "playerConfig": { "audioConfig": { "loudnessDb": -9.0 } }
+}

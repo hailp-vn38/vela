@@ -5,13 +5,13 @@ extern const size_t font_ttf_size;
 
 lv_font_t *FONT_SMALL, *FONT_BODY, *FONT_TITLE;
 
-/* Bọc font TTF: mã trong vùng Private Use (LV_SYMBOL_* = U+F000..F8FF) trả về "không có"
+/* Bọc font TTF: chữ Hàn, Hoa, Nhật, emoji (hay có trong tên bài hát) và vùng Private Use (LV_SYMBOL_* = U+F000..F8FF) trả về "không có"
  * ngay để LVGL dùng font fallback; tránh tiny_ttf in "cache not allocated" mỗi lần vẽ. */
 static bool (*ttf_get_dsc)(const lv_font_t *, lv_font_glyph_dsc_t *, uint32_t, uint32_t);
 
 static bool get_dsc(const lv_font_t *f, lv_font_glyph_dsc_t *out, uint32_t cp, uint32_t next)
 {
-    if ((cp >= 0xE000 && cp <= 0xF8FF) || cp >= 0xF0000) return false;   /* ký hiệu LVGL / icon MDI: sang fallback */
+    if ((cp >= 0x2E80 && cp <= 0xF8FF) || cp >= 0x10000) return false;   /* Montserrat không có: sang fallback */
     return ttf_get_dsc(f, out, cp, next);
 }
 

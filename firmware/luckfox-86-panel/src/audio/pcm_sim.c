@@ -5,6 +5,7 @@
 
 static SDL_AudioDeviceID out, in, chime;
 static SDL_atomic_t aborted;
+static int out_rate;
 
 static SDL_AudioDeviceID open_dev(int capture, int rate)
 {
@@ -17,11 +18,11 @@ static SDL_AudioDeviceID open_dev(int capture, int rate)
     return d;
 }
 
-bool pcm_out_open(void) { SDL_AtomicSet(&aborted, 0); return (out = open_dev(0, SPK_RATE)) != 0; }
+bool pcm_out_open(int rate) { SDL_AtomicSet(&aborted, 0); return (out = open_dev(0, out_rate = rate)) != 0; }
 
 bool pcm_out_write(const int16_t *s, int n)
 {
-    while (!SDL_AtomicGet(&aborted) && SDL_GetQueuedAudioSize(out) > SPK_RATE / 10 * 2) SDL_Delay(5);
+    while (!SDL_AtomicGet(&aborted) && SDL_GetQueuedAudioSize(out) > (Uint32)out_rate / 10 * 2) SDL_Delay(5);
     return !SDL_AtomicGet(&aborted) && SDL_QueueAudio(out, s, (Uint32)n * 2) == 0;
 }
 

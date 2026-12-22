@@ -1,6 +1,7 @@
 #include "widgets.h"
 #include "demo.h"
 #include "screens.h"
+#include "player.h"
 #include "voice.h"
 #include <math.h>
 
@@ -108,7 +109,7 @@ lv_obj_t *wake_mic(lv_obj_t *p, int x)
 
 bool wake_mic_update(lv_obj_t *b)
 {
-    bool on = !voice_wake_enabled() || demo_on();                    /* demo: luôn cần chỗ bấm để diễn */
+    bool on = !voice_wake_enabled() || player_busy() || demo_on();   /* đang phát nhạc thì micro tắt; demo: luôn cần chỗ bấm để diễn */
     if (on == lv_obj_has_flag(b, LV_OBJ_FLAG_HIDDEN)) {
         if (on) lv_obj_remove_flag(b, LV_OBJ_FLAG_HIDDEN);
         else lv_obj_add_flag(b, LV_OBJ_FLAG_HIDDEN);

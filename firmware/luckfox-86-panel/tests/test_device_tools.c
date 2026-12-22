@@ -7,6 +7,7 @@
 #include "device_tools.h"
 #include "lunar.h"
 #include "pcm.h"
+#include "player.h"
 #include "reminder.h"
 #include "speaker.h"
 #include "voice.h"
@@ -15,6 +16,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 static int fails, alerts, bright = 100, slept, snoozed, from_level, to_level;
 static char opened[16], answer[32], forecast[96];
@@ -40,10 +42,12 @@ bool wifi_link(char *ssid, size_t cap, int *dbm) { if (ssid) snprintf(ssid, cap,
 bool panel_open(const char *s) { snprintf(opened, sizeof(opened), "%s", s); return true; }
 const char *panel_screen(void) { return "home"; }
 void panel_sleep(void) { slept = 1; }
+void panel_music_found(void) { snprintf(opened, sizeof(opened), "found"); }
+void panel_music(void) { snprintf(opened, sizeof(opened), "music"); }
 bool panel_place(char *name, size_t cap) { snprintf(name, cap, "Hà Nội"); return have_place; }
 const wx_t *panel_weather(int *hour, int *age) { *hour = 34; *age = 720; return have_weather ? &wx : NULL; }       /* dữ liệu lấy từ hôm qua, giờ là 10:00 */
 void panel_show_forecast(const char *day, const char *text, int temp, wx_kind_t kind) { (void)kind; snprintf(forecast, sizeof(forecast), "%s|%s|%d", day, text, temp); }
-bool pcm_out_open(void) { return true; }
+bool pcm_out_open(int rate) { (void)rate; return true; }
 bool pcm_out_write(const int16_t *s, int n) { (void)s; (void)n; return true; }
 void pcm_out_close(void) {}
 void pcm_out_abort(void) {}
@@ -59,6 +63,7 @@ static void run(int line, const char *name, const char *args, bool error, const 
 {
     bool e;
     char *t = device_tools_run(name, args, &e);
+    while (!t) { usleep(5000); t = device_tools_poll(&e); }       /* tool đợi mạng tự hết giờ */
     if (e != error || !strstr(t, part)) { printf("FAIL %d: %s %s → %s\"%s\", cần \"%s\"\n", line, name, args, e ? "lỗi " : "", t, part); fails++; }
     free(t);
 }
@@ -82,7 +87,7 @@ static void catalog(void)
         for (int i = 0; i < n; i++) CHECK(strcmp(names[i], names[n]));
         n++;
     }
-    CHECK(n == 16);
+    CHECK(n == 19);
     CHECK(strlen(s) < 10000);                  /* vừa một khung, không cần phân trang */
     cJSON_Delete(list);
     free(s);
@@ -107,6 +112,30 @@ static void levels(void)
     BAD("screen.set_brightness", "{\"brightness\":0}", "5 đến 100");
 }
 
+static void music(void)
+{
+    BAD("music.control", "{\"action\":\"pause\"}", "Không có bài nào");
+    BAD("music.play", "{\"query\":\" \"}", "Cần query");
+    OK("get_device_status", "{}", "\"music\":null");
+    BAD("music.play", "{\"number\":1}", "Chưa có kết quả");
+    BAD("music.search", "{}", "Cần query");
+    BAD("music.search", "{\"query\":\"khong co\"}", "Không tìm thấy bài nào cho \"khong co\"");
+    BAD("music.search", "{\"query\":\"mat mang\"}", "kiểm tra kết nối mạng");
+    OK("music.search", "{\"query\":\"mua\"}", "{\"songs\":[{\"number\":1,\"title\":\"Bài mua\",\"artist\":\"Ca sĩ\",\"length\":\"3:20\"},{\"number\":2");
+    CHECK(!strcmp(opened, "found"));
+    OK("get_device_status", "{}", "\"music\":null");       /* tìm thì chưa phát */
+    BAD("music.play", "{\"number\":3}", "từ 1 đến 2");
+    OK("music.play", "{\"number\":2}", "Sẽ phát \"Bài khac\" của Ca sĩ");
+    CHECK(!strcmp(opened, "music"));
+    BAD("music.play", "{\"query\":\"khong co\"}", "Không tìm thấy bài này");
+    OK("music.play", "{\"query\":\"Lạc Trôi\"}", "Sẽ phát \"Bài Lạc Trôi\" của Ca sĩ");
+    BAD("music.control", "{\"action\":\"dance\"}", "action phải là");
+    OK("music.control", "{\"action\":\"pause\"}", "tạm dừng");
+    OK("music.control", "{\"action\":\"resume\"}", "phát tiếp");
+    OK("music.control", "{\"action\":\"stop\"}", "Đã tắt nhạc");
+    OK("get_device_status", "{}", "\"music\":null");
+}
+
 static void screens(void)
 {
     OK("screen.open", "{\"screen\":\"calendar\"}", "màn lịch");
@@ -115,7 +144,7 @@ static void screens(void)
     CHECK(!strcmp(opened, "reminder"));
     OK("screen.open", "{\"screen\":\"calendar\"}", "màn lịch");
     char *list = device_tools_list();
-    CHECK(strstr(list, "\"enum\":[\"home\",\"apps\",\"pins\",\"weather\",\"timer\",\"calendar\",\"reminder\",\"settings\"]"));
+    CHECK(strstr(list, "\"enum\":[\"home\",\"apps\",\"pins\",\"weather\",\"timer\",\"calendar\",\"reminder\",\"music\",\"settings\"]"));
     free(list);
     BAD("screen.open", "{\"screen\":\"wifi\"}", "screen phải là");
     BAD("screen.open", "{}", "screen phải là");
@@ -246,7 +275,7 @@ static void status(void)
 {
     bool e;
     char *t = device_tools_run("self.get_device_status", "{}", &e);
-    CHECK(strstr(t, "\"volume\":100,\"brightness\":5,\"wake_word\":true,\"wifi\":{\"connected\":true,\"signal\":\"medium\"},\"screen\":\"home\",\"timers\":[],\"alert\":null"));
+    CHECK(strstr(t, "\"volume\":100,\"brightness\":5,\"wake_word\":true,\"wifi\":{\"connected\":true,\"signal\":\"medium\"},\"screen\":\"home\",\"music\":null,\"timers\":[],\"alert\":null"));
     CHECK(!strstr(t, "MangNha"));             /* tên mạng không rời panel */
     free(t);
 }
@@ -292,7 +321,8 @@ static void calendar(void)
 
 int main(void)
 {
-    catalog(); levels(); screens(); timers(); reminders(); status(); weather(); calendar();
+    player_start(NULL);
+    catalog(); levels(); screens(); music(); timers(); reminders(); status(); weather(); calendar();
     printf(fails ? "device_tools: %d lỗi\n" : "device_tools: ok\n", fails);
     return fails != 0;
 }

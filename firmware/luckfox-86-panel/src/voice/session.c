@@ -7,6 +7,7 @@
 #include "mcp.h"
 #include "mic.h"
 #include "model.h"
+#include "player.h"
 #include "speaker.h"
 #include "storage.h"
 #include "wake_word.h"
@@ -282,9 +283,13 @@ static void converse(session_t *s)
             if (type == WS_BINARY && !s->discard && model_current() == VOICE_SPEAKING) speaker_push(s->ws.buf, (int)s->ws.len);
         }
         if (!send_reply(s, mcp_take())) return;
-        if (s->resume && speaker_idle() && !listen_again(s)) return;
+        if (s->resume && speaker_idle()) {
+            if (player_requested()) return;    /* vừa nhờ mở nhạc: xong phiên thì nhạc mới có loa để phát */
+            if (!listen_again(s)) return;
+        }
         if (!send_mic(s)) return;
-        if (model_current() != VOICE_SPEAKING && now_s() - s->last_activity > s->quiet_limit) return;
+        int limit = model_current() == VOICE_LISTENING && player_waiting() ? WAKE_QUIET_S : s->quiet_limit;       /* đừng để nhạc im lâu */
+        if (model_current() != VOICE_SPEAKING && now_s() - s->last_activity > limit) return;
     }
 }
 
@@ -301,7 +306,7 @@ static bool wait_start(bool has_wake_word)
             check_at = now_s() + CHECK_EVERY_S;
         }
         if (!checking) check_at = 0;
-        bool want = has_wake_word && wake_on && !checking;
+        bool want = has_wake_word && wake_on && !checking && !player_busy();
         if (armed && !want) { mic_set(MIC_OFF); armed = false; }
         if (!armed && want && speaker_idle() && now_s() >= retry_at) { mic_set(MIC_WAKE); armed = true; }
         struct pollfd p = { .fd = wake[0], .events = POLLIN };
@@ -321,6 +326,7 @@ static void *session_thread(void *arg)
     bool has_wake_word = wake_word_init();
     for (;;) {
         bool woken = wait_start(has_wake_word);
+        player_hold(HOLD_VOICE, true);
         static session_t s;
         memset(&s, 0, sizeof(s));
         s.quiet_limit = woken ? WAKE_QUIET_S : QUIET_LIMIT_S;
@@ -337,6 +343,7 @@ static void *session_thread(void *arg)
         speaker_abort();
         ws_close(&s.ws);
         model_state(VOICE_IDLE);
+        player_hold(HOLD_VOICE, false);
     }
     return NULL;
 }
@@ -352,6 +359,7 @@ void voice_start(void)
     wake_on = store_get_int("wake_word", 1) != 0;
     mic_start(wake_up);
     speaker_start(wake_up);
+    player_start(wake_up);
     pthread_t t;
     if (pthread_create(&t, NULL, session_thread, NULL) == 0) pthread_detach(t);
 }

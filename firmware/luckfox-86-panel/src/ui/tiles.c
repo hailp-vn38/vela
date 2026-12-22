@@ -15,11 +15,6 @@
 
 home_data_t home_data;
 
-int music_played(void)
-{
-    return (int)((home_data.music.paused ? home_data.music.paused : time(NULL)) - home_data.music.start);
-}
-
 static lv_obj_t *area, *count_tile, *count_lbl;
 static home_data_t shown;
 static bool fresh;
@@ -55,6 +50,7 @@ static void music_tile(int w)
     lv_obj_t *d = lv_image_create(o);
     lv_image_set_src(d, &disc_dsc);
     lv_obj_set_pos(d, w - dw, 0);
+    music_label(d, dw - 44, 136, 69, 100);
 
     lv_font_t *f = fonts_make(42);
     lv_obj_t *t = text_at(o, f, lv_color_hex(0xfff3e2), 26, 64, home_data.music.title);

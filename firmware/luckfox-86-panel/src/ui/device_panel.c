@@ -24,7 +24,7 @@ static const struct { const char *name; const screen_t *screen; void (*open)(voi
     { "home", &screen_home, open_home }, { "apps", NULL, open_apps }, { "pins", NULL, open_pins },
     { "weather", &screen_weather, weather_open }, { "place", &screen_place, open_place },
     { "timer", &screen_timer, NULL }, { "calendar", &screen_calendar, NULL }, { "reminder", &screen_reminder, NULL },
-    { "music", &screen_music, NULL }, { "music-explore", &screen_explore, NULL }, { "settings", &screen_settings, NULL }, { "system", &screen_system, system_open }, { "wifi", &screen_wifi, NULL },
+    { "music", &screen_music, music_open }, { "music-search", &screen_music_search, NULL }, { "music-explore", &screen_explore, NULL }, { "settings", &screen_settings, NULL }, { "system", &screen_system, system_open }, { "wifi", &screen_wifi, NULL },
     { "server", &screen_server, NULL }, { "pick", &screen_pick, NULL }, { "setup", &screen_hello, NULL } };
 #define SCREENS (sizeof(SCREEN) / sizeof(*SCREEN))
 
@@ -44,6 +44,14 @@ const char *panel_screen(void)
     for (size_t i = 0; i < SCREENS; i++) if (SCREEN[i].screen && screen_is(SCREEN[i].screen)) return SCREEN[i].name;
     return "other";
 }
+
+void panel_music(void)
+{
+    music_sync();
+    screen_open(&screen_music);
+}
+
+void panel_music_found(void) { music_search_show(); }
 
 void panel_sleep(void) { sleep_wanted = true; }
 
@@ -67,10 +75,16 @@ void panel_show_forecast(const char *day, const char *text, int temp, wx_kind_t 
 static void tick(lv_timer_t *t)
 {
     (void)t;
-    voice_tool_t call;
-    if (voice_tool_next(&call)) {
-        bool error;
-        char *text = device_tools_run(call.name, call.args, &error);
+    static voice_tool_t call;
+    static bool running;
+    bool error;
+    char *text = running ? device_tools_poll(&error) : NULL;
+    if (!running && voice_tool_next(&call)) {
+        running = true;
+        text = device_tools_run(call.name, call.args, &error);
+    }
+    if (text) {
+        running = false;
         voice_tool_done(&call, text, error);
         free(text);
         free(call.args);

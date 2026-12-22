@@ -6,7 +6,7 @@ Trạng thái ngày 22/12/2026: **đủ 16 tool đã có mã**. Đã qua `tests/
 
 - Dùng **Device MCP** đã có sẵn ở `vela-server`. Không phải sửa server.
 - Có **16 tool**: trạng thái, âm lượng, độ sáng, mở màn, nghỉ màn, hẹn giờ (3), lời nhắc (4), tắt chuông, từ đánh thức, thời tiết, tra lịch âm.
-- Nhạc và relay để sau vì thiếu nguồn phát và cần quyết định về an toàn.
+- Relay để sau vì cần quyết định về an toàn.
 - Hết giờ thì kêu 7 hồi chuông, mỗi 1,5 giây một hồi, không nhỏ hơn mức âm lượng 30 %. Đang thoại thì đợi thoại xong mới kêu.
 
 ## 2. Panel đang có gì
@@ -24,7 +24,7 @@ Trạng thái ngày 22/12/2026: **đủ 16 tool đã có mã**. Đã qua `tests/
 | Trả lời bằng hình | `answer_level`, `answer_forecast` | Gọi kèm tool, không là tool riêng |
 | Lịch âm, ngày lễ | `lunar.h` | Có |
 | Đổi nơi xem thời tiết | `weather_search`, `weather_set_place` | Để sau: tìm qua mạng, hay ra nhiều nơi trùng tên |
-| Nhạc | chỉ có dữ liệu demo | Để sau: chưa có trình phát |
+| Nhạc | `player.h` | `self.music.search` (tìm, trả về và hiện tối đa 5 bài có đánh số), `self.music.play` (theo tên hoặc theo số vừa tìm), `self.music.control`. Hai tool đầu đợi kết quả tối đa 8 giây rồi trả lời tên bài thật; nhạc phát khi hết phiên |
 | Relay 1, 2 | phần cứng có, firmware chưa dùng | Để sau (mục 8) |
 | RS485 | phần cứng có | Không: chưa biết nối với thiết bị nào |
 | Lời nhắc, tối đa 16 cái, lặp lại theo thứ | `reminder_add`, `_put`, `_skip`, `_remove` | Có, không dùng `server_create_reminder`… của server |
@@ -196,7 +196,6 @@ Câu mẫu để thử chọn tool: "to lên chút", "âm lượng 30", "tối m
 | Vấn đề | Đề xuất |
 | --- | --- |
 | Relay: có cho trợ lý bật tắt không, và đang nối tải gì | Chưa làm. Nghe nhầm một câu là đóng điện cho tải thật, và phần mềm không biết relay có đóng thật không khi bo chỉ cấp điện qua USB. Nếu làm: `self.relay.set` chỉ xuất hiện khi người dùng đã đặt tên relay trong Cài đặt (ví dụ "đèn hiên"), tắt khi khởi động, không dùng cho tải sinh nhiệt hoặc động cơ |
-| Nhạc: phát từ đâu | Chọn nguồn phát trước. Khi có, một tool `self.music.control` theo `music_cmd_t` là đủ |
 
 ## Nguồn đối chiếu
 

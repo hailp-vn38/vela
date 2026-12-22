@@ -8,7 +8,7 @@
 #   install.sh --restore-factory    gỡ t_s và trả /etc/init.d/S99lvgl về bản xuất xưởng
 #   (--ssh dùng chung được với --remove / --restore-factory)
 #
-# Cài bản ../build-board/vela-panel (scripts/build-board.sh). Không xóa 86UI_demo và cấu hình trong /data.
+# Cài bản ../build-board/vela-panel (scripts/build-board.sh), kèm music-player nếu đã build (scripts/build-music.sh). Không xóa 86UI_demo và cấu hình trong /data.
 # Dựa trên ui/scripts/install.sh của luckfox-86-panel-ui (MIT).
 set -e
 DIR=$(cd "$(dirname "$0")" && pwd)
@@ -55,6 +55,12 @@ BIN=$DIR/../build-board/vela-panel
 [ -f "$BIN" ] || { echo "Không thấy $BIN: chạy scripts/build-board.sh trước"; exit 1; }
 echo "Cài $BIN -> ${HOST:-bo qua ADB}"
 push "$BIN" /usr/bin/t_s.new
+if [ -f "$DIR/../build-board/music-player" ]; then
+  push "$DIR/../build-board/music-player" /usr/bin/music-player.new
+  run 'chmod 755 /usr/bin/music-player.new && mv /usr/bin/music-player.new /usr/bin/music-player'
+else
+  echo "Chưa có build-board/music-player: panel sẽ không phát được nhạc (scripts/build-music.sh)"
+fi
 push "$DIR/S99lvgl" /etc/init.d/S99lvgl.new
 run 'chmod 755 /usr/bin/t_s.new /etc/init.d/S99lvgl.new
   [ -x /etc/init.d/S99lvgl ] && /etc/init.d/S99lvgl stop 2>/dev/null

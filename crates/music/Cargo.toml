@@ -1,0 +1,52 @@
+[package]
+name = "music"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[features]
+default = ["player"]
+player = [
+    "dep:bytes",
+    "dep:opus2",
+    "dep:rubato",
+    "dep:rtrb",
+    "dep:symphonia",
+    "dep:url",
+    "dep:zune-jpeg",
+    "symphonia/aac",
+    "symphonia/isomp4",
+    "symphonia/mkv",
+    "tokio/macros",
+    "tokio/rt",
+]
+
+[[bin]]
+name = "music-player"
+path = "src/bin/music-player.rs"
+required-features = ["player"]
+
+[[test]]
+name = "music_player"
+path = "tests/music_player.rs"
+required-features = ["player"]
+
+[dependencies]
+bytes = { version = "1", optional = true }
+opus2 = { workspace = true, optional = true }
+# 0.12 với ring: bản 0.13 của workspace kéo aws-lc-rs, khó biên dịch chéo cho panel ARMv7.
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+rubato = { version = "5.1", optional = true }
+rtrb = { version = "0.4", optional = true }
+serde.workspace = true
+serde_json.workspace = true
+symphonia = { workspace = true, optional = true }
+tokio.workspace = true
+url = { workspace = true, optional = true }
+zune-jpeg = { version = "0.5", optional = true }
+
+[dev-dependencies]
+tempfile = "3.25"
+tokio = { workspace = true, features = ["test-util"] }

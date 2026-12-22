@@ -4,6 +4,7 @@
 #include "fonts.h"
 #include "forecast.h"
 #include "hal.h"
+#include "home_data.h"
 #include "reminder.h"
 #include "screens.h"
 #include "setup.h"
@@ -28,6 +29,7 @@ int main(void)
     backlight_init();
     forecast_init();
     if (!getenv("VELA_DEMO")) reminder_load();        /* demo có lời nhắc mẫu, không đụng tới lời nhắc thật */
+    music_init();
     demo_init(getenv("VELA_DEMO"));
     hal_debug_init();
 

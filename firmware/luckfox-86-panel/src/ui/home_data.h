@@ -1,5 +1,5 @@
 /* Dữ liệu cho màn chính. Phần chưa có nguồn thì để trống và màn chính tự ẩn nó.
- * Chỉ đọc/ghi trên luồng LVGL. Thời tiết do forecast.c điền; còn lại chỉ có dữ liệu mẫu của chế độ demo (demo.c). Hẹn giờ ở countdown.h, lời nhắc ở reminder.h. */
+ * Chỉ đọc/ghi trên luồng LVGL. Thời tiết do forecast.c điền; nhạc do music_data.c; tin tức chỉ có dữ liệu mẫu của chế độ demo (demo.c). Hẹn giờ ở countdown.h, lời nhắc ở reminder.h. */
 #ifndef HOME_DATA_H
 #define HOME_DATA_H
 #include "scene.h"
@@ -16,6 +16,13 @@ typedef struct {
 /* Lệnh điều khiển nhạc từ các nút */
 typedef enum { MUSIC_PAUSE, MUSIC_NEXT, MUSIC_PREV, MUSIC_SHUFFLE, MUSIC_REPEAT, MUSIC_SEEK } music_cmd_t;
 int music_played(void);                       /* đã phát bao nhiêu giây */
+void music_command(music_cmd_t cmd, int at);  /* at: giây, cho MUSIC_SEEK */
+void music_sync(void);                        /* chép trạng thái của player.h vào home_data ngay, không đợi nhịp */
+void music_init(void);
+/* Nhãn đĩa: ảnh bìa, chưa có bìa thì hai màu của bài; tự xoay khi đang phát. img là đĩa vẽ bằng disc_render() với nguồn là
+ * lv_image_dsc_t, tâm nhãn (cx,cy), bán kính r, độ sáng pct %. Vẽ lại đĩa thì gọi music_label_draw() */
+void music_label(lv_obj_t *img, int cx, int cy, int r, int pct);
+void music_label_draw(lv_obj_t *img);
 
 extern home_data_t home_data;
 #endif

@@ -6,13 +6,14 @@
 
 #define MIC_RATE 16000
 #define SPK_RATE 24000
+#define MUSIC_RATE 48000
 #define MIC_FRAME (MIC_RATE * 60 / 1000)      /* 60 ms, theo WebSocket Voice Protocol V1 */
 #define SPK_FRAME (SPK_RATE * 60 / 1000)
 
 int  pcm_level(const int16_t *s, int n);     /* độ to 0..100, cho Orb (mic.c) */
 
 /* Thiết bị treo cũng không được chặn mãi: quá khoảng 2 giây không nhúc nhích thì coi là hỏng */
-bool pcm_out_open(void);
+bool pcm_out_open(int rate);                  /* lời đọc và nhạc dùng chung một loa, không mở cùng lúc */
 bool pcm_out_write(const int16_t *s, int n);  /* chặn theo nhịp phát; false = thiết bị hỏng hoặc bị ngắt */
 void pcm_out_close(void);                     /* chờ phát hết rồi đóng */
 void pcm_out_abort(void);                     /* cắt tiếng ngay; gọi được từ luồng khác */

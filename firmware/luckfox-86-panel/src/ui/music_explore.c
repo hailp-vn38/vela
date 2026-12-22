@@ -1,5 +1,4 @@
 /* Khám phá nhạc: kệ đĩa kéo ngang, đĩa than trượt ra khỏi bìa đang chọn, nền theo màu bìa. Thiết kế: docs/giao-dien.md */
-#include "demo.h"
 #include "home_data.h"
 #include "music_parts.h"
 #include "screens.h"
@@ -13,11 +12,15 @@
 #define STRIP 110                             /* chỉ vẽ phần đĩa có thể ló ra */
 #define MAX_ALBUMS 10
 
-static lv_obj_t *page, *tabs, *pill[SHELVES], *item[MAX_ALBUMS], *strip[MAX_ALBUMS], *title, *sub, *play, *play_icon, *mic_btn;
+static lv_obj_t *page, *empty[2], *tabs, *pill[SHELVES], *item[MAX_ALBUMS], *strip[MAX_ALBUMS], *title, *sub, *play, *play_icon, *mic_btn;
 static lv_timer_t *timer;
 static int shelf, picked, pos;                /* giữ lại khi rời màn; pos: vị trí kệ */
+static unsigned version;                      /* của library_version() đang hiện */
+static library_state_t state;
 static bool low;                              /* không có nhạc: mọi thứ hạ xuống lấp chỗ thanh đang phát */
 static struct { int x, pos, last, speed; bool moved; } finger;
+
+static const album_t *waiting;                /* đã bấm phát, đang tải các bài */
 
 /* ---- kệ đĩa ---- */
 
@@ -29,9 +32,9 @@ static void fill(int i)
     lv_obj_remove_flag(item[i], LV_OBJ_FLAG_CLICKABLE);
     lv_obj_move_to_index(item[i], 0);
     strip[i] = NULL;
-    if (a->kind == ALBUM_ARTIST) { disc_picture(item[i], 0, 0, SIZE, 0, SIZE, a->color, a->accent); return; }
+    if (a->kind == ALBUM_ARTIST) { artist_picture(item[i], 0, 0, SIZE, a); return; }
     strip[i] = disc_picture(item[i], 0, 10, 300, 300 - STRIP, STRIP, a->color, a->accent);
-    if (a->kind == ALBUM_LIST) { cover_picture(item[i], 0, 0, a->cover, false); return; }
+    if (a->kind == ALBUM_LIST) { cover_picture(item[i], 0, 0, a, false); return; }
     char rank[8];
     lv_obj_t *o = box(item[i], SIZE, SIZE, lv_color_hex(a->accent));
     lv_obj_set_style_radius(o, 20, 0);
@@ -65,6 +68,7 @@ static void place(void *var, int32_t v)
     lv_obj_set_style_text_color(play_icon, lv_color_hex(a->color), 0);
     lv_label_set_text(title, a->name);
     lv_label_set_text(sub, a->sub);
+    waiting = NULL;
 }
 
 static void go(int to)
@@ -76,7 +80,7 @@ static void go(int to)
 static void choose(int i)
 {
     const album_t *a = &library_shelf[shelf].albums[i];
-    if (a->kind == ALBUM_SONG) demo_play_list(&library_chart, i);
+    if (a->kind == ALBUM_SONG) library_play(&library_chart, i);
     else list_open(a);
 }
 
@@ -85,7 +89,7 @@ static void touch(lv_event_t *e)
     lv_point_t p;
     lv_event_code_t code = lv_event_get_code(e);
     const shelf_t *s = &library_shelf[shelf];
-    if (!demo_on() || code < LV_EVENT_PRESSED || code > LV_EVENT_RELEASED) return;
+    if (!s->count || code < LV_EVENT_PRESSED || code > LV_EVENT_RELEASED) return;
     lv_indev_get_point(lv_indev_active(), &p);
     if (code == LV_EVENT_PRESSED) {
         lv_anim_delete(page, place);
@@ -123,11 +127,12 @@ static void pick_shelf(int n)
     shelf = n;
     picked = -1;
     for (int i = 0; i < SHELVES; i++) {
+        show(pill[i], library_shelf[i].count);
         lv_obj_set_style_bg_opa(pill[i], i == n ? LV_OPA_COVER : 0, 0);
         lv_obj_set_style_text_color(pill[i], i == n ? MUSIC_DARK : MUSIC_INK, 0);
         lv_obj_set_style_text_opa(pill[i], i == n ? LV_OPA_COVER : 204, 0);
     }
-    if (demo_on()) place(NULL, pos);
+    if (library_shelf[n].count) place(NULL, pos);
 }
 
 static void press_tab(lv_event_t *e) { pick_shelf((int)(intptr_t)lv_event_get_user_data(e)); }
@@ -135,13 +140,16 @@ static void press_tab(lv_event_t *e) { pick_shelf((int)(intptr_t)lv_event_get_us
 static void press_play(lv_event_t *e)
 {
     (void)e;
-    if (!demo_on()) return;
+    if (state == LIBRARY_FAILED) library_load();
+    if (!library_shelf[shelf].count) return;
     const album_t *a = &library_shelf[shelf].albums[picked];
-    if (a->kind == ALBUM_SONG) demo_play_list(&library_chart, picked);
-    else demo_play_list(a, 0);
+    if (a->kind == ALBUM_SONG) { library_play(&library_chart, picked); return; }
+    library_play(a, 0);
+    waiting = a;
 }
 
 static void back(lv_event_t *e) { (void)e; screen_open(&screen_home); }
+static void find(lv_event_t *e) { (void)e; screen_open(&screen_music_search); }
 
 static void layout(void)
 {
@@ -150,14 +158,8 @@ static void layout(void)
     lv_obj_set_y(title, low ? 557 : 512);
     lv_obj_set_y(sub, low ? 621 : 576);
     lv_obj_set_y(play, low ? 558 : 514);
-    if (demo_on()) place(NULL, pos);
-}
-
-static void tick(lv_timer_t *t)
-{
-    (void)t;
-    wake_mic_update(mic_btn);
-    if (minibar_update() == low && !lv_indev_get_active_obj()) layout();
+    if (library_shelf[shelf].count) place(NULL, pos);
+    for (int i = 0; i < 2; i++) if (empty[i]) lv_obj_set_y(empty[i], low ? 210 : 176);
 }
 
 static lv_obj_t *line(int px, int x, int w)
@@ -169,18 +171,54 @@ static lv_obj_t *line(int px, int x, int w)
     return l;
 }
 
-/* Chưa có kho nhạc: hai bìa trống và lời nhắc kiểm tra mạng */
-static void create_empty(void)
+/* Chưa có kho nhạc: hai bìa trống, đang tải hoặc nhắc kiểm tra mạng */
+static void show_state(void)
 {
+    bool ready = state == LIBRARY_READY, failed = state == LIBRARY_FAILED;
     for (int i = 0; i < 2; i++) {
-        lv_obj_t *o = box(page, SIZE, SIZE, lv_color_hex(0x30294f));
-        lv_obj_set_pos(o, X0 + i * STEP, 210);
-        lv_obj_set_style_radius(o, 20, 0);
-        lv_obj_remove_flag(o, LV_OBJ_FLAG_CLICKABLE);
+        if (ready && empty[i]) { lv_obj_delete(empty[i]); empty[i] = NULL; }
+        if (ready || empty[i]) continue;
+        empty[i] = box(page, SIZE, SIZE, lv_color_hex(0x30294f));
+        lv_obj_set_pos(empty[i], X0 + i * STEP, low ? 210 : 176);
+        lv_obj_set_style_radius(empty[i], 20, 0);
+        lv_obj_remove_flag(empty[i], LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_move_to_index(empty[i], 0);
     }
-    lv_label_set_text(title, "Chưa tải được nhạc");
-    lv_label_set_text(sub, "Kiểm tra Wi-Fi rồi thử lại");
-    lv_label_set_text(play_icon, icon_utf8("refresh"));
+    show(play, !(state == LIBRARY_LOADING));
+    lv_label_set_text(play_icon, icon_utf8(failed ? "refresh" : "play"));
+    if (ready) return;
+    lv_label_set_text(title, failed ? "Chưa tải được nhạc" : "Đang tải nhạc");
+    lv_label_set_text(sub, failed ? "Kiểm tra Wi-Fi rồi thử lại" : "");
+}
+
+/* Kho nhạc vừa có hoặc vừa đổi; đang chạm thì để lát nữa */
+static void follow(void)
+{
+    if (lv_indev_get_active_obj()) return;
+    if (state != library_state()) { state = library_state(); show_state(); }
+    if (version == library_version()) return;
+    version = library_version();
+    int n = library_shelf[shelf].count ? shelf : 0;
+    if (picked >= library_shelf[n].count) pos = 0;
+    pick_shelf(n);
+}
+
+/* Bấm phát một danh sách chưa mở lần nào thì phải tải các bài trước */
+static void show_waiting(void)
+{
+    if (!waiting) return;
+    int n = library_count(waiting);
+    set_text(sub, n == -1 ? "Đang mở danh sách" : n == -2 ? "Chưa mở được, kiểm tra Wi-Fi" : waiting->sub);
+    if (n > 0) waiting = NULL;
+}
+
+static void tick(lv_timer_t *t)
+{
+    (void)t;
+    wake_mic_update(mic_btn);
+    follow();
+    show_waiting();
+    if (minibar_update() == low && !lv_indev_get_active_obj()) layout();
 }
 
 static void create(lv_obj_t *root)
@@ -191,7 +229,8 @@ static void create(lv_obj_t *root)
     lv_obj_add_event_cb(page, touch, LV_EVENT_ALL, NULL);
     header_btn(page, 8, 8, "chevron-left", back);
     ink(text_at(page, fonts_make(34), MUSIC_INK, 92, 63, "Khám phá"));
-    mic_btn = wake_mic(page, 624);
+    header_btn(page, 624, 8, "magnify", find);
+    mic_btn = wake_mic(page, 532);
     lv_obj_set_y(mic_btn, 8);                 /* thẳng hàng với nút bên cạnh */
 
     tabs = box(page, 720, 56, MUSIC_DARK);
@@ -221,11 +260,17 @@ static void create(lv_obj_t *root)
     minibar_create(page);
 
     lv_memzero(item, sizeof(item));
+    library_tick();                           /* mở ngay lúc khởi động: kệ chưa kịp chuẩn bị */
+    empty[0] = empty[1] = NULL;
+    waiting = NULL;
     low = !home_data.music.on;
     pos = picked < 0 ? 0 : picked * ONE;
-    pick_shelf(shelf);
+    version = library_version();
+    if (picked >= library_shelf[shelf].count) pos = 0;
+    pick_shelf(library_shelf[shelf].count ? shelf : 0);
+    state = library_state();
+    show_state();
     layout();
-    if (!demo_on()) create_empty();
     timer = lv_timer_create(tick, 200, NULL);
 }
 

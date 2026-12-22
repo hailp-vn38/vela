@@ -2,6 +2,7 @@
 #include "chime.h"
 #include "countdown.h"
 #include "home_data.h"
+#include "player.h"
 #include "reminder.h"
 #include "screens.h"
 #include "setup.h"
@@ -185,6 +186,7 @@ static void tick(lv_timer_t *t)
     (void)t;
     for (int i = 0; i < COUNTDOWNS; i++) if (countdown[i].on && !countdown_left(i)) countdown_done(i);
     for (int i = 0; i < reminder_count; i++) if (reminder_due(i, time(NULL))) ring(i);
+    player_hold(HOLD_ALERT, count && (bells || lv_tick_elaps(bell_at) < BELL_MS));      /* nhạc im trong lúc chuông kêu */
     if (!count) return;
     if (bells && voice_get(NULL, 0) == VOICE_IDLE && lv_tick_elaps(bell_at) >= BELL_MS) {      /* đang thoại thì đợi thoại xong mới kêu */
         bells--;

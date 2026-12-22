@@ -42,13 +42,13 @@ int main(void)
     setenv("OUT", out, 1);
 
     tool("aplay", "exec cat > $OUT");
-    CHECK(pcm_out_open());
+    CHECK(pcm_out_open(SPK_RATE));
     for (int i = 0; i < 20; i++) CHECK(pcm_out_write(s, SPK_FRAME));
     pcm_out_close();
     CHECK(!stat(out, &sb) && sb.st_size == 20 * SPK_FRAME * 2);
 
     tool("aplay", "exec sleep 60");           /* không đọc gì */
-    CHECK(pcm_out_open());
+    CHECK(pcm_out_open(SPK_RATE));
     double t = now();
     bool ok = true;
     for (int i = 0; i < 20 && ok; i++) ok = pcm_out_write(s, SPK_FRAME);
@@ -57,7 +57,7 @@ int main(void)
     pcm_out_close();                          /* và không chịu thoát */
     CHECK(now() - t < 4);
 
-    CHECK(pcm_out_open());
+    CHECK(pcm_out_open(SPK_RATE));
     pcm_out_abort();
     t = now();
     pcm_out_close();

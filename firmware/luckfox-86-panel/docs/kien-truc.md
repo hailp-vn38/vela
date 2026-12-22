@@ -10,6 +10,7 @@ Một tiến trình C11 (bộ phát hiện từ đánh thức là C++17), liên 
 | Phiên | `src/voice/session.c` | mạng và trình tự hội thoại |
 | Thu | `src/audio/mic.c` | đọc `arecord`, chờ từ đánh thức hoặc nén Opus |
 | Phát | `src/audio/speaker.c` | giải nén Opus, ghi vào `aplay` |
+| Nhạc (hai luồng) | `src/audio/player.c` | một luồng đọc sự kiện của `music-player`, một luồng đưa tiếng của nó ra `aplay` |
 | Wi-Fi (hai luồng) | `src/platform/wifi.c` | một luồng quét, kết nối và đọc trạng thái mỗi 3 giây (giao diện hỏi bằng `wifi_link()`), một luồng ghi sự kiện của `wpa_supplicant` |
 | Thời tiết | `src/net/weather.c` | lấy dự báo từ Open-Meteo mỗi 30 phút, tìm nơi theo tên |
 
@@ -73,6 +74,22 @@ Giao thức đầy đủ: [websocket-protocol-v1](../../../docs/reference/websoc
 - Micro thu lại cả tiếng này. Thử với model Silero của server: xác suất là lời nói cao nhất 0,11, nên không bị coi là câu nói.
 - **Chưa thử trên bo:** micro và loa cùng mở ở 16 kHz, và ngưỡng `SPEECH_LEVEL` trong `mic.c`. Nói liền sau "Alexa" mà vẫn kêu thì hạ ngưỡng; phòng ồn mà không bao giờ kêu thì tăng.
 
+### Nhạc
+
+`music-player` (Rust, `crates/music`) tìm bài trên YouTube Music, tải và giải mã. `player.c` chạy nó làm tiến trình con khi cần lần đầu, chết thì lần phát sau tự chạy lại.
+
+- Giao thức, mỗi dòng một JSON: lệnh vào stdin, sự kiện ra stderr. Tiếng ra stdout, S16 mono 48 kHz. Danh sách lệnh và sự kiện ở đầu `crates/music/src/bin/music-player.rs`.
+- Ngừng đọc stdout là nhạc ngừng, nên lúc nhường loa không cần báo cho `music-player`. Ống này chỉ chứa khoảng 40 ms, để tua hoặc đổi bài không còn sót tiếng cũ.
+- Phát một bài thì `player.c` hỏi thêm các bài hợp với nó (`radio`) làm hàng đợi; gần hết lại hỏi tiếp.
+- Phát cả một danh sách (`player_play_list()`) thì hàng đợi là danh sách đó, hết mới hỏi `radio`.
+- Đứt mạng giữa bài thì mở lại một lần đúng chỗ đang nghe. YouTube trả 403 thì thử lại một lần sau 1,5 giây, vẫn vậy thì báo lỗi và không nhảy bài.
+- Kho nhạc (`src/audio/music_catalog.c`): lệnh `explore` lấy gợi ý, bảng xếp hạng và nghệ sĩ; `open` lấy các bài của một danh sách, tối đa 50. `src/ui/library.c` đổi chúng thành các kệ cho giao diện.
+- Ảnh do `music-player` tải, giải mã và ghi ra tệp điểm ảnh thô trong thư mục cache: `cover.raw` 292×292 cho đĩa, `art/*.raw` 320×320 cho kệ. Panel không giải mã JPEG.
+- `player_hold()`: phiên thoại và chuông báo giữ loa, nhạc im và loa đóng hẳn. Hết người giữ thì phát tiếp.
+- **Đang phát nhạc thì micro tắt**, vì hai chiều phải cùng tần số và chưa có khử vọng. Nút micro tự hiện ra để chạm.
+- Nhờ mở nhạc trong phiên thoại thì đọc xong câu trả lời là hết phiên, để nhạc có loa. Có nhạc đang chờ mà không ai nói trong 15 giây thì phiên cũng kết thúc.
+- Giao diện chỉ gặp nhạc ở `src/ui/music_data.c` và `src/ui/library.c`.
+
 ### Từ đánh thức
 
 `src/audio/wake_word.cc` chạy model "Alexa" của microWakeWord (`models/alexa.tflite`, nhúng vào binary) bằng TFLite Micro ngay trên bo. Tiếng thu lúc rảnh không rời thiết bị.
@@ -107,6 +124,7 @@ Không mở được DRM thì `hal_board.c` dùng `/dev/fb0`.
 | `/data/idle_seconds` | số giây chờ trước màn chờ, 15–600; 0 là không nghỉ | 60 |
 | `/data/saver_day`, `/data/saver_night` | đèn nền lúc nghỉ, ngày và đêm, phần trăm | 30, 10 |
 | `/data/reminders` | lời nhắc, một dòng JSON | – |
+| `/data/music/` | phiên ẩn danh của YouTube Music và ảnh bìa, tự tạo | – |
 | `/data/wpa_supplicant.conf` | mạng Wi-Fi đã lưu, **có mật khẩu** | – |
 
 Bản sim ghi vào `~/.vela_<tên>`. Ghi cấu hình qua `store_set_*`: ghi file tạm, `fsync` rồi đổi tên, vì panel có thể bị cắt điện bất kỳ lúc nào.

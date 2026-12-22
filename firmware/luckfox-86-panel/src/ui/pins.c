@@ -85,8 +85,8 @@ static void rest(lv_event_t *e) { (void)e; screensaver_show(); }
 static void open_music(lv_event_t *e) { (void)e; screen_open(&screen_music); }
 static void open_weather(lv_event_t *e) { (void)e; weather_open(); }
 static void open_reminder(lv_event_t *e) { (void)e; screen_open(&screen_reminder); }
-static void pause_music(lv_event_t *e) { (void)e; demo_music(MUSIC_PAUSE, 0); }
-static void next_music(lv_event_t *e) { (void)e; demo_music(MUSIC_NEXT, 0); }
+static void pause_music(lv_event_t *e) { (void)e; music_command(MUSIC_PAUSE, 0); }
+static void next_music(lv_event_t *e) { (void)e; music_command(MUSIC_NEXT, 0); }
 static void open_pick(lv_event_t *e) { (void)e; screen_open(&screen_pick); }
 
 /* Ô w x h tại ô lưới k. SHORT_CLICKED: giữ lâu để mở trang chọn thì không tính là bấm */

@@ -1,5 +1,4 @@
 /* Màn nhạc: nền theo màu bài hát, đĩa lớn tràn mép, tên bài, thanh tua và hàng nút. Thiết kế: docs/giao-dien.md */
-#include "demo.h"
 #include "disc.h"
 #include "home_data.h"
 #include "music_parts.h"
@@ -42,6 +41,7 @@ static void tick(lv_timer_t *t)
         color = home_data.music.color;
         lv_obj_set_style_bg_color(page, lv_color_hex(color), 0);
         disc_render(px, PIC_W, PIC_H, 490 - PIC_X, 164, 292, color, home_data.music.accent, 0);
+        music_label_draw(disc);
         lv_obj_invalidate(disc);
     }
     set_text(title, home_data.music.title);
@@ -54,7 +54,8 @@ static void tick(lv_timer_t *t)
 }
 
 static void back(lv_event_t *e) { (void)e; screen_back(); }
-static void queue(lv_event_t *e) { (void)e; const album_t *a = demo_list(NULL); if (a) list_open(a); }
+static void queue(lv_event_t *e) { (void)e; const album_t *a = library_playing(); if (a) list_open(a); }
+static void find(lv_event_t *e) { (void)e; screen_open(&screen_music_search); }
 
 static lv_obj_t *bar(uint32_t c, lv_opa_t opa)
 {
@@ -68,7 +69,7 @@ static lv_obj_t *bar(uint32_t c, lv_opa_t opa)
 
 static void press(lv_event_t *e)
 {
-    demo_music((music_cmd_t)(intptr_t)lv_event_get_user_data(e), 0);
+    music_command((music_cmd_t)(intptr_t)lv_event_get_user_data(e), 0);
     tick(NULL);
 }
 
@@ -79,7 +80,7 @@ static void drag(lv_event_t *e)
     lv_indev_get_point(lv_indev_active(), &p);
     seek = home_data.music.length * LV_CLAMP(0, p.x - BAR_X, BAR_W) / BAR_W;
     if (lv_event_get_code(e) != LV_EVENT_PRESSING) {
-        demo_music(MUSIC_SEEK, seek);
+        music_command(MUSIC_SEEK, seek);
         seek = -1;
     }
     show_progress();
@@ -133,6 +134,7 @@ static void create(lv_obj_t *root)
     disc = lv_image_create(page);
     lv_image_set_src(disc, &dsc);
     lv_obj_set_pos(disc, PIC_X, 0);
+    music_label(disc, 490 - PIC_X, 164, 146, 100);
     lv_font_t *big = fonts_make(72);
     title = text_at(page, big, ink, 40, 488, "");
     lv_obj_set_style_text_letter_space(title, -2, 0);
@@ -146,8 +148,9 @@ static void create(lv_obj_t *root)
     lv_obj_set_style_text_align(clock_lbl, LV_TEXT_ALIGN_RIGHT, 0);
     create_controls(ink);
     header_btn(page, 8, 8, "chevron-left", back);
-    header_btn(page, 624, 8, "playlist-music", queue);
-    mic_btn = wake_mic(page, 184);
+    header_btn(page, 96, 8, "magnify", find);
+    if (library_playing()) header_btn(page, 624, 8, "playlist-music", queue);
+    mic_btn = wake_mic(page, library_playing() ? 184 : 624);      /* chỗ cũ dành cho nút danh sách */
     lv_obj_set_y(mic_btn, 8);
     color = ~0u;
     tick(NULL);

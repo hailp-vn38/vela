@@ -20,7 +20,7 @@ lv_obj_t *box(lv_obj_t *p, int w, int h, lv_color_t bg);
 lv_obj_t *ink(lv_obj_t *l);
 /* nút icon 84x84 không nền ở đầu màn */
 lv_obj_t *header_btn(lv_obj_t *p, int x, int y, const char *icon, lv_event_cb_t cb);
-/* nút micro để gọi khi đã tắt từ đánh thức; gọi update định kỳ, trả true nếu nút đang hiện */
+/* nút micro để gọi khi đã tắt từ đánh thức hoặc đang phát nhạc; gọi update định kỳ, trả true nếu nút đang hiện */
 lv_obj_t *wake_mic(lv_obj_t *p, int x);
 bool wake_mic_update(lv_obj_t *b);
 /* Đường gợn sóng (A8, tô bằng recolor) để đặt giữa mép mặt nước. Dài hơn màn một nửa bước sóng để xê dịch được */
