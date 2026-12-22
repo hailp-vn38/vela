@@ -48,7 +48,7 @@ static void to_list(lv_event_t *e) { (void)e; open_page(PAGE_LIST); }
 
 static void page_title(const char *text)
 {
-    header_btn(root_obj, 8, 8, "chevron-left", to_list);
+    setup_header_btn(root_obj, 8, 8, "chevron-left", to_list);
     lv_obj_t *t = setup_text(root_obj, 92, 55, text);
     lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
     lv_obj_set_size(t, 604, FONT_TITLE->line_height);
@@ -192,10 +192,10 @@ static void build_list(void)
 {
     bool back = !setup_running();
     setup_backdrop(root_obj, setup_wifi_data, setup_wifi_size);
-    if (back) header_btn(root_obj, 8, 40, "chevron-left", leave);
+    if (back) setup_header_btn(root_obj, 8, 40, "chevron-left", leave);
     lv_obj_set_width(setup_title(root_obj, 76, back ? 88 : 36, 117, "Chọn Wi-Fi"), 530);
     if (note[0]) setup_text(root_obj, back ? 92 : 42, 168, note);
-    refresh_btn = header_btn(root_obj, 624, 0, "refresh", rescan);
+    refresh_btn = setup_header_btn(root_obj, 624, 0, "refresh", rescan);
 
     list = lv_obj_create(root_obj);
     lv_obj_remove_style_all(list);

@@ -84,7 +84,7 @@ static void keypad(void)
 static void build_edit(void)
 {
     setup_backdrop(root_obj, setup_server_data, setup_server_size);
-    header_btn(root_obj, 8, 8, "chevron-left", leave);
+    setup_header_btn(root_obj, 8, 8, "chevron-left", leave);
     bool bad = error[0], small = strlen(error) > 60;
     lv_obj_t *t = setup_text(root_obj, 92, 55, bad ? error : "Địa chỉ server");
     lv_label_set_long_mode(t, LV_LABEL_LONG_WRAP);

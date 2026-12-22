@@ -19,6 +19,8 @@ void setup_backdrop(lv_obj_t *root, const unsigned char *png, size_t size);
 lv_obj_t *setup_title(lv_obj_t *root, int px, int x, int baseline, const char *text);
 lv_obj_t *setup_text(lv_obj_t *root, int x, int baseline, const char *text);   /* 30 px, dòng cách nhau 36 px */
 lv_obj_t *setup_button(lv_obj_t *root, int x, int y, int w, int h, lv_color_t bg, lv_event_cb_t cb);
+/* header_btn màu kem, cho nút nằm thẳng trên ảnh nền */
+lv_obj_t *setup_header_btn(lv_obj_t *root, int x, int y, const char *icon, lv_event_cb_t cb);
 lv_obj_t *setup_input(lv_obj_t *root, int y, int w, int h, int px, bool bad);
 /* Chờ kết nối: tên lớn, và con thuyền chạy ngang mặt biển */
 void setup_sail(lv_obj_t *root, const unsigned char *png, size_t size, uint32_t boat, uint32_t foam, const char *name, const char *doing);

@@ -46,6 +46,13 @@ lv_obj_t *setup_button(lv_obj_t *root, int x, int y, int w, int h, lv_color_t bg
     return b;
 }
 
+lv_obj_t *setup_header_btn(lv_obj_t *root, int x, int y, const char *icon, lv_event_cb_t cb)
+{
+    lv_obj_t *b = header_btn(root, x, y, icon, cb);
+    lv_obj_set_style_text_color(b, SETUP_INK, 0);
+    return b;
+}
+
 lv_obj_t *setup_input(lv_obj_t *root, int y, int w, int h, int px, bool bad)
 {
     lv_font_t *f = fonts_make(px);
