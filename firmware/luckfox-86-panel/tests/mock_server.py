@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""Server giả cho Voice Protocol V1 (chỉ dùng thư viện chuẩn): kiểm tra firmware mà không cần vela-server.
+Phát lại chính tiếng vừa nói. Device-Id "denied" → 403, "code" → mã đăng ký.
+Thoát mã 1 nếu client vi phạm giao thức.  Dùng: mock_server.py [cổng]"""
+import base64, hashlib, json, os, socketserver, struct, sys
+
+PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
+FRAMES_PER_TURN = 12
+
+
+def violation(why):
+    print("VIOLATION:", why, flush=True)
+    os._exit(1)
+
+
+class Handler(socketserver.StreamRequestHandler):
+    def handle(self):
+        line = self.rfile.readline().decode()
+        headers = {}
+        while (h := self.rfile.readline().decode().strip()):
+            k, v = h.split(":", 1)
+            headers[k.lower()] = v.strip()
+        device = headers.get("device-id")
+        if not device or not headers.get("client-id"):
+            violation("thiếu Device-Id/Client-Id")
+        if line.startswith("POST /voice/ota/ "):
+            json.loads(self.rfile.read(int(headers["content-length"])))
+            self.ota(device)
+        elif line.startswith("GET /voice/v1/ "):
+            if headers.get("protocol-version") != "1" or headers.get("authorization") != "Bearer secret":
+                violation("header WebSocket sai: %r" % headers)
+            accept = base64.b64encode(hashlib.sha1(
+                (headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()).decode()
+            self.wfile.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                              "Sec-WebSocket-Accept: %s\r\n\r\n" % accept).encode())
+            self.voice()
+        else:
+            violation("request lạ: " + line)
+
+    def ota(self, device):
+        status, body = "200 OK", {"server_time": {"timestamp": 0}, "firmware": {"version": "", "url": ""}}
+        if device == "denied":
+            status, body = "403 Forbidden", {"error": "device_not_admitted"}
+        elif device == "code":
+            body["activation"] = {"code": "123456", "challenge": "x", "timeout_ms": 30000}
+        else:
+            body["websocket"] = {"url": "ws://127.0.0.1:%d/voice/v1/" % PORT, "token": "secret"}
+        data = json.dumps(body).encode()
+        self.wfile.write(("HTTP/1.1 %s\r\nContent-Length: %d\r\n\r\n" % (status, len(data))).encode() + data)
+
+    def recv(self):
+        h = self.rfile.read(2)
+        if len(h) < 2:
+            return 8, b""
+        if not h[1] & 0x80:
+            violation("khung client không che")
+        n = h[1] & 0x7F
+        if n == 126:
+            n = struct.unpack(">H", self.rfile.read(2))[0]
+        mask, data = self.rfile.read(4), self.rfile.read(n)
+        return h[0] & 15, bytes(b ^ mask[i & 3] for i, b in enumerate(data))
+
+    def send(self, op, data):
+        n = len(data)
+        head = bytes([0x80 | op, n]) if n < 126 else bytes([0x80 | op, 126]) + struct.pack(">H", n)
+        self.wfile.write(head + data)
+
+    def text(self, **m):
+        self.send(1, json.dumps(m, ensure_ascii=False).encode())
+
+    def voice(self):
+        op, data = self.recv()
+        hello = json.loads(data)
+        if op != 1 or hello["type"] != "hello" or hello["audio_params"]["sample_rate"] != 16000:
+            violation("hello sai")
+        self.text(type="hello", transport="websocket", session_id='s"1')
+        listening, heard, turn, speaking = False, [], 0, False
+        while True:
+            op, data = self.recv()
+            if op == 8:
+                return
+            if op == 2:
+                if speaking:            # gói gửi trước khi client nhận tts:start thì được, sau đó thì không
+                    late += 1
+                    if late > 4:
+                        violation("client vẫn gửi micro khi server đang đọc")
+                elif listening:
+                    heard.append(data)
+            elif op == 1:
+                m = json.loads(data)
+                if m["session_id"] != 's"1':
+                    violation("session_id sai")
+                if m["type"] == "abort":
+                    print("abort", flush=True)
+                    self.text(type="tts", state="stop", session_id='s"1')
+                elif m["type"] == "listen" and m["state"] == "start" and m["mode"] == "auto":
+                    print("listen", flush=True)
+                    listening, speaking, heard = True, False, []
+                else:
+                    violation("message lạ: %r" % m)
+            if listening and len(heard) >= FRAMES_PER_TURN:
+                listening, speaking, late, turn = False, True, 0, turn + 1
+                self.text(type="stt", session_id='s"1', text="Câu hỏi %d" % turn)
+                self.text(type="tts", session_id='s"1', state="start")
+                self.text(type="tts", session_id='s"1', state="sentence_start", text="Trả lời")
+                self.text(type="tts", session_id='s"1', state="sentence_start", text="%d." % turn)
+                for _ in range(1 if turn == 1 else 4):
+                    for p in heard:
+                        self.send(2, p)
+                if turn == 1:           # lượt 2 để ngỏ cho client ngắt lời
+                    self.text(type="tts", session_id='s"1', state="stop")
+
+
+class Server(socketserver.ThreadingTCPServer):
+    allow_reuse_address = daemon_threads = True
+
+
+Server(("127.0.0.1", PORT), Handler).serve_forever()

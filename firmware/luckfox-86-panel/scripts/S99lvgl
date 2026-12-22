@@ -1,0 +1,61 @@
+#!/bin/sh
+# /etc/init.d/S99lvgl — chạy giao diện và TỰ CHẠY LẠI khi app thoát/crash (giống systemd Restart=always).
+# Lấy từ luckfox-86-panel-ui (MIT); scripts/install.sh tự chép lên bo.
+#   start    chạy vòng giám sát (tách khỏi phiên adb/ssh bằng start-stop-daemon -b)
+#   stop     dừng vòng giám sát + app
+#   restart  stop rồi start (scripts/install.sh gọi sau khi thay binary)
+# App chạy: /usr/bin/t_s nếu có, không thì /usr/bin/86UI_demo (giao diện xuất xưởng).
+# Mỗi lần app thoát: ghi một dòng vào /tmp/t_s.crash (giờ, mã thoát, đã chạy bao lâu).
+#   Mã thoát >= 128 = chết vì tín hiệu (128 + số tín hiệu: 134 = SIGABRT, 139 = SIGSEGV).
+# Chạy lại sau 1 s; nếu chết sớm (< 30 s) liên tiếp từ 3 lần thì chờ 10 s, từ 6 lần thì chờ 60 s.
+[ -f /etc/profile.d/RkEnv.sh ] && . /etc/profile.d/RkEnv.sh
+PIDF=/var/run/lvgl-supervise.pid
+STOPF=/tmp/t_s.stop
+LOG=/tmp/t_s.crash
+
+supervise() {
+	fails=0
+	while true; do
+		if [ -x /usr/bin/t_s ]; then bin=/usr/bin/t_s; else bin=/usr/bin/86UI_demo; fi
+		t0=$(cut -d. -f1 /proc/uptime)
+		$bin >/dev/null 2>&1
+		rc=$?
+		[ -f $STOPF ] && exit 0                       # bị dừng chủ động: không chạy lại
+		dur=$(( $(cut -d. -f1 /proc/uptime) - t0 ))
+		if [ $dur -lt 30 ]; then fails=$((fails + 1)); else fails=0; fi
+		delay=1
+		[ $fails -ge 3 ] && delay=10
+		[ $fails -ge 6 ] && delay=60
+		echo "$(date '+%F %T') $bin thoát mã $rc sau ${dur}s, chạy lại sau ${delay}s" >> $LOG
+		killall aplay 2>/dev/null                     # tiến trình phát âm thanh còn sót
+		sleep $delay
+	done
+}
+
+case "$1" in
+start)
+	rm -f $STOPF
+	start-stop-daemon -S -q -b -m -p $PIDF -x /bin/sh -- "$0" supervise
+	;;
+supervise)
+	supervise
+	;;
+stop)
+	touch $STOPF
+	start-stop-daemon -K -q -p $PIDF 2>/dev/null
+	rm -f $PIDF
+	killall t_s 86UI_demo 2>/dev/null
+	sleep 0.5
+	killall aplay 2>/dev/null
+	;;
+restart)
+	"$0" stop
+	sleep 0.5
+	"$0" start
+	;;
+*)
+	echo "Dùng: $0 {start|stop|restart}"
+	exit 1
+	;;
+esac
+exit 0

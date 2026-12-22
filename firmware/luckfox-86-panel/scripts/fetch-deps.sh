@@ -1,0 +1,20 @@
+#!/bin/sh
+# Tải LVGL và Opus vào third_party/, ghim theo commit. Chạy lại nhiều lần không sao.
+set -e
+cd "$(dirname "$0")/../third_party"
+
+fetch() { # <thư mục> <url> <commit>
+  if [ "$(git -C "$1" rev-parse HEAD 2>/dev/null)" = "$3" ] && [ -f "$1/CMakeLists.txt" ]; then return; fi
+  mkdir -p "$1"
+  [ -d "$1/.git" ] || git init -q "$1"
+  git -C "$1" fetch -q --depth 1 "$2" "$3"
+  git -C "$1" checkout -q --force FETCH_HEAD
+  echo "$1: $3"
+}
+
+fetch lvgl https://github.com/lvgl/lvgl.git 933b2352bfec08b231e289546286aa0ef63d5ef8 &   # release/v9.2
+p1=$!
+fetch opus https://github.com/xiph/opus.git ddbe48383984d56acd9e1ab6a090c54ca6b735a6 &   # v1.5.2
+p2=$!
+wait $p1
+wait $p2

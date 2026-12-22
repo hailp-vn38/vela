@@ -1,0 +1,80 @@
+#include "model.h"
+#include <pthread.h>
+#include <stdio.h>
+#include <string.h>
+
+static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
+static voice_state_t state;
+static char notice[256];
+static voice_line_t lines[VOICE_LOG];
+static int head, count;
+static uint32_t version, next_id;
+
+uint32_t voice_version(void)
+{
+    pthread_mutex_lock(&mu);
+    uint32_t v = version;
+    pthread_mutex_unlock(&mu);
+    return v;
+}
+
+voice_state_t voice_get(char *out, size_t cap)
+{
+    pthread_mutex_lock(&mu);
+    voice_state_t s = state;
+    if (out) snprintf(out, cap, "%s", notice);
+    pthread_mutex_unlock(&mu);
+    return s;
+}
+
+int voice_lines(voice_line_t *out)
+{
+    pthread_mutex_lock(&mu);
+    int n = count;
+    for (int i = 0; i < n; i++) out[i] = lines[(head + i) % VOICE_LOG];
+    pthread_mutex_unlock(&mu);
+    return n;
+}
+
+voice_state_t model_current(void) { return voice_get(NULL, 0); }
+
+void model_state(voice_state_t s)
+{
+    pthread_mutex_lock(&mu);
+    if (state != s) { state = s; version++; }
+    pthread_mutex_unlock(&mu);
+}
+
+void model_notice(const char *text)
+{
+    pthread_mutex_lock(&mu);
+    notice[0] = 0;
+    utf8_append(notice, sizeof(notice), text);
+    version++;
+    pthread_mutex_unlock(&mu);
+}
+
+void model_add(bool from_user, const char *text)
+{
+    pthread_mutex_lock(&mu);
+    if (count == VOICE_LOG) { head = (head + 1) % VOICE_LOG; count--; }
+    voice_line_t *l = &lines[(head + count++) % VOICE_LOG];
+    l->id = ++next_id;
+    l->from_user = from_user;
+    l->text[0] = 0;
+    utf8_append(l->text, sizeof(l->text), text);
+    version++;
+    pthread_mutex_unlock(&mu);
+}
+
+void model_append(const char *text)
+{
+    pthread_mutex_lock(&mu);
+    if (count) {
+        voice_line_t *l = &lines[(head + count - 1) % VOICE_LOG];
+        if (l->text[0]) utf8_append(l->text, sizeof(l->text), " ");
+        utf8_append(l->text, sizeof(l->text), text);
+        version++;
+    }
+    pthread_mutex_unlock(&mu);
+}

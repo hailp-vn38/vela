@@ -1,0 +1,111 @@
+#ifdef APP_BOARD
+/* Dùng aplay/arecord có sẵn trên bo thay vì liên kết libasound: binary tĩnh không nạp được
+ * plugin ALSA của hệ thống. Đóng stdin của aplay rồi chờ nó thoát = loa đã phát hết. */
+#include "pcm.h"
+#include <errno.h>
+#include <fcntl.h>
+#include <pthread.h>
+#include <signal.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+typedef struct { pid_t pid; int fd; } child_t;
+static child_t out = { 0, -1 }, in = { 0, -1 };
+static pthread_mutex_t out_mu = PTHREAD_MUTEX_INITIALIZER;   /* pid của aplay: abort chạy ở luồng khác */
+
+/* child_fd = 0: ta ghi vào stdin của tiến trình con; 1: ta đọc stdout của nó */
+static child_t spawn(char *const argv[], int child_fd)
+{
+    child_t c = { 0, -1 };
+    int p[2];
+    if (pipe2(p, O_CLOEXEC)) return c;       /* CLOEXEC: tiến trình con khác không giữ đầu ghi của aplay */
+    int theirs = child_fd ? p[1] : p[0], ours = child_fd ? p[0] : p[1];
+    pid_t pid = fork();
+    if (pid == 0) {
+        dup2(theirs, child_fd);
+        int null = open("/dev/null", O_RDWR);
+        if (null >= 0) { dup2(null, 2); dup2(null, child_fd ? 0 : 1); }
+        signal(SIGPIPE, SIG_DFL);
+        execvp(argv[0], argv);
+        _exit(127);
+    }
+    close(theirs);
+    if (pid < 0) { close(ours); return c; }
+    c.pid = pid; c.fd = ours;
+    return c;
+}
+
+bool pcm_out_open(void)
+{
+    char *argv[] = { "aplay", "-q", "-t", "raw", "-f", "S16_LE", "-r", "24000", "-c", "1",
+                     "--buffer-time=120000", "--period-time=20000", "-", NULL };
+    child_t c = spawn(argv, 0);
+    if (c.pid) fcntl(c.fd, F_SETPIPE_SZ, 4096);              /* pipe mặc định 64 KB = trễ thêm ~1,3 giây */
+    pthread_mutex_lock(&out_mu);
+    out = c;
+    pthread_mutex_unlock(&out_mu);
+    return c.pid != 0;
+}
+
+bool pcm_out_write(const int16_t *s, int n)
+{
+    const char *b = (const char *)s;
+    size_t left = (size_t)n * 2;
+    while (left) {
+        ssize_t r = write(out.fd, b, left);
+        if (r < 0 && errno == EINTR) continue;
+        if (r <= 0) return false;
+        b += r; left -= (size_t)r;
+    }
+    return true;
+}
+
+void pcm_out_close(void)
+{
+    if (!out.pid) return;
+    close(out.fd);
+    siginfo_t si;
+    while (waitid(P_PID, (id_t)out.pid, &si, WEXITED | WNOWAIT) < 0 && errno == EINTR) {}
+    pthread_mutex_lock(&out_mu);             /* thu hồi trong khóa: abort không bao giờ kill nhầm pid đã tái dùng */
+    waitpid(out.pid, NULL, 0);
+    out = (child_t){ 0, -1 };
+    pthread_mutex_unlock(&out_mu);
+}
+
+void pcm_out_abort(void)
+{
+    pthread_mutex_lock(&out_mu);
+    if (out.pid) kill(out.pid, SIGKILL);
+    pthread_mutex_unlock(&out_mu);
+}
+
+bool pcm_in_open(void)
+{
+    char *argv[] = { "arecord", "-q", "-t", "raw", "-f", "S16_LE", "-r", "16000", "-c", "1",
+                     "--buffer-time=240000", "--period-time=20000", "-", NULL };
+    in = spawn(argv, 1);
+    return in.pid != 0;
+}
+
+bool pcm_in_read(int16_t *s, int n)
+{
+    char *b = (char *)s;
+    size_t left = (size_t)n * 2;
+    while (left) {
+        ssize_t r = read(in.fd, b, left);
+        if (r < 0 && errno == EINTR) continue;
+        if (r <= 0) return false;
+        b += r; left -= (size_t)r;
+    }
+    return true;
+}
+
+void pcm_in_close(void)
+{
+    if (!in.pid) return;
+    kill(in.pid, SIGKILL);
+    close(in.fd);
+    waitpid(in.pid, NULL, 0);
+    in = (child_t){ 0, -1 };
+}
+#endif

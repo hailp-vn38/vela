@@ -1,0 +1,50 @@
+#ifdef APP_SIM
+#include "pcm.h"
+#include <SDL2/SDL.h>
+
+static SDL_AudioDeviceID out, in;
+static SDL_atomic_t aborted;
+
+static SDL_AudioDeviceID open_dev(int capture, int rate)
+{
+    if (SDL_InitSubSystem(SDL_INIT_AUDIO)) return 0;
+    SDL_AudioSpec want = { .freq = rate, .format = AUDIO_S16SYS, .channels = 1, .samples = 480 };
+    SDL_AudioDeviceID d = SDL_OpenAudioDevice(NULL, capture, &want, NULL, 0);
+    if (d) SDL_PauseAudioDevice(d, 0);
+    return d;
+}
+
+bool pcm_out_open(void) { SDL_AtomicSet(&aborted, 0); return (out = open_dev(0, SPK_RATE)) != 0; }
+
+bool pcm_out_write(const int16_t *s, int n)
+{
+    while (!SDL_AtomicGet(&aborted) && SDL_GetQueuedAudioSize(out) > SPK_RATE / 10 * 2) SDL_Delay(5);
+    return !SDL_AtomicGet(&aborted) && SDL_QueueAudio(out, s, (Uint32)n * 2) == 0;
+}
+
+void pcm_out_close(void)
+{
+    while (!SDL_AtomicGet(&aborted) && SDL_GetQueuedAudioSize(out)) SDL_Delay(5);
+    if (out) SDL_CloseAudioDevice(out);
+    out = 0;
+}
+
+void pcm_out_abort(void) { SDL_AtomicSet(&aborted, 1); }
+
+bool pcm_in_open(void) { return (in = open_dev(1, MIC_RATE)) != 0; }
+
+bool pcm_in_read(int16_t *s, int n)
+{
+    Uint8 *b = (Uint8 *)s;
+    for (Uint32 left = (Uint32)n * 2, idle = 0; left; ) {
+        Uint32 r = SDL_DequeueAudio(in, b, left);
+        b += r; left -= r;
+        if (r) idle = 0;
+        else if (++idle > 400) return false;            /* 2 giây không có dữ liệu */
+        else SDL_Delay(5);
+    }
+    return true;
+}
+
+void pcm_in_close(void) { if (in) SDL_CloseAudioDevice(in); in = 0; }
+#endif

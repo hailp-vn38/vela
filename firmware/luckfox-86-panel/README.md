@@ -1,0 +1,65 @@
+# Firmware Luckfox Pico 86 Panel 1408
+
+Trợ lý giọng nói trên panel cảm ứng 720x720 (RV1106G3): chạm để nói, xem hội thoại, nghe trả lời. Viết bằng C11 + LVGL 9.2, là một file thực thi tĩnh chạy trên hệ điều hành xuất xưởng, thay cho `86UI_demo`. Không nạp lại eMMC.
+
+Tầng màn hình, cảm ứng, Wi-Fi lấy từ [luckfox-86-panel-ui](https://github.com/vienkmt/luckfox-86-panel-ui) (MIT), xem [THIRD_PARTY.md](THIRD_PARTY.md).
+
+## Cài lên bo
+
+Cần Docker, và bo cắm USB (`adb`) hoặc cùng mạng (SSH).
+
+```bash
+scripts/build-board.sh                     # tải thư viện, biên dịch chéo
+scripts/install.sh                         # qua ADB
+scripts/install.sh --ssh 192.168.1.50      # hoặc qua SSH
+```
+
+Quay về giao diện gốc: `scripts/install.sh --restore-factory`.
+
+Trên panel: **Cài đặt → Wi-Fi** chọn mạng, **Cài đặt → Server** nhập địa chỉ `vela-server` (ví dụ `192.168.1.10:8000`), rồi chạm nút micro. Phía server:
+
+- `server.bind` phải nghe trên mạng LAN và `server.public_ws_url` phải là địa chỉ `ws://` mà panel truy cập được, không phải `127.0.0.1`.
+- Thiết bị cần được duyệt: tạo Device với **Device ID** hiện trong Cài đặt (MAC của `wlan0`), hoặc bật đăng ký bằng mã sáu chữ số. Xem [device-enrollment-and-admission](../../docs/guides/device-enrollment-and-admission.md).
+
+## Kiểm tra lần đầu trên bo thật
+
+Bản này mới chạy trên máy tính và trong container ARM giả lập, chưa chạy trên panel thật. Repo tham khảo không dùng micro, nên hãy thử micro trước (nói trong 3 giây rồi nghe lại):
+
+```bash
+adb shell '/etc/init.d/S99lvgl stop; arecord -f S16_LE -r 16000 -c 1 -d 3 /tmp/m.wav && aplay /tmp/m.wav; /etc/init.d/S99lvgl start'
+```
+
+- Báo lỗi định dạng hoặc số kênh: sửa tham số `arecord` trong `src/audio/pcm_board.c`.
+- Tiếng nhỏ, im lặng hoặc lỗi khác: xem [docs/go-loi.md](docs/go-loi.md).
+
+## Phát triển
+
+```bash
+scripts/build-sim.sh && ./build-sim/vela-panel    # cửa sổ SDL2, dùng micro và loa của máy
+tests/run.sh                                      # test lõi thoại với server giả
+```
+
+| Tài liệu | Nội dung |
+| --- | --- |
+| [docs/phan-cung.md](docs/phan-cung.md) | thông số, bảng chân, đầu nối, nguồn, âm thanh, mạng, cảnh báo |
+| [docs/kien-truc.md](docs/kien-truc.md) | các luồng, phiên thoại, âm thanh, hiển thị, dữ liệu lưu trên bo |
+| [docs/phat-trien.md](docs/phat-trien.md) | môi trường, vòng lặp làm việc, biến môi trường, thêm màn, chụp màn hình bo |
+| [docs/go-loi.md](docs/go-loi.md) | tra lỗi theo hiện tượng, cứu bo |
+
+| Thư mục | Việc |
+| --- | --- |
+| `src/voice/` | giao thức, phiên thoại, định danh thiết bị |
+| `src/audio/` | micro và loa: Opus + thiết bị (`pcm_board.c`: arecord/aplay, `pcm_sim.c`: SDL) |
+| `src/net/` | TCP, HTTP, WebSocket |
+| `src/ui/` | các màn; chỉ luồng chính được gọi `lv_*`, đọc trạng thái qua `voice_get`/`voice_lines` |
+| `src/platform/` | DRM, đèn nền, font, Wi-Fi, lưu cấu hình ở `/data` |
+
+Giao thức: [websocket-protocol-v1](../../docs/reference/websocket-protocol-v1.md).
+
+## Giới hạn
+
+- Chỉ `ws://` và `http://`, chưa có TLS: dùng trong mạng LAN tin cậy.
+- Chưa khử tiếng vọng (AEC), nên micro tắt khi loa đang phát. Muốn ngắt lời thì chạm nút.
+- Phiên tự kết thúc sau 90 giây không ai nói, để micro không mở mãi.
+- Chưa có từ đánh thức, Device MCP, nhắc hẹn và tự cập nhật.
+- Hệ điều hành xuất xưởng mở ADB qua mạng (cổng 5555) không cần xác thực và có mật khẩu root mặc định; firmware này không thay đổi điều đó.

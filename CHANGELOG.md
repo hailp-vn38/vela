@@ -5,6 +5,7 @@
 ## [Chưa phát hành]
 
 ### Thêm
+- Firmware cho Luckfox Pico 86 Panel 1408: trợ lý giọng nói trên panel cảm ứng, chạm để nói, chỉnh Wi-Fi và server ngay trên màn. Chưa kiểm trên bo thật. Xem [firmware/luckfox-86-panel](firmware/luckfox-86-panel/README.md).
 - Admin Web: **Inference API → API** liệt kê mọi endpoint `/v1` kèm tham số, ví dụ curl/Python/Node, response mẫu và bảng lỗi.
 - Inference API: `POST /v1/audio/speech` đọc văn bản bằng TTS provider của server và gửi audio dần (`wav`, `pcm`; chưa có `mp3`). `/v1/models` liệt kê thêm `tts/<key>` và `tts`; Usage có số ký tự đã đọc. Xem [Inference API](docs/api/inference-api.md) và [ADR 0174](docs/adr/0174-inference-api-speech.md).
 - Admin Web: nút **Khởi động lại server** ở Hệ thống → Cài đặt hệ thống, không cần vào máy chủ. Server tắt êm rồi tự chạy lại.

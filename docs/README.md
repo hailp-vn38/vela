@@ -55,6 +55,7 @@
 | Provider | [Provider config bindings](api/provider-config-bindings.md), [Provider health & usage](provider-health-and-llm-usage-design.md), [providers/](providers/) |
 | Studio (admin web) | [apps/admin-web/docs/](../apps/admin-web/docs/README.md) |
 | Firmware | [firmware/esp32](../firmware/esp32/README.md) |
+| Firmware Luckfox 86 Panel | [firmware/luckfox-86-panel](../firmware/luckfox-86-panel/README.md) |
 
 ## Vận hành
 

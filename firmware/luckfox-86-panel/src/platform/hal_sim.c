@@ -1,0 +1,42 @@
+#ifdef APP_SIM
+/* Bản chạy thử trên máy tính: cửa sổ SDL2 720x720, chuột thay cảm ứng.
+ * VELA_SHOT=f.raw: chụp màn hình (BGRX) sau VELA_SHOT_MS (mặc định 1500) rồi thoát.
+ * VELA_TAP=1: tự chạm nút micro lúc khởi động. */
+#include "hal.h"
+#include "lvgl.h"
+#include "voice.h"
+#include <stdio.h>
+#include <stdlib.h>
+
+void hal_init(void)
+{
+    lv_display_t *d = lv_sdl_window_create(720, 720);
+    lv_sdl_window_set_title(d, "Vela - Luckfox 86 Panel");
+    lv_sdl_mouse_create();
+}
+
+static void shot(lv_timer_t *t)
+{
+    (void)t;
+    lv_draw_buf_t *b = lv_snapshot_take(lv_screen_active(), LV_COLOR_FORMAT_XRGB8888);
+    lv_draw_buf_t *top = lv_snapshot_take(lv_layer_top(), LV_COLOR_FORMAT_ARGB8888);   /* thanh trạng thái, màn chờ */
+    FILE *f = fopen(getenv("VELA_SHOT"), "wb");
+    if (!b || !top || !f) exit(1);
+    for (uint32_t y = 0; y < b->header.h; y++) {
+        uint8_t *d = b->data + y * b->header.stride;
+        const uint8_t *o = top->data + y * top->header.stride;
+        for (uint32_t x = 0; x < b->header.w * 4; x += 4)
+            for (int c = 0; c < 3; c++) d[x + c] = (uint8_t)((o[x + c] * o[x + 3] + d[x + c] * (255 - o[x + 3])) / 255);
+        fwrite(d, 4, b->header.w, f);
+    }
+    fclose(f);
+    exit(0);
+}
+
+void hal_debug_init(void)
+{
+    if (getenv("VELA_TAP")) voice_tap();
+    const char *ms = getenv("VELA_SHOT_MS");
+    if (getenv("VELA_SHOT")) lv_timer_create(shot, ms ? (uint32_t)atoi(ms) : 1500, NULL);
+}
+#endif
