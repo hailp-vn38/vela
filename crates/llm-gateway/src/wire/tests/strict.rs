@@ -154,7 +154,10 @@ async fn strict_gemini_error_payload_mid_stream_is_an_error_without_finished() {
     .await;
 
     assert!(has_text(&events, "ok"), "fixture is read: {events:?}");
-    assert!(matches!(events.last(), Some(Err(LlmError::Failed))), "{events:?}");
+    assert!(
+        matches!(events.last(), Some(Err(LlmError::Failed))),
+        "{events:?}"
+    );
     assert!(!has_finished(&events), "{events:?}");
 }
 
@@ -202,6 +205,9 @@ async fn strict_codex_response_incomplete_is_an_error_without_finished() {
     .await;
 
     assert!(has_text(&events, "ok"), "fixture is read: {events:?}");
-    assert!(matches!(events.last(), Some(Err(LlmError::Failed))), "{events:?}");
+    assert!(
+        matches!(events.last(), Some(Err(LlmError::Failed))),
+        "{events:?}"
+    );
     assert!(!has_finished(&events), "{events:?}");
 }

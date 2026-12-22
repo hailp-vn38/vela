@@ -98,7 +98,11 @@ const VOICE_MAX_TOTAL: Duration = Duration::from_secs(60);
 /// and `VOICE_MAX_TOTAL`.
 fn voice_limits(config: &GatewayModelConfig) -> RequestLimits {
     let row = config.resolved_limits();
-    let cap = resolve(Some(TimeoutProfile::Interactive), CustomLimits::default(), 0);
+    let cap = resolve(
+        Some(TimeoutProfile::Interactive),
+        CustomLimits::default(),
+        0,
+    );
     RequestLimits {
         first_byte: row.first_byte.min(cap.first_byte),
         idle: row.idle.min(cap.idle),

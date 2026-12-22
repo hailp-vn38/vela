@@ -358,7 +358,6 @@ impl FrameEncoder for Encoder {
     fn fail(&mut self, cause: &InferenceError) -> Vec<Frame> {
         Encoder::fail(self, cause)
     }
-
 }
 
 fn done_frame() -> Frame {

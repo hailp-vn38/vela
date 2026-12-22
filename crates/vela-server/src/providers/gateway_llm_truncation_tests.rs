@@ -24,7 +24,12 @@ async fn cut_upstream() -> Url {
     let app = Router::new().route(
         "/v1/messages",
         post(|| async {
-            (StatusCode::OK, [("content-type", "text/event-stream")], CUT_SSE).into_response()
+            (
+                StatusCode::OK,
+                [("content-type", "text/event-stream")],
+                CUT_SSE,
+            )
+                .into_response()
         }),
     );
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");

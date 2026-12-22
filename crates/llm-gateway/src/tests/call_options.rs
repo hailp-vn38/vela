@@ -97,7 +97,6 @@ fn force_reasoning_fills_only_an_empty_effort() {
     });
     let force = CallMode {
         force_reasoning: true,
-        ..CallMode::default()
     };
 
     let filled = CallOptions::from_model(&empty, None, force);

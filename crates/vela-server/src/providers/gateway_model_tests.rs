@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use super::{
-    GATEWAY_MODEL_ADAPTER, gateway_model_config, gateway_model_snapshot,
-    materialize_gateway_model, materialize_gateway_models, voice_limits,
+    GATEWAY_MODEL_ADAPTER, gateway_model_config, gateway_model_snapshot, materialize_gateway_model,
+    materialize_gateway_models, voice_limits,
 };
 use crate::{
     config::AppConfig,

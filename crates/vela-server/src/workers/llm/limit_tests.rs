@@ -141,7 +141,8 @@ fn assert_ended_at(elapsed: Duration, at: u64) {
 
 #[tokio::test(start_paused = true)]
 async fn silence_before_the_first_byte_fails_at_first_byte() {
-    let (event, elapsed) = run_voice(upstream(Duration::ZERO, None, never), limits(10, 20, 60)).await;
+    let (event, elapsed) =
+        run_voice(upstream(Duration::ZERO, None, never), limits(10, 20, 60)).await;
 
     assert_eq!(failed_reason(event), LlmFailureReason::TimedOut);
     assert_ended_at(elapsed, 10);
@@ -172,12 +173,19 @@ async fn a_stall_after_text_fails_after_idle() {
 #[tokio::test(start_paused = true)]
 async fn steady_deltas_are_not_cut_before_max_total() {
     let (event, elapsed) = run_voice(
-        upstream(Duration::ZERO, None, || paced_deltas(Duration::from_secs(5), 6)),
+        upstream(Duration::ZERO, None, || {
+            paced_deltas(Duration::from_secs(5), 6)
+        }),
         limits(10, 10, 60),
     )
     .await;
 
-    assert_eq!(event, LlmRuntimeEvent::Finished { identity: WorkerIdentity::new("session", 1, 1) });
+    assert_eq!(
+        event,
+        LlmRuntimeEvent::Finished {
+            identity: WorkerIdentity::new("session", 1, 1)
+        }
+    );
     assert_ended_at(elapsed, 30);
 }
 
@@ -256,10 +264,20 @@ async fn a_stream_closed_before_finished_is_truncated() {
 async fn each_llm_error_maps_to_a_failure_reason_at_open_and_mid_stream() {
     use LlmFailureReason as R;
     let cases = [
-        (LlmError::RateLimited { retry_after_secs: Some(3) }, R::RateLimited, R::RateLimited),
+        (
+            LlmError::RateLimited {
+                retry_after_secs: Some(3),
+            },
+            R::RateLimited,
+            R::RateLimited,
+        ),
         (LlmError::Unauthorized, R::Unauthorized, R::Unauthorized),
         (LlmError::Rejected, R::Rejected, R::Rejected),
-        (LlmError::UnsupportedCapability("chat"), R::Rejected, R::Rejected),
+        (
+            LlmError::UnsupportedCapability("chat"),
+            R::Rejected,
+            R::Rejected,
+        ),
         (LlmError::Transient, R::Transient, R::Transient),
         (LlmError::Timeout, R::TimedOut, R::TimedOut),
         (LlmError::Failed, R::OpenStream, R::Stream),
