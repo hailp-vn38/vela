@@ -7,7 +7,7 @@
 #include <stdbool.h>
 
 /* what: các từ mua|may|nang, nhac, viec | viec1..viec7 (số lời nhắc), hengio | hengio2 | hengio3, tin, cau1..cau9 (diễn ngay câu đó),
- * reo | reodai (đến giờ nhắc), hetgio, toigio (hết giờ hẹn, đến giờ nhắc sau 3 giây), loi1..loi7 (báo lỗi, thứ tự như voice_fault_t), cách nhau bằng dấu phẩy */
+ * reo | reodai (đến giờ nhắc), hetgio, toigio (hết giờ hẹn, đến giờ nhắc sau 3 giây), baothuc (báo thức sau 3 giây), loi1..loi7 (báo lỗi, thứ tự như voice_fault_t), cách nhau bằng dấu phẩy */
 void demo_init(const char *what);
 bool demo_on(void);
 bool demo_call(void);                         /* diễn câu kế tiếp, hoặc dừng câu đang diễn; false = không ở chế độ demo */

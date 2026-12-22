@@ -18,11 +18,12 @@ python3 tests/mock_server.py "$PORT" >build-test/mock.log 2>&1 &
 MOCK=$!
 HOME=$(mktemp -d); export HOME
 trap 'kill $MOCK 2>/dev/null; wait $MOCK 2>/dev/null || true; rm -rf "$HOME"' EXIT
-mkdir "$HOME/tools" "$HOME/store" "$HOME/reminder"           # các test có lưu file, để riêng
+mkdir "$HOME/tools" "$HOME/store" "$HOME/reminder" "$HOME/briefing"           # các test có lưu file, để riêng
 HOME=$HOME/tools ./build-test/test_device_tools
 HOME=$HOME/tools ./build-test/test_player
 HOME=$HOME/store ./build-test/test_storage
 HOME=$HOME/reminder ./build-test/test_reminder
+HOME=$HOME/briefing ./build-test/test_briefing
 sleep 0.5
 VELA_SERVER=127.0.0.1:$PORT ./build-test/test_session || { cat build-test/mock.log; exit 1; }
 ! grep VIOLATION build-test/mock.log

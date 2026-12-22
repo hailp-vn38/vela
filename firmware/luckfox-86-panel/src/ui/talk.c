@@ -65,11 +65,11 @@ static void sync_state(voice_state_t s)
     if (on) show(cover, true);
 }
 
-/* Lớp phủ: 35 % trên màn chính, 84 % trên màn khác, 0 khi màn hình đang trả lời bằng hình */
+/* Lớp phủ: 35 % trên màn chính, 84 % trên màn khác, 0 khi màn hình đang trả lời bằng hình hoặc đọc bản tin */
 static void sync_cover(void)
 {
     static int shown_opa;
-    int opa = state == VOICE_IDLE || answer_active() ? 0 : home_main() && !alert_active() ? 89 : 214;
+    int opa = state == VOICE_IDLE || answer_active() || (screen_is(&screen_briefing) && !alert_active()) ? 0 : home_main() && !alert_active() ? 89 : 214;
     if (opa == shown_opa) return;
     shown_opa = opa;
     animate(cover, set_opa, lv_obj_get_style_bg_opa(cover, 0), opa, 250);

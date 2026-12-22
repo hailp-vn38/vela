@@ -15,6 +15,7 @@ typedef struct {
     time_t at;                                /* lần nhắc tới; lùi thì chỉ đổi số này */
     int days, clock;                          /* lặp lại: bit 0 là thứ hai, 0 = nhắc một lần; clock: giờ lặp, tính bằng phút trong ngày */
     bool ringing;                             /* đang reo hoặc đã reo mà chưa ai tắt; không lưu */
+    bool wake;                                /* báo thức: nhạc to dần, tắt thì có bản tin sáng (alarm.h, briefing.h) */
     uint32_t gone;                            /* lúc vừa bỏ, còn hoàn tác được; 0 = còn hiệu lực. Do reminder_screen.c đặt */
     char text[REMINDER_TEXT];
 } reminder_t;

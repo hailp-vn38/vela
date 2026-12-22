@@ -80,10 +80,14 @@ static void saving(void)
     reminder_add(when(23, 7, 0), 0, "Nói \"alô\" \\ mẹ");
     reminder_add(when(22, 18, 0), 9, "Uống thuốc");
     int id = reminder[0].id;
+    reminder_t alarm = reminder[0];
+    alarm.wake = true;
+    reminder_put(0, alarm);
     CHECK(reminder_due(0, when(22, 18, 0)));
     reminder_count = 0;                       /* mất điện khi đang reo */
     reminder_load();
     CHECK(reminder_count == 2 && reminder[0].id == id && reminder[0].days == 9 && reminder[0].clock == 18 * 60 && !reminder[0].ringing);
+    CHECK(reminder[0].wake && !reminder[1].wake);
     CHECK(reminder[1].at == when(23, 7, 0) && !strcmp(reminder[1].text, "Nói \"alô\" \\ mẹ"));
 
     snprintf(tmp, sizeof(tmp), "%s/.vela_reminders.tmp", getenv("HOME"));

@@ -47,9 +47,9 @@ Tên theo kiểu `self.*` của firmware ESP32, để cấu hình theo tên trê
 | `self.timer.start` | `seconds` 1–10800, `name` (tùy chọn) | số phút lớn, tên hẹn giờ |
 | `self.timer.update` | `id` 1–3 (tùy chọn), `add_seconds` và/hoặc `paused` | thời gian còn lại |
 | `self.timer.cancel` | `id` 1–3 (tùy chọn) hoặc `all` | giữ nguyên |
-| `self.reminder.create` | `text`, kèm `in_minutes` **hoặc** `time` + `date` / `repeat` | giữ nguyên |
+| `self.reminder.create` | `text`, kèm `in_minutes` **hoặc** `time` + `date` / `repeat`; `wake_up` (tùy chọn): đặt làm [báo thức](giao-dien.md#báo-thức-và-bản-tin-buổi-sáng) | giữ nguyên |
 | `self.reminder.list` | không | giữ nguyên |
-| `self.reminder.update` | `id` (tùy chọn), `text` và/hoặc giờ như trên | giữ nguyên |
+| `self.reminder.update` | `id` (tùy chọn), `text`, `wake_up` và/hoặc giờ như trên | giữ nguyên |
 | `self.reminder.cancel` | `id` (tùy chọn), `next_only`; hoặc `all` | giữ nguyên |
 | `self.alert.dismiss` | `snooze_minutes` 1–180 (tùy chọn) | tắt màn chuông |
 | `self.wake_word.set_enabled` | `enabled` | giữ nguyên |
@@ -189,7 +189,7 @@ Test đã phủ: liệt kê, gọi, tham số sai, tool lạ, kết quả muộn
 | Chuông khi đang chờ từ đánh thức | trên bo: chuông rõ tiếng, từ đánh thức vẫn nhận sau đó |
 | Thời tiết | lời đáp và màn hình cùng một số |
 
-Câu mẫu để thử chọn tool: "to lên chút", "âm lượng 30", "tối màn hình lại", "hẹn 10 phút luộc trứng", "thêm 5 phút", "còn bao lâu nữa", "hủy cái nướng bánh", "tắt chuông đi", "7 giờ sáng mai nhắc tôi mang ô", "ngày nào cũng nhắc uống thuốc lúc 6 giờ tối", "hôm nay khỏi nhắc uống thuốc" (`next_only`), "nhắc lại sau 10 phút" (cả bốn đều **không** được gọi `timer.start`), "mai có mưa không", "rằm tháng bảy là ngày nào", "thời tiết Đà Lạt" (phải nói là không tra được), "mở lịch".
+Câu mẫu để thử chọn tool: "to lên chút", "âm lượng 30", "tối màn hình lại", "hẹn 10 phút luộc trứng", "thêm 5 phút", "còn bao lâu nữa", "hủy cái nướng bánh", "tắt chuông đi", "7 giờ sáng mai nhắc tôi mang ô", "ngày nào cũng nhắc uống thuốc lúc 6 giờ tối", "6 rưỡi sáng thứ hai đến thứ sáu đánh thức tôi" (`wake_up`), "hôm nay khỏi nhắc uống thuốc" (`next_only`), "nhắc lại sau 10 phút" (cả năm đều **không** được gọi `timer.start`), "mai có mưa không", "rằm tháng bảy là ngày nào", "thời tiết Đà Lạt" (phải nói là không tra được), "mở lịch".
 
 ## 8. Chưa chốt
 

@@ -25,7 +25,7 @@ static const struct { const char *name; const screen_t *screen; void (*open)(voi
     { "weather", &screen_weather, weather_open }, { "place", &screen_place, open_place },
     { "timer", &screen_timer, NULL }, { "calendar", &screen_calendar, NULL }, { "reminder", &screen_reminder, NULL },
     { "music", &screen_music, music_open }, { "music-search", &screen_music_search, NULL }, { "music-explore", &screen_explore, NULL }, { "music-lyrics", &screen_lyrics, NULL }, { "settings", &screen_settings, NULL }, { "system", &screen_system, system_open }, { "wifi", &screen_wifi, NULL },
-    { "server", &screen_server, NULL }, { "pick", &screen_pick, NULL }, { "setup", &screen_hello, NULL } };
+    { "briefing", &screen_briefing, briefing_open }, { "server", &screen_server, NULL }, { "pick", &screen_pick, NULL }, { "setup", &screen_hello, NULL } };
 #define SCREENS (sizeof(SCREEN) / sizeof(*SCREEN))
 
 bool panel_open(const char *name)

@@ -1,4 +1,6 @@
 #include "alert.h"
+#include "alarm.h"
+#include "briefing.h"
 #include "chime.h"
 #include "countdown.h"
 #include "home_data.h"
@@ -17,6 +19,8 @@
 #define BELL_MS 1500
 #define STEP_MS 400                           /* vòng âm lan ra từng nấc: vẽ lại cả màn nên không chạy mượt liên tục */
 #define SWING_MS 80
+#define WAKE_LATE 1800                        /* báo thức lỡ quá bấy nhiêu giây (panel vừa có điện lại) thì chỉ nhắc như thường */
+#define SNOOZE 10
 #define BELL_X 540
 #define BELL_Y 540
 
@@ -24,7 +28,7 @@ extern const unsigned char bell_data[], hourglass_data[];
 extern const size_t bell_size, hourglass_size;
 
 typedef struct { uint32_t bg, ring[3], ink, soft, icon; } look_t;      /* soft: chữ nhỏ */
-typedef struct { bool count; int id; char at[24], text[REMINDER_TEXT]; time_t due; } item_t;         /* id: của lời nhắc; 0 = hẹn giờ, demo */
+typedef struct { bool count, wake; int id; char at[24], text[REMINDER_TEXT]; time_t due; } item_t;         /* id: của lời nhắc; 0 = hẹn giờ, demo */
 
 /* theo thứ tự: đang reo, đã yên, ban đêm */
 static const look_t REMIND[3] = {
@@ -42,10 +46,13 @@ static item_t item[KEEP];
 static int count, rings;
 static int bells;                             /* số hồi còn phải kêu */
 static uint32_t rang_at, bell_at;
-static const look_t *look;
+static const look_t *look;                    /* NULL: đang vẽ báo thức */
+static int dawn;                              /* nấc bình minh đang vẽ */
+static bool briefing;                         /* vừa tắt báo thức buổi sáng: xong hết chuông thì mở bản tin */
 static lv_obj_t *cover, *icon, *at_lbl, *mic;
 
-static bool ringing(void) { return lv_tick_elaps(rang_at) < RING_MS; }
+static bool waking(void) { return count && item[count - 1].wake; }
+static bool ringing(void) { return lv_tick_elaps(rang_at) < (waking() ? ALARM_MS : RING_MS); }
 
 static const look_t *pick_look(void)
 {
@@ -59,6 +66,7 @@ static const look_t *pick_look(void)
 static void draw_rings(lv_event_t *e)
 {
     static const int R[3] = { 560, 400, 250 };
+    if (waking()) { alarm_draw(lv_event_get_layer(e), dawn); return; }
     lv_draw_rect_dsc_t d;
     lv_draw_rect_dsc_init(&d);
     d.radius = LV_RADIUS_CIRCLE;
@@ -81,11 +89,19 @@ static void update_at(void)
     if (strcmp(lv_label_get_text(at_lbl), text)) lv_label_set_text(at_lbl, text);
 }
 
+static void snooze(lv_event_t *e) { (void)e; alert_snooze(SNOOZE); }
+
 static void build(void)
 {
     const item_t *it = &item[count - 1];
-    look = pick_look();
     lv_obj_clean(cover);
+    if (it->wake) {
+        look = NULL;
+        dawn = alarm_step();
+        alarm_build(cover, dawn, it->text, snooze);
+        return;
+    }
+    look = pick_look();
     lv_obj_set_style_bg_color(cover, lv_color_hex(look->bg), 0);
     lv_obj_set_style_text_color(cover, lv_color_hex(look->soft), 0);
     icon = it->count ? setup_picture(cover, hourglass_data, hourglass_size, true) : setup_picture(cover, bell_data, bell_size, true);
@@ -103,7 +119,7 @@ static void build(void)
 
 static void forget(int i) { memmove(item + i, item + i + 1, sizeof(item[0]) * (size_t)(--count - i)); }
 
-static void push(bool is_count, int id, time_t due, const char *at, const char *text)
+static void push(bool is_count, bool wake, int id, time_t due, const char *at, const char *text)
 {
     int old = 0;
     if (id) for (int i = count - 1; i >= 0; i--) if (item[i].id == id) forget(i);      /* chưa ai tắt mà đã tới lần lặp sau */
@@ -111,20 +127,26 @@ static void push(bool is_count, int id, time_t due, const char *at, const char *
         while (item[old].id) old++;           /* lời nhắc không bao giờ chiếm hết KEEP */
         forget(old);
     }
+    bool below = waking() && ringing() && !wake;            /* báo thức đang reo thì cái khác đợi tới khi nó tắt */
     item_t *it = &item[count++];
-    *it = (item_t){ .count = is_count, .id = id, .due = due };
+    if (below) { *it = it[-1]; it--; }
+    *it = (item_t){ .count = is_count, .wake = wake, .id = id, .due = due };
     lv_strlcpy(it->at, at, sizeof(it->at));
     lv_strlcpy(it->text, text, sizeof(it->text));
+    if (below) return;
     rang_at = lv_tick_get();
     rings = 1;
-    bells = BELLS;
+    bells = wake ? 0 : BELLS;
     bell_at = rang_at - BELL_MS;
+    if (wake) alarm_start(screensaver_active());
+    else alarm_stop();
     build();
     lv_obj_remove_flag(cover, LV_OBJ_FLAG_HIDDEN);
     screensaver_hide();
+    if (wake) alarm_light();                  /* màn chờ vừa trả đèn nền về mức thường */
 }
 
-void alert_reminder(const char *at, const char *text) { push(false, 0, time(NULL), at, text); }
+void alert_reminder(const char *at, const char *text) { push(false, false, 0, time(NULL), at, text); }
 
 static void countdown_done(int i)
 {
@@ -134,14 +156,14 @@ static void countdown_done(int i)
     if (s < 60) lv_snprintf(at, sizeof(at), "Hết %d giây", s);
     else if (s < 6000 || s % 3600) lv_snprintf(at, sizeof(at), "Hết %d phút", s / 60);
     else lv_snprintf(at, sizeof(at), "Hết %d giờ", s / 3600);
-    push(true, 0, time(NULL), at, countdown[i].text);
+    push(true, false, 0, time(NULL), at, countdown[i].text);
 }
 
 static void ring(int i)
 {
     char at[8];
     reminder_clock(reminder[i].at, at, sizeof(at));
-    push(false, reminder[i].id, reminder[i].at, at, reminder[i].text);
+    push(false, reminder[i].wake && time(NULL) - reminder[i].at < WAKE_LATE, reminder[i].id, reminder[i].at, at, reminder[i].text);
 }
 
 bool alert_active(void) { return count > 0; }
@@ -156,7 +178,8 @@ void alert_get(const char **at, const char **text, bool *is_count)
 static void drop(void)
 {
     bells = 0;
-    rang_at = lv_tick_get() - RING_MS;
+    alarm_stop();
+    rang_at = lv_tick_get() - ALARM_MS;       /* cái nằm dưới đã reo hoặc đã bị báo thức át: chỉ hiện */
     rings = 3;
     if (--count) { build(); return; }
     lv_obj_add_flag(cover, LV_OBJ_FLAG_HIDDEN);
@@ -179,7 +202,28 @@ bool alert_snooze(int minutes)
     return true;
 }
 
-static void tap(lv_event_t *e) { (void)e; alert_close(); }
+static void tap(lv_event_t *e)
+{
+    (void)e;
+    if (waking() && briefing_hour(time(NULL))) briefing = true;
+    alert_close();
+}
+
+static void wake_tick(void)
+{
+    bool on = ringing();
+    if (on) {
+        lv_display_trigger_activity(NULL);
+        alarm_light();
+        if (voice_get(NULL, 0) == VOICE_IDLE && !alarm_sound() && !bells && lv_tick_elaps(bell_at) >= BELL_MS) bells = 1;
+    } else alarm_stop();
+    static int minute;
+    int now = (int)(time(NULL) / 60);
+    if (screensaver_active() || (alarm_step() == dawn && now == minute)) return;
+    for (lv_indev_t *i = NULL; (i = lv_indev_get_next(i)); ) if (lv_indev_get_state(i) == LV_INDEV_STATE_PRESSED) return;      /* đừng xóa nút đang bấm */
+    minute = now;
+    build();
+}
 
 static void tick(lv_timer_t *t)
 {
@@ -187,12 +231,14 @@ static void tick(lv_timer_t *t)
     for (int i = 0; i < COUNTDOWNS; i++) if (countdown[i].on && !countdown_left(i)) countdown_done(i);
     for (int i = 0; i < reminder_count; i++) if (reminder_due(i, time(NULL))) ring(i);
     player_hold(HOLD_ALERT, count && (bells || lv_tick_elaps(bell_at) < BELL_MS));      /* nhạc im trong lúc chuông kêu */
+    if (!count && briefing) { briefing = false; briefing_open(); }
     if (!count) return;
     if (bells && voice_get(NULL, 0) == VOICE_IDLE && lv_tick_elaps(bell_at) >= BELL_MS) {      /* đang thoại thì đợi thoại xong mới kêu */
         bells--;
         bell_at = lv_tick_get();
         chime_ring();
     }
+    if (waking()) { wake_tick(); return; }
     uint32_t ms = lv_tick_elaps(rang_at);
     bool on = ringing();
     if (on) lv_display_trigger_activity(NULL);

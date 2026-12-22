@@ -1,6 +1,7 @@
 /* Chạy luồng phiên thật với server giả (mock_server.py) và thiết bị âm thanh giả */
 #include "pcm.h"
 #include "player.h"
+#include "speaker.h"
 #include "storage.h"
 #include "voice.h"
 #include "wake_word.h"
@@ -129,6 +130,15 @@ int main(void)
     voice_set_tools(strdup("[{\"name\":\"self.test\",\"inputSchema\":{\"type\":\"object\"}}]"));
     voice_start();
 
+    int16_t loudness = 10000;
+    speaker_rise(60000);
+    speaker_scale(&loudness, 1);
+    check(loudness >= 200 && loudness < 400, "báo thức bắt đầu rất nhỏ");
+    speaker_rise(0);
+    loudness = 10000;
+    speaker_scale(&loudness, 1);
+    check(loudness == 6000, "hết báo thức thì về âm lượng đã chọn");
+
     voice_tap();
     reach(VOICE_LISTENING, "nghe sau khi nối");
     reach(VOICE_SPEAKING, "đọc lượt 1");
@@ -192,6 +202,26 @@ int main(void)
 
     music();
 
+    setenv("VELA_DEVICE_ID", "mute", 1);
+    int before = chimes, played = samples_out;
+    voice_speak("Chào \"An\"!");
+    reach(VOICE_SPEAKING, "đọc lời panel gửi");
+    reach(VOICE_LISTENING, "đọc xong thì nghe tiếp");
+    n = voice_lines(lines);
+    check(n && !lines[n - 1].from_user && !strcmp(lines[n - 1].text, "Chào \"An\"!"), "phụ đề là lời panel gửi");
+    check(samples_out - played == 30 * SPK_FRAME / 3, "loa phát đủ lời");
+    reach(VOICE_IDLE, "không ai nói thì tự kết thúc sớm");
+    check(chimes == before, "đọc bản tin thì không kêu ting");
+    setenv("VELA_DEVICE_ID", "noread", 1);         /* không đọc được thì im: expect_notice bên dưới kiểm không có lỗi nào chen vào */
+    voice_speak("x");
+    reach(VOICE_THINKING, "chờ server đọc");
+    reach(VOICE_IDLE, "server không đọc thì thôi");
+    setenv("VELA_DEVICE_ID", "denied", 1);
+    voice_speak("x");
+    usleep(300000);
+    reach(VOICE_IDLE, "không nối được thì thôi");
+    unsetenv("VELA_DEVICE_ID");
+
     mic_broken = 1;
     voice_tap(); expect_notice(FAULT_MIC, "micro");
     setenv("VELA_DEVICE_ID", "denied", 1);
@@ -207,7 +237,7 @@ int main(void)
     setenv("VELA_DEVICE_ID", "denied", 1);
     voice_check(true); expect_link(LINK_FAIL, "chưa cho phép");
     setenv("VELA_SERVER", "127.0.0.1:1", 1);
-    int before = chimes;
+    before = chimes;
     voice_tap(); expect_notice(FAULT_NO_SERVER, "Không kết nối được");
     voice_check(true); expect_link(LINK_UNREACHABLE, "Không kết nối được");
     check(chimes == before, "nối hỏng thì không kêu");

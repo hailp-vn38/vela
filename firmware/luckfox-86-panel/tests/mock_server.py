@@ -3,7 +3,7 @@
 Phát lại chính tiếng vừa nói. Device-Id "denied" → 403, "code" → mã đăng ký,
 "claim"/"wsclaim" → lần đầu đưa mã qua OTA / qua phiên thoại, lần sau đã được nhận,
 "slow" → kết nối chậm và tiếng nói lúc đó phải còn đủ, gửi dần; "mute" → không bao giờ trả lời,
-"tools" → hỏi danh sách tool rồi gọi một tool.
+"tools" → hỏi danh sách tool rồi gọi một tool, "noread" → từ chối direct_speech.
 Thoát mã 1 nếu client vi phạm giao thức.  Dùng: mock_server.py [cổng]"""
 import base64, hashlib, json, os, socketserver, struct, sys, time
 
@@ -132,6 +132,19 @@ class Handler(socketserver.StreamRequestHandler):
                 elif m["type"] == "listen" and m["state"] == "start" and m["mode"] == "auto":
                     print("listen", flush=True)
                     listening, speaking, heard, times = True, False, [], []
+                elif m["type"] == "direct_speech":
+                    if not hello["features"].get("direct_tts") or listening:
+                        violation("direct_speech khi chưa khai báo hoặc đang nghe")
+                    about = {"session_id": 's"1', "request_id": m["request_id"], "source": "client_direct"}
+                    if device == "noread":
+                        time.sleep(0.2)
+                        self.text(type="tts", state="result", outcome="rejected", reason="tts_unavailable", **about)
+                        continue
+                    self.text(type="tts", state="start", **about)
+                    self.text(type="tts", state="sentence_start", text=m["text"], **about)
+                    for _ in range(30):
+                        self.send(2, b"\xf8\xff\xfe")        # gói Opus 20 ms im lặng
+                    self.text(type="tts", state="stop", **about)
                 elif m["type"] == "mcp" and device == "tools":
                     self.mcp(m["payload"])
                 else:

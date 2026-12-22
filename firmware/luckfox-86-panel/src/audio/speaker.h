@@ -14,4 +14,5 @@ int  speaker_level(void);                     /* độ to 0..100 của tiếng �
 int  speaker_volume(void);                    /* 0..100 */
 void speaker_set_volume(int pct, bool save);
 void speaker_scale(int16_t *s, int n);        /* chỉnh theo âm lượng */
+void speaker_rise(int ms);                    /* báo thức: to dần từ rất nhỏ trong từng này ms, tới âm lượng đã chọn nhưng ít nhất 30 %. 0 = thôi */
 #endif

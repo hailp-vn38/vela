@@ -30,6 +30,7 @@ static void changed(void)
         cJSON_AddNumberToObject(o, "days", r->days);
         cJSON_AddNumberToObject(o, "clock", r->clock);
         cJSON_AddStringToObject(o, "text", r->text);
+        if (r->wake) cJSON_AddTrueToObject(o, "wake");
         cJSON_AddItemToArray(list, o);
     }
     char *s = cJSON_PrintUnformatted(list);
@@ -77,7 +78,8 @@ void reminder_load(void)
     cJSON_ArrayForEach(o, list) {
         const cJSON *at = cJSON_GetObjectItemCaseSensitive(o, "at");
         const char *text = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(o, "text"));
-        reminder_t r = { .id = number(o, "id"), .days = number(o, "days"), .clock = number(o, "clock") };
+        reminder_t r = { .id = number(o, "id"), .days = number(o, "days"), .clock = number(o, "clock"),
+                         .wake = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(o, "wake")) };
         if (reminder_count == REMINDERS || !text || !cJSON_IsNumber(at) || r.id < 1 || r.days < 0 || r.days > EVERY_DAY || r.clock < 0 || r.clock >= 1440) continue;
         r.at = (time_t)at->valuedouble;
         set_text(&r, text);

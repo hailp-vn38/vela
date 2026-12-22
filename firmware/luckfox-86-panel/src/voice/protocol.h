@@ -8,7 +8,7 @@
 #define TEXT_MAX    2048
 #define SESSION_MAX 128
 
-typedef enum { MSG_IGNORED, MSG_HELLO, MSG_STT, MSG_LLM, MSG_TTS_START, MSG_TTS_SENTENCE, MSG_TTS_STOP, MSG_MCP } msg_type_t;
+typedef enum { MSG_IGNORED, MSG_HELLO, MSG_STT, MSG_LLM, MSG_TTS_START, MSG_TTS_SENTENCE, MSG_TTS_STOP, MSG_MCP, MSG_SPEECH_REJECTED } msg_type_t;
 typedef struct { msg_type_t type; char session_id[SESSION_MAX]; char text[TEXT_MAX]; } msg_t;
 
 typedef struct { char ws_url[400]; char token[512]; char code[32]; } ota_t;
@@ -16,6 +16,7 @@ typedef struct { char ws_url[400]; char token[512]; char code[32]; } ota_t;
 extern const char HELLO_JSON[];
 void msg_listen_start(const char *session_id, char *out, size_t cap);
 void msg_abort(const char *session_id, char *out, size_t cap);
+void msg_direct_speech(const char *session_id, const char *text, char *out, size_t cap);
 
 void msg_parse(const char *json, msg_t *m);
 /* 0 nếu có ws_url (được phép kết nối) hoặc code (mã đăng ký đang chờ), -1 nếu phản hồi không dùng được */

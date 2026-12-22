@@ -1,0 +1,193 @@
+# Tính năng và cách dùng
+
+Hướng dẫn cho người dùng panel Luckfox Pico 86, theo firmware ngày 23/12/2026. Kích thước, màu và ảnh đầy đủ các màn: [giao-dien.md](giao-dien.md).
+
+Các tính năng dưới đây đã chạy trên bản sim (máy tính), **chưa chạy trên panel thật**.
+
+## Tóm tắt
+
+| Tính năng | Làm được gì | Mở bằng tay | Nói thử |
+| --- | --- | --- | --- |
+| [Trợ lý](#nói-chuyện-với-trợ-lý) | hỏi đáp, điều khiển panel | nút micro | "Alexa" |
+| [Báo thức](#báo-thức-và-bản-tin-buổi-sáng) | nhạc to dần, màn sáng dần, rồi đọc bản tin | không có, chỉ đặt bằng giọng nói | "6 rưỡi sáng mai đánh thức tôi" |
+| [Lời nhắc](#lời-nhắc) | tối đa 16 cái (tính cả báo thức), lặp theo thứ | nhà "Lời nhắc" | "7 giờ sáng mai nhắc tôi mang ô" |
+| [Hẹn giờ](#hẹn-giờ) | tối đa 3 cái, mỗi cái đến 3 giờ | nhà "Hẹn giờ" | "Hẹn 10 phút luộc trứng" |
+| [Nhạc](#nhạc) | tìm và phát từ YouTube Music, có lời bài hát | nhà "Nhạc" | "Mở bài Lạc Trôi" |
+| [Thời tiết](#thời-tiết) | 24 giờ tới và bảy ngày | chạm nhiệt độ ở màn chính | "Chiều nay có mưa không?" |
+| [Lịch](#lịch) | dương, âm, ngày lễ | chạm dòng ngày ở màn chính | "Rằm tháng này là ngày nào?" |
+| [Âm lượng, độ sáng](#cài-đặt) | chỉnh từng mức | màn ghim hoặc Cài đặt | "Nhỏ tiếng lại" |
+| [Màn chờ](#màn-chờ) | đồng hồ lớn, đèn nền giảm | ô "Nghỉ" ở màn ghim | "Tắt màn hình" |
+
+"Nhà" là các ngôi nhà ở màn ứng dụng. Các câu nói chỉ là ví dụ, nói cách khác cũng được.
+
+**Cần mạng hay không**
+
+| Cần | Tính năng |
+| --- | --- |
+| `vela-server` | trợ lý, đặt lời nhắc và báo thức, đọc bản tin |
+| Internet | nhạc, lời bài hát, thời tiết |
+| Không cần mạng | lịch, hẹn giờ bằng tay, reo lời nhắc và báo thức đã đặt (không có nhạc thì kêu chuông) |
+
+## Thiết lập lần đầu
+
+Cài firmware lên bo: xem [README](../README.md#cài-lên-bo). Khi chưa có địa chỉ server, panel tự mở phần thiết lập:
+
+1. Chọn Wi-Fi và nhập mật khẩu.
+2. Nhập địa chỉ `vela-server`, ví dụ `192.168.1.10:8000`. Panel thử nối ngay.
+3. Nếu hiện mã sáu số, nhập mã đó trên trang quản trị của server. Panel tự chuyển sang "Xong rồi".
+4. Chọn nơi ở để có thời tiết: **Cài đặt → Nơi ở**.
+
+Server cũng phải được cấu hình cho panel truy cập, xem [README](../README.md#cài-lên-bo).
+
+## Đi lại giữa các màn
+
+- **Vuốt sang phải** từ màn chính: màn ghim. **Vuốt sang trái:** màn ứng dụng.
+- **Màn chính:** chạm dòng ngày để mở lịch, chạm nhiệt độ để mở thời tiết. Có nhạc, lời nhắc hoặc hẹn giờ thì có ô riêng, chạm để mở.
+- **Màn ứng dụng:** mỗi ngôi nhà là một ứng dụng. Nhà nào chưa có dữ liệu thì không hiện.
+- **Màn ghim:** kéo dọc hai cột để chỉnh âm lượng, độ sáng. Chạm 5, 10, 15 hoặc 30 phút để hẹn giờ ngay. Giữ lâu trên một ô hoặc chỗ trống để chọn mục muốn ghim.
+
+## Nói chuyện với trợ lý
+
+- **Bắt đầu:** nói "Alexa", hoặc chạm nút micro. Nút này chỉ hiện khi panel không nghe "Alexa", tức là khi đã tắt từ đánh thức hoặc đang phát nhạc. Đọc "Alexa" theo kiểu tiếng Anh; "a lếch xa" thường không nhận.
+- **Hỏi tiếp:** trả lời xong panel nghe tiếp, không cần gọi lại. Không ai nói trong 60 giây thì cuộc trò chuyện kết thúc. Muốn kết thúc sớm thì chạm khi panel đang nghe.
+- **Ngắt lời:** chạm khi trợ lý đang đọc. Chưa ngắt được bằng giọng nói.
+- **Đang phát nhạc thì panel không nghe "Alexa"**, phải chạm nút micro. Nhạc im trong lúc nói chuyện.
+
+Trợ lý điều khiển được panel:
+
+| Việc | Ví dụ |
+| --- | --- |
+| Âm lượng | "Âm lượng 40", "To lên một chút" |
+| Độ sáng | "Tăng độ sáng", "Để màn hình tối nhất" |
+| Mở màn | "Mở lịch", "Về màn chính" |
+| Nghỉ màn | "Tắt màn hình đi" |
+| Hẹn giờ | "Hẹn 25 phút nướng bánh", "Thêm 5 phút", "Tạm dừng hẹn giờ" |
+| Lời nhắc, báo thức | "Tôi đang có những báo thức nào?", "Đổi báo thức sang sáu giờ" |
+| Khi đang reo | "Tắt chuông", "Báo lại sau 10 phút" |
+| Nhạc | "Tìm nhạc Trịnh", "Mở bài số 2", "Bài kế tiếp", "Tắt nhạc" |
+| Thời tiết | "Ngày kia trời thế nào?" (chỉ ở nơi đã chọn) |
+| Lịch | "Còn bao nhiêu ngày nữa đến Tết?" |
+| Từ đánh thức | "Đừng nghe Alexa nữa" |
+
+Trợ lý không đổi được Wi-Fi hay địa chỉ server, không khởi động lại và không xóa cài đặt. Các việc này phải làm bằng tay.
+
+## Báo thức và bản tin buổi sáng
+
+![Báo thức đang reo](giao-dien/anh/b1-bao-thuc.png)
+
+- **Đặt:** "6 rưỡi sáng thứ hai đến thứ sáu đánh thức tôi nhé". Nói "đánh thức" để phân biệt với lời nhắc thường.
+- **Khi reo:** nhạc to dần và màn sáng dần trong 60 giây. Âm lượng lên tới mức đã chọn, nhưng ít nhất 30 %. Không có nhạc sau 20 giây thì kêu chuông. Reo tối đa 10 phút.
+- **Hoãn:** chạm "Ngủ thêm 10 phút".
+- **Dậy:** chạm bất kỳ chỗ nào khác.
+
+Tắt báo thức trong khoảng 4 đến 11 giờ sáng thì bản tin mở ra: ngày, ngày âm, thời tiết và tối đa ba lời nhắc còn lại trong ngày. Trợ lý đọc bản tin, rồi nghe tiếp 15 giây để bạn hỏi thêm. Không nối được server thì chỉ hiện chữ.
+
+- Bản tin chưa có tin tức, và chưa chọn được bài nhạc báo thức.
+- Panel mất điện mà lỡ báo thức quá 30 phút thì chỉ hiện như lời nhắc thường.
+
+## Lời nhắc
+
+![Màn lời nhắc](giao-dien/anh/62-loi-nhac.png)
+
+- **Đặt bằng giọng nói:** "30 phút nữa nhắc tôi tắt bếp", "8 giờ tối thứ ba và thứ năm nhắc tôi đi tập". Không đặt được bằng tay.
+- **Sửa bằng tay:** chạm một dải màu để mở, rồi chọn:
+  - "Lùi 15 phút": bấm được nhiều lần.
+  - "Bỏ nhắc": hoàn tác được trong 5 giây.
+  - Lời nhắc lặp lại có "Bỏ lần này" (không hoàn tác được) và "Bỏ hẳn".
+- **Đến giờ:** chuông reo 8 giây, rồi màn nhắc ở lại đến khi bạn chạm.
+
+Khởi động lại panel thì lời nhắc và báo thức vẫn còn.
+
+## Hẹn giờ
+
+![Đang đếm](giao-dien/anh/56-dang-dem.png)
+
+- **Đặt:** kéo dọc trên màn hẹn giờ, từ 1 phút đến 3 giờ. Cũng đặt được ở màn ghim hoặc bằng giọng nói.
+- **Đang đếm:** kéo dọc để thêm bớt, tạm dừng được. Muốn đặt tên thì đặt bằng giọng nói.
+- **Hết giờ:** chuông kêu không nhỏ hơn mức âm lượng 30 %. Chạm để tắt.
+
+Khởi động lại panel thì **mất** hẹn giờ.
+
+## Nhạc
+
+![Khám phá](giao-dien/anh/90-kham-pha.png)
+
+- **Khám phá:** kéo ngang để xem bìa, chạm bìa để mở danh sách, chạm nút tròn để phát ngay. Kính lúp để tìm bài.
+- **Dừng, phát tiếp:** nút tròn ở ô nhạc trên màn chính, hoặc trong màn nhạc.
+- **Lời bài hát:** chạm nút Lời hoặc chạm đĩa ở màn nhạc. Kéo để xem trước. Bài có mốc thời gian thì chạm một câu để hát từ câu đó. Kéo con thuyền để tua.
+- **Bằng giọng nói:** nhạc bắt đầu khi cuộc trò chuyện kết thúc.
+
+Không phải bài nào cũng có lời. Panel chưa ghi lại bài đã nghe. Nhạc cần `music-player` được cài cùng firmware.
+
+## Thời tiết
+
+![Thời tiết](giao-dien/anh/48-thoi-tiet-sap-mua.png)
+
+- Dãy đồi là nhiệt độ 24 giờ tới. Kéo ngang để xem từng giờ, vệt mưa nằm ở giờ có mưa.
+- Mặt nước là bảy ngày, số trên là cao nhất, số dưới là thấp nhất.
+- **Đổi nơi:** chạm tên nơi hoặc bánh răng. "Nơi khác" để tìm theo tên, gõ không dấu được.
+
+Số liệu lấy lại mỗi 30 phút từ Open-Meteo. Tọa độ nơi đã chọn được gửi tới dịch vụ này, không mã hóa.
+
+## Lịch
+
+![Lịch](giao-dien/anh/70-lich-hom-nay.png)
+
+- Nửa trên là dương lịch, nửa dưới là âm lịch.
+- Vuốt ngang để đổi ngày, "Hôm nay" để quay lại, biểu tượng lịch để xem cả tháng.
+- Trong tháng: đĩa đỏ là ngày lễ được nghỉ, đĩa trăng là rằm, vòng tròn là mùng một. Lịch không gồm ngày nghỉ bù.
+
+## Màn chờ
+
+![Màn chờ](giao-dien/anh/28-cho-dem.png)
+
+- Tự bật sau 60 giây không dùng. Hiện giờ, kèm hẹn giờ hoặc nhạc nếu có, và lời nhắc sắp tới.
+- Chạm hoặc gọi trợ lý để trở lại.
+- Đèn nền tối đa 30 %, ban đêm (22 giờ đến 6 giờ) 10 %.
+- Thời gian chờ và độ sáng đổi ở **Cài đặt → Hệ thống → Màn hình**.
+
+## Cài đặt
+
+Màn Cài đặt có âm lượng, độ sáng, Wi-Fi, bật tắt "Alexa", nơi ở và **Hệ thống**. Trong Hệ thống:
+
+| Nhóm | Có gì |
+| --- | --- |
+| Mạng | mạng đang dùng, địa chỉ IP, sóng, đổi Wi-Fi |
+| Trợ lý | trạng thái và địa chỉ server, bật tắt "Alexa", tiếng ting khi nối |
+| Màn hình | thời gian chờ (30 giây, 1, 5, 10 phút hoặc không nghỉ), độ sáng lúc nghỉ |
+| Nơi ở và giờ | nơi dùng cho thời tiết, giờ, múi giờ |
+| Thiết bị | phiên bản, khởi động lại, xóa mọi cài đặt |
+
+"Khởi động lại" và "Xóa mọi cài đặt" phải giữ đủ 3 giây. **Xóa thì mất** Wi-Fi, server, nơi ở, ghim, lời nhắc, báo thức và các mức đã chỉnh.
+
+## Khi có trục trặc
+
+| Hiện tượng | Thử |
+| --- | --- |
+| Gọi "Alexa" không thưa | Đang phát nhạc thì chạm nút micro. Thử đọc kiểu tiếng Anh. Vẫn không được thì xem "Gọi bằng" trong Cài đặt đã bật chưa |
+| Mất Wi-Fi | **Cài đặt → Wi-Fi**, chọn lại mạng |
+| Không gọi được server | Xem server có đang chạy không, và địa chỉ ở **Hệ thống → Trợ lý** |
+| Server chưa nhận thiết bị | Duyệt thiết bị trên trang quản trị theo Device ID ở **Hệ thống → Thiết bị** |
+| Không có thời tiết | Chọn nơi ở và kiểm tra Internet |
+| Giờ hiện `--:--` | Panel chưa lấy được giờ, kiểm tra mạng |
+| Nhạc không tải được | Kiểm tra Internet, chạm thử lại |
+
+Lỗi khác, xem log và cứu bo: [go-loi.md](go-loi.md).
+
+## Chưa có
+
+- Gọi "Alexa" khi đang phát nhạc, và ngắt lời bằng giọng nói. Đã có [thiết kế](am-thanh-song-cong.md).
+- Tin tức: panel chưa nhận dữ liệu từ server.
+- Kết nối mã hóa tới server: chỉ dùng trong mạng nhà tin cậy.
+- Điều khiển relay và RS485: phần cứng có, firmware chưa dùng.
+
+## Thử trên máy tính
+
+Bản sim dùng dữ liệu mẫu, không cần server. Lệnh dưới mở panel và cho báo thức reo sau 3 giây:
+
+```bash
+scripts/build-sim.sh
+VELA_DEMO=mua,viec4,baothuc ./build-sim/vela-panel
+```
+
+Các từ khác của `VELA_DEMO`: [phat-trien.md](phat-trien.md#chế-độ-demo).

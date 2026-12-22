@@ -42,6 +42,7 @@ tests/run.sh                                      # test lõi thoại với serv
 
 | Tài liệu | Nội dung |
 | --- | --- |
+| [docs/huong-dan-su-dung.md](docs/huong-dan-su-dung.md) | cho người dùng: mọi tính năng, cách dùng, câu nói mẫu |
 | [docs/phan-cung.md](docs/phan-cung.md) | thông số, bảng chân, đầu nối, nguồn, âm thanh, mạng, cảnh báo |
 | [docs/kien-truc.md](docs/kien-truc.md) | các luồng, phiên thoại, âm thanh, hiển thị, dữ liệu lưu trên bo |
 | [docs/giao-dien.md](docs/giao-dien.md) | giao diện đã chốt: ảnh các màn, kích thước, màu, Orb, phần nào đã triển khai |

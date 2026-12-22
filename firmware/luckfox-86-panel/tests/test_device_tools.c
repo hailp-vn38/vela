@@ -210,6 +210,7 @@ static void reminders(void)
     BAD("reminder.cancel", "{}", "chưa có lời nhắc");
     BAD("reminder.cancel", "{\"all\":true}", "chưa có lời nhắc");
     BAD("reminder.create", "{\"in_minutes\":5}", "Cần text");
+    BAD("reminder.create", "{\"text\":\"x\",\"in_minutes\":5,\"wake_up\":1}", "true hoặc false");
     BAD("reminder.create", "{\"text\":\"x\"}", "Cần in_minutes hoặc time");
     BAD("reminder.create", "{\"text\":\"x\",\"date\":\"tomorrow\"}", "mấy giờ");
     BAD("reminder.create", "{\"text\":\"x\",\"time\":\"24:00\"}", "HH:MM");
@@ -221,6 +222,12 @@ static void reminders(void)
     BAD("reminder.create", "{\"text\":\"x\",\"time\":\"07:00\",\"in_minutes\":5}", "không đi cùng");
     CHECK(!reminder_count);
 
+    OK("reminder.create", "{\"text\":\"Dậy thôi\",\"time\":\"06:30\",\"repeat\":\"weekdays\",\"wake_up\":true}", "Báo thức ");
+    CHECK(reminder_count == 1 && reminder[0].wake && reminder[0].days == 31);
+    OK("reminder.list", "{}", "\"wake_up\":true");
+    OK("reminder.update", "{\"wake_up\":false}", "Lời nhắc ");
+    CHECK(!reminder[0].wake);
+    reminder_remove(0);
     OK("reminder.create", "{\"text\":\"Tắt bếp\",\"in_minutes\":30}", "\"Tắt bếp\": ");
     CHECK(reminder[0].at >= now + 1800 && reminder[0].at <= now + 1802 && !reminder[0].days);
     OK("reminder.update", "{\"text\":\"Tắt bếp ga\"}", "\"Tắt bếp ga\": ");

@@ -233,6 +233,12 @@ void demo_init(const char *what)
     else if (strstr(what, "reo")) demo_event('r');
     if (strstr(what, "hetgio")) demo_event('t');
     if (strstr(what, "toigio")) reminder_add(time(NULL) + 3, 0, "Uống thuốc");
+    if (strstr(what, "baothuc")) {
+        int i = reminder_add(time(NULL) + 3, 0, "Dậy thôi, trời sáng rồi");
+        reminder_t r = reminder[i];
+        r.wake = true;
+        reminder_put(i, r);
+    }
     const char *f = strstr(what, "loi");
     for (int i = f ? atoi(f + 3) : 0; i > 0; i--) demo_event('l');
     const char *scene = strstr(what, "cau");

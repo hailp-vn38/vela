@@ -94,6 +94,13 @@ Giao thức đầy đủ: [websocket-protocol-v1](../../../docs/reference/websoc
 - Nhờ mở nhạc trong phiên thoại thì đọc xong câu trả lời là hết phiên, để nhạc có loa. Có nhạc đang chờ mà không ai nói trong 15 giây thì phiên cũng kết thúc.
 - Giao diện chỉ gặp nhạc ở `src/ui/music_data.c` và `src/ui/library.c`.
 
+### Báo thức và bản tin buổi sáng
+
+- `src/ui/alarm.c` lo nhạc, đèn nền và cảnh bình minh; `alert.c` giữ hàng đợi chuông và gọi nó. Nhạc to dần nhờ `speaker_rise()`, không đổi âm lượng đã lưu.
+- `src/ui/briefing.c` soạn lời, không gọi LVGL. `briefing_screen.c` hiện màn và gọi `voice_speak()`.
+- `voice_speak()` mở phiên rồi gửi `direct_speech`: server đọc nguyên văn, không qua LLM. Panel khai báo `features.direct_tts`, nên lệnh `/speak` của trang quản trị cũng dùng được khi panel đang có phiên.
+- Giờ dạng `18:00` được đổi thành "18 giờ" trước khi gửi. Lời dài nhất vẫn dưới giới hạn 1024 ký tự của server.
+
 ### Từ đánh thức
 
 `src/audio/wake_word.cc` chạy model "Alexa" của microWakeWord (`models/alexa.tflite`, nhúng vào binary) bằng TFLite Micro ngay trên bo. Tiếng thu lúc rảnh không rời thiết bị.

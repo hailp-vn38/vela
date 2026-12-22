@@ -306,6 +306,21 @@ Phủ kín màn đang mở. Chuông thay chỗ Orb nên màn này không có Orb
 - Tâm chuông và các vòng `540,540`, bán kính vòng 560, 400, 250. Ở màn chờ: `560,560`, bán kính 330, 220.
 - Hết giờ hẹn ban đêm: nền đen như lời nhắc, chữ xanh.
 
+### Báo thức và bản tin buổi sáng
+
+| Báo thức đang reo | Bản tin |
+| --- | --- |
+| ![](giao-dien/anh/b1-bao-thuc.png) | ![](giao-dien/anh/b2-ban-tin.png) |
+
+Ảnh chụp từ bản sim, không có mẫu HTML.
+
+- **Báo thức** là lời nhắc có `wake_up`, đặt bằng giọng nói. Trong 60 giây đầu nhạc to dần, trời chuyển từ đêm sang sáng theo 24 nấc, mặt trời mọc dần. Màn đang nghỉ thì đèn nền cũng sáng dần từ 5 %.
+- Nhạc lấy từ YouTube Music, tới âm lượng đã chọn nhưng ít nhất 30 %. Nhạc đứng im 20 giây, hoặc báo lỗi, thì kêu chuông mỗi 1,5 giây.
+- Reo tối đa 10 phút. "Ngủ thêm 10 phút" hoãn lại; chạm chỗ khác là dậy. Lời nhắc và hẹn giờ tới trong lúc này đợi báo thức tắt mới hiện.
+- Panel bật lại mà lỡ báo thức quá 30 phút thì chỉ hiện như lời nhắc thường.
+- **Bản tin** mở khi chạm để dậy từ 4 đến 11 giờ sáng: ngày, ngày âm, thời tiết, tối đa ba lời nhắc còn lại trong ngày. Server đọc, Orb và phụ đề nằm trên mặt biển. Đọc xong thì nghe tiếp 15 giây để hỏi thêm.
+- Không gọi được server thì chỉ hiện chữ, không báo lỗi. Chạm, hoặc yên một phút, thì về màn chính.
+
 ### Báo lỗi khi gọi trợ lý
 
 Sóng đỏ dâng từ đáy, đội Orb đã mất màu và mang hình của lỗi. Nổi trên mọi màn, lớp phủ tối như lúc thoại.

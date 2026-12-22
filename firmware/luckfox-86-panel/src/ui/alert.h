@@ -1,4 +1,5 @@
-/* Đến giờ nhắc, hết giờ hẹn: phủ kín màn đang mở tới khi được chạm. Chuông lắc một lúc rồi đứng yên, ghi đã qua bao lâu. */
+/* Đến giờ nhắc, hết giờ hẹn: phủ kín màn đang mở tới khi được chạm. Chuông lắc một lúc rồi đứng yên, ghi đã qua bao lâu.
+ * Báo thức thì reo theo alarm.h; buổi sáng tắt nó thì mở bản tin (briefing.h). */
 #ifndef ALERT_H
 #define ALERT_H
 #include <stdbool.h>

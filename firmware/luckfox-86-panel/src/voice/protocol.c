@@ -6,7 +6,7 @@
 const char HELLO_JSON[] =
     "{\"type\":\"hello\",\"version\":1,\"transport\":\"websocket\","
     "\"audio_params\":{\"format\":\"opus\",\"sample_rate\":16000,\"channels\":1,\"frame_duration\":60},"
-    "\"features\":{\"mcp\":true,\"aec\":false}}";
+    "\"features\":{\"mcp\":true,\"aec\":false,\"direct_tts\":true}}";
 
 static const char *str(const cJSON *o, const char *key)
 {
@@ -37,6 +37,15 @@ void msg_abort(const char *session_id, char *out, size_t cap)
     command(o, session_id, out, cap);
 }
 
+void msg_direct_speech(const char *session_id, const char *text, char *out, size_t cap)
+{
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "type", "direct_speech");
+    cJSON_AddStringToObject(o, "request_id", "panel");
+    cJSON_AddStringToObject(o, "text", text);
+    command(o, session_id, out, cap);
+}
+
 static msg_type_t tts_type(const char *state)
 {
     if (!strcmp(state, "start")) return MSG_TTS_START;
@@ -55,6 +64,7 @@ void msg_parse(const char *json, msg_t *m)
     else if (!strcmp(type, "llm")) m->type = MSG_LLM;
     else if (!strcmp(type, "mcp")) m->type = MSG_MCP;
     else if (!strcmp(type, "tts")) m->type = tts_type(str(o, "state"));
+    if (!strcmp(type, "tts") && !strcmp(str(o, "outcome"), "rejected")) m->type = MSG_SPEECH_REJECTED;
     snprintf(m->session_id, sizeof(m->session_id), "%s", str(o, "session_id"));
     utf8_append(m->text, sizeof(m->text), str(o, "text"));
     cJSON_Delete(o);

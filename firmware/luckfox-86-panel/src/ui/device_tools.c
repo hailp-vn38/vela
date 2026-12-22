@@ -485,7 +485,7 @@ static char *describe_reminder(int i)
 {
     char when[96];
     reminder_time(&reminder[i], when, sizeof(when));
-    return say("Lời nhắc %d \"%s\": %s.%s", reminder[i].id, reminder[i].text, when, unsaved());
+    return say("%s %d \"%s\": %s.%s", reminder[i].wake ? "Báo thức" : "Lời nhắc", reminder[i].id, reminder[i].text, when, unsaved());
 }
 
 /* Bỏ ký tự điều khiển; false = rỗng */
@@ -520,10 +520,16 @@ static char *create_reminder(const cJSON *args)
 {
     reminder_t r = { 0 };
     if (!reminder_text(args, r.text)) return FAIL("Cần text: nhắc việc gì.");
+    if (bool_arg(args, "wake_up", &r.wake) == ARG_BAD) return FAIL("wake_up phải là true hoặc false.");
     char *err = when_arg(args, &r, true);
     if (err) return err;
     int i = reminder_add(r.at, r.days, r.text);
     if (i < 0) return FAIL("Đã đủ %d lời nhắc, phải bỏ bớt trước.", REMINDERS);
+    if (r.wake) {
+        r = reminder[i];
+        r.wake = true;
+        i = reminder_put(i, r);
+    }
     if (!reminder_saved) {
         reminder_remove(i);
         return FAIL("Panel không lưu được lời nhắc, chưa đặt.");
@@ -550,6 +556,7 @@ static char *list_reminders(const cJSON *args)
         cJSON_AddNumberToObject(t, "id", reminder[i].id);
         cJSON_AddStringToObject(t, "text", reminder[i].text);
         cJSON_AddStringToObject(t, "when", s);
+        if (reminder[i].wake) cJSON_AddTrueToObject(t, "wake_up");
         if (reminder[i].ringing) cJSON_AddTrueToObject(t, "ringing");
         cJSON_AddItemToArray(list, t);
     }
@@ -563,9 +570,10 @@ static char *update_reminder(const cJSON *args)
     if (i < 0) return err;
     reminder_t r = reminder[i];
     bool renamed = reminder_text(args, text);
+    if (bool_arg(args, "wake_up", &r.wake) == ARG_BAD) return FAIL("wake_up phải là true hoặc false.");
     if ((err = when_arg(args, &r, false))) return err;
     if (renamed) strcpy(r.text, text);
-    if (!renamed && r.at == reminder[i].at && r.days == reminder[i].days && r.clock == reminder[i].clock) return FAIL("Cần text, in_minutes, time, date hoặc repeat khác với hiện tại.");
+    if (!renamed && r.wake == reminder[i].wake && r.at == reminder[i].at && r.days == reminder[i].days && r.clock == reminder[i].clock) return FAIL("Cần text, in_minutes, time, date, repeat hoặc wake_up khác với hiện tại.");
     if (r.at > time(NULL)) r.ringing = false;
     return describe_reminder(reminder_put(i, r));
 }
@@ -752,7 +760,8 @@ static char *look_up_day(const cJSON *args)
 #define BOOL(name) "\"" name "\":{\"type\":\"boolean\"}"
 #define ANY_INT(name) "\"" name "\":{\"type\":\"integer\"}"
 #define REMINDER_WHEN INT("in_minutes", 1, 527040) "," STR("time", "24-hour HH:MM.") "," \
-    STR("date", "today, tomorrow, mon..sun, or YYYY-MM-DD. Not with repeat.") "," STR("repeat", "none, daily, weekdays, or days such as mon,thu.")
+    STR("date", "today, tomorrow, mon..sun, or YYYY-MM-DD. Not with repeat.") "," STR("repeat", "none, daily, weekdays, or days such as mon,thu.") "," \
+    "\"wake_up\":{\"type\":\"boolean\",\"description\":\"true for an alarm clock that wakes the user.\"}"
 
 static const struct { const char *name, *description, *schema; char *(*run)(const cJSON *args); } TOOL[] = {
     { "self.get_device_status",
@@ -783,7 +792,8 @@ static const struct { const char *name, *description, *schema; char *(*run)(cons
     { "self.reminder.create",
       "Set a reminder kept on the panel, which rings by itself even when offline. Pass `in_minutes`, or `time` with optional `date` or `repeat`. "
       "Without `date` it is the next time that clock time comes. The panel works out dates, so pass \"tomorrow\" or \"fri\" as said. "
-      "Say the resulting day and time back to the user.",
+      "For an alarm clock (\"wake me at 6:30\"), set `wake_up`: music fades in, and once the user taps, the panel reads a morning briefing with "
+      "the date, weather and today's reminders. Then `text` can be a short greeting. Say the resulting day and time back to the user.",
       NEEDS("text", STR("text", "What to remind, in the user's words, without the time.") "," REMINDER_WHEN), create_reminder },
     { "self.reminder.list", "All reminders on the panel, with ids and times, and the panel's current time.", OBJECT(""), list_reminders },
     { "self.reminder.update",

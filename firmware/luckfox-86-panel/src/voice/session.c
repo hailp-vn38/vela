@@ -45,12 +45,32 @@ typedef struct {
 
 static int wake[2];               /* pipe đánh thức poll: chạm nút, gói micro, loa phát xong */
 static atomic_bool tapped, wake_on, checking;
+static pthread_mutex_t speak_mu = PTHREAD_MUTEX_INITIALIZER;
+static char speak[SPEAK_MAX];     /* lời đang chờ đọc */
 
 static void wake_up(void) { (void)!write(wake[1], "", 1); }
 static void drain_wake(void) { char b[64]; while (read(wake[0], b, sizeof(b)) > 0) {} }
 int voice_level(void) { return model_current() == VOICE_SPEAKING ? speaker_level() : mic_level(); }
 
 void voice_tap(void) { tapped = true; wake_up(); }
+
+void voice_speak(const char *text)
+{
+    pthread_mutex_lock(&speak_mu);
+    speak[0] = 0;
+    utf8_append(speak, sizeof(speak), text);
+    pthread_mutex_unlock(&speak_mu);
+    voice_tap();
+}
+
+static void take_speak(char out[SPEAK_MAX])
+{
+    pthread_mutex_lock(&speak_mu);
+    strcpy(out, speak);
+    speak[0] = 0;
+    pthread_mutex_unlock(&speak_mu);
+}
+
 bool voice_wake_enabled(void) { return wake_on; }
 void voice_check(bool on) { model_link(on ? LINK_CHECKING : LINK_NONE, ""); checking = on; wake_up(); }
 void voice_set_wake(bool on) { wake_on = on; store_set_int("wake_word", on); wake_up(); }
@@ -234,6 +254,7 @@ static bool on_text(session_t *s)
         s->discard = s->replying = false;
         s->resume = true;
         break;
+    case MSG_SPEECH_REJECTED: log_line("thoại: server không đọc: %.200s", (char *)s->ws.buf); return false;
     case MSG_MCP: return send_reply(s, mcp_handle((char *)s->ws.buf));
     default: break;
     }
@@ -261,10 +282,20 @@ static bool send_mic(session_t *s)
     return n >= 0;
 }
 
-static void converse(session_t *s)
+static bool ask_speech(session_t *s, const char *text)
 {
-    if (!listen_again(s)) return;
-    if (!mic_spoken()) chime_play();          /* đang nói liền sau từ đánh thức thì đừng kêu đè lên */
+    char b[SPEAK_MAX * 2 + SESSION_MAX * 6 + 128];
+    msg_direct_speech(s->id, text, b, sizeof(b));
+    s->last_activity = now_s();
+    model_state(VOICE_THINKING);
+    return ws_send(&s->ws, WS_TEXT, b, strlen(b)) == 0;
+}
+
+/* text: lời nhờ server đọc trước, rỗng thì nghe ngay */
+static void converse(session_t *s, const char *text)
+{
+    if (!(text[0] ? ask_speech(s, text) : listen_again(s))) return;
+    if (!text[0] && !mic_spoken()) chime_play();          /* đang nói liền sau từ đánh thức thì đừng kêu đè lên */
     for (;;) {
         struct pollfd p[2] = { { .fd = s->ws.fd, .events = POLLIN }, { .fd = wake[0], .events = POLLIN } };
         poll(p, 2, 1000);
@@ -325,19 +356,21 @@ static void *session_thread(void *arg)
     (void)arg;
     bool has_wake_word = wake_word_init();
     for (;;) {
+        static char text[SPEAK_MAX];
         bool woken = wait_start(has_wake_word);
+        take_speak(text);
         player_hold(HOLD_VOICE, true);
         static session_t s;
         memset(&s, 0, sizeof(s));
-        s.quiet_limit = woken ? WAKE_QUIET_S : QUIET_LIMIT_S;
+        s.quiet_limit = woken || text[0] ? WAKE_QUIET_S : QUIET_LIMIT_S;
         s.ws.fd = -1;
         model_fault(FAULT_NONE, "");
         model_state(VOICE_CONNECTING);
         char code[32] = "";
         const char *err = open_session(&s, code, sizeof(code));
         if (code[0]) checking = true;
-        else if (!err) converse(&s);
-        else if (!tapped) model_fault(fault, err);
+        else if (!err) converse(&s, text);
+        else if (!tapped && !text[0]) model_fault(fault, err);
         tapped = false;                        /* chạm trong lúc đang nối = hủy */
         mic_set(MIC_OFF);
         speaker_abort();
