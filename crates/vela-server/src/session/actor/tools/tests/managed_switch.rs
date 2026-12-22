@@ -44,8 +44,13 @@ async fn abort_discards_cold_switch_preparation_and_every_late_lease() {
     assert_eq!(actor.profile_revision(), 1);
     assert!(actor.template_prepare.is_none());
     assert!(actor.pending_actions.switch_template_after_turn.is_none());
-    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-    assert_eq!(manager.accounting().active_leases, 0);
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while manager.accounting().active_leases != 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        }
+    })
+    .await
+    .expect("the discarded preparation releases every late lease");
 }
 
 #[tokio::test]

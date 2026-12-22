@@ -521,8 +521,13 @@ async fn speaker_waiter_timeout_retains_exact_lease_and_capacity_until_native_co
         runtime.extract(pcm, second).await,
         Err(SpeakerError::Busy)
     ));
-    tokio::time::sleep(Duration::from_millis(250)).await;
-    assert_eq!(manager.accounting().active_leases, 0);
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while manager.accounting().active_leases != 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the native extraction releases its lease when it completes");
     assert_eq!(manager.accounting().physical_inference_usage, 0);
 }
 
