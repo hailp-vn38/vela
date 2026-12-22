@@ -1,5 +1,6 @@
 #include "backlight.h"
 #include "demo.h"
+#include "device_tools.h"
 #include "fonts.h"
 #include "forecast.h"
 #include "hal.h"
@@ -20,6 +21,7 @@ int main(void)
     hal_init();
     fonts_init();
     wifi_start();
+    device_panel_init();
     voice_start();
     weather_start();
     screens_init();

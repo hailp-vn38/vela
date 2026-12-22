@@ -31,7 +31,9 @@ static void messages(void)
     CHECK(m.type == MSG_STT && !strcmp(m.text, "xin chào") && !strcmp(m.session_id, "x"));
     msg_parse("{\"type\":\"tts\",\"state\":\"stop\"}", &m);
     CHECK(m.type == MSG_TTS_STOP);
-    const char *ignored[] = { "", "[]", "{", "null", "{\"type\":1}", "{\"type\":\"tts\"}", "{\"type\":\"mcp\"}" };
+    msg_parse("{\"type\":\"mcp\",\"payload\":{}}", &m);
+    CHECK(m.type == MSG_MCP);
+    const char *ignored[] = { "", "[]", "{", "null", "{\"type\":1}", "{\"type\":\"tts\"}" };
     for (unsigned i = 0; i < sizeof(ignored) / sizeof(*ignored); i++) { msg_parse(ignored[i], &m); CHECK(m.type == MSG_IGNORED); }
     char b[512];
     msg_listen_start("a\"b", b, sizeof(b));

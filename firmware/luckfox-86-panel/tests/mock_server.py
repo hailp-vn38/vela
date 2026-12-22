@@ -2,7 +2,8 @@
 """Server giả cho Voice Protocol V1 (chỉ dùng thư viện chuẩn): kiểm tra firmware mà không cần vela-server.
 Phát lại chính tiếng vừa nói. Device-Id "denied" → 403, "code" → mã đăng ký,
 "claim"/"wsclaim" → lần đầu đưa mã qua OTA / qua phiên thoại, lần sau đã được nhận,
-"slow" → kết nối chậm và tiếng nói lúc đó phải còn đủ, gửi dần; "mute" → không bao giờ trả lời.
+"slow" → kết nối chậm và tiếng nói lúc đó phải còn đủ, gửi dần; "mute" → không bao giờ trả lời,
+"tools" → hỏi danh sách tool rồi gọi một tool.
 Thoát mã 1 nếu client vi phạm giao thức.  Dùng: mock_server.py [cổng]"""
 import base64, hashlib, json, os, socketserver, struct, sys, time
 
@@ -74,6 +75,24 @@ class Handler(socketserver.StreamRequestHandler):
     def text(self, **m):
         self.send(1, json.dumps(m, ensure_ascii=False).encode())
 
+    def rpc(self, id, method, params):
+        self.text(type="mcp", session_id='s"1', payload={"jsonrpc": "2.0", "id": id, "method": method, "params": params})
+
+    def mcp(self, p):
+        if p["jsonrpc"] != "2.0" or "result" not in p:
+            violation("phản hồi MCP sai: %r" % p)
+        r = p["result"]
+        if p["id"] == 1:
+            self.rpc(2, "tools/list", {})
+        elif p["id"] == 2:
+            if [t["name"] for t in r["tools"]] != ["self.test"]:
+                violation("danh sách tool sai: %r" % r)
+            self.rpc(3, "tools/call", {"name": "self.test", "arguments": {"n": 5}})
+        elif r != {"content": [{"type": "text", "text": "Đã xong \"5\"."}], "isError": False}:
+            violation("kết quả tool sai: %r" % r)
+        else:
+            self.text(type="stt", session_id='s"1', text="tool ok")
+
     def voice(self, device):
         slow = device == "slow"
         frames_per_turn = {"slow": 40, "mute": 10**9}.get(device, FRAMES_PER_TURN)
@@ -88,6 +107,8 @@ class Handler(socketserver.StreamRequestHandler):
             time.sleep(1)
             self.send(8, struct.pack(">H", 1000))
             return
+        if device == "tools":
+            self.rpc(1, "initialize", {"protocolVersion": "2024-11-05", "capabilities": {}})
         listening, heard, turn, speaking = False, [], 0, False
         while True:
             op, data = self.recv()
@@ -111,6 +132,8 @@ class Handler(socketserver.StreamRequestHandler):
                 elif m["type"] == "listen" and m["state"] == "start" and m["mode"] == "auto":
                     print("listen", flush=True)
                     listening, speaking, heard, times = True, False, [], []
+                elif m["type"] == "mcp" and device == "tools":
+                    self.mcp(m["payload"])
                 else:
                     violation("message lạ: %r" % m)
             if listening and len(heard) >= frames_per_turn:

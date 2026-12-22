@@ -87,6 +87,7 @@ int main(void)
 {
     static voice_line_t lines[VOICE_LOG];
     store_set_int("wake_word", 0);
+    voice_set_tools(strdup("[{\"name\":\"self.test\",\"inputSchema\":{\"type\":\"object\"}}]"));
     voice_start();
 
     voice_tap();
@@ -132,6 +133,20 @@ int main(void)
     for (int i = 0; i < 200 && mic_open; i++) usleep(5000);
     check(!mic_open, "tắt đánh thức thì đóng micro");
     check(!both_open, "micro và loa không mở cùng lúc khi có đánh thức");
+    unsetenv("VELA_DEVICE_ID");
+
+    setenv("VELA_DEVICE_ID", "tools", 1);
+    voice_tap();
+    voice_tool_t call = { 0 };
+    for (int i = 0; i < 1000 && !voice_tool_next(&call); i++) usleep(5000);
+    check(!strcmp(call.name, "self.test") && call.args && !strcmp(call.args, "{\"n\":5}"), "nhận lệnh gọi tool");
+    free(call.args);
+    voice_tool_done(&call, "Đã xong \"5\".", false);
+    int n = 0;
+    for (int i = 0; i < 1000 && (!n || strcmp(lines[n - 1].text, "tool ok")); i++) { usleep(5000); n = voice_lines(lines); }
+    check(n && !strcmp(lines[n - 1].text, "tool ok"), "server nhận đúng kết quả tool");
+    voice_tap();
+    reach(VOICE_IDLE, "kết thúc phiên có tool");
     unsetenv("VELA_DEVICE_ID");
 
     mic_broken = 1;

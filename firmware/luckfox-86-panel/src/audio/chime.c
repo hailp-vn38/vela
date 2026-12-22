@@ -27,3 +27,28 @@ void chime_play(void)
     for (int i = 0; i < LENGTH; i++) pcm[i] = (int16_t)(wave_at(i) * gain);
     pcm_chime(pcm, LENGTH);
 }
+
+#define RING_LENGTH (MIC_RATE * 9 / 10)
+#define RING_MIN 30
+
+void chime_ring(void)
+{
+    static const struct { float pitch, at; } NOTE[] = { { 1047, 0 }, { 1319, 0.15f }, { 1568, 0.3f } };        /* Đô, Mi, Son */
+    static int16_t wave[RING_LENGTH], pcm[RING_LENGTH];
+    static int ready;
+    if (!ready) {
+        for (int i = 0; i < RING_LENGTH; i++) {
+            float sum = 0;
+            for (int k = 0; k < 3; k++) {
+                float t = (float)i / MIC_RATE - NOTE[k].at;
+                if (t < 0) continue;
+                sum += fminf(1, t / 0.002f) * expf(-t / 0.18f) * (sinf(6.2831853f * NOTE[k].pitch * t) + 0.25f * sinf(6.2831853f * 2.76f * NOTE[k].pitch * t));
+            }
+            wave[i] = (int16_t)(9000 * sum * fminf(1, (float)(RING_LENGTH - 1 - i) / FADE));      /* tổng ba nốt dưới 3 lần 1,25 */
+        }
+        ready = 1;
+    }
+    int volume = speaker_volume() < RING_MIN ? RING_MIN : speaker_volume();
+    for (int i = 0; i < RING_LENGTH; i++) pcm[i] = (int16_t)(wave[i] * volume / 100);
+    pcm_chime(pcm, RING_LENGTH);
+}

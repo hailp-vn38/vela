@@ -3,6 +3,7 @@
 #include "chime.h"
 #include "device.h"
 #include "http.h"
+#include "mcp.h"
 #include "mic.h"
 #include "model.h"
 #include "speaker.h"
@@ -15,6 +16,7 @@
 #include <signal.h>
 #include <stdatomic.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
@@ -49,6 +51,10 @@ void voice_tap(void) { tapped = true; wake_up(); }
 bool voice_wake_enabled(void) { return wake_on; }
 void voice_check(bool on) { model_link(on ? LINK_CHECKING : LINK_NONE, ""); checking = on; wake_up(); }
 void voice_set_wake(bool on) { wake_on = on; store_set_int("wake_word", on); wake_up(); }
+
+void voice_set_tools(char *list) { mcp_set_tools(list); }
+bool voice_tool_next(voice_tool_t *call) { return mcp_next(call); }
+void voice_tool_done(const voice_tool_t *call, const char *text, bool error) { mcp_done(call, text, error); wake_up(); }
 
 static time_t now_s(void)
 {
@@ -96,7 +102,7 @@ static bool wait_hello(session_t *s)
         if (type != WS_TEXT) continue;
         msg_t m;
         msg_parse((char *)s->ws.buf, &m);
-        if (m.type == MSG_HELLO) { strcpy(s->id, m.session_id); return true; }
+        if (m.type == MSG_HELLO) { strcpy(s->id, m.session_id); mcp_open(s->id); return true; }
     }
     return false;
 }
@@ -166,6 +172,14 @@ static bool send_text(session_t *s, void (*build)(const char *, char *, size_t))
     return ws_send(&s->ws, WS_TEXT, b, strlen(b)) == 0;
 }
 
+/* Gửi rồi free; NULL = không có gì để gửi */
+static bool send_reply(session_t *s, char *text)
+{
+    bool ok = !text || ws_send(&s->ws, WS_TEXT, text, strlen(text)) == 0;
+    free(text);
+    return ok;
+}
+
 static bool listen_again(session_t *s)
 {
     s->resume = false;
@@ -176,7 +190,8 @@ static bool listen_again(session_t *s)
     return true;
 }
 
-static void on_text(session_t *s)
+/* false = mất kết nối */
+static bool on_text(session_t *s)
 {
     msg_t m;
     char code[32];
@@ -203,8 +218,10 @@ static void on_text(session_t *s)
         s->discard = false;
         s->resume = true;
         break;
+    case MSG_MCP: return send_reply(s, mcp_handle((char *)s->ws.buf));
     default: break;
     }
+    return true;
 }
 
 /* Trả false khi người dùng muốn kết thúc phiên */
@@ -244,10 +261,11 @@ static void converse(session_t *s)
                 if (s->ws.close_code != 1000 && s->ws.close_code != 1001) model_fault(FAULT_LOST, "Mất kết nối tới server.");
                 return;
             }
-            if (type == WS_TEXT) on_text(s);
+            if (type == WS_TEXT && !on_text(s)) return;
             if (checking) return;              /* chưa đăng ký: sang chờ nhập mã */
             if (type == WS_BINARY && !s->discard && model_current() == VOICE_SPEAKING) speaker_push(s->ws.buf, (int)s->ws.len);
         }
+        if (!send_reply(s, mcp_take())) return;
         if (s->resume && speaker_idle() && !listen_again(s)) return;
         if (!send_mic(s)) return;
         if (model_current() != VOICE_SPEAKING && now_s() - s->last_activity > s->quiet_limit) return;

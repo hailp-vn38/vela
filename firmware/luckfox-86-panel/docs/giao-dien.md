@@ -404,7 +404,7 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 | Khu ô, đĩa nhạc | `tiles.c`, `disc.c`; dữ liệu ở `home_data.h` | xong, chưa có nguồn dữ liệu thật |
 | Lớp thoại, phụ đề | `talk.c`, `orb.c` | xong |
 | Báo lỗi | `fault.c`; loại lỗi lấy từ `voice_fault()` | xong |
-| Đến giờ nhắc, hết giờ hẹn | `alert.c` | xong; hết giờ hẹn tự hiện, lời nhắc mới được gọi từ demo, chưa có tiếng chuông |
+| Đến giờ nhắc, hết giờ hẹn | `alert.c` | xong; hết giờ hẹn tự hiện, lời nhắc mới được gọi từ demo; kêu 7 hồi chuông |
 | Mức micro, mức loa cho Orb | `voice_level()` | xong |
 | Cài đặt | `settings.c` | xong, nối dữ liệu thật; Device ID và phiên bản chuyển sang màn Server |
 | Hẹn giờ | `countdown.c` (dữ liệu, tối đa ba), `timer_screen.c` | xong |
@@ -425,10 +425,10 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 | Giờ, ngày, tên Wi-Fi, âm lượng, độ sáng, chữ ASR và lời đáp | có sẵn |
 | Lời nhắc | server có, firmware chưa nhận. Bản đồng bộ chỉ có giờ, **không có nội dung**, và chỉ gửi trong phiên thoại |
 | Thời tiết | xong, lấy từ Open-Meteo: `net/weather.c`, `forecast.c`, `weather_screen.c`, `place_screen.c`. Câu trả lời bằng giọng nói vẫn do server lo, có thể lệch số |
-| Hẹn giờ | đặt được ở màn hẹn giờ và màn ghim, chưa đặt bằng giọng nói, chưa có tiếng chuông |
+| Hẹn giờ | đặt được ở màn hẹn giờ, màn ghim và bằng giọng nói; hết giờ có chuông |
 | Tin tức | server có, firmware chưa nhận; mới có số tin trong demo |
 | Nhạc | chưa có nguồn phát, có demo |
-| Đổi âm lượng, mở màn, hẹn giờ bằng giọng nói | server có Device MCP, firmware chưa hỗ trợ |
+| Đổi âm lượng, mở màn, hẹn giờ bằng giọng nói | xong, qua [tool cho trợ lý](tool-thiet-bi.md) |
 
 Theo nguyên tắc 5, phần chưa có dữ liệu thì ẩn. Vì vậy có thể dựng giao diện trước, nối dữ liệu sau. Chưa chọn nơi hoặc chưa lấy được thời tiết thì chọn cảnh theo giờ, coi như trời quang, và ẩn nhiệt độ.
 

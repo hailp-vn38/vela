@@ -36,6 +36,12 @@ voice_fault_t voice_fault(uint32_t *id);      /* id tăng mỗi lần có lỗi 
 typedef enum { LINK_NONE, LINK_CHECKING, LINK_CODE, LINK_OK, LINK_FAIL } voice_link_t;
 void voice_check(bool on);
 voice_link_t voice_link(char *text, size_t cap);   /* text: mã đăng ký, hoặc câu báo lỗi */
+/* Tool cho trợ lý (Device MCP). Luồng giao diện lấy từng lệnh, chạy, rồi trả kết quả.
+ * list: mảng JSON {name, description, inputSchema}, do malloc, gọi trước voice_start() */
+typedef struct { uint32_t session; double id; char name[64]; char *args; } voice_tool_t;   /* args: object JSON, người lấy tự free */
+void voice_set_tools(char *list);
+bool voice_tool_next(voice_tool_t *call);
+void voice_tool_done(const voice_tool_t *call, const char *text, bool error);
 int voice_level(void);                        /* 0..100: tiếng người nói lúc nghe, tiếng máy lúc trả lời */
 int voice_lines(voice_line_t *out);           /* chép tối đa VOICE_LOG dòng, cũ → mới */
 #endif

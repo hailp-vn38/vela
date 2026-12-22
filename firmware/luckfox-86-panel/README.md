@@ -44,6 +44,7 @@ tests/run.sh                                      # test lõi thoại với serv
 | [docs/phan-cung.md](docs/phan-cung.md) | thông số, bảng chân, đầu nối, nguồn, âm thanh, mạng, cảnh báo |
 | [docs/kien-truc.md](docs/kien-truc.md) | các luồng, phiên thoại, âm thanh, hiển thị, dữ liệu lưu trên bo |
 | [docs/giao-dien.md](docs/giao-dien.md) | giao diện đã chốt: ảnh các màn, kích thước, màu, Orb, phần nào đã triển khai |
+| [docs/tool-thiet-bi.md](docs/tool-thiet-bi.md) | tool để trợ lý điều khiển panel bằng giọng nói: danh sách, luồng gọi, chỗ dễ sai |
 | [docs/phat-trien.md](docs/phat-trien.md) | môi trường, vòng lặp làm việc, biến môi trường, thêm màn, chụp màn hình bo |
 | [docs/go-loi.md](docs/go-loi.md) | tra lỗi theo hiện tượng, cứu bo |
 
@@ -63,5 +64,5 @@ Giao thức: [websocket-protocol-v1](../../docs/reference/websocket-protocol-v1.
 - Chưa khử tiếng vọng (AEC), nên micro tắt khi loa đang phát. Muốn ngắt lời thì chạm nút.
 - Phiên tự kết thúc sau 90 giây không ai nói, để micro không mở mãi.
 - Từ đánh thức chỉ có "Alexa", model luyện bằng tiếng Anh: đọc kiểu Việt ("a lếch xa") thường không nhận. Chỉ nghe lúc rảnh, không ngắt lời được.
-- Chưa có Device MCP, nhắc hẹn và tự cập nhật.
+- Trợ lý chưa đặt được nhắc hẹn trên panel. Chưa tự cập nhật.
 - Hệ điều hành xuất xưởng mở ADB qua mạng (cổng 5555) không cần xác thực và có mật khẩu root mặc định; firmware này không thay đổi điều đó.

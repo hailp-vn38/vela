@@ -1,14 +1,18 @@
 #include "alert.h"
+#include "chime.h"
 #include "countdown.h"
 #include "home_data.h"
 #include "screens.h"
 #include "setup.h"
+#include "voice.h"
 #include "widgets.h"
 #include <math.h>
 #include <string.h>
 
 #define KEEP 4                                /* số cái chưa xem nhớ được; đầy thì bỏ cái cũ nhất */
 #define RING_MS 8000
+#define BELLS 7                               /* số hồi chuông, mỗi giây rưỡi một hồi */
+#define BELL_MS 1500
 #define STEP_MS 400                           /* vòng âm lan ra từng nấc: vẽ lại cả màn nên không chạy mượt liên tục */
 #define SWING_MS 80
 #define BELL_X 540
@@ -34,7 +38,8 @@ static const look_t COUNT[3] = {
 
 static item_t item[KEEP];
 static int count, rings;
-static uint32_t rang_at;
+static int bells;                             /* số hồi còn phải kêu */
+static uint32_t rang_at, bell_at;
 static const look_t *look;
 static lv_obj_t *cover, *icon, *at_lbl, *mic;
 
@@ -102,6 +107,8 @@ static void push(bool is_count, const char *at, const char *text)
     lv_strlcpy(it->text, text, sizeof(it->text));
     rang_at = lv_tick_get();
     rings = 1;
+    bells = BELLS;
+    bell_at = rang_at - BELL_MS;
     build();
     lv_obj_remove_flag(cover, LV_OBJ_FLAG_HIDDEN);
     screensaver_hide();
@@ -131,6 +138,7 @@ void alert_get(const char **at, const char **text, bool *is_count)
 
 void alert_close(void)
 {
+    bells = 0;
     if (!count) return;
     rang_at = lv_tick_get() - RING_MS;
     rings = 3;
@@ -146,6 +154,11 @@ static void tick(lv_timer_t *t)
     (void)t;
     for (int i = 0; i < COUNTDOWNS; i++) if (countdown[i].on && !countdown_left(i)) countdown_done(i);
     if (!count) return;
+    if (bells && voice_get(NULL, 0) == VOICE_IDLE && lv_tick_elaps(bell_at) >= BELL_MS) {      /* đang thoại thì đợi thoại xong mới kêu */
+        bells--;
+        bell_at = lv_tick_get();
+        chime_ring();
+    }
     uint32_t ms = lv_tick_elaps(rang_at);
     bool on = ringing();
     if (on) lv_display_trigger_activity(NULL);

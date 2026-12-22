@@ -6,7 +6,7 @@
 const char HELLO_JSON[] =
     "{\"type\":\"hello\",\"version\":1,\"transport\":\"websocket\","
     "\"audio_params\":{\"format\":\"opus\",\"sample_rate\":16000,\"channels\":1,\"frame_duration\":60},"
-    "\"features\":{\"mcp\":false,\"aec\":false}}";
+    "\"features\":{\"mcp\":true,\"aec\":false}}";
 
 static const char *str(const cJSON *o, const char *key)
 {
@@ -52,6 +52,7 @@ void msg_parse(const char *json, msg_t *m)
     const char *type = str(o, "type");
     if (!strcmp(type, "hello")) m->type = MSG_HELLO;
     else if (!strcmp(type, "stt")) m->type = MSG_STT;
+    else if (!strcmp(type, "mcp")) m->type = MSG_MCP;
     else if (!strcmp(type, "tts")) m->type = tts_type(str(o, "state"));
     snprintf(m->session_id, sizeof(m->session_id), "%s", str(o, "session_id"));
     utf8_append(m->text, sizeof(m->text), str(o, "text"));

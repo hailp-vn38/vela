@@ -19,6 +19,7 @@ Giao diện và phần thoại chỉ gặp nhau ở `src/voice/voice.h`:
 - Phần thoại ghi trạng thái vào `model.c` (có khóa) và tăng `voice_version()`.
 - Lỗi có loại (`voice_fault()`) và số thứ tự; `fault.c` thấy số mới thì hiện sóng báo lỗi. Mất Wi-Fi do giao diện tự nhận ra khi không nối được server.
 - Lớp thoại (`talk.c`, nổi trên mọi màn) so phiên bản mỗi 20 ms, khác thì đọc lại bằng `voice_get()` và `voice_lines()`.
+- Tool của trợ lý (Device MCP): `mcp.c` giữ một chỗ cho lệnh đang chờ, `device_panel.c` lấy lệnh mỗi 20 ms và chạy trên luồng LVGL, trả kết quả bằng `voice_tool_done()`. Luồng phiên không đứng chờ. Danh sách tool: [tool-thiet-bi.md](tool-thiet-bi.md).
 
 Nhờ vậy lõi thoại build và test được mà không cần LVGL (`-DPLATFORM=test`).
 
