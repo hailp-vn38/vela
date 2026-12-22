@@ -1,6 +1,6 @@
 # Kiến trúc firmware
 
-Một tiến trình C11, liên kết tĩnh, cài ở `/usr/bin/t_s`. Hệ điều hành xuất xưởng giữ nguyên.
+Một tiến trình C11 (bộ phát hiện từ đánh thức là C++17), liên kết tĩnh, cài ở `/usr/bin/t_s`. Hệ điều hành xuất xưởng giữ nguyên.
 
 ## Các luồng
 
@@ -8,13 +8,13 @@ Một tiến trình C11, liên kết tĩnh, cài ở `/usr/bin/t_s`. Hệ điề
 | --- | --- | --- |
 | Chính | `src/ui/main.c` | LVGL: vẽ, cảm ứng, bộ đếm giờ. **Luồng duy nhất được gọi `lv_*`** |
 | Phiên | `src/voice/session.c` | mạng và trình tự hội thoại |
-| Thu | `src/audio/mic.c` | đọc `arecord`, nén Opus |
+| Thu | `src/audio/mic.c` | đọc `arecord`, chờ từ đánh thức hoặc nén Opus |
 | Phát | `src/audio/speaker.c` | giải nén Opus, ghi vào `aplay` |
 | Wi-Fi (hai luồng) | `src/platform/wifi.c` | một luồng quét và kết nối, một luồng ghi sự kiện của `wpa_supplicant` |
 
 Giao diện và phần thoại chỉ gặp nhau ở `src/voice/voice.h`:
 
-- Giao diện gọi `voice_tap()` khi người dùng chạm nút.
+- Giao diện gọi `voice_tap()` khi người dùng chạm nút, `voice_set_wake()` khi bật/tắt từ đánh thức.
 - Phần thoại ghi trạng thái vào `model.c` (có khóa) và tăng `voice_version()`.
 - Màn hội thoại so phiên bản mỗi 50 ms, khác thì đọc lại bằng `voice_get()` và `voice_lines()`.
 
@@ -23,7 +23,7 @@ Nhờ vậy lõi thoại build và test được mà không cần LVGL (`-DPLATF
 ## Một phiên thoại
 
 ```
-chạm ─► POST /voice/ota/ ─► WebSocket ─► hello ─► listen start (auto)
+chạm hoặc "Alexa" ─► POST /voice/ota/ ─► WebSocket ─► hello ─► listen start (auto)
                                                      │
         ┌──────────── loa phát hết ◄─ tts stop ◄─────┤
         ▼                                            │
@@ -32,14 +32,14 @@ chạm ─► POST /voice/ota/ ─► WebSocket ─► hello ─► listen start
 
 | Trạng thái | Micro | Chạm nút thì |
 | --- | --- | --- |
-| `VOICE_IDLE` | tắt | mở phiên |
-| `VOICE_CONNECTING` | tắt | hủy |
+| `VOICE_IDLE` | chờ từ đánh thức, không gửi đi; tắt nếu đã tắt trong Cài đặt | mở phiên |
+| `VOICE_CONNECTING` | tắt; nếu được đánh thức thì thu và giữ lại | hủy |
 | `VOICE_LISTENING` | gửi | kết thúc phiên |
 | `VOICE_THINKING` | gửi | kết thúc phiên |
 | `VOICE_SPEAKING` | tắt | ngắt lời: gửi `abort`, bỏ tiếng tới `tts stop`, rồi nghe tiếp |
 
 - Địa chỉ WebSocket và token do phản hồi OTA cấp mỗi lần mở phiên. Thiết bị chưa được duyệt nhận mã sáu chữ số thay cho địa chỉ.
-- Không ai nói trong 90 giây (`QUIET_LIMIT_S`) thì phiên tự kết thúc.
+- Không ai nói trong 90 giây (`QUIET_LIMIT_S`) thì phiên tự kết thúc. Phiên mở bằng từ đánh thức mà 15 giây chưa có câu nào (`WAKE_QUIET_S`) thì kết thúc, coi như nhận nhầm.
 - `poll` chờ đồng thời socket và một pipe đánh thức. Nút chạm, gói micro mới và loa phát xong đều ghi vào pipe này.
 
 Giao thức đầy đủ: [websocket-protocol-v1](../../../docs/reference/websocket-protocol-v1.md). Đăng ký thiết bị: [device-enrollment-and-admission](../../../docs/guides/device-enrollment-and-admission.md).
@@ -50,13 +50,24 @@ Giao thức đầy đủ: [websocket-protocol-v1](../../../docs/reference/websoc
 | --- | --- | --- |
 | Định dạng | 16 kHz mono, Opus 24 kbit/s | 24 kHz mono, Opus |
 | Khung | 60 ms | 60 ms |
-| Hàng đợi | 16 gói (khoảng 1 giây), đầy thì bỏ gói cũ nhất | 64 gói (khoảng 3,8 giây), đầy thì chặn luồng phiên |
+| Hàng đợi | 84 gói (khoảng 5 giây), đầy thì bỏ gói cũ nhất | 64 gói (khoảng 3,8 giây), đầy thì chặn luồng phiên |
 
 - `pcm_board.c` chạy `arecord` và `aplay` làm tiến trình con, vì binary tĩnh không nạp được plugin ALSA của hệ thống. `pcm_sim.c` dùng SDL. Cả hai cùng cài đặt `pcm.h`.
 - "Loa đã phát hết" nghĩa là đóng stdin của `aplay` rồi chờ nó thoát. Micro chỉ mở lại sau mốc này để không thu tiếng của chính panel.
 - Loa chỉ mở sau khi `arecord` đã đóng (`mic_wait_closed()`), do phần cứng dùng chung xung nhịp. Xem [phan-cung.md](phan-cung.md#alsa).
 - Gom 3 gói (180 ms) trước khi phát để chịu mạng rung.
 - Pipe tới `aplay` thu nhỏ còn 4 KB. Pipe mặc định 64 KB làm trễ thêm khoảng 1,3 giây.
+
+### Từ đánh thức
+
+`src/audio/wake_word.cc` chạy model "Alexa" của microWakeWord (`models/alexa.tflite`, nhúng vào binary) bằng TFLite Micro ngay trên bo. Tiếng thu lúc rảnh không rời thiết bị.
+
+- Micro có ba chế độ: `MIC_OFF`, `MIC_WAKE`, `MIC_SEND`. Nghe thấy "Alexa" thì luồng thu tự chuyển sang `MIC_SEND` mà không đóng `arecord`, nên nói liền "Alexa, bật đèn" không mất đầu câu.
+- Tiếng giữ lại lúc kết nối được gửi tối đa 4 gói mỗi lượt (`SEND_BURST`). Hàng đợi VAD của server mặc định chứa 32 lệnh, tràn thì server đóng phiên.
+- Không gửi `listen detect`: server coi `text` của nó là câu người dùng đã nói.
+- Sau mỗi lần bắt đầu chờ có khoảng 1 giây chưa phát hiện, để model quên tiếng cũ.
+- Micro hỏng lúc rảnh thì 30 giây sau thử lại.
+- Đổi từ khóa: thay file model, `CUTOFF`, `WINDOW` trong `wake_word.cc` theo file `.json` đi kèm, và `WAKE_WORD` trong `wake_word.h`. Model dùng phép toán khác thì thêm vào `ops` và `KERNELS` trong `CMakeLists.txt`.
 
 ## Hiển thị
 
@@ -76,6 +87,7 @@ Không mở được DRM thì `hal_board.c` dùng `/dev/fb0`.
 | `/data/voice_client_id` | UUID của thiết bị, tự tạo | – |
 | `/data/volume` | âm lượng 0–100 | 60 |
 | `/data/brightness` | độ sáng, phần trăm | 100 |
+| `/data/wake_word` | nghe từ đánh thức: 1 bật, 0 tắt | 1 |
 | `/data/idle_seconds` | số giây chờ trước màn chờ | 60 |
 | `/data/wpa_supplicant.conf` | mạng Wi-Fi đã lưu, **có mật khẩu** | – |
 

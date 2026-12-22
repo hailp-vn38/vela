@@ -1,8 +1,9 @@
 cmake_minimum_required(VERSION 3.16)
-project(vela-panel C)
+project(vela-panel C CXX)
 
 set(PLATFORM "sim" CACHE STRING "sim (máy tính/SDL2), board (Luckfox) hoặc test (lõi thoại, không giao diện)")
 set(CMAKE_C_STANDARD 11)
+set(CMAKE_CXX_STANDARD 17)
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
@@ -25,7 +26,38 @@ target_include_directories(core PUBLIC src/net src/audio src/voice src/platform 
 target_link_libraries(core PUBLIC opus Threads::Threads m)
 target_compile_definitions(core PUBLIC _GNU_SOURCE)
 
+# Từ đánh thức: TFLite Micro (kernel C++ thuần, không dùng esp_nn) + bộ trích đặc trưng + model nhúng vào binary
+set(TFLM ${CMAKE_CURRENT_SOURCE_DIR}/third_party/tflite-micro)
+set(FEAT ${CMAKE_CURRENT_SOURCE_DIR}/third_party/micro-speech-features)
+file(GLOB TFLM_SRC ${TFLM}/tensorflow/lite/micro/*.cc
+  ${TFLM}/tensorflow/lite/micro/kernels/internal/*.cc ${TFLM}/tensorflow/lite/micro/memory_planner/*.cc
+  ${TFLM}/tensorflow/lite/micro/arena_allocator/*.cc ${FEAT}/src/*.c)
+list(FILTER TFLM_SRC EXCLUDE REGEX "test_helper|mock_micro|fake_micro|kernel_runner")
+set(KERNELS kernel_util call_once var_handle read_variable assign_variable reshape reshape_common
+  strided_slice strided_slice_common concatenation split_v conv conv_common depthwise_conv depthwise_conv_common
+  fully_connected fully_connected_common logistic logistic_common quantize quantize_common)   # phép toán model dùng
+list(TRANSFORM KERNELS PREPEND ${TFLM}/tensorflow/lite/micro/kernels/)
+list(TRANSFORM KERNELS APPEND .cc)
+add_library(tflm STATIC ${TFLM_SRC} ${KERNELS})
+target_include_directories(tflm PUBLIC ${TFLM} ${TFLM}/third_party/flatbuffers/include ${TFLM}/third_party/gemmlowp
+  ${TFLM}/third_party/ruy ${FEAT}/include PRIVATE ${FEAT}/src)
+target_compile_definitions(tflm PUBLIC TF_LITE_STATIC_MEMORY TF_LITE_DISABLE_X86_NEON)
+target_compile_options(tflm PRIVATE -w PUBLIC $<$<COMPILE_LANGUAGE:CXX>:-fno-rtti -fno-exceptions -fno-threadsafe-statics>)
+
+set(WAKE_C ${CMAKE_CURRENT_BINARY_DIR}/wake_model.c)
+set(WAKE_MODEL ${CMAKE_CURRENT_SOURCE_DIR}/models/alexa.tflite)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${WAKE_MODEL})
+file(READ ${WAKE_MODEL} hex HEX)
+string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," bytes "${hex}")
+file(WRITE ${WAKE_C} "_Alignas(16) const unsigned char wake_model_data[] = {${bytes}};\n")
+add_library(wake_word STATIC src/audio/wake_word.cc ${WAKE_C})
+target_include_directories(wake_word PUBLIC src/audio)
+target_link_libraries(wake_word PRIVATE tflm)
+
 if(PLATFORM STREQUAL "test")
+  add_executable(test_wake_word tests/test_wake_word.c)
+  target_link_libraries(test_wake_word PRIVATE wake_word)
+  target_compile_definitions(core PRIVATE WAKE_QUIET_S=1)
   foreach(t protocol session)
     add_executable(test_${t} tests/test_${t}.c)
     target_link_libraries(test_${t} PRIVATE core)
@@ -62,7 +94,7 @@ file(GLOB UI_SRC src/ui/*.c src/platform/*.c src/audio/pcm_*.c)
 list(REMOVE_ITEM UI_SRC ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/storage.c)
 add_executable(vela-panel ${UI_SRC} ${FONT_C})
 target_include_directories(vela-panel PRIVATE src/ui)
-target_link_libraries(vela-panel PRIVATE core lvgl)
+target_link_libraries(vela-panel PRIVATE core wake_word lvgl)
 set_source_files_properties(${UI_SRC} PROPERTIES COMPILE_OPTIONS "${WARN}")
 
 if(PLATFORM STREQUAL "sim")

@@ -1,6 +1,7 @@
 /* Màn chính: hội thoại ở trên, nút micro lớn ở dưới */
 #include "screens.h"
 #include "voice.h"
+#include "wake_word.h"
 #include "widgets.h"
 
 #define BTN 148
@@ -59,7 +60,7 @@ static void sync_state(void)
     char notice[256];
     voice_state_t s = voice_get(notice, sizeof(notice));
     bool err = s == VOICE_IDLE && notice[0];
-    lv_label_set_text(state_lbl, err ? notice : LOOK[s].text);
+    lv_label_set_text(state_lbl, err ? notice : s == VOICE_IDLE && voice_wake_enabled() ? "Nói \"" WAKE_WORD "\" hoặc chạm" : LOOK[s].text);
     lv_obj_set_style_text_color(state_lbl, err ? C_WARN : C_TEXT, 0);
     lv_obj_set_style_bg_color(btn, lv_color_hex(LOOK[s].color), 0);
     show(spin, s == VOICE_CONNECTING || s == VOICE_THINKING);

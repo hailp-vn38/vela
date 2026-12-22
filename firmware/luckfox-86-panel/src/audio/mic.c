@@ -1,30 +1,40 @@
 #include "mic.h"
 #include "pcm.h"
+#include "wake_word.h"
 #include <opus.h>
 #include <pthread.h>
 #include <string.h>
 
-#define RING 16                               /* ~1 giây; mạng nghẽn lâu hơn thì bỏ gói cũ nhất */
+#define RING 84                               /* ~5 giây, đủ cho lúc kết nối sau từ đánh thức; đầy thì bỏ gói cũ nhất */
 
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t cv = PTHREAD_COND_INITIALIZER;
 static uint8_t ring[RING][OPUS_PACKET_MAX];
 static int ring_len[RING], head, count;
-static bool want, failed, capturing;
+static mic_mode_t mode;
+static bool woken, failed, capturing;
 static void (*notify)(void);
 
-static bool wanted(void)
+static mic_mode_t current(void)
 {
     pthread_mutex_lock(&mu);
-    bool w = want;
+    mic_mode_t m = mode;
     pthread_mutex_unlock(&mu);
-    return w;
+    return m;
+}
+
+static void woke_up(void)
+{
+    pthread_mutex_lock(&mu);
+    if (mode == MIC_WAKE) { mode = MIC_SEND; woken = true; }
+    pthread_mutex_unlock(&mu);
+    notify();
 }
 
 static void push(const uint8_t *pkt, int len)
 {
     pthread_mutex_lock(&mu);
-    if (want) {
+    if (mode == MIC_SEND) {
         if (count == RING) { head = (head + 1) % RING; count--; }
         int t = (head + count++) % RING;
         memcpy(ring[t], pkt, (size_t)len);
@@ -39,16 +49,25 @@ static void capture(OpusEncoder *enc)
     int16_t pcm[MIC_FRAME];
     uint8_t pkt[OPUS_PACKET_MAX];
     bool ok = pcm_in_open();
-    while (ok && wanted()) {
+    mic_mode_t m, last = MIC_OFF;
+    while (ok && (m = current()) != MIC_OFF) {
+        if (m != last && m == MIC_WAKE) wake_word_reset();
+        if (m != last && m == MIC_SEND) opus_encoder_ctl(enc, OPUS_RESET_STATE);
+        last = m;
         ok = pcm_in_read(pcm, MIC_FRAME);
-        int n = ok ? opus_encode(enc, pcm, MIC_FRAME, pkt, sizeof(pkt)) : 0;
+        if (!ok) break;
+        if (m == MIC_WAKE) {
+            if (wake_word_feed(pcm, MIC_FRAME)) woke_up();
+            continue;
+        }
+        int n = opus_encode(enc, pcm, MIC_FRAME, pkt, sizeof(pkt));
         if (n > 0) push(pkt, n);
     }
     pcm_in_close();
     if (!ok) {
         pthread_mutex_lock(&mu);
-        failed = want;
-        want = false;
+        failed = mode != MIC_OFF;
+        mode = MIC_OFF;
         pthread_mutex_unlock(&mu);
         notify();
     }
@@ -59,10 +78,9 @@ static void *mic_thread(void *arg)
     OpusEncoder *enc = arg;
     for (;;) {
         pthread_mutex_lock(&mu);
-        while (!want) pthread_cond_wait(&cv, &mu);
+        while (mode == MIC_OFF) pthread_cond_wait(&cv, &mu);
         capturing = true;
         pthread_mutex_unlock(&mu);
-        opus_encoder_ctl(enc, OPUS_RESET_STATE);
         capture(enc);
         pthread_mutex_lock(&mu);
         capturing = false;
@@ -88,14 +106,23 @@ void mic_start(void (*on_packet)(void))
     pthread_attr_destroy(&a);
 }
 
-void mic_set(bool on)
+void mic_set(mic_mode_t m)
 {
     pthread_mutex_lock(&mu);
-    want = on;
+    if (m != mode) count = 0;
+    if (m != MIC_SEND) woken = false;
+    mode = m;
     failed = false;
-    count = 0;
     pthread_cond_broadcast(&cv);
     pthread_mutex_unlock(&mu);
+}
+
+bool mic_woken(void)
+{
+    pthread_mutex_lock(&mu);
+    bool w = woken;
+    pthread_mutex_unlock(&mu);
+    return w;
 }
 
 void mic_wait_closed(void)

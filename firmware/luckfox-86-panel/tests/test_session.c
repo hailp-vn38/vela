@@ -1,6 +1,8 @@
 /* Chạy luồng phiên thật với server giả (mock_server.py) và thiết bị âm thanh giả */
 #include "pcm.h"
+#include "storage.h"
 #include "voice.h"
+#include "wake_word.h"
 #include <math.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -9,6 +11,7 @@
 #include <unistd.h>
 
 static atomic_int samples_out, mic_open, mic_broken, both_open;
+static atomic_int say_wake, loud = -1;            /* loud: số khung còn có tiếng, sau đó im lặng; -1 = luôn có tiếng */
 
 /* I2S của bo dùng chung xung nhịp: micro 16 kHz và loa 24 kHz không được mở cùng lúc */
 bool pcm_out_open(void) { if (mic_open) both_open = 1; return true; }
@@ -20,8 +23,20 @@ void pcm_in_close(void) { mic_open--; }
 bool pcm_in_read(int16_t *s, int n)
 {
     static int t;
-    for (int i = 0; i < n; i++) s[i] = (int16_t)(8000 * sin(t++ * 0.17));
+    for (int i = 0; i < n; i++) s[i] = loud ? (int16_t)(8000 * sin(t++ * 0.17)) : 0;
+    if (loud > 0) loud--;
     usleep(10000);
+    return true;
+}
+
+/* Bộ phát hiện giả; model thật kiểm ở test_wake_word.c. Sau từ đánh thức nói 20 khung rồi im */
+bool wake_word_init(void) { return true; }
+void wake_word_reset(void) {}
+bool wake_word_feed(const int16_t *s, int n)
+{
+    (void)s; (void)n;
+    if (!atomic_exchange(&say_wake, 0)) return false;
+    loud = 20;
     return true;
 }
 
@@ -51,6 +66,7 @@ static void expect_notice(const char *part)
 int main(void)
 {
     static voice_line_t lines[VOICE_LOG];
+    store_set_int("wake_word", 0);
     voice_start();
 
     voice_tap();
@@ -68,6 +84,30 @@ int main(void)
     usleep(50000);
     check(mic_open == 0, "micro đã đóng");
     check(!both_open, "loa chỉ mở sau khi micro đã đóng");
+
+    /* Đánh thức: mock giữ "slow" 0,4 giây lúc kết nối và báo VIOLATION nếu mất tiếng nói trong lúc đó */
+    setenv("VELA_DEVICE_ID", "slow", 1);
+    voice_set_wake(true);
+    for (int i = 0; i < 200 && !mic_open; i++) usleep(5000);
+    check(mic_open == 1 && voice_get(NULL, 0) == VOICE_IDLE, "rảnh mà vẫn nghe từ đánh thức");
+    say_wake = 1;
+    reach(VOICE_SPEAKING, "trả lời câu nói liền sau từ đánh thức");
+    voice_tap();
+    reach(VOICE_LISTENING, "nghe tiếp");
+    loud = -1;
+    voice_tap();
+    reach(VOICE_IDLE, "kết thúc phiên được đánh thức");
+
+    setenv("VELA_DEVICE_ID", "mute", 1);
+    usleep(100000);
+    say_wake = 1;
+    reach(VOICE_LISTENING, "đánh thức nhầm");
+    reach(VOICE_IDLE, "đánh thức nhầm thì tự kết thúc sớm");
+    voice_set_wake(false);
+    for (int i = 0; i < 200 && mic_open; i++) usleep(5000);
+    check(!mic_open, "tắt đánh thức thì đóng micro");
+    check(!both_open, "micro và loa không mở cùng lúc khi có đánh thức");
+    unsetenv("VELA_DEVICE_ID");
 
     mic_broken = 1;
     voice_tap(); expect_notice("micro");

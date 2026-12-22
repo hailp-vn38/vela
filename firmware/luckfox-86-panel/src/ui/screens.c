@@ -1,5 +1,6 @@
 #include "screens.h"
 #include "sysinfo.h"
+#include "voice.h"
 #include "widgets.h"
 #include <time.h>
 
@@ -37,6 +38,19 @@ static void status_tick(lv_timer_t *t)
     lv_obj_set_style_text_color(wifi_lbl, sysinfo_wifi_level() < 0 ? lv_color_hex(0x4b5268) : C_TEXT, 0);
 }
 
+/* Phiên bắt đầu bằng từ đánh thức lúc đang ở màn chờ hoặc màn khác: hiện màn hội thoại */
+static void voice_tick(lv_timer_t *t)
+{
+    (void)t;
+    static bool was_idle = true;
+    bool idle = voice_get(NULL, 0) == VOICE_IDLE;
+    if (was_idle && !idle) {
+        screensaver_hide();
+        if (current != &screen_chat) screen_open(&screen_chat);
+    }
+    was_idle = idle;
+}
+
 static void statusbar_create(void)
 {
     lv_obj_t *bar = box(lv_layer_top(), 720, STATUS_H, C_PANEL);
@@ -69,4 +83,5 @@ void screens_init(void)
     lv_obj_remove_flag(root, LV_OBJ_FLAG_SCROLLABLE);
     statusbar_create();
     open_async((void *)&screen_chat);
+    lv_timer_create(voice_tick, 100, NULL);
 }

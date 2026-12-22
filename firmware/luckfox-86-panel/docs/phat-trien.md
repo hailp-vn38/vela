@@ -4,12 +4,12 @@
 
 | Cần | macOS | Debian/Ubuntu | Dùng cho |
 | --- | --- | --- | --- |
-| cmake, trình biên dịch C, python3 | `brew install cmake` | `sudo apt install cmake build-essential python3` | test |
+| cmake, trình biên dịch C và C++, python3 | `brew install cmake` | `sudo apt install cmake build-essential python3` | test |
 | SDL2 | `brew install sdl2` | `sudo apt install libsdl2-dev` | bản sim |
 | Docker | Docker Desktop hoặc OrbStack | `sudo apt install docker.io` | bản cho bo |
 | adb | `brew install --cask android-platform-tools` | `sudo apt install adb` | cài, gỡ lỗi |
 
-Mới thử trên macOS Apple Silicon. LVGL và Opus được `scripts/fetch-deps.sh` tải về theo commit ghim sẵn, các script build tự gọi.
+Mới thử trên macOS Apple Silicon. LVGL, Opus, TFLite Micro và bộ trích đặc trưng được `scripts/fetch-deps.sh` tải về theo commit ghim sẵn, các script build tự gọi.
 
 Bản cho bo build bằng GCC ARM của Debian với `-static`, nên không cần SDK Luckfox và không phụ thuộc uClibc của bo.
 
@@ -74,6 +74,12 @@ SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy VELA_OPEN=settings VELA_SHOT=s.raw .
 ```
 
 Thử cả phiên thoại mà không cần `vela-server`: chạy `python3 tests/mock_server.py 8000`, rồi mở sim với `VELA_SERVER=127.0.0.1:8000`. Server giả phát lại tiếng vừa nói. Chỉ lượt đầu tự kết thúc, từ lượt thứ hai phải chạm để ngắt lời.
+
+Thử từ đánh thức với file ghi âm (WAV 16 kHz mono S16), in ra thời điểm nhận được và phần CPU đã dùng:
+
+```bash
+./build-test/test_wake_word ghi-am.wav
+```
 
 ## Thêm một màn
 

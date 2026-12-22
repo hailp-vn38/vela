@@ -5,6 +5,8 @@
 #include "mic.h"
 #include "model.h"
 #include "speaker.h"
+#include "storage.h"
+#include "wake_word.h"
 #include "ws.h"
 #include <fcntl.h>
 #include <poll.h>
@@ -18,6 +20,11 @@
 
 #define NET_TIMEOUT_MS   5000
 #define QUIET_LIMIT_S    90       /* không ai nói gì: tự kết thúc, không để micro mở mãi */
+#ifndef WAKE_QUIET_S               /* test đặt ngắn lại */
+#define WAKE_QUIET_S     15       /* được đánh thức mà chưa nghe ra câu nào: nhiều khả năng là nhầm */
+#endif
+#define SEND_BURST       4        /* gói mỗi lượt: tiếng giữ lại lúc kết nối phải gửi dần, hàng đợi VAD của server chỉ 32 gói */
+#define MIC_RETRY_S      30       /* micro hỏng lúc rảnh: chờ rồi mới thử lại */
 
 typedef struct {
     ws_t ws;
@@ -25,14 +32,17 @@ typedef struct {
     bool discard;                 /* đã ngắt lời: bỏ audio của lượt cũ tới khi có tts:stop */
     bool resume;                  /* lượt đọc đã xong phía server, chờ loa phát hết rồi nghe tiếp */
     time_t last_activity;
+    int quiet_limit;
 } session_t;
 
 static int wake[2];               /* pipe đánh thức poll: chạm nút, gói micro, loa phát xong */
-static atomic_bool tapped;
+static atomic_bool tapped, wake_on;
 
 static void wake_up(void) { (void)!write(wake[1], "", 1); }
 static void drain_wake(void) { char b[64]; while (read(wake[0], b, sizeof(b)) > 0) {} }
 void voice_tap(void) { tapped = true; wake_up(); }
+bool voice_wake_enabled(void) { return wake_on; }
+void voice_set_wake(bool on) { wake_on = on; store_set_int("wake_word", on); wake_up(); }
 
 static time_t now_s(void)
 {
@@ -118,7 +128,7 @@ static bool listen_again(session_t *s)
     s->resume = false;
     s->last_activity = now_s();
     if (!send_text(s, msg_listen_start)) return false;
-    mic_set(true);
+    mic_set(MIC_SEND);
     model_state(VOICE_LISTENING);
     return true;
 }
@@ -130,11 +140,12 @@ static void on_text(session_t *s)
     if (m.type != MSG_IGNORED) s->last_activity = now_s();
     switch (m.type) {
     case MSG_STT:
+        s->quiet_limit = QUIET_LIMIT_S;
         model_add(true, m.text);
         model_state(VOICE_THINKING);          /* micro vẫn gửi: nếu lượt lỗi, server đã tự nghe lại */
         break;
     case MSG_TTS_START:
-        mic_set(false);
+        mic_set(MIC_OFF);
         s->discard = s->resume = false;
         model_add(false, "");
         model_state(VOICE_SPEAKING);
@@ -165,11 +176,11 @@ static bool on_tap(session_t *s)
 static bool send_mic(session_t *s)
 {
     uint8_t pkt[OPUS_PACKET_MAX];
-    int n;
-    while ((n = mic_take(pkt)) > 0)
+    int n = 0;
+    for (int i = 0; i < SEND_BURST && (n = mic_take(pkt)) > 0; i++)
         if (ws_send(&s->ws, WS_BINARY, pkt, (size_t)n)) return false;
     if (n < 0) model_notice("Không thu được âm thanh từ micro.");
-    return n == 0;
+    return n >= 0;
 }
 
 static void converse(session_t *s)
@@ -192,26 +203,45 @@ static void converse(session_t *s)
         }
         if (s->resume && speaker_idle() && !listen_again(s)) return;
         if (!send_mic(s)) return;
-        if (model_current() != VOICE_SPEAKING && now_s() - s->last_activity > QUIET_LIMIT_S) return;
+        if (model_current() != VOICE_SPEAKING && now_s() - s->last_activity > s->quiet_limit) return;
+    }
+}
+
+/* Chờ lúc rảnh. Trả true nếu được đánh thức bằng giọng nói (micro đang thu tiếp), false nếu do chạm */
+static bool wait_start(bool has_wake_word)
+{
+    bool armed = false;
+    time_t retry_at = 0;
+    for (;;) {
+        bool want = has_wake_word && wake_on;
+        if (armed && !want) { mic_set(MIC_OFF); armed = false; }
+        if (!armed && want && speaker_idle() && now_s() >= retry_at) { mic_set(MIC_WAKE); armed = true; }
+        struct pollfd p = { .fd = wake[0], .events = POLLIN };
+        poll(&p, 1, want && !armed ? 1000 : -1);
+        drain_wake();
+        if (atomic_exchange(&tapped, false)) { mic_set(MIC_OFF); return false; }
+        if (!armed) continue;
+        if (mic_woken()) return true;
+        uint8_t pkt[OPUS_PACKET_MAX];
+        if (mic_take(pkt) < 0) { armed = false; retry_at = now_s() + MIC_RETRY_S; }
     }
 }
 
 static void *session_thread(void *arg)
 {
     (void)arg;
+    bool has_wake_word = wake_word_init();
     for (;;) {
-        struct pollfd p = { .fd = wake[0], .events = POLLIN };
-        poll(&p, 1, -1);
-        drain_wake();
-        if (!atomic_exchange(&tapped, false)) continue;
+        bool woken = wait_start(has_wake_word);
         static session_t s;
         memset(&s, 0, sizeof(s));
+        s.quiet_limit = woken ? WAKE_QUIET_S : QUIET_LIMIT_S;
         s.ws.fd = -1;
         model_notice("");
         model_state(VOICE_CONNECTING);
         if (open_session(&s)) converse(&s);
         tapped = false;                        /* chạm trong lúc đang nối = hủy */
-        mic_set(false);
+        mic_set(MIC_OFF);
         speaker_abort();
         ws_close(&s.ws);
         model_state(VOICE_IDLE);
@@ -227,6 +257,7 @@ void voice_start(void)
         fcntl(wake[i], F_SETFL, O_NONBLOCK);
         fcntl(wake[i], F_SETFD, FD_CLOEXEC);
     }
+    wake_on = store_get_int("wake_word", 1) != 0;
     mic_start(wake_up);
     speaker_start(wake_up);
     pthread_t t;

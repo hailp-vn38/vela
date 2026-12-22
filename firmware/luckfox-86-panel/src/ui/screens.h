@@ -15,6 +15,7 @@ void screens_init(void);
 void screen_open(const screen_t *s);
 
 void screensaver_init(void);
+void screensaver_hide(void);
 int  screensaver_idle(void);                  /* giây */
 void screensaver_set_idle(int seconds);
 #endif

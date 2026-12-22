@@ -2,3 +2,7 @@
 /dist/
 /third_party/lvgl/
 /third_party/opus/
+/third_party/tflite-micro/
+/third_party/micro-speech-features/
+# .gitignore gốc bỏ qua mọi thư mục models/
+!/models/

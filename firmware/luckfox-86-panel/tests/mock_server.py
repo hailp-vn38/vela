@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Server giả cho Voice Protocol V1 (chỉ dùng thư viện chuẩn): kiểm tra firmware mà không cần vela-server.
-Phát lại chính tiếng vừa nói. Device-Id "denied" → 403, "code" → mã đăng ký.
+Phát lại chính tiếng vừa nói. Device-Id "denied" → 403, "code" → mã đăng ký,
+"slow" → kết nối chậm và tiếng nói lúc đó phải còn đủ, gửi dần; "mute" → không bao giờ trả lời.
 Thoát mã 1 nếu client vi phạm giao thức.  Dùng: mock_server.py [cổng]"""
-import base64, hashlib, json, os, socketserver, struct, sys
+import base64, hashlib, json, os, socketserver, struct, sys, time
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
 FRAMES_PER_TURN = 12
@@ -33,11 +34,13 @@ class Handler(socketserver.StreamRequestHandler):
                 (headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()).decode()
             self.wfile.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                               "Sec-WebSocket-Accept: %s\r\n\r\n" % accept).encode())
-            self.voice()
+            self.voice(device)
         else:
             violation("request lạ: " + line)
 
     def ota(self, device):
+        if device == "slow":
+            time.sleep(0.4)
         status, body = "200 OK", {"server_time": {"timestamp": 0}, "firmware": {"version": "", "url": ""}}
         if device == "denied":
             status, body = "403 Forbidden", {"error": "device_not_admitted"}
@@ -68,7 +71,9 @@ class Handler(socketserver.StreamRequestHandler):
     def text(self, **m):
         self.send(1, json.dumps(m, ensure_ascii=False).encode())
 
-    def voice(self):
+    def voice(self, device):
+        slow = device == "slow"
+        frames_per_turn = {"slow": 40, "mute": 10**9}.get(device, FRAMES_PER_TURN)
         op, data = self.recv()
         hello = json.loads(data)
         if op != 1 or hello["type"] != "hello" or hello["audio_params"]["sample_rate"] != 16000:
@@ -82,10 +87,11 @@ class Handler(socketserver.StreamRequestHandler):
             if op == 2:
                 if speaking:            # gói gửi trước khi client nhận tts:start thì được, sau đó thì không
                     late += 1
-                    if late > 4:
+                    if late > (40 if slow else 4):
                         violation("client vẫn gửi micro khi server đang đọc")
                 elif listening:
                     heard.append(data)
+                    times.append(time.monotonic())
             elif op == 1:
                 m = json.loads(data)
                 if m["session_id"] != 's"1':
@@ -95,19 +101,25 @@ class Handler(socketserver.StreamRequestHandler):
                     self.text(type="tts", state="stop", session_id='s"1')
                 elif m["type"] == "listen" and m["state"] == "start" and m["mode"] == "auto":
                     print("listen", flush=True)
-                    listening, speaking, heard = True, False, []
+                    listening, speaking, heard, times = True, False, [], []
                 else:
                     violation("message lạ: %r" % m)
-            if listening and len(heard) >= FRAMES_PER_TURN:
+            if listening and len(heard) >= frames_per_turn:
+                if slow and turn == 0:
+                    loud = sum(len(p) > 40 for p in heard)
+                    if loud < 18:
+                        violation("mất tiếng nói lúc kết nối: còn %d/20 khung" % loud)
+                    if times[31] - times[0] < 0.02:
+                        violation("gửi dồn 32 gói trong %.3f s" % (times[31] - times[0]))
                 listening, speaking, late, turn = False, True, 0, turn + 1
                 self.text(type="stt", session_id='s"1', text="Câu hỏi %d" % turn)
                 self.text(type="tts", session_id='s"1', state="start")
                 self.text(type="tts", session_id='s"1', state="sentence_start", text="Trả lời")
                 self.text(type="tts", session_id='s"1', state="sentence_start", text="%d." % turn)
-                for _ in range(1 if turn == 1 else 4):
+                for _ in range(1 if turn == 1 and not slow else 4):
                     for p in heard:
                         self.send(2, p)
-                if turn == 1:           # lượt 2 để ngỏ cho client ngắt lời
+                if turn == 1 and not slow:           # lượt 2 để ngỏ cho client ngắt lời
                     self.text(type="tts", session_id='s"1', state="stop")
 
 

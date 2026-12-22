@@ -23,12 +23,12 @@ static void draw_time(void)
     lv_label_set_text_fmt(date_lbl, "%s, %d tháng %d", DAY[tm.tm_wday], tm.tm_mday, tm.tm_mon + 1);
 }
 
-static void hide(lv_event_t *e)
+void screensaver_hide(void)
 {
-    (void)e;
     lv_obj_add_flag(cover, LV_OBJ_FLAG_HIDDEN);
     backlight_apply(backlight_get());
 }
+static void hide(lv_event_t *e) { (void)e; screensaver_hide(); }
 
 static void tick(lv_timer_t *t)
 {

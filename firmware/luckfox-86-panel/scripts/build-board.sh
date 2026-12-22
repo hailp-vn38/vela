@@ -3,7 +3,7 @@
 set -e
 cd "$(dirname "$0")/.."
 scripts/fetch-deps.sh
-IMG=vela-panel-armhf
+IMG=vela-panel-armhf:2                       # tăng số khi sửa docker/Dockerfile
 docker image inspect $IMG >/dev/null 2>&1 || docker build -t $IMG docker
 docker run --rm -v "$PWD":/src -w /src $IMG sh -c '
   cmake -S . -B build-board -DPLATFORM=board -DCMAKE_TOOLCHAIN_FILE=docker/toolchain-armhf.cmake &&

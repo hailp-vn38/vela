@@ -1,5 +1,5 @@
 #!/bin/sh
-# Tải LVGL và Opus vào third_party/, ghim theo commit. Chạy lại nhiều lần không sao.
+# Tải LVGL, Opus, TFLite Micro và bộ trích đặc trưng tiếng nói vào third_party/, ghim theo commit. Chạy lại nhiều lần không sao.
 set -e
 cd "$(dirname "$0")/../third_party"
 
@@ -16,5 +16,11 @@ fetch lvgl https://github.com/lvgl/lvgl.git 933b2352bfec08b231e289546286aa0ef63d
 p1=$!
 fetch opus https://github.com/xiph/opus.git ddbe48383984d56acd9e1ab6a090c54ca6b735a6 &   # v1.5.2
 p2=$!
+fetch tflite-micro https://github.com/espressif/esp-tflite-micro.git 131773e66a9860ae88a32bde952676af4615f338 &   # bản đủ thư viện phụ, chỉ dùng kernel C++ thuần
+p3=$!
+fetch micro-speech-features https://github.com/kahrendt/ESPMicroSpeechFeatures.git 6dcffa1f66a76b385276f01e08061298702e59df &
+p4=$!
 wait $p1
 wait $p2
+wait $p3
+wait $p4

@@ -6,6 +6,7 @@ scripts/fetch-deps.sh
 cmake -S . -B build-test -DPLATFORM=test >/dev/null
 cmake --build build-test -j"$(getconf _NPROCESSORS_ONLN)" >build-test/build.log 2>&1 || { grep -E 'error|warning' build-test/build.log; exit 1; }
 ./build-test/test_protocol
+./build-test/test_wake_word
 PORT=${PORT:-18473}
 python3 tests/mock_server.py "$PORT" >build-test/mock.log 2>&1 &
 MOCK=$!
