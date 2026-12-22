@@ -92,6 +92,7 @@ impl ScriptedGateway {
                 id: id.into(),
                 name: name.into(),
                 arguments,
+                signature: None,
             })
             .collect();
         self.push_response(response(text, "tool_use", calls));

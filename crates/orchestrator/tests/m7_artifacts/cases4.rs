@@ -36,6 +36,7 @@ pub async fn at47_fault_windows_cas_conflicts_and_startup_orphan_sweep() {
                 id: "c2".into(),
                 name: "checkpoint_fault_tool".into(),
                 arguments: json!({ "step": "2" }),
+                signature: None,
             }],
             usage: None,
         }
@@ -51,6 +52,7 @@ pub async fn at47_fault_windows_cas_conflicts_and_startup_orphan_sweep() {
                 id: "c3".into(),
                 name: "checkpoint_fault_tool".into(),
                 arguments: json!({ "step": "3" }),
+                signature: None,
             }],
             usage: None,
         }

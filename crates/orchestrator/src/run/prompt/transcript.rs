@@ -47,6 +47,7 @@ pub(crate) fn model_messages(entries: Vec<TranscriptEntry>) -> Vec<ModelMessage>
                                     id: c.id.clone(),
                                     name: c.name.clone(),
                                     arguments: c.arguments.clone(),
+                                    signature: c.signature.clone(),
                                 })
                                 .collect(),
                         ));

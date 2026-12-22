@@ -193,6 +193,7 @@ impl Parser {
                         id: tool.id,
                         name: tool.name,
                         arguments,
+                        signature: None,
                     })));
                 }
                 if let Some(usage) = value.get("response").and_then(parse_response_usage) {

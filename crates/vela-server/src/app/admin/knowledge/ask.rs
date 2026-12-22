@@ -745,6 +745,7 @@ enabled = false
                         id: format!("read-{step}"),
                         name: "wiki_get".into(),
                         arguments: serde_json::json!({"file":"concepts/known.md"}),
+                        signature: None,
                     }),
                     LlmEvent::Finished,
                 ]

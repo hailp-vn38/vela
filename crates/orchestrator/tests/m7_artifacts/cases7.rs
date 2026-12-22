@@ -52,6 +52,7 @@ pub async fn workload_2_document_conversion_and_knowledge_ingest_without_fake_re
                     "document_artifact_id": doc_id,
                     "idempotency_key": "idem-arch-pdf-v1"
                 }),
+                signature: None,
             }],
             usage: None,
         }
@@ -70,6 +71,7 @@ pub async fn workload_2_document_conversion_and_knowledge_ingest_without_fake_re
                     "document_artifact_id": doc_id,
                     "idempotency_key": "idem-arch-pdf-v1"
                 }),
+                signature: None,
             }],
             usage: None,
         }
@@ -88,6 +90,7 @@ pub async fn workload_2_document_conversion_and_knowledge_ingest_without_fake_re
                     "document_artifact_id": doc_id,
                     "idempotency_key": "idem-arch-pdf-v1"
                 }),
+                signature: None,
             }],
             usage: None,
         }

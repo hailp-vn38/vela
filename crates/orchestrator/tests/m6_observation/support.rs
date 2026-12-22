@@ -252,6 +252,7 @@ pub fn call(id: &str, name: &str, args: Value) -> ModelResponse {
             id: id.into(),
             name: name.into(),
             arguments: args,
+            signature: None,
         }],
         usage: None,
     }

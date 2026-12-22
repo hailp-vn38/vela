@@ -28,9 +28,15 @@ impl SessionStore {
             "text": text,
             "tool_calls": calls
                 .iter()
-                .map(|c| serde_json::json!({
-                    "id": c.id, "name": c.name, "arguments": c.arguments,
-                }))
+                .map(|c| {
+                    let mut call = serde_json::json!({
+                        "id": c.id, "name": c.name, "arguments": c.arguments,
+                    });
+                    if let Some(signature) = &c.signature {
+                        call["signature"] = serde_json::json!(signature);
+                    }
+                    call
+                })
                 .collect::<Vec<_>>(),
         })
         .to_string();

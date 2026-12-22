@@ -90,6 +90,7 @@ async fn runtime_routes_typed_tool_call_without_a_retry() {
                 id: "call-1".into(),
                 name: "test_echo".into(),
                 arguments: serde_json::json!({"text":"x"}),
+                signature: None,
             })),
             Ok(LlmEvent::Finished),
         ])),
@@ -110,7 +111,8 @@ async fn runtime_routes_typed_tool_call_without_a_retry() {
             call: ToolCall {
                 id: "call-1".into(),
                 name: "test_echo".into(),
-                arguments: serde_json::json!({"text":"x"})
+                arguments: serde_json::json!({"text":"x"}),
+                signature: None
             }
         })
     );

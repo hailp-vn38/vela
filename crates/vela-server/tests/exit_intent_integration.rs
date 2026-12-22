@@ -96,6 +96,7 @@ impl LlmProvider for ExitLlm {
                 id: "exit-1".into(),
                 name: EXIT_TOOL_NAME.into(),
                 arguments: serde_json::json!({"say_goodbye":"Tạm biệt, hẹn gặp lại!"}),
+                signature: None,
             })),
             Ok(LlmEvent::Finished),
         ])))

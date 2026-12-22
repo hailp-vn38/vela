@@ -246,6 +246,7 @@ pub(super) fn pinned_read_calls(paths: Vec<String>) -> Option<Vec<ToolCall>> {
                 id: format!("pinned-{index}"),
                 name: "wiki_get".to_owned(),
                 arguments: json!({ "file": path }),
+                signature: None,
             })
             .collect(),
     )

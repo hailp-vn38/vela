@@ -25,6 +25,7 @@ impl ModelGateway for ArtifactGateway {
                     id: "call-artifact".into(),
                     name: "artifact_read".into(),
                     arguments: serde_json::json!({"artifact_id":"missing"}),
+                    signature: None,
                 }],
                 usage: None,
             })
@@ -133,6 +134,7 @@ impl ModelGateway for WriteReadGateway {
                 id: "one".into(),
                 name: "write_sample".into(),
                 arguments: serde_json::json!({}),
+                signature: None,
             }],
             1 => {
                 let id = &request
@@ -145,6 +147,7 @@ impl ModelGateway for WriteReadGateway {
                     id: "two".into(),
                     name: "artifact_read".into(),
                     arguments: serde_json::json!({"artifact_id":id}),
+                    signature: None,
                 }]
             }
             _ => {
@@ -227,6 +230,7 @@ impl ModelGateway for FamilyGateway {
                 id: "one".into(),
                 name: "write_sample".into(),
                 arguments: serde_json::json!({}),
+                signature: None,
             }],
             1 => {
                 let id = request
@@ -243,6 +247,7 @@ impl ModelGateway for FamilyGateway {
                 id: "two".into(),
                 name: "artifact_read".into(),
                 arguments: serde_json::json!({"artifact_id":self.id.lock().unwrap().clone().unwrap()}),
+                signature: None,
             }],
             _ => {
                 assert!(

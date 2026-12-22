@@ -1,8 +1,8 @@
 //! OpenAI Chat Completions wire format: `decode` for requests, `Encoder` for responses.
 
 use super::{
-    Decoded, Frame, FrameEncoder, Options, ResponseMeta, function_tool, generation_overrides,
-    invalid, joined_text, parse_arguments, unsupported,
+    Decoded, Frame, FrameEncoder, Options, ResponseMeta, attach_signature, function_tool,
+    generation_overrides, invalid, joined_text, parse_arguments, signature_of, unsupported,
 };
 use crate::{
     app::inference_api::error,
@@ -144,9 +144,20 @@ fn decode_tool_calls(value: Option<&Value>) -> Result<Vec<ToolCall>, InferenceEr
                 id: id.to_owned(),
                 name: name.to_owned(),
                 arguments,
+                signature: signature_of(call),
             })
         })
         .collect()
+}
+
+fn call_json(call: &ToolCall) -> Value {
+    let mut object = json!({
+        "id": call.id,
+        "type": "function",
+        "function": {"name": call.name, "arguments": call.arguments.to_string()},
+    });
+    attach_signature(&mut object, call);
+    object
 }
 
 fn decode_tools(value: Option<&Value>) -> Result<Vec<ToolDefinition>, InferenceError> {
@@ -222,12 +233,9 @@ impl Encoder {
                 vec![self.chunk(delta, Value::Null)]
             }
             LlmEvent::ToolCall(call) => {
-                let delta = self.with_role(json!({"tool_calls": [{
-                    "index": self.calls.len(),
-                    "id": call.id,
-                    "type": "function",
-                    "function": {"name": call.name, "arguments": call.arguments.to_string()},
-                }]}));
+                let mut wire = call_json(&call);
+                wire["index"] = json!(self.calls.len());
+                let delta = self.with_role(json!({"tool_calls": [wire]}));
                 self.calls.push(call);
                 vec![self.chunk(delta, Value::Null)]
             }
@@ -264,18 +272,7 @@ impl Encoder {
         };
         let mut message = json!({"role": "assistant", "content": content});
         if !self.calls.is_empty() {
-            message["tool_calls"] = Value::Array(
-                self.calls
-                    .iter()
-                    .map(|call| {
-                        json!({
-                            "id": call.id,
-                            "type": "function",
-                            "function": {"name": call.name, "arguments": call.arguments.to_string()},
-                        })
-                    })
-                    .collect(),
-            );
+            message["tool_calls"] = Value::Array(self.calls.iter().map(call_json).collect());
         }
         let mut object = json!({
             "id": self.meta.id,
@@ -414,6 +411,7 @@ mod tests {
             id: "call_1".into(),
             name: "get_weather".into(),
             arguments: json!({"city": "Hanoi"}),
+            signature: None,
         }
     }
 
@@ -459,6 +457,34 @@ mod tests {
             ]
         );
         assert_eq!(decoded.options, opts(false, false));
+    }
+
+    #[test]
+    fn chat_tool_call_signature_survives_the_round_trip_through_the_client() {
+        let signed = ToolCall {
+            signature: Some("c2ln".into()),
+            ..weather_call()
+        };
+        let frames =
+            Encoder::new(meta(), &opts(true, false)).push(LlmEvent::ToolCall(signed.clone()));
+        let streamed = data_of(&frames)[0]["choices"][0]["delta"]["tool_calls"][0].clone();
+        let mut encoder = Encoder::new(meta(), &opts(false, false));
+        encoder.push(LlmEvent::ToolCall(signed.clone()));
+        let whole = encoder.into_object()["choices"][0]["message"]["tool_calls"][0].clone();
+
+        for call in [streamed, whole] {
+            let decoded = decode(&json!({
+                "model": "m",
+                "messages": [{"role": "assistant", "tool_calls": [call]}]
+            }))
+            .unwrap();
+            assert_eq!(
+                decoded.request.messages,
+                vec![ChatMessage::AssistantToolCalls {
+                    calls: vec![signed.clone()]
+                }]
+            );
+        }
     }
 
     #[test]

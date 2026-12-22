@@ -77,6 +77,7 @@ fn tool_call_round_trips_arguments_unchanged() {
         id: "call-1".to_owned(),
         name: "set_value".to_owned(),
         arguments: serde_json::json!({"value": 50}),
+        signature: None,
     };
     let json = serde_json::json!({
         "id": "call-1",

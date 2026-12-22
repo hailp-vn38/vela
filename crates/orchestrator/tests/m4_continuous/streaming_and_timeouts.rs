@@ -78,6 +78,7 @@ async fn at27_ready_preview_does_not_execute_before_finished_and_persist() {
                 id: "c1".into(),
                 name: "echo".into(),
                 arguments: json!({"text": "hi"}),
+                signature: None,
             }],
             usage: None,
         },

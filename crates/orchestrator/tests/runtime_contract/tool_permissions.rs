@@ -22,6 +22,7 @@ impl ModelGateway for DeniedGateway {
                     id: "denied".into(),
                     name: "echo".into(),
                     arguments: serde_json::json!({"value":"hello"}),
+                    signature: None,
                 }],
                 usage: None,
             })
@@ -114,6 +115,7 @@ impl ModelGateway for InvalidArgsGateway {
                     id: "bad-args".into(),
                     name: "echo".into(),
                     arguments: serde_json::json!({"value":42}),
+                    signature: None,
                 }],
                 usage: None,
             })

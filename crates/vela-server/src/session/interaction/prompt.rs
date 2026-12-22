@@ -271,6 +271,7 @@ pub fn llm_request_size_bytes(request: &LlmRequest) -> Result<usize, PromptError
                     add(&mut total, TOOL_CALL_BYTES)?;
                     string(&mut total, &call.id)?;
                     string(&mut total, &call.name)?;
+                    string(&mut total, call.signature.as_deref().unwrap_or_default())?;
                     string(
                         &mut total,
                         &serde_json::to_string(&call.arguments)

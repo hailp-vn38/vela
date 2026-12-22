@@ -215,6 +215,7 @@ mod tests {
             id: id.into(),
             name: "tool".into(),
             arguments: json!({}),
+            signature: None,
         }
     }
     fn result(id: &str) -> ChatMessage {

@@ -51,6 +51,7 @@ impl LlmProvider for ManagementLlm {
                     id: format!("call-{index}"),
                     name: name.into(),
                     arguments,
+                    signature: None,
                 })
             })
             .chain(std::iter::once(LlmEvent::Finished))

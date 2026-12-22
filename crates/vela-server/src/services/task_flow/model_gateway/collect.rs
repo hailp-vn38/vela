@@ -54,6 +54,7 @@ pub(super) async fn collect(
                     id: call.id,
                     name: call.name,
                     arguments: call.arguments,
+                    signature: call.signature,
                 });
             }
             LlmEvent::Usage(usage) => {

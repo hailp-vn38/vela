@@ -156,6 +156,7 @@ async fn openai_llm_stream_emits_reported_usage_once_before_finished_without_cha
         id: "call_1".into(),
         name: "get_weather".into(),
         arguments: serde_json::json!({ "city": "Paris" }),
+        signature: None
     })));
     assert_eq!(body["tools"][0]["name"], "get_weather");
 }

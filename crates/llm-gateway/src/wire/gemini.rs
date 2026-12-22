@@ -214,13 +214,17 @@ fn build_gemini_envelope(
                             .unwrap_or_else(|| json!({})),
                         _ => json!({}),
                     };
-                    parts.push(json!({
+                    let mut part = json!({
                         "functionCall": {
                             "id": call_id,
                             "name": name,
                             "args": args,
                         }
-                    }));
+                    });
+                    if let Some(signature) = &c.signature {
+                        part["thoughtSignature"] = json!(signature);
+                    }
+                    parts.push(part);
                 }
                 push_or_merge_parts(&mut contents, "model", parts);
             }
@@ -485,6 +489,10 @@ fn emit_gemini_response_parts(
                     id,
                     name: name.to_owned(),
                     arguments,
+                    signature: part
+                        .get("thoughtSignature")
+                        .and_then(Value::as_str)
+                        .map(str::to_owned),
                 })));
             }
         }

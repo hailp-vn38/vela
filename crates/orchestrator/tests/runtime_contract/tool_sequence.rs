@@ -23,6 +23,7 @@ impl ModelGateway for SequenceGateway {
                         id: id.into(),
                         name: "probe".into(),
                         arguments: serde_json::json!({"value":i+1}),
+                        signature: None,
                     })
                     .collect(),
                 usage: None,
@@ -143,6 +144,7 @@ impl ModelGateway for CapGateway {
                         id: id.into(),
                         name: "big".into(),
                         arguments: serde_json::json!({"size":n}),
+                        signature: None,
                     })
                     .collect(),
                 usage: None,

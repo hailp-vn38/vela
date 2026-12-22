@@ -10,6 +10,7 @@ async fn ask_creates_a_saved_conversation_and_returns_its_message_ids_first() {
                     id: "persist-query".into(),
                     name: "wiki_query".into(),
                     arguments: serde_json::json!({"query":"Evidence"}),
+                    signature: None,
                 }),
                 LlmEvent::Finished,
             ],

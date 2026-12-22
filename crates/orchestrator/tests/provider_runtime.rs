@@ -61,6 +61,7 @@ impl ModelGateway for HostGateway {
                             "description": "classify collected videos",
                             "prompt": "Choose a topic",
                         }),
+                        signature: None,
                     }],
                 )
             });

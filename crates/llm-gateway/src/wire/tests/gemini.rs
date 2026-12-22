@@ -478,3 +478,102 @@ async fn llm_gateway_gemini_403_does_not_mark_upstream_unauthorized_and_pool_fai
     assert_eq!(cleared_view.status, GatewayAccountStatus::Active);
     assert_eq!(cleared_view.last_error, None);
 }
+
+#[tokio::test]
+async fn llm_gateway_gemini_returns_the_tool_call_signature_with_the_tool_result() {
+    use std::sync::Mutex;
+
+    use llm_types::ChatMessage;
+    use serde_json::{Value, json};
+
+    let hub = create_test_hub().await;
+    let challenge = hub
+        .start_oauth_login(StartOAuthLoginRequest {
+            vendor: GatewayVendor::Gemini,
+            label: "signature".to_owned(),
+            redirect_uri: None,
+        })
+        .await
+        .expect("start gemini oauth");
+    hub.complete_oauth_login(
+        &challenge.session_id,
+        OAuthCallbackSubmission {
+            callback_url_or_code: "signature_code".to_owned(),
+            state: None,
+        },
+    )
+    .await
+    .expect("complete gemini oauth");
+
+    let bodies = Arc::new(Mutex::new(Vec::<Value>::new()));
+    let app = Router::new()
+        .route(
+            "/v1internal:streamGenerateContent",
+            post(
+                |State(bodies): State<Arc<Mutex<Vec<Value>>>>, body: axum::body::Bytes| async move {
+                    bodies
+                        .lock()
+                        .expect("bodies")
+                        .push(serde_json::from_slice(&body).expect("envelope json"));
+                    let event = json!({"response": {"candidates": [{
+                        "content": {"role": "model", "parts": [
+                            {
+                                "functionCall": {"id": "c1", "name": "list", "args": {}},
+                                "thoughtSignature": "c2lnbmF0dXJl",
+                            },
+                            {"functionCall": {"id": "c2", "name": "list", "args": {}}},
+                        ]},
+                        "finishReason": "STOP",
+                    }]}});
+                    (
+                        [("content-type", "text/event-stream")],
+                        format!("data: {event}\n\n"),
+                    )
+                },
+            ),
+        )
+        .with_state(Arc::clone(&bodies));
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    let provider = WireHarness::new(
+        &hub,
+        &WireConfig {
+            gateway_binding: GatewayBinding::Pool(GatewayVendor::Gemini),
+            model: "gemini-4-hydrogen-medium".to_owned(),
+            base_url: Some(Url::parse(&format!("http://{addr}/v1internal")).expect("url")),
+            max_tokens: None,
+            reasoning_effort: None,
+            temperature_percent: None,
+        },
+    );
+
+    let mut request = LlmRequest::text_turn("list".to_owned());
+    let mut stream = provider.stream(request.clone()).await.expect("first round");
+    let mut calls = Vec::new();
+    while let Some(event) = stream.next().await {
+        if let LlmEvent::ToolCall(call) = event.expect("event") {
+            calls.push(call);
+        }
+    }
+    request
+        .messages
+        .push(ChatMessage::AssistantToolCalls { calls });
+    for id in ["c1", "c2"] {
+        request.messages.push(ChatMessage::ToolResult {
+            tool_call_id: id.to_owned(),
+            content: "{}".to_owned(),
+        });
+    }
+    let _ = provider.stream(request).await.expect("second round");
+
+    let bodies = bodies.lock().expect("bodies");
+    let parts = &bodies[1]["request"]["contents"][1]["parts"];
+    assert_eq!(parts[0]["thoughtSignature"], "c2lnbmF0dXJl");
+    assert!(
+        parts[1].get("thoughtSignature").is_none(),
+        "a call without a signature is sent back without one"
+    );
+}

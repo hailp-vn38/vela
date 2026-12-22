@@ -76,6 +76,7 @@ pub async fn workload_1_playlist_20_items_partial_failure_and_checkpoint_resume(
                     "total_items": 20,
                     "resume_manifest_id": ckpt
                 }),
+                signature: None,
             }],
             usage: None,
         }

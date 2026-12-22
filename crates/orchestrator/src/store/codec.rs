@@ -68,6 +68,10 @@ pub(super) fn calls_of(content_json: &str) -> Vec<StoredToolCall> {
                 id: c.get("id")?.as_str()?.to_owned(),
                 name: c.get("name")?.as_str()?.to_owned(),
                 arguments: c.get("arguments").cloned().unwrap_or(serde_json::json!({})),
+                signature: c
+                    .get("signature")
+                    .and_then(|s| s.as_str())
+                    .map(str::to_owned),
             })
         })
         .collect()

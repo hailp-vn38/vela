@@ -33,6 +33,7 @@ async fn d7_admitted_device_call_before_discovery_is_unavailable() {
         id: "call-before-discovery".into(),
         name: "self_lamp_on".into(),
         arguments: serde_json::json!({}),
+        signature: None,
     }]);
 
     tokio::time::timeout(Duration::from_secs(1), async {
@@ -80,6 +81,7 @@ async fn d8_device_call_without_an_active_turn_sends_nothing() {
             id: "call-without-turn".into(),
             name: "self_lamp_on".into(),
             arguments: serde_json::json!({}),
+            signature: None,
         },
         LlmVisibleTool {
             llm_name: "self_lamp_on".into(),

@@ -39,6 +39,7 @@ pub(super) async fn execute(
             id: c.id.clone(),
             name: c.name.clone(),
             arguments: c.arguments.clone(),
+            signature: c.signature.clone(),
         })
         .collect();
     let committed =

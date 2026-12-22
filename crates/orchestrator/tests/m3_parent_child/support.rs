@@ -284,6 +284,7 @@ pub fn tool_call_response(id: &str, args: Value) -> ModelResponse {
             id: id.into(),
             name: "subagent".into(),
             arguments: args,
+            signature: None,
         }],
         usage: None,
     }

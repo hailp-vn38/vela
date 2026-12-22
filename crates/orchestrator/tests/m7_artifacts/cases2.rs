@@ -55,6 +55,7 @@ pub async fn at40_tool_b_reads_tool_a_artifact_and_enforces_scope_and_integrity(
                 id: "call-consume-b".into(),
                 name: "consume_artifact".into(),
                 arguments: json!({ "artifact_id": art_id }),
+                signature: None,
             }],
             usage: None,
         }
@@ -72,6 +73,7 @@ pub async fn at40_tool_b_reads_tool_a_artifact_and_enforces_scope_and_integrity(
                 id: "call-sneaky".into(),
                 name: "sneaky_read".into(),
                 arguments: json!({ "note": "nothing passed here" }),
+                signature: None,
             }],
             usage: None,
         }

@@ -21,10 +21,17 @@ impl ModelGateway for ToolGateway {
                     id: "call-1".into(),
                     name: "echo".into(),
                     arguments: serde_json::json!({"value":"hello"}),
+                    signature: Some("sig-1".into()),
                 }],
                 usage: None,
             })
         } else {
+            let signature = request
+                .messages
+                .iter()
+                .find_map(|m| m.tool_calls.first())
+                .and_then(|call| call.signature.as_deref());
+            assert_eq!(signature, Some("sig-1"));
             assert!(
                 request
                     .messages
@@ -144,6 +151,7 @@ impl ModelGateway for TimeoutGateway {
                     id: "call-1".into(),
                     name: "echo".into(),
                     arguments: serde_json::json!({"value":"hello"}),
+                    signature: None,
                 }],
                 usage: None,
             })
@@ -249,6 +257,7 @@ impl ModelGateway for StepGateway {
                     id: "call-1".into(),
                     name: "echo".into(),
                     arguments: serde_json::json!({"value":"hello"}),
+                    signature: None,
                 }],
                 usage: None,
             })

@@ -39,6 +39,7 @@ pub async fn long_running_over_100_steps_with_compaction_disconnect_and_restart(
                     id: call_id,
                     name: "step_artifact".into(),
                     arguments: json!({ "step": step }),
+                    signature: None,
                 }],
                 usage: None,
             },
@@ -229,6 +230,7 @@ pub async fn builtin_artifact_read_and_normal_tool_outcome_artifact_verification
                     "offset_bytes": 10,
                     "max_bytes": 8
                 }),
+                signature: None,
             }],
             usage: None,
         }

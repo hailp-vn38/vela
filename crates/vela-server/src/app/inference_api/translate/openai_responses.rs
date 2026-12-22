@@ -1,8 +1,8 @@
 //! OpenAI Responses wire format, stateless: `decode` for requests, `Encoder` for responses.
 
 use super::{
-    Decoded, Frame, FrameEncoder, Options, ResponseMeta, function_tool, generation_overrides,
-    invalid, joined_text, parse_arguments, unsupported,
+    Decoded, Frame, FrameEncoder, Options, ResponseMeta, attach_signature, function_tool,
+    generation_overrides, invalid, joined_text, parse_arguments, signature_of, unsupported,
 };
 use crate::{
     app::inference_api::error,
@@ -144,6 +144,7 @@ fn decode_function_call(item: &Value) -> Result<ToolCall, InferenceError> {
         id: text_field(item, "call_id")?,
         name: text_field(item, "name")?,
         arguments: parse_arguments(raw).ok_or(invalid("input"))?,
+        signature: signature_of(item),
     })
 }
 
@@ -323,7 +324,7 @@ impl Encoder {
             "name": call.name,
             "arguments": "",
         });
-        let done = json!({
+        let mut done = json!({
             "id": item_id,
             "type": "function_call",
             "status": "completed",
@@ -331,6 +332,7 @@ impl Encoder {
             "name": call.name,
             "arguments": arguments,
         });
+        attach_signature(&mut done, &call);
         let frames = vec![
             self.frame(
                 "response.output_item.added",
@@ -484,6 +486,7 @@ mod tests {
             id: "call_1".into(),
             name: "get_weather".into(),
             arguments: json!({"city": "Hanoi"}),
+            signature: None,
         }
     }
 
@@ -587,6 +590,24 @@ mod tests {
         assert_eq!(all[2]["item"]["call_id"], "call_1");
         assert_eq!(all[3]["delta"], r#"{"city":"Hanoi"}"#);
         assert_eq!(all[6]["response"]["output"][0]["name"], "get_weather");
+    }
+
+    #[test]
+    fn tool_call_signature_survives_the_round_trip_through_the_client() {
+        let signed = ToolCall {
+            signature: Some("c2ln".into()),
+            ..weather_call()
+        };
+        let frames = stream(vec![LlmEvent::ToolCall(signed.clone()), LlmEvent::Finished]);
+        let output = payloads(&frames)[6]["response"]["output"].clone();
+
+        let decoded = decode(&json!({"model": "m", "input": output})).unwrap();
+        assert_eq!(
+            decoded.request.messages,
+            vec![ChatMessage::AssistantToolCalls {
+                calls: vec![signed]
+            }]
+        );
     }
 
     #[test]
@@ -745,12 +766,14 @@ mod tests {
                         ToolCall {
                             id: "c1".into(),
                             name: "get_weather".into(),
-                            arguments: json!({"city": "Hanoi"})
+                            arguments: json!({"city": "Hanoi"}),
+                            signature: None
                         },
                         ToolCall {
                             id: "c2".into(),
                             name: "get_time".into(),
-                            arguments: json!({})
+                            arguments: json!({}),
+                            signature: None
                         },
                     ],
                 },

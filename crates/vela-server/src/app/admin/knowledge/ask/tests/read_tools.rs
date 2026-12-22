@@ -13,6 +13,7 @@ async fn ask_emits_query_graph_before_answer_and_only_cites_retrieved_pages() {
                         "collections": ["wiki", "sources"],
                         "limit": 12
                     }),
+                    signature: None,
                 }),
                 LlmEvent::Finished,
             ],
@@ -83,6 +84,7 @@ async fn ask_keeps_all_multi_get_evidence_when_tool_result_is_truncated_for_prov
                     id: "read-1".into(),
                     name: "wiki_multi_get".into(),
                     arguments: serde_json::json!({"pattern":"wiki/concepts/*.md", "max_bytes":65536}),
+                    signature: None,
                 }),
                 LlmEvent::Finished,
             ],
@@ -172,6 +174,7 @@ async fn ask_refuses_write_tool_and_leaves_wiki_unchanged() {
                         "scope": "wiki",
                         "rel_path": "concepts/known.md"
                     }),
+                    signature: None,
                 }),
                 LlmEvent::Finished,
             ],
@@ -217,6 +220,7 @@ async fn ask_lets_the_model_correct_rejected_tool_calls() {
                 id: id.into(),
                 name: name.into(),
                 arguments,
+                signature: None,
             }),
             LlmEvent::Finished,
         ]
@@ -276,6 +280,7 @@ async fn ask_graph_shows_only_the_latest_tool_call() {
             id: id.into(),
             name: "wiki_get".into(),
             arguments: serde_json::json!({ "file": file }),
+            signature: None,
         })
     };
     let (base, temp_root, server) = wiki_fixture(

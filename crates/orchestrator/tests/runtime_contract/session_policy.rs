@@ -30,6 +30,7 @@ impl ModelGateway for LoadBeta {
                     id: "load".into(),
                     name: "skill".into(),
                     arguments: serde_json::json!({"id":"beta"}),
+                    signature: None,
                 }],
                 usage: None,
             })
@@ -150,6 +151,7 @@ impl ModelGateway for ReusedCallGateway {
                     id: "call_0".into(),
                     name: "echo".into(),
                     arguments: serde_json::json!({"value":if n==0 {"one"}else{"two"}}),
+                    signature: None,
                 }],
                 usage: None,
             })

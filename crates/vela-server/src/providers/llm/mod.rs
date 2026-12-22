@@ -311,6 +311,7 @@ pub(crate) async fn stream_openai_structured_request(
                                                 id: call.id,
                                                 name: call.function.name,
                                                 arguments,
+                                                signature: None,
                                             })
                                         })
                                         .map_err(|_| LlmError::Failed);
@@ -443,6 +444,7 @@ fn adapt_stream_chunk(
                         id: tool_call.id,
                         name,
                         arguments,
+                        signature: None,
                     })
                 })
                 .map_err(|_| LlmError::Failed);
