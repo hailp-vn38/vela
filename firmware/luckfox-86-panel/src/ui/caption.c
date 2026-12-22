@@ -10,11 +10,12 @@
 #define STRIP 1024                            /* băng chữ vòng tròn, lũy thừa của 2, rộng hơn khung cộng phần vẽ trước */
 #define AHEAD 96                              /* vẽ sẵn chừng này px trước mép hiện chữ */
 #define GLYPH_MAX 64
-#define WORD_MS 270                           /* server không gửi mốc từng chữ: ước lượng nhịp đọc */
-#define PACE 0.26f                            /* px/ms khi chưa đủ chữ để đo */
+#define PACE 0.13f                            /* px/ms khi chưa đủ chữ để đo */
 #define EDGE ((float)W)                       /* chữ mới hiện tới đây thì dòng bắt đầu trôi */
 #define KNEE 120.0f                           /* đoạn chuyển êm từ đứng yên sang trôi */
 #define SOFT 48.0f                            /* bề rộng mép mờ */
+#define HOLD_MS 1500                          /* hiện hết chữ thì để lại chừng này cho kịp đọc, rồi mờ dần */
+#define FADE_MS 400
 
 static lv_obj_t *view;
 static lv_image_dsc_t dsc;
@@ -23,6 +24,7 @@ static char text[TEXT_MAX];
 static uint32_t next, last;                   /* ký tự kế tiếp chưa vẽ vào băng; lần chạy trước */
 static int pen, cleared, words;               /* px, tính từ đầu câu trả lời */
 static float front, speed;                    /* mép hiện chữ (px) và tốc độ của nó (px/ms) */
+static float rest;                            /* đã hiện hết và chờ được bao lâu, ms */
 
 static float unit(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 
@@ -81,21 +83,33 @@ void caption_clear(void)
     text[0] = 0;
     next = 0;
     pen = cleared = words = 0;
-    front = speed = 0;
+    front = speed = rest = 0;
+    lv_obj_set_style_image_opa(view, LV_OPA_COVER, 0);
     render();
 }
 
 void caption_set(const char *t) { lv_strlcpy(text, t, sizeof(text)); }
 
-void caption_step(void)
+static void hide_when_read(float dt)
+{
+    rest += dt;
+    if (rest >= HOLD_MS + FADE_MS) caption_clear();
+    else if (rest > HOLD_MS) lv_obj_set_style_image_opa(view, (lv_opa_t)(255 * (1 - (rest - HOLD_MS) / FADE_MS)), 0);
+}
+
+void caption_step(bool waiting)
 {
     float dt = (float)LV_MIN(lv_tick_elaps(last), 50);
     last = lv_tick_get();
     for (int i = 0; i < 3 && text[next] && (float)pen < front + AHEAD; i++) load_glyph();   /* chia đều việc vẽ chữ ra các khung */
     float left = (float)pen + SOFT - front;   /* thêm SOFT để chữ cuối hiện rõ hẳn */
     if (text[next]) left -= SOFT;
-    if (left < 0.5f) { speed = 0; return; }
-    float want = words < 4 ? PACE : (float)pen / (float)(words * WORD_MS);
+    if (left < 0.5f || !text[0]) {
+        speed = 0;
+        if (waiting && text[0]) hide_when_read(dt);
+        return;
+    }
+    float want = words < 4 ? PACE : (float)pen / (float)(words * CAPTION_WORD_MS);
     want = LV_MIN(want, left / 150);          /* sắp hết chữ thì chậm dần, có câu mới thì nhanh dần */
     speed += (want - speed) * LV_MIN(1, dt / 120);
     front += LV_MIN(speed * dt, left);

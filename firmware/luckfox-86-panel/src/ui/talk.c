@@ -23,21 +23,27 @@ static uint32_t px[ORB_SIZE * ORB_SIZE];
 static lv_image_dsc_t dsc;
 static float up, amp, phase;
 static voice_state_t state;
-static uint32_t seen, first_id, reply_id, last_frame;
+static uint32_t seen, first_id, ask_id, reply_id, last_frame;
+static bool cut;                              /* vừa chạm để ngắt lời: bỏ luôn phụ đề */
 static char asked[TEXT_MAX];
 
 /* ---- đồng bộ với phiên thoại ---- */
 
-static void sync_lines(bool new_turn)
+/* keep: máy đọc xong nhưng phụ đề chậm hơn, để chữ chạy nốt tới khi có câu mới */
+static void sync_lines(bool new_turn, bool keep)
 {
     static voice_line_t lines[VOICE_LOG];
     int n = voice_lines(lines);
-    if (new_turn) { first_id = n ? lines[n - 1].id : 0; asked[0] = 0; caption_clear(); }
+    if (new_turn) { first_id = n ? lines[n - 1].id : 0; asked[0] = 0; if (!keep) caption_clear(); }
     for (int i = 0; i < n; i++) {
         voice_line_t *l = &lines[i];
         if (l->id <= first_id) continue;
         for (char *c = l->text; (c = strpbrk(c, "\r\n\t")); ) *c = ' ';     /* khung chỉ có một dòng */
-        if (l->from_user) { lv_strcpy(asked, l->text); continue; }
+        if (l->from_user) {
+            if (l->id != ask_id) { ask_id = l->id; caption_clear(); }
+            lv_strcpy(asked, l->text);
+            continue;
+        }
         if (l->id != reply_id) { reply_id = l->id; caption_clear(); }
         caption_set(l->text);
     }
@@ -48,7 +54,8 @@ static void sync_state(voice_state_t s)
     bool was = state != VOICE_IDLE, on = s != VOICE_IDLE;
     bool new_turn = s != state && s <= VOICE_LISTENING;
     if (new_turn) answer_clear();
-    sync_lines(new_turn);
+    sync_lines(new_turn, s == VOICE_LISTENING && !cut);
+    if (new_turn) cut = false;
     state = s;
     lv_label_set_text(you, s == VOICE_CONNECTING ? "Đang kết nối" : s == VOICE_LISTENING ? "Đang nghe" : asked);
     if (was == on) return;
@@ -98,9 +105,13 @@ static void tick(lv_timer_t *t)
 }
 
 /* Phụ đề chạy theo từng khung hình của màn, không theo nhịp 20 ms của tick() */
-static void frame(lv_timer_t *t) { (void)t; if (state == VOICE_SPEAKING) caption_step(); }
+static void frame(lv_timer_t *t) { (void)t; if (state != VOICE_IDLE) caption_step(state == VOICE_LISTENING); }
 
-void talk_call(void) { if (!demo_call()) voice_tap(); }
+void talk_call(void)
+{
+    cut = state == VOICE_SPEAKING;
+    if (!demo_call()) voice_tap();
+}
 static void tap(lv_event_t *e) { (void)e; if (state != VOICE_IDLE) talk_call(); }
 
 void talk_init(void)

@@ -372,7 +372,7 @@ stateDiagram-v2
 | Trạng thái firmware | Orb (màu chính, màu phụ) | Dòng nhỏ | Dòng lời đáp |
 | --- | --- | --- | --- |
 | `VOICE_IDLE` | ẩn | ẩn | ẩn |
-| `VOICE_LISTENING` | `#8fd3ff`, `#ff8d5c` | "Đang nghe" | trống |
+| `VOICE_LISTENING` | `#8fd3ff`, `#ff8d5c` | "Đang nghe" | trống, hoặc phần còn lại của lời đáp vừa đọc |
 | `VOICE_THINKING` | `#a78bff`, `#8fd3ff` | câu ASR | trống |
 | `VOICE_SPEAKING` | `#ff8d5c`, `#ffc15a` | câu ASR | lời đáp |
 
@@ -411,7 +411,7 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 
 - Lời đáp nằm trên một dòng, hiện dần từ trái sang phải sau một mép mờ 48 px. Mép này gần tới x = 660 thì cả dòng chuyển êm sang trôi trái với tốc độ đều, chữ cũ mờ dần ở mép trái. Mẫu `mau.html` vẫn là bản cũ, trượt theo từng tiếng.
 - Mỗi ký tự chỉ vẽ một lần vào một băng chữ trong RAM (`caption.c`); mỗi khung hình chỉ chép phần đang thấy, vị trí tính theo thời gian và nội suy dưới một điểm ảnh.
-- Tốc độ là độ rộng trung bình một tiếng trong 270 ms. Server chỉ gửi chữ theo câu (`llm` với lời của LLM, `tts:sentence_start` với lời đọc thẳng), không có mốc từng chữ, nên đây là ước lượng: giọng đọc nhanh hơn thì phụ đề đi sau tiếng.
+- Tốc độ là độ rộng trung bình một tiếng trong 540 ms (`CAPTION_WORD_MS`), chậm bằng nửa giọng đọc cho dễ đọc. Máy đọc xong mà chữ chưa hết thì chữ chạy nốt trong lúc nghe, tới khi có câu nói mới; chạm để ngắt lời thì bỏ luôn. Đã hiện hết chữ và máy đang chờ nghe thì giữ thêm 1,5 giây rồi mờ dần và ẩn. Server chỉ gửi chữ theo câu (`llm` với lời của LLM, `tts:sentence_start` với lời đọc thẳng), không có mốc từng chữ, nên phụ đề không khớp từng tiếng với giọng đọc.
 - Chữ ASR chỉ tới sau khi nói xong câu, vì vậy lúc nghe chỉ có Orb phản ứng.
 
 ## 6. Gắn vào firmware

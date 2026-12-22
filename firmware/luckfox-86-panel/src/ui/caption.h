@@ -4,8 +4,9 @@
 #include "lvgl.h"
 #define CAPTION_W 600
 #define CAPTION_H_PX 42
+#define CAPTION_WORD_MS 540                   /* chậm bằng nửa giọng đọc (khoảng 270 ms mỗi tiếng) cho dễ đọc */
 lv_obj_t *caption_create(lv_obj_t *parent, int x, int y, lv_color_t color);
 void caption_clear(void);
 void caption_set(const char *text);           /* text dài thêm thì chạy tiếp, không chạy lại từ đầu */
-void caption_step(void);                      /* gọi mỗi khung hình trong lúc đọc */
+void caption_step(bool waiting);              /* gọi mỗi khung hình trong phiên thoại; waiting: máy đang chờ người nói, hiện hết chữ thì ẩn */
 #endif

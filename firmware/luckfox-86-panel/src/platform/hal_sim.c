@@ -13,7 +13,10 @@
 
 void hal_init(void)
 {
+    SDL_SetHint(SDL_HINT_RENDER_VSYNC, "1");          /* vẽ theo nhịp màn hình như bản cho bo (drm_disp.c), không thì chuyển động bị giật */
     lv_display_t *d = lv_sdl_window_create(720, 720);
+    lv_timer_set_period(lv_display_get_refr_timer(d), 5);
+    lv_timer_set_period(lv_anim_get_timer(), 5);
     lv_sdl_window_set_title(d, "Vela - Luckfox 86 Panel");
     lv_sdl_mouse_create();
 }

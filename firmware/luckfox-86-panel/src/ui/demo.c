@@ -1,6 +1,7 @@
 #include "demo.h"
 #include "alert.h"
 #include "answer.h"
+#include "caption.h"
 #include "countdown.h"
 #include "forecast.h"
 #include "home.h"
@@ -140,7 +141,7 @@ static void tick(lv_timer_t *t)
     else if (s == VOICE_THINKING && ms >= 3100) {
         voice_demo_reply(SCENE[playing].reply);
         SCENE[playing].act();
-    } else if (s == VOICE_SPEAKING && ms >= 4600 + 270 * (uint32_t)words(SCENE[playing].reply)) stop();
+    } else if (s == VOICE_SPEAKING && ms >= 4600 + CAPTION_WORD_MS * (uint32_t)words(SCENE[playing].reply)) stop();
 }
 
 void demo_music(music_cmd_t cmd, int at)
