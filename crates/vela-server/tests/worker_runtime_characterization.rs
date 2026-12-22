@@ -761,11 +761,12 @@ fn vad_queue_full_does_not_arm_reset_or_change_the_active_phase() {
     ));
     release.send(()).unwrap();
     entered.recv_timeout(EVENT_WAIT).unwrap();
-    release.send(()).unwrap();
+    // The mailbox holds one event: take the first before the second push may finish.
     assert!(matches!(
         next_vad(&runtime, &mut events),
         VadWorkerEvent::Probability { .. }
     ));
+    release.send(()).unwrap();
     assert!(matches!(
         next_vad(&runtime, &mut events),
         VadWorkerEvent::Probability { .. }
