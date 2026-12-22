@@ -1,6 +1,6 @@
 #include "answer.h"
+#include "home.h"
 #include "home_data.h"
-#include "screens.h"
 #include "widgets.h"
 
 static lv_obj_t *cover, *fill, *num, *text;
@@ -31,7 +31,7 @@ void answer_level(const char *number, const char *label, uint32_t color, int fro
 void answer_forecast(void)
 {
     home_data.forecast.on = true;
-    if (!screen_is(&screen_home)) screen_open(&screen_home);
+    home_show(PAGE_HOME);
 }
 
 void answer_clear(void)

@@ -1,6 +1,7 @@
 #include "fault.h"
 #include "alert.h"
 #include "device.h"
+#include "home.h"
 #include "screens.h"
 #include "setup.h"
 #include "sysinfo.h"
@@ -149,7 +150,7 @@ static void open_wave(voice_fault_t f)
         lv_obj_center(lbl(b, fonts_make(36), lv_color_hex(0x1a1530), 0, 0, look->button));
     }
     lv_obj_remove_flag(cover, LV_OBJ_FLAG_HIDDEN);
-    animate(cover, set_opa, 0, screen_is(&screen_home) && !alert_active() ? 89 : 214, NULL);
+    animate(cover, set_opa, 0, home_main() && !alert_active() ? 89 : 214, NULL);
     animate(wave, set_y, 720, top, NULL);
     shown_at = lv_tick_get();
     screensaver_hide();

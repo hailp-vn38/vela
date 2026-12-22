@@ -1,6 +1,7 @@
 #include "demo.h"
 #include "alert.h"
 #include "answer.h"
+#include "home.h"
 #include "home_data.h"
 #include "model.h"
 #include "screens.h"
@@ -41,6 +42,7 @@ static void play_song(int n, int played)
     home_data.music.accent = SONG[song].accent;
     home_data.music.start = time(NULL) - played;
     home_data.music.length = SONG[song].length;
+    home_data.music.paused = 0;
     lv_strcpy(home_data.music.title, SONG[song].title);
     lv_strcpy(home_data.music.artist, SONG[song].artist);
 }
@@ -76,11 +78,11 @@ static void do_volume(void)
 }
 
 static void do_next_song(void) { play_song(song + 1, 0); screen_open(&screen_music); }
-static void do_stop_music(void) { home_data.music.on = false; screen_open(&screen_home); }
+static void do_stop_music(void) { home_data.music.on = false; home_show(PAGE_HOME); }
 static void do_settings(void) { screen_open(&screen_settings); }
 static void do_wake_off(void) { voice_set_wake(false); }
 static void do_wake_on(void) { voice_set_wake(true); }
-static void do_home(void) { screen_open(&screen_home); }
+static void do_home(void) { home_show(PAGE_HOME); }
 
 static const struct { const char *ask, *reply; void (*act)(void); } SCENE[SCENES] = {
     { "Mai trời có mưa không?", "Sáng mai có mưa nhỏ, đến trưa thì tạnh. Bạn nhớ mang theo ô.", do_weather },
@@ -110,7 +112,7 @@ static void stop(void)
 static void tick(lv_timer_t *t)
 {
     (void)t;
-    if (home_data.music.on && time(NULL) - home_data.music.start >= home_data.music.length) play_song(song + 1, 0);
+    if (home_data.music.on && !home_data.music.paused && time(NULL) - home_data.music.start >= home_data.music.length) play_song(song + 1, 0);
     if (playing < 0) return;
     uint32_t ms = lv_tick_elaps(started);
     voice_state_t s = voice_get(NULL, 0);
@@ -122,6 +124,15 @@ static void tick(lv_timer_t *t)
         model_state(VOICE_SPEAKING);
         SCENE[playing].act();
     } else if (s == VOICE_SPEAKING && ms >= 4600 + 270 * (uint32_t)words(SCENE[playing].reply)) stop();
+}
+
+void demo_music(bool next)
+{
+    if (!enabled || !home_data.music.on) return;
+    if (next) { play_song(song + 1, 0); return; }
+    time_t now = time(NULL);
+    if (home_data.music.paused) home_data.music.start += now - home_data.music.paused;
+    home_data.music.paused = home_data.music.paused ? 0 : now;
 }
 
 void demo_event(char what)
@@ -172,6 +183,7 @@ void demo_init(const char *what)
     if (strstr(what, "may")) weather(22, SKY_CLOUDY, "Nhiều mây");
     if (strstr(what, "nang")) weather(27, SKY_CLEAR, "Trời nắng");
     if (strstr(what, "nhac")) play_song(0, 100);
+    if (strstr(what, "tin")) { home_data.news.on = true; home_data.news.count = 12; }
     if (strstr(what, "viec")) {
         home_data.reminder.on = true;
         lv_strcpy(home_data.reminder.at, "18:00");

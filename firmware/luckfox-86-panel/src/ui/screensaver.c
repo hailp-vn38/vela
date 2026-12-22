@@ -4,6 +4,7 @@
 #include "alert.h"
 #include "backlight.h"
 #include "disc.h"
+#include "home.h"
 #include "home_data.h"
 #include "screens.h"
 #include "setup.h"
@@ -214,14 +215,19 @@ void screensaver_hide(void)
 
 static void hide(lv_event_t *e) { (void)e; if (alert_active()) alert_close(); screensaver_hide(); }
 
-static void tick(lv_timer_t *t)
+void screensaver_show(void)
 {
-    (void)t;
-    if (screensaver_active()) { refresh(); return; }
-    if (setup_running() || lv_display_get_inactive_time(NULL) < (uint32_t)idle_s * 1000) return;
     backlight_apply(LV_MIN(backlight_get(), SAVER_BRIGHTNESS));
     refresh();
     show(cover, true);
+    if (screen_is(&screen_home)) home_show(PAGE_HOME);
+}
+
+static void tick(lv_timer_t *t)
+{
+    (void)t;
+    if (screensaver_active()) refresh();
+    else if (!setup_running() && lv_display_get_inactive_time(NULL) >= (uint32_t)idle_s * 1000) screensaver_show();
 }
 
 static lv_obj_t *layer(lv_obj_t *p, int h)

@@ -29,7 +29,7 @@ static void tick(lv_timer_t *t)
     }
     if (strcmp(lv_label_get_text(title), home_data.music.title)) lv_label_set_text(title, home_data.music.title);
     if (strcmp(lv_label_get_text(artist), home_data.music.artist)) lv_label_set_text(artist, home_data.music.artist);
-    int played = (int)(time(NULL) - home_data.music.start), length = LV_MAX(home_data.music.length, 1);
+    int played = (int)((home_data.music.paused ? home_data.music.paused : time(NULL)) - home_data.music.start), length = LV_MAX(home_data.music.length, 1);
     int w = BAR_W * LV_CLAMP(0, played, length) / length;
     if (w != lv_obj_get_style_width(progress, 0)) lv_obj_set_width(progress, w);
 }

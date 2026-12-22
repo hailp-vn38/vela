@@ -7,13 +7,14 @@
 - Mẫu tương tác: mở [`giao-dien/mau.html`](giao-dien/mau.html) bằng trình duyệt. Mỗi nút dưới màn hình thay cho một câu nói. Font icon tải từ mạng.
 - Thiết lập ban đầu và màn chờ: [`giao-dien/thiet-lap-cho.html`](giao-dien/thiet-lap-cho.html), mở kèm `?m=<tên màn>`, ví dụ `?m=wifi`.
 - Đến giờ nhắc và báo lỗi: [`giao-dien/nhac-loi.html`](giao-dien/nhac-loi.html), cũng mở kèm `?m=<tên màn>`, ví dụ `?m=nhac`.
+- Ba màn vuốt ngang: [`giao-dien/ba-man.html`](giao-dien/ba-man.html), kéo thử được bằng chuột.
 - Ảnh trong [`giao-dien/anh/`](giao-dien/anh) đúng tỉ lệ 1:1 với màn hình, dùng để so với ảnh chụp từ sim hoặc bo.
 - Ảnh và tài liệu lệch nhau thì theo `mau.html`. Sửa mẫu xong chạy `docs/giao-dien/chup.sh` để xuất lại ảnh.
 - Tên bài hát, lời nhắc, nhiệt độ, tên mạng trong ảnh đều là dữ liệu mẫu.
 
 ## 1. Nguyên tắc
 
-1. **Điều khiển bằng giọng nói.** Màn hình để nhìn. Ngoài các màn thiết lập, màn nhắc và sóng báo lỗi, chỉ chạm được: nút cài đặt, nút quay lại, ô nhạc (mở màn nhạc), các cột và ô trong Cài đặt, và nút micro khi đã tắt từ đánh thức.
+1. **Điều khiển bằng giọng nói.** Màn hình để nhìn. Ngoài màn ứng dụng, màn ghim, các màn thiết lập, màn nhắc và sóng báo lỗi, chỉ chạm được: nút cài đặt, nút quay lại, ô nhạc (mở màn nhạc), các cột và ô trong Cài đặt, và nút micro khi đã tắt từ đánh thức.
 2. **Cả màn hình trả lời bằng hình.** Lời đáp đã có giọng đọc, chữ chỉ là phụ đề nhỏ.
 3. **Orb chỉ hiện khi đang thoại**, nổi trên mọi màn, không nằm trong khung. Lúc rảnh không có Orb.
 4. **Chỉ dùng màu phẳng.** Màn 18 bit sẽ lộ sọc nếu dùng dải chuyển màu.
@@ -30,6 +31,29 @@
 | Không có nhạc | Chỉ có nhạc | Không có gì |
 | --- | --- | --- |
 | ![](giao-dien/anh/04-chinh-khong-nhac.png) | ![](giao-dien/anh/05-chinh-chi-nhac.png) | ![](giao-dien/anh/06-chinh-trong.png) |
+
+### Ba màn vuốt ngang
+
+Màn chính ở giữa. Vuốt sang phải mở màn ứng dụng, vuốt sang trái mở màn ghim. Ba màn là một cảnh vịnh trải ngang, đổi màu cùng nhau theo giờ và thời tiết; ba chấm ở đáy cho biết đang ở đâu.
+
+| Ứng dụng | Đang vuốt | Ghim |
+| --- | --- | --- |
+| ![](giao-dien/anh/43-ung-dung.png) | ![](giao-dien/anh/46-dang-vuot.png) | ![](giao-dien/anh/44-ghim.png) |
+
+**Ứng dụng:** mỗi ứng dụng một nhà, tường ghi thông tin đang có.
+
+- Chưa có dữ liệu thì không có nhà. Hẹn giờ và Cài đặt luôn có.
+- Dãy trước tối đa ba nhà, còn lại đứng dãy sau, mỗi dãy canh giữa.
+- Nhạc và Cài đặt mở màn riêng. Thời tiết và Lời nhắc về màn chính, Hẹn giờ sang màn ghim. Tin tức chưa mở được gì.
+
+**Ghim:** lưới 4×4, ô 157×155.
+
+- Hai cột kéo dọc để đổi mức; kéo ngang trên cột vẫn là vuốt màn.
+- Chạm 5, 10, 15 hoặc 30 phút là đếm ngay. Đang đếm thì bốn ô gộp thành một, chạm để hủy.
+- Giữ lâu trên một ô hoặc chỗ trống (trừ hai cột) để mở trang [chọn ghim](giao-dien/anh/45-chon-ghim.png). Hết chỗ trong lưới thì không ghim thêm được.
+- Mục đã ghim mà chưa có dữ liệu thì ẩn. Lựa chọn lưu ở khóa `pins`.
+
+Mở màn khác rồi quay về thì vẫn ở màn vừa rời. Màn chờ bật lên thì đưa về màn chính.
 
 ### Nhạc, cài đặt, và khi tắt "Alexa"
 
@@ -72,7 +96,7 @@ Mỗi bước trời sáng thêm một nấc, con thuyền tiến dần tới ch
 
 ### Màn chờ
 
-Bật sau 60 giây không dùng. Chạm hoặc gọi trợ lý thì trở về màn đang mở.
+Bật sau 60 giây không dùng. Chạm hoặc gọi trợ lý thì trở về màn đang mở; nếu là màn ứng dụng hay màn ghim thì về màn chính.
 
 | Chiều, 17:00–22:00 | Ngày, 6:00–17:00 | Đêm, 22:00–6:00 |
 | --- | --- | --- |
@@ -289,6 +313,10 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 | Phần | Nằm ở | Tình trạng |
 | --- | --- | --- |
 | Màn chính, header riêng | `home.c` | xong, thay `chat.c` |
+| Khung vuốt, ba chấm | `home.c`, dùng cuộn có sẵn của LVGL | xong |
+| Cảnh kéo dài hai bên | `pano.c` | xong |
+| Phố ứng dụng | `apps.c` | xong; chỉ Hẹn giờ và Cài đặt có dữ liệu thật |
+| Màn ghim, chọn ghim | `pins.c`; cột mức `gauge.c` dùng chung với Cài đặt | xong; nút nhạc mới chạy trong demo |
 | Cảnh nền, mưa, chọn cảnh | `scene.c`; ảnh nhúng thẳng từ `docs/giao-dien/nen/` | xong |
 | Khu ô, đĩa nhạc | `tiles.c`, `disc.c`; dữ liệu ở `home_data.h` | xong, chưa có nguồn dữ liệu thật |
 | Lớp thoại, phụ đề | `talk.c`, `orb.c` | xong |
@@ -312,7 +340,8 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 | Giờ, ngày, tên Wi-Fi, âm lượng, độ sáng, chữ ASR và lời đáp | có sẵn |
 | Lời nhắc | server có, firmware chưa nhận. Bản đồng bộ chỉ có giờ, **không có nội dung**, và chỉ gửi trong phiên thoại |
 | Thời tiết | chưa có nguồn cho panel, có demo |
-| Hẹn giờ | ô đếm ngược chạy thật, chưa có nơi đặt giờ và chuông báo |
+| Hẹn giờ | đặt được ở màn ghim, chưa đặt bằng giọng nói, chưa có tiếng chuông |
+| Tin tức | server có, firmware chưa nhận; mới có số tin trong demo |
 | Nhạc | chưa có nguồn phát, có demo |
 | Đổi âm lượng, mở màn, hẹn giờ bằng giọng nói | server có Device MCP, firmware chưa hỗ trợ |
 
@@ -342,4 +371,5 @@ Chụp màn hình sim và bo: xem [phat-trien.md](phat-trien.md#chụp-màn-hìn
 | Lối vào màn Wi-Fi và server | chạm ô Wi-Fi, ô Server trong Cài đặt (đang làm vậy) |
 | Mở lại từ đánh thức khi đã tắt | nói qua nút micro, hoặc chạm ô "Alexa" trong Cài đặt (đang làm vậy) |
 | Lời nhắc thật | server tự đọc lời nhắc qua phiên thoại, nhưng panel chưa có kênh để server gọi dậy khi rảnh. Chạm tắt lúc đang đọc phải báo `reminder.played`, nếu không server sẽ nhắc lại |
+| Vuốt ngang | chưa đo trên bo; mỗi khung vẽ lại cả màn, là thao tác nặng nhất hiện nay |
 | Chữ số 440 px của màn chờ | chưa đo bộ nhớ và tốc độ vẽ trên bo; mỗi giây hẹn giờ vẽ lại hai chữ số |

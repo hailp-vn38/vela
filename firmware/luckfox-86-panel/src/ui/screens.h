@@ -9,6 +9,7 @@ typedef struct {
 } screen_t;
 
 extern const screen_t screen_home, screen_music, screen_settings, screen_wifi, screen_server;
+extern const screen_t screen_pick;             /* chọn ghim, xem pins.h */
 extern const screen_t screen_hello, screen_code, screen_done;      /* thiết lập ban đầu, xem setup.h */
 
 void screens_init(void);
@@ -19,6 +20,7 @@ void talk_init(void);                         /* lớp thoại nổi trên mọi
 void talk_call(void);                         /* bấm micro, hoặc chạm lúc đang thoại */
 
 void screensaver_init(void);
+void screensaver_show(void);                  /* nghỉ màn ngay */
 void screensaver_hide(void);
 bool screensaver_active(void);
 #endif

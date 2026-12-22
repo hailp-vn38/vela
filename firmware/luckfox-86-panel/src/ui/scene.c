@@ -2,6 +2,7 @@
 #include "alert.h"
 #include "answer.h"
 #include "screens.h"
+#include "src/core/lv_obj_private.h"
 #include "src/libs/lodepng/lodepng.h"
 
 #define DROPS 54
@@ -55,14 +56,16 @@ static void redraw_drops(void)
 {
     for (int i = 0; i < DROPS; i++) {
         lv_area_t a = drop_area(i);
-        if (!drop_hidden(&a)) lv_obj_invalidate_area(rain, &a);
+        if (drop_hidden(&a)) continue;
+        lv_area_move(&a, rain->coords.x1, 0);
+        lv_obj_invalidate_area(rain, &a);
     }
 }
 
 static void rain_tick(lv_timer_t *t)
 {
     (void)t;
-    if (lv_obj_has_flag(rain, LV_OBJ_FLAG_HIDDEN) || screensaver_active() || answer_covers() || alert_active()) return;
+    if (lv_obj_has_flag(rain, LV_OBJ_FLAG_HIDDEN) || screensaver_active() || answer_covers() || alert_active() || LV_ABS(rain->coords.x1) >= 720) return;
     redraw_drops();
     place_drops();
     redraw_drops();
@@ -80,8 +83,8 @@ static void rain_draw(lv_event_t *e)
     for (int i = 0; i < DROPS; i++) {
         lv_area_t a = drop_area(i);
         if (drop_hidden(&a)) continue;
-        d.p1 = (lv_point_precise_t){ drop[i].x, drop[i].y };
-        d.p2 = (lv_point_precise_t){ drop[i].x - 5, drop[i].y + 23 };
+        d.p1 = (lv_point_precise_t){ rain->coords.x1 + drop[i].x, drop[i].y };
+        d.p2 = (lv_point_precise_t){ rain->coords.x1 + drop[i].x - 5, drop[i].y + 23 };
         lv_draw_line(layer, &d);
     }
 }

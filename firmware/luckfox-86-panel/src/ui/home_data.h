@@ -8,7 +8,8 @@
 typedef struct {
     struct { bool on; int temp; sky_t sky; char text[32]; } weather;
     struct { bool on; int temp; sky_t sky; char day[32], text[64]; } forecast;   /* câu trả lời thời tiết đang hiện (answer.c) */
-    struct { bool on; char title[64], artist[64]; uint32_t color, accent; time_t start; int length; } music;   /* length: giây */
+    struct { bool on; char title[64], artist[64]; uint32_t color, accent; time_t start; int length; time_t paused; } music;   /* length: giây; paused: lúc tạm dừng, 0 = đang phát */
+    struct { bool on; int count; } news;
     struct { bool on; char at[8], text[64]; } reminder;             /* chỉ lời nhắc gần nhất */
     struct { bool on; time_t end; int total; char text[64]; } countdown;
 } home_data_t;

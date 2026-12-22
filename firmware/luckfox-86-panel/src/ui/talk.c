@@ -2,6 +2,7 @@
 #include "alert.h"
 #include "answer.h"
 #include "demo.h"
+#include "home.h"
 #include "orb.h"
 #include "screens.h"
 #include "voice.h"
@@ -132,7 +133,7 @@ static void sync_state(voice_state_t s)
 static void sync_cover(void)
 {
     static int shown_opa;
-    int opa = state == VOICE_IDLE || answer_active() ? 0 : screen_is(&screen_home) && !alert_active() ? 89 : 214;
+    int opa = state == VOICE_IDLE || answer_active() ? 0 : home_main() && !alert_active() ? 89 : 214;
     if (opa == shown_opa) return;
     shown_opa = opa;
     animate(cover, set_opa, lv_obj_get_style_bg_opa(cover, 0), opa, 250);

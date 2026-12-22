@@ -1,0 +1,67 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Mẫu ba màn vuốt ngang</title>
+<!-- Mở bằng trình duyệt rồi kéo ngang. Xuất ảnh: ?s kèm p=0|1|2 (màn), x=<vị trí>, pick; doi1, doi2: dải đồi trắng nhúng vào firmware rồi tô màu lúc chạy. -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/css/materialdesignicons.min.css">
+<style>
+@font-face{font-family:M;src:url(../../fonts/Montserrat-Medium.ttf)}
+*{box-sizing:border-box;margin:0}body{background:#fff;font:500 16px/1.4 M,sans-serif;color:#333;display:flex;flex-direction:column;align-items:center;gap:12px;padding:12px}
+body.shot{padding:0;gap:0;display:block}.shot #tip{display:none}.shot #fit{border-radius:0;width:720px;height:720px}
+#fit{width:min(96vw,92vh,720px);aspect-ratio:1;position:relative;overflow:hidden;border-radius:16px;touch-action:none}
+#p{position:absolute;left:0;top:0;width:720px;height:720px;transform-origin:0 0;overflow:hidden;color:#fff3e2;font-size:24px;line-height:1.2;user-select:none;cursor:grab;background:#33265f}
+#t{position:absolute;left:0;top:0;width:2160px;height:720px;transform:translateX(-720px)}
+.g{position:absolute;top:0;width:720px;height:720px}.a{position:absolute;white-space:nowrap}i{line-height:1}i::before{font-size:inherit!important;line-height:1!important}
+.c{display:flex;align-items:center;justify-content:center}.r{position:absolute;border-radius:28px;overflow:hidden}
+.h{position:absolute;cursor:pointer}.h:active,.sq:active{opacity:.75}
+#dots{position:absolute;left:0;right:0;top:704px;display:flex;gap:10px;justify-content:center}#dots b{width:8px;height:8px;border-radius:4px;background:#fff3e2;opacity:.35;transition:width .2s}#dots b.on{width:26px;opacity:.95}
+#o{position:absolute;inset:0;display:none;background:#1a1530}
+</style><div id="fit"><div id="p"><div id="t"><svg id="sc" class="a" width="2160" height="720"></svg><div class="g" id="apps" style="left:0"></div><div class="g" id="home" style="left:720px"></div><div class="g" id="pins" style="left:1440px"></div></div><div id="dots"><b></b><b></b><b></b></div><div id="o"></div></div></div>
+<div id="tip">Kéo ngang để đổi màn. Ở màn ghim: kéo dọc hai cột để đổi mức, giữ lâu để chọn ghim.</div>
+<script>
+const $=i=>document.getElementById(i),Q=new URLSearchParams(location.search),shot=Q.has('s');if(shot)document.body.classList.add('shot');
+const G={"music": "music", "rain": "weather-pouring", "bell": "bell", "sand": "timer-sand", "news": "newspaper-variant", "cog": "cog", "cogo": "cog-outline", "vol": "volume-high", "bri": "brightness-6", "mic": "microphone", "night": "weather-night", "pause": "pause", "next": "skip-next", "wifi": "wifi", "pin": "pin"},I=(n,z,o='')=>`<i class="mdi mdi-${G[n]}" style="font-size:${z}px;${o}"></i>`;
+let K=1;const size=()=>{K=$('fit').clientWidth/720;$('p').style.transform=`scale(${K})`};new ResizeObserver(size).observe($('fit'));size();
+// ---- vịnh trải ngang ba màn: phố bến, vịnh, khơi
+const D='#1a1530',W='#fff3e2';
+{let s=`<rect width="2160" height="720" fill="#38296b"/>`;[[430,'#5b3279'],[300,'#8b3c7d'],[185,'#c04c70'],[86,'#ff8d5c']].forEach(([r,c])=>s+=`<circle cx="1250" cy="345" r="${r}" fill="${c}"/>`);
+ for(let i=0;i<16;i++)s+=`<circle cx="${(i*197+40)%700}" cy="${(i*83+14)%250}" r="${i%4?1.8:3}" fill="#aeb9ec"/>`;
+ s+=`<rect y="418" width="2160" height="302" fill="#33265f"/><image href="nen/chieu.png" x="720" width="720" height="720"/>`;
+ s+=`<path fill="#4a2a68" d="M0 470V300Q120 250 260 290Q420 240 560 300Q660 320 720 352V470Z"/><path fill="#4a2a68" d="M1440 350Q1500 330 1540 372Q1600 400 1660 418H1440Z"/><path d="M0 720V654H640Q690 654 720 666V720Z" fill="#2a1f4d"/>`;
+ $('sc').innerHTML=s}
+// ---- phố ứng dụng: mỗi ứng dụng một nhà, tường ghi số đang chạy
+const HOUSE=[
+ ['Nhạc','music','#c23a3f',W,'#8f2730','Đêm trên vịnh','gable'],['Thời tiết','rain','#8fd3ff',D,'#5b9cc7','19° Mưa nhỏ','step'],['Lời nhắc','bell','#ffc15a',D,'#d9943a','18:00','arch'],
+ ['Hẹn giờ','sand','#7fe0b8',D,'#4b9c80','07:52','shed'],['Tin tức','news','#fff3e2',D,'#d8c3a5','12 tin mới','gable'],['Cài đặt','cog','#a78bff',D,'#7259c9','','step']];
+const roof={gable:(x,y,w,c)=>`<path d="M${x-8} ${y}L${x+w/2} ${y-66}L${x+w+8} ${y}Z" fill="${c}"/>`,
+ step:(x,y,w,c)=>`<path d="M${x} ${y}V${y-22}H${x+44}V${y-44}H${x+82}V${y-66}H${x+w-82}V${y-44}H${x+w-44}V${y-22}H${x+w}V${y}Z" fill="${c}"/>`,
+ arch:(x,y,w,c)=>`<path d="M${x} ${y}A${w/2} 66 0 0 1 ${x+w} ${y}Z" fill="${c}"/>`,
+ shed:(x,y,w,c)=>`<path d="M${x-8} ${y}V${y-24}L${x+w+8} ${y-66}V${y}Z" fill="${c}"/>`};
+{let s='<svg class="a" width="720" height="720">',h='';HOUSE.forEach(([n,ic,bg,fg,rf,live,k],i)=>{const c=i%3,q=i/3|0,w=222,x=16+c*233,y=[92,424][q]+[0,-14,8][c]*(q?-1:1),b=q?668:344;
+ s+=roof[k](x,y+1,w,rf)+`<rect x="${x}" y="${y}" width="${w}" height="${b-y}" fill="${bg}"/>`;
+ h+=`<div class="h" data-app="${n}" style="left:${x}px;top:${y-60}px;width:${w}px;height:${b-y+60}px;color:${fg}"><div class="a" style="left:20px;top:${74}px">${I(ic,92)}</div><div class="a" style="left:22px;bottom:${live?50:22}px;font-size:32px">${n}</div>${live?`<div class="a" style="left:22px;bottom:20px;font-size:22px;opacity:.8">${live}</div>`:''}</div>`});
+ $('apps').innerHTML=s+'<rect y="343" width="720" height="10" fill="#2a1f4d"/></svg>'+h}
+// ---- màn chính như đã chốt
+$('home').innerHTML=`<div class="a" style="left:40px;top:20px;display:flex;gap:12px;align-items:center">${I('wifi',34)}Nhà mình</div><div class="a" style="right:108px;top:18px;line-height:50px"><span style="font-size:42px;vertical-align:-4px;margin-right:10px">19°</span>Mưa nhỏ</div><div class="a" style="left:645px;top:21px">${I('cogo',42)}</div>
+<div class="a" style="left:32px;top:72px;font-size:206px;line-height:200px;letter-spacing:-9px">17:13</div><div class="a" style="left:40px;top:274px;font-size:30px;line-height:38px">Thứ ba, 22 tháng 12</div>`+[[24,424,394,272],[432,424,264,129],[432,567,264,129]].map(([x,y,w,h])=>`<div class="r" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;background:url(anh/01-chinh-chieu-mua.png) -${x}px -${y}px"></div>`).join('');
+// ---- ghim: lưới 4x4, ô 157, khe 14
+const at=(c,r,w=1,h=1)=>`left:${24+c*171.67}px;top:${22+r*169}px;width:${w*171.67-14.67}px;height:${h*169-14}px;`;
+const L={vol:60,bri:80};let alexa=true;
+const gauge=(k,c,ic)=>`<div class="r" data-g="${k}" style="${at(c,0,1,4)}background:#30294f"><div class="u" style="position:absolute;left:0;right:0;bottom:0;background:${k=='vol'?'#8fd3ff':'#ffc15a'}"></div><div class="a n" style="left:0;right:0;top:24px;text-align:center;font-size:46px"></div><div class="a" style="left:0;right:0;bottom:26px;text-align:center;color:${D}">${I(ic,56)}</div></div>`;
+$('pins').innerHTML=gauge('vol',0,'vol')+gauge('bri',1,'bri')+[5,10,15,30].map((m,i)=>`<div class="r sq" data-t="${m}" style="${at(2+i%2,i>>1)}background:#7fe0b8;color:${D};cursor:pointer"><div class="a" style="left:20px;top:8px;font-size:80px;line-height:96px;letter-spacing:-3px">${m}</div><div class="a" style="left:22px;bottom:18px;font-size:24px">phút</div></div>`).join('')
+ +`<div class="r sq" id="ax" style="${at(2,2)}cursor:pointer"><div class="a" style="left:20px;top:20px">${I('mic',52)}</div><div class="a" style="left:22px;bottom:18px">Alexa</div></div><div class="r sq" style="${at(3,2)}background:#30294f;cursor:pointer"><div class="a" style="left:20px;top:20px">${I('night',52)}</div><div class="a" style="left:22px;bottom:18px">Nghỉ</div></div>`
+ +`<div class="r" style="${at(2,3,2,1)}background:#c23a3f"><div class="a" style="left:22px;top:22px;font-size:28px">Đêm trên vịnh</div><div class="a" style="left:20px;bottom:18px;display:flex;gap:34px">${I('pause',60)}${I('next',60)}</div></div>`;
+const lev=()=>{for(const k in L){const e=document.querySelector(`[data-g=${k}]`);e.querySelector('.u').style.height=L[k]+'%';const n=e.querySelector('.n');n.textContent=L[k]+'%';n.style.color=L[k]>86?D:'#fff'}$('ax').style.background=alexa?'#8fd3ff':'#30294f';$('ax').style.color=alexa?D:W};lev();
+// ---- chọn ghim
+const FN=[['Âm lượng','vol','#8fd3ff',1],['Độ sáng','bri','#ffc15a',1],['Hẹn nhanh','sand','#7fe0b8',1],['Alexa','mic','#8fd3ff',1],['Nghỉ màn','night','#a78bff',1],['Nhạc','music','#ff7a7f',1],['Thời tiết','rain','#8fd3ff',0],['Lời nhắc','bell','#ffc15a',0],['Tin tức','news','#fff3e2',0]];
+function pick(){$('o').style.display='block';$('o').innerHTML=`<div class="a" style="left:40px;top:34px;font-size:60px;line-height:72px;letter-spacing:-2px">Ghim gì?</div><div class="a c" id="ok" style="right:24px;top:28px;width:150px;height:84px;border-radius:30px;background:#ffc15a;color:${D};font-size:30px;cursor:pointer">Xong</div>`+FN.map(([n,ic,c,on],i)=>`<div class="r sq" data-f="${i}" style="left:${24+i%3*229}px;top:${136+(i/3|0)*190}px;width:214px;height:176px;background:${on?c:'#30294f'};color:${on?D:W};cursor:pointer"><div class="a" style="left:20px;top:20px">${I(ic,60)}</div>${on?`<div class="a" style="right:18px;top:18px">${I('pin',30)}</div>`:''}<div class="a" style="left:22px;bottom:18px;font-size:26px">${n}</div></div>`).join('');
+ $('ok').onclick=()=>$('o').style.display='none';document.querySelectorAll('[data-f]').forEach(e=>e.onclick=()=>{FN[e.dataset.f][3]^=1;pick()})}
+// ---- vuốt: khóa hướng sau 12 px, quá 1/4 màn hoặc vuốt nhanh thì sang
+let pg=1;const T=$('t'),go=(n,an=1)=>{pg=Math.max(0,Math.min(2,n));T.style.transition=an?'transform .28s cubic-bezier(.2,.8,.3,1)':'none';T.style.transform=`translateX(${-720*pg}px)`;[...$('dots').children].forEach((d,i)=>d.classList.toggle('on',i==pg))};go(1,0);
+let s0=null;const P=$('p');
+P.onpointerdown=e=>{if($('o').style.display=='block')return;s0={x:e.clientX/K,y:e.clientY/K,t:e.timeStamp,g:e.target.closest('[data-g]'),m:0,el:e.target};s0.hold=setTimeout(()=>{if(s0&&!s0.m&&pg==2){s0=null;pick()}},700);P.setPointerCapture(e.pointerId)};
+const level=e=>{const b=s0.g.getBoundingClientRect(),k=s0.g.dataset.g;L[k]=Math.round(Math.max(k=='bri'?5:0,Math.min(100,(b.bottom-e.clientY)/b.height*100)));lev()};
+P.onpointermove=e=>{if(!s0)return;const dx=e.clientX/K-s0.x,dy=e.clientY/K-s0.y;if(!s0.m&&Math.hypot(dx,dy)>12){s0.m=Math.abs(dx)>Math.abs(dy)?1:2;clearTimeout(s0.hold)}
+ if(s0.m==1){let o=-720*pg+dx;if(o>0)o/=3;if(o<-1440)o=-1440+(o+1440)/3;T.style.transition='none';T.style.transform=`translateX(${o}px)`}else if(s0.m==2&&s0.g)level(e)};
+P.onpointerup=P.onpointercancel=e=>{if(!s0)return;clearTimeout(s0.hold);const dx=e.clientX/K-s0.x,v=dx/(e.timeStamp-s0.t);if(s0.m==1)go(pg-(dx>180||v>.5?1:dx<-180||v<-.5?-1:0));else if(!s0.m){if(s0.g)level(e);else if(s0.el.closest('#ax')){alexa=!alexa;lev()}}s0=null};
+document.onkeydown=e=>{if(e.key=='ArrowLeft')go(pg-1);if(e.key=='ArrowRight')go(pg+1)};
+if(Q.has('p'))go(+Q.get('p'),0);if(Q.has('x')){T.style.transform=`translateX(${-Q.get('x')}px)`}if(Q.has('pick'))pick();
+if(Q.has('doi1')||Q.has('doi2')){document.body.style.background='none';document.body.innerHTML=`<svg width="720" height="720"><path fill="#fff" transform="translate(${Q.has('doi1')?'0 -264':'-1440 -342'})" d="${Q.has('doi1')?'M0 470V300Q120 250 260 290Q420 240 560 300Q660 320 720 352V470Z':'M1440 350Q1500 330 1540 372Q1600 400 1660 418H1440Z'}"/></svg>`}
+</script></html>

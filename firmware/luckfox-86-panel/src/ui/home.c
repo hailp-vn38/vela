@@ -1,7 +1,11 @@
-/* Màn chính: cảnh vịnh đổi theo giờ và thời tiết, giờ lớn, các ô nhạc / lời nhắc / hẹn giờ.
+/* Ba màn vuốt ngang (home.h): phố ứng dụng ở apps.c, màn ghim ở pins.c, còn lại là màn chính: cảnh vịnh đổi theo giờ và thời tiết, giờ lớn, các ô nhạc / lời nhắc / hẹn giờ.
  * Thiết kế: docs/giao-dien.md. Lúc thoại, lớp thoại (talk.c) nổi lên trên và khu ô tạm ẩn. */
 #include "fault.h"
+#include "apps.h"
+#include "home.h"
 #include "home_data.h"
+#include "pano.h"
+#include "pins.h"
 #include "screens.h"
 #include "sysinfo.h"
 #include "tiles.h"
@@ -9,7 +13,9 @@
 #include "widgets.h"
 
 static lv_obj_t *wifi_icon, *wifi_name, *temp_lbl, *sky_lbl, *mic_btn, *time_lbl, *date_lbl;
+static lv_obj_t *track, *dot[3];
 static lv_timer_t *timer;
+static int page = PAGE_HOME;                  /* nhớ lại khi mở màn khác rồi quay về */
 
 static void set_text(lv_obj_t *l, const char *t)
 {
@@ -41,6 +47,7 @@ static void update_clock(lv_obj_t *root)
     sky_t sky = ahead ? home_data.forecast.sky : home_data.weather.on ? home_data.weather.sky : SKY_CLEAR;
     scene_t s = scene_for(known && !ahead ? tm.tm_hour : 12, sky);
     scene_set(s, sky == SKY_RAIN);
+    pano_set(s);
     if (!lv_color_eq(lv_obj_get_style_text_color(root, 0), scene_ink(s))) lv_obj_set_style_text_color(root, scene_ink(s), 0);
 }
 
@@ -78,12 +85,81 @@ static void tick(lv_timer_t *t)
     bool any = tiles_update();
     tiles_show(!talking);
     scene_cover(any && !talking);
+    apps_update();
+    pins_update();
 }
 
 static void open_settings(lv_event_t *e) { (void)e; screen_open(&screen_settings); }
 
-static void create(lv_obj_t *root)
+/* ---- khung vuốt ---- */
+
+static void mark_page(void)
 {
+    for (int i = 0; i < 3; i++) {
+        lv_obj_set_width(dot[i], i == page ? 26 : 8);
+        lv_obj_set_style_bg_opa(dot[i], i == page ? 242 : 89, 0);
+    }
+}
+
+static void scrolled(lv_event_t *e)
+{
+    (void)e;
+    int now = LV_CLAMP(0, (lv_obj_get_scroll_x(track) + 360) / 720, 2);
+    if (now == page) return;
+    page = now;
+    mark_page();
+}
+
+void home_show(int p)
+{
+    if (screen_is(&screen_home)) { lv_obj_scroll_to_x(track, 720 * p, LV_ANIM_ON); return; }
+    page = p;
+    screen_open(&screen_home);
+}
+
+bool home_main(void) { return screen_is(&screen_home) && page == PAGE_HOME; }
+
+static lv_obj_t *add_page(int i)
+{
+    lv_obj_t *p = lv_obj_create(track);
+    lv_obj_remove_style_all(p);
+    lv_obj_set_size(p, 720, 720);
+    lv_obj_set_x(p, 720 * i);
+    lv_obj_remove_flag(p, LV_OBJ_FLAG_SCROLLABLE);
+    return p;
+}
+
+static void create_track(lv_obj_t *screen)
+{
+    track = lv_obj_create(screen);
+    lv_obj_remove_style_all(track);
+    lv_obj_set_size(track, 720, 720);
+    lv_obj_set_scroll_dir(track, LV_DIR_HOR);
+    lv_obj_set_scroll_snap_x(track, LV_SCROLL_SNAP_START);
+    lv_obj_add_flag(track, LV_OBJ_FLAG_SCROLL_ONE);
+    lv_obj_set_scrollbar_mode(track, LV_SCROLLBAR_MODE_OFF);
+    lv_obj_t *dots = lv_obj_create(screen);
+    lv_obj_remove_style_all(dots);
+    lv_obj_set_size(dots, 720, 8);
+    lv_obj_set_y(dots, 704);
+    lv_obj_remove_flag(dots, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_flex_flow(dots, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(dots, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(dots, 10, 0);
+    for (int i = 0; i < 3; i++) {
+        dot[i] = box(dots, 8, 8, lv_color_hex(0xfff3e2));
+        lv_obj_set_style_radius(dot[i], 4, 0);
+    }
+    mark_page();
+}
+
+static void create(lv_obj_t *screen)
+{
+    create_track(screen);
+    lv_obj_t *left = add_page(PAGE_APPS), *root = add_page(PAGE_HOME), *right = add_page(PAGE_PINS);
+    pano_create(left, right);
+    apps_create(left);
+    pins_create(right);
     scene_create(root);
     wifi_icon = ink(lbl(root, icon_font(34), C_TEXT, 40, 20, ""));
     wifi_name = ink(text_at(root, FONT_BODY, C_TEXT, 86, 46, ""));
@@ -97,6 +173,9 @@ static void create(lv_obj_t *root)
     lv_obj_set_style_text_letter_space(time_lbl, -9, 0);
     date_lbl = ink(text_at(root, FONT_TITLE, C_TEXT, 40, 304, ""));
     tiles_create(root);
+    lv_obj_update_layout(track);
+    lv_obj_scroll_to_x(track, 720 * page, LV_ANIM_OFF);
+    lv_obj_add_event_cb(track, scrolled, LV_EVENT_SCROLL, NULL);
     tick(NULL);
     timer = lv_timer_create(tick, 100, NULL);
 }

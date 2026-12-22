@@ -1,5 +1,5 @@
 #!/bin/bash
-# Xuất lại toàn bộ ảnh từ mau.html, thiet-lap-cho.html và nhac-loi.html (cần Chrome và mạng để tải font icon). Dùng:
+# Xuất lại toàn bộ ảnh từ mau.html, thiet-lap-cho.html, nhac-loi.html và ba-man.html (cần Chrome và mạng để tải font icon). Dùng:
 #   docs/giao-dien/chup.sh            tất cả
 #   docs/giao-dien/chup.sh anh/do     chỉ các ảnh có tên bắt đầu như vậy
 set -u
@@ -12,7 +12,8 @@ one() {
     local p="$TMP_SHOT/${1//\//_}" out pid page=mau.html size=720,720
     case "$2" in m=*) page=thiet-lap-cho.html ;; esac
     case "$1" in anh/3[1-9]*|anh/4*|nen/nl-*) page=nhac-loi.html ;; esac
-    case "$1" in nen/thuyen) size=90,90 ;; nen/nl-chuong) size=264,264 ;; nen/nl-dong-ho) size=250,250 ;; nen/nl-song1) size=720,30 ;; nen/nl-song2) size=720,26 ;; esac
+    case "$1" in anh/4[3-9]*|nen/doi*) page=ba-man.html ;; esac
+    case "$1" in nen/thuyen) size=90,90 ;; nen/nl-chuong) size=264,264 ;; nen/nl-dong-ho) size=250,250 ;; nen/nl-song1) size=720,30 ;; nen/nl-song2) size=720,26 ;; nen/doi1) size=720,206 ;; nen/doi2) size=220,76 ;; esac
     out="$p.png"
     "$CHROME" --headless=new --user-data-dir="$p" --hide-scrollbars --force-device-scale-factor=1 --window-size=$size --default-background-color=00000000 \
         --virtual-time-budget=2500 --screenshot="$out" "file://$DIR/$page?s=1&$2" >"$p.log" 2>&1 &
@@ -70,6 +71,10 @@ anh/39-loi-tu-choi m=tuchoi
 anh/40-loi-bi-ngat m=dut
 anh/41-loi-tren-nhac m=dutnhac
 anh/42-loi-micro m=mic
+anh/43-ung-dung p=0
+anh/44-ghim p=2
+anh/45-chon-ghim p=2&pick
+anh/46-dang-vuot x=380
 anh/do-chinh canh=dusk&tatwake&do
 anh/do-nhac man=music&do
 anh/do-cai-dat man=set&do
@@ -90,4 +95,6 @@ nen/nl-chuong m=chuong
 nen/nl-dong-ho m=dongho
 nen/nl-song1 m=song1
 nen/nl-song2 m=song2
+nen/doi1 doi1
+nen/doi2 doi2
 LIST
