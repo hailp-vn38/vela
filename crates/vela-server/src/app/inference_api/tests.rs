@@ -254,6 +254,37 @@ async fn get_model_by_id_returns_entry_or_model_not_found() {
     assert_eq!(body["error"]["code"], "model_not_found");
 }
 
+/// Using a key writes `last_used_at` in the background, so an Admin change can meet a held write
+/// lock. It must wait for the lock instead of failing.
+#[tokio::test]
+async fn key_changes_wait_for_a_concurrent_writer() {
+    let h = spawn(true).await;
+    let client = reqwest::Client::new();
+    let (key_id, _) = create_key(&h, "machine").await;
+    let url = format!("{}/api/admin/inference-api/keys/{key_id}", h.root);
+    let disable = client
+        .patch(&url)
+        .header("If-Match", "\"1\"")
+        .json(&json!({ "enabled": false }));
+    for (request, expected) in [
+        (disable, StatusCode::OK),
+        (client.delete(&url), StatusCode::NO_CONTENT),
+    ] {
+        let mut writer = h.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+        sqlx::query("UPDATE inference_api_keys SET last_used_at = 1 WHERE id = ?")
+            .bind(key_id)
+            .execute(&mut *writer)
+            .await
+            .unwrap();
+        let release = async {
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+            writer.commit().await.unwrap();
+        };
+        let (response, ()) = tokio::join!(request.bearer_auth(&h.web_token).send(), release);
+        assert_eq!(response.unwrap().status(), expected);
+    }
+}
+
 #[tokio::test]
 async fn c4_disabled_or_revoked_key_is_rejected_on_next_request() {
     let h = spawn(true).await;

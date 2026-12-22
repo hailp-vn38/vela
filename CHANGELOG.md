@@ -32,6 +32,7 @@
 - TTS `chillaudio_ws`: không cần token nữa (ChillAudio không kiểm tra token). Provider không có token không còn báo `provider_runtime_unavailable`; form tạo/sửa provider bỏ ô token cho adapter này.
 
 ### Sửa
+- Inference API: tắt hoặc thu hồi API key ngay sau khi key vừa được dùng không còn lỗi (`409 revision_conflict` khi tắt).
 - Provider Runtime Manager: provider local bị lỗi (unhealthy/quarantined) mà không còn phiên nào dùng được gỡ và nạp lại ngay ở lần dùng kế tiếp, thay vì bị từ chối tới hết `idle_ttl_ms` (mặc định 10 phút) ([ADR 0071](docs/adr/0071-versioned-provider-runtime-manager.md)).
 - Provider Runtime Manager: gỡ một model chậm không còn chặn các provider khác nạp hoặc trả runtime.
 - Provider Runtime Manager: khi thiếu RAM thật, nạp model mới sẽ gỡ model local đang rảnh thay vì từ chối ngay ([ADR 0165](docs/adr/0165-adaptive-provider-runtime-memory-admission.md)).

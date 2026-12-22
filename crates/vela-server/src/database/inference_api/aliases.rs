@@ -18,7 +18,7 @@ impl Database {
     ) -> Result<(), WriteError> {
         let mut tx = self
             .pool
-            .begin()
+            .begin_with("BEGIN IMMEDIATE")
             .await
             .map_err(|_| WriteError::Unavailable)?;
         let holder: Option<String> =

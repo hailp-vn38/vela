@@ -104,7 +104,7 @@ impl Database {
     ) -> Result<KeyRow, WriteError> {
         let mut tx = self
             .pool
-            .begin()
+            .begin_with("BEGIN IMMEDIATE")
             .await
             .map_err(|_| WriteError::Unavailable)?;
         let sql = format!("SELECT {KEY_COLUMNS} FROM inference_api_keys WHERE id = ?");
@@ -189,7 +189,7 @@ impl Database {
     ) -> Result<(), WriteError> {
         let mut tx = self
             .pool
-            .begin()
+            .begin_with("BEGIN IMMEDIATE")
             .await
             .map_err(|_| WriteError::Unavailable)?;
         let current: Option<(i64, Option<i64>)> =
