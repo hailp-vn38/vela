@@ -25,6 +25,25 @@ int music_played(void)
     return (int)((home_data.music.paused ? home_data.music.paused : time(NULL)) - home_data.music.start);
 }
 
+/* Demo chỉ có giây; phần lẻ tính tiếp từ lúc giây đó đổi */
+static int demo_ms(void)
+{
+    static int second = -1;
+    static uint32_t second_at;
+    int s = music_played();
+    if (s != second) { second = s; second_at = lv_tick_get(); }
+    if (home_data.music.paused) second_at = lv_tick_get();
+    return s * 1000 + (int)LV_MIN(lv_tick_elaps(second_at), 999);
+}
+
+int music_played_ms(void)
+{
+    static int last;
+    int ms = demo_on() ? demo_ms() : player_ms();
+    if (ms >= last || last - ms > 300) last = ms;        /* trình phát chỉnh lại vị trí mỗi giây: lùi một chút thì đứng chờ */
+    return last;
+}
+
 /* ---- nhãn đĩa ---- */
 
 /* Bài mới: hai màu của bài cho tới khi có bìa */
@@ -128,6 +147,13 @@ void music_command(music_cmd_t cmd, int sec)
     case MUSIC_REPEAT: player_repeat(!home_data.music.repeat); break;
     case MUSIC_SEEK: player_seek(sec); break;
     }
+    music_sync();
+}
+
+void music_seek_ms(int ms)
+{
+    if (demo_on()) { demo_music(MUSIC_SEEK, (ms + 999) / 1000); return; }
+    player_seek_ms(ms);
     music_sync();
 }
 

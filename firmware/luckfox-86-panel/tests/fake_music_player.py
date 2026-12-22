@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """music-player giả: cùng giao thức, không cần mạng. Tiếng là toàn số 1000; bài tên "ngan" chỉ dài 0,2 giây, "hong" không phát được,
-"dut" đứt mạng ở lần mở đầu tiên, "matmang" lần nào cũng đứt, "chan" bị từ chối. Lệnh explore hỏng khi có VELA_FAKE_OFFLINE."""
+"dut" đứt mạng ở lần mở đầu tiên, "matmang" lần nào cũng đứt, "chan" bị từ chối. "nang" không có lời, "thuan" có lời không mốc, "hoiloi" hỏi lời thì hỏng. Lệnh explore hỏng khi có VELA_FAKE_OFFLINE."""
 import json
 import os
 import select
@@ -47,6 +47,13 @@ def handle(c):
         else:
             emit("explore", picks=shelf(None, "", tracks=[song("p1"), song("p2")]), chart=shelf(None, "", tracks=[song("c1")]),
                  lists=[shelf("playlist", "l1")], artists=[shelf("artist", "a1")])
+    elif cmd == "lyrics":
+        if c["id"] == "hoiloi":
+            emit("error", message="lyrics: offline")
+        else:
+            timed = c["id"] != "thuan"
+            lines = [{"at": 0, "text": ""}, {"at": 10000, "text": c["title"]}, {"at": 20000, "text": f"{c['artist']} {c['seconds']}"}]
+            emit("lyrics", id=c["id"], timed=timed, lines=[] if c["id"] == "nang" else lines if timed else [{"at": 0, "text": "thuần"}])
     elif cmd == "open":
         if c["id"] == "matmang":
             emit("error", message="open: offline")
@@ -70,11 +77,11 @@ def handle(c):
             return
         left = RATE // 5 if track in ("ngan", "cuoi") else RATE * 200
         emit("started", id=track, seconds=200)
-        emit("position", id=track, at=position)
+        emit("position", id=track, at=position, ms=position * 1000)
         if track != "nang":
             cover(track)
     elif cmd == "seek":
-        emit("position", id=track, at=c["at"])
+        emit("position", id=track, at=int(c["at"]), ms=int(c["at"] * 1000))
     elif cmd in ("pause", "resume"):
         paused = cmd == "pause"
     elif cmd == "stop":

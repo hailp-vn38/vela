@@ -1,6 +1,7 @@
 #include "player.h"
 #include "cJSON.h"
 #include "log.h"
+#include "song_lyrics.h"
 #include "mic.h"
 #include "music_catalog.h"
 #include "pcm.h"
@@ -15,6 +16,7 @@
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 #ifndef MUSIC_PLAYER_BIN
@@ -23,6 +25,7 @@
 #define QUEUE 64
 #define PLAYED 8                              /* số bài đã nghe giữ lại để bấm lùi */
 #define FAILS 3                               /* hỏng liền bấy nhiêu bài thì thôi, không nhảy bài mãi */
+#define TICK_MS 1600                          /* music-player báo vị trí mỗi giây, có khi cách nhau 1,4 giây; quá lâu không báo là đang chờ mạng */
 #define PIPE_BYTES 4096                       /* ~40 ms: tua hoặc đổi bài thì tiếng cũ còn sót không đáng kể */
 
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
@@ -44,10 +47,28 @@ static unsigned covers;                       /* tăng mỗi lần có bìa mớ
 
 static int holds;
 static bool sounding, asked;
+static int place;                             /* vị trí trong bài, mili giây, đúng vào lúc place_at */
+static int64_t place_at;
 static int to_child = -1, pcm[2] = { -1, -1 };          /* pcm: [0] ta đọc, [1] là stdout của tiến trình con */
 
 /* Các hàm tên có đuôi _l: gọi khi đang giữ mu */
 static bool playing_l(void) { return st.on && !st.paused && !dead; }
+
+static int64_t now_ms(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
+static int ms_l(void)
+{
+    int64_t gone = sounding && playing_l() ? now_ms() - place_at : 0;
+    return place + (int)(gone < TICK_MS ? gone : TICK_MS);
+}
+
+/* Gọi khi vị trí nhảy, và ngay trước khi tiếng bật hoặc tắt */
+static void place_l(int ms) { place = ms; place_at = now_ms(); }
 
 static void notify(void)
 {
@@ -127,6 +148,8 @@ static bool send_l(const char *cmd, const char *key, const char *text, int at)
 
 static void broken_l(const char *why)
 {
+    place_l(ms_l());
+    song_lyrics_lost();
     dead = st.paused = true;
     starving = false;
     snprintf(st.error, sizeof(st.error), "%s", why);
@@ -138,7 +161,9 @@ static void open_l(int i, int at)
     st.on = true;
     st.paused = dead = starving = false;
     st.track = queue[i];
+    song_lyrics_want(st.track.id);
     st.at = at;
+    place_l(at * 1000);
     st.error[0] = 0;
     if (!send_l("play", "id", st.track.id, at)) { broken_l("Không chạy được trình phát nhạc"); return; }
     if (i == queued - 1) send_l("radio", "id", st.track.id, -1);
@@ -287,7 +312,9 @@ static void on_event_l(const cJSON *e)
     if (!strcmp(name, "started")) {
         fails = 0;
         if (num(e, "seconds")) st.track.seconds = num(e, "seconds");
-    } else if (!strcmp(name, "position")) st.at = num(e, "at");
+        cJSON *ask = song_lyrics_ask(&st.track);
+        if (ask) send_json_l(ask);
+    } else if (!strcmp(name, "position")) { st.at = num(e, "at"); place_l(num(e, "ms")); }
     else if (!strcmp(name, "cover")) on_cover_l(str(e, "path"));
     else if (!strcmp(name, "failed")) on_failed_l(str(e, "reason"));
     else if (!strcmp(name, "ended")) {
@@ -307,6 +334,7 @@ static void *events_thread(void *arg)
         cJSON *e = line[0] == '{' ? cJSON_Parse(line) : NULL;
         if (!e) { line[strcspn(line, "\n")] = 0; log_line("%s", line); continue; }
         catalog_event(e);
+        song_lyrics_event(e);
         pthread_mutex_lock(&mu);
         on_event_l(e);
         pthread_mutex_unlock(&mu);
@@ -362,6 +390,7 @@ static void *pcm_thread(void *arg)
         mic_wait_closed();                    /* loa và micro không cùng tần số thì không mở cùng lúc được */
         while (!speaker_idle()) usleep(20000);
         pthread_mutex_lock(&mu);
+        place_l(ms_l());
         sounding = playing_l() && !holds;
         bool go = sounding;
         pthread_mutex_unlock(&mu);
@@ -371,6 +400,7 @@ static void *pcm_thread(void *arg)
         pcm_out_abort();
         pcm_out_close();
         pthread_mutex_lock(&mu);
+        place_l(ms_l());
         sounding = false;
         pthread_mutex_unlock(&mu);
         notify();
@@ -481,6 +511,7 @@ void player_pause(bool on)
     if (st.on && on != st.paused) {
         if (!on && dead) { if (queued) { fails = 0; open_l(now, st.at); } }
         else {
+            place_l(ms_l());
             st.paused = on;
             if (queued) send_l(on ? "pause" : "resume", NULL, NULL, -1);
         }
@@ -502,14 +533,30 @@ void player_skip(int step)
     notify();
 }
 
-void player_seek(int at)
+void player_seek(int at) { player_seek_ms(at * 1000); }
+
+void player_seek_ms(int ms)
 {
     pthread_mutex_lock(&mu);
     if (st.on && queued) {
-        st.at = at;
-        if (!dead) send_l("seek", NULL, NULL, at);
+        st.at = ms / 1000;
+        place_l(ms);
+        if (!dead) {
+            cJSON *o = cJSON_CreateObject();
+            cJSON_AddStringToObject(o, "cmd", "seek");
+            cJSON_AddNumberToObject(o, "at", ms / 1000.0);
+            send_json_l(o);
+        }
     }
     pthread_mutex_unlock(&mu);
+}
+
+int player_ms(void)
+{
+    pthread_mutex_lock(&mu);
+    int ms = ms_l();
+    pthread_mutex_unlock(&mu);
+    return ms;
 }
 
 void player_stop(void)

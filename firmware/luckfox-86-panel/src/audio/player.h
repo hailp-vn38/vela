@@ -21,6 +21,7 @@ typedef struct {
 
 void player_start(void (*on_change)(void));   /* on_change: bắt đầu hoặc thôi cần loa */
 void player_get(player_t *out);
+int  player_ms(void);                         /* đang ở mili giây thứ mấy của bài; tăng đều khi có tiếng */
 /* Chép bìa của bài đang mở, XRGB8888; false = chưa có, hoặc vẫn là bìa lần trước. seen: 0 để lấy lại */
 bool player_cover(uint32_t out[PLAYER_COVER * PLAYER_COVER], unsigned *seen);
 
@@ -33,6 +34,7 @@ void player_play_query(const char *query);    /* tìm rồi phát bài đầu ti
 void player_pause(bool on);
 void player_skip(int step);                   /* 1 bài sau; -1 bài trước, đang giữa bài thì nghe lại từ đầu */
 void player_seek(int at);
+void player_seek_ms(int ms);                  /* để tới đúng đầu một câu hát */
 void player_stop(void);
 void player_shuffle(bool on);
 void player_repeat(bool on);

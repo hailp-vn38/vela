@@ -34,8 +34,6 @@ static uint32_t color;
 static int scroll, live, fill, boat;          /* live: câu đang hát; fill: phần đã hát, px; boat: x của thuyền */
 static bool browsing;
 static uint32_t touched_at;
-static int second;                            /* giây trình phát báo gần nhất, và lúc nó đổi */
-static uint32_t second_at;
 static struct { int y, scroll, seek; bool down, moved; } finger;      /* seek: giây đang kéo thuyền tới; -1: không kéo */
 
 /* ---- xếp lời thành dòng ---- */
@@ -196,15 +194,6 @@ static void redraw_text(void) { redraw(0, TOP, 720, END - TOP); }
 
 /* ---- chạy theo bài ---- */
 
-/* Trình phát chỉ báo tới giây; phần lẻ tính tiếp từ lúc giây đó đổi */
-static int now_ms(void)
-{
-    int s = music_played();
-    if (s != second) { second = s; second_at = lv_tick_get(); }
-    if (home_data.music.paused) second_at = lv_tick_get();
-    return s * 1000 + (int)LV_MIN(lv_tick_elaps(second_at), 999);
-}
-
 static void set_scroll(void *var, int32_t v)
 {
     (void)var;
@@ -288,7 +277,8 @@ static void refresh(bool first)
     set_text(title, home_data.music.title);
     set_text(artist, home_data.music.artist);
     set_text(play, icon_utf8(home_data.music.paused ? "play" : "pause"));
-    int ms = now_ms();
+    set_text(none, lyrics_loading() ? "Đang tìm lời" : "Bài này không có lời");
+    int ms = music_played_ms();
     if (lines) follow(ms, fresh);
     sail(finger.seek >= 0 ? finger.seek * 1000 : ms);
 }
@@ -323,7 +313,7 @@ static void tap(int y)
         if (y < top - GAP / 2 || y >= top + line[i].h + GAP / 2) continue;
         if (!browsing && (top < TOP || top + line[i].h > END)) return;      /* câu đang ẩn */
         browse(false);
-        music_command(MUSIC_SEEK, (line[i].at + 999) / 1000);
+        music_seek_ms(line[i].at);
         refresh(false);
         return;
     }
@@ -420,7 +410,6 @@ static void create(lv_obj_t *root)
 
     disc = NULL;
     boat = BOAT_X0;
-    second = -1;
     finger.down = false;
     finger.seek = -1;
     refresh(true);

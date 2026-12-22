@@ -1,4 +1,5 @@
 /* player.c với music-player giả (fake_music_player.py) và thiết bị âm thanh giả */
+#include "song_lyrics.h"
 #include "music_catalog.h"
 #include "pcm.h"
 #include "player.h"
@@ -169,6 +170,53 @@ static void lists(void)
     player_stop();
 }
 
+static void words(void)
+{
+    static song_lyrics_t l;
+    unsigned seen = 0;
+    track_t t = song("mua"), none = song("nang"), plain = song("thuan"), lost = song("hoiloi");
+    player_play(&t);
+    SOON((song_lyrics_get(&l, &seen), l.n));
+    CHECK(!l.loading && l.timed && l.n == 3 && !strcmp(l.id, "mua") && !song_lyrics_get(&l, &seen));
+    CHECK(!l.line[0].text[0] && !strcmp(l.line[1].text, "mua") && !strcmp(l.line[2].text, " 200"));      /* độ dài thật, không phải 9 */
+
+    SOON(sounds());
+    player_seek_ms(14350);
+    CHECK(get().at == 14 && player_ms() >= 14350 && player_ms() < 14600);
+    int from = player_ms();
+    usleep(200000);
+    int gone = player_ms() - from;
+    CHECK(gone >= 190 && gone < 500);
+    player_pause(true);
+    from = player_ms();
+    usleep(100000);
+    CHECK(player_ms() == from);
+    player_pause(false);
+    SOON(sounds());
+    usleep(2000000);                          /* music-player giả không báo vị trí nữa: như đang chờ mạng */
+    CHECK(player_ms() - from <= 1700);
+    player_hold(HOLD_ALERT, true);
+    from = player_ms();
+    usleep(100000);
+    CHECK(player_ms() == from);
+    player_hold(HOLD_ALERT, false);
+
+    player_play(&none);
+    SOON((song_lyrics_get(&l, &seen), !strcmp(l.id, "nang")));       /* đổi bài là bỏ ngay lời bài cũ */
+    CHECK(!l.n);
+    player_play(&plain);
+    SOON((song_lyrics_get(&l, &seen), l.n));
+    CHECK(!l.timed && l.n == 1);
+    player_play(&lost);
+    SOON((song_lyrics_get(&l, &seen), !strcmp(l.id, "hoiloi")));
+    SOON((song_lyrics_get(&l, &seen), !l.loading));
+    CHECK(!l.n);
+    lost = song("matmang");
+    player_play(&lost);                       /* không phát được thì cũng thôi báo đang tìm lời */
+    SOON((song_lyrics_get(&l, &seen), !strcmp(l.id, "matmang") && !l.loading));
+    player_stop();
+}
+
 static void failures(void)
 {
     track_t t = song("hong");
@@ -209,6 +257,7 @@ int main(void)
     holding();
     queue();
     lists();
+    words();
     failures();
     puts("player: ok");
     return 0;

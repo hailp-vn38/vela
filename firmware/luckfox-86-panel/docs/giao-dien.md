@@ -198,7 +198,7 @@ Dữ liệu lấy từ YouTube Music, tải sẵn từ lúc panel khởi động
 
 ### Lời bài hát
 
-Đã có trong firmware, hiện chỉ chạy với lời mẫu tự viết ở chế độ demo; nhạc thật chưa có nguồn lời nên nút Lời đang ẩn. Mẫu bấm thử: [`giao-dien/loi-bai-hat.html`](giao-dien/loi-bai-hat.html).
+Chạy với nhạc thật; các ảnh dưới chụp ở chế độ demo nên lời là mẫu tự viết. Mẫu bấm thử: [`giao-dien/loi-bai-hat.html`](giao-dien/loi-bai-hat.html).
 
 | Đang hát | Câu dài | Dạo nhạc |
 | --- | --- | --- |
@@ -215,7 +215,7 @@ Dữ liệu lấy từ YouTube Music, tải sẵn từ lúc panel khởi động
 - Con thuyền là vị trí trong bài, kéo để tua.
 - Đang mở lời và đang phát thì không vào màn chờ. Tạm dừng thì vẫn nghỉ như thường.
 - Đang mở lời mà chuyển sang bài không có lời thì hiện "Bài này không có lời".
-- Lời lấy qua `lyrics_now()`; nối nguồn thật thì chỉ thay `lyrics.c`. Tối đa 200 câu, 400 dòng.
+- Lời lấy qua `lyrics_now()`: [LRCLIB hoặc YouTube Music](kien-truc.md#nhạc), ở demo là lời mẫu. Đang tải thì hiện "Đang tìm lời". Tối đa 200 câu, 400 dòng.
 
 ### Hệ thống
 
@@ -520,7 +520,7 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 | Lịch | `lunar.c` (âm lịch, can chi, ngày lễ), `calendar_screen.c` | xong |
 | Nhạc, tìm bài | `music.c`, `music_search.c`; nối trình phát ở `music_data.c` | xong |
 | Khám phá, danh sách nhạc | `music_explore.c`, `music_list.c`; thanh đang phát, đĩa và bìa ở `music_parts.c` | xong; dữ liệu thật và mẫu ở `library.c` |
-| Lời bài hát | `lyrics_screen.c`; lời ở `lyrics.c` | xong phần giao diện, lời là dữ liệu mẫu |
+| Lời bài hát | `lyrics_screen.c`; lời ở `lyrics.c` | xong |
 | Trả lời bằng hình | `answer.c` | xong, mới được gọi từ demo |
 | Kịch bản demo | `demo.c` | bật bằng `VELA_DEMO` |
 | Xin chào, mã đăng ký, xong | `setup.c`; mảnh dùng chung ở `setup_parts.c` | xong |

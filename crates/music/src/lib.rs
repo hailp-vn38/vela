@@ -6,6 +6,8 @@ mod error;
 mod explore;
 mod innertube;
 #[cfg(feature = "player")]
+mod lyrics;
+#[cfg(feature = "player")]
 mod player;
 mod types;
 
@@ -25,6 +27,8 @@ pub use types::{
 pub use cover::fetch_cover;
 #[cfg(feature = "player")]
 pub use explore::{Explore, Sleeve, explore, tracks};
+#[cfg(feature = "player")]
+pub use lyrics::{LyricLine, Lyrics, lyrics};
 #[cfg(feature = "player")]
 pub use player::{MusicIo, PCM_RATE, PcmOut, disabled, spawn};
 

@@ -1,6 +1,7 @@
 #include "lyrics.h"
 #include "demo.h"
 #include "home_data.h"
+#include "song_lyrics.h"
 #include <string.h>
 
 /* Lời mẫu, tự viết */
@@ -19,10 +20,27 @@ static const lyric_t PHO[] = {
     { 0, "Phố sau mưa" }, { 0, "Trời trong lại" }, { 0, "Mình đi thêm một vòng thôi" }, { 0, "Phố sau mưa" }, { 0, "Đừng về vội" }, { 0, "Để chuyện cũ kịp khô rồi" },
 };
 
+static song_lyrics_t song;
+
+static const lyrics_t *song_words(void)
+{
+    static lyric_t line[SONG_LINES];
+    static lyrics_t all[2];                   /* thay nhau, để lời mới là con trỏ mới */
+    static unsigned seen, turn;
+    if (song_lyrics_get(&song, &seen)) {
+        for (int i = 0; i < song.n; i++) line[i] = (lyric_t){ song.line[i].at, song.line[i].text };
+        all[++turn % 2] = (lyrics_t){ song.timed, line, song.n };
+    }
+    return song.n ? &all[turn % 2] : NULL;
+}
+
+bool lyrics_loading(void) { return !demo_on() && song.loading; }
+
 const lyrics_t *lyrics_now(void)
 {
+    if (!demo_on()) return song_words();
     static const lyrics_t TIMED = { true, VINH, sizeof(VINH) / sizeof(*VINH) }, PLAIN = { false, PHO, sizeof(PHO) / sizeof(*PHO) };
-    if (!demo_on() || !home_data.music.on) return NULL;
+    if (!home_data.music.on) return NULL;
     if (!strcmp(home_data.music.title, "Đêm trên vịnh")) return &TIMED;
     return strcmp(home_data.music.title, "Phố sau mưa") ? NULL : &PLAIN;
 }

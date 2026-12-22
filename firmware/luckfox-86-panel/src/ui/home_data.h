@@ -16,6 +16,8 @@ typedef struct {
 /* Lệnh điều khiển nhạc từ các nút */
 typedef enum { MUSIC_PAUSE, MUSIC_NEXT, MUSIC_PREV, MUSIC_SHUFFLE, MUSIC_REPEAT, MUSIC_SEEK } music_cmd_t;
 int music_played(void);                       /* đã phát bao nhiêu giây */
+int music_played_ms(void);                    /* như trên, tính bằng mili giây, tăng đều để chạy hình */
+void music_seek_ms(int ms);
 void music_command(music_cmd_t cmd, int at);  /* at: giây, cho MUSIC_SEEK */
 void music_sync(void);                        /* chép trạng thái của player.h vào home_data ngay, không đợi nhịp */
 void music_init(void);

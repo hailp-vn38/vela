@@ -53,6 +53,13 @@ enum Command {
         kind: Kind,
         id: String,
     },
+    /// Lời của một bài. `seconds` phải là độ dài thật, để chọn đúng bản thu.
+    Lyrics {
+        id: String,
+        title: String,
+        artist: String,
+        seconds: u64,
+    },
     /// `at`: giây.
     Play {
         id: String,
@@ -61,8 +68,9 @@ enum Command {
     },
     Pause,
     Resume,
+    /// `at`: giây, có thể lẻ.
     Seek {
-        at: u64,
+        at: f64,
     },
     Stop,
 }
@@ -106,13 +114,20 @@ enum Event<'a> {
         id: &'a str,
         tracks: Vec<Found>,
     },
-    /// Mỗi lần số giây đổi: đang phát, hoặc vừa tua.
+    /// Mỗi lần số giây đổi: đang phát, hoặc vừa tua. `ms`: vị trí chính xác, tính bằng mili giây.
     Position {
         id: &'a str,
         at: u64,
+        ms: u64,
     },
     Ended {
         id: &'a str,
+    },
+    /// Không có lời thì `lines` rỗng. `timed`: các câu có mốc thời gian.
+    Lyrics {
+        id: &'a str,
+        timed: bool,
+        lines: Vec<Line>,
     },
     /// Bìa của bài đang mở đã nằm ở `path`: 292×292 điểm, mỗi điểm 4 byte B, G, R, 0xff.
     /// Bìa sau ghi đè lên cùng tệp. Không tải được thì không có sự kiện này.
@@ -124,7 +139,7 @@ enum Event<'a> {
         id: &'a str,
         reason: String,
     },
-    /// Lệnh sai, hoặc `search`, `radio`, `explore`, `open` hỏng: tên lệnh đứng đầu `message`.
+    /// Lệnh sai, hoặc `search`, `radio`, `explore`, `open`, `lyrics` hỏng: tên lệnh đứng đầu `message`.
     Error {
         message: String,
     },
@@ -136,6 +151,13 @@ struct Found {
     title: String,
     artist: String,
     seconds: Option<u64>,
+}
+
+/// `at`: mili giây; `text` rỗng là đoạn dạo nhạc.
+#[derive(Serialize)]
+struct Line {
+    at: u64,
+    text: String,
 }
 
 /// Một bìa trên kệ. `art`: ảnh 320×320, mỗi điểm 4 byte B, G, R, 0xff; `color`: màu nền hợp với ảnh.
@@ -205,7 +227,8 @@ impl Current {
             Command::Search { .. }
             | Command::Radio { .. }
             | Command::Explore
-            | Command::Open { .. } => return None,
+            | Command::Open { .. }
+            | Command::Lyrics { .. } => return None,
             Command::Play { id, at } => {
                 self.generation += 1;
                 self.id = id;
@@ -217,7 +240,9 @@ impl Current {
             }
             Command::Pause => MusicCommand::Pause,
             Command::Resume => MusicCommand::Resume,
-            Command::Seek { at } => MusicCommand::Seek(Duration::from_secs(at)),
+            Command::Seek { at } => {
+                MusicCommand::Seek(Duration::try_from_secs_f64(at).unwrap_or_default())
+            }
             Command::Stop => MusicCommand::Stop,
         })
     }
@@ -261,9 +286,15 @@ impl Current {
             return None;
         }
         self.shown = now;
+        let late = if clock.playing {
+            clock.at.elapsed()
+        } else {
+            Duration::ZERO
+        };
         Some(Event::Position {
             id: &self.id,
             at: now.1,
+            ms: (clock.position + late).as_millis() as u64,
         })
     }
 }
@@ -359,6 +390,35 @@ async fn open(catalog: Arc<Catalog>, covers: Covers, kind: Kind, id: String) {
     });
 }
 
+async fn lyrics(
+    catalog: Arc<Catalog>,
+    http: reqwest::Client,
+    id: String,
+    title: String,
+    artists: String,
+    seconds: u64,
+) {
+    let artist = artists.split(", ").next().unwrap_or("");
+    let (track, duration) = (id.as_str().into(), Duration::from_secs(seconds));
+    match music::lyrics(&catalog, &http, &track, &title, artist, duration).await {
+        Ok(found) => {
+            let found = found.unwrap_or_default();
+            let line = |line: music::LyricLine| Line {
+                at: line.at.as_millis() as u64,
+                text: line.text,
+            };
+            emit(&Event::Lyrics {
+                id: &id,
+                timed: found.timed,
+                lines: found.lines.into_iter().map(line).collect(),
+            });
+        }
+        Err(error) => emit(&Event::Error {
+            message: format!("lyrics: {error}"),
+        }),
+    }
+}
+
 async fn search(catalog: Arc<Catalog>, covers: Covers, query: String) {
     match catalog.search(&query, SearchKind::Songs).await {
         Ok(items) => emit(&Event::Results {
@@ -438,6 +498,7 @@ async fn main() -> std::io::Result<()> {
     let catalog = Arc::new(Catalog::new(http.clone(), cache_dir.clone()));
     let covers = Covers::default();
     let mut covering: Option<tokio::task::JoinHandle<()>> = None;
+    let mut reading: Option<tokio::task::JoinHandle<()>> = None;
     let MusicIo {
         commands,
         mut events,
@@ -470,6 +531,15 @@ async fn main() -> std::io::Result<()> {
                 }
                 Some(Command::Open { kind, id }) => {
                     tokio::spawn(open(Arc::clone(&catalog), covers.clone(), kind, id));
+                }
+                Some(Command::Lyrics { id, title, artist, seconds }) => {
+                    if let Some(old) = reading.take() {
+                        old.abort(); // chỉ bài đang phát mới cần lời
+                    }
+                    let (catalog, http) = (Arc::clone(&catalog), http.clone());
+                    reading = Some(tokio::spawn(lyrics(
+                        catalog, http, id, title, artist, seconds,
+                    )));
                 }
                 Some(command) => {
                     if let Command::Play { id, .. } = &command {
@@ -561,7 +631,11 @@ mod tests {
         };
         assert!(matches!(
             current.position(&clock),
-            Some(Event::Position { id: "a", at: 3 })
+            Some(Event::Position {
+                id: "a",
+                at: 3,
+                ms: 3100,
+            })
         ));
         clock.position = Duration::from_millis(3900);
         assert!(current.position(&clock).is_none());

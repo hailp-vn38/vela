@@ -85,6 +85,10 @@ Giao thức đầy đủ: [websocket-protocol-v1](../../../docs/reference/websoc
 - Đứt mạng giữa bài thì mở lại một lần đúng chỗ đang nghe. YouTube trả 403 thì thử lại một lần sau 1,5 giây, vẫn vậy thì báo lỗi và không nhảy bài.
 - Kho nhạc (`src/audio/music_catalog.c`): lệnh `explore` lấy gợi ý, bảng xếp hạng và nghệ sĩ; `open` lấy các bài của một danh sách, tối đa 50. `src/ui/library.c` đổi chúng thành các kệ cho giao diện.
 - Ảnh do `music-player` tải, giải mã và ghi ra tệp điểm ảnh thô trong thư mục cache: `cover.raw` 292×292 cho đĩa, `art/*.raw` 320×320 cho kệ. Panel không giải mã JPEG.
+- Lời bài hát (`src/audio/song_lyrics.c`): mỗi khi một bài bắt đầu, `player.c` gửi lệnh `lyrics`. Có mốc thời gian thì lấy từ LRCLIB (`lrclib.net`, nhận tên bài, ca sĩ và độ dài), không có thì lấy chữ thuần của YouTube Music, rồi tới chữ thuần của LRCLIB. `src/ui/lyrics.c` đưa cho màn lời, dùng:
+  - `song_lyrics_get()`: các câu, `n` là 0 khi không có lời hoặc chưa tải xong (`loading`). Đổi bài là lời cũ mất ngay. Câu rỗng là đoạn dạo nhạc.
+  - `player_ms()`: vị trí trong bài tới mili giây.
+  - `player_seek_ms()`: tua tới đúng đầu một câu.
 - `player_hold()`: phiên thoại và chuông báo giữ loa, nhạc im và loa đóng hẳn. Hết người giữ thì phát tiếp.
 - **Đang phát nhạc thì micro tắt**, vì hai chiều phải cùng tần số và chưa có khử vọng. Nút micro tự hiện ra để chạm.
 - Nhờ mở nhạc trong phiên thoại thì đọc xong câu trả lời là hết phiên, để nhạc có loa. Có nhạc đang chờ mà không ai nói trong 15 giây thì phiên cũng kết thúc.
