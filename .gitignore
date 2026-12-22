@@ -18,6 +18,7 @@ models/
 /data/
 /skills/
 /crates/vela-server/skills/
+/crates/vela-server/data/
 
 # Vue Admin local build and development state.
 /apps/admin-web/node_modules/
