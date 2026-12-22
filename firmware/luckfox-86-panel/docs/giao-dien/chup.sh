@@ -1,5 +1,5 @@
 #!/bin/bash
-# Xuất lại toàn bộ ảnh từ mau.html, thiet-lap-cho.html, nhac-loi.html, ba-man.html, thoi-tiet.html, hen-gio.html, loi-nhac.html, lich.html, he-thong.html và kham-pha.html (cần Chrome và mạng để tải font icon). Dùng:
+# Xuất lại toàn bộ ảnh từ mau.html, thiet-lap-cho.html, nhac-loi.html, ba-man.html, thoi-tiet.html, hen-gio.html, loi-nhac.html, lich.html, he-thong.html, kham-pha.html và loi-bai-hat.html (cần Chrome và mạng để tải font icon). Dùng:
 #   docs/giao-dien/chup.sh            tất cả
 #   docs/giao-dien/chup.sh anh/do     chỉ các ảnh có tên bắt đầu như vậy
 set -u
@@ -20,6 +20,7 @@ one() {
     case "$1" in anh/7*) page=lich.html ;; esac
     case "$1" in anh/8*) page=he-thong.html ;; esac
     case "$1" in anh/9*|nen/bia*) page=kham-pha.html ;; esac
+    case "$1" in anh/a*) page=loi-bai-hat.html ;; esac
     case "$1" in nen/thuyen) size=90,90 ;; nen/hg-thuyen) size=132,132 ;; nen/nl-chuong) size=264,264 ;; nen/nl-dong-ho) size=250,250 ;; nen/nl-song1) size=720,30 ;; nen/nl-song2) size=720,26 ;; nen/doi1) size=720,206 ;; nen/doi2) size=220,76 ;; nen/bia-nho*) size=216,216 ;; nen/bia*) size=320,320 ;; esac
     out="$p.png"
     "$CHROME" --headless=new --user-data-dir="$p" --hide-scrollbars --force-device-scale-factor=1 --window-size=$size --default-background-color=00000000 \
@@ -133,6 +134,12 @@ anh/96-danh-sach-cuon i=1&ds&cuon=300
 anh/97-danh-sach-nghe-si tab=2&i=1&ds&im
 anh/98-nhac-co-danh-sach phat
 anh/99-kham-pha-loi loi&im
+anh/a1-loi at=65
+anh/a2-loi-cau-dai at=80&mau=1
+anh/a3-loi-dao-nhac at=50&mau=2
+anh/a4-loi-dang-keo at=65&keo=300
+anh/a5-loi-khong-moc at=100&tho&mau=3
+anh/a6-nhac-co-loi phat&at=65
 anh/do-chinh canh=dusk&tatwake&do
 anh/do-nhac man=music&do
 anh/do-cai-dat man=set&do

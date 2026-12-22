@@ -62,7 +62,7 @@ Bản cho bo build bằng GCC ARM của Debian với `-static`, nên không cầ
 | `VELA_SERVER=host:cổng` | mọi bản | thay địa chỉ server đã lưu |
 | `VELA_METEO=máy:cổng` | mọi bản | gọi máy này thay cho Open-Meteo, để thử mất mạng hoặc số liệu giả |
 | `VELA_MUSIC_PLAYER=đường dẫn` | mọi bản | chạy file này thay cho `music-player`, ví dụ `tests/fake_music_player.py` khi không có mạng |
-| `VELA_OPEN=music\|music-search\|music-explore\|settings\|system\|wifi\|server\|setup\|apps\|pins\|pick\|weather\|place\|timer\|calendar\|reminder` | sim, bo | mở thẳng một màn |
+| `VELA_OPEN=music\|music-search\|music-explore\|music-lyrics\|settings\|system\|wifi\|server\|setup\|apps\|pins\|pick\|weather\|place\|timer\|calendar\|reminder` | sim, bo | mở thẳng một màn |
 | `VELA_WIFI_PW=1` | sim, bo | vào màn Wi-Fi là mở luôn ô mật khẩu |
 | `VELA_DEVICE_ID` | sim, test | thay Device ID |
 | `VELA_TAP=1` | sim | tự chạm nút lúc khởi động |

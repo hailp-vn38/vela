@@ -1,6 +1,7 @@
 /* Màn nhạc: nền theo màu bài hát, đĩa lớn tràn mép, tên bài, thanh tua và hàng nút. Thiết kế: docs/giao-dien.md */
 #include "disc.h"
 #include "home_data.h"
+#include "lyrics.h"
 #include "music_parts.h"
 #include "screens.h"
 #include "widgets.h"
@@ -14,7 +15,7 @@
 #define BAR_W 640
 #define OFF 128                               /* xáo trộn, lặp: mờ khi tắt */
 
-static lv_obj_t *page, *disc, *title, *artist, *progress, *knob, *clock_lbl, *play, *shuffle, *repeat, *mic_btn;
+static lv_obj_t *page, *disc, *title, *artist, *progress, *knob, *clock_lbl, *play, *shuffle, *repeat, *mic_btn, *words_btn;
 static int seek = -1;                         /* giây đang kéo tới; -1: không kéo */
 static lv_timer_t *timer;
 static uint32_t *px;
@@ -47,6 +48,7 @@ static void tick(lv_timer_t *t)
     set_text(title, home_data.music.title);
     set_text(artist, home_data.music.artist);
     show_progress();
+    show(words_btn, lyrics_now());
     set_text(play, icon_utf8(home_data.music.paused ? "play" : "pause"));
     lv_obj_set_style_text_color(play, lv_color_hex(color), 0);
     lv_obj_set_style_text_opa(shuffle, home_data.music.shuffle ? LV_OPA_COVER : OFF, 0);
@@ -55,6 +57,7 @@ static void tick(lv_timer_t *t)
 
 static void back(lv_event_t *e) { (void)e; screen_back(); }
 static void queue(lv_event_t *e) { (void)e; const album_t *a = library_playing(); if (a) list_open(a); }
+static void open_lyrics(lv_event_t *e) { (void)e; if (lyrics_now()) screen_open(&screen_lyrics); }
 static void find(lv_event_t *e) { (void)e; screen_open(&screen_music_search); }
 
 static lv_obj_t *bar(uint32_t c, lv_opa_t opa)
@@ -135,6 +138,15 @@ static void create(lv_obj_t *root)
     lv_image_set_src(disc, &dsc);
     lv_obj_set_pos(disc, PIC_X, 0);
     music_label(disc, 490 - PIC_X, 164, 146, 100);
+    lv_obj_add_flag(disc, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(disc, open_lyrics, LV_EVENT_CLICKED, NULL);
+    words_btn = box(page, 136, 68, lv_color_hex(0x1a1530));      /* chỉ hiện khi bài có lời */
+    lv_obj_set_pos(words_btn, 40, 336);
+    lv_obj_set_style_radius(words_btn, 34, 0);
+    lv_obj_set_style_opa(words_btn, LV_OPA_50, LV_STATE_PRESSED);
+    lv_obj_add_event_cb(words_btn, open_lyrics, LV_EVENT_CLICKED, NULL);
+    lbl(words_btn, icon_font(36), ink, 22, 16, icon_utf8("format-quote-close"));
+    lbl(words_btn, fonts_make(28), ink, 66, (68 - fonts_make(28)->line_height) / 2, "Lời");
     lv_font_t *big = fonts_make(72);
     title = text_at(page, big, ink, 40, 488, "");
     lv_obj_set_style_text_letter_space(title, -2, 0);

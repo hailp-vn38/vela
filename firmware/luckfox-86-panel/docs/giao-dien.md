@@ -13,6 +13,7 @@
 - Màn lịch: [`giao-dien/lich.html`](giao-dien/lich.html), vuốt thử được bằng chuột.
 - Màn lời nhắc: [`giao-dien/loi-nhac.html`](giao-dien/loi-nhac.html), chạm thử được bằng chuột.
 - Khám phá và danh sách nhạc: [`giao-dien/kham-pha.html`](giao-dien/kham-pha.html), kéo và chạm thử được bằng chuột.
+- Lời bài hát: [`giao-dien/loi-bai-hat.html`](giao-dien/loi-bai-hat.html), kéo và chạm thử được bằng chuột.
 - Chuyển màn: [`giao-dien/chuyen-man.html`](giao-dien/chuyen-man.html), chạm thử được bằng chuột.
 - Ảnh trong [`giao-dien/anh/`](giao-dien/anh) đúng tỉ lệ 1:1 với màn hình, dùng để so với ảnh chụp từ sim hoặc bo.
 - Ảnh và tài liệu lệch nhau thì theo `mau.html`. Sửa mẫu xong chạy `docs/giao-dien/chup.sh` để xuất lại ảnh.
@@ -194,6 +195,27 @@ Dữ liệu lấy từ YouTube Music, tải sẵn từ lúc panel khởi động
 - **Danh sách:** chạm một bài để phát. Bài đang phát có nền sáng. Cuộn thì phần đầu thu lại còn tên.
 - Thanh đang phát cao 84 ở đáy hai màn, chạm để mở màn nhạc; không có nhạc thì ẩn.
 - [Màn nhạc](giao-dien/anh/98-nhac-co-danh-sach.png) thêm nút ở x = 624 để xem danh sách đang phát, micro dời sang x = 184. Bài phát từ ô tìm kiếm, giọng nói, hoặc bài nối thêm sau khi hết danh sách thì không có danh sách, nên giữ như cũ.
+
+### Lời bài hát
+
+Đã có trong firmware, hiện chỉ chạy với lời mẫu tự viết ở chế độ demo; nhạc thật chưa có nguồn lời nên nút Lời đang ẩn. Mẫu bấm thử: [`giao-dien/loi-bai-hat.html`](giao-dien/loi-bai-hat.html).
+
+| Đang hát | Câu dài | Dạo nhạc |
+| --- | --- | --- |
+| ![](giao-dien/anh/a1-loi.png) | ![](giao-dien/anh/a2-loi-cau-dai.png) | ![](giao-dien/anh/a3-loi-dao-nhac.png) |
+
+| Đang kéo xem | Bài không có mốc thời gian | Nút Lời ở màn nhạc |
+| --- | --- | --- |
+| ![](giao-dien/anh/a4-loi-dang-keo.png) | ![](giao-dien/anh/a5-loi-khong-moc.png) | ![](giao-dien/anh/a6-nhac-co-loi.png) |
+
+- Thử trên sim: `VELA_DEMO=mua,nhac VELA_OPEN=music-lyrics`. Bài đầu có mốc, bấm bài kế là bài không có mốc, bấm lần nữa là bài không có lời.
+- Mở bằng nút Lời hoặc chạm đĩa ở màn nhạc. Chạm đĩa nhỏ hoặc nút quay lại để về. Bài không có lời thì không có nút.
+- Mốc thời gian có hay không tùy bài. **Có mốc:** câu đang hát đứng yên một chỗ, màu nhấn của bài phủ dần theo lời; đoạn dạo nhạc là ba chấm sáng dần. **Không có mốc:** mọi câu sáng như nhau và tự cuộn chậm theo thời gian bài, không tô câu nào.
+- Kéo dọc để xem trước, 4 giây sau tự về câu đang hát; nút "Đang hát" để về ngay. Bài có mốc thì chạm một câu để hát từ câu đó.
+- Con thuyền là vị trí trong bài, kéo để tua.
+- Đang mở lời và đang phát thì không vào màn chờ. Tạm dừng thì vẫn nghỉ như thường.
+- Đang mở lời mà chuyển sang bài không có lời thì hiện "Bài này không có lời".
+- Lời lấy qua `lyrics_now()`; nối nguồn thật thì chỉ thay `lyrics.c`. Tối đa 200 câu, 400 dòng.
 
 ### Hệ thống
 
@@ -498,6 +520,7 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 | Lịch | `lunar.c` (âm lịch, can chi, ngày lễ), `calendar_screen.c` | xong |
 | Nhạc, tìm bài | `music.c`, `music_search.c`; nối trình phát ở `music_data.c` | xong |
 | Khám phá, danh sách nhạc | `music_explore.c`, `music_list.c`; thanh đang phát, đĩa và bìa ở `music_parts.c` | xong; dữ liệu thật và mẫu ở `library.c` |
+| Lời bài hát | `lyrics_screen.c`; lời ở `lyrics.c` | xong phần giao diện, lời là dữ liệu mẫu |
 | Trả lời bằng hình | `answer.c` | xong, mới được gọi từ demo |
 | Kịch bản demo | `demo.c` | bật bằng `VELA_DEMO` |
 | Xin chào, mã đăng ký, xong | `setup.c`; mảnh dùng chung ở `setup_parts.c` | xong |
