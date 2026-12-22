@@ -410,7 +410,7 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 ### Phụ đề
 
 - Lời đáp hiện dần từng chữ từ trái sang phải. Chữ vượt x = 660 thì cả dòng trượt sang trái 0,28 giây, chữ mới luôn ở mép phải.
-- Mẫu hiện 270 ms mỗi tiếng. Server chỉ gửi chữ theo câu (`tts:sentence_start`), không có mốc từng chữ, nên firmware phải ước lượng và bắt lại nhịp ở đầu mỗi câu.
+- Mẫu hiện 270 ms mỗi tiếng. Server chỉ gửi chữ theo câu (`llm` với lời của LLM, `tts:sentence_start` với lời đọc thẳng), không có mốc từng chữ, nên firmware phải ước lượng và bắt lại nhịp ở đầu mỗi câu.
 - Chữ ASR chỉ tới sau khi nói xong câu, vì vậy lúc nghe chỉ có Orb phản ứng.
 
 ## 6. Gắn vào firmware

@@ -145,9 +145,13 @@ class Handler(socketserver.StreamRequestHandler):
                         violation("gửi dồn 32 gói trong %.3f s" % (times[31] - times[0]))
                 listening, speaking, late, turn = False, True, 0, turn + 1
                 self.text(type="stt", session_id='s"1', text="Câu hỏi %d" % turn)
-                self.text(type="tts", session_id='s"1', state="start")
-                self.text(type="tts", session_id='s"1', state="sentence_start", text="Trả lời")
-                self.text(type="tts", session_id='s"1', state="sentence_start", text="%d." % turn)
+                if turn == 1:                        # lời của LLM: đoạn đầu tới trước tts:start
+                    self.text(type="llm", session_id='s"1', text="Trả lời")
+                    self.text(type="tts", session_id='s"1', state="start")
+                    self.text(type="llm", session_id='s"1', text="%d." % turn)
+                else:                                # đọc thẳng: cả câu trong sentence_start
+                    self.text(type="tts", session_id='s"1', state="start")
+                    self.text(type="tts", session_id='s"1', state="sentence_start", text="Trả lời %d." % turn)
                 for _ in range(1 if turn == 1 and not slow else 4):
                     for p in heard:
                         self.send(2, p)

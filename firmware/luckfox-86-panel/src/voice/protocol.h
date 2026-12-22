@@ -8,7 +8,7 @@
 #define TEXT_MAX    2048
 #define SESSION_MAX 128
 
-typedef enum { MSG_IGNORED, MSG_HELLO, MSG_STT, MSG_TTS_START, MSG_TTS_SENTENCE, MSG_TTS_STOP, MSG_MCP } msg_type_t;
+typedef enum { MSG_IGNORED, MSG_HELLO, MSG_STT, MSG_LLM, MSG_TTS_START, MSG_TTS_SENTENCE, MSG_TTS_STOP, MSG_MCP } msg_type_t;
 typedef struct { msg_type_t type; char session_id[SESSION_MAX]; char text[TEXT_MAX]; } msg_t;
 
 typedef struct { char ws_url[400]; char token[512]; char code[32]; } ota_t;

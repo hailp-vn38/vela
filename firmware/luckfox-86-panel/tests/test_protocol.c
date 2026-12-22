@@ -29,6 +29,8 @@ static void messages(void)
     msg_t m;
     msg_parse("{\"type\":\"stt\",\"session_id\":\"x\",\"text\":\"xin chào\"}", &m);
     CHECK(m.type == MSG_STT && !strcmp(m.text, "xin chào") && !strcmp(m.session_id, "x"));
+    msg_parse("{\"type\":\"llm\",\"text\":\"câu một\"}", &m);
+    CHECK(m.type == MSG_LLM && !strcmp(m.text, "câu một"));
     msg_parse("{\"type\":\"tts\",\"state\":\"stop\"}", &m);
     CHECK(m.type == MSG_TTS_STOP);
     msg_parse("{\"type\":\"mcp\",\"payload\":{}}", &m);

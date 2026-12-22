@@ -37,6 +37,7 @@ typedef struct {
     char id[SESSION_MAX];
     bool discard;                 /* đã ngắt lời: bỏ audio của lượt cũ tới khi có tts:stop */
     bool resume;                  /* lượt đọc đã xong phía server, chờ loa phát hết rồi nghe tiếp */
+    bool replying;                /* lượt này đã có dòng lời đáp */
     time_t last_activity;
     int quiet_limit;
 } session_t;
@@ -193,6 +194,13 @@ static bool listen_again(session_t *s)
     return true;
 }
 
+/* Lời của LLM tới bằng llm, đoạn đầu trước cả tts:start; lời đọc thẳng tới bằng tts:sentence_start */
+static void open_reply(session_t *s)
+{
+    if (!s->replying) model_add(false, "");
+    s->replying = true;
+}
+
 /* false = mất kết nối */
 static bool on_text(session_t *s)
 {
@@ -204,21 +212,25 @@ static bool on_text(session_t *s)
     case MSG_STT:
         if (enroll_code(m.text, code, sizeof(code))) { model_link(LINK_CODE, code); checking = true; break; }
         s->quiet_limit = QUIET_LIMIT_S;
+        s->replying = false;
         model_add(true, m.text);
         model_state(VOICE_THINKING);          /* micro vẫn gửi: nếu lượt lỗi, server đã tự nghe lại */
         break;
     case MSG_TTS_START:
         mic_set(MIC_OFF);
         s->discard = s->resume = false;
-        model_add(false, "");
+        open_reply(s);
         model_state(VOICE_SPEAKING);
         break;
+    case MSG_LLM:
     case MSG_TTS_SENTENCE:
-        if (!s->discard) model_append(m.text);
+        if (s->discard) break;
+        open_reply(s);
+        model_append(m.text);
         break;
     case MSG_TTS_STOP:
         speaker_end();
-        s->discard = false;
+        s->discard = s->replying = false;
         s->resume = true;
         break;
     case MSG_MCP: return send_reply(s, mcp_handle((char *)s->ws.buf));

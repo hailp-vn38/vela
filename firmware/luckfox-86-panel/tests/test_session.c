@@ -99,6 +99,8 @@ int main(void)
     check(voice_lines(lines) == 2 && !strcmp(lines[0].text, "Câu hỏi 1") && !strcmp(lines[1].text, "Trả lời 1."), "nội dung hội thoại");
 
     reach(VOICE_SPEAKING, "đọc lượt 2");
+    for (int i = 0; i < 200 && (voice_lines(lines) < 4 || !lines[3].text[0]); i++) usleep(1000);
+    check(voice_lines(lines) == 4 && !strcmp(lines[3].text, "Trả lời 2."), "nội dung đọc thẳng");
     voice_tap();
     reach(VOICE_LISTENING, "nghe lại sau khi ngắt lời");
     voice_tap();

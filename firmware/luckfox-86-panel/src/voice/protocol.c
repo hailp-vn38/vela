@@ -52,6 +52,7 @@ void msg_parse(const char *json, msg_t *m)
     const char *type = str(o, "type");
     if (!strcmp(type, "hello")) m->type = MSG_HELLO;
     else if (!strcmp(type, "stt")) m->type = MSG_STT;
+    else if (!strcmp(type, "llm")) m->type = MSG_LLM;
     else if (!strcmp(type, "mcp")) m->type = MSG_MCP;
     else if (!strcmp(type, "tts")) m->type = tts_type(str(o, "state"));
     snprintf(m->session_id, sizeof(m->session_id), "%s", str(o, "session_id"));

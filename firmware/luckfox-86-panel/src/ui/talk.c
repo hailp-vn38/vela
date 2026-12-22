@@ -86,8 +86,9 @@ static void sync_lines(bool new_turn)
     int n = voice_lines(lines);
     if (new_turn) { first_id = n ? lines[n - 1].id : 0; asked[0] = 0; clear_run(); }
     for (int i = 0; i < n; i++) {
-        const voice_line_t *l = &lines[i];
+        voice_line_t *l = &lines[i];
         if (l->id <= first_id) continue;
+        for (char *c = l->text; (c = strpbrk(c, "\r\n\t")); ) *c = ' ';     /* khung chỉ có một dòng */
         if (l->from_user) { lv_strcpy(asked, l->text); continue; }
         if (l->id != reply_id) { reply_id = l->id; clear_run(); }
         if (!strcmp(reply, l->text)) continue;
