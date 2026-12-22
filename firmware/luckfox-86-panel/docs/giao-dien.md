@@ -372,7 +372,7 @@ stateDiagram-v2
 | Trạng thái firmware | Orb (màu chính, màu phụ) | Dòng nhỏ | Dòng lời đáp |
 | --- | --- | --- | --- |
 | `VOICE_IDLE` | ẩn | ẩn | ẩn |
-| `VOICE_LISTENING` | `#8fd3ff`, `#ff8d5c` | "Đang nghe" | trống, hoặc phần còn lại của lời đáp vừa đọc |
+| `VOICE_LISTENING` | `#8fd3ff`, `#ff8d5c` | trống, chỉ có Orb | trống, hoặc phần còn lại của lời đáp vừa đọc |
 | `VOICE_THINKING` | `#a78bff`, `#8fd3ff` | câu ASR | trống |
 | `VOICE_SPEAKING` | `#ff8d5c`, `#ffc15a` | câu ASR | lời đáp |
 

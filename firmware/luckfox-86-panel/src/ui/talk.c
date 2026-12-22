@@ -57,7 +57,7 @@ static void sync_state(voice_state_t s)
     sync_lines(new_turn, s == VOICE_LISTENING && !cut);
     if (new_turn) cut = false;
     state = s;
-    lv_label_set_text(you, s == VOICE_CONNECTING ? "Đang kết nối" : s == VOICE_LISTENING ? "Đang nghe" : asked);
+    lv_label_set_text(you, s == VOICE_CONNECTING ? "Đang kết nối" : s == VOICE_LISTENING ? "" : asked);
     if (was == on) return;
     screensaver_hide();
     show(you, on);
