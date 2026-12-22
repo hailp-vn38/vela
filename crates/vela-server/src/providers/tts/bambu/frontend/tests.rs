@@ -201,7 +201,7 @@ fn short_sentences_are_read_with_their_neighbour() {
 #[test]
 fn long_pieces_are_cut_at_a_comma_within_the_limit() {
     let clause = "một hai ba bốn năm sáu bảy tám chín mười";
-    let text = vec![clause; 12].join(", ");
+    let text = [clause; 12].join(", ");
     let pieces = split_sentences(&text);
     assert!(pieces.len() > 1);
     assert!(pieces.iter().all(|piece| piece.chars().count() <= 400));

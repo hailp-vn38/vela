@@ -490,11 +490,10 @@ mod tests {
     /// Every event of one call, then the end of the upstream stream.
     fn stream(events: Vec<LlmEvent>) -> Vec<Frame> {
         let mut encoder = Encoder::new(meta());
-        let mut frames: Vec<Frame> = events
+        events
             .into_iter()
             .flat_map(|event| encoder.push(event))
-            .collect();
-        frames
+            .collect()
     }
 
     fn names(frames: &[Frame]) -> Vec<&'static str> {
