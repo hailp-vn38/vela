@@ -7,6 +7,15 @@
 ### Thêm
 - Tin tức: crate `news` thu thập RSS theo lịch (`news.sqlite` riêng), dịch tiêu đề qua LLM, xem chi tiết bài dạng Markdown qua browser role `News` (cache 7 ngày). REST `/api/admin/news/*` và page Tin tức trong admin web (danh sách, chi tiết, nguồn, chủ đề, settings, nút Làm mới ngay). Xem [Flow 18](docs/flows/18-news.md).
 - Tin tức: Settings chọn được LLM dùng để dịch trong các LLM chat ở config và database (`llm_provider`, mặc định là LLM mặc định của server).
+- Admin Web: Gateway Model có health ngay từ trạng thái lease (không cần traffic trước); dropdown provider hiện model đang chọn bị tắt hoặc thiếu tag kèm lý do và link sửa; tạo model ngoài preset phải xác nhận tags trước khi lưu.
+- Inference API: cảnh báo lúc khởi động khi bật `/v1` mà `llm_concurrency < 3`.
+
+### Thay đổi
+- LLM Gateway: stream đóng trước khi upstream báo xong là lỗi với mọi caller. Voice không lưu câu cụt; `/v1` trả frame lỗi trong stream, hoặc `502 upstream_error` trước byte đầu tiên và với request không stream.
+- Voice: Gateway Model có trần `first_byte`/`idle` 30 s và tổng 60 s; log `llm_stream_failed` ghi lý do cụ thể và `phase`.
+- Inference API: `/v1` dùng một chỗ `Background` của `LlmRuntime` (`429 rate_limited` khi hết chỗ, `503 model_unavailable` khi `llm_concurrency = 1`) và dừng stream khi vượt Request Limits của row. Account cần đăng nhập lại trả `503 model_unavailable`; pool cooldown trả `429` kèm `Retry-After`. Xem [Inference API](docs/api/inference-api.md).
+- Agent route: `max_output_tokens` bị giới hạn theo `max_tokens`/`context_limit_tokens` của Gateway Model, như Voice và `/v1`.
+- `llm-gateway`: interface public chỉ còn phần chat và vision; bỏ nhóm hàm ghim account không có caller (ADR 0156).
 
 ## [0.2.4] - 2026-12-08
 

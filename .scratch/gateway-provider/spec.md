@@ -90,8 +90,8 @@ Các quyết định Q5, Q6, Q7 trong tài liệu thiết kế đã chốt và �
 
 **Timeout (bước 10, Q5).**
 - `LlmRuntime` giữ `RequestLimits` thay cho một `Duration`. Provider không phải gateway giữ hành vi cũ (`first_byte = idle = max_total = timeout_ms`).
-- `materialize_gateway_model` tính limits của Voice = min(row, trần `Interactive`) cho `first_byte`/`idle`, và min(row, `timeout_ms`) cho `max_total`.
-- `run_operation` áp ba giới hạn; chỉ `TextDelta`/`ToolCall` tính là hoạt động. Hết giới hạn là `Failed { TimedOut }`. `first_byte` và `max_total` tính từ trước `provider.stream()`, nên gồm cả lấy lease, refresh và failover lúc mở stream. Ba giới hạn nằm ở một chỗ (một watchdog, ADR 0132): `tokio::time::timeout` bọc ngoài `run_operation` trong `start_with_permit` được thay bằng giới hạn trong `run_operation`, không để hai lớp.
+- `materialize_gateway_model` tính limits của Voice = min(row, trần `Interactive`) cho `first_byte`/`idle`, và min(row, `timeout_ms`, 60 s) cho `max_total`. Trần 60 s (`VOICE_MAX_TOTAL`) giữ user story 3 khi `timeout_ms` hoặc row cho phép lâu hơn.
+- `run_operation` áp ba giới hạn; chỉ `TextDelta`/`ToolCall` tính là hoạt động. Hết giới hạn là `Failed { TimedOut }`. `first_byte` và `max_total` tính từ trước `provider.stream()`, nên gồm cả lấy lease, refresh và failover lúc mở stream. Ba giới hạn nằm ở một chỗ (một watchdog, ADR 0132): `tokio::time::timeout` bọc ngoài `run_operation` trong `start_with_permit` được thay bằng giới hạn trong `run_operation`, không để hai lớp. Việc chuyển event cho session (`route.send`, chờ khi hàng đợi Speech Segment đầy) cũng bị chặn bởi `max_total`, không bởi `idle`: chờ session không phải upstream im lặng, nhưng không được giữ permit quá trần tổng.
 - `LlmRuntime::invoke` (single-shot) dùng `max_total` của `RequestLimits` thay cho `self.timeout`.
 - Inference API dùng nguyên limits của row; watchdog nằm trong `InferenceStream`, `Activity` tính là hoạt động, hết giới hạn kết thúc stream bằng lỗi `Timeout`. Watchdog nằm trên `meter_llm`, nên timeout này không thành health signal của provider (chấp nhận: usage vẫn ghi `Failed`).
 
@@ -128,7 +128,7 @@ Các quyết định Q5, Q6, Q7 trong tài liệu thiết kế đã chốt và �
 **Luật gộp tham số (bước 6, Q2).**
 - Mọi caller dùng `effective_generation`; bỏ `verbatim_overrides` và `verbatim_generation`. Không dùng `enum CallIntent`.
 - Sau bước 9, `strict_completion` bỏ khỏi `CallMode` và luôn bật trong gateway (trừ `vision`, không stream). `CallMode` chỉ còn `force_reasoning`.
-- Hành vi duy nhất đổi: `max_output_tokens` của agent route bị giới hạn theo `max_tokens`/`context_limit_tokens` của row, như Voice và `/v1` đã bị.
+- Hành vi duy nhất đổi: `max_output_tokens` của agent route bị giới hạn theo `max_tokens`/`context_limit_tokens` của row, như Voice và `/v1` đã bị. `effective_generation` còn cắt `temperature_percent` ở 200 và bỏ `reasoning_effort` lạ, nhưng agent route không bao giờ gửi giá trị như thế (`llm_request` clamp `temperature` về 0–2.0 và `ReasoningEffort` chỉ có `low`/`medium`/`high`), nên hai tham số đó ra như trước.
 - Trước khi đổi: liệt kê các row agent route đang dùng có `max_tokens` hoặc `context_limit_tokens` đặt thấp có chủ ý; nếu có, nâng trần của row trước.
 
 **Agent route giữ đường riêng (bước 7, Q3: không làm).**

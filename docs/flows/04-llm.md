@@ -12,11 +12,13 @@ pub struct LlmRequest {
 
 Adapter concrete V1 là `openai`, build qua crate Rust `llm`: factory map typed config sang `LLMBackend::OpenAI` và `LLMBuilder`, rồi bridge `ChatMessage`, `chat_stream_with_tools(...)` và `StreamChunk` thành `LlmEvent`. SessionActor không import type của crate `llm` hay parse OpenAI JSON/SSE.
 
-`LlmRuntime` application-owned giữ provider shared, global semaphore và bounded route. Mỗi request là Tokio task theo Voice Session/generation, giữ permit từ runtime accept tới terminal event; timeout không reset bởi text delta. CancellationToken dừng polling/drop stream; terminal event không route được phải biến thành controlled failure, không silently drop.
+`LlmRuntime` application-owned giữ provider shared, global semaphore và bounded route. Mỗi request là Tokio task theo Voice Session/generation, giữ permit từ runtime accept tới terminal event. Request chạy dưới Request Limits (ADR 0132): `first_byte` và `max_total` tính từ trước khi mở stream, `idle` tính lại sau mỗi text delta hoặc tool call (`Activity` và `Usage` không gia hạn). Với `gateway:<ref>`, `first_byte` và `idle` tối đa 30 s, `max_total` tối đa 60 s; row chỉ làm chặt hơn. Provider khác giữ `first_byte = idle = max_total = timeout_ms`. Hết giới hạn là `Failed(timed_out)`. CancellationToken dừng polling/drop stream; terminal event không route được phải biến thành controlled failure, không silently drop.
 
 Khi hàng đợi Speech Segment đầy, SessionActor giữ tối đa một delta LLM đang xử lý dở và tạm ngừng đọc bounded route. Sau khi TTS lấy bớt segment, actor tiếp tục đúng vị trí ký tự còn lại; không hủy lượt hoặc bỏ câu chỉ vì TTS chậm hơn LLM. Route bounded truyền áp lực ngược tới LLM operation.
 
 Startup chỉ validate typed OpenAI config và build provider locally; không thực hiện network probe. DNS/TLS/auth/quota/model/5xx hay stream failure là `LlmEvent::Failed` của operation hiện tại, không làm server unavailable toàn cục.
+
+Stream kết thúc mà chưa có `Finished` là lỗi, không phải câu trả lời xong: lượt thất bại và câu cụt không được lưu như Delivered Assistant Response. Gateway Model báo lỗi này là `Transient` (log `gateway_stream_truncated` ghi chi tiết); provider khác kết thúc bằng `None` thì reason là `truncated`. Log `llm_stream_failed` ghi `reason` (`rate_limited`, `unauthorized`, `rejected`, `transient`, `timed_out`, `truncated`, `open_stream`, `stream`) và `phase` (`open` hoặc `stream`).
 
 ## 2. Flow không tool call
 
@@ -137,4 +139,6 @@ V1 không automatic retry logical LLM operation sau timeout/lỗi.
 - cancellation dừng downstream TTS request.
 - stale generation delta bị drop.
 - provider stream error -> actor kết thúc turn sạch sẽ.
+- stream đóng trước `Finished` -> turn thất bại, không lưu câu cụt.
+- quá `first_byte`/`idle`/`max_total` -> `Failed(timed_out)`; `Activity` không gia hạn `idle`.
 - Speaker Context chỉ xuất hiện trong System message của current turn; tool continuation giữ nguyên message đó.

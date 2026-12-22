@@ -107,7 +107,7 @@ Những phần đúng và cần giữ:
 3. **Usage của Inference API ghi hai nơi.** `inference_api_usage_hourly` ghi theo key và model (`UsageRecorder`). `llm_usage_hourly` ghi theo provider với `UsageSource::InferenceApi` (`meter_llm`).
 4. **Không retry ngoài gateway.** Failover giữa các account trong pool là việc của `GatewayLeases::run` (ADR 0156). Không caller nào thử lại hay đổi model.
 5. **Lỗi trước byte đầu tiên là HTTP status. Lỗi sau byte đầu tiên đi trong stream** (Committed Attempt, ADR 0160 mục 8).
-6. **Một câu trả lời chỉ được coi là xong khi upstream báo xong.** Stream của `GatewayLlmProvider` kết thúc bằng `Finished` hoặc `Err`, không bao giờ kết thúc im lặng. Hiện chưa đúng với Voice và Inference API (mục 2.1, bước 9).
+6. **Một câu trả lời chỉ được coi là xong khi upstream báo xong.** Stream của `GatewayLlmProvider` kết thúc bằng `Finished` hoặc `Err`, không bao giờ kết thúc im lặng. Voice, Inference API và agent route đều coi stream đóng trước `Finished` là lỗi (bước 9).
 
 ### 2.1. Hiện trạng cần biết
 
@@ -117,7 +117,7 @@ Các điểm dưới đây là trạng thái hiện tại, không phải invaria
 - **Inference API có giới hạn thời gian theo row.** Watchdog trong `InferenceStream` áp `config.resolved_limits()` của row (bước 10, phần Inference API). Hết giới hạn thì stream kết thúc bằng lỗi `Timeout`.
 - **Health của `gateway:<ref>` có hai nguồn.** Trên đường Voice và Inference API, nguồn duy nhất là `meter_llm`. Agent route ghi health riêng qua `Observers`.
 - **Catalog được đọc nhiều lần mỗi request.** `CatalogCache::models` đọc mọi row và alias để so fingerprint. `Gateway::open_chat` đọc lại row qua `served`. Model bị tắt giữa hai lần đọc trả `503 model_unavailable`, không phải `404` (bước 8).
-- **Stream bị cắt vẫn được tính là xong** với Voice và Inference API, trái với invariant 6 (bước 9).
+- **Stream bị cắt là lỗi với mọi caller** (bước 9). Adapter của `GatewayLlmProvider` phát `Err(Transient)` và ghi log `gateway_stream_truncated`. Voice ghi reason `transient`; `/v1` trả frame lỗi, hoặc `502 upstream_error` trước byte đầu tiên và với request không stream.
 
 ## 3. Bảng lỗi
 
@@ -137,7 +137,7 @@ Lỗi đi qua ba tầng: `GatewayCallError` → `LlmError` (`llm_gateway::llm_er
 | `Fatal`, timeout | `Failed`, `Timeout` | 502 `upstream_error` | |
 | Vượt giới hạn thời gian của row (watchdog của Inference API) | `Timeout` | 502 `upstream_error` | không (usage ghi `Failed`) |
 
-Voice không dùng bảng này. `run_operation` gộp mọi lỗi thành `LlmFailureReason::OpenStream` hoặc `Stream`, còn timeout tổng thì thành `TimedOut` (bước 11).
+Voice không dùng cột Inference API. `run_operation` map `LlmError` sang `LlmFailureReason` (`RateLimited`, `Unauthorized`, `Rejected`, `Transient`, `TimedOut`; `Failed` thành `OpenStream` hoặc `Stream` theo `phase`), stream trả `None` trước `Finished` thành `Truncated`, và vượt Request Limits thành `TimedOut` (bước 10, 11).
 
 Hai chỗ ADR 0160 không còn đúng vì ADR 0169 đã thay đổi:
 

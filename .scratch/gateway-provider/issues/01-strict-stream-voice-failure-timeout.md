@@ -27,7 +27,7 @@ Một stream của `gateway:<ref>` chỉ thành công khi upstream báo xong. Vo
 
 **Bước 10, phần Voice: timeout theo row có trần.**
 - `LlmRuntime` giữ `RequestLimits` thay `Duration`; provider khác: `first_byte = idle = max_total = timeout_ms`.
-- `materialize_gateway_model`: `first_byte`/`idle` = min(row, trần `TimeoutProfile::Interactive`), `max_total` = min(row, `config.timeout_ms`).
+- `materialize_gateway_model`: `first_byte`/`idle` = min(row, trần `TimeoutProfile::Interactive`), `max_total` = min(row, `config.timeout_ms`, 60 s).
 - `run_operation` áp ba giới hạn; chỉ `TextDelta`/`ToolCall` tính là hoạt động (`Activity` không). Hết giới hạn → `Failed { TimedOut }`.
 - `first_byte` và `max_total` tính từ trước `provider.stream()` (gồm lấy lease, refresh, failover lúc mở stream).
 - Một watchdog (ADR 0132): bỏ `tokio::time::timeout(timeout, run_operation(..))` trong `start_with_permit`, ba giới hạn nằm trong `run_operation`. Log timeout giữ event `llm_stream_failed` với reason `timed_out`.
@@ -64,3 +64,5 @@ scripts/agent-test.sh check
 - [ ] Provider LLM ngoài gateway vẫn pass test hiện có.
 
 ## Comments
+
+- Kiểm tra provider khác (trước khi coi `None` là lỗi): bridge crate `llm` phát `Finished` khi gặp `StreamChunk::Done` (`providers/llm/mod.rs`, `[DONE]` hoặc `finish_reason`); `stream_openai_request` (dùng bởi `openai` chat và `opencode_free`) phát `Finished` khi stream của bridge kết thúc sau khi đã có text hoặc tool call, và `Rejected` khi rỗng; `openai/responses.rs` phát `Finished` khi gặp `response.completed`. Không provider nào thành công mà kết thúc bằng `None`, nên không cần sửa.
