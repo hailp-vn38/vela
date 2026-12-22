@@ -8,8 +8,7 @@ const { t } = useI18n()
 
 <template>
   <section class="system-detail backup-page" data-testid="system-backup-page">
-    <SystemPageHeader number="01" :eyebrow="t('system.detail.backupEyebrow')"
-      :title="t('system.detail.backupTitle')" :description="t('system.detail.backupDescription')" />
+    <SystemPageHeader page="backup" :title="t('system.hub.backupTitle')" :description="t('system.detail.backupDescription')" />
     <DatabaseBackupCard />
   </section>
 </template>

@@ -8,8 +8,7 @@ const { t } = useI18n()
 
 <template>
   <section class="system-detail notifications-page" data-testid="notification-settings-page">
-    <SystemPageHeader number="05" :eyebrow="t('system.detail.notificationsEyebrow')"
-      :title="t('system.detail.notificationsTitle')" :description="t('system.detail.notificationsDescription')" />
+    <SystemPageHeader page="notifications" :title="t('system.deck.notifications')" :description="t('system.detail.notificationsDescription')" />
     <NotificationSettingsCard />
   </section>
 </template>

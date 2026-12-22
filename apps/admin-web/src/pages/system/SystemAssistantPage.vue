@@ -12,8 +12,7 @@ const settingsRef = ref<InstanceType<typeof AssistantDeviceSettings> | null>(nul
 
 <template>
   <section class="system-detail assistant-page" data-testid="system-assistant-page">
-    <SystemPageHeader number="02" :eyebrow="t('system.detail.assistantEyebrow')"
-      :title="t('system.detail.assistantTitle')" :description="t('system.detail.assistantDescription')">
+    <SystemPageHeader page="assistant" :title="t('system.deck.assistant')" :description="t('system.detail.assistantDescription')">
       <template #actions>
         <button type="button" class="sys-button" data-testid="assistant-refresh-btn" :disabled="settingsRef?.busy" @click="settingsRef?.reload()">
           <RefreshCcw class="size-3.5" aria-hidden="true" />{{ t('system.refresh') }}

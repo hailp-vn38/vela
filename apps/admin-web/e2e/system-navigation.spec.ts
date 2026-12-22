@@ -7,7 +7,7 @@ for (const detail of ['backup', 'assistant', 'security', 'transport', 'notificat
     await mockSystem(page)
     await page.goto('/system')
     await expect(page.locator('.telemetry-footer')).toHaveAttribute('data-live', 'true')
-    await expect(page.locator('.module-detail').first()).toContainText('Enabled')
+    await expect(page.locator('[data-system-card="assistant"] .module-detail')).toContainText('Enabled')
     const link = page.locator(`[data-system-card="${detail}"]`)
     await link.scrollIntoViewIfNeeded()
     const scrollTop = await page.evaluate(() => scrollY)

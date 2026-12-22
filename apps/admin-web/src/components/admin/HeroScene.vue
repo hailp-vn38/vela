@@ -2,7 +2,7 @@
 import AgentHeroScene from './AgentHeroScene.vue'
 
 /** Ambient illustrations, independent of API state: these are decoration, not telemetry. */
-export type HeroTheme = 'agents' | 'providers' | 'jobs' | 'devices' | 'speakers' | 'templates' | 'mcp' | 'artifacts' | 'gateway' | 'inference' | 'system'
+export type HeroTheme = 'agents' | 'providers' | 'jobs' | 'devices' | 'speakers' | 'templates' | 'mcp' | 'artifacts' | 'gateway' | 'inference'
 defineProps<{ theme: HeroTheme; surface?: boolean }>()
 
 const providerRoutes = [
@@ -137,14 +137,6 @@ const constellation = Array.from({ length: 12 }, (_, i) => ({ x: 70 + i * 45, y:
           class="inference-token" :style="{ '--phase': `${i * -0.18}s` }"
         />
       </template>
-      <template v-else-if="theme === 'system'">
-        <g v-for="(x, i) in [130, 320, 510]" :key="x" :style="{ '--phase': `${i * -1.3}s` }">
-          <rect :x="x - 52" y="94" width="104" height="72" rx="12" class="ambient-panel" />
-          <path :d="`M${x - 38} 132 h18 l8-14 12 29 10-20 9 5 h18`" pathLength="100" class="system-pulse" />
-          <circle :cx="x + 37" cy="107" r="3" class="ambient-dot" />
-        </g>
-        <path d="M182 130 H268 M372 130 H458" class="template-link" />
-      </template>
     </svg>
   </div>
 </template>
@@ -175,7 +167,7 @@ const constellation = Array.from({ length: 12 }, (_, i) => ({ x: 70 + i * 45, y:
 .hero-scene--surface .scene-drawing { opacity: 0.2; }
 .hero-scene--surface .scene-aura { background: radial-gradient(ellipse at 85% 35%, color-mix(in oklab, var(--primary) 12%, transparent), transparent 65%); }
 .hero-scene--surface :is(.ambient-line, .ambient-guide, .provider-trace, .job-track, .job-columns) { stroke: var(--primary); }
-.hero-scene--surface :is(.ambient-bright, .ambient-panel, .provider-signal, .job-flow, .job-station, .job-station-mark, .job-check, .system-pulse) { stroke: var(--primary); }
+.hero-scene--surface :is(.ambient-bright, .ambient-panel, .provider-signal, .job-flow, .job-station, .job-station-mark, .job-check) { stroke: var(--primary); }
 .hero-scene--surface :is(.ambient-dot, .voice-bar, .provider-terminal) { fill: var(--primary); }
 .scene-aura {
   position: absolute; inset: -20%;
@@ -258,7 +250,6 @@ const constellation = Array.from({ length: 12 }, (_, i) => ({ x: 70 + i * 45, y:
 .gateway-return .provider-signal { animation-direction: reverse; stroke: #e9caff; }
 .inference-token { fill: #b9fff0; transform-box: fill-box; transform-origin: center; animation: inference-stream 2.4s ease-in-out var(--phase) infinite; }
 @keyframes inference-stream { 0%, 100% { opacity: 0.25; transform: scaleY(0.5); } 50% { opacity: 0.95; transform: scaleY(1); } }
-.system-pulse { stroke: #b6ffdf; stroke-width: 1.8; stroke-dasharray: 35 65; animation: provider-route 4s linear var(--phase) infinite; }
 @keyframes voice-wave { 0%, 100% { transform: scaleY(0.4); opacity: 0.4; } 50% { transform: scaleY(1); opacity: 0.9; } }
 @keyframes template-build { to { stroke-dashoffset: -36; } }
 @keyframes module-build { 0%, 100% { opacity: 0.4; } 50% { opacity: 1; } }

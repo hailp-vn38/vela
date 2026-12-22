@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Check, Eye, EyeOff, Fingerprint, KeyRound, LogOut, Monitor, ShieldCheck } from '@lucide/vue'
+import { Check, Eye, EyeOff, LogOut, Monitor, MonitorX, ShieldAlert, ShieldCheck } from '@lucide/vue'
 import { computed, ref } from 'vue'
 
 import { authApi } from '@/api/auth'
@@ -116,16 +116,13 @@ async function signOutEverywhere() {
 
 <template>
   <section class="system-detail security-page" data-testid="system-security-page">
-    <SystemPageHeader number="03" :eyebrow="t('system.detail.securityEyebrow')"
-      :title="t('system.detail.securityTitle')" :description="t('system.detail.securityDescription')" />
+    <SystemPageHeader page="security" :title="t('system.hub.securityTitle')" :description="t('system.detail.securityDescription')" />
 
     <section class="security-access" :data-protected="passwordLoginEnabled" aria-labelledby="access-heading">
-      <div class="security-emblem" aria-hidden="true"><Fingerprint class="size-12" /><span /></div>
+      <div class="security-emblem" aria-hidden="true"><component :is="passwordLoginEnabled ? ShieldCheck : ShieldAlert" class="size-7" /></div>
       <div class="security-access-copy">
-        <p class="sys-kicker">01 / {{ t('system.detail.access') }}</p>
         <h2 id="access-heading">{{ t(passwordLoginEnabled ? 'system.detail.protected' : 'system.detail.unprotected') }}</h2>
         <p>{{ t('system.detail.accessDescription') }}</p>
-        <span class="security-access-state">{{ t(passwordLoginEnabled ? 'security.passwordLoginOn' : 'security.passwordLoginOff') }}</span>
       </div>
       <button type="button" role="switch" data-testid="password-login-switch"
         :aria-checked="passwordLoginEnabled ? 'true' : 'false'" :aria-label="t('security.passwordLoginTitle')"
@@ -134,9 +131,8 @@ async function signOutEverywhere() {
 
     <div class="security-grid">
       <section class="sys-panel security-password" aria-labelledby="password-heading">
-        <header class="sys-panel-header"><span class="sys-section-number">02</span>
+        <header class="sys-panel-header">
           <div><h2 id="password-heading">{{ t('system.detail.password') }}</h2><p>{{ t('system.detail.passwordDescription') }}</p></div>
-          <KeyRound class="sys-heading-icon size-5" aria-hidden="true" />
         </header>
         <form class="security-password-form" data-testid="change-password-form" @submit.prevent="submitChangePassword">
           <p v-if="changeError" role="alert" class="sys-alert">{{ changeError }}</p>
@@ -160,26 +156,30 @@ async function signOutEverywhere() {
       </section>
 
       <section class="sys-panel security-sessions" aria-labelledby="sessions-heading">
-        <header class="sys-panel-header"><span class="sys-section-number">03</span>
+        <header class="sys-panel-header">
           <div><h2 id="sessions-heading">{{ t('system.detail.sessions') }}</h2><p>{{ t('system.detail.sessionsDescription') }}</p></div>
         </header>
-        <div class="browser-identity"><Monitor class="size-6" aria-hidden="true" />
-          <div><span class="sys-kicker">{{ t('system.detail.currentBrowser') }}</span><p>{{ t(auth.adminWebToken ? 'system.detail.signedIn' : 'system.detail.noToken') }}</p></div>
+        <div class="security-session"><Monitor class="size-5" aria-hidden="true" />
+          <div>
+            <h3>{{ t('system.detail.currentBrowser') }}</h3>
+            <p>{{ t(auth.adminWebToken ? 'system.detail.signedIn' : 'system.detail.noToken') }} {{ t('security.signOutThisBrowserDescription') }}</p>
+            <Button variant="outline" data-testid="logout-this-browser" @click="signOut()"><LogOut class="size-4" aria-hidden="true" />{{ t('auth.logout') }}</Button>
+          </div>
         </div>
-        <div class="security-session-actions">
-          <p v-if="everywhereError" role="alert" class="sys-alert">{{ everywhereError }}</p>
-          <p v-if="sessionsRevoked" role="status" class="sys-success"><Check class="size-4" aria-hidden="true" />{{ t('system.detail.sessionUpdated') }}</p>
-          <Button variant="outline" data-testid="logout-everywhere" :disabled="everywherePending" @click="signOutEverywhere">
-            <ShieldCheck class="size-4" aria-hidden="true" />{{ everywherePending ? t('security.signingOutEverywhere') : t('security.signOutEverywhereAction') }}
-          </Button>
-          <p>{{ t('security.signOutEverywhereDescription') }}</p>
-          <div class="session-divider" />
-          <Button variant="ghost" data-testid="logout-this-browser" @click="signOut()"><LogOut class="size-4" aria-hidden="true" />{{ t('auth.logout') }}</Button>
-          <p>{{ t('security.signOutThisBrowserDescription') }}</p>
+        <div class="security-session"><MonitorX class="size-5" aria-hidden="true" />
+          <div>
+            <h3>{{ t('system.detail.otherBrowsers') }}</h3>
+            <p>{{ t('security.signOutEverywhereDescription') }}</p>
+            <p v-if="everywhereError" role="alert" class="sys-alert">{{ everywhereError }}</p>
+            <p v-if="sessionsRevoked" role="status" class="sys-success"><Check class="size-4" aria-hidden="true" />{{ t('system.detail.sessionUpdated') }}</p>
+            <Button variant="outline" data-testid="logout-everywhere" :disabled="everywherePending" @click="signOutEverywhere">
+              {{ everywherePending ? t('security.signingOutEverywhere') : t('security.signOutEverywhereAction') }}
+            </Button>
+          </div>
         </div>
       </section>
     </div>
-    <p class="security-footnote"><ShieldCheck class="size-4" aria-hidden="true" />{{ t('system.detail.securityNote') }}</p>
+    <p class="sys-note">{{ t('system.detail.securityNote') }}</p>
 
     <BaseModal
       v-model="toggleOpen"

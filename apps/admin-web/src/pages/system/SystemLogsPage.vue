@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { ArrowLeft, RefreshCcw } from '@lucide/vue'
+import { RefreshCcw } from '@lucide/vue'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { RouterLink } from 'vue-router'
 
 import { adjustLevelCount, listenSystemLogStream, systemLogsApi } from '@/api/system-logs'
 import type {
@@ -11,10 +10,9 @@ import type {
   LogQueryFilter,
   StructuredLogEntry,
 } from '@/api/types/system-logs'
-import PageHeader from '@/components/admin/PageHeader.vue'
 import AdminAuditTable from '@/components/system/AdminAuditTable.vue'
 import LogStreamConsole from '@/components/system/LogStreamConsole.vue'
-import { Button } from '@/components/ui/button'
+import SystemPageHeader from '@/components/system/SystemPageHeader.vue'
 import { useI18n } from '@/composables/useI18n'
 
 const MAX_VISIBLE_ROWS = 1000
@@ -257,53 +255,18 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="space-y-4">
-    <div>
-      <RouterLink
-        to="/system"
-        class="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
-      >
-        <ArrowLeft class="size-3.5" />
-        <span>{{ t('common.back') }}</span>
-      </RouterLink>
-    </div>
-
-    <PageHeader theme="gateway"
-      :eyebrow="t('system.logs.eyebrow')"
-      :title="t('system.logs.title')"
-      :description="t('system.logs.description')"
-    >
+  <section class="system-detail">
+    <SystemPageHeader page="logs" :title="t('system.logs.title')" :description="t('system.logs.description')">
       <template #actions>
-        <Button
-          variant="outline"
-          data-testid="logs-refresh"
-          :disabled="loadingLogs || loadingAudit"
-          @click="refreshCurrent"
-        >
-          <RefreshCcw :class="['size-4', (loadingLogs || loadingAudit) && 'animate-spin']" />
-          {{ t('system.refresh') }}
-        </Button>
+        <button type="button" class="sys-button" data-testid="logs-refresh" :disabled="loadingLogs || loadingAudit" @click="refreshCurrent">
+          <RefreshCcw :class="['size-3.5', (loadingLogs || loadingAudit) && 'animate-spin']" aria-hidden="true" />{{ t('system.refresh') }}
+        </button>
       </template>
-    </PageHeader>
+    </SystemPageHeader>
 
-    <!-- Tabs -->
-    <div class="flex items-center gap-2 border-b pb-2">
-      <Button
-        size="sm"
-        :variant="activeTab === 'runtime' ? 'default' : 'ghost'"
-        data-testid="tab-runtime-logs"
-        @click="selectTab('runtime')"
-      >
-        {{ t('system.logs.tabRuntime') }}
-      </Button>
-      <Button
-        size="sm"
-        :variant="activeTab === 'audit' ? 'default' : 'ghost'"
-        data-testid="tab-audit-logs"
-        @click="selectTab('audit')"
-      >
-        {{ t('system.logs.tabAudit') }} ({{ auditTotal }})
-      </Button>
+    <div class="sys-segment">
+      <button type="button" :aria-pressed="activeTab === 'runtime'" data-testid="tab-runtime-logs" @click="selectTab('runtime')">{{ t('system.logs.tabRuntime') }}</button>
+      <button type="button" :aria-pressed="activeTab === 'audit'" data-testid="tab-audit-logs" @click="selectTab('audit')">{{ t('system.logs.tabAudit') }} ({{ auditTotal }})</button>
     </div>
 
     <LogStreamConsole

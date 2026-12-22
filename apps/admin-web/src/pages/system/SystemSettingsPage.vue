@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Plus, Power, RefreshCcw, X } from '@lucide/vue'
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 
 import { isApiError } from '@/api/errors'
 import {
@@ -114,6 +114,7 @@ async function save(section: SettingsSection) {
     // Only this section is refreshed: edits waiting in the others stay.
     saved.value = await systemSettingsApi.save(section, draft.value[section], saved.value.revision, newPasswords)
     discard(section)
+    notify.success(t('system.detail.saved'))
   } catch (error) {
     if (isApiError(error) && error.code === 'revision_conflict') await load()
     errors[section] = message(error)
@@ -155,22 +156,44 @@ function passwordHint(password: StoredPassword | undefined) {
   return t(password?.set ? 'system.settings.passwordKept' : 'system.settings.passwordMissing')
 }
 
+// The index follows the section nearest the top of the screen.
+const sectionList = ref<HTMLElement>()
+const activeSection = ref<SettingsSection>('features')
+let observer: IntersectionObserver | undefined
+
+const sectionElement = (id: SettingsSection) => sectionList.value?.querySelector(`[data-settings-section="${id}"]`)
+
+function openSection(id: SettingsSection) {
+  sectionElement(id)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+}
+
+watch(sectionList, (list) => {
+  observer?.disconnect()
+  if (!list || typeof IntersectionObserver === 'undefined') return
+  observer = new IntersectionObserver((entries) => {
+    const visible = entries.find((entry) => entry.isIntersecting)
+    if (visible) activeSection.value = (visible.target as HTMLElement).dataset.settingsSection as SettingsSection
+  }, { rootMargin: '-15% 0px -75% 0px' })
+  for (const { id } of SECTIONS) observer.observe(sectionElement(id)!)
+})
+
 onMounted(load)
-onBeforeUnmount(() => { left = true })
+onBeforeUnmount(() => {
+  left = true
+  observer?.disconnect()
+})
 </script>
 
 <template>
   <section class="system-detail" data-testid="system-settings-page">
-    <SystemPageHeader number="06" :eyebrow="t('system.settings.eyebrow')" :title="t('system.settings.title')" :description="t('system.settings.description')">
+    <SystemPageHeader page="settings" :title="t('system.settings.title')" :description="t('system.settings.description')">
       <template #actions>
-        <div class="sys-actions">
           <button type="button" class="sys-button" :disabled="!saved || !!saving || restarting" data-testid="settings-restart-button" @click="confirmRestart = true">
             <Power class="size-3.5" aria-hidden="true" />{{ t(restarting ? 'system.settings.restarting' : 'system.settings.restartNow') }}
           </button>
           <button type="button" class="sys-button" :disabled="loading || !!saving || restarting" @click="load">
             <RefreshCcw class="size-3.5" aria-hidden="true" />{{ t('system.refresh') }}
           </button>
-        </div>
       </template>
     </SystemPageHeader>
 
@@ -181,15 +204,21 @@ onBeforeUnmount(() => { left = true })
     <p v-if="saved?.restart_sections.length && !restarting" role="status" class="settings-restart" data-testid="settings-restart">{{ t('system.settings.restartNeeded', { sections: sectionNames(saved.restart_sections) }) }} <button type="button" class="sys-button" :disabled="!!saving" @click="confirmRestart = true"><Power class="size-3.5" aria-hidden="true" />{{ t('system.settings.restartNow') }}</button></p>
     <p v-if="loading && !draft" role="status" class="sys-loading">{{ t('common.loading') }}</p>
 
-    <template v-if="draft">
+    <div v-if="draft" class="settings-layout">
+      <nav class="settings-index" :aria-label="t('system.settings.index')">
+        <button v-for="section in SECTIONS" :key="section.id" type="button" :aria-current="activeSection === section.id ? 'true' : undefined" @click="openSection(section.id)">
+          {{ t(section.title) }}<i v-if="dirty[section.id]" role="img" :aria-label="t('system.detail.pendingChanges')" />
+        </button>
+      </nav>
+      <div ref="sectionList" class="settings-sections">
       <SettingsSectionCard
         v-for="section in SECTIONS" :id="section.id" :key="section.id" :title="t(section.title)" :description="t(section.description)"
         :live="section.live" :dirty="dirty[section.id]" :saving="saving === section.id || restarting" :error="errors[section.id]"
         @save="save(section.id)" @discard="discard(section.id)"
       >
-        <template v-if="section.id === 'features'">
+        <div v-if="section.id === 'features'" class="settings-features">
           <SettingsToggle v-for="feature in FEATURES" :key="feature.key" v-model="draft.features[feature.key]" :data-feature="feature.key" :label="t(feature.label)" :hint="t(feature.hint)" />
-        </template>
+        </div>
 
         <template v-else-if="section.id === 'conversation'">
           <div class="sys-form-grid">
@@ -280,7 +309,8 @@ onBeforeUnmount(() => { left = true })
           <div class="sys-form-grid"><SettingsNumber v-model="draft.history.retention_days" :label="t('system.settings.retention')" :min="1" :max="365" /></div>
         </template>
       </SettingsSectionCard>
-    </template>
+      </div>
+    </div>
     <ConfirmDialog
       v-model="confirmRestart" tone="danger" :title="t('system.settings.restartTitle')" :description="t('system.settings.restartBody')"
       :confirm-label="t('system.settings.restartNow')" @confirm="restart"
@@ -289,14 +319,29 @@ onBeforeUnmount(() => { left = true })
 </template>
 
 <style>
-.settings-when { margin-left: auto; flex-shrink: 0; padding: 4px 9px; border: 1px solid var(--border); border-radius: 20px; font-size: 11px; color: var(--muted-foreground); }
-.settings-when[data-live='true'] { color: var(--sys-accent); }
+.settings-layout { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 28px; align-items: start; }
+.settings-index { position: sticky; top: 20px; display: flex; flex-direction: column; gap: 2px; }
+.settings-index button { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-radius: 9px; font-size: 14px; line-height: 1.4; text-align: left; color: var(--muted-foreground); cursor: pointer; }
+.settings-index button:hover { color: var(--foreground); background: var(--muted); }
+.settings-index button[aria-current] { font-weight: 600; color: var(--accent-foreground); background: var(--accent); }
+.settings-index i { width: 8px; height: 8px; flex-shrink: 0; border-radius: 50%; background: var(--warning); }
+.settings-sections { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+[data-settings-section] { scroll-margin-top: 20px; }
+[data-settings-section] .sys-panel-header { justify-content: space-between; }
+.settings-when { flex-shrink: 0; padding: 3px 10px; border-radius: 20px; background: color-mix(in oklab, var(--warning) 14%, var(--card)); font-size: 12px; color: var(--warning-foreground); }
+.settings-when[data-live='true'] { background: color-mix(in oklab, var(--success) 12%, var(--card)); color: var(--success-foreground); }
 .settings-fields { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
-.settings-restart { padding: 12px 16px; border: 1px solid var(--border); border-left: 3px solid var(--sys-accent); border-radius: 8px; background: var(--card); font-size: 12px; line-height: 1.7; }
+.settings-features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.settings-restart { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; padding: 12px 16px; border: 1px solid color-mix(in oklab, var(--warning) 45%, var(--border)); border-radius: 12px; background: color-mix(in oklab, var(--warning) 9%, var(--card)); font-size: 14px; line-height: 1.6; }
 .settings-policies { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 .settings-policy { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; width: 100%; }
+@media (max-width: 1100px) {
+  .settings-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .settings-index { position: static; flex-flow: row wrap; }
+}
 @media (max-width: 767px) {
-  .settings-when { margin-left: 0; }
+  [data-settings-section] { scroll-margin-top: 72px; }
   [data-settings-section] .sys-panel-header { flex-wrap: wrap; }
+  .settings-features { grid-template-columns: minmax(0, 1fr); }
 }
 </style>

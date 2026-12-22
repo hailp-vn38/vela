@@ -3,7 +3,7 @@ import {
   AlertTriangle,
   Check,
   RefreshCcw,
-  ShieldCheck,
+  Save,
   X,
 } from '@lucide/vue'
 import { computed, onMounted, ref } from 'vue'
@@ -12,11 +12,9 @@ import { isApiError } from '@/api/errors'
 import { useI18n } from '@/composables/useI18n'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card'
 import ConfirmDialog from '@/components/admin/ConfirmDialog.vue'
 
-const { t, locale } = useI18n()
-const isVi = computed(() => locale.value === 'vi')
+const { t, formatDateTime } = useI18n()
 
 const settings = ref<SystemMcpSettings>()
 const requests = ref<ChangeRequest[]>([])
@@ -128,173 +126,57 @@ onMounted(load)
 </script>
 
 <template>
-  <Card>
-    <CardHeader>
-      <div class="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <CardTitle class="flex items-center gap-2">
-            <ShieldCheck class="size-5 text-studio-violet" />
-            <span>System MCP</span>
-          </CardTitle>
-          <CardDescription class="mt-1">
-            {{ t('systemMcp.description') }}
-          </CardDescription>
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <Badge v-if="settings" :variant="settings.enabled ? 'success' : 'secondary'">
-            {{ settings.enabled ? t('systemMcp.enabled') : t('systemMcp.off') }}
-          </Badge>
-          <Badge v-if="settings" variant="outline">
-            {{ activeGrantsCount }} / {{ grantKeys.length }} Grants
-          </Badge>
-          <Button type="button" variant="outline" size="sm" :disabled="busy" @click="load">
-            <RefreshCcw :class="['size-4', busy && 'animate-spin']" />
-            <span>{{ t('common.refresh') }}</span>
-          </Button>
-        </div>
-      </div>
-    </CardHeader>
+  <div class="mcp-settings">
+    <p v-if="error" role="alert" class="sys-alert">{{ t('assistant.error') }}: {{ error }}</p>
+    <p v-if="settings && !settings.enabled" class="mcp-off"><AlertTriangle class="size-4" aria-hidden="true" />{{ t('systemMcp.disabled') }}</p>
 
-    <CardContent class="space-y-5">
-      <div
-        v-if="error"
-        role="alert"
-        class="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive"
-      >
-        {{ t('assistant.error') }}: {{ error }}
-      </div>
-
-      <div
-        v-if="settings && !settings.enabled"
-        class="flex items-start gap-2.5 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300"
-      >
-        <AlertTriangle class="mt-0.5 size-4 shrink-0 text-amber-500" />
-        <span>{{ t('systemMcp.disabled') }}</span>
-      </div>
-
-      <div class="grid gap-6 lg:grid-cols-2">
-        <!-- Studio Assistant Grants Form -->
-        <div class="space-y-3">
-          <div class="flex items-center justify-between gap-2">
-            <h3 class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              {{ isVi ? 'Quyền công cụ Studio Assistant' : 'Studio Assistant Tool Grants' }}
-            </h3>
-            <span v-if="settings" class="text-xs text-muted-foreground">
-              Revision: <code>{{ settings.revision }}</code>
-            </span>
-          </div>
-
-          <form v-if="settings" class="space-y-3" @submit.prevent="save">
-            <div class="space-y-2.5">
-              <label
-                v-for="key in grantKeys"
-                :key="key"
-                :class="[
-                  'flex items-start gap-3 rounded-lg border border-border p-3 transition-colors',
-                  busy || !settings.enabled
-                    ? 'cursor-not-allowed bg-muted/10 opacity-60'
-                    : 'cursor-pointer hover:bg-muted/30',
-                ]"
-              >
-                <input
-                  v-model="settings.grants[key]"
-                  type="checkbox"
-                  :disabled="busy || !settings.enabled"
-                  class="mt-1"
-                />
-                <div class="min-w-0 flex-1 space-y-1.5 text-sm">
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <span class="font-medium">{{ t(`systemMcp.${key}`) }}</span>
-                    <code class="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
-                      {{ grantScopeLabel[key] }}
-                    </code>
-                  </div>
-                  <div class="flex flex-wrap gap-1">
-                    <code
-                      v-for="toolName in grantTools[key]"
-                      :key="toolName"
-                      class="rounded border border-border/70 bg-background/80 px-1.5 py-0.5 font-mono text-[11px] text-studio-violet"
-                    >
-                      {{ toolName }}
-                    </code>
-                  </div>
-                </div>
-              </label>
+    <div class="mcp-layout">
+      <section class="sys-panel" aria-labelledby="mcp-grants-heading">
+        <header class="sys-panel-header">
+          <div><h2 id="mcp-grants-heading">{{ t('system.detail.mcpGrants') }}</h2><p>{{ t('systemMcp.description') }}</p></div>
+          <Badge v-if="settings" variant="outline" class="mcp-count">{{ activeGrantsCount }} / {{ grantKeys.length }}</Badge>
+        </header>
+        <form v-if="settings" @submit.prevent="save">
+          <label v-for="key in grantKeys" :key="key" class="mcp-grant" :data-disabled="busy || !settings.enabled">
+            <div>
+              <span class="mcp-grant-title">{{ t(`systemMcp.${key}`) }}<code>{{ grantScopeLabel[key] }}</code></span>
+              <span class="mcp-tools"><code v-for="toolName in grantTools[key]" :key="toolName">{{ toolName }}</code></span>
             </div>
+            <input v-model="settings.grants[key]" type="checkbox" class="sys-toggle-input" :disabled="busy || !settings.enabled" />
+          </label>
+          <footer class="mcp-footer">
+            <p>{{ t('systemMcp.reconnect') }}</p>
+            <Button type="submit" class="sys-primary" :disabled="busy || !settings.enabled"><Save class="size-3.5" aria-hidden="true" />{{ t('common.save') }}</Button>
+          </footer>
+        </form>
+        <p v-else-if="busy" role="status" class="sys-loading">{{ t('common.loading') }}</p>
+      </section>
 
-            <p class="rounded-lg border border-border/60 bg-muted/20 p-2.5 text-xs text-muted-foreground">
-              {{ t('systemMcp.reconnect') }}
-            </p>
-
-            <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <span class="text-xs text-muted-foreground">
-                Revision: <code>{{ settings.revision }}</code>
-              </span>
-              <Button type="submit" :disabled="busy || !settings.enabled">
-                <ShieldCheck class="size-4" />
-                <span>{{ t('common.save') }}</span>
-              </Button>
-            </div>
-          </form>
-        </div>
-
-        <!-- Change Requests Panel -->
-        <div class="space-y-3">
-          <div class="flex items-center justify-between gap-2">
-            <h3 class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              {{ t('systemMcp.requests') }} ({{ requests.length }})
-            </h3>
-            <Badge :variant="pendingRequestsCount > 0 ? 'default' : 'secondary'">
-              {{ pendingRequestsCount }} {{ t('systemMcp.status.pending') }}
-            </Badge>
+      <section class="sys-panel" aria-labelledby="mcp-requests-heading">
+        <header class="sys-panel-header">
+          <div><h2 id="mcp-requests-heading">{{ t('systemMcp.requests') }}</h2><p>{{ t('system.detail.mcpRequestsDescription') }}</p></div>
+          <Badge v-if="pendingRequestsCount" class="mcp-count">{{ pendingRequestsCount }} {{ t('systemMcp.status.pending') }}</Badge>
+          <button type="button" class="sys-back mcp-refresh" :disabled="busy" :aria-label="t('common.refresh')" :title="t('common.refresh')" @click="load">
+            <RefreshCcw :class="['size-4', busy && 'animate-spin']" aria-hidden="true" />
+          </button>
+        </header>
+        <p v-if="!requests.length" class="sys-loading">{{ t('systemMcp.empty') }}</p>
+        <article v-for="request in requests" :key="request.id" class="mcp-request" :data-status="request.status">
+          <header><code>{{ request.command.tool }}</code><Badge :variant="statusBadgeVariant(request.status)">{{ t(`systemMcp.status.${request.status}`) }}</Badge></header>
+          <dl>
+            <div><dt>{{ t('systemMcp.target') }}</dt><dd>{{ request.command.server_key }}<template v-if="'agent_key' in request.command"> / {{ request.command.agent_key }}</template><template v-if="'tool_name' in request.command"> / {{ request.command.tool_name }}</template></dd></div>
+            <div><dt>{{ t('systemMcp.effect') }}</dt><dd><template v-if="'enabled' in request.command">{{ request.command.enabled ? t('systemMcp.enabled') : t('systemMcp.off') }}</template><template v-else>{{ t('systemMcp.allow') }}: {{ request.command.allow }}; {{ t('systemMcp.sensitive') }}: {{ request.command.sensitive }}</template></dd></div>
+            <div><dt>{{ t('systemMcp.revision') }}</dt><dd>{{ 'expected_agent_revision' in request.command ? request.command.expected_agent_revision : request.command.expected_revision }}<template v-if="'observed_revision' in request.command">; {{ t('systemMcp.observation') }}: {{ request.command.observed_revision }}; {{ request.command.fingerprint }}</template></dd></div>
+            <div><dt>{{ t('systemMcp.expires') }}</dt><dd>{{ formatDateTime(new Date(request.expires_at * 1000)) }}</dd></div>
+          </dl>
+          <div v-if="request.status === 'pending'" class="sys-actions">
+            <Button size="sm" :disabled="busy" @click="select(request)"><Check class="size-4" /><span>{{ t('common.confirm') }}</span></Button>
+            <Button size="sm" variant="outline" :disabled="busy" @click="decide(request, false)"><X class="size-4" /><span>{{ t('systemMcp.reject') }}</span></Button>
           </div>
-
-          <p
-            v-if="!requests.length"
-            class="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground"
-          >
-            {{ t('systemMcp.empty') }}
-          </p>
-
-          <div v-else class="space-y-3">
-            <article
-              v-for="request in requests"
-              :key="request.id"
-              class="space-y-3 rounded-lg border border-border bg-muted/15 p-3.5 text-sm"
-            >
-              <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-2">
-                <code class="font-mono text-xs font-bold text-studio-violet">
-                  {{ request.command.tool }}
-                </code>
-                <Badge :variant="statusBadgeVariant(request.status)">
-                  {{ t(`systemMcp.status.${request.status}`) }}
-                </Badge>
-              </div>
-
-              <dl class="grid gap-1.5 text-xs sm:text-sm">
-                <div><dt class="inline font-medium text-muted-foreground">{{ t('systemMcp.target') }}: </dt><dd class="inline break-all font-mono font-semibold">{{ request.command.server_key }}<template v-if="'agent_key' in request.command"> / {{ request.command.agent_key }}</template><template v-if="'tool_name' in request.command"> / {{ request.command.tool_name }}</template></dd></div>
-                <div><dt class="inline font-medium text-muted-foreground">{{ t('systemMcp.effect') }}: </dt><dd class="inline font-medium"><template v-if="'enabled' in request.command">{{ request.command.enabled ? t('systemMcp.enabled') : t('systemMcp.off') }}</template><template v-else>{{ t('systemMcp.allow') }}: {{ request.command.allow }}; {{ t('systemMcp.sensitive') }}: {{ request.command.sensitive }}</template></dd></div>
-                <div><dt class="inline font-medium text-muted-foreground">{{ t('systemMcp.revision') }}: </dt><dd class="inline font-mono">{{ 'expected_agent_revision' in request.command ? request.command.expected_agent_revision : request.command.expected_revision }}<template v-if="'observed_revision' in request.command">; {{ t('systemMcp.observation') }}: {{ request.command.observed_revision }}; {{ request.command.fingerprint }}</template></dd></div>
-                <div><dt class="inline font-medium text-muted-foreground">{{ t('systemMcp.expires') }}: </dt><dd class="inline">{{ new Date(request.expires_at * 1000).toLocaleString() }}</dd></div>
-                <div><dt class="inline font-medium text-muted-foreground">{{ t('systemMcp.status') }}: </dt><dd class="inline font-medium">{{ t(`systemMcp.status.${request.status}`) }}</dd></div>
-              </dl>
-
-              <div v-if="request.status === 'pending'" class="flex flex-wrap gap-2 pt-1">
-                <Button size="sm" :disabled="busy" @click="select(request)">
-                  <Check class="size-4" />
-                  <span>{{ t('common.confirm') }}</span>
-                </Button>
-                <Button size="sm" variant="outline" :disabled="busy" @click="decide(request, false)">
-                  <X class="size-4" />
-                  <span>{{ t('systemMcp.reject') }}</span>
-                </Button>
-              </div>
-            </article>
-          </div>
-        </div>
-      </div>
-    </CardContent>
-  </Card>
+        </article>
+      </section>
+    </div>
+  </div>
   <ConfirmDialog
     v-model="confirmOpen"
     :title="t('systemMcp.confirmTitle')"
@@ -302,3 +184,30 @@ onMounted(load)
     @confirm="selected && decide(selected, true)"
   />
 </template>
+
+<style scoped>
+.mcp-settings { display: flex; flex-direction: column; gap: 16px; }
+.mcp-layout { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+.mcp-off { display: flex; gap: 10px; padding: 11px 14px; border: 1px solid color-mix(in oklab, var(--warning) 45%, var(--border)); border-radius: 9px; background: color-mix(in oklab, var(--warning) 9%, var(--card)); font-size: 13px; line-height: 1.6; color: var(--warning-foreground); }
+.mcp-off svg { flex-shrink: 0; margin-top: 2px; }
+.mcp-count { flex-shrink: 0; }
+.sys-panel-header > div { flex: 1; }
+.mcp-refresh { margin-block: -4px; }
+.mcp-grant { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 16px 24px; border-bottom: 1px solid var(--border); cursor: pointer; }
+.mcp-grant:hover { background: var(--surface); }
+.mcp-grant[data-disabled="true"] { opacity: .6; cursor: not-allowed; }
+.mcp-grant-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 14px; font-weight: 500; }
+.mcp-grant-title code { font-size: 12px; font-weight: 400; color: var(--primary); }
+.mcp-tools { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 4px; font-size: 12px; line-height: 1.6; color: var(--muted-foreground); }
+.mcp-footer { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 16px 24px; }
+.mcp-footer p { font-size: 13px; line-height: 1.6; color: var(--muted-foreground); }
+.mcp-request { display: flex; flex-direction: column; gap: 12px; padding: 18px 24px; }
+.mcp-request + .mcp-request { border-top: 1px solid var(--border); }
+.mcp-request[data-status="pending"] { background: color-mix(in oklab, var(--primary) 5%, var(--card)); }
+.mcp-request > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.mcp-request > header code { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.mcp-request dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 20px; font-size: 13px; }
+.mcp-request dt { font-size: 12px; color: var(--muted-foreground); }
+.mcp-request dd { font-weight: 500; overflow-wrap: anywhere; }
+@media (max-width: 1100px) { .mcp-layout { grid-template-columns: minmax(0, 1fr); } }
+</style>

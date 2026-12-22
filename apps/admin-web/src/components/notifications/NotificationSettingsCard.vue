@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Bell, Inbox, MessageSquare, RefreshCcw, Save, Send } from '@lucide/vue'
+import { Inbox, MessageSquare, RefreshCcw, Save, Send } from '@lucide/vue'
 import { onMounted, ref } from 'vue'
 
 import { isNotificationsDemoMode, notificationsApi } from '@/api/notifications'
@@ -185,16 +185,15 @@ onMounted(() => {
 
     <div v-else-if="loaded" class="notification-content">
       <section class="notification-overview" :aria-label="t('system.detail.channelDraft')">
-        <div class="notification-overview-origin"><Bell class="size-6" aria-hidden="true" /><span class="sys-kicker">VELA / SIGNALS</span></div>
         <div class="notification-overview-channels">
-          <div><Inbox class="size-4" aria-hidden="true" /><span>Web UI</span><small>{{ t('system.detail.webAlwaysOn') }}</small></div>
+          <div data-enabled="true"><Inbox class="size-4" aria-hidden="true" /><span>Web UI</span><small>{{ t('system.detail.webAlwaysOn') }}</small></div>
           <div :data-enabled="tgEnabled"><Send class="size-4" aria-hidden="true" /><span>Telegram</span><small>{{ t(tgEnabled ? 'system.deck.enabled' : 'system.deck.disabled') }}</small></div>
           <div :data-enabled="zaloEnabled"><MessageSquare class="size-4" aria-hidden="true" /><span>Zalo</span><small>{{ t(zaloEnabled ? 'system.deck.enabled' : 'system.deck.disabled') }}</small></div>
         </div>
       </section>
 
       <section class="sys-panel notification-web">
-        <header class="sys-panel-header"><span class="sys-section-number">01</span><div><h2>{{ t('system.detail.preferences') }}</h2><p>{{ t('system.detail.preferencesDescription') }}</p></div><Inbox class="sys-heading-icon size-5" aria-hidden="true" /></header>
+        <header class="sys-panel-header"><div><h2>{{ t('system.detail.preferences') }}</h2><p>{{ t('system.detail.preferencesDescription') }}</p></div><Inbox class="sys-heading-icon size-5" aria-hidden="true" /></header>
         <fieldset class="notification-web-fields" :disabled="saving"><legend class="sr-only">{{ t('notifications.settings.webUiTitle') }}</legend>
           <label class="notification-toast"><div><span>{{ t('notifications.settings.toastEnabled') }}</span><p>{{ t('system.detail.webDescription') }}</p></div>
             <input v-model="toastEnabled" data-testid="webui-toast-toggle" type="checkbox" class="sys-toggle-input" />
@@ -203,7 +202,7 @@ onMounted(() => {
         </fieldset>
       </section>
 
-      <header class="notification-section-heading"><span class="sys-section-number">02</span><div><h2>{{ t('system.detail.externalChannels') }}</h2><p>{{ t('system.detail.externalDescription') }}</p></div></header>
+      <header class="notification-section-heading"><div><h2>{{ t('system.detail.externalChannels') }}</h2><p>{{ t('system.detail.externalDescription') }}</p></div></header>
       <div class="notification-external-grid">
         <NotificationChannelPanel kind="telegram" v-model:enabled="tgEnabled" v-model:token="tgTokenInput" v-model:clear-token="tgClearToken"
           v-model:target="tgChatId" v-model:thread="tgThreadId" v-model:topics="tgTopics"

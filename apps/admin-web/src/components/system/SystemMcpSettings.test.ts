@@ -18,7 +18,7 @@ it('displays the fixed target/effect/revision and requires a separate confirmati
   await flushPromises()
   expect(wrapper.text()).toContain('weather')
   expect(wrapper.text()).toContain('Disabled')
-  expect(wrapper.text()).toContain('Expected revision: 7')
+  expect(wrapper.text()).toMatch(/Expected revision\s*7/)
   expect(api.confirm).not.toHaveBeenCalled()
   const confirm = wrapper.findAll('button').find(button => button.text() === 'Confirm')!
   await confirm.trigger('click')

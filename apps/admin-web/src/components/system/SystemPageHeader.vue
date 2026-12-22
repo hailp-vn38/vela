@@ -1,33 +1,30 @@
 <script setup lang="ts">
-import HeroScene from '@/components/admin/HeroScene.vue'
-import { ArrowLeft, ChevronRight } from '@lucide/vue'
+import { ArrowLeft } from '@lucide/vue'
 import { useRouter } from 'vue-router'
 
 import { useI18n } from '@/composables/useI18n'
+import SystemNav from './SystemNav.vue'
+import type { SystemPage } from './system-pages'
 
-defineProps<{ number: string; eyebrow: string; title: string; description: string }>()
+defineProps<{ page: SystemPage; title: string; description: string }>()
 const router = useRouter()
 const { t } = useI18n()
 </script>
 
 <template>
-  <header class="sys-page-header hero-surface" data-detail-header>
-    <nav class="sys-breadcrumb" :aria-label="t('system.detail.back')">
-      <button type="button" data-detail-back @click="router.push({ name: 'system' })">
-        <ArrowLeft class="size-3.5" aria-hidden="true" />{{ t('system.detail.back') }}
-      </button>
-      <ChevronRight class="size-3" aria-hidden="true" />
-      <span>{{ eyebrow }}</span>
-    </nav>
+  <header class="sys-page-header" data-detail-header>
     <div class="sys-title-row">
-      <div>
-        <p class="sys-kicker"><span>{{ number }}</span> / {{ eyebrow }}</p>
+      <button v-if="page !== 'overview'" type="button" class="sys-back" data-detail-back
+        :aria-label="t('system.detail.back')" :title="t('system.detail.back')" @click="router.push({ name: 'system' })">
+        <ArrowLeft class="size-4" aria-hidden="true" />
+      </button>
+      <div class="sys-title">
         <h1>{{ title }}</h1>
         <p class="sys-page-description">{{ description }}</p>
       </div>
-      <div v-if="$slots.actions" class="sys-header-actions"><slot name="actions" /></div>
+      <div v-if="$slots.actions" class="sys-actions sys-header-actions"><slot name="actions" /></div>
     </div>
-    <HeroScene theme="system" surface />
+    <SystemNav :current="page" />
   </header>
 </template>
 

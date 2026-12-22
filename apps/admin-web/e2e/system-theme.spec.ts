@@ -3,10 +3,10 @@ import { mockSystem } from './fixtures/system'
 
 for (const [path, surface] of [
   ['/system', '.control-room'],
-  ['/system/backup', '.backup-art'],
+  ['/system/backup', '.backup-export'],
   ['/system/assistant', '.identity-card'],
   ['/system/security', '.security-access'],
-  ['/system/transport', '.transport-server-art'],
+  ['/system/transport', '.transport-engine'],
   ['/system/notifications', '.notification-overview'],
 ]) {
   test(`${path} follows the project theme when toggled without reloading`, async ({ page }) => {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowUpRight, Bot, Copy, Radio, Save, ShieldCheck } from '@lucide/vue'
+import { ArrowUpRight, Bot, Copy, Save } from '@lucide/vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 
@@ -106,7 +106,6 @@ defineExpose({ reload: load, busy })
   <div class="assistant-workspace">
     <section class="sys-panel assistant-configuration">
       <header class="sys-panel-header">
-        <span class="sys-section-number">01</span>
         <div><h2>{{ t('system.detail.binding') }}</h2><p>{{ t('system.detail.bindingDescription') }}</p></div>
       </header>
       <p v-if="loading" role="status" class="sys-loading">{{ t('common.loading') }}</p>
@@ -142,7 +141,7 @@ defineExpose({ reload: load, busy })
             </div>
           </div>
         </section>
-        <label class="sys-field assistant-memory"><span>{{ t('system.detail.memory') }}</span>
+        <label class="sys-field"><span>{{ t('system.detail.memory') }}</span>
           <select v-model="memoryMode" data-assistant-memory-mode class="admin-input" :disabled="saving">
             <option value="off">{{ t('memoryV3.mode.off') }}</option>
             <option value="read">{{ t('memoryV3.mode.read') }}</option>
@@ -162,24 +161,26 @@ defineExpose({ reload: load, busy })
 
     <aside class="assistant-identity">
       <div class="identity-card" :data-connected="!!saved?.enabled && (saved?.active_connections ?? 0) > 0">
-        <div class="identity-caption"><span>{{ t('system.detail.identity') }}</span><Radio class="size-4" aria-hidden="true" /></div>
-        <div class="identity-avatar" aria-hidden="true"><span /><span /><Bot class="size-12" /></div>
-        <h2>{{ saved?.device_id ?? '—' }}</h2>
-        <p class="identity-connection" data-testid="assistant-connection-state"><span />{{ !saved ? t('common.unknown') : !saved.enabled ? t('system.deck.disabled') : t(saved.active_connections > 0 ? 'system.detail.connected' : 'system.detail.disconnected') }}</p>
+        <div class="identity-head">
+          <span class="identity-avatar" aria-hidden="true"><Bot class="size-7" /></span>
+          <div>
+            <h2>{{ saved?.device_id ?? '—' }}</h2>
+            <p class="identity-connection" data-testid="assistant-connection-state">{{ !saved ? t('common.unknown') : !saved.enabled ? t('system.deck.disabled') : t(saved.active_connections > 0 ? 'system.detail.connected' : 'system.detail.disconnected') }}</p>
+          </div>
+        </div>
         <dl class="identity-facts">
           <div><dt>{{ t('system.detail.connections') }}</dt><dd>{{ saved?.active_connections ?? '—' }}</dd></div>
           <div><dt>{{ t('system.detail.assignedAgent') }}</dt><dd>{{ saved?.agent_key ?? '—' }}</dd></div>
           <div><dt>{{ t('system.hub.assignedTemplate') }}</dt><dd>{{ saved ? saved.template_key || t('assistant.agentDefault') : '—' }}</dd></div>
         </dl>
-        <button v-if="saved?.device_id" type="button" class="identity-copy" @click="copyDevice"><Copy class="size-3.5" aria-hidden="true" />{{ t('deviceCard.copyId') }}</button>
+        <div class="identity-actions">
+          <Button type="button" class="sys-primary w-full" :disabled="dirty || !saved?.enabled || busy" @click="assistant.open()">
+            {{ t('system.detail.tryAssistant') }}<ArrowUpRight class="size-3.5" aria-hidden="true" />
+          </Button>
+          <button v-if="saved?.device_id" type="button" class="sys-button" @click="copyDevice"><Copy class="size-3.5" aria-hidden="true" />{{ t('deviceCard.copyId') }}</button>
+        </div>
       </div>
-      <div class="assistant-launch">
-        <ShieldCheck class="size-4" aria-hidden="true" />
-        <p>{{ t('system.detail.savedBinding') }}</p>
-        <Button type="button" variant="outline" class="w-full" :disabled="dirty || !saved?.enabled || busy" @click="assistant.open()">
-          {{ t('system.detail.tryAssistant') }}<ArrowUpRight class="size-3.5" aria-hidden="true" />
-        </Button>
-      </div>
+      <p v-if="dirty && saved?.configured" class="assistant-launch-hint">{{ t('system.detail.savedBinding') }}</p>
     </aside>
   </div>
   <ConfirmDialog v-model="confirmDisable" :title="t('assistant.disableTitle')" :description="t('assistant.disableDescription')" @confirm="save" />

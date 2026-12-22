@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowRight, CheckCircle2, Download, File, FolderOpen, ShieldAlert, ShieldCheck, Upload } from '@lucide/vue'
+import { CheckCircle2, Download, FolderOpen, ShieldAlert, ShieldCheck, Upload } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 
 import { isApiError } from '@/api/errors'
@@ -124,16 +124,11 @@ async function executeImport() {
 <template>
   <div class="backup-workspace" data-testid="database-backup-card">
     <section class="sys-panel backup-export">
-      <header class="sys-panel-header"><span class="sys-section-number">01</span>
+      <header class="sys-panel-header">
         <div><h2>{{ t('system.detail.export') }}</h2><p>{{ t('system.detail.exportDescription') }}</p></div>
       </header>
-      <div class="backup-art" aria-hidden="true">
-        <span class="backup-art-coordinate">VELA / ARCHIVE</span>
-        <div class="backup-paper-back" /><div class="backup-paper"><File class="size-7" /><span>{{ exportFormat === 'json' ? '.json' : '.db' }}</span><i /><i /><i /></div>
-        <span class="backup-art-index">01 — {{ exportFormat.toUpperCase() }}</span>
-      </div>
       <div class="backup-export-body">
-        <div class="backup-format-description"><span class="sys-kicker">{{ t(exportFormat === 'json' ? 'system.detail.portable' : 'system.detail.snapshot') }}</span>
+        <div class="backup-format-description"><strong>{{ t(exportFormat === 'json' ? 'system.detail.portable' : 'system.detail.snapshot') }}</strong>
           <p>{{ t(exportFormat === 'json' ? 'system.detail.jsonDescription' : 'system.detail.sqliteDescription') }}</p>
         </div>
         <div class="sys-form-grid">
@@ -158,12 +153,12 @@ async function executeImport() {
     </section>
 
     <section class="sys-panel backup-restore">
-      <header class="sys-panel-header"><span class="sys-section-number">02</span>
+      <header class="sys-panel-header">
         <div><h2>{{ t('system.detail.restore') }}</h2><p>{{ t('system.detail.restoreDescription') }}</p></div>
       </header>
       <ol class="restore-steps" :aria-label="t('system.detail.restore')">
-        <li :aria-current="!selectedFile ? 'step' : undefined" :data-complete="!!selectedFile"><span>1</span>{{ t('system.detail.choose') }}<ArrowRight class="size-3" aria-hidden="true" /></li>
-        <li :aria-current="selectedFile && !importReport ? 'step' : undefined" :data-complete="!!inspectionReport"><span>2</span>{{ t('system.detail.inspect') }}<ArrowRight class="size-3" aria-hidden="true" /></li>
+        <li :aria-current="!selectedFile ? 'step' : undefined" :data-complete="!!selectedFile"><span>1</span>{{ t('system.detail.choose') }}</li>
+        <li :aria-current="selectedFile && !importReport ? 'step' : undefined" :data-complete="!!inspectionReport"><span>2</span>{{ t('system.detail.inspect') }}</li>
         <li :aria-current="importReport ? 'step' : undefined" :data-complete="!!importReport"><span>3</span>{{ t('system.detail.apply') }}</li>
       </ol>
       <div class="backup-restore-body">
@@ -196,14 +191,12 @@ async function executeImport() {
           {{ isVi ? 'Đang kiểm tra bản sao lưu…' : 'Inspecting backup…' }}
         </div>
         <p v-if="importError" role="alert" data-testid="backup-import-error" class="sys-alert">{{ importError }}</p>
-        <div v-if="!selectedFile" class="backup-empty-preview"><File class="size-5" aria-hidden="true" />
-          <h3>{{ t('system.detail.awaitingFile') }}</h3><p>{{ t('system.detail.awaitingFileDescription') }}</p>
-        </div>
+        <p v-if="!selectedFile" class="backup-empty-preview">{{ t('system.detail.awaitingFileDescription') }}</p>
         <!-- Inspection summary -->
         <div
           v-if="inspectionReport && !inspecting"
           data-testid="backup-inspection-summary"
-          class="backup-preview space-y-3 rounded-lg border border-border/80 bg-background/80 p-4 text-xs"
+          class="space-y-3 rounded-lg border border-border bg-background p-4 text-[13px]"
         >
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex flex-wrap items-center gap-2">
@@ -225,23 +218,23 @@ async function executeImport() {
           </div>
 
           <div class="max-h-60 overflow-auto rounded border border-border/60">
-            <table class="w-full text-left text-[11px]">
+            <table class="w-full text-left text-[13px]">
               <thead class="bg-muted/50 text-muted-foreground">
                 <tr>
-                  <th class="px-2 py-1 font-medium">{{ isVi ? 'Tài nguyên' : 'Resource' }}</th>
-                  <th class="px-2 py-1 text-right font-medium">{{ isVi ? 'Trong file' : 'In Backup' }}</th>
-                  <th class="px-2 py-1 text-right font-medium">{{ isVi ? 'Tạo mới' : 'Create' }}</th>
-                  <th class="px-2 py-1 text-right font-medium">{{ isVi ? 'Cập nhật' : 'Update' }}</th>
-                  <th class="px-2 py-1 text-right font-medium">{{ isVi ? 'Xóa' : 'Delete' }}</th>
+                  <th class="px-3 py-1.5 font-medium">{{ isVi ? 'Tài nguyên' : 'Resource' }}</th>
+                  <th class="px-3 py-1.5 text-right font-medium">{{ isVi ? 'Trong file' : 'In Backup' }}</th>
+                  <th class="px-3 py-1.5 text-right font-medium">{{ isVi ? 'Tạo mới' : 'Create' }}</th>
+                  <th class="px-3 py-1.5 text-right font-medium">{{ isVi ? 'Cập nhật' : 'Update' }}</th>
+                  <th class="px-3 py-1.5 text-right font-medium">{{ isVi ? 'Xóa' : 'Delete' }}</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-border/50">
                 <tr v-for="row in inspectionReport.resources" :key="row.resource">
-                  <td class="px-2 py-1 font-mono">{{ row.resource }}</td>
-                  <td class="px-2 py-1 text-right">{{ row.in_backup }}</td>
-                  <td class="px-2 py-1 text-right">{{ row.to_create }}</td>
-                  <td class="px-2 py-1 text-right">{{ row.to_update }}</td>
-                  <td class="px-2 py-1 text-right">{{ row.to_delete }}</td>
+                  <td class="px-3 py-1.5 font-mono">{{ row.resource }}</td>
+                  <td class="px-3 py-1.5 text-right">{{ row.in_backup }}</td>
+                  <td class="px-3 py-1.5 text-right">{{ row.to_create }}</td>
+                  <td class="px-3 py-1.5 text-right">{{ row.to_update }}</td>
+                  <td class="px-3 py-1.5 text-right">{{ row.to_delete }}</td>
                 </tr>
               </tbody>
             </table>
@@ -285,7 +278,7 @@ async function executeImport() {
           v-if="importReport"
           role="status"
           data-testid="backup-import-success"
-          class="flex items-center gap-2 rounded-md bg-success/10 p-2.5 text-xs text-success-foreground"
+          class="flex items-center gap-2 rounded-md bg-success/10 p-3 text-[13px] text-success-foreground"
         >
           <CheckCircle2 class="size-4 shrink-0" />
           <span>

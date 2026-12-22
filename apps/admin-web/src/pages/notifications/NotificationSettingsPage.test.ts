@@ -11,6 +11,7 @@ const { navigateMock } = vi.hoisted(() => ({
 
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: navigateMock }),
+  RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' },
 }))
 
 describe('NotificationSettingsPage.vue', () => {

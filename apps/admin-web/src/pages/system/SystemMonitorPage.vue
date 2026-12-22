@@ -1,259 +1,113 @@
 <script setup lang="ts">
-import { Activity, RefreshCcw } from '@lucide/vue'
-import { computed, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { RefreshCcw } from '@lucide/vue'
+import { computed } from 'vue'
 
-import DetailHeader from '@/components/admin/DetailHeader.vue'
-import ResourceStatCard from '@/components/system/ResourceStatCard.vue'
+import CpuTrace from '@/components/system/CpuTrace.vue'
 import SystemFreshnessNotice from '@/components/system/SystemFreshnessNotice.vue'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { reconnectSystemLive, useSystemLive } from '@/composables/useSystemLive'
+import SystemPageHeader from '@/components/system/SystemPageHeader.vue'
+import UsageBar from '@/components/system/UsageBar.vue'
 import { useI18n } from '@/composables/useI18n'
+import { reconnectSystemLive, useSystemLive } from '@/composables/useSystemLive'
+import { diskUsedBytes, formatBytes, formatPercent, percentageOf } from '@/lib/system-metrics'
 
-const router = useRouter()
 const { t, formatDateTime } = useI18n()
 const { snapshot: liveSnapshot, cpuHistory, connection, freshness } = useSystemLive()
 const resources = computed(() => liveSnapshot.value?.resources ?? null)
-const visibleCpuSamples = computed(() => cpuHistory.value.slice(-14))
-const current = resources
-const period = ref<'15m' | '1h' | '6h'>('15m')
-const resourceState = computed(() => freshness.value.resources === 'stale'
-  ? t('system.stale')
-  : freshness.value.resources === 'unavailable' ? t('system.unavailable') : '')
+const intervalMs = computed(() => resources.value?.sample_interval_ms ?? 5000)
 
 const sampledAtLabel = computed(() => {
   const sampled = resources.value && Date.parse(resources.value.sampled_at)
   return sampled && Number.isFinite(sampled) ? formatDateTime(new Date(sampled)) : '—'
 })
+const cpuStats = computed(() => {
+  const samples = cpuHistory.value
+  return {
+    average: samples.length ? samples.reduce((sum, value) => sum + value, 0) / samples.length : null,
+    peak: samples.length ? Math.max(...samples) : null,
+  }
+})
 
-function bytes(value: number | null | undefined) {
-  if (value == null || !Number.isFinite(value) || value < 0) return '—'
-  return value >= 1024 ** 3
-    ? `${(value / 1024 ** 3).toFixed(1)} GiB`
-    : `${(value / 1024 ** 2).toFixed(1)} MiB`
-}
-
-function percent(value: number | null | undefined) {
-  return value == null || !Number.isFinite(value) || value < 0 ? '—' : `${value.toFixed(1)}%`
-}
-
-function percentage(used: number | null | undefined, total: number | null | undefined) {
-  return used == null ||
-    total == null ||
-    !Number.isFinite(used) ||
-    !Number.isFinite(total) ||
-    used < 0 ||
-    total <= 0
-    ? null
-    : Math.min(100, Math.max(0, (used / total) * 100))
-}
-
+const memory = computed(() => {
+  const { memory_total_bytes: total, memory_used_bytes: used } = resources.value?.system ?? {}
+  if (percentageOf(used, total) == null) return []
+  const vela = Math.min(resources.value?.process.rss_bytes ?? 0, used!)
+  return [
+    { label: t('system.monitor.vela'), bytes: vela, tone: 'strong' as const },
+    { label: t('system.monitor.otherApps'), bytes: used! - vela, tone: 'soft' as const },
+    { label: t('system.monitor.free'), bytes: Math.max(0, total! - used!), tone: 'empty' as const },
+  ]
+})
 const memoryPercentage = computed(() =>
-  percentage(current.value?.system.memory_used_bytes, current.value?.system.memory_total_bytes),
-)
+  percentageOf(resources.value?.system.memory_used_bytes, resources.value?.system.memory_total_bytes))
 
-const diskUsed = computed(() => {
-  const disk = current.value?.storage
-  return disk?.total_bytes != null &&
-    disk.available_bytes != null &&
-    Number.isFinite(disk.total_bytes) &&
-    Number.isFinite(disk.available_bytes) &&
-    disk.total_bytes >= 0 &&
-    disk.available_bytes >= 0
-    ? Math.max(0, disk.total_bytes - disk.available_bytes)
-    : null
-})
+const diskUsed = computed(() => diskUsedBytes(resources.value?.storage))
+const diskPercentage = computed(() => percentageOf(diskUsed.value, resources.value?.storage.total_bytes))
+const disk = computed(() => diskPercentage.value == null ? [] : [
+  { label: t('system.monitor.used'), bytes: diskUsed.value!, tone: 'strong' as const },
+  { label: t('system.monitor.free'), bytes: resources.value!.storage.available_bytes!, tone: 'empty' as const },
+])
 
-const diskPercentage = computed(() => percentage(diskUsed.value, current.value?.storage.total_bytes))
-
-const sparkPoints = computed(() => {
-  const raw = visibleCpuSamples.value.length >= 2 ? visibleCpuSamples.value : [25, 35]
-  const stepX = 400 / (raw.length - 1)
-  return raw.map((val, idx) => {
-    const clamped = Math.min(100, Math.max(0, val))
-    const x = Math.round(idx * stepX)
-    const y = Math.round(50 - (clamped / 100) * 42)
-    return { x, y }
-  })
-})
-
-const sparkLinePath = computed(() =>
-  sparkPoints.value.map((pt, i) => `${i === 0 ? 'M' : 'L'}${pt.x} ${pt.y}`).join(''),
-)
-
-const sparkAreaPath = computed(() => {
-  const pts = sparkPoints.value
-  if (!pts.length) return ''
-  return `M0 55L${pts.map(pt => `${pt.x} ${pt.y}`).join('L')}L400 55Z`
-})
-
+const hostDetails = computed(() => [
+  { label: t('system.logicalCores'), value: resources.value?.system.logical_cores ?? '—' },
+  { label: t('system.hub.processId'), value: resources.value?.process.pid ?? '—' },
+  { label: t('system.processCpu'), value: formatPercent(resources.value?.process.cpu_percent) },
+  { label: t('system.monitor.processMemory'), value: formatBytes(resources.value?.process.rss_bytes) },
+  { label: t('system.hub.samplingInterval'), value: t('system.hub.everySeconds', { seconds: Math.round(intervalMs.value / 1000) }) },
+  { label: t('system.lastUpdated'), value: sampledAtLabel.value },
+])
 </script>
 
 <template>
-  <section class="space-y-4" data-testid="system-monitor-page">
-    <DetailHeader theme="system"
-      :title="t('system.hub.monitorTitle')"
-      :back-label="t('system.hub.backOverview')"
-      @back="router.push({ name: 'system' })"
-    >
-      <template #icon>
-        <div
-          class="grid size-9 shrink-0 place-items-center rounded-xl bg-studio-cyan/12 text-studio-cyan"
-        >
-          <Activity class="size-4.5" aria-hidden="true" />
-        </div>
-      </template>
-      <template #details>
-        <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span class="font-semibold uppercase tracking-wider text-studio-violet">
-            {{ t('system.hub.settingsEyebrow') }}
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>{{ t('system.hub.monitorSub') }}</span>
-        </div>
-      </template>
+  <section class="system-detail" data-testid="system-monitor-page">
+    <SystemPageHeader page="monitor" :title="t('system.hub.monitorTitle')" :description="t('system.monitor.description')">
       <template #actions>
-        <Button
-          v-if="connection === 'reconnecting'"
-          variant="outline"
-          size="sm"
-          data-testid="monitor-refresh-btn"
-          @click="reconnectSystemLive"
-        >
-          <RefreshCcw class="size-4 animate-spin" aria-hidden="true" />
-          {{ t('system.refresh') }}
-        </Button>
+        <SystemFreshnessNotice :freshness="freshness.resources" />
+        <button v-if="connection === 'reconnecting'" type="button" class="sys-button" data-testid="monitor-refresh-btn" @click="reconnectSystemLive">
+          <RefreshCcw class="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />{{ t('system.refresh') }}
+        </button>
       </template>
-    </DetailHeader>
+    </SystemPageHeader>
 
-    <SystemFreshnessNotice :freshness="freshness.resources" />
+    <section class="sys-panel cpu-panel" aria-labelledby="cpu-heading">
+      <div class="cpu-reading">
+        <h2 id="cpu-heading">{{ t('system.deck.cpu') }}</h2>
+        <strong>{{ formatPercent(resources?.system.cpu_percent) }}</strong>
+        <dl>
+          <div><dt>{{ t('system.monitor.average') }}</dt><dd>{{ formatPercent(cpuStats.average) }}</dd></div>
+          <div><dt>{{ t('system.monitor.peak') }}</dt><dd>{{ formatPercent(cpuStats.peak) }}</dd></div>
+        </dl>
+        <p>{{ t('system.monitor.traceHint') }}</p>
+      </div>
+      <CpuTrace :values="cpuHistory" :interval-ms="intervalMs" />
+    </section>
 
-    <!-- 4 Resource KPI Cards -->
-    <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
-      <ResourceStatCard
-        :title="t('system.cpu')"
-        :value="percent(current?.system.cpu_percent)"
-        :detail="`${t('system.logicalCores')}: ${current?.system.logical_cores ?? '—'}`"
-        :percentage="current?.system.cpu_percent"
-        :state="resourceState || (current?.system.cpu_percent == null ? t('system.unavailable') : '')"
-      />
-      <ResourceStatCard
-        :title="t('system.ram')"
-        :value="`${bytes(current?.system.memory_used_bytes)} / ${bytes(current?.system.memory_total_bytes)}`"
-        :percentage="memoryPercentage"
-        :state="resourceState || (memoryPercentage == null ? t('system.unavailable') : '')"
-      />
-      <ResourceStatCard
-        :title="t('system.process')"
-        :value="`RSS ${bytes(current?.process.rss_bytes)}`"
-        :detail="`${t('system.processCpu')}: ${percent(current?.process.cpu_percent)}`"
-        :state="resourceState || (current?.process.rss_bytes == null ? t('system.unavailable') : '')"
-      />
-      <ResourceStatCard
-        :title="t('system.rootFilesystem')"
-        :value="percent(diskPercentage)"
-        :detail="`${bytes(diskUsed)} / ${bytes(current?.storage.total_bytes)}`"
-        :percentage="diskPercentage"
-        :state="resourceState || (diskPercentage == null ? t('system.unavailable') : '')"
-      />
+    <div class="usage-grid">
+      <UsageBar :title="t('system.deck.memory')" :value="formatPercent(memoryPercentage)" :total="formatBytes(resources?.system.memory_total_bytes)" :parts="memory" />
+      <UsageBar :title="t('system.deck.storage')" :value="formatPercent(diskPercentage)" :total="formatBytes(resources?.storage.total_bytes)" :parts="disk" />
     </div>
 
-    <!-- 2-Column Detail: CPU Trend + Host Details -->
-    <div class="grid gap-4 lg:grid-cols-2">
-      <!-- Left: CPU Utilization Sparkline -->
-      <section class="studio-panel flex flex-col justify-between p-4">
-        <div class="flex items-center justify-between gap-2">
-          <h2 class="text-sm font-semibold">{{ t('system.hub.cpuTrendTitle') }}</h2>
-          <Badge variant="outline">{{ period }}</Badge>
-        </div>
-
-        <svg
-          class="my-4 h-32 w-full overflow-visible"
-          viewBox="0 0 400 55"
-          preserveAspectRatio="none"
-          aria-hidden="true"
-        >
-          <path :d="sparkAreaPath" class="fill-studio-violet/15 stroke-0" />
-          <path
-            :d="sparkLinePath"
-            class="fill-none stroke-studio-violet stroke-2"
-            stroke-linejoin="round"
-            stroke-linecap="round"
-          />
-        </svg>
-
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="text-xs text-muted-foreground">{{ t('system.hub.trendSubtitle') }}</span>
-          <div class="inline-flex rounded-lg border border-border bg-surface/80 p-0.5 text-xs">
-            <button
-              v-for="p in (['15m', '1h', '6h'] as const)"
-              :key="p"
-              type="button"
-              :data-period="p"
-              class="cursor-pointer rounded-md px-2.5 py-1 font-medium transition-colors"
-              :class="
-                period === p
-                  ? 'bg-card text-studio-violet shadow-xs'
-                  : 'text-muted-foreground hover:text-foreground'
-              "
-              @click="period = p"
-            >
-              {{ p }}
-            </button>
-          </div>
-        </div>
-      </section>
-
-      <!-- Right: Host Details -->
-      <section class="studio-panel p-4">
-        <h2 class="mb-3 text-sm font-semibold">{{ t('system.hub.hostDetailsTitle') }}</h2>
-
-        <div class="divide-y divide-border/60 text-xs">
-          <div class="flex items-center justify-between py-2.5">
-            <span class="text-muted-foreground">{{ t('system.logicalCores') }}</span>
-            <strong class="font-mono">{{ current?.system.logical_cores ?? '—' }}</strong>
-          </div>
-          <div class="flex items-center justify-between py-2.5">
-            <span class="text-muted-foreground">{{ t('system.hub.processId') }}</span>
-            <strong class="font-mono">{{ current?.process.pid ?? '—' }}</strong>
-          </div>
-          <div class="flex items-center justify-between py-2.5">
-            <span class="text-muted-foreground">{{ t('system.processCpu') }}</span>
-            <strong class="font-mono">{{ percent(current?.process.cpu_percent) }}</strong>
-          </div>
-          <div class="flex items-center justify-between py-2.5">
-            <span class="text-muted-foreground">{{ t('system.ram') }}</span>
-            <strong class="font-mono">
-              {{ bytes(current?.system.memory_used_bytes) }} / {{ bytes(current?.system.memory_total_bytes) }}
-            </strong>
-          </div>
-          <div class="flex items-center justify-between py-2.5">
-            <span class="text-muted-foreground">{{ t('system.hub.diskMount') }}</span>
-            <strong class="font-mono">
-              / ({{ bytes(diskUsed) }} / {{ bytes(current?.storage.total_bytes) }})
-            </strong>
-          </div>
-          <div class="flex items-center justify-between py-2.5">
-            <span class="text-muted-foreground">{{ t('system.hub.samplingInterval') }}</span>
-            <strong>
-              {{
-                t('system.hub.everySeconds', {
-                  seconds: Math.round((resources?.sample_interval_ms ?? 5000) / 1000),
-                })
-              }}
-            </strong>
-          </div>
-          <div class="flex items-center justify-between py-2.5">
-            <span class="text-muted-foreground">{{ t('system.hub.staleThreshold') }}</span>
-            <strong>{{ t('system.hub.secondsValue', { seconds: 15 }) }}</strong>
-          </div>
-          <div class="flex items-center justify-between py-2.5">
-            <span class="text-muted-foreground">{{ t('system.lastUpdated') }}</span>
-            <strong class="font-mono">{{ sampledAtLabel }}</strong>
-          </div>
-        </div>
-      </section>
-    </div>
+    <section class="sys-panel" aria-labelledby="host-heading">
+      <header class="sys-panel-header"><div><h2 id="host-heading">{{ t('system.hub.hostDetailsTitle') }}</h2></div></header>
+      <dl class="sys-facts">
+        <div v-for="fact in hostDetails" :key="fact.label"><dt>{{ fact.label }}</dt><dd>{{ fact.value }}</dd></div>
+      </dl>
+    </section>
   </section>
 </template>
+
+<style scoped>
+.cpu-panel { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 32px; padding: 24px 28px; }
+.cpu-reading { display: flex; flex-direction: column; }
+.cpu-reading h2 { font-size: 14px; font-weight: 500; color: var(--muted-foreground); }
+.cpu-reading > strong { margin-top: 4px; font-size: 52px; font-weight: 600; line-height: 1.1; letter-spacing: -.045em; font-variant-numeric: tabular-nums; }
+.cpu-reading dl { margin-top: 20px; font-size: 13px; }
+.cpu-reading dl > div { display: flex; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--border); }
+.cpu-reading dt { color: var(--muted-foreground); }
+.cpu-reading dd { font-weight: 500; font-variant-numeric: tabular-nums; }
+.cpu-reading p { margin-top: auto; padding-top: 10px; font-size: 12px; line-height: 1.5; color: var(--muted-foreground); }
+.usage-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+@media (max-width: 900px) {
+  .cpu-panel { grid-template-columns: minmax(0, 1fr); gap: 24px; padding: 20px; }
+  .usage-grid { grid-template-columns: minmax(0, 1fr); }
+}
+</style>
