@@ -177,7 +177,7 @@ Mỗi provider có `adapter` và tham số riêng (trên web là cấu hình c�
 | ASR | `chillaudio_task_asr` | `language` (`vi-VN` mặc định; en-US, zh-CN, ja-JP, th-TH, id-ID, es-ES, pt-BR, fr-FR, de-DE); remote, không cần token |
 | LLM | `openai` | `api_key`, `base_url`, `model` |
 | TTS | `zerotts_onnx` | `voice`, `delivery_mode`, `preload` |
-| TTS | `chillaudio_ws` | `token`, `voice` (cần `[runtime.chillaudio].ws_url`); remote, không qua Model Preparation |
+| TTS | `chillaudio_ws` | `voice` (cần `[runtime.chillaudio].ws_url`); remote, không cần token, không qua Model Preparation |
 | TTS | `chillaudio_task_tts` | `voice` (mặc định `BV421_vivn_streaming`), `language` (tùy chọn, suy ra từ giọng), `preload`; remote, không cần token |
 | TTS | `edge_tts` | `voice`, `language`, `speed_percent` (50–200), `pitch_hz` (-50…50), `preload` |
 | TTS | `vieneu` | `voice`, `language`, `speed_percent` (Nano: 50–200; Turbo giữ 100), `preload` |

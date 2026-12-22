@@ -649,7 +649,7 @@ fn silero_factory_resolves_logical_vad_timing_from_its_config() {
 fn registered_adapters_expose_credentials_only_for_authenticated_remote_providers() {
     let registry = compiled_provider_adapter_registry();
     let descriptors: Vec<_> = registry.list(None).collect();
-    let expected_credential_adapters = HashSet::from(["openai", "chillaudio_ws"]);
+    let expected_credential_adapters = HashSet::from(["openai"]);
 
     for descriptor in descriptors {
         let expected = expected_credential_adapters.contains(descriptor.adapter);

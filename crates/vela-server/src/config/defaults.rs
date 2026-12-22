@@ -210,6 +210,10 @@ pub(crate) fn default_chillaudio_ws_url() -> Url {
 pub(crate) fn default_chillaudio_app_key() -> SecretString {
     SecretString::new("ddjeqjLGMn")
 }
+/// ChillAudio does not check the token's value but rejects an empty one (`InvalidAccess:EmptyToken`).
+pub(crate) fn default_chillaudio_token() -> SecretString {
+    SecretString::new("vela")
+}
 pub(crate) fn default_chillaudio_voice() -> String {
     "BV421_vivn_streaming".into()
 }

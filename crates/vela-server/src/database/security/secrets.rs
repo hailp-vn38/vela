@@ -26,10 +26,7 @@ mod deployment_name_tests {
             provider_secret_env("llm_abc123", "openai").as_deref(),
             Some("VOICE_PROVIDER_LLM_ABC123_API_KEY")
         );
-        assert_eq!(
-            provider_secret_env("tts_v1", "chillaudio_ws").as_deref(),
-            Some("VOICE_PROVIDER_TTS_V1_API_KEY")
-        );
+        assert!(provider_secret_env("tts_v1", "chillaudio_ws").is_none());
         assert!(provider_secret_env("vad_local", "silero_onnx").is_none());
         assert!(provider_secret_env("INVALID-NAME", "openai").is_none());
     }

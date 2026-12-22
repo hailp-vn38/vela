@@ -1,8 +1,8 @@
 use crate::config::{
     SecretString,
     defaults::{
-        default_chillaudio_app_key, default_chillaudio_timeout_ms, default_chillaudio_voice,
-        default_chillaudio_ws_url,
+        default_chillaudio_app_key, default_chillaudio_timeout_ms, default_chillaudio_token,
+        default_chillaudio_voice, default_chillaudio_ws_url,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -17,7 +17,7 @@ pub struct ChillAudioWsConfig {
     #[serde(default = "default_chillaudio_app_key")]
     #[serde(skip_serializing)]
     pub app_key: SecretString,
-    #[serde(default)]
+    #[serde(default = "default_chillaudio_token")]
     #[serde(skip_serializing)]
     pub token: SecretString,
     #[serde(default = "default_chillaudio_voice")]

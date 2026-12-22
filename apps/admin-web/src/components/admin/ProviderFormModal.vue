@@ -396,7 +396,7 @@ function submit() {
     configJson: nextConfig,
     ...(usingGateway
       ? { apiKey: null }
-      : form.apiKey && ['openai', 'chillaudio_ws'].includes(form.adapter)
+      : form.apiKey && form.adapter === 'openai'
         ? { apiKey: form.apiKey }
         : {}),
   })
@@ -596,14 +596,14 @@ function submit() {
             </label>
           </div>
 
-          <label v-if="(['openai', 'chillaudio_ws'].includes(form.adapter)) && (!supportsGatewayBinding || authSource === 'static_api_key')" class="block space-y-1.5 sm:col-span-2">
+          <label v-if="(form.adapter === 'openai') && (!supportsGatewayBinding || authSource === 'static_api_key')" class="block space-y-1.5 sm:col-span-2">
             <span class="text-sm font-medium">{{ t('providers.studio.newKey') }}</span>
             <p v-if="provider?.credential" class="text-xs text-muted-foreground">{{ t('providers.studio.currentKey') }} {{ provider.credential.masked_key }}</p>
             <input :disabled="isReadOnly" v-model="form.apiKey" type="password" autocomplete="new-password" maxlength="4096" class="admin-input" />
             <small class="block text-xs text-muted-foreground">{{ t('providers.studio.keyHint') }}</small>
           </label>
 
-          <p v-if="!supportsGatewayBinding && !['openai', 'chillaudio_ws'].includes(form.adapter)" class="provider-local-note"><LockKeyhole :size="16" aria-hidden="true" />{{ t('providers.studio.adapterAuth') }}</p>
+          <p v-if="!supportsGatewayBinding && form.adapter !== 'openai'" class="provider-local-note"><LockKeyhole :size="16" aria-hidden="true" />{{ t('providers.studio.adapterAuth') }}</p>
         </section>
 
         <section ref="configurationSection" tabindex="-1" class="provider-section">
@@ -623,7 +623,7 @@ function submit() {
             <div><h3>{{ t('providers.studio.lab') }}</h3><p>{{ t('providers.studio.labHint') }}</p></div>
             <FlaskConical :size="18" aria-hidden="true" />
           </header>
-          <ProviderTestPanel v-if="open" :type="form.type" :adapter="form.adapter" :model="typeof form.configJson.model === 'string' && form.configJson.model ? form.configJson.model : form.model" :capabilities="descriptor?.capabilities" :saved-key="isReadOnly ? provider?.id : undefined" :draft="isReadOnly ? undefined : { type: form.type as 'asr' | 'llm' | 'tts', adapter: form.adapter, config_json: form.configJson, ...(form.apiKey ? { api_key: form.apiKey } : provider && ['openai', 'chillaudio_ws'].includes(form.adapter) && form.adapter === provider.adapter && provider.desiredRevision ? { saved_credential: { key: provider.id, expected_revision: provider.desiredRevision } } : {}) }" />
+          <ProviderTestPanel v-if="open" :type="form.type" :adapter="form.adapter" :model="typeof form.configJson.model === 'string' && form.configJson.model ? form.configJson.model : form.model" :capabilities="descriptor?.capabilities" :saved-key="isReadOnly ? provider?.id : undefined" :draft="isReadOnly ? undefined : { type: form.type as 'asr' | 'llm' | 'tts', adapter: form.adapter, config_json: form.configJson, ...(form.apiKey ? { api_key: form.apiKey } : provider && form.adapter === 'openai' && form.adapter === provider.adapter && provider.desiredRevision ? { saved_credential: { key: provider.id, expected_revision: provider.desiredRevision } } : {}) }" />
 
         </section>
       </form>

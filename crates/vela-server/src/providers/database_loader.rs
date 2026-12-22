@@ -686,6 +686,19 @@ mod tests {
         assert_eq!(config.token.expose(), "runtime-token");
     }
 
+    #[test]
+    fn chillaudio_tts_without_a_secret_sends_a_non_empty_token() {
+        let mut value = serde_json::json!({
+            "ws_url": "wss://tts.example.test/socket",
+            "voice": "BV421_vivn_streaming"
+        });
+        let instance = typed_tts_instance(&mut value, "chillaudio_ws", None).unwrap();
+        let TtsInstanceConfig::ChillAudioWs(config) = instance else {
+            panic!("expected ChillAudio runtime configuration");
+        };
+        assert!(!config.token.expose().is_empty());
+    }
+
     fn config() -> AppConfig {
         toml::from_str(
             r#"

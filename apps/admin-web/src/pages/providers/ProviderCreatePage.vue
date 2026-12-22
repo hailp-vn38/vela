@@ -123,7 +123,6 @@ const ADAPTER_CATALOG_META: Record<string, AdapterPresentation> = {
     detail: 'Vietnamese voices · remote TTS',
     mode: 'Cloud',
     cap: ['Voice', 'Vietnamese'],
-    apiKey: true,
     defaults: {
       language: 'vi',
     },
@@ -604,7 +603,7 @@ const supportsApiKey = computed(() => {
   return Boolean(
     descriptor.value?.secret_ref ||
       ADAPTER_CATALOG_META[id]?.apiKey ||
-      ['openai', 'chillaudio_ws'].includes(id),
+      id === 'openai',
   )
 })
 

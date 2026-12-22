@@ -128,7 +128,6 @@ pub static REGISTRATION: ProviderAdapterRegistration = ProviderAdapterRegistrati
     None,
     crate::providers::registry::AdapterFactory::Tts(&super::factory::FACTORY),
 )
-.with_credential()
 .with_health_probe(crate::providers::registry::HealthProbe::Remote(
     crate::providers::health_probes::chillaudio_health,
 ))

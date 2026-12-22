@@ -16,6 +16,7 @@
 - Inference API: `/v1` dùng một chỗ `Background` của `LlmRuntime` (`429 rate_limited` khi hết chỗ, `503 model_unavailable` khi `llm_concurrency = 1`) và dừng stream khi vượt Request Limits của row. Account cần đăng nhập lại trả `503 model_unavailable`; pool cooldown trả `429` kèm `Retry-After`. Xem [Inference API](docs/api/inference-api.md).
 - Agent route: `max_output_tokens` bị giới hạn theo `max_tokens`/`context_limit_tokens` của Gateway Model, như Voice và `/v1`.
 - `llm-gateway`: interface public chỉ còn phần chat và vision; bỏ nhóm hàm ghim account không có caller (ADR 0156).
+- TTS `chillaudio_ws`: không cần token nữa (ChillAudio không kiểm tra token). Provider không có token không còn báo `provider_runtime_unavailable`; form tạo/sửa provider bỏ ô token cho adapter này.
 
 ## [0.2.4] - 2026-12-08
 

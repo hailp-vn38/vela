@@ -235,6 +235,8 @@ impl TtsInstanceConfig {
         true
     }
 
+    /// ChillAudio does not check the token and takes no new credential; a token stored before
+    /// that still loads.
     fn credential_mut(&mut self) -> Option<&mut SecretString> {
         match self {
             Self::ChillAudioWs(config) => Some(&mut config.token),
