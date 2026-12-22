@@ -205,17 +205,17 @@ timeout_ms = 12000
 # campplus_sherpa = 268435456
 # silero_onnx = 134217728
 # gipformer_sherpa_offline = 536870912
-# sensevoice_sherpa_offline = 536870912
+# sensevoice_sherpa_offline = 805306368
 # kokoro_vi_onnx = 3221225472
 # kokoro_vi_lite_onnx = 536870912
 # vifasttts_onnx = 536870912
 # bambu_onnx = 1073741824
 # ZeroTTS: 2 streaming workers peaked at 2729220 KiB RSS in a short development smoke test.
 # Reservation covers the whole configured pool; requalify when widening it.
-# zerotts_onnx = 4294967296
-# Native VieNeu: allow 2 GiB per workers.tts.max_workers (4 GiB for the 2 above).
+# zerotts_onnx = 3221225472
+# Native VieNeu: allow 1.5 GiB per workers.tts.max_workers (3 GiB for the 2 above).
 # Requalify this whole-pool reservation for your machine and workload.
-# vieneu = 4294967296
+# vieneu = 3221225472
 # openai = 67108864
 # opencode_free = 67108864
 # llm_gateway = 67108864

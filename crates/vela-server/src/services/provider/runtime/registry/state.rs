@@ -164,8 +164,10 @@ impl Admission {
 pub(super) enum Joined {
     Lease(ResourceLease),
     Readmit,
-    /// Real OS memory cannot hold the new runtime; evicting bookkeeping entries would not help.
-    OsMemoryShort,
+    /// Real OS memory cannot hold the new runtime; `shortfall` more bytes must be free.
+    OsMemoryShort {
+        shortfall: u64,
+    },
 }
 
 /// Identity rules shared by every acquisition path: database rows have positive ids and

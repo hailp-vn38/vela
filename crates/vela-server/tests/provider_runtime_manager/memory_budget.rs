@@ -161,7 +161,7 @@ async fn m2_shared_alias_ignores_os_memory() {
 }
 
 #[tokio::test]
-async fn m11_os_shortage_does_not_evict() {
+async fn m11_os_shortage_does_not_evict_remote_runtimes() {
     let count = Arc::new(AtomicUsize::new(0));
     let probe = probe_with_available(Some(1 << 40));
     let manager = os_manager(Arc::new(Builder(count.clone())), probe.clone());
@@ -172,6 +172,99 @@ async fn m11_os_shortage_does_not_evict() {
         Err(RuntimeError::MemoryPressure)
     ));
     assert!(manager.inspect(1, 1).ready_revisions.contains(&1));
+    assert_eq!(evictions(&manager), 0);
+}
+
+/// Local runtimes, one per revision, that give `freed` bytes back to `probe` when unloaded.
+struct LocalBuilder {
+    probe: Arc<FixedMemoryProbe>,
+    freed: u64,
+}
+struct LocalResource {
+    probe: Arc<FixedMemoryProbe>,
+    freed: u64,
+}
+impl RuntimeResource for LocalResource {
+    fn unload(&self) -> bool {
+        use vela_server::services::provider::runtime::MemoryProbe;
+        let available = self.probe.available_bytes().unwrap();
+        self.probe.set_available(Some(available + self.freed));
+        true
+    }
+}
+impl RuntimeMaterializer for LocalBuilder {
+    fn resource_key(
+        &self,
+        snapshot: &DesiredProvider,
+    ) -> Result<Option<vela_server::services::provider_runtime::ResourceKey>, RuntimeError> {
+        let revision = u8::try_from(snapshot.revision).unwrap();
+        Ok(Some(vela_server::services::provider_runtime::ResourceKey(
+            [revision; 32],
+        )))
+    }
+    fn memory_profile(
+        &self,
+        _: &DesiredProvider,
+    ) -> Result<vela_server::services::provider_runtime::MemoryProfile, RuntimeError> {
+        Ok(vela_server::services::provider_runtime::MemoryProfile::configured(10))
+    }
+    fn logical_capacity(&self, _: &DesiredProvider) -> Result<usize, RuntimeError> {
+        Ok(2)
+    }
+    fn build(
+        &self,
+        _: &DesiredProvider,
+        _: Option<PreparedRuntime>,
+        _: vela_server::workers::ProviderRuntimeAdmission,
+    ) -> Result<Arc<dyn RuntimeResource>, RuntimeError> {
+        Ok(Arc::new(LocalResource {
+            probe: self.probe.clone(),
+            freed: self.freed,
+        }))
+    }
+}
+
+/// A manager with idle local revisions 1 and 2, then `available` bytes of free RAM.
+async fn idle_local_manager(freed: u64, available: u64) -> Arc<ProviderRuntimeManager> {
+    let probe = probe_with_available(Some(1 << 40));
+    let builder = LocalBuilder {
+        probe: probe.clone(),
+        freed,
+    };
+    let manager = os_manager(Arc::new(builder), probe.clone());
+    drop(manager.acquire(snapshot(1)).await.unwrap());
+    drop(manager.acquire(snapshot(2)).await.unwrap());
+    probe.set_available(Some(available));
+    manager
+}
+
+#[tokio::test]
+async fn m11_os_shortage_evicts_idle_local_runtime_above_floor() {
+    let manager = idle_local_manager(10, PRESSURE_FLOOR_BYTES).await;
+    drop(manager.acquire(snapshot(3)).await.unwrap());
+    assert!(!ready(&manager, 1) && ready(&manager, 2) && ready(&manager, 3));
+    assert_eq!(pressure_evictions(&manager), 1);
+}
+
+#[tokio::test]
+async fn m11_os_shortage_stops_when_eviction_frees_nothing() {
+    let manager = idle_local_manager(0, PRESSURE_FLOOR_BYTES).await;
+    assert!(matches!(
+        manager.acquire(snapshot(3)).await,
+        Err(RuntimeError::MemoryPressure)
+    ));
+    assert!(!ready(&manager, 1) && ready(&manager, 2));
+}
+
+#[tokio::test]
+async fn m11_os_shortage_keeps_idle_runtimes_that_cannot_cover_it() {
+    // 10 + floor is needed and 20 idle bytes exist, so 11 bytes below the floor is out of reach.
+    let manager = idle_local_manager(10, PRESSURE_FLOOR_BYTES - 11).await;
+    assert!(matches!(
+        manager.acquire(snapshot(3)).await,
+        Err(RuntimeError::MemoryPressure)
+    ));
+    assert!(ready(&manager, 1) && ready(&manager, 2));
     assert_eq!(evictions(&manager), 0);
 }
 

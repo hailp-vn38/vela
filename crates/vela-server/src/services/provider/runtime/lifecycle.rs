@@ -1,4 +1,4 @@
-use super::{ProviderRuntimeManager, RuntimeError};
+use super::{ProviderRuntimeManager, RuntimeError, registry::DrainScope};
 use std::sync::Arc;
 use tokio::time::{Instant, timeout_at};
 
@@ -6,23 +6,23 @@ impl ProviderRuntimeManager {
     /// Registry synchronization blocks acquisition before native unload begins.
     /// Timeout stops only this waiter; the owner retains accounting until actual completion.
     pub async fn evict_idle(self: &Arc<Self>) -> Result<usize, RuntimeError> {
-        self.drain_idle_until(self.admission_deadline(), false, None)
+        self.drain_idle_until(self.admission_deadline(), DrainScope::Idle, None)
             .await
     }
 
     pub async fn evict_expired(self: &Arc<Self>) -> Result<usize, RuntimeError> {
-        self.drain_idle_until(self.admission_deadline(), true, None)
+        self.drain_idle_until(self.admission_deadline(), DrainScope::Expired, None)
             .await
     }
 
     async fn drain_idle_until(
         self: &Arc<Self>,
         deadline: Instant,
-        expired_only: bool,
+        scope: DrainScope,
         max_drains: Option<usize>,
     ) -> Result<usize, RuntimeError> {
         let mut draining = Vec::new();
-        for drain in self.begin_drains(expired_only, max_drains) {
+        for drain in self.begin_drains(scope, max_drains) {
             let manager = Arc::clone(self);
             let version = drain.version.clone();
             let generation = drain.generation;
@@ -64,7 +64,45 @@ impl ProviderRuntimeManager {
         self: &Arc<Self>,
         deadline: Instant,
     ) -> Result<usize, RuntimeError> {
-        self.drain_idle_until(deadline, false, Some(1)).await
+        self.drain_idle_until(deadline, DrainScope::Idle, Some(1))
+            .await
+    }
+
+    /// Unloads the longest-idle local runtime to make room for a build that is `shortfall` bytes
+    /// short of free RAM. False when idle local runtimes cannot cover the shortfall, the drain
+    /// fails, or free RAM does not grow, so a hopeless admission does not unload everything.
+    pub(super) async fn evict_for_os_memory(
+        self: &Arc<Self>,
+        shortfall: u64,
+        deadline: Instant,
+    ) -> bool {
+        if self.idle_local_bytes() < shortfall {
+            return false;
+        }
+        let Some(before) = self.probe_warnings.available(self.probe.as_ref()) else {
+            return false;
+        };
+        match self
+            .drain_idle_until(deadline, DrainScope::IdleLocal, Some(1))
+            .await
+        {
+            Ok(0) => return false,
+            Ok(_) => self
+                .metrics()
+                .increment(super::RuntimeCounter::PressureEviction),
+            Err(error) => {
+                tracing::warn!(?error, shortfall, "eviction for a new runtime failed");
+                return false;
+            }
+        }
+        let after = self.probe_warnings.available(self.probe.as_ref());
+        tracing::info!(
+            before,
+            ?after,
+            shortfall,
+            "evicted idle runtime for a new one"
+        );
+        after.is_some_and(|after| after > before)
     }
 
     /// One pressure cycle: while free RAM is below the floor, unload the longest-idle runtime
@@ -81,7 +119,7 @@ impl ProviderRuntimeManager {
         let mut drained = 0;
         while available < 2 * PRESSURE_FLOOR_BYTES {
             match self
-                .drain_idle_until(self.admission_deadline(), false, Some(1))
+                .drain_idle_until(self.admission_deadline(), DrainScope::Idle, Some(1))
                 .await
             {
                 Ok(0) => break,
@@ -123,7 +161,9 @@ impl ProviderRuntimeManager {
     pub async fn shutdown_until(self: &Arc<Self>, deadline: Instant) -> bool {
         self.close();
         loop {
-            let _ = self.drain_idle_until(deadline, false, None).await;
+            let _ = self
+                .drain_idle_until(deadline, DrainScope::Idle, None)
+                .await;
             if self.accounting().reserved_bytes == 0 {
                 return true;
             }

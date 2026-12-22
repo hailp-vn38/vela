@@ -19,6 +19,10 @@
 - `llm-gateway`: interface public chỉ còn phần chat và vision; bỏ nhóm hàm ghim account không có caller (ADR 0156).
 - TTS `chillaudio_ws`: không cần token nữa (ChillAudio không kiểm tra token). Provider không có token không còn báo `provider_runtime_unavailable`; form tạo/sửa provider bỏ ô token cho adapter này.
 
+### Sửa
+- Provider Runtime Manager: khi thiếu RAM thật, nạp model mới sẽ gỡ model local đang rảnh thay vì từ chối ngay ([ADR 0165](docs/adr/0165-adaptive-provider-runtime-memory-admission.md)).
+- Provider Runtime Manager: ước lượng RAM đo bằng physical footprint trên macOS và không thấp hơn 1/4 giá trị mặc định; chỉnh mặc định theo số đo cho `kokoro_vi_onnx`, `zerotts_onnx`, `vieneu` (1,5 GiB mỗi worker) và `sensevoice_sherpa_offline` (768 MiB mỗi worker).
+
 ## [0.2.4] - 2026-12-08
 
 ### Sửa

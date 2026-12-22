@@ -87,7 +87,14 @@ impl ProviderRuntimeManager {
             {
                 Ok(Joined::Lease(lease)) => return Ok(lease),
                 // Speculation owns no loader slot after its first pass and must never queue.
-                Ok(Joined::OsMemoryShort) => return Err(RuntimeError::MemoryPressure),
+                Ok(Joined::OsMemoryShort { shortfall }) => {
+                    if !admission.evict_on_pressure
+                        || !self.evict_for_os_memory(shortfall, deadline).await
+                    {
+                        return Err(RuntimeError::MemoryPressure);
+                    }
+                    last_error = RuntimeError::MemoryPressure;
+                }
                 Ok(Joined::Readmit) if admission.speculative => return Err(RuntimeError::Busy),
                 Ok(Joined::Readmit) => last_error = RuntimeError::Unavailable,
                 Err(RuntimeError::MemoryPressure) if admission.evict_on_pressure => {

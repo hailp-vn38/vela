@@ -1,6 +1,6 @@
 # ADR 0165 — Provider Runtime Manager tự học bộ nhớ, không cần bảng estimate trong config
 
-Status: Chấp nhận, 2026-12-04.
+Status: Chấp nhận, 2026-12-04. Sửa đổi 2026-12-22 (mục 2, 3, 4, 8).
 Amends: [ADR 0071](0071-versioned-provider-runtime-manager.md), chỉ ở cách manager có con số memory reservation và quyết định admission theo bộ nhớ. Singleflight, quota, drain, quarantine và shutdown của 0071 giữ nguyên.
 
 ## Context
@@ -27,7 +27,11 @@ Cách này có bốn vấn đề:
 
    Không thỏa thì trả `MemoryPressure` như hiện tại. Probe đọc RAM chỉ đọc metadata của OS, đúng quy tắc "estimation must be cheap" đang có trong `acquire_version_until`.
 
-   Thiếu RAM OS không kích hoạt evict trên đường acquire. Chỉ thiếu chỗ trong sổ sách mới evict như hiện tại. Unload chưa chắc trả RAM về OS vì allocator có thể giữ lại trang nhớ, nên evict ở đây có thể mất nhiều runtime mà admission vẫn thất bại. Giải phóng RAM OS là việc của mục 6.
+   Thiếu RAM OS thì một acquire thường (không phải prewarm) evict lần lượt từng runtime **local** idle lâu nhất rồi xét lại (sửa đổi 2026-12-22). Trước đó đường này không evict, nên khi RAM trống nằm giữa `floor` và `bytes + floor`, model mới bị từ chối tới hết `idle_ttl_ms` dù có model idle. Unload chưa chắc trả RAM về OS vì allocator có thể giữ lại trang nhớ, nên có hai chốt để không mất runtime vô ích:
+   - không evict gì nếu tổng reservation của các runtime local idle nhỏ hơn phần RAM còn thiếu;
+   - dừng và trả `MemoryPressure` khi một lần unload không làm `available_now` tăng.
+
+   Runtime từ xa không bị evict ở đây vì unload chúng gần như không trả RAM. Mỗi lần evict tăng `runtime_pressure_evictions`.
 
    Một estimate lớn hơn ngân sách thì không bao giờ admit được. Override hoặc giá trị mặc định lớn hơn ngân sách trả `Configuration`, không trả `MemoryPressure`. Giá trị đã học lớn hơn ngân sách bị kẹp về ngân sách khi dùng cho admission.
 
@@ -36,11 +40,13 @@ Cách này có bốn vấn đề:
    2. Giá trị đã học (mục 4) cho đúng dấu vân tay của runtime.
    3. Giá trị mặc định do `ProviderAdapterRegistration` khai báo. Adapter local khai báo một giá trị bảo thủ trong `LocalAdapterRegistration`; adapter không có `local` dùng 64 MiB.
 
+   Giá trị đã học không được thấp hơn 1/4 giá trị mặc định khi dùng cho admission (sửa đổi 2026-12-22). Lần đo đầu có thể quá thấp vì allocator dùng lại trang đã free hoặc runtime khác unload cùng lúc.
+
    Dấu vân tay gồm adapter, `model_identity`, revision của asset, model đã chọn, số thread ONNX, và physical capacity của pool. Một trong các giá trị đó đổi thì dấu vân tay đổi và giá trị đã học cũ không còn được dùng. Quy tắc "đổi model hoặc execution settings thì đo lại" vì vậy được áp dụng tự động.
 
 4. **Manager tự đo khi build.** Build đã đi qua semaphore `loads` (`max_parallel_loads`, mặc định 1). Với mỗi lần build của adapter local:
    - đọc RSS của process ngay trước `prepare_artifacts`;
-   - lấy mẫu RSS mỗi 20 ms cho tới khi warmup xong. Warmup đã chạy một lượt infer mẫu nên đo được phần lớn peak lúc infer. Mọi OS dùng chung cách lấy mẫu này. `VmHWM` cùng `/proc/self/clear_refs` trên Linux để làm sau, nếu lấy mẫu bỏ sót peak;
+   - lấy mẫu RSS mỗi 20 ms cho tới khi warmup xong. Trên macOS số này là physical footprint, không phải RSS, vì trang bị nén hoặc swap rời khỏi RSS (sửa đổi 2026-12-22). Warmup đã chạy một lượt infer mẫu nên đo được phần lớn peak lúc infer. Mọi OS dùng chung cách lấy mẫu này. `VmHWM` cùng `/proc/self/clear_refs` trên Linux để làm sau, nếu lấy mẫu bỏ sót peak;
    - `học = (peak − RSS trước) × 1.3`, làm tròn lên MiB;
    - lưu `max(giá trị cũ, học)` theo dấu vân tay. Giá trị đã học chỉ tăng, không giảm.
 

@@ -15,6 +15,9 @@ pub const FALLBACK_BUDGET_BYTES: u64 = 8 * GIB;
 const MIB: u64 = 1024 * 1024;
 /// How often RSS is sampled while a runtime is being built.
 pub const RSS_SAMPLE_INTERVAL: std::time::Duration = std::time::Duration::from_millis(20);
+/// A learned estimate never goes below the adapter default divided by this. A build can measure
+/// too little: the allocator may reuse freed pages, or another runtime may unload meanwhile.
+pub const LEARNED_FLOOR_DIVISOR: u64 = 4;
 /// Margin added to a measured RSS growth before it is stored, in percent.
 pub const LEARN_MARGIN_PERCENT: u64 = 130;
 
@@ -93,7 +96,8 @@ pub trait MemoryProbe: Send + Sync {
     fn limit_bytes(&self) -> Option<u64>;
     /// RAM still usable right now. None when unreadable.
     fn available_bytes(&self) -> Option<u64>;
-    /// Resident set size of this process. None when unreadable.
+    /// Memory this process holds: RSS on Linux, physical footprint on macOS, where compressed and
+    /// swapped pages leave RSS. None when unreadable.
     fn process_rss_bytes(&self) -> Option<u64>;
 }
 
@@ -197,7 +201,8 @@ impl ProbeWarnings {
     }
 }
 
-/// Reads the real machine: cgroup v2 and `/proc` on Linux, Mach VM counters and `sysinfo` on macOS.
+/// Reads the real machine: cgroup v2 and `/proc` on Linux, Mach VM counters and the physical footprint
+/// on macOS.
 #[derive(Default)]
 pub struct OsMemoryProbe;
 
@@ -246,7 +251,7 @@ mod os {
 
 #[cfg(target_os = "macos")]
 mod os {
-    use sysinfo::{ProcessesToUpdate, System};
+    use sysinfo::System;
 
     pub fn limits() -> Option<(u64, u64)> {
         let mut system = System::new();
@@ -292,10 +297,13 @@ mod os {
     }
 
     pub fn process_rss() -> Option<u64> {
-        let pid = sysinfo::get_current_pid().ok()?;
-        let mut system = System::new();
-        system.refresh_processes(ProcessesToUpdate::Some(&[pid]), true);
-        system.process(pid).map(|process| process.memory())
+        let pid = i32::try_from(std::process::id()).ok()?;
+        // SAFETY: rusage_info_v4 is plain integers, for which all-zero is valid.
+        let mut usage: libc::rusage_info_v4 = unsafe { std::mem::zeroed() };
+        // SAFETY: `usage` is the struct the RUSAGE_INFO_V4 flavor writes.
+        let result =
+            unsafe { libc::proc_pid_rusage(pid, libc::RUSAGE_INFO_V4, (&raw mut usage).cast()) };
+        (result == 0).then_some(usage.ri_phys_footprint)
     }
 }
 

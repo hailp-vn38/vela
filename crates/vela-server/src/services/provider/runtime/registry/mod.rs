@@ -28,6 +28,7 @@ mod drain;
 mod inspect;
 mod state;
 
+pub(super) use drain::DrainScope;
 use state::*;
 
 pub struct ProviderRuntimeManager {

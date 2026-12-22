@@ -149,13 +149,14 @@ impl ProviderRuntimeManager {
                         })
                         .map(|(_, e)| e.bytes)
                         .sum();
-                    if available.is_some_and(|available| {
+                    let shortfall = available.map_or(0, |available| {
                         bytes
                             .saturating_add(super::super::memory::PRESSURE_FLOOR_BYTES)
                             .saturating_add(pending_build_bytes)
-                            > available
-                    }) {
-                        return Ok(Joined::OsMemoryShort);
+                            .saturating_sub(available)
+                    });
+                    if shortfall > 0 {
+                        return Ok(Joined::OsMemoryShort { shortfall });
                     }
                     let attempt = self
                         .attempts

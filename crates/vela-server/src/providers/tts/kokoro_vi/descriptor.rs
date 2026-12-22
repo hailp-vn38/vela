@@ -174,8 +174,8 @@ pub static REGISTRATION: ProviderAdapterRegistration = ProviderAdapterRegistrati
         super::local::LOCAL_RUNTIME,
         super::local::MODEL_ID,
         super::local::DEFAULT_THREADS,
-        // Sample-table value from config.example.toml.
-        crate::providers::registry::mebibytes(3072),
+        // Warmup peaked at 974 MiB for 1 worker and 1803 MiB for 2 (macOS footprint).
+        crate::providers::registry::mebibytes(1536),
     )
     .on_onnx_runtime(),
     crate::providers::registry::AdapterFactory::Tts(&super::factory::FACTORY),

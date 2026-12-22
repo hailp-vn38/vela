@@ -1,10 +1,20 @@
 //! Idle drains, unload completion and quarantine on unload timeout.
 use super::*;
 
+/// Which unused runtimes a drain may unload.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in super::super) enum DrainScope {
+    Idle,
+    /// Idle for at least `idle_ttl_ms`.
+    Expired,
+    /// Idle and holding a local model; unloading a remote client frees almost no RAM.
+    IdleLocal,
+}
+
 impl ProviderRuntimeManager {
     pub(in super::super) fn begin_drains(
         &self,
-        expired_only: bool,
+        scope: DrainScope,
         max_drains: Option<usize>,
     ) -> Vec<IdleDrain> {
         let mut registry = self.registry.lock().expect("runtime registry poisoned");
@@ -25,26 +35,7 @@ impl ProviderRuntimeManager {
         let mut candidates: Vec<_> = registry
             .entries
             .iter()
-            .filter(|(version, entry)| {
-                **version == entry.owner
-                    && entry
-                        .resource
-                        .as_ref()
-                        .is_some_and(|resource| resource.unload_ready())
-                    && !entry.unload_running
-                    && matches!(entry.state, RuntimeState::Ready | RuntimeState::Quarantined)
-                    && registry
-                        .entries
-                        .values()
-                        .filter(|alias| alias.owner == **version)
-                        .all(|alias| {
-                            alias.leases == 0
-                                && alias.waiters == 0
-                                && (!expired_only
-                                    || now.duration_since(alias.idle_since)
-                                        >= Duration::from_millis(self.limits.idle_ttl_ms))
-                        })
-            })
+            .filter(|(version, entry)| self.drainable(&registry, version, entry, scope, now))
             .map(|(version, owner_entry)| {
                 let idle = registry
                     .entries
@@ -84,6 +75,50 @@ impl ProviderRuntimeManager {
             drains.push(drain);
         }
         drains
+    }
+
+    /// Whether `entry` owns a resource nobody uses that `scope` allows unloading.
+    fn drainable(
+        &self,
+        registry: &Registry,
+        version: &ProviderVersion,
+        entry: &Entry,
+        scope: DrainScope,
+        now: Instant,
+    ) -> bool {
+        *version == entry.owner
+            && entry
+                .resource
+                .as_ref()
+                .is_some_and(|resource| resource.unload_ready())
+            && !entry.unload_running
+            && matches!(entry.state, RuntimeState::Ready | RuntimeState::Quarantined)
+            && (scope != DrainScope::IdleLocal || entry.resource_key.is_some())
+            && registry
+                .entries
+                .values()
+                .filter(|alias| alias.owner == *version)
+                .all(|alias| {
+                    alias.leases == 0
+                        && alias.waiters == 0
+                        && (scope != DrainScope::Expired
+                            || now.duration_since(alias.idle_since)
+                                >= Duration::from_millis(self.limits.idle_ttl_ms))
+                })
+    }
+
+    /// Bytes reserved by idle local runtimes, the most that unloading all of them can free.
+    pub(in super::super) fn idle_local_bytes(&self) -> u64 {
+        let registry = self.registry.lock().expect("runtime registry poisoned");
+        let now = Instant::now();
+        registry
+            .entries
+            .iter()
+            .filter(|(version, entry)| {
+                self.drainable(&registry, version, entry, DrainScope::IdleLocal, now)
+            })
+            .map(|(_, entry)| entry.bytes)
+            .sum()
     }
 
     pub(in super::super) fn finish_drain(

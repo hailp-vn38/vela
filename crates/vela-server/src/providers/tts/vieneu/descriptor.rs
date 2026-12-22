@@ -269,8 +269,8 @@ pub static REGISTRATION: ProviderAdapterRegistration = ProviderAdapterRegistrati
         super::local::LOCAL_RUNTIME,
         super::local::MODEL_ID,
         super::local::DEFAULT_THREADS,
-        // Sample table allows 2 GiB per worker; not measured with provider-runtime-bench.
-        crate::providers::registry::mebibytes(2048),
+        // Warmup peaked at 1115 MiB for 1 worker and 2128 MiB for 2 (macOS footprint).
+        crate::providers::registry::mebibytes(1536),
     )
     .on_onnx_runtime()
     .preserving_model_selection(),

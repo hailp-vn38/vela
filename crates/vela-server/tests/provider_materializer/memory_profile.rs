@@ -32,9 +32,9 @@ fn local_adapter_without_config_row_defaults_to_per_replica_estimate_times_physi
     assert_eq!(physical, 2, "default ZeroTTS pool is two workers");
     let profile = factory.memory_profile(&row).unwrap();
     assert_eq!(profile.configured_bytes, None);
-    // 2 GiB per replica for ZeroTTS.
-    assert_eq!(profile.default_bytes, 2048 * MIB * 2);
-    assert_eq!(profile.estimate_bytes(), 4096 * MIB);
+    // 1.5 GiB per replica for ZeroTTS.
+    assert_eq!(profile.default_bytes, 1536 * MIB * 2);
+    assert_eq!(profile.estimate_bytes(), 3072 * MIB);
 }
 
 #[test]

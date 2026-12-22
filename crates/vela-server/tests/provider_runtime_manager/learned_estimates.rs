@@ -309,6 +309,22 @@ async fn estimate_exceeded_compares_raw_measurement_to_reservation() {
 }
 
 #[tokio::test]
+async fn learned_estimate_keeps_a_quarter_of_the_default() {
+    let store = Arc::new(MemoryEstimateStore::default());
+    let probe = probe();
+    // The build measures almost nothing, as when the allocator reuses freed pages.
+    let mut builder = MeasuredBuilder::new(probe.clone(), MIB);
+    builder.default_bytes = 400 * MIB;
+    let manager = manager_with(Arc::new(builder), probe, store.clone(), 1, 10 * GIB);
+    drop(manager.acquire(snapshot(1)).await.unwrap());
+    learned_is(&store, "fp-openai", 2 * MIB).await;
+    manager.evict_idle().await.unwrap();
+    let lease = manager.acquire(snapshot(2)).await.unwrap();
+    assert_eq!(manager.accounting().reserved_bytes, 100 * MIB);
+    drop(lease);
+}
+
+#[tokio::test]
 async fn m10_learned_estimate_clamped_to_budget() {
     let store = Arc::new(MemoryEstimateStore::default());
     store.record("fp-openai", "openai", 130 * MIB).unwrap();

@@ -87,15 +87,17 @@ impl ProviderRuntimeManager {
 
     /// Bytes admission reserves for a provider, and whether its fingerprint has nothing learned.
     ///
-    /// The configured override wins, then the learned value (never above the budget, so it cannot
-    /// make an adapter permanently unadmittable), then the default. Reads only memory.
+    /// The configured override wins, then the learned value (never below a share of the
+    /// default, and never above the budget, so it cannot make an adapter permanently
+    /// unadmittable), then the default. Reads only memory.
     pub(super) fn estimate(&self, profile: &super::super::MemoryProfile) -> (u64, bool) {
         let learned = profile.fingerprint.as_ref().and_then(|fingerprint| {
-            let learned = *self
+            let learned = (*self
                 .learned
                 .lock()
                 .expect("learned estimates poisoned")
-                .get(fingerprint)?;
+                .get(fingerprint)?)
+            .max(profile.default_bytes / super::super::memory::LEARNED_FLOOR_DIVISOR);
             if learned > self.budget_bytes
                 && self
                     .clamp_warned
