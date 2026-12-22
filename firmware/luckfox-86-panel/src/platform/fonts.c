@@ -34,14 +34,14 @@ static const lv_font_t *builtin_for(int px)
 
 lv_font_t *icon_font(int px)
 {
-    static struct { int px; lv_font_t *f; } cache[24];
-    for (int i = 0; i < 24; i++) if (cache[i].px == px) return cache[i].f;
+    static struct { int px; lv_font_t *f; } cache[48];
+    for (int i = 0; i < 48; i++) if (cache[i].px == px) return cache[i].f;
     lv_font_t *f = lv_tiny_ttf_create_data(icon_ttf_data, icon_ttf_size, px);
     if (!f) return (lv_font_t *)builtin_for(px);
     icon_get_dsc = f->get_glyph_dsc;
     f->get_glyph_dsc = icon_dsc;
     f->fallback = builtin_for(px);
-    for (int i = 0; i < 24; i++) if (!cache[i].px) { cache[i].px = px; cache[i].f = f; break; }
+    for (int i = 0; i < 48; i++) if (!cache[i].px) { cache[i].px = px; cache[i].f = f; break; }
     return f;
 }
 

@@ -1,5 +1,7 @@
 /* Màn chờ: giờ và phút xếp hai tầng, mặt nước cắt ngang làm chữ đổi màu. Đang hẹn giờ thì cả màn là đồng hồ đếm ngược,
- * nước rút dần; đang có nhạc thì là đĩa than. Chạm để thoát; lần chạm đó không lọt xuống màn bên dưới. */
+ * nước rút dần; đang có nhạc thì là đĩa than;
+ * có lời nhắc hay hẹn giờ chưa ai xem thì hiện nó. Chạm để thoát; lần chạm đó không lọt xuống màn bên dưới. */
+#include "alert.h"
 #include "backlight.h"
 #include "disc.h"
 #include "home_data.h"
@@ -24,6 +26,8 @@ static int idle_s;
 static const look_t *look;
 static lv_obj_t *cover, *digits, *half[2], *num[2][2], *bell, *bell_at, *sand, *clock_small;
 static lv_obj_t *music, *disc, *music_clock, *music_title;
+static lv_obj_t *due, *due_clock;
+static const char *due_text;                  /* cái đang hiện trên due; NULL: chưa dựng */
 static uint32_t *disc_px, disc_color;
 static lv_image_dsc_t dsc;
 
@@ -139,6 +143,37 @@ static void draw_music(const char *now)
     lv_obj_invalidate(music);
 }
 
+/* ---- lời nhắc, hẹn giờ chưa ai xem ---- */
+
+static void draw_due(const char *now)
+{
+    const char *at, *text;
+    bool count;
+    alert_get(&at, &text, &count);
+    if (text != due_text) {
+        lv_color_t ink = lv_color_hex(count ? 0x7fe0b8 : 0xffc15a), soft = lv_color_hex(count ? 0x57b893 : 0xc98f3d);
+        due_text = text;
+        lv_obj_clean(due);
+        lv_obj_set_style_bg_color(due, lv_color_hex(count ? 0x0e2620 : 0x2a1a10), 0);
+        for (int i = 0; i < 2; i++) {
+            static const uint32_t RING[2][2] = { { 0x38220f, 0x4a2c10 }, { 0x14352b, 0x1b4739 } };
+            int r = i ? 220 : 330;
+            lv_obj_t *o = box(due, 2 * r, 2 * r, lv_color_hex(RING[count][i]));
+            lv_obj_set_style_radius(o, LV_RADIUS_CIRCLE, 0);
+            lv_obj_set_pos(o, 560 - r, 560 - r);
+            lv_obj_remove_flag(o, LV_OBJ_FLAG_CLICKABLE);
+        }
+        due_clock = text_at(due, fonts_make(206), soft, 30, 198, "");
+        lv_obj_set_style_text_letter_space(due_clock, -9, 0);
+        fit_text(due, 96, ink, 38, 440, 420, 210, text);
+        text_at(due, FONT_TITLE, soft, 40, 689, at);
+        lv_obj_t *icon = lbl(due, icon_font(170), ink, 0, 0, icon_utf8(count ? "timer-sand" : "bell"));
+        lv_obj_update_layout(icon);
+        lv_obj_set_pos(icon, 560 - lv_obj_get_width(icon) / 2, 560 - lv_obj_get_height(icon) / 2);
+    }
+    set_text(due_clock, now);
+}
+
 /* ---- bật, tắt ---- */
 
 static void refresh(void)
@@ -150,14 +185,16 @@ static void refresh(void)
     bool known = tm.tm_year + 1900 >= 2024;    /* chưa có giờ NTP/RTC */
     if (known) lv_snprintf(now, sizeof(now), "%02d:%02d", tm.tm_hour, tm.tm_min);
     int left = home_data.countdown.on && home_data.countdown.end > t ? (int)(home_data.countdown.end - t) : 0;
-    bool disc_on = !left && home_data.music.on;
-    show(digits, !disc_on);
+    bool due_on = alert_active(), disc_on = !left && home_data.music.on && !due_on;
+    show(due, due_on);
+    show(digits, !disc_on && !due_on);
     show(music, disc_on);
     show(sand, left);
     show(clock_small, left);
     show(bell, !left && home_data.reminder.on);
     show(bell_at, !left && home_data.reminder.on);
-    if (left) draw_countdown(left, now);
+    if (due_on) draw_due(now);
+    else if (left) draw_countdown(left, now);
     else if (disc_on) draw_music(now);
     else draw_clock(&tm, known);
 }
@@ -171,10 +208,11 @@ void screensaver_hide(void)
     lv_free(disc_px);
     disc_px = NULL;
     look = NULL;
+    due_text = NULL;
     backlight_apply(backlight_get());
 }
 
-static void hide(lv_event_t *e) { (void)e; screensaver_hide(); }
+static void hide(lv_event_t *e) { (void)e; if (alert_active()) alert_close(); screensaver_hide(); }
 
 static void tick(lv_timer_t *t)
 {
@@ -241,5 +279,6 @@ void screensaver_init(void)
     lv_obj_add_event_cb(cover, hide, LV_EVENT_CLICKED, NULL);
     create_digits();
     create_music();
+    due = layer(cover, 720);
     lv_timer_create(tick, 250, NULL);
 }

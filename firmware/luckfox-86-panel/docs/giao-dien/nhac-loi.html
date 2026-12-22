@@ -1,0 +1,48 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><title>Mẫu màn đến giờ nhắc và báo lỗi khi thoại</title>
+<!-- Mở kèm ?m=<tên màn>, tên lấy ở cuối file. chuong, dongho, song1, song2: mảnh ảnh trắng nhúng vào firmware rồi tô màu lúc chạy. -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/css/materialdesignicons.min.css">
+<style>
+@font-face{font-family:M;font-weight:500;src:url(../../fonts/Montserrat-Medium.ttf)}
+*{box-sizing:border-box;margin:0}body{width:720px;height:720px;overflow:hidden;position:relative;background:#1a1530;color:#fff3e2;font:500 28px/1.25 M}
+.a{position:absolute;white-space:nowrap}i::before{font-size:inherit!important;line-height:1!important}i{line-height:1}
+.c{display:flex;align-items:center;justify-content:center}
+</style><div id="b"></div><svg id="s" class="a" width="720" height="720"></svg><div id="u"></div>
+<script>
+const m=new URLSearchParams(location.search).get('m'),$=i=>document.getElementById(i);
+const T=(x,y,z,t,o='')=>`<div class="a" style="left:${x}px;top:${y}px;font-size:${z}px;line-height:${Math.round(z*1.08)}px;${z>60?'letter-spacing:-.03em;':''}${o}">${t}</div>`;
+const I=(n,z,o='')=>`<i class="mdi mdi-${n}" style="font-size:${z}px;${o}"></i>`;
+// ---- đến giờ: chuông ở góc, vòng âm lan ra kín màn
+function due({bg,ring,ink,bell,icon='bell',at,text,z,hint,x=540,y=540,big=264,rot=-14,sub=ink}){
+ $('s').innerHTML=`<rect width="720" height="720" fill="${bg}"/>`+[[560,0],[400,1],[250,2]].map(([r,i])=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${ring[i]}"/>`).join('');
+ $('u').innerHTML=`<div class="a c" style="left:${x-big/2}px;top:${y-big/2}px;width:${big}px;height:${big}px;color:${bell};transform:rotate(${rot}deg)">${icon=='cat'?HG:I(icon,big)}</div>`+T(40,36,42,at,`color:${sub}`)+T(z>100?34:38,z>100?96:104,z,text,`color:${ink}`)+T(40,650,30,hint,`color:${sub}`)}
+const HG='<svg width="250" height="250" viewBox="0 0 250 250"><g fill="#1a1530"><rect x="45" y="8" width="160" height="26" rx="13"/><rect x="45" y="216" width="160" height="26" rx="13"/><path d="M62 44H188Q188 96 138 125Q188 154 188 206H62Q62 154 112 125Q62 96 62 44Z"/></g><path fill="#7fe0b8" d="M78 58H172Q166 92 125 114Q84 92 78 58Z"/></svg>';
+const AM={bg:'#ffc15a',ring:['#fab24e','#f5a043','#ee8c3c'],ink:'#1a1530',bell:'#1a1530'};
+const wave=(y,a,ph,c)=>{let d=`M0 720V${y}`;for(let x=0;x<=720;x+=12)d+=`L${x} ${(y+a*Math.sin(x/115+ph)).toFixed(1)}`;return `<path fill="${c}" d="${d}V720Z"/>`};
+const bare=(svg,html='')=>{document.body.style.background='none';$('s').innerHTML=svg;$('u').innerHTML=html};
+// ---- lỗi: sóng đỏ dâng từ đáy, đẩy Orb lên; Orb mất màu và mang hình của lỗi
+function err({lv,icon,h,p,btn,over,extra=''}){
+ $('b').innerHTML=over=='nhac'?`<img class="a" src="anh/08-nhac.png">`:`<img class="a" src="nen/${over||'chieu'}.png">`+`<div class="a" style="left:32px;top:72px;font-size:206px;line-height:200px;letter-spacing:-9px">17:13</div>`+T(40,274,30,'Thứ ba, 22 tháng 12');
+ const oy=lv-14;
+ $('s').innerHTML=`<rect width="720" height="720" fill="#0b0920" opacity="${over=='nhac'?.84:.35}"/>`+wave(lv-26,15,1.2,'#7d2430')+`<circle cx="360" cy="${oy}" r="62" fill="#fff3e2" opacity=".22"/><circle cx="360" cy="${oy}" r="48" fill="#fff3e2"/>`+wave(lv+22,13,3.6,'#c23a3f');
+ $('u').innerHTML=`<div class="a c" style="left:312px;top:${oy-58}px;width:96px;height:96px;color:#1a1530">${I(icon,46)}</div>`
+ +`<div class="a" style="left:24px;width:672px;top:${lv+46}px;text-align:center;font-size:48px;line-height:56px;letter-spacing:-1px">${h}</div><div class="a" style="left:40px;width:640px;top:${lv+106}px;text-align:center;font-size:28px;line-height:36px;white-space:normal">${p}</div>`+extra
+ +(btn?`<div class="a c" style="left:24px;top:592px;width:672px;height:104px;border-radius:36px;background:#fff3e2;color:#1a1530;font-size:36px">${btn}</div>`:'')}
+({
+nhac(){due({...AM,at:'18:00',text:'Uống<br>thuốc',z:150,hint:'Chạm để tắt'})},
+nhacdai(){due({...AM,at:'18:00',text:'Gọi cho mẹ hỏi<br>chuyến xe về quê<br>cuối tuần này',z:72,hint:'Chạm để tắt'})},
+nhacqua(){due({...AM,ring:['#fdbb55','#fbb450','#f9ad4b'],rot:0,at:'18:00, 12 phút trước',text:'Uống<br>thuốc',z:150,hint:'Chạm để tắt'})},
+nhacdem(){due({bg:'#000000',ring:['#0d0805','#180f08','#26170b'],ink:'#ffc15a',bell:'#a8682c',sub:'#a8682c',at:'23:30',text:'Khóa<br>cửa',z:150,hint:'Chạm để tắt'})},
+hen(){due({bg:'#7fe0b8',ring:['#70d1aa','#61c19b','#51b08a'],ink:'#1a1530',bell:'#1a1530',icon:'cat',rot:0,big:250,at:'Hết 10 phút',text:'Luộc<br>trứng',z:150,hint:'Chạm để tắt'})},
+chonhac(){$('s').innerHTML=`<rect width="720" height="720" fill="#2a1a10"/><circle cx="560" cy="560" r="330" fill="#38220f"/><circle cx="560" cy="560" r="220" fill="#4a2c10"/>`;
+ $('u').innerHTML=T(30,24,206,'18:47','line-height:200px;letter-spacing:-9px;color:#c98f3d')+T(38,440,96,'Uống<br>thuốc','color:#ffc15a')+T(40,662,30,'18:00','color:#c98f3d')+`<div class="a c" style="left:470px;top:470px;width:180px;height:180px;color:#ffc15a">${I('bell',170)}</div>`},
+wifi(){err({lv:398,icon:'wifi-off',h:'Mất Wi-Fi',p:'Không nối lại được mạng Nhà mình.',btn:'Chọn Wi-Fi'})},
+server(){err({lv:398,icon:'server-off',h:'Không gọi được server',p:'192.168.1.10 không trả lời.',btn:'Thử lại'})},
+tuchoi(){err({lv:398,icon:'lock',h:'Server chưa nhận panel này',p:'Thêm Device ID này trong trang quản trị:<br>02:1a:7c:4e:90:b3',btn:'Thử lại'})},
+dut(){err({lv:518,icon:'connection',h:'Vừa bị ngắt giữa chừng',p:'Bạn gọi lại nhé.'})},
+dutnhac(){err({lv:518,icon:'connection',h:'Vừa bị ngắt giữa chừng',p:'Bạn gọi lại nhé.',over:'nhac'})},
+chuong(){bare('',`<div class="a c" style="left:0;top:0;width:264px;height:264px;color:#fff">${I('bell',264)}</div>`)},
+dongho(){bare('',HG.replace('#1a1530','#fff').replace('#7fe0b8','none').replace('<path d="M62','<path fill-rule="evenodd" d="M78 58H172Q166 92 125 114Q84 92 78 58ZM62'))},
+song1(){bare(wave(15,15,1.2,'#fff'))},song2(){bare(wave(13,13,3.6,'#fff'))},
+mic(){err({lv:518,icon:'microphone-off',h:'Micro không thu được tiếng',p:'Rút điện panel rồi cắm lại nhé.'})}
+})[m]();
+</script>

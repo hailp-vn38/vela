@@ -1,5 +1,6 @@
 /* Màn chính: cảnh vịnh đổi theo giờ và thời tiết, giờ lớn, các ô nhạc / lời nhắc / hẹn giờ.
  * Thiết kế: docs/giao-dien.md. Lúc thoại, lớp thoại (talk.c) nổi lên trên và khu ô tạm ẩn. */
+#include "fault.h"
 #include "home_data.h"
 #include "screens.h"
 #include "sysinfo.h"
@@ -67,7 +68,7 @@ static void tick(lv_timer_t *t)
 {
     static uint32_t last;
     static bool ahead;
-    bool talking = voice_get(NULL, 0) != VOICE_IDLE;
+    bool talking = voice_get(NULL, 0) != VOICE_IDLE || fault_active();
     if (!t || lv_tick_elaps(last) >= 500 || ahead != home_data.forecast.on) {
         ahead = home_data.forecast.on;
         last = lv_tick_get();

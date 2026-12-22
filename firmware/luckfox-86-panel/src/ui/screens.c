@@ -1,5 +1,7 @@
 #include "screens.h"
+#include "alert.h"
 #include "answer.h"
+#include "fault.h"
 #include "theme.h"
 
 static lv_obj_t *root;
@@ -29,5 +31,7 @@ void screens_init(void)
     lv_obj_remove_flag(root, LV_OBJ_FLAG_SCROLLABLE);
     open_async((void *)&screen_home);
     answer_init();
+    alert_init();
+    fault_init();
     talk_init();
 }

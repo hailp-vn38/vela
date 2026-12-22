@@ -1,0 +1,12 @@
+/* Đến giờ nhắc, hết giờ hẹn: phủ kín màn đang mở tới khi được chạm. Chuông lắc một lúc rồi đứng yên, ghi đã qua bao lâu. */
+#ifndef ALERT_H
+#define ALERT_H
+#include <stdbool.h>
+
+void alert_init(void);
+void alert_reminder(const char *at, const char *text);    /* at: giờ nhắc, "18:00" */
+bool alert_active(void);
+void alert_close(void);                       /* đã xem; còn cái khác chưa xem thì hiện tiếp cái đó */
+/* Cái đang chờ xem, cho màn chờ. count: là hẹn giờ. Chỉ gọi khi alert_active() */
+void alert_get(const char **at, const char **text, bool *count);
+#endif

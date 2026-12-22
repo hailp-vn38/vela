@@ -18,6 +18,28 @@ lv_obj_t *text_at(lv_obj_t *p, const lv_font_t *f, lv_color_t c, int x, int base
     return lbl(p, f, c, x, baseline - (f->line_height - f->base_line), t);
 }
 
+lv_obj_t *fit_text(lv_obj_t *p, int px, lv_color_t c, int x, int y, int w, int h, const char *t)
+{
+    static const int SIZE[] = { 150, 96, 72, 56, 40 };
+    int i = 0, gap, space;
+    lv_font_t *f;
+    lv_point_t need;
+    while (SIZE[i] > px) i++;
+    for (;; i++) {
+        f = fonts_make(SIZE[i]);
+        gap = SIZE[i] * 108 / 100 - f->line_height;
+        space = -SIZE[i] * 3 / 100;
+        lv_text_get_size(&need, t, f, space, gap, w, LV_TEXT_FLAG_NONE);
+        if (need.y + gap <= h || i == 4) break;           /* gap âm: dòng của font cao hơn bước dòng muốn có */
+    }
+    lv_obj_t *l = text_at(p, f, c, x, y + SIZE[i] * 90 / 100, t);
+    lv_obj_set_style_text_letter_space(l, space, 0);
+    lv_obj_set_style_text_line_space(l, gap, 0);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+    lv_obj_set_size(l, w, LV_MIN(need.y, h - gap));
+    return l;
+}
+
 lv_obj_t *box(lv_obj_t *p, int w, int h, lv_color_t bg)
 {
     lv_obj_t *o = lv_obj_create(p);

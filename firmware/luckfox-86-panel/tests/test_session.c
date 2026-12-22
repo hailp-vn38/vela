@@ -55,11 +55,15 @@ static void reach(voice_state_t want, const char *what)
     check(0, what);
 }
 
-static void expect_notice(const char *part)
+static void expect_notice(voice_fault_t kind, const char *part)
 {
+    static uint32_t last;
+    uint32_t id;
     char n[256] = "";
     for (int i = 0; i < 1000 && !strstr(n, part); i++) { usleep(5000); voice_get(n, sizeof(n)); }
     check(strstr(n, part) != NULL, part);
+    check(voice_fault(&id) == kind && id == last + 1, "loại lỗi");
+    last = id;
     reach(VOICE_IDLE, "về trạng thái rảnh sau lỗi");
 }
 
@@ -118,9 +122,9 @@ int main(void)
     unsetenv("VELA_DEVICE_ID");
 
     mic_broken = 1;
-    voice_tap(); expect_notice("micro");
+    voice_tap(); expect_notice(FAULT_MIC, "micro");
     setenv("VELA_DEVICE_ID", "denied", 1);
-    voice_tap(); expect_notice("chưa cho phép");
+    voice_tap(); expect_notice(FAULT_DENIED, "chưa cho phép");
     setenv("VELA_DEVICE_ID", "code", 1);
     voice_tap(); expect_link(LINK_CODE, "123456");           /* phiên gặp mã: chuyển sang chờ nhập mã */
     voice_check(false);
@@ -132,7 +136,7 @@ int main(void)
     setenv("VELA_DEVICE_ID", "denied", 1);
     voice_check(true); expect_link(LINK_FAIL, "chưa cho phép");
     setenv("VELA_SERVER", "127.0.0.1:1", 1);
-    voice_tap(); expect_notice("Không kết nối được");
+    voice_tap(); expect_notice(FAULT_NO_SERVER, "Không kết nối được");
     puts("session: ok");
     return 0;
 }

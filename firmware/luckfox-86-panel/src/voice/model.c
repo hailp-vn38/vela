@@ -6,6 +6,8 @@
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
 static voice_state_t state;
 static char notice[256];
+static voice_fault_t fault;
+static uint32_t fault_id;
 static voice_link_t link_state;
 static char link_text[256];
 static voice_line_t lines[VOICE_LOG];
@@ -29,6 +31,15 @@ voice_state_t voice_get(char *out, size_t cap)
     return s;
 }
 
+voice_fault_t voice_fault(uint32_t *id)
+{
+    pthread_mutex_lock(&mu);
+    voice_fault_t f = fault;
+    *id = fault_id;
+    pthread_mutex_unlock(&mu);
+    return f;
+}
+
 int voice_lines(voice_line_t *out)
 {
     pthread_mutex_lock(&mu);
@@ -47,9 +58,11 @@ void model_state(voice_state_t s)
     pthread_mutex_unlock(&mu);
 }
 
-void model_notice(const char *text)
+void model_fault(voice_fault_t f, const char *text)
 {
     pthread_mutex_lock(&mu);
+    fault = f;
+    if (f) fault_id++;
     notice[0] = 0;
     utf8_append(notice, sizeof(notice), text);
     version++;

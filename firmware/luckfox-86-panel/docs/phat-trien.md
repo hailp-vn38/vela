@@ -100,7 +100,7 @@ Xem các màn chưa có dữ liệu thật mà không cần server:
 VELA_DEMO=mua,nhac,viec,hengio ./build-sim/vela-panel
 ```
 
-Giá trị là các từ cách nhau bằng dấu phẩy: thời tiết `mua`, `may` hoặc `nang`; `nhac`; `viec` (lời nhắc); `hengio`; `cau1`…`cau9` (diễn ngay câu đó). Bấm nút micro để diễn lần lượt, trên sim bấm phím 1–9 để chọn câu:
+Giá trị là các từ cách nhau bằng dấu phẩy: thời tiết `mua`, `may` hoặc `nang`; `nhac`; `viec` (lời nhắc); `hengio`; `cau1`…`cau9` (diễn ngay câu đó); `reo`, `reodai` (đến giờ nhắc); `hetgio` (hết giờ hẹn sau 3 giây); `loi1`…`loi7` (báo lỗi). Bấm nút micro để diễn lần lượt, trên sim bấm phím 1–9 để chọn câu:
 
 | Phím | Câu | Màn hình |
 | --- | --- | --- |
@@ -112,6 +112,8 @@ Giá trị là các từ cách nhau bằng dấu phẩy: thời tiết `mua`, `m
 | 6 | Mở cài đặt | màn cài đặt |
 | 7, 8 | Tắt, bật từ đánh thức | đổi thật và được lưu lại |
 | 9 | Về màn chính | màn chính |
+
+Phím chữ trên sim: `R` đến giờ nhắc, `D` lời nhắc dài, `T` hết giờ hẹn sau 3 giây, `L` lỗi kế tiếp.
 
 Kịch bản nằm ở `src/ui/demo.c`. Không đặt `VELA_DEMO` thì không phần nào của nó chạy.
 

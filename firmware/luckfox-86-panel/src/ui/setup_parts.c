@@ -7,7 +7,7 @@ extern const size_t boat_size;
 
 static void free_picture(lv_event_t *e) { lv_draw_buf_destroy(lv_event_get_user_data(e)); }
 
-static lv_obj_t *picture(lv_obj_t *p, const unsigned char *png, size_t size, bool alpha)
+lv_obj_t *setup_picture(lv_obj_t *p, const unsigned char *png, size_t size, bool alpha)
 {
     lv_obj_t *img = lv_image_create(p);
     lv_draw_buf_t *buf = scene_decode(png, size, alpha);
@@ -17,7 +17,7 @@ static lv_obj_t *picture(lv_obj_t *p, const unsigned char *png, size_t size, boo
     return img;
 }
 
-void setup_backdrop(lv_obj_t *root, const unsigned char *png, size_t size) { picture(root, png, size, false); }
+void setup_backdrop(lv_obj_t *root, const unsigned char *png, size_t size) { setup_picture(root, png, size, false); }
 
 lv_obj_t *setup_title(lv_obj_t *root, int px, int x, int baseline, const char *text)
 {
@@ -99,7 +99,7 @@ void setup_sail(lv_obj_t *root, const unsigned char *png, size_t size, uint32_t 
         lv_obj_set_style_radius(w, 2, 0);
         lv_obj_set_style_bg_opa(w, (lv_opa_t)WAKE[i].opa, 0);
     }
-    lv_obj_t *b = picture(ship, boat_data, boat_size, true);
+    lv_obj_t *b = setup_picture(ship, boat_data, boat_size, true);
     lv_obj_set_pos(b, 236, 0);
     lv_obj_set_style_image_recolor(b, lv_color_hex(boat), 0);
     lv_obj_set_style_image_recolor_opa(b, LV_OPA_COVER, 0);

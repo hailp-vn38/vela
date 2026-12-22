@@ -86,7 +86,9 @@ foreach(pair "font_ttf:fonts/Montserrat-Medium.ttf" "icon_ttf:fonts/mdi-subset.t
   "setup_hello:docs/giao-dien/nen/tl-chao.png" "setup_wifi:docs/giao-dien/nen/tl-wifi.png"
   "setup_pass:docs/giao-dien/nen/tl-mat-khau.png" "setup_sail:docs/giao-dien/nen/tl-noi.png"
   "setup_server:docs/giao-dien/nen/tl-server.png" "setup_sail2:docs/giao-dien/nen/tl-noi-server.png"
-  "setup_code:docs/giao-dien/nen/tl-ma.png" "boat:docs/giao-dien/nen/thuyen.png")
+  "setup_code:docs/giao-dien/nen/tl-ma.png" "boat:docs/giao-dien/nen/thuyen.png"
+  "bell:docs/giao-dien/nen/nl-chuong.png" "hourglass:docs/giao-dien/nen/nl-dong-ho.png"
+  "wave_back:docs/giao-dien/nen/nl-song1.png" "wave_front:docs/giao-dien/nen/nl-song2.png")
   string(REPLACE ":" ";" pair ${pair})
   list(GET pair 0 name)
   list(GET pair 1 file)

@@ -19,6 +19,18 @@ void voice_set_wake(bool on);
 uint32_t voice_version(void);
 /* notice: thông báo/lỗi gần nhất, rỗng nếu không có */
 voice_state_t voice_get(char *notice, size_t cap);
+/* Loại của thông báo đó, để giao diện chọn hình và nút */
+typedef enum {
+    FAULT_NONE,
+    FAULT_NO_WIFI,                            /* lõi thoại không báo loại này: giao diện tự đổi từ FAULT_NO_SERVER */
+    FAULT_NO_SERVER,                          /* không nối được tới server */
+    FAULT_DENIED,                             /* server chưa cho phép thiết bị */
+    FAULT_ADDRESS,                            /* chưa đặt địa chỉ server, hoặc địa chỉ sai */
+    FAULT_REFUSED,                            /* server trả lời nhưng không mở được phiên */
+    FAULT_LOST,                               /* đứt giữa phiên */
+    FAULT_MIC
+} voice_fault_t;
+voice_fault_t voice_fault(uint32_t *id);      /* id tăng mỗi lần có lỗi mới, kể cả khi trùng loại */
 /* Kiểm tra server đã lưu: có nối được không, thiết bị đã được nhận chưa. Còn chờ nhập mã thì tự hỏi lại tới khi
  * được nhận (LINK_OK) hoặc gọi voice_check(false). Phiên thoại gặp mã đăng ký cũng tự chuyển sang trạng thái này. */
 typedef enum { LINK_NONE, LINK_CHECKING, LINK_CODE, LINK_OK, LINK_FAIL } voice_link_t;

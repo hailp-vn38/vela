@@ -113,7 +113,6 @@ static void build(void)
 
 bool tiles_update(void)
 {
-    if (home_data.countdown.on && !seconds_left()) home_data.countdown.on = false;
     if (!fresh || memcmp(&shown, &home_data, sizeof(shown))) {
         shown = home_data;
         fresh = true;

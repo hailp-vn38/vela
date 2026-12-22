@@ -1,4 +1,5 @@
 #include "demo.h"
+#include "alert.h"
 #include "answer.h"
 #include "home_data.h"
 #include "model.h"
@@ -123,13 +124,26 @@ static void tick(lv_timer_t *t)
     } else if (s == VOICE_SPEAKING && ms >= 4600 + 270 * (uint32_t)words(SCENE[playing].reply)) stop();
 }
 
+void demo_event(char what)
+{
+    static int fault;
+    if (!enabled) return;
+    if (what == 'r') { home_data.reminder.on = false; alert_reminder("18:00", "Uống thuốc"); }
+    if (what == 'd') alert_reminder("18:00", "Gọi cho mẹ hỏi chuyến xe về quê cuối tuần này");
+    if (what == 't') count_down(3, 600);
+    if (what == 'l' && playing < 0) {
+        fault = fault % FAULT_MIC + 1;
+        model_fault((voice_fault_t)fault, fault == FAULT_REFUSED ? "Server chưa sẵn sàng, thử lại sau." : "");
+    }
+}
+
 void demo_play(int n)
 {
     if (!enabled || n < 1 || n > SCENES || (playing < 0 && voice_get(NULL, 0) != VOICE_IDLE)) return;
     playing = n - 1;
     next = n % SCENES;
     started = lv_tick_get();
-    model_notice("");
+    model_fault(FAULT_NONE, "");
     model_state(VOICE_LISTENING);
 }
 
@@ -165,6 +179,11 @@ void demo_init(const char *what)
     }
     if (strstr(what, "hengio")) count_down(473, 600);
     lv_timer_create(tick, 50, NULL);
+    if (strstr(what, "reodai")) demo_event('d');
+    else if (strstr(what, "reo")) demo_event('r');
+    if (strstr(what, "hetgio")) demo_event('t');
+    const char *f = strstr(what, "loi");
+    for (int i = f ? atoi(f + 3) : 0; i > 0; i--) demo_event('l');
     const char *scene = strstr(what, "cau");
     if (scene) demo_play(atoi(scene + 3));
 }

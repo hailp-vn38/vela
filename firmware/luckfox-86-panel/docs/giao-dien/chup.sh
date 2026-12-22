@@ -1,5 +1,5 @@
 #!/bin/bash
-# Xuất lại toàn bộ ảnh từ mau.html và thiet-lap-cho.html (cần Chrome và mạng để tải font icon). Dùng:
+# Xuất lại toàn bộ ảnh từ mau.html, thiet-lap-cho.html và nhac-loi.html (cần Chrome và mạng để tải font icon). Dùng:
 #   docs/giao-dien/chup.sh            tất cả
 #   docs/giao-dien/chup.sh anh/do     chỉ các ảnh có tên bắt đầu như vậy
 set -u
@@ -11,7 +11,8 @@ one() {
     # Chrome có thể ghi ảnh xong mà không thoát: có ảnh thì tự dừng nó
     local p="$TMP_SHOT/${1//\//_}" out pid page=mau.html size=720,720
     case "$2" in m=*) page=thiet-lap-cho.html ;; esac
-    case "$2" in m=thuyen) size=90,90 ;; esac
+    case "$1" in anh/3[1-9]*|anh/4*|nen/nl-*) page=nhac-loi.html ;; esac
+    case "$1" in nen/thuyen) size=90,90 ;; nen/nl-chuong) size=264,264 ;; nen/nl-dong-ho) size=250,250 ;; nen/nl-song1) size=720,30 ;; nen/nl-song2) size=720,26 ;; esac
     out="$p.png"
     "$CHROME" --headless=new --user-data-dir="$p" --hide-scrollbars --force-device-scale-factor=1 --window-size=$size --default-background-color=00000000 \
         --virtual-time-budget=2500 --screenshot="$out" "file://$DIR/$page?s=1&$2" >"$p.log" 2>&1 &
@@ -57,6 +58,18 @@ anh/27-cho-ngay m=cho_ngay
 anh/28-cho-dem m=cho_dem
 anh/29-cho-hen-gio m=cho_hen
 anh/30-cho-nhac m=cho_nhac
+anh/31-nhac m=nhac
+anh/32-nhac-dai m=nhacdai
+anh/33-nhac-da-qua m=nhacqua
+anh/34-nhac-dem m=nhacdem
+anh/35-het-gio m=hen
+anh/36-cho-nhac-chua-xem m=chonhac
+anh/37-loi-wifi m=wifi
+anh/38-loi-server m=server
+anh/39-loi-tu-choi m=tuchoi
+anh/40-loi-bi-ngat m=dut
+anh/41-loi-tren-nhac m=dutnhac
+anh/42-loi-micro m=mic
 anh/do-chinh canh=dusk&tatwake&do
 anh/do-nhac man=music&do
 anh/do-cai-dat man=set&do
@@ -73,4 +86,8 @@ nen/tl-server m=server&nen
 nen/tl-noi-server m=noiserver&nen
 nen/tl-ma m=ma&nen
 nen/thuyen m=thuyen
+nen/nl-chuong m=chuong
+nen/nl-dong-ho m=dongho
+nen/nl-song1 m=song1
+nen/nl-song2 m=song2
 LIST

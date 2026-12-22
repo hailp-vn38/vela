@@ -56,12 +56,16 @@ static time_t now_s(void)
     return t.tv_sec;
 }
 
+/* Loại của lỗi vừa trả về khi mở phiên; chỉ luồng phiên dùng */
+static voice_fault_t fault;
+static const char *fail(voice_fault_t f, const char *text) { fault = f; return text; }
+
 static const char *reject_text(int status)
 {
-    if (status == 403) return "Server chưa cho phép thiết bị này. Thêm Device ID trong trang quản trị.";
-    if (status == 401) return "Server từ chối token của thiết bị.";
-    if (status == 503) return "Server chưa sẵn sàng, thử lại sau.";
-    return "Server từ chối kết nối.";
+    if (status == 403) return fail(FAULT_DENIED, "Server chưa cho phép thiết bị này. Thêm Device ID trong trang quản trị.");
+    if (status == 401) return fail(FAULT_REFUSED, "Server từ chối token của thiết bị.");
+    if (status == 503) return fail(FAULT_REFUSED, "Server chưa sẵn sàng, thử lại sau.");
+    return fail(FAULT_REFUSED, "Server từ chối kết nối.");
 }
 
 /* ---------- mở phiên ---------- */
@@ -71,15 +75,15 @@ static const char *fetch_ota(ota_t *ota)
     char addr[SERVER_MAX], url[SERVER_MAX + 40], headers[300], reply[8192];
     url_t u;
     server_address(addr, sizeof(addr));
-    if (!addr[0]) return "Chưa đặt địa chỉ server. Mở Cài đặt → Server.";
-    if (server_ota_url(addr, url, sizeof(url)) || url_parse(url, &u)) return "Địa chỉ server không hợp lệ.";
+    if (!addr[0]) return fail(FAULT_ADDRESS, "Chưa đặt địa chỉ server. Mở Cài đặt → Server.");
+    if (server_ota_url(addr, url, sizeof(url)) || url_parse(url, &u)) return fail(FAULT_ADDRESS, "Địa chỉ server không hợp lệ.");
     snprintf(headers, sizeof(headers), "Device-Id: %s\r\nClient-Id: %s\r\n", device_id(), device_client_id());
     int st = http_post_json(&u, headers, "{\"application\":{\"version\":\"" FIRMWARE_VERSION "\"},"
                             "\"board\":{\"type\":\"luckfox-86-panel\",\"name\":\"luckfox-86-panel-1408\"}}",
                             reply, sizeof(reply), NET_TIMEOUT_MS);
-    if (st < 0) return "Không kết nối được tới server. Kiểm tra Wi-Fi và địa chỉ server.";
+    if (st < 0) return fail(FAULT_NO_SERVER, "Không kết nối được tới server. Kiểm tra Wi-Fi và địa chỉ server.");
     if (st != 200) return reject_text(st);
-    return ota_parse(reply, ota) ? "Phản hồi của server không hợp lệ." : NULL;
+    return ota_parse(reply, ota) ? fail(FAULT_REFUSED, "Phản hồi của server không hợp lệ.") : NULL;
 }
 
 static bool wait_hello(session_t *s)
@@ -105,12 +109,12 @@ static const char *open_session(session_t *s, char *code, size_t cap)
     const char *err = fetch_ota(&ota);
     if (err) return err;
     if (!ota.ws_url[0]) { snprintf(code, cap, "%s", ota.code); return NULL; }
-    if (url_parse(ota.ws_url, &u) || strcmp(u.scheme, "ws")) return "Server trả địa chỉ không hỗ trợ (chỉ dùng được ws://).";
+    if (url_parse(ota.ws_url, &u) || strcmp(u.scheme, "ws")) return fail(FAULT_REFUSED, "Server trả địa chỉ không hỗ trợ (chỉ dùng được ws://).");
     int n = snprintf(headers, sizeof(headers), "Protocol-Version: 1\r\nDevice-Id: %s\r\nClient-Id: %s\r\n", device_id(), device_client_id());
     if (ota.token[0]) snprintf(headers + n, sizeof(headers) - (size_t)n, "Authorization: Bearer %s\r\n", ota.token);
     int st = ws_connect(&s->ws, &u, headers, NET_TIMEOUT_MS);
-    if (st) return st > 0 ? reject_text(st) : "Không mở được kết nối thoại tới server.";
-    if (ws_send(&s->ws, WS_TEXT, HELLO_JSON, strlen(HELLO_JSON)) || !wait_hello(s)) return "Server không mở được phiên thoại.";
+    if (st) return st > 0 ? reject_text(st) : fail(FAULT_NO_SERVER, "Không mở được kết nối thoại tới server.");
+    if (ws_send(&s->ws, WS_TEXT, HELLO_JSON, strlen(HELLO_JSON)) || !wait_hello(s)) return fail(FAULT_REFUSED, "Server không mở được phiên thoại.");
     return NULL;
 }
 
@@ -219,7 +223,7 @@ static bool send_mic(session_t *s)
     int n = 0;
     for (int i = 0; i < SEND_BURST && (n = mic_take(pkt)) > 0; i++)
         if (ws_send(&s->ws, WS_BINARY, pkt, (size_t)n)) return false;
-    if (n < 0) model_notice("Không thu được âm thanh từ micro.");
+    if (n < 0) model_fault(FAULT_MIC, "Không thu được âm thanh từ micro.");
     return n >= 0;
 }
 
@@ -235,7 +239,7 @@ static void converse(session_t *s)
             int type = ws_recv(&s->ws, 0);
             if (type == WS_CLOSED) {
                 /* 1000/1001: server chủ động kết thúc (hết giờ chờ, đăng ký xong, tắt máy chủ) */
-                if (s->ws.close_code != 1000 && s->ws.close_code != 1001) model_notice("Mất kết nối tới server.");
+                if (s->ws.close_code != 1000 && s->ws.close_code != 1001) model_fault(FAULT_LOST, "Mất kết nối tới server.");
                 return;
             }
             if (type == WS_TEXT) on_text(s);
@@ -285,13 +289,13 @@ static void *session_thread(void *arg)
         memset(&s, 0, sizeof(s));
         s.quiet_limit = woken ? WAKE_QUIET_S : QUIET_LIMIT_S;
         s.ws.fd = -1;
-        model_notice("");
+        model_fault(FAULT_NONE, "");
         model_state(VOICE_CONNECTING);
         char code[32] = "";
         const char *err = open_session(&s, code, sizeof(code));
         if (code[0]) checking = true;
         else if (!err) converse(&s);
-        else if (!tapped) model_notice(err);
+        else if (!tapped) model_fault(fault, err);
         tapped = false;                        /* chạm trong lúc đang nối = hủy */
         mic_set(MIC_OFF);
         speaker_abort();

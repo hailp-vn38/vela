@@ -12,6 +12,8 @@ bool setup_running(void);                     /* đang đi theo thứ tự thi�
 #define SETUP_INK lv_color_hex(0xfff3e2)
 #define SETUP_RED lv_color_hex(0xc23a3f)
 
+/* Ảnh PNG nhúng; tự giải phóng khi object bị xóa. alpha: ảnh có phần trong suốt */
+lv_obj_t *setup_picture(lv_obj_t *p, const unsigned char *png, size_t size, bool alpha);
 /* Ảnh nền phủ kín root (docs/giao-dien/nen/tl-*.png); tự giải phóng khi object bị xóa */
 void setup_backdrop(lv_obj_t *root, const unsigned char *png, size_t size);
 lv_obj_t *setup_title(lv_obj_t *root, int px, int x, int baseline, const char *text);

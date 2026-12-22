@@ -1,4 +1,5 @@
 #include "scene.h"
+#include "alert.h"
 #include "answer.h"
 #include "screens.h"
 #include "src/libs/lodepng/lodepng.h"
@@ -61,7 +62,7 @@ static void redraw_drops(void)
 static void rain_tick(lv_timer_t *t)
 {
     (void)t;
-    if (lv_obj_has_flag(rain, LV_OBJ_FLAG_HIDDEN) || screensaver_active() || answer_covers()) return;
+    if (lv_obj_has_flag(rain, LV_OBJ_FLAG_HIDDEN) || screensaver_active() || answer_covers() || alert_active()) return;
     redraw_drops();
     place_drops();
     redraw_drops();

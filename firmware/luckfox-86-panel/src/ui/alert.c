@@ -1,0 +1,169 @@
+#include "alert.h"
+#include "home_data.h"
+#include "screens.h"
+#include "setup.h"
+#include "widgets.h"
+#include <math.h>
+#include <string.h>
+
+#define KEEP 4                                /* số cái chưa xem nhớ được; đầy thì bỏ cái cũ nhất */
+#define RING_MS 8000
+#define STEP_MS 400                           /* vòng âm lan ra từng nấc: vẽ lại cả màn nên không chạy mượt liên tục */
+#define SWING_MS 80
+#define BELL_X 540
+#define BELL_Y 540
+
+extern const unsigned char bell_data[], hourglass_data[];
+extern const size_t bell_size, hourglass_size;
+
+typedef struct { uint32_t bg, ring[3], ink, soft, icon; } look_t;      /* soft: chữ nhỏ */
+typedef struct { bool count; char at[24], text[64]; time_t due; } item_t;
+
+/* theo thứ tự: đang reo, đã yên, ban đêm */
+static const look_t REMIND[3] = {
+    { 0xffc15a, { 0xfab24e, 0xf5a043, 0xee8c3c }, 0x1a1530, 0x1a1530, 0x1a1530 },
+    { 0xffc15a, { 0xfdbb55, 0xfbb450, 0xf9ad4b }, 0x1a1530, 0x1a1530, 0x1a1530 },
+    { 0x000000, { 0x0d0805, 0x180f08, 0x26170b }, 0xffc15a, 0xa8682c, 0xa8682c },
+};
+static const look_t COUNT[3] = {
+    { 0x7fe0b8, { 0x70d1aa, 0x61c19b, 0x51b08a }, 0x1a1530, 0x1a1530, 0x1a1530 },
+    { 0x7fe0b8, { 0x7bdbb3, 0x76d5ad, 0x71cfa7 }, 0x1a1530, 0x1a1530, 0x1a1530 },
+    { 0x000000, { 0x050d0a, 0x0a1a14, 0x10271f }, 0x7fe0b8, 0x4b9c80, 0x4b9c80 },
+};
+
+static item_t item[KEEP];
+static int count, rings;
+static uint32_t rang_at;
+static const look_t *look;
+static lv_obj_t *cover, *icon, *at_lbl, *mic;
+
+static bool ringing(void) { return lv_tick_elaps(rang_at) < RING_MS; }
+
+static const look_t *pick_look(void)
+{
+    time_t t = time(NULL);
+    struct tm tm;
+    localtime_r(&t, &tm);
+    bool night = tm.tm_year + 1900 >= 2024 && (tm.tm_hour >= 22 || tm.tm_hour < 6);
+    return &(item[count - 1].count ? COUNT : REMIND)[night ? 2 : ringing() ? 0 : 1];
+}
+
+static void draw_rings(lv_event_t *e)
+{
+    static const int R[3] = { 560, 400, 250 };
+    lv_draw_rect_dsc_t d;
+    lv_draw_rect_dsc_init(&d);
+    d.radius = LV_RADIUS_CIRCLE;
+    for (int i = 3 - rings; look && i < 3; i++) {
+        lv_area_t a = { BELL_X - R[i], BELL_Y - R[i], BELL_X + R[i] - 1, BELL_Y + R[i] - 1 };
+        d.bg_color = lv_color_hex(look->ring[i]);
+        lv_draw_rect(lv_event_get_layer(e), &d, &a);
+    }
+}
+
+static void update_at(void)
+{
+    const item_t *it = &item[count - 1];
+    int min = (int)(time(NULL) - it->due) / 60;
+    char text[64];
+    if (min < 1) lv_snprintf(text, sizeof(text), "%s", it->at);
+    else if (min < 60) lv_snprintf(text, sizeof(text), "%s, %d phút trước", it->at, min);
+    else lv_snprintf(text, sizeof(text), "%s, %d giờ trước", it->at, min / 60);
+    if (strcmp(lv_label_get_text(at_lbl), text)) lv_label_set_text(at_lbl, text);
+}
+
+static void build(void)
+{
+    const item_t *it = &item[count - 1];
+    look = pick_look();
+    lv_obj_clean(cover);
+    lv_obj_set_style_bg_color(cover, lv_color_hex(look->bg), 0);
+    lv_obj_set_style_text_color(cover, lv_color_hex(look->soft), 0);
+    icon = it->count ? setup_picture(cover, hourglass_data, hourglass_size, true) : setup_picture(cover, bell_data, bell_size, true);
+    int half = it->count ? 125 : 132;
+    lv_obj_set_pos(icon, BELL_X - half, BELL_Y - half);
+    lv_image_set_pivot(icon, half, 30);
+    lv_obj_set_style_image_recolor(icon, lv_color_hex(look->icon), 0);
+    lv_obj_set_style_image_recolor_opa(icon, LV_OPA_COVER, 0);
+    at_lbl = ink(text_at(cover, fonts_make(42), lv_color_black(), 40, 74, ""));
+    fit_text(cover, 150, lv_color_hex(look->ink), 36, 96, 650, 326, it->text);
+    ink(text_at(cover, FONT_TITLE, lv_color_black(), 40, 677, "Chạm để tắt"));
+    mic = ink(wake_mic(cover, 624));
+    update_at();
+}
+
+static void push(bool is_count, const char *at, const char *text)
+{
+    if (count == KEEP) memmove(item, item + 1, sizeof(item[0]) * (size_t)--count);
+    item_t *it = &item[count++];
+    *it = (item_t){ .count = is_count, .due = time(NULL) };
+    lv_strlcpy(it->at, at, sizeof(it->at));
+    lv_strlcpy(it->text, text, sizeof(it->text));
+    rang_at = lv_tick_get();
+    rings = 1;
+    build();
+    lv_obj_remove_flag(cover, LV_OBJ_FLAG_HIDDEN);
+    screensaver_hide();
+}
+
+void alert_reminder(const char *at, const char *text) { push(false, at, text); }
+
+static void countdown_done(void)
+{
+    int s = home_data.countdown.total;
+    char at[24];
+    home_data.countdown.on = false;
+    if (s < 60) lv_snprintf(at, sizeof(at), "Hết %d giây", s);
+    else if (s < 6000 || s % 3600) lv_snprintf(at, sizeof(at), "Hết %d phút", s / 60);
+    else lv_snprintf(at, sizeof(at), "Hết %d giờ", s / 3600);
+    push(true, at, home_data.countdown.text);
+}
+
+bool alert_active(void) { return count > 0; }
+
+void alert_get(const char **at, const char **text, bool *is_count)
+{
+    *at = item[count - 1].at;
+    *text = item[count - 1].text;
+    *is_count = item[count - 1].count;
+}
+
+void alert_close(void)
+{
+    if (!count) return;
+    rang_at = lv_tick_get() - RING_MS;
+    rings = 3;
+    if (--count) { build(); return; }
+    lv_obj_add_flag(cover, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_clean(cover);
+}
+
+static void tap(lv_event_t *e) { (void)e; alert_close(); }
+
+static void tick(lv_timer_t *t)
+{
+    (void)t;
+    if (home_data.countdown.on && home_data.countdown.end <= time(NULL)) countdown_done();
+    if (!count) return;
+    uint32_t ms = lv_tick_elaps(rang_at);
+    bool on = ringing();
+    if (on) lv_display_trigger_activity(NULL);
+    else if (screensaver_active()) return;
+    if (pick_look() != look) build();
+    int want = on ? (int)(ms / STEP_MS % 4) + 1 : 3;
+    want = LV_MIN(want, 3);
+    if (want != rings) { rings = want; lv_obj_invalidate(cover); }
+    if (!item[count - 1].count) lv_image_set_rotation(icon, on ? (int)(140 * sinf((float)ms / 130)) : 0);
+    wake_mic_update(mic);
+    update_at();
+}
+
+void alert_init(void)
+{
+    cover = box(lv_layer_top(), 720, 720, lv_color_black());
+    lv_obj_set_style_radius(cover, 0, 0);
+    lv_obj_add_flag(cover, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_event_cb(cover, tap, LV_EVENT_CLICKED, NULL);
+    lv_obj_add_event_cb(cover, draw_rings, LV_EVENT_DRAW_MAIN_END, NULL);
+    lv_timer_create(tick, SWING_MS, NULL);
+}

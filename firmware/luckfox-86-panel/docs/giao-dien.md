@@ -6,13 +6,14 @@
 
 - Mẫu tương tác: mở [`giao-dien/mau.html`](giao-dien/mau.html) bằng trình duyệt. Mỗi nút dưới màn hình thay cho một câu nói. Font icon tải từ mạng.
 - Thiết lập ban đầu và màn chờ: [`giao-dien/thiet-lap-cho.html`](giao-dien/thiet-lap-cho.html), mở kèm `?m=<tên màn>`, ví dụ `?m=wifi`.
+- Đến giờ nhắc và báo lỗi: [`giao-dien/nhac-loi.html`](giao-dien/nhac-loi.html), cũng mở kèm `?m=<tên màn>`, ví dụ `?m=nhac`.
 - Ảnh trong [`giao-dien/anh/`](giao-dien/anh) đúng tỉ lệ 1:1 với màn hình, dùng để so với ảnh chụp từ sim hoặc bo.
 - Ảnh và tài liệu lệch nhau thì theo `mau.html`. Sửa mẫu xong chạy `docs/giao-dien/chup.sh` để xuất lại ảnh.
 - Tên bài hát, lời nhắc, nhiệt độ, tên mạng trong ảnh đều là dữ liệu mẫu.
 
 ## 1. Nguyên tắc
 
-1. **Điều khiển bằng giọng nói.** Màn hình để nhìn. Ngoài các màn thiết lập, chỉ chạm được: nút cài đặt, nút quay lại, ô nhạc (mở màn nhạc), các cột và ô trong Cài đặt, và nút micro khi đã tắt từ đánh thức.
+1. **Điều khiển bằng giọng nói.** Màn hình để nhìn. Ngoài các màn thiết lập, màn nhắc và sóng báo lỗi, chỉ chạm được: nút cài đặt, nút quay lại, ô nhạc (mở màn nhạc), các cột và ô trong Cài đặt, và nút micro khi đã tắt từ đánh thức.
 2. **Cả màn hình trả lời bằng hình.** Lời đáp đã có giọng đọc, chữ chỉ là phụ đề nhỏ.
 3. **Orb chỉ hiện khi đang thoại**, nổi trên mọi màn, không nằm trong khung. Lúc rảnh không có Orb.
 4. **Chỉ dùng màu phẳng.** Màn 18 bit sẽ lộ sọc nếu dùng dải chuyển màu.
@@ -85,6 +86,43 @@ Bật sau 60 giây không dùng. Chạm hoặc gọi trợ lý thì trở về m
 - Có lời nhắc thì hiện chuông và giờ nhắc ở góc phải dưới.
 - Đèn nền tối đa 30 %, ban đêm 10 %. Mức người dùng chọn thấp hơn thì giữ mức đó.
 - Chữ số cỡ 440, baseline 336 và 690, x = 26, giãn chữ −20. Mặt nước ở y = 560.
+
+### Đến giờ nhắc, hết giờ hẹn
+
+Phủ kín màn đang mở. Chuông thay chỗ Orb nên màn này không có Orb.
+
+| Đang reo | Nội dung dài | Đã yên, chưa ai chạm |
+| --- | --- | --- |
+| ![](giao-dien/anh/31-nhac.png) | ![](giao-dien/anh/32-nhac-dai.png) | ![](giao-dien/anh/33-nhac-da-qua.png) |
+
+| Ban đêm, 22:00–6:00 | Hết giờ hẹn | Màn chờ khi chưa ai xem |
+| --- | --- | --- |
+| ![](giao-dien/anh/34-nhac-dem.png) | ![](giao-dien/anh/35-het-gio.png) | ![](giao-dien/anh/36-cho-nhac-chua-xem.png) |
+
+- Reo 8 giây: chuông lắc ±14°, vòng âm lan ra từng nấc 0,4 giây. Sau đó đứng yên, dòng trên ghi thêm "12 phút trước".
+- Chạm bất kỳ đâu để tắt, kể cả ở màn chờ. Còn cái khác chưa xem thì hiện tiếp cái đó, nhớ tối đa bốn cái.
+- Tắt từ đánh thức thì có nút micro ở góc phải trên. Gọi trợ lý được ngay trên màn này, ví dụ để hoãn.
+- Chữ chọn cỡ lớn nhất vừa khung 650×326: 150, 96, 72, 56, 40. Ở màn chờ là khung 420×210, từ cỡ 96.
+- Tâm chuông và các vòng `540,540`, bán kính vòng 560, 400, 250. Ở màn chờ: `560,560`, bán kính 330, 220.
+- Hết giờ hẹn ban đêm: nền đen như lời nhắc, chữ xanh.
+
+### Báo lỗi khi gọi trợ lý
+
+Sóng đỏ dâng từ đáy, đội Orb đã mất màu và mang hình của lỗi. Nổi trên mọi màn, lớp phủ tối như lúc thoại.
+
+| Mất Wi-Fi | Không gọi được server | Server chưa nhận thiết bị |
+| --- | --- | --- |
+| ![](giao-dien/anh/37-loi-wifi.png) | ![](giao-dien/anh/38-loi-server.png) | ![](giao-dien/anh/39-loi-tu-choi.png) |
+
+| Bị ngắt giữa chừng | Trên màn khác | Micro hỏng |
+| --- | --- | --- |
+| ![](giao-dien/anh/40-loi-bi-ngat.png) | ![](giao-dien/anh/41-loi-tren-nhac.png) | ![](giao-dien/anh/42-loi-micro.png) |
+
+- **Sóng cao, có nút:** lỗi người dùng phải xử lý. Ở lại 60 giây.
+- **Sóng thấp, không nút:** chỉ cần gọi lại. Tự rút sau 8 giây.
+- Chạm ngoài nút để đóng. Gọi trợ lý lại thì sóng tự rút.
+- Hai lỗi dùng chung kiểu sóng cao: "Chưa có địa chỉ server" (nút "Đặt địa chỉ") và "Không mở được phiên thoại" (kèm lý do, nút "Thử lại").
+- Tên lỗi cỡ 48, dòng giải thích cỡ 28, sóng dâng trong 0,6 giây.
 
 ## 3. Kích thước
 
@@ -253,7 +291,9 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 | Màn chính, header riêng | `home.c` | xong, thay `chat.c` |
 | Cảnh nền, mưa, chọn cảnh | `scene.c`; ảnh nhúng thẳng từ `docs/giao-dien/nen/` | xong |
 | Khu ô, đĩa nhạc | `tiles.c`, `disc.c`; dữ liệu ở `home_data.h` | xong, chưa có nguồn dữ liệu thật |
-| Lớp thoại, phụ đề, thông báo lỗi | `talk.c`, `orb.c` | xong |
+| Lớp thoại, phụ đề | `talk.c`, `orb.c` | xong |
+| Báo lỗi | `fault.c`; loại lỗi lấy từ `voice_fault()` | xong |
+| Đến giờ nhắc, hết giờ hẹn | `alert.c` | xong; hết giờ hẹn tự hiện, lời nhắc mới được gọi từ demo, chưa có tiếng chuông |
 | Mức micro, mức loa cho Orb | `voice_level()` | xong |
 | Cài đặt | `settings.c` | xong, nối dữ liệu thật; Device ID và phiên bản chuyển sang màn Server |
 | Nhạc | `music.c` | xong, chỉ có dữ liệu demo |
@@ -263,7 +303,7 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 | Wi-Fi, địa chỉ server | `wifi_screen.c`, `server_screen.c`, `keyboard.c` | xong |
 | Màn chờ | `screensaver.c` | xong; hẹn giờ, nhạc, lời nhắc mới có dữ liệu demo |
 
-`fonts_make()` nhớ tối đa 32 cỡ chữ, `icon_font()` nhớ 24 cỡ.
+`fonts_make()` nhớ tối đa 32 cỡ chữ, `icon_font()` nhớ 48 cỡ.
 
 ### Dữ liệu còn thiếu
 
@@ -299,8 +339,7 @@ Chụp màn hình sim và bo: xem [phat-trien.md](phat-trien.md#chụp-màn-hìn
 | --- | --- |
 | Ngắt lời khi máy đang nói. Micro tắt lúc loa phát nên không gọi "Alexa" được | chạm bất kỳ đâu trên màn hình (đang làm vậy) |
 | Trạng thái `VOICE_CONNECTING` | Orb màu nghe, dòng nhỏ ghi "Đang kết nối" (đang làm vậy) |
-| Báo lỗi, mất mạng lúc thoại | tạm hiện trong khung tối ở đáy màn, chạm để tắt, tự ẩn sau 60 giây; cần thiết kế thêm |
 | Lối vào màn Wi-Fi và server | chạm ô Wi-Fi, ô Server trong Cài đặt (đang làm vậy) |
 | Mở lại từ đánh thức khi đã tắt | nói qua nút micro, hoặc chạm ô "Alexa" trong Cài đặt (đang làm vậy) |
-| Màn lúc đến giờ nhắc | cần thiết kế thêm |
+| Lời nhắc thật | server tự đọc lời nhắc qua phiên thoại, nhưng panel chưa có kênh để server gọi dậy khi rảnh. Chạm tắt lúc đang đọc phải báo `reminder.played`, nếu không server sẽ nhắc lại |
 | Chữ số 440 px của màn chờ | chưa đo bộ nhớ và tốc độ vẽ trên bo; mỗi giây hẹn giờ vẽ lại hai chữ số |

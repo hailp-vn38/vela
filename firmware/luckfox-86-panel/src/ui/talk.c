@@ -1,4 +1,5 @@
 /* Lớp thoại nổi trên mọi màn: lớp phủ tối, Orb và phụ đề. Chỉ hiện trong lúc thoại; chạm để ngắt lời hoặc kết thúc. */
+#include "alert.h"
 #include "answer.h"
 #include "demo.h"
 #include "orb.h"
@@ -12,7 +13,6 @@
 #define WORD_MS 270                           /* server không gửi mốc từng chữ: ước lượng nhịp đọc */
 #define CATCH_UP_MS 90                        /* câu mới đã tới mà chữ câu cũ còn chưa hiện hết */
 #define TAIL 120                              /* số byte cuối đủ lấp đầy khung phụ đề */
-#define NOTICE_MS 60000                       /* chạm để tắt sớm */
 
 static const struct { uint32_t a, b; } LOOK[] = {
     [VOICE_IDLE]       = { 0x8fd3ff, 0xff8d5c },
@@ -22,12 +22,12 @@ static const struct { uint32_t a, b; } LOOK[] = {
     [VOICE_SPEAKING]   = { 0xff8d5c, 0xffc15a },
 };
 
-static lv_obj_t *cover, *orb, *you, *clip, *run, *notice, *notice_lbl;
+static lv_obj_t *cover, *orb, *you, *clip, *run;
 static uint32_t px[ORB_SIZE * ORB_SIZE];
 static lv_image_dsc_t dsc;
 static float up, amp, phase;
 static voice_state_t state;
-static uint32_t seen, first_id, reply_id, last_frame, word_at, notice_at;
+static uint32_t seen, first_id, reply_id, last_frame, word_at;
 static char reply[TEXT_MAX], asked[TEXT_MAX];
 static size_t from, shown, sentence;          /* phần reply đang nằm trong khung; chỗ bắt đầu câu mới nhất */
 
@@ -128,23 +128,11 @@ static void sync_state(voice_state_t s)
     if (on) show(cover, true);
 }
 
-static void sync_notice(void)
-{
-    char text[256];
-    bool on = voice_get(text, sizeof(text)) == VOICE_IDLE && text[0];
-    show(notice, on);
-    if (!on) return;
-    lv_label_set_text(notice_lbl, text);
-    notice_at = lv_tick_get();
-    screensaver_hide();
-    lv_display_trigger_activity(NULL);
-}
-
 /* Lớp phủ: 35 % trên màn chính, 84 % trên màn khác, 0 khi màn hình đang trả lời bằng hình */
 static void sync_cover(void)
 {
     static int shown_opa;
-    int opa = state == VOICE_IDLE || answer_active() ? 0 : screen_is(&screen_home) ? 89 : 214;
+    int opa = state == VOICE_IDLE || answer_active() ? 0 : screen_is(&screen_home) && !alert_active() ? 89 : 214;
     if (opa == shown_opa) return;
     shown_opa = opa;
     animate(cover, set_opa, lv_obj_get_style_bg_opa(cover, 0), opa, 250);
@@ -172,37 +160,20 @@ static void tick(lv_timer_t *t)
     if (v != seen) {
         seen = v;
         sync_state(voice_get(NULL, 0));
-        sync_notice();
         if (voice_link(NULL, 0) == LINK_CODE && !screen_is(&screen_code)) screen_open(&screen_code);
     }
     sync_cover();
     if (state != VOICE_IDLE) lv_display_trigger_activity(NULL);      /* đang thoại: không hiện màn chờ */
     if (state == VOICE_SPEAKING) run_caption();
     if (!lv_obj_has_flag(cover, LV_OBJ_FLAG_HIDDEN)) draw_orb();
-    if (!lv_obj_has_flag(notice, LV_OBJ_FLAG_HIDDEN) && lv_tick_elaps(notice_at) > NOTICE_MS) show(notice, false);
 }
 
 void talk_call(void) { if (!demo_call()) voice_tap(); }
 static void tap(lv_event_t *e) { (void)e; if (state != VOICE_IDLE) talk_call(); }
-static void close_notice(lv_event_t *e) { (void)e; show(notice, false); }
-
-static void create_notice(void)
-{
-    notice = box(lv_layer_top(), 672, LV_SIZE_CONTENT, lv_color_hex(0x0b0920));
-    lv_obj_set_style_radius(notice, 28, 0);
-    lv_obj_set_style_pad_all(notice, 28, 0);
-    lv_obj_align(notice, LV_ALIGN_BOTTOM_MID, 0, -24);
-    lv_obj_add_flag(notice, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_HIDDEN);
-    lv_obj_add_event_cb(notice, close_notice, LV_EVENT_CLICKED, NULL);
-    notice_lbl = lbl(notice, FONT_TITLE, lv_color_hex(0xffc15a), 0, 0, "");
-    lv_obj_set_width(notice_lbl, 616);
-    lv_obj_set_style_text_align(notice_lbl, LV_TEXT_ALIGN_CENTER, 0);
-}
 
 void talk_init(void)
 {
     lv_color_t ink = lv_color_hex(0xfff3e2);
-    create_notice();
     cover = box(lv_layer_top(), 720, 720, lv_color_hex(0x0b0920));
     lv_obj_set_style_radius(cover, 0, 0);
     lv_obj_set_style_bg_opa(cover, 0, 0);

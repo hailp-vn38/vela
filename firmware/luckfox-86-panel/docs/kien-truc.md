@@ -16,6 +16,7 @@ Giao diện và phần thoại chỉ gặp nhau ở `src/voice/voice.h`:
 
 - Giao diện gọi `voice_tap()` khi người dùng chạm nút, `voice_set_wake()` khi bật/tắt từ đánh thức.
 - Phần thoại ghi trạng thái vào `model.c` (có khóa) và tăng `voice_version()`.
+- Lỗi có loại (`voice_fault()`) và số thứ tự; `fault.c` thấy số mới thì hiện sóng báo lỗi. Mất Wi-Fi do giao diện tự nhận ra khi không nối được server.
 - Lớp thoại (`talk.c`, nổi trên mọi màn) so phiên bản mỗi 20 ms, khác thì đọc lại bằng `voice_get()` và `voice_lines()`.
 
 Nhờ vậy lõi thoại build và test được mà không cần LVGL (`-DPLATFORM=test`).
