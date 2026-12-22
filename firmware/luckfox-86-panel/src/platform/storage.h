@@ -9,4 +9,5 @@ bool store_set_int(const char *key, int val);
 #include <stddef.h>
 void store_get_str(const char *key, char *out, size_t cap);   /* một dòng; rỗng nếu chưa có */
 bool store_set_str(const char *key, const char *val);
+bool store_remove(const char *key);           /* về mặc định; chưa có sẵn thì cũng là xong */
 #endif

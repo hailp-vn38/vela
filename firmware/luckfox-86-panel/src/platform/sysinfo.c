@@ -40,3 +40,25 @@ int sysinfo_ip(const char *ifname, char *out, int len)
     freeifaddrs(ifa);
     return ok;
 }
+
+int sysinfo_uptime(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (int)t.tv_sec;
+}
+
+int sysinfo_free_mb(void)
+{
+#ifdef APP_BOARD
+    FILE *f = fopen("/proc/meminfo", "r");
+    char line[96];
+    int kb = 0;
+    if (!f) return 0;
+    while (fgets(line, sizeof(line), f) && sscanf(line, "MemAvailable: %d", &kb) != 1) {}
+    fclose(f);
+    return kb / 1024;
+#else
+    return 41;
+#endif
+}

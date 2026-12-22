@@ -24,6 +24,8 @@ int main(void)
     store_get_str("t", s, sizeof(s));
     CHECK(!strcmp(s, "192.168.1.10:8000"));
     rmdir(tmp);
+    CHECK(store_remove("t") && store_get_int("t", 7) == 7);
+    CHECK(store_remove("t"));                 /* đã xóa rồi */
     puts("storage: ok");
     return 0;
 }

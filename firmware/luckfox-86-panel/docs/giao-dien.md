@@ -83,7 +83,7 @@ Màn mới nở thành đĩa tròn từ chỗ chạm trong 650 ms. Quay lại th
 - Kéo ngang trên đồi: mặt trời đi theo ngón tay, số và màu trời đổi theo giờ đó. Thả tay thì về hiện tại.
 - Mặt nước là bảy ngày, số trên cao nhất, số dưới thấp nhất.
 - Mở từ nhà "Thời tiết", ô ghim, hoặc chạm nhiệt độ ở màn chính. Chưa chọn nơi thì vào thẳng trang chọn nơi.
-- Đổi nơi: chạm bánh răng hoặc tên nơi ở màn thời tiết, hoặc ô "Nơi ở" trong Cài đặt. Chọn xong thì về màn vừa mở. "Nơi khác" mở bàn phím và tìm bằng geocoding của Open-Meteo, gõ không dấu được, hiện tối đa năm nơi.
+- Đổi nơi: chạm bánh răng hoặc tên nơi ở màn thời tiết, ô "Nơi ở" trong Cài đặt, hoặc tầng "Nơi ở và giờ" trong Hệ thống. Chọn xong thì về màn vừa mở. "Nơi khác" mở bàn phím và tìm bằng geocoding của Open-Meteo, gõ không dấu được, hiện tối đa năm nơi.
 - Mất mạng quá một giờ thì ghi giờ lấy cạnh tên nơi, quá 24 giờ thì bỏ số cũ. Chưa lấy được lần nào thì hiện màn báo.
 
 **Nguồn: Open-Meteo.** Không cần khóa, gọi được bằng HTTP thường nên không thêm TLS. Một lần gọi có số từng giờ và theo ngày cho tám ngày; "hiện tại" là số của giờ này. Lấy lại mỗi 30 phút, hỏng thì thử lại sau 30 giây. Đã gọi thử ngày 22/12/2026.
@@ -164,9 +164,29 @@ Mỗi việc là một dải màu tràn viền. Việc gần nhất cao nhất, 
 
 | Nhạc | Cài đặt | Tắt từ đánh thức: micro hiện ở header |
 | --- | --- | --- |
-| ![](giao-dien/anh/08-nhac.png) | ![](giao-dien/anh/09-cai-dat.png) | ![](giao-dien/anh/07-chinh-tat-alexa.png) |
+| ![](giao-dien/anh/08-nhac.png) | ![](giao-dien/anh/88-cai-dat-nhanh.png) | ![](giao-dien/anh/07-chinh-tat-alexa.png) |
 
-Màn cài đặt khi tắt từ đánh thức: [ảnh](giao-dien/anh/10-cai-dat-tat-alexa.png). Màn nhạc và cài đặt đặt nút micro ở góc phải trên, x = 624.
+Đây là cài đặt nhanh; phần chi tiết nằm ở [Hệ thống](#hệ-thống), mở bằng ô cuối. Ảnh `09` và `10` là bản cũ, lúc ô thứ ba còn là Server. Màn nhạc và cài đặt đặt nút micro ở góc phải trên, x = 624.
+
+### Hệ thống
+
+Mẫu bấm thử: [`giao-dien/he-thong.html`](giao-dien/he-thong.html).
+
+| Cả năm tầng | Mạng | Trợ lý |
+| --- | --- | --- |
+| ![](giao-dien/anh/80-he-thong.png) | ![](giao-dien/anh/81-he-thong-mang.png) | ![](giao-dien/anh/82-he-thong-tro-ly.png) |
+
+| Màn hình | Nơi ở và giờ | Thiết bị, đang giữ nút xóa |
+| --- | --- | --- |
+| ![](giao-dien/anh/83-he-thong-man-hinh.png) | ![](giao-dien/anh/84-he-thong-noi-o.png) | ![](giao-dien/anh/86-he-thong-dang-giu.png) |
+
+- Mỗi nhóm là một tầng nước, càng sâu càng tối. Chạm để mở, chạm lần nữa để đóng. Mở một tầng thì bốn tầng kia còn 62 px, vẫn chạm được, nên không phải cuộn.
+- Nút quay lại đóng tầng đang mở trước, rồi mới về màn trước. Từ màn Wi-Fi, Server hay chọn nơi quay về thì tầng vừa rời vẫn mở.
+- Trạng thái server là kết quả của lần nối gần nhất, màn này không tự gọi server. Chưa nối lần nào thì chỉ ghi "Server".
+- "Tiếng ting khi nối" chỉ tắt tiếng báo phiên thoại. Chuông hẹn giờ và lời nhắc vẫn kêu.
+- Nghỉ màn sau 30 giây, 1, 5, 10 phút, hoặc không nghỉ. Nói "tắt màn hình" thì vẫn nghỉ.
+- **Khởi động lại** và **Xóa mọi cài đặt** phải giữ đủ 3 giây, nhả sớm hoặc trượt ra ngoài thì hủy. Xóa thì mất Wi-Fi, server, nơi ở, ghim, lời nhắc và mọi mức đã chỉnh; panel giữ lại định danh nên server vẫn nhận ra. Không quên được Wi-Fi thì dừng, chưa xóa gì.
+- Bản sim xóa thật các file `~/.vela_*`, rồi thoát thay cho khởi động lại.
 
 ### Thoại
 
@@ -194,14 +214,14 @@ Mỗi bước trời sáng thêm một nấc, con thuyền tiến dần tới ch
 | --- | --- | --- |
 | ![](giao-dien/anh/23-server-loi.png) | ![](giao-dien/anh/24-ma-dang-ky.png) | ![](giao-dien/anh/25-xong.png) |
 
-- Màn Wi-Fi và Server trong Cài đặt dùng chung các màn này, có thêm nút quay lại, Device ID và phiên bản. Mạng đang dùng tô xanh: lúc thiết lập, chạm vào nó để đi tiếp; trong Cài đặt, chạm vào nó để quên mạng.
+- Màn Wi-Fi và Server mở từ Cài đặt và Hệ thống dùng chung các màn này, có thêm nút quay lại, Device ID và phiên bản. Mạng đang dùng tô xanh: lúc thiết lập, chạm vào nó để đi tiếp; trong Cài đặt, chạm vào nó để quên mạng.
 - Mật khẩu ẩn sẵn, chạm con mắt để hiện. Phím `abc` đổi bàn phím số sang bàn phím chữ.
 - Địa chỉ server được thử ngay khi nhập. Không nối được thì giữ địa chỉ cũ.
 - Màn mã tự sang "Xong rồi" khi mã được nhập trên trang quản trị. Chạm màn hình để rời đi. Màn này cũng tự mở khi gọi trợ lý mà thiết bị chưa đăng ký.
 
 ### Màn chờ
 
-Bật sau 60 giây không dùng. Chạm hoặc gọi trợ lý thì trở về màn đang mở; nếu là màn ứng dụng hay màn ghim thì về màn chính.
+Bật sau 60 giây không dùng, đổi được trong Hệ thống. Chạm hoặc gọi trợ lý thì trở về màn đang mở; nếu là màn ứng dụng hay màn ghim thì về màn chính.
 
 | Chiều, 17:00–22:00 | Ngày, 6:00–17:00 | Đêm, 22:00–6:00 |
 | --- | --- | --- |
@@ -215,7 +235,7 @@ Bật sau 60 giây không dùng. Chạm hoặc gọi trợ lý thì trở về m
 - Có lời nhắc thì hiện chuông và giờ nhắc ở góc phải dưới.
 - Vào màn chờ: màn đang mở thu thành đĩa tròn về mặt trời hoặc mặt trăng của màn chờ trong 1,1 giây, đèn nền giảm dần theo. Đang có nhạc thì thu về tâm đĩa than, có lời nhắc chưa xem thì về cái chuông, hẹn giờ thì về giữa màn. Chạm trong lúc này là thoát luôn.
 - Chạm để thoát: màn chính nở từ chỗ chạm trong 0,65 giây, đèn nền sáng dần. Gọi trợ lý, đến giờ nhắc hay báo lỗi thì tắt màn chờ ngay, không có hiệu ứng.
-- Đèn nền tối đa 30 %, ban đêm 10 %. Mức người dùng chọn thấp hơn thì giữ mức đó.
+- Đèn nền tối đa 30 %, ban đêm 10 %, đổi được trong Hệ thống. Mức người dùng chọn thấp hơn thì giữ mức đó.
 - Chữ số cỡ 440, baseline 336 và 690, x = 26, giãn chữ −20. Mặt nước ở y = 560.
 
 ### Đến giờ nhắc, hết giờ hẹn
@@ -442,7 +462,8 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 | Báo lỗi | `fault.c`; loại lỗi lấy từ `voice_fault()` | xong |
 | Đến giờ nhắc, hết giờ hẹn | `alert.c` | xong; tự hiện khi hẹn giờ hay lời nhắc tới giờ, kêu 7 hồi chuông |
 | Mức micro, mức loa cho Orb | `voice_level()` | xong |
-| Cài đặt | `settings.c` | xong, nối dữ liệu thật; Device ID và phiên bản chuyển sang màn Server |
+| Cài đặt nhanh | `settings.c` | xong, nối dữ liệu thật |
+| Hệ thống | `system_screen.c`; khởi động lại và xóa cài đặt ở `platform/power.c` | xong, chưa thử trên bo |
 | Hẹn giờ | `countdown.c` (dữ liệu, tối đa ba), `timer_screen.c` | xong |
 | Lời nhắc | `reminder.c` (dữ liệu, lặp lại, lưu; tối đa 16), `reminder_screen.c` | xong, lưu và reo ngay trên panel |
 | Lịch | `lunar.c` (âm lịch, can chi, ngày lễ), `calendar_screen.c` | xong |
@@ -490,7 +511,7 @@ Chụp màn hình sim và bo: xem [phat-trien.md](phat-trien.md#chụp-màn-hìn
 | --- | --- |
 | Ngắt lời khi máy đang nói. Micro tắt lúc loa phát nên không gọi "Alexa" được | chạm bất kỳ đâu trên màn hình (đang làm vậy) |
 | Trạng thái `VOICE_CONNECTING` | Orb màu nghe, dòng nhỏ ghi "Đang kết nối" (đang làm vậy) |
-| Lối vào màn Wi-Fi, server và chọn nơi | chạm ô Wi-Fi, ô Server, ô "Nơi ở" trong Cài đặt (đang làm vậy) |
+| Lối vào màn Wi-Fi, server và chọn nơi | chạm ô Wi-Fi, ô "Nơi ở" trong Cài đặt, hoặc các tầng trong Hệ thống (đang làm vậy) |
 | Mở lại từ đánh thức khi đã tắt | nói qua nút micro, hoặc chạm ô "Alexa" trong Cài đặt (đang làm vậy) |
 | Vuốt ngang | chưa đo trên bo; mỗi khung vẽ lại cả màn, là thao tác nặng nhất hiện nay |
 | Chữ số 440 px của màn chờ | chưa đo bộ nhớ và tốc độ vẽ trên bo; mỗi giây hẹn giờ vẽ lại hai chữ số |

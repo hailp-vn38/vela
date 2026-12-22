@@ -2,6 +2,7 @@
 #include "demo.h"
 #include "screens.h"
 #include "voice.h"
+#include <math.h>
 
 lv_obj_t *lbl(lv_obj_t *p, const lv_font_t *f, lv_color_t c, int x, int y, const char *t)
 {
@@ -113,6 +114,19 @@ bool wake_mic_update(lv_obj_t *b)
         else lv_obj_add_flag(b, LV_OBJ_FLAG_HIDDEN);
     }
     return on;
+}
+
+const lv_image_dsc_t *wave_strip(void)
+{
+    static uint8_t px[WAVE_W * WAVE_H];
+    static const lv_image_dsc_t strip = { .header = { .magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .w = WAVE_W, .h = WAVE_H, .stride = WAVE_W },
+                                          .data_size = sizeof(px), .data = px };
+    if (px[sizeof(px) - 1]) return &strip;    /* dòng cuối gần như đặc: đã vẽ rồi */
+    for (int x = 0; x < WAVE_W; x++) {
+        float y = WAVE_H / 2.0f - 2.5f * sinf(((float)x + 0.5f) * 6.2832f / 60);
+        for (int r = 0; r < WAVE_H; r++) px[r * WAVE_W + x] = (uint8_t)(LV_CLAMP(0.0f, (float)(r + 1) - y, 1.0f) * 255);
+    }
+    return &strip;
 }
 
 void draw_part(lv_event_t *e, lv_color_t color, int radius, const lv_area_t *part)

@@ -15,8 +15,6 @@
 #include "widgets.h"
 #include <string.h>
 
-#define SAVER_BRIGHTNESS 30
-#define NIGHT_BRIGHTNESS 10
 #define SEA 560                               /* mực nước khi không hẹn giờ */
 #define DISC 550
 #define REST_MS 1100                          /* vào màn chờ: màn đang mở thu về mặt trời của màn chờ */
@@ -28,7 +26,8 @@ static const look_t DAY   = { 0x0f5288, { 0x1a659c, 0x2f7fb2 }, 0xf2c24e, 530, 2
 static const look_t NIGHT = { 0x000000, { 0 }, 0x2b2a3d, 560, 180, 96, 0x05060f, 0x8a4a2c, 0x4a2a22 };
 static const look_t COUNT = { 0x123a30, { 0 }, 0, 0, 0, 0, 0x57b893, 0x7fe0b8, 0x0e3329 };
 
-static int idle_s;
+static int idle_s;                            /* 0: không tự nghỉ */
+static int light_pct[2];                      /* đèn nền lúc nghỉ: thường, ban đêm */
 static int lit, level_pct;                    /* độ sáng của màn chờ, và độ sáng đang đặt lúc chuyển dần, % */
 static const look_t *look;
 static lv_obj_t *cover, *digits, *half[2], *num[2][2], *bell, *bell_at, *sand, *clock_small;
@@ -69,7 +68,7 @@ static void set_look(const look_t *l)
     for (int i = 0; i < 2; i++)
         for (int k = 0; k < 2; k++) lv_obj_set_style_text_color(num[i][k], lv_color_hex(i ? l->deep : l->ink), 0);
     lv_obj_invalidate(digits);
-    int want = l == &NIGHT ? NIGHT_BRIGHTNESS : SAVER_BRIGHTNESS;
+    int want = light_pct[l == &NIGHT];
     lit = LV_MIN(backlight_get(), want);
     if (!screensaver_active()) return;        /* đang vào: screensaver_show() giảm dần tới lit */
     lv_anim_delete(cover, light);
@@ -257,7 +256,7 @@ void screensaver_show(void)
 {
     if (screensaver_active()) return;
     lv_draw_buf_t *before = bloom_shot(true);
-    lit = LV_MIN(backlight_get(), SAVER_BRIGHTNESS);
+    lit = LV_MIN(backlight_get(), light_pct[0]);
     refresh();
     show(cover, true);
     bloom_t b = sun();
@@ -271,7 +270,7 @@ static void tick(lv_timer_t *t)
 {
     (void)t;
     if (screensaver_active()) refresh();
-    else if (!setup_running() && lv_display_get_inactive_time(NULL) >= (uint32_t)idle_s * 1000) screensaver_show();
+    else if (idle_s && !setup_running() && lv_display_get_inactive_time(NULL) >= (uint32_t)idle_s * 1000) screensaver_show();
 }
 
 static lv_obj_t *layer(lv_obj_t *p, int h)
@@ -319,10 +318,22 @@ static void create_music(void)
     lv_obj_set_size(music_title, 300, FONT_TITLE->line_height);
 }
 
+int screensaver_idle(void) { return idle_s; }
+void screensaver_set_idle(int s) { idle_s = s; store_set_int("idle_seconds", s); }
+int screensaver_light(bool night) { return light_pct[night]; }
+
+void screensaver_set_light(bool night, int pct, bool save)
+{
+    light_pct[night] = pct;
+    if (save) store_set_int(night ? "saver_night" : "saver_day", pct);
+}
+
 void screensaver_init(void)
 {
     idle_s = store_get_int("idle_seconds", 60);
-    if (idle_s < 15 || idle_s > 300) idle_s = 60;
+    if (idle_s && (idle_s < 15 || idle_s > 600)) idle_s = 60;
+    light_pct[0] = LV_CLAMP(BACKLIGHT_MIN, store_get_int("saver_day", 30), 100);
+    light_pct[1] = LV_CLAMP(BACKLIGHT_MIN, store_get_int("saver_night", 10), 100);
     cover = box(lv_layer_top(), 720, 720, lv_color_black());
     lv_obj_set_style_radius(cover, 0, 0);
     lv_obj_add_flag(cover, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_HIDDEN);

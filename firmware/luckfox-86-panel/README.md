@@ -16,7 +16,7 @@ scripts/install.sh --ssh 192.168.1.50      # hoặc qua SSH
 
 Quay về giao diện gốc: `scripts/install.sh --restore-factory`.
 
-Trên panel: **Cài đặt → Wi-Fi** chọn mạng, **Cài đặt → Server** nhập địa chỉ `vela-server` (ví dụ `192.168.1.10:8000`), rồi nói "Alexa" hoặc chạm nút micro. Phía server:
+Trên panel: **Cài đặt → Wi-Fi** chọn mạng, **Cài đặt → Hệ thống → Trợ lý** chạm Server để nhập địa chỉ `vela-server` (ví dụ `192.168.1.10:8000`), rồi nói "Alexa" hoặc chạm nút micro. Phía server:
 
 - `server.bind` phải nghe trên mạng LAN và `server.public_ws_url` phải là địa chỉ `ws://` mà panel truy cập được, không phải `127.0.0.1`.
 - Thiết bị cần được duyệt: tạo Device với **Device ID** hiện trong Cài đặt (MAC của `wlan0`), hoặc bật đăng ký bằng mã sáu chữ số. Xem [device-enrollment-and-admission](../../docs/guides/device-enrollment-and-admission.md).

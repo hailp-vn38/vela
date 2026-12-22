@@ -41,6 +41,8 @@ int main(void)
          "add_network) echo 1;;\n"
          "select_network) echo Moi > $D/ssid;;\n"
          "scan_results) echo 'bssid / frequency / signal level / flags / ssid'; printf 'aa:bb\\t2412\\t-50\\t[WPA2-PSK]\\tMoi\\n';;\n"
+         "remove_network) echo \"$4\" >> $D/removed; echo OK;;\n"
+         "save_config) cat $D/save 2>/dev/null || echo OK;;\n"
          "esac");
     tool("iw", "echo 'signal: -57 dBm'");
     tool("killall", "");
@@ -65,6 +67,15 @@ int main(void)
     CHECK(op == WIFI_OK);
     wifi_clear_result();
     CHECK(wifi_get(nets, WIFI_MAX_NETS, NULL, &op, NULL, 0) == 1 && op == WIFI_IDLE && !strcmp(nets[0].ssid, "Moi"));
+
+    CHECK(wifi_forget_all());
+    char gone[16] = "";
+    snprintf(path, sizeof(path), "%s/removed", dir);
+    CHECK((f = fopen(path, "r")) && fgets(gone, sizeof(gone), f) && !strcmp(gone, "all\n"));
+    fclose(f);
+    snprintf(path, sizeof(path), "%s/save", dir);
+    CHECK((f = fopen(path, "w")) && fputs("FAIL\n", f) >= 0 && !fclose(f));
+    CHECK(!wifi_forget_all());                /* wpa_cli vẫn trả mã 0 khi không lưu được */
     puts("wifi: ok");
     return 0;
 }

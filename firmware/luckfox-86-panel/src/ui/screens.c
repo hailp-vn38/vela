@@ -53,6 +53,8 @@ void screen_open(const screen_t *s)
     lv_async_call(open_async, (void *)s);
 }
 
+void screen_back(void) { screen_open(path[LV_MAX(depth - 1, 0)].screen); }
+
 bool screen_is(const screen_t *s) { return current == s; }
 
 void screens_init(void)

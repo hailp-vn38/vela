@@ -23,6 +23,10 @@ lv_obj_t *header_btn(lv_obj_t *p, int x, int y, const char *icon, lv_event_cb_t 
 /* nút micro để gọi khi đã tắt từ đánh thức; gọi update định kỳ, trả true nếu nút đang hiện */
 lv_obj_t *wake_mic(lv_obj_t *p, int x);
 bool wake_mic_update(lv_obj_t *b);
+/* Đường gợn sóng (A8, tô bằng recolor) để đặt giữa mép mặt nước. Dài hơn màn một nửa bước sóng để xê dịch được */
+#define WAVE_W 750
+#define WAVE_H 6
+const lv_image_dsc_t *wave_strip(void);
 /* trong sự kiện vẽ: tô một phần của object bo góc, góc của object vẫn bo đúng */
 void draw_part(lv_event_t *e, lv_color_t color, int radius, const lv_area_t *part);
 #endif

@@ -2,7 +2,9 @@
 #include "chime.h"
 #include "pcm.h"
 #include "speaker.h"
+#include "storage.h"
 #include <math.h>
+#include <stdatomic.h>
 #include <stdint.h>
 
 #define LENGTH (MIC_RATE * 42 / 100)
@@ -17,11 +19,21 @@ static float wave_at(int i)
     return sum * fminf(1, t / 0.002f) * fminf(1, (float)(LENGTH - 1 - i) / FADE);
 }
 
+static atomic_int enabled = -1;               /* -1 = chưa đọc; luồng phiên và luồng giao diện cùng dùng */
+
+bool chime_enabled(void)
+{
+    if (enabled < 0) enabled = store_get_int("chime", 1) != 0;
+    return enabled;
+}
+
+void chime_set(bool on) { enabled = on; store_set_int("chime", on); }
+
 void chime_play(void)
 {
     static float peak;
     static int16_t pcm[LENGTH];
-    if (!speaker_volume()) return;
+    if (!speaker_volume() || !chime_enabled()) return;
     if (peak == 0) for (int i = 0; i < LENGTH; i++) peak = fmaxf(peak, fabsf(wave_at(i)));
     float gain = 16384 / peak * (float)speaker_volume() / 100;
     for (int i = 0; i < LENGTH; i++) pcm[i] = (int16_t)(wave_at(i) * gain);

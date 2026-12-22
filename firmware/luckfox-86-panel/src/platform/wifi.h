@@ -18,6 +18,7 @@ bool wifi_link(char *ssid, size_t cap, int *dbm);
 void wifi_scan(void);
 void wifi_connect(const char *ssid, const char *psk);   /* psk = NULL: mạng mở hoặc mạng đã lưu */
 void wifi_forget(const char *ssid);
+bool wifi_forget_all(void);              /* chờ xong mới trả về: đừng gọi từ luồng giao diện */
 uint32_t wifi_version(void);
 int  wifi_get(wifi_net_t *out, int max, wifi_status_t *st, wifi_op_t *op, char *msg, int msglen);
 void wifi_clear_result(void);            /* đã hiển thị kết quả kết nối: về trạng thái rảnh */

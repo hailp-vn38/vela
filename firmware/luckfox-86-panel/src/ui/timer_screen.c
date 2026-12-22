@@ -5,7 +5,6 @@
 #include "screens.h"
 #include "setup.h"
 #include "widgets.h"
-#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -16,7 +15,7 @@
 #define MARKS 8
 #define BOAT_X 540
 #define BOAT 132
-#define WAVE 6                                /* dải sóng cao 6 px nằm giữa mặt nước */
+#define WAVE WAVE_H                           /* dải sóng nằm giữa mặt nước */
 
 enum { SETTING = -2, ALL = -1 };              /* view; từ 0: đang xem hẹn giờ đó */
 
@@ -36,8 +35,6 @@ extern const size_t timer_boat_size;
 static lv_obj_t *root_obj, *page, *sub_lbl, *mic_btn;
 static lv_timer_t *timer;
 static lv_draw_buf_t *boat;
-static uint8_t wave[720 * WAVE];
-static lv_image_dsc_t wave_dsc;
 static int view, want = 10;                   /* want: số phút đang đặt */
 static int built;                             /* đang có và đang dừng những cái nào, lúc dựng màn */
 static bool stale;
@@ -170,10 +167,10 @@ static void draw_tank(lv_layer_t *l, int i, int x, int w, int y, const look_t *c
         lv_area_t a = { BOAT_X - BOAT / 2, y - 116, BOAT_X + BOAT / 2 - 1, y - 116 + BOAT - 1 };
         lv_draw_image(l, &d, &a);
     }
-    d.src = &wave_dsc;
+    d.src = wave_strip();
     d.recolor = lv_color_hex(c->water[0]);
     d.recolor_opa = LV_OPA_COVER;
-    lv_area_t a = { x, y - WAVE / 2, x + 719, y + WAVE / 2 - 1 };
+    lv_area_t a = { x, y - WAVE / 2, x + WAVE_W - 1, y + WAVE / 2 - 1 };
     lv_draw_image(l, &d, &a);
     rect(l, x, y + WAVE / 2, x + w - 1, LV_MIN(y + 43, BED - 1), 0, c->water[0]);
     rect(l, x, y + 44, x + w - 1, LV_MIN(y + 129, BED - 1), 0, c->water[1]);
@@ -382,12 +379,6 @@ static void create(lv_obj_t *root)
 {
     root_obj = root;
     boat = scene_decode(timer_boat_data, timer_boat_size, true);
-    for (int x = 0; x < 720; x++) {
-        float y = WAVE / 2.0f - 2.5f * sinf(((float)x + 0.5f) * 6.2832f / 60);
-        for (int r = 0; r < WAVE; r++) wave[r * 720 + x] = (uint8_t)(LV_CLAMP(0.0f, (float)(r + 1) - y, 1.0f) * 255);
-    }
-    wave_dsc = (lv_image_dsc_t){ .header = { .magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .w = 720, .h = WAVE, .stride = 720 },
-                                 .data_size = sizeof(wave), .data = wave };
     view = first_view();
     want = 10;
     stale = true;

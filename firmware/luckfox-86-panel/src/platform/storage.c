@@ -64,3 +64,10 @@ bool store_set_str(const char *key, const char *val)
     if (dir >= 0) { fsync(dir); close(dir); }
     return true;
 }
+
+bool store_remove(const char *key)
+{
+    if (!unlink(path(key)) || errno == ENOENT) return true;
+    log_line("xóa %s hỏng: %s", key, strerror(errno));
+    return false;
+}

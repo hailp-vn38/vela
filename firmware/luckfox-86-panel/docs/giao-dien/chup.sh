@@ -1,5 +1,5 @@
 #!/bin/bash
-# Xuất lại toàn bộ ảnh từ mau.html, thiet-lap-cho.html, nhac-loi.html, ba-man.html, thoi-tiet.html, hen-gio.html, loi-nhac.html và lich.html (cần Chrome và mạng để tải font icon). Dùng:
+# Xuất lại toàn bộ ảnh từ mau.html, thiet-lap-cho.html, nhac-loi.html, ba-man.html, thoi-tiet.html, hen-gio.html, loi-nhac.html, lich.html và he-thong.html (cần Chrome và mạng để tải font icon). Dùng:
 #   docs/giao-dien/chup.sh            tất cả
 #   docs/giao-dien/chup.sh anh/do     chỉ các ảnh có tên bắt đầu như vậy
 set -u
@@ -18,6 +18,7 @@ one() {
     case "$1" in anh/5[4-9]*|anh/6*|nen/hg-*) page=hen-gio.html ;; esac
     case "$1" in anh/6[2-9]*) page=loi-nhac.html ;; esac
     case "$1" in anh/7*) page=lich.html ;; esac
+    case "$1" in anh/8*) page=he-thong.html ;; esac
     case "$1" in nen/thuyen) size=90,90 ;; nen/hg-thuyen) size=132,132 ;; nen/nl-chuong) size=264,264 ;; nen/nl-dong-ho) size=250,250 ;; nen/nl-song1) size=720,30 ;; nen/nl-song2) size=720,26 ;; nen/doi1) size=720,206 ;; nen/doi2) size=220,76 ;; esac
     out="$p.png"
     "$CHROME" --headless=new --user-data-dir="$p" --hide-scrollbars --force-device-scale-factor=1 --window-size=$size --default-background-color=00000000 \
@@ -112,6 +113,15 @@ anh/75-lich-thang thang
 anh/76-lich-thang-tet thang&d=2027-2-6
 anh/77-lich-thang-sau-tuan thang&d=2027-5-1
 anh/78-lich-thang-nhuan d=2025-8-7
+anh/80-he-thong tong
+anh/81-he-thong-mang mo=0
+anh/82-he-thong-tro-ly mo=1
+anh/83-he-thong-man-hinh mo=2
+anh/84-he-thong-noi-o mo=3
+anh/85-he-thong-thiet-bi mo=4
+anh/86-he-thong-dang-giu mo=4&nut=reset&giu=60
+anh/87-he-thong-tat-alexa mo=1&tat
+anh/88-cai-dat-nhanh nhanh
 anh/do-chinh canh=dusk&tatwake&do
 anh/do-nhac man=music&do
 anh/do-cai-dat man=set&do

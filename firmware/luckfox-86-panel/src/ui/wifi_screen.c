@@ -186,7 +186,7 @@ static void fill_list(const wifi_status_t *st, bool scanning)
 }
 
 static void rescan(lv_event_t *e) { (void)e; wifi_scan(); }
-static void leave(lv_event_t *e) { (void)e; screen_open(&screen_settings); }
+static void leave(lv_event_t *e) { (void)e; screen_back(); }
 
 static void build_list(void)
 {

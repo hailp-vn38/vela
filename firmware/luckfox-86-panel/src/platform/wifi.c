@@ -365,9 +365,19 @@ static void do_forget(const char *ssid)
     run(cp, NULL, 0);
     report(WIFI_IDLE, "Đã quên mạng %s", ssid);
 }
+
+bool wifi_forget_all(void)
+{
+    char out[64] = "";
+    char *cp[] = { "cp", "/data/wpa_supplicant.conf", "/etc/wpa_supplicant.conf", NULL };
+    if (wpa(out, sizeof(out), "remove_network", "all", NULL, NULL) || !strstr(out, "OK")) return false;
+    if (wpa(out, sizeof(out), "save_config", NULL, NULL, NULL) || !strstr(out, "OK")) return false;
+    return run(cp, NULL, 0) == 0;
+}
 #else
 /* ---------- Mac: dữ liệu giả ---------- */
 static char mock_cur[WIFI_SSID_MAX] = "MyWiFi";
+bool wifi_forget_all(void) { return true; }
 static char mock_saved[4][WIFI_SSID_MAX] = { "MyWiFi" };
 static void read_status(wifi_status_t *s)
 {

@@ -103,7 +103,9 @@ Không mở được DRM thì `hal_board.c` dùng `/dev/fb0`.
 | `/data/volume` | âm lượng 0–100 | 60 |
 | `/data/brightness` | độ sáng, phần trăm | 100 |
 | `/data/wake_word` | nghe từ đánh thức: 1 bật, 0 tắt | 1 |
-| `/data/idle_seconds` | số giây chờ trước màn chờ | 60 |
+| `/data/chime` | tiếng ting khi nối phiên: 1 bật, 0 tắt | 1 |
+| `/data/idle_seconds` | số giây chờ trước màn chờ, 15–600; 0 là không nghỉ | 60 |
+| `/data/saver_day`, `/data/saver_night` | đèn nền lúc nghỉ, ngày và đêm, phần trăm | 30, 10 |
 | `/data/reminders` | lời nhắc, một dòng JSON | – |
 | `/data/wpa_supplicant.conf` | mạng Wi-Fi đã lưu, **có mật khẩu** | – |
 

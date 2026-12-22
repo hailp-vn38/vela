@@ -1,5 +1,4 @@
-/* Màn cài đặt: hai cột mức (gauge.c) và bốn ô. Thiết kế: docs/giao-dien.md */
-#include "device.h"
+/* Màn cài đặt nhanh (chi tiết ở system_screen.c): hai cột mức (gauge.c) và bốn ô. Thiết kế: docs/giao-dien.md */
 #include "forecast.h"
 #include "gauge.h"
 #include "screens.h"
@@ -12,7 +11,7 @@
 #define DARK 0x1a1530
 #define CREAM 0xfff3e2
 
-static lv_obj_t *wifi_tile, *wake_tile, *server_tile, *place_tile, *mic_btn;
+static lv_obj_t *wifi_tile, *wake_tile, *place_tile, *mic_btn;
 static lv_timer_t *timer;
 
 /* ---- bốn ô bên phải ---- */
@@ -46,21 +45,19 @@ static void tile_update(lv_obj_t *o, bool on, const char *value)
 static void tick(lv_timer_t *t)
 {
     (void)t;
-    char text[SERVER_MAX];
+    char text[WIFI_SSID_MAX];
     gauge_update(&gauge_volume);                  /* mức có thể đổi bằng giọng nói */
     gauge_update(&gauge_bright);
     bool wifi = wifi_link(text, sizeof(text), NULL);
     tile_update(wifi_tile, wifi, wifi ? text : "Chưa kết nối");
     tile_update(wake_tile, voice_wake_enabled(), "\"" WAKE_WORD "\"");
-    server_address(text, sizeof(text));
-    tile_update(server_tile, false, text[0] ? text : "Chưa đặt");
     tile_update(place_tile, false, forecast_place(text, sizeof(text)) ? text : "Chưa chọn");
     wake_mic_update(mic_btn);
 }
 
 static void back(lv_event_t *e) { (void)e; screen_open(&screen_home); }
 static void open_wifi(lv_event_t *e) { (void)e; screen_open(&screen_wifi); }
-static void open_server(lv_event_t *e) { (void)e; screen_open(&screen_server); }
+static void open_system(lv_event_t *e) { (void)e; system_open(); }
 static void open_place(lv_event_t *e) { (void)e; place_open(&screen_settings); }
 static void toggle_wake(lv_event_t *e) { (void)e; voice_set_wake(!voice_wake_enabled()); tick(NULL); }
 
@@ -76,8 +73,8 @@ static void create(lv_obj_t *root)
     gauge_create(page, &gauge_bright, 250, 104, 206, 592, 36, 52, 77);
     wifi_tile = tile(page, 104, "wifi", "Wi-Fi", open_wifi);
     wake_tile = tile(page, 256, "microphone", "Gọi bằng", toggle_wake);
-    server_tile = tile(page, 408, "server", "Server", open_server);
-    place_tile = tile(page, 560, "map-marker", "Nơi ở", open_place);
+    place_tile = tile(page, 408, "map-marker", "Nơi ở", open_place);
+    tile_update(tile(page, 560, "cog", "Hệ thống", open_system), false, "Tất cả cài đặt");
     tick(NULL);
     timer = lv_timer_create(tick, 200, NULL);
 }

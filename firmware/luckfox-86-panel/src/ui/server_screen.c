@@ -24,7 +24,7 @@ static char addr[SERVER_MAX], old[SERVER_MAX], error[256];
 
 static void build(void *unused);
 
-static void leave(lv_event_t *e) { (void)e; screen_open(setup_running() ? &screen_wifi : &screen_settings); }
+static void leave(lv_event_t *e) { (void)e; if (setup_running()) screen_open(&screen_wifi); else screen_back(); }
 
 static void submit(lv_event_t *e)
 {
@@ -131,7 +131,7 @@ static void tick(lv_timer_t *t)
     (void)t;
     if (!sailing) return;
     voice_link_t l = voice_link(error, sizeof(error));
-    if (l == LINK_OK) { sailing = false; error[0] = 0; screen_open(setup_running() ? &screen_done : &screen_settings); return; }
+    if (l == LINK_OK) { sailing = false; error[0] = 0; if (setup_running()) screen_open(&screen_done); else screen_back(); return; }
     if (l != LINK_FAIL && l != LINK_UNREACHABLE) return;
     sailing = false;
     if (l == LINK_UNREACHABLE) snprintf(error, sizeof(error), "Không tìm thấy server ở địa chỉ này");

@@ -11,6 +11,8 @@ typedef struct {
 
 extern const screen_t screen_home, screen_music, screen_settings, screen_wifi, screen_server;
 extern const screen_t screen_weather, screen_place, screen_timer, screen_calendar, screen_reminder;
+extern const screen_t screen_system;           /* cài đặt chi tiết; mở bằng system_open() */
+void system_open(void);
 void place_open(const screen_t *from);        /* màn chọn nơi; from: màn quay về, NULL = màn chính */
 void weather_open(void);                      /* màn thời tiết; chưa chọn nơi thì mở màn chọn nơi */
 extern const screen_t screen_pick;             /* chọn ghim, xem pins.h */
@@ -18,6 +20,7 @@ extern const screen_t screen_hello, screen_code, screen_done;      /* thiết l�
 
 void screens_init(void);
 void screen_open(const screen_t *s);
+void screen_back(void);                       /* về màn đã mở ra màn này */
 bool screen_is(const screen_t *s);
 
 void talk_init(void);                         /* lớp thoại nổi trên mọi màn */
@@ -27,4 +30,8 @@ void screensaver_init(void);
 void screensaver_show(void);                  /* nghỉ màn ngay */
 void screensaver_hide(void);
 bool screensaver_active(void);
+int screensaver_idle(void);                   /* số giây chờ trước khi nghỉ màn; 0 = không nghỉ */
+void screensaver_set_idle(int s);             /* 0, hoặc 15..600 */
+int screensaver_light(bool night);            /* % đèn nền lúc nghỉ; không bao giờ sáng hơn mức đang dùng */
+void screensaver_set_light(bool night, int pct, bool save);
 #endif
