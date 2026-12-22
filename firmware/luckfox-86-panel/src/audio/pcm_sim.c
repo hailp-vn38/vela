@@ -1,15 +1,18 @@
 #ifdef APP_SIM
 #include "pcm.h"
 #include <SDL2/SDL.h>
+#include <pthread.h>
 
 static SDL_AudioDeviceID out, in, chime;
 static SDL_atomic_t aborted;
 
 static SDL_AudioDeviceID open_dev(int capture, int rate)
 {
-    if (SDL_InitSubSystem(SDL_INIT_AUDIO)) return 0;
+    static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;   /* đầu phiên, micro và tiếng "ting" mở cùng lúc, mà SDL không chịu được */
     SDL_AudioSpec want = { .freq = rate, .format = AUDIO_S16SYS, .channels = 1, .samples = 480 };
-    SDL_AudioDeviceID d = SDL_OpenAudioDevice(NULL, capture, &want, NULL, 0);
+    pthread_mutex_lock(&mu);
+    SDL_AudioDeviceID d = SDL_InitSubSystem(SDL_INIT_AUDIO) ? 0 : SDL_OpenAudioDevice(NULL, capture, &want, NULL, 0);
+    pthread_mutex_unlock(&mu);
     if (d) SDL_PauseAudioDevice(d, 0);
     return d;
 }
