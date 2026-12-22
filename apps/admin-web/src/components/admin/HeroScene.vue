@@ -112,11 +112,12 @@ const constellation = Array.from({ length: 12 }, (_, i) => ({ x: 70 + i * 45, y:
         </g>
       </template>
       <template v-else-if="theme === 'gateway'">
-        <g v-for="(y, i) in [90, 116, 144, 170]" :key="y" :class="{ 'gateway-return': i % 2 }" :style="{ '--phase': `${i * -1.3}s` }">
+        <!-- Lanes stay above the stat cards: their backdrop blur would cut the signals. -->
+        <g v-for="(y, i) in [78, 100, 122, 144]" :key="y" :class="{ 'gateway-return': i % 2 }" :style="{ '--phase': `${i * -1.3}s` }">
           <path :d="`M25 ${y} H615`" class="ambient-line" />
           <path :d="`M25 ${y} H615`" pathLength="100" class="provider-signal" />
         </g>
-        <path d="m300 83 20-12 20 12 v94 l-20 12-20-12Z" class="ambient-panel" /><path d="m314 119 10 11-10 11" class="ambient-bright" />
+        <path d="m300 76 20-12 20 12 v70 l-20 12-20-12Z" class="ambient-panel" /><path d="m314 100 10 11-10 11" class="ambient-bright" />
       </template>
       <template v-else-if="theme === 'inference'">
         <!-- API keys send requests into one model endpoint; tokens stream back out. -->
@@ -233,6 +234,7 @@ const constellation = Array.from({ length: 12 }, (_, i) => ({ x: 70 + i * 45, y:
 @media (max-width: 900px) {
   .hero-scene--agents .scene-drawing { width: 88%; right: -7%; opacity: 0.62; }
   .scene-drawing { width: 76%; right: -8%; opacity: 0.4; }
+  .hero-scene--gateway .scene-drawing { top: 42%; }
   .hero-scene--surface .scene-drawing { opacity: 0.14; }
 }
 @media (max-width: 560px) {
