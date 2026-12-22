@@ -427,9 +427,11 @@ async fn http_streams_wav_and_pcm() {
 #[tokio::test]
 async fn http_cut_audio_breaks_the_transfer() {
     let s = speech().await;
-    let body = json!({"model": "tts", "input": "Câu một. Câu hỏng.", "response_format": "pcm"});
+    let body = json!({"model": "tts", "input": "Câu một. Câu giữ hỏng.", "response_format": "pcm"});
     let resp = s.post(body).await;
     assert_eq!(resp.status(), StatusCode::OK);
+    // Fail only now: an earlier failure can close the connection before the headers are sent.
+    s.fake.release("Câu giữ hỏng.");
     assert!(resp.bytes().await.is_err());
 }
 
