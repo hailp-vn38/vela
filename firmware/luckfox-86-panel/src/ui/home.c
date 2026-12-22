@@ -151,10 +151,10 @@ static void create_track(lv_obj_t *screen)
 static void create(lv_obj_t *screen)
 {
     create_track(screen);
-    lv_obj_t *left = add_page(PAGE_APPS), *root = add_page(PAGE_HOME), *right = add_page(PAGE_PINS);
+    lv_obj_t *left = add_page(PAGE_PINS), *root = add_page(PAGE_HOME), *right = add_page(PAGE_APPS);
     pano_create(left, right);
-    apps_create(left);
-    pins_create(right);
+    pins_create(left);
+    apps_create(right);
     scene_create(root);
     wifi_icon = ink(lbl(root, icon_font(34), C_TEXT, 40, 20, ""));
     wifi_name = ink(text_at(root, FONT_BODY, C_TEXT, 86, 46, ""));

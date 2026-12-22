@@ -13,18 +13,18 @@ body.shot{padding:0;gap:0;display:block}.shot #tip{display:none}.shot #fit{borde
 .h{position:absolute;cursor:pointer}.h:active,.sq:active{opacity:.75}
 #dots{position:absolute;left:0;right:0;top:704px;display:flex;gap:10px;justify-content:center}#dots b{width:8px;height:8px;border-radius:4px;background:#fff3e2;opacity:.35;transition:width .2s}#dots b.on{width:26px;opacity:.95}
 #o{position:absolute;inset:0;display:none;background:#1a1530}
-</style><div id="fit"><div id="p"><div id="t"><svg id="sc" class="a" width="2160" height="720"></svg><div class="g" id="apps" style="left:0"></div><div class="g" id="home" style="left:720px"></div><div class="g" id="pins" style="left:1440px"></div></div><div id="dots"><b></b><b></b><b></b></div><div id="o"></div></div></div>
+</style><div id="fit"><div id="p"><div id="t"><svg id="sc" class="a" width="2160" height="720"></svg><div class="g" id="pins" style="left:0"></div><div class="g" id="home" style="left:720px"></div><div class="g" id="apps" style="left:1440px"></div></div><div id="dots"><b></b><b></b><b></b></div><div id="o"></div></div></div>
 <div id="tip">Kéo ngang để đổi màn. Ở màn ghim: kéo dọc hai cột để đổi mức, giữ lâu để chọn ghim.</div>
 <script>
 const $=i=>document.getElementById(i),Q=new URLSearchParams(location.search),shot=Q.has('s');if(shot)document.body.classList.add('shot');
 const G={"music": "music", "rain": "weather-pouring", "bell": "bell", "cal": "calendar-month", "sand": "timer-sand", "news": "newspaper-variant", "cog": "cog", "cogo": "cog-outline", "vol": "volume-high", "bri": "brightness-6", "mic": "microphone", "night": "weather-night", "pause": "pause", "next": "skip-next", "wifi": "wifi", "pin": "pin"},I=(n,z,o='')=>`<i class="mdi mdi-${G[n]}" style="font-size:${z}px;${o}"></i>`;
 let K=1;const size=()=>{K=$('fit').clientWidth/720;$('p').style.transform=`scale(${K})`};new ResizeObserver(size).observe($('fit'));size();
-// ---- vịnh trải ngang ba màn: phố bến, vịnh, khơi
+// ---- vịnh trải ngang ba màn: bến, vịnh, phố bến
 const D='#1a1530',W='#fff3e2';
 {let s=`<rect width="2160" height="720" fill="#38296b"/>`;[[430,'#5b3279'],[300,'#8b3c7d'],[185,'#c04c70'],[86,'#ff8d5c']].forEach(([r,c])=>s+=`<circle cx="1250" cy="345" r="${r}" fill="${c}"/>`);
  for(let i=0;i<16;i++)s+=`<circle cx="${(i*197+40)%700}" cy="${(i*83+14)%250}" r="${i%4?1.8:3}" fill="#aeb9ec"/>`;
  s+=`<rect y="418" width="2160" height="302" fill="#33265f"/><image href="../../assets/nen/chieu.png" x="720" width="720" height="720"/>`;
- s+=`<path fill="#4a2a68" d="M0 470V300Q120 250 260 290Q420 240 560 300Q660 320 720 352V470Z"/><path fill="#4a2a68" d="M1440 350Q1500 330 1540 372Q1600 400 1660 418H1440Z"/><path d="M0 720V654H640Q690 654 720 666V720Z" fill="#2a1f4d"/>`;
+ s+=`<path fill="#4a2a68" d="M0 470V300Q120 250 260 290Q420 240 560 300Q660 320 720 352V470Z"/><path fill="#4a2a68" d="M1440 350Q1500 330 1540 372Q1600 400 1660 418H1440Z"/><path d="M0 720V654H640Q690 654 720 666V720ZM1440 720V666Q1470 654 1520 654H2160V720Z" fill="#2a1f4d"/>`;
  $('sc').innerHTML=s}
 // ---- phố ứng dụng: mỗi ứng dụng một nhà, tường ghi số đang chạy
 const HOUSE=[
@@ -56,7 +56,7 @@ function pick(){$('o').style.display='block';$('o').innerHTML=`<div class="a" st
 // ---- vuốt: khóa hướng sau 12 px, quá 1/4 màn hoặc vuốt nhanh thì sang
 let pg=1;const T=$('t'),go=(n,an=1)=>{pg=Math.max(0,Math.min(2,n));T.style.transition=an?'transform .28s cubic-bezier(.2,.8,.3,1)':'none';T.style.transform=`translateX(${-720*pg}px)`;[...$('dots').children].forEach((d,i)=>d.classList.toggle('on',i==pg))};go(1,0);
 let s0=null;const P=$('p');
-P.onpointerdown=e=>{if($('o').style.display=='block')return;s0={x:e.clientX/K,y:e.clientY/K,t:e.timeStamp,g:e.target.closest('[data-g]'),m:0,el:e.target};s0.hold=setTimeout(()=>{if(s0&&!s0.m&&pg==2){s0=null;pick()}},700);P.setPointerCapture(e.pointerId)};
+P.onpointerdown=e=>{if($('o').style.display=='block')return;s0={x:e.clientX/K,y:e.clientY/K,t:e.timeStamp,g:e.target.closest('[data-g]'),m:0,el:e.target};s0.hold=setTimeout(()=>{if(s0&&!s0.m&&pg==0){s0=null;pick()}},700);P.setPointerCapture(e.pointerId)};
 const level=e=>{const b=s0.g.getBoundingClientRect(),k=s0.g.dataset.g;L[k]=Math.round(Math.max(k=='bri'?5:0,Math.min(100,(b.bottom-e.clientY)/b.height*100)));lev()};
 P.onpointermove=e=>{if(!s0)return;const dx=e.clientX/K-s0.x,dy=e.clientY/K-s0.y;if(!s0.m&&Math.hypot(dx,dy)>12){s0.m=Math.abs(dx)>Math.abs(dy)?1:2;clearTimeout(s0.hold)}
  if(s0.m==1){let o=-720*pg+dx;if(o>0)o/=3;if(o<-1440)o=-1440+(o+1440)/3;T.style.transition='none';T.style.transform=`translateX(${o}px)`}else if(s0.m==2&&s0.g)level(e)};

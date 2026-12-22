@@ -313,7 +313,7 @@ static void destroy(void)
     lv_free(mask);
 }
 
-const screen_t screen_weather = { .create = create, .destroy = destroy };
+const screen_t screen_weather = { .create = create, .destroy = destroy, .ring = { 0x5b9cc7, 0x8fd3ff } };
 
 void weather_open(void)
 {

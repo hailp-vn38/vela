@@ -1,4 +1,4 @@
-/* Cảnh vịnh kéo dài sang hai bên màn chính: đồi và bến ở bên trái, khơi ở bên phải. Đổi màu theo cảnh của màn chính */
+/* Cảnh vịnh kéo dài sang hai bên màn chính: đồi và bến ở bên trái, chân trời và bến ở bên phải. Đổi màu theo cảnh của màn chính */
 #ifndef PANO_H
 #define PANO_H
 #include "scene.h"

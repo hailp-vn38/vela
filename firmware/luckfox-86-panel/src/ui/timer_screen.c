@@ -401,4 +401,4 @@ static void destroy(void)
     if (boat) lv_draw_buf_destroy(boat);
 }
 
-const screen_t screen_timer = { .create = create, .destroy = destroy };
+const screen_t screen_timer = { .create = create, .destroy = destroy, .ring = { 0x4b9c80, 0x7fe0b8 } };

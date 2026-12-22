@@ -120,7 +120,7 @@ Kịch bản nằm ở `src/ui/demo.c`. Không đặt `VELA_DEMO` thì không ph
 
 ## Thêm một màn
 
-1. Tạo `src/ui/<ten>.c`, cuối file khai báo `const screen_t screen_<ten> = { .create = create, .destroy = destroy };`.
+1. Tạo `src/ui/<ten>.c`, cuối file khai báo `const screen_t screen_<ten> = { .create = create, .destroy = destroy };`. Thêm `.ring` nếu muốn màu vòng riêng lúc [chuyển màn](giao-dien.md#chuyển-màn).
 2. Thêm tên vào dòng `extern` trong `src/ui/screens.h`.
 3. Thêm một dòng vào bảng `SCREEN` của `device_panel.c` để mở được bằng `VELA_OPEN`. Muốn trợ lý mở được thì thêm cả vào bảng `SCREEN` của `device_tools.c`.
 4. Mở bằng `screen_open(&screen_<ten>)`. CMake gom file theo mẫu, nên chạy lại script build là đủ.

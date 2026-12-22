@@ -478,4 +478,4 @@ static void destroy(void)
     if (bell) lv_draw_buf_destroy(bell);
 }
 
-const screen_t screen_reminder = { .create = create, .destroy = destroy };
+const screen_t screen_reminder = { .create = create, .destroy = destroy, .ring = { 0xd9943a, 0xffc15a } };

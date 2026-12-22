@@ -154,7 +154,7 @@ static void destroy(void)
     page = NULL;
 }
 
-const screen_t screen_place = { .create = create, .destroy = destroy };
+const screen_t screen_place = { .create = create, .destroy = destroy, .ring = { 0x5b9cc7, 0x8fd3ff } };
 
 void place_open(const screen_t *from)
 {

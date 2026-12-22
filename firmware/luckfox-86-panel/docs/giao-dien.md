@@ -12,6 +12,7 @@
 - Màn hẹn giờ: [`giao-dien/hen-gio.html`](giao-dien/hen-gio.html), kéo thử được bằng chuột.
 - Màn lịch: [`giao-dien/lich.html`](giao-dien/lich.html), vuốt thử được bằng chuột.
 - Màn lời nhắc: [`giao-dien/loi-nhac.html`](giao-dien/loi-nhac.html), chạm thử được bằng chuột.
+- Chuyển màn: [`giao-dien/chuyen-man.html`](giao-dien/chuyen-man.html), chạm thử được bằng chuột.
 - Ảnh trong [`giao-dien/anh/`](giao-dien/anh) đúng tỉ lệ 1:1 với màn hình, dùng để so với ảnh chụp từ sim hoặc bo.
 - Ảnh và tài liệu lệch nhau thì theo `mau.html`. Sửa mẫu xong chạy `docs/giao-dien/chup.sh` để xuất lại ảnh.
 - Tên bài hát, lời nhắc, nhiệt độ, tên mạng trong ảnh đều là dữ liệu mẫu.
@@ -38,11 +39,11 @@
 
 ### Ba màn vuốt ngang
 
-Màn chính ở giữa. Vuốt sang phải mở màn ứng dụng, vuốt sang trái mở màn ghim. Ba màn là một cảnh vịnh trải ngang, đổi màu cùng nhau theo giờ và thời tiết; ba chấm ở đáy cho biết đang ở đâu.
+Màn chính ở giữa. Màn ghim ở bên trái, màn ứng dụng ở bên phải: vuốt sang phải mở màn ghim, vuốt sang trái mở màn ứng dụng. Ba màn là một cảnh vịnh trải ngang, đổi màu cùng nhau theo giờ và thời tiết; ba chấm ở đáy cho biết đang ở đâu.
 
-| Ứng dụng | Đang vuốt | Ghim |
+| Ghim | Đang vuốt | Ứng dụng |
 | --- | --- | --- |
-| ![](giao-dien/anh/43-ung-dung.png) | ![](giao-dien/anh/46-dang-vuot.png) | ![](giao-dien/anh/44-ghim.png) |
+| ![](giao-dien/anh/44-ghim.png) | ![](giao-dien/anh/46-dang-vuot.png) | ![](giao-dien/anh/43-ung-dung.png) |
 
 **Ứng dụng:** mỗi ứng dụng một nhà, tường ghi thông tin đang có.
 
@@ -58,6 +59,15 @@ Màn chính ở giữa. Vuốt sang phải mở màn ứng dụng, vuốt sang t
 - Mục đã ghim mà chưa có dữ liệu thì ẩn. Lựa chọn lưu ở khóa `pins`.
 
 Mở màn khác rồi quay về thì vẫn ở màn vừa rời. Màn chờ bật lên thì đưa về màn chính.
+
+### Chuyển màn
+
+Màn mới nở thành đĩa tròn từ chỗ chạm trong 650 ms. Quay lại thì đĩa thu về đúng chỗ đó trong 500 ms.
+
+- Quanh đĩa có hai vòng dày 90 px, lấy màu tường và mái của nhà ứng dụng tương ứng. Màn không có màu riêng thì dùng màu tím của Cài đặt.
+- Chỉ chạy khi mở bằng cách chạm. Mở bằng giọng nói hoặc màn tự chuyển thì đổi thẳng.
+- Trong lúc chuyển thì không nhận chạm. Có lệnh đổi màn khác thì bỏ hiệu ứng, sang luôn màn đó.
+- Vuốt giữa ba màn chính không dùng hiệu ứng này.
 
 ### Thời tiết
 
@@ -203,6 +213,8 @@ Bật sau 60 giây không dùng. Chạm hoặc gọi trợ lý thì trở về m
 
 - Đang hẹn giờ được ưu tiên hơn nhạc. Mực nước là phần thời gian còn lại.
 - Có lời nhắc thì hiện chuông và giờ nhắc ở góc phải dưới.
+- Vào màn chờ: màn đang mở thu thành đĩa tròn về mặt trời hoặc mặt trăng của màn chờ trong 1,1 giây, đèn nền giảm dần theo. Đang có nhạc thì thu về tâm đĩa than, có lời nhắc chưa xem thì về cái chuông, hẹn giờ thì về giữa màn. Chạm trong lúc này là thoát luôn.
+- Chạm để thoát: màn chính nở từ chỗ chạm trong 0,65 giây, đèn nền sáng dần. Gọi trợ lý, đến giờ nhắc hay báo lỗi thì tắt màn chờ ngay, không có hiệu ứng.
 - Đèn nền tối đa 30 %, ban đêm 10 %. Mức người dùng chọn thấp hơn thì giữ mức đó.
 - Chữ số cỡ 440, baseline 336 và 690, x = 26, giãn chữ −20. Mặt nước ở y = 560.
 
@@ -420,6 +432,7 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 | --- | --- | --- |
 | Màn chính, header riêng | `home.c` | xong, thay `chat.c` |
 | Khung vuốt, ba chấm | `home.c`, dùng cuộn có sẵn của LVGL | xong |
+| Chuyển màn, vào và ra màn chờ | `bloom.c`, gọi từ `screens.c` và `screensaver.c`; giữ ba ảnh cả màn, khoảng 6 MB, tới khi chạy xong | xong, chưa đo trên bo |
 | Cảnh kéo dài hai bên | `pano.c` | xong |
 | Phố ứng dụng | `apps.c` | xong; Thời tiết, Hẹn giờ và Cài đặt có dữ liệu thật |
 | Màn ghim, chọn ghim | `pins.c`; cột mức `gauge.c` dùng chung với Cài đặt | xong; nút nhạc mới chạy trong demo |

@@ -156,4 +156,4 @@ static void destroy(void)
     lv_free(px);
 }
 
-const screen_t screen_music = { .create = create, .destroy = destroy };
+const screen_t screen_music = { .create = create, .destroy = destroy, .ring = { 0x8f2730, 0xc23a3f } };

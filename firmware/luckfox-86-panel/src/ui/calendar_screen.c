@@ -323,4 +323,4 @@ static void create(lv_obj_t *root)
 
 static void destroy(void) { lv_timer_delete(timer); }
 
-const screen_t screen_calendar = { .create = create, .destroy = destroy };
+const screen_t screen_calendar = { .create = create, .destroy = destroy, .ring = { 0xc9623a, 0xff8d5c } };

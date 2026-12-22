@@ -36,7 +36,7 @@ static void draw(lv_event_t *e)
     else if (LOOK[shown].stars)
         for (int i = 0; i < 16; i++) rect(e, (i * 197 + 40) % 700, (i * 83 + 14) % 250, i % 4 ? 4 : 6, i % 4 ? 4 : 6, LV_RADIUS_CIRCLE, 0xaeb9ec);
     rect(e, 0, 418, 720, 302, 0, LOOK[shown].sea);
-    if (lv_event_get_target_obj(e) == side[0]) rect(e, 0, 658, 720, 62, 0, LOOK[shown].ground);
+    rect(e, 0, 658, 720, 62, 0, LOOK[shown].ground);
 }
 
 void pano_create(lv_obj_t *left, lv_obj_t *right)

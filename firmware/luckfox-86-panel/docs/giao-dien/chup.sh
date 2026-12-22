@@ -76,9 +76,9 @@ anh/39-loi-tu-choi m=tuchoi
 anh/40-loi-bi-ngat m=dut
 anh/41-loi-tren-nhac m=dutnhac
 anh/42-loi-micro m=mic
-anh/43-ung-dung p=0
-anh/44-ghim p=2
-anh/45-chon-ghim p=2&pick
+anh/43-ung-dung p=2
+anh/44-ghim p=0
+anh/45-chon-ghim p=0&pick
 anh/46-dang-vuot x=380
 anh/47-thoi-tiet-ngay n=hcm&h=9
 anh/48-thoi-tiet-sap-mua n=hcm&h=33

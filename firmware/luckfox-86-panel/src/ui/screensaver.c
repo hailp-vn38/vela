@@ -3,6 +3,7 @@
  * có lời nhắc hay hẹn giờ chưa ai xem thì hiện nó. Chạm để thoát; lần chạm đó không lọt xuống màn bên dưới. */
 #include "alert.h"
 #include "backlight.h"
+#include "bloom.h"
 #include "countdown.h"
 #include "disc.h"
 #include "home.h"
@@ -18,6 +19,8 @@
 #define NIGHT_BRIGHTNESS 10
 #define SEA 560                               /* mực nước khi không hẹn giờ */
 #define DISC 550
+#define REST_MS 1100                          /* vào màn chờ: màn đang mở thu về mặt trời của màn chờ */
+#define WAKE_MS 650                           /* chạm để thoát: màn chính nở từ chỗ chạm */
 
 typedef struct { uint32_t sky, ring[2], sun; int x, y, r; uint32_t sea, ink, deep; } look_t;
 static const look_t DUSK  = { 0x2a1f52, { 0x43286a, 0x6b3275 }, 0xd9654f, 500, 470, 140, 0x1a1438, 0xffe3c4, 0x7d5a8e };
@@ -26,6 +29,7 @@ static const look_t NIGHT = { 0x000000, { 0 }, 0x2b2a3d, 560, 180, 96, 0x05060f,
 static const look_t COUNT = { 0x123a30, { 0 }, 0, 0, 0, 0, 0x57b893, 0x7fe0b8, 0x0e3329 };
 
 static int idle_s;
+static int lit, level_pct;                    /* độ sáng của màn chờ, và độ sáng đang đặt lúc chuyển dần, % */
 static const look_t *look;
 static lv_obj_t *cover, *digits, *half[2], *num[2][2], *bell, *bell_at, *sand, *clock_small;
 static lv_obj_t *music, *disc, *music_clock, *music_title;
@@ -33,6 +37,8 @@ static lv_obj_t *due, *due_clock;
 static const char *due_text;                  /* cái đang hiện trên due; NULL: chưa dựng */
 static uint32_t *disc_px, disc_color;
 static lv_image_dsc_t dsc;
+
+static void light(void *o, int32_t pct) { (void)o; level_pct = pct; backlight_apply(pct); }
 
 static void circle(lv_layer_t *layer, int r, uint32_t color)
 {
@@ -64,7 +70,10 @@ static void set_look(const look_t *l)
         for (int k = 0; k < 2; k++) lv_obj_set_style_text_color(num[i][k], lv_color_hex(i ? l->deep : l->ink), 0);
     lv_obj_invalidate(digits);
     int want = l == &NIGHT ? NIGHT_BRIGHTNESS : SAVER_BRIGHTNESS;
-    backlight_apply(LV_MIN(backlight_get(), want));
+    lit = LV_MIN(backlight_get(), want);
+    if (!screensaver_active()) return;        /* đang vào: screensaver_show() giảm dần tới lit */
+    lv_anim_delete(cover, light);
+    light(cover, lit);
 }
 
 static void set_level(int y)
@@ -194,24 +203,67 @@ static void refresh(void)
 
 bool screensaver_active(void) { return !lv_obj_has_flag(cover, LV_OBJ_FLAG_HIDDEN); }
 
-void screensaver_hide(void)
+/* Mặt trời của màn chờ đang hiện: tâm và màu của đĩa lúc vào, ra */
+static bloom_t sun(void)
 {
-    if (!screensaver_active()) return;
+    bloom_t b = { .at = { 360, 360 }, .ring = { 0x57b893, 0x7fe0b8 }, .top = true };
+    if (alert_active()) {
+        const char *at, *text;
+        bool count;
+        alert_get(&at, &text, &count);
+        b = (bloom_t){ .at = { 560, 560 }, .ring = { count ? 0x57b893 : 0xc98f3d, count ? 0x7fe0b8 : 0xffc15a }, .top = true };
+    } else if (!lv_obj_has_flag(music, LV_OBJ_FLAG_HIDDEN)) {
+        b = (bloom_t){ .at = { 640, 640 }, .ring = { dim(home_data.music.color, 65), dim(home_data.music.accent, 78) }, .top = true };
+    } else if (look && look->r) {             /* hẹn giờ không có mặt trời thì dùng giữa màn */
+        b = (bloom_t){ .at = { look->x, look->y }, .ring = { look->ring[1] ? look->ring[1] : 0x14141f, look->sun }, .top = true };
+    }
+    return b;
+}
+
+static void put_away(void)
+{
     show(cover, false);
+    lv_anim_delete(cover, light);
     lv_free(disc_px);
     disc_px = NULL;
     look = NULL;
     due_text = NULL;
+}
+
+/* Tắt ngay: gọi trợ lý, đến giờ nhắc hay báo lỗi thì không chờ hiệu ứng */
+void screensaver_hide(void)
+{
+    bloom_stop();
+    if (!screensaver_active()) return;
+    put_away();
     backlight_apply(backlight_get());
 }
 
-static void hide(lv_event_t *e) { (void)e; if (alert_active()) alert_close(); screensaver_hide(); }
+static void hide(lv_event_t *e)
+{
+    (void)e;
+    bloom_t b = sun();
+    lv_draw_buf_t *before = bloom_shot(true);
+    lv_indev_get_point(lv_indev_active(), &b.at);
+    b.open = true;
+    b.ms = WAKE_MS;
+    if (alert_active()) alert_close();
+    put_away();
+    if (before) bloom_start(before, &b);
+    animate(cover, light, level_pct, backlight_get(), WAKE_MS);
+}
 
 void screensaver_show(void)
 {
-    backlight_apply(LV_MIN(backlight_get(), SAVER_BRIGHTNESS));
+    if (screensaver_active()) return;
+    lv_draw_buf_t *before = bloom_shot(true);
+    lit = LV_MIN(backlight_get(), SAVER_BRIGHTNESS);
     refresh();
     show(cover, true);
+    bloom_t b = sun();
+    b.ms = REST_MS;
+    if (before) bloom_start(before, &b);
+    animate(cover, light, backlight_get(), lit, REST_MS);
     if (screen_is(&screen_home)) home_show(PAGE_HOME);
 }
 
