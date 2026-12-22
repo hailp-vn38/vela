@@ -1,8 +1,8 @@
 #include "apps.h"
+#include "countdown.h"
 #include "forecast.h"
 #include "home.h"
 #include "home_data.h"
-#include "pins.h"
 #include "screens.h"
 #include "widgets.h"
 #include <string.h>
@@ -18,11 +18,7 @@ typedef enum { GABLE, STEPS, ARCH, SHED } roof_t;
 static void open_music(void) { screen_open(&screen_music); }
 static void open_settings(void) { screen_open(&screen_settings); }
 static void show_home(void) { home_show(PAGE_HOME); }       /* lời nhắc nằm ngay trên màn chính */
-static void open_timer(void)
-{
-    if (pins_has_timer()) home_show(PAGE_PINS);
-    else screen_open(&screen_pick);
-}
+static void open_timer(void) { screen_open(&screen_timer); }
 
 static const struct { const char *name, *icon; uint32_t wall, ink, roof; roof_t shape; void (*open)(void); } APP[COUNT] = {
     { "Nhạc", "music", 0xc23a3f, 0xfff3e2, 0x8f2730, GABLE, open_music },
@@ -47,7 +43,7 @@ static bool status(int i, char *text, size_t cap)
         else lv_strlcpy(text, forecast_place(text, cap) ? "Chưa có số" : "Chọn nơi", cap);
         return true;
     case 2: lv_strlcpy(text, home_data.reminder.at, cap); return home_data.reminder.on;
-    case 3: countdown_text(text, cap); return true;
+    case 3: countdown_text(countdown_next(), text, cap); return true;
     case 4: lv_snprintf(text, cap, "%d tin mới", home_data.news.count); return home_data.news.on;
     default: return true;
     }

@@ -3,6 +3,7 @@
  * có lời nhắc hay hẹn giờ chưa ai xem thì hiện nó. Chạm để thoát; lần chạm đó không lọt xuống màn bên dưới. */
 #include "alert.h"
 #include "backlight.h"
+#include "countdown.h"
 #include "disc.h"
 #include "home.h"
 #include "home_data.h"
@@ -95,13 +96,12 @@ static void set_digits(const char *a, const char *b)
     for (int i = 0; i < 2; i++) { set_text(num[i][0], a); set_text(num[i][1], b); }
 }
 
-static void draw_countdown(int left, const char *now)
+static void draw_countdown(int left, int total, const char *now)
 {
     char a[8], b[8];
     bool hours = left >= 6000;                /* từ 100 phút: giờ và phút */
     lv_snprintf(a, sizeof(a), "%02d", hours ? left / 3600 : left / 60);
     lv_snprintf(b, sizeof(b), "%02d", hours ? left / 60 % 60 : left % 60);
-    int total = LV_MAX(home_data.countdown.total, 1);
     set_look(&COUNT);
     set_level(720 - 720 * LV_MIN(left, total) / total);
     set_digits(a, b);
@@ -185,7 +185,7 @@ static void refresh(void)
     localtime_r(&t, &tm);
     bool known = tm.tm_year + 1900 >= 2024;    /* chưa có giờ NTP/RTC */
     if (known) lv_snprintf(now, sizeof(now), "%02d:%02d", tm.tm_hour, tm.tm_min);
-    int left = home_data.countdown.on && home_data.countdown.end > t ? (int)(home_data.countdown.end - t) : 0;
+    int next = countdown_next(), left = next >= 0 && !countdown[next].held ? countdown_left(next) : 0;
     bool due_on = alert_active(), disc_on = !left && home_data.music.on && !due_on;
     show(due, due_on);
     show(digits, !disc_on && !due_on);
@@ -195,7 +195,7 @@ static void refresh(void)
     show(bell, !left && home_data.reminder.on);
     show(bell_at, !left && home_data.reminder.on);
     if (due_on) draw_due(now);
-    else if (left) draw_countdown(left, now);
+    else if (left) draw_countdown(left, LV_MAX(countdown[next].total, 1), now);
     else if (disc_on) draw_music(now);
     else draw_clock(&tm, known);
 }

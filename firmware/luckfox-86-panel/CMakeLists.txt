@@ -62,6 +62,9 @@ if(PLATFORM STREQUAL "test")
     add_executable(test_${t} tests/test_${t}.c)
     target_link_libraries(test_${t} PRIVATE core)
   endforeach()
+  add_executable(test_countdown tests/test_countdown.c src/ui/countdown.c)
+  target_include_directories(test_countdown PRIVATE src/ui)
+  target_compile_definitions(test_countdown PRIVATE _GNU_SOURCE)
   return()
 endif()
 
@@ -89,6 +92,7 @@ foreach(pair "font_ttf:fonts/Montserrat-Medium.ttf" "icon_ttf:fonts/mdi-subset.t
   "setup_code:docs/giao-dien/nen/tl-ma.png" "boat:docs/giao-dien/nen/thuyen.png"
   "bell:docs/giao-dien/nen/nl-chuong.png" "hourglass:docs/giao-dien/nen/nl-dong-ho.png"
   "wave_back:docs/giao-dien/nen/nl-song1.png" "wave_front:docs/giao-dien/nen/nl-song2.png"
+  "timer_boat:docs/giao-dien/nen/hg-thuyen.png"
   "hill_left:docs/giao-dien/nen/doi1.png" "hill_right:docs/giao-dien/nen/doi2.png")
   string(REPLACE ":" ";" pair ${pair})
   list(GET pair 0 name)

@@ -9,13 +9,14 @@
 - Đến giờ nhắc và báo lỗi: [`giao-dien/nhac-loi.html`](giao-dien/nhac-loi.html), cũng mở kèm `?m=<tên màn>`, ví dụ `?m=nhac`.
 - Ba màn vuốt ngang: [`giao-dien/ba-man.html`](giao-dien/ba-man.html), kéo thử được bằng chuột.
 - Màn thời tiết: [`giao-dien/thoi-tiet.html`](giao-dien/thoi-tiet.html), kéo thử được bằng chuột.
+- Màn hẹn giờ: [`giao-dien/hen-gio.html`](giao-dien/hen-gio.html), kéo thử được bằng chuột.
 - Ảnh trong [`giao-dien/anh/`](giao-dien/anh) đúng tỉ lệ 1:1 với màn hình, dùng để so với ảnh chụp từ sim hoặc bo.
 - Ảnh và tài liệu lệch nhau thì theo `mau.html`. Sửa mẫu xong chạy `docs/giao-dien/chup.sh` để xuất lại ảnh.
 - Tên bài hát, lời nhắc, nhiệt độ, tên mạng trong ảnh đều là dữ liệu mẫu.
 
 ## 1. Nguyên tắc
 
-1. **Điều khiển bằng giọng nói.** Màn hình để nhìn. Ngoài màn ứng dụng, màn ghim, các màn thiết lập, màn nhắc và sóng báo lỗi, chỉ chạm được: nút cài đặt, nút quay lại, ô nhạc (mở màn nhạc), các nút ở màn nhạc, các cột và ô trong Cài đặt, và nút micro khi đã tắt từ đánh thức.
+1. **Điều khiển bằng giọng nói.** Màn hình để nhìn. Ngoài màn ứng dụng, màn ghim, các màn thiết lập, màn nhắc và sóng báo lỗi, chỉ chạm được: nút cài đặt, nút quay lại, ô nhạc và ô hẹn giờ (mở màn tương ứng), nhiệt độ (mở màn thời tiết), màn thời tiết, màn hẹn giờ, các nút ở màn nhạc, các cột và ô trong Cài đặt, và nút micro khi đã tắt từ đánh thức.
 2. **Cả màn hình trả lời bằng hình.** Lời đáp đã có giọng đọc, chữ chỉ là phụ đề nhỏ.
 3. **Orb chỉ hiện khi đang thoại**, nổi trên mọi màn, không nằm trong khung. Lúc rảnh không có Orb.
 4. **Chỉ dùng màu phẳng.** Màn 18 bit sẽ lộ sọc nếu dùng dải chuyển màu.
@@ -45,12 +46,12 @@ Màn chính ở giữa. Vuốt sang phải mở màn ứng dụng, vuốt sang t
 
 - Chưa có dữ liệu thì không có nhà. Thời tiết, Hẹn giờ và Cài đặt luôn có.
 - Dãy trước tối đa ba nhà, còn lại đứng dãy sau, mỗi dãy canh giữa.
-- Nhạc, Thời tiết và Cài đặt mở màn riêng. Lời nhắc về màn chính, Hẹn giờ sang màn ghim. Tin tức chưa mở được gì.
+- Nhạc, Thời tiết, Hẹn giờ và Cài đặt mở màn riêng. Lời nhắc về màn chính. Tin tức chưa mở được gì.
 
 **Ghim:** lưới 4×4, ô 157×155.
 
 - Hai cột kéo dọc để đổi mức; kéo ngang trên cột vẫn là vuốt màn.
-- Chạm 5, 10, 15 hoặc 30 phút là đếm ngay. Đang đếm thì bốn ô gộp thành một, chạm để hủy.
+- Chạm 5, 10, 15 hoặc 30 phút là đếm ngay. Đang đếm thì bốn ô gộp thành một, chạm để mở màn hẹn giờ.
 - Giữ lâu trên một ô hoặc chỗ trống (trừ hai cột) để mở trang [chọn ghim](giao-dien/anh/45-chon-ghim.png). Hết chỗ trong lưới thì không ghim thêm được.
 - Mục đã ghim mà chưa có dữ liệu thì ẩn. Lựa chọn lưu ở khóa `pins`.
 
@@ -79,6 +80,32 @@ Mở màn khác rồi quay về thì vẫn ở màn vừa rời. Màn chờ bậ
 - Tạnh 1–2 giờ giữa hai lần mưa thì vẫn tính là một đợt.
 - Gói miễn phí chỉ cho dùng phi thương mại, dưới 10.000 lần gọi mỗi ngày, và phải ghi nguồn (CC BY 4.0). Trang chọn nơi có dòng ghi nguồn.
 - Tọa độ của nơi đã chọn được gửi tới Open-Meteo, không mã hóa.
+
+### Hẹn giờ
+
+Mặt nước là thời gian còn lại; con thuyền của màn chính nổi trên đó và hạ dần tới đáy.
+
+| Đặt giờ | Đặt trên một giờ | Đang đếm |
+| --- | --- | --- |
+| ![](giao-dien/anh/54-dat-gio.png) | ![](giao-dien/anh/55-dat-gio-lau.png) | ![](giao-dien/anh/56-dang-dem.png) |
+
+| Phút cuối | Tạm dừng | Còn trên một giờ |
+| --- | --- | --- |
+| ![](giao-dien/anh/57-phut-cuoi.png) | ![](giao-dien/anh/58-tam-dung.png) | ![](giao-dien/anh/61-tren-mot-gio.png) |
+
+| Hai hẹn giờ | Ba hẹn giờ |
+| --- | --- |
+| ![](giao-dien/anh/59-hai-hen-gio.png) | ![](giao-dien/anh/60-ba-hen-gio.png) |
+
+- Kéo dọc ở bất kỳ đâu trên trời hoặc nước để đặt giờ, từ 1 phút đến 3 giờ. Dưới 15 phút nhảy từng phút, dưới 1 giờ nhảy 5 phút, trên nữa nhảy 15 phút.
+- Thước có bảy khoảng cao bằng nhau (66 px): 0, 5, 10, 15, 30 phút, 1, 2, 3 giờ. 0 phút ở y = 584. Đang đếm vẫn dùng thước này, nên kéo được để thêm bớt.
+- Chưa có hẹn giờ nào thì mở vào trang đặt, sẵn 10 phút. Có một thì mở thẳng cái đó, có từ hai thì mở trang xem chung.
+- Tối đa ba hẹn giờ. Trang chung dùng chung thước: nước thấp nhất là sắp reo nhất. Chạm một cột để mở riêng.
+- Hẹn giờ đặt bằng tay tên là "Hẹn giờ"; tên riêng chỉ có khi đặt bằng giọng nói.
+- Hết giờ thì hiện màn [hết giờ hẹn](giao-dien/anh/35-het-gio.png). Số phút ở đó là tổng, tính cả phần đã thêm bớt.
+- Mở từ nhà "Hẹn giờ", ô hẹn giờ ở màn chính, hoặc ô đang đếm ở màn ghim.
+- Màn chính, màn ghim, nhà "Hẹn giờ" và màn chờ hiện cái sắp reo nhất; màn chính và màn ghim ghi thêm "+1", "+2" nếu còn cái khác. Cái đang dừng chỉ hiện khi không còn cái nào chạy, và không hiện ở màn chờ.
+- Đếm theo đồng hồ chạy đều, NTP chỉnh giờ không làm lệch. Khởi động lại panel thì mất hẹn giờ.
 
 ### Nhạc, cài đặt, và khi tắt "Alexa"
 
@@ -359,6 +386,7 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 | Đến giờ nhắc, hết giờ hẹn | `alert.c` | xong; hết giờ hẹn tự hiện, lời nhắc mới được gọi từ demo, chưa có tiếng chuông |
 | Mức micro, mức loa cho Orb | `voice_level()` | xong |
 | Cài đặt | `settings.c` | xong, nối dữ liệu thật; Device ID và phiên bản chuyển sang màn Server |
+| Hẹn giờ | `countdown.c` (dữ liệu, tối đa ba), `timer_screen.c` | xong |
 | Nhạc | `music.c` | xong, chỉ có dữ liệu demo |
 | Trả lời bằng hình | `answer.c` | xong, mới được gọi từ demo |
 | Kịch bản demo | `demo.c` | bật bằng `VELA_DEMO` |
@@ -366,7 +394,7 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 | Wi-Fi, địa chỉ server | `wifi_screen.c`, `server_screen.c`, `keyboard.c` | xong |
 | Màn chờ | `screensaver.c` | xong; hẹn giờ, nhạc, lời nhắc mới có dữ liệu demo |
 
-`fonts_make()` nhớ tối đa 32 cỡ chữ, `icon_font()` nhớ 48 cỡ.
+`fonts_make()` nhớ tối đa 40 cỡ chữ, `icon_font()` nhớ 64 cỡ.
 
 ### Dữ liệu còn thiếu
 
@@ -375,7 +403,7 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 | Giờ, ngày, tên Wi-Fi, âm lượng, độ sáng, chữ ASR và lời đáp | có sẵn |
 | Lời nhắc | server có, firmware chưa nhận. Bản đồng bộ chỉ có giờ, **không có nội dung**, và chỉ gửi trong phiên thoại |
 | Thời tiết | xong, lấy từ Open-Meteo: `net/weather.c`, `forecast.c`, `weather_screen.c`, `place_screen.c`. Câu trả lời bằng giọng nói vẫn do server lo, có thể lệch số |
-| Hẹn giờ | đặt được ở màn ghim, chưa đặt bằng giọng nói, chưa có tiếng chuông |
+| Hẹn giờ | đặt được ở màn hẹn giờ và màn ghim, chưa đặt bằng giọng nói, chưa có tiếng chuông |
 | Tin tức | server có, firmware chưa nhận; mới có số tin trong demo |
 | Nhạc | chưa có nguồn phát, có demo |
 | Đổi âm lượng, mở màn, hẹn giờ bằng giọng nói | server có Device MCP, firmware chưa hỗ trợ |

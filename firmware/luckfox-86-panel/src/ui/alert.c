@@ -1,4 +1,5 @@
 #include "alert.h"
+#include "countdown.h"
 #include "home_data.h"
 #include "screens.h"
 #include "setup.h"
@@ -108,15 +109,15 @@ static void push(bool is_count, const char *at, const char *text)
 
 void alert_reminder(const char *at, const char *text) { push(false, at, text); }
 
-static void countdown_done(void)
+static void countdown_done(int i)
 {
-    int s = home_data.countdown.total;
+    int s = countdown[i].total;
     char at[24];
-    home_data.countdown.on = false;
+    countdown[i].on = false;
     if (s < 60) lv_snprintf(at, sizeof(at), "Hết %d giây", s);
     else if (s < 6000 || s % 3600) lv_snprintf(at, sizeof(at), "Hết %d phút", s / 60);
     else lv_snprintf(at, sizeof(at), "Hết %d giờ", s / 3600);
-    push(true, at, home_data.countdown.text);
+    push(true, at, countdown[i].text);
 }
 
 bool alert_active(void) { return count > 0; }
@@ -143,7 +144,7 @@ static void tap(lv_event_t *e) { (void)e; alert_close(); }
 static void tick(lv_timer_t *t)
 {
     (void)t;
-    if (home_data.countdown.on && home_data.countdown.end <= time(NULL)) countdown_done();
+    for (int i = 0; i < COUNTDOWNS; i++) if (countdown[i].on && !countdown_left(i)) countdown_done(i);
     if (!count) return;
     uint32_t ms = lv_tick_elaps(rang_at);
     bool on = ringing();

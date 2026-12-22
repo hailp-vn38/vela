@@ -5,7 +5,7 @@
 #include "home_data.h"
 #include <stdbool.h>
 
-/* what: các từ mua|may|nang, nhac, viec, hengio, tin, cau1..cau9 (diễn ngay câu đó),
+/* what: các từ mua|may|nang, nhac, viec, hengio | hengio2 | hengio3, tin, cau1..cau9 (diễn ngay câu đó),
  * reo | reodai (đến giờ nhắc), hetgio (hết giờ hẹn sau 3 giây), loi1..loi7 (báo lỗi, thứ tự như voice_fault_t), cách nhau bằng dấu phẩy */
 void demo_init(const char *what);
 bool demo_on(void);

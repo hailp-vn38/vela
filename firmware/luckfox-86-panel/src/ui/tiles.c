@@ -1,4 +1,5 @@
 #include "tiles.h"
+#include "countdown.h"
 #include "disc.h"
 #include "home_data.h"
 #include "screens.h"
@@ -21,14 +22,9 @@ int music_played(void)
 static lv_obj_t *area, *count_tile, *count_lbl;
 static home_data_t shown;
 static bool fresh;
+static char count_name[80];                   /* rỗng: không hẹn giờ */
 static uint32_t *disc_px;
 static lv_image_dsc_t disc_dsc;
-
-static int seconds_left(void)
-{
-    time_t left = home_data.countdown.end - time(NULL);
-    return left > 0 ? (int)left : 0;
-}
 
 static lv_obj_t *tile(int x, int y, int w, int h, lv_color_t bg)
 {
@@ -40,6 +36,7 @@ static lv_obj_t *tile(int x, int y, int w, int h, lv_color_t bg)
 }
 
 static void open_music(lv_event_t *e) { (void)e; screen_open(&screen_music); }
+static void open_timer(lv_event_t *e) { (void)e; screen_open(&screen_timer); }
 
 static void music_tile(int w)
 {
@@ -81,10 +78,12 @@ static lv_obj_t *number_tile(lv_obj_t *o, int w, int h, bool large, const char *
 /* Phần thời gian còn lại */
 static void draw_left(lv_event_t *e)
 {
-    int total = LV_MAX(home_data.countdown.total, 1);
+    int i = countdown_next();
+    if (i < 0) return;
+    int total = LV_MAX(countdown[i].total, 1);
     lv_area_t part;
     lv_obj_get_coords(lv_event_get_target_obj(e), &part);
-    part.x2 = part.x1 + lv_area_get_width(&part) * LV_MIN(seconds_left(), total) / total - 1;
+    part.x2 = part.x1 + lv_area_get_width(&part) * LV_MIN(countdown_left(i), total) / total - 1;
     draw_part(e, lv_color_hex(0x7fe0b8), 28, &part);
 }
 
@@ -98,7 +97,7 @@ static void clear(void)
 
 static void build(void)
 {
-    bool music = home_data.music.on, rem = home_data.reminder.on, cnt = home_data.countdown.on;
+    bool music = home_data.music.on, rem = home_data.reminder.on, cnt = count_name[0];
     int side = rem + cnt;
     clear();
     if (music) music_tile(side ? W - SIDE - GAP : W);
@@ -111,28 +110,33 @@ static void build(void)
     }
     if (cnt) {
         count_tile = tile(x, y, w, h, lv_color_hex(0x4b9c80));
+        lv_obj_add_flag(count_tile, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(count_tile, open_timer, LV_EVENT_CLICKED, NULL);
         lv_obj_add_event_cb(count_tile, draw_left, LV_EVENT_DRAW_MAIN_END, NULL);
-        count_lbl = number_tile(count_tile, w, h, !music, "", home_data.countdown.text);
+        count_lbl = number_tile(count_tile, w, h, !music, "", count_name);
     }
 }
 
 bool tiles_update(void)
 {
-    if (!fresh || memcmp(&shown, &home_data, sizeof(shown))) {
+    int next = countdown_next();
+    char name[80];
+    countdown_name(next, name, sizeof(name));
+    if (!fresh || memcmp(&shown, &home_data, sizeof(shown)) || strcmp(name, count_name)) {
+        lv_strcpy(count_name, name);
         shown = home_data;
         fresh = true;
         build();
     }
     if (count_tile) {
         char now[16];
-        int left = seconds_left();
-        lv_snprintf(now, sizeof(now), "%02d:%02d", left / 60, left % 60);
+        countdown_text(next, now, sizeof(now));
         if (strcmp(now, lv_label_get_text(count_lbl))) {
             lv_label_set_text(count_lbl, now);
             lv_obj_invalidate(count_tile);
         }
     }
-    return home_data.music.on || home_data.reminder.on || home_data.countdown.on;
+    return home_data.music.on || home_data.reminder.on || next >= 0;
 }
 
 void tiles_show(bool on)

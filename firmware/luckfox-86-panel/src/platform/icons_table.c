@@ -73,6 +73,7 @@ static const struct { const char *name, *utf8; unsigned cp; } T[] = {
     {"pause", "\xf3\xb0\x8f\xa4", 0xF03E4},
     {"pin", "\xf3\xb0\x90\x83", 0xF0403},
     {"play", "\xf3\xb0\x90\x8a", 0xF040A},
+    {"plus", "\xf3\xb0\x90\x95", 0xF0415},
     {"power", "\xf3\xb0\x90\xa5", 0xF0425},
     {"power-plug", "\xf3\xb0\x9a\xa5", 0xF06A5},
     {"power-sleep", "\xf3\xb0\xa4\x84", 0xF0904},

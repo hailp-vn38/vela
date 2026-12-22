@@ -1,5 +1,5 @@
 #!/bin/bash
-# Xuất lại toàn bộ ảnh từ mau.html, thiet-lap-cho.html, nhac-loi.html, ba-man.html và thoi-tiet.html (cần Chrome và mạng để tải font icon). Dùng:
+# Xuất lại toàn bộ ảnh từ mau.html, thiet-lap-cho.html, nhac-loi.html, ba-man.html, thoi-tiet.html và hen-gio.html (cần Chrome và mạng để tải font icon). Dùng:
 #   docs/giao-dien/chup.sh            tất cả
 #   docs/giao-dien/chup.sh anh/do     chỉ các ảnh có tên bắt đầu như vậy
 set -u
@@ -14,7 +14,8 @@ one() {
     case "$1" in anh/3[1-9]*|anh/4*|nen/nl-*) page=nhac-loi.html ;; esac
     case "$1" in anh/4[3-9]*|nen/doi*) page=ba-man.html ;; esac
     case "$1" in anh/4[7-9]*|anh/5*) page=thoi-tiet.html ;; esac
-    case "$1" in nen/thuyen) size=90,90 ;; nen/nl-chuong) size=264,264 ;; nen/nl-dong-ho) size=250,250 ;; nen/nl-song1) size=720,30 ;; nen/nl-song2) size=720,26 ;; nen/doi1) size=720,206 ;; nen/doi2) size=220,76 ;; esac
+    case "$1" in anh/5[4-9]*|anh/6*|nen/hg-*) page=hen-gio.html ;; esac
+    case "$1" in nen/thuyen) size=90,90 ;; nen/hg-thuyen) size=132,132 ;; nen/nl-chuong) size=264,264 ;; nen/nl-dong-ho) size=250,250 ;; nen/nl-song1) size=720,30 ;; nen/nl-song2) size=720,26 ;; nen/doi1) size=720,206 ;; nen/doi2) size=220,76 ;; esac
     out="$p.png"
     "$CHROME" --headless=new --user-data-dir="$p" --hide-scrollbars --force-device-scale-factor=1 --window-size=$size --default-background-color=00000000 \
         --virtual-time-budget=2500 --screenshot="$out" "file://$DIR/$page?s=1&$2" >"$p.log" 2>&1 &
@@ -83,6 +84,14 @@ anh/50-thoi-tiet-keo-gio n=hn&h=9&k=8
 anh/51-chon-noi noi
 anh/52-thoi-tiet-chua-co chua
 anh/53-thoi-tiet-dang-mua n=hue&h=39
+anh/54-dat-gio dat=10
+anh/55-dat-gio-lau dat=90
+anh/56-dang-dem t=472,Luộc%20trứng
+anh/57-phut-cuoi t=48,Luộc%20trứng
+anh/58-tam-dung t=472,Luộc%20trứng&dung
+anh/59-hai-hen-gio t=472,Luộc%20trứng;2110,Nướng%20bánh
+anh/60-ba-hen-gio t=472,Luộc%20trứng;2110,Nướng%20bánh;5025,Giặt%20đồ
+anh/61-tren-mot-gio t=5025,Giặt%20đồ
 anh/do-chinh canh=dusk&tatwake&do
 anh/do-nhac man=music&do
 anh/do-cai-dat man=set&do
@@ -99,6 +108,7 @@ nen/tl-server m=server&nen
 nen/tl-noi-server m=noiserver&nen
 nen/tl-ma m=ma&nen
 nen/thuyen m=thuyen
+nen/hg-thuyen thuyen
 nen/nl-chuong m=chuong
 nen/nl-dong-ho m=dongho
 nen/nl-song1 m=song1

@@ -1,0 +1,67 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Mẫu màn hẹn giờ</title>
+<!-- Kéo dọc để đặt giờ. Xuất ảnh: ?s kèm dat=<phút> (đang đặt), hoặc t=<giây còn lại>,<tên>;… (tối đa ba), dung (tạm dừng cái đầu). -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/css/materialdesignicons.min.css">
+<style>
+@font-face{font-family:M;src:url(../../fonts/Montserrat-Medium.ttf)}
+*{box-sizing:border-box;margin:0}body{font:500 16px/1.4 M,sans-serif;color:#333;background:#fff;display:flex;flex-direction:column;align-items:center;gap:12px;padding:12px}
+body.shot{padding:0;display:block}.shot #tip{display:none}.shot #fit{border-radius:0;width:720px;height:720px}
+#fit{width:min(96vw,88vh,720px);aspect-ratio:1;position:relative;overflow:hidden;border-radius:16px;touch-action:none}
+#p{position:absolute;left:0;top:0;width:720px;height:720px;transform-origin:0 0;overflow:hidden;color:#fff3e2;font-size:24px;line-height:1.2;user-select:none}
+.a{position:absolute;white-space:nowrap}i{line-height:1}i::before{font-size:inherit!important;line-height:1!important}[data-b]{cursor:pointer}text{font-family:M;font-weight:500}
+.b{position:absolute;top:608px;height:92px;border-radius:30px;display:flex;align-items:center;justify-content:center;gap:12px;font-size:32px}
+</style><div id="fit"><div id="p"></div></div><div id="tip">Kéo dọc để đặt giờ, kéo lúc đang đếm để thêm bớt.</div>
+<script>
+const P=document.getElementById('p'),Q=new URLSearchParams(location.search),shot=Q.has('s');if(shot)document.body.classList.add('shot');
+let K=1;const size=()=>{K=document.getElementById('fit').clientWidth/720;P.style.transform=`scale(${K})`};new ResizeObserver(size).observe(document.getElementById('fit'));size();
+const I=(n,s)=>`<i class="mdi mdi-${n}" style="font-size:${s}px"></i>`,two=v=>String(v).padStart(2,'0');
+// Vạch nước: bảy khoảng cao bằng nhau, đáy là 0 phút. Mọi trạng thái dùng chung thước này.
+const M=[0,5,10,15,30,60,120,180],Y0=584,STEP=66;
+const Y=s=>{const m=Math.min(180,s/60);let i=1;while(m>M[i])i++;return Y0-STEP*(i-1+(m-M[i-1])/(M[i]-M[i-1]))};
+const mins=y=>{const v=Math.max(0,Math.min(6.999,(Y0-y)/STEP)),i=v|0,m=M[i]+(v-i)*(M[i+1]-M[i]),r=m<15?1:m<60?5:15;return Math.max(1,Math.min(180,Math.round(m/r)*r))};
+// trời ba nấc, nước ba nấc từ mặt xuống đáy, đáy biển, chữ trên trời, chữ dưới nước
+const C=[{h:['#12352e','#18443b','#205549'],w:['#7fe0b8','#6bcba5','#59b592'],bed:'#0b2620',up:'#7fe0b8',in:'#0f3029'},
+ {h:['#132f4a','#193c5d','#214b72'],w:['#8fd3ff','#7abfeb','#66a9d5'],bed:'#0c2135',up:'#8fd3ff',in:'#102b44'},
+ {h:['#29214d','#342a61','#413577'],w:['#b7a0ff','#a28be9','#8d77d0'],bed:'#1c1638',up:'#b7a0ff',in:'#221a45'}],
+ OFF={h:['#26302e','#2d3936','#36433f'],w:['#a3b5af','#93a59f','#84958f'],bed:'#1a2220',up:'#c3d1cc',in:'#202a28'};
+const NOW=new Date(2026,11,22,17,13),now=()=>shot?NOW:new Date(),at=s=>{const d=new Date(+now()+s*1000);return two(d.getHours())+':'+two(d.getMinutes())};
+let T=(Q.get('t')||'').split(';').filter(Boolean).map((v,c)=>{const [s,n]=v.split(',');return{s:+s,n,c,off:false}}),set=+(Q.get('dat')||10),view=T.length>1?-1:T.length?0:-2; // -2 đang đặt, -1 xem tất cả
+if(Q.has('dung')&&T[0])T[0].off=true;
+const wave=(x,y,w,c)=>{let d=`M${x} 720V${y}`;for(let i=0;i<w/60;i++)d+=`q15 -5 30 0t30 0`;return`<path d="${d}V720Z" fill="${c}"/>`};
+let uid=0;
+function water(x,w,y,c,digits,boat){ // chữ đổi màu đúng tại mặt nước
+ const id='k'+uid++,bx=x+540;let s=`<g clip-path="url(#${id})"><rect x="${x}" width="${w}" height="720" fill="${c.h[0]}"/>`;
+ if(boat)s+=`<circle cx="${bx}" cy="${y}" r="300" fill="${c.h[1]}"/><circle cx="${bx}" cy="${y}" r="175" fill="${c.h[2]}"/>`;
+ s+=`<g fill="${c.up}">${digits}</g>`;
+ if(boat)s+=`<image href="nen/hg-thuyen.png" x="${bx-66}" y="${y-116}" width="132" height="132"/>`;
+ s+=wave(x,y,w,c.w[0])+`<rect x="${x}" y="${y+44}" width="${w}" height="720" fill="${c.w[1]}"/><rect x="${x}" y="${y+130}" width="${w}" height="720" fill="${c.w[2]}"/><g fill="${c.in}" clip-path="url(#${id}w)">${digits}</g><rect x="${x}" y="${Y0+4}" width="${w}" height="140" fill="${c.bed}"/></g>`;
+ return`<clipPath id="${id}"><rect x="${x}" width="${w}" height="720"/></clipPath><clipPath id="${id}w"><rect x="${x}" y="${y}" width="${w}" height="${Math.max(0,Y0+4-y)}"/></clipPath>`+s}
+const tx=(t,x,y,z,o='')=>`<text x="${x}" y="${y}" font-size="${z}" letter-spacing="${-z*.045}" ${o}>${t}</text>`;
+const head=(t,sub,c,add)=>`<div class="a" data-b="back" style="left:14px;top:12px;width:72px;height:80px;padding:20px">${I('chevron-left',40)}</div><div class="a" style="left:92px;top:32px;font-size:30px;line-height:38px">${t}<span style="font-size:24px;opacity:.8;margin-left:16px">${sub}</span></div>${add?`<div class="a" data-b="add" style="right:12px;top:8px;width:86px;height:86px;padding:20px">${I('plus',46)}</div>`:''}`;
+const btn=(k,x,w,bg,fg,h)=>`<div class="b" data-b="${k}" style="left:${x}px;width:${w}px;background:${bg};color:${fg}">${h}</div>`;
+const face=s=>{s=Math.ceil(s);const h=s/3600|0,m=(s/60|0)%60;return s<60?[s+'']:h?[h+':'+two(m),two(s%60)]:[two(m),two(s%60)]};
+function one(s,c,l1,l2,small){const y=Y(s);let d;
+ if(!l2)d=tx(l1,30,440,350);else{const z=l1.includes(':')?230:290;d=tx(l1,32,z==230?310:330,z)+(small?tx(l2,38,440,112,'letter-spacing="-3"'):tx(l2,32,z==230?520:565,z))}
+ const marks=M.slice(1).map((m,i)=>{const my=Y0-STEP*(i+1);return tx(m<60?m+"'":m/60+'h',698,my-9,24,'text-anchor="end"')+`<rect x="676" y="${my-1.5}" width="44" height="3"/>`}).join('');
+ return`<svg class="a" width="720" height="720">${water(0,720,y,c,d+marks,1)}</svg>`}
+function draw(){let h='';uid=0;
+ if(view==-2){const c=C[T.length%3],g=set/60|0,m=set%60;h=one(set*60,c,g?(m?g+':'+two(m):g+''):set+'',g?'giờ':'phút',1)+head('Hẹn giờ','reo lúc '+at(set*60),c)+btn('go',24,672,c.w[0],c.in,I('play',44)+'Bắt đầu')}
+ else if(view>=0){const t=T[view],c=t.off?OFF:C[t.c],f=face(t.s);
+  h=one(t.s,c,f[0],f[1])+head(t.n,t.off?'đang dừng':'reo lúc '+at(t.s),c,T.length<3)+btn('del',24,214,c.h[2],'#fff3e2','Hủy')+btn('more',253,214,c.h[2],'#fff3e2','+1 phút')+btn('hold',482,214,c.w[0],c.in,I(t.off?'play':'pause',52))}
+ else{const w=720/T.length,z=T.length==2?200:142;let s='',b='';T.forEach((t,i)=>{const c=t.off?OFF:C[t.c],f=face(t.s),x=i*w,px=x+(i?24:32);
+   s+=water(x,w,Y(t.s),c,(f[1]?tx(f[0],px-4,T.length==2?320:292,f[0].includes(':')?(z==200?112:96):z)+tx(f[1],px-4,T.length==2?500:418,z):tx(f[0],px-4,T.length==2?420:370,z))+tx(t.n,px,142,28,'letter-spacing="0"'),0);
+   b+=`<div class="a" data-b="open${i}" style="left:${x}px;top:100px;width:${w}px;height:488px"></div>`+btn('hold'+i,x+16,w-32,c.w[0],c.in,I(t.off?'play':'pause',48))});
+  h=`<svg class="a" width="720" height="720">${s}</svg>`+b+head('Hẹn giờ','',C[0],T.length<3)}
+ P.innerHTML=h}
+draw();
+const act=k=>{const i=+k.slice(-1),t=T[view];
+ if(k=='go'){const c=[0,1,2].find(c=>!T.some(t=>t.c==c));T.push({s:set*60,n:'Hẹn giờ',c,off:false});view=T.length-1}
+ else if(k=='add'){view=-2;set=10}else if(k=='del'){T.splice(view,1);view=T.length>1?-1:T.length?0:-2}
+ else if(k=='more')t.s+=60;else if(k=='hold')t.off=!t.off;else if(k=='back')view=T.length>1?-1:T.length?0:-2;
+ else if(k.startsWith('open'))view=i;else if(k.startsWith('hold'))T[i].off=!T[i].off;draw()};
+let g=null;const py=e=>(e.clientY-P.getBoundingClientRect().y)/K;
+P.onpointerdown=e=>{const b=e.target.closest('[data-b]');g={y:py(e),b:b&&b.dataset.b,m:0};P.setPointerCapture(e.pointerId)};
+P.onpointermove=e=>{if(!g||view==-1)return;const y=py(e);if(!g.m&&Math.abs(y-g.y)>12&&g.y>90&&g.y<Y0+10){g.m=1;g.o=Y(view==-2?set*60:T[view].s)-y}if(g.m){const v=mins(y+g.o);if(view==-2)set=v;else T[view].s=v*60;draw()}};
+P.onpointerup=P.onpointercancel=()=>{if(g&&!g.m&&g.b)act(g.b);g=null};
+if(!shot)setInterval(()=>{T.forEach(t=>{if(!t.off)t.s--});if(T.some(t=>t.s<=0)){T=T.filter(t=>t.s>0);view=T.length>1?-1:T.length?0:-2}if(!g&&T.length)draw()},1000);
+if(Q.has('thuyen')){document.body.style.background='none';document.body.innerHTML='<svg width="132" height="132" style="display:block"><g transform="scale(1.46667) translate(-327 -338)" fill="#fff"><path d="M330 408h84l-12 18h-60Z"/><path d="M366 404V340q34 22 36 64Z"/><path d="M360 404V352q-24 18-26 52Z"/></g></svg>'}
+</script></html>

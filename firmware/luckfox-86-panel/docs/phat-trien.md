@@ -61,7 +61,7 @@ Bản cho bo build bằng GCC ARM của Debian với `-static`, nên không cầ
 | --- | --- | --- |
 | `VELA_SERVER=host:cổng` | mọi bản | thay địa chỉ server đã lưu |
 | `VELA_METEO=máy:cổng` | mọi bản | gọi máy này thay cho Open-Meteo, để thử mất mạng hoặc số liệu giả |
-| `VELA_OPEN=music\|settings\|wifi\|server\|setup\|apps\|pins\|pick\|weather\|place` | sim, bo | mở thẳng một màn |
+| `VELA_OPEN=music\|settings\|wifi\|server\|setup\|apps\|pins\|pick\|weather\|place\|timer` | sim, bo | mở thẳng một màn |
 | `VELA_WIFI_PW=1` | sim, bo | vào màn Wi-Fi là mở luôn ô mật khẩu |
 | `VELA_DEVICE_ID` | sim, test | thay Device ID |
 | `VELA_TAP=1` | sim | tự chạm nút lúc khởi động |
@@ -101,7 +101,7 @@ Xem các màn chưa có dữ liệu thật mà không cần server:
 VELA_DEMO=mua,nhac,viec,hengio ./build-sim/vela-panel
 ```
 
-Giá trị là các từ cách nhau bằng dấu phẩy: thời tiết `mua`, `may` hoặc `nang`; `nhac`; `viec` (lời nhắc); `hengio`; `tin` (tin tức); `cau1`…`cau9` (diễn ngay câu đó); `reo`, `reodai` (đến giờ nhắc); `hetgio` (hết giờ hẹn sau 3 giây); `loi1`…`loi7` (báo lỗi). Bấm nút micro để diễn lần lượt, trên sim bấm phím 1–9 để chọn câu:
+Giá trị là các từ cách nhau bằng dấu phẩy: thời tiết `mua`, `may` hoặc `nang`; `nhac`; `viec` (lời nhắc); `hengio`, `hengio2`, `hengio3` (một tới ba hẹn giờ); `tin` (tin tức); `cau1`…`cau9` (diễn ngay câu đó); `reo`, `reodai` (đến giờ nhắc); `hetgio` (hết giờ hẹn sau 3 giây); `loi1`…`loi7` (báo lỗi). Bấm nút micro để diễn lần lượt, trên sim bấm phím 1–9 để chọn câu:
 
 | Phím | Câu | Màn hình |
 | --- | --- | --- |

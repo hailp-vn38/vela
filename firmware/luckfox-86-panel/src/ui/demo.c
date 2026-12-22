@@ -1,6 +1,7 @@
 #include "demo.h"
 #include "alert.h"
 #include "answer.h"
+#include "countdown.h"
 #include "forecast.h"
 #include "home.h"
 #include "home_data.h"
@@ -45,12 +46,10 @@ static void play_song(int n, int played)
 /* Xáo trộn: bài bất kỳ khác bài đang phát */
 static int next_song(void) { return song + (home_data.music.shuffle ? 1 + rand() % (SONGS - 1) : 1); }
 
-static void count_down(int left, int total)
+static void count_down(int left, int total, const char *text)
 {
-    home_data.countdown.on = true;
-    home_data.countdown.end = time(NULL) + left;
-    home_data.countdown.total = total;
-    lv_strcpy(home_data.countdown.text, "Luộc trứng");
+    int i = countdown_start(total, text);
+    if (i >= 0) countdown[i].end -= (int64_t)(total - left) * 1000;
 }
 
 /* ---- các phiên thoại diễn sẵn: việc làm khi bắt đầu trả lời ---- */
@@ -64,7 +63,7 @@ static void do_weather(void)
     answer_forecast();
 }
 
-static void do_timer(void) { count_down(600, 600); answer_level("10:00", "Luộc trứng", 0x23785d, 0, 100); }
+static void do_timer(void) { count_down(600, 600, "Luộc trứng"); answer_level("10:00", "Luộc trứng", 0x23785d, 0, 100); }
 
 static void do_volume(void)
 {
@@ -147,7 +146,7 @@ void demo_event(char what)
     if (!enabled) return;
     if (what == 'r') { home_data.reminder.on = false; alert_reminder("18:00", "Uống thuốc"); }
     if (what == 'd') alert_reminder("18:00", "Gọi cho mẹ hỏi chuyến xe về quê cuối tuần này");
-    if (what == 't') count_down(3, 600);
+    if (what == 't') count_down(3, 600, "Luộc trứng");
     if (what == 'l' && playing < 0) {
         fault = fault % FAULT_MIC + 1;
         model_fault((voice_fault_t)fault, fault == FAULT_REFUSED ? "Server chưa sẵn sàng, thử lại sau." : "");
@@ -195,7 +194,12 @@ void demo_init(const char *what)
         lv_strcpy(home_data.reminder.at, "18:00");
         lv_strcpy(home_data.reminder.text, "Uống thuốc");
     }
-    if (strstr(what, "hengio")) count_down(473, 600);
+    const char *timers = strstr(what, "hengio");
+    if (timers) {
+        count_down(473, 600, "Luộc trứng");
+        if (atoi(timers + 6) >= 2) count_down(2111, 2700, "Nướng bánh");
+        if (atoi(timers + 6) >= 3) count_down(5026, 5400, "Giặt đồ");
+    }
     lv_timer_create(tick, 50, NULL);
     if (strstr(what, "reodai")) demo_event('d');
     else if (strstr(what, "reo")) demo_event('r');

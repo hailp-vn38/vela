@@ -1,4 +1,5 @@
 #include "pins.h"
+#include "countdown.h"
 #include "demo.h"
 #include "gauge.h"
 #include "home.h"
@@ -29,11 +30,10 @@ static const struct { const char *name, *icon; uint32_t color; int w, h; } PIN[C
 };
 #define DEFAULT_PINS ((1 << WEATHER) - 1)
 
-static lv_obj_t *grid, *wake_tile, *count_tile, *count_lbl, *play_icon, *line[COUNT];
-static int built;                             /* bit COUNT: đang đếm giờ */
+static lv_obj_t *grid, *wake_tile, *count_tile, *count_lbl, *count_name, *play_icon, *line[COUNT];
+static int built;                             /* bit COUNT: đang đếm giờ; COUNT + 1: còn từ một giờ, số dài hơn */
 
 static int pinned(void) { return store_get_int("pins", DEFAULT_PINS) & ((1 << COUNT) - 1); }
-bool pins_has_timer(void) { return pinned() >> TIMER & 1; }
 
 /* Xếp lần lượt vào ô trống đầu tiên, từ trên xuống, trái sang phải. at[i] = hàng * 4 + cột. false = không đủ chỗ */
 static bool pack(int mask, int at[COUNT])
@@ -58,31 +58,22 @@ static bool pack(int mask, int at[COUNT])
 
 /* ---- hẹn giờ nhanh ---- */
 
-void countdown_text(char *out, size_t cap)
-{
-    int left = (int)(home_data.countdown.end - time(NULL));
-    if (!home_data.countdown.on || left < 0) out[0] = 0;
-    else snprintf(out, cap, "%02d:%02d", left / 60, left % 60);
-}
-
 static void start_timer(lv_event_t *e)
 {
-    int s = (int)(intptr_t)lv_event_get_user_data(e) * 60;
-    home_data.countdown.on = true;
-    home_data.countdown.total = s;
-    home_data.countdown.end = time(NULL) + s;
-    lv_strcpy(home_data.countdown.text, "Hẹn giờ");
+    countdown_start((int)(intptr_t)lv_event_get_user_data(e) * 60, "Hẹn giờ");
     pins_update();
 }
 
-static void stop_timer(lv_event_t *e) { (void)e; home_data.countdown.on = false; pins_update(); }
+static void open_timer(lv_event_t *e) { (void)e; screen_open(&screen_timer); }
 
 static void draw_left(lv_event_t *e)
 {
     lv_area_t part;
-    int total = LV_MAX(home_data.countdown.total, 1), left = (int)(home_data.countdown.end - time(NULL));
+    int i = countdown_next();
+    if (i < 0) return;
+    int total = LV_MAX(countdown[i].total, 1);
     lv_obj_get_coords(lv_event_get_target_obj(e), &part);
-    part.y1 = part.y2 + 1 - lv_area_get_height(&part) * LV_CLAMP(0, left, total) / total;
+    part.y1 = part.y2 + 1 - lv_area_get_height(&part) * LV_MIN(countdown_left(i), total) / total;
     draw_part(e, lv_color_hex(MINT), 28, &part);
 }
 
@@ -137,15 +128,15 @@ static lv_obj_t *music_button(lv_obj_t *o, int x, lv_event_cb_t cb)
     return i;
 }
 
-static void timer_tiles(int k, bool running)
+static void timer_tiles(int k, bool running, bool hours)
 {
     static const int MIN[4] = { 5, 10, 15, 30 };
     if (running) {
-        count_tile = tile(k, 2, 2, 0x4b9c80, DARK, stop_timer, 0);
+        count_tile = tile(k, 2, 2, 0x4b9c80, DARK, open_timer, 0);
         lv_obj_add_event_cb(count_tile, draw_left, LV_EVENT_DRAW_MAIN_END, NULL);
-        count_lbl = ink(text_at(count_tile, fonts_make(96), C_TEXT, 20, 112, ""));
+        count_lbl = ink(text_at(count_tile, fonts_make(hours ? 72 : 96), C_TEXT, 20, 112, ""));
         lv_obj_set_style_text_letter_space(count_lbl, -3, 0);
-        ink(text_at(count_tile, FONT_BODY, C_TEXT, 22, 298, "Chạm để hủy"));
+        count_name = text_line(count_tile, 28, 296);
         return;
     }
     for (int i = 0; i < 4; i++) {
@@ -191,7 +182,7 @@ static void build(int mask)
         int k = at[i];
         gauge_t *g = i == VOLUME ? &gauge_volume : &gauge_bright;
         if (i <= BRIGHT) gauge_create(grid, g, 24 + k % 4 * 515 / 3, 22, 157, 662, 28, 46, 68);
-        else if (i == TIMER) timer_tiles(k, mask >> COUNT & 1);
+        else if (i == TIMER) timer_tiles(k, mask >> COUNT & 1, mask >> (COUNT + 1) & 1);
         else if (i == WAKE) square(wake_tile = tile(k, 1, 1, OFF, CREAM, toggle_wake, 0), PIN[i].icon, PIN[i].name);
         else if (i == REST) square(tile(k, 1, 1, OFF, CREAM, rest, 0), PIN[i].icon, "Nghỉ");
         else if (i == MUSIC) music_tile(k);
@@ -212,7 +203,8 @@ void pins_update(void)
     if (!home_data.weather.on) mask &= ~(1 << WEATHER);
     if (!home_data.reminder.on) mask &= ~(1 << REMINDER);
     if (!home_data.news.on) mask &= ~(1 << NEWS);
-    if (home_data.countdown.on) mask |= 1 << COUNT;
+    int next = countdown_next();
+    if (next >= 0) mask |= (countdown_left(next) >= 3600 ? 3 : 1) << COUNT;
     if (mask != built) build(mask);
     if (mask >> VOLUME & 1) gauge_update(&gauge_volume);
     if (mask >> BRIGHT & 1) gauge_update(&gauge_bright);
@@ -224,8 +216,10 @@ void pins_update(void)
         }
     }
     if (count_tile) {
-        countdown_text(text, sizeof(text));
+        countdown_text(next, text, sizeof(text));
         if (strcmp(text, lv_label_get_text(count_lbl))) { lv_label_set_text(count_lbl, text); lv_obj_invalidate(count_tile); }
+        countdown_name(next, text, sizeof(text));
+        set_text(count_name, text);
     }
     set_text(line[MUSIC], home_data.music.title);
     set_text(play_icon, icon_utf8(home_data.music.paused ? "play" : "pause"));
