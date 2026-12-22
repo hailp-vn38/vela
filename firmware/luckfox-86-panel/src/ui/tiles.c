@@ -2,6 +2,7 @@
 #include "countdown.h"
 #include "disc.h"
 #include "home_data.h"
+#include "reminder.h"
 #include "screens.h"
 #include "widgets.h"
 #include <string.h>
@@ -23,6 +24,7 @@ static lv_obj_t *area, *count_tile, *count_lbl;
 static home_data_t shown;
 static bool fresh;
 static char count_name[80];                   /* rỗng: không hẹn giờ */
+static char rem_at[8], rem_text[REMINDER_TEXT + 24];          /* rỗng: không có lời nhắc */
 static uint32_t *disc_px;
 static lv_image_dsc_t disc_dsc;
 
@@ -37,6 +39,7 @@ static lv_obj_t *tile(int x, int y, int w, int h, lv_color_t bg)
 
 static void open_music(lv_event_t *e) { (void)e; screen_open(&screen_music); }
 static void open_timer(lv_event_t *e) { (void)e; screen_open(&screen_timer); }
+static void open_reminder(lv_event_t *e) { (void)e; screen_open(&screen_reminder); }
 
 static void music_tile(int w)
 {
@@ -97,14 +100,17 @@ static void clear(void)
 
 static void build(void)
 {
-    bool music = home_data.music.on, rem = home_data.reminder.on, cnt = count_name[0];
+    bool music = home_data.music.on, rem = rem_at[0], cnt = count_name[0];
     int side = rem + cnt;
     clear();
     if (music) music_tile(side ? W - SIDE - GAP : W);
     int w = music ? SIDE : side == 2 ? (W - GAP) / 2 : W, h = music && side == 2 ? (H - GAP) / 2 : H;
     int x = music ? W - SIDE : 0, y = 0;
     if (rem) {
-        number_tile(tile(x, y, w, h, lv_color_hex(0xffc15a)), w, h, !music, home_data.reminder.at, home_data.reminder.text);
+        lv_obj_t *o = tile(x, y, w, h, lv_color_hex(0xffc15a));
+        lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(o, open_reminder, LV_EVENT_CLICKED, NULL);
+        number_tile(o, w, h, !music, rem_at, rem_text);
         if (music) y = H - h;
         else x = W - w;
     }
@@ -117,12 +123,27 @@ static void build(void)
     }
 }
 
+/* "18:00" và "Uống thuốc"; không phải hôm nay thì "Mai: Mang ô đi làm" */
+static void read_reminder(char at[8], char *text, size_t cap)
+{
+    const reminder_t *r = reminder_next();
+    at[0] = text[0] = 0;
+    if (!r) return;
+    reminder_clock(r->at, at, 8);
+    char day[16];
+    reminder_day(r->at, time(NULL), day, sizeof(day));
+    lv_snprintf(text, cap, "%s%s%s", day, day[0] ? ": " : "", r->text);
+}
+
 bool tiles_update(void)
 {
     int next = countdown_next();
-    char name[80];
+    char name[80], at[8], text[sizeof(rem_text)];
+    read_reminder(at, text, sizeof(text));
     countdown_name(next, name, sizeof(name));
-    if (!fresh || memcmp(&shown, &home_data, sizeof(shown)) || strcmp(name, count_name)) {
+    if (!fresh || memcmp(&shown, &home_data, sizeof(shown)) || strcmp(name, count_name) || strcmp(at, rem_at) || strcmp(text, rem_text)) {
+        lv_strcpy(rem_at, at);
+        lv_strcpy(rem_text, text);
         lv_strcpy(count_name, name);
         shown = home_data;
         fresh = true;
@@ -136,7 +157,7 @@ bool tiles_update(void)
             lv_obj_invalidate(count_tile);
         }
     }
-    return home_data.music.on || home_data.reminder.on || next >= 0;
+    return home_data.music.on || rem_at[0] || next >= 0;
 }
 
 void tiles_show(bool on)

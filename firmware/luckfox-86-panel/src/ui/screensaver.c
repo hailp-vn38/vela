@@ -7,6 +7,7 @@
 #include "disc.h"
 #include "home.h"
 #include "home_data.h"
+#include "reminder.h"
 #include "screens.h"
 #include "setup.h"
 #include "storage.h"
@@ -119,7 +120,10 @@ static void draw_clock(const struct tm *tm, bool known)
     set_look(h >= 22 || h < 6 ? &NIGHT : h >= 17 ? &DUSK : &DAY);
     set_level(SEA);
     set_digits(a, b);
-    set_text(bell_at, home_data.reminder.at);
+    const reminder_t *r = reminder_next();
+    char when[24] = "";
+    if (r) reminder_when(r->at, time(NULL), when, sizeof(when));
+    set_text(bell_at, when);
 }
 
 /* ---- đĩa than ---- */
@@ -192,8 +196,8 @@ static void refresh(void)
     show(music, disc_on);
     show(sand, left);
     show(clock_small, left);
-    show(bell, !left && home_data.reminder.on);
-    show(bell_at, !left && home_data.reminder.on);
+    show(bell, !left && reminder_next());
+    show(bell_at, !left && reminder_next());
     if (due_on) draw_due(now);
     else if (left) draw_countdown(left, LV_MAX(countdown[next].total, 1), now);
     else if (disc_on) draw_music(now);

@@ -6,6 +6,7 @@
 #include "home.h"
 #include "home_data.h"
 #include "model.h"
+#include "reminder.h"
 #include "screens.h"
 #include "speaker.h"
 #include "voice.h"
@@ -50,6 +51,28 @@ static void count_down(int left, int total, const char *text)
 {
     int i = countdown_start(total, text);
     if (i >= 0) countdown[i].end -= (int64_t)(total - left) * 1000;
+}
+
+/* n việc sắp tới tính từ bây giờ; một việc thì lấy câu dài */
+static void demo_reminders(int n)
+{
+    static const struct { int day, hour, min; const char *text; } WORK[] = {
+        { 0, 18, 0, "Uống thuốc" }, { 0, 20, 30, "Gọi cho mẹ" }, { 0, 23, 30, "Khóa cửa" }, { 1, 7, 0, "Mang ô đi làm" },
+        { 3, 14, 0, "Họp phụ huynh" }, { 4, 9, 0, "Đóng tiền điện" }, { 5, 19, 0, "Sinh nhật Lan" }, { 7, 22, 30, "Khóa van nước" },
+    };
+    time_t now = time(NULL);
+    struct tm today;
+    localtime_r(&now, &today);
+    for (unsigned i = 0; i < sizeof(WORK) / sizeof(WORK[0]) && reminder_count < n; i++) {
+        struct tm tm = today;
+        tm.tm_mday += WORK[i].day;
+        tm.tm_hour = WORK[i].hour;
+        tm.tm_min = WORK[i].min;
+        tm.tm_sec = 0;
+        time_t at = mktime(&tm);
+        if (at <= now || (i == 2 && today.tm_hour < 21)) continue;    /* việc khuya chỉ hiện khi xem bản đêm */
+        reminder_add(at, n == 1 ? "Gọi cho mẹ hỏi chuyến xe về quê cuối tuần này" : WORK[i].text);
+    }
 }
 
 /* ---- các phiên thoại diễn sẵn: việc làm khi bắt đầu trả lời ---- */
@@ -144,7 +167,7 @@ void demo_event(char what)
 {
     static int fault;
     if (!enabled) return;
-    if (what == 'r') { home_data.reminder.on = false; alert_reminder("18:00", "Uống thuốc"); }
+    if (what == 'r') { if (reminder_count) reminder_remove(0); alert_reminder("18:00", "Uống thuốc"); }
     if (what == 'd') alert_reminder("18:00", "Gọi cho mẹ hỏi chuyến xe về quê cuối tuần này");
     if (what == 't') count_down(3, 600, "Luộc trứng");
     if (what == 'l' && playing < 0) {
@@ -190,9 +213,8 @@ void demo_init(const char *what)
     if (strstr(what, "nhac")) play_song(0, 100);
     if (strstr(what, "tin")) { home_data.news.on = true; home_data.news.count = 12; }
     if (strstr(what, "viec")) {
-        home_data.reminder.on = true;
-        lv_strcpy(home_data.reminder.at, "18:00");
-        lv_strcpy(home_data.reminder.text, "Uống thuốc");
+        int n = atoi(strstr(what, "viec") + 4);
+        demo_reminders(n ? n : 4);
     }
     const char *timers = strstr(what, "hengio");
     if (timers) {
@@ -204,6 +226,7 @@ void demo_init(const char *what)
     if (strstr(what, "reodai")) demo_event('d');
     else if (strstr(what, "reo")) demo_event('r');
     if (strstr(what, "hetgio")) demo_event('t');
+    if (strstr(what, "toigio")) reminder_add(time(NULL) + 3, "Uống thuốc");
     const char *f = strstr(what, "loi");
     for (int i = f ? atoi(f + 3) : 0; i > 0; i--) demo_event('l');
     const char *scene = strstr(what, "cau");

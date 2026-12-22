@@ -11,13 +11,14 @@
 - Màn thời tiết: [`giao-dien/thoi-tiet.html`](giao-dien/thoi-tiet.html), kéo thử được bằng chuột.
 - Màn hẹn giờ: [`giao-dien/hen-gio.html`](giao-dien/hen-gio.html), kéo thử được bằng chuột.
 - Màn lịch: [`giao-dien/lich.html`](giao-dien/lich.html), vuốt thử được bằng chuột.
+- Màn lời nhắc: [`giao-dien/loi-nhac.html`](giao-dien/loi-nhac.html), chạm thử được bằng chuột.
 - Ảnh trong [`giao-dien/anh/`](giao-dien/anh) đúng tỉ lệ 1:1 với màn hình, dùng để so với ảnh chụp từ sim hoặc bo.
 - Ảnh và tài liệu lệch nhau thì theo `mau.html`. Sửa mẫu xong chạy `docs/giao-dien/chup.sh` để xuất lại ảnh.
 - Tên bài hát, lời nhắc, nhiệt độ, tên mạng trong ảnh đều là dữ liệu mẫu.
 
 ## 1. Nguyên tắc
 
-1. **Điều khiển bằng giọng nói.** Màn hình để nhìn. Ngoài màn ứng dụng, màn ghim, các màn thiết lập, màn nhắc và sóng báo lỗi, chỉ chạm được: nút cài đặt, nút quay lại, ô nhạc và ô hẹn giờ (mở màn tương ứng), nhiệt độ (mở màn thời tiết), dòng ngày (mở màn lịch), màn thời tiết, màn hẹn giờ, màn lịch, các nút ở màn nhạc, các cột và ô trong Cài đặt, và nút micro khi đã tắt từ đánh thức.
+1. **Điều khiển bằng giọng nói.** Màn hình để nhìn. Ngoài màn ứng dụng, màn ghim, các màn thiết lập, màn nhắc và sóng báo lỗi, chỉ chạm được: nút cài đặt, nút quay lại, ô nhạc, ô lời nhắc và ô hẹn giờ (mở màn tương ứng), nhiệt độ (mở màn thời tiết), dòng ngày (mở màn lịch), màn thời tiết, màn hẹn giờ, màn lịch, màn lời nhắc, các nút ở màn nhạc, các cột và ô trong Cài đặt, và nút micro khi đã tắt từ đánh thức.
 2. **Cả màn hình trả lời bằng hình.** Lời đáp đã có giọng đọc, chữ chỉ là phụ đề nhỏ.
 3. **Orb chỉ hiện khi đang thoại**, nổi trên mọi màn, không nằm trong khung. Lúc rảnh không có Orb.
 4. **Chỉ dùng màu phẳng.** Màn 18 bit sẽ lộ sọc nếu dùng dải chuyển màu.
@@ -45,9 +46,9 @@ Màn chính ở giữa. Vuốt sang phải mở màn ứng dụng, vuốt sang t
 
 **Ứng dụng:** mỗi ứng dụng một nhà, tường ghi thông tin đang có.
 
-- Chưa có dữ liệu thì không có nhà. Thời tiết, Hẹn giờ và Cài đặt luôn có; Lịch có khi panel đã biết giờ.
+- Chưa có dữ liệu thì không có nhà. Thời tiết, Hẹn giờ và Cài đặt luôn có; Lịch có khi panel đã biết giờ; Lời nhắc có khi còn việc phải nhắc.
 - Dãy trước tối đa ba nhà, còn lại đứng dãy sau, mỗi dãy canh giữa. Dãy sau có bốn nhà thì tường hẹp lại, từ 222 còn 164 px.
-- Nhạc, Thời tiết, Lịch, Hẹn giờ và Cài đặt mở màn riêng. Lời nhắc về màn chính. Tin tức chưa mở được gì.
+- Nhạc, Thời tiết, Lịch, Lời nhắc, Hẹn giờ và Cài đặt mở màn riêng. Tin tức chưa mở được gì.
 
 **Ghim:** lưới 4×4, ô 157×155.
 
@@ -127,6 +128,26 @@ Nửa trên là ban ngày, ghi dương lịch. Nửa dưới là ban đêm, ghi 
 - Cả tháng: đĩa cam là hôm nay, đĩa đỏ là lễ được nghỉ, đĩa trăng là rằm, vòng tròn là mùng một, chấm là lễ không được nghỉ. Một ngày trùng nhiều thứ thì theo thứ tự đó. Chạm một ngày để mở tờ ngày.
 - Mở từ dòng ngày ở màn chính hoặc nhà "Lịch". Dòng ngày ở màn chính có thêm ngày âm, ví dụ "14/11 âm".
 - Âm lịch tính tại chỗ theo múi giờ 7, đúng trong khoảng 1901–2099, không cần mạng. Danh sách ngày lễ nằm ở `lunar.c`; đỏ là ngày lễ chính, không gồm nghỉ bù và các ngày nghỉ thêm được công bố từng năm.
+
+### Lời nhắc
+
+Mỗi việc là một dải màu tràn viền. Việc gần nhất cao nhất, hiện chữ lớn và thời gian còn lại; chuông mọc dần trong giờ cuối.
+
+| Thường | Sắp đến giờ | Đang mở | Vừa bỏ |
+| --- | --- | --- | --- |
+| ![](giao-dien/anh/62-loi-nhac.png) | ![](giao-dien/anh/63-loi-nhac-sap-den.png) | ![](giao-dien/anh/64-loi-nhac-mo.png) | ![](giao-dien/anh/65-loi-nhac-vua-bo.png) |
+
+| Một việc dài | Nhiều việc | Đêm | Trống |
+| --- | --- | --- | --- |
+| ![](giao-dien/anh/66-loi-nhac-mot-viec.png) | ![](giao-dien/anh/67-loi-nhac-nhieu.png) | ![](giao-dien/anh/68-loi-nhac-dem.png) | ![](giao-dien/anh/69-loi-nhac-trong.png) |
+
+- **Màu theo giờ nhắc:** trước 5h chàm, 5–10h `#ffe9a8`, 10–15h `#8fd3ff`, 15–19h `#ffc15a`, 19–22h `#b73d63`, từ 22h `#30286b`. Hai dải liền nhau cùng buổi thì dải sau đậm hơn một nấc.
+- **Chiều cao:** hai, ba việc thì dải sau cao 140; bốn việc 116; từ năm việc dải đầu 372, các dải sau 104 và kéo dọc được. Phần đầu màn 96 px đứng yên, lấy màu dải nằm sau nó.
+- **Mở một dải:** dải đầu mở cao 496, dải khác 300, còn dải đầu co lại 196. Chuyển động 220 ms.
+- **"Lùi 15 phút"** bấm được nhiều lần; lùi quá việc sau thì đổi chỗ. **"Bỏ nhắc"** để lại dải xám với nút "Hoàn tác" trong 5 giây; rời màn là bỏ hẳn.
+- **Thời gian còn lại** chỉ ghi khi dưới 10 giờ.
+- **Ban đêm** từ 22h đến 6h: nền đen, chữ mang màu của buổi.
+- Không có nút thêm: đặt lời nhắc bằng giọng nói.
 
 ### Nhạc, cài đặt, và khi tắt "Alexa"
 
@@ -268,7 +289,7 @@ Vùng `24,424` đến `696,696`, khe 14, bo góc 28.
 | Chỉ một trong hai | một ô 672×272 |
 | Không có gì | bỏ cả khu, chỉ còn cảnh |
 
-- **Ô lời nhắc:** chỉ hiện mục gần nhất.
+- **Ô lời nhắc:** chỉ hiện mục gần nhất; không phải hôm nay thì ghi ngày trước nội dung, ví dụ "Mai: Mang ô đi làm". Chạm để mở màn lời nhắc.
 - **Ô hẹn giờ:** nền màu tối, phần màu sáng phủ từ trái sang, rộng = thời gian còn lại / tổng. Cập nhật mỗi giây.
 - **Đĩa trong ô nhạc:** bán kính 138, tâm cách mép phải ô 44 px, cách mép trên 136 px, cắt theo ô.
 
@@ -404,10 +425,11 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 | Khu ô, đĩa nhạc | `tiles.c`, `disc.c`; dữ liệu ở `home_data.h` | xong, chưa có nguồn dữ liệu thật |
 | Lớp thoại, phụ đề | `talk.c`, `orb.c` | xong |
 | Báo lỗi | `fault.c`; loại lỗi lấy từ `voice_fault()` | xong |
-| Đến giờ nhắc, hết giờ hẹn | `alert.c` | xong; hết giờ hẹn tự hiện, lời nhắc mới được gọi từ demo; kêu 7 hồi chuông |
+| Đến giờ nhắc, hết giờ hẹn | `alert.c` | xong; tự hiện khi hẹn giờ hay lời nhắc tới giờ, kêu 7 hồi chuông |
 | Mức micro, mức loa cho Orb | `voice_level()` | xong |
 | Cài đặt | `settings.c` | xong, nối dữ liệu thật; Device ID và phiên bản chuyển sang màn Server |
 | Hẹn giờ | `countdown.c` (dữ liệu, tối đa ba), `timer_screen.c` | xong |
+| Lời nhắc | `reminder.c` (dữ liệu, tối đa 16), `reminder_screen.c` | xong, chỉ có dữ liệu demo; lùi và bỏ mới đổi trên panel, chưa báo server |
 | Lịch | `lunar.c` (âm lịch, can chi, ngày lễ), `calendar_screen.c` | xong |
 | Nhạc | `music.c` | xong, chỉ có dữ liệu demo |
 | Trả lời bằng hình | `answer.c` | xong, mới được gọi từ demo |

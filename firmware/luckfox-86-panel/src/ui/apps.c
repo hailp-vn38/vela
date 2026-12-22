@@ -1,9 +1,10 @@
 #include "apps.h"
 #include "countdown.h"
+#include "demo.h"
 #include "forecast.h"
-#include "home.h"
 #include "home_data.h"
 #include "lunar.h"
+#include "reminder.h"
 #include "screens.h"
 #include "widgets.h"
 #include <string.h>
@@ -21,7 +22,7 @@ typedef enum { GABLE, STEPS, ARCH, SHED } roof_t;
 
 static void open_music(void) { screen_open(&screen_music); }
 static void open_settings(void) { screen_open(&screen_settings); }
-static void show_home(void) { home_show(PAGE_HOME); }       /* lời nhắc nằm ngay trên màn chính */
+static void open_reminder(void) { screen_open(&screen_reminder); }
 static void open_calendar(void) { screen_open(&screen_calendar); }
 static void open_timer(void) { screen_open(&screen_timer); }
 
@@ -29,7 +30,7 @@ static const struct { const char *name, *icon; uint32_t wall, ink, roof; roof_t 
     { "Nhạc", "music", 0xc23a3f, 0xfff3e2, 0x8f2730, GABLE, open_music },
     { "Thời tiết", "weather-pouring", 0x8fd3ff, DARK, 0x5b9cc7, STEPS, weather_open },
     { "Lịch", "calendar-month", 0xff8d5c, DARK, 0xc9623a, GABLE, open_calendar },
-    { "Lời nhắc", "bell", 0xffc15a, DARK, 0xd9943a, ARCH, show_home },
+    { "Lời nhắc", "bell", 0xffc15a, DARK, 0xd9943a, ARCH, open_reminder },
     { "Hẹn giờ", "timer-sand", 0x7fe0b8, DARK, 0x4b9c80, SHED, open_timer },
     { "Tin tức", "newspaper-variant", 0xfff3e2, DARK, 0xd8c3a5, GABLE, NULL },
     { "Cài đặt", "cog", 0xa78bff, DARK, 0x7259c9, STEPS, open_settings },
@@ -56,7 +57,11 @@ static bool status(int i, char *text, size_t cap)
         lv_snprintf(text, cap, "%d/%d âm", l.d, l.m);
         return tm.tm_year + 1900 >= 2024;     /* chưa có giờ NTP/RTC thì chưa có lịch */
     }
-    case 3: lv_strlcpy(text, home_data.reminder.at, cap); return home_data.reminder.on;
+    case 3: {
+        const reminder_t *r = reminder_next();
+        if (r) reminder_when(r->at, time(NULL), text, cap);
+        return r || demo_on();                /* chưa nhận được lời nhắc từ server: đừng mời đặt */
+    }
     case 4: countdown_text(countdown_next(), text, cap); return true;
     case 5: lv_snprintf(text, cap, "%d tin mới", home_data.news.count); return home_data.news.on;
     default: return true;
@@ -156,8 +161,8 @@ static void build(int mask)
         int col = rear ? k : k - back, cols = rear ? back : n - back, wall = cols > 3 ? NARROW : WALL;
         int x = (720 - cols * (wall + GAP) + GAP) / 2 + col * (wall + GAP);
         status(i, text, sizeof(text));
-        if (rear) house(i, x, 92 - STEP[col], wall, 344, text[0]);
-        else house(i, x, 424 + STEP[col], wall, 668, text[0] || i == 4);
+        if (rear) house(i, x, 92 - STEP[col], wall, 344, text[0] || i == 3);
+        else house(i, x, 424 + STEP[col], wall, 668, text[0] || i == 3 || i == 4);
         k++;
     }
     if (!back) return;
@@ -177,6 +182,7 @@ void apps_update(void)
         if (!live[i]) continue;
         status(i, text, sizeof(text));
         if (i == 4 && !text[0]) lv_strcpy(text, "Chưa đặt");
+        if (i == 3 && !text[0]) lv_strcpy(text, "Chưa có");
         if (strcmp(text, lv_label_get_text(live[i]))) lv_label_set_text(live[i], text);
     }
 }

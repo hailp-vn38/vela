@@ -4,6 +4,7 @@
 #include "gauge.h"
 #include "home.h"
 #include "home_data.h"
+#include "reminder.h"
 #include "screens.h"
 #include "storage.h"
 #include "voice.h"
@@ -83,7 +84,7 @@ static void toggle_wake(lv_event_t *e) { (void)e; voice_set_wake(!voice_wake_ena
 static void rest(lv_event_t *e) { (void)e; screensaver_show(); }
 static void open_music(lv_event_t *e) { (void)e; screen_open(&screen_music); }
 static void open_weather(lv_event_t *e) { (void)e; weather_open(); }
-static void go_home(lv_event_t *e) { (void)e; home_show(PAGE_HOME); }
+static void open_reminder(lv_event_t *e) { (void)e; screen_open(&screen_reminder); }
 static void pause_music(lv_event_t *e) { (void)e; demo_music(MUSIC_PAUSE, 0); }
 static void next_music(lv_event_t *e) { (void)e; demo_music(MUSIC_NEXT, 0); }
 static void open_pick(lv_event_t *e) { (void)e; screen_open(&screen_pick); }
@@ -158,7 +159,7 @@ static void music_tile(int k)
 
 static void info_tile(pin_t p, int k)
 {
-    lv_obj_t *o = tile(k, 2, 1, PIN[p].color, DARK, p == NEWS ? NULL : p == WEATHER ? open_weather : go_home, 0);
+    lv_obj_t *o = tile(k, 2, 1, PIN[p].color, DARK, p == NEWS ? NULL : p == WEATHER ? open_weather : open_reminder, 0);
     square(o, PIN[p].icon, PIN[p].name);
     line[p] = text_line(o, 28, 57);
     lv_obj_set_x(line[p], 92);
@@ -197,11 +198,12 @@ static void set_text(lv_obj_t *l, const char *t)
 
 void pins_update(void)
 {
-    char text[64];
+    char text[160];
     int mask = pinned();
+    const reminder_t *r = reminder_next();
     if (!home_data.music.on) mask &= ~(1 << MUSIC);
     if (!home_data.weather.on) mask &= ~(1 << WEATHER);
-    if (!home_data.reminder.on) mask &= ~(1 << REMINDER);
+    if (!r) mask &= ~(1 << REMINDER);
     if (!home_data.news.on) mask &= ~(1 << NEWS);
     int next = countdown_next();
     if (next >= 0) mask |= (countdown_left(next) >= 3600 ? 3 : 1) << COUNT;
@@ -225,8 +227,13 @@ void pins_update(void)
     set_text(play_icon, icon_utf8(home_data.music.paused ? "play" : "pause"));
     lv_snprintf(text, sizeof(text), "%d° %s", home_data.weather.temp, home_data.weather.text);
     set_text(line[WEATHER], text);
-    lv_snprintf(text, sizeof(text), "%s %s", home_data.reminder.at, home_data.reminder.text);
-    set_text(line[REMINDER], text);
+    if (r) {
+        char when[24], day[16];
+        reminder_when(r->at, time(NULL), when, sizeof(when));
+        reminder_day(r->at, time(NULL), day, sizeof(day));
+        lv_snprintf(text, sizeof(text), "%s %s", when, day[0] ? "" : r->text);   /* có thêm ngày thì hết chỗ cho nội dung */
+        set_text(line[REMINDER], text);
+    }
     lv_snprintf(text, sizeof(text), "%d tin mới", home_data.news.count);
     set_text(line[NEWS], text);
 }

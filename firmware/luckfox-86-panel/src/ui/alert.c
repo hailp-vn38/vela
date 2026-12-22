@@ -2,6 +2,7 @@
 #include "chime.h"
 #include "countdown.h"
 #include "home_data.h"
+#include "reminder.h"
 #include "screens.h"
 #include "setup.h"
 #include "voice.h"
@@ -22,7 +23,7 @@ extern const unsigned char bell_data[], hourglass_data[];
 extern const size_t bell_size, hourglass_size;
 
 typedef struct { uint32_t bg, ring[3], ink, soft, icon; } look_t;      /* soft: chữ nhỏ */
-typedef struct { bool count; char at[24], text[64]; time_t due; } item_t;
+typedef struct { bool count; char at[24], text[REMINDER_TEXT]; time_t due; } item_t;
 
 /* theo thứ tự: đang reo, đã yên, ban đêm */
 static const look_t REMIND[3] = {
@@ -50,7 +51,7 @@ static const look_t *pick_look(void)
     time_t t = time(NULL);
     struct tm tm;
     localtime_r(&t, &tm);
-    bool night = tm.tm_year + 1900 >= 2024 && (tm.tm_hour >= 22 || tm.tm_hour < 6);
+    bool night = tm.tm_year + 1900 >= 2024 && reminder_night(tm.tm_hour);
     return &(item[count - 1].count ? COUNT : REMIND)[night ? 2 : ringing() ? 0 : 1];
 }
 
@@ -127,6 +128,14 @@ static void countdown_done(int i)
     push(true, at, countdown[i].text);
 }
 
+static void reminder_done(int i)
+{
+    char at[8];
+    reminder_clock(reminder[i].at, at, sizeof(at));
+    push(false, at, reminder[i].text);
+    reminder_remove(i);
+}
+
 bool alert_active(void) { return count > 0; }
 
 void alert_get(const char **at, const char **text, bool *is_count)
@@ -153,6 +162,7 @@ static void tick(lv_timer_t *t)
 {
     (void)t;
     for (int i = 0; i < COUNTDOWNS; i++) if (countdown[i].on && !countdown_left(i)) countdown_done(i);
+    while (reminder_next() && reminder_next()->at <= time(NULL)) reminder_done((int)(reminder_next() - reminder));
     if (!count) return;
     if (bells && voice_get(NULL, 0) == VOICE_IDLE && lv_tick_elaps(bell_at) >= BELL_MS) {      /* đang thoại thì đợi thoại xong mới kêu */
         bells--;

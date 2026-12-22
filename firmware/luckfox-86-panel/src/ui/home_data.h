@@ -1,5 +1,5 @@
 /* Dữ liệu cho màn chính. Phần chưa có nguồn thì để trống và màn chính tự ẩn nó.
- * Chỉ đọc/ghi trên luồng LVGL. Thời tiết do forecast.c điền; còn lại chỉ có dữ liệu mẫu của chế độ demo (demo.c). Hẹn giờ ở countdown.h. */
+ * Chỉ đọc/ghi trên luồng LVGL. Thời tiết do forecast.c điền; còn lại chỉ có dữ liệu mẫu của chế độ demo (demo.c). Hẹn giờ ở countdown.h, lời nhắc ở reminder.h. */
 #ifndef HOME_DATA_H
 #define HOME_DATA_H
 #include "scene.h"
@@ -11,7 +11,6 @@ typedef struct {
     struct { bool on; char title[64], artist[64]; uint32_t color, accent; time_t start; int length; time_t paused;
              bool shuffle, repeat; } music;           /* length: giây; paused: lúc tạm dừng, 0 = đang phát; repeat: lặp một bài */
     struct { bool on; int count; } news;
-    struct { bool on; char at[8], text[64]; } reminder;             /* chỉ lời nhắc gần nhất */
 } home_data_t;
 
 /* Lệnh điều khiển nhạc từ các nút */

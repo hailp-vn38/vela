@@ -9,6 +9,7 @@ cmake --build build-test -j"$(getconf _NPROCESSORS_ONLN)" >build-test/build.log 
 ./build-test/test_mcp
 ./build-test/test_weather
 ./build-test/test_countdown
+./build-test/test_reminder
 ./build-test/test_lunar
 ./build-test/test_wake_word
 PORT=${PORT:-18473}
