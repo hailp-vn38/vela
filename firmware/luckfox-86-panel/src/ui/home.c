@@ -4,6 +4,7 @@
 #include "apps.h"
 #include "home.h"
 #include "home_data.h"
+#include "lunar.h"
 #include "pano.h"
 #include "pins.h"
 #include "screens.h"
@@ -12,7 +13,7 @@
 #include "voice.h"
 #include "widgets.h"
 
-static lv_obj_t *wifi_icon, *wifi_name, *temp_lbl, *sky_lbl, *mic_btn, *time_lbl, *date_lbl;
+static lv_obj_t *wifi_icon, *wifi_name, *temp_lbl, *sky_lbl, *mic_btn, *time_lbl, *date_lbl, *lunar_lbl;
 static lv_obj_t *track, *dot[3];
 static lv_timer_t *timer;
 static int page = PAGE_HOME;                  /* nhớ lại khi mở màn khác rồi quay về */
@@ -43,6 +44,10 @@ static void update_clock(lv_obj_t *root)
     set_text(time_lbl, known || ahead ? text : "--:--");
     lv_snprintf(text, sizeof(text), "%s, %d tháng %d", DAY[tm.tm_wday], tm.tm_mday, tm.tm_mon + 1);
     set_text(date_lbl, ahead ? home_data.forecast.text : known ? text : "");
+    date_t l = day_lunar(day_number(tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday));
+    lv_snprintf(text, sizeof(text), "%d/%d âm", l.d, l.m);
+    set_text(lunar_lbl, known && !ahead ? text : "");
+    lv_obj_align_to(lunar_lbl, date_lbl, LV_ALIGN_OUT_RIGHT_BOTTOM, 14, -2);
 
     sky_t sky = ahead ? home_data.forecast.sky : home_data.weather.on ? home_data.weather.sky : SKY_CLEAR;
     scene_t s = scene_for(known && !ahead ? tm.tm_hour : 12, sky);
@@ -90,6 +95,7 @@ static void tick(lv_timer_t *t)
 }
 
 static void open_weather(lv_event_t *e) { (void)e; weather_open(); }
+static void open_calendar(lv_event_t *e) { (void)e; if (!home_data.forecast.on) screen_open(&screen_calendar); }
 static void open_settings(lv_event_t *e) { (void)e; screen_open(&screen_settings); }
 
 /* ---- khung vuốt ---- */
@@ -168,17 +174,19 @@ static void create(lv_obj_t *screen)
     lv_obj_set_size(wifi_name, 230, FONT_BODY->line_height);
     temp_lbl = ink(text_at(root, fonts_make(42), C_TEXT, 0, 56, ""));
     sky_lbl = ink(text_at(root, FONT_BODY, C_TEXT, 0, 52, ""));
-    lv_obj_t *part[] = { temp_lbl, sky_lbl };
-    for (int i = 0; i < 2; i++) {             /* chạm nhiệt độ hoặc mô tả để mở màn thời tiết */
+    date_lbl = ink(text_at(root, FONT_TITLE, C_TEXT, 40, 304, ""));
+    lunar_lbl = ink(text_at(root, FONT_BODY, C_TEXT, 0, 304, ""));
+    lv_obj_set_style_text_opa(lunar_lbl, 217, 0);
+    lv_obj_t *part[] = { temp_lbl, sky_lbl, date_lbl, lunar_lbl };
+    for (int i = 0; i < 4; i++) {             /* chạm nhiệt độ hoặc mô tả để mở màn thời tiết, chạm ngày để mở lịch */
         lv_obj_add_flag(part[i], LV_OBJ_FLAG_CLICKABLE);
         lv_obj_set_ext_click_area(part[i], 20);
-        lv_obj_add_event_cb(part[i], open_weather, LV_EVENT_CLICKED, NULL);
+        lv_obj_add_event_cb(part[i], i < 2 ? open_weather : open_calendar, LV_EVENT_CLICKED, NULL);
     }
     mic_btn = wake_mic(root, 544);
     header_btn(root, 624, 0, "cog-outline", open_settings);
     time_lbl = ink(text_at(root, fonts_make(206), C_TEXT, 32, 246, ""));
     lv_obj_set_style_text_letter_space(time_lbl, -9, 0);
-    date_lbl = ink(text_at(root, FONT_TITLE, C_TEXT, 40, 304, ""));
     tiles_create(root);
     lv_obj_update_layout(track);
     lv_obj_scroll_to_x(track, 720 * page, LV_ANIM_OFF);

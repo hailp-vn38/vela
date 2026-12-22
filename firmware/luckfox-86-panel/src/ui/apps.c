@@ -3,12 +3,16 @@
 #include "forecast.h"
 #include "home.h"
 #include "home_data.h"
+#include "lunar.h"
 #include "screens.h"
 #include "widgets.h"
 #include <string.h>
+#include <time.h>
 
-#define COUNT 6
+#define COUNT 7
 #define WALL 222
+#define NARROW 164                            /* dãy sau có bốn nhà */
+#define GAP 11
 #define EAVES 8                               /* mái chìa ra hai bên */
 #define ROOF 66
 #define DARK 0x1a1530
@@ -18,11 +22,13 @@ typedef enum { GABLE, STEPS, ARCH, SHED } roof_t;
 static void open_music(void) { screen_open(&screen_music); }
 static void open_settings(void) { screen_open(&screen_settings); }
 static void show_home(void) { home_show(PAGE_HOME); }       /* lời nhắc nằm ngay trên màn chính */
+static void open_calendar(void) { screen_open(&screen_calendar); }
 static void open_timer(void) { screen_open(&screen_timer); }
 
 static const struct { const char *name, *icon; uint32_t wall, ink, roof; roof_t shape; void (*open)(void); } APP[COUNT] = {
     { "Nhạc", "music", 0xc23a3f, 0xfff3e2, 0x8f2730, GABLE, open_music },
     { "Thời tiết", "weather-pouring", 0x8fd3ff, DARK, 0x5b9cc7, STEPS, weather_open },
+    { "Lịch", "calendar-month", 0xff8d5c, DARK, 0xc9623a, GABLE, open_calendar },
     { "Lời nhắc", "bell", 0xffc15a, DARK, 0xd9943a, ARCH, show_home },
     { "Hẹn giờ", "timer-sand", 0x7fe0b8, DARK, 0x4b9c80, SHED, open_timer },
     { "Tin tức", "newspaper-variant", 0xfff3e2, DARK, 0xd8c3a5, GABLE, NULL },
@@ -42,9 +48,17 @@ static bool status(int i, char *text, size_t cap)
         if (home_data.weather.on) lv_snprintf(text, cap, "%d° %s", home_data.weather.temp, home_data.weather.text);
         else lv_strlcpy(text, forecast_place(text, cap) ? "Chưa có số" : "Chọn nơi", cap);
         return true;
-    case 2: lv_strlcpy(text, home_data.reminder.at, cap); return home_data.reminder.on;
-    case 3: countdown_text(countdown_next(), text, cap); return true;
-    case 4: lv_snprintf(text, cap, "%d tin mới", home_data.news.count); return home_data.news.on;
+    case 2: {
+        time_t now = time(NULL);
+        struct tm tm;
+        localtime_r(&now, &tm);
+        date_t l = day_lunar(day_number(tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday));
+        lv_snprintf(text, cap, "%d/%d âm", l.d, l.m);
+        return tm.tm_year + 1900 >= 2024;     /* chưa có giờ NTP/RTC thì chưa có lịch */
+    }
+    case 3: lv_strlcpy(text, home_data.reminder.at, cap); return home_data.reminder.on;
+    case 4: countdown_text(countdown_next(), text, cap); return true;
+    case 5: lv_snprintf(text, cap, "%d tin mới", home_data.news.count); return home_data.news.on;
     default: return true;
     }
 }
@@ -76,24 +90,25 @@ static void draw_house(lv_event_t *e)
     uint32_t c = APP[i].roof;
     lv_area_t o;
     lv_obj_get_coords(lv_event_get_target_obj(e), &o);
-    int x = o.x1 + EAVES, y = o.y1 + ROOF, right = x + WALL;
-    if (APP[i].shape == GABLE) triangle(l, x - EAVES, y, x + WALL / 2, y - ROOF, right + EAVES, y, c);
+    int x = o.x1 + EAVES, y = o.y1 + ROOF, right = o.x2 + 1 - EAVES, wall = right - x;
+    if (APP[i].shape == GABLE) triangle(l, x - EAVES, y, x + wall / 2, y - ROOF, right + EAVES, y, c);
     if (APP[i].shape == SHED) {
-        rect(l, x - EAVES, y - 24, WALL + 2 * EAVES, 24, c);
+        rect(l, x - EAVES, y - 24, wall + 2 * EAVES, 24, c);
         triangle(l, x - EAVES, y - 24, right + EAVES, y - ROOF, right + EAVES, y - 24, c);
     }
-    if (APP[i].shape == STEPS) for (int k = 0; k < 3; k++) rect(l, x + (int[]){ 0, 44, 82 }[k], y - 22 * (k + 1), WALL - 2 * (int[]){ 0, 44, 82 }[k], 22, c);
-    if (APP[i].shape == ARCH) {               /* cung tròn dây 222, cao 66: bán kính 126 */
+    if (APP[i].shape == STEPS) for (int k = 0; k < 3; k++) rect(l, x + (int[]){ 0, 44, 82 }[k] * wall / WALL, y - 22 * (k + 1), wall - 2 * ((int[]){ 0, 44, 82 }[k] * wall / WALL), 22, c);
+    if (APP[i].shape == ARCH) {               /* cung tròn dây rộng bằng tường, cao ROOF */
+        int r = (wall * wall / 4 + ROOF * ROOF) / (2 * ROOF);
         lv_draw_rect_dsc_t d;
         lv_draw_rect_dsc_init(&d);
         d.bg_color = lv_color_hex(c);
         d.radius = LV_RADIUS_CIRCLE;
-        lv_area_t a = { x + WALL / 2 - 126, y - ROOF, x + WALL / 2 + 125, y - ROOF + 251 }, old = l->_clip_area;
+        lv_area_t a = { x + wall / 2 - r, y - ROOF, x + wall / 2 + r - 1, y - ROOF + 2 * r - 1 }, old = l->_clip_area;
         l->_clip_area.y2 = LV_MIN(old.y2, y - 1);
         if (l->_clip_area.y1 <= l->_clip_area.y2) lv_draw_rect(l, &d, &a);
         l->_clip_area = old;
     }
-    rect(l, x, y, WALL, o.y2 - y + 1, APP[i].wall);
+    rect(l, x, y, wall, o.y2 - y + 1, APP[i].wall);
 }
 
 static void click(lv_event_t *e)
@@ -103,30 +118,31 @@ static void click(lv_event_t *e)
 }
 
 /* x, y: góc tường trái trên; bottom: chân tường */
-static void house(int i, int x, int y, int bottom, bool has_text)
+static void house(int i, int x, int y, int wall, int bottom, bool has_text)
 {
     lv_obj_t *o = lv_obj_create(street);
+    int in = EAVES + (wall < WALL ? 14 : 22); /* lề chữ */
     int foot = bottom - y + ROOF;             /* tọa độ trong object, tính từ đỉnh mái */
     lv_color_t ink = lv_color_hex(APP[i].ink);
     lv_obj_remove_style_all(o);
     lv_obj_set_pos(o, x - EAVES, y - ROOF);
-    lv_obj_set_size(o, WALL + 2 * EAVES, foot);
+    lv_obj_set_size(o, wall + 2 * EAVES, foot);
     lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_style_opa(o, LV_OPA_70, LV_STATE_PRESSED);
     lv_obj_add_event_cb(o, draw_house, LV_EVENT_DRAW_MAIN, (void *)(intptr_t)i);
     lv_obj_add_event_cb(o, click, LV_EVENT_CLICKED, (void *)(intptr_t)i);
-    lbl(o, icon_font(92), ink, EAVES + 20, ROOF + 14, icon_utf8(APP[i].icon));
-    text_at(o, fonts_make(32), ink, EAVES + 22, foot - (has_text ? 58 : 30), APP[i].name);
-    live[i] = text_at(o, fonts_make(22), ink, EAVES + 22, foot - 25, "");
+    lbl(o, icon_font(92), ink, in - 2, ROOF + 14, icon_utf8(APP[i].icon));
+    text_at(o, fonts_make(32), ink, in, foot - (has_text ? 58 : 30), APP[i].name);
+    live[i] = text_at(o, fonts_make(22), ink, in, foot - 25, "");
     lv_obj_set_style_text_opa(live[i], 204, 0);
     lv_label_set_long_mode(live[i], LV_LABEL_LONG_DOT);
-    lv_obj_set_size(live[i], WALL - 40, fonts_make(22)->line_height);
+    lv_obj_set_size(live[i], wall + 2 * EAVES - in - 8, fonts_make(22)->line_height);
 }
 
 /* Dãy trước tối đa ba nhà, còn lại đứng dãy sau; mỗi dãy canh giữa */
 static void build(int mask)
 {
-    static const int STEP[3] = { 0, 14, -8 };
+    static const int STEP[4] = { 0, 14, -8, 6 };
     char text[64];
     int n = 0, k = 0;
     for (int i = 0; i < COUNT; i++) n += mask >> i & 1;
@@ -137,11 +153,11 @@ static void build(int mask)
     for (int i = 0; i < COUNT; i++) {
         if (!(mask >> i & 1)) continue;
         bool rear = k < back;
-        int col = rear ? k : k - back, cols = rear ? back : n - back;
-        int x = (720 - cols * 233 + 11) / 2 + col * 233;
+        int col = rear ? k : k - back, cols = rear ? back : n - back, wall = cols > 3 ? NARROW : WALL;
+        int x = (720 - cols * (wall + GAP) + GAP) / 2 + col * (wall + GAP);
         status(i, text, sizeof(text));
-        if (rear) house(i, x, 92 - STEP[col], 344, text[0]);
-        else house(i, x, 424 + STEP[col], 668, text[0] || i == 3);
+        if (rear) house(i, x, 92 - STEP[col], wall, 344, text[0]);
+        else house(i, x, 424 + STEP[col], wall, 668, text[0] || i == 4);
         k++;
     }
     if (!back) return;
@@ -160,7 +176,7 @@ void apps_update(void)
     for (int i = 0; i < COUNT; i++) {
         if (!live[i]) continue;
         status(i, text, sizeof(text));
-        if (i == 3 && !text[0]) lv_strcpy(text, "Chưa đặt");
+        if (i == 4 && !text[0]) lv_strcpy(text, "Chưa đặt");
         if (strcmp(text, lv_label_get_text(live[i]))) lv_label_set_text(live[i], text);
     }
 }

@@ -85,7 +85,7 @@ function count(){if($('cd')){$('cd').textContent=z(Math.floor(left/60))+':'+z(le
 function draw(){
  const c=S[fs||lt],g=SONG[si];P.classList.toggle('busy',view!='home');P.classList.toggle('athome',view=='home');P.classList.toggle('nowake',!wake);$('wk').classList.toggle('on',wake);P.style.setProperty('--song',g[2]);
  ['home','music','set'].forEach(v=>$(v).classList.toggle('on',v==view));
- scene(c);$('home').style.color=c.ink;$('time').textContent=c.t;$('date').textContent=fs?'Sáng mưa nhỏ, trưa tạnh':'Thứ ba, 22 tháng 12';$('vol').children[0].style.height=vol+'%';$('vol').children[1].textContent=vol+'%';$('bri').children[0].style.height=bri+'%';$('bri').children[1].textContent=bri+'%';$('bri').children[1].style.color=bri>86?'#1a1530':'#fff';$('deg').innerHTML=fs?c.w:`<b>${c.d}°</b>${c.w}`;
+ scene(c);$('home').style.color=c.ink;$('time').textContent=c.t;$('date').innerHTML=fs?'Sáng mưa nhỏ, trưa tạnh':'Thứ ba, 22 tháng 12<span style="font-size:24px;opacity:.85;margin-left:14px">14/11 âm</span>';$('vol').children[0].style.height=vol+'%';$('vol').children[1].textContent=vol+'%';$('bri').children[0].style.height=bri+'%';$('bri').children[1].textContent=bri+'%';$('bri').children[1].style.color=bri>86?'#1a1530':'#fff';$('deg').innerHTML=fs?c.w:`<b>${c.d}°</b>${c.w}`;
  const m=ms;$('mus').style.display=m?'':'none';$('tiles').className='a'+(m?'':' nm');
  $('mus').innerHTML=`<svg class="a" style="right:-96px;top:-4px" width="280" height="280" aria-hidden="true">${disc(140,140,138,g[2],g[3])}</svg><div class="t">${g[0]}</div><div class="s">${g[1]}</div>`;
  let h='';if(rm)h+='<div class="q" style="background:var(--amb)"><b>18:00</b><span>Uống thuốc</span></div>';

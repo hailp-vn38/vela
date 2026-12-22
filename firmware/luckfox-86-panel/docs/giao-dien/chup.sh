@@ -1,5 +1,5 @@
 #!/bin/bash
-# Xuất lại toàn bộ ảnh từ mau.html, thiet-lap-cho.html, nhac-loi.html, ba-man.html, thoi-tiet.html và hen-gio.html (cần Chrome và mạng để tải font icon). Dùng:
+# Xuất lại toàn bộ ảnh từ mau.html, thiet-lap-cho.html, nhac-loi.html, ba-man.html, thoi-tiet.html, hen-gio.html và lich.html (cần Chrome và mạng để tải font icon). Dùng:
 #   docs/giao-dien/chup.sh            tất cả
 #   docs/giao-dien/chup.sh anh/do     chỉ các ảnh có tên bắt đầu như vậy
 set -u
@@ -15,6 +15,7 @@ one() {
     case "$1" in anh/4[3-9]*|nen/doi*) page=ba-man.html ;; esac
     case "$1" in anh/4[7-9]*|anh/5*) page=thoi-tiet.html ;; esac
     case "$1" in anh/5[4-9]*|anh/6*|nen/hg-*) page=hen-gio.html ;; esac
+    case "$1" in anh/7*) page=lich.html ;; esac
     case "$1" in nen/thuyen) size=90,90 ;; nen/hg-thuyen) size=132,132 ;; nen/nl-chuong) size=264,264 ;; nen/nl-dong-ho) size=250,250 ;; nen/nl-song1) size=720,30 ;; nen/nl-song2) size=720,26 ;; nen/doi1) size=720,206 ;; nen/doi2) size=220,76 ;; esac
     out="$p.png"
     "$CHROME" --headless=new --user-data-dir="$p" --hide-scrollbars --force-device-scale-factor=1 --window-size=$size --default-background-color=00000000 \
@@ -92,6 +93,15 @@ anh/58-tam-dung t=472,Luộc%20trứng&dung
 anh/59-hai-hen-gio t=472,Luộc%20trứng;2110,Nướng%20bánh
 anh/60-ba-hen-gio t=472,Luộc%20trứng;2110,Nướng%20bánh;5025,Giặt%20đồ
 anh/61-tren-mot-gio t=5025,Giặt%20đồ
+anh/70-lich-hom-nay d=2026-12-22
+anh/71-lich-ram d=2026-12-23
+anh/72-lich-tet d=2027-2-6
+anh/73-lich-chu-nhat d=2026-12-13
+anh/74-lich-dem d=2026-12-22&dem
+anh/75-lich-thang thang
+anh/76-lich-thang-tet thang&d=2027-2-6
+anh/77-lich-thang-sau-tuan thang&d=2027-5-1
+anh/78-lich-thang-nhuan d=2025-8-7
 anh/do-chinh canh=dusk&tatwake&do
 anh/do-nhac man=music&do
 anh/do-cai-dat man=set&do

@@ -10,13 +10,14 @@
 - Ba màn vuốt ngang: [`giao-dien/ba-man.html`](giao-dien/ba-man.html), kéo thử được bằng chuột.
 - Màn thời tiết: [`giao-dien/thoi-tiet.html`](giao-dien/thoi-tiet.html), kéo thử được bằng chuột.
 - Màn hẹn giờ: [`giao-dien/hen-gio.html`](giao-dien/hen-gio.html), kéo thử được bằng chuột.
+- Màn lịch: [`giao-dien/lich.html`](giao-dien/lich.html), vuốt thử được bằng chuột.
 - Ảnh trong [`giao-dien/anh/`](giao-dien/anh) đúng tỉ lệ 1:1 với màn hình, dùng để so với ảnh chụp từ sim hoặc bo.
 - Ảnh và tài liệu lệch nhau thì theo `mau.html`. Sửa mẫu xong chạy `docs/giao-dien/chup.sh` để xuất lại ảnh.
 - Tên bài hát, lời nhắc, nhiệt độ, tên mạng trong ảnh đều là dữ liệu mẫu.
 
 ## 1. Nguyên tắc
 
-1. **Điều khiển bằng giọng nói.** Màn hình để nhìn. Ngoài màn ứng dụng, màn ghim, các màn thiết lập, màn nhắc và sóng báo lỗi, chỉ chạm được: nút cài đặt, nút quay lại, ô nhạc và ô hẹn giờ (mở màn tương ứng), nhiệt độ (mở màn thời tiết), màn thời tiết, màn hẹn giờ, các nút ở màn nhạc, các cột và ô trong Cài đặt, và nút micro khi đã tắt từ đánh thức.
+1. **Điều khiển bằng giọng nói.** Màn hình để nhìn. Ngoài màn ứng dụng, màn ghim, các màn thiết lập, màn nhắc và sóng báo lỗi, chỉ chạm được: nút cài đặt, nút quay lại, ô nhạc và ô hẹn giờ (mở màn tương ứng), nhiệt độ (mở màn thời tiết), dòng ngày (mở màn lịch), màn thời tiết, màn hẹn giờ, màn lịch, các nút ở màn nhạc, các cột và ô trong Cài đặt, và nút micro khi đã tắt từ đánh thức.
 2. **Cả màn hình trả lời bằng hình.** Lời đáp đã có giọng đọc, chữ chỉ là phụ đề nhỏ.
 3. **Orb chỉ hiện khi đang thoại**, nổi trên mọi màn, không nằm trong khung. Lúc rảnh không có Orb.
 4. **Chỉ dùng màu phẳng.** Màn 18 bit sẽ lộ sọc nếu dùng dải chuyển màu.
@@ -44,9 +45,9 @@ Màn chính ở giữa. Vuốt sang phải mở màn ứng dụng, vuốt sang t
 
 **Ứng dụng:** mỗi ứng dụng một nhà, tường ghi thông tin đang có.
 
-- Chưa có dữ liệu thì không có nhà. Thời tiết, Hẹn giờ và Cài đặt luôn có.
-- Dãy trước tối đa ba nhà, còn lại đứng dãy sau, mỗi dãy canh giữa.
-- Nhạc, Thời tiết, Hẹn giờ và Cài đặt mở màn riêng. Lời nhắc về màn chính. Tin tức chưa mở được gì.
+- Chưa có dữ liệu thì không có nhà. Thời tiết, Hẹn giờ và Cài đặt luôn có; Lịch có khi panel đã biết giờ.
+- Dãy trước tối đa ba nhà, còn lại đứng dãy sau, mỗi dãy canh giữa. Dãy sau có bốn nhà thì tường hẹp lại, từ 222 còn 164 px.
+- Nhạc, Thời tiết, Lịch, Hẹn giờ và Cài đặt mở màn riêng. Lời nhắc về màn chính. Tin tức chưa mở được gì.
 
 **Ghim:** lưới 4×4, ô 157×155.
 
@@ -106,6 +107,26 @@ Mặt nước là thời gian còn lại; con thuyền của màn chính nổi t
 - Mở từ nhà "Hẹn giờ", ô hẹn giờ ở màn chính, hoặc ô đang đếm ở màn ghim.
 - Màn chính, màn ghim, nhà "Hẹn giờ" và màn chờ hiện cái sắp reo nhất; màn chính và màn ghim ghi thêm "+1", "+2" nếu còn cái khác. Cái đang dừng chỉ hiện khi không còn cái nào chạy, và không hiện ở màn chờ.
 - Đếm theo đồng hồ chạy đều, NTP chỉnh giờ không làm lệch. Khởi động lại panel thì mất hẹn giờ.
+
+### Lịch
+
+Nửa trên là ban ngày, ghi dương lịch. Nửa dưới là ban đêm, ghi âm lịch.
+
+| Hôm nay | Ngày lễ | Ban đêm |
+| --- | --- | --- |
+| ![](giao-dien/anh/70-lich-hom-nay.png) | ![](giao-dien/anh/72-lich-tet.png) | ![](giao-dien/anh/74-lich-dem.png) |
+
+| Cả tháng | Tháng có Tết | Tháng sáu tuần |
+| --- | --- | --- |
+| ![](giao-dien/anh/75-lich-thang.png) | ![](giao-dien/anh/76-lich-thang-tet.png) | ![](giao-dien/anh/77-lich-thang-sau-tuan.png) |
+
+- Mở ra là tờ ngày hôm nay. Vuốt ngang để đổi ngày, nút "Hôm nay" để quay lại, biểu tượng lịch để xem cả tháng.
+- Chủ nhật và ngày lễ được nghỉ thì tờ lịch màu đỏ. Từ 19 giờ đến 6 giờ dùng màu tối.
+- Mặt trăng vẽ theo ngày âm: đầu tháng sáng từ mép phải, sau rằm khuyết dần từ mép phải.
+- Dòng cuối: ngày lễ của chính ngày đó (màu vàng). Không có thì điều sắp tới trong 3 ngày, rồi số ngày còn lại đến Tết nếu không quá 100, rồi ngày gần nhất.
+- Cả tháng: đĩa cam là hôm nay, đĩa đỏ là lễ được nghỉ, đĩa trăng là rằm, vòng tròn là mùng một, chấm là lễ không được nghỉ. Một ngày trùng nhiều thứ thì theo thứ tự đó. Chạm một ngày để mở tờ ngày.
+- Mở từ dòng ngày ở màn chính hoặc nhà "Lịch". Dòng ngày ở màn chính có thêm ngày âm, ví dụ "14/11 âm".
+- Âm lịch tính tại chỗ theo múi giờ 7, đúng trong khoảng 1901–2099, không cần mạng. Danh sách ngày lễ nằm ở `lunar.c`; đỏ là ngày lễ chính, không gồm nghỉ bù và các ngày nghỉ thêm được công bố từng năm.
 
 ### Nhạc, cài đặt, và khi tắt "Alexa"
 
@@ -387,6 +408,7 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 | Mức micro, mức loa cho Orb | `voice_level()` | xong |
 | Cài đặt | `settings.c` | xong, nối dữ liệu thật; Device ID và phiên bản chuyển sang màn Server |
 | Hẹn giờ | `countdown.c` (dữ liệu, tối đa ba), `timer_screen.c` | xong |
+| Lịch | `lunar.c` (âm lịch, can chi, ngày lễ), `calendar_screen.c` | xong |
 | Nhạc | `music.c` | xong, chỉ có dữ liệu demo |
 | Trả lời bằng hình | `answer.c` | xong, mới được gọi từ demo |
 | Kịch bản demo | `demo.c` | bật bằng `VELA_DEMO` |

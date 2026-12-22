@@ -18,6 +18,8 @@ static const struct { const char *name, *utf8; unsigned cp; } T[] = {
     {"blinds-open", "\xf3\xb1\x80\x91", 0xF1011},
     {"book-open-variant", "\xf3\xb1\x93\xb7", 0xF14F7},
     {"brightness-6", "\xf3\xb0\x83\x9f", 0xF00DF},
+    {"calendar-month", "\xf3\xb0\xb8\x97", 0xF0E17},
+    {"calendar-today", "\xf3\xb0\x83\xb6", 0xF00F6},
     {"car", "\xf3\xb0\x84\x8b", 0xF010B},
     {"ceiling-light", "\xf3\xb0\x9d\xa9", 0xF0769},
     {"check-circle", "\xf3\xb0\x97\xa0", 0xF05E0},
