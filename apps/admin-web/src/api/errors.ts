@@ -77,6 +77,7 @@ export function formatApiError(error: unknown): string {
     provider_runtime_unavailable: 'Runtime provider hiện không khả dụng.',
     provider_runtime_busy: 'Runtime provider đang bận; hãy thử lại sau.',
     provider_runtime_timeout: 'Runtime provider phản hồi quá lâu.',
+    provider_runtime_memory_pressure: 'Máy chủ không đủ RAM trống để nạp model; hãy giải phóng bộ nhớ rồi thử lại.',
     provider_revision_conflict: 'Provider đã thay đổi phiên bản; hãy tải lại.',
     provider_disabled: 'Provider đang bị tắt.',
     provider_config_invalid: 'Cấu hình provider không hợp lệ.',

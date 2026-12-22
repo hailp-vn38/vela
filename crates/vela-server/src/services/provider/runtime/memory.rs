@@ -197,7 +197,7 @@ impl ProbeWarnings {
     }
 }
 
-/// Reads the real machine: cgroup v2 and `/proc` on Linux, `sysinfo` on macOS.
+/// Reads the real machine: cgroup v2 and `/proc` on Linux, Mach VM counters and `sysinfo` on macOS.
 #[derive(Default)]
 pub struct OsMemoryProbe;
 
@@ -252,13 +252,43 @@ mod os {
         let mut system = System::new();
         system.refresh_memory();
         let total = system.total_memory();
-        // sysinfo reports `available_memory() == 0` on some macOS versions; used memory
-        // already counts compressed pages, so total minus used is the conservative stand-in.
-        let available = match system.available_memory() {
-            0 => total.saturating_sub(system.used_memory()),
-            reported => reported,
-        };
+        let available = available()?;
         (total > 0 && available > 0).then_some((total, available.min(total)))
+    }
+
+    /// `sysinfo` subtracts compressor pages from free and inactive pages that never contained
+    /// them, so it under-reports (down to 0) under compression. Read the counters directly.
+    fn available() -> Option<u64> {
+        // Each `mach_host_self` call adds a port reference, so one is kept for the process.
+        static HOST: std::sync::OnceLock<libc::mach_port_t> = std::sync::OnceLock::new();
+        // SAFETY: mach_host_self has no preconditions.
+        #[allow(deprecated)]
+        let host = *HOST.get_or_init(|| unsafe { libc::mach_host_self() });
+        // SAFETY: vm_statistics64 is plain integers, for which all-zero is valid.
+        let mut stat: libc::vm_statistics64 = unsafe { std::mem::zeroed() };
+        let mut count = libc::HOST_VM_INFO64_COUNT;
+        // SAFETY: `stat` is writable for `count` integers, the size the kernel is told.
+        let result = unsafe {
+            libc::host_statistics64(
+                host,
+                libc::HOST_VM_INFO64,
+                (&raw mut stat).cast(),
+                &mut count,
+            )
+        };
+        if result != libc::KERN_SUCCESS {
+            return None;
+        }
+        // SAFETY: sysconf has no preconditions.
+        let page = u64::try_from(unsafe { libc::sysconf(libc::_SC_PAGESIZE) }).ok()?;
+        Some(
+            super::macos_available_pages(
+                stat.free_count.into(),
+                stat.speculative_count.into(),
+                stat.external_page_count.into(),
+                stat.purgeable_count.into(),
+            ) * page,
+        )
     }
 
     pub fn process_rss() -> Option<u64> {
@@ -277,6 +307,13 @@ mod os {
     pub fn process_rss() -> Option<u64> {
         None
     }
+}
+
+/// Pages macOS can hand out without compressing or swapping: free, file-backed and purgeable.
+/// The kernel counts speculative pages as both free and file-backed.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn macos_available_pages(free: u64, speculative: u64, file_backed: u64, purgeable: u64) -> u64 {
+    free.saturating_sub(speculative) + file_backed + purgeable
 }
 
 /// Path of the process cgroup from the `0::<path>` line of `/proc/self/cgroup`.
@@ -414,6 +451,12 @@ mod tests {
             None,
         );
         assert_eq!(limits, Some((4 * GIB, 2 * GIB)));
+    }
+
+    #[test]
+    fn macos_available_counts_speculative_pages_once() {
+        assert_eq!(macos_available_pages(100, 30, 500, 20), 590);
+        assert_eq!(macos_available_pages(10, 30, 500, 20), 520);
     }
 
     #[test]

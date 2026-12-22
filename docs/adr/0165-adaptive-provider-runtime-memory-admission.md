@@ -23,7 +23,7 @@ Cách này có bốn vấn đề:
 
 2. **Admission xét thêm RAM đang trống thật.** Một runtime mới chỉ được admit khi thỏa cả hai điều kiện:
    - `bytes ≤ ngân sách − reserved_bytes` (sổ sách, như hiện tại);
-   - `bytes + floor + pending ≤ available_now`. `pending` là tổng reservation của các build chưa xong. `available_now` là `MemAvailable` (Linux), `memory.max − (memory.current − inactive_file)` của cgroup chứa process, hoặc RAM trống theo `sysinfo` (macOS). Trừ `inactive_file` vì `memory.current` tính cả page cache thu hồi được. `floor` mặc định là 512 MiB.
+   - `bytes + floor + pending ≤ available_now`. `pending` là tổng reservation của các build chưa xong. `available_now` là `MemAvailable` (Linux), `memory.max − (memory.current − inactive_file)` của cgroup chứa process, hoặc trang trống + file-backed + purgeable theo bộ đếm Mach VM (macOS; `sysinfo` trừ nhầm phần bộ nhớ nén nên báo thấp). Trừ `inactive_file` vì `memory.current` tính cả page cache thu hồi được. `floor` mặc định là 512 MiB.
 
    Không thỏa thì trả `MemoryPressure` như hiện tại. Probe đọc RAM chỉ đọc metadata của OS, đúng quy tắc "estimation must be cheap" đang có trong `acquire_version_until`.
 
