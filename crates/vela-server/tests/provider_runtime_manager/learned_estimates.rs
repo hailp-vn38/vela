@@ -312,7 +312,7 @@ async fn estimate_exceeded_compares_raw_measurement_to_reservation() {
     // A different fingerprint, so the reservation is again the 100 MiB default.
     builder.grow.store(120 * MIB, Ordering::SeqCst);
     drop(manager.acquire(other(2, "elsewhere")).await.unwrap());
-    assert_eq!(exceeded(&manager), 1);
+    eventually("exceeded estimate", || exceeded(&manager) == 1).await;
 }
 
 #[tokio::test]
