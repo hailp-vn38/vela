@@ -9,6 +9,7 @@ const buttonVariants = cva(
         default: 'bg-primary text-primary-foreground hover:bg-primary/90',
         secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
         outline: 'border border-input bg-background hover:bg-accent hover:text-accent-foreground',
+        danger: 'bg-danger text-background hover:bg-danger/90',
         ghost: 'hover:bg-accent hover:text-accent-foreground',
       },
       size: {

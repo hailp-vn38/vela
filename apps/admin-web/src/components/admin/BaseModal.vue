@@ -10,11 +10,14 @@ const { t } = useI18n()
 const props = withDefaults(defineProps<{
   title: string
   description?: string
+  /** Id of an element in the body that describes the dialog, when `description` is not used. */
+  describedBy?: string
   widthClass?: string
   closeDisabled?: boolean
   bodyClass?: string
 }>(), {
   description: '',
+  describedBy: undefined,
   widthClass: 'max-w-2xl',
   closeDisabled: false,
   bodyClass: 'px-5 py-5 sm:px-6',
@@ -60,7 +63,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         role="dialog"
         aria-modal="true"
         :aria-labelledby="titleId"
-        :aria-describedby="props.description ? descriptionId : undefined"
+        :aria-describedby="props.description ? descriptionId : props.describedBy"
         tabindex="-1"
         :class="['relative z-10 flex max-h-[90vh] w-full flex-col overflow-hidden rounded-xl border bg-background shadow-2xl outline-none', props.widthClass]"
       >
