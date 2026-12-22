@@ -86,7 +86,11 @@ impl ServerModelGateway {
             .write()
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = catalog
             .iter()
-            .filter(|entry| entry.supports_tag("chat") && !entry.model.trim().is_empty())
+            .filter(|entry| {
+                entry.is_configured()
+                    && entry.supports_tag("chat")
+                    && !entry.model.trim().is_empty()
+            })
             .map(|entry| ChatModel {
                 provider_ref: entry.provider_ref.clone(),
                 name: entry.name.clone(),
@@ -95,7 +99,7 @@ impl ServerModelGateway {
             .collect();
     }
 
-    /// Chat-capable providers from config and the database, with their default model.
+    /// Chat-capable providers from the database and the LLM Gateway, with their default model.
     pub(crate) fn chat_models(&self) -> Vec<ChatModel> {
         self.chat_models
             .read()

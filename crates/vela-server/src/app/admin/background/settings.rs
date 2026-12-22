@@ -1,8 +1,8 @@
 use super::*;
 use crate::services::task_flow::{
-    AgentConfigOverride, CreateCustomSubagentInput, DEFAULT_ORCHESTRATOR_PROVIDER_REF,
-    PersistedBackgroundSettings, SubagentMutationError, create_custom_subagent,
-    delete_custom_subagent, disabled_gateway_entries, find_agent_spec, is_known_provider_ref,
+    AgentConfigOverride, CreateCustomSubagentInput, PersistedBackgroundSettings,
+    SubagentMutationError, create_custom_subagent, delete_custom_subagent,
+    disabled_gateway_entries, find_agent_spec, is_known_provider_ref,
     project_agents_json_with_skills, resolve_llm_provider_catalog, save_persisted_settings, skills,
     sync_orchestrator_from_state, validate_settings_change,
 };
@@ -18,7 +18,13 @@ async fn build_settings_json(
     let enabled = settings
         .enabled
         .unwrap_or(state.config.orchestrator.enabled && runtime_ready);
-    let catalog = resolve_llm_provider_catalog(state).await;
+    let mut catalog = resolve_llm_provider_catalog(state).await;
+    // The first entry is the server default LLM, or its stand-in, which is not a choice.
+    let default_llm_provider = catalog
+        .first()
+        .filter(|p| p.is_configured())
+        .map(|p| p.provider_ref.clone());
+    catalog.retain(|p| p.is_configured());
     let disabled = match &state.database {
         Some(database) => disabled_gateway_entries(database, &state.config.orchestrator).await,
         None => Vec::new(),
@@ -26,15 +32,11 @@ async fn build_settings_json(
     let retained_refs: Vec<String> = disabled.iter().map(|p| p.provider_ref.clone()).collect();
     // A saved choice stays shown while it is in the catalog, even without the chat tag, or is a
     // disabled Gateway Model. Routing still falls back for both.
-    let valid_ref = |pref: &str| -> String {
-        if is_known_provider_ref(&catalog, &retained_refs, pref) {
-            pref.to_owned()
-        } else {
-            DEFAULT_ORCHESTRATOR_PROVIDER_REF.to_owned()
-        }
-    };
-    let orchestrator_llm_provider = valid_ref(&settings.orchestrator_llm_provider);
-    let worker_llm_provider = valid_ref(&settings.worker_llm_provider);
+    // Null means the server default LLM.
+    let shown_ref =
+        |pref: &str| is_known_provider_ref(&catalog, &retained_refs, pref).then(|| pref.to_owned());
+    let orchestrator_llm_provider = shown_ref(&settings.orchestrator_llm_provider);
+    let worker_llm_provider = shown_ref(&settings.worker_llm_provider);
     let mut llm_providers: Vec<Value> = catalog.iter().map(|p| p.to_json_summary()).collect();
     llm_providers.extend(disabled.iter().map(|p| {
         let mut summary = p.to_json_summary();
@@ -84,6 +86,7 @@ async fn build_settings_json(
         "enabled": enabled,
         "orchestrator_llm_provider": orchestrator_llm_provider,
         "worker_llm_provider": worker_llm_provider,
+        "default_llm_provider": default_llm_provider,
         "wiki_chat_llm_provider": wiki_chat_llm_provider,
         "revision": revision,
         "llm_providers": llm_providers,
@@ -111,6 +114,8 @@ pub(in crate::app::admin) async fn settings(
 #[derive(Deserialize)]
 pub(in crate::app::admin) struct SettingsUpdateInput {
     pub enabled: bool,
+    /// Absent or null keeps the saved choice; empty goes back to the server default LLM. The same
+    /// holds for `worker_llm_provider`.
     #[serde(default)]
     pub orchestrator_llm_provider: Option<String>,
     #[serde(default)]
@@ -149,16 +154,12 @@ pub(in crate::app::admin) async fn save_settings(
     let next_orchestrator_provider = input
         .orchestrator_llm_provider
         .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_owned)
+        .map(|s| s.trim().to_owned())
         .unwrap_or_else(|| current.orchestrator_llm_provider.clone());
     let next_worker_provider = input
         .worker_llm_provider
         .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_owned)
+        .map(|s| s.trim().to_owned())
         .unwrap_or_else(|| current.worker_llm_provider.clone());
     let next_wiki_chat_provider = input
         .wiki_chat_llm_provider

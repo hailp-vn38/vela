@@ -4,15 +4,21 @@ use crate::app::AppState;
 use crate::config::{OrchestratorSectionConfig, SecretString};
 
 use super::speech::append_speech_provider_group;
-use super::{ResolvedLlmProvider, default_orchestrator_provider};
+use super::{ResolvedLlmProvider, unconfigured_provider};
 
+/// Every provider agents can use. The first entry is the LLM an agent gets when the Admin web chose
+/// none for it: the server default (ADR 0171), or [`unconfigured_provider`] without a usable one.
 pub async fn resolve_llm_provider_catalog(state: &AppState) -> Vec<ResolvedLlmProvider> {
     let orch_cfg = &state.config.orchestrator;
-    let mut out = vec![default_orchestrator_provider(orch_cfg)];
+    let mut out = Vec::new();
 
-    // 2. Database LLM providers (`providers` table where `type='llm' AND enabled=1`)
+    // 1. Database LLM providers (`providers` table where `type='llm' AND enabled=1`)
     collect_db_llm_providers(state, orch_cfg, &mut out).await;
+    // 2. Enabled Gateway Models
     super::gateway_models::collect_gateway_models(state, orch_cfg, &mut out).await;
+    let default_ref =
+        crate::services::news::llm::default_provider_ref(state.database.as_deref()).await;
+    put_default_first(&mut out, &default_ref, orch_cfg);
 
     // 3–5. Database and resident TTS providers
     append_speech_provider_group(
@@ -65,6 +71,19 @@ pub async fn resolve_llm_provider_catalog(state: &AppState) -> Vec<ResolvedLlmPr
     .await;
 
     out
+}
+
+fn put_default_first(
+    out: &mut Vec<ResolvedLlmProvider>,
+    default_ref: &str,
+    orch_cfg: &OrchestratorSectionConfig,
+) {
+    let default = out
+        .iter()
+        .position(|p| p.provider_ref == default_ref && p.supports_tag("chat"))
+        .map(|index| out.remove(index))
+        .unwrap_or_else(|| unconfigured_provider(orch_cfg));
+    out.insert(0, default);
 }
 
 async fn collect_db_llm_providers(
@@ -190,3 +209,7 @@ pub(super) fn resolve_db_provider_secret(
         .filter(|s| !s.is_empty())
         .map(SecretString::new)
 }
+
+#[cfg(test)]
+#[path = "discovery_tests.rs"]
+mod tests;

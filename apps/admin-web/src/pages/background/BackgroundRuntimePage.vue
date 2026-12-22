@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/composables/useI18n'
 import { useErrorToast, useSuccessToast } from '@/composables/useNotify'
+import { missesLlmProvider } from './backgroundAgentUtils'
 
 const router = useRouter()
 const { t } = useI18n()
@@ -42,10 +43,7 @@ const dirty = computed(() => {
 
 const missingProviders = computed(() => {
   if (!settings.value) return false
-  return Boolean(
-    draftEnabled.value &&
-      (!settings.value.orchestrator_llm_provider || !settings.value.worker_llm_provider),
-  )
+  return draftEnabled.value && missesLlmProvider(settings.value, settings.value)
 })
 
 const readyToSave = computed(() => Boolean(settings.value && dirty.value && !missingProviders.value))

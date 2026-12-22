@@ -465,3 +465,14 @@ fn the_server_validates_runtime_settings_without_declared_providers() {
     let insecure = config("[runtime.edge_tts]\nws_url = \"ws://speech.example/edge\"\n");
     assert!(validate_runtime(&insecure).is_err());
 }
+
+#[test]
+fn the_orchestrator_section_rejects_llm_connection_keys() {
+    for key in ["endpoint", "api_key", "model"] {
+        let raw = format!("{key} = \"x\"");
+        assert!(
+            toml::from_str::<crate::config::OrchestratorSectionConfig>(&raw).is_err(),
+            "{key}"
+        );
+    }
+}

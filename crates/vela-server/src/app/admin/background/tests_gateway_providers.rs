@@ -13,7 +13,6 @@ use crate::{
     database::{Database, credentials::CredentialCipher, secrets::SecretResolver},
     lifecycle::RuntimeLifecycle,
     providers::ProviderSet,
-    services::task_flow::DEFAULT_ORCHESTRATOR_PROVIDER_REF,
 };
 
 const CLAUDE: &str = "gateway:cc/claude-a";
@@ -162,7 +161,7 @@ async fn a_saved_choice_that_lost_the_chat_tag_is_still_shown() {
     let fx = fixture().await;
     let codex = create(&fx, "cx/codex-b", &["chat"]).await;
     let revision = get_settings(&fx).await["revision"].as_i64().unwrap();
-    save(&fx, revision, DEFAULT_ORCHESTRATOR_PROVIDER_REF, CODEX).await;
+    save(&fx, revision, "", CODEX).await;
     fx.models
         .update(codex.id, row("cx/codex-b", true, &["vision"]))
         .await
@@ -184,15 +183,12 @@ async fn a_deleted_choice_falls_back_to_the_default() {
     let fx = fixture().await;
     let claude = create(&fx, "cc/claude-a", &["chat"]).await;
     let revision = get_settings(&fx).await["revision"].as_i64().unwrap();
-    save(&fx, revision, CLAUDE, DEFAULT_ORCHESTRATOR_PROVIDER_REF).await;
+    save(&fx, revision, CLAUDE, "").await;
     fx.models.delete(claude.id).await.unwrap();
 
     let settings = get_settings(&fx).await;
 
-    assert_eq!(
-        settings["orchestrator_llm_provider"],
-        DEFAULT_ORCHESTRATOR_PROVIDER_REF
-    );
+    assert_eq!(settings["orchestrator_llm_provider"], Value::Null);
     assert!(provider_entry(&settings, CLAUDE).is_none());
     let _ = std::fs::remove_dir_all(&fx.temp);
     fx.server.abort();
@@ -229,10 +225,7 @@ async fn a_disabled_model_stays_on_an_agent_while_routing_uses_the_default() {
         .unwrap();
 
     assert_eq!(agent["provider_ref"], CLAUDE);
-    assert_eq!(
-        agent["effective_provider_ref"],
-        DEFAULT_ORCHESTRATOR_PROVIDER_REF
-    );
+    assert_eq!(agent["effective_provider_ref"], Value::Null);
     let _ = std::fs::remove_dir_all(&fx.temp);
     fx.server.abort();
 }

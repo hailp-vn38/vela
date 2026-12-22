@@ -1,19 +1,20 @@
-//! LLM and TTS provider catalog discovery from `[orchestrator]`, the SQLite `providers` table,
-//! Gateway Models and resident TTS runtimes.
+//! LLM and TTS provider catalog discovery from the SQLite `providers` table, Gateway Models and
+//! resident TTS runtimes.
 
 mod discovery;
 mod gateway_models;
 mod resolved;
 mod speech;
 
-use crate::config::{OrchestratorSectionConfig, SecretString};
+use crate::config::OrchestratorSectionConfig;
 
-use super::DEFAULT_ORCHESTRATOR_PROVIDER_REF;
 use super::specs::{AgentSpec, find_agent_spec};
 
 pub use discovery::resolve_llm_provider_catalog;
 pub use gateway_models::{disabled_gateway_entries, gateway_model_entries};
 pub use resolved::ResolvedLlmProvider;
+
+const UNCONFIGURED_PROVIDER_REF: &str = "server:unconfigured";
 
 pub fn find_provider_by_tag<'a>(
     catalog: &'a [ResolvedLlmProvider],
@@ -40,15 +41,17 @@ pub(crate) fn agent_supports_provider(agent_id: &str, provider: &ResolvedLlmProv
     allowed.iter().any(|tag| provider.supports_tag(tag))
 }
 
-pub fn default_orchestrator_provider(cfg: &OrchestratorSectionConfig) -> ResolvedLlmProvider {
+/// Stands in for the server default LLM while the server has none that can chat. The orchestrator
+/// needs a provider for every agent; calls to this one fail as "not configured".
+pub fn unconfigured_provider(cfg: &OrchestratorSectionConfig) -> ResolvedLlmProvider {
     ResolvedLlmProvider {
-        provider_ref: DEFAULT_ORCHESTRATOR_PROVIDER_REF.to_owned(),
-        name: cfg.model.clone(),
-        source: "config",
-        adapter: "openai".to_owned(),
-        model: cfg.model.clone(),
-        base_url: cfg.endpoint.clone(),
-        api_key: (!cfg.api_key.trim().is_empty()).then(|| SecretString::new(cfg.api_key.clone())),
+        provider_ref: UNCONFIGURED_PROVIDER_REF.to_owned(),
+        name: "unconfigured".to_owned(),
+        source: "server",
+        adapter: "unavailable".to_owned(),
+        model: "unconfigured".to_owned(),
+        base_url: String::new(),
+        api_key: None,
         timeout_ms: cfg.request_timeout_ms,
         timeout_profile: None,
         first_byte_ms: None,

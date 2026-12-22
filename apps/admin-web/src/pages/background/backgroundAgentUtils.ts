@@ -2,6 +2,7 @@ import type {
   BackgroundAgentConfig,
   BackgroundAgentConfigUpdate,
   BackgroundProviderOption,
+  BackgroundSettings,
 } from '@/api/types/agent-jobs'
 
 export function providerSupportsAnyTag(
@@ -22,6 +23,18 @@ export function providerSupportsAnyTag(
     }
     return false
   })
+}
+
+/** Whether a global choice is empty while the server has no default LLM to use instead. */
+export function missesLlmProvider(
+  settings: BackgroundSettings | null,
+  choices: Pick<BackgroundSettings, 'orchestrator_llm_provider' | 'worker_llm_provider'>,
+): boolean {
+  return Boolean(
+    settings &&
+      !settings.default_llm_provider &&
+      (!choices.orchestrator_llm_provider || !choices.worker_llm_provider),
+  )
 }
 
 export function chatProviderOptions(

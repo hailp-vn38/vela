@@ -13,8 +13,8 @@ use crate::services::task_flow::skills::catalog_snapshot_blocking;
 use super::media_backend::resolve_media_tool_provider;
 use super::persistence::PersistedBackgroundSettings;
 use super::provider_catalog::{
-    ResolvedLlmProvider, agent_supports_provider, default_orchestrator_provider,
-    find_provider_by_tag, is_known_provider_ref,
+    ResolvedLlmProvider, agent_supports_provider, find_provider_by_tag, is_known_provider_ref,
+    unconfigured_provider,
 };
 use super::specs::{AGENT_SPECS, required_job_skills};
 
@@ -55,7 +55,7 @@ fn resolve_effective_agents(
     let skill_ids = &skills.ids;
     let fallback = find_provider_by_tag(catalog, "chat")
         .cloned()
-        .unwrap_or_else(|| default_orchestrator_provider(cfg));
+        .unwrap_or_else(|| unconfigured_provider(cfg));
     let find_provider = |agent_id: &str, pref: &str| -> ResolvedLlmProvider {
         catalog
             .iter()
@@ -508,6 +508,7 @@ pub fn project_agents_json_with_skills(
                     (*tool_name, resolved)
                 })
                 .collect();
+            let configured = eff.resolved_provider.is_configured();
             json!({
                 "id": eff.id,
                 "flow_id": eff.flow_id,
@@ -521,8 +522,8 @@ pub fn project_agents_json_with_skills(
                 "enabled": eff.enabled,
                 "default_enabled": super::specs::find_agent_spec(&eff.id).is_none_or(|s| s.default_enabled),
                 "provider_ref": eff.explicit_ref.as_deref().filter(|pref| in_catalog(pref)),
-                "effective_provider_ref": eff.resolved_provider.provider_ref,
-                "effective_model": eff.resolved_provider.model,
+                "effective_provider_ref": configured.then_some(&eff.resolved_provider.provider_ref),
+                "effective_model": configured.then_some(&eff.resolved_provider.model),
                 "tool_capability_tags": tool_capability_tags,
                 "tool_providers": tool_providers,
                 "effective_tool_providers": effective_tool_providers,

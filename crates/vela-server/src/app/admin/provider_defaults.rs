@@ -80,7 +80,10 @@ async fn set_default(
         .set_server_provider_default(&provider_type, &reference)
         .await
     {
-        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Ok(()) => {
+            sync_background_agents(&state, &provider_type).await;
+            StatusCode::NO_CONTENT.into_response()
+        }
         Err(cause) => common::write_error(&request, cause),
     }
 }
@@ -98,8 +101,20 @@ async fn clear_default(
         Err(response) => return response,
     };
     match database.clear_server_provider_default(&provider_type).await {
-        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Ok(()) => {
+            sync_background_agents(&state, &provider_type).await;
+            StatusCode::NO_CONTENT.into_response()
+        }
         Err(_) => unavailable(&request),
+    }
+}
+
+/// Background agents without an LLM of their own run on the default one.
+async fn sync_background_agents(state: &AppState, provider_type: &str) {
+    if provider_type == "llm"
+        && let Err(cause) = crate::services::task_flow::sync_orchestrator_from_state(state).await
+    {
+        tracing::warn!(error = %cause, "failed to reconfigure orchestrator after a default LLM change");
     }
 }
 

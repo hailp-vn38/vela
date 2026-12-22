@@ -365,6 +365,8 @@ fn start_provider_health_scheduler(state: &AppState) {
                 .filter(|agent| agent.enabled)
                 .filter_map(|agent| agent.provider_ref.clone()),
         );
+        // Empty means the server default, which is always active.
+        refs.retain(|reference| !reference.is_empty());
         refs
     });
     crate::services::provider::health::ProviderHealthScheduler::start(

@@ -7,7 +7,6 @@ use std::path::Path;
 use orchestrator::{AgentMode, SkillDocument, valid_skill_id};
 use serde::{Deserialize, Serialize};
 
-use super::DEFAULT_ORCHESTRATOR_PROVIDER_REF;
 use super::specs::{
     AGENT_SPECS, custom_subagent_flow_policy, find_agent_spec, valid_custom_subagent_id,
 };
@@ -111,10 +110,6 @@ pub(crate) fn default_true() -> bool {
 
 fn default_revision() -> i64 {
     1
-}
-
-fn default_provider_ref() -> String {
-    DEFAULT_ORCHESTRATOR_PROVIDER_REF.to_owned()
 }
 
 /// Validated view of a Custom Sub-Agent entry stored in [`PersistedBackgroundSettings::agents`].
@@ -238,9 +233,10 @@ pub struct PersistedBackgroundSettings {
     pub enabled: Option<bool>,
     #[serde(default = "default_revision")]
     pub revision: i64,
-    #[serde(default = "default_provider_ref")]
+    /// Empty uses the server default LLM, as does `worker_llm_provider`.
+    #[serde(default)]
     pub orchestrator_llm_provider: String,
-    #[serde(default = "default_provider_ref")]
+    #[serde(default)]
     pub worker_llm_provider: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wiki_chat_llm_provider: Option<String>,
@@ -253,8 +249,8 @@ impl Default for PersistedBackgroundSettings {
         Self {
             enabled: None,
             revision: 1,
-            orchestrator_llm_provider: default_provider_ref(),
-            worker_llm_provider: default_provider_ref(),
+            orchestrator_llm_provider: String::new(),
+            worker_llm_provider: String::new(),
             wiki_chat_llm_provider: None,
             agents: BTreeMap::new(),
         }

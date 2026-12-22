@@ -3,7 +3,7 @@ import type { KnowledgeCurrentState } from './knowledge-processing'
 export interface BackgroundProviderOption {
   ref: string
   name: string
-  source: 'config' | 'database' | 'gateway'
+  source: 'database' | 'gateway'
   /** A Gateway Model that is switched off: listed so a saved choice stays visible, never routed. */
   disabled?: boolean
   adapter?: string
@@ -25,8 +25,9 @@ export interface BackgroundAgentConfig {
   enabled: boolean
   default_enabled?: boolean
   provider_ref: string | null
-  effective_provider_ref: string
-  effective_model: string
+  /** Null while no LLM is available for the agent. */
+  effective_provider_ref: string | null
+  effective_model: string | null
   tool_capability_tags?: Record<string, string>
   tool_providers?: Record<string, string>
   effective_tool_providers?: Record<string, string | null>
@@ -106,14 +107,18 @@ export interface BackgroundSettings {
   wiki_chat_llm_provider?: string | null
   runtime_ready: boolean
   enabled: boolean
+  /** Null follows `default_llm_provider`, as `worker_llm_provider` does. */
   orchestrator_llm_provider: string | null
   worker_llm_provider: string | null
+  /** The server default LLM, or null when none is set or it cannot chat. */
+  default_llm_provider?: string | null
   revision: number
   agents?: BackgroundAgentConfig[]
   skills?: JobSkillSummary[]
 }
 export interface BackgroundSettingsUpdate {
   enabled: boolean
+  /** Null keeps the saved choice; '' goes back to the server default LLM. */
   orchestrator_llm_provider: string | null
   worker_llm_provider: string | null
   wiki_chat_llm_provider?: string | null

@@ -29,6 +29,11 @@ pub struct ResolvedLlmProvider {
 }
 
 impl ResolvedLlmProvider {
+    /// False only for the stand-in used while the server has no default LLM.
+    pub fn is_configured(&self) -> bool {
+        self.provider_ref != super::UNCONFIGURED_PROVIDER_REF
+    }
+
     pub fn is_tts_adapter(&self) -> bool {
         crate::providers::compiled_provider_adapter_registry()
             .get(&self.adapter)

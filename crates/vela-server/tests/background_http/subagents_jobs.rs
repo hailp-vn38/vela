@@ -255,9 +255,6 @@ enabled = true
 jwt_secret = "background-test-jwt-signing-secret-0123456789"
 [orchestrator]
 enabled = true
-endpoint = "http://127.0.0.1:9/v1"
-api_key = "test-key"
-model = "test-model"
 store_dir = "{}"
 reports_dir = "{}"
 work_dir = "{}"
@@ -488,9 +485,6 @@ enabled = true
 jwt_secret = "background-test-jwt-signing-secret-0123456789"
 [orchestrator]
 enabled = true
-endpoint = "http://127.0.0.1:9/v1"
-api_key = "test-key"
-model = "test-model"
 store_dir = "{}"
 reports_dir = "{}"
 work_dir = "{}"

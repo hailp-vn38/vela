@@ -18,11 +18,15 @@ use tokio::sync::Notify;
 
 use super::{
     AgentConfigOverride, CUSTOM_DAILY_SUBAGENT_TOOLS, CUSTOM_WIKI_SUBAGENT_TOOLS,
-    PersistedBackgroundSettings, TaskMemoryAccess, VoiceTaskSubmit, default_orchestrator_provider,
+    PersistedBackgroundSettings, ResolvedLlmProvider, TaskMemoryAccess, VoiceTaskSubmit,
     init_orchestrator, model_gateway::test_gateway::mock_gateway, project_agents_json,
+    unconfigured_provider,
 };
 use crate::{
-    config::{DatabaseConfig, MemorySectionConfig, OrchestratorSectionConfig, WikiSectionConfig},
+    config::{
+        DatabaseConfig, MemorySectionConfig, OrchestratorSectionConfig, SecretString,
+        WikiSectionConfig,
+    },
     database::{
         Database,
         devices::{DeviceInput, MemoryMode, get_device_by},
@@ -258,9 +262,6 @@ impl TaskFlow {
         let model = ScriptedModel::serve().await;
         let mut orchestrator = OrchestratorSectionConfig {
             enabled: true,
-            endpoint: model.base_url.clone(),
-            api_key: SCRIPTED_API_KEY.to_owned(),
-            model: "test-model".to_owned(),
             store_dir: root.join("orch"),
             reports_dir: root.join("reports"),
             work_dir: root.join("work"),
@@ -276,12 +277,21 @@ impl TaskFlow {
             .open()
             .unwrap();
 
+        let default_llm = ResolvedLlmProvider {
+            provider_ref: "llm_test".to_owned(),
+            adapter: "openai".to_owned(),
+            model: "test-model".to_owned(),
+            base_url: model.base_url.clone(),
+            api_key: Some(SecretString::new(SCRIPTED_API_KEY)),
+            ..unconfigured_provider(&orchestrator)
+        };
+
         let (manager, _, _) = init_orchestrator(
             Arc::new(Notify::new()),
             &orchestrator,
             &wiki,
             wiki_engine,
-            &[default_orchestrator_provider(&orchestrator)],
+            &[default_llm],
             TaskMemoryAccess {
                 core: core.clone(),
                 database: Some(database.clone()),
@@ -489,7 +499,7 @@ fn task_flow_only_daily_root_is_allowed_memory_tools() {
         prompts_dir: root.join("prompts"),
         ..Default::default()
     };
-    let catalog = vec![default_orchestrator_provider(&cfg)];
+    let catalog = vec![unconfigured_provider(&cfg)];
     let mut settings = PersistedBackgroundSettings::default();
     // An override on a built-in Sub-Agent cannot widen its tools.
     settings.agents.insert(

@@ -96,18 +96,17 @@ Database mới có Admin Password mặc định `admin`, bắt buộc đổi ở
 
 ## `[orchestrator]`
 
-Runtime tác vụ nền (Jobs). LLM ở đây độc lập với provider voice. Đặt `enabled = false` nếu chỉ chạy voice.
+Runtime tác vụ nền (Jobs). Agent nền dùng LLM chọn trên web (Jobs → Settings); chưa chọn thì dùng LLM mặc định của server ([ADR 0172](../adr/0172-background-agents-use-server-default-llm.md)). Còn khóa cũ `endpoint`, `api_key` hoặc `model` thì server báo lỗi và không khởi động. Đặt `enabled = false` nếu chỉ chạy voice.
 
 | Khóa | Mẫu | Ý nghĩa |
 | --- | --- | --- |
 | `enabled` | `true` | Bật Jobs |
-| `endpoint`, `api_key`, `model` | OpenRouter, `""`, `openai/gpt-oss-120b` | LLM OpenAI-compatible cho agent nền |
 | `store_dir`, `reports_dir`, `work_dir`, `prompts_dir` | `data/orchestrator/...` | Thư mục dữ liệu |
 | `skills_dir` | `skills` | Thư mục Skills Markdown |
 | `default_timezone` | `Asia/Ho_Chi_Minh` | Múi giờ cho lịch |
-| `context_limit_tokens` | `128000` | Ngân sách context |
-| `max_output_tokens` | `16000` | Token đầu ra tối đa |
-| `request_timeout_ms` | `120000` | Timeout mỗi request LLM |
+| `context_limit_tokens` | `128000` | Ngân sách context của runtime; cũng là giá trị dự phòng khi LLM không khai báo |
+| `max_output_tokens` | `16000` | Token đầu ra tối đa khi LLM không khai báo |
+| `request_timeout_ms` | `120000` | Timeout mỗi request khi LLM không khai báo |
 | `max_concurrent_root_runs` | `4` | Số run gốc đồng thời |
 
 ## `[device_push]`
@@ -251,11 +250,11 @@ CAM++ là runtime tích hợp, không phải provider/Template binding. Kết qu
 
 ## `[provider_runtime]` (tùy chọn)
 
-Provider Runtime Manager có giới hạn. Ngân sách bộ nhớ resident lấy từ OS: 60% giới hạn RAM của host hoặc cgroup, không vượt `max_resident_bytes` nếu có đặt. OS không đọc được thì dùng `max_resident_bytes`, không có thì 8 GiB. Admission còn từ chối khi RAM khả dụng thật không đủ, và một task nền evict runtime idle khi RAM thấp ([ADR 0165](../adr/0165-adaptive-provider-runtime-memory-admission.md)).
+Provider Runtime Manager có giới hạn. Ngân sách bộ nhớ resident lấy từ OS: 60% giới hạn RAM của host hoặc cgroup, không vượt `max_resident_bytes` nếu có đặt. OS không đọc được thì dùng `max_resident_bytes`, không có thì 8 GiB. Khi RAM khả dụng thật không đủ, admission evict runtime local idle nếu việc đó đủ bù phần thiếu, nếu không thì từ chối; và một task nền evict runtime idle khi RAM thấp ([ADR 0165](../adr/0165-adaptive-provider-runtime-memory-admission.md)).
 
 `max_parallel_loads` 1, `max_pending_loads` 8, `max_waiters` 64, `max_resident_bytes` không đặt (theo OS), `max_resources` 16, `max_version_entries` 128, `admission_timeout_ms` 5000, `startup_timeout_ms` 60000, `failure_cooldown_ms` 1000, `idle_ttl_ms` 600000.
 
-Estimate bộ nhớ của mỗi adapter không cần khai báo: adapter local dùng `default_peak_bytes_per_replica` trong registration nhân với số physical replica, adapter remote dùng 64 MiB. `[provider_runtime.estimated_peak_bytes]` là override tùy chọn theo adapter (ví dụ `campplus_sherpa` 256 MiB, `zerotts_onnx` 4 GiB, `vieneu` 4 GiB) và thắng mọi nguồn khác. Để bỏ một giá trị đã học bị sai, đặt override trong bảng này hoặc xóa dòng tương ứng trong bảng `provider_runtime_memory_estimates` rồi khởi động lại. Provider draft inference trong Studio cần manager.
+Estimate bộ nhớ của mỗi adapter không cần khai báo: adapter local dùng `default_peak_bytes_per_replica` trong registration nhân với số physical replica, adapter remote dùng 64 MiB. `[provider_runtime.estimated_peak_bytes]` là override tùy chọn theo adapter (ví dụ `campplus_sherpa` 256 MiB, `zerotts_onnx` 3 GiB, `vieneu` 3 GiB) và thắng mọi nguồn khác. Để bỏ một giá trị đã học bị sai, đặt override trong bảng này hoặc xóa dòng tương ứng trong bảng `provider_runtime_memory_estimates` rồi khởi động lại. Provider draft inference trong Studio cần manager.
 
 ## `[llm]`, `[llm.tools]`, `[agent]`
 

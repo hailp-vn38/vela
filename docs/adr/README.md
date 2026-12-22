@@ -14,7 +14,7 @@ Các quyết định kiến trúc (Architecture Decision Record) của project, 
 
 Trạng thái được trích tự động từ dòng "Status" của từng file và chuẩn hóa; khi cần chính xác, đọc dòng đó trong ADR. **Runtime hiện hành của Task, Wiki và Reminder theo [ADR 0127](0127-orchestrator-flow-task-and-wiki-runtime.md)**, thay thế phần lớn các ADR về Job/plugin cũ (0093–0126). [ADR 0166](0166-orchestrator-wiki-workspace-crates.md) và [ADR 0167](0167-autoflow-one-task-per-source.md) đã được chấp nhận để thay runtime này, chưa triển khai (hiệu lực khi mã chuyển xong).
 
-Thêm ADR mới: tạo `NNNN-tên-ngắn.md` với số kế tiếp (hiện cao nhất là 0171), có tiêu đề `# ADR NNNN — …`, dòng `Status:` và phần Decision/Consequences.
+Thêm ADR mới: tạo `NNNN-tên-ngắn.md` với số kế tiếp (hiện cao nhất là 0172), có tiêu đề `# ADR NNNN — …`, dòng `Status:` và phần Decision/Consequences.
 
 ## Nền tảng và kiến trúc
 
@@ -101,6 +101,7 @@ Thêm ADR mới: tạo `NNNN-tên-ngắn.md` với số kế tiếp (hiện cao 
 | [0169](0169-llm-gateway-crate-and-single-provider.md) | LLM Gateway là một crate và một provider; model ref `<vendor>/<model>` | Chấp nhận | Vendor `mu` và mục 8 về Muse: xem 0170 |
 | [0170](0170-remove-muse.md) | Gỡ bỏ Muse khỏi project: `cloud_worker`, trait và role chỉ Muse dùng, migration xoá dữ liệu Muse | Chấp nhận | Thay phần Muse của 0134, 0137 |
 | [0171](0171-web-managed-models-and-providers.md) | Model, provider và provider mặc định quản lý trên web; bỏ provider khỏi file config | Chấp nhận, chưa triển khai | Thay một phần 0073, 0076 |
+| [0172](0172-background-agents-use-server-default-llm.md) | Agent nền dùng LLM mặc định của server; bỏ `endpoint`, `api_key`, `model` khỏi `[orchestrator]` | Chấp nhận | Bổ sung 0171 |
 
 ## Device, enrollment, reminder, push
 

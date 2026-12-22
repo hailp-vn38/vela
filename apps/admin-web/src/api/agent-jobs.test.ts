@@ -22,7 +22,7 @@ describe('Agent Job admin clients', () => {
     vi.stubGlobal('fetch', fetch)
     await agentJobsApi.updateSettings({
       enabled: false,
-      orchestrator_llm_provider: 'orchestrator:default',
+      orchestrator_llm_provider: 'llm_default',
       worker_llm_provider: 'llm_deepseek',
       agents: {
         wiki_researcher: {

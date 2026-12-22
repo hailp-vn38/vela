@@ -306,7 +306,7 @@ async fn asr_provider_catalog_validation_and_server_asr_transcribe_backend() {
     use std::collections::BTreeMap;
 
     let cfg = OrchestratorSectionConfig::default();
-    let chat_prov = default_orchestrator_provider(&cfg);
+    let chat_prov = unconfigured_provider(&cfg);
     let tts_prov = ResolvedLlmProvider {
         provider_ref: "config:tts:vieneu".into(),
         name: "VieNeu TTS".into(),
@@ -403,12 +403,7 @@ async fn asr_provider_catalog_validation_and_server_asr_transcribe_backend() {
         },
     );
     assert_eq!(
-        validate_agent_overrides(
-            DEFAULT_ORCHESTRATOR_PROVIDER_REF,
-            DEFAULT_ORCHESTRATOR_PROVIDER_REF,
-            &bad_agents,
-            &catalog,
-        ),
+        validate_agent_overrides("", "", &bad_agents, &catalog,),
         Err("provider_capability_mismatch")
     );
 
@@ -425,19 +420,11 @@ async fn asr_provider_catalog_validation_and_server_asr_transcribe_backend() {
             ..Default::default()
         },
     );
-    assert!(
-        validate_agent_overrides(
-            DEFAULT_ORCHESTRATOR_PROVIDER_REF,
-            DEFAULT_ORCHESTRATOR_PROVIDER_REF,
-            &ok_agents,
-            &catalog,
-        )
-        .is_ok()
-    );
+    assert!(validate_agent_overrides("", "", &ok_agents, &catalog,).is_ok());
 
     let settings = PersistedBackgroundSettings {
-        orchestrator_llm_provider: DEFAULT_ORCHESTRATOR_PROVIDER_REF.into(),
-        worker_llm_provider: DEFAULT_ORCHESTRATOR_PROVIDER_REF.into(),
+        orchestrator_llm_provider: String::new(),
+        worker_llm_provider: String::new(),
         agents: ok_agents,
         ..Default::default()
     };

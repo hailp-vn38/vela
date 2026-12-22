@@ -197,9 +197,10 @@ function toolProviderEditRef(toolName: string, requiredTag: string): string | nu
 
 const fallbackProviderRef = computed(() => {
   if (!settings.value || !agentSpec.value) return null
-  return isPrimary.value
+  const chosen = isPrimary.value
     ? settings.value.orchestrator_llm_provider
     : settings.value.worker_llm_provider
+  return chosen ?? settings.value.default_llm_provider ?? null
 })
 
 const selectedProvider = computed<BackgroundProviderOption | undefined>(() => {
@@ -797,7 +798,7 @@ onBeforeUnmount(() => controller?.abort())
                 </p>
               </div>
               <Badge variant="default">
-                {{ selectedProvider?.model ?? agentSpec.effective_model }}
+                {{ selectedProvider?.model ?? agentSpec.effective_model ?? t('jobUi.unavailable') }}
               </Badge>
             </div>
 
@@ -1173,7 +1174,7 @@ onBeforeUnmount(() => controller?.abort())
                       <Badge :variant="sub.enabled ? 'success' : 'outline'">
                         {{ sub.enabled ? t('jobUi.on') : t('jobUi.off') }}
                       </Badge>
-                      <Badge variant="outline">model: {{ sub.effective_model }}</Badge>
+                      <Badge variant="outline">model: {{ sub.effective_model ?? t('jobUi.unavailable') }}</Badge>
                     </div>
                     <p class="truncate text-xs text-muted-foreground">{{ sub.description }}</p>
                   </div>

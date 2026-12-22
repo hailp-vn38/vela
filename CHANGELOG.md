@@ -11,6 +11,7 @@
 - Inference API: cảnh báo lúc khởi động khi bật `/v1` mà `llm_concurrency < 3`.
 
 ### Thay đổi
+- **Cần sửa config:** bỏ `endpoint`, `api_key`, `model` khỏi `[orchestrator]`; còn khóa này thì server không khởi động. Agent nền chưa chọn LLM trên web dùng LLM mặc định của server và đổi theo ngay, không cần restart. Xem [ADR 0172](docs/adr/0172-background-agents-use-server-default-llm.md).
 - LLM Gateway: stream đóng trước khi upstream báo xong là lỗi với mọi caller. Voice không lưu câu cụt; `/v1` trả frame lỗi trong stream, hoặc `502 upstream_error` trước byte đầu tiên và với request không stream.
 - Voice: Gateway Model có trần `first_byte`/`idle` 30 s và tổng 60 s; log `llm_stream_failed` ghi lý do cụ thể và `phase`.
 - Inference API: `/v1` dùng một chỗ `Background` của `LlmRuntime` (`429 rate_limited` khi hết chỗ, `503 model_unavailable` khi `llm_concurrency = 1`) và dừng stream khi vượt Request Limits của row. Account cần đăng nhập lại trả `503 model_unavailable`; pool cooldown trả `429` kèm `Retry-After`. Xem [Inference API](docs/api/inference-api.md).

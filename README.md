@@ -136,7 +136,7 @@ Chỉnh `config.toml` trước khi chạy:
 - Sửa `[runtime.onnx].library` theo hệ điều hành và thư viện đã cài.
 - Đặt `[api].enabled = true` và `[api].jwt_secret` ngẫu nhiên, tối thiểu 32 ký tự (khác `[auth].token` và khoá JWT của System MCP; ghi đè bằng `VOICE_ADMIN_JWT_SECRET`) để dùng Studio hoặc Admin API. `scripts/install.sh` tự sinh giá trị này. Database mới có Admin Password mặc định `admin`; Studio buộc đổi ngay lần đăng nhập đầu. Nâng cấp từ bản cũ: xem [ghi chú nâng cấp đăng nhập Admin](docs/admin-password-login-upgrade.md).
 - `[auth].token` là bearer token cho voice, độc lập với Admin Web Token và `jwt_secret`. Giá trị rỗng tắt voice bearer authentication nhưng vẫn yêu cầu Device admission.
-- Mẫu bật `[orchestrator].enabled = true`: cấu hình `endpoint`, `api_key`, `model` cho tác vụ nền. Cấu hình LLM này độc lập với provider voice mặc định. Đặt `enabled = false` nếu chỉ chạy voice.
+- Mẫu bật `[orchestrator].enabled = true`: tác vụ nền dùng LLM mặc định của server, hoặc LLM chọn ở Jobs → Settings. Đặt `enabled = false` nếu chỉ chạy voice.
 - `[wiki]`, `[wiki.mcp]`, `[memory]` và `[system_mcp]` là các phần bật riêng; không bật tất cả chỉ để khởi động voice.
 
 Database mặc định của server nằm tại `data/server/vela.db` và database của News nằm tại `data/news/news.sqlite`. Ứng dụng tự tạo thư mục cha trước khi mở các file SQLite. SQLite V1 dành cho **một process trên filesystem local**. SQLite V1 không hỗ trợ NFS/SMB hoặc nhiều process cùng ghi. Hai key cũ `database.enabled` và `database.devices.admission_enabled` không còn được chấp nhận.

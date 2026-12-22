@@ -51,8 +51,8 @@ const flowCount = computed(() => {
 const configuredDefaultsCount = computed(() => {
   if (!settings.value) return 0
   let count = 0
-  if (settings.value.orchestrator_llm_provider) count++
-  if (settings.value.worker_llm_provider) count++
+  if (settings.value.orchestrator_llm_provider || settings.value.default_llm_provider) count++
+  if (settings.value.worker_llm_provider || settings.value.default_llm_provider) count++
   return count
 })
 

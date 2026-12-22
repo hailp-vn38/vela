@@ -48,14 +48,15 @@ type SettingsFixture = BackgroundSettings & Required<Pick<BackgroundSettings, 'a
 const fixtureSettings = (): SettingsFixture => ({
   runtime_ready: true,
   enabled: true,
-  orchestrator_llm_provider: 'orchestrator:default',
-  worker_llm_provider: 'orchestrator:default',
+  orchestrator_llm_provider: null,
+  worker_llm_provider: null,
+  default_llm_provider: 'llm_default',
   revision: 1,
   llm_providers: [
     {
-      ref: 'orchestrator:default',
+      ref: 'llm_default',
       name: 'gpt-4o-mini',
-      source: 'config',
+      source: 'database',
       adapter: 'openai',
       model: 'gpt-4o-mini',
       max_tokens: 4096,
@@ -96,7 +97,7 @@ const fixtureSettings = (): SettingsFixture => ({
       mode: 'primary',
       enabled: true,
       provider_ref: null,
-      effective_provider_ref: 'orchestrator:default',
+      effective_provider_ref: 'llm_default',
       effective_model: 'gpt-4o-mini',
       steps: 15,
       default_steps: 15,
@@ -117,7 +118,7 @@ const fixtureSettings = (): SettingsFixture => ({
       mode: 'subagent',
       enabled: true,
       provider_ref: null,
-      effective_provider_ref: 'orchestrator:default',
+      effective_provider_ref: 'llm_default',
       effective_model: 'gpt-4o-mini',
       steps: 12,
       default_steps: 12,
@@ -141,7 +142,7 @@ const fixtureSettings = (): SettingsFixture => ({
       mode: 'subagent',
       enabled: true,
       provider_ref: null,
-      effective_provider_ref: 'orchestrator:default',
+      effective_provider_ref: 'llm_default',
       effective_model: 'gpt-4o-mini',
       tool_capability_tags: {
         image_create: 'image',
@@ -171,7 +172,7 @@ const fixtureSettings = (): SettingsFixture => ({
       mode: 'subagent',
       enabled: true,
       provider_ref: null,
-      effective_provider_ref: 'orchestrator:default',
+      effective_provider_ref: 'llm_default',
       effective_model: 'gpt-4o-mini',
       tool_capability_tags: {
         tts_synthesize: 'tts',
@@ -332,6 +333,36 @@ describe('Jobs Settings Hub (Variant A) & Sub-pages', () => {
     )
     expect(putCalls.length).toBe(2)
     expect(JSON.parse(String(putCalls[1]![1].body)).orchestrator_llm_provider).toBe('llm_deepseek')
+  })
+
+  it('offers the server default LLM and goes back to it', async () => {
+    requestMock.mockImplementationOnce(() =>
+      Promise.resolve({ ...fixtureSettings(), orchestrator_llm_provider: 'llm_deepseek' }),
+    )
+    const wrapper = mount(BackgroundProvidersPage)
+    await flushPromises()
+
+    const select = wrapper.get<HTMLSelectElement>('select[data-orchestrator-provider]')
+    expect(select.element.options[0]!.text).toContain('gpt-4o-mini')
+    select.element.selectedIndex = 0
+    await select.trigger('change')
+    await wrapper.get('[data-providers-save]').trigger('click')
+    await flushPromises()
+
+    const put = requestMock.mock.calls.find(
+      c => c[0] === '/api/admin/background/settings' && c[1]?.method === 'PUT',
+    )
+    expect(JSON.parse(String(put![1].body)).orchestrator_llm_provider).toBe('')
+  })
+
+  it('asks for an LLM when the server has no default', async () => {
+    requestMock.mockImplementationOnce(() =>
+      Promise.resolve({ ...fixtureSettings(), default_llm_provider: null }),
+    )
+    const wrapper = mount(BackgroundProvidersPage)
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Select both LLM providers')
   })
 
   it('renders Flow 1 (daily_root) on BackgroundAgentsPage and navigates to dedicated subagent config page on Configure', async () => {
@@ -813,7 +844,7 @@ describe('Jobs Settings Hub (Variant A) & Sub-pages', () => {
       is_builtin: false,
       enabled: true,
       provider_ref: null,
-      effective_provider_ref: 'orchestrator:default',
+      effective_provider_ref: 'llm_default',
       effective_model: 'gpt-4o-mini',
       steps: 18,
       default_steps: 20,

@@ -474,7 +474,7 @@ fn daily_root_default_prompt_is_seeded_verbatim_and_a_custom_prompt_replaces_it(
     assert!(custom.starts_with("Admin's custom root instructions."));
 
     let cfg = OrchestratorSectionConfig::default();
-    let catalog = vec![default_orchestrator_provider(&cfg)];
+    let catalog = vec![unconfigured_provider(&cfg)];
     let default_projection =
         project_agents_json(&cfg, &PersistedBackgroundSettings::default(), &catalog);
     let projected_root = default_projection
@@ -538,7 +538,7 @@ fn custom_subagents_enforce_flow_tool_boundaries_and_sync_active_subagents_promp
         skills_dir: Some(skills_dir),
         ..OrchestratorSectionConfig::default()
     };
-    let catalog = vec![default_orchestrator_provider(&cfg)];
+    let catalog = vec![unconfigured_provider(&cfg)];
 
     // 3. Configure one Flow 1 custom subagent and one Flow 2 custom subagent
     let mut settings = PersistedBackgroundSettings::default();
@@ -666,7 +666,7 @@ fn stored_muse_settings_are_dropped_on_load_without_error() {
     let loaded = load_persisted_settings(&store).expect("stored settings still load");
 
     let cfg = OrchestratorSectionConfig::default();
-    let catalog = vec![default_orchestrator_provider(&cfg)];
+    let catalog = vec![unconfigured_provider(&cfg)];
     let projected = project_agents_json(&cfg, &loaded, &catalog);
     let collector = projected
         .iter()

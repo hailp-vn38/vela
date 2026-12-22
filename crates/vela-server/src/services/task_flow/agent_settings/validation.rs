@@ -9,7 +9,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::app::AppState;
 
-use super::DEFAULT_ORCHESTRATOR_PROVIDER_REF;
 use super::media_backend::{install_server_media_runtime, update_live_media_catalog};
 use super::persistence::{
     AgentConfigOverride, PersistedBackgroundSettings, default_true, save_persisted_settings,
@@ -93,14 +92,17 @@ pub fn validate_agent_overrides_with_skills(
     skill_ids: &BTreeSet<String>,
 ) -> Result<(), &'static str> {
     let find_prov = |pref: &str| catalog.iter().find(|p| p.provider_ref == pref);
-    let Some(orch_prov) = find_prov(orchestrator_provider.trim()) else {
-        return Err("invalid_provider");
-    };
-    let Some(work_prov) = find_prov(worker_provider.trim()) else {
-        return Err("invalid_provider");
-    };
-    if !orch_prov.supports_tag("chat") || !work_prov.supports_tag("chat") {
-        return Err("provider_capability_mismatch");
+    // An empty ref means the server default LLM.
+    for pref in [orchestrator_provider.trim(), worker_provider.trim()] {
+        if pref.is_empty() {
+            continue;
+        }
+        let Some(provider) = find_prov(pref) else {
+            return Err("invalid_provider");
+        };
+        if !provider.supports_tag("chat") {
+            return Err("provider_capability_mismatch");
+        }
     }
 
     for (id, ovr) in overrides {
@@ -187,7 +189,7 @@ pub fn validate_settings_change(
     let is_unchanged = |next: &str, previous: Option<&str>| previous == Some(next);
     let global_ref = |next: &str, previous: &str| {
         if next == previous {
-            DEFAULT_ORCHESTRATOR_PROVIDER_REF.to_owned()
+            String::new()
         } else {
             next.to_owned()
         }

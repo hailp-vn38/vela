@@ -228,11 +228,8 @@ prompts_dir = "{}"
         std::fs::read_to_string(temp_root.join("prompts/wiki_curator.md")).unwrap();
     assert!(embedded_curator_prompt.contains("# Wiki Lint"));
     let llm_providers = initial["llm_providers"].as_array().unwrap();
-    assert!(
-        llm_providers
-            .iter()
-            .any(|p| p["ref"] == "orchestrator:default")
-    );
+    assert!(llm_providers.iter().all(|p| p["source"] != "server"));
+    assert_eq!(initial["orchestrator_llm_provider"], Value::Null);
     let db_entry = llm_providers
         .iter()
         .find(|p| p["ref"] == db_provider_key)
@@ -271,7 +268,7 @@ prompts_dir = "{}"
         .header("If-Match", "\"1\"")
         .json(&json!({
             "enabled": true,
-            "orchestrator_llm_provider": "orchestrator:default",
+            "orchestrator_llm_provider": "",
             "worker_llm_provider": db_provider_key,
             "agents": {
                 "wiki_researcher": {
@@ -1355,8 +1352,8 @@ skills_dir = "{}"
         .header("If-Match", "\"1\"")
         .json(&json!({
             "enabled": true,
-            "orchestrator_llm_provider": "orchestrator:default",
-            "worker_llm_provider": "orchestrator:default",
+            "orchestrator_llm_provider": "",
+            "worker_llm_provider": "",
             "agents": {
                 "wiki_researcher": {"enabled": true, "allowed_skills": ["wiki-query"]}
             }
@@ -1780,8 +1777,8 @@ prompts_dir = "{}"
         .json()
         .await
         .unwrap();
-    assert_eq!(initial["orchestrator_llm_provider"], "orchestrator:default");
-    assert_eq!(initial["worker_llm_provider"], "orchestrator:default");
+    assert_eq!(initial["orchestrator_llm_provider"], Value::Null);
+    assert_eq!(initial["worker_llm_provider"], Value::Null);
     assert_eq!(initial["wiki_chat_llm_provider"], Value::Null);
     assert_eq!(
         agent(&initial, "wiki_researcher")["provider_ref"],

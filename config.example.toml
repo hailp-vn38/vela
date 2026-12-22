@@ -373,11 +373,10 @@ acquire_timeout_secs = 10
 # 9. Orchestrator, Knowledge Wiki and Memory
 # =============================================================================
 
+# Background agents use the server default LLM, or the LLM chosen for them on the web (Jobs settings).
+# The token and timeout keys below apply when the chosen LLM sets no limit of its own.
 [orchestrator]
 enabled = true
-endpoint = "https://openrouter.ai/api/v1"
-api_key = ""
-model = "openai/gpt-oss-120b"
 store_dir = "data/orchestrator-store"
 reports_dir = "data/orchestrator/reports"
 work_dir = "data/orchestrator/work"

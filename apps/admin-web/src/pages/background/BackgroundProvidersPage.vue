@@ -19,6 +19,7 @@ import { useErrorToast, useSuccessToast } from '@/composables/useNotify'
 import {
   chatProviderOptions as filterChatProviderOptions,
   findProvider as findCatalogProvider,
+  missesLlmProvider,
 } from './backgroundAgentUtils'
 
 const router = useRouter()
@@ -57,13 +58,19 @@ const dirty = computed(() => {
   )
 })
 
+const missingProviders = computed(() => missesLlmProvider(settings.value, draft.value))
 const readyToSave = computed(() =>
-  Boolean(
-    settings.value &&
-      dirty.value &&
-      (!settings.value.enabled ||
-        (draft.value.orchestrator_llm_provider && draft.value.worker_llm_provider)),
-  ),
+  Boolean(settings.value && dirty.value && !(settings.value.enabled && missingProviders.value)),
+)
+const defaultProviderLabel = computed(() => {
+  const provider = findProvider(settings.value?.default_llm_provider)
+  return t('jobUi.serverDefaultProvider', { name: provider?.name ?? t('jobUi.serverDefaultUnset') })
+})
+const orchestratorProvider = computed(() =>
+  findProvider(draft.value.orchestrator_llm_provider || settings.value?.default_llm_provider),
+)
+const workerProvider = computed(() =>
+  findProvider(draft.value.worker_llm_provider || settings.value?.default_llm_provider),
 )
 
 async function load() {
@@ -99,8 +106,8 @@ async function save() {
   try {
     const payload: BackgroundSettingsUpdate = {
       enabled: settings.value.enabled,
-      orchestrator_llm_provider: draft.value.orchestrator_llm_provider,
-      worker_llm_provider: draft.value.worker_llm_provider,
+      orchestrator_llm_provider: draft.value.orchestrator_llm_provider ?? '',
+      worker_llm_provider: draft.value.worker_llm_provider ?? '',
     }
     const result = await agentJobsApi.updateSettings(payload, settings.value.revision)
     settings.value = {
@@ -207,7 +214,7 @@ onBeforeUnmount(() => controller?.abort())
             kind="llm"
             :options="chatProviderOptions"
             value-key="ref"
-            :placeholder="t('jobUi.chooseProvider')"
+            :placeholder="defaultProviderLabel"
             class="admin-input h-9 text-xs"
             data-input="primary"
             data-orchestrator-provider
@@ -216,31 +223,31 @@ onBeforeUnmount(() => controller?.abort())
         </label>
 
         <div class="flex flex-wrap items-center gap-1.5 text-xs">
-          <template v-if="findProvider(draft.orchestrator_llm_provider)">
-            <Badge v-if="findProvider(draft.orchestrator_llm_provider)?.model" variant="secondary">
-              model: {{ findProvider(draft.orchestrator_llm_provider)?.model }}
+          <template v-if="orchestratorProvider">
+            <Badge v-if="orchestratorProvider?.model" variant="secondary">
+              model: {{ orchestratorProvider?.model }}
             </Badge>
             <Badge
-              v-for="tag in findProvider(draft.orchestrator_llm_provider)?.tags ?? ['chat', 'reasoning']"
+              v-for="tag in orchestratorProvider?.tags ?? ['chat', 'reasoning']"
               :key="tag"
               variant="outline"
             >
               {{ tag }}
             </Badge>
             <Badge
-              v-if="findProvider(draft.orchestrator_llm_provider)?.context_limit_tokens"
+              v-if="orchestratorProvider?.context_limit_tokens"
               variant="outline"
             >
-              Context {{ findProvider(draft.orchestrator_llm_provider)?.context_limit_tokens }}
+              Context {{ orchestratorProvider?.context_limit_tokens }}
             </Badge>
-            <Badge v-if="findProvider(draft.orchestrator_llm_provider)?.max_tokens" variant="outline">
-              max_tokens: {{ findProvider(draft.orchestrator_llm_provider)?.max_tokens }}
+            <Badge v-if="orchestratorProvider?.max_tokens" variant="outline">
+              max_tokens: {{ orchestratorProvider?.max_tokens }}
             </Badge>
             <Badge
-              v-if="findProvider(draft.orchestrator_llm_provider)?.reasoning_effort"
+              v-if="orchestratorProvider?.reasoning_effort"
               variant="outline"
             >
-              reasoning: {{ findProvider(draft.orchestrator_llm_provider)?.reasoning_effort }}
+              reasoning: {{ orchestratorProvider?.reasoning_effort }}
             </Badge>
           </template>
           <template v-else>
@@ -269,7 +276,7 @@ onBeforeUnmount(() => controller?.abort())
             kind="llm"
             :options="chatProviderOptions"
             value-key="ref"
-            :placeholder="t('jobUi.chooseProvider')"
+            :placeholder="defaultProviderLabel"
             class="admin-input h-9 text-xs"
             data-input="worker"
             data-worker-provider
@@ -278,12 +285,12 @@ onBeforeUnmount(() => controller?.abort())
         </label>
 
         <div class="flex flex-wrap items-center gap-1.5 text-xs">
-          <template v-if="findProvider(draft.worker_llm_provider)">
-            <Badge v-if="findProvider(draft.worker_llm_provider)?.model" variant="secondary">
-              model: {{ findProvider(draft.worker_llm_provider)?.model }}
+          <template v-if="workerProvider">
+            <Badge v-if="workerProvider?.model" variant="secondary">
+              model: {{ workerProvider?.model }}
             </Badge>
             <Badge
-              v-for="tag in findProvider(draft.worker_llm_provider)?.tags ?? ['chat', 'reasoning']"
+              v-for="tag in workerProvider?.tags ?? ['chat', 'reasoning']"
               :key="tag"
               variant="outline"
             >
@@ -291,13 +298,13 @@ onBeforeUnmount(() => controller?.abort())
             </Badge>
             <Badge variant="outline">Provider inheritance</Badge>
             <Badge
-              v-if="findProvider(draft.worker_llm_provider)?.context_limit_tokens"
+              v-if="workerProvider?.context_limit_tokens"
               variant="outline"
             >
-              Context {{ findProvider(draft.worker_llm_provider)?.context_limit_tokens }}
+              Context {{ workerProvider?.context_limit_tokens }}
             </Badge>
-            <Badge v-if="findProvider(draft.worker_llm_provider)?.max_tokens" variant="outline">
-              max_tokens: {{ findProvider(draft.worker_llm_provider)?.max_tokens }}
+            <Badge v-if="workerProvider?.max_tokens" variant="outline">
+              max_tokens: {{ workerProvider?.max_tokens }}
             </Badge>
           </template>
           <template v-else>
@@ -317,7 +324,7 @@ onBeforeUnmount(() => controller?.abort())
           <span>{{ t('jobUi.providersInfoBanner') }}</span>
         </div>
         <p
-          v-if="settings.enabled && (!draft.orchestrator_llm_provider || !draft.worker_llm_provider)"
+          v-if="settings.enabled && missingProviders"
           class="font-medium text-warning"
         >
           {{ t('jobUi.providersRequired') }}

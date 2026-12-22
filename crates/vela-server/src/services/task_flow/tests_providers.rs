@@ -384,7 +384,7 @@ fn multi_part_video_output_becomes_one_clip_per_part() {
     // A two-part media output becomes two clips, with the duration each MP4 header reports
     // (parsed via `inspect_mp4_duration_secs`), and the assistant message is kept.
     let cfg = OrchestratorSectionConfig::default();
-    let constraints = default_orchestrator_provider(&cfg).video_constraints();
+    let constraints = unconfigured_provider(&cfg).video_constraints();
 
     let mut mvhd_10s = Vec::new();
     let mvhd_body_len = 4 + 8 + 4 + 4; // version/flags + creation/modification + timescale + duration

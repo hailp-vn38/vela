@@ -24,7 +24,7 @@ Sửa `config.toml`:
 
 File config không khai báo provider. Sau khi server chạy, vào Studio: tải model cho adapter local ở trang Models, tạo provider VAD, ASR, LLM, TTS ở trang Providers, rồi chọn provider mặc định cho từng loại ở mục *Server default providers* ([providers](guides/providers.md)).
 
-Tham chiếu từng khóa: [configuration.md](reference/configuration.md). Nếu chỉ muốn thử voice, đặt `[orchestrator].enabled = false`; để `true` thì điền `endpoint`, `api_key`, `model` cho tác vụ nền.
+Tham chiếu từng khóa: [configuration.md](reference/configuration.md). Nếu chỉ muốn thử voice, đặt `[orchestrator].enabled = false`; để `true` thì tác vụ nền dùng LLM mặc định của server, hoặc LLM chọn ở Jobs → Settings.
 
 Lưu token từ Studio cần khóa mã hóa credential. Tạo file khóa và trỏ tới nó:
 

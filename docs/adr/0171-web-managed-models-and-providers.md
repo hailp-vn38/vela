@@ -35,4 +35,4 @@ Hai nguồn provider dùng chung adapter registry, chung `provider_config::valid
 - Provider mặc định thiếu model lúc start không làm server dừng: provider đó không khả dụng và Provider Health báo thiếu model.
 - Ai xóa file model bằng tay thì provider dùng gói đó không nạp được cho tới khi tải lại trên web.
 - Nâng cấp từ bản cũ: tạo DB mới (DB cũ không được migrate), xóa `[providers]` và `[provider_defaults]` khỏi config, tạo lại provider trên web và chọn mặc định. Thư mục `models/` đã mount sẵn được nhận ngay, không phải tải lại.
-- `[orchestrator]` của background agent không thuộc ADR này.
+- LLM của background agent không thuộc ADR này; xem [ADR 0172](0172-background-agents-use-server-default-llm.md).

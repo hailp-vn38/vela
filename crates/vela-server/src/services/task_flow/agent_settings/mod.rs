@@ -24,9 +24,8 @@ pub use persistence::{
     write_agent_prompts_with_skills_dir,
 };
 pub use provider_catalog::{
-    ResolvedLlmProvider, default_orchestrator_provider, disabled_gateway_entries,
-    find_provider_by_tag, gateway_model_entries, is_known_provider_ref,
-    resolve_llm_provider_catalog,
+    ResolvedLlmProvider, disabled_gateway_entries, find_provider_by_tag, gateway_model_entries,
+    is_known_provider_ref, resolve_llm_provider_catalog, unconfigured_provider,
 };
 pub(crate) use resolution::build_agent_definitions_with_skills;
 pub use resolution::project_agents_json_with_skills;
@@ -45,5 +44,3 @@ pub use validation::{
     delete_custom_subagent, sync_orchestrator_from_state, validate_agent_overrides_with_skills,
     validate_settings_change,
 };
-
-pub const DEFAULT_ORCHESTRATOR_PROVIDER_REF: &str = "orchestrator:default";
