@@ -1,6 +1,5 @@
 #include "apps.h"
 #include "countdown.h"
-#include "demo.h"
 #include "forecast.h"
 #include "home_data.h"
 #include "lunar.h"
@@ -60,7 +59,7 @@ static bool status(int i, char *text, size_t cap)
     case 3: {
         const reminder_t *r = reminder_next();
         if (r) reminder_when(r->at, time(NULL), text, cap);
-        return r || demo_on();                /* chưa nhận được lời nhắc từ server: đừng mời đặt */
+        return true;
     }
     case 4: countdown_text(countdown_next(), text, cap); return true;
     case 5: lv_snprintf(text, cap, "%d tin mới", home_data.news.count); return home_data.news.on;

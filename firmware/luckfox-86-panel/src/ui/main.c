@@ -4,6 +4,7 @@
 #include "fonts.h"
 #include "forecast.h"
 #include "hal.h"
+#include "reminder.h"
 #include "screens.h"
 #include "setup.h"
 #include "sysinfo.h"
@@ -26,6 +27,7 @@ int main(void)
     screensaver_init();
     backlight_init();
     forecast_init();
+    if (!getenv("VELA_DEMO")) reminder_load();        /* demo có lời nhắc mẫu, không đụng tới lời nhắc thật */
     demo_init(getenv("VELA_DEMO"));
     hal_debug_init();
 

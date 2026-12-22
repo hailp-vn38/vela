@@ -1,11 +1,11 @@
 # Tool để trợ lý điều khiển panel
 
-Trạng thái ngày 22/12/2026: **đủ 12 tool đã có mã**. Đã qua `tests/run.sh`, biên dịch được cho bo, và chạy trên bản sim với server giả. **Chưa thử** với `vela-server` thật, với LLM và trên bo (mục 7).
+Trạng thái ngày 22/12/2026: **đủ 16 tool đã có mã**. Đã qua `tests/run.sh`, biên dịch được cho bo, và chạy trên bản sim với server giả. **Chưa thử** với `vela-server` thật, với LLM và trên bo (mục 7).
 
 ## 1. Kết luận
 
 - Dùng **Device MCP** đã có sẵn ở `vela-server`. Không phải sửa server.
-- Có **12 tool**: trạng thái, âm lượng, độ sáng, mở màn, nghỉ màn, hẹn giờ (3), tắt chuông, từ đánh thức, thời tiết, tra lịch âm.
+- Có **16 tool**: trạng thái, âm lượng, độ sáng, mở màn, nghỉ màn, hẹn giờ (3), lời nhắc (4), tắt chuông, từ đánh thức, thời tiết, tra lịch âm.
 - Nhạc và relay để sau vì thiếu nguồn phát và cần quyết định về an toàn.
 - Hết giờ thì kêu 7 hồi chuông, mỗi 1,5 giây một hồi, không nhỏ hơn mức âm lượng 30 %. Đang thoại thì đợi thoại xong mới kêu.
 
@@ -27,7 +27,7 @@ Trạng thái ngày 22/12/2026: **đủ 12 tool đã có mã**. Đã qua `tests/
 | Nhạc | chỉ có dữ liệu demo | Để sau: chưa có trình phát |
 | Relay 1, 2 | phần cứng có, firmware chưa dùng | Để sau (mục 8) |
 | RS485 | phần cứng có | Không: chưa biết nối với thiết bị nào |
-| Lời nhắc | server có `server_create_reminder`… | Không làm lại ở panel |
+| Lời nhắc, tối đa 16 cái, lặp lại theo thứ | `reminder_add`, `_put`, `_skip`, `_remove` | Có, không dùng `server_create_reminder`… của server |
 | Tin tức | server có dữ liệu, panel chưa nhận | Không: thuộc về server |
 | Kết thúc hội thoại | server có `handle_exit_intent` | Không làm lại |
 
@@ -42,12 +42,16 @@ Tên theo kiểu `self.*` của firmware ESP32, để cấu hình theo tên trê
 | `self.get_device_status` | không | giữ nguyên |
 | `self.audio_speaker.set_volume` | `volume` 0–100 **hoặc** `delta` −100…100 | mức màu dâng, số phần trăm |
 | `self.screen.set_brightness` | `brightness` 5–100 **hoặc** `delta` −100…100 | như trên, màu cột độ sáng |
-| `self.screen.open` | `screen`: `home`, `apps`, `pins`, `weather`, `timer`, `calendar`, `reminder` (chỉ khi đang có lời nhắc), `settings` | chuyển màn |
+| `self.screen.open` | `screen`: `home`, `apps`, `pins`, `weather`, `timer`, `calendar`, `reminder`, `settings` | chuyển màn |
 | `self.screen.sleep` | không | màn chờ, sau khi hết phiên |
 | `self.timer.start` | `seconds` 1–10800, `name` (tùy chọn) | số phút lớn, tên hẹn giờ |
 | `self.timer.update` | `id` 1–3 (tùy chọn), `add_seconds` và/hoặc `paused` | thời gian còn lại |
 | `self.timer.cancel` | `id` 1–3 (tùy chọn) hoặc `all` | giữ nguyên |
-| `self.alert.dismiss` | không | tắt màn chuông |
+| `self.reminder.create` | `text`, kèm `in_minutes` **hoặc** `time` + `date` / `repeat` | giữ nguyên |
+| `self.reminder.list` | không | giữ nguyên |
+| `self.reminder.update` | `id` (tùy chọn), `text` và/hoặc giờ như trên | giữ nguyên |
+| `self.reminder.cancel` | `id` (tùy chọn), `next_only`; hoặc `all` | giữ nguyên |
+| `self.alert.dismiss` | `snooze_minutes` 1–180 (tùy chọn) | tắt màn chuông |
 | `self.wake_word.set_enabled` | `enabled` | giữ nguyên |
 | `self.weather.get` | `day` 0–7, mặc định 0 là hôm nay | cảnh dự báo của ngày đó |
 | `self.calendar.lookup` | `date` (dương, `YYYY-MM-DD`) hoặc `lunar` (`15/7`, lần tới, không tính tháng nhuận); bỏ trống là hôm nay | giữ nguyên |
@@ -57,7 +61,7 @@ Quy ước chung:
 - **`delta`** để "to lên một chút" chỉ tốn một lần gọi. ESP32 phải hỏi trạng thái rồi mới đặt, tức thêm một vòng LLM. Truyền cả hai hoặc không truyền gì là lỗi. Kết quả vượt biên thì kẹp lại, không báo lỗi.
 - **`id` bỏ trống** thì chọn hẹn giờ duy nhất. Có từ hai cái thì trả lỗi kèm danh sách, để LLM chọn lại hoặc hỏi người dùng.
 - Không có tool liệt kê hẹn giờ: `get_device_status` đã trả về.
-- "Báo lại sau 5 phút" = `alert.dismiss` rồi `timer.start`.
+- "Báo lại sau 5 phút" = `alert.dismiss` với `snooze_minutes`.
 - Mọi thay đổi đều lưu như khi chỉnh bằng tay (`save = true`).
 
 ### Mô tả gửi cho LLM
@@ -71,10 +75,11 @@ Viết tiếng Anh như các tool sẵn có. Đây là phần quyết định LL
 | `self.screen.set_brightness` | Set the screen brightness. Pass `brightness` for an exact level, or `delta` for "brighter"/"dimmer" (use 20 when the user gives no amount). Pass exactly one. |
 | `self.screen.open` | Show a screen on the panel. Only when the user asks to see or open it. |
 | `self.screen.sleep` | Dim the panel to its clock screen once this conversation ends. Also call `handle_exit_intent` in the same turn. |
-| `self.timer.start` | Start a countdown on the panel, up to 3 hours, at most 3 at once. For "in 10 minutes" or "time my eggs". Not for a clock time or a date. |
+| `self.timer.start` | Start a countdown on the panel, up to 3 hours, at most 3 at once. For "in 10 minutes" or "time my eggs". Not for a clock time or a date: use `self.reminder.create`. |
 | `self.timer.update` | Add or remove time (`add_seconds`, may be negative), pause or resume a running timer. Omit `id` when only one timer exists. |
 | `self.timer.cancel` | Cancel a running timer, or all of them. Omit `id` when only one timer exists. To stop one that is already ringing, use `self.alert.dismiss`. |
-| `self.alert.dismiss` | Stop the timer or reminder alert that is showing now. |
+| `self.reminder.*` | xem bảng `TOOL` trong `device_tools.c` |
+| `self.alert.dismiss` | Stop the timer or reminder alert that is showing now. For "remind me again in 10 minutes", pass `snooze_minutes`. |
 | `self.wake_word.set_enabled` | Turn listening for the wake word on or off. When it is off, the user has to tap the microphone to talk. |
 | `self.weather.get` | Forecast for the place set on this panel: `day` 0 is today, up to 7 days ahead. It cannot look up other places. |
 | `self.calendar.lookup` | Convert between the solar and Vietnamese lunar calendars, with weekday, holiday and days from today. Never work out lunar dates yourself. Pass `date` for a solar date, `lunar` for the next time a lunar date occurs (Tet is 1/1), or nothing for today. |
@@ -111,6 +116,13 @@ Viết tiếng Anh như các tool sẵn có. Đây là phần quyết định LL
 | Chưa chọn nơi | `Panel chưa chọn nơi xem thời tiết.` Đồng thời mở màn chọn nơi |
 | Dự báo quá 24 giờ hoặc chưa có | `Chưa lấy được dự báo.` |
 
+### Lời nhắc
+
+- **Panel tự tính ngày.** LLM chỉ chuyển lời người dùng: `date` nhận `today`, `tomorrow`, `mon`…`sun` hoặc `YYYY-MM-DD`; `repeat` nhận `none`, `daily`, `weekdays` hoặc `mon,thu`. Không có `date` thì lấy lần tới của giờ đó. Kết quả luôn nêu đủ thứ, ngày, giờ để LLM đọc lại.
+- **`time` đổi mọi lần lặp, `in_minutes` chỉ dời lần tới.** `next_only` bỏ riêng lần tới.
+- **Đang reo vẫn nằm trong `/data/reminders`** tới khi được tắt, nên mất điện giữa chừng thì bật lại reo tiếp. Panel tắt lúc đến giờ thì bật lại cũng reo, kèm "2 giờ trước"; lỡ nhiều lần lặp thì chỉ reo lần gần nhất.
+- Panel chưa có giờ đúng hoặc không lưu được thì từ chối đặt.
+
 ## 4. Luồng gọi
 
 ```mermaid
@@ -120,7 +132,7 @@ sequenceDiagram
     participant P as Luồng phiên (session.c)
     participant U as Luồng LVGL (device_panel.c)
     S->>P: initialize, tools/list (ngay sau hello)
-    P-->>S: 12 tool, một trang
+    P-->>S: 16 tool, một trang
     L->>S: self_timer_start(600, "Luộc trứng")
     S->>P: mcp tools/call id=7
     P->>U: đặt vào hộp thư, một chỗ
@@ -149,7 +161,7 @@ sequenceDiagram
 
 Thêm tool: viết một hàm và một dòng trong bảng `TOOL` của `device_tools.c`, rồi thêm ca vào `test_device_tools.c`.
 
-Phản hồi MCP phải cấp phát theo độ dài, vì bộ đệm trong `send_text()` chỉ dành cho lệnh ngắn. Danh sách tool dưới 7 KB, dưới trần khung mặc định 64 KB của server, nên không cần phân trang.
+Phản hồi MCP phải cấp phát theo độ dài, vì bộ đệm trong `send_text()` chỉ dành cho lệnh ngắn. Danh sách tool dưới 10 KB, dưới trần khung mặc định 64 KB của server, nên không cần phân trang.
 
 ## 5. Những chỗ dễ sai
 
@@ -163,7 +175,7 @@ Phản hồi MCP phải cấp phát theo độ dài, vì bộ đệm trong `send
 
 | Việc | Vì sao |
 | --- | --- |
-| Chưa cấp quyền lời nhắc cho Agent của panel | Server đưa tool lời nhắc cho Agent có quyền mà không kiểm panel có hỗ trợ không. Panel chưa có `features.reminders` và kênh đánh thức, nên LLM sẽ hứa nhắc nhưng lúc rảnh panel không reo |
+| Không cấp quyền lời nhắc của server cho Agent của panel | LLM sẽ thấy hai bộ tool trùng việc. Lời nhắc của server không tới được panel lúc rảnh, vì panel không có `features.reminders` và kênh đánh thức |
 | Chỉ để một nguồn thời tiết | Agent có thêm tool thời tiết qua External MCP thì lời đáp có thể lệch với số trên màn hình |
 
 ## 7. Còn phải kiểm
@@ -177,7 +189,7 @@ Test đã phủ: liệt kê, gọi, tham số sai, tool lạ, kết quả muộn
 | Chuông khi đang chờ từ đánh thức | trên bo: chuông rõ tiếng, từ đánh thức vẫn nhận sau đó |
 | Thời tiết | lời đáp và màn hình cùng một số |
 
-Câu mẫu để thử chọn tool: "to lên chút", "âm lượng 30", "tối màn hình lại", "hẹn 10 phút luộc trứng", "thêm 5 phút", "còn bao lâu nữa", "hủy cái nướng bánh", "tắt chuông đi", "7 giờ sáng mai nhắc tôi" (**không** được gọi `timer.start`), "mai có mưa không", "rằm tháng bảy là ngày nào", "thời tiết Đà Lạt" (phải nói là không tra được), "mở lịch".
+Câu mẫu để thử chọn tool: "to lên chút", "âm lượng 30", "tối màn hình lại", "hẹn 10 phút luộc trứng", "thêm 5 phút", "còn bao lâu nữa", "hủy cái nướng bánh", "tắt chuông đi", "7 giờ sáng mai nhắc tôi mang ô", "ngày nào cũng nhắc uống thuốc lúc 6 giờ tối", "hôm nay khỏi nhắc uống thuốc" (`next_only`), "nhắc lại sau 10 phút" (cả bốn đều **không** được gọi `timer.start`), "mai có mưa không", "rằm tháng bảy là ngày nào", "thời tiết Đà Lạt" (phải nói là không tra được), "mở lịch".
 
 ## 8. Chưa chốt
 

@@ -1,5 +1,5 @@
 /* Màn lời nhắc: mỗi việc một dải màu tràn viền, màu theo buổi, việc gần nhất cao nhất; chuông mọc dần trong giờ cuối.
- * Chạm một dải để mở hai nút, kéo dọc khi có nhiều. Thiết kế: docs/giao-dien.md, docs/giao-dien/loi-nhac.html */
+ * Chạm một dải để mở các nút, kéo dọc khi có nhiều. Thiết kế: docs/giao-dien.md, docs/giao-dien/loi-nhac.html */
 #include "reminder.h"
 #include "scene.h"
 #include "screens.h"
@@ -21,7 +21,7 @@ typedef struct { uint32_t bg, deep, ink, sub, bell; } look_t;       /* deep: vò
 typedef struct {
     look_t look;
     int h, from, to;                          /* chiều cao đang vẽ, lúc bắt đầu và lúc xong chuyển động */
-    char clock[8], day[16], text[REMINDER_TEXT + 4];         /* text đã cắt vừa một dòng */
+    char clock[8], day[40], text[REMINDER_TEXT + 4];         /* text đã cắt vừa một dòng */
 } band_t;
 
 extern const unsigned char bell_data[];
@@ -31,7 +31,7 @@ static lv_obj_t *page, *mic_btn;
 static lv_timer_t *timer;
 static lv_draw_buf_t *bell;
 static band_t band[REMINDERS];
-static struct { int px, w, up; char left[40], text[REMINDER_TEXT + 4]; } big;       /* dải đang hiện chữ lớn; up: chuông đã mọc, 0..100 */
+static struct { int px, w, up; char left[72], text[REMINDER_TEXT + 4]; } big;       /* dải đang hiện chữ lớn; up: chuông đã mọc, 0..100 */
 static int open_i, scroll, scroll_from, scroll_to;
 static int seen_rev, seen_min;
 static bool night;
@@ -134,6 +134,11 @@ static void set_big(time_t now)
     strcpy(big.text, t);
     shorten(big.text, fits_big, room);
     reminder_left(reminder[i].at, now, big.left, sizeof(big.left));
+    if (reminder[i].days) {
+        char every[32];
+        reminder_repeat(reminder[i].days, every, sizeof(every));
+        snprintf(big.left + strlen(big.left), sizeof(big.left) - strlen(big.left), "%s%s", big.left[0] ? ", " : "", every);
+    }
 }
 
 /* Tính lại mọi thứ phụ thuộc danh sách, giờ hiện tại và dải đang mở */
@@ -150,6 +155,7 @@ static void layout(void)
         band_t *b = &band[i];
         reminder_clock(reminder[i].at, b->clock, sizeof(b->clock));
         reminder_day(reminder[i].at, now, b->day, sizeof(b->day));
+        if (reminder[i].days && i != big_band()) reminder_repeat(reminder[i].days, b->day, sizeof(b->day));      /* dải nhỏ chỉ đủ chỗ cho một thứ */
         strcpy(b->text, reminder[i].text);
         shorten(b->text, fits_row, reminder[i].gone ? 310 : 502 - (b->day[0] ? width(b->day, 26) + 20 : 0));
         b->to = target(i);
@@ -241,7 +247,14 @@ static void draw_big(lv_layer_t *l, int i, int y)
     l->_clip_area = old;
     if (i != open_i) return;
     rect(l, 0, ground, 720, ACTS, 0, mix(c->bg, c->deep, 55));
-    button(l, 24, ground + 12, 328, 88, c->ink, night ? 0x000000 : c->ink == DARK ? c->bg : DARK, "Lùi 15 phút");
+    uint32_t face = night ? 0x000000 : c->ink == DARK ? c->bg : DARK;
+    if (reminder[i].days) {
+        button(l, 24, ground + 12, 214, 88, c->ink, face, "Lùi 15 phút");
+        button(l, 253, ground + 12, 214, 88, c->bg, c->ink, "Bỏ lần này");
+        button(l, 482, ground + 12, 214, 88, c->bg, c->ink, "Bỏ hẳn");
+        return;
+    }
+    button(l, 24, ground + 12, 328, 88, c->ink, face, "Lùi 15 phút");
     button(l, 368, ground + 12, 328, 88, c->bg, c->ink, "Bỏ nhắc");
 }
 
@@ -378,8 +391,12 @@ static void tap(int x, int y)
         reminder[i].gone = 0;
         move();
     } else if (i == open_i && y >= top + band[i].h - ACTS) {
-        if (x < 360) {
+        bool repeats = reminder[i].days;
+        if (x < (repeats ? 245 : 360)) {
             open_i = reminder_postpone(i, 15 * 60);
+            settle();
+        } else if (repeats && x < 474) {
+            open_i = reminder_skip(i);
             settle();
         } else {
             reminder[i].gone = lv_tick_get() | 1;

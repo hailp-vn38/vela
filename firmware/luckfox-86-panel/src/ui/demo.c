@@ -71,7 +71,7 @@ static void demo_reminders(int n)
         tm.tm_sec = 0;
         time_t at = mktime(&tm);
         if (at <= now || (i == 2 && today.tm_hour < 21)) continue;    /* việc khuya chỉ hiện khi xem bản đêm */
-        reminder_add(at, n == 1 ? "Gọi cho mẹ hỏi chuyến xe về quê cuối tuần này" : WORK[i].text);
+        reminder_add(at, i == 0 ? EVERY_DAY : i == 3 ? 31 : 0, n == 1 ? "Gọi cho mẹ hỏi chuyến xe về quê cuối tuần này" : WORK[i].text);
     }
 }
 
@@ -226,7 +226,7 @@ void demo_init(const char *what)
     if (strstr(what, "reodai")) demo_event('d');
     else if (strstr(what, "reo")) demo_event('r');
     if (strstr(what, "hetgio")) demo_event('t');
-    if (strstr(what, "toigio")) reminder_add(time(NULL) + 3, "Uống thuốc");
+    if (strstr(what, "toigio")) reminder_add(time(NULL) + 3, 0, "Uống thuốc");
     const char *f = strstr(what, "loi");
     for (int i = f ? atoi(f + 3) : 0; i > 0; i--) demo_event('l');
     const char *scene = strstr(what, "cau");

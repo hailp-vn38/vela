@@ -46,7 +46,7 @@ Màn chính ở giữa. Vuốt sang phải mở màn ứng dụng, vuốt sang t
 
 **Ứng dụng:** mỗi ứng dụng một nhà, tường ghi thông tin đang có.
 
-- Chưa có dữ liệu thì không có nhà. Thời tiết, Hẹn giờ và Cài đặt luôn có; Lịch có khi panel đã biết giờ; Lời nhắc có khi còn việc phải nhắc.
+- Chưa có dữ liệu thì không có nhà. Thời tiết, Lời nhắc, Hẹn giờ và Cài đặt luôn có; Lịch có khi panel đã biết giờ.
 - Dãy trước tối đa ba nhà, còn lại đứng dãy sau, mỗi dãy canh giữa. Dãy sau có bốn nhà thì tường hẹp lại, từ 222 còn 164 px.
 - Nhạc, Thời tiết, Lịch, Lời nhắc, Hẹn giờ và Cài đặt mở màn riêng. Tin tức chưa mở được gì.
 
@@ -145,6 +145,7 @@ Mỗi việc là một dải màu tràn viền. Việc gần nhất cao nhất, 
 - **Chiều cao:** hai, ba việc thì dải sau cao 140; bốn việc 116; từ năm việc dải đầu 372, các dải sau 104 và kéo dọc được. Phần đầu màn 96 px đứng yên, lấy màu dải nằm sau nó.
 - **Mở một dải:** dải đầu mở cao 496, dải khác 300, còn dải đầu co lại 196. Chuyển động 220 ms.
 - **"Lùi 15 phút"** bấm được nhiều lần; lùi quá việc sau thì đổi chỗ. **"Bỏ nhắc"** để lại dải xám với nút "Hoàn tác" trong 5 giây; rời màn là bỏ hẳn.
+- **Lời nhắc lặp lại** ghi kiểu lặp ("hằng ngày", "T2 đến T6", "T2 T5") cạnh thời gian còn lại, ở dải nhỏ thì thay cho ngày. Mở ra có ba nút: "Lùi 15 phút" (chỉ lần tới), "Bỏ lần này" (sang lần sau, không hoàn tác) và "Bỏ hẳn" (hoàn tác được).
 - **Thời gian còn lại** chỉ ghi khi dưới 10 giờ.
 - **Ban đêm** từ 22h đến 6h: nền đen, chữ mang màu của buổi.
 - Không có nút thêm: đặt lời nhắc bằng giọng nói.
@@ -429,14 +430,14 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 | Mức micro, mức loa cho Orb | `voice_level()` | xong |
 | Cài đặt | `settings.c` | xong, nối dữ liệu thật; Device ID và phiên bản chuyển sang màn Server |
 | Hẹn giờ | `countdown.c` (dữ liệu, tối đa ba), `timer_screen.c` | xong |
-| Lời nhắc | `reminder.c` (dữ liệu, tối đa 16), `reminder_screen.c` | xong, chỉ có dữ liệu demo; lùi và bỏ mới đổi trên panel, chưa báo server |
+| Lời nhắc | `reminder.c` (dữ liệu, lặp lại, lưu; tối đa 16), `reminder_screen.c` | xong, lưu và reo ngay trên panel |
 | Lịch | `lunar.c` (âm lịch, can chi, ngày lễ), `calendar_screen.c` | xong |
 | Nhạc | `music.c` | xong, chỉ có dữ liệu demo |
 | Trả lời bằng hình | `answer.c` | xong, mới được gọi từ demo |
 | Kịch bản demo | `demo.c` | bật bằng `VELA_DEMO` |
 | Xin chào, mã đăng ký, xong | `setup.c`; mảnh dùng chung ở `setup_parts.c` | xong |
 | Wi-Fi, địa chỉ server | `wifi_screen.c`, `server_screen.c`, `keyboard.c` | xong |
-| Màn chờ | `screensaver.c` | xong; hẹn giờ, nhạc, lời nhắc mới có dữ liệu demo |
+| Màn chờ | `screensaver.c` | xong; nhạc mới có dữ liệu demo |
 
 `fonts_make()` nhớ tối đa 40 cỡ chữ, `icon_font()` nhớ 64 cỡ.
 
@@ -445,7 +446,7 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 | Cần hiện | Tình trạng |
 | --- | --- |
 | Giờ, ngày, tên Wi-Fi, âm lượng, độ sáng, chữ ASR và lời đáp | có sẵn |
-| Lời nhắc | server có, firmware chưa nhận. Bản đồng bộ chỉ có giờ, **không có nội dung**, và chỉ gửi trong phiên thoại |
+| Lời nhắc | xong, đặt bằng giọng nói qua [tool cho trợ lý](tool-thiet-bi.md#lời-nhắc), không dùng lời nhắc của server |
 | Thời tiết | xong, lấy từ Open-Meteo: `net/weather.c`, `forecast.c`, `weather_screen.c`, `place_screen.c`. Câu trả lời bằng giọng nói vẫn do server lo, có thể lệch số |
 | Hẹn giờ | đặt được ở màn hẹn giờ, màn ghim và bằng giọng nói; hết giờ có chuông |
 | Tin tức | server có, firmware chưa nhận; mới có số tin trong demo |
@@ -477,6 +478,5 @@ Chụp màn hình sim và bo: xem [phat-trien.md](phat-trien.md#chụp-màn-hìn
 | Trạng thái `VOICE_CONNECTING` | Orb màu nghe, dòng nhỏ ghi "Đang kết nối" (đang làm vậy) |
 | Lối vào màn Wi-Fi, server và chọn nơi | chạm ô Wi-Fi, ô Server, ô "Nơi ở" trong Cài đặt (đang làm vậy) |
 | Mở lại từ đánh thức khi đã tắt | nói qua nút micro, hoặc chạm ô "Alexa" trong Cài đặt (đang làm vậy) |
-| Lời nhắc thật | server tự đọc lời nhắc qua phiên thoại, nhưng panel chưa có kênh để server gọi dậy khi rảnh. Chạm tắt lúc đang đọc phải báo `reminder.played`, nếu không server sẽ nhắc lại |
 | Vuốt ngang | chưa đo trên bo; mỗi khung vẽ lại cả màn, là thao tác nặng nhất hiện nay |
 | Chữ số 440 px của màn chờ | chưa đo bộ nhớ và tốc độ vẽ trên bo; mỗi giây hẹn giờ vẽ lại hai chữ số |

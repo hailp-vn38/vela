@@ -10,7 +10,7 @@
 #include <math.h>
 #include <string.h>
 
-#define KEEP 4                                /* số cái chưa xem nhớ được; đầy thì bỏ cái cũ nhất */
+#define KEEP (REMINDERS + 4)                  /* số cái chưa xem nhớ được: mọi lời nhắc; đầy thì bỏ hẹn giờ cũ nhất */
 #define RING_MS 8000
 #define BELLS 7                               /* số hồi chuông, mỗi giây rưỡi một hồi */
 #define BELL_MS 1500
@@ -23,7 +23,7 @@ extern const unsigned char bell_data[], hourglass_data[];
 extern const size_t bell_size, hourglass_size;
 
 typedef struct { uint32_t bg, ring[3], ink, soft, icon; } look_t;      /* soft: chữ nhỏ */
-typedef struct { bool count; char at[24], text[REMINDER_TEXT]; time_t due; } item_t;
+typedef struct { bool count; int id; char at[24], text[REMINDER_TEXT]; time_t due; } item_t;         /* id: của lời nhắc; 0 = hẹn giờ, demo */
 
 /* theo thứ tự: đang reo, đã yên, ban đêm */
 static const look_t REMIND[3] = {
@@ -75,7 +75,8 @@ static void update_at(void)
     char text[64];
     if (min < 1) lv_snprintf(text, sizeof(text), "%s", it->at);
     else if (min < 60) lv_snprintf(text, sizeof(text), "%s, %d phút trước", it->at, min);
-    else lv_snprintf(text, sizeof(text), "%s, %d giờ trước", it->at, min / 60);
+    else if (min < 1440) lv_snprintf(text, sizeof(text), "%s, %d giờ trước", it->at, min / 60);
+    else lv_snprintf(text, sizeof(text), "%s, %d ngày trước", it->at, min / 1440);
     if (strcmp(lv_label_get_text(at_lbl), text)) lv_label_set_text(at_lbl, text);
 }
 
@@ -99,11 +100,18 @@ static void build(void)
     update_at();
 }
 
-static void push(bool is_count, const char *at, const char *text)
+static void forget(int i) { memmove(item + i, item + i + 1, sizeof(item[0]) * (size_t)(--count - i)); }
+
+static void push(bool is_count, int id, time_t due, const char *at, const char *text)
 {
-    if (count == KEEP) memmove(item, item + 1, sizeof(item[0]) * (size_t)--count);
+    int old = 0;
+    if (id) for (int i = count - 1; i >= 0; i--) if (item[i].id == id) forget(i);      /* chưa ai tắt mà đã tới lần lặp sau */
+    if (count == KEEP) {
+        while (item[old].id) old++;           /* lời nhắc không bao giờ chiếm hết KEEP */
+        forget(old);
+    }
     item_t *it = &item[count++];
-    *it = (item_t){ .count = is_count, .due = time(NULL) };
+    *it = (item_t){ .count = is_count, .id = id, .due = due };
     lv_strlcpy(it->at, at, sizeof(it->at));
     lv_strlcpy(it->text, text, sizeof(it->text));
     rang_at = lv_tick_get();
@@ -115,7 +123,7 @@ static void push(bool is_count, const char *at, const char *text)
     screensaver_hide();
 }
 
-void alert_reminder(const char *at, const char *text) { push(false, at, text); }
+void alert_reminder(const char *at, const char *text) { push(false, 0, time(NULL), at, text); }
 
 static void countdown_done(int i)
 {
@@ -125,15 +133,14 @@ static void countdown_done(int i)
     if (s < 60) lv_snprintf(at, sizeof(at), "Hết %d giây", s);
     else if (s < 6000 || s % 3600) lv_snprintf(at, sizeof(at), "Hết %d phút", s / 60);
     else lv_snprintf(at, sizeof(at), "Hết %d giờ", s / 3600);
-    push(true, at, countdown[i].text);
+    push(true, 0, time(NULL), at, countdown[i].text);
 }
 
-static void reminder_done(int i)
+static void ring(int i)
 {
     char at[8];
     reminder_clock(reminder[i].at, at, sizeof(at));
-    push(false, at, reminder[i].text);
-    reminder_remove(i);
+    push(false, reminder[i].id, reminder[i].at, at, reminder[i].text);
 }
 
 bool alert_active(void) { return count > 0; }
@@ -145,15 +152,30 @@ void alert_get(const char **at, const char **text, bool *is_count)
     *is_count = item[count - 1].count;
 }
 
-void alert_close(void)
+static void drop(void)
 {
     bells = 0;
-    if (!count) return;
     rang_at = lv_tick_get() - RING_MS;
     rings = 3;
     if (--count) { build(); return; }
     lv_obj_add_flag(cover, LV_OBJ_FLAG_HIDDEN);
     lv_obj_clean(cover);
+}
+
+void alert_close(void)
+{
+    if (!count) return;
+    reminder_done(item[count - 1].id);
+    drop();
+}
+
+bool alert_snooze(int minutes)
+{
+    const item_t *it = &item[count - 1];
+    if (it->id) reminder_snooze(it->id, minutes * 60);
+    else if (countdown_start(minutes * 60, it->text) < 0) return false;
+    drop();
+    return true;
 }
 
 static void tap(lv_event_t *e) { (void)e; alert_close(); }
@@ -162,7 +184,7 @@ static void tick(lv_timer_t *t)
 {
     (void)t;
     for (int i = 0; i < COUNTDOWNS; i++) if (countdown[i].on && !countdown_left(i)) countdown_done(i);
-    while (reminder_next() && reminder_next()->at <= time(NULL)) reminder_done((int)(reminder_next() - reminder));
+    for (int i = 0; i < reminder_count; i++) if (reminder_due(i, time(NULL))) ring(i);
     if (!count) return;
     if (bells && voice_get(NULL, 0) == VOICE_IDLE && lv_tick_elaps(bell_at) >= BELL_MS) {      /* đang thoại thì đợi thoại xong mới kêu */
         bells--;

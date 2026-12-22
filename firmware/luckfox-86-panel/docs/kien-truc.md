@@ -104,6 +104,7 @@ Không mở được DRM thì `hal_board.c` dùng `/dev/fb0`.
 | `/data/brightness` | độ sáng, phần trăm | 100 |
 | `/data/wake_word` | nghe từ đánh thức: 1 bật, 0 tắt | 1 |
 | `/data/idle_seconds` | số giây chờ trước màn chờ | 60 |
+| `/data/reminders` | lời nhắc, một dòng JSON | – |
 | `/data/wpa_supplicant.conf` | mạng Wi-Fi đã lưu, **có mật khẩu** | – |
 
 Bản sim ghi vào `~/.vela_<tên>`. Ghi cấu hình qua `store_set_*`: ghi file tạm, `fsync` rồi đổi tên, vì panel có thể bị cắt điện bất kỳ lúc nào.

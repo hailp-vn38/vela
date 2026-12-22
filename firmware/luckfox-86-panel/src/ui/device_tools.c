@@ -122,7 +122,6 @@ static char *open_screen(const cJSON *args)
         utf8_append(list, sizeof(list), i ? ", " : "");
         utf8_append(list, sizeof(list), SCREEN[i].id);
         if (!id || strcmp(id, SCREEN[i].id)) continue;
-        if (!strcmp(id, "reminder") && !reminder_next()) return FAIL("Panel chưa có lời nhắc nào.");      /* như màn ứng dụng: chưa có thì không mời mở */
         panel_open(id);
         return say("Đã mở %s.", SCREEN[i].name);
     }
@@ -143,6 +142,9 @@ static char *set_wake_word(const cJSON *args)
     voice_set_wake(on);
     return say(on ? "Đã bật từ đánh thức." : "Đã tắt từ đánh thức. Muốn gọi thì chạm nút micro trên màn hình.");
 }
+
+/* Nối vào câu trả lời khi thay đổi chỉ nằm trong bộ nhớ */
+static const char *unsaved(void) { return reminder_saved ? "" : " Nhưng chưa lưu được, khởi động lại panel sẽ mất thay đổi này."; }
 
 /* ---- hẹn giờ ---- */
 
@@ -242,15 +244,253 @@ static char *cancel_timer(const cJSON *args)
 
 static char *dismiss_alert(const cJSON *args)
 {
-    (void)args;
     const char *at, *text;
     char name[256] = "";
     bool count;
+    int minutes = 0;
+    arg_t later = int_arg(args, "snooze_minutes", 1, COUNTDOWN_MAX / 60, &minutes);
+    if (later == ARG_BAD) return FAIL("snooze_minutes phải là số nguyên từ 1 đến %d.", COUNTDOWN_MAX / 60);
     if (!alert_active()) return FAIL("Không có chuông nào đang hiện.");
     alert_get(&at, &text, &count);
     utf8_append(name, sizeof(name), text);
+    if (later == ARG_OK) {
+        if (!alert_snooze(minutes)) return FAIL("Đã đủ %d hẹn giờ, chưa hẹn lại được. Chuông vẫn đang hiện.", COUNTDOWNS);
+        return say("Sẽ nhắc lại \"%s\" sau %d phút.%s", name, minutes, unsaved());
+    }
     alert_close();
     return say("Đã tắt chuông \"%s\".%s", name, alert_active() ? " Còn chuông khác chưa xem." : "");
+}
+
+/* ---- lời nhắc ---- */
+
+static const char *const WEEKDAY[] = { "Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy", "Chủ nhật" };
+
+static int today(void)
+{
+    time_t t = time(NULL);
+    struct tm tm;
+    localtime_r(&t, &tm);
+    return tm.tm_year + 1900 < 2024 ? 0 : day_number(tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);     /* 0: chưa có giờ thật */
+}
+
+static int day_of(time_t t)
+{
+    struct tm tm;
+    localtime_r(&t, &tm);
+    return day_number(tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);
+}
+
+static char *parse_day(const char *s, int *day)
+{
+    int y, m, d, used = 0;
+    if (sscanf(s, "%4d-%2d-%2d%n", &y, &m, &d, &used) != 3 || s[used] || y < 1901 || y > 2099 || m < 1 || m > 12 || d < 1) return FAIL("date phải có dạng YYYY-MM-DD, từ năm 1901 đến 2099.");
+    *day = day_number(y, m, d);
+    if (day_solar(*day).d != d) return FAIL("Không có ngày %d/%d/%d.", d, m, y);
+    return NULL;
+}
+
+static int weekday(const char *s)             /* 0 = thứ hai; -1 = không phải tên thứ */
+{
+    static const char *const NAME[7] = { "mon", "tue", "wed", "thu", "fri", "sat", "sun" };
+    for (int i = 0; i < 7; i++) if (!strcmp(s, NAME[i])) return i;
+    return -1;
+}
+
+/* "none", "daily", "weekdays" hoặc "mon,thu"; -1 = sai */
+static int parse_repeat(const char *s)
+{
+    int days = 0;
+    if (!strcmp(s, "none")) return 0;
+    if (!strcmp(s, "daily")) return EVERY_DAY;
+    if (!strcmp(s, "weekdays")) return 31;
+    for (;; s++) {
+        char name[4] = "";
+        while (*s == ' ') s++;
+        snprintf(name, sizeof(name), "%s", s);
+        int d = weekday(name);
+        if (d < 0) return -1;
+        days |= 1 << d;
+        for (s += 3; *s == ' '; s++);
+        if (!*s) return days;
+        if (*s != ',') return -1;
+    }
+}
+
+static time_t time_on(int day, int clock)
+{
+    date_t d = day_solar(day);
+    struct tm tm = { .tm_year = d.y - 1900, .tm_mon = d.m - 1, .tm_mday = d.d, .tm_hour = clock / 60, .tm_min = clock % 60, .tm_isdst = -1 };
+    return mktime(&tm);
+}
+
+/* Đặt giờ cho r theo in_minutes, time, date, repeat. fresh: r mới, chưa có giờ. Trả câu báo lỗi, hoặc NULL */
+static char *when_arg(const cJSON *args, reminder_t *r, bool fresh)
+{
+    const char *clock = str_arg(args, "time"), *date = str_arg(args, "date"), *repeat = str_arg(args, "repeat");
+    int now_day = today(), day, minutes = 0, h, m, used = 0;
+    time_t now = time(NULL);
+    arg_t in = int_arg(args, "in_minutes", 1, 527040, &minutes);
+    if (!now_day) return FAIL("Panel chưa có giờ đúng nên chưa đặt được lời nhắc. Cần nối mạng để lấy giờ.");
+    if (in == ARG_BAD) return FAIL("in_minutes phải là số nguyên từ 1 đến 527040.");
+    if (in == ARG_OK) {
+        if (clock || date || repeat) return FAIL("in_minutes không đi cùng time, date hoặc repeat.");
+        r->at = now + minutes * 60;
+        return NULL;                          /* lời nhắc lặp lại: chỉ dời lần tới */
+    }
+    if (!clock && !date && !repeat) return fresh ? FAIL("Cần in_minutes hoặc time.") : NULL;
+    if (fresh && !clock) return FAIL("Cần time, dạng HH:MM. Hỏi người dùng mấy giờ.");
+    if (clock) {
+        if (sscanf(clock, "%2d:%2d%n", &h, &m, &used) != 2 || clock[used] || h < 0 || h > 23 || m < 0 || m > 59) return FAIL("time phải có dạng HH:MM, từ 00:00 đến 23:59.");
+    } else {
+        struct tm tm;                         /* chỉ đổi ngày: giữ giờ đang hẹn, cả khi đã lùi */
+        localtime_r(&r->at, &tm);
+        h = tm.tm_hour;
+        m = tm.tm_min;
+        if (r->days) { h = r->clock / 60; m = r->clock % 60; }
+    }
+    if (repeat && (r->days = parse_repeat(repeat)) < 0) return FAIL("repeat phải là none, daily, weekdays, hoặc các thứ như mon,thu.");
+    r->clock = h * 60 + m;
+    if (r->days) {
+        if (date) return FAIL("Lời nhắc lặp lại không dùng date, chỉ dùng time và repeat.");
+        r->at = reminder_after(r, now);
+        return NULL;
+    }
+    int wd = date ? weekday(date) : -1;
+    if (!date) day = fresh || r->at <= now ? now_day : day_of(r->at);
+    else if (!strcmp(date, "today")) day = now_day;
+    else if (!strcmp(date, "tomorrow")) day = now_day + 1;
+    else if (wd >= 0) day = now_day + (wd - now_day % 7 + 7) % 7;
+    else {
+        char *err = parse_day(date, &day);
+        if (err) return err;
+    }
+    r->at = time_on(day, r->clock);
+    if (r->at <= now && day == now_day && (!date || wd >= 0)) r->at = time_on(day + (wd >= 0 ? 7 : 1), r->clock);
+    if (r->at <= now) return FAIL("Giờ đó đã qua. Hỏi lại người dùng muốn nhắc lúc nào.");
+    return NULL;
+}
+
+/* "Thứ tư, 23/12/2026 lúc 07:00, hằng ngày" */
+static void reminder_time(const reminder_t *r, char *out, size_t cap)
+{
+    char clock[8], every[32];
+    int day = day_of(r->at);
+    date_t d = day_solar(day);
+    reminder_clock(r->at, clock, sizeof(clock));
+    reminder_repeat(r->days, every, sizeof(every));
+    snprintf(out, cap, "%s, %d/%d/%d lúc %s%s%s", WEEKDAY[day % 7], d.d, d.m, d.y, clock, every[0] ? ", lặp lại " : "", every);
+}
+
+static char *describe_reminder(int i)
+{
+    char when[96];
+    reminder_time(&reminder[i], when, sizeof(when));
+    return say("Lời nhắc %d \"%s\": %s.%s", reminder[i].id, reminder[i].text, when, unsaved());
+}
+
+/* Bỏ ký tự điều khiển; false = rỗng */
+static bool reminder_text(const cJSON *args, char out[REMINDER_TEXT])
+{
+    const char *given = str_arg(args, "text");
+    out[0] = 0;
+    if (given) utf8_append(out, REMINDER_TEXT, given);
+    for (char *c = out; *c; c++) if ((unsigned char)*c < ' ') *c = ' ';
+    return out[strspn(out, " ")];
+}
+
+/* Lời nhắc mà lệnh nói tới; -1 thì *err là câu báo lỗi */
+static int pick_reminder(const cJSON *args, char **err)
+{
+    int id = 0, i = -1, n = 0;
+    arg_t a = int_arg(args, "id", 1, 1000000000, &id);
+    if (a == ARG_BAD) *err = FAIL("id phải là số nguyên.");
+    else if (a == ARG_OK) {
+        i = reminder_find(id);
+        if (i >= 0 && reminder[i].gone) i = -1;
+        if (i < 0) *err = FAIL("Không có lời nhắc %d. Gọi self.reminder.list để xem id.", id);
+    } else {
+        for (int k = 0; k < reminder_count; k++) if (!reminder[k].gone) { i = k; n++; }
+        if (!n) *err = FAIL("Panel chưa có lời nhắc nào.");
+        else if (n > 1) { *err = FAIL("Có %d lời nhắc, cần id. Gọi self.reminder.list để xem.", n); i = -1; }
+    }
+    return i;
+}
+
+static char *create_reminder(const cJSON *args)
+{
+    reminder_t r = { 0 };
+    if (!reminder_text(args, r.text)) return FAIL("Cần text: nhắc việc gì.");
+    char *err = when_arg(args, &r, true);
+    if (err) return err;
+    int i = reminder_add(r.at, r.days, r.text);
+    if (i < 0) return FAIL("Đã đủ %d lời nhắc, phải bỏ bớt trước.", REMINDERS);
+    if (!reminder_saved) {
+        reminder_remove(i);
+        return FAIL("Panel không lưu được lời nhắc, chưa đặt.");
+    }
+    return describe_reminder(i);
+}
+
+static char *list_reminders(const cJSON *args)
+{
+    (void)args;
+    char s[96];
+    cJSON *o = cJSON_CreateObject(), *list;
+    if (today()) {
+        time_t now = time(NULL);
+        reminder_t clock = { .at = now };
+        reminder_time(&clock, s, sizeof(s));
+        cJSON_AddStringToObject(o, "now", s);
+    }
+    list = cJSON_AddArrayToObject(o, "reminders");
+    for (int i = 0; i < reminder_count; i++) {
+        if (reminder[i].gone) continue;
+        cJSON *t = cJSON_CreateObject();
+        reminder_time(&reminder[i], s, sizeof(s));
+        cJSON_AddNumberToObject(t, "id", reminder[i].id);
+        cJSON_AddStringToObject(t, "text", reminder[i].text);
+        cJSON_AddStringToObject(t, "when", s);
+        if (reminder[i].ringing) cJSON_AddTrueToObject(t, "ringing");
+        cJSON_AddItemToArray(list, t);
+    }
+    return print(o);
+}
+
+static char *update_reminder(const cJSON *args)
+{
+    char *err = NULL, text[REMINDER_TEXT];
+    int i = pick_reminder(args, &err);
+    if (i < 0) return err;
+    reminder_t r = reminder[i];
+    bool renamed = reminder_text(args, text);
+    if ((err = when_arg(args, &r, false))) return err;
+    if (renamed) strcpy(r.text, text);
+    if (!renamed && r.at == reminder[i].at && r.days == reminder[i].days && r.clock == reminder[i].clock) return FAIL("Cần text, in_minutes, time, date hoặc repeat khác với hiện tại.");
+    if (r.at > time(NULL)) r.ringing = false;
+    return describe_reminder(reminder_put(i, r));
+}
+
+static char *cancel_reminder(const cJSON *args)
+{
+    char *err = NULL, text[REMINDER_TEXT];
+    bool all = false, once = false;
+    int n = 0;
+    if (bool_arg(args, "all", &all) == ARG_BAD || bool_arg(args, "next_only", &once) == ARG_BAD) return FAIL("all, next_only phải là true hoặc false.");
+    if (all && once) return FAIL("Chỉ dùng một trong hai: all hoặc next_only.");
+    if (all) {
+        for (int i = reminder_count - 1; i >= 0; i--) {
+            n += !reminder[i].gone;
+            reminder_remove(i);
+        }
+        return n ? say("Đã bỏ %d lời nhắc.%s", n, unsaved()) : FAIL("Panel chưa có lời nhắc nào.");
+    }
+    int i = pick_reminder(args, &err);
+    if (i < 0) return err;
+    if (once && !reminder[i].days) return FAIL("Lời nhắc này chỉ nhắc một lần. Muốn bỏ thì gọi lại không có next_only.");
+    if (once) return describe_reminder(reminder_skip(i));
+    strcpy(text, reminder[i].text);
+    reminder_remove(i);
+    return say("Đã bỏ lời nhắc \"%s\".%s", text, unsaved());
 }
 
 /* ---- trạng thái ---- */
@@ -291,8 +531,6 @@ static char *get_status(const cJSON *args)
 }
 
 /* ---- ngày tháng, thời tiết ---- */
-
-static const char *const WEEKDAY[] = { "Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy", "Chủ nhật" };
 
 static void add_date(cJSON *o, int day)
 {
@@ -361,24 +599,15 @@ static char *get_weather(const cJSON *args)
     return print(o);
 }
 
-static int today(void)
-{
-    time_t t = time(NULL);
-    struct tm tm;
-    localtime_r(&t, &tm);
-    return tm.tm_year + 1900 < 2024 ? 0 : day_number(tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);     /* 0: chưa có giờ thật */
-}
-
 static char *look_up_day(const cJSON *args)
 {
     const char *solar = str_arg(args, "date"), *lunar = str_arg(args, "lunar");
-    int now = today(), day = now, y, m, d, used = 0;
+    int now = today(), day = now, m, d, used = 0;
     char s[48];
     if (solar && lunar) return FAIL("Chỉ dùng một trong hai: date hoặc lunar.");
     if (solar) {
-        if (sscanf(solar, "%4d-%2d-%2d%n", &y, &m, &d, &used) != 3 || solar[used] || y < 1901 || y > 2099 || m < 1 || m > 12 || d < 1) return FAIL("date phải có dạng YYYY-MM-DD, từ năm 1901 đến 2099.");
-        day = day_number(y, m, d);
-        if (day_solar(day).d != d) return FAIL("Không có ngày %d/%d/%d.", d, m, y);
+        char *err = parse_day(solar, &day);
+        if (err) return err;
     } else if (!now) return FAIL("Panel chưa có giờ đúng, cần date.");
     if (lunar) {
         if (sscanf(lunar, "%2d/%2d%n", &d, &m, &used) != 2 || lunar[used] || m < 1 || m > 12 || d < 1 || d > 30) return FAIL("lunar phải có dạng ngày/tháng âm lịch, ví dụ 15/7.");
@@ -412,6 +641,9 @@ static char *look_up_day(const cJSON *args)
 #define INT(name, min, max) "\"" name "\":{\"type\":\"integer\",\"minimum\":" #min ",\"maximum\":" #max "}"
 #define STR(name, text) "\"" name "\":{\"type\":\"string\",\"description\":\"" text "\"}"
 #define BOOL(name) "\"" name "\":{\"type\":\"boolean\"}"
+#define ANY_INT(name) "\"" name "\":{\"type\":\"integer\"}"
+#define REMINDER_WHEN INT("in_minutes", 1, 527040) "," STR("time", "24-hour HH:MM.") "," \
+    STR("date", "today, tomorrow, mon..sun, or YYYY-MM-DD. Not with repeat.") "," STR("repeat", "none, daily, weekdays, or days such as mon,thu.")
 
 static const struct { const char *name, *description, *schema; char *(*run)(const cJSON *args); } TOOL[] = {
     { "self.get_device_status",
@@ -431,7 +663,7 @@ static const struct { const char *name, *description, *schema; char *(*run)(cons
     { "self.screen.sleep", "Dim the panel to its clock screen once this conversation ends. Also call `handle_exit_intent` in the same turn.",
       OBJECT(""), sleep_screen },
     { "self.timer.start",
-      "Start a countdown on the panel, up to 3 hours, at most 3 at once. For \"in 10 minutes\" or \"time my eggs\". Not for a clock time or a date.",
+      "Start a countdown on the panel, up to 3 hours, at most 3 at once. For \"in 10 minutes\" or \"time my eggs\". Not for a clock time or a date: use `self.reminder.create`.",
       NEEDS("seconds", INT("seconds", 1, 10800) "," STR("name", "What the timer is for, in the user's words. Omit if they did not say.")), start_timer },
     { "self.timer.update",
       "Add or remove time (`add_seconds`, may be negative), pause or resume a running timer. Omit `id` when only one timer exists.",
@@ -439,7 +671,21 @@ static const struct { const char *name, *description, *schema; char *(*run)(cons
     { "self.timer.cancel",
       "Cancel a running timer, or all of them. Omit `id` when only one timer exists. To stop one that is already ringing, use `self.alert.dismiss`.",
       OBJECT(INT("id", 1, 3) "," BOOL("all")), cancel_timer },
-    { "self.alert.dismiss", "Stop the timer or reminder alert that is showing now.", OBJECT(""), dismiss_alert },
+    { "self.reminder.create",
+      "Set a reminder kept on the panel, which rings by itself even when offline. Pass `in_minutes`, or `time` with optional `date` or `repeat`. "
+      "Without `date` it is the next time that clock time comes. The panel works out dates, so pass \"tomorrow\" or \"fri\" as said. "
+      "Say the resulting day and time back to the user.",
+      NEEDS("text", STR("text", "What to remind, in the user's words, without the time.") "," REMINDER_WHEN), create_reminder },
+    { "self.reminder.list", "All reminders on the panel, with ids and times, and the panel's current time.", OBJECT(""), list_reminders },
+    { "self.reminder.update",
+      "Change a reminder's text or time. `time` moves every repeat; `in_minutes` moves only the next one. Omit `id` when only one exists.",
+      OBJECT(ANY_INT("id") "," STR("text", "New text.") "," REMINDER_WHEN), update_reminder },
+    { "self.reminder.cancel",
+      "Delete a reminder, or all of them. For a repeating one, `next_only` skips just the next time. If the user is vague about which, ask. Omit `id` when only one exists.",
+      OBJECT(ANY_INT("id") "," BOOL("next_only") "," BOOL("all")), cancel_reminder },
+    { "self.alert.dismiss",
+      "Stop the timer or reminder alert that is showing now. For \"remind me again in 10 minutes\", pass `snooze_minutes`.",
+      OBJECT(INT("snooze_minutes", 1, 180)), dismiss_alert },
     { "self.wake_word.set_enabled",
       "Turn listening for the wake word on or off. When it is off, the user has to tap the microphone to talk.",
       NEEDS("enabled", BOOL("enabled")), set_wake_word },

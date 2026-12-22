@@ -64,5 +64,6 @@ Giao thức: [websocket-protocol-v1](../../docs/reference/websocket-protocol-v1.
 - Chưa khử tiếng vọng (AEC), nên micro tắt khi loa đang phát. Muốn ngắt lời thì chạm nút.
 - Phiên tự kết thúc sau 90 giây không ai nói, để micro không mở mãi.
 - Từ đánh thức chỉ có "Alexa", model luyện bằng tiếng Anh: đọc kiểu Việt ("a lếch xa") thường không nhận. Chỉ nghe lúc rảnh, không ngắt lời được.
-- Trợ lý chưa đặt được nhắc hẹn trên panel. Chưa tự cập nhật.
+- Đặt lời nhắc bằng giọng nói cần server; đã đặt rồi thì panel tự reo, không cần mạng. Bo phải có giờ đúng: lắp pin CR1220 nếu hay mất điện cùng lúc mất mạng.
+- Chưa tự cập nhật.
 - Hệ điều hành xuất xưởng mở ADB qua mạng (cổng 5555) không cần xác thực và có mật khẩu root mặc định; firmware này không thay đổi điều đó.

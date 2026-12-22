@@ -9,7 +9,6 @@ cmake --build build-test -j"$(getconf _NPROCESSORS_ONLN)" >build-test/build.log 
 ./build-test/test_mcp
 ./build-test/test_weather
 ./build-test/test_countdown
-./build-test/test_reminder
 ./build-test/test_lunar
 ./build-test/test_wake_word
 if [ "$(uname)" = Linux ]; then ./build-test/test_pcm_board; ./build-test/test_wifi; fi      # aplay, arecord, wpa_cli giả
@@ -18,9 +17,10 @@ python3 tests/mock_server.py "$PORT" >build-test/mock.log 2>&1 &
 MOCK=$!
 HOME=$(mktemp -d); export HOME
 trap 'kill $MOCK 2>/dev/null; wait $MOCK 2>/dev/null || true; rm -rf "$HOME"' EXIT
-mkdir "$HOME/tools" "$HOME/store"           # các test có lưu file, để riêng
+mkdir "$HOME/tools" "$HOME/store" "$HOME/reminder"           # các test có lưu file, để riêng
 HOME=$HOME/tools ./build-test/test_device_tools
 HOME=$HOME/store ./build-test/test_storage
+HOME=$HOME/reminder ./build-test/test_reminder
 sleep 0.5
 VELA_SERVER=127.0.0.1:$PORT ./build-test/test_session || { cat build-test/mock.log; exit 1; }
 ! grep VIOLATION build-test/mock.log

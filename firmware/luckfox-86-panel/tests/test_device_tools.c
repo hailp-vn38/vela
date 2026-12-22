@@ -16,7 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static int fails, alerts, bright = 100, slept, from_level, to_level;
+static int fails, alerts, bright = 100, slept, snoozed, from_level, to_level;
 static char opened[16], answer[32], forecast[96];
 static bool have_place, have_weather;
 static wx_t wx;
@@ -32,6 +32,7 @@ void answer_level(const char *number, const char *label, uint32_t color, int fro
 }
 bool alert_active(void) { return alerts > 0; }
 void alert_close(void) { alerts--; }
+bool alert_snooze(int minutes) { snoozed = minutes; alerts--; return true; }
 void alert_get(const char **at, const char **text, bool *count) { *at = "Hết 10 phút"; *text = "Luộc trứng"; *count = true; }
 int backlight_get(void) { return bright; }
 void backlight_set(int pct, bool save) { (void)save; bright = pct; }
@@ -81,8 +82,8 @@ static void catalog(void)
         for (int i = 0; i < n; i++) CHECK(strcmp(names[i], names[n]));
         n++;
     }
-    CHECK(n == 12);
-    CHECK(strlen(s) < 7000);                  /* vừa một khung, không cần phân trang */
+    CHECK(n == 16);
+    CHECK(strlen(s) < 10000);                  /* vừa một khung, không cần phân trang */
     cJSON_Delete(list);
     free(s);
 }
@@ -110,11 +111,8 @@ static void screens(void)
 {
     OK("screen.open", "{\"screen\":\"calendar\"}", "màn lịch");
     CHECK(!strcmp(opened, "calendar"));
-    BAD("screen.open", "{\"screen\":\"reminder\"}", "chưa có lời nhắc");
-    reminder_add(time(NULL) + 3600, "Uống thuốc");
     OK("screen.open", "{\"screen\":\"reminder\"}", "màn lời nhắc");
     CHECK(!strcmp(opened, "reminder"));
-    reminder_remove(0);
     OK("screen.open", "{\"screen\":\"calendar\"}", "màn lịch");
     char *list = device_tools_list();
     CHECK(strstr(list, "\"enum\":[\"home\",\"apps\",\"pins\",\"weather\",\"timer\",\"calendar\",\"reminder\",\"settings\"]"));
@@ -162,11 +160,86 @@ static void timers(void)
     CHECK(!countdown_count());
 
     BAD("alert.dismiss", "{}", "Không có chuông");
+    alerts = 1;
+    BAD("alert.dismiss", "{\"snooze_minutes\":0}", "1 đến 180");
+    OK("alert.dismiss", "{\"snooze_minutes\":10}", "Sẽ nhắc lại \"Luộc trứng\" sau 10 phút.");
+    CHECK(snoozed == 10 && !alerts);
     alerts = 2;
     OK("get_device_status", "{}", "\"alert\":{\"kind\":\"timer\",\"at\":\"Hết 10 phút\",\"text\":\"Luộc trứng\"}");
     OK("alert.dismiss", "{}", "Còn chuông khác");
     OK("alert.dismiss", "{}", "Đã tắt chuông \"Luộc trứng\".");
     CHECK(!alerts);
+}
+
+static struct tm at(int i) { struct tm tm; localtime_r(&reminder[i].at, &tm); return tm; }
+
+static void reminders(void)
+{
+    time_t now = time(NULL);
+    char args[160], day[16];
+    struct tm tm;
+    BAD("reminder.cancel", "{}", "chưa có lời nhắc");
+    BAD("reminder.cancel", "{\"all\":true}", "chưa có lời nhắc");
+    BAD("reminder.create", "{\"in_minutes\":5}", "Cần text");
+    BAD("reminder.create", "{\"text\":\"x\"}", "Cần in_minutes hoặc time");
+    BAD("reminder.create", "{\"text\":\"x\",\"date\":\"tomorrow\"}", "mấy giờ");
+    BAD("reminder.create", "{\"text\":\"x\",\"time\":\"24:00\"}", "HH:MM");
+    BAD("reminder.create", "{\"text\":\"x\",\"time\":\"7h\"}", "HH:MM");
+    BAD("reminder.create", "{\"text\":\"x\",\"time\":\"07:00\",\"date\":\"mai\"}", "YYYY-MM-DD");
+    BAD("reminder.create", "{\"text\":\"x\",\"time\":\"07:00\",\"date\":\"2024-01-01\"}", "đã qua");
+    BAD("reminder.create", "{\"text\":\"x\",\"time\":\"07:00\",\"repeat\":\"mon;tue\"}", "repeat phải");
+    BAD("reminder.create", "{\"text\":\"x\",\"time\":\"07:00\",\"repeat\":\"daily\",\"date\":\"today\"}", "không dùng date");
+    BAD("reminder.create", "{\"text\":\"x\",\"time\":\"07:00\",\"in_minutes\":5}", "không đi cùng");
+    CHECK(!reminder_count);
+
+    OK("reminder.create", "{\"text\":\"Tắt bếp\",\"in_minutes\":30}", "\"Tắt bếp\": ");
+    CHECK(reminder[0].at >= now + 1800 && reminder[0].at <= now + 1802 && !reminder[0].days);
+    OK("reminder.update", "{\"text\":\"Tắt bếp ga\"}", "\"Tắt bếp ga\": ");
+    BAD("reminder.update", "{}", "khác với hiện tại");
+    OK("reminder.cancel", "{}", "Đã bỏ lời nhắc \"Tắt bếp ga\".");
+
+    OK("reminder.create", "{\"text\":\"Mang ô\",\"time\":\"07:00\",\"date\":\"tomorrow\"}", " lúc 07:00.");
+    time_t next = now + 86400;
+    localtime_r(&next, &tm);
+    CHECK(at(0).tm_mday == tm.tm_mday && at(0).tm_hour == 7);
+    OK("reminder.update", "{\"time\":\"08:30\"}", " lúc 08:30.");             /* giữ ngày */
+    CHECK(at(0).tm_mday == tm.tm_mday);
+    OK("reminder.update", "{\"date\":\"2098-12-25\"}", "Thứ năm, 25/12/2098 lúc 08:30.");      /* giữ giờ */
+    OK("reminder.cancel", "{}", "Đã bỏ");
+
+    /* giờ vừa qua: không nói ngày thì mai, nói đúng thứ hôm nay thì tuần sau, nói "today" thì lỗi */
+    static const char *const DAY[7] = { "sun", "mon", "tue", "wed", "thu", "fri", "sat" };
+    localtime_r(&now, &tm);
+    snprintf(day, sizeof(day), "%02d:%02d", tm.tm_hour, tm.tm_min);
+    snprintf(args, sizeof(args), "{\"text\":\"a\",\"time\":\"%s\"}", day);
+    OK("reminder.create", args, "lúc");
+    CHECK(reminder[0].at > now + 80000 && reminder[0].at < now + 90000);
+    snprintf(args, sizeof(args), "{\"text\":\"b\",\"time\":\"%s\",\"date\":\"%s\"}", day, DAY[tm.tm_wday]);
+    OK("reminder.create", args, "lúc");
+    CHECK(reminder[1].at > now + 6 * 86400);
+    snprintf(args, sizeof(args), "{\"text\":\"c\",\"time\":\"%s\",\"date\":\"today\"}", day);
+    BAD("reminder.create", args, "đã qua");
+    BAD("reminder.cancel", "{}", "Có 2 lời nhắc, cần id");
+    BAD("reminder.cancel", "{\"id\":999}", "Không có lời nhắc 999");
+    OK("reminder.cancel", "{\"all\":true}", "Đã bỏ 2 lời nhắc.");
+
+    OK("reminder.create", "{\"text\":\"Uống thuốc\",\"time\":\"18:00\",\"repeat\":\"daily\"}", "lặp lại hằng ngày.");
+    next = reminder[0].at;
+    OK("reminder.cancel", "{\"next_only\":true}", "hằng ngày");
+    CHECK(reminder[0].at > next + 80000);
+    OK("reminder.update", "{\"repeat\":\"mon, thu\"}", "lúc 18:00, lặp lại T2 T5.");
+    OK("reminder.update", "{\"time\":\"19:15\"}", "lúc 19:15, lặp lại T2 T5.");
+    OK("reminder.update", "{\"in_minutes\":10}", "T2 T5");
+    CHECK(reminder[0].at <= now + 602 && reminder[0].clock == 19 * 60 + 15);
+    CHECK(reminder_due(0, now + 700));
+    OK("reminder.list", "{}", "lặp lại T2 T5\",\"ringing\":true}]}");
+    OK("reminder.update", "{\"repeat\":\"none\"}", "lúc 19:15.");
+    CHECK(!reminder[0].ringing && !reminder[0].days);
+    BAD("reminder.cancel", "{\"next_only\":true}", "một lần");
+    while (reminder_count < REMINDERS) reminder_add(now + 9999, 0, "x");
+    BAD("reminder.create", "{\"text\":\"x\",\"in_minutes\":5}", "Đã đủ 16");
+    OK("reminder.cancel", "{\"all\":true}", "Đã bỏ 16");
+    OK("reminder.list", "{}", "\"reminders\":[]");
 }
 
 static void status(void)
@@ -219,7 +292,7 @@ static void calendar(void)
 
 int main(void)
 {
-    catalog(); levels(); screens(); timers(); status(); weather(); calendar();
+    catalog(); levels(); screens(); timers(); reminders(); status(); weather(); calendar();
     printf(fails ? "device_tools: %d lỗi\n" : "device_tools: ok\n", fails);
     return fails != 0;
 }
