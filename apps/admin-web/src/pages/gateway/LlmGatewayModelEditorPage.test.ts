@@ -81,6 +81,7 @@ describe('LlmGatewayModelEditorPage: tags of a model outside the presets', () =>
     vi.restoreAllMocks()
     vi.spyOn(llmGatewayApi, 'listVendors').mockResolvedValue({ vendors: sampleVendors })
     vi.spyOn(llmGatewayApi, 'getPoolDetail').mockResolvedValue({ pool: samplePoolDetail })
+    vi.spyOn(llmGatewayApi, 'listUpstreamModels').mockRejectedValue(new Error('no account'))
   })
 
   it('locks Save for a model outside the presets until its tags are confirmed', async () => {
@@ -158,6 +159,65 @@ describe('LlmGatewayModelEditorPage: tags of a model outside the presets', () =>
     expect(createModel).toHaveBeenCalledWith(
       expect.objectContaining({ model_ref: 'openai_codex/gpt-5.6-terra' }),
     )
+    wrapper.unmount()
+  })
+})
+
+describe('LlmGatewayModelEditorPage: models listed by the vendor', () => {
+  beforeEach(() => {
+    setLocale('en')
+    vi.restoreAllMocks()
+    vi.spyOn(llmGatewayApi, 'listVendors').mockResolvedValue({ vendors: sampleVendors })
+    vi.spyOn(llmGatewayApi, 'getPoolDetail').mockResolvedValue({ pool: samplePoolDetail })
+  })
+
+  function choices(wrapper: Awaited<ReturnType<typeof mountCreate>>) {
+    return wrapper.findAll('[data-preset-model]').map((el) => el.attributes('data-preset-model'))
+  }
+
+  function field(wrapper: Awaited<ReturnType<typeof mountCreate>>, name: string) {
+    return (wrapper.get(`[data-model-field="${name}"]`).element as HTMLInputElement).value
+  }
+
+  it('offers the vendor list and fills the form from the chosen model', async () => {
+    const list = vi.spyOn(llmGatewayApi, 'listUpstreamModels').mockResolvedValue({
+      models: [
+        { model: 'gpt-new', display_name: 'GPT New', context_limit_tokens: 272000 },
+        { model: 'gpt-5.6-terra', display_name: 'GPT-5.6 Terra' },
+      ],
+    })
+    const wrapper = await mountCreate()
+    expect(list).toHaveBeenCalledWith('openai_codex')
+    expect(choices(wrapper)).toEqual(['gpt-new', 'gpt-5.6-terra'])
+
+    await wrapper.get('[data-preset-model="gpt-new"]').trigger('click')
+    expect(field(wrapper, 'model')).toBe('gpt-new')
+    expect(field(wrapper, 'name')).toBe('GPT New')
+    expect(field(wrapper, 'context')).toBe('272000')
+    expect(field(wrapper, 'max')).toBe('')
+    // The vendor does not report tags, so they still need confirming.
+    expect(wrapper.find('[data-tags-warning]').exists()).toBe(true)
+
+    // A model with a preset takes the preset's defaults and tags.
+    await wrapper.get('[data-preset-model="gpt-5.6-terra"]').trigger('click')
+    expect(field(wrapper, 'max')).toBe('128000')
+    expect(wrapper.find('[data-tags-warning]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('falls back to the presets when the vendor list fails', async () => {
+    vi.spyOn(llmGatewayApi, 'listUpstreamModels').mockRejectedValue(new Error('no account'))
+    const wrapper = await mountCreate()
+    expect(choices(wrapper)).toEqual(['gpt-5.6-terra'])
+    expect(wrapper.find('[data-upstream-fallback]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('shows a loading line until the vendor answers', async () => {
+    vi.spyOn(llmGatewayApi, 'listUpstreamModels').mockReturnValue(new Promise(() => {}))
+    const wrapper = await mountCreate()
+    expect(wrapper.find('[data-upstream-loading]').exists()).toBe(true)
+    expect(choices(wrapper)).toEqual([])
     wrapper.unmount()
   })
 })

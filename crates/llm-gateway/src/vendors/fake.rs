@@ -7,7 +7,10 @@ use std::sync::{
 
 use async_trait::async_trait;
 
-use super::{DeviceCodeGrant, DevicePollOutcome, ExchangedOAuthAccount, OAuthVendorDriver, gemini};
+use super::{
+    DeviceCodeGrant, DevicePollOutcome, ExchangedOAuthAccount, GatewayUpstreamModel,
+    OAuthVendorDriver, gemini,
+};
 use crate::types::{
     GatewayError, GatewayQuotaWindow, GatewayVendor, OAuthTokenBundle, VendorQuotaSnapshot,
 };
@@ -24,6 +27,7 @@ pub struct FakeOAuthVendorDriver {
     next_expires_at: Mutex<Option<i64>>,
     next_quota: Mutex<Option<VendorQuotaSnapshot>>,
     next_refresh_error: Mutex<Option<GatewayError>>,
+    models_rejected_token: Mutex<Option<String>>,
 }
 
 impl FakeOAuthVendorDriver {
@@ -39,6 +43,7 @@ impl FakeOAuthVendorDriver {
             next_expires_at: Mutex::new(Some(4_102_444_800)), // 2100-01-01
             next_quota: Mutex::new(None),
             next_refresh_error: Mutex::new(None),
+            models_rejected_token: Mutex::new(None),
         }
     }
 
@@ -48,6 +53,14 @@ impl FakeOAuthVendorDriver {
             .next_refresh_error
             .lock()
             .expect("next_refresh_error mutex") = err;
+    }
+
+    /// Makes `list_models` answer 401 to this access token.
+    pub fn set_models_rejected_token(&self, token: &str) {
+        *self
+            .models_rejected_token
+            .lock()
+            .expect("models_rejected_token mutex") = Some(token.to_owned());
     }
 
     pub fn set_device_ready(&self, ready: bool) {
@@ -239,6 +252,26 @@ impl OAuthVendorDriver for FakeOAuthVendorDriver {
             message: None,
             discovered_account_context_id: None,
         })
+    }
+
+    async fn list_models(
+        &self,
+        bundle: &OAuthTokenBundle,
+    ) -> Result<Vec<GatewayUpstreamModel>, GatewayError> {
+        let rejected = self
+            .models_rejected_token
+            .lock()
+            .expect("models_rejected_token mutex")
+            .clone();
+        if rejected.as_deref() == Some(bundle.access_token.as_str()) {
+            return Err(GatewayError::AccountReauthRequired);
+        }
+        Ok(vec![GatewayUpstreamModel {
+            model: format!("{}-upstream", self.vendor.as_str()),
+            display_name: format!("{} Upstream", self.vendor.display_name()),
+            context_limit_tokens: Some(200_000),
+            max_tokens: None,
+        }])
     }
 
     fn extra_headers_for(&self, bundle: &OAuthTokenBundle) -> Vec<(String, String)> {

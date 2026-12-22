@@ -9,6 +9,7 @@ import type {
   GatewayModelInput,
   GatewayModelView,
   GatewayPoolDetailView,
+  GatewayUpstreamModel,
   GatewayVendor,
   GatewayVendorInfo,
   GatewayVendorModelPreset,
@@ -33,6 +34,9 @@ const isCreateMode = computed(
 
 const vendors = ref<GatewayVendorInfo[]>([])
 const poolDetailsByVendor = ref<Partial<Record<GatewayVendor, GatewayPoolDetailView>>>({})
+const upstreamByVendor = ref<
+  Partial<Record<GatewayVendor, GatewayUpstreamModel[] | 'loading' | 'failed'>>
+>({})
 const existingModel = ref<GatewayModelView | null>(null)
 
 const selectedVendor = ref<GatewayVendor>('openai_codex')
@@ -64,6 +68,12 @@ const currentPresets = computed<GatewayVendorModelPreset[]>(
   () => poolDetailsByVendor.value[selectedVendor.value]?.preset_models ?? [],
 )
 
+const upstream = computed(() => upstreamByVendor.value[selectedVendor.value])
+// The vendor's own list when it answered, otherwise the built-in presets.
+const modelChoices = computed<GatewayUpstreamModel[]>(() =>
+  Array.isArray(upstream.value) ? upstream.value : currentPresets.value,
+)
+
 const isPresetModel = computed(() =>
   currentPresets.value.some((preset) => preset.model === modelId.value.trim()),
 )
@@ -91,6 +101,21 @@ function applyPreset(preset: GatewayVendorModelPreset) {
       : ''
 }
 
+function applyChoice(choice: GatewayUpstreamModel) {
+  const preset = currentPresets.value.find((p) => p.model === choice.model)
+  if (preset) {
+    applyPreset(preset)
+    return
+  }
+  modelId.value = choice.model
+  displayName.value = choice.display_name
+  tags.value = ['chat']
+  reasoningEffort.value = ''
+  maxTokens.value = choice.max_tokens ?? ''
+  contextLimitTokens.value = choice.context_limit_tokens ?? ''
+  temperaturePercent.value = ''
+}
+
 function toggleTag(tag: string) {
   tagsConfirmed.value = true
   if (tags.value.includes(tag)) {
@@ -114,6 +139,20 @@ async function ensurePoolDetail(vendor: GatewayVendor) {
   } catch {
     return null
   }
+}
+
+async function loadUpstreamModels(vendor: GatewayVendor) {
+  const current = upstreamByVendor.value[vendor]
+  if (current && current !== 'failed') return
+  upstreamByVendor.value = { ...upstreamByVendor.value, [vendor]: 'loading' }
+  let result: GatewayUpstreamModel[] | 'failed' = 'failed'
+  try {
+    const { models } = await llmGatewayApi.listUpstreamModels(vendor)
+    if (models.length) result = models
+  } catch {
+    // The presets stay available.
+  }
+  upstreamByVendor.value = { ...upstreamByVendor.value, [vendor]: result }
 }
 
 function populateFromExisting(m: GatewayModelView) {
@@ -148,6 +187,7 @@ async function load() {
         vendorRes.vendors[0]?.vendor ??
         'openai_codex'
       selectedVendor.value = initialVendor
+      void loadUpstreamModels(initialVendor)
       const detail = await ensurePoolDetail(initialVendor)
       const presetQuery = String(route.query.preset || '').trim()
       if (presetQuery && detail) {
@@ -188,6 +228,7 @@ async function load() {
 function onVendorChange() {
   if (!isCreateMode.value) return
   void ensurePoolDetail(selectedVendor.value)
+  void loadUpstreamModels(selectedVendor.value)
 }
 
 function parseOptionalInt(raw: string | number): number | null {
@@ -328,26 +369,32 @@ onMounted(() => {
           </div>
 
           <!-- Preset Chips -->
-          <div v-if="currentPresets.length" class="space-y-1.5">
+          <p v-if="upstream === 'loading'" class="text-xs text-muted-foreground" data-upstream-loading>
+            {{ t('llmGateway.modelModal.upstreamLoading') }}
+          </p>
+          <div v-else-if="modelChoices.length" class="space-y-1.5">
             <span class="block text-xs font-semibold text-muted-foreground">
-              {{ t('llmGateway.modelModal.presetLabel') }}
+              {{ t(Array.isArray(upstream) ? 'llmGateway.modelModal.upstreamLabel' : 'llmGateway.modelModal.presetLabel') }}
             </span>
-            <div class="flex flex-wrap gap-1.5">
+            <p v-if="upstream === 'failed'" class="text-xs text-muted-foreground" data-upstream-fallback>
+              {{ t('llmGateway.modelModal.upstreamFallback') }}
+            </p>
+            <div class="flex max-h-60 flex-wrap gap-1.5 overflow-y-auto">
               <button
-                v-for="preset in currentPresets"
-                :key="preset.model"
+                v-for="choice in modelChoices"
+                :key="choice.model"
                 type="button"
-                :data-preset-model="preset.model"
+                :data-preset-model="choice.model"
                 class="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition-colors"
                 :class="
-                  modelId === preset.model
+                  modelId === choice.model
                     ? 'border-studio-violet bg-studio-violet/10 font-semibold text-studio-violet'
                     : 'border-border/80 bg-surface text-muted-foreground hover:border-studio-violet/60 hover:text-foreground'
                 "
-                @click="applyPreset(preset)"
+                @click="applyChoice(choice)"
               >
-                <span class="font-medium text-foreground">{{ preset.display_name }}</span>
-                <code class="font-mono text-[11px] opacity-80">{{ preset.model }}</code>
+                <span class="font-medium text-foreground">{{ choice.display_name }}</span>
+                <code class="font-mono text-[11px] opacity-80">{{ choice.model }}</code>
               </button>
             </div>
           </div>

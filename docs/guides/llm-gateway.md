@@ -35,6 +35,8 @@ Quản lý: `GET /llm-gateway/accounts`, `PATCH/DELETE /accounts/{account_key}`,
 
 Mỗi vendor có một **pool** gồm các tài khoản; xem pool và model của vendor tại `GET /llm-gateway/pools/{vendor}`.
 
+`GET /llm-gateway/pools/{vendor}/upstream-models` hỏi trực tiếp nhà cung cấp danh sách model, bằng tài khoản đang hoạt động trong pool. Kết quả không được lưu; muốn dùng một model vẫn phải thêm nó vào `llm_gateway_models`.
+
 Model dùng qua gateway là một dòng trong `llm_gateway_models`, định danh bằng **Model Ref** `<vendor>/<model>` với mã vendor ngắn: `cc` (Anthropic), `cx` (OpenAI Codex), `gm` (Gemini), `gh` (GitHub Copilot). Ví dụ: `cx/gpt-6-luna`. Model Ref có thể kèm `@<account_key>` để ghim một tài khoản; vendor của tài khoản phải trùng vendor trong ref.
 
 | Model Ref | Ý nghĩa |

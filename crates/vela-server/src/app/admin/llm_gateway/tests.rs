@@ -240,6 +240,25 @@ async fn admin_llm_gateway_routes_and_provider_binding_lifecycle() {
     let list_quotas_body: Value = list_quotas_resp.json().await.unwrap();
     assert_eq!(list_quotas_body["quotas"].as_array().unwrap().len(), 1);
 
+    // 3d. The vendor's own model list, asked with the pool's account.
+    for (vendor, status) in [
+        ("openai_codex", StatusCode::OK),
+        ("anthropic", StatusCode::SERVICE_UNAVAILABLE),
+        ("unknown_vendor", StatusCode::BAD_REQUEST),
+    ] {
+        let resp = client
+            .get(format!("{base}/llm-gateway/pools/{vendor}/upstream-models"))
+            .bearer_auth(&web_token)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), status, "{vendor}");
+        if status == StatusCode::OK {
+            let body: Value = resp.json().await.unwrap();
+            assert_eq!(body["models"][0]["model"], "openai_codex-upstream");
+        }
+    }
+
     // 4. A gateway model that names the account pins it: the account cannot be deleted (409)
     //    while the pin stands, and the delete succeeds once the pin is cleared.
     sqlx::query("UPDATE background_settings SET worker_llm_provider = ? WHERE singleton = 1")

@@ -588,6 +588,10 @@ fn provider_and_gateway_routes() -> Router<AppState> {
             get(llm_gateway::get_pool_detail),
         )
         .route(
+            "/llm-gateway/pools/{vendor}/upstream-models",
+            get(llm_gateway::list_upstream_models),
+        )
+        .route(
             "/llm-gateway/models",
             get(llm_gateway::list_models).post(llm_gateway::create_model),
         )

@@ -30,3 +30,4 @@ mod models;
 mod oauth;
 mod quotas;
 mod refresh_failures;
+mod upstream_models;

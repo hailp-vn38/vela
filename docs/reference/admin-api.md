@@ -67,6 +67,7 @@ Xem [live-testing](../api/live-testing.md).
 | --- | --- | --- |
 | GET | `/llm-gateway/vendors` | Nhà cung cấp |
 | GET | `/llm-gateway/pools/{vendor}` | Pool của nhà cung cấp |
+| GET | `/llm-gateway/pools/{vendor}/upstream-models` | Model do chính nhà cung cấp trả về |
 | POST | `/llm-gateway/pools/{vendor}/models` | Thêm model |
 | PATCH, DELETE | `/llm-gateway/pools/{vendor}/models/{provider_key}` | Sửa/xóa model |
 | GET | `/llm-gateway/accounts` | Tài khoản |

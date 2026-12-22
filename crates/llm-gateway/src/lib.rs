@@ -45,6 +45,6 @@ pub use types::{
 #[cfg(any(test, feature = "test-support"))]
 pub use vendors::FakeOAuthVendorDriver;
 pub use vendors::{
-    DeviceCodeGrant, DevicePollOutcome, ExchangedOAuthAccount, OAuthVendorDriver,
-    default_vendor_drivers,
+    DeviceCodeGrant, DevicePollOutcome, ExchangedOAuthAccount, GatewayUpstreamModel,
+    OAuthVendorDriver, default_vendor_drivers,
 };

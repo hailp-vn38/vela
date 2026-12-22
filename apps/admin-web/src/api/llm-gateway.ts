@@ -5,6 +5,7 @@ import type {
   GatewayModelInput,
   GatewayModelView,
   GatewayPoolDetailView,
+  GatewayUpstreamModel,
   GatewayVendor,
   GatewayVendorInfo,
   OAuthCallbackSubmission,
@@ -38,6 +39,14 @@ export const llmGatewayApi = {
   },
   getPoolDetail(vendor: GatewayVendor, signal?: AbortSignal) {
     return requestJson<{ pool: GatewayPoolDetailView }>(poolPath(vendor), {}, { signal })
+  },
+  /** The models the vendor itself lists, not the ones added to the gateway. */
+  listUpstreamModels(vendor: GatewayVendor, signal?: AbortSignal) {
+    return requestJson<{ models: GatewayUpstreamModel[] }>(
+      `${poolPath(vendor)}/upstream-models`,
+      {},
+      { signal },
+    )
   },
   listModels(signal?: AbortSignal) {
     return requestJson<{ models: GatewayModelView[] }>(`${basePath}/models`, {}, { signal })

@@ -22,7 +22,7 @@ pub const CODEX_REDIRECT_URI: &str = "http://localhost:1455/auth/callback";
 pub const CODEX_FIXED_PORT: u16 = 1455;
 const CODEX_SCOPES: &str = "openid profile email offline_access";
 const CODEX_ORIGINATOR: &str = "codex_cli_rs";
-const CODEX_VERSION: &str = "0.159.0";
+pub(crate) const CODEX_VERSION: &str = "0.159.0";
 
 pub struct OpenAiCodexOAuthDriver {
     http: reqwest::Client,

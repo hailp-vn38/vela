@@ -30,3 +30,18 @@ pub(in crate::app::admin) async fn get_pool_detail(
         Err(err) => gateway_error(&request, err),
     }
 }
+
+/// The models the vendor itself lists, not the rows of `llm_gateway_models`.
+pub(in crate::app::admin) async fn list_upstream_models(
+    State(state): State<AppState>,
+    Path(vendor_raw): Path<String>,
+    request: Request,
+) -> Response {
+    let Some(vendor) = GatewayVendor::parse(&vendor_raw) else {
+        return error(&request, StatusCode::BAD_REQUEST, "invalid_vendor");
+    };
+    match state.llm_gateway_hub.list_upstream_models(vendor).await {
+        Ok(models) => Json(serde_json::json!({ "models": models })).into_response(),
+        Err(err) => gateway_error(&request, err),
+    }
+}

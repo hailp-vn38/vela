@@ -13,7 +13,7 @@ pub(super) use accounts::{
 };
 pub(super) use models::{create_model, delete_model, list_models, replace_model};
 pub(super) use oauth::{complete_oauth_session, oauth_callback, poll_oauth_session, start_oauth};
-pub(super) use pools::{get_pool_detail, list_vendors};
+pub(super) use pools::{get_pool_detail, list_upstream_models, list_vendors};
 
 use super::*;
 use ::llm_gateway::GatewayError;

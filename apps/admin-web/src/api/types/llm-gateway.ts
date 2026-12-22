@@ -22,6 +22,13 @@ export interface GatewayVendorModelPreset {
   default_timeout_ms?: number | null
 }
 
+export interface GatewayUpstreamModel {
+  model: string
+  display_name: string
+  context_limit_tokens?: number
+  max_tokens?: number
+}
+
 export interface GatewayModelView {
   id: number
   model_ref: string

@@ -1,7 +1,10 @@
 pub mod anthropic;
 pub mod gemini;
 pub mod github_copilot;
+mod models;
 pub mod openai_codex;
+
+pub use models::GatewayUpstreamModel;
 
 #[cfg(any(test, feature = "test-support"))]
 mod fake;
@@ -153,6 +156,21 @@ pub trait OAuthVendorDriver: Send + Sync {
         bundle: &OAuthTokenBundle,
     ) -> Result<VendorQuotaSnapshot, GatewayError>;
 
+    /// The models the vendor itself lists for this account.
+    async fn list_models(
+        &self,
+        bundle: &OAuthTokenBundle,
+    ) -> Result<Vec<GatewayUpstreamModel>, GatewayError> {
+        let vendor = self.vendor();
+        models::fetch(
+            vendor,
+            vendor.default_base_url(),
+            bundle,
+            self.extra_headers_for(bundle),
+        )
+        .await
+    }
+
     fn extra_headers_for(&self, bundle: &OAuthTokenBundle) -> Vec<(String, String)>;
 
     fn proactive_refresh_margin_secs(&self, default_margin_secs: i64) -> i64 {
@@ -210,3 +228,7 @@ pub fn default_vendor_drivers() -> BTreeMap<GatewayVendor, Arc<dyn OAuthVendorDr
     );
     map
 }
+
+#[cfg(test)]
+#[path = "models_tests.rs"]
+mod models_tests;

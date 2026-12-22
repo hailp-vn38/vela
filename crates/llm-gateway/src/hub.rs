@@ -171,6 +171,7 @@ mod pins;
 mod quotas;
 mod refresh;
 mod runtime_credentials;
+mod upstream_models;
 
 pub use call::{
     AttemptFailure, FailureKind, GatewayCallError, GatewayCallErrorKind, GatewayCallOk, NoLease,
